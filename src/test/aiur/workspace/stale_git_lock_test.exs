@@ -93,20 +93,18 @@ defmodule Aiur.Workspace.StaleGitLockTest do
         args: ["-c", "cd #{shell_quote(workspace)} && exec sleep 600"]
       ])
 
-    on_exit(fn ->
-      if {:os_pid, os_pid} = Port.info(port, :os_pid) do
-        System.cmd("kill", ["-TERM", Integer.to_string(os_pid)], stderr_to_stdout: true)
-      end
-
-      if Port.info(port), do: Port.close(port)
-    end)
-
     {:os_pid, os_pid} = Port.info(port, :os_pid)
+
+    on_exit(fn ->
+      System.cmd("kill", ["-TERM", Integer.to_string(os_pid)], stderr_to_stdout: true)
+    end)
 
     assert {:error, {:git_metadata_lock_held, ^lock, age, 6, ^os_pid}} =
              StaleGitLock.recover(workspace, nil)
 
     assert age >= 120
+
+    refute System.cmd("kill", ["-0", Integer.to_string(os_pid)], stderr_to_stdout: true) |> elem(1) == 0
   end
 
   defp init_repo!(workspace) do
