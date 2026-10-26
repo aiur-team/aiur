@@ -3,6 +3,10 @@
 Date: 2026-10-26. Tested main:
 `889212aa39a2fb992da7942c6e4236f7b70be376` (isolated detached main checkout).
 This is automated acceptance evidence plus an Executor smoke-test handoff.
+
+**Acceptance is held:** #3828 must merge, then the Executor must rebuild on main
+including #6365 and record live results against the loaded build.
+
 No live daemon restart, TUI interaction, device test, or screenshot was performed
 from this issue workspace. End-to-end acceptance remains unobserved here.
 
@@ -23,7 +27,8 @@ DESIGN-R1 approval is recorded on [#3342](https://github.com/aiur-team/aiur/issu
 [Member receipts](members.md) cover 75 tasks: the original 69 plus GHA-1..6.
 72 closing PR merges are ancestors of tested main; C6-T04 was explicitly not
 planned and C11-T02 was accepted as a research publication. GHA-6 / #3828 is
-open and explicitly deferred as conditional physical-promotion work (DF-016).
+open and blocks acceptance under the Executor hold. The earlier deferral is
+withdrawn (DF-016).
 
 This report adds no implementation, new tests, product approval, or package promotion.
 
@@ -90,7 +95,7 @@ sandbox access and a terminal/browser. Use [the canonical wrapper-tmux recipe](.
 Capture the actual socket/session printed by that launch. Never use a guessed
 socket, API message injection, or logs as a substitute for rendered output.
 
-- Post-deploy check: from the Executor repo root on current `main`, record `git rev-parse HEAD`, run
+- Post-deploy check: after #3828 merges, from the Executor repo root on current `main` including #6365, record `git rev-parse HEAD`, run
   `scripts/aiurdev build` and `scripts/aiurdev restart`, then inspect `scripts/aiurdev status` and the release
   build stamp to confirm the loaded repo and commit match (operator: Executor).
 - Post-deploy check: from the Executor repo root launch `scripts/aiurdev --test --force --allow-remote` using

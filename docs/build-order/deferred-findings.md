@@ -186,15 +186,15 @@ critical-path capacity, or prevent completion.
 
 ## DF-016 — MP-R1-GHA-6 physical promotion record remains open
 
-- Severity: P2 conditional packaging debt; owner #3828 (still OPEN).
-- Evidence: #3342 acceptance review found that root #3252 includes GHA-1..6
-  beyond its original 69-member list. GHA-1..5 merged as #5030, #5482, #6179,
-  #6241 and #6340; their receipts now appear in the acceptance report.
-- Affected component: github-access physical package promotion.
-- Why deferred: migration-plan §5 makes physical packaging conditional; the
-  logical component, settings/ports, facade and standalone wrapper are already
-  present. This QA report does not promote the component or assert that the
-  outstanding five-condition go/no-go record exists.
-- Future disposition: #3828 must publish its cited promotion record, then
-  either perform the gated package move or link the required no-go follow-up.
-  It remains open; capstone acceptance is limited to the current logical form.
+- Current disposition: **acceptance blocker #3828; prior deferral withdrawn**.
+- Evidence: the [Executor hold](https://github.com/aiur-team/aiur/pull/6379#issuecomment-6415265251)
+  requires #3828 to merge before MP-R1 acceptance can pass. GHA-1..5 merged as
+  #5030, #5482, #6179, #6241 and #6340; receipts are in the acceptance report.
+- Affected component: github-access physical package promotion record.
+- Prior proposal: defer physical packaging because the logical component and
+  standalone wrapper are present. The Executor rejected using that proposal
+  to waive the five-condition go/no-go record. This entry records that history;
+  it does not classify the outstanding work as non-blocking debt.
+- Next: #3828 publishes and merges its cited record, then performs the gated
+  package move or links its required no-go follow-up. The Executor rebuilds
+  main including #6365, and #3342 records evidence against that loaded build.

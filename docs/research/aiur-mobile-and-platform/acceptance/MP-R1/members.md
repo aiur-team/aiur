@@ -102,7 +102,7 @@ Every SHA below is an ancestor of the tested main.
 
 The original 69-member population above omitted the six later-added GHA tasks.
 The complete reviewed population is **75 tasks: 72 merged, two accepted
-administrative dispositions, and one explicitly deferred open task**.
+administrative dispositions, and one blocking open task**.
 
 GHA-1 through GHA-5 have these closing PRs; all five merge commits are ancestors
 of tested main `889212aa39a2fb992da7942c6e4236f7b70be376`.
@@ -115,22 +115,21 @@ of tested main `889212aa39a2fb992da7942c6e4236f7b70be376`.
 | MP-R1-GHA-4 | #3826 | [#6241](https://github.com/aiur-team/aiur/pull/6241) | `69d1f79d5fbd9e0523ea5c2bc374749e4880de74` |
 | MP-R1-GHA-5 | #3827 | [#6340](https://github.com/aiur-team/aiur/pull/6340) | `1708a001f4d31b373a8737bf837bcf297b41f2cb` |
 
-**MP-R1-GHA-6 / #3828 is OPEN and deferred, not complete.** It owns the physical
+**MP-R1-GHA-6 / #3828 is OPEN and blocks acceptance.** It owns the physical
 package promotion record and its five-condition go/no-go decision.
 
+The Executor's [hold](https://github.com/aiur-team/aiur/pull/6379#issuecomment-6415265251)
+withdraws the proposed deferral: MP-R1 acceptance cannot pass until #3828 merges.
+This report does not claim its record, physical package or promotion verdict exists.
+
 The logical component, injectable settings, dependency ports, facade and
-standalone wrapper are the merged GHA-1..5 work above.
-
-Physical promotion is conditional under
-[migration plan §5](../../bucket-1-refactor/MP-R1/migration-plan.md#5-promotion-test-when-a-logical-component-becomes-a-physical-package).
-This capstone accepts the current logical form without claiming a physical
-package or promotion verdict.
-
-No criterion evaluation or follow-up required by #3828 is claimed delivered.
-#3828 remains its owning open task.
+standalone wrapper are the merged GHA-1..5 work above. Conditional packaging in
+migration-plan §5 does not waive #3828's required promotion record.
 
 [DF-016](../../../../build-order/deferred-findings.md#df-016--mp-r1-gha-6-physical-promotion-record-remains-open)
-records why this capstone defers it rather than hiding it or blocking logical QA.
+retains the withdrawn deferral's history and points back to the blocking owner.
+After #3828 merges, the Executor rebuilds on main containing #6365; this capstone
+then updates evidence against that loaded build before being handed back.
 
 ## Receipt verification output
 
