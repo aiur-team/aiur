@@ -224,3 +224,11 @@ target's `worker`/`executor` kind by default, or accept `role_id:` explicitly.
 An unknown selection or incompatible target refuses startup. Hosts supplying no
 roles can continue using sessions without a role. The selected prompt is frozen
 for reconnects and its id/hash are recorded in `session_started`.
+
+Whole-session deletion is explicit and requires an ended transcript:
+`TranscriptStore.delete(root, id, confirm: id, by: "operator")` or
+`mix voice_converse.transcripts --root PATH ID --delete --confirm ID`.
+A private `.deleted/` directory stores content-free audit markers and temporarily
+holds renamed transcripts until the index tombstone is synced. Boot reconciliation
+finishes interrupted deletions. Index rebuilds retain these markers; do not remove
+them when repairing an index. No automatic transcript deletion is performed.
