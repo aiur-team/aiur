@@ -1,10 +1,10 @@
 defmodule Aiur.BrowserHarness.ConversePanelLive do
   use Phoenix.LiveView, layout: false
+  alias Aiur.BrowserHarness.VoiceFixtureData
   alias AiurWeb.Components.{ConversePanel, VoiceInput}
-  alias AiurWeb.VoiceConversationEvents
   alias AiurWeb.OperatorControlCenter.ConversationDrawer
   alias AiurWeb.OperatorControlCenter.ConversationDrawer.Presenter
-  alias Aiur.BrowserHarness.VoiceFixtureData
+  alias AiurWeb.VoiceConversationEvents
 
   @impl true
   def mount(params, _session, socket) do

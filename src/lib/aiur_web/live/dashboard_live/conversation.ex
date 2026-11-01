@@ -6,13 +6,13 @@ defmodule AiurWeb.DashboardLive.Conversation do
   alias Aiur.Agent.UsageSnapshotService
   alias Aiur.Conversation.History, as: ConversationHistory
   alias Aiur.TrackerIdentity
-  alias AiurWeb.VoiceConversationEvents
   alias AiurWeb.EndpointConfig
   alias AiurWeb.OperatorControlCenter.AgentLogModal
   alias AiurWeb.OperatorControlCenter.ConversationDrawer.Presenter, as: ConversationPresenter
   alias AiurWeb.OperatorControlCenter.OperatorSend
   alias AiurWeb.OperatorControlCenter.UnitControls
   alias AiurWeb.OperatorControlCenter.UnitsPresenter
+  alias AiurWeb.VoiceConversationEvents
 
   @doc false
   @spec pause_agent_action(Phoenix.LiveView.Socket.t(), term()) :: term()

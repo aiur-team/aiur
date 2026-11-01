@@ -1,8 +1,8 @@
 defmodule AiurWeb.Components.ConversePanelTest do
   use ExUnit.Case, async: true
   import Phoenix.LiveViewTest
-  alias AiurWeb.VoiceConverse.Join
   alias AiurWeb.Components.{ConversePanel, ConversePanelCopy}
+  alias AiurWeb.VoiceConverse.Join
 
   test "closed panels render no microphone controls and open panels bind their target" do
     assert render_component(&ConversePanel.converse_panel/1, panel: nil) == ""

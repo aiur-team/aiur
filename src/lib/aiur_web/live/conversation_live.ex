@@ -1,11 +1,11 @@
 defmodule AiurWeb.ConversationLive do
   @moduledoc "Paged durable conversation with a bounded live chronology and listener-mode composer."
   use Phoenix.LiveView, layout: {AiurWeb.Layouts, :app}
+  alias Aiur.Conversation.Ref
   alias AiurWeb.Components.ConversePanel
+  alias AiurWeb.Conversation.{CommandCards, Commands, Components, Composer, ComposerEvents, EventComponents, Navigation, Paging, Presenter}
   alias AiurWeb.DashboardLive.Voice
   alias AiurWeb.VoiceConversationEvents
-  alias Aiur.Conversation.Ref
-  alias AiurWeb.Conversation.{CommandCards, Commands, Components, Composer, ComposerEvents, EventComponents, Navigation, Paging, Presenter}
 
   @decision_events AiurWeb.OperatorControlCenter.DecisionEvents.events()
 

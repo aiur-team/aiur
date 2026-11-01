@@ -16,8 +16,8 @@ defmodule AiurWeb.OperatorControlCenter.ConversationDrawer do
 
   import AiurWeb.Components.VoiceInput, only: [voice_input: 1]
 
-  alias AiurWeb.Components.ConversePanel
   alias Aiur.OpaqueIdentifier
+  alias AiurWeb.Components.ConversePanel
   alias AiurWeb.OperatorControlCenter.AgentUsageSnapshot
 
   attr(:listener, :any, default: :unavailable)
