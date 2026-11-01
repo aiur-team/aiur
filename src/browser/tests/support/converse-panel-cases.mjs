@@ -88,7 +88,7 @@ test('server states, unknown fallback, context gaps and transcript survive patch
   await open(page)
   await start(page)
   await page.clock.install()
-  for (const [state, text] of Object.entries({ connecting: 'Connecting', listening: 'Listening', thinking: 'preparing a reply', speaking: 'can interrupt', interrupted: 'because you spoke', consulting: 'keep talking', reconnecting: 'Reconnecting', future_state: 'state unknown' })) {
+  for (const [state, text] of Object.entries({ connecting: 'Connecting', listening: 'Listening', thinking: 'preparing a reply', speaking: 'can interrupt', interrupted: 'because you spoke', consulting: 'keep talking', reconnecting: 'Reconnecting', error: 'encountered an error', future_state: 'state unknown' })) {
     await frame(page, 'state', { state })
     await expect(page.locator('[data-converse-status]')).toContainText(text)
     if (state === 'consulting') {
