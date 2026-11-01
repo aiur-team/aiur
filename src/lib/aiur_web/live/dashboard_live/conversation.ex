@@ -6,6 +6,7 @@ defmodule AiurWeb.DashboardLive.Conversation do
   alias Aiur.Agent.UsageSnapshotService
   alias Aiur.Conversation.History, as: ConversationHistory
   alias Aiur.TrackerIdentity
+  alias AiurWeb.VoiceConversationEvents
   alias AiurWeb.EndpointConfig
   alias AiurWeb.OperatorControlCenter.AgentLogModal
   alias AiurWeb.OperatorControlCenter.ConversationDrawer.Presenter, as: ConversationPresenter
@@ -55,6 +56,7 @@ defmodule AiurWeb.DashboardLive.Conversation do
       end
 
     socket
+    |> VoiceConversationEvents.close()
     |> replace_conversation_subscription(handle)
     |> assign(:conversation_handle, handle)
     |> assign(:conversation_identity, Map.get(row, :identity))
@@ -72,6 +74,7 @@ defmodule AiurWeb.DashboardLive.Conversation do
 
   defp close_conversation(socket) do
     socket
+    |> VoiceConversationEvents.close()
     |> unsubscribe_conversation()
     |> AiurWeb.ListenerModeEvents.close()
     |> assign(:conversation_drawer, nil)

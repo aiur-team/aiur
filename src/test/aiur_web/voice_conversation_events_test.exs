@@ -53,11 +53,14 @@ defmodule AiurWeb.VoiceConversationEventsTest do
     assert Jason.decode!(params["target"]) == %{"kind" => "worker", "ticket" => "1110"}
     render_hook(view, "open-voice-conversation", params)
     assert %{id: id, target: %{kind: :worker, ticket: "1110", instance_id: nil}, surface: "agent_composer"} = assigns(view).voice_conversation_panel
-    assert has_element?(view, "##{id}[phx-hook=ConversePanel]")
+    assert has_element?(view, "[role=dialog] ##{id}[phx-hook=ConversePanel]")
     assert assigns(view).voice_conversation_error == nil
     render_hook(view, "open-voice-conversation", params)
     assert assigns(view).voice_conversation_panel.id == id
     render_hook(view, "close-voice-conversation", %{})
+    assert assigns(view).voice_conversation_panel == nil
+    render_hook(view, "open-voice-conversation", params)
+    render_hook(view, "close-conversation", %{})
     assert assigns(view).voice_conversation_panel == nil
   end
 

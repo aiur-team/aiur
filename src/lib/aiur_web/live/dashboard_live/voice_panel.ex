@@ -78,6 +78,7 @@ defmodule AiurWeb.DashboardLive.VoicePanel do
       usage_error={@conversation_usage_error}
       context_occupancy={Map.get(@conversation_row || %{}, :context_usage)}
       voice_capabilities={@voice_capabilities}
+      voice_conversation_panel={@voice_conversation_panel}
       voice_conversation_error={@voice_conversation_error}
       listener={@listener_view}
       listener_feedback={@listener_feedback}

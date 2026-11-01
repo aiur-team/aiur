@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 
-async function open(page, { deferredMic = false, deferredJoin = false, denied = false } = {}) {
+async function open(page, { deferredMic = false, deferredJoin = false, denied = false, drawer = false } = {}) {
   await page.addInitScript(({ deferredMic, deferredJoin, denied }) => {
     window.__micRequests = 0
     window.__trackStops = 0
@@ -51,7 +51,7 @@ async function open(page, { deferredMic = false, deferredJoin = false, denied = 
     }
   }, { deferredMic, deferredJoin, denied })
   await page.goto('/auth/writable')
-  await page.goto('/converse-panel-fixture')
+  await page.goto(`/converse-panel-fixture${drawer ? '?drawer=1' : ''}`)
   await expect(page.locator('[data-phx-main].phx-connected')).toHaveCount(1)
   await page.getByRole('button', { name: 'Choose voice input' }).click()
   await page.getByRole('menuitem', { name: 'Converse', exact: true }).click()
@@ -192,4 +192,16 @@ test('End and hidden pages stop capture without inventing a server state', async
   await frame(page, 'ended', { reason: 'user_end' })
   await frame(page, 'state', { state: 'ended' })
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeEnabled()
+})
+
+test('Converse remains usable inside the real worker modal drawer on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, { drawer: true })
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('heading', { name: 'Converse · Ticket 1110' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Start', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => window.__voiceChannels.length)).toBe(1)
+  await dialog.getByRole('button', { name: 'Close Converse' }).click()
+  await expect(dialog.getByRole('button', { name: 'Choose voice input' })).toBeFocused()
+  expect(await page.evaluate(() => window.__voiceChannels[0].pushes)).toEqual([{ event: 'end', frame: {} }])
 })
