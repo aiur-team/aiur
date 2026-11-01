@@ -7,3 +7,4 @@
 .converse-panel button:focus-visible, .converse-panel a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .converse-panel [hidden] { display: none !important; }
+.converse-panel button:disabled { opacity: 0.5; cursor: not-allowed; }
