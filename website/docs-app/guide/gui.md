@@ -84,8 +84,12 @@ Steer; the Mute-exit notice is outside the shared listener spec.
 When Converse is available, choose **Converse** from the microphone menu to
 open the assistant panel for that ticket or the Executor project conversation.
 Opening leaves the microphone off; **Start** requests permission and begins a
-session. The panel keeps the live transcript visible through errors and shows
-whether retry is available for the specific cause. **End**, closing the panel,
+session.
+
+The panel keeps the live transcript visible through errors and shows
+whether retry is available for the specific cause.
+
+**End**, closing the panel,
 or switching targets stops capture; switching targets ends the old session.
 Hiding the page pauses capture while the server's idle timeout remains in force.
 Return and choose **Resume microphone** to continue before that timeout.

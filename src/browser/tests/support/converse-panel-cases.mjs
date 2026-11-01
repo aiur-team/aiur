@@ -1,3 +1,4 @@
+// Keep state and lifecycle scenarios together so they exercise the same production panel fixture.
 import { test, expect } from '@playwright/test'
 
 async function open(page, { deferredMic = false, deferredJoin = false, denied = false, drawer = false } = {}) {
