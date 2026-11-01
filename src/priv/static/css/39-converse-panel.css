@@ -1,0 +1,9 @@
+.converse-panel { min-width: 0; }
+.converse-panel header, .converse-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.converse-panel header { justify-content: space-between; }
+.converse-panel p, .converse-panel li { overflow-wrap: anywhere; white-space: pre-wrap; }
+.converse-panel [data-converse-turns] { max-height: 40vh; overflow-y: auto; padding-inline-start: 24px; }
+.converse-panel [data-converse-gaps] { padding: 12px; background: var(--surface-2); border-radius: 8px; }
+.converse-panel button:focus-visible, .converse-panel a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.converse-panel [hidden] { display: none !important; }

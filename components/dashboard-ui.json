@@ -42,7 +42,8 @@
     "telemetry",
     "ticket-context",
     "voice-conversation",
-    "voice-stt"
+    "voice-stt",
+    "voice-conversation-core"
   ],
   "owns": {
     "config": [],

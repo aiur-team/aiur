@@ -34,6 +34,7 @@ defmodule AiurWeb.StaticAssets do
     streamdeck-emulator-knob.js
     ticket-context-dialog-hook.js
     time-brush-hook.js
+    voice-converse.js
     voice-capture.js
     voice-capture-worklet.js
     voice-input-hook.js

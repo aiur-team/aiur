@@ -14,7 +14,7 @@ Code.require_file("../support/browser_harness/build_control.ex", __DIR__)
 Code.require_file("../support/browser_harness/palette_layout.ex", __DIR__)
 
 for file <- ~w(
-      route_shell_live fixture_live ticket_context_live voice_input_live voice_fixture_data voice_fixture_live executor_voice_control
+      converse_panel_live route_shell_live fixture_live ticket_context_live voice_input_live voice_fixture_data voice_fixture_live executor_voice_control
       support voice_provider build_order_source meters_live experiments index_live streamdeck_ticket
     ) do
   Code.require_file("fixture/#{file}.exs", __DIR__)
@@ -79,6 +79,7 @@ defmodule Aiur.BrowserHarness.FixtureRouter do
     pipe_through([:browser, :fixture_access])
 
     live_session :production_root, root_layout: {AiurWeb.Layouts, :root} do
+      live("/converse-panel-fixture", Aiur.BrowserHarness.ConversePanelLive, :index)
       live("/voice-input-fixture", Aiur.BrowserHarness.VoiceInputLive, :index)
       live("/palette-probe", Aiur.BrowserHarness.PaletteProbeLive, :index)
     end

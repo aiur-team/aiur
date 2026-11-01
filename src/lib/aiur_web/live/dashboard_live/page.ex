@@ -32,6 +32,7 @@ defmodule AiurWeb.DashboardLive.Page do
       |> Map.put_new(:history_health, :ok)
       |> Map.put_new(:voice_capabilities, %{})
       |> Map.put_new(:voice_conversation_error, nil)
+      |> Map.put_new(:voice_conversation_panel, nil)
       |> Map.put_new(:current_route, RouteRegistry.current_route(Map.get(assigns, :live_action)))
 
     ~H"""
@@ -56,6 +57,8 @@ defmodule AiurWeb.DashboardLive.Page do
       </:banner>
 
       <Overview.error error={@payload.fleet[:error]} />
+
+      <AiurWeb.Components.ConversePanel.converse_panel panel={@voice_conversation_panel} />
 
       <VoicePanel.panel :if={@live_action == :voice} {assigns} />
 

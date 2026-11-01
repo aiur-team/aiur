@@ -30,7 +30,7 @@ Use the browser when you need interactive detail; use the paired command when te
 | --- | --- | --- |
 | **Build** | `/` is the continuous build timeline; `/build` is a live alias. [Continuous build history](/concepts/build-history) describes its sections, views, ticket modal and usage strip. Old Build Order links redirect here: `/build-orders/<root>` opens the home focused on the root's imported feature `bo-<root>`. | none; `aiur agents`, `aiur queue show` and `aiur feature show` cover its parts |
 | **Units** | CLI fleet inspection; legacy /units URLs redirect to Build. | `aiur units` |
-| **Talk to Executor** | `/voice`, from Home’s Settings menu; provider comparison, delivery receipts and worker conversation voice. | none |
+| **Talk to Executor** | `/voice`, from Home’s Settings menu; provider comparison, delivery receipts and worker conversation voice. | Converse Start and End |
 | **Commands** | `/commands` is the durable decision inbox and each decision's detail. **From Executor** filters inbox rows (`?requester=executor`); Executor requests carry a badge. | `aiur commands` |
 | **Analytics** | `/analytics` shows latest-run telemetry, with restart fallback and optional Build Order scope. It loads while background analysis runs; concurrent cold loads share one retained-summary scan. The source line identifies live or retained data and its age. A notice marks periods without analytics capture. | `aiur analytics` |
 | **Streamdeck** | `/streamdeck` is the browser emulator for the physical Stream Deck + sidecar. | none |
@@ -80,6 +80,15 @@ remain pull-only.
 
 Aiur extends this count-only notice to leaving Mute for Sync or
 Steer; the Mute-exit notice is outside the shared listener spec.
+
+When Converse is available, choose **Converse** from the microphone menu to
+open the assistant panel for that ticket or the Executor project conversation.
+Opening leaves the microphone off; **Start** requests permission and begins a
+session. The panel keeps the live transcript visible through errors and shows
+whether retry is available for the specific cause. **End**, closing the panel,
+or switching targets stops capture; switching targets ends the old session.
+Hiding the page pauses capture while the server's idle timeout remains in force.
+Return and choose **Resume microphone** to continue before that timeout.
 
 The drawer shows receipts for messages sent during this visit;
 “Accepted” and “Handed to the agent” do not mean the message was read. An unknown
