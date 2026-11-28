@@ -286,10 +286,11 @@ sentence.
 
 Before the first timeline load finishes, the footer shows the last daemon state
 the server read, with its age, and refreshes it every 5 seconds from the
-daemon's own check. A recent reading can show “Daemon live · <1m ago”;
-a reading 30 seconds old or older shows “Daemon
-stale” with its age and the dot turned off. It reads “Daemon status unknown”
-only when no daemon state has been observed yet.
+daemon's own check.
+
+A recent reading can show “Daemon live · <1m ago”; a reading 30 seconds old or
+older shows “Daemon stale” with its age and the dot turned off. It reads
+“Daemon status unknown” only when no daemon state has been observed yet.
 
 Filters and unloaded history days have distinct empty messages. Before the first
 snapshot, the timeline shows a loading skeleton. A read that times out keeps the
