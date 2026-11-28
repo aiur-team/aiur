@@ -30,6 +30,24 @@ defmodule Aiur.BuildQueue.ServerTest do
     end
   end
 
+  defp await_message_queue(pid, expected, deadline) do
+    expired? = System.monotonic_time(:millisecond) >= deadline
+
+    case Process.info(pid, :message_queue_len) do
+      {:message_queue_len, ^expected} ->
+        :ok
+
+      _ when expired? ->
+        flunk("server mailbox did not reach #{expected} messages")
+
+      _ ->
+        receive do
+        after
+          10 -> await_message_queue(pid, expected, deadline)
+        end
+    end
+  end
+
   defmodule Boundary do
     alias Aiur.GitHub.Tracker
 
@@ -106,10 +124,8 @@ defmodule Aiur.BuildQueue.ServerTest do
     assert :ok = :sys.suspend(pid)
 
     task = Task.async(fn -> Aiur.BuildQueue.optimistic_attention(:resolve, "11", %{}) end)
-    Process.sleep(50)
-    assert {:message_queue_len, 1} = Process.info(pid, :message_queue_len)
-    Process.sleep(5_100)
-    assert Task.yield(task, 0) == nil
+    await_message_queue(pid, 1, System.monotonic_time(:millisecond) + 1_000)
+    refute Task.yield(task, 5_100)
 
     assert :ok = :sys.resume(pid)
     assert Task.await(task) == :ok
