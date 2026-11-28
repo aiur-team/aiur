@@ -85,6 +85,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       agent_totals: state.agent_totals,
       capacity: capacity,
       paused_reservations: paused_reservations(Map.get(capacity, :paused_reservations, []), now),
+      reserved_paused_age_seconds: reserved_paused_age_seconds(state),
       stalled_lists: stalled_queue_lists(state, DateTime.to_unix(now, :millisecond)),
       capacity_hold: capacity_hold_payload(state, now_ms),
       dispatch_hold: dispatch_hold_payload(state, now_ms),
@@ -124,6 +125,13 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       end
 
     %{count: length(entries), oldest_age_seconds: oldest_age_seconds}
+  end
+
+  @doc false
+  @spec reserved_paused_age_seconds(State.t()) :: non_neg_integer() | nil
+  def reserved_paused_age_seconds(state) do
+    entries = State.reserved_paused_entries(state.running)
+    Slots.reserved_paused_age_seconds(entries)
   end
 
   defp dispatch_poll_age_ms(last_ms, now_ms) when is_integer(last_ms),
