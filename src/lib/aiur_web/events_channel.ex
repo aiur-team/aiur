@@ -16,7 +16,7 @@ defmodule AiurWeb.EventsChannel do
          :ok <- authorize(socket) do
       schedule_auth(socket.assigns.events_expires_at_ms)
       send(self(), :backlog)
-      {:ok, assign(socket, replaying: false, read: nil, query: query, last_pushed_seq: query.after, epoch: Keyword.get(query.opts, :epoch))}
+      {:ok, assign(socket, replaying: false, waiting: false, read: nil, pending: [], query: query, last_pushed_seq: query.after, epoch: Keyword.get(query.opts, :epoch))}
     else
       false -> {:error, %{reason: "feature_disabled"}}
       {:error, reason} -> {:error, %{reason: Atom.to_string(reason)}}
@@ -47,7 +47,24 @@ defmodule AiurWeb.EventsChannel do
     end
   end
 
-  def handle_info({:export_appended, _head, _epoch}, socket), do: live(socket)
+  # A caught-up channel pushes the appended record straight from the broadcast;
+  # a journal read decodes whole segments, once per append before #8267.
+  def handle_info({:export_appended, _head, _epoch, record}, %{assigns: %{read: %Task{}}} = socket), do: {:noreply, buffer(socket, record)}
+
+  def handle_info({:export_appended, head, epoch, record}, %{assigns: %{epoch: epoch, last_pushed_seq: last, waiting: false, replaying: false}} = socket)
+      when head == last + 1 do
+    status = Export.status()
+
+    # A mailbox this far behind the head is a slow client; reset as a read would.
+    if status.head_seq - last > @max_backlog do
+      reset(socket, status)
+    else
+      if Export.matches?(record, socket.assigns.query.patterns), do: push(socket, "record", record)
+      {:noreply, assign(socket, last_pushed_seq: head)}
+    end
+  end
+
+  def handle_info({:export_appended, _head, _epoch, _record}, socket), do: live(socket)
 
   def handle_info(:heartbeat, socket) do
     case live(socket) do
@@ -133,6 +150,11 @@ defmodule AiurWeb.EventsChannel do
   defp drain(%{assigns: %{read: %Task{}}} = socket), do: {:noreply, socket}
 
   defp drain(socket) do
+    status = Export.status()
+    if status.head_seq == socket.assigns.last_pushed_seq and status.epoch == socket.assigns.epoch, do: {:noreply, assign(socket, replaying: false)}, else: start_read(socket)
+  end
+
+  defp start_read(socket) do
     opts = if socket.assigns.epoch, do: [epoch: socket.assigns.epoch], else: []
     read = Application.get_env(:aiur, :events_channel_read_fun, &Export.read/4)
     args = [socket.assigns.last_pushed_seq, 500, socket.assigns.query.patterns, opts]
@@ -145,9 +167,29 @@ defmodule AiurWeb.EventsChannel do
     more? = length(page.records) == 500
     cursor = if more?, do: List.last(page.records)["seq"], else: page.head_seq
     socket = assign(socket, last_pushed_seq: cursor, epoch: page.epoch, replaying: more?)
-    # Appends that landed during the read were ignored while it ran.
-    if more? or Export.status().head_seq > cursor, do: send(self(), :replay)
+    socket = if more?, do: assign(socket, pending: []), else: flush(socket)
+    # Only a gap the buffered appends cannot fill costs another journal read.
+    if more? or Export.status().head_seq > socket.assigns.last_pushed_seq, do: send(self(), :replay)
     {:noreply, socket}
+  end
+
+  # Appends that land during a read are held (up to the reset bound) and pushed
+  # after it, so a busy feed does not turn into back-to-back segment decodes.
+  defp buffer(%{assigns: %{pending: pending}} = socket, record) when length(pending) < @max_backlog, do: assign(socket, pending: [record | pending])
+  defp buffer(socket, _record), do: socket
+
+  defp flush(socket) do
+    cursor = socket.assigns.last_pushed_seq
+    records = socket.assigns.pending |> Enum.reverse() |> Enum.drop_while(&(&1["seq"] <= cursor))
+    socket = assign(socket, pending: [])
+
+    # The single exporter broadcasts in seq order, so the last seq proves no gap.
+    if records != [] and List.last(records)["seq"] == cursor + length(records) do
+      Enum.each(records, &if(Export.matches?(&1, socket.assigns.query.patterns), do: push(socket, "record", &1)))
+      assign(socket, last_pushed_seq: List.last(records)["seq"])
+    else
+      socket
+    end
   end
 
   defp reset(socket, meta) do
