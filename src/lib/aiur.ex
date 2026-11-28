@@ -21,6 +21,7 @@ defmodule Aiur.Application do
   require Logger
 
   alias Aiur.AgentGitHubGuard
+  alias Aiur.Application.ChildTiming
   alias Aiur.Application.Children
   alias Aiur.Application.StartupChecks
   alias Aiur.GitHub.{Access, Config}
@@ -144,7 +145,7 @@ defmodule Aiur.Application do
   @doc false
   @spec start_supervisor([Supervisor.child_spec() | {module(), term()} | module()], keyword()) :: Supervisor.on_start()
   def start_supervisor(children, opts \\ []) do
-    Supervisor.start_link(children, Keyword.put(opts, :strategy, :rest_for_one))
+    Supervisor.start_link(ChildTiming.wrap(children), Keyword.put(opts, :strategy, :rest_for_one))
   end
 
   # The `aiur run` version notice is deliberately out-of-band: it runs in a
