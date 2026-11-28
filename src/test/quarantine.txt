@@ -32,3 +32,4 @@ AiurWeb.DashboardLive.RetainedActionsTest	a revision uses the rendered retained 
 AiurWeb.DashboardShellPauseStateTest	unpublished daemon snapshot renders a loading pause state	#5983	2026-12-31
 AiurWeb.StreamdeckChannelTurnsTest	real transcript turns appear on pushed keys, selection scrolls and LIVE restores the newest entry	#8232	2026-12-12
 AiurWeb.UsageAccountsApiControllerTest	*	#7217	2026-11-13
+Aiur.ExecutorAttention.CLITest	executor-wait renders initial sync only on backfilled wakes	#8277	2026-12-12
