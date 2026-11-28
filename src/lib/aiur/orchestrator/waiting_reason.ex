@@ -120,7 +120,7 @@ defmodule Aiur.Orchestrator.WaitingReason do
   # stays the row's own classification.
   defp fence_wait(waiting, %{lifecycle_fence: %{pending_item_ids: ids, opened_at: since}} = entry) do
     if Map.get(entry[:control] || %{}, :status) != :deactivated and MapSet.size(ids) > 0 and waiting.reason in [:active, :awaiting_dispatch] do
-      if State.live_active_running_entry?(entry) do
+      if State.live_worker?(entry) do
         Map.merge(waiting, %{owner: "LifecycleFence", cause: :provider_delivery_pending, since: since, pending_item_ids: Enum.sort(ids)})
       else
         Map.merge(waiting, %{reason: :undeliverable_input, owner: "Dispatcher", cause: :worker_not_live, since: since, pending_item_ids: Enum.sort(ids)})
