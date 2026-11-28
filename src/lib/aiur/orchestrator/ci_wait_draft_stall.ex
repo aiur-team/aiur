@@ -3,7 +3,7 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
 
   alias Aiur.{AlertFeed, Config, Issue, Signal}
   alias Aiur.GitHub.Client, as: GitHubClient
-  alias Aiur.Orchestrator.{LifecycleFence, State, TicketTransition}
+  alias Aiur.Orchestrator.{LifecycleFence, State, TicketTransition, TrackerTasks}
   require Logger
 
   @spec reconcile(State.t(), Issue.t(), map(), boolean(), keyword()) :: State.t()
@@ -56,10 +56,34 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
   end
 
   # #8255: a ci-wait ticket whose PR already merged needs a person to verify and close it, not "No open PR".
+  # The lookup is network I/O, so it runs in a tracker task, once per stall episode.
   defp unless_merged(state, issue, result, target, opts, action) do
-    case no_pr?(result) && GitHubClient.find_merged_pull_request(issue.identifier, issue.pr_head_ref || issue.branch_name, opts) do
-      %{"number" => number} when is_integer(number) -> hand_off_merged(state, issue, target, number, opts)
-      _open_draft_or_unmerged -> action.(state, issue, result, target, opts)
+    case no_pr?(result) && Map.fetch(merged(state), target) do
+      {:ok, number} when is_integer(number) -> hand_off_merged(state, issue, target, number, opts)
+      :error -> look_up_merged(state, issue, result, target, opts, action)
+      _open_draft_or_none -> action.(state, issue, result, target, opts)
+    end
+  end
+
+  defp look_up_merged(state, issue, result, target, opts, action) do
+    key = {:ci_wait_merged_pr, target}
+
+    if TrackerTasks.running?(state, key) do
+      state
+    else
+      fetch = fn -> GitHubClient.find_merged_pull_request(issue.identifier, issue.pr_head_ref || issue.branch_name, opts) end
+      TrackerTasks.run(state, key, fetch, &apply_merged(&1, &2, issue, result, target, opts, action))
+    end
+  end
+
+  defp apply_merged(state, found, issue, result, target, opts, action) do
+    cond do
+      # The episode ended while the lookup ran.
+      not Map.has_key?(since_map(state), target) or MapSet.member?(recovered(state), target) -> state
+      match?(%{"number" => n} when is_integer(n), found) -> state |> put_merged(target, found["number"]) |> hand_off_merged(issue, target, found["number"], opts)
+      is_nil(found) -> state |> put_merged(target, :none) |> action.(issue, result, target, opts)
+      # A crashed or timed-out task is not a negative answer; keep the existing recovery.
+      true -> action.(state, issue, result, target, opts)
     end
   end
 
@@ -187,6 +211,7 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
     state = put_since(state, Map.delete(since_map(state), target))
     state = put_recovered(state, MapSet.delete(recovered(state), target))
     state = put_commented(state, MapSet.delete(commented(state), target))
+    state = if Map.has_key?(merged(state), target), do: %{state | ci_lifecycle: Map.put(state.ci_lifecycle, :ci_wait_draft_merged, Map.delete(merged(state), target))}, else: state
 
     if MapSet.member?(alerts(state), target) do
       topic = "ticket.#{target}.pr.draft_ci_wait.resolved"
@@ -247,6 +272,8 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
   defp put_recovered(state, targets), do: %{state | ci_lifecycle: Map.put(state.ci_lifecycle, :ci_wait_draft_recovered, targets)}
   defp commented(state), do: Map.get(state.ci_lifecycle, :ci_wait_draft_comments, MapSet.new())
   defp put_commented(state, targets), do: %{state | ci_lifecycle: Map.put(state.ci_lifecycle, :ci_wait_draft_comments, targets)}
+  defp merged(state), do: Map.get(state.ci_lifecycle, :ci_wait_draft_merged, %{})
+  defp put_merged(state, target, found), do: %{state | ci_lifecycle: Map.put(state.ci_lifecycle, :ci_wait_draft_merged, Map.put(merged(state), target, found))}
   defp pending_alerts(state), do: Map.get(state.ci_lifecycle, :ci_wait_draft_pending_alerts, %{})
   defp put_pending_alert(state, target, nil), do: %{state | ci_lifecycle: Map.update(state.ci_lifecycle, :ci_wait_draft_pending_alerts, %{}, &Map.delete(&1, target))}
   defp put_pending_alert(state, target, pending), do: %{state | ci_lifecycle: Map.update(state.ci_lifecycle, :ci_wait_draft_pending_alerts, %{target => pending}, &Map.put(&1, target, pending))}

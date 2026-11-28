@@ -2,7 +2,7 @@ defmodule Aiur.OrchestratorCiWaitDraftAlertTest do
   use Aiur.TestSupport
 
   alias Aiur.Issue
-  alias Aiur.Orchestrator.{CiLifecycle, CiWaitDraftStall, State}
+  alias Aiur.Orchestrator.{CiLifecycle, CiWaitDraftStall, State, TrackerTasks}
 
   setup do
     write_workflow_file!(Aiur.Workflow.workflow_file_path(), tracker_kind: "github")
@@ -132,6 +132,72 @@ defmodule Aiur.OrchestratorCiWaitDraftAlertTest do
     refute_received {:comment, ^identifier, _another}
     refute_received {:transition, ^identifier, "rework"}
     refute_received {:alert, ^topic, _opts}
+  end
+
+  test "#8255 caches a no-merged-PR answer so rewake and timeout search once, then recover as before" do
+    parent = self()
+    identifier = "#{8256_000 + System.unique_integer([:positive])}"
+    issue = %Issue{id: identifier, identifier: identifier, state: "ci-wait", branch_name: "aiur/#{identifier}"}
+    result = %{decision: :pending, pending_reason: :open_pr_not_yet_visible}
+    comment = fn id, body -> send(parent, {:comment, id, body}) && :ok end
+    rework = fn state, ticket -> send(parent, {:transition, ticket.identifier, "rework"}) && {:ok, state} end
+    opts = [merged_pr_fetcher: fn _ -> {:ok, nil} end, merged_pr_searcher: fn _ -> send(parent, :searched) && {:ok, []} end]
+    emitter = fn _topic, _opts -> :ok end
+
+    first = poll_ci(%State{}, issue, result, emitter, 1_000, comment, rework, opts)
+    rewoken = poll_ci(first, issue, result, emitter, 1_000 + 5 * 60_000, comment, rework, opts)
+    _overdue = poll_ci(rewoken, issue, result, emitter, 1_000 + 60 * 60_000, comment, rework, opts)
+
+    assert_received :searched
+    refute_received :searched
+    assert_received {:comment, ^identifier, "No open PR; commit, push and open the PR"}
+    assert_received {:transition, ^identifier, "rework"}
+  end
+
+  test "#8255 runs the merged-PR lookup off the Orchestrator, once per stall episode, and applies it on completion" do
+    parent = self()
+    identifier = "#{8255_000 + System.unique_integer([:positive])}"
+    issue = %Issue{id: identifier, identifier: identifier, state: "ci-wait", branch_name: "aiur/#{identifier}"}
+    result = %{decision: :pending, pending_reason: :open_pr_not_yet_visible}
+
+    fetcher = fn _branch ->
+      send(parent, {:lookup_started, self()})
+      receive do: (:release -> {:ok, %{"number" => 7303}})
+    end
+
+    opts = fn now_ms ->
+      [
+        ci_wait_draft_now_ms: now_ms,
+        ci_wait_draft_timeout_minutes: 60,
+        ci_wait_rewake_minutes: 5,
+        ci_wait_draft_alert_loader: fn -> MapSet.new() end,
+        alert_emitter: fn _topic, _opts -> :ok end,
+        draft_stall_comment: fn id, body -> send(parent, {:comment, id, body}) && :ok end,
+        draft_stall_transition: fn state, _ticket -> send(parent, :rework) && {:ok, state} end,
+        merged_pr_transition: fn state, _ticket -> send(parent, :human_review) && {:ok, state} end,
+        merged_pr_fetcher: fetcher
+      ]
+    end
+
+    seen = CiWaitDraftStall.reconcile(%State{snapshot_key: self()}, issue, result, true, opts.(1_000))
+    pending = CiWaitDraftStall.reconcile(seen, issue, result, true, opts.(1_000 + 60 * 60_000))
+    # A second tick while the lookup is in flight must not start another one.
+    pending = CiWaitDraftStall.reconcile(pending, issue, result, true, opts.(2_000 + 60 * 60_000))
+
+    assert_receive {:lookup_started, worker}
+    refute_received {:lookup_started, _another}
+    refute_received {:comment, _, _}
+    assert [task_ref] = Map.keys(pending.tracker_tasks)
+
+    send(worker, :release)
+    assert_receive {^task_ref, found}
+    assert {:handled, done} = TrackerTasks.result(pending, task_ref, found)
+
+    assert_received {:comment, ^identifier, "PR #7303 merged; verify and close"}
+    assert_received :human_review
+    refute_received :rework
+    assert done.ci_lifecycle.ci_wait_draft_merged[identifier] == 7303
+    assert MapSet.member?(done.ci_lifecycle.ci_wait_draft_recovered, identifier)
   end
 
   test "does not mark recovery complete when the state write fails" do
