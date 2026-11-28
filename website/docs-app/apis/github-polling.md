@@ -284,7 +284,7 @@ Dashboard state derives its staleness from the `dispatch` class (the cadence of 
 
 ExecutorList promotion candidates reuse the dispatch gate’s bounded `blocked_by` read (15-minute freshness, with early refresh on stale blocker evidence); unavailable or cross-repository edges hold promotion.
 
-Dispatch declines a `todo` candidate with no validation read when fresh cached dependency evidence names an open blocker, except for a worker-declared link that remains advisory until the Executor confirms it. Confirmed declarations and planned links continue to gate dispatch. Others validate in priority order; one whose evidence is past the 15-minute bound but last named an open blocker validates last. Neither step reads GitHub. Stale evidence only orders candidates: it never holds or releases a ticket.
+Fresh cached dependency evidence naming an open blocker lets dispatch skip validation for a `todo` ticket. Worker-declared links are advisory until Executor confirmation; confirmed declarations and planned links still gate dispatch. Other candidates validate in priority order, with stale open-blocker evidence moved to the end. These steps do not read GitHub; stale evidence affects order only.
 
 `planning` is recommended as `0` (on-demand): its expensive query runs only when a page opens or a degradation needs a re-list.
 
