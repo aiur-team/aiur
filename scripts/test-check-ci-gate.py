@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the required job set for browser path-gated CI."""
+"""Exercise the required job set for CI gate path selection."""
 import importlib.util
 import unittest
 from pathlib import Path
@@ -13,11 +13,10 @@ SPEC.loader.exec_module(MODULE)
 
 
 class RequiredJobsTest(unittest.TestCase):
-    # Regression guard: passes on main too; this PR does not change check-ci-gate.py.
-    def test_fast_pr_requires_only_fast_jobs_regression_guard(self):
+    def test_fast_pr_requires_dispatch_fixture(self):
         self.assertEqual(
             MODULE.required_jobs('pull_request', False, False, False),
-            ['changes', 'workflow-security', 'pre-handoff', 'lint', 'soak', 'affected-tests'],
+            ['changes', 'workflow-security', 'pre-handoff', 'lint', 'dispatch-fixture', 'soak', 'affected-tests'],
         )
 
     def test_web_pr_requires_browser_shards(self):
