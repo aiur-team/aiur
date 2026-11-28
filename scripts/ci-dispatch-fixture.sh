@@ -58,11 +58,20 @@ build_queue:
   enabled: true
   start_trigger: issue_closed
 agent:
+  max_cpu_pressure: null
+  target_cpu_pressure: null
+  max_load_average: null
+  target_load_average: null
   priority: [codex]
   max_concurrent_agents: 3
   codex:
-    command: sleep 2
+    command: bash "$tmp_root/ci-agent.sh"
 YAML
+  cat >"$tmp_root/ci-agent.sh" <<'SH'
+#!/usr/bin/env bash
+sleep 2
+SH
+  chmod +x "$tmp_root/ci-agent.sh"
   mkdir -p "$tmp_root/workspaces"
 
   export AIUR_CI_DISPATCH_STATE_DIR="$tmp_root/state-$identity_mode"
