@@ -61,7 +61,9 @@ export function phasesHTML(log) {
   if (!sections.length) return '';
   return '<ol class="bm-workphases" aria-label="Work phases">' + sections.map(s => {
     const key = s.dataset.key;
-    return '<li><button type="button" data-phase-key="' + esc(key) + '"><span>' + esc(phaseSummary(s)) + '</span><small>' + esc(s.querySelector('summary').textContent.replace(/^.*? · /, '')) + '</small></button></li>';
+    const parts = s.querySelector('summary').textContent.split(' · ');
+    const details = parts.slice(1).join(' · ');
+    return '<li><button type="button" data-phase-key="' + esc(key) + '"><span><strong>' + esc(parts[0]) + '</strong> · ' + esc(phaseSummary(s)) + '</span><small>' + esc(details) + '</small></button></li>';
   }).join('') + '</ol>';
 }
 export function phaseSummary(section) {
@@ -72,6 +74,11 @@ export function phaseSummary(section) {
   if (agentMessage) return agentMessage.querySelector('p')?.textContent || agentMessage.textContent.trim();
   const edited = rows.filter(row => row.dataset.k === 'diff').map(row => row.dataset.file).filter(Boolean);
   if (edited.length) return `${edited.length} file${edited.length === 1 ? '' : 's'} edited · ${edited[0]}`;
+  const edits = rows.filter(row => row.dataset.phase === 'edit');
+  if (edits.length) {
+    const paths = edits.map(row => row.querySelector('.cv-tool-summary')?.textContent?.split(' · ')[0]).filter(Boolean);
+    if (paths.length) return `${paths.length} file${paths.length === 1 ? '' : 's'} edited · ${paths[0]}`;
+  }
   const commits = rows.filter(row => row.dataset.phase === 'commits');
   if (commits.length) return commits.map(row => row.querySelector('.cv-tool-summary')?.textContent || row.dataset.label).filter(Boolean).at(-1) || `${commits.length} commit${commits.length === 1 ? '' : 's'} recorded`;
   const tests = rows.filter(row => row.dataset.phase === 'testing');

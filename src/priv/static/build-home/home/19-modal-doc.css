@@ -48,7 +48,8 @@
 .bm-timeprogress li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem; max-width: 100%; padding: .2rem .35rem; border: 1px solid var(--line); border-radius: 5px; color: var(--accent); font: .6rem "JetBrains Mono", monospace; }
 .bm-timeprogress time { color: var(--muted); }
 .bm-workphases { list-style: none; display: grid; gap: .3rem; margin: 0 0 .75rem; padding: 0; }
-.bm-workphases button { width: 100%; padding: .4rem .55rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--fg); font: .7rem/1.4 "JetBrains Mono", monospace; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.bm-workphases button { display: grid; gap: .12rem; width: 100%; padding: .4rem .55rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--fg); font: .7rem/1.4 "JetBrains Mono", monospace; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.bm-workphases button small { color: var(--muted); font: .62rem/1.4 "JetBrains Mono", monospace; }
 .bm-workphases button:hover, .bm-workphases button:focus-visible { border-color: var(--accent); }
 .bm-timeitem { display: grid; grid-template-columns: minmax(88px, 120px) minmax(0, 1fr); gap: .65rem; padding: .6rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); content-visibility: auto; contain-intrinsic-size: auto 80px; }
 .bm-timeitem time, .bm-timeitem small, .bm-timeitem code { color: var(--muted); font: .62rem/1.4 "JetBrains Mono", monospace; }
