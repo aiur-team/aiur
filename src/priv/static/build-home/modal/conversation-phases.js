@@ -81,10 +81,10 @@ function testingSummary(rows) {
   const failures = outputs.reduce((sum, output) => sum + Number(/(\d+)\s+failures?\b/i.exec(output)?.[1] || /(\d+)\s+failed\b/i.exec(output)?.[1] || 0), 0);
   const command = rows.map(toolCommand).find(Boolean) || '';
   const runner = /\bmix test\b/.test(command) ? 'mix test' : /\bnpm (?:run )?test\b/.test(command) ? 'npm test' : /\bpytest\b/.test(command) ? 'pytest' : /\b(?:npx )?playwright(?: test)?\b/.test(command) ? 'Playwright' : /\bgo test\b/.test(command) ? 'go test' : /\bcargo test\b/.test(command) ? 'cargo test' : 'Tests';
-  if (rows.some(row => row.classList.contains('bad')) || failures > 0) return `${runner} failed: ${failures || rows.length}`;
+  if (rows.some(row => row.classList.contains('bad')) || failures > 0) return `Tests failed: ${failures || rows.length}`;
   const passed = outputs.reduce((sum, output) => sum + Number(/(\d+)\s+tests?\b/i.exec(output)?.[1] || /(\d+)\s+passed\b/i.exec(output)?.[1] || 0), 0);
   const failuresShown = outputs.some(output => /\d+\s+failures?\b/i.test(output));
-  return passed && failuresShown ? `${runner} passed · ${passed} tests, 0 failures` : `${runner} passed`;
+  return passed && failuresShown ? `Tests passed · ${passed} tests, 0 failures` : 'Tests passed';
 }
 export function phaseSummary(section) {
   const rows = Array.from(section.querySelectorAll('[data-k]'));

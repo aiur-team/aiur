@@ -4,7 +4,7 @@ import { dashboardCredentials } from './support/layout-worker.mjs'
 
 test.use({ httpCredentials: dashboardCredentials, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
 
-const AT = 1791407600000
+const AT = Date.now() - 660_000
 const work = [
   { id: 'read:1', k: 'say', text: 'Reading the ticket', at: AT },
   { id: 'read:2', k: 'tool', name: 'Read', arg: 'ticket description', res: 'ok', at: AT + 45_000 },
@@ -48,7 +48,7 @@ test('the timeline lists one summary row per phase and jumps into a closed secti
   await expect(rows.nth(1).locator('small')).toContainText('2 steps')
   await expect(rows.nth(2).locator('span')).toHaveText('Commits · 1 commit: "Add feature"')
   await expect(rows.nth(2).locator('small')).toContainText('2 steps')
-  await expect(rows.nth(3).locator('span')).toHaveText('Testing · mix test passed · 16 tests, 0 failures')
+  await expect(rows.nth(3).locator('span')).toHaveText('Testing · Tests passed · 16 tests, 0 failures')
   await expect(rows.nth(4).locator('span')).toHaveText('CI fixes · Fixed the lint failure and pushed; waiting for checks.')
   await expect(rows.nth(4).locator('small')).toContainText('4 steps')
   await expect(page.locator('#cv-panel-timeline')).not.toContainText('No recorded activity')

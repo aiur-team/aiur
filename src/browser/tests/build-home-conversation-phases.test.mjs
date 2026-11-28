@@ -42,7 +42,7 @@ test('commit and test summaries describe outcomes instead of shell commands', ()
     querySelector: selector => ({ textContent: selector.endsWith('code') ? command : output }),
   });
   assert.equal(phaseSummary({ querySelectorAll: () => [tool('commits', 'git commit -m "Add a"', 'ok')] }), '1 commit: "Add a"');
-  assert.equal(phaseSummary({ querySelectorAll: () => [tool('testing', 'mix test test/a_test.exs', '12 tests, 0 failures')] }), 'mix test passed · 12 tests, 0 failures');
-  assert.equal(phaseSummary({ querySelectorAll: () => [tool('testing', 'mix test', '2 tests, 2 failures', true)] }), 'mix test failed: 2');
+  assert.equal(phaseSummary({ querySelectorAll: () => [tool('testing', 'mix test test/a_test.exs', '12 tests, 0 failures')] }), 'Tests passed · 12 tests, 0 failures');
+  assert.equal(phaseSummary({ querySelectorAll: () => [tool('testing', 'mix test', '2 tests, 2 failures', true)] }), 'Tests failed: 2');
   assert.equal(phaseSummary({ querySelectorAll: () => [tool('edit', 'Edit', 'lib/a.ex · ok')] }), 'Edited lib/a.ex');
 });
