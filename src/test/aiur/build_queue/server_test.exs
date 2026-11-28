@@ -1,4 +1,5 @@
 defmodule Aiur.BuildQueue.ServerTest do
+  # This file exercises server reconciliation, writes, and lifecycle in one fixture boundary.
   use Aiur.TestSupport
   import Aiur.TestSupport, only: [receive_barrier: 1]
   alias Aiur.BuildQueue.{Hints, Model, Server}
@@ -19,6 +20,32 @@ defmodule Aiur.BuildQueue.ServerTest do
       receive do
         :release -> {:reply, %{status: :running}, owner}
       end
+    end
+  end
+
+  defmodule SlowStore do
+    def load do
+      case Process.get(:slow_store_load) do
+        nil ->
+          {:ok, %{queues: [], items: [], edges: [], intents: [], latches: [%Aiur.BuildQueue.Model.Latch{key: {:optimistic_blocker_failed, "11"}, opened_at_ms: 1, emitted?: true}]}}
+
+        _ ->
+          send(Application.fetch_env!(:aiur, :slow_build_queue_store_pid), {:load_started, self()})
+
+          receive do
+            :release_store_load ->
+              {:ok, %{queues: [], items: [], edges: [], intents: [], latches: [%Aiur.BuildQueue.Model.Latch{key: {:optimistic_blocker_failed, "11"}, opened_at_ms: 1, emitted?: true}]}}
+          end
+      end
+    end
+
+    def save(_document), do: :ok
+  end
+
+  defmodule AttentionSink do
+    def emit_system(topic, _opts) do
+      send(Application.fetch_env!(:aiur, :slow_build_queue_store_pid), {:attention, topic})
+      :ok
     end
   end
 
@@ -67,6 +94,34 @@ defmodule Aiur.BuildQueue.ServerTest do
     assert %{status: :read_timeout, queues: []} = Aiur.BuildQueue.show(pid)
     assert_received :read_started
     send(pid, :release)
+  end
+
+  test "optimistic attention resolve waits for a busy queue server and clears the latch once" do
+    root = Aiur.TestSupport.tmp_root!("busy-optimistic-attention")
+    previous_root = Application.fetch_env!(:aiur, :decision_state_dir)
+    previous_signal = Application.fetch_env!(:aiur, :signal)
+    Application.put_env(:aiur, :decision_state_dir, root)
+    Application.put_env(:aiur, :slow_build_queue_store_pid, self())
+    Application.put_env(:aiur, :signal, alert_sink: AttentionSink)
+
+    on_exit(fn ->
+      Application.put_env(:aiur, :decision_state_dir, previous_root)
+      Application.put_env(:aiur, :signal, previous_signal)
+      Application.delete_env(:aiur, :slow_build_queue_store_pid)
+      Aiur.TestCleanup.rm_rf!(root)
+    end)
+
+    pid = server(store: SlowStore)
+    assert_received {:load_started, ^pid}
+
+    task = Task.async(fn -> Aiur.BuildQueue.optimistic_attention(:resolve, "11", %{}) end)
+    Process.sleep(5_100)
+    assert Task.yield(task, 0) == nil
+
+    send(pid, :release_store_load)
+    assert Task.await(task) == :ok
+    assert_received {:attention, "ticket.11.queue.attention.optimistic_blocker_failed.resolved"}
+    refute_received {:attention, "ticket.11.queue.attention.optimistic_blocker_failed.resolved"}
   end
 
   test "a timed-out read keeps the last served queues, stale and aged (#5818)" do
