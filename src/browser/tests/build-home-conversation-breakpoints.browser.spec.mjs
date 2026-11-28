@@ -35,7 +35,7 @@ test('a commit, a test run and a CI fix render as ordered phase sections, only t
 test('the timeline lists one summary row per phase and jumps into a closed section', async ({ page }, info) => {
   await mountConversation(page, info)
   await scenario(page, 'kinds', { entries: work })
-  await page.getByRole('tab', { name: 'Timeline' }).click()
+  await page.locator('#cv-tab-timeline').click()
   const rows = page.locator('.bm-workphases button')
   await expect(rows).toHaveText([/^Reading ticket/, /^Progress/, /^Commits/, /^Testing/, /^CI fixes/])
   await expect(page.locator('#cv-panel-timeline')).not.toContainText('No recorded activity')
@@ -44,7 +44,7 @@ test('the timeline lists one summary row per phase and jumps into a closed secti
     await page.screenshot({ path: info.outputPath(`timeline-phases-${width}.png`) })
   }
   await rows.nth(2).click()
-  await expect(page.getByRole('tab', { name: 'Conversation' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('#cv-tab-conversation')).toHaveAttribute('aria-selected', 'true')
   await expect(page.locator('.cv-phase[data-phase="commits"]')).toHaveAttribute('open', '')
   await expect(page.locator('[data-eid="commit:1"]')).toBeVisible()
 })

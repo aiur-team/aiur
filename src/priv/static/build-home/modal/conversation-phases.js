@@ -29,7 +29,7 @@ export function phaseOf(o) {
 // An edit opens Progress early on; once CI or review has started, edits are fixes inside that phase.
 const next = (current, signal) => !signal ? current : signal === 'edit' ? (['ci', 'review', 'merge'].includes(current) ? current : 'progress') : signal;
 const opened = new Map();
-export function sectionLog(log, onToggle) {
+export function sectionLog(log) {
   log.querySelectorAll(':scope > .cv-phase').forEach(section => section.replaceWith(...section.querySelector('.cv-phase-content').children));
   const groups = [];
   let phase = 'reading';
@@ -45,7 +45,6 @@ export function sectionLog(log, onToggle) {
     const summary = document.createElement('summary'), content = document.createElement('div');
     summary.tabIndex = 0; summary.textContent = label(group); content.className = 'cv-phase-content';
     summary.addEventListener('click', () => opened.set(key, !details.open));
-    details.addEventListener('toggle', onToggle);
     log.insertBefore(details, group.rows[0]);
     content.append(...group.rows); details.append(summary, content);
   });

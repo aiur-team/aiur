@@ -43,6 +43,8 @@ test.beforeEach(async ({ page }, info) => {
   })), reply: { live: true }, ticket: { agent: { state: 'active', name: 'Worker' } } })
   await expect(page.locator('.cv-phase').last()).toHaveAttribute('open', '')
   await expect.poll(() => page.locator('#cv-mm > *').count()).toBe(100)
+  // Geometry assertions read client rects, which include the modal's opening transform: let it finish.
+  await expect.poll(() => page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity).length)).toBe(0)
 })
 const log = page => page.locator('#cv-log')
 const distance = page => log(page).evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)

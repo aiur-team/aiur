@@ -75,7 +75,7 @@
     "test:build-home-usage": "node --test scripts/build-home-usage.test.mjs && node scripts/run-browser-tests.mjs tests/build-home-usage.browser.spec.mjs tests/build-home-usage-nav.browser.spec.mjs",
     "test:build-home-band-full": "npm run fixture:preflight && node scripts/run-build-home-band-full.mjs",
     "test:build-home-chains-unit": "TZ=America/Los_Angeles node --test tests/build-home-chains.test.mjs",
-    "test:build-home-conversation-events-unit": "TZ=America/Los_Angeles node --test tests/build-home-conversation-events.test.mjs",
+    "test:build-home-conversation-events-unit": "TZ=America/Los_Angeles node --test tests/build-home-conversation-events.test.mjs tests/build-home-conversation-phases.test.mjs",
     "test:build-home-chains": "npm run fixture:preflight && node scripts/run-browser-tests.mjs tests/build-home-chains.browser.spec.mjs",
     "test:build-home-conversation": "node scripts/run-browser-tests.mjs tests/build-home-conversation.browser.spec.mjs --fully-parallel --workers=3",
     "test:build-home-modal-doc": "node scripts/run-browser-tests.mjs tests/build-home-modal-doc.browser.spec.mjs",

@@ -61,7 +61,8 @@ export function buildMap() {
   let html = '';
   for (let i = 0; i < items.length; i++) {
     const el = items[i], k = el.dataset.k; if (!k) continue;
-    const top = ((el.getBoundingClientRect().top - log.getBoundingClientRect().top + log.scrollTop) * s).toFixed(1);
+    // offsetTop (the log is the offset parent) ignores the modal's opening transform, so a map built mid-animation stays aligned.
+    const top = (el.offsetTop * s).toFixed(1);
     if (k === 'ev') html += '<button type="button" tabindex="-1" class="mm-e' + (el.classList.contains('bad') ? ' bad' : '') + '" data-i="' + i + '" data-at="' + esc(el.dataset.at || '—') + '" data-kind="event" style="top:' + top + 'px;--eh:' + esc(el.style.getPropertyValue('--eh')) + '" aria-label="' + esc(el.dataset.label) + '"></button>';
     else {
       const h = Math.max(1.5, el.offsetHeight * s - 1.5).toFixed(1);
@@ -69,7 +70,9 @@ export function buildMap() {
       html += '<i class="mm-b k-' + esc(k) + '" data-kind="' + esc(k) + '" data-at="' + esc(el.dataset.at || '—') + '" style="top:' + top + 'px;height:' + h + 'px;width:' + w + '%"></i>';
     }
   }
-  mm.innerHTML = html; mm.style.height = (H0 * s) + 'px'; syncView();
+  // An observer-driven rebuild with unchanged geometry leaves the map alone.
+  if (V.html !== html) { mm.innerHTML = html; V.html = html; }
+  mm.style.height = (H0 * s) + 'px'; syncView();
 }
 export function wireLive() {
   disposeLive();
@@ -137,7 +140,11 @@ export function wireLive() {
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) life.on(map, event, () => { drag = false; });
   life.on(map, 'pointerleave', () => tip.classList.remove('show'));
   life.observe(log, scheduleMap);
+  // Phase sections are rebuilt on every append; one observer follows them so late reflow (fonts, toggles) redraws the map.
+  const sections = new ResizeObserver(scheduleMap); life.cleanup(() => sections.disconnect());
+  V.observeSections = () => { sections.disconnect(); log.querySelectorAll('.cv-phase').forEach(el => sections.observe(el)); };
+  V.observeSections();
   life.observe(map, scheduleMap);
   scheduleMap();
 }
-Object.assign(fx, { appendLive, appendItem, conversationApplied, scheduleMap, updateTyping, disposeLive });
+Object.assign(fx, { appendLive, appendItem, conversationApplied, scheduleMap, updateTyping, disposeLive, observeSections: () => V?.observeSections?.() });

@@ -35,7 +35,7 @@ function rowEl(entry, model) {
   el.dataset.phase = phaseOf(entry); if (entry.at != null) el.dataset.ms = entry.at;
   return el;
 }
-const section = log => sectionLog(log, () => requestAnimationFrame(() => fx.scheduleMap()));
+const section = log => { sectionLog(log); fx.observeSections?.(); };
 export function appendEntries(entries) {
   const ref = open, log = $('#cv-log');
   if (!ref || !log || ref.trimmed) return [];
