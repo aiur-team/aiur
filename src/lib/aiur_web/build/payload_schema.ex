@@ -186,8 +186,8 @@ defmodule AiurWeb.Build.PayloadSchema do
     do: %{
       "state" => {:literal, "authorized"},
       "observed_at" => nullable(:integer),
-      "apis" => list(object(provider(), ~w(lines icon stale observed_at snapshot_observed_at note))),
-      "providers" => list(object(provider(), ~w(lines icon stale observed_at snapshot_observed_at note)))
+      "apis" => list(object(provider(), ~w(lines icon stale observed_at snapshot_observed_at note unreadable))),
+      "providers" => list(object(provider(), ~w(lines icon stale observed_at snapshot_observed_at note unreadable)))
     }
 
   def usage(_state), do: nil
@@ -232,21 +232,22 @@ defmodule AiurWeb.Build.PayloadSchema do
       "hue" => nullable(:number),
       "tag" => nullable(:string),
       "accounts" => nullable(list(:string)),
-      "session" => nullable(object(window(), ["resets"])),
-      "weekly" => nullable(object(window(), ["resets"])),
+      "session" => nullable(object(window(), ~w(resets notes))),
+      "weekly" => nullable(object(window(), ~w(resets notes))),
       "credits" => nullable(object(%{"pct" => nullable({:range, 0, 100}), "left" => :string, "tip" => list({:pair, :string})})),
       "none" => :boolean,
-      "lines" => nullable(list(object(line(), ["resets"]))),
+      "lines" => nullable(list(object(line(), ~w(resets notes usd)))),
       "icon" => nullable(enum(~w(github bars))),
       "stale" => :boolean,
       "observed_at" => nullable(:integer),
       "snapshot_observed_at" => nullable(:integer),
-      "note" => nullable(:string)
+      "note" => nullable(:string),
+      "unreadable" => :boolean
     }
   end
 
-  defp window, do: %{"acc" => list(nullable({:range, 0, 100})), "resets" => list(nullable(:integer)), "reset_at" => nullable(:integer), "win" => nullable(:string)}
-  defp line, do: Map.merge(window(), %{"tag" => :string, "tip" => list({:pair, :string}), "hold_until" => nullable(:integer)})
+  defp window, do: %{"acc" => list(nullable({:range, 0, 100})), "resets" => list(nullable(:integer)), "notes" => list(nullable(:string)), "reset_at" => nullable(:integer), "win" => nullable(:string)}
+  defp line, do: Map.merge(window(), %{"tag" => :string, "tip" => list({:pair, :string}), "hold_until" => nullable(:integer), "usd" => nullable(:string)})
   defp envelope, do: %{"v" => {:literal, 1}, "kind" => enum(~w(snapshot diff earlier ticket)), "epoch" => :string, "generation" => :nonnegative, "now" => :integer}
 
   defp lane,

@@ -4,6 +4,7 @@ defmodule AiurWeb.Build.UsageAPIs do
   alias Aiur.BuildOrder.SourceFreshness
   alias Aiur.Usage, as: ProviderUsage
   alias AiurWeb.Build.Usage
+  alias AiurWeb.OperatorControlCenter.Money
   alias AiurWeb.RemainingMeter
   @labels %{"core" => {"core", "Requests left"}, "graphql" => {"gql", "Points left"}}
 
@@ -45,7 +46,13 @@ defmodule AiurWeb.Build.UsageAPIs do
       "fal.ai",
       "F",
       remaining,
-      %{reset_at: fields[:reset_at], period: fields[:period], observed_at: SourceFreshness.ms(Map.get(record, :observed_at)), freshness: Map.get(record, :freshness)},
+      %{
+        reset_at: fields[:reset_at],
+        period: fields[:period],
+        observed_at: SourceFreshness.ms(Map.get(record, :observed_at)),
+        freshness: Map.get(record, :freshness),
+        usd: usd(fields[:balance], fields[:currency])
+      },
       now,
       [
         ["Balance", amount(fields[:balance], fields[:currency])],
@@ -94,12 +101,15 @@ defmodule AiurWeb.Build.UsageAPIs do
     age = if is_integer(observed_at), do: max(now - observed_at, 0)
     details = details ++ [["Period", period || "unknown"], ["Observed age", if(age, do: "#{div(age, 1000)}s", else: "unknown")], ["Freshness", to_string(Map.get(meter, :freshness) || :unknown)]]
     reset_at = Map.get(meter, :reset_at)
-    line = %{tag: "usage", acc: [percent], reset_at: reset_at && SourceFreshness.ms(reset_at), win: period, tip: details, hold_until: nil}
+    # A `usd` key marks a prepaid balance: the strip shows the balance where other lines show a reset.
+    line = Map.merge(%{tag: "usage", acc: [percent], reset_at: reset_at && SourceFreshness.ms(reset_at), win: period, tip: details, hold_until: nil}, Map.take(meter, [:usd]))
     %{Usage.row(name) | mono: mono, lines: [line], observed_at: observed_at, stale: ended?(line.reset_at, now)}
   end
 
   defp amount(value, unit) when is_number(value), do: "#{value} #{unit || ""}" |> String.trim()
   defp amount(_, _), do: "unknown"
+  defp usd(value, "USD") when is_number(value), do: "$" <> Money.format_amount(to_string(value))
+  defp usd(_, _), do: nil
   defp number_text(value) when is_number(value), do: to_string(value)
   defp number_text(_), do: "unknown"
 

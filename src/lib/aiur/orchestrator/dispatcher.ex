@@ -32,6 +32,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
   alias Aiur.Orchestrator.MergedTicketReconciler
   alias Aiur.Orchestrator.OverrideResume
   alias Aiur.Orchestrator.PausedCandidatePoll
+  alias Aiur.Orchestrator.PausedReservationAttention
   alias Aiur.Orchestrator.PollTiming
   alias Aiur.Orchestrator.PrAnchored
   alias Aiur.Orchestrator.Reconciler
@@ -143,6 +144,8 @@ defmodule Aiur.Orchestrator.Dispatcher do
 
   @spec run_poll_cycle(State.t()) :: {:noreply, State.t()}
   def run_poll_cycle(%State{} = state) do
+    state = PausedReservationAttention.check(state)
+
     if TrackerTasks.running?(state, :startup_workspace_cleanup),
       do: {:noreply, Lifecycle.schedule_tick(state, 100)},
       else: state |> DispatchCycleLiveness.start() |> continue_poll_cycle()

@@ -168,7 +168,7 @@ defmodule AiurWeb.Build.Usage do
     openrouter =
       cond do
         :openrouter_management in keys -> [provider(card.(:openrouter), inputs, now)]
-        :openrouter in keys -> [%{row("OpenRouter") | mono: "O", none: true, note: "Credits need OPENROUTER_MANAGEMENT_KEY"}]
+        :openrouter in keys -> [%{row("OpenRouter") | mono: "O", none: true, unreadable: true, note: "Credits need OPENROUTER_MANAGEMENT_KEY"}]
         true -> []
       end
 
@@ -177,21 +177,7 @@ defmodule AiurWeb.Build.Usage do
     no_billing =
       for {key, name, initials} <- [{:openai, "OpenAI", "O"}, {:moonshot, "Moonshot", "M"}, {:anthropic, "Anthropic", "A"}, {:gemini, "Gemini", "G"}],
           key in keys,
-          do: %{
-            row(name)
-            | mono: initials,
-              note: "No account quota API is configured",
-              lines: [
-                %{
-                  tag: "usage",
-                  acc: [nil],
-                  reset_at: nil,
-                  win: nil,
-                  tip: [["Status", "Usage is recorded per request; no account quota API is configured"], ["Period", "unknown"], ["Observed age", "unknown"], ["Freshness", "unknown"]],
-                  hold_until: nil
-                }
-              ]
-          }
+          do: %{row(name) | mono: initials, none: true, unreadable: true, note: "Usage is recorded per request; no account quota API is configured"}
 
     openrouter ++ deepseek ++ no_billing
   end
@@ -210,6 +196,7 @@ defmodule AiurWeb.Build.Usage do
       weekly: nil,
       credits: nil,
       none: false,
+      unreadable: false,
       lines: nil,
       icon: nil,
       stale: false,
@@ -306,9 +293,13 @@ defmodule AiurWeb.Build.Usage do
       resets: Enum.map(values, &ms(Map.get(&1, :resets_at))),
       acc: Enum.map(values, &(Map.get(&1, :used_percent) |> RemainingMeter.percent() |> percent())),
       reset_at: earliest(Enum.map(values, &ms(Map.get(&1, :resets_at)))),
-      win: label
+      win: label,
+      notes: Enum.map(names, &account_note(&1, accounts[&1]))
     }
   end
+
+  defp account_note(name, %{reading: nil, reason: reason}) when reason != nil, do: UsageReadings.failure_text(name, reason)
+  defp account_note(_name, _entry), do: nil
 
   defp duration(minutes, _id) when is_integer(minutes) and minutes > 0 do
     cond do
