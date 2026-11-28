@@ -6,6 +6,52 @@ defmodule Aiur.CiDispatchBoot do
 
   @spec run(binary(), binary(), binary()) :: no_return()
   def run(config_path, _identity_mode, report_path) do
+    configure(config_path, report_path)
+    seed_build_queue()
+    attach_cycle_observer()
+
+    case Application.ensure_all_started(:aiur) do
+      {:ok, _apps} ->
+        orchestrator = monitor_supervised(Aiur.Orchestrator)
+        build_queue = monitor_supervised(Server)
+        await_polls(orchestrator, build_queue, 0, MapSet.new(), System.monotonic_time(:millisecond) + 180_000)
+        System.halt(0)
+
+      {:error, reason} ->
+        raise "Aiur release failed to start: #{inspect(reason)}"
+    end
+  end
+
+  # #8264: no tracker label read ever answers; boot must still bind the dashboard endpoint.
+  @spec run_blocked_label_read(binary(), binary()) :: no_return()
+  def run_blocked_label_read(config_path, report_path) do
+    configure(config_path, report_path)
+    Application.put_env(:aiur, :no_dashboard, false)
+    Application.put_env(:aiur, :ci_dispatch_fixture_block_label_reads, true)
+    seed_build_queue()
+    {:ok, _apps} = Application.ensure_all_started(:aiur)
+    port = await_bound_port(System.monotonic_time(:millisecond) + 60_000)
+    status = GenServer.call(Aiur.Project.name(Server), :status, 2_000)
+    if status != :initializing, do: raise("BuildQueue.Server should still wait on the held label read, got #{inspect(status)}")
+    unless File.read!(report_path) =~ "label_read_hold", do: raise("the fixture's first label read was never made")
+    Logger.info("CI fixture endpoint bound with a held label read port=#{port}")
+    Logger.flush()
+    System.halt(0)
+  end
+
+  defp await_bound_port(deadline) do
+    case Aiur.HttpServer.bound_port() do
+      port when is_integer(port) and port > 0 ->
+        port
+
+      _ ->
+        if System.monotonic_time(:millisecond) > deadline, do: raise("dashboard endpoint never bound while the label read was held")
+        Process.sleep(200)
+        await_bound_port(deadline)
+    end
+  end
+
+  defp configure(config_path, report_path) do
     Application.put_env(:aiur, :ci_dispatch_fixture_owner, self())
     Application.put_env(:aiur, :workflow_file_path, config_path)
     state_root = System.get_env("AIUR_CI_DISPATCH_STATE_DIR", "/tmp/aiur-ci-dispatch")
@@ -37,19 +83,6 @@ defmodule Aiur.CiDispatchBoot do
     Application.put_env(:aiur, :ls_remote_ticker_enabled?, false)
     Application.put_env(:req, :default_options, adapter: Aiur.TestHTTPGuard)
     Application.put_env(:aiur, :ci_dispatch_fixture_report, report_path)
-    seed_build_queue()
-    attach_cycle_observer()
-
-    case Application.ensure_all_started(:aiur) do
-      {:ok, _apps} ->
-        orchestrator = monitor_supervised(Aiur.Orchestrator)
-        build_queue = monitor_supervised(Server)
-        await_polls(orchestrator, build_queue, 0, MapSet.new(), System.monotonic_time(:millisecond) + 180_000)
-        System.halt(0)
-
-      {:error, reason} ->
-        raise "Aiur release failed to start: #{inspect(reason)}"
-    end
   end
 
   defp attach_cycle_observer do

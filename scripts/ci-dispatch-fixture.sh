@@ -114,3 +114,21 @@ SH
   fi
   echo "daemon dispatch fixture passed identity_mode=$identity_mode completed_polls=$completed"
 done
+
+# #8264: held tracker label reads must not keep the dashboard endpoint from binding.
+blocked_log="$tmp_root/daemon-blocked-label-read.log"
+blocked_report="$tmp_root/report-blocked-label-read.log"
+export AIUR_CI_DISPATCH_STATE_DIR="$tmp_root/state-blocked-label-read"
+export AIUR_CI_DISPATCH_REPORT="$blocked_report"
+export AIUR_BG_STATE_DIR="$tmp_root/aiur-state-blocked-label-read"
+export AIUR_LOGS_ROOT="$tmp_root/logs-blocked-label-read"
+export AIUR_LOG_FILE="$blocked_log"
+touch "$blocked_report"
+if ! timeout 120s "$release_root/bin/aiur" eval "Code.require_file(\"$script_dir/ci-dispatch-fixture/tracker.exs\"); Code.require_file(\"$script_dir/ci-dispatch-fixture/boot.exs\"); Aiur.CiDispatchBoot.run_blocked_label_read(\"$tmp_root/config-single_account.yaml\", \"$blocked_report\")" >"$blocked_log" 2>&1 \
+  || ! grep -q 'CI fixture endpoint bound with a held label read' "$tmp_root/state-blocked-label-read/daemon.log" 2>/dev/null; then
+  keep_tmp=1
+  echo "fixture assertions failed: endpoint did not bind while tracker label reads were held" >&2
+  tail -n 80 "$blocked_log" "$blocked_report" "$tmp_root/state-blocked-label-read/daemon.log" 2>/dev/null || true
+  exit 1
+fi
+echo "daemon dispatch fixture passed blocked_label_read"

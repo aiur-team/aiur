@@ -30,7 +30,15 @@ defmodule Aiur.CiDispatchFixture do
   def fetch_issues_by_states(_states, _opts), do: {:ok, fixture_issues()}
 
   @impl true
-  def open_issue_labels(_max_age_ms), do: {:ok, %{}, System.system_time(:millisecond)}
+  def open_issue_labels(_max_age_ms) do
+    # #8264 case: every read stalls like a held GitHub budget, so any boot-path reader hangs boot.
+    if Application.get_env(:aiur, :ci_dispatch_fixture_block_label_reads) do
+      record("label_read_hold")
+      Process.sleep(:infinity)
+    end
+
+    {:ok, %{}, System.system_time(:millisecond)}
+  end
 
   def project_identity, do: "aiur-team/aiur"
 
