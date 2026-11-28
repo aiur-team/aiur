@@ -19,6 +19,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
   alias Aiur.Orchestrator.Dispatcher
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.OperatorMessages, as: OM
+  alias Aiur.Orchestrator.PausedReservationAttention
   alias Aiur.Orchestrator.PauseGuard
   alias Aiur.Orchestrator.Slots
   alias Aiur.Orchestrator.State
@@ -119,7 +120,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
   @spec reserved_paused_age_seconds(State.t()) :: non_neg_integer() | nil
   def reserved_paused_age_seconds(state) do
     entries = State.reserved_paused_entries(state.running)
-    Slots.reserved_paused_age_seconds(entries)
+    PausedReservationAttention.oldest_age_seconds(entries)
   end
 
   defp dispatch_poll_age_ms(last_ms, now_ms) when is_integer(last_ms),
