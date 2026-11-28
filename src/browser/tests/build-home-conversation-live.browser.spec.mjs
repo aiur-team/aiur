@@ -41,7 +41,7 @@ test.beforeEach(async ({ page }, info) => {
     id: 'row:' + i, k: i % 9 === 0 ? 'ev' : 'say', ev: 'progress', label: 'Progress ' + i,
     text: 'Message ' + i, at: null,
   })), reply: { live: true }, ticket: { agent: { state: 'active', name: 'Worker' } } })
-  await page.locator('.cv-preamble > summary').click()
+  await expect(page.locator('.cv-phase').last()).toHaveAttribute('open', '')
   await expect.poll(() => page.locator('#cv-mm > *').count()).toBe(100)
 })
 const log = page => page.locator('#cv-log')
@@ -238,7 +238,7 @@ test('top trimming preserves the visible anchor; bottom trimming fetches the tai
   await expect.poll(() => page.evaluate(() => window.conversationCalls.filter(c => c.event === 'conversation-page' && c.payload.before === null).length)).toBe(calls + 1)
   await expect(log(page).locator('[data-k]')).toHaveCount(100)
   await expect(page.locator('#cv-mm > *')).toHaveCount(100)
-  await page.locator('.cv-preamble > summary').click()
+  await expect(page.locator('.cv-phase').last()).toHaveAttribute('open', '')
   await scrollUp(page, 200); await push(page, [entry('after-reset')])
   await expect(page.locator('#cv-new')).toBeVisible()
   await page.locator('#bd-tk-close').click()
@@ -249,7 +249,7 @@ test('pending older page keeps event tick indices current and status rows out of
   await scenario(page, 'kinds', { hold: 1, entries: Array.from({ length: 200 }, (_, i) => ({
     id: 'held:' + i, k: i % 3 ? 'say' : 'ev', ev: 'progress', label: '<b>x</b>&', text: 'Message ' + i, at: null,
   })) })
-  await page.locator('.cv-preamble > summary').click()
+  await expect(page.locator('.cv-phase').last()).toHaveAttribute('open', '')
   await expect(page.locator('#cv-mm > *')).toHaveCount(100)
   await log(page).evaluate(el => { el.scrollTop = 0; el.dispatchEvent(new Event('scroll')) })
   await expect(log(page).locator(':scope > :first-child')).toHaveText('Loading earlier…')

@@ -74,7 +74,8 @@ test('timeline tabs expose keyboard semantics and reflow from phone to ultrawide
   await expect(tabs.getByRole('tab', { name: 'Timeline' })).toBeFocused()
   await expect(page.getByRole('tabpanel')).toContainText('test-linux failed')
   await expect(page.getByRole('link', { name: 'Open CI run' })).toHaveAttribute('href', 'https://github.com/aiur-team/aiur/actions/runs/123')
-  await expect(page.locator('.bm-timegaps')).toContainText('30 min')
+  await expect(page.locator('.bm-timegap').first()).toHaveAttribute('title', 'Quiet period · 30 min')
+  await expect(page.getByRole('tabpanel')).not.toContainText('No recorded activity')
   await expect(page.locator('.bm-timeprogress li')).toHaveCount(2)
   for (const colorScheme of ['light', 'dark']) {
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, colorScheme)
@@ -85,7 +86,6 @@ test('timeline tabs expose keyboard semantics and reflow from phone to ultrawide
       await expect(page.locator('.bm-timeitem').last()).toBeVisible()
       const boxes = await page.locator('.bm-timeitem').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()))
       for (let i = 1; i < boxes.length; i++) expect(boxes[i].top).toBeGreaterThanOrEqual(boxes[i - 1].bottom - 1)
-      if (width === 390) expect(parseFloat(await page.locator('.bm-timegaps').evaluate(node => getComputedStyle(node).fontSize))).toBeLessThanOrEqual(10)
     }
   }
 })

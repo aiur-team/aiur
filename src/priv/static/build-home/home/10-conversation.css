@@ -318,7 +318,7 @@
   flex: none;
 }
 
-/* C:510 */ .cv-log > .in {
+/* C:510 */ .cv-log > .in, .cv-phase-content > .in {
   animation: cvIn .32s cubic-bezier(.22,1,.36,1);
 }
 
@@ -329,7 +329,7 @@
   }
 }
 
-/* C:512 */ .cv-log > .flash {
+/* C:512 */ .cv-log > .flash, .cv-phase-content > .flash {
   animation: cvFlash 1.2s ease-out;
 }
 

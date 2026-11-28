@@ -8,6 +8,7 @@ import { footer, notRetainedCue } from './conversation-footer.js';
 import { timed } from '../perf.js';
 import { teardownComposer } from './composer.js';
 import { timelineHTML, requestTimeline } from './doc.js';
+import { phaseOf, sectionLog, phasesHTML, forgetPhases } from './conversation-phases.js';
 export const prependEntries = timed('convPage', prependEntriesImpl);
 export { itemEl, notRetainedCue };
 export const MAX_DOM = 500;
@@ -29,56 +30,36 @@ function trim(from) {
   if (from === 'top' && first) { open.before = first.dataset.cursor; open.more = true; }
 }
 function find(id) { return rows().find(el => el.dataset.eid === id); }
+function rowEl(entry, model) {
+  const el = itemEl(entry, model); if (!el) return null;
+  el.dataset.phase = phaseOf(entry); if (entry.at != null) el.dataset.ms = entry.at;
+  return el;
+}
+const section = log => sectionLog(log, () => requestAnimationFrame(() => fx.scheduleMap()));
 export function appendEntries(entries) {
   const ref = open, log = $('#cv-log');
   if (!ref || !log || ref.trimmed) return [];
   const added = [];
   for (const entry of entries) {
-    const el = itemEl(entry, ref.model); if (!el) continue;
+    const el = rowEl(entry, ref.model); if (!el) continue;
     const existing = find(entry.id) || (entry.k === 'op' ? fx.claimLocalOp(entry) : null);
-    if (existing) existing.replaceWith(el); else {
-      if (entry.ev === 'milestone' && !log.querySelector('.cv-preamble')) collapsePreamble(log);
-      log.append(el); added.push(el);
-    }
+    if (existing) existing.replaceWith(el); else { log.append(el); added.push(el); }
   }
   if (rows().length > MAX_DOM) trim('top');
+  if (entries.length) section(log);
   if (rows().length) log.querySelector('[data-empty]')?.remove();
   fx.scheduleMap(); return added;
-}
-function collapsePreamble(log) {
-  if (!log.children.length) return;
-  if (!log.querySelector('.cv-preamble')) wrapPreamble(log, Array.from(log.children));
-}
-function rebuildPreamble(log) {
-  const existing = log.querySelector('.cv-preamble');
-  if (existing) {
-    const content = existing.querySelector('.cv-preamble-content');
-    existing.replaceWith(...Array.from(content.children));
-  }
-  const children = Array.from(log.children);
-  const firstBreakpoint = children.findIndex(el => el.matches('[data-ev="milestone"]'));
-  const preambleEnd = firstBreakpoint < 0 ? children.length : firstBreakpoint;
-  if (preambleEnd) wrapPreamble(log, children.slice(0, preambleEnd));
-}
-function wrapPreamble(log, children) {
-  if (!children.length) return;
-  const details = document.createElement('details'); details.className = 'cv-preamble';
-  details.addEventListener('toggle', () => requestAnimationFrame(() => fx.scheduleMap()));
-  const summary = document.createElement('summary'); summary.tabIndex = 0; summary.textContent = 'Reading ticket';
-  const content = document.createElement('div'); content.className = 'cv-preamble-content';
-  log.insertBefore(details, children[0]);
-  children.forEach(child => content.append(child));
-  details.append(summary, content);
 }
 export const appendItem = entry => fx.appendEntries([entry]);
 function prependEntriesImpl(msg) {
   const log = $('#cv-log'); if (!open || !log) return;
   const height = log.scrollHeight, top = log.scrollTop, fragment = document.createDocumentFragment();
-  for (const entry of msg.entries) { if (!find(entry.id)) { const el = itemEl(entry, open.model); if (el) fragment.append(el); } }
+  for (const entry of msg.entries) { if (!find(entry.id)) { const el = rowEl(entry, open.model); if (el) fragment.append(el); } }
   open.loadingRow?.remove(); open.loadingRow = null;
-  log.prepend(fragment); rebuildPreamble(log); open.before = msg.before; open.more = msg.more;
-  const anchored = top + log.scrollHeight - height;
+  log.prepend(fragment); open.before = msg.before; open.more = msg.more;
   if (rows().length > MAX_DOM) { trim('bottom'); open.trimmed = true; }
+  section(log);
+  const anchored = top + log.scrollHeight - height;
   log.scrollTop = anchored; fx.scheduleMap();
 }
 function state(msg) {
@@ -110,10 +91,10 @@ export function renderConversation(msg, t = open?.ticket, model = open?.model) {
     '<div class="cv-map" id="cv-map" title=""><div class="mm" id="cv-mm"></div><div class="mm-vw" id="cv-vw"></div><div class="mm-tip" id="cv-tip"></div></div></div></section><section class="bm-body cv-timeline" role="tabpanel" id="cv-panel-timeline" aria-labelledby="cv-tab-timeline"' + (tab !== 'timeline' ? ' hidden' : '') + '>' + timelineHTMLValue + '</section>';
   open.pending = false; open.failed = false; open.trimmed = false; open.before = msg.before; open.more = msg.more; open.msg = msg;
   appendEntries(msg.entries);
-  const log = $('#cv-log');
-  if (msg.entries.every(entry => entry.ev !== 'milestone') && rows().length && !log.querySelector('.cv-preamble')) collapsePreamble(log);
   renderNote(msg); if (rows().length > MAX_DOM) trim('top'); state(msg);
   fx.renderComposer(t, msg);
+  if (open.tab === 'timeline') paintTimeline();
+  body.querySelector('#cv-panel-timeline').addEventListener('click', jumpToPhase);
   body.querySelectorAll('[data-tab]').forEach(button => {
     button.addEventListener('click', () => {
       if (!open) return;
@@ -125,7 +106,7 @@ export function renderConversation(msg, t = open?.ticket, model = open?.model) {
       });
       body.querySelector('#cv-panel-conversation').hidden = open.tab !== 'conversation';
       body.querySelector('#cv-panel-timeline').hidden = open.tab !== 'timeline';
-      if (open.tab === 'timeline') loadTimeline(open);
+      if (open.tab === 'timeline') { paintTimeline(); loadTimeline(open); }
     });
     button.addEventListener('keydown', event => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -194,7 +175,7 @@ function renderNote(msg) {
 function start(t) {
   close();
   open = { id: t.id, ticket: t, model: modelInfo(t.agent?.model), req: ++sequence, serial: 0, life: ctx.life, offs: [], trimmed: false, tab: 'conversation' };
-  timelineHTMLValue = '<p class="bm-cue">Loading ticket timeline…</p>';
+  timelineHTMLValue = '<p class="bm-cue">Loading ticket timeline…</p>'; forgetPhases();
   const ref = open;
   ref.offs.push(ctx.life.every(60000, () => { if (current(ref)) state(ref.msg || {}); }));
   requestTail();
@@ -204,9 +185,20 @@ function loadTimeline(ref) {
   ref.timelineRequested = true;
   requestTimeline(ref.ticket, timeline => {
     if (!current(ref)) return;
-    timelineHTMLValue = timelineHTML(timeline);
-    const panel = $('#cv-panel-timeline'); if (panel) panel.innerHTML = timelineHTMLValue;
+    timelineHTMLValue = timelineHTML(timeline); paintTimeline();
   });
+}
+function paintTimeline() {
+  const panel = $('#cv-panel-timeline'); if (panel) panel.innerHTML = phasesHTML($('#cv-log')) + timelineHTMLValue;
+}
+// A timeline phase row jumps to its conversation section and opens it.
+function jumpToPhase(event) {
+  const key = event.target.closest('[data-phase-key]')?.dataset.phaseKey;
+  const details = key && Array.from($('#cv-log')?.querySelectorAll('.cv-phase') || []).find(el => el.dataset.key === key);
+  if (!details) return;
+  $('#cv-tab-conversation').click();
+  if (!details.open) details.querySelector('summary').click();
+  details.scrollIntoView({ block: 'start' });
 }
 registerBody('conversation', start);
 Object.assign(fx, { appendEntries, appendItem, receiveConversation, reconnectConversation: requestTail });

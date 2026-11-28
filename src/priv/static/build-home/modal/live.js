@@ -137,8 +137,6 @@ export function wireLive() {
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) life.on(map, event, () => { drag = false; });
   life.on(map, 'pointerleave', () => tip.classList.remove('show'));
   life.observe(log, scheduleMap);
-  const preamble = log.querySelector('.cv-preamble');
-  if (preamble) life.observe(preamble, scheduleMap);
   life.observe(map, scheduleMap);
   scheduleMap();
 }
