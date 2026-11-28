@@ -154,6 +154,43 @@ defmodule Aiur.OrchestratorCiWaitDraftAlertTest do
     assert_received {:transition, ^identifier, "rework"}
   end
 
+  test "#8255 backs off failed merged-PR lookups and recovers after the third failure" do
+    parent = self()
+    identifier = "#{8257_000 + System.unique_integer([:positive])}"
+    issue = %Issue{id: identifier, identifier: identifier, state: "ci-wait", branch_name: "aiur/#{identifier}"}
+    result = %{decision: :pending, pending_reason: :open_pr_not_yet_visible}
+    comment = fn id, body -> send(parent, {:comment, id, body}) && :ok end
+    transition = fn state, ticket -> send(parent, {:transition, ticket.identifier, "rework"}) && {:ok, state} end
+
+    opts = [
+      ci_wait_draft_timeout_minutes: 60,
+      ci_wait_rewake_minutes: 5,
+      merged_pr_fetcher: fn _branch -> {:ok, nil} end,
+      merged_pr_searcher: fn _number -> send(parent, :lookup) && {:error, :rate_limited} end,
+      draft_stall_comment: comment,
+      draft_stall_transition: transition
+    ]
+
+    state = CiWaitDraftStall.reconcile(%State{}, issue, result, true, Keyword.put(opts, :ci_wait_draft_now_ms, 1_000))
+    first_failure = CiWaitDraftStall.reconcile(state, issue, result, true, Keyword.put(opts, :ci_wait_draft_now_ms, 3_601_000))
+    assert_received :lookup
+
+    backed_off = CiWaitDraftStall.reconcile(first_failure, issue, result, true, Keyword.put(opts, :ci_wait_draft_now_ms, 3_631_000))
+    refute_received :lookup
+
+    second_failure = CiWaitDraftStall.reconcile(backed_off, issue, result, true, Keyword.put(opts, :ci_wait_draft_now_ms, 3_661_000))
+    assert_received :lookup
+    refute_received {:comment, ^identifier, _}
+
+    recovered = CiWaitDraftStall.reconcile(second_failure, issue, result, true, Keyword.put(opts, :ci_wait_draft_now_ms, 3_781_000))
+    assert_received :lookup
+    assert_received {:comment, ^identifier, "No open PR; commit, push and open the PR"}
+    assert_received {:transition, ^identifier, "rework"}
+    assert MapSet.member?(recovered.ci_lifecycle.ci_wait_draft_recovered, identifier)
+    refute Map.has_key?(Map.get(recovered.ci_lifecycle, :ci_wait_draft_merged, %{}), identifier)
+    assert recovered.ci_lifecycle.ci_wait_draft_merged_failures[identifier].failures == 3
+  end
+
   test "#8255 runs the merged-PR lookup off the Orchestrator, once per stall episode, and applies it on completion" do
     parent = self()
     identifier = "#{8255_000 + System.unique_integer([:positive])}"
