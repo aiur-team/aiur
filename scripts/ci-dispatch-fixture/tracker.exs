@@ -138,7 +138,6 @@ defmodule Aiur.CiDispatchFixture do
 
   defp authorize_single_account_case(issue) do
     DispatchAuthorization.authorize(issue, "aiur-team", "aiur", "agent",
-      allowed_users: ["operator"],
       token: "fixture-token",
       daemon_account: Aiur.GitHub.Config.daemon_account(),
       bot_account: Aiur.GitHub.Config.bot_account(),

@@ -40,6 +40,7 @@ tracker:
     repo: aiur-team/aiur
     identity_mode: $identity_mode
     label_prefix: agent
+    allowed_users: [operator]
 $identity_config
 polling:
   interval_seconds: 1
@@ -69,7 +70,7 @@ agent:
 YAML
   cat >"$tmp_root/ci-agent.sh" <<'SH'
 #!/usr/bin/env bash
-sleep 2
+sleep 240
 SH
   chmod +x "$tmp_root/ci-agent.sh"
   mkdir -p "$tmp_root/workspaces"
@@ -97,7 +98,9 @@ SH
     completed="$(sed -nE 's/.*CI fixture completed dispatch poll count=([0-9]+).*/\1/p' "$tmp_root/state-$identity_mode/daemon.log" | tail -n 1)"
   fi
   terminating=0
-  grep -q 'terminating' "$tmp_root/state-$identity_mode/daemon.log" "$log_file" 2>/dev/null && terminating=1
+  if grep -Eq 'GenServer [A-Za-z0-9_.]+ terminating|Task #PID<[^>]+> started from .* terminating' "$tmp_root/state-$identity_mode/daemon.log" "$log_file" 2>/dev/null; then
+    terminating=1
+  fi
   hydration=0; grep -q '^blocker_hydration_hold$' "$report_file" && hydration=1
   core=0; grep -q '^core_read_hold$' "$report_file" && core=1
   build_queue=0; grep -q '^build_queue_blocker_hold$' "$report_file" && build_queue=1
