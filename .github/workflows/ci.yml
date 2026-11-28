@@ -129,7 +129,7 @@ jobs:
         run: make build
   dispatch-fixture:
     needs: [changes]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     uses: ./.github/workflows/dispatch-fixture.yml
   lint:
     needs: changes

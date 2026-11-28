@@ -3,11 +3,17 @@ on:
   workflow_call:
 jobs:
   dispatch-fixture:
+    name: boot daemon
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     defaults: { run: { working-directory: src } }
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Disclose rerun attempt
+        if: ${{ github.run_attempt > 1 }}
+        working-directory: .
+        run: bash scripts/report-ci-run-attempt.sh "${{ github.run_attempt }}" "$GITHUB_STEP_SUMMARY"
       - { name: Set up Elixir, uses: ./.github/actions/setup-elixir }
       - name: Boot the release and exercise dispatch polls
         run: bash ../scripts/ci-dispatch-fixture.sh
