@@ -22,8 +22,7 @@ defmodule Aiur.Orchestrator.DependencyGate do
 
   defp evaluated_edges(%Issue{id: id, blocked_by: blockers} = issue, terminal_states) when is_list(blockers) and blockers != [] do
     # An unconfirmed worker-declared link is satisfied; only planned and confirmed links gate.
-    advisory = DeclaredBlockers.advisory(issue.identifier || id)
-    blockers = Enum.reject(blockers, &(is_map(&1) and to_string(Map.get(&1, :identifier) || Map.get(&1, :id)) in advisory))
+    blockers = Enum.reject(blockers, &DeclaredBlockers.advisory_edge?(issue.identifier || id, &1))
     trigger = Hints.trigger_for(id)
     if trigger == :pr_approved, do: ProgressStore.watch(for(%{id: id} <- blockers, is_binary(id), do: id), trigger)
     now = System.system_time(:millisecond)
@@ -37,6 +36,14 @@ defmodule Aiur.Orchestrator.DependencyGate do
   end
 
   defp evaluated_edges(_issue, _terminal_states), do: []
+
+  @doc "Removes recorded advisory links from raw hydrated blockers, shared with cached dispatch holds."
+  @spec planned_blockers(Issue.t()) :: [map()]
+  def planned_blockers(%Issue{blocked_by: blockers} = issue) when is_list(blockers) do
+    Enum.reject(blockers, &DeclaredBlockers.advisory_edge?(issue.identifier || issue.id, &1))
+  end
+
+  def planned_blockers(_issue), do: []
 
   @spec cached_issue(Issue.t(), Issue.t() | nil) :: Issue.t()
   def cached_issue(issue, fallback \\ nil) do

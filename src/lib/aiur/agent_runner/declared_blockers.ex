@@ -10,7 +10,7 @@ defmodule Aiur.AgentRunner.DeclaredBlockers do
 
   require Logger
 
-  alias Aiur.{JsonStore, Signal}
+  alias Aiur.{GitHub.Config, JsonStore, Orchestrator.DispatchPolicy, Project, Project.Context, Signal}
 
   @file_name "declared-blockers.json"
   @advisory ["declared", "dismissed"]
@@ -29,9 +29,9 @@ defmodule Aiur.AgentRunner.DeclaredBlockers do
   @doc "Records a new worker-declared link, unless it is already known or a planned edge."
   @spec record(map(), term()) :: :recorded | :known | {:error, term()}
   def record(issue, blocker) do
-    ticket = key(Map.get(issue, :identifier))
+    ticket = storage_key(Map.get(issue, :identifier))
 
-    if is_nil(ticket) or status(ticket, blocker) != nil or planned?(issue, blocker) do
+    if is_nil(ticket) or status(Map.get(issue, :identifier), blocker) != nil or planned?(issue, blocker) do
       :known
     else
       with :ok <- put(ticket, blocker, "declared"), do: :recorded
@@ -56,19 +56,26 @@ defmodule Aiur.AgentRunner.DeclaredBlockers do
 
   @spec forget(map(), term()) :: :ok | {:error, term()}
   def forget(issue, blocker) do
-    case key(Map.get(issue, :identifier)) do
+    case storage_key(Map.get(issue, :identifier)) do
       nil -> :ok
       ticket -> update(&drop(&1, ticket, key(blocker)))
     end
   end
 
   @spec status(term(), term()) :: status() | nil
-  def status(ticket, blocker), do: get_in(read(), [key(ticket), key(blocker)])
+  def status(ticket, blocker), do: get_in(read(), [storage_key(ticket), key(blocker)])
 
   @doc "Unconfirmed worker-declared blockers of `ticket`; dispatch treats them as satisfied."
   @spec advisory(term()) :: MapSet.t(String.t())
   def advisory(ticket) do
-    for {blocker, status} <- Map.get(read(), key(ticket), %{}), status in @advisory, into: MapSet.new(), do: blocker
+    for {blocker, status} <- Map.get(read(), storage_key(ticket), %{}), status in @advisory, into: MapSet.new(), do: blocker
+  end
+
+  @doc "Whether this hydrated edge is a recorded unconfirmed declaration in the current repository."
+  @spec advisory_edge?(term(), term()) :: boolean()
+  def advisory_edge?(ticket, blocker) do
+    key = key(Map.get(blocker, :identifier) || Map.get(blocker, :id))
+    is_binary(key) and MapSet.member?(advisory(ticket), key)
   end
 
   @doc "Executor verdict on a declared link: `confirmed` holds it like a planned link, `dismissed` keeps it advisory and silent."
@@ -76,7 +83,7 @@ defmodule Aiur.AgentRunner.DeclaredBlockers do
   def set_verdict(ticket, blocker, verdict) when verdict in [:confirm, :dismiss] do
     case status(ticket, blocker) do
       nil -> {:error, :not_declared}
-      _ -> put(key(ticket), blocker, if(verdict == :confirm, do: "confirmed", else: "dismissed"))
+      _ -> put(storage_key(ticket), blocker, if(verdict == :confirm, do: "confirmed", else: "dismissed"))
     end
   end
 
@@ -97,6 +104,19 @@ defmodule Aiur.AgentRunner.DeclaredBlockers do
     :ok
   end
 
+  @doc "Drops all declarations for a closed ticket in the current repository."
+  @spec prune_closed(map(), MapSet.t()) :: :ok | {:error, term()}
+  def prune_closed(issue, terminal_states) do
+    if DispatchPolicy.terminal_issue_state?(Map.get(issue, :state), terminal_states) do
+      case storage_key(Map.get(issue, :identifier)) do
+        nil -> :ok
+        ticket -> update(&Map.delete(&1, ticket))
+      end
+    else
+      :ok
+    end
+  end
+
   # The worker's issue carries the blocked_by edges dispatch hydrated; any of those is a planned link.
   defp planned?(issue, blocker) do
     issue
@@ -105,7 +125,7 @@ defmodule Aiur.AgentRunner.DeclaredBlockers do
     |> Enum.any?(&(is_map(&1) and key(Map.get(&1, :identifier) || Map.get(&1, :id)) == key(blocker)))
   end
 
-  defp put(ticket, blocker, status), do: update(&Map.update(&1, key(ticket), %{key(blocker) => status}, fn row -> Map.put(row, key(blocker), status) end))
+  defp put(ticket, blocker, status), do: update(&Map.update(&1, ticket, %{key(blocker) => status}, fn row -> Map.put(row, key(blocker), status) end))
 
   defp drop(links, ticket, blocker) do
     row = links |> Map.get(ticket, %{}) |> Map.delete(blocker)
@@ -114,19 +134,119 @@ defmodule Aiur.AgentRunner.DeclaredBlockers do
 
   defp update(fun) do
     with {:ok, path} <- path() do
-      :global.trans({__MODULE__, path}, fn -> JsonStore.write(path, fun.(read())) end)
+      :global.trans({__MODULE__, path}, fn ->
+        next = fun.(read())
+        persist(path, next)
+      end)
     end
   rescue
     error -> {:error, error}
   end
 
   defp read do
-    with {:ok, path} <- path(), {:ok, %{} = links} <- JsonStore.read(path, %{}) do
-      links
-    else
+    case cached_read() do
+      {:ok, links} -> links
+      _ -> %{}
+    end
+  end
+
+  # Orchestrator callers hit this once per candidate, per tick. The persistent
+  # row is
+  # loaded from disk on first use and every write-through refreshes it; reads
+  # thereafter never perform file I/O or JSON decoding.
+  defp cached_read do
+    with {:ok, path} <- path() do
+      case :persistent_term.get(cache_key(path), :not_loaded) do
+        :not_loaded -> load(path)
+        links -> {:ok, links}
+      end
+    end
+  rescue
+    error -> {:error, error}
+  end
+
+  defp load(path) do
+    :global.trans({__MODULE__, path}, fn ->
+      case :persistent_term.get(cache_key(path), :not_loaded) do
+        :not_loaded ->
+          load_from_disk(path)
+
+        links ->
+          {:ok, links}
+      end
+    end)
+  end
+
+  defp load_from_disk(path) do
+    case JsonStore.read(path, %{}) do
+      {:ok, %{} = stored} ->
+        links = migrate(stored)
+        if links != stored, do: migrate_store(path, links)
+        :persistent_term.put(cache_key(path), links)
+        {:ok, links}
+
       other ->
         Logger.warning("declared blocker store unreadable: #{inspect(other)}")
-        %{}
+        other
+    end
+  end
+
+  defp persist(path, links) do
+    case JsonStore.write(path, encode(links)) do
+      :ok ->
+        :persistent_term.put(cache_key(path), links)
+        :ok
+
+      error ->
+        error
+    end
+  end
+
+  defp migrate_store(path, links) do
+    case JsonStore.write(path, encode(links)) do
+      :ok -> :ok
+      error -> Logger.warning("declared blocker migration failed: #{inspect(error)}")
+    end
+  end
+
+  defp cache_key(path), do: {__MODULE__, path}
+
+  defp storage_key(ticket) do
+    case key(ticket) do
+      nil -> nil
+      ticket -> {repo_key(), ticket}
+    end
+  end
+
+  defp repo_key do
+    case Context.current() do
+      %Project{repo: repo} when is_binary(repo) ->
+        String.downcase(repo)
+
+      _ ->
+        case Config.repo() do
+          repo when is_binary(repo) -> String.downcase(repo)
+          _ -> "default"
+        end
+    end
+  end
+
+  defp migrate(links) do
+    Enum.reduce(links, %{}, fn
+      {_storage_key, %{"repo" => repo, "ticket" => ticket, "blockers" => blockers}}, acc when is_binary(repo) and is_binary(ticket) ->
+        Map.put(acc, {String.downcase(repo), ticket}, blockers)
+
+      {ticket, blockers}, acc when is_binary(ticket) ->
+        Map.put(acc, {repo_key(), ticket}, blockers)
+
+      _, acc ->
+        acc
+    end)
+  end
+
+  defp encode(links) do
+    for {{repo, ticket}, blockers} <- links, into: %{} do
+      {"#{repo}##{ticket}", %{"repo" => repo, "ticket" => ticket, "blockers" => blockers}}
     end
   end
 

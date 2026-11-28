@@ -4,6 +4,7 @@ defmodule Aiur.Orchestrator.IssueSync do
   Remote reconciliation work runs outside the orchestrator process.
   """
 
+  alias Aiur.AgentRunner.DeclaredBlockers
   alias Aiur.Commands
   alias Aiur.CurrentRunMembership
   alias Aiur.Issue
@@ -163,6 +164,8 @@ defmodule Aiur.Orchestrator.IssueSync do
     state =
       Enum.reduce(issues, state, fn issue, state_acc ->
         previous_issue = Map.get(previous_issues, issue.id)
+
+        _ = DeclaredBlockers.prune_closed(issue, terminal_states)
 
         state_acc
         |> TransitionAlerts.emit_task_state_transition_alert(previous_issue, issue)

@@ -8,8 +8,11 @@ defmodule Aiur.AgentRunner.DeclaredBlockersTest do
   alias Aiur.BuildQueue.Hints
   alias Aiur.ControlCLI.Blocker
   alias Aiur.Events.{Exchange, Publisher}
+  alias Aiur.GitHub.Config
   alias Aiur.JsonStore
   alias Aiur.Orchestrator.{DispatchPolicy, PushRouting, State}
+  alias Aiur.Project
+  alias Aiur.Project.Context
 
   setup do
     root = Aiur.TestSupport.tmp_root!("declared-blockers")
@@ -23,7 +26,7 @@ defmodule Aiur.AgentRunner.DeclaredBlockersTest do
       Aiur.TestCleanup.rm_rf!(root)
     end)
 
-    %{path: path, terminal: DispatchPolicy.terminal_state_set()}
+    %{root: root, terminal: DispatchPolicy.terminal_state_set()}
   end
 
   describe "dependency pause request" do
@@ -106,19 +109,23 @@ defmodule Aiur.AgentRunner.DeclaredBlockersTest do
   end
 
   describe "durable record" do
-    test "survives a reload and unblock removes it", ctx do
+    test "survives a reload and unblock removes it" do
       declare("741", "739")
       declare("741", "740")
-      assert {:ok, %{"741" => %{"739" => "declared", "740" => "declared"}}} = JsonStore.read(ctx.path)
+      assert DeclaredBlockers.status("741", "739") == "declared"
+      assert DeclaredBlockers.status("741", "740") == "declared"
+      repo = String.downcase(Config.repo())
+
+      assert {:ok, persisted} = JsonStore.read(Application.fetch_env!(:aiur, :declared_blockers_path))
+      assert %{"repo" => ^repo, "ticket" => "741", "blockers" => %{"739" => "declared", "740" => "declared"}} = Map.fetch!(persisted, "#{repo}#741")
 
       assert {:ok, :removed} = DeclaredBlockers.after_unblock({:ok, :removed}, issue(), 739)
       assert DeclaredBlockers.advisory("741") == MapSet.new(["740"])
-      assert {:ok, %{"741" => %{"740" => "declared"}}} = JsonStore.read(ctx.path)
     end
 
-    test "a failed declaration or unblock leaves the record unchanged", ctx do
+    test "a failed declaration or unblock leaves the record unchanged" do
       assert {:error, :boom} = DeclaredBlockers.after_declare({:error, :boom}, issue(), 739)
-      assert {:ok, %{}} = JsonStore.read(ctx.path, %{})
+      assert DeclaredBlockers.status("741", "739") == nil
 
       declare("741", "739")
       assert {:error, :boom} = DeclaredBlockers.after_unblock({:error, :boom}, issue(), 739)
@@ -130,6 +137,21 @@ defmodule Aiur.AgentRunner.DeclaredBlockersTest do
       assert :ok = DeclaredBlockers.set_verdict("741", "739", :confirm)
       declare("741", "739")
       assert DeclaredBlockers.status("741", "739") == "confirmed"
+    end
+
+    test "keys records by repository and prunes closed tickets", ctx do
+      first_repo = %{issue() | identifier: "owner/one#741"}
+      on_exit(&Context.delete/0)
+      :ok = Context.put(%Project{id: "owner/one", repo: "owner/one", config_path: "unused", state_root: ctx.root})
+      assert :recorded = DeclaredBlockers.record(first_repo, "739")
+      assert DeclaredBlockers.status("owner/one#741", "739") == "declared"
+      Context.put(%Project{id: "owner/two", repo: "owner/two", config_path: "unused", state_root: ctx.root})
+      assert DeclaredBlockers.status("owner/two#741", "739") == nil
+
+      closed = %{first_repo | state: "done"}
+      :ok = DeclaredBlockers.prune_closed(closed, ctx.terminal)
+      assert DeclaredBlockers.status("owner/one#741", "739") == nil
+      Context.delete()
     end
   end
 

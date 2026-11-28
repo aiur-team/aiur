@@ -1,10 +1,12 @@
 defmodule Aiur.Orchestrator.DispatchCandidatesTest do
   use Aiur.TestSupport
 
+  alias Aiur.AgentRunner.DeclaredBlockers
   alias Aiur.BuildQueue.{Hints, Model, Sets}
   alias Aiur.GitHub.{BoundedBlockedBy, OpenIssueSnapshot, ResourceStore}
   alias Aiur.Issue
   alias Aiur.Orchestrator.{DispatchCandidates, Dispatcher, DispatchPolicy, State, StatusCLI, StatusReport, TrackerTasks}
+  alias Aiur.Orchestrator.Dispatcher.Selection
 
   setup do
     path = Workflow.workflow_file_path()
@@ -12,8 +14,46 @@ defmodule Aiur.Orchestrator.DispatchCandidatesTest do
     write_workflow_file!(path, tracker_kind: "github", tracker_repo: "owner/repo", tracker_label_prefix: "sym", max_concurrent_agents: 3)
     ResourceStore.reset()
     OpenIssueSnapshot.reset()
+    blocker_root = Aiur.TestSupport.tmp_root!("dispatch-declared-blockers")
+    blocker_path = Path.join(blocker_root, "store.json")
+    previous_blocker_path = Application.get_env(:aiur, :declared_blockers_path)
+    Application.put_env(:aiur, :declared_blockers_path, blocker_path)
     on_exit(fn -> File.write!(path, original) end)
+
+    on_exit(fn ->
+      if previous_blocker_path, do: Application.put_env(:aiur, :declared_blockers_path, previous_blocker_path), else: Application.delete_env(:aiur, :declared_blockers_path)
+      Aiur.TestCleanup.rm_rf!(blocker_root)
+    end)
+
     :ok
+  end
+
+  test "todo with only an unconfirmed declared cached blocker reaches Selection validation" do
+    issue = %{candidate(790, 1) | identifier: "owner/repo#3691790"}
+    blocker = %{"number" => 100, "state" => "open", "labels" => [%{"name" => "sym:todo"}]}
+    ResourceStore.put_resource(ResourceStore.key(:issue, "owner", "repo", "100"), blocker)
+    ResourceStore.put_resource(ResourceStore.key(:issue_blocked_by, "owner", "repo", issue.id), [blocker])
+    assert :recorded = DeclaredBlockers.record(issue, "100")
+
+    parent = self()
+
+    selected =
+      Selection.choose(%State{snapshot_key: self(), max_concurrent_agents: 1, effective_concurrent_agents: 1}, [issue],
+        issue_fetcher: fn [id] ->
+          send(parent, {:validated, id})
+          {:ok, [issue]}
+        end,
+        blocked_by_hydrator: fn hydrated -> {:ok, hydrated} end,
+        runner: fn _, _, _ ->
+          send(parent, :started)
+          :ok
+        end
+      )
+
+    assert_receive {:validated, "3691790"}, 1000
+    final = drain(selected)
+    assert Map.has_key?(final.running, issue.id)
+    assert_received :started
   end
 
   test "three eligible tickets dispatch before validating any of sixty cached dependency holds" do
