@@ -329,10 +329,11 @@ Join errors reuse `invalid_cursor`, `topic_not_exported`, and `feature_disabled`
 
 The channel pushes journal records as `record`, replaying pages of 500 before
 following live appends. Retained `gap` records and cursor/epoch `reset` records
-have the same meaning as the pull API. A join cursor or live backlog more than
-2,000 sequence positions behind the head produces one `reset` to the current
-head; re-read snapshots, or page older history through the pull API.
-The channel accepts no client writes.
+have the same meaning as the pull API. The channel accepts no client writes.
+
+A join cursor or live backlog more than 2,000 sequence positions behind the head
+produces one `reset` to the current head. Re-read snapshots, or page older
+history through the pull API.
 
 A `heartbeat` every 25 seconds carries `head_seq` and ISO 8601 `observed_at`.
 Judge liveness by heartbeats, not event silence. Thirty seconds before expiry,
