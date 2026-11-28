@@ -14,8 +14,9 @@ attention when one has lasted 30 minutes.
 Fleet occupancy counts entries with a live worker process or a turn in flight,
 plus paused entries whose pause reason reserves a slot. A stopped worker does
 not occupy capacity even when pending operator input is fenced. Status shows
-such a row as `waiting: undeliverable input (N items)`; after two minutes the
-fence is released with an attention, and the ticket is redispatched with that
+such a row as `waiting: undeliverable input (N items)`.
+
+After two minutes such a fence is released with an attention, and the ticket is redispatched with that
 input queued first for the new session.
 
 Use `aiur set max-agents <n>` to adjust fleet capacity and
