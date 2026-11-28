@@ -130,7 +130,13 @@ defmodule Aiur.Orchestrator.SlotsTest do
   describe "max_concurrent_agent_status/1" do
     test "a fenced entry without a live worker does not occupy a slot" do
       issue = %Issue{id: "fenced", identifier: "repo#fenced", state: "todo"}
-      entry = running_entry(:working) |> Map.put(:pid, nil) |> Map.put(:issue, issue) |> Map.put(:lifecycle_fence, %{pending_item_ids: MapSet.new([1, 2]), opened_at: DateTime.utc_now()})
+
+      entry =
+        running_entry(:working)
+        |> Map.merge(%{pid: nil, redispatch_safety: nil})
+        |> Map.put(:issue, issue)
+        |> Map.put(:lifecycle_fence, %{pending_item_ids: MapSet.new([1, 2]), opened_at: DateTime.utc_now()})
+
       state = %State{max_concurrent_agents: 1, running: %{issue.id => entry}}
 
       assert %{active: 0, occupied: 0, available: 1} = Slots.max_concurrent_agent_status(state)
@@ -138,11 +144,18 @@ defmodule Aiur.Orchestrator.SlotsTest do
     end
 
     test "a staged replacement without a pid still occupies its slot" do
-      entry = running_entry(:working) |> Map.put(:pid, nil) |> Map.put(:redispatch_safety, %{workspace_path: "/tmp/ws"})
+      entry = running_entry(:working) |> Map.merge(%{pid: nil, redispatch_safety: nil, staged_at: DateTime.utc_now()})
       state = %State{max_concurrent_agents: 1, running: %{"staged" => entry}}
 
       assert %{active: 1, occupied: 1, available: 0} = Slots.max_concurrent_agent_status(state)
       assert Slots.used_slots(state) == 1
+    end
+
+    test "a staged replacement that never starts within the bound releases its slot" do
+      entry = running_entry(:working) |> Map.merge(%{pid: nil, staged_at: DateTime.add(DateTime.utc_now(), -121, :second)})
+      state = %State{max_concurrent_agents: 1, running: %{"staged" => entry}}
+
+      assert Slots.used_slots(state) == 0
     end
 
     test "paused reservation alert transitions are driven by the daemon check" do

@@ -159,7 +159,7 @@ defmodule Aiur.Orchestrator.LifecycleFenceExpiryTest do
 
   test "a staged fenced replacement is not retired as lost after the timeout" do
     {state, issue, _item} = fenced_state(:working)
-    state = put_in(state.running[issue.id][:redispatch_safety], %{workspace_path: "/tmp/ws"})
+    state = put_in(state.running[issue.id][:staged_at], DateTime.utc_now())
     opened_at = state.running[issue.id].lifecycle_fence.opened_at
 
     next = LifecycleFenceExpiry.reconcile(state, DateTime.add(opened_at, 120, :second))
@@ -225,7 +225,8 @@ defmodule Aiur.Orchestrator.LifecycleFenceExpiryTest do
 
   defp fenced_state(status) do
     issue = %Issue{id: "expiry", identifier: "LF-EXPIRY", state: "rework", title: "Rework"}
-    entry = %{pid: nil, ref: nil, identifier: issue.identifier, issue: issue, session_id: "session", started_at: DateTime.utc_now(), control: %{status: status}}
+    # Shaped like Launch output, which always carries :redispatch_safety (nil when unused).
+    entry = %{pid: nil, ref: nil, identifier: issue.identifier, issue: issue, session_id: "session", started_at: DateTime.utc_now(), redispatch_safety: nil, control: %{status: status}}
     {store, item} = AgentQueueStore.enqueue(AgentQueueStore.new(), AgentQueue.operator_message(issue.identifier, "fix the review"))
     state = %State{queue_store: store, running: %{issue.id => entry}, claimed: MapSet.new([issue.id]), max_concurrent_agents: 2, effective_concurrent_agents: 2}
     {LifecycleFence.protect_queued_item(state, issue.identifier, item), issue, item}

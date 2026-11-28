@@ -3,6 +3,8 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
   alias Aiur.{Issue, TrackerIdentity}
   alias Aiur.Orchestrator.{CiLifecycle, State}
 
+  @staging_timeout_seconds 120
+
   @spec find_issue_id_for_ref(map(), term()) :: term() | nil
   def find_issue_id_for_ref(running, ref) do
     running
@@ -110,9 +112,12 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
   def live_worker?(entry) when is_map(entry), do: live_worker_pid?(Map.get(entry, :pid)) or is_binary(Map.get(entry, :turn_id)) or staged_replacement?(entry)
   def live_worker?(_entry), do: false
 
-  # Staging sets :redispatch_safety on a pid-less entry while its replacement is admitted;
-  # Redispatch.ensure_started retries and RateLimitFallback parks it if the start fails.
-  defp staged_replacement?(entry), do: is_nil(Map.get(entry, :pid)) and Map.has_key?(entry, :redispatch_safety)
+  # Replacement staging sites set :staged_at on the pid-less entry; Launch builds a fresh entry
+  # without it. A replacement that has not started within the bound counts as lost.
+  defp staged_replacement?(%{staged_at: %DateTime{} = staged_at} = entry),
+    do: is_nil(Map.get(entry, :pid)) and DateTime.diff(DateTime.utc_now(), staged_at, :second) < @staging_timeout_seconds
+
+  defp staged_replacement?(_entry), do: false
 
   defp live_worker_pid?(pid) when is_pid(pid) and node(pid) == node(), do: Process.alive?(pid)
   defp live_worker_pid?(pid) when is_pid(pid), do: true
