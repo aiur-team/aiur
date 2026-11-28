@@ -79,22 +79,23 @@ function commitSummary(rows) {
 function testingSummary(rows) {
   const outputs = rows.map(toolOutput);
   const failures = outputs.reduce((sum, output) => sum + Number(/(\d+)\s+failures?\b/i.exec(output)?.[1] || /(\d+)\s+failed\b/i.exec(output)?.[1] || 0), 0);
-  if (rows.some(row => row.classList.contains('bad')) || failures > 0) return `Tests failed: ${failures || rows.length}`;
+  const command = rows.map(toolCommand).find(Boolean) || '';
+  const runner = /\bmix test\b/.test(command) ? 'mix test' : /\bnpm (?:run )?test\b/.test(command) ? 'npm test' : /\bpytest\b/.test(command) ? 'pytest' : /\b(?:npx )?playwright(?: test)?\b/.test(command) ? 'Playwright' : /\bgo test\b/.test(command) ? 'go test' : /\bcargo test\b/.test(command) ? 'cargo test' : 'Tests';
+  if (rows.some(row => row.classList.contains('bad')) || failures > 0) return `${runner} failed: ${failures || rows.length}`;
   const passed = outputs.reduce((sum, output) => sum + Number(/(\d+)\s+tests?\b/i.exec(output)?.[1] || /(\d+)\s+passed\b/i.exec(output)?.[1] || 0), 0);
-  return passed ? `Tests passed · ${passed} tests, 0 failures` : 'Tests passed';
+  const failuresShown = outputs.some(output => /\d+\s+failures?\b/i.test(output));
+  return passed && failuresShown ? `${runner} passed · ${passed} tests, 0 failures` : `${runner} passed`;
 }
 export function phaseSummary(section) {
   const rows = Array.from(section.querySelectorAll('[data-k]'));
-  const message = rows.filter(row => ['say', 'op'].includes(row.dataset.k) && (row.querySelector('p')?.textContent || '').trim()).at(-1);
-  if (message) return message.querySelector('p')?.textContent || message.textContent.trim();
   const agentMessage = rows.filter(row => row.dataset.k === 'say').at(-1);
   if (agentMessage) return agentMessage.querySelector('p')?.textContent || agentMessage.textContent.trim();
   const edited = rows.filter(row => row.dataset.k === 'diff').map(row => row.dataset.file).filter(Boolean);
-  if (edited.length) return `${edited.length} file${edited.length === 1 ? '' : 's'} edited · ${edited[0]}`;
+  if (edited.length) return edited.length === 1 ? `Edited ${edited[0]}` : `Edited ${edited.length} files, starting with ${edited[0]}`;
   const edits = rows.filter(row => row.dataset.phase === 'edit');
   if (edits.length) {
     const paths = edits.map(row => row.querySelector('.cv-tool-summary')?.textContent?.split(' · ')[0]).filter(Boolean);
-    if (paths.length) return `${paths.length} file${paths.length === 1 ? '' : 's'} edited · ${paths[0]}`;
+    if (paths.length) return paths.length === 1 ? `Edited ${paths[0]}` : `Edited ${paths.length} files, starting with ${paths[0]}`;
   }
   const commits = rows.filter(row => row.dataset.phase === 'commits');
   if (commits.length) return commitSummary(commits);
