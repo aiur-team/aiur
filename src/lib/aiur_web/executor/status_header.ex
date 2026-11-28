@@ -39,11 +39,14 @@ defmodule AiurWeb.Executor.StatusHeader do
       <small :if={not @compact && @observation.freshness == :fresh}> · fresh</small>
     </span>
     <a :if={not @compact && @command_link?} href="/commands?requester=executor">Open Executor Commands</a>
-    <dl :if={not @compact} class="executor-status__details">
-      <dt>Harness</dt>
-      <dd>{harness(@snapshot.binding, @snapshot.read_capability)}</dd>
-      <dt>Read capability</dt>
-      <dd>{capability(@snapshot.read_capability)}</dd>
+    <%!-- #8252: running without executor-attach is a normal mode; only its counts remain, as secondary detail. --%>
+    <dl :if={not @compact} class={["executor-status__details", @state == :not_attached && "executor-status__details--secondary"]}>
+      <%= if @state != :not_attached do %>
+        <dt>Harness</dt>
+        <dd>{harness(@snapshot.binding, @snapshot.read_capability)}</dd>
+        <dt>Read capability</dt>
+        <dd>{capability(@snapshot.read_capability)}</dd>
+      <% end %>
       <dt>Wakes</dt>
       <dd>{wakes(@snapshot.wakes)}</dd>
       <dt>Roster</dt>
@@ -63,7 +66,7 @@ defmodule AiurWeb.Executor.StatusHeader do
   defp observation(_state, :unavailable), do: %{at: nil, age_ms: nil, freshness: :unavailable}
   defp observation(_state, harness), do: %{at: harness.observed_at, age_ms: harness.age_ms, freshness: harness.freshness}
 
-  defp label(:not_attached), do: "Not attached"
+  defp label(:not_attached), do: "Executor not attached: running without executor-attach"
   defp label(:awaiting_hook), do: "Waiting for the Executor session"
   defp label(:working), do: "Working"
   defp label(:waiting_for_input), do: "Waiting for input"
@@ -76,7 +79,6 @@ defmodule AiurWeb.Executor.StatusHeader do
   defp open_commands?(:unavailable), do: false
 
   defp harness(:unavailable, _capability), do: "unavailable"
-  defp harness(nil, _capability), do: "Not attached"
 
   defp harness(binding, capability) do
     version = Map.get(binding, :codex_cli_version) || (is_map(capability) && capability.cli_version)

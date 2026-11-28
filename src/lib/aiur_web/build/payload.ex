@@ -72,7 +72,9 @@ defmodule AiurWeb.Build.Payload do
   percent remaining, nullable `reset_at`
   milliseconds and nullable string win. Optional row fields carry lines (tagged
   windows with tip pairs and nullable hold_until), icon, stale, observed_at,
-  snapshot_observed_at and note. Credits require nullable pct, string left and
+  snapshot_observed_at, note and unreadable (usage cannot be read; note is the
+  reason). Windows may carry `notes` (per-account unread reasons) and lines may
+  carry `usd` (a prepaid balance shown instead of a reset). Credits require nullable pct, string left and
   two-string tip pairs. Unavailable usage requires observed_at and reason.
   Locked usage requires only state/accessible_name/authentication_path/reason.
   Repo is nil or a url string; writable is boolean. Capacity requires positive max or nil,

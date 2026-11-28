@@ -12,11 +12,12 @@ defmodule Aiur.BuildQueue.Server do
     ClaimProbe,
     Clear,
     Events,
-    FeatureWatch,
+    EventSubscriptions,
     Hints,
     LastRead,
     ListCommands,
     Measurement,
+    NativeBlockerRefresh,
     Progress,
     QueueRanks,
     ReadModel,
@@ -63,6 +64,7 @@ defmodule Aiur.BuildQueue.Server do
       freshness: :unknown,
       document: nil,
       native_blockers: %{},
+      blocker_refreshes: %{in_flight: MapSet.new(), failures: %{}},
       projections: [],
       observations: %{},
       observed_at_ms: nil,
@@ -276,9 +278,8 @@ defmodule Aiur.BuildQueue.Server do
   end
 
   def handle_info(:retry_writes, %{status: status} = state) when status in [:running, :writes_paused], do: {:noreply, reconcile(state)}
-
   def handle_info({:DOWN, _ref, :process, pid, _reason}, %{exchange_pid: pid} = state), do: {:noreply, %{state | exchange_pid: nil}}
-  def handle_info(_message, state), do: {:noreply, state}
+  def handle_info(message, state), do: NativeBlockerRefresh.handle_info(message, state, &request/1)
 
   defp rebuild(_from, state, force \\ false) do
     case Recovery.rebuild(state, force) do
@@ -395,8 +396,8 @@ defmodule Aiur.BuildQueue.Server do
 
   defp sync_sources(state, _observations), do: state
 
-  # Marker requests survive pacing and restarts; replay them only once recovery has resolved the store.
   defp replay_list_markers(%{phase: :ready, status: status} = state, observations) when status in [:running, :writes_paused] do
+    # Marker requests survive pacing and restarts; replay them only once recovery has resolved the store.
     case ListCommands.pending(state.document) do
       [] ->
         state
@@ -411,6 +412,7 @@ defmodule Aiur.BuildQueue.Server do
   defp plan(state, observations) do
     {projections, actions, observations, cache, holds, published, edges} = Reconcile.plan(state, observations)
     native_blockers = ReadModel.cached_native_blockers(state.document, observations, state.tracker, Settings.terminal_states(state.settings))
+    state = NativeBlockerRefresh.request(state, native_blockers, self())
     Measurement.record(state, projections)
     {state, health_actions} = AttentionHealth.plan(state, projections)
     actions = health_actions ++ actions
@@ -479,22 +481,5 @@ defmodule Aiur.BuildQueue.Server do
     })
   end
 
-  defp subscribe(%{exchange_pid: pid} = state) when is_pid(pid), do: FeatureWatch.subscribe(state)
-
-  defp subscribe(state) do
-    case GenServer.whereis(state.exchange) do
-      nil -> FeatureWatch.subscribe(state)
-      pid -> bind(FeatureWatch.subscribe(state), pid)
-    end
-  end
-
-  defp bind(state, pid) do
-    Enum.each(@patterns, &Aiur.Events.subscribe(&1, state.exchange))
-    Process.monitor(pid)
-    %{state | exchange_pid: pid}
-  catch
-    :exit, reason ->
-      Logger.warning("Build queue Exchange subscription unavailable: #{inspect(reason)}")
-      state
-  end
+  defp subscribe(state), do: EventSubscriptions.subscribe(state, @patterns)
 end
