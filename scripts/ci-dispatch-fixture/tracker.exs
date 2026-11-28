@@ -209,6 +209,11 @@ defmodule Aiur.CiDispatchFixture do
         :ok
     end
 
+    case Application.get_env(:aiur, :ci_dispatch_fixture_owner) do
+      owner when is_pid(owner) -> send(owner, {:ci_dispatch_fixture_recorded, value})
+      _ -> :ok
+    end
+
     :ok
   end
 end

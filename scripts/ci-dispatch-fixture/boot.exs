@@ -6,6 +6,7 @@ defmodule Aiur.CiDispatchBoot do
 
   @spec run(binary(), binary(), binary()) :: no_return()
   def run(config_path, _identity_mode, report_path) do
+    Application.put_env(:aiur, :ci_dispatch_fixture_owner, self())
     Application.put_env(:aiur, :workflow_file_path, config_path)
     state_root = System.get_env("AIUR_CI_DISPATCH_STATE_DIR", "/tmp/aiur-ci-dispatch")
     Application.put_env(:aiur, :log_file, Path.join(state_root, "daemon.log"))
@@ -43,7 +44,7 @@ defmodule Aiur.CiDispatchBoot do
       {:ok, _apps} ->
         orchestrator = monitor_supervised(Aiur.Orchestrator)
         build_queue = monitor_supervised(Server)
-        await_polls(orchestrator, build_queue, 0, System.monotonic_time(:millisecond) + 180_000)
+        await_polls(orchestrator, build_queue, 0, MapSet.new(), System.monotonic_time(:millisecond) + 180_000)
         System.halt(0)
 
       {:error, reason} ->
@@ -71,7 +72,7 @@ defmodule Aiur.CiDispatchBoot do
     {server_pid, Process.monitor(server_pid)}
   end
 
-  defp await_polls(orchestrator, build_queue, polls, deadline) do
+  defp await_polls(orchestrator, build_queue, polls, records, deadline) do
     remaining = max(deadline - System.monotonic_time(:millisecond), 0)
 
     receive do
@@ -79,27 +80,41 @@ defmodule Aiur.CiDispatchBoot do
         cond do
           {pid, ref} == orchestrator -> raise "Aiur.Orchestrator terminated during fixture run: #{inspect(reason)}"
           {pid, ref} == build_queue -> raise "Aiur.BuildQueue.Server terminated during fixture run: #{inspect(reason)}"
-          true -> await_polls(orchestrator, build_queue, polls, deadline)
+          true -> await_polls(orchestrator, build_queue, polls, records, deadline)
         end
+
+      {:ci_dispatch_fixture_recorded, record} ->
+        records = MapSet.put(records, record)
+        if polls >= 3, do: finish_when_ready(orchestrator, build_queue, polls, records, deadline), else: await_polls(orchestrator, build_queue, polls, records, deadline)
 
       {:build_queue_reconciled, _reconcile} ->
         assert_supervisor_pid(Server, elem(build_queue, 0))
-        await_polls(orchestrator, build_queue, polls, deadline)
+        await_polls(orchestrator, build_queue, polls, records, deadline)
 
       {:dispatch_cycle_completed, completed} ->
         assert_supervisor_pid(Aiur.Orchestrator, elem(orchestrator, 0))
 
         if completed >= 3 do
-          assert_build_queue_server(elem(build_queue, 0))
-          state = :sys.get_state(elem(orchestrator, 0))
-          assert_fixture_state(state, System.get_env("AIUR_CI_DISPATCH_REPORT"))
-          Logger.info("CI fixture completed dispatch poll count=#{completed}")
-          Logger.flush()
+          finish_when_ready(orchestrator, build_queue, completed, records, deadline)
         else
-          await_polls(orchestrator, build_queue, max(polls, completed), deadline)
+          await_polls(orchestrator, build_queue, max(polls, completed), records, deadline)
         end
     after
       remaining -> raise "dispatch fixture timed out after #{polls} completed polls"
+    end
+  end
+
+  defp finish_when_ready(orchestrator, build_queue, polls, records, deadline) do
+    required_records = MapSet.new(["core_read_hold", "blocker_hydration_hold", "build_queue_blocker_hold", "state_write:102:in-progress", "state_write:105:in-progress"])
+
+    if MapSet.subset?(required_records, records) do
+      assert_build_queue_server(elem(build_queue, 0))
+      state = :sys.get_state(elem(orchestrator, 0))
+      assert_fixture_state(state, System.get_env("AIUR_CI_DISPATCH_REPORT"))
+      Logger.info("CI fixture completed dispatch poll count=#{polls}")
+      Logger.flush()
+    else
+      await_polls(orchestrator, build_queue, polls, records, deadline)
     end
   end
 
