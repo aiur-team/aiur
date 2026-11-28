@@ -4,7 +4,6 @@ defmodule Aiur.Orchestrator.SlotsTest do
   alias Aiur.Orchestrator.{PausedReservationAttention, Slots}
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.StatusReport
-  alias Aiur.Orchestrator.StatusReport.SnapshotPayload
 
   describe "max_concurrent_agent_limit/1" do
     test "prefers session override over state field" do
@@ -142,7 +141,15 @@ defmodule Aiur.Orchestrator.SlotsTest do
         :ok
       end
 
-      assert SnapshotPayload.reserved_paused_age_seconds(mixed) == nil
+      summary =
+        mixed.running
+        |> State.reserved_paused_entries()
+        |> PausedReservationAttention.summary(DateTime.utc_now())
+
+      assert summary.count == 2
+      assert summary.oldest_age_seconds == nil
+      assert summary.unknown_age_count == 1
+      assert is_integer(summary.oldest_dated_age_seconds)
 
       alerted = PausedReservationAttention.check(mixed, emit: emit)
       assert alerted.paused_reservations_alert_active?
@@ -171,7 +178,7 @@ defmodule Aiur.Orchestrator.SlotsTest do
 
     # Future regression guard: reserved slot accounting already includes this
     # entry shape on the integration base; the age renderer must keep it unknown.
-    test "keeps counting reserved paused entries when paused_at is absent" do
+    test "counts reserved paused entries and reports missing paused_at as unknown age" do
       entry = running_entry(:paused)
       state = %State{max_concurrent_agents: 2, running: %{"paused" => entry}}
 

@@ -28,14 +28,19 @@ defmodule Aiur.Orchestrator.PausedReservationAttention do
     end
   end
 
-  @spec oldest_age_seconds([{term(), map()}]) :: non_neg_integer() | nil
-  def oldest_age_seconds([]), do: nil
-
-  def oldest_age_seconds(entries) do
+  @spec summary([{term(), map()}], DateTime.t()) :: map()
+  def summary(entries, now) do
     timestamps = Enum.map(entries, fn {_issue_id, entry} -> Map.get(entry, :paused_at) end)
     dated = Enum.filter(timestamps, &match?(%DateTime{}, &1))
+    dated_age = age_seconds(dated, now)
+    unknown_age_count = length(entries) - length(dated)
 
-    if length(dated) == length(entries), do: age_seconds(dated)
+    %{
+      count: length(entries),
+      oldest_age_seconds: if(unknown_age_count == 0, do: dated_age),
+      oldest_dated_age_seconds: dated_age,
+      unknown_age_count: unknown_age_count
+    }
   end
 
   defp oldest_dated_age_seconds(entries) do
@@ -45,8 +50,10 @@ defmodule Aiur.Orchestrator.PausedReservationAttention do
     |> age_seconds()
   end
 
-  defp age_seconds([]), do: nil
-  defp age_seconds(timestamps), do: DateTime.diff(DateTime.utc_now(), Enum.min_by(timestamps, &DateTime.to_unix/1), :second)
+  defp age_seconds(timestamps), do: age_seconds(timestamps, DateTime.utc_now())
+
+  defp age_seconds([], _now), do: nil
+  defp age_seconds(timestamps, now), do: max(DateTime.diff(now, Enum.min_by(timestamps, &DateTime.to_unix/1), :second), 0)
 
   defp attention(count, age_seconds) do
     [

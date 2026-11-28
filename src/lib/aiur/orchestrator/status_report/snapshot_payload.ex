@@ -85,8 +85,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       # Build CLI rows on demand on the reader, not on every publish (#1837).
       agent_totals: state.agent_totals,
       capacity: capacity,
-      paused_reservations: paused_reservations(Map.get(capacity, :paused_reservations, []), now),
-      reserved_paused_age_seconds: reserved_paused_age_seconds(state),
+      paused_reservations: paused_reservations(state, now),
       stalled_lists: stalled_queue_lists(state, DateTime.to_unix(now, :millisecond)),
       capacity_hold: capacity_hold_payload(state, now_ms),
       dispatch_hold: dispatch_hold_payload(state, now_ms),
@@ -118,21 +117,10 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
     |> StatusObservation.attach(state, now)
   end
 
-  defp paused_reservations(entries, now) do
-    oldest_age_seconds =
-      case Enum.min_by(entries, &DateTime.to_unix/1, fn -> nil end) do
-        %DateTime{} = paused_at -> max(DateTime.diff(now, paused_at, :second), 0)
-        nil -> nil
-      end
-
-    %{count: length(entries), oldest_age_seconds: oldest_age_seconds}
-  end
-
-  @doc false
-  @spec reserved_paused_age_seconds(State.t()) :: non_neg_integer() | nil
-  def reserved_paused_age_seconds(state) do
-    entries = State.reserved_paused_entries(state.running)
-    PausedReservationAttention.oldest_age_seconds(entries)
+  defp paused_reservations(state, now) do
+    state.running
+    |> State.reserved_paused_entries()
+    |> PausedReservationAttention.summary(now)
   end
 
   defp dispatch_poll_age_ms(last_ms, now_ms) when is_integer(last_ms),
