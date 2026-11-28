@@ -73,6 +73,29 @@ defmodule AiurWeb.ControlCenterCacheTest do
     assert eventually(fn -> ControlCenterCache.fetch(cache, :now, 60_000, blocked) == %{generation: 2} end)
   end
 
+  test "a cold opt-in read returns a typed not_built within 100 ms while the first build is blocked" do
+    cache = start_supervised!({ControlCenterCache, name: nil})
+    parent = self()
+
+    blocked = fn ->
+      send(parent, {:build_started, self()})
+
+      receive do
+        :release -> %{generation: 1}
+      end
+    end
+
+    started = System.monotonic_time(:millisecond)
+    assert ControlCenterCache.fetch(cache, :now, 60_000, blocked, cold: :not_built) == %{stale: true, error: {:cache_unavailable, :not_built}}
+    assert System.monotonic_time(:millisecond) - started < 100
+    assert_receive {:build_started, build_pid}, 500
+    # A caller that did not opt in still waits for the shared build.
+    waiting = Task.async(fn -> ControlCenterCache.fetch(cache, :now, 60_000, blocked) end)
+    refute Task.yield(waiting, 150)
+    send(build_pid, :release)
+    assert Task.await(waiting) == %{generation: 1}
+  end
+
   defp eventually(check, attempts \\ 50) do
     cond do
       check.() -> true

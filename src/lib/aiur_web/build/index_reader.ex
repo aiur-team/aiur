@@ -44,7 +44,7 @@ defmodule AiurWeb.Build.IndexReader do
   defp load_packs(opts), do: Keyword.get(opts, :pack_loader, &PackLoader.load_packs/0).()
 
   defp read_now(repo, todo_ids, opts) do
-    units_fun = Keyword.get(opts, :units_fun, fn -> PayloadLoader.load(:cached).units end)
+    units_fun = Keyword.get(opts, :units_fun, fn -> PayloadLoader.load(:last_built).units end)
     catalog = units_fun.()
     pr_facts = ProgressPRFacts.read(catalog, lookup: Keyword.get(opts, :pr_lookup))
     unit_rows = unit_rows(catalog, repo)

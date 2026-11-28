@@ -20,10 +20,10 @@ defmodule AiurWeb.OperatorControlCenter.PayloadLoader do
   @join_max_age_ms 15_000
   @startup_observation_timeout_ms 600_000
 
-  @spec load(:cached | :fresh | :join | {:event, MapSet.t()}) :: map()
+  @spec load(:cached | :fresh | :join | :last_built | {:event, MapSet.t()}) :: map()
   def load(mode \\ :cached)
 
-  def load(mode) when mode in [:cached, :fresh, :join] do
+  def load(mode) when mode in [:cached, :fresh, :join, :last_built] do
     do_load(mode)
   end
 
@@ -119,14 +119,16 @@ defmodule AiurWeb.OperatorControlCenter.PayloadLoader do
       case mode do
         :fresh -> 0
         :join -> @join_max_age_ms
-        :cached -> @reload_min_interval_ms
+        mode when mode in [:cached, :last_built] -> @reload_min_interval_ms
       end
 
+    # :last_built never waits on a cold build: the Build index retries a typed :not_built (#8259).
     ControlCenterCache.fetch(
       server,
       cache_key(providers),
       max_age_ms,
-      fn -> load_uncached(providers) end
+      fn -> load_uncached(providers) end,
+      if(mode == :last_built, do: [cold: :not_built], else: [])
     )
   end
 
