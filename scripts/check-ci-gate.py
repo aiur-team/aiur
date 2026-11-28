@@ -10,7 +10,7 @@ def required_jobs(event, full, dialyzer, browser_smoke):
         raise ValueError(f'unsupported CI event: {event}')
     if event != 'pull_request' and not full:
         raise ValueError(f'{event} must run full CI')
-    jobs = ['changes', 'workflow-security', 'pre-handoff', 'lint']
+    jobs = ['changes', 'workflow-security', 'pre-handoff', 'lint', 'dispatch-fixture']
     if event == 'pull_request':
         jobs.append('soak')  # soak.yml repeats the PR's changed tests; it succeeds when there are none.
     if full:

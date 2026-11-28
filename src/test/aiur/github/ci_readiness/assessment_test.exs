@@ -45,7 +45,7 @@ defmodule Aiur.GitHub.CiReadiness.AssessmentTest do
     end
   end
 
-  test "PR workflow runs seven fast jobs, including soak, and the event gate produces the required check" do
+  test "PR workflow runs fast jobs, including soak and dispatch fixture, and the event gate produces the required check" do
     root = Path.expand("../../../../..", __DIR__)
     workflow = File.read!(Path.join(root, ".github/workflows/ci.yml"))
     parsed = YamlElixir.read_from_string!(workflow)
@@ -53,7 +53,7 @@ defmodule Aiur.GitHub.CiReadiness.AssessmentTest do
     assert Map.has_key?(parsed["on"], "merge_group")
     assert parsed["on"]["push"]["branches"] == ["main", "v2"]
     gate = "needs.changes.outputs.full_ci == 'true'"
-    fast = ~w(affected-tests changes ci-gate lint nightly-trigger pre-handoff soak workflow-security)
+    fast = ~w(affected-tests changes ci-gate dispatch-fixture lint nightly-trigger pre-handoff soak workflow-security)
     # Queue-only jobs are separate from the PR's fast/full selection.
     selected = for {id, job} <- parsed["jobs"], id != "quarantine", not String.contains?(Map.get(job, "if", ""), gate), do: id
     assert Enum.sort(selected) == fast

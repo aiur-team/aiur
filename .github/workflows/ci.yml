@@ -127,6 +127,10 @@ jobs:
       - name: Build release
         if: ${{ needs.changes.outputs.docs_only != 'true' }}
         run: make build
+  dispatch-fixture:
+    needs: [changes]
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/dispatch-fixture.yml
   lint:
     needs: changes
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
@@ -450,7 +454,7 @@ jobs:
     uses: ./.github/workflows/soak.yml
   ci-gate:
     name: ci gate
-    needs: [changes, workflow-security, pre-handoff, lint, affected-tests, soak, build, coverage-partition, test, dialyzer, browser, layout-release, analytics, streamdeck]
+    needs: [changes, workflow-security, pre-handoff, lint, affected-tests, soak, build, dispatch-fixture, coverage-partition, test, dialyzer, browser, layout-release, analytics, streamdeck]
     if: ${{ always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -475,7 +479,7 @@ jobs:
         run: python3 scripts/check-ci-gate.py
   nightly-trigger:
     name: nightly trigger
-    needs: [ci-gate, changes, workflow-security, pre-handoff, lint, affected-tests, soak, build, coverage-partition, test, dialyzer, browser, layout-release, analytics, streamdeck]
+    needs: [ci-gate, changes, workflow-security, pre-handoff, lint, affected-tests, soak, build, dispatch-fixture, coverage-partition, test, dialyzer, browser, layout-release, analytics, streamdeck]
     if: ${{ !cancelled() && github.repository == 'aiur-team/aiur' && github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
