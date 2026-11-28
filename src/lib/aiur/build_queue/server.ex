@@ -12,7 +12,7 @@ defmodule Aiur.BuildQueue.Server do
     ClaimProbe,
     Clear,
     Events,
-    FeatureWatch,
+    EventSubscriptions,
     Hints,
     LastRead,
     ListCommands,
@@ -64,7 +64,7 @@ defmodule Aiur.BuildQueue.Server do
       freshness: :unknown,
       document: nil,
       native_blockers: %{},
-      blocker_refreshes: MapSet.new(),
+      blocker_refreshes: %{in_flight: MapSet.new(), failures: %{}},
       projections: [],
       observations: %{},
       observed_at_ms: nil,
@@ -348,6 +348,7 @@ defmodule Aiur.BuildQueue.Server do
   end
 
   defp recover(state) do
+    # Safe ETF decoding needs the producer atoms present before store recovery.
     Enum.each([Aiur.BuildQueue.Planner, Aiur.BuildQueue.PlannerPolicy, Aiur.BuildQueue.Readiness, Aiur.BuildQueue.Attention, Recovery], &Code.ensure_loaded!/1)
 
     case state.store.load() do
@@ -396,6 +397,7 @@ defmodule Aiur.BuildQueue.Server do
   defp sync_sources(state, _observations), do: state
 
   defp replay_list_markers(%{phase: :ready, status: status} = state, observations) when status in [:running, :writes_paused] do
+    # Marker requests survive pacing and restarts; replay them only once recovery has resolved the store.
     case ListCommands.pending(state.document) do
       [] ->
         state
@@ -410,14 +412,14 @@ defmodule Aiur.BuildQueue.Server do
   defp plan(state, observations) do
     {projections, actions, observations, cache, holds, published, edges} = Reconcile.plan(state, observations)
     native_blockers = ReadModel.cached_native_blockers(state.document, observations, state.tracker, Settings.terminal_states(state.settings))
-    blocker_refreshes = NativeBlockerRefresh.request(state.tracker, state.blocker_refreshes, native_blockers, self())
+    state = NativeBlockerRefresh.request(state, native_blockers, self())
     Measurement.record(state, projections)
     {state, health_actions} = AttentionHealth.plan(state, projections)
     actions = health_actions ++ actions
     state = %{state | planned_edges: edges}
     ids = Enum.map(edges, & &1.prerequisite)
     merged = Enum.reduce(observations, state.merged_at_ms, fn {id, row}, acc -> if row.merged_at_ms, do: Map.put_new(acc, id, row.merged_at_ms), else: acc end)
-    state = %{state | closure_cache: cache, holds: holds, published_pr_versions: published, merged_at_ms: Map.take(merged, ids), native_blockers: native_blockers, blocker_refreshes: blocker_refreshes}
+    state = %{state | closure_cache: cache, holds: holds, published_pr_versions: published, merged_at_ms: Map.take(merged, ids), native_blockers: native_blockers}
     state = if state.phase == :ready and state.status != :store_unavailable, do: write(state, actions, observations), else: %{state | actions: actions}
     state = if state.phase != :ready and state.status != :store_unavailable, do: Enum.reduce(health_actions, state, &AttentionActions.execute(&2, &1)), else: state
     state = AttentionHealth.store(state)
@@ -479,22 +481,5 @@ defmodule Aiur.BuildQueue.Server do
     })
   end
 
-  defp subscribe(%{exchange_pid: pid} = state) when is_pid(pid), do: FeatureWatch.subscribe(state)
-
-  defp subscribe(state) do
-    case GenServer.whereis(state.exchange) do
-      nil -> FeatureWatch.subscribe(state)
-      pid -> bind(FeatureWatch.subscribe(state), pid)
-    end
-  end
-
-  defp bind(state, pid) do
-    Enum.each(@patterns, &Aiur.Events.subscribe(&1, state.exchange))
-    Process.monitor(pid)
-    %{state | exchange_pid: pid}
-  catch
-    :exit, reason ->
-      Logger.warning("Build queue Exchange subscription unavailable: #{inspect(reason)}")
-      state
-  end
+  defp subscribe(state), do: EventSubscriptions.subscribe(state, @patterns)
 end

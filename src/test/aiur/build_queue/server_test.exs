@@ -51,11 +51,11 @@ defmodule Aiur.BuildQueue.ServerTest do
     def open_issue_labels(age), do: Boundary.open_issue_labels(age)
     def cached_blocked_by(_issue), do: {:error, :cache_miss}
 
-    def hydrate_blocked_by(issue) do
+    def hydrate_blocked_by(_issue) do
       send(Process.whereis(__MODULE__), {:hydration_started, self()})
 
       receive do
-        :release_hydration -> {:ok, %{issue | blocked_by: []}}
+        :release_hydration -> {:error, {:github, :local_hold, :test_hold}}
       end
     end
   end
@@ -85,15 +85,19 @@ defmodule Aiur.BuildQueue.ServerTest do
     boot(pid)
     assert :sys.get_state(pid).tracker == BlockingHydrationTracker
     assert :sys.get_state(pid).native_blockers == %{"1" => {:unknown, :blockers_not_observed}, "2" => {:unknown, :blockers_not_observed}, "3" => {:unknown, :blockers_not_observed}}
-    assert MapSet.size(:sys.get_state(pid).blocker_refreshes) == 3
+    cap = settings(true).tracker.github.max_inflight_per_endpoint
+    assert MapSet.size(:sys.get_state(pid).blocker_refreshes.in_flight) == cap
 
-    assert_receive {:hydration_started, hydration_pid}, 500
+    assert_receive {:hydration_started, first_hydration}, 500
+    assert_receive {:hydration_started, second_hydration}, 500
+    refute_receive {:hydration_started, _}, 20
 
     try do
       assert GenServer.call(pid, :status, 100) == :running
       assert {:ok, %{reconciles: 1}} = GenServer.call(pid, :show, 100)
     after
-      send(hydration_pid, :release_hydration)
+      send(first_hydration, :release_hydration)
+      send(second_hydration, :release_hydration)
     end
   end
 
