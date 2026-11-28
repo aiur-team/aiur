@@ -147,6 +147,8 @@ test('empty counts, locked privacy and unavailable cause render explicit states'
   assert.match(locked,/Financial data locked/);assert.doesNotMatch(locked,/ax-ln|%|\$/)
   assert.match(html('unavailable'),/Usage unavailable.*The usage source failed/)
   assert.match(stripHTML({state:'unavailable',reason:'mystery'},now),/Reason unknown/)
+  assert.match(stripHTML({state:'unavailable',reason:'usage_read_timeout'},now),/Usage unavailable.*The usage read was slow; retrying\./)
+  assert.match(stripHTML({state:'unavailable',reason:'constructor'},now),/Reason unknown/)
 })
 
 test('before the first snapshot usage leaves the dead-render host untouched', async () => {
