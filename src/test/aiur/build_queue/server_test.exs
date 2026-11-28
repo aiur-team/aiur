@@ -2,7 +2,7 @@ defmodule Aiur.BuildQueue.ServerTest do
   # This file exercises server reconciliation, writes, and lifecycle in one fixture boundary.
   use Aiur.TestSupport
   import Aiur.TestSupport, only: [receive_barrier: 1]
-  alias Aiur.BuildQueue.{Hints, Model, Server}
+  alias Aiur.BuildQueue.{Attention, Hints, Model, Server, Store}
   alias Aiur.Config.Schema
   alias Aiur.Events.Exchange
   alias Aiur.GitHub.{Issues, OpenIssueSnapshot}
@@ -23,28 +23,9 @@ defmodule Aiur.BuildQueue.ServerTest do
     end
   end
 
-  defmodule SlowStore do
-    def load do
-      case Process.get(:slow_store_load) do
-        nil ->
-          {:ok, %{queues: [], items: [], edges: [], intents: [], latches: [%Aiur.BuildQueue.Model.Latch{key: {:optimistic_blocker_failed, "11"}, opened_at_ms: 1, emitted?: true}]}}
-
-        _ ->
-          send(Application.fetch_env!(:aiur, :slow_build_queue_store_pid), {:load_started, self()})
-
-          receive do
-            :release_store_load ->
-              {:ok, %{queues: [], items: [], edges: [], intents: [], latches: [%Aiur.BuildQueue.Model.Latch{key: {:optimistic_blocker_failed, "11"}, opened_at_ms: 1, emitted?: true}]}}
-          end
-      end
-    end
-
-    def save(_document), do: :ok
-  end
-
   defmodule AttentionSink do
     def emit_system(topic, _opts) do
-      send(Application.fetch_env!(:aiur, :slow_build_queue_store_pid), {:attention, topic})
+      send(Application.fetch_env!(:aiur, :busy_attention_test_pid), {:attention, topic})
       :ok
     end
   end
@@ -100,28 +81,41 @@ defmodule Aiur.BuildQueue.ServerTest do
     root = Aiur.TestSupport.tmp_root!("busy-optimistic-attention")
     previous_root = Application.fetch_env!(:aiur, :decision_state_dir)
     previous_signal = Application.fetch_env!(:aiur, :signal)
+    previous_pid = Application.fetch_env(:aiur, :busy_attention_test_pid)
     Application.put_env(:aiur, :decision_state_dir, root)
-    Application.put_env(:aiur, :slow_build_queue_store_pid, self())
+    Application.put_env(:aiur, :busy_attention_test_pid, self())
     Application.put_env(:aiur, :signal, alert_sink: AttentionSink)
 
     on_exit(fn ->
       Application.put_env(:aiur, :decision_state_dir, previous_root)
       Application.put_env(:aiur, :signal, previous_signal)
-      Application.delete_env(:aiur, :slow_build_queue_store_pid)
+
+      case previous_pid do
+        {:ok, pid} -> Application.put_env(:aiur, :busy_attention_test_pid, pid)
+        :error -> Application.delete_env(:aiur, :busy_attention_test_pid)
+      end
+
       Aiur.TestCleanup.rm_rf!(root)
     end)
 
-    pid = server(store: SlowStore)
-    assert_received {:load_started, ^pid}
+    payload = %{blocker: "10", cause: :agent_error, action: :parked}
+    assert :ok = Attention.open(:optimistic_blocker_failed, "11", payload)
+    assert_received {:attention, "ticket.11.queue.attention.optimistic_blocker_failed"}
+
+    pid = server(name: Aiur.Project.via(Server), store: Store)
+    assert :ok = :sys.suspend(pid)
 
     task = Task.async(fn -> Aiur.BuildQueue.optimistic_attention(:resolve, "11", %{}) end)
+    Process.sleep(50)
+    assert {:message_queue_len, 1} = Process.info(pid, :message_queue_len)
     Process.sleep(5_100)
     assert Task.yield(task, 0) == nil
 
-    send(pid, :release_store_load)
+    assert :ok = :sys.resume(pid)
     assert Task.await(task) == :ok
     assert_received {:attention, "ticket.11.queue.attention.optimistic_blocker_failed.resolved"}
     refute_received {:attention, "ticket.11.queue.attention.optimistic_blocker_failed.resolved"}
+    assert {:ok, %{latches: []}} = Store.load()
   end
 
   test "a timed-out read keeps the last served queues, stale and aged (#5818)" do
