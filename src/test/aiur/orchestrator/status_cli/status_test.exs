@@ -22,7 +22,12 @@ defmodule Aiur.OrchestratorStatusCliStatusTest do
   test "status includes held paused reservations in its report" do
     snapshot = %{
       statuses: [],
-      paused_reservations: %{count: 1, oldest_age_seconds: 600}
+      paused_reservations: %{
+        count: 1,
+        oldest_age_seconds: 600,
+        oldest_dated_age_seconds: 600,
+        unknown_age_count: 0
+      }
     }
 
     output =
@@ -30,7 +35,7 @@ defmodule Aiur.OrchestratorStatusCliStatusTest do
         AgentControlCLI.status(fleet_view: {:ok, snapshot, %{status: :current, reason: nil, age_seconds: 0}})
       end)
 
-    assert output =~ "1 slots held by paused agents (oldest 10m)"
+    assert output =~ "PAUSED RESERVATIONS 1 oldest_age=600s"
   end
 
   test "status prints the instance roster section when the lease store is configured" do
