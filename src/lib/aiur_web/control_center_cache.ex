@@ -101,7 +101,8 @@ defmodule AiurWeb.ControlCenterCache do
     end
   end
 
-  defp stale_reply(%{payload: payload} = entry, _from, load, state), do: {:ok, startup_marker(payload, load.key, entry, state)}
+  defp stale_reply(%{payload: payload, loaded_at_ms: loaded_at_ms} = entry, _from, load, state),
+    do: {:ok, payload |> mark_stale(state.clock.() - loaded_at_ms) |> startup_marker(load.key, entry, state)}
 
   defp stale_reply(nil, from, load, state) do
     if from in load.cold_waiters, do: {:ok, startup_marker(unavailable(:not_built), load.key, nil, state)}, else: :wait
@@ -167,7 +168,7 @@ defmodule AiurWeb.ControlCenterCache do
       case Map.get(entries, load.key) do
         %{payload: payload, loaded_at_ms: loaded_at_ms} ->
           Logger.warning("control center payload load failed (#{inspect(reason)}); serving the last loaded payload")
-          payload |> Map.put(:stale, true) |> Map.put(:stale_age_ms, now_ms - loaded_at_ms)
+          mark_stale(payload, now_ms - loaded_at_ms)
 
         nil ->
           unavailable(reason)
@@ -208,6 +209,8 @@ defmodule AiurWeb.ControlCenterCache do
 
   defp previous_fleet_observed?(%{fleet_observed?: true}), do: true
   defp previous_fleet_observed?(_entry), do: false
+
+  defp mark_stale(payload, age_ms), do: payload |> Map.put(:stale, true) |> Map.put(:stale_age_ms, age_ms)
 
   defp unavailable(reason), do: %{stale: true, error: {:cache_unavailable, reason}}
 
