@@ -4,7 +4,8 @@ defmodule AiurWeb.Build.ConversationPayload do
   alias AiurWeb.Build.Payload
 
   @states ~w(live ended known_empty stale unavailable restart_unknown not_retained)
-  @text {:short_string, 8_001}
+  @limit 8_001
+  @text {:short_string, @limit}
 
   @spec message(String.t()) :: map() | nil
   def message("conversation") do
@@ -92,6 +93,35 @@ defmodule AiurWeb.Build.ConversationPayload do
       composer: nil
     }
     |> Payload.scrub()
+  end
+
+  @doc "Clips over-length entry text with a visible marker and replaces a still-invalid entry, so one bad entry never refuses the conversation."
+  @spec fit([term()]) :: [map()]
+  def fit(entries), do: Enum.map(entries, &fit_entry/1)
+
+  defp fit_entry(entry) when is_map(entry) do
+    entry = Map.new(entry, fn {key, value} -> {key, clip(value)} end)
+    if Payload.validate(%{v: 1, kind: "conversation-append", id: "1", entries: [entry], gap: false}) == :ok, do: entry, else: unavailable(entry)
+  end
+
+  defp fit_entry(_entry), do: unavailable(%{})
+
+  defp clip(value) when is_binary(value) do
+    if String.length(value) > @limit do
+      marker = "… [truncated, #{byte_size(value)} bytes]"
+      String.slice(value, 0, @limit - String.length(marker)) <> marker
+    else
+      value
+    end
+  end
+
+  defp clip(value) when is_list(value), do: Enum.map(value, &clip/1)
+  defp clip(value), do: value
+
+  defp unavailable(entry) do
+    id = Map.get(entry, :id, Map.get(entry, "id"))
+    id = if is_binary(id) and String.length(id) <= 256, do: id, else: "unavailable"
+    %{id: id, k: "sys", at: nil, text: "Entry unavailable"}
   end
 
   @spec millis(DateTime.t() | integer() | nil) :: integer() | nil
