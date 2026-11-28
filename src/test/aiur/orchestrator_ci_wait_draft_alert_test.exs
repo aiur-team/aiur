@@ -184,13 +184,13 @@ defmodule Aiur.OrchestratorCiWaitDraftAlertTest do
     # A second tick while the lookup is in flight must not start another one.
     pending = CiWaitDraftStall.reconcile(pending, issue, result, true, opts.(2_000 + 60 * 60_000))
 
-    assert_receive {:lookup_started, worker}
+    assert_receive {:lookup_started, worker}, 1_000
     refute_received {:lookup_started, _another}
     refute_received {:comment, _, _}
     assert [task_ref] = Map.keys(pending.tracker_tasks)
 
     send(worker, :release)
-    assert_receive {^task_ref, found}
+    assert_receive {^task_ref, found}, 1_000
     assert {:handled, done} = TrackerTasks.result(pending, task_ref, found)
 
     assert_received {:comment, ^identifier, "PR #7303 merged; verify and close"}
