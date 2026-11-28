@@ -21,8 +21,8 @@ defmodule Aiur.Application do
   require Logger
 
   alias Aiur.AgentGitHubGuard
-  alias Aiur.Application.ChildTiming
   alias Aiur.Application.Children
+  alias Aiur.Application.ChildTiming
   alias Aiur.Application.StartupChecks
   alias Aiur.GitHub.{Access, Config}
   alias Aiur.Identity.Machine
