@@ -31,6 +31,7 @@ defmodule Aiur.Orchestrator.OverrideRecovery do
   @spec capacity?(term()) :: boolean()
   def capacity?(:max_concurrent_agents_reached), do: true
   def capacity?(:no_worker_capacity), do: true
+  def capacity?(:machine_capacity_reached), do: true
   def capacity?({:state_concurrency_limit_reached, _}), do: true
   def capacity?({:max_concurrent_agents_reached, _}), do: true
   def capacity?({:redispatch_deferred, reason}), do: capacity?(reason)

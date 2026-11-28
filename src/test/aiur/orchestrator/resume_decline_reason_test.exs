@@ -28,6 +28,15 @@ defmodule Aiur.Orchestrator.ResumeDeclineReasonTest do
     end
   end
 
+  # #8276: a machine-grant refusal keeps the retryable capacity class of a fleet refusal.
+  test "machine_capacity resumes refuse as a capacity wait" do
+    translated = translate(:machine_capacity)
+
+    assert translated == :machine_capacity_reached
+    assert Aiur.Orchestrator.OverrideRecovery.capacity?(translated)
+    assert Aiur.DecisionStore.Retry.dispatch_failure_class(translated) == "target_agent_unavailable"
+  end
+
   test "the decline reason list matches the dispatch_decline_reason typespec" do
     {:ok, types} = Code.Typespec.fetch_types(DispatchPolicy)
 
