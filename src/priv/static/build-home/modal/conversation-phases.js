@@ -63,8 +63,25 @@ export function phasesHTML(log) {
     const key = s.dataset.key;
     const parts = s.querySelector('summary').textContent.split(' · ');
     const details = parts.slice(1).join(' · ');
-    return '<li><button type="button" data-phase-key="' + esc(key) + '"><span><strong>' + esc(parts[0]) + '</strong> · ' + esc(phaseSummary(s)) + '</span><small>' + esc(details) + '</small></button></li>';
+    const summary = phaseSummary(s);
+    const duplicate = summary.toLowerCase().replaceAll('the ', '').trim() === parts[0].toLowerCase().replaceAll('the ', '').trim();
+    return '<li><button type="button" data-phase-key="' + esc(key) + '"><span><strong>' + esc(parts[0]) + '</strong>' + (summary && !duplicate ? ' · ' + esc(summary) : '') + '</span><small>' + esc(details) + '</small></button></li>';
   }).join('') + '</ol>';
+}
+const toolCommand = row => row.querySelector('.cv-tool-detail code')?.textContent || '';
+const toolOutput = row => row.querySelector('.cv-tool-detail pre')?.textContent || '';
+function commitSummary(rows) {
+  const commands = rows.map(toolCommand);
+  const subjects = commands.map(command => /\bgit commit\b[^\n]*?\s-m\s+(?:"([^"]*)"|'([^']*)')/.exec(command)).filter(Boolean).map(match => match[1] || match[2]);
+  if (subjects.length) return `${subjects.length} commit${subjects.length === 1 ? '' : 's'}: "${subjects.at(-1)}"`;
+  return commands.some(command => /\bgit push\b/.test(command)) ? 'Pushed changes' : `${rows.length} commit${rows.length === 1 ? '' : 's'} recorded`;
+}
+function testingSummary(rows) {
+  const outputs = rows.map(toolOutput);
+  const failures = outputs.reduce((sum, output) => sum + Number(/(\d+)\s+failures?\b/i.exec(output)?.[1] || /(\d+)\s+failed\b/i.exec(output)?.[1] || 0), 0);
+  if (rows.some(row => row.classList.contains('bad')) || failures > 0) return `Tests failed: ${failures || rows.length}`;
+  const passed = outputs.reduce((sum, output) => sum + Number(/(\d+)\s+tests?\b/i.exec(output)?.[1] || /(\d+)\s+passed\b/i.exec(output)?.[1] || 0), 0);
+  return passed ? `Tests passed · ${passed} tests, 0 failures` : 'Tests passed';
 }
 export function phaseSummary(section) {
   const rows = Array.from(section.querySelectorAll('[data-k]'));
@@ -80,9 +97,9 @@ export function phaseSummary(section) {
     if (paths.length) return `${paths.length} file${paths.length === 1 ? '' : 's'} edited · ${paths[0]}`;
   }
   const commits = rows.filter(row => row.dataset.phase === 'commits');
-  if (commits.length) return commits.map(row => row.querySelector('.cv-tool-summary')?.textContent || row.dataset.label).filter(Boolean).at(-1) || `${commits.length} commit${commits.length === 1 ? '' : 's'} recorded`;
+  if (commits.length) return commitSummary(commits);
   const tests = rows.filter(row => row.dataset.phase === 'testing');
-  if (tests.length) return tests.map(row => row.querySelector('.cv-tool-summary')?.textContent || row.dataset.label).filter(Boolean).at(-1) || `${tests.length} test run${tests.length === 1 ? '' : 's'} recorded`;
+  if (tests.length) return testingSummary(tests);
   const failed = rows.filter(row => row.classList.contains('bad')).map(row => row.dataset.label || row.textContent.trim()).filter(Boolean);
   if (failed.length) return `Failed: ${failed.join(', ')}`;
   const last = rows.at(-1);

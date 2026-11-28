@@ -34,6 +34,14 @@ test('phase summaries prefer the latest message and fall back to file evidence',
   assert.equal(phaseSummary(section), 'Fixed the docs lint failure and pushed; waiting for checks.');
   const evidence = { querySelectorAll: () => [{ dataset: { k: 'diff', file: 'lib/a.ex' } }] };
   assert.equal(phaseSummary(evidence), '1 file edited · lib/a.ex');
-  const command = { dataset: { phase: 'testing' }, querySelector: () => ({ textContent: 'mix test test/a_test.exs · ok' }) };
-  assert.equal(phaseSummary({ querySelectorAll: () => [command] }), 'mix test test/a_test.exs · ok');
+});
+
+test('commit and test summaries describe outcomes instead of shell commands', () => {
+  const tool = (phase, command, output, bad = false) => ({
+    dataset: { phase }, classList: { contains: name => name === 'bad' && bad },
+    querySelector: selector => ({ textContent: selector.endsWith('code') ? command : output }),
+  });
+  assert.equal(phaseSummary({ querySelectorAll: () => [tool('commits', 'git commit -m "Add a"', 'ok')] }), '1 commit: "Add a"');
+  assert.equal(phaseSummary({ querySelectorAll: () => [tool('testing', 'mix test test/a_test.exs', '12 tests, 0 failures')] }), 'Tests passed · 12 tests, 0 failures');
+  assert.equal(phaseSummary({ querySelectorAll: () => [tool('testing', 'mix test', '2 tests, 2 failures', true)] }), 'Tests failed: 2');
 });
