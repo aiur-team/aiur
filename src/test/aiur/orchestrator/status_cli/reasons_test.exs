@@ -5,6 +5,7 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
 
   import ExUnit.CaptureIO
 
+  alias Aiur.Orchestrator.PausedReservationAttention
   alias Aiur.Orchestrator.StatusCLI.PausedReservations
 
   alias Aiur.{Config, DispatchBudgetStore, Issue}
@@ -168,32 +169,46 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
     assert output =~ "__AIUR_CONTROL_EXIT__:1"
   end
 
-  test "status shows the age of a long-held paused reservation" do
-    emitted = self()
-
+  test "status prints paused reservation summary without emitting attention" do
     output =
       capture_io(fn ->
-        PausedReservations.print(
-          %{count: 1, oldest_age_seconds: 3_601},
-          active?: fn _topic -> false end,
-          emit: fn alert -> send(emitted, {:alert, alert}) end
-        )
+        PausedReservations.print(%{
+          count: 2,
+          oldest_age_seconds: nil,
+          oldest_dated_age_seconds: 3_601,
+          unknown_age_count: 1
+        })
       end)
 
-    assert output =~ "1 slots held by paused agents (oldest 1h)"
-    assert_received {:alert, %{topic: "system.dispatch.paused_reservations", needs_attention: true, severity: "warning", reason: reason}}
-    assert reason =~ "oldest reservation is 1h old"
+    assert output =~ "PAUSED RESERVATIONS 2 oldest_age=unknown (1 unknown age; oldest dated 3601s)"
+    refute_received {:alert, _}
   end
 
-  test "status resolves the paused-reservation attention after slots are released" do
-    emitted = self()
+  test "daemon raises paused reservation attention once and resolves it on release" do
+    now = DateTime.utc_now()
+    paused_at = DateTime.add(now, -31 * 60, :second)
+    entry = running_entry("issue-paused", "repo#paused", :paused) |> Map.put(:paused_at, paused_at)
+    state = %State{running: %{"issue-paused" => entry}}
+    parent = self()
 
-    PausedReservations.print(%{count: 0, oldest_age_seconds: nil},
-      active?: fn _topic -> true end,
-      emit: fn alert -> send(emitted, {:alert, alert}) end
-    )
+    emit = fn topic, alert ->
+      send(parent, {:alert, topic, alert})
+      :ok
+    end
 
-    assert_received {:alert, %{topic: "system.dispatch.paused_reservations.resolved", needs_attention: false}}
+    alerted = PausedReservationAttention.check(state, emit: emit)
+    assert alerted.paused_reservations_alert_active?
+    assert_received {:alert, "system.dispatch.paused_reservations", options}
+    assert options[:needs_attention]
+
+    repeated = PausedReservationAttention.check(alerted, emit: emit)
+    assert repeated.paused_reservations_alert_active?
+    refute_received {:alert, "system.dispatch.paused_reservations", _}
+
+    released = PausedReservationAttention.check(%{repeated | running: %{}}, emit: emit)
+    refute released.paused_reservations_alert_active?
+    assert_received {:alert, "system.dispatch.paused_reservations.resolved", options}
+    refute options[:needs_attention]
   end
 
   test "status prints healthy and unavailable supervision states" do

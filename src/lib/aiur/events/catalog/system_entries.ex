@@ -79,9 +79,9 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.dispatch.capacity_starved", "orchestration"},
     # aiur/orchestrator/issue_sync/capacity_starvation.ex
     {"system.dispatch.capacity_starved.resolved", "orchestration"},
-    # aiur/orchestrator/status_cli/paused_reservations.ex
+    # aiur/orchestrator/paused_reservation_attention.ex
     {"system.dispatch.paused_reservations", "orchestration"},
-    # aiur/orchestrator/status_cli/paused_reservations.ex
+    # aiur/orchestrator/paused_reservation_attention.ex
     {"system.dispatch.paused_reservations.resolved", "orchestration"},
     # aiur/orchestrator/dispatch_cycle_liveness.ex
     {"system.dispatch.cycle_stalled", "orchestration"},
@@ -97,10 +97,6 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.dispatch.prewarm_blocked", "orchestration"},
     # aiur/orchestrator/dispatcher/holds_and_alerts.ex
     {"system.dispatch.prewarm_blocked.resolved", "orchestration"},
-    # aiur/orchestrator/slots.ex
-    {"system.dispatch.paused_reservations", "orchestration"},
-    # aiur/orchestrator/slots.ex
-    {"system.dispatch.paused_reservations.resolved", "orchestration"},
     # aiur/orchestrator/issue_sync/capacity_starvation.ex
     {"system.dispatch.todo_capacity_exceeded", "orchestration"},
     # aiur/executor/transcript_format.ex
