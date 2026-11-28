@@ -28,6 +28,16 @@ defmodule AiurWeb.Executor.StatusHeaderTest do
     refute html =~ "<dl"
   end
 
+  test "#8252 not attached is a neutral normal mode with only secondary counts" do
+    html = render_component(&StatusHeader.header/1, snapshot: %{snapshot() | binding: nil, read_capability: %{status: :unknown, reason: :awaiting_first_hook, cli_version: nil}})
+    assert html =~ ~s(data-state="not_attached")
+    assert html =~ "Executor not attached: running without executor-attach"
+    assert html =~ ~s(class="executor-status__details executor-status__details--secondary")
+    assert html =~ "Cursor 12 · 3 pending"
+    refute html =~ "Read capability"
+    refute html =~ ~r/>[^<]*unknown/
+  end
+
   defp snapshot do
     %{
       binding: %{state: "attached", harness: "codex", codex_cli_version: "0.171.0"},

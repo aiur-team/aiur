@@ -17,10 +17,11 @@ test('mean includes only known integers including exact zero', () => {
 })
 test('unknown model is dashed, partial model retains its remaining percentage and honest tooltip', () => {
   const u=fixture('partial'); u.apis=[]; const s=stripHTML(u,now)
-  assert.match(s,/<span class="ax-seg none"><\/span>/)
+  // #8252: a login with no reading in any window is one dashed line, not one per window.
+  assert.match(s,/<span class="ax-bar none"><\/span><span class="ax-rs"><span class="ax-no">not observed/)
   assert.match(s,/<span class="ax-pc">40% left/)
   assert.match(s,/<i class="" style="width:40%"/)
-  assert.match(tip(s), /Claude Max · work[^"]*",\[\["Session window 5h","not observed"/)
+  assert.match(tip(s), /Claude Max · work",\[\["Limits","not observed"/)
   assert.match(s,/×2/)
   const unknown=fixture('unknown');unknown.apis=[]
   assert.doesNotMatch(stripHTML(unknown,now),/0%|class="z"|null%/)
@@ -94,6 +95,39 @@ test('credits distinguish unknown amounts, missing windows keep a visible row', 
   assert.match(s,/ElevenLabs · renews in 1h 00m/)
   assert.equal((html('onewin').match(/class="ax-ln"/g)??[]).length,2)
   assert.match(html('onewin'),/<span class="ax-no">not observed<\/span>/)
+})
+test('#8252 a prepaid balance line shows percent and USD where a reset would be, never reset unknown', () => {
+  const u=fixture('one');u.providers=[]
+  u.apis=[{...u.apis[0],name:'fal.ai',icon:null,mono:'F',lines:[{tag:'usage',acc:[42],reset_at:null,win:null,tip:[],hold_until:null,usd:'$24.50'}]}]
+  const s=stripHTML(u,now)
+  assert.match(s,/<span class="ax-pc">42% left<\/span>.*<span class="ax-rs"><b class="ax-usd">\$24.50<\/b><\/span>/)
+  assert.doesNotMatch(s,/reset unknown/)
+  u.apis[0].lines[0]={...u.apis[0].lines[0],acc:[null],usd:null}
+  const unknown=stripHTML(u,now)
+  assert.doesNotMatch(unknown,/reset unknown|ax-usd|\d+% left/)
+  assert.match(unknown,/<span class="ax-rs"><\/span>/)
+})
+test('#8252 an unreadable API is named, says usage not readable with its reason, and invents no percent', () => {
+  const u=fixture('one');u.providers=[]
+  u.apis=[{...u.apis[0],name:'OpenAI',icon:null,mono:'O',lines:null,none:true,unreadable:true,note:'no account quota API is configured'}]
+  const s=stripHTML(u,now)
+  assert.match(s,/<b>OpenAI<\/b>/)
+  assert.match(s,/<span class="ax-no">usage not readable<\/span>/)
+  assert.match(tip(s),/\["Reason","no account quota API is configured"\]/)
+  assert.doesNotMatch(s,/\d+% left|reset unknown|not observed/)
+})
+test('#8252 a Claude login with no reading renders once as unreadable, after the read logins', () => {
+  const u=fixture('partial'); u.apis=[]
+  Object.assign(u.providers[0],{accounts:['default','everdred'],
+    session:{acc:[73,null],resets:[now+3600000,null],reset_at:now+3600000,win:'5h',notes:[null,'not signed in']},
+    weekly:{acc:[100,null],resets:[now+86400000,null],reset_at:now+86400000,win:'7d',notes:[null,'not signed in']}})
+  const s=stripHTML(u,now)
+  const lines=s.match(/class="ax-ln[ "]/g)
+  assert.equal(lines.length,3)
+  assert.doesNotMatch(s,/reset unknown/)
+  assert.equal((s.match(/usage not readable/g)??[]).length,1)
+  assert.ok(s.indexOf('73% left')<s.indexOf('usage not readable') && s.indexOf('100% left')<s.indexOf('usage not readable'))
+  assert.match(tip(s),/everdred",\[\["Reason","not signed in"\]/)
 })
 test('all payload text is escaped and unknown identity keys use mono fallback', () => {
   const s=html('hostile')

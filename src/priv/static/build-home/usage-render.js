@@ -31,9 +31,18 @@ function whoH(p) {
 }
 const winTip = (w, label, n) => [[`${label} window${w.win == null ? '' : ' ' + w.win}`, n == null ? 'not observed' : `${n}% left`]];
 // One full-width line per login, stacked; the login name lives in the tooltip and aria-label.
-const accountLines = (p, w, label) => p.accounts.map((name, i) => {
+// #8252: an account with no reading in any window renders once, as unreadable, after the read accounts.
+const unread = (p, i) => [p.session, p.weekly].every(w => (w?.acc[i] ?? null) === null);
+const accountLines = (p, w, label) => p.accounts.flatMap((name, i) => {
+  if (unread(p, i)) return [];
   const n = w.acc[i] ?? null;
-  return { ...w, acc: [n], pct: n, reset_at: w.resets?.[i] ?? w.reset_at, bar: bar([n]), head: `${p.name} ${name}`, rows: winTip(w, label, n), cls: i ? ' acct' : '' };
+  return [{ ...w, acc: [n], pct: n, reset_at: w.resets?.[i] ?? w.reset_at, bar: bar([n]), head: `${p.name} ${name}`, rows: winTip(w, label, n) }];
+}).map((o, i) => ({ ...o, cls: i ? ' acct' : '' }));
+const unreadLines = p => p.accounts.flatMap((name, i) => {
+  if (!unread(p, i)) return [];
+  const note = (p.session ?? p.weekly).notes?.[i] ?? null;
+  return [{ pct: null, bar: '<span class="ax-bar none"></span>', right: no(note ? 'usage not readable' : 'not observed'), head: `${p.name} ${name}`,
+    rows: [note ? ['Reason', note] : ['Limits', 'not observed']], none: true }];
 });
 function tip(p, o, now) {
   const ended = o.reset_at != null && now !== null && o.reset_at <= now;
@@ -48,7 +57,9 @@ function tip(p, o, now) {
 }
 function lineHTML(p, o, key, now) {
   const { ended, reset, head, rows } = tip(p, o, now);
-  const right = o.right ?? (reset ? `<span>${reset}${o.win == null ? '' : `<em>/${esc(o.win)}</em>`}</span>${I.cycle}` : no(ended ? 'window ended' : 'reset unknown'));
+  // A line carrying `usd` is a prepaid balance with no reset: its right slot is the balance, or empty when the API exposes none.
+  const right = o.right ?? (reset ? `<span>${reset}${o.win == null ? '' : `<em>/${esc(o.win)}</em>`}</span>${I.cycle}` :
+    'usd' in o ? (o.usd == null ? '' : `<b class="ax-usd">${esc(o.usd)}</b>`) : no(ended ? 'window ended' : 'reset unknown'));
   const aria = head + '. ' + rows.map(r => r.join(' ')).join('. ') + '.';
   const isApi = key.startsWith('api:');
   const tone = remainingTone;
@@ -64,8 +75,9 @@ function linesOf(p) {
     right: p.credits.left === 'unknown' ? no('unknown') : `<b class="ax-usd">${esc(p.credits.left)}</b>`, head: p.name + ' · credits', rows: p.credits.tip }];
   else if (!p.none && (p.session || p.weekly)) lines = [['Session', p.session], ['Weekly', p.weekly]].filter(([, w]) => w).flatMap(([label, w]) =>
     p.accounts ? accountLines(p, w, label) : [{ ...w, pct: avgKnown(w.acc), bar: bar(w.acc), head: p.name, rows: winTip(w, label, w.acc[0]) }]);
-  else lines = [{ pct: null, bar: '<span class="ax-bar none"></span>', right: no(p.stale ? 'unavailable' : 'not observed'), head: p.name,
-    rows: [['Limits', p.note ?? (p.none ? 'not reported by provider' : 'not observed')]], none: true }];
+  else lines = [{ pct: null, bar: '<span class="ax-bar none"></span>', right: no(p.stale ? 'unavailable' : p.unreadable ? 'usage not readable' : 'not observed'), head: p.name,
+    rows: [[p.unreadable ? 'Reason' : 'Limits', p.note ?? (p.none ? 'not reported by provider' : 'not observed')]], none: true }];
+  if (p.accounts && !p.none && (p.session || p.weekly)) lines = [...lines, ...unreadLines(p).map(o => ({ ...o, cls: lines.length ? ' acct' : '' }))];
   return lines;
 }
 function rowHTML(p, key, now) {
@@ -90,7 +102,7 @@ export function stripHTML(u, now) {
 // #7763: compact sidebar copy of the same line projection; keys and values match the header lines.
 function navLine(p, o, i, key, now) {
   const { ended, head, rows } = tip(p, o, now);
-  const value = o.pct != null ? `${o.pct}% left` : p.credits && p.credits.left !== 'unknown' ? p.credits.left : '';
+  const value = o.pct != null ? `${o.pct}% left` : o.usd ? o.usd : p.credits && p.credits.left !== 'unknown' ? p.credits.left : '';
   const title = [head, ...rows.map(r => r.join(': '))].join('\n');
   return `<div class="ax-nl${ended || p.stale ? ' stale' : ''}" data-k="${key}" title="${esc(title)}" role="img" aria-label="${esc(title.replaceAll('\n', '. '))}">` +
     `<span class="ax-nw">${i ? '' : whoH(p)}</span>${o.bar}<span class="ax-np${remainingTone(o.pct)}">${esc(value)}</span></div>`;
