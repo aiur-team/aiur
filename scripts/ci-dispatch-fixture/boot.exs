@@ -105,11 +105,14 @@ defmodule Aiur.CiDispatchBoot do
   end
 
   defp finish_when_ready(orchestrator, build_queue, polls, records, deadline) do
+    state = :sys.get_state(elem(orchestrator, 0))
+    polled_issues = Map.new(Map.values(state.last_polled_issues), &{&1.identifier, &1})
+    assert_authorized_issue(polled_issues["fixture#105"])
+
     required_records = MapSet.new(["core_read_hold", "blocker_hydration_hold", "build_queue_blocker_hold", "state_write:102:in-progress", "state_write:105:in-progress"])
 
     if MapSet.subset?(required_records, records) do
       assert_build_queue_server(elem(build_queue, 0))
-      state = :sys.get_state(elem(orchestrator, 0))
       assert_fixture_state(state, System.get_env("AIUR_CI_DISPATCH_REPORT"))
       Logger.info("CI fixture completed dispatch poll count=#{polls}")
       Logger.flush()
