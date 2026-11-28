@@ -90,6 +90,24 @@ defmodule AiurWeb.Build.Index.RefreshState do
     end
   end
 
+  @doc """
+  Parts to reread after a read task died with `part` hung, and whether to back off.
+
+  A hung part with a last good value stays stale until its own signal. One with no
+  value yet is retried with backoff, so a slow first read never leaves it unread (#8247).
+  An unlocated failure rereads every part and backs off rather than loop on a reader
+  that always crashes.
+  """
+  @spec hung_retry(MapSet.t(), atom() | nil, map()) :: {MapSet.t(), boolean()}
+  def hung_retry(dirty, part, _previous) when part in [nil, :unknown], do: {dirty, true}
+
+  def hung_retry(dirty, part, previous) do
+    # `retry_after_finish/4` already retries and backs off an unread `now`.
+    if previous[part] == nil or match?({:error, _}, previous[part]),
+      do: {dirty, part != :now},
+      else: {MapSet.delete(dirty, part), false}
+  end
+
   @spec record_read_staleness(map(), MapSet.t(), term()) :: map()
   def record_read_staleness(parts, dirty, reason) do
     stale = Map.get(parts, :read_stale, %{})

@@ -285,14 +285,19 @@ its last read, for example “history held 2m”. Hover the footer for the full
 sentence.
 
 Before the first timeline load finishes, the footer shows the last daemon state
-the server read, with its age. A recent reading can show “Daemon live · <1m ago”;
+the server read, with its age, and refreshes it every 5 seconds from the
+daemon's own check. A recent reading can show “Daemon live · <1m ago”;
 a reading 30 seconds old or older shows “Daemon
 stale” with its age and the dot turned off. It reads “Daemon status unknown”
 only when no daemon state has been observed yet.
 
 Filters and unloaded history days have distinct empty messages. Before the first
-snapshot, the timeline shows a loading skeleton; a failed initial read stops its
-animation.
+snapshot, the timeline shows a loading skeleton. A read that times out keeps the
+skeleton, reads “Loading build timeline · slow, retrying…”, and retries with a
+growing wait up to about 8 seconds. Any other failed initial read stops the
+animation. A usage read slower than 1.5 seconds does not hold up the timeline:
+the usage strip reads “The usage read was slow; retrying.” until its next
+refresh.
 
 **Reconnect** retries a dropped socket immediately, or requests a fresh snapshot
 when the socket is open. It reads “Reconnecting…” while pending and returns to

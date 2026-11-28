@@ -78,10 +78,11 @@ function card(rows, type, title, now) {
   return `<section class="ax-uc ${type}"><div class="ax-uh">${title}${counter}</div><div class="ax-rows2">` +
     (rows.length ? rows.map((p, i) => rowHTML(p, `${type}:${i}`, now)).join('') : `<p class="ax-no">${type === 'api' ? 'No APIs observed' : 'No providers configured'}</p>`) + '</div></section>';
 }
+const USAGE_WHY = { usage_source_failed: 'The usage source failed.', usage_read_timeout: 'The usage read was slow; retrying.' };
 export function stripHTML(u, now) {
   if (u.state !== 'authorized') {
     const text = u.state === 'locked' ? `<b>${esc(u.accessible_name)}.</b> ${esc(u.reason)} ${esc(u.authentication_path)}` :
-      `<b>Usage unavailable.</b> ${u.reason === 'usage_source_failed' ? 'The usage source failed.' : 'Reason unknown.'}`;
+      `<b>Usage unavailable.</b> ${Object.hasOwn(USAGE_WHY, u.reason) ? USAGE_WHY[u.reason] : 'Reason unknown.'}`;
     return `<div class="ax-usage n0 lay-rows locked"><section class="ax-uc lock" role="status"><div class="ax-uh">Usage</div><p class="ax-no">${text}</p></section></div>`;
   }
   return `<div class="ax-usage n${u.providers.length} lay-${u.providers.length >= 7 ? 'cols' : 'rows'}">` +
