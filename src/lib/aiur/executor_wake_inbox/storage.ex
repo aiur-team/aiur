@@ -86,6 +86,24 @@ defmodule Aiur.ExecutorWakeInbox.Storage do
 
   def pending_key(record), do: {record["topic_class"], record["ticket"]}
 
+  @doc "Adds a wake to the pending set, merging it into an earlier wake with the same key."
+  @spec put_pending(map(), map()) :: map()
+  def put_pending(state, record) do
+    key = pending_key(record)
+
+    case Map.fetch(state.pending, key) do
+      {:ok, previous} -> %{state | pending: Map.put(state.pending, key, merge_record(previous, record))}
+      :error -> %{state | pending: Map.put(state.pending, key, Map.put(record, "wake_id", state.next_wake_id)), next_wake_id: state.next_wake_id + 1}
+    end
+  end
+
+  defp merge_record(previous, latest) do
+    latest
+    |> Map.put("wake_id", previous["wake_id"])
+    |> Map.put("count", (previous["count"] || 1) + 1)
+    |> Map.put("first_seen_at", previous["first_seen_at"])
+  end
+
   @doc false
   @spec persist_pending(Path.t(), map()) :: :ok
   def persist_pending(path, pending) do

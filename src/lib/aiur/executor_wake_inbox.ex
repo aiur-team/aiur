@@ -177,7 +177,7 @@ defmodule Aiur.ExecutorWakeInbox do
 
   @impl true
   def handle_call({:enqueue, record}, _from, state) do
-    state = put_pending(state, record)
+    state = Storage.put_pending(state, record)
     :ok = Storage.persist_pending(state.pending_path, state.pending)
     {:reply, :ok, ensure_flush_timer(state)}
   end
@@ -391,23 +391,7 @@ defmodule Aiur.ExecutorWakeInbox do
     end
   end
 
-  defp take_spooled({path, record}, state), do: %{put_pending(state, record) | spooled: MapSet.put(state.spooled, path)}
-
-  defp put_pending(state, record) do
-    key = Storage.pending_key(record)
-
-    case Map.fetch(state.pending, key) do
-      {:ok, previous} -> %{state | pending: Map.put(state.pending, key, merge_record(previous, record))}
-      :error -> %{state | pending: Map.put(state.pending, key, Map.put(record, "wake_id", state.next_wake_id)), next_wake_id: state.next_wake_id + 1}
-    end
-  end
-
-  defp merge_record(previous, latest) do
-    latest
-    |> Map.put("wake_id", previous["wake_id"])
-    |> Map.put("count", (previous["count"] || 1) + 1)
-    |> Map.put("first_seen_at", previous["first_seen_at"])
-  end
+  defp take_spooled({path, record}, state), do: %{Storage.put_pending(state, record) | spooled: MapSet.put(state.spooled, path)}
 
   defp deliverable_records(state) do
     case Storage.unread_records(state) do
