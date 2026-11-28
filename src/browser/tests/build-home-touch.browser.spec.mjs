@@ -2,8 +2,9 @@ import { fileURLToPath } from 'node:url'
 import { test, expect } from '@playwright/test'
 import { dashboardCredentials } from './support/layout-worker.mjs'
 
-// #7686: on a phone one finger over the board scrolls the page, two fingers pan the board,
-// a pinch changes the same zoom percent the +/- control shows, and the section fits the screen.
+// #7686/#8251: on a phone one finger inside the board scrolls the board and one finger outside it
+// scrolls the page; two fingers pan the board, a pinch changes the same zoom percent the +/- control
+// shows, and the section fits the screen.
 test.use({ httpCredentials: dashboardCredentials, timezoneId: 'America/Los_Angeles', hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
 const percent = page => page.locator('#bd-tools .bd-zv').innerText()
@@ -73,10 +74,35 @@ for (const [width, height] of [[390, 844], [360, 780], [430, 932], [844, 390]]) 
   })
 }
 
-test('one finger inside the board scrolls the page, not the board', async ({ page }) => {
+const offsets = page => page.locator('#bd-vp').evaluate(vp => ({ left: vp.scrollLeft, top: vp.scrollTop, maxLeft: vp.scrollWidth - vp.clientWidth, maxTop: vp.scrollHeight - vp.clientHeight }))
+
+test('one finger inside the board scrolls the board on both axes', async ({ page }) => {
   const { x, y } = await boardPoint(page)
+  // The fixture's lanes fit the phone width; stand in for a board wider than the screen.
+  await page.locator('#bd-vp').evaluate(vp => vp.insertAdjacentHTML('beforeend', `<i id="wide" style="position:absolute;top:0;left:${vp.clientWidth * 2}px;width:1px;height:1px"></i>`))
+  const before = await offsets(page)
+  expect(before.maxLeft, 'the fixture board is wider than the phone').toBeGreaterThan(40)
+  expect(before.maxTop, 'the fixture board is taller than the phone').toBeGreaterThan(40)
+  // Swipe toward whichever end has more room, so a board that opens at an edge can still move.
+  const dx = before.left > before.maxLeft / 2 ? 120 : -120
+  await drag(page, [[x, y]], [[x + dx, y]])
+  await expect.poll(async () => (await offsets(page)).left).not.toBe(before.left)
+  const mid = await offsets(page)
+  const dy = mid.top > mid.maxTop / 2 ? 120 : -120
+  await drag(page, [[x, y]], [[x, y + dy]])
+  await expect.poll(async () => (await offsets(page)).top).not.toBe(mid.top)
+})
+
+test('one finger outside the board scrolls the page', async ({ page }) => {
+  await page.evaluate(() => window.scrollTo(0, 0))
+  const p = await page.evaluate(() => {
+    const top = document.querySelector('.ax-top')?.getBoundingClientRect().bottom ?? 56
+    const x = innerWidth / 2, y = Math.min(top + 40, document.querySelector('#bd-vp').getBoundingClientRect().top - 10)
+    return { x, y, outside: !document.elementFromPoint(x, y)?.closest('#bd-vp') && y > top }
+  })
+  expect(p.outside).toBe(true)
   const before = await state(page)
-  await drag(page, [[x, y]], [[x, y - 200]])
+  await drag(page, [[p.x, p.y]], [[p.x, p.y - 200]])
   await expect.poll(async () => (await state(page)).page).toBeGreaterThan(before.page)
   expect((await state(page)).board).toBe(before.board)
 })
