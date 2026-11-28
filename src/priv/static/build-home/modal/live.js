@@ -141,7 +141,7 @@ export function wireLive() {
   life.on(map, 'pointerleave', () => tip.classList.remove('show'));
   life.observe(log, scheduleMap);
   // Phase sections are rebuilt on every append; one observer follows them so late reflow (fonts, toggles) redraws the map.
-  const sections = new ResizeObserver(scheduleMap); life.cleanup(() => sections.disconnect());
+  const sections = life.observer(scheduleMap);
   V.observeSections = () => { sections.disconnect(); log.querySelectorAll('.cv-phase').forEach(el => sections.observe(el)); };
   V.observeSections();
   life.observe(map, scheduleMap);

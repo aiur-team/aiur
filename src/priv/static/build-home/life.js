@@ -22,6 +22,8 @@ export function createLife() {
       const ro = new ResizeObserver(fn); ro.observe(el);
       return own(() => ro.disconnect());
     },
+    // A disposable observer for callers that re-target it (observe/disconnect) themselves.
+    observer(fn) { const ro = new ResizeObserver(fn); own(() => ro.disconnect()); return ro; },
     media(query, fn) {
       const m = matchMedia(query); m.addEventListener('change', fn);
       return own(() => m.removeEventListener('change', fn));
