@@ -96,7 +96,7 @@ defmodule Aiur.Orchestrator.WaitingDescriptorTest do
 
   test "rework waits name the lifecycle fence until provider delivery closes it" do
     issue = %Issue{id: "wait-fence", identifier: "wait-fence", state: "rework"}
-    entry = %{identifier: issue.identifier, issue: issue, session_id: "session", started_at: DateTime.utc_now(), control: %{status: :working}}
+    entry = %{identifier: issue.identifier, issue: issue, pid: self(), session_id: "session", started_at: DateTime.utc_now(), control: %{status: :working}}
     item = %AgentQueueItem{id: 771, target_issue_identifier: issue.identifier, category: :operator_message}
     state = LifecycleFence.protect_queued_item(%State{running: %{issue.id => entry}}, issue.identifier, item)
     assert Map.has_key?(state.running[issue.id], :lifecycle_fence)
@@ -119,7 +119,7 @@ defmodule Aiur.Orchestrator.WaitingDescriptorTest do
 
   test "workspace waiting after runtime loss releases capacity and retains recorded reason and time" do
     issue = %Issue{id: "wait-workspace", identifier: "wait-workspace", state: "todo"}
-    entry = %{identifier: issue.identifier, issue: issue, control: %{status: :working}, started_at: DateTime.utc_now(), session_id: "session"}
+    entry = %{identifier: issue.identifier, issue: issue, pid: self(), control: %{status: :working}, started_at: DateTime.utc_now(), session_id: "session"}
     state = %State{last_polled_issues: %{issue.id => issue}, running: %{issue.id => entry}, max_concurrent_agents: 2}
     {:ok, lease} = Ownership.claim(issue.identifier)
     on_exit(fn -> Ownership.release(lease) end)

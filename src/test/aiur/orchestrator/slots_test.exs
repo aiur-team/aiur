@@ -128,6 +128,15 @@ defmodule Aiur.Orchestrator.SlotsTest do
   end
 
   describe "max_concurrent_agent_status/1" do
+    test "a fenced entry without a live worker does not occupy a slot" do
+      issue = %Issue{id: "fenced", identifier: "repo#fenced", state: "todo"}
+      entry = running_entry(:working) |> Map.put(:pid, nil) |> Map.put(:issue, issue) |> Map.put(:lifecycle_fence, %{pending_item_ids: MapSet.new([1, 2]), opened_at: DateTime.utc_now()})
+      state = %State{max_concurrent_agents: 1, running: %{issue.id => entry}}
+
+      assert %{active: 0, occupied: 0, available: 1} = Slots.max_concurrent_agent_status(state)
+      assert Slots.used_slots(state) == 0
+    end
+
     test "paused reservation alert transitions are driven by the daemon check" do
       paused_at = DateTime.add(DateTime.utc_now(), -31 * 60, :second)
       entry = Map.put(running_entry(:paused), :paused_at, paused_at)
@@ -257,6 +266,7 @@ defmodule Aiur.Orchestrator.SlotsTest do
   defp running_entry(status, worker_host \\ nil, paused_reason \\ nil) do
     entry = %{
       control: %{status: status},
+      pid: self(),
       worker_host: worker_host,
       issue: %Issue{id: "issue-#{status}", identifier: "repo##{status}", state: "todo"}
     }

@@ -24,9 +24,7 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
 
   @spec active_running_count(term()) :: non_neg_integer()
   def active_running_count(running) when is_map(running) do
-    Enum.count(running, fn
-      {_issue_id, entry} -> active_running_entry?(entry)
-    end)
+    Enum.count(running, fn {_issue_id, entry} -> active_running_entry?(entry) end)
   end
 
   def active_running_count(_running), do: 0
@@ -95,6 +93,26 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
   end
 
   def active_running_entry?(_entry), do: false
+
+  @spec live_active_running_count(term()) :: non_neg_integer()
+  def live_active_running_count(running) when is_map(running) do
+    Enum.count(running, fn {_issue_id, entry} -> live_active_running_entry?(entry) end)
+  end
+
+  def live_active_running_count(_running), do: 0
+
+  @doc "Whether an active entry still owns a live worker process or provider session."
+  @spec live_active_running_entry?(term()) :: boolean()
+  def live_active_running_entry?(entry) when is_map(entry) do
+    active_running_entry?(entry) and
+      (live_worker_pid?(Map.get(entry, :pid)) or is_binary(Map.get(entry, :turn_id)))
+  end
+
+  def live_active_running_entry?(_entry), do: false
+
+  defp live_worker_pid?(pid) when is_pid(pid) and node(pid) == node(), do: Process.alive?(pid)
+  defp live_worker_pid?(pid) when is_pid(pid), do: true
+  defp live_worker_pid?(_pid), do: false
   @spec paused_running_entry?(term()) :: boolean()
   def paused_running_entry?(entry) when is_map(entry) do
     (control_status(entry) || :working) == :paused

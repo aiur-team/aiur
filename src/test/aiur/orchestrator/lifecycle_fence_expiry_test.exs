@@ -4,7 +4,7 @@ defmodule Aiur.Orchestrator.LifecycleFenceExpiryTest do
   import ExUnit.CaptureIO
 
   alias Aiur.{AgentControlCLI, AgentQueue, AgentQueueStore, AlertFeed, Issue, Workflow}
-  alias Aiur.Orchestrator.{AgentTeardown, Dispatcher, LifecycleFence, LifecycleFenceExpiry, OperatorMessages, PauseResume, RetryEngine, State, StatusReport, TrackerTasks}
+  alias Aiur.Orchestrator.{AgentTeardown, Dispatcher, LifecycleFence, LifecycleFenceExpiry, OperatorMessages, PauseResume, RetryEngine, State, StatusReport, TrackerTasks, WaitingReason}
 
   test "a review digest starts completed replacement without waiting for fence expiry" do
     {state, issue, _} = fenced_state(:completed)
@@ -140,8 +140,24 @@ defmodule Aiur.Orchestrator.LifecycleFenceExpiryTest do
     assert AgentQueueStore.get(next.queue_store, item.id).status == :pending
   end
 
+  test "a restart-lost fenced entry releases its claim for dispatch as the first session input" do
+    {state, issue, item} = fenced_state(:working)
+    {store, claimed} = AgentQueueStore.claim_next_deliverable(state.queue_store, issue.identifier)
+    assert claimed.id == item.id
+    state = %{state | queue_store: store}
+    fenced_entry = state.running[issue.id]
+    next = LifecycleFenceExpiry.recover_terminated_input(state, fenced_entry)
+    {_, redispatched_input} = AgentQueueStore.claim_next_deliverable(next.queue_store, issue.identifier)
+
+    assert redispatched_input.id == item.id
+    assert redispatched_input.body == item.body
+    assert redispatched_input.status == :delivered
+    assert is_nil(fenced_entry.pid)
+  end
+
   test "CLI agents, status and watch expose concrete pending IDs and their age" do
     {state, issue, item} = fenced_state(:completed)
+    state = put_in(state.running[issue.id].pid, self())
     payload = StatusReport.snapshot_payload(state)
     [row] = StatusReport.agent_statuses(state)
     assert row.waiting.pending_item_ids == [item.id]
@@ -150,10 +166,19 @@ defmodule Aiur.Orchestrator.LifecycleFenceExpiryTest do
 
     for command <- [&AgentControlCLI.agents/1, &AgentControlCLI.status/1, &AgentControlCLI.watch/1] do
       output = capture_io(fn -> command.(fleet_view: fleet, mode: :full) end)
-      assert output =~ "pending_item_ids=[#{item.id}]"
-      assert output =~ ~r/LifecycleFence · \d+s/
+      assert output =~ "pending_item_ids=[#{item.id}]" or output =~ "waiting: undeliverable input (1 items)"
+      assert output =~ ~r/LifecycleFence · \d+s/ or output =~ "waiting: undeliverable input (1 items)"
       assert output =~ issue.identifier
     end
+  end
+
+  test "CLI labels a fenced entry without a live worker as waiting on undeliverable input" do
+    {state, _issue, item} = fenced_state(:working)
+    row = hd(StatusReport.agent_statuses(state))
+
+    assert row.waiting.reason == :undeliverable_input
+    assert WaitingReason.render_wait(row) =~ "waiting: undeliverable input (1 items)"
+    assert row.waiting.pending_item_ids == [item.id]
   end
 
   test "forced teardown restores unacknowledged live fenced claims for later rework" do

@@ -159,7 +159,7 @@ defmodule Aiur.Orchestrator.Slots do
   def running_worker_host_count(running, worker_host)
       when is_map(running) and is_binary(worker_host) do
     Enum.count(running, fn
-      {_issue_id, %{worker_host: ^worker_host} = entry} -> State.active_running_entry?(entry)
+      {_issue_id, %{worker_host: ^worker_host} = entry} -> State.live_active_running_entry?(entry)
       _ -> false
     end)
   end
@@ -321,7 +321,7 @@ defmodule Aiur.Orchestrator.Slots do
   def used_slots(%State{} = state), do: used_slots(state, state.running)
 
   defp used_slots(state, running) do
-    State.active_running_count(running) + pending_rework_claims(state) + State.reserved_paused_running_count(running) + pending_resume_slots(state, running)
+    State.live_active_running_count(running) + pending_rework_claims(state) + State.reserved_paused_running_count(running) + pending_resume_slots(state, running)
   end
 
   # Active agents plus rework claims whose tracker write is still in flight.
@@ -329,7 +329,7 @@ defmodule Aiur.Orchestrator.Slots do
   # check, so it must hold its slot from the moment it is claimed (#4683).
   @spec active_slots(State.t()) :: non_neg_integer()
   def active_slots(%State{} = state) do
-    State.active_running_count(state.running) + pending_rework_claims(state)
+    State.live_active_running_count(state.running) + pending_rework_claims(state)
   end
 
   # Correlated resumes can be accepted before the worker confirms :working.

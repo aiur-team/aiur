@@ -7,7 +7,7 @@ defmodule Aiur.Orchestrator.WaitingReason do
 
   alias Aiur.BuildQueue.Hints
   alias Aiur.Issue
-  alias Aiur.Orchestrator.{CiLifecycle, DispatchPolicy, QueueSetSlots}
+  alias Aiur.Orchestrator.{CiLifecycle, DispatchPolicy, QueueSetSlots, State}
   alias Aiur.Orchestrator.WaitingReason.Owners
   alias Aiur.Workspace.Ownership.Retention
 
@@ -120,7 +120,11 @@ defmodule Aiur.Orchestrator.WaitingReason do
   # stays the row's own classification.
   defp fence_wait(waiting, %{lifecycle_fence: %{pending_item_ids: ids, opened_at: since}} = entry) do
     if Map.get(entry[:control] || %{}, :status) != :deactivated and MapSet.size(ids) > 0 and waiting.reason in [:active, :awaiting_dispatch] do
-      Map.merge(waiting, %{owner: "LifecycleFence", cause: :provider_delivery_pending, since: since, pending_item_ids: Enum.sort(ids)})
+      if State.live_active_running_entry?(entry) do
+        Map.merge(waiting, %{owner: "LifecycleFence", cause: :provider_delivery_pending, since: since, pending_item_ids: Enum.sort(ids)})
+      else
+        Map.merge(waiting, %{reason: :undeliverable_input, owner: "Dispatcher", cause: :worker_not_live, since: since, pending_item_ids: Enum.sort(ids)})
+      end
     else
       waiting
     end
@@ -151,6 +155,9 @@ defmodule Aiur.Orchestrator.WaitingReason do
 
   @spec render_wait(map()) :: String.t()
   def render_wait(%{waiting: %{reason: :active, owner: "AgentRunner"}}), do: ""
+
+  def render_wait(%{waiting: %{reason: :undeliverable_input, pending_item_ids: ids}}),
+    do: " · waiting: undeliverable input (#{length(ids)} items)"
 
   def render_wait(%{waiting: %{reason: reason, owner: owner, age_ms: age} = waiting}),
     do: " · #{render(reason)} · #{owner} · #{render_age(age)}" <> render_dependency(waiting) <> render_pending_ids(waiting)

@@ -420,6 +420,12 @@ defmodule Aiur.Orchestrator.State do
   defdelegate issue_context(issue), to: __MODULE__.RunningEntries
   @spec active_running_count(term()) :: non_neg_integer()
   defdelegate active_running_count(running), to: __MODULE__.RunningEntries
+
+  @spec live_active_running_count(term()) :: non_neg_integer()
+  defdelegate live_active_running_count(running), to: __MODULE__.RunningEntries
+
+  @spec live_active_running_entry?(term()) :: boolean()
+  defdelegate live_active_running_entry?(entry), to: __MODULE__.RunningEntries
   @spec paused_running_count(term()) :: non_neg_integer()
   defdelegate paused_running_count(running), to: __MODULE__.RunningEntries
   @spec non_reserving_pause_reason?(term()) :: boolean()
