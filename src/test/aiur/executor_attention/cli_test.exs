@@ -87,6 +87,8 @@ defmodule Aiur.ExecutorAttention.CLITest do
 
     :ok = ExecutorWakeInbox.enqueue(backfill)
     :ok = ExecutorWakeInbox.enqueue(wake_record(2, "43", "ticket.43.pr.ready_for_review", "ticket.pr.ready_for_review"))
+    # Enqueue drains an async spool (#8248); a wait started before both land returns the first alone.
+    assert await_pending(2)
 
     output = capture_io(fn -> AgentControlCLI.executor_wait(timeout_ms: 500) end)
 
@@ -240,6 +242,12 @@ defmodule Aiur.ExecutorAttention.CLITest do
     if Enum.any?(:sys.get_state(ExecutorWakeInbox).waiters, fn {_key, waiter} -> elem(waiter.from, 0) == pid end),
       do: :ok,
       else: await_executor_wait(pid)
+  end
+
+  defp await_pending(count, attempts \\ 200) do
+    Enum.any?(1..attempts, fn _attempt ->
+      length(ExecutorWakeInbox.pending()) >= count or (Process.sleep(10) && false)
+    end)
   end
 
   defp await_consumer(id, attempts \\ 200) do
