@@ -171,6 +171,8 @@ defmodule Aiur.GitHub.Client do
 
   @spec fetch_merged_pull_request_for_branch(String.t(), keyword()) :: {:ok, map() | nil} | {:error, term()}
   def fetch_merged_pull_request_for_branch(branch, opts \\ []), do: PullRequests.fetch_merged_pull_request_for_branch(branch, opts)
+  @spec find_merged_pull_request(String.t() | nil, String.t() | nil, keyword()) :: map() | nil
+  def find_merged_pull_request(identifier, branch, opts), do: Aiur.GitHub.MergedPullRequest.find(identifier, branch, opts)
 
   @spec fetch_open_pull_requests_for_branch(String.t() | integer(), keyword()) ::
           {:ok, [map()]} | {:error, term()}

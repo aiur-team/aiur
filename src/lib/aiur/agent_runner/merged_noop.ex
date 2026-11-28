@@ -12,7 +12,7 @@ defmodule Aiur.AgentRunner.MergedNoop do
   """
 
   alias Aiur.AgentRunner.{StoppedSessionPrompt, TurnLoop}
-  alias Aiur.GitHub.MergedPullRequest
+  alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.Orchestrator.{ReworkGate, TicketTransition}
 
   @doc "Writes the review handback when the ticket has a merged PR and no open one."
@@ -28,7 +28,7 @@ defmodule Aiur.AgentRunner.MergedNoop do
     open_fetcher = Keyword.get(opts, :open_pr_fetcher, &Aiur.CodeHost.fetch_open_pull_request_for_branch/1)
 
     case ReworkGate.open_pr(issue.identifier, open_pr_fetcher: open_fetcher) do
-      {:skip, :no_open_pr} -> MergedPullRequest.find(issue.identifier, workspace_branch(workspace), opts)
+      {:skip, :no_open_pr} -> GitHubClient.find_merged_pull_request(issue.identifier, workspace_branch(workspace), opts)
       _open_or_unknown -> nil
     end
   end

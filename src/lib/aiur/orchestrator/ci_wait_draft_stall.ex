@@ -2,7 +2,7 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
   @moduledoc false
 
   alias Aiur.{AlertFeed, Config, Issue, Signal}
-  alias Aiur.GitHub.MergedPullRequest
+  alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.Orchestrator.{LifecycleFence, State, TicketTransition}
   require Logger
 
@@ -57,7 +57,7 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
 
   # #8255: a ci-wait ticket whose PR already merged needs a person to verify and close it, not "No open PR".
   defp unless_merged(state, issue, result, target, opts, action) do
-    case no_pr?(result) && MergedPullRequest.find(issue.identifier, issue.pr_head_ref || issue.branch_name, opts) do
+    case no_pr?(result) && GitHubClient.find_merged_pull_request(issue.identifier, issue.pr_head_ref || issue.branch_name, opts) do
       %{"number" => number} when is_integer(number) -> hand_off_merged(state, issue, target, number, opts)
       _open_draft_or_unmerged -> action.(state, issue, result, target, opts)
     end
