@@ -1,8 +1,7 @@
 defmodule Aiur.Orchestrator.SlotsTest do
   use Aiur.TestSupport
 
-  alias Aiur.AlertFeed
-  alias Aiur.Orchestrator.Slots
+  alias Aiur.Orchestrator.{PausedReservationAttention, Slots}
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.StatusReport
   alias Aiur.Orchestrator.StatusReport.SnapshotPayload
@@ -130,23 +129,44 @@ defmodule Aiur.Orchestrator.SlotsTest do
   end
 
   describe "max_concurrent_agent_status/1" do
-    test "daemon capacity snapshots alert once for old paused reservations and resolve on release" do
+    test "paused reservation alert transitions are driven by the daemon check" do
       paused_at = DateTime.add(DateTime.utc_now(), -31 * 60, :second)
       entry = Map.put(running_entry(:paused), :paused_at, paused_at)
       state = %State{max_concurrent_agents: 2, running: %{"paused" => entry}}
-      topic = "system.dispatch.paused_reservations"
-
-      assert :ok = StatusReport.publish_snapshot(state)
-      assert :ok = StatusReport.publish_snapshot(state)
-      assert [alert] = Enum.filter(AlertFeed.list(needs_attention: true), &(&1["topic"] == topic))
-      assert alert["reason"] =~ "age"
-
       mixed = %{state | running: Map.put(state.running, "unknown", running_entry(:paused))}
+      topic = "system.dispatch.paused_reservations"
+      parent = self()
+
+      emit = fn name, options ->
+        send(parent, {:alert, name, options})
+        :ok
+      end
+
       assert SnapshotPayload.reserved_paused_age_seconds(mixed) == nil
 
-      assert :ok = StatusReport.publish_snapshot(%{state | running: %{}})
-      refute Enum.any?(AlertFeed.list(needs_attention: true), &(&1["topic"] == topic))
-      assert Enum.any?(AlertFeed.list(), &(&1["topic"] == "#{topic}.resolved"))
+      alerted = PausedReservationAttention.check(mixed, emit: emit)
+      assert alerted.paused_reservations_alert_active?
+      assert_received {:alert, ^topic, options}
+      assert options[:reason] =~ "2 paused reservation(s)"
+      assert options[:reason] =~ "age"
+
+      repeated = PausedReservationAttention.check(alerted, emit: emit)
+      assert repeated.paused_reservations_alert_active?
+      refute_received {:alert, ^topic, _}
+
+      released = PausedReservationAttention.check(%{repeated | running: %{}}, emit: emit)
+      refute released.paused_reservations_alert_active?
+      resolved_topic = "#{topic}.resolved"
+      assert_received {:alert, ^resolved_topic, _}
+    end
+
+    test "alert sink failures do not stop status snapshot publication" do
+      paused_at = DateTime.add(DateTime.utc_now(), -31 * 60, :second)
+      entry = Map.put(running_entry(:paused), :paused_at, paused_at)
+      state = %State{max_concurrent_agents: 2, running: %{"paused" => entry}}
+
+      assert ^state = PausedReservationAttention.check(state, emit: fn _, _ -> {:error, :sink_unavailable} end)
+      assert :ok = StatusReport.publish_snapshot(state)
     end
 
     # Future regression guard: reserved slot accounting already includes this
