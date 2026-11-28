@@ -59,6 +59,10 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.usage_ledger.degraded", "telemetry"},
     # aiur/usage_ledger/store.ex
     {"system.usage_ledger.degraded.resolved", "telemetry"},
+    # aiur/usage_compaction/coordinator.ex
+    {"system.usage_compaction.retire_failed", "telemetry"},
+    # aiur/usage_compaction/coordinator.ex
+    {"system.usage_compaction.retire_failed.resolved", "telemetry"},
     # aiur/memory_watchdog.ex
     {"system.daemon.memory_high", "telemetry"},
     # aiur/memory_watchdog.ex
@@ -79,9 +83,9 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.dispatch.capacity_starved", "orchestration"},
     # aiur/orchestrator/issue_sync/capacity_starvation.ex
     {"system.dispatch.capacity_starved.resolved", "orchestration"},
-    # aiur/orchestrator/status_cli/paused_reservations.ex
+    # aiur/orchestrator/paused_reservation_attention.ex
     {"system.dispatch.paused_reservations", "orchestration"},
-    # aiur/orchestrator/status_cli/paused_reservations.ex
+    # aiur/orchestrator/paused_reservation_attention.ex
     {"system.dispatch.paused_reservations.resolved", "orchestration"},
     # aiur/orchestrator/dispatch_cycle_liveness.ex
     {"system.dispatch.cycle_stalled", "orchestration"},

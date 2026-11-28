@@ -20,6 +20,9 @@ defmodule Aiur.UsageLedger.Store do
   @max_scan_limit 10_000
   @checkpoint_every_appends 100
   @max_queued_appends 100
+  # Retirement fsyncs three files, runs a filesystem-wide `sync`, and rewrites
+  # the segment; on a busy host that outlasts the default 5s call timeout (#8253).
+  @retire_timeout_ms 60_000
   @alert "system.usage_ledger.degraded"
   @checkpoint_failures [:checkpoint_too_large, :checkpoint_encode_failed]
 
@@ -70,7 +73,7 @@ defmodule Aiur.UsageLedger.Store do
   @doc false
   @spec retire(GenServer.server(), non_neg_integer()) :: {:ok, Aiur.UsageLedger.retirement()} | {:error, atom()}
   def retire(server, watermark) when is_integer(watermark) and watermark >= 0 do
-    GenServer.call(server, {:retire, watermark})
+    GenServer.call(server, {:retire, watermark}, @retire_timeout_ms)
   end
 
   @impl Aiur.UsageLedger
