@@ -162,7 +162,12 @@ defmodule Aiur.OrchestratorCiWaitDraftAlertTest do
 
     fetcher = fn _branch ->
       send(parent, {:lookup_started, self()})
-      receive do: (:release -> {:ok, %{"number" => 7303}})
+      # Released only after reconcile returns; an inline lookup gives up after 2 s and finds nothing.
+      receive do
+        :release -> {:ok, %{"number" => 7303}}
+      after
+        2_000 -> {:ok, nil}
+      end
     end
 
     opts = fn now_ms ->
@@ -180,7 +185,9 @@ defmodule Aiur.OrchestratorCiWaitDraftAlertTest do
     end
 
     seen = CiWaitDraftStall.reconcile(%State{snapshot_key: self()}, issue, result, true, opts.(1_000))
-    pending = CiWaitDraftStall.reconcile(seen, issue, result, true, opts.(1_000 + 60 * 60_000))
+    {elapsed_us, pending} = :timer.tc(fn -> CiWaitDraftStall.reconcile(seen, issue, result, true, opts.(1_000 + 60 * 60_000)) end)
+    assert elapsed_us < 100_000
+    assert TrackerTasks.running?(pending, {:ci_wait_merged_pr, identifier})
     # A second tick while the lookup is in flight must not start another one.
     pending = CiWaitDraftStall.reconcile(pending, issue, result, true, opts.(2_000 + 60 * 60_000))
 
