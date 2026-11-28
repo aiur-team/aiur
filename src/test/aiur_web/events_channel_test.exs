@@ -11,6 +11,7 @@ defmodule AiurWeb.EventsChannelTest do
 
   setup do
     RuntimeChildren.ensure_financial_data_running()
+    unless Process.whereis(Aiur.TaskSupervisor), do: start_supervised!({Task.Supervisor, name: Aiur.TaskSupervisor})
     root = Path.join(System.tmp_dir!(), "events-channel-#{System.unique_integer([:positive])}")
     previous_root = Application.get_env(:aiur, :runtime_state_dir)
     previous_status = :persistent_term.get({Export, :status}, :missing)
@@ -75,7 +76,8 @@ defmodule AiurWeb.EventsChannelTest do
     channel = socket.channel_pid
     assert_receive {:trace, ^channel, :call, first}, 1_000
     assert {Phoenix.PubSub, :subscribe, [Aiur.PubSub, "events:export", _]} = first
-    assert_receive {:trace, ^channel, :call, {Export, :read, _}}, 1_000
+    # The read runs in the channel's backfill task.
+    assert_receive {:trace, _reader, :call, {Export, :read, _}}, 1_000
   end
 
   test "epoch mismatch gets one reset then resumes live", %{exporter: pid} do
@@ -239,6 +241,38 @@ defmodule AiurWeb.EventsChannelTest do
     File.write!(Path.join(root, "events/export/seg.1.ndjson"), "broken\n")
     append(exporter, 1)
     assert_push("record", %{type: "error", code: "events_unavailable"}, 1_000)
+  end
+
+  # #8267: a stale cursor on a 1,000,000-event journal decoded the whole journal
+  # inside the channel. The old segment here is unreadable, so any decode fails.
+  test "join far behind a 1,000,000-event head resets without decoding the journal", %{root: root} do
+    File.write!(Path.join(root, "events/export/seg.1.ndjson"), "broken\n")
+    :persistent_term.put({Export, :status}, %{Export.status() | head_seq: 1_000_000})
+    started = System.monotonic_time(:millisecond)
+    joined(%{"after" => 0})
+    assert_push("record", %{type: "reset", head_seq: 1_000_000, oldest_seq: 1})
+    assert System.monotonic_time(:millisecond) - started < 200
+    refute_push("record", %{type: "error"}, 50)
+  end
+
+  test "closing the socket during a backfill stops the read task" do
+    test = self()
+
+    Application.put_env(:aiur, :events_channel_read_fun, fn _after, _limit, _patterns, _opts ->
+      send(test, {:reading, self()})
+      Process.sleep(:infinity)
+    end)
+
+    on_exit(fn -> Application.delete_env(:aiur, :events_channel_read_fun) end)
+    Process.flag(:trap_exit, true)
+    socket = joined(%{"after" => 3})
+    assert_receive {:reading, reader}, 1_000
+    ref = Process.monitor(reader)
+    # The channel stays responsive while the read is in flight.
+    send(socket.channel_pid, :heartbeat)
+    assert_push("heartbeat", %{head_seq: 5})
+    close(socket)
+    assert_receive {:DOWN, ^ref, :process, ^reader, _}, 1_000
   end
 
   defp append(pid, count, topic \\ "ticket.42.pr.merged") do

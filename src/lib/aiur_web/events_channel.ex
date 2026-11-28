@@ -4,6 +4,10 @@ defmodule AiurWeb.EventsChannel do
   alias Aiur.Events.Export
   alias AiurWeb.{EventsQuery, FinancialDataAccess}
 
+  # A join or slow client further behind than this resets to the head instead
+  # of decoding the backlog; a stale cursor once replayed a whole journal (#8267).
+  @max_backlog 2_000
+
   @impl true
   def join("events:feed", payload, %{assigns: %{events_authenticated: true}} = socket) do
     with true <- Export.enabled?(),
@@ -12,7 +16,7 @@ defmodule AiurWeb.EventsChannel do
          :ok <- authorize(socket) do
       schedule_auth(socket.assigns.events_expires_at_ms)
       send(self(), :backlog)
-      {:ok, assign(socket, replaying: true, query: query, last_pushed_seq: query.after, epoch: Keyword.get(query.opts, :epoch))}
+      {:ok, assign(socket, replaying: false, read: nil, query: query, last_pushed_seq: query.after, epoch: Keyword.get(query.opts, :epoch))}
     else
       false -> {:error, %{reason: "feature_disabled"}}
       {:error, reason} -> {:error, %{reason: Atom.to_string(reason)}}
@@ -27,10 +31,21 @@ defmodule AiurWeb.EventsChannel do
   @impl true
   def handle_info(:backlog, socket) do
     Process.send_after(self(), :heartbeat, 25_000)
-    if starting?(Export.status()), do: {:noreply, assign(socket, waiting: true)}, else: drain(socket)
+    if starting?(Export.status()), do: {:noreply, assign(socket, waiting: true)}, else: live(socket)
   end
 
   def handle_info(:replay, socket), do: drain(socket)
+
+  def handle_info({ref, result}, %{assigns: %{read: %Task{ref: ref}}} = socket) do
+    Process.demonitor(ref, [:flush])
+    socket = assign(socket, read: nil)
+
+    case result do
+      {:ok, page} -> push_page(socket, page)
+      {:reset, meta} -> reset(socket, meta)
+      {:error, :events_unavailable} -> stop_error(socket, "events_unavailable")
+    end
+  end
 
   def handle_info({:export_appended, _head, _epoch}, socket), do: live(socket)
 
@@ -59,6 +74,12 @@ defmodule AiurWeb.EventsChannel do
   def handle_info({FinancialDataAccess, :configuration_changed, generation}, %{assigns: %{events_generation: generation}} = socket), do: {:noreply, socket}
   def handle_info({FinancialDataAccess, :configuration_changed, _generation}, socket), do: {:stop, :normal, socket}
   def handle_info(_message, socket), do: {:noreply, socket}
+
+  @impl true
+  def terminate(_reason, socket) do
+    if socket.assigns[:read], do: Task.shutdown(socket.assigns.read, :brutal_kill)
+    :ok
+  end
 
   defp subscribe do
     :ok = Phoenix.PubSub.subscribe(Aiur.PubSub, "events:export")
@@ -91,7 +112,7 @@ defmodule AiurWeb.EventsChannel do
       status.state != :available -> stop_error(socket, "events_unavailable")
       socket.assigns[:waiting] -> resume(socket, status)
       socket.assigns.replaying -> {:noreply, socket}
-      status.head_seq - socket.assigns.last_pushed_seq > 2_000 -> reset(socket, status)
+      status.head_seq - socket.assigns.last_pushed_seq > @max_backlog -> reset(socket, status)
       true -> drain(socket)
     end
   end
@@ -104,17 +125,19 @@ defmodule AiurWeb.EventsChannel do
   defp starting?(_status), do: false
 
   defp resume(socket, status) do
-    socket |> assign(waiting: false, last_pushed_seq: socket.assigns.last_pushed_seq || status.head_seq) |> drain()
+    socket |> assign(waiting: false, last_pushed_seq: socket.assigns.last_pushed_seq || status.head_seq) |> live()
   end
+
+  # The journal read decodes whole segments, so it runs in a task linked to the
+  # channel: heartbeats and auth timers keep running, and the read dies with it.
+  defp drain(%{assigns: %{read: %Task{}}} = socket), do: {:noreply, socket}
 
   defp drain(socket) do
     opts = if socket.assigns.epoch, do: [epoch: socket.assigns.epoch], else: []
-
-    case Export.read(socket.assigns.last_pushed_seq, 500, socket.assigns.query.patterns, opts) do
-      {:ok, page} -> push_page(socket, page)
-      {:reset, meta} -> reset(socket, meta)
-      {:error, :events_unavailable} -> stop_error(socket, "events_unavailable")
-    end
+    read = Application.get_env(:aiur, :events_channel_read_fun, &Export.read/4)
+    args = [socket.assigns.last_pushed_seq, 500, socket.assigns.query.patterns, opts]
+    task = Task.Supervisor.async(Aiur.TaskSupervisor, fn -> apply(read, args) end)
+    {:noreply, assign(socket, read: task, replaying: true)}
   end
 
   defp push_page(socket, page) do
@@ -122,7 +145,8 @@ defmodule AiurWeb.EventsChannel do
     more? = length(page.records) == 500
     cursor = if more?, do: List.last(page.records)["seq"], else: page.head_seq
     socket = assign(socket, last_pushed_seq: cursor, epoch: page.epoch, replaying: more?)
-    if more?, do: send(self(), :replay)
+    # Appends that landed during the read were ignored while it ran.
+    if more? or Export.status().head_seq > cursor, do: send(self(), :replay)
     {:noreply, socket}
   end
 
