@@ -241,13 +241,16 @@ The usage strip has an **APIs** card and a **Models** card.
 | --- | --- |
 | GitHub | REST core and GraphQL budget used in the current hour; see [GitHub API budgets](/apis/github-budgets#api-budgets). |
 | ElevenLabs | Credit quota used, only when a key is configured; see [ElevenLabs metering](/apis/elevenlabs#what-the-usage-meter-measures). |
-| OpenRouter | Credits left, when `OPENROUTER_API_KEY` or `OPENROUTER_MANAGEMENT_KEY` is set. The credits read needs `OPENROUTER_MANAGEMENT_KEY`; with only the API key the row says so. |
+| OpenRouter | % left and the USD balance, when `OPENROUTER_API_KEY` or `OPENROUTER_MANAGEMENT_KEY` is set. The credits read needs `OPENROUTER_MANAGEMENT_KEY`; with only the API key the row reads **usage not readable** and names the missing key in its tooltip. |
 | DeepSeek | Prepaid balance (`/user/balance`), when `DEEPSEEK_API_KEY` is set. |
-| OpenAI | Shown as configured when `OPENAI_API_KEY` is set. A project key cannot read billing, so no balance is shown. |
+| fal.ai | The USD balance, plus % left when a limit is known, when `FAL_KEY` is set. A prepaid balance has no reset, so the balance shows where other rows show one. |
+| OpenAI, Moonshot, Anthropic, Gemini | Named rows reading **usage not readable** when the key is set: a project key cannot read billing. The tooltip gives the reason. |
 | Models | Session and weekly windows or credits for each provider the workflow routes to, or that has an observation. A provider with neither has no row. |
 
 A provider with several logins (Claude `×2`) draws one full-width bar per login
-for each window, stacked, each with its own % left and reset; hover or focus a
+for each window, stacked, each with its own % left and reset. A login with no
+reading in any window draws one line after the others: **usage not readable** with
+the failure in its tooltip, or **not observed** before its first reading. Hover or focus a
 bar for the account name.
 
 A configured provider whose read failed keeps its row
