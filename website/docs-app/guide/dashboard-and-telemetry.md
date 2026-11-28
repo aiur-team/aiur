@@ -28,7 +28,14 @@ Click a ticket on `/build` (or press Enter/Space on a focused card, Enter on a l
 
 ## Ticket timeline
 
-In ticket detail, choose **Timeline** to see the recorded event history. Items use observed timestamps; the tab updates as new ticket events arrive. From a conversation, the tab first lists one summary row per work phase (name, step count, time span); select a row to open that section in the conversation. Quiet stretches of 30 minutes or more show only as shaded gaps on the time bar. Journal read failures are shown as unavailable without blocking the description.
+In ticket detail, choose **Timeline** to see the recorded event history. Items use
+observed timestamps, and the tab updates as new ticket events arrive. Journal
+read failures are shown as unavailable without blocking the description.
+
+From a conversation, the tab first lists one summary row per work phase with its
+name, summary, step count, and time span. Select a row to open that section in
+the conversation. Quiet stretches of 30 minutes or more show as shaded gaps on
+the time bar.
 
 Ticket event journal rows retain the event ID, observed timestamp, topic, kind,
 safe summary and actor when supplied. Progress rows store `pct`; command rows
@@ -70,7 +77,12 @@ for an active agent with live conversation state and a live dashboard link.
 Dividers mark work start/end, first progress reports at or above 25%, 50% and
 75%, PR open/reviews/merge, and each pause or resume. Persisted events restore
 them after restart; a missing start alert falls back to the first file edit.
-The conversation is grouped into collapsible work phases: **Reading ticket**, **Plan**, **Progress**, **Commits**, **Testing**, **CI** (**CI fixes** once it holds an edit), **Review** and **Merge**. A section starts when a tool call or event signals the next phase — a file edit, `git commit`/`push`, a test command, `gh pr checks`, a review or a merge; chat and reads stay in the current phase. Only the current section is open; sections you open stay open.
+The conversation is grouped into collapsible work phases: **Reading ticket**,
+**Plan**, **Progress**, **Commits**, **Testing**, **CI** (**CI fixes** once it
+holds an edit), **Review** and **Merge**. A section starts when a tool call or
+event signals the next phase, such as a file edit, commit or push, test command,
+CI check, review or merge. Chat and reads stay in the current phase. Only the
+current section is open; sections you open stay open.
 
 ### Conversation event navigation
 
