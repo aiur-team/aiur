@@ -108,6 +108,7 @@ defmodule Aiur.Orchestrator.State do
           fleet_capacity_starvation_resolution_emitted: boolean(),
           observed_error_alerts: MapSet.t(),
           active_attention_topics: MapSet.t(),
+          paused_reservations_alert_active?: boolean(),
           waiting_for_human_episodes: %{
             optional(String.t()) => %{since: DateTime.t(), alerted?: boolean()}
           },
@@ -307,6 +308,7 @@ defmodule Aiur.Orchestrator.State do
     fleet_capacity_starvation_resolution_emitted: false,
     observed_error_alerts: MapSet.new(),
     active_attention_topics: MapSet.new(),
+    paused_reservations_alert_active?: false,
     waiting_for_human_episodes: %{},
     observed_error_alert_causes: %{},
     dispatch_capacity_constraints: [],
@@ -424,6 +426,9 @@ defmodule Aiur.Orchestrator.State do
   defdelegate non_reserving_pause_reason?(reason), to: __MODULE__.RunningEntries
   @spec reserved_paused_running_count(term()) :: non_neg_integer()
   defdelegate reserved_paused_running_count(running), to: __MODULE__.RunningEntries
+
+  @spec reserved_paused_entries(term()) :: [{term(), map()}]
+  defdelegate reserved_paused_entries(running), to: __MODULE__.RunningEntries
   @spec active_running_entry?(term()) :: boolean()
   defdelegate active_running_entry?(entry), to: __MODULE__.RunningEntries
   @spec paused_running_entry?(term()) :: boolean()

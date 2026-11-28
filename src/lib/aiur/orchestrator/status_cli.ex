@@ -136,7 +136,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
 
     SystemLoad.print_dispatch_sample(Map.get(snapshot, :capacity))
     Capacity.print_capacity_status(Map.get(snapshot, :capacity), Map.get(snapshot, :polling))
-    PausedReservations.print(Map.get(snapshot, :paused_reservations, %{count: 0}))
+    PausedReservations.print(Map.get(snapshot, :paused_reservations))
     DispatchSelections.print(Map.get(snapshot, :capacity))
     Enum.each(UsageReadings.failure_lines(), &IO.puts/1)
     print_usage_floor_holds()
