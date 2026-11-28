@@ -3,11 +3,12 @@ defmodule Aiur.BuildQueue do
 
   alias Aiur.BuildQueue.{Attention, LastRead, ReadModel, Server}
 
-  @type status :: :running | :disabled | :unsupported_tracker | :store_unavailable | :writes_paused | :read_timeout
+  @type status :: :running | :initializing | :disabled | :unsupported_tracker | :store_unavailable | :writes_paused | :read_timeout
 
   @spec child(boolean()) :: module() | nil
   def child(false), do: nil
-  def child(true), do: if(availability() == :running, do: Server)
+  # Only the enabled flag: the server answers the tracker capability itself, off the boot path (#8264).
+  def child(true), do: if(match?({:ok, %{build_queue: %{enabled: true}}}, Aiur.Config.settings()), do: Server)
 
   @spec status() :: status()
   def status do
