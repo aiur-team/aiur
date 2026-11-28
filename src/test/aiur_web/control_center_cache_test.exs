@@ -43,11 +43,42 @@ defmodule AiurWeb.ControlCenterCacheTest do
       end)
 
     assert_receive {:cache_loader_started, loader_pid}, 500
-    send(loader_pid, :release_cache_loader)
-    expired_results = Task.await_many(expired_tasks)
-
-    assert Enum.uniq(expired_results) == [%{generation: 2}]
+    # The rebuild is still blocked, so every expired read gets the last built payload from one shared rebuild.
+    assert Enum.uniq(Task.await_many(expired_tasks, 1_000)) == [%{generation: 1}]
     assert :counters.get(counter, 1) == 2
+    send(loader_pid, :release_cache_loader)
+    assert eventually(fn -> ControlCenterCache.fetch(cache, :dashboard, 60_000, loader) == %{generation: 2} end)
+    assert :counters.get(counter, 1) == 2
+  end
+
+  test "an expired read returns the last payload within 100 ms while its rebuild is blocked" do
+    cache = start_supervised!({ControlCenterCache, name: nil})
+    assert ControlCenterCache.fetch(cache, :now, 60_000, fn -> %{generation: 1} end) == %{generation: 1}
+    :sys.replace_state(cache, fn state -> update_in(state, [:entries, :now, :loaded_at_ms], &(&1 - 60_001)) end)
+    parent = self()
+
+    blocked = fn ->
+      send(parent, {:rebuild_started, self()})
+
+      receive do
+        :release -> %{generation: 2}
+      end
+    end
+
+    started = System.monotonic_time(:millisecond)
+    assert ControlCenterCache.fetch(cache, :now, 60_000, blocked) == %{generation: 1}
+    assert System.monotonic_time(:millisecond) - started < 100
+    assert_receive {:rebuild_started, rebuild_pid}, 500
+    send(rebuild_pid, :release)
+    assert eventually(fn -> ControlCenterCache.fetch(cache, :now, 60_000, blocked) == %{generation: 2} end)
+  end
+
+  defp eventually(check, attempts \\ 50) do
+    cond do
+      check.() -> true
+      attempts == 0 -> false
+      true -> Process.sleep(10) && eventually(check, attempts - 1)
+    end
   end
 
   test "an unobserved fleet view is startup-pending only until the deadline" do

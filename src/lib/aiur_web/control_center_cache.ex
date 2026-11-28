@@ -6,7 +6,9 @@ defmodule AiurWeb.ControlCenterCache do
   Provider events also refresh the ordinary TTL entry. Retained entries
   are bounded because keys may include provider incarnations. A failed load
   re-serves the last payload marked `stale: true` with its `stale_age_ms`.
-  `:clock`, `:boot_elapsed_ms` and `:load_timeout_ms` are test seams.
+  An ordinary read of an expired entry waits at most `:stale_wait_ms` for the
+  rebuild, then gets the last payload while the rebuild finishes (#8259).
+  `:clock`, `:boot_elapsed_ms`, `:load_timeout_ms` and `:stale_wait_ms` are test seams.
   """
 
   use GenServer
@@ -17,6 +19,7 @@ defmodule AiurWeb.ControlCenterCache do
   @event_coalesce_ms 1_000
   @call_timeout_ms 5_000
   @load_timeout_ms 4_000
+  @stale_wait_ms 50
   @startup_observation_timeout_ms 600_000
 
   @type loader :: (-> map())
@@ -61,6 +64,7 @@ defmodule AiurWeb.ControlCenterCache do
        clock: clock,
        boot_elapsed_ms: boot_elapsed_ms,
        load_timeout_ms: Keyword.get(opts, :load_timeout_ms, @load_timeout_ms),
+       stale_wait_ms: Keyword.get(opts, :stale_wait_ms, @stale_wait_ms),
        startup_observation_timeout_ms: Keyword.get(opts, :startup_observation_timeout_ms, @startup_observation_timeout_ms)
      }}
   end
@@ -84,6 +88,17 @@ defmodule AiurWeb.ControlCenterCache do
   def handle_info({:load_timeout, ref}, state),
     do: {:noreply, finish_load(state, ref, {:error, :timeout})}
 
+  def handle_info({:serve_stale, load_key, from}, state) do
+    with %{waiters: waiters, key: key} = load <- Map.get(state.loads, load_key),
+         true <- from in waiters,
+         %{payload: payload} = entry <- Map.get(state.entries, key) do
+      GenServer.reply(from, startup_marker(payload, key, entry, state))
+      {:noreply, put_in(state, [:loads, load_key], %{load | waiters: List.delete(waiters, from)})}
+    else
+      _finished_or_cold -> {:noreply, state}
+    end
+  end
+
   defp fetch_or_load(key, entry_key, max_age_ms, loader, from, state) do
     now_ms = state.clock.()
 
@@ -91,8 +106,12 @@ defmodule AiurWeb.ControlCenterCache do
       %{loaded_at_ms: loaded_at_ms, payload: payload} = entry when now_ms - loaded_at_ms < max_age_ms ->
         {:reply, startup_marker(payload, entry_key, entry, state), state}
 
-      _entry ->
+      entry ->
         load_key = if max_age_ms == 0, do: make_ref(), else: entry_key
+
+        # Plain TTL reads of a built entry fall back to it; forced and event reads wait for the new payload.
+        if is_map(entry) and max_age_ms > 0 and key == entry_key,
+          do: Process.send_after(self(), {:serve_stale, load_key, from}, state.stale_wait_ms)
 
         load =
           case Map.get(state.loads, load_key) do
