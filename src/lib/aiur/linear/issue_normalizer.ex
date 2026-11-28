@@ -116,6 +116,7 @@ defmodule Aiur.Linear.IssueNormalizer do
     end
   end
 
-  defp parse_priority(priority) when is_integer(priority), do: priority
+  # Linear's 0 means "No priority", not most urgent.
+  defp parse_priority(priority) when is_integer(priority) and priority > 0, do: priority
   defp parse_priority(_priority), do: nil
 end

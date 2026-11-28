@@ -394,16 +394,27 @@ defmodule Aiur.Orchestrator.Slots do
   def resume_worker_slot_available?(%State{}, _worker_host), do: true
 
   @spec dispatch_slots_available?(Issue.t(), State.t()) :: boolean()
-  def dispatch_slots_available?(%Issue{} = issue, %State{} = state) do
+  def dispatch_slots_available?(%Issue{} = issue, %State{} = state), do: dispatch_slots_decline(issue, state) == nil
+
+  # Names the counter that refused a slot, so a decline never reads
+  # `fleet_capacity` when the machine grant or a per-state cap refused (#8276).
+  @spec dispatch_slots_decline(Issue.t(), State.t()) :: nil | :machine_capacity | :fleet_capacity | :state_capacity
+  def dispatch_slots_decline(%Issue{} = issue, %State{} = state) do
     reservation_limit = Map.get(state.priority_dispatch_reservations, issue.id)
+    reserved? = is_integer(reservation_limit) and not ResourceEnvelope.enabled?(state)
+    local_free = if reserved?, do: min(reservation_limit, max_concurrent_agent_limit(state)) - used_slots(state), else: local_available_slots(state)
+    waiters = if reserved?, do: 0, else: slot_waiters(state, issue.id)
 
-    fleet_slot_available? =
-      if is_integer(reservation_limit) and not ResourceEnvelope.enabled?(state),
-        do: used_slots(state) < min(reservation_limit, max_concurrent_agent_limit(state)) and MachineGrant.headroom() > 0,
-        else: available_slots(state) > slot_waiters(state, issue.id)
-
-    fleet_slot_available? and DispatchPolicy.state_slots_available?(issue, state)
+    cond do
+      local_free <= waiters -> :fleet_capacity
+      MachineGrant.headroom() <= waiters -> :machine_capacity
+      not DispatchPolicy.state_slots_available?(issue, state) -> :state_capacity
+      true -> nil
+    end
   end
+
+  defp local_available_slots(%State{} = s) when effective_paused?(s), do: 0
+  defp local_available_slots(%State{} = state), do: effective_concurrent_agent_limit(state) - used_slots(state)
 
   # A usage-limit pause releases its slot, but once it is ready to reroute or
   # resume it gets the next free one ahead of new work (#5788).

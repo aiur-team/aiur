@@ -3,7 +3,7 @@ defmodule Aiur.Orchestrator.SlotsMachineTest do
 
   alias Aiur.Gateway.Capacity
   alias Aiur.Issue
-  alias Aiur.Orchestrator.{MachineGrant, Slots, State}
+  alias Aiur.Orchestrator.{DispatchPolicy, MachineGrant, Slots, State}
   alias Aiur.Project
   alias Aiur.Project.Context
 
@@ -47,6 +47,19 @@ defmodule Aiur.Orchestrator.SlotsMachineTest do
     state = %State{max_concurrent_agents: 8, priority_dispatch_reservations: %{"x" => 8}}
 
     refute Slots.dispatch_slots_available?(%Issue{id: "x", state: "todo"}, state)
+    assert Slots.dispatch_slots_decline(%Issue{id: "x", state: "todo"}, state) == :machine_capacity
+  end
+
+  # #8276: a refusal by the machine grant must not read as the local fleet cap.
+  test "a full machine names machine_capacity while local slots are free" do
+    start_supervised!({Capacity, ceiling: 2, projects: %{"o/a" => nil, "o/b" => nil}})
+    holder("o/b", [1, 2])
+    Context.put(project("o/a"))
+    state = %State{max_concurrent_agents: 8}
+
+    assert Slots.dispatch_slots_decline(%Issue{id: "x", state: "todo"}, state) == :machine_capacity
+    assert Slots.dispatch_slots_decline(%Issue{id: "x", state: "todo"}, %{state | max_concurrent_agents: 1, running: %{"w" => entry(:working)}}) == :fleet_capacity
+    assert DispatchPolicy.dispatch_decision(%Issue{id: "x", identifier: "o/a#1", title: "t", state: "todo"}, state, MapSet.new(["todo"]), MapSet.new(["done"])) == {:skip, :machine_capacity}
   end
 
   test "without a project context the machine broker is ignored" do

@@ -78,6 +78,9 @@ defmodule Aiur.ControlCLI.Reasons do
   def format_reason({:dispatch_failed, :fleet_capacity}),
     do: "dispatch failed because the fleet is at max concurrent agent capacity; retry after an agent slot is free"
 
+  def format_reason({:dispatch_failed, :machine_capacity}),
+    do: "dispatch failed because the machine-wide agent grant has no headroom; retry after another project on this machine frees a slot"
+
   def format_reason({:dispatch_failed, :all_backends_usage_limited}),
     do: "dispatch failed because every configured backend is usage-limited; retry after a provider limit resets"
 
@@ -141,6 +144,7 @@ defmodule Aiur.ControlCLI.Reasons do
         no_running_agent: "no running agent",
         agent_finished: "agent finished",
         max_concurrent_agents_reached: "max concurrent agents reached",
+        machine_capacity_reached: "machine-wide agent grant has no headroom",
         below_active_count: "below active agent count",
         not_resumable: "not resumable",
         empty_message: "message is empty",
