@@ -310,8 +310,12 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
 
   defp put_merge_failure(state, target, failure), do: %{state | ci_lifecycle: Map.put(state.ci_lifecycle, :ci_wait_draft_merged_failures, Map.put(merge_failures(state), target, failure))}
 
+  # Leave state untouched when nothing failed, so pending CI stays idempotent.
   defp clear_merged_failure(state, target) do
-    %{state | ci_lifecycle: Map.put(state.ci_lifecycle, :ci_wait_draft_merged_failures, Map.delete(merge_failures(state), target))}
+    case merge_failures(state) do
+      %{^target => _} = failures -> %{state | ci_lifecycle: Map.put(state.ci_lifecycle, :ci_wait_draft_merged_failures, Map.delete(failures, target))}
+      _ -> state
+    end
   end
 
   defp pending_alerts(state), do: Map.get(state.ci_lifecycle, :ci_wait_draft_pending_alerts, %{})
