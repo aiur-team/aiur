@@ -137,6 +137,14 @@ defmodule Aiur.Orchestrator.SlotsTest do
       assert Slots.used_slots(state) == 0
     end
 
+    test "a staged replacement without a pid still occupies its slot" do
+      entry = running_entry(:working) |> Map.put(:pid, nil) |> Map.put(:redispatch_safety, %{workspace_path: "/tmp/ws"})
+      state = %State{max_concurrent_agents: 1, running: %{"staged" => entry}}
+
+      assert %{active: 1, occupied: 1, available: 0} = Slots.max_concurrent_agent_status(state)
+      assert Slots.used_slots(state) == 1
+    end
+
     test "paused reservation alert transitions are driven by the daemon check" do
       paused_at = DateTime.add(DateTime.utc_now(), -31 * 60, :second)
       entry = Map.put(running_entry(:paused), :paused_at, paused_at)

@@ -157,6 +157,16 @@ defmodule Aiur.Orchestrator.LifecycleFenceExpiryTest do
     assert redispatched_input.body == item.body
   end
 
+  test "a staged fenced replacement is not retired as lost after the timeout" do
+    {state, issue, _item} = fenced_state(:working)
+    state = put_in(state.running[issue.id][:redispatch_safety], %{workspace_path: "/tmp/ws"})
+    opened_at = state.running[issue.id].lifecycle_fence.opened_at
+
+    next = LifecycleFenceExpiry.reconcile(state, DateTime.add(opened_at, 120, :second))
+    assert Map.has_key?(next.running[issue.id], :lifecycle_fence)
+    refute Map.has_key?(next.retry_attempts, issue.id)
+  end
+
   test "a fenced entry with a live worker keeps its fence past the timeout" do
     {state, issue, _item} = fenced_state(:working)
     state = put_in(state.running[issue.id].pid, self())
