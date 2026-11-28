@@ -63,6 +63,7 @@ defmodule Aiur.BuildQueue.Server do
       freshness: :unknown,
       document: nil,
       native_blockers: %{},
+      blocker_refreshes: MapSet.new(),
       projections: [],
       observations: %{},
       observed_at_ms: nil,
@@ -275,6 +276,10 @@ defmodule Aiur.BuildQueue.Server do
     {:noreply, reconcile(%{state | pending: nil})}
   end
 
+  def handle_info({:native_blockers_refreshed, id}, state) do
+    {:noreply, state |> Map.update!(:blocker_refreshes, &MapSet.delete(&1, id)) |> request()}
+  end
+
   def handle_info(:retry_writes, %{status: status} = state) when status in [:running, :writes_paused], do: {:noreply, reconcile(state)}
 
   def handle_info({:DOWN, _ref, :process, pid, _reason}, %{exchange_pid: pid} = state), do: {:noreply, %{state | exchange_pid: nil}}
@@ -411,6 +416,7 @@ defmodule Aiur.BuildQueue.Server do
   defp plan(state, observations) do
     {projections, actions, observations, cache, holds, published, edges} = Reconcile.plan(state, observations)
     native_blockers = ReadModel.cached_native_blockers(state.document, observations, state.tracker, Settings.terminal_states(state.settings))
+    state = request_missing_native_blockers(state, native_blockers)
     Measurement.record(state, projections)
     {state, health_actions} = AttentionHealth.plan(state, projections)
     actions = health_actions ++ actions
@@ -438,6 +444,32 @@ defmodule Aiur.BuildQueue.Server do
     state = focus_starvation(state, projections)
     state = Progress.reconcile(state)
     if Enum.any?(actions, &match?({:dequeue, _}, &1)), do: request(state), else: state
+  end
+
+  defp request_missing_native_blockers(state, native_blockers) do
+    missing = for {id, {:unknown, :blockers_not_observed}} <- native_blockers, not MapSet.member?(state.blocker_refreshes, id), do: id
+
+    if state.tracker && Code.ensure_loaded?(state.tracker) && function_exported?(state.tracker, :hydrate_blocked_by, 1) do
+      Enum.reduce(missing, state, &request_native_blocker_refresh(&2, &1, self()))
+    else
+      state
+    end
+  end
+
+  defp request_native_blocker_refresh(state, id, server) do
+    issue = %Aiur.Issue{id: id, identifier: id, title: "", state: "todo"}
+    tracker = state.tracker
+
+    case Task.Supervisor.start_child(Aiur.TaskSupervisor, fn -> refresh_native_blockers(tracker, issue, server, id) end) do
+      {:ok, _pid} -> %{state | blocker_refreshes: MapSet.put(state.blocker_refreshes, id)}
+      {:error, _reason} -> state
+    end
+  end
+
+  defp refresh_native_blockers(tracker, issue, server, id) do
+    tracker.hydrate_blocked_by(issue)
+  after
+    send(server, {:native_blockers_refreshed, id})
   end
 
   defp focus_starvation(state, projections) do

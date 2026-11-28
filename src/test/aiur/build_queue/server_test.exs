@@ -47,6 +47,19 @@ defmodule Aiur.BuildQueue.ServerTest do
     end
   end
 
+  defmodule BlockingHydrationTracker do
+    def open_issue_labels(age), do: Boundary.open_issue_labels(age)
+    def cached_blocked_by(_issue), do: {:error, :cache_miss}
+
+    def hydrate_blocked_by(issue) do
+      send(Process.whereis(__MODULE__), {:hydration_started, self()})
+
+      receive do
+        :release_hydration -> {:ok, %{issue | blocked_by: []}}
+      end
+    end
+  end
+
   setup do
     pid = start_supervised!({Agent, fn -> %{calls: [], result: :ok, now: 1_000, snapshot: :none, document: {:ok, %{queues: [], items: [], edges: [], intents: [], latches: []}}} end})
     Process.register(pid, Boundary)
@@ -60,6 +73,28 @@ defmodule Aiur.BuildQueue.ServerTest do
     assert :ets.whereis(Hints.table_name()) == :undefined
     assert :ok = GenServer.call(pid, :reconcile_now)
     refute_received {:scheduled, ^pid, _, _}
+  end
+
+  test "server answers while a cache-miss blocker hydration is blocked" do
+    Process.register(self(), BlockingHydrationTracker)
+    assert Process.whereis(BlockingHydrationTracker) == self()
+
+    fixture()
+    snapshot(["1", "2", "3"])
+    pid = server(tracker: BlockingHydrationTracker)
+    boot(pid)
+    assert :sys.get_state(pid).tracker == BlockingHydrationTracker
+    assert :sys.get_state(pid).native_blockers == %{"1" => {:unknown, :blockers_not_observed}, "2" => {:unknown, :blockers_not_observed}, "3" => {:unknown, :blockers_not_observed}}
+    assert MapSet.size(:sys.get_state(pid).blocker_refreshes) == 3
+
+    assert_receive {:hydration_started, hydration_pid}, 500
+
+    try do
+      assert GenServer.call(pid, :status, 100) == :running
+      assert {:ok, %{reconciles: 1}} = GenServer.call(pid, :show, 100)
+    after
+      send(hydration_pid, :release_hydration)
+    end
   end
 
   test "read model timeout with no prior read reports the timeout, not an unavailable store" do
