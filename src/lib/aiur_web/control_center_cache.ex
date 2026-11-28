@@ -121,21 +121,17 @@ defmodule AiurWeb.ControlCenterCache do
         if (is_map(entry) or cold_not_built?) and max_age_ms > 0 and key == entry_key,
           do: Process.send_after(self(), {:serve_stale, load_key, from}, state.stale_wait_ms)
 
-        load =
-          case Map.get(state.loads, load_key) do
-            nil ->
-              task = Task.Supervisor.async_nolink(Aiur.TaskSupervisor, loader)
-              timer = Process.send_after(self(), {:load_timeout, task.ref}, state.load_timeout_ms)
-              %{task: task, timer: timer, key: key, load_order: System.unique_integer([:monotonic, :positive]), waiters: [], cold_waiters: [], entry_keys: []}
-
-            pending ->
-              pending
-          end
-
+        load = Map.get_lazy(state.loads, load_key, fn -> start_load(key, loader, state) end)
         cold_waiters = if cold_not_built?, do: [from | load.cold_waiters], else: load.cold_waiters
         load = %{load | waiters: [from | load.waiters], cold_waiters: cold_waiters, entry_keys: Enum.uniq([key, entry_key | load.entry_keys])}
         {:noreply, put_in(state, [:loads, load_key], load)}
     end
+  end
+
+  defp start_load(key, loader, state) do
+    task = Task.Supervisor.async_nolink(Aiur.TaskSupervisor, loader)
+    timer = Process.send_after(self(), {:load_timeout, task.ref}, state.load_timeout_ms)
+    %{task: task, timer: timer, key: key, load_order: System.unique_integer([:monotonic, :positive]), waiters: [], cold_waiters: [], entry_keys: []}
   end
 
   defp finish_load(state, ref, result) do
