@@ -178,7 +178,12 @@ defmodule Aiur.Executor.RecordingTest do
       Process.sleep(1)
     end
 
-    _settled = eventually(fn -> length(ExecutorWakeInbox.pending(@inbox_name)) <= max end)
+    # Enqueue spools and casts (#8248), so wait until every spooled wake is drained and journaled.
+    _settled =
+      eventually(fn ->
+        state = :sys.get_state(@inbox_name)
+        map_size(state.pending) == 0 and MapSet.size(state.spooled) == 0 and Path.wildcard(Path.join(state.spool_dir, "*.json")) == []
+      end)
 
     # The bound is real, not an average, and it holds with no consumer at all.
     ledger = read_ledger(StatePaths.wakes_path())
