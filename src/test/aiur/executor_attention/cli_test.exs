@@ -87,6 +87,11 @@ defmodule Aiur.ExecutorAttention.CLITest do
 
     :ok = ExecutorWakeInbox.enqueue(backfill)
     :ok = ExecutorWakeInbox.enqueue(wake_record(2, "43", "ticket.43.pr.ready_for_review", "ticket.pr.ready_for_review"))
+    # With a 0 ms debounce the first wake can flush before the second spool
+    # drain, and a wait then correctly returns the partial batch (#8277).
+    # Both drain casts precede this flush in the inbox mailbox, so both land.
+    send(Process.whereis(ExecutorWakeInbox), :flush)
+    _ = :sys.get_state(ExecutorWakeInbox)
 
     output = capture_io(fn -> AgentControlCLI.executor_wait(timeout_ms: 500) end)
 
