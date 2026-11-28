@@ -46,8 +46,8 @@ defmodule AiurWeb.ControlCenterCacheTest do
     # The rebuild is still blocked, so every expired read gets the last built payload from one shared rebuild.
     assert Enum.all?(Task.await_many(expired_tasks, 1_000), &match?(%{generation: 1, stale: true, stale_age_ms: age} when age > 60_000, &1))
     assert :counters.get(counter, 1) == 2
-    send(loader_pid, :release_cache_loader)
-    assert eventually(fn -> ControlCenterCache.fetch(cache, :dashboard, 60_000, loader) == %{generation: 2} end)
+    release_and_await(cache, loader_pid, :release_cache_loader)
+    assert ControlCenterCache.fetch(cache, :dashboard, 60_000, loader) == %{generation: 2}
     assert :counters.get(counter, 1) == 2
   end
 
@@ -71,8 +71,8 @@ defmodule AiurWeb.ControlCenterCacheTest do
     assert ControlCenterCache.fetch(cache, :now, 60_000, blocked) == %{generation: 1, stale: true, stale_age_ms: 60_500}
     assert System.monotonic_time(:millisecond) - started < 100
     assert_receive {:rebuild_started, rebuild_pid}, 500
-    send(rebuild_pid, :release)
-    assert eventually(fn -> ControlCenterCache.fetch(cache, :now, 60_000, blocked) == %{generation: 2} end)
+    release_and_await(cache, rebuild_pid, :release)
+    assert ControlCenterCache.fetch(cache, :now, 60_000, blocked) == %{generation: 2}
   end
 
   test "a cold opt-in read returns a typed not_built within 100 ms while the first build is blocked" do
@@ -98,12 +98,12 @@ defmodule AiurWeb.ControlCenterCacheTest do
     assert Task.await(waiting) == %{generation: 1}
   end
 
-  defp eventually(check, attempts \\ 50) do
-    cond do
-      check.() -> true
-      attempts == 0 -> false
-      true -> Process.sleep(10) && eventually(check, attempts - 1)
-    end
+  # A task sends its result before it exits, so after :DOWN a sync call means the cache has stored it.
+  defp release_and_await(cache, loader_pid, release) do
+    ref = Process.monitor(loader_pid)
+    send(loader_pid, release)
+    assert_receive {:DOWN, ^ref, :process, _pid, _reason}, 1_000
+    :sys.get_state(cache)
   end
 
   test "an unobserved fleet view is startup-pending only until the deadline" do
