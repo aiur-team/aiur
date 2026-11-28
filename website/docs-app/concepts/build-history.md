@@ -295,9 +295,10 @@ Filters and unloaded history days have distinct empty messages. Before the first
 snapshot, the timeline shows a loading skeleton. A read that times out keeps the
 skeleton, reads “Loading build timeline · slow, retrying…”, and retries with a
 growing wait up to about 8 seconds. Any other failed initial read stops the
-animation. A usage read slower than 1.5 seconds does not hold up the timeline:
-the usage strip reads “The usage read was slow; retrying.” until its next
-refresh.
+animation.
+
+A usage read slower than 1.5 seconds does not hold up the timeline. The usage
+strip reads “The usage read was slow; retrying.” until its next refresh.
 
 **Reconnect** retries a dropped socket immediately, or requests a fresh snapshot
 when the socket is open. It reads “Reconnecting…” while pending and returns to
