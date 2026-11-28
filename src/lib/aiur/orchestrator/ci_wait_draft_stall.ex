@@ -2,8 +2,7 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
   @moduledoc false
 
   alias Aiur.{AlertFeed, Config, Issue, Signal}
-  alias Aiur.GitHub.Client, as: GitHubClient
-  alias Aiur.Orchestrator.{LifecycleFence, State, TicketTransition, TrackerTasks}
+  alias Aiur.Orchestrator.{LifecycleFence, MergedPullRequestFinder, State, TicketTransition, TrackerTasks}
   require Logger
 
   @spec reconcile(State.t(), Issue.t(), map(), boolean(), keyword()) :: State.t()
@@ -71,19 +70,27 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
     if TrackerTasks.running?(state, key) do
       state
     else
-      fetch = fn -> GitHubClient.find_merged_pull_request(issue.identifier, issue.pr_head_ref || issue.branch_name, opts) end
+      fetch = fn -> MergedPullRequestFinder.find(issue.identifier, issue.pr_head_ref || issue.branch_name, opts) end
       TrackerTasks.run(state, key, fetch, &apply_merged(&1, &2, issue, result, target, opts, action))
     end
   end
 
   defp apply_merged(state, found, issue, result, target, opts, action) do
-    cond do
-      # The episode ended while the lookup ran.
-      not Map.has_key?(since_map(state), target) or MapSet.member?(recovered(state), target) -> state
-      match?(%{"number" => n} when is_integer(n), found) -> state |> put_merged(target, found["number"]) |> hand_off_merged(issue, target, found["number"], opts)
-      is_nil(found) -> state |> put_merged(target, :none) |> action.(issue, result, target, opts)
-      # A crashed or timed-out task is not a negative answer; keep the existing recovery.
-      true -> action.(state, issue, result, target, opts)
+    # The episode ended while the lookup ran.
+    if not Map.has_key?(since_map(state), target) or MapSet.member?(recovered(state), target) do
+      state
+    else
+      case found do
+        {:ok, %{"number" => number}} when is_integer(number) ->
+          state |> put_merged(target, number) |> hand_off_merged(issue, target, number, opts)
+
+        {:ok, nil} ->
+          state |> put_merged(target, :none) |> action.(issue, result, target, opts)
+
+        # A failed or timed-out lookup is not a negative answer; retry on a later tick.
+        _unknown ->
+          state
+      end
     end
   end
 

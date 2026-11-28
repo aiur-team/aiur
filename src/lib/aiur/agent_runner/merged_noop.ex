@@ -12,15 +12,14 @@ defmodule Aiur.AgentRunner.MergedNoop do
   """
 
   alias Aiur.AgentRunner.{StoppedSessionPrompt, TurnLoop}
-  alias Aiur.GitHub.Client, as: GitHubClient
-  alias Aiur.Orchestrator.{ReworkGate, TicketTransition}
+  alias Aiur.Orchestrator.{MergedPullRequestFinder, ReworkGate, TicketTransition}
 
   @doc "Writes the review handback when the ticket has a merged PR and no open one."
   @spec handoff(map(), Aiur.Issue.t(), map()) :: {:handoff, term()} | :none
   def handoff(turn_context, issue, progress) do
     case merged_pull_request(issue, turn_context.workspace, turn_context.opts) do
-      %{"number" => number} -> {:handoff, write_handoff(turn_context, issue, number, progress)}
-      nil -> :none
+      {:ok, %{"number" => number}} -> {:handoff, write_handoff(turn_context, issue, number, progress)}
+      _not_found_or_unavailable -> :none
     end
   end
 
@@ -28,8 +27,8 @@ defmodule Aiur.AgentRunner.MergedNoop do
     open_fetcher = Keyword.get(opts, :open_pr_fetcher, &Aiur.CodeHost.fetch_open_pull_request_for_branch/1)
 
     case ReworkGate.open_pr(issue.identifier, open_pr_fetcher: open_fetcher) do
-      {:skip, :no_open_pr} -> GitHubClient.find_merged_pull_request(issue.identifier, workspace_branch(workspace), opts)
-      _open_or_unknown -> nil
+      {:skip, :no_open_pr} -> MergedPullRequestFinder.find(issue.identifier, workspace_branch(workspace), opts)
+      _open_or_unknown -> {:ok, nil}
     end
   end
 
