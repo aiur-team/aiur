@@ -189,7 +189,11 @@ function loadTimeline(ref) {
   });
 }
 function paintTimeline() {
-  const panel = $('#cv-panel-timeline'); if (panel) panel.innerHTML = phasesHTML($('#cv-log')) + timelineHTMLValue;
+  const panel = $('#cv-panel-timeline'); if (panel) {
+    const phases = phasesHTML($('#cv-log'));
+    const history = timelineHTMLValue.includes('Timeline is unavailable') && phases ? '<p class="bm-cue">Ticket history unavailable</p>' : timelineHTMLValue;
+    panel.innerHTML = phases + history;
+  }
 }
 // A timeline phase row jumps to its conversation section and opens it.
 function jumpToPhase(event) {

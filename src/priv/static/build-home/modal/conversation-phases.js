@@ -59,5 +59,25 @@ function label(group) {
 export function phasesHTML(log) {
   const sections = Array.from(log?.querySelectorAll(':scope > .cv-phase') || []);
   if (!sections.length) return '';
-  return '<ol class="bm-workphases" aria-label="Work phases">' + sections.map(s => '<li><button type="button" data-phase-key="' + esc(s.dataset.key) + '">' + esc(s.querySelector('summary').textContent) + '</button></li>').join('') + '</ol>';
+  return '<ol class="bm-workphases" aria-label="Work phases">' + sections.map(s => {
+    const key = s.dataset.key;
+    return '<li><button type="button" data-phase-key="' + esc(key) + '"><span>' + esc(phaseSummary(s)) + '</span><small>' + esc(s.querySelector('summary').textContent.replace(/^.*? · /, '')) + '</small></button></li>';
+  }).join('') + '</ol>';
+}
+export function phaseSummary(section) {
+  const rows = Array.from(section.querySelectorAll('[data-k]'));
+  const message = rows.filter(row => ['say', 'op'].includes(row.dataset.k) && (row.querySelector('p')?.textContent || '').trim()).at(-1);
+  if (message) return message.querySelector('p')?.textContent || message.textContent.trim();
+  const agentMessage = rows.filter(row => row.dataset.k === 'say').at(-1);
+  if (agentMessage) return agentMessage.querySelector('p')?.textContent || agentMessage.textContent.trim();
+  const edited = rows.filter(row => row.dataset.k === 'diff').map(row => row.dataset.file).filter(Boolean);
+  if (edited.length) return `${edited.length} file${edited.length === 1 ? '' : 's'} edited · ${edited[0]}`;
+  const commits = rows.filter(row => row.dataset.phase === 'commits');
+  if (commits.length) return commits.map(row => row.querySelector('.cv-tool-summary')?.textContent || row.dataset.label).filter(Boolean).at(-1) || `${commits.length} commit${commits.length === 1 ? '' : 's'} recorded`;
+  const tests = rows.filter(row => row.dataset.phase === 'testing');
+  if (tests.length) return tests.map(row => row.querySelector('.cv-tool-summary')?.textContent || row.dataset.label).filter(Boolean).at(-1) || `${tests.length} test run${tests.length === 1 ? '' : 's'} recorded`;
+  const failed = rows.filter(row => row.classList.contains('bad')).map(row => row.dataset.label || row.textContent.trim()).filter(Boolean);
+  if (failed.length) return `Failed: ${failed.join(', ')}`;
+  const last = rows.at(-1);
+  return last?.dataset.label || last?.querySelector('summary')?.textContent || last?.textContent.trim() || 'Work recorded';
 }

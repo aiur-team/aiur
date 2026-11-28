@@ -57,7 +57,7 @@ export function timelineHTML(timeline) {
     return duration >= 30 * 60_000 ? [{ from: previous.at, to: item.at, duration }] : [];
   });
   return '<section class="bm-timeline" aria-label="Ticket timeline">' +
-    (timeline.status === 'unavailable' ? cue('History refresh failed · showing the last cached events', I.warn, true) : '') +
+    (timeline.status === 'unavailable' ? cue('History refresh failed · showing the last cached events', I.warn) : '') +
     (timeline.truncated ? cue('Earlier timeline events are unavailable in the retained event history', I.warn) : '') +
     '<div class="bm-timerange"><time>' + esc(fmtMoment(start)) + '</time><time>' + esc(fmtMoment(end)) + '</time></div>' +
     '<div class="bm-timebar" aria-label="Real-time ticket progress">' + (timeline.phases || []).map(phase => '<i class="bm-timephase" style="left:' + ((phase.start - start) / span * 100) + '%;width:' + (phase.finish ? ((phase.finish - phase.start) / span * 100) : ((end - phase.start) / span * 100)) + '%" title="' + esc(phase.label) + '"></i>').join('') + gaps.map(g => '<i class="bm-timegap" style="left:' + ((g.from - start) / span * 100) + '%;width:' + ((g.to - g.from) / span * 100) + '%" title="Quiet period · ' + esc(Math.round(g.duration / 60_000) + ' min') + '"></i>').join('') +

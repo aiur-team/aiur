@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { phaseOf } from '../../priv/static/build-home/modal/conversation-phases.js';
+import { phaseOf, phaseSummary } from '../../priv/static/build-home/modal/conversation-phases.js';
 
 const tool = (name, arg) => ({ id: 't', k: 'tool', name, arg });
 
@@ -24,4 +24,16 @@ test('reads, chat and unknown events carry no phase signal', () => {
   assert.equal(phaseOf(tool('Bash', 'git status')), '');
   assert.equal(phaseOf({ id: 's', k: 'say', text: 'git commit soon' }), '');
   assert.equal(phaseOf({ id: 'ev:breakpoint:3:pause', k: 'ev', ev: 'milestone', label: 'Paused' }), '');
+});
+
+test('phase summaries prefer the latest message and fall back to file evidence', () => {
+  const message = { dataset: { k: 'say' }, querySelector: () => ({ textContent: 'Fixed the docs lint failure and pushed; waiting for checks.' }) };
+  const section = { querySelectorAll: () => [
+    { dataset: { k: 'diff', file: 'lib/a.ex' } }, message,
+  ] };
+  assert.equal(phaseSummary(section), 'Fixed the docs lint failure and pushed; waiting for checks.');
+  const evidence = { querySelectorAll: () => [{ dataset: { k: 'diff', file: 'lib/a.ex' } }] };
+  assert.equal(phaseSummary(evidence), '1 file edited · lib/a.ex');
+  const command = { dataset: { phase: 'testing' }, querySelector: () => ({ textContent: 'mix test test/a_test.exs · ok' }) };
+  assert.equal(phaseSummary({ querySelectorAll: () => [command] }), 'mix test test/a_test.exs · ok');
 });
