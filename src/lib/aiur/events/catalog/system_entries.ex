@@ -59,6 +59,10 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.usage_ledger.degraded", "telemetry"},
     # aiur/usage_ledger/store.ex
     {"system.usage_ledger.degraded.resolved", "telemetry"},
+    # aiur/usage_compaction/coordinator.ex
+    {"system.usage_compaction.retire_failed", "telemetry"},
+    # aiur/usage_compaction/coordinator.ex
+    {"system.usage_compaction.retire_failed.resolved", "telemetry"},
     # aiur/memory_watchdog.ex
     {"system.daemon.memory_high", "telemetry"},
     # aiur/memory_watchdog.ex

@@ -43,6 +43,12 @@ defmodule AiurWeb.Build.UsageAPIsProviderRowsTest do
     assert ["Estimated balance", "unknown"] in fal_line.tip
     assert ["Observed age", "0s"] in fal_line.tip
     assert ["Freshness", "fresh"] in fal_line.tip
+    # #8252: a prepaid USD balance replaces the reset slot; an unknown balance stays unknown.
+    assert fal_line.usd == "$24.50"
+    assert fal_line.reset_at == nil
+    unknown = Fal.read(now: now, fal_usage: {:ok, %{actual: nil, balance: nil, estimate: nil, currency: "USD", reset_at: nil, period: "current balance", observed_at: now}})
+    [%{lines: [unknown_line]}] = UsageAPIs.provider_rows(%{fal: unknown}, now_ms)
+    assert Map.fetch!(unknown_line, :usd) == nil
 
     github = {:ok, %{state: :observed, windows: %{}, backoffs: []}}
     elevenlabs = %{state: :observed, observed_at: now, window: %{used: 30, limit: 100, remaining: 70, used_percent: 30, reset_at: reset}}

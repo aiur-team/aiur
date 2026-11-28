@@ -151,6 +151,8 @@ export const recordedSeconds = {
   // MP-E8-C12-T04 local governed run (2026-10-22): 16 cases, 327s wall incl. fixture startup.
   // Refresh from the first CI shard log.
   'test:browser-suite -- build-home-phone': 330,
+  // CI run 46180837095 shard 1/9 (2026-11-28): three cases in 2.6s, ~8s with fixture startup; rounded up.
+  'test:browser-suite -- build-home-slow-read': 12,
   'test:browser-suite -- build-home-states': 9,
   'test:browser-suite -- build-home-states-e2e': 15,
   // Local functional harness timing (2026-10-18): 130.4s.

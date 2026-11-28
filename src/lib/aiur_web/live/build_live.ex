@@ -12,6 +12,7 @@ defmodule AiurWeb.BuildLive do
   alias AiurWeb.Presenter
 
   @snapshot_timeout_ms 15_000
+  @daemon_hint_ms 5_000
   @route RouteRegistry.current_route(:build)
 
   @impl true
@@ -94,7 +95,7 @@ defmodule AiurWeb.BuildLive do
 
     Process.send_after(self(), :build_snapshot_timeout, @snapshot_timeout_ms)
     # The footer paints before the snapshot lands; seed it with the last daemon reading (#4915).
-    socket = assign(socket, :daemon_hint, %{daemon: DataSource.last_daemon(source, opts), now: System.system_time(:millisecond)})
+    socket = refresh_daemon_hint(socket)
     start_async(socket, :build_snapshot, fn -> DataSource.call(source, :snapshot, [opts]) end)
   end
 
@@ -118,6 +119,8 @@ defmodule AiurWeb.BuildLive do
   @impl true
   def handle_info(:build_snapshot_timeout, %{assigns: %{build_state: :loading}} = socket),
     do: {:noreply, socket |> cancel_async(:build_snapshot) |> snapshot_unavailable("timeout")}
+
+  def handle_info(:build_daemon_hint, socket), do: {:noreply, refresh_daemon_hint(socket)}
 
   def handle_info({:build_changes, changes} = message, socket), do: {:noreply, socket |> Protocol.changes(changes, source_opts(socket)) |> Controls.refresh() |> Conversation.info(message)}
 
@@ -193,6 +196,18 @@ defmodule AiurWeb.BuildLive do
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   defp refresh_controls(socket), do: if(connected?(socket), do: Controls.refresh(socket), else: socket)
+
+  # Until the page holds a snapshot, its footer reads the index's daemon tick through this hint (#8247).
+  defp refresh_daemon_hint(%{assigns: %{build_resynced: true}} = socket), do: socket
+
+  defp refresh_daemon_hint(socket) do
+    Process.send_after(self(), :build_daemon_hint, @daemon_hint_ms)
+
+    case DataSource.last_daemon(socket.assigns.build_source, source_opts(socket)) do
+      nil when socket.assigns.daemon_hint != nil -> socket
+      daemon -> assign(socket, :daemon_hint, %{daemon: daemon, now: System.system_time(:millisecond)})
+    end
+  end
 
   defp refresh_dispatch_capacity(socket), do: assign(socket, :dispatch_capacity, Freshness.read_dispatch_capacity())
 

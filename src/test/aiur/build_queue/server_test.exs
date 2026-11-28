@@ -9,20 +9,6 @@ defmodule Aiur.BuildQueue.ServerTest do
   alias Aiur.Orchestrator.{Dispatcher, State, TrackerTasks}
   alias Aiur.Workflow
 
-  defmodule SlowRead do
-    use GenServer
-    def start_link(owner), do: GenServer.start_link(__MODULE__, owner)
-    def init(owner), do: {:ok, owner}
-
-    def handle_call(:read_model, _from, owner) do
-      send(owner, :read_started)
-
-      receive do
-        :release -> {:reply, %{status: :running}, owner}
-      end
-    end
-  end
-
   defmodule AttentionSink do
     def emit_system(topic, _opts) do
       send(Application.fetch_env!(:aiur, :busy_attention_test_pid), {:attention, topic})
@@ -73,6 +59,19 @@ defmodule Aiur.BuildQueue.ServerTest do
     end
   end
 
+  defmodule BlockingHydrationTracker do
+    def open_issue_labels(age), do: Boundary.open_issue_labels(age)
+    def cached_blocked_by(_issue), do: {:error, :cache_miss}
+
+    def hydrate_blocked_by(_issue) do
+      send(Process.whereis(__MODULE__), {:hydration_started, self()})
+
+      receive do
+        :release_hydration -> {:error, {:github, :local_hold, :test_hold}}
+      end
+    end
+  end
+
   setup do
     pid = start_supervised!({Agent, fn -> %{calls: [], result: :ok, now: 1_000, snapshot: :none, document: {:ok, %{queues: [], items: [], edges: [], intents: [], latches: []}}} end})
     Process.register(pid, Boundary)
@@ -88,11 +87,30 @@ defmodule Aiur.BuildQueue.ServerTest do
     refute_received {:scheduled, ^pid, _, _}
   end
 
-  test "read model timeout with no prior read reports the timeout, not an unavailable store" do
-    pid = start_supervised!({SlowRead, self()})
-    assert %{status: :read_timeout, queues: []} = Aiur.BuildQueue.show(pid)
-    assert_received :read_started
-    send(pid, :release)
+  test "server answers while a cache-miss blocker hydration is blocked" do
+    Process.register(self(), BlockingHydrationTracker)
+    assert Process.whereis(BlockingHydrationTracker) == self()
+
+    fixture()
+    snapshot(["1", "2", "3"])
+    pid = server(tracker: BlockingHydrationTracker)
+    boot(pid)
+    assert :sys.get_state(pid).tracker == BlockingHydrationTracker
+    assert :sys.get_state(pid).native_blockers == %{"1" => {:unknown, :blockers_not_observed}, "2" => {:unknown, :blockers_not_observed}, "3" => {:unknown, :blockers_not_observed}}
+    cap = settings(true).tracker.github.max_inflight_per_endpoint
+    assert MapSet.size(:sys.get_state(pid).blocker_refreshes.in_flight) == cap
+
+    assert_receive {:hydration_started, first_hydration}, 500
+    assert_receive {:hydration_started, second_hydration}, 500
+    refute_receive {:hydration_started, _}, 20
+
+    try do
+      assert GenServer.call(pid, :status, 100) == :running
+      assert {:ok, %{reconciles: 1}} = GenServer.call(pid, :show, 100)
+    after
+      send(first_hydration, :release_hydration)
+      send(second_hydration, :release_hydration)
+    end
   end
 
   test "optimistic attention resolve waits for a busy queue server and clears the latch once" do
