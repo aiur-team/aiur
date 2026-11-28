@@ -2,6 +2,7 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
   @moduledoc false
 
   alias Aiur.{AlertFeed, Config, Issue, Signal}
+  alias Aiur.GitHub.MergedPullRequest
   alias Aiur.Orchestrator.{LifecycleFence, State, TicketTransition}
   require Logger
 
@@ -47,9 +48,38 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
     cond do
       held?(state, issue) -> put_since(state, Map.put(since_map(state), target, now_ms))
       live_worker?(state, issue) -> put_since(state, Map.put(since_map(state), target, now_ms))
-      now_ms - since >= timeout_ms and not MapSet.member?(recovered(state), target) -> recover(state, issue, result, target, opts)
-      now_ms - since >= Keyword.get(opts, :ci_wait_rewake_minutes, Config.ci_wait_rewake_minutes()) * 60_000 and not recovery_alerted? -> emit(state, issue, result, target, opts)
+      MapSet.member?(recovered(state), target) -> state
+      now_ms - since >= timeout_ms -> unless_merged(state, issue, result, target, opts, &recover/5)
+      now_ms - since >= Keyword.get(opts, :ci_wait_rewake_minutes, Config.ci_wait_rewake_minutes()) * 60_000 and not recovery_alerted? -> unless_merged(state, issue, result, target, opts, &emit/5)
       true -> state
+    end
+  end
+
+  # #8255: a ci-wait ticket whose PR already merged needs a person to verify and close it, not "No open PR".
+  defp unless_merged(state, issue, result, target, opts, action) do
+    case no_pr?(result) && MergedPullRequest.find(issue.identifier, issue.pr_head_ref || issue.branch_name, opts) do
+      %{"number" => number} when is_integer(number) -> hand_off_merged(state, issue, target, number, opts)
+      _open_draft_or_unmerged -> action.(state, issue, result, target, opts)
+    end
+  end
+
+  defp hand_off_merged(state, issue, target, number, opts) do
+    issue_id = issue.id || issue.identifier
+    comment = Keyword.get(opts, :draft_stall_comment, fn id, body -> TicketTransition.write_comment(id, body, writer: :ci_lifecycle, tracker: Keyword.get(opts, :tracker, Aiur.Tracker)) end)
+    transition = Keyword.get(opts, :merged_pr_transition, fn current, ticket -> transition_to(current, ticket, "human-review", opts) end)
+
+    with :ok <- if(MapSet.member?(commented(state), target), do: :ok, else: comment.(issue_id, "PR ##{number} merged; verify and close")),
+         state = put_commented(state, MapSet.put(commented(state), target)),
+         {:ok, state} <- transition.(state, issue) do
+      put_recovered(state, MapSet.put(recovered(state), target))
+    else
+      {:error, reason, kept} ->
+        Logger.warning("Merged-PR CI-wait handoff failed: ticket=#{target} pr=##{number} reason=#{inspect(reason)}")
+        kept
+
+      other ->
+        Logger.warning("Merged-PR CI-wait handoff failed: ticket=#{target} pr=##{number} result=#{inspect(other)}")
+        state
     end
   end
 
@@ -74,7 +104,7 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
     message = if no_pr?(result), do: "No open PR; commit, push and open the PR", else: "PR is still a draft; finish and mark ready"
     issue_id = issue.id || issue.identifier
     comment = Keyword.get(opts, :draft_stall_comment, fn id, body -> TicketTransition.write_comment(id, body, writer: :ci_lifecycle, tracker: Keyword.get(opts, :tracker, Aiur.Tracker)) end)
-    transition = Keyword.get(opts, :draft_stall_transition, fn current, ticket -> transition_to_rework(current, ticket, opts) end)
+    transition = Keyword.get(opts, :draft_stall_transition, fn current, ticket -> transition_to(current, ticket, "rework", opts) end)
 
     if MapSet.member?(commented(state), target) do
       continue_recovery(state, issue, result, target, opts, transition)
@@ -116,7 +146,7 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
     previous_state
   end
 
-  defp transition_to_rework(state, issue, opts) do
+  defp transition_to(state, issue, ticket_state, opts) do
     if LifecycleFence.handoff_blocked?(state, issue) do
       {:error, :lifecycle_fence, state}
     else
@@ -127,7 +157,7 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
           tracker: Keyword.get(opts, :tracker, Aiur.Tracker)
         )
 
-      case TicketTransition.write_state(to_string(issue.id || issue.identifier), "rework", opts) do
+      case TicketTransition.write_state(to_string(issue.id || issue.identifier), ticket_state, opts) do
         :ok -> {:ok, state}
         {:error, reason} -> {:error, reason, state}
       end

@@ -77,10 +77,33 @@ defmodule Aiur.AgentRunner.MergedNoopTest do
     end
   end
 
+  # #8255: a recreated or renamed workspace branch has no PR; the merged PR is found by the ticket it links.
+  test "a no-op turn hands off when a merged PR from another branch links the ticket", ctx do
+    parent = self()
+    issue = issue(ctx, "in-progress")
+
+    assert {:completed, %{state: "human-review"}} =
+             run_loop(ctx, issue,
+               merged_pr_fetcher: fn _branch -> {:ok, nil} end,
+               merged_pr_searcher: fn number ->
+                 send(parent, {:merged_search, number})
+                 {:ok, [%{"number" => 600, "body" => "Blocked by ##{number}"}, %{"number" => 517, "body" => "Part of ##{number}"}]}
+               end
+             )
+
+    identifier = issue.identifier
+    number = String.to_integer(identifier)
+    assert_received {:merged_search, ^number}
+    assert_received {:memory_tracker_state_update, ^identifier, "human-review"}
+    assert_received {:memory_tracker_comment, ^identifier, comment}
+    assert comment =~ "PR #517 is merged"
+  end
+
   test "a ticket whose branch has no merged PR keeps the earlier no-PR stop", ctx do
     issue = issue(ctx, "in-progress")
 
-    assert {:completed, %{state: "in-progress"}} = run_loop(ctx, issue, merged_pr_fetcher: fn _branch -> {:ok, nil} end)
+    assert {:completed, %{state: "in-progress"}} =
+             run_loop(ctx, issue, merged_pr_fetcher: fn _branch -> {:ok, nil} end, merged_pr_searcher: fn _number -> {:ok, []} end)
 
     identifier = issue.identifier
     refute_received {:memory_tracker_state_update, ^identifier, "human-review"}

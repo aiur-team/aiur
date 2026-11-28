@@ -101,6 +101,39 @@ defmodule Aiur.OrchestratorCiWaitDraftAlertTest do
     assert MapSet.member?(overdue.ci_lifecycle.ci_wait_draft_recovered, identifier)
   end
 
+  # aiur #5316: PR #7303 merged from another branch, yet "No open PR" was posted again weeks later.
+  test "#8255 routes a ci-wait ticket whose PR merged from another branch to human review without a No open PR comment" do
+    parent = self()
+    identifier = "#{5316_000 + System.unique_integer([:positive])}"
+    topic = "ticket.#{identifier}.pr.draft_ci_wait"
+    issue = %Issue{id: identifier, identifier: identifier, state: "ci-wait", branch_name: "aiur/#{identifier}-recreated"}
+    result = %{decision: :pending, pending_reason: :open_pr_not_yet_visible}
+    emitter = fn alert_topic, opts -> send(parent, {:alert, alert_topic, opts}) && :ok end
+    comment = fn id, body -> send(parent, {:comment, id, body}) && :ok end
+    rework = fn state, ticket -> send(parent, {:transition, ticket.identifier, "rework"}) && {:ok, state} end
+    review = fn state, ticket -> send(parent, {:transition, ticket.identifier, "human-review"}) && {:ok, state} end
+
+    opts = [
+      merged_pr_fetcher: fn branch -> send(parent, {:branch_lookup, branch}) && {:ok, nil} end,
+      merged_pr_searcher: fn number ->
+        {:ok, [%{"number" => 7100, "body" => "Mentions ##{number} only"}, %{"number" => 7303, "body" => "Closes ##{number}"}]}
+      end,
+      merged_pr_transition: review
+    ]
+
+    first = poll_ci(%State{}, issue, result, emitter, 1_000, comment, rework, opts)
+    rewoken = poll_ci(first, issue, result, emitter, 1_000 + 5 * 60_000, comment, rework, opts)
+    _later = poll_ci(rewoken, issue, result, emitter, 1_000 + 60 * 60_000, comment, rework, opts)
+
+    branch = issue.branch_name
+    assert_received {:branch_lookup, ^branch}
+    assert_received {:comment, ^identifier, "PR #7303 merged; verify and close"}
+    assert_received {:transition, ^identifier, "human-review"}
+    refute_received {:comment, ^identifier, _another}
+    refute_received {:transition, ^identifier, "rework"}
+    refute_received {:alert, ^topic, _opts}
+  end
+
   test "does not mark recovery complete when the state write fails" do
     identifier = "ci-wait-draft-retry-#{System.unique_integer([:positive])}"
     issue = %Issue{id: identifier, identifier: identifier, state: "ci-wait"}
@@ -318,7 +351,7 @@ defmodule Aiur.OrchestratorCiWaitDraftAlertTest do
     assert Keyword.get(resolved_opts, :needs_attention) == false
   end
 
-  defp poll_ci(state, issue, result, emitter, now_ms, comment \\ nil, transition \\ nil) do
+  defp poll_ci(state, issue, result, emitter, now_ms, comment \\ nil, transition \\ nil, extra \\ []) do
     # Each call is a separate tick; a published :ci cadence must not skip it (#4360).
     opts =
       [
@@ -335,6 +368,7 @@ defmodule Aiur.OrchestratorCiWaitDraftAlertTest do
       ]
       |> maybe_put(:draft_stall_comment, comment)
       |> maybe_put(:draft_stall_transition, transition)
+      |> Keyword.merge(extra)
 
     CiLifecycle.poll_github_ci(%{state | last_ci_poll_started_at_ms: nil}, opts)
   end
