@@ -20,6 +20,8 @@ defmodule Aiur.Orchestrator.DispatchCycleCompletion do
       # Hints whose budget this cycle exhausted are pruned after they are counted.
       |> TrackerHealth.prune_queued_demand_hints()
 
+    :telemetry.execute([:aiur, :orchestrator, :dispatch_cycle, :stop], %{poll_cycles_completed: state.poll_cycles_completed}, %{})
+
     # Publish the effective cadence after composing idle widening and GitHub floors.
     :ok = TrackerHealth.publish_poll_cadence(state, schedule)
 

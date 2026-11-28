@@ -30,6 +30,11 @@ defmodule Aiur.CiDispatchFixture do
   def fetch_issues_by_states(_states, _opts), do: {:ok, fixture_issues()}
 
   @impl true
+  def open_issue_labels(_max_age_ms), do: {:ok, %{}, System.system_time(:millisecond)}
+
+  def project_identity, do: "aiur-team/aiur"
+
+  @impl true
   def hydrate_blocked_by(%Issue{identifier: "fixture#106"}) do
     record("blocker_hydration_hold")
     {:error, {:github, :local_hold, %{reason: :fixture_blocker_hydration}}}
@@ -132,15 +137,11 @@ defmodule Aiur.CiDispatchFixture do
   end
 
   defp authorize_single_account_case(issue) do
-    identity = Application.get_env(:aiur, :ci_dispatch_fixture_identity, "single_account")
-    daemon_account = if identity == "single_account", do: "operator", else: "aiur-daemon[bot]"
-    bot_account = if identity == "single_account", do: "operator", else: "aiur-agent[bot]"
-
     DispatchAuthorization.authorize(issue, "aiur-team", "aiur", "agent",
       allowed_users: ["operator"],
       token: "fixture-token",
-      daemon_account: daemon_account,
-      bot_account: bot_account,
+      daemon_account: Aiur.GitHub.Config.daemon_account(),
+      bot_account: Aiur.GitHub.Config.bot_account(),
       request_fun: fn _request ->
         {:ok,
          %{
@@ -164,11 +165,17 @@ defmodule Aiur.CiDispatchFixture do
       issue("101", "open-blocker", [blocker("301", "in-progress")]),
       issue("102", "closed-blocker", [blocker("302", "done")]),
       issue("103", "cache-miss", [%{id: "303", identifier: "fixture#303"}]),
-      issue("104", "foreign-active-label", [], ["feature:ci-fixture", "other:todo"]),
+      foreign_todo(),
       issue("105", "runnable", []),
       issue("106", "blocker-hydration-budget-hold", []),
       issue("107", "core-read-budget-hold", [])
     ]
+  end
+
+  defp foreign_todo do
+    issue = issue("104", "foreign-active-label", [])
+    labels = ["build-lane:ci-fixture", "other:todo"]
+    %{issue | state_labels: ["other:todo"], labels: labels}
   end
 
   defp issue_by_id(id), do: Enum.find(fixture_issues(), &(&1.id == to_string(id)))
