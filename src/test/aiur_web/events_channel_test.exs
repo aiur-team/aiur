@@ -257,7 +257,8 @@ defmodule AiurWeb.EventsChannelTest do
 
     Application.put_env(:aiur, :events_channel_read_fun, fn _after, _limit, _patterns, _opts ->
       send(test, {:reading, self()})
-      Process.sleep(:infinity)
+      # Block until killed; the channel's terminate/2 is what must end this read.
+      receive do: (:never -> :ok)
     end)
 
     on_exit(fn -> Application.delete_env(:aiur, :events_channel_read_fun) end)
