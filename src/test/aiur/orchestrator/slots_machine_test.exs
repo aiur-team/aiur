@@ -28,7 +28,7 @@ defmodule Aiur.Orchestrator.SlotsMachineTest do
   end
 
   defp entry(status, issue_state \\ "in-progress"),
-    do: %{control: %{status: status}, worker_host: nil, issue: %Issue{id: "i-#{status}", identifier: "r#{status}", state: issue_state}}
+    do: %{pid: self(), control: %{status: status}, worker_host: nil, issue: %Issue{id: "i-#{status}", identifier: "r#{status}", state: issue_state}}
 
   test "another project's holders shrink available slots below the local limit" do
     start_supervised!({Capacity, ceiling: 4, projects: %{"o/a" => nil, "o/b" => nil}})
@@ -59,6 +59,7 @@ defmodule Aiur.Orchestrator.SlotsMachineTest do
   test "holder_ids names the entries used_slots counts and no others" do
     running = %{
       "work" => entry(:working),
+      "lost" => Map.put(entry(:working), :pid, nil),
       "paused" => entry(:paused),
       "ci" => entry(:paused, "ci-wait"),
       "done" => entry(:completed)

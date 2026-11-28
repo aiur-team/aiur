@@ -99,7 +99,7 @@ defmodule Aiur.Orchestrator.MachineGrant do
   defp holds?(state, id, entry) do
     one = %{id => entry}
 
-    State.active_running_count(one) + State.reserved_paused_running_count(one) > 0 or
+    State.live_active_running_count(one) + State.reserved_paused_running_count(one) > 0 or
       (State.paused_running_entry?(entry) and match?(%{action: :resume}, ControlLifecycle.current_pending(state.control_lifecycle, id)))
   end
 
