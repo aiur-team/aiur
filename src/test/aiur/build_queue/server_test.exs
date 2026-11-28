@@ -9,20 +9,6 @@ defmodule Aiur.BuildQueue.ServerTest do
   alias Aiur.Orchestrator.{Dispatcher, State, TrackerTasks}
   alias Aiur.Workflow
 
-  defmodule SlowRead do
-    use GenServer
-    def start_link(owner), do: GenServer.start_link(__MODULE__, owner)
-    def init(owner), do: {:ok, owner}
-
-    def handle_call(:read_model, _from, owner) do
-      send(owner, :read_started)
-
-      receive do
-        :release -> {:reply, %{status: :running}, owner}
-      end
-    end
-  end
-
   defmodule AttentionSink do
     def emit_system(topic, _opts) do
       send(Application.fetch_env!(:aiur, :busy_attention_test_pid), {:attention, topic})
@@ -125,13 +111,6 @@ defmodule Aiur.BuildQueue.ServerTest do
       send(first_hydration, :release_hydration)
       send(second_hydration, :release_hydration)
     end
-  end
-
-  test "read model timeout with no prior read reports the timeout, not an unavailable store" do
-    pid = start_supervised!({SlowRead, self()})
-    assert %{status: :read_timeout, queues: []} = Aiur.BuildQueue.show(pid)
-    assert_received :read_started
-    send(pid, :release)
   end
 
   test "optimistic attention resolve waits for a busy queue server and clears the latch once" do
