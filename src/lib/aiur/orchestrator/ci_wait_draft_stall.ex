@@ -99,16 +99,16 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
           state |> clear_merged_failure(target) |> put_merged(target, :none) |> action.(issue, result, target, opts)
 
         _unknown ->
-          {failures, retry_delay} = next_merge_retry(state, target, opts)
-          state = put_merge_failure(state, target, %{failures: failures, retry_at_ms: now_ms + retry_delay})
-
-          if failures >= 3 do
-            action.(state, issue, result, target, opts)
-          else
-            state
-          end
+          retry_failed_lookup(state, issue, result, target, opts, action, now_ms)
       end
     end
+  end
+
+  defp retry_failed_lookup(state, issue, result, target, opts, action, now_ms) do
+    {failures, retry_delay} = next_merge_retry(state, target, opts)
+    state = put_merge_failure(state, target, %{failures: failures, retry_at_ms: now_ms + retry_delay})
+
+    if failures >= 3, do: action.(state, issue, result, target, opts), else: state
   end
 
   defp hand_off_merged(state, issue, target, number, opts) do
