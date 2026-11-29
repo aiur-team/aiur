@@ -128,7 +128,7 @@ defmodule Aiur.Events.Export.Exporter do
       state = %{state | head_seq: record["seq"], last_at: record["observed_at"] || record["to"]}
       Layout.write_meta(state.dir, state)
       publish_status(state)
-      Keyword.get(state.opts, :on_appended, fn _, _ -> :ok end).(state.head_seq, state.epoch)
+      Keyword.get(state.opts, :on_appended, fn _, _, _ -> :ok end).(state.head_seq, state.epoch, record)
       state
     else
       _ -> unavailable(state, :append_failed)
