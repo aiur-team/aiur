@@ -7,8 +7,9 @@ defmodule Aiur.Orchestrator.ResumeDeclineReasonTest do
 
   import ExUnit.CaptureLog
 
+  alias Aiur.DecisionStore.Retry
   alias Aiur.Issue
-  alias Aiur.Orchestrator.{DispatchPolicy, PauseResume, State}
+  alias Aiur.Orchestrator.{DispatchPolicy, OverrideRecovery, PauseResume, State}
 
   @issue %Issue{id: "52", identifier: "52", title: "Blocked", state: "In Progress", labels: ["agent:in-progress"]}
 
@@ -33,8 +34,8 @@ defmodule Aiur.Orchestrator.ResumeDeclineReasonTest do
     translated = translate(:machine_capacity)
 
     assert translated == :machine_capacity_reached
-    assert Aiur.Orchestrator.OverrideRecovery.capacity?(translated)
-    assert Aiur.DecisionStore.Retry.dispatch_failure_class(translated) == "target_agent_unavailable"
+    assert OverrideRecovery.capacity?(translated)
+    assert Retry.dispatch_failure_class(translated) == "target_agent_unavailable"
   end
 
   test "the decline reason list matches the dispatch_decline_reason typespec" do
