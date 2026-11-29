@@ -11,7 +11,7 @@ defmodule AiurWeb.EventsChannelTest do
 
   setup do
     RuntimeChildren.ensure_financial_data_running()
-    unless Process.whereis(Aiur.TaskSupervisor), do: start_supervised!({Task.Supervisor, name: Aiur.TaskSupervisor})
+    :ok = RuntimeChildren.ensure_aiur_supervisor_running()
     root = Path.join(System.tmp_dir!(), "events-channel-#{System.unique_integer([:positive])}")
     previous_root = Application.get_env(:aiur, :runtime_state_dir)
     previous_status = :persistent_term.get({Export, :status}, :missing)
