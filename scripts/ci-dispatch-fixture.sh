@@ -13,8 +13,12 @@ cleanup() {
   if [[ "$keep_tmp" -eq 1 || "$status" -ne 0 ]]; then
     echo "dispatch fixture logs retained at $tmp_root" >&2
   else
-    rm -rf "$tmp_root"
+    # A fixture worker can still be writing its staged workspace when the run ends,
+    # so removal may race it. Cleanup never changes the fixture's verdict.
+    rm -rf "$tmp_root" 2>/dev/null || { sleep 2; rm -rf "$tmp_root" 2>/dev/null; } ||
+      echo "warning: could not fully remove $tmp_root" >&2
   fi
+  exit "$status"
 }
 trap cleanup EXIT
 
