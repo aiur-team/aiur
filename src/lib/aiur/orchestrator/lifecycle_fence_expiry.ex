@@ -4,7 +4,7 @@ defmodule Aiur.Orchestrator.LifecycleFenceExpiry do
   require Logger
 
   alias Aiur.{AgentQueueItem, AgentQueueStore, Signal}
-  alias Aiur.Orchestrator.{LifecycleFence, State}
+  alias Aiur.Orchestrator.{LifecycleFence, RetryEngine, State}
 
   @timeout_seconds 120
 
@@ -19,7 +19,7 @@ defmodule Aiur.Orchestrator.LifecycleFenceExpiry do
     case LifecycleFence.fence_for_entry(entry) do
       %{opened_at: %DateTime{} = opened_at} = fence ->
         if inactive_provider?(entry) and DateTime.diff(now, opened_at, :second) >= @timeout_seconds,
-          do: release(state, issue_id, entry, fence),
+          do: state |> release(issue_id, entry, fence) |> retire_lost_worker(issue_id, entry),
           else: state
 
       _ ->
@@ -29,7 +29,22 @@ defmodule Aiur.Orchestrator.LifecycleFenceExpiry do
 
   defp inactive_provider?(entry) do
     pid = Map.get(entry, :pid)
-    State.completed_running_entry?(entry) or (is_pid(pid) and not Process.alive?(pid))
+    State.completed_running_entry?(entry) or (is_pid(pid) and not Process.alive?(pid)) or lost_worker?(entry)
+  end
+
+  # Active with no worker pid or turn, e.g. lost in a daemon restart: no DOWN will ever arrive.
+  defp lost_worker?(entry), do: State.active_running_entry?(entry) and is_nil(Map.get(entry, :pid)) and not State.live_worker?(entry)
+
+  # Retire it like an abnormal exit so the retry redispatches with the restored input first.
+  defp retire_lost_worker(state, issue_id, entry) do
+    if lost_worker?(entry) and Map.has_key?(state.running, issue_id) do
+      ref = make_ref()
+      state = put_in(state.running[issue_id][:ref], ref)
+      {:noreply, state} = RetryEngine.handle_agent_down(state, ref, :worker_lost)
+      state
+    else
+      state
+    end
   end
 
   defp release(state, issue_id, entry, fence) do

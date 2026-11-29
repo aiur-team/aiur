@@ -72,6 +72,7 @@ defmodule Aiur.Orchestrator.SlotsMachineTest do
   test "holder_ids names the entries used_slots counts and no others" do
     running = %{
       "work" => entry(:working),
+      "lost" => Map.merge(entry(:working), %{pid: nil, lifecycle_fence: %{pending_item_ids: MapSet.new([1]), opened_at: DateTime.utc_now()}}),
       "paused" => entry(:paused),
       "ci" => entry(:paused, "ci-wait"),
       "done" => entry(:completed)
