@@ -172,6 +172,10 @@ defmodule Aiur.GitHub.Client do
   @spec fetch_merged_pull_request_for_branch(String.t(), keyword()) :: {:ok, map() | nil} | {:error, term()}
   def fetch_merged_pull_request_for_branch(branch, opts \\ []), do: PullRequests.fetch_merged_pull_request_for_branch(branch, opts)
 
+  @doc "Searches merged PRs mentioning ticket `number`; callers must check whether the body actually links it."
+  @spec search_merged_pull_requests_for_ticket(pos_integer(), keyword()) :: {:ok, [map()]} | {:error, term()}
+  def search_merged_pull_requests_for_ticket(number, opts \\ []), do: PullRequests.search_merged_pull_requests_for_ticket(number, opts)
+
   @spec fetch_open_pull_requests_for_branch(String.t() | integer(), keyword()) ::
           {:ok, [map()]} | {:error, term()}
   def fetch_open_pull_requests_for_branch(issue_number, opts \\ []) do

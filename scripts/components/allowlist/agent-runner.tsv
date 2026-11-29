@@ -15,6 +15,7 @@ R-declared	Aiur.Opencode.SessionWriterRegistry	baseline 4aba33f8aae03cdaec432d66
 R-declared	Aiur.Opencode.TurnMarkers	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
 R-declared	Aiur.Orchestrator	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
 R-declared	Aiur.Orchestrator.DispatchPolicy	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
+R-declared	Aiur.Orchestrator.MergedPullRequestFinder	#8255 agent no-op handoff shares merged-ticket detection with ci-wait recovery
 R-declared	Aiur.Orchestrator.ReworkGate	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
 R-declared	Aiur.Orchestrator.StatusReason	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
 R-declared	Aiur.Orchestrator.TicketTransition	#3306 sanctioned lifecycle owner; replaces direct tracker writes without moving caller decisions
@@ -37,6 +38,7 @@ R-down	Aiur.Opencode.SessionWriterRegistry	baseline 22b2fa407c5d4218d25d63b1aa17
 R-down	Aiur.Opencode.TurnMarkers	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-down	Aiur.Orchestrator	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-down	Aiur.Orchestrator.DispatchPolicy	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
+R-down	Aiur.Orchestrator.MergedPullRequestFinder	#8255 agent no-op handoff shares merged-ticket detection with ci-wait recovery
 R-down	Aiur.Orchestrator.ReworkGate	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-down	Aiur.Orchestrator.StatusReason	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-down	Aiur.Orchestrator.TicketTransition	#3306 sanctioned lifecycle owner; replaces direct tracker writes without moving caller decisions

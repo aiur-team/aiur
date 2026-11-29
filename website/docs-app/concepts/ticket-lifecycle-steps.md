@@ -440,6 +440,9 @@ The agent never self-merges.
   until the answer path (option or custom response) releases it.
 - **`agent:rework` with no open PR.** A verdict with no work to reject; the
   rework gate refuses it.
+- **No open PR because it already merged.** A merged PR on the ticket's branch,
+  or one whose body says `Closes #N` or `Part of #N`, sends a stalled
+  `agent:ci-wait` or no-op ticket to `agent:human-review` to verify and close.
 - **A draft PR left behind.** An approved, green draft never auto-merges — the
   agent must mark it ready for review before handing off.
 - **A local GitHub budget hold that never clears.** Hold retries never use up
