@@ -92,8 +92,8 @@ end
 alias VoiceConverse.Events
 alias VoiceConverse.Testing.{FakeBriefingSource, FakeProvider, StaticCredentials}
 
-root = Path.join(System.tmp_dir!(), "voice-converse-browser-#{System.unique_integer([:positive])}")
-File.mkdir_p!(root)
+suffix = :crypto.strong_rand_bytes(8) |> Base.encode16(case: :lower)
+root = Path.join(System.tmp_dir!(), "voice-converse-browser-#{suffix}")
 StaticCredentials.put(%{fake: "browser-test"})
 
 observer = spawn(VoiceConverse.BrowserTestAgent, :run, [])
@@ -101,7 +101,9 @@ observer = spawn(VoiceConverse.BrowserTestAgent, :run, [])
 {:ok, config} =
   VoiceConverse.Config.new(
     name: VoiceConverse.BrowserTestInstance,
-    provider: {FakeProvider, [open_observer: observer, script: [%Events.ProviderConversationId{id: "browser-provider-session"}]]},
+    provider:
+      {FakeProvider,
+       [open_observer: observer, script: [%Events.ProviderConversationId{id: "browser-provider-session"}]]},
     llm: "browser-test-model",
     cloud_disclosure_accepted: true,
     credentials: StaticCredentials,
