@@ -139,8 +139,9 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
   @spec work_kind_rank(Issue.t()) :: 0..1
   def work_kind_rank(%Issue{} = issue), do: if(RunTelemetry.work_kind(issue.labels, issue.title) == "feature", do: 0, else: 1)
 
-  @spec priority_rank(term()) :: 1..5
-  def priority_rank(priority) when is_integer(priority) and priority in 1..4, do: priority
+  # `priority:0` is the most urgent label; Linear's "No priority" (0) is mapped to nil at the normalizer.
+  @spec priority_rank(term()) :: 0..5
+  def priority_rank(priority) when is_integer(priority) and priority in 0..4, do: priority
   def priority_rank(_priority), do: 5
 
   @spec issue_created_at_sort_key(term()) :: integer()
@@ -193,6 +194,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
           | :optimistic_share
           | :queue_set_order
           | :fleet_capacity
+          | :machine_capacity
 
   # The single list of every reason `dispatch_decision/5` and
   # `manual_resume_decision/2` can decline with. Callers that translate a
@@ -228,7 +230,8 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     :worker_capacity,
     :optimistic_share,
     :queue_set_order,
-    :fleet_capacity
+    :fleet_capacity,
+    :machine_capacity
   ]
 
   @doc "Every reason the dispatch policy can decline an issue with."
@@ -256,7 +259,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
           :dispatch | {:skip, dispatch_decline_reason()}
   def dispatch_decision(issue, %State{} = state, active_states, terminal_states, blocked_ticket_ids) do
     case dispatch_candidate_decision(issue, state, active_states, terminal_states, blocked_ticket_ids) do
-      :dispatch -> if(Slots.dispatch_slots_available?(issue, state), do: :dispatch, else: {:skip, :fleet_capacity})
+      :dispatch -> if(reason = Slots.dispatch_slots_decline(issue, state), do: {:skip, reason}, else: :dispatch)
       {:skip, _reason} = declined -> declined
     end
   end
