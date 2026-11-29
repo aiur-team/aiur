@@ -144,7 +144,7 @@ defmodule Aiur.Orchestrator.SlotsTest do
     end
 
     test "a staged replacement without a pid still occupies its slot" do
-      entry = running_entry(:working) |> Map.merge(%{pid: nil, redispatch_safety: nil, staged_at: DateTime.utc_now()})
+      entry = running_entry(:working) |> Map.merge(%{pid: nil, redispatch_safety: nil, staged_at: DateTime.utc_now(), lifecycle_fence: %{pending_item_ids: MapSet.new([1]), opened_at: DateTime.utc_now()}})
       state = %State{max_concurrent_agents: 1, running: %{"staged" => entry}}
 
       assert %{active: 1, occupied: 1, available: 0} = Slots.max_concurrent_agent_status(state)
@@ -152,7 +152,7 @@ defmodule Aiur.Orchestrator.SlotsTest do
     end
 
     test "a staged replacement that never starts within the bound releases its slot" do
-      entry = running_entry(:working) |> Map.merge(%{pid: nil, staged_at: DateTime.add(DateTime.utc_now(), -121, :second)})
+      entry = running_entry(:working) |> Map.merge(%{pid: nil, staged_at: DateTime.add(DateTime.utc_now(), -121, :second), lifecycle_fence: %{pending_item_ids: MapSet.new([1]), opened_at: DateTime.utc_now()}})
       state = %State{max_concurrent_agents: 1, running: %{"staged" => entry}}
 
       assert Slots.used_slots(state) == 0

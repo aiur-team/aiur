@@ -103,9 +103,13 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
 
   def live_active_running_count(_running), do: 0
 
-  @doc "Whether an active entry still owns a live worker process or provider session."
+  @doc "Whether an active entry occupies a slot: every one except a fence-held entry whose worker is gone."
   @spec live_active_running_entry?(term()) :: boolean()
-  def live_active_running_entry?(entry), do: active_running_entry?(entry) and live_worker?(entry)
+  def live_active_running_entry?(entry), do: active_running_entry?(entry) and not lost_fenced_entry?(entry)
+
+  # Only a fence-held entry whose worker is gone (lost in a restart) releases its slot (#8268);
+  # an exited pid keeps it until its DOWN is handled, so a slot is never handed out twice.
+  defp lost_fenced_entry?(entry), do: is_map(Map.get(entry, :lifecycle_fence)) and is_nil(Map.get(entry, :pid)) and not live_worker?(entry)
 
   @doc "Whether an entry has a live worker process or a turn in flight, whatever its status."
   @spec live_worker?(term()) :: boolean()

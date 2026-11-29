@@ -11,14 +11,14 @@ slots; operator-decision and provider usage-limit waits release their slots whil
 they wait. `aiur status` reports long-held paused reservations and raises an
 attention when one has lasted 30 minutes.
 
-Fleet occupancy counts entries with a live worker process or a turn in flight,
-plus paused entries whose pause reason reserves a slot. A stopped worker does
-not occupy capacity even when pending operator input is fenced. Status shows
-such a row as `waiting: undeliverable input (N items)`. A replacement worker that is
-being started keeps its slot for up to two minutes while it starts.
+Fleet occupancy counts active entries, plus paused entries whose pause reason
+reserves a slot. One exception: an entry whose worker was lost (for example in
+a restart) while operator input is fenced for it does not occupy capacity.
+Status shows such a row as `waiting: undeliverable input (N items)`.
 
-After two minutes such a fence is released with an attention, and the ticket is redispatched with that
-input queued first for the new session.
+After two minutes such a fence is released with an attention, and the ticket is
+redispatched with that input queued first for the new session. A replacement
+worker that is still starting keeps its slot for up to two minutes.
 
 Use `aiur set max-agents <n>` to adjust fleet capacity and
 `aiur --todo <ticket-id>` to queue a ticket. The retired board's routing preview,
