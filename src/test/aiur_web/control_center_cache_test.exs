@@ -43,11 +43,67 @@ defmodule AiurWeb.ControlCenterCacheTest do
       end)
 
     assert_receive {:cache_loader_started, loader_pid}, 500
-    send(loader_pid, :release_cache_loader)
-    expired_results = Task.await_many(expired_tasks)
-
-    assert Enum.uniq(expired_results) == [%{generation: 2}]
+    # The rebuild is still blocked, so every expired read gets the last built payload from one shared rebuild.
+    assert Enum.all?(Task.await_many(expired_tasks, 1_000), &match?(%{generation: 1, stale: true, stale_age_ms: age} when age > 60_000, &1))
     assert :counters.get(counter, 1) == 2
+    release_and_await(cache, loader_pid, :release_cache_loader)
+    assert ControlCenterCache.fetch(cache, :dashboard, 60_000, loader) == %{generation: 2}
+    assert :counters.get(counter, 1) == 2
+  end
+
+  test "an expired read returns the last payload, marked stale with its age, within 100 ms while its rebuild is blocked" do
+    now = :counters.new(1, [])
+    :counters.put(now, 1, 1_000)
+    cache = start_supervised!({ControlCenterCache, name: nil, clock: fn -> :counters.get(now, 1) end})
+    assert ControlCenterCache.fetch(cache, :now, 60_000, fn -> %{generation: 1} end) == %{generation: 1}
+    :counters.put(now, 1, 61_500)
+    parent = self()
+
+    blocked = fn ->
+      send(parent, {:rebuild_started, self()})
+
+      receive do
+        :release -> %{generation: 2}
+      end
+    end
+
+    started = System.monotonic_time(:millisecond)
+    assert ControlCenterCache.fetch(cache, :now, 60_000, blocked) == %{generation: 1, stale: true, stale_age_ms: 60_500}
+    assert System.monotonic_time(:millisecond) - started < 100
+    assert_receive {:rebuild_started, rebuild_pid}, 500
+    release_and_await(cache, rebuild_pid, :release)
+    assert ControlCenterCache.fetch(cache, :now, 60_000, blocked) == %{generation: 2}
+  end
+
+  test "a cold opt-in read returns a typed not_built within 100 ms while the first build is blocked" do
+    cache = start_supervised!({ControlCenterCache, name: nil})
+    parent = self()
+
+    blocked = fn ->
+      send(parent, {:build_started, self()})
+
+      receive do
+        :release -> %{generation: 1}
+      end
+    end
+
+    started = System.monotonic_time(:millisecond)
+    assert ControlCenterCache.fetch(cache, :now, 60_000, blocked, cold: :not_built) == %{stale: true, error: {:cache_unavailable, :not_built}}
+    assert System.monotonic_time(:millisecond) - started < 100
+    assert_receive {:build_started, build_pid}, 500
+    # A caller that did not opt in still waits for the shared build.
+    waiting = Task.async(fn -> ControlCenterCache.fetch(cache, :now, 60_000, blocked) end)
+    refute Task.yield(waiting, 150)
+    send(build_pid, :release)
+    assert Task.await(waiting) == %{generation: 1}
+  end
+
+  # A task sends its result before it exits, so after :DOWN a sync call means the cache has stored it.
+  defp release_and_await(cache, loader_pid, release) do
+    ref = Process.monitor(loader_pid)
+    send(loader_pid, release)
+    assert_receive {:DOWN, ^ref, :process, _pid, _reason}, 1_000
+    :sys.get_state(cache)
   end
 
   test "an unobserved fleet view is startup-pending only until the deadline" do
