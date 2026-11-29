@@ -190,6 +190,7 @@ After each check, inspect its durable follow-up with `aiur findings`.
 | Completed BEAM crash dump | An unexpected daemon exit raises a `system.beam.crash_dump` needs-attention alert carrying the bounded dump slogan. |
 | Disk pressure watchdog | Every minute Aiur checks the filesystems that hold `workspace.root`, the run-log root and `~/.aiur`. Above `monitoring.disk_alert_percent` used (default 90%), it raises `system.disk.pressure` once. The alert names the filesystem, its use, its free space and the largest workspace directories. At `monitoring.disk_stop_dispatch_percent` (default 97%), or below `monitoring.disk_stop_dispatch_free_gb` free (default 10 GiB), it stops new dispatch until usage is 2 points under the line, and `aiur status` shows the reason and the sample's age. `system.disk.pressure.resolved` clears the alert. If the check fails or times out, the `DISK` line shows `unknown`; if the watchdog stops sampling, it shows `stale`, never an old percentage. |
 | Daemon memory watchdog | Daemon memory (resident or BEAM total) above `monitoring.daemon_memory_alert_fraction` of host memory (default half) raises `system.daemon.memory_high` once and logs the five largest processes and ETS tables, plus any process too busy to answer. Any one process whose heap passes 4 GiB is killed, and the daemon log records its pid and stack trace. The kernel OOM killer leaves no crash dump, so these log lines are the evidence. |
+| Usage compaction retire | Usage compaction folds old raw usage into blocks, then retires the raw records. If the retire fails, the daemon log records `aiur_usage_compaction phase=retire_retry` with the error, and compaction retries it every cycle. After three failures in a row it raises `system.usage_compaction.retire_failed`; until a retire succeeds the usage store keeps growing. `system.usage_compaction.retire_failed.resolved` clears the alert. |
 | Full disk | A daemon state file or run-log write that fails with "No space left on device" raises one `system.disk.pressure` needs-attention alert naming the path. The daemon keeps running and drops the failed writes; the next successful write ends the episode, and a new episode alerts again after ten minutes. |
 | Project tree | A project in `projects:` whose tree fails to start or crash-loops raises `system.project.boot_failed` (repo and reason, never the config path); `.resolved` follows when `aiur gateway reload` starts it. |
 
@@ -210,10 +211,16 @@ state directory. The notice describes a past interval and opens no attention.
 This is retrospective reporting, not live monitoring. It appears at the next
 Executor startup. Use an external service monitor for immediate outage alerts.
 
-Background runs write the daemon dump beneath the durable run-log root by
-default. Operators may override its location with `ERL_CRASH_DUMP` and bound
-the write with `ERL_CRASH_DUMP_SECONDS`; Aiur removes both variables from agent
-and build children so only the daemon owns that evidence.
+Runs write the daemon dump beneath the run-log root by default. Operators may
+override its location with `ERL_CRASH_DUMP` and bound the write with
+`ERL_CRASH_DUMP_SECONDS`; Aiur creates the target directory and checks that the
+dump path is writable before launch. Both variables are removed from agent and
+build children so only the daemon owns that evidence.
+
+A native crash such as a segmentation fault cannot write an Erlang crash dump.
+Aiur raises the daemon's soft core-file limit to its inherited hard limit
+before starting the BEAM; whether the OS retains a core still depends on its
+`core_pattern` and systemd-coredump policy.
 
 ## Usage and account meters
 

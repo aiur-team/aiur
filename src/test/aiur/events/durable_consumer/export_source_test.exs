@@ -49,8 +49,8 @@ defmodule Aiur.Events.DurableConsumer.ExportSourceTest do
       name: nil,
       identity: fn -> {:ok, "export-source-test"} end,
       subscribe: fn _ -> :ok end,
-      on_appended: fn head, epoch ->
-        if Agent.get(notifications, & &1), do: Phoenix.PubSub.broadcast(Aiur.PubSub, "events:export", {:export_appended, head, epoch})
+      on_appended: fn head, epoch, record ->
+        if Agent.get(notifications, & &1), do: Phoenix.PubSub.broadcast(Aiur.PubSub, "events:export", {:export_appended, head, epoch, record})
       end
     ]
 

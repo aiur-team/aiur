@@ -193,6 +193,7 @@ defmodule Aiur.Env.Schema do
 
     # --- Provider API keys ---
     {"DEEPSEEK_API_KEY", type: :secret, group: :provider_keys, purpose: "DeepSeek backend key; used when a backend config names this env var.", fetch: "platform.deepseek.com -> API Keys"},
+    {"FAL_KEY", type: :secret, group: :provider_keys, purpose: "fal.ai read-only billing key with `billing:usage:read` permission."},
     {"MOONSHOT_API_KEY", type: :secret, group: :provider_keys, purpose: "Moonshot backend key; used when a backend config names this env var."},
     {"OPENROUTER_API_KEY", type: :secret, group: :provider_keys, purpose: "OpenRouter backend key; used when a backend config names this env var.", fetch: "openrouter.ai -> Keys -> Create key"},
     {"OPENROUTER_MANAGEMENT_KEY", type: :secret, group: :provider_keys, purpose: "OpenRouter usage-management key; used when a backend config names this env var."},
@@ -210,6 +211,7 @@ defmodule Aiur.Env.Schema do
     {"CODEX_HOME", type: :path, group: :runtime, purpose: "Persistent Codex credential directory; hosted Aiur sets this under AIUR_BG_STATE_DIR."},
     {"AIUR_CONTAINER", type: :string, validate: false, example: false, group: :runtime, purpose: "Container-mode marker set by the launcher."},
     {"AIUR_STATE_PERSISTENT", type: :boolean, group: :runtime, purpose: "Declare that the hosted state directory survives daemon restarts; otherwise env-only mode requires AIUR_SECRET_KEY_BASE."},
+    {"AIUR_GAS_BUDGET_USD", type: :string, group: :runtime, purpose: "Optional USD budget shown alongside recorded paid API spend."},
     {"AIUR_LOGS_ROOT", type: :path, group: :runtime, purpose: "Directory for daemon logs."},
     {"AIUR_TMUX_SESSION", type: :string, group: :runtime, purpose: "tmux session name the launcher uses."},
     {"AIUR_TMUX_SOCKET", type: :string, group: :runtime, purpose: "tmux socket name the launcher uses."},

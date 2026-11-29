@@ -221,7 +221,7 @@ defmodule Aiur.GitHub.Labels do
   @spec describe(String.t()) :: String.t()
   def describe("flake"), do: "known intermittent test failure"
   def describe("complexity:" <> n), do: "story-point complexity #{n}"
-  def describe("priority:" <> n), do: "build priority #{n} (1 is highest)"
+  def describe("priority:" <> n), do: "build priority #{n} (0 is highest)"
   def describe("gateway:" <> slug), do: "Owned by gateway #{slug}: mirrors the ownership ref, which is authoritative"
   def describe("model:remote"), do: "Supports claude remote-control"
 

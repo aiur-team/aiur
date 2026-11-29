@@ -81,6 +81,7 @@ defmodule Aiur.GitHub.Access do
 
   defdelegate identity_key(credential), to: Aiur.GitHub.Credential
   defdelegate token_type(token), to: Aiur.GitHub.Credential
+  defdelegate credential_headroom(opts \\ []), to: Aiur.GitHub.CredentialSelector, as: :headroom
   defdelegate credential_pool(opts \\ []), to: Aiur.GitHub.CredentialUsage, as: :pool
   defdelegate credential_usage(opts \\ []), to: Aiur.GitHub.CredentialUsage, as: :rows
   defdelegate end_cycle(), to: Aiur.GitHub.CycleFetchCache
@@ -127,6 +128,7 @@ defmodule Aiur.GitHub.Access do
   defdelegate carry(origin, fun), to: Aiur.GitHub.RequestOrigin
   defdelegate view_originated?(), to: Aiur.GitHub.RequestOrigin
   defdelegate subscribe_repo(type, full_name), to: Aiur.GitHub.ResourceEvents, as: :subscribe
+  @type freshness :: Aiur.GitHub.ResourceFetch.freshness()
   defdelegate resource_decision(), to: Aiur.GitHub.ResourceFetch, as: :decision
   defdelegate resource_need(key, fetcher, opts), to: Aiur.GitHub.ResourceFetch, as: :need
   defdelegate clear(resource_type, owner, repo), to: Aiur.GitHub.ResourceStore

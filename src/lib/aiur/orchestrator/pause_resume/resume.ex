@@ -158,9 +158,9 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
     end
   end
 
-  # A `pid: nil` entry is staged: a replacement worker is being admitted
-  # (for example a rate-limit fallback redispatch), so it has not started yet
-  # rather than stopped.
+  # A `:working` entry with `pid: nil` has not started: either a staged
+  # replacement (marked by `:staged_at`; see `RunningEntries.live_worker?/1`)
+  # or a worker lost in a restart, which LifecycleFenceExpiry retires.
   defp worker_liveness(running_entry) do
     case get_in(running_entry, [:control, :status]) || :working do
       :working -> working_worker_liveness(Map.get(running_entry, :pid))
@@ -200,10 +200,10 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
   @doc false
   @spec reactivate_issue(State.t(), map()) :: {{:ok, :reactivated} | {:error, term()}, State.t()}
   def reactivate_issue(%State{} = state, running_entry) do
-    if Slots.active_slots(state) >= Slots.max_concurrent_agent_limit(state) do
-      {{:error, :max_concurrent_agents_reached}, state}
-    else
+    if Slots.manual_active_slot_available?(state) do
       do_reactivate(state, running_entry)
+    else
+      {{:error, :max_concurrent_agents_reached}, state}
     end
   end
 

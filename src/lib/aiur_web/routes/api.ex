@@ -38,6 +38,10 @@ defmodule AiurWeb.Routes.Api do
         match(:*, "/api/v1/pane/hide", AiurWeb.ObservabilityApiController, :method_not_allowed)
         post("/api/v1/:issue_identifier/claude-hook", AiurWeb.ObservabilityApiController, :claude_hook)
         match(:*, "/api/v1/:issue_identifier/claude-hook", AiurWeb.ObservabilityApiController, :method_not_allowed)
+        post("/api/v1/operator/notify", AiurWeb.OperatorNotifyApiController, :create)
+        post("/api/v1/agent-conversations", AiurWeb.AgentConversationsApiController, :create)
+        match(:*, "/api/v1/agent-conversations", AiurWeb.AgentConversationsApiController, :method_not_allowed)
+        match(:*, "/api/v1/operator/notify", AiurWeb.OperatorNotifyApiController, :method_not_allowed)
       end
     end
   end
@@ -47,6 +51,8 @@ defmodule AiurWeb.Routes.Api do
       scope "/" do
         pipe_through(:client_token_read)
 
+        get("/api/v1/models", AiurWeb.ModelsApiController, :index)
+        match(:*, "/api/v1/models", AiurWeb.ModelsApiController, :method_not_allowed)
         get("/api/v1/events", AiurWeb.EventsController, :index)
         get("/api/v1/events/catalog", AiurWeb.EventsController, :catalog)
         match(:*, "/api/v1/events", AiurWeb.EventsController, :method_not_allowed)
@@ -56,8 +62,14 @@ defmodule AiurWeb.Routes.Api do
         get("/api/v1/:issue_identifier/listen-mode", AiurWeb.ListenModeController, :show)
         match(:*, "/api/v1/:issue_identifier/listen-mode", AiurWeb.ListenModeController, :method_not_allowed)
         get("/api/v1/state", AiurWeb.ObservabilityApiController, :state)
+        get("/api/v1/:issue_identifier/thread", AiurWeb.ConversationApiController, :worker_thread)
+        get("/api/v1/:issue_identifier/thread/messages", AiurWeb.ConversationApiController, :thread)
+        match(:*, "/api/v1/:issue_identifier/thread/messages", AiurWeb.ConversationApiController, :method_not_allowed_or_not_found)
+        match(:*, "/api/v1/:issue_identifier/thread", AiurWeb.ConversationApiController, :method_not_allowed_or_not_found)
         get("/api/v1/:issue_identifier/events", AiurWeb.ObservabilityApiController, :events)
         match(:*, "/api/v1/:issue_identifier/events", AiurWeb.ObservabilityApiController, :method_not_allowed)
+        get("/api/v1/:issue_identifier/messages/:request_id", AiurWeb.ObservabilityApiController, :message_receipt)
+        match(:*, "/api/v1/:issue_identifier/messages/:request_id", AiurWeb.ObservabilityApiController, :method_not_allowed)
         get("/api/v1/:issue_identifier", AiurWeb.ObservabilityApiController, :issue)
         match(:*, "/", AiurWeb.ObservabilityApiController, :method_not_allowed)
         match(:*, "/api/v1/state", AiurWeb.ObservabilityApiController, :method_not_allowed)

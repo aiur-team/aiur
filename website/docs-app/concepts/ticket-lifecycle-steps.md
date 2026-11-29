@@ -45,7 +45,10 @@ An open, unblocked ticket needs an **explicit** state label to be dispatchable.
   The provenance fetch starts with `per_page=50` pages and retries at
   `per_page=20` when a page exceeds the response cap. Events are pruned to the
   fields used for provenance before being held, dropping embedded source issue
-  bodies. If even the smallest page is too large the ticket is **deferred**
+  bodies. When every page size is too large, or the timeline runs past 400
+  events (long comment threads do both), Aiur reads the same label events from
+  the issue events endpoint, which carries no comments. If that is too large as
+  well, the ticket is **deferred**
   (never revoked), the log line carries
   `cause=transport_limit`, and the alert is
   `github.dispatch_authorization.timeline_unreadable` — an Aiur limit to raise,
@@ -198,7 +201,7 @@ Everything else — `human_required`, `irreversible`, `partially_reversible`, an
 
 Classification is consequence-based and defaults delegable: a request that omits `authority`/`reversibility` becomes `supervisor_allowed` + `reversible` (`src/lib/aiur/decision_validation.ex`), so reversible engineering calls stay inside the Executor floor.
 
-Known Command types carry an explicit policy in `src/lib/aiur/decision_command_type.ex` (re-review `kind: "rework_review"` → `supervisor_preferred`; sequencing `kind: "sequencing"` → `supervisor_allowed`; pre-OCC `legacy_attention` stays `human_required`).
+Known Command types carry an explicit policy in `src/lib/aiur/decision_command_type.ex` (re-review `kind: "rework_review"` → `supervisor_preferred`; sequencing `kind: "sequencing"` → `supervisor_allowed`). Legacy attention origin does not override consequence-based authority defaults.
 
 An irreversible, spend, publication, product, or security Command must declare `authority: human_required` and a `context.authority_basis` of `product`, `spend`, `external_publication`, or `security`; a missing or unknown basis is rejected. An Executor may reclassify an open decision without that basis or legacy attention, recording a reason.
 
@@ -277,7 +280,7 @@ For a decided Command, the Executor may moot only an answer that an Executor rec
 
 The agent opens a `Closes #<issue>` **draft** PR. PRs run fast CI until approved. `ci:full`, a configured full-CI label, or an approved PR matching `full_ci_paths` selects the full suite. The merge queue always runs it. After self-review, the agent marks work ready; `agent:ci-wait` releases the turn and dispatch slot. Main has no `ci` push run.
 
-Aiur refuses `ci-wait` and `human-review` hand-offs for drafts; pending drafts already in human review stay there instead of moving to CI wait.
+Aiur refuses `ci-wait` and `human-review` hand-offs for drafts; pending drafts already in human review stay there instead of moving to CI wait. When a run with a draft PR exhausts its retries, the ticket goes back to `rework`, not to CI wait.
 
 Aiur requires successful checks on the current head before returning the agent for `agent:human-review`. Draft, missing or skipped checks remain pending.
 
@@ -437,6 +440,9 @@ The agent never self-merges.
   until the answer path (option or custom response) releases it.
 - **`agent:rework` with no open PR.** A verdict with no work to reject; the
   rework gate refuses it.
+- **No open PR because it already merged.** A merged PR on the ticket's branch,
+  or one whose body says `Closes #N` or `Part of #N`, sends a stalled
+  `agent:ci-wait` or no-op ticket to `agent:human-review` to verify and close.
 - **A draft PR left behind.** An approved, green draft never auto-merges — the
   agent must mark it ready for review before handing off.
 - **A local GitHub budget hold that never clears.** Hold retries never use up

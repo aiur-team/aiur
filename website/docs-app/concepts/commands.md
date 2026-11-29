@@ -49,10 +49,9 @@ while the worker keeps working; it must not trigger a self-pause. Bare coordinat
 pauses and explicit operator-decision pauses (including legacy attentions) remain
 valid.
 
-Open blocking Commands count toward `waiting_for_human`. Expired unanswered
-blockers remain visible and answerable, but stop gating dispatch. A matching
-re-raise moots the stale record before opening its replacement. The Executor
-can also moot or dismiss a blocker whose ticket is closed or question is moot.
+Open blocking Commands count toward `waiting_for_human`. Expired unanswered blockers stay visible and answerable, and stop gating dispatch. A matching re-raise moots the stale record before opening its replacement. The Executor can moot or dismiss a blocker when its ticket closes or its question becomes moot.
+
+Aiur compares wording, context, and options to link eligible creator questions to an open Command on the same ticket or an answer from the last seven days. Answers on other tickets require shared context and a non-blocking request. Sensitive, irreversible, and native prompts retain their own answer paths.
 
 Agents classify the action, not the subsystem around it. Routine,
 reversible operational choices should use `supervisor_allowed`.
@@ -71,12 +70,9 @@ omits `authority`/`reversibility` is treated as `supervisor_allowed` +
 `reversible`, so reversible engineering calls reach the Executor instead of
 parking an agent until an operator appears.
 
-Known Command types carry an explicit policy
-(`src/lib/aiur/decision_command_type.ex`): a **re-review request**
-(`kind: "rework_review"`) classifies `supervisor_preferred` + `reversible`, a
-**PR/ticket sequencing** question (`kind: "sequencing"`) classifies
-`supervisor_allowed` + `reversible`, and pre-OCC `legacy_attention` projections
-stay `human_required`.
+Known Command types explicitly classify re-review as
+`supervisor_preferred` + `reversible` and sequencing as `supervisor_allowed` +
+`reversible`. Attention origin does not change engineering defaults.
 
 Because omission defaults to the Executor floor, a Command that is genuinely
 irreversible, involves spend or external publication, or changes product

@@ -80,7 +80,9 @@ defmodule Aiur.Orchestrator.State.Owners do
     observed_error_alerts: :dispatch,
     observed_error_alert_causes: :dispatch,
     active_attention_topics: :dispatch,
+    paused_reservations_alert_active?: :dispatch,
     dispatch_selection_hold: :dispatch,
+    dispatch_selections: :dispatch,
     running: :lifecycle,
     claimed: :lifecycle,
     completed: :lifecycle,
@@ -141,10 +143,12 @@ defmodule Aiur.Orchestrator.State.Owners do
       Aiur.Orchestrator.DispatchOutcome,
       Aiur.Orchestrator.DispatchPolicy,
       Aiur.Orchestrator.PressureAdmission,
+      Aiur.Orchestrator.ResourceEnvelope,
       Aiur.Orchestrator.LoadEnvelope,
       Aiur.Orchestrator.EnvelopeResume,
       Aiur.Orchestrator.CapacityBinding,
       Aiur.Orchestrator.Slots,
+      Aiur.Orchestrator.PausedReservationAttention,
       Aiur.Orchestrator.FeatureSupply
     ],
     lifecycle: [

@@ -2,7 +2,7 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
   @moduledoc false
 
   alias Aiur.{AlertFeed, Config, Issue, Signal}
-  alias Aiur.Orchestrator.{LifecycleFence, State, TicketTransition}
+  alias Aiur.Orchestrator.{LifecycleFence, MergedPullRequestFinder, State, TicketTransition, TrackerTasks}
   require Logger
 
   @spec reconcile(State.t(), Issue.t(), map(), boolean(), keyword()) :: State.t()
@@ -12,7 +12,8 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
     if is_binary(target) do
       state = ensure_seeded(state, opts)
 
-      if Map.get(result, :pending_reason) == :draft_pull_request and in_ci_wait? do
+      # #8102: a ci-wait ticket with no open PR waits for CI that never comes; recover it like a stuck draft.
+      if Map.get(result, :pending_reason) in [:draft_pull_request, :open_pr_not_yet_visible] and in_ci_wait? do
         observe(state, issue, result, target, opts)
       else
         clear(state, target, opts)
@@ -46,9 +47,87 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
     cond do
       held?(state, issue) -> put_since(state, Map.put(since_map(state), target, now_ms))
       live_worker?(state, issue) -> put_since(state, Map.put(since_map(state), target, now_ms))
-      now_ms - since >= timeout_ms and not MapSet.member?(recovered(state), target) -> recover(state, issue, result, target, opts)
-      now_ms - since >= Keyword.get(opts, :ci_wait_rewake_minutes, Config.ci_wait_rewake_minutes()) * 60_000 and not recovery_alerted? -> emit(state, issue, result, target, opts)
+      MapSet.member?(recovered(state), target) -> state
+      now_ms - since >= timeout_ms -> unless_merged(state, issue, result, target, opts, &recover/5)
+      now_ms - since >= Keyword.get(opts, :ci_wait_rewake_minutes, Config.ci_wait_rewake_minutes()) * 60_000 and not recovery_alerted? -> unless_merged(state, issue, result, target, opts, &emit/5)
       true -> state
+    end
+  end
+
+  # #8255: a ci-wait ticket whose PR already merged needs a person to verify and close it, not "No open PR".
+  # The lookup is network I/O, so it runs in a tracker task, once per stall episode.
+  defp unless_merged(state, issue, result, target, opts, action) do
+    case no_pr?(result) && Map.fetch(merged(state), target) do
+      {:ok, number} when is_integer(number) ->
+        hand_off_merged(state, issue, target, number, opts)
+
+      :error ->
+        now_ms = Keyword.get(opts, :ci_wait_draft_now_ms, System.monotonic_time(:millisecond))
+
+        if retry_after(state, target) > now_ms do
+          state
+        else
+          look_up_merged(state, issue, result, target, opts, action, now_ms)
+        end
+
+      _open_draft_or_none ->
+        action.(state, issue, result, target, opts)
+    end
+  end
+
+  defp look_up_merged(state, issue, result, target, opts, action, now_ms) do
+    key = {:ci_wait_merged_pr, target}
+
+    if TrackerTasks.running?(state, key) do
+      state
+    else
+      fetch = fn -> MergedPullRequestFinder.find(issue.identifier, issue.pr_head_ref || issue.branch_name, opts) end
+      TrackerTasks.run(state, key, fetch, &apply_merged(&1, &2, issue, result, target, opts, action, now_ms))
+    end
+  end
+
+  defp apply_merged(state, found, issue, result, target, opts, action, now_ms) do
+    # The episode ended while the lookup ran.
+    if not Map.has_key?(since_map(state), target) or MapSet.member?(recovered(state), target) do
+      state
+    else
+      case found do
+        {:ok, %{"number" => number}} when is_integer(number) ->
+          state |> clear_merged_failure(target) |> put_merged(target, number) |> hand_off_merged(issue, target, number, opts)
+
+        {:ok, nil} ->
+          state |> clear_merged_failure(target) |> put_merged(target, :none) |> action.(issue, result, target, opts)
+
+        _unknown ->
+          retry_failed_lookup(state, issue, result, target, opts, action, now_ms)
+      end
+    end
+  end
+
+  defp retry_failed_lookup(state, issue, result, target, opts, action, now_ms) do
+    {failures, retry_delay} = next_merge_retry(state, target, opts)
+    state = put_merge_failure(state, target, %{failures: failures, retry_at_ms: now_ms + retry_delay})
+
+    if failures >= 3, do: action.(state, issue, result, target, opts), else: state
+  end
+
+  defp hand_off_merged(state, issue, target, number, opts) do
+    issue_id = issue.id || issue.identifier
+    comment = Keyword.get(opts, :draft_stall_comment, fn id, body -> TicketTransition.write_comment(id, body, writer: :ci_lifecycle, tracker: Keyword.get(opts, :tracker, Aiur.Tracker)) end)
+    transition = Keyword.get(opts, :merged_pr_transition, fn current, ticket -> transition_to(current, ticket, "human-review", opts) end)
+
+    with :ok <- if(MapSet.member?(commented(state), target), do: :ok, else: comment.(issue_id, "PR ##{number} merged; verify and close")),
+         state = put_commented(state, MapSet.put(commented(state), target)),
+         {:ok, state} <- transition.(state, issue) do
+      put_recovered(state, MapSet.put(recovered(state), target))
+    else
+      {:error, reason, kept} ->
+        Logger.warning("Merged-PR CI-wait handoff failed: ticket=#{target} pr=##{number} reason=#{inspect(reason)}")
+        kept
+
+      other ->
+        Logger.warning("Merged-PR CI-wait handoff failed: ticket=#{target} pr=##{number} result=#{inspect(other)}")
+        state
     end
   end
 
@@ -70,10 +149,10 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
   defp running_entry(state, issue), do: Map.get(state.running, issue.id || issue.identifier)
 
   defp recover(state, issue, result, target, opts) do
-    message = "PR is still a draft; finish and mark ready"
+    message = if no_pr?(result), do: "No open PR; commit, push and open the PR", else: "PR is still a draft; finish and mark ready"
     issue_id = issue.id || issue.identifier
     comment = Keyword.get(opts, :draft_stall_comment, fn id, body -> TicketTransition.write_comment(id, body, writer: :ci_lifecycle, tracker: Keyword.get(opts, :tracker, Aiur.Tracker)) end)
-    transition = Keyword.get(opts, :draft_stall_transition, fn current, ticket -> transition_to_rework(current, ticket, opts) end)
+    transition = Keyword.get(opts, :draft_stall_transition, fn current, ticket -> transition_to(current, ticket, "rework", opts) end)
 
     if MapSet.member?(commented(state), target) do
       continue_recovery(state, issue, result, target, opts, transition)
@@ -115,7 +194,7 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
     previous_state
   end
 
-  defp transition_to_rework(state, issue, opts) do
+  defp transition_to(state, issue, ticket_state, opts) do
     if LifecycleFence.handoff_blocked?(state, issue) do
       {:error, :lifecycle_fence, state}
     else
@@ -126,7 +205,7 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
           tracker: Keyword.get(opts, :tracker, Aiur.Tracker)
         )
 
-      case TicketTransition.write_state(to_string(issue.id || issue.identifier), "rework", opts) do
+      case TicketTransition.write_state(to_string(issue.id || issue.identifier), ticket_state, opts) do
         :ok -> {:ok, state}
         {:error, reason} -> {:error, reason, state}
       end
@@ -138,7 +217,11 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
 
   defp emit(state, issue, result, target, opts) do
     topic = "ticket.#{target}.pr.draft_ci_wait"
-    message = "Ticket #{target} PR ##{Map.get(result, :pr_number) || "unknown"} is still a draft; finish and mark ready"
+
+    message =
+      if no_pr?(result),
+        do: "Ticket #{target} is in ci-wait with no open PR; commit, push and open the PR",
+        else: "Ticket #{target} PR ##{Map.get(result, :pr_number) || "unknown"} is still a draft; finish and mark ready"
 
     case alert_emitter(opts).(topic, issue: issue, central: true, message: message, reason: message, needs_attention: true) do
       :ok -> put_alerts(state, MapSet.put(alerts(state), target))
@@ -146,10 +229,14 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
     end
   end
 
+  defp no_pr?(result), do: Map.get(result, :pending_reason) == :open_pr_not_yet_visible
+
   defp clear(state, target, opts) do
     state = put_since(state, Map.delete(since_map(state), target))
     state = put_recovered(state, MapSet.delete(recovered(state), target))
     state = put_commented(state, MapSet.delete(commented(state), target))
+    state = clear_merged_failure(state, target)
+    state = if Map.has_key?(merged(state), target), do: %{state | ci_lifecycle: Map.put(state.ci_lifecycle, :ci_wait_draft_merged, Map.delete(merged(state), target))}, else: state
 
     if MapSet.member?(alerts(state), target) do
       topic = "ticket.#{target}.pr.draft_ci_wait.resolved"
@@ -210,6 +297,27 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
   defp put_recovered(state, targets), do: %{state | ci_lifecycle: Map.put(state.ci_lifecycle, :ci_wait_draft_recovered, targets)}
   defp commented(state), do: Map.get(state.ci_lifecycle, :ci_wait_draft_comments, MapSet.new())
   defp put_commented(state, targets), do: %{state | ci_lifecycle: Map.put(state.ci_lifecycle, :ci_wait_draft_comments, targets)}
+  defp merged(state), do: Map.get(state.ci_lifecycle, :ci_wait_draft_merged, %{})
+  defp put_merged(state, target, found), do: %{state | ci_lifecycle: Map.put(state.ci_lifecycle, :ci_wait_draft_merged, Map.put(merged(state), target, found))}
+  defp merge_failures(state), do: Map.get(state.ci_lifecycle, :ci_wait_draft_merged_failures, %{})
+  defp retry_after(state, target), do: get_in(merge_failures(state), [target, :retry_at_ms]) || 0
+
+  defp next_merge_retry(state, target, opts) do
+    failures = (get_in(merge_failures(state), [target, :failures]) || 0) + 1
+    rewake_ms = Keyword.get(opts, :ci_wait_rewake_minutes, Config.ci_wait_rewake_minutes()) * 60_000
+    {failures, min(60_000 * trunc(:math.pow(2, failures - 1)), rewake_ms)}
+  end
+
+  defp put_merge_failure(state, target, failure), do: %{state | ci_lifecycle: Map.put(state.ci_lifecycle, :ci_wait_draft_merged_failures, Map.put(merge_failures(state), target, failure))}
+
+  # Leave state untouched when nothing failed, so pending CI stays idempotent.
+  defp clear_merged_failure(state, target) do
+    case merge_failures(state) do
+      %{^target => _} = failures -> %{state | ci_lifecycle: Map.put(state.ci_lifecycle, :ci_wait_draft_merged_failures, Map.delete(failures, target))}
+      _ -> state
+    end
+  end
+
   defp pending_alerts(state), do: Map.get(state.ci_lifecycle, :ci_wait_draft_pending_alerts, %{})
   defp put_pending_alert(state, target, nil), do: %{state | ci_lifecycle: Map.update(state.ci_lifecycle, :ci_wait_draft_pending_alerts, %{}, &Map.delete(&1, target))}
   defp put_pending_alert(state, target, pending), do: %{state | ci_lifecycle: Map.update(state.ci_lifecycle, :ci_wait_draft_pending_alerts, %{target => pending}, &Map.put(&1, target, pending))}

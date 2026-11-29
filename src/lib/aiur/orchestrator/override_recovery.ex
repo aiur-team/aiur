@@ -31,10 +31,20 @@ defmodule Aiur.Orchestrator.OverrideRecovery do
   @spec capacity?(term()) :: boolean()
   def capacity?(:max_concurrent_agents_reached), do: true
   def capacity?(:no_worker_capacity), do: true
+  def capacity?(:machine_capacity_reached), do: true
   def capacity?({:state_concurrency_limit_reached, _}), do: true
   def capacity?({:max_concurrent_agents_reached, _}), do: true
   def capacity?({:redispatch_deferred, reason}), do: capacity?(reason)
   def capacity?(_), do: false
+
+  @doc """
+  `aiur rework` must record its reason even when no slot is free: the input
+  stays queued on the parked entry, and the turn that reads it starts when the
+  reconciler finds a slot (Open-Games #468, #475).
+  """
+  @spec queue_when_full?(map(), term()) :: boolean()
+  def queue_when_full?(%{queue_when_full: true}, reason), do: capacity?(reason)
+  def queue_when_full?(_request, _reason), do: false
 
   @spec admission_hold(term()) :: :capacity | :claim_pending | nil
   def admission_hold(:already_claimed), do: :claim_pending

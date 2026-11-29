@@ -24,12 +24,22 @@ defmodule AiurWeb.Build.IndexSource do
 
       snapshot =
         Map.merge(data, %{
-          usage: step(:usage, fn -> usage.read(Keyword.get(opts, :financial, :locked), opts) end),
+          usage: step(:usage, fn -> read_usage(usage, opts) end),
           daemon: data.daemon || step(:daemon, fn -> freshness.read_daemon(opts) end),
           writable: EndpointConfig.get(:dashboard_writable) == true
         })
 
       {:ok, snapshot}
+    end
+  end
+
+  # A slow usage read must not cost the whole snapshot its 5 s cap (#8247); the usage tick refills it.
+  defp read_usage(usage, opts) do
+    task = Task.async(fn -> usage.read(Keyword.get(opts, :financial, :locked), opts) end)
+
+    case Task.yield(task, Keyword.get(opts, :usage_timeout, 1_500)) || Task.shutdown(task, :brutal_kill) do
+      {:ok, block} -> block
+      _timeout -> %{state: "unavailable", observed_at: nil, reason: "usage_read_timeout"}
     end
   end
 

@@ -6,6 +6,7 @@ defmodule Aiur.OrchestratorStatusCliStatusTest do
   import ExUnit.CaptureIO
 
   alias Aiur.Accounts.UsageReadings
+  alias Aiur.Executor.Session
   alias Aiur.ExecutorWakeInbox
 
   alias Aiur.Orchestrator.ControlCLI.TestFixture
@@ -17,6 +18,25 @@ defmodule Aiur.OrchestratorStatusCliStatusTest do
   end
 
   alias Aiur.Orchestrator.StatusCLI, as: AgentControlCLI
+
+  test "status includes held paused reservations in its report" do
+    snapshot = %{
+      statuses: [],
+      paused_reservations: %{
+        count: 1,
+        oldest_age_seconds: 600,
+        oldest_dated_age_seconds: 600,
+        unknown_age_count: 0
+      }
+    }
+
+    output =
+      capture_io(fn ->
+        AgentControlCLI.status(fleet_view: {:ok, snapshot, %{status: :current, reason: nil, age_seconds: 0}})
+      end)
+
+    assert output =~ "PAUSED RESERVATIONS 1 oldest_age=600s"
+  end
 
   test "status prints the instance roster section when the lease store is configured" do
     previous_url = Application.get_env(:aiur, :lease_database_url)
@@ -192,6 +212,14 @@ defmodule Aiur.OrchestratorStatusCliStatusTest do
 
     assert output =~ "WAKES unavailable (cursor and pending count could not be read)"
     refute output =~ "WAKES CURSOR 0 PENDING 0"
+  end
+
+  test "status prints the exact Executor attachment hint when no session is attached" do
+    start_supervised!({Session, instance_key: "status-detached"})
+    output = capture_io(fn -> AgentControlCLI.status() end)
+
+    assert "EXECUTOR not attached (aiur executor-attach --harness claude|codex)" in String.split(output, "\n")
+    assert output =~ "__AIUR_CONTROL_EXIT__:0"
   end
 
   test "a stalled status snapshot names the active global pause and its start" do

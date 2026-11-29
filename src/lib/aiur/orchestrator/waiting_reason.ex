@@ -7,7 +7,8 @@ defmodule Aiur.Orchestrator.WaitingReason do
 
   alias Aiur.BuildQueue.Hints
   alias Aiur.Issue
-  alias Aiur.Orchestrator.{CiLifecycle, DispatchPolicy, QueueSetSlots}
+  alias Aiur.Orchestrator.{CiLifecycle, DispatchPolicy, QueueSetSlots, State}
+  alias Aiur.Orchestrator.WaitingReason.Owners
   alias Aiur.Workspace.Ownership.Retention
 
   @type t ::
@@ -22,6 +23,7 @@ defmodule Aiur.Orchestrator.WaitingReason do
           | :run_paused
           | :awaiting_dispatch
           | :paused_operator
+          | :parked
           | :paused_transient
           | :provider_limited
           | :latched_lifetime
@@ -35,37 +37,10 @@ defmodule Aiur.Orchestrator.WaitingReason do
           | :workspace_ownership_waiting
           | :active
 
-  # JSON-safe names identify the part that can clear the wait.
-  @owners %{
-    waiting_for_human: "Executor",
-    waiting_for_supervisor: "Executor",
-    waiting_for_dependency: "DispatchPolicy",
-    queue_set_order: "DispatchPolicy",
-    optimistic_share: "DispatchPolicy",
-    waiting_for_ci: "CiLifecycle",
-    waiting_for_review: "Executor",
-    paused: "PauseResume",
-    run_paused: "PauseResume",
-    awaiting_dispatch: "Dispatcher",
-    paused_operator: "PauseResume",
-    paused_transient: "AutoResume",
-    provider_limited: "RateLimitFallback",
-    latched_lifetime: "Dispatcher",
-    tracker_unavailable: "Dispatcher",
-    backing_off: "RetryEngine",
-    unresponsive: "RuntimeWatchdog",
-    claim_released: "AutoResume",
-    orphaned_claim: "StartupClaimReconciler",
-    stale_claim: "Reconciler",
-    workspace_ownership_waiting: "Workspace.Ownership",
-    workspace_retained: "Workspace.Ownership",
-    active: "AgentRunner"
-  }
-
   @spec describe(t(), map()) :: map()
   def describe(reason, facts) do
     {cause, since} = evidence(reason, facts)
-    owner = if reason == :backing_off and facts[:capacity_hold_active?], do: "Dispatcher", else: Map.fetch!(@owners, reason)
+    owner = if reason == :backing_off and facts[:capacity_hold_active?], do: "Dispatcher", else: Owners.fetch!(reason)
     %{reason: reason, owner: owner, cause: cause || :unknown, since: since} |> dependency_details(reason, facts)
   end
 
@@ -145,7 +120,11 @@ defmodule Aiur.Orchestrator.WaitingReason do
   # stays the row's own classification.
   defp fence_wait(waiting, %{lifecycle_fence: %{pending_item_ids: ids, opened_at: since}} = entry) do
     if Map.get(entry[:control] || %{}, :status) != :deactivated and MapSet.size(ids) > 0 and waiting.reason in [:active, :awaiting_dispatch] do
-      Map.merge(waiting, %{owner: "LifecycleFence", cause: :provider_delivery_pending, since: since, pending_item_ids: Enum.sort(ids)})
+      if State.live_worker?(entry) do
+        Map.merge(waiting, %{owner: "LifecycleFence", cause: :provider_delivery_pending, since: since, pending_item_ids: Enum.sort(ids)})
+      else
+        Map.merge(waiting, %{reason: :undeliverable_input, owner: "Dispatcher", cause: :worker_not_live, since: since, pending_item_ids: Enum.sort(ids)})
+      end
     else
       waiting
     end
@@ -176,6 +155,9 @@ defmodule Aiur.Orchestrator.WaitingReason do
 
   @spec render_wait(map()) :: String.t()
   def render_wait(%{waiting: %{reason: :active, owner: "AgentRunner"}}), do: ""
+
+  def render_wait(%{waiting: %{reason: :undeliverable_input, pending_item_ids: ids}}),
+    do: " · waiting: undeliverable input (#{length(ids)} items)"
 
   def render_wait(%{waiting: %{reason: reason, owner: owner, age_ms: age} = waiting}),
     do: " · #{render(reason)} · #{owner} · #{render_age(age)}" <> render_dependency(waiting) <> render_pending_ids(waiting)
@@ -368,6 +350,9 @@ defmodule Aiur.Orchestrator.WaitingReason do
 
       Keyword.get(opts, :tracker_paused, false) ->
         :paused_operator
+
+      Keyword.get(opts, :parked, false) ->
+        :parked
 
       Keyword.get(opts, :auto_resume_retry_in_ms) != nil ->
         :paused_transient

@@ -21,4 +21,22 @@ defmodule AiurWeb.Build.UsageResetsTest do
     invalid = put_in(wire, ["providers", Access.at(0), "session", "resets"], ["bad"])
     assert {:error, _} = Payload.validate(Map.put(fixture, "usage", invalid))
   end
+
+  test "#8252 an unreadable login carries its failure reason; a login merely awaiting a reading carries none" do
+    inputs =
+      I.inputs(%{
+        families: [:claude],
+        accounts: %{"default" => I.account(27, 0), "everdred" => %{reading: nil, reason: :token_expired, observed_at: I.now()}, "new" => %{reading: nil, reason: nil, observed_at: I.now()}},
+        meters: %{claude: I.snapshot(:claude, %{"primary" => I.window(50)})}
+      })
+
+    usage = Usage.block({:ok, :streamdeck}, inputs, I.now())
+    [row] = usage.providers
+    assert row.accounts == ["default", "everdred", "new"]
+    assert row.session.acc == [73, nil, nil]
+    assert row.session.notes == [nil, "not signed in; run `aiur login claude everdred`", nil]
+    assert row.weekly.notes == row.session.notes
+    fixture = File.read!(Path.expand("../../fixtures/build_home/live.json", __DIR__)) |> Jason.decode!()
+    assert Payload.validate(Map.put(fixture, "usage", Payload.scrub(usage))) == :ok
+  end
 end

@@ -4,7 +4,7 @@ defmodule Aiur.Orchestrator.LifecycleFenceExpiryTest do
   import ExUnit.CaptureIO
 
   alias Aiur.{AgentControlCLI, AgentQueue, AgentQueueStore, AlertFeed, Issue, Workflow}
-  alias Aiur.Orchestrator.{AgentTeardown, Dispatcher, LifecycleFence, LifecycleFenceExpiry, OperatorMessages, PauseResume, RetryEngine, State, StatusReport, TrackerTasks}
+  alias Aiur.Orchestrator.{AgentTeardown, Dispatcher, LifecycleFence, LifecycleFenceExpiry, OperatorMessages, PauseResume, RetryEngine, State, StatusReport, TrackerTasks, WaitingReason}
 
   test "a review digest starts completed replacement without waiting for fence expiry" do
     {state, issue, _} = fenced_state(:completed)
@@ -140,8 +140,45 @@ defmodule Aiur.Orchestrator.LifecycleFenceExpiryTest do
     assert AgentQueueStore.get(next.queue_store, item.id).status == :pending
   end
 
+  test "a restart-lost fenced entry is redispatched with its pending input first" do
+    {state, issue, item} = fenced_state(:working)
+    {store, claimed} = AgentQueueStore.claim_next_deliverable(state.queue_store, issue.identifier)
+    assert claimed.id == item.id
+    state = %{state | queue_store: store}
+    opened_at = state.running[issue.id].lifecycle_fence.opened_at
+
+    next = LifecycleFenceExpiry.reconcile(state, DateTime.add(opened_at, 120, :second))
+    Process.cancel_timer(next.retry_attempts[issue.id].timer_ref)
+
+    refute Map.has_key?(next.running, issue.id)
+    assert next.retry_attempts[issue.id].identifier == issue.identifier
+    {_, redispatched_input} = AgentQueueStore.claim_next_deliverable(next.queue_store, issue.identifier)
+    assert redispatched_input.id == item.id
+    assert redispatched_input.body == item.body
+  end
+
+  test "a staged fenced replacement is not retired as lost after the timeout" do
+    {state, issue, _item} = fenced_state(:working)
+    state = put_in(state.running[issue.id][:staged_at], DateTime.utc_now())
+    opened_at = state.running[issue.id].lifecycle_fence.opened_at
+
+    next = LifecycleFenceExpiry.reconcile(state, DateTime.add(opened_at, 120, :second))
+    assert Map.has_key?(next.running[issue.id], :lifecycle_fence)
+    refute Map.has_key?(next.retry_attempts, issue.id)
+  end
+
+  test "a fenced entry with a live worker keeps its fence past the timeout" do
+    {state, issue, _item} = fenced_state(:working)
+    state = put_in(state.running[issue.id].pid, self())
+    opened_at = state.running[issue.id].lifecycle_fence.opened_at
+
+    next = LifecycleFenceExpiry.reconcile(state, DateTime.add(opened_at, 120, :second))
+    assert Map.has_key?(next.running[issue.id], :lifecycle_fence)
+  end
+
   test "CLI agents, status and watch expose concrete pending IDs and their age" do
     {state, issue, item} = fenced_state(:completed)
+    state = put_in(state.running[issue.id].pid, self())
     payload = StatusReport.snapshot_payload(state)
     [row] = StatusReport.agent_statuses(state)
     assert row.waiting.pending_item_ids == [item.id]
@@ -154,6 +191,15 @@ defmodule Aiur.Orchestrator.LifecycleFenceExpiryTest do
       assert output =~ ~r/LifecycleFence · \d+s/
       assert output =~ issue.identifier
     end
+  end
+
+  test "CLI labels a fenced entry without a live worker as waiting on undeliverable input" do
+    {state, _issue, item} = fenced_state(:working)
+    row = hd(StatusReport.agent_statuses(state))
+
+    assert row.waiting.reason == :undeliverable_input
+    assert WaitingReason.render_wait(row) =~ "waiting: undeliverable input (1 items)"
+    assert row.waiting.pending_item_ids == [item.id]
   end
 
   test "forced teardown restores unacknowledged live fenced claims for later rework" do
@@ -179,7 +225,8 @@ defmodule Aiur.Orchestrator.LifecycleFenceExpiryTest do
 
   defp fenced_state(status) do
     issue = %Issue{id: "expiry", identifier: "LF-EXPIRY", state: "rework", title: "Rework"}
-    entry = %{pid: nil, ref: nil, identifier: issue.identifier, issue: issue, session_id: "session", started_at: DateTime.utc_now(), control: %{status: status}}
+    # Shaped like Launch output, which always carries :redispatch_safety (nil when unused).
+    entry = %{pid: nil, ref: nil, identifier: issue.identifier, issue: issue, session_id: "session", started_at: DateTime.utc_now(), redispatch_safety: nil, control: %{status: status}}
     {store, item} = AgentQueueStore.enqueue(AgentQueueStore.new(), AgentQueue.operator_message(issue.identifier, "fix the review"))
     state = %State{queue_store: store, running: %{issue.id => entry}, claimed: MapSet.new([issue.id]), max_concurrent_agents: 2, effective_concurrent_agents: 2}
     {LifecycleFence.protect_queued_item(state, issue.identifier, item), issue, item}
