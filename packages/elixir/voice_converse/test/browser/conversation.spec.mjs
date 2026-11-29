@@ -1,8 +1,12 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
-async function installMockSocket(page) {
-  await page.addInitScript(() => {
+test.use({
+  launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
+});
+
+async function installMockSocket(page, stubMicrophone) {
+  await page.addInitScript((stubMicrophone) => {
     window.__micCalls = 0;
     window.__frames = [];
     class FakeSocket extends EventTarget {
@@ -21,6 +25,7 @@ async function installMockSocket(page) {
       close() { this.readyState = 3; this.dispatchEvent(new Event("close")); }
     }
     window.WebSocket = FakeSocket;
+    if (!stubMicrophone) return;
     Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
       configurable: true,
       value: async () => {
@@ -28,14 +33,14 @@ async function installMockSocket(page) {
         return { getAudioTracks: () => [{ enabled: true, stop() {} }], getTracks: () => [{ stop() {} }] };
       },
     });
-  });
+  }, stubMicrophone);
   await page.goto("/talk.html?ws=ws%3A%2F%2F127.0.0.1%2Fvoice&target=%7B%22id%22%3A%22ticket-42%22%7D");
   await page.waitForFunction(() => window.voiceConverse);
 }
 
 test.beforeEach(async ({ page }, testInfo) => {
   if (testInfo.title.startsWith("smokes a WebSock")) return;
-  await installMockSocket(page);
+  await installMockSocket(page, !testInfo.title.startsWith("captures review screenshots"));
 });
 
 test("does not request microphone permission before Start", async ({ page }) => {
@@ -212,4 +217,47 @@ test("hides absent session fields and has no serious axe issues or 360 px overfl
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations.filter((violation) => violation.impact === "serious")).toEqual([]);
+});
+
+test.describe("conversation page review", () => {
+  for (const width of [390, 1440]) {
+    test(`captures review screenshots at ${width} px`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 900 });
+      const capture = (state) => page.screenshot({ fullPage: true, path: testInfo.outputPath(`talk-${width}-${state}.png`) });
+      const pushFrames = (frames) => page.evaluate((frames) => {
+        for (const frame of frames) {
+          window.__socket.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ v: 1, ...frame }) }));
+        }
+      }, frames);
+
+      await capture("idle");
+      await page.getByRole("button", { name: "Start", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Mute" })).toBeEnabled();
+      await pushFrames([
+        { type: "state", state: "listening" },
+        { type: "session_info", option_id: "fake", label: "Demo provider", session_seconds_left: 180 },
+        { type: "transcript", text: "Could you check the status of my ticket?", final: false },
+      ]);
+      await capture("listening");
+
+      await pushFrames([
+        { type: "state", state: "speaking" },
+        { type: "agent_text", turn_id: "review", text: "Your ticket is ready for", final: false },
+      ]);
+      await capture("streaming");
+
+      await page.reload();
+      await page.getByRole("button", { name: "Text only" }).click();
+      await page.getByRole("button", { name: "Start text conversation" }).click();
+      await expect(page.getByRole("button", { name: "End", exact: true })).toBeEnabled();
+      await expect(page.getByLabel("Message")).toBeFocused();
+      await page.getByLabel("Message").fill("What changed in the latest update?");
+      await pushFrames([
+        { type: "state", state: "listening" },
+        { type: "agent_text", turn_id: "review-text", text: "The required checks have passed.", final: true },
+        { type: "draft", draft_id: "demo", kind: "instruction", status: "proposed", text: "Summarize the changes for the reviewer." },
+      ]);
+      await capture("text-only");
+    });
+  }
 });

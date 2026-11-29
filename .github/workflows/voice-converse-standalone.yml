@@ -56,6 +56,13 @@ jobs:
       - name: Test conversation page in Chromium
         working-directory: packages/elixir
         run: npm run test:voice-converse-browser
+      - name: Upload conversation page review screenshots
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: conversation-page-review
+          path: packages/elixir/test-results/**/talk-*.png
+          if-no-files-found: error
       - name: Test the example as an outside path consumer
         shell: bash
         run: |
