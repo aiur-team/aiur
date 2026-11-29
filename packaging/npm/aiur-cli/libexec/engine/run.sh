@@ -400,15 +400,11 @@ run_session_reclaim_stale_nodes() {
     kill_beams_matching "-name ${AIUR_RELEASE_NODE}"
   fi
 
-  # A just-stopped BEAM can be gone while epmd still lists its name; booting
-  # then dies with "name in use" and no config line (#8286). restart waits the
-  # same way.
-  if ! wait_for_node_name_release "${AIUR_RELEASE_NODE}"; then
+  # epmd can still list a just-stopped node; booting then dies "name in use" (#8286).
+  wait_for_node_name_release "${AIUR_RELEASE_NODE}" || {
     echo "❌ aiur not started: node name ${AIUR_RELEASE_NODE} is still registered with epmd after 30s; check \`aiur status\` and retry." >&2
-    rm -f "${launch_tempfiles[@]}" 2>/dev/null || true
-    release_aiur_launch_lock "$launch_lock"
-    exit 1
-  fi
+    rm -f "${launch_tempfiles[@]}" 2>/dev/null || true; release_aiur_launch_lock "$launch_lock"; exit 1
+  }
 
   # Transition reclaim: a keyed instance also reaps a stale beam under the legacy
   # un-keyed name (aiur-$USER@127.0.0.1) — but only when no live legacy session
