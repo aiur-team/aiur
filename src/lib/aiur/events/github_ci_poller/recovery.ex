@@ -364,10 +364,11 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
 
   defp fresh_failures?(result, attempt) do
     run_ids = MapSet.new(attempt["runs"], & &1["id"])
+    checks = result.ci_failure_digest.checks
+    names = MapSet.new(checks, & &1.name)
 
-    result.ci_failure_digest.checks
-    |> Enum.filter(&MapSet.member?(run_ids, Safety.run_id(Map.get(&1, :url))))
-    |> Enum.all?(&(&1.id not in attempt["checks"]))
+    retried = Enum.filter(checks, &MapSet.member?(run_ids, Safety.run_id(Map.get(&1, :url))))
+    checks != [] and Enum.all?(result.failures, &MapSet.member?(names, &1.name)) and Enum.all?(retried, &(&1.id not in attempt["checks"]))
   end
 
   defp check_ids(result), do: result.ci_failure_digest.checks |> Enum.map(& &1.id) |> Enum.sort()

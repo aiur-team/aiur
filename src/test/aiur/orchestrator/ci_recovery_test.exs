@@ -360,8 +360,10 @@ defmodule Aiur.Orchestrator.CiRecoveryTest do
     Agent.update(ctx.agent, &%{&1 | changed: ["src/test/untouched_test.exs"]})
 
     state = lifecycle_poll(empty_orchestrator_state(), ctx, %{ctx.issue | updated_at: DateTime.from_unix!(1)})
-    assert_received {:ci_watcher_update, "3864", "rework"}
+    refute_received {:ci_watcher_update, "3864", "rework"}
     state = lifecycle_poll(state, ctx, %{ctx.issue | updated_at: DateTime.from_unix!(2)})
+    assert_received {:ci_watcher_update, "3864", "rework"}
+    state = lifecycle_poll(state, ctx, %{ctx.issue | updated_at: DateTime.from_unix!(3)})
     refute_received {:ci_watcher_update, "3864", "rework"}
     refute_received {:attention, "ticket.3864.pr.ci_recovery.loop", _}
     assert %{decision: :pending, recovery: "handled_failure"} = state.ci_lifecycle.poll_cache["3864"]
