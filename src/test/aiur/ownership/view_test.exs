@@ -126,7 +126,7 @@ defmodule Aiur.Ownership.ViewTest do
     {foreign, [^issue]} = StartupClaimReconciler.reconcile(waiting, [issue], opts)
     refute_received :released
 
-    :ok = View.replace_all(@repo, [{"1", record("1")}], DateTime.utc_now())
+    :ok = View.replace_all([{"owner/repo#1", record("1")}], DateTime.utc_now())
     {processed, [%Issue{state: "todo"}]} = StartupClaimReconciler.reconcile(foreign, [issue], opts)
     assert processed.startup_claim_reconciliation_complete?
     assert_received :released

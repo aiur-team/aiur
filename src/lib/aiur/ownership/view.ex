@@ -46,9 +46,17 @@ defmodule Aiur.Ownership.View do
     end
   end
 
-  @doc "Replaces the configured repository's snapshot with one complete listing."
+  @doc "Replaces a complete listing supplied as repository-qualified ticket keys."
   @spec replace_all(snapshot(), DateTime.t()) :: :ok
-  def replace_all(entries, observed_at), do: replace_all(GitHubConfig.repo(), entries, observed_at)
+  def replace_all([], observed_at), do: replace_all(GitHubConfig.repo(), [], observed_at)
+
+  def replace_all(entries, observed_at) do
+    entries = for {key, record} <- entries, [repo, ticket] <- [String.split(key, "#", parts: 2)], do: {String.downcase(repo), {ticket, record}}
+
+    entries
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+    |> Enum.each(fn {repo, rows} -> replace_all(repo, rows, observed_at) end)
+  end
 
   @doc "Publishes a complete listing or invalidates a repository after a failed listing."
   @spec replace_all(String.t() | nil, snapshot() | :unknown, DateTime.t()) :: :ok
