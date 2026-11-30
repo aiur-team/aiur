@@ -293,6 +293,7 @@ defmodule Aiur.ControlCall.Allowlist do
             {{@session, :rpc, 1}, %{class: :read, positional: [:keyword], options: %{json: :boolean}}},
             {{[:Aiur, :Capacity, :View], :rpc, 1}, %{class: :read, positional: [:boolean], options: %{}}},
             {{@usage, :rpc, 2}, %{class: :read, positional: [{:nullable, :string}, :boolean], options: %{}}},
+            {{@usage, :refresh_codex, 0}, %{class: :agents, positional: [], options: %{}}},
             {{@usage, :legacy_accounts, 2}, %{class: :read, positional: [:boolean, {:nullable, :string}], options: %{}}},
             {{@ticket_usage, :rpc, 2}, %{class: :read, positional: [{:regex, ~r/^[1-9][0-9]*$/}, :keyword], options: %{json: :boolean}}},
             {{@capacity, :rpc, 2}, %{class: :read, positional: [:string, :boolean], options: %{}}},
