@@ -31,8 +31,15 @@ Label read/create failures stop startup before agents start and explain the requ
 When an own-branch merge record lacks a closing keyword or an explicit
 non-closing reference, the merge reconciler requests the PR body and
 same-repository closing issue references through the
-`merge_closing_evidence` GraphQL caller. It starts up to five evidence lookups
-per poll and spaces them five minutes apart per PR.
+`merge_closing_evidence` GraphQL caller.
+
+The reconciler starts up to five evidence lookups per poll. Failed lookups
+are eligible for retry after five minutes. A successful
+lookup is final while the daemon retains the merge in memory.
+
+If the merge event cannot confirm closing evidence for its own branch ticket
+and finds no explicit reference to it, Aiur raises an attention and leaves the
+ticket open.
 
 If an operator hold refuses a reconciliation write, the ticket waits five
 minutes before the poller tries again.
