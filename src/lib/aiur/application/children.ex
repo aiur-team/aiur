@@ -362,7 +362,8 @@ defmodule Aiur.Application.Children do
             ]
           )
         ) ++
-        [Aiur.Orchestrator.UnresponsiveWatchdog]
+        [Aiur.Orchestrator.UnresponsiveWatchdog] ++
+        List.wrap(if(recording?, do: Aiur.Executor.WakeHealth))
     )
     |> with_projects(projects, recording?)
   end
@@ -457,7 +458,7 @@ defmodule Aiur.Application.Children do
   defp maybe_ls_remote_ticker(_enabled?), do: Aiur.Events.LsRemoteTicker
 
   defp recording_children(true),
-    do: [Aiur.Executor.Claims, Aiur.ExecutorWakeInbox, {Aiur.ExecutorListener, feature_lookup: &BuildOrders.feature_and_epic/1}, Aiur.Executor.WakeHealth]
+    do: [Aiur.Executor.Claims, Aiur.ExecutorWakeInbox, {Aiur.ExecutorListener, feature_lookup: &BuildOrders.feature_and_epic/1}]
 
   defp recording_children(false), do: []
 
