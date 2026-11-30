@@ -249,17 +249,19 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
       pending_entry = Map.get(state.running, issue.id)
 
       next =
-        TrackerTasks.retain_completion(state, claim, fn current, _result ->
-          if TrackerTasks.same_runner?(Map.get(current.running, issue.id), pending_entry),
-            do: restore_parked_entry(current, running_entry, issue.id),
-            else: current
-        end)
+        TrackerTasks.retain_completion(state, claim, &restore_unlaunched_reactivation(&1, issue.id, pending_entry, running_entry))
 
       {{:ok, :reactivated}, next}
     else
       reason = reactivation_failure_reason(state, issue, worker_host)
       {{:error, {:dispatch_failed, reason}}, restore_parked_entry(state, running_entry, issue.id)}
     end
+  end
+
+  defp restore_unlaunched_reactivation(state, issue_id, pending_entry, parked_entry) do
+    if TrackerTasks.same_runner?(Map.get(state.running, issue_id), pending_entry),
+      do: restore_parked_entry(state, parked_entry, issue_id),
+      else: state
   end
 
   defp restore_parked_entry(state, entry, issue_id) do
