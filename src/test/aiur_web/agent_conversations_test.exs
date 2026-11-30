@@ -6,10 +6,14 @@ defmodule AiurWeb.AgentConversationsTest do
 
   alias AiurWeb.AgentConversations
 
-  setup do
+  setup %{test: name} do
     test = self()
 
+    dir = Aiur.TestSupport.tmp_root!(Atom.to_string(name))
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(dir) end)
+
     opts = [
+      receipt_dir: {:ok, dir},
       label_prefix: "agent",
       repository: fn -> {:ok, {"owner", "repo"}} end,
       find_issue: fn marker, _opts ->
@@ -78,6 +82,16 @@ defmodule AiurWeb.AgentConversationsTest do
     refute_received {:create, _}
     assert_received {:publish, "executor.agent_conversation.started", _}
     assert_received {:notify, "info", _, _}
+  end
+
+  test "a recorded request id returns the same ticket even when lookup is unavailable", %{opts: opts} do
+    request = %{"text" => "first", "owner" => "kevin", "client_request_id" => "persisted"}
+    assert {:ok, %{ticket: "1405", created: true}} = AgentConversations.start(request, opts)
+    assert_received {:create, _}
+    opts = Keyword.put(opts, :find_issue, fn _, _ -> {:error, :unavailable} end)
+
+    assert {:ok, %{ticket: "1405", created: false}} = AgentConversations.start(request, opts)
+    refute_received {:create, _}
   end
 
   test "refuses requests that would file a bad ticket", %{opts: opts} do

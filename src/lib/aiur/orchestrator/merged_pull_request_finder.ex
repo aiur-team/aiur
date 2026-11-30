@@ -6,7 +6,8 @@ defmodule Aiur.Orchestrator.MergedPullRequestFinder do
   """
 
   alias Aiur.GitHub.Client, as: GitHubClient
-  alias Aiur.{RecentMerge, RecentMergeStore}
+  alias Aiur.{RecentMerge, RecentMergeStore, TicketBranch}
+  alias Aiur.RecentMerge.ClosingReferences
 
   @doc "The merged PR for ticket `identifier`, matched by `branch` and then by a linking PR body."
   @spec find(String.t() | nil, String.t() | nil, keyword()) :: {:ok, map() | nil} | {:error, term()}
@@ -23,7 +24,40 @@ defmodule Aiur.Orchestrator.MergedPullRequestFinder do
     end
   end
 
-  @doc "Whether a PR body links ticket `number` with a closing keyword or `Part of #N`."
+  @doc "Finds a merged or closed-unmerged PR for a ticket that has no visible open PR."
+  @spec find_terminal(String.t() | nil, String.t() | nil, keyword()) :: {:ok, map() | nil | :open} | {:error, term()}
+  def find_terminal(identifier, branch, opts) do
+    opts =
+      opts
+      |> Keyword.put(:terminal_pr_lookup, true)
+      |> Keyword.put_new(:merged_pr_fetcher, &GitHubClient.fetch_merged_pull_request_for_branch(&1, Keyword.put(opts, :include_closed_unmerged, true)))
+      |> Keyword.put_new(:merged_pr_searcher, &GitHubClient.search_terminal_pull_requests_for_ticket(&1, opts))
+
+    case open_for_ticket(identifier, branch, opts) do
+      {:ok, false} -> find(identifier, branch, opts)
+      {:ok, true} -> {:ok, :open}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  @doc "Checks whether a ticket currently has an open PR by branch or explicit link."
+  @spec open_for_ticket(String.t() | nil, String.t() | nil, keyword()) :: {:ok, boolean()} | {:error, term()}
+  def open_for_ticket(identifier, branch, opts) do
+    with {number, ""} when number > 0 <- Integer.parse(to_string(identifier)),
+         {:ok, pulls} <- Keyword.get(opts, :terminal_open_pr_fetcher, &GitHubClient.fetch_open_pull_request_listing_stored/1).(opts) do
+      {:ok, Enum.any?(pulls, &open_for_ticket?(&1, number, branch))}
+    else
+      {:error, _reason} = error -> error
+      _invalid_identifier -> {:ok, false}
+    end
+  end
+
+  defp open_for_ticket?(pull, number, branch) do
+    head = get_in(pull, ["head", "ref"])
+    (is_binary(head) and (head == branch or TicketBranch.ticket_branch?(head, number))) or terminal_link?(pull, number)
+  end
+
+  @doc "Whether a PR body explicitly links ticket `number`."
   @spec links?(map(), pos_integer()) :: boolean()
   def links?(%{"number" => pr, "body" => body}, number) when is_integer(pr) and is_binary(body),
     do:
@@ -31,6 +65,16 @@ defmodule Aiur.Orchestrator.MergedPullRequestFinder do
         Regex.match?(~r/\bpart\s+of\s+#\s*#{number}\b/i, body)
 
   def links?(_pull, _number), do: false
+
+  defp terminal_link?(%{"body" => body} = pull, number) when is_binary(body) do
+    links?(pull, number) or Integer.to_string(number) in ClosingReferences.ref_keyword_identifiers(body)
+  end
+
+  defp terminal_link?(pull, number), do: links?(pull, number)
+
+  defp linked_to_ticket?(pull, number, opts) do
+    if opts[:terminal_pr_lookup], do: terminal_link?(pull, number), else: links?(pull, number)
+  end
 
   defp by_branch(branch, opts) when is_binary(branch) and branch != "" do
     fetcher = Keyword.get(opts, :merged_pr_fetcher, &GitHubClient.fetch_merged_pull_request_for_branch/1)
@@ -48,7 +92,7 @@ defmodule Aiur.Orchestrator.MergedPullRequestFinder do
          merges when is_list(merges) <- Keyword.get(opts, :recent_merges_fun, &RecentMergeStore.list/0).() do
       Enum.find(merges, fn
         %RecentMerge{number: pr_number} = merge when is_integer(pr_number) ->
-          links?(%{"number" => pr_number, "body" => merge.summary}, number)
+          linked_to_ticket?(%{"number" => pr_number, "body" => merge.summary}, number, opts)
 
         _not_a_recent_merge ->
           false
@@ -74,7 +118,7 @@ defmodule Aiur.Orchestrator.MergedPullRequestFinder do
 
     with {number, ""} when number > 0 <- Integer.parse(to_string(identifier)),
          {:ok, pulls} when is_list(pulls) <- searcher.(number) do
-      {:ok, Enum.find(pulls, &links?(&1, number))}
+      {:ok, Enum.find(pulls, &linked_to_ticket?(&1, number, opts))}
     else
       {:error, reason} -> {:error, reason}
       _not_a_github_number -> {:ok, nil}

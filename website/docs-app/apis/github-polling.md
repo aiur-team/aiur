@@ -126,7 +126,9 @@ Draft PRs remain pending even with green checks. Mark completed work ready befor
 
 `ci-wait` and `human-review` hand-offs check drafts against a conditional repo-wide open-PR listing shared per poll cycle. Pull-request webhooks retire it. Pending drafts stay in human review. `aiur status` shows `draft_pr`.
 
-After `agent.ci_wait_rewake_minutes`, a CI-wait draft, or a CI-wait ticket with no open PR, raises `ticket.<id>.pr.draft_ci_wait` until ready or outside CI wait; after an hour it moves to `rework`. A worker's own `ci-wait` hand-off is refused unless an open PR's head is its clean, committed local `HEAD`.
+After `agent.ci_wait_rewake_minutes`, a draft or a ticket with no open PR raises `ticket.<id>.pr.draft_ci_wait` and can move to `rework` after an hour. If Aiur finds a merged or closed PR, including through a `Refs #N` link from another branch, it uses the terminal PR handoff.
+
+A worker's own `ci-wait` hand-off requires an open PR whose head is its clean, committed local `HEAD`.
 
 Review polling keeps a per-ticket cursor seeded from its first cutoff. Issue comments cannot advance it; disabled or failed reads retain it.
 
@@ -277,7 +279,11 @@ key means any other writer of that key destroys or corrupts it.
 A body change deletes the ETag, and a webhook deposit writes a body-derived validator that is then sent on a URL where it can never match — either way a
 later conditional request is answered wrongly. Store a validator where the thing it describes lives, and only answer it against the read that earned it.
 
-The CI batch queries ticket branches for open and closed PRs. Open PRs remain CI subjects. Terminal PRs skip base repair and CI evaluation. A closing merge routes a closed ticket to `done`; a non-closing merge or closed-unmerged PR routes an open `ci-wait` ticket to `rework`. Human-review stays unchanged.
+The CI batch queries ticket branches for open and closed PRs. Open PRs remain CI subjects. Terminal PRs skip base repair and CI evaluation. A closing merge can route a closed ticket to `done`.
+
+On an open `ci-wait` ticket, unfinished items in the latest worker-authored Agent Workpad route to `rework`. A completed checklist goes to `human-review`. Without checklist evidence, merged PRs and `creator-facing` tickets go to `human-review`, and other closed PRs go to `rework`.
+
+Before a terminal handoff on an open ticket, Aiur checks for an open replacement PR by branch or an explicit body link. A successful handoff raises `ticket.<id>.pr.terminal_ci_wait`. Tickets already in human review keep that state.
 
 GitHub represents merged PRs as `CLOSED` with `mergedAt`; Aiur preserves that distinction. Build history also uses bounded closed-issue catch-up, described below.
 

@@ -112,7 +112,7 @@ classification is by module role, not a line-by-line audit; the follow-up ticket
 | 97 | `Aiur.Opencode.AttachPool` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 98 | `Aiur.Opencode.SlotPolicy` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 99 | `Aiur.OpenTicketSource` | per-project | Holds ticket-keyed, tracker or workspace state of one repository. | follow-up |
-| 100 | `Aiur.PauseContainment` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| 100 | `Aiur.PauseContainment` | per-project | Each project tracks its own worker process groups. Single-project daemons use the module name. | #7917 |
 | 101 | `Aiur.PeriodicWorker` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 102 | `Aiur.PostDeployChecklist` | per-project | Holds ticket-keyed, tracker or workspace state of one repository. | follow-up |
 | 103 | `Aiur.PRLifecycle.HeadVerdictRouter` | per-project | Holds ticket-keyed, tracker or workspace state of one repository. | follow-up |

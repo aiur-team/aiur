@@ -1,6 +1,7 @@
 defmodule Aiur.Orchestrator.ControlCLI.Message do
   @moduledoc false
   alias Aiur.AgentChat
+  alias Aiur.Project.Context
   import Aiur.Orchestrator.ControlCLI, only: [control_status_snapshot: 0]
   import Aiur.ControlCLI.Protocol
   import Aiur.Orchestrator.ControlCLI.Output
@@ -99,7 +100,7 @@ defmodule Aiur.Orchestrator.ControlCLI.Message do
         IO.puts(
           "aiur: outcome unknown for message to #{display_identifier(status)}: the daemon did not answer in time " <>
             "and may still queue it (message id #{message_id}). Check the ticket log before you send it again. " <>
-            "To retry this send without a duplicate, run: aiur message #{issue} --message-id #{message_id} #{shell_quote(text)}"
+            "To retry this send without a duplicate, run: aiur #{project_flag()}message #{issue} --message-id #{message_id} #{shell_quote(text)}"
         )
 
         control_query_exit_code(:timeout)
@@ -107,6 +108,13 @@ defmodule Aiur.Orchestrator.ControlCLI.Message do
       {:error, reason} ->
         print_failure(:message, status, reason)
         control_query_exit_code(reason)
+    end
+  end
+
+  defp project_flag do
+    case Context.current_id() do
+      nil -> ""
+      repo -> "--project #{shell_quote(repo)} "
     end
   end
 

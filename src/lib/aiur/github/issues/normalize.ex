@@ -123,23 +123,45 @@ defmodule Aiur.GitHub.Issues.Normalize do
   # `state: "closed"` resolving to the terminal "Closed". A blocker with no
   # derivable state keeps `state: nil`, which the gate treats as non-terminal
   # (blocking) — fail-closed on incomplete payloads.
-  defp normalize_blockers(blockers, prefix) when is_list(blockers), do: Enum.map(blockers, &normalize_blocker(&1, prefix))
+  defp normalize_blockers([], _prefix), do: []
 
-  defp normalize_blocker(blocker, prefix) when is_map(blocker) do
+  defp normalize_blockers(blockers, prefix) when is_list(blockers) do
+    repo =
+      case Access.parse_repo() do
+        {:ok, {owner, repo}} -> String.downcase("#{owner}/#{repo}")
+        _ -> nil
+      end
+
+    Enum.map(blockers, &normalize_blocker(&1, prefix, repo))
+  end
+
+  defp normalize_blocker(blocker, prefix, local_repo) when is_map(blocker) do
     number = Map.get(blocker, "number")
     labels = Map.get(blocker, "labels") || []
     label_names = Enum.map(labels, &(&1["name"] || ""))
 
-    %{
+    {owner, repo} = BoundedBlockedBy.blocker_repository(blocker, nil, nil)
+    repository = if owner && repo, do: String.downcase("#{owner}/#{repo}"), else: local_repo
+    cross_repo? = is_binary(repository) and is_binary(local_repo) and repository != local_repo
+
+    edge = %{
       id: to_string(number),
       identifier: to_string(number),
       state: extract_state(blocker, label_names, prefix),
       url: Map.get(blocker, "html_url"),
       observed_at_ms: System.system_time(:millisecond)
     }
+
+    edge = if "needs-triage" in label_names, do: Map.put(edge, :labels, ["needs-triage"]), else: edge
+
+    if cross_repo? do
+      Map.merge(edge, %{repository: repository, cross_repo?: true})
+    else
+      edge
+    end
   end
 
-  defp normalize_blocker(_blocker, _prefix), do: %{id: "", identifier: "", state: nil, url: nil}
+  defp normalize_blocker(_blocker, _prefix, _repo), do: %{id: "", identifier: "", state: nil, url: nil}
 
   @spec extract_state(map(), [String.t()], String.t()) :: String.t() | nil
   def extract_state(gh_issue, label_names, prefix) do

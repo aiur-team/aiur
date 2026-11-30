@@ -4,7 +4,9 @@
 
 There is a third path, and it is the cheapest one: a change Aiur makes.
 
-For a no-open-PR no-op or stalled `ci-wait` ticket, merged-PR handoff checks the branch, then `RecentMergeStore`, then uncached GitHub Search. Search errors remain unknown and `ci-wait` retries on a later observation. This is on-demand recovery, not polling; no quota saving is claimed.
+For a no-open-PR no-op or stalled `ci-wait` ticket, recovery checks the branch, then `RecentMergeStore`, then uncached GitHub Search. Stalled CI-wait recovery also looks for closed-unmerged PRs. Search errors trigger bounded retries before generic missing-PR recovery.
+
+Terminal CI-wait handoff uses the shared open-PR listing to check for a replacement. When the worker account is configured, it reads issue comments to find the latest worker workpad. A stalled-ticket recovery caches the destination with its terminal PR evidence for retries.
 
 An accepted blocking decision answer is mirrored to its ticket with a stable action marker, so retries do not duplicate comments. If no agent is running, Aiur keeps the answer pending and includes it in the next session's launch prompt.
 
@@ -122,6 +124,12 @@ ResourceStore labels discover epics between polls.
 Closed completed members
 missing RecentMergeStore evidence use a bounded linked-PR GraphQL read for merge
 time and SHA. Incomplete or refused reads preserve state for retry. No saving is claimed.
+
+## Agent conversation starts
+
+On-demand and triggered conversations look up their request marker as `agent_conversation_find` when the local start receipt is missing. Triggered lookups use a creation-time boundary from the schedule window or event receipt. If no ticket matches, they create one as `agent_conversation_create`.
+
+Start receipts supply the ticket identity on retries and let the normal dispatch authorization path verify daemon-created conversation tickets.
 
 ## Experiment analyst tickets
 
