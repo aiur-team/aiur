@@ -64,7 +64,7 @@ Claude Design export in the repo and a human has added `design:approved`.
 
 `aiur resume` reports `ticket_design_required` for such a ticket. Tickets past
 `todo` are not held. See
-[UI work starts from Claude Design](https://github.com/aiur-team/aiur/blob/main/CONTRIBUTING.md#ui-work-starts-from-claude-design).
+[UI work starts from Claude Design](https://github.com/aiur-team/aiur/blob/main/docs/design/README.md).
 
 Markers **survive state swaps** (`GitHub.IssueState`): they overlay a state
 rather than replacing it.

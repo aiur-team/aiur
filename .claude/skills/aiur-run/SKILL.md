@@ -386,7 +386,7 @@ on it.
 UI tickets (`area:ui`, `role:ui`, a new user-facing surface) start with a Claude
 Design stage you or a Claude agent you start own; dispatch holds them until
 `design:approved` and a `Design:` link exist. See
-[CONTRIBUTING.md](../../../CONTRIBUTING.md#ui-work-starts-from-claude-design).
+[docs/design](../../../docs/design/README.md).
 
 ## 6. Backstop and defects
 
