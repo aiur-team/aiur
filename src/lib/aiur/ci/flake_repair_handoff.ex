@@ -17,7 +17,6 @@ defmodule Aiur.CI.FlakeRepairHandoff do
          [_ | _] = tests <- tests_for_issue(state, issue.identifier) do
       verify_tests(issue, state, tests, opts)
     else
-      {:ok, _} -> :allow
       {:error, reason} -> {:refused, :flake_repair_evidence_unavailable, "Could not read flake repair evidence: #{inspect(reason)}"}
       [] -> :allow
     end
