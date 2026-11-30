@@ -362,6 +362,30 @@ if [[ "$status" != 0 ]]; then
 fi
 first_tmp="$(cat "$tmp/partition-1.tmpdir")"
 second_tmp="$(cat "$tmp/partition-2.tmpdir")"
+[[ "$first_tmp" == "$tmp"/aiur-validation.*/tmp && "$second_tmp" == "$tmp"/aiur-validation.*/tmp ]]
 [[ "$first_tmp" != "$second_tmp" && ! -e "$first_tmp" && ! -e "$second_tmp" ]]
+
+# A default make invocation may find a mise shim before the installed Mix.
+mkdir -p "$tmp/mise"/{bin,shims,toolchain}
+cat > "$tmp/mise/bin/mise" <<'MISE'
+#!/usr/bin/env bash
+set -eu
+[[ "$1 $2" == "exec --" && "$HOME" == "$INHERITED_HOME" ]]
+shift 2
+export PATH="$TOOLCHAIN:$PATH"
+exec "$@"
+MISE
+cat > "$tmp/mise/toolchain/mix" <<'MIX'
+#!/usr/bin/env bash
+set -eu
+[[ "$*" == "test --cover" && "$HOME" != "$INHERITED_HOME" ]]
+printf '%s\n' "$HOME" > "$PROBE_OUTPUT"
+MIX
+chmod +x "$tmp/mise/bin/mise" "$tmp/mise/toolchain/mix"
+ln -s ../bin/mise "$tmp/mise/shims/mix"
+env BASH_ENV=/dev/null PATH="$tmp/mise/shims:$tmp/mise/bin:$PATH" TMPDIR="$tmp" \
+  INHERITED_HOME="$HOME" TOOLCHAIN="$tmp/mise/toolchain" PROBE_OUTPUT="$tmp/shim-home" \
+  make -C "$repo_root/src" coverage
+[[ -s "$tmp/shim-home" && ! -e "$(cat "$tmp/shim-home")" ]]
 
 echo 'test-run-pre-handoff-code-checks: selected checks refuse handoff on failure; CI full-CI skips the serial fallback'

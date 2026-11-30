@@ -2,10 +2,28 @@
 # Run Mix fixtures with a fresh home and temp tree before the BEAM caches either.
 set -euo pipefail
 
-# Keep fixture paths short for Unix sockets and outside the checkout for Git
-# discovery. Each invocation owns its tree, even if it shares a PID with a
-# command in another namespace.
-scratch="$(mktemp -d /tmp/aiur-validation.XXXXXX)"
+# Activate the toolchain while mise can still see the caller's installations.
+# The build-gate entrypoint may precede the actual shim on PATH.
+if [[ "${1:-}" == --mise-resolved ]]; then
+  shift
+elif [[ $# -gt 0 && "${1##*/}" == mix ]]; then
+  mix_path="$1"
+  if [[ "$1" == mix ]]; then
+    while IFS= read -r candidate; do
+      if [[ "$mix_path" == mix && ! "$candidate" -ef "${AIUR_BUILD_GATE_BIN:-}/mix" ]]; then
+        mix_path="$candidate"
+      fi
+    done < <(type -aP mix)
+  fi
+  if [[ "$mix_path" == */mise/shims/mix || "$mix_path" == "${MISE_DATA_DIR:-}/shims/mix" || "$mix_path" -ef "$(type -P mise)" ]]; then
+    shift
+    exec mise exec -- bash "$0" --mise-resolved mix "$@"
+  fi
+fi
+
+# Each invocation owns its tree, even if it shares a PID with a command in
+# another namespace. Keep it on the filesystem chosen by the caller.
+scratch="$(mktemp -d "${TMPDIR:-/tmp}/aiur-validation.XXXXXX")"
 # Coverage can leave read-only build-gate snapshots inside this owned tree.
 trap 'chmod -R u+w "$scratch" || true; rm -rf -- "$scratch"' EXIT
 scratch="$(cd "$scratch" && pwd -P)"
