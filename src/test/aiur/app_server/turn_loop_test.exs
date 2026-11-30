@@ -152,8 +152,11 @@ defmodule Aiur.AppServer.TurnLoopTest do
 
   defp wait_for_file_size(path, expected) do
     unless File.stat!(path).size == expected do
-      Process.sleep(10)
-      wait_for_file_size(path, expected)
+      # The external relay writes the journal independently of frame delivery.
+      receive do
+      after
+        10 -> wait_for_file_size(path, expected)
+      end
     end
   end
 
