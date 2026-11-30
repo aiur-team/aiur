@@ -102,8 +102,8 @@ contributor environment: it installs [mise](https://mise.jdx.dev/) if missing, r
 `mise install` for the pinned toolchain (`mise.toml`), and symlinks `aiurdev` onto
 your `PATH`. On first run, the `aiurdev` shim then fetches Hex dependencies,
 compiles the Elixir app, and builds the local release; later runs only rebuild when
-sources change. Mise also installs Rust to compile the Executor health checks.
-Prebuilt releases bundle the compiled helper.
+sources change. Mise also installs Rust to compile the Executor health and
+Command delivery policies. Prebuilt releases bundle both executables.
 
 Install [opencode](https://opencode.ai) separately for CLI chat panes. Aiur starts
 `opencode serve` lazily per pane and routes its OpenAI-compatible provider calls
