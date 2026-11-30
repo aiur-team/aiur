@@ -107,7 +107,14 @@ defmodule Aiur.RecentMerge.ClosingReferences do
     end
   end
 
-  @reference_regex ~r/(?:^[ \t]*(?:[-*+][ \t]+|\d+[.)][ \t]+)?|[,;][ \t]*|\band[ \t]+)(?:refs?|mentions?|related[ \t]+to)[ \t]+(?<repository>[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)?\#(?<number>\d+)\b/im
+  @reference_prefix ~S/(?:^[ \t]*(?:[-*+][ \t]+|\d+[.)][ \t]+)?|[,;][ \t]*|\band[ \t]+)/
+  @reference_target ~S{[ \t]+(?<repository>[A-Za-z0-9._-]+/[A-Za-z0-9._-]+)?\#(?<number>\d+)\b}
+  @reference_regex ~r{#{@reference_prefix}(?:refs?|mentions?|related[ \t]+to)#{@reference_target}}im
+  @refs_only_regex ~r{#{@reference_prefix}refs?#{@reference_target}}im
+
+  @doc "Returns local issue numbers explicitly linked with a Ref or Refs keyword."
+  @spec ref_keyword_identifiers(String.t()) :: [String.t()]
+  def ref_keyword_identifiers(body), do: body |> quotable_text() |> nonclosing_references(@refs_only_regex) |> local_identifiers(nil)
 
   @doc "Returns same-repository identifiers named by a reference or closing keyword in arbitrary text."
   @spec linked_identifiers_in_text(term(), String.t() | nil) :: [String.t()]
@@ -132,11 +139,15 @@ defmodule Aiur.RecentMerge.ClosingReferences do
   def referenced_identifiers_in_body(_, _), do: []
 
   defp referenced_identifiers(quotable, body, repository) do
-    Regex.scan(@reference_regex, quotable, capture: [:repository, :number])
-    |> Enum.map(fn [reference_repository, number] -> {empty_to_nil(reference_repository), number} end)
+    quotable
+    |> nonclosing_references(@reference_regex)
     |> then(&(&1 ++ leading_part_of_reference(body)))
     |> local_identifiers(repository)
     |> Enum.filter(&(String.to_integer(&1) > 0))
+  end
+
+  defp nonclosing_references(text, regex) do
+    Enum.map(Regex.scan(regex, text, capture: [:repository, :number]), fn [repository, number] -> {empty_to_nil(repository), number} end)
   end
 
   defp local_identifiers(references, repository) do

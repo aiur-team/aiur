@@ -46,6 +46,7 @@ defmodule AiurWeb.ExperimentsLive do
   @impl true
   def handle_event("toggle-nav", _params, socket), do: {:noreply, NavState.toggle(socket)}
   def handle_event("restore-nav", %{"collapsed" => collapsed}, socket), do: {:noreply, NavState.restore(socket, collapsed)}
+  def handle_event("toggle-global-pause", _params, socket), do: {:noreply, DashboardShell.toggle_pause(socket)}
 
   def handle_event("select-metric", _params, %{assigns: %{detail: nil}} = socket), do: {:noreply, socket}
 

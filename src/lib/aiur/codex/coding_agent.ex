@@ -142,7 +142,7 @@ defmodule Aiur.Codex.CodingAgent do
              Handshake.establish_with_rate_limits(
                port,
                expanded_workspace,
-               session_policies,
+               Map.merge(session_policies, %{model: model, effort: effort}),
                resume_thread_id,
                handshake_opts
              ),
@@ -163,6 +163,7 @@ defmodule Aiur.Codex.CodingAgent do
            containment: containment,
            worker_host: worker_host,
            model: model,
+           effort: effort,
            account_generation_notification_handler: notification_handler,
            provider_turn_store: provider_turn_store,
            clock: Keyword.get(opts, :clock, &DateTime.utc_now/0),

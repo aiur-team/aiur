@@ -267,8 +267,20 @@ defmodule Aiur.BuildQueue.MutationCLI do
   defp dispatch(:order, opts), do: {:ok, [{opts[:queue], call({:mutate, {:order, opts[:queue], opts[:to]}}, opts)}]}
 
   defp dispatch(:set, opts) do
+    # Leave room for both confirmation reads within the 30s control RPC budget.
+    opts = Keyword.put_new(opts, :call_timeout, 25_000)
     result = call({:mutate, {:set_trigger, opts[:queue], opts[:start_on]}}, opts)
-    result = if result in [:ok, {:error, :outcome_unknown}], do: confirm_trigger(opts[:queue], opts[:start_on], opts), else: result
+
+    result =
+      if result in [:ok, {:error, :outcome_unknown}] do
+        case confirm_trigger(opts[:queue], opts[:start_on], opts) do
+          {:error, :outcome_unknown} -> confirm_trigger(opts[:queue], opts[:start_on], opts)
+          confirmed -> confirmed
+        end
+      else
+        result
+      end
+
     {:ok, [{opts[:queue], result}]}
   end
 
@@ -330,7 +342,8 @@ defmodule Aiur.BuildQueue.MutationCLI do
   end
 
   defp confirm_trigger(name, requested, opts) do
-    with %{queues: queues} <- BuildQueue.show(server(opts)),
+    with %{queues: queues, snapshot: snapshot} <- BuildQueue.show(server(opts)),
+         false <- Map.has_key?(snapshot, :carried_age_ms),
          %{start_trigger: trigger, start_trigger_override: override, start_trigger_source: source} <- Enum.find(queues, &(&1.name == name)),
          true <- (is_nil(requested) and is_nil(override)) or (requested == trigger and source == :queue) do
       {:ok, {:trigger_applied, trigger, source}}

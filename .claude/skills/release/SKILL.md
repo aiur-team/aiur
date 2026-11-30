@@ -26,7 +26,7 @@ git log $(git describe --tags --abbrev=0 2>/dev/null)..HEAD --oneline 2>/dev/nul
 ```
 
 Display to the user:
-- Current branch (warn if not `main`)
+- Current branch (use an up-to-date `main` checkout)
 - Latest existing tag
 - Commits since last tag
 - Any uncommitted changes (block if dirty)
@@ -35,43 +35,67 @@ Display to the user:
 
 Suggest the next logical version based on the latest tag. Version must match `v\d+\.\d+\.\d+`.
 
-Verify the tag doesn't already exist:
+Set `VERSION` to the full tag name, such as `v0.0.9`. Verify the tag
+doesn't already exist:
 ```bash
-git tag -l "VERSION"
+git tag -l "$VERSION"
 ```
 
-### 3. Bump Version in mix.exs
+### 3. Prepare the Stable Version
 
-Update `src/mix.exs` version field to match the new version (without `v` prefix). This is the single source of truth — CLI, Codex, and Claude coding agents all read from it via `Mix.Project.config()[:version]`.
+Check that `main` has the requested version (without the `v` prefix) in
+`src/mix.exs`. If it needs a bump, edit `src/mix.exs`, run
+`node packaging/scripts/stamp-versions.mjs <version>`, and merge both changes
+through a PR before tagging. The tag must match the version in its own commit.
 
-Rebuild escript and verify:
+From the stable checkout, verify the Mix and npm versions match the tag:
 ```bash
-cd src && mix escript.build && ./bin/aiur --version
+test "$(node packaging/scripts/resolve-version.mjs --channel stable --tag "refs/tags/$VERSION" --format plain)" = "${VERSION#v}" &&
+  test "$(node -p "require('./packaging/npm/aiur-cli/package.json').version")" = "${VERSION#v}" &&
+  node packaging/scripts/check-platform-drift.mjs
 ```
 
-Commit the version bump before tagging.
+### 4. Tag the Stable Commit Locally
 
-### 4. Create Tag and Push
+From the stable commit on `main`, create the annotated tag locally.
 
 ```bash
-git tag -a VERSION -m "Release VERSION"
-git push origin VERSION
+git tag -a "$VERSION" -m "Release $VERSION"
 ```
 
-### 5. Create GitHub Release
+### 5. Advance Main to the Next Patch
+
+Immediately after tagging, prepare a follow-up PR against `main`. Increment
+the patch component of the tagged version (for example, `v0.0.9` becomes
+`0.0.10`) and set `src/mix.exs` to that value. From the repository root, set
+`NEXT_VERSION` to that bare version and run:
 
 ```bash
-gh release create VERSION --generate-notes --title "VERSION" --repo aiur-team/aiur
+node packaging/scripts/stamp-versions.mjs "$NEXT_VERSION"
+node packaging/scripts/check-platform-drift.mjs
+```
+
+Commit `src/mix.exs` and the stamped manifests together. Merge the bump PR
+and confirm `main` has the next version before pushing the stable tag. This
+keeps nightly builds on an unreleased version once stable publishes. The
+local tag stays on the stable commit.
+
+### 6. Push the Tag and Create the GitHub Release
+
+```bash
+git push origin "refs/tags/$VERSION"
+gh release create "$VERSION" --verify-tag --generate-notes --title "$VERSION" --repo aiur-team/aiur
 ```
 
 Note: pass `--repo aiur-team/aiur` explicitly so the release lands on the canonical repo even when the local remote is a fork or workspace clone.
 
-### 6. Summary
+### 7. Summary
 
 After completion, show:
 - Tag pushed: `VERSION`
 - GitHub Release URL
-- npm: `aiur-cli` + platform packages published by the `release-npm` workflow
+- Next version on `main`
+- npm: report the `release-npm` workflow status for `aiur-cli` and the platform packages
 - Homebrew: **not** auto-updated (the `bump-homebrew` tag trigger is disabled until the tap + token are set up)
 
 ### Re-release (same version)
@@ -81,12 +105,14 @@ If a tag already exists and needs to be recreated:
 gh release delete VERSION --repo aiur-team/aiur --yes
 git tag -d VERSION
 git push origin :refs/tags/VERSION
-# Then proceed from step 4
 ```
+
+Recreate the tag at the original stable commit. If `main` already has the
+next unreleased version, keep it and proceed to step 6.
 
 ## Edge Cases
 
 - **Uncommitted changes**: Block release. Tell user to commit or stash first.
-- **Not on main**: Warn but allow if user confirms.
+- **Not on main**: Switch to an up-to-date `main` checkout before preparing the release.
 - **Tag exists**: Offer to delete and recreate, or suggest a different version.
 - **No `gh` CLI**: Fall back to manual instructions for GitHub Release creation.
