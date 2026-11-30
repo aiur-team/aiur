@@ -41,9 +41,11 @@ parse_issue_targets() {
 # ticket worker cannot be attributed to the daemon's local default principal.
 executor_report_rpc() {
   local function="$1" opts="${2:-}" caller="${AIUR_EXECUTOR_ID:-}"
+  local AIUR_EXECUTOR_REPORT_FALLBACK=""
   if [ -n "${AIUR_AGENT_WORKSPACE+x}" ] && [ -z "${AIUR_REMOTE_INSTANCE:-}" ]; then
     opts="${opts:+$opts, }as: \"\""
   elif [ -n "$caller" ] && [ -z "${AIUR_AGENT_WORKSPACE+x}" ]; then
+    AIUR_EXECUTOR_REPORT_FALLBACK="$function($opts)"
     opts="${opts:+$opts, }as: Base.decode64!(\"$(encode_control_value "$caller")\")"
   fi
   run_control_rpc "$function($opts)"

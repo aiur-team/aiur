@@ -3,8 +3,8 @@ defmodule Aiur.Executor.WakeHealth do
 
   use GenServer
 
-  alias Aiur.{AlertFeed, ExecutorWakeInbox, Signal}
-  alias Aiur.Executor.{Claims, HealthPolicy, Roster}
+  alias Aiur.{AlertFeed, ExecutorWakeInbox, RunHealthPolicy, Signal}
+  alias Aiur.Executor.{Claims, Roster}
 
   @topic "system.executor.wakes_stalled"
   @interval_ms 30_000
@@ -38,7 +38,7 @@ defmodule Aiur.Executor.WakeHealth do
     case ExecutorWakeInbox.stats(Keyword.get(opts, :inbox, ExecutorWakeInbox)) do
       {:ok, stats} ->
         sample = owner_sample(stats, now, opts)
-        action = HealthPolicy.wake_action(active?, sample.state, sample.pending, sample.renewing? and sample.overdue?)
+        action = RunHealthPolicy.wake_action(active?, sample.state, sample.pending, sample.renewing? and sample.overdue?)
         {emit_transition(action, active?, sample, emit), sample}
 
       {:error, _reason} ->
@@ -89,20 +89,20 @@ defmodule Aiur.Executor.WakeHealth do
   defp emit_transition(_keep, active?, _sample, _emit), do: active?
 
   @doc false
-  @spec cli_hint(keyword(), boolean()) :: :ok
-  def cli_hint(opts, show_active? \\ false) do
+  @spec hint(keyword(), boolean()) :: String.t() | nil
+  def hint(opts, show_active?) do
     caller = caller_id(opts[:as])
 
     case snapshot() do
       {true, %{pending: pending}} when show_active? ->
-        Aiur.ControlCLI.Protocol.control_error(stall_message(pending))
+        stall_message(pending)
 
       {_, %{owner: ^caller, overdue?: true, pending: pending, age_ms: age_ms}} when is_binary(caller) and pending > 0 ->
         minutes = div(age_ms, 60_000)
-        Aiur.ControlCLI.Protocol.control_error("Executor has not acknowledged a wake in #{minutes} minutes (pending #{pending}). Run executor-wait; see the aiur-run skill.")
+        "Executor has not acknowledged a wake in #{minutes} minutes (pending #{pending}). Run executor-wait; see the aiur-run skill."
 
       _ ->
-        :ok
+        nil
     end
   end
 

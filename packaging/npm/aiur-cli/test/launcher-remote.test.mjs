@@ -347,6 +347,29 @@ test("authentication and build errors are mapped without exposing the token", ()
   }
 }, 20_000);
 
+test("a named Executor can still inspect an older gateway", () => {
+  const handler = path.join(root, "executor-hint-response.mjs");
+  writeFileSync(handler, `
+    export default ({expression}) => expression.includes("as: ")
+      ? {status: 422, body: {error: {code: "call_refused", reason: "option_not_allowed"}}}
+      : null;
+  `);
+  const server = startServer({ body: successBody(), onRequest: handler });
+  try {
+    const setup = setupRemoteLauncher(registry(server.url));
+    const result = runRemote(setup, ["--instance", "t", "status"], { AIUR_EXECUTOR_ID: "fleet-owner" });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe("ok\n");
+    const expressions = server.requests().map(({body}) => body.expression);
+    expect(expressions).toEqual([
+      'Aiur.AgentControlCLI.status(as: Base.decode64!("ZmxlZXQtb3duZXI="))',
+      "Aiur.AgentControlCLI.status()",
+    ]);
+  } finally {
+    server.stop();
+  }
+});
+
 test("transport and invalid-success responses map to unavailable", () => {
   const unreachable = setupRemoteLauncher(registry("http://127.0.0.1:1"));
   const transport = runRemote(unreachable, ["--instance", "t", "status"]);

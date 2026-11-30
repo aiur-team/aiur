@@ -1,20 +1,17 @@
 defmodule Aiur.Orchestrator.UnlabelledSupply do
   @moduledoc "Names open GitHub issues missing dispatch labels when ready work runs out."
 
-  alias Aiur.BuildOrder.CatalogStore
-  alias Aiur.Executor.HealthPolicy
-  alias Aiur.GitHub.{Access, OpenIssueSnapshot}
   alias Aiur.Issue
   alias Aiur.Orchestrator.DispatchPolicy.Epic
   alias Aiur.Orchestrator.IssueSync.AttentionSnapshot
   alias Aiur.Orchestrator.{PauseGuard, Slots, State}
-  alias Aiur.Signal
+  alias Aiur.{RunHealthPolicy, Signal, Tracker}
 
   @topic "system.dispatch.unlabelled_supply"
 
   @spec observe(State.t(), [Issue.t()], keyword()) :: :ok
   def observe(state, ready, opts \\ []) do
-    snapshot = Keyword.get(opts, :snapshot, &open_issue_rows/1)
+    snapshot = Keyword.get(opts, :snapshot, &Tracker.open_issue_rows/1)
     active? = Keyword.get(opts, :active?, &AttentionSnapshot.active_system_attention?/1)
     emit = Keyword.get(opts, :emit, &Signal.alert/2)
 
@@ -34,19 +31,15 @@ defmodule Aiur.Orchestrator.UnlabelledSupply do
   end
 
   defp read_tickets(snapshot) do
-    with {:ok, listing, _observed_at} <- snapshot.(max(60_000, Aiur.Config.poll_interval_seconds() * 2_000)) do
+    with {:ok, listing, label_prefix} <- snapshot.(max(60_000, Aiur.Config.poll_interval_seconds() * 2_000)) do
       rows = for %{id: id, labels: labels} = row <- listing, not parent_issue?(row), do: {id, labels || []}
-      HealthPolicy.unlabelled_tickets(rows, Aiur.GitHub.Config.label_prefix())
+      RunHealthPolicy.unlabelled_tickets(rows, label_prefix)
     end
-  end
-
-  defp open_issue_rows(max_age_ms) do
-    with {:ok, {owner, name}} <- Access.parse_repo(), do: OpenIssueSnapshot.fetch_issue_rows(owner, name, max_age_ms)
   end
 
   defp parent_issue?(row) do
     labels = row.labels || []
-    CatalogStore.root_label() in labels or Epic.issue?(struct(Issue, row)) or Regex.match?(~r/(^BO:|epic:)/i, row.title || "")
+    "build-order" in labels or Epic.issue?(struct(Issue, row)) or Regex.match?(~r/(^BO:|epic:)/i, row.title || "")
   end
 
   defp transition({:ok, [first | rest]}, false, emit) do

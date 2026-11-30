@@ -1,4 +1,4 @@
-defmodule Aiur.Executor.HealthPolicy do
+defmodule Aiur.RunHealthPolicy do
   @moduledoc false
   require Logger
 
