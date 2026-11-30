@@ -42,8 +42,12 @@ defmodule Aiur.Project.Context do
 
   @doc "Runs `fun` with no project context, restoring the previous one after."
   @spec without((-> result)) :: result when result: var
-  def without(fun) do
-    previous = Process.put(@key, :none)
+  def without(fun), do: with_project(nil, fun)
+
+  @doc "Runs `fun` in the supplied project, restoring the previous context after."
+  @spec with_project(Aiur.Project.t() | nil, (-> result)) :: result when result: var
+  def with_project(project, fun) do
+    previous = Process.put(@key, project || :none)
 
     try do
       fun.()
