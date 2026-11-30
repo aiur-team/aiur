@@ -175,6 +175,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
           | :paused
           | :parked
           | :executor_owned
+          | :design_required
           | :spend_cap_exhausted
           | :spend_cap_unavailable
           | :inactive_state
@@ -212,6 +213,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     :paused,
     :parked,
     :executor_owned,
+    :design_required,
     :spend_cap_exhausted,
     :spend_cap_unavailable,
     :inactive_state,

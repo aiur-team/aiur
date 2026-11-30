@@ -31,8 +31,15 @@ Label read/create failures stop startup before agents start and explain the requ
 When an own-branch merge record lacks a closing keyword or an explicit
 non-closing reference, the merge reconciler requests the PR body and
 same-repository closing issue references through the
-`merge_closing_evidence` GraphQL caller. It starts up to five evidence lookups
-per poll and spaces them five minutes apart per PR.
+`merge_closing_evidence` GraphQL caller.
+
+The reconciler starts up to five evidence lookups per poll. Failed lookups
+are eligible for retry after five minutes. A successful
+lookup is final while the daemon retains the merge in memory.
+
+If the merge event cannot confirm closing evidence for its own branch ticket
+and finds no explicit reference to it, Aiur raises an attention and leaves the
+ticket open.
 
 If an operator hold refuses a reconciliation write, the ticket waits five
 minutes before the poller tries again.
@@ -174,6 +181,12 @@ These reads use the existing planning bounds and governed GitHub transport. This
 
 A stale single-root CLI read can separately refresh that root's graph. It respects provider retry delays and does not imply that catalog membership was refreshed at the same instant.
 
+## Command answers
+
+After a Command answer is queued for a parked ticket, Aiur reads the ticket's
+state and uses the guarded state-write path to move eligible tickets to
+`rework`. A successful transition requests a dispatch poll. See
+[Command durability](/concepts/commands#durability) for the delivery rules.
 
 ## Poll cadence
 

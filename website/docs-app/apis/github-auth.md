@@ -169,7 +169,9 @@ A head pushed after approval is classified once per approved/new head pair by th
 
 A worker's `human-review` handback also reads the PR's approval (one GraphQL read, `approved_handoff`) and, when the approved commit is not the head, repeats the `approval_carry` reads on every such handback.
 
-The approval carries only when the contribution diff (merge base to head) is identical, context included; hunk positions may shift with base edits above them. Any conflict resolution does not carry. The PR body `Tested head` must name the new head.
+The approval carries across merges and rebases when the contribution diff (merge base to head) is unchanged. The REST comparison checks changed lines and surviving context, allowing positions to shift with base edits. The PR body `Tested head` must name the new head.
+
+When GitHub caps the file list, Aiur fetches the pinned commits into a temporary bare repository and compares exact path, file mode, and object ID changes. A changed contribution needs review.
 
 A carried approval posts a PR comment and info alert. Other verdicts raise `stale_approved_pr_head`; unreadable comparisons count as changed.
 

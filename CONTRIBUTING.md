@@ -101,6 +101,7 @@ Update the pinned listener contract with `scripts/vendor-listener-spec <khala-co
   cross-subsystem primitives (shell escaping, identifier/path sanitization,
   atomic writes) must have exactly one implementation; a second copy is a bug.
 - Prefer config access through `Aiur.Config` over ad-hoc environment reads.
+- UI work starts from an approved Claude Design export: see [docs/design](docs/design/README.md).
 
 ## Adding a harness adapter
 

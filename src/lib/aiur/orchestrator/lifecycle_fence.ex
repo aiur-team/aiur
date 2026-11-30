@@ -113,7 +113,7 @@ defmodule Aiur.Orchestrator.LifecycleFence do
       # and redispatches. Live, paused and completed entries are unchanged:
       # they still have a provider (or their own replacement path).
       {issue_id, _fence} when is_binary(issue_id) ->
-        if State.deactivated_running_entry?(Map.get(state.running, issue_id)) do
+        if admit_parked_worker?(Map.get(state.running, issue_id), issue) do
           :admit
         else
           reconcile_fenced_observation(state, issue, terminal_states)
@@ -123,6 +123,11 @@ defmodule Aiur.Orchestrator.LifecycleFence do
         :admit
     end
   end
+
+  defp admit_parked_worker?(%{control: %{status: :paused}, paused_reason: :ci_wait}, %Issue{state: state}),
+    do: normalize_state(state) == "rework"
+
+  defp admit_parked_worker?(entry, _issue), do: State.deactivated_running_entry?(entry)
 
   defp reconcile_fenced_observation(%State{} = state, %Issue{} = issue, terminal_states) do
     case running_fence(state, issue) do
