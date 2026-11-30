@@ -22,10 +22,10 @@ token, and the `agent:*` lifecycle labels. Re-running resumes from your saved
 answers. When setup finishes, label the issues you want worked `agent:todo` and
 run `aiur`.
 
-To have a coding agent operate the run as its Executor, install the repository's
-[`aiur-init`, `aiur-run`, and `aiur-monitor` skills](https://aiur.team/docs/skills#executor-skills)
-through the agent's supported skill mechanism, then ask it to "run aiur." The npm
-package installs the CLI, not those skills. [Learn about the Executor role](https://aiur.team/docs/concepts/executor).
+To have a coding agent operate the run as its Executor, run
+`aiur skills install` to link the bundled skills for Claude and Codex. Load
+`aiur-init` for setup and `aiur-run` when operating each session.
+[Learn about the Executor role](https://aiur.team/docs/concepts/executor).
 
 ## Features
 
