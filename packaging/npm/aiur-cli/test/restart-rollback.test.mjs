@@ -275,7 +275,7 @@ capture_repair_write() {
     case "$arg" in
       body=@*)
         printf '%s\n' "$*" >>"$capture"
-        cat "${arg#body=@}" >>"$capture"
+        cat "${'${arg#body=@}'}" >>"$capture"
         return $? ;;
     esac
   done
