@@ -11,6 +11,7 @@ defmodule Aiur.Ownership.CLI do
   """
 
   alias Aiur.Gateway.Identity, as: GatewayIdentity
+  alias Aiur.Gateway.Registry
   alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.GitHub.LandingWithdrawal
   alias Aiur.Orchestrator.ReworkGate
@@ -36,6 +37,7 @@ defmodule Aiur.Ownership.CLI do
   def assign(opts) do
     with {:ok, ticket} <- ticket(opts),
          {:ok, note} <- note(opts),
+         :ok <- remember_peer_observation(opts),
          {:ok, target} <- target(opts),
          {:ok, observed} <- read_or_fail(ticket, opts),
          {:ok, record} <- owned(observed, ticket),
@@ -45,6 +47,39 @@ defmodule Aiur.Ownership.CLI do
       {:error, message} -> refuse(opts, message)
       {:unknown, message} -> unknown(opts, message)
     end
+  end
+
+  # The launcher supplies only the observation it just fetched from the named peer. Resolve the
+  # registry pin locally before writing so caller-provided ids can never create an unpinned peer.
+  defp remember_peer_observation(opts) do
+    with projects when is_list(projects) <- opts[:peer_projects],
+         observed_at when is_binary(observed_at) <- opts[:peer_observed_at],
+         daemon_key when is_binary(daemon_key) <- opts[:peer_daemon_key],
+         {:ok, registry} <- Registry.get(),
+         {name, entry} <- Enum.find(registry.instances, fn {name, _} -> String.downcase(to_string(name)) == String.downcase(opts[:to] || "") end),
+         id when is_binary(id) <- entry["gateway_id"],
+         true <- valid_peer_observation?(projects, observed_at, daemon_key) do
+      persist_peer_observation(id, name, entry, projects, observed_at, daemon_key, registry.instances)
+    else
+      _missing_or_invalid -> :ok
+    end
+  end
+
+  defp persist_peer_observation(id, name, entry, projects, observed_at, daemon_key, instances) do
+    fields = %{name: to_string(name), label: entry["label"], daemon_key: daemon_key, projects: projects, observed_at: observed_at}
+    pinned = Enum.map(instances, fn {_name, item} -> item["gateway_id"] end) |> Enum.filter(&is_binary/1)
+
+    case PeerState.put_peer(id, fields, pinned) do
+      :ok -> :ok
+      {:error, reason} -> {:error, "could not save peer observation: #{inspect(reason)}"}
+    end
+  end
+
+  defp valid_peer_observation?(projects, observed_at, daemon_key) do
+    is_binary(daemon_key) and Regex.match?(~r/\A[A-Za-z0-9_-]{1,64}\z/, daemon_key) and
+      length(projects) <= 500 and
+      Enum.all?(projects, &(is_binary(&1) and String.length(&1) <= 256)) and
+      match?({:ok, %DateTime{}, _}, DateTime.from_iso8601(observed_at))
   end
 
   # -- owner ---------------------------------------------------------------

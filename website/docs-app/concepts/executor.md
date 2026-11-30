@@ -281,12 +281,14 @@ both continuations have been observed in the real session.
 
 ## Delegating a ticket to another gateway
 
-`aiur ticket assign <n> --to <gateway> --reason <text>` transfers ownership to a peer gateway. Before
-writing, it reads the cached project list for that peer (`~/.aiur/ownership/delegation.json`).
+`aiur ticket assign <n> --to <gateway> --reason <text>` fetches the peer's projects and daemon key
+(five-second timeout), then records the observation in `~/.aiur/ownership/delegation.json`. A fresh
+list missing the project refuses transfer; a stale list warns and allows it. A missing daemon key
+refuses transfer.
 
 - The list is fresh (10 minutes) and lacks the repo: exit 64, `<gateway> does not run <owner/repo>`, nothing written.
 - The list is stale or unknown: a warning, and the transfer is written. A stale "missing" never refuses.
-- The peer's `daemon_key` is not cached: exit 64, nothing written.
+- The peer's `daemon_key` is missing: exit 64, nothing written.
 
 The delegating gateway labels the issue `gateway-waiting:project-missing` once, when the peer's fresh list
 shows the repo missing.
@@ -296,4 +298,4 @@ shows the repo missing.
 - It stays while the peer is offline: the ticket remains owned by it, and no other gateway dispatches it.
 - Dispatch never reads the label.
 
-`aiur gateway list` and `aiur gateway status <peer>` cache each answering peer's `daemon_key` and repos (matched case-insensitively). Only entries with a pinned `gateway_id` are cached. A peer never read, or unpinned, exits 64; run `aiur gateway status <peer>` first. Older peers report neither, so assign refuses for the missing key.
+`aiur gateway list` and `aiur gateway status <peer>` also cache answering peers' `daemon_key` and repos (matched case-insensitively). Only entries with a pinned `gateway_id` are cached. Older peers that report no daemon key still cause assign to exit 64 without writing.

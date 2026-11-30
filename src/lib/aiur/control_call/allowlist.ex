@@ -135,7 +135,16 @@ defmodule Aiur.ControlCall.Allowlist do
     {:ticket_reopen, 1, :tickets, [:keyword], %{id: :positive, state: {:enum, ["todo", "rework"]}, reason: :estimate_reason, by: :estimate_actor, json: :boolean}},
     {:ticket_owner, 1, :read, [:keyword], %{ticket: {:regex, ~r/^(pr-)?[1-9][0-9]{0,9}$/}, json: :boolean}},
     {:ticket_assign, 1, :tickets, [:keyword],
-     %{ticket: {:regex, ~r/^(pr-)?[1-9][0-9]{0,9}$/}, to: :non_empty_string, reason: :estimate_reason, as: {:regex, ~r/^[A-Za-z0-9._-]{1,64}$/}, json: :boolean}},
+     %{
+       ticket: {:regex, ~r/^(pr-)?[1-9][0-9]{0,9}$/},
+       to: :non_empty_string,
+       reason: :estimate_reason,
+       as: {:regex, ~r/^[A-Za-z0-9._-]{1,64}$/},
+       peer_projects: :string_list,
+       peer_observed_at: :non_empty_string,
+       peer_daemon_key: {:regex, ~r/^[A-Za-z0-9_-]{1,64}$/},
+       json: :boolean
+     }},
     {:operator_relay_answer, 1, :executor, [:keyword],
      %{
        decision_id: :non_empty_string,
