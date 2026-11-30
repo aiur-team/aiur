@@ -268,6 +268,19 @@ export AIUR_RELEASE_DIR="$2" AIUR_RESTART_REPO_ROOT="$TMPDIR"
 export AIUR_RESTART_BUILD_CMD='rm -rf "$AIUR_RELEASE_DIR"; echo compiler failed >&2; exit 23'
 cmd_stop() { touch "$TMPDIR/daemon-stopped"; }
 dispatch_run() { touch "$TMPDIR/daemon-started"; }
+capture_repair_write() {
+  local capture="$1" arg
+  shift
+  for arg in "$@"; do
+    case "$arg" in
+      body=@*)
+        printf '%s\n' "$*" >>"$capture"
+        cat "${arg#body=@}" >>"$capture"
+        return $? ;;
+    esac
+  done
+  return 92
+}
 gh() {
   [ "$1" = api ] && [ "$2" = --hostname ] && [ "$3" = github.com ] || return 90
   case "$4" in
@@ -275,10 +288,10 @@ gh() {
     'repos/example/aiur/issues?state=all&labels=release-fix&per_page=100')
       if [ -f "$TMPDIR/issue" ]; then printf '42\n'; fi ;;
     'repos/example/aiur/issues')
-      printf '%s\n' "$*" >>"$TMPDIR/issue"
+      capture_repair_write "$TMPDIR/issue" "$@" || return
       printf 'https://github.com/example/aiur/issues/42\n' ;;
     'repos/example/aiur/issues/42/comments')
-      printf '%s\n' "$*" >>"$TMPDIR/comments"
+      capture_repair_write "$TMPDIR/comments" "$@" || return
       printf 'https://github.com/example/aiur/issues/42#issuecomment-1\n' ;;
     *) return 91 ;;
   esac

@@ -150,7 +150,8 @@ install_restart_build() {
 }
 
 record_restart_build_failure() {
-  local root="$1" sha="$2" reason="$3" remote repo api title body number
+  local root="$1" sha="$2" reason="$3" remote repo api title number
+  local body_file="$aiur_restart_build_root/repair-body"
   local -x GH_PROMPT_DISABLED=1
   [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || return 1
   remote="$(git -C "$root" remote get-url origin)" || return 1
@@ -164,7 +165,8 @@ record_restart_build_failure() {
   [[ "$repo" =~ ^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ ]] || return 1
   api="repos/$repo"
   title="Restart build failed for $sha"
-  body="Restart left the running release untouched. Build attempt failed with \`$reason\` at $(date -u +%Y-%m-%dT%H:%M:%SZ)."
+  printf 'Restart left the running release untouched. Build attempt failed with `%s` at %s.\n' \
+    "$reason" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$body_file" || return 1
 
   # Read through REST so a repeat finds an issue even before search indexes it.
   gh api --hostname github.com "$api/labels/release-fix" >/dev/null 2>&1 ||
@@ -176,8 +178,8 @@ record_restart_build_failure() {
 
   if [ -n "$number" ]; then
     [[ "$number" =~ ^[0-9]+$ ]] || return 1
-    gh api --hostname github.com "$api/issues/$number/comments" -f body="$body" --jq .html_url
+    gh api --hostname github.com "$api/issues/$number/comments" -F "body=@$body_file" --jq .html_url
   else
-    gh api --hostname github.com "$api/issues" -f title="$title" -f body="$body" -f 'labels[]=release-fix' --jq .html_url
+    gh api --hostname github.com "$api/issues" -f title="$title" -F "body=@$body_file" -f 'labels[]=release-fix' --jq .html_url
   fi
 }
