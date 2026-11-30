@@ -2,22 +2,22 @@ defmodule Mix.Tasks.Compile.CommandDelivery do
   use Mix.Task.Compiler
 
   @moduledoc "Builds the Command delivery policy executable bundled in the release."
-  @source Path.join(__DIR__, "delivery_policy.rs")
 
   @impl Mix.Task.Compiler
   def run(_args) do
     priv = Path.join(Mix.Project.app_path(), "priv")
     target = Path.join(priv, "command-delivery-policy")
+    source = Path.expand("lib/aiur/commands/delivery_policy.rs", Path.dirname(Mix.Project.project_file()))
 
-    if Mix.Utils.stale?([@source], [target]), do: compile(priv, target), else: {:noop, []}
+    if Mix.Utils.stale?([source], [target]), do: compile(priv, source, target), else: {:noop, []}
   end
 
-  defp compile(priv, target) do
+  defp compile(priv, source, target) do
     File.mkdir_p!(priv)
     temporary = target <> "." <> System.pid()
 
     try do
-      case System.cmd("rustc", ["--edition=2021", "-O", "-C", "strip=symbols", "-o", temporary, @source], stderr_to_stdout: true) do
+      case System.cmd("rustc", ["--edition=2021", "-O", "-C", "strip=symbols", "-o", temporary, source], stderr_to_stdout: true) do
         {_output, 0} ->
           File.chmod!(temporary, 0o755)
           File.rename!(temporary, target)
