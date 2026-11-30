@@ -4,6 +4,7 @@ defmodule Aiur.DecisionStore.Requests do
   require Logger
 
   alias Aiur.Commands.{OptionMedia, RequestAttributes, SuggestedResponses}
+  alias Aiur.Decision
   alias Aiur.DecisionProjection.AuthorityReclassification
   alias Aiur.DecisionStore.Answers
   alias Aiur.DecisionStore.Audit
@@ -163,6 +164,7 @@ defmodule Aiur.DecisionStore.Requests do
          {:ok, opts} <- RequestAttributes.normalize_opts(opts),
          {:ok, opts} <- RequestAttributes.put_tags(opts, payload),
          {:ok, decision} <- DecisionValidation.normalize(payload, opts),
+         :ok <- validate_workflow_kind(decision, opts),
          :ok <- SuggestedResponses.validate(decision, opts),
          :ok <- OptionMedia.validate(decision, opts) do
       decision
@@ -172,6 +174,12 @@ defmodule Aiur.DecisionStore.Requests do
       {:error, reason} -> {:reply, {:error, reason}, Persistence.journal_failure_state(state, reason)}
     end
   end
+
+  defp validate_workflow_kind(%Decision{kind: "workflow_gate"}, opts) do
+    if opts[:workflow_gate?] == true, do: :ok, else: {:error, {:decision_invalid, {:kind, :reserved}}}
+  end
+
+  defp validate_workflow_kind(_decision, _opts), do: :ok
 
   @spec fetch_requested_version(term(), term()) :: term()
   def fetch_requested_version(payload, default \\ 1) do
@@ -230,15 +238,19 @@ defmodule Aiur.DecisionStore.Requests do
   end
 
   defp evaluate_fresh(decision, 1, state, opts) do
+    if decision.kind == "workflow_gate", do: {:accept, decision}, else: evaluate_overlaps(decision, state, opts)
+  end
+
+  defp evaluate_fresh(_decision, requested_version, _state, _opts),
+    do: {:reject, {:version_gap, requested_version, nil}}
+
+  defp evaluate_overlaps(decision, state, opts) do
     case CreatorOverlap.find(decision, opts, state.current) do
       {prior, status} -> {:creator_overlap, prior, status}
       :ineligible -> evaluate_creation_duplicate(decision, state)
       :distinct -> accept_fresh(decision, state)
     end
   end
-
-  defp evaluate_fresh(_decision, requested_version, _state, _opts),
-    do: {:reject, {:version_gap, requested_version, nil}}
 
   defp evaluate_creation_duplicate(decision, state) do
     case Dedup.find_creation_duplicate(decision, state) do

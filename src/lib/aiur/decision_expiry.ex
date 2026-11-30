@@ -109,6 +109,8 @@ defmodule Aiur.DecisionExpiry do
     :exit, reason -> {:error, {:decision_store_unavailable, reason}}
   end
 
+  defp expired_candidate?(%Decision{kind: "workflow_gate"}, _active, _now, _grace_seconds), do: false
+
   defp expired_candidate?(decision, active, now, grace_seconds) do
     not Requester.executor?(decision) and decision.decision_status == :open and
       not (decision.blocking and is_nil(decision.answer)) and

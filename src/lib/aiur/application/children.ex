@@ -363,7 +363,7 @@ defmodule Aiur.Application.Children do
             ]
           )
         ) ++
-        [Aiur.Orchestrator.UnresponsiveWatchdog]
+        [Aiur.Orchestrator.UnresponsiveWatchdog, Aiur.WorkflowEngine]
     )
     |> with_projects(projects, recording?)
   end

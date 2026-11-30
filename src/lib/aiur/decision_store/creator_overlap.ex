@@ -45,7 +45,7 @@ defmodule Aiur.DecisionStore.CreatorOverlap do
   end
 
   defp matchable?(decision) do
-    decision.kind not in ["legacy_attention", "native_question", "gateway_grant"] and
+    decision.kind not in ["legacy_attention", "native_question", "gateway_grant", "workflow_gate"] and
       is_nil(decision.legacy_attention) and decision.reversibility == :reversible and
       decision.context[:authority_basis] not in ["security", "external_publication", "spend"]
   end
