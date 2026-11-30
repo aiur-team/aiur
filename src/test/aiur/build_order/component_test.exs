@@ -94,7 +94,6 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.UsageCompaction.Coordinator,
     Aiur.UsageAggregate.Store,
     {Aiur.DecisionStore, [name: Aiur.DecisionStore, premise_notifier: &Aiur.Application.Children.premise_notifier/1]},
-    Aiur.WorkflowEngine,
     {Aiur.DecisionMetrics.Writer, [path: @metrics_path]},
     Aiur.DecisionMetrics,
     Aiur.RecentMergeStore,
@@ -236,7 +235,8 @@ defmodule Aiur.BuildOrder.ComponentTest do
           Aiur.Executor.TranscriptIngest,
           Aiur.Executor.HarnessState,
           Aiur.ControlCLI.PendingCommands,
-          Aiur.Orchestrator.UnresponsiveWatchdog
+          Aiur.Orchestrator.UnresponsiveWatchdog,
+          Aiur.WorkflowEngine
         ]
 
     assert Aiur.Application.child_specs(@opts) == expected
