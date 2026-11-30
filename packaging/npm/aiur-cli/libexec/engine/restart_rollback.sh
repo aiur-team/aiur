@@ -95,24 +95,6 @@ rollback_restart_release() {
   return 0
 }
 
-restart_release_snapshot() {
-  local release_dir="$1" source_sha
-  RESTART_PREVIOUS_SHA="unknown"
-  RESTART_SNAPSHOT_DIR=""
-  [ -n "$release_dir" ] && [ -d "$release_dir" ] || return 0
-  source_sha="$(sed -n 's/^source_sha=//p' "$release_dir/AIUR_BUILD_STAMP" 2>/dev/null | head -n 1)"
-  RESTART_PREVIOUS_SHA="${source_sha:-unknown}"
-  RESTART_SNAPSHOT_DIR="$(mktemp -d "$(dirname "$release_dir")/.aiur-previous-release.XXXXXX" 2>/dev/null)" ||
-    RESTART_SNAPSHOT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/aiur-previous-release.XXXXXX")" || return 1
-  if ! cp -a "$release_dir/." "$RESTART_SNAPSHOT_DIR/"; then
-    rm -rf "$RESTART_SNAPSHOT_DIR"
-    RESTART_SNAPSHOT_DIR=""
-    return 1
-  fi
-  aiur_restart_previous_release="$RESTART_SNAPSHOT_DIR"
-  aiur_restart_snapshot_dir="$RESTART_SNAPSHOT_DIR"
-}
-
 restart_after_start_attempt() {
   local status="$1" capture="$2" previous_sha="$3" snapshot_dir="$4" keep_agents="$5" first_error
   if [ "$status" -eq 0 ]; then

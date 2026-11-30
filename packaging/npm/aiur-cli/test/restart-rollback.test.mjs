@@ -63,7 +63,7 @@ cmd_restart --keep-agents
   });
 
   try {
-    expect(result.status).toBe(0);
+    expect(result.status, result.stderr).toBe(0);
     expect(result.stderr).toContain("rolled back to previous-sha: new release failed with new release panic: missing module");
     const starts = readFileSync(events, "utf8").trim().split("\n");
     expect(starts).toHaveLength(3);
@@ -240,6 +240,72 @@ cmd_restart
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("restart aborted: stop failed (exit 9)");
     expect(readdirSync(root)).toEqual(["release"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("two failed staged builds leave the daemon and release intact and report one repair issue", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "aiur-restart-build-failure-"));
+  const release = path.join(root, "release");
+  const stamp = path.join(release, "AIUR_BUILD_STAMP");
+  const init = spawnSync("git", ["init", "-q", root]);
+  expect(init.status).toBe(0);
+  mkdirSync(path.join(release, "bin"), { recursive: true });
+  writeFileSync(stamp, "source_sha=working\n");
+  writeFileSync(path.join(release, "bin", "aiur"), "#!/bin/sh\n", { mode: 0o755 });
+  for (const args of [
+    ["-c", "user.email=test@example.test", "-c", "user.name=Test", "commit", "--allow-empty", "-qm", "Failing revision"],
+    ["remote", "add", "origin", "https://github.com/example/aiur.git"],
+  ]) {
+    expect(spawnSync("git", ["-C", root, ...args]).status).toBe(0);
+  }
+  const sha = spawnSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
+
+  const script = String.raw`
+source "$1"
+export AIUR_RELEASE_DIR="$2" AIUR_RESTART_REPO_ROOT="$TMPDIR"
+export AIUR_RESTART_BUILD_CMD='rm -rf "$AIUR_RELEASE_DIR"; echo compiler failed >&2; exit 23'
+cmd_stop() { touch "$TMPDIR/daemon-stopped"; }
+dispatch_run() { touch "$TMPDIR/daemon-started"; }
+gh() {
+  [ "$1" = api ] && [ "$2" = --hostname ] && [ "$3" = github.com ] || return 90
+  case "$4" in
+    'repos/example/aiur/labels/release-fix') return 0 ;;
+    'repos/example/aiur/issues?state=all&labels=release-fix&per_page=100')
+      if [ -f "$TMPDIR/issue" ]; then printf '42\n'; fi ;;
+    'repos/example/aiur/issues')
+      printf '%s\n' "$*" >>"$TMPDIR/issue"
+      printf 'https://github.com/example/aiur/issues/42\n' ;;
+    'repos/example/aiur/issues/42/comments')
+      printf '%s\n' "$*" >>"$TMPDIR/comments"
+      printf 'https://github.com/example/aiur/issues/42#issuecomment-1\n' ;;
+    *) return 91 ;;
+  esac
+}
+cmd_restart
+`;
+
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = spawnSync("bash", ["-c", script, "restart-test", engine, release], {
+        encoding: "utf8",
+        env: { ...process.env, TMPDIR: root },
+      });
+      expect(result.status).toBe(23);
+      expect(result.stderr).toContain("compiler failed");
+      expect(readdirSync(root)).not.toContain("daemon-stopped");
+      expect(readdirSync(root)).not.toContain("daemon-started");
+      expect(readFileSync(stamp, "utf8")).toBe("source_sha=working\n");
+    }
+    const issue = readFileSync(path.join(root, "issue"), "utf8").trim();
+    const comments = readFileSync(path.join(root, "comments"), "utf8").trim();
+    expect(issue).toContain(`Restart build failed for ${sha}`);
+    expect(issue).toContain("rebuild_failed_exit_23");
+    expect(comments).toContain("rebuild_failed_exit_23");
+    expect(issue.match(/title=/g)).toHaveLength(1);
+    expect(comments.match(/body=/g)).toHaveLength(1);
+    expect(readdirSync(root).filter((name) => name.startsWith(".aiur-"))).toEqual([]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

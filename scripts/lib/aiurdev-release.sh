@@ -57,7 +57,7 @@ build_aiur() {
   log_file="$(mktemp "${TMPDIR:-/tmp}/aiurdev-release.XXXXXX")"
 
   rm -rf "$staging_release" "$previous_release" "$staging_launcher"
-  if (build_layout_assets "$repo_root" "$mise_bin" exec -- && cd "$elixir_dir" && "$mise_bin" exec -- mix compile --force && AIUR_MIX_RELEASE_FINAL_DIR="$release_dir" AIUR_MIX_CLI_LAUNCHER_PATH="$staging_launcher" "$mise_bin" exec -- mix release --overwrite --path "$staging_release") >"$log_file" 2>&1; then
+  if (build_layout_assets "$repo_root" "$mise_bin" exec -- && cd "$elixir_dir" && "$mise_bin" exec -- mix compile --force && AIUR_MIX_RELEASE_FINAL_DIR="$final_release_dir" AIUR_MIX_CLI_LAUNCHER_PATH="$staging_launcher" "$mise_bin" exec -- mix release --overwrite --path "$staging_release") >"$log_file" 2>&1; then
     status=0
   else
     status=$?
@@ -78,8 +78,14 @@ build_aiur() {
     return 1
   fi
 
-  write_release_stamp "$source_sha" "${lock_sha:-unknown}" "$staging_release/AIUR_BUILD_STAMP"
-  mv "$release_dir" "$previous_release" 2>/dev/null || true
+  if ! write_release_stamp "$source_sha" "${lock_sha:-unknown}" "$staging_release/AIUR_BUILD_STAMP"; then
+    rm -rf "$staging_release" "$staging_launcher"
+    return 1
+  fi
+  if [ -e "$release_dir" ] && ! mv "$release_dir" "$previous_release"; then
+    rm -rf "$staging_release" "$staging_launcher"
+    return 1
+  fi
   if ! mv "$staging_release" "$release_dir"; then
     [ ! -d "$previous_release" ] || mv "$previous_release" "$release_dir"
     echo "❌ aiur release swap failed; keeping the previous release" >&2
@@ -87,7 +93,7 @@ build_aiur() {
     return 1
   fi
 
-  if ! mv "$staging_launcher" "$elixir_dir/bin/aiur"; then
+  if ! mv "$staging_launcher" "$release_launcher"; then
     rm -rf "$release_dir"
     [ ! -d "$previous_release" ] || mv "$previous_release" "$release_dir"
     echo "❌ aiur launcher swap failed; keeping the previous release" >&2
