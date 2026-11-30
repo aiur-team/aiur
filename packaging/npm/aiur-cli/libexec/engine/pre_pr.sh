@@ -2,7 +2,7 @@
 cmd_pre_pr() {
   [ "$#" -eq 0 ] || { echo "aiur: pre-pr does not accept arguments" >&2; exit 64; }
   local root base_ref base_sha validation_base_sha result=0 name gate_log temp_dir test_home test_config test_path cleanup_command affected selection pr_json full_suite_recommended=0 required interrupted=0 active_gate_pid= result_file
-  local -a results=() failures=() test_files=() test_env=()
+  local -a results=() failures=() test_files=() test_command=()
   root="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "aiur pre-pr is for Aiur source checkouts; run it inside an Aiur repository." >&2; exit 64; }
   if [ ! -f "$root/src/mix.exs" ] || [ ! -f "$root/scripts/check-pr-structure.py" ]; then
     echo "aiur pre-pr is for Aiur source checkouts; this repository does not contain the Aiur gates." >&2
@@ -31,7 +31,7 @@ cmd_pre_pr() {
   # Keep fixture repositories and identity tests out of the agent host context.
   test_path="$PATH"
   if [ "${AIUR_AGENT_WORKSPACE:-}" = "$root" ] && [ -x "$root/.aiur-runtime/bin/git" ]; then test_path="/usr/bin:/bin:$PATH"; fi
-  test_env=(
+  test_command=(
     env -u AIUR_AGENT_WORKSPACE -u AIUR_INSTANCE_KEY -u AIUR_REPO_ROOT
     -u AIUR_PROJECT_ROOT -u AIUR_PROJECT_ROOT_SOURCE -u AIUR_ARGV_FILE
     -u AIUR_BIN -u AIUR_RELEASE_DIR -u AIUR_NODE -u AIUR_OPERATOR_PID
@@ -43,7 +43,12 @@ cmd_pre_pr() {
     -u AIUR_CONTROL_RELEASE_RETRYABLE -u AIUR_CONTROL_RELEASE_RETRY_SIGNAL
     "HOME=$test_home" "XDG_CONFIG_HOME=$test_config" "TMPDIR=$temp_dir"
     "PATH=$test_path"
+    nice -n 10 mise exec -- mix
   )
+  # Older source checkouts still use the inline fixture environment above.
+  if [ -f "$root/scripts/with-test-environment.sh" ]; then
+    test_command=(nice -n 10 mise exec -- bash "$root/scripts/with-test-environment.sh" mix)
+  fi
   interrupted_report() {
     local signal="$1"
     [[ "$interrupted" == 0 ]] || return
@@ -153,7 +158,7 @@ cmd_pre_pr() {
         else
           local -a mix_paths=()
           for test_path in "${test_files[@]}"; do mix_paths+=("${test_path#src/}"); done
-          run_gate "reader tests" "${test_env[@]}" nice -n 10 bash -c 'cd src && mise exec -- mix test --max-cases 4 "$@"' _ "${mix_paths[@]}"
+          run_gate "reader tests" bash -c 'cd src && exec "$@"' _ "${test_command[@]}" test --max-cases 4 "${mix_paths[@]}"
           report_unedited_test_failures "$base_sha"
         fi
         ;;
@@ -173,7 +178,7 @@ cmd_pre_pr() {
             full_suite_recommended=1
             results+=("NOTE affected selection includes ${#mix_paths[@]} files; deferred to CI to keep local checks focused")
           else
-            run_gate "affected tests" "${test_env[@]}" nice -n 10 bash -c 'cd src && mise exec -- mix test --max-cases 4 "$@"' _ "${mix_paths[@]}"
+            run_gate "affected tests" bash -c 'cd src && exec "$@"' _ "${test_command[@]}" test --max-cases 4 "${mix_paths[@]}"
           fi
           report_unedited_test_failures "$base_sha"
         fi
