@@ -5,10 +5,11 @@ defmodule Aiur.Instance.ObserverOwnershipTest do
   alias Aiur.Identity.Machine
   alias Aiur.Instance
   alias Aiur.Instance.SweepFilter
-  alias Aiur.Ownership.View
+  alias Aiur.Ownership.{Record, View}
   alias Aiur.PRLifecycle.HealthScanner
 
   @repo "owner/repo"
+  @peer_gateway String.duplicate("a", 26)
 
   setup do
     path = Workflow.workflow_file_path()
@@ -40,10 +41,10 @@ defmodule Aiur.Instance.ObserverOwnershipTest do
     Application.put_env(:aiur, :lease_database_url, "postgres://unavailable.invalid/aiur")
 
     load([
-      {"#{@repo}#42", owner(gateway, daemon)},
-      {"#{@repo}#43", owner(gateway, daemon <> "-peer")},
-      {"#{@repo}#44", owner("peer", daemon)},
-      {"#{@repo}#pr-44", owner(gateway, daemon)}
+      record("42", gateway, daemon),
+      record("43", gateway, daemon <> "-peer"),
+      record("44", @peer_gateway, daemon),
+      record("pr-44", gateway, daemon)
     ])
 
     refute Instance.skip?("42", [], :pr_health)
@@ -60,13 +61,13 @@ defmodule Aiur.Instance.ObserverOwnershipTest do
     assert Instance.ignored_count() == before + 1
     refute Instance.skip?(nil, nil, :executor_decision_alert)
 
-    load([{"#{@repo}#42", %{owner("peer", "peer") | state: "released"}}])
+    load([%{record("42", @peer_gateway, "peer") | state: "released", reason: "release"}])
     refute Instance.foreign?("#{@repo}#42", [])
     refute Instance.foreign?(43, [])
   end
 
   test "the Executor sweep filters an idle peer-owned ticket with empty ignore rules" do
-    load([{"#{@repo}#42", owner("peer", "peer")}])
+    load([record("42", @peer_gateway, "peer")])
 
     snapshot = %{
       tickets: [%{number: 42}, %{number: 43}],
@@ -79,13 +80,34 @@ defmodule Aiur.Instance.ObserverOwnershipTest do
   end
 
   test "PR health skips a peer-owned watched PR using its PR ownership key" do
-    load([{"#{@repo}#pr-42", owner("peer", "peer")}])
+    load([record("pr-42", @peer_gateway, "peer")])
     pr = %{"number" => 42, "head" => %{"ref" => "feature"}, "user" => %{"login" => "merger"}}
     unowned = put_in(pr["number"], 43)
 
     assert {[^unowned], []} = HealthScanner.evaluate([pr, unowned], 24, DateTime.utc_now(), ["merger"])
   end
 
-  defp load(entries), do: :ok = View.replace_all(entries, DateTime.utc_now())
-  defp owner(gateway, daemon), do: %{gateway_id: gateway, daemon_key: daemon, epoch: 1, state: "owned"}
+  defp load(records) do
+    entries = Enum.map(records, &{&1.ticket, &1})
+    :ok = View.replace_all(@repo, entries, DateTime.utc_now())
+  end
+
+  defp record(ticket, gateway, daemon) do
+    {:ok, record} =
+      Record.new(%{
+        repo: @repo,
+        ticket: ticket,
+        state: "owned",
+        gateway_id: gateway,
+        gateway_label: "gateway",
+        daemon_key: daemon,
+        epoch: 1,
+        previous_epoch: 0,
+        actor: %{kind: "daemon", id: daemon},
+        reason: "dispatch",
+        at: DateTime.to_iso8601(DateTime.utc_now())
+      })
+
+    record
+  end
 end
