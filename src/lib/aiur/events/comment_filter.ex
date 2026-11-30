@@ -5,8 +5,7 @@ defmodule Aiur.Events.CommentFilter do
   def agent_workpad?(%{} = comment) do
     comment
     |> comment_body()
-    |> String.trim_leading()
-    |> String.starts_with?("## Agent Workpad")
+    |> Aiur.Tracker.AgentWorkpad.workpad?()
   end
 
   def agent_workpad?(_comment), do: false
