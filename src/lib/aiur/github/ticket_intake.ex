@@ -66,7 +66,7 @@ defmodule Aiur.GitHub.TicketIntake do
 
     with {:ok, %{receipt: receipt, matches: matches}} <- run(:find, proposal, opts) do
       selection = [receipt: receipt, lookup: fn _ -> {:ok, matches} end, create: fn _proposal, reason -> {:ok, reason} end]
-      run(:create, proposal, Keyword.merge(opts, selection))
+      perform(:create, proposal, Keyword.merge(opts, selection))
     end
   end
 
@@ -110,7 +110,17 @@ defmodule Aiur.GitHub.TicketIntake do
   lookup and write functions and a trusted actor and receipt signing key.
   """
   @spec run(operation(), proposal(), keyword()) :: {:ok, map()} | {:error, term()}
-  def run(operation, proposal, opts) when operation in [:find, :create, :update] do
+  def run(:create, proposal, opts), do: with_create_lock(proposal, fn -> perform(:create, proposal, opts) end)
+  def run(operation, proposal, opts) when operation in [:find, :update], do: perform(operation, proposal, opts)
+
+  @doc false
+  @spec with_create_lock(proposal(), (-> result)) :: result when result: var
+  def with_create_lock(proposal, fun) do
+    title = String.downcase(String.trim(proposal.title || ""))
+    :global.trans({{__MODULE__, proposal.repository, title}, self()}, fun, [node()])
+  end
+
+  defp perform(operation, proposal, opts) do
     with {:ok, matches} <- find_proposal(proposal, opts) do
       key = Keyword.fetch!(opts, :signing_key)
       fingerprint = fingerprint(proposal, Keyword.fetch!(opts, :actor), matches)

@@ -31,9 +31,11 @@ defmodule Aiur.GitHub.IssueCreation do
   def post({owner, repo} = target, token, body, opts) do
     proposal = %{repository: String.downcase("#{owner}/#{repo}"), title: body["title"], body: body["body"] || "", labels: body["labels"] || [], paths: []}
 
-    with {:ok, reason} <- TicketIntake.automatic_reason(proposal, Keyword.put(opts, :token, token)) do
-      request(target, token, reviewed_body(body, reason), opts)
-    end
+    TicketIntake.with_create_lock(proposal, fn ->
+      with {:ok, reason} <- TicketIntake.automatic_reason(proposal, Keyword.put(opts, :token, token)) do
+        request(target, token, reviewed_body(body, reason), opts)
+      end
+    end)
   end
 
   defp reviewed_body(attrs, reason), do: Map.update(attrs, "body", reason, &((&1 || "") <> "\n\n## Creation review\n\n" <> reason))
