@@ -302,7 +302,8 @@ defmodule Aiur.DecisionStore.Transport do
         action_id: context.action_id,
         attempt_id: context.attempt_id,
         queue_item_id: context.queue_item_id,
-        reason_class: reason_class
+        reason_class: reason_class,
+        reason_detail: if(type == :failed, do: Aiur.SecretRedactor.safe_inspect(reason, 500))
       }
 
       case Persistence.build_and_append_event(type, decision, data, DateTime.utc_now(), state) do
