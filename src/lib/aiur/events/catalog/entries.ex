@@ -67,9 +67,11 @@ defmodule Aiur.Events.Catalog.Entries do
   @merge_group_requeue %Entry{pattern: "ticket.*.ci.merge_group.requeued", class: :live, export?: true, refs: [:ticket, :pr_number, :run_id], owner: "orchestration"}
 
   # aiur/events/github_comments_poller/publish.ex; aiur/events/github_webhook/triples.ex
-  @comments (for suffix <- ~w(issue.commented issue.body_edited pr.review_comment) do
+  @comments (for suffix <- ~w(issue.commented pr.review_comment) do
                %Entry{pattern: "ticket.*.#{suffix}", class: :live, export?: true, refs: [:ticket, :pr_number], attrs: [author_trusted?: :boolean], owner: "github-listeners"}
              end)
+
+  @issue_body_edit %Entry{pattern: "ticket.*.issue.body_edited", class: :live, export?: false, refs: [:ticket], owner: "github-listeners"}
 
   # aiur/agent_tools/emit_event.ex; aiur/agent_runner/tool_executor.ex
   @progress (for suffix <- ~w(progress progress.checkin progress.phase) do
@@ -99,7 +101,7 @@ defmodule Aiur.Events.Catalog.Entries do
              @ci ++
              @comments ++
              [@merge_group_failure, @merge_group_requeue, @agent_command] ++
-             [@ticket_progress] ++
+             [@ticket_progress, @issue_body_edit] ++
              @progress ++
              PlannedEntries.entries() ++ SystemEntries.entries() ++ GithubSystemEntries.entries() ++ TicketEntries.entries() ++ AttentionEntries.entries() ++ LegacyEntries.entries()
 

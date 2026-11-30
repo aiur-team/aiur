@@ -6,8 +6,9 @@ defmodule Aiur.Orchestrator.TicketInput do
   alias Aiur.{Issue, Tracker}
   alias Aiur.Orchestrator.{DispatchPolicy, Lifecycle, OperatorMessages, PauseGuard, PauseResume, ReworkGate, State, TicketTransition, TrackerTasks}
 
-  @external_resource Path.expand("../../../priv/ticket_input_policy.json", __DIR__)
-  @actions @external_resource |> File.read!() |> Jason.decode!()
+  @policy_path Path.expand("../../../priv/ticket_input_policy.json", __DIR__)
+  @external_resource Path.relative_to(@policy_path, File.cwd!(), force: true)
+  @actions @policy_path |> File.read!() |> Jason.decode!()
 
   @spec route(State.t(), String.t(), map(), keyword()) :: State.t()
   def route(state, identifier, %{author_trusted?: true} = event, opts) do
