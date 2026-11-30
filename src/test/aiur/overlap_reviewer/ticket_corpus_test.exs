@@ -34,6 +34,6 @@ defmodule Aiur.OverlapReviewer.TicketCorpusTest do
     assert {:ok, [%{repository: "owner/storage", number: 42, machine: "storage-host", pr: 51, in_work: true, labels: ["agent:in-progress"], evidence: evidence}]} =
              TicketCorpus.find(proposal, read_issues: read, live_rows: [stale | live], projects: [], manifest: [])
 
-    assert evidence.live_paths == ["src/archive.ts"]
+    assert %{live_paths: ["src/archive.ts"]} = evidence
   end
 end

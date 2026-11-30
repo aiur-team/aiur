@@ -147,7 +147,7 @@ defmodule Aiur.AgentGitHubGuard.IssueCreateTest do
         ] do
       File.rm_rf!(context.calls)
       assert {output, 78} = run_guard(context, arguments)
-      assert output =~ "use `gh issue create --label ...`"
+      assert output =~ "use aiur_ticket_follow_up or aiur ticket find"
       refute File.exists?(context.calls)
     end
   end
@@ -176,7 +176,7 @@ defmodule Aiur.AgentGitHubGuard.IssueCreateTest do
                "query=mutation { createIssue(input: {repositoryId: \"R\", title: \"x\"}) { issue { id } } }"
              ])
 
-    assert output =~ "use `gh issue create --label ...`"
+    assert output =~ "use aiur_ticket_follow_up or aiur ticket find"
     refute File.exists?(context.calls)
   end
 
@@ -189,7 +189,7 @@ defmodule Aiur.AgentGitHubGuard.IssueCreateTest do
     assert {output, 78} =
              run_guard(context, ["api", "graphql", "-F", "query=@#{mutation}"])
 
-    assert output =~ "use `gh issue create --label ...`"
+    assert output =~ "use aiur_ticket_follow_up or aiur ticket find"
     refute File.exists?(context.calls)
 
     # A file-backed body is opaque to this process, and the pre-existing merge
@@ -211,7 +211,7 @@ defmodule Aiur.AgentGitHubGuard.IssueCreateTest do
     for field <- ["-Fquery=@#{mutation}", "-F=query=@#{mutation}"] do
       File.rm_rf!(context.calls)
       assert {output, 78} = run_guard(context, ["api", "graphql", field])
-      assert output =~ "use `gh issue create --label ...`"
+      assert output =~ "use aiur_ticket_follow_up or aiur ticket find"
       refute File.exists?(context.calls)
     end
   end

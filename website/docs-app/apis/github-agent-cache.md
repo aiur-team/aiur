@@ -118,7 +118,8 @@ to `POST /api/v1/ticket-intake` with `operation` set to `find`, `create`, or
 When an older integration uses governed `gh issue create`, the guard records
 the missing native receipt and the caller in `ticket-intake-bypass.tsv` under
 its quota state directory. The guard refuses the command if it cannot record
-that reason. Direct issue API creation remains refused by the guard.
+that reason. The Executor Bash hook requires native intake. The guards also
+refuse direct issue API creation.
 
 The agent `gh issue create` guard replaces `todo`/`queued` dispatch labels on
 non-feature findings with `needs-triage` and the instance's parked label.
