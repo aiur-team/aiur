@@ -405,6 +405,14 @@ aiur_engine_main executor-fast-forward 2832 --as agent-a|,
     assert out =~ ~s|RPC:Aiur.Usage.CLI.rpc(Base.decode64!("Y29kZXg="), true)|
   end
 
+  test "usage refresh dispatches only the Codex refresh RPC" do
+    {out, 0} = run_sourced_engine(~s|run_control_rpc() { echo "RPC:$1"; }\ncmd_usage codex --refresh|, [])
+    assert out =~ "RPC:Aiur.Usage.CLI.refresh_codex()"
+    {out, code} = run_sourced_engine(~s|run_control_rpc() { echo "RPC:$1"; }\ncmd_usage claude --refresh|, [])
+    assert code != 0
+    refute out =~ "RPC:"
+  end
+
   # The launcher owns the provider-name allowlist, so a provider added to the
   # Elixir read model is unreachable until this gate accepts it. #7505 was
   # exactly that: `aiur usage openrouter` died in the shell with "unknown usage
