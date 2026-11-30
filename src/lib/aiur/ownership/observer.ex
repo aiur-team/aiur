@@ -10,18 +10,17 @@ defmodule Aiur.Ownership.Observer do
   def foreign?(nil), do: false
 
   def foreign?(ticket) do
-    with {:ok, key} <- observer_key(ticket) do
-      case View.lookup(key) do
-        {:owner, owner} -> not local_owner?(owner)
-        status when status in [:unowned, :released] -> false
-        :unknown -> true
-      end
-    else
+    case observer_key(ticket) do
+      {:ok, key} -> foreign_observation?(View.lookup(key))
       {:error, :invalid_ticket_key} -> true
     end
   rescue
     ArgumentError -> true
   end
+
+  defp foreign_observation?({:owner, owner}), do: not local_owner?(owner)
+  defp foreign_observation?(status) when status in [:unowned, :released], do: false
+  defp foreign_observation?(:unknown), do: true
 
   defp observer_key(%{pr_head_ref: ref} = ticket) when is_binary(ref) do
     with {:ok, key} <- TicketKey.ticket_key(ticket) do
