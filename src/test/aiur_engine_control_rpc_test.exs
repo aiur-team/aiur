@@ -411,6 +411,8 @@ aiur_engine_main executor-fast-forward 2832 --as agent-a|,
     {out, code} = run_sourced_engine(~s|run_control_rpc() { echo "RPC:$1"; }\ncmd_usage claude --refresh|, [])
     assert code != 0
     refute out =~ "RPC:"
+    {out, 64} = run_sourced_engine("ensure_remote_all_read_command usage codex --refresh", [])
+    assert out =~ "all is for read commands"
   end
 
   # The launcher owns the provider-name allowlist, so a provider added to the
