@@ -280,6 +280,29 @@ defmodule Aiur.GitHub.IssueDependenciesTest do
   end
 
   describe "unblock/3" do
+    test "DELETE 200 with an issue body returns verified removal" do
+      blocker = %{"id" => 80_001, "number" => 80, "state" => "closed"}
+
+      request_fun = fn %{method: method, url: url} ->
+        case {method, URI.parse(url).path} do
+          {:get, "/repos/owner/repo/issues/80"} ->
+            {:ok, %{status: 200, body: blocker}}
+
+          {:delete, "/repos/owner/repo/issues/7/dependencies/blocked_by/80001"} ->
+            send(self(), :dependency_deleted)
+            {:ok, %{status: 200, body: blocker}}
+
+          {:get, "/repos/owner/repo/issues/7/dependencies/blocked_by"} ->
+            assert_received :dependency_deleted
+            send(self(), :removal_checked)
+            {:ok, %{status: 200, body: []}}
+        end
+      end
+
+      assert {:ok, :removed} = IssueDependencies.unblock(7, 80, request_fun: request_fun)
+      assert_received :removal_checked
+    end
+
     test "happy path: deletes and verifies the blocker is absent" do
       request_fun = fn req ->
         cond do

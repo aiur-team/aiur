@@ -36,6 +36,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.EvidenceRefresh do
   defp lookup_due?(_state, _merge, _issue_ids, _now), do: false
 
   defp due?(nil, _now), do: true
+  defp due?({_retry_at, {:ok, _body, _closing_ids}}, _now), do: false
   defp due?({retry_at, _result}, now), do: DateTime.compare(now, retry_at) != :lt
 
   defp start_lookup(state, merge, now, opts) do

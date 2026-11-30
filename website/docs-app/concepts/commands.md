@@ -193,6 +193,10 @@ without another `human_needed` notification.
 
 See [Message Bus decisions](/concepts/message-bus#commands-and-decisions) for the event path.
 
+Aiur queues answers directly for the worker. Non-blocking answers arrive at the next safe checkpoint.
+An answer moves `ci-wait`, `human-review`, and workerless `in-progress` tickets to `rework`, subject to operator holds and capacity.
+A refused wake keeps the answer queued and records the reason.
+
 The Decision journal remains authoritative if `decisions.json` cannot be rewritten.
 Accepted events remain readable and new journal writes continue.
 

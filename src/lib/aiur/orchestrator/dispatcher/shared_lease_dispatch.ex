@@ -11,6 +11,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   alias Aiur.Instance.Identity
   alias Aiur.Instance.LeaseStore
   alias Aiur.Issue
+  alias Aiur.ModelAvailability
   alias Aiur.Orchestrator.Dispatcher.Budgets
   alias Aiur.Orchestrator.Dispatcher.BudgetTrip
   alias Aiur.Orchestrator.Dispatcher.Candidates
@@ -182,7 +183,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   defp all_limited_reason(candidates) do
     case UsageFloorGate.hold_reason(candidates) do
       nil ->
-        "All configured fallback backends are usage-limited: #{Enum.join(candidates, ", ")}. Waiting for a reset before retrying."
+        "No provider route is currently available. #{ModelAvailability.provider_freshness_detail(candidates)}"
 
       floor_reason ->
         "Dispatch held: #{floor_reason}. It clears when a rate window resets; no running agent is affected."

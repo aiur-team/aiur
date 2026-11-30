@@ -120,6 +120,7 @@ defmodule Aiur.Usage.Headless.Adapter do
     provider = adapter.provider()
 
     %{
+      project: context.project,
       idempotency_key: idempotency_key(adapter, context, source_event_id),
       provider: provider,
       source: adapter.source(),

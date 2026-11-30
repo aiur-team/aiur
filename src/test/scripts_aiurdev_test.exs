@@ -182,7 +182,13 @@ defmodule ScriptsAiurdevTest do
     File.touch!(Path.join([root, "src", "bin", "aiur"]), {{2020, 1, 1}, {0, 0, 0}})
     File.touch!(newer, {{2030, 1, 1}, {0, 0, 0}})
 
+    release_bin = Path.join(root, "src/_build/dev/rel/aiur/bin/aiur")
+    File.write!(release_bin, "running release sentinel")
+    stamp_path = release_stamp_path(root)
+    stamp = File.read!(stamp_path)
+
     for {args, expected} <- [
+          {["executor-wait", "--timeout", "1", "--json"], "ENGINE_ARGS: executor-wait --timeout 1 --json"},
           {["agents"], "ENGINE_ARGS: agents"},
           {["epic", "list"], "ENGINE_ARGS: epic list"},
           {["status"], "ENGINE_ARGS: status"},
@@ -198,10 +204,13 @@ defmodule ScriptsAiurdevTest do
           {"AIUR_REPO_ROOT", root},
           {"AIUR_MISE_BIN", mise},
           {"AIUR_FAKE_MISE_RELEASE_LOG", log},
+          {"AIUR_SKIP_BUILD", nil},
           {"TMUX", nil}
         ])
 
       assert out =~ expected
+      assert File.read!(release_bin) == "running release sentinel"
+      assert File.read!(stamp_path) == stamp
       refute out =~ "rebuilding"
     end
 
