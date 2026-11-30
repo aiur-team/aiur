@@ -427,7 +427,7 @@ defmodule Aiur.DecisionStore.Requests do
   def lifecycle_slug(:answer_comment_published), do: "answer-comment-published"
   def lifecycle_slug(:decision_expired), do: "expired"
   def lifecycle_slug(:decision_mooted), do: "mooted"
-  def lifecycle_slug(:stalled_root_recovered), do: "mooted"
+  def lifecycle_slug(:stalled_root_recovered), do: lifecycle_slug(:decision_mooted)
   def lifecycle_slug(:decision_dismissed), do: "dismissed"
   def lifecycle_slug(:decision_deferred), do: "deferred"
   def lifecycle_slug(:executor_escalated), do: "executor-escalated"

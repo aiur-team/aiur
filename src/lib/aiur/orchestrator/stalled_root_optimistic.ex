@@ -41,7 +41,7 @@ defmodule Aiur.Orchestrator.StalledRootOptimistic do
   end
 
   defp independent_hold?(issue) do
-    Issue.paused?(issue) or Issue.executor_owner(issue) != nil or MissingLabels.parked_marker?(%{issue | labels: issue.labels || []})
+    Issue.paused?(issue) or Issue.executor_owner(issue) != nil or MissingLabels.parked_marker?(issue)
   end
 
   defp recovery_pending?(state, ticket) do
