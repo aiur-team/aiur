@@ -58,6 +58,14 @@ watch  paused  parked  queued  rate-limit-fallback  premise-changed
 | `agent:rate-limit-fallback` | Records automatic ownership of a usage-limit fallback. |
 | `agent:premise-changed` | A decision listed on the ticket's `Premises:` line was revised, superseded or mooted. Aiur sets it on open tickets and wakes the Executor with the old and new answer; the Executor removes it after reviewing the ticket. |
 
+**UI tickets wait for an approved design.** A `todo` ticket labelled `area:ui`
+or `role:ui` is not dispatched until its body has a `Design:` line naming the
+Claude Design export in the repo and a human has added `design:approved`.
+
+`aiur resume` reports `ticket_design_required` for such a ticket. Tickets past
+`todo` are not held. See
+[UI work starts from Claude Design](https://github.com/aiur-team/aiur/blob/main/CONTRIBUTING.md#ui-work-starts-from-claude-design).
+
 Markers **survive state swaps** (`GitHub.IssueState`): they overlay a state
 rather than replacing it.
 

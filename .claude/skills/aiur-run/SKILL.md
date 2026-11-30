@@ -383,6 +383,11 @@ artifacts the spike names, linked from the Executor handoff. An investigation
 that lives only inside an Executor turn is invisible to the workers who must act
 on it.
 
+UI tickets (`area:ui`, `role:ui`, a new user-facing surface) start with a Claude
+Design stage you or a Claude agent you start own; dispatch holds them until
+`design:approved` and a `Design:` link exist. See
+[CONTRIBUTING.md](../../../CONTRIBUTING.md#ui-work-starts-from-claude-design).
+
 ## 6. Backstop and defects
 
 Every relabel, requeue, budget reset, park, restart, or fresh thread is a
