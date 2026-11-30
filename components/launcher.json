@@ -16,7 +16,9 @@
   ],
   "optional": [],
   "owns": {
-    "config": ["release"],
+    "config": [
+      "release"
+    ],
     "env": [
       "AIUR_AGENT_TMPFILE",
       "AIUR_ALERT_LEDGER_PATH_FILE",
@@ -49,11 +51,13 @@
     "type": "included"
   },
   "docs": [
-    "reference/cli.md",
     "reference/cli-development.md",
+    "reference/cli.md",
     "reference/configuration-notes.md"
   ],
-  "config": ["release"],
+  "config": [
+    "release"
+  ],
   "env": [
     "AIUR_AGENT_TMPFILE",
     "AIUR_ALERT_LEDGER_PATH_FILE",
