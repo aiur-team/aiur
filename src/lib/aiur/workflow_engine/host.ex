@@ -1,9 +1,11 @@
 defmodule Aiur.WorkflowEngine.Host do
   @moduledoc false
 
-  alias Aiur.{Issue, Tracker, Yaml}
+  alias Aiur.Issue
   alias Aiur.Orchestrator.DispatchPolicy
+  alias Aiur.Tracker
   alias Aiur.WorkflowEngine.Commands
+  alias Aiur.Yaml
 
   @spec reply(map(), map()) :: map()
   def reply(request, host) do
@@ -36,6 +38,8 @@ defmodule Aiur.WorkflowEngine.Host do
     end
   end
 
+  defp dispatch(%{"op" => "request_time", "conversation_id" => id, "pos" => pos}, host), do: host.request_time.(id, pos)
+
   defp dispatch(%{"op" => "request", "ticket" => ticket, "attempt" => attempt, "gate" => gate}, host), do: Commands.request(ticket, attempt, gate, host.commands)
   defp dispatch(%{"op" => "outcome", "id" => id}, host), do: Commands.outcome(id, host.commands)
   defp dispatch(%{"op" => "retire", "id" => id}, host), do: Commands.retire(id, host.commands)
@@ -43,12 +47,12 @@ defmodule Aiur.WorkflowEngine.Host do
   defp dispatch(%{"op" => "publish", "kind" => kind, "identifier" => ticket, "payload" => payload}, host) do
     payload = Map.put(payload, "project", Tracker.project_identity())
 
-    case host.publish.(stage_topic(ticket, kind), payload, bypass_contamination: true) do
+    case host.publish.(workflow_topic(ticket, kind), payload, bypass_contamination: true) do
       {:ok, _, _} -> :ok
       result -> {:error, {:workflow_event, result}}
     end
   end
 
-  defp stage_topic(ticket, "entered"), do: "ticket.#{ticket}.workflow.stage.entered"
-  defp stage_topic(ticket, "exited"), do: "ticket.#{ticket}.workflow.stage.exited"
+  defp workflow_topic(ticket, kind) when kind in ["entered", "exited"], do: "ticket.#{ticket}.workflow.stage.#{kind}"
+  defp workflow_topic(ticket, kind), do: "ticket.#{ticket}.workflow.#{kind}"
 end

@@ -5,6 +5,7 @@ defmodule Aiur.Application.Children do
 
   alias Aiur.Application.ExportChildren
   alias Aiur.Application.ProjectChildren
+  alias Aiur.Application.WorkflowRequest
   alias Aiur.BuildOrder.Component, as: BuildOrders
   alias Aiur.Config, as: AiurConfig
   alias Aiur.Executor.Roster
@@ -363,7 +364,7 @@ defmodule Aiur.Application.Children do
             ]
           )
         ) ++
-        [Aiur.Orchestrator.UnresponsiveWatchdog, Aiur.WorkflowEngine]
+        [Aiur.Orchestrator.UnresponsiveWatchdog, {Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2}]
     )
     |> with_projects(projects, recording?)
   end

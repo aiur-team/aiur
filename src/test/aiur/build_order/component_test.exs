@@ -1,6 +1,7 @@
 defmodule Aiur.BuildOrder.ComponentTest do
   use ExUnit.Case, async: false
 
+  alias Aiur.Application.WorkflowRequest
   alias Aiur.BuildOrder.Component
 
   @config_keys [
@@ -236,7 +237,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
           Aiur.Executor.HarnessState,
           Aiur.ControlCLI.PendingCommands,
           Aiur.Orchestrator.UnresponsiveWatchdog,
-          Aiur.WorkflowEngine
+          {Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2}
         ]
 
     assert Aiur.Application.child_specs(@opts) == expected
