@@ -2,13 +2,29 @@ defmodule Aiur.Usage.CLI do
   @moduledoc false
   alias Aiur.Accounts.UsageReadings
   alias Aiur.AccountsCLI
-  import Aiur.ControlCLI.Protocol, only: [exit_marker: 1, guarded: 2]
+  alias Aiur.ProviderMeterRefresh
+  import Aiur.ControlCLI.Protocol, only: [control_error: 1, exit_marker: 1, guarded: 2]
 
   @spec rpc(binary() | nil, boolean()) :: :ok
   def rpc(provider \\ nil, json \\ false) do
     guarded("usage", fn ->
       result = run(provider, json)
       exit_marker(result)
+    end)
+  end
+
+  @spec refresh_codex() :: :ok
+  def refresh_codex do
+    guarded("usage codex --refresh", fn ->
+      case ProviderMeterRefresh.refresh_codex() do
+        :ok ->
+          IO.puts("Codex usage refresh requested. Run aiur usage codex to read the latest observation.")
+          exit_marker(0)
+
+        {:error, :disabled} ->
+          control_error("aiur: Codex is disabled for this daemon")
+          exit_marker(1)
+      end
     end)
   end
 

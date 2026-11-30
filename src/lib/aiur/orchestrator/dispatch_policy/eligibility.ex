@@ -7,7 +7,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
 
   alias Aiur.BuildQueue.Hints
   alias Aiur.{Commands, Config, Issue}
-  alias Aiur.Orchestrator.{DependencyGate, DispatchPolicy.Epic, DispatchPolicy.IssueStates, DispatchPolicy.SpendCap, Slots, State}
+  alias Aiur.Orchestrator.{DependencyGate, DispatchPolicy.DesignGate, DispatchPolicy.Epic, DispatchPolicy.IssueStates, DispatchPolicy.SpendCap, Slots, State}
 
   require Logger
 
@@ -43,6 +43,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
       not issue_not_paused?(issue) -> {:skip, :paused}
       not issue_not_parked?(issue) -> {:skip, :parked}
       not issue_not_executor_owned?(issue) -> {:skip, :executor_owned}
+      DesignGate.held?(issue) -> {:skip, :design_required}
       true -> SpendCap.decision(issue)
     end
   end

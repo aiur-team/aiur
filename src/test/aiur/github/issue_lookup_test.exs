@@ -30,6 +30,18 @@ defmodule Aiur.GitHub.IssueLookupTest do
     assert {:ok, %{"number" => 42, "url" => "https://github.com/owner/repo/issues/42"}} = Aiur.Tracker.find_issue(marker, token: "fixture-token", request_fun: request)
   end
 
+  test "conversation lookup matches the leading marker on a daemon-authored ticket" do
+    write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "owner/repo", tracker_bot_account: "daemon[bot]")
+    marker = "<!-- aiur:agent-conversation:owner/repo:retry -->"
+    now = DateTime.utc_now()
+    genuine = Map.put(issue(42, now, now, marker <> "\n\nRequest"), "user", %{"login" => "Daemon[bot]"})
+    outsider = Map.merge(genuine, %{"number" => 43, "user" => %{"login" => "outsider"}})
+    quoted = Map.merge(genuine, %{"number" => 44, "body" => "Quoted request:\n" <> marker})
+
+    request = fn _ -> {:ok, %{status: 200, body: [outsider, quoted, genuine]}} end
+    assert {:ok, %{"number" => 42}} = IssueLookup.find(marker, token: "fixture-token", body_prefix: true, request_fun: request)
+  end
+
   test "creation cutoff ignores recently updated old issues even after four days" do
     now = DateTime.utc_now()
     cutoff = DateTime.add(now, -4 * 86_400, :second)

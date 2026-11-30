@@ -14,6 +14,8 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
     {"ticket.*.agent.attention.budget-hold-persistent", "orchestration"},
     # aiur/control_cli/pending_commands.ex
     {"ticket.*.agent.attention.command_dropped", "control-cli"},
+    # aiur/orchestrator/operator_messages/command_wake.ex
+    {"ticket.*.agent.attention.command_wake_refused", "orchestration"},
     # aiur/orchestrator/comment_wake/dispatch.ex
     {"ticket.*.agent.attention.comment_wake_dispatch_declined", "orchestration"},
     # aiur/orchestrator/comment_wake/idle_rework.ex
@@ -54,6 +56,8 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
     {"ticket.*.agent.attention.landing_withdrawal_failed", "orchestration"},
     # aiur/orchestrator/dispatcher/budget_trip.ex
     {"ticket.*.agent.attention.lifetime_latch_write_failed", "orchestration"},
+    # aiur/orchestrator/comment_wake/merged_pr.ex
+    {"ticket.*.agent.attention.merge_closing_evidence_missing", "orchestration"},
     # aiur/orchestrator/comment_wake/reference_merge_bookkeeping.ex
     {"ticket.*.agent.attention.merge_reference_bookkeeping_failed", "orchestration"},
     # aiur/orchestrator/comment_wake/merged_pr.ex

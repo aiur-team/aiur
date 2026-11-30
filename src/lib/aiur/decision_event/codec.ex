@@ -93,7 +93,7 @@ defmodule Aiur.DecisionEvent.Codec do
   # a bounded reason class, and optional free-text detail — and it deliberately
   # carries no answer, so the durable record can never be mistaken for a real
   # decision. Any actor may retire a Command; the attribution stays the actor's.
-  def normalize_data(:decision_mooted, raw, _decision_id, _version, _trusted_provenance) when is_map(raw) do
+  def normalize_data(type, raw, _decision_id, _version, _trusted_provenance) when type in [:decision_mooted, :stalled_root_recovered] and is_map(raw) do
     with {:ok, reason_class} <- Validation.bounded_required(Validation.get(raw, :reason_class), @reason_max, :reason_class),
          {:ok, detail} <- Validation.bounded_optional(Validation.get(raw, :detail), @detail_max, :detail),
          {:ok, idempotency_id} <- Validation.bounded_optional(Validation.get(raw, :idempotency_id), @reason_max, :idempotency_id),
@@ -180,14 +180,16 @@ defmodule Aiur.DecisionEvent.Codec do
     with {:ok, action_id} <- Validation.map_required_string(raw, :action_id, @identity_max),
          {:ok, attempt_id} <- Validation.map_required_string(raw, :attempt_id, @identity_max),
          {:ok, queue_item_id} <- Validation.map_optional_pos_integer(raw, :queue_item_id),
-         {:ok, reason_class} <- normalize_reason(type, Validation.get(raw, :reason_class)) do
+         {:ok, reason_class} <- normalize_reason(type, Validation.get(raw, :reason_class)),
+         {:ok, reason_detail} <- Validation.bounded_optional(Validation.get(raw, :reason_detail), @detail_max, :reason_detail) do
       {:ok,
        %{
          action_id: action_id,
          attempt_id: attempt_id,
          queue_item_id: queue_item_id,
          reason_class: reason_class
-       }}
+       }
+       |> put_present(:reason_detail, reason_detail)}
     end
   end
 
@@ -348,7 +350,7 @@ defmodule Aiur.DecisionEvent.Codec do
     }
   end
 
-  def data_to_json_safe(:decision_mooted, data) do
+  def data_to_json_safe(type, data) when type in [:decision_mooted, :stalled_root_recovered] do
     %{"reason_class" => data.reason_class, "actor" => ActorSource.to_json_safe(data.actor)}
     |> put_present("detail", data.detail)
     |> put_present("idempotency_id", Map.get(data, :idempotency_id))
@@ -388,6 +390,7 @@ defmodule Aiur.DecisionEvent.Codec do
       "queue_item_id" => data.queue_item_id,
       "reason_class" => data.reason_class
     }
+    |> put_present("reason_detail", Map.get(data, :reason_detail))
   end
 
   def data_to_json_safe(type, data) when type in @actor_types do

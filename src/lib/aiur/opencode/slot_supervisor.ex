@@ -53,7 +53,7 @@ defmodule Aiur.Opencode.SlotSupervisor do
   def start_slot(slot_index) when is_integer(slot_index) and slot_index > 0 do
     spec = %{
       id: {Slot, slot_index},
-      start: {Slot, :start_link, [[slot_index: slot_index]]},
+      start: {Slot, :start_link, [Aiur.Project.carry(slot_index: slot_index)]},
       restart: :transient,
       type: :worker
     }

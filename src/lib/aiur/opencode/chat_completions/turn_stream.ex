@@ -31,11 +31,8 @@ defmodule Aiur.Opencode.ChatCompletions.TurnStream do
     # Subscribe first so a close broadcast that races our ActiveTurns
     # lookup still lands in the mailbox; we drain it inside the loop.
     :ok = AgentPubSub.subscribe_agent(identifier)
-    # Subscribe to the cross-ticket event debug stream for the duration
-    # of this codex turn so 📬/📤/📄 ticker rows for THIS agent get
-    # chunked inline in the active assistant message (R2 live render).
-    # Filtering by identifier happens in the receive clause.
-    :ok = DebugLog.subscribe()
+    # Stream only the debug rows addressed to this project and agent.
+    :ok = DebugLog.subscribe(identifier)
 
     conn =
       conn
@@ -91,13 +88,7 @@ defmodule Aiur.Opencode.ChatCompletions.TurnStream do
       {:transcript_event, event} ->
         stream_event_then_continue(conn, identifier, parent_id, completion_id, last_role, seg, event)
 
-      # R2 live render — cross-ticket event ticker row for THIS agent.
-      # DebugLog broadcasts on a global topic; filter via
-      # `EventRow.matches?/2` (identifier match OR topic prefix match)
-      # and silently drop entries scoped to other agents. The row
-      # content is wrapped via `EventRow.from/2`'s `Style.dim/1`. The
-      # rendering identifier is passed so :publish entries on this
-      # agent's own topics render in first person.
+      # Render ticker rows in first person on this agent's own topics.
       {:event_debug, entry} ->
         if EventRow.matches?(entry, identifier) do
           case EventRow.from(entry, identifier) do
@@ -189,7 +180,7 @@ defmodule Aiur.Opencode.ChatCompletions.TurnStream do
   # this each segment's `subscribe_agent/1` stacks another subscription so
   # one broadcast event streams N copies into the assistant message.
   defp unsubscribe_stream(identifier) do
-    _ = DebugLog.unsubscribe()
+    _ = DebugLog.unsubscribe(identifier)
     _ = AgentPubSub.unsubscribe_agent(identifier)
     :ok
   end

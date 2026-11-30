@@ -5,7 +5,7 @@ defmodule Aiur.Orchestrator.DispatchChainOutcomeTest do
   use Aiur.TestSupport
 
   alias Aiur.Issue
-  alias Aiur.Orchestrator.{Dispatcher, State, TrackerTasks}
+  alias Aiur.Orchestrator.{Dispatcher, DispatchOutcome, State, TrackerTasks}
 
   test "an eligible ticket behind a deep-mailbox point is dispatched once the owner drains" do
     parent = self()
@@ -96,6 +96,17 @@ defmodule Aiur.Orchestrator.DispatchChainOutcomeTest do
     assert_received {:outcome_log, log}
     assert log =~ "orchestrator_backlog"
     refute log =~ "unknown"
+  end
+
+  test "a known model fallback hold explains an otherwise empty dispatch cycle" do
+    ready = %Issue{id: "provider-hold", identifier: "repo#provider-hold", title: "ready", state: "todo"}
+    state = %State{max_concurrent_agents: 4, effective_concurrent_agents: 4, blocked_ticket_ids: MapSet.new()}
+    waiting = %{state | model_fallback_waiting: MapSet.new([ready.id])}
+
+    result = DispatchOutcome.record(state, waiting, [ready], fn _log -> :ok end)
+
+    assert result.dispatch_selection_hold.reasons == [:model_fallback_waiting]
+    assert result.dispatch_declines == %{ready.id => :model_fallback_waiting}
   end
 
   defp apply_next_task_result(state) do
