@@ -59,6 +59,9 @@ shared [dictated-input note](dictated-input.md).
   the PR is ready. Refactors, bug fixes restoring documented behavior, test-only
   changes, and perf work with no interface change need nothing. `dev-loop.md`
   has the page map.
+- **UI tickets build from an approved Claude Design export** with `aiur-style`
+  components; the PR body carries `Design:` and `Components:` lines. See
+  [docs/design](../../../docs/design/README.md).
 - Every PR description starts with `Closes #<issue>`. Commit messages are short
   (3–7 words), plain, and human — never mention AI, Claude, Codex, or models.
 - Integration safety is your responsibility. During `human-review` or

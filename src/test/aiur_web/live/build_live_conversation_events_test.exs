@@ -11,10 +11,14 @@ defmodule AiurWeb.BuildLiveConversationEventsTest do
   defmodule Source do
     alias AiurWeb.Build.ConversationSource.Wave0bEvents
 
+    def transcript_start, do: ~U[2026-10-07 21:13:20Z]
+
     def prepare(ref, _opts), do: {:ok, Map.merge(ref, %{handle: nil, path: nil, running: nil})}
 
-    def tail(ref, _cursor, _opts),
-      do: {:ok, %{state: :live, entries: [%{id: "t:" <> ref.id, k: "say", at: 1_791_407_600_000, text: "hi"}], before: "t:0", last: "t:0", more?: true, live?: true, observed_at: nil}}
+    def tail(ref, _cursor, _opts) do
+      at = DateTime.to_unix(transcript_start(), :millisecond)
+      {:ok, %{state: :live, entries: [%{id: "t:" <> ref.id, k: "say", at: at, text: "hi"}], before: "t:0", last: "t:0", more?: true, live?: true, observed_at: nil}}
+    end
 
     def page(_ref, _cursor, _opts), do: {:ok, %{entries: [], before: nil, more?: false}}
     def subscribe(_ref, opts), do: if(Agent.get(opts[:control], & &1[:subscribe_fail]), do: {:error, :down}, else: :ok)
@@ -52,7 +56,10 @@ defmodule AiurWeb.BuildLiveConversationEventsTest do
 
   defp rows, do: Enum.filter(data()["sections"]["hist"] ++ data()["sections"]["now"], &(&1["agent"] != nil and &1["start"] != nil))
 
-  defp line(id, ticket, ts \\ "2026-10-07T21:20:00Z"), do: %{kind: "self", id: id, topic: "ticket.#{ticket}.agent.blocked", ts: ts, summary: "line #{id}"}
+  defp line(id, ticket) do
+    ts = Source.transcript_start() |> DateTime.add(400, :second) |> DateTime.to_iso8601()
+    %{kind: "self", id: id, topic: "ticket.#{ticket}.agent.blocked", ts: ts, summary: "line #{id}"}
+  end
 
   defp open(view, id) do
     render_hook(view, "conversation-page", %{id: id})

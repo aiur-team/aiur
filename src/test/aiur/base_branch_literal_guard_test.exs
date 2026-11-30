@@ -37,7 +37,7 @@ defmodule Aiur.BaseBranchLiteralGuardTest do
     "aiur/main_watch.ex" => [
       ~S|Logger.warning("main-watch poll failed: #{inspect(reason)}")|,
       ~S|if Enum.any?(events, &(elem(&1, 0) == "system.main.ci.flaked")) do|,
-      ~S|[{"system.main.ci.flake_rerun", %{sha: observation.sha, signature: observation.digest.signature, outcome: outcome_payload(outcome), run_urls: observation.run_urls}}]|,
+      ~S|[{"system.main.ci.flake_rerun", %{sha: observation.sha, signature: observation.digest.signature, outcome: outcome, run_urls: observation.run_urls}}]|,
       ~S|Logger.warning("main-watch reconcile unavailable: #{inspect(reason)}")|,
       ~S|event = {"system.main.ci.unavailable", %{reason: inspect(reason)}}|,
       ~S|event = {"system.main.ci.canary", payload}|,

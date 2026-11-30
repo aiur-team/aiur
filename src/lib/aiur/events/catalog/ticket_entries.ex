@@ -108,6 +108,8 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     {"ticket.*.pr.draft_ci_wait", "orchestration"},
     # aiur/orchestrator/draft_alert_lifecycle.ex
     {"ticket.*.pr.draft_ci_wait.resolved", "orchestration"},
+    # aiur/orchestrator/ci_lifecycle/terminal_pr.ex
+    {"ticket.*.pr.terminal_ci_wait", "orchestration"},
     # aiur/orchestrator/ci_lifecycle/pr_less_review.ex
     {"ticket.*.pr.human_review_without_pr", "orchestration"},
     # aiur/orchestrator/ci_lifecycle/pr_less_review.ex

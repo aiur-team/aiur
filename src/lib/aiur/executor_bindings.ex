@@ -52,6 +52,8 @@ defmodule Aiur.ExecutorBindings do
     {"system.main.ci.flake_rerun", "ci:auto"},
     {"system.main.ci.canary", "attention:auto"},
     {"system.main.ci.unavailable", "attention:auto"},
+    {"system.github.actions_write_unavailable", "attention:auto"},
+    {"system.github.actions_write_unavailable.resolved", "attention:auto"},
     {"system.release.failed", "attention:auto"},
     {"system.release.failed.resolved", "attention:auto"},
     {"system.main.fixer.*", "attention:auto"},

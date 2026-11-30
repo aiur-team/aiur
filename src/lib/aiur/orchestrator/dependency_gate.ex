@@ -24,7 +24,7 @@ defmodule Aiur.Orchestrator.DependencyGate do
     # An unconfirmed worker-declared link is satisfied; only planned and confirmed links gate.
     blockers = Enum.reject(blockers, &DeclaredBlockers.advisory_edge?(issue.identifier || id, &1))
     trigger = Hints.trigger_for(id)
-    if trigger == :pr_approved, do: ProgressStore.watch(for(%{id: id} <- blockers, is_binary(id), do: id), trigger)
+    if trigger == :pr_approved, do: ProgressStore.watch(for(%{id: id} = blocker <- blockers, is_binary(id), blocker[:cross_repo?] != true, do: id), trigger)
     now = System.system_time(:millisecond)
     max_age_ms = Hints.observation_max_age_ms()
     opts = [now_ms: now, max_age_ms: max_age_ms, not_planned: :satisfy]
@@ -71,7 +71,7 @@ defmodule Aiur.Orchestrator.DependencyGate do
   defp evidence(%{state: state} = blocker, terminal_states, now, max_age_ms) when is_binary(state) do
     state = state |> String.trim() |> String.downcase()
     terminal? = state != "error" and (state == "not_planned" or IssueStates.terminal_issue_state?(state, terminal_states))
-    row = ProgressStore.lookup(Map.get(blocker, :id)) || %{}
+    row = if blocker[:cross_repo?], do: %{}, else: ProgressStore.lookup(Map.get(blocker, :id)) || %{}
     row_stage = fresh_stage(row, now, max_age_ms)
     # Final evidence never ages out; optimistic evidence is only as fresh as the label fetch.
     final? = terminal? or row_stage == :pr_merged

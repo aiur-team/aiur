@@ -42,10 +42,9 @@ defmodule Aiur.IssueLog.Writers do
   end
 
   defp start_writer(identifier, path, event_path, transcript_path, timeline_event_path, key) do
-    DynamicSupervisor.start_child(
-      @supervisor,
-      {Aiur.IssueLog, identifier: identifier, path: path, event_path: event_path, transcript_path: transcript_path, timeline_event_path: timeline_event_path, writer_key: key}
-    )
+    opts = Aiur.Project.carry(identifier: identifier, path: path, event_path: event_path, transcript_path: transcript_path, timeline_event_path: timeline_event_path, writer_key: key)
+
+    DynamicSupervisor.start_child(@supervisor, {Aiur.IssueLog, opts})
     |> normalize_start_result()
   end
 
