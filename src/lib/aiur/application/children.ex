@@ -279,6 +279,7 @@ defmodule Aiur.Application.Children do
       # Seed the fail-closed admission table before the Orchestrator can perform
       # its initial dispatch.
       Aiur.Orchestrator.SpendCap.Store,
+      ownership_view_child(projects, opts),
       # Intent store and sync precede the Orchestrator: its boot reads the fleet pause after a bounded pull.
       intent_children(),
       Aiur.GitHub.Listeners,
@@ -381,6 +382,10 @@ defmodule Aiur.Application.Children do
   defp child_module({module, _opts}), do: module
   defp child_module(module) when is_atom(module), do: module
   defp child_module(_spec), do: nil
+
+  defp ownership_view_child(projects, opts) do
+    if projects != [] or Keyword.get_lazy(opts, :ownership_enabled?, &Ownership.enabled?/0), do: Aiur.Ownership.View
+  end
 
   defp configured_projects, do: if(Application.get_env(:aiur, :projects_enabled?, true), do: Aiur.Project.Config.configured(), else: [])
 

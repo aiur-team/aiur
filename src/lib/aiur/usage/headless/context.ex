@@ -10,6 +10,7 @@ defmodule Aiur.Usage.Headless.Context do
   """
 
   alias Aiur.{Boot, CodingAgent, Issue, ProviderAccountGeneration, TrackerIdentity}
+  alias Aiur.Project.Context, as: ProjectContext
 
   @enforce_keys [
     :run_id,
@@ -20,6 +21,7 @@ defmodule Aiur.Usage.Headless.Context do
     :source_sequence
   ]
   defstruct [
+    :project,
     :user_id,
     :run_id,
     :tracker_identity,
@@ -78,6 +80,7 @@ defmodule Aiur.Usage.Headless.Context do
     generation = account_generation(agent_family, usage_context.backend, opts)
 
     %__MODULE__{
+      project: ProjectContext.current_id(),
       user_id: string_or_nil(Keyword.get(opts, :user_id)),
       run_id: Keyword.get(opts, :run_id) || Boot.run_id(),
       tracker_identity: tracker_identity(issue),

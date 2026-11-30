@@ -283,8 +283,8 @@ defmodule Aiur.GitHub.DependenciesApi do
 
       req = if method == :post, do: Map.put(req, :body, %{"issue_id" => blocker_id}), else: req
 
-      case request_fun.(req) do
-        {:ok, %{status: 204}} when method == :delete ->
+      case {method, request_fun.(req)} do
+        {:delete, {:ok, %{status: status}}} when status in [200, 204] ->
           # The edge GitHub just removed is still listed in the held
           # `:issue_blocked_by` body. Serving that stale list to the caller's own
           # post-write check would report `:dependency_still_present` for an edge
@@ -293,7 +293,7 @@ defmodule Aiur.GitHub.DependenciesApi do
           Access.drop_data(Access.key(:issue_blocked_by, owner, repo, blocked_number))
           {:ok, :removed}
 
-        {:ok, %{status: status, body: body}} when status in [200, 201] and is_map(body) ->
+        {:post, {:ok, %{status: status, body: body}}} when status in [200, 201] and is_map(body) ->
           # A dependency add answers with the blocking issue itself. Deposited
           # only when it really is an issue — the endpoint is newer than the
           # rest of this client and its shape is not something to assume.
@@ -301,10 +301,10 @@ defmodule Aiur.GitHub.DependenciesApi do
           record_blocked_edge(blocked_number, body, owner, repo)
           {:ok, body}
 
-        {:ok, %{status: _status} = response} ->
+        {_method, {:ok, %{status: _status} = response}} ->
           {:error, Access.github_status_error(response)}
 
-        {:error, reason} ->
+        {_method, {:error, reason}} ->
           {:error, Access.classify_error({:error, reason})}
       end
     end

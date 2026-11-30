@@ -9,11 +9,25 @@ defmodule Aiur.BuildQueue.ListCommands do
     with {:ok, document, actions} <- edit(state.document, command, state.clock.()),
          {:ok, current_labels, missing} <- open_members(state, command) do
       {actions, already_marked} = skip_existing_markers(actions, current_labels, state.settings)
+      document = advance_generation(state, command, document, current_labels)
       document = record(state, document, actions, observations, current_labels)
       document = record_existing_markers(document, already_marked, current_labels, state)
       {:ok, document, actions, observations, missing}
     end
   end
+
+  defp advance_generation(state, {:add, _, opts}, document, current_labels) do
+    with %{id: id} <- Enum.find(state.document.queues, &(&1.name == opts[:queue])),
+         members = for(item <- state.document.items, item.queue_id == id, do: item.issue_id),
+         true <- members != [] and Enum.all?(members, &(not Map.has_key?(current_labels, &1))),
+         true <- Enum.all?(members, &match?({:ok, %{open?: false, state_reason: "completed"}}, Observer.closure(state, &1))) do
+      ListMutations.advance_generation(document, id)
+    else
+      _ -> document
+    end
+  end
+
+  defp advance_generation(_state, _command, document, _current_labels), do: document
 
   defp skip_existing_markers(actions, labels, settings) do
     marker = "#{settings.tracker.github.label_prefix}:queued"

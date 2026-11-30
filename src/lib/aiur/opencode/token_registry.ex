@@ -34,6 +34,8 @@ defmodule Aiur.Opencode.TokenRegistry do
 
   use GenServer
 
+  alias Aiur.Project.Context
+
   @table __MODULE__
 
   @type slot_index :: pos_integer()
@@ -43,7 +45,7 @@ defmodule Aiur.Opencode.TokenRegistry do
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
   @doc """
-  Mark `token` valid. Stores `{slot_index, generation, inserted_at, identifiers}`
+  Mark `token` valid. Stores the slot, generation, insertion time, project and identifiers
   so `delete_stale/2` can sweep older generations after a slot serve
   restart.
   """
@@ -51,7 +53,7 @@ defmodule Aiur.Opencode.TokenRegistry do
   def put(token, slot_index, generation, identifiers)
       when is_binary(token) and is_integer(slot_index) and is_integer(generation) and is_list(identifiers) do
     ensure_table()
-    :ets.insert(@table, {token, {slot_index, generation, System.monotonic_time(:millisecond), identifiers}})
+    :ets.insert(@table, {token, {slot_index, generation, System.monotonic_time(:millisecond), Context.current(), identifiers}})
     :ok
   end
 
@@ -60,9 +62,11 @@ defmodule Aiur.Opencode.TokenRegistry do
   def allow_identifier(token, identifier) when is_binary(token) and is_binary(identifier) do
     ensure_table()
 
+    project_id = Context.current_id()
+
     case :ets.lookup(@table, token) do
-      [{^token, {slot, generation, inserted_at, identifiers}}] ->
-        :ets.insert(@table, {token, {slot, generation, inserted_at, Enum.uniq([identifier | identifiers])}})
+      [{^token, {slot, generation, inserted_at, project, identifiers}}] when (is_nil(project) and is_nil(project_id)) or project.id == project_id ->
+        :ets.insert(@table, {token, {slot, generation, inserted_at, project, Enum.uniq([identifier | identifiers])}})
         :ok
 
       _ ->
@@ -92,9 +96,12 @@ defmodule Aiur.Opencode.TokenRegistry do
       when is_integer(slot_index) and is_integer(current_generation) do
     ensure_table()
 
+    project_id = Context.current_id()
+
     :ets.foldl(
       fn
-        {token, {^slot_index, gen, _ts, _identifiers}}, _acc when gen < current_generation ->
+        {token, {^slot_index, gen, _ts, project, _identifiers}}, _acc
+        when gen < current_generation and ((is_nil(project) and is_nil(project_id)) or project.id == project_id) ->
           :ets.delete(@table, token)
           :ok
 
@@ -121,13 +128,28 @@ defmodule Aiur.Opencode.TokenRegistry do
   @doc "Returns true if the live token authorizes the target identifier."
   @spec valid?(String.t(), String.t()) :: boolean()
   def valid?(token, identifier) when is_binary(token) and is_binary(identifier) do
-    ensure_table()
-
-    case :ets.lookup(@table, token) do
-      [{^token, {_slot, _gen, _ts, identifiers}}] -> identifier in identifiers
+    case lookup_scope(token, identifier) do
+      {:ok, project} -> project_id(project) == Context.current_id()
       _ -> false
     end
   end
+
+  @doc "Resolve the owning project for a bridge token that authorizes the identifier."
+  @spec lookup_scope(String.t(), String.t()) :: {:ok, Aiur.Project.t() | nil} | {:error, :unauthorized | :forbidden}
+  def lookup_scope(token, identifier) when is_binary(token) and is_binary(identifier) do
+    ensure_table()
+
+    case :ets.lookup(@table, token) do
+      [{^token, {_slot, _gen, _ts, project, identifiers}}] ->
+        if identifier in identifiers, do: {:ok, project}, else: {:error, :forbidden}
+
+      [] ->
+        {:error, :unauthorized}
+    end
+  end
+
+  defp project_id(nil), do: nil
+  defp project_id(%Aiur.Project{id: id}), do: id
 
   @doc """
   Returns `{:ok, slot_index}` for a registered token, or `:not_found`.
@@ -139,7 +161,7 @@ defmodule Aiur.Opencode.TokenRegistry do
     ensure_table()
 
     case :ets.lookup(@table, token) do
-      [{^token, {slot_index, _gen, _ts, _identifiers}}] -> {:ok, slot_index}
+      [{^token, {slot_index, _gen, _ts, _project, _identifiers}}] -> {:ok, slot_index}
       _ -> :not_found
     end
   end

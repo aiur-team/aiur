@@ -411,6 +411,15 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
           {fallback_merge_target(identifier, opts), error}
 
         :unchanged ->
+          # The merge event is deduplicated across webhook and firehose delivery.
+          emit_alert_fun.("ticket.#{identifier}.agent.attention.merge_closing_evidence_missing",
+            message: "PR ##{opts[:pr_number] || "?"} merged without confirmed closing evidence for ticket ##{identifier}.",
+            issue: to_string(identifier),
+            reason: "Check the merged PR and decide whether this ticket is complete.",
+            needs_attention: true,
+            central: true
+          )
+
           {:unchanged, :ok}
 
         @non_closing_merge_state ->

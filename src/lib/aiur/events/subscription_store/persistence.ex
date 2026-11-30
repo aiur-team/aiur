@@ -5,6 +5,7 @@ defmodule Aiur.Events.SubscriptionStore.Persistence do
   require Logger
 
   alias Aiur.Config.Paths
+  alias Aiur.Events
   alias Aiur.Events.{AgentSubscriptionPolicy, Exchange}
   alias Aiur.JsonStore
 
@@ -20,15 +21,30 @@ defmodule Aiur.Events.SubscriptionStore.Persistence do
   """
   @spec path_for(String.t()) :: Path.t()
   def path_for(identifier) when is_binary(identifier) do
-    file_name = "#{Paths.repo_name()}.#{Paths.sanitize(identifier)}.subscriptions.json"
+    {root, prefix} = path_location(Events.subscription_project())
+    file_name = "#{prefix}.#{Paths.sanitize(identifier)}.subscriptions.json"
 
-    case Paths.runtime_state_dir() do
+    case root do
       {:ok, root} ->
         dir = Path.join(root, @state_leaf)
         Path.join(dir, file_name)
 
       {:error, _reason} ->
         Path.join(Paths.log_root_dir(), file_name)
+    end
+  end
+
+  defp path_location(nil), do: {Paths.runtime_state_dir(), Paths.repo_name()}
+
+  defp path_location({id, state_root}) do
+    case Application.get_env(:aiur, :runtime_state_dir) do
+      path when is_binary(path) and path != "" ->
+        # Encode the owner separator and dots so the project prefix is unambiguous.
+        prefix = URI.encode(id, fn char -> URI.char_unreserved?(char) and char != ?. end)
+        {{:ok, path}, prefix}
+
+      _ ->
+        {{:ok, state_root}, Paths.sanitize(Path.basename(id))}
     end
   end
 
@@ -117,7 +133,7 @@ defmodule Aiur.Events.SubscriptionStore.Persistence do
       "open_attentions" => state.open_attentions
     })
 
-    _ = Registry.update_value(@registry, {state.identifier, :subscriptions}, fn _ -> state.subscribed_to end)
+    _ = Registry.update_value(@registry, Events.subscription_store_key({state.identifier, :subscriptions}), fn _ -> state.subscribed_to end)
     :ok
   rescue
     error ->
