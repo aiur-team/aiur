@@ -38,7 +38,7 @@ defmodule AiurWeb.BuildLive do
         build_state: :loading,
         build_snapshot: nil,
         daemon_hint: nil,
-        running_build: Aiur.MainLineBuild.status_line(Aiur.MainLineBuild.current()),
+        running_build: Runtime.running_build_line(),
         dispatch_capacity: nil,
         route: @route,
         tracker_kind: Runtime.tracker_kind(),

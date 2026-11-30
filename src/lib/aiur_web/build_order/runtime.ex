@@ -2,6 +2,7 @@ defmodule AiurWeb.BuildOrder.Runtime do
   @moduledoc "Failure-aware helpers for Build Order LiveView data boundaries."
 
   require Logger
+  alias Aiur.MainLineBuild
 
   @spec safe_source_call(module() | {module(), term()}, atom(), [term()], term()) :: term()
   def safe_source_call(source, function, args, fallback) do
@@ -32,6 +33,9 @@ defmodule AiurWeb.BuildOrder.Runtime do
   catch
     _kind, _reason -> DateTime.utc_now()
   end
+
+  @spec running_build_line() :: String.t()
+  def running_build_line, do: MainLineBuild.current() |> MainLineBuild.status_line()
 
   @spec tracker_kind() :: String.t()
   def tracker_kind, do: configured_kind(:tracker_kind, &Aiur.Config.tracker_kind/0, "tracker unavailable")
