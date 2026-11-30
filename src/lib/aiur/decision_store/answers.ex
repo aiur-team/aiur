@@ -1,6 +1,8 @@
 defmodule Aiur.DecisionStore.Answers do
   @moduledoc false
 
+  alias Aiur.DecisionCommandType
+
   require Logger
 
   alias Aiur.Commands.ActorSource
@@ -154,7 +156,7 @@ defmodule Aiur.DecisionStore.Answers do
              command_media: Media.index(request.media, options),
              actor: actor,
              supervisor_basis: Keyword.get(opts, :supervisor_basis),
-             ticket_comment_pending?: true,
+             ticket_comment_pending?: not DecisionCommandType.stalled_root?(request),
              now: Keyword.get(opts, :now, DateTime.utc_now())
            ),
          :ok <- NativeAnswer.validate(request, answer),
@@ -302,7 +304,7 @@ defmodule Aiur.DecisionStore.Answers do
             status: :accepted,
             decision: updated,
             action: answer,
-            dispatch_status: :dispatch_pending
+            dispatch_status: Withdrawals.dispatch_status(updated)
           }}, next_state}
 
       {:error, reason} ->
@@ -329,7 +331,7 @@ defmodule Aiur.DecisionStore.Answers do
   def schedule_ticket_comment(_decision, nil), do: :ok
 
   def schedule_ticket_comment(decision, publisher) do
-    start_ticket_comment_task(decision, publisher, self())
+    unless DecisionCommandType.stalled_root?(decision), do: start_ticket_comment_task(decision, publisher, self())
     :ok
   end
 

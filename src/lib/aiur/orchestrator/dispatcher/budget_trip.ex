@@ -10,6 +10,7 @@ defmodule Aiur.Orchestrator.Dispatcher.BudgetTrip do
   alias Aiur.GitHub.{Issues, StatePolicy}
   alias Aiur.Orchestrator.Dispatcher.Budgets
   alias Aiur.Orchestrator.DispatchPolicy
+  alias Aiur.Orchestrator.StalledRootDecisions
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Orchestrator.TrackerTasks
@@ -33,19 +34,14 @@ defmodule Aiur.Orchestrator.Dispatcher.BudgetTrip do
         "Codex thrash detected: issue_id=#{issue.id} issue_identifier=#{issue.identifier} reason=#{reason} restarts=#{count} lifetime=#{lifetime} lifetime_max=#{lifetime_max} window_seconds=#{Config.codex_thrash_window_seconds()}; skipping dispatch"
       )
 
-      alert_body =
-        if reason == :lifetime do
-          "Ticket is latched by the lifetime dispatch budget (#{lifetime}/#{lifetime_max}). This is terminal, not a transient circuit: `resume` cannot clear it. Run `aiurdev reset-budget #{issue.identifier}` to restore dispatchability (or move the ticket through a documented reset path)."
-        else
-          "Codex dispatch circuit opened (#{reason}); window restarts=#{count}, lifetime dispatches=#{lifetime}/#{lifetime_max}."
-        end
-
-      Signal.alert("ticket.#{issue.identifier}.agent.thrash_circuit_open",
-        issue: issue.identifier,
-        reason: alert_body,
-        needs_attention: true,
-        severity: "warning"
-      )
+      if reason != :lifetime do
+        Signal.alert("ticket.#{issue.identifier}.agent.thrash_circuit_open",
+          issue: issue.identifier,
+          reason: "Codex dispatch circuit opened (#{reason}); window restarts=#{count}, lifetime dispatches=#{lifetime}/#{lifetime_max}.",
+          needs_attention: true,
+          severity: "warning"
+        )
+      end
 
       updated_entry = Map.put(entry, :alert_emitted, true)
       Budgets.put_thrash_budget(state, Map.put(Budgets.thrash_budget(state), issue.id, updated_entry))
@@ -209,7 +205,7 @@ defmodule Aiur.Orchestrator.Dispatcher.BudgetTrip do
       "ticket.#{issue.identifier}.agent.attention.error-lifetime_latch",
       "Ticket was automatically parked as needs-triage after #{lifetime}/#{maximum} lifetime dispatches.",
       issue: issue.identifier,
-      reason: "Ticket was automatically parked as needs-triage after #{lifetime}/#{maximum} lifetime dispatches; no Executor action is needed.",
+      reason: "Ticket was automatically parked as needs-triage after #{lifetime}/#{maximum} lifetime dispatches.",
       needs_attention: false,
       severity: "info",
       # Keep the once-per-latch informational event in the central feed.
@@ -218,6 +214,7 @@ defmodule Aiur.Orchestrator.Dispatcher.BudgetTrip do
 
     updated_entry = Map.put(entry, :durable_latch_applied, true)
     state = Budgets.put_thrash_budget(state, Map.put(Budgets.thrash_budget(state), issue.id, updated_entry))
+    state = StalledRootDecisions.lifetime_latched(state, issue)
 
     %{
       state

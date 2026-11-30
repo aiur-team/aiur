@@ -386,6 +386,8 @@ A source-backed set also carries its `kind` (`build_order`, `feature` or `epic`)
 
 Mutations print each ticket's outcome; partial success exits 1 and names refusals. Agent workspace mutations and invalid arguments exit 64. Engine and daemon guards block workspace changes; dispatch authorization still applies. Timeouts exit 124: run `aiur queue show` before retrying. Build Order queues cannot be edited as lists.
 
+`aiur queue set` uses a 30-second control RPC deadline by default and retries the read-back once if it cannot confirm the requested trigger.
+
 `aiur queue add --feature <slug> [--queue NAME] [--rank N] [--start-on TRIGGER]` queues a feature registry entry as one set instead of an id list. The set follows the registry: a ticket added later joins on the next reconcile and a removed ticket is unmarked.
 
 `--feature` cannot be combined with ticket IDs, `--after`, `--at`, `--build-order`, or `--epic`. A member another set already owns stays there: `queue show` lists it as owned elsewhere and the add still exits 0.

@@ -93,7 +93,7 @@ defmodule Aiur.DecisionEvent.Codec do
   # a bounded reason class, and optional free-text detail — and it deliberately
   # carries no answer, so the durable record can never be mistaken for a real
   # decision. Any actor may retire a Command; the attribution stays the actor's.
-  def normalize_data(:decision_mooted, raw, _decision_id, _version, _trusted_provenance) when is_map(raw) do
+  def normalize_data(type, raw, _decision_id, _version, _trusted_provenance) when type in [:decision_mooted, :stalled_root_recovered] and is_map(raw) do
     with {:ok, reason_class} <- Validation.bounded_required(Validation.get(raw, :reason_class), @reason_max, :reason_class),
          {:ok, detail} <- Validation.bounded_optional(Validation.get(raw, :detail), @detail_max, :detail),
          {:ok, idempotency_id} <- Validation.bounded_optional(Validation.get(raw, :idempotency_id), @reason_max, :idempotency_id),
@@ -350,7 +350,7 @@ defmodule Aiur.DecisionEvent.Codec do
     }
   end
 
-  def data_to_json_safe(:decision_mooted, data) do
+  def data_to_json_safe(type, data) when type in [:decision_mooted, :stalled_root_recovered] do
     %{"reason_class" => data.reason_class, "actor" => ActorSource.to_json_safe(data.actor)}
     |> put_present("detail", data.detail)
     |> put_present("idempotency_id", Map.get(data, :idempotency_id))
