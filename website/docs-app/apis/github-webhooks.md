@@ -17,6 +17,11 @@ Aiur therefore records each comment it has processed by its identity, and both p
 | A comment is edited | The agent wakes again. The record stores the comment's `updated_at`, so an edit is a new state of that comment rather than a repeat of it. |
 | No webhook installed | Nothing is ever recorded by a delivery, so nothing is ever suppressed. Polling behaves exactly as it did before. |
 
+When a worker updates a match through ticket intake, the configured daemon
+login's marked comment delivers a link to the receiving worker. The webhook
+and comment sweep share deduplication for that notice. The follow-up text
+stays in the linked GitHub comment.
+
 Inline review comments on a pull request coalesce per **review thread**, not per comment. A review thread is one finding plus its replies, so a reviewer adding several comments to one thread wakes the agent once.
 
 The webhook resolves a delivered comment's thread from the comment's own node id, so both pipes key inline feedback the same way. A follow-up comment on an already-woken thread within the one-hour replay window does not wake a second time; it wakes once the thread is re-read after the window passes.

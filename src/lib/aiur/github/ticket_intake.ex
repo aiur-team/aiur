@@ -31,13 +31,9 @@ defmodule Aiur.GitHub.TicketIntake do
   @spec follow_up(map(), Aiur.Issue.t(), keyword()) :: {:ok, map()} | {:error, term()}
   def follow_up(params, %Aiur.Issue{url: source}, opts) when is_map(params) and is_binary(source) do
     with {:ok, {owner, repo}} <- Access.parse_repo() do
-      opts = Keyword.put(opts, :actor, "worker:" <> source)
+      opts = Keyword.merge(opts, actor: "worker:" <> source, source_url: source)
       params = Map.put(params, "labels", parked_labels())
-
-      with {:ok, operation, proposal, selection} <- TicketIntakeRequest.decode(params, "#{owner}/#{repo}") do
-        proposal = update_in(proposal.body, &(&1 <> "\n\n[Originating ticket](#{source})"))
-        run(operation, proposal, opts |> host_options() |> Keyword.merge(selection))
-      end
+      run_request(params, "#{owner}/#{repo}", host_options(opts))
     end
   end
 

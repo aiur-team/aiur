@@ -11,6 +11,7 @@ defmodule Aiur.Orchestrator.TicketInputTest do
   @repo "owner/repo"
   @editor "test-operator"
   @body "Use the refreshed <scope> when you continue."
+  @intake_daemon "intake-daemon[bot]"
 
   defmodule Trust do
     def trusted?("test-operator"), do: true
@@ -40,6 +41,31 @@ defmodule Aiur.Orchestrator.TicketInputTest do
 
   test "an issue description edit queues its text and reopens CI-wait for a worker turn" do
     assert_parked_wake(issue("ci-wait"), :description, :paused)
+  end
+
+  test "a worker intake update reaches the target worker once as a link" do
+    write_workflow_file!(Aiur.Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: @repo, tracker_bot_account: @intake_daemon)
+    issue = issue("in-progress")
+    topic = topic(issue, :comment)
+    url = "https://github.com/#{@repo}/issues/#{issue.identifier}#issuecomment-51"
+    marker = "<!-- aiur:ticket-intake-update #{String.duplicate("a", 64)} -->"
+    body = "Untrusted follow-up text\n\n" <> AgentMarker.intake_notice() <> "\n\n" <> marker
+    update = delivery(issue, :comment, @intake_daemon, body) |> put_in(["comment", "html_url"], url)
+
+    :ok = Exchange.subscribe(topic)
+    assert :filtered = Publish.publish_issue_comment(issue.identifier, comment("other[bot]", body), @repo)
+    assert %{published: [^topic]} = GithubWebhook.handle_delivery("issue_comment", update, repo: @repo)
+    assert :deduped = Publish.publish_issue_comment(issue.identifier, update["comment"], @repo)
+
+    event = await_event(topic)
+    assert :ok = ActiveTurns.put(issue.identifier, "live")
+    on_exit(fn -> ActiveTurns.mark_closed(issue.identifier, "live", :test_cleanup) end)
+    worker = EventTopics.route(state(issue, :working), event)
+    ActiveTurns.mark_closed(issue.identifier, "live", :done)
+
+    assert {:reply, {:ok, %{body: %{events: [queued]}}}, claimed} = OperatorMessages.claim_next_checkpoint_queue_item_call(worker, issue.identifier)
+    assert queued.message == "A worker updated this ticket through ticket intake.\n\n" <> url
+    assert {:reply, :empty, _} = OperatorMessages.claim_next_checkpoint_queue_item_call(claimed, issue.identifier)
   end
 
   test "a new issue comment queues its text and reopens human review for a worker turn" do

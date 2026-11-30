@@ -20,7 +20,8 @@ defmodule Aiur.GitHub.IssueCreation do
     [owner, repo] = String.split(proposal.repository, "/", parts: 2)
 
     with {:ok, token} <- Access.require_token(opts) do
-      attrs = reviewed_body(%{"title" => proposal.title, "body" => proposal.body, "labels" => proposal.labels}, reason)
+      body = if source = opts[:source_url], do: proposal.body <> "\n\n[Originating ticket](#{source})", else: proposal.body
+      attrs = reviewed_body(%{"title" => proposal.title, "body" => body, "labels" => proposal.labels}, reason)
 
       opts = Keyword.put_new(opts, :caller, "ticket_intake_create")
       {owner, repo} |> request(token, attrs, opts) |> finish()

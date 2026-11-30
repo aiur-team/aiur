@@ -23,6 +23,7 @@ defmodule Aiur.GitHub.TicketIntakeUpdateTest do
     assert updated =~ "Existing description\n\n## Ticket intake update"
     assert updated =~ "[Discussion](#{@comment_url})"
     assert comment =~ "[Originating ticket](#{@source_url})"
+    assert comment =~ Aiur.GitHub.AgentMarker.intake_notice()
     assert [_, _] = String.split(updated, "## Ticket intake update")
   end
 

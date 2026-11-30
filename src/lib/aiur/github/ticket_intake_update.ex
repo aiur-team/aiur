@@ -1,7 +1,7 @@
 defmodule Aiur.GitHub.TicketIntakeUpdate do
   @moduledoc false
 
-  alias Aiur.GitHub.{Access, Comments, Issues, TicketIntake, WriteThrough}
+  alias Aiur.GitHub.{Access, AgentMarker, Comments, Issues, TicketIntake, WriteThrough}
 
   @spec update(TicketIntake.candidate(), TicketIntake.proposal(), keyword()) :: {:ok, map()} | {:error, term()}
   def update(%{repository: repository, number: number}, proposal, opts) do
@@ -25,11 +25,14 @@ defmodule Aiur.GitHub.TicketIntakeUpdate do
     marker = marker(content)
 
     with {:ok, issue} <- fetch_issue(context),
-         {:ok, comment} <- ensure_comment(context, content, marker),
+         {:ok, comment} <- ensure_comment(context, notice(content, source_url), marker),
          {:ok, updated} <- append_section(context, issue, content, marker, comment["html_url"]) do
       {:ok, %{number: context.number, url: updated["html_url"], comment_url: comment["html_url"]}}
     end
   end
+
+  defp notice(content, nil), do: content
+  defp notice(content, _source_url), do: content <> "\n\n" <> AgentMarker.intake_notice()
 
   defp fetch_issue(context) do
     with {:ok, issue, _freshness} <-
@@ -69,7 +72,7 @@ defmodule Aiur.GitHub.TicketIntakeUpdate do
       {:ok, issue}
     else
       body = prior <> "\n\n## Ticket intake update\n\n" <> content <> "\n\n[Discussion](#{comment_url})\n\n" <> marker
-      write(context, :patch, context.url, %{"body" => body}, 200, "ticket_intake_update_body", &WriteThrough.issue/2)
+      write(context, :patch, context.url, %{"body" => AgentMarker.stamp(body)}, 200, "ticket_intake_update_body", &WriteThrough.issue/2)
     end
   end
 
@@ -93,7 +96,7 @@ defmodule Aiur.GitHub.TicketIntakeUpdate do
   end
 
   defp update_content(proposal, nil), do: proposal.title <> "\n\n" <> proposal.body
-  defp update_content(proposal, source_url), do: update_content(proposal, nil) <> "\n\n[Originating ticket](#{source_url})"
+  defp update_content(proposal, source_url), do: "[Originating ticket](#{source_url})\n\n" <> update_content(proposal, nil)
 
   defp marker(content), do: "<!-- aiur:ticket-intake-update " <> Base.encode16(:crypto.hash(:sha256, content), case: :lower) <> " -->"
 end
