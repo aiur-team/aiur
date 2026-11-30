@@ -1,16 +1,23 @@
-defmodule Mix.Tasks.Compile.ExecutorHealth do
+defmodule Mix.Tasks.Compile.NativePolicies do
   use Mix.Task.Compiler
 
-  @moduledoc "Builds the Executor health policy for Mix and the OTP release."
+  @moduledoc "Builds the native policies bundled in the OTP release."
+
+  @policies [{"native/executor_health.rs", "executor-health"}]
 
   @impl Mix.Task.Compiler
   def run(_args) do
-    target = Path.join([Mix.Project.app_path(), "priv", "executor-health"])
-    source = Path.expand("native/executor_health.rs", Path.dirname(Mix.Project.project_file()))
+    results = Enum.map(@policies, &compile_policy/1)
+    if :ok in results, do: {:ok, []}, else: {:noop, []}
+  end
+
+  defp compile_policy({relative_source, executable}) do
+    target = Path.join([Mix.Project.app_path(), "priv", executable])
+    source = Path.expand(relative_source, Path.dirname(Mix.Project.project_file()))
     digest = Base.encode16(:crypto.hash(:sha256, File.read!(source)))
 
     if File.regular?(target) and File.read(target <> ".sha256") == {:ok, digest} do
-      {:noop, []}
+      :noop
     else
       compile(target, source, digest)
     end
@@ -19,7 +26,7 @@ defmodule Mix.Tasks.Compile.ExecutorHealth do
   defp compile(target, source, digest) do
     File.mkdir_p!(Path.dirname(target))
     temporary = target <> ".#{System.pid()}.tmp"
-    rustc = System.find_executable("rustc") || Mix.raise("Executor health requires rustc on PATH; see src/README.md")
+    rustc = System.find_executable("rustc") || Mix.raise("Native policies require rustc on PATH; see src/README.md")
 
     try do
       case System.cmd(rustc, ["--edition=2021", "-O", source, "-o", temporary], stderr_to_stdout: true) do
@@ -27,10 +34,10 @@ defmodule Mix.Tasks.Compile.ExecutorHealth do
           File.chmod!(temporary, 0o755)
           File.rename!(temporary, target)
           File.write!(target <> ".sha256", digest)
-          {:ok, []}
+          :ok
 
         {output, _status} ->
-          Mix.raise("Executor health policy compilation failed:\n#{output}")
+          Mix.raise("Native policy compilation failed for #{Path.basename(source)}:\n#{output}")
       end
     after
       _ = File.rm(temporary)
