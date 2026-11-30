@@ -253,9 +253,13 @@ could not be read — and which model ran instead.
 `model:<family>` for each family your CLIs report. It creates no version-specific labels
 and never deletes ones a repository already has; those keep working as exact pins.
 
-On Codex, the effort and a `model:codex*` pin are read again before every turn, so
-changing `model:low` to `model:xhigh` takes effect on the ticket's next turn without
-a new thread. Other backends pick up a label change at their next session start.
+Codex applies the selected model and reasoning effort when it resumes a saved
+thread. To change a running Codex ticket, update its `model:codex-<model>` and
+`model:<effort>` labels, such as `model:codex-gpt-5.5` and `model:low`.
+
+Aiur reads the labels and Codex routing again before the next continuation turn
+and keeps the same thread. Other backends pick up a label change at their next
+session start.
 
 ## Build queue
 
