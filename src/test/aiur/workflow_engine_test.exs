@@ -7,6 +7,7 @@ defmodule Aiur.WorkflowEngineTest do
 
   alias Aiur.Events.Exchange
   alias Aiur.Orchestrator.{Dispatcher, Slots, State}
+  alias Aiur.PrMerge.Gate
   alias Aiur.Project
   alias Aiur.Project.{Context, Registry}
   alias Aiur.WorkflowEngine
@@ -217,8 +218,8 @@ defmodule Aiur.WorkflowEngineTest do
     facts = %{head: head, draft: false, state: "OPEN", conflict: false, approved: false, failed: [], required: ["tests", "build"], passed: ["tests"], full_ci: false}
     merge_opts = %{reviewed_sha: head, approve_body: nil, inherited: []}
     policy = %{ci: "wait", attribution_scan: false}
-    assert Aiur.PrMerge.Gate.refusals(facts, policy, merge_opts) == ["approval at current head required", "waiting for CI (policy ci=wait)"]
-    assert Aiur.PrMerge.Gate.refusals(%{facts | approved: true, passed: ["tests", "build"]}, policy, merge_opts) == []
+    assert Gate.refusals(facts, policy, merge_opts) == ["approval at current head required", "waiting for CI (policy ci=wait)"]
+    assert Gate.refusals(%{facts | approved: true, passed: ["tests", "build"]}, policy, merge_opts) == []
   end
 
   defp dispatch(ids, issue_for) do

@@ -33,7 +33,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
   alias Aiur.Orchestrator.TrackerTasks
   alias Aiur.Signal
   alias Aiur.Tracker
-  alias Aiur.WorkflowEngine.Expedite
+  alias Aiur.WorkflowEngine
 
   @doc false
   @spec recover_orphaned_claim(State.t(), Issue.t(), term(), term()) :: {State.t(), term()}
@@ -206,7 +206,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
   end
 
   defp spawn_issue_on_worker_host(%State{} = state, issue, attempt, recipient, worker_host, opts) do
-    case Expedite.admit(issue, state) do
+    case WorkflowEngine.admit_expedite(issue, state) do
       {:ok, admitted} -> Selection.start_with_grant(state, admitted, opts, fn -> start_granted_worker(state, admitted, attempt, recipient, worker_host, opts) end)
       {:held, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, reason, false)
     end

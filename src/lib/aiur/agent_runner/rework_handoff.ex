@@ -5,7 +5,6 @@ defmodule Aiur.AgentRunner.ReworkHandoff do
   alias Aiur.CodeHost
   alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.Orchestrator.{DispatchPolicy, ReworkGate, TicketTransition}
-  alias Aiur.WorkflowEngine.Expedite
 
   @spec after_turn(Aiur.Issue.t(), map(), (-> term())) :: term()
   def after_turn(issue, turn_context, continue) do
@@ -59,7 +58,7 @@ defmodule Aiur.AgentRunner.ReworkHandoff do
   defp write_state(issue, turn_context, state, pr) do
     recorder = Keyword.get(turn_context.opts, :override_handoff_recorder, &OverrideHandoff.record/6)
 
-    with :ok <- Expedite.check_pr(issue.id || issue.identifier, pr, turn_context.workspace, turn_context.worker_host, turn_context.opts),
+    with :ok <- ReworkGate.check_expedite_pr(issue.id || issue.identifier, pr, turn_context.workspace, turn_context.worker_host, turn_context.opts),
          :ok <- recorder.(issue.identifier, state, pr, turn_context.workspace, turn_context.worker_host, turn_context.opts),
          :ok <- TicketTransition.write_state(issue.identifier, state, writer: :turn_loop) do
       TurnAlerts.emit_rework_handoff_alert(issue, turn_context.workspace, turn_context.worker_host, state)

@@ -4,7 +4,7 @@ defmodule Aiur.WorkflowEngine do
   use GenServer
 
   alias Aiur.{DecisionStore, Events, Project, Workflow}
-  alias Aiur.WorkflowEngine.{Host, Runtime}
+  alias Aiur.WorkflowEngine.{Expedite, Host, Runtime}
 
   @interval 2_000
 
@@ -22,6 +22,12 @@ defmodule Aiur.WorkflowEngine do
 
   @spec work(String.t(), map(), GenServer.server()) :: {:ok, map()} | {:error, term()}
   def work(ticket, params, server \\ Project.via(__MODULE__)), do: call(server, %{op: "work", ticket: ticket, params: params})
+
+  @spec admit_expedite(Aiur.Issue.t(), Aiur.Orchestrator.State.t()) :: {:ok, Aiur.Issue.t()} | {:held, term()}
+  defdelegate admit_expedite(issue, state), to: Expedite, as: :admit
+
+  @spec check_expedite_pr(String.t(), term(), Path.t() | nil, String.t() | nil, keyword()) :: :ok | {:error, term()}
+  defdelegate check_expedite_pr(id, pr, workspace, worker_host, opts), to: Expedite, as: :check_pr
 
   @spec expedite_dispatch(String.t(), map(), GenServer.server()) :: {:ok, map()} | {:error, term()}
   def expedite_dispatch(id, facts, server), do: call(server, Map.merge(facts, %{op: "expedite_dispatch", ticket: id}))

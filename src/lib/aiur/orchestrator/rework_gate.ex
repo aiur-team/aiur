@@ -17,11 +17,7 @@ defmodule Aiur.Orchestrator.ReworkGate do
   `agent:rework` forever. Both rework writers route through this module's
   unresolved-thread check: the comment-wake path (#2422) via
   `verify_unresolved_review_threads/2` and the merged-ticket reconciler (#2450)
-  via `open_pull_request_rework_verdict/2`, so the rule lives in exactly one
-  place. This module is the single place that verifies these preconditions.
-  Each rework writer calls it before writing `rework`, and each names the
-  precondition in a test so a future writer cannot be added without stating
-  one.
+  via `open_pull_request_rework_verdict/2`.
   """
 
   alias Aiur.GitHub.Client, as: GitHubClient
@@ -29,6 +25,9 @@ defmodule Aiur.Orchestrator.ReworkGate do
   alias Aiur.Orchestrator.{OperatorMessages, ReworkHandoffChecks, State}
   alias Aiur.PRLifecycle.PostAgentRouting
   alias Aiur.Signal
+
+  @spec check_expedite_pr(String.t(), term(), Path.t() | nil, String.t() | nil, keyword()) :: :ok | {:error, term()}
+  defdelegate check_expedite_pr(id, pr, workspace, worker_host, opts), to: Aiur.WorkflowEngine
 
   @doc false
   @spec operator_queue_empty?(GenServer.server(), String.t()) :: boolean()
