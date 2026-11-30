@@ -1,6 +1,9 @@
 defmodule Aiur.CI.FlakePolicy do
   @moduledoc false
 
+  @spec suspected_marker() :: String.t()
+  def suspected_marker, do: "<!-- aiur-suspected-flake -->"
+
   @spec retry?(non_neg_integer(), non_neg_integer()) :: boolean()
   def retry?(used, limit), do: allowed?(["retry", to_string(used), to_string(limit)])
 

@@ -106,7 +106,7 @@ defmodule Aiur.CI.FailureDigest do
     %{
       id: run["id"],
       name: run["name"],
-      url: run["details_url"] || run["html_url"],
+      url: check_url(run),
       tests: tests,
       truncated: truncated,
       derived_from: if(proven and tests == [], do: upstream, else: []),
@@ -115,6 +115,8 @@ defmodule Aiur.CI.FailureDigest do
       errors: error_lines(annotations)
     }
   end
+
+  defp check_url(run), do: run["details_url"] || run["html_url"]
 
   @error_lines 3
   @error_line_max 200

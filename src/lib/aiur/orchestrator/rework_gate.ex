@@ -350,7 +350,6 @@ defmodule Aiur.Orchestrator.ReworkGate do
 
   defp alert_no_op_rework(handoff, _issue_key, _pr, _original_head, _opts), do: handoff
 
-  @doc false
   @spec agent_handoff_blockers(String.t(), String.t() | atom() | nil, keyword()) ::
           {:blocked, [String.t()]} | :allow | :inherited
   def agent_handoff_blockers(issue_key, dispatch_head, opts \\ []) do
@@ -364,6 +363,8 @@ defmodule Aiur.Orchestrator.ReworkGate do
     end
   end
 
+  @spec flake_repair_handoff(Aiur.Issue.t(), String.t(), keyword()) :: :allow | {:refused, atom(), String.t()}
+  defdelegate flake_repair_handoff(issue, target, opts), to: Aiur.CI.FlakeRepairHandoff, as: :check
   @doc "Returns a handoff only when a completed turn pushed a new open-PR head."
   @spec completed_agent_handoff(String.t(), term(), keyword()) :: :none | {:handoff, String.t()} | {:handoff, String.t(), map()}
   def completed_agent_handoff(issue_key, original_head, opts \\ []) do

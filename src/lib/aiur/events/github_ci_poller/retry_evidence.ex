@@ -6,7 +6,6 @@ defmodule Aiur.Events.GithubCIPoller.RetryEvidence do
   alias Aiur.Events.GithubCIPoller.RecoverySafety
   alias Aiur.Events.GithubCIPoller.RetryEvidenceOutbox
   alias Aiur.GitHub.{CIRecovery, CIRecoveryStore}
-  alias Aiur.LandingWatch.FlakeRecorder
 
   @spec journal_attempt(map(), map(), [map()], [term()], integer()) :: map()
   def journal_attempt(entry, result, runs, checks, now) do
@@ -105,7 +104,7 @@ defmodule Aiur.Events.GithubCIPoller.RetryEvidence do
   defp observation(sha, inputs, run, attempt, verdict), do: %{"head" => sha, "inputs" => inputs, "run" => run, "attempt" => attempt, "verdict" => verdict}
 
   defp publish(identity, failed, passed, url, opts) do
-    case FlakeRecorder.record_suspected(identity, failed, passed, url, opts) do
+    case Keyword.fetch!(opts, :record_suspected).(identity, failed, passed, url, opts) do
       :ok -> {:cont, :ok}
       {:error, _} = error -> {:halt, error}
     end

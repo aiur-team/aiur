@@ -85,18 +85,19 @@ defmodule Aiur.Orchestrator.ReworkHandoffChecks do
 
   defp check_annotations(id, opts) when is_integer(id) do
     case FailureEvidence.annotations(id, opts[:github_opts] || []) do
-      {:ok, rows} ->
-        case meaningful_lines(for %{"annotation_level" => "failure", "message" => message} <- rows, do: message) do
-          [] -> nil
-          lines -> lines
-        end
-
-      _ ->
-        nil
+      {:ok, rows} -> annotation_diagnostic(rows)
+      _ -> nil
     end
   end
 
   defp check_annotations(_id, _opts), do: nil
+
+  defp annotation_diagnostic(rows) do
+    case meaningful_lines(for %{"annotation_level" => "failure", "message" => message} <- rows, do: message) do
+      [] -> nil
+      lines -> lines
+    end
+  end
 
   defp meaningful_lines(texts) do
     texts

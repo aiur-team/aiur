@@ -2,9 +2,9 @@ defmodule Aiur.Events.GithubCIPoller.RetryEvidenceOutbox do
   @moduledoc false
   require Logger
 
-  alias Aiur.{JsonStore, Project}
   alias Aiur.Events.GithubCIPoller.RetryEvidence
   alias Aiur.GitHub.CIRecoveryStore
+  alias Aiur.{JsonStore, Project}
 
   @spec enqueue(String.t(), map(), keyword()) :: :ok | {:error, term()}
   def enqueue(sha, run, opts) do
@@ -77,16 +77,20 @@ defmodule Aiur.Events.GithubCIPoller.RetryEvidenceOutbox do
   defp update(opts, fun) do
     path = CIRecoveryStore.evidence_path(opts)
 
-    :global.trans({{__MODULE__, path}, self()}, fn ->
-      with {:ok, rows} when is_map(rows) <- JsonStore.read(path, %{}) do
+    :global.trans({{__MODULE__, path}, self()}, fn -> write_rows(path, fun) end)
+  rescue
+    error -> {:error, {:retry_evidence_outbox, Exception.message(error)}}
+  end
+
+  defp write_rows(path, fun) do
+    case JsonStore.read(path, %{}) do
+      {:ok, rows} when is_map(rows) ->
         updated = fun.(rows)
         if updated != rows, do: JsonStore.write!(path, updated)
         :ok
-      else
-        _ -> {:error, :invalid_retry_evidence_outbox}
-      end
-    end)
-  rescue
-    error -> {:error, {:retry_evidence_outbox, Exception.message(error)}}
+
+      _ ->
+        {:error, :invalid_retry_evidence_outbox}
+    end
   end
 end

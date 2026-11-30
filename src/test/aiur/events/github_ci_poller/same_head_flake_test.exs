@@ -3,7 +3,7 @@ defmodule Aiur.Events.GithubCIPoller.SameHeadFlakeTest do
 
   alias Aiur.CI.FailureDigest
   alias Aiur.Events.GithubCIPoller.{Recovery, RetryEvidence, RetryEvidenceOutbox}
-  alias Aiur.Issue
+  alias Aiur.{Issue, LandingWatch.FlakeRecorder}
   alias Aiur.Orchestrator.CiLifecycle
   alias Aiur.OrchestratorDeactivateSupport.CIWatcherGitHubClient
 
@@ -20,6 +20,7 @@ defmodule Aiur.Events.GithubCIPoller.SameHeadFlakeTest do
 
     opts = [
       token: "test-token",
+      record_suspected: &FlakeRecorder.record_suspected/5,
       main_watch_history: :disabled,
       ci_recovery_path: Path.join(root, "recovery.json"),
       journal_path: Path.join(root, "landing.json"),
@@ -138,39 +139,40 @@ defmodule Aiur.Events.GithubCIPoller.SameHeadFlakeTest do
     run = %{"id" => 77, "head_sha" => head, "run_attempt" => attempt, "conclusion" => conclusion, "status" => "completed", "name" => "test", "html_url" => @url}
     parent = self()
 
-    fn %{method: method, url: url} = req ->
-      cond do
-        method == :get and String.contains?(url, "/actions/runs?") ->
-          ok(%{"workflow_runs" => [run]})
+    fn
+      %{method: :get, url: "https://api.github.com/search/issues?" <> _} ->
+        ok(%{"items" => []})
 
-        method == :get and String.contains?(url, "/jobs?") ->
-          ok(%{"total_count" => 1, "jobs" => [%{"name" => "test", "conclusion" => conclusion, "status" => "completed"}]})
-
-        method == :get and String.contains?(url, "/actions/runs/77") ->
-          ok(run)
-
-        method == :get and String.contains?(url, "/search/issues") ->
-          ok(%{"items" => []})
-
-        method == :post and String.ends_with?(url, "/rerun-failed-jobs") ->
-          send(parent, {:rerun, attempt})
-          ok(%{})
-
-        method == :post and String.ends_with?(url, "/issues") ->
-          send(parent, {:created, req.body})
-          ok(%{"number" => 700})
-
-        method == :post and String.ends_with?(url, "/700/labels") ->
-          ok([])
-
-        method == :post and String.ends_with?(url, "/700/comments") ->
-          send(parent, {:updated, req.body})
-          ok(%{})
-
-        true ->
-          flunk("unexpected GitHub request #{method} #{url}")
-      end
+      %{method: method, url: "https://api.github.com/repos/test-org/test-repo" <> path} = req ->
+        github_action(method, path, run, parent, Map.get(req, :body))
     end
+  end
+
+  defp github_action(:get, "/actions/runs?" <> _, run, _parent, _body), do: ok(%{"workflow_runs" => [run]})
+
+  defp github_action(:get, "/actions/runs/77" <> rest, run, _parent, _body) do
+    if String.contains?(rest, "/jobs?") do
+      ok(%{"total_count" => 1, "jobs" => [Map.take(run, ~w(name conclusion status))]})
+    else
+      ok(run)
+    end
+  end
+
+  defp github_action(:post, "/actions/runs/77/rerun-failed-jobs", run, parent, _body) do
+    send(parent, {:rerun, run["run_attempt"]})
+    ok(%{})
+  end
+
+  defp github_action(:post, "/issues", _run, parent, body) do
+    send(parent, {:created, body})
+    ok(%{"number" => 700})
+  end
+
+  defp github_action(:post, "/issues/700/labels", _run, _parent, _body), do: ok([])
+
+  defp github_action(:post, "/issues/700/comments", _run, parent, body) do
+    send(parent, {:updated, body})
+    ok(%{})
   end
 
   defp ok(body), do: {:ok, %{status: 200, body: body}}

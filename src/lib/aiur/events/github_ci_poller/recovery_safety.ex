@@ -129,7 +129,7 @@ defmodule Aiur.Events.GithubCIPoller.RecoverySafety do
 
   @spec actions_failure?([map()], [map()]) :: boolean()
   def actions_failure?(failures, checks) do
-    check_ids = MapSet.new(actions_checks(checks), & &1.id)
+    check_ids = MapSet.new(actions_checks(checks), &Map.get(&1, :id))
 
     Enum.any?(failures, fn
       %{kind: "check_run", id: id} -> MapSet.member?(check_ids, id)
@@ -138,7 +138,7 @@ defmodule Aiur.Events.GithubCIPoller.RecoverySafety do
   end
 
   @spec actions_checks([map()]) :: [map()]
-  def actions_checks(checks), do: Enum.filter(checks, &is_integer(run_id(&1.url)))
+  def actions_checks(checks), do: Enum.filter(checks, &is_integer(run_id(Map.get(&1, :url))))
 
   @spec run_id(term()) :: integer() | nil
   def run_id(url) when is_binary(url) do

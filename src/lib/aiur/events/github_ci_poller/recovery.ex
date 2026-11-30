@@ -361,7 +361,7 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
     run_ids = MapSet.new(attempt["runs"], & &1["id"])
 
     result.ci_failure_digest.checks
-    |> Enum.filter(&MapSet.member?(run_ids, Safety.run_id(&1.url)))
+    |> Enum.filter(&MapSet.member?(run_ids, Safety.run_id(Map.get(&1, :url))))
     |> Enum.all?(&(&1.id not in attempt["checks"]))
   end
 

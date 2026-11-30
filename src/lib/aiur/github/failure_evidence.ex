@@ -1,11 +1,7 @@
 defmodule Aiur.GitHub.FailureEvidence do
   @moduledoc "GitHub evidence for CI failure digests; annotations use Checks, never Actions logs."
+  alias Aiur.CI.FlakePolicy
   alias Aiur.GitHub.{Access, Comments}
-
-  @suspected_marker "<!-- aiur-suspected-flake -->"
-
-  @spec suspected_marker() :: String.t()
-  def suspected_marker, do: @suspected_marker
 
   @spec annotations(integer(), keyword()) :: {:ok, [map()]} | {:error, term()}
   def annotations(id, opts) when is_integer(id) and id > 0 do
@@ -43,7 +39,7 @@ defmodule Aiur.GitHub.FailureEvidence do
   end
 
   defp excluded_flake_issue?(%{"pull_request" => _}), do: true
-  defp excluded_flake_issue?(%{"body" => body}) when is_binary(body), do: String.contains?(body, @suspected_marker)
+  defp excluded_flake_issue?(%{"body" => body}) when is_binary(body), do: String.contains?(body, FlakePolicy.suspected_marker())
   defp excluded_flake_issue?(_issue), do: false
 
   defp list(context, path) do

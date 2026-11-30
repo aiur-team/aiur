@@ -70,7 +70,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   @doc false
   @spec evidence_blockers(Issue.t(), String.t(), Path.t() | nil, keyword()) :: :allow | {:refused, atom(), String.t()}
   def evidence_blockers(issue, state, workspace, opts) when state in ["ci-wait", "human-review"] do
-    with :allow <- Aiur.CI.FlakeRepairHandoff.check(issue, state, opts), do: pr_body_blockers(issue, state, workspace, opts)
+    with :allow <- ReworkGate.flake_repair_handoff(issue, state, opts), do: pr_body_blockers(issue, state, workspace, opts)
   end
 
   def evidence_blockers(_issue, _state, _workspace, _opts), do: :allow

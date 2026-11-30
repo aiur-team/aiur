@@ -1,8 +1,9 @@
 defmodule Aiur.LandingWatch.FlakeRecorder do
   @moduledoc "Creates durable, deduplicated issue evidence for merge-group and same-input test failures."
 
+  alias Aiur.CI.FlakePolicy
   alias Aiur.Config.TrackerSettings
-  alias Aiur.GitHub.{Access, AgentMarker, Config, FailureEvidence}
+  alias Aiur.GitHub.{Access, AgentMarker, Config}
   alias Aiur.LandingWatch.Journal
 
   # Without the variable, a local run of a quarantined test or spec reports 0 tests and passes.
@@ -270,7 +271,7 @@ defmodule Aiur.LandingWatch.FlakeRecorder do
   defp create_issue(identity, evidence, request, token, owner, repo, opts) do
     title = "Flaky test: " <> identity
     body = marker(identity) <> "\n\n" <> evidence
-    body = if opts[:suspected_flake], do: FailureEvidence.suspected_marker() <> "\n" <> body, else: body <> "\n\n" <> @quarantine_note
+    body = if opts[:suspected_flake], do: FlakePolicy.suspected_marker() <> "\n" <> body, else: body <> "\n\n" <> @quarantine_note
     url = "#{Access.base_url()}/repos/#{owner}/#{repo}/issues"
 
     case request.(%{

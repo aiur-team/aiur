@@ -6,7 +6,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Poll do
   alias Aiur.CIApprovalStore
   alias Aiur.Events.GithubCIPoller
   alias Aiur.GitHub.{CIPollBatch, Client}
-  alias Aiur.Issue
+  alias Aiur.{Issue, LandingWatch.FlakeRecorder}
   alias Aiur.Orchestrator.CiLifecycle
   alias Aiur.Orchestrator.CiLifecycle.CancelledMergeGroup
   alias Aiur.Orchestrator.CiLifecycle.Outcome
@@ -43,7 +43,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Poll do
   end
 
   defp fetch_ci_poll(cache, invalidations, baseline, opts) do
-    Aiur.Events.GithubCIPoller.RetryEvidenceOutbox.schedule(opts)
+    GithubCIPoller.schedule_retry_evidence(opts, &FlakeRecorder.record_suspected/5)
 
     case fetch_ci_issues(cache, opts) do
       {:ok, issues, cache} ->
