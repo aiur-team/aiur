@@ -206,9 +206,8 @@ cmd_restart() {
 }
 
 restart_daemon_confirmed_down() {
-  # Only epmd answering without our node counts; an unreachable epmd or an
-  # unresolvable release keeps the keep-agents preflight and its refusal.
-  [ -n "${AIUR_RELEASE_DIR:-}" ] || return 1
+  # Require a resolved control release before trusting an empty liveness probe.
+  [ -n "${release_bin:-}" ] || return 1
   local state
   state="$({ resolve_release && prepare_distribution && resolve_control_identity_from_records &&
     { [ "${AIUR_CONTROL_ADOPTED_RECORD:-0}" -ne 1 ] || prepare_distribution; } && probe_node_liveness; } 2>/dev/null)" || return 1

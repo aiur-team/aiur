@@ -147,7 +147,9 @@ every request a determined agent could make.
 
 ## Development restart repair issues
 
-On a failed staged build, `aiurdev restart` uses the local operator’s `gh` credentials and the source checkout’s GitHub.com `origin`. It looks up the `release-fix` label and lists matching issues through REST, including closed issues, to find the exact commit SHA. It creates the label if needed, then creates one issue or adds a comment to the existing issue. The GitHub writes require issue access to the origin repository. If reporting fails, restart prints the failure and keeps the build’s nonzero exit status.
+On a failed staged build, `aiurdev restart` uses the local operator’s `gh` credentials and the source checkout’s GitHub.com `origin`. It looks up the `release-fix` label and lists matching issues through REST, including closed issues, to find the exact commit SHA.
+
+It creates the label if needed, then creates one issue or adds a comment to the existing issue. The GitHub writes require issue access to the origin repository. If reporting fails, restart prints the failure and keeps the build’s nonzero exit status.
 
 ## Human-review base checks
 
