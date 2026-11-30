@@ -284,9 +284,9 @@ defmodule AiurWeb.BuildLive do
       <:status>
         <OverrideSummary.summary state={@fleet_overrides} />
         <Overview.dispatch_ceiling capacity={@dispatch_capacity} />
+        <span id="build-release-age" title={@running_build}>{@running_build}</span>
       </:status>
       <:sidebar><div id="bd-usage-nav" class="ax-nu" phx-update="ignore" aria-label="Usage" role="group"></div></:sidebar>
-      <p id="build-release-age">{@running_build}</p>
       <div id="build-root" class="bd-root" phx-hook="BuildHome" phx-update="ignore"
         data-url-state={Jason.encode!(@url_state)} data-build-state={state_name(@build_state)} data-build-reason={reason(@build_state)}
         data-daemon={@daemon_hint && Jason.encode!(@daemon_hint)}>

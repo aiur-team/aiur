@@ -138,3 +138,10 @@ html .lr.completed :is(.c-id, .c-tt, .c-ep, .lr-mu, .c-ag) { color: var(--fg) !i
 .ax-nl .ax-bar { height: 4px; border-radius: 2px; }
 .ax-np { font: .6rem "JetBrains Mono", monospace; color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ax-np.hi { color: var(--attn-ink); } .ax-np.max { color: var(--block-ink); }
+
+#build-release-age {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
