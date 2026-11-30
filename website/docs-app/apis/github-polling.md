@@ -27,6 +27,15 @@ Label read/create failures stop startup before agents start and explain the requ
 | Repository events | Default-branch pushes and opened, reopened, merged or closed-unmerged pull requests | Refreshes work whose base or review state changed. Merged PR bodies also supply `Post-deploy check:` lines for the Executor checklist. `GithubFirehose.enrich_merged_event/2` and `GithubWebhook.Triples.maybe_enrich_commit_messages/4` share commit-message reads through caller `pull_request_commits`, cached by repository, PR number and immutable head SHA for four hours. `Refs #N`, `issue N`, and similar references remain nonclosing links. |
 | Analytics facts | Terminal and on-demand backfill PR facts; boot/hourly base history and tags | Body-free `pr_facts` and `analytics/repo-timeline.ndjson`; callers `analytics_facts` and `analytics_repo_timeline`. |
 
+When an own-branch merge record lacks a closing keyword or an explicit
+non-closing reference, the merge reconciler requests the PR body and
+same-repository closing issue references through the
+`merge_closing_evidence` GraphQL caller. It starts up to five evidence lookups
+per poll and spaces them five minutes apart per PR.
+
+If an operator hold refuses a reconciliation write, the ticket waits five
+minutes before the poller tries again.
+
 Waiting Command overrides are read from the local Decision journal during candidate
 polls. For each waiting ticket, the resume scheduler refreshes its tracker state
 and cached PR observation through the existing Tracker reads, off the
