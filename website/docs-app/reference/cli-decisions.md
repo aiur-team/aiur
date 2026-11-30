@@ -214,7 +214,9 @@ A quiet timeout is a **successful empty result**, not a failure: nothing was pen
 
 Under `--json` every outcome carries a `status`: `woken` for a returned batch, `timeout` for a quiet wait, `superseded` when a newer deferred wait replaces this consumer's blocked wait, or `error` for a failure. Deferred batches also include `ack: "deferred"` and `max_wake_id`. Branch on `status` rather than on the presence of `records`.
 
-Every nonzero exit names the stage that failed — `claim`, `wait` or `acknowledge` — on stderr, and as a `status: "error"` envelope with that `stage` under `--json`.
+Daemon-side failures name the `claim`, `wait` or `acknowledge` stage on stderr and in the `--json` error envelope.
+
+A denied local control socket reports `stage: "transport"` and `reason: "local_access_denied"`.
 
 | Exit | Meaning |
 | --- | --- |
@@ -222,6 +224,7 @@ Every nonzero exit names the stage that failed — `claim`, `wait` or `acknowled
 | `69` | Contention on the shared claim: the cross-process claims lock was still held after its bounded retry, or the claim moved to another consumer before the batch could be acknowledged. Nothing was consumed and the cursor did not move, so the same call is safe to retry. |
 | `1` | Daemon or store failure — an unreadable wake ledger, or a claims store that cannot be written. Retrying repeats it. |
 | `64` | Invalid usage. |
+| `77` | Local socket access denied. The daemon state and cursor could not be read. |
 
 If lease renewal detects that this consumer lost ownership during a wait, the wait continues as an observer and leaves the shared cursor untouched. Ownership loss discovered only when acknowledging still returns `69`.
 

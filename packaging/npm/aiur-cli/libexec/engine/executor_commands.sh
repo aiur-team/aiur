@@ -359,6 +359,7 @@ cmd_executor_wait() {
   local defer_arg=""; [ "$defer_ack" -eq 1 ] && defer_arg=", defer_ack: true"
   local ack_arg=""; [ -n "$ack_through" ] && ack_arg=", ack_through: $ack_through"
   AIUR_CONTROL_COMMAND="executor-wait"
+  local AIUR_EXECUTOR_WAIT_JSON="$json_arg"
   AIUR_CONTROL_RPC_TIMEOUT_SECONDS=$((timeout + 10)) run_control_rpc "Aiur.AgentControlCLI.executor_wait(timeout_ms: $((timeout * 1000)), json: $json_arg$defer_arg$ack_arg$(executor_as_argument "$as")$(executor_session_argument))"
 }
 
