@@ -1,6 +1,6 @@
 # Quick start
 
-Coding agents can follow the [Aiur agent guide](https://aiur.team/llms.txt) for product questions, first-time setup, and operating each session.
+The [Aiur agent guide](https://aiur.team/llms.txt) points coding agents to `aiur-about` for product questions, `aiur-init` for first-time setup, and `aiur-run` for operating each session.
 
 ## Install
 
