@@ -119,6 +119,7 @@ defmodule Aiur.Capacity.SampleLogTest do
         sampler: fn -> send(test, :sampled) end,
         agents_running_fun: fn -> false end,
         headroom_fun: fn -> false end,
+        codex_view_fun: fn -> nil end,
         interval_fun: fn -> 20 end,
         baseline_delay_ms: :never
       )
