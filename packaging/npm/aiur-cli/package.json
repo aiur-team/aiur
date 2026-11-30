@@ -15,13 +15,14 @@
   "scripts": {
     "postinstall": "node scripts/postinstall.mjs",
     "test": "bun test",
-    "prepack": "sh scripts/build-gh-access.sh"
+    "prepack": "sh scripts/build-gh-access.sh && node scripts/bundle-skills.cjs"
   },
   "files": [
     "bin/aiur.js",
     "libexec/aiur-engine.sh",
     "libexec/engine/*.sh",
     "libexec/engine/*.awk",
+    "libexec/install-skills.cjs",
     "libexec/aiur-daemon-supervisor.sh",
     "libexec/aiur-queue.sh",
     "libexec/aiur-epic.sh",
@@ -35,6 +36,7 @@
     "libexec/aiur-mise-doctor",
     "scripts/postinstall.mjs",
     "share/aiur.tmux.conf",
+    "share/skills/",
     "bin/gh-access.js",
     "libexec/gh-access/*"
   ],

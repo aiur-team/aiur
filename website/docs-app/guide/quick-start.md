@@ -1,5 +1,7 @@
 # Quick start
 
+Coding agents can follow the [Aiur agent guide](https://aiur.team/llms.txt) for product questions, first-time setup, and operating each session.
+
 ## Install
 
 Install the npm package with Node.js (the hosted quick-start uses Node 20):
@@ -7,6 +9,11 @@ Install the npm package with Node.js (the hosted quick-start uses Node 20):
 ```bash
 npm install -g aiur-cli
 ```
+
+Run `aiur skills install` to link the bundled skills into `~/.claude/skills`,
+`~/.codex/skills`, and `~/.agents/skills`. The command preserves existing
+entries and reports any name collisions. Start a new agent session if the
+skills are missing from the current session's skill list.
 
 ## Prerequisites
 

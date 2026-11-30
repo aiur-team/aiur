@@ -65,7 +65,7 @@ engine_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 engine_source="${BASH_SOURCE[0]}"
 # Every other function lives in a sibling module. A missing one fails here, by
 # path, instead of as "command not found" halfway through a run.
-AIUR_ENGINE_MODULES="identity oneshot dotenv run crash-evidence container processes reap instance session remote remote_request_id remote_all project fleet_pause gateway gateway_enroll node_name control commands command_request question_answers executor_commands notify report_commands test-private-state lifecycle restart restart_rollback handoff upgrade pre_pr history ticket usage voice"
+AIUR_ENGINE_MODULES="identity oneshot dotenv run crash-evidence container processes reap instance session remote remote_request_id remote_all project fleet_pause gateway gateway_enroll node_name control commands command_request question_answers executor_commands notify report_commands test-private-state lifecycle restart restart_rollback handoff upgrade pre_pr history ticket usage voice skills"
 for __aiur_engine_module in $AIUR_ENGINE_MODULES; do
   [ -f "$engine_dir/engine/$__aiur_engine_module.sh" ] ||
     die "missing engine module: $engine_dir/engine/$__aiur_engine_module.sh"
@@ -80,6 +80,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur --gateway <name|label|id|all|local> <command>  like --instance, matching a registry name, label or gateway id
        aiur run [--bg] [--container] [--no-dashboard] [--executor] [--debug]  explicit launch form
        aiur init [--force]   scaffold .aiur/config (interactive setup wizard)
+       aiur skills install  link skills for Claude and Codex
        aiur token create <name> [--scope read|write] | list | revoke <name>  manage machine credentials
        aiur usage [<provider>] [--json]  show shared usage or one provider
        aiur login <harness> <name> [--dir <path>]  sign in to a supported backend account
@@ -249,9 +250,8 @@ aiur_engine_main() {
       echo "aiur: --only is valid only with --todo" >&2
       exit 64
       ;;
-    init)
-      run_init "$@"
-      ;;
+    init) run_init "$@" ;;
+    skills) shift; run_skills "$@" ;;
     login)
       run_account_login "$@"
       ;;
