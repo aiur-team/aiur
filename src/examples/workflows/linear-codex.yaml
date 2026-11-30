@@ -1,3 +1,8 @@
+# Optional native workflow optimizer. Enable to receive recommendations in Aiur Commands.
+# optimizer:
+#   enabled: false
+#   cadence: weekly
+
 instance:
   mode: local                        # local | hosted; hosted requires safe boundaries and API-key auth/fallback
   deployment_kind: operator         # operator | consumer; hosted consumers use API keys only

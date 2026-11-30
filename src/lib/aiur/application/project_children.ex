@@ -15,13 +15,19 @@ defmodule Aiur.Application.ProjectChildren do
   @spec agent_triggers_child() :: {module(), keyword()} | nil
   def agent_triggers_child do
     case Aiur.Config.settings() do
-      {:ok, %{agent_triggers: [_ | _] = triggers}} ->
-        {Aiur.AgentTriggers, triggers: triggers, start: &AiurWeb.AgentConversations.start_trigger/2}
+      {:ok, settings} ->
+        trigger_child(Aiur.AgentTriggers.definitions(settings))
 
-      _disabled ->
+      {:error, _reason} ->
         nil
     end
   end
+
+  defp trigger_child([]), do: nil
+  defp trigger_child(triggers), do: {Aiur.AgentTriggers, triggers: triggers, start: &start_trigger/2}
+
+  defp start_trigger(%{"native" => "optimizer"} = request, _since), do: Aiur.Optimizer.start(request)
+  defp start_trigger(request, since), do: AiurWeb.AgentConversations.start_trigger(request, since)
 
   @doc "Called from the project root's `init/1`, so name helpers already see its context."
   @spec specs(Aiur.Project.t(), keyword()) :: [Supervisor.child_spec() | {module(), term()} | module()]
