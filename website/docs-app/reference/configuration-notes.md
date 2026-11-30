@@ -234,6 +234,6 @@ Use the hook to protect busy periods or to wait until you expect a new dispatch.
 
 | Key | Type | Default | Controls | <!-- generated-reference:config-configuration-release -->
 | --- | --- | --- | --- |
-| `release.windows` | list of UTC hours | [0, 12] | Up to two one-hour routine upgrade windows per day. An empty list disables routine upgrades. |
-| `release.proof_timeout_seconds` | integer | 300 | Seconds to wait for live dispatch after startup (1–900). |
 | `release.busy_hook` | executable path | none | An absolute path evaluated before staging and before swap. Nonzero exit or timeout defers the upgrade. |
+| `release.proof_timeout_seconds` | integer | 300 | Seconds to wait for live dispatch after startup (1–900). |
+| `release.windows` | list of UTC hours | [0, 12] | Up to two one-hour routine upgrade windows per day. An empty list disables routine upgrades. |
