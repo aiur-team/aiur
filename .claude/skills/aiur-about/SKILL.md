@@ -70,7 +70,7 @@ status, installation and documentation for these components.
 
 The CLI also groups subcommands under `command`, `commands`, `config`,
 `epic`, `experiments`, `feature`, `gateway`, `history`, `lane`, `ownership`,
-`pr`, `queue`, `set`, `ticket`, `token`, and `voice`.
+`pr`, `queue`, `set`, `skills`, `ticket`, `token`, and `voice`.
 
 ### Dashboard pages
 

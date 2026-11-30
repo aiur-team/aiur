@@ -9,8 +9,10 @@ const names = fs.readdirSync(source).filter((name) =>
   name.startsWith("aiur-") && fs.existsSync(path.join(source, name, "SKILL.md")),
 );
 
-if (!names.includes("aiur-run") || !names.includes("aiur-agent")) {
-  throw new Error("The Aiur skill sources are incomplete.");
+const required = ["aiur-about", "aiur-agent", "aiur-init", "aiur-run"];
+const missing = required.filter((name) => !names.includes(name));
+if (missing.length) {
+  throw new Error(`Missing Aiur skill sources: ${missing.join(", ")}`);
 }
 
 fs.rmSync(bundle, { recursive: true, force: true });
