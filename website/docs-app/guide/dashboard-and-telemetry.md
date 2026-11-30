@@ -213,10 +213,10 @@ See the [OCC-7 supervisor Decision API contract](https://github.com/aiur-team/ai
 
 ### Status API contracts
 
-The operational status responses have stable v1 envelopes. `GET /api/v1/state`
-returns `contract: "aiur.status"`; `GET /api/v1/<ticket>` returns
-`contract: "aiur.ticket"`; and `aiur agents --json` returns
-`contract: "aiur.agents"`. Each includes `contract_version: 1`.
+`GET /api/v1/state`, `GET /api/v1/<ticket>`, and `aiur agents --json` return
+`aiur.status`, `aiur.ticket`, and `aiur.agents`, respectively, with `contract_version: 1`.
+Fleet `review_policy` lists the repository default and ticket overrides. Ticket
+`review_policy` gives the effective mode, source, and basis.
 
 Their draft 2020-12 schemas and generated TypeScript types (`FleetStatus`,
 `TicketStatus`, and `AgentsStatus`) are in `@aiur/contracts`. Version 1 permits

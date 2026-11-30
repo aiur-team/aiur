@@ -5,11 +5,12 @@
  * and run json-schema-to-typescript to regenerate this file.
  */
 
-export type StatusContract = FleetStatus | TicketStatus | TicketCancel | TicketUsage | TicketProgress;
+export type StatusReadContract = FleetStatus | TicketStatus;
 export type FleetStatus = {
   contract: "aiur.status";
   contract_version: 1;
   generated_at: string;
+  review_policy?: RepositoryReviewPolicy;
   counts?: FleetStatusCounts;
   running?: FleetRunningAgent[];
   retrying?: FleetRetryingAgent[];
@@ -49,55 +50,20 @@ export type FleetStatus = {
 } & {
   [k: string]: unknown;
 };
-export type TicketUsageByModel = TicketUsageMeasure & {
-  model: string | null;
-  [k: string]: unknown;
-};
-export type TicketUsageByProvider = TicketUsageMeasure & {
-  provider: string | null;
-  upstream_provider: string | null;
-  [k: string]: unknown;
-};
-export type TicketUsageSession = TicketUsageMeasure & {
-  run_id: string | null;
-  by_model: TicketUsageByModel[];
-  by_provider: TicketUsageByProvider[];
-  [k: string]: unknown;
-};
-export type TicketProgressPhase = (
-  | {
-      status?: "known";
-      [k: string]: unknown;
-    }
-  | {
-      status?: "unknown";
-      [k: string]: unknown;
-    }
-) & {
-  status: "known" | "unknown";
-  value?: "brainstorm" | "plan" | "work" | "review" | null;
-  observed_at?: string | null;
-  [k: string]: unknown;
-};
-export type TicketProgressValue = (
-  | {
-      status?: "known";
-      [k: string]: unknown;
-    }
-  | {
-      status?: "unknown";
-      [k: string]: unknown;
-    }
-) & {
-  status: "known" | "unknown";
-  percent?: number | null;
-  source?: "checkin" | "phase" | null;
-  freshness?: "fresh" | "stale" | null;
-  observed_at?: string | null;
-  occurred_at?: string | null;
-  [k: string]: unknown;
-};
 
+export interface RepositoryReviewPolicy {
+  repository: EffectiveReviewPolicy;
+  tickets: {
+    [k: string]: EffectiveReviewPolicy;
+  };
+  [k: string]: unknown;
+}
+export interface EffectiveReviewPolicy {
+  mode: "required" | "off" | "legacy" | "unavailable";
+  source: string;
+  basis: string;
+  [k: string]: unknown;
+}
 export interface FleetStatusCounts {
   running: number;
   retrying: number;
@@ -243,6 +209,7 @@ export interface TicketStatus {
   issue_identifier: string;
   issue_id: string;
   status: "running" | "retrying" | "idle";
+  review_policy?: EffectiveReviewPolicy;
   workspace: TicketStatusWorkspace;
   attempts: TicketStatusAttempts;
   running: TicketRunningStatus | null;
@@ -362,137 +329,5 @@ export interface TicketStatusRecentEvent {
   event: string;
   message: string | null;
   at: string | null;
-  [k: string]: unknown;
-}
-export interface TicketCancel {
-  contract: "aiur.ticket_cancel";
-  contract_version: 1;
-  issue_identifier: string;
-  tracker_state: "cancelled";
-  process:
-    | TicketCancelExitedProcess
-    | TicketCancelStillRunningProcess
-    | TicketCancelKillFailedProcess
-    | TicketCancelGenerationChangedProcess;
-  [k: string]: unknown;
-}
-export interface TicketCancelExitedProcess {
-  handle: string;
-  status: "exited";
-  exit_status: "normal" | "shutdown" | "killed" | "noproc" | "unknown";
-  exited_at: string;
-  observed_at: string;
-  [k: string]: unknown;
-}
-export interface TicketCancelStillRunningProcess {
-  handle: string;
-  status: "still_running";
-  exit_status: null;
-  exited_at: null;
-  observed_at: string;
-  [k: string]: unknown;
-}
-export interface TicketCancelKillFailedProcess {
-  handle: string;
-  status: "kill_failed";
-  exit_status: null;
-  exited_at: null;
-  observed_at: string;
-  [k: string]: unknown;
-}
-export interface TicketCancelGenerationChangedProcess {
-  handle: string;
-  status: "generation_changed";
-  exit_status: null;
-  exited_at: null;
-  observed_at: string;
-  [k: string]: unknown;
-}
-export interface TicketUsage {
-  contract: "aiur.ticket_usage";
-  contract_version: 1;
-  schema_version: 1;
-  ticket: TicketUsageIdentity;
-  state: "ok" | "partial" | "stale" | "known_empty";
-  currency: string;
-  authority: TicketUsageAuthority;
-  freshness: TicketUsageFreshness;
-  totals: TicketUsageMeasure;
-  by_model: TicketUsageByModel[];
-  by_provider: TicketUsageByProvider[];
-  sessions: TicketUsageSession[];
-  [k: string]: unknown;
-}
-export interface TicketUsageIdentity {
-  owner: string;
-  repository: string;
-  identifier: string;
-  [k: string]: unknown;
-}
-export interface TicketUsageAuthority {
-  schema_version: number;
-  aggregate_generation: number;
-  source_generation: number;
-  source_position: number;
-  price_table_revision: string;
-  [k: string]: unknown;
-}
-export interface TicketUsageFreshness {
-  status: "fresh" | "stale";
-  projected_position: number;
-  ledger_position: number;
-  [k: string]: unknown;
-}
-export interface TicketUsageMeasure {
-  tokens: TicketUsageTokens;
-  provider_reported: TicketUsageMoney;
-  api_equivalent: TicketUsageApiEquivalent;
-  [k: string]: unknown;
-}
-export interface TicketUsageTokens {
-  input: number;
-  output: number;
-  [k: string]: unknown;
-}
-export interface TicketUsageMoney {
-  [k: string]: string;
-}
-export interface TicketUsageApiEquivalent {
-  amount: TicketUsageMoney;
-  coverage: TicketUsageCoverage;
-  [k: string]: unknown;
-}
-export interface TicketUsageCoverage {
-  status: "known" | "partial" | "unknown" | "none";
-  known: number;
-  unknown: number;
-  reasons: string[];
-  [k: string]: unknown;
-}
-export interface TicketProgress {
-  contract: "aiur.ticket_progress";
-  contract_version: 1;
-  issue_identifier: string;
-  repository: string | null;
-  generated_at: string;
-  phase: TicketProgressPhase;
-  progress: TicketProgressValue;
-  sources: TicketProgressSources;
-  events: TicketProgressEvent[];
-  [k: string]: unknown;
-}
-export interface TicketProgressSources {
-  activity: "available" | "unavailable";
-  [k: string]: unknown;
-}
-export interface TicketProgressEvent {
-  id: number;
-  type: string;
-  topic: string;
-  label: string;
-  summary: string;
-  at: string;
-  phase?: string | null;
-  transition?: string | null;
   [k: string]: unknown;
 }

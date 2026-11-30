@@ -58,6 +58,10 @@ defmodule Aiur.Extensions.ObservabilityApiTest do
              "contract" => "aiur.status",
              "contract_version" => 1,
              "generated_at" => state_payload["generated_at"],
+             "review_policy" => %{
+               "repository" => %{"mode" => "legacy", "source" => "built-in", "basis" => "existing review rules"},
+               "tickets" => %{}
+             },
              "counts" => %{"running" => 1, "retrying" => 1, "idle" => 0},
              "running" => [
                %{
@@ -155,6 +159,7 @@ defmodule Aiur.Extensions.ObservabilityApiTest do
              "issue_identifier" => "MT-HTTP",
              "issue_id" => "issue-http",
              "status" => "running",
+             "review_policy" => %{"mode" => "legacy", "source" => "built-in", "basis" => "existing review rules"},
              "workspace" => %{
                "path" => Path.join(Config.settings!().workspace.root, "MT-HTTP"),
                "host" => nil

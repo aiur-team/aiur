@@ -37,6 +37,14 @@
     "reason": null
   },
   "generated_at": "2026-10-23T12:00:00Z",
+  "review_policy": {
+    "repository": {
+      "basis": "existing review rules",
+      "mode": "legacy",
+      "source": "built-in"
+    },
+    "tickets": {}
+  },
   "globally_paused": false,
   "idle": [],
   "observations": null,
