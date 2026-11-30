@@ -33,6 +33,10 @@ defmodule Aiur.Application.ChildrenOrderTest do
       assert is_integer(view = Enum.find_index(mods, &(&1 == Aiur.Ownership.View)))
       assert view < Enum.find_index(mods, &(&1 == Aiur.Orchestrator))
       refute Aiur.Ownership.View in modules(AiurApp.child_specs([ownership_enabled?: false] ++ opts))
+
+      project_mods = modules(AiurApp.child_specs([projects: [:project], ownership_enabled?: false] ++ opts))
+      assert is_integer(view = Enum.find_index(project_mods, &(&1 == Aiur.Ownership.View)))
+      assert view < Enum.find_index(project_mods, &(&1 == Aiur.Project.Supervisors))
     end
 
     test "lease store starts before the heartbeat publisher" do

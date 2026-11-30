@@ -83,9 +83,15 @@ defmodule Aiur.Ownership.View do
     {generation, listed_at, _} = metadata(repo)
 
     case entry({repo, ticket}) do
-      [{_, ^generation, _, newer_at}] when newer_at > at -> :ok
-      _ when is_integer(listed_at) and listed_at > at -> :ok
-      _ -> :ets.insert(table, {{repo, ticket}, generation, result, at})
+      [{_, ^generation, previous, previous_at}] ->
+        {result, at} = newest({previous, previous_at}, {result, at})
+        :ets.insert(table, {{repo, ticket}, generation, result, at})
+
+      _ when is_integer(listed_at) and listed_at > at ->
+        :ok
+
+      _ ->
+        :ets.insert(table, {{repo, ticket}, generation, result, at})
     end
 
     {:reply, :ok, table}
@@ -104,12 +110,27 @@ defmodule Aiur.Ownership.View do
   defp publish(table, repo, entries, previous, at, max_age) do
     generation = make_ref()
     listed = Map.new(entries, fn {ticket, record} -> {ticket, {project(record, repo, ticket), at}} end)
-    # A direct observation started after the listing began takes precedence.
-    direct = :ets.select(table, [{{{repo, :"$1"}, previous, :"$2", :"$3"}, [{:>, :"$3", at}], [{{:"$1", {{:"$2", :"$3"}}}}]}])
-    rows = Enum.map(Map.merge(listed, Map.new(direct)), fn {ticket, {result, observed}} -> {{repo, ticket}, generation, result, observed} end)
+    prior = :ets.match_object(table, {{repo, :_}, previous, :_, :_})
+    merged = Enum.reduce(prior, listed, &merge_observation(&1, &2, at))
+    rows = Enum.map(merged, fn {ticket, {result, observed}} -> {{repo, ticket}, generation, result, observed} end)
     :ets.insert(table, [{repo, generation, at, at + max_age} | rows])
     :ets.match_delete(table, {{repo, :_}, previous, :_, :_})
   end
+
+  defp merge_observation({{_repo, ticket}, _generation, result, observed}, listed, started_at) do
+    case Map.fetch(listed, ticket) do
+      {:ok, current} -> Map.put(listed, ticket, newest({result, observed}, current))
+      :error when observed > started_at -> Map.put(listed, ticket, {result, observed})
+      :error -> listed
+    end
+  end
+
+  # Pagination can observe a transfer after another request has already read
+  # the old ref. Compare durable epochs first when both observations decoded.
+  defp newest({{previous_epoch, _}, _} = previous, {{epoch, _}, _}) when previous_epoch > epoch, do: previous
+  defp newest({{previous_epoch, _}, _}, {{epoch, _}, _} = current) when epoch > previous_epoch, do: current
+  defp newest({_, previous_at} = previous, {_, at}) when previous_at > at, do: previous
+  defp newest(_previous, current), do: current
 
   defp project(%Record{repo: repo, ticket: ticket} = record, expected_repo, ticket) do
     if String.downcase(repo) == String.downcase(expected_repo), do: project_record(record), else: :unknown
@@ -117,13 +138,14 @@ defmodule Aiur.Ownership.View do
 
   defp project(_record, _repo, _ticket), do: :unknown
 
-  defp project_record(%Record{state: "owned"} = record), do: {:owner, Map.take(record, [:gateway_id, :daemon_key, :epoch])}
-  defp project_record(%Record{state: "released"}), do: :released
+  defp project_record(%Record{state: "owned", epoch: epoch} = record), do: {epoch, {:owner, Map.take(record, [:gateway_id, :daemon_key, :epoch])}}
+  defp project_record(%Record{state: "released", epoch: epoch}), do: {epoch, :released}
   defp project_record(_record), do: :unknown
 
   defp lookup_entry(repo, ticket, generation) do
     case entry({repo, ticket}) do
-      [{_, ^generation, result, _}] -> result
+      [{_, ^generation, {_epoch, result}, _}] -> result
+      [{_, ^generation, :unknown, _}] -> :unknown
       _ -> :unowned
     end
   end

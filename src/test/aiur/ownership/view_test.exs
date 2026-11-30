@@ -78,6 +78,17 @@ defmodule Aiur.Ownership.ViewTest do
     assert View.lookup("owner/repo#1") == :unowned
   end
 
+  test "a higher durable epoch beats request timing for overlapping observations" do
+    listing_at = DateTime.add(DateTime.utc_now(), -3, :millisecond)
+    read_at = DateTime.add(listing_at, 2, :millisecond)
+    assert :ok = View.put("owner/repo#1", record("1"), read_at)
+    assert :ok = View.replace_all(@repo, [{"1", record("1", epoch: 2, state: "released")}], listing_at)
+    assert View.lookup("owner/repo#1") == :released
+
+    assert :ok = View.put("owner/repo#1", record("1"), DateTime.utc_now())
+    assert View.lookup("owner/repo#1") == :released
+  end
+
   test "dispatch claims feed won and lost refs into the loaded view" do
     :ok = View.replace_all(@repo, [], DateTime.utc_now())
     own_record = record("1")
@@ -143,6 +154,8 @@ defmodule Aiur.Ownership.ViewTest do
   end
 
   defp record(ticket, opts \\ []) do
+    epoch = Keyword.get(opts, :epoch, 1)
+
     {:ok, record} =
       Record.new(%{
         repo: @repo,
@@ -151,8 +164,8 @@ defmodule Aiur.Ownership.ViewTest do
         gateway_id: @gateway,
         gateway_label: "gateway",
         daemon_key: Keyword.get(opts, :daemon, "daemon"),
-        epoch: 1,
-        previous_epoch: 0,
+        epoch: epoch,
+        previous_epoch: epoch - 1,
         actor: %{kind: "daemon", id: "daemon"},
         reason: "dispatch",
         at: DateTime.utc_now() |> DateTime.to_iso8601()
