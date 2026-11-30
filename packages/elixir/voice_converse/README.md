@@ -134,7 +134,10 @@ frames defined by `VoiceConverse.Wire` and the JSON Schema in
 
 `priv/static/talk.html` and `talk.css` provide a focused voice and text-only conversation page.
 Hosts can serve these files alongside the shared client and replace the `__TOKEN__` and
-`__TARGET__` placeholders with their short-lived socket token and target. The page supports timed
+`__TARGET__` placeholders with their short-lived socket token and target. Serve the shared
+Aiur style build's `tokens.css`, `fonts.css` and `fonts/` under `/aiur-style/` from the same origin.
+In a repository checkout, run `npm run prepare:voice-converse-style` from `packages/elixir` to
+stage them in `priv/static/aiur-style/`. The page supports timed
 assistant text, interruption reporting, editable draft cards, optional browser speech recognition
 and speech synthesis, and hides session status fields the host does not provide. A host configured
 for `:browser_stt` sets `?browser_stt=true`; the page shows interim recognition text, sends final
@@ -148,6 +151,7 @@ The package's standalone CI runs the Chromium acceptance suite from `test/browse
 ```sh
 cd packages/elixir
 npm ci
+npm run prepare:voice-converse-style
 npx playwright install chromium
 npm run test:voice-converse-browser
 ```

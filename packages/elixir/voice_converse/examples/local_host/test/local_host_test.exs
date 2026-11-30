@@ -71,12 +71,29 @@ defmodule LocalHostTest do
     page = LocalHost.Router.call(Plug.Test.conn(:get, "http://127.0.0.1:4187/talk"), [])
     assert page.status == 200
     assert page.resp_body =~ "title>Voice conversation"
+    assert page.resp_body =~ ~s(href="/aiur-style/tokens.css")
+    assert page.resp_body =~ ~s(href="/aiur-style/fonts.css")
     refute page.resp_body =~ "__TOKEN__"
     refute page.resp_body =~ "__TARGET__"
 
     css = LocalHost.Router.call(Plug.Test.conn(:get, "http://127.0.0.1:4187/talk.css"), [])
     assert css.status == 200
     assert css.resp_body =~ ".conversation"
+
+    for {asset, mime} <- [
+          {"tokens.css", "text/css"},
+          {"fonts.css", "text/css"},
+          {"fonts/Bungee-Regular.woff2", "font/woff2"}
+        ] do
+      response =
+        LocalHost.Router.call(
+          Plug.Test.conn(:get, "http://127.0.0.1:4187/aiur-style/#{asset}"),
+          []
+        )
+
+      assert response.status == 200
+      assert [^mime] = Plug.Conn.get_resp_header(response, "content-type")
+    end
 
     client =
       LocalHost.Router.call(

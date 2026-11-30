@@ -141,9 +141,13 @@ application with a browser page at `http://127.0.0.1:4100/`. It requires no Aiur
 application or agent CLI. Run `mix deps.get` and `mix run --no-halt` from that
 directory, then click **Converse**.
 
-Open `/talk` for the focused conversation page. Start voice capture from its
-button, or switch to text-only mode. Optional browser speech recognition shows
-live dictation and interrupts assistant playback.
+From the repository root, run
+`npm --prefix packages/elixir run prepare:voice-converse-style` to stage the shared
+styles and fonts for `/talk`.
+
+Open `/talk` and press **Start** for voice capture. Text-only mode gives the
+transcript, draft cards and composer the conversation space. Optional browser
+speech recognition shows live dictation and interrupts assistant playback.
 
 Confirm, edit or discard draft cards before delivery. The page uses the same
 build-free client as host integrations and displays only the session details

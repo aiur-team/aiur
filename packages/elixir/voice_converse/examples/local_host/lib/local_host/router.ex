@@ -2,6 +2,12 @@ defmodule LocalHost.Router do
   @moduledoc "Same-origin conversation pages, client assets and authenticated voice socket on loopback."
   @behaviour Plug
   import Plug.Conn
+
+  @style Plug.Static.init(
+           at: "/aiur-style",
+           from: {:voice_converse, "priv/static/aiur-style"},
+           only: ~w(tokens.css fonts.css fonts)
+         )
   @impl true
   def init(opts), do: opts
   @impl true
@@ -33,6 +39,13 @@ defmodule LocalHost.Router do
 
   defp route(%{method: "GET", request_path: "/talk"} = conn), do: talk_page(conn)
   defp route(%{method: "GET", request_path: "/talk.html"} = conn), do: talk_page(conn)
+
+  defp route(%{path_info: ["aiur-style" | _]} = conn) do
+    case Plug.Static.call(conn, @style) do
+      %Plug.Conn{halted: true} = served -> served
+      _ -> send_resp(conn, 404, "Not found")
+    end
+  end
 
   defp route(%{method: "GET", request_path: "/talk.css"} = conn) do
     path = Path.join(:code.priv_dir(:voice_converse), "static/talk.css")

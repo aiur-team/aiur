@@ -10,6 +10,12 @@ end
 defmodule VoiceConverse.BrowserTestRouter do
   @behaviour Plug
   import Plug.Conn
+
+  @style Plug.Static.init(
+           at: "/aiur-style",
+           from: {:voice_converse, "priv/static/aiur-style"},
+           only: ~w(tokens.css fonts.css fonts)
+         )
   @impl true
   def init(opts), do: opts
   @impl true
@@ -40,7 +46,10 @@ defmodule VoiceConverse.BrowserTestRouter do
         static(conn, "talk.html", "text/html")
 
       _ ->
-        send_resp(conn, 404, "Not found")
+        case Plug.Static.call(conn, @style) do
+          %Plug.Conn{halted: true} = served -> served
+          _ -> send_resp(conn, 404, "Not found")
+        end
     end
   end
 

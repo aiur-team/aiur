@@ -66,6 +66,8 @@ test("smokes a WebSock session with FakeProvider through start, one turn and use
   await page.getByRole("button", { name: "Text only" }).click();
   await page.getByRole("button", { name: "Start text conversation" }).click();
   await expect(page.locator("#state-detail")).toHaveText("Listening");
+  await expect(page.locator("#state-detail")).toBeHidden();
+  await expect(page.locator("#state-indicator")).toBeHidden();
   await expect(page.locator("#user-transcript")).toHaveText("Hello there");
   await expect(page.locator("#assistant-text")).toHaveText("Hi");
   const message = page.getByLabel("Message");
@@ -207,7 +209,7 @@ test("draft cards confirm once, preserve edits and discard locally", async ({ pa
   ]);
 });
 
-test("hides absent session fields and has no serious axe issues or 360 px overflow", async ({ page }) => {
+test("uses the shared style in both themes with no serious axe issues or 360 px overflow", async ({ page }) => {
   await page.evaluate(() => window.voiceConverse.receive({
     data: JSON.stringify({ v: 1, type: "session_info", option_id: "fake", label: "Fake" }),
   }));
@@ -215,8 +217,21 @@ test("hides absent session fields and has no serious axe issues or 360 px overfl
   await expect(page.locator('[data-session-info="cost"]')).toBeHidden();
   await page.setViewportSize({ width: 360, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
-  const accessibility = await new AxeBuilder({ page }).analyze();
-  expect(accessibility.violations.filter((violation) => violation.impact === "serious")).toEqual([]);
+  const families = ["Bungee", "Space Grotesk", "JetBrains Mono"];
+  const assetsLoaded = await page.evaluate(async (families) => {
+    return Promise.all(families.map(async (family) => (await document.fonts.load(`16px "${family}"`)).length > 0));
+  }, families);
+  expect(assetsLoaded).toEqual([true, true, true]);
+  await expect(page.locator("h1")).toHaveCSS("font-family", /Bungee/);
+  await expect(page.locator("body")).toHaveCSS("font-family", /Space Grotesk/);
+  await expect(page.locator(".status-line")).toHaveCSS("font-family", /JetBrains Mono/);
+
+  for (const [colorScheme, background] of [["light", "rgb(231, 214, 178)"], ["dark", "rgb(22, 23, 26)"]]) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator("body")).toHaveCSS("background-color", background);
+    const accessibility = await new AxeBuilder({ page }).analyze();
+    expect(accessibility.violations.filter((violation) => violation.impact === "serious")).toEqual([]);
+  }
 });
 
 test.describe("conversation page review", () => {
