@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
   import Aiur.Orchestrator.PauseGuard, only: [effective_paused?: 1]
 
   alias Aiur.Config.SettingsSnapshot
+  alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.Issue
   alias Aiur.Orchestrator.AutoResume
   alias Aiur.Orchestrator.CiLifecycle
@@ -32,6 +33,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
   alias Aiur.Orchestrator.MergedTicketReconciler
   alias Aiur.Orchestrator.OverrideResume
   alias Aiur.Orchestrator.PausedCandidatePoll
+  alias Aiur.Orchestrator.PausedReservationAttention
   alias Aiur.Orchestrator.PollTiming
   alias Aiur.Orchestrator.PrAnchored
   alias Aiur.Orchestrator.Reconciler
@@ -42,6 +44,9 @@ defmodule Aiur.Orchestrator.Dispatcher do
   alias Aiur.Orchestrator.TrackedSet
   alias Aiur.Orchestrator.TrackerHealth
   alias Aiur.Orchestrator.TrackerTasks
+  alias Aiur.Ownership
+  alias Aiur.Ownership.View
+  alias Aiur.Ownership.View.Refresh, as: OwnershipRefresh
   alias Aiur.RepoBase
   alias Aiur.Tracker
 
@@ -143,6 +148,8 @@ defmodule Aiur.Orchestrator.Dispatcher do
 
   @spec run_poll_cycle(State.t()) :: {:noreply, State.t()}
   def run_poll_cycle(%State{} = state) do
+    state = PausedReservationAttention.check(state)
+
     if TrackerTasks.running?(state, :startup_workspace_cleanup),
       do: {:noreply, Lifecycle.schedule_tick(state, 100)},
       else: state |> DispatchCycleLiveness.start() |> continue_poll_cycle()
@@ -183,11 +190,29 @@ defmodule Aiur.Orchestrator.Dispatcher do
         {:noreply,
          TrackerTasks.start(state, :dispatch_poll, &TrackerHealth.tracker_preflight/0, fn current, result ->
            case result do
-             :ok -> current |> HoldsAndAlerts.clear_tracker_preflight_alert() |> start_poll_reads()
+             :ok -> current |> HoldsAndAlerts.clear_tracker_preflight_alert() |> start_ownership_refresh() |> start_poll_reads()
              {:error, reason} -> current |> FeatureSupply.unavailable() |> HoldsAndAlerts.emit_tracker_preflight_alert(reason) |> finish_poll_cycle()
            end
          end)}
     end
+  end
+
+  defp start_ownership_refresh(state) do
+    if Process.whereis(View) && Ownership.enabled?() && not TrackerTasks.running?(state, :ownership_view_refresh) do
+      schedule_ownership_refresh(state)
+    else
+      state
+    end
+  end
+
+  defp schedule_ownership_refresh(state) do
+    repo = GitHubConfig.repo()
+    started_at = DateTime.utc_now()
+
+    TrackerTasks.start(state, :ownership_view_refresh, fn -> OwnershipRefresh.run(repo, started_at: started_at) end, fn current, result ->
+      if result != :ok, do: View.replace_all(repo, :unknown, started_at)
+      current
+    end)
   end
 
   defp dispatch_chain_pending?(state) do

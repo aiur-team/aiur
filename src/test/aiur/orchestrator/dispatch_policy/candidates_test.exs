@@ -55,6 +55,14 @@ defmodule Aiur.Orchestrator.DispatchPolicy.CandidatesTest do
       assert DispatchPolicy.sort_issues_for_dispatch(issues) == expected
     end
 
+    # #8276: `priority:0` ranked with unprioritized work, so each freed slot went to a priority:1 ticket.
+    test "a priority:0 ticket sorts ahead of priority:1 tickets" do
+      issues = [issue("p1-old", priority: 1, created_at: ~U[2026-01-01 00:00:00Z]), issue("p0", priority: 0), issue("p1", priority: 1)]
+
+      assert Enum.map(DispatchPolicy.sort_issues_for_dispatch(issues), & &1.id) == ["p0", "p1-old", "p1"]
+      assert DispatchPolicy.priority_rank(0) < DispatchPolicy.priority_rank(1)
+    end
+
     test "future regression guard: priority precedes downstream rank without queue hints" do
       :ets.new(Hints.table_name(), [:named_table, :set])
       issues = [issue("priority-4", priority: 4), issue("unprioritized", priority: nil), issue("priority-1", priority: 1)]
@@ -100,6 +108,67 @@ defmodule Aiur.Orchestrator.DispatchPolicy.CandidatesTest do
   end
 
   describe "candidate_issue?/3" do
+    test "epic labels and child issues are never dispatchable" do
+      active_states = MapSet.new(["todo", "rework"])
+      terminal_states = MapSet.new(["done"])
+
+      for state <- ["todo", "rework"] do
+        assert {:skip, :epic} =
+                 DispatchPolicy.dispatch_decision(
+                   issue("epic-#{state}", state: state, labels: ["epic"]),
+                   %State{},
+                   active_states,
+                   terminal_states
+                 )
+
+        assert {:skip, :epic} =
+                 DispatchPolicy.dispatch_decision(
+                   issue("children-#{state}", state: state, sub_issues: [%{"number" => 7}]),
+                   %State{},
+                   active_states,
+                   terminal_states
+                 )
+
+        assert {:skip, :epic} =
+                 DispatchPolicy.dispatch_decision(
+                   issue("build-order-#{state}", state: state, build_order_role: :epic),
+                   %State{},
+                   active_states,
+                   terminal_states
+                 )
+
+        assert DispatchPolicy.dispatch_decision(
+                 issue("normal-#{state}", state: state, labels: ["feature:work"]),
+                 %State{},
+                 active_states,
+                 terminal_states
+               ) == :dispatch
+      end
+    end
+
+    test "configured epic label is excluded while same-state ordinary issue remains eligible" do
+      active_states = MapSet.new(["todo"])
+      terminal_states = MapSet.new(["done"])
+
+      assert {:skip, :epic} =
+               DispatchPolicy.dispatch_candidate_decision(
+                 issue("configured-epic", labels: ["agent:epic"]),
+                 %State{},
+                 active_states,
+                 terminal_states,
+                 MapSet.new()
+               )
+
+      assert :dispatch =
+               DispatchPolicy.dispatch_candidate_decision(
+                 issue("ordinary", labels: ["bug"]),
+                 %State{},
+                 active_states,
+                 terminal_states,
+                 MapSet.new()
+               )
+    end
+
     test "requires binary id, identifier, title, and state" do
       active_states = MapSet.new(["todo"])
       terminal_states = MapSet.new(["done"])

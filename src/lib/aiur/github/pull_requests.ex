@@ -365,12 +365,15 @@ defmodule Aiur.GitHub.PullRequests do
       query = URI.encode_query(%{"state" => "closed", "head" => "#{owner}:#{branch}", "per_page" => "10"})
 
       case request_fun.(%{method: :get, url: "#{Access.base_url()}/repos/#{owner}/#{repo}/pulls?#{query}", token: token}) do
-        {:ok, %{status: 200, body: pulls}} when is_list(pulls) -> {:ok, Enum.find(pulls, &is_binary(&1["merged_at"]))}
+        {:ok, %{status: 200, body: pulls}} when is_list(pulls) -> {:ok, Enum.find(pulls, &(opts[:include_closed_unmerged] == true or is_binary(&1["merged_at"])))}
         {:ok, %{status: _status} = response} -> {:error, Access.github_status_error(response)}
         {:error, reason} -> {:error, Access.classify_error({:error, reason})}
       end
     end
   end
+
+  @spec search_merged_pull_requests_for_ticket(pos_integer(), keyword()) :: {:ok, [map()]} | {:error, term()}
+  defdelegate search_merged_pull_requests_for_ticket(number, opts \\ []), to: Aiur.GitHub.MergedPullRequestSearch
 
   @doc """
   Fetches the OPEN pull request numbered `pr_number` (`GET /pulls/{pr_number}`),

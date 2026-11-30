@@ -42,6 +42,11 @@ defmodule Aiur.Regression.CompileTimePathsTest do
       "@queue_guard_path Path.expand(\"../../../priv/github_merge_queue_push_guard.sh\", __DIR__)",
       "@external_resource @queue_guard_path"
     ],
+    # Embed the worker skill names so config validation and workspace installation share the same bundle in a release.
+    "aiur/config/bundled_worker_skills.ex" => [
+      "@manifest Path.expand(\"../../../../.claude/skills/compound-engineering.skills\", __DIR__)",
+      "@external_resource Path.relative_to(@manifest, File.cwd!(), force: true)"
+    ],
     # Ticket status JSON is embedded during compilation; runtime reads the compiled map.
     "aiur/build_order/ticket_status.ex" => [
       "@taxonomy_path Path.expand(\"../../../priv/static/build-home/ticket-status.json\", __DIR__)",

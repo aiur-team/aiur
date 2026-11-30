@@ -57,6 +57,7 @@ defmodule Aiur.GitHub.Issues.Normalize do
       executor_owner: IssueExecutorOwner.from_labels(label_names, prefix),
       queued: queued_label?(label_names, prefix),
       labels: Enum.map(label_names, &String.downcase/1),
+      sub_issues: normalized_sub_issues(gh_issue),
       label_descriptions:
         Map.new(labels, fn label -> {String.downcase(label["name"] || ""), label["description"]} end) |> Map.reject(fn {_name, description} -> not is_binary(description) or description == "" end),
       assigned_to_worker: true,
@@ -64,6 +65,10 @@ defmodule Aiur.GitHub.Issues.Normalize do
       updated_at: parse_datetime(gh_issue["updated_at"])
     }
   end
+
+  defp normalized_sub_issues(%{"sub_issues" => issues}) when is_list(issues), do: issues
+  defp normalized_sub_issues(%{"subIssues" => %{"nodes" => issues}}) when is_list(issues), do: issues
+  defp normalized_sub_issues(_issue), do: nil
 
   @spec hydrate_blocked_by(Issue.t()) :: {:ok, Issue.t()} | {:error, term()}
   def hydrate_blocked_by(%Issue{} = issue) do
@@ -85,7 +90,13 @@ defmodule Aiur.GitHub.Issues.Normalize do
   end
 
   def hydrate_blocked_by(%Issue{id: id} = issue, opts) when is_binary(id) and id != "" do
-    case Access.cycle_fetch({:blocked_by, id, opts[:record_max_age_ms]}, fn -> fetch_blocked_by(id, opts) end) do
+    fetch_and_hydrate_blocked_by(issue, opts)
+  end
+
+  def hydrate_blocked_by(%Issue{} = issue, _opts), do: {:ok, issue}
+
+  defp fetch_and_hydrate_blocked_by(%Issue{id: id} = issue, opts) do
+    case Access.cycle_fetch({:blocked_by, id, opts[:record_max_age_ms], opts[:revalidate]}, fn -> fetch_blocked_by(id, opts) end) do
       {:ok, blockers} when is_list(blockers) ->
         {:ok, %{issue | blocked_by: normalize_blockers(blockers, GitHub.Config.label_prefix())}}
 
@@ -96,8 +107,6 @@ defmodule Aiur.GitHub.Issues.Normalize do
         {:error, {:unexpected, other}}
     end
   end
-
-  def hydrate_blocked_by(%Issue{} = issue, _opts), do: {:ok, issue}
 
   defp fetch_blocked_by(id, opts) do
     case Keyword.get(opts, :revalidate) do
@@ -114,23 +123,45 @@ defmodule Aiur.GitHub.Issues.Normalize do
   # `state: "closed"` resolving to the terminal "Closed". A blocker with no
   # derivable state keeps `state: nil`, which the gate treats as non-terminal
   # (blocking) — fail-closed on incomplete payloads.
-  defp normalize_blockers(blockers, prefix) when is_list(blockers), do: Enum.map(blockers, &normalize_blocker(&1, prefix))
+  defp normalize_blockers([], _prefix), do: []
 
-  defp normalize_blocker(blocker, prefix) when is_map(blocker) do
+  defp normalize_blockers(blockers, prefix) when is_list(blockers) do
+    repo =
+      case Access.parse_repo() do
+        {:ok, {owner, repo}} -> String.downcase("#{owner}/#{repo}")
+        _ -> nil
+      end
+
+    Enum.map(blockers, &normalize_blocker(&1, prefix, repo))
+  end
+
+  defp normalize_blocker(blocker, prefix, local_repo) when is_map(blocker) do
     number = Map.get(blocker, "number")
     labels = Map.get(blocker, "labels") || []
     label_names = Enum.map(labels, &(&1["name"] || ""))
 
-    %{
+    {owner, repo} = BoundedBlockedBy.blocker_repository(blocker, nil, nil)
+    repository = if owner && repo, do: String.downcase("#{owner}/#{repo}"), else: local_repo
+    cross_repo? = is_binary(repository) and is_binary(local_repo) and repository != local_repo
+
+    edge = %{
       id: to_string(number),
       identifier: to_string(number),
       state: extract_state(blocker, label_names, prefix),
       url: Map.get(blocker, "html_url"),
       observed_at_ms: System.system_time(:millisecond)
     }
+
+    edge = if "needs-triage" in label_names, do: Map.put(edge, :labels, ["needs-triage"]), else: edge
+
+    if cross_repo? do
+      Map.merge(edge, %{repository: repository, cross_repo?: true})
+    else
+      edge
+    end
   end
 
-  defp normalize_blocker(_blocker, _prefix), do: %{id: "", identifier: "", state: nil, url: nil}
+  defp normalize_blocker(_blocker, _prefix, _repo), do: %{id: "", identifier: "", state: nil, url: nil}
 
   @spec extract_state(map(), [String.t()], String.t()) :: String.t() | nil
   def extract_state(gh_issue, label_names, prefix) do

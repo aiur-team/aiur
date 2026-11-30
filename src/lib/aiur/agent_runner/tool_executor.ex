@@ -13,6 +13,7 @@ defmodule Aiur.AgentRunner.ToolExecutor do
     ToolEvents
   }
 
+  alias Aiur.AgentRunner.NoChangeHandoff
   alias Aiur.AgentRunner.ToolExecutor.TicketStateSetter
 
   alias Aiur.{Commands, CoordinationTasks, EventPublicationLog, Issue, Signal}
@@ -60,6 +61,9 @@ defmodule Aiur.AgentRunner.ToolExecutor do
           :ticket_state_writer,
           &TicketTransition.write_state(&1, &2, writer: :agent_tool)
         ),
+      outcome_gate_labels: Map.get(issue, :labels, []) || [],
+      outcome_gate_identifier: issue.identifier,
+      outcome_decisions_fun: Keyword.get(opts, :outcome_decisions_fun, &Commands.list_decisions/0),
       ci_wait_pr_fetcher:
         Keyword.get(
           opts,
@@ -155,6 +159,9 @@ defmodule Aiur.AgentRunner.ToolExecutor do
             &ToolCoordination.ticket_coordination_key/1,
             &ToolCoordination.coordination_operation_opts/1
           )
+        end,
+        no_change_finisher: fn evidence, _tool_opts ->
+          NoChangeHandoff.finish(issue, evidence, workspace, opts)
         end
       )
     end

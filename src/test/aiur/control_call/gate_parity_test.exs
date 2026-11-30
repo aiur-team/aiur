@@ -12,6 +12,7 @@ defmodule Aiur.ControlCall.GateParityTest do
     session: [:Aiur, :HarnessSessionCLI],
     usage: [:Aiur, :Usage, :CLI],
     capacity: [:Aiur, :Capacity, :View],
+    capacity_report: [:Aiur, :Capacity, :ReportCLI],
     ticket_usage: [:Aiur, :TicketUsageCLI],
     sweep: [:Aiur, :ExecutorSweep, :CLI],
     pr_merge: [:Aiur, :PrMerge, :Record],
@@ -70,6 +71,7 @@ defmodule Aiur.ControlCall.GateParityTest do
     {:agent, :executor_subscriptions, [0], ~w(executor-subscriptions)},
     {:agent, :todo, [1, 2], ~w(--todo)},
     {:agent, :redispatch, [2], ~w(redispatch)},
+    {:agent, :rework, [2, 3], ~w(rework)},
     {:agent, :reset_budget, [1], ~w(reset-budget)},
     {:agent, :pause_global, [0], ~w(pause)},
     {:agent, :resume_global, [0], ~w(resume)},
@@ -91,6 +93,7 @@ defmodule Aiur.ControlCall.GateParityTest do
     {:handoff, :agents, [0], ~w(agents)},
     {:session, :rpc, [1], ~w(executor-session)},
     {:usage, :rpc, [2], ~w(usage)},
+    {:usage, :refresh_codex, [0], ~w(usage)},
     {:capacity, :rpc, [1], ~w(capacity)},
     {:usage, :legacy_accounts, [2], ~w(accounts)},
     {:ticket_usage, :rpc, [2], ~w(ticket-usage)},
@@ -120,6 +123,8 @@ defmodule Aiur.ControlCall.GateParityTest do
     {:agent, :resume_project, [1]},
     {:handoff, :report, [0, 1]},
     {:handoff, :prepare, [0]},
+    # Reads the local daemon's retained logs; not offered over `--instance`.
+    {:capacity_report, :rpc, [2]},
     {:pr_merge, :print_watcher_state, [0]},
     {:pr_merge, :publish, [1]}
   ]

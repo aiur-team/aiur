@@ -53,10 +53,12 @@ defmodule Aiur.GitHub.Listeners.Comments.OwnedPoll do
   # acknowledged guarding handoff; either side's death therefore reaps the poll.
   @spec spawn_owned_poll(pid(), term(), reference(), (-> term()), term()) :: {pid(), reference()}
   def spawn_owned_poll(listener, ownership_key, ref, task_fun, phase_hook) do
+    key = Aiur.Project.scope_key({:github_comment_poll, ownership_key})
+
     spawn_monitor(fn ->
       listener_ref = Process.monitor(listener)
 
-      case claim_poll_ownership(ownership_key, listener, listener_ref) do
+      case claim_poll_ownership(key, listener, listener_ref) do
         :ok ->
           {poll, poll_ref} = spawn_monitor(fn -> receive do: (:start -> task_fun.()) end)
           send(listener, {:github_comment_poll_started, ref, self(), poll})
@@ -89,9 +91,7 @@ defmodule Aiur.GitHub.Listeners.Comments.OwnedPoll do
     end
   end
 
-  defp claim_poll_ownership(ownership_key, listener, listener_ref) do
-    key = {:github_comment_poll, ownership_key}
-
+  defp claim_poll_ownership(key, listener, listener_ref) do
     case Registry.register(Aiur.Events.SubscriptionStoreRegistry, key, nil) do
       {:ok, _value} ->
         :ok
@@ -101,7 +101,7 @@ defmodule Aiur.GitHub.Listeners.Comments.OwnedPoll do
 
         receive do
           {:DOWN, ^owner_ref, :process, ^owner, _reason} ->
-            claim_poll_ownership(ownership_key, listener, listener_ref)
+            claim_poll_ownership(key, listener, listener_ref)
 
           {:DOWN, ^listener_ref, :process, ^listener, _reason} ->
             Process.demonitor(owner_ref, [:flush])

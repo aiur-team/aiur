@@ -89,6 +89,7 @@ cmd_ticket_ownership() {
     [ -z "$as" ] || opts="$opts, as: \"$as\""
     [ "$force" -eq 0 ] || opts="$opts, force: true"
   fi
+  aiur_ticket_project_join opts
   run_control_rpc "Aiur.AgentControlCLI.ticket_$sub([$opts])"
 }
 
@@ -142,4 +143,35 @@ cmd_ticket_reopen() {
   opts="id: $id, state: \"$state\", reason: Base.decode64!(\"$(encode_control_value "$reason")\"), by: Base.decode64!(\"$(encode_control_value "$by")\")"
   [ "$json" -eq 0 ] || opts="$opts, json: true"
   run_control_rpc "Aiur.AgentControlCLI.ticket_reopen([$opts])"
+}
+
+# `rework <n> --reason <text>`: move a ticket back to agent:rework, keep its PR as is, give the worker a turn.
+cmd_rework() {
+  local usage='usage: aiur rework <id> --reason <text> [--key <key>]'
+  local id="${1:-}" reason="" key=""
+  [[ "$id" =~ ^[1-9][0-9]{0,9}$ ]] || { echo 'aiur: rework expects a positive numeric id' >&2; echo "$usage" >&2; exit 64; }
+  shift
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --reason)
+        [ "$#" -gt 1 ] || { echo 'aiur: --reason requires a value' >&2; exit 64; }
+        reason="$2"; shift ;;
+      --key)
+        [ "$#" -gt 1 ] && [[ "$2" =~ ^[A-Za-z0-9._:-]{1,128}$ ]] || { echo 'aiur: --key requires 1..128 characters from A-Z a-z 0-9 . _ : -' >&2; exit 64; }
+        key="$2"; shift ;;
+      *) echo "aiur: unknown rework option: $1" >&2; echo "$usage" >&2; exit 64 ;;
+    esac
+    shift
+  done
+  [[ "$reason" =~ [^[:space:]] ]] && [ "${#reason}" -le 4000 ] || {
+    echo 'aiur: rework requires --reason with 1..4000 characters' >&2; echo "$usage" >&2; exit 64;
+  }
+  # The reason may hold quotes and newlines, so it crosses the RPC as base64.
+  export AIUR_CONTROL_RPC_TIMEOUT_SECONDS=70
+  # `--key` makes a retry return the first receipt instead of running again.
+  if [ -n "$key" ]; then
+    run_control_rpc "Aiur.AgentControlCLI.rework(\"$id\", Base.decode64!(\"$(encode_control_value "$reason")\"), key: \"$key\")"
+  else
+    run_control_rpc "Aiur.AgentControlCLI.rework(\"$id\", Base.decode64!(\"$(encode_control_value "$reason")\"))"
+  fi
 }

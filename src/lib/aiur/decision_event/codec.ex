@@ -52,6 +52,9 @@ defmodule Aiur.DecisionEvent.Codec do
     end
   end
 
+  def normalize_data(:default_applied, raw, _decision_id, _version, _trusted_provenance) when is_map(raw),
+    do: EventData.normalize(:default_applied, raw)
+
   def normalize_data(:decision_dismissed, raw, _decision_id, _version, _trusted_provenance) when is_map(raw) do
     with {:ok, actor} <- normalize_actor(Validation.get(raw, :actor)) do
       {:ok, %{actor: actor}}
@@ -90,7 +93,7 @@ defmodule Aiur.DecisionEvent.Codec do
   # a bounded reason class, and optional free-text detail — and it deliberately
   # carries no answer, so the durable record can never be mistaken for a real
   # decision. Any actor may retire a Command; the attribution stays the actor's.
-  def normalize_data(:decision_mooted, raw, _decision_id, _version, _trusted_provenance) when is_map(raw) do
+  def normalize_data(type, raw, _decision_id, _version, _trusted_provenance) when type in [:decision_mooted, :stalled_root_recovered] and is_map(raw) do
     with {:ok, reason_class} <- Validation.bounded_required(Validation.get(raw, :reason_class), @reason_max, :reason_class),
          {:ok, detail} <- Validation.bounded_optional(Validation.get(raw, :detail), @detail_max, :detail),
          {:ok, idempotency_id} <- Validation.bounded_optional(Validation.get(raw, :idempotency_id), @reason_max, :idempotency_id),
@@ -177,14 +180,16 @@ defmodule Aiur.DecisionEvent.Codec do
     with {:ok, action_id} <- Validation.map_required_string(raw, :action_id, @identity_max),
          {:ok, attempt_id} <- Validation.map_required_string(raw, :attempt_id, @identity_max),
          {:ok, queue_item_id} <- Validation.map_optional_pos_integer(raw, :queue_item_id),
-         {:ok, reason_class} <- normalize_reason(type, Validation.get(raw, :reason_class)) do
+         {:ok, reason_class} <- normalize_reason(type, Validation.get(raw, :reason_class)),
+         {:ok, reason_detail} <- Validation.bounded_optional(Validation.get(raw, :reason_detail), @detail_max, :reason_detail) do
       {:ok,
        %{
          action_id: action_id,
          attempt_id: attempt_id,
          queue_item_id: queue_item_id,
          reason_class: reason_class
-       }}
+       }
+       |> put_present(:reason_detail, reason_detail)}
     end
   end
 
@@ -232,6 +237,7 @@ defmodule Aiur.DecisionEvent.Codec do
         active_action_id: nil,
         revision_sequence: 0,
         revisions: [],
+        default_applied: nil,
         overrides: [],
         revision_result: nil,
         revision_outcomes: %{},
@@ -254,7 +260,7 @@ defmodule Aiur.DecisionEvent.Codec do
 
   # Routing is projected from facts and must never alter frozen request hash material.
   defp request_json(decision) do
-    Map.drop(DecisionProjection.to_json_safe(decision), ~w(route_policy route_state routed_at human_visible_at escalations executor_acknowledged_at executor_claim))
+    Map.drop(DecisionProjection.to_json_safe(decision), ~w(route_policy route_state routed_at human_visible_at escalations executor_acknowledged_at executor_claim default_applied))
   end
 
   defp normalize_actor(actor) when is_map(actor) do
@@ -344,7 +350,7 @@ defmodule Aiur.DecisionEvent.Codec do
     }
   end
 
-  def data_to_json_safe(:decision_mooted, data) do
+  def data_to_json_safe(type, data) when type in [:decision_mooted, :stalled_root_recovered] do
     %{"reason_class" => data.reason_class, "actor" => ActorSource.to_json_safe(data.actor)}
     |> put_present("detail", data.detail)
     |> put_present("idempotency_id", Map.get(data, :idempotency_id))
@@ -384,6 +390,7 @@ defmodule Aiur.DecisionEvent.Codec do
       "queue_item_id" => data.queue_item_id,
       "reason_class" => data.reason_class
     }
+    |> put_present("reason_detail", Map.get(data, :reason_detail))
   end
 
   def data_to_json_safe(type, data) when type in @actor_types do

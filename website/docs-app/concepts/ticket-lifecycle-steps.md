@@ -201,7 +201,7 @@ Everything else — `human_required`, `irreversible`, `partially_reversible`, an
 
 Classification is consequence-based and defaults delegable: a request that omits `authority`/`reversibility` becomes `supervisor_allowed` + `reversible` (`src/lib/aiur/decision_validation.ex`), so reversible engineering calls stay inside the Executor floor.
 
-Known Command types carry an explicit policy in `src/lib/aiur/decision_command_type.ex` (re-review `kind: "rework_review"` → `supervisor_preferred`; sequencing `kind: "sequencing"` → `supervisor_allowed`; pre-OCC `legacy_attention` stays `human_required`).
+Known Command types carry an explicit policy in `src/lib/aiur/decision_command_type.ex` (re-review `kind: "rework_review"` → `supervisor_preferred`; sequencing `kind: "sequencing"` → `supervisor_allowed`). Legacy attention origin does not override consequence-based authority defaults.
 
 An irreversible, spend, publication, product, or security Command must declare `authority: human_required` and a `context.authority_basis` of `product`, `spend`, `external_publication`, or `security`; a missing or unknown basis is rejected. An Executor may reclassify an open decision without that basis or legacy attention, recording a reason.
 
@@ -405,17 +405,17 @@ happened and burns a dispatch (`rework_gate.ex:3-13`).
 
 Merge the PR yourself or delegate it to your Executor. `agent:merging` →
 `agent:done`; a merged PR closes the issue and the orchestrator stamps `done`
-(`merged_ticket_reconciler.ex:92-129`) — but only when the PR body claims the
-ticket and the ticket has no blocking open pull request.
+when the merge carries closing evidence and the ticket has no blocking open
+pull request.
 
-**The PR body decides, not the branch.** A ticket's PR is matched by its `aiur/<ticket>-<slug>` head branch, which says the PR belongs to the ticket, not that it completes it. Only a documented closing keyword — `Closes`, `Fixes` or `Resolves` followed by `#<ticket>` — lets a merge stamp `done`.
+A matching `aiur/<ticket>-<slug>` branch identifies the ticket. Completion also requires a closing keyword in the PR body, such as `Closes #<ticket>`, or a closing issue reference from GitHub.
 
 Write `Refs #<ticket>` instead when the merge is deliberately only part of the
 acceptance — a proof ticket whose other half is deployed evidence, say. The
-ticket then stays open in `human-review` with its checklist intact.
+merge leaves the ticket open and preserves its current state.
 
-A PR with no body, or one naming the ticket without a keyword, is treated the
-same way: absent evidence is never closing evidence.
+When the merge record lacks a PR body or the body gives no explicit reference,
+Aiur checks GitHub for closing evidence. The ticket stays open until Aiur finds it.
 
 A ticket can legitimately carry two open `aiur/<ticket>-` PRs, so a merge that
 leaves one still open routes the ticket to `rework` (that PR has unresolved
@@ -440,6 +440,9 @@ The agent never self-merges.
   until the answer path (option or custom response) releases it.
 - **`agent:rework` with no open PR.** A verdict with no work to reject; the
   rework gate refuses it.
+- **No open PR because it already merged.** A merged PR on the ticket's branch,
+  or one whose body says `Closes #N` or `Part of #N`, sends a stalled
+  `agent:ci-wait` or no-op ticket to `agent:human-review` to verify and close.
 - **A draft PR left behind.** An approved, green draft never auto-merges — the
   agent must mark it ready for review before handing off.
 - **A local GitHub budget hold that never clears.** Hold retries never use up

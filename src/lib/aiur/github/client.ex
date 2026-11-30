@@ -138,6 +138,9 @@ defmodule Aiur.GitHub.Client do
   def fetch_pull_request_review_comments(pr_number, opts \\ []),
     do: PullRequests.fetch_pull_request_review_comments(pr_number, opts)
 
+  @doc false
+  defdelegate fetch_merge_closing_evidence(repository, number, opts), to: PullRequests.MergeClosingEvidence, as: :fetch
+
   @spec fetch_pull_request_reviews_conditional(String.t() | integer(), keyword()) ::
           {:ok, [map()], String.t() | nil} | {:not_modified, String.t() | nil} | {:error, term()}
   def fetch_pull_request_reviews_conditional(pr_number, opts \\ []),
@@ -171,6 +174,13 @@ defmodule Aiur.GitHub.Client do
 
   @spec fetch_merged_pull_request_for_branch(String.t(), keyword()) :: {:ok, map() | nil} | {:error, term()}
   def fetch_merged_pull_request_for_branch(branch, opts \\ []), do: PullRequests.fetch_merged_pull_request_for_branch(branch, opts)
+
+  @doc "Searches merged PRs mentioning ticket `number`; callers must check whether the body actually links it."
+  @spec search_merged_pull_requests_for_ticket(pos_integer(), keyword()) :: {:ok, [map()]} | {:error, term()}
+  def search_merged_pull_requests_for_ticket(number, opts \\ []), do: PullRequests.search_merged_pull_requests_for_ticket(number, opts)
+
+  @spec search_terminal_pull_requests_for_ticket(pos_integer(), keyword()) :: {:ok, [map()]} | {:error, term()}
+  defdelegate search_terminal_pull_requests_for_ticket(number, opts), to: Aiur.GitHub.MergedPullRequestSearch
 
   @spec fetch_open_pull_requests_for_branch(String.t() | integer(), keyword()) ::
           {:ok, [map()]} | {:error, term()}

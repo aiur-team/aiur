@@ -3,6 +3,8 @@ defmodule Aiur.Regression.EngineControlTest do
 
   import Aiur.TestSupport.EngineCase
 
+  alias Aiur.ProcessIdentity
+
   describe "control-command identity isolation (#592)" do
     test "a control RPC from an unrelated cwd never adopts another instance's record" do
       rel = fake_release()
@@ -173,7 +175,7 @@ defmodule Aiur.Regression.EngineControlTest do
       p1 = spawn_sleeper(live_dir)
       p2 = spawn_sleeper(reused_dir)
       pidfile = Path.join(tmp, "agents.pid")
-      File.write!(pidfile, "pid #{p1} sleep\npid #{p2} beam.smp\npane %5\n")
+      File.write!(pidfile, "pid-v2 #{p1} #{ProcessIdentity.pidfile_token(p1)} sleep\npid-v2 #{p2} #{ProcessIdentity.pidfile_token(p2)} beam.smp\npane %5\n")
 
       on_exit(fn ->
         kill_pid(p1)

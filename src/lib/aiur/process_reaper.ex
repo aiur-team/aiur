@@ -49,6 +49,7 @@ defmodule Aiur.ProcessReaper do
 
   require Logger
 
+  alias Aiur.ProcessIdentity
   alias Aiur.Project.Context
 
   @type kind :: :agent | :serve
@@ -273,22 +274,23 @@ defmodule Aiur.ProcessReaper do
   # never break agent registration.
   #
   # The file is append-only by design: `unregister/2` does not prune it. The
-  # launcher truncates it once per run and guards every recorded pid at reap time
-  # (alive + command still matches the recorded comm), so a cleanly-exited or
-  # recycled pid is skipped rather than mis-killed — the same pid-reuse guarantee
-  # the in-memory `cmdline_guard` gives, without the BEAM having to rewrite a file
-  # on every agent teardown.
-  defp record_agent_pidfile(path, :agent, ref, meta) when is_binary(path) and path != "",
-    do: append_pidfile_line(path, pidfile_line(ref, meta))
+  # launcher checks the recorded birth before reaping. Versioned rows let
+  # older launchers ignore records they cannot validate.
+  defp record_agent_pidfile(path, :agent, ref, meta) when is_binary(path) and path != "" do
+    if line = pidfile_line(ref, meta), do: append_pidfile_line(path, line)
+  end
 
   defp record_agent_pidfile(_path, _kind, _ref, _meta), do: :ok
 
-  defp pidfile_line({:os_pid, pid}, %{comm: comm}) when is_binary(comm) and comm != "",
-    do: "pid #{pid} #{comm}"
+  defp pidfile_line({:os_pid, pid}, meta) do
+    if token = ProcessIdentity.pidfile_token(pid) do
+      comm = meta[:comm]
+      if is_binary(comm) and comm != "", do: "pid-v2 #{pid} #{token} #{comm}", else: "pid-v2 #{pid} #{token}"
+    end
+  end
 
-  defp pidfile_line({:os_pid, pid}, _meta), do: "pid #{pid}"
   # Pane lines are recorded for diagnostics/symmetry; the launcher reaps panes via
-  # `tmux kill-server`, not this pidfile, so it reads only `pid` lines.
+  # `tmux kill-server`, not this pidfile.
   defp pidfile_line({:pane, pane_id, socket}, _meta), do: "pane #{pane_id} #{socket}"
   defp pidfile_line({:pane, pane_id}, _meta), do: "pane #{pane_id}"
 

@@ -19,6 +19,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
   alias Aiur.Orchestrator.Dispatcher
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.OperatorMessages, as: OM
+  alias Aiur.Orchestrator.PausedReservationAttention
   alias Aiur.Orchestrator.PauseGuard
   alias Aiur.Orchestrator.Slots
   alias Aiur.Orchestrator.State
@@ -62,6 +63,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       )
 
     idle = idle_snapshot(state, now_ms, activity_by_identity, decision_counts)
+    capacity = Slots.max_concurrent_agent_status(state)
 
     %{
       ci_wait:
@@ -82,7 +84,8 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       idle: idle,
       # Build CLI rows on demand on the reader, not on every publish (#1837).
       agent_totals: state.agent_totals,
-      capacity: Slots.max_concurrent_agent_status(state),
+      capacity: capacity,
+      paused_reservations: paused_reservations(state, now),
       stalled_lists: stalled_queue_lists(state, DateTime.to_unix(now, :millisecond)),
       capacity_hold: capacity_hold_payload(state, now_ms),
       dispatch_hold: dispatch_hold_payload(state, now_ms),
@@ -112,6 +115,12 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       }
     }
     |> StatusObservation.attach(state, now)
+  end
+
+  defp paused_reservations(state, now) do
+    state.running
+    |> State.reserved_paused_entries()
+    |> PausedReservationAttention.summary(now)
   end
 
   defp dispatch_poll_age_ms(last_ms, now_ms) when is_integer(last_ms),
@@ -382,6 +391,9 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       dispatch_hold_reason: idle_evidence.dispatch_hold_reason,
       capacity_hold_active?: idle_evidence.capacity_hold_active?,
       dispatch_decline_reason: Map.get(state.dispatch_declines, issue.id),
+      dispatch_authorization: issue.dispatch_authorization,
+      dispatch_authorization_actor: issue.dispatch_authorization_actor,
+      dispatch_authorization_reason: issue.dispatch_authorization_reason,
       waiting_reason: idle_evidence_waiting_reason(idle_evidence, release),
       capacity_reason: capacity_waiting(state, idle_evidence_waiting_reason(idle_evidence, release)),
       claim_released?: not is_nil(release),
@@ -419,6 +431,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
     %{
       backend: backend,
       agent_family: CodingAgent.family_for(backend),
+      route: Map.get(execution, :route),
       requested_model: Map.get(execution, :requested_model),
       resolved_model: Map.get(execution, :resolved_model),
       effort: Map.get(execution, :effort),

@@ -58,6 +58,14 @@ watch  paused  parked  queued  rate-limit-fallback  premise-changed
 | `agent:rate-limit-fallback` | Records automatic ownership of a usage-limit fallback. |
 | `agent:premise-changed` | A decision listed on the ticket's `Premises:` line was revised, superseded or mooted. Aiur sets it on open tickets and wakes the Executor with the old and new answer; the Executor removes it after reviewing the ticket. |
 
+**UI tickets wait for an approved design.** A `todo` ticket labelled `area:ui`
+or `role:ui` is not dispatched until its body has a `Design:` line naming the
+Claude Design export in the repo and a human has added `design:approved`.
+
+`aiur resume` reports `ticket_design_required` for such a ticket. Tickets past
+`todo` are not held. See
+[UI work starts from Claude Design](https://github.com/aiur-team/aiur/blob/main/docs/design/README.md).
+
 Markers **survive state swaps** (`GitHub.IssueState`): they overlay a state
 rather than replacing it.
 
@@ -74,8 +82,57 @@ through the review half of the lifecycle. (`shared-agent-instructions.md` is
 | `rework` | orchestrator: CI failure, comment-driven wake, human-review rejection; a merged PR whose remaining open PR carries unresolved review findings | `ci_lifecycle/outcome.ex:294-301`; `comment_wake.ex:950`; `human_review.ex:144-147`; `merged_ticket_reconciler.ex:130-202` |
 | `todo` | orchestrator: human-review revert with no open PR; error-latch reset | `human_review.ex:149-152`; `pause_resume/tracker_control.ex:307` |
 | `human-review`, `merging` | **the agent itself**, via the `aiur_set_ticket_state` tool; the orchestrator on merge when a remaining open PR merely awaits review | `shared-agent-instructions.md:44,49,120`; `merged_ticket_reconciler.ex:130-202` |
-| `done` | orchestrator on merge — only when the merged PR's body carries a closing keyword for the ticket *and* no blocking open PR remains | `merged_ticket_reconciler.ex:92-129`; `comment_wake.ex:46` |
-| `error` | orchestrator: lifetime-thrash latch, retry exhaustion | `dispatcher.ex:2165,2208`; `retry_engine.ex:762` |
+| `done` | orchestrator on merge when the PR carries closing evidence and no blocking open PR remains; pending outcomes do not hold dependents | `merged_ticket_reconciler.ex`; `comment_wake.ex:46` |
+
+| `error` | orchestrator: retry exhaustion | `retry_engine.ex` |
+
+## Stalled prerequisites
+
+Commands shows one recovery decision per stalled prerequisite, along with the
+number of tickets it holds. A confirmed error, triage park, lifetime dispatch
+latch, cross-repository prerequisite, or stalled draft handoff can raise a
+Command even when all worker slots are occupied.
+
+The sweep also handles optimistic dependents stranded after their prerequisite
+merged.
+
+Healthy prerequisites and manual holds do not trigger reminders. An unattended
+run shows the Command in Needs you. The sweep runs while dispatch is unpaused.
+Confirmed recovery withdraws the Command. A later stall opens a fresh Command.
+
+The lifetime dispatch latch parks the ticket for triage and uses the same
+recovery Command. Choose retry, re-plan, split, remove an edge, or close to
+record the plan. Apply it through the existing tracker or Aiur controls. To
+retry a latched ticket, first run `aiur reset-budget <ticket>`.
+
+
+## Review and outcome gates
+
+Use `creator-facing` when a ticket needs creator review. Before `human-review`,
+an open Command routed to the creator must exist. A missing card or unavailable
+Command store refuses handoff so the agent can retry after recording it.
+
+Use `engineering-only` for engineering review; handoff requires an open Command
+with `audience: executor`.
+
+After merge, the ticket reaches `done` without a creator verdict. Its open
+Command remains available to creator and Executor; answers retain actor,
+reason, and time. Pending outcomes use no worker slots or turns and hold no
+dependents or queue work. “Needs changes” creates a separate epic follow-up;
+it never reopens the blocker.
+
+A pending PR `Post-deploy check:` remains recorded for completion on
+`/post-deploy`, but does not hold the merged ticket or its dependents open. For
+an epic, add `epic` and list `Children: #123, #124` plus optional
+`Follow-ups: #125` in its body. The epic itself stays open while any listed
+issue is open or has `needs-triage`.
+
+These labels and fields are the OGM contract. Opt in with `creator-facing`,
+`engineering-only`, `epic`, or a post-deploy record. Use Command APIs for cards
+and outcomes; retry through durable projections. Missing outcomes do not hold
+merged work; missing epic relationships keep it open. Create follow-ups
+idempotently.
+
 
 When the no-op turn bound or normal turn limit stops an agent, a newly opened or
 moved PR goes to `ci-wait` while checks are pending or unavailable. Once CI
@@ -224,9 +281,13 @@ could not be read — and which model ran instead.
 `model:<family>` for each family your CLIs report. It creates no version-specific labels
 and never deletes ones a repository already has; those keep working as exact pins.
 
-On Codex, the effort and a `model:codex*` pin are read again before every turn, so
-changing `model:low` to `model:xhigh` takes effect on the ticket's next turn without
-a new thread. Other backends pick up a label change at their next session start.
+Codex applies the selected model and reasoning effort when it resumes a saved
+thread. To change a running Codex ticket, update its `model:codex-<model>` and
+`model:<effort>` labels, such as `model:codex-gpt-5.5` and `model:low`.
+
+Aiur reads the labels and Codex routing again before the next continuation turn
+and keeps the same thread. Other backends pick up a label change at their next
+session start.
 
 ## Build queue
 

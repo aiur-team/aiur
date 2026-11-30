@@ -16,6 +16,14 @@ selection and Dialyzer checks are deferred to the parallel coverage and
 Dialyzer jobs. PRs that do not select full CI still run selected tests and
 applicable Dialyzer checks in `pre-handoff`.
 
+## Bun version pins
+
+The website build and npm release smoke test install the exact Bun version set
+by `bun-version` in their `oven-sh/setup-bun` steps. To bump Bun, update all
+`setup-bun` version pins and the expected version in
+`scripts/test-workflow-security.sh` in the same commit. Review the bump in a
+pull request and merge it once CI passes.
+
 ## Soak
 
 A test that fails 2–3% of the time passes the merge group's single run and

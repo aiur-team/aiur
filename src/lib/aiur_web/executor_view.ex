@@ -63,7 +63,7 @@ defmodule AiurWeb.ExecutorView do
     ~H"""
     <div id="executor-frame" class="executor-frame" data-state={@view.state}>
       <p :if={@view.state == :not_opted_in}>
-        Not attached. Run <code>aiur executor-attach --harness claude</code> (or <code>--harness codex</code>) in your repository.
+        To attach an Executor, run <code>aiur executor-attach --harness claude</code> (or <code>--harness codex</code>) in your repository.
         <a href="https://aiur.team/docs/guide/gui#executor">Setup</a>
       </p>
       <p :if={@view.state == :loading} role="status">Loading Executor history…</p>

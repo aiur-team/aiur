@@ -4,22 +4,22 @@ Context for engineers and coding agents working in this repository. Setup
 lives in [`src/README.md`](src/README.md); this file captures the
 operational practices that aren't in the main README.
 
-Engineering norms (code structure, testing, error handling, and the CI gate)
-live in [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Engineering norms live in [`CONTRIBUTING.md`](CONTRIBUTING.md). New features use
+Rust or TypeScript. See the [language cutoff](CONTRIBUTING.md#language-cutoff).
 
 ## Orientation
 
 Aiur's intended operating modes are documented in
-[`src/README.md § Who operates a run`](src/README.md#who-operates-a-run). In short: every
-run has an **Executor** — the operator of the run — and that is either the human driving the
-CLI directly, or the human's coding agent operating Aiur on their behalf while they stay in
-conversation with it. Both are first-class.
+[`src/README.md § Who operates a run`](src/README.md#who-operates-a-run). The
+**Executor** is the person or coding agent steering a run. A human can drive
+the CLI directly or talk with an agent operating Aiur on their behalf. Aiur
+can dispatch work without a dedicated Executor session.
 
 The Executor skills live at [`.claude/skills/aiur-run`](.claude/skills/aiur-run/SKILL.md)
 (operate a run end to end) and
 [`.claude/skills/aiur-monitor`](.claude/skills/aiur-monitor/SKILL.md) (status and alert
-feed). [`.claude/skills/aiur-intro`](.claude/skills/aiur-intro/SKILL.md) answers "what is
-Aiur / how do I install it" and routes a new user to a mode.
+feed). [`aiur-about`](.claude/skills/aiur-about/SKILL.md) explains Aiur.
+[`aiur-init`](.claude/skills/aiur-init/SKILL.md) handles first-time setup.
 [`.claude/skills/aiur-agent`](.claude/skills/aiur-agent/SKILL.md) is the manual for an
 agent working a ticket *inside* a run — a different job from operating one.
 
@@ -91,10 +91,9 @@ Shared UI belongs in `packages/aiur-style`; consume its tokens, fonts, assets an
   sources are newer than the binary before run/start paths. Pure control
   commands (`agents`, `status`, `set`, `pause`, `resume`, `message`, `stop`) use
   the existing release when it is complete, because they control the already
-  running node and a rebuild would not update it. `restart` does the same for
-  the opposite reason: it runs its own rebuild *between* its stop and its start
-  (through `AIUR_RESTART_BUILD_CMD`), so rebuilding before dispatch would put
-  that rewrite back underneath the still-live BEAM. The shim then execs the shared
+  running node and a rebuild would not update it. `restart` builds into staging
+  through `AIUR_RESTART_BUILD_CMD` before stopping the daemon and installs the
+  staged release after the stop. The shim then execs the shared
   launcher engine (`packaging/npm/aiur-cli/libexec/aiur-engine.sh`) with
   `AIUR_RELEASE_DIR` pointed at `src/_build/dev/rel/aiur`. The npm-installed
   product command `aiur` runs the *same* engine against the platform release —
@@ -125,7 +124,7 @@ aiurdev --bg --no-dashboard   # lean detached run with no panes or dashboard lis
 aiurdev --no-dashboard        # foreground terminal UI without the dashboard listener
 aiurdev --max-agents <n>      # override agent.max_concurrent_agents at launch
 aiurdev stop                  # stop the session (BEAM + tmux)
-aiurdev restart [--no-build]  # stop, rebuild if sources are newer, start again detached
+aiurdev restart [--no-build]  # prepare the release, stop, then start again detached
 aiurdev status                # report the running session
 aiurdev agents                # one line per agent: state + current activity (headless dashboard equivalent)
 aiurdev set max-agents <n>    # change the concurrent-agent cap at runtime (no config edit)
@@ -223,7 +222,7 @@ bearer-safe bytes with no surrounding whitespace. An absent or empty value
 disables the API, while a present non-empty unusable value aborts startup.
 Google browser sign-in uses `AIUR_GOOGLE_CLIENT_ID` / `AIUR_GOOGLE_CLIENT_SECRET` from dotenv and requires the machine Basic Auth credentials. Restart after changing `dashboard_auth`. Newsletter timer settings `NEWSLETTER_CHECKOUT` / `NEWSLETTER_REPO` live in its local systemd environment file; see [newsletter setup](website/docs-app/guide/newsletter.md).
 Hosted `instance.deployment_kind: operator` uses `CLAUDE_CODE_OAUTH_TOKEN` and persistent `CODEX_HOME`; `consumer` uses `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` only. Local mode keeps CLI profile authentication.
-Provider keys use `MOONSHOT_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`, and `OPENROUTER_MANAGEMENT_KEY` (credits meter). Conversation providers use daemon-held `OPENAI_API_KEY`, `GEMINI_API_KEY` and `ANTHROPIC_API_KEY`; see [voice configuration](website/docs-app/reference/configuration-voice.md). Netlify usage reads use `NETLIFY_AUTH_TOKEN` from the environment or dotenv; the token is kept out of agent environments and logs. The standalone relay uses `AIUR_RELAY_APNS_TEAM_ID`, `AIUR_RELAY_APNS_KEY_ID`, `AIUR_RELAY_APNS_KEY_FILE` and optional `AIUR_RELAY_FCM_SERVICE_ACCOUNT_FILE`; see [Apple credentials](website/docs-app/guide/push-relay.md#apple-credentials) and [Firebase credentials](website/docs-app/guide/push-relay.md#firebase-credentials).
+Provider keys use `MOONSHOT_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`, and `OPENROUTER_MANAGEMENT_KEY` (credits meter). `FAL_KEY` enables read-only fal billing balance usage and needs billing usage read permission. Conversation providers use daemon-held `OPENAI_API_KEY`, `GEMINI_API_KEY` and `ANTHROPIC_API_KEY`; see [voice configuration](website/docs-app/reference/configuration-voice.md). Netlify usage reads use `NETLIFY_AUTH_TOKEN` from the environment or dotenv; the token is kept out of agent environments and logs. The standalone relay uses `AIUR_RELAY_APNS_TEAM_ID`, `AIUR_RELAY_APNS_KEY_ID`, `AIUR_RELAY_APNS_KEY_FILE` and optional `AIUR_RELAY_FCM_SERVICE_ACCOUNT_FILE`; see [Apple credentials](website/docs-app/guide/push-relay.md#apple-credentials) and [Firebase credentials](website/docs-app/guide/push-relay.md#firebase-credentials). See [dashboard provider usage meters](website/docs-app/guide/dashboard-and-telemetry.md#provider-usage-meters) and [dashboard usage accounting](website/docs-app/guide/dashboard-and-telemetry.md#shared-provider-usage) for per-user Minerals and Gas.
 `AIUR_SECRET_KEY_BASE` (64+ bytes) overrides dashboard signing; otherwise Aiur stores a mode-0600 key per instance under `~/.aiur/instances/`. Hosted mode can set `AIUR_SECRETS_FROM_ENV=1` to disable dotenv; startup and `aiur status` list missing credential names only. Set `AIUR_STATE_PERSISTENT=1` only when state survives restarts; otherwise set `AIUR_SECRET_KEY_BASE`.
 `AIUR_LEASE_DATABASE_URL` optionally configures the shared PostgreSQL coordination store for multi-instance ticket leases, repository leader leases, and instance heartbeats. Every participating instance must use the same TLS PostgreSQL URL; new dispatch, leader election, and live-instance reads fail closed when the configured store is unreachable, except that under `instance.ownership: github` dispatch continues on the GitHub claim. The credential is removed from agent environments.
 `aiur run --container` requires `AIUR_ERLANG_COOKIE` (at least 16 letters, digits, `_` or `-`) or a mounted `AIUR_COOKIE_FILE`; it never reads `releases/COOKIE`, and `docker exec` control commands must use the same cookie. See [the CLI reference](website/docs-app/reference/cli.md) for details.

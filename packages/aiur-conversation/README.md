@@ -1,7 +1,7 @@
 # @aiur/conversation
 
 Embeddable conversation components for apps that host an Aiur conversation.
-It ships one component today, the chat composer `<aiur-composer>`.
+It ships the chat composer `<aiur-composer>` and ticket thread `<aiur-thread>`.
 
 The composer is a custom element with no dependencies and no build step, so it
 works in plain HTML, React, Vue or Svelte. It never talks to Aiur or to a voice
@@ -84,18 +84,24 @@ and import `composer.mjs` from there.
 Every adapter is optional. A button whose adapter is missing is not shown,
 so a host without voice gets a composer without the voice buttons.
 
-Idle, the composer is one row: + (attach), the text input, mic and send.
-Tapping the mic starts dictation and the row becomes a recording row, with
-the input above it: cancel ✕, a live waveform, two-way voice, stop ■ and send.
-The two-way voice button appears while dictating or during a voice session.
+Idle, the composer is one row: + (attach), the text input, mic and send. The
+mic and send remain at the right edge while dictating; the recognized text
+fills the space to their left. The two-way button slides in immediately left
+of the mic. During a two-way session the mic mutes/unmutes, and the composer
+shows the live waveform plus a running transcript for both speakers.
+Transcript bubbles use a full-width row above the controls: your words align
+right in the host accent, and agent replies align left on the host button
+surface. The bubbles have no visible speaker labels. Muting changes the mic to
+a slashed icon; transcript, send and active controls share the host accent.
 
 | Button | Adapter | Behaviour |
 | --- | --- | --- |
 | + (attach) | `upload(file) → Promise<{ name, … }>` | Opens the file picker. Each file shows as a chip while it uploads. Send waits until every upload finishes. |
-| Mic | `dictation.start({ onPartial, onLevel }) → Promise<{ stop() → Promise<text>, cancel?() }>` | A tap starts dictation and it runs until stop, send or cancel. Holding the mic for 300 ms or more also works: letting go stops. The words go in at the cursor as they are heard. Enter or Space start it from the keyboard. |
+| Mic | `dictation.start({ onPartial, onLevel }) → Promise<{ stop() → Promise<text>, cancel?(), setMuted(muted) }>` | A tap starts dictation and it runs until stop, send or cancel. Holding the mic for 300 ms or more also works: letting go stops. The words go in at the cursor as they are heard. Enter or Space start it from the keyboard. |
 | ✕ (cancel) | `dictation` | Discards the dictated words, keeps what was typed and calls `cancel`. Escape does the same. |
 | ■ (stop) | `dictation` | Calls `stop` and leaves the final text in the input to edit. It never sends. |
-| Two-way voice | `voice.start({ onEnd, initialText }) → Promise<{ stop() }>` | In the recording row, it stops dictation and starts a live conversation. The draft so far moves out of the input into `initialText`, to send as the first turn. While the conversation is live the button replaces the mic, and a tap ends it. Call `onEnd` if the session closes by itself. If `start` rejects, the text goes back into the input. |
+| Mic | `voice.start` session | During a two-way session, toggles microphone mute without ending the conversation. The required session `setMuted(muted)` hook is called. |
+| Two-way voice | `voice.start({ onEnd, onPartial, onLevel, initialText }) → Promise<{ stop(), setMuted(muted) }>` | Beside the mic while dictating, upgrades dictation into a live conversation. The draft moves into `initialText` as the first turn. During voice, `onPartial('user' | 'agent', text)` updates that speaker's transcript and `onLevel(level)` drives the waveform. The two-way button ends the session. Call `onEnd` when it closes by itself; if `start` rejects, the text returns to the input. |
 | Send | `onSend(text, attachments)` | Enter sends and Shift+Enter adds a new line. In the recording row it stops dictation and sends the final text. If `onSend` returns a promise, the draft stays until it resolves. A rejection keeps the draft. |
 
 #### Dictation callbacks
@@ -165,10 +171,12 @@ bubble and cross the shadow boundary.
   A host that needs to confirm delivery should provide `onSend` and reject
   that promise on failure so the draft stays available.
 - `aiur-conversation-error` carries `{ action, code, message, error }` in
-  `detail`. The action is `send`, `upload`, `dictation` or `voice`. The
+  `detail`. The action is `send`, `upload`, `dictation`, `voice`, `read` or
+  `answer`. The
   shared `conversationError(action, error)` helper keeps a recognized
   adapter code, maps permission errors to `permission_denied`, and otherwise
-  uses `upload_failed`, `provider_unavailable` or `send_failed` as appropriate.
+  uses `upload_failed`, `provider_unavailable`, `send_failed`, `read_failed` or
+  `answer_failed` as appropriate.
   Use `message` for user-facing text. The original error is available for
   host diagnostics. The element still emits `aiur-composer-error` with the
   same detail.
@@ -185,6 +193,41 @@ composer.addEventListener('aiur-conversation-state', ({ detail }) => render(deta
 render(composer.state);
 ```
 
+## Ticket thread
+
+`<aiur-thread>` renders a ticket's entries and exposes the same controller as a
+headless API. The host supplies ticket-scoped adapters; `read` returns
+`{ entries, next_after }` from `GET /api/v1/:issue_identifier/thread/messages`,
+`send` accepts `{ message_id, text, attachments }`,
+and optional `subscribe` calls its callback when the thread changes (for
+example, from `ticket.<id>.agent.thread.changed`). The controller de-duplicates
+entries by position when a live refresh overlaps the current page.
+
+```js
+import { defineThread } from '@aiur/conversation';
+
+defineThread();
+const thread = document.querySelector('aiur-thread');
+thread.adapters = {
+  read: ({ after, limit }) => api.readTicketThread(issue, { after, limit }),
+  send: (message) => api.sendTicketMessage(issue, message),
+  answer: (answer) => api.answerTicketCommand(issue, answer),
+  subscribe: (onChanged) => eventFeed.subscribe(`ticket.${issue}.agent.thread.changed`, onChanged),
+};
+```
+
+Use `thread.load()`, `thread.send(text, attachments)` and
+`thread.answer(commandId, answer)` from host controls. The send adapter response
+is exposed as `state.receipt`; if it includes `request_id`, provide an optional
+`receipt(requestId)` adapter and call `refreshReceipt()` to read the latest
+`queued`, `delivered` or `consumed` status and delivery mode. The component emits the
+shared `aiur-conversation-state` and `aiur-conversation-error` events and an
+`aiur-thread-state` snapshot. Hosts can replace the controls through the
+`controls` slot. Style the `thread`, `entries`, `entry`, `entry-body`,
+`timestamp`, `status` and `error` parts and the `--aiur-thread-*` custom
+properties. Compose `<aiur-thread>` beside `<aiur-composer>`; each owns its
+controller and the host owns the adapters.
+
 ## Theme
 
 The composer reads aiur-style tokens when the page has them, and falls back to
@@ -197,9 +240,9 @@ custom properties on the composer or on an ancestor:
 | `--aiur-composer-fg` | `--aiur-color-fg` |
 | `--aiur-composer-muted` (placeholder) | `--aiur-color-muted` |
 | `--aiur-composer-line` | `--aiur-color-line` |
-| `--aiur-composer-button-bg` | `--aiur-color-surface-2` |
-| `--aiur-composer-accent` (send, waveform, active voice) | `--aiur-color-accent` |
-| `--aiur-composer-on-accent` | `AccentColorText` |
+| `--aiur-composer-button-bg` (agent bubble) | `--aiur-color-surface-2` |
+| `--aiur-composer-accent` (user bubble, send, waveform, active voice) | `--aiur-color-accent` |
+| `--aiur-composer-on-accent` (user bubble text) | `AccentColorText` |
 | `--aiur-composer-focus` | `--aiur-color-focus` |
 | `--aiur-composer-radius` | `--aiur-radius-xl` |
 | `--aiur-composer-font` | `--aiur-font-body` |
@@ -215,8 +258,10 @@ custom properties on the composer or on an ancestor:
 Use `::part()` for individual pieces. Parts include `card`, `input`,
 `actions`, `status`, `file-input`, `waveform`, `waveform-bar`,
 `attachments`, `attachment`, `attachment-name`, `remove-attachment`,
+`transcript-bubble`, `transcript-bubble-user`, `transcript-bubble-agent`,
 and `attach`, `mic`, `send`, `cancel`, `voice` and `stop`. The button
-icons add an `-icon` suffix to their respective button parts.
+icons add an `-icon` suffix to their respective button parts; the mic keeps
+the `mic-icon` part when muted.
 
 ### OGM-style reskinning
 

@@ -86,7 +86,7 @@ defmodule Aiur.Orchestrator.State do
           human_review_observed_ids: MapSet.t(String.t()) | nil,
           ci_lifecycle: %{
             optional(:broker_fast_retry_pending?) => boolean(),
-            optional(:ci_wait_draft_since) => %{optional(String.t()) => integer()},
+            optional(:ci_wait_draft_since) => %{optional(String.t()) => {:missing_pr | :draft, integer()}},
             optional(:ci_wait_draft_alerts | :ci_wait_draft_recovered | :ci_wait_draft_comments) => MapSet.t(),
             optional(:ci_wait_draft_pending_alerts) => map(),
             optional(:draft_stall_alerts) => MapSet.t(),
@@ -108,6 +108,7 @@ defmodule Aiur.Orchestrator.State do
           fleet_capacity_starvation_resolution_emitted: boolean(),
           observed_error_alerts: MapSet.t(),
           active_attention_topics: MapSet.t(),
+          paused_reservations_alert_active?: boolean(),
           waiting_for_human_episodes: %{
             optional(String.t()) => %{since: DateTime.t(), alerted?: boolean()}
           },
@@ -222,6 +223,8 @@ defmodule Aiur.Orchestrator.State do
           global_pause: %{paused_at: DateTime.t() | nil, source: String.t() | nil},
           merged_ticket_reconciliations: MapSet.t(),
           merged_ticket_issue_cache: map(),
+          merged_ticket_evidence: map(),
+          merged_ticket_hold_retries: map(),
           merged_ticket_reconciliation_failures: MapSet.t(),
           # `{issue_id, head_sha}` -> count of times that head SHA has been
           # routed into `agent:rework`, and the `{issue_id, head_sha}`
@@ -307,6 +310,7 @@ defmodule Aiur.Orchestrator.State do
     fleet_capacity_starvation_resolution_emitted: false,
     observed_error_alerts: MapSet.new(),
     active_attention_topics: MapSet.new(),
+    paused_reservations_alert_active?: false,
     waiting_for_human_episodes: %{},
     observed_error_alert_causes: %{},
     dispatch_capacity_constraints: [],
@@ -365,9 +369,10 @@ defmodule Aiur.Orchestrator.State do
     gateway_paused: false,
     blocked_ticket_ids: nil,
     global_pause: %{paused_at: nil, source: nil},
-    # Reconciled merge receipts prevent retained records from closing a reopened ticket.
     merged_ticket_reconciliations: MapSet.new(),
     merged_ticket_issue_cache: %{},
+    merged_ticket_evidence: %{},
+    merged_ticket_hold_retries: %{},
     # `{{issue_identifier, recent_merge_id}, reason}` signatures already alerted on, so a
     # permanently failing transition raises its attention once instead of once per poll.
     merged_ticket_reconciliation_failures: MapSet.new(),
@@ -418,12 +423,21 @@ defmodule Aiur.Orchestrator.State do
   defdelegate issue_context(issue), to: __MODULE__.RunningEntries
   @spec active_running_count(term()) :: non_neg_integer()
   defdelegate active_running_count(running), to: __MODULE__.RunningEntries
+  @spec live_active_running_count(term()) :: non_neg_integer()
+  defdelegate live_active_running_count(running), to: __MODULE__.RunningEntries
+  @spec live_active_running_entry?(term()) :: boolean()
+  defdelegate live_active_running_entry?(entry), to: __MODULE__.RunningEntries
+  @spec live_worker?(term()) :: boolean()
+  defdelegate live_worker?(entry), to: __MODULE__.RunningEntries
   @spec paused_running_count(term()) :: non_neg_integer()
   defdelegate paused_running_count(running), to: __MODULE__.RunningEntries
   @spec non_reserving_pause_reason?(term()) :: boolean()
   defdelegate non_reserving_pause_reason?(reason), to: __MODULE__.RunningEntries
   @spec reserved_paused_running_count(term()) :: non_neg_integer()
   defdelegate reserved_paused_running_count(running), to: __MODULE__.RunningEntries
+
+  @spec reserved_paused_entries(term()) :: [{term(), map()}]
+  defdelegate reserved_paused_entries(running), to: __MODULE__.RunningEntries
   @spec active_running_entry?(term()) :: boolean()
   defdelegate active_running_entry?(entry), to: __MODULE__.RunningEntries
   @spec paused_running_entry?(term()) :: boolean()

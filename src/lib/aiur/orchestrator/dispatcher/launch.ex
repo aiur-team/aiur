@@ -185,9 +185,6 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
           &dispatch_input/2
         )
 
-      "todo" ->
-        spawn_issue_on_worker_host(state, issue, attempt, recipient, worker_host, opts)
-
       _ ->
         spawn_issue_on_worker_host(state, issue, attempt, recipient, worker_host, opts)
     end
@@ -202,18 +199,9 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
   defp dispatch_input(state, id) do
     entry = Map.get(state.running, id)
 
-    {if(is_map(entry),
-       do:
-         Map.take(entry, [
-           :pid,
-           :ref,
-           :session_id,
-           :telemetry_attempt_id,
-           :control,
-           :lifecycle_fence
-         ]),
-       else: entry
-     ), MapSet.member?(state.claimed, id), Map.get(state.auto_resume, id), Map.get(state.retry_attempts, id)}
+    # Enqueue can update the lifecycle fence while the claim write is in flight.
+    runner = if is_map(entry), do: Map.take(entry, [:pid, :ref, :session_id, :telemetry_attempt_id, :control])
+    {runner, MapSet.member?(state.claimed, id), Map.get(state.auto_resume, id), Map.get(state.retry_attempts, id)}
   end
 
   defp spawn_issue_on_worker_host(%State{} = state, issue, attempt, recipient, worker_host, opts) do
@@ -310,6 +298,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
             started_at: DateTime.utc_now()
           }
           |> inherit_redispatch_safety(Map.get(state.running, issue.id))
+          |> inherit_reactivation_fence(Map.get(state.running, issue.id), opts[:reactivation])
           |> Map.merge(redispatch_safety_fields(opts))
 
         running = Map.put(state.running, issue.id, running_entry)
@@ -326,7 +315,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
 
       {:error, reason} ->
         Logger.error("Unable to spawn agent for #{State.issue_context(issue)}: #{inspect(reason)}")
-        state = Candidates.emit_dispatch_attempt_decline(state, issue, :runner_start_failed, false)
+        state = Candidates.emit_dispatch_attempt_decline(state, issue, {:runner_start_failed, reason}, false)
         next_attempt = if is_integer(attempt), do: attempt + 1, else: nil
 
         RetryEngine.schedule_issue_retry(state, issue.id, next_attempt, %{
@@ -362,6 +351,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
       runner.(issue, recipient,
         attempt: context.attempt,
         prior_work: Keyword.get(opts, :prior_work, false),
+        reactivation: Keyword.get(opts, :reactivation, false),
         fresh_session: Keyword.get(opts, :fresh_session, false),
         account_name: Keyword.get(opts, :account_name),
         resume_thread_id: Keyword.get(opts, :resume_thread_id),
@@ -452,6 +442,9 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
   end
 
   defp inherit_redispatch_safety(entry, _previous), do: entry
+
+  defp inherit_reactivation_fence(entry, previous, true), do: maybe_put_redispatch_fence(entry, previous[:lifecycle_fence])
+  defp inherit_reactivation_fence(entry, _previous, _reactivation), do: entry
 
   defp redispatch_safety_fields(opts) do
     case Keyword.get(opts, :redispatch_safety) do

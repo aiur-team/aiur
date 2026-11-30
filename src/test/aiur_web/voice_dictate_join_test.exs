@@ -39,6 +39,28 @@ defmodule AiurWeb.VoiceDictateJoinTest do
     assert joined.assigns.voice_surface == "agent_composer"
   end
 
+  test "GitHub worker joins accept qualified and bare tickets and refuse a different repository" do
+    repo = {"aiur-team", "aiur"}
+    assert {:ok, identity} = Aiur.TrackerIdentity.from_github(%{"number" => 123, "node_id" => "issue-node-123"}, repo, repo)
+    entry = %{issue_identifier: "123", tracker_identity: identity}
+    EndpointStubs.put(voice_target_payload_fun: fn -> %{fleet: %{running: [entry, entry]}} end)
+
+    assert {:error, %{reason_code: "target_not_writable"}} =
+             VoiceChannel.join("voice:dictate", worker_payload("aiur-team/aiur#123"), voice_socket())
+
+    EndpointStubs.put(voice_target_payload_fun: fn -> %{fleet: %{running: [entry]}} end)
+
+    assert {:error, %{reason_code: "target_not_found"}} =
+             VoiceChannel.join("voice:dictate", worker_payload("aiur-team/other#123"), voice_socket())
+
+    refute_received {:fake_stt_started, _pid}
+
+    for ticket <- ["AIUR-TEAM/Aiur#123", "123"] do
+      assert {:ok, _reply, joined} = subscribe_and_join(voice_socket(), "voice:dictate", worker_payload(ticket))
+      assert joined.assigns.voice_target == %{kind: :worker, ticket: ticket, instance_id: nil}
+    end
+  end
+
   test "a v1 worker target that is not running is refused before transcription starts" do
     running(["ENG-8"])
 

@@ -47,7 +47,7 @@ A rejected correction keeps your draft and shows the existing revision error.
 A structured agent question with `blocking: false` remains visible for an answer
 while the worker keeps working; it must not trigger a self-pause. Bare coordination
 pauses and explicit operator-decision pauses (including legacy attentions) remain
-valid.
+valid. Defaults persist; merged work gets a corrective ticket, and idle workers wake.
 
 Open blocking Commands count toward `waiting_for_human`. Expired unanswered blockers stay visible and answerable, and stop gating dispatch. A matching re-raise moots the stale record before opening its replacement. The Executor can moot or dismiss a blocker when its ticket closes or its question becomes moot.
 
@@ -70,12 +70,9 @@ omits `authority`/`reversibility` is treated as `supervisor_allowed` +
 `reversible`, so reversible engineering calls reach the Executor instead of
 parking an agent until an operator appears.
 
-Known Command types carry an explicit policy
-(`src/lib/aiur/decision_command_type.ex`): a **re-review request**
-(`kind: "rework_review"`) classifies `supervisor_preferred` + `reversible`, a
-**PR/ticket sequencing** question (`kind: "sequencing"`) classifies
-`supervisor_allowed` + `reversible`, and pre-OCC `legacy_attention` projections
-stay `human_required`.
+Known Command types explicitly classify re-review as
+`supervisor_preferred` + `reversible` and sequencing as `supervisor_allowed` +
+`reversible`. Attention origin does not change engineering defaults.
 
 Because omission defaults to the Executor floor, a Command that is genuinely
 irreversible, involves spend or external publication, or changes product
@@ -195,6 +192,10 @@ without another `human_needed` notification.
 | Shared projection | Dashboard and CLI read the same durable record. |
 
 See [Message Bus decisions](/concepts/message-bus#commands-and-decisions) for the event path.
+
+Aiur queues answers directly for the worker. Non-blocking answers arrive at the next safe checkpoint.
+An answer moves `ci-wait`, `human-review`, and workerless `in-progress` tickets to `rework`, subject to operator holds and capacity.
+A refused wake keeps the answer queued and records the reason.
 
 The Decision journal remains authoritative if `decisions.json` cannot be rewritten.
 Accepted events remain readable and new journal writes continue.
