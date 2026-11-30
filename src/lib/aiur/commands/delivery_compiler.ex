@@ -2,7 +2,7 @@ defmodule Mix.Tasks.Compile.CommandDelivery do
   use Mix.Task.Compiler
 
   @moduledoc "Builds the Command delivery policy executable bundled in the release."
-  @source Path.expand("../../../priv/command_delivery.rs", __DIR__)
+  @source Path.join(__DIR__, "delivery_policy.rs")
 
   @impl Mix.Task.Compiler
   def run(_args) do
