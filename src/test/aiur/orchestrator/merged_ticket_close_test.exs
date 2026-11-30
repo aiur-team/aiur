@@ -243,9 +243,9 @@ defmodule Aiur.Orchestrator.MergedTicketCloseTest do
     refute opts[:reason] =~ "atomic"
   end
 
-  test "repairs a closed zero-label ticket from its merged branch identity" do
+  test "repairs a closed zero-label branch ticket with a closing PR body" do
     issue = %Issue{id: "1570", identifier: "1570", state: "Closed", state_labels: []}
-    merge = %{merged_pr(nil) | ticket_id: "1570"}
+    merge = %{merged_pr("Closes #1570") | ticket_id: "1570"}
     parent = self()
 
     {state, []} =
@@ -269,7 +269,7 @@ defmodule Aiur.Orchestrator.MergedTicketCloseTest do
   end
 
   test "repairs a closed branch ticket absent from the open candidate list" do
-    merge = %{merged_pr(nil) | ticket_id: "1571", merged_by: "its-everdred"}
+    merge = %{merged_pr("Closes #1571") | ticket_id: "1571", merged_by: "its-everdred"}
     parent = self()
 
     {state, []} =
