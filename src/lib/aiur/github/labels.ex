@@ -57,7 +57,8 @@ defmodule Aiur.GitHub.Labels do
     @parked_suffix,
     @queued_suffix,
     @rate_limit_fallback_suffix,
-    @premise_changed_suffix
+    @premise_changed_suffix,
+    "conversation"
   ]
 
   @type request :: %{

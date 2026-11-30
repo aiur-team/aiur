@@ -222,7 +222,7 @@ A host app starts a worker conversation without filing a ticket itself with `POS
 | `logs` | Text logs for context (up to 50,000 bytes). |
 | `images` | Up to 8 `{url, alt_text?}` objects. URLs must be stable HTTPS GitHub image URLs; signed/private URLs are rejected. |
 | `complexity` | 1–5; selects the route like a `complexity:N` ticket. Without it, the default route applies. |
-| `client_request_id` | Makes the start idempotent: a retry returns the first ticket. |
+| `client_request_id` | Makes the start idempotent: a retry returns the first ticket. The `aiur-trigger:` prefix is reserved for automatic starts. |
 
 This endpoint requires the GitHub tracker because each conversation runs under a GitHub issue.
 
@@ -233,3 +233,36 @@ The response (201, or 200 for a retry) names `conversation_id`, `ticket`, `threa
 `thread` reads the worker transcript (`GET /api/v1/:ticket/thread`); `messages` sends follow-ups (`POST /api/v1/:ticket/messages`). Each image appears in the initial ticket context as a Markdown image.
 
 Each start wakes the Executor with `executor.agent_conversation.started` and publishes `operator.notify.info` for host feeds. To promote a conversation to an ordinary ticket, remove its `conversation` label: its history is that ticket's.
+
+## Scheduled and event-driven agent conversations
+
+Set `agent_triggers` at the root of the [workflow config](/reference/configuration-daemon#top-level).
+The list defaults to empty. This requires the GitHub tracker and Node.js 22.18 or later on the daemon’s PATH. Restart Aiur to apply changes.
+
+```yaml
+agent_triggers:
+  - name: weekly-optimizer
+    schedule: weekly
+    skill: ce-optimize
+    prompt: Review the past week of runs and report measured optimization opportunities.
+    complexity: 3
+  - name: inspect-release-failure
+    event: system.release.failed
+    skill: aiur-debug
+    prompt: Investigate the release failure and report its cause.
+    complexity: 2
+```
+
+Use a unique, stable lowercase `name` and specify exactly one of `schedule` or `event`.
+Schedules accept `hourly`, `daily`, or `weekly`. Windows start on the UTC hour, at UTC midnight, or at Monday 00:00 UTC, respectively.
+Aiur checks the current window at startup and every 30 seconds. It skips windows that passed while the daemon was offline.
+
+`event` matches an exact topic on the project's live event bus. Events published while the trigger is offline are missed. Each event ID can start one worker per matching trigger. Choose a topic that the triggered worker's own actions will not emit.
+
+`skill` must name a bundled issue-worker skill, `prompt` supplies the worker request, and `complexity` must be an integer from 1 to 5. The event topic and ID select and deduplicate runs. Aiur writes the configured prompt and skill to the generated GitHub issue. The worker's launch prompt uses the normal per-ticket skill preload.
+
+Aiur keeps pending runs and completed ticket receipts under `agent-triggers/` in the project's daemon state directory. It retries pending runs while their trigger name is configured and uses the same conversation request ID when recovering after a restart.
+
+The repository leader runs automatic starts. For multiple daemons without shared leader election, configure the triggers on one daemon per repository.
+
+The created ticket goes through normal worker admission, uses a worker slot when dispatched, and appears in `aiur agents`. Routing, priority, usage accounting, Commands, and chat use the ordinary worker paths.

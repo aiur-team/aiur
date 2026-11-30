@@ -119,7 +119,8 @@ defmodule Aiur.GitHub.Issues.BlockedByTest do
           },
           %{
             "number" => 4,
-            "html_url" => "https://github.com/owner/repo/issues/4",
+            "html_url" => "https://github.com/peer/repo/issues/4",
+            "repository_url" => "https://api.github.com/repos/peer/repo",
             "state" => "closed",
             "labels" => []
           }
@@ -143,8 +144,10 @@ defmodule Aiur.GitHub.Issues.BlockedByTest do
                %{
                  id: "4",
                  identifier: "4",
+                 repository: "peer/repo",
+                 cross_repo?: true,
                  state: "Closed",
-                 url: "https://github.com/owner/repo/issues/4"
+                 url: "https://github.com/peer/repo/issues/4"
                }
              ]
     end
