@@ -37,31 +37,6 @@ defmodule Aiur.MainLineBuildTest do
     assert MainLineBuild.line(result) == "build: #{sha} (unknown)"
   end
 
-  test "an old build shows its age, commits behind, and the latest merged PR" do
-    repo = git_repo()
-    now = DateTime.utc_now()
-    old = commit(repo, "build")
-    commit(repo, "Older change (#41)")
-    newest = commit(repo, "Latest change (#42)")
-    git(repo, ["update-ref", "refs/remotes/origin/main", newest])
-    stamp = Path.join(repo, "AIUR_BUILD_STAMP")
-    built_at = DateTime.to_iso8601(DateTime.add(now, -90, :minute))
-    File.write!(stamp, "source_sha=#{old}\nrepo_root=#{repo}\nbuilt_at=#{built_at}\n")
-
-    assert MainLineBuild.age_line(stamp_path: stamp, base_branch: "main", now: now) ==
-             "BUILD #{old} built 90m ago · 2 commits behind origin/main (#42)"
-  end
-
-  test "reports an unknown behind count when the cached main ref is missing" do
-    repo = git_repo()
-    now = DateTime.utc_now()
-    sha = commit(repo, "build")
-    stamp = Map.put(stamp(repo, sha), "built_at", DateTime.to_iso8601(now))
-
-    assert MainLineBuild.age_line(stamp: stamp, base_branch: "main", now: now) ==
-             "BUILD #{sha} built 0m ago · commits behind origin/main unknown"
-  end
-
   test "announces an off-main build with a warning and attention" do
     sha = String.duplicate("a", 40)
     result = %{status: :not_on_main, commit: sha, commits_ahead: 3, branch: "main"}

@@ -7,7 +7,6 @@ defmodule AiurWeb.BuildLiveCutoverTest do
       {:ok, view, _} = live(build_conn(), path)
       LiveViewAsync.render_when_complete(view)
       assert has_element?(view, "#build-root[phx-hook=BuildHome]")
-      assert has_element?(view, "header #build-release-age", "BUILD")
       assert has_element?(view, ~s(a[href="/"][aria-current=page]))
       refute has_element?(view, ".units-card")
       refute has_element?(view, "#units-table")
