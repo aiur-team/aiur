@@ -29,8 +29,10 @@ defmodule Aiur.OverlapReviewer.TicketCorpusTest do
       "owner/storage", _ -> {:ok, [%{"number" => 42, "title" => "Archive upload retries", "state" => "open", "labels" => [%{"name" => "agent:in-progress"}]}]}
     end
 
+    stale = hd(live) |> Map.merge(%{"repo" => "owner/stale", "machine" => "old-host", "observed_at" => now - 11 * 60_000})
+
     assert {:ok, [%{repository: "owner/storage", number: 42, machine: "storage-host", pr: 51, in_work: true, labels: ["agent:in-progress"], evidence: evidence}]} =
-             TicketCorpus.find(proposal, read_issues: read, live_rows: live, projects: [], manifest: [])
+             TicketCorpus.find(proposal, read_issues: read, live_rows: [stale | live], projects: [], manifest: [])
 
     assert evidence.live_paths == ["src/archive.ts"]
   end

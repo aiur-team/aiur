@@ -11,7 +11,8 @@ defmodule Aiur.OverlapReviewer.TicketCorpus do
 
   @spec find(map(), keyword()) :: {:ok, [map()]} | {:error, term()}
   def find(proposal, opts \\ []) do
-    live = Keyword.get_lazy(opts, :live_rows, &live_rows/0)
+    now = System.system_time(:millisecond)
+    live = opts |> Keyword.get_lazy(:live_rows, &live_rows/0) |> Enum.filter(&LiveIndex.current_row?(&1, now))
     projects = Keyword.get_lazy(opts, :projects, &Registry.project_ids/0)
     repositories = Enum.uniq([proposal.repository | projects ++ Enum.map(live, & &1["repo"])])
 
@@ -104,7 +105,7 @@ defmodule Aiur.OverlapReviewer.TicketCorpus do
   end
 
   defp describe(row, {repo, number}, evidence, live) do
-    branches = Enum.filter(live, &(&1["repo"] == repo and number in &1["tickets"]))
+    branches = live |> Enum.filter(&(&1["repo"] == repo and number in &1["tickets"])) |> Enum.sort_by(& &1["observed_at"], :desc)
     worker = Enum.find(branches, &(number in &1["running"]))
     labels = Enum.sort(for %{"name" => label} <- row["labels"] || [], is_binary(label), do: label)
 
