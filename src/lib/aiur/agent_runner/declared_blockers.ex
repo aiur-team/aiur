@@ -107,13 +107,13 @@ defmodule Aiur.AgentRunner.DeclaredBlockers do
   @doc "Drops all declarations for a closed ticket in the current repository."
   @spec prune_closed(map(), MapSet.t()) :: :ok | {:error, term()}
   def prune_closed(issue, terminal_states) do
-    if DispatchPolicy.terminal_issue_state?(Map.get(issue, :state), terminal_states) do
-      case storage_key(Map.get(issue, :identifier)) do
-        nil -> :ok
-        ticket -> update(&Map.delete(&1, ticket))
-      end
-    else
-      :ok
+    ticket = storage_key(Map.get(issue, :identifier))
+
+    cond do
+      not DispatchPolicy.terminal_issue_state?(Map.get(issue, :state), terminal_states) -> :ok
+      is_nil(ticket) -> :ok
+      not Map.has_key?(read(), ticket) -> :ok
+      true -> update(&Map.delete(&1, ticket))
     end
   end
 

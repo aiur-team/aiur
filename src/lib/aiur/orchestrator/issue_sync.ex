@@ -165,7 +165,9 @@ defmodule Aiur.Orchestrator.IssueSync do
       Enum.reduce(issues, state, fn issue, state_acc ->
         previous_issue = Map.get(previous_issues, issue.id)
 
-        _ = DeclaredBlockers.prune_closed(issue, terminal_states)
+        if transitioned_to_terminal?(previous_issue, issue, terminal_states) do
+          _ = DeclaredBlockers.prune_closed(issue, terminal_states)
+        end
 
         state_acc
         |> TransitionAlerts.emit_task_state_transition_alert(previous_issue, issue)
@@ -186,6 +188,13 @@ defmodule Aiur.Orchestrator.IssueSync do
     |> StatusObservation.observe_tickets(issues, retained_issues)
     |> OptimisticGuardEffects.reconcile()
   end
+
+  defp transitioned_to_terminal?(%Issue{state: previous_state}, %Issue{state: current_state}, terminal_states) do
+    not DispatchPolicy.terminal_issue_state?(previous_state, terminal_states) and
+      DispatchPolicy.terminal_issue_state?(current_state, terminal_states)
+  end
+
+  defp transitioned_to_terminal?(_previous_issue, _issue, _terminal_states), do: false
 
   defp resolve_stranded_attention_if_cleared(%State{} = state, %Issue{} = issue, terminal_states) do
     if TransitionAlerts.stranded_attention_cleared?(state, issue, terminal_states) do
