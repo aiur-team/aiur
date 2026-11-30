@@ -20,7 +20,7 @@ defmodule Mix.Tasks.Compile.FlakePolicy do
     temporary = target <> ".#{System.pid()}.tmp"
 
     try do
-      case System.cmd("rustc", ["--edition=2021", "-O", source, "-o", temporary], stderr_to_stdout: true) do
+      case System.cmd(System.get_env("RUSTC", "rustc"), ["--edition=2021", "-O", source, "-o", temporary], stderr_to_stdout: true) do
         {_, 0} ->
           File.rename!(temporary, target)
           {:ok, []}

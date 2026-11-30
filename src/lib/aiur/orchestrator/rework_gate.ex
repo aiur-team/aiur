@@ -19,9 +19,7 @@ defmodule Aiur.Orchestrator.ReworkGate do
   `verify_unresolved_review_threads/2` and the merged-ticket reconciler (#2450)
   via `open_pull_request_rework_verdict/2`, so the rule lives in exactly one
   place. This module is the single place that verifies these preconditions.
-  Each rework writer calls it before writing `rework`, and each names the
-  precondition in a test so a future writer cannot be added without stating
-  one.
+  Each rework writer calls it before writing `rework` and tests the precondition.
   """
 
   alias Aiur.GitHub.Client, as: GitHubClient
@@ -365,6 +363,7 @@ defmodule Aiur.Orchestrator.ReworkGate do
 
   @spec flake_repair_handoff(Aiur.Issue.t(), String.t(), keyword()) :: :allow | {:refused, atom(), String.t()}
   defdelegate flake_repair_handoff(issue, target, opts), to: Aiur.CI.FlakeRepairHandoff, as: :check
+
   @doc "Returns a handoff only when a completed turn pushed a new open-PR head."
   @spec completed_agent_handoff(String.t(), term(), keyword()) :: :none | {:handoff, String.t()} | {:handoff, String.t(), map()}
   def completed_agent_handoff(issue_key, original_head, opts \\ []) do
