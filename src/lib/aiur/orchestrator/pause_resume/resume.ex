@@ -249,7 +249,9 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
       pending_entry = Map.get(state.running, issue.id)
 
       next =
-        TrackerTasks.retain_completion(state, claim, &restore_unlaunched_reactivation(&1, issue.id, pending_entry, running_entry))
+        TrackerTasks.retain_completion(state, claim, fn current, _result ->
+          restore_unlaunched_reactivation(current, issue.id, pending_entry, running_entry)
+        end)
 
       {{:ok, :reactivated}, next}
     else
