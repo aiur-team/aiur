@@ -59,9 +59,7 @@ defmodule Aiur.BuildOrder.IndexSupervisionTest do
     assert_receive {:index_started, _index}, 2_000
     assert [{IndexSupervisor, supervisor_pid, :supervisor, _}] = Supervisor.which_children(top)
 
-    supervisor_ref = Process.monitor(supervisor_pid)
-    Process.exit(supervisor_pid, :kill)
-    assert_receive {:DOWN, ^supervisor_ref, :process, ^supervisor_pid, :killed}, 2_000
+    assert :ok = Supervisor.stop(supervisor_pid, :shutdown)
     assert_receive {:index_started, replacement_index}, 2_000
     assert Process.alive?(replacement_index)
     assert [{IndexSupervisor, replacement_supervisor, :supervisor, _}] = Supervisor.which_children(top)
