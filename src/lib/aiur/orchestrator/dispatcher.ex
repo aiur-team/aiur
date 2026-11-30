@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
   import Aiur.Orchestrator.PauseGuard, only: [effective_paused?: 1]
 
   alias Aiur.Config.SettingsSnapshot
+  alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.Issue
   alias Aiur.Orchestrator.AutoResume
   alias Aiur.Orchestrator.CiLifecycle
@@ -43,6 +44,8 @@ defmodule Aiur.Orchestrator.Dispatcher do
   alias Aiur.Orchestrator.TrackedSet
   alias Aiur.Orchestrator.TrackerHealth
   alias Aiur.Orchestrator.TrackerTasks
+  alias Aiur.Ownership
+  alias Aiur.Ownership.View
   alias Aiur.Ownership.View.Refresh, as: OwnershipRefresh
   alias Aiur.RepoBase
   alias Aiur.Tracker
@@ -195,17 +198,21 @@ defmodule Aiur.Orchestrator.Dispatcher do
   end
 
   defp start_ownership_refresh(state) do
-    if Process.whereis(Aiur.Ownership.View) && Aiur.Ownership.enabled?() && not TrackerTasks.running?(state, :ownership_view_refresh) do
-      repo = Aiur.GitHub.Config.repo()
-      started_at = DateTime.utc_now()
-
-      TrackerTasks.start(state, :ownership_view_refresh, fn -> OwnershipRefresh.run(repo, started_at: started_at) end, fn current, result ->
-        if result != :ok, do: Aiur.Ownership.View.replace_all(repo, :unknown, started_at)
-        current
-      end)
+    if Process.whereis(View) && Ownership.enabled?() && not TrackerTasks.running?(state, :ownership_view_refresh) do
+      schedule_ownership_refresh(state)
     else
       state
     end
+  end
+
+  defp schedule_ownership_refresh(state) do
+    repo = GitHubConfig.repo()
+    started_at = DateTime.utc_now()
+
+    TrackerTasks.start(state, :ownership_view_refresh, fn -> OwnershipRefresh.run(repo, started_at: started_at) end, fn current, result ->
+      if result != :ok, do: View.replace_all(repo, :unknown, started_at)
+      current
+    end)
   end
 
   defp dispatch_chain_pending?(state) do
