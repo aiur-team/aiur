@@ -40,6 +40,7 @@ defmodule Aiur.Application.ProjectChildren do
       Aiur.Orchestrator.SnapshotCache,
       Aiur.Orchestrator.SnapshotStore,
       Aiur.Orchestrator.SnapshotPublisher,
+      Aiur.PauseContainment,
       # Seed the fail-closed admission table before the Orchestrator's first dispatch.
       Aiur.Orchestrator.SpendCap.Store,
       Aiur.GitHub.Listeners,

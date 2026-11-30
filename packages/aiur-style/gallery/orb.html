@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Voice orb — aiur-style</title>
+  <script src="../dist/init/theme-init.js" data-default="dark"></script>
+  <link rel="stylesheet" href="../dist/fonts.css"><link rel="stylesheet" href="../dist/aiur-style.css"><link rel="stylesheet" href="component.css">
+  <script type="module" src="component.js"></script>
+</head>
+<body><a href="components.html">Components</a><main id="orbs"><h1>Voice orb</h1>
+<div class="row">
+  <button type="button" class="aiur-orb" data-state="idle" aria-label="Start voice" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+  <button type="button" class="aiur-orb" data-state="listening" aria-label="Listening" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+  <button type="button" class="aiur-orb" data-state="thinking" aria-label="Thinking" aria-pressed="false"></button>
+  <button type="button" class="aiur-orb" data-state="speaking" aria-label="Speaking" aria-pressed="true"></button>
+  <button type="button" class="aiur-orb" data-state="error" aria-label="Voice unavailable" aria-pressed="false"></button>
+</div>
+</main></body>
+</html>

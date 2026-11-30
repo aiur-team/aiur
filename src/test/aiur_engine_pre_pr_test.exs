@@ -290,6 +290,40 @@ defmodule AiurEnginePrePrTest do
     assert File.read!(Path.join(fixture, "nice-command")) =~ "-n 10"
   end
 
+  test "pre-pr activates mise before isolating the scoped test environment" do
+    fixture = fixture("mise-before-isolation")
+    repo = Path.join(fixture, "repo")
+    git!(repo, ["switch", "-c", "feature"])
+    File.cp!(Path.expand("../../scripts/with-test-environment.sh", __DIR__), Path.join(repo, "scripts/with-test-environment.sh"))
+    git!(repo, ["add", "."])
+    git!(repo, ["commit", "-m", "add shared test runner"])
+
+    mise = Path.join(fixture, "bin/mise")
+    mix = Path.join(fixture, "bin/mix")
+    File.rename!(mise, mise <> "-original")
+
+    File.write!(mise, """
+    #!/usr/bin/env bash
+    if [[ "$*" == *"mix test"* ]]; then
+      [[ "$HOME" == "#{fixture}/home" ]] || exit 79
+      shift 2
+      exec "$@"
+    fi
+    exec "#{mise}-original" "$@"
+    """)
+
+    File.write!(mix, """
+    #!/usr/bin/env bash
+    [[ "$HOME" != "#{fixture}/home" && -d "$HOME" ]] || exit 80
+    echo "$*" > "#{fixture}/shared-test-command"
+    """)
+
+    Enum.each([mise, mix], &File.chmod!(&1, 0o755))
+    {output, 0} = run_pre_pr(fixture, repo, selector_mode: "scoped", gate_mode: "pass")
+    assert output =~ "PASS affected tests"
+    assert File.read!(Path.join(fixture, "shared-test-command")) == "test --max-cases 4 test/scoped_test.exs\n"
+  end
+
   test "shared support that selects no tests refuses pre-pr" do
     fixture = fixture("empty-support-selection")
     repo = Path.join(fixture, "repo")

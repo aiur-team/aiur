@@ -4,7 +4,9 @@
 
 There is a third path, and it is the cheapest one: a change Aiur makes.
 
-For a no-open-PR no-op or stalled `ci-wait` ticket, merged-PR handoff checks the branch, then `RecentMergeStore`, then uncached GitHub Search. Search errors remain unknown and `ci-wait` retries on a later observation. This is on-demand recovery, not polling; no quota saving is claimed.
+For a no-open-PR no-op or stalled `ci-wait` ticket, recovery checks the branch, then `RecentMergeStore`, then uncached GitHub Search. Stalled CI-wait recovery also looks for closed-unmerged PRs. Search errors trigger bounded retries before generic missing-PR recovery.
+
+Terminal CI-wait handoff uses the shared open-PR listing to check for a replacement. When the worker account is configured, it reads issue comments to find the latest worker workpad. A stalled-ticket recovery caches the destination with its terminal PR evidence for retries.
 
 An accepted blocking decision answer is mirrored to its ticket with a stable action marker, so retries do not duplicate comments. If no agent is running, Aiur keeps the answer pending and includes it in the next session's launch prompt.
 
@@ -79,7 +81,9 @@ Main watch debounces base Actions deliveries for two seconds. At the default 120
 
 Main-watch matches push or merge_group runs to the landed SHA and queue base. Cold 20-SHA census: 43 reads; one changed SHA: five; startup: one permission probe (test counts, not live measurements). Reconciliation caps transport calls at 64; incomplete reads retain known state and mark it unavailable.
 
-Failure events carry tests, flake classifications and suspects. Evidence uses existing CI callers; associations use `main_watch_suspects`, permissions `main_watch_permissions`, and reruns `main_watch_canary`. Actions write is cached until daemon restart; permission changes require a restart.
+Failure events carry tests, flake classifications and suspects. Evidence uses existing CI callers. Associations use `main_watch_suspects`, App permission checks use `main_watch_permissions`, and canary reruns use `main_watch_canary`.
+
+The watcher caches App permissions for its lifetime. A PAT rerun with GitHub's explicit token permission refusal raises `system.github.actions_write_unavailable` and pauses reruns for 15 minutes. The next eligible rerun can renew the pause or resolve the attention. Other HTTP 403 responses keep their usual classification.
 
 Main-watch reruns failed jobs once per commit when one test fails and its path was untouched. Digest evidence and Actions write permission are required; incomplete or changed paths skip it. Callers: `main_watch_commit_files` and `main_watch_single_test_rerun`. A pass feeds same-commit recovery; a failed rerun stays red for the fixer. No saving is claimed.
 

@@ -1,7 +1,7 @@
 defmodule Aiur.BuildQueue.MutationCLITest do
   use ExUnit.Case, async: false
   import ExUnit.CaptureIO
-  alias Aiur.BuildQueue.{Hints, Model, MutationCLI, Server}
+  alias Aiur.BuildQueue.{Hints, LastRead, Model, MutationCLI, Server}
   alias Aiur.Config.Schema
   alias Aiur.ControlCall
   alias Aiur.Project
@@ -421,6 +421,26 @@ defmodule Aiur.BuildQueue.MutationCLITest do
     item = Enum.find(hd(Aiur.BuildQueue.show(pid).queues).items, &(&1.number == 1))
     assert item.state == :waiting
     assert Enum.any?(:sys.get_state(pid).planned_edges, &(&1.prerequisite == "3" and &1.dependent == "1"))
+  end
+
+  test "queue set retries a timed-out read even when the cached trigger matches" do
+    server =
+      Task.async(fn ->
+        queue = %{name: "wave", start_trigger: :pr_opened, start_trigger_override: :pr_opened, start_trigger_source: :queue}
+        model = %{snapshot: %{captured_at: DateTime.utc_now()}, queues: [queue], sources: %{}}
+        LastRead.put(model)
+        assert_receive {:"$gen_call", writer, {:mutate, {:set_trigger, "wave", :pr_opened}}}, 1_000
+        GenServer.reply(writer, :ok)
+        assert_receive {:"$gen_call", _timed_out_reader, :read_model}, 1_000
+        assert_receive {:"$gen_call", reader, :read_model}, 2_000
+        GenServer.reply(reader, model)
+      end)
+
+    assert capture_io(fn ->
+             assert 0 == MutationCLI.run(verb: :set, queue: "wave", start_on: "pr_opened", server: server.pid)
+           end) == "wave: applied pr_opened (queue override)\n"
+
+    Task.await(server)
   end
 
   test "a merge arriving during reconciliation cannot change unchecked native eligibility", %{server: pid} do

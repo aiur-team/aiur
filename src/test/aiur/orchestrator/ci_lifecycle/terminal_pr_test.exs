@@ -8,18 +8,19 @@ defmodule Aiur.Orchestrator.CiLifecycle.TerminalPRTest do
   alias Aiur.GitHub.{CIPollBatch, CIPollBatchTestSupport}
   alias Aiur.Orchestrator.CiLifecycle
   alias Aiur.Orchestrator.CiLifecycle.PrLessReview
+  alias Aiur.Orchestrator.{CiWaitDraftStall, TrackerTasks}
   alias Aiur.Orchestrator.State
 
   setup :ci_lifecycle_setup
 
-  test "a merged PR moves a still-open ci-wait ticket to rework" do
-    identifier = unique_identifier("merged-pr-rework")
+  test "a merged PR with no workpad moves a still-open ci-wait ticket to human review" do
+    identifier = unique_identifier("merged-pr-review")
     RecordingGitHubClient.record_to(self())
     ticket = issue(identifier, "ci-wait")
 
-    poll_ci(%State{}, ticket, %{decision: :pending, pull_request: %{"number" => 91, "state" => "merged"}})
+    poll_terminal_ci(%State{}, ticket, %{decision: :pending, pull_request: %{"number" => 91, "state" => "merged"}})
 
-    assert_received {:tracker_update, ^identifier, "rework", [expected_state: "ci-wait"]}
+    assert_received {:tracker_update, ^identifier, "human-review", [expected_state: "ci-wait"]}
   end
 
   test "a closed unmerged PR reports its cause and moves the ticket to rework" do
@@ -27,11 +28,112 @@ defmodule Aiur.Orchestrator.CiLifecycle.TerminalPRTest do
     RecordingGitHubClient.record_to(self())
     ticket = issue(identifier, "ci-wait")
 
-    poll_ci(%State{}, ticket, %{decision: :pending, pull_request: %{"number" => 92, "state" => "closed"}})
+    poll_terminal_ci(%State{}, ticket, %{decision: :pending, pull_request: %{"number" => 92, "state" => "closed"}}, alert_emitter: fn topic, opts -> send(self(), {:alert, topic, opts}) && :ok end)
 
     assert_received {:tracker_update, ^identifier, "rework", [expected_state: "ci-wait"]}
     assert_received {:tracker_comment, ^identifier, body}
     assert body =~ "pr_closed_unmerged"
+    topic = "ticket.#{identifier}.pr.terminal_ci_wait"
+    assert_received {:alert, ^topic, alert_opts}
+    assert alert_opts[:needs_attention]
+    assert alert_opts[:message] == body
+  end
+
+  test "a completed workpad sends a terminal CI-wait ticket for a human verdict" do
+    identifier = "42"
+    RecordingGitHubClient.record_to(self())
+    ticket = issue(identifier, "ci-wait")
+    previous_token = System.get_env("GITHUB_TOKEN")
+    System.put_env("GITHUB_TOKEN", "test-gh-token")
+    on_exit(fn -> restore_env("GITHUB_TOKEN", previous_token) end)
+
+    poll_terminal_ci(%State{}, ticket, %{decision: :pending, pull_request: %{"number" => 93, "state" => "merged"}},
+      bot_account: "worker",
+      request_fun: fn request ->
+        assert request.url =~ "/issues/42/comments?"
+
+        {:ok,
+         %{
+           status: 200,
+           body: [
+             %{"user" => %{"login" => "Worker"}, "updated_at" => "1", "body" => "## Agent Workpad\n\n- [x] Finish implementation"},
+             %{"user" => %{"login" => "visitor"}, "updated_at" => "2", "body" => "## Agent Workpad\n\n- [ ] Do more work"}
+           ]
+         }}
+      end
+    )
+
+    assert_received {:tracker_update, ^identifier, "human-review", [expected_state: "ci-wait"]}
+    assert_received {:tracker_comment, ^identifier, "PR #93 merged. Waiting in human review for a verdict."}
+  end
+
+  test "a closed Refs PR on another branch is recovered without a CI verdict" do
+    ticket = issue("42", "ci-wait")
+    previous_token = System.get_env("GITHUB_TOKEN")
+    System.put_env("GITHUB_TOKEN", "test-gh-token")
+    on_exit(fn -> restore_env("GITHUB_TOKEN", previous_token) end)
+
+    opts = [
+      terminal_open_pr_fetcher: fn _ -> {:ok, []} end,
+      ci_wait_draft_alert_loader: fn -> MapSet.new() end,
+      recent_merges_fun: fn -> [] end,
+      ci_wait_workpad_fetcher: fn "42" -> "## Agent Workpad\n- [x] Finish implementation" end,
+      request_fun: fn %{url: url} ->
+        uri = URI.parse(url)
+        assert uri.path == "/search/issues"
+        assert URI.decode_query(uri.query)["q"] =~ "is:closed"
+        {:ok, %{status: 200, body: %{"items" => [%{"number" => 94, "body" => "Refs #42", "pull_request" => %{"merged_at" => nil}}]}}}
+      end,
+      draft_stall_comment: fn id, message -> send(self(), {:comment, id, message}) && :ok end,
+      merged_pr_transition: fn state, issue -> send(self(), {:review, issue.identifier}) && {:ok, state} end,
+      alert_emitter: fn topic, opts -> send(self(), {:alert, topic, opts}) && :ok end
+    ]
+
+    result = %{decision: :pending, pending_reason: :open_pr_not_yet_visible}
+    state = CiWaitDraftStall.reconcile(%State{}, ticket, result, true, Keyword.put(opts, :ci_wait_draft_now_ms, -9_000_000))
+    CiWaitDraftStall.reconcile(state, ticket, result, true, Keyword.put(opts, :ci_wait_draft_now_ms, -5_400_000))
+
+    assert_received {:review, "42"}
+    assert_received {:comment, "42", message}
+    assert message =~ "PR #94 closed without merging"
+    assert_received {:alert, "ticket.42.pr.terminal_ci_wait", alert}
+    assert alert[:message] == message
+    assert alert[:needs_attention]
+  end
+
+  test "a newly observed open draft cancels an in-flight terminal lookup" do
+    ticket = issue("42", "ci-wait")
+    missing = %{decision: :pending, pending_reason: :open_pr_not_yet_visible}
+    draft = %{decision: :pending, pending_reason: :draft_pull_request, pr_number: 95, draft?: true}
+
+    opts = [
+      ci_wait_draft_alert_loader: fn -> MapSet.new() end,
+      terminal_open_pr_fetcher: fn _ ->
+        receive do
+          :release -> {:ok, []}
+        after
+          5_000 -> {:ok, []}
+        end
+      end
+    ]
+
+    start = 1_000
+    state = CiWaitDraftStall.reconcile(%State{snapshot_key: self()}, ticket, missing, true, Keyword.put(opts, :ci_wait_draft_now_ms, start))
+    waiting = CiWaitDraftStall.reconcile(state, ticket, missing, true, Keyword.put(opts, :ci_wait_draft_now_ms, start + 3_600_000))
+    assert [task_ref] = Map.keys(waiting.tracker_tasks)
+    updated = CiWaitDraftStall.reconcile(waiting, ticket, draft, true, Keyword.put(opts, :ci_wait_draft_now_ms, start + 3_601_000))
+
+    assert :unhandled = TrackerTasks.result(updated, task_ref, {:ok, {94, "merged", "human-review"}})
+  end
+
+  test "an open replacement on a different branch blocks recovery of a linked terminal PR" do
+    RecordingGitHubClient.record_to(self())
+    ticket = issue("42", "ci-wait")
+    terminal = %{decision: :pending, pull_request: %{"number" => 94, "state" => "closed"}}
+
+    poll_terminal_ci(%State{}, ticket, terminal, terminal_open_pr_fetcher: fn _ -> {:ok, [%{"number" => 95, "body" => "Refs #42", "head" => %{"ref" => "replacement"}}]} end)
+
+    refute_received {:tracker_update, "42", _, _}
   end
 
   test "the batch poller carries a non-closing merged PR into ci-wait rework" do
@@ -40,12 +142,12 @@ defmodule Aiur.Orchestrator.CiLifecycle.TerminalPRTest do
     ticket = issue(identifier, "ci-wait")
     result = terminal_poll_result(ticket, :merged, false)
 
-    next = poll_ci(%State{}, ticket, result)
+    next = poll_terminal_ci(%State{}, ticket, result, ci_wait_workpad_fetcher: fn ^identifier -> "## Agent Workpad\n- [ ] Finish acceptance work" end)
 
     assert_received {:tracker_update, ^identifier, "rework", [expected_state: "ci-wait"]}
     assert_received {:tracker_comment, ^identifier, _body}
 
-    poll_ci(next, %{ticket | state: "rework", state_labels: ["rework"]}, result)
+    poll_terminal_ci(next, %{ticket | state: "rework", state_labels: ["rework"]}, result)
 
     refute_received {:tracker_update, ^identifier, _state, _opts}
     refute_received {:tracker_comment, ^identifier, _body}
@@ -57,7 +159,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.TerminalPRTest do
     ticket = issue(identifier, "ci-wait")
     result = terminal_poll_result(ticket, :closed, false)
 
-    poll_ci(%State{}, ticket, result)
+    poll_terminal_ci(%State{}, ticket, result)
 
     assert_received {:tracker_update, ^identifier, "rework", [expected_state: "ci-wait"]}
     assert_received {:tracker_comment, ^identifier, body}
@@ -70,7 +172,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.TerminalPRTest do
     ticket = %{issue(identifier, "Closed") | state_labels: ["ci-wait"], labels: ["agent:ci-wait"]}
     result = terminal_poll_result(ticket, :merged, true)
 
-    poll_ci(%State{}, ticket, result)
+    poll_terminal_ci(%State{}, ticket, result)
 
     assert_received {:tracker_update, ^identifier, "done", [expected_state: "Closed"]}
     refute_received {:tracker_update, ^identifier, "rework", _opts}
@@ -106,6 +208,10 @@ defmodule Aiur.Orchestrator.CiLifecycle.TerminalPRTest do
     assert PrLessReview.no_pull_request?(result)
     refute_received {:tracker_update, ^identifier, _state, _opts}
     assert next.running[identifier].issue.state == "human-review"
+  end
+
+  defp poll_terminal_ci(state, ticket, result, opts \\ []) do
+    poll_ci(state, ticket, result, Keyword.put_new(opts, :terminal_open_pr_fetcher, fn _ -> {:ok, []} end))
   end
 
   defp terminal_poll_result(ticket, state, closes_ticket?) do

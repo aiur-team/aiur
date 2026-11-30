@@ -53,8 +53,8 @@ defmodule Aiur.CLI.ReferenceOptions do
        "What the flag adds is authority — created and deferred Commands are raised as " <>
        "needs-attention alerts only on an Executor-owned run. On startup it also records an " <>
        "informational, retrospective daemon heartbeat gap when the durable lifecycle journal " <>
-       "confirms a clean stop or an unclosed prior start. This is not live monitoring: no alert is " <>
-       "emitted while Aiur is stopped; the notice appears on the next Executor startup. " <>
+       "confirms a clean stop or an unclosed prior start. For live alerts while Aiur is stopped, " <>
+       "configure the [host monitor](/guide/push-relay#monitor-the-daemon-from-the-host). " <>
        "`LISTENER absent` is therefore always a fault.", "aiur --bg --executor"},
     {:no_dashboard, "aiur --no-dashboard", "Suppresses the dashboard listener in foreground or background mode. It is rejected for Remote Control because its lifecycle hooks need the listener.",
      "aiur --bg --no-dashboard"},
