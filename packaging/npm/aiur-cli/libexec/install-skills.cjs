@@ -38,6 +38,12 @@ function installSkills(source) {
   if (!process.exitCode) console.log("Aiur skills are available for Claude and Codex.");
 }
 
+const args = process.argv.slice(2);
+if (args.length !== 1 || args[0] !== "install") {
+  console.error("Usage: aiur skills install");
+  process.exit(64);
+}
+
 try {
   const bundled = path.resolve(__dirname, "../share/skills");
   const checkout = path.resolve(__dirname, "../../../../.claude/skills");

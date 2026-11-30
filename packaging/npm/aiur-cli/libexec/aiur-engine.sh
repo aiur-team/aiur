@@ -252,7 +252,7 @@ aiur_engine_main() {
       exit 64
       ;;
     init) run_init "$@" ;;
-    skills) shift; source "$engine_dir/engine/skills.sh"; run_skills "$@" ;;
+    skills) shift; "${AIUR_JS_RUNTIME:-node}" "$engine_dir/install-skills.cjs" "$@" ;;
     login)
       run_account_login "$@"
       ;;
