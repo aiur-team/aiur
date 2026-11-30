@@ -222,12 +222,14 @@ defmodule Aiur.GitHub.BoundedBlockedBy do
 
   defp blocker_key(_blocker, _owner, _repo), do: nil
 
-  defp blocker_repository(%{"repository_url" => url}, owner, repo) when is_binary(url) do
+  @doc false
+  @spec blocker_repository(map(), String.t() | nil, String.t() | nil) :: {String.t() | nil, String.t() | nil}
+  def blocker_repository(%{"repository_url" => url}, owner, repo) when is_binary(url) do
     case url |> URI.parse() |> Map.get(:path) |> to_string() |> String.split("/", trim: true) |> Enum.take(-3) do
       ["repos", blocker_owner, blocker_repo] -> {blocker_owner, blocker_repo}
       _unparseable -> {owner, repo}
     end
   end
 
-  defp blocker_repository(_blocker, owner, repo), do: {owner, repo}
+  def blocker_repository(_blocker, owner, repo), do: {owner, repo}
 end

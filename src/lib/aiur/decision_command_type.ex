@@ -23,6 +23,21 @@ defmodule Aiur.DecisionCommandType do
 
   alias Aiur.Decision
 
+  @stalled_root_source "orchestrator:stalled-root"
+
+  @doc false
+  @spec stalled_root_source() :: String.t()
+  def stalled_root_source, do: @stalled_root_source
+
+  @doc false
+  @spec stalled_root_recovery_data() :: map()
+  def stalled_root_recovery_data, do: %{actor: %{kind: :system, id: @stalled_root_source}, reason_class: "stalled_root_recovered"}
+
+  @doc "Identifies daemon-created recovery Commands using trusted source attribution."
+  @spec stalled_root?(map()) :: boolean()
+  def stalled_root?(%{kind: "stalled_root", source: %{agent_id: @stalled_root_source}}), do: true
+  def stalled_root?(_), do: false
+
   @type policy :: %{authority: Decision.authority(), reversibility: Decision.reversibility()}
 
   @classifications %{
