@@ -96,7 +96,7 @@ cmd_restart() {
     stage_restart_build
     # A first restart may have no usable release to issue the stop with.
     # Use the verified candidate for control until it can be installed.
-    if [ ! -x "$canonical_release/bin/aiur" ] || [ ! -r "$canonical_release/releases/start_erl.data" ]; then
+    if ! (resolve_release) >/dev/null 2>&1; then
       local AIUR_RELEASE_DIR="$aiur_restart_candidate"
     fi
   elif [ "$skip_build" -eq 1 ]; then

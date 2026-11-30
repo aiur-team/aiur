@@ -361,18 +361,21 @@ defmodule AiurEngineRestartTest do
     assert out =~ "RUN: --bg"
   end
 
-  test "restart starts a fresh session when nothing was running" do
+  test "restart can start a fresh session when the old release is incomplete" do
     rel = fake_release()
+    elixir = "releases/0.1.1/elixir"
+    File.rm!(Path.join(rel, elixir))
+    builder = ~s(printf '#!/bin/sh\\n' > "$AIUR_RELEASE_DIR/#{elixir}"; chmod +x "$AIUR_RELEASE_DIR/#{elixir}"; ) <> fake_build_cmd()
 
     {out, 0} =
       run_restart("",
-        stop: "AIUR_STOP_FOUND_NOTHING=1; return 1",
-        env: [{"AIUR_RESTART_BUILD_CMD", fake_build_cmd()}, {"AIUR_RELEASE_DIR", rel}]
+        stop: "resolve_release; release_bin=''; AIUR_STOP_FOUND_NOTHING=1; return 1",
+        env: [{"AIUR_RESTART_BUILD_CMD", builder}, {"AIUR_RELEASE_DIR", rel}]
       )
 
     assert out =~ "nothing was running"
-    assert out =~ "BUILD"
     assert out =~ "RUN: --bg"
+    assert File.exists?(Path.join(rel, elixir))
   end
 
   test "restart refuses to install the staged release when the stopped session still answers" do
