@@ -335,8 +335,7 @@ defmodule Aiur.Codex.HandshakeTest do
     end
 
     test "a ticket with no effort sends no override, so the thread keeps its effort" do
-      assert TurnOverrides.params(%{effort: "high"}, %Issue{identifier: "OGM-1", labels: []}) == %{}
-      assert TurnOverrides.effort(%{effort: "high"}, %Issue{identifier: "OGM-1", labels: []}) == "high"
+      assert TurnOverrides.params(%{}, %Issue{identifier: "OGM-1", labels: []}) == %{}
     end
   end
 

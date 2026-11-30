@@ -108,6 +108,7 @@ cmd_ticket_ownership() {
     [ -z "$as" ] || opts="$opts, as: \"$as\""
     [ "$force" -eq 0 ] || opts="$opts, force: true"
   fi
+  aiur_ticket_project_join opts
   run_control_rpc "Aiur.AgentControlCLI.ticket_$sub([$opts])"
 }
 

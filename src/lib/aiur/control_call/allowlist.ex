@@ -134,7 +134,7 @@ defmodule Aiur.ControlCall.Allowlist do
     {:ticket_estimate, 1, &__MODULE__.estimate_category/1, [:keyword], %{id: :positive, hours: :quarter_hour, clear: :boolean, reason: :estimate_reason, by: :estimate_actor, json: :boolean}},
     {:ticket_reopen, 1, :tickets, [:keyword], %{id: :positive, state: {:enum, ["todo", "rework"]}, reason: :estimate_reason, by: :estimate_actor, json: :boolean}},
     {:ticket_owner, 1, :read, [:keyword], %{ticket: {:regex, ~r/^(pr-)?[1-9][0-9]{0,9}$/}, json: :boolean}},
-    {:ticket_assign, 1, :tickets, [:keyword],
+    {:ticket_assign, 1, &__MODULE__.ticket_assign_category/2, [:keyword],
      %{
        ticket: {:regex, ~r/^(pr-)?[1-9][0-9]{0,9}$/},
        to: :non_empty_string,
@@ -143,7 +143,8 @@ defmodule Aiur.ControlCall.Allowlist do
        peer_projects: :string_list,
        peer_observed_at: :non_empty_string,
        peer_daemon_key: {:regex, ~r/^[A-Za-z0-9_-]{1,64}$/},
-       json: :boolean
+       json: :boolean,
+       force: :boolean
      }},
     {:operator_relay_answer, 1, :executor, [:keyword],
      %{
@@ -357,6 +358,10 @@ defmodule Aiur.ControlCall.Allowlist do
 
   @spec estimate_category(list()) :: atom()
   def estimate_category(args), do: if(option(args, :hours) || option(args, :clear, false), do: :tickets, else: :read)
+
+  @doc false
+  @spec ticket_assign_category(list(), boolean()) :: :deny | :tickets
+  def ticket_assign_category(args, remote?), do: if(remote? and option(args, :force, false), do: :deny, else: :tickets)
 
   @spec feature_category(list()) :: atom()
   def feature_category(args), do: if(option(args, :op) == :show, do: :read, else: :tickets)

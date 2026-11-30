@@ -1,0 +1,15 @@
+@layer aiur.components {
+  .aiur-timeline { display: grid; margin: 0; padding: 0; list-style: none; }
+  .aiur-timeline__item { --aiur-timeline-dot: var(--aiur-color-line-strong); position: relative; display: grid; gap: .15rem; padding: 0 0 var(--aiur-space-4) 1.4rem; overflow-wrap: anywhere; }
+  .aiur-timeline__item::before { content: ""; position: absolute; left: .3rem; top: .35rem; width: .5rem; height: .5rem; border-radius: 50%; background: var(--aiur-timeline-dot); }
+  .aiur-timeline__item::after { content: ""; position: absolute; left: calc(.55rem - .5px); top: 1.05rem; bottom: .1rem; width: 1px; background: var(--aiur-color-line); }
+  .aiur-timeline__item:last-child { padding-bottom: 0; }
+  .aiur-timeline__item:last-child::after { display: none; }
+  .aiur-timeline__time { color: var(--aiur-color-faint-on-bg); font: .7rem/1.2 var(--aiur-font-mono); }
+  .aiur-timeline__title { font-size: .88rem; font-weight: 600; }
+  .aiur-timeline__body { color: var(--aiur-color-muted); font-size: .85rem; }
+  .aiur-timeline__item--good { --aiur-timeline-dot: var(--aiur-color-good); }
+  .aiur-timeline__item--attention { --aiur-timeline-dot: var(--aiur-color-attention); }
+  .aiur-timeline__item--blocking { --aiur-timeline-dot: var(--aiur-color-blocking); }
+  .aiur-timeline__item--accent { --aiur-timeline-dot: var(--aiur-color-accent); }
+}

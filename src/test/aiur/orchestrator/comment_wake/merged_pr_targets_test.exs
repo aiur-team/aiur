@@ -4,7 +4,8 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
   import ExUnit.CaptureLog
 
   alias Aiur.{Issue, TrackerIdentity}
-  alias Aiur.Orchestrator.{CommentWake, MergeStateWriter, State}
+  alias Aiur.Orchestrator.{CommentWake, EventTopics, MergeStateWriter, State}
+  alias Aiur.Orchestrator.MergedTicketReconciler.StrandedWork
 
   defp base_state do
     %State{
@@ -216,6 +217,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
       opts = [
         head_ref: "aiur/176-accepted-work",
         merged_by_login: "its-everdred",
+        emit_alert_fun: fn _, _ -> :ok end,
         update_issue_state_fun: fn identifier, target ->
           send(parent, {:transition, identifier, target})
           :ok
@@ -255,6 +257,38 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
 
       assert_receive :looked_up_closing_evidence, 1000
       assert_receive {:transition, "176", "done"}, 1000
+    end
+
+    test "a webhook merge with unavailable closing evidence leaves its ticket open and raises one attention" do
+      parent = self()
+
+      event = %{
+        topic: "ticket.176.pr.merged",
+        repository: "owner/repo",
+        pr: %{"number" => 250, "head" => %{"ref" => "aiur/176-accepted-work"}, "merged_by" => %{"login" => "its-everdred"}}
+      }
+
+      opts =
+        event
+        |> EventTopics.pr_merged_opts()
+        |> Keyword.merge(
+          fetch_merge_closing_evidence_fun: fn "owner/repo", 250, _opts ->
+            send(parent, :closing_evidence_unavailable)
+            {:error, :timeout}
+          end,
+          update_issue_state_fun: fn _, target -> flunk("unexpected transition to #{target}") end,
+          open_pull_requests_fun: fn _ -> flunk("unexpected open PR lookup") end,
+          merger_allowed_fun: fn _ -> true end,
+          emit_alert_fun: fn topic, opts -> send(parent, {topic, opts}) end
+        )
+
+      state = base_state()
+      assert StrandedWork.mark_merged(state, "176", opts) == state
+      assert_received :closing_evidence_unavailable
+      assert_received {"ticket.176.agent.attention.merge_closing_evidence_missing", alert}
+      assert alert[:needs_attention]
+      assert alert[:message] =~ "PR #250"
+      refute_received {"ticket.176.agent.attention.merge_closing_evidence_missing", _}
     end
 
     test "a Refs marker on its ticket branch keeps the ticket open" do
