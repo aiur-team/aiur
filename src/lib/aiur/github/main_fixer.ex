@@ -1,6 +1,6 @@
 defmodule Aiur.GitHub.MainFixer do
   @moduledoc false
-  alias Aiur.GitHub.{Access, Config, Labels, WriteThrough}
+  alias Aiur.GitHub.{Access, Config, IssueCreation, Labels, WriteThrough}
   alias Aiur.{Issue, MergePolicy}
 
   @marker ~r/<!-- aiur:main-watch signature=([a-f0-9]{64}) sha=([a-f0-9]{40}) -->/
@@ -35,13 +35,7 @@ defmodule Aiur.GitHub.MainFixer do
   @spec create(map(), keyword()) :: {:ok, map()} | {:error, term()}
   def create(body, opts) do
     with {:ok, {owner, repo}} <- Access.parse_repo(), {:ok, token} <- Access.require_token(opts), :ok <- Labels.ensure(owner, repo, token, body["labels"], opts) do
-      case Keyword.get(opts, :request_fun, &Access.default_request_fun/1).(%{
-             method: :post,
-             url: "#{Access.base_url()}/repos/#{owner}/#{repo}/issues",
-             token: token,
-             body: body,
-             caller: "main_fixer_create"
-           }) do
+      case IssueCreation.post({owner, repo}, token, body, Keyword.put(opts, :caller, "main_fixer_create")) do
         {:ok, %{status: 201, body: %{"number" => _} = issue}} ->
           WriteThrough.issue(issue)
           {:ok, issue}

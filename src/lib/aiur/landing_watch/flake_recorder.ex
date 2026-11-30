@@ -2,7 +2,7 @@ defmodule Aiur.LandingWatch.FlakeRecorder do
   @moduledoc "Creates durable, deduplicated issue evidence for tests that fail only in one merge group."
 
   alias Aiur.Config.TrackerSettings
-  alias Aiur.GitHub.{Access, AgentMarker, Config}
+  alias Aiur.GitHub.{Access, AgentMarker, Config, IssueCreation}
   alias Aiur.LandingWatch.Journal
 
   # Without the variable, a local run of a quarantined test or spec reports 0 tests and passes.
@@ -217,16 +217,14 @@ defmodule Aiur.LandingWatch.FlakeRecorder do
 
   defp create_issue(identity, evidence, request, token, owner, repo) do
     title = "Flaky test: " <> identity
-    body = marker(identity) <> "\n\n" <> evidence <> "\n\n" <> @quarantine_note
-    url = "#{Access.base_url()}/repos/#{owner}/#{repo}/issues"
 
-    case request.(%{
-           method: :post,
-           url: url,
-           token: token,
-           caller: "landing_watch_flake_issue",
-           body: %{"title" => title, "body" => body, "labels" => ["bug", "needs-triage", "#{Config.label_prefix()}:parked", "flake"]}
-         }) do
+    body = %{
+      "title" => title,
+      "body" => marker(identity) <> "\n\n" <> evidence <> "\n\n" <> @quarantine_note,
+      "labels" => ["bug", "needs-triage", "#{Config.label_prefix()}:parked", "flake"]
+    }
+
+    case IssueCreation.post({owner, repo}, token, body, request_fun: request, caller: "landing_watch_flake_issue") do
       {:ok, %{status: status, body: %{"number" => number}}}
       when status in [200, 201] and is_integer(number) ->
         {:ok, number}
