@@ -12,7 +12,7 @@ stamped commit is an ancestor of the stamped repository's tracked integration
 branch (`origin/main` in this repository). Otherwise it reports
 `build: <sha> NOT ON MAIN (<n> commits ahead)`.
 
-Status and the dashboard Build home header also show the stamped build age,
+Status and the dashboard Build page also show the stamped build age,
 the number of commits behind the local tracking ref, and the PR number when
 the ref tip's commit subject records it. These fields use local Git objects.
 Unavailable age and divergence are shown as unknown.

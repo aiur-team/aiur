@@ -283,7 +283,6 @@ defmodule AiurWeb.BuildLive do
       pause_state={DashboardShell.pause_state(assigns)}>
       <:status>
         <OverrideSummary.summary state={@fleet_overrides} />
-        <span id="running-build">{@running_build}</span>
         <Overview.dispatch_ceiling capacity={@dispatch_capacity} />
       </:status>
       <:sidebar><div id="bd-usage-nav" class="ax-nu" phx-update="ignore" aria-label="Usage" role="group"></div></:sidebar>
@@ -302,6 +301,7 @@ defmodule AiurWeb.BuildLive do
         <div class="bd-status" id="bd-status"></div>
         </div>
       </div>
+      <p id="running-build">{@running_build}</p>
     </DashboardShell.dashboard_shell>
     <div id="usage-watch" phx-hook="UsageWatch" hidden></div>
     <div class="tk-backdrop" id="tk-backdrop" phx-update="ignore">
