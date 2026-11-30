@@ -7,9 +7,7 @@ defmodule Aiur.Workspace.Trash do
   alias Aiur.Workspace.{Layout, Remote}
   alias Aiur.Workspace.WipPreservation.Command
 
-  @source_path Path.expand("../../../priv/workspace_retention/storage.cts", __DIR__)
-  @external_resource @source_path
-  @source File.read!(@source_path)
+  @source_path "priv/workspace_retention/storage.cts"
   @timeout_ms 120_000
 
   @spec retain(Path.t(), String.t() | nil, String.t(), (-> term())) :: {:ok, [Path.t()]} | {:error, term(), String.t()} | {:skipped, term()}
@@ -121,8 +119,9 @@ defmodule Aiur.Workspace.Trash do
         fields
       )
 
-    with {:ok, scope} <- retention_scope(host) do
-      execute(action, Map.merge(payload, scope), workspace, parent, host) |> decode()
+    with {:ok, scope} <- retention_scope(host),
+         {:ok, source} <- File.read(Application.app_dir(:aiur, @source_path)) do
+      execute(source, action, Map.merge(payload, scope), workspace, parent, host) |> decode()
     end
   end
 
@@ -136,12 +135,12 @@ defmodule Aiur.Workspace.Trash do
     end
   end
 
-  defp execute(action, payload, workspace, parent, nil) do
-    Command.run("node", ["-e", @source, "--", action, Jason.encode!(payload), workspace, parent], timeout_ms: @timeout_ms, stderr_to_stdout: true)
+  defp execute(source, action, payload, workspace, parent, nil) do
+    Command.run("node", ["-e", source, "--", action, Jason.encode!(payload), workspace, parent], timeout_ms: @timeout_ms, stderr_to_stdout: true)
   end
 
-  defp execute(action, payload, workspace, parent, host) do
-    prefix = Enum.map_join(["node", "-e", @source, "--", action, Jason.encode!(payload)], " ", &Shell.escape/1)
+  defp execute(source, action, payload, workspace, parent, host) do
+    prefix = Enum.map_join(["node", "-e", source, "--", action, Jason.encode!(payload)], " ", &Shell.escape/1)
 
     script =
       Remote.remote_shell_assign("workspace", workspace) <>

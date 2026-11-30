@@ -54,6 +54,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.CoordinationTasks,
     Aiur.DecisionDispatchTasks,
     Aiur.WorkflowStore,
+    Aiur.Workspace.Trash.Sweeper,
     Aiur.RepoBase,
     Aiur.GitHub.AppTokenRefresher.child_spec([]),
     Aiur.GitHub.CredentialHeadroom.child_spec([]),
