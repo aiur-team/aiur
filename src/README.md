@@ -102,9 +102,9 @@ contributor environment: it installs [mise](https://mise.jdx.dev/) if missing, r
 `mise install` for the pinned toolchain (`mise.toml`), and symlinks `aiurdev` onto
 your `PATH`. On first run, the `aiurdev` shim then fetches Hex dependencies,
 compiles the Elixir app and Rust CI recovery policy, and builds the local release.
-Install Rust 1.70 or later to build from source. For builds that isolate `HOME`,
-set `RUSTC` to the installed compiler if you use rustup. Later runs rebuild when
-sources change.
+Run source builds through `mise exec` to select the pinned Rust compiler. If a
+build needs an explicit compiler path, set `RUSTC` to the installed compiler.
+Later runs rebuild when sources change.
 
 Install [opencode](https://opencode.ai) separately for CLI chat panes. Aiur starts
 `opencode serve` lazily per pane and routes its OpenAI-compatible provider calls
