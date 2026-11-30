@@ -4,8 +4,8 @@ Context for engineers and coding agents working in this repository. Setup
 lives in [`src/README.md`](src/README.md); this file captures the
 operational practices that aren't in the main README.
 
-Engineering norms (code structure, testing, error handling, and the CI gate)
-live in [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Engineering norms live in [`CONTRIBUTING.md`](CONTRIBUTING.md). New features use
+Rust or TypeScript. See the [language cutoff](CONTRIBUTING.md#language-cutoff).
 
 ## Orientation
 

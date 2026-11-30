@@ -12,7 +12,7 @@ defmodule Aiur.Orchestrator.ReworkDispatchClaim do
           Issue.t(),
           integer() | nil,
           (State.t() -> State.t()),
-          (State.t(), atom() -> State.t()),
+          (State.t(), term() -> State.t()),
           (State.t(), String.t() -> term())
         ) :: State.t()
   def dispatch(%State{} = state, %Issue{} = issue, attempt, dispatch_fun, decline_fun, input_fun) do
@@ -68,7 +68,14 @@ defmodule Aiur.Orchestrator.ReworkDispatchClaim do
 
       true ->
         Logger.warning("Rework dispatch claim failed for #{State.issue_context(issue)}: #{inspect(result)}")
-        current |> Map.update!(:claimed, &MapSet.delete(&1, issue.id)) |> then(&decline_fun.(&1, :rework_claim_failed))
+
+        reason =
+          case result do
+            {:error, reason} -> reason
+            other -> other
+          end
+
+        current |> Map.update!(:claimed, &MapSet.delete(&1, issue.id)) |> then(&decline_fun.(&1, {:rework_claim_failed, reason}))
     end
   end
 
