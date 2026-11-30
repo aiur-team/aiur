@@ -345,7 +345,7 @@ defmodule Aiur.Application.Children do
         coordination_children(instance_role, github_tracker?, main_watch_enabled?) ++
         [Aiur.Netlify.Usage, Aiur.Usage.GasLedger] ++
         Aiur.VoiceConversation.child_specs() ++
-        [toolchain_child()] ++
+        [toolchain_child(), Aiur.Workspace.Trash.Sweeper] ++
         dashboard_final_children(dashboard?, opts) ++
         ExportChildren.child_specs(Keyword.get_lazy(opts, :export_enabled?, &AiurConfig.events_export_enabled?/0)) ++
         BuildOrders.child_specs(:label_backfill, opts) ++
@@ -362,7 +362,7 @@ defmodule Aiur.Application.Children do
             ]
           )
         ) ++
-        [Aiur.Orchestrator.UnresponsiveWatchdog, Aiur.Workspace.Trash.Sweeper]
+        [Aiur.Orchestrator.UnresponsiveWatchdog]
     )
     |> with_projects(projects, recording?)
   end
