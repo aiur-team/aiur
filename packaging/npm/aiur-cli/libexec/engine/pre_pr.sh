@@ -44,6 +44,10 @@ cmd_pre_pr() {
     "HOME=$test_home" "XDG_CONFIG_HOME=$test_config" "TMPDIR=$temp_dir"
     "PATH=$test_path"
   )
+  # Older source checkouts still use the inline fixture environment above.
+  if [ -f "$root/scripts/with-test-environment.sh" ]; then
+    test_env=(bash "$root/scripts/with-test-environment.sh")
+  fi
   interrupted_report() {
     local signal="$1"
     [[ "$interrupted" == 0 ]] || return

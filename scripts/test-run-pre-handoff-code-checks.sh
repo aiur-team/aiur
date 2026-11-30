@@ -7,7 +7,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 fixture="$tmp/repo"
 mkdir -p "$fixture/scripts" "$fixture/src/test/aiur/github" "$tmp/bin"
-cp "$repo_root/scripts/run-pre-handoff-code-checks.sh" "$fixture/scripts/"
+cp "$repo_root/scripts/"{run-pre-handoff-code-checks,with-test-environment}.sh "$fixture/scripts/"
 touch "$fixture/src/test/aiur/foo_test.exs" "$fixture/src/test/aiur/github/subsystem_test.exs"
 
 cat > "$tmp/bin/git" <<'GIT'
@@ -73,7 +73,7 @@ case "$*" in
     printf 'test:%s\n' "$*" >> "$COMMAND_LOG"
     if [[ -n "${HUP_PID_FILE:-}" ]]; then
       sleep 30 &
-      echo "$!" > "$TMPDIR/hup-grandchild.pid"
+      echo "$!" > "$(dirname "$COMMAND_LOG")/hup-grandchild.pid"
       kill -HUP "$(cat "$HUP_PID_FILE")"
       wait
     fi
@@ -158,7 +158,7 @@ if grep -F 'subsystem_test.exs' "$tmp/failing_test.commands" >/dev/null; then
   echo 'test-run-pre-handoff-code-checks: selector added subsystem-wide files outside mix aiur.affected_tests' >&2
   exit 1
 fi
-grep -F 'nice:-n 10 timeout --signal=TERM --kill-after=60s 60m mise exec -- mix test --max-cases 4 test/aiur/foo test.exs' "$tmp/failing_test.commands" >/dev/null
+grep -F 'nice:-n 10 timeout --signal=TERM --kill-after=60s 60m mise exec -- bash ../scripts/with-test-environment.sh mix test --max-cases 4 test/aiur/foo test.exs' "$tmp/failing_test.commands" >/dev/null
 encoded_paths="$(grep '^selector:' "$tmp/failing_test.commands" | cut -d: -f2-)"
 decoded_paths="$(printf '%s' "$encoded_paths" | base64 --decode)"
 [[ "$decoded_paths" == '["src/lib/aiur/github/foo.ex"]' ]]
@@ -241,7 +241,7 @@ fi
 grep -F 'consumer_a_test.exs' "$tmp/shared_support.commands" >/dev/null
 grep -F 'consumer_b_test.exs' "$tmp/shared_support.commands" >/dev/null
 grep -F 'selected 2 test files' "$tmp/shared_support.log" >/dev/null
-grep -F 'nice:-n 10 timeout --signal=TERM --kill-after=60s 60m mise exec -- mix test --max-cases 4 test/consumer_a_test.exs test/consumer_b_test.exs' "$tmp/shared_support.commands" >/dev/null
+grep -F 'nice:-n 10 timeout --signal=TERM --kill-after=60s 60m mise exec -- bash ../scripts/with-test-environment.sh mix test --max-cases 4 test/consumer_a_test.exs test/consumer_b_test.exs' "$tmp/shared_support.commands" >/dev/null
 
 if run_check empty_shared_support src/test/support/empty-support.exs false false; then
   echo 'test-run-pre-handoff-code-checks: shared-support change with no selected tests must refuse handoff' >&2
@@ -313,5 +313,52 @@ if kill -0 "$(cat "$tmp/hup-grandchild.pid")" 2>/dev/null; then
   echo 'test-run-pre-handoff-code-checks: HUP left a check descendant running' >&2
   exit 1
 fi
+
+# Use the real coverage recipe with two independent commands sharing the
+# incoming TMPDIR and a simulated live launcher environment.
+guard_bin="$tmp/agent/.aiur-runtime/bin"
+mkdir -p "$guard_bin"
+printf '#!/bin/sh\nexit 98\n' > "$guard_bin/git"
+native_git="${AIUR_REAL_GIT:-$(command -v git)}"
+cat > "$tmp/coverage-mix" <<'MIX'
+#!/usr/bin/env bash
+set -eu
+case "$1" in
+  aiur.test_shard)
+    if [[ "${2:-}" == --shard ]]; then printf 'test/fixture_test.exs\n' > "$7"; fi
+    ;;
+  test)
+    [[ "$*" == "test --max-cases 4 --cover --export-coverage $MIX_TEST_PARTITION test/fixture_test.exs" ]]
+    [[ ! -v AIUR_AGENT_IR_SANDBOX && ! -v AIUR_GITHUB_LABEL_PREFIX && ! -v AIUR_GITHUB_BUDGET_CONSUMER && ! -v AIUR_PROJECT_ROOT ]]
+    [[ "$AIUR_AGENT_WORKSPACE" == "$FAKE_WORKSPACE" ]]
+    [[ "$HOME" != "$INHERITED_HOME" && "$TMPDIR" != "$INHERITED_TMP" ]]
+    [[ -d "$HOME" && -d "$TMPDIR" ]]
+    git --version >/dev/null
+    printf '%s\n' "$TMPDIR" > "$PROBE_OUTPUT"
+    ;;
+  *) exit 91 ;;
+esac
+MIX
+chmod +x "$guard_bin/git" "$tmp/coverage-mix"
+run_partition() {
+  env PATH="$guard_bin:$PATH" AIUR_REAL_GIT="$native_git" TMPDIR="$tmp" \
+    AIUR_AGENT_WORKSPACE="$tmp/agent" AIUR_AGENT_IR_SANDBOX=1 FAKE_WORKSPACE="$tmp/agent" \
+    AIUR_GITHUB_LABEL_PREFIX=nuc AIUR_GITHUB_BUDGET_CONSUMER=ticket:7176 AIUR_PROJECT_ROOT="$tmp/agent" \
+    INHERITED_HOME="$HOME" INHERITED_TMP="$tmp" PROBE_OUTPUT="$tmp/partition-$1.tmpdir" \
+    MIX_TEST_PARTITION="$1" MIX_TEST_ARGS='--max-cases 4' \
+    make -C "$repo_root/src" coverage-partition MIX="$tmp/coverage-mix" > "$tmp/coverage-$1.log" 2>&1
+}
+run_partition 1 & first=$!
+run_partition 2 & second=$!
+status=0
+wait "$first" || status=$?
+wait "$second" || status=$?
+if [[ "$status" != 0 ]]; then
+  cat "$tmp"/coverage-{1,2}.log >&2
+  exit "$status"
+fi
+first_tmp="$(cat "$tmp/partition-1.tmpdir")"
+second_tmp="$(cat "$tmp/partition-2.tmpdir")"
+[[ "$first_tmp" != "$second_tmp" && ! -e "$first_tmp" && ! -e "$second_tmp" ]]
 
 echo 'test-run-pre-handoff-code-checks: selected checks refuse handoff on failure; CI full-CI skips the serial fallback'
