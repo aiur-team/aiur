@@ -2,10 +2,9 @@ defmodule Aiur.Orchestrator.UnlabelledSupply do
   @moduledoc "Names open GitHub issues missing dispatch labels when ready work runs out."
 
   alias Aiur.Issue
-  alias Aiur.Orchestrator.DispatchPolicy.Epic
   alias Aiur.Orchestrator.IssueSync.AttentionSnapshot
   alias Aiur.Orchestrator.{PauseGuard, Slots, State}
-  alias Aiur.{RunHealthPolicy, Signal, Tracker}
+  alias Aiur.{Signal, Tracker}
 
   @topic "system.dispatch.unlabelled_supply"
 
@@ -28,18 +27,6 @@ defmodule Aiur.Orchestrator.UnlabelledSupply do
       ready != [] or Slots.available_slots(state) <= 0 -> {:ok, []}
       true -> snapshot.(max(60_000, Aiur.Config.poll_interval_seconds() * 2_000))
     end
-  end
-
-  @doc false
-  @spec project([map()], String.t()) :: {:ok, [String.t()]} | :unavailable
-  def project(listing, label_prefix) do
-    rows = for %{id: id, labels: labels} = row <- listing, not parent_issue?(row), do: {id, labels || []}
-    RunHealthPolicy.unlabelled_tickets(rows, label_prefix)
-  end
-
-  defp parent_issue?(row) do
-    labels = row.labels || []
-    "build-order" in labels or Epic.issue?(struct(Issue, row)) or Regex.match?(~r/(^BO:|epic:)/i, row.title || "")
   end
 
   defp transition({:ok, [first | rest]}, false, emit) do

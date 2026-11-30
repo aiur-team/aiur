@@ -28,7 +28,7 @@ defmodule Aiur.GitHub.OpenIssueSnapshot do
   use GenServer
 
   alias Aiur.Project.Table
-  alias Aiur.Orchestrator.UnlabelledSupply
+  alias Aiur.{Issue, RunHealthPolicy}
 
   @table __MODULE__
 
@@ -106,7 +106,7 @@ defmodule Aiur.GitHub.OpenIssueSnapshot do
   def handle_cast({:project_supply, key, revision, label_prefix}, state) do
     with false <- projected?(key, revision, label_prefix),
          {{^revision, rows}, _} <- lookup({:rows, key}),
-         {:ok, tickets} <- UnlabelledSupply.project(rows, label_prefix),
+         {:ok, tickets} <- unlabelled_tickets(rows, label_prefix),
          {^revision, taken_at_ms} <- lookup({:supply_revision, key}) do
       :ets.insert(Table.ref(@table), {{:supply, key}, {revision, label_prefix, tickets}, taken_at_ms})
     end
@@ -121,6 +121,16 @@ defmodule Aiur.GitHub.OpenIssueSnapshot do
   defp supply_revision(rows) do
     inputs = Enum.map(rows, &Map.take(&1, [:id, :title, :labels, :build_order_role, :sub_issues]))
     :crypto.hash(:sha256, :erlang.term_to_iovec(inputs))
+  end
+
+  defp unlabelled_tickets(listing, label_prefix) do
+    epic_label = String.downcase(label_prefix <> ":epic")
+    rows = for %{id: id, labels: labels} = row <- listing, not parent_issue?(row, epic_label), do: {id, labels || []}
+    RunHealthPolicy.unlabelled_tickets(rows, label_prefix)
+  end
+
+  defp parent_issue?(row, epic_label) do
+    "build-order" in (row.labels || []) or Issue.epic?(struct(Issue, row), epic_label) or Regex.match?(~r/(^BO:|epic:)/i, row.title || "")
   end
 
   @doc "Returns labels with the pre-request listing time, or `:none` if absent, stale or missing that provenance."
