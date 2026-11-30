@@ -5,6 +5,7 @@ defmodule Aiur.AgentRunner.TurnLoop do
 
   alias Aiur.AgentRunner.{
     DependencyHold,
+    FirstTurnInput,
     Handoff,
     LocalGateCICache,
     MessageHandler,
@@ -36,12 +37,6 @@ defmodule Aiur.AgentRunner.TurnLoop do
   alias Aiur.Workspace.WipPreservation
 
   @type worker_host :: String.t() | nil
-
-  # A briefly overloaded orchestrator queue GenServer answers restore/fail/
-  # consume with `{:error, :unavailable}` / `:timeout`. For the Codex recovery
-  # restore that gates a clean replacement exit, retry that transient result a
-  # bounded number of times before giving up, so a genuinely dead orchestrator
-  # cannot spin the runner Task forever.
 
   @doc false
   @spec run_turns(
@@ -114,6 +109,7 @@ defmodule Aiur.AgentRunner.TurnLoop do
     opts = Aiur.Commands.prepare_override_prompt(issue.identifier, opts)
     turn_context = %{turn_context | opts: opts}
     {prompt, wip_notices} = Handoff.turn_prompt(turn_context)
+    {prompt, on_provider_delivery} = FirstTurnInput.attach(turn_context, prompt)
 
     # The prompt is a no-op witness: two consecutive
     # continuation prompts differ only in `#N`, so an unchanged prompt means the
@@ -168,6 +164,7 @@ defmodule Aiur.AgentRunner.TurnLoop do
           issue,
           handoff_orchestrator: orchestrator,
           on_message: message_handler,
+          on_provider_delivery: on_provider_delivery,
           on_safe_checkpoint: callbacks.on_safe_checkpoint,
           on_native_reply: callbacks.on_native_reply,
           on_steer_claim: callbacks.on_steer_claim,

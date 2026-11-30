@@ -7,24 +7,117 @@ defmodule Aiur.Orchestrator.MergedTicketOwnBranchTest do
   @merged_at ~U[2026-08-10 00:00:00Z]
   @now ~U[2026-08-10 01:00:00Z]
 
-  test "closes an active issue when its own branch PR merged without a closing keyword" do
-    issue = %Issue{id: "issue-1570", identifier: "1570", state: "human-review"}
-    parent = self()
+  test "an empty-body own-branch merge leaves the ticket open when GitHub has no closing evidence" do
+    issue = issue()
 
-    {state, issues} =
-      MergedTicketReconciler.reconcile(%State{}, [issue],
-        recent_merges_fun: fn -> [merged_pr("Implements the accepted work.")] end,
-        now_fun: fn -> @now end,
-        update_issue_state_fun: fn identifier, state_name, expected_state ->
-          send(parent, {:transition, identifier, state_name, expected_state})
-          :ok
-        end,
-        open_pull_requests_fun: fn _identifier -> {:ok, []} end
+    assert {state, [^issue]} =
+             MergedTicketReconciler.reconcile(%State{}, [issue],
+               recent_merges_fun: fn -> [merged_pr(nil)] end,
+               now_fun: fn -> @now end,
+               fetch_merge_closing_evidence_fun: fn "owner/repo", 1600, _opts -> {:ok, "", []} end,
+               update_issue_state_fun: fn _, target, _ -> flunk("unexpected transition to #{target}") end,
+               open_pull_requests_fun: fn _identifier -> {:ok, []} end
+             )
+
+    assert state.merged_ticket_reconciliations == MapSet.new()
+  end
+
+  test "a sparse event lookup failure leaves the ticket open until the closing body can be recovered" do
+    issue = issue()
+    parent = self()
+    opts = reconciliation_opts(parent, merged_pr(nil))
+    unavailable = Keyword.put(opts, :fetch_merge_closing_evidence_fun, fn _, _, _ -> {:error, :timeout} end)
+
+    assert {state, [^issue]} = MergedTicketReconciler.reconcile(%State{}, [issue], unavailable)
+    refute_received {:transition, _, _, _}
+
+    recovered =
+      Keyword.merge(opts,
+        now_fun: fn -> DateTime.add(@now, 300, :second) end,
+        fetch_merge_closing_evidence_fun: fn "owner/repo", 1600, _opts -> {:ok, "Closes #1570", []} end
       )
 
-    assert_receive {:transition, "1570", "done", "human-review"}, 1000
-    assert issues == []
-    assert state.merged_ticket_reconciliations == MapSet.new([{"1570", "owner/repo#1600"}])
+    assert {_, []} = MergedTicketReconciler.reconcile(state, [issue], recovered)
+    assert_received {:transition, "1570", "done", "human-review"}
+  end
+
+  test "GitHub closing references count only for the ticket's repository" do
+    request = fn %{method: :post, body: %{"variables" => %{owner: "owner", repo: "repo", number: number}}} when number in [1600, 1601] ->
+      {:ok,
+       %{
+         status: 200,
+         body: %{
+           "data" => %{
+             "repository" => %{
+               "pullRequest" => %{
+                 "merged" => true,
+                 "body" => "Implements the accepted work.",
+                 "closingIssuesReferences" => %{
+                   "nodes" => [
+                     %{"number" => 1570, "repository" => %{"nameWithOwner" => "Owner/Repo"}},
+                     %{"number" => 1571, "repository" => %{"nameWithOwner" => "other/repo"}}
+                   ]
+                 }
+               }
+             }
+           }
+         }
+       }}
+    end
+
+    merge = merged_pr("Implements the accepted work.")
+    other_merge = %{merge | ticket_id: "1571", number: 1601, id: "owner/repo#1601"}
+    other_issue = %Issue{id: "issue-1571", identifier: "1571", state: "human-review"}
+
+    opts =
+      Keyword.merge(reconciliation_opts(self(), merge),
+        recent_merges_fun: fn -> [merge, other_merge] end,
+        token: "test-token",
+        request_fun: request
+      )
+
+    assert {_, [^other_issue]} = MergedTicketReconciler.reconcile(%State{}, [issue(), other_issue], opts)
+    assert_received {:transition, "1570", "done", "human-review"}
+    refute_received {:transition, "1571", _, _}
+  end
+
+  test "a hold refusal defers writes for five minutes and permits a later retry" do
+    issue = issue()
+    parent = self()
+    opts = reconciliation_opts(parent, merged_pr("Closes #1570"))
+
+    held =
+      Keyword.put(opts, :update_issue_state_fun, fn "1570", "done", "human-review" ->
+        send(parent, :refused)
+        {:error, {:operator_hold, "needs-triage"}}
+      end)
+
+    assert {state, [^issue]} = MergedTicketReconciler.reconcile(%State{}, [issue], held)
+    assert_received :refused
+
+    assert {state, [^issue]} =
+             MergedTicketReconciler.reconcile(state, [issue], Keyword.put(held, :now_fun, fn -> DateTime.add(@now, 299, :second) end))
+
+    refute_received :refused
+
+    assert {_, []} =
+             MergedTicketReconciler.reconcile(state, [issue], Keyword.put(opts, :now_fun, fn -> DateTime.add(@now, 300, :second) end))
+
+    assert_received {:transition, "1570", "done", "human-review"}
+  end
+
+  defp issue, do: %Issue{id: "issue-1570", identifier: "1570", state: "human-review"}
+
+  defp reconciliation_opts(parent, merge) do
+    [
+      recent_merges_fun: fn -> [merge] end,
+      now_fun: fn -> @now end,
+      update_issue_state_fun: fn identifier, state_name, expected_state ->
+        send(parent, {:transition, identifier, state_name, expected_state})
+        :ok
+      end,
+      open_pull_requests_fun: fn _identifier -> {:ok, []} end
+    ]
   end
 
   defp merged_pr(summary) do

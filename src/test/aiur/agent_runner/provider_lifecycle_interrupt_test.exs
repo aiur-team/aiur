@@ -122,7 +122,7 @@ defmodule Aiur.AgentRunner.ProviderLifecycle.InterruptTest do
           *'\"method\":\"turn/interrupt\"'*)
             request_id=$(request_id "$line")
             printf '{"id":%s,"result":{}}\n' "$request_id"
-            printf '%s\n' '{"method":"thread/status/changed","params":{"status":{"type":"idle"}}}'
+            printf '%s\n' '{"method":"thread/status/changed","params":{"threadId":"thread-lifecycle","status":{"type":"idle"}}}'
             ;;
     """)
   end

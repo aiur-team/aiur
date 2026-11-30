@@ -288,7 +288,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffTest do
           printf '%s\\n' '{"method":"turn/started","params":{"turn":{"id":"rework-idle-turn","status":"inProgress"}}}'
           printf '%s\\n' '{"method":"item/completed","params":{"item":{"type":"agentMessage","text":"finished fix"}}}'
           printf 'FINAL_MESSAGE\\n' >> "$trace_file"
-          printf '%s\\n' '{"method":"thread/status/changed","params":{"status":{"type":"idle"}}}'
+          printf '%s\\n' '{"method":"thread/status/changed","params":{"threadId":"rework-idle-thread","status":{"type":"idle"}}}'
           printf 'IDLE\\n' >> "$trace_file"
           ;;
       esac
