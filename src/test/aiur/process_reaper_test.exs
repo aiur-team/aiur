@@ -3,7 +3,7 @@ defmodule Aiur.ProcessReaperTest do
   # app env, which would race concurrent copies of this module's own tests.
   use ExUnit.Case, async: false
 
-  alias Aiur.ProcessReaper
+  alias Aiur.{ProcessIdentity, ProcessReaper}
   alias Aiur.Project.Context
 
   # Each test gets its own reaper instance plus registrations force-enabled
@@ -211,20 +211,30 @@ defmodule Aiur.ProcessReaperTest do
       name = Module.concat(__MODULE__, :"Pidfile#{System.unique_integer([:positive])}")
       {:ok, _pid} = start_supervised({ProcessReaper, name: name, pidfile: path}, id: name)
 
-      %{reaper: name, pidfile: path}
+      # Use a known live PID without letting reaper teardown signal the test VM.
+      pid = String.to_integer(System.pid())
+      :ok = ProcessReaper.handoff([{:os_pid, pid}], name)
+      %{reaper: name, pidfile: path, os_pid: pid, token: ProcessIdentity.pidfile_token(pid)}
     end
 
-    test "appends an agent os_pid with its comm guard", %{reaper: reaper, pidfile: path} do
-      :ok = ProcessReaper.register(reaper, :agent, {:os_pid, 4321}, comm: "claude")
+    test "appends birth identity and the command guard", %{reaper: reaper, pidfile: path, os_pid: pid, token: token} do
+      :ok = ProcessReaper.register(reaper, :agent, {:os_pid, pid}, comm: "claude")
 
-      assert wait_for_lines(path) == ["pid 4321 claude"]
+      assert is_binary(token) and byte_size(token) > 0
+      assert wait_for_lines(path) == ["pid-v2 #{pid} #{token} claude"]
     end
 
-    test "appends an agent os_pid with no comm as a bare line", %{reaper: reaper, pidfile: path} do
-      # Teardown uses real killers, so a synthetic fixture must not name a live PID.
+    test "keeps birth identity when no command guard is registered", %{reaper: reaper, pidfile: path, os_pid: pid, token: token} do
+      :ok = ProcessReaper.register(reaper, :agent, {:os_pid, pid}, [])
+
+      assert is_binary(token) and byte_size(token) > 0
+      assert wait_for_lines(path) == ["pid-v2 #{pid} #{token}"]
+    end
+
+    test "skips pidfile rows for processes without a birth identity", %{reaper: reaper, pidfile: path} do
       :ok = ProcessReaper.register(reaper, :agent, {:os_pid, 2_147_480_000}, [])
 
-      assert wait_for_lines(path) == ["pid 2147480000"]
+      assert File.read!(path) == ""
     end
 
     test "appends an agent pane ref", %{reaper: reaper, pidfile: path} do
@@ -233,24 +243,25 @@ defmodule Aiur.ProcessReaperTest do
       assert wait_for_lines(path) == ["pane %7"]
     end
 
-    test "does not record :serve entries (handled by session tmpfile)", %{reaper: reaper, pidfile: path} do
-      :ok = ProcessReaper.register(reaper, :serve, {:os_pid, 555}, comm: "opencode")
+    test "does not record :serve entries (handled by session tmpfile)", %{reaper: reaper, pidfile: path, os_pid: pid, token: token} do
+      :ok = ProcessReaper.register(reaper, :serve, {:os_pid, pid}, comm: "opencode")
       # A later agent registration proves the writer ran but skipped the serve.
-      :ok = ProcessReaper.register(reaper, :agent, {:os_pid, 556}, comm: "codex")
+      :ok = ProcessReaper.register(reaper, :agent, {:os_pid, pid}, comm: "codex")
 
-      assert wait_for_lines(path) == ["pid 556 codex"]
+      assert wait_for_lines(path) == ["pid-v2 #{pid} #{token} codex"]
     end
 
-    test "a second reaper's agents never land in this reaper's pidfile", %{reaper: reaper, pidfile: path} do
+    test "a second reaper's agents never land in this reaper's pidfile", %{reaper: reaper, pidfile: path, os_pid: pid, token: token} do
       other_path = pidfile!()
       other = Module.concat(__MODULE__, :"Other#{System.unique_integer([:positive])}")
       {:ok, _pid} = start_supervised({ProcessReaper, name: other, pidfile: other_path}, id: other)
 
-      :ok = ProcessReaper.register(other, :agent, {:os_pid, 2_147_480_001}, comm: "agent_relay.py")
-      :ok = ProcessReaper.register(reaper, :agent, {:os_pid, 2_147_480_002}, comm: "claude")
+      :ok = ProcessReaper.handoff([{:os_pid, pid}], other)
+      :ok = ProcessReaper.register(other, :agent, {:os_pid, pid}, comm: "agent_relay.py")
+      :ok = ProcessReaper.register(reaper, :agent, {:os_pid, pid}, comm: "claude")
 
-      assert wait_for_lines(other_path) == ["pid 2147480001 agent_relay.py"]
-      assert wait_for_lines(path) == ["pid 2147480002 claude"]
+      assert wait_for_lines(other_path) == ["pid-v2 #{pid} #{token} agent_relay.py"]
+      assert wait_for_lines(path) == ["pid-v2 #{pid} #{token} claude"]
     end
 
     test "no-ops cleanly when no pidfile is configured", %{pidfile: path} do

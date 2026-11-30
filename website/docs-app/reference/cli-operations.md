@@ -92,6 +92,8 @@ oldest reservation age, raising a system attention at 30 minutes.
 | `aiur cleanup-stale --dry-run` | Reports stale leftovers without reaping them. | `aiur cleanup-stale --dry-run` |
 | `aiur pr merge <N> --reviewed-sha <sha> [--dry-run] [--approve-body-file <file>] [--inherited <check>]` | Requires an allowlisted human identity and ten-minute gates for head, draft, changes, CI, conflicts, attribution and merge result. `separate_account` requires a current-head APPROVED review; `single_account` records self-review and posts a COMMENT at that head. Agents and Apps refuse. Queues report `ENQUEUED`; rerun after merge. Exit 0: merged/enqueued/observed/dry run; 2: refusal; 1: tool error. Records: `~/.aiur/logs/pr-merge/`; observed merges notify `system.pr.merged`. | `aiur pr merge 42 --reviewed-sha <40-character-sha> --dry-run` |
 
+The launcher checks each recorded agent's process start identity before signalling it. Crash-recovery pidfile entries from older releases that lack this identity are skipped.
+
 ### Units
 
 `aiur units --json` includes `auxiliary.running_build` with the running daemon's
