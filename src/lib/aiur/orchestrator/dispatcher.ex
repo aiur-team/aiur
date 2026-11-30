@@ -43,6 +43,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
   alias Aiur.Orchestrator.TrackedSet
   alias Aiur.Orchestrator.TrackerHealth
   alias Aiur.Orchestrator.TrackerTasks
+  alias Aiur.Ownership.View.Refresh, as: OwnershipRefresh
   alias Aiur.RepoBase
   alias Aiur.Tracker
 
@@ -186,10 +187,24 @@ defmodule Aiur.Orchestrator.Dispatcher do
         {:noreply,
          TrackerTasks.start(state, :dispatch_poll, &TrackerHealth.tracker_preflight/0, fn current, result ->
            case result do
-             :ok -> current |> HoldsAndAlerts.clear_tracker_preflight_alert() |> start_poll_reads()
+             :ok -> current |> HoldsAndAlerts.clear_tracker_preflight_alert() |> start_ownership_refresh() |> start_poll_reads()
              {:error, reason} -> current |> FeatureSupply.unavailable() |> HoldsAndAlerts.emit_tracker_preflight_alert(reason) |> finish_poll_cycle()
            end
          end)}
+    end
+  end
+
+  defp start_ownership_refresh(state) do
+    if Process.whereis(Aiur.Ownership.View) && Aiur.Ownership.enabled?() && not TrackerTasks.running?(state, :ownership_view_refresh) do
+      repo = Aiur.GitHub.Config.repo()
+      started_at = DateTime.utc_now()
+
+      TrackerTasks.start(state, :ownership_view_refresh, fn -> OwnershipRefresh.run(repo, started_at: started_at) end, fn current, result ->
+        if result != :ok, do: Aiur.Ownership.View.replace_all(repo, :unknown, started_at)
+        current
+      end)
+    else
+      state
     end
   end
 

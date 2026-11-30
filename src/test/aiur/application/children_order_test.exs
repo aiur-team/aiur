@@ -27,6 +27,14 @@ defmodule Aiur.Application.ChildrenOrderTest do
       end
     end
 
+    test "the GitHub ownership view is ready to load before the orchestrator starts" do
+      opts = [interactive_cli?: false, headless?: true, dashboard?: false]
+      mods = modules(AiurApp.child_specs([ownership_enabled?: true] ++ opts))
+      assert is_integer(view = Enum.find_index(mods, &(&1 == Aiur.Ownership.View)))
+      assert view < Enum.find_index(mods, &(&1 == Aiur.Orchestrator))
+      refute Aiur.Ownership.View in modules(AiurApp.child_specs([ownership_enabled?: false] ++ opts))
+    end
+
     test "lease store starts before the heartbeat publisher" do
       previous_url = Application.get_env(:aiur, :lease_database_url)
       Application.put_env(:aiur, :lease_database_url, "postgres://configured.invalid/aiur")
