@@ -1,10 +1,17 @@
 # One launcher module owns the usage namespace and its compatibility aliases.
 # @cli-reference aiur usage [<provider>] [--json] | Show a shared usage summary, or one provider's versioned observation envelope. JSON uses the same envelope as the authenticated API. | aiur usage codex --json
+# @cli-reference aiur usage codex --refresh | Queue a Codex usage probe on the running daemon. | aiur usage codex --refresh
 cmd_usage() {
+  if [ "$#" -eq 2 ] && [ "$1" = codex ] && [ "$2" = --refresh ]; then
+    run_control_rpc "Aiur.Usage.CLI.refresh_codex()"
+    return $?
+  fi
+
   local provider="" json=false arg
   for arg in "$@"; do
     case "$arg" in
       --json) [ "$json" = false ] || die "usage accepts --json only once"; json=true ;;
+      --refresh) die "use aiur usage codex --refresh by itself" ;;
       -*) die "usage accepts a provider and --json" ;;
       *) [ -z "$provider" ] || die "usage accepts one provider"; provider="$arg" ;;
     esac

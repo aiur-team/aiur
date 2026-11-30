@@ -180,14 +180,16 @@ defmodule Aiur.DecisionEvent.Codec do
     with {:ok, action_id} <- Validation.map_required_string(raw, :action_id, @identity_max),
          {:ok, attempt_id} <- Validation.map_required_string(raw, :attempt_id, @identity_max),
          {:ok, queue_item_id} <- Validation.map_optional_pos_integer(raw, :queue_item_id),
-         {:ok, reason_class} <- normalize_reason(type, Validation.get(raw, :reason_class)) do
+         {:ok, reason_class} <- normalize_reason(type, Validation.get(raw, :reason_class)),
+         {:ok, reason_detail} <- Validation.bounded_optional(Validation.get(raw, :reason_detail), @detail_max, :reason_detail) do
       {:ok,
        %{
          action_id: action_id,
          attempt_id: attempt_id,
          queue_item_id: queue_item_id,
          reason_class: reason_class
-       }}
+       }
+       |> put_present(:reason_detail, reason_detail)}
     end
   end
 
@@ -388,6 +390,7 @@ defmodule Aiur.DecisionEvent.Codec do
       "queue_item_id" => data.queue_item_id,
       "reason_class" => data.reason_class
     }
+    |> put_present("reason_detail", Map.get(data, :reason_detail))
   end
 
   def data_to_json_safe(type, data) when type in @actor_types do

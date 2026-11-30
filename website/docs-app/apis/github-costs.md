@@ -22,6 +22,8 @@ Pending `--after` Commands use `pending_commands`: one read per blocker at reque
 
 Build queue closure uses `build_queue_observe`. Optimistic blockers use `optimistic_guard_read` after the observation age, grace expiry or a PR event. `optimistic_guard_approval` checks approval on the current head and mergeability; parked dependent labels are confirmed before release.
 
+Adding to a list checks prior members' closure only when none appear in the current open-issue listing. It uses cached closure evidence where available and stops at the first member whose completion cannot be confirmed.
+
 Parking uses `optimistic_guard_draft` and `optimistic_guard_comment`. Failed writes retry from the journal. No saving is claimed.
 
 Build queue writes use `build_queue_label_post` / `build_queue_label_delete`; guard GETs use `build_queue_write_observe`. Writes are paced by `build_queue.max_writes_per_minute` (default 20). Retries schedule reconciliation without blocking the queue.

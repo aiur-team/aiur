@@ -5,6 +5,7 @@ on:
 permissions:
   actions: write
   contents: read
+  issues: read
   pull-requests: read
 concurrency:
   group: pr-body-${{ github.event.pull_request.number }}
@@ -31,7 +32,13 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > "$RUNNER_TEMP/pr-evidence.json"
-          python3 scripts/check-pr-body.py --pr-json "$RUNNER_TEMP/pr-evidence.json" --base "$PR_BASE"
+          issue=$(jq -r '.body // ""' "$RUNNER_TEMP/pr-evidence.json" | head -n1 | grep -ioP '^(closes|part of|refs) #\K[0-9]+' || true)
+          issue_args=()
+          if [ -n "$issue" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$issue" > "$RUNNER_TEMP/pr-issue.json"
+            issue_args=(--issue-json "$RUNNER_TEMP/pr-issue.json")
+          fi
+          python3 scripts/check-pr-body.py --pr-json "$RUNNER_TEMP/pr-evidence.json" --base "$PR_BASE" "${issue_args[@]}"
   gate-rerun:
     name: Re-run only a failed ci gate
     needs: pr-body

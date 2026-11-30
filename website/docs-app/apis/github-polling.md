@@ -17,6 +17,7 @@ Label read/create failures stop startup before agents start and explain the requ
 | Poll | What it tracks | Why it exists |
 | --- | --- | --- |
 | Tracker state | Issue labels, active tickets, blockers, and pull requests | Keeps dispatch and the Units page aligned with GitHub. |
+| Ticket ownership (`instance.ownership: github`) | One uncached listing of `refs/aiur/owners/` per dispatch poll after tracker preflight succeeds, using [`ownership_ref_read`](/apis/github-budgets#ownership-callers) | Startup claim recovery waits for a usable local snapshot. A failed listing or one older than three effective dispatch intervals gives unknown ownership. |
 | Ticket branches | Validated refs and commits; subscribed known-ref changes trigger async compare (`per_page=1`, caller `ticket_branch_rewrite`) | `behind`/`diverged` or 404 emits `ticket.N.branch.force-push` (404: `previous_missing`). Errors/holds log and count `[:aiur, :events, :branch_rewrite, :error]`; new/unsubscribed refs skip compare. |
 | Comments and reviews | Trusted issue comments, PR comments, reviews, unresolved threads, and cached PR approval/merge-queue/ready timestamps | Wakes the correct agent for operator direction or rework; the five-minute Executor sweep reuses these fields and raises durable wakes without its own GitHub request. Agent Workpad comments are parsed for checklist progress at the same comment boundary and publish only percent, phase, checklist counts, and the first unchecked step; they do not wake the agent or add a GitHub read. Webhooks and polling share the comment resource version for deduplication. It looks up findings against cached PR bodies or merge-group entries and reports their cache age; entries older than five minutes (or with unknown age) remain visible as `unverified`. Oversized merge-group pages use a compact per-run age index; at the body-byte cap, `ResourceStore.Memory.enforce/2` sheds least-recently-written bodies until they fit. |
 | CI | Terminal checks and mergeability while a ticket is in `agent:ci-wait` or `agent:human-review` | Required-check configuration (branch rules and protection) is shared through the repository-configuration cache; CI verdicts remain uncached. A green current head already marked ready and not reviewed moves directly to human review and publishes the ready wake; a draft or a head that still needs agent work returns to the agent. Approved landing PRs with current-head PR-caused failures have auto-merge disabled or are removed from the queue, then route to rework with failed job names; inherited and unknown failures stay held. Cancelled and infrastructure failures get one bounded rerun before repair routing. Two consecutive `CONFLICTING` observations on the same PR head move the ticket to rework with instructions to merge `main`; `UNKNOWN` breaks the streak. On the primary instance, a PR approved at its current head is left to the landing watcher, which tries `update-branch` first. |
@@ -30,8 +31,15 @@ Label read/create failures stop startup before agents start and explain the requ
 When an own-branch merge record lacks a closing keyword or an explicit
 non-closing reference, the merge reconciler requests the PR body and
 same-repository closing issue references through the
-`merge_closing_evidence` GraphQL caller. It starts up to five evidence lookups
-per poll and spaces them five minutes apart per PR.
+`merge_closing_evidence` GraphQL caller.
+
+The reconciler starts up to five evidence lookups per poll. Failed lookups
+are eligible for retry after five minutes. A successful
+lookup is final while the daemon retains the merge in memory.
+
+If the merge event cannot confirm closing evidence for its own branch ticket
+and finds no explicit reference to it, Aiur raises an attention and leaves the
+ticket open.
 
 If an operator hold refuses a reconciliation write, the ticket waits five
 minutes before the poller tries again.
@@ -173,6 +181,12 @@ These reads use the existing planning bounds and governed GitHub transport. This
 
 A stale single-root CLI read can separately refresh that root's graph. It respects provider retry delays and does not imply that catalog membership was refreshed at the same instant.
 
+## Command answers
+
+After a Command answer is queued for a parked ticket, Aiur reads the ticket's
+state and uses the guarded state-write path to move eligible tickets to
+`rework`. A successful transition requests a dispatch poll. See
+[Command durability](/concepts/commands#durability) for the delivery rules.
 
 ## Poll cadence
 

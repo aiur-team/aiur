@@ -3,7 +3,7 @@ defmodule Aiur.AppServer.RelayReaperTest do
 
   alias Aiur.AppServer.{RelayPort, Transport}
   alias Aiur.Config.Paths
-  alias Aiur.{ProcessReaper, ProcessTree}
+  alias Aiur.{ProcessIdentity, ProcessReaper, ProcessTree}
 
   @moduletag :real_proc
   @engine Path.expand("../../../../packaging/npm/aiur-cli/libexec/aiur-engine.sh", __DIR__)
@@ -41,7 +41,7 @@ defmodule Aiur.AppServer.RelayReaperTest do
              _ -> false
            end)
 
-    assert File.read!(context.pidfile) =~ "pid #{metadata.relay_pid} agent_relay.py\n"
+    assert File.read!(context.pidfile) =~ "pid-v2 #{metadata.relay_pid} #{ProcessIdentity.pidfile_token(metadata.relay_pid)} agent_relay.py\n"
     assert ProcessReaper.reap([:agent]) == :ok
     assert_gone(metadata.relay_pid, metadata.provider_pid, child)
     assert live?(recycled)

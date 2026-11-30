@@ -286,7 +286,7 @@ defmodule Aiur.AgentEvents do
   def state_emoji(_), do: "⚫"
 
   @spec agent_topic(agent_identifier()) :: String.t()
-  def agent_topic(identifier) when is_binary(identifier), do: "agent:" <> identifier
+  def agent_topic(identifier) when is_binary(identifier), do: Aiur.Project.topic("agent:" <> identifier)
 
   @spec listen_mode_topic(agent_identifier()) :: String.t()
   def listen_mode_topic(identifier) when is_binary(identifier), do: "listen_mode:" <> identifier

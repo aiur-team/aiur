@@ -10,7 +10,7 @@
   # `netlify deploy --prod --dir website/dist`.
   # Then verify that published commit (not main's possibly newer build):
   # `gh workflow run website.yml --ref main -f deployed_sha="$(git rev-parse HEAD)"`.
-  ignore = 'if [ "$CONTEXT" = production ]; then exit 0; fi; git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_REF" -- . ../packages/aiur-style'
+  ignore = 'if [ "$CONTEXT" = production ]; then exit 0; fi; git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_REF" -- . ../packages/aiur-style ../.claude/skills/aiur-about ../.claude/skills/aiur-init'
 
 [build.environment]
   NODE_VERSION = "20"
