@@ -15,7 +15,7 @@ defmodule Aiur.PauseContainment do
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
-    GenServer.start_link(__MODULE__, opts, name: Keyword.get_lazy(opts, :name, &server/0))
+    GenServer.start_link(__MODULE__, opts, name: Keyword.get_lazy(opts, :name, fn -> Aiur.Project.via(__MODULE__) end))
   end
 
   defp server, do: Aiur.Project.whereis(__MODULE__)

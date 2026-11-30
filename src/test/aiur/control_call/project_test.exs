@@ -234,7 +234,6 @@ defmodule Aiur.ControlCall.ProjectTest do
           Aiur.Project.Registry.register_root(Aiur.Project.from_machine_entry(%{repo: repo, config: "/x/config"}, "/x/state"))
 
           {:ok, _} = QueueStub.start_link({Aiur.Project.Registry.via(repo, Aiur.BuildQueue.Server), {"DATA-" <> repo, parent}})
-          {:ok, _} = QueueStub.start_link({Aiur.Project.Registry.via(repo, Aiur.Orchestrator), {repo, parent}})
         end)
       end
 
@@ -242,6 +241,11 @@ defmodule Aiur.ControlCall.ProjectTest do
     end
 
     test "park routes overlapping ticket IDs to the selected orchestrator and refuses an ambiguous write" do
+      for repo <- ["t311/a", "t311/b"] do
+        name = Aiur.Project.Registry.via(repo, Aiur.Orchestrator)
+        start_supervised!({QueueStub, {name, {repo, self()}}}, id: name)
+      end
+
       assert {:ok, call} = ControlCall.parse(~s|Aiur.AgentControlCLI.park(["12"], project: "t311/b")|, remote: true)
       assert {:ok, output} = ControlCall.run(call, 5_000, "token:t")
       assert output =~ "__AIUR_CONTROL_EXIT__:0"
