@@ -39,7 +39,7 @@ defmodule Aiur.Config.Schema.Workspace do
     # @config-detail workspace.output_warning_bytes | integer | 104857600 | Report large ignored or untracked outputs when their combined allocated size reaches this threshold (100 MiB). |
     field(:output_warning_bytes, :integer, default: 104_857_600)
     # @config-reference config-configuration-05 workspace.persistent_paths
-    # @config-detail workspace.persistent_paths | map | {} | Workspace-relative symlink paths mapped to existing absolute host directories. |
+    # @config-detail workspace.persistent_paths | map | `%{}` | Workspace-relative symlink paths mapped to existing absolute host directories. |
     field(:persistent_paths, :map, default: %{})
     # @config-reference config-configuration-05 workspace.wip_max_bytes
     # @config-detail workspace.wip_max_bytes | integer | 52428800 | Cap in bytes of one save of uncommitted work (50 MiB). Untracked files past it are skipped; the tracked patch is always kept. |

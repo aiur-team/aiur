@@ -54,7 +54,6 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.CoordinationTasks,
     Aiur.DecisionDispatchTasks,
     Aiur.WorkflowStore,
-    Aiur.Workspace.Trash.Sweeper,
     Aiur.RepoBase,
     Aiur.GitHub.AppTokenRefresher.child_spec([]),
     Aiur.GitHub.CredentialHeadroom.child_spec([]),
@@ -236,7 +235,8 @@ defmodule Aiur.BuildOrder.ComponentTest do
           Aiur.Executor.TranscriptIngest,
           Aiur.Executor.HarnessState,
           Aiur.ControlCLI.PendingCommands,
-          Aiur.Orchestrator.UnresponsiveWatchdog
+          Aiur.Orchestrator.UnresponsiveWatchdog,
+          Aiur.Workspace.Trash.Sweeper
         ]
 
     assert Aiur.Application.child_specs(@opts) == expected

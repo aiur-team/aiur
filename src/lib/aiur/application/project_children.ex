@@ -16,7 +16,6 @@ defmodule Aiur.Application.ProjectChildren do
   def specs(%Aiur.Project{id: id}, opts) do
     [
       Aiur.WorkflowStore,
-      Aiur.Workspace.Trash.Sweeper,
       Aiur.AgentPubSub.FleetRefresh,
       Aiur.AlertFeed.Backfill,
       Aiur.RepoBase,
@@ -35,8 +34,8 @@ defmodule Aiur.Application.ProjectChildren do
       Aiur.OverlapReviewer,
       {Aiur.Orchestrator, name: Aiur.Project.name(Aiur.Orchestrator, id), initial_poll?: Application.get_env(:aiur, :orchestrator_initial_poll?, true)},
       Aiur.BuildQueue.child(Keyword.get(opts, :recording?, true)),
-      # Last, so its isolated restarts never cascade through `:rest_for_one`; idle until a dashboard subscribes.
-      AiurWeb.Build.IndexSupervisor
+      AiurWeb.Build.IndexSupervisor,
+      Aiur.Workspace.Trash.Sweeper
     ]
     |> List.flatten()
     |> Enum.reject(&is_nil/1)
