@@ -369,14 +369,6 @@ run_control_rpc_dispatch() {
       return 124
     fi
 
-    if [ "$status" -ne 0 ] && [[ "$output" == *"Protocol 'inet_tcp': register/listen error: eperm"* ]]; then
-      control_rpc_say "aiur: $(control_command_label): local control socket access denied (EPERM)"
-      if [ "${AIUR_EXECUTOR_WAIT_JSON:-false}" = true ]; then
-        printf '%s\n' '{"status":"error","stage":"transport","reason":"local_access_denied","records":[]}'
-      fi
-      return 77
-    fi
-
     if [ "$status" -ne 0 ]; then
     # A non-zero exit here is the rpc transport failing — application-level
     # outcomes ride the marker path below. `bin/aiur rpc` (Elixir --rpc-eval)

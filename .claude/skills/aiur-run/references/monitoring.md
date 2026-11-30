@@ -85,7 +85,6 @@ if wake_json="$("$AIUR_CMD" executor-wait --timeout "$wait_seconds" --json)"; th
 else
   status=$?
   printf '%s\n' "$wake_json"
-  # Exit 77 stops the loop on denied control access.
   # 69 is claim or cursor-write contention: nothing was consumed by this call,
   # so back off like a quiet cycle rather than tearing the loop down.
   [ "$status" -eq 69 ] || exit "$status"
@@ -108,12 +107,10 @@ CI conclusion, and attention flag before choosing the trusted content read or
 status command to run next. The concise form acknowledges the same record but
 omits those decision fields, so it is for human display rather than automation.
 
-A local transport error with `reason: "local_access_denied"` and exit `77`
-means the sandbox refused the control socket. Treat the daemon state as unknown
-and keep the last confirmed cursor. Surface the denial once for that endpoint
-and stop the wait loop. Quiet-audit reminders leave it stopped until the
-operator confirms the access or endpoint changed. The same rule applies if an
-older CLI only prints `Protocol 'inet_tcp': register/listen error: eperm`.
+If the local CLI reports `Protocol 'inet_tcp': register/listen error: eperm`,
+the sandbox refused the control socket. Treat the daemon state as unknown and
+keep the last confirmed cursor. Report the denial once and stop the wait loop
+until access or the endpoint changes.
 
 If this Executor demonstrably covered an older prefix by another complete
 means, fast-forward only to the exact last durable `wake_id` it verified:
