@@ -28,7 +28,7 @@ cmd_pre_pr() {
   test_home="$temp_dir/home"
   test_config="$temp_dir/config"
   mkdir -p "$test_home" "$test_config"
-  # Keep fixture repositories and identity tests out of the agent host context.
+  # Isolate fixture state without moving mise's installed toolchain to the temporary HOME.
   test_path="$PATH"
   if [ "${AIUR_AGENT_WORKSPACE:-}" = "$root" ] && [ -x "$root/.aiur-runtime/bin/git" ]; then test_path="/usr/bin:/bin:$PATH"; fi
   test_env=(
@@ -42,6 +42,7 @@ cmd_pre_pr() {
     -u AIUR_WORKSPACE_ROOT_FILE -u AIUR_TMUX_CONF -u AIUR_TMUX_SESSION -u AIUR_TMUX_SOCKET
     -u AIUR_CONTROL_RELEASE_RETRYABLE -u AIUR_CONTROL_RELEASE_RETRY_SIGNAL
     "HOME=$test_home" "XDG_CONFIG_HOME=$test_config" "TMPDIR=$temp_dir"
+    "MISE_DATA_DIR=${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
     "PATH=$test_path"
   )
   interrupted_report() {
@@ -117,7 +118,7 @@ cmd_pre_pr() {
 
   run_gate "mix format --check-formatted" bash -c 'cd src && mise exec -- mix format --check-formatted'
   run_gate "mix compile --warnings-as-errors" bash -c 'cd src && mise exec -- mix compile --warnings-as-errors'
-  run_gate "check-pr-structure" python3 scripts/check-pr-structure.py --base "$validation_base_sha"
+  run_gate "check-pr-structure" mise exec -- python3 scripts/check-pr-structure.py --base "$validation_base_sha"
   run_gate "check-file-size" python3 scripts/check-file-size.py --base "$validation_base_sha"
   run_gate "check-config-docs" python3 scripts/check-config-docs.py
   run_gate "check-hot-list-format" python3 scripts/check-hot-list-format.py
