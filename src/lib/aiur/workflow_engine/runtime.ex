@@ -5,7 +5,7 @@ defmodule Aiur.WorkflowEngine.Runtime do
   def run(request) do
     with executable when is_binary(executable) <- executable(),
          priv when is_list(priv) <- :code.priv_dir(:aiur) do
-      script = Path.join(List.to_string(priv), "workflow_engine/main.mts")
+      script = Path.join(List.to_string(priv), "workflow_engine/stdio.mts")
       port = Port.open({:spawn_executable, executable}, [:binary, :exit_status, args: ["--no-warnings", script]])
 
       try do

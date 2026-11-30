@@ -70,7 +70,7 @@ defmodule Aiur.WorkflowEngine.Effects do
   defp emit(event, instance, publisher) do
     ticket = instance["ticket"]["identifier"]
     id = event["attempt"] <> ":" <> event["kind"]
-    topic = "ticket.#{ticket}.workflow.stage.#{event["kind"]}"
+    topic = stage_topic(ticket, event["kind"])
 
     payload =
       Map.merge(event, %{
@@ -87,4 +87,7 @@ defmodule Aiur.WorkflowEngine.Effects do
       result -> {:error, {:workflow_event, result}}
     end
   end
+
+  defp stage_topic(ticket, "entered"), do: "ticket.#{ticket}.workflow.stage.entered"
+  defp stage_topic(ticket, "exited"), do: "ticket.#{ticket}.workflow.stage.exited"
 end

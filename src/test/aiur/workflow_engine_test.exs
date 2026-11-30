@@ -145,6 +145,7 @@ defmodule Aiur.WorkflowEngineTest do
   end
 
   defp claim_over_http(attempt) do
+    Aiur.TestSupport.start_owned_endpoint!()
     config = Endpoint.config(:dashboard_writable, false)
     Phoenix.Config.put(Endpoint, :dashboard_writable, true)
 
