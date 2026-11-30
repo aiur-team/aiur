@@ -41,7 +41,11 @@ function table(): Record<string, Outcome> {
 // Ship the policy table with the release so the BEAM can apply it without
 // a separate JavaScript runtime in the daemon image.
 export function policyJSON(): string {
-  return JSON.stringify({ version: 1, outcomes: table() }, null, 2) + "\n";
+  const creationMatch = [
+    { bodyTerms: 6, bodyRatio: 0.8, files: 0, strength: 2 },
+    { bodyTerms: 0, bodyRatio: 0, files: 1, strength: 1 },
+  ];
+  return JSON.stringify({ version: 1, outcomes: table(), creationMatch }, null, 2) + "\n";
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

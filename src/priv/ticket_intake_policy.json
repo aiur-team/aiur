@@ -55,5 +55,19 @@
     "update/current/unselected/different": "target_not_matched",
     "update/current/selected/missing": "update_existing",
     "update/current/selected/different": "update_existing"
-  }
+  },
+  "creationMatch": [
+    {
+      "bodyTerms": 6,
+      "bodyRatio": 0.8,
+      "files": 0,
+      "strength": 2
+    },
+    {
+      "bodyTerms": 0,
+      "bodyRatio": 0,
+      "files": 1,
+      "strength": 1
+    }
+  ]
 }

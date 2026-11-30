@@ -7,6 +7,9 @@ defmodule Aiur.OverlapReviewer.Matcher do
   @file_pattern ~r"(?<![\w/:.-])(?:[\w.-]+/)+[\w.-]+\.[a-zA-Z][a-zA-Z0-9]{0,9}\b"
   @symbol_pattern ~r"(?<![\w./])(?:[A-Z]\w*\.)+[a-z_]\w*[!?]?(?:/\d+)?|(?<![\w./])[a-z_]\w*[!?]?/\d+\b"
   @empty_evidence %{title_terms: [], files: [], symbols: []}
+  @intake_policy Path.expand("../../../priv/ticket_intake_policy.json", __DIR__)
+  @external_resource Path.relative_to(@intake_policy, File.cwd!(), force: true)
+  @creation_match @intake_policy |> File.read!() |> Jason.decode!() |> Map.fetch!("creationMatch")
 
   @type kind :: :issue | :open_pr | :merged_pr
   @type document :: %{
@@ -138,9 +141,11 @@ defmodule Aiur.OverlapReviewer.Matcher do
 
   defp creation_evidence(_left, _right, evidence), do: {evidence, 0}
 
-  defp creation_strength(_files, [_, _, _, _, _, _ | _], ratio) when ratio >= 0.8, do: 2
-  defp creation_strength([_ | _], _terms, _ratio), do: 1
-  defp creation_strength(_files, _terms, _ratio), do: 0
+  defp creation_strength(files, terms, ratio) do
+    Enum.find_value(@creation_match, 0, fn rule ->
+      if length(files) >= rule["files"] and length(terms) >= rule["bodyTerms"] and ratio >= rule["bodyRatio"], do: rule["strength"]
+    end)
+  end
 
   defp same_work_item?(left, right) do
     left.number == right.number or Enum.any?(left.ticket_numbers, &(&1 in right.ticket_numbers))
