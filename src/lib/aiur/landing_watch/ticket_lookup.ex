@@ -33,12 +33,13 @@ defmodule Aiur.LandingWatch.TicketLookup do
   defp fetch_state(issue, opts) do
     with {:ok, raw, _freshness} <- Client.fetch_issue_raw_conditional(issue, Keyword.put(opts, :revalidate, true)) do
       names = Enum.map(Map.get(raw, "labels", []), &Map.get(&1, "name"))
+      prefix = prefix()
       # Gating states win while label edits add before removing the old state.
       {:ok,
        %{
-         state: if(Instance.skip?(issue, names, :landing_watch), do: "foreign", else: Enum.find(@ticket_states, "other", &("agent:#{&1}" in names))),
-         paused?: "#{prefix()}:paused" in names,
-         held?: "#{prefix()}:parked" in names or Enum.any?(names, &String.starts_with?(&1, "#{prefix()}:executor:"))
+         state: if(Instance.skip?(issue, names, :landing_watch), do: "foreign", else: Enum.find(@ticket_states, "other", &("#{prefix}:#{&1}" in names))),
+         paused?: "#{prefix}:paused" in names,
+         held?: "#{prefix}:parked" in names or Enum.any?(names, &String.starts_with?(&1, "#{prefix}:executor:"))
        }}
     end
   end

@@ -369,9 +369,10 @@ defmodule Aiur.LandingWatch.Journal do
 
   defp retain_current_head_entries(state, retained) do
     holds = Map.get(state, "merge_group_head_holds", %{})
+    recently_written = System.system_time(:second) - 300
 
     state =
-      Map.filter(state, fn {entry_key, _} ->
+      Map.filter(state, fn {entry_key, row} ->
         entry_key in [
           "flakes",
           "flake_tickets",
@@ -385,12 +386,16 @@ defmodule Aiur.LandingWatch.Journal do
           "ci_merges",
           "conflict_update_arms"
         ] or
-          MapSet.member?(retained, entry_key)
+          MapSet.member?(retained, entry_key) or recent_worker_handoff?(row, recently_written)
       end)
 
     state = retain_failure_attempts(state, retained)
     {:ok, state |> retain_head_holds(holds, retained) |> retain_conflict_arms(retained)}
   end
+
+  # A simultaneous PR listing can miss a newly published head.
+  defp recent_worker_handoff?(%{"worker_review_handoff" => %{"written_at" => at}}, cutoff) when is_integer(at), do: at >= cutoff
+  defp recent_worker_handoff?(_row, _cutoff), do: false
 
   defp retain_failure_attempts(state, retained) do
     attempts = Map.get(state, "merge_group_failure_attempts", %{})

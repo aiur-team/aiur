@@ -121,7 +121,7 @@ defmodule Aiur.ControlCall.GateParityTest do
     {:agent, :resume_project, [1]},
     {:handoff, :report, [0, 1]},
     {:handoff, :prepare, [0]},
-    {:pr_merge, :print_watcher_state, [0]},
+    {:pr_merge, :print_watcher_state, [0, 1]},
     {:pr_merge, :publish, [1]}
   ]
 

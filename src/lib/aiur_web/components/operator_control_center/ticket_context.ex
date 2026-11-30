@@ -112,6 +112,7 @@ defmodule AiurWeb.OperatorControlCenter.TicketContext do
     </header>
 
     <div class="ticket-context-body">
+      <p class="ticket-context-status">Review policy {Aiur.ReviewPolicy.describe(Aiur.ReviewPolicy.current(@context.identifier))}</p>
       <div :if={available_capabilities(@capabilities) != []} class="ticket-context-ctas">
         <a
           :for={capability <- available_capabilities(@capabilities)}

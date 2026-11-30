@@ -16,7 +16,7 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
   """
 
   alias Aiur.GitHub.{Access, CIRecovery}
-  alias Aiur.LandingWatch.{Classifier, Journal, TicketLookup}
+  alias Aiur.LandingWatch.{Classifier, Journal, PolicyLanding, TicketLookup}
 
   @caller "landing_watch_conflict_update"
   @auto_merge "mutation($id: ID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id}) { pullRequest { number } } }"
@@ -27,7 +27,7 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
 
   @spec attempt(map(), keyword()) :: result()
   def attempt(observation, opts) do
-    if eligible?(observation), do: attempt_unheld(observation, opts), else: :skip
+    if eligible?(observation) and not PolicyLanding.managed?(observation, opts), do: attempt_unheld(observation, opts), else: :skip
   end
 
   defp attempt_unheld(%{number: number, head: head} = observation, opts) do
@@ -106,12 +106,16 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
   """
   @spec retry_arm(map(), keyword()) :: :ok | {:error, term()}
   def retry_arm(%{number: number, head: head} = observation, opts) when is_integer(number) and is_binary(head) do
-    with {:ok, state} <- Journal.state(opts) do
+    with false <- PolicyLanding.managed?(observation, opts),
+         {:ok, state} <- Journal.state(opts) do
       case get_in(state, ["conflict_update_arms", to_string(number)]) do
         %{"from" => ^head} -> :ok
         %{} = row -> retry_arm_row(observation, row, opts)
         _ -> :ok
       end
+    else
+      true -> :ok
+      {:error, _} = error -> error
     end
   end
 

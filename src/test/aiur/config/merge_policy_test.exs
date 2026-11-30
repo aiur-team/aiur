@@ -12,6 +12,7 @@ defmodule Aiur.Config.MergePolicyTest do
     assert policy.full_ci_paths == []
     assert policy.premerge_checks == []
     assert policy.attribution_scan == false
+    assert policy.review_policy == nil
     assert policy.main_watch.enabled == false
     assert policy.main_watch.workflows == []
     assert policy.main_watch.on_red == "alert"
@@ -28,6 +29,7 @@ defmodule Aiur.Config.MergePolicyTest do
       full_ci_paths: [".github/workflows/**"],
       premerge_checks: ["python3 scripts/check-components.py"],
       attribution_scan: true,
+      review_policy: %{"mode" => "required", "basis" => "creative"},
       main_watch: %{enabled: true, workflows: ["ci"], on_red: "dispatch_fixer", fixer_label: "hotfix", canary_minutes: 0, red_fallback_minutes: 60}
     }
 
@@ -109,6 +111,25 @@ defmodule Aiur.Config.MergePolicyTest do
     for value <- [-1, 1.5, "60", true] do
       assert error(%{main_watch: %{red_fallback_minutes: value}}) =~ "merge_policy.main_watch.red_fallback_minutes must be a non-negative integer"
     end
+  end
+
+  test "ticket policy overrides the repository in either direction and reports its source" do
+    for {default, override} <- [{"required", "off"}, {"off", "required"}] do
+      override_setting = %{"mode" => override, "basis" => "ticket choice"}
+      override_setting = if override == "off", do: Map.put(override_setting, "pull_request", 57), else: override_setting
+      review = %{"mode" => default, "basis" => "repository choice", "tickets" => %{"42" => override_setting}}
+      assert {:ok, settings} = Schema.parse(%{merge_policy: %{review_policy: review}})
+
+      assert Aiur.ReviewPolicy.effective(settings.merge_policy, "8") == %{mode: default, source: "repository", basis: "repository choice"}
+      assert Aiur.ReviewPolicy.ticket_overrides(settings.merge_policy) == [{"42", %{mode: override, source: "ticket #42", basis: "ticket choice"}}]
+      assert Aiur.ReviewPolicy.for_pull_request(settings.merge_policy, "42", [], 57).mode == override
+      assert Aiur.ReviewPolicy.for_pull_request(settings.merge_policy, "42", [], 58).mode == "required"
+    end
+  end
+
+  test "an invalid override cannot leave the repository default in effect" do
+    review = %{"mode" => "off", "basis" => "engineering", "tickets" => %{"42" => %{"mode" => "require", "basis" => "creative"}}}
+    assert error(%{review_policy: review}) =~ "merge_policy.review_policy"
   end
 
   defp error(policy) do

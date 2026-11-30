@@ -2,6 +2,7 @@ defmodule Aiur.AgentRunner.ToolExecutor.TicketStateSetter do
   @moduledoc false
 
   alias Aiur.AgentRunner.{CiWaitTransition, OverrideHandoff, ReworkHandoffGuard, TurnAlerts}
+  alias Aiur.Orchestrator.TicketTransition
 
   @spec write(
           Aiur.Issue.t(),
@@ -35,7 +36,10 @@ defmodule Aiur.AgentRunner.ToolExecutor.TicketStateSetter do
     recorder = Keyword.get(opts, :override_handoff_recorder, &OverrideHandoff.record/6)
 
     fn id, target ->
-      receipt = fn pr -> recorder.(identifier, target, pr, workspace, worker_host, opts) end
+      receipt = fn pr ->
+        recorder.(identifier, target, pr, workspace, worker_host, opts)
+        |> record_worker_review(identifier, pr, workspace, worker_host, opts)
+      end
 
       coordination
       |> Map.merge(%{worker_handoff_receipt: receipt, handoff_workspace: workspace, outside_blocker: Keyword.get(opts, :outside_blocker)})
@@ -43,6 +47,11 @@ defmodule Aiur.AgentRunner.ToolExecutor.TicketStateSetter do
       |> tap(&alert_draft_handoff(&1, identifier, workspace, worker_host))
     end
   end
+
+  defp record_worker_review(:ok, identifier, pr, workspace, worker_host, opts),
+    do: TicketTransition.record_worker_review(identifier, pr, workspace, worker_host, opts)
+
+  defp record_worker_review(error, _identifier, _pr, _workspace, _worker_host, _opts), do: error
 
   defp alert_draft_handoff({:ok, %{draft_pull_request: number, outside_blocker: reason}}, identifier, workspace, worker_host),
     do: TurnAlerts.emit_draft_handoff_alert(identifier, number, reason, workspace, worker_host)

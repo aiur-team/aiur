@@ -11,9 +11,13 @@ defmodule Aiur.Orchestrator.TicketTransition do
 
   require Logger
   alias Aiur.GitHub.{Config, Labels}
-  alias Aiur.LandingWatch.Journal
+  alias Aiur.LandingWatch.{Journal, WorkerHandoff}
   alias Aiur.Orchestrator.{AgentTeardown, CiLifecycle, Effect, HumanReview, PauseResume, RetryEngine, State}
   alias Aiur.Tracker
+
+  @doc false
+  @spec record_worker_review(String.t(), term(), Path.t() | nil, String.t() | nil, keyword()) :: :ok | {:error, term()}
+  defdelegate record_worker_review(identifier, pr, workspace, host, opts), to: WorkerHandoff, as: :record
 
   @doc "Apply requests in order, before the caller reads transition output."
   @spec apply_effects(State.t(), [Effect.t()]) :: State.t()

@@ -11,12 +11,26 @@ defmodule Aiur.PrMerge.Rules do
          {:ok, protection} when is_map(protection) <- protection(api, repo, base),
          {:ok, legacy} <- legacy_checks(protection["required_status_checks"]) do
       required = for %{"type" => "required_status_checks", "parameters" => %{"required_status_checks" => checks}} <- rules, check <- checks, do: check_name(check)
-      {:ok, %{required: Enum.uniq(required ++ legacy), merge_queue: Enum.any?(rules, &(&1["type"] == "merge_queue"))}}
+
+      {:ok,
+       %{
+         required: Enum.uniq(required ++ legacy),
+         merge_queue: Enum.any?(rules, &(&1["type"] == "merge_queue")),
+         native_review_required: native_review_required?(rules, protection)
+       }}
     else
       {:error, _reason} = error -> error
       _ -> {:error, "invalid branch rules observation"}
     end
   end
+
+  defp native_review_required?(rules, protection) do
+    enforced_review?(protection["required_pull_request_reviews"], "dismiss_stale_reviews") or
+      Enum.any?(rules, fn rule -> rule["type"] == "pull_request" and enforced_review?(rule["parameters"], "dismiss_stale_reviews_on_push") end)
+  end
+
+  defp enforced_review?(%{"required_approving_review_count" => count} = rule, stale_key) when is_integer(count) and count > 0, do: rule[stale_key] == true
+  defp enforced_review?(_, _), do: false
 
   defp valid_rule?(%{"type" => "required_status_checks", "parameters" => %{"required_status_checks" => checks}}) when is_list(checks),
     do: Enum.all?(checks, &valid_check?/1)
