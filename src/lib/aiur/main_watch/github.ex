@@ -57,8 +57,16 @@ defmodule Aiur.MainWatch.GitHub do
 
   @spec actions_write?(keyword()) :: boolean()
   def actions_write?(opts \\ []) do
-    with true <- Access.app_configured?(),
-         {:ok, key} <- Access.app_private_key(),
+    if Access.app_configured?() do
+      app_actions_write?(opts)
+    else
+      # For a PAT, only an eligible rerun can confirm Actions write access.
+      match?({:ok, _}, Access.require_token(opts))
+    end
+  end
+
+  defp app_actions_write?(opts) do
+    with {:ok, key} <- Access.app_private_key(),
          jwt = Access.app_jwt(key, Access.app_id()),
          url = "#{Access.base_url()}/app/installations/#{Access.installation_id()}",
          request = %{
@@ -88,7 +96,7 @@ defmodule Aiur.MainWatch.GitHub do
 
       case request_fun(opts).(request) do
         {:ok, %{status: 201}} -> :ok
-        {:ok, response} -> {:error, Access.github_status_error(response)}
+        {:ok, response} -> rerun_error(response)
         {:error, reason} -> {:error, Access.classify_error({:error, reason})}
       end
     end
@@ -106,13 +114,21 @@ defmodule Aiur.MainWatch.GitHub do
 
       case request_fun(opts).(request) do
         {:ok, %{status: status}} when status in [201, 202] -> :ok
-        {:ok, response} -> {:error, Access.github_status_error(response)}
+        {:ok, response} -> rerun_error(response)
         {:error, reason} -> {:error, Access.classify_error({:error, reason})}
       end
     end
   end
 
   def rerun_failed_jobs(_, _), do: {:error, :invalid_actions_run_id}
+
+  defp rerun_error(response) do
+    reason = Access.github_status_error(response)
+
+    if match?({:github, :http, %{status: 403}}, reason) and not Access.app_configured?(),
+      do: {:error, :actions_write_unavailable},
+      else: {:error, reason}
+  end
 
   @spec changed_paths(String.t(), keyword()) :: {:ok, [String.t()]} | {:error, term()}
   def changed_paths(sha, opts) when is_binary(sha) and sha != "" do
