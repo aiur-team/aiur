@@ -152,7 +152,7 @@ targets_release_deliberately() {
   case "${1:-}" in
     build | restart) return 0 ;;
     voice | doctor | agents | alerts | status | set | pause | resume | stop | message | listen-mode | cleanup-stale | reset-budget | pre-pr) return 1 ;;
-    watch | init | findings | __identity) return 1 ;;
+    watch | listen | init | findings | __identity) return 1 ;;
     help | -h | -help | --h | --help | --version | --todo | --only) return 1 ;;
     ask | asks | usage | command | commands | units | build-orders | history | epic | feature | ticket | queue | analytics | github-cost | github-usage | experiments | capabilities) return 1 ;;
     executor-* | operator-relay-answer) return 1 ;;
@@ -418,7 +418,9 @@ pure_control_command() {
   local cmd="${1:-}"
 
   case "$cmd" in
-    executor-attach | executor-detach | executor-session) return 0 ;;
+    executor-ack | executor-answer | executor-claim-decision | executor-release-decision | executor-escalate | executor-reclassify | executor-moot) return 0 ;;
+    executor-wait | executor-sweep | executor-fast-forward | executor-emit | executor-subscribe | executor-unsubscribe | executor-subscriptions) return 0 ;;
+    executor-roster | executor-session | executor-attach | executor-detach | executor-claim | executor-release | executor-revoke | executor-listen | listen) return 0 ;;
     voice | doctor | agents | alerts | status | set | pause | resume | stop | message | listen-mode | cleanup-stale | reset-budget | command | github-cost | github-usage | experiments | capabilities | epic | feature | ticket | pre-pr) return 0 ;;
     *) return 1 ;;
   esac
