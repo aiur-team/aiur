@@ -1,7 +1,7 @@
 defmodule Aiur.GitHub.TicketIntake do
   @moduledoc "Checks a ticket proposal against overlap findings before the host writes to GitHub."
 
-  alias Aiur.GitHub.TicketIntakeRequest
+  alias Aiur.GitHub.{IssueCreation, TicketIntakeRequest, TicketIntakeUpdate}
 
   @policy_path Path.expand("../../../priv/ticket_intake_policy.json", __DIR__)
   @external_resource Path.relative_to(@policy_path, File.cwd!(), force: true)
@@ -87,14 +87,14 @@ defmodule Aiur.GitHub.TicketIntake do
   defp apply_outcome("create_with_reason", proposal, _target, reason, _review, opts), do: create(proposal, reason, opts)
 
   defp apply_outcome("update_existing", proposal, target, _reason, _review, opts) do
-    update = Keyword.fetch!(opts, :update)
+    update = Keyword.get(opts, :update, &TicketIntakeUpdate.update(&1, &2, opts))
     update.(target, proposal)
   end
 
   defp apply_outcome(refusal, _proposal, _target, _reason, review, _opts), do: {:error, {:intake_refused, refusal, review}}
 
   defp create(proposal, reason, opts) do
-    create = Keyword.fetch!(opts, :create)
+    create = Keyword.get(opts, :create, &IssueCreation.post_reviewed(&1, &2, opts))
     create.(proposal, reason)
   end
 end

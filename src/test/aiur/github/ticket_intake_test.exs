@@ -69,6 +69,20 @@ defmodule Aiur.GitHub.TicketIntakeTest do
     assert {:error, {:lookup_unavailable, :snapshot_unavailable}} = TicketIntake.run(:create, @proposal, opts)
   end
 
+  test "the reviewed explanation is persisted with the new GitHub issue" do
+    request = fn %{method: :post, url: url, body: body} ->
+      assert url == "https://api.github.com/repos/team/core/issues"
+      assert body["labels"] == @proposal.labels
+      assert body["body"] == @proposal.body <> "\n\n## Creation review\n\nLinux stalls before the retry stage"
+      {:ok, %{status: 201, body: %{"number" => 95, "html_url" => "https://github.com/team/core/issues/95"}}}
+    end
+
+    opts = opts([@cross_repo]) |> Keyword.delete(:create) |> Keyword.merge(token: "fixture-token", request_fun: request)
+    assert {:ok, %{receipt: receipt}} = TicketIntake.run(:find, @proposal, opts)
+    opts = Keyword.merge(opts, receipt: receipt, reason: "Linux stalls before the retry stage")
+    assert {:ok, %{"number" => 95}} = TicketIntake.run(:create, @proposal, opts)
+  end
+
   defp opts(matches) do
     [
       signing_key: "ticket-intake-fixture-key",

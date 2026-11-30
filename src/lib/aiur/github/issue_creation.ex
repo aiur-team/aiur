@@ -1,6 +1,6 @@
 defmodule Aiur.GitHub.IssueCreation do
   @moduledoc false
-  alias Aiur.GitHub.{Access, WriteThrough}
+  alias Aiur.GitHub.{Access, TicketIntake, WriteThrough}
 
   @spec create(map(), keyword()) :: {:ok, map()} | {:error, term()}
   def create(%{title: title, body: body, labels: labels}, opts) when is_binary(title) and is_binary(body) and is_list(labels) do
@@ -13,6 +13,23 @@ defmodule Aiur.GitHub.IssueCreation do
   end
 
   def create(_attrs, _opts), do: {:error, :invalid_issue}
+
+  @doc false
+  @spec post_reviewed(TicketIntake.proposal(), String.t(), keyword()) :: {:ok, map()} | {:error, term()}
+  def post_reviewed(proposal, reason, opts) do
+    [owner, repo] = String.split(proposal.repository, "/", parts: 2)
+
+    with {:ok, token} <- Access.require_token(opts) do
+      attrs = %{
+        "title" => proposal.title,
+        "body" => proposal.body <> "\n\n## Creation review\n\n" <> reason,
+        "labels" => proposal.labels
+      }
+
+      opts = Keyword.put_new(opts, :caller, "ticket_intake_create")
+      {owner, repo} |> post(token, attrs, opts) |> finish()
+    end
+  end
 
   @spec post({String.t(), String.t()}, String.t(), map(), keyword()) :: {:ok, map()} | {:error, term()}
   def post({owner, repo}, token, body, opts) do
