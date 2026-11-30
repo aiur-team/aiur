@@ -293,6 +293,9 @@ defmodule Aiur.Events.GithubWebhook.Normalizer do
   # by the delivery tail, not here, so this module stays pure.
   # ---------------------------------------------------------------------------
 
+  defp normalize_event("issues", %{"action" => "edited", "changes" => %{"body" => _}} = payload, repo),
+    do: Triples.issue_body_edit(payload, repo)
+
   defp normalize_event("issues", payload, _repo) when is_map(payload) do
     action = Map.get(payload, "action")
     issue = Map.get(payload, "issue")

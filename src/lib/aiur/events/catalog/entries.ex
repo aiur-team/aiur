@@ -67,7 +67,7 @@ defmodule Aiur.Events.Catalog.Entries do
   @merge_group_requeue %Entry{pattern: "ticket.*.ci.merge_group.requeued", class: :live, export?: true, refs: [:ticket, :pr_number, :run_id], owner: "orchestration"}
 
   # aiur/events/github_comments_poller/publish.ex; aiur/events/github_webhook/triples.ex
-  @comments (for suffix <- ~w(issue.commented pr.review_comment) do
+  @comments (for suffix <- ~w(issue.commented issue.body_edited pr.review_comment) do
                %Entry{pattern: "ticket.*.#{suffix}", class: :live, export?: true, refs: [:ticket, :pr_number], attrs: [author_trusted?: :boolean], owner: "github-listeners"}
              end)
 

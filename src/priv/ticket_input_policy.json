@@ -1,0 +1,7 @@
+{
+  "todo": "queue",
+  "in-progress": "queue",
+  "rework": "queue",
+  "ci-wait": "rework",
+  "human-review": "rework"
+}

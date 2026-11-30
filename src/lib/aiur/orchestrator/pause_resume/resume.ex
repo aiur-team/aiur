@@ -238,14 +238,32 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
         {{:ok, :reactivated}, dispatched_state}
 
       _ ->
-        # `select_worker_host/2`, the thrash breaker, or Task.Supervisor can
-        # decline a dispatch after the entry is optimistically made `:working`.
-        # Restore the parked entry so the tracker still shows it as needing a
-        # wake and the comment path can emit its durable Executor alert.
-        reason = reactivation_failure_reason(dispatched_state, issue, worker_host)
-        restored_state = %{dispatched_state | running: Map.put(dispatched_state.running, issue_id, running_entry)}
-        {{:error, {:dispatch_failed, reason}}, TrackedSet.refresh(restored_state)}
+        finish_pending_reactivation(dispatched_state, running_entry, issue, worker_host)
     end
+  end
+
+  defp finish_pending_reactivation(state, running_entry, issue, worker_host) do
+    claim = {:rework_claim, issue.id}
+
+    if TrackerTasks.running?(state, claim) do
+      pending_entry = Map.get(state.running, issue.id)
+
+      next =
+        TrackerTasks.retain_completion(state, claim, fn current, _result ->
+          if TrackerTasks.same_runner?(Map.get(current.running, issue.id), pending_entry),
+            do: restore_parked_entry(current, running_entry, issue.id),
+            else: current
+        end)
+
+      {{:ok, :reactivated}, next}
+    else
+      reason = reactivation_failure_reason(state, issue, worker_host)
+      {{:error, {:dispatch_failed, reason}}, restore_parked_entry(state, running_entry, issue.id)}
+    end
+  end
+
+  defp restore_parked_entry(state, entry, issue_id) do
+    %{state | running: Map.put(state.running, issue_id, entry)} |> TrackedSet.refresh()
   end
 
   defp reactivation_failure_reason(state, issue, worker_host) do

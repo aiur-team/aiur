@@ -94,6 +94,15 @@ defmodule Aiur.GitHub.EventSourcePolicy do
   defp authoritative_merge_topic?(topic), do: String.ends_with?(topic, ".pr.merged")
 
   @impl true
+  def self_authored?(_topic, actor, %{ticket_input: _} = payload) when is_binary(actor) do
+    login = String.downcase(actor)
+    agent_login = GitHubConfig.bot_account()
+    separate_agent? = not GitHubConfig.single_account?() and is_binary(agent_login) and login == String.downcase(agent_login)
+
+    String.ends_with?(login, "[bot]") or separate_agent? or aiur_authored_flag(payload) == true or
+      (bot_self_loop?(actor) and ours_by_provenance?(payload))
+  end
+
   def self_authored?(topic, actor, payload),
     do:
       bot_self_loop?(actor) and not authoritative_merge_topic?(topic) and

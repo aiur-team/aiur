@@ -26,6 +26,14 @@ If the delivery cannot be resolved to a thread, it is keyed on its own comment i
 If the record is unavailable or unreadable, Aiur behaves as though it were absent: it publishes, and the existing one-hour replay window catches short-range duplicates. A duplicate wake is recoverable; a dropped comment is not.
 
 
+## Ticket discussion and description updates
+
+Aiur queues trusted issue comments and description edits for the worker's next safe checkpoint. A description edit comes from the `issues.edited` webhook when the body changes. Comment polling also picks up comments that miss the webhook.
+
+New input on a ticket waiting for CI or human review can move the ticket to rework when it has an open PR. Operator holds, blocking Commands, and approved PRs in the merge queue keep the input queued. Agent and bot echoes do not wake workers.
+
+In single-account mode, remove the trailing Aiur authorship marker when editing a description previously written by an agent through `gh issue edit`.
+
 ## One record for one resource
 
 The record is not only a set of marks. Aiur keeps the resource GitHub returned — the comment, the issue, the pull request — addressed by what it is: type, owner, repository, id.
