@@ -474,12 +474,12 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
 
   defp maybe_resolve_dispatch_decline(%State{} = state, %Issue{} = issue) do
     case Map.get(state.dispatch_declines, issue.id) do
-      reason when reason in [:claimed_without_runtime, :tracker_revalidation_failed, :rework_claim_failed, :dependency_hydration_failed] ->
+      reason when reason in [:claimed_without_runtime, :tracker_revalidation_failed, :dependency_hydration_failed] or elem(reason, 0) == :rework_claim_failed ->
         Signal.agent_alert(
           dispatch_decline_topic(issue, true) <> ".resolved",
           "Dispatch decline cleared for #{issue.identifier}.",
           issue: issue.identifier,
-          reason: "Ticket #{issue.identifier} is no longer blocked by #{reason}.",
+          reason: "Ticket #{issue.identifier} is no longer blocked by #{inspect(reason)}.",
           needs_attention: false,
           severity: "info",
           event_source: :system

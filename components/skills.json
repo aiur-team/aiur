@@ -22,7 +22,7 @@
   },
   "prior": [],
   "dependency_kind": "required",
-  "summary": "Explains Aiur and guides first-time setup, ticket work, and run operation.",
+  "summary": "Provides operating instructions for agents working tickets and Executors running Aiur.",
   "status": "core",
   "install": {
     "type": "included"

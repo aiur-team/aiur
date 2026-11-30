@@ -68,7 +68,7 @@ status, installation and documentation for these components.
 - [Build history commands](https://aiur.team/docs/reference/build-history-commands)
 - [Gateway permissions](https://aiur.team/docs/reference/cli-gateways)
 
-The CLI also groups subcommands under `command`, `commands`, `config`,
+The CLI also groups subcommands under `capacity`, `command`, `commands`, `config`,
 `epic`, `experiments`, `feature`, `gateway`, `history`, `lane`, `ownership`,
 `pr`, `queue`, `set`, `skills`, `ticket`, `token`, and `voice`.
 

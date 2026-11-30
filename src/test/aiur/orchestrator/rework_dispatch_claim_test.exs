@@ -55,7 +55,7 @@ defmodule Aiur.Orchestrator.ReworkDispatchClaimTest do
         runner: fn _dispatched, _recipient, _opts -> send(parent, :runner_started) end
       )
 
-    assert state.dispatch_declines[candidate.id] == :rework_claim_failed
+    assert state.dispatch_declines[candidate.id] == {:rework_claim_failed, {:stale_issue_state, "rework", "todo"}}
 
     assert_receive {:ticket_transition, [:aiur, :ticket_transition], %{},
                     %{issue_id: "rework-write-failure", expected: "rework", to: "in-progress", writer: :dispatcher, outcome: {:error, {:stale_issue_state, "rework", "todo"}}}},
@@ -382,7 +382,7 @@ defmodule Aiur.Orchestrator.ReworkDispatchClaimTest do
         runner: fn _dispatched, _recipient, _opts -> flunk("refused claim must not start a worker") end
       )
 
-    assert state.dispatch_declines[issue.id] == :rework_claim_failed
+    assert state.dispatch_declines[issue.id] == {:rework_claim_failed, {:github, :auth, %{status: 401}}}
     refute MapSet.member?(state.claimed, issue.id)
     assert {:ok, [%Issue{state: "rework"}]} = Tracker.fetch_issue_states_by_ids([issue.id])
   end
