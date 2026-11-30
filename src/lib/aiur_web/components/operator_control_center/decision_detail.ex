@@ -36,7 +36,7 @@ defmodule AiurWeb.OperatorControlCenter.DecisionDetail do
     <div id={"decision-detail-#{@decision.decision_id}"} class="decision-detail" tabindex="-1">
       <header class="decision-meta-row">
         <span class="requester-line">{DecisionPresenter.requester_label(@decision)}</span>
-        <span :if={DecisionPresenter.executor?(@decision)} class="chip accent requester-badge">From Executor</span>
+        <span :if={DecisionPresenter.executor?(@decision)} class="aiur-chip aiur-chip--accent requester-badge">From Executor</span>
       </header>
       <p :if={@conversation_link}>
         <.link navigate={@conversation_link.href}>Open in conversation{if @conversation_link.precision == "observed", do: " (approximate)"}</.link>
@@ -84,7 +84,7 @@ defmodule AiurWeb.OperatorControlCenter.DecisionDetail do
                   <span class="option-key mono">{option.id}</span>
                   <strong>{option.label}</strong>
                   <span :if={present?(option.risk)} class={["risk-tag", risk_class(option.risk)]}>{String.upcase(option.risk)} risk</span>
-                  <span :if={recommended?(@decision, option)} class="chip super">Recommended</span>
+                  <span :if={recommended?(@decision, option)} class="aiur-chip aiur-chip--super">Recommended</span>
                 </header>
                 <p :if={present?(option.description)}>{option.description}</p>
                 <CommandMedia.command_media
@@ -127,11 +127,11 @@ defmodule AiurWeb.OperatorControlCenter.DecisionDetail do
                   <.result_chip label="dispatch" result={Map.get(entry, :dispatch_result)} />
                   <.result_chip label="ack" result={Map.get(entry, :acknowledgement_result)} />
                   <.result_chip label="revision" result={Map.get(entry, :revision_result)} />
-                  <span :if={Map.get(entry, :revised?)} class="chip super">Revised</span>
-                  <span :if={Map.get(entry, :follow_up_required) and not Map.get(entry, :follow_up_handled, false)} class="chip blocking">
+                  <span :if={Map.get(entry, :revised?)} class="aiur-chip aiur-chip--super">Revised</span>
+                  <span :if={Map.get(entry, :follow_up_required) and not Map.get(entry, :follow_up_handled, false)} class="aiur-chip aiur-chip--blocking">
                     Follow-up required
                   </span>
-                  <span :if={Map.get(entry, :follow_up_handled)} class="chip good">Follow-up handled</span>
+                  <span :if={Map.get(entry, :follow_up_handled)} class="aiur-chip aiur-chip--good">Follow-up handled</span>
                 </div>
               </li>
             </ol>
@@ -154,7 +154,7 @@ defmodule AiurWeb.OperatorControlCenter.DecisionDetail do
 
   defp result_chip(assigns) do
     ~H"""
-    <span :if={@result} class={["chip", result_tone(@result)]}>{@label}: {humanize(@result)}</span>
+    <span :if={@result} class={["aiur-chip", "aiur-chip--" <> result_tone(@result)]}>{@label}: {humanize(@result)}</span>
     """
   end
 

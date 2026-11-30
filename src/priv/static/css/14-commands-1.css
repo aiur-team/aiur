@@ -12,7 +12,7 @@
   white-space: nowrap;
 }
 
-.cmd-status-badge .chip-dot {
+.cmd-status-badge .aiur-chip__dot {
   width: 0.45rem;
   height: 0.45rem;
   border-radius: 999px;
@@ -38,22 +38,7 @@
   background: var(--pill-bg);
 }
 
-.chip.cmd-blocking.blocking {
-  color: var(--blocking-ink);
-  border-color: var(--blocking-line);
-}
-
-.chip.cmd-agent {
-  color: var(--muted);
-  border-color: var(--line);
-  background: var(--pill-bg);
-}
-
-.chip.faint {
-  color: var(--faint);
-}
-
-.chip,
+/* Status chips are aiur-style's `.aiur-chip` (aiur-style/css/chip.css); the risk tag keeps the same pill. */
 .risk-tag {
   display: inline-flex;
   align-items: center;
@@ -67,43 +52,6 @@
   font-weight: 600;
   letter-spacing: 0.01em;
   white-space: nowrap;
-}
-
-.chip-dot {
-  width: 0.42rem;
-  height: 0.42rem;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.chip.blocking {
-  border-color: var(--blocking-line);
-  background: var(--blocking-soft);
-  color: var(--blocking-ink);
-}
-
-.chip.attention {
-  border-color: var(--attention-line);
-  background: var(--attention-soft);
-  color: var(--attention-ink);
-}
-
-.chip.good {
-  border-color: var(--good-line);
-  background: var(--good-soft);
-  color: color-mix(in srgb, var(--good-ink) 80%, var(--fg));
-}
-
-.chip.accent {
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
-
-.chip.super {
-  border-color: var(--super-line);
-  background: var(--super-soft);
-  color: var(--super-ink);
 }
 
 .actor-tag {

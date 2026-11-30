@@ -150,7 +150,7 @@ defmodule AiurWeb.OperatorControlCenter.History do
       <td class="history-decision" data-sort-value={decision_choice(@decision) || ""}>{decision_choice(@decision) || "—"}</td>
       <td class="history-result-cell" data-sort-value={timestamp_sort_value(@decision.created_at)}>
         <div class="history-result">
-          <span class={["chip", tone(@decision)]}>{decision_status(@decision)}</span>
+          <span class={["aiur-chip", "aiur-chip--" <> tone(@decision)]}>{decision_status(@decision)}</span>
           <span :if={answer_actor_label(@decision)} class={answer_actor_class(@decision)}>{answer_actor_label(@decision)}</span>
         </div>
         <div class="history-when mono">
@@ -298,9 +298,9 @@ defmodule AiurWeb.OperatorControlCenter.History do
 
   defp answer_actor_class(%{answer: answer}) do
     case map_value(Map.get(answer, :actor), :kind) do
-      kind when kind in [:operator, "operator", :operator_relayed, "operator_relayed"] -> "chip accent"
-      kind when kind in [:executor, "executor"] -> "chip good"
-      _kind -> "chip super"
+      kind when kind in [:operator, "operator", :operator_relayed, "operator_relayed"] -> "aiur-chip aiur-chip--accent"
+      kind when kind in [:executor, "executor"] -> "aiur-chip aiur-chip--good"
+      _kind -> "aiur-chip aiur-chip--super"
     end
   end
 

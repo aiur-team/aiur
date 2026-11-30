@@ -110,6 +110,10 @@ defmodule Aiur.Extensions.DashboardAssetsTest do
     assert shell_css =~ "html.nav-collapsed .aiur-shell--dashboard .aiur-shell__label"
     # The collapsed rail retains its drag handle and route icons in the package.
     assert shell_css =~ "html.nav-collapsed .aiur-shell--dashboard .aiur-shell__sidebar"
+    # Status chips come from the shared library; the dashboard keeps no copy of them.
+    assert html =~ "/aiur-style/css/chip.css"
+    assert response(get(build_conn(), "/aiur-style/css/chip.css"), 200) =~ ".aiur-chip--blocking"
+    refute dashboard_css =~ ~r/\.chip[\s,.{]/
     assert dashboard_css =~ ".live-button[data-live=\"false\"]"
     assert Plug.Conn.get_resp_header(dashboard_css_conn, "cache-control") == ["private, max-age=0, must-revalidate"]
 

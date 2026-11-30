@@ -15,8 +15,8 @@ defmodule AiurWeb.OperatorControlCenter.RecentOutcomes do
       <div class="recent-subtitle-row">
         <p class="recent-subtitle" id="recent-outcomes-title">Recent repository merges</p>
         <div class="recent-subtitle-actions">
-          <span :if={partial?(@reconciliation)} class="chip attention">Partial reconciliation</span>
-          <span :if={page_cap(@reconciliation)} class="chip">{page_cap(@reconciliation)}</span>
+          <span :if={partial?(@reconciliation)} class="aiur-chip aiur-chip--attention">Partial reconciliation</span>
+          <span :if={page_cap(@reconciliation)} class="aiur-chip">{page_cap(@reconciliation)}</span>
           <a :if={analytics_path(@analytics)} class="link-pill" href={analytics_path(@analytics)}>
             Open analytics report
           </a>
@@ -36,18 +36,18 @@ defmodule AiurWeb.OperatorControlCenter.RecentOutcomes do
           <span class="severity-rail"></span>
           <header>
             <span class="pull-request-number mono">PR #{outcome.number}</span>
-            <span class="chip good"><span class="chip-dot"></span>Merged</span>
-            <span :if={outcome.ticket_id} class="chip">{outcome.ticket_id}</span>
-            <span :if={is_nil(outcome.ticket_id)} class="chip">No ticket attribution</span>
+            <span class="aiur-chip aiur-chip--good"><span class="aiur-chip__dot"></span>Merged</span>
+            <span :if={outcome.ticket_id} class="aiur-chip">{outcome.ticket_id}</span>
+            <span :if={is_nil(outcome.ticket_id)} class="aiur-chip">No ticket attribution</span>
           </header>
           <h3>{outcome.title || "Untitled pull request"}</h3>
           <p :if={outcome.summary}>{outcome.summary}</p>
           <footer>
             <span :if={outcome.merged_by} class="actor-tag"><span class="actor-glyph human">GH</span>{outcome.merged_by}</span>
             <span class="timeline-time mono">{format_datetime(outcome.merged_at)}</span>
-            <span :if={outcome.live_observed?} class="chip accent">Observed live</span>
-            <span :if={observer_run(outcome)} class="chip">Observer run {observer_run(outcome)}</span>
-            <span :if={outcome.backfilled?} class="chip">Backfilled</span>
+            <span :if={outcome.live_observed?} class="aiur-chip aiur-chip--accent">Observed live</span>
+            <span :if={observer_run(outcome)} class="aiur-chip">Observer run {observer_run(outcome)}</span>
+            <span :if={outcome.backfilled?} class="aiur-chip">Backfilled</span>
             <a :if={trusted_url(outcome.url)} class="link-pill" href={trusted_url(outcome.url)} target="_blank" rel="noopener noreferrer">View PR ↗</a>
           </footer>
         </article>

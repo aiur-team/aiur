@@ -13,7 +13,7 @@ defmodule AiurWeb.OperatorControlCenter.DecisionOverrides do
       <h4>Overrides</h4>
       <ol class="decision-timeline override-timeline">
         <li :for={row <- @rows}>
-          <span class="chip attention">{row.label}</span>
+          <span class="aiur-chip aiur-chip--attention">{row.label}</span>
           <time datetime={row.at}>{row.at || "Time unknown"}</time>
           <span>{row.actor}</span>
           <span :for={link <- row.links} class="override-link"><a href={link.href}>{link.label}</a></span>
@@ -30,7 +30,7 @@ defmodule AiurWeb.OperatorControlCenter.DecisionOverrides do
     assigns = assign(assigns, :pending, Aiur.Commands.pending_override_status(assigns.decision))
 
     ~H"""
-    <span :if={@pending} class="chip attention override-badge">Override · {@pending.label}</span>
+    <span :if={@pending} class="aiur-chip aiur-chip--attention override-badge">Override · {@pending.label}</span>
     """
   end
 end

@@ -20,7 +20,7 @@
   },
   "prior": [],
   "dependency_kind": "optional",
-  "summary": "Provides shared styles, accessible command tabs and clipboard controls for Aiur sites and clients.",
+  "summary": "Provides shared tokens, the app shell, and app components (chips, cards, tables, meters, timelines, chat, forms, dialogs, toasts) for Aiur sites and clients.",
   "status": "optional",
   "install": {
     "type": "included"

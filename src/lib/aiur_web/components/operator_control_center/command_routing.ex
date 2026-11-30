@@ -14,7 +14,7 @@ defmodule AiurWeb.OperatorControlCenter.CommandRouting do
       |> assign(:visible_at, Map.get(assigns.decision, :human_visible_at))
 
     ~H"""
-    <span class="chip command-route" data-route-state={@decision[:route_state] || "unknown"}>{@label}</span>
+    <span class="aiur-chip command-route" data-route-state={@decision[:route_state] || "unknown"}>{@label}</span>
     <span :if={@visible_at && Aiur.Commands.needs_you?(@decision)} class="decision-age mono">
       needs you since {age(@visible_at, @now)}
     </span>

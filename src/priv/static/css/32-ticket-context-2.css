@@ -204,7 +204,7 @@
   margin: 0;
 }
 
-.build-order-context-relationships .chip {
+.build-order-context-relationships .aiur-chip {
   color: var(--fg);
 }
 

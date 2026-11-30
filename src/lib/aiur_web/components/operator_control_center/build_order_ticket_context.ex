@@ -128,7 +128,7 @@ defmodule AiurWeb.OperatorControlCenter.BuildOrderTicketContext do
                 {row.label}<span aria-hidden="true"> ↗</span>
               </a>
               <strong :if={!row.selectable? and !is_binary(row.outbound_url)}>{row.label}</strong>
-              <span class="chip">{state_label(row.edge.state)}</span>
+              <span class="aiur-chip">{state_label(row.edge.state)}</span>
             </header>
             <dl>
               <div><dt>Direction</dt><dd>{direction_label(@direction)}</dd></div>

@@ -111,7 +111,7 @@ defmodule AiurWeb.OperatorControlCenter.DecisionAction do
               <strong>{option.label}</strong>
               <small :if={present?(option.description)}>{option.description}</small>
             </span>
-            <span :if={recommended?(@decision, option)} class="chip super">Recommended</span>
+            <span :if={recommended?(@decision, option)} class="aiur-chip aiur-chip--super">Recommended</span>
           </label>
 
           <label class={["decision-choice", "custom", @choice == "custom" && "selected"]}>

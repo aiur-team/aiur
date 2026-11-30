@@ -1,0 +1,10 @@
+@layer aiur.components {
+  .aiur-table-wrap { max-width: 100%; overflow-x: auto; border: 1px solid var(--aiur-color-line); border-radius: var(--aiur-radius-lg); background: var(--aiur-color-surface); }
+  .aiur-table { width: 100%; border-collapse: collapse; font-size: .85rem; color: var(--aiur-color-fg); }
+  .aiur-table caption { padding: var(--aiur-space-3); color: var(--aiur-color-muted); text-align: left; }
+  .aiur-table :where(th, td) { padding: .55rem .75rem; border-bottom: 1px solid var(--aiur-color-hairline); text-align: left; vertical-align: top; }
+  .aiur-table th { color: var(--aiur-color-muted); font: 700 .68rem/1.2 var(--aiur-font-mono); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+  .aiur-table tbody tr:last-child > * { border-bottom: 0; }
+  .aiur-table tbody tr:hover { background: var(--aiur-color-surface-2); }
+  .aiur-table .aiur-table__num { font-family: var(--aiur-font-mono); font-variant-numeric: tabular-nums; text-align: right; }
+}
