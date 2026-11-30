@@ -53,7 +53,7 @@
   "optional": [],
   "owns": {
     "config": [],
-    "env": [],
+    "env": ["RUSTC"],
     "state": [],
     "capabilities": []
   },
@@ -68,7 +68,7 @@
   },
   "docs": [],
   "config": [],
-  "env": [],
+  "env": ["RUSTC"],
   "capabilities": [],
   "goal": "run-agents"
 }

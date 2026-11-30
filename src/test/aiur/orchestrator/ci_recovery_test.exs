@@ -55,6 +55,7 @@ defmodule Aiur.Orchestrator.CiRecoveryTest do
       token: "test-gh-token",
       request_fun: request,
       ci_recovery_path: path,
+      ci_recovery_max_per_head: 1,
       ledger_paths: [path <> ".alerts"],
       alert_emitter: fn topic, details ->
         send(self(), {:attention, topic, details})
@@ -79,17 +80,18 @@ defmodule Aiur.Orchestrator.CiRecoveryTest do
     refute_received {:attention, _, _}
   end
 
-  test "unknown or independent check failures never rerun", ctx do
+  test "a failed Actions job with an independent failure can retry and still blocks the PR if red", ctx do
     Agent.update(ctx.agent, &%{&1 | extra: [%{"annotation_level" => "failure", "message" => "coverage too low"}]})
+    assert %{decision: :pending, recovery: "rerun_requested"} = recover(ctx)
     assert %{decision: :failed} = recover(ctx)
-    assert writes(ctx) == []
-    refute Enum.any?(requests(ctx), &(&1.url == "https://api.github.com/graphql"))
+    assert writes(ctx) == [{:post, "/actions/runs/99/rerun-failed-jobs"}]
   end
 
-  test "a changed failing test is delivered to rework", ctx do
+  test "a changed failing test retries before it is delivered to rework", ctx do
     Agent.update(ctx.agent, &%{&1 | changed: ["src/test/untouched_test.exs"]})
+    assert %{decision: :pending, recovery: "rerun_requested"} = recover(ctx)
     assert %{decision: :failed} = recover(ctx)
-    assert writes(ctx) == []
+    assert writes(ctx) == [{:post, "/actions/runs/99/rerun-failed-jobs"}]
   end
 
   test "a known flake reruns even when its file is changed", ctx do
@@ -126,9 +128,12 @@ defmodule Aiur.Orchestrator.CiRecoveryTest do
     setup_lifecycle(ctx)
     Agent.update(ctx.agent, &%{&1 | behind: true, changed: ["src/test/untouched_test.exs"]})
     state = lifecycle_poll(empty_orchestrator_state(), ctx, ctx.issue)
+    assert state.ci_lifecycle.poll_cache["3864"].recovery == "rerun_requested"
+    refute_received {:ci_watcher_update, "3864", "rework"}
+    state = lifecycle_poll(state, ctx, ctx.issue)
     assert_received {:ci_watcher_update, "3864", "rework"}
     assert state.ci_lifecycle.poll_cache["3864"].decision == :failed
-    assert writes(ctx) == []
+    assert writes(ctx) == [{:post, "/actions/runs/99/rerun-failed-jobs"}]
   end
 
   test "Actions permission fallback is not replayed after the lifecycle rework handoff", ctx do
@@ -417,7 +422,11 @@ defmodule Aiur.Orchestrator.CiRecoveryTest do
 
   defp response(%{method: :post, url: url}, state, agent, path) do
     assert {:ok, entries} = JsonStore.read(path)
-    assert get_in(entries, ["3864", "heads", state.head, "runs"]) == [%{"id" => 99, "attempt" => 1, "conclusion" => "failure"}]
+
+    assert get_in(entries, ["3864", "heads", state.head, "runs"]) == [
+             %{"id" => 99, "attempt" => state.attempt, "conclusion" => "failure", "tests" => [%{"identity" => "UntouchedTest :: fails", "job" => "test"}]}
+           ]
+
     assert String.contains?(url, "rerun-failed-jobs")
     if state.actions_post_status == 202 and state.advance, do: Agent.update(agent, &%{&1 | attempt: &1.attempt + 1})
     %{status: state.actions_post_status, body: %{"message" => "Resource not accessible by integration"}} |> then(&{:ok, &1})
