@@ -38,6 +38,7 @@ defmodule AiurWeb.BuildLive do
         build_state: :loading,
         build_snapshot: nil,
         daemon_hint: nil,
+        running_build: Aiur.MainLineBuild.status_line(Aiur.MainLineBuild.current()),
         dispatch_capacity: nil,
         route: @route,
         tracker_kind: Runtime.tracker_kind(),
@@ -282,6 +283,7 @@ defmodule AiurWeb.BuildLive do
       pause_state={DashboardShell.pause_state(assigns)}>
       <:status>
         <OverrideSummary.summary state={@fleet_overrides} />
+        <span id="running-build">{@running_build}</span>
         <Overview.dispatch_ceiling capacity={@dispatch_capacity} />
       </:status>
       <:sidebar><div id="bd-usage-nav" class="ax-nu" phx-update="ignore" aria-label="Usage" role="group"></div></:sidebar>

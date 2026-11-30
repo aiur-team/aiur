@@ -74,11 +74,17 @@ verify_restart_build() {
   echo "aiur: verified release $target_dir built from $stamped_sha" >&2
 }
 
-stage_restart_build() {
-  local status=0 receipt parent source_sha repo_root="${AIUR_RESTART_REPO_ROOT:-}"
+lock_restart_build() {
+  local parent
   parent="$(dirname "${AIUR_RELEASE_DIR:?restart build requires AIUR_RELEASE_DIR}")"
   acquire_aiur_launch_lock "$parent/.aiur-restart-build.lock" || die "cannot lock the restart build"
   aiur_restart_build_lock="$parent/.aiur-restart-build.lock"
+}
+
+stage_restart_build() {
+  local status=0 receipt source_sha repo_root="${AIUR_RESTART_REPO_ROOT:-}"
+  [ -n "$aiur_restart_build_lock" ] || lock_restart_build
+  local parent="${aiur_restart_build_lock%/*}"
   aiur_restart_build_root="$(mktemp -d "$parent/.aiur-restart-build.XXXXXX")"
   aiur_restart_candidate="$aiur_restart_build_root/release"
   receipt="$aiur_restart_build_root/receipt"

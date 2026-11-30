@@ -219,3 +219,21 @@
   and when the file is unset or missing aiur falls back to the default `.aiur/alerts` next to
   the config. Playback is fully gated by `enabled` and is a no-op when no
   player binary or sound file is available.
+
+## release
+
+`release.windows` lists the opening hour in UTC. The default windows are
+00:00–01:00 and 12:00–13:00 UTC, including the opening minute and excluding the
+closing minute.
+
+A `release.busy_hook` exits zero to permit the attempt. The
+keeper defers when the hook fails, is missing, or takes more than ten seconds.
+Use the hook to protect busy periods or to wait until you expect a new dispatch.
+
+[Schedule a source release keeper](./cli-development#scheduled-release-keeper).
+
+| Key | Type | Default | Controls | <!-- generated-reference:config-configuration-release -->
+| --- | --- | --- | --- |
+| `release.windows` | list of UTC hours | [0, 12] | Up to two one-hour routine upgrade windows per day. An empty list disables routine upgrades. |
+| `release.proof_timeout_seconds` | integer | 300 | Seconds to wait for live dispatch after startup (1–900). |
+| `release.busy_hook` | executable path | none | An absolute path evaluated before staging and before swap. Nonzero exit or timeout defers the upgrade. |

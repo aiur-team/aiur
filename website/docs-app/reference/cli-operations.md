@@ -12,10 +12,14 @@ stamped commit is an ancestor of the stamped repository's tracked integration
 branch (`origin/main` in this repository). Otherwise it reports
 `build: <sha> NOT ON MAIN (<n> commits ahead)`.
 
-If the stamp, repository, or tracked main cannot be read, it reports
-`build: <sha> (unknown)`, or `build: unknown (unknown)` without a stamped SHA.
-`aiur status --json` includes the same finding in `build` as `{status, commit,
-commits_ahead, branch}`. `status` is `on_main`, `not_on_main`, or `unknown`.
+Status and the dashboard Build home header also show the stamped build age,
+the number of commits behind the local tracking ref, and the PR number when
+the ref tip's commit subject records it. These fields use local Git objects.
+Unavailable age and divergence are shown as unknown.
+
+`aiur status --json`
+reports `status`, `commit`, `branch`, `commits_ahead`, `commits_behind`, `built_at`,
+`age_seconds` and `tip_pr` in `build`. Unknown values are `null`.
 
 A `workspace_retained` row means provider exit is unproven, or the recovery audit could not be written. It reports the retention age (or `since unknown` for leases saved before retention tracking) and raises one `workspace_lease_retained` attention per lease.
 
