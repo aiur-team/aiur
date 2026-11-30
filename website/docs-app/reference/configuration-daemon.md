@@ -34,6 +34,13 @@ Environment variables are declared once in the env schema (`Aiur.Env.Schema`), w
 ## Top-level
 | Key | Type | Default | Controls | <!-- generated-reference:config-configuration-00 -->
 | --- | --- | --- | --- |
+| `agent_triggers` | array | `[]` | Starts worker conversations from a UTC schedule or an event topic. |
+| `agent_triggers.complexity` | integer | required | Worker routing complexity, from 1 to 5. |
+| `agent_triggers.event` | string | nil | Exact live Aiur event topic. Set exactly one of schedule or event. |
+| `agent_triggers.name` | string | required | Stable, unique lowercase trigger name. |
+| `agent_triggers.prompt` | string | required | Worker request, up to 20,000 bytes. |
+| `agent_triggers.schedule` | string | nil | UTC cadence: hourly, daily, or weekly. Set exactly one of schedule or event. |
+| `agent_triggers.skill` | string | required | Bundled skill to preload in the worker. |
 | `debug` | boolean | false | Enables debug-level file logging without the CLI debug flag; background runs already retain normal-level logs. |
 | `executor_takeover_continuous_alert_hours` | integer | 1 | Repeated takeover advisory cadence in hours after the first; `0` disables repeats. |
 | `executor_takeover_first_alert_hours` | integer | 8 | First Executor takeover advisory threshold in hours; `0` disables. |
@@ -53,6 +60,10 @@ Environment variables are declared once in the env schema (`Aiur.Env.Schema`), w
 | `max_vertical_panes` | integer | 3 | Caps visible agent chat panes. |
 | `pre_warmed_sessions` | integer | 3 | Number of opencode sessions booted early; 0 disables pre-warm. |
 | `prompt_file` | string | nil | Per-repository Liquid prompt template. |
+## agent_triggers
+
+See [scheduled and event-driven agent conversations](/concepts/conversations#scheduled-and-event-driven-agent-conversations) for examples and timing.
+
 ## executor
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |

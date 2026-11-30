@@ -121,6 +121,12 @@ Closed completed members
 missing RecentMergeStore evidence use a bounded linked-PR GraphQL read for merge
 time and SHA. Incomplete or refused reads preserve state for retry. No saving is claimed.
 
+## Agent conversation starts
+
+On-demand and triggered conversations look up their request marker as `agent_conversation_find` when the local start receipt is missing. Triggered lookups use a creation-time boundary from the schedule window or event receipt. If no ticket matches, they create one as `agent_conversation_create`.
+
+Start receipts supply the ticket identity on retries and let the normal dispatch authorization path verify daemon-created conversation tickets.
+
 ## Experiment analyst tickets
 
 Analysis requests create issues as `experiment_analysis_create`, with dispatch labels and a nonce marker in the same POST. Label definitions are ensured first.
