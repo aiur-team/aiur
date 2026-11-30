@@ -11,7 +11,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
   alias Aiur.AgentQueueStore.TargetIndex
   alias Aiur.Listener.{Effective, Scheduler}
   alias Aiur.Orchestrator.{AutoSubscriptions, CommentWake, LifecycleFence, ListenerModes, OverrideRecovery, PauseGuard, PauseResume, State, TicketTransition}
-  alias Aiur.Orchestrator.OperatorMessages.{Capabilities, DeliveryPolicy, EnqueueNextWorker, Unread}
+  alias Aiur.Orchestrator.OperatorMessages.{Capabilities, CommandWake, DeliveryPolicy, EnqueueNextWorker, Unread}
 
   @doc false
   @spec payload_key(map(), term()) :: String.t() | nil
@@ -233,14 +233,12 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
     end
   end
 
-  # Chatting with a paused agent auto-resumes it — but only if a slot is
-  # free. Routing through `resume_paused_issue/2` reuses the same
-  # active-cap and per-state slot gates as the explicit space-key resume,
-  # so we can't push active over max no matter which entry point the
-  # Executor uses. If no slot is free, the cap error propagates and the
-  # conversation pane surfaces it.
+  # Paused workers resume through the same capacity gates as explicit resume.
   defp enqueue_for_running_entry(state, running_entry, issue_identifier, text, request) do
     cond do
+      request.mode == :correlated and request.defer_parked_wake and not CommandWake.live_worker?(running_entry) ->
+        enqueue_for_next_worker(state, issue_identifier, text, request)
+
       State.deactivated_running_entry?(running_entry) and not request.defer_parked_wake and not Scheduler.muted_request?(issue_identifier, request.delivery_policy) ->
         enqueue_after_reactivate(state, running_entry, issue_identifier, text, request)
 
@@ -427,6 +425,9 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
         {error, state}
     end
   end
+
+  defp enqueue_plain(queue_store, attrs, %{mode: :correlated, retry_failed: retry_failed}),
+    do: AgentQueueStore.enqueue_correlated(queue_store, attrs, retry_failed: retry_failed)
 
   defp enqueue_plain(queue_store, attrs, %{message_id: message_id}) when is_binary(message_id),
     do: AgentQueueStore.enqueue_idempotent(queue_store, Map.put(attrs, :message_id, message_id))

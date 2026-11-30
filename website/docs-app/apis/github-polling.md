@@ -181,6 +181,12 @@ These reads use the existing planning bounds and governed GitHub transport. This
 
 A stale single-root CLI read can separately refresh that root's graph. It respects provider retry delays and does not imply that catalog membership was refreshed at the same instant.
 
+## Command answers
+
+After a Command answer is queued for a parked ticket, Aiur reads the ticket's
+state and uses the guarded state-write path to move eligible tickets to
+`rework`. A successful transition requests a dispatch poll. See
+[Command durability](/concepts/commands#durability) for the delivery rules.
 
 ## Poll cadence
 

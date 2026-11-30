@@ -14,6 +14,8 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
     {"ticket.*.agent.attention.budget-hold-persistent", "orchestration"},
     # aiur/control_cli/pending_commands.ex
     {"ticket.*.agent.attention.command_dropped", "control-cli"},
+    # aiur/orchestrator/operator_messages/command_wake.ex
+    {"ticket.*.agent.attention.command_wake_refused", "orchestration"},
     # aiur/orchestrator/comment_wake/dispatch.ex
     {"ticket.*.agent.attention.comment_wake_dispatch_declined", "orchestration"},
     # aiur/orchestrator/comment_wake/idle_rework.ex
