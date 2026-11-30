@@ -94,6 +94,7 @@ defmodule Aiur.ControlCall.Allowlist do
     {:lane, 0, &__MODULE__.lane_category/1, [], %{}},
     {:epic, 1, &__MODULE__.epic_category/1, [:keyword], @epic_options},
     {:epic, 0, &__MODULE__.epic_category/1, [], %{}},
+    {:workflows, 1, &__MODULE__.workflow_category/1, [:keyword], %{verb: {:enum, [:list, :show, :start]}, ticket: :non_empty_string, type: :non_empty_string}},
     {:build_orders, 0, :read, [], %{}},
     {:build_orders, 1, :read, [:keyword], %{root: :non_empty_string, json: :boolean, contract: {:enum, ["build-order.v1"]}}},
     {:queue, 0, :read, [], %{}},
@@ -374,6 +375,9 @@ defmodule Aiur.ControlCall.Allowlist do
 
   @spec sweep_category(list()) :: atom()
   def sweep_category(args), do: if(option(args, :apply, false), do: :tickets, else: :read)
+
+  @spec workflow_category(list()) :: atom()
+  def workflow_category(args), do: if(option(args, :verb) in [:list, :show], do: :read, else: :tickets)
 
   @spec experiment_category(list()) :: atom()
   def experiment_category(args), do: if(option(args, :verb) in [:show, :list, :stats, :events, :metrics, :analyze], do: :read, else: :config)

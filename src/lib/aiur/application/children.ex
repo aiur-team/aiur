@@ -236,6 +236,7 @@ defmodule Aiur.Application.Children do
       Aiur.UsageAggregate.Store,
       # Premise changes: the store reports, orchestration flags tickets, the inbox wakes the Executor.
       {Aiur.DecisionStore, name: Aiur.DecisionStore, premise_notifier: &__MODULE__.premise_notifier/1},
+      Aiur.WorkflowEngine,
       {Aiur.DecisionMetrics.Writer, path: Aiur.DecisionMetrics.metrics_file()},
       Aiur.DecisionMetrics,
       Aiur.RecentMergeStore,
