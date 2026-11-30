@@ -23,6 +23,12 @@ defmodule Aiur.WorkflowEngine do
   @spec work(String.t(), map(), GenServer.server()) :: {:ok, map()} | {:error, term()}
   def work(ticket, params, server \\ Project.via(__MODULE__)), do: call(server, %{op: "work", ticket: ticket, params: params})
 
+  @spec expedite_dispatch(String.t(), map(), GenServer.server()) :: {:ok, map()} | {:error, term()}
+  def expedite_dispatch(id, facts, server), do: call(server, Map.merge(facts, %{op: "expedite_dispatch", ticket: id}))
+
+  @spec expedite_pr(String.t(), map() | nil, GenServer.server()) :: {:ok, map()} | {:error, term()}
+  def expedite_pr(id, facts, server), do: call(server, %{op: "expedite_pr", ticket: id, pr: facts})
+
   @impl true
   @spec init(keyword()) :: {:ok, map(), {:continue, :connect}}
   def init(opts) do

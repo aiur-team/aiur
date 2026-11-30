@@ -6,9 +6,11 @@ defmodule Aiur.WorkflowEngineTest do
   import Plug.Conn, only: [put_req_header: 3]
 
   alias Aiur.Events.Exchange
+  alias Aiur.Orchestrator.{Dispatcher, Slots, State}
   alias Aiur.Project
   alias Aiur.Project.{Context, Registry}
   alias Aiur.WorkflowEngine
+  alias Aiur.WorkflowEngine.Expedite
   alias AiurWeb.Endpoint
 
   @definition """
@@ -74,8 +76,7 @@ defmodule Aiur.WorkflowEngineTest do
 
   test "the real Command gate retains rejection feedback and dispatches the approved successor while its ticket is open", ctx do
     assert :ok = Exchange.subscribe("ticket.801.workflow.stage.#", ctx.exchange)
-    assert {:ok, [type]} = WorkflowEngine.list_types(ctx.engine)
-    assert type["id"] == "mock-review"
+    assert {:ok, [%{"id" => "expedite"}, %{"id" => "mock-review"}]} = WorkflowEngine.list_types(ctx.engine)
     assert {:ok, original} = WorkflowEngine.start("mock-review", "801", ctx.engine)
     first_mock = complete(ctx.engine, current(original, "mock"), %{"artifact" => "mock-v1"})
     reconcile(ctx.engine)
@@ -161,6 +162,79 @@ defmodule Aiur.WorkflowEngineTest do
     assert %{"status" => "returned", "action_id" => ^rejection} = attempt(saved, review["id"])
     assert %{"round" => 2, "feedback" => %{"rationale" => "Try a different layout."}} = current(saved, "mock")
     assert attempt(saved, first)["output"] == %{"artifact" => "first"}
+  end
+
+  test "expedite admits only five of eight eligible tickets into ten slots", %{engine: engine} do
+    state = dispatch(1..8, &fast_issue/1)
+
+    assert map_size(state.running) == 5
+    assert Map.values(state.dispatch_declines) == List.duplicate({:fast_lane_share, 5, 5}, 3)
+    assert Slots.available_slots(state) == 5
+
+    for entry <- Map.values(state.running) do
+      assert is_binary(entry.issue.expedite_work)
+      assert {:ok, %{"definition" => %{"id" => "expedite"}}} = WorkflowEngine.show(entry.issue.id, engine)
+    end
+
+    assert {:ok, %Issue{expedite_work: nil}} = Expedite.admit(%{fast_issue(9) | labels: ["complexity:1"]}, state, engine)
+    assert {:ok, %Issue{expedite_work: nil}} = Expedite.admit(%{fast_issue(10) | labels: ["fast-lane", "complexity:1", "risk:high"]}, state, engine)
+  end
+
+  # Forward guard for the ordinary path, which needs no workflow runtime.
+  test "ordinary dispatch can use all ten slots without expedite demand" do
+    assert :ok = stop_supervised(WorkflowEngine)
+    state = dispatch(1..10, &%{fast_issue(&1) | labels: ["complexity:1"]})
+
+    assert map_size(state.running) == 10
+    assert Enum.all?(state.running, fn {_id, entry} -> is_nil(entry.issue.expedite_work) end)
+    assert Slots.available_slots(state) == 0
+  end
+
+  test "an oversized published PR is demoted durably and the existing merge gates still apply", %{dir: dir, engine: engine, opts: engine_opts} do
+    issue = fast_issue(801)
+    assert {:ok, %Issue{expedite_work: work}} = Expedite.admit(issue, %State{max_concurrent_agents: 10}, engine)
+    assert is_binary(work)
+
+    workspace = Path.join(dir, "checkout")
+    File.mkdir_p!(workspace)
+    git!(workspace, ["init"])
+    git!(workspace, ["-c", "user.name=Workflow Test", "-c", "user.email=workflow@example.test", "commit", "--allow-empty", "-m", "Base"])
+    base = git!(workspace, ["rev-parse", "HEAD"])
+    File.write!(Path.join(workspace, "change.txt"), String.duplicate("line\n", 151))
+    git!(workspace, ["add", "change.txt"])
+    git!(workspace, ["-c", "user.name=Workflow Test", "-c", "user.email=workflow@example.test", "commit", "-m", "Oversized change"])
+    head = git!(workspace, ["rev-parse", "HEAD"])
+    pr = %{"head" => %{"sha" => head}, "base" => %{"sha" => base}, "labels" => []}
+    opts = [workflow_engine: engine, expedite_issue_fetcher: fn ["801"] -> {:ok, [issue]} end]
+    assert :ok = Expedite.check_pr("801", pr, workspace, nil, opts)
+    assert %{"status" => "superseded"} = current(show(engine), "implementation")
+
+    assert :ok = stop_supervised(WorkflowEngine)
+    engine = start_supervised!({WorkflowEngine, engine_opts})
+    assert %{"fast_lane" => %{"mode" => "normal", "reason" => "diff_too_large", "checked_head" => ^head}} = show(engine)
+    assert {:ok, %Issue{expedite_work: nil}} = Expedite.admit(issue, %State{max_concurrent_agents: 10}, engine)
+
+    facts = %{head: head, draft: false, state: "OPEN", conflict: false, approved: false, failed: [], required: ["tests", "build"], passed: ["tests"], full_ci: false}
+    merge_opts = %{reviewed_sha: head, approve_body: nil, inherited: []}
+    policy = %{ci: "wait", attribution_scan: false}
+    assert Aiur.PrMerge.Gate.refusals(facts, policy, merge_opts) == ["approval at current head required", "waiting for CI (policy ci=wait)"]
+    assert Aiur.PrMerge.Gate.refusals(%{facts | approved: true, passed: ["tests", "build"]}, policy, merge_opts) == []
+  end
+
+  defp dispatch(ids, issue_for) do
+    Enum.reduce(ids, %State{max_concurrent_agents: 10}, fn n, state ->
+      assert Slots.available_slots(state) > 0
+      Dispatcher.do_dispatch_issue(state, issue_for.(n), nil, nil, dependency_checked: true, runner: fn _, _, _ -> :ok end)
+    end)
+  end
+
+  defp fast_issue(n) do
+    %Issue{id: to_string(n), identifier: to_string(n), title: "Small fix", state: "in-progress", url: "https://example.test", labels: ["fast-lane", "complexity:1"]}
+  end
+
+  defp git!(workspace, args) do
+    {output, 0} = System.cmd("git", ["-C", workspace | args], stderr_to_stdout: true)
+    String.trim(output)
   end
 
   defp claim_over_http(attempt) do

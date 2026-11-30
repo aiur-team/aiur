@@ -36,6 +36,10 @@ per poll and spaces them five minutes apart per PR.
 If an operator hold refuses a reconciliation write, the ticket waits five
 minutes before the poller tries again.
 
+At an expedite ticket's PR handoff, Aiur refreshes the ticket labels once
+through the tracker. It uses the existing PR observation and computes the
+diff of its base and head locally on the worker.
+
 Waiting Command overrides are read from the local Decision journal during candidate
 polls. For each waiting ticket, the resume scheduler refreshes its tracker state
 and cached PR observation through the existing Tracker reads, off the

@@ -33,6 +33,7 @@ defmodule Aiur.AgentRunner.TurnPrompt do
 
     Aiur.Commands.render_pending_overrides(opts) <>
       prompt <>
+      expedite_work(issue) <>
       PromptBuilder.answered_decisions_prompt(Keyword.get(prompt_opts, :answered_decisions, [])) <>
       conflict_guidance(workspace) <> stopped_session_guidance(issue, prompt_opts, workspace) <> AsyncMessagePrompt.build(issue.identifier, opts)
   end
@@ -56,6 +57,9 @@ defmodule Aiur.AgentRunner.TurnPrompt do
 
     Aiur.Commands.render_pending_overrides(opts) <> prompt <> OptimisticPrompt.render(issue.optimistic_start) <> AsyncMessagePrompt.build(issue.identifier, opts)
   end
+
+  defp expedite_work(%Issue{expedite_work: work}) when is_binary(work), do: "\nFast lane workflow. #{work}\n"
+  defp expedite_work(_issue), do: ""
 
   # A continuation first turn belongs to a new session that still needs the
   # skills its ticket maps to. A resumed session's thread once held them, but
