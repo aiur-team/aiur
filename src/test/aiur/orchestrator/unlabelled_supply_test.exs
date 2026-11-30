@@ -29,15 +29,37 @@ defmodule Aiur.Orchestrator.UnlabelledSupplyTest do
       %{issue("789", "Unmarked parent", []) | sub_issues: [%{id: "234"}]}
     ]
 
-    assert :ok = OpenIssueListing.record("owner", "supply", rows, DateTime.utc_now())
     state = %State{max_concurrent_agents: 3, effective_concurrent_agents: 3}
-    _sampled_state = DispatchOutcome.record(state, state, [], fn _ -> :ok end)
+    snapshot = Aiur.Project.via(OpenIssueSnapshot)
+    assert :ok = :sys.suspend(snapshot)
+
+    try do
+      assert :ok = OpenIssueListing.record("owner", "supply", rows, DateTime.utc_now())
+      DispatchOutcome.record(state, state, [], fn _ -> :ok end)
+      refute AlertFeed.active_system_attention?(@topic)
+    after
+      :sys.resume(snapshot)
+    end
+
+    :sys.get_state(snapshot)
+    DispatchOutcome.record(state, state, [], fn _ -> :ok end)
 
     assert [%{"message" => "Open tickets without an agent:* label (1): #234. See the aiur-run skill."}] =
              Enum.filter(AlertFeed.list(needs_attention: true), &(&1["topic"] == @topic))
 
-    assert :ok = OpenIssueListing.record("owner", "supply", tl(rows), DateTime.utc_now())
-    _sampled_state = DispatchOutcome.record(state, state, [], fn _ -> :ok end)
+    assert :ok = :sys.suspend(snapshot)
+
+    try do
+      assert :ok = OpenIssueListing.record("owner", "supply", rows, DateTime.utc_now())
+      assert {:ok, ["234"]} = OpenIssueSnapshot.fetch_unlabelled("owner", "supply", 60_000, "nuc")
+      assert :ok = OpenIssueListing.record("owner", "supply", tl(rows), DateTime.utc_now())
+      assert :none = OpenIssueSnapshot.fetch_unlabelled("owner", "supply", 60_000, "nuc")
+    after
+      :sys.resume(snapshot)
+    end
+
+    :sys.get_state(snapshot)
+    DispatchOutcome.record(state, state, [], fn _ -> :ok end)
     refute AlertFeed.active_system_attention?(@topic)
   end
 

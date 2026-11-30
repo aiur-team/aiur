@@ -174,8 +174,9 @@ Poll spend still scales inversely with a class's interval, so `polling.interval_
 - **`dispatch`** — the tracker poll (open issues, `agent:*` labels). Cheap
   conditional REST (mostly free `304`s) and the dispatch trigger, so it stays at
   the base cadence and is the default for every unlisted class. The
-  unlabelled-supply alert uses this complete open-issue listing when there are
-  free slots and no ready work. It makes no additional tracker requests.
+  unlabelled-supply alert uses a background projection of this listing. Dispatch
+  checks the cached result when there are free slots and no ready work. It
+  makes no additional tracker requests.
 - **`ci`** — check state on a pull request with work in flight. Expensive
   GraphQL, but demand-scoped (only read while a PR is in flight) and deliberately
   left at the fallback: a wider `ci` would slow CI detection, which has

@@ -11,7 +11,7 @@ defmodule Aiur.Orchestrator.UnlabelledSupply do
 
   @spec observe(State.t(), [Issue.t()], keyword()) :: :ok
   def observe(state, ready, opts \\ []) do
-    snapshot = Keyword.get(opts, :snapshot, &Tracker.open_issue_rows/1)
+    snapshot = Keyword.get(opts, :snapshot, &Tracker.unlabelled_open_issues/1)
     active? = Keyword.get(opts, :active?, &AttentionSnapshot.active_system_attention?/1)
     emit = Keyword.get(opts, :emit, &Signal.alert/2)
 
@@ -26,15 +26,15 @@ defmodule Aiur.Orchestrator.UnlabelledSupply do
     cond do
       PauseGuard.paused?(state) -> :unavailable
       ready != [] or Slots.available_slots(state) <= 0 -> {:ok, []}
-      true -> read_tickets(snapshot)
+      true -> snapshot.(max(60_000, Aiur.Config.poll_interval_seconds() * 2_000))
     end
   end
 
-  defp read_tickets(snapshot) do
-    with {:ok, listing, label_prefix} <- snapshot.(max(60_000, Aiur.Config.poll_interval_seconds() * 2_000)) do
-      rows = for %{id: id, labels: labels} = row <- listing, not parent_issue?(row), do: {id, labels || []}
-      RunHealthPolicy.unlabelled_tickets(rows, label_prefix)
-    end
+  @doc false
+  @spec project([map()], String.t()) :: {:ok, [String.t()]} | :unavailable
+  def project(listing, label_prefix) do
+    rows = for %{id: id, labels: labels} = row <- listing, not parent_issue?(row), do: {id, labels || []}
+    RunHealthPolicy.unlabelled_tickets(rows, label_prefix)
   end
 
   defp parent_issue?(row) do

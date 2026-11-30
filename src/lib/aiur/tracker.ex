@@ -86,13 +86,13 @@ defmodule Aiur.Tracker do
     end
   end
 
-  @type open_issue_rows_result :: {:ok, [map()], String.t()} | :none
+  @type unlabelled_open_issues_result :: {:ok, [String.t()]} | :none
 
-  @doc "Reads compact rows and the dispatch label prefix from the last complete open listing."
-  @spec open_issue_rows(pos_integer()) :: open_issue_rows_result()
-  def open_issue_rows(max_age_ms) do
+  @doc "Reads unlabelled ticket numbers from the latest completed supply projection."
+  @spec unlabelled_open_issues(pos_integer()) :: unlabelled_open_issues_result()
+  def unlabelled_open_issues(max_age_ms) do
     tracker = adapter()
-    if Code.ensure_loaded?(tracker) and function_exported?(tracker, :open_issue_rows, 1), do: tracker.open_issue_rows(max_age_ms), else: :none
+    if Code.ensure_loaded?(tracker) and function_exported?(tracker, :unlabelled_open_issues, 1), do: tracker.unlabelled_open_issues(max_age_ms), else: :none
   end
 
   @doc "Lists open issues remotely to renew `open_issue_labels/1`; it selects no dispatch candidates."
