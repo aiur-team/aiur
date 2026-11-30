@@ -22,8 +22,14 @@ defmodule Aiur.Application.ChildTiming do
   @doc false
   @spec start(term(), {module(), atom(), list()}, non_neg_integer()) :: term()
   def start(id, {module, function, args}, slow_ms) do
+    start(id, {module, function, args}, slow_ms, nil)
+  end
+
+  @doc false
+  @spec start(term(), {module(), atom(), list()}, non_neg_integer(), pid() | nil) :: term()
+  def start(id, {module, function, args}, slow_ms, observer) do
     started_at = System.monotonic_time(:millisecond)
-    {:ok, timer} = :timer.apply_after(slow_ms, __MODULE__, :log_slow, [id, slow_ms])
+    {:ok, timer} = :timer.apply_after(slow_ms, __MODULE__, :log_slow, [id, slow_ms, observer])
 
     try do
       apply(module, function, args)
@@ -36,5 +42,13 @@ defmodule Aiur.Application.ChildTiming do
 
   @doc false
   @spec log_slow(term(), non_neg_integer()) :: :ok
-  def log_slow(id, elapsed_ms), do: Logger.warning("aiur_boot phase=child_start_slow child=#{inspect(id)} elapsed_ms=#{elapsed_ms}")
+  def log_slow(id, elapsed_ms), do: log_slow(id, elapsed_ms, nil)
+
+  @doc false
+  @spec log_slow(term(), non_neg_integer(), pid() | nil) :: :ok
+  def log_slow(id, elapsed_ms, observer) do
+    Logger.warning("aiur_boot phase=child_start_slow child=#{inspect(id)} elapsed_ms=#{elapsed_ms}")
+    if is_pid(observer), do: send(observer, {:child_start_slow, id, elapsed_ms})
+    :ok
+  end
 end
