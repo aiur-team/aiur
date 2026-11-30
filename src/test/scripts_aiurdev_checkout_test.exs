@@ -115,11 +115,9 @@ defmodule ScriptsAiurdevCheckoutTest do
     end
 
     test "an executor RPC from another checkout reaches the daemon without building it" do
-      # `executor-answer` is the only way to unblock a decision-paused agent, and
-      # it is not on the pure-control list, so before this it force-built the
-      # symlink's checkout on the way through. Refusing it instead would trade a
-      # build nobody asked for against a fleet nobody can answer -- so it runs,
-      # says which checkout it is speaking through, and builds nothing there.
+      # An Executor must be able to answer a paused agent through the symlink
+      # while standing in another checkout. The shim names the checkout whose
+      # release it reuses.
       {checkout_a, shim_a} = fake_checkout()
       {checkout_b, _shim_b} = fake_checkout()
       link = global_shim(shim_a)
