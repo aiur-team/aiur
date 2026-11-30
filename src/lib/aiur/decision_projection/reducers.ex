@@ -5,6 +5,8 @@ defmodule Aiur.DecisionProjection.Reducers do
   alias Aiur.{Decision, DecisionEvent, DecisionRevision}
   alias Aiur.DecisionProjection.{AuthorityReclassification, DeliveryReducers, TransitionValidation}
 
+  alias Aiur.DecisionCommandType
+
   @command_fact_types Aiur.Commands.EventData.fact_types()
 
   @spec transition(term(), term()) :: {:ok, term()} | {:error, term()}
@@ -30,13 +32,15 @@ defmodule Aiur.DecisionProjection.Reducers do
          :ok <- TransitionValidation.require_answer_identity(decision, answer),
          :ok <- TransitionValidation.require_option(decision, answer),
          :ok <- TransitionValidation.require_unanswered(decision) do
+      local? = DecisionCommandType.stalled_root?(decision)
+
       {:ok,
        %{
          decision
          | answer: answer,
            active_action_id: answer.action_id,
-           decision_status: :decided,
-           delivery_status: :pending,
+           decision_status: if(local?, do: :resolved, else: :decided),
+           delivery_status: if(local?, do: :not_dispatched, else: :pending),
            ticket_comment_status: if(answer.ticket_comment_pending?, do: :pending, else: nil)
        }}
     end

@@ -4,6 +4,7 @@ defmodule Aiur.DecisionStore.Requests do
   require Logger
 
   alias Aiur.Commands.{OptionMedia, RequestAttributes, SuggestedResponses}
+  alias Aiur.DecisionCommandType
   alias Aiur.DecisionProjection.AuthorityReclassification
   alias Aiur.DecisionStore.Answers
   alias Aiur.DecisionStore.Audit
@@ -159,6 +160,8 @@ defmodule Aiur.DecisionStore.Requests do
 
   @spec handle_request(term(), term(), term()) :: term()
   def handle_request(payload, opts, state) do
+    opts = put_reconcile_source(opts)
+
     with {:ok, requested_version} <- fetch_requested_version(payload),
          {:ok, opts} <- RequestAttributes.normalize_opts(opts),
          {:ok, opts} <- RequestAttributes.put_tags(opts, payload),
@@ -171,6 +174,12 @@ defmodule Aiur.DecisionStore.Requests do
     else
       {:error, reason} -> {:reply, {:error, reason}, Persistence.journal_failure_state(state, reason)}
     end
+  end
+
+  defp put_reconcile_source(opts) do
+    if opts[:reconcile_stalled_root] in [:create, :update],
+      do: Keyword.put(opts, :source, %{agent_id: DecisionCommandType.stalled_root_source()}),
+      else: opts
   end
 
   @spec fetch_requested_version(term(), term()) :: term()
@@ -225,20 +234,44 @@ defmodule Aiur.DecisionStore.Requests do
   defp evaluate(decision, requested_version, state, opts) do
     case Map.get(state.current, decision.decision_id) do
       nil -> evaluate_fresh(decision, requested_version, state, opts)
-      existing -> evaluate_against_existing(decision, requested_version, existing)
+      existing -> evaluate_update(decision, requested_version, existing, opts)
     end
   end
 
+  defp evaluate_update(decision, requested_version, existing, opts) do
+    if opts[:reconcile_stalled_root] in [:create, :update] and DecisionCommandType.stalled_root?(decision) and DecisionCommandType.stalled_root?(existing) do
+      reconcile_root(decision, existing, opts[:reconcile_stalled_root])
+    else
+      evaluate_against_existing(decision, requested_version, existing)
+    end
+  end
+
+  defp reconcile_root(decision, existing, :update) do
+    if existing.decision_status in [:open, :deferred] and is_nil(existing.answer) and existing.content_hash != decision.content_hash,
+      do: {:accept, %{decision | version: existing.version + 1}},
+      else: {:duplicate, existing}
+  end
+
+  defp reconcile_root(_decision, existing, :create), do: {:duplicate, existing}
+
   defp evaluate_fresh(decision, 1, state, opts) do
+    if opts[:reconcile_stalled_root] in [:create, :update] and DecisionCommandType.stalled_root?(decision) do
+      {:accept, decision}
+    else
+      evaluate_new_request(decision, state, opts)
+    end
+  end
+
+  defp evaluate_fresh(_decision, requested_version, _state, _opts),
+    do: {:reject, {:version_gap, requested_version, nil}}
+
+  defp evaluate_new_request(decision, state, opts) do
     case CreatorOverlap.find(decision, opts, state.current) do
       {prior, status} -> {:creator_overlap, prior, status}
       :ineligible -> evaluate_creation_duplicate(decision, state)
       :distinct -> accept_fresh(decision, state)
     end
   end
-
-  defp evaluate_fresh(_decision, requested_version, _state, _opts),
-    do: {:reject, {:version_gap, requested_version, nil}}
 
   defp evaluate_creation_duplicate(decision, state) do
     case Dedup.find_creation_duplicate(decision, state) do
