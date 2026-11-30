@@ -144,6 +144,25 @@ defmodule Aiur.WorkflowEngineTest do
     assert {:ok, ^saved} = WorkflowEngine.work("801", accepted, ctx.engine)
   end
 
+  test "the restarted runtime reconciles a persisted Command automatically", ctx do
+    assert :ok = Exchange.subscribe("ticket.801.workflow.stage.#", ctx.exchange)
+    assert {:ok, instance} = WorkflowEngine.start("mock-review", "801", ctx.engine)
+    first = complete(ctx.engine, current(instance, "mock"), %{"artifact" => "first"})
+    reconcile(ctx.engine)
+    review = current(show(ctx.engine), "review")
+
+    assert :ok = stop_supervised(WorkflowEngine)
+    engine = start_supervised!({WorkflowEngine, Keyword.put(ctx.opts, :interval, 20)})
+    assert current(show(engine), "review") == review
+    rejection = answer_gate(ctx.store, review, "reject", "Try a different layout.")
+
+    assert_receive {:event, %{"stage" => "mock", "round" => 2, topic: "ticket.801.workflow.stage.entered"}}, 3_000
+    saved = show(engine)
+    assert %{"status" => "returned", "action_id" => ^rejection} = attempt(saved, review["id"])
+    assert %{"round" => 2, "feedback" => %{"rationale" => "Try a different layout."}} = current(saved, "mock")
+    assert attempt(saved, first)["output"] == %{"artifact" => "first"}
+  end
+
   defp claim_over_http(attempt) do
     Aiur.TestSupport.start_owned_endpoint!()
     config = Endpoint.config(:dashboard_writable, false)
@@ -167,9 +186,7 @@ defmodule Aiur.WorkflowEngineTest do
   end
 
   defp reconcile(engine) do
-    send(engine, :reconcile)
-    _ = :sys.get_state(engine, 30_000)
-    :ok
+    assert {:ok, nil} = GenServer.call(engine, %{op: "reconcile"}, 20_000)
   end
 
   defp show(engine) do

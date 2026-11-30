@@ -1,19 +1,54 @@
 import {createInterface} from "node:readline";
-import {change, start} from "./engine.mts";
-import {Invalid, validate} from "./definition.mts";
+import {Invalid} from "./definition.mts";
+import {WorkflowService} from "./service.mts";
+import type {Settings} from "./service.mts";
+import {missing, Unavailable} from "./store.mts";
 
-const lines = createInterface({input: process.stdin});
-for await (const line of lines) {
+const settings: Settings = JSON.parse(process.argv[2]);
+const lines = createInterface({input: process.stdin, crlfDelay: Infinity});
+const send = (message: object) => process.stdout.write(JSON.stringify(message) + "\n");
+
+let callback: {resolve: (value: unknown) => void; reject: (reason: Error) => void} | undefined;
+const service = new WorkflowService(settings, (op, args) => new Promise((resolve, reject) => {
+  callback = {resolve, reject};
+  send({host: {op, ...args}});
+}));
+
+async function serve(message: {id: string; request: Record<string, unknown>}) {
   try {
-    const input = JSON.parse(line);
-    const result = input.op === "validate" ? validate(input.definition)
-      : input.op === "start" ? start(input.ticket, input.definition, input.now)
-      : change(input.instance, input.operation, input.now);
-    process.stdout.write(JSON.stringify({ok: result}));
+    send({id: message.id, ok: await service.call(message.request)});
   } catch (error) {
-    if (!(error instanceof Invalid)) throw error;
-    process.stdout.write(JSON.stringify({error: error.message}));
+    const code = error instanceof Invalid ? "invalid_workflow"
+      : error instanceof Unavailable ? error.code
+      : missing(error) ? "not_found" : "workflow_engine_unavailable";
+    send({id: message.id, error: code, detail: error instanceof Invalid ? error.message : undefined});
   }
-  break;
 }
-process.stdin.destroy();
+
+let queue = Promise.resolve();
+let timer: ReturnType<typeof setTimeout> | undefined;
+function tick() {
+  queue = queue.then(() => service.reconcile()).catch(error => {
+    console.error(`Workflow recovery deferred (${error instanceof Error ? error.name : "unknown"})`);
+  }).then(() => {
+    if (settings.interval) timer = setTimeout(tick, settings.interval);
+  });
+}
+
+if (settings.interval) tick();
+lines.on("line", line => {
+  const message = JSON.parse(line);
+  if ("host_reply" in message) {
+    const current = callback;
+    callback = undefined;
+    if (message.error) current?.reject(new Unavailable(message.error));
+    else current?.resolve(message.host_reply);
+  } else {
+    // State mutations and host callbacks share a single serial queue per project.
+    queue = queue.then(() => serve(message));
+  }
+});
+lines.once("close", () => {
+  if (timer) clearTimeout(timer);
+  process.exit(0);
+});

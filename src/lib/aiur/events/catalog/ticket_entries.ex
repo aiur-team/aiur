@@ -165,7 +165,7 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     {"ticket.*.pr.reopened", "github-listeners"},
     # aiur/orchestrator/restack_scheduler.ex
     {"ticket.*.restack.conflict", "orchestration"},
-    # aiur/workflow_engine/effects.ex
+    # aiur/workflow_engine/host.ex
     {"ticket.*.workflow.stage.entered", "workflow-engine"},
     {"ticket.*.workflow.stage.exited", "workflow-engine"}
   ]

@@ -5,7 +5,7 @@ import type {Definition, Stage} from "./definition.mts";
 
 export type Ticket = {id: string; identifier: string; title: string; url: string};
 type Feedback = {rationale?: string; entries?: unknown[]};
-type Attempt = {
+export type Attempt = {
   id: string;
   stage: string;
   lane: string;
@@ -19,7 +19,7 @@ type Attempt = {
   feedback?: Feedback;
   output?: unknown;
 };
-type Event = {kind: "entered" | "exited"; attempt: string; stage: string; lane: string; round: number; status: string; at: string};
+export type Event = {kind: "entered" | "exited"; attempt: string; stage: string; lane: string; round: number; status: string; at: string};
 export type Instance = {
   version: 1;
   ticket: Ticket;
@@ -29,8 +29,8 @@ export type Instance = {
   current: Record<string, string>;
   events: Event[];
 };
-type Answer = {command_id: string; action_id: string; outcome: "approve" | "return"; feedback?: Feedback};
-type Operation =
+export type Answer = {command_id: string; action_id: string; outcome: "approve" | "return"; feedback?: Feedback};
+export type Operation =
   | {op: "claim"; attempt: string; token?: string}
   | {op: "complete"; attempt: string; token: string; output?: unknown}
   | {op: "bind"; attempt: string; command_id: string}

@@ -1,52 +1,37 @@
 defmodule Aiur.WorkflowEngine.Runtime do
   @moduledoc false
 
-  @spec run(map()) :: {:ok, map()} | {:error, term()}
-  def run(request) do
-    with executable when is_binary(executable) <- executable(),
+  @spec open(map()) :: port() | nil
+  def open(settings) do
+    executable = System.get_env("AIUR_JS_RUNTIME") || System.find_executable("node")
+
+    with executable when is_binary(executable) and executable != "" <- executable,
          priv when is_list(priv) <- :code.priv_dir(:aiur) do
       script = Path.join(List.to_string(priv), "workflow_engine/stdio.mts")
-      port = Port.open({:spawn_executable, executable}, [:binary, :exit_status, args: ["--no-warnings", script]])
-
-      try do
-        true = Port.command(port, [Jason.encode!(request), "\n"])
-        receive_result(port, [], System.monotonic_time(:millisecond) + 5_000)
-      after
-        if Port.info(port), do: Port.close(port)
-      end
+      Port.open({:spawn_executable, executable}, [:binary, :exit_status, {:line, 65_536}, args: ["--no-warnings", script, Jason.encode!(settings)]])
     else
-      _ -> {:error, :node_runtime_unavailable}
+      _ -> nil
     end
   rescue
-    error in [ArgumentError, ErlangError] -> {:error, {:workflow_runtime, Exception.message(error)}}
+    ArgumentError -> nil
+    ErlangError -> nil
   end
 
-  defp executable do
-    System.get_env("AIUR_JS_RUNTIME") || System.find_executable("node")
-  end
-
-  defp receive_result(port, chunks, deadline) do
-    timeout = max(deadline - System.monotonic_time(:millisecond), 0)
-
-    receive do
-      {^port, {:data, chunk}} ->
-        receive_result(port, [chunk | chunks], deadline)
-
-      {^port, {:exit_status, 0}} ->
-        decode(chunks)
-
-      {^port, {:exit_status, status}} ->
-        {:error, {:workflow_runtime_exit, status}}
-    after
-      timeout -> {:error, :workflow_runtime_timeout}
+  @spec send_frame(port(), map()) :: boolean()
+  def send_frame(port, frame) do
+    case Jason.encode(frame) do
+      {:ok, json} -> Port.command(port, [json, "\n"])
+      {:error, _} -> false
     end
+  rescue
+    ArgumentError -> false
   end
 
-  defp decode(chunks) do
-    case chunks |> Enum.reverse() |> IO.iodata_to_binary() |> Jason.decode() do
-      {:ok, %{"ok" => value}} -> {:ok, value}
-      {:ok, %{"error" => message}} -> {:error, {:invalid_workflow, message}}
-      _ -> {:error, :invalid_runtime_reply}
-    end
-  end
+  @spec result(map()) :: {:ok, term()} | {:error, term()}
+  def result(%{"ok" => value}), do: {:ok, value}
+  def result(%{"error" => "invalid_workflow", "detail" => message}), do: {:error, {:invalid_workflow, message}}
+  def result(%{"error" => "not_found"}), do: {:error, :not_found}
+  def result(%{"error" => "workflow_exists"}), do: {:error, :workflow_exists}
+  def result(%{"error" => "terminal_ticket"}), do: {:error, :terminal_ticket}
+  def result(_message), do: {:error, :workflow_engine_unavailable}
 end
