@@ -121,6 +121,8 @@ cmd_queue() {
   fi
   if [ "$verb" = add ] || [ "$verb" = remove ]; then
     AIUR_CONTROL_RPC_TIMEOUT_SECONDS="$(todo_rpc_seconds "${#ids[@]}" 0)"
+  elif [ "$verb" = set ] && ! [[ "${AIUR_CONTROL_RPC_TIMEOUT_SECONDS:-}" =~ ^[1-9][0-9]*$ ]]; then
+    AIUR_CONTROL_RPC_TIMEOUT_SECONDS=30
   fi
   aiur_project_join opts
   AIUR_CONTROL_COMMAND="queue $verb" run_control_rpc "Aiur.AgentControlCLI.queue([$opts])" || status=$?
