@@ -60,7 +60,7 @@ defmodule Aiur.Opencode.Slot do
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
     slot_index = Keyword.fetch!(opts, :slot_index)
-    GenServer.start_link(__MODULE__, opts, name: process_name(slot_index))
+    GenServer.start_link(__MODULE__, Keyword.put_new_lazy(opts, :project, &Aiur.Project.Context.current/0), name: process_name(slot_index))
   end
 
   @doc "PubSub topic for slot lifecycle events."
@@ -163,6 +163,7 @@ defmodule Aiur.Opencode.Slot do
 
   @impl true
   def init(opts) do
+    Aiur.Project.adopt(opts)
     slot_index = Keyword.fetch!(opts, :slot_index)
     Process.flag(:trap_exit, true)
 

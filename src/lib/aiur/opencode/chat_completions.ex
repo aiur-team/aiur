@@ -57,7 +57,9 @@ defmodule Aiur.Opencode.ChatCompletions do
     with {:ok, conn} <- Caller.authorize(conn, identifier),
          {:ok, body} <- InputIdentity.unwrap(body, conn),
          {:ok, text} <- TurnRequest.last_user_text(body) do
-      handle_identified_text(body, conn, identifier, text)
+      Aiur.Project.Context.with_project(conn.private.aiur_bridge_project, fn ->
+        handle_identified_text(body, conn, identifier, text)
+      end)
     else
       {:error, :forbidden} -> Sse.json(conn, 403, Caller.forbidden_body())
       {:error, :unauthorized} -> Sse.json(conn, 401, Caller.auth_failed_body())

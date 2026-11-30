@@ -63,6 +63,7 @@ defmodule Aiur.Claude.Telemetry do
 
     request = %{
       issue: issue,
+      project: Aiur.Project.Context.current_id(),
       attempt_id: Keyword.get(opts, :attempt_id),
       worker_generation: worker_generation(Keyword.get(opts, :workspace_ownership)),
       backend: Keyword.get(opts, :backend),

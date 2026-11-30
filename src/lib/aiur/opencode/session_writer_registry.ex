@@ -12,6 +12,7 @@ defmodule Aiur.Opencode.SessionWriterRegistry do
   creates so shutdown can `DELETE /session/<id>` for each.
   """
 
+  alias Aiur.Project
   alias Aiur.Opencode.{ApiClient, Config, SessionSupervisor, SessionWriter}
 
   @registry __MODULE__.Registry
@@ -51,7 +52,7 @@ defmodule Aiur.Opencode.SessionWriterRegistry do
           {:ok, %{session_id: String.t(), writer_pid: pid()}} | :not_found
   def lookup(identifier, base_url) when is_binary(identifier) and is_binary(base_url) do
     @registry
-    |> Registry.lookup(identifier)
+    |> Registry.lookup(Project.scope_key(identifier))
     |> Enum.find_value(:not_found, fn
       {pid, %{session_id: sid, base_url: ^base_url}} when is_pid(pid) and is_binary(sid) ->
         if Process.alive?(pid), do: {:ok, %{session_id: sid, writer_pid: pid}}
@@ -69,7 +70,7 @@ defmodule Aiur.Opencode.SessionWriterRegistry do
   @spec lookup(String.t()) :: {:ok, %{session_id: String.t(), writer_pid: pid()}} | :not_found
   def lookup(identifier) when is_binary(identifier) do
     @registry
-    |> Registry.lookup(identifier)
+    |> Registry.lookup(Project.scope_key(identifier))
     |> Enum.find_value(:not_found, fn
       {pid, %{session_id: sid}} when is_pid(pid) and is_binary(sid) ->
         if Process.alive?(pid), do: {:ok, %{session_id: sid, writer_pid: pid}}
@@ -104,8 +105,10 @@ defmodule Aiur.Opencode.SessionWriterRegistry do
       registry
       |> Registry.select([{{:"$1", :"$2", :"$3"}, [], [{{:"$1", :"$2", :"$3"}}]}])
       |> Enum.flat_map(fn
-        {identifier, pid, %{session_id: sid, base_url: url}} ->
-          [%{identifier: identifier, session_id: sid, base_url: url, writer_pid: pid}]
+        {key, pid, %{session_id: sid, base_url: url}} ->
+          {project, identifier} = if is_tuple(key), do: key, else: {nil, key}
+          entry = %{identifier: identifier, session_id: sid, base_url: url, writer_pid: pid}
+          [if(project, do: Map.put(entry, :project, project), else: entry)]
 
         _ ->
           []
@@ -125,7 +128,7 @@ defmodule Aiur.Opencode.SessionWriterRegistry do
   @spec attached(String.t()) :: [%{session_id: String.t(), base_url: String.t()}]
   def attached(identifier) when is_binary(identifier) do
     @registry
-    |> Registry.lookup(identifier)
+    |> Registry.lookup(Project.scope_key(identifier))
     |> Enum.flat_map(fn
       {pid, %{session_id: sid, base_url: url}} when is_pid(pid) and is_binary(sid) ->
         if Process.alive?(pid), do: [%{session_id: sid, base_url: url}], else: []
@@ -192,11 +195,7 @@ defmodule Aiur.Opencode.SessionWriterRegistry do
   end
 
   defp start_writer(identifier, session_id, base_url) do
-    spec = %{
-      id: {SessionWriter, identifier},
-      start: {SessionWriter, :start_link, [%{identifier: identifier, session_id: session_id, base_url: base_url}]},
-      restart: :transient
-    }
+    spec = SessionWriter.child_spec(%{identifier: identifier, session_id: session_id, base_url: base_url, project: Project.Context.current()})
 
     case DynamicSupervisor.start_child(SessionSupervisor, spec) do
       {:ok, pid} -> {:ok, pid}

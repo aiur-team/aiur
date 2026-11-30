@@ -48,6 +48,30 @@ defmodule Aiur.Opencode.ChatCompletionsTest do
     end
   end
 
+  @tag :tmp_dir
+  test "a token routes a late bridge response to its own project", %{tmp_dir: root, token: token, identifier: identifier} do
+    a = Aiur.TwoProjectsCase.project("O/A", root)
+    b = Aiur.TwoProjectsCase.project("O/B", root)
+    turn_id = "project-turn-#{System.unique_integer([:positive])}"
+
+    Aiur.Project.Context.with_project(a, fn ->
+      :ok = TokenRegistry.put(token, 97, 1, [identifier])
+      :ok = ActiveTurns.mark_closed(identifier, turn_id, {:failed, :project_a_failure})
+    end)
+
+    Aiur.Project.Context.with_project(b, fn ->
+      :ok = ActiveTurns.mark_closed(identifier, turn_id, {:failed, :project_b_failure})
+    end)
+
+    body = %{"model" => "issue-#{identifier}", "messages" => [%{"role" => "user", "content" => "__aiur_turn__:#{turn_id}"}]}
+    result = ChatCompletions.handle(body, authorized_conn(token))
+
+    assert result.status == 200
+    assert result.resp_body =~ "project_a_failure"
+    refute result.resp_body =~ "project_b_failure"
+    assert Aiur.Project.Context.current() == nil
+  end
+
   defp authorized_conn(token), do: conn(:post, "/") |> put_req_header("authorization", "Bearer #{token}")
 
   # ── Wave 0: conn-path characterization ────────────────────────────────────

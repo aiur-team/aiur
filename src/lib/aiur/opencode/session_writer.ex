@@ -75,7 +75,7 @@ defmodule Aiur.Opencode.SessionWriter do
   end
 
   @spec start_link(map()) :: GenServer.on_start()
-  def start_link(opts), do: GenServer.start_link(__MODULE__, opts)
+  def start_link(opts), do: GenServer.start_link(__MODULE__, Map.put_new_lazy(opts, :project, &Aiur.Project.Context.current/0))
 
   @doc """
   Block until the writer has finished replaying on-disk history into
@@ -96,6 +96,7 @@ defmodule Aiur.Opencode.SessionWriter do
 
   @impl true
   def init(opts) do
+    Aiur.Project.adopt(project: opts[:project])
     Process.flag(:trap_exit, true)
     identifier = Map.fetch!(opts, :identifier)
     session_id = Map.fetch!(opts, :session_id)
@@ -103,7 +104,7 @@ defmodule Aiur.Opencode.SessionWriter do
 
     case Registry.register(
            Aiur.Opencode.SessionWriterRegistry.Registry,
-           identifier,
+           Aiur.Project.scope_key(identifier),
            %{session_id: session_id, base_url: base_url}
          ) do
       {:ok, _} ->

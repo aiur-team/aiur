@@ -17,7 +17,9 @@ defmodule Aiur.Opencode.ChatCompletions.OperatorDispatch do
   def dispatch_user_text(body, conn, identifier, raw_text) do
     with {:ok, sanitized} <- TurnRequest.validate_body(raw_text),
          {:ok, conn} <- Caller.authorize(conn, identifier) do
-      route_turn(conn, identifier, sanitized, Map.get(body, "stream", true), TurnRequest.last_user_message_id(body))
+      Aiur.Project.Context.with_project(conn.private.aiur_bridge_project, fn ->
+        route_turn(conn, identifier, sanitized, Map.get(body, "stream", true), TurnRequest.last_user_message_id(body))
+      end)
     else
       {:error, :forbidden} -> Sse.json(conn, 403, Caller.forbidden_body())
       {:error, :unauthorized} -> Sse.json(conn, 401, Caller.auth_failed_body())

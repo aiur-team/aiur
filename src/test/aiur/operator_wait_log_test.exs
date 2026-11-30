@@ -21,6 +21,29 @@ defmodule Aiur.OperatorWaitLogTest do
     %{path: path}
   end
 
+  test "identical wait keys produce independent project records", %{tmp_dir: root, path: path} do
+    a = Aiur.TwoProjectsCase.project("O/A", root)
+    b = Aiur.TwoProjectsCase.project("O/B", root)
+
+    for {project, bytes} <- [{a, 10}, {b, 20}, {nil, 30}] do
+      Aiur.Project.Context.with_project(project, fn ->
+        assert :ok = OperatorWaitLog.record_queued(42, "12", bytes)
+      end)
+    end
+
+    for project <- [a, b, nil] do
+      Aiur.Project.Context.with_project(project, fn ->
+        assert :ok = OperatorWaitLog.record_delivered(42, "12")
+      end)
+    end
+
+    [first, second, legacy] = path |> File.read!() |> String.split("\n", trim: true) |> Enum.map(&Jason.decode!/1)
+    assert %{"project" => "o/a", "identifier" => "12", "request_id" => 42, "text_bytes" => 10} = first
+    assert %{"project" => "o/b", "identifier" => "12", "request_id" => 42, "text_bytes" => 20} = second
+    assert %{"identifier" => "12", "request_id" => 42, "text_bytes" => 30} = legacy
+    refute Map.has_key?(legacy, "project")
+  end
+
   test "metrics_file/0 returns the configured override path", %{path: path} do
     assert OperatorWaitLog.metrics_file() == path
   end

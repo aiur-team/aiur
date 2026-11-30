@@ -20,6 +20,7 @@ defmodule Aiur.Usage.Headless.Context do
     :source_sequence
   ]
   defstruct [
+    :project,
     :user_id,
     :run_id,
     :tracker_identity,
@@ -78,6 +79,7 @@ defmodule Aiur.Usage.Headless.Context do
     generation = account_generation(agent_family, usage_context.backend, opts)
 
     %__MODULE__{
+      project: Aiur.Project.Context.current_id(),
       user_id: string_or_nil(Keyword.get(opts, :user_id)),
       run_id: Keyword.get(opts, :run_id) || Boot.run_id(),
       tracker_identity: tracker_identity(issue),

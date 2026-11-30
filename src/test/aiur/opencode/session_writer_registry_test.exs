@@ -3,6 +3,33 @@ defmodule Aiur.Opencode.SessionWriterRegistryTest do
 
   alias Aiur.Opencode.SessionWriterRegistry
 
+  @tag :tmp_dir
+  test "writers for the same ticket on the same serve are registered separately", %{tmp_dir: root} do
+    a = Aiur.TwoProjectsCase.project("O/A", root)
+    b = Aiur.TwoProjectsCase.project("O/B", root)
+    identifier = "writer-#{System.unique_integer([:positive])}"
+    url = "http://127.0.0.1:1"
+    previous_db_path = Application.get_env(:aiur, :opencode_db_path_override)
+    Application.put_env(:aiur, :opencode_db_path_override, Path.join(root, "opencode.db"))
+    on_exit(fn -> Application.put_env(:aiur, :opencode_db_path_override, previous_db_path) end)
+
+    for {project, session_id} <- [{a, "session-a"}, {b, "session-b"}] do
+      Aiur.Project.Context.with_project(project, fn ->
+        assert :not_found = SessionWriterRegistry.lookup(identifier, url)
+        writer = {Aiur.Opencode.SessionWriter, %{identifier: identifier, base_url: url, session_id: session_id, project: project}}
+        pid = start_supervised!(Supervisor.child_spec(writer, id: session_id))
+
+        assert :ok = Aiur.Opencode.SessionWriter.await_replay(pid)
+        assert {:ok, %{writer_pid: ^pid, session_id: ^session_id}} = SessionWriterRegistry.lookup(identifier)
+        assert {:ok, %{writer_pid: ^pid, session_id: ^session_id}} = SessionWriterRegistry.lookup(identifier, url)
+        assert [%{base_url: ^url, session_id: ^session_id}] = SessionWriterRegistry.attached(identifier)
+      end)
+    end
+
+    assert [] = SessionWriterRegistry.attached(identifier)
+    assert :not_found = SessionWriterRegistry.lookup(identifier, url)
+  end
+
   describe "lookup/1" do
     test "returns :not_found for an unknown identifier" do
       assert SessionWriterRegistry.lookup("unknown-#{System.unique_integer([:positive])}") ==

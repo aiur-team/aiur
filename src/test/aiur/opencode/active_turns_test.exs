@@ -16,6 +16,37 @@ defmodule Aiur.Opencode.ActiveTurnsTest do
     :ok
   end
 
+  @tag :tmp_dir
+  test "closing a turn leaves the same turn in another project active", %{tmp_dir: root} do
+    a = Aiur.TwoProjectsCase.project("O/A", root)
+    b = Aiur.TwoProjectsCase.project("O/B", root)
+    id = "project-turn-#{System.unique_integer([:positive])}"
+
+    Aiur.Project.Context.with_project(a, fn ->
+      assert :ok = ActiveTurns.put(id, "t1")
+      assert {:ok, nil} = ActiveTurns.register_subscriber(id, "t1", self())
+    end)
+
+    Aiur.Project.Context.with_project(b, fn ->
+      assert ActiveTurns.lookup(id, "t1") == :not_found
+      assert :ok = ActiveTurns.put(id, "t1")
+      assert {:ok, nil} = ActiveTurns.register_subscriber(id, "t1", self())
+    end)
+
+    Aiur.Project.Context.with_project(a, fn ->
+      assert ActiveTurns.active_turn_ids(id) == ["t1"]
+      assert :ok = ActiveTurns.mark_closed(id, "t1", :done)
+      assert ActiveTurns.lookup(id, "t1") == {:closed, :done}
+    end)
+
+    Aiur.Project.Context.with_project(b, fn ->
+      assert ActiveTurns.active_turn_ids(id) == ["t1"]
+      assert ActiveTurns.lookup(id, "t1") == :active
+    end)
+
+    assert ActiveTurns.lookup(id, "t1") == :not_found
+  end
+
   describe "lookup/2" do
     test "concurrent put/2 calls share the GenServer-owned table" do
       id = "concurrent-#{System.unique_integer()}"
