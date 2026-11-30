@@ -334,6 +334,9 @@ case "$1" in
     [[ "$HOME" != "$INHERITED_HOME" && "$TMPDIR" != "$INHERITED_TMP" ]]
     [[ -d "$HOME" && -d "$TMPDIR" ]]
     git --version >/dev/null
+    mkdir "$TMPDIR/hook-snapshot"
+    touch "$TMPDIR/hook-snapshot/hook"
+    chmod 0555 "$TMPDIR/hook-snapshot"
     printf '%s\n' "$TMPDIR" > "$PROBE_OUTPUT"
     ;;
   *) exit 91 ;;

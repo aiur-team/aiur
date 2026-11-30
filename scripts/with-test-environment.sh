@@ -6,7 +6,8 @@ set -euo pipefail
 # discovery. Each invocation owns its tree, even if it shares a PID with a
 # command in another namespace.
 scratch="$(mktemp -d /tmp/aiur-validation.XXXXXX)"
-trap 'rm -rf -- "$scratch"' EXIT
+# Coverage can leave read-only build-gate snapshots inside this owned tree.
+trap 'chmod -R u+w "$scratch" || true; rm -rf -- "$scratch"' EXIT
 scratch="$(cd "$scratch" && pwd -P)"
 mkdir -p "$scratch"/{home,tmp,bin}
 
