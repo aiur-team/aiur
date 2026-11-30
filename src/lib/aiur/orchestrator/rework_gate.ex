@@ -352,11 +352,11 @@ defmodule Aiur.Orchestrator.ReworkGate do
 
   @doc false
   @spec agent_handoff_blockers(String.t(), String.t() | atom() | nil, keyword()) ::
-          {:blocked, [String.t()]} | :allow
+          {:blocked, [String.t()]} | :allow | :inherited
   def agent_handoff_blockers(issue_key, dispatch_head, opts \\ []) do
     if is_binary(dispatch_head) and dispatch_head not in ["", :pending, :lookup_failed] do
       case open_pr(issue_key, opts) do
-        {:ok, pr} -> ReworkHandoffChecks.agent_handoff_blockers(dispatch_head, head_sha(pr), opts)
+        {:ok, pr} -> ReworkHandoffChecks.for_pr(dispatch_head, head_sha(pr), pr, opts)
         _unknown -> :allow
       end
     else

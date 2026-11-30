@@ -127,6 +127,19 @@ defmodule Aiur.Events.GithubCIPoller.RecoverySafety do
     end
   end
 
+  @spec actions_failure?([map()], [map()]) :: boolean()
+  def actions_failure?(failures, checks) do
+    check_ids = MapSet.new(actions_checks(checks), & &1.id)
+
+    Enum.any?(failures, fn
+      %{kind: "check_run", id: id} -> MapSet.member?(check_ids, id)
+      _ -> false
+    end)
+  end
+
+  @spec actions_checks([map()]) :: [map()]
+  def actions_checks(checks), do: Enum.filter(checks, &is_integer(run_id(&1.url)))
+
   @spec run_id(term()) :: integer() | nil
   def run_id(url) when is_binary(url) do
     case Regex.run(~r{/actions/runs/(\d+)(?:/|$)}, url) do

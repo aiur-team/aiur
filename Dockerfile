@@ -19,6 +19,7 @@ RUN apt-get update && \
       libssl-dev \
       locales \
       m4 \
+      rustc \
       unzip \
       wget \
       xz-utils && \

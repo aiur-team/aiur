@@ -1,8 +1,8 @@
 defmodule Aiur.LandingWatch.FlakeRecorder do
-  @moduledoc "Creates durable, deduplicated issue evidence for tests that fail only in one merge group."
+  @moduledoc "Creates durable, deduplicated issue evidence for merge-group and same-input test failures."
 
   alias Aiur.Config.TrackerSettings
-  alias Aiur.GitHub.{Access, AgentMarker, Config}
+  alias Aiur.GitHub.{Access, AgentMarker, Config, FailureEvidence}
   alias Aiur.LandingWatch.Journal
 
   # Without the variable, a local run of a quarantined test or spec reports 0 tests and passes.
@@ -17,10 +17,58 @@ defmodule Aiur.LandingWatch.FlakeRecorder do
 
     with {:ok, {owner, repo}} <- Access.parse_repo(),
          {:ok, token} <- Access.require_token(opts) do
-      claim_and_record(claim_key, identity, evidence, owner, repo, token, opts)
+      lock(owner, repo, identity, fn -> claim_and_record(claim_key, identity, evidence, owner, repo, token, opts) end)
     else
       {:error, _} = error -> error
     end
+  end
+
+  @doc "Records a same-input retry pass without starting quarantine."
+  @spec record_suspected(String.t(), map(), map(), String.t() | nil, keyword()) :: :ok | {:error, term()}
+  def record_suspected(identity, failed, passed, url, opts) do
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token(opts) do
+      lock(owner, repo, identity, fn -> record_occurrence(identity, failed, passed, url, {owner, repo, token}, opts) end)
+    end
+  end
+
+  defp lock(owner, repo, identity, fun), do: :global.trans({{__MODULE__, owner, repo, identity}, self()}, fun)
+
+  defp record_occurrence(identity, failed, passed, url, {owner, repo, token}, opts) do
+    key = marker_hash(Jason.encode!([failed["head"], failed["inputs"], failed["run"], failed["attempt"]]))
+    request = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
+
+    with {:ok, state} <- Journal.state(opts),
+         row = get_in(state, ["suspected_flakes", identity]) || %{"count" => 0, "seen" => %{}},
+         false <- Map.has_key?(row["seen"], key),
+         evidence = suspected_evidence(identity, failed, passed, url, row["count"] + 1),
+         {:ok, number} <- suspected_issue(row["issue"], owner, repo, token, identity, evidence, request, opts) do
+      Journal.record_suspected_flake(identity, key, failed["head"], number, opts)
+    else
+      true -> :ok
+      {:error, _} = error -> error
+    end
+  end
+
+  defp suspected_issue(number, owner, repo, token, _identity, evidence, request, _opts) when is_integer(number),
+    do: comment_existing(number, evidence, request, token, owner, repo)
+
+  defp suspected_issue(_number, owner, repo, token, identity, evidence, _request, opts),
+    do: find_or_create(owner, repo, token, identity, evidence, Keyword.put(opts, :suspected_flake, true))
+
+  defp suspected_evidence(identity, failed, passed, url, count) do
+    Enum.join(
+      [
+        "Suspected flaky test: " <> identity,
+        "Head SHA: " <> failed["head"],
+        "Inputs unchanged: yes (same source revision and runner input identity)",
+        "Run: #{url || failed["run"]}",
+        "Attempt #{failed["attempt"]} failed and attempt #{passed["attempt"]} passed.",
+        "Same-input occurrences: #{count}",
+        "Repair the failure and show consecutive passing executions of this test on the repair PR head."
+      ],
+      "\n"
+    )
   end
 
   defp claim_and_record(claim_key, identity, evidence, owner, repo, token, opts) do
@@ -68,12 +116,12 @@ defmodule Aiur.LandingWatch.FlakeRecorder do
     request = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
 
     with {:ok, issues} <- open_flake_issues(request, token, owner, repo, identity),
-         {:ok, skip} <- matching_skip(identity, opts) do
+         {:ok, skip} <- matching_skip_unless_suspected(identity, opts) do
       case {Enum.find(issues, &matching_issue?(&1, identity)), skip} do
         {%{"number" => number}, _} when is_integer(number) -> comment_existing(number, evidence, request, token, owner, repo)
         {nil, {:ticket, number}} -> comment_if_open_flake(number, evidence, request, token, owner, repo)
         {nil, true} -> {:ok, :already_quarantined}
-        {nil, false} -> create_issue(identity, evidence, request, token, owner, repo)
+        {nil, false} -> create_issue(identity, evidence, request, token, owner, repo, opts)
         _ -> {:error, :invalid_flake_issue}
       end
     end
@@ -93,6 +141,10 @@ defmodule Aiur.LandingWatch.FlakeRecorder do
       {:ok, response} -> {:error, Access.github_status_error(response)}
       {:error, _} = error -> error
     end
+  end
+
+  defp matching_skip_unless_suspected(identity, opts) do
+    if opts[:suspected_flake], do: {:ok, false}, else: matching_skip(identity, opts)
   end
 
   defp matching_skip("BrowserSpec :: " <> rest, opts) do
@@ -212,12 +264,13 @@ defmodule Aiur.LandingWatch.FlakeRecorder do
     title = Map.get(issue, "title", "")
     body = Map.get(issue, "body", "")
 
-    title == "Flaky test: " <> identity or String.contains?(body, marker(identity)) or String.contains?(body, "Failing test: " <> identity)
+    title == "Flaky test: " <> identity or String.contains?(body, marker(identity)) or ("Failing test: " <> identity) in String.split(body, "\n")
   end
 
-  defp create_issue(identity, evidence, request, token, owner, repo) do
+  defp create_issue(identity, evidence, request, token, owner, repo, opts) do
     title = "Flaky test: " <> identity
-    body = marker(identity) <> "\n\n" <> evidence <> "\n\n" <> @quarantine_note
+    body = marker(identity) <> "\n\n" <> evidence
+    body = if opts[:suspected_flake], do: FailureEvidence.suspected_marker() <> "\n" <> body, else: body <> "\n\n" <> @quarantine_note
     url = "#{Access.base_url()}/repos/#{owner}/#{repo}/issues"
 
     case request.(%{

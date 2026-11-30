@@ -28,13 +28,13 @@ Build queue writes use `build_queue_label_post` / `build_queue_label_delete`; gu
 
 Withdrawal removes only `agent:todo` after holding dispatch and proving it unclaimed; `agent:queued` remains. See [request costs](/concepts/build-orders#queue-cost); no saving is claimed.
 
-CI-wait recovery uses the [failure digest](/apis/ci-failure-evidence), changed paths and Actions attempts (`ci_recovery`). Fully annotated tests outside the diff and known flakes may be rerun once per head.
+CI-wait recovery uses the [failure digest](/apis/ci-failure-evidence) and Actions attempts (`ci_recovery`). Observed test failures may be retried up to the per-head limit. A same-input pass records suspected-flake evidence through the landing-watch issue recorder.
 
 Landing-watch degraded-runner classification reads failed Actions job logs. When a job has a compile step, it also reads up to five recent successful main push runs and their steps to compare against that job's median. These bounded reads use `landing_watch_runner_degradation` and are memoized per poll; they claim no quota saving.
 
 Cancelled runs and drafts are not rerun; changes-requested PRs get one attention. An approved head whose runs Aiur itself cancelled for rework is the exception: recovery reruns those runs once so auto-merge can queue. Failed CI leaves queued or auto-merging approved heads in `ci-wait`. New heads wait with blocking attention until review.
 
-Reruns default on; limits: `agent.ci_recovery_max_per_poll` (5) and `agent.ci_recovery_max_per_hour` (20). Disable with `agent.ci_recovery_enabled: false`. Hourly cap shared across tickets and restarts.
+Reruns default on. The limits are `agent.ci_recovery_max_per_head` (2), `agent.ci_recovery_max_per_poll` (5) and `agent.ci_recovery_max_per_hour` (20). Disable with `agent.ci_recovery_enabled: false`. Hourly cap shared across tickets and restarts.
 
 Attempts are journaled before writes; queued PRs are left alone. Recovery does not update the base. A run GET returning 403/404 or a denied rerun POST raises one attention and permits the normal failed/rework handoff instead of holding CI wait.
 

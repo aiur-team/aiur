@@ -33,6 +33,13 @@ run_local_cli() {
   exec "${release_cmd[@]}"
 }
 
+run_ci_report() {
+  if [ "$#" -ne 1 ] || [ ! -f "$1" ] || [ "$(wc -c < "$1")" -gt 32768 ]; then
+    die "usage: aiur ci-report FILE (JSON, at most 32768 bytes)"
+  fi
+  run_control_rpc "Aiur.CI.LocalFlakeReport.print(\"$(base64 < "$1" | tr -d '\n')\")"
+}
+
 run_claude_login() {
   resolve_release
   local profile_dir

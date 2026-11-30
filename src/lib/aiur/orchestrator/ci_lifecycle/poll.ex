@@ -43,6 +43,8 @@ defmodule Aiur.Orchestrator.CiLifecycle.Poll do
   end
 
   defp fetch_ci_poll(cache, invalidations, baseline, opts) do
+    Aiur.Events.GithubCIPoller.RetryEvidenceOutbox.schedule(opts)
+
     case fetch_ci_issues(cache, opts) do
       {:ok, issues, cache} ->
         issues_by_target = ci_issues_by_target(issues)

@@ -87,6 +87,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur accounts [<harness>] [--json]  list registered accounts
        aiur logout <harness> <name> [--purge]  remove a backend account
        aiur --bg [--no-dashboard] [--executor] [--debug]   start detached; dashboard on unless suppressed
+       aiur ci-report FILE   submit local CI retry or flake repair evidence
        aiur stop             stop the running session
        aiur restart [--keep-agents] [--no-build] [run flags]  stop, refresh the build, start again (detached)
        aiur status [--handoff [--json]]  show agent status or last handoff
@@ -275,9 +276,8 @@ aiur_engine_main() {
     __pr-merge-record)
       run_control_rpc "Aiur.PrMerge.Record.publish(\"$(encode_control_value "${2:-}")\" |> Base.decode64!())"
       ;;
-    findings)
-      run_findings "$@"
-      ;;
+    ci-report) shift; run_ci_report "$@" ;;
+    findings) run_findings "$@" ;;
     ask) run_ask "$@" ;;
     asks) run_asks "$@" ;;
     # @cli-reference aiur --categories a,b | Limits a new client token to the named control-call categories. | aiur token create hub --categories read,message

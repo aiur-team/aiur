@@ -106,7 +106,7 @@ defmodule Aiur.CI.FailureDigest do
     %{
       id: run["id"],
       name: run["name"],
-      url: run["html_url"],
+      url: run["details_url"] || run["html_url"],
       tests: tests,
       truncated: truncated,
       derived_from: if(proven and tests == [], do: upstream, else: []),

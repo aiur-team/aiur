@@ -151,7 +151,7 @@ effective_command() {
 targets_release_deliberately() {
   case "${1:-}" in
     build | restart) return 0 ;;
-    voice | doctor | agents | alerts | status | set | pause | resume | stop | message | listen-mode | cleanup-stale | reset-budget | pre-pr) return 1 ;;
+    voice | doctor | agents | alerts | status | set | pause | resume | stop | message | listen-mode | cleanup-stale | reset-budget | pre-pr | ci-report) return 1 ;;
     watch | init | findings | __identity) return 1 ;;
     help | -h | -help | --h | --help | --version | --todo | --only) return 1 ;;
     ask | asks | usage | command | commands | units | build-orders | history | epic | feature | ticket | queue | analytics | github-cost | github-usage | experiments | capabilities) return 1 ;;
@@ -380,7 +380,7 @@ ensure_built_locked() {
     return
   fi
 
-  if layout_assets_stale "$repo_root" "$elixir_dir/bin/aiur" || [ -n "$(find "$elixir_dir/lib" "$elixir_dir/mix.exs" "$elixir_dir/mix.lock" \
+  if layout_assets_stale "$repo_root" "$elixir_dir/bin/aiur" || [ -n "$(find "$elixir_dir/lib" "$elixir_dir/native" "$elixir_dir/mix.exs" "$elixir_dir/mix.lock" \
     -newer "$elixir_dir/bin/aiur" -print -quit 2>/dev/null)" ]; then
     build_aiur
   fi
@@ -419,7 +419,7 @@ pure_control_command() {
 
   case "$cmd" in
     executor-attach | executor-detach | executor-session) return 0 ;;
-    voice | doctor | agents | alerts | status | set | pause | resume | stop | message | listen-mode | cleanup-stale | reset-budget | command | github-cost | github-usage | experiments | capabilities | epic | feature | ticket | pre-pr) return 0 ;;
+    voice | doctor | agents | alerts | status | set | pause | resume | stop | message | listen-mode | cleanup-stale | reset-budget | command | github-cost | github-usage | experiments | capabilities | epic | feature | ticket | pre-pr | ci-report) return 0 ;;
     *) return 1 ;;
   esac
 }

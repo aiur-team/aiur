@@ -2,6 +2,11 @@ defmodule Aiur.GitHub.FailureEvidence do
   @moduledoc "GitHub evidence for CI failure digests; annotations use Checks, never Actions logs."
   alias Aiur.GitHub.{Access, Comments}
 
+  @suspected_marker "<!-- aiur-suspected-flake -->"
+
+  @spec suspected_marker() :: String.t()
+  def suspected_marker, do: @suspected_marker
+
   @spec annotations(integer(), keyword()) :: {:ok, [map()]} | {:error, term()}
   def annotations(id, opts) when is_integer(id) and id > 0 do
     with {:ok, context} <- context(opts) do
@@ -31,11 +36,15 @@ defmodule Aiur.GitHub.FailureEvidence do
       fetcher = fn _ -> list(context, "/issues?state=open&labels=flake&per_page=100") end
 
       case Access.resource_need(key, fetcher, freshness: {:max_age_ms, 60_000}, reason: "CI flake classification") do
-        {:ok, issues, _} -> {:ok, Enum.reject(issues, &Map.has_key?(&1, "pull_request"))}
+        {:ok, issues, _} -> {:ok, Enum.reject(issues, &excluded_flake_issue?/1)}
         {:error, _} = error -> error
       end
     end
   end
+
+  defp excluded_flake_issue?(%{"pull_request" => _}), do: true
+  defp excluded_flake_issue?(%{"body" => body}) when is_binary(body), do: String.contains?(body, @suspected_marker)
+  defp excluded_flake_issue?(_issue), do: false
 
   defp list(context, path) do
     Comments.fetch_repo_comment_stream(context.request, context.token, context.url <> path, [], caller: "ci_failure_digest")

@@ -1,0 +1,177 @@
+defmodule Aiur.Events.GithubCIPoller.SameHeadFlakeTest do
+  use Aiur.TestSupport
+
+  alias Aiur.CI.FailureDigest
+  alias Aiur.Events.GithubCIPoller.{Recovery, RetryEvidence, RetryEvidenceOutbox}
+  alias Aiur.Issue
+  alias Aiur.Orchestrator.CiLifecycle
+  alias Aiur.OrchestratorDeactivateSupport.CIWatcherGitHubClient
+
+  import Aiur.OrchestratorDeactivateSupport, only: [empty_orchestrator_state: 0, restore_application_env: 2]
+
+  @head String.duplicate("a", 40)
+  @url "https://github.com/test-org/test-repo/actions/runs/77/job/1"
+  @test_name "ExampleTest :: test unstable"
+
+  setup do
+    write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "test-org/test-repo")
+    root = Aiur.TestSupport.tmp_root!("same_head_flake")
+    File.mkdir_p!(root)
+
+    opts = [
+      token: "test-token",
+      main_watch_history: :disabled,
+      ci_recovery_path: Path.join(root, "recovery.json"),
+      journal_path: Path.join(root, "landing.json"),
+      ci_recovery_enabled: true,
+      ci_recovery_max_per_head: 2,
+      ci_recovery_observation: {:ok, %{"state" => "OPEN", "headRefOid" => @head, "isDraft" => false, "mergeQueueEntry" => nil}}
+    ]
+
+    %{issue: %Issue{id: "8308", identifier: "8308"}, red: %{decision: :failed, pr_number: 24, head_sha: @head, failures: [%{name: "test"}]}, opts: opts}
+  end
+
+  test "an unknown test on the changed head retries and both same-input passes reach one issue", ctx do
+    run = fn attempt, conclusion, check_id ->
+      Keyword.merge(ctx.opts, request_fun: github(attempt, conclusion), ci_failure_digest: fn _, _ -> {:ok, digest(check_id)} end)
+    end
+
+    assert %{decision: :pending, recovery: "rerun_requested"} = Recovery.recover(ctx.issue, ctx.red, run.(1, "failure", 1))
+    assert_received {:rerun, 1}
+    opts = run.(2, "success", 2)
+    assert_review_handoff(ctx.issue, ctx.red, opts)
+    refute_received {:created, _}
+    request = opts[:request_fun]
+
+    unavailable = fn
+      %{method: :post, url: "https://api.github.com/repos/test-org/test-repo/issues"} -> {:error, :temporary_failure}
+      message -> request.(message)
+    end
+
+    assert :ok = RetryEvidenceOutbox.drain(Keyword.merge(opts, ci_recovery_now: 1000, request_fun: unavailable))
+    refute_received {:created, _}
+    assert :ok = RetryEvidenceOutbox.drain(Keyword.put(opts, :ci_recovery_now, 1060))
+    assert_received {:created, body}
+    assert "flake" in body["labels"]
+    assert body["body"] =~ @head
+    assert body["body"] =~ "Same-input occurrences: 1"
+    assert body["body"] =~ "<!-- aiur-suspected-flake -->"
+
+    second = %{ctx.issue | id: "8309", identifier: "8309"}
+    red = %{ctx.red | pr_number: 25}
+    assert %{decision: :pending, recovery: "rerun_requested"} = Recovery.recover(second, red, run.(4, "failure", 8))
+    assert_received {:rerun, 4}
+    assert :ok = observe_pass(second, %{red | decision: :passed}, run.(5, "success", 9))
+    assert_received {:updated, comment}
+    assert comment["body"] =~ "Same-input occurrences: 2"
+
+    assert :ok = observe_pass(second, %{red | decision: :passed}, run.(5, "success", 9))
+    refute_received {:updated, _}
+    refute_received {:created, _}
+  end
+
+  test "two unsuccessful retry rounds leave the PR red", ctx do
+    for attempt <- 1..2 do
+      opts = Keyword.merge(ctx.opts, request_fun: github(attempt, "failure"), ci_failure_digest: fn _, _ -> {:ok, digest(attempt)} end)
+      assert %{decision: :pending, recovery: "rerun_requested"} = Recovery.recover(ctx.issue, ctx.red, opts)
+      assert_received {:rerun, ^attempt}
+    end
+
+    opts = Keyword.merge(ctx.opts, request_fun: github(3, "failure"), ci_failure_digest: fn _, _ -> {:ok, digest(3)} end)
+    assert %{decision: :failed} = Recovery.recover(ctx.issue, ctx.red, opts)
+    refute_received {:rerun, _}
+    refute_received {:created, _}
+  end
+
+  test "GitHub Actions retries an unannotated check from the observed head", ctx do
+    check = %{id: 1, name: "test", url: @url, tests: [], truncated: false}
+    red = %{ctx.red | failures: [%{id: 1, kind: "check_run", name: "test", url: @url}]}
+    opts = Keyword.merge(ctx.opts, request_fun: github(1, "failure"), ci_failure_digest: fn _, _ -> {:ok, %FailureDigest{checks: [check]}} end)
+
+    assert %{decision: :pending, recovery: "rerun_requested"} = Recovery.recover(ctx.issue, red, opts)
+    assert_received {:rerun, 1}
+    assert :ok = observe_pass(ctx.issue, %{red | decision: :passed}, Keyword.put(opts, :request_fun, github(2, "success")))
+    refute_received {:created, _}
+  end
+
+  test "a different head in a retry observation cannot produce flake evidence", ctx do
+    opts = Keyword.merge(ctx.opts, request_fun: github(1, "failure"), ci_failure_digest: fn _, _ -> {:ok, digest(1)} end)
+    assert %{recovery: "rerun_requested"} = Recovery.recover(ctx.issue, ctx.red, opts)
+
+    other = String.duplicate("b", 40)
+    passed = Keyword.put(opts, :request_fun, github(2, "success", other))
+    assert :ok = observe_pass(ctx.issue, %{ctx.red | decision: :passed, head_sha: other}, passed)
+    assert :ok = observe_pass(ctx.issue, %{ctx.red | decision: :passed}, passed)
+    refute_received {:created, _}
+  end
+
+  defp assert_review_handoff(issue, red, opts) do
+    previous = for key <- [:github_client_module, :ci_watcher_recipient], into: %{}, do: {key, Application.get_env(:aiur, key)}
+    Application.put_env(:aiur, :github_client_module, CIWatcherGitHubClient)
+    Application.put_env(:aiur, :ci_watcher_recipient, self())
+    on_exit(fn -> Enum.each(previous, fn {key, value} -> restore_application_env(key, value) end) end)
+
+    result = Map.merge(red, %{decision: :passed, target: issue.identifier, draft?: false, reviewed_head?: false, failures: []})
+
+    poll_opts =
+      Keyword.merge(opts,
+        ci_issue_fetcher: fn _states -> {:ok, [%{issue | state: "ci-wait"}]} end,
+        ci_poller: fn [_target], _ -> {:ok, %{results: [result], errors: []}} end
+      )
+
+    CiLifecycle.poll_github_ci(empty_orchestrator_state(), poll_opts)
+    identifier = issue.identifier
+    receive_barrier({:ci_watcher_update, ^identifier, "human-review"})
+  end
+
+  defp observe_pass(issue, result, opts) do
+    :ok = RetryEvidence.observe(Map.put(result, :target, issue.identifier), opts)
+    RetryEvidenceOutbox.drain(opts)
+  end
+
+  defp digest(id) do
+    check = %{id: id, name: "test", url: @url, tests: [%{identity: @test_name, classification: :new_failure}], truncated: false}
+    %FailureDigest{checks: [check], tests: check.tests, test_only: true}
+  end
+
+  defp github(attempt, conclusion, head \\ @head) do
+    run = %{"id" => 77, "head_sha" => head, "run_attempt" => attempt, "conclusion" => conclusion, "status" => "completed", "name" => "test", "html_url" => @url}
+    parent = self()
+
+    fn %{method: method, url: url} = req ->
+      cond do
+        method == :get and String.contains?(url, "/actions/runs?") ->
+          ok(%{"workflow_runs" => [run]})
+
+        method == :get and String.contains?(url, "/jobs?") ->
+          ok(%{"total_count" => 1, "jobs" => [%{"name" => "test", "conclusion" => conclusion, "status" => "completed"}]})
+
+        method == :get and String.contains?(url, "/actions/runs/77") ->
+          ok(run)
+
+        method == :get and String.contains?(url, "/search/issues") ->
+          ok(%{"items" => []})
+
+        method == :post and String.ends_with?(url, "/rerun-failed-jobs") ->
+          send(parent, {:rerun, attempt})
+          ok(%{})
+
+        method == :post and String.ends_with?(url, "/issues") ->
+          send(parent, {:created, req.body})
+          ok(%{"number" => 700})
+
+        method == :post and String.ends_with?(url, "/700/labels") ->
+          ok([])
+
+        method == :post and String.ends_with?(url, "/700/comments") ->
+          send(parent, {:updated, req.body})
+          ok(%{})
+
+        true ->
+          flunk("unexpected GitHub request #{method} #{url}")
+      end
+    end
+  end
+
+  defp ok(body), do: {:ok, %{status: 200, body: body}}
+end
