@@ -23,7 +23,7 @@ defmodule AiurWeb.OperatorControlCenter.DecisionOverridesTest do
       html = render_component(&DecisionDetail.decision_detail/1, decision: row, writable: false)
       timeline = html |> Floki.parse_fragment!() |> Floki.find("section[aria-label=Overrides] ol li")
       assert length(timeline) == 1
-      assert timeline |> Floki.find(".aiur-chip") |> Floki.text() == label
+      assert timeline |> Floki.find(".chip") |> Floki.text() == label
       assert timeline |> Floki.find("time") |> Floki.text() == DateTime.to_iso8601(row.created_at)
       assert Floki.text(timeline) =~ "operator"
       assert timeline |> Floki.find("a[href='/commands/cmd-overrides']") |> Floki.text() == "Original Command"

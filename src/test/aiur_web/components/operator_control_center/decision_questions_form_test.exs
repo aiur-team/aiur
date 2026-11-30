@@ -13,7 +13,7 @@ defmodule AiurWeb.OperatorControlCenter.DecisionQuestionsFormTest do
     detail = render_component(&DecisionDetail.decision_detail/1, decision: decision, writable: true)
     assert Floki.parse_fragment!(action) |> Floki.find("input[type=radio]") |> Floki.attribute("value") == ["option:c", "option:a", "option:b", "option:d", "custom"]
     assert Floki.parse_fragment!(detail) |> Floki.find(".option-card .option-key") |> Enum.map(&Floki.text/1) == ["c", "a", "b", "d"]
-    assert Floki.parse_fragment!(action) |> Floki.find("label.recommended .aiur-chip") |> Floki.text() == "Recommended"
+    assert Floki.parse_fragment!(action) |> Floki.find("label.recommended .chip") |> Floki.text() == "Recommended"
   end
 
   test "replayed legacy attribution retains the single-answer controls" do

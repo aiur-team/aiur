@@ -23,7 +23,7 @@ defmodule AiurWeb.OperatorControlCenter.LifecycleComponents do
     assigns = assign(assigns, lifecycle: lifecycle, label: chip_label(lifecycle), tone: tone(lifecycle))
 
     ~H"""
-    <span class={["aiur-chip", "aiur-chip--" <> @tone]}><span class="aiur-chip__dot"></span>{@label}</span>
+    <span class={["chip", @tone]}><span class="chip-dot"></span>{@label}</span>
     """
   end
 

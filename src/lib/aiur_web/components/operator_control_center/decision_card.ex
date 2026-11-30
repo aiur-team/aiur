@@ -59,8 +59,8 @@ defmodule AiurWeb.OperatorControlCenter.DecisionCard do
         </div>
         <%!-- At most two status pills: blocking and age. Everything else lives in the disclosure. --%>
         <div class="decision-card-side" data-card-pills>
-          <span :if={@decision.blocking} class="aiur-chip cmd-blocking aiur-chip--blocking"><span class="aiur-chip__dot"></span>Blocking</span>
-          <span class="aiur-chip decision-age mono">asked {@age}</span>
+          <span :if={@decision.blocking} class="chip cmd-blocking blocking"><span class="chip-dot"></span>Blocking</span>
+          <span class="chip decision-age mono">asked {@age}</span>
         </div>
       </.link>
 
@@ -86,19 +86,19 @@ defmodule AiurWeb.OperatorControlCenter.DecisionCard do
           Recommended: <b>{@recommendation_label}</b>{if present?(@decision.recommendation.reason), do: " — #{@decision.recommendation.reason}"}
         </p>
         <div class="decision-card-foot">
-          <span :if={@status_badge} class={["cmd-status-badge", @status_badge.tone]}><span class="aiur-chip__dot"></span>{@status_badge.label}</span>
+          <span :if={@status_badge} class={["cmd-status-badge", @status_badge.tone]}><span class="chip-dot"></span>{@status_badge.label}</span>
           <AiurWeb.OperatorControlCenter.CommandRouting.routing decision={@decision} now={@now} />
           <AiurWeb.OperatorControlCenter.DecisionOverrides.badge decision={@decision} />
-          <span :if={@agent_label} class={["aiur-chip cmd-agent", agent_class(@decision)]}>{@agent_label}</span>
-          <span :if={@model_label} class="aiur-chip mono">{@model_label}</span>
-          <span :if={@selected_answer_label} class="aiur-chip aiur-chip--accent">Selected · {@selected_answer_label}</span>
-          <span :if={@operator_answer?} class="aiur-chip aiur-chip--accent">Operator answer</span>
-          <span :if={@relay_label} class="aiur-chip aiur-chip--accent">{@relay_label}</span>
-          <span :if={@executor_answer?} class="aiur-chip aiur-chip--good">Executor answer</span>
-          <span :if={@supervisor_answer?} class="aiur-chip aiur-chip--super">Supervisor answer</span>
-          <span :if={is_integer(@confidence)} class="aiur-chip aiur-chip--super">{@confidence}% confidence</span>
-          <span :if={Map.get(@decision, :superseded?, false)} class="aiur-chip aiur-chip--super">Superseded</span>
-          <span :if={Map.get(@decision, :version)} class="aiur-chip mono">v{@decision.version}</span>
+          <span :if={@agent_label} class={["chip cmd-agent", agent_class(@decision)]}>{@agent_label}</span>
+          <span :if={@model_label} class="chip mono">{@model_label}</span>
+          <span :if={@selected_answer_label} class="chip accent">Selected · {@selected_answer_label}</span>
+          <span :if={@operator_answer?} class="chip accent">Operator answer</span>
+          <span :if={@relay_label} class="chip accent">{@relay_label}</span>
+          <span :if={@executor_answer?} class="chip good">Executor answer</span>
+          <span :if={@supervisor_answer?} class="chip super">Supervisor answer</span>
+          <span :if={is_integer(@confidence)} class="chip super">{@confidence}% confidence</span>
+          <span :if={Map.get(@decision, :superseded?, false)} class="chip super">Superseded</span>
+          <span :if={Map.get(@decision, :version)} class="chip mono">v{@decision.version}</span>
         </div>
       </details>
 

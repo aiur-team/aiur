@@ -13,7 +13,7 @@ As of 2026-11-29. Each reusable UI component across Aiur is mapped to `packages/
 | Buttons | `button.css`, `dashboard-button.css`, `Button` | `index.html` | Dashboard, website | Build home `.btn`; legacy `btn`/`ghost`/`tool-btn` beside `.aiur-button--dashboard`; `@aiur/commands` actions |
 | Tabs, segmented control | `tabs.css`, `initTabs` | `command.html` | Website | Build home `.bm-tabs`, `.bd-seg` |
 | Banner, top bar, footer, theme toggle, command box, prose, features, scroll cue, flow field | existing 0.1.0 set | `index.html`, `topbar.html`, `command.html`, `content.html`, `field.html` | Website, docs | Website `top.css`/`hero.css`/`footer.css` (**deleted by #8326**); dashboard `.theme-icon` |
-| Status chip | `chip.css`, `Chip` (new) | `chip.html` | **Dashboard: all `.chip` markup (#8326)** | `.status-badge`, `.cmd-status-badge`, `.filter-chip`, `.run-summary-badge`, `.provider-meter-badge`, `.usage-summary-badge`, `.exp-chip`, `.u-pill`; `@aiur/commands` `.aiur-command-chip`; docs `.badge` |
+| Status chip | `chip.css`, `Chip` (new) | `chip.html` | none yet | Dashboard `.chip`, `.status-badge`, `.cmd-status-badge`, `.filter-chip`, `.run-summary-badge`, `.provider-meter-badge`, `.usage-summary-badge`, `.exp-chip`, `.u-pill`; `@aiur/commands` `.aiur-command-chip`; docs `.badge` |
 | Card | `card.css`, `Card` (new) | `card.html` | none yet | Dashboard `.run-summary-card`, `.provider-meters-card`, `.current-run-outcomes-card`, `.usage-summary-card`, `.outcome-card`, `.recent-card`, `.error-card`; build order `.bo-layout-card`, `.bd-card`, `.aiur-bo-card` |
 | Command/review card | `card.css` `aiur-review__*`, `ReviewCard` (new) | `card.html` | none yet | Dashboard `.decision-card`, `.decision-action`, `.option-card`; `@aiur/commands` `.aiur-command*` (its name collides with the library's command box); build home `.cv-cmd` |
 | Table | `table.css` (new) | `table.html` | none yet | Dashboard `.bo-catalog-table`, `.table-wrap`, `.history-table`, `.usage-*-table`, `.exp-table`; build order `.aiur-bo-table` |
@@ -34,9 +34,9 @@ Surfaces not in this repository: Khala web and Archon have only docs pages here.
 
 ## Adoption order
 
-Do one surface per PR, deleting each duplicate it replaces. Suggested order, smallest risk first:
+No live page adopts a new component until the Claude Design export (aiur design canvas, see #8326) is approved. Then do one surface per PR, deleting each duplicate it replaces. Suggested order, smallest risk first:
 
-1. Dashboard empty states and tables, then cards and meters.
+1. Dashboard status chips, empty states and tables, then cards and meters.
 2. `@aiur/commands` cards and chips, renamed off `.aiur-command`.
 3. `@aiur/conversation` transcript and composer.
 4. Build-home buttons, tabs and modals.

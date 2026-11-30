@@ -48,10 +48,10 @@ defmodule AiurWeb.OperatorControlCenter.DecisionLatency do
           </div>
         </dl>
         <div class="decision-latency-facts" aria-label="Command latency facts">
-          <span class="aiur-chip">{actor_label(@actor)}</span>
-          <span class="aiur-chip">{count_label(@reminder_count, "reminder")}</span>
-          <span class="aiur-chip">{count_label(@attention_count, "attention")}</span>
-          <span :if={@revised?} class="aiur-chip aiur-chip--super">Revised</span>
+          <span class="chip">{actor_label(@actor)}</span>
+          <span class="chip">{count_label(@reminder_count, "reminder")}</span>
+          <span class="chip">{count_label(@attention_count, "attention")}</span>
+          <span :if={@revised?} class="chip super">Revised</span>
         </div>
       </div>
     </section>

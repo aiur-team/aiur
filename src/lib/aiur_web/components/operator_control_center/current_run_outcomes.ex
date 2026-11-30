@@ -30,8 +30,8 @@ defmodule AiurWeb.OperatorControlCenter.CurrentRunOutcomes do
           <p class="section-eyebrow">Current run</p>
         </div>
         <div class="recent-subtitle-actions">
-          <span :if={@state == :partial} class="aiur-chip aiur-chip--attention">Partial</span>
-          <span :if={@view.truncated?} class="aiur-chip">{truncation_label(@view)}</span>
+          <span :if={@state == :partial} class="chip attention">Partial</span>
+          <span :if={@view.truncated?} class="chip">{truncation_label(@view)}</span>
         </div>
       </header>
 
@@ -76,16 +76,16 @@ defmodule AiurWeb.OperatorControlCenter.CurrentRunOutcomes do
           <span class="severity-rail"></span>
           <header>
             <span :if={outcome.number} class="pull-request-number mono">PR #{outcome.number}</span>
-            <span class="aiur-chip aiur-chip--good"><span class="aiur-chip__dot"></span>Merged</span>
-            <span :if={outcome.ticket_identity} class="aiur-chip">{outcome.ticket_identity}</span>
+            <span class="chip good"><span class="chip-dot"></span>Merged</span>
+            <span :if={outcome.ticket_identity} class="chip">{outcome.ticket_identity}</span>
           </header>
           <h3>{outcome.title || "Untitled pull request"}</h3>
           <p :if={outcome.summary}>{outcome.summary}</p>
           <footer>
             <span class="timeline-time mono">{format_datetime(outcome.merged_at)}</span>
-            <span :if={outcome.live_observed?} class="aiur-chip aiur-chip--accent">Observed live</span>
-            <span :if={outcome.backfilled?} class="aiur-chip">Backfilled</span>
-            <span :if={outcome.observed_run_id} class="aiur-chip">Observer run {outcome.observed_run_id}</span>
+            <span :if={outcome.live_observed?} class="chip accent">Observed live</span>
+            <span :if={outcome.backfilled?} class="chip">Backfilled</span>
+            <span :if={outcome.observed_run_id} class="chip">Observer run {outcome.observed_run_id}</span>
             <a
               :if={outcome.url}
               class="link-pill"

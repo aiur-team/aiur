@@ -20,9 +20,9 @@ defmodule AiurWeb.OperatorControlCenter.DecisionCardTest do
 
     assert occurrences(doc, @question) == 1
     # Status pills only: the Recommended marker inside an option card is part of that option.
-    pills = doc |> Floki.filter_out(".decision-more") |> Floki.filter_out(".decision-choice") |> Floki.find(".aiur-chip")
+    pills = doc |> Floki.filter_out(".decision-more") |> Floki.filter_out(".decision-choice") |> Floki.find(".chip")
     assert length(pills) <= 2
-    assert doc |> Floki.find(".decision-card-head .aiur-chip") |> Enum.map(&String.trim(Floki.text(&1))) |> hd() == "Blocking"
+    assert doc |> Floki.find(".decision-card-head .chip") |> Enum.map(&String.trim(Floki.text(&1))) |> hd() == "Blocking"
     assert Floki.find(doc, ".decision-option-preview") == []
     assert doc |> Floki.find(".decision-choice input[type=radio]") |> length() == 4
     assert doc |> Floki.find(".decision-more .decision-recommendation") |> Floki.text() =~ "Unused"

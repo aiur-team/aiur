@@ -52,7 +52,7 @@ defmodule AiurWeb.OperatorControlCenter.DecisionRevisionAction do
         <div>
           <h4 id={"decision-revision-title-#{@decision.decision_id}"}>Send correction</h4>
         </div>
-        <span class="aiur-chip aiur-chip--super">Revision {@decision.revision_sequence}</span>
+        <span class="chip super">Revision {@decision.revision_sequence}</span>
       </header>
 
       <p class="decision-revision-caution">
@@ -65,7 +65,7 @@ defmodule AiurWeb.OperatorControlCenter.DecisionRevisionAction do
             <span class="decision-answer-label">Original answer · preserved</span>
             <strong>{answer_label(@decision.original_answer, @decision)}</strong>
           </div>
-          <span class="aiur-chip aiur-chip--attention">Superseded</span>
+          <span class="chip attention">Superseded</span>
         </article>
         <article :for={revision <- @decision.revisions} class="decision-revision-entry">
           <div>
@@ -225,11 +225,11 @@ defmodule AiurWeb.OperatorControlCenter.DecisionRevisionAction do
   end
 
   defp revision_result_chip(revision, current_sequence) when revision.sequence < current_sequence,
-    do: "aiur-chip aiur-chip--attention"
+    do: "chip attention"
 
-  defp revision_result_chip(%{result: :no_longer_applicable}, _current_sequence), do: "aiur-chip aiur-chip--blocking"
-  defp revision_result_chip(%{result: :dispatched}, _current_sequence), do: "aiur-chip aiur-chip--good"
-  defp revision_result_chip(_revision, _current_sequence), do: "aiur-chip aiur-chip--super"
+  defp revision_result_chip(%{result: :no_longer_applicable}, _current_sequence), do: "chip blocking"
+  defp revision_result_chip(%{result: :dispatched}, _current_sequence), do: "chip good"
+  defp revision_result_chip(_revision, _current_sequence), do: "chip super"
 
   defp confirmation_required?(decision) do
     Map.get(decision, :reversibility) == :irreversible or Map.get(decision, :kind) == "destructive_op"

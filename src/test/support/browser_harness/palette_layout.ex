@@ -44,7 +44,6 @@ defmodule Aiur.BrowserHarness.FixtureLayout do
         <link rel="stylesheet" href="/aiur-style/css/button.css" />
         <link rel="stylesheet" href="/aiur-style/css/dashboard-button.css" />
         <link rel="stylesheet" href="/aiur-style/css/dashboard-shell.css" />
-        <link rel="stylesheet" href="/aiur-style/css/chip.css" />
         <link rel="stylesheet" href="/dashboard.css" />
         <link rel="stylesheet" href="/build-home/home.css" />
         <script>
