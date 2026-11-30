@@ -8,6 +8,8 @@ defmodule Aiur.Events.Catalog.GithubSystemEntries do
   @alerts [
     # aiur/main_watch.ex
     {"system.*.ci.flake_rerun", "github-listeners"},
+    {"system.github.actions_write_unavailable", "github-listeners"},
+    {"system.github.actions_write_unavailable.resolved", "github-listeners"},
     # aiur/github/listeners/firehose/window.ex
     {"system.firehose.event_truncation", "github-listeners"},
     # aiur/github/listeners/firehose/window.ex
