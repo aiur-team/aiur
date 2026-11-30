@@ -34,7 +34,10 @@ ensure_remote_all_read_command() {
   fi
 
   case "$command" in
-    status | usage | agents | accounts | commands | units | build-orders | analytics | github-cost | capabilities | ticket-usage | github-usage | executor-subscriptions | executor-roster | executor-session)
+    status | agents | accounts | commands | units | build-orders | analytics | github-cost | capabilities | ticket-usage | github-usage | executor-subscriptions | executor-roster | executor-session)
+      ;;
+    usage)
+      remote_all_has_arg --refresh "$@" && allowed=0
       ;;
     message)
       [ "${1:-}" = "--status" ] || allowed=0

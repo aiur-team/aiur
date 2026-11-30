@@ -3,6 +3,12 @@ defmodule Aiur.ControlCall.UsageCliAllowlistTest do
 
   alias Aiur.ControlCall
 
+  test "Codex refresh requires write scope" do
+    expression = "Aiur.Usage.CLI.refresh_codex()"
+    assert {:ok, %{scope: :write, category: :agents}} = ControlCall.parse(expression)
+    assert {:error, :scope_exceeds_max} = ControlCall.parse(expression, max_scope: :read)
+  end
+
   test "allows usage CLI and preserves the legacy GitHub report readers" do
     assert {:ok, %{module: Aiur.Usage.CLI, function: :rpc, args: [nil, false], scope: :read}} =
              ControlCall.parse("Aiur.Usage.CLI.rpc(nil, false)")
