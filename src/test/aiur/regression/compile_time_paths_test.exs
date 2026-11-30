@@ -101,6 +101,15 @@ defmodule Aiur.Regression.CompileTimePathsTest do
       ~S|@policy_path Path.expand("../../../priv/ticket_input_policy.json", __DIR__)|,
       "@external_resource Path.relative_to(@policy_path, File.cwd!(), force: true)"
     ],
+    # Intake uses the generated TypeScript policy at compilation only.
+    "aiur/github/ticket_intake.ex" => [
+      ~S|@policy_path Path.expand("../../../priv/ticket_intake_policy.json", __DIR__)|,
+      "@external_resource Path.relative_to(@policy_path, File.cwd!(), force: true)"
+    ],
+    "aiur/overlap_reviewer/matcher.ex" => [
+      ~S|@intake_policy Path.expand("../../../priv/ticket_intake_policy.json", __DIR__)|,
+      "@external_resource Path.relative_to(@intake_policy, File.cwd!(), force: true)"
+    ],
     "aiur/prompt_builder.ex" => [
       "@shared_prompt_path Path.expand(\"../../prompts/shared-agent-instructions.md\", __DIR__)",
       "@external_resource @shared_prompt_path"
