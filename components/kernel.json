@@ -30,6 +30,7 @@
     "src/lib/aiur/process_identity.ex",
     "src/lib/aiur/process_tree.ex",
     "src/lib/aiur/protocol/**",
+    "src/lib/aiur/native_policy_compiler.ex",
     "src/lib/aiur/run_health_policy.ex",
     "src/lib/aiur/secret_redactor.ex",
     "src/lib/aiur/shell.ex",
