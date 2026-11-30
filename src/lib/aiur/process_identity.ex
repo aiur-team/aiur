@@ -65,16 +65,28 @@ defmodule Aiur.ProcessIdentity do
   end
 
   @spec resolve(nil | integer()) :: {:ok, term()} | :gone | :unknown
-  def resolve(os_pid) when is_integer(os_pid) and os_pid > 0 do
+  def resolve(os_pid) when is_integer(os_pid) and os_pid > 0, do: resolve(os_pid, [])
+  def resolve(_os_pid), do: :gone
+
+  defp resolve(os_pid, ps_env) do
     case File.read("/proc/#{os_pid}/stat") do
       {:ok, stat} -> procfs_process_identity(stat)
-      {:error, _reason} -> ps_process_identity(os_pid)
+      {:error, _reason} -> ps_process_identity(os_pid, ps_env)
     end
   rescue
     _ -> :unknown
   end
 
-  def resolve(_os_pid), do: :gone
+  @doc false
+  @spec pidfile_token(pos_integer()) :: String.t() | nil
+  def pidfile_token(os_pid) do
+    # Session membership can change after spawn. Use only the Linux birth tick.
+    case resolve(os_pid, [{"LC_ALL", "C"}, {"TZ", "UTC"}]) do
+      {:ok, {:procfs_birth_and_session, start_time, _session}} -> "proc:#{start_time}"
+      {:ok, {:ps_birth_and_session, value}} -> "ps:" <> Enum.join(String.split(value), ":")
+      _ -> nil
+    end
+  end
 
   defp procfs_process_identity(stat) do
     case List.last(:binary.matches(stat, ")")) do
@@ -97,14 +109,14 @@ defmodule Aiur.ProcessIdentity do
 
   defp procfs_fields_identity(_fields), do: :unknown
 
-  defp ps_process_identity(os_pid) do
+  defp ps_process_identity(os_pid, env) do
     case System.find_executable("ps") do
       nil ->
         :unknown
 
       ps ->
         ps
-        |> System.cmd(["-o", "lstart=", "-o", "sess=", "-p", Integer.to_string(os_pid)], stderr_to_stdout: true)
+        |> System.cmd(["-o", "lstart=", "-o", "sess=", "-p", Integer.to_string(os_pid)], env: env, stderr_to_stdout: true)
         |> ps_process_result()
     end
   rescue

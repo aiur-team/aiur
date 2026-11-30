@@ -41,6 +41,11 @@ trap cleanup EXIT
 
 fail() { echo "FAIL: $*"; exit 1; }
 gone() { ! kill -0 "$1" 2>/dev/null; }
+record_agent() {
+  local token
+  token="$(agent_pidfile_token "$1")" || fail "could not read identity for pid $1"
+  printf 'pid-v2 %s %s %s\n' "$1" "$token" "${2:-}"
+}
 
 wait_gone() { # pid, timeout_tenths(default 50 = 5s)
   local pid="$1" n="${2:-50}"
@@ -71,8 +76,7 @@ bash -c 'sleep 600 & exec -a aiur-fake-claude sleep 600' & CLAUDE=$!
 disown 2>/dev/null
 bash -c 'sleep 600 & exec -a aiur-fake-codex  sleep 600' & CODEX=$!
 disown 2>/dev/null
-# A headless agent recorded with NO comm (the BEAM writes a bare `pid N` line for
-# os_pids registered without a :comm) must be reaped unconditionally.
+# A headless agent recorded without a command guard still has a birth identity.
 sleep 600 & BARE=$!
 disown 2>/dev/null
 SPAWNED+=("$CLAUDE" "$CODEX" "$BARE")
@@ -80,9 +84,9 @@ sleep 0.3
 CLAUDE_CHILD="$(pgrep -P "$CLAUDE" | head -n1)"
 CODEX_CHILD="$(pgrep -P "$CODEX" | head -n1)"
 [ -n "$CLAUDE_CHILD" ] || fail "claude agent has no child to tree-reap"
-printf 'pid %s claude\n' "$CLAUDE" >>"$PIDFILE1"
-printf 'pid %s codex\n' "$CODEX" >>"$PIDFILE1"
-printf 'pid %s\n' "$BARE" >>"$PIDFILE1" # bare line, no comm → unconditional reap
+record_agent "$CLAUDE" claude >>"$PIDFILE1"
+record_agent "$CODEX" codex >>"$PIDFILE1"
+record_agent "$BARE" >>"$PIDFILE1"
 printf 'pane %%9\n' >>"$PIDFILE1" # pane refs are ignored by the launcher reaper
 
 # Decoy: a live process recorded with comm "claude" whose command is NOT claude.
@@ -90,7 +94,7 @@ printf 'pane %%9\n' >>"$PIDFILE1" # pane refs are ignored by the launcher reaper
 sleep 600 & DECOY=$!
 disown 2>/dev/null
 SPAWNED+=("$DECOY")
-printf 'pid %s claude\n' "$DECOY" >>"$PIDFILE1"
+record_agent "$DECOY" claude >>"$PIDFILE1"
 
 reap_aiur_agents "$SOCKET" "$PIDFILE1"
 
@@ -117,7 +121,7 @@ bash -c 'sleep 600 & exec -a aiur-fake-claude sleep 600' & AGENT2=$!
 disown 2>/dev/null
 SPAWNED+=("$AGENT2")
 sleep 0.2
-printf 'pid %s claude\n' "$AGENT2" >>"$PIDFILE2"
+record_agent "$AGENT2" claude >>"$PIDFILE2"
 
 # Stand-in for the BEAM, with a command the watchdog can match by pattern (the
 # real watchdog polls the release-BEAM command pattern, not a captured pid).
@@ -158,7 +162,7 @@ bash -c 'sleep 600 & exec -a aiur-fake-claude sleep 600' & AGENT3=$!
 disown 2>/dev/null
 SPAWNED+=("$AGENT3")
 sleep 0.2
-printf 'pid %s claude\n' "$AGENT3" >>"$PIDFILE3"
+record_agent "$AGENT3" claude >>"$PIDFILE3"
 
 # Crash path: no stop sentinel → the watchdog must record the crash AND reap.
 bash -c 'exec -a aiur-fake-beam3.smp sleep 600' & FAKE_BEAM3=$!
@@ -191,7 +195,7 @@ bash -c 'sleep 600 & exec -a aiur-fake-claude sleep 600' & AGENT4=$!
 disown 2>/dev/null
 SPAWNED+=("$AGENT4")
 sleep 0.2
-printf 'pid %s claude\n' "$AGENT4" >>"$PIDFILE4"
+record_agent "$AGENT4" claude >>"$PIDFILE4"
 
 bash -c 'exec -a aiur-fake-beam4.smp sleep 600' & FAKE_BEAM4=$!
 disown 2>/dev/null

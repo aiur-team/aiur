@@ -12,6 +12,7 @@ defmodule Aiur.ControlCall.EngineCensusTest do
     {"status handoff", "cmd_status --handoff --json", :read, []},
     {"executor session", "cmd_executor_session --json", :read, []},
     {"usage", "cmd_usage", :read, []},
+    {"usage Codex refresh", "cmd_usage codex --refresh", :write, []},
     {"agents", "cmd_agents", :read, []},
     {"agents all", "cmd_agents --all", :read, []},
     {"agents json", "cmd_agents --json", :read, []},

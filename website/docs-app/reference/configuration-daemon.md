@@ -34,6 +34,13 @@ Environment variables are declared once in the env schema (`Aiur.Env.Schema`), w
 ## Top-level
 | Key | Type | Default | Controls | <!-- generated-reference:config-configuration-00 -->
 | --- | --- | --- | --- |
+| `agent_triggers` | array | `[]` | Starts worker conversations from a UTC schedule or an event topic. |
+| `agent_triggers.complexity` | integer | required | Worker routing complexity, from 1 to 5. |
+| `agent_triggers.event` | string | nil | Exact live Aiur event topic. Set exactly one of schedule or event. |
+| `agent_triggers.name` | string | required | Stable, unique lowercase trigger name. |
+| `agent_triggers.prompt` | string | required | Worker request, up to 20,000 bytes. |
+| `agent_triggers.schedule` | string | nil | UTC cadence: hourly, daily, or weekly. Set exactly one of schedule or event. |
+| `agent_triggers.skill` | string | required | Bundled skill to preload in the worker. |
 | `debug` | boolean | false | Enables debug-level file logging without the CLI debug flag; background runs already retain normal-level logs. |
 | `executor_takeover_continuous_alert_hours` | integer | 1 | Repeated takeover advisory cadence in hours after the first; `0` disables repeats. |
 | `executor_takeover_first_alert_hours` | integer | 8 | First Executor takeover advisory threshold in hours; `0` disables. |
@@ -44,7 +51,7 @@ Environment variables are declared once in the env schema (`Aiur.Env.Schema`), w
 | `instance.ignore.labels` | array of strings | `[]` | Exact labels marking tickets another instance owns. If label data is unavailable, ticket-scoped observers skip conservatively. This daemon does not transition, land, withdraw, alert on, count, or wake its Executor for them; dispatch is unaffected. Hot-reloadable. |
 | `instance.ignore.tickets` | array of integers | `[]` | Ticket numbers another instance owns. This daemon does not transition, land, withdraw, alert on, count, or wake its Executor for them; dispatch is unaffected. Hot-reloadable. |
 | `instance.mode` | string | `local` | `hosted` adds static startup, reload, and dispatch checks for permission, network, credentials, the effective API-key-only fallback, Remote Control, local panes, and REPL isolation. Authentication for primary routes and account profiles is learned at runtime: unsafe first or later observations fail closed. Claude reauthorizes each action; Codex refuses an unsafe initial account read and later unsafe notifications before subsequent progress, tool calls, or success. Current production backends remain ineligible until #5701. Read once at daemon start; restart to change. |
-| `instance.ownership` | string | `off` | `github` makes every agent start, including recycles and PR-anchored units, require a durable ownership ref (`refs/aiur/owners/<ticket>`, `pr-<N>` for PRs): this gateway and daemon must already own it or win its claim, otherwise dispatch is declined and retried next poll. Enable on a drained or quiet gateway. Read at each dispatch, so a config reload applies without a restart. The owner also gets a `gateway:<slug>` label (blue, created on first use); the ref stays authoritative. If the ref and the label disagree, the ticket is skipped and `system.ownership.ambiguous` fires once per ticket per hour. A `gateway:` label with no ref and no state label is logged as an assignment request, never dispatched. The Postgres lease store becomes optional: with it unset or unreachable, dispatch proceeds on the ownership claim alone, and with it up the run lease still refuses a second concurrent run. Once enabled, an agent whose ref moved to another owner is refused `git push` and `gh pr create/ready/reopen/merge` (exit 77), then stopped with its workspace kept and one `system.ownership.stale_agent` alert; an unreadable ref refuses with exit 75. |
+| `instance.ownership` | string | `off` | `github` makes every agent start, including recycles and PR-anchored units, require a durable ownership ref (`refs/aiur/owners/<ticket>`, `pr-<N>` for PRs): this gateway and daemon must already own it or win its claim, otherwise dispatch is declined and retried next poll. Enable on a drained or quiet gateway. The dispatch gate reads this setting live. In single-project mode, restart after switching from `off` to `github` to start the local ownership view used by startup claim recovery. The owner also gets a `gateway:<slug>` label (blue, created on first use); the ref stays authoritative. If the ref and the label disagree, the ticket is skipped and `system.ownership.ambiguous` fires once per ticket per hour. A `gateway:` label with no ref and no state label is logged as an assignment request, never dispatched. The Postgres lease store becomes optional: with it unset or unreachable, dispatch proceeds on the ownership claim alone, and with it up the run lease still refuses a second concurrent run. Once enabled, an agent whose ref moved to another owner is refused `git push` and `gh pr create/ready/reopen/merge` (exit 77), then stopped with its workspace kept and one `system.ownership.stale_agent` alert; an unreadable ref refuses with exit 75. |
 | `instance.owns` | array of maps | `[]` | Ticket rules reserved for this live instance. Each entry has exactly one `label` or positive `ticket`; matching rules apply only while this instance is dispatching. Requires the shared lease store to coordinate live instances. Hot-reloadable. |
 | `instance.pool` | boolean | `true` | Whether this instance may dispatch tickets that no live, dispatching instance reserves with `instance.owns`. Hot-reloadable. |
 | `instance.role` | string | `primary` | `secondary` never claims the repository leader lease; `primary` is eligible to lead on equal terms with other eligible instances when `AIUR_LEASE_DATABASE_URL` is configured. Only the lease holder runs repository-wide landing, quarantine, merge-queue, and main-branch work. Label heals remain scoped to each instance's tracker view. Without a shared store, primary retains single-instance behavior. Read once at daemon start; change it with a restart. |
@@ -53,6 +60,10 @@ Environment variables are declared once in the env schema (`Aiur.Env.Schema`), w
 | `max_vertical_panes` | integer | 3 | Caps visible agent chat panes. |
 | `pre_warmed_sessions` | integer | 3 | Number of opencode sessions booted early; 0 disables pre-warm. |
 | `prompt_file` | string | nil | Per-repository Liquid prompt template. |
+## agent_triggers
+
+See [scheduled and event-driven agent conversations](/concepts/conversations#scheduled-and-event-driven-agent-conversations) for examples and timing.
+
 ## executor
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |

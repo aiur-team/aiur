@@ -10,6 +10,7 @@ defmodule Aiur.Ownership do
   alias Aiur.Ownership.GitHubRef
   alias Aiur.Ownership.Projection
   alias Aiur.Ownership.Record
+  alias Aiur.Ownership.View
   alias Aiur.Ownership.WaitingLabel
 
   @type result :: {:ok, Record.t()} | :disabled | {:declined, :not_owner | :unknown | :ambiguous, term()}
@@ -45,7 +46,9 @@ defmodule Aiur.Ownership do
 
     with {:ok, self} <- self_identity(opts),
          {:ok, repo} <- repo(issue) do
+      started_at = DateTime.utc_now()
       observed = read.(repo, ticket, [])
+      remember(repo, ticket, observed, started_at)
       if Keyword.get(opts, :waiting_pass, true), do: waiting_pass(issue, repo, ticket, observed, self, opts)
 
       case Projection.reconcile(ref_read(observed), %{labels: issue.labels, self: self}) do
@@ -133,12 +136,24 @@ defmodule Aiur.Ownership do
   end
 
   defp claim_it(claim, repo, ticket, self) do
+    started_at = DateTime.utc_now()
+
     case claim.(repo, ticket, Map.merge(self, %{actor: %{kind: "daemon", id: self.daemon_key}, reason: "dispatch"}), []) do
-      {:won, record} -> {:ok, record}
-      {:lost, record} -> {:declined, :not_owner, record}
-      {:unknown, why} -> {:declined, :unknown, why}
+      {:won, record} ->
+        remember(repo, ticket, {:ok, %{record: record}}, started_at)
+        {:ok, record}
+
+      {:lost, record} ->
+        remember(repo, ticket, {:ok, %{record: record}}, started_at)
+        {:declined, :not_owner, record}
+
+      {:unknown, why} ->
+        {:declined, :unknown, why}
     end
   end
+
+  defp remember(repo, ticket, {:ok, %{record: %Record{} = record}}, at), do: View.put("#{repo}##{ticket}", record, at)
+  defp remember(_repo, _ticket, _observed, _at), do: :ok
 
   defp classify(%{gateway_id: id, daemon_key: key} = record, %{gateway_id: id, daemon_key: key}), do: {:ok, record}
   defp classify(record, _self), do: {:declined, :not_owner, record}
@@ -176,4 +191,34 @@ defmodule Aiur.Ownership do
         end
     end
   end
+
+  @doc false
+  @spec view_key(Aiur.Issue.t()) :: {:ok, String.t()} | {:error, :no_repository}
+  def view_key(issue) do
+    with {:ok, repo} <- repo(issue), do: {:ok, "#{repo}##{ticket_key(issue)}"}
+  end
+
+  @doc "Classifies the local view for an issue without reading its ref."
+  @spec view_status(Aiur.Issue.t(), keyword()) :: :allowed | :foreign | :unknown
+  def view_status(issue, opts \\ []) do
+    if Keyword.get_lazy(opts, :ownership_enabled, &enabled?/0) do
+      case view_key(issue) do
+        {:ok, key} -> classify_view(View.lookup(key), opts)
+        {:error, _} -> :unknown
+      end
+    else
+      :allowed
+    end
+  end
+
+  defp classify_view({:owner, %{gateway_id: id, daemon_key: daemon}}, opts) do
+    case self_identity(opts) do
+      {:ok, %{gateway_id: ^id, daemon_key: ^daemon}} -> :allowed
+      {:ok, _} -> :foreign
+      {:error, _} -> :unknown
+    end
+  end
+
+  defp classify_view(:unknown, _opts), do: :unknown
+  defp classify_view(_available, _opts), do: :allowed
 end
