@@ -1,6 +1,7 @@
 defmodule Aiur.Handoff.CLI do
   @moduledoc "CLI boundary for handoff preflight, outcomes and provider identity."
   import Aiur.ControlCLI.Protocol, only: [guarded: 2, exit_marker: 1, error_marker: 0]
+  alias Aiur.Executor.WakeHealth
   alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.Handoff.All
   alias Aiur.Handoff.Report
@@ -152,6 +153,7 @@ defmodule Aiur.Handoff.CLI do
   @spec agents(keyword()) :: :ok
   def agents(opts \\ []) do
     guarded("agents --json", fn ->
+      WakeHealth.cli_hint(opts, true)
       snapshot = Keyword.get_lazy(opts, :snapshot, fn -> Aiur.Orchestrator.live_snapshot(Aiur.Orchestrator.server(), 15_000) end)
       IO.puts(Jason.encode!(Map.merge(agents_payload(snapshot), Keyword.get_lazy(opts, :gateway, &gateway_facts/0))))
       exit_marker(0)

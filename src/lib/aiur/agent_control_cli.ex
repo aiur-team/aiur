@@ -1,12 +1,15 @@
 defmodule Aiur.AgentControlCLI do
   @moduledoc false
   alias Aiur.Application.StartupChecks
+  alias Aiur.Executor.WakeHealth
   alias Aiur.Orchestrator.StatusCLI
 
   defdelegate prepare_handoff(opts \\ []), to: Aiur.Handoff, as: :prepare
 
   @spec status(keyword()) :: :ok
   def status(opts \\ []) do
+    WakeHealth.cli_hint(opts, true)
+
     # `--json` stdout is one JSON object: the per-project rows, without the secrets notice.
     if opts[:json] do
       status_projects_json()
@@ -23,9 +26,24 @@ defmodule Aiur.AgentControlCLI do
   defdelegate status_projects_json(), to: Aiur.Project.StatusRows, as: :print
   defdelegate main_watch_state(), to: Aiur.MainWatch, as: :state
   defdelegate main_watch_inherited?(check, merge_base), to: Aiur.MainWatch, as: :inherited?
-  defdelegate agents(opts \\ []), to: Aiur.Orchestrator.StatusCLI
-  defdelegate watch(opts \\ []), to: Aiur.Orchestrator.StatusCLI
-  defdelegate alerts(opts \\ []), to: Aiur.ExecutorAttention.CLI
+  @spec agents(keyword()) :: :ok
+  def agents(opts \\ []) do
+    WakeHealth.cli_hint(opts, true)
+    StatusCLI.agents(opts)
+  end
+
+  @spec watch(keyword()) :: :ok
+  def watch(opts \\ []) do
+    WakeHealth.cli_hint(opts)
+    StatusCLI.watch(opts)
+  end
+
+  @spec alerts(keyword()) :: :ok
+  def alerts(opts \\ []) do
+    WakeHealth.cli_hint(opts)
+    Aiur.ExecutorAttention.CLI.alerts(opts)
+  end
+
   defdelegate executor_sweep(opts), to: Aiur.ExecutorSweep.CLI, as: :rpc
   defdelegate commands(opts \\ []), to: Aiur.ControlCLI.EntryPoints
   defdelegate commands_repair(opts \\ []), to: Aiur.ControlCLI.EntryPoints

@@ -380,7 +380,7 @@ ensure_built_locked() {
     return
   fi
 
-  if layout_assets_stale "$repo_root" "$elixir_dir/bin/aiur" || [ -n "$(find "$elixir_dir/lib" "$elixir_dir/mix.exs" "$elixir_dir/mix.lock" \
+  if layout_assets_stale "$repo_root" "$elixir_dir/bin/aiur" || [ -n "$(find "$elixir_dir/lib" "$elixir_dir/native" "$elixir_dir/mix.exs" "$elixir_dir/mix.lock" \
     -newer "$elixir_dir/bin/aiur" -print -quit 2>/dev/null)" ]; then
     build_aiur
   fi

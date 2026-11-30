@@ -41,7 +41,7 @@ defmodule Aiur.Executor.HookMerge do
   end
 
   defp present?(command, commands, primary) do
-    command in commands or (command == primary and Enum.any?(commands, &ingest?/1))
+    command in commands or (command == primary and ingest?(command) and Enum.any?(commands, &ingest?/1))
   end
 
   defp ingest?(command), do: is_binary(command) and String.starts_with?(command, @marker) and not deliver?(command)

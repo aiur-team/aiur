@@ -245,11 +245,16 @@ A stalled consumer still holds a claim and still renews its lease, so a presence
 
 | State | Meaning |
 | --- | --- |
-| `active` | Positive evidence of consumption: it acknowledged inside the stall window, or the shared cursor moved since the previous observation. |
+| `active` | Positive evidence of consumption: it acknowledged inside the stall window, or the consumer’s own acknowledgement count rose since the previous observation. |
 | `idle` | Lease live, nothing pending, cursor legitimately still. |
 | `stalled` | Lease renewing, but acknowledgements are frozen while `pending_count` grows. The "backgrounded stuck" case. |
 | `expired` | Lease lapsed. A successor may take over with no operator action. |
 | `unknown` | The evidence needed to decide is missing. Never reported as `active`. |
+
+With wakes pending, `status`, `agents`, `watch`, and `alerts` give the owner a
+stderr hint after five minutes without acknowledgement. Export
+`AIUR_EXECUTOR_ID` with the id you used for `executor-wait --as` when you
+use a custom or remote identity.
 
 Multiple executors are a supported configuration, so a healthy peer is listed plainly and is not a fault. An agent reports what it finds and recommends; it never revokes a live peer's claim on its own.
 
