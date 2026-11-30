@@ -109,7 +109,9 @@ That gap is the exposure, and it is why a verdict is never kept at all.
 ## Agent issue intake
 
 Use `aiur_ticket_follow_up` from a worker. The tool links the source ticket
-and parks a new follow-up. Executors can use the CLI, or post the same proposal
+and parks a new follow-up.
+
+Executors can use the CLI, or post the same proposal
 to `POST /api/v1/ticket-intake` with `operation` set to `find`, `create`, or
 `update`. HTTP intake refusals return 409 with the match review. See the [CLI examples](/reference/cli-decisions#find-create-or-update-a-ticket).
 

@@ -19,15 +19,15 @@ to an object with `repository` and `number` to update a match. To create
 distinct work when matches exist, set `reason` to explain the difference.
 With no matches, Aiur records “no match.”
 
-An expired receipt or changed match set returns the current matches and asks
-for another review. An unavailable issue listing refuses writes. The CLI exits
-65 on an intake refusal and prints the error and review as JSON.
-
 | Syntax | Default or important interaction | Runnable example |
 | --- | --- | --- |
 | `aiur ticket find <request.json or ->` | Preview matching tickets and obtain a receipt. | `aiur ticket find proposal.json` |
 | `aiur ticket create <request.json or ->` | Create a reviewed proposal and store the reason. | `aiur ticket create proposal.json` |
 | `aiur ticket update <request.json or ->` | Append the linked evidence to a selected match. | `aiur ticket update proposal.json` |
+
+An expired receipt or changed match set returns the current matches and asks
+for another review. An unavailable issue listing refuses writes. The CLI exits
+65 on an intake refusal and prints the error and review as JSON.
 
 ## Decisions, Executor events, and findings
 `aiur ticket estimate <id> [<hours> | --clear] [--reason <text>] [--by <who>] [--json]` shows the default, override and last 20 changes, or sets/clears an override.
