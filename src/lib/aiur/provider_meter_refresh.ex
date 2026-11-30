@@ -31,7 +31,7 @@ defmodule Aiur.ProviderMeterRefresh do
 
   alias Aiur.Capacity.SampleLog
   alias Aiur.{CodingAgent, Config, ProviderMeterProbe, ProviderMeterProjection}
-  alias Aiur.Config.UsageCadence
+  alias Aiur.Config.{AgentSettings, UsageCadence}
 
   # Matches polling.usage_interval_seconds's measured 300s default: the
   # provider usage endpoint allows roughly one request per two minutes.
@@ -234,7 +234,7 @@ defmodule Aiur.ProviderMeterRefresh do
 
   defp codex_view do
     with {:ok, settings} <- Config.settings(),
-         backends = settings |> Aiur.Config.AgentSettings.agent_backend_configs() |> CodingAgent.dispatchable_backends(),
+         backends = settings |> AgentSettings.agent_backend_configs() |> CodingAgent.dispatchable_backends(),
          true <- "codex" in backends do
       ProviderMeterProjection.provider_view(:codex)
     else
