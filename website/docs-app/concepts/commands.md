@@ -105,9 +105,8 @@ A blocking Command never waits in silence. When it is created, the Executor gets
 one `ticket.<N>.agent.attention.operator-decision` wake with the decision id,
 the question, the recommended option and the number of open tickets it gates.
 
-The daemon checks once a minute, including when no Executor is attached.
-While the Command stays open, Aiur wakes the Executor again at 15 and 30 minutes
-and opens one durable operator alert at 45 minutes. A Command that gates 10 or
+While it stays open, Aiur wakes the Executor again at 15 and 30 minutes and
+alerts the operator at 45 minutes, then every hour. A Command that gates 10 or
 more open tickets alerts the operator at 15 minutes. Answering the Command
 resolves the alert and stops the ladder.
 
