@@ -125,9 +125,10 @@ defmodule Aiur.MainWatch.GitHub do
   defp rerun_error(response) do
     reason = Access.github_status_error(response)
 
-    if match?({:github, :http, %{status: 403}}, reason) and not Access.app_configured?(),
-      do: {:error, :actions_write_unavailable},
-      else: {:error, reason}
+    if match?({:github, :http, %{status: 403}}, reason) and
+         Access.response_message(response) == "Resource not accessible by personal access token" and not Access.app_configured?(),
+       do: {:error, :actions_write_unavailable},
+       else: {:error, reason}
   end
 
   @spec changed_paths(String.t(), keyword()) :: {:ok, [String.t()]} | {:error, term()}
