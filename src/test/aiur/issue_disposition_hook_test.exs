@@ -70,8 +70,8 @@ defmodule Aiur.IssueDispositionHookTest do
     assert output =~ "pass --label team:todo"
   end
 
-  test "a later labelled command cannot disguise an earlier unlabelled create" do
-    command = "gh issue create --title first\ngh issue create --title second --label agent:todo"
+  test "a later native command cannot disguise an earlier unlabelled create" do
+    command = "gh issue create --title first\naiur ticket create reviewed.json"
 
     assert {output, 2} = run_hook(command)
     assert output =~ "no dispatch disposition"
