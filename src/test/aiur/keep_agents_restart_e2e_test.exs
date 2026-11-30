@@ -359,10 +359,32 @@ defmodule Aiur.KeepAgentsRestartE2ETest do
     root |> Path.join("lifecycle.ndjson") |> File.read!() |> String.split("\n", trim: true) |> Enum.map(&Jason.decode!/1) |> Enum.filter(&(&1["attributes"]["event"] == "dispatch"))
   end
 
-  defp agents(env), do: json_command(["agents", "--json"], env)["running"]
+  defp agents(env) do
+    # The fixture's provider can signal mid-turn before the Orchestrator has
+    # consumed its session-start update. Subscribe before checking the snapshot.
+    script = ~S"""
+    AIUR_CONTROL_RPC_TIMEOUT_SECONDS=60 run_control_rpc '
+      :ok = Aiur.AgentPubSub.subscribe_running()
+      await_ready = fn again ->
+        %{running: running} = snapshot = Aiur.Orchestrator.live_snapshot(Aiur.Orchestrator.server(), 15_000)
+        if length(running) == 4 and Enum.all?(running, &(is_binary(&1.session_id) and &1.provider_pid != nil)) do
+          Aiur.Handoff.CLI.agents(snapshot: snapshot)
+        else
+          receive do
+            {:running_changed, _} -> again.(again)
+          end
+        end
+      end
+      await_ready.(await_ready)
+    '
+    """
 
-  defp json_command(args, env) do
-    {output, status} = run_engine(args, env)
+    json_response(run_sourced_engine(script, env))["running"]
+  end
+
+  defp json_command(args, env), do: json_response(run_engine(args, env))
+
+  defp json_response({output, status}) do
     assert status == 0, output
     output |> String.split("\n") |> Enum.find(&String.starts_with?(&1, "{")) |> Jason.decode!()
   end
