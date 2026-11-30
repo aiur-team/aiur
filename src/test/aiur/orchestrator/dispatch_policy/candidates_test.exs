@@ -55,6 +55,14 @@ defmodule Aiur.Orchestrator.DispatchPolicy.CandidatesTest do
       assert DispatchPolicy.sort_issues_for_dispatch(issues) == expected
     end
 
+    # #8276: `priority:0` ranked with unprioritized work, so each freed slot went to a priority:1 ticket.
+    test "a priority:0 ticket sorts ahead of priority:1 tickets" do
+      issues = [issue("p1-old", priority: 1, created_at: ~U[2026-01-01 00:00:00Z]), issue("p0", priority: 0), issue("p1", priority: 1)]
+
+      assert Enum.map(DispatchPolicy.sort_issues_for_dispatch(issues), & &1.id) == ["p0", "p1-old", "p1"]
+      assert DispatchPolicy.priority_rank(0) < DispatchPolicy.priority_rank(1)
+    end
+
     test "future regression guard: priority precedes downstream rank without queue hints" do
       :ets.new(Hints.table_name(), [:named_table, :set])
       issues = [issue("priority-4", priority: 4), issue("unprioritized", priority: nil), issue("priority-1", priority: 1)]

@@ -26,4 +26,8 @@ defmodule Aiur.Events.Export do
   def read(after_seq, limit, patterns, opts \\ []) do
     Reader.read(status(), after_seq, limit, patterns, opts)
   end
+
+  @doc "Whether a feed record passes the topic patterns a reader asked for."
+  @spec matches?(map(), [String.t()]) :: boolean()
+  defdelegate matches?(record, patterns), to: Reader
 end

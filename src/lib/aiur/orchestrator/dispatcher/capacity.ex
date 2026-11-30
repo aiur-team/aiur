@@ -176,8 +176,8 @@ defmodule Aiur.Orchestrator.Dispatcher.Capacity do
     end
   end
 
-  # A P1 may run under PSI pressure; lower priority work stays behind the gate.
-  defp urgent_priority?(%Issue{priority: 1}), do: true
+  # A P0 or P1 may run under PSI pressure; lower priority work stays behind the gate.
+  defp urgent_priority?(%Issue{priority: priority}) when priority in [0, 1], do: true
   defp urgent_priority?(_issue), do: false
 
   # Shared host-pressure probe reads for the normal dispatch path

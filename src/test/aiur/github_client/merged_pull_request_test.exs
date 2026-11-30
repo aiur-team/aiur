@@ -34,4 +34,18 @@ defmodule Aiur.GitHub.Client.MergedPullRequestTest do
 
     assert {:error, _reason} = Client.fetch_merged_pull_request_for_branch("aiur/480-mode", request_fun: request_fun)
   end
+
+  test "searches merged PR body candidates for a ticket" do
+    request_fun = fn %{method: :get, url: url, caller: caller} ->
+      uri = URI.parse(url)
+      assert uri.path == "/search/issues"
+      assert caller == "merged_pr_search"
+      assert %{"q" => "repo:owner/repo is:pr is:merged in:body 8255", "per_page" => "30"} = URI.decode_query(uri.query)
+
+      {:ok, %{status: 200, body: %{"items" => [%{"number" => 7303, "body" => "Closes #8255"}]}}}
+    end
+
+    assert {:ok, [%{"number" => 7303, "body" => "Closes #8255"}]} =
+             Client.search_merged_pull_requests_for_ticket(8255, request_fun: request_fun)
+  end
 end

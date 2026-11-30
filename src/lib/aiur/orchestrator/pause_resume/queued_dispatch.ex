@@ -295,6 +295,7 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedDispatch do
   defp dispatch_decline_failure_reason(_state, _issue, :worker_capacity), do: :no_worker_capacity
   defp dispatch_decline_failure_reason(_state, _issue, :state_capacity), do: :state_capacity
   defp dispatch_decline_failure_reason(_state, _issue, :fleet_capacity), do: :fleet_capacity
+  defp dispatch_decline_failure_reason(_state, _issue, :machine_capacity), do: :machine_capacity
   defp dispatch_decline_failure_reason(_state, _issue, :model_fallback_waiting), do: :all_backends_usage_limited
 
   defp dispatch_decline_failure_reason(state, issue, :retry_backoff) do

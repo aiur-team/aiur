@@ -1,9 +1,9 @@
 import { S, SPANS } from './state.js';
 import { setSpan } from './span.js';
 
-// Touch gestures on the board (#7686). One finger is left alone so the page scrolls natively
-// (the board is not a touch scroller; see home/20-touch.css). Two fingers pan the board and
-// a pinch steps the same day-span zoom the +/- control sets.
+// Touch gestures on the board (#7686). One finger is left alone so the board scrolls natively
+// (#8251; see home/20-touch.css). Two fingers pan the board and a pinch steps the same
+// day-span zoom the +/- control sets.
 const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
 const nearestSpan = want => SPANS.reduce((a, b) => Math.abs(Math.log(b / want)) < Math.abs(Math.log(a / want)) ? b : a);
 

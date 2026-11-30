@@ -43,7 +43,7 @@ defmodule Aiur.BuildQueue do
   @doc "Serializes guard-owned attentions with queue reconciliation."
   @spec optimistic_attention(:open | :resolve, String.t(), map()) :: :ok | {:error, term()}
   def optimistic_attention(action, id, payload) do
-    GenServer.call(Aiur.Project.via(Server), {:optimistic_attention, action, id, payload})
+    GenServer.call(Aiur.Project.via(Server), {:optimistic_attention, action, id, payload}, :infinity)
   catch
     :exit, {:noproc, _} -> {:error, :disabled}
   end

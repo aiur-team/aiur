@@ -129,17 +129,16 @@ defmodule AiurWeb.Build.UsageTest do
     apis = block(inputs).apis
     assert Enum.map(apis, & &1.name) == ["GitHub", "ElevenLabs", "OpenRouter", "DeepSeek", "OpenAI", "Moonshot", "Anthropic", "Gemini"]
     assert Enum.find(apis, &(&1.name == "DeepSeek")).credits.left == "$10.40"
-    openai = Enum.find(apis, &(&1.name == "OpenAI"))
-    assert hd(openai.lines).acc == [nil]
-    assert ["Freshness", "unknown"] in hd(openai.lines).tip
-
+    # #8252: a key with no readable quota is a named, unreadable row with its reason, never a placeholder "usage" line.
     for name <- ["OpenAI", "Moonshot", "Anthropic", "Gemini"] do
       row = Enum.find(apis, &(&1.name == name))
-      assert hd(row.lines).acc == [nil]
-      assert ["Freshness", "unknown"] in hd(row.lines).tip
+      assert row.unreadable and row.none
+      assert row.lines == nil
+      assert row.note =~ "no account quota API is configured"
     end
 
     [_, _, openrouter] = block(%{inputs | api_keys: [:openrouter]}).apis
+    assert openrouter.unreadable
     assert openrouter.note == "Credits need OPENROUTER_MANAGEMENT_KEY"
     assert openrouter.credits == nil
   end

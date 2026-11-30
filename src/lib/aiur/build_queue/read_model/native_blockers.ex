@@ -1,7 +1,7 @@
 defmodule Aiur.BuildQueue.ReadModel.NativeBlockers do
   @moduledoc false
 
-  @doc "Returns cached native blocker facts, refreshing entries the cache cannot answer."
+  @doc "Returns cached native blocker facts, leaving cache misses unknown."
   @spec read(map(), map(), module() | nil, MapSet.t(String.t())) :: map()
   def read(document, observations, tracker, terminal_states) do
     build_order_ids =
@@ -19,7 +19,7 @@ defmodule Aiur.BuildQueue.ReadModel.NativeBlockers do
   defp blocker_result(id, observations, tracker, terminal_states) do
     issue = %Aiur.Issue{id: id, identifier: id, title: "", state: "todo"}
 
-    case cached_or_hydrated_blockers(issue, tracker) do
+    case cached_blockers(issue, tracker) do
       {:ok, hydrated} -> {:ok, Enum.map(hydrated.blocked_by, &blocker(&1, observations, terminal_states))}
       {:error, :cache_miss} -> {:unknown, :blockers_not_observed}
       {:error, :unsupported} -> :skip
@@ -35,19 +35,13 @@ defmodule Aiur.BuildQueue.ReadModel.NativeBlockers do
   defp unknown_reason({:aiur, :locally_held, _hold}), do: :github_budget_hold
   defp unknown_reason(_reason), do: :unknown
 
-  defp cached_or_hydrated_blockers(issue, tracker) do
+  defp cached_blockers(issue, tracker) do
     if tracker && Code.ensure_loaded?(tracker) && function_exported?(tracker, :cached_blocked_by, 1) do
-      hydrate_cached_miss(issue, tracker.cached_blocked_by(issue), tracker)
+      tracker.cached_blocked_by(issue)
     else
       :skip
     end
   end
-
-  defp hydrate_cached_miss(issue, {:error, :cache_miss}, tracker) do
-    if function_exported?(tracker, :hydrate_blocked_by, 1), do: tracker.hydrate_blocked_by(issue), else: {:error, :cache_miss}
-  end
-
-  defp hydrate_cached_miss(_issue, result, _tracker), do: result
 
   defp blocker(%{identifier: number, state: state}, observations, terminal_states) do
     terminal? = is_binary(state) and MapSet.member?(terminal_states, String.downcase(String.trim(state)))

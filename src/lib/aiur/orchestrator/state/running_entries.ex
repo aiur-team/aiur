@@ -3,6 +3,8 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
   alias Aiur.{Issue, TrackerIdentity}
   alias Aiur.Orchestrator.{CiLifecycle, State}
 
+  @staging_timeout_seconds 120
+
   @spec find_issue_id_for_ref(map(), term()) :: term() | nil
   def find_issue_id_for_ref(running, ref) do
     running
@@ -24,9 +26,7 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
 
   @spec active_running_count(term()) :: non_neg_integer()
   def active_running_count(running) when is_map(running) do
-    Enum.count(running, fn
-      {_issue_id, entry} -> active_running_entry?(entry)
-    end)
+    Enum.count(running, fn {_issue_id, entry} -> active_running_entry?(entry) end)
   end
 
   def active_running_count(_running), do: 0
@@ -53,7 +53,18 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
   # (`:label_override`) releases too: a consumer that pauses many tickets must
   # not starve dispatch. Any pause on a `ci-wait` ticket
   # releases too: its PR is handed off and the daemon owns that wait (#4694).
-  @non_reserving_pause_reasons [:ci_wait, :blocker_dependency, :optimistic_blocker_failed, :max_agent_duration, :usage_limit_exhausted, :label_override]
+  # An Executor-decision wait also releases: the answer is already durable and
+  # dispatch/worker messaging owns the resume, so keeping the paused slot adds
+  # no safety.
+  @non_reserving_pause_reasons [
+    :ci_wait,
+    :blocker_dependency,
+    :optimistic_blocker_failed,
+    :max_agent_duration,
+    :usage_limit_exhausted,
+    :label_override,
+    :input_required
+  ]
 
   @spec non_reserving_pause_reason?(term()) :: boolean()
   def non_reserving_pause_reason?(reason), do: reason in @non_reserving_pause_reasons
@@ -68,6 +79,15 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
 
   def reserved_paused_running_count(_running), do: 0
 
+  @spec reserved_paused_entries(term()) :: [{term(), map()}]
+  def reserved_paused_entries(running) when is_map(running) do
+    Enum.filter(running, fn {_issue_id, entry} ->
+      reserved_paused_running_count(%{"entry" => entry}) == 1
+    end)
+  end
+
+  def reserved_paused_entries(_running), do: []
+
   @spec active_running_entry?(term()) :: boolean()
   def active_running_entry?(entry) when is_map(entry) do
     not (completed_running_entry?(entry) or paused_running_entry?(entry) or
@@ -75,6 +95,37 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
   end
 
   def active_running_entry?(_entry), do: false
+
+  @spec live_active_running_count(term()) :: non_neg_integer()
+  def live_active_running_count(running) when is_map(running) do
+    Enum.count(running, fn {_issue_id, entry} -> live_active_running_entry?(entry) end)
+  end
+
+  def live_active_running_count(_running), do: 0
+
+  @doc "Whether an active entry occupies a slot: every one except a fence-held entry whose worker is gone."
+  @spec live_active_running_entry?(term()) :: boolean()
+  def live_active_running_entry?(entry), do: active_running_entry?(entry) and not lost_fenced_entry?(entry)
+
+  # Only a fence-held entry whose worker is gone (lost in a restart) releases its slot (#8268);
+  # an exited pid keeps it until its DOWN is handled, so a slot is never handed out twice.
+  defp lost_fenced_entry?(entry), do: is_map(Map.get(entry, :lifecycle_fence)) and is_nil(Map.get(entry, :pid)) and not live_worker?(entry)
+
+  @doc "Whether an entry has a live worker process or a turn in flight, whatever its status."
+  @spec live_worker?(term()) :: boolean()
+  def live_worker?(entry) when is_map(entry), do: live_worker_pid?(Map.get(entry, :pid)) or is_binary(Map.get(entry, :turn_id)) or staged_replacement?(entry)
+  def live_worker?(_entry), do: false
+
+  # Replacement staging sites set :staged_at on the pid-less entry; Launch builds a fresh entry
+  # without it. A replacement that has not started within the bound counts as lost.
+  defp staged_replacement?(%{staged_at: %DateTime{} = staged_at} = entry),
+    do: is_nil(Map.get(entry, :pid)) and DateTime.diff(DateTime.utc_now(), staged_at, :second) < @staging_timeout_seconds
+
+  defp staged_replacement?(_entry), do: false
+
+  defp live_worker_pid?(pid) when is_pid(pid) and node(pid) == node(), do: Process.alive?(pid)
+  defp live_worker_pid?(pid) when is_pid(pid), do: true
+  defp live_worker_pid?(_pid), do: false
   @spec paused_running_entry?(term()) :: boolean()
   def paused_running_entry?(entry) when is_map(entry) do
     (control_status(entry) || :working) == :paused

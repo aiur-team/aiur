@@ -21,7 +21,7 @@ defmodule Aiur.Orchestrator.FeatureSupplySnapshot do
         todos
         |> Enum.flat_map(fn {_, decision} ->
           case decision do
-            {:skip, reason} -> [to_string(reason)]
+            {:skip, reason} -> [decline_key(reason)]
             :dispatch -> []
           end
         end)
@@ -30,6 +30,11 @@ defmodule Aiur.Orchestrator.FeatureSupplySnapshot do
       non_feature_running: Enum.any?(state.running, fn {_, entry} -> State.active_running_entry?(entry) and not feature?(entry.issue) end)
     }
   end
+
+  # Skip reasons may carry detail ({:foreign_owner, "nuc:todo"}); count by kind only.
+  defp decline_key({kind, _detail}) when is_atom(kind), do: Atom.to_string(kind)
+  defp decline_key(reason) when is_atom(reason), do: Atom.to_string(reason)
+  defp decline_key(_reason), do: "unknown"
 
   @spec feature?(Issue.t()) :: boolean()
   def feature?(issue), do: RunTelemetry.work_kind(issue.labels || [], issue.title) == "feature"

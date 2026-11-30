@@ -4,6 +4,8 @@
 
 There is a third path, and it is the cheapest one: a change Aiur makes.
 
+For a no-open-PR no-op or stalled `ci-wait` ticket, merged-PR handoff checks the branch, then `RecentMergeStore`, then uncached GitHub Search. Search errors remain unknown and `ci-wait` retries on a later observation. This is on-demand recovery, not polling; no quota saving is claimed.
+
 An accepted blocking decision answer is mirrored to its ticket with a stable action marker, so retries do not duplicate comments. If no agent is running, Aiur keeps the answer pending and includes it in the next session's launch prompt.
 
 Sparse merge events that omit the merger login trigger one `GET /pulls/{number}` in the merge tracker task, attributed to `merge_attribution`. Events carrying the login need no read; failed or unattributed reads retain the critical attribution alert.

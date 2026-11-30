@@ -372,6 +372,9 @@ defmodule Aiur.GitHub.PullRequests do
     end
   end
 
+  @spec search_merged_pull_requests_for_ticket(pos_integer(), keyword()) :: {:ok, [map()]} | {:error, term()}
+  defdelegate search_merged_pull_requests_for_ticket(number, opts \\ []), to: Aiur.GitHub.MergedPullRequestSearch
+
   @doc """
   Fetches the OPEN pull request numbered `pr_number` (`GET /pulls/{pr_number}`),
   for PR-anchored routing of watched/commanded PR comments.

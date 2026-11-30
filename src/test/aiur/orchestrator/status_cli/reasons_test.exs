@@ -5,6 +5,9 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
 
   import ExUnit.CaptureIO
 
+  alias Aiur.Orchestrator.PausedReservationAttention
+  alias Aiur.Orchestrator.StatusCLI.PausedReservations
+
   alias Aiur.{Config, DispatchBudgetStore, Issue}
   alias Aiur.GitHub.CiReadiness
   alias Aiur.Orchestrator.State
@@ -164,6 +167,48 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
     assert output =~ "SUPERVISION 1/2 — Aiur.Events.IdGenerator DOWN (last termination: :killed)"
     refute output =~ "SUPERVISION 2/2 healthy"
     assert output =~ "__AIUR_CONTROL_EXIT__:1"
+  end
+
+  test "status prints paused reservation summary without emitting attention" do
+    output =
+      capture_io(fn ->
+        PausedReservations.print(%{
+          count: 2,
+          oldest_age_seconds: nil,
+          oldest_dated_age_seconds: 3_601,
+          unknown_age_count: 1
+        })
+      end)
+
+    assert output =~ "PAUSED RESERVATIONS 2 oldest_age=unknown (1 unknown age; oldest dated 3601s)"
+    refute_received {:alert, _}
+  end
+
+  test "daemon raises paused reservation attention once and resolves it on release" do
+    now = DateTime.utc_now()
+    paused_at = DateTime.add(now, -31 * 60, :second)
+    entry = running_entry("issue-paused", "repo#paused", :paused) |> Map.put(:paused_at, paused_at)
+    state = %State{running: %{"issue-paused" => entry}}
+    parent = self()
+
+    emit = fn topic, alert ->
+      send(parent, {:alert, topic, alert})
+      :ok
+    end
+
+    alerted = PausedReservationAttention.check(state, emit: emit)
+    assert alerted.paused_reservations_alert_active?
+    assert_received {:alert, "system.dispatch.paused_reservations", options}
+    assert options[:needs_attention]
+
+    repeated = PausedReservationAttention.check(alerted, emit: emit)
+    assert repeated.paused_reservations_alert_active?
+    refute_received {:alert, "system.dispatch.paused_reservations", _}
+
+    released = PausedReservationAttention.check(%{repeated | running: %{}}, emit: emit)
+    refute released.paused_reservations_alert_active?
+    assert_received {:alert, "system.dispatch.paused_reservations.resolved", options}
+    refute options[:needs_attention]
   end
 
   test "status prints healthy and unavailable supervision states" do

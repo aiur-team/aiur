@@ -33,6 +33,16 @@ dispatch labels. Aiur verifies the provenance of the `agent:todo` label
 independently of who opened the issue, and the issue's content is treated as
 untrusted input.
 
+## Language cutoff
+
+Since 2026-11-29, build new Aiur features in Rust for suitable backend modules
+or TypeScript for frontend and other suitable modules. Use Elixir for bug
+fixes, stability work, and the integration glue existing code needs to call
+new modules. Build the feature itself in Rust or TypeScript even when its
+entry point is Elixir. Ship new modules alongside the running system and
+switch callers one capability at a time. See the
+[module boundary audit](docs/research/2026-11-29-module-boundaries.md) for the proposed sequence.
+
 ## Code structure
 
 - **Functions ≤ 20 logic lines.** Blank lines, `@spec`, `@doc`, and pattern
