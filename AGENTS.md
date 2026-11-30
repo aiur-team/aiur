@@ -10,16 +10,16 @@ Rust or TypeScript. See the [language cutoff](CONTRIBUTING.md#language-cutoff).
 ## Orientation
 
 Aiur's intended operating modes are documented in
-[`src/README.md § Who operates a run`](src/README.md#who-operates-a-run). In short: every
-run has an **Executor** — the operator of the run — and that is either the human driving the
-CLI directly, or the human's coding agent operating Aiur on their behalf while they stay in
-conversation with it. Both are first-class.
+[`src/README.md § Who operates a run`](src/README.md#who-operates-a-run). The
+**Executor** is the person or coding agent steering a run. A human can drive
+the CLI directly or talk with an agent operating Aiur on their behalf. Aiur
+can dispatch work without a dedicated Executor session.
 
 The Executor skills live at [`.claude/skills/aiur-run`](.claude/skills/aiur-run/SKILL.md)
 (operate a run end to end) and
 [`.claude/skills/aiur-monitor`](.claude/skills/aiur-monitor/SKILL.md) (status and alert
-feed). [`.claude/skills/aiur-intro`](.claude/skills/aiur-intro/SKILL.md) answers "what is
-Aiur / how do I install it" and routes a new user to a mode.
+feed). [`aiur-about`](.claude/skills/aiur-about/SKILL.md) explains Aiur.
+[`aiur-init`](.claude/skills/aiur-init/SKILL.md) handles first-time setup.
 [`.claude/skills/aiur-agent`](.claude/skills/aiur-agent/SKILL.md) is the manual for an
 agent working a ticket *inside* a run — a different job from operating one.
 

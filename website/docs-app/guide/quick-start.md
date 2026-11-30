@@ -1,5 +1,7 @@
 # Quick start
 
+For agent-led first-time setup, load [aiur-init](https://aiur.team/skills/aiur-init/SKILL.md). To operate the run, load [aiur-run](/skills#executor-skills).
+
 ## Install
 
 Install the npm package with Node.js (the hosted quick-start uses Node 20):
