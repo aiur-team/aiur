@@ -27,17 +27,20 @@ defmodule Aiur.GitHub.OpenIssueSnapshot do
 
   use GenServer
 
+  alias Aiur.GitHub.Config
+  alias Aiur.Issue
+  alias Aiur.Project
   alias Aiur.Project.Table
-  alias Aiur.{Issue, RunHealthPolicy}
+  alias Aiur.RunHealthPolicy
 
   @table __MODULE__
 
   @spec start_link(keyword()) :: GenServer.on_start()
-  def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, Aiur.Project.carry(opts), name: Aiur.Project.via(__MODULE__))
+  def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, Project.carry(opts), name: Project.via(__MODULE__))
 
   @impl true
   def init(opts) do
-    Aiur.Project.adopt(opts)
+    Project.adopt(opts)
     Table.new(@table, [:public, :set, read_concurrency: true])
     {:ok, nil}
   end
@@ -59,8 +62,8 @@ defmodule Aiur.GitHub.OpenIssueSnapshot do
     ])
 
     if revision do
-      prefix = Aiur.GitHub.Config.label_prefix()
-      unless projected?(key, revision, prefix), do: GenServer.cast(Aiur.Project.via(__MODULE__), {:project_supply, key, revision, prefix})
+      prefix = Config.label_prefix()
+      unless projected?(key, revision, prefix), do: GenServer.cast(Project.via(__MODULE__), {:project_supply, key, revision, prefix})
     end
 
     broadcast(taken_at_ms)

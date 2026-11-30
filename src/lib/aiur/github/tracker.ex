@@ -118,10 +118,9 @@ defmodule Aiur.GitHub.Tracker do
 
   @spec unlabelled_open_issues(pos_integer()) :: Aiur.Tracker.unlabelled_open_issues_result()
   def unlabelled_open_issues(max_age_ms) do
-    with {:ok, {owner, repo}} <- Access.parse_repo() do
-      OpenIssueSnapshot.fetch_unlabelled(owner, repo, max_age_ms, Config.label_prefix())
-    else
-      _ -> :none
+    case Access.parse_repo() do
+      {:ok, {owner, repo}} -> OpenIssueSnapshot.fetch_unlabelled(owner, repo, max_age_ms, Config.label_prefix())
+      {:error, _reason} -> :none
     end
   end
 
