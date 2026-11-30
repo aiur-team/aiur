@@ -248,7 +248,7 @@ defmodule Aiur.AgentRunner.ProviderLifecycleTest do
             if [ "$turn_start_count" -eq 1 ]; then
               printf '{"id":%s,"result":{"turn":{"id":"turn-old","status":"inProgress"}}}\n' "$request_id"
               printf '%s\n' '{"method":"turn/started","params":{"turn":{"id":"turn-old","status":"inProgress"}}}'
-              printf '%s\n' '{"method":"thread/status/changed","params":{"status":{"type":"idle"}}}'
+              printf '%s\n' '{"method":"thread/status/changed","params":{"threadId":"thread-lifecycle","status":{"type":"idle"}}}'
             else
               printf '{"id":%s,"result":{"turn":{"id":"turn-new","status":"inProgress"}}}\n' "$request_id"
               printf '%s\n' '{"method":"turn/completed","params":{"turn":{"status":"completed"}}}'
