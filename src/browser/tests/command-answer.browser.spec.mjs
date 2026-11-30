@@ -265,7 +265,7 @@ test('override timeline and form fit desktop and mobile after an answer', async 
   await expect(timeline.locator('ol > li')).toHaveCount(1)
   // This fixture has no tracker/worker: retained corrective creation fails.
   // The browser verifies the actual failure, never a fabricated delivery.
-  await expect(timeline.locator('.chip')).toHaveText('Override failed')
+  await expect(timeline.locator('.aiur-chip')).toHaveText('Override failed')
   await expect(timeline.getByRole('link', { name: 'Original Command' })).toBeVisible()
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
@@ -354,7 +354,7 @@ async function openCommandCard(page, theme = 'dark') {
 test('a compact Command card shows the question once, two pills, one option style, and answers', async ({ page }) => {
   const { card, decisionId } = await openCommandCard(page)
   await expect(card.getByText('Should the browser fixture record this operator decision?', { exact: true })).toHaveCount(1)
-  await expect(card.locator('.decision-card-head .chip')).toHaveText(['Blocking', /^asked /])
+  await expect(card.locator('.decision-card-head .aiur-chip')).toHaveText(['Blocking', /^asked /])
   await expect(card.locator('.decision-option-preview')).toHaveCount(0)
   await expect(card.locator('.decision-more')).not.toHaveAttribute('open', '')
   const labels = await page.locator('.filter-row .filter-chip').evaluateAll((chips) => chips.map((chip) => chip.dataset.countLabel))
