@@ -235,18 +235,23 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
   end
 
   defp start_rerun(issue, result, entry, opts) do
-    checks = Safety.rerun_checks(result, result.ci_failure_digest, entry) |> Safety.actions_checks()
+    checks = Safety.rerun_checks(result, result.ci_failure_digest, entry)
+    actions_checks = Safety.actions_checks(checks)
 
-    if checks == [] and result.ci_failure_digest.checks != [] do
-      attention(issue, result, "rerun_skipped", "no_retryable_actions_run", opts)
-    else
-      digest = %{result.ci_failure_digest | checks: checks}
-      result = %{result | ci_failure_digest: digest}
+    cond do
+      checks == [] and result.ci_failure_digest.checks != [] -> attention(issue, result, "rerun_skipped", "cancelled_run", opts)
+      actions_checks == [] and checks != [] -> attention(issue, result, "rerun_skipped", "no_retryable_actions_run", opts)
+      true -> start_actions_reruns(issue, result, actions_checks, opts)
+    end
+  end
 
-      case Safety.failing_runs(checks, result.head_sha, opts) do
-        {:ok, runs} -> prepare_reruns(issue, result, runs, opts)
-        {:error, reason} -> rerun_error(issue, result, "rerun_unavailable", reason, opts)
-      end
+  defp start_actions_reruns(issue, result, checks, opts) do
+    digest = %{result.ci_failure_digest | checks: checks}
+    result = %{result | ci_failure_digest: digest}
+
+    case Safety.failing_runs(checks, result.head_sha, opts) do
+      {:ok, runs} -> prepare_reruns(issue, result, runs, opts)
+      {:error, reason} -> rerun_error(issue, result, "rerun_unavailable", reason, opts)
     end
   end
 
