@@ -1,0 +1,25 @@
+/* Card, and the Command/review card built on it. */
+@layer aiur.components {
+  .aiur-card {
+    --aiur-card-bg: var(--aiur-color-surface); --aiur-card-line: var(--aiur-color-line); --aiur-card-edge: var(--aiur-card-line);
+    display: grid; gap: var(--aiur-space-3); min-width: 0; padding: var(--aiur-space-4);
+    border: 1px solid var(--aiur-card-line); border-left: 3px solid var(--aiur-card-edge); border-radius: var(--aiur-radius-lg);
+    background: var(--aiur-card-bg); box-shadow: var(--aiur-shadow-sm); color: var(--aiur-color-fg);
+  }
+  .aiur-card__header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--aiur-space-2); min-width: 0; }
+  .aiur-card__eyebrow { margin: 0; color: var(--aiur-color-muted); font: 700 .68rem/1.2 var(--aiur-font-mono); letter-spacing: .1em; text-transform: uppercase; }
+  .aiur-card__title { flex: 1 1 auto; min-width: 0; margin: 0; font: 600 1rem/1.3 var(--aiur-font-body); overflow-wrap: anywhere; }
+  .aiur-card__body { min-width: 0; margin: 0; color: var(--aiur-color-muted); font-size: .9rem; line-height: 1.5; }
+  .aiur-card__meta { display: flex; flex-wrap: wrap; gap: var(--aiur-space-2); color: var(--aiur-color-faint-on-bg); font: .72rem/1.3 var(--aiur-font-mono); }
+  .aiur-card__actions { display: flex; flex-wrap: wrap; gap: var(--aiur-space-2); }
+  .aiur-card--attention { --aiur-card-edge: var(--aiur-color-attention); }
+  .aiur-card--blocking { --aiur-card-edge: var(--aiur-color-blocking); }
+  .aiur-card--good { --aiur-card-edge: var(--aiur-color-good); }
+  .aiur-card--accent { --aiur-card-edge: var(--aiur-color-accent); }
+  /* Command/review card: the question, its options and the recommended one. */
+  .aiur-review__options { display: grid; gap: var(--aiur-space-2); margin: 0; padding: 0; list-style: none; }
+  .aiur-review__option { display: grid; gap: .2rem; padding: var(--aiur-space-3); border: 1px solid var(--aiur-color-line); border-radius: var(--aiur-radius-md); background: var(--aiur-color-surface-2); }
+  .aiur-review__option[data-recommended] { border-color: var(--aiur-color-accent-line); background: var(--aiur-color-accent-soft); }
+  .aiur-review__option-label { font-weight: 600; }
+  .aiur-review__option-detail { color: var(--aiur-color-muted); font-size: .85rem; }
+}

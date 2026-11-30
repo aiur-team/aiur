@@ -44,9 +44,10 @@ defmodule Aiur.ControlCall do
     with {:ok, ast} <- parse_ast(expression),
          {:ok, segments, function, raw_args} <- call_ast(ast),
          :ok <- grants_local(segments, function, opts),
-         {:ok, entry} <- allowlisted(segments, function, length(raw_args)),
          {:ok, project, hint, raw_args} <- split_project(segments, function, raw_args),
-         scoped? = {segments, function} in Project.project_scoped(),
+         raw_args = drop_selector_arg(segments, function, raw_args, project, hint),
+         {:ok, entry} <- allowlisted(segments, function, length(raw_args)),
+         scoped? = project_scoped?(segments, function, raw_args),
          :ok <- project_applies(scoped?, project),
          :ok <- Literal.validate_raw_option_keys(entry, raw_args),
          {:ok, args} <- Literal.convert(raw_args),
@@ -210,13 +211,32 @@ defmodule Aiur.ControlCall do
     {:error, :timeout}
   end
 
-  # config explain owns its own `project:` option (it names a project, not a command target).
-  defp split_project([:Aiur, :ControlCLI, :ConfigExplain], :explain, raw_args), do: {:ok, nil, nil, raw_args}
+  # Config provenance can inspect configured projects whose trees are stopped.
+  defp split_project([:Aiur, :ControlCLI, :ConfigExplain], :explain, raw_args), do: {:ok, :embedded, nil, raw_args}
   defp split_project(_segments, _function, raw_args), do: Project.split_raw(raw_args)
+
+  # For positional-only calls, the CLI appends a selector-only keyword.
+  # Keep it when it belongs to an allowlisted keyword-taking arity.
+  defp drop_selector_arg(segments, function, raw_args, project, hint) when is_binary(project) or is_binary(hint) do
+    if List.last(raw_args) == [] and not keyword_entry?(segments, function, length(raw_args)), do: Enum.drop(raw_args, -1), else: raw_args
+  end
+
+  defp drop_selector_arg(_segments, _function, raw_args, _project, _hint), do: raw_args
+
+  defp keyword_entry?(segments, function, arity) do
+    case Allowlist.fetch(segments, function, arity) do
+      {:ok, %{positional: positional}} -> List.last(positional) == :keyword
+      :error -> false
+    end
+  end
+
+  defp project_scoped?([:Aiur, :AgentControlCLI], function, [:all]) when function in [:pause, :resume], do: false
+  defp project_scoped?(segments, function, _args), do: {segments, function} in Project.project_scoped()
 
   defp project_applies(false, project) when is_binary(project), do: {:error, :project_not_applicable}
   defp project_applies(_scoped?, _project), do: :ok
 
+  defp activate_project({:embedded, nil}), do: :ok
   defp activate_project({project, hint}), do: Project.activate(project, hint)
   defp activate_project(_gateway_scoped), do: :ok
 

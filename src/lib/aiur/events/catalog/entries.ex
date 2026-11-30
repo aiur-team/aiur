@@ -43,6 +43,7 @@ defmodule Aiur.Events.Catalog.Entries do
     %Entry{pattern: "executor.agent_conversation.started", class: :journaled, owner: "executor-attention"},
     %Entry{pattern: "executor.thread.message", class: :journaled, owner: "executor-attention"},
     %Entry{pattern: "executor.newsletter.failed", class: :journaled, owner: "newsletter"},
+    %Entry{pattern: "system.host.alert", class: :journaled, owner: "executor-attention"},
     %Entry{pattern: "system.newsletter.ready", class: :journaled, owner: "newsletter"},
     # aiur/operator_notify.ex — operator-authored text a host app shows as a device push.
     %Entry{pattern: "operator.notify.*", class: :live, export?: true, attrs: [title: :text, body: :text, ticket: :id, url: :text, created_at: :text], owner: "executor-attention"},

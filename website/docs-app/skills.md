@@ -8,9 +8,9 @@ The `aiur-run` Executor announces fallback to `~/.aiur/config` when no local con
 
 Shared credentials can live in `~/.aiur/.env` outside Git. Local settings, permission requirements, pauses and human decisions retain precedence.
 
-`aiur-intro` explains one-time home setup and per-repository readiness: GitHub access, base branch, CODEOWNERS or dispatch allowlist, labels and validation. The Executor tells the user what was configured and what still blocks startup or worker publication.
+`aiur-init` explains one-time home setup and per-repository readiness: GitHub access, base branch, CODEOWNERS or dispatch allowlist, labels and validation. The Executor tells the user what was configured and what still blocks startup or worker publication.
 
-`aiur-run` and `aiur-intro` offer [Executor conversation attachment](/concepts/executor#talk-to-the-executor-from-the-dashboard) as a separate opt-in, explaining transcript retention, paired-device access and detachment first.
+`aiur-run` offers [Executor conversation attachment](/concepts/executor#talk-to-the-executor-from-the-dashboard) as a separate opt-in, explaining transcript retention, paired-device access and detachment first.
 
 Aiur ships Agent Skills under `.claude/skills/`, with shared links for Codex under `.codex/skills/` and Muse under `.agents/skills/` in the source checkout. They split into two families by **where they run**:
 
@@ -23,7 +23,7 @@ These four skills, together with the complete pinned Compound Engineering set, a
 
 Local and remote Codex sandboxes make `.agents/` and `.codex/` writable for Git merges. The pre-merge hook moves conflicting untracked skill files aside: identical copies are removed; differing copies are saved under Git metadata.
 
-CI rejects tracked changes under `.codex/skills` and `.agents/skills`, and tracked symlinks under `.claude/skills`. Regular `.claude/skills` source files remain editable.
+CI allows canonical per-skill symlinks under `.codex/skills`. Edit the regular source files under `.claude/skills`.
 
 Muse loads workspace skills and rules only when `agent.backend_configs.muse.trust_workspace` is explicitly enabled.
 
@@ -221,6 +221,10 @@ agent:
 
 These stay with the Executor and are not copied into ticket workspaces.
 
+The site serves the canonical `aiur-about` and `aiur-init` skill sources. Update
+`aiur-about` when the component manifest, CLI groups or dashboard routes change.
+Run `bun scripts/check-aiur-about.ts` from the repository root to check coverage.
+
 `aiur-run` emits `executor.progress` whenever it posts its periodic progress
 table, using only `done`, `total`, and optional `blocked` counts. The event
 provides a conversation jump point; a failed emission does not stop the run.
@@ -237,7 +241,8 @@ The hourly dashboard visual check can discover the control URL and credentials f
 
 | Skill | Trigger | Covers |
 | --- | --- | --- |
-| [aiur-intro](../../.claude/skills/aiur-intro/SKILL.md) | First contact or installation | Operating modes, setup, and first run. |
+| [aiur-about](https://aiur.team/skills/aiur-about/SKILL.md) | Understand or evaluate Aiur | Operating model, features, interfaces and skill selection. |
+| [aiur-init](https://aiur.team/skills/aiur-init/SKILL.md) | First-time setup | Installation, the setup wizard and repository readiness. |
 | [aiur-build](../../.claude/skills/aiur-build/SKILL.md) | Plan a large feature | Aiur's layer on the shared `build-order` skill: planning-pack formats, the continuous-build collection as one epic holding product features over lanes, approval freeze, GitHub promotion, and Executor handoff. |
 | [aiur-run](../../.claude/skills/aiur-run/SKILL.md) | Operate a run | Executor sweep findings, per-ticket deep dives through `research-spike`, per-feature progress at `/?view=list&list=features`, accepted boundary through review and merge. |
 | [aiur-monitor](../../.claude/skills/aiur-monitor/SKILL.md) | Inspect a live run | Status board and alert feed. |

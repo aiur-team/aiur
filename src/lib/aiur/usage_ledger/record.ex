@@ -71,7 +71,7 @@ defmodule Aiur.UsageLedger.Record do
 
     cond do
       not bounded_numbers?(encoded) -> {:error, :numeric_value_out_of_bounds}
-      safe_value?(encoded) -> :ok
+      safe_project?(Map.get(encoded, "project")) and safe_value?(Map.delete(encoded, "project")) -> :ok
       true -> {:error, :content_rejected}
     end
   end
@@ -149,6 +149,17 @@ defmodule Aiur.UsageLedger.Record do
   end
 
   defp coverage_reasons(_values, _envelope), do: {:error, :invalid_ledger_delta}
+
+  defp safe_project?(nil), do: true
+
+  defp safe_project?(value) when is_binary(value) do
+    case :binary.split(value, "/") do
+      [owner, repo] -> safe_value?(owner) and safe_value?(repo)
+      _ -> false
+    end
+  end
+
+  defp safe_project?(_value), do: false
 
   defp safe_value?(value) when is_binary(value) do
     String.valid?(value) and String.match?(value, ~r/\A[A-Za-z0-9._:-]+\z/) and

@@ -105,6 +105,19 @@ defmodule Aiur.KeepAgentsRestartE2ETest do
       shift
     done
     export KEEP_AGENTS_ROOT=#{quote_shell(root)}
+    if [ -f "$KEEP_AGENTS_ROOT/corrupt-handoff" ]; then
+      python3 - "$KEEP_AGENTS_ROOT/runtime/handoff/current.json" <<'PYTHON'
+    import json
+    import pathlib
+    import sys
+
+    path = pathlib.Path(sys.argv[1])
+    record = json.loads(path.read_text())
+    record["handoff_schema"] = 99
+    path.write_text(json.dumps(record))
+    PYTHON
+      rm "$KEEP_AGENTS_ROOT/corrupt-handoff"
+    fi
     export ERL_FLAGS='+S 2:2 +SDio 1 +SDcpu 1'
     exec #{quote_shell(elixir)} #{vm} --cookie "$cookie" --name "$node" #{quote_shell(fixture)}
     """
@@ -163,16 +176,10 @@ defmodule Aiur.KeepAgentsRestartE2ETest do
     lifecycle_before = dispatch_events(root)
     assert Enum.sort(Enum.map(lifecycle_before, & &1["attributes"]["ticket"])) == ~w(1 2 3 4)
     tracker_before = read(Path.join(root, "tracker.log"))
-    # Simulate a schema mismatch across the build gap using the production validator.
-    {args, restart_env} =
-      if incompatible? do
-        script = "import json,pathlib;p=pathlib.Path(" <> inspect(Path.join(root, "runtime/handoff/current.json")) <> ");r=json.loads(p.read_text());r['handoff_schema']=99;p.write_text(json.dumps(r))"
-        {["restart", "--keep-agents", "--no-dashboard"], env ++ [{"AIUR_RESTART_BUILD_CMD", "python3 -c " <> quote_shell(script)}, {"AIUR_RESTART_BUILD_VERIFIES", "0"}]}
-      else
-        {["restart", "--keep-agents", "--no-build", "--no-dashboard"], env}
-      end
+    # Simulate a schema mismatch after the predecessor writes its handoff.
+    if incompatible?, do: File.touch!(Path.join(root, "corrupt-handoff"))
 
-    {restart_output, status} = run_engine(args, restart_env)
+    {restart_output, status} = run_engine(["restart", "--keep-agents", "--no-build", "--no-dashboard"], env)
     assert status == 0, restart_output <> diagnostics(root)
     report = json_command(["status", "--handoff", "--json"], env)
 
