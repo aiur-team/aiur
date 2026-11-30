@@ -21,7 +21,7 @@ defmodule Aiur.AgentRunner.ToolExecutor do
   alias Aiur.AgentTools.Dispatch
   alias Aiur.BuildOrder.HistoryBackfill
   alias Aiur.Events
-  alias Aiur.GitHub.IssueDependencies
+  alias Aiur.GitHub.{IssueDependencies, TicketIntake}
   alias Aiur.{Orchestrator, Orchestrator.TicketTransition}
 
   alias Aiur.CodingAgent.Backend.ToolInvocation
@@ -109,7 +109,7 @@ defmodule Aiur.AgentRunner.ToolExecutor do
       Dispatch.execute(
         tool,
         arguments,
-        ticket_follow_up: &Aiur.GitHub.TicketIntake.follow_up(&1, issue, Keyword.get(opts, :ticket_intake_opts, [])),
+        ticket_follow_up: &TicketIntake.follow_up(&1, issue, Keyword.get(opts, :ticket_intake_opts, [])),
         message_reader: Keyword.get(opts, :message_reader, fn max -> Orchestrator.read_held_messages(issue.identifier, max) end),
         alert_emitter: fn name, message, reason, needs_attention, severity ->
           # Agent-emitted alerts are always per-ticket — namespace under

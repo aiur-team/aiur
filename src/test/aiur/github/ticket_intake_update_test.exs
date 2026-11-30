@@ -1,7 +1,7 @@
 defmodule Aiur.GitHub.TicketIntakeUpdateTest do
   use ExUnit.Case, async: true
 
-  alias Aiur.GitHub.TicketIntakeUpdate
+  alias Aiur.GitHub.{AgentMarker, TicketIntakeUpdate}
 
   @target %{repository: "team/storage", number: 42}
   @proposal %{repository: "team/core", title: "Report another stalled upload", body: "Observed on the Linux runner.", labels: [], paths: []}
@@ -23,7 +23,7 @@ defmodule Aiur.GitHub.TicketIntakeUpdateTest do
     assert updated =~ "Existing description\n\n## Ticket intake update"
     assert updated =~ "[Discussion](#{@comment_url})"
     assert comment =~ "[Originating ticket](#{@source_url})"
-    assert comment =~ Aiur.GitHub.AgentMarker.intake_notice()
+    assert comment =~ AgentMarker.intake_notice()
     assert [_, _] = String.split(updated, "## Ticket intake update")
   end
 

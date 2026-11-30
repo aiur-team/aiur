@@ -16,13 +16,15 @@ defmodule Aiur.ControlCLI.TicketIntake do
 
   @spec run(String.t(), String.t(), keyword()) :: {non_neg_integer(), map()}
   def run(operation, payload, opts) do
-    with {:ok, params} when is_map(params) <- Jason.decode(payload) do
-      params
-      |> Map.put("operation", operation)
-      |> TicketIntake.submit(opts)
-      |> result()
-    else
-      _ -> {64, %{error: "expected a JSON ticket proposal"}}
+    case Jason.decode(payload) do
+      {:ok, params} when is_map(params) ->
+        params
+        |> Map.put("operation", operation)
+        |> TicketIntake.submit(opts)
+        |> result()
+
+      _ ->
+        {64, %{error: "expected a JSON ticket proposal"}}
     end
   end
 
