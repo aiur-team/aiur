@@ -351,3 +351,13 @@ claim no quota saving.
 ## Work overlap evidence
 
 Overlap review uses the existing complete open-issue listing, shared conditional open-PR listing, and the newest recorded merges from the last 14 days. A background scan refreshes this evidence every five minutes. Dispatch reads the local snapshot, and review events reuse it. The reviewer can report unavailable evidence while the source is loading.
+
+Live overlap refreshes about once a minute per GitHub project. It reuses the
+shared open-PR listing and reads pushed Aiur ticket refs with `git ls-remote`.
+It makes up to eight governed compare reads per refresh under
+`live_work_overlap`, prioritizing running tickets. Changed paths are reused for
+the same base and head SHAs.
+
+GitHub compare responses can omit paths on large
+changes, and worker notices show a bounded path list. An unavailable compare
+leaves path evidence pending until a later refresh.
