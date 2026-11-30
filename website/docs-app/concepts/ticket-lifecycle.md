@@ -84,7 +84,27 @@ through the review half of the lifecycle. (`shared-agent-instructions.md` is
 | `human-review`, `merging` | **the agent itself**, via the `aiur_set_ticket_state` tool; the orchestrator on merge when a remaining open PR merely awaits review | `shared-agent-instructions.md:44,49,120`; `merged_ticket_reconciler.ex:130-202` |
 | `done` | orchestrator on merge when the PR carries closing evidence and no blocking open PR remains; pending outcomes do not hold dependents | `merged_ticket_reconciler.ex`; `comment_wake.ex:46` |
 
-| `error` | orchestrator: lifetime-thrash latch, retry exhaustion | `dispatcher.ex:2165,2208`; `retry_engine.ex:762` |
+| `error` | orchestrator: retry exhaustion | `retry_engine.ex` |
+
+## Stalled prerequisites
+
+Commands shows one recovery decision per stalled prerequisite, along with the
+number of tickets it holds. A confirmed error, triage park, lifetime dispatch
+latch, cross-repository prerequisite, or stalled draft handoff can raise a
+Command even when all worker slots are occupied.
+
+The sweep also handles optimistic dependents stranded after their prerequisite
+merged.
+
+Healthy prerequisites and manual holds do not trigger reminders. An unattended
+run shows the Command in Needs you. The sweep runs while dispatch is unpaused.
+Confirmed recovery withdraws the Command. A later stall opens a fresh Command.
+
+The lifetime dispatch latch parks the ticket for triage and uses the same
+recovery Command. Choose retry, re-plan, split, remove an edge, or close to
+record the plan. Apply it through the existing tracker or Aiur controls. To
+retry a latched ticket, first run `aiur reset-budget <ticket>`.
+
 
 ## Review and outcome gates
 
