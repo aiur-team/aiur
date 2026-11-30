@@ -33,7 +33,19 @@ defmodule Aiur.GitHub.CiReadiness.AssessmentTest do
     assert {:error, _reason} = CiReadiness.fetch_required_checks(repo: "owner/repo", token: "test-gh-token", request_fun: fn _ -> {:ok, %{status: 403, body: %{}}} end)
   end
 
-  test "PR workflow runs seven fast jobs, including soak, and the event gate produces the required check" do
+  # open-games (2026-11-16) is private on GitHub Free: both endpoints answer 403
+  # "Upgrade to GitHub Pro", so the CI poller held every PR pending for hours
+  # and ci-wait tickets with red CI never went to rework.
+  test "a plan that cannot have rulesets or branch protection requires no checks" do
+    plan_limit = {:ok, %{status: 403, body: %{"message" => "Upgrade to GitHub Pro or make this repository public to enable this feature."}}}
+
+    for {rules, protection} <- [{plan_limit, plan_limit}, {{:ok, %{status: 200, body: []}}, plan_limit}] do
+      request_fun = fn %{url: url} -> if String.contains?(url, "/rules/branches/"), do: rules, else: protection end
+      assert {:ok, []} = CiReadiness.fetch_required_checks(repo: "owner/repo", token: "test-gh-token", request_fun: request_fun)
+    end
+  end
+
+  test "PR workflow runs fast jobs, including soak and dispatch fixture, and the event gate produces the required check" do
     root = Path.expand("../../../../..", __DIR__)
     workflow = File.read!(Path.join(root, ".github/workflows/ci.yml"))
     parsed = YamlElixir.read_from_string!(workflow)
@@ -41,14 +53,16 @@ defmodule Aiur.GitHub.CiReadiness.AssessmentTest do
     assert Map.has_key?(parsed["on"], "merge_group")
     assert parsed["on"]["push"]["branches"] == ["main", "v2"]
     gate = "needs.changes.outputs.full_ci == 'true'"
-    fast = ~w(affected-tests changes ci-gate lint pre-handoff soak workflow-security)
+    fast = ~w(affected-tests changes ci-gate dispatch-fixture lint nightly-trigger pre-handoff soak workflow-security)
     # Queue-only jobs are separate from the PR's fast/full selection.
     selected = for {id, job} <- parsed["jobs"], id != "quarantine", not String.contains?(Map.get(job, "if", ""), gate), do: id
     assert Enum.sort(selected) == fast
 
-    for {id, job} <- parsed["jobs"], id not in fast and id != "quarantine" do
+    for {id, job} <- parsed["jobs"], id not in fast and id not in ["quarantine", "nightly-trigger"] do
       assert String.contains?(job["if"], gate)
     end
+
+    assert String.contains?(parsed["jobs"]["nightly-trigger"]["if"], "github.event_name == 'push'")
 
     refute Map.has_key?(parsed["jobs"], "home-parity")
     assert parsed["jobs"]["ci-gate"]["if"] =~ "always()"

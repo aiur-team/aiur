@@ -3,6 +3,7 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
   Applies worker-reported control state and rejections to the running entry.
   """
 
+  alias Aiur.{AlertFeed, Signal}
   alias Aiur.Orchestrator.ControlLifecycle
   alias Aiur.Orchestrator.Dispatcher
   alias Aiur.Orchestrator.DurationCapRelease
@@ -96,6 +97,16 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
       if(status == :working, do: previous_pause_reason, else: pause_reason)
     )
 
+    if previous_status == :paused and status == :working and stalled_alert_open?(updated_running_entry) do
+      Signal.alert("ticket.#{Map.get(updated_running_entry, :identifier)}.agent.stalled.resolved",
+        message: "Agent resumed and is making progress",
+        issue: Map.get(updated_running_entry, :issue),
+        workspace: Map.get(updated_running_entry, :workspace_path),
+        worker_host: Map.get(updated_running_entry, :worker_host),
+        needs_attention: false
+      )
+    end
+
     state =
       state
       |> Map.put(:running, Map.put(state.running, issue_id, updated_running_entry))
@@ -109,13 +120,20 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
     {:noreply, state}
   end
 
+  defp stalled_alert_open?(running_entry) do
+    topic = "ticket.#{Map.get(running_entry, :identifier)}.agent.stalled"
+
+    AlertFeed.list(needs_attention: true)
+    |> Enum.any?(&(&1["topic"] == topic))
+  end
+
   defp put_usage_limit_reset(entry, :paused, :usage_limit_exhausted, %{reset_at: reset}) when is_binary(reset),
     do: Map.put(entry, :usage_limit_reset_at, reset)
 
   defp put_usage_limit_reset(entry, _status, _reason, _payload), do: Map.delete(entry, :usage_limit_reset_at)
 
   defp put_usage_limit_session(entry, :paused, :usage_limit_exhausted, payload),
-    do: Map.put(entry, :usage_limit_session, Map.take(payload, [:session_id, :account_name, :cwd, :backend]))
+    do: Map.put(entry, :usage_limit_session, Map.take(payload, [:session_id, :account_name, :cwd, :backend, :credit_limited]))
 
   defp put_usage_limit_session(entry, _status, _reason, _payload), do: entry
 
@@ -249,8 +267,9 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
     Map.put(running_entry, :control, control)
   end
 
-  defp clear_agent_pause_on_work(%{paused_reason: :agent_pause_request} = entry, :working),
-    do: Map.delete(entry, :paused_reason)
+  defp clear_agent_pause_on_work(%{paused_reason: reason} = entry, :working)
+       when reason in [:agent_pause_request, :input_required],
+       do: Map.delete(entry, :paused_reason)
 
   defp clear_agent_pause_on_work(entry, _status), do: entry
 

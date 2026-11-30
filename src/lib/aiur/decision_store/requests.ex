@@ -3,9 +3,11 @@ defmodule Aiur.DecisionStore.Requests do
 
   require Logger
 
+  alias Aiur.Commands.{OptionMedia, RequestAttributes, SuggestedResponses}
   alias Aiur.DecisionProjection.AuthorityReclassification
   alias Aiur.DecisionStore.Answers
   alias Aiur.DecisionStore.Audit
+  alias Aiur.DecisionStore.CreatorOverlap
   alias Aiur.DecisionStore.Dedup
   alias Aiur.DecisionStore.Persistence
   alias Aiur.DecisionValidation
@@ -158,8 +160,14 @@ defmodule Aiur.DecisionStore.Requests do
   @spec handle_request(term(), term(), term()) :: term()
   def handle_request(payload, opts, state) do
     with {:ok, requested_version} <- fetch_requested_version(payload),
-         {:ok, decision} <- DecisionValidation.normalize(payload, opts) do
-      evaluate_and_apply(decision, requested_version, state)
+         {:ok, opts} <- RequestAttributes.normalize_opts(opts),
+         {:ok, opts} <- RequestAttributes.put_tags(opts, payload),
+         {:ok, decision} <- DecisionValidation.normalize(payload, opts),
+         :ok <- SuggestedResponses.validate(decision, opts),
+         :ok <- OptionMedia.validate(decision, opts) do
+      decision
+      |> evaluate_and_apply(requested_version, state, opts)
+      |> SuggestedResponses.warn_once(state, opts)
     else
       {:error, reason} -> {:reply, {:error, reason}, Persistence.journal_failure_state(state, reason)}
     end
@@ -177,9 +185,13 @@ defmodule Aiur.DecisionStore.Requests do
   @spec raw_version(term()) :: term()
   def raw_version(payload), do: Map.get(payload, "version", Map.get(payload, :version))
 
-  @spec evaluate_and_apply(term(), term(), term()) :: term()
-  def evaluate_and_apply(decision, requested_version, state) do
-    case evaluate(decision, requested_version, state) do
+  @spec evaluate_and_apply(term(), term(), term(), keyword()) :: term()
+  def evaluate_and_apply(decision, requested_version, state, opts \\ []) do
+    case evaluate(decision, requested_version, state, opts) do
+      {:creator_overlap, existing, status} ->
+        link = %{command_path: CreatorOverlap.link(existing.decision_id), status: status}
+        {:reply, {:ok, %{status: :duplicate, decision: existing, creator_overlap: link}}, state}
+
       {:duplicate, existing} ->
         {:reply, {:ok, %{status: :duplicate, decision: existing}}, state}
 
@@ -187,18 +199,18 @@ defmodule Aiur.DecisionStore.Requests do
         {:reply, {:error, {:conflict, reason}}, state}
 
       {:accept, decision} ->
-        accept(decision, state)
+        accept(decision, state, opts)
 
       {:supersede_expired, decision, expired} ->
-        accept_expired_reraise(decision, expired, state)
+        accept_expired_reraise(decision, expired, state, opts)
     end
   end
 
   # Persist and publish the replacement before retiring the old expired row.
   # If the replacement append fails, the existing answerable record stays
   # available for an Executor instead of being lost to a premature moot.
-  defp accept_expired_reraise(decision, expired, state) do
-    case accept(decision, state) do
+  defp accept_expired_reraise(decision, expired, state, opts) do
+    case accept(decision, state, opts) do
       {:reply, {:ok, result}, accepted_state} ->
         case Dedup.moot_expired_reraise(accepted_state, expired, decision) do
           {:ok, next_state} -> {:reply, {:ok, result}, next_state}
@@ -210,36 +222,42 @@ defmodule Aiur.DecisionStore.Requests do
     end
   end
 
-  defp evaluate(decision, requested_version, state) do
+  defp evaluate(decision, requested_version, state, opts) do
     case Map.get(state.current, decision.decision_id) do
-      nil -> evaluate_fresh(decision, requested_version, state)
+      nil -> evaluate_fresh(decision, requested_version, state, opts)
       existing -> evaluate_against_existing(decision, requested_version, existing)
     end
   end
 
-  # A fresh Command is still deduplicated at creation (#2099): the same agent
-  # on the same ticket may file several phrasings of one question within a short
-  # window, and each would otherwise land as its own row (different `source_id`
-  # → different `decision_id`). If a live Command from the same agent on the
-  # same ticket asks substantially the same question within the window, reject
-  # the new one as a duplicate of the existing Command rather than appending it.
-  defp evaluate_fresh(decision, 1, state) do
+  defp evaluate_fresh(decision, 1, state, opts) do
+    case CreatorOverlap.find(decision, opts, state.current) do
+      {prior, status} -> {:creator_overlap, prior, status}
+      :ineligible -> evaluate_creation_duplicate(decision, state)
+      :distinct -> accept_fresh(decision, state)
+    end
+  end
+
+  defp evaluate_fresh(_decision, requested_version, _state, _opts),
+    do: {:reject, {:version_gap, requested_version, nil}}
+
+  defp evaluate_creation_duplicate(decision, state) do
     case Dedup.find_creation_duplicate(decision, state) do
       nil ->
-        decision = %{decision | version: 1}
-
-        case Dedup.find_expired_reraise_duplicate(decision, state) do
-          nil -> {:accept, decision}
-          expired -> {:supersede_expired, decision, expired}
-        end
+        accept_fresh(decision, state)
 
       existing ->
         {:duplicate, existing}
     end
   end
 
-  defp evaluate_fresh(_decision, requested_version, _state),
-    do: {:reject, {:version_gap, requested_version, nil}}
+  defp accept_fresh(decision, state) do
+    decision = %{decision | version: 1}
+
+    case Dedup.find_expired_reraise_duplicate(decision, state) do
+      nil -> {:accept, decision}
+      expired -> {:supersede_expired, decision, expired}
+    end
+  end
 
   defp evaluate_against_existing(decision, requested_version, existing) do
     case identical_expired_retry(decision, requested_version, existing) do
@@ -249,7 +267,7 @@ defmodule Aiur.DecisionStore.Requests do
   end
 
   defp identical_expired_retry(decision, requested_version, existing) do
-    expired_unanswered_blocking?(existing) and requested_version == existing.version and
+    decision.ticket.identifier != "executor" and expired_unanswered_blocking?(existing) and requested_version == existing.version and
       decision.content_hash == existing.content_hash
   end
 
@@ -276,10 +294,10 @@ defmodule Aiur.DecisionStore.Requests do
     decision.decision_status == :expired and decision.blocking and is_nil(decision.answer)
   end
 
-  @spec accept(term(), term()) :: term()
-  def accept(decision, state) do
+  @spec accept(term(), term(), keyword()) :: term()
+  def accept(decision, state, opts \\ []) do
     case Events.reserve_durable_id() do
-      {:ok, event_id} -> Persistence.persist_and_notify(decision, event_id, state)
+      {:ok, event_id} -> Persistence.persist_and_notify({decision, RequestAttributes.from_opts(opts)}, event_id, state)
       {:error, :not_durable} -> {:reply, {:error, :event_id_not_durable}, state}
     end
   end
@@ -331,9 +349,9 @@ defmodule Aiur.DecisionStore.Requests do
       Enum.each(decisions, &Audit.schedule_executor_request_retry(&1, state, 0))
   end
 
-  @spec notify_deferred_executor(term()) :: term()
-  def notify_deferred_executor(decision) do
-    case ExecutorEvents.publish_deferred(decision) do
+  @spec notify_deferred_executor(term(), String.t() | nil) :: term()
+  def notify_deferred_executor(decision, note \\ nil) do
+    case ExecutorEvents.publish_deferred(decision, note: note) do
       {:ok, _id, _subscribers} -> :ok
       {:error, reason} -> Logger.warning("aiur_decision_store phase=executor_notification_failed reason=#{inspect(reason)}")
     end
@@ -342,7 +360,19 @@ defmodule Aiur.DecisionStore.Requests do
   end
 
   @spec lifecycle_slug(term()) :: term()
+  def lifecycle_slug(:routed), do: "routed"
+  def lifecycle_slug(:escalated), do: "escalated"
+  def lifecycle_slug(:human_needed), do: "human-needed"
+  def lifecycle_slug(:executor_acknowledged), do: "executor-acknowledged"
+  def lifecycle_slug(:executor_claimed), do: "executor-claimed"
+  def lifecycle_slug(:executor_claim_released), do: "executor-claim-released"
+  def lifecycle_slug(:native_released), do: "native-released"
+  def lifecycle_slug(:request_attributed), do: "request-attributed"
+  def lifecycle_slug(:requester_notified), do: "requester-notified"
   def lifecycle_slug(:answer_recorded), do: "answered"
+  def lifecycle_slug(:pending_for_session), do: "pending-for-session"
+  def lifecycle_slug(:session_started), do: "session-started"
+  def lifecycle_slug(:answer_comment_published), do: "answer-comment-published"
   def lifecycle_slug(:decision_expired), do: "expired"
   def lifecycle_slug(:decision_mooted), do: "mooted"
   def lifecycle_slug(:decision_dismissed), do: "dismissed"
@@ -363,5 +393,16 @@ defmodule Aiur.DecisionStore.Requests do
   def lifecycle_slug(:consumed), do: "consumed"
   def lifecycle_slug(:failed), do: "failed"
   def lifecycle_slug(:acknowledged), do: "acknowledged"
+  def lifecycle_slug(:override_successor_ticket), do: "override-successor-ticket"
+  def lifecycle_slug(:override_corrective_ticket), do: "override-corrective-ticket"
+  def lifecycle_slug(:override_corrective_implemented), do: "override-corrective-implemented"
+  def lifecycle_slug(:override_corrective_failed), do: "override-corrective-failed"
+  def lifecycle_slug(:override_corrective_closed), do: "override-corrective-closed"
+  def lifecycle_slug(:override_corrective_recovered), do: "override-corrective-recovered"
+  def lifecycle_slug(:override_resume_state), do: "override-resume-state"
+  def lifecycle_slug(:override_prompt_delivered), do: "override-prompt-delivered"
+  def lifecycle_slug(:override_merge_settled), do: "override-merge-settled"
+  def lifecycle_slug(:override_worker_handoff), do: "override-worker-handoff"
+  def lifecycle_slug(:override_implemented), do: "override-implemented"
   def lifecycle_slug(:resolved), do: "resolved"
 end

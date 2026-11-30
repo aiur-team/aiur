@@ -68,6 +68,16 @@ defmodule Aiur.Orchestrator.TicketTransitionTest do
     assert log =~ "expected=\"todo\""
   end
 
+  test "worker writers cannot close a ticket without merge provenance" do
+    for writer <- [:agent_tool, :turn_loop] do
+      assert {:error, :worker_cannot_mark_ticket_done} =
+               TicketTransition.write_state("7", "done", writer: writer, tracker: Client)
+
+      refute_received {:memory_tracker_state_update, "7", "done"}
+      refute_received {:adapter_state, "7", "done", _}
+    end
+  end
+
   test "write_state adds the CI reason label before removing the previous CI reason" do
     Application.put_env(:aiur, :memory_tracker_issues, [%Issue{id: "7", identifier: "7", state: "todo", labels: ["agent:ci-red", "agent:paused", "agent:blocked"]}])
 
@@ -107,7 +117,7 @@ defmodule Aiur.Orchestrator.TicketTransitionTest do
     refute_received {:adapter_marker, _action, "7", _label}
   end
 
-  test "clearing transient runtime reasons preserves dependency blocker and stale body marker" do
+  test "clearing transient runtime reasons preserves dependency blocker and body-fix marker" do
     labels = Labels.reason_modifier_labels("agent")
     Application.put_env(:aiur, :memory_tracker_issues, [%Issue{id: "7", identifier: "7", state: "done", labels: labels}])
 

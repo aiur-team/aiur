@@ -114,7 +114,9 @@ defmodule Aiur.Orchestrator.TrackerTasks do
     end)
   end
 
-  defp retain_completion(state, key, apply_result) do
+  @doc "Registers a callback after an existing task applies its result."
+  @spec retain_completion(State.t(), term(), (State.t(), term() -> State.t())) :: State.t()
+  def retain_completion(state, key, apply_result) do
     jobs =
       Map.new(state.tracker_tasks, fn {ref, job} ->
         if job.key == key, do: {ref, %{job | apply: Enum.uniq(job.apply ++ [apply_result])}}, else: {ref, job}
@@ -130,6 +132,7 @@ defmodule Aiur.Orchestrator.TrackerTasks do
   # deadline; killing the task after the generic two-minute timeout would lose
   # the write.
   defp task_timer({:retry_exhausted, _issue_id}, _ref), do: nil
+  defp task_timer({:terminal_policy_failure, _issue_id}, _ref), do: nil
   defp task_timer({:merged_comment, _identifier}, _ref), do: nil
   defp task_timer({:stranded_work, _identifier}, _ref), do: nil
   defp task_timer(_key, ref), do: Process.send_after(self(), {:tracker_task_timeout, ref}, @timeout_ms)

@@ -4,7 +4,11 @@ defmodule Aiur.GitHub.BudgetBroker do
 
   require Logger
 
+  alias Aiur.GitHub.Access.Settings
+  alias Aiur.GitHub.BrokerTimeout
+
   @telemetry_event [:aiur, :github, :budget_broker, :command]
+  @sqlite_wait_event [:aiur, :github, :budget_broker, :sqlite_wait]
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
@@ -21,7 +25,17 @@ defmodule Aiur.GitHub.BudgetBroker do
   def init(opts) do
     Process.flag(:trap_exit, true)
     Process.send_after(self(), :report_stats, :timer.minutes(1))
-    {:ok, %{python: Keyword.get(opts, :python, System.find_executable("python3")), port: nil, pending: %{}, next_id: 0, buffer: "", stats: []}}
+
+    {:ok,
+     %{
+       python: Keyword.get(opts, :python, System.find_executable("python3")),
+       alert_fun: Keyword.get(opts, :alert_fun, &Settings.alert/2),
+       port: nil,
+       pending: %{},
+       next_id: 0,
+       buffer: "",
+       stats: []
+     }}
   end
 
   @impl true
@@ -95,6 +109,8 @@ defmodule Aiur.GitHub.BudgetBroker do
       summary = summarize_stats(state.stats)
       Logger.info("GitHub budget broker one-minute measurements=#{inspect(summary)}")
       :telemetry.execute([:aiur, :github, :budget_broker, :window], Map.delete(summary, :by_command_type), %{})
+
+      report_checkpoint_state(state.stats)
     end
 
     Process.send_after(self(), :report_stats, :timer.minutes(1))
@@ -108,8 +124,25 @@ defmodule Aiur.GitHub.BudgetBroker do
 
   def handle_info(_message, state), do: {:noreply, state}
 
+  defp report_checkpoint_state(stats) do
+    if Enum.any?(stats, fn {_outcome, measurements} -> measurements[:sqlite_checkpoint_stale] end) do
+      BrokerTimeout.record_checkpoint_degraded()
+    else
+      BrokerTimeout.record_checkpoint_recovered()
+    end
+  end
+
   defp reply_line(line, state) do
     case Jason.decode(line) do
+      {:ok, %{"event" => "sqlite_lock_wait", "ids" => ids, "sqlite_lock_wait_ms" => wait_ms}} when is_list(ids) and is_number(wait_ms) ->
+        Enum.each(ids, &emit_sqlite_wait(state.pending, &1, wait_ms))
+
+        state
+
+      {:ok, %{"event" => "sqlite_recovery", "path" => path, "action" => action, "problem" => problem, "archive" => archive}} ->
+        alert_recovery(state.alert_fun, path, action, problem, archive)
+        state
+
       {:ok, %{"id" => id, "output" => output, "status" => status} = reply} ->
         metrics =
           Map.take(reply, [
@@ -124,6 +157,9 @@ defmodule Aiur.GitHub.BudgetBroker do
             "sqlite_checkpoint_busy",
             "sqlite_wal_frames",
             "sqlite_checkpointed_frames",
+            "sqlite_wal_size_bytes",
+            "sqlite_checkpoint_age_ms",
+            "sqlite_checkpoint_stale",
             "command_type"
           ])
 
@@ -131,6 +167,29 @@ defmodule Aiur.GitHub.BudgetBroker do
 
       _invalid ->
         fail_pending(state, {:error, :invalid_broker_reply})
+    end
+  end
+
+  defp alert_recovery(alert_fun, path, action, problem, archive) do
+    message = "GitHub budget ledger recovery at #{path}: #{recovery_action(action, archive)}"
+    Logger.warning("#{message}. #{problem}")
+    alert_fun.("system.github.budget_ledger_recovery", message: message, reason: problem, severity: "warning", needs_attention: true)
+  rescue
+    error -> Logger.warning("Could not emit GitHub budget ledger recovery alert: #{Exception.message(error)}")
+  end
+
+  defp recovery_action("reindexed", _archive), do: "reindexed and passed integrity check"
+  defp recovery_action("rebuilt", archive), do: "rebuilt, with corrupt files saved in #{archive}"
+  defp recovery_action("archived", archive), do: "saved corrupt files in #{archive}, but could not initialize a new ledger"
+  defp recovery_action("failed", _archive), do: "recovery failed"
+
+  defp emit_sqlite_wait(pending, id, wait_ms) do
+    case Map.get(pending, id) do
+      {_from, _timer, _submitted, _mailbox, command_type} ->
+        :telemetry.execute(@sqlite_wait_event, %{sqlite_lock_wait_ms: wait_ms}, %{command_type: command_type})
+
+      _completed_or_unknown ->
+        :ok
     end
   end
 
@@ -166,6 +225,9 @@ defmodule Aiur.GitHub.BudgetBroker do
           |> put_metric(:sqlite_checkpoint_busy, python_metrics["sqlite_checkpoint_busy"])
           |> put_metric(:sqlite_wal_frames, python_metrics["sqlite_wal_frames"])
           |> put_metric(:sqlite_checkpointed_frames, python_metrics["sqlite_checkpointed_frames"])
+          |> put_metric(:sqlite_wal_size_bytes, python_metrics["sqlite_wal_size_bytes"])
+          |> put_metric(:sqlite_checkpoint_age_ms, python_metrics["sqlite_checkpoint_age_ms"])
+          |> Map.put(:sqlite_checkpoint_stale, python_metrics["sqlite_checkpoint_stale"] == true)
           |> Map.put(:command_type, safe_command_type(python_metrics["command_type"]) |> prefer_command_type(command_type))
 
         observe_command(outcome, measurements)
@@ -216,6 +278,9 @@ defmodule Aiur.GitHub.BudgetBroker do
       |> put_metric(:sqlite_checkpoint_busy, python_metrics["sqlite_checkpoint_busy"])
       |> put_metric(:sqlite_wal_frames, python_metrics["sqlite_wal_frames"])
       |> put_metric(:sqlite_checkpointed_frames, python_metrics["sqlite_checkpointed_frames"])
+      |> put_metric(:sqlite_wal_size_bytes, python_metrics["sqlite_wal_size_bytes"])
+      |> put_metric(:sqlite_checkpoint_age_ms, python_metrics["sqlite_checkpoint_age_ms"])
+      |> Map.put(:sqlite_checkpoint_stale, python_metrics["sqlite_checkpoint_stale"] == true)
       |> Map.put(:command_type, safe_command_type(python_metrics["command_type"]) |> prefer_command_type(command_type))
 
     observe_command(:late_response, measurements)
@@ -284,6 +349,8 @@ defmodule Aiur.GitHub.BudgetBroker do
       sqlite_command_p99_ms: percentile(measurements, :sqlite_command_ms, 0.99),
       sqlite_commit_p99_ms: percentile(measurements, :sqlite_commit_ms, 0.99),
       sqlite_checkpoint_p99_ms: percentile(measurements, :sqlite_checkpoint_ms, 0.99),
+      sqlite_wal_size_bytes_max: maximum(measurements, :sqlite_wal_size_bytes),
+      sqlite_checkpoint_age_ms_max: maximum(measurements, :sqlite_checkpoint_age_ms),
       by_command_type: by_command_type
     }
   end

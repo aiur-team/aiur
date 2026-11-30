@@ -8,12 +8,58 @@ defmodule Aiur.BuildQueue.ListCommands do
 
     with {:ok, document, actions} <- edit(state.document, command, state.clock.()),
          {:ok, current_labels, missing} <- open_members(state, command) do
-      {:ok, record(state, document, actions, observations, current_labels), actions, observations, missing}
+      {actions, already_marked} = skip_existing_markers(actions, current_labels, state.settings)
+      document = record(state, document, actions, observations, current_labels)
+      document = record_existing_markers(document, already_marked, current_labels, state)
+      {:ok, document, actions, observations, missing}
     end
+  end
+
+  defp skip_existing_markers(actions, labels, settings) do
+    marker = "#{settings.tracker.github.label_prefix}:queued"
+
+    Enum.split_with(actions, fn
+      {:mark, id} -> marker in (get_in(labels, [id, :labels]) || [])
+      _ -> false
+    end)
+    |> then(fn {existing, remaining} -> {remaining, Enum.map(existing, &elem(&1, 1))} end)
+  end
+
+  defp record_existing_markers(document, [], _current_labels, _state), do: document
+
+  # `current_labels` is the live listing that found these markers. The reconcile
+  # observations can be empty while an earlier marker write is still pending, so
+  # they cannot be relied on for an id here.
+  defp record_existing_markers(document, ids, current_labels, state) do
+    existing =
+      Enum.map(ids, fn id ->
+        labels = get_in(current_labels, [id, :labels]) || []
+        target_labels = Enum.uniq(labels ++ ["#{state.settings.tracker.github.label_prefix}:queued"])
+        %Intent{id: Ecto.UUID.generate(), issue_id: id, action: :mark, target_labels: target_labels, recorded_at_ms: state.clock.(), outcome: :ok}
+      end)
+
+    %{document | intents: document.intents ++ existing}
   end
 
   @spec queue_id(map()) :: {:ok, String.t()} | {:error, :queue_limit}
   defdelegate queue_id(document), to: ListMutations
+
+  @spec only_deferred_or_satisfied_marks?(list(), map(), String.t()) :: boolean()
+  def only_deferred_or_satisfied_marks?(failures, observations, marker) do
+    Enum.all?(failures, fn
+      {:mark, _id, {:error, :paced}} ->
+        true
+
+      {:mark, id, _result} ->
+        case Map.get(observations, id) do
+          %{labels: labels} -> marker in labels
+          _ -> false
+        end
+
+      _ ->
+        false
+    end)
+  end
 
   @spec record(map(), map(), list(), map()) :: map()
   @spec record(map(), map(), list(), map(), map()) :: map()

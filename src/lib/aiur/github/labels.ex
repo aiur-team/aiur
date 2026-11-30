@@ -16,14 +16,13 @@ defmodule Aiur.GitHub.Labels do
   """
 
   alias Aiur.CodingAgent
-  alias Aiur.GitHub.Errors
-  alias Aiur.GitHub.Transport
+  alias Aiur.GitHub.Access
 
   @base_url "https://api.github.com"
 
   # Agent lifecycle state suffixes the orchestrator manages. Test-reset cleanup
   # consumes `state_labels/1` directly so this remains the single source.
-  @state_suffixes ~w(todo in-progress ci-wait human-review rework merging done error cancelled canceled)
+  @state_suffixes ~w(todo in-progress ci-wait human-review rework merging done error cancelled canceled budget-exhausted)
   @reason_modifier_suffixes ~w(merge-queued ci-red body-fix paused-usage-limit paused-decision paused-agent retrying blocked handed-off)
   @runtime_reason_modifiers %{
     usage_limit_exhausted: "paused-usage-limit",
@@ -51,12 +50,14 @@ defmodule Aiur.GitHub.Labels do
   @executor_suffix "executor"
   @queued_suffix "queued"
   @rate_limit_fallback_suffix "rate-limit-fallback"
+  @premise_changed_suffix "premise-changed"
   @marker_suffixes [
     @watch_suffix,
     @paused_suffix,
     @parked_suffix,
     @queued_suffix,
-    @rate_limit_fallback_suffix
+    @rate_limit_fallback_suffix,
+    @premise_changed_suffix
   ]
 
   @type request :: %{
@@ -153,6 +154,10 @@ defmodule Aiur.GitHub.Labels do
   @spec rate_limit_fallback_marker_labels(String.t()) :: [String.t()]
   def rate_limit_fallback_marker_labels(prefix), do: ["#{prefix}:#{@rate_limit_fallback_suffix}"]
 
+  @doc "Suffix of the marker set on a ticket whose `Premises:` decision changed."
+  @spec premise_changed_suffix() :: String.t()
+  def premise_changed_suffix, do: @premise_changed_suffix
+
   @spec marker_labels(String.t()) :: [String.t()]
   def marker_labels(prefix), do: Enum.map(@marker_suffixes, &"#{prefix}:#{&1}")
 
@@ -216,6 +221,8 @@ defmodule Aiur.GitHub.Labels do
   @spec describe(String.t()) :: String.t()
   def describe("flake"), do: "known intermittent test failure"
   def describe("complexity:" <> n), do: "story-point complexity #{n}"
+  def describe("priority:" <> n), do: "build priority #{n} (0 is highest)"
+  def describe("gateway:" <> slug), do: "Owned by gateway #{slug}: mirrors the ownership ref, which is authoritative"
   def describe("model:remote"), do: "Supports claude remote-control"
 
   def describe("model:" <> spec = label) do
@@ -263,6 +270,7 @@ defmodule Aiur.GitHub.Labels do
   defp state_description("done"), do: "completed"
   defp state_description("error"), do: "agent hit an error"
   defp state_description(state) when state in ~w(cancelled canceled), do: "work cancelled"
+  defp state_description("budget-exhausted"), do: "ticket spend cap exhausted"
   defp state_description(other), do: other
 
   @doc """
@@ -283,8 +291,55 @@ defmodule Aiur.GitHub.Labels do
     end)
   end
 
-  defp create_label(request_fun, url, token, label) do
-    case request_fun.(%{method: :post, url: url, token: token, body: %{"name" => label}}) do
+  @gateway_label_color "1d76db"
+
+  @doc "The `gateway:<slug>` label spec (one fixed colour) for `ensure_with/5`."
+  @spec gateway_label(String.t()) :: map()
+  def gateway_label(slug),
+    do: %{name: "gateway:" <> slug, color: @gateway_label_color, description: describe("gateway:" <> slug)}
+
+  @doc "Ensure `gateway:<slug>` exists in the configured repo (repo and token resolved here)."
+  @spec ensure_gateway_label(String.t()) :: :ok | {:error, term()}
+  def ensure_gateway_label(slug) do
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token() do
+      ensure_with(owner, repo, token, [gateway_label(slug)])
+    end
+  end
+
+  @waiting_label "gateway-waiting:project-missing"
+
+  @doc "The delegator's marker: the owning gateway does not run this repo. A projection, never a dispatch gate."
+  @spec gateway_waiting_label() :: String.t()
+  def gateway_waiting_label, do: @waiting_label
+
+  @doc "Ensure the waiting label exists in the configured repo."
+  @spec ensure_waiting_label() :: :ok | {:error, term()}
+  def ensure_waiting_label do
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token() do
+      ensure_with(owner, repo, token, [%{name: @waiting_label, color: "d4c5f9", description: "Delegated to a gateway that does not run this repo"}])
+    end
+  end
+
+  @doc "Like `ensure/5` for labels that need a colour and description."
+  @spec ensure_with(String.t(), String.t(), String.t(), [map()], keyword()) :: :ok | {:error, term()}
+  def ensure_with(owner, repo, token, specs, opts \\ []) do
+    request_fun = Keyword.get(opts, :request_fun, &default_request_fun/1)
+    url = "#{@base_url}/repos/#{owner}/#{repo}/labels"
+
+    Enum.reduce_while(specs, :ok, fn spec, :ok ->
+      body = %{"name" => spec.name, "color" => spec.color, "description" => spec.description}
+
+      case create_label(request_fun, url, token, spec.name, body) do
+        :ok -> {:cont, :ok}
+        {:error, _} = error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp create_label(request_fun, url, token, label, body \\ nil) do
+    case request_fun.(%{method: :post, url: url, token: token, body: body || %{"name" => label}}) do
       {:ok, %{status: status}} when status in 200..299 ->
         :ok
 
@@ -302,7 +357,7 @@ defmodule Aiur.GitHub.Labels do
   end
 
   defp label_error(response, fallback) do
-    case Errors.classify_error(response) do
+    case Access.classify_error(response) do
       {:github, kind, _} = reason when kind in [:rate_limited, :local_hold] -> {:error, reason}
       _ -> {:error, fallback}
     end
@@ -314,5 +369,5 @@ defmodule Aiur.GitHub.Labels do
 
   defp already_exists?(_body), do: false
 
-  defp default_request_fun(request), do: Transport.default_request_fun(request)
+  defp default_request_fun(request), do: Access.default_request_fun(request)
 end

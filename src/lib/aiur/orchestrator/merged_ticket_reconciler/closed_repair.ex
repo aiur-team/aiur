@@ -2,7 +2,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.ClosedRepair do
   @moduledoc false
 
   alias Aiur.{Issue, RecentMerge}
-  alias Aiur.Orchestrator.{State, TrackerTasks}
+  alias Aiur.Orchestrator.{MergeClosingEvidence, State, TrackerTasks}
 
   @max_repairs_per_poll 5
   @stale_merge_after_seconds 24 * 60 * 60
@@ -10,9 +10,10 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.ClosedRepair do
   @spec reconcile(State.t(), [Issue.t()], [RecentMerge.t()], DateTime.t(), keyword(), function(), function()) :: State.t()
   def reconcile(state, issues, merges, now, opts, record_fun, repair_fun) do
     open_ids = MapSet.new(issues, & &1.identifier)
+    retry_due? = Keyword.fetch!(opts, :hold_retry_due_fun)
 
     merges
-    |> Enum.filter(&recent_attributed_merge?(&1, now))
+    |> Enum.filter(&(recent_attributed_merge?(&1, now) and MergeClosingEvidence.closes?(&1, &1.ticket_id) and retry_due?.(&1.ticket_id)))
     |> Enum.reject(&(MapSet.member?(open_ids, &1.ticket_id) or checked?(state, &1)))
     |> Enum.uniq_by(& &1.ticket_id)
     |> Enum.take(@max_repairs_per_poll)
@@ -31,10 +32,12 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.ClosedRepair do
 
   defp apply_result(state, merge, {:ok, [issue], cache}, opts, record_fun, repair_fun) do
     state = cache_result(state, merge.ticket_id, cache)
+    outcome_gate? = Keyword.get(opts, :repair_outcome_gate_issue_fun, fn _issue -> false end).(issue)
 
     cond do
       checked?(state, merge) -> state
       not closed?(issue) -> state
+      outcome_gate? -> repair_fun.(state, issue, merge, opts)
       issue.state_labels in [nil, []] -> repair_fun.(state, issue, merge, opts)
       true -> record_fun.(state, issue, merge)
     end

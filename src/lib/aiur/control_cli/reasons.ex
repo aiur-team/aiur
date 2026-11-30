@@ -38,6 +38,11 @@ defmodule Aiur.ControlCLI.Reasons do
   def format_reason({:optimistic_share, %{running: running, cap: cap}}),
     do: "optimistic share full (#{running}/#{cap})"
 
+  def format_reason({:max_concurrent_agents_reached, %{used: used, active: active, paused_holds: holds, limit: limit, max: max}}) do
+    binding = if limit < max, do: "AIMD envelope=#{limit} (configured cap=#{max})", else: "configured cap=#{max}"
+    "max concurrent agents reached: #{used} of #{limit} slots used (#{active} active, #{holds} held by paused entries; binding: #{binding})"
+  end
+
   def format_reason({:blocked_on_decision, %{decision_ids: [_ | _] = ids}}),
     do: "ticket is held by open blocking decision #{Enum.join(ids, ", ")}; answer it (see `aiurdev commands`), then resume"
 
@@ -73,11 +78,17 @@ defmodule Aiur.ControlCLI.Reasons do
   def format_reason({:dispatch_failed, :fleet_capacity}),
     do: "dispatch failed because the fleet is at max concurrent agent capacity; retry after an agent slot is free"
 
+  def format_reason({:dispatch_failed, :machine_capacity}),
+    do: "dispatch failed because the machine-wide agent grant has no headroom; retry after another project on this machine frees a slot"
+
   def format_reason({:dispatch_failed, :all_backends_usage_limited}),
     do: "dispatch failed because every configured backend is usage-limited; retry after a provider limit resets"
 
   def format_reason({:dispatch_failed, :thrash_circuit_open}),
     do: "dispatch failed because the restart circuit is open; retry after the restart window resets or run `aiurdev reset-budget <id>`"
+
+  def format_reason({:dispatch_failed, {:dispatch_declined, :epic}}),
+    do: "epics cannot be dispatched"
 
   def format_reason({:dispatch_failed, {:dispatch_declined, reason}}),
     do: "dispatch was declined (#{inspect(reason)}); retry after the ticket state, labels, or tracker visibility becomes dispatchable"
@@ -133,6 +144,7 @@ defmodule Aiur.ControlCLI.Reasons do
         no_running_agent: "no running agent",
         agent_finished: "agent finished",
         max_concurrent_agents_reached: "max concurrent agents reached",
+        machine_capacity_reached: "machine-wide agent grant has no headroom",
         below_active_count: "below active agent count",
         not_resumable: "not resumable",
         empty_message: "message is empty",
@@ -156,7 +168,7 @@ defmodule Aiur.ControlCLI.Reasons do
         park_marker_clear_failed: "park marker could not be cleared",
         agent_not_paused: "agent is not paused; pause it first",
         resume_pending: "a resume is pending for this agent",
-        reservation_not_held: "its pause (CI wait, dependency, duration or usage limit) does not hold a slot",
+        reservation_not_held: "this operation requires an active fleet reservation",
         worker_not_running: "the agent is registered as working but its worker process is gone; the next poll reconciles it, then resume",
         worker_not_started: "the agent's replacement worker is still starting; retry once it is running",
         waiting_for_dependencies: "ticket is waiting for dependencies",

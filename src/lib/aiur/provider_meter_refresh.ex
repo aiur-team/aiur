@@ -34,6 +34,7 @@ defmodule Aiur.ProviderMeterRefresh do
 
   use GenServer
 
+  alias Aiur.Capacity.SampleLog
   alias Aiur.Config
   alias Aiur.Config.UsageCadence
   alias Aiur.ProviderMeterProbe
@@ -87,6 +88,7 @@ defmodule Aiur.ProviderMeterRefresh do
   def init(opts) do
     state = %{
       observer: Keyword.get_lazy(opts, :observer, &default_observer/0),
+      sampler: Keyword.get_lazy(opts, :sampler, &default_sampler/0),
       agents_running?: Keyword.get(opts, :agents_running_fun, &agents_running?/0),
       headroom?: Keyword.get(opts, :headroom_fun, &headroom_selection?/0),
       interval_fun: Keyword.get(opts, :interval_fun, &configured_interval_ms/0),
@@ -132,6 +134,8 @@ defmodule Aiur.ProviderMeterRefresh do
         true -> state
       end
 
+    # One capacity sample per probe interval, observed or not, so a gap reads as unknown.
+    state.sampler.()
     schedule_refresh(state)
 
     {:noreply, state}
@@ -209,6 +213,13 @@ defmodule Aiur.ProviderMeterRefresh do
     if Application.get_env(:aiur, :env) == :test, do: fn _target -> [] end, else: &ProviderMeterProbe.observe/1
   end
 
+  # The sample reads the orchestrator, so it runs off this process; the test VM writes none.
+  defp default_sampler do
+    if Application.get_env(:aiur, :env) == :test,
+      do: fn -> :ok end,
+      else: fn -> Task.Supervisor.start_child(Aiur.TaskSupervisor, &SampleLog.record/0) end
+  end
+
   # Dispatch reads the meter with nobody looking. Codex is observed by opening
   # an app-server session, so an idle fleet pays only for the Claude read.
   defp headroom_target(state), do: if(state.agents_running?.(), do: :all, else: :claude)
@@ -256,7 +267,7 @@ defmodule Aiur.ProviderMeterRefresh do
   end
 
   defp agents_running? do
-    case Aiur.Orchestrator.snapshot(Aiur.Orchestrator, 5_000) do
+    case Aiur.Orchestrator.snapshot(Aiur.Orchestrator.server(), 5_000) do
       %{running: running} when is_list(running) -> running != []
       _other -> false
     end

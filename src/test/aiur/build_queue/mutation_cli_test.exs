@@ -3,15 +3,36 @@ defmodule Aiur.BuildQueue.MutationCLITest do
   import ExUnit.CaptureIO
   alias Aiur.BuildQueue.{Hints, Model, MutationCLI, Server}
   alias Aiur.Config.Schema
+  alias Aiur.ControlCall
+  alias Aiur.Project
   @empty %{queues: [], items: [], edges: [], intents: [], latches: []}
+  @project "queue-control/sandbox"
 
   defmodule Boundary do
     def load, do: Agent.get(__MODULE__, &{:ok, &1.document})
 
     def save(doc) do
       Agent.get_and_update(__MODULE__, fn state ->
-        if state.save_result == :ok, do: {:ok, %{state | document: doc}}, else: {state.save_result, state}
+        if gate = Map.get(state, :save_gate) do
+          {owner, ref} = gate
+          send(owner, {:store_save_started, ref})
+
+          receive do
+            {:release_store_save, ^ref} -> :ok
+          end
+        end
+
+        {result, state} = next_save_result(state)
+        state = Map.delete(state, :save_gate)
+        if result == :ok, do: {:ok, %{state | document: doc}}, else: {result, state}
       end)
+    end
+
+    defp next_save_result(state) do
+      case Map.get(state, :save_results, []) do
+        [result | rest] -> {result, Map.put(state, :save_results, rest)}
+        [] -> {state.save_result, state}
+      end
     end
 
     def open_issue_labels(_), do: Agent.get(__MODULE__, &if(Map.get(&1, :observation_unavailable?, false), do: {:error, :offline}, else: {:ok, Map.get(&1, :observation_labels, &1.labels), 1_000}))
@@ -57,7 +78,7 @@ defmodule Aiur.BuildQueue.MutationCLITest do
     pid =
       start_supervised!(
         {Server,
-         name: nil,
+         name: Project.Registry.via(@project, Server),
          tracker: Boundary,
          store: Boundary,
          claim_probe: Boundary,
@@ -74,6 +95,19 @@ defmodule Aiur.BuildQueue.MutationCLITest do
     send(pid, {:reconcile, token})
     assert GenServer.call(pid, :status) == :running
     %{server: pid}
+  end
+
+  test "local project RPC adds a ticket at rank zero", %{server: pid} do
+    Project.Registry.register_root(Project.from_machine_entry(%{repo: @project, config: "/unused/config"}, "/unused/state"))
+    run(pid, :add, ids: ["1"], queue: "first")
+    expression = ~s|Aiur.AgentControlCLI.queue(verb: :add, caller_agent_workspace: "", ids: ["2"], queue: "p0-now", rank: 0, project_hint: "#{@project}")|
+
+    assert capture_io(fn -> ControlCall.Project.run_local(expression) end) =~ "__AIUR_CONTROL_EXIT__:0"
+    assert [%{name: "p0-now", rank: 0, id: queue_id}, %{name: "first", rank: 1}] = document().queues
+    assert Enum.any?(document().items, &(&1.issue_id == "2" and &1.queue_id == queue_id))
+
+    assert {:ok, %{scope: :write} = call} = ControlCall.parse(expression, remote: false)
+    assert_raise ArgumentError, "control call is not authorized by the allowlist", fn -> ControlCall.run(call, 1_000, "token:t") end
   end
 
   test "daemon refuses caller workspace before touching server" do
@@ -157,12 +191,66 @@ defmodule Aiur.BuildQueue.MutationCLITest do
   end
 
   test "batch insertion order survives marker-write failure after membership is saved", %{server: pid} do
-    Agent.update(Boundary, &%{&1 | marker_result: {:error, :transient}})
+    Agent.update(Boundary, fn state ->
+      state
+      |> Map.put(:marker_result, {:error, :transient})
+      |> Map.put(:observation_labels, Map.new(state.labels, fn {id, _} -> {id, %{labels: []}} end))
+    end)
+
     output = capture_io(fn -> assert Aiur.BuildQueueCLI.run(verb: :add, ids: ["1", "2"], at: 0, server: pid) == 1 end)
     assert output =~ "#1:"
     assert output =~ "#2:"
-    assert output =~ "marker_write_failed"
+    assert output =~ "marker write failed; retry is scheduled"
     assert Enum.map(document().items, &{&1.issue_id, &1.position}) == [{"1", 0}, {"2", 1}]
+  end
+
+  test "paced marker is reported as queued and retried, while an existing marker counts as success", %{server: pid} do
+    Agent.update(Boundary, fn state ->
+      Map.put(state, :observation_labels, Map.put(state.labels, "1", %{labels: ["agent:queued"]}))
+      |> Map.put(:marker_result, {:error, :paced})
+    end)
+
+    output = capture_io(fn -> assert MutationCLI.run(verb: :add, ids: ["1"], queue: "paseo", server: pid) == 0 end)
+    assert output =~ "#1: ok"
+    refute output =~ "marker_write_failed"
+    refute output =~ "{:"
+
+    Agent.update(Boundary, fn state ->
+      state
+      |> Map.put(:marker_result, {:error, :paced})
+      |> Map.put(:observation_labels, Map.put(state.labels, "2", %{labels: []}))
+    end)
+
+    output = capture_io(fn -> assert MutationCLI.run(verb: :add, ids: ["2"], queue: "paseo", server: pid) == 0 end)
+    assert output =~ "queued; marker write deferred and will retry"
+    refute output =~ "marker_write_failed"
+    refute output =~ "{:"
+  end
+
+  test "paced adds advance an explicit insertion position", %{server: pid} do
+    Agent.update(Boundary, fn state ->
+      state
+      |> Map.put(:marker_result, {:error, :paced})
+      |> Map.put(:observation_labels, Map.new(state.labels, fn {id, _} -> {id, %{labels: []}} end))
+    end)
+
+    assert {:ok,
+            [
+              {"#1", {:ok, {:marker_deferred, ["1"]}}},
+              {"#2", {:ok, {:marker_deferred, ["2"]}}}
+            ]} = MutationCLI.execute(verb: :add, ids: ["1", "2"], at: 0, server: pid)
+
+    assert Enum.map(document().items, &{&1.issue_id, &1.position}) == [{"1", 0}, {"2", 1}]
+  end
+
+  test "marker failure cannot hide a durable store failure", %{server: pid} do
+    Agent.update(Boundary, fn state ->
+      state
+      |> Map.put(:save_results, [:ok, {:error, :disk_full}])
+      |> Map.put(:observation_labels, Map.new(state.labels, fn {id, _} -> {id, %{labels: []}} end))
+    end)
+
+    assert {:ok, [{"#1", {:error, :store_unavailable}}]} = MutationCLI.execute(verb: :add, ids: ["1"], server: pid)
   end
 
   test "rank at list creation persists in a batch and cannot silently reorder an existing set", %{server: pid} do
@@ -287,8 +375,31 @@ defmodule Aiur.BuildQueue.MutationCLITest do
     run(pid, :set, queue: "wave", start_on: "default")
     assert hd(document().queues).start_trigger == nil
     assert hd(document().queues).generation == 2
-    assert hd(Aiur.BuildQueue.show(pid).queues).start_trigger == :pr_merged
+    assert hd(Aiur.BuildQueue.show(pid).queues).start_trigger == :pr_opened
     assert {:ok, [{"missing", {:error, :not_found}}]} = MutationCLI.execute(verb: :set, queue: "missing", start_on: "pr_opened", server: pid)
+  end
+
+  test "queue set confirms an applied trigger after its mutation call times out", %{server: pid} do
+    run(pid, :add, ids: ["1"], queue: "wave")
+    gate = make_ref()
+    owner = self()
+    Agent.update(Boundary, &Map.put(&1, :save_gate, {owner, gate}))
+
+    task =
+      Task.async(fn ->
+        capture_io(fn ->
+          assert 0 == MutationCLI.run(verb: :set, queue: "wave", start_on: "pr_opened", server: pid, call_timeout: 0)
+        end)
+      end)
+
+    assert_receive {:store_save_started, ^gate}, 1_000
+    send(Process.whereis(Boundary), {:release_store_save, gate})
+    output = Task.await(task, 5_000)
+
+    assert output =~ "wave: applied pr_opened (queue override)"
+    queue = Enum.find(Aiur.BuildQueue.show(pid).queues, &(&1.name == "wave"))
+    assert queue.start_trigger == :pr_opened
+    assert queue.start_trigger_source == :queue
   end
 
   test "optimistic add promotes through real reconciliation", %{server: pid} do
