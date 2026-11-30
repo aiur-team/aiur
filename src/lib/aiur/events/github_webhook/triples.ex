@@ -19,6 +19,38 @@ defmodule Aiur.Events.GithubWebhook.Triples do
   @type triple :: {String.t(), map(), keyword()}
   @type result :: {:publish, [triple()]} | {:drop, term()} | {:error, term()}
 
+  @spec issue_body_edit(map(), String.t()) :: result()
+  def issue_body_edit(%{"issue" => issue, "sender" => %{"login" => actor}, "changes" => %{"body" => %{"from" => old_body}}}, repo)
+      when is_map(issue) and is_binary(actor) do
+    with ticket when is_binary(ticket) <- Identity.ticket_identifier(issue["number"]),
+         {:ok, raw_body} <- Map.fetch(issue, "body"),
+         body when is_binary(body) <- if(is_nil(raw_body), do: "", else: raw_body),
+         false <- body == (old_body || "") do
+      # Key on the edited state so retries collapse even across daemon restarts.
+      version = Base.encode16(:crypto.hash(:sha256, :erlang.term_to_binary({issue["updated_at"], old_body, body})), case: :lower)
+      edit_id = "#{ticket}:#{version}"
+      resource = Access.key_for_repo(:issue_body_edit, repo, edit_id)
+
+      {:publish,
+       [
+         {"ticket.#{ticket}.issue.body_edited", %{ticket_input: :description, issue_body: body, author: actor},
+          [
+            issue_number: ticket,
+            dedup_key: {repo, "issue_body_edit", edit_id},
+            resource: resource,
+            resource_version: version,
+            resource_source: :webhook,
+            actor: actor,
+            bypass_contamination: true
+          ]}
+       ]}
+    else
+      _ -> {:drop, :unchanged_or_unreadable_issue_body}
+    end
+  end
+
+  def issue_body_edit(_payload, _repo), do: {:error, {:malformed_payload, "issues.edited"}}
+
   @spec issue_comment_triple(map(), map(), String.t()) :: result()
   def issue_comment_triple(issue, comment, repo) do
     pull_request? = is_map(Map.get(issue, "pull_request"))
@@ -174,6 +206,11 @@ defmodule Aiur.Events.GithubWebhook.Triples do
         %{} = context -> %{issue_number: target, comment: comment, pull_request: context}
         nil -> %{issue_number: target, comment: comment}
       end
+
+    payload =
+      if String.ends_with?(topic, ".issue.commented") and is_nil(review_context),
+        do: Map.merge(payload, %{ticket_input: :comment, author: actor}),
+        else: payload
 
     # `:resource` names the GitHub object this delivery *is*, so the poll sweep
     # that later re-reads the same object recognises it as already handled. It

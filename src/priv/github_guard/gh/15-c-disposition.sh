@@ -22,7 +22,7 @@
 marker_tmp_files=
 if [ -n "${AIUR_AGENT_COMMENT_MARKER:-}" ]; then
   case "$command_key" in
-    "issue comment"|"pr comment"|"pr review")
+    "issue comment"|"issue edit"|"pr comment"|"pr review")
       # Rotate argv exactly $# times: shift each argument off the front and
       # append it (rewritten or not) to the back, leaving "$@" in its original
       # order with the body value replaced in place.

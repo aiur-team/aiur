@@ -24,8 +24,9 @@ defmodule Aiur.AgentGitHubGuard.MarkerTest do
       assert forwarded =~ @marker
     end
 
-    test "covers pr comment and pr review, and the --body= and -b spellings", context do
+    test "stamps issue edits, PR comments, and PR reviews", context do
       for args <- [
+            ["issue", "edit", "1670", "--body", "Pushed the fix."],
             ["pr", "comment", "1670", "--body", "Pushed the fix."],
             ["pr", "comment", "1670", "--body=Pushed the fix."],
             ["pr", "review", "1670", "--comment", "-b", "Pushed the fix."]

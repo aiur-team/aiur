@@ -71,6 +71,8 @@ defmodule Aiur.Events.Catalog.Entries do
                %Entry{pattern: "ticket.*.#{suffix}", class: :live, export?: true, refs: [:ticket, :pr_number], attrs: [author_trusted?: :boolean], owner: "github-listeners"}
              end)
 
+  @issue_body_edit %Entry{pattern: "ticket.*.issue.body_edited", class: :live, export?: false, refs: [:ticket], owner: "github-listeners"}
+
   # aiur/agent_tools/emit_event.ex; aiur/agent_runner/tool_executor.ex
   @progress (for suffix <- ~w(progress progress.checkin progress.phase) do
                %Entry{
@@ -99,7 +101,7 @@ defmodule Aiur.Events.Catalog.Entries do
              @ci ++
              @comments ++
              [@merge_group_failure, @merge_group_requeue, @agent_command] ++
-             [@ticket_progress] ++
+             [@ticket_progress, @issue_body_edit] ++
              @progress ++
              PlannedEntries.entries() ++ SystemEntries.entries() ++ GithubSystemEntries.entries() ++ TicketEntries.entries() ++ AttentionEntries.entries() ++ LegacyEntries.entries()
 

@@ -16,7 +16,8 @@ defmodule Aiur.Orchestrator.EventTopics do
     PushRouting,
     RestackScheduler,
     ReviewLandingWithdrawal,
-    State
+    State,
+    TicketInput
   }
 
   alias Aiur.AlertFeed
@@ -25,6 +26,15 @@ defmodule Aiur.Orchestrator.EventTopics do
 
   @spec route(State.t(), map(), keyword()) :: State.t()
   def route(state, event, opts \\ [])
+
+  def route(%State{} = state, %{topic: "ticket." <> rest, source: :github, ticket_input: kind} = event, opts)
+      when kind in [:comment, :description] do
+    case String.split(rest, ".", parts: 2) do
+      [identifier, "issue.commented"] when kind == :comment -> TicketInput.route(state, identifier, event, opts)
+      [identifier, "issue.body_edited"] when kind == :description -> TicketInput.route(state, identifier, event, opts)
+      _ -> state
+    end
+  end
 
   def route(%State{} = state, %{topic: topic} = event, opts) when is_binary(topic),
     do: route_classified(state, classify_event_topic(topic), event, opts)
