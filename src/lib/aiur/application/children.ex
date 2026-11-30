@@ -144,6 +144,7 @@ defmodule Aiur.Application.Children do
       Aiur.CoordinationTasks,
       Aiur.DecisionDispatchTasks,
       Aiur.WorkflowStore,
+      Aiur.Workspace.Trash.Sweeper,
       Aiur.RepoBase,
       Access.app_token_refresher_child_spec([]),
       # The next three are passive tables a GitHub request consults, started in

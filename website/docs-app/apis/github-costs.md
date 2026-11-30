@@ -54,6 +54,9 @@ When handoff evidence is stale, the daemon may apply a validated workspace-stage
 
 Orphan-claim recovery reads mergeability/reviews before guarded add-before-remove state writes. It posts a reason comment and wakes the Executor ([Operating Aiur](/concepts/operating-aiur#pause-and-capacity)). Successful writes retain GitHub's returned state.
 
+Terminal cleanup uses the normal issue comment write to warn about large
+workspace outputs before retention. See [Closed workspace trash](/concepts/workspaces#closed-workspace-trash).
+
 The write response supplies this state without another read. Two consequences:
 
 | Situation | What happens |

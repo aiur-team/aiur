@@ -150,6 +150,10 @@ agent:
 # === Workspace & per-repo agent prompt ===
 workspace:
   root: {{WORKSPACE_ROOT}}               # where agents clone and work
+  # retention_days: 7                      # maximum age of closed workspaces in trash
+  # retention_bytes: 107374182400          # size cap per repository and host (100 GiB)
+  # output_warning_bytes: 104857600        # report paths of at least this size (100 MiB)
+  # persistent_paths: {assets-local: /srv/aiur-assets}   # existing absolute host directory
   # bootstrap_image: ghcr.io/aiur-team/aiur:latest  # optional: seed missing build caches from this image after checkout refresh
   # bootstrap_image_pull: true            # pull the image before seeding; false uses the local image if present
 prompt_file: {{PROMPT_FILE}}             # per-repo agent prompt appended to each turn

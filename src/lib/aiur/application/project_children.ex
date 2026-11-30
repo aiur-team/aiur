@@ -16,6 +16,7 @@ defmodule Aiur.Application.ProjectChildren do
   def specs(%Aiur.Project{id: id}, opts) do
     [
       Aiur.WorkflowStore,
+      Aiur.Workspace.Trash.Sweeper,
       Aiur.AgentPubSub.FleetRefresh,
       Aiur.AlertFeed.Backfill,
       Aiur.RepoBase,
