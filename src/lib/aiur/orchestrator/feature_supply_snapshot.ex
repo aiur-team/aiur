@@ -8,11 +8,11 @@ defmodule Aiur.Orchestrator.FeatureSupplySnapshot do
 
   @spec build(State.t(), [Issue.t()]) :: map()
   def build(state, issues) do
-    {sample, _roots} = build_with_roots(state, issues)
+    {sample, _roots, _evidence} = build_with_roots(state, issues)
     sample
   end
 
-  @spec build_with_roots(State.t(), [Issue.t()]) :: {map(), [map()]}
+  @spec build_with_roots(State.t(), [Issue.t()]) :: {map(), [map()], map()}
   def build_with_roots(state, issues) do
     active = DispatchPolicy.active_state_set()
     terminal = DispatchPolicy.terminal_state_set()
@@ -20,8 +20,8 @@ defmodule Aiur.Orchestrator.FeatureSupplySnapshot do
     decisions = for issue <- issues, feature?(issue) or pending?(issue, state, active, terminal), do: {issue, cached(issue)}
     features = for {issue, cached} <- decisions, feature?(issue), do: decide(issue, cached, state, active, terminal)
     todos = Enum.filter(features, fn {issue, _} -> DispatchPolicy.state_slug(issue.state) == "todo" end)
-    roots = blockers(decisions, state, active, terminal)
-    {sample(state, features, todos, roots), roots}
+    {roots, evidence} = blockers(decisions, state, active, terminal)
+    {sample(state, features, todos, roots), roots, evidence}
   end
 
   defp sample(state, decisions, todos, roots) do
@@ -69,28 +69,37 @@ defmodule Aiur.Orchestrator.FeatureSupplySnapshot do
   end
 
   defp blockers(decisions, state, active, terminal) do
-    decisions
-    |> Enum.flat_map(fn
-      {_, {:ok, issue}} -> held_edges(issue, state, active, terminal)
-      {_, {:error, _}} -> []
-    end)
-    |> Enum.group_by(fn {blocker, _feature?, _held?} -> StalledRootDecisions.root_key(blocker) end)
-    |> Enum.map(fn {key, rows} -> root(key, rows) end)
+    edges =
+      Enum.flat_map(decisions, fn
+        {_, {:ok, issue}} -> observed_edges(issue, state, active, terminal)
+        {_, {:error, _}} -> []
+      end)
+
+    roots =
+      edges
+      |> Enum.reject(&match?({:satisfied, _}, &1.verdict))
+      |> Enum.group_by(&StalledRootDecisions.root_key(&1.blocker))
+      |> Enum.map(fn {key, rows} -> root(key, rows) end)
+
+    released_keys = for %{blocker: blocker, verdict: {:satisfied, :final}} <- edges, into: MapSet.new(), do: StalledRootDecisions.root_key(blocker)
+    missing? = Enum.any?(decisions, fn {issue, cached} -> match?({:error, _}, cached) and pending?(issue, state, active, terminal) end)
+    complete? = not missing? and Enum.all?(edges, &known_edge?/1)
+    {roots, %{complete?: complete?, released_keys: released_keys}}
   end
 
-  defp held_edges(issue, state, active, terminal) do
-    todo? = DispatchPolicy.state_slug(issue.state) == "todo"
+  defp known_edge?(%{verdict: {:unknown, _}, dependent_id: dependent}) when is_binary(dependent), do: false
+  defp known_edge?(_edge), do: true
 
+  defp observed_edges(issue, state, active, terminal) do
     held_candidate? = pending?(issue, state, active, terminal)
-    feature_todo? = todo? and feature?(issue)
+    feature_todo? = DispatchPolicy.state_slug(issue.state) == "todo" and feature?(issue)
 
     if feature_todo? or held_candidate? do
       issue
       |> DependencyGate.verdicts(terminal)
-      |> Enum.reject(fn {_, verdict} -> match?({:satisfied, _}, verdict) end)
       |> Enum.filter(fn {blocker, _} -> is_binary(blocker[:id]) and blocker.id != "" end)
       |> Enum.uniq_by(fn {blocker, _} -> StalledRootDecisions.root_key(blocker) end)
-      |> Enum.map(fn {blocker, verdict} -> {blocker, feature_todo?, held_candidate? and verdict != {:unknown, :stale}} end)
+      |> Enum.map(fn {blocker, verdict} -> %{blocker: blocker, feature_todo?: feature_todo?, verdict: verdict, dependent_id: if(held_candidate?, do: issue.id)} end)
     else
       []
     end
@@ -104,7 +113,10 @@ defmodule Aiur.Orchestrator.FeatureSupplySnapshot do
       not State.live_active_running_entry?(state.running[issue.id])
   end
 
-  defp root(key, [{blocker, _, _} | _] = rows) do
+  defp root(key, [first | _] = rows) do
+    counted = Enum.filter(rows, &counted_edge?/1)
+    blocker = (List.first(counted) || first).blocker
+    dependent_ids = MapSet.new(counted, & &1.dependent_id)
     cross_repo? = blocker[:cross_repo?] == true
     progress = if cross_repo?, do: %{}, else: ProgressStore.lookup(blocker.id) || %{}
 
@@ -116,13 +128,16 @@ defmodule Aiur.Orchestrator.FeatureSupplySnapshot do
       state: blocker[:state] || "unknown",
       labels: blocker[:labels] || [],
       cross_repo?: cross_repo?,
-      held_count: Enum.count(rows, &elem(&1, 2)),
-      feature_tickets: Enum.count(rows, &elem(&1, 1)),
+      dependent_ids: dependent_ids,
+      held_count: MapSet.size(dependent_ids),
+      feature_tickets: Enum.count(rows, & &1.feature_todo?),
       pr_number: progress[:pr_number],
       pr_state: pr_state(progress),
       pr_stage: progress[:stage]
     }
   end
+
+  defp counted_edge?(edge), do: not is_nil(edge.dependent_id) and edge.verdict != {:unknown, :stale}
 
   defp top_feature_blockers(roots) do
     roots

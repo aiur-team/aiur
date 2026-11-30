@@ -1,7 +1,6 @@
 defmodule Aiur.Orchestrator.FeatureSupply do
   @moduledoc "Observes feature supply without changing admission or dispatch order."
 
-  alias Aiur.DecisionStore
   alias Aiur.Orchestrator.FeatureSupplySnapshot
   alias Aiur.Orchestrator.IssueSync.AttentionSnapshot
   alias Aiur.Orchestrator.PauseGuard
@@ -19,8 +18,8 @@ defmodule Aiur.Orchestrator.FeatureSupply do
     if PauseGuard.paused?(state) do
       unavailable(state)
     else
-      {sample, roots} = FeatureSupplySnapshot.build_with_roots(state, issues)
-      state = StalledRootDecisions.observe(state, roots, issues, Keyword.get(opts, :decision_store, DecisionStore))
+      {sample, roots, evidence} = FeatureSupplySnapshot.build_with_roots(state, issues)
+      state = StalledRootDecisions.observe(state, roots, issues, evidence, opts)
       now = Keyword.get(opts, :now_ms, System.monotonic_time(:millisecond))
       timestamp = Keyword.get(opts, :timestamp_ms, System.system_time(:millisecond))
       record = Keyword.get(opts, :record, &RunTelemetry.record/2)

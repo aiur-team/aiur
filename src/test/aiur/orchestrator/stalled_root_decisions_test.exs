@@ -12,7 +12,7 @@ defmodule Aiur.Orchestrator.StalledRootDecisionsTest do
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(dir) end)
 
     store = start_supervised!({DecisionStore, state_dir: dir})
-    %{store: store}
+    %{store: store, dir: dir}
   end
 
   test "a stalled root gets one durable Command with the full impact while all slots are occupied", %{store: store} do
@@ -94,7 +94,75 @@ defmodule Aiur.Orchestrator.StalledRootDecisionsTest do
     assert summary =~ "Holds 1 dependent"
   end
 
-  defp observe(state, issues, store), do: FeatureSupply.observe(state, issues, decision_store: store, record: fn _, _ -> :ok end)
+  test "confirmed recovery withdraws the Command from Needs you but stale and paused sweeps preserve it", %{store: store} do
+    root = %{id: "30", identifier: "repo#30", state: "error"}
+    state = observe(%State{}, [dependent("1", [root])], store)
+    assert [command] = DecisionStore.list(store)
+    assert {nil, []} = Sweep.run([command], :offline, DateTime.utc_now(), %{}, store)
+
+    stale = Map.put(root, :observed_at_ms, System.system_time(:millisecond) - :timer.hours(24))
+    observe(state, [dependent("1", [stale])], store)
+    assert {:ok, waiting} = DecisionStore.get(command.decision_id, store)
+    assert Commands.needs_you?(waiting)
+
+    recovered = %{issue("30") | state: "todo"}
+    issues = [recovered, dependent("1", [%{root | state: "todo"}])]
+    observe(%{state | globally_paused: true}, issues, store)
+    assert {:ok, %{decision_status: :open}} = DecisionStore.get(command.decision_id, store)
+
+    observe(%State{}, issues, store)
+    assert {:ok, retired} = DecisionStore.get(command.decision_id, store)
+    assert retired.decision_status == :moot
+    refute Commands.needs_you?(retired)
+  end
+
+  test "an answered root can stall again after confirmed recovery and a store restart", %{store: store, dir: dir} do
+    root = %{id: "30", identifier: "repo#30", state: "error"}
+    held = [dependent("1", [root])]
+    state = observe(%State{}, held, store)
+    assert [first] = DecisionStore.list(store)
+    answer = %{idempotency_key: "retry-first-episode", expected_version: first.version, option_id: "retry"}
+    assert {:ok, %{decision: %{decision_status: :resolved}}} = DecisionStore.answer(first.decision_id, answer, [actor: %{kind: :operator, id: "test"}], store)
+
+    observe(state, held, store)
+    assert [%{decision_id: id, decision_status: :resolved}] = DecisionStore.list(store)
+    assert id == first.decision_id
+
+    observe(state, [dependent("1", [])], store)
+    assert {:ok, %{decision_status: :moot, answer: %{selected_option_id: "retry"}}} = DecisionStore.get(first.decision_id, store)
+    assert :ok = stop_supervised(DecisionStore)
+    store = start_supervised!({DecisionStore, state_dir: dir})
+
+    state = observe(%State{}, held, store)
+    observe(state, held, store)
+    assert [next] = Enum.filter(DecisionStore.list(store), &(&1.decision_status == :open))
+    assert next.source_id == first.source_id
+    assert next.decision_id != first.decision_id
+    assert next.answer == nil
+    assert {nil, []} = Sweep.run([next], :offline, DateTime.utc_now(), %{}, store)
+    assert {:ok, routed} = DecisionStore.get(next.decision_id, store)
+    assert Commands.needs_you?(routed)
+  end
+
+  test "two stranded optimistic parks after a merge share one Command that clears after release", %{store: store} do
+    now = System.system_time(:millisecond)
+    blocker = %{"id" => "repo#30", "park_complete" => true, "merged_at_ms" => now - 1, "merged_notice_emitted" => true}
+    parked = for id <- ["1", "2"], do: %{issue(id) | parked: true}
+    rows = for ticket <- parked, do: %{"ticket" => ticket.identifier, "status" => "parked", "blockers" => [blocker]}
+    opts = [guard_records: fn -> {:ok, rows} end]
+
+    state = observe(%State{}, parked, store, opts)
+    assert [command] = DecisionStore.list(store)
+    assert command.ticket.identifier == "repo#30"
+    assert command.context.short_summary =~ "Holds 2 dependent"
+
+    observe(state, Enum.map(parked, &%{&1 | parked: false}), store, opts)
+    assert {:ok, %{decision_status: :moot}} = DecisionStore.get(command.decision_id, store)
+  end
+
+  defp observe(state, issues, store, opts \\ []) do
+    FeatureSupply.observe(state, issues, Keyword.merge([decision_store: store, guard_records: fn -> {:ok, []} end, record: fn _, _ -> :ok end], opts))
+  end
 
   defp dependent(id, blockers, labels \\ ["feature:test"]), do: %{issue(id) | blocked_by: blockers, labels: labels}
 end

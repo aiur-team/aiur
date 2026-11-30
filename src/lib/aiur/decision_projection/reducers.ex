@@ -8,6 +8,7 @@ defmodule Aiur.DecisionProjection.Reducers do
   alias Aiur.DecisionCommandType
 
   @command_fact_types Aiur.Commands.EventData.fact_types()
+  @stalled_root_recovery_data DecisionCommandType.stalled_root_recovery_data()
 
   @spec transition(term(), term()) :: {:ok, term()} | {:error, term()}
   def transition(%Decision{decision_status: :expired, blocking: true, answer: nil} = decision, %DecisionEvent{type: :answer_recorded, data: answer} = event) do
@@ -106,6 +107,17 @@ defmodule Aiur.DecisionProjection.Reducers do
 
   def transition(%Decision{decision_status: :expired} = decision, %DecisionEvent{type: :decision_expired}) do
     {:ok, decision}
+  end
+
+  def transition(%Decision{} = decision, %DecisionEvent{type: type, data: @stalled_root_recovery_data} = event)
+      when type in [:decision_mooted, :stalled_root_recovered] do
+    with true <- DecisionCommandType.stalled_root?(decision),
+         :ok <- TransitionValidation.require_current_version(decision, event.decision_version) do
+      {:ok, %{decision | decision_status: :moot, delivery_status: :not_dispatched, stalled_root_recovered?: true}}
+    else
+      {:error, _reason} = error -> error
+      _invalid -> {:error, :invalid_stalled_root_recovery}
+    end
   end
 
   # A Command is moot when its ticket closed, its originating agent is gone, or

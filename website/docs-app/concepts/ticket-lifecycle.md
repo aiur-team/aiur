@@ -85,13 +85,17 @@ number of tickets it holds. A confirmed error, triage park, lifetime dispatch
 latch, cross-repository prerequisite, or stalled draft handoff can raise a
 Command even when all worker slots are occupied.
 
+The sweep also handles optimistic dependents stranded after their prerequisite
+merged.
+
 Healthy prerequisites and manual holds do not trigger reminders. An unattended
-run shows the Command in Needs you.
+run shows the Command in Needs you. The sweep runs while dispatch is unpaused.
+Confirmed recovery withdraws the Command. A later stall opens a fresh Command.
 
 The lifetime dispatch latch parks the ticket for triage and uses the same
-recovery Command. Choose retry, re-plan, split, remove an edge, or close, then
-apply the plan through the existing tracker or Aiur controls. To retry a latched
-ticket, reset its dispatch budget first with `aiur reset-budget <ticket>`.
+recovery Command. Choose retry, re-plan, split, remove an edge, or close to
+record the plan. Apply it through the existing tracker or Aiur controls. To
+retry a latched ticket, first run `aiur reset-budget <ticket>`.
 
 
 ## Review and outcome gates

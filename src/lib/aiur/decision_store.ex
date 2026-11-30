@@ -74,7 +74,7 @@ defmodule Aiur.DecisionStore do
   version this request targets (defaults to `1`, i.e. a fresh Decision).
   """
   @spec request(map(), keyword(), GenServer.server(), timeout()) ::
-          {:ok, accept_result()} | {:error, term()}
+          {:ok, accept_result() | :noop} | {:error, term()}
   def request(payload, opts \\ [], server \\ __MODULE__, timeout \\ @request_timeout)
       when is_map(payload) and is_list(opts) do
     server |> GenServer.call({:request, payload, opts}, timeout) |> CreatorOverlap.report(opts)
