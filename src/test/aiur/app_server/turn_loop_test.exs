@@ -1,8 +1,9 @@
 defmodule Aiur.AppServer.TurnLoopTest do
   use ExUnit.Case, async: true
 
+  import Aiur.TestSupport, only: [receive_barrier: 1]
+
   alias Aiur.AppServer.{RelayPort, Rpc, Transport, TurnLoop}
-  alias Aiur.TestSupport.Isolation
 
   defmodule StubBackend do
     def send_frame(_port, frame) do
@@ -41,9 +42,9 @@ defmodule Aiur.AppServer.TurnLoopTest do
 
     def handle_method(_session, state, %{"method" => "done"}, _raw, _method), do: {:ok, state}
 
-    def handle_method(_session, state, %{"method" => "flood"}, _raw, _method) do
+    def handle_method(session, state, %{"method" => "flood"}, _raw, _method) do
       if state.flood_count == 0 do
-        send(state.parent, {:flood_handler_blocked, self()})
+        send(state.parent, {:flood_handler_blocked, self(), session.port})
 
         receive do
           :release_flood -> :ok
@@ -112,52 +113,50 @@ defmodule Aiur.AppServer.TurnLoopTest do
   test "active relay turn keeps a sustained output flood below one hundred mailbox messages", %{tmp_dir: workspace} do
     parent = self()
     provider = Path.join(workspace, "flood.py")
-    marker = Path.join(workspace, "flood-complete")
 
     File.write!(
       provider,
-      "import json\nfor _ in range(1000): print(json.dumps({'method':'flood'}), flush=True)\nprint(json.dumps({'method':'done'}), flush=True)\nopen(#{inspect(marker)}, 'w').close()\n"
+      """
+      import json
+      print(json.dumps({'method': 'flood'}), flush=True)
+      input()
+      for _ in range(999):
+          print(json.dumps({'method': 'flood'}), flush=True)
+      print(json.dumps({'method': 'done'}), flush=True)
+      """
     )
 
-    runner =
-      Isolation.start_owned!(
-        {Task,
-         fn ->
-           {:ok, relay} = RelayPort.start(workspace, "exec python3 #{Aiur.Shell.escape(provider)}", [])
-           state = Map.merge(state(%{backend: FloodBackend, parent: parent, timeout_ms: 30_000}), %{flood_count: 0, max_mailbox: 0})
-           send(parent, {:relay_ready, self(), Transport.metadata(relay)})
-           result = TurnLoop.receive_loop(%{port: relay}, state)
-           send(parent, {:flood_complete, result})
-         end}
-      )
+    task =
+      Task.async(fn ->
+        assert {:ok, relay} = RelayPort.start(workspace, "exec python3 #{Aiur.Shell.escape(provider)}", [])
+        state = state(%{backend: FloodBackend, parent: parent, timeout_ms: 30_000, flood_count: 0, max_mailbox: 0})
+        assert {:ok, final_state} = TurnLoop.receive_loop(%{port: relay}, state)
+        final_state
+      end)
 
-    assert_receive {:relay_ready, ^runner, metadata}, 5_000
-    assert_receive {:flood_handler_blocked, ^runner}, 5_000
+    runner = task.pid
+    receive_barrier({:flood_handler_blocked, ^runner, relay})
+    metadata = Transport.metadata(relay)
+    # Release the provider only once the turn owns the manual-ack relay.
+    assert Transport.command(relay, "start\n")
     expected_size = 1000 * byte_size(~s({"method": "flood"}\n)) + byte_size(~s({"method": "done"}\n))
-    assert wait_for_file_size(Path.join(metadata.directory, "out.journal"), expected_size, 500)
-    assert File.exists?(marker)
+    wait_for_file_size(Path.join(metadata.directory, "out.journal"), expected_size)
     assert {:message_queue_len, queue_len} = Process.info(runner, :message_queue_len)
     assert queue_len < 100
     send(runner, :release_flood)
 
-    assert_receive {:flood_complete, {:ok, final_state}}, 30_000
+    final_state = Task.await(task, :infinity)
     assert final_state.flood_count == 1000
     assert final_state.max_mailbox < 100
   end
 
-  defp wait_for_file_size(_path, _expected, 0), do: false
-
-  defp wait_for_file_size(path, expected, attempts) do
-    case File.stat(path) do
-      {:ok, %{size: ^expected}} ->
-        true
-
-      _ ->
-        receive do
-          :retry -> wait_for_file_size(path, expected, attempts - 1)
-        after
-          10 -> wait_for_file_size(path, expected, attempts - 1)
-        end
+  defp wait_for_file_size(path, expected) do
+    unless File.stat!(path).size == expected do
+      # The external relay writes the journal independently of frame delivery.
+      receive do
+      after
+        10 -> wait_for_file_size(path, expected)
+      end
     end
   end
 
