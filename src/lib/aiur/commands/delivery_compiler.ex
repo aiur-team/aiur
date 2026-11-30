@@ -1,13 +1,28 @@
 defmodule Mix.Tasks.Compile.CommandDelivery do
   use Mix.Task.Compiler
 
-  @moduledoc "Builds the Command delivery policy executable bundled in the release."
+  @moduledoc "Builds the Rust policy executables bundled in the release."
+
+  @policies [
+    {"command-delivery-policy", "lib/aiur/commands/delivery_policy.rs"},
+    {"gateway-placement-policy", "lib/aiur/gateway/placement_policy.rs"}
+  ]
 
   @impl Mix.Task.Compiler
   def run(_args) do
+    Enum.reduce_while(@policies, {:noop, []}, fn {name, source}, status ->
+      case build(name, source) do
+        {:error, _} = error -> {:halt, error}
+        {:ok, _} = built -> {:cont, built}
+        {:noop, _} -> {:cont, status}
+      end
+    end)
+  end
+
+  defp build(name, source) do
     priv = Path.join(Mix.Project.app_path(), "priv")
-    target = Path.join(priv, "command-delivery-policy")
-    source = Path.expand("lib/aiur/commands/delivery_policy.rs", Path.dirname(Mix.Project.project_file()))
+    target = Path.join(priv, name)
+    source = Path.expand(source, Path.dirname(Mix.Project.project_file()))
 
     if Mix.Utils.stale?([source], [target]), do: compile(priv, source, target), else: {:noop, []}
   end

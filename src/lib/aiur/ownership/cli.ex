@@ -101,6 +101,7 @@ defmodule Aiur.Ownership.CLI do
         "#{age_text(record, opts)} (#{record.at})\n" <>
         "liveness: #{liveness_text(liveness)}"
 
+    text = if record.note, do: text <> "\nnote: " <> inspect(record.note), else: text
     print(opts, map, text)
   end
 
