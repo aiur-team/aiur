@@ -4,7 +4,7 @@ defmodule Aiur.ExecutorAttention.DecisionEscalation do
 
   `Aiur.ExecutorListener` wakes the Executor when the Decision is created and
   drives this ladder on a timer. While it stays open, the ladder re-wakes the Executor at 15 and 30 minutes and
-  raises an operator alert at 45 minutes, then every hour. A Decision that
+  raises one operator alert per Decision at 45 minutes. A Decision that
   gates 10 or more open tickets reaches the operator at 15 minutes.
 
   The ladder is a function of Decision age, so a restart resumes it instead of
@@ -22,7 +22,6 @@ defmodule Aiur.ExecutorAttention.DecisionEscalation do
   @operator_minutes 45
   @urgent_operator_minutes 15
   @urgent_gates 10
-  @repeat_minutes 60
   @attention_seconds 15 * 60
 
   @type entry :: %{wake: non_neg_integer(), operator: non_neg_integer(), woke_at: DateTime.t() | nil}
@@ -55,7 +54,7 @@ defmodule Aiur.ExecutorAttention.DecisionEscalation do
   def stage(age_seconds, gates) do
     minutes = div(max(age_seconds, 0), 60)
     first = if gates >= @urgent_gates, do: @urgent_operator_minutes, else: @operator_minutes
-    operator = if minutes >= first, do: 1 + div(minutes - first, @repeat_minutes), else: 0
+    operator = if minutes >= first, do: 1, else: 0
     {Enum.count(@rewake_minutes, &(minutes >= &1)), operator}
   end
 
@@ -153,13 +152,13 @@ defmodule Aiur.ExecutorAttention.DecisionEscalation do
       operator? = operator_due > previous.operator
       wake? = operator? or wake_due > previous.wake
 
-      if operator?, do: alert(decision, now, gates, opts)
+      operator_sent = if operator?, do: alert(decision, now, gates, opts), else: :ok
       if wake?, do: :ok = wake(decision, "rewake", Keyword.put(opts, :gates, gates))
 
       {decision.decision_id,
        %{
          wake: max(wake_due, previous.wake),
-         operator: max(operator_due, previous.operator),
+         operator: if(match?({:error, _}, operator_sent), do: previous.operator, else: max(operator_due, previous.operator)),
          woke_at: if(wake?, do: now, else: previous.woke_at)
        }}
     end)

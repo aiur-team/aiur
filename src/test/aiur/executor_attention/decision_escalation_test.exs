@@ -12,25 +12,25 @@ defmodule Aiur.ExecutorAttention.DecisionEscalationTest do
   @source %{agent_id: "codex", session_id: "session-1", event_id: nil}
 
   describe "stage/2" do
-    test "re-wakes at 15 and 30 minutes and reaches the operator at 45 minutes, then hourly" do
+    test "re-wakes at 15 and 30 minutes and reaches the operator once at 45 minutes" do
       assert DecisionEscalation.stage(14 * 60 + 59, 0) == {0, 0}
       assert DecisionEscalation.stage(15 * 60, 0) == {1, 0}
       assert DecisionEscalation.stage(30 * 60, 0) == {2, 0}
       assert DecisionEscalation.stage(45 * 60, 0) == {2, 1}
       assert DecisionEscalation.stage(104 * 60, 0) == {2, 1}
-      assert DecisionEscalation.stage(105 * 60, 0) == {2, 2}
-      assert DecisionEscalation.stage(165 * 60, 0) == {2, 3}
+      assert DecisionEscalation.stage(105 * 60, 0) == {2, 1}
+      assert DecisionEscalation.stage(165 * 60, 0) == {2, 1}
     end
 
     test "a Decision that gates 10 or more tickets reaches the operator at 15 minutes" do
       assert DecisionEscalation.stage(15 * 60, 9) == {1, 0}
       assert DecisionEscalation.stage(15 * 60, 10) == {1, 1}
-      assert DecisionEscalation.stage(75 * 60, 38) == {2, 2}
+      assert DecisionEscalation.stage(75 * 60, 38) == {2, 1}
     end
   end
 
   describe "run/2" do
-    test "wakes the Executor at each re-wake threshold, alerts the operator at 45 minutes, and repeats hourly" do
+    test "wakes the Executor at each re-wake threshold, alerts the operator once at 45 minutes" do
       decision = decision("ladder", "3141", minutes_ago(0))
       {opts, events} = recorder(decision)
 
@@ -57,7 +57,7 @@ defmodule Aiur.ExecutorAttention.DecisionEscalationTest do
       assert events.() == []
 
       _fired = DecisionEscalation.run(fired, opts.(at(105)))
-      assert [{:alert, ^topic, _opts}, {:wake, _record}] = events.()
+      assert events.() == []
     end
 
     test "a Decision gating 10 or more tickets alerts the operator at 15 minutes" do
@@ -93,7 +93,7 @@ defmodule Aiur.ExecutorAttention.DecisionEscalationTest do
       assert %{wake: 2, operator: 1} = fired[decision.decision_id]
 
       _fired = DecisionEscalation.run(fired, opts.(at(105)))
-      assert [{:alert, _topic, _opts}, {:wake, _record}] = events.()
+      assert events.() == []
     end
 
     test "a restart with no firing alert re-raises the current operator stage once" do

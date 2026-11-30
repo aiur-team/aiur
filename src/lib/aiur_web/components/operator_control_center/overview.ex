@@ -6,6 +6,9 @@ defmodule AiurWeb.OperatorControlCenter.Overview do
   alias Aiur.Orchestrator.ResourceEnvelope
   alias AiurWeb.OperatorControlCenter.DecisionPath
 
+  @spec build_release_line() :: String.t()
+  defdelegate build_release_line(), to: Aiur.MainLineBuild, as: :age_line
+
   attr(:decisions, :list, default: [])
   attr(:retained_counts, :map, required: true)
   # Routes outside the dashboard LiveView cannot patch into /commands; they
