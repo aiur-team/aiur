@@ -9,7 +9,7 @@ defmodule Aiur.Config.Overrides do
 
   require Logger
 
-  alias Aiur.{Alerts, BuildStamp, Config, Fs, Workflow}
+  alias Aiur.{Alerts, BuildStamp, ClientTokens, Config, Fs, Workflow}
   alias Aiur.Config.CapacityPolicy
   alias Aiur.Config.{InstanceKey, Paths}
   alias Aiur.WorkflowStore.ReloadRejection
@@ -47,9 +47,10 @@ defmodule Aiur.Config.Overrides do
   end
 
   @doc "Stores one already-decoded JSON value after validating the complete candidate configuration."
-  @spec set(String.t(), term(), String.t()) :: {:ok, map()} | {:error, term()}
-  def set(key, value, actor) when is_binary(key) and is_binary(actor) do
-    with {:ok, setting} <- setting(key),
+  @spec set(String.t(), term(), term()) :: {:ok, map()} | {:error, term()}
+  def set(key, value, token) when is_binary(key) do
+    with {:ok, actor} <- authorize(token),
+         {:ok, setting} <- setting(key),
          {:ok, path} <- path(),
          {:ok, workflow} <- Workflow.load_base(),
          :ok <- check_capacity(key, value, workflow) do
@@ -58,12 +59,24 @@ defmodule Aiur.Config.Overrides do
   end
 
   @doc "Removes one runtime override. The YAML value becomes effective on the next reload."
-  @spec unset(String.t(), String.t()) :: {:ok, :removed | :not_set} | {:error, term()}
-  def unset(key, actor) when is_binary(key) and is_binary(actor) do
-    with {:ok, _setting} <- setting(key),
+  @spec unset(String.t(), term()) :: {:ok, :removed | :not_set} | {:error, term()}
+  def unset(key, token) when is_binary(key) do
+    with {:ok, _actor} <- authorize(token),
+         {:ok, _setting} <- setting(key),
          {:ok, path} <- path(),
          {:ok, workflow} <- Workflow.load_base() do
       mutate(path, workflow, &unset_state(&1, &2, path, key))
+    end
+  end
+
+  @doc false
+  @spec authorize(term()) :: {:ok, String.t()} | {:error, :operator_token_required}
+  def authorize(token) do
+    with {:ok, %{name: name, scope: "write", categories: categories, peer: nil}} <- ClientTokens.authenticate_full(token),
+         true <- "config" in categories do
+      {:ok, "token:" <> name}
+    else
+      _ -> {:error, :operator_token_required}
     end
   end
 

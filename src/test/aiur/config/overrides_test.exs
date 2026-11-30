@@ -1,7 +1,7 @@
 defmodule Aiur.Config.OverridesTest do
   use Aiur.TestSupport
 
-  alias Aiur.{AlertFeed, AlertLedger, BuildGate}
+  alias Aiur.{AlertFeed, AlertLedger, BuildGate, ClientTokens}
   alias Aiur.Config.Overrides
   alias Aiur.WorkflowStore.Reload
 
@@ -10,21 +10,28 @@ defmodule Aiur.Config.OverridesTest do
     System.put_env("AIUR_INSTANCE_KEY", "overrides-test-#{System.unique_integer([:positive])}")
     {:ok, path} = Overrides.path()
     instance_dir = Path.dirname(path)
+    previous_token_path = Application.get_env(:aiur, :client_tokens_path)
+    Application.put_env(:aiur, :client_tokens_path, Path.join(instance_dir, "client-tokens.json"))
 
     on_exit(fn ->
+      if previous_token_path,
+        do: Application.put_env(:aiur, :client_tokens_path, previous_token_path),
+        else: Application.delete_env(:aiur, :client_tokens_path)
+
       Aiur.TestCleanup.rm_rf!(instance_dir)
       restore_instance(previous_instance)
     end)
 
-    %{override_path: path}
+    assert {:ok, token} = ClientTokens.create("overrides-test", "write", categories: ["config"])
+    %{override_path: path, token: token}
   end
 
-  test "a validated override reloads into the build gate consumer", %{override_path: path} do
+  test "a validated override reloads into the build gate consumer", %{override_path: path, token: token} do
     ensure_workflow_store_running()
     write_workflow_file!(Workflow.workflow_file_path(), max_concurrent_builds: 4)
 
     assert {:ok, %{key: "agent.max_concurrent_builds", value: 2, applies: "live"}} =
-             Overrides.set("agent.max_concurrent_builds", 2, "local:test")
+             Overrides.set("agent.max_concurrent_builds", 2, token)
 
     assert :ok = WorkflowStore.force_reload()
 
@@ -34,48 +41,48 @@ defmodule Aiur.Config.OverridesTest do
     document = path |> File.read!() |> Jason.decode!()
     assert document["version"] == 1
     assert document["revision"] == 1
-    assert document["entries"]["agent.max_concurrent_builds"]["set_by"] == "local:test"
+    assert document["entries"]["agent.max_concurrent_builds"]["set_by"] == "token:overrides-test"
   end
 
-  test "an unknown key is rejected before anything is stored", %{override_path: path} do
+  test "an unknown key is rejected before anything is stored", %{override_path: path, token: token} do
     assert {:error, {:unknown_setting, version}} =
-             Overrides.set("agent.max_concurrent_buildz", 2, "local:test")
+             Overrides.set("agent.max_concurrent_buildz", 2, token)
 
     assert is_binary(version)
     refute File.exists?(path)
   end
 
-  test "ownership rules and pool can be changed through runtime overrides" do
+  test "ownership rules and pool can be changed through runtime overrides", %{token: token} do
     ensure_workflow_store_running()
     write_workflow_file!(Workflow.workflow_file_path())
 
     assert {:ok, %{key: "instance.owns", value: [%{"label" => "build-lane:voice"}], applies: "live"}} =
-             Overrides.set("instance.owns", [%{"label" => "build-lane:voice"}], "local:test")
+             Overrides.set("instance.owns", [%{"label" => "build-lane:voice"}], token)
 
     assert {:ok, %{key: "instance.pool", value: false, applies: "live"}} =
-             Overrides.set("instance.pool", false, "local:test")
+             Overrides.set("instance.pool", false, token)
 
     assert {:ok, settings} = Aiur.Config.settings_uncached()
     assert settings.instance.owns == [%{"label" => "build-lane:voice"}]
     refute settings.instance.pool
   end
 
-  test "a schema-invalid value is rejected without changing the active file", %{override_path: path} do
-    assert {:ok, _entry} = Overrides.set("agent.max_concurrent_builds", 2, "local:test")
+  test "a schema-invalid value is rejected without changing the active file", %{override_path: path, token: token} do
+    assert {:ok, _entry} = Overrides.set("agent.max_concurrent_builds", 2, token)
     before = File.read!(path)
 
     assert {:error, {:invalid_workflow_config, message}} =
-             Overrides.set("agent.routing", %{"bad" => true}, "local:test")
+             Overrides.set("agent.routing", %{"bad" => true}, token)
 
     assert message =~ "agent.routing"
     assert File.read!(path) == before
   end
 
-  test "list reports provenance and unset restores the YAML value" do
+  test "list reports provenance and unset restores the YAML value", %{token: token} do
     ensure_workflow_store_running()
     write_workflow_file!(Workflow.workflow_file_path(), max_concurrent_builds: 3)
 
-    assert {:ok, _entry} = Overrides.set("agent.max_concurrent_builds", 1, "token:pc-executor")
+    assert {:ok, _entry} = Overrides.set("agent.max_concurrent_builds", 1, token)
     assert :ok = WorkflowStore.force_reload()
     assert Config.max_concurrent_builds() == 1
 
@@ -86,7 +93,7 @@ defmodule Aiur.Config.OverridesTest do
                 value: 1,
                 source: "override",
                 revision: 1,
-                actor: "token:pc-executor",
+                actor: "token:overrides-test",
                 applies: "live"
               } = listed
             ]} = Overrides.list()
@@ -94,14 +101,14 @@ defmodule Aiur.Config.OverridesTest do
     assert is_binary(listed.set_at)
     assert is_binary(listed.build)
 
-    assert {:ok, :removed} = Overrides.unset("agent.max_concurrent_builds", "local:test")
+    assert {:ok, :removed} = Overrides.unset("agent.max_concurrent_builds", token)
     assert :ok = WorkflowStore.force_reload()
     assert Config.max_concurrent_builds() == 3
     assert {:ok, []} = Overrides.list()
   end
 
-  test "uncached settings and a fresh store init read the persisted layer" do
-    assert {:ok, _entry} = Overrides.set("agent.max_concurrent_builds", 2, "local:test")
+  test "uncached settings and a fresh store init read the persisted layer", %{token: token} do
+    assert {:ok, _entry} = Overrides.set("agent.max_concurrent_builds", 2, token)
     assert {:ok, settings} = Config.settings_uncached()
     assert settings.agent.max_concurrent_builds == 2
 
@@ -118,12 +125,12 @@ defmodule Aiur.Config.OverridesTest do
     assert restarted_settings.agent.max_concurrent_builds == 2
   end
 
-  test "a set landing after apply remains visible to the next reload" do
-    assert {:ok, _entry} = Overrides.set("agent.max_concurrent_builds", 1, "local:test")
+  test "a set landing after apply remains visible to the next reload", %{token: token} do
+    assert {:ok, _entry} = Overrides.set("agent.max_concurrent_builds", 1, token)
 
     Process.put(:workflow_store_after_override_apply, fn ->
       Process.delete(:workflow_store_after_override_apply)
-      assert {:ok, _entry} = Overrides.set("agent.max_concurrent_builds", 2, "local:test")
+      assert {:ok, _entry} = Overrides.set("agent.max_concurrent_builds", 2, token)
       :ok
     end)
 
@@ -212,20 +219,40 @@ defmodule Aiur.Config.OverridesTest do
     assert length(alerts) == rounds
   end
 
-  test "missing instance identity disables boot overrides and names set refusal" do
+  test "missing instance identity disables boot overrides and names set refusal", %{token: token} do
     previous = System.get_env("AIUR_INSTANCE_KEY")
 
     try do
       System.delete_env("AIUR_INSTANCE_KEY")
 
       assert {:error, :instance_key_missing} =
-               Overrides.set("agent.max_concurrent_builds", 2, "local:test")
+               Overrides.set("agent.max_concurrent_builds", 2, token)
 
       assert {:ok, workflow} = Workflow.load()
       assert {:ok, settings} = Config.settings_from({:ok, workflow})
       assert settings.agent.max_concurrent_builds == 4
     after
       System.put_env("AIUR_INSTANCE_KEY", previous)
+    end
+  end
+
+  test "exported writers require the bearer before validation or persistence", %{override_path: path, token: token} do
+    key = "agent.max_concurrent_builds"
+    assert {:ok, _} = Overrides.set(key, 2, token)
+    before = File.read!(path)
+
+    assert {:ok, revoked} = ClientTokens.create("revoked")
+    assert :ok = ClientTokens.revoke("revoked")
+    assert {:ok, expired} = ClientTokens.create("expired")
+    expires_at = DateTime.utc_now() |> DateTime.add(-60, :second) |> DateTime.to_iso8601()
+    assert :ok = ClientTokens.expire("expired", expires_at)
+    assert {:ok, peer} = ClientTokens.create("peer", "write", peer: "gateway", categories: ["config"])
+
+    for credential <- [nil, "token:overrides-test", %{name: "overrides-test", scope: "write"}, revoked, expired, peer] do
+      assert {:error, :operator_token_required} = Overrides.set(key, 3, credential)
+      assert {:error, :operator_token_required} = Overrides.set("unknown.setting", 1, credential)
+      assert {:error, :operator_token_required} = Overrides.unset(key, credential)
+      assert File.read!(path) == before
     end
   end
 

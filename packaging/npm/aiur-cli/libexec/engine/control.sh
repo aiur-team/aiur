@@ -227,16 +227,20 @@ cancel_timeout_watchdog() {
 
 run_release_rpc_with_timeout() {
   local expression="$1" timeout output_file timeout_file pid watchdog_pid status grouped=0
+  local release_rpc=( "$release_bin" rpc "$expression" )
+  if [ "${aiur_settings_mutation:-0}" = 1 ]; then
+    release_rpc=( "$release_bin" eval 'Aiur.ControlCLI.SettingsClient.run(System.argv())' "$expression" )
+  fi
   timeout="$(control_rpc_timeout_seconds)"
   output_file="$(mktemp "${TMPDIR:-/tmp}/aiur-control-rpc-output.XXXXXX")"
   timeout_file="$(mktemp "${TMPDIR:-/tmp}/aiur-control-rpc-timeout.XXXXXX")"
   rm -f "$timeout_file" 2>/dev/null || true
 
   if command -v setsid >/dev/null 2>&1; then
-    setsid "$release_bin" rpc "$expression" >"$output_file" 2>&1 &
+    setsid "${release_rpc[@]}" >"$output_file" 2>&1 &
     grouped=1
   else
-    "$release_bin" rpc "$expression" >"$output_file" 2>&1 &
+    "${release_rpc[@]}" >"$output_file" 2>&1 &
   fi
   pid=$!
 
@@ -352,7 +356,11 @@ run_control_rpc_dispatch() {
     fi
 
     set +e
-    run_release_rpc_with_timeout "$(aiur_project_local_expr "$expression")"
+    if [ "${aiur_settings_mutation:-0}" = 1 ]; then
+      run_release_rpc_with_timeout "$expression"
+    else
+      run_release_rpc_with_timeout "$(aiur_project_local_expr "$expression")"
+    fi
     status=$?
     output="$AIUR_CONTROL_RPC_OUTPUT"
     set -e

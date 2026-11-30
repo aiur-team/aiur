@@ -56,7 +56,9 @@ defmodule AiurWeb.ClientTokenAuth do
   defp api_path?(%Plug.Conn{path_info: ["api", "v1" | _]}), do: true
   defp api_path?(_), do: false
 
-  defp bearer_value(header) do
+  @doc false
+  @spec bearer_value(String.t()) :: String.t() | nil
+  def bearer_value(header) do
     case String.split(header, ~r/\s+/, parts: 2, trim: true) do
       [scheme, token] when is_binary(token) -> if(String.downcase(scheme) == "bearer", do: token, else: nil)
       _ -> nil

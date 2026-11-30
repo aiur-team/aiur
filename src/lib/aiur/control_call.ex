@@ -16,6 +16,7 @@ defmodule Aiur.ControlCall do
   @result_type "aiur.control.result"
   @result_version 1
   @actor_key {__MODULE__, :actor}
+  @settings_token_key {__MODULE__, :settings_token}
   @exit_marker "__AIUR_CONTROL_EXIT__:"
   @error_marker "__AIUR_CONTROL_ERROR__:"
 
@@ -68,15 +69,15 @@ defmodule Aiur.ControlCall do
 
   def parse(_expression, _opts), do: {:error, :parse_error}
 
-  @spec run(map(), pos_integer(), binary()) :: {:ok, binary()} | {:error, :timeout}
-  def run(call, timeout_ms, actor), do: run_validated(call, timeout_ms, actor, remote: true)
+  @spec run(map(), pos_integer(), binary(), String.t() | nil) :: {:ok, binary()} | {:error, :timeout}
+  def run(call, timeout_ms, actor, settings_token \\ nil), do: run_validated(call, timeout_ms, actor, remote: true, settings_token: settings_token)
 
   @doc false
-  @spec run_local(String.t()) :: :ok
-  def run_local(expression) do
+  @spec run_local(String.t(), String.t() | nil) :: :ok
+  def run_local(expression, settings_token \\ nil) do
     case parse(expression, remote: false) do
       {:ok, call} ->
-        case run_validated(call, 3_600_000, actor(), remote: false) do
+        case run_validated(call, 3_600_000, actor(), remote: false, settings_token: settings_token) do
           {:ok, output} -> IO.write(output)
           {:error, reason} -> IO.write("__AIUR_CONTROL_ERROR__:control call failed: #{inspect(reason)}\n__AIUR_CONTROL_EXIT__:1\n")
         end
@@ -89,7 +90,7 @@ defmodule Aiur.ControlCall do
   defp run_validated(%{module: module, function: function, args: args, scope: scope} = call, timeout_ms, actor, opts)
        when is_atom(module) and is_atom(function) and is_list(args) and is_integer(timeout_ms) and timeout_ms >= 0 and is_binary(actor) do
     :ok = validate_run_call(module, function, args, scope, opts)
-    task = Task.Supervisor.async_nolink(Aiur.TaskSupervisor, fn -> execute(module, function, args, actor, Map.get(call, :project), Map.get(call, :remote, false)) end)
+    task = Task.Supervisor.async_nolink(Aiur.TaskSupervisor, fn -> execute(call, actor, opts[:settings_token]) end)
     task |> Task.yield(timeout_ms) |> run_result(task, scope)
   end
 
@@ -100,6 +101,15 @@ defmodule Aiur.ControlCall do
   def actor do
     Process.get(@actor_key, "local:" <> (System.get_env("USER") || "unknown"))
   end
+
+  @doc false
+  @spec take_settings_token() :: String.t() | nil
+  def take_settings_token, do: Process.delete(@settings_token_key)
+
+  @doc false
+  @spec settings_mutation?(map()) :: boolean()
+  def settings_mutation?(%{module: Aiur.AgentControlCLI, function: function}), do: function in [:set_setting, :unset_setting]
+  def settings_mutation?(_call), do: false
 
   defp parse_ast(expression) do
     case Code.string_to_quoted(expression, existing_atoms_only: true, columns: true) do
@@ -210,16 +220,17 @@ defmodule Aiur.ControlCall do
   defp activate_project({project, hint}), do: Project.activate(project, hint)
   defp activate_project(_gateway_scoped), do: :ok
 
-  defp execute(module, function, args, actor, project, remote?) do
+  defp execute(%{module: module, function: function, args: args} = call, actor, settings_token) do
     {:ok, io} = StringIO.open("")
     previous = Process.group_leader()
     Process.group_leader(self(), io)
     put_actor(actor)
     # Only a parsed remote (gateway) call may omit caller_cwd; see ControlCLI.Settings.
-    Process.put(:aiur_control_remote_call, remote?)
+    Process.put(:aiur_control_remote_call, Map.get(call, :remote, false))
+    if settings_mutation?(call), do: Process.put(@settings_token_key, settings_token)
 
     try do
-      case activate_project(project) do
+      case activate_project(Map.get(call, :project)) do
         :ok ->
           apply(module, function, args)
           {_input, output} = StringIO.contents(io)

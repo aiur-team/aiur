@@ -86,9 +86,13 @@ defmodule AiurWeb.ControlController do
   end
 
   defp peer_refusal(%{assigns: %{token_peer: peer}} = conn, call) when is_binary(peer) do
-    case Grants.allowed?(peer, conn.assigns[:token_name], call.category) do
-      :ok -> nil
-      {:error, reason} -> reason
+    if ControlCall.settings_mutation?(call) do
+      :operator_token_required
+    else
+      case Grants.allowed?(peer, conn.assigns[:token_name], call.category) do
+        :ok -> nil
+        {:error, reason} -> reason
+      end
     end
   end
 
@@ -143,12 +147,19 @@ defmodule AiurWeb.ControlController do
   defp claim(_token, _params, _call, _expression), do: :unstored
 
   defp run_call(conn, expression, call, timeout_ms, started, stored) do
-    case ControlCall.run(call, timeout_ms, "token:" <> conn.assigns.token_name) do
+    case ControlCall.run(call, timeout_ms, "token:" <> conn.assigns.token_name, settings_token(conn, call)) do
       {:ok, output} ->
         successful_call(conn, expression, call, output, started, stored)
 
       {:error, :timeout} ->
         timed_out(conn, expression, call, timeout_ms, started, stored)
+    end
+  end
+
+  defp settings_token(conn, call) do
+    if ControlCall.settings_mutation?(call) do
+      [header] = get_req_header(conn, "authorization")
+      AiurWeb.ClientTokenAuth.bearer_value(header)
     end
   end
 

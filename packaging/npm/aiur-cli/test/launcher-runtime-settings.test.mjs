@@ -23,6 +23,7 @@ test("set runtime settings safely forwards values, list modes, and unset", () =>
     AIUR_FAKE_RPC_MODE: "ok",
     AIUR_FAKE_EPMD_REGISTERED: "1",
     AIUR_AGENT_WORKSPACE: "/custom-agent-root/repo/5969",
+    AIUR_CLIENT_TOKEN: "local-settings-token",
   };
 
   expect(
@@ -42,11 +43,10 @@ test("set runtime settings safely forwards values, list modes, and unset", () =>
     ]).status,
   ).toBe(0);
 
-  // A checkout with a GitHub origin adds project_hint, so the call is wrapped for ControlCall; unwrap it.
-  const capture = readFileSync(captureFile, "utf8").replace(
-    /Aiur\.ControlCall\.Project\.run_local\(Base\.decode64!\("([^"]+)"\)\)/g,
-    (_, encoded) => Buffer.from(encoded, "base64").toString(),
-  );
+  const capture = readFileSync(captureFile, "utf8");
+  expect(capture.match(/RPC_CLIENT:Aiur\.ControlCLI\.SettingsClient\.run\(System\.argv\(\)\)/g)).toHaveLength(2);
+  expect(capture.match(/RPC_CLIENT_HAS_TOKEN:yes/g)).toHaveLength(2);
+  expect(capture).not.toContain(env.AIUR_CLIENT_TOKEN);
   expect(capture).toContain(
     'Aiur.AgentControlCLI.set_setting(Base.decode64!("YWdlbnQucm91dGluZw=="), Base.decode64!("eyIzIjoib3BlbnJvdXRlcjptb2RlbCB3aXRoIHNwYWNlcyJ9"), caller_cwd: Base.decode64!("',
   );
