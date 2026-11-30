@@ -14,8 +14,10 @@ Even when a human drives, a second agent is recommended for log analysis, snag d
 Before operating a run, a designated agent loads the
 [`aiur-run` skill](/skills#executor-skills). The repository's Claude
 `SessionStart` hook gives non-workers a one-line reminder. `AGENTS.md` carries
-the same reminder for Codex. `aiur init` adds both to the current repository,
-and the npm installer ships the same reminder. It also adds both files during
+the same reminder for Codex.
+
+`aiur init` adds both to the current repository. The npm installer ships the
+same reminder and adds both files during
 a local install when the Git project's manifest already declares `aiur-cli`.
 Install the skill through the harness's own skill mechanism.
 
@@ -54,6 +56,7 @@ Aiur raises `system.executor.wakes_stalled` once when a renewing owner goes
 more than five minutes without acknowledging a wake while at least ten are
 pending. The alert appears in `aiur status`, `aiur agents`, and the dashboard
 Executor footer. It clears after the owner acknowledges a wake or its lease ends.
+
 If slots are free and no work is ready, `system.dispatch.unlabelled_supply`
 names open GitHub tickets missing dispatch labels, excluding epics and Build
 Order roots.
