@@ -104,6 +104,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
       message_id: if(mode == :plain, do: payload_key(payload, :message_id)),
       delivery_mode: Map.get(payload, :delivery_mode),
       queue_when_full: Map.get(payload, :queue_when_full) == true,
+      defer_parked_wake: Map.get(payload, :defer_parked_wake) == true,
       mode: mode
     }
 
@@ -240,7 +241,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
   # conversation pane surfaces it.
   defp enqueue_for_running_entry(state, running_entry, issue_identifier, text, request) do
     cond do
-      State.deactivated_running_entry?(running_entry) and not Scheduler.muted_request?(issue_identifier, request.delivery_policy) ->
+      State.deactivated_running_entry?(running_entry) and not request.defer_parked_wake and not Scheduler.muted_request?(issue_identifier, request.delivery_policy) ->
         enqueue_after_reactivate(state, running_entry, issue_identifier, text, request)
 
       message_resumes_pause?(state, running_entry, request) ->
@@ -297,9 +298,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
   defp no_hold?(state, entry),
     do: not PauseGuard.paused?(state) and not Aiur.Issue.paused?(Map.get(entry, :issue))
 
-  # Mirrors `enqueue_after_resume/5` for the `:deactivated → :working`
-  # transition. The fresh agent task spawned by `reactivate_issue/2`
-  # will pick up the queued Executor message when it boots.
+  # The reactivated worker reads the queued Executor message when it boots.
   defp enqueue_after_reactivate(state, running_entry, issue_identifier, text, request) do
     case TicketTransition.apply_effect(state, {:reactivate, running_entry}) do
       {{:ok, :reactivated}, next_state} ->

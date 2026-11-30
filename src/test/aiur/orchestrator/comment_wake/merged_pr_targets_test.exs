@@ -210,12 +210,39 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
       refute_receive {:transition, "176", "done"}, 100
     end
 
-    test "a merged PR on its ticket branch completes it without a closing keyword" do
+    test "only the final own-branch PR with Closes #176 completes the ticket" do
+      parent = self()
+
+      opts = [
+        head_ref: "aiur/176-accepted-work",
+        merged_by_login: "its-everdred",
+        update_issue_state_fun: fn identifier, target ->
+          send(parent, {:transition, identifier, target})
+          :ok
+        end,
+        merger_allowed_fun: fn _login -> true end,
+        open_pull_requests_fun: fn _identifier -> {:ok, []} end
+      ]
+
+      CommentWake.mark_pr_merged_issue_done(base_state(), "176", Keyword.put(opts, :pr_body, "Round 2 review feedback. Acceptance checks are pending."))
+      refute_received {:transition, _, _}
+
+      CommentWake.mark_pr_merged_issue_done(base_state(), "176", Keyword.put(opts, :pr_body, "Closes #176"))
+      assert_received {:transition, "176", "done"}
+    end
+
+    test "an empty-body own-branch merge completes the ticket when GitHub supplies the closing body" do
       parent = self()
 
       CommentWake.mark_pr_merged_issue_done(base_state(), "176",
-        pr_body: "Implements the accepted work.",
+        pr_body: "",
         head_ref: "aiur/176-accepted-work",
+        pr_number: 250,
+        repository: "owner/repo",
+        fetch_merge_closing_evidence_fun: fn "owner/repo", 250, _opts ->
+          send(parent, :looked_up_closing_evidence)
+          {:ok, "Closes #176", []}
+        end,
         merged_by_login: "its-everdred",
         update_issue_state_fun: fn identifier, state_name ->
           send(parent, {:transition, identifier, state_name})
@@ -226,8 +253,8 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
         open_pull_requests_fun: fn _identifier -> {:ok, []} end
       )
 
+      assert_receive :looked_up_closing_evidence, 1000
       assert_receive {:transition, "176", "done"}, 1000
-      refute_receive {:transition, "176", "human-review"}, 100
     end
 
     test "a Refs marker on its ticket branch keeps the ticket open" do

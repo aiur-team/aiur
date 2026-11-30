@@ -133,8 +133,7 @@ defmodule Aiur.Orchestrator.EventTopics do
 
   The topic's identifier comes from the `aiur/<id>-<slug>` head branch, which
   says the PR belongs to the ticket but not that it completes it — so the PR
-  body travels with it. Only the body can distinguish `Closes #N` from `Refs
-  #N`, and closing a ticket the PR never claimed to close retires an operator's
+  body travels with it. Closing a ticket the PR never claimed to close retires an operator's
   open acceptance checklist (#2609).
   """
   @spec pr_merged_opts(map()) :: keyword()
@@ -147,6 +146,7 @@ defmodule Aiur.Orchestrator.EventTopics do
       commit_messages: Map.get(pr, "commit_messages", []),
       pr_url: Map.get(pr, "html_url"),
       repository: Map.get(event, :repository) || get_in(pr, ["base", "repo", "full_name"]),
+      head_ref: get_in(pr, ["head", "ref"]),
       head_sha: get_in(pr, ["head", "sha"])
     ]
 

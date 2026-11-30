@@ -24,7 +24,7 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
   require Logger
 
   @spec resume_issue(State.t(), String.t()) ::
-          {{:ok, :resumed | :started | :reactivated | :already_running | :sleeping} | {:error, term()}, State.t()}
+          {{:ok, :resumed | :started | :reactivated | :already_running | :sleeping | :pending} | {:error, term()}, State.t()}
   def resume_issue(%State{} = state, issue_identifier) do
     if TrackerTasks.owner?(state) do
       {:reply, reply, next} = run_control_effect(state, :resume, issue_identifier)
@@ -151,11 +151,19 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
     case worker_liveness(running_entry) do
       :alive -> {{:ok, :already_running}, state}
       :dead -> {{:error, :worker_not_running}, state}
-      :starting -> {{:error, :worker_not_started}, state}
+      :starting -> pending_start(state, running_entry)
       :sleeping -> {{:ok, :sleeping}, state}
       {:error, failure} -> {{:error, {:worker_startup_failed, failure}}, state}
       {:other, status} -> {{:error, {:not_resumable_control_status, status}}, state}
     end
+  end
+
+  defp pending_start(state, entry) do
+    id = get_in(entry, [:issue, Access.key(:id)])
+
+    if TrackerTasks.running?(state, {:rework_claim, id}),
+      do: {{:ok, :pending}, state},
+      else: {{:error, :worker_not_started}, state}
   end
 
   # A `:working` entry with `pid: nil` has not started: either a staged
@@ -227,53 +235,45 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
     state = Dispatcher.reset_thrash_budget(state, issue_id)
 
     dispatched_state =
-      Dispatcher.do_dispatch_issue(state, issue, nil, worker_host, prior_work: Config.agent_prior_work_continuation?())
+      Dispatcher.do_dispatch_issue(state, issue, nil, worker_host, prior_work: Config.agent_prior_work_continuation?(), reactivation: true)
 
-    case Map.get(dispatched_state.running, issue_id) do
-      %{pid: pid} when is_pid(pid) ->
+    claim_key = {:rework_claim, issue_id}
+
+    cond do
+      TrackerTasks.running?(dispatched_state, claim_key) ->
+        next =
+          TrackerTasks.retain_completion(dispatched_state, claim_key, fn current, _result ->
+            restore_unstarted_reactivation(current, issue_id, new_entry.control, existing_control)
+          end)
+
+        {{:ok, :reactivated}, next}
+
+      is_pid(get_in(dispatched_state.running, [issue_id, :pid])) ->
         unless DispatchPolicy.normalize_issue_state(issue.state) == "rework" do
           ControlRequest.record_control_transition(running_entry, Map.get(existing_control, :status), :working, :reactivation)
         end
 
         {{:ok, :reactivated}, dispatched_state}
 
+      true ->
+        # `select_worker_host/2`, the thrash breaker, or Task.Supervisor can
+        # decline a dispatch after the entry is optimistically made `:working`.
+        # Restore the parked entry so the tracker still shows it as needing a
+        # wake and the comment path can emit its durable Executor alert.
+        reason = QueuedDispatch.dispatch_failure_reason(dispatched_state, issue)
+        restored_state = %{dispatched_state | running: Map.put(dispatched_state.running, issue_id, running_entry)}
+        {{:error, {:dispatch_failed, reason}}, TrackedSet.refresh(restored_state)}
+    end
+  end
+
+  defp restore_unstarted_reactivation(state, issue_id, expected_control, parked_control) do
+    case Map.get(state.running, issue_id) do
+      %{pid: nil, control: ^expected_control} = entry ->
+        %{state | running: Map.put(state.running, issue_id, %{entry | control: parked_control})}
+        |> TrackedSet.refresh()
+
       _ ->
-        finish_pending_reactivation(dispatched_state, running_entry, issue, worker_host)
-    end
-  end
-
-  defp finish_pending_reactivation(state, running_entry, issue, worker_host) do
-    claim = {:rework_claim, issue.id}
-
-    if TrackerTasks.running?(state, claim) do
-      pending_entry = Map.get(state.running, issue.id)
-
-      next =
-        TrackerTasks.retain_completion(state, claim, fn current, _result ->
-          restore_unlaunched_reactivation(current, issue.id, pending_entry, running_entry)
-        end)
-
-      {{:ok, :reactivated}, next}
-    else
-      reason = reactivation_failure_reason(state, issue, worker_host)
-      {{:error, {:dispatch_failed, reason}}, restore_parked_entry(state, running_entry, issue.id)}
-    end
-  end
-
-  defp restore_unlaunched_reactivation(state, issue_id, pending_entry, parked_entry) do
-    if TrackerTasks.same_runner?(Map.get(state.running, issue_id), pending_entry),
-      do: restore_parked_entry(state, parked_entry, issue_id),
-      else: state
-  end
-
-  defp restore_parked_entry(state, entry, issue_id) do
-    %{state | running: Map.put(state.running, issue_id, entry)} |> TrackedSet.refresh()
-  end
-
-  defp reactivation_failure_reason(state, issue, worker_host) do
-    case QueuedDispatch.dispatch_failure_reason(state, issue) do
-      :cause_unknown when not is_nil(worker_host) -> :preferred_worker_unavailable
-      reason -> reason
+        state
     end
   end
 
