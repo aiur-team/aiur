@@ -8,9 +8,9 @@ PRs, and lets you watch and chat with each agent in real time.
 
 ## Who operates a run
 
-Every run has an **Executor**: the operator of the run. That is either **you**, driving the
-CLI directly, or **your coding agent**, operating Aiur on your behalf while you stay in
-conversation with it. Both are first-class.
+When someone steers a run, they act as its **Executor**. That can be **you** at the CLI
+or **your coding agent**, operating Aiur on your behalf while you stay in conversation.
+Aiur can dispatch work without a dedicated Executor session.
 
 The control surface below — `message`, `pause`, `resume`, `watch --changes --interval`, the
 machine-token Supervisor Decision API — is usable by a human at a terminal or by a
@@ -18,8 +18,8 @@ programmatic operator. Nothing here assumes a human is the one typing.
 
 If you want your agent to be the Executor, ask it to "run aiur"; the repository bundles
 [`aiur-run`](../.claude/skills/aiur-run/SKILL.md) and
-[`aiur-monitor`](../.claude/skills/aiur-monitor/SKILL.md) for exactly that, and
-[`aiur-intro`](../.claude/skills/aiur-intro/SKILL.md) to help you choose.
+[`aiur-monitor`](../.claude/skills/aiur-monitor/SKILL.md) for exactly that. See [`aiur-init`](../.claude/skills/aiur-init/SKILL.md) for
+first-time setup and [`aiur-about`](../.claude/skills/aiur-about/SKILL.md) for an overview.
 
 ## How it works
 

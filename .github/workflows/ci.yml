@@ -94,6 +94,9 @@ jobs:
         run: bash scripts/test-check-config-docs.sh && python3 scripts/test-generate-reference-tables.py && bash scripts/test-check-design-extract.sh
       - name: Check component docs links and test manifest guard
         run: python3 scripts/check-components.py --docs && bash scripts/test-check-components.sh
+      - { name: Set up Bun, uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76, with: { bun-version: "1.4.2" } } # v2.0.2
+      - name: Check public Aiur explainer coverage
+        run: bun scripts/check-aiur-about.ts && bun test ./scripts/test-check-aiur-about.ts
       - name: Test env example drift guard
         run: bash scripts/test-check-env-example.sh
       - name: Test coverage-shard parity guard
@@ -108,7 +111,6 @@ jobs:
         run: bash .claude/skills/aiur-run/scripts/tests/executor-cli-check_test.sh && bash .claude/skills/aiur-run/scripts/tests/check-stack-order_test.sh
       - name: Test file size gate
         run: bash scripts/test-check-file-size.sh
-      - { name: Set up Bun, uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76, with: { bun-version: "1.4.2" } } # v2.0.2
   build:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.full_ci == 'true' }}

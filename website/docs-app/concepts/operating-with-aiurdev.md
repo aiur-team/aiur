@@ -16,7 +16,7 @@ After `mise run setup`, `aiurdev` is on your `PATH`:
 | `aiurdev --bg --no-dashboard` | Start a lean detached headless BEAM without the web dashboard |
 | `aiurdev --no-dashboard` | Start the foreground terminal UI without the web dashboard |
 | `aiurdev stop` | Stop the running session (BEAM + tmux) |
-| `aiurdev restart [--no-build]` | Stop the session, rebuild the release when sources are newer, then start again detached; `--no-build` bounces on the release already on disk |
+| `aiurdev restart [--no-build]` | Stage the release before stopping the session, then install it and start again detached. `--no-build` bounces on the release already on disk. |
 | `aiurdev status` | Show active agents and their running/paused/idle state, GitHub CI readiness, and `SUPERVISION N/N` liveness; a degraded or unavailable supervision tree returns nonzero |
 | `aiurdev executor-answer <decision-id> --expected-version <n> (--option <id>\|--custom-response <text>) --rationale <text> --idempotency-key <key> [--supersede] [--executor-id <id>]` | Record a direct Command answer with an explicit Executor actor; version and idempotency fields make listener replay safe; `--supersede` replaces a decided answer that no agent has received |
 | `aiur answer <decision-id> (--option <id>\|--custom-response <text>) --operator` | Human operators only: from an interactive terminal, review the Command question, version and selected answer, then type its ID to confirm. Agents and Executors must never run this. It records a `human_required` answer as `cli:<user>` when the dashboard is unavailable |
@@ -35,7 +35,7 @@ Pure control commands (`agents`, `status`, `set`, `pause`, `resume`, `message`, 
 
 Development and release builds generate pinned offline ELK assets with `npm ci --ignore-scripts` and `npm run vendor:elk -- --check` in `src/browser`. The first build needs network access or a populated npm cache. Generation must match the tracked manifest; a failure stops the build and prints the recovery command. The build log records the engine SHA-256.
 
-`restart` reuses the existing release for that pre-dispatch step too, but for the opposite reason: it rebuilds between its own stop and start, so rebuilding first would rewrite the release under the still-live BEAM.
+`restart` prepares and checks a staged release while the daemon is still running. Build or stamp failures exit nonzero and keep the running daemon and its release in place. For a GitHub.com origin, `aiurdev` uses the operator’s `gh` credentials to create a `release-fix` issue for the failed commit or comment on its existing issue.
 
 `--todo` is a standalone GitHub operation and does not require a running Aiur session. It derives labels from the current config. `--only` removes the queue label from other pending tickets but leaves in-progress work untouched.
 

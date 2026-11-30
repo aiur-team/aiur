@@ -23,7 +23,7 @@ answers. When setup finishes, label the issues you want worked `agent:todo` and
 run `aiur`.
 
 To have a coding agent operate the run as its Executor, install the repository's
-[`aiur-intro`, `aiur-run`, and `aiur-monitor` skills](https://aiur.team/docs/skills#executor-skills)
+[`aiur-init`, `aiur-run`, and `aiur-monitor` skills](https://aiur.team/docs/skills#executor-skills)
 through the agent's supported skill mechanism, then ask it to "run aiur." The npm
 package installs the CLI, not those skills. `aiur init` adds a one-line reminder
 to the repository's Claude SessionStart hook and `AGENTS.md`. The npm installer
