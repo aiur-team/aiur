@@ -80,7 +80,7 @@ aiur build-orders 1363 --json
 ```bash
 git clone https://github.com/aiur-team/aiur
 cd aiur
-npm run setup                    # installs the toolchain (mise + erlang/elixir) and symlinks aiurdev
+npm run setup                    # installs the pinned toolchain and symlinks aiurdev
 #   (or, if you already have mise:  mise run setup)
 cd src && aiurdev init           # scaffolds .aiur/ (config, hooks, prompt.md) in the current repo
 # Or copy a starter pair (the config's prompt_file: points at the sibling template):

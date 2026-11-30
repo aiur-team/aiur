@@ -3,7 +3,10 @@ defmodule Mix.Tasks.Compile.NativePolicies do
 
   @moduledoc "Builds the native policies bundled in the OTP release."
 
-  @policies [{"native/executor_health.rs", "executor-health"}]
+  @policies [
+    {"lib/aiur/commands/delivery_policy.rs", "command-delivery-policy"},
+    {"native/executor_health.rs", "executor-health"}
+  ]
 
   @impl Mix.Task.Compiler
   def run(_args) do
@@ -29,7 +32,7 @@ defmodule Mix.Tasks.Compile.NativePolicies do
     rustc = System.find_executable("rustc") || Mix.raise("Native policies require rustc on PATH; see src/README.md")
 
     try do
-      case System.cmd(rustc, ["--edition=2021", "-O", source, "-o", temporary], stderr_to_stdout: true) do
+      case System.cmd(rustc, ["--edition=2021", "-O", "-C", "strip=symbols", source, "-o", temporary], stderr_to_stdout: true) do
         {_, 0} ->
           File.chmod!(temporary, 0o755)
           File.rename!(temporary, target)

@@ -2,8 +2,8 @@
 
 Setup lives in [`src/README.md`](src/README.md).
 
-Engineering norms (code structure, testing, error handling, and the CI gate)
-live in [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Engineering norms live in [`CONTRIBUTING.md`](CONTRIBUTING.md). New features use
+Rust or TypeScript. See the [language cutoff](CONTRIBUTING.md#language-cutoff).
 
 ## Orientation
 
