@@ -2,7 +2,7 @@ defmodule Aiur.Instance do
   @moduledoc """
   Ticket ownership and ignore rules for multi-instance runs.
 
-  A ticket is *foreign* when another live daemon owns it (or shared ownership
+  A ticket is *foreign* when another daemon owns it (or shared ownership
   cannot be read), or its number is listed in
   `instance.ignore.tickets`, it carries a label in `instance.ignore.labels`, or
   it carries a `<prefix>:*` label for a prefix in `instance.ignore.label_prefixes`.
@@ -17,6 +17,9 @@ defmodule Aiur.Instance do
   alias Aiur.Config.Schema.Instance.Ignore
   alias Aiur.Instance.Identity
   alias Aiur.Instance.LeaseStore
+  alias Aiur.Instance.LeaseStore.TicketKey
+  alias Aiur.Ownership
+  alias Aiur.Ownership.View
 
   @counter_key {__MODULE__, :ignored}
 
@@ -37,7 +40,7 @@ defmodule Aiur.Instance do
   @doc false
   @spec foreign?(term(), [String.t() | map()] | nil, Ignore.t()) :: boolean()
   def foreign?(ticket, labels, %Ignore{} = rules) do
-    foreign_by_shared_lease?(ticket) or foreign_by_rules?(ticket, labels, rules)
+    foreign_by_owner?(ticket) or foreign_by_rules?(ticket, labels, rules)
   end
 
   defp foreign_by_rules?(ticket, labels, rules) do
@@ -66,8 +69,7 @@ defmodule Aiur.Instance do
   def foreign_pr?(closing) when is_list(closing) do
     case rules_result() do
       {:ok, rules} ->
-        (not empty?(rules) and Enum.any?(closing, &foreign?(&1, nil, rules))) or
-          Enum.any?(closing, &foreign_by_shared_lease?/1)
+        Enum.any?(closing, &foreign?(&1, nil, rules))
 
       {:error, _reason} ->
         closing != []
@@ -326,8 +328,43 @@ defmodule Aiur.Instance do
   defp empty?(%Ignore{tickets: [], labels: [], label_prefixes: []}), do: true
   defp empty?(_rules), do: false
 
-  defp foreign_by_shared_lease?(ticket) do
-    foreign_by_shared_lease?(ticket, &LeaseStore.holder/1)
+  defp foreign_by_owner?(ticket) do
+    case Aiur.Config.settings() do
+      {:ok, %{instance: %{ownership: "github"}}} -> foreign_by_view?(ticket)
+      {:ok, _settings} -> foreign_by_shared_lease?(ticket, &LeaseStore.holder/1)
+      {:error, _reason} -> true
+    end
+  end
+
+  # Repository-wide events and commands can use skip?/3 without a ticket.
+  defp foreign_by_view?(nil), do: false
+
+  defp foreign_by_view?(ticket) do
+    with {:ok, key} <- observer_key(ticket) do
+      case View.lookup(key) do
+        {:owner, owner} -> not local_owner?(owner)
+        status when status in [:unowned, :released] -> false
+        :unknown -> true
+      end
+    else
+      {:error, :invalid_ticket_key} -> true
+    end
+  rescue
+    ArgumentError -> true
+  end
+
+  defp observer_key(%{pr_head_ref: ref} = ticket) when is_binary(ref) do
+    with {:ok, key} <- TicketKey.ticket_key(ticket) do
+      [repo, _number] = String.split(key, "#", parts: 2)
+      {:ok, repo <> "#" <> Ownership.ticket_key(ticket)}
+    end
+  end
+
+  defp observer_key(ticket), do: TicketKey.ticket_key(ticket)
+
+  defp local_owner?(%{gateway_id: gateway_id, daemon_key: daemon_key}) do
+    match?({:ok, %{machine_id: ^gateway_id}}, Aiur.Identity.machine()) and
+      Aiur.Identity.instance_key() == {:ok, daemon_key}
   end
 
   @doc false

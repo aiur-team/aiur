@@ -8,12 +8,16 @@ defmodule Aiur.Instance.SweepFilter do
   @spec own(map()) :: map()
   def own(snapshot) when is_map(snapshot) do
     case Instance.rules_result() do
-      {:ok, rules} -> own(snapshot, rules)
-      {:error, reason} -> unavailable(snapshot, reason)
+      {:ok, %Aiur.Config.Schema.Instance.Ignore{tickets: [], labels: [], label_prefixes: []} = rules} ->
+        if Aiur.Ownership.enabled?(), do: own(snapshot, rules), else: snapshot
+
+      {:ok, rules} ->
+        own(snapshot, rules)
+
+      {:error, reason} ->
+        unavailable(snapshot, reason)
     end
   end
-
-  defp own(snapshot, %Aiur.Config.Schema.Instance.Ignore{tickets: [], labels: [], label_prefixes: []}), do: snapshot
 
   defp own(snapshot, rules) do
     tickets = Map.get(snapshot, :tickets) || []
