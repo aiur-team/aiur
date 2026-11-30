@@ -95,6 +95,8 @@ oldest reservation age, raising a system attention at 30 minutes.
 For local set and unset, supply the token in `AIUR_CLIENT_TOKEN` in your operator shell. For remote calls, use the bearer in the [remote instance profile](/reference/cli-options#remote-instances).
 Create a settings-only credential with `aiur token create settings --categories config`. The list command requires the read category for remote calls.
 
+The launcher checks each recorded agent's process start identity before signalling it. Crash-recovery pidfile entries from older releases that lack this identity are skipped.
+
 ### Units
 
 `aiur units --json` includes `auxiliary.running_build` with the running daemon's
