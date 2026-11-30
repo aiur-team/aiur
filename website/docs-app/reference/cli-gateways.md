@@ -11,7 +11,7 @@ Each peer's `allows` block in `~/.aiur/remote-instances.yaml` sets what it may d
 | `aiur gateway grant <peer> <categories>` | `read` is written at once. Any other category raises a human-required Decision and is written only after you confirm it on this gateway's dashboard. The peer needs a `gateway_id` in the registry. | `aiur gateway grant nook read,agents` |
 | `aiur gateway revoke <peer> [<categories>]` | With categories, removes just those from the peer; tokens stay but are refused for them. With none, sets `categories: []` and deletes every client token bound to the peer and every name in `allows.credentials`. An unknown peer exits 66. | `aiur gateway revoke nook agents` |
 | `aiur gateway trust <peer> --full` | Same as granting `read,message,executor,agents,tickets,config`, with one Decision. `--full` never includes `trust`. Mutual trust is one command on each gateway. | `aiur gateway trust nook --full` |
-| `aiur gateway discover [--port N] [--json]` | Read-only. Probes each registry entry's `url` and every online `tag:gateway` tailnet peer (from `tailscale status --json`, on `--port`, default this daemon's port) with the anonymous `GET /api/v1/gateway/hello`, sending no credential. Rows: `enrolled`, `discovered (not enrolled)`, `identity mismatch` (hello id differs from the pinned `gateway_id`), `answered, unrecognised` (not exactly the five hello keys) and `unreachable` (registry entries only; silent tailnet peers are omitted). Without the `tailscale` binary it lists registry entries and says `Tailscale not found; showing registered gateways only`. `--json` rows carry `observed_at`, `age_ms` and `freshness`. | `aiur gateway discover` |
+| `aiur gateway discover [--port N] [--json]` | Read-only. Probes each registry entry's `url` and every online `tag:gateway` tailnet peer (from `tailscale status --json`, on `--port`, default this daemon's port) with the anonymous `GET /api/v1/gateway/hello`, sending no credential. Rows: `enrolled`, `discovered (not enrolled)`, `identity mismatch` (hello id differs from the pinned `gateway_id`), `answered, unrecognised` (invalid hello fields) and `unreachable` (registry entries only; silent tailnet peers are omitted). Without the `tailscale` binary it lists registry entries and says `Tailscale not found; showing registered gateways only`. `--json` rows carry `observed_at`, `age_ms`, `freshness` and `capabilities`. A peer with no advertisement reports an empty list. An unrecognised, mismatched or unreachable peer reports null. | `aiur gateway discover` |
 | `aiur gateway list [--json]` | Read-only. One row per registry entry: `registered`, connectivity, workload, last seen, gateway id, agents and grants. Each entry is read in parallel (5 s each, `AIUR_GATEWAY_TIMEOUT_SECONDS`) with `agents --json` and the anonymous hello. The last line totals agents: `15 (3 cached)` when some counts come from an offline gateway's cache, `12 + unknown` when an entry has never answered. `--json` emits `{gateways, totals}`; `totals` is `{agents, unknown}` (the sum of known counts, cached included, and the number of rows with no count). Each row carries `gateway`, `registered`, `connectivity`, `reason`, `workload`, `last_workload`, `last_seen_at`, `age_ms`, `freshness`, `gateway_id`, `agents`, `projects`, `owned_tickets`, `executor`, `grants_to_peer` and `grants_from_peer`. `agents`, `last_seen_at` and `age_ms` are null when never reached; `projects`, `owned_tickets`, `executor` and `grants_from_peer` are null until gateways report them. | `aiur gateway list` |
 | `aiur gateway status <gateway> [--json]` | The same fields for one registry entry, one per line. Exits 66 for a name not in the registry. Both commands cache each answering pinned entry's `daemon_key` and repos for `aiur ticket assign --to`, keyed by its pinned `gateway_id`. Assign also fetches the target's current facts with a five-second timeout. An entry whose pin leaves the registry is dropped on the next cache write. | `aiur gateway status nook` |
 | `aiur gateway reload` | Re-reads `projects:` in `~/.aiur/machine`: starts added projects and any that failed, stops removed ones, and leaves every other project tree running. Prints `started:`, `stopped:`, `unchanged:` and `failed:` lines. Local to the gateway's host. | `aiur gateway reload` |
@@ -34,7 +34,45 @@ Each online answer is cached in `~/.aiur/remote-state/<name>.json`. An offline g
 
 Workload is `active` (running agents), `idle`, or `unknown` unless the gateway is `online`. `saturated`, `paused`, projects, owned tickets and Executor presence are `unknown` until gateways report them.
 
-The hello answer is `{gateway_id, gateway_label, build, tls_fingerprint_sha256, enrollment}` and nothing else; [`server.gateway_hello`](./configuration-daemon) turns it off.
+The hello answer contains `gateway_id`, `gateway_label`, `build`, `tls_fingerprint_sha256` and `enrollment`. When configured, it also contains `capabilities`, a public list of names. [`server.gateway_hello`](./configuration-daemon) turns the endpoint off.
+
+## Place work by capability
+
+On each gateway, list the capabilities and asset libraries already present in
+`~/.aiur/machine`. For example, only the machine that holds the game assets
+needs this entry:
+
+```yaml
+gateway:
+  capabilities: [assets:games]
+```
+
+Add `requires:assets:games` to a ticket. A ticket can carry several
+`requires:` labels, and its gateway must match every one. Existing ticket
+ordering and dependency gates decide which ticket is considered first.
+
+For cross-gateway placement, enroll the gateways with each other, configure
+the same shared coordination database, and enable `instance.ownership: github`
+for the project on each gateway. Upgrade every gateway serving the project
+before adding requirements.
+
+The scheduler uses live heartbeats from enrolled peers that serve the
+repository and have free slots. It ranks eligible
+gateways by `projects[].priority` (lower first, unset last), then by free slots
+(more first), then by gateway ID and daemon key.
+
+If there is no eligible peer, local dispatch still requires all labels to match and a slot to be available.
+The scheduler records the first placement in the ownership ref. Run
+`aiur ticket owner <n>` to see the decision, including the requirements and
+the winning gateway's priority and free slots.
+
+An existing ownership ref or a single `gateway:<slug>` assignment label
+continues to direct the ticket. An authorised `aiur ticket assign` moves an
+owned ticket and later placement passes preserve the new owner.
+
+Clear a conflicting old `gateway:` label after a transfer so ownership reconciliation
+can project the new owner. If the assigned gateway lacks a required
+capability, the ticket stays assigned there and dispatch waits.
 
 The permission commands edit the local file only. Over `--gateway` or `--instance` they are refused: `aiur --gateway nook gateway grant …` exits 64 with `grant changes are local to the receiving gateway`.
 

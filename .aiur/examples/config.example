@@ -41,6 +41,8 @@ tracker:
 
 # Merge policy defaults; currently validated and shown in status/capabilities.
 # Set the same AIUR_LEASE_DATABASE_URL on every daemon for shared ticket leases, leader failover, and instance heartbeats.
+# For gateway placement, set gateway.capabilities: [assets:games] in ~/.aiur/machine on the machine with the assets.
+# Label a ticket requires:assets:games. Cross-gateway placement uses instance.ownership: github and shared instance heartbeats.
 instance:
   mode: local                        # local | hosted; hosted requires safe boundaries and API-key auth/fallback
   deployment_kind: operator         # operator | consumer; hosted consumers use API keys only

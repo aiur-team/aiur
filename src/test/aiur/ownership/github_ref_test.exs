@@ -249,6 +249,19 @@ defmodule Aiur.Ownership.GitHubRefTest do
     assert Stub.ref(agent, @ref) == head
   end
 
+  test "a stale placement cannot overwrite a manual transfer", %{agent: agent, opts: opts} do
+    {:ok, empty} = GitHubRef.read(@repo, "12", opts)
+    target = %{@nook | reason: "transfer"} |> Map.put(:note, "Automatic placement")
+    assert {:won, %Record{note: "Automatic placement", daemon_key: "nook", epoch: 1}} = GitHubRef.place(@repo, "12", empty, target, opts)
+    {:ok, automatic} = GitHubRef.read(@repo, "12", opts)
+    manual = @pc |> Map.put(:actor, %{kind: "human", id: "operator"}) |> Map.put(:note, "Manual assignment")
+    {:won, assigned} = GitHubRef.transfer(@repo, "12", automatic, manual, opts)
+    head = Stub.ref(agent, @ref)
+
+    assert {:lost, ^assigned} = GitHubRef.place(@repo, "12", empty, target, opts)
+    assert Stub.ref(agent, @ref) == head
+  end
+
   test "claims of an owned ticket write nothing; same gateway but another daemon_key loses", %{agent: agent, opts: opts} do
     {:won, record} = GitHubRef.claim(@repo, "12", @pc, opts)
     writes = writes(agent)

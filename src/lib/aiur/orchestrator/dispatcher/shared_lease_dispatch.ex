@@ -17,7 +17,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   alias Aiur.Orchestrator.Dispatcher.Candidates
   alias Aiur.Orchestrator.HostedModeCheck
   alias Aiur.Orchestrator.OptimisticDispatch
-  alias Aiur.Orchestrator.State
+  alias Aiur.Orchestrator.{Slots, State}
   alias Aiur.Ownership.Fence
   alias Aiur.Signal
   alias Aiur.Toolchain
@@ -61,7 +61,8 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
     end
 
     case ownership_eligibility(selected_issue, opts) do
-      :eligible ->
+      {:eligible, live} ->
+        opts = Keyword.merge(opts, placement_live_instances: live, placement_slots: Slots.available_slots(prepared_state))
         # Capacity asks first and has no side effects (Executor decision on #7639): a
         # denied ticket makes no ownership reads or writes. MPG-402's
         # GatewayDemand.admit/2 replaces this default seam when it lands.
@@ -82,15 +83,18 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
           {:declined, :ambiguous, _} ->
             Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_ambiguous, false)
 
+          {:declined, :placement, why} ->
+            Candidates.emit_dispatch_attempt_decline(state, issue, {:placement, why}, false)
+
           {:declined, :unknown, why} ->
             Logger.warning("Ownership unknown (#{inspect(why)}) for #{State.issue_context(issue)}; holding dispatch")
             Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_unknown, true)
         end
 
-      {:ineligible, _reason} ->
+      {{:ineligible, _reason}, _live} ->
         Candidates.emit_dispatch_attempt_decline(state, issue, :instance_not_owner, false)
 
-      {:unavailable, reason} ->
+      {{:unavailable, reason}, _live} ->
         Logger.warning("Instance ownership unavailable (#{reason}) for #{State.issue_context(issue)}; holding dispatch")
 
         Candidates.emit_dispatch_attempt_decline(
@@ -112,14 +116,17 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
       {:ok, live_instances} when is_list(live_instances) ->
         instance_id = Keyword.get_lazy(opts, :ownership_instance_id, &Identity.current/0)
 
-        issue
-        |> Instance.eligible?(instance_id, live_instances)
-        |> recheck_peer_owner(issue, instance_id, live_instances, opts)
+        eligibility =
+          issue
+          |> Instance.eligible?(instance_id, live_instances)
+          |> recheck_peer_owner(issue, instance_id, live_instances, opts)
+
+        {eligibility, live_instances}
 
       {:error, :store_not_configured} ->
         if not ownership_on?(opts) and Instance.ownership_configured?(),
-          do: {:unavailable, :store_not_configured},
-          else: :eligible
+          do: {{:unavailable, :store_not_configured}, []},
+          else: {:eligible, []}
 
       _ ->
         roster_unreadable(opts)
@@ -138,7 +145,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   defp recheck_peer_owner(other, _issue, _id, _live, _opts), do: other
 
   # Under durable ownership the roster is advisory: the GitHub claim decides.
-  defp roster_unreadable(opts), do: if(ownership_on?(opts), do: :eligible, else: {:unavailable, :live_roster_unknown})
+  defp roster_unreadable(opts), do: if(ownership_on?(opts), do: {:eligible, []}, else: {{:unavailable, :live_roster_unknown}, []})
 
   defp ownership_on?(opts), do: Keyword.get_lazy(opts, :ownership_enabled, &Aiur.Ownership.enabled?/0)
 

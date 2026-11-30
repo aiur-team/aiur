@@ -5,6 +5,7 @@ defmodule Mix.Tasks.Compile.NativePolicies do
 
   @policies [
     {"lib/aiur/commands/delivery_policy.rs", "command-delivery-policy"},
+    {"lib/aiur/gateway/placement_policy.rs", "gateway-placement-policy"},
     {"native/executor_health.rs", "executor-health"}
   ]
 
