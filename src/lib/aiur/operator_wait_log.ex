@@ -21,7 +21,7 @@ defmodule Aiur.OperatorWaitLog do
   use GenServer
   require Logger
 
-  alias Aiur.Metrics
+  alias Aiur.{Metrics, Project}
 
   @table :aiur_operator_wait_pending
   @metrics_filename "operator_message_wait.ndjson"
@@ -48,7 +48,7 @@ defmodule Aiur.OperatorWaitLog do
     if ets_ready?() do
       :ets.insert(
         @table,
-        {{identifier, request_id}, System.system_time(:millisecond), text_bytes}
+        {{Project.scope_key(identifier), request_id}, System.system_time(:millisecond), text_bytes}
       )
     end
 
@@ -68,10 +68,10 @@ defmodule Aiur.OperatorWaitLog do
   def record_delivered(request_id, identifier)
       when is_integer(request_id) and is_binary(identifier) do
     if ets_ready?() do
-      case :ets.take(@table, {identifier, request_id}) do
+      case :ets.take(@table, {Project.scope_key(identifier), request_id}) do
         [{_key, queued_at, bytes}] ->
           wait_ms = System.system_time(:millisecond) - queued_at
-          append_line(identifier, request_id, wait_ms, bytes)
+          append_line(identifier, request_id, wait_ms, bytes, Project.Context.current_id())
 
         [] ->
           :ok
@@ -97,7 +97,7 @@ defmodule Aiur.OperatorWaitLog do
     :ets.whereis(@table) != :undefined
   end
 
-  defp append_line(identifier, request_id, wait_ms, bytes) do
+  defp append_line(identifier, request_id, wait_ms, bytes, project_id) do
     payload = %{
       at: DateTime.utc_now() |> DateTime.to_iso8601(),
       identifier: identifier,
@@ -106,6 +106,7 @@ defmodule Aiur.OperatorWaitLog do
       text_bytes: bytes
     }
 
+    payload = if project_id, do: Map.put(payload, :project, project_id), else: payload
     path = metrics_file()
     File.mkdir_p!(Path.dirname(path))
     File.write!(path, Jason.encode!(payload) <> "\n", [:append])
