@@ -2,6 +2,7 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
   @moduledoc false
 
   alias Aiur.{AlertFeed, Config, Issue, Signal}
+  alias Aiur.Orchestrator.CiLifecycle.TerminalPR
   alias Aiur.Orchestrator.{LifecycleFence, MergedPullRequestFinder, State, TicketTransition, TrackerTasks}
   require Logger
 
@@ -13,7 +14,7 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
       state = ensure_seeded(state, opts)
 
       # #8102: a ci-wait ticket with no open PR waits for CI that never comes; recover it like a stuck draft.
-      if Map.get(result, :pending_reason) in [:draft_pull_request, :open_pr_not_yet_visible] and in_ci_wait? do
+      if in_ci_wait? and (Map.get(result, :pending_reason) == :draft_pull_request or no_pr?(result)) do
         observe(state, issue, result, target, opts)
       else
         clear(state, target, opts)
@@ -39,14 +40,14 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
 
   defp observe(state, issue, result, target, opts) do
     now_ms = Keyword.get(opts, :ci_wait_draft_now_ms, System.monotonic_time(:millisecond))
-    since = Map.get(since_map(state), target, now_ms)
-    state = put_since(state, Map.put_new(since_map(state), target, now_ms))
+    kind = if no_pr?(result), do: :missing_pr, else: :draft
+    {state, since} = observe_episode(state, target, kind, now_ms, opts)
     timeout_ms = Keyword.get(opts, :ci_wait_draft_timeout_minutes, 60) * 60_000
     recovery_alerted? = MapSet.member?(alerts(state), target)
 
     cond do
-      held?(state, issue) -> put_since(state, Map.put(since_map(state), target, now_ms))
-      live_worker?(state, issue) -> put_since(state, Map.put(since_map(state), target, now_ms))
+      held?(state, issue) -> put_since(state, Map.put(since_map(state), target, {kind, now_ms}))
+      live_worker?(state, issue) -> put_since(state, Map.put(since_map(state), target, {kind, now_ms}))
       MapSet.member?(recovered(state), target) -> state
       now_ms - since >= timeout_ms -> unless_merged(state, issue, result, target, opts, &recover/5)
       now_ms - since >= Keyword.get(opts, :ci_wait_rewake_minutes, Config.ci_wait_rewake_minutes()) * 60_000 and not recovery_alerted? -> unless_merged(state, issue, result, target, opts, &emit/5)
@@ -54,20 +55,30 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
     end
   end
 
+  defp observe_episode(state, target, kind, now_ms, opts) do
+    case Map.get(since_map(state), target) do
+      {^kind, since} ->
+        {state, since}
+
+      previous ->
+        state = if previous, do: clear(state, target, opts), else: state
+        {put_since(state, Map.put(since_map(state), target, {kind, now_ms})), now_ms}
+    end
+  end
+
   # #8255: a ci-wait ticket whose PR already merged needs a person to verify and close it, not "No open PR".
   # The lookup is network I/O, so it runs in a tracker task, once per stall episode.
   defp unless_merged(state, issue, result, target, opts, action) do
     case no_pr?(result) && Map.fetch(merged(state), target) do
-      {:ok, number} when is_integer(number) ->
-        hand_off_merged(state, issue, target, number, opts)
+      {:ok, terminal} when is_tuple(terminal) ->
+        hand_off_terminal(state, issue, target, terminal, opts)
 
       :error ->
         now_ms = Keyword.get(opts, :ci_wait_draft_now_ms, System.monotonic_time(:millisecond))
 
-        if retry_after(state, target) > now_ms do
-          state
-        else
-          look_up_merged(state, issue, result, target, opts, action, now_ms)
+        case retry_after(state, target) do
+          retry_at when is_integer(retry_at) and retry_at > now_ms -> state
+          _ready -> look_up_merged(state, issue, result, target, opts, action, now_ms)
         end
 
       _open_draft_or_none ->
@@ -81,19 +92,38 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
     if TrackerTasks.running?(state, key) do
       state
     else
-      fetch = fn -> MergedPullRequestFinder.find(issue.identifier, issue.pr_head_ref || issue.branch_name, opts) end
+      fetch = fn -> find_terminal_destination(issue, opts) end
       TrackerTasks.run(state, key, fetch, &apply_merged(&1, &2, issue, result, target, opts, action, now_ms))
     end
   end
 
+  defp find_terminal_destination(issue, opts) do
+    case MergedPullRequestFinder.find_terminal(issue.identifier, issue.pr_head_ref || issue.branch_name, opts) do
+      {:ok, %{"number" => number} = pull} when is_integer(number) ->
+        cause = terminal_cause(pull)
+        {:ok, {number, cause, TerminalPR.workpad_destination(issue, cause, opts)}}
+
+      other ->
+        other
+    end
+  end
+
+  defp terminal_cause(%{"merged_at" => nil}), do: "closed"
+  defp terminal_cause(%{"pull_request" => %{"merged_at" => nil}}), do: "closed"
+  defp terminal_cause(_pull), do: "merged"
+
   defp apply_merged(state, found, issue, result, target, opts, action, now_ms) do
     # The episode ended while the lookup ran.
-    if not Map.has_key?(since_map(state), target) or MapSet.member?(recovered(state), target) do
+    if not Map.has_key?(since_map(state), target) or MapSet.member?(recovered(state), target) or held?(state, issue) or live_worker?(state, issue) do
       state
     else
       case found do
-        {:ok, %{"number" => number}} when is_integer(number) ->
-          state |> clear_merged_failure(target) |> put_merged(target, number) |> hand_off_merged(issue, target, number, opts)
+        {:ok, found} when is_tuple(found) ->
+          state |> clear_merged_failure(target) |> put_merged(target, found) |> hand_off_terminal(issue, target, found, opts)
+
+        {:ok, :open} ->
+          cleared = clear_merged_failure(state, target)
+          put_merge_failure(cleared, target, %{retry_at_ms: now_ms + 60_000})
 
         {:ok, nil} ->
           state |> clear_merged_failure(target) |> put_merged(target, :none) |> action.(issue, result, target, opts)
@@ -111,22 +141,25 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
     if failures >= 3, do: action.(state, issue, result, target, opts), else: state
   end
 
-  defp hand_off_merged(state, issue, target, number, opts) do
+  defp hand_off_terminal(state, issue, target, {number, cause, destination}, opts) do
     issue_id = issue.id || issue.identifier
     comment = Keyword.get(opts, :draft_stall_comment, fn id, body -> TicketTransition.write_comment(id, body, writer: :ci_lifecycle, tracker: Keyword.get(opts, :tracker, Aiur.Tracker)) end)
-    transition = Keyword.get(opts, :merged_pr_transition, fn current, ticket -> transition_to(current, ticket, "human-review", opts) end)
+    key = if destination == "rework", do: :draft_stall_transition, else: :merged_pr_transition
+    transition = Keyword.get(opts, key, fn current, ticket -> transition_to(current, ticket, destination, opts) end)
+    message = TerminalPR.open_ticket_message(cause, number, destination)
 
-    with :ok <- if(MapSet.member?(commented(state), target), do: :ok, else: comment.(issue_id, "PR ##{number} merged; verify and close")),
+    with :ok <- if(MapSet.member?(commented(state), target), do: :ok, else: comment.(issue_id, message)),
          state = put_commented(state, MapSet.put(commented(state), target)),
          {:ok, state} <- transition.(state, issue) do
+      TerminalPR.alert(issue, message, opts)
       put_recovered(state, MapSet.put(recovered(state), target))
     else
       {:error, reason, kept} ->
-        Logger.warning("Merged-PR CI-wait handoff failed: ticket=#{target} pr=##{number} reason=#{inspect(reason)}")
+        Logger.warning("Terminal PR CI-wait handoff failed: ticket=#{target} pr=##{number} reason=#{inspect(reason)}")
         kept
 
       other ->
-        Logger.warning("Merged-PR CI-wait handoff failed: ticket=#{target} pr=##{number} result=#{inspect(other)}")
+        Logger.warning("Terminal PR CI-wait handoff failed: ticket=#{target} pr=##{number} result=#{inspect(other)}")
         state
     end
   end
@@ -229,9 +262,10 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
     end
   end
 
-  defp no_pr?(result), do: Map.get(result, :pending_reason) == :open_pr_not_yet_visible
+  defp no_pr?(result), do: Map.get(result, :pending_reason) in [:open_pr_not_yet_visible, :open_pr_no_longer_visible]
 
   defp clear(state, target, opts) do
+    state = TrackerTasks.cancel(state, {:ci_wait_merged_pr, target})
     state = put_since(state, Map.delete(since_map(state), target))
     state = put_recovered(state, MapSet.delete(recovered(state), target))
     state = put_commented(state, MapSet.delete(commented(state), target))
@@ -300,7 +334,7 @@ defmodule Aiur.Orchestrator.CiWaitDraftStall do
   defp merged(state), do: Map.get(state.ci_lifecycle, :ci_wait_draft_merged, %{})
   defp put_merged(state, target, found), do: %{state | ci_lifecycle: Map.put(state.ci_lifecycle, :ci_wait_draft_merged, Map.put(merged(state), target, found))}
   defp merge_failures(state), do: Map.get(state.ci_lifecycle, :ci_wait_draft_merged_failures, %{})
-  defp retry_after(state, target), do: get_in(merge_failures(state), [target, :retry_at_ms]) || 0
+  defp retry_after(state, target), do: get_in(merge_failures(state), [target, :retry_at_ms])
 
   defp next_merge_retry(state, target, opts) do
     failures = (get_in(merge_failures(state), [target, :failures]) || 0) + 1
