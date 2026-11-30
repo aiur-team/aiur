@@ -93,6 +93,7 @@ defmodule Aiur.ControlCall.GateParityTest do
     {:handoff, :agents, [0], ~w(agents)},
     {:session, :rpc, [1], ~w(executor-session)},
     {:usage, :rpc, [2], ~w(usage)},
+    {:usage, :refresh_codex, [0], ~w(usage)},
     {:capacity, :rpc, [1], ~w(capacity)},
     {:usage, :legacy_accounts, [2], ~w(accounts)},
     {:ticket_usage, :rpc, [2], ~w(ticket-usage)},

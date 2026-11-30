@@ -6,17 +6,13 @@ defmodule Aiur.ProviderMeterRefresh do
   daemon that has not run anything yet has nothing to show, and a fleet that
   has gone quiet shows values that silently stop moving.
 
-  Three rules, all deliberate:
-
-  - **Only while watched.** Polling exists to keep a surface current, so it runs
-    only while a surface is actually in focus, plus a grace period after the
-    last watcher looks away. An abandoned tab stops costing requests; a glance
-    elsewhere does not cost a stale meter on return. A surface gaining focus is
-    observed immediately rather than waiting out the interval.
+  - **Focused surfaces watch every meter.** A surface gaining focus triggers
+    an observation immediately. Polling continues for a short grace period
+    after the last watcher leaves.
   - **Headroom dispatch is a watcher.** `agent.account_selection: headroom`
     ranks accounts by these readings at every claim, so the policy keeps
-    polling with no surface open (#4127). With no agents running it polls
-    Claude only.
+    polling with no surface open (#4127). An idle fleet polls Claude and checks
+    whether Codex needs a recovery probe.
   - **A running fleet is a watcher of Claude.** Agents spend the Claude
     allowance whether or not a surface is open, and no agent event carries a
     consumed fraction, so under any selection mode the Claude reading is
@@ -24,10 +20,9 @@ defmodule Aiur.ProviderMeterRefresh do
     sessions write.
   - **One baseline shortly after boot**, so the first surface to open shows real
     values rather than "not observed".
-  - **Codex only while agents run.** Observing Codex means opening an app-server
-    session, and a fleet consuming nothing cannot have moved its own usage.
-    Claude is a cached HTTPS read of the account usage endpoint, so it refreshes
-    whenever anyone is looking.
+  - **Codex recovery also runs with zero agents.** Usage can reset outside
+    Aiur. The regular tick re-probes a missing, stale, exhausted, or reset
+    rate-limit reading even if no session or dashboard is open.
 
   The observer and clock are injected. This module owns cadence and gating only.
   """
@@ -35,9 +30,8 @@ defmodule Aiur.ProviderMeterRefresh do
   use GenServer
 
   alias Aiur.Capacity.SampleLog
-  alias Aiur.Config
-  alias Aiur.Config.UsageCadence
-  alias Aiur.ProviderMeterProbe
+  alias Aiur.{CodingAgent, Config, ProviderMeterProbe, ProviderMeterProjection}
+  alias Aiur.Config.{AgentSettings, UsageCadence}
 
   # Matches polling.usage_interval_seconds's measured 300s default: the
   # provider usage endpoint allows roughly one request per two minutes.
@@ -65,6 +59,10 @@ defmodule Aiur.ProviderMeterRefresh do
   @spec refresh_now(GenServer.server()) :: :ok
   def refresh_now(server \\ __MODULE__), do: GenServer.cast(server, :observe)
 
+  @doc "Request a Codex probe now. An in-flight Codex probe satisfies the request."
+  @spec refresh_codex(GenServer.server()) :: :ok | {:error, :disabled}
+  def refresh_codex(server \\ __MODULE__), do: GenServer.call(server, :refresh_codex)
+
   @doc """
   Register the calling process as a watcher with the dashboard in focus.
 
@@ -91,6 +89,7 @@ defmodule Aiur.ProviderMeterRefresh do
       sampler: Keyword.get_lazy(opts, :sampler, &default_sampler/0),
       agents_running?: Keyword.get(opts, :agents_running_fun, &agents_running?/0),
       headroom?: Keyword.get(opts, :headroom_fun, &headroom_selection?/0),
+      codex_view: Keyword.get(opts, :codex_view_fun, &codex_view/0),
       interval_fun: Keyword.get(opts, :interval_fun, &configured_interval_ms/0),
       now_fun: Keyword.get(opts, :now_fun, &System.monotonic_time/0),
       grace_ms: Keyword.get(opts, :grace_ms, @default_grace_ms),
@@ -99,7 +98,9 @@ defmodule Aiur.ProviderMeterRefresh do
       watchers: %{},
       last_watched_at: nil,
       baseline_done?: false,
-      probe_ref: nil
+      probe_ref: nil,
+      probe_target: nil,
+      pending_codex?: false
     }
 
     baseline_delay = Keyword.get(opts, :baseline_delay_ms, @default_baseline_delay_ms)
@@ -126,13 +127,7 @@ defmodule Aiur.ProviderMeterRefresh do
   end
 
   def handle_info(:refresh, state) do
-    state =
-      cond do
-        watched?(state) -> observe(state, refresh_target(state))
-        state.headroom?.() -> observe(state, headroom_target(state))
-        state.agents_running?.() -> observe(state, :claude)
-        true -> state
-      end
+    state = observe(state, refresh_target(state))
 
     # One capacity sample per probe interval, observed or not, so a gap reads as unknown.
     state.sampler.()
@@ -142,7 +137,8 @@ defmodule Aiur.ProviderMeterRefresh do
   end
 
   def handle_info({:DOWN, ref, :process, _pid, _reason}, %{probe_ref: ref} = state) do
-    {:noreply, %{state | probe_ref: nil}}
+    target = if state.pending_codex?, do: :codex
+    {:noreply, observe(%{state | probe_ref: nil, probe_target: nil, pending_codex?: false}, target)}
   end
 
   # A watcher that closed its tab or crashed stops being one, without needing a
@@ -152,6 +148,15 @@ defmodule Aiur.ProviderMeterRefresh do
   end
 
   def handle_info(_message, state), do: {:noreply, state}
+
+  @impl true
+  def handle_call(:refresh_codex, _from, state) do
+    if is_nil(state.codex_view.()) do
+      {:reply, {:error, :disabled}, state}
+    else
+      {:reply, :ok, request_codex(state)}
+    end
+  end
 
   @impl true
   def handle_cast(:observe, state) do
@@ -168,7 +173,7 @@ defmodule Aiur.ProviderMeterRefresh do
 
     # Someone just looked: answer immediately rather than making them wait out
     # the interval for a number that is already stale.
-    {:noreply, observe(state, refresh_target(state))}
+    {:noreply, observe(state)}
   end
 
   def handle_cast({:watching_stopped, pid}, state), do: {:noreply, drop_watcher(state, pid)}
@@ -198,13 +203,44 @@ defmodule Aiur.ProviderMeterRefresh do
     elapsed_ms < state.grace_ms
   end
 
-  # Both providers refresh on every tick now that ticks only happen while
-  # someone is watching. Codex costs more than Claude — it opens a short
-  # app-server session rather than making an HTTP call — but an operator looking
-  # at a meter wants both numbers, and the watch gate already bounds how often
-  # that cost is paid. `agents_running?` is retained: it is still the honest
-  # answer to "is this fleet consuming anything", and callers inject it.
-  defp refresh_target(_state), do: :all
+  defp refresh_target(state) do
+    if watched?(state), do: :all, else: unwatched_target(state)
+  end
+
+  defp unwatched_target(state) do
+    running? = state.agents_running?.()
+    headroom? = state.headroom?.()
+
+    if headroom? and running?, do: :all, else: usage_targets(running? or headroom?, codex_due?(state.codex_view.()))
+  end
+
+  defp usage_targets(true, true), do: [:claude, :codex]
+  defp usage_targets(true, false), do: :claude
+  defp usage_targets(false, true), do: :codex
+  defp usage_targets(false, false), do: nil
+
+  defp codex_due?(%{freshness: freshness}) when freshness in [:unknown, :stale], do: true
+
+  defp codex_due?(%{windows: windows}) do
+    now = DateTime.utc_now()
+    Enum.any?(windows, fn {_id, window} -> rate_window_due?(window, now) end)
+  end
+
+  defp codex_due?(nil), do: false
+
+  defp rate_window_due?(%{kind: :rate_limit, used_percent: used}, _now) when is_number(used) and used >= 100, do: true
+  defp rate_window_due?(%{kind: :rate_limit, resets_at: %DateTime{} = reset}, now), do: DateTime.compare(reset, now) != :gt
+  defp rate_window_due?(_window, _now), do: false
+
+  defp codex_view do
+    with {:ok, settings} <- Config.settings(),
+         backends = settings |> AgentSettings.agent_backend_configs() |> CodingAgent.dispatchable_backends(),
+         true <- "codex" in backends do
+      ProviderMeterProjection.provider_view(:codex)
+    else
+      _unconfigured -> nil
+    end
+  end
 
   # The test VM's supervised refresher must not probe: a Codex probe runs the
   # active workflow's `codex.command`, which there is whichever test's fake
@@ -220,20 +256,21 @@ defmodule Aiur.ProviderMeterRefresh do
       else: fn -> Task.Supervisor.start_child(Aiur.TaskSupervisor, &SampleLog.record/0) end
   end
 
-  # Dispatch reads the meter with nobody looking. Codex is observed by opening
-  # an app-server session, so an idle fleet pays only for the Claude read.
-  defp headroom_target(state), do: if(state.agents_running?.(), do: :all, else: :claude)
+  defp request_codex(%{probe_target: target} = state) when target in [:all, :codex, [:claude, :codex]], do: state
+  defp request_codex(%{probe_ref: ref} = state) when is_reference(ref), do: %{state | pending_codex?: true}
+  defp request_codex(state), do: observe(state, :codex)
 
   # An observer failure must never take the scheduler down: a provider being
   # unreachable is an expected condition, and the retained observation keeps
   # displaying with its true age.
   defp observe(state, target \\ :all)
 
+  defp observe(state, nil), do: state
   defp observe(%{probe_ref: ref} = state, _target) when is_reference(ref), do: state
 
   defp observe(state, target) do
     case Task.Supervisor.start_child(Aiur.TaskSupervisor, fn -> safe_observe(state.observer, target) end) do
-      {:ok, pid} -> %{state | probe_ref: Process.monitor(pid)}
+      {:ok, pid} -> %{state | probe_ref: Process.monitor(pid), probe_target: target}
       {:error, _reason} -> state
     end
   end

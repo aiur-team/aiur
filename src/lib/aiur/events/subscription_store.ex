@@ -3,7 +3,7 @@ defmodule Aiur.Events.SubscriptionStore do
   Per-issue GenServer that owns the persistent subscription state for one
   Aiur ticket.
 
-  Persists to `<runtime-state>/subscriptions/<repo>.<id>.subscriptions.json`
+  Persists to a per-project file under the subscription state directory
   via the atomic-rename helper in `Aiur.JsonStore`. On `init/1` it reads the
   file and re-registers every binding with `Aiur.Events.Exchange` so a BEAM
   restart doesn't drop subscriptions silently.
@@ -33,8 +33,8 @@ defmodule Aiur.Events.SubscriptionStore do
   ## Registry lookup
 
   Registered as `{:via, Registry, {Aiur.Events.SubscriptionStoreRegistry,
-  identifier}}`. The supervisor is a DynamicSupervisor — `attach/1` is
-  idempotent and starts a writer on first call. The Registry value mirrors
+  key}}`, where the key includes the project id when available. The
+  DynamicSupervisor makes `attach/1` idempotent. The Registry value mirrors
   the durable `open_attentions` count so orchestrator snapshots can read it
   directly from Registry's ETS table without calling this GenServer.
 
@@ -50,6 +50,7 @@ defmodule Aiur.Events.SubscriptionStore do
 
   require Logger
 
+  alias Aiur.Events
   alias Aiur.Events.{AgentSubscriptionPolicy, Exchange, IdGenerator}
   alias Aiur.Events.SubscriptionStore.{Persistence, Processing}
 
@@ -77,7 +78,7 @@ defmodule Aiur.Events.SubscriptionStore do
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
     identifier = Keyword.fetch!(opts, :identifier)
-    GenServer.start_link(__MODULE__, opts, name: via(identifier))
+    GenServer.start_link(__MODULE__, Events.carry_project(opts), name: via(identifier))
   end
 
   @doc """
@@ -86,7 +87,7 @@ defmodule Aiur.Events.SubscriptionStore do
   """
   @spec attach(String.t()) :: :ok
   def attach(identifier) when is_binary(identifier) do
-    case DynamicSupervisor.start_child(Aiur.Events.subscription_store_supervisor(), {__MODULE__, identifier: identifier}) do
+    case DynamicSupervisor.start_child(Events.subscription_store_supervisor(), {__MODULE__, identifier: identifier}) do
       {:ok, _pid} ->
         :ok
 
@@ -112,18 +113,19 @@ defmodule Aiur.Events.SubscriptionStore do
   end
 
   defp registry_lookup(identifier) do
+    key = Events.subscription_store_key(identifier)
     registry_lookup_fn = :persistent_term.get({__MODULE__, :registry_lookup_fn}, nil)
 
     case registry_lookup_fn do
-      fun when is_function(fun, 2) -> fun.(@registry, identifier)
-      nil -> Registry.lookup(@registry, identifier)
+      fun when is_function(fun, 2) -> fun.(@registry, key)
+      nil -> Registry.lookup(@registry, key)
     end
   rescue
     ArgumentError -> []
   end
 
   @doc false
-  @spec set_registry_lookup_fn((atom(), String.t() -> [{pid(), term()}]) | nil) :: :ok
+  @spec set_registry_lookup_fn((atom(), term() -> [{pid(), term()}]) | nil) :: :ok
   def set_registry_lookup_fn(fun) when is_function(fun, 2) or is_nil(fun) do
     :persistent_term.put({__MODULE__, :registry_lookup_fn}, fun)
   end
@@ -210,7 +212,7 @@ defmodule Aiur.Events.SubscriptionStore do
   @doc "Bindings mirrored in Registry ETS; safe while the store waits on the Orchestrator."
   @spec subscriptions(String.t()) :: [subscription()]
   def subscriptions(identifier) when is_binary(identifier) do
-    case Registry.lookup(@registry, {identifier, :subscriptions}) do
+    case Registry.lookup(@registry, Events.subscription_store_key({identifier, :subscriptions})) do
       [{pid, subscriptions}] -> if Process.alive?(pid), do: subscriptions, else: []
       [] -> []
     end
@@ -255,6 +257,7 @@ defmodule Aiur.Events.SubscriptionStore do
 
   @impl true
   def init(opts) do
+    :ok = Events.adopt_project(opts)
     identifier = Keyword.fetch!(opts, :identifier)
     path = path_for(identifier)
 
@@ -274,7 +277,7 @@ defmodule Aiur.Events.SubscriptionStore do
     state = Persistence.prune_unsafe_manual_subscriptions(state)
     state = Persistence.register_existing_bindings(state)
     :ok = publish_open_attention_count(state)
-    {:ok, _} = Registry.register(@registry, {identifier, :subscriptions}, state.subscribed_to)
+    {:ok, _} = Registry.register(@registry, Events.subscription_store_key({identifier, :subscriptions}), state.subscribed_to)
 
     {:ok, state}
   end
@@ -386,7 +389,7 @@ defmodule Aiur.Events.SubscriptionStore do
     :ok
   end
 
-  defp via(identifier), do: {:via, Registry, {@registry, identifier}}
+  defp via(identifier), do: {:via, Registry, {@registry, Events.subscription_store_key(identifier)}}
 
   @doc """
   Absolute path of the subscription file for `identifier`.
@@ -399,7 +402,7 @@ defmodule Aiur.Events.SubscriptionStore do
   defdelegate path_for(identifier), to: Persistence
 
   defp publish_open_attention_count(state) do
-    _ = Registry.update_value(@registry, state.identifier, fn _current -> length(state.open_attentions) end)
+    _ = Registry.update_value(@registry, Events.subscription_store_key(state.identifier), fn _current -> length(state.open_attentions) end)
     :ok
   end
 
