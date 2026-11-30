@@ -169,7 +169,13 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     {"ticket.*.restack.conflict", "orchestration"},
     # aiur/workflow_engine/host.ex
     {"ticket.*.workflow.stage.entered", "workflow-engine"},
-    {"ticket.*.workflow.stage.exited", "workflow-engine"}
+    {"ticket.*.workflow.stage.exited", "workflow-engine"},
+    {"ticket.*.workflow.wait.started", "workflow-engine"},
+    {"ticket.*.workflow.wait.ended", "workflow-engine"},
+    {"ticket.*.workflow.review.round", "workflow-engine"},
+    {"ticket.*.workflow.deploy", "workflow-engine"},
+    {"ticket.*.workflow.verify", "workflow-engine"},
+    {"ticket.*.workflow.artifacts.captured", "workflow-engine"}
   ]
 
   @logged [

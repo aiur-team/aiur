@@ -7,6 +7,8 @@ defmodule Aiur.Application.ProjectChildren do
   Unmigrated per-project modules stay machine-level and serve the daemon config.
   """
 
+  alias Aiur.Application.WorkflowRequest
+
   @doc "Modules a projects-mode machine list drops: they poll or dispatch for one repository."
   @spec pollers() :: [module()]
   def pollers, do: [Aiur.WorkflowEngine, Aiur.GitHub.Listeners, Aiur.OverlapReviewer, Aiur.OverlapReviewer.Live, Aiur.Orchestrator, Aiur.AgentTriggers | List.wrap(Aiur.BuildQueue.child(true))]
@@ -33,7 +35,7 @@ defmodule Aiur.Application.ProjectChildren do
       Aiur.RepoBase,
       Aiur.Conversation.HeadTable,
       Aiur.Events.project_children(),
-      Aiur.WorkflowEngine,
+      {Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2},
       Aiur.GitHub.OpenIssueSnapshot,
       Aiur.BuildOrder.Features,
       Aiur.Orchestrator.OptimisticLedger,

@@ -2,6 +2,7 @@ import {Invalid} from "./definition.mts";
 import {change, start} from "./engine.mts";
 import type {Instance, Operation, Ticket, Answer} from "./engine.mts";
 import {definition, files, key, missing, read, ticketId, Unavailable, write} from "./store.mts";
+import {interpretation, requestRef, timing} from "./timing.mts";
 
 export type Settings = {root: string | null; definitions: string; interval: number | null};
 export type Host = (op: string, args: Record<string, unknown>) => Promise<unknown>;
@@ -17,14 +18,15 @@ function publicInstance({events: _events, attempts, ...instance}: Instance) {
 
 function operation(params: unknown): Operation {
   if (!params || typeof params !== "object") throw new Invalid("expected claim or complete for an attempt");
-  const {op, attempt, token, output = null} = params as Record<string, unknown>;
+  const {op, attempt, token, output = null, artifacts} = params as Record<string, unknown>;
   if ((op !== "claim" && op !== "complete") || typeof attempt !== "string" || Buffer.byteLength(attempt) !== 36) {
     throw new Invalid("expected claim or complete for an attempt");
   }
   if (op === "claim" && token == null) return {op, attempt};
   if (typeof token !== "string" || Buffer.byteLength(token) !== 36) throw new Invalid("invalid stage lease token");
   if (Buffer.byteLength(JSON.stringify(output)) > 64_000) throw new Invalid("stage output exceeds 64 KB");
-  return op === "claim" ? {op, attempt, token} : {op, attempt, token, output};
+  if (artifacts !== undefined && Buffer.byteLength(JSON.stringify(artifacts)) > 64_000) throw new Invalid("stage artifacts exceed 64 KB");
+  return op === "claim" ? {op, attempt, token} : {op, attempt, token, output, artifacts};
 }
 
 function errorName(error: unknown) {
@@ -68,11 +70,26 @@ export class WorkflowService {
           return publicInstance(existing);
         }
         const instance = start(ticket, await definition(definitions, request.type, parse), new Date().toISOString());
+        if (request.request_ref !== undefined) {
+          const ref = requestRef(request.request_ref);
+          const at = await this.host("request_time", ref) as string | null;
+          if (!at) throw new Invalid("request_ref must identify a conversation entry written by an operator");
+          instance.request_ref = ref;
+          instance.request_at = at;
+        }
+        if (request.interpretation !== undefined) instance.interpretation = interpretation(request.interpretation);
         this.active.add(instanceKey);
         await write(root, instanceKey, instance);
         return publicInstance(instance);
       }
       case "show": return publicInstance(await read(root, instanceKey));
+      case "timing": return timing(await read(root, instanceKey), new Date().toISOString());
+      case "interpretation": {
+        const instance = await read(root, instanceKey);
+        instance.interpretation = interpretation(request.interpretation);
+        await write(root, instanceKey, instance);
+        return publicInstance(instance);
+      }
       case "work": {
         const op = operation(request.params);
         const instance = change(await read(root, instanceKey), op, new Date().toISOString());
@@ -133,7 +150,7 @@ export class WorkflowService {
 
     if (instance.events.length > 0) {
       for (const event of instance.events) {
-        if (event.status === "superseded") {
+        if (event.kind === "exited" && event.status === "superseded") {
           const id = instance.attempts.find(item => item.id === event.attempt)?.command_id;
           if (id) await this.host("retire", {id});
         }
