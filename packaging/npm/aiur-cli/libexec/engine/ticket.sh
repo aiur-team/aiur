@@ -64,12 +64,12 @@ cmd_ticket_intake() {
     return 64
   fi
   if [ "$path" = - ]; then
-    payload="$(head -c 75001)" || return 64
+    payload="$(LC_ALL=C head -c 45001)" || return 64
   else
-    payload="$(head -c 75001 -- "$path")" || return 64
+    payload="$(LC_ALL=C head -c 45001 -- "$path")" || return 64
   fi
-  if [ "${#payload}" -gt 75000 ]; then
-    printf '%s\n' 'aiur: ticket request exceeds 75000 bytes' >&2
+  if [ "$(printf '%s' "$payload" | wc -c)" -gt 45000 ]; then
+    printf '%s\n' 'aiur: ticket request exceeds 45000 bytes' >&2
     return 64
   fi
   AIUR_CONTROL_COMMAND="ticket $operation" run_control_rpc "Aiur.ControlCLI.TicketIntake.rpc(\"$operation\", Base.decode64!(\"$(encode_control_value "$payload")\"))"
