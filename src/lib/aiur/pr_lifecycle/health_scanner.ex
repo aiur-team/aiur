@@ -35,7 +35,7 @@ defmodule Aiur.PRLifecycle.HealthScanner do
   alias Aiur.GitHub.Access
   alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.GitHub.Config, as: GitHubConfig
-  alias Aiur.{Instance, Issue, Ownership, Signal, Tracker}
+  alias Aiur.{Instance, Issue, Signal, Tracker}
 
   @default_interval_ms 30 * 60 * 1_000
   @default_stale_hours 24
@@ -163,7 +163,7 @@ defmodule Aiur.PRLifecycle.HealthScanner do
 
     case Aiur.TicketBranch.ticket_id(ref) do
       nil when is_binary(ref) and ref != "" ->
-        Ownership.enabled?() and Instance.skip?(%Issue{identifier: to_string(pr_number(pr)), pr_head_ref: ref}, nil, :pr_health)
+        Instance.durable_ownership?() and Instance.skip?(%Issue{identifier: to_string(pr_number(pr)), pr_head_ref: ref}, nil, :pr_health)
 
       nil ->
         false

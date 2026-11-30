@@ -9,7 +9,7 @@ defmodule Aiur.Instance.SweepFilter do
   def own(snapshot) when is_map(snapshot) do
     case Instance.rules_result() do
       {:ok, %Aiur.Config.Schema.Instance.Ignore{tickets: [], labels: [], label_prefixes: []} = rules} ->
-        if Aiur.Ownership.enabled?(), do: own(snapshot, rules), else: snapshot
+        if Instance.durable_ownership?(), do: own(snapshot, rules), else: snapshot
 
       {:ok, rules} ->
         own(snapshot, rules)
