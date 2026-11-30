@@ -45,6 +45,7 @@
     "Aiur.GitHub.FailureEvidence",
     "Aiur.GitHub.HoldPressure",
     "Aiur.GitHub.HumanReviewGate",
+    "Aiur.GitHub.IssueCreation",
     "Aiur.GitHub.IssueDependencies",
     "Aiur.GitHub.IssueRelationships",
     "Aiur.GitHub.IssueState",
