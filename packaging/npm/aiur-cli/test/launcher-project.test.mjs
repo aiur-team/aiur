@@ -73,3 +73,42 @@ test("remote set sends project and no caller_cwd", () => {
     expect(expression).not.toContain("caller_cwd");
   });
 });
+
+test("ticket commands carry an explicit project through the launcher", () => {
+  withServer((server, setup) => {
+    for (const [command, args] of [
+      ["take", ["take", "12", "--project=o/b"]],
+      ["release", ["release", "--project", "o/b", "12"]],
+      ["pause", ["pause", "12", "--project", "o/b"]],
+      ["resume", ["--project", "o/b", "resume", "12"]],
+      ["park", ["park", "12", "--project", "o/b"]],
+      ["redispatch", ["redispatch", "12", "--project", "o/b", "--backend", "codex"]],
+      ["todo", ["--todo", "12", "--project", "o/b", "--only"]],
+      ["message", ["--project", "o/b", "message", "12", "--message-id", "note-1", "--project", "keep/this"]],
+      ["message_status", ["message", "--project", "o/b", "--status", "4"]],
+      ["ticket_owner", ["ticket", "owner", "12", "--project", "o/b"]],
+      ["ticket_assign", ["ticket", "assign", "12", "--to", "nook", "--reason", "--project=keep/this", "--project", "o/b"]],
+    ]) {
+      const result = runRemoteEngine(setup, ["--instance", "t", ...args]);
+      expect(result.status, `${args.join(" ")}: ${result.stderr}`).toBe(0);
+      const expression = server.requests().at(-1).body.expression;
+      expect(expression).toStartWith(`Aiur.AgentControlCLI.${command}(`);
+      expect(expression).toContain(`project: Base.decode64!("${b64("o/b")}")`);
+      if (command === "message") expect(expression).toContain(`Base.decode64!("${b64("--project keep/this")}")`);
+      if (command === "ticket_assign") expect(expression).toContain(`reason: Base.decode64!("${b64("--project=keep/this")}")`);
+    }
+  });
+}, 30_000);
+
+test("whole-project pause and bare pause retain their RPCs", () => {
+  withServer((server, setup) => {
+    expect(runRemoteEngine(setup, ["--instance", "t", "pause", "--project", "O/B"]).status).toBe(0);
+    expect(server.requests().at(-1).body.expression).toBe('Aiur.AgentControlCLI.pause_project("o/b")');
+    expect(runRemoteEngine(setup, ["--instance", "t", "--project", "o/b", "resume"]).status).toBe(0);
+    expect(server.requests().at(-1).body.expression).toBe('Aiur.AgentControlCLI.resume_project("o/b")');
+    expect(runRemoteEngine(setup, ["--instance", "t", "pause"]).status).toBe(0);
+    expect(server.requests().at(-1).body.expression).toBe("Aiur.AgentControlCLI.pause_global()");
+    expect(runRemoteEngine(setup, ["--instance", "t", "pause", "--project", "o/b", "--all"]).status).toBe(64);
+    expect(server.requests()).toHaveLength(3);
+  });
+});

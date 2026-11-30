@@ -369,7 +369,8 @@ aiur_engine_main executor-fast-forward 2832 --as agent-a|,
     state = tmp_state()
 
     {paused, _} = run_engine_real(["pause", "44,45"], [{"AIUR_RELEASE_DIR", rel}, {"AIUR_BG_STATE_DIR", state}])
-    assert paused =~ ~s|Aiur.AgentControlCLI.pause(["44", "45"])|
+    assert [_, encoded] = Regex.run(~r/Aiur\.ControlCall\.Project\.run_local\(Base\.decode64!\("([^"]+)"\)\)/, paused)
+    assert Base.decode64!(encoded) =~ ~s|Aiur.AgentControlCLI.pause(["44", "45"]|
 
     {resumed, _} = run_engine_real(["resume", "--all"], [{"AIUR_RELEASE_DIR", rel}, {"AIUR_BG_STATE_DIR", state}])
     assert resumed =~ "Aiur.AgentControlCLI.resume(:all)"

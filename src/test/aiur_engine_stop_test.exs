@@ -320,7 +320,7 @@ defmodule AiurEngineStopTest do
       )
 
     encoded = Base.encode64("ship it")
-    assert out =~ ~s|Aiur.AgentControlCLI.message("44", Base.decode64!("#{encoded}"))|
+    assert unwrapped_project_expression(out) =~ ~s|Aiur.AgentControlCLI.message("44", Base.decode64!("#{encoded}")|
   end
 
   test "message base64-transports hostile text so it cannot break the RPC expression" do
@@ -335,10 +335,15 @@ defmodule AiurEngineStopTest do
         [{"AIUR_RELEASE_DIR", rel}, {"AIUR_BG_STATE_DIR", tmp_state()}]
       )
 
-    assert out =~ ~s|Aiur.AgentControlCLI.message("44", Base.decode64!("#{Base.encode64(hostile)}"))|
+    assert unwrapped_project_expression(out) =~ ~s|Aiur.AgentControlCLI.message("44", Base.decode64!("#{Base.encode64(hostile)}")|
     # The raw text never reaches the expression un-encoded.
     refute out =~ ~s|say "hi"|
     refute out =~ "System.halt"
+  end
+
+  defp unwrapped_project_expression(out) do
+    [_, encoded] = Regex.run(~r/Aiur\.ControlCall\.Project\.run_local\(Base\.decode64!\("([^"]+)"\)\)/, out)
+    Base.decode64!(encoded)
   end
 
   test "message without text exits 64 with guidance" do

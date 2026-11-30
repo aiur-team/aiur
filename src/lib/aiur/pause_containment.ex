@@ -15,8 +15,10 @@ defmodule Aiur.PauseContainment do
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
-    GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
+    GenServer.start_link(__MODULE__, opts, name: Keyword.get_lazy(opts, :name, &server/0))
   end
+
+  defp server, do: Aiur.Project.whereis(__MODULE__)
 
   @spec register(String.t(), pos_integer(), pos_integer()) :: {:ok, handle()} | :ignored
   def register(identifier, root_pid, process_group_id) do
@@ -27,7 +29,7 @@ defmodule Aiur.PauseContainment do
   def register(identifier, root_pid, process_group_id, opts)
       when is_binary(identifier) and is_integer(root_pid) and root_pid > 0 and
              is_integer(process_group_id) and process_group_id > 0 and is_list(opts) do
-    register(__MODULE__, identifier, root_pid, process_group_id, opts)
+    register(server(), identifier, root_pid, process_group_id, opts)
   end
 
   def register(server, identifier, root_pid, process_group_id)
@@ -48,14 +50,14 @@ defmodule Aiur.PauseContainment do
   def register(_server, _identifier, _root_pid, _process_group_id, _opts), do: :ignored
 
   @spec arm(String.t()) :: {:ok, handle()} | :not_registered
-  def arm(identifier) when is_binary(identifier), do: arm(__MODULE__, identifier)
+  def arm(identifier) when is_binary(identifier), do: arm(server(), identifier)
 
   @spec arm(GenServer.server(), String.t()) :: {:ok, handle()} | :not_registered
   def arm(server, identifier) when is_binary(identifier), do: call(server, {:arm, identifier})
 
   @doc false
   @spec arm_target(String.t()) :: {:ok, handle()} | :not_registered
-  def arm_target(target) when is_binary(target), do: arm_target(__MODULE__, target)
+  def arm_target(target) when is_binary(target), do: arm_target(server(), target)
 
   @doc false
   @spec arm_target(GenServer.server(), String.t()) :: {:ok, handle()} | :not_registered
@@ -63,7 +65,7 @@ defmodule Aiur.PauseContainment do
 
   @doc false
   @spec release_target(String.t()) :: :ok
-  def release_target(target) when is_binary(target), do: release_target(__MODULE__, target)
+  def release_target(target) when is_binary(target), do: release_target(server(), target)
 
   @doc false
   @spec release_target(GenServer.server(), String.t()) :: :ok
@@ -71,7 +73,7 @@ defmodule Aiur.PauseContainment do
 
   @spec confirm(handle()) :: :ok
   def confirm(%{identifier: identifier, generation: generation}) when is_binary(identifier) and is_integer(generation) do
-    confirm(__MODULE__, %{identifier: identifier, generation: generation})
+    confirm(server(), %{identifier: identifier, generation: generation})
   end
 
   def confirm(_handle), do: :ok
@@ -86,7 +88,7 @@ defmodule Aiur.PauseContainment do
   @doc false
   @spec release(handle() | term()) :: :ok
   def release(%{identifier: identifier, generation: generation}) when is_binary(identifier) and is_integer(generation) do
-    release(__MODULE__, %{identifier: identifier, generation: generation})
+    release(server(), %{identifier: identifier, generation: generation})
   end
 
   def release(_handle), do: :ok
@@ -101,7 +103,7 @@ defmodule Aiur.PauseContainment do
 
   @spec paused?(handle() | term()) :: boolean()
   def paused?(%{identifier: identifier, generation: generation}) when is_binary(identifier) and is_integer(generation) do
-    paused?(__MODULE__, %{identifier: identifier, generation: generation})
+    paused?(server(), %{identifier: identifier, generation: generation})
   end
 
   def paused?(_handle), do: false
@@ -115,7 +117,7 @@ defmodule Aiur.PauseContainment do
 
   @spec unregister(handle() | term()) :: :ok
   def unregister(%{identifier: identifier, generation: generation}) when is_binary(identifier) and is_integer(generation) do
-    unregister(__MODULE__, %{identifier: identifier, generation: generation})
+    unregister(server(), %{identifier: identifier, generation: generation})
   end
 
   def unregister(_handle), do: :ok
