@@ -1,0 +1,13 @@
+/* Meter: --aiur-meter-value (0 to 1) sizes the bar; aria-valuenow carries the number. */
+@layer aiur.components {
+  .aiur-meter { --aiur-meter-fill: var(--aiur-color-accent); display: grid; gap: .3rem; min-width: 0; }
+  .aiur-meter__label { display: flex; justify-content: space-between; gap: var(--aiur-space-2); color: var(--aiur-color-muted); font: .72rem/1.2 var(--aiur-font-mono); }
+  .aiur-meter__track { height: .45rem; overflow: hidden; border-radius: var(--aiur-radius-pill); background: var(--aiur-color-surface-3); }
+  .aiur-meter__bar { width: calc(clamp(0, var(--aiur-meter-value, 0), 1) * 100%); height: 100%; border-radius: inherit; background: var(--aiur-meter-fill); transition: width var(--aiur-motion-fast); }
+  .aiur-meter--good { --aiur-meter-fill: var(--aiur-color-good); }
+  .aiur-meter--attention { --aiur-meter-fill: var(--aiur-color-attention); }
+  .aiur-meter--blocking { --aiur-meter-fill: var(--aiur-color-blocking); }
+  /* Unknown is not zero: a hatched track and no bar. */
+  .aiur-meter--unknown .aiur-meter__track { background: repeating-linear-gradient(135deg, var(--aiur-color-surface-3) 0 4px, transparent 4px 8px); }
+  .aiur-meter--unknown .aiur-meter__bar { display: none; }
+}
