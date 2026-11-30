@@ -76,6 +76,9 @@ defmodule Aiur.OverlapReviewer.LiveIndex do
     local ++ peer_rows()
   end
 
+  @spec current_rows() :: [map()]
+  def current_rows, do: snapshot(Context.current_id())
+
   defp peer_rows do
     with true <- LeaseStore.configured?(),
          {:ok, rows} <- LeaseStore.list_live() do
@@ -86,7 +89,7 @@ defmodule Aiur.OverlapReviewer.LiveIndex do
           is_list(work),
           row <- work,
           valid_peer_row?(row),
-          do: row
+          do: Map.put(row, "machine", id)
     else
       _ -> []
     end

@@ -129,6 +129,8 @@ the existing workspace rather than restart setup.
 
 If the only failure is a flaky test unrelated to your change, file the
 flake as its own ticket with the CI run id (or link its existing ticket).
+Use `aiur_ticket_follow_up` to find an existing ticket before filing a follow-up.
+Reuse the reviewed proposal and its receipt to update a match or create distinct work.
 File flake and other non-feature follow-ups with `needs-triage` and the
 instance's parked label (`agent:parked`, or `nuc:parked` on NUC); never include
 a dispatch state label such as `agent:todo` or `nuc:todo`. New non-feature

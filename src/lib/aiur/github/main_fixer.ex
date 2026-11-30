@@ -35,7 +35,9 @@ defmodule Aiur.GitHub.MainFixer do
   @spec create(map(), keyword()) :: {:ok, map()} | {:error, term()}
   def create(body, opts) do
     with {:ok, {owner, repo}} <- Access.parse_repo(), {:ok, token} <- Access.require_token(opts), :ok <- Labels.ensure(owner, repo, token, body["labels"], opts) do
-      case IssueCreation.post({owner, repo}, token, body, Keyword.put(opts, :caller, "main_fixer_create")) do
+      opts = Keyword.merge(opts, caller: "main_fixer_create", reason: "No repair ticket for this exact main failure signature and commit.")
+
+      case IssueCreation.post({owner, repo}, token, body, opts) do
         {:ok, %{status: 201, body: %{"number" => _} = issue}} ->
           WriteThrough.issue(issue)
           {:ok, issue}

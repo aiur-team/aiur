@@ -73,7 +73,7 @@ defmodule Aiur.LandingWatch.FlakeRecorder do
         {%{"number" => number}, _} when is_integer(number) -> comment_existing(number, evidence, request, token, owner, repo)
         {nil, {:ticket, number}} -> comment_if_open_flake(number, evidence, request, token, owner, repo)
         {nil, true} -> {:ok, :already_quarantined}
-        {nil, false} -> create_issue(identity, evidence, request, token, owner, repo)
+        {nil, false} -> create_issue(identity, evidence, request, token, owner, repo, opts)
         _ -> {:error, :invalid_flake_issue}
       end
     end
@@ -215,7 +215,7 @@ defmodule Aiur.LandingWatch.FlakeRecorder do
     title == "Flaky test: " <> identity or String.contains?(body, marker(identity)) or String.contains?(body, "Failing test: " <> identity)
   end
 
-  defp create_issue(identity, evidence, request, token, owner, repo) do
+  defp create_issue(identity, evidence, request, token, owner, repo, opts) do
     title = "Flaky test: " <> identity
 
     body = %{
@@ -224,7 +224,9 @@ defmodule Aiur.LandingWatch.FlakeRecorder do
       "labels" => ["bug", "needs-triage", "#{Config.label_prefix()}:parked", "flake"]
     }
 
-    case IssueCreation.post({owner, repo}, token, body, request_fun: request, caller: "landing_watch_flake_issue") do
+    opts = Keyword.merge(opts, request_fun: request, caller: "landing_watch_flake_issue", reason: "Existing flakes cover different tests than #{identity}.")
+
+    case IssueCreation.post({owner, repo}, token, body, opts) do
       {:ok, %{status: status, body: %{"number" => number}}}
       when status in [200, 201] and is_integer(number) ->
         {:ok, number}

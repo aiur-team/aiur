@@ -37,7 +37,11 @@ defmodule Aiur.MainWatch.FixerGitHubTest do
       {:ok, %{status: 201, body: body}}
     end
 
-    assert {:ok, %{"number" => 7, "body" => @marker}} = FixerGitHub.create(%{"body" => @marker, "labels" => labels}, token: "test-gh-token", request_fun: request)
+    opts = [token: "test-gh-token", request_fun: request, lookup: fn _ -> {:ok, []} end]
+    reviewed = @marker <> "\n\n## Creation review\n\nno match"
+
+    assert {:ok, %{"number" => 7, "body" => ^reviewed}} =
+             FixerGitHub.create(%{"title" => "Repair main", "body" => @marker, "labels" => labels}, opts)
 
     for label <- labels do
       assert_received {:request, %{method: :post, body: %{"name" => ^label}}}
@@ -45,13 +49,13 @@ defmodule Aiur.MainWatch.FixerGitHubTest do
 
     assert_received {:request, %{method: :post, caller: "main_fixer_create", body: %{"labels" => ^labels}}}
     key = ResourceStore.key_for_repo(:issue, Config.repo(), "7")
-    assert {:ok, %{data: %{"number" => 7, "body" => @marker}}} = ResourceStore.fetch(key)
+    assert {:ok, %{data: %{"number" => 7, "body" => ^reviewed}}} = ResourceStore.fetch(key)
   end
 
   test "transport, status and label errors propagate instead of pretending to file" do
     assert {:error, :offline} = FixerGitHub.open("main-fix", token: "test-gh-token", request_fun: fn _ -> {:error, :offline} end)
     assert {:error, _reason} = FixerGitHub.open("main-fix", token: "test-gh-token", request_fun: fn _ -> {:ok, %{status: 503}} end)
-    assert {:error, :offline} = FixerGitHub.create(%{"labels" => []}, token: "test-gh-token", request_fun: fn _ -> {:error, :offline} end)
+    assert {:error, :offline} = FixerGitHub.create(%{"labels" => []}, token: "test-gh-token", lookup: fn _ -> {:ok, []} end, request_fun: fn _ -> {:error, :offline} end)
     assert {:error, _reason} = FixerGitHub.create(%{"labels" => ["main-fix"]}, token: "test-gh-token", request_fun: fn _ -> {:ok, %{status: 422}} end)
   end
 end

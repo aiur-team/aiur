@@ -3,6 +3,7 @@ import Config
 config :aiur, :listener_delivery_target, Aiur.Orchestrator.ListenerDeliveryTarget
 
 config :aiur, :github_access_settings_provider, Aiur.GitHub.AccessSettings
+config :aiur, :ticket_intake_corpus, Aiur.OverlapReviewer.TicketCorpus
 
 # OTP terminate reports inspect the last message and server state while they
 # are translated into Logger events. Bound inspection here so a malformed or

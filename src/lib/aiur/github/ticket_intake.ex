@@ -1,7 +1,7 @@
 defmodule Aiur.GitHub.TicketIntake do
   @moduledoc "Checks a ticket proposal against overlap findings before the host writes to GitHub."
 
-  alias Aiur.GitHub.{IssueCreation, TicketIntakeRequest, TicketIntakeUpdate}
+  alias Aiur.GitHub.{Access, Config, IssueCreation, TicketIntakeRequest, TicketIntakeUpdate}
 
   @policy_path Path.expand("../../../priv/ticket_intake_policy.json", __DIR__)
   @external_resource Path.relative_to(@policy_path, File.cwd!(), force: true)
@@ -18,6 +18,85 @@ defmodule Aiur.GitHub.TicketIntake do
   @type proposal :: %{repository: String.t(), title: String.t(), body: String.t(), labels: [String.t()], paths: [String.t()]}
   @type review :: %{matches: [candidate()], receipt: String.t()}
 
+  @doc "Executes an intake request in the configured tracker repository."
+  @spec submit(map(), keyword()) :: {:ok, map()} | {:error, term()}
+  def submit(params, opts) do
+    with {:ok, {owner, repo}} <- Access.parse_repo() do
+      params = Map.update(params, "labels", parked_labels(), &ensure_disposition/1)
+      run_request(params, "#{owner}/#{repo}", host_options(opts))
+    end
+  end
+
+  @doc "Submits a parked follow-up attributed to the daemon's current ticket."
+  @spec follow_up(map(), Aiur.Issue.t(), keyword()) :: {:ok, map()} | {:error, term()}
+  def follow_up(params, %Aiur.Issue{url: source}, opts) when is_map(params) and is_binary(source) do
+    with {:ok, {owner, repo}} <- Access.parse_repo() do
+      opts = Keyword.put(opts, :actor, "worker:" <> source)
+      params = Map.put(params, "labels", parked_labels())
+
+      with {:ok, operation, proposal, selection} <- TicketIntakeRequest.decode(params, "#{owner}/#{repo}") do
+        proposal = update_in(proposal.body, &(&1 <> "\n\n[Originating ticket](#{source})"))
+        run(operation, proposal, opts |> host_options() |> Keyword.merge(selection))
+      end
+    end
+  end
+
+  def follow_up(_params, _issue, _opts), do: {:error, {:invalid_field, "request_or_source"}}
+
+  defp parked_labels, do: ["needs-triage", "#{Config.label_prefix()}:parked"]
+
+  defp ensure_disposition(labels) when is_list(labels) do
+    dispositions = ["human:todo", "needs-triage", "build-order", "epic"] ++ Enum.map(~w(todo queued parked), &"#{Config.label_prefix()}:#{&1}")
+    if Enum.any?(labels, &(&1 in dispositions)), do: labels, else: labels ++ parked_labels()
+  end
+
+  defp ensure_disposition(labels), do: labels
+
+  @doc false
+  @spec lookup(proposal(), keyword()) :: {:ok, [candidate()]} | {:error, term()}
+  def lookup(proposal, opts) do
+    corpus = Application.fetch_env!(:aiur, :ticket_intake_corpus)
+    corpus.find(proposal, opts)
+  end
+
+  @doc "Runs an unattended filer's lookup and returns the rationale authorized for its write."
+  @spec automatic_reason(proposal(), keyword()) :: {:ok, String.t()} | {:error, term()}
+  def automatic_reason(proposal, opts) do
+    opts = opts |> Keyword.put_new(:actor, "daemon:" <> Keyword.fetch!(opts, :caller)) |> host_options()
+
+    with {:ok, %{receipt: receipt, matches: matches}} <- run(:find, proposal, opts) do
+      selection = [receipt: receipt, lookup: fn _ -> {:ok, matches} end, create: fn _proposal, reason -> {:ok, reason} end]
+      run(:create, proposal, Keyword.merge(opts, selection))
+    end
+  end
+
+  defp host_options(opts) do
+    opts
+    |> Keyword.put_new_lazy(:signing_key, &signing_key/0)
+    |> Keyword.put_new_lazy(:lookup, fn -> &lookup(&1, opts) end)
+  end
+
+  defp signing_key do
+    key = {__MODULE__, :receipt_key}
+
+    case :persistent_term.get(key, nil) do
+      nil -> :global.trans({key, self()}, fn -> initialize_key(key) end, [node()])
+      value -> value
+    end
+  end
+
+  defp initialize_key(key) do
+    case :persistent_term.get(key, nil) do
+      nil ->
+        value = :crypto.strong_rand_bytes(32)
+        :persistent_term.put(key, value)
+        value
+
+      value ->
+        value
+    end
+  end
+
   @doc "Runs a request using a repository supplied by the host."
   @spec run_request(map(), String.t(), keyword()) :: {:ok, map()} | {:error, term()}
   def run_request(params, repository, opts) do
@@ -32,7 +111,7 @@ defmodule Aiur.GitHub.TicketIntake do
   """
   @spec run(operation(), proposal(), keyword()) :: {:ok, map()} | {:error, term()}
   def run(operation, proposal, opts) when operation in [:find, :create, :update] do
-    with {:ok, matches} <- lookup(proposal, opts) do
+    with {:ok, matches} <- find_proposal(proposal, opts) do
       key = Keyword.fetch!(opts, :signing_key)
       fingerprint = fingerprint(proposal, Keyword.fetch!(opts, :actor), matches)
       review = %{matches: matches, receipt: Plug.Crypto.sign(key, @receipt_salt, fingerprint)}
@@ -44,7 +123,7 @@ defmodule Aiur.GitHub.TicketIntake do
     end
   end
 
-  defp lookup(proposal, opts) do
+  defp find_proposal(proposal, opts) do
     search = Keyword.fetch!(opts, :lookup)
 
     case search.(proposal) do

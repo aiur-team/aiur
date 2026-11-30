@@ -41,6 +41,9 @@ defmodule Aiur.LandingWatch.FlakeRecorderTest do
     run = %{"id" => 804}
 
     request = fn
+      %{method: :get, caller: caller} when caller in ["ticket_intake_open_issues", "ticket_intake_closed_issues"] ->
+        {:ok, %{status: 200, body: []}}
+
       %{method: :get, url: url} ->
         parsed = URI.parse(url)
         query = URI.decode_query(parsed.query || "")
@@ -233,6 +236,7 @@ defmodule Aiur.LandingWatch.FlakeRecorderTest do
     journal = temp_path("flake-real-alert")
 
     request = fn
+      %{method: :get, caller: caller} when caller in ["ticket_intake_open_issues", "ticket_intake_closed_issues"] -> {:ok, %{status: 200, body: []}}
       %{method: :get} -> {:ok, %{status: 200, body: %{"items" => []}}}
       %{method: :post} -> {:ok, %{status: 201, body: %{"number" => 987_654_321}}}
     end

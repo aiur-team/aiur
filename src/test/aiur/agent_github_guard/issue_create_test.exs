@@ -32,6 +32,9 @@ defmodule Aiur.AgentGitHubGuard.IssueCreateTest do
     assert args =~ "needs-triage"
     assert args =~ "agent:parked"
     refute args =~ "agent:todo"
+
+    audit = Path.join(context.state_path, "github-quota/ticket-intake-bypass.tsv")
+    assert File.read!(audit) =~ "\tticket:1670\tlegacy gh issue create has no native find receipt"
   end
 
   # The flake rewrite runs Python while the guard holds the governed credential,

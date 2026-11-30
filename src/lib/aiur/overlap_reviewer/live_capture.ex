@@ -140,7 +140,8 @@ defmodule Aiur.OverlapReviewer.LiveCapture do
   defp safe_path?(value), do: String.valid?(value) and byte_size(value) <= 960 and value == safe_text(value)
   defp safe_text(value), do: value |> String.replace(~r/[[:cntrl:]]/u, "") |> SecretRedactor.redact() |> String.slice(0, 240)
 
-  defp manifest(repo) do
+  @spec manifest(String.t()) :: [map()]
+  def manifest(repo) do
     base = RepoBase.base_path(repo)
     config_root = Workflow.workflow_file_path() |> Path.dirname() |> Path.dirname()
     roots = if is_nil(Project.Context.current()), do: [base, File.cwd!()], else: [base, config_root]

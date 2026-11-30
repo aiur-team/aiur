@@ -3,6 +3,32 @@ pageClass: cli-reference
 ---
 # CLI decisions and Executor events
 
+## Find, create, or update a ticket
+
+Run `aiur ticket find proposal.json` on the target project. The JSON request
+requires `title` and accepts `body`, `paths`, and `labels`. Omitted labels
+default to `needs-triage` and the instance's parked label. Pass `-` to read
+the JSON from standard input.
+
+Find returns matches and a receipt valid for five minutes. Matches include open
+and recently closed tickets with repository, issue number, labels, work state,
+gateway, and PR where known. Review the matches before writing.
+
+Send the same proposal with its `receipt` to create or update. Set `target`
+to an object with `repository` and `number` to update a match. To create
+distinct work when matches exist, set `reason` to explain the difference.
+With no matches, Aiur records “no match.”
+
+An expired receipt or changed match set returns the current matches and asks
+for another review. An unavailable issue listing refuses writes. The CLI exits
+65 on an intake refusal and prints the error and review as JSON.
+
+| Syntax | Default or important interaction | Runnable example |
+| --- | --- | --- |
+| `aiur ticket find <request.json or ->` | Preview matching tickets and obtain a receipt. | `aiur ticket find proposal.json` |
+| `aiur ticket create <request.json or ->` | Create a reviewed proposal and store the reason. | `aiur ticket create proposal.json` |
+| `aiur ticket update <request.json or ->` | Append the linked evidence to a selected match. | `aiur ticket update proposal.json` |
+
 ## Decisions, Executor events, and findings
 `aiur ticket estimate <id> [<hours> | --clear] [--reason <text>] [--by <who>] [--json]` shows the default, override and last 20 changes, or sets/clears an override.
 

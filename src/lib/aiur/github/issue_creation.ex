@@ -20,19 +20,25 @@ defmodule Aiur.GitHub.IssueCreation do
     [owner, repo] = String.split(proposal.repository, "/", parts: 2)
 
     with {:ok, token} <- Access.require_token(opts) do
-      attrs = %{
-        "title" => proposal.title,
-        "body" => proposal.body <> "\n\n## Creation review\n\n" <> reason,
-        "labels" => proposal.labels
-      }
+      attrs = reviewed_body(%{"title" => proposal.title, "body" => proposal.body, "labels" => proposal.labels}, reason)
 
       opts = Keyword.put_new(opts, :caller, "ticket_intake_create")
-      {owner, repo} |> post(token, attrs, opts) |> finish()
+      {owner, repo} |> request(token, attrs, opts) |> finish()
     end
   end
 
   @spec post({String.t(), String.t()}, String.t(), map(), keyword()) :: {:ok, map()} | {:error, term()}
-  def post({owner, repo}, token, body, opts) do
+  def post({owner, repo} = target, token, body, opts) do
+    proposal = %{repository: String.downcase("#{owner}/#{repo}"), title: body["title"], body: body["body"] || "", labels: body["labels"] || [], paths: []}
+
+    with {:ok, reason} <- TicketIntake.automatic_reason(proposal, Keyword.put(opts, :token, token)) do
+      request(target, token, reviewed_body(body, reason), opts)
+    end
+  end
+
+  defp reviewed_body(attrs, reason), do: Map.update(attrs, "body", reason, &((&1 || "") <> "\n\n## Creation review\n\n" <> reason))
+
+  defp request({owner, repo}, token, body, opts) do
     request = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
 
     request.(%{
