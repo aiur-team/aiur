@@ -86,6 +86,8 @@ defmodule Aiur.UsageEnvelope do
     :tokens,
     :relationship_revision
   ]
+  # The durable envelope keeps its flat field contract for existing ledger readers.
+  # credo:disable-for-next-line Credo.Check.Warning.StructFieldAmount
   defstruct [
     :project,
     :idempotency_key,

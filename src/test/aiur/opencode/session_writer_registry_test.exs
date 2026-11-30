@@ -1,7 +1,8 @@
 defmodule Aiur.Opencode.SessionWriterRegistryTest do
   use ExUnit.Case, async: false
 
-  alias Aiur.Opencode.SessionWriterRegistry
+  alias Aiur.Opencode.{SessionWriter, SessionWriterRegistry}
+  alias Aiur.Project.Context
 
   @tag :tmp_dir
   test "writers for the same ticket on the same serve are registered separately", %{tmp_dir: root} do
@@ -14,18 +15,22 @@ defmodule Aiur.Opencode.SessionWriterRegistryTest do
     on_exit(fn -> Application.put_env(:aiur, :opencode_db_path_override, previous_db_path) end)
 
     for {project, session_id} <- [{a, "session-a"}, {b, "session-b"}] do
-      Aiur.Project.Context.with_project(project, fn ->
+      Context.with_project(project, fn ->
         assert :not_found = SessionWriterRegistry.lookup(identifier, url)
-        writer = {Aiur.Opencode.SessionWriter, %{identifier: identifier, base_url: url, session_id: session_id, project: project}}
+        writer = {SessionWriter, %{identifier: identifier, base_url: url, session_id: session_id, project: project}}
         pid = start_supervised!(Supervisor.child_spec(writer, id: session_id))
 
-        assert :ok = Aiur.Opencode.SessionWriter.await_replay(pid)
+        assert :ok = SessionWriter.await_replay(pid)
         assert {:ok, %{writer_pid: ^pid, session_id: ^session_id}} = SessionWriterRegistry.lookup(identifier)
         assert {:ok, %{writer_pid: ^pid, session_id: ^session_id}} = SessionWriterRegistry.lookup(identifier, url)
         assert [%{base_url: ^url, session_id: ^session_id}] = SessionWriterRegistry.attached(identifier)
       end)
     end
 
+    sessions =
+      for %{identifier: ^identifier, session_id: session_id} <- SessionWriterRegistry.all(), do: session_id
+
+    assert Enum.sort(sessions) == ["session-a", "session-b"]
     assert [] = SessionWriterRegistry.attached(identifier)
     assert :not_found = SessionWriterRegistry.lookup(identifier, url)
   end

@@ -54,13 +54,14 @@ defmodule Aiur.Opencode.Slot do
   alias Aiur.Boot
   alias Aiur.Opencode.Slot.{Attach, AttachPane, Events, Selection, ServeLifecycle, State}
   alias Aiur.Opencode.SlotRegistry
+  alias Aiur.Project.Context, as: ProjectContext
 
   @default_poll_interval_ms 500
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
     slot_index = Keyword.fetch!(opts, :slot_index)
-    GenServer.start_link(__MODULE__, Keyword.put_new_lazy(opts, :project, &Aiur.Project.Context.current/0), name: process_name(slot_index))
+    GenServer.start_link(__MODULE__, Keyword.put_new_lazy(opts, :project, &ProjectContext.current/0), name: process_name(slot_index))
   end
 
   @doc "PubSub topic for slot lifecycle events."

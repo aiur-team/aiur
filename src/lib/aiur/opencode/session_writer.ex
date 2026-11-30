@@ -37,6 +37,7 @@ defmodule Aiur.Opencode.SessionWriter do
   alias Aiur.Events.DebugLog
   alias Aiur.Opencode.{ActiveTurns, ApiClient, Db, EventRow, Protocol, TurnMarkers}
   alias Aiur.Opencode.SessionWriter.{EventRows, TranscriptWrite}
+  alias Aiur.Project.Context, as: ProjectContext
 
   # Sweep open turn buffers every 60s; finalize any whose last event
   # is older than this threshold. Bounds memory if codex never sends
@@ -75,7 +76,7 @@ defmodule Aiur.Opencode.SessionWriter do
   end
 
   @spec start_link(map()) :: GenServer.on_start()
-  def start_link(opts), do: GenServer.start_link(__MODULE__, Map.put_new_lazy(opts, :project, &Aiur.Project.Context.current/0))
+  def start_link(opts), do: GenServer.start_link(__MODULE__, Map.put_new_lazy(opts, :project, &ProjectContext.current/0))
 
   @doc """
   Block until the writer has finished replaying on-disk history into

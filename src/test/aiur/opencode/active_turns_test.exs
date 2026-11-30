@@ -2,6 +2,7 @@ defmodule Aiur.Opencode.ActiveTurnsTest do
   use ExUnit.Case, async: false
 
   alias Aiur.Opencode.ActiveTurns
+  alias Aiur.Project.Context
 
   setup do
     # Application starts the GenServer; ensure a fresh-looking table by
@@ -22,24 +23,24 @@ defmodule Aiur.Opencode.ActiveTurnsTest do
     b = Aiur.TwoProjectsCase.project("O/B", root)
     id = "project-turn-#{System.unique_integer([:positive])}"
 
-    Aiur.Project.Context.with_project(a, fn ->
+    Context.with_project(a, fn ->
       assert :ok = ActiveTurns.put(id, "t1")
       assert {:ok, nil} = ActiveTurns.register_subscriber(id, "t1", self())
     end)
 
-    Aiur.Project.Context.with_project(b, fn ->
+    Context.with_project(b, fn ->
       assert ActiveTurns.lookup(id, "t1") == :not_found
       assert :ok = ActiveTurns.put(id, "t1")
       assert {:ok, nil} = ActiveTurns.register_subscriber(id, "t1", self())
     end)
 
-    Aiur.Project.Context.with_project(a, fn ->
+    Context.with_project(a, fn ->
       assert ActiveTurns.active_turn_ids(id) == ["t1"]
       assert :ok = ActiveTurns.mark_closed(id, "t1", :done)
       assert ActiveTurns.lookup(id, "t1") == {:closed, :done}
     end)
 
-    Aiur.Project.Context.with_project(b, fn ->
+    Context.with_project(b, fn ->
       assert ActiveTurns.active_turn_ids(id) == ["t1"]
       assert ActiveTurns.lookup(id, "t1") == :active
     end)

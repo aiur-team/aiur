@@ -13,6 +13,7 @@ defmodule Aiur.Claude.Telemetry do
 
   alias Aiur.Claude.Telemetry.{Contract, Ingest, Receiver}
   alias Aiur.Issue
+  alias Aiur.Project.Context, as: ProjectContext
 
   @topic "claude_telemetry:events"
   @usage_topic "claude_telemetry:usage"
@@ -63,7 +64,7 @@ defmodule Aiur.Claude.Telemetry do
 
     request = %{
       issue: issue,
-      project: Aiur.Project.Context.current_id(),
+      project: ProjectContext.current_id(),
       attempt_id: Keyword.get(opts, :attempt_id),
       worker_generation: worker_generation(Keyword.get(opts, :workspace_ownership)),
       backend: Keyword.get(opts, :backend),

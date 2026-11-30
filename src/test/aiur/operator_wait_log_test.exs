@@ -2,6 +2,7 @@ defmodule Aiur.OperatorWaitLogTest do
   use ExUnit.Case, async: false
 
   alias Aiur.OperatorWaitLog
+  alias Aiur.Project.Context
 
   @moduletag :tmp_dir
 
@@ -26,13 +27,13 @@ defmodule Aiur.OperatorWaitLogTest do
     b = Aiur.TwoProjectsCase.project("O/B", root)
 
     for {project, bytes} <- [{a, 10}, {b, 20}, {nil, 30}] do
-      Aiur.Project.Context.with_project(project, fn ->
+      Context.with_project(project, fn ->
         assert :ok = OperatorWaitLog.record_queued(42, "12", bytes)
       end)
     end
 
     for project <- [a, b, nil] do
-      Aiur.Project.Context.with_project(project, fn ->
+      Context.with_project(project, fn ->
         assert :ok = OperatorWaitLog.record_delivered(42, "12")
       end)
     end

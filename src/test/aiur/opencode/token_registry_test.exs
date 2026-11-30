@@ -2,6 +2,7 @@ defmodule Aiur.Opencode.TokenRegistryTest do
   use Aiur.TestSupport, async: false
 
   alias Aiur.Opencode.TokenRegistry
+  alias Aiur.Project.Context
 
   @tag :tmp_dir
   test "one project's token cannot authorize or grant a ticket in another project", %{tmp_dir: root} do
@@ -11,14 +12,14 @@ defmodule Aiur.Opencode.TokenRegistryTest do
     token_b = "project-b-#{System.unique_integer([:positive])}"
     on_exit(fn -> Enum.each([token_a, token_b], &TokenRegistry.delete/1) end)
 
-    Aiur.Project.Context.with_project(a, fn ->
+    Context.with_project(a, fn ->
       assert :ok = TokenRegistry.put(token_a, 97, 1, ["12"])
       assert TokenRegistry.valid?(token_a, "12")
       assert :ok = TokenRegistry.allow_identifier(token_a, "13")
       assert TokenRegistry.valid?(token_a, "13")
     end)
 
-    Aiur.Project.Context.with_project(b, fn ->
+    Context.with_project(b, fn ->
       assert :ok = TokenRegistry.put(token_b, 97, 1, ["12"])
       assert TokenRegistry.valid?(token_b, "12")
       refute TokenRegistry.valid?(token_a, "12")

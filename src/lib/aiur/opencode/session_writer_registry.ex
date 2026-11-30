@@ -12,8 +12,8 @@ defmodule Aiur.Opencode.SessionWriterRegistry do
   creates so shutdown can `DELETE /session/<id>` for each.
   """
 
-  alias Aiur.Project
   alias Aiur.Opencode.{ApiClient, Config, SessionSupervisor, SessionWriter}
+  alias Aiur.Project
 
   @registry __MODULE__.Registry
 
@@ -106,9 +106,7 @@ defmodule Aiur.Opencode.SessionWriterRegistry do
       |> Registry.select([{{:"$1", :"$2", :"$3"}, [], [{{:"$1", :"$2", :"$3"}}]}])
       |> Enum.flat_map(fn
         {key, pid, %{session_id: sid, base_url: url}} ->
-          {project, identifier} = if is_tuple(key), do: key, else: {nil, key}
-          entry = %{identifier: identifier, session_id: sid, base_url: url, writer_pid: pid}
-          [if(project, do: Map.put(entry, :project, project), else: entry)]
+          [%{identifier: identifier_from_key(key), session_id: sid, base_url: url, writer_pid: pid}]
 
         _ ->
           []
@@ -160,6 +158,9 @@ defmodule Aiur.Opencode.SessionWriterRegistry do
   end
 
   # --- internals ----------------------------------------------------------
+
+  defp identifier_from_key({_project, identifier}), do: identifier
+  defp identifier_from_key(identifier), do: identifier
 
   defp drain_entry(%{session_id: session_id, base_url: base_url, writer_pid: pid}, deadline) do
     remaining = max(deadline - System.monotonic_time(:millisecond), 0)
