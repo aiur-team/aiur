@@ -70,9 +70,8 @@ defmodule Aiur.AgentControlCLI.Rework do
     id = Keyword.get(deps, :identifier, &resolve_identifier/1).(issue)
     Keyword.get(deps, :pin, &pin/1).(id)
 
-    # A full fleet must not refuse the reason: it is queued on the parked
-    # worker and read by the turn that starts when a slot frees.
-    send_opts = [queue_when_full: true] ++ if(is_binary(deps[:key]), do: [message_id: "rework:" <> deps[:key]], else: [])
+    # Queue on a parked worker before starting its claim; resume runs after the rework label is written.
+    send_opts = [queue_when_full: true, defer_parked_wake: true] ++ if(is_binary(deps[:key]), do: [message_id: "rework:" <> deps[:key]], else: [])
     send = fn -> Keyword.get(deps, :send, &Aiur.AgentChat.send/3).(id, message(reason), send_opts) end
     write_state = fn -> Keyword.get(deps, :state, &TicketTransition.write_state/3).(id, "rework", writer: :executor_rework) end
 
