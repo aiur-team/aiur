@@ -3,7 +3,8 @@ Code.require_file("../../support/decision_store_case.ex", __DIR__)
 defmodule Aiur.DecisionStore.ResponsivenessTest do
   use Aiur.DecisionStoreCase, async: false
 
-  alias Aiur.DecisionQuery
+  alias Aiur.{DecisionQuery, DecisionTicketKey}
+  alias Aiur.DecisionStore.ReadModel
   alias Aiur.Orchestrator.{Dispatcher, DispatchPolicy, OverrideResume, State, TrackerTasks}
 
   test "dispatch checks blockers and schedules override discovery while DecisionStore is suspended" do
@@ -79,6 +80,72 @@ defmodule Aiur.DecisionStore.ResponsivenessTest do
       :erlang.trace(store, false, [:call])
       :erlang.trace_pattern({:ets, :insert, 2}, false, [:local])
     end
+  end
+
+  test "dispatch reports unavailable after three read-model revisions change mid-read" do
+    generation = make_ref()
+    calls = :counters.new(1, [])
+
+    source = fn ->
+      :counters.add(calls, 1, 1)
+      {generation, make_ref(), :writable}
+    end
+
+    assert ReadModel.current_decisions(source) == :unavailable
+    assert :counters.get(calls, 1) == 6
+  end
+
+  test "a changed id missing from current clears the retained row without stopping the store", %{dir: dir} do
+    store = start_supervised_store!(dir)
+    {:ok, %{decision: decision}} = request(store, %{"question" => "Keep this row?", "blocking" => true})
+    id = decision.decision_id
+    [{{^store, :source}, ^store, generation, _revision, _health}] = :ets.lookup(ReadModel, {store, :source})
+    row_key = {store, generation, id}
+    assert [{^row_key, ^decision, _audit_key}] = :ets.lookup(ReadModel, row_key)
+
+    :sys.replace_state(store, fn state ->
+      state
+      |> Map.update!(:current, &Map.delete(&1, id))
+      |> ReadModel.note_change(id)
+    end)
+
+    assert DecisionStore.health(store) == :writable
+    assert :ets.lookup(ReadModel, row_key) == []
+    assert [{{^store, :blockers}, ^generation, {:ok, tickets}, by_ticket}] = :ets.lookup(ReadModel, {store, :blockers})
+    assert tickets == MapSet.new()
+    assert by_ticket == %{}
+  end
+
+  test "withdrawing a Command clears its ticket from the retained blocker projection", %{dir: dir} do
+    store = start_supervised_store!(dir)
+    {:ok, %{decision: decision}} = request(store, %{"question" => "Keep blocking this ticket?", "blocking" => true})
+    id = decision.decision_id
+    identifier = decision.ticket.identifier
+    ticket_key = DecisionTicketKey.from_ticket(decision.ticket)
+
+    assert [{{^store, :blockers}, generation, {:ok, tickets}, %{^identifier => [^id]}}] = :ets.lookup(ReadModel, {store, :blockers})
+    assert tickets == MapSet.new([ticket_key])
+    assert {:ok, %{decision: %{decision_status: :dismissed}}} = DecisionStore.dismiss(id, [actor: %{kind: :operator, id: "dashboard"}], store)
+
+    assert [{{^store, :blockers}, ^generation, {:ok, tickets}, by_ticket}] = :ets.lookup(ReadModel, {store, :blockers})
+    refute MapSet.member?(tickets, ticket_key)
+    refute Map.has_key?(by_ticket, identifier)
+  end
+
+  test "journal repair removes the old generation's retained Command rows", %{dir: dir} do
+    store = start_supervised_store!(dir)
+    {:ok, %{decision: decision}} = request(store, %{"question" => "Survive the generation swap?", "blocking" => true})
+    id = decision.decision_id
+    [{{^store, :source}, ^store, old, _revision, _health}] = :ets.lookup(ReadModel, {store, :source})
+    assert [{{^store, ^old, ^id}, ^decision, _audit_key}] = :ets.lookup(ReadModel, {store, old, id})
+
+    File.write!(Path.join(dir, "decisions.ndjson"), "not-json\n", [:append])
+    assert {:ok, %{health: :writable, quarantined: [%{reason: :invalid_json}]}} = DecisionStore.repair_journal(store)
+
+    assert [{{^store, :source}, ^store, new, _revision, _health}] = :ets.lookup(ReadModel, {store, :source})
+    refute old == new
+    assert [{{^store, ^new, ^id}, ^decision, _audit_key}] = :ets.lookup(ReadModel, {store, new, id})
+    assert :ets.match_object(ReadModel, {{store, old, :_}, :_, :_}) == []
   end
 
   test "a journal rewrite leaves reads responsive and rejects a retry until the replay is installed", %{dir: dir} do

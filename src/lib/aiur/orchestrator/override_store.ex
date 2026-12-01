@@ -1,9 +1,16 @@
 defmodule Aiur.Orchestrator.OverrideStore do
   @moduledoc false
 
-  alias Aiur.{Commands, Decision}
+  alias Aiur.{Commands, Decision, DecisionStore}
 
   @timeout 1_000
+
+  @spec list(GenServer.server()) :: {:ok, [Decision.t()]} | {:error, term()}
+  def list(store) do
+    {:ok, DecisionStore.list(store, @timeout)}
+  catch
+    :exit, reason -> {:error, {:store_unavailable, reason}}
+  end
 
   @spec lookup(String.t(), GenServer.server()) :: {:ok, Decision.t()} | {:error, term()}
   def lookup(id, store) do

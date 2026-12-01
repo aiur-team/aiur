@@ -67,7 +67,7 @@ defmodule Aiur.DecisionStore.Reads do
     :exit, _reason -> {:error, :store_unavailable}
   end
 
-  @spec dispatch_decisions(GenServer.server(), timeout()) :: [Decision.t()]
+  @spec dispatch_decisions(GenServer.server(), timeout()) :: [Decision.t()] | :unavailable
   def dispatch_decisions(Aiur.DecisionStore, _timeout), do: ReadModel.current_decisions()
   def dispatch_decisions(server, timeout), do: Aiur.DecisionStore.list(server, timeout)
 

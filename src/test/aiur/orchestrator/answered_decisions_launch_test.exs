@@ -101,8 +101,8 @@ defmodule Aiur.Orchestrator.AnsweredDecisionsLaunchTest do
     state = dispatch(issue, parent, :unregistered_decision_store)
 
     assert_receive {:runner_options, opts}, 1_000
-    assert opts[:answered_decisions] == []
-    assert Map.has_key?(state.running, issue.id)
+    assert opts[:answered_decisions] == :unavailable
+    assert state.running[issue.id].pending_answered_decisions == :unavailable
   end
 
   test "candidate validation launches a worker while the default DecisionStore is suspended" do
@@ -137,8 +137,8 @@ defmodule Aiur.Orchestrator.AnsweredDecisionsLaunchTest do
     state = dispatch(issue, parent, slow_store, decision_store_read_timeout: 10)
 
     assert_receive {:runner_options, opts}, 1_000
-    assert opts[:answered_decisions] == []
-    assert Map.has_key?(state.running, issue.id)
+    assert opts[:answered_decisions] == :unavailable
+    assert state.running[issue.id].pending_answered_decisions == :unavailable
   end
 
   test "dispatch includes an answered decision whose prior delivery failed", %{test: test} do

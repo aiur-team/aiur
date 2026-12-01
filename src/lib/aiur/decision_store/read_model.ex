@@ -101,11 +101,11 @@ defmodule Aiur.DecisionStore.ReadModel do
 
     {rows, blockers} =
       Enum.map_reduce(ids, state.read_model_blockers, fn id, blockers ->
-        decision = Map.fetch!(state.current, id)
+        decision = Map.get(state.current, id)
         row = {{key, generation, id}, decision, Map.get(state.retained_index.audit_keys, id)}
 
         blockers =
-          if Withdrawals.open_blocking_command?(decision) do
+          if decision && Withdrawals.open_blocking_command?(decision) do
             Map.put(blockers, id, {DecisionTicketKey.from_ticket(decision.ticket), decision.ticket.identifier})
           else
             Map.delete(blockers, id)
@@ -127,6 +127,8 @@ defmodule Aiur.DecisionStore.ReadModel do
 
     # Publish the revision and its changed rows together so readers can detect a concurrent update.
     :ets.insert(__MODULE__, rows)
+    # Remove tombstones only after publishing them with the new revision.
+    for {row_key, nil, _audit_key} <- rows, do: :ets.delete(__MODULE__, row_key)
     %{state | read_model_changes: MapSet.new(), read_model_blockers: blockers}
   rescue
     ArgumentError -> state
@@ -149,11 +151,12 @@ defmodule Aiur.DecisionStore.ReadModel do
     ArgumentError -> fallback
   end
 
-  @spec current_decisions() :: [Decision.t()]
-  def current_decisions do
-    case read_rows(DecisionStore, &live_source/0) do
+  @spec current_decisions() :: [Decision.t()] | :unavailable
+  @spec current_decisions((-> term())) :: [Decision.t()] | :unavailable
+  def current_decisions(get_source \\ &live_source/0) do
+    case read_rows(DecisionStore, get_source) do
       {:ok, rows, _health} -> Enum.map(rows, &elem(&1, 1))
-      :unavailable -> []
+      :unavailable -> :unavailable
     end
   end
 
@@ -183,7 +186,7 @@ defmodule Aiur.DecisionStore.ReadModel do
   defp read_rows(key, get_source, retries \\ 2) do
     case get_source.() do
       {generation, _revision, health} = snapshot ->
-        rows = :ets.match_object(__MODULE__, {{key, generation, :_}, :_, :_})
+        rows = :ets.select(__MODULE__, [{{{key, generation, :_}, :"$1", :_}, [{:"=/=", :"$1", nil}], [:"$_"]}])
 
         cond do
           get_source.() == snapshot -> {:ok, rows, health}

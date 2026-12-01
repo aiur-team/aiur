@@ -195,7 +195,7 @@ defmodule Aiur.Commands do
   @spec history(keyword()) :: [map()]
   defdelegate history(opts), to: Aiur.DecisionHistory, as: :list
 
-  @spec dispatch_decisions(GenServer.server(), timeout()) :: [Aiur.Decision.t()]
+  @spec dispatch_decisions(GenServer.server(), timeout()) :: [Aiur.Decision.t()] | :unavailable
   defdelegate dispatch_decisions(server, timeout), to: Aiur.DecisionStore.Reads
   @spec list_decisions() :: [Aiur.Decision.t()]
   defdelegate list_decisions(), to: Aiur.DecisionStore, as: :list
