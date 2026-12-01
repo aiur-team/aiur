@@ -208,8 +208,12 @@ defmodule Aiur.PrMerge.CommandTest do
     ctx = review_context(ctx, "off")
 
     Aiur.ReviewPolicyRuntime.with_policy_session(ctx.settings.merge_policy, fn ->
+      worker_review =
+        policy_review("COMMENTED", 99, "worker")
+        |> Map.put("body", "Aiur self-review at #{@head}: checked the diff and review findings")
+
       opts =
-        watch_options(ctx, [policy_review("COMMENTED", 99, "worker")])
+        watch_options(ctx, [worker_review])
         |> Keyword.put(:ticket_state_fun, fn "42", _opts -> {:ok, "human-review"} end)
 
       handoff = Map.put(policy_observation().rest, "number", 1)
