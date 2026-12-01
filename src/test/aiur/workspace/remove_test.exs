@@ -76,7 +76,7 @@ defmodule Aiur.Workspace.RemoveTest do
     refute File.exists?(marker)
   end
 
-  test "terminal cleanup skips a workspace with dirty tracked changes", %{workspace: workspace, test_root: test_root} do
+  test "regression guard: terminal cleanup skips a workspace with dirty tracked changes", %{workspace: workspace, test_root: test_root} do
     write_workflow_file!(Workflow.workflow_file_path(), workspace_root: test_root)
     init_remote_checkout!(workspace, Path.join(test_root, "dirty-origin.git"))
     File.write!(Path.join(workspace, "tracked.txt"), "uncommitted edit")
@@ -85,7 +85,7 @@ defmodule Aiur.Workspace.RemoveTest do
     assert File.read!(Path.join(workspace, "tracked.txt")) == "uncommitted edit"
   end
 
-  test "terminal cleanup skips a clean workspace with unpushed commits", %{workspace: workspace, test_root: test_root} do
+  test "regression guard: terminal cleanup skips a clean workspace with unpushed commits", %{workspace: workspace, test_root: test_root} do
     write_workflow_file!(Workflow.workflow_file_path(), workspace_root: test_root)
     init_remote_checkout!(workspace, Path.join(test_root, "unpushed-origin.git"))
     File.write!(Path.join(workspace, "local-only.txt"), "unpushed work")
