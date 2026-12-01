@@ -15,12 +15,13 @@ defmodule Aiur.Retention.Catalog do
     with {:ok, paths} <- workspace_paths(root),
          {:ok, issues} <- fetch_issues(paths, opts),
          {:ok, workspaces} <- workspace_facts(paths, issues, root),
-         candidates <-
+         {:ok, candidates} <-
            Policy.workspace_candidates(workspaces,
              now: Keyword.get(opts, :now, DateTime.utc_now()),
              closed_days: settings.retention.closed_workspace_days,
              newest_per_repository: settings.retention.newest_workspaces_per_repo
-           ) do
+           ),
+         candidates <- Enum.map(candidates, &Map.put(&1, :bytes, directory_bytes(&1.path))) do
       {:ok, Policy.report(candidates)}
     end
   end
@@ -79,6 +80,8 @@ defmodule Aiur.Retention.Catalog do
   end
 
   defp workspace_facts(paths, issues, root) do
+    ambiguous_identifiers = ambiguous_identifiers(paths, root)
+
     issues_by_id =
       Enum.reduce(issues, %{}, fn issue, acc ->
         acc |> Map.put(issue_identifier(issue), issue) |> Map.put(to_string(issue.id), issue)
@@ -87,7 +90,9 @@ defmodule Aiur.Retention.Catalog do
     Enum.reduce_while(paths, {:ok, []}, fn path, {:ok, acc} ->
       identifier = Path.basename(path)
 
-      case {Map.get(issues_by_id, identifier), File.stat(path)} do
+      issue = if identifier in ambiguous_identifiers, do: nil, else: Map.get(issues_by_id, identifier)
+
+      case {issue, File.stat(path)} do
         {%{} = issue, {:ok, stat}} ->
           add_workspace_fact(issue, path, stat, root, acc)
 
@@ -112,6 +117,12 @@ defmodule Aiur.Retention.Catalog do
     end)
   end
 
+  defp ambiguous_identifiers(paths, root) do
+    paths
+    |> Enum.group_by(&Path.basename/1, &(Path.relative_to(&1, root) |> Path.dirname()))
+    |> Enum.flat_map(fn {identifier, repositories} -> if length(Enum.uniq(repositories)) > 1, do: [identifier], else: [] end)
+  end
+
   defp add_workspace_fact(issue, path, stat, root, acc) do
     if is_nil(issue.state) or is_nil(issue.labels) do
       {:halt, {:error, {:incomplete_tracker_record, Path.basename(path)}}}
@@ -125,7 +136,7 @@ defmodule Aiur.Retention.Catalog do
         closed_at: issue.closed_at,
         labels: issue.labels,
         modified_at: datetime_from_file_time(stat.mtime),
-        bytes: directory_bytes(path)
+        bytes: 0
       }
 
       {:cont, {:ok, [row | acc]}}

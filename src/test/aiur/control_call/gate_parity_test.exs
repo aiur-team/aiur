@@ -14,6 +14,7 @@ defmodule Aiur.ControlCall.GateParityTest do
     capacity: [:Aiur, :Capacity, :View],
     capacity_report: [:Aiur, :Capacity, :ReportCLI],
     ticket_usage: [:Aiur, :TicketUsageCLI],
+    retention: [:Aiur, :Retention, :CLI],
     sweep: [:Aiur, :ExecutorSweep, :CLI],
     pr_merge: [:Aiur, :PrMerge, :Record],
     listen: [:Aiur, :ListenModeCli],
@@ -45,6 +46,7 @@ defmodule Aiur.ControlCall.GateParityTest do
     {:agent, :experiments, [0, 1], ~w(experiments)},
     {:agent, :capabilities, [0, 1], ~w(capabilities)},
     {:agent, :github_usage, [0, 1], ~w(github-usage)},
+    {:retention, :rpc, [1], ~w(retention)},
     {:agent, :ticket_estimate, [0, 1], ~w(ticket)},
     {:agent, :ticket_owner, [1], ~w(ticket)},
     {:agent, :ticket_assign, [1], ~w(ticket)},
@@ -164,6 +166,12 @@ defmodule Aiur.ControlCall.GateParityTest do
   test "every remote engine gate word maps to an allowlisted call and vice versa" do
     mapped_words = @remote |> Map.values() |> List.flatten() |> MapSet.new()
     assert MapSet.new(gate_words()) == mapped_words
+  end
+
+  test "retention report is read-only while apply requires a write token" do
+    assert {:ok, row} = Allowlist.fetch(@segs.retention, :rpc, 1)
+    assert Allowlist.category(row.class, [:report], true) == :read
+    assert Allowlist.category(row.class, [:apply], true) == :agents
   end
 
   test "deny-class functions are never mapped to a remote word" do
