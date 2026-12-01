@@ -374,10 +374,11 @@ Overlap review uses the existing complete open-issue listing, shared conditional
 
 Live overlap refreshes about once a minute per GitHub project. It reuses the
 shared open-PR listing and reads pushed Aiur ticket refs with `git ls-remote`.
-It makes up to eight governed compare reads per refresh under
-`live_work_overlap`, prioritizing running tickets. Changed paths are reused for
-the same base and head SHAs.
 
-GitHub compare responses can omit paths on large
-changes, and worker notices show a bounded path list. An unavailable compare
-leaves path evidence pending until a later refresh.
+Each refresh diffs up to eight uncached base and head pairs, prioritizing
+running tickets. A local bare Git cache fetches missing commits in one batch
+and computes paths from each merge base to its pinned head. Path collection
+uses zero GitHub REST compare calls.
+
+Worker notices show a bounded path list. If a commit or its merge base is
+unavailable, path evidence stays pending until a later refresh.
