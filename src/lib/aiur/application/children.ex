@@ -402,7 +402,6 @@ defmodule Aiur.Application.Children do
   defp toolchain_child,
     do: {Aiur.Toolchain, probe_on_start: Application.get_env(:aiur, :orchestrator_initial_poll?, true)}
 
-
   defp intent_children do
     [Aiur.Intent.Hlc, Aiur.Intent.Store] ++
       if(LeaseStore.configured?(),

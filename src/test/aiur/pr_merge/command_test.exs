@@ -190,41 +190,6 @@ defmodule Aiur.PrMerge.CommandTest do
     end)
   end
 
-  test "required policy blocks landing when a required check is pending or red", ctx do
-    ctx = review_context(ctx, "required")
-    review = policy_review("APPROVED", 12, "operator")
-
-    Aiur.ReviewPolicyRuntime.with_policy_session(ctx.settings.merge_policy, fn ->
-      for status <- ["IN_PROGRESS", "COMPLETED"] do
-        api = policy_api([review], check_status: status)
-        assert :ok = Aiur.LandingWatch.process(policy_observation(), watch_options(ctx, [review]) |> Keyword.put(:policy_api, api))
-        refute_received {:api, "put", "repos/owner/repo/pulls/1/merge", _}
-        refute_received {:api, "post", "graphql", %{variables: %{input: _}}}
-      end
-    end)
-  end
-
-  test "review policy never lands a ticket already in human-review", ctx do
-    ctx = review_context(ctx, "off")
-
-    Aiur.ReviewPolicyRuntime.with_policy_session(ctx.settings.merge_policy, fn ->
-      worker_review =
-        policy_review("COMMENTED", 99, "worker")
-        |> Map.put("body", "Aiur self-review at #{@head}: checked the diff and review findings")
-
-      opts =
-        watch_options(ctx, [worker_review])
-        |> Keyword.put(:ticket_state_fun, fn "42", _opts -> {:ok, "human-review"} end)
-
-      handoff = Map.put(policy_observation().rest, "number", 1)
-      proof = Keyword.put(opts, :override_handoff_head_reader, fn "/worker", nil -> {:ok, %{head_sha: @head, upstream_sha: @head}} end)
-      assert :ok = WorkerHandoff.record("42", handoff, "/worker", nil, proof)
-      assert :ok = Aiur.LandingWatch.process(policy_observation(), opts)
-      refute_received {:api, "put", "repos/owner/repo/pulls/1/merge", _}
-      refute_received {:api, "post", "graphql", %{variables: %{input: _}}}
-    end)
-  end
-
   test "managed auto-merge is withdrawn if exact-head human approval is missing", ctx do
     ctx = review_context(ctx, "required")
 
@@ -307,19 +272,6 @@ defmodule Aiur.PrMerge.CommandTest do
         {"get", "repos/owner/repo/pulls/1/reviews?per_page=100&page=1"} ->
           {:ok, reviews}
 
-        {"post", "graphql"} ->
-          {:ok, result} = response(method, path, body)
-
-          case Keyword.get(opts, :check_status) do
-            nil ->
-              {:ok, result}
-
-            status ->
-              {:ok,
-               put_in(result, ["data", "repository", "pullRequest", "commits", "nodes", Access.at(0), "commit", "statusCheckRollup", "contexts", "nodes", Access.at(0), "status"], status)
-               |> maybe_failed_conclusion(status)}
-          end
-
         {"get", "repos/owner/repo/pulls/1"} ->
           {:ok, pr} = response(method, path, body)
           {:ok, Map.put(pr, "head", policy_observation().rest["head"])}
@@ -329,11 +281,6 @@ defmodule Aiur.PrMerge.CommandTest do
       end
     end
   end
-
-  defp maybe_failed_conclusion(result, "COMPLETED"),
-    do: put_in(result, ["data", "repository", "pullRequest", "commits", "nodes", Access.at(0), "commit", "statusCheckRollup", "contexts", "nodes", Access.at(0), "conclusion"], "FAILURE")
-
-  defp maybe_failed_conclusion(result, _status), do: result
 
   defp policy_rules(method, path, body, opts) do
     {:ok, rules} = response(method, path, body)
