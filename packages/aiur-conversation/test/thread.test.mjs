@@ -47,7 +47,11 @@ test('slotted thread controls call the controller commands', async () => {
   const thread = dom.window.document.createElement('host-thread');
   dom.window.document.body.append(thread);
   let reads = 0;
-  thread.adapters = { read: async () => ({ entries: [], next_after: 0 }), send: async () => ({ status: 'queued' }) };
+  let sent = null;
+  thread.adapters = {
+    read: async () => ({ entries: [], next_after: 0 }),
+    send: async (message) => { sent = message; return { request_id: 41, status: 'queued' }; },
+  };
   const input = dom.window.document.createElement('textarea');
   input.slot = 'entry-input';
   input.value = 'Hello from host controls';
@@ -57,12 +61,21 @@ test('slotted thread controls call the controller commands', async () => {
   load.slot = 'load';
   thread.append(input, send, load);
   await thread.load();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(thread.shadowRoot.querySelector('slot[name="send"]').assignedElements()[0], send);
+  assert.equal(typeof send.onclick, 'function');
+  assert.equal(thread.state.loading, false);
+  assert.equal(send.disabled, false);
   const originalLoad = thread.adapters.read;
   thread.adapters.read = async (...args) => { reads++; return originalLoad(...args); };
   load.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
   send.click();
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.ok(reads > 0);
+  assert.equal(sent.text, 'Hello from host controls');
+  assert.equal(typeof sent.client_request_id, 'string');
+  assert.equal(thread.state.receipt.status, 'queued');
   assert.equal(thread.state.sending, false);
   assert.equal(thread.state.entries.length, 0);
   assert.equal(thread.state.sending, false);
