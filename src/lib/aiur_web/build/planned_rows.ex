@@ -6,6 +6,7 @@ defmodule AiurWeb.Build.PlannedRows do
   candidates as `:todo_rows` with `:todo_label`; queue lifecycle facts take precedence.
   `:capacity` maps a ticket number to its capacity waiting text for `cue.capacity`.
   """
+  alias Aiur.BuildOrder.SourceFreshness
   alias AiurWeb.Build.{PlannedGraph, PlannedSource}
   @planned ~w(waiting ready promoted overridden promoted_unauthorized held failed_prerequisite unknown)a
   @terminal ~w(completed cancelled removed)a
@@ -101,7 +102,7 @@ defmodule AiurWeb.Build.PlannedRows do
 
     cue = %{
       held: held(item, queue),
-      promoted: if(item.state == :promoted, do: milliseconds(item.promoted_at)),
+      promoted: if(item.state == :promoted, do: SourceFreshness.ms(item.promoted_at)),
       wait: if(is_nil(failed), do: waiting(item.prerequisites, active)),
       waitAny: Enum.any?(item.prerequisites, &(&1.verdict != :satisfied)),
       failed: failed,
@@ -152,9 +153,6 @@ defmodule AiurWeb.Build.PlannedRows do
     end
   end
 
-  defp milliseconds(%DateTime{} = time), do: DateTime.to_unix(time, :millisecond)
-  defp milliseconds(_time), do: nil
-
   defp todo_rows(_history, _live, _active, nil), do: []
 
   defp todo_rows(history, live, active, label) do
@@ -163,7 +161,7 @@ defmodule AiurWeb.Build.PlannedRows do
     history
     |> Map.values()
     |> Enum.filter(&todo?(&1, label, members, active))
-    |> Enum.sort_by(&{milliseconds(&1.created_at) || :unknown, &1.number})
+    |> Enum.sort_by(&{SourceFreshness.ms(&1.created_at) || :unknown, &1.number})
     |> Enum.map(&todo_row/1)
   end
 
