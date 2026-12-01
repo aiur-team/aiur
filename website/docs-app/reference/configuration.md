@@ -98,6 +98,10 @@ Deploy a build that recognizes a new config key before adding that key to `.aiur
 
 [Read this section](./configuration-daemon#events).
 
+## release
+
+[Read this section](./configuration-notes#release).
+
 ## upgrade
 
 [Read this section](./configuration-daemon#upgrade).

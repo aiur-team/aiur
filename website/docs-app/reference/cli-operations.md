@@ -12,10 +12,14 @@ stamped commit is an ancestor of the stamped repository's tracked integration
 branch (`origin/main` in this repository). Otherwise it reports
 `build: <sha> NOT ON MAIN (<n> commits ahead)`.
 
-If the stamp, repository, or tracked main cannot be read, it reports
-`build: <sha> (unknown)`, or `build: unknown (unknown)` without a stamped SHA.
-`aiur status --json` includes the same finding in `build` as `{status, commit,
-commits_ahead, branch}`. `status` is `on_main`, `not_on_main`, or `unknown`.
+Status also shows the stamped build age,
+the number of commits behind the local tracking ref, and the PR number when
+the ref tip's commit subject records it. These fields use local Git objects.
+Unavailable age and divergence are shown as unknown.
+
+`aiur status --json`
+reports `status`, `commit`, `branch`, `commits_ahead`, `commits_behind`, `built_at`,
+`age_seconds` and `tip_pr` in `build`. Unknown values are `null`.
 
 A `workspace_retained` row means provider exit is unproven, or the recovery audit could not be written. It reports the retention age (or `since unknown` for leases saved before retention tracking) and raises one `workspace_lease_retained` attention per lease.
 
@@ -185,6 +189,10 @@ A request id sent to another ticket returns 404. Receipts of messages to a runni
 | Interrupted (`SIGINT`, `SIGTERM`, `SIGHUP`, for example a caller's `timeout`) | Before the stop: aborts with nothing changed. After the stop: finishes the start, then exits 128 + the signal number. |
 | Daemon still answers after stop | Aborts before installing the staged release. |
 | Startup boot fails | Cleans up and retries once; exits nonzero if the retry also fails. |
+
+A development restart checks for free space equal to three installed releases before staging. If another build holds the lock, restart reports its PID and the lock age.
+
+For a GitHub checkout, a failed rebuild queues a repair issue at priority 1 and complexity 2. The issue includes the last 50 build-log lines with recognized environment credentials redacted. Each GitHub CLI call has a 30-second deadline.
 
 After-stop failures report that the daemon was not restarted. If the daemon stops after preparing the handoff and startup has yet to begin, providers remain available until the configured relay orphan timeout (default 30 minutes). Without `--keep-agents`, restart reaps agents as `stop` does; with it, agent sockets, relays and the pidfile survive.
 
