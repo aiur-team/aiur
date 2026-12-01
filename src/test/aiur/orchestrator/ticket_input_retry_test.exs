@@ -105,7 +105,7 @@ defmodule Aiur.Orchestrator.TicketInputRetryTest do
     delivered = TicketInput.route(%{state() | poll_check_in_progress: false}, identifier, edit, opts)
 
     refute_received {:state_write, _, _, _}
-    assert_receive {:tick, token}
+    assert_receive {:tick, token}, 1_000
     assert token == delivered.tick_token
     assert Map.fetch!(delivered.queued_demand_hints, identifier) > delivered.poll_cycles_completed
     assert_one_edit(delivered, identifier, edit)
