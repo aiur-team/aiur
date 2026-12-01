@@ -1,5 +1,5 @@
 defmodule Aiur.Ownership.PeerCacheTest do
-  # A real `aiur gateway status` read fills the cache that `aiur ticket assign --to <peer>` judges.
+  # Gateway reads and ticket-assign observations fill the cache used by delegation checks.
   use ExUnit.Case, async: false
 
   import ExUnit.CaptureIO
@@ -41,7 +41,7 @@ defmodule Aiur.Ownership.PeerCacheTest do
     capture_io(fn -> Status.run(data: Jason.encode!([%{"name" => name, "status" => 0, "output" => output}]), peer: name, now: now, http_get: hello, json: true) end)
   end
 
-  defp assign(now) do
+  defp assign(now, extra \\ []) do
     test = self()
 
     {:ok, rec} =
@@ -61,23 +61,24 @@ defmodule Aiur.Ownership.PeerCacheTest do
 
     observed = %{oid: "oid1", repository_id: "R1", record: rec}
 
-    opts = [
-      ticket: "12",
-      repo: @repo,
-      now: now,
-      to: "pc",
-      reason: "x",
-      error_fun: &send(test, {:error, &1}),
-      identity_fun: fn -> %{gateway_id: @nook, gateway_label: "Nook", daemon_key: "nook"} end,
-      liveness_fun: fn _ -> %{status: :offline, source: nil, age_ms: nil} end,
-      read_fun: fn @repo, "12" -> {:ok, observed} end,
-      transfer_fun: fn @repo, "12", ^observed, owner ->
-        send(test, {:transfer, owner})
-        {:won, %{rec | epoch: 5, previous_epoch: 4, gateway_id: owner.gateway_id, gateway_label: owner.gateway_label, daemon_key: owner.daemon_key, reason: "transfer"}}
-      end,
-      delegation_fun: &send(test, {:delegation, &1}),
-      open_pr_fun: fn "12" -> {:skip, :no_open_pr} end
-    ]
+    opts =
+      [
+        ticket: "12",
+        repo: @repo,
+        now: now,
+        to: "pc",
+        reason: "x",
+        error_fun: &send(test, {:error, &1}),
+        identity_fun: fn -> %{gateway_id: @nook, gateway_label: "Nook", daemon_key: "nook"} end,
+        liveness_fun: fn _ -> %{status: :offline, source: nil, age_ms: nil} end,
+        read_fun: fn @repo, "12" -> {:ok, observed} end,
+        transfer_fun: fn @repo, "12", ^observed, owner ->
+          send(test, {:transfer, owner})
+          {:won, %{rec | epoch: 5, previous_epoch: 4, gateway_id: owner.gateway_id, gateway_label: owner.gateway_label, daemon_key: owner.daemon_key, reason: "transfer"}}
+        end,
+        delegation_fun: &send(test, {:delegation, &1}),
+        open_pr_fun: fn "12" -> {:skip, :no_open_pr} end
+      ] ++ extra
 
     capture_io(fn -> send(test, {:code, CLI.assign(opts)}) end)
     assert_received {:code, code}
@@ -105,6 +106,19 @@ defmodule Aiur.Ownership.PeerCacheTest do
     read_pc(%{daemon_key: "pc-key", projects: ["o/r"]}, now)
 
     assert assign(now) == 0
+    assert_received {:transfer, %{gateway_id: @pc, daemon_key: "pc-key"}}
+  end
+
+  test "ticket assign persists its fetched peer observation before checking the target" do
+    now = DateTime.utc_now()
+
+    assert assign(now,
+             peer_projects: ["o/r"],
+             peer_observed_at: DateTime.to_iso8601(now),
+             peer_daemon_key: "pc-key"
+           ) == 0
+
+    assert %{gateway_id: @pc, daemon_key: "pc-key", projects: ["o/r"], observed_at: %DateTime{}} = PeerState.peer("pc")
     assert_received {:transfer, %{gateway_id: @pc, daemon_key: "pc-key"}}
   end
 

@@ -35,7 +35,7 @@ defmodule Aiur.PRLifecycle.HealthScanner do
   alias Aiur.GitHub.Access
   alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.GitHub.Config, as: GitHubConfig
-  alias Aiur.{Signal, Tracker}
+  alias Aiur.{Instance, Issue, Signal, Tracker}
 
   @default_interval_ms 30 * 60 * 1_000
   @default_stale_hours 24
@@ -157,11 +157,19 @@ defmodule Aiur.PRLifecycle.HealthScanner do
     {unmergeable, stale_unreviewed}
   end
 
-  # Another instance owns the ticket this PR's branch names (#5803).
+  # A branch can name a tracker ticket or be watched as its own PR work unit.
   defp foreign_pr?(pr) do
-    case Aiur.TicketBranch.ticket_id(get_in(pr, ["head", "ref"])) do
-      nil -> false
-      ticket -> Aiur.Instance.skip?(ticket, nil, :pr_health)
+    ref = get_in(pr, ["head", "ref"])
+
+    case Aiur.TicketBranch.ticket_id(ref) do
+      nil when is_binary(ref) and ref != "" ->
+        Instance.durable_ownership?() and Instance.skip?(%Issue{identifier: to_string(pr_number(pr)), pr_head_ref: ref}, nil, :pr_health)
+
+      nil ->
+        false
+
+      ticket ->
+        Instance.skip?(ticket, nil, :pr_health)
     end
   end
 

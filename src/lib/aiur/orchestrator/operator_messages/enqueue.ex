@@ -25,7 +25,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
   @spec enqueue_event_digest_item(State.t(), String.t(), list(), map(), keyword()) :: State.t()
   def enqueue_event_digest_item(%State{} = state, identifier, events, _summary_source, opts \\ [])
       when is_binary(identifier) and is_list(events) and is_list(opts) do
-    events = reject_already_queued_events(state.queue_store, events)
+    events = events |> Enum.reject(&DeliveryPolicy.untrusted_ticket_input?/1) |> then(&reject_already_queued_events(state.queue_store, &1))
 
     if events == [] do
       state

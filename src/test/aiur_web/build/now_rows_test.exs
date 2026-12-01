@@ -202,6 +202,26 @@ defmodule AiurWeb.Build.NowRowsTest do
     end
   end
 
+  test "millisecond integers survive the Now projection" do
+    input =
+      row(%{
+        timestamps: %{started_at: @ms},
+        progress: %{status: :known, percent: 50, observed_at: @ms + 1},
+        reasons: %{native_hold: %{decision_id: "decision-1", since: @ms + 2}, pause: :usage_limit_exhausted},
+        runtime: %{bucket: :running, work_state: :paused, usage_limit_reset_at: @ms + 3}
+      })
+
+    result = catalog([input]) |> put_in([:snapshot, :freshness, :status, :observed_at], @ms + 4) |> NowRows.build(repository: @repo)
+    projected = result.rows["1"]
+
+    assert projected.start_src == "dispatch"
+    assert projected.start == @ms
+    assert projected.progress_observed_at == @ms + 1
+    assert projected.agent.native_hold == %{decision_id: "decision-1", since: @ms + 2}
+    assert projected.agent.resume_at == @ms + 3
+    assert result.source.observed_at == @ms + 4
+  end
+
   test "eight design agents match data parity and validate after joining" do
     fixture = File.read!(Path.expand("../../fixtures/build_home/live.json", __DIR__)) |> Jason.decode!()
     expected_rows = Enum.reject(fixture["sections"]["now"], &(&1["agent"]["state"] == "retries"))

@@ -137,6 +137,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.Intent.Store,
     Aiur.GitHub.Listeners,
     Aiur.OverlapReviewer,
+    Aiur.OverlapReviewer.Live,
     {Aiur.Orchestrator, [name: Aiur.Orchestrator, initial_poll?: true]},
     Aiur.BuildQueue.Server,
     Aiur.Commands.Routing,
@@ -235,7 +236,9 @@ defmodule Aiur.BuildOrder.ComponentTest do
           Aiur.Executor.TranscriptIngest,
           Aiur.Executor.HarnessState,
           Aiur.ControlCLI.PendingCommands,
-          Aiur.Orchestrator.UnresponsiveWatchdog
+          Aiur.Orchestrator.UnresponsiveWatchdog,
+          Aiur.Executor.WakeHealth,
+          Aiur.WorkflowEngine
         ]
 
     assert Aiur.Application.child_specs(@opts) == expected

@@ -125,6 +125,20 @@ defmodule Aiur.Issue do
     labels
   end
 
+  @doc "Whether this tracker record is an epic or a parent that holds sub-issues."
+  @spec epic?(t(), String.t()) :: boolean()
+  def epic?(%__MODULE__{build_order_role: :epic}, _configured_label), do: true
+  def epic?(%__MODULE__{sub_issues: [_ | _]}, _configured_label), do: true
+
+  def epic?(%__MODULE__{id: id, labels: labels}, configured_label) when is_binary(id) and is_list(labels) do
+    Enum.any?(labels, fn label ->
+      normalized = String.downcase(String.trim(label))
+      normalized == "epic" or String.starts_with?(normalized, "epic:") or normalized == configured_label
+    end)
+  end
+
+  def epic?(_issue, _configured_label), do: false
+
   @spec paused?(t()) :: boolean()
   def paused?(%__MODULE__{paused: paused}), do: paused == true
   def paused?(_issue), do: false
