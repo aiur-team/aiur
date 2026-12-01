@@ -399,7 +399,7 @@ defmodule Aiur.BuildOrder.History.LabelBackfillTest do
     opts = [interactive_cli?: false, headless?: true, dashboard?: false, tailscale_funnel?: false]
     enabled = Aiur.Application.child_specs([recording?: true] ++ opts)
 
-    assert Enum.map(Enum.take(enabled, -9), &Supervisor.child_spec(&1, []).id) == [
+    assert Enum.map(Enum.take(enabled, -10), &Supervisor.child_spec(&1, []).id) == [
              LabelBackfill,
              Aiur.Executor.Session,
              Aiur.Executor.SessionIngest,
@@ -408,7 +408,8 @@ defmodule Aiur.BuildOrder.History.LabelBackfillTest do
              Aiur.Executor.TranscriptIngest,
              Aiur.Executor.HarnessState,
              Aiur.ControlCLI.PendingCommands,
-             Aiur.Orchestrator.UnresponsiveWatchdog
+             Aiur.Orchestrator.UnresponsiveWatchdog,
+             Aiur.TicketLedger.Monitor
            ]
 
     disabled = Aiur.Application.child_specs([recording?: false] ++ opts)

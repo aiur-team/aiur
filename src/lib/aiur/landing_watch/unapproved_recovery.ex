@@ -12,12 +12,15 @@ defmodule Aiur.LandingWatch.UnapprovedRecovery do
   def process(%{raw: %{"reviewDecision" => "CHANGES_REQUESTED"}}, _opts), do: :ok
 
   def process(observation, opts) do
-    with {red_since, recovered_at} = window when is_integer(red_since) and is_integer(recovered_at) <- Keyword.get(opts, :main_ci_recovery_window),
+    with {red_since, recovered_at} = window
+         when is_integer(red_since) and is_integer(recovered_at) <-
+           Keyword.get(opts, :main_ci_recovery_window),
          false <- ConflictRouting.conflicting?(observation),
-         {:ok, runs} <- Keyword.get(opts, :recovery_runs_fun, &recovery_runs/2).(observation, opts),
+         {:ok, runs} <-
+           Keyword.get(opts, :recovery_runs_fun, &recovery_runs/2).(observation, opts),
          in_window <- Enum.filter(runs, &recovery_run_in_window?(&1, window)),
          true <- in_window != [],
-         :ok <- PrRerun.recover_main_ci(observation, in_window, window, opts) do
+         :submitted <- PrRerun.recover_main_ci(observation, in_window, window, opts) do
       recover_error_ticket(observation, in_window, opts)
     else
       false -> :ok
@@ -28,13 +31,26 @@ defmodule Aiur.LandingWatch.UnapprovedRecovery do
   defp recover_error_ticket(observation, runs, opts) do
     case Keyword.get(opts, :ticket_lookup_fun, &TicketLookup.fetch/2).(observation, opts) do
       {:ok, issue, "error", false, false} ->
-        transition = Keyword.get(opts, :transition_fun, fn identifier, target, options -> TicketTransition.write_state(identifier, target, options) end)
+        transition =
+          Keyword.get(opts, :transition_fun, fn identifier, target, options ->
+            TicketTransition.write_state(identifier, target, options)
+          end)
 
         case transition.(issue, "rework", writer: :landing_watch, expected_state: "error") do
           :ok ->
             names = Enum.map_join(runs, ", ", &Map.get(&1, "name", "CI"))
-            message = "Ticket #{issue} moved from agent:error to agent:rework after main CI recovered; failed checks were rerun: #{names}."
-            Keyword.get(opts, :alert_emitter, &Aiur.Alerts.emit_system/2).("system.pr.landing.recovery", central: true, needs_attention: false, message: message, reason: message)
+            base_branch = Keyword.get_lazy(opts, :base_branch, &Aiur.Config.base_branch/0)
+
+            message =
+              "Ticket #{issue} moved from agent:error to agent:rework after #{base_branch} CI recovered; failed checks were rerun: #{names}."
+
+            Keyword.get(opts, :alert_emitter, &Aiur.Alerts.emit_system/2).(
+              "system.pr.landing.recovery",
+              central: true,
+              needs_attention: false,
+              message: message,
+              reason: message
+            )
 
           {:error, _} = error ->
             error
@@ -53,7 +69,8 @@ defmodule Aiur.LandingWatch.UnapprovedRecovery do
       {:ok, started, _} ->
         timestamp = DateTime.to_unix(started, :millisecond)
 
-        run["status"] == "completed" and run["conclusion"] in ["failure", "timed_out", "startup_failure"] and
+        run["status"] == "completed" and
+          run["conclusion"] in ["failure", "timed_out", "startup_failure"] and
           timestamp >= red_since and timestamp <= recovered_at
 
       _ ->
@@ -63,9 +80,22 @@ defmodule Aiur.LandingWatch.UnapprovedRecovery do
 
   defp recovery_runs(%{head: head}, opts) do
     with {:ok, %{check_runs: runs}} <-
-           LocalRead.run(Keyword.get(opts, :ci_status_fun, &Client.fetch_commit_ci_status/2), [head, opts], opts) do
-      failed = Enum.filter(runs, &(&1["status"] == "completed" and &1["conclusion"] in ["failure", "timed_out", "startup_failure"]))
-      Keyword.get(opts, :hydrate_failed_jobs_fun, &Aiur.LandingWatch.hydrate_failed_jobs/2).(failed, opts)
+           LocalRead.run(
+             Keyword.get(opts, :ci_status_fun, &Client.fetch_commit_ci_status/2),
+             [head, opts],
+             opts
+           ) do
+      failed =
+        Enum.filter(
+          runs,
+          &(&1["status"] == "completed" and
+              &1["conclusion"] in ["failure", "timed_out", "startup_failure"])
+        )
+
+      Keyword.get(opts, :hydrate_failed_jobs_fun, &Aiur.LandingWatch.hydrate_failed_jobs/2).(
+        failed,
+        opts
+      )
     end
   end
 end

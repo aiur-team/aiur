@@ -14,7 +14,15 @@ defmodule Aiur.TicketLedgerTest do
       tickets: [ticket("41", "agent:error", old), ticket("42", "agent:rework", recent)]
     }
 
-    assert {:ok, [%{ticket: %{identifier: "41"}, reason: :error, age_ms: 3_600_001, limit_ms: 3_600_000}]} =
+    assert {:ok,
+            [
+              %{
+                ticket: %{identifier: "41"},
+                reason: :error,
+                age_ms: 3_600_001,
+                limit_ms: 3_600_000
+              }
+            ]} =
              TicketLedger.stalled(snapshot, now: now)
   end
 
@@ -26,7 +34,11 @@ defmodule Aiur.TicketLedgerTest do
   test "names a stale todo ticket's blocker as the cause" do
     now = ~U[2026-12-01 12:00:00Z]
     old = DateTime.add(now, -86_400_001, :millisecond)
-    blocked = Map.put(ticket("43", "agent:todo", old), :blocked_by, ["42"])
+
+    blocked =
+      ticket("43", "agent:todo", old)
+      |> Map.put(:blocked_by, ["42"])
+      |> Map.put(:blockers_known?, true)
 
     assert {:ok, [%{reason: :blocker, ticket: %{blocked_by: ["42"]}}]} =
              TicketLedger.stalled(%Snapshot{status: :available, tickets: [blocked]}, now: now)
@@ -38,6 +50,35 @@ defmodule Aiur.TicketLedgerTest do
 
     assert {:ok, [%{reason: :orphaned_prefix, limit_ms: 0, ticket: %{identifier: "44"}}]} =
              TicketLedger.stalled(snapshot, now: now, owned_prefixes: ["agent"])
+  end
+
+  test "ignores unlabeled tickets and applies the state age limit to owned custom prefixes" do
+    now = ~U[2026-12-01 12:00:00Z]
+    old = DateTime.add(now, -86_400_001, :millisecond)
+
+    snapshot = %Snapshot{
+      status: :available,
+      tickets: [
+        ticket("45", "agent:error", old) |> Map.put(:labels, []),
+        ticket("46", "pc:todo", old)
+      ]
+    }
+
+    assert {:ok, [%{ticket: %{identifier: "46"}, reason: :todo_idle, state_label: "pc:todo"}]} =
+             TicketLedger.stalled(snapshot, now: now, owned_prefixes: ["pc"])
+  end
+
+  test "does not call a prefix orphaned when the live-instance roster is unavailable" do
+    now = ~U[2026-12-01 12:00:00Z]
+    old = DateTime.add(now, -86_400_001, :millisecond)
+    snapshot = %Snapshot{status: :available, tickets: [ticket("47", "pc:todo", old)]}
+
+    assert {:ok, [%{reason: :todo_idle, state_label: "pc:todo"}]} =
+             TicketLedger.stalled(snapshot,
+               now: now,
+               own_prefix: "agent",
+               roster_fun: fn -> {:error, :roster_unavailable} end
+             )
   end
 
   defp ticket(identifier, label, updated_at) do
