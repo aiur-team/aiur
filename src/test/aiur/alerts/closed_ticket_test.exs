@@ -66,7 +66,7 @@ defmodule Aiur.Alerts.ClosedTicketTest do
     assert :ok =
              WorkspaceCleanup.start_terminal_workspace_cleanups([{"10", :not_a_leaf, nil}],
                ledger_path: ledger,
-               tracker_kind: "memory",
+               tracker_kind: "linear",
                code_host_available?: false
              )
 

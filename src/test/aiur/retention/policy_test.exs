@@ -61,6 +61,7 @@ defmodule Aiur.Retention.PolicyTest do
     assert {:skipped, :pull_request_state_unavailable} = Policy.cleanup_gate(nil, nil, "linear", true, :not_fetched)
     assert {:skipped, :pull_request_state_unavailable} = Policy.cleanup_gate(nil, nil, "github", false, :not_fetched)
     assert :ok = Policy.cleanup_gate("same", "same", "github", true, :ok_empty)
+    assert :ok = Policy.cleanup_gate(nil, nil, "memory", false, :not_fetched)
   end
 
   test "Rust cleanup policy tests compile and execute" do
@@ -72,6 +73,6 @@ defmodule Aiur.Retention.PolicyTest do
 
     assert {_, 0} = System.cmd("rustc", ["--edition=2021", "--test", source, "-o", binary], stderr_to_stdout: true)
     assert {output, 0} = System.cmd(binary, [], stderr_to_stdout: true)
-    assert output =~ "3 passed"
+    assert output =~ "4 passed"
   end
 end

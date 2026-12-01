@@ -433,10 +433,10 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
         :erlang.trace_pattern({WorkspaceCleanup, :cleanup_terminal_issue_artifacts, 2}, false, [:global])
       end
 
-      assert_receive {:workspace_cleanup_finished, ^identifier, {:skipped, :pull_request_state_unavailable}}, 10_000
+      assert_receive {:workspace_cleanup_finished, ^identifier, :ok}, 10_000
       send(tracer, {:report, self()})
       assert_receive {:order, [:agent_down, :cleanup_started]}, 1_000
-      assert File.exists?(workspace)
+      refute File.exists?(workspace)
     end
 
     test "Provisioner.recreate has no unguarded entry point and saves the work first", %{test_root: test_root} do
