@@ -196,6 +196,12 @@ For a GitHub checkout, a failed rebuild queues a repair issue at priority 1 and 
 
 After-stop failures report that the daemon was not restarted. If the daemon stops after preparing the handoff and startup has yet to begin, providers remain available until the configured relay orphan timeout (default 30 minutes). Without `--keep-agents`, restart reaps agents as `stop` does; with it, agent sockets, relays and the pidfile survive.
 
+The `HANDOFF` line reports the snapshot-to-adoption gap, total adoption time and elapsed time per worker. The launcher's last-restart diagnostic keeps the line with the prepare RPC, stop through node-name release, and boot through startup confirmation in whole seconds. Boot includes adoption.
+
+The cold poll measures from runner release until the first dispatch cycle settles, including any startup cleanup wait. It can still be pending when restart returns. Read the updated timing with `aiur status --handoff` or find it by handoff ID in the daemon log.
+
+Set `AIUR_RESTART_HANDOFF_SLOW_SECONDS` on the restart command to change the threshold for a `system.restart.handoff.slow` attention. The launcher defaults to 90 seconds and uses that default for invalid values. The attention fires when the completed snapshot-to-adoption gap exceeds the threshold.
+
 ### Which backends keep their agents
 
 `restart --keep-agents` asks each backend's registry entry how its live session
