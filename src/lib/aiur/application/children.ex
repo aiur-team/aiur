@@ -363,7 +363,7 @@ defmodule Aiur.Application.Children do
             ]
           )
         ) ++
-        [Aiur.Orchestrator.UnresponsiveWatchdog] ++ List.wrap(ProjectChildren.agent_triggers_child())
+        [Aiur.Orchestrator.UnresponsiveWatchdog] ++ List.wrap(ProjectChildren.agent_triggers_child()) ++ [Aiur.WorkflowEngine]
     )
     |> with_projects(projects, recording?)
   end

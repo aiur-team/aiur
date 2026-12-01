@@ -59,13 +59,64 @@ defmodule Aiur.GitHub.Quota.RefreshAndAnonymousTest do
       )
 
     assert eventually(fn -> match?({:hold, %{resource: "core", remaining: 500}}, Quota.dispatch_status(quota)) end)
-    refute_receive :github_quota_recovered, 100
+    refute_received :github_quota_recovered
 
     Agent.update(quota_state, fn {_now, _remaining} -> {DateTime.add(@reset, 1, :second), 4500} end)
 
-    assert_receive :github_quota_recovered, 500
+    receive_barrier(:github_quota_recovered)
     assert eventually(fn -> Quota.dispatch_status(quota) == :available end)
-    refute_receive :github_quota_recovered, 30
+    refute_received :github_quota_recovered
+  end
+
+  test "a stale Core hold triggers one fresh probe and wakes dispatch after recovery" do
+    parent = self()
+    now = DateTime.add(@reset, -1_800, :second)
+    clock = start_supervised!({Agent, fn -> now end})
+    name = :"github-stale-core-#{System.unique_integer([:positive])}"
+
+    refresh = fn ->
+      if DateTime.compare(Agent.get(clock, & &1), now) == :gt do
+        send(parent, {:core_probe, self()})
+        receive_barrier(:complete_probe)
+
+        Quota.observe(
+          name,
+          request(:get, "/rate_limit"),
+          {:ok,
+           %{
+             status: 200,
+             body: %{"resources" => %{"core" => %{"limit" => 5000, "remaining" => 4569, "reset" => DateTime.to_unix(@reset)}}}
+           }}
+        )
+      end
+    end
+
+    quota =
+      start_quota(
+        name: name,
+        refresh?: true,
+        refresh_interval_ms: 600_000,
+        refresh_fun: refresh,
+        clock: fn -> Agent.get(clock, & &1) end,
+        recovery_fun: fn -> send(parent, :dispatch_recovered) end
+      )
+
+    assert eventually(fn -> is_reference(:sys.get_state(quota).refresh_timer) end)
+    Quota.observe(quota, request(:get, "/repos/owner/repo/issues"), response("core", 5000, 176))
+    assert {:hold, %{remaining: 176}} = Quota.dispatch_status(quota)
+
+    Agent.update(clock, &DateTime.add(&1, 121, :second))
+    assert {:hold, %{remaining: 176}} = Quota.dispatch_status(quota)
+    assert is_reference(:sys.get_state(quota).refresh_ref)
+    receive_barrier({:core_probe, probe})
+
+    assert {:hold, %{remaining: 176}} = Quota.dispatch_status(quota)
+    assert is_nil(:sys.get_state(quota).refresh_timer)
+    refute_received {:core_probe, _}
+    send(probe, :complete_probe)
+
+    receive_barrier(:dispatch_recovered)
+    assert Quota.dispatch_status(quota) == :available
   end
 
   test "a primary window reset wakes fleet admission without another observation" do

@@ -267,6 +267,9 @@ defmodule AiurWeb.Router do
     post("/api/v1/executor/thread/grants", ExecutorThreadController, :mint_grant)
   end
 
+  alias AiurWeb.Routes.WorkflowEngine, as: WorkflowEngineRoutes
+  require WorkflowEngineRoutes
+  WorkflowEngineRoutes.routes()
   GatewaySummary.reads()
 
   # Generic issue reads and the catch-all stay last.
