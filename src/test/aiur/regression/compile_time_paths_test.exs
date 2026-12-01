@@ -101,6 +101,11 @@ defmodule Aiur.Regression.CompileTimePathsTest do
       "@glossary_path Path.expand(\"../../../../../.claude/skills/aiur-agent/dictated-input.md\", __DIR__)",
       "@external_resource @glossary_path"
     ],
+    # The TypeScript-generated policy is embedded as a map. Runtime delivery never reads the path.
+    "aiur/orchestrator/ticket_input.ex" => [
+      ~S|@policy_path Path.expand("../../../priv/ticket_input_policy.json", __DIR__)|,
+      "@external_resource Path.relative_to(@policy_path, File.cwd!(), force: true)"
+    ],
     "aiur/prompt_builder.ex" => [
       "@shared_prompt_path Path.expand(\"../../prompts/shared-agent-instructions.md\", __DIR__)",
       "@external_resource @shared_prompt_path"

@@ -150,6 +150,34 @@ defmodule Aiur.GitHub.AgentCache do
 
   def resource_dir(_key, _opts), do: nil
 
+  @doc "Matches an issue-body delivery to the governed agent write that submitted those bytes."
+  @spec issue_edit_authored?(String.t(), String.t(), String.t(), term(), keyword()) :: boolean()
+  def issue_edit_authored?(repo, number, body, updated_at, opts \\ [])
+
+  def issue_edit_authored?(repo, number, body, updated_at, opts) when is_binary(updated_at) do
+    key = ResourceStore.key_for_repo(:issue, repo, number)
+    digest = :sha256 |> :crypto.hash(body) |> Base.encode16(case: :lower)
+
+    with dir when is_binary(dir) <- resource_dir(key, opts),
+         {:ok, timestamp, _offset} <- DateTime.from_iso8601(updated_at),
+         {:ok, receipt} <- File.read(Path.join(dir, digest <> ".edit-receipt")),
+         [started, finished, _pid] <- String.split(receipt),
+         {from, ""} <- Integer.parse(started),
+         {to, ""} <- Integer.parse(finished) do
+      within_edit_window?(DateTime.to_unix(timestamp), from, to)
+    else
+      _missing_or_invalid -> false
+    end
+  end
+
+  def issue_edit_authored?(_repo, _number, _body, _updated_at, _opts), do: false
+
+  # A webhook can beat the command response. A pending receipt tolerates only
+  # a short write window. Once gh returns, use its actual finish time instead.
+  # Allow a second at either end for timestamp precision between hosts.
+  defp within_edit_window?(edited, started, 0), do: edited >= started - 1 and edited <= started + 30
+  defp within_edit_window?(edited, started, finished), do: edited >= started - 1 and edited <= finished + 1
+
   @doc """
   Retires every cached shape of the resource a store key names.
 

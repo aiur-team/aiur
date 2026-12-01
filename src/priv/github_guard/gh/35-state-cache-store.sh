@@ -226,6 +226,78 @@ cache_write_file() {
   return 1
 }
 
+# The issue description belongs to the ticket, so an authorship marker cannot
+# live in it. Register the digest of an explicit body edit just before the
+# request. The webhook may arrive before gh has returned.
+begin_issue_edit_receipt() {
+  issue_edit_receipts=
+  [ "$command_key" = "issue edit" ] && [ -n "${AIUR_AGENT_COMMENT_MARKER:-}" ] &&
+    [ -n "$cache_repo_dir" ] || return 0
+
+  issue_edit_numbers=
+  issue_edit_digest=
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      issue|edit) ;;
+      --body|-b)
+        [ "$#" -gt 1 ] && [ -z "$issue_edit_digest" ] || return 0
+        issue_edit_digest=$(printf '%s' "$2" | cache_fingerprint)
+        shift ;;
+      "--body="*|-b?*)
+        [ -z "$issue_edit_digest" ] || return 0
+        case "$1" in "--body="*) issue_edit_body=${1#--body=} ;; *) issue_edit_body=${1#-b} ;; esac
+        issue_edit_digest=$(printf '%s' "$issue_edit_body" | cache_fingerprint)
+        unset issue_edit_body ;;
+      --body-file|-F)
+        [ "$#" -gt 1 ] && [ -z "$issue_edit_digest" ] && [ -f "$2" ] || return 0
+        issue_edit_digest=$(cache_fingerprint < "$2")
+        shift ;;
+      "--body-file="*|-F?*)
+        case "$1" in "--body-file="*) issue_edit_file=${1#--body-file=} ;; *) issue_edit_file=${1#-F} ;; esac
+        [ -z "$issue_edit_digest" ] && [ -f "$issue_edit_file" ] || return 0
+        issue_edit_digest=$(cache_fingerprint < "$issue_edit_file")
+        unset issue_edit_file ;;
+      -R|--repo|--hostname|--title|-t|--add-assignee|--remove-assignee|--add-label|--remove-label)
+        [ "$#" -gt 1 ] || return 0
+        shift ;;
+      -R?*|"--repo="*|"--hostname="*|"--title="*|-t?*|"--add-assignee="*|"--remove-assignee="*|"--add-label="*|"--remove-label="*) ;;
+      *)
+        # Do not infer the identity or sent body from an unrecognized flag
+        # (including attachments, which may change the body bytes before send).
+        cache_numeric "$1" || return 0
+        issue_edit_number=$(printf '%s' "$1" | sed 's/^0*//')
+        [ -n "$issue_edit_number" ] || return 0
+        issue_edit_numbers="$issue_edit_numbers $issue_edit_number" ;;
+    esac
+    shift
+  done
+
+  cache_valid_digest "$issue_edit_digest" || return 0
+  issue_edit_started=$(date -u +%s 2>/dev/null) || return 0
+  issue_edit_pending="$issue_edit_started 0 $$"
+  for issue_edit_number in $issue_edit_numbers; do
+    issue_edit_path=$cache_repo_dir/issue/$issue_edit_number/$issue_edit_digest.edit-receipt
+    if (umask 077; cache_write_file "$issue_edit_path" "$issue_edit_pending"); then
+      issue_edit_receipts="$issue_edit_receipts $issue_edit_number"
+    fi
+  done
+}
+
+finish_issue_edit_receipt() {
+  [ -n "$issue_edit_receipts" ] || return 0
+  issue_edit_finished=$(date -u +%s 2>/dev/null) || return 0
+  for issue_edit_number in $issue_edit_receipts; do
+    issue_edit_path=$cache_repo_dir/issue/$issue_edit_number/$issue_edit_digest.edit-receipt
+    IFS= read -r issue_edit_record < "$issue_edit_path" || continue
+    [ "$issue_edit_record" = "$issue_edit_pending" ] || continue
+    if [ "$1" -eq 0 ]; then
+      (umask 077; cache_write_file "$issue_edit_path" "$issue_edit_started $issue_edit_finished $$") || true
+    else
+      rm -f "$issue_edit_path" 2>/dev/null || true
+    fi
+  done
+}
+
 # Marked with the moment the mutation FINISHED, and entries with the moment
 # their read STARTED. Both choices are load-bearing:
 #
@@ -337,7 +409,7 @@ cache_prune() {
   # and `$(gh pr view ...)` blocks on EOF — so an unredirected sweep would stall
   # the very command it was meant to be invisible to.
   (
-    find "$cache_root/v1" -type f \( -name '*.body' -o -name '*.meta' \) -mmin +120 -delete || true
+    find "$cache_root/v1" -type f \( -name '*.body' -o -name '*.meta' -o -name '*.edit-receipt' \) -mmin +120 -delete || true
   ) >/dev/null 2>&1 &
 
   return 0

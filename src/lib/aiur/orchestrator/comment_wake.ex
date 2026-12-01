@@ -3,9 +3,10 @@ defmodule Aiur.Orchestrator.CommentWake do
 
   require Logger
 
-  alias Aiur.Orchestrator.CommentWake.{IdleRework, MergedPr, Reactivation, ReworkRetries}
+  alias Aiur.Orchestrator.CommentWake.{IdleRework, MergedPr, Reactivation, ReworkRetries, ReworkTransition}
   alias Aiur.Orchestrator.PrAnchored
   alias Aiur.Orchestrator.State
+  alias Aiur.Orchestrator.TicketInput
   alias Aiur.Orchestrator.TicketTransition
 
   @spec maybe_reactivate_on_comment(
@@ -32,6 +33,32 @@ defmodule Aiur.Orchestrator.CommentWake do
   @spec trusted_comment_event?(map()) :: boolean()
   def trusted_comment_event?(event) when is_map(event) do
     Map.get(event, :author_trusted?) == true or Map.get(event, "author_trusted?") == true
+  end
+
+  @doc false
+  @spec maybe_resume_parked_ticket_input(State.t(), String.t() | integer(), map(), atom()) :: State.t()
+  def maybe_resume_parked_ticket_input(state, identifier, %{source: :github, ticket_input: :comment} = event, :no_unresolved_review_threads) do
+    TicketInput.route(state, to_string(identifier), event, Map.get(event, :ticket_input_opts, []))
+  end
+
+  def maybe_resume_parked_ticket_input(state, _identifier, _event, _reason), do: state
+
+  @doc false
+  @spec ticket_comment_input?(map()) :: boolean()
+  def ticket_comment_input?(%{source: :github, ticket_input: :comment} = event) do
+    trusted_comment_event?(event) or ReworkTransition.human_merger_blocking_comment?(event)
+  end
+
+  def ticket_comment_input?(_event), do: false
+
+  @doc false
+  @spec retry_comment_wake(State.t(), String.t() | integer(), String.t() | atom(), map(), pos_integer(), term()) :: State.t()
+  def retry_comment_wake(state, identifier, source, event, attempt, reason) do
+    if ticket_comment_input?(event) do
+      ReworkRetries.schedule_operator_input_retry(state, identifier, source, event, attempt, reason)
+    else
+      ReworkRetries.schedule_comment_rework_retry(state, identifier, source, event, attempt, reason)
+    end
   end
 
   @doc false
