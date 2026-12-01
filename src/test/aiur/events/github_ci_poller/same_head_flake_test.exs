@@ -3,8 +3,9 @@ defmodule Aiur.Events.GithubCIPoller.SameHeadFlakeTest do
 
   alias Aiur.CI.FailureDigest
   alias Aiur.Events.GithubCIPoller.{Recovery, RetryEvidence, RetryEvidenceOutbox}
-  alias Aiur.{Issue, LandingWatch.FlakeRecorder}
-  alias Aiur.Orchestrator.CiLifecycle
+  alias Aiur.GitHub.CIRecoveryStore
+  alias Aiur.{Issue, JsonStore, LandingWatch.FlakeRecorder}
+  alias Aiur.Orchestrator.{CiLifecycle, TrackerTasks}
   alias Aiur.OrchestratorDeactivateSupport.CIWatcherGitHubClient
 
   import Aiur.OrchestratorDeactivateSupport, only: [empty_orchestrator_state: 0, restore_application_env: 2]
@@ -120,9 +121,37 @@ defmodule Aiur.Events.GithubCIPoller.SameHeadFlakeTest do
         ci_poller: fn [_target], _ -> {:ok, %{results: [result], errors: []}} end
       )
 
-    CiLifecycle.poll_github_ci(empty_orchestrator_state(), poll_opts)
+    owner = start_supervised!({Agent, fn -> nil end})
+
+    {state, ref, observation} =
+      Agent.get(owner, fn _ ->
+        state = CiLifecycle.start_poll(empty_orchestrator_state(), &Function.identity/1, poll_opts)
+        [ref] = Map.keys(state.tracker_tasks)
+        receive_barrier({^ref, observation})
+        {state, ref, observation}
+      end)
+
+    apply_without_retry_io(owner, state, ref, observation, opts)
     identifier = issue.identifier
     receive_barrier({:ci_watcher_update, ^identifier, "human-review"})
+  end
+
+  defp apply_without_retry_io(owner, state, ref, observation, opts) do
+    session = :trace.session_create(:ci_retry_evidence, self(), [])
+    on_exit(fn -> :trace.session_destroy(session) end)
+    assert :trace.function(session, {JsonStore, :read, 2}, true, [:local]) == 1
+    assert :trace.function(session, {JsonStore, :write!, 3}, true, [:local]) == 1
+    :trace.process(session, owner, true, [:call])
+
+    assert {:handled, _} = Agent.get(owner, fn _ -> TrackerTasks.result(state, ref, observation) end)
+
+    delivery = :trace.delivered(session, owner)
+    receive_barrier({:trace_delivered, ^owner, ^delivery})
+
+    for path <- [opts[:ci_recovery_path], CIRecoveryStore.evidence_path(opts)] do
+      refute_received {:trace, ^owner, :call, {JsonStore, :read, [^path, _]}}
+      refute_received {:trace, ^owner, :call, {JsonStore, :write!, [^path, _, _]}}
+    end
   end
 
   defp observe_pass(issue, result, opts) do
