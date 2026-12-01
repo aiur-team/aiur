@@ -84,6 +84,7 @@ if [ -n "${AIUR_REMOTE_INSTANCE:-}" ]; then
   export AIUR_RELEASE_DIR="$release_dir"
   exec "$engine" --instance "$remote_instance" "$@"
 fi
+if [ "${1:-}" = "skills" ]; then exec "$engine" "$@"; fi
 [ ! -f "$repo_root/packaging/npm/aiur-cli/libexec/aiur-mise-doctor" ] || bash "$repo_root/packaging/npm/aiur-cli/libexec/aiur-mise-doctor" --check || true
 # --- checkout targeting -------------------------------------------------------
 # repo_root is derived from this script's path, which is deliberate: a globally
@@ -153,7 +154,7 @@ effective_command() {
 targets_release_deliberately() {
   case "${1:-}" in
     build | restart | release-keeper) return 0 ;;
-    voice | doctor | agents | alerts | status | set | pause | resume | stop | message | listen-mode | cleanup-stale | reset-budget | pre-pr) return 1 ;;
+    voice | doctor | agents | alerts | status | set | pause | resume | stop | message | listen-mode | cleanup-stale | reset-budget | pre-pr | ci-report) return 1 ;;
     watch | listen | init | findings | __identity) return 1 ;;
     help | -h | -help | --h | --help | --version | --todo | --only) return 1 ;;
     ask | asks | usage | command | commands | units | build-orders | history | epic | feature | ticket | queue | analytics | github-cost | github-usage | experiments | workflows | capabilities) return 1 ;;
@@ -423,7 +424,7 @@ pure_control_command() {
     executor-ack | executor-answer | executor-claim-decision | executor-release-decision | executor-escalate | executor-reclassify | executor-moot) return 0 ;;
     executor-wait | executor-sweep | executor-fast-forward | executor-emit | executor-subscribe | executor-unsubscribe | executor-subscriptions) return 0 ;;
     executor-roster | executor-session | executor-attach | executor-detach | executor-claim | executor-release | executor-revoke | executor-listen | listen) return 0 ;;
-    voice | doctor | agents | alerts | status | set | pause | resume | stop | message | listen-mode | cleanup-stale | reset-budget | command | github-cost | github-usage | experiments | workflows | capabilities | epic | feature | ticket | pre-pr) return 0 ;;
+    voice | doctor | agents | alerts | status | set | pause | resume | stop | message | listen-mode | cleanup-stale | reset-budget | command | github-cost | github-usage | experiments | workflows | capabilities | epic | feature | ticket | pre-pr | ci-report) return 0 ;;
     *) return 1 ;;
   esac
 }
