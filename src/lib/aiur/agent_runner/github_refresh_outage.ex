@@ -24,6 +24,7 @@ defmodule Aiur.AgentRunner.GitHubRefreshOutage do
 
     outage_since_ms = turn_context[:github_outage_since_ms] || System.monotonic_time(:millisecond)
     alerted? = GitHubOutage.maybe_alert(issue_context(issue), outage_since_ms, System.monotonic_time(:millisecond), turn_context[:github_outage_alerted?] == true)
+    send(turn_context.orchestrator, {:worker_runtime_info, issue.id, %{activity_at: DateTime.utc_now()}})
     Process.sleep(delay)
 
     case TurnLoop.continue_with_issue?(issue, turn_context.issue_state_fetcher, Map.get(turn_context, :opts, [])) do

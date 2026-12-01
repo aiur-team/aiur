@@ -6,9 +6,14 @@ defmodule Aiur.AgentRunner.GitHubOutage do
   @doc false
   @spec retryable?(term()) :: boolean()
   def retryable?(reason) do
+    reason = unwrap_auth_preflight(reason)
+
     is_nil(Aiur.LocalBudgetHold.reason(reason)) and Aiur.GitHub.Access.retryable_github_error?(reason) and
       not rate_limited?(reason)
   end
+
+  defp unwrap_auth_preflight({:github_auth_preflight_failed, %{detail: detail}}), do: unwrap_auth_preflight(detail)
+  defp unwrap_auth_preflight(reason), do: reason
 
   @doc false
   @spec maybe_alert(String.t(), integer(), integer(), boolean()) :: boolean()

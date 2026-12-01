@@ -335,6 +335,10 @@ defmodule Aiur.Orchestrator.RetryEngine.Lookup do
   end
 
   defp handle_active_retry(state, issue, attempt, metadata, opts) do
+    # A successful tracker poll ends the preceding outage. Do not carry its
+    # alert clock into the dispatch or any capacity retry scheduled afterward.
+    metadata = Map.drop(metadata, [:outage_since_ms, :outage_alerted?, :outage_attempt])
+
     if Orchestrator.retry_candidate_issue?(issue, DispatchPolicy.terminal_state_set()) and
          Slots.dispatch_slots_available?(issue, state) and
          Slots.worker_slots_available?(state, metadata[:worker_host]) do
@@ -347,10 +351,7 @@ defmodule Aiur.Orchestrator.RetryEngine.Lookup do
           prior_work: prior_work?,
           forced_backend: metadata[:forced_backend],
           rework_head_sha: metadata[:rework_head_sha],
-          stalled_alert_outstanding: metadata[:stalled_alert_outstanding] == true,
-          outage_since_ms: metadata[:outage_since_ms],
-          outage_alerted?: metadata[:outage_alerted?] == true,
-          outage_attempt: metadata[:outage_attempt]
+          stalled_alert_outstanding: metadata[:stalled_alert_outstanding] == true
         )
 
       {:noreply, ensure_active_retry_started(next_state, issue, attempt, metadata, opts)}
@@ -400,10 +401,7 @@ defmodule Aiur.Orchestrator.RetryEngine.Lookup do
         workspace_path: metadata[:workspace_path],
         forced_backend: metadata[:forced_backend],
         rework_head_sha: metadata[:rework_head_sha],
-        stalled_alert_outstanding: metadata[:stalled_alert_outstanding] == true,
-        outage_since_ms: metadata[:outage_since_ms],
-        outage_alerted?: metadata[:outage_alerted?] == true,
-        outage_attempt: metadata[:outage_attempt]
+        stalled_alert_outstanding: metadata[:stalled_alert_outstanding] == true
       })
     end
   end

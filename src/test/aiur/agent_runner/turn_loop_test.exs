@@ -2,6 +2,7 @@ defmodule Aiur.AgentRunner.TurnLoopTest do
   use ExUnit.Case, async: true
 
   alias Aiur.AgentRunner.{TurnCompletion, TurnLoop}
+  alias Aiur.Orchestrator.{RuntimeWatchdog, State}
 
   # A briefly overloaded orchestrator queue GenServer answers the restore RPC
   # with `{:error, :unavailable}` / `:timeout` for a few calls before it
@@ -251,6 +252,7 @@ defmodule Aiur.AgentRunner.TurnLoopTest do
         issue_state_fetcher: fetcher,
         workspace: "/workspace/kept",
         opts: [],
+        orchestrator: self(),
         turn_number: 1,
         max_turns: 1
       }
@@ -260,6 +262,23 @@ defmodule Aiur.AgentRunner.TurnLoopTest do
 
       assert_receive :final_refresh_recovered, 5_000
       assert :atomics.get(calls, 1) == 3
+
+      assert_receive {:worker_runtime_info, "issue-finalize-outage", %{activity_at: first_activity}}, 1_000
+      assert_receive {:worker_runtime_info, "issue-finalize-outage", %{activity_at: second_activity}}, 1_000
+
+      stale_at = DateTime.add(DateTime.utc_now(), -120, :second)
+
+      state = %State{
+        running: %{"issue-finalize-outage" => %{identifier: "MT-FINALIZE-OUTAGE", issue: issue, pid: nil, started_at: stale_at, last_codex_timestamp: stale_at, control: %{status: :working}}}
+      }
+
+      assert DateTime.compare(first_activity, stale_at) == :gt
+      assert DateTime.compare(second_activity, first_activity) in [:eq, :gt]
+      {:noreply, refreshed} = State.handle_worker_runtime_info(state, "issue-finalize-outage", %{activity_at: first_activity})
+      next = RuntimeWatchdog.apply_stall_check(refreshed, 60_000)
+
+      assert Map.has_key?(next.running, "issue-finalize-outage")
+      assert next.retry_attempts == %{}
     end
   end
 
