@@ -55,9 +55,16 @@ defmodule Aiur.GitHub.TicketIntake do
     corpus.find(proposal, opts)
   end
 
-  @doc "Runs an unattended filer's lookup and returns the rationale authorized for its write."
+  @doc "Returns a trusted filer's fixed rationale or reviews an unattended proposal."
   @spec automatic_reason(proposal(), keyword()) :: {:ok, String.t()} | {:error, term()}
   def automatic_reason(proposal, opts) do
+    case reason(opts[:reason]) do
+      nil -> reviewed_automatic_reason(proposal, opts)
+      fixed -> {:ok, fixed}
+    end
+  end
+
+  defp reviewed_automatic_reason(proposal, opts) do
     opts = opts |> Keyword.put_new(:actor, "daemon:" <> Keyword.fetch!(opts, :caller)) |> host_options()
 
     with {:ok, %{receipt: receipt, matches: matches}} <- run(:find, proposal, opts) do

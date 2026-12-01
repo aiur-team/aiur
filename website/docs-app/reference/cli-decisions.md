@@ -13,8 +13,8 @@ the JSON from standard input. The CLI accepts at most 45,000 bytes.
 On a multi-project gateway, use `--project owner/repo` to select the target
 repository for the proposal. Matching still searches across gateway projects.
 
-Find returns matches and a receipt valid for five minutes. Matches include open
-and recently closed tickets with repository, issue number, labels, work state,
+Find returns matches and a receipt valid for five minutes. Matches come from cached open
+and recently closed ticket evidence with repository, issue number, labels, work state,
 gateway, and PR where known. Review the matches before writing.
 
 Use the same proposal and receipt for a write.
@@ -30,7 +30,7 @@ To create distinct work when matches exist, set `reason` to explain the
 difference. With no matches, Aiur records “no match.”
 
 An expired receipt or changed match set returns the current matches and asks
-for another review. An unavailable issue listing refuses writes. The CLI exits
+for another review. Unavailable cached issue evidence refuses writes. The CLI exits
 65 on an intake refusal and prints the error and review as JSON.
 
 ## Decisions, Executor events, and findings

@@ -41,21 +41,15 @@ defmodule Aiur.GitHub.BudgetBrokerRecoveryTest do
     assert {:ok, _, 0} = command(server, db, release)
     assert sql(db, "print(db.execute('PRAGMA integrity_check').fetchone()[0])") == "ok"
 
-    Req.Test.expect(__MODULE__, 2, fn conn ->
-      assert conn.method == "GET"
-      assert conn.request_path == "/repos/owner/repo/issues"
-      Req.Test.json(conn, [])
-    end)
-
     Req.Test.expect(__MODULE__, fn conn ->
       assert conn.method == "POST"
       assert conn.request_path == "/repos/owner/repo/issues"
       conn |> Plug.Conn.put_status(201) |> Req.Test.json(%{"number" => 42, "html_url" => "https://github.com/owner/repo/issues/42"})
     end)
 
-    assert {:ok, %{"number" => 42}} = Tracker.create_issue(%{title: "Recovered write", body: "", labels: []}, token: "test-token")
+    assert {:ok, %{"number" => 42}} = Tracker.create_issue(%{title: "Recovered write", body: "", labels: []}, token: "test-token", reason: "Retry the tracker write after ledger recovery.")
     assert {:ok, json, 0} = command(server, db, ["snapshot"])
-    assert %{"admissions" => [_, _, _, _], "inflight" => %{}} = Jason.decode!(json)
+    assert %{"admissions" => [_, _], "inflight" => %{}} = Jason.decode!(json)
   end
 
   test "table corruption archives the old ledger and rebuilds with a resident peer open", %{tmp_dir: root} do

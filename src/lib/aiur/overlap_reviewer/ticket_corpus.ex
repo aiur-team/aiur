@@ -1,7 +1,7 @@
 defmodule Aiur.OverlapReviewer.TicketCorpus do
   @moduledoc "Finds matching open and recently closed issues across the gateway's repositories."
 
-  alias Aiur.GitHub.RecentlyClosedIssues
+  alias Aiur.GitHub.TicketIntakeIssues
   alias Aiur.Instance.Identity
   alias Aiur.OverlapReviewer.{LiveCapture, LiveIndex, Matcher}
   alias Aiur.Project.Registry
@@ -32,7 +32,7 @@ defmodule Aiur.OverlapReviewer.TicketCorpus do
   end
 
   defp read_repositories(repositories, opts) do
-    read = Keyword.get(opts, :read_issues, &read_issues/2)
+    read = Keyword.get(opts, :read_issues, &TicketIntakeIssues.fetch/2)
 
     Enum.reduce_while(repositories, {:ok, %{}}, fn repo, {:ok, acc} ->
       case read.(repo, opts) do
@@ -44,15 +44,6 @@ defmodule Aiur.OverlapReviewer.TicketCorpus do
           {:halt, {:error, {:repository_unavailable, repo, reason}}}
       end
     end)
-  end
-
-  defp read_issues(repo, opts) do
-    [owner, name] = String.split(repo, "/", parts: 2)
-
-    with {:ok, open} <- RecentlyClosedIssues.fetch_open({owner, name}, opts),
-         {:ok, closed} <- RecentlyClosedIssues.fetch({owner, name}, opts) do
-      {:ok, open ++ closed}
-    end
   end
 
   defp live_matches(_proposal, [], _opts), do: {:ok, %{}}
