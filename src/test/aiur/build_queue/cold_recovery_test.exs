@@ -21,6 +21,7 @@ defmodule Aiur.BuildQueue.ColdRecoveryTest do
         {:error, :cold_probe_complete}
       end
     end
+    {:ok, _task_supervisor} = Task.Supervisor.start_link(name: Aiur.TaskSupervisor)
     {:ok, state} = Aiur.BuildQueue.Server.init(settings: {:ok, %{build_queue: %{enabled: true}}}, tracker: ColdBoundary, store: ColdBoundary)
     true = state.status == :store_unavailable
     IO.puts("cold recovery decoded")

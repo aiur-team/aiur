@@ -68,6 +68,7 @@ defmodule Aiur.Project.ConfigTest do
     children = modules(Children.child_specs(shape() ++ [projects: []]))
 
     assert Enum.count(children, &(&1 == Aiur.Orchestrator)) == 1
+    assert Enum.count(children, &(&1 == Aiur.Workspace.Trash.Sweeper)) == 1
     assert Aiur.GitHub.Listeners in children
     refute Enum.any?([Supervisors, Watcher, Aiur.Project.Boot], &(&1 in children))
   end
@@ -101,8 +102,12 @@ defmodule Aiur.Project.ConfigTest do
   test "projects drop the machine pollers and start one tree per project last" do
     project = Project.from_machine_entry(%{repo: "o/a", config: "/x/config"}, "/x/state")
     children = modules(Children.child_specs(shape() ++ [projects: [project]]))
+    project_children = modules(ProjectChildren.specs(project, recording?: false))
 
     refute Enum.any?(ProjectChildren.pollers(), &(&1 in children))
+    refute Aiur.Workspace.Trash.Sweeper in children
+    assert Enum.count(project_children, &(&1 == Aiur.Workspace.Trash.Sweeper)) == 1
+    assert Enum.take(project_children, -2) == [Aiur.Workspace.Trash.Sweeper, AiurWeb.Build.IndexSupervisor]
     assert Enum.take(children, -3) == [Supervisors, Watcher, Aiur.Project.Boot]
     # Machine-level stores stay ahead of the project trees.
     assert Enum.find_index(children, &(&1 == Aiur.WorkflowStore)) < Enum.find_index(children, &(&1 == Supervisors))

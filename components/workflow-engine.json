@@ -21,7 +21,8 @@
     "identity",
     "kernel",
     "orchestration",
-    "tracker"
+    "tracker",
+    "workspace"
   ],
   "optional": [],
   "owns": {

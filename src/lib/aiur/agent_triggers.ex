@@ -25,10 +25,17 @@ defmodule Aiur.AgentTriggers do
 
   defp configured do
     case Config.settings() do
-      {:ok, settings} -> settings.agent_triggers
+      {:ok, settings} -> definitions(settings)
       {:error, _reason} -> []
     end
   end
+
+  @doc false
+  @spec definitions(map()) :: [map()]
+  def definitions(%{agent_triggers: triggers, optimizer: %{enabled: true, cadence: cadence}}),
+    do: [%{name: "@optimizer", schedule: cadence, event: nil, native: "optimizer"} | triggers]
+
+  def definitions(%{agent_triggers: triggers}), do: triggers
 
   defp init_triggers(triggers, opts) do
     with {:ok, root} <- Keyword.get_lazy(opts, :state_dir, &Project.state_dir/0) do

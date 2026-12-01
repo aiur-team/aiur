@@ -160,7 +160,7 @@ defmodule Aiur.PrMerge.QueueCommandTest do
     Context.put(project)
     name = Project.via(WorkflowEngine)
     start_supervised!({WorkflowEngine, name: name, root: ctx.root, definitions: ctx.root, interval: nil})
-    assert {:ok, []} = WorkflowEngine.list_types(name)
+    assert {:ok, [%{"id" => "expedite"}]} = WorkflowEngine.list_types(name)
     assert :ok = stop_supervised(WorkflowEngine)
     assert GenServer.whereis(name) == nil
     with_system_env!("AIUR_JS_RUNTIME", Path.join(ctx.root, "missing-runtime"))

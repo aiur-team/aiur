@@ -1,10 +1,15 @@
 # Optional GitHub worker conversations (Node.js 22.18+ on the daemon host).
 # agent_triggers:
-#   - name: weekly-optimizer
+#   - name: weekly-maintenance-review
 #     schedule: weekly             # hourly, daily, or weekly (UTC); or set an exact event topic instead
 #     skill: ce-optimize           # bundled worker skill
 #     prompt: Review the past week of runs and report measured optimization opportunities.
 #     complexity: 3
+#
+# Optional native workflow optimizer (approvals appear in Aiur Commands).
+# optimizer:
+#   enabled: false
+#   cadence: weekly                  # hourly, daily, or weekly (UTC)
 
 # aiur configuration — annotated reference. `aiur init` fills {{PLACEHOLDERS}}; uncommented = essentials, commented = advanced defaults, omitted = built-in default.
 
@@ -163,6 +168,10 @@ agent:
 # === Workspace & per-repo agent prompt ===
 workspace:
   root: {{WORKSPACE_ROOT}}               # where agents clone and work
+  # retention_days: 7                      # maximum age of closed workspaces in trash
+  # retention_bytes: 107374182400          # size cap per repository and host (100 GiB)
+  # output_warning_bytes: 104857600        # report paths of at least this size (100 MiB)
+  # persistent_paths: {assets-local: /srv/aiur-assets}   # existing absolute host directory
   # bootstrap_image: ghcr.io/aiur-team/aiur:latest  # optional: seed missing build caches from this image after checkout refresh
   # bootstrap_image_pull: true            # pull the image before seeding; false uses the local image if present
 prompt_file: {{PROMPT_FILE}}             # per-repo agent prompt appended to each turn
@@ -382,6 +391,7 @@ alerts:
 #   max_active_sets: null              # unfinished started sets; held sets do not count
 #   spill_reserve_slots: 0             # leave slots free for the earliest unfinished set
 #   optimistic_slot_share: 0.5         # 0..1 of effective slots; 0 disables optimistic starts
+#   fast_lane_slot_share: 0.5          # 0..1 of effective slots; 0 disables expedite routing
 #   start_trigger: pr_opened           # default; pr_merged makes lists serial; issue_closed, pr_merged, pr_approved, pr_ci_green, pr_opened
 #   enabled: true
 #   reconcile_interval_seconds: 60      # 10..3600 seconds

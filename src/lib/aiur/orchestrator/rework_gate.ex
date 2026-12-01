@@ -30,6 +30,9 @@ defmodule Aiur.Orchestrator.ReworkGate do
   alias Aiur.PRLifecycle.PostAgentRouting
   alias Aiur.Signal
 
+  @spec check_expedite_pr(String.t(), term(), Path.t() | nil, String.t() | nil, keyword()) :: :ok | {:error, term()}
+  defdelegate check_expedite_pr(id, pr, workspace, worker_host, opts), to: Aiur.WorkflowEngine
+
   @doc false
   @spec operator_queue_empty?(GenServer.server(), String.t()) :: boolean()
   def operator_queue_empty?(orchestrator, issue_identifier) do
@@ -49,8 +52,7 @@ defmodule Aiur.Orchestrator.ReworkGate do
     * `{:error, reason}` — the PR lookup itself failed transiently; callers
       decide whether to retry or park.
   """
-  @spec open_pr(String.t() | integer(), keyword()) ::
-          {:ok, map()} | {:skip, :no_open_pr} | {:error, term()}
+  @spec open_pr(String.t() | integer(), keyword()) :: {:ok, map()} | {:skip, :no_open_pr} | {:error, term()}
   def open_pr(issue_key, opts \\ []) do
     fetcher = Keyword.get(opts, :open_pr_fetcher, &default_fetcher/1)
 
@@ -71,8 +73,7 @@ defmodule Aiur.Orchestrator.ReworkGate do
     * `{:error, reason}` — the PR lookup itself failed transiently; callers
       decide whether to retry or park.
   """
-  @spec verify_open_pr(String.t() | integer(), keyword()) ::
-          :ok | {:skip, :no_open_pr} | {:error, term()}
+  @spec verify_open_pr(String.t() | integer(), keyword()) :: :ok | {:skip, :no_open_pr} | {:error, term()}
   def verify_open_pr(issue_key, opts \\ []) do
     case open_pr(issue_key, opts) do
       {:ok, %{} = _pr} -> :ok
@@ -274,8 +275,7 @@ defmodule Aiur.Orchestrator.ReworkGate do
       routed to rework `State.rework_attempt_limit/0` times already; a one-time
       attention has been raised and the rework write must be refused.
   """
-  @spec verify_rework_attempt(State.t(), String.t(), String.t() | nil, keyword()) ::
-          {:ok, State.t()} | {:skip, :rework_attempt_limit_reached, State.t()}
+  @spec verify_rework_attempt(State.t(), String.t(), String.t() | nil, keyword()) :: {:ok, State.t()} | {:skip, :rework_attempt_limit_reached, State.t()}
   def verify_rework_attempt(%State{} = state, issue_id, head_sha, opts \\ [])
       when is_binary(issue_id) do
     if State.rework_attempt_limit_reached?(state, issue_id, head_sha) do
