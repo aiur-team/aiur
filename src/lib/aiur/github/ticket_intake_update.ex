@@ -1,7 +1,7 @@
 defmodule Aiur.GitHub.TicketIntakeUpdate do
   @moduledoc false
 
-  alias Aiur.GitHub.{Access, AgentCache, AgentMarker, Comments, Issues, TicketIntake, WriteThrough}
+  alias Aiur.GitHub.{Access, AgentMarker, Comments, Issues, TicketIntake, WriteThrough}
 
   @spec update(TicketIntake.candidate(), TicketIntake.proposal(), keyword()) :: {:ok, map()} | {:error, term()}
   def update(%{repository: repository, number: number}, proposal, opts) do
@@ -75,7 +75,7 @@ defmodule Aiur.GitHub.TicketIntakeUpdate do
     else
       body = prior <> "\n\n## Ticket intake update\n\n" <> content <> "\n\n[Discussion](#{comment_url})\n\n" <> marker
 
-      AgentCache.with_issue_edit(context.full_name, context.number, body, context.cache_opts, fn ->
+      Access.with_issue_edit(context.full_name, context.number, body, context.cache_opts, fn ->
         write(context, :patch, context.url, %{"body" => body}, 200, "ticket_intake_update_body", &WriteThrough.issue/2)
       end)
     end
