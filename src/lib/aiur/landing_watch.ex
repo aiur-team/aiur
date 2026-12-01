@@ -120,11 +120,14 @@ defmodule Aiur.LandingWatch do
     Keyword.get(state.opts, :send_after_fun, &Process.send_after/3).(self(), :poll, state.interval_ms)
   end
 
-  @doc false
   @spec poll(keyword()) :: :ok | {:error, term()}
   def poll(opts \\ []), do: poll_once(opts)
 
   defp poll_once(opts) do
+    if Aiur.LocalMergeQueue.enabled?(), do: :ok, else: poll_hosted(opts)
+  end
+
+  defp poll_hosted(opts) do
     case LocalRead.run(Keyword.get(opts, :observe_fun, &Observer.observe/1), [opts], opts) do
       {:ok, observations} when is_list(observations) -> poll_observations(observations, opts)
       {:error, _} = error -> error
@@ -173,7 +176,6 @@ defmodule Aiur.LandingWatch do
     end
   end
 
-  @doc false
   @spec process(map(), keyword()) :: :ok | {:error, term()}
   def process(%{number: number, head: head} = observation, opts) when is_integer(number) and is_binary(head) do
     case PolicyLanding.process(observation, opts) do
@@ -225,13 +227,11 @@ defmodule Aiur.LandingWatch do
     end
   end
 
-  @doc false
   @spec rework(map(), [map()], keyword()) :: :ok | {:error, term()}
   def rework(observation, failures, opts) do
     if Keyword.get(opts, :hold_rework, false), do: :ok, else: route_rework(observation, failures, opts)
   end
 
-  @doc false
   @spec hydrate_failed_jobs([map()], keyword()) :: {:ok, [map()]} | {:error, term()}
   def hydrate_failed_jobs(runs, opts) do
     runs
@@ -337,7 +337,6 @@ defmodule Aiur.LandingWatch do
     emit_once(observation, marker, topic, message, "cancelled_run", true, opts)
   end
 
-  @doc false
   @spec emit_once(map(), String.t(), String.t(), String.t(), String.t(), boolean(), keyword()) :: :ok | {:error, term()}
   def emit_once(observation, marker, topic, message, reason, needs_attention, opts) do
     case Journal.claim_alert(observation.number, observation.head, marker, opts) do
