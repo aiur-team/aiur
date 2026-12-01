@@ -377,6 +377,15 @@ claim no quota saving.
 
 ## Work overlap evidence
 
+Ticket intake reuses the candidate poll’s open-issue snapshot and held GitHub
+issue records across gateway projects. A cached closure is eligible for fourteen
+days after closure, subject to the resource cache’s retention. The live overlap
+index supplies branch paths, PRs, and active gateway attribution.
+
+Intake reads these sources without refreshing them. Automatic filers with a
+fixed reason, including main repairs and recorded flakes, skip the lookup and
+record their reason.
+
 Overlap review uses the existing complete open-issue listing, shared conditional open-PR listing, and the newest recorded merges from the last 14 days. A background scan refreshes this evidence every five minutes. Dispatch reads the local snapshot, and review events reuse it. The reviewer can report unavailable evidence while the source is loading.
 
 Live overlap refreshes about once a minute per GitHub project. It reuses the

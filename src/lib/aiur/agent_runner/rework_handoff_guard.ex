@@ -2,10 +2,11 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   @moduledoc false
 
   alias Aiur.AgentRunner.{ApprovedHandoff, ReworkFindings}
-  alias Aiur.{Alerts, Issue, LocalTestEvidence, PrBodyLint, Tracker}
+  alias Aiur.{Alerts, Commands, Issue, LocalTestEvidence, PrBodyLint, Tracker}
   alias Aiur.Events.GithubCIPoller.ApprovalCarry
   alias Aiur.GitHub.Client, as: GitHubClient
-  alias Aiur.Orchestrator.ReworkGate
+  alias Aiur.Orchestrator.{MergedPullRequestFinder, ReworkGate}
+  alias Aiur.Workspace.Checkout
 
   @spec write(Issue.t(), String.t(), String.t(), Path.t() | nil, String.t() | nil, keyword(), fun()) ::
           {:ok, map()} | {:error, term()}
@@ -220,7 +221,11 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   @spec findings_blockers(Issue.t(), String.t(), Path.t() | nil, keyword()) :: {:allow, [ReworkFindings.finding()]} | {:refused, atom(), String.t()}
   def findings_blockers(%Issue{state: rework} = issue, state, workspace, opts)
       when state in ["ci-wait", "human-review"] and rework in ["rework", "agent:rework"] do
-    review_blockers(ReworkFindings.fetch(issue.identifier, opts), issue, state, workspace, opts)
+    fetched = ReworkFindings.fetch(issue.identifier, opts)
+
+    if fetched == {:error, :no_open_pr} and state == "human-review" and merged_creator_round?(issue, workspace, opts),
+      do: {:allow, []},
+      else: review_blockers(fetched, issue, state, workspace, opts)
   end
 
   # #5746: workers move a rework ticket to `in-progress` before handing back, so an open review with findings
@@ -233,6 +238,30 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   end
 
   def findings_blockers(_issue, _state, _workspace, _opts), do: {:allow, []}
+
+  defp merged_creator_round?(issue, workspace, opts) do
+    if open_creator_command?(issue.identifier, opts) do
+      branch = issue.pr_head_ref || issue.branch_name || if(is_binary(workspace), do: Checkout.current_branch(workspace))
+
+      MergedPullRequestFinder.latest_terminal(issue.identifier, branch, opts)
+      |> merged_pr?()
+    else
+      false
+    end
+  end
+
+  defp merged_pr?({:ok, %{"pull_request" => pr}}), do: merged_pr?({:ok, pr})
+  defp merged_pr?({:ok, %{"merged_at" => merged_at}}), do: is_binary(merged_at) and merged_at != ""
+  defp merged_pr?(_result), do: false
+
+  defp open_creator_command?(identifier, opts) do
+    decisions = Keyword.get(opts, :outcome_decisions_fun, &Commands.list_decisions/0)
+    Commands.validate_review_handoff(["creator-facing"], identifier, decisions.()) == :ok
+  rescue
+    _error -> false
+  catch
+    :exit, _reason -> false
+  end
 
   defp review_blockers(fetched, issue, state, workspace, opts) do
     case fetched do

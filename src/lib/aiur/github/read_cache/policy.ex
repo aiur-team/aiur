@@ -182,6 +182,9 @@ defmodule Aiur.GitHub.ReadCache.Policy do
       Map.get(request, :method) != :get and not graphql_read?(request) ->
         {:no_cache, :write}
 
+      Map.get(request, :freshness) == :decision ->
+        {:no_cache, :decision}
+
       unsafe?(request) ->
         {:no_cache, :unsafe_kind}
 
@@ -210,7 +213,7 @@ defmodule Aiur.GitHub.ReadCache.Policy do
 
   @doc "Every reason a read is refused, for the same reason."
   @spec no_cache_reasons() :: [atom()]
-  def no_cache_reasons, do: [:write, :unsafe_kind, :no_identity, :unclassified, :disabled, :not_a_request]
+  def no_cache_reasons, do: [:write, :decision, :unsafe_kind, :no_identity, :unclassified, :disabled, :not_a_request]
 
   # A GraphQL read is an HTTP POST, so method alone cannot separate it from a
   # write. The document decides.

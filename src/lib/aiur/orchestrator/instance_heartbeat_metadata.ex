@@ -1,7 +1,7 @@
 defmodule Aiur.Orchestrator.InstanceHeartbeatMetadata do
   @moduledoc false
 
-  alias Aiur.Gateway.Identity
+  alias Aiur.Gateway.{Identity, PlacementFacts}
   alias Aiur.Instance.LeaseStore
   alias Aiur.Instance.LeaseStore.TicketKey
   alias Aiur.Orchestrator.InstanceHeartbeatMetadata.{ProjectSignals, SizeBudget}
@@ -31,6 +31,7 @@ defmodule Aiur.Orchestrator.InstanceHeartbeatMetadata do
         "agent_count" => count_agents(statuses),
         "agent_capacity" => contained(Keyword.get(opts, :capacity_fun, &agent_capacity/0)),
         "held_tickets" => held,
+        "placement" => contained(&PlacementFacts.advertise/0),
         "executor_present" => contained(Keyword.get(opts, :executor_fun, fn -> nil end)),
         "projects" => projects(statuses, held, signals(opts)),
         "agents" => agent_rows(statuses),

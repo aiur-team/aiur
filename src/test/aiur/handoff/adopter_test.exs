@@ -40,7 +40,8 @@ defmodule Aiur.Handoff.AdopterTest do
     # Adoption rebuilds the reservation hold of the adopted agent (#7890).
     assert Map.keys(LedgerStore.ledger(ledger).holds) == ["one"]
     assert state.running["one"].adopted_from == "restart"
-    assert {:ok, %{adopted: [outcome], fallback: []}} = Report.latest(dir: dir)
+    assert {:ok, %{adopted: [outcome], fallback: [], adoption_ms: adoption_ms}} = Report.latest(dir: dir)
+    assert outcome["elapsed_ms"] in 0..adoption_ms
     assert outcome["provider_pid_before"] == "123"
     assert outcome["provider_pid_after"] == "123"
     assert outcome["session_id_before"] == "session-one"

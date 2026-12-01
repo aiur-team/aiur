@@ -63,7 +63,7 @@ engine_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 engine_source="${BASH_SOURCE[0]}"
 # Every other function lives in a sibling module. A missing one fails here, by
 # path, instead of as "command not found" halfway through a run.
-AIUR_ENGINE_MODULES="identity oneshot dotenv run crash-evidence container processes reap instance session remote remote_request_id remote_all project fleet_pause gateway gateway_enroll node_name control workflows commands command_request question_answers executor_commands notify report_commands test-private-state lifecycle restart restart_build restart_rollback handoff upgrade pre_pr history ticket usage capacity voice"
+AIUR_ENGINE_MODULES="identity oneshot dotenv run crash-evidence container processes reap instance session remote remote_request_id remote_all project fleet_pause gateway gateway_enroll node_name control workflows commands command_request question_answers executor_commands notify report_commands test-private-state lifecycle restart restart_build restart_rollback release_keeper handoff upgrade pre_pr history ticket usage capacity voice"
 for __aiur_engine_module in $AIUR_ENGINE_MODULES; do
   [ -f "$engine_dir/engine/$__aiur_engine_module.sh" ] ||
     die "missing engine module: $engine_dir/engine/$__aiur_engine_module.sh"
@@ -108,7 +108,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur build-orders [<root>] [--json] [--contract build-order.v1]  show the Build Order catalog or one root
        aiur history export|label-writes ...  local history export or optional paced classification labels
        aiur ticket estimate <id> [<hours> | --clear] [--reason <text>] [--by <who>] [--json] | reopen <id> --reason <text> [--state todo|rework] [--json]
-       aiur ticket owner <id> [--json]  show owner, epoch, actor, age and liveness
+       aiur ticket owner <id> [--json]  show ownership; find|create|update <request.json|-> reviews ticket intake
        aiur ownership migrate --map <prefix>=<gateway> [--map ...] [--apply] [--json]  claim tickets from state labels
        aiur ticket assign <id> --to <gateway> --reason <text> [--force] [--as <id>] [--json]  transfer ownership
        aiur blocker confirm|dismiss <ticket> <blocker>  hold a ticket on a worker-declared blocker, or keep it advisory
@@ -172,7 +172,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur config explain <key> [--project owner/repo] [--json]   show which layer sets a config value
        aiur upgrade [--force]   install the newer aiur-cli on your channel
        aiur pause | resume             flip the global pause switch (whole daemon)
-       aiur pause <ids|--all> | resume <ids|--all> | park <ids>  per-agent pause/resume or release a paused reservation
+       aiur pause <ids|--all> | resume <ids|--all> | park <ids> | park --clear <ids>  pause, resume, park or clear a park marker
        aiur redispatch <ids> [--backend <backend>]  restart a ticket on current routing or a selected backend
        aiur rework <id> --reason <text> [--key <key>]  send a ticket back to rework, keep its PR as is, give the worker a turn; --key runs it at most once
        aiur take <id> | release <id>  mark or release an Executor-owned ticket
@@ -269,7 +269,7 @@ aiur_engine_main() {
       run_local_cli "$@"
       ;;
     __pr-merge-state)
-      run_control_rpc "Aiur.PrMerge.Record.print_watcher_state()"
+      run_control_rpc "Aiur.PrMerge.Record.print_watcher_state(\"$(encode_control_value "${2:-}")\" |> Base.decode64!())"
       ;;
     __pr-merge-record)
       run_control_rpc "Aiur.PrMerge.Record.publish(\"$(encode_control_value "${2:-}")\" |> Base.decode64!())"
@@ -429,7 +429,7 @@ aiur_engine_main() {
       shift
       cmd_executor_revoke "$@"
       ;;
-    set | config | upgrade) shift; "cmd_$cmd" "$@" ;;
+    set | config | upgrade | release-keeper) shift; "cmd_${cmd//-/_}" "$@" ;;
     pause | resume | park | take | release)
       shift
       case "$cmd" in

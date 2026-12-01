@@ -22,7 +22,7 @@ defmodule Aiur.AgentRunner.ToolExecutor do
   alias Aiur.AgentTools.Dispatch
   alias Aiur.BuildOrder.HistoryBackfill
   alias Aiur.Events
-  alias Aiur.GitHub.IssueDependencies
+  alias Aiur.GitHub.{IssueDependencies, TicketIntake}
   alias Aiur.{Orchestrator, Orchestrator.TicketTransition}
 
   alias Aiur.CodingAgent.Backend.ToolInvocation
@@ -39,6 +39,7 @@ defmodule Aiur.AgentRunner.ToolExecutor do
                                                                                    map())
   def build(issue, workspace, worker_host, app_session \\ %{}, opts \\ []) do
     attempt_id = Keyword.get(opts, :attempt_id)
+    handoff_server = Orchestrator.server()
 
     coordination = %{
       enqueue:
@@ -60,7 +61,7 @@ defmodule Aiur.AgentRunner.ToolExecutor do
         Keyword.get(
           opts,
           :ticket_state_writer,
-          &TicketTransition.write_state(&1, &2, writer: :agent_tool)
+          &TicketTransition.write_state(&1, &2, writer: :agent_tool, identifier: issue.identifier, handoff_server: handoff_server)
         ),
       outcome_gate_labels: Map.get(issue, :labels, []) || [],
       outcome_gate_identifier: issue.identifier,
@@ -110,6 +111,7 @@ defmodule Aiur.AgentRunner.ToolExecutor do
       Dispatch.execute(
         tool,
         arguments,
+        ticket_follow_up: &TicketIntake.follow_up(&1, issue, Keyword.get(opts, :ticket_intake_opts, [])),
         message_reader: Keyword.get(opts, :message_reader, fn max -> Orchestrator.read_held_messages(issue.identifier, max) end),
         alert_emitter: fn name, message, reason, needs_attention, severity ->
           # Agent-emitted alerts are always per-ticket — namespace under
