@@ -368,10 +368,10 @@ aiur_engine_main() {
     history) shift; cmd_history "$@" ;;
     voice) shift; cmd_voice "$@" ;;
     analytics) shift; cmd_analytics "$@" ;;
+    retention) shift; cmd_retention "$@" ;;
     github-cost) shift; usage_alias github-cost "$@" ;;
     experiments) shift; cmd_experiments "$@" ;;
-    capabilities)
-      shift; cmd_capabilities "$@" ;;
+    capabilities) shift; cmd_capabilities "$@" ;;
     ticket-usage) shift; usage_alias ticket-usage "$@" ;;
     github-usage) shift; usage_alias github-usage "$@" ;;
     alerts)

@@ -1,5 +1,15 @@
 # Read-only reporting verbs: units, build orders, analytics, GitHub cost/usage, alerts, watch and listen. Sourced by aiur-engine.sh.
 
+cmd_retention() {
+  if [ "${1:-}" = report ] || [ "${1:-}" = apply ]; then
+    local action="$1"
+    [ "$#" -eq 1 ] || die "usage: aiur retention report|apply"
+    run_control_rpc "Aiur.Retention.CLI.rpc(:$action)"
+  else
+    die "usage: aiur retention report|apply"
+  fi
+}
+
 # `aiur units` — read the dashboard Units catalog through its own projection,
 # including non-running tickets in current-run membership.
 cmd_units() {
