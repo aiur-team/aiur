@@ -7,6 +7,8 @@ defmodule Aiur.AgentControlCLI do
 
   @spec status(keyword()) :: :ok
   def status(opts \\ []) do
+    StatusCLI.print_status_wake_hint(opts)
+
     # `--json` stdout is one JSON object: the per-project rows, without the secrets notice.
     if opts[:json] do
       status_projects_json()
@@ -54,6 +56,7 @@ defmodule Aiur.AgentControlCLI do
   defdelegate feature(opts \\ []), to: Aiur.ControlCLI.EntryPoints
   defdelegate lane(opts \\ []), to: Aiur.ControlCLI.EntryPoints
   defdelegate epic(opts \\ []), to: Aiur.ControlCLI.EntryPoints
+  defdelegate workflows(opts), to: Aiur.ControlCLI.EntryPoints
   defdelegate build_orders(opts \\ []), to: Aiur.ControlCLI.EntryPoints
   defdelegate ticket_estimate(opts \\ []), to: Aiur.ControlCLI.EntryPoints
   defdelegate ticket_reopen(opts), to: Aiur.ControlCLI.EntryPoints

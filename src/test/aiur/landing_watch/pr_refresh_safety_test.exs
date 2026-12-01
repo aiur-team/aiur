@@ -189,6 +189,33 @@ defmodule Aiur.LandingWatch.PrRefreshSafetyTest do
     refute_received :updated
   end
 
+  test "main CI recovery ignores a real PR failure without a stale merge ref" do
+    parent = self()
+
+    run = %{
+      "run_id" => 173,
+      "status" => "completed",
+      "conclusion" => "failure",
+      "started_at" => @started,
+      "name" => "ci gate"
+    }
+
+    assert :ok =
+             Aiur.LandingWatch.process(observation("REVIEW_REQUIRED"),
+               main_ci_recovery_window: {@started_ms - 60_000, @started_ms + 60_000},
+               retry_arm_fun: fn _, _ -> :ok end,
+               recovery_runs_fun: fn _, _ -> {:ok, [run]} end,
+               stale_merge_ref_fun: fn _, _ -> false end,
+               ticket_lookup_fun: fn _, _ ->
+                 flunk("a real PR failure is not main-fix recovery")
+               end,
+               rerun_fun: fn _, _ -> send(parent, :rerun) && :ok end,
+               journal_path: journal_path()
+             )
+
+    refute_received :rerun
+  end
+
   test "a base overlap during main-fix recovery routes the unapproved PR to rework" do
     parent = self()
     observation = observation("REVIEW_REQUIRED")

@@ -25,6 +25,9 @@ defmodule Aiur.DecisionStore.Withdrawals do
         decision.decision_status not in [:open, :deferred] and not expired_unanswered_blocker?(decision) ->
           {:reply, {:error, {:conflict, decision.decision_status}}, state}
 
+        decision.kind == "workflow_gate" ->
+          {:reply, {:error, {:conflict, :use_workflow_gate_verdict}}, state}
+
         true ->
           persist_dismissal(decision, actor, state)
       end
@@ -184,11 +187,8 @@ defmodule Aiur.DecisionStore.Withdrawals do
          :ok <- moot_replay(state, decision, moot),
          :ok <- require_moot_version(decision, payload) do
       case decision.decision_status do
-        :open ->
-          persist_mooting(decision, moot, actor, state)
-
-        :deferred ->
-          persist_mooting(decision, moot, actor, state)
+        status when status in [:open, :deferred] ->
+          moot_pending(decision, moot, actor, state)
 
         :expired when decision.blocking and is_nil(decision.answer) ->
           persist_mooting(decision, moot, actor, state)
@@ -210,6 +210,11 @@ defmodule Aiur.DecisionStore.Withdrawals do
       {:error, reason} -> {:reply, {:error, reason}, Persistence.journal_failure_state(state, reason)}
     end
   end
+
+  defp moot_pending(%Decision{kind: "workflow_gate"}, _moot, %{kind: kind}, state) when kind != :system,
+    do: {:reply, {:error, {:conflict, :use_workflow_gate_verdict}}, state}
+
+  defp moot_pending(decision, moot, actor, state), do: persist_mooting(decision, moot, actor, state)
 
   # The operator can change direction after a Command is decided but before its
   # answer reaches an agent. Mooting withdraws that answer: the answer stays in
@@ -270,6 +275,8 @@ defmodule Aiur.DecisionStore.Withdrawals do
   # is in flight: the worker may be sending it, so withdrawing it now would
   # race the send (#2711). After a recorded failure it can be withdrawn again.
   @spec require_withdrawable(term()) :: term()
+  def require_withdrawable(%Decision{kind: "workflow_gate"}), do: {:error, {:conflict, :answer_delivered}}
+
   def require_withdrawable(decision) do
     cond do
       Decision.delivered?(decision) -> {:error, {:conflict, :answer_delivered}}

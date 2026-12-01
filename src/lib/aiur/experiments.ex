@@ -66,6 +66,10 @@ defmodule Aiur.Experiments do
   @spec fetch(String.t()) :: {:ok, map()} | {:error, term()}
   def fetch(id), do: ReportReads.detail(id, Reader.fetch(id))
 
+  @doc "Reads a stored statistical result without recording an analysis access."
+  @spec read_result(String.t()) :: {:ok, map() | nil} | {:error, term()}
+  defdelegate read_result(id), to: Reader
+
   @spec chart_detail(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
   def chart_detail(id, opts \\ []) do
     with {:ok, detail} <- fetch(id) do

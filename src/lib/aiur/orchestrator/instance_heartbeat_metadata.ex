@@ -5,6 +5,7 @@ defmodule Aiur.Orchestrator.InstanceHeartbeatMetadata do
   alias Aiur.Instance.LeaseStore
   alias Aiur.Instance.LeaseStore.TicketKey
   alias Aiur.Orchestrator.InstanceHeartbeatMetadata.{ProjectSignals, SizeBudget}
+  alias Aiur.OverlapReviewer.LiveIndex
 
   @spec metadata(keyword()) :: map()
   def metadata(opts \\ []) do
@@ -33,7 +34,8 @@ defmodule Aiur.Orchestrator.InstanceHeartbeatMetadata do
         "held_tickets" => held,
         "executor_present" => contained(Keyword.get(opts, :executor_fun, fn -> nil end)),
         "projects" => projects(statuses, held, signals(opts)),
-        "agents" => agent_rows(statuses)
+        "agents" => agent_rows(statuses),
+        "work_overlap" => work_overlap()
       })
 
     %{"version" => 1, "data" => SizeBudget.fit(Map.merge(data, workload), Keyword.get(opts, :max_bytes, SizeBudget.max_bytes()))}
@@ -49,6 +51,13 @@ defmodule Aiur.Orchestrator.InstanceHeartbeatMetadata do
   end
 
   defp drop_nil(map), do: map |> Enum.reject(fn {_k, v} -> is_nil(v) end) |> Map.new()
+
+  defp work_overlap do
+    case LiveIndex.rows_for_peers() do
+      [] -> nil
+      rows -> rows
+    end
+  end
 
   defp signals(opts) do
     %{

@@ -7,6 +7,8 @@ defmodule Aiur.Orchestrator.CiLifecycle do
   alias Aiur.CIApprovalStore
   alias Aiur.Config
   alias Aiur.Issue
+  alias Aiur.OpenTicketSource
+  alias Aiur.OpenTicketSource.Snapshot
   alias Aiur.Orchestrator.CiLifecycle.Poll
   alias Aiur.Orchestrator.CiLifecycle.TerminalEvent
   alias Aiur.Orchestrator.CiLifecycle.Transition
@@ -54,7 +56,8 @@ defmodule Aiur.Orchestrator.CiLifecycle do
     maybe_resume_for_ci_terminal(state, identifier, :failed)
   end
 
-  @spec maybe_resume_for_ci_terminal(State.t(), String.t(), :passed | :failed, keyword()) :: State.t()
+  @spec maybe_resume_for_ci_terminal(State.t(), String.t(), :passed | :failed, keyword()) ::
+          State.t()
   def maybe_resume_for_ci_terminal(%State{} = state, identifier, outcome, opts \\ [])
       when is_binary(identifier) and outcome in [:passed, :failed] do
     state =
@@ -77,7 +80,7 @@ defmodule Aiur.Orchestrator.CiLifecycle do
       TrackerTasks.run(
         state,
         {:ci_error_recovery, identifier},
-        fn -> recover_error_ticket(identifier, opts) end,
+        fn -> recover_error_ticket(state, identifier, opts) end,
         fn current, _result -> current end
       )
     else
@@ -85,8 +88,12 @@ defmodule Aiur.Orchestrator.CiLifecycle do
     end
   end
 
-  defp recover_error_ticket(identifier, opts) do
-    issue_fetcher = Keyword.get(opts, :error_recovery_issue_fetcher, &Tracker.fetch_issue_states_by_ids/1)
+  defp recover_error_ticket(state, identifier, opts) do
+    issue_fetcher =
+      Keyword.get(opts, :error_recovery_issue_fetcher, fn [id] ->
+        held_issue_state(state, id, opts)
+      end)
+
     transition = Keyword.get(opts, :error_recovery_transition_fun, &write_error_recovery_state/2)
 
     with {:ok, issues} <- issue_fetcher.([identifier]),
@@ -98,6 +105,43 @@ defmodule Aiur.Orchestrator.CiLifecycle do
     else
       _ -> :ok
     end
+  end
+
+  defp held_issue_state(%State{running_issue_cache: cache}, identifier, opts) do
+    case Map.get(cache, identifier) do
+      %{issue: %Issue{} = issue} ->
+        {:ok, [issue]}
+
+      _ ->
+        snapshot =
+          Keyword.get(opts, :error_recovery_snapshot_fun, &OpenTicketSource.snapshot/0).()
+
+        case snapshot do
+          %Snapshot{status: :available, tickets: tickets} ->
+            case Enum.find(tickets, &(to_string(&1.identifier) == identifier)) do
+              %{state: issue_state, labels: labels, identity: identity} = ticket ->
+                issue = %Issue{
+                  id: to_string(ticket.identifier),
+                  identifier: identifier,
+                  tracker_identity: identity,
+                  title: ticket.title,
+                  url: ticket.url,
+                  state: issue_state,
+                  labels: labels
+                }
+
+                {:ok, [issue]}
+
+              _ ->
+                {:ok, []}
+            end
+
+          _ ->
+            {:ok, []}
+        end
+    end
+  rescue
+    _ -> {:ok, []}
   end
 
   defp write_error_recovery_state(issue, target) do
@@ -130,7 +174,8 @@ defmodule Aiur.Orchestrator.CiLifecycle do
     projection = get_in(state.ci_lifecycle, [:poll_cache, ci_target_for_issue(issue)])
 
     is_map(projection) and Map.get(projection, :review_decision) == "APPROVED" and
-      (is_map(Map.get(projection, :auto_merge_request)) or is_map(Map.get(projection, :merge_queue_entry)))
+      (is_map(Map.get(projection, :auto_merge_request)) or
+         is_map(Map.get(projection, :merge_queue_entry)))
   end
 
   @doc false
@@ -194,14 +239,25 @@ defmodule Aiur.Orchestrator.CiLifecycle do
   @doc false
   @spec start_poll(State.t(), (State.t() -> State.t()), keyword()) :: State.t()
   def start_poll(%State{} = state, continue, opts \\ []) do
-    if Config.tracker_kind() == "github" and not within_ci_cadence?(state, System.monotonic_time(:millisecond)) do
-      Poll.launch_ci_poll(state, Keyword.put_new(opts, :ci_recovery_poll_id, make_ref()), continue, &TrackerTasks.start/4)
+    if Config.tracker_kind() == "github" and
+         not within_ci_cadence?(state, System.monotonic_time(:millisecond)) do
+      Poll.launch_ci_poll(
+        state,
+        Keyword.put_new(opts, :ci_recovery_poll_id, make_ref()),
+        continue,
+        &TrackerTasks.start/4
+      )
     else
       continue.(state)
     end
   end
 
   defp do_poll_github_ci(state, opts) do
-    Poll.launch_ci_poll(state, Keyword.put_new(opts, :ci_recovery_poll_id, make_ref()), &Function.identity/1, &TrackerTasks.run/4)
+    Poll.launch_ci_poll(
+      state,
+      Keyword.put_new(opts, :ci_recovery_poll_id, make_ref()),
+      &Function.identity/1,
+      &TrackerTasks.run/4
+    )
   end
 end

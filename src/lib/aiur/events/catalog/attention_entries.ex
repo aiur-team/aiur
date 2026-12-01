@@ -110,6 +110,8 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
     {"ticket.*.agent.attention.stranded-requeued", "orchestration"},
     # aiur/agent_resource_guard.ex
     {"ticket.*.agent.attention.synthetic-load", "agent-sandbox"},
+    # aiur/orchestrator/comment_wake/rework_retries.ex
+    {"ticket.*.agent.attention.ticket_input_wake_failed", "orchestration"},
     # aiur/orchestrator/ready_for_review_transitions.ex
     {"ticket.*.agent.attention.unreviewed_ready_pr", "orchestration"},
     # aiur/agent_runner/session_startup.ex

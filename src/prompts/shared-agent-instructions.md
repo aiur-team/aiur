@@ -406,6 +406,13 @@ doc is worse than a missing one, so correct every page your change falsifies
 before writing anything new. The `aiur-agent` skill's `dev-loop.md` has the full
 map; `ce-code-review` treats a doc this rule required as a blocking finding.
 
+### Gitignored deliverables
+
+If a ticket delivers a Gitignored artifact, store it outside the disposable
+workspace and cite its absolute host path in the PR. If you write through a
+shared symlink, cite the resolved host path and name the worker host when it
+differs from the daemon host.
+
 ### Scratch files and staging comment bodies
 
 Concurrent Aiur agents share the host's `/tmp`. Two agents that independently

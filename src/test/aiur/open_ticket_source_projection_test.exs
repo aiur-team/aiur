@@ -44,7 +44,12 @@ defmodule Aiur.OpenTicketSourceProjectionTest do
 
       snapshot = OpenTicketSource.snapshot(server)
       assert Enum.map(snapshot.tickets, & &1.identifier) == ["10"]
-      assert Enum.find(snapshot.tickets, &(&1.identifier == "10")).labels == ["agent:todo", "complexity:3"]
+
+      assert Enum.find(snapshot.tickets, &(&1.identifier == "10")).labels == [
+               "agent:todo",
+               "complexity:3"
+             ]
+
       refute_received :listed
     end
 
@@ -62,14 +67,19 @@ defmodule Aiur.OpenTicketSourceProjectionTest do
 
       assert_receive {:listing_started, listing}, 1_000
       snapshot_task = Task.async(fn -> OpenTicketSource.snapshot(server) end)
-      assert %Aiur.OpenTicketSource.Snapshot{status: :loading, tickets: []} = Task.await(snapshot_task, 1_000)
+
+      assert %Aiur.OpenTicketSource.Snapshot{status: :loading, tickets: []} =
+               Task.await(snapshot_task, 1_000)
 
       deposit_issue(32, title: "Arrived during bootstrap")
 
       log =
         ExUnit.CaptureLog.capture_log(fn ->
           send(listing, :continue)
-          assert eventually(fn -> Enum.any?(OpenTicketSource.snapshot(server).tickets, &(&1.identifier == "32")) end)
+
+          assert eventually(fn ->
+                   Enum.any?(OpenTicketSource.snapshot(server).tickets, &(&1.identifier == "32"))
+                 end)
         end)
 
       assert log =~ ~r/open_ticket_listing duration_ms=\d+ result=ok/
@@ -85,7 +95,13 @@ defmodule Aiur.OpenTicketSourceProjectionTest do
             send(parent, {:listing_started, self()})
 
             receive do
-              {:response, number} -> {:ok, %{status: 200, body: [%{"number" => number, "title" => "Ticket #{number}", "state" => "open"}], headers: []}}
+              {:response, number} ->
+                {:ok,
+                 %{
+                   status: 200,
+                   body: [%{"number" => number, "title" => "Ticket #{number}", "state" => "open"}],
+                   headers: []
+                 }}
             end
           end
         )
@@ -97,7 +113,9 @@ defmodule Aiur.OpenTicketSourceProjectionTest do
       assert_receive {:listing_started, second}, 1_000
       send(second, {:response, 41})
 
-      assert %Aiur.OpenTicketSource.Snapshot{status: :available, tickets: [%{identifier: "41"}]} = Task.await(refresh, 1_000)
+      assert %Aiur.OpenTicketSource.Snapshot{status: :available, tickets: [%{identifier: "41"}]} =
+               Task.await(refresh, 1_000)
+
       assert Enum.map(OpenTicketSource.snapshot(server).tickets, & &1.identifier) == ["41"]
     end
 
@@ -125,6 +143,31 @@ defmodule Aiur.OpenTicketSourceProjectionTest do
 
       Process.sleep(100)
       assert OpenTicketSource.snapshot(server).tickets == []
+    end
+
+    test "stale todo dependency hints use cached evidence without extra REST reads" do
+      parent = self()
+
+      issue =
+        Map.put(gh_issue(51, "Old todo", ["agent:todo"]), "updated_at", "2026-07-13T12:00:00Z")
+
+      server =
+        start_source(
+          request_fun: fn request ->
+            send(parent, {:request, request.url})
+            {:ok, %{status: 200, body: [issue], headers: []}}
+          end
+        )
+
+      snapshot = OpenTicketSource.refresh_sync(server)
+      assert snapshot.status == :available
+      assert_receive {:request, listing_url}
+      assert listing_url =~ "/issues?state=open"
+      refute_receive {:request, _dependency_url}, 100
+
+      ticket = Enum.find(snapshot.tickets, &(&1.identifier == "51"))
+      assert ticket.blocked_by == []
+      refute ticket.blockers_known?
     end
 
     test "deleting a held issue removes it from the projection" do
@@ -271,7 +314,14 @@ defmodule Aiur.OpenTicketSourceProjectionTest do
       registry = :"mode_registry_#{System.unique_integer([:positive])}"
       now = ~U[2026-07-15 12:00:00Z]
 
-      start_supervised!({ModeRegistry, name: registry, configured_repos: ["owner/repo"], silence_threshold_ms: 900_000, sweep_interval_ms: 3_600_000, alert_fun: fn _name, _message, _opts -> :ok end})
+      start_supervised!(
+        {ModeRegistry,
+         name: registry,
+         configured_repos: ["owner/repo"],
+         silence_threshold_ms: 900_000,
+         sweep_interval_ms: 3_600_000,
+         alert_fun: fn _name, _message, _opts -> :ok end}
+      )
 
       start_source(
         poll_on_start: false,
@@ -282,7 +332,13 @@ defmodule Aiur.OpenTicketSourceProjectionTest do
       )
 
       {:ok, _mode} = ModeRegistry.record_delivery("owner/repo", server: registry, at: now)
-      {:ok, _mode} = ModeRegistry.record_activity("owner/repo", server: registry, at: DateTime.add(now, 901, :second))
+
+      {:ok, _mode} =
+        ModeRegistry.record_activity("owner/repo",
+          server: registry,
+          at: DateTime.add(now, 901, :second)
+        )
+
       {:ok, ["owner/repo"]} = ModeRegistry.sweep(registry, DateTime.add(now, 1_802, :second))
 
       assert_receive :listed, 2_000
@@ -324,7 +380,12 @@ defmodule Aiur.OpenTicketSourceProjectionTest do
   # -- event-sourcing helpers -------------------------------------------------
 
   defp deposit_issue(number, attrs) do
-    gh_issue = gh_issue(number, Keyword.get(attrs, :title, "Ticket #{number}"), Keyword.get(attrs, :labels, []))
+    gh_issue =
+      gh_issue(
+        number,
+        Keyword.get(attrs, :title, "Ticket #{number}"),
+        Keyword.get(attrs, :labels, [])
+      )
 
     gh_issue =
       gh_issue
@@ -332,9 +393,15 @@ defmodule Aiur.OpenTicketSourceProjectionTest do
       |> maybe_pull_request(Keyword.get(attrs, :pull_request?, false))
 
     key = ResourceStore.key(:issue, @owner, @repo, number)
-    ResourceStore.put_resource(key, gh_issue, source: :webhook, version: Map.get(gh_issue, "updated_at"))
 
-    ResourceStore.put_resource(ResourceStore.key(:issue_labels, @owner, @repo, number), gh_issue["labels"],
+    ResourceStore.put_resource(key, gh_issue,
+      source: :webhook,
+      version: Map.get(gh_issue, "updated_at")
+    )
+
+    ResourceStore.put_resource(
+      ResourceStore.key(:issue_labels, @owner, @repo, number),
+      gh_issue["labels"],
       source: :webhook,
       version: Map.get(gh_issue, "updated_at")
     )
@@ -348,7 +415,9 @@ defmodule Aiur.OpenTicketSourceProjectionTest do
     :ok
   end
 
-  defp maybe_pull_request(gh_issue, true), do: Map.put(gh_issue, "pull_request", %{"url" => "https://example.test/pull"})
+  defp maybe_pull_request(gh_issue, true),
+    do: Map.put(gh_issue, "pull_request", %{"url" => "https://example.test/pull"})
+
   defp maybe_pull_request(gh_issue, false), do: gh_issue
 
   defp ensure_resource_store! do

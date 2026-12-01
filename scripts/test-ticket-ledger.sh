@@ -6,5 +6,8 @@ if [[ ! -x "$tsc" ]]; then
   echo "TypeScript compiler is missing; run scripts/setup first" >&2
   exit 1
 fi
-"$tsc" --project "$repo/scripts/ticket-ledger/tsconfig.json"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+"$tsc" --project "$repo/scripts/ticket-ledger/tsconfig.json" --outDir "$tmp"
+cmp "$tmp/engine.js" "$repo/src/priv/ticket-ledger/engine.js"
 node --test "$repo/scripts/ticket-ledger/engine.test.mjs"

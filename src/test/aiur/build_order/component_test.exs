@@ -93,7 +93,8 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.UsageLedger,
     Aiur.UsageCompaction.Coordinator,
     Aiur.UsageAggregate.Store,
-    {Aiur.DecisionStore, [name: Aiur.DecisionStore, premise_notifier: &Aiur.Application.Children.premise_notifier/1]},
+    {Aiur.DecisionStore,
+     [name: Aiur.DecisionStore, premise_notifier: &Aiur.Application.Children.premise_notifier/1]},
     {Aiur.DecisionMetrics.Writer, [path: @metrics_path]},
     Aiur.DecisionMetrics,
     Aiur.RecentMergeStore,
@@ -108,7 +109,8 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.GitHub.CodeOwners,
     Aiur.GitHub.LabelCatalogue,
     {Registry, [keys: :unique, name: Aiur.Events.SubscriptionStoreRegistry]},
-    {Aiur.Events.SubscriptionStoreSupervisor, [name: Aiur.Events.subscription_store_supervisor()]},
+    {Aiur.Events.SubscriptionStoreSupervisor,
+     [name: Aiur.Events.subscription_store_supervisor()]},
     {Aiur.DecisionAttention, owner_lookup: &Aiur.Orchestrator.has_live_owner?/1},
     Aiur.OperatorWaitLog,
     Aiur.Orchestrator.OptimisticLedger,
@@ -137,6 +139,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.Intent.Store,
     Aiur.GitHub.Listeners,
     Aiur.OverlapReviewer,
+    Aiur.OverlapReviewer.Live,
     {Aiur.Orchestrator, [name: Aiur.Orchestrator, initial_poll?: true]},
     Aiur.BuildQueue.Server,
     Aiur.Commands.Routing,
@@ -180,7 +183,8 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.Experiments.Capture,
     Aiur.Experiments.Checkpointer,
     Aiur.Experiments.StatsRunner,
-    {Aiur.Experiments.Auto, [recording?: true, feature_opts: [recent_merges: &Aiur.RecentMergeStore.list/0]]},
+    {Aiur.Experiments.Auto,
+     [recording?: true, feature_opts: [recent_merges: &Aiur.RecentMergeStore.list/0]]},
     Aiur.BuildOrder.Features.LabelProjection,
     Aiur.ExecutorSweep,
     Aiur.Experiments.Auto.Notifier,
@@ -191,7 +195,12 @@ defmodule Aiur.BuildOrder.ComponentTest do
     {AiurWeb.OperatorControlCenter.Analytics.Prewarmer, prewarm_on_start: true},
     Aiur.BuildOrder.TicketTimelineCache,
     {DynamicSupervisor, [strategy: :one_for_one, name: Aiur.Instance.GlobalServices]},
-    {Aiur.Instance.RepositoryLeader, [role: "primary", services: [Aiur.LandingWatch, Aiur.LandingWatch.QuarantineLifter], supervisor: Aiur.Instance.GlobalServices]},
+    {Aiur.Instance.RepositoryLeader,
+     [
+       role: "primary",
+       services: [Aiur.LandingWatch, Aiur.LandingWatch.QuarantineLifter],
+       supervisor: Aiur.Instance.GlobalServices
+     ]},
     Aiur.Netlify.Usage,
     Aiur.Usage.GasLedger,
     AiurWeb.DashboardAuth.ChallengeStore,
@@ -223,8 +232,16 @@ defmodule Aiur.BuildOrder.ComponentTest do
     # backfill/Executor tails, whose final child positions are pinned.
     expected =
       early ++
-        [{Registry, keys: :unique, name: Aiur.VoiceConverse.Host.AgentChannel.Registry}, Aiur.VoiceConverse.Host.Telemetry, {VoiceConverse, voice_config}] ++
-        [{Aiur.Toolchain, probe_on_start: Application.get_env(:aiur, :orchestrator_initial_poll?, true)}] ++
+        [
+          {Registry, keys: :unique, name: Aiur.VoiceConverse.Host.AgentChannel.Registry},
+          Aiur.VoiceConverse.Host.Telemetry,
+          {VoiceConverse, voice_config}
+        ] ++
+        [
+          {Aiur.Toolchain,
+           probe_on_start: Application.get_env(:aiur, :orchestrator_initial_poll?, true)},
+          Aiur.Workspace.Trash.Sweeper
+        ] ++
         final ++
         [
           Aiur.BuildOrder.History.LabelBackfill,
@@ -236,6 +253,8 @@ defmodule Aiur.BuildOrder.ComponentTest do
           Aiur.Executor.HarnessState,
           Aiur.ControlCLI.PendingCommands,
           Aiur.Orchestrator.UnresponsiveWatchdog,
+          Aiur.Executor.WakeHealth,
+          Aiur.WorkflowEngine,
           Aiur.TicketLedger.Monitor
         ]
 

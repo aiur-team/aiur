@@ -63,7 +63,7 @@ defmodule Aiur.LandingWatch.ApprovedLandingFailureTest do
                   }}
                end,
                ticket_state_fun: fn _, _ ->
-                 {:ok, %{state: "human-review", paused?: false, held?: false}}
+                 {:ok, %{state: "ci-wait", paused?: false, held?: false}}
                end,
                revalidate_fun: fn number, head, opts ->
                  send(parent, {:revalidated, number, head, Keyword.get(opts, :merge_on_green?)})
@@ -81,6 +81,60 @@ defmodule Aiur.LandingWatch.ApprovedLandingFailureTest do
     assert_received {:revalidated, 17, "head-sha", true}
   end
 
+  test "on-green does not enqueue tickets waiting in human review" do
+    observation = on_green_observation()
+
+    assert :ok = process_on_green(observation, [passing_gate()], "success", "human-review")
+    refute_received :queued
+  end
+
+  test "on-green waits when a required check is pending or red" do
+    pending = %{"name" => "ci gate", "status" => "in_progress"}
+    failed = %{"name" => "ci gate", "status" => "completed", "conclusion" => "failure"}
+
+    assert :ok = process_on_green(on_green_observation(), [pending], "pending")
+    refute_received :queued
+
+    assert :ok = process_on_green(on_green_observation(), [failed], "failure")
+    refute_received :queued
+  end
+
+  defp process_on_green(observation, runs, commit_state, ticket_state \\ "ci-wait") do
+    parent = self()
+
+    LandingWatch.process(observation,
+      merge_on_green_fun: fn -> true end,
+      required_checks_fun: fn _ -> {:ok, [%{name: "ci gate", app_id: nil}]} end,
+      ci_status_fun: fn _, _ ->
+        {:ok, %{check_runs: runs, commit_status: %{"state" => commit_state, "statuses" => []}}}
+      end,
+      jobs_fun: fn _, _ -> {:ok, []} end,
+      ticket_state_fun: fn _, _ -> {:ok, %{state: ticket_state, paused?: false, held?: false}} end,
+      rerun_classifier_fun: fn _, _, _, _ -> {:ok, :rework} end,
+      rework_fun: fn _, _, _ -> :ok end,
+      attribution_fun: fn _ -> {:ok, :clean} end,
+      enqueue_fun: fn _ -> send(parent, :queued) && {:ok, "entry"} end,
+      journal_path: journal_path()
+    )
+  end
+
+  defp on_green_observation do
+    %{
+      number: 17,
+      node_id: "PR_node",
+      head: "head-sha",
+      draft?: false,
+      review_decision: nil,
+      merge_queue_entry: nil,
+      auto_merge_request: nil,
+      rest: %{"head" => %{"ref" => "aiur/17-work"}},
+      raw: %{"state" => "OPEN", "headRefOid" => "head-sha", "isDraft" => false}
+    }
+  end
+
+  defp passing_gate,
+    do: %{"name" => "ci gate", "status" => "completed", "conclusion" => "success"}
+
   defp process(observation) do
     parent = self()
 
@@ -88,7 +142,8 @@ defmodule Aiur.LandingWatch.ApprovedLandingFailureTest do
       approved_fun: fn _, _ -> {:ok, true} end,
       required_checks_fun: fn _ -> {:ok, [%{name: "ci gate", app_id: nil}]} end,
       ci_status_fun: fn _, _ ->
-        {:ok, %{check_runs: [failed_gate()], commit_status: %{"state" => "success", "statuses" => []}}}
+        {:ok,
+         %{check_runs: [failed_gate()], commit_status: %{"state" => "success", "statuses" => []}}}
       end,
       jobs_fun: fn 99, _ ->
         {:ok,

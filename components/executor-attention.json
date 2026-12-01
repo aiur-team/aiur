@@ -21,7 +21,8 @@
     "src/lib/aiur/overlap_reviewer.ex",
     "src/lib/aiur/overlap_reviewer/**",
     "src/lib/aiur/progress_checkin/**",
-    "src/lib/aiur/usage/alerts.ex"
+    "src/lib/aiur/usage/alerts.ex",
+    "src/priv/overlap/**"
   ],
   "facades": [
     "*"

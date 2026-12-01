@@ -2,7 +2,7 @@ defmodule Aiur.LandingWatch.UnapprovedRecovery do
   @moduledoc false
 
   alias Aiur.GitHub.Client
-  alias Aiur.LandingWatch.{ConflictRouting, LocalRead, PrRerun, TicketLookup}
+  alias Aiur.LandingWatch.{ConflictRouting, LocalRead, PrRerun, PrRerunClassifier, TicketLookup}
   alias Aiur.Orchestrator.TicketTransition
 
   @spec process(map(), keyword()) :: :ok | {:error, term()}
@@ -19,14 +19,18 @@ defmodule Aiur.LandingWatch.UnapprovedRecovery do
          {:ok, runs} <-
            Keyword.get(opts, :recovery_runs_fun, &recovery_runs/2).(observation, opts),
          in_window <- Enum.filter(runs, &recovery_run_in_window?(&1, window)),
-         true <- in_window != [],
-         :submitted <- PrRerun.recover_main_ci(observation, in_window, window, opts) do
-      recover_error_ticket(observation, in_window, opts)
+         stale <- Enum.filter(in_window, &stale_merge_ref?(&1, opts)),
+         true <- stale != [],
+         :submitted <- PrRerun.recover_main_ci(observation, stale, window, opts) do
+      recover_error_ticket(observation, stale, opts)
     else
       false -> :ok
       _ -> :ok
     end
   end
+
+  defp stale_merge_ref?(run, opts),
+    do: Keyword.get(opts, :stale_merge_ref_fun, &PrRerunClassifier.stale_merge_ref?/2).(run, opts)
 
   defp recover_error_ticket(observation, runs, opts) do
     case Keyword.get(opts, :ticket_lookup_fun, &TicketLookup.fetch/2).(observation, opts) do

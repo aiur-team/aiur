@@ -26,6 +26,7 @@ runs:
       run: |
         bash scripts/check-components-ci.sh
         bash scripts/test-check-components.sh --with-elixir --with-node
+        bash scripts/test-ticket-ledger.sh
         mise exec -- python3 scripts/test-check-pr-structure.py && bash scripts/test-build-order-scripts.sh
     - name: .env.example matches the env-var schema
       shell: bash

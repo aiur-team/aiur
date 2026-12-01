@@ -114,4 +114,17 @@ defmodule Aiur.TicketLedger.MonitorTest do
     assert Map.has_key?(state.active, "843")
     assert_received {:event, "ticket.843.stalled", %{reason: "error"}}
   end
+
+  test "a missing ticket-ledger runtime keeps the monitor alive for the next scan" do
+    snapshot = %Snapshot{status: :available, tickets: []}
+
+    state = %{
+      active: %{},
+      snapshot: fn -> snapshot end,
+      stalled_fun: fn _snapshot, _opts -> {:error, :node_unavailable} end,
+      event_fun: fn _, _, _ -> flunk("an unavailable ledger runtime must not publish") end
+    }
+
+    assert Monitor.scan(state, DateTime.utc_now()) == state
+  end
 end

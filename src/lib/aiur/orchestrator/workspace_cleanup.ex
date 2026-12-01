@@ -3,7 +3,7 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
   Owns orchestrator WorkspaceCleanup behavior.
 
   The functions run inside the orchestrator GenServer process, except the
-  save and delete of a closed ticket's workspace. That work can take as long
+  save and retention of a closed ticket's workspace. That work can take as long
   as the uncommitted-work save it includes (#2743), so
   `start_terminal_workspace_cleanups/1` runs it in one task under
   `Aiur.TaskSupervisor`, one workspace after the other, and sends
@@ -58,7 +58,7 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
   end
 
   @doc """
-  Saves and deletes the workspaces of closed tickets off the calling process.
+  Saves and moves closed workspaces to trash off the calling process.
   Each entry names the ticket (for alerts), the workspace identifier (the
   workspace leaf) and the worker host. Closing a ticket also expires the
   restore notices of its workspace.
@@ -198,7 +198,10 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
         Logger.warning("Kept closed ticket's workspace: a new run claimed it during the cleanup; the save and its notices are kept ticket=#{ticket} workspace=#{workspace_identifier}")
         skipped
 
-      _removed ->
+      {:error, reason} ->
+        {:error, reason}
+
+      :ok ->
         WipPreservation.expire_notices(Layout.safe_identifier(workspace_identifier))
     end
   end

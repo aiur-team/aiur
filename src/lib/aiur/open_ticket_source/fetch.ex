@@ -122,12 +122,12 @@ defmodule Aiur.OpenTicketSource.Fetch do
       |> Enum.sort_by(&DateTime.to_unix(&1.updated_at || &1.created_at || now, :millisecond))
       |> Enum.split(@max_stale_todo_dependency_reads)
 
-    hydrated = Enum.map(selected, &hydrate_blockers(&1, state))
+    hydrated = Enum.map(selected, &hydrate_blockers/1)
     hydrated ++ Enum.map(overflow ++ untouched, &{&1, false})
   end
 
-  defp hydrate_blockers(issue, state) do
-    case Issues.hydrate_blocked_by(issue, revalidate: :bounded, request_fun: state.request_fun) do
+  defp hydrate_blockers(issue) do
+    case Issues.hydrate_blocked_by(issue, revalidate: :cached) do
       {:ok, hydrated} -> {hydrated, true}
       {:error, _reason} -> {issue, false}
     end

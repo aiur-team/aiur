@@ -41,7 +41,13 @@ defmodule Aiur.BuildOrder.History.LabelBackfillTest do
 
   setup do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
-    dir = Path.join(System.tmp_dir!(), "label-writes-#{System.pid()}-#{System.unique_integer([:positive])}")
+
+    dir =
+      Path.join(
+        System.tmp_dir!(),
+        "label-writes-#{System.pid()}-#{System.unique_integer([:positive])}"
+      )
+
     File.mkdir_p!(dir)
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(dir) end)
 
@@ -82,7 +88,17 @@ defmodule Aiur.BuildOrder.History.LabelBackfillTest do
       overrides: fn -> {:ok, get.(:overrides), %{state: :healthy}} end,
       settings: fn -> {:ok, %{build_order: %{lanes: get.(:catalog)}}} end,
       history: fn numbers ->
-        rows = Enum.map(numbers, &%{number: &1, labels: get.(:labels), lifecycle: %{state: get.(:lifecycle)}, observed_at: get.(:now)})
+        rows =
+          Enum.map(
+            numbers,
+            &%{
+              number: &1,
+              labels: get.(:labels),
+              lifecycle: %{state: get.(:lifecycle)},
+              observed_at: get.(:now)
+            }
+          )
+
         {:ok, rows, %{state: get.(:health)}}
       end,
       health: fn -> %{state: get.(:health), observed_at: get.(:now)} end,
@@ -135,14 +151,22 @@ defmodule Aiur.BuildOrder.History.LabelBackfillTest do
     server = boot(ctx.opts)
     plan = LabelBackfill.plan(server: server)
     assert %{writes: %{feature: 1, epic: 0}, ensure: 1, total: 2, hours: 1} = plan
-    output = capture_io(fn -> Aiur.AgentControlCLI.history_label_writes(action: :plan, server: server, json: true) end)
+
+    output =
+      capture_io(fn ->
+        Aiur.AgentControlCLI.history_label_writes(action: :plan, server: server, json: true)
+      end)
+
     assert output =~ "__AIUR_CONTROL_EXIT__:0"
     assert output |> String.split("\n") |> hd() |> Jason.decode!() |> Map.fetch!("total") == 2
     assert {:error, {:expect_exceeded, 2}} = LabelBackfill.start(server: server, expect: 1)
     assert {:error, {:maximum, 125}} = start(server, per_hour: 126)
     assert requests() == []
     assert %{run: %{state: :running}} = start(server)
-    assert %{run: %{state: :finished}, counts: %{written: 1}, requests_last_hour: 2} = tick(server)
+
+    assert %{run: %{state: :finished}, counts: %{written: 1}, requests_last_hour: 2} =
+             tick(server)
+
     assert requests() == [{:ensure, ["feature:h"]}, {:label, "1", "feature:h"}]
     assert_received {:mark, "h", 1, %{written_at: at, seen_at: at}}
     assert at == ctx.now
@@ -159,40 +183,72 @@ defmodule Aiur.BuildOrder.History.LabelBackfillTest do
     assert {:error, {:maximum, 125}} = start(server, per_hour: 126)
   end
 
-  test "unconfirmed and other projection states stay out; unknown sources never become zero", ctx do
+  test "unconfirmed and other projection states stay out; unknown sources never become zero",
+       ctx do
     server = boot(ctx.opts)
     update(ctx.fixture, %{owners: %{1 => %{feature: "h", confirmed: false}}})
     assert %{total: 0, skipped: %{unconfirmed: 1}} = LabelBackfill.plan(server: server)
     update(ctx.fixture, %{projection: %{1 => :exempt}})
     assert %{total: 0} = LabelBackfill.plan(server: server)
     update(ctx.fixture, %{projection: {:error, :projection_state_unavailable}})
-    assert %{total: :unknown, writes: %{feature: :unknown}, unknown: [:projection]} = LabelBackfill.plan(server: server)
+
+    assert %{total: :unknown, writes: %{feature: :unknown}, unknown: [:projection]} =
+             LabelBackfill.plan(server: server)
+
     assert {:error, {:plan_unknown, [:projection]}} = start(server)
 
     for reason <- [:projection_not_running, :registry_unavailable] do
       update(ctx.fixture, %{projection: {:error, reason}})
-      assert %{total: :unknown, writes: %{feature: :unknown}, unknown: [:projection]} = LabelBackfill.plan(server: server)
+
+      assert %{total: :unknown, writes: %{feature: :unknown}, unknown: [:projection]} =
+               LabelBackfill.plan(server: server)
     end
 
-    update(ctx.fixture, %{owners: %{1 => %{feature: "h", confirmed: true}}, projection: %{1 => :held_backfill}, labels: :unknown})
-    assert %{total: :unknown, writes: %{feature: :unknown}, deferred: %{labels_unknown: 1}} = LabelBackfill.plan(server: server)
+    update(ctx.fixture, %{
+      owners: %{1 => %{feature: "h", confirmed: true}},
+      projection: %{1 => :held_backfill},
+      labels: :unknown
+    })
+
+    assert %{total: :unknown, writes: %{feature: :unknown}, deferred: %{labels_unknown: 1}} =
+             LabelBackfill.plan(server: server)
+
     assert requests() == []
   end
 
   test "epic matcher is opt in and empty matchers are counted", ctx do
-    update(ctx.fixture, %{overrides: %{2 => %{epic: "bugs", confirmed: true}, 3 => %{epic: "empty", confirmed: true}}})
+    update(ctx.fixture, %{
+      overrides: %{2 => %{epic: "bugs", confirmed: true}, 3 => %{epic: "empty", confirmed: true}}
+    })
+
     server = boot(ctx.opts)
     assert %{writes: %{epic: 0}} = LabelBackfill.plan(server: server)
-    assert %{writes: %{epic: 1}, skipped: %{no_matcher: 1}, total: 3} = LabelBackfill.plan(server: server, epic_labels: true)
+
+    assert %{writes: %{epic: 1}, skipped: %{no_matcher: 1}, total: 3} =
+             LabelBackfill.plan(server: server, epic_labels: true)
   end
 
   test "a shared feature and epic label preserves both outcomes and the feature handoff", ctx do
-    update(ctx.fixture, %{overrides: %{1 => %{epic: "bugs", confirmed: true}}, catalog: [%{key: "bugs", labels: ["feature:h"]}]})
+    update(ctx.fixture, %{
+      overrides: %{1 => %{epic: "bugs", confirmed: true}},
+      catalog: [%{key: "bugs", labels: ["feature:h"]}]
+    })
+
     server = boot(ctx.opts)
-    assert %{total: 3, writes: %{feature: 1, epic: 1}} = LabelBackfill.plan(server: server, epic_labels: true)
+
+    assert %{total: 3, writes: %{feature: 1, epic: 1}} =
+             LabelBackfill.plan(server: server, epic_labels: true)
+
     start(server, epic_labels: true)
     assert %{counts: %{written: 2}, requests_last_hour: 3} = tick(server)
-    assert Enum.sort(requests()) == Enum.sort([{:ensure, ["feature:h"]}, {:label, "1", "feature:h"}, {:label, "1", "feature:h"}])
+
+    assert Enum.sort(requests()) ==
+             Enum.sort([
+               {:ensure, ["feature:h"]},
+               {:label, "1", "feature:h"},
+               {:label, "1", "feature:h"}
+             ])
+
     assert_received {:mark, "h", 1, %{written_at: at}}
     assert at == ctx.now
     stop_supervised!(LabelBackfill)
@@ -221,7 +277,8 @@ defmodule Aiur.BuildOrder.History.LabelBackfillTest do
     assert length(requests()) == 1
   end
 
-  test "reservation is persisted before the tracker call and failed persistence cancels it", ctx do
+  test "reservation is persisted before the tracker call and failed persistence cancels it",
+       ctx do
     server = boot(ctx.opts)
     start(server, per_hour: 1)
     tick(server)
@@ -230,11 +287,17 @@ defmodule Aiur.BuildOrder.History.LabelBackfillTest do
     request = Enum.find_index(messages, &match?({:request, _}, &1))
     assert is_integer(reservation) and reservation < request
     stop_supervised!(LabelBackfill)
+
     # Expire the window before boot: init starts a batch at once, and a tick that joins it gets that batch's result.
     update(ctx.fixture, %{now: DateTime.add(ctx.now, 3660)})
     opts = Keyword.put(ctx.opts, :writer, fn _, _, _ -> {:error, :enospc} end)
     server = boot(opts)
-    assert tick(server) in [%{state: :unavailable, reason: :checkpoint_write_failed}, {:error, :checkpoint_write_failed}]
+
+    assert tick(server) in [
+             %{state: :unavailable, reason: :checkpoint_write_failed},
+             {:error, :checkpoint_write_failed}
+           ]
+
     assert requests() == []
   end
 
@@ -278,7 +341,9 @@ defmodule Aiur.BuildOrder.History.LabelBackfillTest do
   end
 
   test "pre-write owner re-read skips moved membership", ctx do
-    readers = Map.put(ctx.opts[:readers], :owner, fn _ -> {:ok, %{feature: "other", confirmed: true}} end)
+    readers =
+      Map.put(ctx.opts[:readers], :owner, fn _ -> {:ok, %{feature: "other", confirmed: true}} end)
+
     server = boot(Keyword.put(ctx.opts, :readers, readers))
     start(server)
     assert %{counts: %{skipped: 1}} = tick(server)
@@ -313,9 +378,19 @@ defmodule Aiur.BuildOrder.History.LabelBackfillTest do
     server = boot(ctx.opts)
     assert {:error, :checkpoint_corrupt} = LabelBackfill.status(server: server)
     assert {:error, :checkpoint_corrupt} = start(server)
-    output = capture_io(fn -> assert Aiur.HistoryLabelWritesCLI.run(action: :status, server: server, json: true) == 1 end)
+
+    output =
+      capture_io(fn ->
+        assert Aiur.HistoryLabelWritesCLI.run(action: :status, server: server, json: true) == 1
+      end)
+
     assert Jason.decode!(output) == %{"state" => "unavailable", "reason" => ":checkpoint_corrupt"}
-    human = capture_io(fn -> assert Aiur.HistoryLabelWritesCLI.run(action: :status, server: server) == 1 end)
+
+    human =
+      capture_io(fn ->
+        assert Aiur.HistoryLabelWritesCLI.run(action: :status, server: server) == 1
+      end)
+
     assert human == "history label-writes: unavailable (:checkpoint_corrupt)\n"
     assert File.read!(ctx.opts[:state_path] <> ".corrupt") == "{bad"
     stop_supervised!(LabelBackfill)
@@ -327,7 +402,10 @@ defmodule Aiur.BuildOrder.History.LabelBackfillTest do
   test "unknown version repository and symlink refuse loading", ctx do
     path = ctx.opts[:state_path]
 
-    for {data, reason} <- [{%{v: 2}, :checkpoint_version}, {%{repository: "other/repo"}, :repository_mismatch}] do
+    for {data, reason} <- [
+          {%{v: 2}, :checkpoint_version},
+          {%{repository: "other/repo"}, :repository_mismatch}
+        ] do
       File.write!(path, Jason.encode!(data))
       assert {:error, ^reason} = Checkpoint.load(path, "o/r")
     end
@@ -352,7 +430,10 @@ defmodule Aiur.BuildOrder.History.LabelBackfillTest do
 
   test "a crash after a label request retains its token and repairs from History", ctx do
     update(ctx.fixture, %{result: :crash_label})
-    server = start_supervised!(Supervisor.child_spec({LabelBackfill, ctx.opts}, restart: :temporary))
+
+    server =
+      start_supervised!(Supervisor.child_spec({LabelBackfill, ctx.opts}, restart: :temporary))
+
     monitor = Process.monitor(server)
     start(server, per_hour: 2)
     assert_receive {:DOWN, ^monitor, :process, ^server, :killed}, 2_000
@@ -392,14 +473,19 @@ defmodule Aiur.BuildOrder.History.LabelBackfillTest do
 
   defp wait_for_pause(server, attempts) do
     {:messages, messages} = Process.info(server, :messages)
-    if Enum.any?(messages, &match?({:"$gen_call", _, :pause}, &1)), do: :ok, else: wait_for_pause(server, attempts - 1)
+
+    if Enum.any?(messages, &match?({:"$gen_call", _, :pause}, &1)),
+      do: :ok,
+      else: wait_for_pause(server, attempts - 1)
   end
 
   test "supervision keeps the optional writer before the Executor binding" do
     opts = [interactive_cli?: false, headless?: true, dashboard?: false, tailscale_funnel?: false]
     enabled = Aiur.Application.child_specs([recording?: true] ++ opts)
 
-    assert Enum.map(Enum.take(enabled, -10), &Supervisor.child_spec(&1, []).id) == [
+    ids = Enum.map(enabled, &Supervisor.child_spec(&1, []).id)
+
+    assert Enum.take(Enum.drop_while(ids, &(&1 != LabelBackfill)), 11) == [
              LabelBackfill,
              Aiur.Executor.Session,
              Aiur.Executor.SessionIngest,
@@ -409,7 +495,8 @@ defmodule Aiur.BuildOrder.History.LabelBackfillTest do
              Aiur.Executor.HarnessState,
              Aiur.ControlCLI.PendingCommands,
              Aiur.Orchestrator.UnresponsiveWatchdog,
-             Aiur.TicketLedger.Monitor
+             Aiur.Executor.WakeHealth,
+             Aiur.WorkflowEngine
            ]
 
     disabled = Aiur.Application.child_specs([recording?: false] ++ opts)
@@ -417,7 +504,11 @@ defmodule Aiur.BuildOrder.History.LabelBackfillTest do
   end
 
   test "minute pacing counts ensure and label requests and survives restart", ctx do
-    update(ctx.fixture, %{owners: %{1 => %{feature: "h", confirmed: true}, 2 => %{feature: "h", confirmed: true}}, projection: %{1 => :held_backfill, 2 => :held_backfill}})
+    update(ctx.fixture, %{
+      owners: %{1 => %{feature: "h", confirmed: true}, 2 => %{feature: "h", confirmed: true}},
+      projection: %{1 => :held_backfill, 2 => :held_backfill}
+    })
+
     opts = Keyword.put(ctx.opts, :max_writes_per_minute, 2)
     server = boot(opts)
     start(server, per_hour: 60)
@@ -431,7 +522,10 @@ defmodule Aiur.BuildOrder.History.LabelBackfillTest do
     tick(server)
     assert requests() == []
     update(ctx.fixture, %{now: DateTime.add(ctx.now, 60)})
-    assert %{requests_last_hour: 3, counts: %{written: 2}, run: %{state: :finished}} = tick(server)
+
+    assert %{requests_last_hour: 3, counts: %{written: 2}, run: %{state: :finished}} =
+             tick(server)
+
     assert requests() == [{:label, "2", "feature:h"}]
   end
 

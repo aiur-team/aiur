@@ -58,7 +58,11 @@ defmodule Aiur.Application.Children do
     # The shared unit-test app turns repository services off: they poll GitHub and log into other tests' captures (#6474).
     github_tracker? =
       Keyword.get_lazy(opts, :github_tracker?, fn -> AiurConfig.tracker_kind() == "github" end) and
-        Keyword.get(opts, :repository_services?, Application.get_env(:aiur, :repository_services?, true))
+        Keyword.get(
+          opts,
+          :repository_services?,
+          Application.get_env(:aiur, :repository_services?, true)
+        )
 
     main_watch_enabled? = Keyword.get_lazy(opts, :main_watch_enabled?, &Aiur.MainWatch.enabled?/0)
 
@@ -175,7 +179,9 @@ defmodule Aiur.Application.Children do
       Aiur.Voice.child_specs(),
       Aiur.TicketContext.child_specs(:early, opts),
       BuildOrders.child_specs(:early, opts),
-      {Aiur.Events.IdGenerator, floor_files: &Aiur.IdFloorSources.floor_files/0, legacy_counter_files: &Aiur.IdFloorSources.legacy_counter_files/0},
+      {Aiur.Events.IdGenerator,
+       floor_files: &Aiur.IdFloorSources.floor_files/0,
+       legacy_counter_files: &Aiur.IdFloorSources.legacy_counter_files/0},
       Aiur.Conversation.HeadTable,
       {Registry, keys: :unique, name: Aiur.Conversation.Registry},
       {DynamicSupervisor, strategy: :one_for_one, name: Aiur.Conversation.JournalSupervisor},
@@ -235,11 +241,16 @@ defmodule Aiur.Application.Children do
       Aiur.UsageCompaction.Coordinator,
       Aiur.UsageAggregate.Store,
       # Premise changes: the store reports, orchestration flags tickets, the inbox wakes the Executor.
-      {Aiur.DecisionStore, name: Aiur.DecisionStore, premise_notifier: &__MODULE__.premise_notifier/1},
+      {Aiur.DecisionStore,
+       name: Aiur.DecisionStore, premise_notifier: &__MODULE__.premise_notifier/1},
       {Aiur.DecisionMetrics.Writer, path: Aiur.DecisionMetrics.metrics_file()},
       Aiur.DecisionMetrics,
       Aiur.RecentMergeStore,
-      {Aiur.StartTrigger.ProgressStore, seed: &Aiur.CIApprovalStore.load/0, reader: &BlockerProgress.approval/2, identity: &BlockerProgress.identity/1, repo: &Config.repo/0},
+      {Aiur.StartTrigger.ProgressStore,
+       seed: &Aiur.CIApprovalStore.load/0,
+       reader: &BlockerProgress.approval/2,
+       identity: &BlockerProgress.identity/1,
+       repo: &Config.repo/0},
       Aiur.Webhooks.DeliveryLog,
       Aiur.GitHub.CodeOwners,
       # The repository's label descriptions, read once an hour and served locally to the
@@ -249,7 +260,8 @@ defmodule Aiur.Application.Children do
       # `:label_catalogue_refresh?`; the table is always there for tests to drive.
       Aiur.GitHub.LabelCatalogue,
       {Registry, keys: :unique, name: Aiur.Events.SubscriptionStoreRegistry},
-      {Aiur.Events.SubscriptionStoreSupervisor, name: Aiur.Events.subscription_store_supervisor()},
+      {Aiur.Events.SubscriptionStoreSupervisor,
+       name: Aiur.Events.subscription_store_supervisor()},
       {Aiur.DecisionAttention, owner_lookup: &Aiur.Orchestrator.has_live_owner?/1},
       Aiur.OperatorWaitLog,
       Aiur.Orchestrator.OptimisticLedger,
@@ -273,7 +285,8 @@ defmodule Aiur.Application.Children do
       BuildOrders.child_specs(:history, opts),
       Aiur.TicketContext.child_specs(:late, opts),
       BuildOrders.child_specs(:late, opts),
-      {Aiur.OpenTicketSource, poll_on_start: Application.get_env(:aiur, :open_ticket_poll?, dashboard?)},
+      {Aiur.OpenTicketSource,
+       poll_on_start: Application.get_env(:aiur, :open_ticket_poll?, dashboard?)},
       # View-state cadence reconciles the pack-status writer; starts after its timerless sources so its first tick never races boot fill.
       BuildOrders.child_specs(:view_state_sweep, opts),
       # Seed the fail-closed admission table before the Orchestrator can perform
@@ -283,8 +296,10 @@ defmodule Aiur.Application.Children do
       # Intent store and sync precede the Orchestrator: its boot reads the fleet pause after a bounded pull.
       intent_children(),
       Aiur.GitHub.Listeners,
-      if(github_tracker?, do: Aiur.OverlapReviewer),
-      {Aiur.Orchestrator, name: Aiur.Project.name(Aiur.Orchestrator), initial_poll?: Application.get_env(:aiur, :orchestrator_initial_poll?, true)},
+      if(github_tracker?, do: [Aiur.OverlapReviewer, Aiur.OverlapReviewer.Live]),
+      {Aiur.Orchestrator,
+       name: Aiur.Project.name(Aiur.Orchestrator),
+       initial_poll?: Application.get_env(:aiur, :orchestrator_initial_poll?, true)},
       Aiur.BuildQueue.child(recording?),
       Aiur.Commands.Routing,
       Aiur.DecisionExpiry,
@@ -333,7 +348,12 @@ defmodule Aiur.Application.Children do
     |> Enum.reject(&is_nil/1)
     |> Kernel.++(
       cli_children ++
-        [Aiur.BackgroundCpu, Aiur.PRLifecycle.HeadVerdictRouter, Aiur.MemoryWatchdog, Aiur.DiskWatchdog] ++
+        [
+          Aiur.BackgroundCpu,
+          Aiur.PRLifecycle.HeadVerdictRouter,
+          Aiur.MemoryWatchdog,
+          Aiur.DiskWatchdog
+        ] ++
         Aiur.Experiments.children(recording?) ++
         Auto.child_specs(
           recording?: recording?,
@@ -346,9 +366,11 @@ defmodule Aiur.Application.Children do
         coordination_children(instance_role, github_tracker?, main_watch_enabled?) ++
         [Aiur.Netlify.Usage, Aiur.Usage.GasLedger] ++
         Aiur.VoiceConversation.child_specs() ++
-        [toolchain_child()] ++
+        [toolchain_child(), Aiur.Workspace.Trash.Sweeper] ++
         dashboard_final_children(dashboard?, opts) ++
-        ExportChildren.child_specs(Keyword.get_lazy(opts, :export_enabled?, &AiurConfig.events_export_enabled?/0)) ++
+        ExportChildren.child_specs(
+          Keyword.get_lazy(opts, :export_enabled?, &AiurConfig.events_export_enabled?/0)
+        ) ++
         BuildOrders.child_specs(:label_backfill, opts) ++
         List.wrap(
           if(recording?,
@@ -356,7 +378,8 @@ defmodule Aiur.Application.Children do
               Aiur.Executor.Session,
               Aiur.Executor.SessionIngest,
               Aiur.Executor.BackgroundAgents,
-              {DynamicSupervisor, name: Aiur.Executor.TranscriptSupervisor, strategy: :one_for_one},
+              {DynamicSupervisor,
+               name: Aiur.Executor.TranscriptSupervisor, strategy: :one_for_one},
               Aiur.Executor.TranscriptIngest,
               Aiur.Executor.HarnessState,
               Aiur.ControlCLI.PendingCommands
@@ -364,7 +387,9 @@ defmodule Aiur.Application.Children do
           )
         ) ++
         [Aiur.Orchestrator.UnresponsiveWatchdog] ++
+        List.wrap(if(recording?, do: Aiur.Executor.WakeHealth)) ++
         List.wrap(ProjectChildren.agent_triggers_child()) ++
+        [Aiur.WorkflowEngine] ++
         [Aiur.TicketLedger.Monitor]
     )
     |> with_projects(projects, recording?)
@@ -378,7 +403,12 @@ defmodule Aiur.Application.Children do
     pollers = ProjectChildren.pollers()
 
     Enum.reject(children, &(child_module(&1) in pollers)) ++
-      [Aiur.Gateway.Capacity, ProjectSupervisors, {Aiur.Project.Watcher, alert_fun: &Aiur.Alerts.emit_system/2}, ProjectSupervisors.boot_child_spec(recording?: recording?)]
+      [
+        Aiur.Gateway.Capacity,
+        ProjectSupervisors,
+        {Aiur.Project.Watcher, alert_fun: &Aiur.Alerts.emit_system/2},
+        ProjectSupervisors.boot_child_spec(recording?: recording?)
+      ]
   end
 
   defp child_module({module, _opts}), do: module
@@ -386,18 +416,31 @@ defmodule Aiur.Application.Children do
   defp child_module(_spec), do: nil
 
   defp ownership_view_child(projects, opts) do
-    if projects != [] or Keyword.get_lazy(opts, :ownership_enabled?, &Ownership.enabled?/0), do: Aiur.Ownership.View
+    if projects != [] or Keyword.get_lazy(opts, :ownership_enabled?, &Ownership.enabled?/0),
+      do: Aiur.Ownership.View
   end
 
-  defp configured_projects, do: if(Application.get_env(:aiur, :projects_enabled?, true), do: Aiur.Project.Config.configured(), else: [])
+  defp configured_projects,
+    do:
+      if(Application.get_env(:aiur, :projects_enabled?, true),
+        do: Aiur.Project.Config.configured(),
+        else: []
+      )
 
   # Probes worker CLIs at boot and hourly (#7443). Dispatch reads its snapshot
   # and holds nothing until the first probe lands. Off wherever the boot
   # dispatch poll is off (the shared test app).
-  defp toolchain_child, do: {Aiur.Toolchain, probe_on_start: Application.get_env(:aiur, :orchestrator_initial_poll?, true)}
+  defp toolchain_child,
+    do:
+      {Aiur.Toolchain,
+       probe_on_start: Application.get_env(:aiur, :orchestrator_initial_poll?, true)}
 
   defp dashboard_final_children(dashboard?, opts) do
-    List.wrap(if(dashboard?, do: [AiurWeb.DashboardAuth.ChallengeStore, AiurWeb.DashboardAuthRateLimit.Store])) ++
+    List.wrap(
+      if(dashboard?,
+        do: [AiurWeb.DashboardAuth.ChallengeStore, AiurWeb.DashboardAuthRateLimit.Store]
+      )
+    ) ++
       List.wrap(if(LeaseStore.configured?(), do: AgentBudgetSocket)) ++
       Fence.child_specs() ++
       fence_socket_child() ++
@@ -409,7 +452,10 @@ defmodule Aiur.Application.Children do
     if Ownership.enabled?() do
       [
         Supervisor.child_spec(
-          {AgentBudgetSocket, name: Ownership.FenceSocket, socket_path: AgentBudgetSocket.fence_socket_path(), command_fun: &FenceCommand.execute/1},
+          {AgentBudgetSocket,
+           name: Ownership.FenceSocket,
+           socket_path: AgentBudgetSocket.fence_socket_path(),
+           command_fun: &FenceCommand.execute/1},
           id: Ownership.FenceSocket
         )
       ]
@@ -423,7 +469,8 @@ defmodule Aiur.Application.Children do
       if(dashboard?,
         do: [
           Aiur.RunTelemetry.RetainedCache,
-          {AiurWeb.OperatorControlCenter.Analytics.Prewarmer, prewarm_on_start: Application.get_env(:aiur, :analytics_prewarm?, true)}
+          {AiurWeb.OperatorControlCenter.Analytics.Prewarmer,
+           prewarm_on_start: Application.get_env(:aiur, :analytics_prewarm?, true)}
         ]
       )
     ) ++ if(dashboard?, do: BuildOrders.child_specs(:timeline_cache, opts), else: [])
@@ -449,7 +496,8 @@ defmodule Aiur.Application.Children do
     store_children ++
       [
         {DynamicSupervisor, strategy: :one_for_one, name: Aiur.Instance.GlobalServices},
-        {RepositoryLeader, role: role, services: services, supervisor: Aiur.Instance.GlobalServices}
+        {RepositoryLeader,
+         role: role, services: services, supervisor: Aiur.Instance.GlobalServices}
       ]
   end
 
@@ -464,13 +512,18 @@ defmodule Aiur.Application.Children do
   defp maybe_ls_remote_ticker(_enabled?), do: Aiur.Events.LsRemoteTicker
 
   defp recording_children(true),
-    do: [Aiur.Executor.Claims, Aiur.ExecutorWakeInbox, {Aiur.ExecutorListener, feature_lookup: &BuildOrders.feature_and_epic/1}]
+    do: [
+      Aiur.Executor.Claims,
+      Aiur.ExecutorWakeInbox,
+      {Aiur.ExecutorListener, feature_lookup: &BuildOrders.feature_and_epic/1}
+    ]
 
   defp recording_children(false), do: []
 
   @doc false
   @spec heartbeat_metadata() :: map()
-  def heartbeat_metadata, do: InstanceHeartbeatMetadata.metadata(executor_fun: &executor_present/0)
+  def heartbeat_metadata,
+    do: InstanceHeartbeatMetadata.metadata(executor_fun: &executor_present/0)
 
   # Wired here because orchestration may not depend on the optional executor-attention component.
   # record?: false — a heartbeat must not move the roster's stall evidence.
@@ -483,7 +536,16 @@ defmodule Aiur.Application.Children do
   # A named capture (not a closure) keeps the DecisionStore child spec comparable.
   @spec premise_notifier(map()) :: :ok
   def premise_notifier(change),
-    do: PremiseChanges.notify_async(change, wake: fn event -> Aiur.ExecutorWakeInbox.enqueue_attention(event, Aiur.ExecutorWakeInbox, &BuildOrders.feature_and_epic/1) end)
+    do:
+      PremiseChanges.notify_async(change,
+        wake: fn event ->
+          Aiur.ExecutorWakeInbox.enqueue_attention(
+            event,
+            Aiur.ExecutorWakeInbox,
+            &BuildOrders.feature_and_epic/1
+          )
+        end
+      )
 
   defp executor_principal_child(true, true), do: Aiur.Executor.Principal
   defp executor_principal_child(_recording?, _executor_mode?), do: nil

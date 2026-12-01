@@ -10,6 +10,10 @@ defmodule Aiur.Events.Catalog.SystemEntries do
   @alerts [
     {"system.feature_supply_low", "orchestration"},
     {"system.feature_supply_low.resolved", "orchestration"},
+    {"system.dispatch.unlabelled_supply", "orchestration"},
+    {"system.dispatch.unlabelled_supply.resolved", "orchestration"},
+    {"system.executor.wakes_stalled", "executor-attention"},
+    {"system.executor.wakes_stalled.resolved", "executor-attention"},
     {"system.queue.stalled_list", "orchestration"},
     {"system.queue.stalled_list.resolved", "orchestration"},
     {"system.gateway.*.offline", "executor-attention"},

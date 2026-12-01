@@ -45,6 +45,10 @@ ticket open.
 If an operator hold refuses a reconciliation write, the ticket waits five
 minutes before the poller tries again.
 
+At an expedite ticket's PR handoff, Aiur refreshes the ticket labels once
+through the tracker. It uses the existing PR observation and computes the
+diff of its base and head locally on the worker.
+
 Waiting Command overrides are read from the local Decision journal during candidate
 polls. For each waiting ticket, the resume scheduler refreshes its tracker state
 and cached PR observation through the existing Tracker reads, off the
@@ -199,7 +203,10 @@ Poll spend still scales inversely with a class's interval, so `polling.interval_
 
 - **`dispatch`** — the tracker poll (open issues, `agent:*` labels). Cheap
   conditional REST (mostly free `304`s) and the dispatch trigger, so it stays at
-  the base cadence and is the default for every unlisted class.
+  the base cadence and is the default for every unlisted class. The
+  unlabelled-supply alert uses a background projection of this listing. Dispatch
+  checks the cached result when there are free slots and no ready work. It
+  makes no additional tracker requests.
 - **`ci`** — check state on a pull request with work in flight. Expensive
   GraphQL, but demand-scoped (only read while a PR is in flight) and deliberately
   left at the fallback: a wider `ci` would slow CI detection, which has
@@ -372,3 +379,14 @@ claim no quota saving.
 ## Work overlap evidence
 
 Overlap review uses the existing complete open-issue listing, shared conditional open-PR listing, and the newest recorded merges from the last 14 days. A background scan refreshes this evidence every five minutes. Dispatch reads the local snapshot, and review events reuse it. The reviewer can report unavailable evidence while the source is loading.
+
+Live overlap refreshes about once a minute per GitHub project. It reuses the
+shared open-PR listing and reads pushed Aiur ticket refs with `git ls-remote`.
+
+Each refresh diffs up to eight uncached base and head pairs, prioritizing
+running tickets. A local bare Git cache fetches missing commits in one batch
+and computes paths from each merge base to its pinned head. Path collection
+uses zero GitHub REST compare calls.
+
+Worker notices show a bounded path list. If a commit or its merge base is
+unavailable, path evidence stays pending until a later refresh.

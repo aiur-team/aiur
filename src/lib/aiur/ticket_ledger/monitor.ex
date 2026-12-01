@@ -20,6 +20,7 @@ defmodule Aiur.TicketLedger.Monitor do
     {:ok,
      %{
        snapshot: Keyword.get(opts, :snapshot, &OpenTicketSource.snapshot/0),
+       stalled_fun: Keyword.get(opts, :stalled_fun, &TicketLedger.stalled/2),
        event_fun: Keyword.get(opts, :event_fun, &Events.publish/3),
        alert_fun: Keyword.get(opts, :alert_fun, &Alerts.emit_system/2),
        active: %{},
@@ -39,12 +40,19 @@ defmodule Aiur.TicketLedger.Monitor do
   def scan(state, now) do
     case state.snapshot.() do
       %Snapshot{status: :available} = snapshot ->
-        {:ok, rows} = TicketLedger.stalled(snapshot, now: now)
-        current = Map.new(rows, &{&1.ticket.identifier, &1})
-        current = if snapshot.truncated?, do: Map.merge(state.active, current), else: current
-        active = publish_changes(state.active, current, state.event_fun)
-        orphan_alerts = update_orphan_alerts(state, current)
-        Map.merge(state, %{active: active, orphan_alerts: orphan_alerts})
+        stalled_fun = Map.get(state, :stalled_fun, &TicketLedger.stalled/2)
+
+        case stalled_fun.(snapshot, now: now) do
+          {:ok, rows} ->
+            current = Map.new(rows, &{&1.ticket.identifier, &1})
+            current = if snapshot.truncated?, do: Map.merge(state.active, current), else: current
+            active = publish_changes(state.active, current, state.event_fun)
+            orphan_alerts = update_orphan_alerts(state, current)
+            Map.merge(state, %{active: active, orphan_alerts: orphan_alerts})
+
+          {:error, _reason} ->
+            state
+        end
 
       _unavailable ->
         state
@@ -65,7 +73,8 @@ defmodule Aiur.TicketLedger.Monitor do
   end
 
   defp retain_unresolved_previous({id, row}, active, current, event_fun) do
-    if Map.has_key?(current, id) or not publish_succeeded?(publish(event_fun, id, "stalled.resolved", row)) do
+    if Map.has_key?(current, id) or
+         not publish_succeeded?(publish(event_fun, id, "stalled.resolved", row)) do
       Map.put(active, id, row)
     else
       active
@@ -90,7 +99,9 @@ defmodule Aiur.TicketLedger.Monitor do
   end
 
   defp remember_orphan_alert({id, row}, delivered, state) do
-    if Map.has_key?(delivered, id), do: delivered, else: store_orphan_alert(id, row, delivered, state)
+    if Map.has_key?(delivered, id),
+      do: delivered,
+      else: store_orphan_alert(id, row, delivered, state)
   end
 
   defp store_orphan_alert(id, row, delivered, state) do
@@ -101,7 +112,9 @@ defmodule Aiur.TicketLedger.Monitor do
   end
 
   defp retain_unresolved_alert({id, row}, pending, orphan_rows, state) do
-    if Map.has_key?(orphan_rows, id), do: pending, else: deliver_resolution(id, row, pending, state)
+    if Map.has_key?(orphan_rows, id),
+      do: pending,
+      else: deliver_resolution(id, row, pending, state)
   end
 
   defp deliver_resolution(id, row, pending, state) do
