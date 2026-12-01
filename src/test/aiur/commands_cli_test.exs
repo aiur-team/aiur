@@ -355,6 +355,7 @@ defmodule Aiur.CommandsCLITest do
                  "blocking" => blocking,
                  "reversibility" => "reversible",
                  "authority" => Keyword.get(extra, :authority, "human_required"),
+                 "tags" => ["group:cli-fixtures"],
                  "context" => %{"authority_basis" => "security"},
                  "options" => [%{"id" => "ship", "label" => "Ship", "description" => "Deploy the change.", "risk" => "low"}]
                },
