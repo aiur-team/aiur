@@ -118,6 +118,10 @@ Deploy a build that recognizes a new config key before adding that key to `.aiur
 
 [Read this section](./configuration-daemon#usage).
 
+## retention
+
+[Read this section](./configuration-daemon#retention).
+
 ## netlify
 
 | Key | Type | Default | Controls | <!-- generated-reference:config-configuration-24 -->

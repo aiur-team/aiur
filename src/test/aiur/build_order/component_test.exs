@@ -178,6 +178,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.PRLifecycle.HeadVerdictRouter,
     Aiur.MemoryWatchdog,
     Aiur.DiskWatchdog,
+    Aiur.Retention.Runner,
     Aiur.Experiments.Store,
     Aiur.Experiments.Capture,
     Aiur.Experiments.Checkpointer,

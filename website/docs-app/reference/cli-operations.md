@@ -3,6 +3,10 @@ pageClass: cli-reference
 ---
 # CLI operations
 
+## Retention
+
+`aiur retention report` reports old closed-ticket workspaces, reclaimable bytes, and totals by rule. Tracker failures fail the report closed. `aiur retention apply` moves clean, unleased workspaces with no unpushed commits into `retention.quarantine_dir`, then permanently removes quarantine entries older than `retention.trash_days`. Scheduled runs require `retention.enabled: true`; `retention.mode: dry_run` is the default.
+
 ## Inspect and operate a running daemon
 
 `aiur status` and `aiur queue show` flag a named list as stalled when it has had no starts for over an hour while dispatch slots are available. Status raises a system attention for each observed stalled list.
