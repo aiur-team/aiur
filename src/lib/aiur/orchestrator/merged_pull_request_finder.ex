@@ -40,6 +40,36 @@ defmodule Aiur.Orchestrator.MergedPullRequestFinder do
     end
   end
 
+  @doc "Reads the latest terminal PR across the ticket branch and linked PRs when no replacement is open."
+  @spec latest_terminal(String.t(), String.t() | nil, keyword()) :: {:ok, map() | nil | :open} | {:error, term()}
+  def latest_terminal(identifier, branch, opts) do
+    opts = Keyword.put(opts, :include_closed_unmerged, true)
+    search = Keyword.get(opts, :merged_pr_searcher, &GitHubClient.search_terminal_pull_requests_for_ticket(&1, opts))
+
+    with {:ok, false} <- open_for_ticket(identifier, branch, opts),
+         {number, ""} when number > 0 <- Integer.parse(identifier),
+         {:ok, branch_pr} <- terminal_by_branch(branch, opts),
+         {:ok, linked_prs} <- search.(number) do
+      latest =
+        [branch_pr | Enum.filter(linked_prs, &terminal_link?(&1, number))]
+        |> Enum.filter(&match?(%{"number" => n} when is_integer(n), &1))
+        |> Enum.max_by(& &1["number"], fn -> nil end)
+
+      {:ok, latest}
+    else
+      {:ok, true} -> {:ok, :open}
+      {:error, _reason} = error -> error
+      _invalid_identifier -> {:ok, nil}
+    end
+  end
+
+  defp terminal_by_branch(branch, opts) when is_binary(branch) and branch != "" do
+    fetch = Keyword.get(opts, :merged_pr_fetcher, &GitHubClient.fetch_merged_pull_request_for_branch(&1, opts))
+    fetch.(branch)
+  end
+
+  defp terminal_by_branch(_branch, _opts), do: {:ok, nil}
+
   @doc "Checks whether a ticket currently has an open PR by branch or explicit link."
   @spec open_for_ticket(String.t() | nil, String.t() | nil, keyword()) :: {:ok, boolean()} | {:error, term()}
   def open_for_ticket(identifier, branch, opts) do
