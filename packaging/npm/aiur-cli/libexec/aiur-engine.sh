@@ -22,8 +22,6 @@
 #   AIUR_PROFILES_FILE  profiles file       (default: ~/.config/aiur/aiur.profiles)
 #   AIUR_RELEASE_NODE   full node name      (default: aiur-$USER@127.0.0.1)
 #
-# The release is self-contained (bundled ERTS), so it runs without mise/Elixir on
-# PATH. Dev's build-if-stale step lives in the aiurdev shim, not here.
 set -euo pipefail
 # Raise the soft open-file limit toward the hard maximum. High agent concurrency
 # spawns many tmux/opencode/git subprocesses + sockets; on hosts with a low
@@ -65,7 +63,7 @@ engine_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 engine_source="${BASH_SOURCE[0]}"
 # Every other function lives in a sibling module. A missing one fails here, by
 # path, instead of as "command not found" halfway through a run.
-AIUR_ENGINE_MODULES="identity oneshot dotenv run crash-evidence container processes reap instance session remote remote_request_id remote_all project fleet_pause gateway gateway_enroll node_name control commands command_request question_answers executor_commands notify report_commands test-private-state lifecycle restart restart_rollback handoff upgrade pre_pr history ticket usage voice"
+AIUR_ENGINE_MODULES="identity oneshot dotenv run crash-evidence container processes reap instance session remote remote_request_id remote_all project fleet_pause gateway gateway_enroll node_name control workflows commands command_request question_answers executor_commands notify report_commands test-private-state lifecycle restart restart_build restart_rollback handoff upgrade pre_pr history ticket usage capacity voice"
 for __aiur_engine_module in $AIUR_ENGINE_MODULES; do
   [ -f "$engine_dir/engine/$__aiur_engine_module.sh" ] ||
     die "missing engine module: $engine_dir/engine/$__aiur_engine_module.sh"
@@ -81,13 +79,14 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur run [--bg] [--container] [--no-dashboard] [--executor] [--debug]  explicit launch form
        aiur init [--force]   scaffold .aiur/config (interactive setup wizard)
        aiur token create <name> [--scope read|write] | list | revoke <name>  manage machine credentials
-       aiur usage [<provider>] [--json]  show shared usage or one provider
+       aiur usage [<provider>] [--json]  show usage (or use 'usage codex --refresh')
+       aiur capacity report --since <date> [--json]  capacity policy metrics since a date
        aiur login <harness> <name> [--dir <path>]  sign in to a supported backend account
        aiur accounts [<harness>] [--json]  list registered accounts
        aiur logout <harness> <name> [--purge]  remove a backend account
        aiur --bg [--no-dashboard] [--executor] [--debug]   start detached; dashboard on unless suppressed
        aiur stop             stop the running session
-       aiur restart [--keep-agents] [--no-build] [run flags]  stop, refresh the build, start again (detached)
+       aiur restart [--keep-agents] [--no-build] [run flags]  prepare the build, stop, start again (detached)
        aiur status [--handoff [--json]]  show agent status or last handoff
        aiur agents [--json]   show each agent's state + current activity
        aiur command [cancel <pending-id> | <decision-id> [--option id|--custom-response text [--relayed --quote words]]]  list, show, answer, or cancel a pending Command
@@ -135,6 +134,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur voice transcripts [<conversation_id>] [--target <ticket>|executor] [--limit N] [--json]
        aiur analytics [--range run|full] [--since <ISO-8601>] [--until <ISO-8601>] [--build-order <id>] [--json]
        aiur github-cost [--budget graphql|core|all] [--format auto|table|records] [--json]  deprecated; rank GitHub API spend by call site
+       aiur workflows list | start <type> <ticket-id> | show <ticket-id>
        aiur experiments list [--status <status>] [--kind before_after|ab] [--json]
        aiur experiments abandon <id> --reason <text> --confirm [--json]
        aiur experiments show <id> [--json] | freeze <id> [--window before|after|observation] [--reason <text>] [--json]
@@ -298,7 +298,7 @@ aiur_engine_main() {
       shift
       cmd_usage "$@"
       ;;
-    capacity) shift; cmd_capacity "$@" ;;
+    capacity) shift; if [ "${1:-}" = report ]; then shift; cmd_capacity_report "$@"; else cmd_capacity "$@"; fi ;;
     agents)
       shift
       cmd_agents "$@"
@@ -368,6 +368,7 @@ aiur_engine_main() {
     voice) shift; cmd_voice "$@" ;;
     analytics) shift; cmd_analytics "$@" ;;
     github-cost) shift; usage_alias github-cost "$@" ;;
+    workflows) shift; cmd_workflows "$@" ;;
     experiments) shift; cmd_experiments "$@" ;;
     capabilities)
       shift; cmd_capabilities "$@" ;;

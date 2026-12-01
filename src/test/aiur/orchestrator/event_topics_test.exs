@@ -404,7 +404,7 @@ defmodule Aiur.Orchestrator.EventTopicsTest do
           "body" => "Refs #176 (merge does not close the ticket)",
           "html_url" => "https://github.com/aiur-team/aiur/pull/176",
           "merged_by" => %{"login" => "its-everdred"},
-          "head" => %{"sha" => "4ab677b8b"}
+          "head" => %{"ref" => "aiur/176-review-round", "sha" => "4ab677b8b"}
         }
       }
 
@@ -414,6 +414,7 @@ defmodule Aiur.Orchestrator.EventTopicsTest do
                commit_messages: [],
                pr_url: "https://github.com/aiur-team/aiur/pull/176",
                repository: nil,
+               head_ref: "aiur/176-review-round",
                head_sha: "4ab677b8b"
              ]
     end
@@ -425,6 +426,7 @@ defmodule Aiur.Orchestrator.EventTopicsTest do
                commit_messages: [],
                pr_url: nil,
                repository: nil,
+               head_ref: nil,
                head_sha: nil
              ]
 
@@ -434,6 +436,7 @@ defmodule Aiur.Orchestrator.EventTopicsTest do
                commit_messages: [],
                pr_url: nil,
                repository: nil,
+               head_ref: nil,
                head_sha: nil
              ]
     end

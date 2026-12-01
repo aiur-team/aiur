@@ -360,6 +360,8 @@ These readings determine whether the ceiling can rise or needs to fall.
 
 ## agent.claude
 
+When `agent.kind` is `claude`, Aiur rejects whitespace-only launcher commands after the tracker settings pass validation.
+
 | Key | Type | Default | Controls | <!-- generated-reference:config-configuration-agent-04 -->
 | --- | --- | --- | --- |
 | `agent.claude.command` | string | `aiur-claude` | Command launching the backend; native questions require aiur-claude >= 1.3.0, and short MCP socket directory support requires >= 1.3.1. |

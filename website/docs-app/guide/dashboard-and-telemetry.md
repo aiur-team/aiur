@@ -28,7 +28,7 @@ Click a ticket on `/build` (or press Enter/Space on a focused card, Enter on a l
 
 ## Ticket timeline
 
-In ticket detail, choose **Timeline** to see the recorded event history. Items use observed timestamps; the tab updates as new ticket events arrive. Journal read failures are shown as unavailable without blocking the description.
+In ticket detail, **Timeline** shows recorded events with observed timestamps and updates as events arrive. Journal failures don't block the description. From a conversation, it lists one row per work phase with its name, summary, step count and time span; select a row to open its section. Quiet stretches of 30+ minutes are shaded on the time bar.
 
 Ticket event journal rows retain the event ID, observed timestamp, topic, kind,
 safe summary and actor when supplied. Progress rows store `pct`; command rows
@@ -67,10 +67,9 @@ tick to jump and highlight that event; hover for its label and time. Focus the
 conversation to scroll with the keyboard. The working indicator appears only
 for an active agent with live conversation state and a live dashboard link.
 
-Dividers mark work start/end, first progress reports at or above 25%, 50% and
-75%, PR open/reviews/merge, and each pause or resume. Earlier entries collapse
-under **Reading ticket**. Persisted events restore them after restart; a missing
-start alert falls back to the first file edit.
+Dividers mark work start/end, progress thresholds (25%, 50%, 75%), PR open/review/merge, and pauses/resumes. Persisted events restore after restart; the first file edit is used when no start alert exists.
+
+Conversation phases are **Reading ticket**, **Plan**, **Progress**, **Commits**, **Testing**, **CI**, **Review** and **Merge**; CI edits are labeled **CI fixes**. File edits, commits/pushes, test commands, CI checks, reviews and merges start phases. Chat and reads stay in the current phase. Only the current section is open; sections you open stay open.
 
 ### Conversation event navigation
 

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Toast — aiur-style</title>
+  <script src="../dist/init/theme-init.js" data-default="dark"></script>
+  <link rel="stylesheet" href="../dist/fonts.css"><link rel="stylesheet" href="../dist/aiur-style.css"><link rel="stylesheet" href="component.css">
+  <script type="module" src="component.js"></script>
+</head>
+<body><a href="components.html">Components</a><main id="toasts"><h1>Toast</h1>
+<p>Call <code>showToast(message, {tone, timeout})</code> from <code>aiur-style</code>. Toasts land in one polite live region.</p>
+<div class="row">
+  <button type="button" class="aiur-button aiur-button--sm" data-toast="Agent added to #8326">Accent</button>
+  <button type="button" class="aiur-button aiur-button--sm" data-toast="PR merged" data-tone="good">Good</button>
+  <button type="button" class="aiur-button aiur-button--sm" data-toast="Usage at 82% of the weekly window" data-tone="attention">Attention</button>
+  <button type="button" class="aiur-button aiur-button--danger aiur-button--sm" data-toast="Delivery failed: the session ended" data-tone="blocking">Blocking</button>
+</div>
+<h2>Static markup</h2>
+<ol class="aiur-toasts" style="position: static; width: 22rem">
+  <li class="aiur-toast"><p class="aiur-toast__text">Agent added to #8326</p><button type="button" class="aiur-button aiur-button--ghost aiur-button--icon aiur-button--sm" aria-label="Dismiss">×</button></li>
+  <li class="aiur-toast aiur-toast--good"><p class="aiur-toast__text">PR merged</p><button type="button" class="aiur-button aiur-button--ghost aiur-button--icon aiur-button--sm" aria-label="Dismiss">×</button></li>
+  <li class="aiur-toast aiur-toast--attention"><p class="aiur-toast__text">Usage at 82% of the weekly window</p><button type="button" class="aiur-button aiur-button--ghost aiur-button--icon aiur-button--sm" aria-label="Dismiss">×</button></li>
+  <li class="aiur-toast aiur-toast--blocking"><p class="aiur-toast__text">Delivery failed: the session ended</p><button type="button" class="aiur-button aiur-button--ghost aiur-button--icon aiur-button--sm" aria-label="Dismiss">×</button></li>
+</ol>
+</main></body>
+</html>

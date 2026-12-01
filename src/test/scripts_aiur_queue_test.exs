@@ -105,6 +105,11 @@ defmodule Aiur.ScriptsQueueTest do
     assert output =~ "outcome unknown"
   end
 
+  test "queue set can return an applied result after a slow daemon call" do
+    assert {output, 0} = command(["set", "wave", "--start-on", "pr_opened"], [{"TEST_QUEUE_RPC_SECONDS", "27"}])
+    assert output =~ "verb: :set"
+  end
+
   # Refusal-only inputs also passed the old show-only parser; valid verb wiring is covered above.
   test "future regression: malformed verbs flags and incompatible targets never attempt RPC" do
     for args <- [
@@ -125,11 +130,31 @@ defmodule Aiur.ScriptsQueueTest do
   end
 
   defp command(args, overrides \\ []) do
-    script =
-      "source \"$(dirname \"$1\")/engine/project.sh\"; source \"$1\"; shift; PWD=${TEST_QUEUE_PWD:-$PWD}; run_control_rpc() { echo \"RPC:$1 TIMEOUT:${AIUR_CONTROL_RPC_TIMEOUT_SECONDS:-10}\"; return ${TEST_QUEUE_RPC_STATUS:-0}; }; todo_rpc_seconds() { echo $((15 + 3 * $1)); }; cmd_queue \"$@\""
+    script = ~S"""
+    source "$(dirname "$1")/engine/project.sh"
+    source "$1"
+    shift
+    PWD=${TEST_QUEUE_PWD:-$PWD}
+    run_control_rpc() {
+      local seconds="${AIUR_CONTROL_RPC_TIMEOUT_SECONDS:-10}"
+      echo "RPC:$1 TIMEOUT:$seconds"
+      [ "${TEST_QUEUE_RPC_SECONDS:-0}" -lt "$seconds" ] || return 124
+      return ${TEST_QUEUE_RPC_STATUS:-0}
+    }
+    todo_rpc_seconds() { echo $((15 + 3 * $1)); }
+    cmd_queue "$@"
+    """
 
     env =
-      [{"AIUR_AGENT_WORKSPACE", ""}, {"AIUR_PROJECT_ROOT", ""}, {"AIUR_REPO_ROOT", ""}, {"TEST_QUEUE_RPC_STATUS", nil}, {"PWD", "/tmp"}, {"AIUR_CONTROL_RPC_TIMEOUT_SECONDS", nil}]
+      [
+        {"AIUR_AGENT_WORKSPACE", ""},
+        {"AIUR_PROJECT_ROOT", ""},
+        {"AIUR_REPO_ROOT", ""},
+        {"TEST_QUEUE_RPC_STATUS", nil},
+        {"TEST_QUEUE_RPC_SECONDS", nil},
+        {"PWD", "/tmp"},
+        {"AIUR_CONTROL_RPC_TIMEOUT_SECONDS", nil}
+      ]
       |> Map.new()
       |> Map.merge(Map.new(overrides))
       |> Map.to_list()

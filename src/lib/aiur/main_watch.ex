@@ -6,7 +6,7 @@ defmodule Aiur.MainWatch do
   alias Aiur.Events
   alias Aiur.GitHub.{Access, MergeQueue}
   alias Aiur.GitHub.Config, as: GitHubConfig
-  alias Aiur.MainWatch.{Canary, Fixer, GitHub, Persistence, State, Suspects}
+  alias Aiur.MainWatch.{Canary, Fixer, GitHub, PatRerun, Persistence, State, Suspects}
   alias Aiur.MergePolicy
 
   @request_limit 64
@@ -167,7 +167,8 @@ defmodule Aiur.MainWatch do
   end
 
   defp prepare(result, server) do
-    now = Keyword.get(server.opts, :now_fun, fn -> System.system_time(:millisecond) end).()
+    now = now_ms(server)
+    result = PatRerun.gate(result, server.data, now)
     {older, latest} = Enum.split(result.observations, -1)
     state = Enum.reduce(older, server.data.state, &State.record_history(&2, &1, now))
     suspects = Keyword.get(server.opts, :suspects_fun, &Suspects.fetch/5)
@@ -187,7 +188,7 @@ defmodule Aiur.MainWatch do
 
     completed = completed_at(result, server.data)
 
-    decision = Canary.decide(completed, result.runs, server.config.canary_minutes, result.actions_write, now, List.first(result.commits))
+    decision = canary_decision(completed, result, now, server)
     window = max(server.config.canary_minutes * 60_000, 1)
     allowed = is_nil(server.data.canary_at) or now - server.data.canary_at >= window
 
@@ -195,12 +196,18 @@ defmodule Aiur.MainWatch do
       case {decision, allowed} do
         {{:rerun, id}, true} -> rerun(id, "#{server.branch}:canary", now, window, server)
         {{:attention, reason}, true} -> {:error, reason}
-        _ -> :ok
+        _ -> {:error, :not_attempted}
       end
 
-    flake_events = flake_rerun(latest, state, result, now, server) ++ single_test_rerun(latest, state, result, now, server)
-    result |> Map.put(:observations, older ++ latest) |> Map.put(:canary_outcome, outcome) |> Map.put(:flake_events, flake_events)
+    flake_events = flake_events(latest, state, result, now, server, outcome)
+    Map.merge(result, %{observations: older ++ latest, canary_outcome: outcome, flake_events: flake_events})
   end
+
+  defp flake_events(_, _, %{actions_write: :pat_denied}, _, _, _), do: []
+  defp flake_events(_, _, %{actions_write: true}, _, _, {:error, :actions_write_unavailable}), do: []
+
+  defp flake_events(latest, state, result, now, server, _outcome),
+    do: flake_rerun(latest, state, result, now, server) ++ single_test_rerun(latest, state, result, now, server)
 
   defp rerun(id, scope, now, window, server) do
     with :ok <- Persistence.reserve_rerun(server.repo, scope, now, window) do
@@ -228,7 +235,7 @@ defmodule Aiur.MainWatch do
 
       outcome = flake_outcome(runs, result.actions_write, now, server)
 
-      [{"system.main.ci.flake_rerun", %{sha: observation.sha, signature: observation.digest.signature, outcome: outcome_payload(outcome), run_urls: observation.run_urls}}]
+      [{"system.main.ci.flake_rerun", %{sha: observation.sha, signature: observation.digest.signature, outcome: outcome, run_urls: observation.run_urls}}]
     else
       []
     end
@@ -282,8 +289,8 @@ defmodule Aiur.MainWatch do
     case reserve.(server.repo, observation.sha, now, server.opts) do
       :ok ->
         rerun = Keyword.get(server.opts, :rerun_failed_jobs_fun, &GitHub.rerun_failed_jobs/2)
-        outcome = Enum.map(runs, fn run -> {run.id, rerun.(run.id, server.opts)} end)
-        payload = %{sha: observation.sha, signature: observation.digest.signature, outcome: outcome_payload(outcome), run_urls: observation.run_urls}
+        outcome = rerun_runs(runs, fn run -> rerun.(run.id, server.opts) end)
+        payload = %{sha: observation.sha, signature: observation.digest.signature, outcome: outcome, run_urls: observation.run_urls}
         [{"system.#{server.branch}.ci.flake_rerun", payload}]
 
       _ ->
@@ -297,7 +304,18 @@ defmodule Aiur.MainWatch do
   end
 
   defp flake_outcome(_runs, false, _now, _server), do: {:error, :actions_write_unavailable}
-  defp flake_outcome(runs, true, now, server), do: Enum.map(runs, fn run -> {run.id, rerun(run.id, "#{server.branch}:flake:#{run.id}", now, 7 * 24 * 60 * 60_000, server)} end)
+
+  defp flake_outcome(runs, true, now, server),
+    do: rerun_runs(runs, fn run -> rerun(run.id, "#{server.branch}:flake:#{run.id}", now, 7 * 24 * 60 * 60_000, server) end)
+
+  defp rerun_runs(runs, rerun) do
+    Enum.reduce_while(runs, [], fn run, acc ->
+      result = rerun.(run)
+      outcomes = [{run.id, result} | acc]
+      if result == {:error, :actions_write_unavailable}, do: {:halt, outcomes}, else: {:cont, outcomes}
+    end)
+    |> Enum.reverse()
+  end
 
   defp commit_order(current, previous) do
     case Enum.find(current, &(&1 in previous)) do
@@ -326,10 +344,13 @@ defmodule Aiur.MainWatch do
       |> Map.put(:last_error, nil)
 
     data = observe(data, result.observations, now)
+    {release_runs, release_events} = observe_release_runs(Map.get(result, :release_runs, []), data.release_runs)
+    data = %{data | release_runs: release_runs, pending: data.pending ++ release_events}
     data = %{data | commits: retained_commits(data.commits, data.state.history)}
-    data = %{data | pending: data.pending ++ result.flake_events, last_completed_at: completed_at(result, server.data)}
+    flake_events = Enum.map(result.flake_events, fn {topic, payload} -> {topic, rerun_payload(payload, payload.outcome, result.actions_write)} end)
+    data = %{data | pending: data.pending ++ flake_events, last_completed_at: completed_at(result, server.data)}
     data = canary(data, result, now, server)
-    save(%{server | data: data, opts: Keyword.put(server.opts, :actions_write, result.actions_write)})
+    save(%{server | data: PatRerun.record(data, result, now)})
   end
 
   defp consume({:error, reason}, server) do
@@ -345,6 +366,37 @@ defmodule Aiur.MainWatch do
       end
 
     save(%{server | data: data})
+  end
+
+  defp observe_release_runs(runs, previous) do
+    runs = Enum.sort_by(runs, & &1.id)
+
+    Enum.reduce(runs, {previous, []}, &observe_release_run/2)
+  end
+
+  defp observe_release_run(run, {states, events}) do
+    current = Map.get(states, run.name, %{failures: 0, active: false, last_run_id: 0})
+
+    cond do
+      run.id <= current.last_run_id -> {states, events}
+      run.conclusion in ["failure", "cancelled"] -> release_failure(run, current, states, events)
+      run.conclusion == "success" -> release_success(run, current, states, events)
+      true -> {states, events}
+    end
+  end
+
+  defp release_failure(run, current, states, events) do
+    failures = current.failures + 1
+    alert = failures == 2 and not current.active
+    payload = %{workflow: run.name, run_id: run.id, conclusion: run.conclusion, url: run.url}
+    emitted = if alert, do: events ++ [{"system.release.failed", payload}], else: events
+    next = %{failures: failures, active: current.active or alert, last_run_id: run.id}
+    {Map.put(states, run.name, next), emitted}
+  end
+
+  defp release_success(run, current, states, events) do
+    emitted = if current.active, do: events ++ [{"system.release.failed.resolved", %{workflow: run.name, run_id: run.id, url: run.url}}], else: events
+    {Map.put(states, run.name, %{failures: 0, active: false, last_run_id: run.id}), emitted}
   end
 
   defp status_error({:github, :auth, %{status: 401, caller: caller, credential: credential}}),
@@ -366,9 +418,14 @@ defmodule Aiur.MainWatch do
     %{data | state: state, pending: data.pending ++ events, last_completed_at: latest.completed_at}
   end
 
+  defp canary_decision(_completed, %{actions_write: :pat_denied}, _now, _server), do: :noop
+
+  defp canary_decision(completed, result, now, server),
+    do: Canary.decide(completed, result.runs, server.config.canary_minutes, result.actions_write, now, List.first(result.commits))
+
   defp canary(data, result, now, server) do
     minutes = server.config.canary_minutes
-    decision = Canary.decide(data.last_completed_at || data.started_at, result.runs, minutes, result.actions_write, now, List.first(result.commits))
+    decision = canary_decision(data.last_completed_at || data.started_at, result, now, server)
     window = max(minutes * 60_000, 1)
 
     capability_attention = decision == {:attention, :actions_write_unavailable}
@@ -376,7 +433,7 @@ defmodule Aiur.MainWatch do
 
     if decision != :noop and not (capability_attention and notified) and (is_nil(data.canary_at) or now - data.canary_at >= window) do
       outcome = Map.get(result, :canary_outcome, {:error, :not_attempted})
-      payload = %{window: div(now, window), decision: inspect(decision), outcome: outcome_payload(outcome), run_urls: Enum.map(result.runs, & &1.url)}
+      payload = rerun_payload(%{window: div(now, window), decision: inspect(decision), run_urls: Enum.map(result.runs, & &1.url)}, outcome, result.actions_write)
       event = {"system.main.ci.canary", payload}
       data |> Map.put(:canary_permission_notified, notified or capability_attention) |> Map.put(:canary_at, now) |> Map.put(:pending, data.pending ++ [event])
     else
@@ -408,8 +465,15 @@ defmodule Aiur.MainWatch do
   defp outcome_payload({:error, reason}), do: %{status: "error", reason: inspect(reason)}
   defp outcome_payload(outcomes) when is_list(outcomes), do: Enum.map(outcomes, fn {id, result} -> %{run_id: id, result: outcome_payload(result)} end)
 
+  defp rerun_payload(payload, outcome, actions_write) do
+    payload = Map.put(payload, :outcome, outcome_payload(outcome))
+    if actions_write == true and PatRerun.denied?(outcome), do: Map.put(payload, :pat_permission_refused, true), else: payload
+  end
+
   defp attention?("system.main.ci.flake_rerun", %{outcome: outcome}) when is_list(outcome), do: Enum.any?(outcome, &(&1.result.status != "ok"))
-  defp attention?(topic, _payload), do: topic in ["system.main.ci.failed", "system.main.ci.canary", "system.main.ci.unavailable", "system.main.ci.flake_rerun"]
+
+  defp attention?(topic, _payload),
+    do: topic in ["system.main.ci.failed", "system.main.ci.canary", "system.main.ci.unavailable", "system.main.ci.flake_rerun", "system.release.failed"]
 
   defp publication_key(topic, payload) do
     id = :crypto.hash(:sha256, :erlang.term_to_binary({topic, payload})) |> Base.encode16(case: :lower)
@@ -417,10 +481,12 @@ defmodule Aiur.MainWatch do
   end
 
   defp emit(topic, payload) do
+    {refused?, payload} = Map.pop(payload, :pat_permission_refused, false)
+
     Aiur.Signal.alert(topic,
-      message: "Base-branch CI: #{topic}",
+      message: Map.get(payload, :message, "Base-branch CI: #{topic}"),
       durable: true,
-      needs_attention: attention?(topic, payload),
+      needs_attention: not refused? and (PatRerun.attention?(topic) or attention?(topic, payload)),
       exchange_payload: payload,
       resource: publication_key(topic, payload),
       resource_version: "1",

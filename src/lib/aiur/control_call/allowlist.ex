@@ -7,6 +7,7 @@ defmodule Aiur.ControlCall.Allowlist do
   @session [:Aiur, :HarnessSessionCLI]
   @usage [:Aiur, :Usage, :CLI]
   @ticket_usage [:Aiur, :TicketUsageCLI]
+  @capacity [:Aiur, :Capacity, :ReportCLI]
   @sweep [:Aiur, :ExecutorSweep, :CLI]
   @provenance [:Aiur, :ControlCLI, :ConfigExplain]
   @pr_merge [:Aiur, :PrMerge, :Record]
@@ -93,6 +94,7 @@ defmodule Aiur.ControlCall.Allowlist do
     {:lane, 0, &__MODULE__.lane_category/1, [], %{}},
     {:epic, 1, &__MODULE__.epic_category/1, [:keyword], @epic_options},
     {:epic, 0, &__MODULE__.epic_category/1, [], %{}},
+    {:workflows, 1, &__MODULE__.workflow_category/1, [:keyword], %{verb: {:enum, [:list, :show, :start]}, ticket: :non_empty_string, type: :non_empty_string}},
     {:build_orders, 0, :read, [], %{}},
     {:build_orders, 1, :read, [:keyword], %{root: :non_empty_string, json: :boolean, contract: {:enum, ["build-order.v1"]}}},
     {:queue, 0, :read, [], %{}},
@@ -133,8 +135,8 @@ defmodule Aiur.ControlCall.Allowlist do
     {:ticket_estimate, 1, &__MODULE__.estimate_category/1, [:keyword], %{id: :positive, hours: :quarter_hour, clear: :boolean, reason: :estimate_reason, by: :estimate_actor, json: :boolean}},
     {:ticket_reopen, 1, :tickets, [:keyword], %{id: :positive, state: {:enum, ["todo", "rework"]}, reason: :estimate_reason, by: :estimate_actor, json: :boolean}},
     {:ticket_owner, 1, :read, [:keyword], %{ticket: {:regex, ~r/^(pr-)?[1-9][0-9]{0,9}$/}, json: :boolean}},
-    {:ticket_assign, 1, :tickets, [:keyword],
-     %{ticket: {:regex, ~r/^(pr-)?[1-9][0-9]{0,9}$/}, to: :non_empty_string, reason: :estimate_reason, as: {:regex, ~r/^[A-Za-z0-9._-]{1,64}$/}, json: :boolean}},
+    {:ticket_assign, 1, &__MODULE__.ticket_assign_category/2, [:keyword],
+     %{ticket: {:regex, ~r/^(pr-)?[1-9][0-9]{0,9}$/}, to: :non_empty_string, reason: :estimate_reason, as: {:regex, ~r/^[A-Za-z0-9._-]{1,64}$/}, json: :boolean, force: :boolean}},
     {:operator_relay_answer, 1, :executor, [:keyword],
      %{
        decision_id: :non_empty_string,
@@ -292,8 +294,10 @@ defmodule Aiur.ControlCall.Allowlist do
             {{@session, :rpc, 1}, %{class: :read, positional: [:keyword], options: %{json: :boolean}}},
             {{[:Aiur, :Capacity, :View], :rpc, 1}, %{class: :read, positional: [:boolean], options: %{}}},
             {{@usage, :rpc, 2}, %{class: :read, positional: [{:nullable, :string}, :boolean], options: %{}}},
+            {{@usage, :refresh_codex, 0}, %{class: :agents, positional: [], options: %{}}},
             {{@usage, :legacy_accounts, 2}, %{class: :read, positional: [:boolean, {:nullable, :string}], options: %{}}},
             {{@ticket_usage, :rpc, 2}, %{class: :read, positional: [{:regex, ~r/^[1-9][0-9]*$/}, :keyword], options: %{json: :boolean}}},
+            {{@capacity, :rpc, 2}, %{class: :read, positional: [:string, :boolean], options: %{}}},
             {{@sweep, :rpc, 1}, %{class: &__MODULE__.sweep_category/1, positional: [:keyword], options: %{argv: :literal_list, json: :boolean}}},
             {{@provenance, :explain, 2}, %{class: :read, positional: [:string, :keyword], options: %{project: :string, json: :boolean}}},
             {{@pr_merge, :print_watcher_state, 0}, %{class: :deny, positional: [], options: %{}}},
@@ -346,6 +350,10 @@ defmodule Aiur.ControlCall.Allowlist do
   @spec estimate_category(list()) :: atom()
   def estimate_category(args), do: if(option(args, :hours) || option(args, :clear, false), do: :tickets, else: :read)
 
+  @doc false
+  @spec ticket_assign_category(list(), boolean()) :: :deny | :tickets
+  def ticket_assign_category(args, remote?), do: if(remote? and option(args, :force, false), do: :deny, else: :tickets)
+
   @spec feature_category(list()) :: atom()
   def feature_category(args), do: if(option(args, :op) == :show, do: :read, else: :tickets)
 
@@ -372,6 +380,9 @@ defmodule Aiur.ControlCall.Allowlist do
 
   @spec sweep_category(list()) :: atom()
   def sweep_category(args), do: if(option(args, :apply, false), do: :tickets, else: :read)
+
+  @spec workflow_category(list()) :: atom()
+  def workflow_category(args), do: if(option(args, :verb) in [:list, :show], do: :read, else: :tickets)
 
   @spec experiment_category(list()) :: atom()
   def experiment_category(args), do: if(option(args, :verb) in [:show, :list, :stats, :events, :metrics, :analyze], do: :read, else: :config)

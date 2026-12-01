@@ -4,12 +4,15 @@ defmodule Aiur.DecisionStore.Requests do
   require Logger
 
   alias Aiur.Commands.{OptionMedia, RequestAttributes, SuggestedResponses}
+  alias Aiur.Decision
+  alias Aiur.DecisionCommandType
   alias Aiur.DecisionProjection.AuthorityReclassification
   alias Aiur.DecisionStore.Answers
   alias Aiur.DecisionStore.Audit
   alias Aiur.DecisionStore.CreatorOverlap
   alias Aiur.DecisionStore.Dedup
   alias Aiur.DecisionStore.Persistence
+  alias Aiur.DecisionStore.StalledRootEpisodes
   alias Aiur.DecisionValidation
   alias Aiur.Events
   alias Aiur.ExecutorCommandAttention
@@ -159,19 +162,44 @@ defmodule Aiur.DecisionStore.Requests do
 
   @spec handle_request(term(), term(), term()) :: term()
   def handle_request(payload, opts, state) do
+    opts = put_reconcile_source(opts)
+
     with {:ok, requested_version} <- fetch_requested_version(payload),
          {:ok, opts} <- RequestAttributes.normalize_opts(opts),
          {:ok, opts} <- RequestAttributes.put_tags(opts, payload),
          {:ok, decision} <- DecisionValidation.normalize(payload, opts),
+         :ok <- validate_workflow_kind(decision, opts),
          :ok <- SuggestedResponses.validate(decision, opts),
          :ok <- OptionMedia.validate(decision, opts) do
-      decision
-      |> evaluate_and_apply(requested_version, state, opts)
-      |> SuggestedResponses.warn_once(state, opts)
+      apply_request(decision, requested_version, state, opts)
     else
       {:error, reason} -> {:reply, {:error, reason}, Persistence.journal_failure_state(state, reason)}
     end
   end
+
+  defp put_reconcile_source(opts) do
+    if opts[:reconcile_stalled_root] in [:create, :update, :recover],
+      do: Keyword.put(opts, :source, %{agent_id: DecisionCommandType.stalled_root_source()}),
+      else: opts
+  end
+
+  defp apply_request(decision, requested_version, state, opts) do
+    decision = StalledRootEpisodes.current(decision, state.current, opts[:reconcile_stalled_root])
+
+    if opts[:reconcile_stalled_root] == :recover do
+      StalledRootEpisodes.recover(decision, state)
+    else
+      decision
+      |> evaluate_and_apply(requested_version, state, opts)
+      |> SuggestedResponses.warn_once(state, opts)
+    end
+  end
+
+  defp validate_workflow_kind(%Decision{kind: "workflow_gate"}, opts) do
+    if opts[:workflow_gate?] == true, do: :ok, else: {:error, {:decision_invalid, {:kind, :reserved}}}
+  end
+
+  defp validate_workflow_kind(_decision, _opts), do: :ok
 
   @spec fetch_requested_version(term(), term()) :: term()
   def fetch_requested_version(payload, default \\ 1) do
@@ -225,20 +253,52 @@ defmodule Aiur.DecisionStore.Requests do
   defp evaluate(decision, requested_version, state, opts) do
     case Map.get(state.current, decision.decision_id) do
       nil -> evaluate_fresh(decision, requested_version, state, opts)
-      existing -> evaluate_against_existing(decision, requested_version, existing)
+      existing -> evaluate_update(decision, requested_version, existing, opts)
     end
   end
 
+  defp evaluate_update(decision, requested_version, existing, opts) do
+    existing_root? = DecisionCommandType.stalled_root?(existing)
+    requested_root? = DecisionCommandType.stalled_root?(decision)
+
+    cond do
+      existing_root? and requested_root? and opts[:reconcile_stalled_root] in [:create, :update] ->
+        reconcile_root(decision, existing, opts[:reconcile_stalled_root])
+
+      existing_root? or requested_root? ->
+        {:reject, :stalled_root_conflict}
+
+      true ->
+        evaluate_against_existing(decision, requested_version, existing)
+    end
+  end
+
+  defp reconcile_root(decision, existing, :update) do
+    if existing.decision_status in [:open, :deferred] and is_nil(existing.answer) and existing.content_hash != decision.content_hash,
+      do: {:accept, %{decision | version: existing.version + 1}},
+      else: {:duplicate, existing}
+  end
+
+  defp reconcile_root(_decision, existing, :create), do: {:duplicate, existing}
+
   defp evaluate_fresh(decision, 1, state, opts) do
+    if decision.kind == "workflow_gate" or (opts[:reconcile_stalled_root] in [:create, :update] and DecisionCommandType.stalled_root?(decision)) do
+      {:accept, decision}
+    else
+      evaluate_new_request(decision, state, opts)
+    end
+  end
+
+  defp evaluate_fresh(_decision, requested_version, _state, _opts),
+    do: {:reject, {:version_gap, requested_version, nil}}
+
+  defp evaluate_new_request(decision, state, opts) do
     case CreatorOverlap.find(decision, opts, state.current) do
       {prior, status} -> {:creator_overlap, prior, status}
       :ineligible -> evaluate_creation_duplicate(decision, state)
       :distinct -> accept_fresh(decision, state)
     end
   end
-
-  defp evaluate_fresh(_decision, requested_version, _state, _opts),
-    do: {:reject, {:version_gap, requested_version, nil}}
 
   defp evaluate_creation_duplicate(decision, state) do
     case Dedup.find_creation_duplicate(decision, state) do
@@ -375,6 +435,7 @@ defmodule Aiur.DecisionStore.Requests do
   def lifecycle_slug(:answer_comment_published), do: "answer-comment-published"
   def lifecycle_slug(:decision_expired), do: "expired"
   def lifecycle_slug(:decision_mooted), do: "mooted"
+  def lifecycle_slug(:stalled_root_recovered), do: lifecycle_slug(:decision_mooted)
   def lifecycle_slug(:decision_dismissed), do: "dismissed"
   def lifecycle_slug(:decision_deferred), do: "deferred"
   def lifecycle_slug(:executor_escalated), do: "executor-escalated"

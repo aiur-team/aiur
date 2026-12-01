@@ -86,4 +86,11 @@ defmodule AiurEngineProjectHintTest do
     assert sh(dir, "cmd_config explain agent.priority --json" <> flag) =~ " wrap=none"
     assert sh(dir, "cmd_set max-agents 3" <> flag) =~ " wrap=none"
   end
+
+  test "local ticket RPCs wrap even outside a checkout, so the daemon resolves the project" do
+    script = ~S|source "$1"; run_control_rpc() { aiur_project_local_expr "$1"; }; aiur_engine_main park 12|
+    {out, 0} = System.cmd("bash", ["-c", script, "t", @engine], cd: "/", env: @env)
+    encoded = Base.encode64(~s|Aiur.AgentControlCLI.park(["12"])|)
+    assert out == ~s|Aiur.ControlCall.Project.run_local(Base.decode64!("#{encoded}"))|
+  end
 end

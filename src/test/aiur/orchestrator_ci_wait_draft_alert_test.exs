@@ -102,10 +102,10 @@ defmodule Aiur.OrchestratorCiWaitDraftAlertTest do
   end
 
   # aiur #5316: PR #7303 merged from another branch, yet "No open PR" was posted again weeks later.
-  test "#8255 routes a ci-wait ticket whose PR merged from another branch to human review without a No open PR comment" do
+  test "#8114 recovers a Refs merge from another branch on a negative monotonic clock" do
     parent = self()
     identifier = "#{5316_000 + System.unique_integer([:positive])}"
-    topic = "ticket.#{identifier}.pr.draft_ci_wait"
+    topic = "ticket.#{identifier}.pr.terminal_ci_wait"
     issue = %Issue{id: identifier, identifier: identifier, state: "ci-wait", branch_name: "aiur/#{identifier}-recreated"}
     result = %{decision: :pending, pending_reason: :open_pr_not_yet_visible}
     emitter = fn alert_topic, opts -> send(parent, {:alert, alert_topic, opts}) && :ok end
@@ -116,21 +116,26 @@ defmodule Aiur.OrchestratorCiWaitDraftAlertTest do
     opts = [
       merged_pr_fetcher: fn branch -> send(parent, {:branch_lookup, branch}) && {:ok, nil} end,
       merged_pr_searcher: fn number ->
-        {:ok, [%{"number" => 7100, "body" => "Mentions ##{number} only"}, %{"number" => 7303, "body" => "Closes ##{number}"}]}
+        {:ok, [%{"number" => 7100, "body" => "Mentions ##{number} only"}, %{"number" => 7303, "body" => "Refs ##{number}"}]}
       end,
+      ci_wait_workpad_fetcher: fn _ -> nil end,
       merged_pr_transition: review
     ]
 
-    first = poll_ci(%State{}, issue, result, emitter, 1_000, comment, rework, opts)
-    rewoken = poll_ci(first, issue, result, emitter, 1_000 + 5 * 60_000, comment, rework, opts)
-    _later = poll_ci(rewoken, issue, result, emitter, 1_000 + 60 * 60_000, comment, rework, opts)
+    start = -10_000_000
+    first = poll_ci(%State{}, issue, result, emitter, start, comment, rework, opts)
+    rewoken = poll_ci(first, issue, result, emitter, start + 5 * 60_000, comment, rework, opts)
+    _later = poll_ci(rewoken, issue, result, emitter, start + 60 * 60_000, comment, rework, opts)
 
     branch = issue.branch_name
     assert_received {:branch_lookup, ^branch}
-    assert_received {:comment, ^identifier, "PR #7303 merged; verify and close"}
+    assert_received {:comment, ^identifier, "PR #7303 merged. Waiting in human review for a verdict."}
     assert_received {:transition, ^identifier, "human-review"}
     refute_received {:comment, ^identifier, _another}
     refute_received {:transition, ^identifier, "rework"}
+    assert_received {:alert, ^topic, alert_opts}
+    assert alert_opts[:needs_attention]
+    assert alert_opts[:message] =~ "#7303"
     refute_received {:alert, ^topic, _opts}
   end
 
@@ -165,6 +170,7 @@ defmodule Aiur.OrchestratorCiWaitDraftAlertTest do
     opts = [
       ci_wait_draft_timeout_minutes: 60,
       ci_wait_rewake_minutes: 5,
+      terminal_open_pr_fetcher: fn _ -> {:ok, []} end,
       merged_pr_fetcher: fn _branch -> {:ok, nil} end,
       merged_pr_searcher: fn _number -> send(parent, :lookup) && {:error, :rate_limited} end,
       draft_stall_comment: comment,
@@ -191,7 +197,7 @@ defmodule Aiur.OrchestratorCiWaitDraftAlertTest do
     assert recovered.ci_lifecycle.ci_wait_draft_merged_failures[identifier].failures == 3
   end
 
-  test "#8255 runs the merged-PR lookup off the Orchestrator, once per stall episode, and applies it on completion" do
+  test "returns a merged PR with unfinished work to rework when the asynchronous lookup completes" do
     parent = self()
     identifier = "#{8255_000 + System.unique_integer([:positive])}"
     issue = %Issue{id: identifier, identifier: identifier, state: "ci-wait", branch_name: "aiur/#{identifier}"}
@@ -213,10 +219,12 @@ defmodule Aiur.OrchestratorCiWaitDraftAlertTest do
         ci_wait_draft_timeout_minutes: 60,
         ci_wait_rewake_minutes: 5,
         ci_wait_draft_alert_loader: fn -> MapSet.new() end,
-        alert_emitter: fn _topic, _opts -> :ok end,
+        alert_emitter: fn topic, opts -> send(parent, {:alert, topic, opts}) && :ok end,
         draft_stall_comment: fn id, body -> send(parent, {:comment, id, body}) && :ok end,
         draft_stall_transition: fn state, _ticket -> send(parent, :rework) && {:ok, state} end,
         merged_pr_transition: fn state, _ticket -> send(parent, :human_review) && {:ok, state} end,
+        ci_wait_workpad_fetcher: fn ^identifier -> "## Agent Workpad\n\n- [x] First PR\n- [ ] Finish acceptance work" end,
+        terminal_open_pr_fetcher: fn _ -> {:ok, []} end,
         merged_pr_fetcher: fetcher
       ]
     end
@@ -237,10 +245,13 @@ defmodule Aiur.OrchestratorCiWaitDraftAlertTest do
     assert_receive {^task_ref, found}, 1_000
     assert {:handled, done} = TrackerTasks.result(pending, task_ref, found)
 
-    assert_received {:comment, ^identifier, "PR #7303 merged; verify and close"}
-    assert_received :human_review
-    refute_received :rework
-    assert done.ci_lifecycle.ci_wait_draft_merged[identifier] == 7303
+    assert_received {:comment, ^identifier, "PR #7303 merged. Returning this ticket to rework."}
+    assert_received :rework
+    refute_received :human_review
+    topic = "ticket.#{identifier}.pr.terminal_ci_wait"
+    assert_received {:alert, ^topic, alert_opts}
+    assert alert_opts[:needs_attention]
+    assert done.ci_lifecycle.ci_wait_draft_merged[identifier] == {7303, "merged", "rework"}
     assert MapSet.member?(done.ci_lifecycle.ci_wait_draft_recovered, identifier)
   end
 
@@ -408,7 +419,7 @@ defmodule Aiur.OrchestratorCiWaitDraftAlertTest do
     worker_seen_at = at + 61 * 60_000
     state = poll_ci(working, issue, result, emitter, worker_seen_at, comment, transition)
 
-    assert state.ci_lifecycle.ci_wait_draft_since[identifier] == worker_seen_at
+    assert state.ci_lifecycle.ci_wait_draft_since[identifier] == {:draft, worker_seen_at}
     refute_received {:comment, ^ref, _, _}
     refute_received {:transition, ^ref, _}
 
@@ -474,6 +485,7 @@ defmodule Aiur.OrchestratorCiWaitDraftAlertTest do
         ci_wait_draft_now_ms: now_ms,
         ci_wait_draft_timeout_minutes: 60,
         ci_wait_rewake_minutes: 5,
+        terminal_open_pr_fetcher: fn _ -> {:ok, []} end,
         tracker: Aiur.Memory.Tracker
       ]
       |> maybe_put(:draft_stall_comment, comment)

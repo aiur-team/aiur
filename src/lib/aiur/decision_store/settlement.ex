@@ -316,7 +316,7 @@ defmodule Aiur.DecisionStore.Settlement do
   @spec settle_dispatch_failure(term(), term(), term(), term(), term()) :: term()
   def settle_dispatch_failure(state, decision, action_id, attempt_id, reason) do
     reason_class = Retry.dispatch_failure_class(reason)
-    data = %{action_id: action_id, attempt_id: attempt_id, queue_item_id: nil, reason_class: reason_class}
+    data = %{action_id: action_id, attempt_id: attempt_id, queue_item_id: nil, reason_class: reason_class, reason_detail: Aiur.SecretRedactor.safe_inspect(reason, 500)}
 
     case Persistence.build_and_persist_event(:failed, decision, data, DateTime.utc_now(), state) do
       {:ok, next_state, updated} ->

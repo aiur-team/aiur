@@ -33,6 +33,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
 
   alias Aiur.Orchestrator.{
     Lifecycle,
+    MergeClosingEvidence,
     MergeStateWriter,
     OptimisticLedger,
     PushRouting,
@@ -42,6 +43,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
   }
 
   alias Aiur.Orchestrator.MergedTicketReconciler.{
+    EvidenceRefresh,
     NonClosingMerge,
     OpenPullRequestTarget
   }
@@ -54,9 +56,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
   # ticket has had a full day to be reopened deliberately.
   @stale_merge_after_seconds 24 * 60 * 60
 
-  # An idle draft only stops blocking `done` after a longer window than merge
-  # staleness: live parallel work can sit idle for days.
-
+  @hold_retry_seconds 300
   @spec reconcile(State.t(), [Issue.t()], keyword()) :: {State.t(), [Issue.t()]}
   def reconcile(state, issues, opts \\ [])
 
@@ -64,7 +64,8 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
     recent_merges_fun = Keyword.get(opts, :recent_merges_fun, &RecentMergeStore.list/0)
     now_fun = Keyword.get(opts, :now_fun, &DateTime.utc_now/0)
     now = now_fun.()
-    merges = recent_merges_fun.()
+    {state, merges} = EvidenceRefresh.refresh(state, recent_merges_fun.(), issues, now, opts)
+    opts = Keyword.put(opts, :hold_retry_due_fun, &hold_retry_due?(state, &1, now))
 
     {state, retained} =
       Enum.reduce(issues, {state, []}, fn issue, {state_acc, retained} ->
@@ -84,7 +85,6 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
       now,
       opts,
       %{
-        closed_without_state_label: &closed_without_state_label?/1,
         merged_ticket_target: &merged_ticket_target/2,
         failed: &emit_failed_alert/5,
         reconciled: &emit_reconciled_alert/5,
@@ -248,15 +248,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
     end
   end
 
-  # A second (or later) open PR for the same ticket survives the merge, so the
-  # ticket must NOT be terminalized: its remaining PR's review findings have to
-  # stay dispatchable. Route to rework when any remaining PR has unresolved
-  # review findings, otherwise to human-review. The reconciliation is still
-  # recorded so this merged PR does not re-fire every poll, and the ticket is
-  # not retained as a dispatch candidate this cycle — the normal poll picks it
-  # up in its new state next cycle. No terminal teardown runs: the ticket is
-  # still active, so dependents stay blocked on it and no session handle is
-  # cleared.
+  # A surviving PR keeps the ticket active and its findings dispatchable.
   defp reconcile_merged_ticket_remaining_open(
          state,
          %Issue{} = issue,
@@ -327,12 +319,9 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
        when is_binary(identifier) and is_list(merges) do
     Enum.find(merges, fn
       %RecentMerge{} = merge ->
-        (identifier in RecentMerge.closing_issue_identifiers(merge) or
-           (merge.ticket_id == identifier and
-              identifier not in RecentMerge.referenced_issue_identifiers_in_body(merge.summary, merge.repository)) or
-           (closed_without_state_label?(issue) and merge.ticket_id == identifier) or
-           NonClosingMerge.triage_due?(issue, merge, opts)) and
-          not stale_merge?(merge, now) and
+        not stale_merge?(merge, now) and
+          hold_retry_due?(state, identifier, now) and
+          (MergeClosingEvidence.closes?(merge, identifier) or NonClosingMerge.triage_due?(issue, merge, opts)) and
           not already_reconciled?(state, issue, merge)
 
       _ ->
@@ -417,16 +406,30 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
     )
   end
 
-  # The transition retries on every poll while it keeps failing, so the alert
-  # is raised once per distinct failure and repeated only when the reason
-  # changes. Silence at zero dependents would hide a permanently stuck ticket.
-  # The failure covers every target the reconciler can pick: the done
-  # transition, a remaining-open-PR transition (rework/human-review), or the
-  # open-PR lookup itself — all of which keep the ticket active and undispatch
-  # it into a terminal state.
+  defp hold_retry_due?(state, identifier, now) do
+    case Map.get(state.merged_ticket_hold_retries, identifier) do
+      nil -> true
+      retry_at -> DateTime.compare(now, retry_at) != :lt
+    end
+  end
+
+  defp maybe_back_off_hold(state, key, reason, opts) do
+    now = Keyword.get(opts, :now_fun, &DateTime.utc_now/0).()
+
+    if retry_at = __MODULE__.ClosedRepair.retry_at(reason, now, @hold_retry_seconds) do
+      retries = Map.reject(state.merged_ticket_hold_retries, fn {_key, at} -> DateTime.compare(at, now) != :gt end)
+      %{state | merged_ticket_hold_retries: Map.put(retries, key, retry_at)}
+    else
+      state
+    end
+  end
+
+  # Raise an attention once per distinct failure while reconciliation retries.
   defp emit_failed_alert(state, issue, merge, reason, opts) do
     blockee_count = PushRouting.merged_ticket_blockee_count(state, issue.identifier)
-    signature = {reconciliation_key(issue, merge), inspect(reason)}
+    key = reconciliation_key(issue, merge)
+    state = maybe_back_off_hold(state, issue.identifier, reason, opts)
+    signature = {key, inspect(reason)}
 
     if MapSet.member?(state.merged_ticket_reconciliation_failures, signature) do
       state

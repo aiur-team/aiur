@@ -308,7 +308,7 @@ defmodule Aiur.MainWatch.GitHubTest do
 
         String.contains?(url, "/actions/runs?") ->
           query = URI.decode_query(URI.parse(url).query)
-          assert query in [%{"branch" => "main", "event" => "push", "per_page" => "100"}, %{"event" => "merge_group", "per_page" => "100"}]
+          assert query["branch"] == "main" or query["event"] == "merge_group"
           ok(%{"workflow_runs" => current ++ [run(99, "outside-window", "ci", "completed", "failure")]})
 
         String.contains?(url, "/check-runs?") ->
@@ -325,23 +325,23 @@ defmodule Aiur.MainWatch.GitHubTest do
     opts = [token: "test-gh-token", request_fun: request, actions_write: false]
     assert {:ok, cold} = GitHub.poll("main", ["ci"], opts)
     assert Enum.map(cold.observations, & &1.sha) == Enum.reverse(shas)
-    assert length(Agent.get(calls, & &1.requests)) == 43
+    assert length(Agent.get(calls, & &1.requests)) == 44
     Agent.update(calls, &%{&1 | requests: []})
     history = Enum.reduce(cold.observations, State.new(), fn observation, state -> State.record_history(state, observation, observation.completed_at) end).history
     assert {:ok, warm} = GitHub.poll("main", ["ci"], Keyword.put(opts, :history, history))
     assert warm.observations == cold.observations
-    assert length(Agent.get(calls, & &1.requests)) == 3
+    assert length(Agent.get(calls, & &1.requests)) == 4
 
     Agent.update(calls, fn state -> %{state | requests: [], runs: [Map.put(hd(state.runs), "run_attempt", 2) | tl(state.runs)]} end)
     assert {:ok, rerun} = GitHub.poll("main", ["ci"], Keyword.put(opts, :history, warm.observations))
-    assert length(Agent.get(calls, & &1.requests)) == 5
+    assert length(Agent.get(calls, & &1.requests)) == 6
     refute List.last(rerun.observations).run_fingerprint == List.last(warm.observations).run_fingerprint
 
     Agent.update(calls, &%{&1 | requests: []})
     legacy = Enum.map(rerun.observations, &Map.delete(&1, :run_fingerprint))
     assert {:ok, migrated} = GitHub.poll("main", ["ci"], Keyword.put(opts, :history, legacy))
     assert migrated.observations == rerun.observations
-    assert length(Agent.get(calls, & &1.requests)) == 43
+    assert length(Agent.get(calls, & &1.requests)) == 44
   end
 
   test "paginated census covers time despite merge-queue commits without push runs and default workflows" do
@@ -419,15 +419,14 @@ defmodule Aiur.MainWatch.GitHubTest do
 
     assert :ok = GitHub.rerun(42, token: "test-gh-token", request_fun: request)
     assert_received %{method: :post, url: "https://api.github.com/repos/owner/repo/actions/runs/42/rerun", caller: "main_watch_canary", body: %{}}
-    assert {:error, {:github, :http, %{status: 403}}} = GitHub.rerun(42, token: "test-gh-token", request_fun: fn _ -> {:ok, %{status: 403, body: %{}}} end)
+    assert {:error, {:github, :http, %{status: 422}}} = GitHub.rerun(42, token: "test-gh-token", request_fun: fn _ -> {:ok, %{status: 422, body: %{}}} end)
   end
 
-  test "probe checks actual App installation permissions and fails closed on PAT and errors" do
+  test "probe checks actual App installation permissions and fails closed on errors" do
     vars = ~w(GITHUB_APP_ID GITHUB_APP_INSTALLATION_ID GITHUB_APP_PRIVATE_KEY GITHUB_APP_PRIVATE_KEY_PATH)
     previous = Map.new(vars, &{&1, System.get_env(&1)})
     on_exit(fn -> Enum.each(previous, fn {key, value} -> if value, do: System.put_env(key, value), else: System.delete_env(key) end) end)
     Enum.each(vars, &System.delete_env/1)
-    refute GitHub.actions_write?(token: "test-gh-token", request_fun: fn _ -> flunk("PAT must not be probed as App") end)
     key = JOSE.JWK.generate_key({:rsa, 2048})
     {_, pem} = JOSE.JWK.to_pem(key)
     System.put_env(%{"GITHUB_APP_ID" => "123", "GITHUB_APP_INSTALLATION_ID" => "456", "GITHUB_APP_PRIVATE_KEY" => pem})
@@ -444,6 +443,7 @@ defmodule Aiur.MainWatch.GitHubTest do
 
     refute GitHub.actions_write?(token: "test-gh-token", request_fun: fn _ -> {:error, :closed} end)
     refute GitHub.actions_write?(token: "test-gh-token", request_fun: fn _ -> ok(%{"permissions" => "unknown"}) end)
+    assert {:error, {:github, :http, %{status: 403}}} = GitHub.rerun(42, token: "test-gh-token", request_fun: fn _ -> {:ok, %{status: 403, body: %{}}} end)
   end
 
   defp census_request(commits, runs) do
