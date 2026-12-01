@@ -137,6 +137,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.Intent.Store,
     Aiur.GitHub.Listeners,
     Aiur.OverlapReviewer,
+    Aiur.OverlapReviewer.Live,
     {Aiur.Orchestrator, [name: Aiur.Orchestrator, initial_poll?: true]},
     Aiur.BuildQueue.Server,
     Aiur.Commands.Routing,

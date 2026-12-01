@@ -1,0 +1,9 @@
+{
+  "from": "orchestration",
+  "to_module": "Aiur.OverlapReviewer.LiveIndex",
+  "kind": "reference",
+  "only_paths": [
+    "src/lib/aiur/orchestrator/instance_heartbeat_metadata.ex"
+  ],
+  "reason": "Share bounded overlap rows through private coordination heartbeats."
+}

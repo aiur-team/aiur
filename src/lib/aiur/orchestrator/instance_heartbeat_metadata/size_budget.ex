@@ -20,6 +20,8 @@ defmodule Aiur.Orchestrator.InstanceHeartbeatMetadata.SizeBudget do
       {"projects", &truncate(&1, "projects", 25)}
     ]
 
+    steps = if Map.has_key?(data, "work_overlap"), do: [{"work_overlap", &Map.delete(&1, "work_overlap")} | steps], else: steps
+
     Enum.reduce_while(steps, {data, []}, fn {name, fun}, {acc, cuts} ->
       if size(acc, cuts) <= max do
         {:halt, {acc, cuts}}
