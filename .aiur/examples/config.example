@@ -61,6 +61,7 @@ instance:
   #   tickets: []                     # ids handed over mid-flight
 # Merge enforcement, worker instructions and main watching ship separately.
 # merge_policy:
+#   merge: human_review             # human_review | on_green
 #   ci: wait                       # wait
 #   local_tests: partial           # all | partial | none
 #   full_ci_labels: [main-fix]

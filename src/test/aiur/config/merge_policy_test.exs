@@ -6,6 +6,7 @@ defmodule Aiur.Config.MergePolicyTest do
   test "absent section supplies every merge policy default" do
     assert {:ok, settings} = Schema.parse(%{})
     policy = settings.merge_policy
+    assert policy.merge == "human_review"
     assert policy.ci == "wait"
     assert policy.local_tests == "partial"
     assert policy.full_ci_labels == ["main-fix"]
@@ -22,6 +23,7 @@ defmodule Aiur.Config.MergePolicyTest do
 
   test "parses a complete early merge policy and nested watcher overrides" do
     policy = %{
+      merge: "on_green",
       ci: "wait",
       local_tests: "all",
       full_ci_labels: ["HOTFIX"],
@@ -67,6 +69,7 @@ defmodule Aiur.Config.MergePolicyTest do
   end
 
   test "invalid enums report dotted paths and allowed values" do
+    assert error(%{merge: "unattended"}) =~ "merge_policy.merge must be one of: human_review, on_green"
     assert error(%{ci: "maybe"}) =~ "merge_policy.ci must be one of: wait"
     assert error(%{local_tests: "some"}) =~ "merge_policy.local_tests must be one of: all, partial, none"
     assert error(%{main_watch: %{on_red: "ignore"}}) =~ "merge_policy.main_watch.on_red must be one of: alert, dispatch_fixer"

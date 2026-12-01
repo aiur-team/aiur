@@ -15,6 +15,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
   alias Aiur.Orchestrator.IssueSync.AttentionSnapshot
   alias Aiur.Orchestrator.StatusObservation
   alias Aiur.SystemLoad
+  alias Aiur.TicketLedger.StatusLine
   alias Aiur.WorkflowStore.ReloadRejection
   import Aiur.ControlCLI.Protocol, only: [control_query_timeout: 3, exit_marker: 1, guarded: 2, print_wake_hint: 1, print_wake_hint: 2, report_control_query_failure: 3]
   alias Aiur.Orchestrator.StatusCLI.AgentsTable
@@ -119,6 +120,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
     footer = Sections.start(footer_sections(opts))
     header_outcomes = Sections.await(header, deadline_ms, bound_ms)
     IO.puts(Aiur.Instance.status_line())
+    StatusLine.print()
     print_instance_roster(opts)
     tracker_states = StatusTable.tracker_state_sets()
     # Count printed rows so hidden releases cannot inflate the headline (#1475).

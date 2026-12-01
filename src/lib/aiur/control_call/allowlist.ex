@@ -62,6 +62,8 @@ defmodule Aiur.ControlCall.Allowlist do
   # Keep this boundary in one place so each function's scope and argument contract are reviewed together.
   # Each signature has {scope, positional constraints, keyword constraints}.
   @agent_rows [
+    {:ledger, 0, :read, [], %{}},
+    {:ledger, 1, :read, [:keyword], %{}},
     {:status, 0, :read, [], %{status_timeout_ms: :positive, section_timeout_ms: :positive}},
     {:status, 1, :read, [:keyword], %{status_timeout_ms: :positive, section_timeout_ms: :positive, json: :boolean, as: :string}},
     {:agents, 0, :read, [], %{}},

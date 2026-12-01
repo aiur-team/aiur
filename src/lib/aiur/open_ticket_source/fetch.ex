@@ -90,6 +90,7 @@ defmodule Aiur.OpenTicketSource.Fetch do
       url: issue.url,
       state: issue.state,
       labels: List.wrap(issue.labels),
+      blocked_by: Enum.map(List.wrap(issue.blocked_by), &to_string/1),
       assignee: issue.assignee_id,
       created_at: issue.created_at,
       updated_at: issue.updated_at

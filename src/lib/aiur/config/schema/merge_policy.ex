@@ -59,6 +59,9 @@ defmodule Aiur.Config.Schema.MergePolicy do
 
   @primary_key false
   embedded_schema do
+    # @config-reference config-merge-policy-00 merge_policy.merge
+    # @config-detail merge_policy.merge | string | `human_review` | `human_review` waits for approval at the current head; `on_green` queues a ready, non-draft pull request as soon as required CI passes. |
+    field(:merge, :string, default: "human_review")
     # @config-reference config-merge-policy-00 merge_policy.ci
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
     # @config-detail merge_policy.ci | string | `wait` | `wait` requires full CI before merge; `external` means an outside gate decides merge readiness, so GitHub check results never move ticket state or wake agents. |
@@ -85,7 +88,8 @@ defmodule Aiur.Config.Schema.MergePolicy do
   @spec changeset(%__MODULE__{}, map()) :: Ecto.Changeset.t()
   def changeset(schema, attrs) do
     schema
-    |> cast(attrs, [:ci, :local_tests, :full_ci_labels, :full_ci_paths, :premerge_checks, :attribution_scan], empty_values: [])
+    |> cast(attrs, [:merge, :ci, :local_tests, :full_ci_labels, :full_ci_paths, :premerge_checks, :attribution_scan], empty_values: [])
+    |> validate_inclusion(:merge, ["human_review", "on_green"], message: "must be one of: human_review, on_green")
     |> validate_inclusion(:ci, ["wait", "external"], message: "must be one of: wait, external")
     |> validate_inclusion(:local_tests, ["all", "partial", "none"], message: "must be one of: all, partial, none")
     |> validate_change(:full_ci_labels, &validate_string_list/2)

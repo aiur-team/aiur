@@ -15,6 +15,7 @@ defmodule Aiur.AgentRunner.MergePolicyPrompt do
     Order at handoff: push, create the PR, refresh `Tested head: <sha>` and `Base: <ref> @ <sha>` as plain SHAs (in Aiur, rerun `aiur pre-pr`), then hand off.
     `aiur_set_ticket_state` refuses `ci-wait` and `human-review` while the body fails `mix pr_body.check` at the PR head, a stale `Tested head` included.
     #{ci_note(policy.ci)}
+    Merge mode is `#{Map.get(policy, :merge, "human_review")}`. With `on_green`, the daemon queues a ready, non-draft PR when required CI passes; do not wait for a human review handoff after the checks pass.
 
     """
   end
