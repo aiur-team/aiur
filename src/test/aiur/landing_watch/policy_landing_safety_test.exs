@@ -75,66 +75,66 @@ defmodule Aiur.LandingWatch.PolicyLandingSafetyTest do
       send(self(), {:api, method, path, body})
 
       case {method, path} do
-        {"get", "repos/owner/repo/rules/branches/main"} ->
-          {:ok, [%{"type" => "required_status_checks", "ruleset_id" => 1, "parameters" => %{"required_status_checks" => [%{"context" => "lint"}]}}]}
-
-        {"get", "repos/owner/repo/branches/main/protection"} ->
-          {:error, "GitHub 404: Not Found"}
-
-        {"get", "repos/owner/repo"} ->
-          {:ok, %{"permissions" => %{"admin" => false}}}
-
-        {"get", "repos/owner/repo/rulesets/1"} ->
-          {:ok, %{"bypass_actors" => []}}
-
-        {"get", "repos/owner/repo/pulls/1/files?per_page=100&page=1"} ->
-          {:ok, [%{"filename" => "lib/change.ex"}]}
-
-        {"get", "repos/owner/repo/git/ref/heads/main"} ->
-          {:ok, %{"object" => %{"sha" => String.duplicate("b", 40)}}}
-
         {"get", "repos/owner/repo/pulls/1/reviews?per_page=100&page=1"} ->
           {:ok, reviews}
 
         {"get", "repos/owner/repo/pulls/1"} ->
-          head = observation().rest["head"]
-
-          {:ok,
-           %{
-             "node_id" => "PR_test",
-             "head" => head,
-             "base" => %{"ref" => "main", "sha" => String.duplicate("b", 40)},
-             "state" => "open",
-             "draft" => false,
-             "title" => "Change",
-             "body" => "",
-             "labels" => [],
-             "changed_files" => 1,
-             "mergeable" => true,
-             "user" => %{"id" => 99}
-           }}
+          pull_request_response()
 
         {"post", "graphql"} ->
-          status = Keyword.get(opts, :check_status, "COMPLETED")
-          conclusion = Keyword.get(opts, :check_conclusion, "SUCCESS")
-          check = %{"__typename" => "CheckRun", "name" => "lint", "status" => status}
-          check = if conclusion, do: Map.put(check, "conclusion", conclusion), else: check
-
-          {:ok,
-           %{
-             "data" => %{
-               "repository" => %{
-                 "pullRequest" => %{
-                   "closingIssuesReferences" => %{"nodes" => [], "pageInfo" => %{"hasNextPage" => false}},
-                   "commits" => %{"nodes" => [%{"commit" => %{"oid" => @head, "statusCheckRollup" => %{"contexts" => %{"nodes" => [check], "pageInfo" => %{"hasNextPage" => false}}}}}]}
-                 }
-               }
-             }
-           }}
+          graphql_response(opts)
 
         _ ->
-          {:error, {:unexpected_policy_api_call, method, path}}
+          repository_response(method, path)
       end
     end
   end
+
+  defp pull_request_response do
+    head = observation().rest["head"]
+
+    {:ok,
+     %{
+       "node_id" => "PR_test",
+       "head" => head,
+       "base" => %{"ref" => "main", "sha" => String.duplicate("b", 40)},
+       "state" => "open",
+       "draft" => false,
+       "title" => "Change",
+       "body" => "",
+       "labels" => [],
+       "changed_files" => 1,
+       "mergeable" => true,
+       "user" => %{"id" => 99}
+     }}
+  end
+
+  defp graphql_response(opts) do
+    status = Keyword.get(opts, :check_status, "COMPLETED")
+    conclusion = Keyword.get(opts, :check_conclusion, "SUCCESS")
+    check = %{"__typename" => "CheckRun", "name" => "lint", "status" => status}
+    check = if conclusion, do: Map.put(check, "conclusion", conclusion), else: check
+
+    {:ok,
+     %{
+       "data" => %{
+         "repository" => %{
+           "pullRequest" => %{
+             "closingIssuesReferences" => %{"nodes" => [], "pageInfo" => %{"hasNextPage" => false}},
+             "commits" => %{"nodes" => [%{"commit" => %{"oid" => @head, "statusCheckRollup" => %{"contexts" => %{"nodes" => [check], "pageInfo" => %{"hasNextPage" => false}}}}}]}
+           }
+         }
+       }
+     }}
+  end
+
+  defp repository_response("get", "repos/owner/repo/rules/branches/main"),
+    do: {:ok, [%{"type" => "required_status_checks", "ruleset_id" => 1, "parameters" => %{"required_status_checks" => [%{"context" => "lint"}]}}]}
+
+  defp repository_response("get", "repos/owner/repo/branches/main/protection"), do: {:error, "GitHub 404: Not Found"}
+  defp repository_response("get", "repos/owner/repo"), do: {:ok, %{"permissions" => %{"admin" => false}}}
+  defp repository_response("get", "repos/owner/repo/rulesets/1"), do: {:ok, %{"bypass_actors" => []}}
+  defp repository_response("get", "repos/owner/repo/pulls/1/files?per_page=100&page=1"), do: {:ok, [%{"filename" => "lib/change.ex"}]}
+  defp repository_response("get", "repos/owner/repo/git/ref/heads/main"), do: {:ok, %{"object" => %{"sha" => String.duplicate("b", 40)}}}
+  defp repository_response(method, path), do: {:error, {:unexpected_policy_api_call, method, path}}
 end
