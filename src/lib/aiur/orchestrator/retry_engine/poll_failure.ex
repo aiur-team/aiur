@@ -12,6 +12,7 @@ defmodule Aiur.Orchestrator.RetryEngine.PollFailure do
   alias Aiur.Orchestrator.RetryEngine.Exhaustion
   alias Aiur.Orchestrator.RetryEngine.Scheduling
   alias Aiur.Orchestrator.State
+  alias Aiur.Signal
 
   @max_retry_poll_failures 3
 
