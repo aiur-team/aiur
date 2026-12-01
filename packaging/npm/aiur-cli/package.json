@@ -34,6 +34,8 @@
     "libexec/aiur-pane-ctrlc",
     "libexec/aiur-mise-doctor",
     "scripts/postinstall.mjs",
+    "scripts/postinstall-executor.mjs",
+    "share/executor-reminder.json",
     "share/aiur.tmux.conf",
     "bin/gh-access.js",
     "libexec/gh-access/*"

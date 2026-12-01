@@ -283,7 +283,7 @@ defmodule Aiur.Application.Children do
       # Intent store and sync precede the Orchestrator: its boot reads the fleet pause after a bounded pull.
       intent_children(),
       Aiur.GitHub.Listeners,
-      if(github_tracker?, do: Aiur.OverlapReviewer),
+      if(github_tracker?, do: [Aiur.OverlapReviewer, Aiur.OverlapReviewer.Live]),
       {Aiur.Orchestrator, name: Aiur.Project.name(Aiur.Orchestrator), initial_poll?: Application.get_env(:aiur, :orchestrator_initial_poll?, true)},
       Aiur.BuildQueue.child(recording?),
       Aiur.Commands.Routing,
@@ -346,7 +346,7 @@ defmodule Aiur.Application.Children do
         coordination_children(instance_role, github_tracker?, main_watch_enabled?) ++
         [Aiur.Netlify.Usage, Aiur.Usage.GasLedger] ++
         Aiur.VoiceConversation.child_specs() ++
-        [toolchain_child()] ++
+        [toolchain_child(), Aiur.Workspace.Trash.Sweeper] ++
         dashboard_final_children(dashboard?, opts) ++
         ExportChildren.child_specs(Keyword.get_lazy(opts, :export_enabled?, &AiurConfig.events_export_enabled?/0)) ++
         BuildOrders.child_specs(:label_backfill, opts) ++
@@ -363,7 +363,9 @@ defmodule Aiur.Application.Children do
             ]
           )
         ) ++
-        [Aiur.Orchestrator.UnresponsiveWatchdog] ++ List.wrap(ProjectChildren.agent_triggers_child()) ++ [Aiur.WorkflowEngine]
+        [Aiur.Orchestrator.UnresponsiveWatchdog] ++
+        List.wrap(if(recording?, do: Aiur.Executor.WakeHealth)) ++
+        List.wrap(ProjectChildren.agent_triggers_child()) ++ [Aiur.WorkflowEngine]
     )
     |> with_projects(projects, recording?)
   end

@@ -116,6 +116,10 @@ The `wip_*` keys bound the save of uncommitted work described in [Saved uncommit
 | --- | --- | --- | --- |
 | `workspace.bootstrap_image` | string | nil | Docker image for warm build-cache seeding. |
 | `workspace.bootstrap_image_pull` | boolean | false | Pulls the bootstrap image before seeding. |
+| `workspace.output_warning_bytes` | integer | 104857600 | Report large ignored or untracked outputs when their combined allocated size reaches this threshold (100 MiB). |
+| `workspace.persistent_paths` | map | `%{}` | Workspace-relative symlink paths mapped to existing absolute host directories. |
+| `workspace.retention_bytes` | integer | 107374182400 | Allocated-byte cap per repository and host for workspace trash (100 GiB). |
+| `workspace.retention_days` | integer | 7 | Maximum age in days of a closed workspace in trash. |
 | `workspace.root` | string path | tmp `aiur_workspaces` | Root for agent workspaces. |
 | `workspace.wip_command_timeout_ms` | integer | 60000 | Time limit of each `git` and `tar` command of a save. A timeout keeps the workspace, except for a closed ticket. |
 | `workspace.wip_max_bytes` | integer | 52428800 | Cap in bytes of one save of uncommitted work (50 MiB). Untracked files past it are skipped; the tracked patch is always kept. |
@@ -341,6 +345,7 @@ An exported value wins, followed by the global file and then the repository file
 
 | Key | Type | Default | Controls | <!-- generated-reference:config-configuration-17 -->
 | --- | --- | --- | --- |
+| `decisions.artifact_roots` | array | `[]` | Additional absolute directories for local Command artifacts and media. Use trusted directories below the filesystem root and keep their parent paths under operator control. |
 | `decisions.embed_hosts` | array | `[]` | Hosts allowed to serve `embed` Command media (playable builds, interactive previews). A host matches exactly; list each subdomain you want to allow. Empty turns embeds off. |
 | `decisions.escalation.enabled` | boolean | true | Enables escalation of Executor Commands to the operator. |
 | `decisions.escalation.executor_ack_ms` | integer | 300000 | Acknowledgement deadline in milliseconds; minimum 10000. |
@@ -352,6 +357,10 @@ An exported value wins, followed by the global file and then the repository file
 | `decisions.require_suggested_responses` | boolean | false | Require 2–3 options and the recommendation first for `decision.requested` Commands. Default accepts requests with an informational warning; enable only after reviewing warning counts. Native and attention Commands are exempt. |
 | `decisions.supervisor_allow_non_reversible` | boolean | false | Allows supervisor policy to cover partially reversible or irreversible decisions. |
 | `decisions.supervisor_allowed_kinds` | array | `[]` | Decision kinds an authenticated supervising Executor may answer. Empty means none. |
+
+Keep extra roots used by retained Commands configured. Journal replay checks
+the current roots and can put the store in read-only mode if a root is removed
+or retargeted. Restore the original root and restart to recover.
 
 Native capture appends `--config features.default_mode_request_user_input=true` as a TOML boolean. Custom `codex.command` wrappers must forward trailing arguments. If startup rejects the key, disable this gate; there is no automatic retry.
 
@@ -411,6 +420,7 @@ Build queue configuration for GitHub workflows (Linear is unsupported); the daem
 | Key | Type | Default | Description | <!-- generated-reference:config-configuration-21 -->
 | --- | --- | --- | --- |
 | `build_queue.enabled` | boolean | true | Enable build queue reconciliation. The server maintains dispatch hints, promotes ready items, and withdraws todo from unclaimed items whose prerequisites change. Disabling the queue removes its server and hints table on the next run. |
+| `build_queue.fast_lane_slot_share` | float | 0.5 | Fast-lane ceiling, 0..1. Zero disables expedite routing. A positive share allows max(1, floor(share × effective agent limit)). Ordinary work can use every available slot. |
 | `build_queue.max_active_sets` | integer or null | nil | Maximum sets with started, unfinished members (including CI/review waits); minimum 1. Null lets capacity decide. Held sets do not consume this cap; existing runners are never preempted. |
 | `build_queue.max_writes_per_minute` | integer | 20 | Queue write budget per minute; 1..60. |
 | `build_queue.merged_open_grace_seconds` | integer | 600 | Grace period in seconds for an `issue_closed` queue prerequisite whose PR merged but issue remains open; 60..86400. |

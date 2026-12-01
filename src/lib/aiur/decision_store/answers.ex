@@ -224,12 +224,11 @@ defmodule Aiur.DecisionStore.Answers do
 
   @doc false
   @spec validate_requester_actor(map(), Decision.t()) :: :ok | {:error, term()}
+  def validate_requester_actor(%{kind: kind}, %{kind: "optimizer_recommendation"}) when kind != :operator,
+    do: {:error, {:answer_invalid, {:actor, :operator_required}}}
+
   def validate_requester_actor(%{kind: :executor}, request) do
     if Requester.executor?(request), do: {:error, {:answer_invalid, {:executor_scope, :executor_originated}}}, else: :ok
-  end
-
-  def validate_requester_actor(%{kind: :operator_relayed}, request) do
-    if Requester.executor?(request), do: {:error, {:answer_invalid, :relay_on_executor_command}}, else: :ok
   end
 
   def validate_requester_actor(_actor, _request), do: :ok

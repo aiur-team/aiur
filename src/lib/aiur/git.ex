@@ -68,9 +68,10 @@ defmodule Aiur.Git do
   defp default_cmd_fun(opts) do
     timeout_ms = normalize_timeout_ms(Keyword.get(opts, :timeout_ms, @default_ls_remote_timeout_ms))
     kill_tree_fun = Keyword.get(opts, :kill_tree_fun, &ProcessTree.graceful_kill_tree/1)
+    env = Enum.map(Keyword.get(opts, :env, []), fn {name, value} -> {to_charlist(name), to_charlist(value)} end)
 
     fn {git_path, args} ->
-      run_bounded_cmd(git_path, args, timeout_ms, kill_tree_fun)
+      run_bounded_cmd(git_path, args, timeout_ms, kill_tree_fun, env)
     end
   end
 
@@ -79,14 +80,15 @@ defmodule Aiur.Git do
 
   defp normalize_timeout_ms(_timeout_ms), do: @default_ls_remote_timeout_ms
 
-  defp run_bounded_cmd(git_path, args, timeout_ms, kill_tree_fun) do
+  defp run_bounded_cmd(git_path, args, timeout_ms, kill_tree_fun, env) do
     port =
       Port.open({:spawn_executable, git_path}, [
         :binary,
         :exit_status,
         :stderr_to_stdout,
         :hide,
-        args: args
+        args: args,
+        env: env
       ])
 
     os_pid = port_os_pid(port)

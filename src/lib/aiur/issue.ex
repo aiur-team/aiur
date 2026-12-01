@@ -39,6 +39,7 @@ defmodule Aiur.Issue do
     :created_via_app?,
     :dispatch_revision,
     :optimistic_start,
+    :expedite_work,
     paused: false,
     # GitHub ingestion resolves this before an issue can reach dispatch. Other
     # tracker backends retain the safe compatibility default.
@@ -102,6 +103,7 @@ defmodule Aiur.Issue do
           created_via_app?: boolean() | nil,
           dispatch_revision: String.t() | nil,
           optimistic_start: Aiur.OptimisticStart.t() | nil,
+          expedite_work: String.t() | nil,
           paused: boolean(),
           dispatch_authorized?: boolean(),
           dispatch_authorization: :authorized | :denied | :deferred,
@@ -124,6 +126,20 @@ defmodule Aiur.Issue do
   def label_names(%__MODULE__{labels: labels}) do
     labels
   end
+
+  @doc "Whether this tracker record is an epic or a parent that holds sub-issues."
+  @spec epic?(t(), String.t()) :: boolean()
+  def epic?(%__MODULE__{build_order_role: :epic}, _configured_label), do: true
+  def epic?(%__MODULE__{sub_issues: [_ | _]}, _configured_label), do: true
+
+  def epic?(%__MODULE__{id: id, labels: labels}, configured_label) when is_binary(id) and is_list(labels) do
+    Enum.any?(labels, fn label ->
+      normalized = String.downcase(String.trim(label))
+      normalized == "epic" or String.starts_with?(normalized, "epic:") or normalized == configured_label
+    end)
+  end
+
+  def epic?(_issue, _configured_label), do: false
 
   @spec paused?(t()) :: boolean()
   def paused?(%__MODULE__{paused: paused}), do: paused == true
