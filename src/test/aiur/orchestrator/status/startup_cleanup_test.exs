@@ -10,6 +10,10 @@ defmodule Aiur.Orchestrator.Status.StartupCleanupTest do
   alias Aiur.SessionHandle
   alias Aiur.Workspace.Ownership
 
+  defmodule OpenPullRequestClient do
+    def fetch_open_pull_requests_for_branch(_ticket), do: {:ok, [%{number: 17, state: :open}]}
+  end
+
   defmodule StartupCleanupLinearClient do
     def fetch_candidate_issues, do: {:ok, []}
 
@@ -76,6 +80,7 @@ defmodule Aiur.Orchestrator.Status.StartupCleanupTest do
     end
 
     def fetch_issue_states_by_ids(_issue_ids), do: {:ok, []}
+    def fetch_open_pull_requests_for_branch(_ticket), do: {:ok, []}
     def hydrate_blocked_by(issue), do: {:ok, issue}
 
     defp notify(message) do
@@ -84,6 +89,33 @@ defmodule Aiur.Orchestrator.Status.StartupCleanupTest do
         _ -> :ok
       end
     end
+  end
+
+  test "terminal cleanup guard refuses a ticket with an open pull request" do
+    assert {:skipped, :open_pull_request} =
+             WorkspaceCleanup.new_run_lease_guard("open-pr-42", nil,
+               tracker_kind: "github",
+               code_host_available?: true,
+               open_pr_fetcher: fn "open-pr-42" -> {:ok, [%{number: 17, state: :open}]} end
+             )
+  end
+
+  test "terminal cleanup guard fails closed when pull-request state is unavailable" do
+    assert {:skipped, {:pull_request_state_unavailable, :offline}} =
+             WorkspaceCleanup.new_run_lease_guard("unknown-pr-42", nil,
+               tracker_kind: "github",
+               code_host_available?: true,
+               open_pr_fetcher: fn _ticket -> {:error, :offline} end
+             )
+  end
+
+  test "terminal cleanup guard retains live workspace leases" do
+    assert {:skipped, :live_lease} =
+             WorkspaceCleanup.new_run_lease_guard("live-lease-42", "closing-run",
+               ownership_result: {:ok, %{generation: "new-run"}},
+               code_host_available?: true,
+               open_pr_fetcher: fn _ticket -> raise "must not query PRs when a live lease exists" end
+             )
   end
 
   test "startup terminal cleanup skips Linear fetch when Linear token is missing" do

@@ -86,6 +86,15 @@ defmodule Aiur.Tracker do
     end
   end
 
+  @type unlabelled_open_issues_result :: {:ok, [String.t()]} | :none
+
+  @doc "Reads unlabelled ticket numbers from the latest completed supply projection."
+  @spec unlabelled_open_issues(pos_integer()) :: unlabelled_open_issues_result()
+  def unlabelled_open_issues(max_age_ms) do
+    tracker = adapter()
+    if Code.ensure_loaded?(tracker) and function_exported?(tracker, :unlabelled_open_issues, 1), do: tracker.unlabelled_open_issues(max_age_ms), else: :none
+  end
+
   @doc "Lists open issues remotely to renew `open_issue_labels/1`; it selects no dispatch candidates."
   @spec refresh_open_issue_labels() :: :ok | {:error, term()}
   def refresh_open_issue_labels do

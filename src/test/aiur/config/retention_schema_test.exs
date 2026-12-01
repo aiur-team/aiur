@@ -8,37 +8,26 @@ defmodule Aiur.Config.RetentionSchemaTest do
     assert settings.retention.enabled == false
     assert settings.retention.mode == "dry_run"
     assert settings.retention.interval_hours == 24
-    assert settings.retention.newest_workspaces_per_repo == 5
   end
 
-  test "retention accepts configured thresholds and extension hook" do
+  test "retention accepts explicit apply and extension hook settings" do
     assert {:ok, settings} =
              Schema.parse(%{
                tracker: %{kind: "memory"},
-               retention: %{
-                 enabled: true,
-                 mode: "apply",
-                 closed_workspace_days: 45,
-                 trash_days: 21,
-                 hook: "./.aiur/retention"
-               }
+               retention: %{enabled: true, mode: "apply", log_days: 45, hook: "./.aiur/retention"}
              })
 
     assert settings.retention.enabled
     assert settings.retention.mode == "apply"
-    assert settings.retention.closed_workspace_days == 45
-    assert settings.retention.trash_days == 21
+    assert settings.retention.log_days == 45
     assert settings.retention.hook == "./.aiur/retention"
   end
 
   test "retention rejects invalid mode and unsafe thresholds" do
     assert {:error, {:invalid_workflow_config, message}} =
-             Schema.parse(%{
-               tracker: %{kind: "memory"},
-               retention: %{mode: "delete", trash_days: 0, low_disk_percent: 101}
-             })
+             Schema.parse(%{tracker: %{kind: "memory"}, retention: %{mode: "delete", low_disk_percent: 101}})
 
     assert message =~ "retention.mode is invalid"
-    assert message =~ "retention.trash_days must be greater than 0"
+    assert message =~ "retention.low_disk_percent must be less than or equal to 100"
   end
 end

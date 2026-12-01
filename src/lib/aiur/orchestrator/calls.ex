@@ -2,6 +2,7 @@ defmodule Aiur.Orchestrator.Calls do
   @moduledoc "Synchronous Orchestrator message routing; clause order follows the GenServer facade."
   alias Aiur.Orchestrator.{BuildQueueClaimProbe, Cancellation, GlobalPause, Interrupts, Lifecycle, LifecycleFence, Parking, PauseResume, PriorityControl, Slots, SpendCap, StatusReport}
   alias Aiur.Orchestrator.CommandOverrideContext
+  alias Aiur.Orchestrator.Dispatcher.Launch
 
   alias Aiur.Orchestrator.OperatorMessages, as: OM
   alias Aiur.Orchestrator.OperatorMessages.Calls, as: MessageCalls
@@ -310,6 +311,8 @@ defmodule Aiur.Orchestrator.Calls do
       when is_binary(identifier) and is_list(events) do
     {:noreply, OM.enqueue_event_digest_item(state, identifier, events, %{events: events})}
   end
+
+  def handle_cast({:fast_lane_demoted, id}, state), do: {:noreply, Launch.demote_fast_lane(state, id)}
 
   # Republish a collapsed timer wake so status shows its new countdown (#2640).
   # Coalesced requests do not change the countdown.

@@ -6,6 +6,7 @@ defmodule Aiur.AgentRunner.QueueDrain.DeliveryTest do
   alias Aiur.AgentRunner.ToolExecutor
   alias Aiur.Events.Exchange
   alias Aiur.Issue
+  alias Aiur.TestSupport.WorkflowFiles
   alias Aiur.TrackerIdentity
 
   defmodule FakeQueueOrchestrator do
@@ -265,6 +266,101 @@ defmodule Aiur.AgentRunner.QueueDrain.DeliveryTest do
       assert observation.provenance.source_event_id == "queued-tool"
       assert_receive {:queue_item_consumed, ^identifier}, 1000
     end
+
+    test "no-change tool verifies against configured base without daemon environment fallback" do
+      parent = self()
+      identifier = "QD-no-change-#{System.unique_integer([:positive])}"
+      issue = %Issue{id: "gid-#{identifier}", identifier: identifier}
+      item = %{category: :operator_message, id: 1, body: %{text: "finish obsolete ticket"}}
+      {:ok, orchestrator} = FakeQueueOrchestrator.start_link(item, parent)
+      fixture_root = Aiur.TestSupport.tmp_root!("aiur-no-change")
+      workspace = Path.join(fixture_root, "workspace")
+      origin = Path.join(fixture_root, "origin.git")
+      config_root = Aiur.TestSupport.tmp_root!("aiur-no-change-config")
+      config_path = Aiur.TestSupport.prepare_workflow_file_path!(config_root)
+      File.mkdir_p!(workspace)
+      original_config_path = Aiur.Workflow.workflow_file_path()
+      original_base = System.get_env("AIUR_BASE_BRANCH")
+
+      on_exit(fn ->
+        Aiur.Workflow.set_workflow_file_path(original_config_path)
+        :ok = Aiur.WorkflowStore.force_reload()
+        if original_base, do: System.put_env("AIUR_BASE_BRANCH", original_base), else: System.delete_env("AIUR_BASE_BRANCH")
+        Aiur.TestCleanup.rm_rf!(fixture_root)
+        Aiur.TestCleanup.rm_rf!(config_root)
+      end)
+
+      WorkflowFiles.write_workflow_file!(config_path, tracker_kind: "memory", tracker_base_branch: "integration")
+      Aiur.Workflow.set_workflow_file_path(config_path)
+      :ok = Aiur.WorkflowStore.force_reload()
+
+      setup_git_remote!(workspace, origin)
+      on_base_commit = git!(workspace, ["rev-parse", "HEAD"])
+      outside_commit = make_unrelated_commit!(workspace)
+
+      System.delete_env("AIUR_BASE_BRANCH")
+
+      run_turn = fn _session, _text, _issue, opts ->
+        executor = Keyword.fetch!(opts, :tool_executor)
+
+        accepted =
+          ToolExecutor.execute(
+            executor,
+            "aiur_finish_no_change",
+            %{"commit" => on_base_commit, "command" => "git show", "output" => "verified"},
+            "no-change-on-base"
+          )
+
+        rejected =
+          ToolExecutor.execute(
+            executor,
+            "aiur_finish_no_change",
+            %{"commit" => outside_commit, "command" => "git show", "output" => "verified"},
+            "no-change-off-base"
+          )
+
+        send(parent, {:tool_results, accepted, rejected})
+        {:ok, %{session_id: "no-change-session"}}
+      end
+
+      assert :ok =
+               QueueDrain.drain_operator_messages(
+                 %{backend: "codex", thread_id: "no-change-thread", workspace: workspace},
+                 issue,
+                 fn _message -> :ok end,
+                 orchestrator,
+                 nil,
+                 run_turn: run_turn,
+                 no_change_comment_writer: fn _id, _body -> :ok end,
+                 no_change_state_writer: fn _id, _state -> :ok end
+               )
+
+      assert_received {:tool_results, %{"success" => true}, %{"success" => false, "output" => rejected_output}}
+      assert Jason.decode!(rejected_output)["error"]["reason"] == "no_change_commit_not_on_current_base"
+      assert_received {:queue_item_consumed, ^identifier}
+    end
+  end
+
+  defp setup_git_remote!(workspace, origin) do
+    {_, 0} = System.cmd("git", ["init", "--bare", "--initial-branch=integration", origin])
+    git!(workspace, ["init", "--initial-branch=integration"])
+    git!(workspace, ["config", "user.name", "Aiur Tests"])
+    git!(workspace, ["config", "user.email", "tests@example.invalid"])
+    File.write!(Path.join(workspace, "fix.txt"), "verified on integration\n")
+    git!(workspace, ["add", "fix.txt"])
+    git!(workspace, ["commit", "-m", "Add verified fix"])
+    git!(workspace, ["remote", "add", "origin", origin])
+    git!(workspace, ["push", "--set-upstream", "origin", "integration"])
+  end
+
+  defp make_unrelated_commit!(workspace) do
+    tree = git!(workspace, ["rev-parse", "HEAD^{tree}"])
+    git!(workspace, ["commit-tree", tree, "-m", "Create unrelated commit"])
+  end
+
+  defp git!(workspace, args) do
+    {output, 0} = System.cmd("git", ["-C", workspace | args], stderr_to_stdout: true)
+    String.trim(output)
   end
 
   setup do

@@ -62,6 +62,16 @@ See [Executor session JSON](./cli-decisions#executor-session-json) for the full 
 
 [Read this section](./cli-operations#output-contract).
 
+## Workflows
+
+Inspect and start [workflows](../concepts/workflows) on the running daemon using JSON output.
+
+| Command | Behavior | Example |
+| --- | --- | --- |
+| `aiur workflows list` | List validated workflow types. | `aiur workflows list` |
+| `aiur workflows start <type> <ticket-id>` | Start a workflow on an existing ticket. | `aiur workflows start mock-review 123` |
+| `aiur workflows show <ticket-id>` | Inspect the pinned definition and stage history. | `aiur workflows show 123` |
+
 ## Experiments
 
 [Read this section](./cli-operations#experiments).

@@ -82,19 +82,23 @@ A list read also accepts one `tag=source:settings`, which keeps only Commands
 carrying that [tag](#tags-and-sibling-commands). Like
 `labels`, it narrows within the grant and never widens it.
 
-The answer body names one option or a free response, plus the version the user
+The answer body carries the selected option, a free response, or both, plus the version the user
 was looking at and an idempotency key:
 
 ```json
 {
   "idempotency_key": "6d0f…",
   "expected_version": 3,
-  "option_id": "approve"
+  "option_id": "approve",
+  "custom_response": "Keep the rollout to the sandbox."
 }
 ```
 
-Send `custom_response` instead of `option_id` for a free response, and
-`replace: true` to replace an answer that already exists. Answers go through
+Omit `option_id` for a response given entirely in free text. The worker receives
+both fields when the user selects an option and adds text. Send `replace: true`
+to replace an answer that already exists.
+
+Answers go through
 Aiur's canonical human-answer path, so optimistic version checks, idempotency,
 replacement precedence, and audit attribution all behave exactly as they do on
 the dashboard.

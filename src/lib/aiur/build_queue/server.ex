@@ -1,19 +1,18 @@
 defmodule Aiur.BuildQueue.Server do
-  @moduledoc "Owns dispatch hints and coalesces tracker signals into queue plans and executes paced label writes."
+  @moduledoc "Owns dispatch hints and coalesces tracker signals into queue plans and executes paced label writes; its boot tracker probe is bounded so a blocked read cannot stall boot (#8264)."
   use GenServer
-  require Logger
 
   alias Aiur.BuildQueue.{
     Attention,
     AttentionActions,
     AttentionHealth,
     Bookkeeping,
+    Boot,
     BuildOrderCommands,
     ClaimProbe,
     Clear,
     Events,
     EventSubscriptions,
-    Hints,
     LastRead,
     ListCommands,
     Measurement,
@@ -59,6 +58,7 @@ defmodule Aiur.BuildQueue.Server do
       open_issues_topic: Keyword.get(opts, :open_issues_topic, "tracker:open_issues"),
       exchange_pid: nil,
       pending: nil,
+      probe: nil,
       status: :disabled,
       phase: :awaiting_first_observation,
       freshness: :unknown,
@@ -88,7 +88,19 @@ defmodule Aiur.BuildQueue.Server do
       reconciles: 0
     }
 
-    {:ok, state |> initialize() |> AttentionHealth.store()}
+    {:ok, probe(state)}
+  end
+
+  defp probe(%{settings: %{build_queue: %{enabled: false}}} = state), do: AttentionHealth.store(state)
+
+  defp probe(state) do
+    task = Task.Supervisor.async_nolink(Aiur.TaskSupervisor, fn -> state.tracker.open_issue_labels(1) end)
+
+    case Task.yield(task, 500) do
+      {:ok, probe} -> state |> initialize(probe) |> AttentionHealth.store()
+      {:exit, reason} -> state |> initialize({:error, {:probe_exit, reason}}) |> AttentionHealth.store()
+      nil -> AttentionHealth.store(%{state | status: :initializing, probe: task.ref})
+    end
   end
 
   @impl true
@@ -131,11 +143,11 @@ defmodule Aiur.BuildQueue.Server do
 
   def handle_call({:write, _, _}, _from, %{phase: :awaiting_first_observation, status: :running} = state), do: {:reply, {:error, :awaiting_first_observation}, state}
 
-  def handle_call({:recover, _force}, _from, %{status: status} = state) when status in [:disabled, :unsupported_tracker], do: {:reply, {:error, status}, state}
+  def handle_call({:recover, _force}, _from, %{status: status} = state) when status in [:disabled, :unsupported_tracker, :initializing], do: {:reply, {:error, status}, state}
   def handle_call({:recover, true}, from, state), do: rebuild(from, state, true)
   def handle_call({:recover, false}, from, state), do: handle_call(:recover, from, state)
 
-  def handle_call(:recover, _from, %{status: status} = state) when status in [:disabled, :unsupported_tracker], do: {:reply, {:error, status}, state}
+  def handle_call(:recover, _from, %{status: status} = state) when status in [:disabled, :unsupported_tracker, :initializing], do: {:reply, {:error, status}, state}
 
   def handle_call(:recover, from, %{status: :store_unavailable} = state) do
     case state.store.load() do
@@ -248,6 +260,11 @@ defmodule Aiur.BuildQueue.Server do
   end
 
   @impl true
+  def handle_info({ref, probe}, %{probe: ref} = state) when is_reference(ref) do
+    Process.demonitor(ref, [:flush])
+    {:noreply, %{state | probe: nil} |> initialize(probe) |> AttentionHealth.store()}
+  end
+
   def handle_info({:open_issues_recorded, _}, state), do: {:noreply, state |> BuildOrderCommands.hint() |> request()}
   def handle_info({kind, _}, state) when kind in [:graph_projection_reset, :build_order_features_changed, :build_order_epics_changed], do: {:noreply, request(state)}
 
@@ -279,6 +296,11 @@ defmodule Aiur.BuildQueue.Server do
 
   def handle_info(:retry_writes, %{status: status} = state) when status in [:running, :writes_paused], do: {:noreply, reconcile(state)}
   def handle_info({:DOWN, _ref, :process, pid, _reason}, %{exchange_pid: pid} = state), do: {:noreply, %{state | exchange_pid: nil}}
+
+  def handle_info({:DOWN, ref, :process, _pid, reason}, %{probe: ref} = state) when is_reference(ref) do
+    {:noreply, %{state | probe: nil} |> initialize({:error, {:probe_exit, reason}}) |> AttentionHealth.store()}
+  end
+
   def handle_info(message, state), do: NativeBlockerRefresh.handle_info(message, state, &request/1)
 
   defp rebuild(_from, state, force \\ false) do
@@ -336,32 +358,8 @@ defmodule Aiur.BuildQueue.Server do
     end
   end
 
-  defp initialize(%{settings: %{build_queue: %{enabled: false}}} = state), do: state
-
-  defp initialize(state) do
-    if state.tracker.open_issue_labels(1) == {:error, :unsupported} do
-      %{state | status: :unsupported_tracker}
-    else
-      Hints.create_table()
-      recover(state)
-    end
-  end
-
-  defp recover(state) do
-    # Safe ETF decoding needs the producer atoms present before store recovery.
-    Enum.each([Aiur.BuildQueue.Planner, Aiur.BuildQueue.PlannerPolicy, Aiur.BuildQueue.Readiness, Aiur.BuildQueue.Attention, Recovery], &Code.ensure_loaded!/1)
-
-    case state.store.load() do
-      {:ok, document} ->
-        Phoenix.PubSub.subscribe(Aiur.PubSub, state.open_issues_topic)
-        state = %{state | status: :running, document: document}
-        schedule_tick(state)
-        state |> subscribe() |> request()
-
-      {:error, reason} ->
-        Logger.error("Build queue store unavailable: #{inspect(reason)}")
-        AttentionHealth.store(%{state | status: :store_unavailable})
-    end
+  defp initialize(state, probe) do
+    Boot.initialize(state, probe, &schedule_tick/1, &subscribe/1, &request/1)
   end
 
   defp schedule_tick(state), do: state.schedule.(self(), :tick, state.settings.build_queue.reconcile_interval_seconds * 1000)

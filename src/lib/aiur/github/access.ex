@@ -143,6 +143,8 @@ defmodule Aiur.GitHub.Access do
   defdelegate flush(server \\ Aiur.GitHub.ResourceStore), to: Aiur.GitHub.ResourceStore
   defdelegate key(resource_type, owner, repo, id), to: Aiur.GitHub.ResourceStore
   defdelegate key_for_repo(resource_type, full_name, id), to: Aiur.GitHub.ResourceStore
+  @spec issue_edit_authored?(String.t(), String.t(), String.t(), term(), keyword()) :: boolean()
+  defdelegate issue_edit_authored?(repo, number, body, updated_at, opts), to: Aiur.GitHub.AgentCache
   defdelegate list(resource_type, owner, repo), to: Aiur.GitHub.ResourceStore
   defdelegate list_type(type, full_name), to: Aiur.GitHub.ResourceStore
   defdelegate mark_processed(key, source, version \\ nil), to: Aiur.GitHub.ResourceStore

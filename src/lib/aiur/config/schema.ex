@@ -38,6 +38,7 @@ defmodule Aiur.Config.Schema do
     Netlify,
     Observability,
     Opencode,
+    Optimizer,
     Polling,
     Prewarm,
     PrHealth,
@@ -104,6 +105,9 @@ defmodule Aiur.Config.Schema do
     # @config-reference config-configuration-00 agent_triggers
     # @config-detail agent_triggers | array | `[]` | Starts worker conversations from a UTC schedule or an event topic. |
     embeds_many(:agent_triggers, AgentTrigger, on_replace: :delete)
+    # @config-reference config-optimizer optimizer
+    # @config-detail optimizer | object | built-in defaults | Schedules a read-only optimization analysis. |
+    embeds_one(:optimizer, Optimizer, on_replace: :update, defaults_to_struct: true)
     embeds_one(:compaction, Compaction, on_replace: :update, defaults_to_struct: true)
     embeds_one(:decisions, Decisions, on_replace: :update, defaults_to_struct: true)
     embeds_one(:hooks, Hooks, on_replace: :update, defaults_to_struct: true)
@@ -254,6 +258,7 @@ defmodule Aiur.Config.Schema do
     |> cast_embed(:agent, with: &Agent.changeset/2)
     |> cast_embed(:agent_triggers, with: &AgentTrigger.changeset/2)
     |> validate_agent_triggers()
+    |> cast_embed(:optimizer, with: &Optimizer.changeset/2)
     |> cast_embed(:compaction, with: &Compaction.changeset/2)
     |> cast_embed(:decisions, with: &Decisions.changeset/2)
     |> cast_embed(:hooks, with: &Hooks.changeset/2)

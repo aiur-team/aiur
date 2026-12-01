@@ -22,8 +22,6 @@
 #   AIUR_PROFILES_FILE  profiles file       (default: ~/.config/aiur/aiur.profiles)
 #   AIUR_RELEASE_NODE   full node name      (default: aiur-$USER@127.0.0.1)
 #
-# The release is self-contained (bundled ERTS), so it runs without mise/Elixir on
-# PATH. Dev's build-if-stale step lives in the aiurdev shim, not here.
 set -euo pipefail
 # Raise the soft open-file limit toward the hard maximum. High agent concurrency
 # spawns many tmux/opencode/git subprocesses + sockets; on hosts with a low
@@ -65,7 +63,7 @@ engine_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 engine_source="${BASH_SOURCE[0]}"
 # Every other function lives in a sibling module. A missing one fails here, by
 # path, instead of as "command not found" halfway through a run.
-AIUR_ENGINE_MODULES="identity oneshot dotenv run crash-evidence container processes reap instance session remote remote_request_id remote_all project fleet_pause gateway gateway_enroll node_name control commands command_request question_answers executor_commands notify report_commands test-private-state lifecycle restart restart_build restart_rollback handoff upgrade pre_pr history ticket usage capacity voice"
+AIUR_ENGINE_MODULES="identity oneshot dotenv run crash-evidence container processes reap instance session remote remote_request_id remote_all project fleet_pause gateway gateway_enroll node_name control workflows commands command_request question_answers executor_commands notify report_commands test-private-state lifecycle restart restart_build restart_rollback handoff upgrade pre_pr history ticket usage capacity voice"
 for __aiur_engine_module in $AIUR_ENGINE_MODULES; do
   [ -f "$engine_dir/engine/$__aiur_engine_module.sh" ] ||
     die "missing engine module: $engine_dir/engine/$__aiur_engine_module.sh"
@@ -79,6 +77,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur --gateway <name|label|id|all|local> <command>  like --instance, matching a registry name, label or gateway id
        aiur run [--bg] [--container] [--no-dashboard] [--executor] [--debug]  explicit launch form
        aiur init [--force]   scaffold .aiur/config (interactive setup wizard)
+       aiur skills install  link skills for Claude and Codex
        aiur token create <name> [--scope read|write] | list | revoke <name>  manage machine credentials
        aiur usage [<provider>] [--json]  show usage (or use 'usage codex --refresh')
        aiur capacity report --since <date> [--json]  capacity policy metrics since a date
@@ -86,6 +85,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur accounts [<harness>] [--json]  list registered accounts
        aiur logout <harness> <name> [--purge]  remove a backend account
        aiur --bg [--no-dashboard] [--executor] [--debug]   start detached; dashboard on unless suppressed
+       aiur ci-report FILE   submit local CI retry or flake repair evidence
        aiur stop             stop the running session
        aiur restart [--keep-agents] [--no-build] [run flags]  prepare the build, stop, start again (detached)
        aiur status [--handoff [--json]]  show agent status or last handoff
@@ -110,6 +110,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur ticket owner <id> [--json]  show owner, epoch, actor, age and liveness
        aiur ownership migrate --map <prefix>=<gateway> [--map ...] [--apply] [--json]  claim tickets from state labels
        aiur ticket assign <id> --to <gateway> --reason <text> [--force] [--as <id>] [--json]  transfer ownership
+       aiur blocker confirm|dismiss <ticket> <blocker>  hold a ticket on a worker-declared blocker, or keep it advisory
        aiur lane set <lane> <ids...> [--as <who>] [--source cli|backfill-agent] [--json]
        aiur lane clear <ids...> [--as <who>] [--json]
        aiur lane confirm <ids...> [--lane <key>] [--as <who>] [--json]
@@ -135,6 +136,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur voice transcripts [<conversation_id>] [--target <ticket>|executor] [--limit N] [--json]
        aiur analytics [--range run|full] [--since <ISO-8601>] [--until <ISO-8601>] [--build-order <id>] [--json]
        aiur github-cost [--budget graphql|core|all] [--format auto|table|records] [--json]  deprecated; rank GitHub API spend by call site
+       aiur workflows list | start <type> <ticket-id> | show <ticket-id>
        aiur experiments list [--status <status>] [--kind before_after|ab] [--json]
        aiur experiments abandon <id> --reason <text> --confirm [--json]
        aiur experiments show <id> [--json] | freeze <id> [--window before|after|observation] [--reason <text>] [--json]
@@ -211,7 +213,6 @@ dispatch_run() {
       args+=("$arg")
     fi
   done
-
   # bash 3.2 (macOS default) errors on "${args[@]}" when args is empty under
   # `set -u` — happens for a bare `--bg` run. Guard the expansion.
   run_session "$mode" "${args[@]+"${args[@]}"}"
@@ -221,7 +222,6 @@ aiur_engine_main() {
   # cleared first) or name a request id; see engine/remote_request_id.sh.
   aiur_parse_remote_flags "$@" || return $?
   aiur_project_args "$@" || return $? && set -- "${AIUR_ARGS[@]+"${AIUR_ARGS[@]}"}"
-
   local cmd="${1:-}"
   # Names the running subcommand in control-RPC diagnostics so a failure says
   # which command failed instead of a generic "control rpc" (#1684).
@@ -249,9 +249,8 @@ aiur_engine_main() {
       echo "aiur: --only is valid only with --todo" >&2
       exit 64
       ;;
-    init)
-      run_init "$@"
-      ;;
+    init) run_init "$@" ;;
+    skills) shift; "${AIUR_JS_RUNTIME:-node}" "$engine_dir/install-skills.cjs" "$@" ;;
     login)
       run_account_login "$@"
       ;;
@@ -274,9 +273,8 @@ aiur_engine_main() {
     __pr-merge-record)
       run_control_rpc "Aiur.PrMerge.Record.publish(\"$(encode_control_value "${2:-}")\" |> Base.decode64!())"
       ;;
-    findings)
-      run_findings "$@"
-      ;;
+    ci-report) shift; run_ci_report "$@" ;;
+    findings) run_findings "$@" ;;
     ask) run_ask "$@" ;;
     asks) run_asks "$@" ;;
     # @cli-reference aiur --categories a,b | Limits a new client token to the named control-call categories. | aiur token create hub --categories read,message
@@ -355,6 +353,7 @@ aiur_engine_main() {
       cmd_queue "$@"
       ;;
     ticket) shift; cmd_ticket "$@" ;;
+    blocker) shift; cmd_blocker "$@" ;;
     ownership) shift; cmd_ownership "$@" ;;
     lane) shift; cmd_lane "$@" ;;
     epic) shift; cmd_epic "$@" ;;
@@ -369,6 +368,7 @@ aiur_engine_main() {
     analytics) shift; cmd_analytics "$@" ;;
     retention) shift; cmd_retention "$@" ;;
     github-cost) shift; usage_alias github-cost "$@" ;;
+    workflows) shift; cmd_workflows "$@" ;;
     experiments) shift; cmd_experiments "$@" ;;
     capabilities) shift; cmd_capabilities "$@" ;;
     ticket-usage) shift; usage_alias ticket-usage "$@" ;;

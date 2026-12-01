@@ -3,7 +3,7 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
   Owns orchestrator WorkspaceCleanup behavior.
 
   The functions run inside the orchestrator GenServer process, except the
-  save and delete of a closed ticket's workspace. That work can take as long
+  save and retention of a closed ticket's workspace. That work can take as long
   as the uncommitted-work save it includes (#2743), so
   `start_terminal_workspace_cleanups/1` runs it in one task under
   `Aiur.TaskSupervisor`, one workspace after the other, and sends
@@ -30,6 +30,7 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
   require Logger
 
   alias Aiur.Alerts.ClosedTicket
+  alias Aiur.CodeHost
   alias Aiur.{Commands, Config, Issue, SessionHandle, TestTicketScope, Tracker, Workspace}
   alias Aiur.Listener.ModeStore
   alias Aiur.Orchestrator.{ClosedTicketTranscriptArchive, DispatchPolicy, DockerCleanup, Lifecycle, RetryEngine, State, TrackerHealth, TrackerTasks}
@@ -58,7 +59,7 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
   end
 
   @doc """
-  Saves and deletes the workspaces of closed tickets off the calling process.
+  Saves and moves closed workspaces to trash off the calling process.
   Each entry names the ticket (for alerts), the workspace identifier (the
   workspace leaf) and the worker host. Closing a ticket also expires the
   restore notices of its workspace.
@@ -198,7 +199,10 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
         Logger.warning("Kept closed ticket's workspace: a new run claimed it during the cleanup; the save and its notices are kept ticket=#{ticket} workspace=#{workspace_identifier}")
         skipped
 
-      _removed ->
+      {:error, reason} ->
+        {:error, reason}
+
+      :ok ->
         WipPreservation.expire_notices(Layout.safe_identifier(workspace_identifier))
     end
   end
@@ -233,11 +237,34 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
 
   defp lease_generation(_ticket), do: nil
 
-  defp new_run_lease_guard(ticket, known_generation) do
-    case Ownership.current(ticket) do
-      :none -> :ok
-      {:ok, %{generation: ^known_generation}} -> :ok
+  @doc false
+  def new_run_lease_guard(ticket, known_generation), do: new_run_lease_guard(ticket, known_generation, [])
+
+  @doc false
+  def new_run_lease_guard(ticket, known_generation, opts) do
+    case Keyword.get(opts, :ownership_result, Ownership.current(ticket)) do
+      :none -> no_open_pull_request(ticket, opts)
+      {:ok, %{generation: ^known_generation}} -> no_open_pull_request(ticket, opts)
       {:ok, _new_lease} -> {:skipped, :live_lease}
+    end
+  end
+
+  defp no_open_pull_request(ticket, opts) do
+    fetch = Keyword.get(opts, :open_pr_fetcher, &CodeHost.fetch_open_pull_requests_for_branch/1)
+    available? = Keyword.get(opts, :code_host_available?, CodeHost.available?())
+
+    tracker_kind = Keyword.get(opts, :tracker_kind, Config.settings!().tracker.kind)
+
+    case {tracker_kind, available?} do
+      {"github", true} ->
+        case fetch.(ticket) do
+          {:ok, []} -> :ok
+          {:ok, _pull_requests} -> {:skipped, :open_pull_request}
+          {:error, reason} -> {:skipped, {:pull_request_state_unavailable, reason}}
+        end
+
+      _ ->
+        :ok
     end
   end
 

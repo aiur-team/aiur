@@ -1,3 +1,8 @@
+# Optional native workflow optimizer. Enable to receive recommendations in Aiur Commands.
+# optimizer:
+#   enabled: false
+#   cadence: weekly
+
 # Optional agent_triggers list starts worker conversations from a UTC schedule or an event.
 # See https://aiur.team/concepts/conversations#scheduled-and-event-driven-agent-conversations
 
@@ -147,17 +152,17 @@ polling:
 #   enabled: true
 #   mode: dry_run                 # change to apply to quarantine eligible data
 #   interval_hours: 24            # 0 disables scheduled runs
-#   closed_workspace_days: 30
-#   trash_days: 14
 #   log_days: 90
 #   prewarm_days: 14
-#   newest_workspaces_per_repo: 5
 #   low_disk_percent: 0           # 0 disables the disk-pressure trigger
-#   quarantine_dir: ~/.aiur/trash
 #   hook: ./.aiur/retention        # optional project-specific extension
 
 workspace:
   root: ~/code/aiur-workspaces
+  # retention_days: 7                      # maximum age of closed workspaces in trash
+  # retention_bytes: 107374182400          # size cap per repository and host (100 GiB)
+  # output_warning_bytes: 104857600        # report paths of at least this size (100 MiB)
+  # persistent_paths: {assets-local: /srv/aiur-assets}   # existing absolute host directory
 hooks:
   after_create: |
     # Aiur runs this in an empty atomic staging directory.
@@ -167,6 +172,8 @@ hooks:
 agent:
   # ci_recovery_enabled: true             # false disables automatic CI reruns
   # ci_recovery_max_per_poll: 5
+  # ci_recovery_max_per_head: 2           # automatic retry rounds on the same PR head
+  # flake_repair_passes: 3                # consecutive test passes on the repair head
   # ci_recovery_max_per_hour: 20
   # non_closing_merge_marker: needs-triage # label applied to an own-PR reference without closing keywords
   # relay: true                         # detached transport for local Codex / headless Claude
@@ -210,6 +217,7 @@ executor:
 #   max_active_sets: null              # unfinished started sets; held sets do not count
 #   spill_reserve_slots: 0             # leave slots free for the earliest unfinished set
 #   optimistic_slot_share: 0.5         # 0..1 of effective slots; 0 disables optimistic starts
+#   fast_lane_slot_share: 0.5          # 0..1 of effective slots; 0 disables expedite routing
 #   start_trigger: pr_opened           # default; pr_merged makes lists serial; issue_closed, pr_merged, pr_approved, pr_ci_green, pr_opened
 #   enabled: true
 #   reconcile_interval_seconds: 60      # 10..3600 seconds
@@ -260,6 +268,7 @@ netlify:
 #   native_capture: {codex: true, claude: true} # Claude requires aiur-claude >= 1.3.0
 #   require_suggested_responses: false # opt in after reviewing informational warnings
 #   embed_hosts: [] # hosts allowed to serve `embed` Command media; empty = off
+#   artifact_roots: [] # extra absolute directories for local Command artifacts and media
 #   escalation:
 #     enabled: true
 #     executor_ack_ms: 300000

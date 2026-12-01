@@ -1,0 +1,49 @@
+{
+  "id": "workflow-engine",
+  "name": "Workflow engine",
+  "layer": 3,
+  "kind": "in-app",
+  "paths": [
+    "src/lib/aiur/workflow_engine.ex",
+    "src/lib/aiur/workflow_engine/**",
+    "src/priv/workflow_engine/**"
+  ],
+  "facades": [
+    "Aiur.WorkflowEngine",
+    "Aiur.WorkflowEngine.CLI"
+  ],
+  "facade_pending": null,
+  "requires": [
+    "commands",
+    "config",
+    "event-bus",
+    "identity",
+    "kernel",
+    "orchestration",
+    "tracker",
+    "workspace"
+  ],
+  "optional": [],
+  "owns": {
+    "config": [],
+    "env": [],
+    "state": [
+      "file: <decision_state_dir>/workflow-instances/*.json"
+    ],
+    "capabilities": []
+  },
+  "prior": [],
+  "dependency_kind": "required",
+  "summary": "Runs workflow stage attempts, advances them using Command outcomes, and records flow timing.",
+  "status": "core",
+  "install": {
+    "type": "included"
+  },
+  "docs": [
+    "concepts/workflows.md"
+  ],
+  "config": [],
+  "env": [],
+  "capabilities": [],
+  "goal": "steer"
+}

@@ -39,6 +39,16 @@ defmodule Aiur.Retention.Runner do
   @doc false
   @spec run_configured(String.t(), keyword()) :: :ok | {:error, term()}
   def run_configured(mode, opts) do
+    settings = Keyword.get(opts, :settings, Config.settings!())
+
+    if mode in ["report", "apply"] and (mode == "report" or (settings.retention.enabled and settings.retention.mode == "apply")) do
+      start_run_task(mode, opts)
+    else
+      :ok
+    end
+  end
+
+  defp start_run_task(mode, opts) do
     task = fn ->
       Process.flag(:priority, :low)
 

@@ -21,6 +21,7 @@ defmodule Aiur.Events.UniversalSubscriptionsTest do
                {"system.trunk.branch.push", "base_branch:auto"},
                {"ticket.#{identifier}.ci.failed", "ci_status:auto"},
                {"ticket.#{identifier}.ci.passed", "ci_status:auto"},
+               {"ticket.#{identifier}.issue.body_edited", "own_description:auto"},
                {"ticket.#{identifier}.issue.commented", "own_comments:auto"},
                {"ticket.#{identifier}.operator.progress_request", "progress_checkin:auto"},
                {"ticket.#{identifier}.pr.review_comment", "own_comments:auto"}
