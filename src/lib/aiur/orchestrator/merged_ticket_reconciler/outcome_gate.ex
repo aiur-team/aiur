@@ -27,7 +27,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.OutcomeGate do
       target_for_issue(
         issue,
         opts,
-        callbacks.closed_without_state_label,
+        &ClosedRepair.needs_terminal_label_repair?/1,
         callbacks.merged_ticket_target
       )
     end
@@ -106,7 +106,10 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.OutcomeGate do
         update_closed_issue(state, issue, merge, opts, update, "human-review", failed_fun)
 
       {:ok, target} when is_binary(target) ->
-        case update.(issue.identifier, target, :none) do
+        stale_labels? = issue.state_labels not in [nil, []] and ClosedRepair.needs_terminal_label_repair?(issue)
+        expected = if stale_labels?, do: issue.state, else: :none
+
+        case update.(issue.identifier, target, expected) do
           :ok when target == "done" ->
             reconciled_fun.(issue, merge, 0, 0, opts)
             record_fun.(state, issue, merge)

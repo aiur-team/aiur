@@ -81,21 +81,22 @@ defmodule Aiur.Fs do
   defp maybe_chmod(_path, nil), do: :ok
   defp maybe_chmod(path, mode) when is_integer(mode), do: File.chmod(path, mode)
 
-  @doc """
-  Forces a durable directory entry after a first-ever file/directory
-  creation. `atomic_write/3` and `Aiur.Journal.append/2` fsync their
-  own file descriptor, but that never syncs the *parent* directory's
-  inode — so the very first file created under a fresh directory can
-  still lose its directory entry on a crash before any other write
-  happens to sync that directory.
+  @doc "Syncs a directory entry after an atomic rename or file creation."
+  @spec sync_directory(Path.t()) :: :ok | {:error, term()}
+  def sync_directory(path) when is_binary(path) do
+    with {:ok, fd} <- :file.open(path, [:read, :raw, :directory]) do
+      try do
+        :file.sync(fd)
+      after
+        _ = :file.close(fd)
+      end
+    end
+  end
 
-  The BEAM cannot open a directory as a file descriptor — `:file.open/2`
-  returns `:eisdir` for every mode on every OTP release tested — so
-  there is no direct way to fsync one directory's inode the way C code
-  does. Shells out to the POSIX `sync(1)` command instead, which flushes
-  all pending writes system-wide. This is a global barrier, not scoped
-  to one directory, so call it only once right after a first-ever
-  creation — never on a hot append path.
+  @doc """
+  Runs a system-wide filesystem barrier. This is a global operation, so call it
+  only after first-ever creation of a durable state path. Use
+  `sync_directory/1` when the directories that changed are known.
   """
   @spec sync_filesystem() :: :ok | {:error, term()}
   def sync_filesystem do

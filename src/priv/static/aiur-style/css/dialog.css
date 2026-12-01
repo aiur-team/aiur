@@ -1,0 +1,12 @@
+/* Native <dialog class="aiur-dialog">; showModal() supplies focus trapping, Escape and the backdrop. */
+@layer aiur.components {
+  .aiur-dialog {
+    width: min(32rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 0; overflow: auto;
+    border: 1px solid var(--aiur-color-line-strong); border-radius: var(--aiur-radius-xl); background: var(--aiur-color-surface); color: var(--aiur-color-fg); box-shadow: var(--aiur-shadow-lg);
+  }
+  .aiur-dialog::backdrop { background: color-mix(in srgb, black 55%, transparent); }
+  .aiur-dialog__header { display: flex; align-items: center; gap: var(--aiur-space-2); padding: var(--aiur-space-4) var(--aiur-space-4) 0; }
+  .aiur-dialog__title { flex: 1 1 auto; margin: 0; font: 600 1.05rem/1.3 var(--aiur-font-body); }
+  .aiur-dialog__body { display: grid; gap: var(--aiur-space-3); padding: var(--aiur-space-4); }
+  .aiur-dialog__footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--aiur-space-2); padding: 0 var(--aiur-space-4) var(--aiur-space-4); }
+}
