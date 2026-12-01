@@ -23,7 +23,6 @@ defmodule Aiur.AgentGitHubGuard.OwnershipFenceTest do
   defp serve(_context, current) do
     {:ok, fence} = Fence.start_link(name: nil, read_fun: fn _, _, _ -> {:ok, %{record: current, oid: "x", repository_id: "r"}} end)
     :ok = Fence.register(%{identifier: "1670"}, @mine, fence)
-    # A unix socket path must fit in ~100 bytes, which the long test tmp_dir does not.
     # AgentBudgetSocket chmods the socket's parent to 0700, so the socket gets its own directory.
     dir = Path.join(System.tmp_dir!(), "fence-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
@@ -33,7 +32,15 @@ defmodule Aiur.AgentGitHubGuard.OwnershipFenceTest do
     {:ok, _} =
       AgentBudgetSocket.start_link(name: nil, socket_path: path, command_fun: &FenceCommand.execute(&1, server: fence))
 
-    [{"AIUR_OWNERSHIP_FENCE_SOCKET", path}]
+    # With a long TMPDIR, the server links to its short listen path. The shell
+    # client needs that path directly to fit it in a Unix socket address.
+    socket_path =
+      case File.read_link(path) do
+        {:ok, target} -> target
+        {:error, :einval} -> path
+      end
+
+    [{"AIUR_OWNERSHIP_FENCE_SOCKET", socket_path}]
   end
 
   # A real repo with a local bare remote, so a push that gets through can never reach GitHub.

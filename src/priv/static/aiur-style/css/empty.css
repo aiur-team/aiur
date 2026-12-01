@@ -1,0 +1,5 @@
+@layer aiur.components {
+  .aiur-empty { display: grid; justify-items: center; gap: var(--aiur-space-2); padding: var(--aiur-space-6) var(--aiur-space-4); border: 1px dashed var(--aiur-color-line-strong); border-radius: var(--aiur-radius-lg); color: var(--aiur-color-muted); text-align: center; }
+  .aiur-empty__title { margin: 0; color: var(--aiur-color-fg); font-weight: 600; }
+  .aiur-empty__body { max-width: 32rem; margin: 0; font-size: .88rem; }
+}
