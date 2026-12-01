@@ -26,6 +26,7 @@ defmodule Aiur.Commands.CorrectiveTicketTest do
       find: fn marker, _opts -> {:ok, Agent.get(storage, &Enum.find(&1.tickets, fn ticket -> String.contains?(ticket["body"], marker) end))} end,
       create: fn attrs, opts ->
         assert opts[:caller] == "command_override_create"
+        assert opts[:reason] =~ "Separate corrective work for Command action"
 
         Agent.get_and_update(storage, fn state ->
           number = 70 + state.creates

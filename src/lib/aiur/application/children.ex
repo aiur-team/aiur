@@ -4,7 +4,7 @@ defmodule Aiur.Application.Children do
   """
 
   alias Aiur.Application.ExportChildren
-  alias Aiur.Application.ProjectChildren
+  alias Aiur.Application.{ProjectChildren, WorkflowRequest}
   alias Aiur.BuildOrder.Component, as: BuildOrders
   alias Aiur.Config, as: AiurConfig
   alias Aiur.Executor.Roster
@@ -365,7 +365,7 @@ defmodule Aiur.Application.Children do
         ) ++
         [Aiur.Orchestrator.UnresponsiveWatchdog] ++
         List.wrap(if(recording?, do: Aiur.Executor.WakeHealth)) ++
-        List.wrap(ProjectChildren.agent_triggers_child()) ++ [Aiur.WorkflowEngine]
+        List.wrap(ProjectChildren.agent_triggers_child()) ++ [{Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2}, Aiur.Gateway.PlacementCache]
     )
     |> with_projects(projects, recording?)
   end
@@ -423,6 +423,7 @@ defmodule Aiur.Application.Children do
       if(dashboard?,
         do: [
           Aiur.RunTelemetry.RetainedCache,
+          Aiur.MainLineBuild.Cache,
           {AiurWeb.OperatorControlCenter.Analytics.Prewarmer, prewarm_on_start: Application.get_env(:aiur, :analytics_prewarm?, true)}
         ]
       )

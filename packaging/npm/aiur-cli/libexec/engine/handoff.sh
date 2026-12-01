@@ -18,7 +18,12 @@ prepare_restart_handoff() {
     aiur_restart_phase="preflight_failed"
     aiur_restart_reason="handoff_preflight_rpc_failed"
     aiur_write_restart_diagnostic
-    die "restart --keep-agents aborted before stop: handoff preflight failed${output:+$'\n'$output}"
+    if [ "${1:-}" = defer_diagnostic ]; then
+      aiur_restart_preflight_output="$output"
+    elif [ -n "$output" ]; then
+      printf '%s\n' "$output" >&2
+    fi
+    return 1
   }
   printf '%s\n' "$output" | sed '/^__AIUR_HANDOFF__:/d; /^__AIUR_CONTROL_EXIT__:/d' >&2
   AIUR_RESTART_HANDOFF_ID="$(printf '%s\n' "$output" | sed -n 's/^__AIUR_HANDOFF__://p')"
@@ -26,7 +31,8 @@ prepare_restart_handoff() {
     aiur_restart_phase="preflight_failed"
     aiur_restart_reason="handoff_preflight_missing_id"
     aiur_write_restart_diagnostic
-    die "handoff preflight returned no valid handoff id; nothing stopped"
+    echo "aiur: handoff preflight returned no valid handoff id" >&2
+    return 1
   fi
 }
 
@@ -58,7 +64,10 @@ aiur_restart_start_with_retry() {
     # A subshell resets the parent's signal handlers, so hold signals here too:
     # a signal that kills this boot would make the retry below reap a healthy
     # successor.
-    if ( trap : INT TERM HUP; dispatch_run --bg "${run_args[@]+"${run_args[@]}"}" ); then return 0; else status=$?; fi
+    if [ -n "${aiur_keeper_proof:-}" ]; then
+      rm -f -- "$aiur_keeper_proof" || return 1
+    fi
+    if ( trap : INT TERM HUP; export AIUR_RELEASE_KEEPER_PROOF="${aiur_keeper_proof:-}"; dispatch_run --bg "${run_args[@]+"${run_args[@]}"}" ); then return 0; else status=$?; fi
     # The attempt's launch lock is owned by this pid (a subshell's $$ is ours),
     # so a lock a dead attempt left behind would block every retry.
     [ -z "${AIUR_BG_STATE_DIR:-}" ] || release_aiur_launch_lock "$(aiur_launch_lock_path)"

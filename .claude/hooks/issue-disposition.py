@@ -306,6 +306,7 @@ def gh_policy_error(segment: list[str]) -> str | None:
         guard.flush()
         result = subprocess.run(
             ["sh", guard.name, "--validate-issue-command", *arguments[1:]],
+            env={**os.environ, "AIUR_EXECUTOR_INTAKE_ONLY": "1"},
             check=False,
             capture_output=True,
             text=True,
@@ -359,7 +360,7 @@ def main() -> int:
     if any(direct_client_create(segment) for segment in segments):
         return deny(
             "aiur: refusing direct GitHub issue API creation (#1793); "
-            "use `gh issue create --label ...` so the dispatch disposition is explicit and enforceable."
+            "use aiur ticket find before creating or updating a ticket."
         )
 
     return 0

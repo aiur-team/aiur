@@ -12,10 +12,14 @@ stamped commit is an ancestor of the stamped repository's tracked integration
 branch (`origin/main` in this repository). Otherwise it reports
 `build: <sha> NOT ON MAIN (<n> commits ahead)`.
 
-If the stamp, repository, or tracked main cannot be read, it reports
-`build: <sha> (unknown)`, or `build: unknown (unknown)` without a stamped SHA.
-`aiur status --json` includes the same finding in `build` as `{status, commit,
-commits_ahead, branch}`. `status` is `on_main`, `not_on_main`, or `unknown`.
+Status also shows the stamped build age,
+the number of commits behind the local tracking ref, and the PR number when
+the ref tip's commit subject records it. These fields use local Git objects.
+Unavailable age and divergence are shown as unknown.
+
+`aiur status --json`
+reports `status`, `commit`, `branch`, `commits_ahead`, `commits_behind`, `built_at`,
+`age_seconds` and `tip_pr` in `build`. Unknown values are `null`.
 
 A `workspace_retained` row means provider exit is unproven, or the recovery audit could not be written. It reports the retention age (or `since unknown` for leases saved before retention tracking) and raises one `workspace_lease_retained` attention per lease.
 
@@ -68,13 +72,15 @@ oldest reservation age, raising a system attention at 30 minutes.
 | `aiur pause` (with `projects:`) | Pauses the whole gateway: one `gateway-pause.json` beside the project state directories, applied to every project at once. A project's own pause is a separate flag, so `aiur resume` never clears it. An unreadable gateway file holds every project paused. | `aiur pause` |
 | `aiur pause 142 143` | Requests a safe-boundary pause for named tickets. | `aiur pause 142,143` |
 | `aiur pause --all` | Requests a pause for every active ticket. | `aiur pause --all` |
-| `aiur park 142` | Releases a paused ticket's fleet reservation and keeps it fenced until explicit `resume`. A pause that holds no slot, including any pause on an `agent:ci-wait` ticket, is refused with that reason. Use [`--project`](./cli-options#choosing-a-project) to select the project. | `aiur park 142` |
+| `aiur park 142` | Releases a paused ticket's fleet reservation. It keeps the fence until a poll has observed `agent:parked` and a later poll sees it removed; this prevents a stale poll during the label write from reactivating the agent. `aiur resume` clears the park marker directly. A pause that holds no slot, including any pause on an `agent:ci-wait` ticket, is refused with that reason. Use [`--project`](./cli-options#choosing-a-project) to select the project. | `aiur park 142` |
+| `aiur park --clear 142` | Removes the park marker and resumes the named ticket through the normal eligibility checks. Use this when a label edit and Aiur's cached state disagree. Use [`--project`](./cli-options#choosing-a-project) to select the project. | `aiur park --clear 142` |
+| `aiur blocker confirm\|dismiss <ticket> <blocker>` | A blocker a worker declares with `aiur_declare_blocker` is advisory: it never pauses the worker or holds re-dispatch, and Aiur raises a needs-attention alert naming the link. `confirm` makes it hold like a planned link and pauses a running worker until the blocker merges; `dismiss` keeps it advisory and silences the alert. Planned links always hold. | `aiur blocker confirm 741 739` |
 | `aiur take 142` | Adds `agent:executor:<owner>` to keep an Executor-owned ticket out of fleet dispatch without reserving an agent slot. The owner is resolved in the invoking shell from `AIUR_EXECUTOR_OWNER`, then the current OS user. Taking a ticket stops a running fleet worker. `aiur status` shows the owner. A bare `agent:executor` marker is also treated as a hold with unknown owner. Remove the marker with `aiur release 142` or delete the label in GitHub. | `aiur take 142` |
 | `aiur release 142` | Removes the current Executor owner's marker so normal fleet dispatch can claim the ticket again. Remove another owner's `agent:executor:<owner>` label or a bare `agent:executor` marker directly in GitHub. | `aiur release 142` |
 | `aiur resume 142` | Resumes a paused ticket, including one whose pause is still pending, or starts an idle eligible ticket. It also reactivates a deactivated agent and starts a new worker for a completed one, as the dashboard and API do, and names the prior state (`was: deactivated`, `was: completed`). It reports `already running` only when a live worker is working the ticket, and `already running (sleeping ...)` for an idle agent whose stream closed. A queue-held idle ticket reports `build_queue_hold`; use `aiur queue release` first. It refuses by name an agent whose worker failed to start (the retry schedule owns that restart), an agent whose worker is gone, and an idle ticket held by an open blocking decision, which it names by id; answer the decision, then resume. During a global pause, per-ticket resume is refused until global resume. | `aiur resume 142` |
 | `aiur resume --all` | Resumes every individually paused ticket. | `aiur resume --all` |
 | `aiur redispatch <ids…> [--backend <backend>]` | Stops each live worker immediately and starts one replacement from the same ticket workspace and branch. Uncommitted files remain in place for the replacement; output held only in the old session is lost, so save important output into the workspace first. Omitting `--backend` uses current routing and account selection without changing ticket labels; specifying an exact configured backend name pins the replacement and stores `model:<backend>` on the ticket. | `aiur redispatch 142 --backend codex` |
-| `aiur rework 142 --reason <text>` | Moves a ticket back to `agent:rework` and leaves its PR as it is, so a ready PR stays ready. The reason is queued for the worker, and until the worker receives it a stale review handoff is put back to rework and CI cannot move the ticket to `agent:ci-wait`. It then resumes a paused worker or starts one. With no free slot the reason and label are still recorded and the command exits 0; the turn starts when a slot frees. Any other refused start exits 1 with the reason; the label and reason stay recorded. | `aiur rework 142 --reason "update the board test"` |
+| `aiur rework 142 --reason <text>` | Moves a ticket back to `agent:rework` and leaves its PR as it is, so a ready PR stays ready. Until the worker receives the queued reason, the agent state tool refuses review and CI handoffs, and CI cannot move the ticket to `agent:ci-wait`. The command resumes a paused worker or starts one. With no free slot the reason and label are still recorded and the command exits 0; the turn starts when a slot frees. Any other refused start exits 1 with the reason; the label and reason stay recorded. | `aiur rework 142 --reason "update the board test"` |
 | `aiur rework 142 --reason <text> --key KEY` | Runs the rework at most once for KEY (1–128 of `A-Z a-z 0-9 . _ : -`). The first call keeps a receipt with the reason's request id for 24 hours, across daemon restarts. A repeat with the same ticket and reason prints that receipt and queues nothing; other arguments under the same key exit 65; a key whose call is still running exits 75. A first call that failed runs again. | `aiur rework 142 --reason "round 2 needs work" --key recon-142-r2` |
 | `aiur reset-budget 142` | Clears a named ticket's dispatch-budget latch. It does not accept `--all`; `resume` cannot clear this latch. | `aiur reset-budget 142` |
 | `aiur listen-mode <ticket> [mode] [--actor human]` | Reads or sets a ticket's listener mode (`steer`, `sync`, `async`, `mute`). Async is pings only; mute is silent. Writes use compare-and-set; `--expected-version N` pins the version (otherwise the command reads it first). Conflicts print the current record and exit 3. `--actor human\|executor` records the caller (default human). `--json` includes requested/effective mode, reason, version, actor, `observed_at`, `age_ms`, and freshness. | `aiur listen-mode 142 async --expected-version 0 --json` |
@@ -183,6 +189,10 @@ A request id sent to another ticket returns 404. Receipts of messages to a runni
 | Interrupted (`SIGINT`, `SIGTERM`, `SIGHUP`, for example a caller's `timeout`) | Before the stop: aborts with nothing changed. After the stop: finishes the start, then exits 128 + the signal number. |
 | Daemon still answers after stop | Aborts before installing the staged release. |
 | Startup boot fails | Cleans up and retries once; exits nonzero if the retry also fails. |
+
+A development restart checks for free space equal to three installed releases before staging. If another build holds the lock, restart reports its PID and the lock age.
+
+For a GitHub checkout, a failed rebuild queues a repair issue at priority 1 and complexity 2. The issue includes the last 50 build-log lines with recognized environment credentials redacted. Each GitHub CLI call has a 30-second deadline.
 
 After-stop failures report that the daemon was not restarted. If the daemon stops after preparing the handoff and startup has yet to begin, providers remain available until the configured relay orphan timeout (default 30 minutes). Without `--keep-agents`, restart reaps agents as `stop` does; with it, agent sockets, relays and the pidfile survive.
 
@@ -404,13 +414,13 @@ Clear persists unmark intents before paced writes; crashes resume on restart. A 
 
 ## Ticket ownership
 
-`aiur ticket owner <n> [--json]` reads the ownership record uncached and prints the owner, `epoch`, actor, reason, the record's age and the owner's liveness: `online`, `offline` or `unknown`, with its source (`self`, `heartbeat`, `hello`). It needs only the `read` grant.
+`aiur ticket owner <n> [--json]` reads the ownership record uncached and prints the owner, `epoch`, actor, reason, placement or transfer note when present, the record's age and the owner's liveness: `online`, `offline` or `unknown`, with its source (`self`, `heartbeat`, `hello`). It needs only the `read` grant.
 
 A failed read prints `ownership unknown` with no owner fields and exits 75; it never shows as unowned. `--json` is schema `aiur.ticket-owner/v1`.
 
 `aiur ticket assign <n> --to <gateway> --reason <text> [--force] [--as <id>] [--json]` transfers an owned ticket with compare-and-set (`epoch + 1`), then disables auto-merge on the old owner's open PR. It needs the `tickets` grant.
 
-`--to` names the target; `--gateway` still selects where the command runs. Today `--to` accepts only the gateway the command runs on (label or id), so run it where the ticket is going. A peer name needs the gateway registry and exits 64.
+`--to` names the target; `--gateway` still selects where the command runs. Use a local gateway label or ID, or an enrolled peer with a known daemon key. A fresh peer project list that omits the repository refuses the transfer. An unavailable or stale project list can produce a warning when the daemon key is known.
 
 The owner's liveness decides:
 
@@ -456,3 +466,11 @@ A merge-queue rule reports `ENQUEUED`, never a direct merge; rerun after GitHub 
 `aiur ownership migrate` claims an open ticket only when its *state* labels (`agent:todo`, `nuc:in-progress`) name exactly one mapped prefix; parked and queued labels never count. State labels from two mapped prefixes are `ambiguous`, and a ticket owned by another gateway is a `conflict`. Neither is changed.
 
 Without `--apply` it prints the plan and `writes: 0`. With it, each claim is a budget-paced write and the report prints `writes: <n>`; a re-run writes nothing. Labels are untouched. `<gateway>` must be the gateway running the command; a peer exits 64.
+
+## Submit local CI evidence
+
+See [the local runner contract](/apis/ci-failure-evidence#local-runners) for the fields and retry behavior.
+
+| Syntax | Behavior | Runnable example |
+| --- | --- | --- |
+| `aiur ci-report FILE` | Accepts exact-head retry and repair evidence from a trusted runner. | `aiur ci-report ci-result.json` |

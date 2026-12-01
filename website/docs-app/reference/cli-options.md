@@ -84,7 +84,7 @@ The client refuses commands that need local files, processes, or terminal stream
 - Local lifecycle and maintenance: bare `aiur`, `run`, `--bg`, `stop`, `restart`, `aiurdev build`, `cleanup-stale`, `doctor`, `upgrade`, and `pre-pr`.
 - Streaming, setup, and client-only commands: `listen`, `executor-listen`, `init`, `login`, `logout`, `pr`, `findings`, `ask`, `asks`, `answer`, `history export`, help, and `--version`.
 
-`redispatch`, `rework`, `ticket estimate`, `ticket owner`, `ticket assign`, `operator-relay-answer`, and `history label-writes` work with `--instance`.
+`redispatch`, `rework`, `ticket estimate`, `ticket owner`, `ticket assign`, `ticket find`, `ticket create`, `ticket update`, `operator-relay-answer`, and `history label-writes` work with `--instance`.
 
 Remote `executor-wait`, `executor-claim`, `executor-release`, and `executor-fast-forward` require `--as <id>`.
 
@@ -148,6 +148,7 @@ A contract version 1 daemon ignores `request_id`. Audit lines carry `request_id`
 | --- | --- |
 | `queue`, `lane`, `epic`, `feature`, `units`, `build-orders`, `analytics`, `set` (not `set --list` or `set max-agents`) | Yes |
 | `take`, `release`, `park`, `redispatch`, `--todo`, `ticket owner`, `ticket assign` | Yes |
+| `ticket find`, `ticket create`, `ticket update` | Yes |
 | `pause`, `resume` | Yes for ticket IDs or the whole project. Use `pause --project o/b` for the whole project. |
 | `message`, `message --status` | Yes. Put `--project` before the ticket ID or `--status`. |
 | `config explain` | Yes, after the config key. Reads the named project's config even when its tree is stopped. |

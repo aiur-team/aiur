@@ -1,0 +1,9 @@
+{
+  "from": "orchestration",
+  "to_module": "Aiur.GitHub.IssueCreation",
+  "kind": "reference",
+  "reason": "#8314: route GitHub-only flake filing through the same issue creation entry point as other daemon filers",
+  "only_paths": [
+    "src/lib/aiur/landing_watch/flake_recorder.ex"
+  ]
+}

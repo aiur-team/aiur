@@ -35,15 +35,15 @@ restart_first_error_line() {
 }
 
 record_restart_rollback_alert() {
-  local message="$1" ledger_path="${2:-}" timestamp
+  local message="$1" ledger_path="${2:-}" failure_phase="${3:-startup}" timestamp
   if [ -z "$ledger_path" ] && [ -n "${AIUR_ALERT_LEDGER_PATH_FILE:-}" ] && [ -r "$AIUR_ALERT_LEDGER_PATH_FILE" ]; then
     IFS= read -r ledger_path <"$AIUR_ALERT_LEDGER_PATH_FILE" || true
   fi
   [ -n "$ledger_path" ] || return 1
   timestamp="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || printf unknown)"
   mkdir -p "$(dirname "$ledger_path")" 2>/dev/null || return 1
-  printf '{"event":"alert","agent":"system","timestamp":"%s","name":"system.restart.rollback","topic":"system.restart.rollback","message":"%s","reason":"The refreshed release failed during startup; the previous release was restored","severity":"critical","needs_attention":true}\n' \
-    "$timestamp" "$(json_escape_alert_field "$message")" >>"$ledger_path" 2>/dev/null
+  printf '{"event":"alert","agent":"system","timestamp":"%s","name":"system.restart.rollback","topic":"system.restart.rollback","message":"%s","reason":"The refreshed release failed during %s; the previous release was restored","severity":"critical","needs_attention":true}\n' \
+    "$timestamp" "$(json_escape_alert_field "$message")" "$failure_phase" >>"$ledger_path" 2>/dev/null
 }
 
 restore_restart_release_snapshot() {
@@ -84,7 +84,14 @@ rollback_restart_release() {
   local rollback_status=0
   aiur_restart_start_with_retry || rollback_status=$?
   if [ "$rollback_status" -ne 0 ]; then
-    restore_failed_restart_release "$release_dir" || echo "aiur: could not restore the failed release directory after rollback failure" >&2
+    if [ "${aiur_keeper_swap_open:-0}" -eq 1 ]; then
+      # Keep the restored code and snapshot recoverable if its first boot fails.
+      if [ -n "$aiur_restart_failed_release_backup" ] && mv "$release_dir" "$snapshot_dir"; then
+        mv "$aiur_restart_failed_release_backup" "$release_dir" || true
+      fi
+    else
+      restore_failed_restart_release "$release_dir" || echo "aiur: could not restore the failed release directory after rollback failure" >&2
+    fi
     AIUR_RELEASE_DIR="$release_dir"
     export AIUR_RELEASE_DIR
     return "$rollback_status"
@@ -96,9 +103,12 @@ rollback_restart_release() {
 }
 
 restart_after_start_attempt() {
-  local status="$1" capture="$2" previous_sha="$3" snapshot_dir="$4" keep_agents="$5" first_error
+  local status="$1" capture="$2" previous_sha="$3" snapshot_dir="$4" keep_agents="$5" failure_phase="${6:-startup}" first_error
   if [ "$status" -eq 0 ]; then
     aiur_restart_daemon_state="running"
+    if [ "${aiur_keeper_swap_open:-0}" -eq 1 ]; then
+      keeper_end_swap || return 78
+    fi
     [ "$keep_agents" -eq 0 ] || report_restart_handoff
     aiur_restart_cleanup_artifacts
     trap - EXIT
@@ -109,18 +119,21 @@ restart_after_start_attempt() {
   first_error="$(restart_first_error_line "$capture")"
   AIUR_RESTART_HANDOFF_ID="${aiur_restart_handoff_id:-${AIUR_RESTART_HANDOFF_ID:-}}"
   export AIUR_RESTART_HANDOFF_ID
-  echo "aiur: new release failed during startup; attempting rollback to $previous_sha" >&2
+  echo "aiur: new release failed during $failure_phase; attempting rollback to $previous_sha" >&2
   if ! rollback_restart_release "$previous_sha" "$first_error" "$snapshot_dir"; then
     echo "aiur: rollback to $previous_sha failed; the daemon remains stopped" >&2
     return "$status"
   fi
   AIUR_RESTART_HANDOFF_ID="${aiur_restart_handoff_id:-${AIUR_RESTART_HANDOFF_ID:-}}"
   aiur_restart_daemon_state="running"
+  if [ "${aiur_keeper_swap_open:-0}" -eq 1 ]; then
+    keeper_end_swap "$aiur_keeper_sha" || return 78
+  fi
   local failed_ledger_path=""
   if [ -r "$aiur_restart_alert_path_capture_file" ]; then
     IFS= read -r failed_ledger_path <"$aiur_restart_alert_path_capture_file" || true
   fi
-  if ! record_restart_rollback_alert "rolled back to $previous_sha: new release failed with $first_error" "$failed_ledger_path"; then
+  if ! record_restart_rollback_alert "rolled back to $previous_sha: new release failed with $first_error" "$failed_ledger_path" "$failure_phase"; then
     echo "aiur: critical rollback alert could not be recorded because the alert ledger path is unavailable or unwritable" >&2
   fi
   [ "$keep_agents" -eq 0 ] || report_restart_handoff

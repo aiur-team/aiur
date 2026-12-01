@@ -17,6 +17,11 @@ Aiur therefore records each comment it has processed by its identity, and both p
 | A comment is edited | The agent wakes again. The record stores the comment's `updated_at`, so an edit is a new state of that comment rather than a repeat of it. |
 | No webhook installed | Nothing is ever recorded by a delivery, so nothing is ever suppressed. Polling behaves exactly as it did before. |
 
+When a worker updates a match through ticket intake, the configured daemon
+login's marked comment delivers a link to the receiving worker. The webhook
+and comment sweep share deduplication for that notice. The follow-up text
+stays in the linked GitHub comment.
+
 Inline review comments on a pull request coalesce per **review thread**, not per comment. A review thread is one finding plus its replies, so a reviewer adding several comments to one thread wakes the agent once.
 
 The webhook resolves a delivered comment's thread from the comment's own node id, so both pipes key inline feedback the same way. A follow-up comment on an already-woken thread within the one-hour replay window does not wake a second time; it wakes once the thread is re-read after the window passes.
@@ -35,6 +40,10 @@ New input on a ticket waiting for CI or human review can move the ticket to rewo
 Existing comment reactivation and review routing still run. Transient wake failures retry and raise an attention when they reach the retry limit.
 
 In single-account mode, the GitHub guard records a short-lived receipt for an agent’s explicit `gh issue edit` body write. Aiur compares the receipt with the webhook’s ticket, body digest, and update timestamp before suppressing the echo. Subsequent edits remain eligible even if they retain a legacy authorship marker in the description.
+
+Ticket intake records the same receipt for its description update. The
+receiving worker gets the linked comment notice, and the description write
+does not trigger a second wake.
 
 ## One record for one resource
 

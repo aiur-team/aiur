@@ -21,7 +21,8 @@ defmodule Aiur.AgentTools.CatalogTest do
                "aiur_set_epic",
                "aiur_feature",
                "aiur_read_messages",
-               "aiur_history_export"
+               "aiur_history_export",
+               "aiur_ticket_follow_up"
              ]
 
       for spec <- Catalog.specs() do
