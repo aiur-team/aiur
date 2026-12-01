@@ -78,6 +78,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur --gateway <name|label|id|all|local> <command>  like --instance, matching a registry name, label or gateway id
        aiur run [--bg] [--container] [--no-dashboard] [--executor] [--debug]  explicit launch form
        aiur init [--force]   scaffold .aiur/config (interactive setup wizard)
+       aiur skills install  link skills for Claude and Codex
        aiur token create <name> [--scope read|write] | list | revoke <name>  manage machine credentials
        aiur usage [<provider>] [--json]  show usage (or use 'usage codex --refresh')
        aiur capacity report --since <date> [--json]  capacity policy metrics since a date
@@ -249,9 +250,8 @@ aiur_engine_main() {
       echo "aiur: --only is valid only with --todo" >&2
       exit 64
       ;;
-    init)
-      run_init "$@"
-      ;;
+    init) run_init "$@" ;;
+    skills) shift; "${AIUR_JS_RUNTIME:-node}" "$engine_dir/install-skills.cjs" "$@" ;;
     login)
       run_account_login "$@"
       ;;

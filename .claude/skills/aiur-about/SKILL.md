@@ -70,7 +70,7 @@ status, installation and documentation for these components.
 
 The CLI also groups subcommands under `blocker`, `capacity`, `command`, `commands`, `config`,
 `epic`, `experiments`, `feature`, `gateway`, `history`, `lane`, `ownership`,
-`pr`, `queue`, `set`, `ticket`, `token`, `voice`, and `workflows`.
+`pr`, `queue`, `set`, `skills`, `ticket`, `token`, `voice`, and `workflows`.
 
 ### Dashboard pages
 
