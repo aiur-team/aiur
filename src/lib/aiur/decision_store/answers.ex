@@ -228,10 +228,6 @@ defmodule Aiur.DecisionStore.Answers do
     if Requester.executor?(request), do: {:error, {:answer_invalid, {:executor_scope, :executor_originated}}}, else: :ok
   end
 
-  def validate_requester_actor(%{kind: :operator_relayed}, request) do
-    if Requester.executor?(request), do: {:error, {:answer_invalid, :relay_on_executor_command}}, else: :ok
-  end
-
   def validate_requester_actor(_actor, _request), do: :ok
 
   defp executor_scope_error(request) do

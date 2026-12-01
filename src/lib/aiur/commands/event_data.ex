@@ -31,7 +31,7 @@ defmodule Aiur.Commands.EventData do
   @spec normalize(atom(), term()) :: {:ok, map()} | {:error, term()}
   def normalize(:request_attributed, raw) when is_map(raw) do
     with {:ok, requester} <- normalize_requester(Validation.get(raw, :requester)),
-         {:ok, origin} <- enum(Validation.get(raw, :origin), [:emit_event, :attention, :native_question, :executor_cli, :supervisor_api], :origin, true),
+         {:ok, origin} <- enum(Validation.get(raw, :origin), [:emit_event, :attention, :native_question, :executor_cli, :supervisor_api, :overlap_review], :origin, true),
          {:ok, native} <- normalize_native(Validation.get(raw, :native)),
          {:ok, questions} <- questions(Validation.get(raw, :questions)),
          {:ok, short_label} <- Validation.bounded_optional(Validation.get(raw, :short_label), 40, :short_label),

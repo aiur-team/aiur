@@ -24,6 +24,18 @@ defmodule Aiur.Signal do
     with {:ok, sink} <- alert_sink(topic), do: sink.emit_custom(topic, message, opts)
   end
 
+  @doc false
+  @spec executor_wake_hint(keyword(), boolean()) :: String.t() | nil
+  def executor_wake_hint(opts, show_active?) do
+    case Application.get_env(:aiur, :signal, [])[:wake_status] do
+      {module, function} ->
+        if Code.ensure_loaded?(module) and function_exported?(module, function, 2), do: apply(module, function, [opts, show_active?])
+
+      _ ->
+        nil
+    end
+  end
+
   @spec active_attention_alerts() :: [map()]
   def active_attention_alerts do
     case Application.get_env(:aiur, :signal, [])[:alert_sink] do

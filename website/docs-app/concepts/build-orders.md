@@ -456,3 +456,29 @@ It reports **Build**, **Extend existing**, or **Fold into**, with the matching i
 The Executor receives a wake, and a changed verdict or new evidence appears in an overlap note on the GitHub ticket. Aiur leaves dispatch and work disposition to the existing workflow.
 
 Every five minutes, Aiur also looks for overlapping open tickets and PRs within and across features. It uses owning and also-affects membership. A linked PR inherits the feature membership of its tickets. New or changed pairs wake the Executor with both work items and the matching evidence.
+
+### Live overlap between workers
+
+The **Overlapping work** block in worker prompts names the repository, ticket,
+PR, branch, and observed changed paths for matching work. Workers also receive
+a coordination message at a checkpoint when new matching evidence appears.
+
+A shared component ID links work across repos, even when the paths differ.
+Aiur reads each project's `components/*.json` from its warm base checkout
+or local project checkout. Matching also considers paths and title terms from
+ticket descriptions and PR text.
+
+Live overlap uses Node.js on the gateway. The index includes GitHub projects
+configured on this machine and live peer
+gateways that use the same shared PostgreSQL coordination store. That store
+exchanges bounded snapshots, prioritizing branches linked to running tickets.
+
+Use a shared store only among gateways allowed to see each other's repository
+names, branch names, ticket numbers, path names, component IDs, and title terms.
+Missing or stale snapshots can limit what a worker sees.
+
+When two running tickets have similar titles and share a changed path, Aiur
+creates one non-blocking Command with options to fold or sequence the work.
+The workers receive the evidence directly and can coordinate while the Command
+is open. Aiur leaves dispatch, ticket dependencies, and branch changes to the
+normal workflow.

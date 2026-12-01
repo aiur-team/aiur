@@ -140,6 +140,13 @@ defmodule Aiur.ControlCLI.Protocol do
   end
 
   @doc false
+  @spec print_wake_hint(keyword(), boolean()) :: :ok
+  def print_wake_hint(opts, show_active? \\ false) do
+    message = Aiur.Signal.executor_wake_hint(opts, show_active?)
+    if is_binary(message), do: control_error(message), else: :ok
+  end
+
+  @doc false
   @spec control_error(String.t()) :: :ok
   def control_error(message) do
     message = single_line(message)

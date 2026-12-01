@@ -272,7 +272,9 @@ The output prints the Command ID and retry key. Reuse `--idempotency-key <key>` 
 
 Routing sends these Commands directly to the human with cause `executor_originated`.
 
-Executors cannot answer Commands they raised through `executor-answer` or `operator-relay-answer`, including revisions and superseding answers. The operator must use an authenticated surface such as the dashboard, Stream Deck or phone.
+The operator can answer on the dashboard, Stream Deck or phone, or reply in conversation. An attended Executor can record the operator’s verbatim reply with `aiur command DECISION-ID --option ID --relayed --quote TEXT` or `operator-relay-answer`. The answer retains the quote and the relaying Executor’s identity.
+
+The `executor-answer` command still refuses Executor-raised Commands, including revisions and superseding answers.
 
 ## Build history commands — [epic, feature, lane and history export commands](/reference/build-history-commands)
 

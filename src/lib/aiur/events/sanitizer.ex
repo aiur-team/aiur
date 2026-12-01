@@ -79,6 +79,7 @@ defmodule Aiur.Events.Sanitizer do
     |> scrub_pr()
     |> scrub_post_deploy_checks()
     |> scrub_comment()
+    |> scrub_issue_body_edit()
     |> scrub_review()
     |> scrub_ci_failure()
   end
@@ -169,6 +170,13 @@ defmodule Aiur.Events.Sanitizer do
   end
 
   def stamp_aiur_authorship(payload), do: payload
+
+  defp scrub_issue_body_edit(%{issue_body: body} = payload) when is_binary(body) do
+    body = clean_untrusted(body, :issue_body)
+    payload |> Map.put(:issue_body, body) |> Map.put(:message, "Issue description updated. Current description:\n" <> body)
+  end
+
+  defp scrub_issue_body_edit(payload), do: payload
 
   @doc """
   Promote a sanitized GitHub comment body to the top-level `message`

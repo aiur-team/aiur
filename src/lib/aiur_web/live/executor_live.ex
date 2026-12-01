@@ -137,6 +137,7 @@ defmodule AiurWeb.ExecutorLive do
             <StatusHeader.header :if={@compact_status?} snapshot={@executor_status} compact />
             <span :if={not @compact_status?} role="status">{@summary}</span>
           </span>
+          <strong :if={is_map(@executor_status) && is_binary(@executor_status[:wake_stall])} id="executor-wake-stall" role="status">{@executor_status.wake_stall}</strong>
         </span>
         <button id="executor-footer-toggle" class="executor-footer__toggle" type="button" aria-expanded="false"
           aria-controls="executor-footer-panel" aria-label="Expand Executor panel" data-executor-footer-toggle>
