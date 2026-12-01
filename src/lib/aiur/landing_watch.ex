@@ -359,4 +359,14 @@ defmodule Aiur.LandingWatch do
     end
   end
 
+  @doc false
+  @spec enqueue_pull_request(map()) :: {:ok, term()} | {:error, term()}
+  def enqueue_pull_request(observation) do
+    api = fn "post", "graphql", %{query: query, variables: variables} ->
+      with {:ok, token} <- Access.require_token([]),
+           do: Access.github_graphql(&Access.default_request_fun/1, token, query, variables, caller: "landing_watch_enqueue")
+    end
+
+    Queue.enqueue(api, %{node_id: observation.node_id, head: observation.head})
+  end
 end
