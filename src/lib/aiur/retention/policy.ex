@@ -38,13 +38,14 @@ defmodule Aiur.Retention.Policy do
     end
   end
 
-  @spec cleanup_gate(boolean(), String.t(), boolean(), atom()) :: :ok | {:skipped, atom()}
-  def cleanup_gate(live_lease?, tracker_kind, code_host_available?, pr_state) do
-    lease = if live_lease?, do: "live", else: "clear"
+  @spec cleanup_gate(term(), term(), String.t(), boolean(), atom()) :: :ok | {:skipped, atom()}
+  def cleanup_gate(current_generation, known_generation, tracker_kind, code_host_available?, fetch_outcome) do
+    current = encode_generation(current_generation)
+    known = encode_generation(known_generation)
     available = if code_host_available?, do: "1", else: "0"
-    state = if pr_state == :none, do: "none", else: if(pr_state == :open, do: "open", else: "unknown")
+    outcome = fetch_outcome_name(fetch_outcome)
 
-    case run_raw(["G\t#{lease}\t#{tracker_kind}\t#{available}\t#{state}"]) do
+    case run_raw(["G\t#{current}\t#{known}\t#{tracker_kind}\t#{available}\t#{outcome}"]) do
       {:ok, "G\tok\n"} -> :ok
       {:ok, "G\t" <> reason} -> {:skipped, cleanup_reason(String.trim(reason))}
       _ -> {:skipped, :pull_request_state_unavailable}
@@ -125,6 +126,14 @@ defmodule Aiur.Retention.Policy do
   defp cleanup_reason("live_lease"), do: :live_lease
   defp cleanup_reason("open_pull_request"), do: :open_pull_request
   defp cleanup_reason(_), do: :pull_request_state_unavailable
+  defp encode_generation(nil), do: "-"
+  defp encode_generation(:unknown), do: "?"
+  defp encode_generation(generation), do: Base.encode16(:erlang.term_to_binary(generation), case: :lower)
+  defp fetch_outcome_name(:ok_empty), do: "ok_empty"
+  defp fetch_outcome_name(:ok_nonempty), do: "ok_nonempty"
+  defp fetch_outcome_name(:error), do: "error"
+  defp fetch_outcome_name(:not_fetched), do: "not_fetched"
+  defp fetch_outcome_name(_), do: "not_fetched"
   defp expand_root("~" <> rest), do: Path.expand(System.user_home!() <> rest)
   defp expand_root(path), do: Path.expand(path)
 end

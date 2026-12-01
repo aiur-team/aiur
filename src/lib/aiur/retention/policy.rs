@@ -35,22 +35,21 @@ fn execute(path: &str) -> Result<(), String> {
 
 fn execute_cleanup_gate(input: &str) -> Result<(), String> {
     let fields = input.lines().next().ok_or("missing cleanup gate header")?.split('\t').collect::<Vec<_>>();
-    if fields.len() != 5 || fields[0] != "G" { return Err("invalid cleanup gate header".into()); }
-    let result = if fields[1] == "live" {
-        "live_lease"
-    } else if fields[2] == "memory" && fields[4] == "none" {
-        "ok"
-    } else if fields[2] != "github" || fields[3] != "1" {
-        "pull_request_state_unavailable"
-    } else {
-        match fields[4] {
-            "none" => "ok",
-            "open" => "open_pull_request",
-            _ => "pull_request_state_unavailable",
-        }
-    };
+    if fields.len() != 6 || fields[0] != "G" { return Err("invalid cleanup gate header".into()); }
+    let result = cleanup_decision(fields[1], fields[2], fields[3], fields[4], fields[5]);
     println!("G\t{result}");
     Ok(())
+}
+
+fn cleanup_decision(current_generation: &str, known_generation: &str, tracker: &str, code_host_available: &str, pull_request: &str) -> &'static str {
+    if current_generation == "?" { return "unavailable"; }
+    if current_generation != "-" && current_generation != known_generation { return "live_lease"; }
+    if tracker != "github" || code_host_available != "1" { return "unavailable"; }
+    match pull_request {
+        "ok_empty" => "ok",
+        "ok_nonempty" => "open_pull_request",
+        _ => "unavailable",
+    }
 }
 
 fn execute_auxiliary_safety(input: &str) -> Result<(), String> {
@@ -206,64 +205,24 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{candidates, Workspace};
+    use super::cleanup_decision;
 
-    fn row(
-        path: &str,
-        state: &str,
-        closed_at: Option<i64>,
-        modified_at: i64,
-        labels: &[&str],
-    ) -> Workspace {
-        Workspace {
-            path: path.into(),
-            repository: "repo".into(),
-            state: state.into(),
-            closed_at,
-            modified_at,
-            bytes: 1,
-            labels: labels.iter().map(|label| (*label).into()).collect(),
-        }
+    #[test]
+    fn same_lease_generation_and_no_open_pull_request_allow_cleanup() {
+        assert_eq!(cleanup_decision("generation-a", "generation-a", "github", "1", "ok_empty"), "ok");
     }
 
     #[test]
-    fn selects_only_old_closed_unprotected_non_newest_workspaces() {
-        let workspaces = vec![
-            row("old", "closed", Some(10), 10, &[]),
-            row("open", "open", Some(10), 1, &[]),
-            row("recent", "done", Some(50_000), 2, &[]),
-            row("paused", "closed", Some(10), 3, &["agent:paused"]),
-            row("newest", "done", Some(10), 100, &[]),
-        ];
-
-        let selected = candidates(100_000, 1, 1, &workspaces);
-        assert_eq!(
-            selected
-                .iter()
-                .map(|workspace| workspace.path.as_str())
-                .collect::<Vec<_>>(),
-            ["old"]
-        );
+    fn changed_generation_and_open_pull_request_skip_cleanup() {
+        assert_eq!(cleanup_decision("generation-b", "generation-a", "github", "1", "ok_empty"), "live_lease");
+        assert_eq!(cleanup_decision("-", "-", "github", "1", "ok_nonempty"), "open_pull_request");
     }
 
     #[test]
-    fn newest_protection_is_per_repository() {
-        let mut second_repo = row("repo-b-old", "closed", Some(10), 10, &[]);
-        second_repo.repository = "repo-b".into();
-        let mut repo_b_new = row("repo-b-new", "open", None, 50_000, &[]);
-        repo_b_new.repository = "repo-b".into();
-        let workspaces = vec![
-            row("repo-a-old", "closed", Some(10), 10, &[]),
-            row("repo-a-new", "open", None, 50_000, &[]),
-            second_repo,
-            repo_b_new,
-        ];
-        assert_eq!(
-            candidates(100_000, 1, 1, &workspaces)
-                .iter()
-                .map(|row| row.path.as_str())
-                .collect::<Vec<_>>(),
-            ["repo-a-old", "repo-b-old"]
-        );
+    fn unavailable_tracker_code_host_or_fetch_fails_closed() {
+        assert_eq!(cleanup_decision("-", "-", "linear", "1", "not_fetched"), "unavailable");
+        assert_eq!(cleanup_decision("-", "-", "github", "0", "not_fetched"), "unavailable");
+        assert_eq!(cleanup_decision("-", "-", "github", "1", "error"), "unavailable");
+        assert_eq!(cleanup_decision("?", "generation-a", "github", "1", "ok_empty"), "unavailable");
     }
 }

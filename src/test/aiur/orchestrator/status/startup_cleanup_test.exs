@@ -97,7 +97,7 @@ defmodule Aiur.Orchestrator.Status.StartupCleanupTest do
   end
 
   test "terminal cleanup guard fails closed when pull-request state is unavailable" do
-    assert {:skipped, {:pull_request_state_unavailable, :offline}} =
+    assert {:skipped, :pull_request_state_unavailable} =
              WorkspaceCleanup.new_run_lease_guard("unknown-pr-42", nil,
                tracker_kind: "github",
                code_host_available?: true,

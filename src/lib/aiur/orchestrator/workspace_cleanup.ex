@@ -244,42 +244,30 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
   @doc false
   @spec new_run_lease_guard(String.t(), term(), keyword()) :: :ok | {:skipped, term()}
   def new_run_lease_guard(ticket, known_generation, opts) do
-    case Keyword.get(opts, :ownership_result, Ownership.current(ticket)) do
-      :none -> no_open_pull_request(ticket, opts)
-      {:ok, %{generation: ^known_generation}} -> no_open_pull_request(ticket, opts)
-      {:ok, _new_lease} -> Policy.cleanup_gate(true, "unknown", false, :unknown)
-    end
-  end
-
-  defp no_open_pull_request(ticket, opts) do
-    fetch = Keyword.get(opts, :open_pr_fetcher, &Aiur.CodeHost.fetch_open_pull_requests_for_branch/1)
-    available? = Keyword.get(opts, :code_host_available?, Aiur.CodeHost.available?())
+    ownership = Keyword.get_lazy(opts, :ownership_result, fn -> Ownership.current(ticket) end)
+    current_generation = ownership_generation(ownership)
     tracker_kind = Keyword.get(opts, :tracker_kind, Config.settings!().tracker.kind)
+    available? = Keyword.get(opts, :code_host_available?, Aiur.CodeHost.available?())
+    outcome = fetch_pull_request_outcome(ticket, tracker_kind, available?, opts)
 
-    {pr_state, pr_error} =
-      case {tracker_kind, available?} do
-        {"github", true} ->
-          case fetch.(ticket) do
-            {:ok, []} -> {:none, nil}
-            {:ok, _pull_requests} -> {:open, nil}
-            {:error, reason} -> {:unknown, reason}
-          end
+    Policy.cleanup_gate(current_generation, known_generation, tracker_kind, available?, outcome)
+  end
 
-        {"memory", _} ->
-          {:none, nil}
+  defp ownership_generation(:none), do: nil
+  defp ownership_generation({:ok, %{generation: generation}}), do: generation
+  defp ownership_generation(_), do: :unknown
 
-        _ ->
-          {:unknown, nil}
-      end
+  defp fetch_pull_request_outcome(ticket, "github", true, opts) do
+    fetch = Keyword.get(opts, :open_pr_fetcher, &Aiur.CodeHost.fetch_open_pull_requests_for_branch/1)
 
-    case Policy.cleanup_gate(false, tracker_kind, available?, pr_state) do
-      {:skipped, :pull_request_state_unavailable} when not is_nil(pr_error) ->
-        {:skipped, {:pull_request_state_unavailable, pr_error}}
-
-      result ->
-        result
+    case fetch.(ticket) do
+      {:ok, []} -> :ok_empty
+      {:ok, _pull_requests} -> :ok_nonempty
+      {:error, _reason} -> :error
     end
   end
+
+  defp fetch_pull_request_outcome(_ticket, _tracker_kind, _available?, _opts), do: :not_fetched
 
   @doc false
   @spec clear_session_handle(binary() | term()) :: :ok
