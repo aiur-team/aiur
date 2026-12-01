@@ -85,6 +85,7 @@ defmodule AiurWeb.Router do
   end
 
   pipeline :ticket_detail_auth do
+    plug(:fetch_session)
     plug(AiurWeb.TicketDetailAuth)
   end
 

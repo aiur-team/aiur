@@ -4,6 +4,7 @@ defmodule AiurWeb.TicketDetailApiController do
 
   alias Aiur.{AgentLog, BuildOrder, Commands, GitHub.Issues.RawIssue, RecentMergeStore, TrackerIdentity, Workspace}
   alias Aiur.TicketDetail.PRProjection
+  alias Aiur.TicketDetail.StatusProjection
   alias AiurWeb.CommandMediaResponse
 
   @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
@@ -77,7 +78,7 @@ defmodule AiurWeb.TicketDetailApiController do
       "url" => snapshot.url,
       "state" => if(raw["state"] == "closed", do: "closed", else: "open"),
       "labels" => labels(raw),
-      "status" => status(raw),
+      "status" => StatusProjection.status(raw, commands),
       "phase" => phase(history.entries),
       "summary" => %{
         "text" => summary(snapshot, history.status_label, commands, merges),
@@ -89,7 +90,7 @@ defmodule AiurWeb.TicketDetailApiController do
       "media" => Aiur.TicketDetailMedia.list(snapshot.identity.identifier, secret) ++ Aiur.TicketDetailMedia.merge_media(snapshot.identity.identifier, merges, secret),
       "timeline" => page.entries,
       "live" => live(snapshot.identity.identifier),
-      "commands" => commands,
+      "commands" => detail_commands(commands),
       "freshness" => %{"as_of" => iso(history.observed_at), "stale" => stale_sources(history)},
       "next_cursor" => page.next_cursor
     }
@@ -195,22 +196,6 @@ defmodule AiurWeb.TicketDetailApiController do
   defp timeline_limit(_params), do: 100
   defp labels(%{"labels" => labels}) when is_list(labels), do: Enum.map(labels, &Map.get(&1, "name", ""))
   defp labels(_raw), do: []
-  defp status(%{"state" => "closed"}), do: "done"
-  defp status(%{"labels" => labels}) when is_list(labels), do: label_status(labels)
-  defp status(_raw), do: "working"
-
-  defp label_status(labels) do
-    names = Enum.map(labels, &Map.get(&1, "name", ""))
-
-    cond do
-      "agent:rework" in names -> "rework"
-      "agent:human-review" in names -> "human_review"
-      "agent:ci-wait" in names -> "ci_wait"
-      "agent:error" in names -> "error"
-      "agent:todo" in names -> "queued"
-      true -> "working"
-    end
-  end
 
   defp phase(entries) when is_list(entries) do
     entries
@@ -314,6 +299,19 @@ defmodule AiurWeb.TicketDetailApiController do
     _error -> []
   catch
     :exit, _reason -> []
+  end
+
+  defp detail_commands(commands) do
+    Enum.map(commands, fn command ->
+      state = command["state"]
+
+      %{
+        "decision_id" => command["decision_id"],
+        "status" => if(state in ["pending", "escalated"], do: "open", else: state),
+        "audience" => "creator",
+        "question" => command["question"]
+      }
+    end)
   end
 
   defp verdict_entries(commands) do
