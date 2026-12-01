@@ -5,6 +5,7 @@
   "kind": "in-app",
   "paths": [
     "src/lib/aiur/control_call/replay_store.ex",
+    "src/lib/aiur/ticket_detail_*.ex",
     "src/lib/aiur/gateway/discovery.ex",
     "src/lib/aiur/gateway/hello.ex",
     "src/lib/aiur/gateway/invites.ex",
@@ -44,6 +45,7 @@
     "src/lib/aiur_web/sockets/events.ex",
     "src/lib/aiur_web/sockets/voice.ex",
     "src/lib/aiur_web/supervisor_auth.ex",
+    "src/lib/aiur_web/ticket_detail_*.ex",
     "src/lib/aiur_web/voice_converse/**",
     "src/lib/aiur_web/voice_converse_channel.ex",
     "src/lib/aiur_web/voice_socket.ex"
