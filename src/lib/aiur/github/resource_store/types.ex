@@ -39,6 +39,7 @@ defmodule Aiur.GitHub.ResourceStore.Types do
     :repo_issue_comment_stream,
     :repo_review_comment_stream,
     :pull_request,
+    :pull_request_files,
     :pull_request_reviews,
     :labelled_pull_requests,
     # The open pull request belonging to a ticket's head branch. Keyed by the

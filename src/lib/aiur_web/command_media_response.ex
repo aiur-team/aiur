@@ -19,7 +19,7 @@ defmodule AiurWeb.CommandMediaResponse do
   use Phoenix.Controller, formats: [:json]
 
   alias Aiur.Commands.Media
-  alias Aiur.{DecisionValidation, PathSafety}
+  alias Aiur.{Config, DecisionValidation, PathSafety}
   alias Plug.Conn
 
   @doc "Serves a resolved item, or renders the matching error response."
@@ -53,7 +53,9 @@ defmodule AiurWeb.CommandMediaResponse do
   end
 
   defp contained(path) do
-    Enum.find_value(DecisionValidation.safe_roots(), {:error, :outside_root}, fn root ->
+    roots = [File.cwd!(), Config.Paths.log_root_dir() | DecisionValidation.safe_roots()]
+
+    Enum.find_value(Enum.uniq(roots), {:error, :outside_root}, fn root ->
       case PathSafety.contained?(root, path) do
         {:ok, %{candidate: canonical}} -> {:ok, canonical}
         {:error, _reason} -> nil

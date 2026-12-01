@@ -1,0 +1,12 @@
+{
+  "name": "@aiur/ticket-detail",
+  "version": "0.1.0",
+  "description": "Embeddable ticket detail view and controller for Aiur hosts",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "sideEffects": false,
+  "exports": { ".": { "types": "./src/index.d.ts", "default": "./src/index.mjs" }, "./controller": { "types": "./src/controller.d.mts", "default": "./src/controller.mjs" } },
+  "files": ["src", "README.md", "LICENSE"],
+  "scripts": { "test": "node --test test/*.test.mjs" }
+}

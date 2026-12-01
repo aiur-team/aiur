@@ -27,6 +27,7 @@
     "test:shell": "node scripts/run-browser-tests.mjs tests/route-shell.browser.spec.mjs tests/shell-history-contrast.browser.spec.mjs tests/shell-reflow.browser.spec.mjs",
     "test:shell-width": "node scripts/run-browser-tests.mjs tests/shell-content-width.browser.spec.mjs",
     "test:command-history": "node scripts/run-browser-tests.mjs tests/command-history.browser.spec.mjs",
+    "test:ticket-detail": "node scripts/run-browser-tests.mjs tests/ticket-detail.browser.spec.mjs",
     "test:build-order": "node scripts/run-browser-tests.mjs tests/build-order-route.browser.spec.mjs",
     "test:experiments": "node scripts/run-browser-tests.mjs tests/experiments.browser.spec.mjs",
     "test:time-brush": "node scripts/run-browser-tests.mjs tests/time-brush.browser.spec.mjs",

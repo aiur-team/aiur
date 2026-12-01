@@ -4,7 +4,7 @@ defmodule Aiur.GitHub.PullRequests do
   """
 
   alias Aiur.Codeowners
-  alias Aiur.GitHub.{Access, ChangedPaths, Comments}
+  alias Aiur.GitHub.{Access, ChangedPaths, Comments, ResourceFetch}
   alias Aiur.GitHub.PullRequests.{BaseBranch, OpenPullRequests}
   alias Aiur.GitHub.PullRequests.CommitCiStatus
 
@@ -57,7 +57,15 @@ defmodule Aiur.GitHub.PullRequests do
           {:ok, [String.t()]} | {:error, term()}
   def fetch_pull_request_changed_paths(pr_number, opts \\ []) do
     with {:ok, {owner, repo}} <- Access.parse_repo(),
-         {:ok, token} <- Access.require_token(opts) do
+         key <- Access.key_for_repo(:pull_request_files, "#{owner}/#{repo}", pr_number),
+         freshness <- Keyword.get(opts, :freshness, :any),
+         {:ok, paths, _meta} <- ResourceFetch.need(key, &fetch_changed_paths(&1, owner, repo, pr_number, opts), freshness: freshness, reason: "merged pull request files") do
+      {:ok, paths}
+    end
+  end
+
+  defp fetch_changed_paths(_fetch_opts, owner, repo, pr_number, opts) do
+    with {:ok, token} <- Access.require_token(opts) do
       request_fun = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
       url = "#{Access.base_url()}/repos/#{owner}/#{repo}/pulls/#{pr_number}/files?per_page=100"
 
