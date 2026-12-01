@@ -10,7 +10,6 @@
     "issue_identifier": { "type": "string" },
     "issue_id": { "type": "string" },
     "status": { "enum": ["running", "retrying", "idle"] },
-    "review_policy": { "$ref": "#/$defs/reviewPolicy" },
     "workspace": { "$ref": "#/$defs/workspace" },
     "attempts": { "$ref": "#/$defs/attempts" },
     "running": { "oneOf": [{ "$ref": "#/$defs/running" }, { "type": "null" }] },
@@ -45,16 +44,6 @@
     "tracked"
   ],
   "$defs": {
-    "reviewPolicy": {
-      "title": "EffectiveReviewPolicy",
-      "type": "object",
-      "properties": {
-        "mode": { "enum": ["required", "off", "legacy", "unavailable"] },
-        "source": { "type": "string" },
-        "basis": { "type": "string" }
-      },
-      "required": ["mode", "source", "basis"]
-    },
     "workspace": {
       "title": "TicketStatusWorkspace",
       "type": "object",

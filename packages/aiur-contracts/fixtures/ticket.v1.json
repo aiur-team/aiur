@@ -19,11 +19,6 @@
   "contract_version": 1,
   "issue_id": "I_5698",
   "issue_identifier": "5698",
-  "review_policy": {
-    "basis": "existing review rules",
-    "mode": "legacy",
-    "source": "built-in"
-  },
   "last_error": null,
   "logs": {
     "codex_session_logs": []

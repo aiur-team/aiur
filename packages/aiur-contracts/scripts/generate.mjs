@@ -35,14 +35,11 @@ const outputs = [
     refs: ['usage-accounting.v1.schema.json'],
   },
   {
-    name: 'StatusReadContract',
+    name: 'StatusContract',
     target: new URL('../src/status.generated.ts', import.meta.url),
-    refs: ['status.v1.schema.json', 'ticket.v1.schema.json'],
-  },
-  {
-    name: 'TicketActivityContract',
-    target: new URL('../src/ticket-activity.generated.ts', import.meta.url),
     refs: [
+      'status.v1.schema.json',
+      'ticket.v1.schema.json',
       'ticket-cancel.v1.schema.json',
       'ticket-usage.v1.schema.json',
       'ticket-progress.v1.schema.json',

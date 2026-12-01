@@ -84,10 +84,6 @@ defmodule Aiur.Extensions.ObservabilityResponsesTest do
                "contract" => "aiur.status",
                "contract_version" => 1,
                "generated_at" => state_payload["generated_at"],
-               "review_policy" => %{
-                 "repository" => %{"mode" => "legacy", "source" => "built-in", "basis" => "existing review rules"},
-                 "tickets" => %{}
-               },
                "error" => %{"code" => "snapshot_unavailable", "message" => "Snapshot unavailable"}
              }
 
@@ -128,10 +124,6 @@ defmodule Aiur.Extensions.ObservabilityResponsesTest do
                "contract" => "aiur.status",
                "contract_version" => 1,
                "generated_at" => timeout_payload["generated_at"],
-               "review_policy" => %{
-                 "repository" => %{"mode" => "legacy", "source" => "built-in", "basis" => "existing review rules"},
-                 "tickets" => %{}
-               },
                "error" => %{"code" => "snapshot_timeout", "message" => "Snapshot timed out"}
              }
   end

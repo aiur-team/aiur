@@ -8,18 +8,6 @@
     "contract": { "const": "aiur.status" },
     "contract_version": { "const": 1 },
     "generated_at": { "type": "string" },
-    "review_policy": {
-      "title": "RepositoryReviewPolicy",
-      "type": "object",
-      "properties": {
-        "repository": { "$ref": "ticket.v1.schema.json#/$defs/reviewPolicy" },
-        "tickets": {
-          "type": "object",
-          "additionalProperties": { "$ref": "ticket.v1.schema.json#/$defs/reviewPolicy" }
-        }
-      },
-      "required": ["repository", "tickets"]
-    },
     "counts": { "$ref": "#/$defs/counts" },
     "running": {
       "type": "array",

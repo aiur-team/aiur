@@ -99,7 +99,6 @@ defmodule AiurWeb.Presenter do
     %{
       decision_history: decision_history_payload(opts),
       recent_merges: recent_merges_payload(opts),
-      review_policy: Aiur.ReviewPolicy.status(),
       analytics: analytics_navigation(opts)
     }
   end
@@ -273,7 +272,6 @@ defmodule AiurWeb.Presenter do
       issue_identifier: issue_identifier,
       issue_id: issue_id_from_entries(running, retry, idle),
       status: issue_status(running, retry, idle),
-      review_policy: Aiur.ReviewPolicy.current(issue_identifier),
       workspace: %{
         path: workspace_path(issue_identifier, running, retry),
         host: workspace_host(running, retry)

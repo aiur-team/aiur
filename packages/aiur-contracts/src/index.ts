@@ -6,10 +6,6 @@ export type * from "./agents.generated.js";
 export type * from "./capacity.generated.js";
 export type * from "./usage-accounting.generated.js";
 export type * from "./status.generated.js";
-export type * from "./ticket-activity.generated.js";
-export type StatusContract =
-  | import("./status.generated.js").StatusReadContract
-  | import("./ticket-activity.generated.js").TicketActivityContract;
 export type * from "./spend-cap.generated.js";
 export type * from "./build-order.generated.js";
 export type {

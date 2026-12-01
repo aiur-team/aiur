@@ -32,14 +32,6 @@ defmodule Aiur.ReviewPolicy do
 
   def ticket_overrides(_policy), do: []
 
-  @spec status() :: map()
-  def status do
-    case Aiur.Config.settings() do
-      {:ok, settings} -> %{repository: effective(settings.merge_policy), tickets: Map.new(ticket_overrides(settings.merge_policy))}
-      {:error, _} -> %{repository: %{mode: "unavailable", source: "configuration", basis: "settings unavailable"}, tickets: %{}}
-    end
-  end
-
   @spec ticket_ref(map(), String.t()) :: String.t() | nil
   def ticket_ref(%{"head" => %{"ref" => ref, "repo" => %{"full_name" => repo}}}, configured_repo) when is_binary(ref) and is_binary(repo) and is_binary(configured_repo) do
     if String.downcase(repo) == String.downcase(configured_repo), do: ref
