@@ -2,6 +2,7 @@ defmodule Aiur.AgentRunner.TurnLoop do
   @moduledoc false
 
   require Logger
+  import Bitwise, only: [<<<: 2]
 
   alias Aiur.AgentRunner.{
     DependencyHold,
@@ -30,8 +31,10 @@ defmodule Aiur.AgentRunner.TurnLoop do
   alias Aiur.AgentTools.Dispatch
   alias Aiur.CodingAgent
   alias Aiur.Config
+  alias Aiur.GitHub.Access
   alias Aiur.Issue
   alias Aiur.Orchestrator.DispatchPolicy
+  alias Aiur.Orchestrator.RetryEngine.PollFailure
   alias Aiur.Signal
   alias Aiur.Workspace
   alias Aiur.Workspace.WipPreservation
@@ -417,8 +420,12 @@ defmodule Aiur.AgentRunner.TurnLoop do
 
         return_completed(turn_context, refreshed_issue)
 
-      {:error, reason} ->
-        {:error, reason}
+      {:error, {:issue_state_refresh_failed, reason}} = error ->
+        if retryable_refresh_outage?(reason) do
+          retry_refresh_until_recovered(turn_context, app_session, issue, reason, 0)
+        else
+          error
+        end
     end
   end
 
@@ -486,6 +493,46 @@ defmodule Aiur.AgentRunner.TurnLoop do
   end
 
   defp active_issue_state?(_state_name), do: false
+
+  defp retryable_refresh_outage?(reason) do
+    is_nil(Aiur.LocalBudgetHold.reason(reason)) and Access.retryable_github_error?(reason) and not rate_limited_refresh?(reason)
+  end
+
+  defp rate_limited_refresh?({:github, :rate_limited, _details}), do: true
+  defp rate_limited_refresh?(_reason), do: false
+
+  defp retry_refresh_until_recovered(turn_context, app_session, issue, reason, attempt) do
+    delay = min(1_000 * (1 <<< min(attempt, 6)), 60_000)
+    Logger.warning("GitHub issue-state refresh unavailable for #{issue_context(issue)}; keeping worker session and retrying in #{delay}ms: #{inspect(reason)}")
+
+    outage_since_ms = turn_context[:github_outage_since_ms] || System.monotonic_time(:millisecond)
+    alerted? = PollFailure.maybe_alert_github_outage(issue_context(issue), outage_since_ms, System.monotonic_time(:millisecond), turn_context[:github_outage_alerted?] == true)
+
+    Process.sleep(delay)
+
+    case continue_with_issue?(issue, turn_context.issue_state_fetcher, Map.get(turn_context, :opts, [])) do
+      {:error, {:issue_state_refresh_failed, next_reason}} = error ->
+        if retryable_refresh_outage?(next_reason),
+          do: retry_refresh_until_recovered(Map.merge(turn_context, %{github_outage_since_ms: outage_since_ms, github_outage_alerted?: alerted?}), app_session, issue, next_reason, attempt + 1),
+          else: error
+
+      {:error, _next_error} = error ->
+        error
+
+      {:continue, refreshed_issue} ->
+        if is_nil(turn_context.max_turns) or turn_context.turn_number < turn_context.max_turns do
+          continue_issue_turn(%{turn_context | issue: refreshed_issue, turn_number: turn_context.turn_number + 1}, app_session)
+        else
+          return_completed(turn_context, refreshed_issue)
+        end
+
+      {:done, refreshed_issue} ->
+        return_completed(turn_context, refreshed_issue)
+    end
+  end
+
+  defp issue_context(%Issue{identifier: identifier}) when is_binary(identifier), do: identifier
+  defp issue_context(%Issue{id: id}), do: id
 
   defp normalize_issue_state(state_name) when is_binary(state_name) do
     state_name

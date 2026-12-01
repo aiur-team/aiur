@@ -190,6 +190,42 @@ defmodule Aiur.AgentRunner.TurnLoopTest do
                  {:error, :boom}
                end)
     end
+
+    test "keeps the same worker session and workspace while a refresh outage recovers", %{active_state: active_state} do
+      issue = %Aiur.Issue{id: "issue-outage", identifier: "MT-OUTAGE", state: active_state}
+      parent = self()
+      calls = :atomics.new(1, [])
+
+      fetcher = fn ["issue-outage"] ->
+        case :atomics.add_get(calls, 1, 1) do
+          1 ->
+            {:error, {:github, :timeout, %{}}}
+
+          2 ->
+            {:error, {:github, :dns, %{}}}
+
+          _ ->
+            send(parent, :refresh_recovered)
+            {:ok, [issue]}
+        end
+      end
+
+      context = %{
+        issue: issue,
+        issue_state_fetcher: fetcher,
+        workspace: "/workspace/kept",
+        codex_update_recipient: self(),
+        opts: [],
+        orchestrator: self(),
+        worker_host: nil,
+        turn_number: 1,
+        max_turns: 1
+      }
+
+      assert {:completed, ^issue} = TurnLoop.continue_after_resume(context, %{session: :same})
+      assert_receive :refresh_recovered, 5_000
+      assert :atomics.get(calls, 1) == 3
+    end
   end
 
   describe "continue_after_resume/2" do
