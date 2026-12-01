@@ -9,7 +9,16 @@ defmodule Aiur.Application.ProjectChildren do
 
   @doc "Repository-scoped workers that projects mode starts in each project tree."
   @spec pollers() :: [module()]
-  def pollers, do: [Aiur.WorkflowEngine, Aiur.GitHub.Listeners, Aiur.OverlapReviewer, Aiur.Orchestrator, Aiur.AgentTriggers, Aiur.Workspace.Trash.Sweeper | List.wrap(Aiur.BuildQueue.child(true))]
+  def pollers,
+    do: [
+      Aiur.WorkflowEngine,
+      Aiur.GitHub.Listeners,
+      Aiur.OverlapReviewer,
+      Aiur.OverlapReviewer.Live,
+      Aiur.Orchestrator,
+      Aiur.AgentTriggers,
+      Aiur.Workspace.Trash.Sweeper | List.wrap(Aiur.BuildQueue.child(true))
+    ]
 
   @doc false
   @spec agent_triggers_child() :: {module(), keyword()} | nil
@@ -46,6 +55,7 @@ defmodule Aiur.Application.ProjectChildren do
       Aiur.Orchestrator.SpendCap.Store,
       Aiur.GitHub.Listeners,
       Aiur.OverlapReviewer,
+      Aiur.OverlapReviewer.Live,
       {Aiur.Orchestrator, name: Aiur.Project.name(Aiur.Orchestrator, id), initial_poll?: Application.get_env(:aiur, :orchestrator_initial_poll?, true)},
       Aiur.BuildQueue.child(Keyword.get(opts, :recording?, true)),
       agent_triggers_child(),

@@ -54,6 +54,15 @@ defmodule AiurWeb.Build.PlannedRowsTest do
     assert [%{num: 1}] = PlannedRows.build(show([item(1)]), {:error, :unavailable}, []).rows
   end
 
+  test "queue freshness reports the oldest observation across ISO strings and millisecond integers" do
+    sources = %{
+      a: %{freshness: :current, observed_at: "2026-10-07T00:00:00Z"},
+      b: %{freshness: :current, observed_at: 1_791_417_600_000}
+    }
+
+    assert PlannedRows.build(show([], sources: sources), @history).source == %{state: "ok", observed_at: 1_791_331_200_000, reason: nil}
+  end
+
   test "waves include planned, running, satisfied and unknown prerequisites" do
     items = [
       item(1),
@@ -136,8 +145,14 @@ defmodule AiurWeb.Build.PlannedRowsTest do
   end
 
   test "promotion time is known or nil" do
-    items = [item(1, state: :promoted, promoted_at: ~U[2026-10-08 00:00:00Z]), item(2, state: :promoted)]
-    assert Enum.map(PlannedRows.build(show(items), @history, []).rows, & &1.cue.promoted) == [1_791_417_600_000, nil]
+    items = [
+      item(1, state: :promoted, promoted_at: ~U[2026-10-08 00:00:00Z]),
+      item(2, state: :promoted, promoted_at: "2026-10-07T00:00:00Z"),
+      item(3, state: :promoted, promoted_at: 1_791_417_600_000),
+      item(4, state: :promoted)
+    ]
+
+    assert Enum.map(PlannedRows.build(show(items), @history, []).rows, & &1.cue.promoted) == [1_791_417_600_000, 1_791_331_200_000, 1_791_417_600_000, nil]
   end
 
   test "outside-queue todo rows follow queue, exclude active and unknown labels, and sort unknown dates last" do
@@ -147,9 +162,9 @@ defmodule AiurWeb.Build.PlannedRowsTest do
          rows:
            Map.new(
              [
-               {300, ~U[2026-10-08 00:00:00Z], ["agent:todo"]},
+               {300, "2026-10-08T00:00:00Z", ["agent:todo"]},
                {301, :unknown, []},
-               {400, ~U[2026-10-07 00:00:00Z], ["agent:todo"]},
+               {400, 1_791_331_200_000, ["agent:todo"]},
                {401, :unknown, :unknown},
                {402, :unknown, ["agent:todo"]},
                {403, :unknown, ["agent:todo"]}
