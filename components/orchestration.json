@@ -39,6 +39,8 @@
     "src/lib/aiur/ownership.ex",
     "src/lib/aiur/ownership/**",
     "src/lib/aiur/ownership/cli.ex",
+    "src/lib/aiur/retention.ex",
+    "src/lib/aiur/retention/**",
     "src/lib/aiur/post_deploy_checklist.ex",
     "src/lib/aiur/pr_merge/checks.ex",
     "src/lib/aiur/pr_merge/client.ex",
@@ -93,6 +95,7 @@
       "polling",
       "pr_health",
       "pr_watch",
+      "retention",
       "toolchain",
       "worker"
     ],
@@ -129,6 +132,7 @@
     "polling",
     "pr_health",
     "pr_watch",
+    "retention",
     "toolchain",
     "worker"
   ],
