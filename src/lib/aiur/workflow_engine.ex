@@ -35,6 +35,14 @@ defmodule Aiur.WorkflowEngine do
   @spec work(String.t(), map(), GenServer.server()) :: {:ok, map()} | {:error, term()}
   def work(ticket, params, server \\ Project.via(__MODULE__)), do: call(server, %{op: "work", ticket: ticket, params: params})
 
+  @doc false
+  @spec review_policy(map(), GenServer.server()) :: {:ok, term()} | {:error, term()}
+  def review_policy(request, server \\ Project.via(__MODULE__)), do: call(server, request)
+
+  @doc false
+  @spec start_policy_session() :: GenServer.on_start()
+  def start_policy_session, do: GenServer.start_link(__MODULE__, :policy_session)
+
   @doc "Classifies a dispatch candidate using the workflow runtime. Call from a dispatch validation task."
   @spec classify_expedite(Aiur.Issue.t(), GenServer.server()) :: Aiur.Issue.t()
   def classify_expedite(issue, server \\ Project.via(__MODULE__)), do: Expedite.classify(issue, server)
@@ -63,7 +71,11 @@ defmodule Aiur.WorkflowEngine do
   def expedite_pr(id, facts, server), do: call(server, %{op: "expedite_pr", ticket: id, pr: facts})
 
   @impl true
-  @spec init(keyword()) :: {:ok, map(), {:continue, :connect}}
+  @spec init(keyword() | :policy_session) :: {:ok, map(), {:continue, :connect}}
+  def init(:policy_session) do
+    {:ok, %{settings: %{root: nil, definitions: "", interval: nil}, host: %{}, port: nil, pending: %{}, fragments: []}, {:continue, :connect}}
+  end
+
   def init(opts) do
     Project.adopt(opts)
 

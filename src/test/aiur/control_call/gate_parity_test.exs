@@ -129,7 +129,7 @@ defmodule Aiur.ControlCall.GateParityTest do
     {:handoff, :prepare, [0]},
     # Reads the local daemon's retained logs; not offered over `--instance`.
     {:capacity_report, :rpc, [2]},
-    {:pr_merge, :print_watcher_state, [0]},
+    {:pr_merge, :print_watcher_state, [0, 1]},
     {:pr_merge, :publish, [1]}
   ]
 

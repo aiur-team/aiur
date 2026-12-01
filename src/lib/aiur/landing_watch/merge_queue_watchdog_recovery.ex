@@ -5,12 +5,14 @@ defmodule Aiur.LandingWatch.MergeQueueWatchdogRecovery do
   alias Aiur.GitHub.Access
   alias Aiur.LandingWatch.Classifier
   alias Aiur.LandingWatch.MergeQueueRecoveryAttempt
+  alias Aiur.LandingWatch.PolicyLanding
   alias Aiur.PrMerge.Queue
 
   @doc false
   @spec repair(map(), keyword()) :: :ok | {:skip, term()} | {:error, term()}
   def repair(observation, opts) do
-    with true <-
+    with false <- PolicyLanding.managed?(observation, opts),
+         true <-
            observation.draft? == false and observation.review_decision == "APPROVED" and
              observation.auto_merge_request == nil,
          :ok <- revalidate_queue_entry(observation, opts),
@@ -20,7 +22,7 @@ defmodule Aiur.LandingWatch.MergeQueueWatchdogRecovery do
 
       enqueue_after_dequeue(observation, commit_result, revalidation_result, opts)
     else
-      false -> {:skip, :queue_recovery_observation_ineligible}
+      invalid when is_boolean(invalid) -> {:skip, :queue_recovery_observation_ineligible}
       {:error, _} = error -> error
       _ -> {:skip, :queue_recovery_precondition_changed}
     end

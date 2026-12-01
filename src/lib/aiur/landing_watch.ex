@@ -7,7 +7,7 @@ defmodule Aiur.LandingWatch do
   alias Aiur.Events
   alias Aiur.GitHub.{Access, CiReadiness, CIRecovery, Client, HumanReviewGate}
   alias Aiur.LandingWatch.{Classifier, ConflictRouting, ConflictUpdate, DisjointFailureCache, HeldApproval, Journal, LandingReconciliation, LocalRead, Observer, PrRerun}
-  alias Aiur.LandingWatch.{QueueAdmission, RunnerQueue, UnapprovedRecovery}
+  alias Aiur.LandingWatch.{PolicyLanding, QueueAdmission, RunnerQueue, UnapprovedRecovery}
   alias Aiur.LandingWatch.RecoveryRuntime
   alias Aiur.LandingWatch.TicketLookup
   alias Aiur.Orchestrator.TicketTransition
@@ -176,7 +176,15 @@ defmodule Aiur.LandingWatch do
   @doc false
   @spec process(map(), keyword()) :: :ok | {:error, term()}
   def process(%{number: number, head: head} = observation, opts) when is_integer(number) and is_binary(head) do
-    # A merge head the watcher made has no approval, so its auto-merge retry runs before the approval gate (#6088).
+    case PolicyLanding.process(observation, opts) do
+      :legacy -> process_legacy(observation, opts)
+      result -> result
+    end
+  end
+
+  def process(_observation, _opts), do: :ok
+
+  defp process_legacy(observation, opts) do
     with :ok <- Keyword.get(opts, :retry_arm_fun, &ConflictUpdate.retry_arm/2).(observation, opts) do
       if Classifier.approved_at_head?(Map.get(observation, :raw, %{})) do
         process_approved(observation, opts)
@@ -185,8 +193,6 @@ defmodule Aiur.LandingWatch do
       end
     end
   end
-
-  def process(_observation, _opts), do: :ok
 
   defp process_approved(%{number: number, raw: raw, head: head} = observation, opts) do
     current_approval = Keyword.get(opts, :approved_fun, &HumanReviewGate.pull_request_approved_at_head?/2)
