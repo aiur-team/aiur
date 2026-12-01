@@ -34,7 +34,7 @@
   },
   "prior": [],
   "dependency_kind": "required",
-  "summary": "Dispatches stage attempts from a workflow definition and advances them using Command outcomes.",
+  "summary": "Runs workflow stage attempts, advances them using Command outcomes, and records flow timing.",
   "status": "core",
   "install": {
     "type": "included"
