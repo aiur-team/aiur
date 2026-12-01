@@ -2,9 +2,9 @@ defmodule Aiur.DecisionStore.JournalRepair do
   @moduledoc """
   Operator recovery for a Decision journal that replay found corrupt (#7577).
 
-  Replay stops at the first record that fails validation and latches the store
-  read-only. Repair checks every record on its own, then folds the survivors
-  in order; a record that fails either check is quarantined. Quarantined lines
+  Corruption latches the store read-only. Best-effort replay and repair both
+  check each record, then fold the survivors in order. Repair quarantines
+  records that fail either check. Quarantined lines
   are written byte-for-byte to a sibling `decisions.quarantine-<UTC>.ndjson`
   before the journal is atomically rewritten with the records that remain, so
   the original content is always recoverable from the two files.
@@ -40,11 +40,25 @@ defmodule Aiur.DecisionStore.JournalRepair do
 
   @spec repair(Path.t(), keyword()) :: {:ok, report()} | {:error, term()}
   def repair(path, opts \\ []) when is_binary(path) do
+    with {:ok, kept, bad, _projection} <- scan(path) do
+      write(path, kept, bad, Keyword.get(opts, :now, DateTime.utc_now()))
+    end
+  end
+
+  @spec salvage(Path.t()) :: {:ok, [term()], DecisionProjection.projection()} | {:error, term()}
+  def salvage(path) do
+    with {:ok, kept, _bad, projection} <- scan(path) do
+      {:ok, Enum.map(kept, fn {_line, {record, _raw}} -> record end), projection}
+    end
+  end
+
+  defp scan(path) do
     with {:ok, %File.Stat{type: :regular}} <- File.lstat(path),
          {:ok, content} <- File.read(path) do
-      {kept, bad} = content |> lines() |> Enum.with_index(1) |> Enum.map(&decode/1) |> Enum.split_with(&match?({:ok, _, _}, &1))
-      {kept, bad} = fold(kept, Enum.map(bad, fn {:error, line, reason, raw} -> {line, reason, raw} end))
-      write(path, kept, Enum.sort_by(bad, &elem(&1, 0)), Keyword.get(opts, :now, DateTime.utc_now()))
+      {decoded, invalid} = content |> lines() |> Enum.with_index(1) |> Enum.map(&decode/1) |> Enum.split_with(&match?({:ok, _}, &1))
+      {projection, kept, invalid_transitions} = DecisionProjection.salvage(Enum.map(decoded, &elem(&1, 1)))
+      bad = Enum.map(invalid, &elem(&1, 1)) ++ invalid_transitions
+      {:ok, kept, Enum.sort_by(bad, &elem(&1, 0)), projection}
     else
       {:ok, %File.Stat{type: type}} -> {:error, {:not_a_regular_file, type}}
       {:error, reason} -> {:error, reason}
@@ -61,23 +75,10 @@ defmodule Aiur.DecisionStore.JournalRepair do
   defp decode({raw, line}) do
     with {:ok, decoded} <- Jason.decode(raw),
          {:ok, record} <- DecisionProjection.decode_record(decoded) do
-      {:ok, line, {record, raw}}
+      {:ok, {line, {record, raw}}}
     else
-      {:error, %Jason.DecodeError{}} -> {:error, line, :invalid_json, raw}
-      {:error, reason} -> {:error, line, reason, raw}
-    end
-  end
-
-  # Records that decode can still break the fold (an answer whose request was
-  # quarantined, a duplicate event id). Quarantine the first offender and refold.
-  defp fold(kept, bad) do
-    case DecisionProjection.reduce_checked(Enum.map(kept, fn {:ok, _line, {record, _raw}} -> record end)) do
-      {_projection, nil} ->
-        {kept, bad}
-
-      {_projection, {:corrupt, index, reason}} ->
-        {:ok, line, {_record, raw}} = Enum.at(kept, index - 1)
-        fold(List.delete_at(kept, index - 1), [{line, reason, raw} | bad])
+      {:error, %Jason.DecodeError{}} -> {:error, {line, :invalid_json, raw}}
+      {:error, reason} -> {:error, {line, reason, raw}}
     end
   end
 
@@ -89,7 +90,7 @@ defmodule Aiur.DecisionStore.JournalRepair do
 
     # The quarantine copy is durable before the journal drops those lines.
     with :ok <- Fs.atomic_write(quarantine_path, Enum.map(bad, &[elem(&1, 2), "\n"]), fsync: true, mode: 0o600),
-         :ok <- Journal.rewrite(path, Enum.map(kept, fn {:ok, _line, {_record, raw}} -> [raw, "\n"] end)) do
+         :ok <- Journal.rewrite(path, Enum.map(kept, fn {_line, {_record, raw}} -> [raw, "\n"] end)) do
       {:ok,
        %{
          kept: length(kept),

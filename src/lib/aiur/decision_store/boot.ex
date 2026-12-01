@@ -17,9 +17,11 @@ defmodule Aiur.DecisionStore.Boot do
   alias Aiur.DecisionStore.Answers
   alias Aiur.DecisionStore.Audit
   alias Aiur.DecisionStore.CorrectiveOverrides
+  alias Aiur.DecisionStore.CorruptionAttention
   alias Aiur.DecisionStore.Dispatch
   alias Aiur.DecisionStore.FailureAttention
   alias Aiur.DecisionStore.Index
+  alias Aiur.DecisionStore.JournalRepair
   alias Aiur.DecisionStore.OverridePushes
   alias Aiur.DecisionStore.ProjectionRecovery
   alias Aiur.DecisionStore.Requests
@@ -103,6 +105,7 @@ defmodule Aiur.DecisionStore.Boot do
         handoff_unknown_after_ms: Keyword.get(opts, :handoff_unknown_after_ms, @handoff_unknown_after_ms),
         terminal_ticket_resolver: Keyword.get(opts, :terminal_ticket_resolver, &FailureAttention.default_terminal_ticket_resolver/1),
         dispatch_scheduler: Keyword.get(opts, :dispatch_scheduler, &Process.send_after/3),
+        corruption_attention: nil,
         revision_follow_up_projector: revision_projector,
         revision_follow_up_resolver: revision_resolver,
         event_id_reserver: Keyword.get(opts, :event_id_reserver, &Events.reserve_durable_id/0),
@@ -129,6 +132,8 @@ defmodule Aiur.DecisionStore.Boot do
 
   @spec handle_continue(term(), term()) :: term()
   def handle_continue(:schedule_reconciliation, state) do
+    state = CorruptionAttention.reconcile(state)
+
     state =
       if state.writable? and state.health == :writable do
         Requests.reconcile_requested_executor_notifications(state)
@@ -216,37 +221,50 @@ defmodule Aiur.DecisionStore.Boot do
   defp replay_and_project(ndjson_path, projection_path) do
     case Journal.replay(ndjson_path, &DecisionProjection.decode_record/1) do
       {:ok, records, corruption} ->
-        {%{current: current, history: history, audit_history: audit_history}, transition_corruption} =
-          DecisionProjection.reduce_checked(records)
-
-        %{
-          ndjson_path: ndjson_path,
-          projection_path: projection_path,
-          current: current,
-          decision_index: Index.build_decision_index(current),
-          retained_index: RetainedSnapshot.build_index(current, history),
-          # The store keeps histories newest-first so every accepted append is
-          # O(1). The public history call reverses them back to audit order.
-          history: Index.reverse_histories(history),
-          audit_history: audit_history,
-          # Unrecognized records are retained on disk and in `records`, but
-          # they are not shown: this binary cannot render an event whose shape
-          # it does not know, and guessing would be worse than omitting.
-          recent_audit:
-            records
-            |> Enum.reject(&match?(%Unrecognized{}, &1))
-            |> Enum.reverse()
-            |> Enum.take(Audit.recent_limit()),
-          writable?: true,
-          health: :writable
-        }
-        |> ProjectionRecovery.initialize(records)
-        |> report_unrecognized_records(records, ndjson_path)
-        |> apply_corruption(transition_corruption || corruption)
+        {projection, transition_corruption} = DecisionProjection.reduce_checked(records)
+        corruption = transition_corruption || corruption
+        {records, projection} = readable_records(ndjson_path, records, projection, corruption)
+        project(ndjson_path, projection_path, records, projection, corruption)
 
       {:error, reason} ->
         unavailable_state(ndjson_path, {:replay_failed, reason})
     end
+  end
+
+  defp readable_records(_path, records, projection, nil), do: {records, projection}
+
+  defp readable_records(path, records, projection, corruption) do
+    case JournalRepair.salvage(path) do
+      {:ok, survivors, salvaged} -> {survivors, salvaged}
+      {:error, _reason} -> {Enum.take(records, elem(corruption, 1) - 1), projection}
+    end
+  end
+
+  defp project(ndjson_path, projection_path, records, %{current: current, history: history, audit_history: audit_history}, corruption) do
+    %{
+      ndjson_path: ndjson_path,
+      projection_path: projection_path,
+      current: current,
+      decision_index: Index.build_decision_index(current),
+      retained_index: RetainedSnapshot.build_index(current, history),
+      # The store keeps histories newest-first so every accepted append is
+      # O(1). The public history call reverses them back to audit order.
+      history: Index.reverse_histories(history),
+      audit_history: audit_history,
+      # Unrecognized records are retained on disk and in `records`, but
+      # they are not shown: this binary cannot render an event whose shape
+      # it does not know, and guessing would be worse than omitting.
+      recent_audit:
+        records
+        |> Enum.reject(&match?(%Unrecognized{}, &1))
+        |> Enum.reverse()
+        |> Enum.take(Audit.recent_limit()),
+      writable?: true,
+      health: :writable
+    }
+    |> ProjectionRecovery.initialize(records)
+    |> report_unrecognized_records(records, ndjson_path)
+    |> apply_corruption(corruption)
   end
 
   # A newer binary wrote event types this one cannot interpret. That is version
@@ -293,14 +311,6 @@ defmodule Aiur.DecisionStore.Boot do
     path = state.ndjson_path
 
     Logger.error("aiur_decision_store phase=corruption path=#{path} line=#{line} reason=#{inspected_reason}")
-
-    _ =
-      Signal.agent_alert(
-        "decision_store.corrupted",
-        "DecisionStore audit log corrupt at #{path} line #{line} " <>
-          "(#{inspected_reason}); store is read-only.",
-        needs_attention: true
-      )
 
     %{state | writable?: false, health: {:corrupt, line, reason}}
   end
