@@ -8,6 +8,7 @@ The operator merge command enforces this policy, status and capabilities display
 | `merge_policy.ci` | string | `wait` | `wait` requires full CI before merge; `external` means an outside gate decides merge readiness, so GitHub check results never move ticket state or wake agents. |
 | `merge_policy.full_ci_labels` | array | `[main-fix]` | Case-insensitive PR or ticket labels requiring full CI regardless of `ci`. |
 | `merge_policy.full_ci_paths` | array | `[]` | Changed-path globs (`*`, `**`, `?`) requiring full CI on approved PRs and the merge queue; matches deleted paths too. |
+| `merge_policy.local_queue` | map | unset | Enables daemon-managed local merge gates, optional PR label lanes, and an optional post-merge publish command. Requires ci: external. |
 | `merge_policy.local_tests` | string | `partial` | `all`: full local suite; `partial`: tests relevant to the change, falling back to the full suite when selection is unsafe; `none`: compile and format only. |
 | `merge_policy.main_watch.canary_minutes` | integer | 45 | Minutes without a completed watched run before rerunning the newest cancelled run; requires Actions write permission, otherwise raises attention. `0` disables. |
 | `merge_policy.main_watch.enabled` | boolean | false | Watches completed CI on the configured base branch through webhooks and polling. |
@@ -18,7 +19,7 @@ The operator merge command enforces this policy, status and capabilities display
 | `merge_policy.premerge_checks` | array | `[]` | Commands to run on the merge result before merging. |
 | `merge_policy.review_policy` | map | unset | Repository review mode, basis, and per-ticket overrides keyed by issue number. |
 
-Premerge commands execute PR-authored code as the operator's Unix user. Token environment variables are removed, but that user can still read the stored `gh` credential. The default command list is empty; configure only checks for code you trust to execute.
+When using the operator merge command, premerge commands execute PR-authored code as the operator's Unix user. Token environment variables are removed, but that user can still read the stored `gh` credential. The default command list is empty; configure only checks for code you trust to execute.
 
 ## Human review
 
@@ -60,7 +61,7 @@ Managed review decisions run through Aiur's existing TypeScript workflow host.
 The daemon reuses its supervised host, and a standalone merge command uses one
 host session for all decisions in that invocation.
 
-The landing watcher submits a head-pinned squash merge or enqueue after these
+For hosted CI, the landing watcher submits a head-pinned squash merge or enqueue after these
 gates pass. GitHub still enforces its own branch rules and merge-group checks.
 On a queued branch, `required` also needs a native GitHub approval rule with
 stale-review dismissal so GitHub can continue enforcing approval after enqueue.
@@ -68,8 +69,7 @@ stale-review dismissal so GitHub can continue enforcing approval after enqueue.
 GitHub applies that approval rule to the whole branch. Use distinct target
 branches or a branch with direct merges for mixed required and approval-free work.
 
-Use required CI for automated checks. A workflow with local `premerge_checks`
-uses the operator merge command, which runs those checks on the proposed tree.
+Without a local queue, the operator merge command runs `premerge_checks` on the proposed tree.
 
 An `off` policy can land without approval only where GitHub permits an
 approval-free merge. Reserve merge rights for trusted principals and leave
@@ -168,3 +168,93 @@ A failed required check beside cancelled runs counts as failed; cancelled runs a
 The landing watcher does not queue a PR whose ticket is in `agent:rework`, `agent:in-progress` or `agent:todo` (these win over a review label it still carries), so an Executor dequeue holds until the ticket returns to review.
 
 When an approved PR conflicts with its base, the watcher dequeues it, routes the ticket to `agent:rework`, and comments rebase-only. It removes `agent:paused` only when provenance identifies the approval-pause writer; otherwise it preserves the hold and raises attention. Approval remains for diff review.
+
+## Local merge queue
+
+For a GitHub repository whose required builds and tests run locally, opt in
+with `ci: external` and declare at least one required gate.
+
+```yaml
+merge_policy:
+  ci: external
+  local_queue:
+    runner: /opt/aiur/local-ci-runner
+    gates:
+      build:
+        command: ./ci/build
+    lanes:
+      game:arena:
+        arena-tests:
+          command: ./ci/test-arena
+          requires: ["assets:arena"]
+      game:race:
+        race-tests:
+          command: ./ci/test-race
+    publish: /opt/aiur/publish-game
+```
+
+- `runner` is an absolute path to an operator-installed executable.
+  Aiur passes three arguments in order: `check` or
+  `publish`, the path to a fresh Git checkout, and the configured
+  command as a single argument. Zero means success. The launcher receives a
+  clean environment and supplies toolchains and asset mounts. For `check`,
+  it must isolate candidate code from daemon credentials, state, and other
+  jobs. Give checks only the asset access they need.
+- On Linux hosts with a systemd user manager (version 254 or later) and the
+  cgroup v2 memory controller, each gate and publish hook runs in a scope
+  capped at 8 GiB total. If the aggregate cap is unavailable, Aiur logs a warning and
+  uses `/usr/bin/prlimit` from util-linux to cap each process at 8 GiB
+  of virtual memory.
+- `gates` is a nonempty map from gate names to `command`
+  and optional `requires`. Requirements use the
+  `capability:*` and `assets:*` values advertised by
+  [gateway placement](./cli-gateways#place-work-by-capability). A host must advertise all requirements for the candidate.
+  Advertise an asset only where the launcher can supply it. Existing
+  `premerge_checks` also run. Checks use the host build gate.
+- `lanes` defaults to an empty map. Each key is an exact PR label
+  and each value is a map of additional required gates. No matching label
+  uses the default lane. Multiple matches hold the PR. Put checks that must
+  run even when a label is missing in `gates`. Keep lane labels
+  under maintainer control. Different lanes can test concurrently, and a
+  base change invalidates results for the previous base.
+- `publish` is optional. Aiur records the job before updating the
+  base and starts a separate worker once the candidate is reachable from the
+  base. The launcher receives a fresh checkout of the landed commit and
+  supplies any publishing credentials. Failed publishes retry and may run
+  again after a crash. Make the hook idempotent by commit SHA and prevent
+  older commits from overwriting a newer release when gateways publish to
+  the same destination.
+
+An eligible running daemon applies config reloads on its next queue poll.
+The daemon checks the effective review policy and blocking Commands before
+testing and again before landing.
+
+With review off, run the worker and its gates on a gateway that can read
+the worker's exact-head handoff record. Assign the same asset requirements
+to the ticket and its gate when that record is host-local.
+
+Each lane attempt has 30 minutes total, including Git operations, checks and
+retries. A gate runs at most three times, subject to the configured CI recovery
+limit. A persistent gate failure holds that candidate until the head, base or
+gate plan changes.
+
+Other holds wait five minutes before retrying the same candidate.
+A poll starts at most four candidate attempts across free lanes,
+and each live PR admission read allows up to 16 requests. The separate
+publish run has its own 30-minute timeout.
+
+The daemon fast-forwards the base to the tested two-parent commit using an
+exact-base Git lease. The base must allow that direct update. The queue holds
+if GitHub requires hosted checks or a GitHub merge queue.
+
+Restrict base writes
+to the trusted merge identity, disable GitHub auto-merge, and disable existing
+merge watchers before enabling the local queue. Keep GitHub branch protections in
+force for the daemon's credential. The standalone `aiur pr merge`
+command refuses while this mode is enabled.
+
+To migrate from host scripts, move each required check into `gates`
+or `lanes` and move the publish-only step into `publish`.
+Install the launcher and advertise assets on their eligible hosts. Confirm a
+failing check holds a test PR and a passing check lands and publishes before
+retiring the old launch and batch jobs.

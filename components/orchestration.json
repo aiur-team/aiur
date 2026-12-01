@@ -34,6 +34,8 @@
     "src/lib/aiur/handoff/timings.ex",
     "src/lib/aiur/landing_watch.ex",
     "src/lib/aiur/landing_watch/**",
+    "src/lib/aiur/local_merge_queue.ex",
+    "src/lib/aiur/local_merge_queue/**",
     "src/lib/aiur/main_line_build.ex",
     "src/lib/aiur/main_line_build/**",
     "src/lib/aiur/orchestrator.ex",

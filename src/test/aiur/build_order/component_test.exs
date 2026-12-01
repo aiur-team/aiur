@@ -249,6 +249,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
           Aiur.Executor.WakeHealth,
           {Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2},
           Aiur.Gateway.PlacementCache,
+          Aiur.LocalMergeQueue,
           Aiur.TicketLedger.Monitor
         ]
 

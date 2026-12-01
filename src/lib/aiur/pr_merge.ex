@@ -39,12 +39,20 @@ defmodule Aiur.PrMerge do
         settings = Aiur.ReviewPolicy.resolve_repository(settings)
         Process.put({__MODULE__, :state}, %{state | settings: settings})
 
-        Aiur.ReviewPolicyRuntime.with_policy_session(settings.merge_policy, fn ->
-          execute_with_settings(opts, deps, puts, state, settings)
-        end)
+        run_with_policy(opts, deps, puts, state, settings)
 
       other ->
         other
+    end
+  end
+
+  defp run_with_policy(opts, deps, puts, state, settings) do
+    if Aiur.LocalMergeQueue.enabled?(settings) do
+      {:refuse, ["repository uses the daemon-managed local merge queue"]}
+    else
+      Aiur.ReviewPolicyRuntime.with_policy_session(settings.merge_policy, fn ->
+        execute_with_settings(opts, deps, puts, state, settings)
+      end)
     end
   end
 

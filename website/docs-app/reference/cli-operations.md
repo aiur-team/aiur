@@ -451,6 +451,8 @@ Retrying the same `assign` is safe: an already-owned target skips the write and 
 
 `aiur pr merge <N> --reviewed-sha <full-sha>` uses a stored, allowlisted human `gh` identity. For tickets with a configured [review policy](/reference/merge-policy#human-review), it consults the live daemon for blocking Commands and checks the policy at the current head. `--dry-run` writes nothing.
 
+Repositories with the [local merge queue](/reference/merge-policy#local-merge-queue) enabled use daemon admission and refuse this command.
+
 With legacy review rules, `separate_account` needs an APPROVED review at the current head from another identity. `--approve-body-file <file>` posts that approval and reruns the gates.
 
 With legacy review rules, `single_account` uses the reviewed SHA as the operator's self-review attestation. Each merge or enqueue posts a COMMENT at that head, using `--approve-body-file <file>` or a generated SHA attestation. The ledger records the reviewer, attestation type, and SHA.

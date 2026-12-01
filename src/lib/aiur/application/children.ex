@@ -367,9 +367,10 @@ defmodule Aiur.Application.Children do
         List.wrap(ProjectChildren.agent_triggers_child()) ++
         [
           {Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2},
-          Aiur.Gateway.PlacementCache,
-          Aiur.TicketLedger.Monitor
-        ]
+          Aiur.Gateway.PlacementCache
+        ] ++
+        List.wrap(ProjectChildren.local_merge_queue_child(github_tracker?)) ++
+        [Aiur.TicketLedger.Monitor]
     )
     |> with_projects(projects, recording?)
   end
