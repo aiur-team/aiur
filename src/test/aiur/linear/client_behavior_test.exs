@@ -48,6 +48,7 @@ defmodule Aiur.Linear.ClientBehaviorTest do
         ]
       },
       "createdAt" => "2026-01-01T00:00:00Z",
+      "completedAt" => "2026-01-03T00:00:00Z",
       "updatedAt" => "2026-01-02T00:00:00Z"
     }
 
@@ -59,6 +60,7 @@ defmodule Aiur.Linear.ClientBehaviorTest do
     assert issue.state == "Todo"
     assert issue.assignee_id == "user-1"
     assert issue.assigned_to_worker
+    assert issue.closed_at == ~U[2026-01-03 00:00:00Z]
   end
 
   test "linear's 0 (No priority) normalizes to nil so it does not outrank Urgent" do

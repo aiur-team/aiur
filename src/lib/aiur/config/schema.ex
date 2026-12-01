@@ -42,6 +42,7 @@ defmodule Aiur.Config.Schema do
     Prewarm,
     PrHealth,
     PrWatch,
+    Retention,
     Server,
     Toolchain,
     Tracker,
@@ -108,6 +109,7 @@ defmodule Aiur.Config.Schema do
     embeds_one(:hooks, Hooks, on_replace: :update, defaults_to_struct: true)
     embeds_one(:merge_policy, MergePolicy, on_replace: :update, defaults_to_struct: true)
     embeds_one(:monitoring, Monitoring, on_replace: :update, defaults_to_struct: true)
+    embeds_one(:retention, Retention, on_replace: :update, defaults_to_struct: true)
     embeds_one(:observability, Observability, on_replace: :update, defaults_to_struct: true)
     embeds_one(:server, Server, on_replace: :update, defaults_to_struct: true)
     embeds_one(:dashboard, Dashboard, on_replace: :update, defaults_to_struct: true)
@@ -257,6 +259,7 @@ defmodule Aiur.Config.Schema do
     |> cast_embed(:hooks, with: &Hooks.changeset/2)
     |> cast_embed(:merge_policy, with: &MergePolicy.changeset/2)
     |> cast_embed(:monitoring, with: &Monitoring.changeset/2)
+    |> cast_embed(:retention, with: &Retention.changeset/2)
     |> cast_embed(:observability, with: &Observability.changeset/2)
     |> cast_embed(:server, with: &Server.changeset/2)
     |> cast_embed(:dashboard, with: &Dashboard.changeset/2)

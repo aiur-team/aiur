@@ -69,6 +69,7 @@ defmodule Aiur.Issue do
     label_descriptions: %{},
     assigned_to_worker: true,
     created_at: nil,
+    closed_at: nil,
     updated_at: nil
   ]
 
@@ -117,6 +118,7 @@ defmodule Aiur.Issue do
           label_descriptions: %{optional(String.t()) => String.t()},
           assigned_to_worker: boolean(),
           created_at: DateTime.t() | nil,
+          closed_at: DateTime.t() | nil,
           updated_at: DateTime.t() | nil
         }
 

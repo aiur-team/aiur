@@ -36,6 +36,7 @@ defmodule Aiur.Linear.Queries do
           }
         }
         createdAt
+        completedAt
         updatedAt
       }
       pageInfo {
@@ -84,6 +85,7 @@ defmodule Aiur.Linear.Queries do
           }
         }
         createdAt
+        completedAt
         updatedAt
       }
     }

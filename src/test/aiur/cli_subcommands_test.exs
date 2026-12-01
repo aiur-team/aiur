@@ -34,6 +34,12 @@ defmodule Aiur.CLISubcommandsTest do
     assert {:error, _usage} = CLI.evaluate(["redispatch", "11", "--backend", "claude", "--backend", "codex"], deps())
   end
 
+  test "parses retention report and apply commands without unrelated switches" do
+    assert {:retention, :report} = CLI.evaluate(["retention", "report"], deps())
+    assert {:retention, :apply} = CLI.evaluate(["retention", "apply"], deps())
+    assert {:error, _usage} = CLI.evaluate(["retention", "apply", "--all"], deps())
+  end
+
   test "parses validated findings writes and digest generation" do
     record = Jason.encode!(%{"slug" => "dispatch-pressure"})
 

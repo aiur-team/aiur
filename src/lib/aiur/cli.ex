@@ -4,6 +4,7 @@ defmodule Aiur.CLI do
   """
 
   alias Aiur.CLI.{Banner, ReferenceOptions, RuntimeDeps, Subcommands, Usage}
+  alias Aiur.Retention.CLI, as: RetentionCLI
   alias Aiur.Workflow
   @repo "aiur-team/aiur"
   @version Mix.Project.config()[:version]
@@ -43,6 +44,7 @@ defmodule Aiur.CLI do
   defp dispatch({:account_login_prepare, harness, name, dir}), do: prepare_account_login(harness, name, dir)
   defp dispatch({:account_logout, harness, name, purge}), do: command_result(Aiur.AccountsCLI.logout(harness, name, purge))
   defp dispatch({:client_token, args}), do: command_result(Aiur.ClientTokensCLI.run(args))
+  defp dispatch({:retention, action}), do: command_result(RetentionCLI.run(action))
 
   defp dispatch({:error, message}), do: shutdown_with_error(message)
 
@@ -175,6 +177,9 @@ defmodule Aiur.CLI do
   defp evaluate_standard(opts, ["findings" | rest], _deps), do: Subcommands.evaluate_findings(opts, rest)
   defp evaluate_standard(opts, ["ask" | rest], _deps), do: Subcommands.evaluate_ask(opts, rest)
   defp evaluate_standard(opts, ["asks" | rest], _deps), do: Subcommands.evaluate_asks(opts, rest)
+
+  defp evaluate_standard([], ["retention", "report"], _deps), do: {:retention, :report}
+  defp evaluate_standard([], ["retention", "apply"], _deps), do: {:retention, :apply}
 
   defp evaluate_standard(opts, ["redispatch" | rest], _deps) do
     if Enum.count(opts, &(elem(&1, 0) == :backend)) <= 1,
