@@ -228,6 +228,16 @@ defmodule Aiur.GitHub.Quota.Attribution do
     |> Enum.sort_by(&{&1.resource, -&1.points, -&1.calls, &1.caller})
   end
 
+  @spec with_caller_shares([map()]) :: [map()]
+  def with_caller_shares(callers) do
+    totals = Enum.reduce(callers, %{}, fn row, acc -> Map.update(acc, row.resource, row.points, &(&1 + row.points)) end)
+
+    Enum.map(callers, fn row ->
+      total = Map.fetch!(totals, row.resource)
+      Map.put(row, :share_of_attributed, if(total > 0, do: Float.round(row.points / total, 4)))
+    end)
+  end
+
   # An hour of window has not necessarily elapsed. Dividing by a full hour
   # regardless would report a caller burning the budget in ten minutes as if it
   # were spending at a sixth of its real rate — an understatement precisely

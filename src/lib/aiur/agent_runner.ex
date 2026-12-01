@@ -7,8 +7,7 @@ defmodule Aiur.AgentRunner do
 
   alias Aiur.{AgentEventLog, CodingAgent, Config, Issue, IssueLog, Tracker, Workspace}
   alias Aiur.AgentRunner.{BeforeRun, BootstrapDigest, CommentContext, EventsDigest, MessageHandler, QueueDrain, WorkspaceGuard}
-  alias Aiur.AgentRunner.McpSocketFailure
-  alias Aiur.AgentRunner.{ModelLabelRefresh, SessionLifecycle, SessionResume, SkillGate, TurnLoop, TurnPrompt, TurnStreams}
+  alias Aiur.AgentRunner.{McpSocketFailure, ModelLabelRefresh, SessionLifecycle, SessionResume, SkillGate, TurnLoop, TurnPrompt, TurnStreams}
   alias Aiur.Config.HostedAuthPolicy
   alias Aiur.GitHub.Access
   alias Aiur.GitHub.Config, as: GitHubConfig
@@ -32,7 +31,12 @@ defmodule Aiur.AgentRunner do
         exit(:shared_ticket_lease_not_owned)
 
       {:error, reason} ->
-        exit({:shared_ticket_lease_unavailable, reason})
+        unless match?({:store_unavailable, _}, reason) and match?({:ok, %{instance: %{ownership: "github"}}}, Config.settings()) do
+          exit({:shared_ticket_lease_unavailable, reason})
+        end
+
+        Logger.warning("Shared ticket lease watch unavailable for #{issue_context(issue)}: #{inspect(reason)}; continuing on GitHub ownership")
+        run_with_ticket_lease(issue, codex_update_recipient, opts)
     end
   end
 
@@ -49,9 +53,6 @@ defmodule Aiur.AgentRunner do
         selected_worker_host(Keyword.get(opts, :worker_host), Config.settings!().worker.ssh_hosts)
       end
 
-    # Make sure a per-issue file writer is running so this session's
-    # transcript and alert events land in <repo>.<issue>.log alongside any
-    # earlier session's output.
     maybe_attach_issue_log(issue)
 
     Logger.info("Starting agent run for #{issue_context(issue)} worker_host=#{worker_host_for_log(worker_host)}")

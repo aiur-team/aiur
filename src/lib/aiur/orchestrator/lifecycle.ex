@@ -43,6 +43,7 @@ defmodule Aiur.Orchestrator.Lifecycle do
   @orchestrator_topics [
     "ticket.*.pr.review_comment",
     "ticket.*.issue.commented",
+    "ticket.*.issue.body_edited",
     "ticket.*.pr.merged",
     "ticket.*.pr.closed_unmerged",
     "ticket.*.pr.reopened",
@@ -458,7 +459,7 @@ defmodule Aiur.Orchestrator.Lifecycle do
   defp skipped_comment_topics(opts) do
     if Keyword.get(opts, :name) == Aiur.Orchestrator and
          not Application.get_env(:aiur, :live_orchestrator_comment_topics?, true),
-       do: ["ticket.*.pr.review_comment", "ticket.*.issue.commented"],
+       do: ["ticket.*.pr.review_comment", "ticket.*.issue.commented", "ticket.*.issue.body_edited"],
        else: []
   end
 

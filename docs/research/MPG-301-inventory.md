@@ -69,6 +69,7 @@ classification is by module role, not a line-by-line audit; the follow-up ticket
 | 57 | `Aiur.Executor.TranscriptIngest` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 57 | `Aiur.Executor.HarnessState` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 57 | `Aiur.ExecutorWakeInbox` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| `Aiur.Executor.WakeHealth` | machine | Samples the daemon-wide wake inbox and its leased owner. | — |
 | 58 | `Aiur.Experiments.Analyst` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 59 | `Aiur.Experiments.AnalystTrigger` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 60 | `Aiur.Experiments.Auto` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
@@ -111,7 +112,7 @@ classification is by module role, not a line-by-line audit; the follow-up ticket
 | 97 | `Aiur.Opencode.AttachPool` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 98 | `Aiur.Opencode.SlotPolicy` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 99 | `Aiur.OpenTicketSource` | per-project | Holds ticket-keyed, tracker or workspace state of one repository. | follow-up |
-| 100 | `Aiur.PauseContainment` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| 100 | `Aiur.PauseContainment` | per-project | Each project tracks its own worker process groups. Single-project daemons use the module name. | #7917 |
 | 101 | `Aiur.PeriodicWorker` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 102 | `Aiur.PostDeployChecklist` | per-project | Holds ticket-keyed, tracker or workspace state of one repository. | follow-up |
 | 103 | `Aiur.PRLifecycle.HeadVerdictRouter` | per-project | Holds ticket-keyed, tracker or workspace state of one repository. | follow-up |
@@ -163,3 +164,4 @@ classification is by module role, not a line-by-line audit; the follow-up ticket
 | 148 | `Aiur.ControlCLI.PendingCommands` | per-project | Holds ticket-keyed, tracker or workspace state of one repository. | follow-up |
 | 149 | `Aiur.Capacity.LedgerStore` | machine | Holds capacity reservations against machine-wide accounts, shared by every project's dispatcher (#7890). | — |
 | 150 | `Aiur.Ownership.View` | machine | Stores repository-keyed ownership snapshots in one daemon-local ETS table shared by project observers. | MPG-108 |
+| 151 | `Aiur.WorkflowEngine` | per-project | Owns workflow definitions, ticket instances, and stage reconciliation for one repository. | #8298 |

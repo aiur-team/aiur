@@ -37,12 +37,26 @@ parse_issue_targets() {
 
   [ "${#parsed_targets[@]}" -gt 0 ]
 }
+# Identify the caller for read-only wake hints. An unnamed remote caller or
+# ticket worker cannot be attributed to the daemon's local default principal.
+executor_report_rpc() {
+  local function="$1" opts="${2:-}" caller="${AIUR_EXECUTOR_ID:-}"
+  local AIUR_EXECUTOR_REPORT_FALLBACK=""
+  if [ -n "${AIUR_AGENT_WORKSPACE+x}" ] && [ -z "${AIUR_REMOTE_INSTANCE:-}" ]; then
+    opts="${opts:+$opts, }as: \"\""
+  elif [ -n "$caller" ] && [ -z "${AIUR_AGENT_WORKSPACE+x}" ]; then
+    AIUR_EXECUTOR_REPORT_FALLBACK="$function($opts)"
+    opts="${opts:+$opts, }as: Base.decode64!(\"$(encode_control_value "$caller")\")"
+  fi
+  run_control_rpc "$function($opts)"
+}
+
 cmd_status() {
   if [ -z "${AIUR_REMOTE_INSTANCE:-}" ]; then
     [ ! -f "$engine_dir/aiur-mise-doctor" ] || bash "$engine_dir/aiur-mise-doctor" --check || true
   fi
   if [ "$#" -eq 0 ]; then
-    run_control_rpc "Aiur.AgentControlCLI.status()"
+    executor_report_rpc "Aiur.AgentControlCLI.status"
   else
     local handoff=0 json=false arg
     for arg in "$@"; do
@@ -53,7 +67,7 @@ cmd_status() {
       esac
     done
     if [ "$handoff" -eq 0 ]; then
-      run_control_rpc "Aiur.AgentControlCLI.status(json: true)"
+      executor_report_rpc "Aiur.AgentControlCLI.status" "json: true"
       return
     fi
     if [ "$json" = true ]; then
@@ -81,17 +95,11 @@ cmd_pause_resume() {
   local command="$1"
   shift
 
-  if [ "${1:-}" = "--project" ]; then
-    [ "$command" != park ] || { echo "aiur: park does not accept --project" >&2; exit 64; }
-    [[ "${2:-}" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || { echo "aiur: --project expects owner/name (e.g. aiur $command --project acme/app)" >&2; exit 64; }
-    [ "$#" -eq 2 ] || { echo "aiur: --project cannot be combined with issue ids yet" >&2; exit 64; }
-    run_control_rpc "Aiur.AgentControlCLI.${command}_project(\"$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')\")"
-    return
-  fi
   [ "$command" != park ] || { [ "$#" -gt 0 ] && parse_issue_targets "$@" && [ "$parsed_all" -eq 0 ]; } || { echo "aiur: park expects explicit issue IDs (e.g. aiur park 44 45)" >&2; exit 64; }
   local fleet_arg
   for fleet_arg in "$@"; do
     if [ "$fleet_arg" = "--all-gateways" ]; then
+      [ -z "${AIUR_PROJECT:-}" ] || { echo "aiur: --project cannot be combined with --all-gateways" >&2; exit 64; }
       [ "$command" != park ] || { echo "aiur: park expects explicit issue IDs (e.g. aiur park 44 45)" >&2; exit 64; }
       [ "$1" = "--all-gateways" ] || { echo "aiur: --all-gateways is its own command" >&2; exit 64; }
       shift
@@ -102,7 +110,11 @@ cmd_pause_resume() {
   # Bare `aiur pause` / `aiur resume` (no IDs, no --all) flips the single
   # global pause switch: a daemon-wide halt distinct from per-agent pause.
   if [ "$#" -eq 0 ]; then
-    run_control_rpc "Aiur.AgentControlCLI.${command}_global()"
+    if [ -n "${AIUR_PROJECT:-}" ]; then
+      run_control_rpc "Aiur.AgentControlCLI.${command}_project(\"$(printf '%s' "$AIUR_PROJECT" | tr '[:upper:]' '[:lower:]')\")"
+    else
+      run_control_rpc "Aiur.AgentControlCLI.${command}_global()"
+    fi
     return
   fi
 
@@ -111,14 +123,12 @@ cmd_pause_resume() {
     exit 64
   fi
 
-  local expression
   if [ "$parsed_all" -eq 1 ]; then
-    expression="Aiur.AgentControlCLI.${command}(:all)"
+    [ -z "${AIUR_PROJECT:-}" ] || { echo "aiur: omit --all to $command a whole project with --project" >&2; exit 64; }
+    run_control_rpc "Aiur.AgentControlCLI.${command}(:all)"
   else
-    expression="Aiur.AgentControlCLI.${command}($(elixir_list_literal "${parsed_targets[@]}"))"
+    aiur_ticket_rpc "$command" "$(elixir_list_literal "${parsed_targets[@]}")"
   fi
-
-  run_control_rpc "$expression"
 }
 
 cmd_redispatch() {
@@ -148,9 +158,9 @@ cmd_redispatch() {
   local literal
   literal="$(elixir_list_literal "${parsed_targets[@]}")"
   if [ "$backend_seen" -eq 1 ]; then
-    run_control_rpc "Aiur.AgentControlCLI.redispatch($literal, \"$backend\")"
+    aiur_ticket_rpc redispatch "$literal, \"$backend\""
   else
-    run_control_rpc "Aiur.AgentControlCLI.redispatch($literal, nil)"
+    aiur_ticket_rpc redispatch "$literal, nil"
   fi
 }
 
@@ -164,7 +174,7 @@ cmd_executor_ownership() {
     echo "aiur: $command expects explicit issue IDs (e.g. aiur $command 44 45)" >&2
     exit 64
   fi
-  run_control_rpc "Aiur.AgentControlCLI.${command}($(elixir_list_literal "${parsed_targets[@]}"), \"$owner\")"
+  aiur_ticket_rpc "$command" "$(elixir_list_literal "${parsed_targets[@]}"), \"$owner\""
 }
 
 # `aiur reset-budget <id>...` — clear the lifetime dispatch latch for one or
@@ -211,7 +221,7 @@ cmd_message() {
       echo "aiur: message --status expects a positive request id" >&2
       exit 64
     fi
-    run_control_rpc "Aiur.AgentControlCLI.message_status($1)"
+    aiur_ticket_rpc message_status "$1"
     return
   fi
 
@@ -254,9 +264,9 @@ cmd_message() {
   # reconcile a boundary timeout. Leave headroom for the CLI's own reply.
   export AIUR_CONTROL_RPC_TIMEOUT_SECONDS=70
   if [ -n "$message_id" ]; then
-    run_control_rpc "Aiur.AgentControlCLI.message(\"$issue\", Base.decode64!(\"$encoded\"), \"$message_id\")"
+    aiur_ticket_rpc message "\"$issue\", Base.decode64!(\"$encoded\"), \"$message_id\""
   else
-    run_control_rpc "Aiur.AgentControlCLI.message(\"$issue\", Base.decode64!(\"$encoded\"))"
+    aiur_ticket_rpc message "\"$issue\", Base.decode64!(\"$encoded\")"
   fi
 }
 
@@ -264,12 +274,12 @@ cmd_message() {
 # live node (the headless equivalent of the dashboard / aiur-status skill).
 cmd_agents() {
   if [ "$#" -eq 1 ] && [ "$1" = --json ]; then
-    run_control_rpc "Aiur.Handoff.CLI.agents()"
+    executor_report_rpc "Aiur.Handoff.CLI.agents"
   elif [ "$#" -eq 1 ] && [ "$1" = --all ]; then
-    run_control_rpc "Aiur.AgentControlCLI.agents(all: true)"
+    executor_report_rpc "Aiur.AgentControlCLI.agents" "all: true"
   else
     [ "$#" -eq 0 ] || die "agents accepts only --all or --json"
-    run_control_rpc "Aiur.AgentControlCLI.agents()"
+    executor_report_rpc "Aiur.AgentControlCLI.agents"
   fi
 }
 

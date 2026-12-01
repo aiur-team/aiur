@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workflow stage map — aiur-style</title>
+  <script src="../dist/init/theme-init.js" data-default="dark"></script>
+  <link rel="stylesheet" href="../dist/fonts.css"><link rel="stylesheet" href="../dist/aiur-style.css"><link rel="stylesheet" href="component.css">
+  <script type="module" src="component.js"></script>
+</head>
+<body><a href="components.html">Components</a><main id="stage-maps"><h1>Workflow stage map</h1>
+<ol class="aiur-stages" aria-label="Ticket workflow">
+  <li class="aiur-stages__stage" data-state="done">Plan</li>
+  <li class="aiur-stages__stage" data-state="done">Work</li>
+  <li class="aiur-stages__stage" data-state="current" aria-current="step">Review</li>
+  <li class="aiur-stages__stage" data-state="pending">CI</li>
+  <li class="aiur-stages__stage" data-state="pending">Merge</li>
+</ol>
+<ol class="aiur-stages" aria-label="Blocked workflow">
+  <li class="aiur-stages__stage" data-state="done">Plan</li>
+  <li class="aiur-stages__stage" data-state="blocked">Work</li>
+  <li class="aiur-stages__stage" data-state="pending">Review</li>
+</ol>
+</main></body>
+</html>

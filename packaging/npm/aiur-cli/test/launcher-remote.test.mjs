@@ -94,7 +94,7 @@ test("the shared engine ignores an ambient remote instance without the flag", ()
   }
 });
 
-test("remote requests carry the exact expression used by local RPC", () => {
+test("remote requests carry the same control call as local RPC", () => {
   const server = startServer({
     body: {
       contract: "aiur.control.result",
@@ -107,7 +107,7 @@ test("remote requests carry the exact expression used by local RPC", () => {
   });
   try {
     const setup = setupRemoteLauncher(registry(server.url));
-    for (const args of [["status"], ["agents", "--all"], ["message", "12", "hi"]]) {
+    for (const args of [["status"], ["agents", "--all"], ["message", "--project", "o/b", "12", "hi"]]) {
       rmSync(captureFile, { force: true });
       const local = runRemote(setup, args);
       expect(local.status).toBe(0);
@@ -116,7 +116,12 @@ test("remote requests carry the exact expression used by local RPC", () => {
       const remote = runRemote(setup, ["--instance=t", ...args]);
       expect(remote.status).toBe(0);
       const request = server.requests().at(-1);
-      expect(request.body.expression).toBe(localExpression);
+      if (args[0] === "message") {
+        const encoded = Buffer.from(request.body.expression).toString("base64");
+        expect(localExpression).toBe(`Aiur.ControlCall.Project.run_local(Base.decode64!("${encoded}"))`);
+      } else {
+        expect(request.body.expression).toBe(localExpression);
+      }
       expect(request.body.contract).toBe("aiur.control.call");
       expect(request.body.contract_version).toBe(2);
       expect(request.body.command).toBe(args[0]);
@@ -346,6 +351,29 @@ test("authentication and build errors are mapped without exposing the token", ()
     }
   }
 }, 20_000);
+
+test("a named Executor can still inspect an older gateway", () => {
+  const handler = path.join(root, "executor-hint-response.mjs");
+  writeFileSync(handler, `
+    export default ({expression}) => expression.includes("as: ")
+      ? {status: 422, body: {error: {code: "call_refused", reason: "option_not_allowed"}}}
+      : null;
+  `);
+  const server = startServer({ body: successBody(), onRequest: handler });
+  try {
+    const setup = setupRemoteLauncher(registry(server.url));
+    const result = runRemote(setup, ["--instance", "t", "status"], { AIUR_EXECUTOR_ID: "fleet-owner" });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe("ok\n");
+    const expressions = server.requests().map(({body}) => body.expression);
+    expect(expressions).toEqual([
+      'Aiur.AgentControlCLI.status(as: Base.decode64!("ZmxlZXQtb3duZXI="))',
+      "Aiur.AgentControlCLI.status()",
+    ]);
+  } finally {
+    server.stop();
+  }
+});
 
 test("transport and invalid-success responses map to unavailable", () => {
   const unreachable = setupRemoteLauncher(registry("http://127.0.0.1:1"));
