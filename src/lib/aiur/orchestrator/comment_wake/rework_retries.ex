@@ -3,8 +3,8 @@ defmodule Aiur.Orchestrator.CommentWake.ReworkRetries do
 
   require Logger
 
-  alias Aiur.{SecretRedactor, Signal}
   alias Aiur.Orchestrator.{CommentWake, State, TicketInput}
+  alias Aiur.{SecretRedactor, Signal}
 
   import Bitwise, only: [<<<: 2]
 

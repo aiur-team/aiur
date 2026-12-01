@@ -13,7 +13,7 @@ defmodule Aiur.Events.GithubWebhook.Triples do
 
   alias Aiur.Events.{AgentWorkpadProgress, GithubKeys, GithubReviewThreadIdentity, PostDeployChecks}
   alias Aiur.Events.GithubWebhook.Identity
-  alias Aiur.GitHub.{Access, AgentCache, PullRequests}
+  alias Aiur.GitHub.{Access, PullRequests}
   alias Aiur.RecentMerge
 
   @type triple :: {String.t(), map(), keyword()}
@@ -30,7 +30,7 @@ defmodule Aiur.Events.GithubWebhook.Triples do
       version = Base.encode16(:crypto.hash(:sha256, :erlang.term_to_binary({issue["updated_at"], old_body, body})), case: :lower)
       edit_id = "#{ticket}:#{version}"
       resource = Access.key_for_repo(:issue_body_edit, repo, edit_id)
-      receipt? = AgentCache.issue_edit_authored?(repo, ticket, body, issue["updated_at"], opts)
+      receipt? = Access.issue_edit_authored?(repo, ticket, body, issue["updated_at"], opts)
 
       {:publish,
        [

@@ -37,7 +37,7 @@ defmodule Aiur.Orchestrator.TicketInputRetryTest do
 
     assert_received {:state_write, "issue-221", "rework", "ci-wait"}
     assert AgentQueueStore.queued_event_id?(delivered.queue_store, edit.id)
-    assert delivered.queued_demand_hints[identifier] > delivered.poll_cycles_completed
+    assert Map.fetch!(delivered.queued_demand_hints, identifier) > delivered.poll_cycles_completed
     assert delivered.comment_rework_retries == %{}
   end
 
@@ -102,10 +102,12 @@ defmodule Aiur.Orchestrator.TicketInputRetryTest do
     edit = edit(224)
     opts = opts(ticket_input_issue_fetcher: fn [^identifier] -> {:ok, [%{issue(identifier) | state: "in-progress"}]} end)
 
-    delivered = TicketInput.route(state(), identifier, edit, opts)
+    delivered = TicketInput.route(%{state() | poll_check_in_progress: false}, identifier, edit, opts)
 
     refute_received {:state_write, _, _, _}
-    assert delivered.queued_demand_hints[identifier] > delivered.poll_cycles_completed
+    assert_receive {:tick, token}
+    assert token == delivered.tick_token
+    assert Map.fetch!(delivered.queued_demand_hints, identifier) > delivered.poll_cycles_completed
     assert_one_edit(delivered, identifier, edit)
   end
 

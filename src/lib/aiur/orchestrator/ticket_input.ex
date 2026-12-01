@@ -2,8 +2,8 @@ defmodule Aiur.Orchestrator.TicketInput do
   @moduledoc false
 
   alias Aiur.{Issue, Tracker}
-  alias Aiur.Orchestrator.{DispatchPolicy, Lifecycle, MergeStateWriter, OperatorMessages, PauseGuard, PauseResume, ReworkGate, State, TicketTransition, TrackerTasks}
   alias Aiur.Orchestrator.CommentWake.ReworkRetries
+  alias Aiur.Orchestrator.{DispatchPolicy, Lifecycle, MergeStateWriter, OperatorMessages, PauseGuard, PauseResume, ReworkGate, State, TicketTransition, TrackerTasks}
 
   @policy_path Path.expand("../../../priv/ticket_input_policy.json", __DIR__)
   @external_resource Path.relative_to(@policy_path, File.cwd!(), force: true)
