@@ -10,9 +10,10 @@ defmodule Aiur.Events.PublisherIdentityModeTest do
   """
   use Aiur.TestSupport
 
-  alias Aiur.Events.{Exchange, GithubWebhook, Publisher, Sanitizer}
+  alias Aiur.Events.{Exchange, GithubWebhook, Publisher, Sanitizer, TrustClassifier}
   alias Aiur.GitHub.{AgentCache, AgentMarker, ResourceStore}
   alias Aiur.GitHub.Config, as: GitHubConfig
+  alias Aiur.TestSupport.Isolation
   alias Aiur.Workflow
 
   @bot "aiur-bot"
@@ -86,7 +87,7 @@ defmodule Aiur.Events.PublisherIdentityModeTest do
 
     @tag :tmp_dir
     test "suppresses the recorded issue edit and relays a later shared-login edit preserving the old marker", %{tmp_dir: root} do
-      Aiur.TestSupport.Isolation.with_app_env!(:aiur, Aiur.Events.TrustClassifier, SharedLoginTrust)
+      Isolation.with_app_env!(:aiur, TrustClassifier, SharedLoginTrust)
       ticket = System.unique_integer([:positive])
       topic = "ticket.#{ticket}.issue.body_edited"
       :ok = Exchange.subscribe(topic)
