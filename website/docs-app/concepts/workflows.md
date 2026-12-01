@@ -56,8 +56,9 @@ tracker labels and ticket closure.
 Add `fast-lane` and a single `complexity:1` label to request the built-in
 `expedite` workflow. The scheduler admits eligible tickets as capacity
 permits. Stacked work, tickets flagged as risky, and work that requires
-full CI by configured labels use regular dispatch. The candidate validation
-task checks eligibility. After admission, the worker records the workflow
+full CI by configured labels use regular dispatch.
+
+The candidate validation task checks eligibility. After admission, the worker records the workflow
 instance before beginning work. Immediate starts that bypass candidate
 validation can reuse an existing runner's classification.
 
