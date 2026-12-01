@@ -35,6 +35,8 @@ defmodule Aiur.Retention.CatalogTest do
     untracked = Path.join([root, "owner", "repo", "43"])
     File.mkdir_p!(Path.join(untracked, ".git"))
     File.write!(Path.join(untracked, "newer.bin"), "new")
+    File.touch!(workspace, {{2026, 12, 1}, {11, 0, 0}})
+    File.touch!(untracked, {{2026, 12, 1}, {11, 1, 0}})
     now = ~U[2026-12-01 12:00:00Z]
     assert {:ok, settings} = Schema.parse(%{tracker: %{kind: "memory"}, workspace: %{root: root}, retention: %{closed_workspace_days: 30, newest_workspaces_per_repo: 1}})
     issue = %Issue{id: "42", identifier: "42", state: "Closed", closed_at: ~U[2026-10-01 00:00:00Z], labels: []}
