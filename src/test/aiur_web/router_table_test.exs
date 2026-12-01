@@ -146,6 +146,8 @@ defmodule AiurWeb.RouterTableTest do
     {:*, "/api/v1/fleet/resume", AiurWeb.GatewayPauseController, :method_not_allowed, [:gateway_write], :debug},
     {:post, "/api/v1/refresh", AiurWeb.ObservabilityApiController, :refresh, [:client_token_write, :api_write, :require_writable], :debug},
     {:*, "/api/v1/refresh", AiurWeb.ObservabilityApiController, :method_not_allowed, [:client_token_write, :api_write, :require_writable], :debug},
+    {:post, "/api/v1/ticket-intake", AiurWeb.TicketIntakeController, :submit, [:client_token_write, :api_write, :require_writable], :debug},
+    {:*, "/api/v1/ticket-intake", AiurWeb.TicketIntakeController, :method_not_allowed, [:client_token_write, :api_write, :require_writable], :debug},
     {:post, "/api/v1/:issue_identifier/cancel", AiurWeb.TicketCancelApiController, :cancel, [:client_token_write, :api_write, :require_writable], :debug},
     {:*, "/api/v1/:issue_identifier/cancel", AiurWeb.TicketCancelApiController, :method_not_allowed, [:client_token_write, :api_write, :require_writable], :debug},
     {:post, "/api/v1/:issue_identifier/listen-mode", AiurWeb.ListenModeController, :update, [:client_token_write, :api_write, :require_writable], :debug},
