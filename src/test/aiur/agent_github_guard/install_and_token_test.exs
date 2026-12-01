@@ -241,6 +241,13 @@ defmodule Aiur.AgentGitHubGuard.InstallAndTokenTest do
     refute File.exists?(context.calls)
   end
 
+  test "refuses agent submissions to the GitHub merge queue", context do
+    query = "mutation { enqueuePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }"
+    assert {output, 77} = run_guard(context, ["api", "graphql", "-f", "query=#{query}"])
+    assert output =~ "agents cannot approve or merge pull requests"
+    refute File.exists?(context.calls)
+  end
+
   test "refuses a GraphQL mutation whose document the guard cannot read", context do
     # `--input` and `-F query=@file` hand gh a document that never appears in
     # argv, so no mutation name is visible to match. The request would carry

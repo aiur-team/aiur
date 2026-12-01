@@ -54,7 +54,7 @@ defmodule Aiur.PromptBuilder do
         skills_block(preload) <>
         integration_branch_prompt(issue) <>
         OptimisticPrompt.render(issue.optimistic_start) <>
-        merge_policy_prompt() <> rendered_prompt <> complexity_suffix(issue)
+        merge_policy_prompt() <> MergePolicyPrompt.review_instructions(issue.identifier) <> rendered_prompt <> complexity_suffix(issue)
 
     {prompt, preload}
   end

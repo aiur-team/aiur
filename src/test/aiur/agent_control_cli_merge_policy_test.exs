@@ -8,6 +8,31 @@ defmodule Aiur.AgentControlCLIMergePolicyTest do
     assert status_output() =~ "MERGE POLICY ci=wait local_tests=partial role=primary repo_global_off=none main_watch=off watcher=not_running landing_watcher=unavailable\n"
   end
 
+  test "status shows the effective review policy and its source" do
+    path = Aiur.Workflow.workflow_file_path()
+
+    write_workflow_file_atomic!(
+      path,
+      File.read!(path) <>
+        """
+
+        merge_policy:
+          review_policy:
+            mode: off
+            basis: engineering
+            tickets:
+              "42":
+                mode: required
+                basis: creative
+        """
+    )
+
+    :ok = Aiur.WorkflowStore.force_reload()
+    status = status_output()
+    assert status =~ "REVIEW POLICY off (repository, engineering)\n"
+    assert status =~ "REVIEW POLICY required (ticket #42, creative)\n"
+  end
+
   test "status renders the configured CI policy and main watcher mode" do
     path = Aiur.Workflow.workflow_file_path()
 

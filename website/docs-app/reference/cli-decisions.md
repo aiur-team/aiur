@@ -3,6 +3,36 @@ pageClass: cli-reference
 ---
 # CLI decisions and Executor events
 
+## Find, create, or update a ticket
+
+Run `aiur ticket find proposal.json` on the target project. The JSON request
+requires `title` and accepts `body`, `paths`, and `labels`. Omitted labels
+default to `needs-triage` and the instance's parked label. Pass `-` to read
+the JSON from standard input. The CLI accepts at most 45,000 bytes.
+
+On a multi-project gateway, use `--project owner/repo` to select the target
+repository for the proposal. Matching still searches across gateway projects.
+
+Find returns matches and a receipt valid for five minutes. Matches come from cached open
+and recently closed ticket evidence with repository, issue number, labels, work state,
+gateway, and PR where known. Review the matches before writing.
+
+Use the same proposal and receipt for a write.
+
+| Syntax | Default or important interaction | Runnable example |
+| --- | --- | --- |
+| `aiur ticket find <request.json or ->` | Preview matching tickets and obtain a receipt. | `aiur ticket find proposal.json` |
+| `aiur ticket create <request.json or ->` | Create a reviewed proposal and store the reason. | `aiur ticket create proposal.json` |
+| `aiur ticket update <request.json or ->` | Append the linked evidence to a selected match. | `aiur ticket update proposal.json` |
+
+Set `target` to an object with `repository` and `number` to update a match.
+To create distinct work when matches exist, set `reason` to explain the
+difference. With no matches, Aiur records “no match.”
+
+An expired receipt or changed match set returns the current matches and asks
+for another review. Unavailable cached issue evidence refuses writes. The CLI exits
+65 on an intake refusal and prints the error and review as JSON.
+
 ## Decisions, Executor events, and findings
 `aiur ticket estimate <id> [<hours> | --clear] [--reason <text>] [--by <who>] [--json]` shows the default, override and last 20 changes, or sets/clears an override.
 
@@ -73,6 +103,11 @@ Reopen posts the reason on the issue and raises a `ticket.<id>.agent.attention.r
 | `aiur executor-moot DECISION-ID --idempotency-key KEY` | Optional. Replaying the same key with the same fields records one moot and reports `duplicate`, even after the version moved. Reusing the key with different fields is refused. | `aiur executor-moot dec_123 --expected-version 1 --reason-class ticket_closed --idempotency-key moot-1` |
 | `aiur executor-moot DECISION-ID --rationale "Why"` | Optional. Records why the Executor retired the Command in the moot event. | `aiur executor-moot dec_123 --expected-version 1 --reason-class ticket_closed --rationale "Shipped in #2073"` |
 | `aiur executor-moot DECISION-ID --executor-id exec-1` | Optional attribution for the Executor retiring the Command. It must not be empty when present. | `aiur executor-moot dec_123 --expected-version 1 --reason-class ticket_closed --executor-id exec-1` |
+
+With a read-only Command journal, `aiur commands --filter open --json` lists
+recoverable open Commands. The list and count sources report `partial: true` and
+include `retained_store_partial` and `run_aiur_commands_repair` in `reasons`.
+After five minutes, Aiur raises one attention directing the operator to repair.
 
 `aiur ask` creates `dec_`-prefixed Command IDs instead of `ask_` IDs.
 It keeps the old non-blocking default; add `--blocking` to hold dispatch.

@@ -66,6 +66,8 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     {"ticket.*.agent.usage_limit_exhausted", "agent-runner"},
     # aiur/orchestrator/operator_messages/control_alerts.ex
     {"ticket.*.ci.wait", "orchestration"},
+    # aiur/agent_runner/declared_blockers.ex
+    {"ticket.*.dependency.declared_blocker", "orchestration"},
     # aiur/orchestrator/merged_ticket_reconciler.ex
     {"ticket.*.dependency.merged_blocker_reconciled", "orchestration"},
     # aiur/orchestrator/merged_ticket_reconciler.ex
@@ -169,7 +171,13 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     {"ticket.*.restack.conflict", "orchestration"},
     # aiur/workflow_engine/host.ex
     {"ticket.*.workflow.stage.entered", "workflow-engine"},
-    {"ticket.*.workflow.stage.exited", "workflow-engine"}
+    {"ticket.*.workflow.stage.exited", "workflow-engine"},
+    {"ticket.*.workflow.wait.started", "workflow-engine"},
+    {"ticket.*.workflow.wait.ended", "workflow-engine"},
+    {"ticket.*.workflow.review.round", "workflow-engine"},
+    {"ticket.*.workflow.deploy", "workflow-engine"},
+    {"ticket.*.workflow.verify", "workflow-engine"},
+    {"ticket.*.workflow.artifacts.captured", "workflow-engine"}
   ]
 
   @logged [
