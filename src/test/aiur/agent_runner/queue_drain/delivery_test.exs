@@ -280,16 +280,7 @@ defmodule Aiur.AgentRunner.QueueDrain.DeliveryTest do
       config_path = Aiur.TestSupport.prepare_workflow_file_path!(config_root)
       File.mkdir_p!(workspace)
       original_config_path = Aiur.Workflow.workflow_file_path()
-      WorkflowFiles.write_workflow_file!(config_path, tracker_kind: "memory", tracker_base_branch: "integration")
-      Aiur.Workflow.set_workflow_file_path(config_path)
-      :ok = Aiur.WorkflowStore.force_reload()
-
-      setup_git_remote!(workspace, origin)
-      on_base_commit = git!(workspace, ["rev-parse", "HEAD"])
-      outside_commit = make_unrelated_commit!(workspace)
-
       original_base = System.get_env("AIUR_BASE_BRANCH")
-      System.delete_env("AIUR_BASE_BRANCH")
 
       on_exit(fn ->
         Aiur.Workflow.set_workflow_file_path(original_config_path)
@@ -298,6 +289,16 @@ defmodule Aiur.AgentRunner.QueueDrain.DeliveryTest do
         Aiur.TestCleanup.rm_rf!(fixture_root)
         Aiur.TestCleanup.rm_rf!(config_root)
       end)
+
+      WorkflowFiles.write_workflow_file!(config_path, tracker_kind: "memory", tracker_base_branch: "integration")
+      Aiur.Workflow.set_workflow_file_path(config_path)
+      :ok = Aiur.WorkflowStore.force_reload()
+
+      setup_git_remote!(workspace, origin)
+      on_base_commit = git!(workspace, ["rev-parse", "HEAD"])
+      outside_commit = make_unrelated_commit!(workspace)
+
+      System.delete_env("AIUR_BASE_BRANCH")
 
       run_turn = fn _session, _text, _issue, opts ->
         executor = Keyword.fetch!(opts, :tool_executor)
@@ -334,9 +335,9 @@ defmodule Aiur.AgentRunner.QueueDrain.DeliveryTest do
                  no_change_state_writer: fn _id, _state -> :ok end
                )
 
-      assert_receive {:tool_results, %{"success" => true}, %{"success" => false, "output" => rejected_output}}, 1_000
+      assert_received {:tool_results, %{"success" => true}, %{"success" => false, "output" => rejected_output}}
       assert Jason.decode!(rejected_output)["error"]["reason"] == "no_change_commit_not_on_current_base"
-      assert_receive {:queue_item_consumed, ^identifier}, 1000
+      assert_received {:queue_item_consumed, ^identifier}
     end
   end
 
