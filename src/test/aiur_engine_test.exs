@@ -69,7 +69,7 @@ defmodule AiurEngineTest do
     rel = fake_release()
     state = tmp_state()
     tmp = Aiur.TestSupport.tmp_root!("aiur-test-scope-pane")
-    pane_copy = Path.join(tmp, "pane.sh")
+    pane_output = Path.join(tmp, "pane.out")
     session = Path.join(tmp, "session")
     File.mkdir_p!(tmp)
 
@@ -84,7 +84,10 @@ printf 'INNER_KEY=%s\n' "${AIUR_INSTANCE_KEY:-missing}"
     tmux =
       fake_tmux_script("""
       case " $* " in
-        *" new-session "*) cp "#{tmp}"/aiur-pane.* "#{pane_copy}"; touch "#{session}"; exit 0 ;;
+        *" new-session "*)
+          AIUR_DEV_TEST_TICKET_IDS=777 AIUR_INSTANCE_KEY=aaaaaaaaaa \\
+            bash "#{tmp}"/aiur-pane.* >"#{pane_output}" 2>&1 || exit $?
+          touch "#{session}"; exit 0 ;;
         *" has-session "*) [ -f "#{session}" ]; exit $? ;;
         *" attach "*) exit 0 ;;
         *" kill-session "*) rm -f "#{session}"; exit 0 ;;
@@ -119,7 +122,7 @@ printf 'INNER_KEY=%s\n' "${AIUR_INSTANCE_KEY:-missing}"
         {"PATH", "#{Path.dirname(tmux)}:#{System.get_env("PATH")}"}
       ])
 
-    {inner, 0} = System.cmd("bash", [pane_copy], env: [{"AIUR_DEV_TEST_TICKET_IDS", "777"}, {"AIUR_INSTANCE_KEY", "aaaaaaaaaa"}])
+    inner = File.read!(pane_output)
     assert inner =~ "INNER_SCOPE=99,100,101\n"
     assert inner =~ "INNER_KEY=0123456789\n"
   end
