@@ -398,8 +398,7 @@ aiur_engine_main() {
       fi
       cmd_executor_wait "$@"
       ;;
-    executor) shift; cmd_executor_thread "$@" ;;
-    notify) shift; cmd_notify "$@" ;;
+    executor) shift; cmd_executor_thread "$@" ;; notify) shift; cmd_notify "$@" ;;
     executor-emit)
       shift
       cmd_executor_emit "$@"
