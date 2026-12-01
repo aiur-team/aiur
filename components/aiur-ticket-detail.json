@@ -3,17 +3,28 @@
   "name": "Ticket detail component",
   "layer": 5,
   "kind": "package",
-  "paths": ["packages/aiur-ticket-detail/**"],
-  "facades": ["*"],
+  "paths": [
+    "packages/aiur-ticket-detail/**"
+  ],
+  "facades": [
+    "*"
+  ],
   "facade_pending": "Published ESM only: the package exports JavaScript and TypeScript types, not an Elixir facade",
   "requires": [],
   "optional": [],
-  "owns": {"config": [], "env": [], "state": [], "capabilities": []},
+  "owns": {
+    "config": [],
+    "env": [],
+    "state": [],
+    "capabilities": []
+  },
   "prior": [],
   "dependency_kind": "required",
   "summary": "Embeddable ticket summary, media, and timeline for host applications.",
   "status": "core",
-  "install": {"type": "included"},
+  "install": {
+    "type": "included"
+  },
   "docs": [],
   "config": [],
   "env": [],
