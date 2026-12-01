@@ -212,9 +212,9 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuardTest do
       assert error["reason"] == "stale_pr_body_evidence"
       assert error["message"] =~ "Tested head #{String.duplicate("a", 40)}"
       assert error["message"] =~ "PR head #{head}"
-      assert error["message"] =~ "Rerun the touched tests"
+      assert error["message"] =~ "rerun the touched tests"
       assert error["message"] =~ "`Tested head: #{head}`"
-      refute error["message"] =~ "aiur pre-pr"
+      assert error["message"] =~ "run `aiur pre-pr`, then hand off without pushing"
       refute_received {:state_write, _, _}
     end
 
@@ -447,8 +447,8 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuardTest do
     message = Jason.decode!(stale["output"])["error"]["message"]
     assert message =~ "Tested head #{String.duplicate("a", 40)}"
     assert message =~ "PR head #{head}"
-    assert message =~ "Rerun the touched tests"
-    refute message =~ "aiur pre-pr"
+    assert message =~ "rerun the touched tests"
+    assert message =~ "run `aiur pre-pr`, then hand off without pushing"
     refute_received {:state_write, _, _}
 
     assert handoff.("#### Summary\n\n- Fix.\n\n" <> evidence.(head))["success"]

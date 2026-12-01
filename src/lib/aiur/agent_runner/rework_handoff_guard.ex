@@ -83,20 +83,35 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
          {:error, reason} <- evidence_error(body, head, workspace, pr, opts) do
       case apply_staged_body(issue, workspace, pr, head, opts) do
         :ok -> :allow
-        {:error, _fallback_reason} -> {:refused, :stale_pr_body_evidence, evidence_refusal(issue, state, pr, head, reason)}
+        {:error, _fallback_reason} -> {:refused, :stale_pr_body_evidence, evidence_refusal(issue.identifier, state, pr, head, reason)}
       end
     else
       _ -> :allow
     end
   end
 
-  defp evidence_refusal(issue, state, pr, head, {:stale_tested_head, tested_head}) do
-    "Cannot hand ticket #{issue.identifier} to #{state}: PR ##{pr["number"]} body Tested head #{tested_head} does not match PR head #{head}. " <>
-      "Rerun the touched tests at the PR head, then update the body to include this exact line: `Tested head: #{head}`. Refresh Base evidence too before handing off."
+  # Recheck the PR snapshot used by the transition. It can have advanced since the full body lint ran.
+  @spec verify_tested_head(map() | nil, String.t(), String.t()) :: :ok | {:error, term()}
+  def verify_tested_head(pr, identifier, state) do
+    with %{"body" => body} when is_binary(body) <- pr,
+         head when is_binary(head) <- ReworkGate.head_sha(pr),
+         {:ok, evidence} <- LocalTestEvidence.parse(body),
+         {:error, _reason} <- LocalTestEvidence.validate(evidence, "none", head) do
+      message = evidence_refusal(identifier, state, pr, head, {:stale_tested_head, evidence.tested_head})
+      {:error, {:stale_pr_body_evidence, message}}
+    else
+      _ -> :ok
+    end
   end
 
-  defp evidence_refusal(issue, state, pr, head, reason) do
-    "Cannot hand ticket #{issue.identifier} to #{state}: PR ##{pr["number"]} body fails the PR body check (#{reason}). Fix the body. Run `aiur pre-pr` again after `gh pr create` so it writes `Tested head: #{head}` and `Base:`, then hand off."
+  defp evidence_refusal(identifier, state, pr, head, {:stale_tested_head, tested_head}) do
+    "Cannot hand ticket #{identifier} to #{state}: PR ##{pr["number"]} body Tested head #{tested_head} does not match PR head #{head}. " <>
+      "In the Aiur repository, run `aiur pre-pr`, then hand off without pushing. " <>
+      "For other repositories, rerun the touched tests at the PR head, then update `Tested head: #{head}` and the Base evidence."
+  end
+
+  defp evidence_refusal(identifier, state, pr, head, reason) do
+    "Cannot hand ticket #{identifier} to #{state}: PR ##{pr["number"]} body fails the PR body check (#{reason}). Fix the body. Run `aiur pre-pr` again after `gh pr create` so it writes `Tested head: #{head}` and `Base:`, then hand off."
   end
 
   defp evidence_error(body, head, workspace, pr, opts) do
