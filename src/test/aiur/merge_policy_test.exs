@@ -7,6 +7,7 @@ defmodule Aiur.MergePolicyTest do
     policy("full_ci_labels: [hotfix]\n  premerge_checks: [make check]")
     result = MergePolicy.current()
     assert result.ci == "wait"
+    assert result.merge == "human_review"
     assert result.local_tests == "partial"
     assert result.full_ci_labels == ["hotfix"]
     assert result.premerge_checks == ["make check"]

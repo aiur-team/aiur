@@ -96,6 +96,50 @@ defmodule Aiur.LandingWatch.MainRecoveryRerunTest do
     assert {:ok, []} = Journal.rerun_backlog(journal_path: path)
   end
 
+  test "unapproved linked error ticket returns to rework after recovered main CI reruns its failed job" do
+    parent = self()
+    path = journal_path()
+    run = failed_gate()
+
+    observation = %{
+      number: 17,
+      node_id: "PR_node",
+      head: "head-sha",
+      draft?: false,
+      review_decision: nil,
+      mergeable: "MERGEABLE",
+      merge_state_status: "CLEAN",
+      merge_queue_entry: nil,
+      auto_merge_request: nil,
+      rest: %{"head" => %{"ref" => "aiur/17-work"}},
+      raw: %{"reviewDecision" => nil, "headRefOid" => "head-sha", "isDraft" => false, "reviews" => %{"nodes" => []}}
+    }
+
+    assert :ok =
+             LandingWatch.process(observation,
+               retry_arm_fun: fn _, _ -> :ok end,
+               main_ci_recovery_window: {@started_ms - 60_000, @started_ms + 60_000},
+               recovery_runs_fun: fn _, _ -> {:ok, [run]} end,
+               stale_merge_ref_fun: fn _, _ -> false end,
+               ticket_lookup_fun: fn _, _ -> {:ok, "17", "error", false, false} end,
+               transition_fun: fn issue, target, _ ->
+                 send(parent, {:transition, issue, target})
+                 :ok
+               end,
+               rerun_fun: fn id, _ ->
+                 send(parent, {:rerun, id})
+                 {:ok, %{}}
+               end,
+               comment_fun: fn _, _, _ -> {:ok, %{}} end,
+               alert_emitter: fn _, _ -> :ok end,
+               journal_path: path,
+               now_ms: @started_ms + 3_600_000
+             )
+
+    assert_received {:rerun, 99}
+    assert_received {:transition, "17", "rework"}
+  end
+
   defp opts(path, overrides) do
     parent = self()
 

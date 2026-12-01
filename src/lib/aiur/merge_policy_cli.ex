@@ -34,7 +34,7 @@ defmodule Aiur.MergePolicyCLI do
     do: "REPOSITORY LEADER holder=#{leader.leader} lease_age=#{leader.lease_age}"
 
   defp status_line(policy, role, state, landing) do
-    "MERGE POLICY ci=#{policy.ci} local_tests=#{policy.local_tests}#{labels(policy)} role=#{role} repo_global_off=#{disabled(role)} main_watch=#{watch(policy, role)} watcher=#{state.watcher}#{watch_error(state)} landing_watcher=#{landing.watcher}#{main(policy, state)}"
+    "MERGE POLICY merge=#{policy.merge} ci=#{policy.ci} local_tests=#{policy.local_tests}#{labels(policy)} role=#{role} repo_global_off=#{disabled(role)} main_watch=#{watch(policy, role)} watcher=#{state.watcher}#{watch_error(state)} landing_watcher=#{landing.watcher}#{main(policy, state)}"
   end
 
   defp labels(%{ci: "wait", full_ci_labels: ["main-fix"]}), do: ""

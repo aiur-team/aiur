@@ -195,6 +195,7 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.pr.landing.quarantine_gave_up", "orchestration"},
     # aiur/landing_watch.ex
     {"system.pr.landing.rework", "orchestration"},
+    {"system.pr.landing.recovery", "orchestration"},
     # aiur/landing_watch.ex
     {"system.pr.landing.state_unavailable", "orchestration"},
     # aiur/pr_lifecycle/head_verdict_router.ex

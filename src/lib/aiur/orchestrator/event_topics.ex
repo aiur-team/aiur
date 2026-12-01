@@ -54,8 +54,8 @@ defmodule Aiur.Orchestrator.EventTopics do
   defp route_classified(state, {:ci_failed, identifier}, _event, _opts),
     do: CiLifecycle.maybe_resume_for_ci_terminal(state, identifier, :failed)
 
-  defp route_classified(state, {:ci_passed, identifier}, _event, _opts),
-    do: CiLifecycle.maybe_resume_for_ci_terminal(state, identifier, :passed)
+  defp route_classified(state, {:ci_passed, identifier}, _event, opts),
+    do: CiLifecycle.maybe_resume_for_ci_terminal(state, identifier, :passed, opts)
 
   defp route_classified(state, {:pause_request, identifier}, event, _opts),
     do: PushRouting.maybe_pause_on_request(state, identifier, event)

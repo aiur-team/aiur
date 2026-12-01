@@ -347,6 +347,13 @@ notifications. And an undrained wake inbox is itself a reportable finding —
 check its depth during the periodic audit, because a growing backlog means the
 monitor is not armed or its filter does not match.
 
+Every periodic audit also runs `aiur ledger`. Treat every stalled row as an
+open finding: name the ticket, reason and age, then record the action taken
+(wake/retry, blocker follow-up, merge review, or explicit operator handoff).
+An audit is incomplete while any ledger row has no recorded action. The
+`TICKET LEDGER` line in `aiur status` is a quick signal; the command lists the
+rows and their age limits.
+
 **Say so to the human.** At the first status report after launch, state one
 line confirming the subscription, for example: "Listening for Executor events
 on all 28 reviewed bindings." This is a deliberate spoken confirmation, not a silent

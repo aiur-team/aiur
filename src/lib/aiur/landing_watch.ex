@@ -178,7 +178,7 @@ defmodule Aiur.LandingWatch do
   def process(%{number: number, head: head} = observation, opts) when is_integer(number) and is_binary(head) do
     # A merge head the watcher made has no approval, so its auto-merge retry runs before the approval gate (#6088).
     with :ok <- Keyword.get(opts, :retry_arm_fun, &ConflictUpdate.retry_arm/2).(observation, opts) do
-      if Classifier.approved_at_head?(Map.get(observation, :raw, %{})) do
+      if Classifier.approved_at_head?(Map.get(observation, :raw, %{})) or merge_on_green?(opts) do
         process_approved(observation, opts)
       else
         UnapprovedRecovery.process(observation, opts)
@@ -190,6 +190,7 @@ defmodule Aiur.LandingWatch do
 
   defp process_approved(%{number: number, raw: raw, head: head} = observation, opts) do
     current_approval = Keyword.get(opts, :approved_fun, &HumanReviewGate.pull_request_approved_at_head?/2)
+    approval_required? = not merge_on_green?(opts)
     required_checks = Keyword.get(opts, :required_checks_fun, &CiReadiness.fetch_required_checks/1)
     ci_status = Keyword.get(opts, :ci_status_fun, &Client.fetch_commit_ci_status/2)
     required_result = Keyword.get(opts, :required_checks_snapshot, :not_fetched)
@@ -199,8 +200,8 @@ defmodule Aiur.LandingWatch do
     observation = Map.put(observation, :conflict_queue_persistent?, conflict_queue_persistent?)
     observation = if conflict_queue_persistent?, do: Map.put(observation, :conflicting_queue_prs, ConflictRouting.queue_prs_ahead(observation, opts)), else: observation
 
-    with true <- Classifier.approved_at_head?(raw),
-         {:ok, true} <- LocalRead.run(current_approval, [number, opts], opts),
+    with true <- ready_to_land?(raw, head, approval_required?),
+         {:ok, true} <- if(approval_required?, do: LocalRead.run(current_approval, [number, opts], opts), else: {:ok, true}),
          # A conflict blocks landing whatever CI says, queued or not (#4729).
          false <- ConflictRouting.conflicting?(observation),
          {:ok, required} <- required_result,
@@ -367,6 +368,9 @@ defmodule Aiur.LandingWatch do
       observation.draft? != false ->
         :ok
 
+      merge_on_green?(opts) ->
+        queue_for_landing(observation, opts)
+
       observation.review_decision != "APPROVED" ->
         :ok
 
@@ -374,15 +378,32 @@ defmodule Aiur.LandingWatch do
         :ok
 
       true ->
-        if Journal.merge_group_head_held?(observation.number, observation.head, opts) == {:ok, true}, do: :ok, else: land_unless_ticket_active(observation, opts)
+        queue_for_landing(observation, opts)
     end
+  end
+
+  defp queue_for_landing(observation, opts) do
+    opts = if merge_on_green?(opts), do: Keyword.put(opts, :merge_on_green?, true), else: opts
+    if Journal.merge_group_head_held?(observation.number, observation.head, opts) == {:ok, true}, do: :ok, else: land_unless_ticket_active(observation, opts)
+  end
+
+  defp ready_to_land?(raw, _head, true), do: Classifier.approved_at_head?(raw)
+  defp ready_to_land?(%{"state" => "OPEN", "isDraft" => false, "headRefOid" => head}, head, false), do: true
+  defp ready_to_land?(_, _, _), do: false
+
+  defp merge_on_green?(opts) do
+    Keyword.get(opts, :merge_on_green_fun, &Aiur.MergePolicy.merge_on_green?/0).()
+  rescue
+    _ -> false
+  catch
+    :exit, _ -> false
   end
 
   # A ticket back in rework or with a running agent owns its PR; an Executor dequeue must stick (#4772).
   defp land_unless_ticket_active(observation, opts) do
     case TicketLookup.fetch(observation, opts) do
       {:ok, issue, _state, _paused?, true} -> HeldApproval.attention(observation, issue, opts)
-      {:ok, _issue, state, _paused?, _held?} when state in ["rework", "in-progress", "todo", "foreign"] -> :ok
+      {:ok, _issue, state, _paused?, _held?} when state in ["rework", "in-progress", "todo", "foreign", "error"] -> :ok
       {:ok, _issue, _state, _paused?, _held?} -> revalidate_attribution_and_enqueue(observation, opts)
       {:error, :pull_request_not_linked_to_ticket_branch} -> revalidate_attribution_and_enqueue(observation, opts)
       {:error, _} = error -> error

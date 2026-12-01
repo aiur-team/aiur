@@ -87,6 +87,7 @@ defmodule Aiur.Instance.Roster do
       removed?: expired? and expired_age_ms >= retention_ms,
       current?: record.instance_id == Identity.current(),
       gateway_id: metadata["gateway_id"],
+      tracker_label_prefix: metadata["tracker_label_prefix"],
       host_kind: metadata["host_kind"],
       public_url: metadata["public_url"],
       leader?: metadata["leader"],

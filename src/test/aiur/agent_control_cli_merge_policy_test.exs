@@ -5,7 +5,7 @@ defmodule Aiur.AgentControlCLIMergePolicyTest do
   alias Aiur.MainWatch.Persistence
 
   test "status renders the default merge policy" do
-    assert status_output() =~ "MERGE POLICY ci=wait local_tests=partial role=primary repo_global_off=none main_watch=off watcher=not_running landing_watcher=unavailable\n"
+    assert status_output() =~ "MERGE POLICY merge=human_review ci=wait local_tests=partial role=primary repo_global_off=none main_watch=off watcher=not_running landing_watcher=unavailable\n"
   end
 
   test "status renders the configured CI policy and main watcher mode" do
@@ -26,7 +26,9 @@ defmodule Aiur.AgentControlCLIMergePolicyTest do
     )
 
     :ok = Aiur.WorkflowStore.force_reload()
-    assert status_output() =~ "MERGE POLICY ci=wait local_tests=partial role=primary repo_global_off=none main_watch=on(dispatch_fixer) watcher=not_running landing_watcher=unavailable main=unknown\n"
+
+    assert status_output() =~
+             "MERGE POLICY merge=human_review ci=wait local_tests=partial role=primary repo_global_off=none main_watch=on(dispatch_fixer) watcher=not_running landing_watcher=unavailable main=unknown\n"
   end
 
   test "status shows a watcher still running after its config is disabled" do
