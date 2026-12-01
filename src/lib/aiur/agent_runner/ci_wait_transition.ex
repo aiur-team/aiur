@@ -1,6 +1,7 @@
 defmodule Aiur.AgentRunner.CiWaitTransition do
   @moduledoc false
 
+  alias Aiur.AgentRunner.ReworkHandoffGuard
   alias Aiur.{Commands, Orchestrator.ReworkGate, ReviewPolicy}
 
   @spec write(map(), String.t(), String.t()) :: {:ok, map()} | {:error, term()}
@@ -50,16 +51,26 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
   defp verify_pr(coordination, issue_id, state_name) do
     if Aiur.CodeHost.available?() do
       case coordination.ci_wait_pr_fetcher.(issue_id) do
-        {:ok, %{"draft" => true, "number" => number} = pr} -> verify_draft(coordination, pr, number, state_name)
         # #8102: ci-wait only wakes on CI events, which never come without a PR carrying the local work.
         {:ok, nil} when state_name == "ci-wait" -> unpublished("there is no open pull request for this ticket")
-        {:ok, pr} when state_name == "ci-wait" -> published_receipt(coordination, pr)
-        {:ok, pr_or_missing} -> receipt(coordination, pr_or_missing, %{})
+        {:ok, pr} -> verify_fetched_pr(coordination, issue_id, state_name, pr)
         {:error, _reason} -> {:ok, %{}}
         _other -> {:ok, %{}}
       end
     else
       receipt(coordination, nil, %{})
+    end
+  end
+
+  defp verify_fetched_pr(coordination, issue_id, state_name, pr) do
+    identifier = Map.get(coordination, :outcome_gate_identifier, issue_id)
+
+    with :ok <- ReworkHandoffGuard.verify_tested_head(pr, identifier, state_name) do
+      case pr do
+        %{"draft" => true, "number" => number} -> verify_draft(coordination, pr, number, state_name)
+        _ when state_name == "ci-wait" -> published_receipt(coordination, pr)
+        _ -> receipt(coordination, pr, %{})
+      end
     end
   end
 
