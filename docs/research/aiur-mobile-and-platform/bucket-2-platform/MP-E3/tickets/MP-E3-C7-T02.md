@@ -3,7 +3,7 @@ ticket_id: MP-E3-C7-T02
 feature_id: MP-E3
 chunk_id: MP-E3-C7
 bucket: 2-platform
-title: "Docs and skills: Executor conversation concepts, privacy statement, aiur-run/aiur-intro opt-in"
+title: "Docs and skills: Executor conversation concepts, privacy statement, aiur-run/aiur-init opt-in"
 status: blocked
 blocked_by: [DESIGN-E3, MP-E3-C1-T03, MP-E4-C8-T02]
 prior_units: [U9]
@@ -27,7 +27,7 @@ researched: 2026-10-06
 - **Deliverable:** a "Talk to the Executor from the dashboard" section in
   `website/docs-app/concepts/executor.md`; links to `concepts/conversations.md`
   (MP-E4-C8-T02); `.claude/skills/aiur-run/SKILL.md` and
-  `.claude/skills/aiur-intro/SKILL.md` mention the opt-in in one paragraph each.
+  `.claude/skills/aiur-init/SKILL.md` mention the opt-in in one paragraph each.
 - **Non-goals:** CLI reference (C1-T03, C4-T05, C7-T01 own their rows).
 
 ## Dependencies and blockers
@@ -41,7 +41,7 @@ Refreshed against 4fbe109541ba1e279d3eb315d8455c4d139c92ba on 2026-10-26 (MP-R1-
 
 - `website/docs-app/concepts/executor.md` has sections "Who drives", "Executor
   surfaces", "Keeping tickets moving" (`:1-24` headings).
-- Skills: `.claude/skills/aiur-run/SKILL.md`, `.claude/skills/aiur-intro/SKILL.md`
+- Skills: `.claude/skills/aiur-run/SKILL.md`, `.claude/skills/aiur-init/SKILL.md`
   (AGENTS.md "Orientation"); the docs page for skills is
   `website/docs-app/skills.md`.
 

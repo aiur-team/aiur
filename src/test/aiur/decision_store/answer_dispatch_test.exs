@@ -262,6 +262,7 @@ defmodule Aiur.DecisionStore.AnswerDispatchTest do
       assert List.last(failed.dispatch_attempts).failure_reason_class == "decision_dispatch_task_exit"
       assert {:ok, audit} = DecisionStore.audit_history(decision.decision_id, pid)
       assert Enum.count(audit, &(audit_type(&1) == :failed)) == 1
+      assert [%{data: %{reason_detail: "{:decision_dispatch_task_exit, :killed}"}}] = Enum.filter(audit, &(audit_type(&1) == :failed))
     end
 
     test "saturation fails admission durably and opens delivery attention", %{dir: dir} do

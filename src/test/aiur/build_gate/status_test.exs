@@ -61,6 +61,19 @@ defmodule Aiur.BuildGate.StatusTest do
   end
 
   @tag @linux_only
+  test "status counts uninitialized slots after a capacity increase as free", context do
+    assert %{capacity: 4, active: 0} = build_gate_status(gate_dir: context.gate_dir, capacity: 4)
+
+    new_slot = Path.join(context.lock_dir, "slot-6.lock")
+    refute File.exists?(new_slot)
+
+    status = build_gate_status(gate_dir: context.gate_dir, capacity: 6)
+    assert %{capacity: 6, active: 0} = status
+    refute Map.get(status, :degraded?, false)
+    refute File.exists?(new_slot)
+  end
+
+  @tag @linux_only
   test "status reclaims unlocked v2 metadata without counting it as live", context do
     File.mkdir_p!(Path.join(context.gate_dir, "queue"))
     File.touch!(Path.join(context.lock_dir, "slot-1.lock"))

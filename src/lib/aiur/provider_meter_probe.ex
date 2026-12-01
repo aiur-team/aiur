@@ -44,18 +44,19 @@ defmodule Aiur.ProviderMeterProbe do
   @backend :app_server
   @batch_timeout_ms 35_000
 
-  @type target :: :all | atom()
+  @type target :: atom() | [atom()]
   @type outcome :: %{provider: atom(), observed?: boolean(), reason: atom() | nil}
 
   @doc """
-  Probe one provider or all of them. Never raises; returns a per-provider outcome.
+  Probe selected providers or all of them. Returns a per-provider outcome.
   """
   @spec observe(target(), keyword()) :: [outcome()]
   def observe(target \\ :all, opts \\ [])
 
-  def observe(:all, opts) do
+  def observe(:all, opts), do: observe(CodingAgent.provider_families(), opts)
+
+  def observe(providers, opts) when is_list(providers) do
     opts = Keyword.put_new(opts, :attempted_at, Keyword.get(opts, :observed_at, DateTime.utc_now()))
-    providers = CodingAgent.provider_families()
     opts = Keyword.put(opts, :dispatchable_provider_set, dispatchable_provider_set(opts))
 
     results =

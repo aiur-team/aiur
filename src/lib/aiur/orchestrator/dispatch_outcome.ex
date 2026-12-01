@@ -44,9 +44,15 @@ defmodule Aiur.Orchestrator.DispatchOutcome do
   defp selection_reason(issue, state, stop_reason) do
     case DispatchPolicy.dispatch_decision(DependencyGate.cached_issue(issue), state) do
       {:skip, reason} -> reason
-      :dispatch -> stop_reason || :unknown
+      :dispatch -> selection_stop_reason(issue, state, stop_reason)
     end
   end
+
+  defp selection_stop_reason(issue, state, nil) do
+    if MapSet.member?(state.model_fallback_waiting, issue.id), do: :model_fallback_waiting, else: :unknown
+  end
+
+  defp selection_stop_reason(_issue, _state, stop_reason), do: stop_reason
 
   defp reasons(state, ready, stop_reason) do
     gates = Enum.map(state.dispatch_capacity_constraints, & &1.kind)
@@ -59,10 +65,7 @@ defmodule Aiur.Orchestrator.DispatchOutcome do
     issues
     |> Enum.reject(&Map.has_key?(state.running, &1.id))
     |> Enum.reduce(state.dispatch_declines, fn issue, declines ->
-      case DispatchPolicy.dispatch_decision(DependencyGate.cached_issue(issue), state) do
-        {:skip, reason} -> Map.put_new(declines, issue.id, reason)
-        :dispatch -> Map.put_new(declines, issue.id, stop_reason || :unknown)
-      end
+      Map.put_new_lazy(declines, issue.id, fn -> selection_reason(issue, state, stop_reason) end)
     end)
   end
 end

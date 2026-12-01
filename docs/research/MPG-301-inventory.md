@@ -111,7 +111,7 @@ classification is by module role, not a line-by-line audit; the follow-up ticket
 | 97 | `Aiur.Opencode.AttachPool` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 98 | `Aiur.Opencode.SlotPolicy` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 99 | `Aiur.OpenTicketSource` | per-project | Holds ticket-keyed, tracker or workspace state of one repository. | follow-up |
-| 100 | `Aiur.PauseContainment` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| 100 | `Aiur.PauseContainment` | per-project | Each project tracks its own worker process groups. Single-project daemons use the module name. | #7917 |
 | 101 | `Aiur.PeriodicWorker` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 102 | `Aiur.PostDeployChecklist` | per-project | Holds ticket-keyed, tracker or workspace state of one repository. | follow-up |
 | 103 | `Aiur.PRLifecycle.HeadVerdictRouter` | per-project | Holds ticket-keyed, tracker or workspace state of one repository. | follow-up |
@@ -162,3 +162,5 @@ classification is by module role, not a line-by-line audit; the follow-up ticket
 | 147 | `Aiur.Project.Watcher` | machine | Watches every project root and raises `system.project.boot_failed` (MPG-306). | — |
 | 148 | `Aiur.ControlCLI.PendingCommands` | per-project | Holds ticket-keyed, tracker or workspace state of one repository. | follow-up |
 | 149 | `Aiur.Capacity.LedgerStore` | machine | Holds capacity reservations against machine-wide accounts, shared by every project's dispatcher (#7890). | — |
+| 150 | `Aiur.Ownership.View` | machine | Stores repository-keyed ownership snapshots in one daemon-local ETS table shared by project observers. | MPG-108 |
+| 151 | `Aiur.WorkflowEngine` | per-project | Owns workflow definitions, ticket instances, and stage reconciliation for one repository. | #8298 |

@@ -44,7 +44,7 @@ defmodule Aiur.Events.DebugLog do
   """
   @spec identifier_topic(String.t()) :: String.t()
   def identifier_topic(identifier) when is_binary(identifier),
-    do: @topic <> ":" <> identifier
+    do: Aiur.Project.topic(@topic <> ":" <> identifier)
 
   @spec subscribe() :: :ok
   def subscribe, do: Phoenix.PubSub.subscribe(Aiur.PubSub, @topic)
@@ -81,8 +81,7 @@ defmodule Aiur.Events.DebugLog do
       at: System.monotonic_time(:millisecond)
     }
 
-    # Global topic: the AgentList debug ticker and the ChatCompletions
-    # live bridge consume the full firehose here.
+    # The AgentList debug ticker consumes the full firehose here.
     Phoenix.PubSub.local_broadcast(Aiur.PubSub, @topic, {:event_debug, entry})
 
     # Per-identifier topic: route the mark to the single agent it

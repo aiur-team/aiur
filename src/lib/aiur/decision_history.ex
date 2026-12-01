@@ -28,6 +28,7 @@ defmodule Aiur.DecisionHistory do
     "decision_expired" => :expired,
     "expired" => :expired,
     "decision_mooted" => :mooted,
+    "stalled_root_recovered" => :mooted,
     "mooted" => :mooted,
     "decision_dismissed" => :dismissed,
     "dismissed" => :dismissed,

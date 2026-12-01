@@ -65,7 +65,7 @@
     "test:node": "node --test test/*.test.mjs",
     "test:visual": "playwright test",
     "test:visual:docker": "docker run --rm --ipc=host -v \"$PWD:/work\" -w /work mcr.microsoft.com/playwright:v1.61.1-noble npm run test:visual",
-    "test:unit": "vitest run test/theme.test.ts test/react/ --maxWorkers=2 --minWorkers=1"
+    "test:unit": "vitest run test/theme.test.ts test/toast.test.ts test/react/ --maxWorkers=2 --minWorkers=1"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.11.3",

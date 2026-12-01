@@ -2,6 +2,9 @@
 
 The Executor is the role that runs Aiur, assigns tickets, and tracks progress.
 
+Aiur can dispatch work without a dedicated Executor session. Native automation
+handles repeatable coordination, with human review and approvals governed by policy.
+
 ## Who drives
 
 | Driver | How the role works |

@@ -228,6 +228,20 @@ outside the example
         with patch.object(gate.subprocess, 'run', side_effect=run):
             self.assertEqual(gate.check_evidence(pr, Path.cwd()), 7)
 
+    def test_ui_pr_needs_existing_design_export_and_components_line(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / 'docs/design/voice').mkdir(parents=True)
+            good = 'Closes #1\n\nDesign: `docs/design/voice`\nComponents: aiur-style Button\n'
+            self.assertTrue(gate.check_design_lines(good, ['area:ui'], root))
+            self.assertTrue(gate.check_design_lines('Closes #1\n', ['area:backend'], root))
+            self.assertFalse(gate.check_design_lines('Closes #1\nComponents: Button\n', ['Role:UI'], root))
+            self.assertFalse(gate.check_design_lines(good.replace('voice', 'missing'), ['area:ui'], root))
+            self.assertFalse(gate.check_design_lines(good.replace('Components: aiur-style Button\n', ''), ['area:ui'], root))
+            with patch.object(gate.subprocess, 'run') as run:
+                self.assertEqual(gate.check_evidence({'body': 'Closes #1\n'}, root, ['area:ui']), 1)
+                run.assert_not_called()
+
     def git(self, root, *args, **kwargs):
         return subprocess.check_output(['git', '-C', str(root), *args], stderr=subprocess.STDOUT, **kwargs)
 

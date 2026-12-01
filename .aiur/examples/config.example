@@ -1,3 +1,11 @@
+# Optional GitHub worker conversations (Node.js 22.18+ on the daemon host).
+# agent_triggers:
+#   - name: weekly-optimizer
+#     schedule: weekly             # hourly, daily, or weekly (UTC); or set an exact event topic instead
+#     skill: ce-optimize           # bundled worker skill
+#     prompt: Review the past week of runs and report measured optimization opportunities.
+#     complexity: 3
+
 # aiur configuration — annotated reference. `aiur init` fills {{PLACEHOLDERS}}; uncommented = essentials, commented = advanced defaults, omitted = built-in default.
 
 # === Issue tracker ===

@@ -1,0 +1,6 @@
+body { margin: 24px; background: var(--aiur-color-bg); color: var(--aiur-color-fg); font: 16px/1.5 var(--aiur-font-body); }
+main { display: grid; gap: 24px; max-width: 64rem; min-width: 0; }
+h1 { margin: 0; font: 24px var(--aiur-font-body); }
+h2 { margin: 0; color: var(--aiur-color-muted); font: 700 .75rem var(--aiur-font-mono); letter-spacing: .08em; text-transform: uppercase; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 16px; }

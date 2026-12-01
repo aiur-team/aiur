@@ -101,6 +101,7 @@ Update the pinned listener contract with `scripts/vendor-listener-spec <khala-co
   cross-subsystem primitives (shell escaping, identifier/path sanitization,
   atomic writes) must have exactly one implementation; a second copy is a bug.
 - Prefer config access through `Aiur.Config` over ad-hoc environment reads.
+- UI work starts from an approved Claude Design export: see [docs/design](docs/design/README.md).
 
 ## Adding a harness adapter
 
@@ -331,10 +332,11 @@ gh workflow run release-npm.yml --ref main -f channel=stable
 gh workflow run release-npm.yml --ref main -f channel=dry-run
 ```
 
-Bumping the version means editing `src/mix.exs` and running
-`node packaging/scripts/stamp-versions.mjs <version>` so the checked-in
-`package.json` files agree. The workflow refuses to release on drift, and also
-refuses if `mix.exs` names a version already on the registry.
+Bump `src/mix.exs` and run `node packaging/scripts/stamp-versions.mjs <version>`
+to keep the npm manifests in sync. The workflow rejects drift and published versions.
+Follow the [release skill](.claude/skills/release/SKILL.md) to merge the next patch
+into `main` before pushing the stable tag. For a manual stable dispatch, confirm
+the run targets the intended commit before merging the same bump.
 
 Nightlies sort below the release they lead to, so `npm install aiur-cli` never
 picks one up. `nightly` is its own dist-tag: `next` already carries a different

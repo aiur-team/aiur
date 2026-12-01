@@ -43,6 +43,10 @@ Deploy a build that recognizes a new config key before adding that key to `.aiur
 
 [Read this section](./configuration-daemon#top-level).
 
+## agent_triggers
+
+[Read this section](./configuration-daemon#agent_triggers).
+
 ## executor
 
 [Read this section](./configuration-daemon#executor).

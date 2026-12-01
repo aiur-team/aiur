@@ -228,6 +228,7 @@ defmodule Aiur.Env.Schema do
      type: :string, validate: false, example: false, group: :runtime, purpose: "Per-instance key hashing the project root, or the gateway id when ~/.aiur/machine lists projects; set by the launcher."},
     {"AIUR_PROJECT_ROOT", type: :path, validate: false, example: false, group: :runtime, purpose: "Canonical project root resolved and exported by the launcher."},
     {"AIUR_RELEASE_NODE", type: :string, validate: false, example: false, group: :runtime, purpose: "Per-instance daemon node name used by CLI control calls; set by the launcher."},
+    {"AIUR_JS_RUNTIME", type: :path, validate: false, example: false, group: :runtime, purpose: "Node.js executable used by the workflow engine; resolved by the launcher."},
     {"AIUR_NOFILE_SOFT_LIMIT", type: :integer, validate: false, example: false, group: :runtime, purpose: "Effective open-file soft limit; exported by the launcher."},
     {"AIUR_AGENT_TMPFILE", type: :path, validate: false, example: false, group: :runtime, purpose: "Agent-queue tempfile path; set by the launcher."},
     {"AIUR_CI_CHANGED_PATHS_B64", type: :string, validate: false, example: false, group: :runtime, purpose: "Classifier-selected paths for affected-test scoping in CI."},

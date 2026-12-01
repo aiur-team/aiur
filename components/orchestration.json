@@ -9,6 +9,8 @@
     "src/lib/aiur/agent_queue_item.ex",
     "src/lib/aiur/agent_queue_store.ex",
     "src/lib/aiur/agent_queue_store/**",
+    "src/lib/aiur/agent_triggers.ex",
+    "src/lib/aiur/agent_triggers/**",
     "src/lib/aiur/current_run_membership.ex",
     "src/lib/aiur/current_run_membership/**",
     "src/lib/aiur/disk_watchdog.ex",
@@ -45,7 +47,8 @@
     "src/lib/aiur/test_quarantine/**",
     "src/lib/aiur/ticket_markers.ex",
     "src/lib/aiur/toolchain.ex",
-    "src/lib/aiur/toolchain/**"
+    "src/lib/aiur/toolchain/**",
+    "src/priv/agent_triggers/**"
   ],
   "facades": [
     "*"
@@ -76,6 +79,7 @@
   ],
   "owns": {
     "config": [
+      "agent_triggers",
       "polling",
       "pr_health",
       "pr_watch",
@@ -107,9 +111,11 @@
     "type": "included"
   },
   "docs": [
+    "concepts/conversations.md",
     "concepts/ticket-lifecycle.md"
   ],
   "config": [
+    "agent_triggers",
     "polling",
     "pr_health",
     "pr_watch",
