@@ -20,6 +20,7 @@ defmodule Aiur.TicketLedger.MonitorTest do
     state = %{
       active: %{},
       snapshot: fn -> %Snapshot{status: :available, tickets: [ticket]} end,
+      stalled_fun: &monitor_rows/2,
       event_fun: fn topic, payload, _opts ->
         send(messages, {:event, topic, payload})
         :ok
@@ -54,6 +55,7 @@ defmodule Aiur.TicketLedger.MonitorTest do
       active: %{},
       orphan_alerts: %{},
       snapshot: fn -> %Snapshot{status: :available, truncated?: true, tickets: [ticket]} end,
+      stalled_fun: &monitor_rows/2,
       event_fun: fn topic, payload, _opts ->
         send(messages, {:event, topic, payload})
         :ok
@@ -95,6 +97,7 @@ defmodule Aiur.TicketLedger.MonitorTest do
     state = %{
       active: %{},
       snapshot: fn -> %Snapshot{status: :available, tickets: [ticket]} end,
+      stalled_fun: &monitor_rows/2,
       event_fun: fn topic, payload, _opts ->
         :counters.add(count, 1, 1)
 
@@ -113,5 +116,39 @@ defmodule Aiur.TicketLedger.MonitorTest do
     state = Monitor.scan(state, now)
     assert Map.has_key?(state.active, "843")
     assert_received {:event, "ticket.843.stalled", %{reason: "error"}}
+  end
+
+  test "a missing ticket-ledger runtime keeps the monitor alive for the next scan" do
+    snapshot = %Snapshot{status: :available, tickets: []}
+
+    state = %{
+      active: %{},
+      snapshot: fn -> snapshot end,
+      stalled_fun: fn _snapshot, _opts -> {:error, :node_unavailable} end,
+      event_fun: fn _, _, _ -> flunk("an unavailable ledger runtime must not publish") end
+    }
+
+    assert Monitor.scan(state, DateTime.utc_now()) == state
+  end
+
+  defp monitor_rows(snapshot, opts) do
+    now = Keyword.fetch!(opts, :now)
+
+    rows =
+      Enum.map(snapshot.tickets, fn ticket ->
+        orphaned? = Enum.any?(ticket.labels, &String.starts_with?(&1, "pc:"))
+
+        %{
+          ticket: ticket,
+          reason: if(orphaned?, do: :orphaned_prefix, else: :error),
+          age_ms: DateTime.diff(now, ticket.updated_at, :millisecond),
+          limit_ms: 3_600_000,
+          state_label: List.first(ticket.labels),
+          orphaned_label: if(orphaned?, do: "pc:todo"),
+          suggested_label: if(orphaned?, do: "agent:todo")
+        }
+      end)
+
+    {:ok, rows}
   end
 end
