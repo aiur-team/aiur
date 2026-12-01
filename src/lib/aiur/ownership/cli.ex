@@ -57,9 +57,11 @@ defmodule Aiur.Ownership.CLI do
          daemon_key when is_binary(daemon_key) <- opts[:peer_daemon_key],
          {:ok, registry} <- Registry.get(),
          {name, entry} <- Enum.find(registry.instances, fn {name, _} -> String.downcase(to_string(name)) == String.downcase(opts[:to] || "") end),
-         id when is_binary(id) <- entry["gateway_id"],
-         true <- valid_peer_observation?(projects, observed_at, daemon_key) do
-      persist_peer_observation(id, name, entry, projects, observed_at, daemon_key, registry.instances)
+         id when is_binary(id) <- entry["gateway_id"] do
+      case valid_peer_observation?(projects, observed_at, daemon_key) do
+        true -> persist_peer_observation(id, name, entry, projects, observed_at, daemon_key, registry.instances)
+        _invalid -> :ok
+      end
     else
       _missing_or_invalid -> :ok
     end
@@ -75,9 +77,9 @@ defmodule Aiur.Ownership.CLI do
     end
   end
 
+  @spec valid_peer_observation?(list(), binary(), binary()) :: boolean()
   defp valid_peer_observation?(projects, observed_at, daemon_key) do
-    is_binary(daemon_key) and Regex.match?(~r/\A[A-Za-z0-9_-]{1,64}\z/, daemon_key) and
-      length(projects) <= 500 and
+    Regex.match?(~r/\A[A-Za-z0-9_-]{1,64}\z/, daemon_key) and length(projects) <= 500 and
       Enum.all?(projects, &(is_binary(&1) and String.length(&1) <= 256)) and
       match?({:ok, %DateTime{}, _}, DateTime.from_iso8601(observed_at))
   end
