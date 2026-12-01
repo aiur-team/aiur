@@ -53,29 +53,31 @@ defmodule Aiur.Orchestrator.DispatchCandidates do
   defp classify(issue, terminal_states, github?) do
     cond do
       github? and DispatchPolicy.normalize_issue_state(issue.state) == "todo" -> classify_cached(issue, terminal_states)
-      open_blocker?(issue, terminal_states) -> {:last, issue}
+      open_blocker?(issue, terminal_states, issue) -> {:last, issue}
       true -> {:chain, issue}
     end
   end
 
   defp classify_cached(issue, terminal_states) do
     case Tracker.cached_blocked_by(issue) do
-      {:ok, hydrated} -> if open_blocker?(hydrated, terminal_states), do: {:held, hydrated}, else: {:chain, issue}
+      {:ok, hydrated} -> if open_blocker?(hydrated, terminal_states, issue), do: {:held, hydrated}, else: {:chain, issue}
       {:error, _unknown} -> if last_known_hold?(issue, terminal_states), do: {:last, issue}, else: {:chain, issue}
     end
   end
 
   defp last_known_hold?(issue, terminal_states) do
     case Tracker.last_known_blocked_by(issue) do
-      {:ok, hydrated} -> open_blocker?(hydrated, terminal_states)
+      {:ok, hydrated} -> open_blocker?(hydrated, terminal_states, issue)
       {:error, _none} -> false
     end
   end
 
-  defp open_blocker?(%Issue{state: state, blocked_by: blockers}, terminal_states)
+  defp open_blocker?(%Issue{state: state, blocked_by: blockers} = hydrated, terminal_states, identity_issue)
        when is_binary(state) and is_list(blockers) do
+    hydrated = %{hydrated | identifier: identity_issue.identifier || hydrated.identifier, id: identity_issue.id || hydrated.id}
+
     DispatchPolicy.normalize_issue_state(state) == "todo" and
-      Enum.any?(blockers, fn
+      Enum.any?(DependencyGate.planned_blockers(hydrated), fn
         %{state: blocker_state} when is_binary(blocker_state) ->
           not DispatchPolicy.terminal_issue_state?(blocker_state, terminal_states)
 
@@ -84,7 +86,7 @@ defmodule Aiur.Orchestrator.DispatchCandidates do
       end)
   end
 
-  defp open_blocker?(_issue, _terminal_states), do: false
+  defp open_blocker?(_issue, _terminal_states, _identity_issue), do: false
 
   defp optimistic_order([], _issues, _terminal), do: []
 
