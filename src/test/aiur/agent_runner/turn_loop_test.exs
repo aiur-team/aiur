@@ -1,7 +1,7 @@
 defmodule Aiur.AgentRunner.TurnLoopTest do
   use ExUnit.Case, async: true
 
-  alias Aiur.AgentRunner.TurnLoop
+  alias Aiur.AgentRunner.{TurnCompletion, TurnLoop}
 
   # A briefly overloaded orchestrator queue GenServer answers the restore RPC
   # with `{:error, :unavailable}` / `:timeout` for a few calls before it
@@ -224,6 +224,41 @@ defmodule Aiur.AgentRunner.TurnLoopTest do
 
       assert {:completed, ^issue} = TurnLoop.continue_after_resume(context, %{session: :same})
       assert_receive :refresh_recovered, 5_000
+      assert :atomics.get(calls, 1) == 3
+    end
+
+    test "final turn completion retries a GitHub refresh outage in the same worker session", %{active_state: active_state} do
+      issue = %Aiur.Issue{id: "issue-finalize-outage", identifier: "MT-FINALIZE-OUTAGE", state: active_state}
+      parent = self()
+      calls = :atomics.new(1, [])
+
+      fetcher = fn ["issue-finalize-outage"] ->
+        case :atomics.add_get(calls, 1, 1) do
+          1 ->
+            {:error, {:github, :timeout, %{}}}
+
+          2 ->
+            {:error, {:github, :tls, %{}}}
+
+          _ ->
+            send(parent, :final_refresh_recovered)
+            {:ok, [issue]}
+        end
+      end
+
+      context = %{
+        issue: issue,
+        issue_state_fetcher: fetcher,
+        workspace: "/workspace/kept",
+        opts: [],
+        turn_number: 1,
+        max_turns: 1
+      }
+
+      assert {:completed, ^issue} =
+               TurnCompletion.finalize_turn_completion(context, %{backend: "test"}, %{session_id: "same"}, fn _ -> :ok end)
+
+      assert_receive :final_refresh_recovered, 5_000
       assert :atomics.get(calls, 1) == 3
     end
   end
