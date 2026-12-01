@@ -44,6 +44,10 @@ fn execute_cleanup_gate(input: &str) -> Result<(), String> {
 fn cleanup_decision(current_generation: &str, known_generation: &str, tracker: &str, code_host_available: &str, pull_request: &str) -> &'static str {
     if current_generation == "?" { return "unavailable"; }
     if current_generation != "-" && current_generation != known_generation { return "live_lease"; }
+    // The in-memory tracker has no external issues or linked pull requests.
+    // Keep its local cleanup behavior while still requiring PR state for
+    // trackers that can own code-host workspaces (including Linear).
+    if tracker == "memory" { return "ok"; }
     if tracker != "github" || code_host_available != "1" { return "unavailable"; }
     match pull_request {
         "ok_empty" => "ok",
@@ -224,5 +228,11 @@ mod tests {
         assert_eq!(cleanup_decision("-", "-", "github", "0", "not_fetched"), "unavailable");
         assert_eq!(cleanup_decision("-", "-", "github", "1", "error"), "unavailable");
         assert_eq!(cleanup_decision("?", "generation-a", "github", "1", "ok_empty"), "unavailable");
+    }
+
+    #[test]
+    fn memory_tracker_has_no_external_pull_request_state_to_fetch() {
+        assert_eq!(cleanup_decision("-", "-", "memory", "0", "not_fetched"), "ok");
+        assert_eq!(cleanup_decision("new-generation", "old-generation", "memory", "0", "not_fetched"), "live_lease");
     }
 }

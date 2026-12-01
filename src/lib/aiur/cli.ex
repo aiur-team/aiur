@@ -122,6 +122,7 @@ defmodule Aiur.CLI do
   @spec evaluate([String.t()], deps()) ::
           :ok
           | {:version, String.t()}
+          | {:retention, :report | :apply}
           | {:init, %{force: boolean()}}
           | {:todo, [String.t()], %{only: boolean()}}
           | {:redispatch, [String.t()], String.t() | nil}
