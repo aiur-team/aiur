@@ -82,7 +82,7 @@ defmodule AiurWeb.OperatorControlCenter.DecisionCard do
       <details class="decision-more">
         <summary>Details</summary>
         <p :if={!DecisionPresenter.executor?(@decision)}>
-          Review policy {Aiur.ReviewPolicy.describe(Aiur.ReviewPolicy.current(@decision.ticket[:identifier]))}
+          Configured review policy {Aiur.ReviewPolicy.describe(Aiur.ReviewPolicy.current(@decision.ticket[:identifier]))}
         </p>
         <p :if={present?(@decision.context.short)} class="decision-context">{@decision.context.short}</p>
         <p :if={@recommendation_label} class="decision-recommendation">

@@ -76,6 +76,8 @@ defmodule AiurWeb.OperatorControlCenter.TicketContextTest do
     assert html =~ ~s(tabindex="-1")
     assert html =~ "owner/repo"
     assert html =~ "Configured ticket"
+    assert Aiur.ReviewPolicy.current("42") == %{mode: "legacy", source: "built-in", basis: "existing review rules"}
+    assert html =~ "Configured review policy legacy (built-in, existing review rules)"
     assert html =~ "Open — None"
     assert html =~ "40%"
     assert html =~ "Checkin"

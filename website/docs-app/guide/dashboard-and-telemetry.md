@@ -215,7 +215,7 @@ See the [OCC-7 supervisor Decision API contract](https://github.com/aiur-team/ai
 `GET /api/v1/state`, `GET /api/v1/<ticket>`, and `aiur agents --json` return
 `aiur.status`, `aiur.ticket`, and `aiur.agents`, respectively, with `contract_version: 1`.
 Fleet `review_policy` lists the repository default and ticket overrides. Ticket
-`review_policy` gives the effective mode, source, and basis.
+`review_policy` gives the configured mode, source, and basis. The merge gate resolves policy per PR.
 
 Their draft 2020-12 schemas and generated TypeScript types (`FleetStatus`,
 `TicketStatus`, and `AgentsStatus`) are in `@aiur/contracts`. Version 1 permits

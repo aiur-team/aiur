@@ -45,7 +45,7 @@ defmodule AiurWeb.OperatorControlCenter.DecisionInbox do
     ~H"""
     <section class="section-card decision-inbox" aria-labelledby="decision-inbox-title">
       <h2 id="decision-inbox-title" class="sr-only">Commands inbox</h2>
-      <p class="compact">Repository review policy {Aiur.ReviewPolicy.describe(Aiur.ReviewPolicy.current())}</p>
+      <p class="compact">Configured repository review policy {Aiur.ReviewPolicy.describe(Aiur.ReviewPolicy.current())}</p>
 
       <div class="filter-row" aria-label="Command filters" data-count-scope="commands">
         <.filter_button
