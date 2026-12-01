@@ -300,15 +300,9 @@ aiur_engine_main() {
       cmd_usage "$@"
       ;;
     capacity) shift; if [ "${1:-}" = report ]; then shift; cmd_capacity_report "$@"; else cmd_capacity "$@"; fi ;;
-    agents)
-      shift
-      cmd_agents "$@"
-      ;;
+    agents) shift; cmd_agents "$@" ;;
     # @cli-reference aiur ledger | Reports open tickets beyond their state age limit from the daemon ticket snapshot. | aiur ledger
-    ledger)
-      shift
-      cmd_ledger "$@"
-      ;;
+    ledger) shift; cmd_ledger "$@" ;;
     # @cli-reference aiur command | Lists open Commands; use the same command with an ID for detail or an answer. `commands` remains a compatibility alias. | aiur command
     # @cli-reference aiur command --filter open | Applies the existing Command filters through the canonical singular command. | aiur command --filter open
     # @cli-reference aiur command DECISION-ID | Shows question, options, recommendation, context, status and delivery; a multi-question Command adds every question and a fill-in answer template. | aiur command dec_123
