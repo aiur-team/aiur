@@ -63,6 +63,14 @@ defmodule Aiur.Workspace.Trash do
     end
   end
 
+  @spec retain_auxiliary(Path.t(), Path.t(), String.t() | nil) :: :ok | {:error, term()}
+  def retain_auxiliary(path, allowed_root, host) do
+    case run("retain_auxiliary", path, host, %{allowed_root: allowed_root}) do
+      {:ok, _entry} -> :ok
+      other -> other
+    end
+  end
+
   defp warn(ticket, %{"inventoryError" => true} = plan, host), do: post(ticket, plan, host)
   defp warn(_ticket, %{"outputs" => []}, _host), do: :ok
   defp warn(ticket, plan, host), do: post(ticket, plan, host)

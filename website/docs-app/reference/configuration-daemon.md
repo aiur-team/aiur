@@ -288,7 +288,7 @@ Retention is opt-in; scheduled runs and `retention apply` require `enabled: true
 | `retention.low_disk_percent` | integer | 0 | Also run maintenance at or above this disk-use percentage; `0` disables the trigger. |
 | `retention.mode` | string | dry_run | `dry_run` reports candidates; `apply` permits cleanup when enabled. |
 | `retention.prewarm_days` | integer | 14 | Maximum age of the warm-base checkout when `prewarm.enabled` is false; `0` disables cleanup. |
-An executable project hook receives policy JSON on standard input with the `report` or `apply` action and must return a JSON object on standard output. It runs with a minimal environment without inherited credentials. Closed workspace expiry uses `workspace.retention_days` and the shared workspace trash sweeper.
+An executable project hook receives policy JSON on standard input with the `report` or `apply` action and must return a JSON object on standard output. It runs with a minimal environment without inherited credentials. Applying retention moves inactive logs and stale prewarm copies into the shared workspace trash; `workspace.retention_days` is their hold, and the shared sweeper removes expired entries.
 
 ## compaction
 

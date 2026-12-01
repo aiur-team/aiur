@@ -23,6 +23,9 @@ defmodule Aiur.Retention.Logs do
     end
   end
 
+  @spec root(keyword()) :: Path.t()
+  def root(opts), do: expand_root(Keyword.get(opts, :logs_root))
+
   @spec safe_to_quarantine?(Path.t(), keyword()) :: boolean()
   def safe_to_quarantine?(path, opts) do
     root = expand_root(Keyword.get(opts, :logs_root))
