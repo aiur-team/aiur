@@ -12,8 +12,7 @@ defmodule Aiur.ControlCall.Project do
   alias Aiur.Project.Context
   alias Aiur.Project.Registry
 
-  # {module segments, function} pairs whose CLI wires `aiur_project_kw`. Any other
-  # function carrying `project:` is refused rather than silently ignoring it.
+  # {module segments, function} pairs that accept a project selector.
   @project_scoped [
     {[:Aiur, :AgentControlCLI], :queue},
     {[:Aiur, :AgentControlCLI], :lane},
@@ -21,9 +20,22 @@ defmodule Aiur.ControlCall.Project do
     {[:Aiur, :AgentControlCLI], :feature},
     {[:Aiur, :AgentControlCLI], :units},
     {[:Aiur, :AgentControlCLI], :build_orders},
+    {[:Aiur, :AgentControlCLI], :workflows},
     {[:Aiur, :AgentControlCLI], :analytics},
     {[:Aiur, :AgentControlCLI], :set_setting},
-    {[:Aiur, :AgentControlCLI], :unset_setting}
+    {[:Aiur, :AgentControlCLI], :unset_setting},
+    {[:Aiur, :AgentControlCLI], :take},
+    {[:Aiur, :AgentControlCLI], :release},
+    {[:Aiur, :AgentControlCLI], :park},
+    {[:Aiur, :AgentControlCLI], :pause},
+    {[:Aiur, :AgentControlCLI], :resume},
+    {[:Aiur, :AgentControlCLI], :redispatch},
+    {[:Aiur, :AgentControlCLI], :todo},
+    {[:Aiur, :AgentControlCLI], :message},
+    {[:Aiur, :AgentControlCLI], :message_status},
+    {[:Aiur, :AgentControlCLI], :ticket_owner},
+    {[:Aiur, :AgentControlCLI], :ticket_assign},
+    {[:Aiur, :ControlCLI, :ConfigExplain], :explain}
   ]
 
   @spec project_scoped() :: [{[atom()], atom()}]
@@ -112,9 +124,13 @@ defmodule Aiur.ControlCall.Project do
 
   # No `projects:` registry: the gateway serves its one configured tracker repo, so a different
   # explicit project is refused. Context stays unset, keeping single-project behaviour.
-  defp single_project(nil), do: :ok
-
   defp single_project(project) do
+    if Process.whereis(Aiur.Project.Supervisors), do: {:error, "this gateway has no running projects"}, else: legacy_project(project)
+  end
+
+  defp legacy_project(nil), do: :ok
+
+  defp legacy_project(project) do
     case tracker_repo() do
       nil -> :ok
       repo -> if String.downcase(repo) == String.downcase(project), do: :ok, else: {:error, unknown_message(project, [repo])}

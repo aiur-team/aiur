@@ -26,7 +26,11 @@ defmodule Aiur.Usage.Provider.GitHub do
       :github,
       observed_at,
       if(observed, do: :fresh, else: :unknown),
-      %{windows: Map.get(snapshot, :windows, %{}), reconciliation: Map.get(snapshot, :reconciliation, %{})},
+      %{
+        windows: Map.get(snapshot, :windows, %{}),
+        reconciliation: Map.get(snapshot, :reconciliation, %{}),
+        callers: snapshot |> Map.get(:callers, []) |> Access.with_caller_shares()
+      },
       "github.quota"
     )
   end

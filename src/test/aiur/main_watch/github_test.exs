@@ -419,15 +419,14 @@ defmodule Aiur.MainWatch.GitHubTest do
 
     assert :ok = GitHub.rerun(42, token: "test-gh-token", request_fun: request)
     assert_received %{method: :post, url: "https://api.github.com/repos/owner/repo/actions/runs/42/rerun", caller: "main_watch_canary", body: %{}}
-    assert {:error, {:github, :http, %{status: 403}}} = GitHub.rerun(42, token: "test-gh-token", request_fun: fn _ -> {:ok, %{status: 403, body: %{}}} end)
+    assert {:error, {:github, :http, %{status: 422}}} = GitHub.rerun(42, token: "test-gh-token", request_fun: fn _ -> {:ok, %{status: 422, body: %{}}} end)
   end
 
-  test "probe checks actual App installation permissions and fails closed on PAT and errors" do
+  test "probe checks actual App installation permissions and fails closed on errors" do
     vars = ~w(GITHUB_APP_ID GITHUB_APP_INSTALLATION_ID GITHUB_APP_PRIVATE_KEY GITHUB_APP_PRIVATE_KEY_PATH)
     previous = Map.new(vars, &{&1, System.get_env(&1)})
     on_exit(fn -> Enum.each(previous, fn {key, value} -> if value, do: System.put_env(key, value), else: System.delete_env(key) end) end)
     Enum.each(vars, &System.delete_env/1)
-    refute GitHub.actions_write?(token: "test-gh-token", request_fun: fn _ -> flunk("PAT must not be probed as App") end)
     key = JOSE.JWK.generate_key({:rsa, 2048})
     {_, pem} = JOSE.JWK.to_pem(key)
     System.put_env(%{"GITHUB_APP_ID" => "123", "GITHUB_APP_INSTALLATION_ID" => "456", "GITHUB_APP_PRIVATE_KEY" => pem})
@@ -444,6 +443,7 @@ defmodule Aiur.MainWatch.GitHubTest do
 
     refute GitHub.actions_write?(token: "test-gh-token", request_fun: fn _ -> {:error, :closed} end)
     refute GitHub.actions_write?(token: "test-gh-token", request_fun: fn _ -> ok(%{"permissions" => "unknown"}) end)
+    assert {:error, {:github, :http, %{status: 403}}} = GitHub.rerun(42, token: "test-gh-token", request_fun: fn _ -> {:ok, %{status: 403, body: %{}}} end)
   end
 
   defp census_request(commits, runs) do

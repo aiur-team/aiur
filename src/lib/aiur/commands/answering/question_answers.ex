@@ -27,14 +27,18 @@ defmodule Aiur.Commands.Answering.QuestionAnswers do
   defp decode_legacy([question | _rest], answer) do
     option_id = Map.get(answer, :selected_option_id)
     option = option_id && Enum.find(get(question, :options) || [], &(get(&1, :id) == option_id))
-    value = if option, do: get(option, :label), else: Map.get(answer, :custom_response)
+    custom = Map.get(answer, :custom_response)
+    values = if option, do: [get(option, :label) | List.wrap(custom)], else: List.wrap(custom)
 
-    if is_binary(value) and value != "",
-      do: {:ok, %{get(question, :question_id) => [value]}},
+    if legacy_values_valid?(question, values),
+      do: {:ok, %{get(question, :question_id) => values}},
       else: {:error, {:question_answers, :invalid}}
   end
 
   defp decode_legacy([], _answer), do: {:error, {:question_answers, :invalid}}
+
+  defp legacy_values_valid?(_question, [value]), do: is_binary(value) and value != ""
+  defp legacy_values_valid?(question, values), do: valid_answer?(question, values)
 
   @spec render(list(), map()) :: String.t()
   def render(questions, answers) do

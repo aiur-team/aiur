@@ -6,7 +6,7 @@ defmodule Aiur.Instance.LeaseStore do
   require Logger
 
   alias Aiur.Instance.Identity
-  alias Aiur.Instance.LeaseStore.{Postgres, Renewal, RepositoryLease, SharedState, TicketKey}
+  alias Aiur.Instance.LeaseStore.{OutageText, Postgres, Renewal, RepositoryLease, SharedState, TicketKey}
 
   @name __MODULE__
   @default_ttl_ms 30_000
@@ -457,12 +457,8 @@ defmodule Aiur.Instance.LeaseStore do
   defp report_unavailable(state, reason) do
     Logger.error("shared ticket lease store unavailable: #{inspect(reason)}")
 
-    emit_store_alert(
-      state,
-      "system.instance.ownership_unknown",
-      true,
-      "Shared ownership cannot be checked; dispatch is held and observers fail closed."
-    )
+    {needs_attention, message} = OutageText.current()
+    emit_store_alert(state, "system.instance.ownership_unknown", needs_attention, message)
 
     %{state | outage?: true}
   end

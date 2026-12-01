@@ -106,6 +106,8 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     {"ticket.*.pr.draft_ci_wait", "orchestration"},
     # aiur/orchestrator/draft_alert_lifecycle.ex
     {"ticket.*.pr.draft_ci_wait.resolved", "orchestration"},
+    # aiur/orchestrator/ci_lifecycle/terminal_pr.ex
+    {"ticket.*.pr.terminal_ci_wait", "orchestration"},
     # aiur/orchestrator/ci_lifecycle/pr_less_review.ex
     {"ticket.*.pr.human_review_without_pr", "orchestration"},
     # aiur/orchestrator/ci_lifecycle/pr_less_review.ex
@@ -164,7 +166,10 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     # aiur/events/github_firehose/pull_request.ex
     {"ticket.*.pr.reopened", "github-listeners"},
     # aiur/orchestrator/restack_scheduler.ex
-    {"ticket.*.restack.conflict", "orchestration"}
+    {"ticket.*.restack.conflict", "orchestration"},
+    # aiur/workflow_engine/host.ex
+    {"ticket.*.workflow.stage.entered", "workflow-engine"},
+    {"ticket.*.workflow.stage.exited", "workflow-engine"}
   ]
 
   @logged [

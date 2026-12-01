@@ -1,0 +1,13 @@
+/* Workflow stage map: an ordered list whose items carry data-state = done | current | blocked | pending. */
+@layer aiur.components {
+  .aiur-stages { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--aiur-space-2); margin: 0; padding: 0; list-style: none; counter-reset: aiur-stage; }
+  .aiur-stages__stage {
+    --aiur-stage-line: var(--aiur-color-line); --aiur-stage-bg: var(--aiur-color-surface); --aiur-stage-fg: var(--aiur-color-muted);
+    counter-increment: aiur-stage; display: flex; align-items: center; gap: .45rem; min-width: 0; padding: .45rem .7rem;
+    border: 1px solid var(--aiur-stage-line); border-radius: var(--aiur-radius-md); background: var(--aiur-stage-bg); color: var(--aiur-stage-fg); font-size: .82rem;
+  }
+  .aiur-stages__stage::before { content: counter(aiur-stage); font: 700 .68rem/1 var(--aiur-font-mono); opacity: .8; }
+  .aiur-stages__stage[data-state="done"] { --aiur-stage-line: var(--aiur-color-good-line); --aiur-stage-bg: var(--aiur-color-good-soft); --aiur-stage-fg: var(--aiur-color-fg); }
+  .aiur-stages__stage[data-state="current"] { --aiur-stage-line: var(--aiur-color-accent-line); --aiur-stage-bg: var(--aiur-color-accent-soft); --aiur-stage-fg: var(--aiur-color-accent-ink); font-weight: 600; }
+  .aiur-stages__stage[data-state="blocked"] { --aiur-stage-line: var(--aiur-color-blocking-line); --aiur-stage-bg: var(--aiur-color-blocking-soft); --aiur-stage-fg: var(--aiur-color-blocking-ink); }
+}

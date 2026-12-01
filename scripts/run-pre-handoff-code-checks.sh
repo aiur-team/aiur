@@ -263,7 +263,7 @@ if [[ "$partition_fallback" == true ]]; then
   done
   if [[ "$partition_failed" == true ]]; then print_evidence; exit 1; fi
 elif [[ -s "$tests_file" ]]; then
-  test_args=(mix test --max-cases 4 "${tests[@]}")
+  test_args=(bash ../scripts/with-test-environment.sh mix test --max-cases 4 "${tests[@]}")
   command="$(selected_command nice -n 10 timeout --signal=TERM --kill-after=60s 60m mise exec -- "${test_args[@]}")"
   echo "run-pre-handoff-code-checks: running selected tests (${#tests[@]} files)"
   run_check "$command" nice -n 10 timeout --signal=TERM --kill-after=60s 60m mise exec -- "${test_args[@]}"

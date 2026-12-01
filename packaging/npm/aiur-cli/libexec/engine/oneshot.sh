@@ -183,8 +183,10 @@ run_todo() {
   seconds="$(todo_rpc_seconds "${#parsed_targets[@]}" "$parsed_todo_only")"
   budget_ms="$(todo_daemon_budget_ms "$seconds")"
 
+  local opts="only: $only_arg, budget_ms: $budget_ms, emit_exit_marker: true"
+  aiur_ticket_project_join opts
   AIUR_CONTROL_RPC_TIMEOUT_SECONDS="$seconds" \
-    run_control_rpc "Aiur.AgentControlCLI.todo($(elixir_list_literal "${parsed_targets[@]}"), only: $only_arg, budget_ms: $budget_ms, emit_exit_marker: true)"
+    run_control_rpc "Aiur.AgentControlCLI.todo($(elixir_list_literal "${parsed_targets[@]}"), $opts)"
 }
 
 # --- one-shot: findings (distribution-free, no daemon/tmux) -------------------
