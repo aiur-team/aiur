@@ -299,6 +299,22 @@ function sweep(request) {
   return null;
 }
 
+/** @param {Request} request */
+function report(request) {
+  const entries = trashRoots(request, false).flatMap((root) => {
+    const now = Date.now();
+    return fs.readdirSync(root).flatMap((name) => {
+      const stamp = entryPattern.exec(name)?.[1];
+      const entry = path.join(root, name);
+      if (!stamp || now - Number(stamp) < day * request.days || !stat(path.join(entry, "workspace")) || !stat(entry)?.isDirectory()) return [];
+      return [{ entry, stamp: Number(stamp) }];
+    });
+  });
+  const candidates = entries.map(({ entry }) => ({ path: entry, bytes: Number(allocated(entry, new Set())), rule: "workspace_trash" }));
+  const reclaimableBytes = candidates.reduce((total, candidate) => total + candidate.bytes, 0);
+  return { reclaimable_bytes: reclaimableBytes, rules: { workspace_trash: reclaimableBytes }, candidates };
+}
+
 /** @type {Record<string, (request: Request) => unknown>} */
 const actions = { prepare: inspectWorkspace, move: moveWorkspace, sweep, report, retain_auxiliary: retainAuxiliary,
   links: (/** @type {Request} */ request) => { installLinks(request); return null; } };

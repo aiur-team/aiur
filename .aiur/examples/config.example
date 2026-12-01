@@ -168,15 +168,11 @@ agent:
 # Optional retention; disabled and dry-run by default.
 # retention:
 #   enabled: true
-#   mode: dry_run                 # change to apply to quarantine eligible data
+#   mode: dry_run                 # change to apply to shared workspace trash
 #   interval_hours: 24            # 0 disables scheduled runs
-#   closed_workspace_days: 30
-#   trash_days: 14
 #   log_days: 90
 #   prewarm_days: 14
-#   newest_workspaces_per_repo: 5
 #   low_disk_percent: 0           # 0 disables the disk-pressure trigger
-#   quarantine_dir: ~/.aiur/trash
 #   hook: ./.aiur/retention        # optional project-specific extension
 
 workspace:
