@@ -3,7 +3,7 @@ defmodule Aiur.LandingWatch.FlakeRecorder do
 
   alias Aiur.CI.FlakePolicy
   alias Aiur.Config.TrackerSettings
-  alias Aiur.GitHub.{Access, AgentMarker, Config}
+  alias Aiur.GitHub.{Access, AgentMarker, Config, IssueCreation}
   alias Aiur.LandingWatch.Journal
 
   # Without the variable, a local run of a quarantined test or spec reports 0 tests and passes.
@@ -272,15 +272,16 @@ defmodule Aiur.LandingWatch.FlakeRecorder do
     title = "Flaky test: " <> identity
     body = marker(identity) <> "\n\n" <> evidence
     body = if opts[:suspected_flake], do: FlakePolicy.suspected_marker() <> "\n" <> body, else: body <> "\n\n" <> @quarantine_note
-    url = "#{Access.base_url()}/repos/#{owner}/#{repo}/issues"
 
-    case request.(%{
-           method: :post,
-           url: url,
-           token: token,
-           caller: "landing_watch_flake_issue",
-           body: %{"title" => title, "body" => body, "labels" => ["bug", "needs-triage", "#{Config.label_prefix()}:parked", "flake"]}
-         }) do
+    body = %{
+      "title" => title,
+      "body" => body,
+      "labels" => ["bug", "needs-triage", "#{Config.label_prefix()}:parked", "flake"]
+    }
+
+    opts = Keyword.merge(opts, request_fun: request, caller: "landing_watch_flake_issue", reason: "Existing flakes cover different tests than #{identity}.")
+
+    case IssueCreation.post({owner, repo}, token, body, opts) do
       {:ok, %{status: status, body: %{"number" => number}}}
       when status in [200, 201] and is_integer(number) ->
         {:ok, number}

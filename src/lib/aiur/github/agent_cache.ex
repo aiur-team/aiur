@@ -155,12 +155,9 @@ defmodule Aiur.GitHub.AgentCache do
   def issue_edit_authored?(repo, number, body, updated_at, opts \\ [])
 
   def issue_edit_authored?(repo, number, body, updated_at, opts) when is_binary(updated_at) do
-    key = ResourceStore.key_for_repo(:issue, repo, number)
-    digest = :sha256 |> :crypto.hash(body) |> Base.encode16(case: :lower)
-
-    with dir when is_binary(dir) <- resource_dir(key, opts),
+    with path when is_binary(path) <- issue_edit_path(repo, number, body, opts),
          {:ok, timestamp, _offset} <- DateTime.from_iso8601(updated_at),
-         {:ok, receipt} <- File.read(Path.join(dir, digest <> ".edit-receipt")),
+         {:ok, receipt} <- File.read(path),
          [started, finished, _pid] <- String.split(receipt),
          {from, ""} <- Integer.parse(started),
          {to, ""} <- Integer.parse(finished) do
@@ -171,6 +168,36 @@ defmodule Aiur.GitHub.AgentCache do
   end
 
   def issue_edit_authored?(_repo, _number, _body, _updated_at, _opts), do: false
+
+  @doc "Records the exact description written by a daemon request, including in-flight delivery."
+  @spec with_issue_edit(String.t(), pos_integer(), String.t(), keyword(), (-> result)) :: result when result: var
+  def with_issue_edit(repo, number, body, opts, write) do
+    path = issue_edit_path(repo, number, body, opts)
+    started = System.system_time(:second)
+    nonce = "#{System.pid()}-#{System.unique_integer([:positive])}"
+    pending = "#{started} 0 #{nonce}\n"
+    if path, do: atomic_write(path, pending)
+
+    result = write.()
+
+    if path && File.read(path) == {:ok, pending} do
+      case result do
+        {:ok, _} -> atomic_write(path, "#{started} #{System.system_time(:second)} #{nonce}\n")
+        _ -> File.rm(path)
+      end
+    end
+
+    result
+  end
+
+  defp issue_edit_path(repo, number, body, opts) do
+    key = ResourceStore.key_for_repo(:issue, repo, number)
+
+    if dir = resource_dir(key, opts) do
+      digest = :sha256 |> :crypto.hash(body) |> Base.encode16(case: :lower)
+      Path.join(dir, digest <> ".edit-receipt")
+    end
+  end
 
   # A webhook can beat the command response. A pending receipt tolerates only
   # a short write window. Once gh returns, use its actual finish time instead.
@@ -265,12 +292,13 @@ defmodule Aiur.GitHub.AgentCache do
   # Temp-and-rename, matching `write_hold/2` in the wrapper: a truncating write
   # leaves the marker momentarily empty, and an agent sampling it in that gap
   # reads "never invalidated" and serves the entry this call exists to retire.
-  defp mark(path) do
+  defp mark(path), do: atomic_write(path, "#{System.system_time(:second)}\n")
+
+  defp atomic_write(path, content) do
     temporary = "#{path}.#{System.unique_integer([:positive])}.tmp"
-    stamp = "#{System.system_time(:second)}\n"
 
     with :ok <- File.mkdir_p(Path.dirname(path)),
-         :ok <- File.write(temporary, stamp),
+         :ok <- File.write(temporary, content),
          :ok <- File.rename(temporary, path) do
       :ok
     else
