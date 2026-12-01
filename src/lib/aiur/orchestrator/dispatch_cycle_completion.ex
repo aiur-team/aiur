@@ -1,11 +1,13 @@
 defmodule Aiur.Orchestrator.DispatchCycleCompletion do
   @moduledoc false
 
+  alias Aiur.Handoff.Timings
   alias Aiur.Orchestrator.DispatchCycleLiveness
   alias Aiur.Orchestrator.{Lifecycle, State, StatusReport, TrackerHealth}
 
   @spec finish(State.t()) :: State.t()
   def finish(state) do
+    if state.poll_cycles_completed == 0, do: Timings.complete_cold_poll()
     schedule = TrackerHealth.poll_schedule(state)
 
     state =

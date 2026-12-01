@@ -84,16 +84,18 @@ defmodule Aiur.Handoff.Record do
   @spec consume(term(), keyword()) :: :ok | {:error, term()}
   def consume(outcome, opts \\ []) do
     file = path(opts)
-    :global.trans({{__MODULE__, file}, self()}, fn -> consume_file(file, outcome) end)
+    timings = if is_integer(opts[:adoption_ms]), do: %{"adoption_ms" => opts[:adoption_ms]}, else: %{}
+    :global.trans({{__MODULE__, file}, self()}, fn -> consume_file(file, outcome, timings) end)
   end
 
-  defp consume_file(file, outcome) do
+  defp consume_file(file, outcome, timings) do
     with {:ok, record} when is_map(record) <- JsonStore.read(file),
          :ok <- File.rename(file, file <> ".consumed") do
       JsonStore.write!(
         file <> ".consumed",
         record
         |> Map.merge(%{"outcome" => outcome, "completed_at" => DateTime.to_iso8601(DateTime.utc_now())})
+        |> Map.merge(timings)
         |> drop_saved_conversations(),
         mode: @file_mode
       )

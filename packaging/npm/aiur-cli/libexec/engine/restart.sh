@@ -17,6 +17,10 @@ aiur_write_restart_diagnostic() {
     printf 'reason=%s\n' "${aiur_restart_reason:-none}"
     printf 'daemon_state=%s\n' "$aiur_restart_daemon_state"
     printf 'startup_attempted=%s\n' "${aiur_restart_start_attempted:-0}"
+    printf 'prepare_rpc_seconds=%s\n' "${aiur_restart_prepare_seconds:-unknown}"
+    printf 'stop_seconds=%s\n' "${aiur_restart_stop_seconds:-unknown}"
+    printf 'boot_seconds=%s\n' "${aiur_restart_boot_seconds:-unknown}"
+    [ -z "${aiur_restart_report_line:-}" ] || printf 'handoff_at_restart=%s\n' "$aiur_restart_report_line"
     local crash_marker crash_evidence
     crash_marker="$(aiur_crash_marker_path)"
     if [ -s "$crash_marker" ]; then
@@ -72,6 +76,7 @@ aiur_restart_report_state() {
 
 cmd_restart() {
   local skip_build=0 keep_agents=0 arg
+  aiur_restart_prepare_seconds="" aiur_restart_stop_seconds="" aiur_restart_boot_seconds="" aiur_restart_report_line=""
   AIUR_RESTART_HANDOFF_ID="" aiur_restart_start_attempted=0
   local run_args=()
 
@@ -132,7 +137,13 @@ cmd_restart() {
     aiur_restart_reason="preflight_started"
     rm -f "$(aiur_restart_crash_evidence_path)" 2>/dev/null || true
     aiur_write_restart_diagnostic
-    prepare_restart_handoff || die "restart --keep-agents aborted before stop: handoff preflight failed"
+    local prepare_started="$SECONDS" prepare_status=0
+    prepare_restart_handoff || prepare_status=$?
+    aiur_restart_prepare_seconds=$((SECONDS - prepare_started))
+    if [ "$prepare_status" -ne 0 ]; then
+      aiur_write_restart_diagnostic
+      die "restart --keep-agents aborted before stop: handoff preflight failed"
+    fi
     aiur_restart_phase="preflight_complete"
     aiur_restart_reason="handoff_prepared"
     aiur_write_restart_diagnostic
@@ -151,8 +162,9 @@ cmd_restart() {
   # Restarting something that is already down is a start, not an error: the
   # operator asked for a running daemon on current code, and that is what they
   # get. Any other stop failure leaves the candidate uninstalled.
-  local stop_status=0
+  local stop_status=0 stop_started="$SECONDS"
   cmd_stop || stop_status=$?
+  aiur_restart_stop_seconds=$((SECONDS - stop_started))
   if [ "$stop_status" -ne 0 ]; then
     if [ "${AIUR_STOP_FOUND_NOTHING:-0}" -eq 1 ]; then
       echo "aiur: nothing was running; restart will start a fresh session" >&2
@@ -180,6 +192,7 @@ cmd_restart() {
     aiur_restart_reason="old_node_name_not_released"
     die "restart aborted: node name ${AIUR_RELEASE_NODE} is still registered; the staged release was not installed"
   fi
+  aiur_restart_stop_seconds=$((SECONDS - stop_started))
 
   AIUR_RELEASE_DIR="$canonical_release"
   release_dir="$canonical_release"
@@ -212,6 +225,7 @@ cmd_restart() {
       aiur_restart_daemon_state="running"
       aiur_restart_phase="validation_deferred"
       aiur_restart_reason="dispatch_opportunity_unavailable"
+      report_restart_handoff
       aiur_write_restart_diagnostic
       keeper_defer_validation || return 1
       aiur_restart_snapshot_dir=""
