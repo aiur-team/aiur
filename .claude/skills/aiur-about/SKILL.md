@@ -55,7 +55,7 @@ status, installation and documentation for these components.
 
 - Run and configure — `agent-runner`, `agent-sandbox`, `config`, `control-cli`, `github`, `github-access`, `github-listeners`, `harness-adapters`, `init`, `kernel`, `launcher`, `linear`, `listener-modes`, `orchestration`, `pr-lifecycle`, `tracker`, `workspace`
 - Plan and coordinate — `aiur-build-order`, `aiur-commands`, `build-orders`, `build-queue`, `commands`, `event-bus`, `executor-attention`, `gateway-registry`, `gateway-trust`, `identity`, `intent`, `machine-gateway`, `projections`, `signal`, `ticket-context`, `workflow-engine`
-- Monitor and measure — `accounting`, `experiments`, `experiments-page`, `experiment-stats`, `newsletter`, `telemetry`
+- Monitor and measure — `accounting`, `experiments`, `experiments-page`, `experiment-stats`, `newsletter`, `optimizer`, `telemetry`
 - Access and communicate — `aiur-contracts`, `aiur-conversation`, `aiur-style`, `conversations`, `dashboard-ui`, `docs-site`, `mobile-app`, `push-relay`, `relay-service`, `skills`, `streamdeck-server`, `streamdeck-sidecar`, `tui`, `voice-conversation`, `voice-conversation-core`, `voice-stt`, `voice-transcribe-core`, `web-kit`, `web-shell`
 
 ### CLI command groups
@@ -68,7 +68,7 @@ status, installation and documentation for these components.
 - [Build history commands](https://aiur.team/docs/reference/build-history-commands)
 - [Gateway permissions](https://aiur.team/docs/reference/cli-gateways)
 
-The CLI also groups subcommands under `capacity`, `command`, `commands`, `config`,
+The CLI also groups subcommands under `blocker`, `capacity`, `command`, `commands`, `config`,
 `epic`, `experiments`, `feature`, `gateway`, `history`, `lane`, `ownership`,
 `pr`, `queue`, `set`, `ticket`, `token`, `voice`, and `workflows`.
 

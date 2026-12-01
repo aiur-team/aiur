@@ -26,7 +26,7 @@ defmodule Aiur.DecisionProjection.AuthorityReclassification do
   def transition(_decision, _event), do: {:error, :unsupported_event}
 
   defp human_only?(decision) do
-    not is_nil(decision.legacy_attention) or decision.kind == "legacy_attention" or
+    not is_nil(decision.legacy_attention) or decision.kind in ["legacy_attention", "optimizer_recommendation"] or
       not is_nil(Map.get(decision.context, :authority_basis))
   end
 end

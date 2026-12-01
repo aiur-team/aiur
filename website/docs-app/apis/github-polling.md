@@ -44,6 +44,10 @@ ticket open.
 If an operator hold refuses a reconciliation write, the ticket waits five
 minutes before the poller tries again.
 
+At an expedite ticket's PR handoff, Aiur refreshes the ticket labels once
+through the tracker. It uses the existing PR observation and computes the
+diff of its base and head locally on the worker.
+
 Waiting Command overrides are read from the local Decision journal during candidate
 polls. For each waiting ticket, the resume scheduler refreshes its tracker state
 and cached PR observation through the existing Tracker reads, off the
@@ -316,7 +320,7 @@ Dashboard state derives its staleness from the `dispatch` class (the cadence of 
 
 ExecutorList promotion candidates reuse the dispatch gate’s bounded `blocked_by` read (15-minute freshness, with early refresh on stale blocker evidence); unavailable or cross-repository edges hold promotion.
 
-Dispatch declines a `todo` candidate with no validation read when fresh cached dependency evidence names an open blocker. Others validate in priority order; one whose evidence is past the 15-minute bound but last named an open blocker validates last. Neither step reads GitHub. Stale evidence only orders candidates: it never holds or releases a ticket.
+Cached open-blocker evidence may let a `todo` ticket skip validation. Declared links stay advisory until confirmed; planned and confirmed links still gate dispatch. Other candidates validate by priority, with stale evidence last. This path makes no GitHub reads.
 
 `planning` is recommended as `0` (on-demand): its expensive query runs only when a page opens or a degradation needs a re-list.
 

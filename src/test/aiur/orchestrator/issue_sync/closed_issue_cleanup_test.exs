@@ -91,6 +91,33 @@ defmodule Aiur.Orchestrator.IssueSync.ClosedIssueCleanupTest do
     assert_receive {:labels_after_close, ["agent:done"]}, 1_000
   end
 
+  test "polling an open-to-closed issue with no blocker record does not write the store" do
+    root = Aiur.TestSupport.tmp_root!("closed-issue-empty-blocker-store")
+    path = Path.join(root, "declared-blockers.json")
+    previous_path = Application.get_env(:aiur, :declared_blockers_path)
+    Application.put_env(:aiur, :declared_blockers_path, path)
+
+    on_exit(fn ->
+      if previous_path, do: Application.put_env(:aiur, :declared_blockers_path, previous_path), else: Application.delete_env(:aiur, :declared_blockers_path)
+      Aiur.TestCleanup.rm_rf!(root)
+    end)
+
+    previous_issue = %Issue{id: "7391", identifier: "owner/repo#7391", state: "in-progress"}
+    closed_issue = %{previous_issue | state: "done"}
+
+    IssueSync.sync_polled_issue_state(
+      %State{last_polled_issues: %{previous_issue.id => previous_issue}},
+      [closed_issue],
+      fn _ids -> {:ok, []} end,
+      fn _identity, _lifecycle -> :ok end,
+      MapSet.new(["done", "cancelled"]),
+      fn _identity -> :ok end,
+      fn _identity, _pending? -> :ok end
+    )
+
+    refute File.exists?(path)
+  end
+
   test "not planned closure maps stale state labels to cancelled" do
     issue = %Issue{
       id: "7387",

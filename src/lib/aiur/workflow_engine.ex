@@ -4,7 +4,7 @@ defmodule Aiur.WorkflowEngine do
   use GenServer
 
   alias Aiur.{DecisionStore, Events, Project, Workflow}
-  alias Aiur.WorkflowEngine.{Host, Runtime}
+  alias Aiur.WorkflowEngine.{Expedite, Host, Runtime}
 
   @interval 2_000
 
@@ -17,11 +17,50 @@ defmodule Aiur.WorkflowEngine do
   @spec start(String.t(), String.t(), GenServer.server()) :: {:ok, map()} | {:error, term()}
   def start(type, ticket, server \\ Project.via(__MODULE__)), do: call(server, %{op: "start", type: type, ticket: ticket})
 
+  @spec start(String.t(), String.t(), map(), GenServer.server()) :: {:ok, map()} | {:error, term()}
+  def start(type, ticket, origin, server) do
+    call(server, Map.merge(Map.take(origin, ["request_ref", "interpretation"]), %{"op" => "start", "type" => type, "ticket" => ticket}))
+  end
+
+  @spec timing(String.t(), GenServer.server()) :: {:ok, map()} | {:error, term()}
+  def timing(ticket, server \\ Project.via(__MODULE__)), do: call(server, %{op: "timing", ticket: ticket})
+
+  @spec edit_interpretation(String.t(), String.t() | nil, GenServer.server()) :: {:ok, map()} | {:error, term()}
+  def edit_interpretation(ticket, interpretation, server \\ Project.via(__MODULE__)),
+    do: call(server, %{op: "interpretation", ticket: ticket, interpretation: interpretation})
+
   @spec show(String.t(), GenServer.server()) :: {:ok, map()} | {:error, term()}
   def show(ticket, server \\ Project.via(__MODULE__)), do: call(server, %{op: "show", ticket: ticket})
 
   @spec work(String.t(), map(), GenServer.server()) :: {:ok, map()} | {:error, term()}
   def work(ticket, params, server \\ Project.via(__MODULE__)), do: call(server, %{op: "work", ticket: ticket, params: params})
+
+  @doc "Classifies a dispatch candidate using the workflow runtime. Call from a dispatch validation task."
+  @spec classify_expedite(Aiur.Issue.t(), GenServer.server()) :: Aiur.Issue.t()
+  def classify_expedite(issue, server \\ Project.via(__MODULE__)), do: Expedite.classify(issue, server)
+
+  @doc "Records a classified expedite run before the worker starts its assignment."
+  @spec record_expedite(Aiur.Issue.t(), GenServer.server()) :: :ok | {:error, term()}
+  def record_expedite(issue, server \\ Project.via(__MODULE__))
+
+  def record_expedite(%Aiur.Issue{id: id, expedite_work: work} = issue, server) when is_binary(work) do
+    case call(server, %{op: "expedite_record", ticket: id, issue: Map.take(issue, [:id, :identifier, :title, :url])}) do
+      {:ok, %{"mode" => "expedite"}} -> :ok
+      {:ok, %{"mode" => "normal"}} -> {:error, :expedite_no_longer_eligible}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  def record_expedite(%Aiur.Issue{}, _server), do: :ok
+
+  @spec check_expedite_pr(String.t(), term(), Path.t() | nil, String.t() | nil, keyword()) :: :ok | {:error, term()}
+  defdelegate check_expedite_pr(id, pr, workspace, worker_host, opts), to: Expedite, as: :check_pr
+
+  @spec expedite_eligibility(String.t(), map(), GenServer.server()) :: {:ok, map()} | {:error, term()}
+  def expedite_eligibility(id, facts, server), do: call(server, %{op: "expedite_eligibility", ticket: id, facts: facts})
+
+  @spec expedite_pr(String.t(), map() | nil, GenServer.server()) :: {:ok, map()} | {:error, term()}
+  def expedite_pr(id, facts, server), do: call(server, %{op: "expedite_pr", ticket: id, pr: facts})
 
   @impl true
   @spec init(keyword()) :: {:ok, map(), {:continue, :connect}}
@@ -34,7 +73,12 @@ defmodule Aiur.WorkflowEngine do
       interval: Keyword.get(opts, :interval, @interval)
     }
 
-    host = %{commands: opts[:commands] || DecisionStore, publish: opts[:publish] || (&Events.publish/3)}
+    host = %{
+      commands: opts[:commands] || DecisionStore,
+      publish: opts[:publish] || (&Events.publish/3),
+      request_time: opts[:request_time] || fn _id, _pos -> {:ok, nil} end
+    }
+
     {:ok, %{settings: settings, host: host, port: nil, pending: %{}, fragments: []}, {:continue, :connect}}
   end
 

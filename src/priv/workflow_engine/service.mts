@@ -1,7 +1,10 @@
 import {Invalid} from "./definition.mts";
-import {change, start} from "./engine.mts";
+import {change, checkExpedite, start} from "./engine.mts";
+import {expedite, ineligible, pullRequestRejection} from "./expedite.mts";
+import type {PullRequest} from "./expedite.mts";
 import type {Instance, Operation, Ticket, Answer} from "./engine.mts";
 import {definition, files, key, missing, read, ticketId, Unavailable, write} from "./store.mts";
+import {interpretation, requestRef, timing} from "./timing.mts";
 
 export type Settings = {root: string | null; definitions: string; interval: number | null};
 export type Host = (op: string, args: Record<string, unknown>) => Promise<unknown>;
@@ -17,14 +20,15 @@ function publicInstance({events: _events, attempts, ...instance}: Instance) {
 
 function operation(params: unknown): Operation {
   if (!params || typeof params !== "object") throw new Invalid("expected claim or complete for an attempt");
-  const {op, attempt, token, output = null} = params as Record<string, unknown>;
+  const {op, attempt, token, output = null, artifacts} = params as Record<string, unknown>;
   if ((op !== "claim" && op !== "complete") || typeof attempt !== "string" || Buffer.byteLength(attempt) !== 36) {
     throw new Invalid("expected claim or complete for an attempt");
   }
   if (op === "claim" && token == null) return {op, attempt};
   if (typeof token !== "string" || Buffer.byteLength(token) !== 36) throw new Invalid("invalid stage lease token");
   if (Buffer.byteLength(JSON.stringify(output)) > 64_000) throw new Invalid("stage output exceeds 64 KB");
-  return op === "claim" ? {op, attempt, token} : {op, attempt, token, output};
+  if (artifacts !== undefined && Buffer.byteLength(JSON.stringify(artifacts)) > 64_000) throw new Invalid("stage artifacts exceed 64 KB");
+  return op === "claim" ? {op, attempt, token} : {op, attempt, token, output, artifacts};
 }
 
 function errorName(error: unknown) {
@@ -46,9 +50,9 @@ export class WorkflowService {
     const {root, definitions} = this.settings;
     const parse = (source: string) => this.host("parse_yaml", {source});
     if (request.op === "types") {
-      const types = [];
+      const types = [expedite];
       for (const name of await files(definitions, ".yaml")) {
-        types.push(await definition(definitions, name.slice(0, -5), parse));
+        if (name !== "expedite.yaml") types.push(await definition(definitions, name.slice(0, -5), parse));
       }
       return types;
     }
@@ -58,6 +62,9 @@ export class WorkflowService {
     const id = ticketId(request.ticket);
     const instanceKey = key(id);
     switch (request.op) {
+      case "expedite_eligibility": return this.classifyExpedite(root, instanceKey, request.facts as Parameters<typeof ineligible>[0]);
+      case "expedite_record": return this.recordExpedite(root, instanceKey, request.issue as Ticket);
+      case "expedite_pr": return this.verifyExpedite(root, instanceKey, request.pr as PullRequest | null);
       case "start": {
         const ticket = await this.host("open_ticket", {id}) as Ticket;
         const existing = await read(root, instanceKey).catch(error => {
@@ -67,15 +74,33 @@ export class WorkflowService {
           if (existing.definition.id !== request.type) throw new Unavailable("workflow_exists");
           return publicInstance(existing);
         }
+        if (request.type === expedite.id) throw new Invalid("expedite starts through the ticket dispatcher");
         const instance = start(ticket, await definition(definitions, request.type, parse), new Date().toISOString());
+        if (request.request_ref !== undefined) {
+          const ref = requestRef(request.request_ref);
+          const at = await this.host("request_time", ref) as string | null;
+          if (!at) throw new Invalid("request_ref must identify a conversation entry written by an operator");
+          instance.request_ref = ref;
+          instance.request_at = at;
+        }
+        if (request.interpretation !== undefined) instance.interpretation = interpretation(request.interpretation);
         this.active.add(instanceKey);
         await write(root, instanceKey, instance);
         return publicInstance(instance);
       }
       case "show": return publicInstance(await read(root, instanceKey));
+      case "timing": return timing(await read(root, instanceKey), new Date().toISOString());
+      case "interpretation": {
+        const instance = await read(root, instanceKey);
+        instance.interpretation = interpretation(request.interpretation);
+        await write(root, instanceKey, instance);
+        return publicInstance(instance);
+      }
       case "work": {
         const op = operation(request.params);
-        const instance = change(await read(root, instanceKey), op, new Date().toISOString());
+        const current = await read(root, instanceKey);
+        if (current.fast_lane) throw new Invalid("expedite work is recorded by the ticket dispatcher");
+        const instance = change(current, op, new Date().toISOString());
         this.active.add(instanceKey);
         await write(root, instanceKey, instance);
         const projected = publicInstance(instance);
@@ -85,6 +110,43 @@ export class WorkflowService {
       }
       default: throw new Invalid("unknown workflow request");
     }
+  }
+
+  private optionalInstance(root: string, instanceKey: string) {
+    return read(root, instanceKey).catch(error => {
+      if (!missing(error)) throw error;
+    });
+  }
+
+  private async classifyExpedite(root: string, instanceKey: string, facts: Parameters<typeof ineligible>[0]) {
+    const existing = await this.optionalInstance(root, instanceKey);
+    if (existing && existing.fast_lane?.mode !== "expedite") return {mode: "normal"};
+    const reason = ineligible(facts);
+    if (reason) {
+      if (existing) await this.verifyExpedite(root, instanceKey, null, reason);
+      return {mode: "normal", demoted: existing !== undefined};
+    }
+    return {mode: "expedite", work: expedite.stages[0].work};
+  }
+
+  private async recordExpedite(root: string, instanceKey: string, ticket: Ticket) {
+    const existing = await this.optionalInstance(root, instanceKey);
+    if (existing) return {mode: existing.fast_lane?.mode ?? "normal"};
+
+    const instance = start(ticket, expedite, new Date().toISOString());
+    instance.fast_lane = {mode: "expedite"};
+    await write(root, instanceKey, instance);
+    this.active.add(instanceKey);
+    return {mode: "expedite"};
+  }
+
+  private async verifyExpedite(root: string, instanceKey: string, pr: PullRequest | null, reason = pullRequestRejection(pr)) {
+    const instance = await this.optionalInstance(root, instanceKey);
+    if (instance?.fast_lane?.mode !== "expedite") return {mode: "normal"};
+    checkExpedite(instance, pr?.head, reason, new Date().toISOString());
+    await write(root, instanceKey, instance);
+    this.active.add(instanceKey);
+    return instance.fast_lane;
   }
 
   async reconcile() {
@@ -133,7 +195,7 @@ export class WorkflowService {
 
     if (instance.events.length > 0) {
       for (const event of instance.events) {
-        if (event.status === "superseded") {
+        if (event.kind === "exited" && event.status === "superseded") {
           const id = instance.attempts.find(item => item.id === event.attempt)?.command_id;
           if (id) await this.host("retire", {id});
         }

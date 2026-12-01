@@ -10,6 +10,7 @@ export type Stage = {
   lane: string;
   needs: string[];
   work?: string;
+  milestone?: "deploy" | "verify";
   gate?: Gate;
 };
 
@@ -64,14 +65,17 @@ function parseGate(value: unknown): Gate {
 }
 
 function parseStage(value: unknown): Stage {
-  const {id, lane, needs = [], work, gate} = record(value, ["id", "lane", "needs", "work", "gate"]);
+  const {id, lane, needs = [], work, gate, milestone} = record(value, ["id", "lane", "needs", "work", "gate", "milestone"]);
   if (!Array.isArray(needs)) throw new Invalid("stage needs must be a list");
   if ((work === undefined) === (gate === undefined)) throw new Invalid("stage requires exactly one of work or gate");
+  if (milestone !== undefined && (work === undefined || (milestone !== "deploy" && milestone !== "verify"))) {
+    throw new Invalid("milestone must be deploy or verify on a work stage");
+  }
   const stage = {id: identifier(id), lane: identifier(lane), needs: needs.map(identifier)};
   if (new Set(stage.needs).size !== stage.needs.length) throw new Invalid(`duplicate dependency on ${stage.id}`);
   return work === undefined
     ? {...stage, gate: parseGate(gate)}
-    : {...stage, work: description(work, 4000)};
+    : {...stage, work: description(work, 4000), milestone: milestone as Stage["milestone"]};
 }
 
 function ancestors(id: string, graph: Map<string, Stage>): Set<string> {

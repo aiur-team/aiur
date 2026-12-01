@@ -20,6 +20,7 @@ RUN apt-get update && \
       libncurses-dev \
       libssl-dev \
       locales \
+      nodejs \
       m4 \
       unzip \
       wget \

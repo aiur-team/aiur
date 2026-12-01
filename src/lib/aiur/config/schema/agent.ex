@@ -252,6 +252,10 @@ defmodule Aiur.Config.Schema.Agent do
     field(:ci_recovery_max_per_poll, :integer, default: 5)
     # @config-reference config-configuration-agent-00 agent.ci_recovery_max_per_hour | positive integer | 20 | Maximum recovery reruns admitted in a rolling hour. |
     field(:ci_recovery_max_per_hour, :integer, default: 20)
+    # @config-reference config-configuration-agent-00 agent.ci_recovery_max_per_head | positive integer | 2 | Maximum automatic test retry rounds per pull request head. |
+    field(:ci_recovery_max_per_head, :integer, default: 2)
+    # @config-reference config-configuration-agent-00 agent.flake_repair_passes | positive integer | 3 | Consecutive passes required for flake repair evidence. |
+    field(:flake_repair_passes, :integer, default: 3)
     # Linux CPU PSI some avg60 percentages; explicit null disables each.
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
     # @config-reference config-configuration-agent-00 agent.max_cpu_pressure | float or nil | 20.0 | Linux CPU PSI `some avg60` ceiling in percent (greater than 0, at most 100). Holds new dispatch above the ceiling; null disables it. Independent of scheduler count; avg10 is diagnostic and does not gate dispatch. |
@@ -388,6 +392,8 @@ defmodule Aiur.Config.Schema.Agent do
         :ci_failed_rework,
         :ci_recovery_max_per_poll,
         :ci_recovery_max_per_hour,
+        :ci_recovery_max_per_head,
+        :flake_repair_passes,
         :max_cpu_pressure,
         :target_cpu_pressure,
         :max_load_average,
@@ -434,6 +440,8 @@ defmodule Aiur.Config.Schema.Agent do
     |> validate_number(:unreviewed_pr_age_limit_minutes, greater_than: 0)
     |> validate_number(:ci_recovery_max_per_poll, greater_than: 0)
     |> validate_number(:ci_recovery_max_per_hour, greater_than: 0)
+    |> validate_number(:ci_recovery_max_per_head, greater_than: 0, less_than_or_equal_to: 10)
+    |> validate_number(:flake_repair_passes, greater_than: 0, less_than_or_equal_to: 50)
     |> validate_number(:max_cpu_pressure, greater_than: 0, less_than_or_equal_to: 100)
     |> validate_number(:target_cpu_pressure, greater_than: 0, less_than_or_equal_to: 100)
     |> validate_number(:max_load_average, greater_than: 0)

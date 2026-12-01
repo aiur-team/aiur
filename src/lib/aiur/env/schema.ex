@@ -281,6 +281,7 @@ defmodule Aiur.Env.Schema do
     {"XDG_RUNTIME_DIR", type: :path, validate: false, example: false, group: :ambient, purpose: "Per-user runtime directory used for short-lived worker sockets when the path is short enough."},
     {"XDG_STATE_HOME", type: :path, validate: false, example: false, group: :ambient, purpose: "State base for user-scoped state."},
     {"MISE_DATA_DIR", type: :path, validate: false, example: false, group: :ambient, purpose: "mise data directory for toolchain paths."},
+    {"RUSTC", type: :path, validate: false, example: false, group: :ambient, purpose: "Rust compiler override for source builds."},
     {"TMPDIR", type: :path, validate: false, example: false, group: :ambient, purpose: "System temp directory."},
     {"TEMP", type: :path, validate: false, example: false, group: :ambient, purpose: "System temp directory (Windows-style alias)."},
     {"TMP", type: :path, validate: false, example: false, group: :ambient, purpose: "System temp directory (alias)."},

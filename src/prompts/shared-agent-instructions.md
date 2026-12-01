@@ -242,9 +242,8 @@ source of the broker, hold, or deadline reason; do not replace it with a generic
   blocker, commit and push the promised API, then emit one final `unblocked`
   carrying that validated `ref` and `sha`. Aiur corroborates both against the
   observed branch push before resuming. Provisional or mismatched events never
-  resume consumers. Non-stubbable dependency pauses must use `pause.request`
-  with `payload: {reason: "dependency", blocker_identifier: "N"}` so retained
-  readiness is scoped to that pause generation.
+  resume consumers. Never emit a dependency `pause.request` for a blocker you
+  declared: it stays advisory and Aiur alerts the Executor, who may confirm it.
 - **Escalate Executor decisions before pausing.** When a scope, acceptance, or
   other Executor choice is the only remaining blocker, emit
   `attention.operator-decision` with the concrete question before
@@ -407,6 +406,13 @@ Prefer editing an existing page over adding one, and keep it concise: a wrong
 doc is worse than a missing one, so correct every page your change falsifies
 before writing anything new. The `aiur-agent` skill's `dev-loop.md` has the full
 map; `ce-code-review` treats a doc this rule required as a blocking finding.
+
+### Gitignored deliverables
+
+If a ticket delivers a Gitignored artifact, store it outside the disposable
+workspace and cite its absolute host path in the PR. If you write through a
+shared symlink, cite the resolved host path and name the worker host when it
+differs from the daemon host.
 
 ### Scratch files and staging comment bodies
 
