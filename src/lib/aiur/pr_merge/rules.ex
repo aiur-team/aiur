@@ -1,6 +1,8 @@
 defmodule Aiur.PrMerge.Rules do
   @moduledoc false
 
+  alias Aiur.PrMerge.Client
+
   @spec read(function(), String.t(), String.t(), map()) :: {:ok, map()} | {:error, String.t()}
   def read(api, repo, base, _user) do
     path = "repos/#{repo}/rules/branches/#{URI.encode(base, &URI.char_unreserved?/1)}"
@@ -40,7 +42,7 @@ defmodule Aiur.PrMerge.Rules do
   defp branch_protection(_), do: {:error, :local_queue_branch_protection_unconfirmed}
 
   defp local_rules(api, path, protected?) do
-    case Aiur.PrMerge.Client.pages(api, path) do
+    case Client.pages(api, path) do
       {:error, {:ci_readiness_plan_limit, _}} when not protected? -> {:ok, []}
       result -> result
     end

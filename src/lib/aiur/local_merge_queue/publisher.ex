@@ -62,23 +62,24 @@ defmodule Aiur.LocalMergeQueue.Publisher do
 
   @spec drain([Path.t()], map(), MapSet.t(), keyword()) :: :ok
   def drain(receipts, settings, active_lanes, opts) do
-    receipts
-    |> Enum.flat_map(fn path ->
-      with {:ok, record} <- read(path),
-           false <- MapSet.member?(active_lanes, record["lane"]) do
-        [{path, record}]
-      else
-        _ -> []
-      end
-    end)
-    |> Enum.sort_by(fn {_path, record} -> record["staged_at"] end)
-    |> Enum.reduce(MapSet.new(), fn {path, record}, waiting ->
-      lane = record["lane"]
+    _waiting_lanes =
+      receipts
+      |> Enum.flat_map(fn path ->
+        with {:ok, record} <- read(path),
+             false <- MapSet.member?(active_lanes, record["lane"]) do
+          [{path, record}]
+        else
+          _ -> []
+        end
+      end)
+      |> Enum.sort_by(fn {_path, record} -> record["staged_at"] end)
+      |> Enum.reduce(MapSet.new(), fn {path, record}, waiting ->
+        lane = record["lane"]
 
-      if MapSet.member?(waiting, lane) or publish(Path.dirname(path), record, settings, opts) == :ok,
-        do: waiting,
-        else: MapSet.put(waiting, lane)
-    end)
+        if MapSet.member?(waiting, lane) or publish(Path.dirname(path), record, settings, opts) == :ok,
+          do: waiting,
+          else: MapSet.put(waiting, lane)
+      end)
 
     :ok
   end
