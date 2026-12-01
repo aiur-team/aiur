@@ -4,7 +4,6 @@ The operator merge command enforces this policy, status and capabilities display
 
 | Key | Type | Default | Controls | <!-- generated-reference:config-merge-policy-00 -->
 | --- | --- | --- | --- |
-| `merge_policy.merge` | string | `human_review` | `human_review` waits for approval at the current head; `on_green` queues a ready, non-draft pull request as soon as required CI passes. |
 | `merge_policy.attribution_scan` | boolean | false | Enables the premerge AI-attribution scan of the PR title and body. |
 | `merge_policy.ci` | string | `wait` | `wait` requires full CI before merge; `external` means an outside gate decides merge readiness, so GitHub check results never move ticket state or wake agents. |
 | `merge_policy.full_ci_labels` | array | `[main-fix]` | Case-insensitive PR or ticket labels requiring full CI regardless of `ci`. |
@@ -16,6 +15,7 @@ The operator merge command enforces this policy, status and capabilities display
 | `merge_policy.main_watch.on_red` | string | `alert` | `alert` reports failed CI; `dispatch_fixer` files a P1 fixer after confirmed red CI and dispatches it first. |
 | `merge_policy.main_watch.red_fallback_minutes` | integer | 0 | Optional full-CI wait after main stays red this many minutes; absent/`0` disables, `60` enables a one-hour threshold; the merge-policy consumer enforces the threshold using the watcher’s retained state. |
 | `merge_policy.main_watch.workflows` | array | `[]` | Workflow names to watch; empty means every workflow on the base branch. |
+| `merge_policy.merge` | string | `human_review` | `human_review` waits for approval at the current head; `on_green` queues a ready, non-draft pull request as soon as required CI passes. |
 | `merge_policy.premerge_checks` | array | `[]` | Commands to run on the merge result before merging. |
 
 Premerge commands execute PR-authored code as the operator's Unix user. Token environment variables are removed, but that user can still read the stored `gh` credential. The default command list is empty; configure only checks for code you trust to execute.
