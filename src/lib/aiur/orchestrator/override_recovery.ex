@@ -54,11 +54,14 @@ defmodule Aiur.Orchestrator.OverrideRecovery do
   @spec persist(map(), atom(), atom(), non_neg_integer(), keyword()) :: :ok | {:error, term()}
   def persist(decision, route, reason, attempts, opts) do
     case Commands.record_command_fact(decision.decision_id, :override_resume_state, %{action_id: decision.active_action_id, route: route, reason: reason, attempts: attempts},
-           server: Keyword.get(opts, :decision_store, Commands.default_store())
+           server: Keyword.get(opts, :decision_store, Commands.default_store()),
+           timeout: 1_000
          ) do
       {:ok, _} -> :ok
       {:error, _} = error -> error
     end
+  catch
+    :exit, reason -> {:error, {:store_unavailable, reason}}
   end
 
   @spec replace(State.t(), Issue.t(), map() | nil, map() | nil, keyword()) :: {term(), State.t()}

@@ -105,6 +105,21 @@ defmodule Aiur.Orchestrator.AnsweredDecisionsLaunchTest do
     assert Map.has_key?(state.running, issue.id)
   end
 
+  test "candidate validation launches a worker while the default DecisionStore is suspended" do
+    store = Process.whereis(DecisionStore)
+    issue = %Issue{id: "5491", identifier: "5491", title: "Carry decisions", state: "todo", selected_backend: "codex"}
+    parent = self()
+    :ok = :sys.suspend(store)
+
+    try do
+      launch = Task.async(fn -> dispatch(issue, parent, DecisionStore).running[issue.id].identifier end)
+      assert (Task.yield(launch, 1_000) || Task.shutdown(launch, :brutal_kill)) == {:ok, issue.identifier}
+      assert_receive {:runner_options, _opts}, 1_000
+    after
+      :ok = :sys.resume(store)
+    end
+  end
+
   test "dispatch continues when the decision store times out" do
     parent = self()
 

@@ -223,14 +223,14 @@ upgrade or rollback that changes how Commands are encoded leaves the journal val
 A verification failure makes the store read-only. Lists and counts remain
 partial and include Commands recovered from verifiable journal records.
 
-Run `aiur commands repair` against the running daemon. It moves each record that
-fails, and any later record that depends on it, byte for byte into a sibling
-`decisions.quarantine-<UTC>.ndjson`. It keeps every valid record, rewrites the
-journal and reloads the store as writable, then lists each quarantined line.
+Run `aiur commands repair` to move unverifiable records and their dependents
+byte for byte to `decisions.quarantine-<UTC>.ndjson`, then reload valid records.
 
-Afterwards you can answer open Commands and retire one whose ticket closed with
-[`aiur executor-moot`](/reference/cli-decisions). A Command whose `requested`
-record was quarantined is no longer listed; its line stays in the quarantine file.
+Commands stay readable during repair, and concurrent retries return `already_running`.
+If a live read fails, Aiur shows the last readable snapshot marked stale.
+
+After repair, answer open Commands or retire closed-ticket Commands with
+[`aiur executor-moot`](/reference/cli-decisions). Quarantined requests remain in the quarantine file.
 
 ## Operator answers relayed in conversation
 

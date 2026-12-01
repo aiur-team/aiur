@@ -14,23 +14,23 @@ defmodule Aiur.ControlCLI.ProtocolTest do
     assert engine =~ Protocol.error_marker()
   end
 
-  test "guarded/2 turns a GenServer call timeout into exit 124 with one line" do
-    orchestrator = Process.whereis(Aiur.Orchestrator)
-    Process.unregister(Aiur.Orchestrator)
+  test "guarded/2 reports a DecisionStore timeout against the timed-out server" do
+    store = Process.whereis(Aiur.DecisionStore)
+    :ok = :sys.suspend(store)
 
     output =
       try do
         capture_io(fn ->
-          assert :ok = Protocol.guarded("x", fn -> exit({:timeout, {GenServer, :call, [:server, :request, 1500]}}) end)
+          assert :ok = Protocol.guarded("commands repair", fn -> GenServer.call(Aiur.DecisionStore, :health, 25) end)
         end)
       after
-        Process.register(orchestrator, Aiur.Orchestrator)
+        :ok = :sys.resume(store)
       end
 
-    assert output ==
-             "__AIUR_CONTROL_ERROR__:aiur: x query timed out after 1500ms. Outcome is unknown. " <>
-               "The orchestrator process is not registered, so the daemon is down or still starting.\n" <>
-               "__AIUR_CONTROL_EXIT__:124\n"
+    assert [error, "__AIUR_CONTROL_EXIT__:124"] = String.split(output, "\n", trim: true)
+    assert error =~ "__AIUR_CONTROL_ERROR__:aiur: commands repair query timed out after 25ms. Outcome is unknown."
+    assert error =~ "Aiur.DecisionStore mailbox="
+    refute error =~ "Orchestrator mailbox="
   end
 
   test "guarded/2 turns a raise into one error line and exit 1" do
