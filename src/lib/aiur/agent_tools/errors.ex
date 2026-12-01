@@ -438,7 +438,9 @@ defmodule Aiur.AgentTools.Errors do
              :pull_request_conflicting,
              :override_handoff_unconfirmed,
              :status_note_invalid,
-             :ci_wait_work_unpublished
+             :ci_wait_work_unpublished,
+             :executor_message_pending,
+             :handoff_fence_unavailable
            ] and is_binary(message) do
     %{"error" => %{"message" => message, "reason" => Atom.to_string(reason)}}
   end
