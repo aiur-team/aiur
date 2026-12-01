@@ -13,6 +13,7 @@ defmodule Aiur.Config.MergePolicyTest do
     assert policy.premerge_checks == []
     assert policy.attribution_scan == false
     assert policy.review_policy == nil
+    assert policy.local_queue == nil
     assert policy.main_watch.enabled == false
     assert policy.main_watch.workflows == []
     assert policy.main_watch.on_red == "alert"
@@ -30,6 +31,7 @@ defmodule Aiur.Config.MergePolicyTest do
       premerge_checks: ["python3 scripts/check-components.py"],
       attribution_scan: true,
       review_policy: %{"mode" => "required", "basis" => "creative"},
+      local_queue: nil,
       main_watch: %{enabled: true, workflows: ["ci"], on_red: "dispatch_fixer", fixer_label: "hotfix", canary_minutes: 0, red_fallback_minutes: 60}
     }
 

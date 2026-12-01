@@ -42,10 +42,17 @@ defmodule Aiur.ExecutorAttention.DeferredWait do
     Enum.each(records, fn record ->
       ticket = if record["ticket"], do: " ticket=#{record["ticket"]}", else: ""
       observation = if record["observation"] == "initial_sync", do: " observation=initial_sync", else: ""
-      decision = if record["decision_id"], do: " decision=#{record["decision_id"]} gates=#{record["gates"]} escalation=#{record["escalation"]}", else: ""
+
+      decision = decision_detail(record)
       host_alert = host_alert_detail(record)
       IO.puts("WAKE #{record["topic"]}#{ticket} count=#{record["count"]} role=#{role}#{observation}#{decision}#{host_alert}")
     end)
+  end
+
+  defp decision_detail(%{"decision_id" => id, "blocking" => false}), do: " decision=#{id} blocking=false"
+
+  defp decision_detail(record) do
+    if record["decision_id"], do: " decision=#{record["decision_id"]} gates=#{record["gates"]} escalation=#{record["escalation"]}", else: ""
   end
 
   defp host_alert_detail(%{"topic" => "system.host.alert", "host_alert_source" => source, "host_alert_id" => id, "message" => message}),
