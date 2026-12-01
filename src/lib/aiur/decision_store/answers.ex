@@ -7,7 +7,7 @@ defmodule Aiur.DecisionStore.Answers do
 
   alias Aiur.Commands.ActorSource
   alias Aiur.Commands.Media
-  alias Aiur.Commands.NativeAnswer
+  alias Aiur.Commands.{NativeAnswer, WorkflowGate}
   alias Aiur.Commands.Overrides
   alias Aiur.Commands.Requester
   alias Aiur.Commands.Routing.Policy
@@ -160,6 +160,7 @@ defmodule Aiur.DecisionStore.Answers do
              now: Keyword.get(opts, :now, DateTime.utc_now())
            ),
          :ok <- NativeAnswer.validate(request, answer),
+         :ok <- WorkflowGate.validate_answer(request, answer),
          :ok <- validate_requester_actor(actor, request),
          :ok <- validate_answer_policy_context(answer, request, opts) do
       {:ok, answer}
