@@ -51,8 +51,8 @@ defmodule Aiur.Linear.Queries do
   def candidates, do: @query
 
   @query_by_ids """
-  query AiurLinearIssuesById($ids: [ID!]!, $first: Int!, $relationFirst: Int!) {
-    issues(filter: {id: {in: $ids}}, first: $first) {
+  query AiurLinearIssuesById($ids: [ID!]!, $identifiers: [String!]!, $first: Int!, $relationFirst: Int!) {
+    issues(filter: {or: [{id: {in: $ids}}, {identifier: {in: $identifiers}}]}, first: $first) {
       nodes {
         id
         identifier
