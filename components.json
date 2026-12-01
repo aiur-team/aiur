@@ -89,6 +89,7 @@
     "components/mobile-app.json",
     "components/newsletter.json",
     "components/notification-policy.json",
+    "components/optimizer.json",
     "components/orchestration.json",
     "components/pairing-discovery.json",
     "components/pr-lifecycle.json",

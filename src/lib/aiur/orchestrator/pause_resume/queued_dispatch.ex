@@ -104,16 +104,7 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedDispatch do
   defp refresh_cleared_queued_issue(state, cleared_issue) do
     case Tracker.fetch_issue_states_by_ids([cleared_issue.id]) do
       {:ok, [%Issue{} = tracker_issue | _]} ->
-        state = put_in(state.last_polled_issues[tracker_issue.id], tracker_issue)
-
-        case DispatchPolicy.manual_resume_decision(tracker_issue, state) do
-          :dispatch ->
-            Dispatcher.dispatch_prevalidated_issue(state, tracker_issue)
-
-          {:skip, reason} ->
-            reason = DeclineReason.resume_decline_reason(reason, tracker_issue, state)
-            {{:error, maybe_stale_tracker_reason(reason, cleared_issue, tracker_issue)}, state}
-        end
+        resume_revalidated_issue(state, cleared_issue, tracker_issue)
 
       {:ok, []} ->
         state = %{state | last_polled_issues: Map.delete(state.last_polled_issues, cleared_issue.id)}
@@ -121,6 +112,23 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedDispatch do
 
       {:error, reason} ->
         {{:error, {:tracker_refresh_failed, reason}}, state}
+    end
+  end
+
+  @doc false
+  @spec resume_revalidated_issue(State.t(), Issue.t(), Issue.t()) :: {term(), State.t()}
+  def resume_revalidated_issue(state, cleared_issue, tracker_issue) do
+    state = put_in(state.last_polled_issues[tracker_issue.id], tracker_issue)
+    # The Command may have closed since the last dispatch poll.
+    state = Dispatcher.refresh_blocked_ticket_ids(state)
+
+    case DispatchPolicy.manual_resume_decision(tracker_issue, state) do
+      :dispatch ->
+        Dispatcher.dispatch_prevalidated_issue(state, tracker_issue)
+
+      {:skip, reason} ->
+        reason = DeclineReason.resume_decline_reason(reason, tracker_issue, state)
+        {{:error, maybe_stale_tracker_reason(reason, cleared_issue, tracker_issue)}, state}
     end
   end
 

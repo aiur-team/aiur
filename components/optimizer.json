@@ -1,0 +1,49 @@
+{
+  "id": "optimizer",
+  "name": "Workflow optimizer",
+  "layer": 4,
+  "kind": "in-app",
+  "paths": [
+    "src/lib/aiur/optimizer.ex",
+    "src/lib/aiur/optimizer/**",
+    "src/priv/optimizer/**"
+  ],
+  "facades": [
+    "Aiur.Optimizer"
+  ],
+  "requires": [
+    "commands",
+    "config",
+    "control-cli",
+    "kernel"
+  ],
+  "optional": [
+    "executor-attention",
+    "experiments",
+    "telemetry"
+  ],
+  "owns": {
+    "config": [
+      "optimizer"
+    ],
+    "env": [],
+    "state": [],
+    "capabilities": []
+  },
+  "prior": [],
+  "dependency_kind": "optional",
+  "summary": "Reviews retained workflow telemetry and requests approval for proposed changes.",
+  "status": "optional",
+  "install": {
+    "type": "included"
+  },
+  "docs": [
+    "reference/configuration-optimizer.md"
+  ],
+  "config": [
+    "optimizer"
+  ],
+  "env": [],
+  "capabilities": [],
+  "goal": "steer"
+}

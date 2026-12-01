@@ -68,8 +68,9 @@ oldest reservation age, raising a system attention at 30 minutes.
 | `aiur pause` (with `projects:`) | Pauses the whole gateway: one `gateway-pause.json` beside the project state directories, applied to every project at once. A project's own pause is a separate flag, so `aiur resume` never clears it. An unreadable gateway file holds every project paused. | `aiur pause` |
 | `aiur pause 142 143` | Requests a safe-boundary pause for named tickets. | `aiur pause 142,143` |
 | `aiur pause --all` | Requests a pause for every active ticket. | `aiur pause --all` |
-| `aiur park 142` | Releases a paused ticket's fleet reservation and keeps it fenced until the `agent:parked` label is removed or you run `aiur resume`. Removing that label directly also clears Aiur's cached park marker on the next poll. A pause that holds no slot, including any pause on an `agent:ci-wait` ticket, is refused with that reason. Use [`--project`](./cli-options#choosing-a-project) to select the project. | `aiur park 142` |
+| `aiur park 142` | Releases a paused ticket's fleet reservation. It keeps the fence until a poll has observed `agent:parked` and a later poll sees it removed; this prevents a stale poll during the label write from reactivating the agent. `aiur resume` clears the park marker directly. A pause that holds no slot, including any pause on an `agent:ci-wait` ticket, is refused with that reason. Use [`--project`](./cli-options#choosing-a-project) to select the project. | `aiur park 142` |
 | `aiur park --clear 142` | Removes the park marker and resumes the named ticket through the normal eligibility checks. Use this when a label edit and Aiur's cached state disagree. Use [`--project`](./cli-options#choosing-a-project) to select the project. | `aiur park --clear 142` |
+| `aiur blocker confirm\|dismiss <ticket> <blocker>` | A blocker a worker declares with `aiur_declare_blocker` is advisory: it never pauses the worker or holds re-dispatch, and Aiur raises a needs-attention alert naming the link. `confirm` makes it hold like a planned link and pauses a running worker until the blocker merges; `dismiss` keeps it advisory and silences the alert. Planned links always hold. | `aiur blocker confirm 741 739` |
 | `aiur take 142` | Adds `agent:executor:<owner>` to keep an Executor-owned ticket out of fleet dispatch without reserving an agent slot. The owner is resolved in the invoking shell from `AIUR_EXECUTOR_OWNER`, then the current OS user. Taking a ticket stops a running fleet worker. `aiur status` shows the owner. A bare `agent:executor` marker is also treated as a hold with unknown owner. Remove the marker with `aiur release 142` or delete the label in GitHub. | `aiur take 142` |
 | `aiur release 142` | Removes the current Executor owner's marker so normal fleet dispatch can claim the ticket again. Remove another owner's `agent:executor:<owner>` label or a bare `agent:executor` marker directly in GitHub. | `aiur release 142` |
 | `aiur resume 142` | Resumes a paused ticket, including one whose pause is still pending, or starts an idle eligible ticket. It also reactivates a deactivated agent and starts a new worker for a completed one, as the dashboard and API do, and names the prior state (`was: deactivated`, `was: completed`). It reports `already running` only when a live worker is working the ticket, and `already running (sleeping ...)` for an idle agent whose stream closed. A queue-held idle ticket reports `build_queue_hold`; use `aiur queue release` first. It refuses by name an agent whose worker failed to start (the retry schedule owns that restart), an agent whose worker is gone, and an idle ticket held by an open blocking decision, which it names by id; answer the decision, then resume. During a global pause, per-ticket resume is refused until global resume. | `aiur resume 142` |
@@ -401,7 +402,7 @@ A feature or epic set has no declared order of its own, so the command warns on 
 
 Clear persists unmark intents before paced writes; crashes resume on restart. A budget hold reports `writes_paused`; rerun after it lifts. Wait for successful clear before downgrading; `agent:todo` remains dispatchable. The build queue uses the `agent:queued` membership marker; `aiur units --condition queued` still means tickets carrying `agent:todo`.
 
-`queue show` exits 0 for `running` or `writes_paused`; 1 for `disabled`, `unsupported_tracker`, `store_unavailable`, `read_timeout` or a refused selection; 64 for invalid arguments; 124 for RPC timeout. On timeout, it returns the last read with stale sources, or `read_timeout` if none exists. Refusals still print their read model.
+`queue show` exits 0 for `running` or `writes_paused`; 1 for `initializing`, `disabled`, `unsupported_tracker`, `store_unavailable`, `read_timeout` or a refused selection; 64 for invalid arguments; 124 for RPC timeout. On timeout, it returns the last read with stale sources, or `read_timeout` if none exists. Refusals still print their read model.
 
 ## Ticket ownership
 
@@ -457,3 +458,11 @@ A merge-queue rule reports `ENQUEUED`, never a direct merge; rerun after GitHub 
 `aiur ownership migrate` claims an open ticket only when its *state* labels (`agent:todo`, `nuc:in-progress`) name exactly one mapped prefix; parked and queued labels never count. State labels from two mapped prefixes are `ambiguous`, and a ticket owned by another gateway is a `conflict`. Neither is changed.
 
 Without `--apply` it prints the plan and `writes: 0`. With it, each claim is a budget-paced write and the report prints `writes: <n>`; a re-run writes nothing. Labels are untouched. `<gateway>` must be the gateway running the command; a peer exits 64.
+
+## Submit local CI evidence
+
+See [the local runner contract](/apis/ci-failure-evidence#local-runners) for the fields and retry behavior.
+
+| Syntax | Behavior | Runnable example |
+| --- | --- | --- |
+| `aiur ci-report FILE` | Accepts exact-head retry and repair evidence from a trusted runner. | `aiur ci-report ci-result.json` |
