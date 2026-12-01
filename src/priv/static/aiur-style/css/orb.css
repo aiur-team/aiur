@@ -1,0 +1,19 @@
+/* Voice orb button; data-state = idle | listening | speaking | thinking | error. */
+@layer aiur.components {
+  .aiur-orb {
+    --aiur-orb-size: 4.5rem; --aiur-orb-color: var(--aiur-color-accent);
+    position: relative; display: inline-grid; place-items: center; width: var(--aiur-orb-size); height: var(--aiur-orb-size);
+    padding: 0; border: 0; border-radius: 50%; cursor: pointer; color: var(--aiur-color-on-fill);
+    background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--aiur-orb-color) 55%, white), var(--aiur-orb-color) 70%);
+  }
+  .aiur-orb svg { width: 40%; height: 40%; }
+  .aiur-orb[data-state="idle"] { --aiur-orb-color: var(--aiur-color-muted); }
+  .aiur-orb[data-state="listening"] { animation: aiur-orb-pulse 1.6s var(--aiur-ease-standard) infinite; }
+  .aiur-orb[data-state="speaking"] { --aiur-orb-color: var(--aiur-color-good); animation: aiur-orb-pulse 1s var(--aiur-ease-standard) infinite; }
+  .aiur-orb[data-state="thinking"] { --aiur-orb-color: var(--aiur-color-super); animation: aiur-orb-breathe 2.4s ease-in-out infinite; }
+  .aiur-orb[data-state="error"] { --aiur-orb-color: var(--aiur-color-blocking); }
+  .aiur-orb:focus-visible { outline: 2px solid var(--aiur-color-focus); outline-offset: 4px; }
+  @keyframes aiur-orb-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--aiur-orb-color) 45%, transparent); } 100% { box-shadow: 0 0 0 1.1rem transparent; } }
+  @keyframes aiur-orb-breathe { 50% { transform: scale(.94); } }
+  @media (prefers-reduced-motion: reduce) { .aiur-orb { animation: none !important; } }
+}

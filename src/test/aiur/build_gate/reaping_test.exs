@@ -229,6 +229,38 @@ defmodule Aiur.BuildGate.ReapingTest do
     assert {"50 adopted children reaped; command status 37 preserved\n", 0} =
              System.cmd("python3", ["-c", probe, holder_path], stderr_to_stdout: true)
   end
+
+  @tag skip: :os.type() != {:unix, :linux}
+  test "the holder forgets a command that exits between reaping sweeps" do
+    holder_path = Path.expand("../../../priv/build_gate_holder.py", __DIR__)
+
+    probe = ~S"""
+    import os, runpy, subprocess, sys
+    from unittest.mock import patch
+
+    holder = runpy.run_path(sys.argv[1])
+    from build_gate_holder_lib import process_tree
+
+    with subprocess.Popen([sys.executable, "-c", "raise SystemExit(37)"]) as process:
+        process_tree.record_spawned_root(process.pid)
+        assert process.pid in process_tree.owned_process_ids()
+        waitpid = os.waitpid
+
+        def exit_after_first_sweep(pid, options):
+            os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOWAIT)
+            mock_waitpid.side_effect = waitpid
+            return 0, 0  # The last sweep saw it running; it is now waitable.
+
+        with patch.object(os, "waitpid", side_effect=exit_after_first_sweep) as mock_waitpid:
+            assert holder["wait_for_command"](process, os.getpid(), None, "", "") == 37
+
+        assert process.pid not in process_tree.owned_process_ids(), "reaped PID is still owned"
+    print("exit status preserved and reaped PID forgotten")
+    """
+
+    assert {"exit status preserved and reaped PID forgotten\n", 0} =
+             System.cmd("python3", ["-c", probe, holder_path], stderr_to_stdout: true)
+  end
 end
 
 Code.require_file("../../support/build_gate_case.ex", __DIR__)

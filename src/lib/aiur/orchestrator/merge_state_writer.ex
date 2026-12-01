@@ -28,6 +28,7 @@ defmodule Aiur.Orchestrator.MergeStateWriter do
 
         TicketTransition.write_state(identifier, target,
           writer: :comment_wake,
+          write_caller: :merge_reconciliation,
           expected_state: state,
           refuse_labels: refuse_labels,
           clear_terminal_state_overrides: StatePolicy.terminal_state_name?(target),
@@ -103,6 +104,7 @@ defmodule Aiur.Orchestrator.MergeStateWriter do
 
     TicketTransition.write_state(identifier, target,
       writer: :merged_ticket_reconciler,
+      write_caller: :merge_reconciliation,
       expected_state: expected_state,
       refuse_labels: operator_hold_labels(),
       clear_terminal_state_labels: if(terminal?, do: clear_terminal_labels(prefix, target), else: []),

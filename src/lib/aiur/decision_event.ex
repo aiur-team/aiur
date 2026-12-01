@@ -26,6 +26,7 @@ defmodule Aiur.DecisionEvent do
     :decision_dismissed,
     :decision_deferred,
     :decision_mooted,
+    :stalled_root_recovered,
     :executor_escalated,
     :authority_reclassified,
     :answer_recorded,
@@ -68,6 +69,7 @@ defmodule Aiur.DecisionEvent do
           | :decision_dismissed
           | :decision_deferred
           | :decision_mooted
+          | :stalled_root_recovered
           | :executor_escalated
           | :authority_reclassified
           | :answer_recorded

@@ -356,6 +356,9 @@ defmodule Aiur.GitHub.IssueState do
   end
 
   defp retry_request(request_fun, request, opts) do
+    caller = Keyword.get(opts, :write_caller)
+    request = if caller && request.method != :get, do: Map.put(request, :caller, caller), else: request
+
     Access.with_transient_retry(
       fn -> classify_raw_local_hold(request_fun.(request)) end,
       Access.transient_retry_opts(opts)

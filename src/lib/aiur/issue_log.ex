@@ -14,7 +14,6 @@ defmodule Aiur.IssueLog do
 
   use GenServer
   require Logger
-
   alias Aiur.{AgentEvents, AgentPubSub, TicketObservation, TrackerIdentity}
   alias Aiur.IssueLog.{CommandRecorder, Encoding, EventHistory, Paths, TimelineEventStore}
 
@@ -219,6 +218,7 @@ defmodule Aiur.IssueLog do
 
   @impl true
   def init(opts) do
+    Aiur.Project.adopt(opts)
     identifier = Keyword.fetch!(opts, :identifier)
     path = Keyword.get(opts, :path, log_path(identifier))
     event_path = Keyword.get(opts, :event_path, event_log_path(identifier))

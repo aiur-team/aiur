@@ -1,6 +1,7 @@
 defmodule Aiur.Orchestrator.MergedTicketReconciler.ClosedRepair do
   @moduledoc false
 
+  alias Aiur.GitHub.StatePolicy
   alias Aiur.{Issue, RecentMerge}
   alias Aiur.Orchestrator.{MergeClosingEvidence, State, TrackerTasks}
 
@@ -38,7 +39,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.ClosedRepair do
       checked?(state, merge) -> state
       not closed?(issue) -> state
       outcome_gate? -> repair_fun.(state, issue, merge, opts)
-      issue.state_labels in [nil, []] -> repair_fun.(state, issue, merge, opts)
+      needs_terminal_label_repair?(issue) -> repair_fun.(state, issue, merge, opts)
       true -> record_fun.(state, issue, merge)
     end
   end
@@ -50,6 +51,44 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.ClosedRepair do
 
   defp cache_result(state, _id, nil), do: state
   defp cache_result(state, id, cache), do: %{state | merged_ticket_issue_cache: Map.merge(state.merged_ticket_issue_cache, Map.take(cache, [id]))}
+
+  @spec needs_terminal_label_repair?(Issue.t()) :: boolean()
+  def needs_terminal_label_repair?(%Issue{state_labels: labels}) do
+    states = Enum.map(labels || [], &(&1 |> String.split(":") |> List.last() |> StatePolicy.normalize_state()))
+    states != ["done"] and not Enum.any?(states -- ["done"], &StatePolicy.terminal_state_name?/1)
+  end
+
+  @retry_seconds 60
+  @spec retry_at(term(), DateTime.t(), pos_integer()) :: DateTime.t() | nil
+  def retry_at({:operator_hold, _label}, now, seconds), do: DateTime.add(now, seconds, :second)
+  def retry_at({:state_label_verification_failed, reason}, now, seconds), do: retry_at(reason, now, seconds)
+
+  def retry_at({:github, :local_hold, %{hold: hold}}, now, seconds),
+    do: retry_at({:aiur, :locally_held, hold}, now, seconds)
+
+  def retry_at({:aiur, :locally_held, %{reset_at: %DateTime{} = reset_at}}, now, _seconds),
+    do: later_than_backoff(reset_at, now)
+
+  def retry_at({:github, :rate_limited, %{retry_after: seconds}}, now, _seconds) when is_integer(seconds),
+    do: DateTime.add(now, max(seconds, @retry_seconds), :second)
+
+  def retry_at({:github, :rate_limited, %{reset_at: reset}}, now, _seconds) when is_binary(reset) do
+    case DateTime.from_iso8601(reset) do
+      {:ok, reset_at, _offset} -> later_than_backoff(reset_at, now)
+      _invalid -> DateTime.add(now, @retry_seconds, :second)
+    end
+  end
+
+  def retry_at({:github, kind, _detail}, now, _seconds) when kind in [:local_hold, :rate_limited],
+    do: DateTime.add(now, @retry_seconds, :second)
+
+  def retry_at({:aiur, :locally_held, _hold}, now, _seconds), do: DateTime.add(now, @retry_seconds, :second)
+  def retry_at(_reason, _now, _seconds), do: nil
+
+  defp later_than_backoff(reset_at, now) do
+    backoff_at = DateTime.add(now, @retry_seconds, :second)
+    if DateTime.compare(reset_at, backoff_at) == :gt, do: reset_at, else: backoff_at
+  end
 
   defp closed?(%Issue{state: state}), do: String.downcase(to_string(state || "")) == "closed"
 

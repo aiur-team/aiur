@@ -1,7 +1,7 @@
 defmodule Aiur.ProviderMeterWatchTest do
   @moduledoc """
-  The dashboard reports focus so provider usage is only polled while someone is
-  looking. The gating itself is covered in `Aiur.ProviderMeterRefreshTest`; this
+  The dashboard reports focus to request provider usage polling. The gating
+  itself is covered in `Aiur.ProviderMeterRefreshTest`; this
   pins the seam between them — that the events the client pushes are the ones
   the scheduler answers to, and that a registration survives being made from a
   LiveView-like process that later dies.
@@ -18,9 +18,9 @@ defmodule Aiur.ProviderMeterWatchTest do
       ProviderMeterRefresh.start_link(
         name: nil,
         observer: fn target -> send(test, {:observed, target}) end,
-        # An idle fleet, so only watchers drive polling: a running fleet keeps
-        # Claude current on its own (#5747).
+        # Isolate focus from fleet activity and Codex recovery probes.
         agents_running_fun: fn -> false end,
+        codex_view_fun: fn -> nil end,
         interval_fun: fn -> 25 end,
         baseline_delay_ms: :never,
         grace_ms: 0

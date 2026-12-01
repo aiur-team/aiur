@@ -24,11 +24,11 @@ def main():
             [sys.executable, '-B', 'scripts/check-components.py', '--require-elixir', '--growth-base', args.base],
             [sys.executable, 'scripts/check-bare-assert-receive.py'],
             ['mix', 'format', '--check-formatted'],
-            ['mix', 'test', '--max-cases', '4', 'test/aiur/orchestrator/state_owners_test.exs'],
+            ['bash', '../scripts/with-test-environment.sh', 'mix', 'test', '--max-cases', '4', 'test/aiur/orchestrator/state_owners_test.exs'],
         ]
         failed = False
         for command in commands:
-            cwd = root / 'src' if command[0] == 'mix' else root
+            cwd = root / 'src' if command[0] in ('mix', 'bash') else root
             result = subprocess.run(command, cwd=cwd, env=dict(os.environ, AIUR_COMPONENTS_ROOT=str(root)))
             failed |= result.returncode != 0
         return int(failed)
