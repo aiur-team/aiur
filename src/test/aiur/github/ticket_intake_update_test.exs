@@ -1,7 +1,7 @@
 defmodule Aiur.GitHub.TicketIntakeUpdateTest do
   use ExUnit.Case, async: true
 
-  alias Aiur.GitHub.{AgentMarker, TicketIntakeUpdate}
+  alias Aiur.GitHub.{AgentCache, AgentMarker, TicketIntakeUpdate}
 
   @target %{repository: "team/storage", number: 42}
   @proposal %{repository: "team/core", title: "Report another stalled upload", body: "Observed on the Linux runner.", labels: [], paths: []}
@@ -12,8 +12,21 @@ defmodule Aiur.GitHub.TicketIntakeUpdateTest do
   test "links the cross-repo comment and body section, and recovers a failed body write" do
     issue = %{"number" => 42, "html_url" => @issue_url, "body" => "Existing description"}
     state = start_supervised!({Agent, fn -> %{issue: issue, comments: [], fail_patch: true} end})
-    request = &request(state, &1)
-    opts = [token: "fixture-token", source_url: @source_url, request_fun: request]
+    dir = Aiur.TestSupport.tmp_root!("ticket-intake-edit-receipt")
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(dir) end)
+
+    request = fn
+      %{method: :patch, body: %{"body" => body}} = payload ->
+        now = DateTime.utc_now() |> DateTime.to_iso8601()
+        assert AgentCache.issue_edit_authored?(@target.repository, "42", body, now, state_dir: dir)
+        refute AgentCache.issue_edit_authored?(@target.repository, "42", body <> "\nOperator correction.", now, state_dir: dir)
+        request(state, payload)
+
+      payload ->
+        request(state, payload)
+    end
+
+    opts = [token: "fixture-token", source_url: @source_url, request_fun: request, state_dir: dir]
 
     assert {:error, :fixture_patch_failed} = TicketIntakeUpdate.update(@target, @proposal, opts)
     assert {:ok, %{number: 42, url: @issue_url, comment_url: @comment_url}} = TicketIntakeUpdate.update(@target, @proposal, opts)

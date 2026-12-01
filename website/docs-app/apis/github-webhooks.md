@@ -41,6 +41,10 @@ Existing comment reactivation and review routing still run. Transient wake failu
 
 In single-account mode, the GitHub guard records a short-lived receipt for an agent’s explicit `gh issue edit` body write. Aiur compares the receipt with the webhook’s ticket, body digest, and update timestamp before suppressing the echo. Subsequent edits remain eligible even if they retain a legacy authorship marker in the description.
 
+Ticket intake records the same receipt for its description update. The
+receiving worker gets the linked comment notice, and the description write
+does not trigger a second wake.
+
 ## One record for one resource
 
 The record is not only a set of marks. Aiur keeps the resource GitHub returned — the comment, the issue, the pull request — addressed by what it is: type, owner, repository, id.
