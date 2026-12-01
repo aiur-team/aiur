@@ -196,8 +196,12 @@ defmodule Aiur.Orchestrator.PauseResume.TrackerControl do
     case result do
       {:ok, [%Issue{id: issue_id} = issue | _]} when issue_id == cached.id ->
         state = put_in(state.last_polled_issues[issue.id], issue)
+        resumability_issue = %{issue | parked: false}
 
-        case QueuedDispatch.queued_issue_resumability(state, issue) do
+        case QueuedDispatch.queued_issue_resumability(state, resumability_issue) do
+          :ok when issue.parked ->
+            tracker_io(state, action, identifier, {:queued_unparked, issue}, :remove_label, [issue.identifier, park_label()])
+
           :ok ->
             refresh_queued_resume(state, action, identifier, issue)
 
@@ -210,6 +214,16 @@ defmodule Aiur.Orchestrator.PauseResume.TrackerControl do
         {:reply, {:error, tracker_refresh_error(other, :tracker_issue_not_found)}, state}
     end
   end
+
+  defp tracker_control_step(state, action, identifier, {:queued_unparked, issue}, :ok) do
+    original_issue = issue
+    issue = %{issue | parked: false, labels: List.delete(issue.labels, park_label())}
+    state = if state.last_polled_issues[issue.id] == original_issue, do: put_in(state.last_polled_issues[issue.id], issue), else: state
+    refresh_queued_resume(state, action, identifier, issue)
+  end
+
+  defp tracker_control_step(state, _action, _identifier, {:queued_unparked, _issue}, {:error, reason}),
+    do: {:reply, {:error, {:park_marker_clear_failed, reason}}, state}
 
   defp tracker_control_step(state, action, identifier, {:queued_cleared, issue}, :ok) do
     cleared = cleared_pause_issue(issue)
@@ -293,6 +307,8 @@ defmodule Aiur.Orchestrator.PauseResume.TrackerControl do
   defp tracker_refresh_error({:ok, []}, missing), do: missing
   defp tracker_refresh_error({:error, reason}, _missing), do: {:tracker_refresh_failed, reason}
   defp tracker_refresh_error(_result, _missing), do: {:tracker_refresh_failed, :invalid_tracker_issue}
+
+  defp park_label, do: "#{Config.settings!().tracker.github.label_prefix}:parked"
 
   defp attach_resume_receipt({:ok, :resumed} = reply, state, issue_identifier) do
     with %{issue: %{id: issue_id}} <- State.find_running_by_identifier(state.running, issue_identifier),

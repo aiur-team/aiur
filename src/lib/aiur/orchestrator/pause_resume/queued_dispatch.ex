@@ -74,7 +74,13 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedDispatch do
   end
 
   defp resume_refreshed_queued_issue(state, cached_issue, tracker_issue) do
-    case queued_issue_resumability(state, tracker_issue) do
+    # An explicit resume is also the operator's escape hatch from parking. Let
+    # the normal eligibility checks run with only that hold temporarily lifted;
+    # `clear_and_resume_queued_issue/2` then removes the marker and re-fetches
+    # tracker state before dispatch, so concurrent holds still win.
+    resumability_issue = %{tracker_issue | parked: false}
+
+    case queued_issue_resumability(state, resumability_issue) do
       :ok ->
         clear_and_resume_queued_issue(state, tracker_issue)
 

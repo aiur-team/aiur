@@ -86,7 +86,14 @@ defmodule Aiur.Orchestrator.Parking do
 
   @spec reconcile_deactivated(State.t(), map(), Issue.t(), function(), function()) :: State.t()
   def reconcile_deactivated(state, entry, issue, refresh, reactivate) do
-    if Issue.parked?(issue, entry), do: refresh.(state, issue, entry), else: reactivate.(state, entry, issue)
+    if Issue.parked?(issue) do
+      refresh.(state, issue, entry)
+    else
+      # The tracker label is the durable park marker. If an operator removes it
+      # directly, discard the cached fence and let the normal reactivation path
+      # handle the freshly observed state.
+      reactivate.(state, Map.delete(entry, :operator_parked), issue)
+    end
   end
 
   @spec clear_and_resume_queued_issue(State.t(), Issue.t(), function(), function()) :: term()
