@@ -55,6 +55,22 @@ defmodule Aiur.Workspace.Trash do
     end)
   end
 
+  @spec report(String.t() | nil) :: {:ok, map()} | {:error, term()}
+  def report(host) do
+    case run("report", "", host) do
+      {:ok, report} when is_map(report) -> {:ok, report}
+      other -> other
+    end
+  end
+
+  @spec retain_auxiliary(Path.t(), Path.t(), String.t() | nil) :: :ok | {:error, term()}
+  def retain_auxiliary(path, allowed_root, host) do
+    case run("retain_auxiliary", path, host, %{allowed_root: allowed_root}) do
+      {:ok, _entry} -> :ok
+      other -> other
+    end
+  end
+
   defp warn(ticket, %{"inventoryError" => true} = plan, host), do: post(ticket, plan, host)
   defp warn(_ticket, %{"outputs" => []}, _host), do: :ok
   defp warn(ticket, plan, host), do: post(ticket, plan, host)

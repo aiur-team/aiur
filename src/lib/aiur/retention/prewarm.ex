@@ -18,6 +18,9 @@ defmodule Aiur.Retention.Prewarm do
     end
   end
 
+  @spec root(keyword()) :: Path.t()
+  def root(opts), do: Path.expand(Keyword.get(opts, :prewarm_root, Paths.repo_state_root()))
+
   @spec safe_to_quarantine?(Path.t(), keyword()) :: boolean()
   def safe_to_quarantine?(path, opts) do
     root = Path.expand(Keyword.get(opts, :prewarm_root, Paths.repo_state_root()))
