@@ -117,9 +117,9 @@ defmodule Aiur.Commands.HostApi do
   @doc """
   Answers, supersedes or overrides one scoped Command as its authenticated user.
 
-  `payload` accepts `idempotency_key`, `expected_version`, one of `option_id` /
-  `custom_response` / `question_answers`, an optional `rationale`, optional
-  per-option `feedback`, and
+  `payload` accepts `idempotency_key`, `expected_version`, `option_id` and/or
+  `custom_response` (or structured `question_answers`), an optional `rationale`,
+  optional per-option `feedback`, and
   `replace: true` to replace an answer that already exists.
   """
   @spec answer(scope(), String.t(), map(), keyword()) :: {:ok, map()} | {:error, answer_error()}
