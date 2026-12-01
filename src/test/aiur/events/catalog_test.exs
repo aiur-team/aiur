@@ -28,6 +28,7 @@ defmodule Aiur.Events.CatalogTest do
     assert Catalog.lookup("ticket.42.future.new") == Catalog.default()
     assert %Entry{pattern: "ticket.*.progress", class: :live, export?: false} = Catalog.lookup("ticket.42.progress")
     assert %Entry{class: :live, export?: false} = Catalog.lookup("system.main.branch.push")
+    assert %Entry{pattern: "ticket.*.issue.body_edited", export?: false} = Catalog.lookup("ticket.42.issue.body_edited")
   end
 
   test "exported entries declare refs or attrs and only typed attrs" do

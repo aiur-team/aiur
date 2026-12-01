@@ -5,22 +5,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Epic do
   alias Aiur.Issue
 
   @spec issue?(Issue.t()) :: boolean()
-  def issue?(%Issue{build_order_role: :epic}), do: true
-  def issue?(%Issue{sub_issues: issues}) when is_list(issues) and issues != [], do: true
-
-  def issue?(%Issue{id: id, labels: labels}) when is_binary(id) and is_list(labels) do
-    epic_label = configured_epic_label()
-
-    has_epic_label =
-      Enum.any?(labels, fn label ->
-        normalized = String.downcase(String.trim(label))
-        normalized == "epic" or String.starts_with?(normalized, "epic:") or normalized == epic_label
-      end)
-
-    has_epic_label
-  end
-
-  def issue?(_issue), do: false
+  def issue?(issue), do: Issue.epic?(issue, configured_epic_label())
 
   defp configured_epic_label do
     case Config.settings() do

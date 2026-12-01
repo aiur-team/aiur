@@ -7,6 +7,8 @@ defmodule Aiur.AgentControlCLI do
 
   @spec status(keyword()) :: :ok
   def status(opts \\ []) do
+    StatusCLI.print_status_wake_hint(opts)
+
     # `--json` stdout is one JSON object: the per-project rows, without the secrets notice.
     if opts[:json] do
       status_projects_json()
