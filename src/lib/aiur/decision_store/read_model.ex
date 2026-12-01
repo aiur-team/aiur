@@ -205,7 +205,7 @@ defmodule Aiur.DecisionStore.ReadModel do
   def retained_page(store, request) do
     key = if store == DecisionStore, do: DecisionStore, else: GenServer.whereis(store)
 
-    case read_rows(key, fn -> source(key) end) do
+    case read_rows(key, fn -> retained_source(key) end) do
       {:ok, rows, health} ->
         current = Map.new(rows, fn {{_, _, id}, decision, _audit_key} -> {id, decision} end)
         index = RetainedIndex.from_snapshot(rows)
@@ -219,4 +219,13 @@ defmodule Aiur.DecisionStore.ReadModel do
   catch
     :exit, _reason -> {:error, :store_unavailable}
   end
+
+  # Only the default store has a snapshot identity that survives a process restart.
+  defp retained_source(DecisionStore), do: source(DecisionStore)
+
+  defp retained_source(pid) when is_pid(pid) do
+    if Process.alive?(pid), do: source(pid)
+  end
+
+  defp retained_source(_missing), do: nil
 end

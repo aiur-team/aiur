@@ -226,8 +226,8 @@ partial and include Commands recovered from verifiable journal records.
 Run `aiur commands repair` to move unverifiable records and their dependents
 byte for byte to `decisions.quarantine-<UTC>.ndjson`, then reload valid records.
 
-Commands stay readable during repair, and concurrent retries return `already_running`.
-If a live read fails, Aiur shows the last readable snapshot marked stale.
+Commands stay readable during repair, and concurrent retries return `already_running`. If a live read fails, Aiur shows the last readable snapshot marked stale.
+The Supervisor Decision API marks a stale list with `partial_reason: "retained_store_stale"` and returns `503 decision_service_unavailable` when no snapshot is readable.
 
 After repair, answer open Commands or retire closed-ticket Commands with
 [`aiur executor-moot`](/reference/cli-decisions). Quarantined requests remain in the quarantine file.
