@@ -3,7 +3,9 @@ defmodule Aiur.Orchestrator.OwnershipDispatchTest do
 
   alias Aiur.AgentPubSub
   alias Aiur.Capacity.LedgerStore
+  alias Aiur.Gateway.PlacementCache
   alias Aiur.Orchestrator.{Dispatcher, State}
+  alias Aiur.OrchestratorStatusSupport
 
   @g String.duplicate("a", 26)
   @other String.duplicate("b", 26)
@@ -86,6 +88,49 @@ defmodule Aiur.Orchestrator.OwnershipDispatchTest do
   end
 
   defp me(key \\ "a"), do: %{gateway_id: @g, gateway_label: "pc", daemon_key: key}
+
+  test "dispatch returns while a slow placement policy is still running" do
+    cache = :test_dispatch_placement_cache
+    test = self()
+    {_store, read, claim} = stub()
+
+    start_supervised!(
+      {PlacementCache,
+       name: cache,
+       facts_fun: fn -> %{capabilities: ["assets:games"], priorities: %{}, pins: MapSet.new()} end,
+       policy_fun: fn args ->
+         send(test, {:placement_started, self(), args})
+
+         receive do
+           :finish_placement -> {:ok, "local"}
+         end
+       end}
+    )
+
+    :sys.get_state(cache)
+    required = own_issue("41", labels: ["requires:assets:games"])
+    options = [ownership_enabled: false, placement_cache: cache]
+    dispatch = Task.async(fn -> run(required, me(), read, claim, options) end)
+
+    assert_receive {:placement_started, policy, ["check", "assets:games", "--", ",0,assets:games"]}, 1_000
+    on_exit(fn -> send(policy, :finish_placement) end)
+
+    assert {:ok, held} = Task.yield(dispatch, 1_000)
+    assert held.dispatch_declines["41"] == {:placement, :policy_pending}
+    refute MapSet.member?(held.claimed, "41")
+
+    assert MapSet.member?(run(own_issue("40"), me(), read, claim, options).claimed, "40")
+    assert run(required, me(), read, claim, options).dispatch_declines["41"] == {:placement, :policy_pending}
+    :sys.get_state(cache)
+    refute_received {:placement_started, _, _}
+    assert Process.alive?(policy)
+
+    send(policy, :finish_placement)
+    args = ["check", "assets:games", "--", ",0,assets:games"]
+    assert OrchestratorStatusSupport.eventually?(fn -> PlacementCache.decision(cache, args) == {:ok, "local"} end)
+    assert MapSet.member?(run(required, me(), read, claim, options).claimed, "41")
+    refute_received {:placement_started, _, _}
+  end
 
   test "two orchestrators racing one todo ticket start exactly one agent" do
     {store, read, claim} = stub()

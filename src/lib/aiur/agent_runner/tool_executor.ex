@@ -39,6 +39,7 @@ defmodule Aiur.AgentRunner.ToolExecutor do
                                                                                    map())
   def build(issue, workspace, worker_host, app_session \\ %{}, opts \\ []) do
     attempt_id = Keyword.get(opts, :attempt_id)
+    handoff_server = Orchestrator.server()
 
     coordination = %{
       enqueue:
@@ -60,7 +61,7 @@ defmodule Aiur.AgentRunner.ToolExecutor do
         Keyword.get(
           opts,
           :ticket_state_writer,
-          &TicketTransition.write_state(&1, &2, writer: :agent_tool)
+          &TicketTransition.write_state(&1, &2, writer: :agent_tool, identifier: issue.identifier, handoff_server: handoff_server)
         ),
       outcome_gate_labels: Map.get(issue, :labels, []) || [],
       outcome_gate_identifier: issue.identifier,

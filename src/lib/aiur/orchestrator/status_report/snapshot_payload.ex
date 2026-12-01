@@ -85,6 +85,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       # Build CLI rows on demand on the reader, not on every publish (#1837).
       agent_totals: state.agent_totals,
       capacity: capacity,
+      placement_slots: Slots.available_slots(state),
       paused_reservations: paused_reservations(state, now),
       stalled_lists: stalled_queue_lists(state, DateTime.to_unix(now, :millisecond)),
       capacity_hold: capacity_hold_payload(state, now_ms),

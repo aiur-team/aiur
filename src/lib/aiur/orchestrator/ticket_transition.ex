@@ -10,10 +10,10 @@ defmodule Aiur.Orchestrator.TicketTransition do
   """
 
   require Logger
+  alias Aiur.{Issue, Orchestrator, Tracker}
   alias Aiur.GitHub.{Config, Labels}
   alias Aiur.LandingWatch.{Journal, WorkerHandoff}
   alias Aiur.Orchestrator.{AgentTeardown, CiLifecycle, Effect, HumanReview, PauseResume, RetryEngine, State}
-  alias Aiur.Tracker
 
   @doc false
   @spec record_worker_review(String.t(), term(), Path.t() | nil, String.t() | nil, keyword()) :: :ok | {:error, term()}
@@ -47,10 +47,8 @@ defmodule Aiur.Orchestrator.TicketTransition do
     tracker = Keyword.get(opts, :tracker, Tracker)
 
     result =
-      if to_state == "done" and writer in [:agent_tool, :turn_loop] do
-        {:error, :worker_cannot_mark_ticket_done}
-      else
-        adapter_opts = Keyword.drop(opts, [:writer, :identifier, :tracker, :reason_modifiers, :label_prefix, :current_labels])
+      with :ok <- admit_state_write(issue_id, to_state, writer, opts) do
+        adapter_opts = Keyword.drop(opts, [:writer, :identifier, :tracker, :reason_modifiers, :label_prefix, :current_labels, :handoff_server])
         with_writer(writer, fn -> tracker.update_issue_state(issue_id, to_state, adapter_opts) end)
       end
 
@@ -65,6 +63,24 @@ defmodule Aiur.Orchestrator.TicketTransition do
 
     result
   end
+
+  defp admit_state_write(_issue_id, "done", writer, _opts) when writer in [:agent_tool, :turn_loop],
+    do: {:error, :worker_cannot_mark_ticket_done}
+
+  defp admit_state_write(issue_id, target, :agent_tool, opts) when target in ["human-review", "ci-wait"] do
+    server = Keyword.get_lazy(opts, :handoff_server, &Orchestrator.server/0)
+    issue = %Issue{id: issue_id, identifier: opts[:identifier] || issue_id}
+
+    if GenServer.call(server, {:handoff_blocked?, issue}) do
+      {:error, {:executor_message_pending, "An Executor message is waiting. Read and act on it before handing off this ticket."}}
+    else
+      :ok
+    end
+  catch
+    :exit, _reason -> {:error, {:handoff_fence_unavailable, "Aiur could not check for a waiting Executor message. Retry the handoff."}}
+  end
+
+  defp admit_state_write(_issue_id, _target, _writer, _opts), do: :ok
 
   @ci_reason_modifiers ~w(merge-queued ci-red)
 
