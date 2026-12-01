@@ -65,7 +65,7 @@ cmd_stop() {
 run_control_rpc() {
   case "$1" in
     *'Workflow.load_base'*) printf 'legacy\n{"windows":%s,"proof_timeout_seconds":1}\n' "$WINDOWS" ;;
-    *queued_dispatch_demand*)
+    *status_with_capacity*)
       case "$OPPORTUNITY" in
         idle) echo 'no dispatchable ticket' ;;
         saturated) echo 'no free agent slot' ;;

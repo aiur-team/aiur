@@ -85,16 +85,15 @@ keeper_reserve_window() {
 
 keeper_require_dispatch_opportunity() {
   local opportunity
-  # The predecessor may predate the keeper. Read its current dispatch policy
-  # and candidate snapshot without polling the tracker or claiming a ticket.
+  # The status RPC reports current capacity and demand from the last fresh
+  # candidate snapshot without polling the tracker or claiming a ticket.
   opportunity="$(run_control_rpc '
-    alias Aiur.Orchestrator.{DispatchPolicy, Slots}
-    state = :sys.get_state(Aiur.Project.whereis(Aiur.Orchestrator), 5_000)
-    result = cond do
-      Slots.available_slots(state) == 0 -> "no free agent slot"
-      not state.candidate_snapshot_fresh? -> "dispatch snapshot unavailable"
-      DispatchPolicy.queued_dispatch_demand?(Map.values(state.last_polled_issues), state) -> "ready"
-      true -> "no dispatchable ticket"
+    server = Aiur.Project.whereis(Aiur.Orchestrator)
+    result = case Aiur.Orchestrator.Client.status_with_capacity(server, 5_000) do
+      {_, %{available: 0}} -> "no free agent slot"
+      {_, %{available: slots, queued_demand?: true}} when slots > 0 -> "ready"
+      {_, %{queued_demand?: false}} -> "no dispatchable ticket"
+      _ -> "dispatch opportunity unavailable"
     end
     IO.puts(result)
     IO.puts("__AIUR_CONTROL_EXIT__:0")

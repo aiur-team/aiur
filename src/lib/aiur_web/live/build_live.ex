@@ -38,7 +38,6 @@ defmodule AiurWeb.BuildLive do
         build_state: :loading,
         build_snapshot: nil,
         daemon_hint: nil,
-        running_build: Runtime.running_build_line(),
         dispatch_capacity: nil,
         route: @route,
         tracker_kind: Runtime.tracker_kind(),
@@ -301,7 +300,6 @@ defmodule AiurWeb.BuildLive do
         <div class="bd-status" id="bd-status"></div>
         </div>
       </div>
-      <p id="running-build">{@running_build}</p>
     </DashboardShell.dashboard_shell>
     <div id="usage-watch" phx-hook="UsageWatch" hidden></div>
     <div class="tk-backdrop" id="tk-backdrop" phx-update="ignore">

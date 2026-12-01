@@ -20,13 +20,6 @@
 @import url("home/19-modal-doc.css");
 @import url("home/20-touch.css");
 
-#running-build {
-  color: var(--muted);
-  font-size: .75rem;
-  margin: .75rem 0 0;
-  overflow-wrap: anywhere;
-}
-
 /* MP-E8-C10-T04: states the design lacks */
 .ax-seg.none { background: none; border: 1px dashed var(--line-strong); box-sizing: border-box; }
 .ax-r2.stale .ax-lns, .ax-ln.stale { opacity: .55; }
