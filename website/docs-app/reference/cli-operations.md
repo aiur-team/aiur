@@ -7,8 +7,8 @@ pageClass: cli-reference
 
 | Command | Behavior | Example |
 | --- | --- | --- |
-| `aiur retention report` | Shows reclaimable bytes by rule for closed workspaces, inactive session logs, and stale warm bases. Tracker failures fail closed. | `aiur retention report` |
-| `aiur retention apply` | Quarantines eligible paths and purges only retention-owned entries older than `retention.trash_days`. | `aiur retention apply` |
+| `aiur retention report` | Shows reclaimable bytes by rule from shared workspace trash, inactive session logs, stale warm bases, and the project hook. | `aiur retention report` |
+| `aiur retention apply` | When retention is enabled with `mode: apply`, moves eligible logs and stale warm bases into shared workspace trash. | `aiur retention apply` |
 
 Scheduled runs need `retention.enabled: true`; the default mode is `dry_run`.
 

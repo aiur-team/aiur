@@ -3,71 +3,45 @@ defmodule Aiur.RetentionTest do
 
   alias Aiur.Config.Schema
 
-  test "purge removes expired retention entries but preserves unrelated trash" do
-    root = Path.join(System.tmp_dir!(), "aiur-retention-purge-#{System.unique_integer([:positive])}")
-    now = DateTime.add(DateTime.utc_now(), 100 * 86_400, :second)
-    timestamp = DateTime.to_unix(DateTime.add(now, -15 * 86_400, :second), :millisecond)
-    owned = Path.join(root, "aiur-retention-item-#{timestamp}-closed_workspace-42-deadbeef00")
-    unrelated = Path.join(root, "user-trash")
-    File.mkdir_p!(owned)
-    File.write!(Path.join(owned, "data"), "old")
-    File.mkdir_p!(unrelated)
-    File.write!(Path.join(unrelated, "data"), "keep")
-    on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
-
-    assert {:ok, [^owned]} = Aiur.Retention.purge_expired(root, 14, now)
-    refute File.exists?(owned)
-    assert File.exists?(unrelated)
-  end
-
-  test "purge preserves entries whose quarantine timestamp is malformed" do
-    root = Path.join(System.tmp_dir!(), "aiur-retention-malformed-#{System.unique_integer([:positive])}")
-    malformed = Path.join(root, "aiur-retention-item-old-closed_workspace-42")
-    File.mkdir_p!(malformed)
-    File.write!(Path.join(malformed, "data"), "keep")
-    on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
-
-    assert {:ok, []} = Aiur.Retention.purge_expired(root, 14, DateTime.add(DateTime.utc_now(), 100 * 86_400, :second))
-    assert File.exists?(Path.join(malformed, "data"))
-  end
-
-  test "apply gives newly quarantined old data a full hold period" do
-    root = Path.join(System.tmp_dir!(), "aiur-retention-apply-#{System.unique_integer([:positive])}")
-    prewarm_root = Path.join(root, "prewarm")
-    workspace_root = Path.join(root, "workspaces")
+  test "apply remains read-only unless retention is explicitly enabled and in apply mode" do
+    root = Aiur.TestSupport.tmp_root!("retention-opt-in")
     logs_root = Path.join(root, "logs")
-    quarantine = Path.join(root, "trash")
-    source = Path.join([prewarm_root, "owner", "repo", "latest"])
-    File.mkdir_p!(source)
-    old_file = Path.join(source, "base")
-    File.write!(old_file, "old base")
-    File.touch!(old_file, {{2020, 1, 1}, {0, 0, 0}})
-    File.touch!(source, {{2020, 1, 1}, {0, 0, 0}})
-    now = ~U[2026-12-01 12:00:00Z]
+    candidate = Path.join(logs_root, "old-session")
+    File.mkdir_p!(candidate)
+    File.write!(Path.join(candidate, "session.log"), "old session")
+    now = DateTime.add(DateTime.utc_now(), 100 * 86_400, :second)
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
 
-    assert {:ok, settings} =
-             Schema.parse(%{
-               tracker: %{kind: "memory"},
-               workspace: %{root: workspace_root},
-               retention: %{prewarm_days: 30, quarantine_dir: quarantine, trash_days: 14}
-             })
+    for retention <- [%{mode: "apply", log_days: 30}, %{enabled: true, mode: "dry_run", log_days: 30}] do
+      assert {:ok, settings} =
+               Schema.parse(%{
+                 tracker: %{kind: "memory"},
+                 workspace: %{root: Path.join(root, "workspaces")},
+                 retention: retention
+               })
 
-    assert {:ok, report} =
-             Aiur.Retention.apply(
-               settings: settings,
-               now: now,
-               workspace_root: workspace_root,
-               logs_root: logs_root,
-               current_log_dir: Path.join(logs_root, "current"),
-               prewarm_root: prewarm_root,
-               fetch_issues_fun: fn _ids -> {:ok, []} end
-             )
+      assert {:ok, report} =
+               Aiur.Retention.apply(
+                 settings: settings,
+                 now: now,
+                 logs_root: logs_root,
+                 current_log_dir: "/elsewhere",
+                 report_fun: fn -> {:ok, %{reclaimable_bytes: 0, rules: %{}, candidates: []}} end,
+                 retain_auxiliary_fun: fn _path, _allowed_root, _host ->
+                   send(self(), :retained_without_opt_in)
+                   :ok
+                 end,
+                 sweep_trash_fun: fn _host ->
+                   send(self(), :swept_without_opt_in)
+                   :ok
+                 end
+               )
 
-    assert [%{source: ^source, target: target}] = report.quarantined
-    assert report.permanently_removed == []
-    assert File.exists?(Path.join(target, "base"))
-    refute File.exists?(source)
+      assert [%{path: ^candidate, rule: :session_logs}] = report.candidates
+      assert File.exists?(Path.join(candidate, "session.log"))
+      refute_received :retained_without_opt_in
+      refute_received :swept_without_opt_in
+    end
   end
 
   test "apply moves safe auxiliary candidates into shared trash and sweeps through the shared handler" do

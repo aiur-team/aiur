@@ -33,6 +33,7 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
   alias Aiur.{Commands, Config, Issue, SessionHandle, TestTicketScope, Tracker, Workspace}
   alias Aiur.Listener.ModeStore
   alias Aiur.Orchestrator.{ClosedTicketTranscriptArchive, DispatchPolicy, DockerCleanup, Lifecycle, RetryEngine, State, TrackerHealth, TrackerTasks}
+  alias Aiur.Retention.Policy
   alias Aiur.Workspace.{Layout, Ownership, WipPreservation}
 
   @type terminal_cleanup :: {ticket :: String.t(), workspace_identifier :: String.t(), worker_host :: String.t() | nil}
@@ -77,7 +78,7 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
     run = fn ->
       resolve_closed_ticket_attentions(cleanups, opts)
       moot_closed_ticket_decisions(cleanups, opts)
-      Enum.each(cleanups, &run_terminal_workspace_cleanup_entry(&1, notify))
+      Enum.each(cleanups, &run_terminal_workspace_cleanup_entry(&1, notify, opts))
     end
 
     case Process.whereis(Aiur.TaskSupervisor) && Task.Supervisor.start_child(Aiur.TaskSupervisor, run) do
@@ -157,19 +158,19 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
     Logger.warning("Closed-ticket decision retirement failed after retries: #{inspect(reason)}")
   end
 
-  defp run_terminal_workspace_cleanup_entry({{ticket, workspace_identifier, _worker_host}, _known_generation} = entry, notify) do
+  defp run_terminal_workspace_cleanup_entry({{ticket, workspace_identifier, _worker_host}, _known_generation} = entry, notify, opts) do
     # One cleanup of a workspace at a time, even when a teardown and a sweep
     # ask for the same one.
     result =
       contain(ticket, workspace_identifier, fn ->
-        :global.trans({{__MODULE__, workspace_identifier}, self()}, fn -> clean_up_terminal_workspace(entry) end)
+        :global.trans({{__MODULE__, workspace_identifier}, self()}, fn -> clean_up_terminal_workspace(entry, opts) end)
       end)
 
     send(notify, {:workspace_cleanup_finished, workspace_identifier, result})
   end
 
-  defp clean_up_terminal_workspace({{ticket, workspace_identifier, worker_host}, known_generation}) do
-    guard = fn -> new_run_lease_guard(ticket, known_generation) end
+  defp clean_up_terminal_workspace({{ticket, workspace_identifier, worker_host}, known_generation}, cleanup_opts) do
+    guard = fn -> new_run_lease_guard(ticket, known_generation, cleanup_opts) end
     opts = [ticket: ticket, terminal?: true, destroy_guard: guard]
 
     case guard.() do
@@ -246,7 +247,37 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
     case Keyword.get(opts, :ownership_result, Ownership.current(ticket)) do
       :none -> no_open_pull_request(ticket, opts)
       {:ok, %{generation: ^known_generation}} -> no_open_pull_request(ticket, opts)
-      {:ok, _new_lease} -> {:skipped, :live_lease}
+      {:ok, _new_lease} -> Policy.cleanup_gate(true, "unknown", false, :unknown)
+    end
+  end
+
+  defp no_open_pull_request(ticket, opts) do
+    fetch = Keyword.get(opts, :open_pr_fetcher, &Aiur.CodeHost.fetch_open_pull_requests_for_branch/1)
+    available? = Keyword.get(opts, :code_host_available?, Aiur.CodeHost.available?())
+    tracker_kind = Keyword.get(opts, :tracker_kind, Config.settings!().tracker.kind)
+
+    {pr_state, pr_error} =
+      case {tracker_kind, available?} do
+        {"github", true} ->
+          case fetch.(ticket) do
+            {:ok, []} -> {:none, nil}
+            {:ok, _pull_requests} -> {:open, nil}
+            {:error, reason} -> {:unknown, reason}
+          end
+
+        {"memory", _} ->
+          {:none, nil}
+
+        _ ->
+          {:unknown, nil}
+      end
+
+    case Policy.cleanup_gate(false, tracker_kind, available?, pr_state) do
+      {:skipped, :pull_request_state_unavailable} when not is_nil(pr_error) ->
+        {:skipped, {:pull_request_state_unavailable, pr_error}}
+
+      result ->
+        result
     end
   end
 
