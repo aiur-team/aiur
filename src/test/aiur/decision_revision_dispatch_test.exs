@@ -104,6 +104,8 @@ defmodule Aiur.DecisionRevisionDispatchTest do
       assert payload.correlation.prior_action_id == revision.prior_action_id
       assert payload.correlation.revision_sequence == 1
       assert payload.correlation.attempt_id == "revision-attempt-1"
+      assert payload.body =~ "Replacement option `hold`: Hold"
+      assert payload.body =~ "Replacement response: Hold the rollout"
       assert payload.body =~ "Inspect the current workspace and target state"
       assert payload.body =~ "earlier instructions may already have taken effect"
       refute payload.body =~ ~r/rolled back|reverted|undone/i
@@ -193,7 +195,7 @@ defmodule Aiur.DecisionRevisionDispatchTest do
   defp revised_decision do
     {:ok, decision} =
       DecisionValidation.normalize(
-        %{"question" => "Deploy now?", "blocking" => true},
+        %{"question" => "Deploy now?", "blocking" => true, "options" => [%{"id" => "hold", "label" => "Hold"}]},
         ticket: @decision.ticket,
         source: %{agent_id: "agent-1", session_id: "session-1", event_id: "request-1"}
       )
@@ -219,6 +221,7 @@ defmodule Aiur.DecisionRevisionDispatchTest do
       "expected_version" => decision.version,
       "expected_action_id" => original.action_id,
       "expected_revision_sequence" => 0,
+      "option_id" => "hold",
       "custom_response" => "Hold the rollout",
       "rationale" => "New evidence"
     }
@@ -227,6 +230,7 @@ defmodule Aiur.DecisionRevisionDispatchTest do
       DecisionAnswer.normalize(answer_payload,
         decision_id: decision.decision_id,
         decision_version: decision.version,
+        options: decision.options,
         actor: actor,
         now: now
       )

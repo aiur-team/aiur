@@ -1,13 +1,13 @@
 # Operating Notes
 
-Context for engineers and coding agents working in this repository. Setup
-lives in [`src/README.md`](src/README.md); this file captures the
-operational practices that aren't in the main README.
+Setup lives in [`src/README.md`](src/README.md).
 
 Engineering norms live in [`CONTRIBUTING.md`](CONTRIBUTING.md). New features use
 Rust or TypeScript. See the [language cutoff](CONTRIBUTING.md#language-cutoff).
 
 ## Orientation
+
+Operating aiur? Load the `aiur-run` skill first. (Ticket workers load `aiur-agent`.)
 
 Aiur's intended operating modes are documented in
 [`src/README.md § Who operates a run`](src/README.md#who-operates-a-run). The

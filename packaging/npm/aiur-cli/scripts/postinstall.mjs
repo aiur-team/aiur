@@ -16,6 +16,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { provisionExecutorReminder } from "./postinstall-executor.mjs";
 
 // ---------------------------------------------------------------------------
 // Supported-platform guard
@@ -229,4 +230,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (guardCode !== 0) process.exit(guardCode);
   provisionTmux();
   provisionOpencode();
+  provisionExecutorReminder();
 }

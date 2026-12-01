@@ -37,12 +37,26 @@ parse_issue_targets() {
 
   [ "${#parsed_targets[@]}" -gt 0 ]
 }
+# Identify the caller for read-only wake hints. An unnamed remote caller or
+# ticket worker cannot be attributed to the daemon's local default principal.
+executor_report_rpc() {
+  local function="$1" opts="${2:-}" caller="${AIUR_EXECUTOR_ID:-}"
+  local AIUR_EXECUTOR_REPORT_FALLBACK=""
+  if [ -n "${AIUR_AGENT_WORKSPACE+x}" ] && [ -z "${AIUR_REMOTE_INSTANCE:-}" ]; then
+    opts="${opts:+$opts, }as: \"\""
+  elif [ -n "$caller" ] && [ -z "${AIUR_AGENT_WORKSPACE+x}" ]; then
+    AIUR_EXECUTOR_REPORT_FALLBACK="$function($opts)"
+    opts="${opts:+$opts, }as: Base.decode64!(\"$(encode_control_value "$caller")\")"
+  fi
+  run_control_rpc "$function($opts)"
+}
+
 cmd_status() {
   if [ -z "${AIUR_REMOTE_INSTANCE:-}" ]; then
     [ ! -f "$engine_dir/aiur-mise-doctor" ] || bash "$engine_dir/aiur-mise-doctor" --check || true
   fi
   if [ "$#" -eq 0 ]; then
-    run_control_rpc "Aiur.AgentControlCLI.status()"
+    executor_report_rpc "Aiur.AgentControlCLI.status"
   else
     local handoff=0 json=false arg
     for arg in "$@"; do
@@ -53,7 +67,7 @@ cmd_status() {
       esac
     done
     if [ "$handoff" -eq 0 ]; then
-      run_control_rpc "Aiur.AgentControlCLI.status(json: true)"
+      executor_report_rpc "Aiur.AgentControlCLI.status" "json: true"
       return
     fi
     if [ "$json" = true ]; then
@@ -268,12 +282,12 @@ cmd_message() {
 # live node (the headless equivalent of the dashboard / aiur-status skill).
 cmd_agents() {
   if [ "$#" -eq 1 ] && [ "$1" = --json ]; then
-    run_control_rpc "Aiur.Handoff.CLI.agents()"
+    executor_report_rpc "Aiur.Handoff.CLI.agents"
   elif [ "$#" -eq 1 ] && [ "$1" = --all ]; then
-    run_control_rpc "Aiur.AgentControlCLI.agents(all: true)"
+    executor_report_rpc "Aiur.AgentControlCLI.agents" "all: true"
   else
     [ "$#" -eq 0 ] || die "agents accepts only --all or --json"
-    run_control_rpc "Aiur.AgentControlCLI.agents()"
+    executor_report_rpc "Aiur.AgentControlCLI.agents"
   fi
 }
 

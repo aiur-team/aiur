@@ -120,7 +120,7 @@ defmodule Aiur.GitHubCostCLI do
         state: Map.get(snapshot, :state, :unknown)
       },
       data: %{
-        callers: Enum.map(callers, &present_caller(&1, callers)),
+        callers: Access.with_caller_shares(callers),
         fleet: fleet,
         windows: Map.new(windows, fn {resource, window} -> {resource, present_window(window)} end),
         reconciliation: snapshot |> Map.get(:reconciliation, %{}) |> for_budget(budget),
@@ -234,18 +234,6 @@ defmodule Aiur.GitHubCostCLI do
     |> Enum.filter(&(&1.resource == budget))
     |> Enum.sort_by(&{-&1.points, -&1.calls, &1.caller})
   end
-
-  # Share is of the *attributed* total for that budget, and is labelled as such
-  # wherever it is rendered. Sharing out of the window's real spend would read
-  # as coverage, which is a different and much stronger claim.
-  defp present_caller(caller, all) do
-    total = all |> Enum.filter(&(&1.resource == caller.resource)) |> Enum.reduce(0, &(&1.points + &2))
-
-    Map.put(caller, :share_of_attributed, share(caller.points, total))
-  end
-
-  defp share(_points, total) when total <= 0, do: nil
-  defp share(points, total), do: Float.round(points / total, 4)
 
   defp present_window(window) when is_map(window), do: Map.take(window, [:limit, :remaining, :used, :reset_at])
   defp present_window(window), do: window

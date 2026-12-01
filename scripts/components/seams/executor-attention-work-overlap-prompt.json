@@ -1,0 +1,11 @@
+{
+  "from": "executor-attention",
+  "to_module": "Aiur.AgentRunner.OverlapPrompt",
+  "kind": "reference",
+  "only_paths": [
+    "src/lib/aiur/overlap_reviewer/coordination.ex",
+    "src/lib/aiur/overlap_reviewer/live.ex",
+    "src/lib/aiur/overlap_reviewer/live_index.ex"
+  ],
+  "reason": "Publish index rows and checkpoint notices through the runner's passive overlap reader."
+}

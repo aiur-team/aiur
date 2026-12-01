@@ -33,11 +33,14 @@ defmodule Aiur.Orchestrator.Dispatcher.AnsweredDecisions do
       []
   end
 
-  defp answer_text(%{options: options}, %{selected_option_id: option_id}) when is_binary(option_id) do
-    case Enum.find(options, &(&1.id == option_id)) do
-      %{label: label} -> "#{option_id}: #{label}"
-      _ -> option_id
-    end
+  defp answer_text(%{options: options}, %{selected_option_id: option_id, custom_response: custom}) when is_binary(option_id) do
+    option =
+      case Enum.find(options, &(&1.id == option_id)) do
+        %{label: label} -> "#{option_id}: #{label}"
+        _ -> option_id
+      end
+
+    option <> if(custom, do: "\nCustom response: #{custom}", else: "")
   end
 
   defp answer_text(_decision, %{custom_response: response}), do: response

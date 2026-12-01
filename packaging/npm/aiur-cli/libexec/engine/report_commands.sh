@@ -196,7 +196,7 @@ cmd_alerts() {
     esac
     args="${args}\"$arg\", "
   done
-  run_control_rpc "Aiur.AgentControlCLI.alerts(argv: [${args%, }])"
+  executor_report_rpc "Aiur.AgentControlCLI.alerts" "argv: [${args%, }]"
 }
 
 cmd_executor_sweep() {
@@ -243,15 +243,13 @@ cmd_watch() {
     shift
   done
 
-  local expression="Aiur.AgentControlCLI.watch(mode: :${mode})"
-
   if [ -n "$interval" ]; then
     while true; do
-      run_control_rpc "$expression" || true
+      executor_report_rpc "Aiur.AgentControlCLI.watch" "mode: :${mode}" || true
       sleep "$interval"
     done
   else
-    run_control_rpc "$expression"
+    executor_report_rpc "Aiur.AgentControlCLI.watch" "mode: :${mode}"
   fi
 }
 

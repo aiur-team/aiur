@@ -85,7 +85,6 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
       now,
       opts,
       %{
-        closed_without_state_label: &closed_without_state_label?/1,
         merged_ticket_target: &merged_ticket_target/2,
         failed: &emit_failed_alert/5,
         reconciled: &emit_reconciled_alert/5,
@@ -414,13 +413,16 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
     end
   end
 
-  defp maybe_back_off_hold(state, key, {:operator_hold, _label}, opts) do
+  defp maybe_back_off_hold(state, key, reason, opts) do
     now = Keyword.get(opts, :now_fun, &DateTime.utc_now/0).()
-    retries = Map.reject(state.merged_ticket_hold_retries, fn {_key, at} -> DateTime.compare(at, now) != :gt end)
-    %{state | merged_ticket_hold_retries: Map.put(retries, key, DateTime.add(now, @hold_retry_seconds, :second))}
-  end
 
-  defp maybe_back_off_hold(state, _key, _reason, _opts), do: state
+    if retry_at = __MODULE__.ClosedRepair.retry_at(reason, now, @hold_retry_seconds) do
+      retries = Map.reject(state.merged_ticket_hold_retries, fn {_key, at} -> DateTime.compare(at, now) != :gt end)
+      %{state | merged_ticket_hold_retries: Map.put(retries, key, retry_at)}
+    else
+      state
+    end
+  end
 
   # Raise an attention once per distinct failure while reconciliation retries.
   defp emit_failed_alert(state, issue, merge, reason, opts) do
