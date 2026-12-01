@@ -14,6 +14,16 @@ handles repeatable coordination, with human review and approvals governed by pol
 
 Even when a human drives, a second agent is recommended for log analysis, snag detection, blockers, and background issues.
 
+Before operating a run, a designated agent loads the
+[`aiur-run` skill](/skills#executor-skills). The repository's Claude
+`SessionStart` hook gives non-workers a one-line reminder. `AGENTS.md` carries
+the same reminder for Codex.
+
+`aiur init` adds both to the current repository. The npm installer ships the
+same reminder and adds both files during
+a local install when the Git project's manifest already declares `aiur-cli`.
+Install the skill through the harness's own skill mechanism.
+
 ## Executor surfaces
 
 | Surface | Purpose |
@@ -44,6 +54,15 @@ Acknowledgement means “seen”, not “answered” or “resolved”.
 Every wake record carries `gateway_id` and `gateway_label`, naming the gateway
 whose daemon observed the event, so `executor-wait --json` shows
 which machine a wake came from. Both are `null` when that identity is unavailable.
+
+Aiur raises `system.executor.wakes_stalled` once when a renewing owner goes
+more than five minutes without acknowledging a wake while at least ten are
+pending. The alert appears in `aiur status`, `aiur agents`, and the dashboard
+Executor footer. It clears after the owner acknowledges a wake or its lease ends.
+
+If slots are free and no work is ready, `system.dispatch.unlabelled_supply`
+names open GitHub tickets missing dispatch labels, excluding epics and Build
+Order roots.
 
 To keep two Executors from answering the same Command, run
 `aiur executor-claim-decision <decision-id> --as <executor>`. Other Executors'

@@ -237,6 +237,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
           Aiur.Executor.HarnessState,
           Aiur.ControlCLI.PendingCommands,
           Aiur.Orchestrator.UnresponsiveWatchdog,
+          Aiur.Executor.WakeHealth,
           Aiur.WorkflowEngine
         ]
 
