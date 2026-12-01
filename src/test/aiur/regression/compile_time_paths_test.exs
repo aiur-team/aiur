@@ -82,6 +82,10 @@ defmodule Aiur.Regression.CompileTimePathsTest do
       "@external_resource Path.relative_to(@compound_engineering_license_file, File.cwd!(), force: true)",
       "for path <- bundled_paths, do: @external_resource(Path.relative_to(path, File.cwd!(), force: true))"
     ],
+    "aiur/init/executor_reminder.ex" => [
+      "@fragment_path Path.expand(\"../../../../packaging/npm/aiur-cli/share/executor-reminder.json\", __DIR__)",
+      "@external_resource Path.relative_to(@fragment_path, File.cwd!(), force: true)"
+    ],
     "aiur/init/templates.ex" => [
       "@prompt_example_path Path.expand(\"../../../../.aiur/examples/prompt.md.example\", __DIR__)",
       "@external_resource Path.relative_to(@prompt_example_path, File.cwd!(), force: true)",
@@ -100,6 +104,11 @@ defmodule Aiur.Regression.CompileTimePathsTest do
     "aiur/voice_converse/host/roles.ex" => [
       "@glossary_path Path.expand(\"../../../../../.claude/skills/aiur-agent/dictated-input.md\", __DIR__)",
       "@external_resource @glossary_path"
+    ],
+    # The TypeScript-generated policy is embedded as a map. Runtime delivery never reads the path.
+    "aiur/orchestrator/ticket_input.ex" => [
+      ~S|@policy_path Path.expand("../../../priv/ticket_input_policy.json", __DIR__)|,
+      "@external_resource Path.relative_to(@policy_path, File.cwd!(), force: true)"
     ],
     "aiur/prompt_builder.ex" => [
       "@shared_prompt_path Path.expand(\"../../prompts/shared-agent-instructions.md\", __DIR__)",

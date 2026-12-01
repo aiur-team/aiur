@@ -116,6 +116,14 @@ defmodule Aiur.GitHub.Tracker do
     end
   end
 
+  @spec unlabelled_open_issues(pos_integer()) :: Aiur.Tracker.unlabelled_open_issues_result()
+  def unlabelled_open_issues(max_age_ms) do
+    case Access.parse_repo() do
+      {:ok, {owner, repo}} -> OpenIssueSnapshot.fetch_unlabelled(owner, repo, max_age_ms, Config.label_prefix())
+      {:error, _reason} -> :none
+    end
+  end
+
   @impl Aiur.Tracker.IssueTracker
   @spec refresh_open_issue_labels(keyword()) :: :ok | {:error, term()}
   # The queue keeps its own page cache so it and the dispatch poll cannot clobber each other's validators.

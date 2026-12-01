@@ -117,7 +117,7 @@ defmodule Aiur.DecisionDispatch do
     "Command rejected by the operator. Reason: #{reason}"
   end
 
-  defp response_text(decision, %DecisionAnswer{selected_option_id: option_id})
+  defp response_text(decision, %DecisionAnswer{selected_option_id: option_id, custom_response: custom})
        when is_binary(option_id) do
     label =
       decision.options
@@ -127,7 +127,7 @@ defmodule Aiur.DecisionDispatch do
         option -> option.label
       end
 
-    "Selected option `#{option_id}`: #{label}"
+    "Selected option `#{option_id}`: #{label}" <> if(custom, do: "\n\nCustom response: #{custom}", else: "")
   end
 
   defp response_text(_decision, %DecisionAnswer{custom_response: response}) do

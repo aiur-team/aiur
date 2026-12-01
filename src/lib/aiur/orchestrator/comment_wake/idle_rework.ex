@@ -64,7 +64,7 @@ defmodule Aiur.Orchestrator.CommentWake.IdleRework do
             "issue_identifier=#{issue_number} reason=#{inspect(reason)}"
         )
 
-        ReworkRetries.schedule_comment_rework_retry(state, issue_number, source, event, attempt, reason)
+        CommentWake.retry_comment_wake(state, issue_number, source, event, attempt, reason)
 
       :active ->
         ReworkTransition.with_comment_transition(state, issue_number, issue_number, source, event, nil, attempt, fn arg1 ->
@@ -235,7 +235,9 @@ defmodule Aiur.Orchestrator.CommentWake.IdleRework do
         # nothing else brings that agent back. See
         # `Reactivation.transition_and_revalidate_comment_reactivation/5`.
 
-        ReworkRetries.cancel_comment_rework_retry(state, issue_number, source)
+        state
+        |> ReworkRetries.cancel_comment_rework_retry(issue_number, source)
+        |> CommentWake.maybe_resume_parked_ticket_input(issue_number, event, reason)
 
       {{:error, reason}, state} ->
         emit_comment_rework_refusal(
@@ -248,7 +250,7 @@ defmodule Aiur.Orchestrator.CommentWake.IdleRework do
 
         Logger.warning("#{source} rework transition skipped; state update failed: issue_identifier=#{issue_number} reason=#{inspect(reason)}")
 
-        ReworkRetries.schedule_comment_rework_retry(state, issue_number, source, event, attempt, reason)
+        CommentWake.retry_comment_wake(state, issue_number, source, event, attempt, reason)
     end
   end
 end
