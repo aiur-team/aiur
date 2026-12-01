@@ -1,8 +1,8 @@
 defmodule Aiur.Orchestrator.ParkedResumeTest do
   use Aiur.TestSupport
 
-  alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.PauseResume.TrackerControl
+  alias Aiur.Orchestrator.State
 
   test "queued resume removes the park marker before its final tracker refresh" do
     issue = %Issue{
