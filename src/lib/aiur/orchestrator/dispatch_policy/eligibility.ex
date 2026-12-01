@@ -39,13 +39,21 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
     cond do
       foreign_label = foreign_active_state_label(issue, active_states, terminal_states) -> {:skip, {:foreign_owner, foreign_label}}
       not issue_routable_to_worker?(issue) -> {:skip, :not_routable}
-      not issue_dispatch_authorized?(issue) -> {:skip, :unauthorized}
+      decline = authorization_decline(issue, normalize_issue_state(issue.state)) -> {:skip, decline}
       not issue_not_paused?(issue) -> {:skip, :paused}
       not issue_not_parked?(issue) -> {:skip, :parked}
       not issue_not_executor_owned?(issue) -> {:skip, :executor_owned}
       DesignGate.held?(issue) -> {:skip, :design_required}
       true -> SpendCap.decision(issue)
     end
+  end
+
+  defp authorization_decline(_issue, state) when state in ~w(ci-wait human-review error), do: {:waiting_state, state}
+  defp authorization_decline(%Issue{dispatch_authorization: :denied}, _state), do: :unauthorized
+
+  defp authorization_decline(%Issue{} = issue, _state) do
+    if issue_dispatch_authorization_deferred?(issue) or not issue_dispatch_authorized?(issue),
+      do: {:authorization_deferred, issue.dispatch_authorization_reason || :provenance_unchecked}
   end
 
   defp valid_issue_shape?(%Issue{id: id, identifier: identifier, title: title, state: state}) do

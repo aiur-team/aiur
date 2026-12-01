@@ -10,6 +10,16 @@
 | The daemon identity | A daemon label event authorizes dispatch only when it matches a successful `aiur --todo` queue write recorded in daemon-private local state. The daemon login alone does not authorize dispatch; an unrecorded daemon event is treated like any other non-allowlisted label event. |
 
 
+Dispatch alerts and idle rows in `aiur status` and `aiur agents` show the
+authorization source, actor, label event ID, and reason when available.
+
+`authorization_deferred` names a provenance check that could not complete, such as
+a budget hold or timeline request failure. Human-review, CI-wait, and error tickets
+carry a lifecycle wait.
+
+`provenance_unchecked` means the issue reached dispatch before a provenance
+check ran. Aiur logs these dispatch reasons when they change.
+
 A daemon-filed `experiment-analysis` ticket can dispatch after normal label authorization fails only when its body marker matches an **open local analysis request**, including a constant-time nonce check. The request must name that exact issue number and URL and record its daemon author login.
 
 The creator must also match the current daemon identity. Every actor adding or removing an `agent:*` label must be the daemon or configured agent bot; third-party or missing actors deny this fallback. Missing, unreadable, closed, or unattached local requests confer no trust.

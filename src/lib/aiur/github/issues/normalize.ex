@@ -52,6 +52,7 @@ defmodule Aiur.GitHub.Issues.Normalize do
       # cannot terminate its agent (#2409).
       dispatch_authorized?: false,
       dispatch_authorization: :deferred,
+      dispatch_authorization_reason: :provenance_unchecked,
       paused: paused_label?(label_names, prefix),
       parked: parked_label?(label_names, prefix),
       executor_owner: IssueExecutorOwner.from_labels(label_names, prefix),
