@@ -3,6 +3,7 @@ defmodule AiurWeb.TicketDetailApiController do
   use Phoenix.Controller, formats: [:json]
 
   alias Aiur.{AgentLog, BuildOrder, Commands, GitHub.Issues.RawIssue, RecentMergeStore, TrackerIdentity, Workspace}
+  alias Aiur.TicketDetail.PRProjection
   alias AiurWeb.CommandMediaResponse
 
   @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
@@ -83,7 +84,7 @@ defmodule AiurWeb.TicketDetailApiController do
         "source" => summary_sources(snapshot, history.status_label, commands, merges),
         "as_of" => iso(history.observed_at)
       },
-      "pr" => primary_pr(snapshot, merges),
+      "pr" => PRProjection.primary(snapshot, merges),
       "rounds" => rounds(snapshot, merges),
       "media" => Aiur.TicketDetailMedia.list(snapshot.identity.identifier, secret) ++ Aiur.TicketDetailMedia.merge_media(snapshot.identity.identifier, merges, secret),
       "timeline" => page.entries,
@@ -223,23 +224,6 @@ defmodule AiurWeb.TicketDetailApiController do
 
   defp phase(_entries), do: nil
 
-  defp primary_pr(_snapshot, [merge | _]) do
-    %{
-      "number" => merge.number,
-      "url" => merge.url,
-      "state" => "merged",
-      "draft" => false,
-      "head_sha" => merge.head_sha,
-      "merged_at" => iso(merge.merged_at),
-      "merge_commit_sha" => merge.merge_commit_sha,
-      "ci" => %{"state" => "unknown", "failing" => []}
-    }
-  end
-
-  defp primary_pr(%{destinations: %{primary_pull_request: %{number: number, url: url, state: state, draft?: draft}}}, _merges),
-    do: %{"number" => number, "url" => url, "state" => state, "draft" => draft, "ci" => %{"state" => "unknown", "failing" => []}}
-
-  defp primary_pr(_snapshot, _merges), do: nil
   defp stale_sources(%{freshness: :stale}), do: ["history"]
   defp stale_sources(_history), do: []
   defp iso(%DateTime{} = date), do: DateTime.to_iso8601(date)
