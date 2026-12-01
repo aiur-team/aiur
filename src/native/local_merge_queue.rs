@@ -1,9 +1,10 @@
 //! Builds, tests, and conditionally lands an exact two-parent Git commit.
 use std::env;
 use std::fs::{self, File};
-use std::io;
+use std::io::{self, Write};
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -198,12 +199,144 @@ fn landed(
     Ok(if common == candidate { 0 } else { 1 })
 }
 
-fn run_hook(dir: &Path, mode: &str, runner: &str, command: &str, log: &Path) -> Result<bool> {
+const MEMORY_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+const DEFAULT_TIMEOUT_MS: u128 = 30 * 60 * 1000;
+const SCOPED_LAUNCH: &str = "aiur local queue: scope verified";
+const FALLBACK_WARNING: &str =
+    "warning: local merge queue aggregate memory cap unavailable; using a per-process address-space limit";
+
+struct Hook<'a> {
+    mode: &'a str,
+    runner: &'a str,
+    checkout: &'a Path,
+    command: &'a str,
+    log: &'a Path,
+}
+
+impl Hook<'_> {
+    fn run(&self, command: &mut Command) -> Result<bool> {
+        let output = File::options().append(true).open(self.log)?;
+        // The operator's launcher supplies toolchains and isolates the candidate
+        // from daemon state. No ambient environment or credentials enter it.
+        let status = command
+            .arg(self.mode)
+            .arg(self.checkout)
+            .arg(self.command)
+            .env_clear()
+            .current_dir(self.checkout)
+            .stdin(Stdio::null())
+            .stdout(output.try_clone()?)
+            .stderr(output)
+            .status()?;
+        Ok(status.success())
+    }
+
+    fn scope_command(&self, executable: &Path, runtime_ms: u128) -> Command {
+        let mut scope = Command::new("/usr/bin/systemd-run");
+        scope
+            .args([
+                "--user",
+                "--scope",
+                "--quiet",
+                "--no-ask-password",
+                "--expand-environment=no",
+                "--description=Aiur local merge queue hook",
+                "-p",
+                "MemoryMax=8G",
+                "-p",
+                "KillMode=control-group",
+                "-p",
+                "OOMPolicy=kill",
+                "-p",
+                "TimeoutStopSec=1s",
+                "-p",
+                &format!("RuntimeMaxSec={runtime_ms}ms"),
+                "--",
+            ])
+            .arg(executable)
+            .arg("scoped-hook")
+            .arg(self.mode)
+            .arg(self.runner)
+            .arg(self.checkout)
+            .arg(self.command)
+            .arg(self.log)
+            .env_clear()
+            .envs(
+                ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"]
+                    .into_iter()
+                    .filter_map(|key| env::var_os(key).map(|value| (key, value))),
+            )
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        scope
+    }
+
+    fn run_with_limit(&self, deadline: u128) -> Result<bool> {
+        let runtime_ms = remaining_ms(deadline)?;
+        if let Ok(child) = self.scope_command(&env::current_exe()?, runtime_ms).spawn() {
+            let scope = child.wait_with_output()?;
+            if String::from_utf8_lossy(&scope.stdout)
+                .lines()
+                .any(|line| line == SCOPED_LAUNCH)
+            {
+                // Once the launcher may have run, especially for publishing,
+                // never start it again just because the scope returned an error.
+                require(
+                    scope.status.code() != Some(2),
+                    "scoped hook launcher unavailable",
+                )?;
+                return Ok(scope.status.success());
+            }
+        }
+
+        remaining_ms(deadline)?;
+        eprintln!("{FALLBACK_WARNING}");
+        writeln!(
+            File::options().append(true).open(self.log)?,
+            "{FALLBACK_WARNING}"
+        )?;
+        self.run(
+            Command::new("/usr/bin/prlimit")
+                .args([&format!("--as={MEMORY_BYTES}:{MEMORY_BYTES}"), "--"])
+                .arg(self.runner),
+        )
+    }
+}
+
+fn now_ms() -> Result<u128> {
+    Ok(SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis())
+}
+
+fn remaining_ms(deadline: u128) -> Result<u128> {
+    let remaining = deadline.saturating_sub(now_ms()?).min(DEFAULT_TIMEOUT_MS);
+    require(remaining > 0, "local merge queue hook deadline expired")?;
+    Ok(remaining)
+}
+
+fn run_hook(
+    dir: &Path,
+    mode: &str,
+    runner: &str,
+    command: &str,
+    log: &Path,
+    deadline: u128,
+) -> Result<bool> {
     let source = dir.join("candidate.git");
     let checkout = dir.join("checkout");
     remove_checkout(&checkout)?;
     fs::create_dir(&checkout)?;
-    let result = hook(&checkout, &source, mode, runner, command, log);
+    let hook = Hook {
+        mode,
+        runner,
+        checkout: &checkout,
+        command,
+        log,
+    };
+    let result = checkout_candidate(&checkout, &source).and_then(|()| {
+        File::create(log)?;
+        hook.run_with_limit(deadline)
+    });
     remove_checkout(&checkout)?;
     result
 }
@@ -215,14 +348,7 @@ fn remove_checkout(path: &Path) -> io::Result<()> {
     }
 }
 
-fn hook(
-    checkout: &Path,
-    source: &Path,
-    mode: &str,
-    runner: &str,
-    command: &str,
-    log: &Path,
-) -> Result<bool> {
+fn checkout_candidate(checkout: &Path, source: &Path) -> Result<()> {
     git(checkout, &["init", "--template="])?;
     let source = source.to_str().ok_or("invalid candidate path")?;
     git(
@@ -230,26 +356,35 @@ fn hook(
         &["fetch", "--no-tags", "--", source, "refs/queue/candidate"],
     )?;
     git(checkout, &["checkout", "--detach", "FETCH_HEAD"])?;
-    let output = File::create(log)?;
-    // The operator's launcher supplies toolchains and isolates the candidate from
-    // daemon state. No daemon credentials or ambient environment cross this call.
-    // A hard address-space limit follows the launcher and each child it starts.
-    let status = Command::new("/usr/bin/prlimit")
-        .args([
-            "--as=8589934592:8589934592", // 8 GiB
-            "--",
-            runner,
-            mode,
-            checkout.to_str().ok_or("invalid checkout path")?,
-            command,
-        ])
-        .env_clear()
-        .current_dir(checkout)
-        .stdin(Stdio::null())
-        .stdout(output.try_clone()?)
-        .stderr(output)
-        .status()?;
-    Ok(status.success())
+    Ok(())
+}
+
+fn scoped_hook(hook: Hook<'_>) -> Result<i32> {
+    let groups = fs::read_to_string("/proc/self/cgroup")?;
+    let group = groups
+        .lines()
+        .find_map(|line| line.strip_prefix("0::/"))
+        .ok_or("unified cgroup unavailable")?;
+    let cap = fs::read_to_string(Path::new("/sys/fs/cgroup").join(group).join("memory.max"))?;
+    require(
+        cap.trim().parse::<u64>()? <= MEMORY_BYTES,
+        "aggregate memory cap not applied",
+    )?;
+
+    // The parent observes this before any hook can execute. Hook output goes to
+    // the job log, so a failed hook can't forge or suppress the launch signal.
+    println!("{SCOPED_LAUNCH}");
+    io::stdout().flush()?;
+    Ok(hook_exit(hook.run(&mut Command::new(hook.runner))?))
+}
+
+fn hook_exit(passed: bool) -> i32 {
+    // Distinguish a failed gate from infrastructure errors.
+    if passed {
+        0
+    } else {
+        10
+    }
 }
 
 fn run(args: &[String]) -> Result<i32> {
@@ -269,19 +404,34 @@ fn run(args: &[String]) -> Result<i32> {
         ["landed", dir, remote, branch, expected_base, candidate] => {
             landed(Path::new(dir), remote, branch, expected_base, candidate)
         }
-        [mode @ ("check" | "publish"), dir, runner, command, log] => {
+        [mode @ ("check" | "publish"), dir, runner, command, log, deadline @ ..]
+            if deadline.len() <= 1 =>
+        {
             require(
                 Path::new(runner).is_absolute(),
                 "runner path must be absolute",
             )?;
-            Ok(
-                if run_hook(Path::new(dir), mode, runner, command, Path::new(log))? {
-                    0
-                } else {
-                    // Kept distinct from Git, launcher, or admission infrastructure errors.
-                    10
-                },
-            )
+            let deadline = match deadline {
+                [epoch_ms] => epoch_ms.parse()?,
+                _ => now_ms()? + DEFAULT_TIMEOUT_MS,
+            };
+            Ok(hook_exit(run_hook(
+                Path::new(dir),
+                mode,
+                runner,
+                command,
+                Path::new(log),
+                deadline,
+            )?))
+        }
+        ["scoped-hook", mode @ ("check" | "publish"), runner, checkout, command, log] => {
+            scoped_hook(Hook {
+                mode,
+                runner,
+                checkout: Path::new(checkout),
+                command,
+                log: Path::new(log),
+            })
         }
         _ => Err("invalid local merge queue invocation".into()),
     }
@@ -293,6 +443,55 @@ fn main() {
         Err(error) => {
             eprintln!("{error}");
             std::process::exit(2);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scope_caps_each_hook_and_preserves_literal_command() {
+        let command = r#"printf '%s' "$HOME ${candidate}"#;
+        for mode in ["check", "publish"] {
+            let hook = Hook {
+                mode,
+                runner: "/opt/aiur/runner",
+                checkout: Path::new("/queue/checkout"),
+                command,
+                log: Path::new("/queue/hook.log"),
+            };
+            let scope = hook.scope_command(Path::new("/opt/aiur/local-merge-queue"), 19_756);
+            assert_eq!(scope.get_program(), "/usr/bin/systemd-run");
+            let args: Vec<_> = scope.get_args().map(|arg| arg.to_str().unwrap()).collect();
+            assert_eq!(&args[..2], &["--user", "--scope"]);
+            assert!(args.contains(&"--expand-environment=no"));
+            for property in [
+                "MemoryMax=8G",
+                "KillMode=control-group",
+                "OOMPolicy=kill",
+                "TimeoutStopSec=1s",
+                "RuntimeMaxSec=19756ms",
+            ] {
+                assert!(
+                    args.windows(2).any(|pair| pair == ["-p", property]),
+                    "{property}"
+                );
+            }
+            assert_eq!(
+                &args[args.len() - 8..],
+                &[
+                    "--",
+                    "/opt/aiur/local-merge-queue",
+                    "scoped-hook",
+                    mode,
+                    hook.runner,
+                    "/queue/checkout",
+                    command,
+                    "/queue/hook.log",
+                ]
+            );
         }
     }
 }

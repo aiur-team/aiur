@@ -1,10 +1,13 @@
 defmodule Aiur.LocalMergeQueue.Native do
   @moduledoc false
 
+  require Logger
+
   alias Aiur.BuildGate
   alias Aiur.Workspace.WipPreservation.Command
 
   @hook_timeout 1_800_000
+  @memory_warning "local merge queue aggregate memory cap unavailable; using a per-process address-space limit"
 
   @spec git([String.t()], String.t(), pos_integer()) :: {:ok, String.t()} | {:error, term()}
   def git(args, token, timeout) do
@@ -28,17 +31,25 @@ defmodule Aiur.LocalMergeQueue.Native do
 
   @spec hook(String.t(), Path.t(), Path.t(), String.t(), Path.t(), pos_integer()) :: :passed | :failed | {:error, term()}
   def hook(mode, job, runner, command, log, timeout \\ @hook_timeout) do
-    args = [mode, job, runner, command, log]
+    deadline = System.os_time(:millisecond) + timeout
+    args = [mode, job, runner, command, log, Integer.to_string(deadline)]
     # Publish has its own worker and does not reserve a slot while uploading.
     build_env = if mode == "check", do: BuildGate.shell_env(), else: []
     env = build_env ++ [{"GIT_CONFIG_NOSYSTEM", "1"}, {"GIT_CONFIG_GLOBAL", "/dev/null"}, {"GIT_CONFIG_COUNT", "0"}]
 
     case run_with_gate(executable(), args, env, timeout) do
-      {:ok, {_output, 0}} -> :passed
-      {:ok, {_output, 10}} -> :failed
-      _ -> {:error, {:local_queue_hook_unavailable, mode}}
+      {:ok, {output, status}} ->
+        if String.contains?(output, "warning: " <> @memory_warning), do: Logger.warning(@memory_warning)
+        hook_result(status, mode)
+
+      _ ->
+        {:error, {:local_queue_hook_unavailable, mode}}
     end
   end
+
+  defp hook_result(0, _mode), do: :passed
+  defp hook_result(10, _mode), do: :failed
+  defp hook_result(_status, mode), do: {:error, {:local_queue_hook_unavailable, mode}}
 
   defp run_with_gate(executable, args, env, timeout) do
     case List.keyfind(env, "BASH_ENV", 0) do

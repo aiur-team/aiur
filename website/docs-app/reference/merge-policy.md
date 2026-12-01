@@ -197,11 +197,14 @@ merge_policy:
   Aiur passes three arguments in order: `check` or
   `publish`, the path to a fresh Git checkout, and the configured
   command as a single argument. Zero means success. The launcher receives a
-  clean environment and supplies toolchains and asset mounts. Queue hosts
-  need Linux with util-linux at `/usr/bin/prlimit`. Aiur caps virtual memory
-  at 8 GiB for each launcher process and each process it starts. For
-  `check`, it must isolate candidate code from daemon credentials,
-  state, and other jobs. Give checks only the asset access they need.
+  clean environment and supplies toolchains and asset mounts. For `check`,
+  it must isolate candidate code from daemon credentials, state, and other
+  jobs. Give checks only the asset access they need.
+- On Linux hosts with a systemd user manager (version 254 or later) and the
+  cgroup v2 memory controller, each gate and publish hook runs in a scope
+  capped at 8 GiB total. If the aggregate cap is unavailable, Aiur logs a warning and
+  uses `/usr/bin/prlimit` from util-linux to cap each process at 8 GiB
+  of virtual memory.
 - `gates` is a nonempty map from gate names to `command`
   and optional `requires`. Requirements use the
   `capability:*` and `assets:*` values advertised by
