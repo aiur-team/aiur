@@ -93,7 +93,7 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
       fake_git!(test_root, {:delay, 2})
 
       started = System.monotonic_time(:millisecond)
-      assert :ok = WorkspaceCleanup.cleanup_terminal_issue_artifacts(identifier, nil)
+      assert :ok = WorkspaceCleanup.start_terminal_workspace_cleanups([{identifier, identifier, nil}], cleanup_options())
       assert System.monotonic_time(:millisecond) - started < 1_500
       assert File.exists?(workspace)
 
@@ -112,7 +112,7 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
       File.write!(Path.join(workspace, "README.md"), "changed\n")
       fake_git!(test_root, {:delay, 2})
 
-      assert :ok = WorkspaceCleanup.cleanup_terminal_issue_artifacts(identifier, nil)
+      assert :ok = WorkspaceCleanup.start_terminal_workspace_cleanups([{identifier, identifier, nil}], cleanup_options())
       assert_eventually(fn -> File.exists?(Path.join(test_root, "ls-files-entered")) end)
       assert {:ok, lease} = Ownership.claim(identifier)
       on_exit(fn -> Ownership.release(lease) end)
@@ -144,7 +144,12 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
       clone_at!(test_root, workspace)
 
       # A non-binary workspace identifier makes the first entry fail.
-      assert :ok = WorkspaceCleanup.start_terminal_workspace_cleanups([{"CRASH", :not_a_leaf, nil}, {identifier, identifier, nil}])
+      assert :ok =
+               WorkspaceCleanup.start_terminal_workspace_cleanups(
+                 [{"CRASH", :not_a_leaf, nil}, {identifier, identifier, nil}],
+                 cleanup_options()
+               )
+
       assert_receive {:workspace_cleanup_finished, :not_a_leaf, {:error, _message}}, 10_000
       assert_receive {:workspace_cleanup_finished, ^identifier, :ok}, 10_000
       refute File.exists?(workspace)
@@ -245,7 +250,7 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
       assert [] = WipPreservation.pending_notices(workspace, "OTHER")
 
       # The ticket closes; its terminal cleanup expires the notice.
-      assert :ok = WorkspaceCleanup.cleanup_terminal_issue_artifacts("NOTE-1", nil)
+      assert :ok = WorkspaceCleanup.start_terminal_workspace_cleanups([{"NOTE-1", "NOTE-1", nil}], cleanup_options())
       assert_receive {:workspace_cleanup_finished, "NOTE-1", _result}, 10_000
 
       # A reopened ticket gets a new workspace with the same leaf, and no notice.
@@ -428,10 +433,10 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
         :erlang.trace_pattern({WorkspaceCleanup, :cleanup_terminal_issue_artifacts, 2}, false, [:global])
       end
 
-      assert_receive {:workspace_cleanup_finished, ^identifier, :ok}, 10_000
+      assert_receive {:workspace_cleanup_finished, ^identifier, {:skipped, :pull_request_state_unavailable}}, 10_000
       send(tracer, {:report, self()})
       assert_receive {:order, [:agent_down, :cleanup_started]}, 1_000
-      refute File.exists?(workspace)
+      assert File.exists?(workspace)
     end
 
     test "Provisioner.recreate has no unguarded entry point and saves the work first", %{test_root: test_root} do
@@ -447,5 +452,13 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
       assert [notice] = WipPreservation.pending_notices(workspace, identifier)
       assert notice["tracked_files"] == ["README.md"]
     end
+  end
+
+  defp cleanup_options do
+    [
+      tracker_kind: "github",
+      code_host_available?: true,
+      open_pr_fetcher: fn _ticket -> {:ok, []} end
+    ]
   end
 end

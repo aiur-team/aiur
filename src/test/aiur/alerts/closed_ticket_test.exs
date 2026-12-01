@@ -70,7 +70,7 @@ defmodule Aiur.Alerts.ClosedTicketTest do
                code_host_available?: false
              )
 
-    assert_receive {:workspace_cleanup_finished, :not_a_leaf, {:error, _message}}, 10_000
+    assert_receive {:workspace_cleanup_finished, :not_a_leaf, {:skipped, :pull_request_state_unavailable}}, 10_000
 
     assert open_topics(ledger) == [
              "system.github.rate_limited",
