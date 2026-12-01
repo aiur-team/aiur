@@ -277,7 +277,7 @@ Running agents keep the binary they started with; only new spawns use the update
 
 ## retention
 
-Scheduled retention is disabled unless `enabled` is true and defaults to dry-run. The explicit `aiur retention apply` command performs an apply regardless of those schedule settings: it moves eligible paths to quarantine and removes only retention-owned entries whose `trash_days` hold has elapsed. Run `aiur retention report` first to inspect reclaimable paths.
+Scheduled runs require `enabled: true` and default to dry-run; explicit `aiur retention apply` always applies the policy, so run `aiur retention report` first to inspect reclaimable paths.
 
 | Key | Type | Default | Controls | <!-- generated-reference:config-configuration-26 -->
 | --- | --- | --- | --- |
