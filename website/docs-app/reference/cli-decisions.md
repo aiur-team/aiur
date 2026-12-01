@@ -199,6 +199,14 @@ again at publication.
 
 ### `executor-wait` outcomes
 
+A new non-blocking agent Command produces one `ticket.<N>.agent.command.requested`
+wake with `blocking: false` and a `decision_id` for `aiur commands <decision_id> --json`.
+Plain mode shows `decision=<id> blocking=false`.
+
+Each Command has its own wake, including when the same ticket has a blocking Command.
+The escalation ladder only revisits blocking Commands. Non-blocking Commands
+raised by the Executor do not generate request wakes.
+
 Executor-originated Command answers produce `executor.decision.answered` wakes
 with `topic_class: "executor.decision"`, `action: "answered"` and `decision_id`. Each also carries:
 
