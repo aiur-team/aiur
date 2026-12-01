@@ -9,9 +9,11 @@ defmodule Aiur.Retention.Hook do
   def run(path, action, policy), do: run(path, action, policy, @timeout_ms)
 
   @doc false
+  @spec run(String.t(), :report | :apply, map(), pos_integer()) :: {:ok, map()} | {:error, term()}
   def run(path, action, policy, timeout_ms), do: run(path, action, policy, timeout_ms, [])
 
   @doc false
+  @spec run(String.t(), :report | :apply, map(), pos_integer(), keyword()) :: {:ok, map()} | {:error, term()}
   def run(path, action, policy, timeout_ms, opts) when is_list(opts),
     do: run_validated(path, action, policy, timeout_ms)
 
@@ -59,33 +61,31 @@ defmodule Aiur.Retention.Hook do
   end
 
   defp open_hook(script, executable, action, input_path, pid_path) do
-    try do
-      shell = System.find_executable("sh") || "/bin/sh"
-      setsid = System.find_executable("setsid")
+    shell = System.find_executable("sh") || "/bin/sh"
+    setsid = System.find_executable("setsid")
 
-      {program, args} =
-        if is_binary(setsid) do
-          group_script = "echo $$ > \"$1\"; shift; #{script}"
-          {setsid, ["--fork", "--wait", shell, "-c", group_script, "aiur-retention-hook", pid_path, executable, action, input_path]}
-        else
-          {shell, ["-c", script, "aiur-retention-hook", executable, action, input_path]}
-        end
+    {program, args} =
+      if is_binary(setsid) do
+        group_script = "echo $$ > \"$1\"; shift; #{script}"
+        {setsid, ["--fork", "--wait", shell, "-c", group_script, "aiur-retention-hook", pid_path, executable, action, input_path]}
+      else
+        {shell, ["-c", script, "aiur-retention-hook", executable, action, input_path]}
+      end
 
-      port =
-        Port.open({:spawn_executable, String.to_charlist(program)}, [
-          :binary,
-          :exit_status,
-          :stderr_to_stdout,
-          :use_stdio,
-          :hide,
-          args: Enum.map(args, &String.to_charlist/1),
-          env: [{~c"PATH", ~c"/usr/bin:/bin"}]
-        ])
+    port =
+      Port.open({:spawn_executable, String.to_charlist(program)}, [
+        :binary,
+        :exit_status,
+        :stderr_to_stdout,
+        :use_stdio,
+        :hide,
+        args: Enum.map(args, &String.to_charlist/1),
+        env: [{~c"PATH", ~c"/usr/bin:/bin"}]
+      ])
 
-      {:ok, port}
-    rescue
-      error -> {:error, {:open_failed, Exception.message(error)}}
-    end
+    {:ok, port}
+  rescue
+    error -> {:error, {:open_failed, Exception.message(error)}}
   end
 
   defp await_hook(port, deadline, chunks) do

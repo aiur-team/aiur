@@ -238,9 +238,11 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
   defp lease_generation(_ticket), do: nil
 
   @doc false
+  @spec new_run_lease_guard(String.t(), term()) :: :ok | {:skipped, term()}
   def new_run_lease_guard(ticket, known_generation), do: new_run_lease_guard(ticket, known_generation, [])
 
   @doc false
+  @spec new_run_lease_guard(String.t(), term(), keyword()) :: :ok | {:skipped, term()}
   def new_run_lease_guard(ticket, known_generation, opts) do
     case Keyword.get(opts, :ownership_result, Ownership.current(ticket)) do
       :none -> no_open_pull_request(ticket, opts)

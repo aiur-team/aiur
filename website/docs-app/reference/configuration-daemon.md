@@ -277,7 +277,7 @@ Running agents keep the binary they started with; only new spawns use the update
 
 ## retention
 
-Retention is opt-in. Scheduled runs require `enabled: true`; cleanup runs only when both `enabled: true` and `mode: apply` are set. Otherwise `aiur retention apply` reports candidates without changing files. Closed workspaces are managed by `workspace.retention_days` and Aiur's workspace trash.
+Retention is opt-in; scheduled runs and `retention apply` require `enabled: true`, with cleanup requiring `mode: apply` as well.
 
 | Key | Type | Default | Controls | <!-- generated-reference:config-configuration-26 -->
 | --- | --- | --- | --- |
@@ -288,7 +288,7 @@ Retention is opt-in. Scheduled runs require `enabled: true`; cleanup runs only w
 | `retention.low_disk_percent` | integer | 0 | Also run maintenance at or above this disk-use percentage; `0` disables the trigger. |
 | `retention.mode` | string | dry_run | `dry_run` reports candidates; `apply` permits cleanup when enabled. |
 | `retention.prewarm_days` | integer | 14 | Maximum age of the warm-base checkout when `prewarm.enabled` is false; `0` disables cleanup. |
-An executable project hook receives policy JSON on standard input with the `report` or `apply` action and must return a JSON object on standard output. It runs with a minimal environment without inherited credentials. Workspace trash and its expiry use `workspace.retention_days` and the shared workspace trash sweeper.
+An executable project hook receives policy JSON on standard input with the `report` or `apply` action and must return a JSON object on standard output. It runs with a minimal environment without inherited credentials. Closed workspace expiry uses `workspace.retention_days` and the shared workspace trash sweeper.
 
 ## compaction
 
