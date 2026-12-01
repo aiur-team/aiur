@@ -25,9 +25,7 @@ defmodule Aiur.GitHub.PullRequests.ChangedPaths do
       request_fun = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
       url = "#{Access.base_url()}/repos/#{owner}/#{repo}/pulls/#{pr_number}/files?per_page=100"
 
-      case Comments.fetch_repo_comment_stream(request_fun, token, url, [],
-             caller: "pull_request_changed_paths"
-           ) do
+      case Comments.fetch_repo_comment_stream(request_fun, token, url, [], caller: "pull_request_changed_paths") do
         {:ok, files} -> ChangedPaths.decode(files)
         {:error, _reason} = error -> error
       end
