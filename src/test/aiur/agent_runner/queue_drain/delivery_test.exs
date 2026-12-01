@@ -286,7 +286,7 @@ defmodule Aiur.AgentRunner.QueueDrain.DeliveryTest do
 
       setup_git_remote!(workspace, origin)
       on_base_commit = git!(workspace, ["rev-parse", "HEAD"])
-      outside_commit = make_unrelated_commit!(Path.join(fixture_root, "outside"))
+      outside_commit = make_unrelated_commit!(workspace)
 
       original_base = System.get_env("AIUR_BASE_BRANCH")
       System.delete_env("AIUR_BASE_BRANCH")
@@ -353,14 +353,8 @@ defmodule Aiur.AgentRunner.QueueDrain.DeliveryTest do
   end
 
   defp make_unrelated_commit!(workspace) do
-    File.mkdir_p!(workspace)
-    git!(workspace, ["init", "--initial-branch=outside"])
-    git!(workspace, ["config", "user.name", "Aiur Tests"])
-    git!(workspace, ["config", "user.email", "tests@example.invalid"])
-    File.write!(Path.join(workspace, "unrelated.txt"), "not on integration\n")
-    git!(workspace, ["add", "unrelated.txt"])
-    git!(workspace, ["commit", "-m", "Create unrelated commit"])
-    git!(workspace, ["rev-parse", "HEAD"])
+    tree = git!(workspace, ["rev-parse", "HEAD^{tree}"])
+    git!(workspace, ["commit-tree", tree, "-m", "Create unrelated commit"])
   end
 
   defp git!(workspace, args) do
