@@ -33,6 +33,7 @@ defmodule Aiur.DecisionStore.Dedup do
   # `normalized_question/1`.
   @spec supersede_duplicates(term(), term()) :: term()
   # The sentinel groups independent Executor requests; only source-key idempotency applies.
+  def supersede_duplicates(state, %Decision{kind: "workflow_gate"}), do: state
   def supersede_duplicates(state, %Decision{ticket: %{identifier: "executor"}}), do: state
 
   def supersede_duplicates(state, %Decision{} = answered) do
@@ -47,6 +48,8 @@ defmodule Aiur.DecisionStore.Dedup do
         |> Enum.reduce(state, &dismiss_superseded(&2, &1, answered))
     end
   end
+
+  defp duplicate_of?(%Decision{kind: "workflow_gate"}, _answered, _question), do: false
 
   defp duplicate_of?(%Decision{} = candidate, %Decision{} = answered, question) do
     candidate.decision_id != answered.decision_id and
@@ -169,6 +172,7 @@ defmodule Aiur.DecisionStore.Dedup do
   end
 
   # Each native request needs its own reply; source-id retry handling still deduplicates retries.
+  defp creation_duplicate_match?(%Decision{kind: "workflow_gate"}, _decision), do: false
   defp creation_duplicate_match?(%Decision{kind: "native_question"}, _decision), do: false
   defp creation_duplicate_match?(_candidate, %Decision{kind: "native_question"}), do: false
 

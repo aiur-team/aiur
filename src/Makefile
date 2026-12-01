@@ -2,6 +2,7 @@
 
 MIX ?= mix
 TEST_PARTITIONS ?= 4
+TEST_ENV = bash ../scripts/with-test-environment.sh
 
 help:
 	@echo "Targets: setup, deps, fmt, fmt-check, lint, test, coverage, coverage-partition, coverage-report, dialyzer, e2e, regression, rename-preflight, ci"
@@ -25,7 +26,7 @@ lint:
 	$(MIX) lint
 
 coverage:
-	$(MIX) test --cover
+	$(TEST_ENV) $(MIX) test --cover
 
 # Content-stable coverage sharding (#2568).
 #
@@ -55,11 +56,11 @@ coverage-partition:
 	shard="$${MIX_TEST_PARTITION:?MIX_TEST_PARTITION must be set to the 1-based shard number}"; \
 	list="$$(mktemp)"; \
 	trap 'rm -f "$$list"' EXIT INT TERM; \
-	MIX_ENV=test $(MIX) aiur.test_shard --shard "$$shard" --shards $(TEST_PARTITIONS) --output "$$list"; \
+	MIX_ENV=test $(TEST_ENV) $(MIX) aiur.test_shard --shard "$$shard" --shards $(TEST_PARTITIONS) --output "$$list"; \
 	echo "coverage-partition: shard $$shard/$(TEST_PARTITIONS) -> $$(wc -l < "$$list") test files"; \
-	MIX_ENV=test $(MIX) aiur.test_shard --shards $(TEST_PARTITIONS) --counts \
+	MIX_ENV=test $(TEST_ENV) $(MIX) aiur.test_shard --shards $(TEST_PARTITIONS) --counts \
 	  | while IFS="$$(printf '\t')" read -r s n; do echo "coverage-partition: shard $$s holds $$n files"; done; \
-	AIUR_TEST_PROGRESS=1 $(MIX) test $(MIX_TEST_ARGS) --cover --export-coverage "$$shard" $$(cat "$$list")
+	AIUR_TEST_PROGRESS=1 $(TEST_ENV) $(MIX) test $(MIX_TEST_ARGS) --cover --export-coverage "$$shard" $$(cat "$$list")
 
 test:
 	$(MIX) test

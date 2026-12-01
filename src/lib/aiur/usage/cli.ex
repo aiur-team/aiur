@@ -68,10 +68,21 @@ defmodule Aiur.Usage.CLI do
   def render(payload, provider) do
     item = payload["provider"]
     header = "#{provider}  #{item["freshness"] || "unknown"}  #{age(item["age_ms"])}  #{item["source"] || "unknown"}"
-    details = item["fields"] |> Enum.sort_by(&elem(&1, 0)) |> Enum.map_join("\n", fn {key, value} -> "  #{key}: #{inspect(value)}" end)
+    fields = item["fields"]
+    {callers, display_fields} = if provider == "github", do: Map.pop(fields, "callers", []), else: {[], fields}
+    details = display_fields |> Enum.sort_by(&elem(&1, 0)) |> Enum.map(fn {key, value} -> "  #{key}: #{inspect(value)}" end)
+    details = Enum.join(details ++ github_caller_lines(callers), "\n")
     details = if provider == "netlify", do: netlify_summary(item["fields"]) <> if(details == "", do: "", else: "\n" <> details), else: details
     details = if provider == "openrouter", do: openrouter_summary(item["fields"]), else: details
     if details == "", do: header, else: header <> "\n" <> details
+  end
+
+  defp github_caller_lines(callers) do
+    Enum.map(callers, fn row ->
+      share = if is_number(row["share_of_attributed"]), do: "#{Float.round(row["share_of_attributed"] * 100, 2)}%", else: "unknown"
+      rate = row["points_per_hour"] || "unknown"
+      "  #{row["resource"]}  #{row["caller"]}  calls=#{row["calls"]}  points=#{row["points"]}  points/hr=#{rate}  share of attributed=#{share}"
+    end)
   end
 
   # OpenRouter's reading is two facts a reader wants line by line: what is left

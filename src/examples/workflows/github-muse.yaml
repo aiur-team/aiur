@@ -1,3 +1,6 @@
+# Optional agent_triggers list starts worker conversations from a UTC schedule or an event.
+# See https://aiur.team/concepts/conversations#scheduled-and-event-driven-agent-conversations
+
 tracker:
   kind: github
   base_branch: your-base-branch

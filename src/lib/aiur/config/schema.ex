@@ -14,6 +14,7 @@ defmodule Aiur.Config.Schema do
 
   alias Aiur.Config.Schema.{
     Agent,
+    AgentTrigger,
     Alerts,
     Attrs,
     BuildOrder,
@@ -100,6 +101,9 @@ defmodule Aiur.Config.Schema do
     embeds_one(:workspace, Workspace, on_replace: :update, defaults_to_struct: true)
     embeds_one(:worker, Worker, on_replace: :update, defaults_to_struct: true)
     embeds_one(:agent, Agent, on_replace: :update, defaults_to_struct: true)
+    # @config-reference config-configuration-00 agent_triggers
+    # @config-detail agent_triggers | array | `[]` | Starts worker conversations from a UTC schedule or an event topic. |
+    embeds_many(:agent_triggers, AgentTrigger, on_replace: :delete)
     embeds_one(:compaction, Compaction, on_replace: :update, defaults_to_struct: true)
     embeds_one(:decisions, Decisions, on_replace: :update, defaults_to_struct: true)
     embeds_one(:hooks, Hooks, on_replace: :update, defaults_to_struct: true)
@@ -248,6 +252,8 @@ defmodule Aiur.Config.Schema do
     |> cast_embed(:workspace, with: &Workspace.changeset/2)
     |> cast_embed(:worker, with: &Worker.changeset/2)
     |> cast_embed(:agent, with: &Agent.changeset/2)
+    |> cast_embed(:agent_triggers, with: &AgentTrigger.changeset/2)
+    |> validate_agent_triggers()
     |> cast_embed(:compaction, with: &Compaction.changeset/2)
     |> cast_embed(:decisions, with: &Decisions.changeset/2)
     |> cast_embed(:hooks, with: &Hooks.changeset/2)
@@ -275,6 +281,23 @@ defmodule Aiur.Config.Schema do
     |> cast_embed(:usage, with: &Usage.changeset/2)
     |> cast_embed(:netlify, with: &Netlify.changeset/2)
     |> cast_embed(:capacity, with: &Capacity.changeset/2)
+  end
+
+  defp validate_agent_triggers(changeset) do
+    case get_field(changeset, :agent_triggers, []) do
+      [] ->
+        changeset
+
+      triggers ->
+        names = Enum.map(triggers, & &1.name)
+        tracker = get_field(changeset, :tracker)
+
+        cond do
+          tracker.kind != "github" -> add_error(changeset, :agent_triggers, "requires the GitHub tracker")
+          Enum.uniq(names) != names -> add_error(changeset, :agent_triggers, "trigger names must be unique")
+          true -> changeset
+        end
+    end
   end
 
   # Ecto's integer cast truncates a float (1.5 -> 1) and coerces a numeric

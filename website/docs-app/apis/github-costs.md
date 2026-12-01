@@ -4,11 +4,17 @@
 
 There is a third path, and it is the cheapest one: a change Aiur makes.
 
-For a no-open-PR no-op or stalled `ci-wait` ticket, merged-PR handoff checks the branch, then `RecentMergeStore`, then uncached GitHub Search. Search errors remain unknown and `ci-wait` retries on a later observation. This is on-demand recovery, not polling; no quota saving is claimed.
+For a no-open-PR no-op or stalled `ci-wait` ticket, recovery checks the branch, then `RecentMergeStore`, then uncached GitHub Search. Stalled CI-wait recovery also looks for closed-unmerged PRs. Search errors trigger bounded retries before generic missing-PR recovery.
+
+Terminal CI-wait handoff uses the shared open-PR listing to check for a replacement. When the worker account is configured, it reads issue comments to find the latest worker workpad. A stalled-ticket recovery caches the destination with its terminal PR evidence for retries.
 
 An accepted blocking decision answer is mirrored to its ticket with a stable action marker, so retries do not duplicate comments. If no agent is running, Aiur keeps the answer pending and includes it in the next session's launch prompt.
 
 Sparse merge events that omit the merger login trigger one `GET /pulls/{number}` in the merge tracker task, attributed to `merge_attribution`. Events carrying the login need no read; failed or unattributed reads retain the critical attribution alert.
+
+Merge state writes appear under `merge_reconciliation` in caller accounting.
+When a quota hold interrupts terminal label cleanup, reconciliation retries
+the write on a later poll with backoff, including for issues GitHub already closed.
 
 Setting `PUT /api/v1/<ticket>/spend-cap` resolves that issue once through the existing `issue_by_id` read before it stores a repository-qualified tracker identity. Reading or clearing an existing cap is local and adds no GitHub request.
 
@@ -79,7 +85,9 @@ Main watch debounces base Actions deliveries for two seconds. At the default 120
 
 Main-watch matches push or merge_group runs to the landed SHA and queue base. Cold 20-SHA census: 43 reads; one changed SHA: five; startup: one permission probe (test counts, not live measurements). Reconciliation caps transport calls at 64; incomplete reads retain known state and mark it unavailable.
 
-Failure events carry tests, flake classifications and suspects. Evidence uses existing CI callers; associations use `main_watch_suspects`, permissions `main_watch_permissions`, and reruns `main_watch_canary`. Actions write is cached until daemon restart; permission changes require a restart.
+Failure events carry tests, flake classifications and suspects. Evidence uses existing CI callers. Associations use `main_watch_suspects`, App permission checks use `main_watch_permissions`, and canary reruns use `main_watch_canary`.
+
+The watcher caches App permissions for its lifetime. A PAT rerun with GitHub's explicit token permission refusal raises `system.github.actions_write_unavailable` and pauses reruns for 15 minutes. The next eligible rerun can renew the pause or resolve the attention. Other HTTP 403 responses keep their usual classification.
 
 Main-watch reruns failed jobs once per commit when one test fails and its path was untouched. Digest evidence and Actions write permission are required; incomplete or changed paths skip it. Callers: `main_watch_commit_files` and `main_watch_single_test_rerun`. A pass feeds same-commit recovery; a failed rerun stays red for the fixer. No saving is claimed.
 
@@ -122,6 +130,12 @@ ResourceStore labels discover epics between polls.
 Closed completed members
 missing RecentMergeStore evidence use a bounded linked-PR GraphQL read for merge
 time and SHA. Incomplete or refused reads preserve state for retry. No saving is claimed.
+
+## Agent conversation starts
+
+On-demand and triggered conversations look up their request marker as `agent_conversation_find` when the local start receipt is missing. Triggered lookups use a creation-time boundary from the schedule window or event receipt. If no ticket matches, they create one as `agent_conversation_create`.
+
+Start receipts supply the ticket identity on retries and let the normal dispatch authorization path verify daemon-created conversation tickets.
 
 ## Experiment analyst tickets
 

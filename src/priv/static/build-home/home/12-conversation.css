@@ -210,7 +210,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* C:610 */ .cv-log > .in, .cv-log > .flash, .cv-typing i, .cv-mic.rec {
+  /* C:610 */ .cv-log > .in, .cv-log > .flash, .cv-phase-content > .in, .cv-phase-content > .flash, .cv-typing i, .cv-mic.rec {
     animation: none;
   }
 }

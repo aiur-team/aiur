@@ -43,6 +43,7 @@ defmodule Aiur.ControlCall.GateParityTest do
     {:agent, :history_label_writes, [1], ~w(history)},
     {:agent, :github_cost, [0, 1], ~w(github-cost)},
     {:agent, :experiments, [0, 1], ~w(experiments)},
+    {:agent, :workflows, [1], ~w(workflows)},
     {:agent, :capabilities, [0, 1], ~w(capabilities)},
     {:agent, :github_usage, [0, 1], ~w(github-usage)},
     {:agent, :ticket_estimate, [0, 1], ~w(ticket)},

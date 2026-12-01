@@ -9,7 +9,7 @@ defmodule AiurEngineRunArgvTest do
     {out, 0} =
       run_sourced_engine(
         ~S|run_control_rpc() { echo "RPC=$1"; }; cmd_executor_ownership take 44; cmd_executor_ownership release 44;|,
-        [{"AIUR_EXECUTOR_OWNER", "Caller.Name"}, {"USER", "daemon-user"}]
+        [{"AIUR_EXECUTOR_OWNER", "Caller.Name"}, {"USER", "daemon-user"}, {"AIUR_REMOTE_INSTANCE", "stub"}]
       )
 
     assert out =~ ~s|RPC=Aiur.AgentControlCLI.take(["44"], "caller-name")|
@@ -25,7 +25,7 @@ defmodule AiurEngineRunArgvTest do
           ~S|if (cmd_message 44 --message-id 'bad id' x) 2>/dev/null; then echo "BAD=0"; else echo "BAD=$?"; fi; | <>
           ~S|if (cmd_message 44 --message-id "" x) 2>/dev/null; then echo "EMPTY=0"; else echo "EMPTY=$?"; fi; | <>
           ~S|if (cmd_message 44 --message-id= x) 2>/dev/null; then echo "EMPTY_EQ=0"; else echo "EMPTY_EQ=$?"; fi|,
-        []
+        [{"AIUR_REMOTE_INSTANCE", "stub"}]
       )
 
     encoded = Base.encode64("continue now")

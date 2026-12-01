@@ -113,6 +113,8 @@ defmodule Aiur.GitHub.Access do
 
   defdelegate quota_snapshot(server \\ Aiur.GitHub.Quota), to: Aiur.GitHub.Quota, as: :snapshot
 
+  defdelegate with_caller_shares(callers), to: Aiur.GitHub.Quota.Attribution
+
   defdelegate dispatch_status(server \\ Aiur.GitHub.Quota), to: Aiur.GitHub.Quota
 
   defdelegate cost_report(server \\ Aiur.GitHub.Quota, timeout \\ 5000),
