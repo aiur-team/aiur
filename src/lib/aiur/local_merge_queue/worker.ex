@@ -3,7 +3,7 @@ defmodule Aiur.LocalMergeQueue.Worker do
 
   require Logger
 
-  alias Aiur.GitHub.Access
+  alias Aiur.GitHub.MergeTransport
   alias Aiur.LocalMergeQueue
   alias Aiur.LocalMergeQueue.{Admission, Gates, Native, Publisher}
 
@@ -22,7 +22,7 @@ defmodule Aiur.LocalMergeQueue.Worker do
     with {:ok, pr} <- read(entry, settings, opts),
          true <- pr.base_sha == entry.base_oid,
          {:ok, ^plan} <- Admission.plan(pr, settings, opts),
-         {:ok, token} <- Access.require_token(opts) do
+         {:ok, token} <- MergeTransport.require_token(opts) do
       run_candidate(root, pr, entry, plan, settings, token, opts)
     else
       {:error, _} = error -> error
@@ -68,7 +68,7 @@ defmodule Aiur.LocalMergeQueue.Worker do
          true <- fresh.base_sha == pr.base_sha and fresh.head == pr.head and fresh.base == pr.base,
          {:ok, ^plan} <- Admission.plan(fresh, current, opts),
          :ok <- Publisher.stage(job, candidate, pr, plan, settings),
-         {:ok, fresh_token} <- Access.require_token(opts),
+         {:ok, fresh_token} <- MergeTransport.require_token(opts),
          {:ok, _} <- git(["land" | git_identity(job, pr, settings, opts)] ++ [candidate], fresh_token, opts) do
       {:landed, pr.number}
     else

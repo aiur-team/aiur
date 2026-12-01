@@ -2,9 +2,9 @@ defmodule Aiur.LandingWatch.PolicyLanding do
   @moduledoc false
 
   alias Aiur.{Commands, ReviewPolicy, ReviewPolicyRuntime, TicketBranch}
-  alias Aiur.GitHub.{Access, LandingWithdrawal}
+  alias Aiur.GitHub.{Access, LandingWithdrawal, MergeTransport}
   alias Aiur.LandingWatch.{Journal, TicketLookup, WorkerHandoff}
-  alias Aiur.PrMerge.{Client, Facts, Gate, Queue}
+  alias Aiur.PrMerge.{Facts, Gate, Queue}
 
   @spec managed?(map(), keyword()) :: boolean()
   def managed?(_observation, opts) do
@@ -56,7 +56,7 @@ defmodule Aiur.LandingWatch.PolicyLanding do
 
   defp observe_action("read", observation, settings, opts) do
     with {:ok, token} <- Access.require_token(opts),
-         api <- Keyword.get(opts, :policy_api, &Client.decision_request(token, Keyword.put(opts, :caller, "landing_watch_review_policy"), &1, &2, &3)),
+         api <- Keyword.get(opts, :policy_api, &MergeTransport.request(token, Keyword.put(opts, :caller, "landing_watch_review_policy"), &1, &2, &3)),
          {:ok, pr} <- Facts.read(api, settings, observation.number, %{}),
          {:ok, decisions} <- blocking_commands(pr.command_tickets, opts),
          handoff <- WorkerHandoff.verified?(pr, settings.tracker.github.repo, opts),

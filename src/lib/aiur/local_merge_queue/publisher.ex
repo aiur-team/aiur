@@ -5,7 +5,7 @@ defmodule Aiur.LocalMergeQueue.Publisher do
 
   alias Aiur.Fs
   alias Aiur.Gateway.Placement
-  alias Aiur.GitHub.Access
+  alias Aiur.GitHub.MergeTransport
   alias Aiur.LocalMergeQueue.{Native, Worker}
 
   @spec receipt(Path.t()) :: Path.t()
@@ -94,7 +94,7 @@ defmodule Aiur.LocalMergeQueue.Publisher do
 
     with true <- current_hook?(record, settings, queue),
          :unchanged <- Keyword.get(opts, :placement_fun, &Placement.check/2).(issue, opts),
-         {:ok, token} <- Access.require_token(opts) do
+         {:ok, token} <- MergeTransport.require_token(opts) do
       args = ["landed", job, Worker.remote(settings, opts), "refs/heads/#{record["branch"]}", record["base"], record["commit"]]
 
       case Worker.git(args, token, opts) do

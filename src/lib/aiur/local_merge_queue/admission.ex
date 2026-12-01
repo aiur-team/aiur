@@ -3,16 +3,16 @@ defmodule Aiur.LocalMergeQueue.Admission do
 
   alias Aiur.{Commands, Config, Project, ReviewPolicy}
   alias Aiur.Gateway.Placement
-  alias Aiur.GitHub.{Access, LandingWithdrawal}
+  alias Aiur.GitHub.MergeTransport
   alias Aiur.LandingWatch.{Journal, TicketLookup, WorkerHandoff}
   alias Aiur.Orchestrator.SnapshotStore
-  alias Aiur.PrMerge.{Client, Facts, Gate}
+  alias Aiur.PrMerge.{Facts, Gate}
 
   @spec read(map(), map(), keyword()) :: {:ok, map()} | :hold | {:error, term()}
   def read(observation, settings, opts) do
     with true <- operational?(opts),
-         {:ok, token} <- Access.require_token(opts),
-         api = Keyword.get(opts, :policy_api, &Client.decision_request(token, Keyword.put(opts, :caller, "local_merge_queue"), &1, &2, &3)),
+         {:ok, token} <- MergeTransport.require_token(opts),
+         api = Keyword.get(opts, :policy_api, &MergeTransport.request(token, Keyword.put(opts, :caller, "local_merge_queue"), &1, &2, &3)),
          {:ok, pr} <- Facts.read(api, settings, observation.number, %{}),
          true <- pr.head == observation.head and pr.merge_queue == false and pr.required == [],
          :ok <- inactive_native_landing(pr, opts),
@@ -93,7 +93,7 @@ defmodule Aiur.LocalMergeQueue.Admission do
 
   defp inactive_native_landing(%{head: head, number: number, landing: %{"headRefOid" => head, "autoMergeRequest" => auto, "mergeQueueEntry" => queued}}, opts)
        when is_map(auto) or is_map(queued) do
-    case Keyword.get(opts, :withdraw_fun, &LandingWithdrawal.withdraw/2).(number, Keyword.put(opts, :caller, "local_merge_queue_withdrawal")) do
+    case Keyword.get(opts, :withdraw_fun, &MergeTransport.withdraw/2).(number, Keyword.put(opts, :caller, "local_merge_queue_withdrawal")) do
       {:ok, _actions} -> :hold
       {:error, reason, _actions} -> {:error, reason}
     end
