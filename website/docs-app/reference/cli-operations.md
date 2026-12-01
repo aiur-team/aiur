@@ -456,3 +456,11 @@ A merge-queue rule reports `ENQUEUED`, never a direct merge; rerun after GitHub 
 `aiur ownership migrate` claims an open ticket only when its *state* labels (`agent:todo`, `nuc:in-progress`) name exactly one mapped prefix; parked and queued labels never count. State labels from two mapped prefixes are `ambiguous`, and a ticket owned by another gateway is a `conflict`. Neither is changed.
 
 Without `--apply` it prints the plan and `writes: 0`. With it, each claim is a budget-paced write and the report prints `writes: <n>`; a re-run writes nothing. Labels are untouched. `<gateway>` must be the gateway running the command; a peer exits 64.
+
+## Submit local CI evidence
+
+See [the local runner contract](/apis/ci-failure-evidence#local-runners) for the fields and retry behavior.
+
+| Syntax | Behavior | Runnable example |
+| --- | --- | --- |
+| `aiur ci-report FILE` | Accepts exact-head retry and repair evidence from a trusted runner. | `aiur ci-report ci-result.json` |

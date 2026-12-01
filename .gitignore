@@ -103,3 +103,7 @@ src/priv/static/vendor/elk/0.11.1/aiur-layout-client.js
 /src/priv/command-delivery-policy*
 
 /packaging/npm/aiur-cli/libexec/gh-access/
+
+/src/priv/flake-policy
+/src/priv/flake-policy.sha256
+/src/priv/flake-policy.*.tmp
