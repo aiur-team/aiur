@@ -23,6 +23,39 @@ defmodule Aiur.LocalMergeQueue.AdmissionTest do
     assert :hold = Admission.read(observation, settings(), opts(dir, {200, []}, @base))
   end
 
+  @tag :tmp_dir
+  test "a tracked PR still in progress never requests live merge facts", %{tmp_dir: dir} do
+    opts =
+      opts(dir, {200, []}, @head)
+      |> Keyword.put(:ticket_state_fun, fn issue, _opts ->
+        assert issue == "123"
+        {:ok, "in-progress"}
+      end)
+      |> Keyword.put(:policy_api, fn _, _, _ -> flunk("held PR requested live facts") end)
+
+    observation = %{number: 1, head: @head, rest: %{"head" => %{"ref" => "aiur/123-test", "repo" => %{"full_name" => "owner/game"}}}}
+    assert :hold = Admission.read(observation, settings(), opts)
+  end
+
+  @tag :tmp_dir
+  test "paginated live facts stop at the per-admission request limit", %{tmp_dir: dir} do
+    count = :atomics.new(1, [])
+
+    opts =
+      opts(dir, {200, []}, @head)
+      |> Keyword.put(:request_fun, fn request ->
+        :atomics.add(count, 1, 1)
+
+        case URI.parse(request.url).path do
+          "/repos/owner/game/pulls/1/files" -> response({200, List.duplicate(%{"filename" => "game"}, 100)})
+          _ -> respond(request, {200, []}, @head)
+        end
+      end)
+
+    assert {:error, :local_merge_admission_budget} = Admission.read(%{number: 1, head: @head}, settings(), opts)
+    assert :atomics.get(count, 1) == 16
+  end
+
   defp opts(dir, rules, approved_head) do
     [
       token: "test",

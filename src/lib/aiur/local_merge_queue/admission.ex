@@ -1,22 +1,23 @@
 defmodule Aiur.LocalMergeQueue.Admission do
   @moduledoc false
 
-  alias Aiur.{Commands, Config, Project, ReviewPolicy}
+  alias Aiur.{Commands, Config, Project, ReviewPolicy, TicketBranch}
   alias Aiur.Gateway.Placement
   alias Aiur.GitHub.MergeTransport
   alias Aiur.LandingWatch.{Journal, TicketLookup, WorkerHandoff}
+  alias Aiur.LocalMergeQueue.Policy
   alias Aiur.Orchestrator.SnapshotStore
   alias Aiur.PrMerge.{Facts, Gate}
 
   @spec read(map(), map(), keyword()) :: {:ok, map()} | :hold | {:error, term()}
   def read(observation, settings, opts) do
     with true <- operational?(opts),
+         {:ok, ticket} <- allowed_ticket(observation, settings, opts),
          {:ok, token} <- MergeTransport.require_token(opts),
-         api = Keyword.get(opts, :policy_api, &MergeTransport.request(token, Keyword.put(opts, :caller, "local_merge_queue"), &1, &2, &3)),
-         {:ok, pr} <- Facts.read(api, settings, observation.number, %{}),
-         true <- pr.head == observation.head and pr.merge_queue == false and pr.required == [],
+         {:ok, limit} <- request_limit(opts),
+         {:ok, %{ticket: ^ticket} = pr} <- Facts.read(bounded_api(token, limit, opts), settings, observation.number, %{}),
+         true <- Policy.landing_facts?(pr, observation),
          :ok <- inactive_native_landing(pr, opts),
-         :ok <- allowed_ticket(observation, pr, opts),
          {:ok, false} <- Journal.merge_group_head_held?(pr.number, pr.head, opts),
          [] <- Gate.refusals(pr, settings.merge_policy, review_options(pr, settings, opts)),
          :ok <- commands_clear(pr.command_tickets, settings.tracker.github.repo, opts) do
@@ -40,20 +41,23 @@ defmodule Aiur.LocalMergeQueue.Admission do
     with {:ok, settings} <- Keyword.get(opts, :settings_fun, &Config.settings/0).(), do: {:ok, ReviewPolicy.resolve_repository(settings)}
   end
 
-  @spec plan(map(), map(), keyword()) :: {:ok, map()} | :hold
+  @spec plan(map(), map(), keyword()) :: {:ok, map()} | :hold | {:error, term()}
   def plan(observation, settings, opts) do
     queue = settings.merge_policy.local_queue
-    labels = observation.labels
-    lanes = Map.get(queue, "lanes", %{})
-    matches = Enum.filter(labels, &Map.has_key?(lanes, &1))
-    decide_plan(Enum.uniq(matches), lanes, queue, settings.merge_policy.premerge_checks, opts)
+
+    legacy =
+      settings.merge_policy.premerge_checks
+      |> Enum.with_index(1)
+      |> Map.new(fn {command, index} -> {"premerge:#{index}", %{"command" => command}} end)
+
+    required = Map.merge(queue["gates"], legacy)
+
+    with {:ok, lane, gates} <- Policy.gate_plan(observation.labels, required, Map.get(queue, "lanes", %{})) do
+      placed_plan(lane, gates, queue, opts)
+    end
   end
 
-  defp decide_plan(matches, lanes, queue, premerge_checks, opts) when length(matches) <= 1 do
-    lane = List.first(matches)
-    extra = Map.get(lanes, lane, %{})
-    legacy = premerge_checks |> Enum.with_index(1) |> Map.new(fn {command, index} -> {"premerge:#{index}", %{"command" => command}} end)
-    gates = queue["gates"] |> Map.merge(extra) |> Map.merge(legacy) |> Enum.sort()
+  defp placed_plan(lane, gates, queue, opts) do
     requirements = gates |> Enum.flat_map(fn {_name, gate} -> Map.get(gate, "requires", []) end) |> Enum.uniq()
     issue = %{labels: Enum.map(requirements, &("requires:" <> &1))}
 
@@ -63,15 +67,33 @@ defmodule Aiur.LocalMergeQueue.Admission do
     end
   end
 
-  defp decide_plan(_matches, _lanes, _queue, _premerge_checks, _opts), do: :hold
+  defp allowed_ticket(observation, settings, opts) do
+    repo = settings.tracker.github.repo
+    ticket = observation |> Map.get(:rest) |> ReviewPolicy.ticket_ref(repo) |> TicketBranch.ticket_id()
+    decision = if ticket, do: TicketLookup.fetch(observation, opts), else: {:ok, nil}
 
-  defp allowed_ticket(_observation, %{ticket: nil}, _opts), do: :ok
-
-  defp allowed_ticket(observation, _pr, opts) do
-    case TicketLookup.fetch(observation, opts) do
-      {:ok, _ticket, state, false, false} when state in ["ci-wait", "human-review", "merging"] -> :ok
+    case decision do
       {:error, _} = error -> error
-      _ -> :hold
+      facts -> if Policy.ticket?(facts), do: {:ok, ticket}, else: :hold
+    end
+  end
+
+  defp request_limit(opts) do
+    case Keyword.fetch(opts, :admission_requests) do
+      {:ok, limit} -> {:ok, limit}
+      :error -> with {:ok, limits} <- Policy.limits(), do: {:ok, limits.admission_requests}
+    end
+  end
+
+  defp bounded_api(token, limit, opts) do
+    transport_opts = Keyword.put(opts, :caller, "local_merge_queue")
+    api = Keyword.get(opts, :policy_api, &MergeTransport.request(token, transport_opts, &1, &2, &3))
+    requests = :atomics.new(1, [])
+
+    fn method, path, body ->
+      if :atomics.add_get(requests, 1, 1) <= limit,
+        do: api.(method, path, body),
+        else: {:error, :local_merge_admission_budget}
     end
   end
 

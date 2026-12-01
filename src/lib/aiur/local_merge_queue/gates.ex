@@ -2,7 +2,7 @@ defmodule Aiur.LocalMergeQueue.Gates do
   @moduledoc false
 
   alias Aiur.CI.LocalFlakeReport
-  alias Aiur.LocalMergeQueue.Native
+  alias Aiur.LocalMergeQueue.{Deadline, Native, Policy}
 
   @spec run(map(), map(), Path.t(), keyword()) :: :ok | {:failed, String.t()} | {:error, term()}
   def run(pr, plan, job, opts) do
@@ -23,12 +23,12 @@ defmodule Aiur.LocalMergeQueue.Gates do
     attempt = length(attempts) + 1
     log = Path.join(job, "#{gate.name}-#{attempt}.log")
 
-    case Keyword.get(opts, :hook_fun, &Native.hook/5).("check", job, gate.runner, gate.command, log) do
+    case hook(job, gate, log, opts) do
       verdict when verdict in [:passed, :failed] ->
         result = observation(pr, gate, job, attempt, verdict)
         attempts = attempts ++ [result]
         report = Jason.encode!(%{pr: pr.number, test: gate.identity, attempts: attempts})
-        reply = Keyword.get(opts, :report_fun, &LocalFlakeReport.submit/2).(report, opts)
+        reply = Deadline.call(opts, fn -> Keyword.get(opts, :report_fun, &LocalFlakeReport.submit/2).(report, opts) end)
 
         case next(reply, verdict, attempt, log) do
           :retry -> run_gate(pr, gate, job, attempts, opts)
@@ -51,9 +51,21 @@ defmodule Aiur.LocalMergeQueue.Gates do
     }
   end
 
-  defp next({:ok, :retry}, :failed, attempt, _log) when attempt < 51, do: :retry
-  defp next({:ok, status}, :passed, _attempt, _log) when status in [:passed, :suspected_flake], do: :ok
-  defp next({:ok, _}, :failed, _attempt, log), do: {:failed, log}
+  defp hook(job, gate, log, opts) do
+    case Deadline.timeout(opts, 1_800_000) do
+      0 -> {:error, :local_merge_lane_deadline}
+      timeout -> Keyword.get(opts, :hook_fun, &Native.hook(&1, &2, &3, &4, &5, timeout)).("check", job, gate.runner, gate.command, log)
+    end
+  end
+
+  defp next({:ok, status}, verdict, attempt, log) do
+    case Policy.retry(status, verdict, attempt) do
+      :passed -> :ok
+      :failed -> {:failed, log}
+      result -> result
+    end
+  end
+
   defp next({:error, _} = error, _, _, _), do: error
   defp next(_, _, _, _), do: {:error, :invalid_local_gate_report}
 end

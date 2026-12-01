@@ -5,24 +5,14 @@ defmodule Aiur.LocalMergeQueue.Worker do
 
   alias Aiur.GitHub.MergeTransport
   alias Aiur.LocalMergeQueue
-  alias Aiur.LocalMergeQueue.{Admission, Gates, Native, Publisher}
+  alias Aiur.LocalMergeQueue.{Admission, Deadline, Gates, Native, Publisher}
 
-  @spec run([map()], map(), map(), Path.t(), keyword()) :: :hold | {:landed, pos_integer()} | {:failed, map()} | {:error, term()}
-  def run(entries, plan, settings, root, opts) do
-    Enum.reduce_while(entries, :hold, fn entry, previous ->
-      case attempt(entry, plan, settings, root, opts) do
-        :hold -> {:cont, previous}
-        {:error, _} = error -> {:cont, error}
-        result -> {:halt, result}
-      end
-    end)
-  end
-
-  defp attempt(entry, plan, settings, root, opts) do
+  @spec run(map(), map(), map(), Path.t(), keyword()) :: :hold | {:landed, pos_integer()} | {:failed, map()} | {:error, term()}
+  def run(entry, plan, settings, root, opts) do
     with {:ok, pr} <- read(entry, settings, opts),
          true <- pr.base_sha == entry.base_oid,
-         {:ok, ^plan} <- Admission.plan(pr, settings, opts),
-         {:ok, token} <- MergeTransport.require_token(opts) do
+         {:ok, ^plan} <- Deadline.call(opts, fn -> Admission.plan(pr, settings, opts) end),
+         {:ok, token} <- Deadline.call(opts, fn -> MergeTransport.require_token(opts) end) do
       run_candidate(root, pr, entry, plan, settings, token, opts)
     else
       {:error, _} = error -> error
@@ -62,13 +52,13 @@ defmodule Aiur.LocalMergeQueue.Worker do
   end
 
   defp deliver(job, candidate, pr, entry, plan, settings, opts) do
-    with {:ok, current} <- Admission.settings(opts),
+    with {:ok, current} <- Deadline.call(opts, fn -> Admission.settings(opts) end),
          true <- LocalMergeQueue.enabled?(current) and current.tracker.github.repo == settings.tracker.github.repo,
          {:ok, fresh} <- read(entry, current, opts),
          true <- fresh.base_sha == pr.base_sha and fresh.head == pr.head and fresh.base == pr.base,
-         {:ok, ^plan} <- Admission.plan(fresh, current, opts),
-         :ok <- Publisher.stage(job, candidate, pr, plan, settings),
-         {:ok, fresh_token} <- MergeTransport.require_token(opts),
+         {:ok, ^plan} <- Deadline.call(opts, fn -> Admission.plan(fresh, current, opts) end),
+         :ok <- Deadline.call(opts, fn -> Publisher.stage(job, candidate, pr, plan, settings) end),
+         {:ok, fresh_token} <- Deadline.call(opts, fn -> MergeTransport.require_token(opts) end),
          {:ok, _} <- git(["land" | git_identity(job, pr, settings, opts)] ++ [candidate], fresh_token, opts) do
       {:landed, pr.number}
     else
@@ -107,7 +97,14 @@ defmodule Aiur.LocalMergeQueue.Worker do
   def remote(settings, opts), do: Keyword.get_lazy(opts, :remote, fn -> "https://github.com/#{settings.tracker.github.repo}.git" end)
 
   @spec git([String.t()], String.t(), keyword()) :: {:ok, String.t()} | {:error, term()}
-  def git(args, token, opts), do: Keyword.get(opts, :git_fun, &Native.git/2).(args, token)
+  def git(args, token, opts) do
+    case Deadline.timeout(opts, 120_000) do
+      0 -> {:error, :local_merge_lane_deadline}
+      timeout -> Keyword.get(opts, :git_fun, &Native.git(&1, &2, timeout)).(args, token)
+    end
+  end
 
-  defp read(entry, settings, opts), do: Keyword.get(opts, :admit_fun, &Admission.read/3).(entry, settings, opts)
+  defp read(entry, settings, opts) do
+    Deadline.call(opts, fn -> Keyword.get(opts, :admit_fun, &Admission.read/3).(entry, settings, opts) end)
+  end
 end

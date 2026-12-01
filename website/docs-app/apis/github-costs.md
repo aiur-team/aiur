@@ -111,6 +111,11 @@ Opted-in repositories use open-PR observations and uncached merge facts before
 testing and again before landing. Decision requests use `local_merge_queue`.
 Native auto-merge withdrawal uses `local_merge_queue_withdrawal`.
 
+A tracked PR must pass a conditional ticket-state read before Aiur requests
+live merge facts. Each facts read permits up to 16 requests. A poll starts
+up to four candidates across free lanes. A held candidate waits five minutes
+before the queue reads it again.
+
 The daemon reads the base and legacy check summary with Contents permission
 and active rules with Metadata permission. It accepts the private-plan limit
 only after confirming an unprotected base. Gates use local CI report intake.

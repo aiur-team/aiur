@@ -197,7 +197,9 @@ merge_policy:
   Aiur passes three arguments in order: `check` or
   `publish`, the path to a fresh Git checkout, and the configured
   command as a single argument. Zero means success. The launcher receives a
-  clean environment and supplies toolchains and asset mounts. For
+  clean environment and supplies toolchains and asset mounts. Queue hosts
+  need Linux with util-linux at `/usr/bin/prlimit`. Aiur caps virtual memory
+  at 8 GiB for each launcher process and each process it starts. For
   `check`, it must isolate candidate code from daemon credentials,
   state, and other jobs. Give checks only the asset access they need.
 - `gates` is a nonempty map from gate names to `command`
@@ -220,16 +222,23 @@ merge_policy:
   older commits from overwriting a newer release when gateways publish to
   the same destination.
 
-Start or restart the Aiur daemon on each eligible host after adding the queue.
-The daemon checks the effective
-review policy and blocking Commands before testing and again before landing.
+An eligible running daemon applies config reloads on its next queue poll.
+The daemon checks the effective review policy and blocking Commands before
+testing and again before landing.
 
 With review off, run the worker and its gates on a gateway that can read
 the worker's exact-head handoff record. Assign the same asset requirements
 to the ticket and its gate when that record is host-local.
 
-A failed gate uses the configured CI recovery limit for same-input retries.
-A persistent failure holds that candidate until the head or base changes.
+Each lane attempt has 30 minutes total, including Git operations, checks and
+retries. A gate runs at most three times, subject to the configured CI recovery
+limit. A persistent gate failure holds that candidate until the head, base or
+gate plan changes.
+
+Other holds wait five minutes before retrying the same candidate.
+A poll starts at most four candidate attempts across free lanes,
+and each live PR admission read allows up to 16 requests. The separate
+publish run has its own 30-minute timeout.
 
 The daemon fast-forwards the base to the tested two-parent commit using an
 exact-base Git lease. The base must allow that direct update. The queue holds

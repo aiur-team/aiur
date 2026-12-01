@@ -6,7 +6,7 @@ defmodule Aiur.LocalMergeQueue.Publisher do
   alias Aiur.Fs
   alias Aiur.Gateway.Placement
   alias Aiur.GitHub.MergeTransport
-  alias Aiur.LocalMergeQueue.{Native, Worker}
+  alias Aiur.LocalMergeQueue.{Native, Policy, Worker}
 
   @spec receipt(Path.t()) :: Path.t()
   def receipt(job), do: Path.join(job, "publish.json")
@@ -60,28 +60,24 @@ defmodule Aiur.LocalMergeQueue.Publisher do
     |> Base.encode16(case: :lower)
   end
 
-  @spec drain([Path.t()], map(), MapSet.t(), keyword()) :: :ok
+  @spec drain([Path.t()], map(), [String.t() | nil], keyword()) :: :ok | {:error, term()}
   def drain(receipts, settings, active_lanes, opts) do
-    _waiting_lanes =
-      receipts
-      |> Enum.flat_map(fn path ->
-        with {:ok, record} <- read(path),
-             false <- MapSet.member?(active_lanes, record["lane"]) do
-          [{path, record}]
-        else
-          _ -> []
-        end
-      end)
-      |> Enum.sort_by(fn {_path, record} -> record["staged_at"] end)
-      |> Enum.reduce(MapSet.new(), fn {path, record}, waiting ->
-        lane = record["lane"]
+    records =
+      for path <- receipts,
+          {:ok, %{"lane" => lane, "staged_at" => staged_at} = record} <- [read(path)],
+          is_nil(lane) or is_binary(lane),
+          is_integer(staged_at),
+          do: {path, record}
 
-        if MapSet.member?(waiting, lane) or publish(Path.dirname(path), record, settings, opts) == :ok,
-          do: waiting,
-          else: MapSet.put(waiting, lane)
-      end)
+    indexed = records |> Enum.with_index() |> Map.new(fn {record, id} -> {id, record} end)
+    rows = Enum.map(indexed, fn {id, {_path, record}} -> {id, record["lane"], record["staged_at"]} end)
 
-    :ok
+    with {:ok, ids} <- Policy.publish_order(rows, active_lanes) do
+      Enum.each(ids, fn id ->
+        {path, record} = Map.fetch!(indexed, id)
+        publish(Path.dirname(path), record, settings, opts)
+      end)
+    end
   end
 
   defp read(path) do

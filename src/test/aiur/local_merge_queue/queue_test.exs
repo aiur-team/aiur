@@ -177,6 +177,80 @@ defmodule Aiur.LocalMergeQueue.QueueTest do
     assert_eventually(fn -> tip(ctx.origin) != ctx.base end, 200)
   end
 
+  test "a tick bounds live admission reads even with a backlog, and rotates held PRs", ctx do
+    head = self()
+
+    entries =
+      for id <- 1..20 do
+        lane = "game:#{div(id - 1, 2)}"
+        %{number: id, state: "OPEN", base: "main", base_oid: ctx.base, head: ctx.base, draft?: false, rest: %{"labels" => [%{"name" => lane}]}}
+      end
+
+    lanes = Map.new(0..9, &{"game:#{&1}", %{}})
+
+    api = fn "get", path, nil ->
+      send(head, {:request, path})
+      {:error, :not_ready}
+    end
+
+    server =
+      queue(ctx, entries, %{"lanes" => lanes},
+        clock: fn -> 0 end,
+        admit_fun: &LocalMergeQueue.Admission.read/3,
+        policy_api: api
+      )
+
+    assert_eventually(fn -> map_size(:sys.get_state(server).held) == 4 end, 200)
+    assert requests() == Enum.map([1, 3, 5, 7], &"repos/owner/repo/pulls/#{&1}")
+
+    send(server, :poll)
+    assert_eventually(fn -> map_size(:sys.get_state(server).held) == 8 end, 200)
+    assert requests() == Enum.map([2, 4, 6, 8], &"repos/owner/repo/pulls/#{&1}")
+  end
+
+  test "a lane cannot land if its total deadline expires during a successful gate", ctx do
+    entry = pr(ctx, 1)
+    clock = :atomics.new(1, [])
+
+    hook = fn mode, job, runner, command, log ->
+      :passed = native_hook(mode, job, runner, command, log)
+      :atomics.put(clock, 1, 1_800_001)
+      :passed
+    end
+
+    server = queue(ctx, [entry], %{}, clock: fn -> :atomics.get(clock, 1) end, hook_fun: hook)
+    assert_eventually(fn -> :sys.get_state(server).held[1] != nil end, 200)
+    assert :atomics.get(clock, 1) == 1_800_001
+    assert tip(ctx.origin) == ctx.base
+  end
+
+  test "a failing gate stops after three executions even when flake recovery still requests retries", ctx do
+    entry = pr(ctx, 1)
+    owner = self()
+
+    report = fn json, _opts ->
+      send(owner, {:attempt, length(Jason.decode!(json)["attempts"])})
+      {:ok, :retry}
+    end
+
+    server = queue(ctx, [entry], %{"gates" => gates("false")}, report_fun: report)
+
+    for attempt <- 1..3, do: assert_receive({:attempt, ^attempt}, 5_000)
+    assert_eventually(fn -> :sys.get_state(server).failed[1] != nil end, 200)
+    refute_received {:attempt, 4}
+    assert tip(ctx.origin) == ctx.base
+  end
+
+  defp requests, do: Enum.sort(collect_requests([]))
+
+  defp collect_requests(paths) do
+    receive do
+      {:request, path} -> collect_requests([path | paths])
+    after
+      0 -> paths
+    end
+  end
+
   defp queue(ctx, observations, config, overrides \\ []) do
     supervisor = start_supervised!({Task.Supervisor, []})
     config = Map.merge(%{"runner" => ctx.runner, "gates" => gates("test -f base")}, config)

@@ -233,8 +233,12 @@ fn hook(
     let output = File::create(log)?;
     // The operator's launcher supplies toolchains and isolates the candidate from
     // daemon state. No daemon credentials or ambient environment cross this call.
-    let status = Command::new(runner)
+    // A hard address-space limit follows the launcher and each child it starts.
+    let status = Command::new("/usr/bin/prlimit")
         .args([
+            "--as=8589934592:8589934592", // 8 GiB
+            "--",
+            runner,
             mode,
             checkout.to_str().ok_or("invalid checkout path")?,
             command,

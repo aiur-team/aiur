@@ -24,6 +24,11 @@ defmodule Aiur.Application.ProjectChildren do
     ]
 
   @doc false
+  @spec local_merge_queue_child(boolean()) :: module() | nil
+  def local_merge_queue_child(true), do: Aiur.LocalMergeQueue
+  def local_merge_queue_child(false), do: nil
+
+  @doc false
   @spec agent_triggers_child() :: {module(), keyword()} | nil
   def agent_triggers_child do
     case Aiur.Config.settings() do
@@ -66,7 +71,7 @@ defmodule Aiur.Application.ProjectChildren do
       Aiur.OverlapReviewer,
       Aiur.OverlapReviewer.Live,
       {Aiur.Orchestrator, name: Aiur.Project.name(Aiur.Orchestrator, id), initial_poll?: Application.get_env(:aiur, :orchestrator_initial_poll?, true)},
-      Aiur.LocalMergeQueue.child(),
+      Aiur.LocalMergeQueue,
       Aiur.BuildQueue.child(Keyword.get(opts, :recording?, true)),
       agent_triggers_child(),
       Aiur.Workspace.Trash.Sweeper,
