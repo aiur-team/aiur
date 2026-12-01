@@ -4,7 +4,7 @@ defmodule Aiur.Handoff.AdopterTest do
   alias Aiur.AgentRunner.Handoff, as: Runner
   alias Aiur.Capacity.LedgerStore
   alias Aiur.Handoff.{Adopter, Compatibility, Record, Report}
-  alias Aiur.Orchestrator.{Dispatcher, OrphanedWorkers, StartupClaimReconciler, State, StatusReport, TrackerTasks}
+  alias Aiur.Orchestrator.{Dispatcher, OrphanedWorkers, StartupClaimReconciler, State, StatusReport}
 
   setup do
     dir = Path.join(System.tmp_dir!(), "adopter-#{System.unique_integer([:positive])}")
@@ -272,56 +272,6 @@ defmodule Aiur.Handoff.AdopterTest do
       )
 
     assert state.retry_attempts["one"].issue_state == "todo"
-  end
-
-  test "the live boot adopts workers before a held fallback lookup answers", %{dir: dir} do
-    assert :ok = Record.write(record([agent(dir, "kept"), agent(dir, "lost")]), dir: dir)
-    parent = self()
-
-    opts =
-      options(dir,
-        runner: fn agent, _, recipient, _ ->
-          status = if agent["identifier"] == "kept", do: {:ok, %{}}, else: {:error, :relay_gone}
-          send(recipient, {:handoff_adopted, self(), status})
-
-          if agent["identifier"] == "kept" do
-            receive do
-              :handoff_continue -> send(parent, :adopted_worker_continued)
-            end
-          end
-        end,
-        stop_agent: fn _ -> :ok end,
-        issue_state_fetcher: fn ["lost"] ->
-          send(parent, {:fallback_blocked, self()})
-
-          receive do
-            :release_lookup -> {:ok, [%Aiur.Issue{id: "lost", identifier: "lost", title: "fallback", state: "todo"}]}
-          end
-        end
-      )
-
-    owner =
-      Task.async(fn ->
-        Process.register(self(), :handoff_fallback_test_owner)
-        state = Adopter.adopt(%State{snapshot_key: :handoff_fallback_test_owner}, opts)
-        send(parent, {:boot_finished, Map.keys(state.running)})
-
-        receive do
-          {ref, result} -> TrackerTasks.result(state, ref, result)
-        end
-      end)
-
-    assert_receive {:fallback_blocked, lookup}, 1_000
-
-    try do
-      assert_receive :adopted_worker_continued, 1_000
-      assert_receive {:boot_finished, ["kept"]}, 1_000
-    after
-      send(lookup, :release_lookup)
-    end
-
-    assert {:handled, state} = Task.await(owner)
-    assert state.retry_attempts["lost"].issue_state == "todo"
   end
 
   test "consume failure stops staged runners before they resume", %{dir: dir} do

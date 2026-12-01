@@ -2,6 +2,7 @@ defmodule Aiur.Handoff.TimingsTest do
   use ExUnit.Case, async: false
 
   import ExUnit.CaptureIO
+  import Aiur.DispatcherTestSupport, only: [wait_until: 1]
   alias Aiur.Handoff.{CLI, Record, Timings}
   alias Aiur.Orchestrator.{DispatchCycleCompletion, State}
 
@@ -31,8 +32,27 @@ defmodule Aiur.Handoff.TimingsTest do
     assert alert[:message] == "Handoff slow-test took 3000ms"
     refute_received {"system.restart.handoff.slow", _}
 
-    Timings.arm_cold_poll("slow-test", dir: dir)
-    assert %{poll_cycles_completed: 1} = DispatchCycleCompletion.finish(%State{poll_interval_ms: 60_000})
+    lock = {{Record, Record.path(dir: dir)}, self()}
+    assert :global.set_lock(lock)
+
+    try do
+      dispatch =
+        Task.async(fn ->
+          Timings.arm_cold_poll("slow-test", dir: dir)
+          DispatchCycleCompletion.finish(%State{poll_interval_ms: 60_000})
+        end)
+
+      assert {:ok, %{poll_cycles_completed: 1}} = Task.yield(dispatch, 3_000)
+      assert capture_io(fn -> CLI.report(opts) end) =~ "cold_poll=pending"
+    after
+      :global.del_lock(lock)
+    end
+
+    wait_until(fn ->
+      {:ok, archive} = Aiur.JsonStore.read(file)
+      is_integer(archive["cold_poll_ms"])
+    end)
+
     assert capture_io(fn -> CLI.report(opts) end) =~ ~r/adoption=9ms cold_poll=\d+ms workers=42:7ms/
     refute_received {"system.restart.handoff.slow", _}
   end

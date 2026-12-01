@@ -8,7 +8,7 @@ defmodule Aiur.Handoff.Adopter do
   alias Aiur.Config.Paths
   alias Aiur.Handoff.{Compatibility, Record, Report, Timings}
   alias Aiur.Handoff.Fallback
-  alias Aiur.Orchestrator.{AdoptedBoot, DispatchPolicy, Slots, State, TrackerTasks}
+  alias Aiur.Orchestrator.{AdoptedBoot, DispatchPolicy, Slots, State}
   alias Aiur.Tracker
 
   @spec adopt(State.t(), keyword()) :: State.t()
@@ -46,12 +46,13 @@ defmodule Aiur.Handoff.Adopter do
     case Record.consume(Enum.reverse(outcomes), opts) do
       :ok ->
         failed_ids = outcomes |> Enum.filter(&(Map.get(&1, :status) == "fallback")) |> Enum.map(& &1.issue_id)
+        next = fallback_agents(next, Enum.filter(agents, &(&1["issue_id"] in failed_ids)), opts)
         next = AdoptedBoot.restore(next)
         CapacityGate.rebuild_holds(Map.values(next.running), opts)
         for {_id, entry} <- next.running, entry[:adopted_from] == record["handoff_id"], do: send(entry.pid, :handoff_continue)
         Timings.arm_cold_poll(record["handoff_id"], opts)
         Report.notify(opts)
-        fallback_agents(next, Enum.filter(agents, &(&1["issue_id"] in failed_ids)), opts)
+        next
 
       {:error, reason} ->
         for {id, entry} <- next.running, not Map.has_key?(previous.running, id), do: Task.Supervisor.terminate_child(Aiur.TaskSupervisor, entry.pid)
@@ -170,9 +171,23 @@ defmodule Aiur.Handoff.Adopter do
     ids = agents |> Enum.map(& &1["issue_id"]) |> Enum.filter(&is_binary/1)
     fetch = Keyword.get(opts, :issue_state_fetcher, &Tracker.fetch_issue_states_by_ids/1)
 
-    # The broker can hold this read while the successor is already able to
-    # resume adopted providers and dispatch other tickets.
-    TrackerTasks.run(state, :handoff_fallback, fn -> fetch.(ids) end, &apply_fallback_states(&1, &2, agents))
+    fetched =
+      case fetch.(ids) do
+        {:ok, issues} when is_list(issues) -> {:ok, Map.new(issues, &{&1.id, &1})}
+        {:error, reason} -> {:error, reason}
+        result -> {:error, {:invalid_issue_state_result, result}}
+      end
+
+    Enum.reduce(agents, state, fn agent, current ->
+      case fetched do
+        {:ok, issues} ->
+          fallback_one(agent, Map.get(issues, agent["issue_id"]), current)
+
+        {:error, reason} ->
+          Logger.warning("Handoff fallback deferred ticket=#{agent["identifier"]} reason=#{inspect(reason)}")
+          current
+      end
+    end)
   rescue
     error ->
       Logger.warning("Handoff fallback state lookup failed: #{Exception.message(error)}")
@@ -181,25 +196,6 @@ defmodule Aiur.Handoff.Adopter do
     kind, reason ->
       Logger.warning("Handoff fallback state lookup failed: #{inspect({kind, reason})}")
       state
-  end
-
-  defp apply_fallback_states(state, {:ok, issues}, agents) when is_list(issues) do
-    by_id = Map.new(issues, fn %Aiur.Issue{id: id} = issue -> {id, issue} end)
-
-    Enum.reduce(agents, state, fn agent, current ->
-      id = agent["issue_id"]
-
-      if MapSet.member?(current.claimed, id) or TrackerTasks.issue_pending?(current, id),
-        do: current,
-        else: fallback_one(agent, Map.get(by_id, id), current)
-    end)
-  rescue
-    error -> apply_fallback_states(state, {:invalid_issue_state_result, Exception.message(error)}, agents)
-  end
-
-  defp apply_fallback_states(state, result, agents) do
-    Logger.warning("Handoff fallback deferred tickets=#{inspect(Enum.map(agents, & &1["identifier"]))} result=#{inspect(result)}")
-    state
   end
 
   defp fallback_one(agent, %Aiur.Issue{} = issue, state) do

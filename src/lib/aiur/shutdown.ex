@@ -201,8 +201,7 @@ defmodule Aiur.Shutdown do
   end
 
   defp protected_processes do
-    roots = for transport <- protected_transports(), key <- ~w(relay_pid provider_pid os_pid), pid = transport[key], is_integer(pid) and pid > 0, do: pid
-    ProcessTree.process_forest(roots)
+    for transport <- protected_transports(), key <- ~w(relay_pid provider_pid os_pid), pid = transport[key], is_integer(pid) and pid > 0, member <- ProcessTree.process_tree(pid), do: member
   end
 
   # On graceful exit the BEAM has already deleted every session via

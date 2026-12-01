@@ -8,6 +8,8 @@ defmodule Aiur.Handoff.Record do
   the adoption result and drops the conversation.
   """
 
+  require Logger
+
   alias Aiur.Config.Paths
   alias Aiur.JsonStore
   alias Aiur.Project.Context
@@ -86,6 +88,24 @@ defmodule Aiur.Handoff.Record do
     file = path(opts)
     timings = if is_integer(opts[:adoption_ms]), do: %{"adoption_ms" => opts[:adoption_ms]}, else: %{}
     :global.trans({{__MODULE__, file}, self()}, fn -> consume_file(file, outcome, timings) end)
+  end
+
+  @doc false
+  @spec record_cold_poll(Path.t(), String.t(), non_neg_integer()) :: :ok
+  def record_cold_poll(file, id, elapsed) do
+    :global.trans({{__MODULE__, file}, self()}, fn ->
+      archived = file <> ".consumed"
+
+      with {:ok, %{"handoff_id" => ^id} = record} <- JsonStore.read(archived) do
+        JsonStore.write!(archived, Map.put(record, "cold_poll_ms", elapsed), mode: @file_mode)
+      end
+    end)
+
+    :ok
+  rescue
+    error ->
+      Logger.warning("Could not record handoff cold poll timing: #{Exception.message(error)}")
+      :ok
   end
 
   defp consume_file(file, outcome, timings) do

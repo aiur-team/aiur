@@ -56,37 +56,6 @@ defmodule Aiur.ProcessTree do
   def process_tree(_os_pid), do: []
 
   @doc false
-  @spec process_forest([pos_integer()], (-> {String.t(), non_neg_integer()})) :: [pos_integer()]
-  def process_forest(roots, census \\ fn -> ProcessExhaustion.cmd("ps", ["-axo", "pid=,ppid="], stderr_to_stdout: true) end)
-  def process_forest([], _census), do: []
-
-  def process_forest(roots, census) do
-    case census.() do
-      {rows, 0} ->
-        children = rows |> String.split("\n", trim: true) |> Enum.reduce(%{}, &index_child/2)
-        roots |> snapshot_tree(children, MapSet.new()) |> MapSet.to_list()
-
-      _ ->
-        Enum.flat_map(roots, &process_tree/1)
-    end
-  rescue
-    _error -> Enum.flat_map(roots, &process_tree/1)
-  end
-
-  defp index_child(row, children) do
-    [pid, parent] = row |> String.split() |> Enum.map(&String.to_integer/1)
-    Map.update(children, parent, [pid], &[pid | &1])
-  end
-
-  defp snapshot_tree([], _children, seen), do: seen
-
-  defp snapshot_tree([pid | rest], children, seen) do
-    if MapSet.member?(seen, pid),
-      do: snapshot_tree(rest, children, seen),
-      else: snapshot_tree(Map.get(children, pid, []) ++ rest, children, MapSet.put(seen, pid))
-  end
-
-  @doc false
   @spec process_group_alive?(nil | integer()) :: boolean()
   def process_group_alive?(process_group_id) when is_integer(process_group_id) and process_group_id > 0 do
     match?({_, 0}, System.cmd("kill", ["-0", "--", "-#{process_group_id}"], stderr_to_stdout: true))

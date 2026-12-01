@@ -421,7 +421,7 @@ defmodule Aiur.Claude.RemoteControl do
   # sweep must never kill (itself, or a child it is still supervising).
   defp self_pid_tree do
     case Integer.parse(System.pid()) do
-      {pid, _} -> Aiur.ProcessTree.process_forest([pid])
+      {pid, _} -> Aiur.ProcessTree.process_tree(pid)
       :error -> []
     end
   end
