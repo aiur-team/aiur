@@ -96,7 +96,7 @@ defmodule Aiur.LandingWatch.MainRecoveryRerunTest do
     assert {:ok, []} = Journal.rerun_backlog(journal_path: path)
   end
 
-  test "unapproved linked error ticket returns to rework after recovered main CI reruns its failed job" do
+  test "a non-stale PR failure does not rerun or recover an error ticket" do
     parent = self()
     path = journal_path()
     run = failed_gate()
@@ -136,8 +136,8 @@ defmodule Aiur.LandingWatch.MainRecoveryRerunTest do
                now_ms: @started_ms + 3_600_000
              )
 
-    assert_received {:rerun, 99}
-    assert_received {:transition, "17", "rework"}
+    refute_received {:rerun, 99}
+    refute_received {:transition, "17", "rework"}
   end
 
   defp opts(path, overrides) do
