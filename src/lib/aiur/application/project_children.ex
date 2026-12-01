@@ -66,7 +66,7 @@ defmodule Aiur.Application.ProjectChildren do
       Aiur.OverlapReviewer,
       Aiur.OverlapReviewer.Live,
       {Aiur.Orchestrator, name: Aiur.Project.name(Aiur.Orchestrator, id), initial_poll?: Application.get_env(:aiur, :orchestrator_initial_poll?, true)},
-      Aiur.LocalMergeQueue,
+      Aiur.LocalMergeQueue.child(),
       Aiur.BuildQueue.child(Keyword.get(opts, :recording?, true)),
       agent_triggers_child(),
       Aiur.Workspace.Trash.Sweeper,

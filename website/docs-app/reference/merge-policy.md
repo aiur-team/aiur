@@ -220,7 +220,8 @@ merge_policy:
   older commits from overwriting a newer release when gateways publish to
   the same destination.
 
-An Aiur daemon must be running on an eligible host. It checks the effective
+Start or restart the Aiur daemon on each eligible host after adding the queue.
+The daemon checks the effective
 review policy and blocking Commands before testing and again before landing.
 
 With review off, run the worker and its gates on a gateway that can read

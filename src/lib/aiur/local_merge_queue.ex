@@ -23,6 +23,10 @@ defmodule Aiur.LocalMergeQueue do
   def enabled?(%{tracker: %{kind: "github"}, merge_policy: %{ci: "external", local_queue: queue}}), do: is_map(queue)
   def enabled?(_settings), do: false
 
+  @doc false
+  @spec child() :: module() | nil
+  def child, do: if(enabled?(), do: __MODULE__)
+
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
     GenServer.start_link(__MODULE__, Project.carry(opts), name: Keyword.get(opts, :name, Project.via(__MODULE__)))
