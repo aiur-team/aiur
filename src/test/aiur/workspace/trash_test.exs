@@ -101,7 +101,7 @@ defmodule Aiur.Workspace.TrashTest do
     assert File.exists?(Path.join(new, "workspace/README.md"))
   end
 
-  test "trash sweeps expired Executor thread uploads", %{test_root: root} do
+  test "trash sweeps expired Executor thread uploads through retained workspace entries", %{test_root: root, state_dir: state} do
     configure!(root)
     media_root = Path.join(Aiur.Config.workspace_root(), ".aiur/executor-thread-media")
     File.mkdir_p!(media_root)
@@ -126,6 +126,9 @@ defmodule Aiur.Workspace.TrashTest do
     refute File.exists?(media_path)
     refute File.exists?(Path.join(media_root, upload_id <> ".json"))
     refute File.exists?(Path.join(media_root, attachment_id <> ".json"))
+    [entry] = trash_entries(state)
+    assert Path.basename(entry) =~ "executor-thread-media-"
+    assert File.exists?(Path.join(entry, "workspace/" <> Path.basename(media_path)))
   end
 
   test "persistent links reject traversal, checkout targets and existing content", %{test_root: root} do

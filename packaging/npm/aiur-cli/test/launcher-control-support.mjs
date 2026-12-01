@@ -63,6 +63,8 @@ export function setupControlRpc() {
 export function runControl(launcher, releaseDir, env, args = ["pause", "--all"]) {
   return spawnSync(launcher, args, {
     encoding: "utf8",
+    timeout: 5_000,
+    maxBuffer: 128 * 1024,
     env: {
       ...process.env,
       AIUR_RELEASE_DIR: releaseDir,

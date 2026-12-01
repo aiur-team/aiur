@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { readFileSync, existsSync, rmSync } from "node:fs";
+import { readFileSync, existsSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import path from "node:path";
 import { root, captureFile, useTempRoot } from "./launcher-support.mjs";
 import { runControl, setupControlRpc } from "./launcher-control-support.mjs";
@@ -447,6 +447,18 @@ test("a fast control rpc reply returns immediately instead of waiting out the ti
     // Far below the 20s budget: any dependence on the budget fails here.
     expect(elapsedMs).toBeLessThan(5000);
   }
+});
+
+test("runControl bounds launcher time and captured output", () => {
+  const flood = path.join(root, "launcher-flood");
+  writeFileSync(flood, "#!/usr/bin/env node\nprocess.stdout.write('x'.repeat(256 * 1024));\n");
+  chmodSync(flood, 0o755);
+  expect(runControl(flood, root, {}, []).error?.code).toBe("ENOBUFS");
+
+  const stall = path.join(root, "launcher-stall");
+  writeFileSync(stall, "#!/bin/sh\nsleep 7\n");
+  chmodSync(stall, 0o755);
+  expect(runControl(stall, root, {}, []).error?.code).toBe("ETIMEDOUT");
 });
 
 // A cancelled watchdog must leave nothing behind. The `sleep` is a separate

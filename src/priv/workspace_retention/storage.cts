@@ -258,7 +258,7 @@ function outputDirectories(entry) {
 }
 
 /** @param {Request} request */
-function sweepMedia(root, now, days, cap) {
+function sweepMedia(root, now, days, cap, request) {
   if (!root || !privateDirectory(root, false)) return;
   const canonical = fs.realpathSync(root);
   const uploads = new Map();
@@ -274,32 +274,39 @@ function sweepMedia(root, now, days, cap) {
   }
   const ordered = [...uploads.values()].sort((a, b) => a.created_at - b.created_at);
   for (const item of ordered) {
-    if (now - item.created_at >= days * day) removeMedia(item, canonical);
+    if (now - item.created_at >= days * day) moveMediaToTrash(item, canonical, request);
   }
   const active = ordered.filter((item) => now - item.created_at < days * day);
   let bytes = active.reduce((total, item) => total + BigInt(item.byte_size), 0n);
   for (const item of active) {
     if (bytes <= BigInt(cap)) break;
-    removeMedia(item, canonical);
+    moveMediaToTrash(item, canonical, request);
     bytes -= BigInt(item.byte_size);
   }
 }
 
-/** @param {Record<string, unknown>} item @param {string} root */
-function removeMedia(item, root) {
+/** @param {Record<string, unknown>} item @param {string} root @param {Request} request */
+function moveMediaToTrash(item, root, request) {
   const uploadId = /** @type {string} */ (item.upload_id);
   const attachmentId = /** @type {string} */ (item.attachment_id);
   const file = /** @type {string} */ (item.path);
   if (!inside(root, file)) return;
-  fs.rmSync(file, { force: true });
-  fs.rmSync(path.join(root, uploadId + ".json"), { force: true });
-  fs.rmSync(path.join(root, attachmentId + ".json"), { force: true });
+  const roots = trashRoots({ ...request, workspace: root }, true);
+  const device = stat(root)?.dev;
+  const destination = roots.find((candidate) => stat(candidate)?.dev === device);
+  if (!destination) throw new Error("Thread media trash needs a same-filesystem destination");
+  const entry = path.join(destination, `executor-thread-media-${Date.now()}-${randomUUID()}`);
+  const saved = path.join(entry, "workspace");
+  fs.mkdirSync(saved, { recursive: true, mode: 0o700 });
+  for (const source of [file, path.join(root, uploadId + ".json"), path.join(root, attachmentId + ".json")]) {
+    if (stat(source)) fs.renameSync(source, path.join(saved, path.basename(source)));
+  }
 }
 
 function sweep(request) {
   const now = Date.now();
+  sweepMedia(request.media_root, now, request.days, request.cap, request);
   const entries = trashRoots(request, false).flatMap((root) => expire(root, now, request.days));
-  sweepMedia(request.media_root, now, request.days, request.cap);
   const cap = BigInt(request.cap);
   const usage = () => {
     const inodes = new Set();

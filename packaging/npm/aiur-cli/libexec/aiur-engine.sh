@@ -61,8 +61,7 @@ die() {
 }
 engine_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 engine_source="${BASH_SOURCE[0]}"
-# Every other function lives in a sibling module. A missing one fails here, by
-# path, instead of as "command not found" halfway through a run.
+# Sibling modules fail at load time by path instead of as "command not found" during a run.
 AIUR_ENGINE_MODULES="identity oneshot dotenv run crash-evidence container processes reap instance session remote remote_request_id remote_all project fleet_pause gateway gateway_enroll node_name control workflows commands command_request question_answers executor_commands executor_thread notify report_commands test-private-state lifecycle restart restart_build restart_rollback release_keeper handoff upgrade pre_pr history ticket usage capacity voice"
 for __aiur_engine_module in $AIUR_ENGINE_MODULES; do
   [ -f "$engine_dir/engine/$__aiur_engine_module.sh" ] ||
@@ -195,6 +194,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
 Bare aiur: start or attach to this directory's interactive session.
 EOF
 }
+
 # --- dispatch ----------------------------------------------------------------
 dispatch_run() {
   [ ! -f "$engine_dir/aiur-mise-doctor" ] || bash "$engine_dir/aiur-mise-doctor" --check || true
@@ -202,6 +202,7 @@ dispatch_run() {
   local args=()
 
   reject_legacy_config "$@"
+
   for arg in "$@"; do
     if [ "$arg" = "--container" ]; then
       [ "$mode" != "background" ] || die "--container cannot be combined with --bg"
@@ -218,11 +219,9 @@ dispatch_run() {
   run_session "$mode" "${args[@]+"${args[@]}"}"
 }
 aiur_engine_main() {
-  # Only explicit leading flags may select a remote target (an inherited value is
-  # cleared first) or name a request id; see engine/remote_request_id.sh.
+  # Leading flags select a remote target or request id; see engine/remote_request_id.sh.
   aiur_parse_remote_flags "$@" || return $?
   aiur_project_args "$@" || return $? && set -- "${AIUR_ARGS[@]+"${AIUR_ARGS[@]}"}"
-
   local cmd="${1:-}"
   # Names the running subcommand in control-RPC diagnostics so a failure says
   # which command failed instead of a generic "control rpc" (#1684).
@@ -398,7 +397,8 @@ aiur_engine_main() {
       fi
       cmd_executor_wait "$@"
       ;;
-    executor) shift; cmd_executor_thread "$@" ;; notify) shift; cmd_notify "$@" ;;
+    executor) shift; cmd_executor_thread "$@" ;;
+    notify) shift; cmd_notify "$@" ;;
     executor-emit)
       shift
       cmd_executor_emit "$@"
