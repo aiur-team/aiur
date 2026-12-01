@@ -81,9 +81,6 @@ defmodule Aiur.LandingWatch.TicketRouting do
       {:ok, issue, _state, _paused?, true} ->
         HeldApproval.attention(observation, issue, opts)
 
-      {:ok, _issue, "human-review", _paused?, _held?} ->
-        :ok
-
       {:ok, _issue, state, _paused?, _held?}
       when state in ["rework", "in-progress", "todo", "foreign", "error"] ->
         :ok

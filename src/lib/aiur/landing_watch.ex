@@ -201,7 +201,6 @@ defmodule Aiur.LandingWatch do
 
   defp process_approved(%{number: number, raw: raw, head: head} = observation, opts) do
     current_approval = Keyword.get(opts, :approved_fun, &HumanReviewGate.pull_request_approved_at_head?/2)
-    approval_required? = true
     required_checks = Keyword.get(opts, :required_checks_fun, &CiReadiness.fetch_required_checks/1)
     ci_status = Keyword.get(opts, :ci_status_fun, &Client.fetch_commit_ci_status/2)
     required_result = Keyword.get(opts, :required_checks_snapshot, :not_fetched)
@@ -212,7 +211,7 @@ defmodule Aiur.LandingWatch do
     observation = if conflict_queue_persistent?, do: Map.put(observation, :conflicting_queue_prs, ConflictRouting.queue_prs_ahead(observation, opts)), else: observation
 
     with true <- Classifier.approved_at_head?(raw),
-         {:ok, true} <- if(approval_required?, do: LocalRead.run(current_approval, [number, opts], opts), else: {:ok, true}),
+         {:ok, true} <- LocalRead.run(current_approval, [number, opts], opts),
          # A conflict blocks landing whatever CI says, queued or not (#4729).
          false <- ConflictRouting.conflicting?(observation),
          {:ok, required} <- required_result,

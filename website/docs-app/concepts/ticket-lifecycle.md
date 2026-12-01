@@ -27,7 +27,7 @@ todo  in-progress  ci-wait  human-review  rework  merging  done  error  cancelle
 | `agent:todo` | Queued and dispatchable. |
 | `agent:in-progress` | An agent run is active. |
 | `agent:ci-wait` | Code complete; waiting for terminal CI. Active for polling but **never dispatchable**. |
-| `agent:human-review` | CI passed; the PR is ready for human review unless the configured `merge_policy.review_policy` directs the landing watcher to merge after its current-head review, required-check, and command gates pass. |
+| `agent:human-review` | CI passed; the PR is ready for human review. The landing watcher applies the configured `merge_policy.review_policy` after its current-head review, required-check, and command gates pass; ticket state alone does not decide the landing action. |
 | `agent:rework` | CI or review requires another run. |
 | `agent:merging` | An accepted PR entering merge. Active for polling but **never dispatchable**. |
 | `agent:done` | Work complete. Terminal. |

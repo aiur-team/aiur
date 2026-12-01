@@ -19,6 +19,7 @@ defmodule Aiur.Orchestrator.CiLifecycle do
   alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Orchestrator.TrackerTasks
   alias Aiur.PollCadence
+  alias Aiur.Tracker
 
   @ci_wait_state "ci-wait"
 
@@ -67,7 +68,7 @@ defmodule Aiur.Orchestrator.CiLifecycle do
             running_entry,
             identifier,
             outcome,
-            fn [id] -> held_issue_state(state, id, opts) end
+            Keyword.get(opts, :terminal_issue_fetcher, &Tracker.fetch_issue_states_by_ids/1)
           )
 
         _ ->

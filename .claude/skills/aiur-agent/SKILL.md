@@ -38,11 +38,11 @@ shared [dictated-input note](dictated-input.md).
   current. When implementation and draft-PR self-review are complete, mark the
   PR ready before moving to `agent:ci-wait` and ending the turn. Drafts never
   permit handoff, except a draft blocked from outside the ticket (see "Never
-  idle" below). With `merge_policy.merge: human_review`, move to
-  `agent:human-review` only after all required checks pass on the current head
-  SHA. With `on_green`, move to `agent:ci-wait`; the daemon queues the ready PR
-  after required CI passes. Do **not** self-merge. Aiur PRs run fast checks; the
-  merge queue runs the full suite.
+  idle" below). Follow the configured `merge_policy.review_policy` and the
+  ticket lifecycle's state guidance when handing off a ready PR. The landing
+  watcher applies the repository policy after its current-head review, required
+  checks, and command gates pass. Do **not** self-merge. Aiur PRs run fast
+  checks; the merge queue runs the full suite.
 - **Every state move is `aiur_set_ticket_state({ "state": "<state>" })`, never
   `gh issue edit --add-label` / `--remove-label`.** The daemon relabels your
   ticket too, so a label you name for removal may already be gone — the removal

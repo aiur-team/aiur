@@ -36,9 +36,6 @@ defmodule Aiur.LandingWatch.PolicyLanding do
     end
   end
 
-  defp apply_observation(_observation, _settings, %{state: "human-review"}, _open_on_base?, _opts),
-    do: :ok
-
   defp apply_observation(observation, settings, ticket, open_on_base?, opts) do
     owned? = open_on_base? and ticket != %{state: "foreign"}
 

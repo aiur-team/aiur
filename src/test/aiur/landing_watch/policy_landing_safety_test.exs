@@ -1,8 +1,6 @@
 defmodule Aiur.LandingWatch.PolicyLandingSafetyTest do
   use ExUnit.Case, async: true
 
-  alias Aiur.LandingWatch.WorkerHandoff
-
   @head String.duplicate("a", 40)
 
   setup do
@@ -26,24 +24,6 @@ defmodule Aiur.LandingWatch.PolicyLandingSafetyTest do
     end)
   end
 
-  test "review policy never lands a ticket already in human-review", ctx do
-    ctx = %{ctx | settings: settings("off")}
-
-    Aiur.ReviewPolicyRuntime.with_policy_session(ctx.settings.merge_policy, fn ->
-      worker_review =
-        review("COMMENTED", 99, "worker")
-        |> Map.put("body", "Aiur self-review at #{@head}: checked the diff and review findings")
-
-      opts = options(ctx, "human-review", [worker_review])
-      handoff = Map.put(observation().rest, "number", 1)
-      proof = Keyword.put(opts, :override_handoff_head_reader, fn "/worker", nil -> {:ok, %{head_sha: @head, upstream_sha: @head}} end)
-      assert :ok = WorkerHandoff.record("42", handoff, "/worker", nil, proof)
-      assert :ok = Aiur.LandingWatch.process(observation(), opts)
-      refute_received {:api, "put", "repos/owner/repo/pulls/1/merge", _}
-      refute_received {:api, "post", "graphql", %{variables: %{input: _}}}
-    end)
-  end
-
   defp settings(mode) do
     %{
       merge_policy: %{review_policy: %{"mode" => mode, "basis" => "engineering"}, premerge_checks: [], ci: "wait", attribution_scan: false, full_ci_labels: ["main-fix"], full_ci_paths: []},
@@ -59,7 +39,7 @@ defmodule Aiur.LandingWatch.PolicyLandingSafetyTest do
     %{number: 1, head: @head, base: "main", state: "OPEN", draft?: false, auto_merge_request: nil, merge_queue_entry: nil, rest: %{"head" => head}}
   end
 
-  defp options(ctx, state, reviews, overrides \\ []) do
+  defp options(ctx, state, reviews, overrides) do
     [
       policy_settings: fn -> {:ok, ctx.settings} end,
       policy_api: policy_api(reviews, overrides),
