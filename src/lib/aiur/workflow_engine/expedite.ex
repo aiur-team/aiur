@@ -1,41 +1,32 @@
 defmodule Aiur.WorkflowEngine.Expedite do
   @moduledoc false
 
-  alias Aiur.{Config, Issue, MergePolicy, Shell, Tracker, WorkflowEngine}
-  alias Aiur.Orchestrator.{Slots, State}
+  alias Aiur.{Config, Issue, MergePolicy, Orchestrator, Project, Shell, Tracker, WorkflowEngine}
+  alias Aiur.Orchestrator.{DependencyGate, DispatchPolicy}
   alias Aiur.Workspace.Remote
 
-  @spec admit(Issue.t(), State.t(), GenServer.server()) :: {:ok, Issue.t()} | {:held, term()}
-  def admit(issue, state, server \\ Aiur.Project.via(WorkflowEngine))
-
-  def admit(%Issue{} = issue, state, server) do
-    if Enum.any?(issue.labels, &(String.downcase(&1) == "fast-lane")) do
-      settings = Config.settings!()
-
-      request = %{
-        issue: Map.merge(Map.take(issue, [:id, :identifier, :title, :url, :labels]), %{full_ci: full_ci?(issue.labels, [], settings), stacked: not is_nil(issue.optimistic_start)}),
-        share: settings.build_queue.fast_lane_slot_share,
-        limit: Slots.effective_concurrent_agent_limit(state),
-        occupied: occupied_ids(state.running)
-      }
-
-      case WorkflowEngine.expedite_dispatch(issue.id, request, server) do
-        {:ok, %{"mode" => "expedite", "work" => work}} -> {:ok, %{issue | expedite_work: work}}
-        {:ok, %{"mode" => "held", "running" => running, "cap" => cap}} -> {:held, {:fast_lane_share, running, cap}}
-        _ -> {:ok, %{issue | expedite_work: nil}}
-      end
-    else
-      {:ok, %{issue | expedite_work: nil}}
-    end
+  @spec classify(Issue.t(), GenServer.server()) :: Issue.t()
+  def classify(%Issue{} = issue, server) do
+    work = if Enum.any?(issue.labels, &(String.downcase(&1) == "fast-lane")), do: eligible_work(issue, server)
+    %{issue | expedite_work: work}
   end
 
-  # Paused expedite workers can wake in place, so retain their lane admission
-  # while the worker exists. Their ordinary fleet reservation follows Slots.
-  defp occupied_ids(running) do
-    for {id, entry} <- running,
-        is_binary(id) and Map.get(entry, :fast_lane) != false,
-        State.active_running_entry?(entry) or State.paused_running_entry?(entry),
-        do: id
+  defp eligible_work(issue, server) do
+    settings = Config.settings!()
+    stacked? = not is_nil(issue.optimistic_start) or DependencyGate.classify(issue, DispatchPolicy.terminal_state_set()) == :optimistic
+    facts = %{labels: issue.labels, full_ci: full_ci?(issue.labels, [], settings), stacked: stacked?}
+
+    case WorkflowEngine.expedite_eligibility(issue.id, facts, server) do
+      {:ok, %{"mode" => "expedite", "work" => work}} ->
+        work
+
+      {:ok, %{"demoted" => true}} ->
+        notify_demoted(issue.id, Project.whereis(Orchestrator))
+        nil
+
+      _normal ->
+        nil
+    end
   end
 
   @spec check_pr(String.t(), term(), Path.t() | nil, String.t() | nil, keyword()) :: :ok | {:error, term()}
@@ -47,14 +38,22 @@ defmodule Aiur.WorkflowEngine.Expedite do
         evidence = pull_request_evidence(id, pr, workspace, worker_host, opts)
 
         case WorkflowEngine.expedite_pr(id, evidence, server) do
-          {:ok, _result} -> :ok
-          {:error, reason} -> {:error, {:expedite_pr_evidence_not_persisted, reason}}
+          {:ok, %{"mode" => "normal"}} ->
+            notify_demoted(id, Keyword.get(opts, :expedite_orchestrator, Project.whereis(Orchestrator)))
+
+          {:ok, _result} ->
+            :ok
+
+          {:error, reason} ->
+            {:error, {:expedite_pr_evidence_not_persisted, reason}}
         end
 
       _ordinary ->
         :ok
     end
   end
+
+  defp notify_demoted(id, orchestrator), do: GenServer.cast(orchestrator, {:fast_lane_demoted, id})
 
   defp pull_request_evidence(id, %{"head" => %{"sha" => head}, "base" => %{"sha" => base}} = pr, workspace, worker_host, opts) do
     fetch_issue = Keyword.get(opts, :expedite_issue_fetcher, &Tracker.fetch_issue_states_by_ids/1)

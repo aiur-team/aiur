@@ -50,7 +50,3 @@ export function pullRequestRejection(pr: PullRequest | null): string | undefined
     return "restricted_path";
   }
 }
-
-export function slotCap(share: number, limit: number): number {
-  return share === 0 ? 0 : Math.max(1, Math.floor(share * limit));
-}

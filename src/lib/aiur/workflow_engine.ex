@@ -23,14 +23,29 @@ defmodule Aiur.WorkflowEngine do
   @spec work(String.t(), map(), GenServer.server()) :: {:ok, map()} | {:error, term()}
   def work(ticket, params, server \\ Project.via(__MODULE__)), do: call(server, %{op: "work", ticket: ticket, params: params})
 
-  @spec admit_expedite(Aiur.Issue.t(), Aiur.Orchestrator.State.t()) :: {:ok, Aiur.Issue.t()} | {:held, term()}
-  defdelegate admit_expedite(issue, state), to: Expedite, as: :admit
+  @doc "Classifies a dispatch candidate using the workflow runtime. Call from a dispatch validation task."
+  @spec classify_expedite(Aiur.Issue.t(), GenServer.server()) :: Aiur.Issue.t()
+  def classify_expedite(issue, server \\ Project.via(__MODULE__)), do: Expedite.classify(issue, server)
+
+  @doc "Records a classified expedite run before the worker starts its assignment."
+  @spec record_expedite(Aiur.Issue.t(), GenServer.server()) :: :ok | {:error, term()}
+  def record_expedite(issue, server \\ Project.via(__MODULE__))
+
+  def record_expedite(%Aiur.Issue{id: id, expedite_work: work} = issue, server) when is_binary(work) do
+    case call(server, %{op: "expedite_record", ticket: id, issue: Map.take(issue, [:id, :identifier, :title, :url])}) do
+      {:ok, %{"mode" => "expedite"}} -> :ok
+      {:ok, %{"mode" => "normal"}} -> {:error, :expedite_no_longer_eligible}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  def record_expedite(%Aiur.Issue{}, _server), do: :ok
 
   @spec check_expedite_pr(String.t(), term(), Path.t() | nil, String.t() | nil, keyword()) :: :ok | {:error, term()}
   defdelegate check_expedite_pr(id, pr, workspace, worker_host, opts), to: Expedite, as: :check_pr
 
-  @spec expedite_dispatch(String.t(), map(), GenServer.server()) :: {:ok, map()} | {:error, term()}
-  def expedite_dispatch(id, facts, server), do: call(server, Map.merge(facts, %{op: "expedite_dispatch", ticket: id}))
+  @spec expedite_eligibility(String.t(), map(), GenServer.server()) :: {:ok, map()} | {:error, term()}
+  def expedite_eligibility(id, facts, server), do: call(server, %{op: "expedite_eligibility", ticket: id, facts: facts})
 
   @spec expedite_pr(String.t(), map() | nil, GenServer.server()) :: {:ok, map()} | {:error, term()}
   def expedite_pr(id, facts, server), do: call(server, %{op: "expedite_pr", ticket: id, pr: facts})

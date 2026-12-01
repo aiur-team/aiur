@@ -6,7 +6,7 @@ defmodule Aiur.WorkflowEngineTest do
   import Plug.Conn, only: [put_req_header: 3]
 
   alias Aiur.Events.Exchange
-  alias Aiur.Orchestrator.{Dispatcher, Slots, State}
+  alias Aiur.Orchestrator.{Calls, Dispatcher, Slots, State, TrackerTasks}
   alias Aiur.PrMerge.Gate
   alias Aiur.Project
   alias Aiur.Project.{Context, Registry}
@@ -35,7 +35,7 @@ defmodule Aiur.WorkflowEngineTest do
   setup %{dir: dir} do
     File.mkdir_p!(dir)
     config = Path.join(dir, "config")
-    Aiur.TestSupport.write_workflow_file!(config, tracker_kind: "memory")
+    Aiur.TestSupport.write_workflow_file!(config, tracker_kind: "memory", tracker_active_states: ["todo", "in-progress"])
     old_config = Application.get_env(:aiur, :workflow_file_path)
     Aiur.Workflow.set_workflow_file_path(config, reload: false)
 
@@ -172,13 +172,46 @@ defmodule Aiur.WorkflowEngineTest do
     assert Map.values(state.dispatch_declines) == List.duplicate({:fast_lane_share, 5, 5}, 3)
     assert Slots.available_slots(state) == 5
 
-    for entry <- Map.values(state.running) do
+    for {id, entry} <- state.running do
+      assert_receive {:workflow_worker_started, ^id}, 3_000
+      assert entry.fast_lane
       assert is_binary(entry.issue.expedite_work)
       assert {:ok, %{"definition" => %{"id" => "expedite"}}} = WorkflowEngine.show(entry.issue.id, engine)
     end
 
-    assert {:ok, %Issue{expedite_work: nil}} = Expedite.admit(%{fast_issue(9) | labels: ["complexity:1"]}, state, engine)
-    assert {:ok, %Issue{expedite_work: nil}} = Expedite.admit(%{fast_issue(10) | labels: ["fast-lane", "complexity:1", "risk:high"]}, state, engine)
+    assert %Issue{expedite_work: nil} = WorkflowEngine.classify_expedite(%{fast_issue(9) | labels: ["complexity:1"]}, engine)
+    assert %Issue{expedite_work: nil} = WorkflowEngine.classify_expedite(%{fast_issue(10) | labels: ["fast-lane", "complexity:1", "risk:high"]}, engine)
+  end
+
+  test "a suspended workflow engine blocks candidate validation without blocking the orchestrator", %{engine: engine} do
+    issue = fast_issue(801)
+    :ok = :sys.suspend(engine)
+
+    {pending, ref} =
+      try do
+        pending = dispatch_candidate(dispatch_state(), issue)
+        assert [{ref, _job}] = Map.to_list(pending.tracker_tasks)
+        assert pending.running == %{}
+        refute_receive {^ref, _result}, 100
+        {pending, ref}
+      after
+        :ok = :sys.resume(engine)
+      end
+
+    assert_receive {^ref, {:validated, _, {:ok, %Issue{expedite_work: work}}} = result}, 3_000
+    assert is_binary(work)
+    assert {:error, :not_found} = WorkflowEngine.show("801", engine)
+    :ok = :sys.suspend(engine)
+
+    try do
+      assert {:handled, next} = TrackerTasks.result(pending, ref, result)
+      assert next.running["801"].fast_lane
+      refute_receive {:workflow_worker_started, "801"}, 100
+    after
+      :ok = :sys.resume(engine)
+    end
+
+    assert_receive {:workflow_worker_started, "801"}, 3_000
   end
 
   # Forward guard for the ordinary path, which needs no workflow runtime.
@@ -193,8 +226,9 @@ defmodule Aiur.WorkflowEngineTest do
 
   test "an oversized published PR is demoted durably and the existing merge gates still apply", %{dir: dir, engine: engine, opts: engine_opts} do
     issue = fast_issue(801)
-    assert {:ok, %Issue{expedite_work: work}} = Expedite.admit(issue, %State{max_concurrent_agents: 10}, engine)
-    assert is_binary(work)
+    state = dispatch(801..801, fn _ -> issue end)
+    assert_receive {:workflow_worker_started, "801"}, 3_000
+    assert state.running["801"].fast_lane
 
     workspace = Path.join(dir, "checkout")
     File.mkdir_p!(workspace)
@@ -206,14 +240,18 @@ defmodule Aiur.WorkflowEngineTest do
     git!(workspace, ["-c", "user.name=Workflow Test", "-c", "user.email=workflow@example.test", "commit", "-m", "Oversized change"])
     head = git!(workspace, ["rev-parse", "HEAD"])
     pr = %{"head" => %{"sha" => head}, "base" => %{"sha" => base}, "labels" => []}
-    opts = [workflow_engine: engine, expedite_issue_fetcher: fn ["801"] -> {:ok, [issue]} end]
+    opts = [workflow_engine: engine, expedite_orchestrator: self(), expedite_issue_fetcher: fn ["801"] -> {:ok, [issue]} end]
     assert :ok = Expedite.check_pr("801", pr, workspace, nil, opts)
+    assert_receive {:"$gen_cast", {:fast_lane_demoted, "801"} = notice}, 1_000
+    assert {:noreply, demoted} = Calls.handle_cast(notice, state)
+    refute demoted.running["801"].fast_lane
+    assert is_nil(demoted.running["801"].issue.expedite_work)
     assert %{"status" => "superseded"} = current(show(engine), "implementation")
 
     assert :ok = stop_supervised(WorkflowEngine)
     engine = start_supervised!({WorkflowEngine, engine_opts})
     assert %{"fast_lane" => %{"mode" => "normal", "reason" => "diff_too_large", "checked_head" => ^head}} = show(engine)
-    assert {:ok, %Issue{expedite_work: nil}} = Expedite.admit(issue, %State{max_concurrent_agents: 10}, engine)
+    assert %Issue{expedite_work: nil} = WorkflowEngine.classify_expedite(issue, engine)
 
     facts = %{head: head, draft: false, state: "OPEN", conflict: false, approved: false, failed: [], required: ["tests", "build"], passed: ["tests"], full_ci: false}
     merge_opts = %{reviewed_sha: head, approve_body: nil, inherited: []}
@@ -223,10 +261,26 @@ defmodule Aiur.WorkflowEngineTest do
   end
 
   defp dispatch(ids, issue_for) do
-    Enum.reduce(ids, %State{max_concurrent_agents: 10}, fn n, state ->
+    Enum.reduce(ids, dispatch_state(), fn n, state ->
       assert Slots.available_slots(state) > 0
-      Dispatcher.do_dispatch_issue(state, issue_for.(n), nil, nil, dependency_checked: true, runner: fn _, _, _ -> :ok end)
+      pending = dispatch_candidate(state, issue_for.(n))
+      assert [{ref, _job}] = Map.to_list(pending.tracker_tasks)
+      assert_receive {^ref, result}, 3_000
+      assert {:handled, next} = TrackerTasks.result(pending, ref, result)
+      next
     end)
+  end
+
+  defp dispatch_state, do: %State{max_concurrent_agents: 10, snapshot_key: self(), blocked_ticket_ids: MapSet.new()}
+
+  defp dispatch_candidate(state, issue) do
+    recipient = self()
+
+    Dispatcher.dispatch_issue(state, issue, nil, nil,
+      issue_fetcher: fn _ -> {:ok, [issue]} end,
+      blocked_by_hydrator: fn hydrated -> {:ok, hydrated} end,
+      runner: fn started, _, _ -> send(recipient, {:workflow_worker_started, started.id}) end
+    )
   end
 
   defp fast_issue(n) do

@@ -1,6 +1,6 @@
 import {Invalid} from "./definition.mts";
 import {change, checkExpedite, start} from "./engine.mts";
-import {expedite, ineligible, pullRequestRejection, slotCap} from "./expedite.mts";
+import {expedite, ineligible, pullRequestRejection} from "./expedite.mts";
 import type {PullRequest} from "./expedite.mts";
 import type {Instance, Operation, Ticket, Answer} from "./engine.mts";
 import {definition, files, key, missing, read, ticketId, Unavailable, write} from "./store.mts";
@@ -60,7 +60,8 @@ export class WorkflowService {
     const id = ticketId(request.ticket);
     const instanceKey = key(id);
     switch (request.op) {
-      case "expedite_dispatch": return this.dispatchExpedite(root, instanceKey, request);
+      case "expedite_eligibility": return this.classifyExpedite(root, instanceKey, request.facts as Parameters<typeof ineligible>[0]);
+      case "expedite_record": return this.recordExpedite(root, instanceKey, request.issue as Ticket);
       case "expedite_pr": return this.verifyExpedite(root, instanceKey, request.pr as PullRequest | null);
       case "start": {
         const ticket = await this.host("open_ticket", {id}) as Ticket;
@@ -100,33 +101,26 @@ export class WorkflowService {
     });
   }
 
-  private async dispatchExpedite(root: string, instanceKey: string, request: Record<string, unknown>) {
-    const ticket = request.issue as Ticket & Parameters<typeof ineligible>[0];
+  private async classifyExpedite(root: string, instanceKey: string, facts: Parameters<typeof ineligible>[0]) {
     const existing = await this.optionalInstance(root, instanceKey);
-    const reason = ineligible(ticket);
     if (existing && existing.fast_lane?.mode !== "expedite") return {mode: "normal"};
+    const reason = ineligible(facts);
     if (reason) {
       if (existing) await this.verifyExpedite(root, instanceKey, null, reason);
-      return {mode: "normal"};
-    }
-    const cap = slotCap(request.share as number, request.limit as number);
-    if (cap === 0) return {mode: "normal"};
-
-    let running = 0;
-    for (const id of request.occupied as string[]) {
-      const occupied = key(id);
-      if (occupied !== instanceKey && (await this.optionalInstance(root, occupied))?.fast_lane?.mode === "expedite") running++;
-    }
-    if (running >= cap) return {mode: "held", running, cap};
-
-    if (!existing) {
-      const {id, identifier, title, url} = ticket;
-      const instance = start({id, identifier, title, url}, expedite, new Date().toISOString());
-      instance.fast_lane = {mode: "expedite"};
-      await write(root, instanceKey, instance);
-      this.active.add(instanceKey);
+      return {mode: "normal", demoted: existing !== undefined};
     }
     return {mode: "expedite", work: expedite.stages[0].work};
+  }
+
+  private async recordExpedite(root: string, instanceKey: string, ticket: Ticket) {
+    const existing = await this.optionalInstance(root, instanceKey);
+    if (existing) return {mode: existing.fast_lane?.mode ?? "normal"};
+
+    const instance = start(ticket, expedite, new Date().toISOString());
+    instance.fast_lane = {mode: "expedite"};
+    await write(root, instanceKey, instance);
+    this.active.add(instanceKey);
+    return {mode: "expedite"};
   }
 
   private async verifyExpedite(root: string, instanceKey: string, pr: PullRequest | null, reason = pullRequestRejection(pr)) {
