@@ -7,6 +7,13 @@
 - Operating Aiur on the user's behalf? Load [/aiur-run](https://aiur.team/docs/skills#executor-skills) at the start of each session.
 - Working an issue inside an Aiur run? Load [/aiur-agent](https://aiur.team/docs/skills#agent-workspace-skills).
 
+### 1. Install the CLI and skills
+
+Run `npm install --global aiur-cli`, then `aiur skills install` to link the
+bundled skills for Claude and Codex. The package uses the repository's
+`.claude/skills` sources, also available under `.codex/skills` in a checkout.
+For the rest of setup, follow [/aiur-init](https://aiur.team/skills/aiur-init/SKILL.md).
+
 ## Docs
 
 - [Quick start](https://aiur.team/docs/guide/quick-start)

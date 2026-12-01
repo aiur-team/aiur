@@ -188,6 +188,10 @@ goes to `ci-wait` instead when the PR is approved and that approval carries to
 the head: approved at the head, or only merge drift since. A rework handback
 keeps `human-review`.
 
+While an Executor message such as an `aiur rework --reason` is waiting for
+delivery, the state tool refuses writes to `ci-wait` and `human-review` and
+tells the worker to read and act on the message. Delivery releases that hold.
+
 A draft PR cannot enter `ci-wait` or `human-review`. The one exception is a
 draft blocked from outside the ticket, such as a stop rule or a gate the ticket
 cannot pass.

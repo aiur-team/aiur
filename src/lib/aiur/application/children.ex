@@ -5,7 +5,7 @@ defmodule Aiur.Application.Children do
 
   alias Aiur.Application.Children.Dashboard, as: DashboardChildren
   alias Aiur.Application.ExportChildren
-  alias Aiur.Application.ProjectChildren
+  alias Aiur.Application.{ProjectChildren, WorkflowRequest}
   alias Aiur.BuildOrder.Component, as: BuildOrders
   alias Aiur.Config, as: AiurConfig
   alias Aiur.Executor.Roster
@@ -374,8 +374,11 @@ defmodule Aiur.Application.Children do
         [Aiur.Orchestrator.UnresponsiveWatchdog] ++
         List.wrap(if(recording?, do: Aiur.Executor.WakeHealth)) ++
         List.wrap(ProjectChildren.agent_triggers_child()) ++
-        [Aiur.WorkflowEngine] ++
-        [Aiur.TicketLedger.Monitor]
+        [
+          {Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2},
+          Aiur.Gateway.PlacementCache,
+          Aiur.TicketLedger.Monitor
+        ]
     )
     |> with_projects(projects, recording?)
   end
