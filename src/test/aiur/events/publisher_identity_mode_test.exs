@@ -10,12 +10,18 @@ defmodule Aiur.Events.PublisherIdentityModeTest do
   """
   use Aiur.TestSupport
 
-  alias Aiur.Events.{Exchange, Publisher, Sanitizer}
-  alias Aiur.GitHub.AgentMarker
+  alias Aiur.Events.{Exchange, GithubWebhook, Publisher, Sanitizer}
+  alias Aiur.GitHub.{AgentCache, AgentMarker, ResourceStore}
   alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.Workflow
 
   @bot "aiur-bot"
+
+  defmodule SharedLoginTrust do
+    @behaviour Aiur.Events.TrustClassifier
+    @impl true
+    def trusted?(author), do: author == "aiur-bot"
+  end
 
   defp configure!(mode) do
     write_workflow_file!(Workflow.workflow_file_path(),
@@ -76,6 +82,40 @@ defmodule Aiur.Events.PublisherIdentityModeTest do
                )
 
       refute_receive {:event, _}, 100
+    end
+
+    @tag :tmp_dir
+    test "suppresses the recorded issue edit and relays a later shared-login edit preserving the old marker", %{tmp_dir: root} do
+      Aiur.TestSupport.Isolation.with_app_env!(:aiur, Aiur.Events.TrustClassifier, SharedLoginTrust)
+      ticket = System.unique_integer([:positive])
+      topic = "ticket.#{ticket}.issue.body_edited"
+      :ok = Exchange.subscribe(topic)
+      now = DateTime.utc_now() |> DateTime.truncate(:second)
+      opts = [repo: "owner/repo", state_dir: root]
+      desc = "Agent scope.\n\n" <> AgentMarker.marker()
+      updated = "Human changed scope.\n\n" <> AgentMarker.marker()
+      digest = :sha256 |> :crypto.hash(desc) |> Base.encode16(case: :lower)
+      key = ResourceStore.key_for_repo(:issue, "owner/repo", ticket)
+      dir = AgentCache.resource_dir(key, opts)
+      File.mkdir_p!(dir)
+      second = DateTime.to_unix(now)
+      File.write!(Path.join(dir, digest <> ".edit-receipt"), "#{second} #{second} 123\n")
+
+      delivery = %{
+        "action" => "edited",
+        "repository" => %{"full_name" => "owner/repo"},
+        "sender" => %{"login" => @bot},
+        "changes" => %{"body" => %{"from" => "Previous scope."}},
+        "issue" => %{"number" => ticket, "body" => desc, "updated_at" => DateTime.to_iso8601(now)}
+      }
+
+      assert %{results: [{^topic, :filtered}], published: []} = GithubWebhook.handle_delivery("issues", delivery, opts)
+      refute_received {:event, %{topic: ^topic}}
+
+      next_edit = put_in(delivery, ["issue", "body"], updated)
+      assert %{published: [^topic]} = GithubWebhook.handle_delivery("issues", next_edit, opts)
+      assert_receive {:event, %{topic: ^topic, issue_body: body, author_trusted?: true}}, 500
+      assert String.trim(body) == "Human changed scope."
     end
 
     test "a human comment from the same login is delivered" do

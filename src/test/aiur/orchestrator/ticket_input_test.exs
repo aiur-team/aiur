@@ -35,7 +35,7 @@ defmodule Aiur.Orchestrator.TicketInputTest do
     topic = topic(issue, :comment)
     :ok = Exchange.subscribe(topic)
     assert {:ok, _, _} = Publish.publish_issue_comment(issue.identifier, comment(@editor, @body), @repo)
-    assert_live_checkpoint(issue, await_event(topic))
+    assert_live_checkpoint(issue, legacy_clear_threads(await_event(topic), parked_opts(issue)))
   end
 
   test "an issue description edit queues its text and reopens CI-wait for a worker turn" do
@@ -48,13 +48,41 @@ defmodule Aiur.Orchestrator.TicketInputTest do
 
   test "a queued PR keeps its state while the input is held" do
     issue = issue("human-review")
-    event = webhook_event(issue, :comment)
     opts = Keyword.put(parked_opts(issue), :queued_approval_fetcher, fn _ -> {:ok, true} end)
+    event = legacy_clear_threads(webhook_event(issue, :comment), opts)
 
-    state = EventTopics.route(state(issue, :deactivated), event, opts)
+    state = route_parked(issue, :deactivated, event, opts)
 
     refute_received {:rework, _, _}
     assert_checkpoint(state, issue, event)
+  end
+
+  test "a blocking comment from a configured human merger keeps the established reactivation route" do
+    issue = issue("human-review")
+    identifier = issue.identifier
+    input_event = webhook_event(issue, :comment)
+
+    event =
+      Map.merge(input_event, %{
+        author_trusted?: false,
+        comment: %{"state" => "COMMENTED", "body" => "Must fix: preserve worker reactivation", "user" => %{"login" => "human-merger"}},
+        human_merger_allowed_fun: &(&1 == "human-merger"),
+        open_pr_fetcher: fn _ -> {:ok, %{"number" => 901}} end,
+        unresolved_threads_fetcher: fn _ -> {:ok, []} end,
+        comment_update_issue_state_fun: fn _key, "rework" ->
+          send(self(), {:legacy_rework, identifier})
+          :ok
+        end
+      })
+
+    state = EventTopics.route(state(issue, :completed), event)
+
+    assert_received {:legacy_rework, ^identifier}
+
+    assert {:reply, {:ok, %{body: %{events: [%{id: event_id}]}}}, _} =
+             OperatorMessages.claim_next_checkpoint_queue_item_call(state, identifier)
+
+    assert event_id == event.id
   end
 
   test "an untrusted comment remains visible on the Exchange without waking an idle worker" do
@@ -103,12 +131,28 @@ defmodule Aiur.Orchestrator.TicketInputTest do
   defp assert_parked_wake(issue, kind, status) do
     original_state = issue.state
     event = webhook_event(issue, kind)
+    opts = parked_opts(issue)
+    event = if kind == :comment, do: legacy_clear_threads(event, opts), else: event
 
-    state = EventTopics.route(state(issue, status), event, parked_opts(issue))
+    state = route_parked(issue, status, event, opts)
 
     assert_received {:rework, ^original_state, "rework"}
     resumed = reconcile_parked(state, issue, status)
     assert_checkpoint(resumed, issue, event)
+  end
+
+  defp route_parked(issue, status, event, opts) do
+    state(issue, status)
+    |> put_in([Access.key(:running), issue.id, :comment_reactivation_issue_fetcher], fn _ -> {:ok, [issue]} end)
+    |> EventTopics.route(event, opts)
+  end
+
+  defp legacy_clear_threads(event, opts) do
+    Map.merge(event, %{
+      open_pr_fetcher: opts[:open_pr_fetcher],
+      unresolved_threads_fetcher: fn _ -> {:ok, []} end,
+      ticket_input_opts: opts
+    })
   end
 
   defp reconcile_parked(state, issue, :paused) do

@@ -1,7 +1,26 @@
 {
-  "todo": "queue",
-  "in-progress": "queue",
-  "rework": "queue",
-  "ci-wait": "rework",
-  "human-review": "rework"
+  "live": {
+    "todo": "queue",
+    "in-progress": "queue",
+    "rework": "queue",
+    "ci-wait": "lookup",
+    "human-review": "lookup",
+    "other": "lookup"
+  },
+  "queue_only": {
+    "todo": "queue",
+    "in-progress": "queue",
+    "rework": "queue",
+    "ci-wait": "queue",
+    "human-review": "queue",
+    "other": "ignore"
+  },
+  "ready": {
+    "todo": "poll",
+    "in-progress": "poll",
+    "rework": "poll",
+    "ci-wait": "rework",
+    "human-review": "rework",
+    "other": "ignore"
+  }
 }

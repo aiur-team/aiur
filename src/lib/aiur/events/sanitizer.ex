@@ -169,10 +169,6 @@ defmodule Aiur.Events.Sanitizer do
     Map.put(payload, :aiur_authored?, AgentMarker.marked?(body))
   end
 
-  def stamp_aiur_authorship(%{issue_body: body} = payload) when is_binary(body) do
-    Map.put(payload, :aiur_authored?, AgentMarker.marked?(body))
-  end
-
   def stamp_aiur_authorship(payload), do: payload
 
   defp scrub_issue_body_edit(%{issue_body: body} = payload) when is_binary(body) do

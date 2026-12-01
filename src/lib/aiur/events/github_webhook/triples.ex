@@ -13,14 +13,14 @@ defmodule Aiur.Events.GithubWebhook.Triples do
 
   alias Aiur.Events.{AgentWorkpadProgress, GithubKeys, GithubReviewThreadIdentity, PostDeployChecks}
   alias Aiur.Events.GithubWebhook.Identity
-  alias Aiur.GitHub.{Access, PullRequests}
+  alias Aiur.GitHub.{Access, AgentCache, PullRequests}
   alias Aiur.RecentMerge
 
   @type triple :: {String.t(), map(), keyword()}
   @type result :: {:publish, [triple()]} | {:drop, term()} | {:error, term()}
 
-  @spec issue_body_edit(map(), String.t()) :: result()
-  def issue_body_edit(%{"issue" => issue, "sender" => %{"login" => actor}, "changes" => %{"body" => %{"from" => old_body}}}, repo)
+  @spec issue_body_edit(map(), String.t(), keyword()) :: result()
+  def issue_body_edit(%{"issue" => issue, "sender" => %{"login" => actor}, "changes" => %{"body" => %{"from" => old_body}}}, repo, opts)
       when is_map(issue) and is_binary(actor) do
     with ticket when is_binary(ticket) <- Identity.ticket_identifier(issue["number"]),
          {:ok, raw_body} <- Map.fetch(issue, "body"),
@@ -30,10 +30,11 @@ defmodule Aiur.Events.GithubWebhook.Triples do
       version = Base.encode16(:crypto.hash(:sha256, :erlang.term_to_binary({issue["updated_at"], old_body, body})), case: :lower)
       edit_id = "#{ticket}:#{version}"
       resource = Access.key_for_repo(:issue_body_edit, repo, edit_id)
+      receipt? = AgentCache.issue_edit_authored?(repo, ticket, body, issue["updated_at"], opts)
 
       {:publish,
        [
-         {"ticket.#{ticket}.issue.body_edited", %{ticket_input: :description, issue_body: body, author: actor},
+         {"ticket.#{ticket}.issue.body_edited", %{ticket_input: :description, issue_body: body, author: actor, description_edit_receipt?: receipt?},
           [
             issue_number: ticket,
             dedup_key: {repo, "issue_body_edit", edit_id},
@@ -49,7 +50,7 @@ defmodule Aiur.Events.GithubWebhook.Triples do
     end
   end
 
-  def issue_body_edit(_payload, _repo), do: {:error, {:malformed_payload, "issues.edited"}}
+  def issue_body_edit(_payload, _repo, _opts), do: {:error, {:malformed_payload, "issues.edited"}}
 
   @spec issue_comment_triple(map(), map(), String.t()) :: result()
   def issue_comment_triple(issue, comment, repo) do

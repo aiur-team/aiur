@@ -24,9 +24,8 @@ defmodule Aiur.AgentGitHubGuard.MarkerTest do
       assert forwarded =~ @marker
     end
 
-    test "stamps issue edits, PR comments, and PR reviews", context do
+    test "stamps PR comments and PR reviews", context do
       for args <- [
-            ["issue", "edit", "1670", "--body", "Pushed the fix."],
             ["pr", "comment", "1670", "--body", "Pushed the fix."],
             ["pr", "comment", "1670", "--body=Pushed the fix."],
             ["pr", "review", "1670", "--comment", "-b", "Pushed the fix."]
@@ -36,6 +35,53 @@ defmodule Aiur.AgentGitHubGuard.MarkerTest do
         assert forwarded =~ "Pushed the fix.", "no body forwarded for #{inspect(args)}"
         assert forwarded =~ @marker, "no marker appended for #{inspect(args)}"
       end
+    end
+
+    test "records an issue edit without changing the description sent to GitHub", context do
+      description = "Pushed the fix.\n"
+      path = Path.join(context.workspace, "issue-body.md")
+      sent = Path.join(context.workspace, "sent-description.md")
+      File.write!(path, description)
+      issued_at = DateTime.utc_now() |> DateTime.truncate(:second)
+      opts = [state_dir: cache_state_dir(context)]
+
+      assert {"ok\n", 0} =
+               run_cached_guard(context, ["issue", "edit", "1670", "--body-file", path],
+                 AIUR_AGENT_COMMENT_MARKER: @marker,
+                 FAKE_GH_BODY_SINK: sent
+               )
+
+      assert File.read!(sent) == description
+      assert receipt?(description, issued_at, opts) or receipt?(description, DateTime.utc_now(), opts)
+      refute receipt?(description <> " Human correction.", issued_at, opts)
+      refute receipt?(description, DateTime.add(issued_at, 60, :second), opts)
+    end
+
+    test "a failed issue edit leaves no receipt", context do
+      assert {_error, 1} =
+               run_cached_guard(context, ["issue", "edit", "1670", "--body", "Failed scope update."],
+                 AIUR_AGENT_COMMENT_MARKER: @marker,
+                 FAKE_GH_FAIL: "1"
+               )
+
+      refute receipt?("Failed scope update.", DateTime.utc_now(), state_dir: cache_state_dir(context))
+    end
+
+    test "matches each numeric target when flags precede the issues", context do
+      description = "Same edit for both tickets."
+
+      assert {"ok\n", 0} =
+               run_cached_guard(context, ["issue", "edit", "--body=#{description}", "1670", "1671", "-R", "owner/repo"], AIUR_AGENT_COMMENT_MARKER: @marker)
+
+      at = DateTime.utc_now() |> DateTime.to_iso8601()
+      opts = [state_dir: cache_state_dir(context)]
+      assert AgentCache.issue_edit_authored?("owner/repo", "1670", description, at, opts)
+      assert AgentCache.issue_edit_authored?("owner/repo", "1671", description, at, opts)
+      refute AgentCache.issue_edit_authored?("owner/repo", "1672", description, at, opts)
+    end
+
+    defp receipt?(description, date, opts) do
+      AgentCache.issue_edit_authored?("owner/repo", "1670", description, DateTime.to_iso8601(date), opts)
     end
 
     test "leaves the rest of argv, and its order, alone", context do
