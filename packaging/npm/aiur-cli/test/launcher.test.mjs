@@ -154,7 +154,7 @@ test("--version skips tmux preflight and still execs the launcher", () => {
 const nonLaunchCommands = [
   "__identity", "help", "-h", "-help", "--h", "--help", "--version", "--todo", "--only",
   "init", "pr", "findings", "ask", "asks", "status", "usage", "agents", "commands", "units",
-  "build-orders", "queue", "analytics", "experiments", "github-cost", "github-usage", "alerts", "watch", "set",
+  "build-orders", "queue", "analytics", "experiments", "github-cost", "github-usage", "retention", "alerts", "watch", "set",
   "upgrade", "pause", "resume", "reset-budget", "message", "cleanup-stale", "stop",
   "executor-ack", "executor-answer", "executor-escalate", "executor-reclassify", "executor-moot", "listen", "executor-listen", "executor-wait",
   "executor-emit", "executor-subscribe", "executor-unsubscribe", "executor-subscriptions",
