@@ -3,6 +3,8 @@ import {Invalid} from "./definition.mts";
 import {WorkflowService} from "./service.mts";
 import type {Settings} from "./service.mts";
 import {missing, Unavailable} from "./store.mts";
+import {evaluateReviewPolicy} from "./review_policy.mts";
+import type {ReviewPolicyRequest} from "./review_policy.mts";
 
 const settings: Settings = JSON.parse(process.argv[2]);
 const lines = createInterface({input: process.stdin, crlfDelay: Infinity});
@@ -43,6 +45,13 @@ lines.on("line", line => {
     callback = undefined;
     if (message.error) current?.reject(new Unavailable(message.error));
     else current?.resolve(message.host_reply);
+  } else if (typeof message.request?.op === "string" && message.request.op.startsWith("review_policy.")) {
+    // These pure decisions never use the workflow lock or call the daemon back.
+    try {
+      send({id: message.id, ok: evaluateReviewPolicy(message.request as ReviewPolicyRequest)});
+    } catch {
+      send({id: message.id, error: "review_policy_unavailable"});
+    }
   } else {
     // State mutations and host callbacks share a single serial queue per project.
     queue = queue.then(() => serve(message));

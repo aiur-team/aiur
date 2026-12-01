@@ -55,7 +55,10 @@ merge_policy:
 Both configured modes need green required checks and clear blocking Commands.
 Optional Commands and delegated answers follow the usual Command routing.
 Creative outcome review and functional QA retain their own gates.
-Node.js 18 or later runs the review evaluator on the daemon and CLI host.
+
+Managed review decisions run through Aiur's existing TypeScript workflow host.
+The daemon reuses its supervised host, and a standalone merge command uses one
+host session for all decisions in that invocation.
 
 The landing watcher submits a head-pinned squash merge or enqueue after these
 gates pass. GitHub still enforces its own branch rules and merge-group checks.

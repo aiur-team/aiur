@@ -1,17 +1,15 @@
 defmodule Aiur.LandingWatch.PolicyLanding do
   @moduledoc false
 
-  alias Aiur.{Commands, ReviewPolicy, TicketBranch}
+  alias Aiur.{Commands, ReviewPolicy, ReviewPolicyRuntime, TicketBranch}
   alias Aiur.GitHub.{Access, LandingWithdrawal}
   alias Aiur.LandingWatch.{Journal, TicketLookup, WorkerHandoff}
   alias Aiur.PrMerge.{Facts, Gate, Queue}
 
-  @landing_states ["ci-wait", "human-review", "merging"]
-
   @spec managed?(map(), keyword()) :: boolean()
-  def managed?(observation, opts) do
+  def managed?(_observation, opts) do
     case settings(opts) do
-      {:ok, settings} -> policy(observation, settings).mode != "legacy"
+      {:ok, settings} -> ReviewPolicy.configured?(settings.merge_policy)
       {:error, _} -> true
     end
   end
@@ -19,107 +17,108 @@ defmodule Aiur.LandingWatch.PolicyLanding do
   @spec process(map(), keyword()) :: :legacy | :ok | {:error, term()}
   def process(observation, opts) do
     case settings(opts) do
-      {:ok, settings} -> process(observation, ReviewPolicy.resolve_repository(settings), policy(observation, settings), opts)
-      {:error, reason} -> {:error, {:review_policy_unavailable, reason}}
+      {:ok, settings} ->
+        if ReviewPolicy.configured?(settings.merge_policy),
+          do: observe(observation, ReviewPolicy.resolve_repository(settings), opts),
+          else: :legacy
+
+      {:error, reason} ->
+        {:error, {:review_policy_unavailable, reason}}
     end
   end
 
-  defp process(_observation, _settings, %{mode: "legacy"}, _opts), do: :legacy
+  defp observe(observation, settings, opts) do
+    open_on_base? = observation.state == "OPEN" and observation.base == settings.tracker.base_branch
 
-  defp process(%{state: "OPEN", base: base} = observation, %{tracker: %{base_branch: base}} = settings, _policy, opts) do
-    result =
-      with :ok <- eligible_ticket(observation, settings, opts),
-           false <- observation.draft? do
-        evaluate(observation, settings, opts)
-      else
-        true -> :hold
-        other -> other
-      end
-
-    case result do
-      {:ready, pr, api} ->
-        deliver(observation, pr, api, settings, opts)
-
-      :foreign ->
-        :ok
-
-      :hold ->
-        withdraw(observation, opts)
-
-      {:error, _} = error ->
-        with :ok <- withdraw(observation, opts), do: error
+    case ticket_facts(observation, settings, open_on_base?, opts) do
+      {:ok, ticket} -> apply_observation(observation, settings, ticket, open_on_base?, opts)
+      {:error, _} = error -> hold_after_error(observation, opts, error)
     end
   end
 
-  defp process(_observation, _settings, _policy, _opts), do: :ok
+  defp apply_observation(observation, settings, ticket, open_on_base?, opts) do
+    owned? = open_on_base? and ticket != %{state: "foreign"}
 
-  defp evaluate(observation, settings, opts) do
-    with {:ok, false} <- Journal.merge_group_head_held?(observation.number, observation.head, opts),
-         {:ok, token} <- Access.require_token(opts),
+    with {:ok, held?} <- held(observation, owned?, opts),
+         signals <- %{phase: "observe", open: observation.state == "OPEN", sameBase: open_on_base?, draft: observation.draft?, ticket: ticket, held: held?},
+         {:ok, action} <- ReviewPolicyRuntime.landing_action(signals) do
+      observe_action(action, observation, settings, opts)
+    else
+      {:error, _} = error when owned? -> hold_after_error(observation, opts, error)
+      {:error, _} = error -> error
+    end
+  end
+
+  defp observe_action("leave", _observation, _settings, _opts), do: :ok
+  defp observe_action("withdraw", observation, _settings, opts), do: withdraw(observation, opts)
+
+  defp observe_action("read", observation, settings, opts) do
+    with {:ok, token} <- Access.require_token(opts),
          api <- Keyword.get(opts, :policy_api, &request(token, opts, &1, &2, &3)),
-         {:ok, pr} <- facts(api, settings, observation, opts),
-         :ok <- command_gate(pr.command_tickets, opts) do
-      {:ready, pr, api}
-    else
-      {:error, _} = error -> error
-      _ -> :hold
-    end
-  end
-
-  defp facts(api, settings, observation, opts) do
-    with {:ok, pr} <- Facts.read(api, settings, observation.number, %{}),
-         true <- pr.head == observation.head and pr.review_policy.mode != "legacy",
+         {:ok, pr} <- Facts.read(api, settings, observation.number, %{}),
+         {:ok, decisions} <- blocking_commands(pr.command_tickets, opts),
          handoff <- WorkerHandoff.verified?(pr, settings.tracker.github.repo, opts),
-         [] <- Gate.refusals(pr, settings.merge_policy, %{reviewed_sha: observation.head, approve_body: nil, inherited: [], worker_handoff_verified?: handoff}) do
-      {:ok, pr}
+         refusals <- Gate.refusals(pr, settings.merge_policy, %{reviewed_sha: observation.head, approve_body: nil, inherited: [], worker_handoff_verified?: handoff}),
+         signals <- delivery_facts(observation, pr, settings.merge_policy, refusals, decisions),
+         {:ok, action} <- ReviewPolicyRuntime.landing_action(signals) do
+      deliver(action, observation, pr, api, settings.tracker.github.repo, opts)
     else
-      {:error, _} = error -> error
-      _ -> :hold
+      {:error, _} = error -> hold_after_error(observation, opts, error)
     end
   end
 
-  defp eligible_ticket(observation, settings, opts) do
+  defp delivery_facts(observation, pr, policy, refusals, decisions) do
+    %{
+      phase: "deliver",
+      refusals: refusals,
+      blockingCommands: decisions,
+      armed: is_map(Map.get(observation, :auto_merge_request)),
+      queued: is_map(Map.get(observation, :merge_queue_entry)),
+      customChecks: policy.premerge_checks != [],
+      queuedBranch: pr.merge_queue
+    }
+  end
+
+  defp ticket_facts(_observation, _settings, false, _opts), do: {:ok, nil}
+
+  defp ticket_facts(observation, settings, true, opts) do
     if ticket(observation, settings) do
       case TicketLookup.fetch(observation, opts) do
-        {:ok, _ticket, "foreign", _paused?, _held?} -> :foreign
-        {:ok, _ticket, state, false, false} when state in @landing_states -> :ok
+        {:ok, _ticket, "foreign", _, _} -> {:ok, %{state: "foreign"}}
+        {:ok, _ticket, state, paused?, held?} -> {:ok, %{state: state, paused: paused?, held: held?}}
         {:error, _} = error -> error
-        _ -> :hold
+        _ -> {:ok, %{state: "unknown"}}
       end
     else
-      :ok
+      {:ok, nil}
     end
   end
 
-  defp command_gate([], _opts), do: :ok
+  defp held(observation, true, opts), do: Journal.merge_group_head_held?(observation.number, observation.head, opts)
+  defp held(_observation, false, _opts), do: {:ok, false}
 
-  defp command_gate(tickets, opts) do
-    case Keyword.get(opts, :blocking_commands_fun, &Commands.open_blocking_decision_ids/1).(tickets) do
-      {:ok, []} -> :ok
-      {:ok, _ids} -> :hold
-      {:error, _} = error -> error
-    end
-  end
+  defp blocking_commands([], _opts), do: {:ok, []}
 
-  # GitHub's native auto-merge could execute on a later head. Managed PRs land
-  # through a head-pinned mutation once both review and required CI are ready.
-  defp deliver(%{auto_merge_request: arm} = observation, _pr, _api, _settings, opts) when is_map(arm), do: withdraw(observation, opts)
-  defp deliver(%{merge_queue_entry: entry}, _pr, _api, _settings, _opts) when is_map(entry), do: :ok
+  defp blocking_commands(tickets, opts),
+    do: Keyword.get(opts, :blocking_commands_fun, &Commands.open_blocking_decision_ids/1).(tickets)
 
-  # Custom checks run PR-authored code on the host. Keep them on the
-  # explicitly invoked operator path, never the background daemon.
-  defp deliver(_observation, _pr, _api, %{merge_policy: %{premerge_checks: [_ | _]}}, _opts), do: :ok
+  defp deliver("leave", _observation, _pr, _api, _repo, _opts), do: :ok
+  defp deliver("withdraw", observation, _pr, _api, _repo, opts), do: withdraw(observation, opts)
 
-  defp deliver(observation, %{merge_queue: true} = pr, api, _settings, opts) do
+  defp deliver("enqueue", observation, pr, api, _repo, opts) do
     with {:ok, entry} <- Queue.enqueue(api, pr), do: Journal.mark_landed(observation.number, pr.head, entry, opts)
   end
 
-  defp deliver(_observation, pr, api, %{tracker: %{github: %{repo: repo}}}, _opts) do
+  defp deliver("merge", _observation, pr, api, repo, _opts) do
     case api.("put", "repos/#{repo}/pulls/#{pr.number}/merge", Facts.merge_body(pr)) do
       {:ok, %{"merged" => true}} -> :ok
       {:ok, _} -> {:error, :merge_unconfirmed}
       {:error, _} = error -> error
     end
+  end
+
+  defp hold_after_error(observation, opts, error) do
+    with :ok <- withdraw(observation, opts), do: error
   end
 
   defp withdraw(observation, opts) do
@@ -148,10 +147,6 @@ defmodule Aiur.LandingWatch.PolicyLanding do
 
   defp decode(body) when is_binary(body), do: Jason.decode(body)
   defp decode(body), do: {:ok, body}
-
-  defp policy(observation, settings) do
-    ReviewPolicy.effective(settings.merge_policy, ticket(observation, settings))
-  end
 
   defp ticket(observation, settings),
     do: observation |> Map.get(:rest) |> ReviewPolicy.ticket_ref(settings.tracker.github.repo) |> TicketBranch.ticket_id()

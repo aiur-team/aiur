@@ -2,7 +2,7 @@ defmodule Aiur.LandingWatch.WorkerHandoff do
   @moduledoc false
 
   alias Aiur.AgentRunner.OverrideHandoff
-  alias Aiur.{Config, ReviewPolicy, TicketBranch}
+  alias Aiur.{Config, ReviewPolicy, ReviewPolicyRuntime, TicketBranch}
   alias Aiur.LandingWatch.Journal
 
   @spec record(String.t(), term(), Path.t() | nil, String.t() | nil, keyword()) :: :ok | {:error, term()}
@@ -10,7 +10,7 @@ defmodule Aiur.LandingWatch.WorkerHandoff do
 
   def record(identifier, %{"number" => number, "head" => %{"sha" => head}} = pr, workspace, host, opts) do
     with {:ok, settings} <- Keyword.get(opts, :policy_settings, &Config.settings/0).(),
-         %{mode: "off"} <- ReviewPolicy.for_pull_request(settings.merge_policy, identifier, [], number) do
+         {:ok, %{mode: "off"}} <- ReviewPolicyRuntime.for_pull_request(settings.merge_policy, identifier, [], number) do
       repo = ReviewPolicy.resolve_repository(settings).tracker.github.repo
       reader = Keyword.get(opts, :override_handoff_head_reader, &OverrideHandoff.read_head/2)
 
@@ -21,7 +21,7 @@ defmodule Aiur.LandingWatch.WorkerHandoff do
         _ -> {:error, :worker_review_handoff_head_unverified}
       end
     else
-      %{mode: _} -> :ok
+      {:ok, %{mode: _}} -> :ok
       {:error, _} = error -> error
     end
   end

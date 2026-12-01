@@ -1,7 +1,7 @@
 defmodule Aiur.PrMerge.Facts do
   @moduledoc false
   alias Aiur.PrMerge.{Checks, Client, Reviews, Rules}
-  alias Aiur.{ReviewPolicy, TicketBranch}
+  alias Aiur.{ReviewPolicy, ReviewPolicyRuntime, TicketBranch}
 
   @spec observe(function(), map(), pos_integer()) :: {:ok, map()} | {:error, String.t()}
   def observe(api, settings, number) do
@@ -25,11 +25,11 @@ defmodule Aiur.PrMerge.Facts do
          {:ok, files} <- Client.pages(api, "repos/#{repo}/pulls/#{number}/files"),
          true <- length(files) == raw["changed_files"] or {:error, "incomplete changed paths"},
          {:ok, labels} <- ticket_labels(api, checks.tickets),
-         {:ok, %{"object" => %{"sha" => base_sha}}} <- api.("get", "repos/#{repo}/git/ref/heads/#{URI.encode(pr.base, &URI.char_unreserved?/1)}", nil) do
+         {:ok, %{"object" => %{"sha" => base_sha}}} <- api.("get", "repos/#{repo}/git/ref/heads/#{URI.encode(pr.base, &URI.char_unreserved?/1)}", nil),
+         linked <- linked_tickets(checks.tickets, repo),
+         {:ok, policy} <- ReviewPolicyRuntime.for_pull_request(settings.merge_policy, ticket, linked, pr.number) do
       paths = Enum.flat_map(files, &Enum.reject([&1["filename"], &1["previous_filename"]], fn value -> value == nil end))
       facts = pr |> Map.merge(Checks.classify(checks.checks)) |> Map.merge(rules)
-      linked = for issue <- checks.tickets, same_repository?(issue, repo), is_integer(issue["number"]), do: to_string(issue["number"])
-      policy = ReviewPolicy.for_pull_request(settings.merge_policy, ticket, linked, pr.number)
 
       {:ok,
        Map.merge(facts, %{
@@ -51,6 +51,10 @@ defmodule Aiur.PrMerge.Facts do
 
   @spec merge_body(map()) :: map()
   def merge_body(pr), do: %{merge_method: "squash", sha: pr.head, commit_title: "#{pr.title} (##{pr.number})", commit_message: ""}
+
+  defp linked_tickets(tickets, repo) do
+    for issue <- tickets, same_repository?(issue, repo), is_integer(issue["number"]), do: to_string(issue["number"])
+  end
 
   defp same_repository?(issue, repo) do
     case get_in(issue, ["repository", "nameWithOwner"]) do

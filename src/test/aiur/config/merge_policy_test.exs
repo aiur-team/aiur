@@ -122,8 +122,11 @@ defmodule Aiur.Config.MergePolicyTest do
 
       assert Aiur.ReviewPolicy.effective(settings.merge_policy, "8") == %{mode: default, source: "repository", basis: "repository choice"}
       assert Aiur.ReviewPolicy.ticket_overrides(settings.merge_policy) == [{"42", %{mode: override, source: "ticket #42", basis: "ticket choice"}}]
-      assert Aiur.ReviewPolicy.for_pull_request(settings.merge_policy, "42", [], 57).mode == override
-      assert Aiur.ReviewPolicy.for_pull_request(settings.merge_policy, "42", [], 58).mode == "required"
+
+      Aiur.ReviewPolicyRuntime.with_policy_session(settings.merge_policy, fn ->
+        assert {:ok, %{mode: ^override}} = Aiur.ReviewPolicyRuntime.for_pull_request(settings.merge_policy, "42", [], 57)
+        assert {:ok, %{mode: "required"}} = Aiur.ReviewPolicyRuntime.for_pull_request(settings.merge_policy, "42", [], 58)
+      end)
     end
   end
 

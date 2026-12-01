@@ -38,7 +38,10 @@ defmodule Aiur.PrMerge do
       {:ok, settings} ->
         settings = Aiur.ReviewPolicy.resolve_repository(settings)
         Process.put({__MODULE__, :state}, %{state | settings: settings})
-        execute_with_settings(opts, deps, puts, state, settings)
+
+        Aiur.ReviewPolicyRuntime.with_policy_session(settings.merge_policy, fn ->
+          execute_with_settings(opts, deps, puts, state, settings)
+        end)
 
       other ->
         other

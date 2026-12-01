@@ -142,84 +142,96 @@ defmodule Aiur.PrMerge.CommandTest do
 
   test "landing watcher only admits a required PR with standing human approval on the observed head", ctx do
     ctx = review_context(ctx, "required")
-    observation = policy_observation()
-    stale = Map.put(policy_review("APPROVED", 12, "operator"), "commit_id", @base)
-    reviews = [policy_review("APPROVED", 7, "worker"), stale]
-    assert :ok = Aiur.LandingWatch.process(observation, watch_options(ctx, reviews))
-    refute_received {:api, "put", _, _}
 
-    assert :ok = Aiur.LandingWatch.process(observation, watch_options(ctx, [policy_review("APPROVED", 12, "operator")]))
-    assert {"put", "repos/owner/repo/pulls/1/merge", %{sha: @head}} = next_write()
+    Aiur.ReviewPolicyRuntime.with_policy_session(ctx.settings.merge_policy, fn ->
+      observation = policy_observation()
+      stale = Map.put(policy_review("APPROVED", 12, "operator"), "commit_id", @base)
+      reviews = [policy_review("APPROVED", 7, "worker"), stale]
+      assert :ok = Aiur.LandingWatch.process(observation, watch_options(ctx, reviews))
+      refute_received {:api, "put", _, _}
+
+      assert :ok = Aiur.LandingWatch.process(observation, watch_options(ctx, [policy_review("APPROVED", 12, "operator")]))
+      assert {"put", "repos/owner/repo/pulls/1/merge", %{sha: @head}} = next_write()
+    end)
   end
 
   test "off policy lands with a current author attestation and green checks, with no operator present", ctx do
     ctx = review_context(ctx, "off")
-    observation = policy_observation()
-    review = policy_review("COMMENTED", 99, "worker")
-    review = Map.put(review, "body", "Aiur self-review at #{@head}: checked the diff and review findings")
-    held = Keyword.put(watch_options(ctx, [review]), :blocking_commands_fun, fn ["42"] -> {:ok, ["creative-review"]} end)
-    handoff = Map.put(observation.rest, "number", 1)
-    proof = Keyword.put(held, :override_handoff_head_reader, fn "/worker", nil -> {:ok, %{head_sha: @head, upstream_sha: @head}} end)
-    assert {:error, :worker_review_handoff_head_unverified} = WorkerHandoff.record("43", handoff, "/worker", nil, proof)
-    assert :ok = Aiur.LandingWatch.process(observation, watch_options(ctx, [review]))
-    refute_received {:api, "put", _, _}
 
-    assert :ok = WorkerHandoff.record("42", handoff, "/worker", nil, proof)
-    stale = Map.put(review, "commit_id", @base)
-    assert :ok = Aiur.LandingWatch.process(observation, watch_options(ctx, [stale]))
-    refute_received {:api, "put", _, _}
+    Aiur.ReviewPolicyRuntime.with_policy_session(ctx.settings.merge_policy, fn ->
+      observation = policy_observation()
+      review = policy_review("COMMENTED", 99, "worker")
+      review = Map.put(review, "body", "Aiur self-review at #{@head}: checked the diff and review findings")
+      held = Keyword.put(watch_options(ctx, [review]), :blocking_commands_fun, fn ["42"] -> {:ok, ["creative-review"]} end)
+      handoff = Map.put(observation.rest, "number", 1)
+      proof = Keyword.put(held, :override_handoff_head_reader, fn "/worker", nil -> {:ok, %{head_sha: @head, upstream_sha: @head}} end)
+      assert {:error, :worker_review_handoff_head_unverified} = WorkerHandoff.record("43", handoff, "/worker", nil, proof)
+      assert :ok = Aiur.LandingWatch.process(observation, watch_options(ctx, [review]))
+      refute_received {:api, "put", _, _}
 
-    wrong_signer = put_in(review["user"]["id"], 12)
-    assert :ok = Aiur.LandingWatch.process(observation, watch_options(ctx, [wrong_signer]))
-    refute_received {:api, "put", _, _}
+      assert :ok = WorkerHandoff.record("42", handoff, "/worker", nil, proof)
+      stale = Map.put(review, "commit_id", @base)
+      assert :ok = Aiur.LandingWatch.process(observation, watch_options(ctx, [stale]))
+      refute_received {:api, "put", _, _}
 
-    outsider = put_in(review["user"]["login"], "contributor")
-    assert :ok = Aiur.LandingWatch.process(observation, watch_options(ctx, [outsider]))
-    refute_received {:api, "put", _, _}
+      wrong_signer = put_in(review["user"]["id"], 12)
+      assert :ok = Aiur.LandingWatch.process(observation, watch_options(ctx, [wrong_signer]))
+      refute_received {:api, "put", _, _}
 
-    assert :ok = Aiur.LandingWatch.process(observation, held)
-    refute_received {:api, "put", _, _}
+      outsider = put_in(review["user"]["login"], "contributor")
+      assert :ok = Aiur.LandingWatch.process(observation, watch_options(ctx, [outsider]))
+      refute_received {:api, "put", _, _}
 
-    assert :ok = Aiur.LandingWatch.process(observation, watch_options(ctx, [review]))
-    assert {"put", "repos/owner/repo/pulls/1/merge", %{sha: @head}} = next_write()
+      assert :ok = Aiur.LandingWatch.process(observation, held)
+      refute_received {:api, "put", _, _}
+
+      assert :ok = Aiur.LandingWatch.process(observation, watch_options(ctx, [review]))
+      assert {"put", "repos/owner/repo/pulls/1/merge", %{sha: @head}} = next_write()
+    end)
   end
 
   test "managed auto-merge is withdrawn if exact-head human approval is missing", ctx do
     ctx = review_context(ctx, "required")
-    observation = %{policy_observation() | auto_merge_request: %{"enabledAt" => DateTime.utc_now()}}
 
-    opts =
-      Keyword.put(watch_options(ctx, []), :policy_withdraw_fun, fn 1, _opts ->
-        send(self(), :withdrawn)
-        {:ok, [:auto_merge_disabled]}
-      end)
+    Aiur.ReviewPolicyRuntime.with_policy_session(ctx.settings.merge_policy, fn ->
+      observation = %{policy_observation() | auto_merge_request: %{"enabledAt" => DateTime.utc_now()}}
 
-    assert :ok = Aiur.LandingWatch.process(observation, opts)
-    assert_received :withdrawn
-    refute_received {:api, "put", _, _}
+      opts =
+        Keyword.put(watch_options(ctx, []), :policy_withdraw_fun, fn 1, _opts ->
+          send(self(), :withdrawn)
+          {:ok, [:auto_merge_disabled]}
+        end)
 
-    foreign = Keyword.put(opts, :ticket_state_fun, fn "42", _ -> {:ok, "foreign"} end)
-    assert :ok = Aiur.LandingWatch.process(observation, foreign)
-    refute_received :withdrawn
+      assert :ok = Aiur.LandingWatch.process(observation, opts)
+      assert_received :withdrawn
+      refute_received {:api, "put", _, _}
 
-    unavailable = Keyword.put(opts, :policy_settings, fn -> {:error, :invalid_workflow} end)
-    assert {:error, {:review_policy_unavailable, :invalid_workflow}} = Aiur.LandingWatch.process(observation, unavailable)
+      foreign = Keyword.put(opts, :ticket_state_fun, fn "42", _ -> {:ok, "foreign"} end)
+      assert :ok = Aiur.LandingWatch.process(observation, foreign)
+      refute_received :withdrawn
+
+      unavailable = Keyword.put(opts, :policy_settings, fn -> {:error, :invalid_workflow} end)
+      assert {:error, {:review_policy_unavailable, :invalid_workflow}} = Aiur.LandingWatch.process(observation, unavailable)
+    end)
   end
 
   test "required policy gates native queue admission at the same head", ctx do
     ctx = review_context(ctx, "required")
-    observation = policy_observation()
-    opts = watch_options(ctx, [])
-    assert :ok = Aiur.LandingWatch.process(observation, Keyword.put(opts, :policy_api, policy_api([], queue?: true)))
-    refute_received {:api, "post", "graphql", %{variables: %{input: _}}}
 
-    approved = policy_review("APPROVED", 12, "operator")
-    assert :ok = Aiur.LandingWatch.process(observation, Keyword.put(opts, :policy_api, policy_api([approved], queue?: true, review_rule?: false)))
-    refute_received {:api, "post", "graphql", %{variables: %{input: _}}}
+    Aiur.ReviewPolicyRuntime.with_policy_session(ctx.settings.merge_policy, fn ->
+      observation = policy_observation()
+      opts = watch_options(ctx, [])
+      assert :ok = Aiur.LandingWatch.process(observation, Keyword.put(opts, :policy_api, policy_api([], queue?: true)))
+      refute_received {:api, "post", "graphql", %{variables: %{input: _}}}
 
-    assert :ok = Aiur.LandingWatch.process(observation, Keyword.put(opts, :policy_api, policy_api([approved], queue?: true)))
-    assert_received {:api, "post", "graphql", %{variables: %{input: %{expectedHeadOid: @head, pullRequestId: "PR_test"}}}}
-    refute_received {:api, "put", _, _}
+      approved = policy_review("APPROVED", 12, "operator")
+      assert :ok = Aiur.LandingWatch.process(observation, Keyword.put(opts, :policy_api, policy_api([approved], queue?: true, review_rule?: false)))
+      refute_received {:api, "post", "graphql", %{variables: %{input: _}}}
+
+      assert :ok = Aiur.LandingWatch.process(observation, Keyword.put(opts, :policy_api, policy_api([approved], queue?: true)))
+      assert_received {:api, "post", "graphql", %{variables: %{input: %{expectedHeadOid: @head, pullRequestId: "PR_test"}}}}
+      refute_received {:api, "put", _, _}
+    end)
   end
 
   defp review_context(ctx, mode) do

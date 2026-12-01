@@ -4,6 +4,7 @@
   "layer": 3,
   "kind": "in-app",
   "paths": [
+    "scripts/review-policy/**",
     "src/lib/aiur/workflow_engine.ex",
     "src/lib/aiur/workflow_engine/**",
     "src/priv/workflow_engine/**"
@@ -33,7 +34,7 @@
   },
   "prior": [],
   "dependency_kind": "required",
-  "summary": "Dispatches stage attempts from a workflow definition and advances them using Command outcomes.",
+  "summary": "Dispatches workflow stage attempts, advances them using Command outcomes, and evaluates managed review decisions.",
   "status": "core",
   "install": {
     "type": "included"

@@ -1,5 +1,5 @@
 defmodule Aiur.ReviewPolicy do
-  @moduledoc "Review policy configuration projection and bridge to the release's TypeScript gate."
+  @moduledoc "Projects review policy configuration for operator and worker surfaces."
 
   @legacy %{mode: "legacy", source: "built-in", basis: "existing review rules"}
 
@@ -54,43 +54,6 @@ defmodule Aiur.ReviewPolicy do
 
   def resolve_repository(settings), do: settings
 
-  @spec for_pull_request(map(), String.t() | nil, [String.t()], pos_integer()) :: map()
-  def for_pull_request(policy, branch_ticket, linked_tickets, number) do
-    canonical =
-      case policy do
-        %{review_policy: %{"tickets" => %{^branch_ticket => %{"pull_request" => bound}}}} when number != bound -> effective(policy)
-        _ -> effective(policy, branch_ticket)
-      end
-
-    with %{mode: mode, source: source} when mode != "legacy" and (mode != "required" or source == "repository") <- canonical do
-      Enum.find_value(linked_tickets, canonical, &required_override(policy, &1))
-    end
-  end
-
-  # A PR author can edit closing links, so they can only add a required gate.
-  defp required_override(policy, ticket) do
-    case effective(policy, ticket) do
-      %{mode: "required", source: "ticket #" <> _} = required -> required
-      _ -> nil
-    end
-  end
-
-  @spec refusals(map(), map()) :: [String.t()]
-  def refusals(%{review_evidence: evidence, head: head, author_id: author, ticket: ticket}, %{mode: mode}) do
-    input = Map.merge(evidence, %{mode: mode, head: head, author: author, ticket: ticket})
-
-    with node when is_binary(node) <- System.find_executable("node"),
-         {:ok, source} <- File.read(Application.app_dir(:aiur, "priv/review_policy.ts")),
-         {result, 0} <- System.cmd(node, ["--input-type=commonjs", "-e", source, Jason.encode!(input)], stderr_to_stdout: true, env: [{"NODE_OPTIONS", nil}]),
-         {:ok, reason} <- Jason.decode(result),
-         true <- is_nil(reason) or is_binary(reason) do
-      List.wrap(reason)
-    else
-      _ -> ["review policy evaluator unavailable"]
-    end
-  rescue
-    _ -> ["review policy evaluator unavailable"]
-  end
-
-  def refusals(_pr, _policy), do: ["review policy evidence unavailable"]
+  @spec configured?(map()) :: boolean()
+  def configured?(policy), do: is_map(Map.get(policy, :review_policy))
 end

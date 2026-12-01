@@ -43,6 +43,7 @@
     "src/lib/aiur/recent_merge.ex",
     "src/lib/aiur/recent_merge/**",
     "src/lib/aiur/recent_merge_store.ex",
+    "src/lib/aiur/review_policy_runtime.ex",
     "src/lib/aiur/test_quarantine.ex",
     "src/lib/aiur/test_quarantine/**",
     "src/lib/aiur/ticket_markers.ex",
@@ -67,6 +68,7 @@
     "listener-modes",
     "signal",
     "tracker",
+    "workflow-engine",
     "workspace"
   ],
   "optional": [
