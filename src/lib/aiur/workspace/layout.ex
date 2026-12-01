@@ -99,6 +99,15 @@ defmodule Aiur.Workspace.Layout do
   # ethereum-optimism/actions). Linear uses project_slug (no owner). Each path
   # component is sanitized and traversal parts (".", "..", "") are dropped so the
   # segment can never escape the workspace root.
+  @doc false
+  @spec trash_repo_parts() :: [String.t()]
+  def trash_repo_parts do
+    case repo_segment() do
+      nil -> ["unscoped"]
+      segment -> String.split(segment, "/")
+    end
+  end
+
   defp repo_segment do
     case Tracker.workspace_repo_segment() do
       value when is_binary(value) and value != "" -> safe_repo_segment(value)

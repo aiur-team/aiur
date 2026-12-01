@@ -296,6 +296,7 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
       printf '%s\\n--\\n' "$*" >> #{shell_quote(trace)}
       case "$*" in
         *"status --porcelain"*) exit 75 ;;
+        *inspectWorkspace*) echo null ;;
       esac
       exit 0
       """)
@@ -308,7 +309,7 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
       {:ok, trace: trace}
     end
 
-    test "a dirty remote workspace of a closed ticket alerts once and an authorized discard deletes it", %{trace: trace} do
+    test "a dirty remote workspace of a closed ticket alerts once and a discard authorization switches to trash", %{trace: trace} do
       workspace = "/remote/ws/RT-1"
       subscribe!("ticket.RT-1.workspace.wip_preservation_failed")
 
@@ -324,13 +325,11 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
       refute_receive {:event, %{topic: "ticket.RT-1.workspace.wip_preservation_failed"}}, 300
 
       assert :ok = WipPreservation.authorize_discard("RT-1")
-      subscribe!("ticket.RT-1.workspace.wip_discarded")
       assert {:ok, []} = Remove.remove(workspace, "worker-1", ticket: "RT-1", terminal?: true)
-      assert_receive {:event, %{topic: "ticket.RT-1.workspace.wip_discarded"}}, 1_000
       refute WipPreservation.discard_authorized?("RT-1")
 
       last_call = trace |> File.read!() |> String.split("\n--\n", trim: true) |> List.last()
-      assert last_call =~ "rm -rf"
+      assert last_call =~ "inspectWorkspace"
       refute last_call =~ "status --porcelain"
     end
 

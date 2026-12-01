@@ -7,9 +7,18 @@ defmodule Aiur.Application.ProjectChildren do
   Unmigrated per-project modules stay machine-level and serve the daemon config.
   """
 
-  @doc "Modules a projects-mode machine list drops: they poll or dispatch for one repository."
+  @doc "Repository-scoped workers that projects mode starts in each project tree."
   @spec pollers() :: [module()]
-  def pollers, do: [Aiur.WorkflowEngine, Aiur.GitHub.Listeners, Aiur.OverlapReviewer, Aiur.OverlapReviewer.Live, Aiur.Orchestrator, Aiur.AgentTriggers | List.wrap(Aiur.BuildQueue.child(true))]
+  def pollers,
+    do: [
+      Aiur.WorkflowEngine,
+      Aiur.GitHub.Listeners,
+      Aiur.OverlapReviewer,
+      Aiur.OverlapReviewer.Live,
+      Aiur.Orchestrator,
+      Aiur.AgentTriggers,
+      Aiur.Workspace.Trash.Sweeper | List.wrap(Aiur.BuildQueue.child(true))
+    ]
 
   @doc false
   @spec agent_triggers_child() :: {module(), keyword()} | nil
@@ -55,9 +64,10 @@ defmodule Aiur.Application.ProjectChildren do
       Aiur.OverlapReviewer.Live,
       {Aiur.Orchestrator, name: Aiur.Project.name(Aiur.Orchestrator, id), initial_poll?: Application.get_env(:aiur, :orchestrator_initial_poll?, true)},
       Aiur.BuildQueue.child(Keyword.get(opts, :recording?, true)),
-      # Idle until a dashboard subscribes.
-      AiurWeb.Build.IndexSupervisor,
-      agent_triggers_child()
+      agent_triggers_child(),
+      Aiur.Workspace.Trash.Sweeper,
+      # Keep index restarts from cascading through the rest of the project.
+      AiurWeb.Build.IndexSupervisor
     ]
     |> List.flatten()
     |> Enum.reject(&is_nil/1)

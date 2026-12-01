@@ -116,6 +116,10 @@ The `wip_*` keys bound the save of uncommitted work described in [Saved uncommit
 | --- | --- | --- | --- |
 | `workspace.bootstrap_image` | string | nil | Docker image for warm build-cache seeding. |
 | `workspace.bootstrap_image_pull` | boolean | false | Pulls the bootstrap image before seeding. |
+| `workspace.output_warning_bytes` | integer | 104857600 | Report large ignored or untracked outputs when their combined allocated size reaches this threshold (100 MiB). |
+| `workspace.persistent_paths` | map | `%{}` | Workspace-relative symlink paths mapped to existing absolute host directories. |
+| `workspace.retention_bytes` | integer | 107374182400 | Allocated-byte cap per repository and host for workspace trash (100 GiB). |
+| `workspace.retention_days` | integer | 7 | Maximum age in days of a closed workspace in trash. |
 | `workspace.root` | string path | tmp `aiur_workspaces` | Root for agent workspaces. |
 | `workspace.wip_command_timeout_ms` | integer | 60000 | Time limit of each `git` and `tar` command of a save. A timeout keeps the workspace, except for a closed ticket. |
 | `workspace.wip_max_bytes` | integer | 52428800 | Cap in bytes of one save of uncommitted work (50 MiB). Untracked files past it are skipped; the tracked patch is always kept. |
