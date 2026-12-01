@@ -30,6 +30,17 @@ export type VoiceConverseFrame =
       [k: string]: unknown;
     })
   | (Base & {
+      type?: "session_info";
+      option_id: string;
+      label: string;
+      interruption_supported: boolean;
+      cost_estimate_usd?: number;
+      session_seconds_left?: number;
+      minutes_left_today?: number;
+      fork_mode?: "native" | "replay";
+      [k: string]: unknown;
+    })
+  | (Base & {
       type?: "start";
       target: {
         [k: string]: unknown;

@@ -5,12 +5,16 @@ on:
     branches: [main]
     paths:
       - 'packages/elixir/voice_converse/**'
+      - 'packages/elixir/package*.json'
+      - 'packages/aiur-style/**'
       - 'packages/aiur-contracts/**'
       - 'scripts/check-voice-converse-isolation.sh'
       - '.github/workflows/voice-converse-standalone.yml'
   pull_request:
     paths:
       - 'packages/elixir/voice_converse/**'
+      - 'packages/elixir/package*.json'
+      - 'packages/aiur-style/**'
       - 'packages/aiur-contracts/**'
       - 'scripts/check-voice-converse-isolation.sh'
       - '.github/workflows/voice-converse-standalone.yml'
@@ -33,10 +37,18 @@ jobs:
         with:
           node-version: '24.x'
           cache: npm
-          cache-dependency-path: packages/aiur-contracts/package-lock.json
+          cache-dependency-path: |
+            packages/aiur-contracts/package-lock.json
+            packages/elixir/package-lock.json
+            packages/aiur-style/package-lock.json
       - name: Install contract validator
         working-directory: packages/aiur-contracts
         run: npm ci
+      - name: Install browser test dependencies
+        working-directory: packages/elixir
+        run: npm ci && npm run prepare:voice-converse-style
+      - name: Install Chromium
+        run: npx --prefix packages/elixir playwright install --with-deps chromium
       - name: No aiur reference
         run: scripts/check-voice-converse-isolation.sh
       - name: Compile and test the package alone
@@ -46,6 +58,16 @@ jobs:
           mise exec -- mix compile --warnings-as-errors
           mise exec -- mix format --check-formatted
           mise exec -- mix test
+      - name: Test conversation page in Chromium
+        working-directory: packages/elixir
+        run: npm run test:voice-converse-browser
+      - name: Upload conversation page review screenshots
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: conversation-page-review
+          path: packages/elixir/test-results/**/talk-*.png
+          if-no-files-found: error
       - name: Test the example as an outside path consumer
         shell: bash
         run: |
@@ -55,6 +77,7 @@ jobs:
           toolchain="$(mise where elixir)/bin:$(mise where erlang)/bin"
           consumer="$(mktemp -d "$RUNNER_TEMP/voice-consumer.XXXXXX")"
           git archive HEAD packages/elixir/voice_converse | tar -x -C "$consumer"
+          cp -R packages/elixir/voice_converse/priv/static/aiur-style "$consumer/packages/elixir/voice_converse/priv/static/"
           cd "$consumer/packages/elixir/voice_converse/examples/local_host"
           export PATH="$toolchain:$PATH"
           mix deps.get

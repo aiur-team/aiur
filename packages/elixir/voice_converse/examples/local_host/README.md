@@ -5,7 +5,8 @@ files. No Aiur daemon, dashboard, agent CLI, or parent application is needed.
 
 ## Quick start (five steps)
 
-1. Install Elixir 1.19 / OTP 28 and Node 24 (Node is needed only for tests).
+1. Install Elixir 1.19 / OTP 28. From the repository root, use Node 24 to run
+   `npm --prefix packages/elixir run prepare:voice-converse-style` once for `/talk`.
 2. Enter `packages/elixir/voice_converse/examples/local_host` and run `mix deps.get`.
 3. Edit `briefing.md` and `notes.md` to describe your project.
 4. Run `mix run --no-halt`. The default fake provider opens a silent session
@@ -15,6 +16,13 @@ files. No Aiur daemon, dashboard, agent CLI, or parent application is needed.
    click **Confirm** on its draft. Inspect `outbox.ndjson` and `transcripts/`.
    Click **End conversation** when finished. Reload the page to get a fresh
    token after five minutes, or before opening a new session.
+
+The compact chat-style page is at <http://127.0.0.1:4100/talk>. It offers voice
+and text-only modes, keeps microphone access behind the Start action, and uses
+the same package client and authenticated WebSocket as the example home page.
+The example serves generated styles and fonts from the voice package's
+`priv/static/aiur-style/`. When running the example outside the checkout, bring
+that directory with the package. The host itself runs with Elixir alone.
 
 ## Configuration
 
