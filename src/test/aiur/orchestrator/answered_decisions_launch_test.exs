@@ -161,7 +161,7 @@ defmodule Aiur.Orchestrator.AnsweredDecisionsLaunchTest do
     assert {:ok, _answer} =
              DecisionStore.answer(
                decision.decision_id,
-               %{"idempotency_key" => "failed-answer", "expected_version" => 1, "custom_response" => "Retain this answer"},
+               %{"idempotency_key" => "failed-answer", "expected_version" => 1, "option_id" => "keep", "custom_response" => "Retain this answer"},
                [actor: %{kind: :operator, id: "operator-1"}],
                store
              )
@@ -173,7 +173,7 @@ defmodule Aiur.Orchestrator.AnsweredDecisionsLaunchTest do
     state = dispatch(issue, parent, store)
 
     assert_receive {:runner_options, opts}, 1_000
-    assert [%{action_id: action_id, question: "Keep the failed answer?", answer: "Retain this answer"}] = opts[:answered_decisions]
+    assert [%{action_id: action_id, question: "Keep the failed answer?", answer: "keep: Keep it\nCustom response: Retain this answer"}] = opts[:answered_decisions]
     assert action_id == failed.active_action_id
     assert Map.has_key?(state.running, issue.id)
   end

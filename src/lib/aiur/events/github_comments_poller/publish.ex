@@ -18,7 +18,7 @@ defmodule Aiur.Events.GithubCommentsPoller.Publish do
 
     publish_comment(
       "ticket.#{target}.issue.commented",
-      %{issue_number: target, comment: comment},
+      %{issue_number: target, comment: comment, ticket_input: :comment, author: actor},
       actor,
       issue_number: target,
       dedup_key: GithubKeys.comment_dedup_key(repo, "issue_comment", parent_number, Map.get(comment, "id")),

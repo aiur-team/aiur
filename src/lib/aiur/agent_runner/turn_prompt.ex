@@ -2,7 +2,7 @@
 defmodule Aiur.AgentRunner.TurnPrompt do
   @moduledoc false
 
-  alias Aiur.AgentRunner.{AsyncMessagePrompt, OptimisticPrompt, ReworkFindings, StoppedSessionPrompt}
+  alias Aiur.AgentRunner.{AsyncMessagePrompt, OptimisticPrompt, OverlapPrompt, ReworkFindings, StoppedSessionPrompt}
   alias Aiur.AgentSkills.Preload
   alias Aiur.{Issue, PromptBuilder}
 
@@ -34,7 +34,10 @@ defmodule Aiur.AgentRunner.TurnPrompt do
     Aiur.Commands.render_pending_overrides(opts) <>
       prompt <>
       PromptBuilder.answered_decisions_prompt(Keyword.get(prompt_opts, :answered_decisions, [])) <>
-      conflict_guidance(workspace) <> stopped_session_guidance(issue, prompt_opts, workspace) <> AsyncMessagePrompt.build(issue.identifier, opts)
+      conflict_guidance(workspace) <>
+      stopped_session_guidance(issue, prompt_opts, workspace) <>
+      AsyncMessagePrompt.build(issue.identifier, opts) <>
+      OverlapPrompt.render(issue)
   end
 
   def build_turn_prompt(issue, opts, turn_number, max_turns) do
@@ -54,7 +57,11 @@ defmodule Aiur.AgentRunner.TurnPrompt do
     #{PromptBuilder.rename_test_audit_restatement()}
     """
 
-    Aiur.Commands.render_pending_overrides(opts) <> prompt <> OptimisticPrompt.render(issue.optimistic_start) <> AsyncMessagePrompt.build(issue.identifier, opts)
+    Aiur.Commands.render_pending_overrides(opts) <>
+      prompt <>
+      OptimisticPrompt.render(issue.optimistic_start) <>
+      AsyncMessagePrompt.build(issue.identifier, opts) <>
+      OverlapPrompt.render(issue)
   end
 
   # A continuation first turn belongs to a new session that still needs the

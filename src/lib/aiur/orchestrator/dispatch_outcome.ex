@@ -1,7 +1,7 @@
 defmodule Aiur.Orchestrator.DispatchOutcome do
   @moduledoc "Records empty dispatch cycles without guessing a cause."
 
-  alias Aiur.Orchestrator.{DependencyGate, DispatchPolicy, Slots, State}
+  alias Aiur.Orchestrator.{DependencyGate, DispatchPolicy, Slots, State, UnlabelledSupply}
 
   @doc """
   Records whether a finished dispatch cycle left ready tickets unstarted with
@@ -15,6 +15,7 @@ defmodule Aiur.Orchestrator.DispatchOutcome do
   @spec record(State.t(), State.t(), [Aiur.Issue.t()], (String.t() -> term()), atom() | nil) :: State.t()
   def record(before, after_cycle, issues, log_fun, stop_reason \\ nil) do
     ready = Enum.filter(issues, &ready?(&1, before))
+    UnlabelledSupply.observe(after_cycle, ready)
     after_cycle = %{after_cycle | dispatch_declines: ticket_declines(after_cycle, issues, stop_reason)}
 
     if ready != [] and Slots.available_slots(after_cycle) > 0 and

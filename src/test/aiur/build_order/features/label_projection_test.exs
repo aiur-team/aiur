@@ -198,7 +198,7 @@ defmodule Aiur.BuildOrder.Features.LabelProjectionTest do
       Aiur.Experiments.AnalystTrigger
     ]
 
-    assert Enum.take(Enum.drop_while(mods, &(&1 != Aiur.BuildOrder.Estimates)), 10) == [
+    assert Enum.take(Enum.drop_while(mods, &(&1 != Aiur.BuildOrder.Estimates)), 11) == [
              Aiur.BuildOrder.Estimates,
              Aiur.BuildOrder.History.LabelBackfill,
              Aiur.Executor.Session,
@@ -208,7 +208,8 @@ defmodule Aiur.BuildOrder.Features.LabelProjectionTest do
              Aiur.Executor.TranscriptIngest,
              Aiur.Executor.HarnessState,
              Aiur.ControlCLI.PendingCommands,
-             Aiur.Orchestrator.UnresponsiveWatchdog
+             Aiur.Orchestrator.UnresponsiveWatchdog,
+             Aiur.Executor.WakeHealth
            ]
 
     assert Enum.find_index(mods, &(&1 == Aiur.Instance.RepositoryLeader)) > Enum.find_index(mods, &(&1 == Projection))

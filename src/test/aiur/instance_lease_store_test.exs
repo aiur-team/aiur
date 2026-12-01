@@ -98,6 +98,33 @@ defmodule Aiur.Instance.LeaseStoreTest do
     refute_receive {:store_alert, "system.instance.ownership_unknown"}, 100
   end
 
+  @tag :tmp_dir
+  test "a lease store outage in GitHub ownership mode emits a warning without attention", %{tmp_dir: tmp_dir} do
+    previous = Application.get_env(:aiur, :workflow_file_path)
+    path = Path.join(tmp_dir, "config")
+    File.write!(path, "tracker:\n  kind: memory\ninstance:\n  ownership: github\n")
+
+    on_exit(fn ->
+      if previous, do: Aiur.Workflow.set_workflow_file_path(previous), else: Aiur.Workflow.clear_workflow_file_path()
+    end)
+
+    :ok = Aiur.Workflow.set_workflow_file_path(path)
+    parent = self()
+
+    start_supervised!(
+      {LeaseStore,
+       name: Module.concat(__MODULE__, GitHubOwnershipStore),
+       known_instance_count: 1,
+       connect_fun: fn _state -> {:error, :offline} end,
+       alert_fun: fn topic, opts -> send(parent, {:store_alert, topic, opts}) end}
+    )
+
+    assert_receive {:store_alert, "system.instance.ownership_unknown", opts}, 5_000
+    assert opts[:needs_attention] == false
+    assert opts[:severity] == "warning"
+    assert opts[:message] == "Shared lease store unavailable; ownership continues on GitHub, run leases are off."
+  end
+
   test "a worker stops after failed renewals pass the safe lease deadline" do
     previous = Application.get_env(:aiur, :lease_database_url)
     Application.put_env(:aiur, :lease_database_url, "postgres://test.invalid/aiur")

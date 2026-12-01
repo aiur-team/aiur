@@ -465,10 +465,10 @@ Every worker harness, including the OpenAI-compatible (OpenRouter, DeepSeek)
 one, sends media through its `emit_event` tool. A worker cannot run
 `aiur command request`, because its sandbox has no daemon control access.
 
-A local file is stored as an attachment reference, so a dashboard or API reader
-never receives a filesystem path. Media that would rot is refused: an expiring
-pre-signed URL is rejected instead of persisted, and a reference to an
-unapproved host or outside a safe root fails with a stable error.
+Local attachments hide filesystem paths from readers. Aiur resolves symlinks at
+ingestion and serving, then checks the workspace, log and
+[`decisions.artifact_roots`](../reference/configuration-daemon.md#decisions)
+directories. Expiring signed URLs and unapproved hosts are refused.
 
 Readers fetch a local attachment through the Command's own media route. A
 bearer-token client uses
