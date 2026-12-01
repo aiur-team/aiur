@@ -37,4 +37,11 @@ defmodule Aiur.Executor.ThreadMediaTest do
     assert {:error, :attachment_unknown} =
              ThreadMedia.prepare([%{"upload_id" => "upl_aaaaaaaaaaaaaaaaaaaaaaaa"}], root: Path.join(root, "stored"))
   end
+
+  test "attachment lookup reads the index directly without scanning the upload directory" do
+    path = Application.app_dir(:aiur, "priv/executor_thread/media_storage.test.mjs")
+    {output, status} = System.cmd("node", ["--test", path], stderr_to_stdout: true)
+    assert status == 0, output
+    assert output =~ "find reads only the metadata file keyed by attachment id"
+  end
 end

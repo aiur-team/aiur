@@ -223,26 +223,10 @@ is exposed as `state.receipt`; if it includes `request_id`, provide an optional
 `queued`, `delivered` or `consumed` status and delivery mode. The component emits the
 shared `aiur-conversation-state` and `aiur-conversation-error` events and an
 `aiur-thread-state` snapshot. Hosts can replace the controls through the
-`controls`, `entry-input`, `load` and `send` slots. Slotted load and send
-buttons call the same `load()` and `send()` controller commands; `entry-input`
-supplies the text value to the send control. Style the `thread`, `entries`, `entry`, `entry-body`,
+`controls` slot. Style the `thread`, `entries`, `entry`, `entry-body`,
 `timestamp`, `status` and `error` parts and the `--aiur-thread-*` custom
 properties. Compose `<aiur-thread>` beside `<aiur-composer>`; each owns its
 controller and the host owns the adapters.
-
-For the Executor thread, set `thread.mediaBaseUrl` to
-`/api/v1/executor/thread/attachments`. The send adapter posts the controller's
-`client_request_id`, `text` and uploaded `attachments` to
-`POST /api/v1/executor/thread/messages`; the upload adapter posts multipart
-`file` values to `POST /api/v1/executor/thread/uploads`. The API returns media
-with opaque attachment IDs, which the default view resolves against
-`mediaBaseUrl` without exposing local paths.
-
-Hosts that render their own thread can call
-`renderThread(messages, { mediaBaseUrl })`. It returns an `.entries` element
-with the same entry and media part names as the default view. Entries and media
-constrain their width so long text and attachments do not cause horizontal
-scrolling on phone-sized or desktop layouts.
 
 ## Theme
 
@@ -278,30 +262,6 @@ Use `::part()` for individual pieces. Parts include `card`, `input`,
 and `attach`, `mic`, `send`, `cancel`, `voice` and `stop`. The button
 icons add an `-icon` suffix to their respective button parts; the mic keeps
 the `mic-icon` part when muted.
-
-The thread view exposes `thread`, `entries`, `entry`, `entry-body`, `media`,
-`timestamp`, `status`, `error`, `verdict`, `verdict-label`, `verdict-input` and
-`verdict-submit` parts. Its visual properties are:
-
-| Property | Default |
-| --- | --- |
-| `--aiur-thread-fg`, `--aiur-thread-bg` | aiur-style foreground and surface tokens |
-| `--aiur-thread-muted`, `--aiur-thread-error` | muted token, `#b42318` |
-| `--aiur-thread-line`, `--aiur-thread-focus` | line and focus tokens |
-| `--aiur-thread-font` | aiur-style body font |
-| `--aiur-thread-gap`, `--aiur-thread-padding` | `12px`, `12px` |
-| `--aiur-thread-radius`, `--aiur-thread-max-height` | `12px`, `60vh` |
-| `--aiur-thread-entry-gap`, `--aiur-thread-entry-max-width` | `8px`, `85%` |
-| `--aiur-thread-entry-padding`, `--aiur-thread-entry-radius` | `8px 12px`, `12px` |
-| `--aiur-thread-entry-bg`, `--aiur-thread-own-bg` | surface-2 and accent tokens |
-| `--aiur-thread-timestamp-size` | `.8em` |
-| `--aiur-thread-media-gap`, `--aiur-thread-media-radius` | `8px`, `8px` |
-| `--aiur-thread-audio-width` | `360px` |
-| `--aiur-thread-control-bg`, `--aiur-thread-control-radius` | surface-2 token, `6px` |
-| `--aiur-thread-control-padding` | `6px 10px` |
-
-For example, `--aiur-thread-entry-max-width: 100%` makes message bubbles fill
-a narrow host. Controls inherit the regular line and focus properties.
 
 ### OGM-style reskinning
 

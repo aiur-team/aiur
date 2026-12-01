@@ -222,6 +222,7 @@ aiur_engine_main() {
   # cleared first) or name a request id; see engine/remote_request_id.sh.
   aiur_parse_remote_flags "$@" || return $?
   aiur_project_args "$@" || return $? && set -- "${AIUR_ARGS[@]+"${AIUR_ARGS[@]}"}"
+
   local cmd="${1:-}"
   # Names the running subcommand in control-RPC diagnostics so a failure says
   # which command failed instead of a generic "control rpc" (#1684).

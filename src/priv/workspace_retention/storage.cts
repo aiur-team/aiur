@@ -111,7 +111,7 @@ function allocated(root, seen, device = undefined) {
 }
 
 /** @typedef {{workspace: string, parent: string, home?: string, test_scope?: boolean, repo: string[], days: number,
- * cap: string, threshold: number, paths: Record<string, string>, plan: Plan}} Request */
+ * cap: string, threshold: number, paths: Record<string, string>, plan: Plan, media_root?: string | null}} Request */
 /** @typedef {{root: string, entry: string, device: string, inode: string, expires: string,
  * outputs: Array<{path: string, bytes: number}>, omitted: number, inventoryError?: boolean}} Plan */
 const entryPattern = /^.+-([0-9]{13})-[0-9a-f-]{36}$/;
@@ -258,8 +258,48 @@ function outputDirectories(entry) {
 }
 
 /** @param {Request} request */
+function sweepMedia(root, now, days, cap) {
+  if (!root || !privateDirectory(root, false)) return;
+  const canonical = fs.realpathSync(root);
+  const uploads = new Map();
+  for (const name of fs.readdirSync(canonical)) {
+    if (!name.endsWith(".json")) continue;
+    try {
+      const metadata = JSON.parse(fs.readFileSync(path.join(canonical, name), "utf8"));
+      if (!/^upl_[A-Za-z0-9_-]{24}$/.test(metadata.upload_id) || !/^med_[a-f0-9]{24}$/.test(metadata.attachment_id)) continue;
+      const file = fs.realpathSync(metadata.path);
+      if (!inside(canonical, file) || !stat(file)?.isFile()) continue;
+      uploads.set(metadata.upload_id, { ...metadata, path: file });
+    } catch { /* Ignore corrupt entries; never delete paths from invalid metadata. */ }
+  }
+  const ordered = [...uploads.values()].sort((a, b) => a.created_at - b.created_at);
+  for (const item of ordered) {
+    if (now - item.created_at >= days * day) removeMedia(item, canonical);
+  }
+  const active = ordered.filter((item) => now - item.created_at < days * day);
+  let bytes = active.reduce((total, item) => total + BigInt(item.byte_size), 0n);
+  for (const item of active) {
+    if (bytes <= BigInt(cap)) break;
+    removeMedia(item, canonical);
+    bytes -= BigInt(item.byte_size);
+  }
+}
+
+/** @param {Record<string, unknown>} item @param {string} root */
+function removeMedia(item, root) {
+  const uploadId = /** @type {string} */ (item.upload_id);
+  const attachmentId = /** @type {string} */ (item.attachment_id);
+  const file = /** @type {string} */ (item.path);
+  if (!inside(root, file)) return;
+  fs.rmSync(file, { force: true });
+  fs.rmSync(path.join(root, uploadId + ".json"), { force: true });
+  fs.rmSync(path.join(root, attachmentId + ".json"), { force: true });
+}
+
 function sweep(request) {
-  const entries = trashRoots(request, false).flatMap((root) => expire(root, Date.now(), request.days));
+  const now = Date.now();
+  const entries = trashRoots(request, false).flatMap((root) => expire(root, now, request.days));
+  sweepMedia(request.media_root, now, request.days, request.cap);
   const cap = BigInt(request.cap);
   const usage = () => {
     const inodes = new Set();

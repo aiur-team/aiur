@@ -1,5 +1,5 @@
 export * from './composer.js';
-export type ThreadEntry = { pos: number; role?: string; kind?: string; text?: string; at?: string; created_at?: string; decision_id?: string; media?: Array<{ url?: string; attachment_id?: string; name?: string; mime_type?: string; alt_text?: string; caption?: string; locator?: { kind: string; attachment_id?: string; value?: string } }>; attachments?: ThreadEntry['media'] };
+export type ThreadEntry = { pos: number; role?: string; kind?: string; text?: string; at?: string; decision_id?: string; media?: Array<{ url: string; name?: string; mime_type?: string }> };
 export type ThreadReceipt = { request_id?: string | number; id?: string | number; status?: string; mode?: string };
 export declare class ThreadController extends EventTarget {
   constructor(adapters: {
@@ -16,12 +16,9 @@ export declare class ThreadController extends EventTarget {
   send(text: string, attachments?: unknown[]): Promise<boolean>;
   refreshReceipt(): Promise<unknown>;
   answer(commandId: string, answer: string): Promise<boolean>;
-  refreshReceipt(): Promise<unknown>;
-  answer(commandId: string, answer: string): Promise<boolean>;
 }
 export declare class AiurThread extends HTMLElement {
   adapters: ConstructorParameters<typeof ThreadController>[0];
-  mediaBaseUrl: string | null;
   readonly state: ThreadController['state'];
   load(): Promise<boolean>;
   send(text: string, attachments?: unknown[]): Promise<boolean>;
@@ -29,4 +26,3 @@ export declare class AiurThread extends HTMLElement {
   answer(commandId: string, answer: string): Promise<boolean>;
 }
 export declare function defineThread(tag?: string, registry?: CustomElementRegistry): typeof AiurThread;
-export declare function renderThread(messages: ThreadEntry[], options?: { mediaBaseUrl?: string; document?: Document }): HTMLDivElement;

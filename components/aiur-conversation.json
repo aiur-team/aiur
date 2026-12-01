@@ -21,7 +21,7 @@
   },
   "prior": [],
   "dependency_kind": "optional",
-  "summary": "Embeddable conversation components for a host application: a chat composer with attachments and voice, plus a reskinnable thread view.",
+  "summary": "Embeddable conversation components for a host application: the chat composer with attach, hold-to-dictate, two-way voice and send.",
   "status": "optional",
   "install": {
     "type": "included"

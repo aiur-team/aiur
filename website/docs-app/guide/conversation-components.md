@@ -4,10 +4,10 @@ title: Embed conversation components
 
 # Embed conversation components
 
-`@aiur/conversation` provides reusable behavior and default views for embedded
-chat and voice. `<aiur-composer>` handles drafts, attachments and voice;
-`<aiur-thread>` displays operator and worker messages. `renderThread(messages,
-{ mediaBaseUrl })` renders text, image, audio and video entries.
+`@aiur/conversation` provides reusable behavior and default views for host
+apps that embed Aiur. It includes `<aiur-composer>` for message drafts,
+attachments, dictation and two-way voice, and `<aiur-thread>` for a ticket's
+operator and worker messages.
 
 ## Exportable views today
 
@@ -80,10 +80,6 @@ percentage is estimated.
   and `refreshReceipt()` can re-read the request receipt. The backend APIs
   remain the source of truth for conversations.
   Components have no built-in transport to Aiur or to voice providers.
-- **Media rendering.** Set `thread.mediaBaseUrl` to the authorized attachment
-  route base, such as `/api/v1/executor/thread/attachments`, so public media
-  items with opaque attachment IDs resolve through the host's authenticated
-  transport. Rendered media stays within its message width on phone and desktop.
 - **Replaceability.** Each component has a test that replaces a control or
   view and checks the same behavior and events.
 

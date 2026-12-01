@@ -101,6 +101,33 @@ defmodule Aiur.Workspace.TrashTest do
     assert File.exists?(Path.join(new, "workspace/README.md"))
   end
 
+  test "trash sweeps expired Executor thread uploads", %{test_root: root} do
+    configure!(root)
+    media_root = Path.join(Aiur.Config.workspace_root(), ".aiur/executor-thread-media")
+    File.mkdir_p!(media_root)
+    File.chmod!(media_root, 0o700)
+    upload_id = "upl_aaaaaaaaaaaaaaaaaaaaaaaa"
+    attachment_id = "med_0123456789abcdef01234567"
+    media_path = Path.join(media_root, upload_id <> ".bin")
+
+    metadata = %{
+      "upload_id" => upload_id,
+      "attachment_id" => attachment_id,
+      "path" => media_path,
+      "byte_size" => 4,
+      "created_at" => System.system_time(:millisecond) - :timer.hours(24 * 8)
+    }
+
+    File.write!(media_path, "clip")
+    File.write!(Path.join(media_root, upload_id <> ".json"), Jason.encode!(metadata))
+    File.write!(Path.join(media_root, attachment_id <> ".json"), Jason.encode!(metadata))
+
+    assert :ok = Trash.sweep(nil)
+    refute File.exists?(media_path)
+    refute File.exists?(Path.join(media_root, upload_id <> ".json"))
+    refute File.exists?(Path.join(media_root, attachment_id <> ".json"))
+  end
+
   test "persistent links reject traversal, checkout targets and existing content", %{test_root: root} do
     for paths <- [%{"../escape" => "/srv/media"}, %{"a" => "relative"}, %{"a" => "/srv/media", "a/b" => "/srv/media"}] do
       refute Workspace.changeset(%Workspace{}, %{"persistent_paths" => paths}).valid?
