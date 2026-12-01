@@ -405,13 +405,13 @@ Clear persists unmark intents before paced writes; crashes resume on restart. A 
 
 ## Ticket ownership
 
-`aiur ticket owner <n> [--json]` reads the ownership record uncached and prints the owner, `epoch`, actor, reason, the record's age and the owner's liveness: `online`, `offline` or `unknown`, with its source (`self`, `heartbeat`, `hello`). It needs only the `read` grant.
+`aiur ticket owner <n> [--json]` reads the ownership record uncached and prints the owner, `epoch`, actor, reason, placement or transfer note when present, the record's age and the owner's liveness: `online`, `offline` or `unknown`, with its source (`self`, `heartbeat`, `hello`). It needs only the `read` grant.
 
 A failed read prints `ownership unknown` with no owner fields and exits 75; it never shows as unowned. `--json` is schema `aiur.ticket-owner/v1`.
 
 `aiur ticket assign <n> --to <gateway> --reason <text> [--force] [--as <id>] [--json]` transfers an owned ticket with compare-and-set (`epoch + 1`), then disables auto-merge on the old owner's open PR. It needs the `tickets` grant.
 
-`--to` names the target; `--gateway` still selects where the command runs. Today `--to` accepts only the gateway the command runs on (label or id), so run it where the ticket is going. A peer name needs the gateway registry and exits 64.
+`--to` names the target; `--gateway` still selects where the command runs. Use a local gateway label or ID, or an enrolled peer with a known daemon key. A fresh peer project list that omits the repository refuses the transfer. An unavailable or stale project list can produce a warning when the daemon key is known.
 
 The owner's liveness decides:
 

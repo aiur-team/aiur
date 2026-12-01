@@ -129,11 +129,8 @@ defmodule Aiur.Ownership.GitHubRef do
   @spec claim(String.t(), String.t(), map(), keyword()) :: outcome()
   def claim(repo, ticket, claimant, opts \\ []) do
     case read(repo, ticket, opts) do
-      {:ok, %{record: nil} = observed} ->
-        write(repo, ticket, observed, build(repo, ticket, claimant, "owned", 0, opts), opts)
-
-      {:ok, %{record: %{state: "released", epoch: epoch}} = observed} ->
-        write(repo, ticket, observed, build(repo, ticket, claimant, "owned", epoch, opts), opts)
+      {:ok, %{record: record} = observed} when is_nil(record) or record.state == "released" ->
+        place(repo, ticket, observed, claimant, opts)
 
       {:ok, %{record: %{gateway_id: id, daemon_key: key} = record}}
       when id == claimant.gateway_id and key == claimant.daemon_key ->
@@ -146,6 +143,18 @@ defmodule Aiur.Ownership.GitHubRef do
         unknown
     end
   end
+
+  @doc "Assigns an observed absent or released ticket using the same compare-and-set as transfers."
+  @spec place(String.t(), String.t(), observed(), map(), keyword()) :: outcome()
+  def place(repo, ticket, observed, target, opts \\ [])
+
+  def place(repo, ticket, %{record: nil} = observed, target, opts),
+    do: write(repo, ticket, observed, build(repo, ticket, target, "owned", 0, opts), opts)
+
+  def place(repo, ticket, %{record: %Record{state: "released", epoch: epoch}} = observed, target, opts),
+    do: write(repo, ticket, observed, build(repo, ticket, target, "owned", epoch, opts), opts)
+
+  def place(_repo, _ticket, %{record: %Record{} = record}, _target, _opts), do: {:lost, record}
 
   @doc "Hands an owned ticket (as `observed` by the caller) to `new_owner`. A stale `observed` is `:lost`."
   @spec transfer(String.t(), String.t(), observed(), map(), keyword()) :: outcome()
