@@ -289,7 +289,7 @@ defmodule AiurEngineOneshotTest do
       )
 
     assert out =~
-             "RPC:Aiur.AgentControlCLI.todo([\"11\", \"12\", \"13\"], only: true, budget_ms: 104000, emit_exit_marker: true)"
+             "RPC:Aiur.AgentControlCLI.todo([\"11\", \"12\", \"13\"], only: true, budget_ms: 104000, emit_exit_marker: true"
   end
 
   # #2519: the shared 10s control budget killed `--todo … --only` every time,

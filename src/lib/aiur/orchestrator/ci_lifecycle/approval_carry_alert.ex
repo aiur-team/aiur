@@ -55,7 +55,12 @@ defmodule Aiur.Orchestrator.CiLifecycle.ApprovalCarryAlert do
 
     if verdict == :carried do
       commenter = Keyword.get(opts, :approval_carry_commenter, &GitHubClient.create_comment/2)
-      _ = commenter.(to_string(pr_number), "Aiur carried the approval from `#{approved}` to `#{head}`: the contribution diff is unchanged.")
+
+      _ =
+        commenter.(
+          to_string(pr_number),
+          "Aiur carried the approval from `#{approved}` to `#{head}`: the contribution diff against each head's merge base is unchanged, and `Tested head` names the new head."
+        )
     end
 
     verdict

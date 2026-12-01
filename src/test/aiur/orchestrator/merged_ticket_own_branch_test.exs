@@ -7,19 +7,23 @@ defmodule Aiur.Orchestrator.MergedTicketOwnBranchTest do
   @merged_at ~U[2026-08-10 00:00:00Z]
   @now ~U[2026-08-10 01:00:00Z]
 
-  test "an empty-body own-branch merge leaves the ticket open when GitHub has no closing evidence" do
+  test "a successful empty-body lookup leaves the ticket open and is final on later polls" do
     issue = issue()
+    parent = self()
 
-    assert {state, [^issue]} =
-             MergedTicketReconciler.reconcile(%State{}, [issue],
-               recent_merges_fun: fn -> [merged_pr(nil)] end,
-               now_fun: fn -> @now end,
-               fetch_merge_closing_evidence_fun: fn "owner/repo", 1600, _opts -> {:ok, "", []} end,
-               update_issue_state_fun: fn _, target, _ -> flunk("unexpected transition to #{target}") end,
-               open_pull_requests_fun: fn _identifier -> {:ok, []} end
-             )
+    opts =
+      Keyword.put(reconciliation_opts(parent, merged_pr(nil)), :fetch_merge_closing_evidence_fun, fn "owner/repo", 1600, _opts ->
+        send(parent, :looked_up_closing_evidence)
+        {:ok, "", []}
+      end)
 
-    assert state.merged_ticket_reconciliations == MapSet.new()
+    assert {state, [^issue]} = MergedTicketReconciler.reconcile(%State{}, [issue], opts)
+    assert_received :looked_up_closing_evidence
+
+    later = Keyword.put(opts, :now_fun, fn -> DateTime.add(@now, 300, :second) end)
+    assert {_, [^issue]} = MergedTicketReconciler.reconcile(state, [issue], later)
+    refute_received :looked_up_closing_evidence
+    refute_received {:transition, _, _, _}
   end
 
   test "a sparse event lookup failure leaves the ticket open until the closing body can be recovered" do

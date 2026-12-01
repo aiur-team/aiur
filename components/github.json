@@ -42,6 +42,7 @@
     "Aiur.GitHub.CommentPollBatch",
     "Aiur.GitHub.Comments",
     "Aiur.GitHub.Config",
+    "Aiur.GitHub.ContributionGitDiff",
     "Aiur.GitHub.FailureEvidence",
     "Aiur.GitHub.HoldPressure",
     "Aiur.GitHub.HumanReviewGate",

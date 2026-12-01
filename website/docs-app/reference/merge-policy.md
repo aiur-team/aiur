@@ -21,6 +21,8 @@ Premerge commands execute PR-authored code as the operator's Unix user. Token en
 
 `on_red: dispatch_fixer` requires `fixer_label` in `full_ci_labels`. Lists reject blank entries; canary and red-fallback minutes must be nonnegative integers. Invalid values name the dotted config path.
 
+For main-watch reruns, give the daemon's fine-grained PAT **Actions: Read and write** on the watched repository. A confirmed PAT permission refusal raises one attention and pauses reruns for 15 minutes. The next eligible rerun after that delay can clear the attention without a restart.
+
 Fixer filing is opt-in: the default `on_red: alert` never files tickets. With
 `on_red: dispatch_fixer`, a first-time failure alerts only. Red is confirmed when
 the failed run fails again on a rerun attempt, or the next base commit fails the same job.
