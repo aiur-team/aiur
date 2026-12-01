@@ -241,7 +241,8 @@ defmodule Aiur.BuildOrder.ComponentTest do
           Aiur.Orchestrator.UnresponsiveWatchdog,
           Aiur.Executor.WakeHealth,
           {Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2},
-          Aiur.Gateway.PlacementCache
+          Aiur.Gateway.PlacementCache,
+          Aiur.TicketLedger.Monitor
         ]
 
     assert Aiur.Application.child_specs(@opts) == expected
