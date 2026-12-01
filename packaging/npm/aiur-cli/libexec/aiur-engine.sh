@@ -172,7 +172,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur config explain <key> [--project owner/repo] [--json]   show which layer sets a config value
        aiur upgrade [--force]   install the newer aiur-cli on your channel
        aiur pause | resume             flip the global pause switch (whole daemon)
-       aiur pause <ids|--all> | resume <ids|--all> | park <ids>  per-agent pause/resume or release a paused reservation
+       aiur pause <ids|--all> | resume <ids|--all> | park <ids> | park --clear <ids>  pause, resume, park or clear a park marker
        aiur redispatch <ids> [--backend <backend>]  restart a ticket on current routing or a selected backend
        aiur rework <id> --reason <text> [--key <key>]  send a ticket back to rework, keep its PR as is, give the worker a turn; --key runs it at most once
        aiur take <id> | release <id>  mark or release an Executor-owned ticket

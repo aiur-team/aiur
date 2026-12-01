@@ -86,8 +86,30 @@ defmodule Aiur.Orchestrator.Parking do
 
   @spec reconcile_deactivated(State.t(), map(), Issue.t(), function(), function()) :: State.t()
   def reconcile_deactivated(state, entry, issue, refresh, reactivate) do
-    if Issue.parked?(issue, entry), do: refresh.(state, issue, entry), else: reactivate.(state, entry, issue)
+    cond do
+      Issue.parked?(issue) ->
+        refresh.(state, issue, confirm_operator_park_label(entry))
+
+      Map.get(entry, :operator_parked) == true and Map.get(entry, :operator_parked_label_confirmed) != true ->
+        # The park write is asynchronous. A poll can still return an older issue
+        # snapshot before the label lands, so keep the local fence until a poll
+        # has observed the durable marker and a later poll observes its removal.
+        refresh.(state, issue, entry)
+
+      true ->
+        # The tracker label was confirmed on an earlier poll and is now gone,
+        # or this entry was deactivated for another reason.
+        reactivate.(state, clear_operator_park_fence(entry), issue)
+    end
   end
+
+  defp confirm_operator_park_label(%{operator_parked: true} = entry),
+    do: Map.put(entry, :operator_parked_label_confirmed, true)
+
+  defp confirm_operator_park_label(entry), do: entry
+
+  defp clear_operator_park_fence(entry),
+    do: entry |> Map.delete(:operator_parked) |> Map.delete(:operator_parked_label_confirmed)
 
   @spec clear_and_resume_queued_issue(State.t(), Issue.t(), function(), function()) :: term()
   def clear_and_resume_queued_issue(state, issue, clear_pause, refresh) do
@@ -167,7 +189,11 @@ defmodule Aiur.Orchestrator.Parking do
     state =
       state
       |> put_in([Access.key(:running), issue.id, Access.key(:issue)], parked_issue)
-      |> update_in([Access.key(:running), issue.id], &Map.put(&1, :operator_parked, true))
+      |> update_in([Access.key(:running), issue.id], fn entry ->
+        entry
+        |> Map.put(:operator_parked, true)
+        |> Map.delete(:operator_parked_label_confirmed)
+      end)
 
     AgentTeardown.deactivate_running_issue(state, issue.id)
   end
