@@ -399,7 +399,8 @@ defmodule Aiur.Application.Children do
   # Probes worker CLIs at boot and hourly (#7443). Dispatch reads its snapshot
   # and holds nothing until the first probe lands. Off wherever the boot
   # dispatch poll is off (the shared test app).
-  defp toolchain_child, do: {Aiur.Toolchain, probe_on_start: Application.get_env(:aiur, :orchestrator_initial_poll?, true)}
+  defp toolchain_child,
+    do: {Aiur.Toolchain, probe_on_start: Application.get_env(:aiur, :orchestrator_initial_poll?, true)}
 
   defp dashboard_final_children(dashboard?, opts) do
     List.wrap(if(dashboard?, do: [AiurWeb.DashboardAuth.ChallengeStore, AiurWeb.DashboardAuthRateLimit.Store])) ++
