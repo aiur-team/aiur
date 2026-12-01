@@ -1,7 +1,7 @@
 defmodule Aiur.Gateway.Placement do
   @moduledoc "Bridges dispatch facts and the bundled Rust gateway placement policy."
 
-  alias Aiur.Gateway.{Capabilities, PlacementFacts}
+  alias Aiur.Gateway.{Capabilities, PlacementCache, PlacementFacts}
   alias Aiur.Ownership.Projection
 
   @type plan :: :unchanged | {:place, map()} | {:hold, term()}
@@ -35,30 +35,51 @@ defmodule Aiur.Gateway.Placement do
   defp available_owner?(_), do: false
 
   defp check_local(requirements, opts) do
-    capabilities = Keyword.get_lazy(opts, :placement_capabilities, &Capabilities.advertised/0)
-    local = %{capabilities: capabilities, priority: nil, slots: 0}
+    cache = Keyword.get(opts, :placement_cache, PlacementCache)
 
-    case policy("check", requirements, [local]) do
-      {:ok, "local"} -> :unchanged
-      {:ok, "none"} -> {:hold, {:requirements_not_met, requirements}}
-      :error -> {:hold, :policy_unavailable}
+    case PlacementCache.facts(cache) do
+      {:ok, facts} ->
+        local = %{capabilities: capabilities(facts, opts), priority: nil, slots: 0}
+
+        case policy(cache, "check", requirements, [local]) do
+          {:ok, "local"} -> :unchanged
+          {:ok, "none"} -> {:hold, {:requirements_not_met, requirements}}
+          other -> hold(other)
+        end
+
+      other ->
+        hold(other)
     end
   end
 
   defp pick(repo, self, issue, requirements, opts) do
-    slots = Keyword.get(opts, :placement_slots, 0)
-    local = PlacementFacts.local(repo, self, slots)
-    local = %{local | capabilities: Keyword.get(opts, :placement_capabilities, local.capabilities)}
-    live = Keyword.get(opts, :placement_live_instances, [])
-    peers = PlacementFacts.peers(live, repo, issue, self.gateway_id)
-    candidates = Enum.sort_by([local | peers], &{&1.gateway_id, &1.daemon_key})
+    cache = Keyword.get(opts, :placement_cache, PlacementCache)
 
-    case policy("rank", requirements, candidates) do
-      {:ok, "none"} -> {:hold, {:no_eligible_gateway, requirements}}
-      {:ok, result} -> selected(result, candidates, requirements, self)
-      :error -> {:hold, :policy_unavailable}
+    case PlacementCache.facts(cache) do
+      {:ok, facts} ->
+        candidates = candidates(repo, self, issue, facts, opts)
+
+        case policy(cache, "rank", requirements, candidates) do
+          {:ok, "none"} -> {:hold, {:no_eligible_gateway, requirements}}
+          {:ok, result} -> selected(result, candidates, requirements, self)
+          other -> hold(other)
+        end
+
+      other ->
+        hold(other)
     end
   end
+
+  defp candidates(repo, self, issue, facts, opts) do
+    local = Map.merge(self, %{capabilities: capabilities(facts, opts), priority: facts.priorities[repo], slots: Keyword.get(opts, :placement_slots, 0)})
+    peers = PlacementFacts.peers(Keyword.get(opts, :placement_live_instances, []), repo, issue, self.gateway_id, facts.pins)
+    Enum.sort_by([local | peers], &{&1.gateway_id, &1.daemon_key})
+  end
+
+  defp capabilities(facts, opts), do: Keyword.get(opts, :placement_capabilities, facts.capabilities)
+
+  defp hold(:pending), do: {:hold, :policy_pending}
+  defp hold(_), do: {:hold, :policy_unavailable}
 
   defp selected(result, candidates, requirements, self) do
     with [index, count] <- String.split(result, " "),
@@ -75,15 +96,8 @@ defmodule Aiur.Gateway.Placement do
     end
   end
 
-  defp policy(mode, requirements, candidates) do
-    rows = Enum.map(candidates, &Enum.join([&1.priority || "", &1.slots | &1.capabilities], ","))
-    executable = Application.app_dir(:aiur, "priv/gateway-placement-policy")
-
-    case System.cmd(executable, [mode | requirements] ++ ["--" | rows]) do
-      {output, 0} -> {:ok, String.trim(output)}
-      _ -> :error
-    end
-  rescue
-    _ in [ArgumentError, ErlangError] -> :error
+  defp policy(cache, mode, requirements, candidates) do
+    rows = Enum.map(candidates, &Enum.join([&1.priority || "", &1.slots | Enum.sort(&1.capabilities)], ","))
+    PlacementCache.decision(cache, [mode | Enum.sort(requirements)] ++ ["--" | rows])
   end
 end

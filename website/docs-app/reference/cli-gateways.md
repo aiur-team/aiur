@@ -61,6 +61,10 @@ repository and have free slots. It ranks eligible
 gateways by `projects[].priority` (lower first, unset last), then by free slots
 (more first), then by gateway ID and daemon key.
 
+When the policy needs to evaluate new inputs, dispatch holds the ticket
+until a later poll. Each poll uses the current capacity and cached gateway
+settings.
+
 If there is no eligible peer, local dispatch still requires all labels to match and a slot to be available.
 The scheduler records the first placement in the ownership ref. Run
 `aiur ticket owner <n>` to see the decision, including the requirements and

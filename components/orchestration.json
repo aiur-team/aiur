@@ -19,6 +19,7 @@
     "src/lib/aiur/gateway/capacity.ex",
     "src/lib/aiur/gateway/pause.ex",
     "src/lib/aiur/gateway/placement.ex",
+    "src/lib/aiur/gateway/placement_cache.ex",
     "src/lib/aiur/gateway/placement_facts.ex",
     "src/lib/aiur/gateway/placement_policy.rs",
     "src/lib/aiur/handoff.ex",

@@ -365,7 +365,7 @@ defmodule Aiur.Application.Children do
         ) ++
         [Aiur.Orchestrator.UnresponsiveWatchdog] ++
         List.wrap(if(recording?, do: Aiur.Executor.WakeHealth)) ++
-        List.wrap(ProjectChildren.agent_triggers_child()) ++ [Aiur.WorkflowEngine]
+        List.wrap(ProjectChildren.agent_triggers_child()) ++ [Aiur.WorkflowEngine, Aiur.Gateway.PlacementCache]
     )
     |> with_projects(projects, recording?)
   end

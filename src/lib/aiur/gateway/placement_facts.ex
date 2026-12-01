@@ -43,39 +43,34 @@ defmodule Aiur.Gateway.PlacementFacts do
          do: slots
   end
 
-  @spec local(String.t(), map(), non_neg_integer()) :: map()
-  def local(repo, self, slots) do
-    {capabilities, priority} =
+  @spec snapshot() :: map()
+  def snapshot do
+    {capabilities, priorities} =
       case Settings.get() do
-        {:ok, settings} ->
-          project = Enum.find(settings.projects, &(String.downcase(&1.repo) == repo))
-          {Capabilities.configured(settings.gateway), project && project.priority}
-
-        {:error, _} ->
-          {[], nil}
+        {:ok, settings} -> {Capabilities.configured(settings.gateway), Map.new(settings.projects, &{String.downcase(&1.repo), &1.priority})}
+        {:error, _} -> {[], %{}}
       end
 
-    Map.merge(self, %{capabilities: capabilities, priority: priority, slots: slots})
+    pins =
+      case Registry.get() do
+        {:ok, %{last_error: nil, peers: enrolled}} ->
+          for {_name, %{gateway_id: id}} <- enrolled, is_binary(id), into: MapSet.new(), do: id
+
+        _ ->
+          MapSet.new()
+      end
+
+    %{capabilities: capabilities, priorities: priorities, pins: pins}
   end
 
-  @spec peers([map()], String.t(), Aiur.Issue.t(), String.t()) :: [map()]
-  def peers([], _repo, _issue, _local_id), do: []
-
-  def peers(live, repo, issue, local_id) do
-    case Registry.get() do
-      {:ok, %{last_error: nil, peers: enrolled}} ->
-        pins = for {_name, %{gateway_id: id}} <- enrolled, is_binary(id), into: MapSet.new(), do: id
-
-        for row <- live,
-            peer = from_heartbeat(row, repo),
-            peer.gateway_id != local_id,
-            MapSet.member?(pins, peer.gateway_id),
-            Aiur.Instance.eligible?(issue, row.instance_id, live) == :eligible,
-            do: peer
-
-      _ ->
-        []
-    end
+  @spec peers([map()], String.t(), Aiur.Issue.t(), String.t(), MapSet.t()) :: [map()]
+  def peers(live, repo, issue, local_id, pins) do
+    for row <- live,
+        peer = from_heartbeat(row, repo),
+        peer.gateway_id != local_id,
+        MapSet.member?(pins, peer.gateway_id),
+        Aiur.Instance.eligible?(issue, row.instance_id, live) == :eligible,
+        do: peer
   end
 
   defp from_heartbeat(%{metadata: %{"version" => 1, "data" => data}}, repo) when is_map(data) do

@@ -6,6 +6,7 @@ defmodule Aiur.Ownership.GatewayPlacementTest do
   alias Aiur.Ownership.Record
 
   @moduletag :tmp_dir
+  @cache :test_ownership_placement_cache
   @repo "owner/game"
   @local %{gateway_id: String.duplicate("a", 26), gateway_label: "PC", daemon_key: "pc"}
   @nook %{gateway_id: String.duplicate("b", 26), gateway_label: "Nook", daemon_key: "nook"}
@@ -27,12 +28,13 @@ defmodule Aiur.Ownership.GatewayPlacementTest do
 
     isolate(:gateway_registry_path, registry)
     isolate(:machine_settings_path, Path.join(dir, "machine"))
+    start_supervised!({Aiur.Gateway.PlacementCache, name: @cache})
     :ok
   end
 
   test "never writes an ownership ref when the only advertised gateway lacks a required asset" do
     assert {:declined, :placement, {:no_eligible_gateway, ["assets:games", "capability:gpu"]}} =
-             Ownership.ensure_owned(
+             ensure_owned(
                issue(["requires:capability:gpu"]),
                opts([heartbeat(@nook, ["capability:gpu"], 8)],
                  placement_capabilities: ["capability:gpu"],
@@ -44,7 +46,7 @@ defmodule Aiur.Ownership.GatewayPlacementTest do
   test "chooses the eligible gateway with more free slots and records the matching evidence" do
     live = [heartbeat(@nook, ["assets:games"], 3), heartbeat(@lab, ["assets:games"], 2)]
 
-    assert {:declined, :not_owner, %Record{gateway_label: "Nook", reason: "transfer", note: note}} = Ownership.ensure_owned(issue(), opts(live))
+    assert {:declined, :not_owner, %Record{gateway_label: "Nook", reason: "transfer", note: note}} = ensure_owned(issue(), opts(live))
     assert note == "Automatic placement: 2 eligible; priority 1; 3 free slot(s); matches assets:games"
 
     assert_received {:delegation, %{repo: @repo, ticket: "12", gateway_id: id, epoch: 1}}
@@ -57,21 +59,21 @@ defmodule Aiur.Ownership.GatewayPlacementTest do
       heartbeat(@lab, ["assets:games"], 9, 1)
     ]
 
-    assert {:declined, :not_owner, %Record{gateway_label: "Nook"}} = Ownership.ensure_owned(issue(), opts(live))
+    assert {:declined, :not_owner, %Record{gateway_label: "Nook"}} = ensure_owned(issue(), opts(live))
 
     live = [
       heartbeat(@nook, ["assets:games"], 0, 0),
       heartbeat(@lab, ["assets:games"], 9, 1, "owner/other")
     ]
 
-    assert {:declined, :placement, {:no_eligible_gateway, ["assets:games"]}} = Ownership.ensure_owned(issue(), opts(live))
+    assert {:declined, :placement, {:no_eligible_gateway, ["assets:games"]}} = ensure_owned(issue(), opts(live))
   end
 
   test "a manual transfer keeps its owner, epoch, and note on a later placement pass" do
     live = [heartbeat(@nook, ["assets:games"], 8)]
     options = opts(live, placement_capabilities: ["assets:games"])
 
-    assert {:declined, :not_owner, %Record{gateway_label: "Nook"} = automatic} = Ownership.ensure_owned(issue(), options)
+    assert {:declined, :not_owner, %Record{gateway_label: "Nook"} = automatic} = ensure_owned(issue(), options)
 
     manual = %{
       automatic
@@ -90,17 +92,32 @@ defmodule Aiur.Ownership.GatewayPlacementTest do
         ownership_place_fun: fn _, _, _, _, _ -> flunk("overwrote an existing manual assignment") end
       )
 
-    assert {:ok, ^manual} = Ownership.ensure_owned(issue(), options)
+    assert {:ok, ^manual} = ensure_owned(issue(), options)
 
     assert {:declined, :placement, {:requirements_not_met, ["assets:games"]}} =
-             Ownership.ensure_owned(issue(), Keyword.put(options, :placement_capabilities, []))
+             ensure_owned(issue(), Keyword.put(options, :placement_capabilities, []))
   end
 
   test "requires the asset even in the local-only dispatch path" do
     assert {:declined, :placement, {:requirements_not_met, ["assets:games"]}} =
-             Ownership.ensure_owned(issue(), ownership_enabled: false, placement_capabilities: [])
+             ensure_owned(issue(), ownership_enabled: false, placement_capabilities: [])
 
-    assert :disabled = Ownership.ensure_owned(issue(), ownership_enabled: false, placement_capabilities: ["assets:games"])
+    assert :disabled = ensure_owned(issue(), ownership_enabled: false, placement_capabilities: ["assets:games"])
+  end
+
+  defp ensure_owned(issue, opts) do
+    opts = Keyword.put(opts, :placement_cache, @cache)
+
+    Enum.reduce_while(1..100, nil, fn _, _ ->
+      case Ownership.ensure_owned(issue, opts) do
+        {:declined, :placement, :policy_pending} ->
+          Process.sleep(10)
+          {:cont, nil}
+
+        result ->
+          {:halt, result}
+      end
+    end)
   end
 
   defp issue(labels \\ []),
