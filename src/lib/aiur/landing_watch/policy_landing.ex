@@ -87,7 +87,6 @@ defmodule Aiur.LandingWatch.PolicyLanding do
         {:ok, _ticket, "foreign", _, _} -> {:ok, %{state: "foreign"}}
         {:ok, _ticket, state, paused?, held?} -> {:ok, %{state: state, paused: paused?, held: held?}}
         {:error, _} = error -> error
-        _ -> {:ok, %{state: "unknown"}}
       end
     else
       {:ok, nil}
