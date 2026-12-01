@@ -2,9 +2,9 @@ defmodule AiurWeb.ExecutorThreadController do
   @moduledoc "The operator↔Executor thread API for host apps (see `Aiur.Executor.Thread`)."
   use Phoenix.Controller, formats: [:json]
 
-  alias Aiur.Executor.{Thread, ThreadGrant}
+  alias Aiur.Executor.{Thread, ThreadGrant, ThreadMedia}
   alias Aiur.Orchestrator.OperatorMessages.Snapshot
-  alias AiurWeb.{EndpointConfig, ExecutorThreadAuth}
+  alias AiurWeb.{CommandMediaResponse, EndpointConfig, ExecutorThreadAuth}
   alias Plug.Conn
 
   plug(:no_store)
@@ -33,7 +33,8 @@ defmodule AiurWeb.ExecutorThreadController do
   def create(conn, params) do
     with {:ok, text} <- text(params["text"]),
          {:ok, request_id} <- request_id(params["client_request_id"]),
-         {:ok, message} <- Thread.send(text, request_id, thread_opts()) do
+         opts <- thread_opts() |> Keyword.put(:attachments, params["attachments"] || []) |> Keyword.put(:media_opts, media_opts()),
+         {:ok, message} <- Thread.send(text, request_id, opts) do
       conn |> put_status(202) |> json(%{message: message})
     else
       {:error, :invalid_text} -> error(conn, 422, "invalid_text", "text must be 1-#{@maximum_text_bytes} bytes")
@@ -41,9 +42,38 @@ defmodule AiurWeb.ExecutorThreadController do
       {:error, {:message_id_conflict, _id}} -> error(conn, 409, "client_request_id_conflict", "client_request_id was already used for different text")
       {:error, {:executor_unavailable, reason}} -> conn |> put_status(409) |> json(%{error: "executor_unavailable", reason: Atom.to_string(reason)})
       {:error, {:queue_full, _capacity}} -> error(conn, 503, "queue_full", "The Executor message queue is full")
+      {:error, :too_many_attachments} -> error(conn, 422, "invalid_attachments", "A message may include at most 8 attachments")
+      {:error, :invalid_attachments} -> error(conn, 422, "invalid_attachments", "attachments must reference uploaded files")
+      {:error, :attachment_unknown} -> error(conn, 422, "attachment_unknown", "An upload is missing or invalid")
       {:error, _reason} -> error(conn, 503, "send_failed", "The message was not queued; retry with the same client_request_id")
     end
   end
+
+  @spec upload(Conn.t(), map()) :: Conn.t()
+  def upload(conn, %{"file" => %Plug.Upload{} = file}) do
+    case ThreadMedia.upload(file, media_opts()) do
+      {:ok, upload} -> conn |> put_status(201) |> json(upload)
+      {:error, :unsupported_attachment_type} -> error(conn, 415, "unsupported_attachment_type", "Only supported image, audio and video files can be uploaded")
+      {:error, :attachment_too_large} -> error(conn, 413, "attachment_too_large", "The attachment is empty or exceeds its media size limit")
+      {:error, _reason} -> error(conn, 422, "invalid_upload", "The upload could not be stored")
+    end
+  end
+
+  def upload(conn, _params), do: error(conn, 422, "invalid_upload", "multipart field `file` is required")
+
+  @spec attachment(Conn.t(), map()) :: Conn.t()
+  def attachment(conn, %{"attachment_id" => attachment_id}) do
+    result =
+      case ThreadMedia.find(attachment_id, media_opts()) do
+        {:ok, item} -> {:ok, item}
+        :error -> {:error, :not_found}
+      end
+
+    CommandMediaResponse.respond(conn, result)
+  end
+
+  @spec method_not_allowed(Conn.t(), map()) :: Conn.t()
+  def method_not_allowed(conn, _params), do: conn |> put_resp_header("allow", "GET, POST") |> put_status(405) |> json(%{error: %{code: "method_not_allowed"}})
 
   @spec mint_grant(Conn.t(), map()) :: Conn.t()
   def mint_grant(conn, params) do
@@ -57,6 +87,7 @@ defmodule AiurWeb.ExecutorThreadController do
   end
 
   defp thread_opts, do: EndpointConfig.get(:executor_thread_opts, [])
+  defp media_opts, do: EndpointConfig.get(:executor_thread_media_opts, [])
 
   defp queued_fun do
     EndpointConfig.get(:executor_thread_queued_fun, fn -> Snapshot.queued_executor_messages(Aiur.Project.whereis(Aiur.Orchestrator), 5_000) end)

@@ -91,15 +91,17 @@ dashboard session.
 | --- | --- | --- |
 | `GET` | `/api/v1/executor/thread` | `{conversation_id, executor: {attached, live}, can_send}`; `can_send` is `true` or `{reason}` |
 | `GET` | `/api/v1/executor/thread/messages?after=POS&limit=N` | `{messages, next_after, queued}`, oldest first; `limit` is 1–200, default 50 |
-| `POST` | `/api/v1/executor/thread/messages` | `{text, client_request_id}` returns 202 `{message}` |
+| `POST` | `/api/v1/executor/thread/uploads` | Multipart `file`; returns 201 `{upload_id, kind, mime_type, byte_size}` |
+| `POST` | `/api/v1/executor/thread/messages` | `{text, client_request_id, attachments?}` returns 202 `{message}` |
+| `GET` | `/api/v1/executor/thread/attachments/:attachment_id` | Serves a thread attachment using the same safe-root and response headers as Command media |
 | `POST` | `/api/v1/executor/thread/grants` | Supervisor only. `{subject, ttl_s}` returns 201 `{token, expires_at}` |
 
 Dashboard-session sends also need `X-Aiur-Request: 1`; client tokens need the
 `executor` category. Responses use `Cache-Control: no-store`.
 
-A message is `{id, pos, request_id, role, text, attachments, created_at,
-delivery}`. `role` is `operator` or `executor`. `delivery` is `queued`,
-`delivered`, `outcome_unknown`, or null for Executor messages.
+A message has an id, position, role, text, attachments, timestamp and delivery
+state. Sends reference upload IDs; media exposes opaque attachment IDs, never
+file paths. Image, audio and video limits follow `Aiur.Commands.Media`.
 
 `messages` comes from the Executor conversation. A sent message appears there
 once the Executor session records it. Until then, `queued` lists operator

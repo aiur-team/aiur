@@ -84,6 +84,42 @@ defmodule AiurWeb.ExecutorThreadControllerTest do
     assert %{"can_send" => true, "executor" => %{"attached" => false}} = request(:get, "/api/v1/executor/thread", grant()).resp_body |> Jason.decode!()
   end
 
+  test "a host uploads media, sends it as a readable path and fetches it with an opaque id" do
+    root = Path.join(Aiur.Config.workspace_root(), ".test-executor-thread-media")
+    Aiur.TestCleanup.rm_rf!(root)
+    File.mkdir_p!(root)
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
+    EndpointStubs.put(executor_thread_media_opts: [root: root])
+    source = Path.join(Aiur.Config.workspace_root(), "thread-image.png")
+    File.write!(source, "image fixture")
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(source) end)
+    upload = %Plug.Upload{path: source, filename: "screen.png", content_type: "image/png"}
+    uploaded = request(:post, "/api/v1/executor/thread/uploads", grant(), %{"file" => upload})
+
+    assert uploaded.status == 201
+    assert %{"upload_id" => upload_id, "kind" => "image", "mime_type" => "image/png", "byte_size" => 13} = Jason.decode!(uploaded.resp_body)
+
+    response =
+      request(:post, "/api/v1/executor/thread/messages", grant(), %{
+        text: "Inspect this",
+        client_request_id: "host-media-1",
+        attachments: [%{upload_id: upload_id, alt_text: "Screenshot", caption: "Before"}]
+      })
+
+    assert response.status == 202
+    assert %{"message" => %{"attachments" => [%{"attachment_id" => attachment_id, "kind" => "image"}]}} = Jason.decode!(response.resp_body)
+    assert_received {:listener_send, %{subject: :executor}, delivery_text, opts}
+    assert delivery_text =~ "Inspect this"
+    assert delivery_text =~ Path.join(root, upload_id <> ".bin")
+    assert opts[:client_request_id] == "host-media-1"
+    refute Jason.encode!(Jason.decode!(response.resp_body)) =~ root
+
+    media = request(:get, "/api/v1/executor/thread/attachments/#{attachment_id}", grant())
+    assert media.status == 200
+    assert media.resp_body == "image fixture"
+    assert get_resp_header(media, "x-content-type-options") == ["nosniff"]
+  end
+
   test "messages still waiting for an Executor session are listed as queued on every read" do
     queued = %{id: 77, body: %{text: "while you were away"}, inserted_at: ~U[2026-11-17 21:12:57Z]}
     EndpointStubs.put(executor_thread_queued_fun: fn -> {:ok, [queued]} end)

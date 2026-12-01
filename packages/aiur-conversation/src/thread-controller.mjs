@@ -64,8 +64,8 @@ export class ThreadController extends EventTarget {
     this.#receiptGeneration++;
     this.#patch({ sending: true, error: null });
     try {
-      const messageId = crypto.randomUUID();
-      const result = await this.#adapters.send({ message_id: messageId, text: message, attachments });
+      const clientRequestId = crypto.randomUUID();
+      const result = await this.#adapters.send({ client_request_id: clientRequestId, text: message, attachments });
       this.#requestId = result?.request_id ?? result?.receipt?.request_id ?? null;
       this.#patch({ receipt: result?.receipt ?? result ?? null });
       await this.load();
