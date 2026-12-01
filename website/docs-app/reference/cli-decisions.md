@@ -104,6 +104,11 @@ Reopen posts the reason on the issue and raises a `ticket.<id>.agent.attention.r
 | `aiur executor-moot DECISION-ID --rationale "Why"` | Optional. Records why the Executor retired the Command in the moot event. | `aiur executor-moot dec_123 --expected-version 1 --reason-class ticket_closed --rationale "Shipped in #2073"` |
 | `aiur executor-moot DECISION-ID --executor-id exec-1` | Optional attribution for the Executor retiring the Command. It must not be empty when present. | `aiur executor-moot dec_123 --expected-version 1 --reason-class ticket_closed --executor-id exec-1` |
 
+With a read-only Command journal, `aiur commands --filter open --json` lists
+recoverable open Commands. The list and count sources report `partial: true` and
+include `retained_store_partial` and `run_aiur_commands_repair` in `reasons`.
+After five minutes, Aiur raises one attention directing the operator to repair.
+
 `aiur ask` creates `dec_`-prefixed Command IDs instead of `ask_` IDs.
 It keeps the old non-blocking default; add `--blocking` to hold dispatch.
 New requests never fall back to the legacy file store when the daemon is down.

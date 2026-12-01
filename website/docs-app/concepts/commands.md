@@ -220,8 +220,8 @@ A record fails verification when its content hash no longer matches. Aiur also
 accepts a record whose stored hash matches its data exactly as written, so an
 upgrade or rollback that changes how Commands are encoded leaves the journal valid.
 
-A record that still fails is damaged. Replay stops there, the store goes
-read-only, and an answer returns `{:store_unavailable, {:corrupt, line, reason}}`.
+A verification failure makes the store read-only. Lists and counts remain
+partial and include Commands recovered from verifiable journal records.
 
 Run `aiur commands repair` against the running daemon. It moves each record that
 fails, and any later record that depends on it, byte for byte into a sibling

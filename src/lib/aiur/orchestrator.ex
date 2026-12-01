@@ -469,7 +469,7 @@ defmodule Aiur.Orchestrator do
     do: State.note_agent_activity(state, identifier)
 
   @impl true
-  def handle_cast({:note_agent_activity, identifier}, state) do
+  def handle_cast({:note_agent_activity, identifier}, state) when is_binary(identifier) do
     {:noreply, note_agent_activity_state(state, identifier)}
   end
 

@@ -11,6 +11,7 @@ defmodule Aiur.DecisionStore.Info do
   alias Aiur.DecisionStore.Audit
   alias Aiur.DecisionStore.Boot
   alias Aiur.DecisionStore.CorrectiveOverrides
+  alias Aiur.DecisionStore.CorruptionAttention
   alias Aiur.DecisionStore.Dispatch
   alias Aiur.DecisionStore.FailureAttention
   alias Aiur.DecisionStore.OverrideMerges
@@ -76,6 +77,9 @@ defmodule Aiur.DecisionStore.Info do
   end
 
   def handle_info(:decision_projection_recovered, state), do: Boot.handle_continue(:schedule_reconciliation, state)
+
+  def handle_info({:decision_store_corruption_attention, token}, state),
+    do: {:noreply, CorruptionAttention.report(state, token)}
 
   def handle_info({:answer_comment_published, decision_id, action_id}, state) do
     {:noreply, Answers.handle_ticket_comment_published(decision_id, action_id, state)}

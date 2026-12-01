@@ -80,6 +80,9 @@ defmodule Aiur.DecisionStore.ProjectionRecovery do
   @spec repair(map(), (Decision.t(), DecisionEvent.t(), map() -> term())) :: map()
   def repair(%{projection_path: nil} = state, _notify), do: state
 
+  # Keep the last good checkpoint until repair has committed the salvaged journal.
+  def repair(%{health: {:corrupt, _, _}} = state, _notify), do: state
+
   def repair(%{writable?: false} = state, _notify) do
     _ = write(state)
     state
