@@ -1,24 +1,21 @@
 Code.require_file("../support/decision_store_case.ex", __DIR__)
-Code.require_file("conversation/journal_support.exs", __DIR__)
+Code.require_file("workflow_engine_timing_cases.exs", __DIR__)
 
 defmodule Aiur.WorkflowEngineTest do
   use Aiur.DecisionStoreCase, async: false
+  use Aiur.WorkflowEngineTimingCases
 
   import Plug.Conn, only: [put_req_header: 3]
 
   alias Aiur.Application.WorkflowRequest
-  alias Aiur.Config.Paths
-  alias Aiur.Conversation.{HeadTable, History, Ingest, Ref, TestSupport}
   alias Aiur.Events.Exchange
+  alias Aiur.Orchestrator.{Calls, Dispatcher, Slots, State, TrackerTasks}
+  alias Aiur.PrMerge.Gate
   alias Aiur.Project
   alias Aiur.Project.{Context, Registry}
-  alias Aiur.TestSupport.Isolation
   alias Aiur.WorkflowEngine
+  alias Aiur.WorkflowEngine.Expedite
   alias AiurWeb.Endpoint
-
-  defmodule RequestIdentity do
-    def project_identity, do: Context.current_id() || "test/machine"
-  end
 
   @definition """
   version: 1
@@ -41,7 +38,7 @@ defmodule Aiur.WorkflowEngineTest do
   setup %{dir: dir} do
     File.mkdir_p!(dir)
     config = Path.join(dir, "config")
-    Aiur.TestSupport.write_workflow_file!(config, tracker_kind: "memory")
+    Aiur.TestSupport.write_workflow_file!(config, tracker_kind: "memory", tracker_active_states: ["todo", "in-progress"])
     old_config = Application.get_env(:aiur, :workflow_file_path)
     Aiur.Workflow.set_workflow_file_path(config, reload: false)
 
@@ -91,8 +88,7 @@ defmodule Aiur.WorkflowEngineTest do
 
   test "the real Command gate retains rejection feedback and dispatches the approved successor while its ticket is open", ctx do
     assert :ok = Exchange.subscribe("ticket.801.workflow.stage.#", ctx.exchange)
-    assert {:ok, [type]} = WorkflowEngine.list_types(ctx.engine)
-    assert type["id"] == "mock-review"
+    assert {:ok, [%{"id" => "expedite"}, %{"id" => "mock-review"}]} = WorkflowEngine.list_types(ctx.engine)
     assert {:ok, original} = WorkflowEngine.start("mock-review", "801", ctx.engine)
     first_mock = complete(ctx.engine, current(original, "mock"), %{"artifact" => "mock-v1"})
     reconcile(ctx.engine)
@@ -182,161 +178,131 @@ defmodule Aiur.WorkflowEngineTest do
     assert attempt(saved, first)["output"] == %{"artifact" => "first"}
   end
 
-  test "a gate records its cause and wait through the accepted Command verdict", ctx do
-    Aiur.TestSupport.start_owned_endpoint!()
-    assert :ok = Exchange.subscribe("ticket.801.workflow.#", ctx.exchange)
-    assert {:ok, instance} = WorkflowEngine.start("mock-review", "801", ctx.engine)
-    mock_id = complete(ctx.engine, current(instance, "mock"), %{"artifact" => "mock"})
-    reconcile(ctx.engine)
+  test "expedite admits only five of eight eligible tickets into ten slots", %{engine: engine} do
+    state = dispatch(1..8, &fast_issue/1)
 
-    review = current(show(ctx.engine), "review")
-    review_id = review["id"]
-    entered = review["entered_at"]
-    command = review["command_id"]
+    assert map_size(state.running) == 5
+    assert Map.values(state.dispatch_declines) == List.duplicate({:fast_lane_share, 5, 5}, 3)
+    assert Slots.available_slots(state) == 5
 
-    assert_receive {:event, %{"attempt" => ^mock_id, "duration_ms" => stage_ms, topic: "ticket.801.workflow.stage.exited"}}, 1_000
-    assert stage_ms >= 0
-
-    assert_receive {:event, %{"attempt" => ^review_id, "instance_id" => "801", "cause" => "command_gate", "at" => ^entered, topic: "ticket.801.workflow.wait.started"}},
-                   1_000
-
-    assert %{"observed_at" => observed, "lead_time_ms" => nil} = running = workflow_http(:get, "/801/timing")
-    assert %{"cause" => "command_gate", "started_at" => ^entered, "ended_at" => nil, "duration_ms" => open_ms} = timing_attempt(running, review_id)["wait"]
-    assert open_ms == milliseconds_between(entered, observed)
-
-    action = answer_gate(ctx.store, review, "request_changes", "Try a different mock")
-    assert {:ok, decision} = DecisionStore.get(command, ctx.store)
-    accepted = decision |> Decision.active_answer() |> Map.fetch!(:accepted_at) |> DateTime.to_iso8601()
-    waited = milliseconds_between(entered, accepted)
-    reconcile(ctx.engine)
-
-    assert_receive {:event,
-                    %{
-                      "attempt" => ^review_id,
-                      "cause" => "command_gate",
-                      "duration_ms" => ^waited,
-                      "at" => ^accepted,
-                      "action_id" => ^action,
-                      topic: "ticket.801.workflow.wait.ended"
-                    }},
-                   1_000
-
-    assert_receive {:event, %{"attempt" => ^review_id, "round" => 1, "status" => "returned", topic: "ticket.801.workflow.review.round"}}, 1_000
-
-    assert %{"wait" => %{"cause" => "command_gate", "command_id" => ^command, "ended_at" => ^accepted, "duration_ms" => ^waited}} =
-             :get |> workflow_http("/801/timing") |> timing_attempt(review_id)
-
-    # The pre-timing engine saved the transition and action but had no verdict timestamp.
-    assert :ok = stop_supervised(WorkflowEngine)
-    [path] = Path.wildcard(Path.join(ctx.opts[:root], "*.json"))
-    persisted = path |> File.read!() |> Jason.decode!()
-    legacy = update_in(persisted["attempts"], fn attempts -> Enum.map(attempts, &Map.delete(&1, "wait_ended_at")) end)
-    File.write!(path, Jason.encode!(legacy))
-    start_supervised!({WorkflowEngine, ctx.opts})
-
-    assert %{"wait" => %{"action_id" => ^action, "ended_at" => nil, "duration_ms" => nil}} =
-             :get |> workflow_http("/801/timing") |> timing_attempt(review_id)
-  end
-
-  test "lead time uses the original conversation time and interpretation edits preserve the source", ctx do
-    start_supervised!(HeadTable)
-    Aiur.TestSupport.start_owned_endpoint!()
-    journal = TestSupport.setup(ctx)
-    separate_conversation_roots(journal.root)
-    original = "Please put a new mock in production."
-    occurred = DateTime.add(journal.now, -3600, :second)
-    request_at = DateTime.to_iso8601(occurred)
-    assert :ok = Ingest.append(journal.ref, TestSupport.source(), [%{role: "user", body: original, msg_id: "request-1", timestamp: occurred}])
-    assert :ok = TestSupport.flush(journal.ref)
-    id = Ref.conversation_id(journal.ref)
-    ref = %{"conversation_id" => id, "pos" => 1}
-    assert {:ok, %{entries: [%{pos: 1, body: ^original}]}} = History.list_entries(id, around: 1, limit: 1, principal: :internal)
-    File.write!(Path.join(ctx.definitions, "publish.yaml"), "version: 1\nid: publish\nstages: [{id: mock, lane: primary, work: Publish the mock}]")
-    params = %{"type" => "publish", "ticket" => "801", "request_ref" => ref, "interpretation" => "Build a mock."}
-
-    assert %{"request_ref" => ^ref, "request_at" => ^request_at, "interpretation" => "Build a mock."} = instance = workflow_http(:post, "", params)
-
-    assert %{"request_ref" => ^ref, "request_at" => ^request_at, "interpretation" => "Publish a revised mock."} =
-             workflow_http(:patch, "/801/interpretation", %{"interpretation" => "Publish a revised mock.", "request_ref" => %{ref | "pos" => 2}})
-
-    assert %{"entries" => [%{"pos" => 1, "body" => ^original, "occurred_at" => ^request_at}]} =
-             http(:get, "/api/v1/conversations/#{id}/entries?around=1&limit=1", nil)
-
-    assert %{"request_ref" => ^ref, "request_at" => ^request_at, "finished_at" => nil, "observed_at" => observed, "lead_time_ms" => lead} =
-             workflow_http(:get, "/801/timing")
-
-    assert lead == milliseconds_between(request_at, observed)
-    assert lead >= 3_600_000
-    complete(ctx.engine, current(instance, "mock"), %{})
-    finished = current(show(ctx.engine), "mock")["exited_at"]
-    assert %{"finished_at" => ^finished, "lead_time_ms" => final_lead} = workflow_http(:get, "/801/timing")
-    assert final_lead == milliseconds_between(request_at, finished)
-  end
-
-  test "a native voice request uses the time of the original user turn", ctx do
-    journal = TestSupport.setup(ctx)
-    separate_conversation_roots(journal.root)
-    assert {:ok, root} = Context.without(&Paths.voice_conversation_state_dir/0)
-    assert {:ok, project_root} = Paths.voice_conversation_state_dir()
-    refute root == project_root
-    id = "vc_abcdefghijklmnopqrstuv"
-    request_at = journal.now |> DateTime.add(-1_800, :second) |> DateTime.to_iso8601()
-    assert {:ok, transcript} = VoiceConverse.TranscriptStore.open(root, id, %{target: "executor"})
-
-    try do
-      assert :ok = VoiceConverse.TranscriptStore.append(transcript, %{type: "user_turn", turn_id: "user", text: "Publish the new mock.", at: request_at})
-    after
-      VoiceConverse.TranscriptStore.close(transcript)
+    for {id, entry} <- state.running do
+      assert_receive {:workflow_worker_started, ^id}, 3_000
+      assert entry.fast_lane
+      assert is_binary(entry.issue.expedite_work)
+      assert {:ok, %{"definition" => %{"id" => "expedite"}}} = WorkflowEngine.show(entry.issue.id, engine)
     end
 
-    ref = %{"conversation_id" => id, "pos" => 2}
-    assert {:ok, %{"request_ref" => ^ref, "request_at" => ^request_at}} = WorkflowEngine.start("mock-review", "801", %{"request_ref" => ref}, ctx.engine)
-    assert {:ok, %{"lead_time_ms" => elapsed}} = WorkflowEngine.timing("801", ctx.engine)
-    assert elapsed >= 1_800_000
+    assert %Issue{expedite_work: nil} = WorkflowEngine.classify_expedite(%{fast_issue(9) | labels: ["complexity:1"]}, engine)
+    assert %Issue{expedite_work: nil} = WorkflowEngine.classify_expedite(%{fast_issue(10) | labels: ["fast-lane", "complexity:1", "risk:high"]}, engine)
   end
 
-  test "deploy and verify stages publish completed milestones and preserve artifact capture time", ctx do
-    Aiur.TestSupport.start_owned_endpoint!()
+  test "a suspended workflow engine blocks candidate validation without blocking the orchestrator", %{engine: engine} do
+    issue = fast_issue(801)
+    :ok = :sys.suspend(engine)
 
-    File.write!(Path.join(ctx.definitions, "release.yaml"), """
-    version: 1
-    id: release
-    stages:
-      - {id: release, lane: delivery, work: Deploy the result, milestone: deploy}
-      - {id: smoke, lane: delivery, needs: [release], work: Check the result, milestone: verify}
-    """)
+    {pending, ref} =
+      try do
+        pending = dispatch_candidate(dispatch_state(), issue)
+        assert [{ref, _job}] = Map.to_list(pending.tracker_tasks)
+        assert pending.running == %{}
+        refute_receive {^ref, _result}, 100
+        {pending, ref}
+      after
+        :ok = :sys.resume(engine)
+      end
 
-    assert :ok = Exchange.subscribe("ticket.801.workflow.#", ctx.exchange)
-    captured_at = DateTime.utc_now() |> DateTime.add(-60, :second) |> DateTime.to_iso8601()
-    artifact = %{"ref" => "artifacts/smoke.png", "captured_at" => captured_at}
-    assert {:ok, instance} = WorkflowEngine.start("release", "801", ctx.engine)
-    release = complete(ctx.engine, current(instance, "release"), %{})
-    smoke = complete(ctx.engine, current(show(ctx.engine), "smoke"), %{"artifact" => artifact["ref"]}, %{"artifacts" => [artifact]})
-    reconcile(ctx.engine)
-    assert_receive {:event, %{"attempt" => ^release, topic: "ticket.801.workflow.deploy"}}, 1_000
-    assert_receive {:event, %{"attempt" => ^smoke, "stage" => "smoke", "artifacts" => [^artifact], topic: "ticket.801.workflow.artifacts.captured"}}, 1_000
-    assert_receive {:event, %{"attempt" => ^smoke, topic: "ticket.801.workflow.verify"}}, 1_000
+    assert_receive {^ref, {:validated, _, {:ok, %Issue{expedite_work: work}}} = result}, 3_000
+    assert is_binary(work)
+    assert {:error, :not_found} = WorkflowEngine.show("801", engine)
+    :ok = :sys.suspend(engine)
 
-    finished = current(show(ctx.engine), "smoke")["exited_at"]
-    assert captured_at != finished
-    assert %{"finished_at" => ^finished} = timing = workflow_http(:get, "/801/timing")
-    assert timing_attempt(timing, smoke)["artifacts"] == [Map.put(artifact, "stage", "smoke")]
+    try do
+      assert {:handled, next} = TrackerTasks.result(pending, ref, result)
+      assert next.running["801"].fast_lane
+      refute_receive {:workflow_worker_started, "801"}, 100
+    after
+      :ok = :sys.resume(engine)
+    end
+
+    assert_receive {:workflow_worker_started, "801"}, 3_000
   end
 
-  defp separate_conversation_roots(root) do
-    Isolation.with_app_env!(:aiur, :conversation_state_dir, nil)
-    Isolation.with_app_env!(:aiur, :decision_state_dir, nil)
-    Isolation.with_app_env!(:aiur, :project_identity_source, RequestIdentity)
-    Isolation.with_system_env!("AIUR_BG_STATE_DIR", root)
-    Isolation.with_system_env!("AIUR_INSTANCE_KEY", "workflow-request")
+  # Forward guard for the ordinary path, which needs no workflow runtime.
+  test "ordinary dispatch can use all ten slots without expedite demand" do
+    assert :ok = stop_supervised(WorkflowEngine)
+    state = dispatch(1..10, &%{fast_issue(&1) | labels: ["complexity:1"]})
+
+    assert map_size(state.running) == 10
+    assert Enum.all?(state.running, fn {_id, entry} -> is_nil(entry.issue.expedite_work) end)
+    assert Slots.available_slots(state) == 0
   end
 
-  defp timing_attempt(timing, id), do: Enum.find(timing["attempts"], &(&1["attempt"] == id))
+  test "an oversized published PR is demoted durably and the existing merge gates still apply", %{dir: dir, engine: engine, opts: engine_opts} do
+    issue = fast_issue(801)
+    state = dispatch(801..801, fn _ -> issue end)
+    assert_receive {:workflow_worker_started, "801"}, 3_000
+    assert state.running["801"].fast_lane
 
-  defp milliseconds_between(from, to) do
-    {:ok, start, _} = DateTime.from_iso8601(from)
-    {:ok, finish, _} = DateTime.from_iso8601(to)
-    DateTime.to_unix(finish, :millisecond) - DateTime.to_unix(start, :millisecond)
+    workspace = Path.join(dir, "checkout")
+    File.mkdir_p!(workspace)
+    git!(workspace, ["init"])
+    git!(workspace, ["-c", "user.name=Workflow Test", "-c", "user.email=workflow@example.test", "commit", "--allow-empty", "-m", "Base"])
+    base = git!(workspace, ["rev-parse", "HEAD"])
+    File.write!(Path.join(workspace, "change.txt"), String.duplicate("line\n", 151))
+    git!(workspace, ["add", "change.txt"])
+    git!(workspace, ["-c", "user.name=Workflow Test", "-c", "user.email=workflow@example.test", "commit", "-m", "Oversized change"])
+    head = git!(workspace, ["rev-parse", "HEAD"])
+    pr = %{"head" => %{"sha" => head}, "base" => %{"sha" => base}, "labels" => []}
+    opts = [workflow_engine: engine, expedite_orchestrator: self(), expedite_issue_fetcher: fn ["801"] -> {:ok, [issue]} end]
+    assert :ok = Expedite.check_pr("801", pr, workspace, nil, opts)
+    assert_receive {:"$gen_cast", {:fast_lane_demoted, "801"} = notice}, 1_000
+    assert {:noreply, demoted} = Calls.handle_cast(notice, state)
+    refute demoted.running["801"].fast_lane
+    assert is_nil(demoted.running["801"].issue.expedite_work)
+    assert %{"status" => "superseded"} = current(show(engine), "implementation")
+
+    assert :ok = stop_supervised(WorkflowEngine)
+    engine = start_supervised!({WorkflowEngine, engine_opts})
+    assert %{"fast_lane" => %{"mode" => "normal", "reason" => "diff_too_large", "checked_head" => ^head}} = show(engine)
+    assert %Issue{expedite_work: nil} = WorkflowEngine.classify_expedite(issue, engine)
+
+    facts = %{head: head, draft: false, state: "OPEN", conflict: false, approved: false, failed: [], required: ["tests", "build"], passed: ["tests"], full_ci: false}
+    merge_opts = %{reviewed_sha: head, approve_body: nil, inherited: []}
+    policy = %{ci: "wait", attribution_scan: false}
+    assert Gate.refusals(facts, policy, merge_opts) == ["approval at current head required", "waiting for CI (policy ci=wait)"]
+    assert Gate.refusals(%{facts | approved: true, passed: ["tests", "build"]}, policy, merge_opts) == []
+  end
+
+  defp dispatch(ids, issue_for) do
+    Enum.reduce(ids, dispatch_state(), fn n, state ->
+      assert Slots.available_slots(state) > 0
+      pending = dispatch_candidate(state, issue_for.(n))
+      assert [{ref, _job}] = Map.to_list(pending.tracker_tasks)
+      assert_receive {^ref, result}, 3_000
+      assert {:handled, next} = TrackerTasks.result(pending, ref, result)
+      next
+    end)
+  end
+
+  defp dispatch_state, do: %State{max_concurrent_agents: 10, snapshot_key: self(), blocked_ticket_ids: MapSet.new()}
+
+  defp dispatch_candidate(state, issue) do
+    recipient = self()
+
+    Dispatcher.dispatch_issue(state, issue, nil, nil,
+      issue_fetcher: fn _ -> {:ok, [issue]} end,
+      blocked_by_hydrator: fn hydrated -> {:ok, hydrated} end,
+      runner: fn started, _, _ -> send(recipient, {:workflow_worker_started, started.id}) end
+    )
+  end
+
+  defp fast_issue(n) do
+    %Issue{id: to_string(n), identifier: to_string(n), title: "Small fix", state: "in-progress", url: "https://example.test", labels: ["fast-lane", "complexity:1"]}
+  end
+
+  defp git!(workspace, args) do
+    {output, 0} = System.cmd("git", ["-C", workspace | args], stderr_to_stdout: true)
+    String.trim(output)
   end
 
   defp workflow_http(method, suffix, body \\ nil) do

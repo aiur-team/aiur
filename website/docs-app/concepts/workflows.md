@@ -51,6 +51,33 @@ Edits to the YAML apply to new instances. Repeating a start for the same
 type on an open ticket returns its existing instance. The caller manages
 tracker labels and ticket closure.
 
+## Expedite small changes
+
+Add `fast-lane` and a single `complexity:1` label to request the built-in
+`expedite` workflow. The scheduler admits eligible tickets as capacity
+permits. Stacked work, tickets flagged as risky, and work that requires
+full CI by configured labels use regular dispatch.
+
+The candidate validation task checks eligibility. After admission, the worker records the workflow
+instance before beginning work. Immediate starts that bypass candidate
+validation can reuse an existing runner's classification.
+
+At PR handoff, Aiur checks the published diff against the PR's base and
+head. Expedite allows up to five changed paths and 150 added plus deleted
+lines. Both sides of a rename count. Binary files, dotfiles, release,
+security, auth and migration paths, and common dependency or build
+manifests use the normal workflow. PR and ticket risk labels apply.
+
+When the diff or its evidence fails the check, Aiur records the reason on
+the instance under `fast_lane` and uses normal routing for future dispatches.
+Use `aiur workflows show <ticket>` to view the result. Required tests, build,
+product verification, and the effective review policy apply throughout.
+
+`build_queue.fast_lane_slot_share` defaults to 0.5. It limits expedite work
+against the effective worker limit. Ordinary work can use every open slot.
+An existing paused expedite worker keeps its lane admission so it can resume
+within the ceiling.
+
 ## Run stages through the API
 
 Use the authenticated daemon API to start a workflow and run its stages.

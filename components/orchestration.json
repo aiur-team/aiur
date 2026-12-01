@@ -61,6 +61,7 @@
     "listener-modes",
     "signal",
     "tracker",
+    "workflow-engine",
     "workspace"
   ],
   "optional": [

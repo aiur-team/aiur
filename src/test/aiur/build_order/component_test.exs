@@ -226,7 +226,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     expected =
       early ++
         [{Registry, keys: :unique, name: Aiur.VoiceConverse.Host.AgentChannel.Registry}, Aiur.VoiceConverse.Host.Telemetry, {VoiceConverse, voice_config}] ++
-        [{Aiur.Toolchain, probe_on_start: Application.get_env(:aiur, :orchestrator_initial_poll?, true)}] ++
+        [{Aiur.Toolchain, probe_on_start: Application.get_env(:aiur, :orchestrator_initial_poll?, true)}, Aiur.Workspace.Trash.Sweeper] ++
         final ++
         [
           Aiur.BuildOrder.History.LabelBackfill,

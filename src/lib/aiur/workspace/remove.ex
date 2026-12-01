@@ -1,6 +1,6 @@
 defmodule Aiur.Workspace.Remove do
   @moduledoc """
-  Workspace removal: local and remote rm-rf with before_remove hook dispatch
+  Workspace removal: local and remote retention with before_remove hook dispatch
   and per-issue multi-host fanout.
 
   A local checkout with uncommitted work is saved by
@@ -30,7 +30,7 @@ defmodule Aiur.Workspace.Remove do
   require Logger
 
   alias Aiur.{AgentScratch, Config, TestTicketScope}
-  alias Aiur.Workspace.{Hooks, Layout, Remote, WipPreservation}
+  alias Aiur.Workspace.{Hooks, Layout, Remote, Trash, WipPreservation}
 
   # Exit statuses returned by the remote removal script.
   @remote_dirty_status 75
@@ -57,7 +57,7 @@ defmodule Aiur.Workspace.Remove do
         end
 
       false ->
-        File.rm_rf(workspace)
+        if Keyword.get(opts, :terminal?, false), do: {:ok, []}, else: File.rm_rf(workspace)
     end
   end
 
@@ -68,19 +68,39 @@ defmodule Aiur.Workspace.Remove do
     # workspace does not run its removal hook. The removal script checks
     # again, because the agent or the hook can write in between.
     precheck =
-      if discard? or is_nil(Config.settings!().hooks.before_remove),
+      if discard? or (not Keyword.get(opts, :terminal?, false) and is_nil(Config.settings!().hooks.before_remove)),
         do: :clean,
         else: run_remote(workspace, worker_host, remote_dirty_check())
 
     with :clean <- precheck,
          :ok <- destroy_guard(opts) do
       maybe_run_before_remove_hook(workspace, worker_host)
-      script = remote_remove_script(workspace, discard?)
-      remote_removed(run_remote(workspace, worker_host, script), workspace, worker_host, discard?, opts)
+      remove_remote_after_hook(workspace, worker_host, discard?, opts)
     else
       :dirty -> remote_dirty(workspace, worker_host, opts)
       {:error, reason, output} -> {:error, reason, output}
       skipped -> skipped
+    end
+  end
+
+  defp remove_remote_after_hook(workspace, worker_host, discard?, opts) do
+    if Keyword.get(opts, :terminal?, false) do
+      retain_remote_after_hook(workspace, worker_host, discard?, opts)
+    else
+      script = remote_remove_script(workspace, discard?)
+      remote_removed(run_remote(workspace, worker_host, script), workspace, worker_host, discard?, opts)
+    end
+  end
+
+  defp retain_remote_after_hook(workspace, worker_host, discard?, opts) do
+    with :clean <- if(discard?, do: :clean, else: run_remote(workspace, worker_host, remote_dirty_check())),
+         {:ok, _removed} = result <- retain_workspace(workspace, worker_host, opts) do
+      WipPreservation.consume_discard(Path.basename(workspace))
+      WipPreservation.clear_hold(Path.basename(workspace))
+      result
+    else
+      :dirty -> remote_dirty(workspace, worker_host, opts)
+      error -> error
     end
   end
 
@@ -171,7 +191,7 @@ defmodule Aiur.Workspace.Remove do
   configured host. Returns `:ok`, or `{:skipped, reason}` when the
   `destroy_guard` option kept a workspace.
   """
-  @spec remove_issue_workspaces(term(), worker_host(), keyword()) :: :ok | {:skipped, term()}
+  @spec remove_issue_workspaces(term(), worker_host(), keyword()) :: :ok | {:skipped, term()} | {:error, term()}
   def remove_issue_workspaces(identifier, worker_host, opts \\ [])
 
   def remove_issue_workspaces(identifier, worker_host, opts)
@@ -215,9 +235,8 @@ defmodule Aiur.Workspace.Remove do
   end
 
   defp remove_from_worker_hosts(worker_hosts, identifier, opts) do
-    worker_hosts
-    |> Enum.map(&remove_issue_workspaces(identifier, &1, opts))
-    |> Enum.find(:ok, &match?({:skipped, _reason}, &1))
+    results = Enum.map(worker_hosts, &remove_issue_workspaces(identifier, &1, opts))
+    Enum.find(results, &match?({:skipped, _reason}, &1)) || Enum.find(results, :ok, &match?({:error, _reason}, &1))
   end
 
   defp remove_local(workspace, opts) do
@@ -227,6 +246,7 @@ defmodule Aiur.Workspace.Remove do
   end
 
   defp summarize({:skipped, _reason} = skipped), do: skipped
+  defp summarize({:error, {:workspace_trash_failed, _reason} = error, _output}), do: {:error, error}
   defp summarize(_result), do: :ok
 
   defp remove_unless_dirty(workspace, opts) do
@@ -288,7 +308,7 @@ defmodule Aiur.Workspace.Remove do
   defp destroy_local(workspace, opts) do
     case destroy_guard(opts) do
       :ok ->
-        case File.rm_rf(workspace) do
+        case remove_local_checkout(workspace, opts) do
           {:ok, removed} ->
             _ = AgentScratch.remove_mcp_socket_dir(workspace)
             {:ok, removed}
@@ -299,6 +319,20 @@ defmodule Aiur.Workspace.Remove do
 
       skipped ->
         skipped
+    end
+  end
+
+  defp remove_local_checkout(workspace, opts) do
+    if Keyword.get(opts, :terminal?, false),
+      do: retain_workspace(workspace, nil, opts),
+      else: File.rm_rf(workspace)
+  end
+
+  defp retain_workspace(workspace, worker_host, opts) do
+    with {:ok, [_ | _]} = moved <- Trash.retain(workspace, worker_host, ticket(workspace, opts), fn -> destroy_guard(opts) end) do
+      Trash.Sweeper.request(worker_host)
+      if worker_host, do: run_remote(workspace, worker_host, remote_mcp_socket_cleanup(workspace))
+      moved
     end
   end
 

@@ -203,7 +203,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
 
     case Launch.revalidate_issue_for_dispatch(issue, fetcher, DispatchPolicy.terminal_state_set(), opts) do
       {:ok, refreshed} ->
-        {:validated, refreshed, DependencyObservation.observe(hydrator, refreshed, opts)}
+        {:validated, refreshed, hydrator |> DependencyObservation.observe(refreshed, opts) |> DependencyObservation.classify_expedite()}
 
       {:error, reason} = error ->
         if broker_timeout?(reason), do: validate_from_cached_dependencies(issue, error), else: error
@@ -223,7 +223,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
       {:ok, %Issue{} = cached} ->
         if DispatchPolicy.candidate_issue?(cached, DispatchPolicy.active_state_set(), DispatchPolicy.terminal_state_set()) do
           Logger.info("Using fresh cached dependency evidence after GitHub budget broker timeout: #{State.issue_context(issue)}")
-          {:validated, cached, HoldDecline.observe({:ok, cached})}
+          {:validated, cached, {:ok, cached} |> HoldDecline.observe() |> DependencyObservation.classify_expedite()}
         else
           {:skip, cached}
         end

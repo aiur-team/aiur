@@ -13,7 +13,6 @@ defmodule Aiur.Orchestrator.PauseResume.TrackerControl do
   alias Aiur.Orchestrator.Parking
   alias Aiur.Orchestrator.PauseResume.CompletedReplacement
   alias Aiur.Orchestrator.PauseResume.ControlCalls
-  alias Aiur.Orchestrator.PauseResume.DeclineReason
   alias Aiur.Orchestrator.PauseResume.QueuedDispatch
   alias Aiur.Orchestrator.PauseResume.Resume
   alias Aiur.Orchestrator.RemoteControlMode
@@ -223,14 +222,7 @@ defmodule Aiur.Orchestrator.PauseResume.TrackerControl do
   defp tracker_control_step(state, _action, _identifier, {:queued_refreshed, cleared}, result) do
     case result do
       {:ok, [%Issue{id: issue_id} = issue | _]} when issue_id == cleared.id ->
-        state = put_in(state.last_polled_issues[issue.id], issue)
-
-        {reply, state} =
-          case DispatchPolicy.manual_resume_decision(issue, state) do
-            :dispatch -> Dispatcher.dispatch_prevalidated_issue(state, issue)
-            {:skip, reason} -> {{:error, QueuedDispatch.maybe_stale_tracker_reason(DeclineReason.resume_decline_reason(reason, issue, state), cleared, issue)}, state}
-          end
-
+        {reply, state} = QueuedDispatch.resume_revalidated_issue(state, cleared, issue)
         StatusReport.notify_dashboard(state)
         {:reply, reply, state}
 

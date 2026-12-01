@@ -1,3 +1,8 @@
+# Optional native workflow optimizer. Enable to receive recommendations in Aiur Commands.
+# optimizer:
+#   enabled: false
+#   cadence: weekly
+
 # Optional agent_triggers list starts worker conversations from a UTC schedule or an event.
 # See https://aiur.team/concepts/conversations#scheduled-and-event-driven-agent-conversations
 
@@ -144,6 +149,10 @@ polling:
     planning: 0        # on-demand: no timer
 workspace:
   root: ~/code/aiur-workspaces
+  # retention_days: 7                      # maximum age of closed workspaces in trash
+  # retention_bytes: 107374182400          # size cap per repository and host (100 GiB)
+  # output_warning_bytes: 104857600        # report paths of at least this size (100 MiB)
+  # persistent_paths: {assets-local: /srv/aiur-assets}   # existing absolute host directory
 hooks:
   after_create: |
     # Aiur runs this in an empty atomic staging directory.
@@ -196,6 +205,7 @@ executor:
 #   max_active_sets: null              # unfinished started sets; held sets do not count
 #   spill_reserve_slots: 0             # leave slots free for the earliest unfinished set
 #   optimistic_slot_share: 0.5         # 0..1 of effective slots; 0 disables optimistic starts
+#   fast_lane_slot_share: 0.5          # 0..1 of effective slots; 0 disables expedite routing
 #   start_trigger: pr_opened           # default; pr_merged makes lists serial; issue_closed, pr_merged, pr_approved, pr_ci_green, pr_opened
 #   enabled: true
 #   reconcile_interval_seconds: 60      # 10..3600 seconds

@@ -1,6 +1,7 @@
 import {createHash, randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {downstream, Invalid, validate} from "./definition.mts";
+import type {FastLane} from "./expedite.mts";
 import type {Definition, Stage} from "./definition.mts";
 import {artifacts, duration} from "./timing.mts";
 import type {Artifact, RequestRef} from "./timing.mts";
@@ -36,6 +37,7 @@ export type Instance = {
   attempts: Attempt[];
   current: Record<string, string>;
   events: Event[];
+  fast_lane?: FastLane;
   request_ref?: RequestRef;
   request_at?: string;
   interpretation?: string | null;
@@ -53,6 +55,13 @@ export function start(ticket: Ticket, value: unknown, now: string): Instance {
   const instance: Instance = {version: 1, ticket, definition, revision, attempts: [], current: {}, events: []};
   schedule(instance, now);
   return instance;
+}
+
+export function checkExpedite(instance: Instance, head: string | undefined, reason: string | undefined, now: string) {
+  const attempt = current(instance, "implementation")!;
+  instance.fast_lane = {mode: reason ? "normal" : "expedite", reason, checked_head: head};
+  attempt.output = {head, reason};
+  if (!attempt.exited_at) exit(instance, attempt, reason ? "superseded" : "completed", now);
 }
 
 function current(instance: Instance, stage: string): Attempt | undefined {
