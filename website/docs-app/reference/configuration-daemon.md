@@ -277,7 +277,7 @@ Running agents keep the binary they started with; only new spawns use the update
 
 ## retention
 
-Retention is disabled unless `enabled` is true. It defaults to dry-run mode; apply mode moves eligible paths into quarantine, where they remain for `trash_days` before permanent removal.
+Retention is disabled unless `enabled` is true; scheduled runs default to dry-run, and apply mode quarantines eligible paths for `trash_days`.
 
 | Key | Type | Default | Controls | <!-- generated-reference:config-configuration-26 -->
 | --- | --- | --- | --- |
@@ -293,7 +293,7 @@ Retention is disabled unless `enabled` is true. It defaults to dry-run mode; app
 | `retention.quarantine_dir` | string path | ~/.aiur/trash | Quarantine directory for recoverable removals. |
 | `retention.hook` | string | nil | Optional project executable called with `report` or `apply` and a JSON policy document. |
 
-The project hook extends the core report and receives the effective policy as JSON on standard input. It is called with `report` or `apply`, must be executable, and must return one JSON object on standard output. It runs with a minimal environment, without inherited credentials. Quarantine expiry only removes entries created by this retention feature; unrelated items in `~/.aiur/trash` are left alone.
+An executable project hook receives policy JSON on standard input with the `report` or `apply` action and must return a JSON object on standard output. It runs with a minimal environment without inherited credentials. Quarantine expiry only removes retention-owned entries.
 
 ## compaction
 
