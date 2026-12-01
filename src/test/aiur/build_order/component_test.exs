@@ -238,7 +238,8 @@ defmodule Aiur.BuildOrder.ComponentTest do
           Aiur.ControlCLI.PendingCommands,
           Aiur.Orchestrator.UnresponsiveWatchdog,
           Aiur.Executor.WakeHealth,
-          Aiur.WorkflowEngine
+          Aiur.WorkflowEngine,
+          Aiur.Gateway.PlacementCache
         ]
 
     assert Aiur.Application.child_specs(@opts) == expected

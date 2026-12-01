@@ -51,9 +51,10 @@ defmodule Aiur.Gateway.PlacementFacts do
         {:error, _} -> {[], %{}}
       end
 
+    # The registry's regular reader audits edits. Placement only needs the current pins.
     pins =
-      case Registry.get() do
-        {:ok, %{last_error: nil, peers: enrolled}} ->
+      case Registry.load() do
+        {:ok, %{peers: enrolled}} ->
           for {_name, %{gateway_id: id}} <- enrolled, is_binary(id), into: MapSet.new(), do: id
 
         _ ->
