@@ -217,6 +217,26 @@ function moveWorkspace(request) {
   return entry;
 }
 
+/** Move a checked auxiliary directory into the shared workspace trash. @param {Request} request */
+function retainAuxiliary(request) {
+  const source = request.workspace;
+  const info = stat(source);
+  if (!info) return null;
+  if (!info.isDirectory()) throw new Error("Retention candidate must be a real directory");
+  const sourceRoot = fs.realpathSync(request.allowed_root);
+  const canonical = fs.realpathSync(source);
+  if (canonical === sourceRoot || !inside(sourceRoot, canonical)) throw new Error("Retention candidate is outside its allowed root");
+  const roots = trashRoots(request, true);
+  const root = roots.find((directory) => requireDirectory(directory).dev === info.dev);
+  if (!root) throw new Error("Retention trash needs a same-filesystem destination");
+  const entry = `${path.basename(canonical)}-${Date.now()}-${randomUUID()}`;
+  const directory = path.join(root, entry);
+  fs.mkdirSync(directory, { mode: 0o700 });
+  fs.writeFileSync(path.join(directory, "outputs.json"), "[]", { flag: "wx", mode: 0o600 });
+  fs.renameSync(canonical, path.join(directory, "workspace"));
+  return directory;
+}
+
 /** @param {string} root @param {number} now @param {number} days */
 function expire(root, now, days) {
   return fs.readdirSync(root).sort().flatMap((name) => {
@@ -280,7 +300,7 @@ function sweep(request) {
 }
 
 /** @type {Record<string, (request: Request) => unknown>} */
-const actions = { prepare: inspectWorkspace, move: moveWorkspace, sweep,
+const actions = { prepare: inspectWorkspace, move: moveWorkspace, sweep, report, retain_auxiliary: retainAuxiliary,
   links: (/** @type {Request} */ request) => { installLinks(request); return null; } };
 const [action, payload, workspace, parent] = process.argv.slice(1);
 const request = JSON.parse(payload);
