@@ -244,12 +244,12 @@ defmodule Aiur.AgentTools.Errors do
   end
 
   def payload({:decision_rejected, reason}) do
-    %{
-      "error" => %{
-        "message" => "Decision request was rejected by the durable DecisionStore.",
-        "reason" => inspect(reason)
-      }
+    error = %{
+      "message" => "Decision request was rejected by the durable DecisionStore.",
+      "reason" => inspect(reason)
     }
+
+    %{"error" => decision_rejection_hint(error, reason)}
   end
 
   def payload({:decision_lifecycle_rejected, reason}) do
@@ -451,6 +451,16 @@ defmodule Aiur.AgentTools.Errors do
       }
     }
   end
+
+  defp decision_rejection_hint(error, {:decision_invalid, {:media, :too_many}}) do
+    hint =
+      "Each prompt or option supports up to 128 audio-only items or 8 items otherwise. " <>
+        "Split clips across options, or link one review page as a single `embed` item on a host allowed by `decisions.embed_hosts`."
+
+    Map.put(error, "hint", hint)
+  end
+
+  defp decision_rejection_hint(error, _reason), do: error
 
   defp coordination_payload(message, reason, detail \\ nil) do
     error = %{"message" => message, "reason" => Atom.to_string(reason)}
