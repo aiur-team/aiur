@@ -220,8 +220,8 @@ A record fails verification when its content hash no longer matches. Aiur also
 accepts a record whose stored hash matches its data exactly as written, so an
 upgrade or rollback that changes how Commands are encoded leaves the journal valid.
 
-A record that still fails is damaged. Replay stops there, the store goes
-read-only, and an answer returns `{:store_unavailable, {:corrupt, line, reason}}`.
+A verification failure makes the store read-only. Lists and counts remain
+partial and include Commands recovered from verifiable journal records.
 
 Run `aiur commands repair` against the running daemon. It moves each record that
 fails, and any later record that depends on it, byte for byte into a sibling
@@ -441,9 +441,9 @@ answerable.
 ## Media on a Command
 
 A Command's prompt, each of its options, and a submitted answer can carry typed
-media: `image`, `animated_image`, `video`, `audio` or `embed`. Text-only Commands are
-unchanged, and a Command with no media decodes, persists and renders exactly as
-before.
+media: `image`, `animated_image`, `video`, `audio` or `embed`. Each prompt and each
+option can carry up to 128 items when every item is audio. All other media lists
+and all submitted answers are capped at 8 items.
 
 Each item names its kind and MIME type, a locator, and alt text or a caption:
 

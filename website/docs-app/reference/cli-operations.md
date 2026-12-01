@@ -97,7 +97,7 @@ oldest reservation age, raising a system attention at 30 minutes.
 | `aiur upgrade --force` | Upgrades even while a daemon is running. The running daemon keeps the old code until you restart it; in-flight agents are unaffected until then. | `aiur upgrade --force` |
 | `aiur cleanup-stale` | Lists and reaps stale manual-smoke processes and sockets. | `aiur cleanup-stale` |
 | `aiur cleanup-stale --dry-run` | Reports stale leftovers without reaping them. | `aiur cleanup-stale --dry-run` |
-| `aiur pr merge <N> --reviewed-sha <sha> [--dry-run] [--approve-body-file <file>] [--inherited <check>]` | Requires an allowlisted human identity and ten-minute gates for head, draft, changes, CI, conflicts, attribution and merge result. `separate_account` requires a current-head APPROVED review; `single_account` records self-review and posts a COMMENT at that head. Agents and Apps refuse. Queues report `ENQUEUED`; rerun after merge. Exit 0: merged/enqueued/observed/dry run; 2: refusal; 1: tool error. Records: `~/.aiur/logs/pr-merge/`; observed merges notify `system.pr.merged`. | `aiur pr merge 42 --reviewed-sha <40-character-sha> --dry-run` |
+| `aiur pr merge <N> --reviewed-sha <sha> [--dry-run] [--approve-body-file <file>] [--inherited <check>]` | Requires an allowlisted human identity and ten-minute gates for head, draft, changes, CI, conflicts, attribution and merge result. Configured review policy controls the exact-head review gate. Legacy rules use the account mode. Agents and Apps refuse. Queues report `ENQUEUED`; rerun after merge. Exit 0: merged/enqueued/observed/dry run; 2: refusal; 1: tool error. Records: `~/.aiur/logs/pr-merge/`; observed merges notify `system.pr.merged`. | `aiur pr merge 42 --reviewed-sha <40-character-sha> --dry-run` |
 
 The launcher checks each recorded agent's process start identity before signalling it. Crash-recovery pidfile entries from older releases that lack this identity are skipped.
 
@@ -442,11 +442,11 @@ Retrying the same `assign` is safe: an already-owned target skips the write and 
 
 ## `pr merge`
 
-`aiur pr merge <N> --reviewed-sha <full-sha>` uses a stored, allowlisted human `gh` identity without a daemon; agents and Apps refuse. `--dry-run` writes nothing.
+`aiur pr merge <N> --reviewed-sha <full-sha>` uses a stored, allowlisted human `gh` identity. For tickets with a configured [review policy](/reference/merge-policy#human-review), it consults the live daemon for blocking Commands and checks the policy at the current head. `--dry-run` writes nothing.
 
-In `separate_account` mode, the PR needs an APPROVED review at the current head from another identity. `--approve-body-file <file>` posts that approval and reruns the gates.
+With legacy review rules, `separate_account` needs an APPROVED review at the current head from another identity. `--approve-body-file <file>` posts that approval and reruns the gates.
 
-In `single_account` mode, the reviewed SHA is the operator's self-review attestation; GitHub refuses self-approval. Each merge or enqueue posts a COMMENT at that head, using `--approve-body-file <file>` or a generated SHA attestation. The ledger records the reviewer, attestation type, and SHA.
+With legacy review rules, `single_account` uses the reviewed SHA as the operator's self-review attestation. Each merge or enqueue posts a COMMENT at that head, using `--approve-body-file <file>` or a generated SHA attestation. The ledger records the reviewer, attestation type, and SHA.
 
 Repeatable `--inherited <check>` requires watcher verification, currently unavailable.
 

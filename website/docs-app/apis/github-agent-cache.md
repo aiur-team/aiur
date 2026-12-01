@@ -1,5 +1,8 @@
 # GitHub agent read cache
 
+The landing watcher's configured review-policy verdict reads live PR and
+branch-rule data through the governed daemon transport, bypassing its read cache.
+
 ## Shared agent reads
 
 Agents run `gh` through a wrapper that keeps the answers, so the next agent

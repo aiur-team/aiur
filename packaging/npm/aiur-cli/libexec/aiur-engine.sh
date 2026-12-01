@@ -269,7 +269,7 @@ aiur_engine_main() {
       run_local_cli "$@"
       ;;
     __pr-merge-state)
-      run_control_rpc "Aiur.PrMerge.Record.print_watcher_state()"
+      run_control_rpc "Aiur.PrMerge.Record.print_watcher_state(\"$(encode_control_value "${2:-}")\" |> Base.decode64!())"
       ;;
     __pr-merge-record)
       run_control_rpc "Aiur.PrMerge.Record.publish(\"$(encode_control_value "${2:-}")\" |> Base.decode64!())"

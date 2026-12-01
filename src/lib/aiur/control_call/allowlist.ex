@@ -314,6 +314,7 @@ defmodule Aiur.ControlCall.Allowlist do
             {{@sweep, :rpc, 1}, %{class: &__MODULE__.sweep_category/1, positional: [:keyword], options: %{argv: :literal_list, json: :boolean}}},
             {{@provenance, :explain, 2}, %{class: :read, positional: [:string, :keyword], options: %{project: :string, json: :boolean}}},
             {{@pr_merge, :print_watcher_state, 0}, %{class: :deny, positional: [], options: %{}}},
+            {{@pr_merge, :print_watcher_state, 1}, %{class: :deny, positional: [:string], options: %{}}},
             {{@pr_merge, :publish, 1}, %{class: :deny, positional: [:string], options: %{}}}
           ] ++ @test_rows
   @table Map.new(@rows)

@@ -7,6 +7,7 @@ Choose a topic below. Existing section links lead to the same reference content.
 - [Tracker and polling configuration](./configuration-tracker)
 - [Integration configuration](./configuration-integrations)
 - [Agent configuration](./configuration-agent)
+- [Merge and human review policy](./merge-policy)
 - [Build Order configuration](./configuration-build-order)
 - [Voice configuration](./configuration-voice)
 - [Configuration notes](./configuration-notes)
