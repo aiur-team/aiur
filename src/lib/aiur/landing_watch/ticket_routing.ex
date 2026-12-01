@@ -3,11 +3,9 @@ defmodule Aiur.LandingWatch.TicketRouting do
   require Logger
 
   alias Aiur.Alerts
-  alias Aiur.GitHub.Access
   alias Aiur.LandingWatch.Classifier
   alias Aiur.LandingWatch.{GreenPolicy, HeldApproval, Journal, QueueAdmission, TicketLookup}
   alias Aiur.Orchestrator.TicketTransition
-  alias Aiur.PrMerge.Queue
   alias Aiur.TicketBranch
 
   @spec rework(map(), [map()], keyword()) :: term()
@@ -112,7 +110,7 @@ defmodule Aiur.LandingWatch.TicketRouting do
 
   defp maybe_enqueue(%{node_id: id, head: head} = observation, opts)
        when is_binary(id) and is_binary(head) do
-    enqueue = Keyword.get(opts, :enqueue_fun, &enqueue_pull_request/1)
+    enqueue = Keyword.get(opts, :enqueue_fun, &Aiur.LandingWatch.enqueue_pull_request/1)
 
     case enqueue.(observation) do
       {:ok, entry} when is_binary(entry) ->
@@ -127,15 +125,6 @@ defmodule Aiur.LandingWatch.TicketRouting do
   end
 
   defp maybe_enqueue(_observation, _opts), do: {:error, :missing_pull_request_identity}
-
-  defp enqueue_pull_request(observation) do
-    api = fn "post", "graphql", %{query: query, variables: variables} ->
-      with {:ok, token} <- Access.require_token([]),
-           do: Access.github_graphql(&Access.default_request_fun/1, token, query, variables, caller: "landing_watch_enqueue")
-    end
-
-    Queue.enqueue(api, %{node_id: observation.node_id, head: observation.head})
-  end
 
   defp route_rework(observation, failures, opts) do
     case Keyword.get(opts, :rework_fun) do
