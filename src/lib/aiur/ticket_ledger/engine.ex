@@ -30,7 +30,6 @@ defmodule Aiur.TicketLedger.Engine do
     else
       nil -> {:error, :node_unavailable}
       {:error, _} = error -> error
-      other -> {:error, {:ticket_ledger_engine_failed, other}}
     end
   rescue
     error -> {:error, {:ticket_ledger_engine_error, Exception.message(error)}}
