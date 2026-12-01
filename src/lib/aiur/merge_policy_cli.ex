@@ -26,6 +26,12 @@ defmodule Aiur.MergePolicyCLI do
       end
 
     IO.puts(status_line(policy, role, state, landing))
+    IO.puts("REVIEW POLICY " <> Aiur.ReviewPolicy.describe(Aiur.ReviewPolicy.effective(policy)))
+
+    Enum.each(Aiur.ReviewPolicy.ticket_overrides(policy), fn {_ticket, effective} ->
+      IO.puts("REVIEW POLICY " <> Aiur.ReviewPolicy.describe(effective))
+    end)
+
     IO.puts(leader_status_line(RepositoryLeader.status()))
   end
 

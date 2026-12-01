@@ -55,7 +55,7 @@ defmodule Aiur.OverlapReviewer.Coordination do
 
   defp enqueue(identifier, message) do
     with {:ok, id} <- Events.reserve_durable_id() do
-      EventDelivery.enqueue(identifier, %{id: id, topic: "ticket.#{identifier}.work_overlap", message: message, source: :system}, %{})
+      EventDelivery.enqueue(identifier, %{id: id, topic: "ticket.#{identifier}.work_overlap", message: message, source: :system}, %{subscribed_to: []})
     end
   end
 

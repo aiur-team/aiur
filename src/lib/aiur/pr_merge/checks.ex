@@ -3,7 +3,8 @@ defmodule Aiur.PrMerge.Checks do
   alias Aiur.PrMerge.Reviews
 
   @spec read(function(), String.t(), pos_integer(), String.t()) :: {:ok, map()} | {:error, String.t()}
-  def read(api, repo, number, head) do
+  @spec read(function(), String.t(), pos_integer(), String.t(), boolean()) :: {:ok, map()} | {:error, String.t()}
+  def read(api, repo, number, head, include_evidence? \\ false) do
     [owner, name] = String.split(repo, "/")
     query = query()
     variables = %{owner: owner, name: name, number: number}
@@ -13,7 +14,7 @@ defmodule Aiur.PrMerge.Checks do
          %{"nodes" => [%{"commit" => %{"oid" => ^head, "statusCheckRollup" => rollup}}]} <- pr["commits"],
          {:ok, checks} <- contexts(rollup),
          %{"nodes" => tickets, "pageInfo" => %{"hasNextPage" => false}} <- pr["closingIssuesReferences"],
-         {:ok, reviews} <- Reviews.read(api, repo, number, head) do
+         {:ok, reviews} <- Reviews.read(api, repo, number, head, include_evidence?) do
       {:ok, Map.merge(reviews, %{checks: checks, tickets: tickets})}
     else
       {:error, _reason} = error -> error

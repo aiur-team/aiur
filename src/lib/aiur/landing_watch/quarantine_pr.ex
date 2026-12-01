@@ -1,6 +1,6 @@
 defmodule Aiur.LandingWatch.QuarantinePR do
   @moduledoc """
-  Opens an auto-merging PR that quarantines base-failing tests with expiry metadata.
+  Opens a PR that quarantines base-failing tests with expiry metadata.
 
   A candidate may carry `identities` from one module (or one browser spec); they share one
   branch, so a later failure in a module whose quarantine PR is still open is appended to it.
@@ -11,6 +11,7 @@ defmodule Aiur.LandingWatch.QuarantinePR do
 
   alias Aiur.Config.TrackerSettings
   alias Aiur.GitHub.Access
+  alias Aiur.LandingWatch.PolicyLanding
   alias Aiur.TestQuarantine
 
   @branch_prefix "aiur/quarantine/"
@@ -66,7 +67,7 @@ defmodule Aiur.LandingWatch.QuarantinePR do
          {:ok, base_sha, commit_sha} <- reuse_or_publish(ctx, branch, contents, build, title(identities)),
          {:ok, pr} <-
            pull_request(ctx, branch, identities, ticket, observations, base_sha, commit_sha),
-         :ok <- enable_auto_merge(ctx, pr) do
+         :ok <- maybe_enable_auto_merge(ctx, pr) do
       {:ok, pr}
     else
       {:error, :already_quarantined} -> {:ok, :already_quarantined}
@@ -433,6 +434,10 @@ defmodule Aiur.LandingWatch.QuarantinePR do
   end
 
   defp skip_scope(_identity), do: {"one flaky test", "the test"}
+
+  defp maybe_enable_auto_merge(ctx, pr) do
+    if PolicyLanding.managed?(%{rest: pr}, ctx.opts), do: :ok, else: enable_auto_merge(ctx, pr)
+  end
 
   defp enable_auto_merge(ctx, %{"node_id" => id}) when is_binary(id) do
     case Access.github_graphql(request(ctx.opts), ctx.token, @auto_merge, %{"id" => id}, caller: "landing_watch_quarantine_auto_merge") do

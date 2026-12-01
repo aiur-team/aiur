@@ -103,8 +103,10 @@ defmodule Aiur.Commands.OutcomeGate do
 
   defp for_ticket(decisions, identifier) when is_binary(identifier) do
     Enum.filter(decisions, fn decision ->
-      get_in(decision, [:ticket, :identifier]) == identifier or
-        get_in(decision, ["ticket", "identifier"]) == identifier
+      case Map.get(decision, :ticket) || Map.get(decision, "ticket") do
+        %{} = ticket -> (Map.get(ticket, :identifier) || Map.get(ticket, "identifier")) == identifier
+        _ -> false
+      end
     end)
   end
 
