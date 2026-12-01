@@ -1,10 +1,11 @@
 defmodule Aiur.Orchestrator.TicketTransitionTest do
   use Aiur.TestSupport
   import ExUnit.CaptureLog
+  alias Aiur.{AgentQueueItem, Issue, TicketMarkers, Tracker, Workflow}
+  alias Aiur.AgentTools.Errors
   alias Aiur.GitHub.Labels
-  alias Aiur.{Issue, TicketMarkers, Tracker, Workflow}
   alias Aiur.LandingWatch.Journal
-  alias Aiur.Orchestrator.{PauseResume, TicketTransition}
+  alias Aiur.Orchestrator.{Calls, LifecycleFence, PauseResume, State, TicketTransition}
   alias Aiur.PRLifecycle.ReworkRequeue
 
   defmodule ControlServer do
@@ -13,6 +14,7 @@ defmodule Aiur.Orchestrator.TicketTransitionTest do
     def init(state), do: {:ok, state}
     def handle_call({:reset_dispatch_budget, id}, _from, state), do: {:reply, {:tracker_io, {:reset_budget, id, :fetched}, :fetch_issue_states_by_ids, [[id]]}, state}
     def handle_call({:tracker_control_result, :reset_budget, _id, :fetched, result}, _from, state), do: {:reply, result, state}
+    def handle_call(request, from, %State{} = state), do: Calls.handle_call(request, from, state)
   end
 
   defmodule Client do
@@ -75,6 +77,33 @@ defmodule Aiur.Orchestrator.TicketTransitionTest do
 
       refute_received {:memory_tracker_state_update, "7", "done"}
       refute_received {:adapter_state, "7", "done", _}
+    end
+  end
+
+  test "agent handoffs preserve pinned rework until the Executor message is delivered" do
+    issue = %Issue{id: "7", identifier: "T-7", state: "in-progress"}
+    item = %AgentQueueItem{id: 89, target_issue_identifier: issue.identifier, category: :operator_message}
+
+    state =
+      %State{running: %{issue.id => %{issue: issue, identifier: issue.identifier}}}
+      |> LifecycleFence.pin_rework(issue.identifier)
+      |> LifecycleFence.protect_queued_item(issue.identifier, item)
+
+    server = start_supervised!({ControlServer, state})
+    opts = [writer: :agent_tool, tracker: Client, handoff_server: server, identifier: issue.identifier]
+    targets = ["human-review", "ci-wait"]
+
+    for target <- targets do
+      assert {:error, {:executor_message_pending, _} = reason} = TicketTransition.write_state(issue.id, target, opts)
+      assert Errors.payload(reason)["error"]["message"] =~ "An Executor message is waiting"
+      refute_received {:adapter_state, "7", ^target, _}
+    end
+
+    :sys.replace_state(server, &LifecycleFence.acknowledge_provider_delivery(&1, item))
+
+    for target <- targets do
+      assert :ok = TicketTransition.write_state(issue.id, target, opts)
+      assert_received {:adapter_state, "7", ^target, []}
     end
   end
 
