@@ -23,7 +23,7 @@ defmodule Aiur.ControlCLI.TicketIntakeTest do
     unset AIUR_AGENT_WORKSPACE
     AIUR_FLAGS_CONSUMED=0
     aiur_project_args ticket find --project owner/storage - || exit $?
-    printf '%s' '{"title":"Archive retries"}' | cmd_ticket "${AIUR_ARGS[@]}"
+    printf '%s' '{"title":"Archive retries"}' | cmd_ticket "${AIUR_ARGS[@]:1}"
     """
 
     assert {expression, 0} = run_sourced_engine(script, [])
