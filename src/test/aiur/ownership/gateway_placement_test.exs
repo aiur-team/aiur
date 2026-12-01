@@ -28,7 +28,20 @@ defmodule Aiur.Ownership.GatewayPlacementTest do
 
     isolate(:gateway_registry_path, registry)
     isolate(:machine_settings_path, Path.join(dir, "machine"))
-    start_supervised!({Aiur.Gateway.PlacementCache, name: @cache})
+    cache = start_supervised!({Aiur.Gateway.PlacementCache, name: @cache})
+    test = self()
+
+    completion = fn
+      was_pending?, {:noreply, %{jobs: jobs}}, _ ->
+        pending? = map_size(jobs) > 0
+        if was_pending? and not pending?, do: send(test, :placement_finished)
+        pending?
+
+      pending?, _event, _state ->
+        pending?
+    end
+
+    :ok = :sys.install(cache, {completion, false})
     :ok
   end
 
@@ -108,16 +121,14 @@ defmodule Aiur.Ownership.GatewayPlacementTest do
   defp ensure_owned(issue, opts) do
     opts = Keyword.put(opts, :placement_cache, @cache)
 
-    Enum.reduce_while(1..100, nil, fn _, _ ->
-      case Ownership.ensure_owned(issue, opts) do
-        {:declined, :placement, :policy_pending} ->
-          Process.sleep(10)
-          {:cont, nil}
+    case Ownership.ensure_owned(issue, opts) do
+      {:declined, :placement, :policy_pending} ->
+        assert_receive :placement_finished, 2_000
+        Ownership.ensure_owned(issue, opts)
 
-        result ->
-          {:halt, result}
-      end
-    end)
+      result ->
+        result
+    end
   end
 
   defp issue(labels \\ []),
