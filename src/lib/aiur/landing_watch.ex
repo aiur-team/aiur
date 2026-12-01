@@ -6,12 +6,9 @@ defmodule Aiur.LandingWatch do
   alias Aiur.Alerts
   alias Aiur.Events
   alias Aiur.GitHub.{Access, CiReadiness, CIRecovery, Client, HumanReviewGate}
-  alias Aiur.LandingWatch.{Classifier, ConflictRouting, ConflictUpdate, DisjointFailureCache, HeldApproval, Journal, LandingReconciliation, LocalRead, Observer, PrRerun}
-  alias Aiur.LandingWatch.{GreenPolicy, PolicyLanding, RecoveryRuntime, RunnerQueue, TicketRouting, UnapprovedRecovery}
-  alias Aiur.LandingWatch.TicketLookup
-  alias Aiur.Orchestrator.TicketTransition
+  alias Aiur.LandingWatch.{Classifier, ConflictRouting, ConflictUpdate, DisjointFailureCache, Journal, LandingReconciliation, LocalRead, Observer, PrRerun}
+  alias Aiur.LandingWatch.{PolicyLanding, RecoveryRuntime, RunnerQueue, TicketRouting, UnapprovedRecovery}
   alias Aiur.PrMerge.Queue
-  alias Aiur.TicketBranch
 
   @default_interval_ms 60_000
 
@@ -194,7 +191,7 @@ defmodule Aiur.LandingWatch do
 
   defp process_legacy(observation, opts) do
     with :ok <- Keyword.get(opts, :retry_arm_fun, &ConflictUpdate.retry_arm/2).(observation, opts) do
-      if Classifier.approved_at_head?(Map.get(observation, :raw, %{})) or GreenPolicy.enabled?(opts) do
+      if Classifier.approved_at_head?(Map.get(observation, :raw, %{})) do
         process_approved(observation, opts)
       else
         UnapprovedRecovery.process(observation, opts)
@@ -204,7 +201,7 @@ defmodule Aiur.LandingWatch do
 
   defp process_approved(%{number: number, raw: raw, head: head} = observation, opts) do
     current_approval = Keyword.get(opts, :approved_fun, &HumanReviewGate.pull_request_approved_at_head?/2)
-    approval_required? = not GreenPolicy.enabled?(opts)
+    approval_required? = true
     required_checks = Keyword.get(opts, :required_checks_fun, &CiReadiness.fetch_required_checks/1)
     ci_status = Keyword.get(opts, :ci_status_fun, &Client.fetch_commit_ci_status/2)
     required_result = Keyword.get(opts, :required_checks_snapshot, :not_fetched)
@@ -214,7 +211,7 @@ defmodule Aiur.LandingWatch do
     observation = Map.put(observation, :conflict_queue_persistent?, conflict_queue_persistent?)
     observation = if conflict_queue_persistent?, do: Map.put(observation, :conflicting_queue_prs, ConflictRouting.queue_prs_ahead(observation, opts)), else: observation
 
-    with true <- GreenPolicy.ready?(raw, head, approval_required?),
+    with true <- Classifier.approved_at_head?(raw),
          {:ok, true} <- if(approval_required?, do: LocalRead.run(current_approval, [number, opts], opts), else: {:ok, true}),
          # A conflict blocks landing whatever CI says, queued or not (#4729).
          false <- ConflictRouting.conflicting?(observation),
@@ -329,7 +326,6 @@ defmodule Aiur.LandingWatch do
   defp approved_landing?(%{auto_merge_request: auto_merge, merge_queue_entry: nil}) when is_map(auto_merge), do: :auto_merge
   defp approved_landing?(%{auto_merge_request: nil, merge_queue_entry: nil}), do: :not_landing
   defp approved_landing?(_observation), do: :unknown
-
 
   @doc false
   @spec emit_once(map(), String.t(), String.t(), String.t(), String.t(), boolean(), keyword()) :: :ok | {:error, term()}

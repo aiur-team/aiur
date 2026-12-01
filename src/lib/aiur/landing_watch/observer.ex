@@ -66,7 +66,7 @@ defmodule Aiur.LandingWatch.Observer do
            ),
          true <-
            Map.get(pr, "headRefOid") == expected_head and
-             (Classifier.approved_at_head?(pr) or (Keyword.get(opts, :merge_on_green?, false) and ready_head?(pr))) and
+             Classifier.approved_at_head?(pr) and
              is_nil(Map.get(pr, "mergeQueueEntry")) and is_nil(Map.get(pr, "autoMergeRequest")) do
       mergeability_verdict(pr)
     else
@@ -82,9 +82,6 @@ defmodule Aiur.LandingWatch.Observer do
   defp mergeability_verdict(%{"mergeable" => "CONFLICTING"}), do: {:error, :merge_conflict}
   defp mergeability_verdict(%{"mergeable" => "UNKNOWN"}), do: {:hold, :mergeability_unknown}
   defp mergeability_verdict(_), do: {:error, :mergeability_unavailable}
-
-  defp ready_head?(%{"state" => "OPEN", "isDraft" => false}), do: true
-  defp ready_head?(_), do: false
 
   defp observe_chunks(prs, owner, repo, token, request_fun) do
     prs

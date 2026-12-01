@@ -15,7 +15,6 @@ The operator merge command enforces this policy, status and capabilities display
 | `merge_policy.main_watch.on_red` | string | `alert` | `alert` reports failed CI; `dispatch_fixer` files a P1 fixer after confirmed red CI and dispatches it first. |
 | `merge_policy.main_watch.red_fallback_minutes` | integer | 0 | Optional full-CI wait after main stays red this many minutes; absent/`0` disables, `60` enables a one-hour threshold; the merge-policy consumer enforces the threshold using the watcher’s retained state. |
 | `merge_policy.main_watch.workflows` | array | `[]` | Workflow names to watch; empty means every workflow on the base branch. |
-| `merge_policy.merge` | string | `human_review` | `human_review` waits for approval at the current head; `on_green` queues a ready, non-draft pull request as soon as required CI passes. |
 | `merge_policy.premerge_checks` | array | `[]` | Commands to run on the merge result before merging. |
 | `merge_policy.review_policy` | map | unset | Repository review mode, basis, and per-ticket overrides keyed by issue number. |
 

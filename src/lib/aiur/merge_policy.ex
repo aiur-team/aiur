@@ -12,10 +12,6 @@ defmodule Aiur.MergePolicy do
   @spec external_ci?() :: boolean()
   def external_ci?, do: Aiur.Config.settings!().merge_policy.ci == "external"
 
-  @doc "Whether ready, non-draft pull requests should be queued as soon as required CI passes."
-  @spec merge_on_green?() :: boolean()
-  def merge_on_green?, do: Aiur.Config.settings!().merge_policy.merge == "on_green"
-
   @doc "Whether the configured base-CI policy gives a ticket fixer priority."
   @spec fixer_ticket?(term(), map()) :: boolean()
   def fixer_ticket?(issue, watch \\ current().main_watch)

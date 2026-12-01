@@ -3,8 +3,7 @@ defmodule Aiur.LandingWatch.TicketRouting do
   require Logger
 
   alias Aiur.Alerts
-  alias Aiur.LandingWatch.Classifier
-  alias Aiur.LandingWatch.{GreenPolicy, HeldApproval, Journal, QueueAdmission, TicketLookup}
+  alias Aiur.LandingWatch.{Classifier, HeldApproval, Journal, QueueAdmission, TicketLookup}
   alias Aiur.Orchestrator.TicketTransition
   alias Aiur.TicketBranch
 
@@ -65,14 +64,14 @@ defmodule Aiur.LandingWatch.TicketRouting do
       observation.draft? != false ->
         :ok
 
-      not (GreenPolicy.enabled?(opts) or observation.review_decision == "APPROVED") ->
+      observation.review_decision != "APPROVED" ->
         :ok
 
-      not (GreenPolicy.enabled?(opts) or Classifier.approved_at_head?(observation.raw)) ->
+      not Classifier.approved_at_head?(observation.raw) ->
         :ok
 
       true ->
-        GreenPolicy.queue(observation, opts, &land_unless_ticket_active/2)
+        land_unless_ticket_active(observation, opts)
     end
   end
 
@@ -83,9 +82,7 @@ defmodule Aiur.LandingWatch.TicketRouting do
         HeldApproval.attention(observation, issue, opts)
 
       {:ok, _issue, "human-review", _paused?, _held?} ->
-        if GreenPolicy.enabled?(opts),
-          do: :ok,
-          else: revalidate_attribution_and_enqueue(observation, opts)
+        :ok
 
       {:ok, _issue, state, _paused?, _held?}
       when state in ["rework", "in-progress", "todo", "foreign", "error"] ->

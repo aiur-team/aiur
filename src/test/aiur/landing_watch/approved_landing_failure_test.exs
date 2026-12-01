@@ -31,56 +31,6 @@ defmodule Aiur.LandingWatch.ApprovedLandingFailureTest do
     refute_received :rework
   end
 
-  test "on-green queues a green open PR without calling the approval gate" do
-    parent = self()
-
-    observation = %{
-      approved_observation()
-      | review_decision: nil,
-        raw: %{
-          "state" => "OPEN",
-          "reviewDecision" => nil,
-          "headRefOid" => "head-sha",
-          "isDraft" => false,
-          "reviews" => %{"nodes" => []}
-        }
-    }
-
-    assert :ok =
-             LandingWatch.process(observation,
-               merge_on_green_fun: fn -> true end,
-               approved_fun: fn _, _ ->
-                 flunk("approval gate must be bypassed for on-green mode")
-               end,
-               required_checks_fun: fn _ -> {:ok, [%{name: "ci gate", app_id: nil}]} end,
-               ci_status_fun: fn _, _ ->
-                 {:ok,
-                  %{
-                    check_runs: [
-                      %{"name" => "ci gate", "status" => "completed", "conclusion" => "success"}
-                    ],
-                    commit_status: %{"state" => "success", "statuses" => []}
-                  }}
-               end,
-               ticket_state_fun: fn _, _ ->
-                 {:ok, %{state: "human-review", paused?: false, held?: false}}
-               end,
-               revalidate_fun: fn number, head, opts ->
-                 send(parent, {:revalidated, number, head, Keyword.get(opts, :merge_on_green?)})
-                 :ok
-               end,
-               attribution_fun: fn _ -> {:ok, :clean} end,
-               enqueue_fun: fn _ ->
-                 send(parent, :queued)
-                 {:ok, "entry-1"}
-               end,
-               journal_path: journal_path()
-             )
-
-    assert_received :queued
-    assert_received {:revalidated, 17, "head-sha", true}
-  end
-
   defp process(observation) do
     parent = self()
 
