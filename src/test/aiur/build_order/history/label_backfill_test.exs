@@ -399,7 +399,9 @@ defmodule Aiur.BuildOrder.History.LabelBackfillTest do
     opts = [interactive_cli?: false, headless?: true, dashboard?: false, tailscale_funnel?: false]
     enabled = Aiur.Application.child_specs([recording?: true] ++ opts)
 
-    assert Enum.map(Enum.take(enabled, -10), &Supervisor.child_spec(&1, []).id) == [
+    ids = Enum.map(enabled, &Supervisor.child_spec(&1, []).id)
+
+    assert Enum.take(Enum.drop_while(ids, &(&1 != LabelBackfill)), 10) == [
              LabelBackfill,
              Aiur.Executor.Session,
              Aiur.Executor.SessionIngest,

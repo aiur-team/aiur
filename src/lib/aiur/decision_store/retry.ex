@@ -187,6 +187,7 @@ defmodule Aiur.DecisionStore.Retry do
   end
 
   @spec dispatchable?(term(), term()) :: term()
+  def dispatchable?(%Decision{kind: "workflow_gate"}, _retry_failed?), do: false
   def dispatchable?(%Decision{} = decision, _retry_failed?) when is_nil(decision.answer), do: false
   def dispatchable?(%Decision{decision_status: :resolved}, _retry_failed?), do: false
   def dispatchable?(%Decision{decision_status: :moot}, _retry_failed?), do: false

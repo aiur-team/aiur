@@ -12,6 +12,10 @@ An accepted blocking decision answer is mirrored to its ticket with a stable act
 
 Sparse merge events that omit the merger login trigger one `GET /pulls/{number}` in the merge tracker task, attributed to `merge_attribution`. Events carrying the login need no read; failed or unattributed reads retain the critical attribution alert.
 
+Merge state writes appear under `merge_reconciliation` in caller accounting.
+When a quota hold interrupts terminal label cleanup, reconciliation retries
+the write on a later poll with backoff, including for issues GitHub already closed.
+
 Setting `PUT /api/v1/<ticket>/spend-cap` resolves that issue once through the existing `issue_by_id` read before it stores a repository-qualified tracker identity. Reading or clearing an existing cap is local and adds no GitHub request.
 
 Idle restacks use delivered PR facts and the agent credential file, with cached GitHub helpers cleared. Push propagation uses exact-head leases for fast-forward commits. Each direct dependent’s push advances the cascade; conflicts write rework and a path comment ([restacking](/concepts/build-orders#restacking-after-a-squash-merge)).
@@ -81,7 +85,9 @@ Main watch debounces base Actions deliveries for two seconds. At the default 120
 
 Main-watch matches push or merge_group runs to the landed SHA and queue base. Cold 20-SHA census: 43 reads; one changed SHA: five; startup: one permission probe (test counts, not live measurements). Reconciliation caps transport calls at 64; incomplete reads retain known state and mark it unavailable.
 
-Failure events carry tests, flake classifications and suspects. Evidence uses existing CI callers; associations use `main_watch_suspects`, permissions `main_watch_permissions`, and reruns `main_watch_canary`. Actions write is cached until daemon restart; permission changes require a restart.
+Failure events carry tests, flake classifications and suspects. Evidence uses existing CI callers. Associations use `main_watch_suspects`, App permission checks use `main_watch_permissions`, and canary reruns use `main_watch_canary`.
+
+The watcher caches App permissions for its lifetime. A PAT rerun with GitHub's explicit token permission refusal raises `system.github.actions_write_unavailable` and pauses reruns for 15 minutes. The next eligible rerun can renew the pause or resolve the attention. Other HTTP 403 responses keep their usual classification.
 
 Main-watch reruns failed jobs once per commit when one test fails and its path was untouched. Digest evidence and Actions write permission are required; incomplete or changed paths skip it. Callers: `main_watch_commit_files` and `main_watch_single_test_rerun`. A pass feeds same-commit recovery; a failed rerun stays red for the fixer. No saving is claimed.
 

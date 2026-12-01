@@ -43,7 +43,7 @@ defmodule Aiur.DaemonHeartbeat do
 
     case File.mkdir_p(parent_dir) do
       :ok ->
-        case File.write(path, content) do
+        case Aiur.Fs.atomic_write(path, content, mode: 0o600) do
           :ok ->
             :ok
 

@@ -26,6 +26,7 @@ export function itemEl(o, model) {
   else return null;
   const w = document.createElement('div'); w.innerHTML = h; const el = w.firstChild;
   el.dataset.k = o.k; el.dataset.eid = o.id; el.dataset.at = o.at == null ? '—' : fmtT(o.at);
+  if (o.file) el.dataset.file = o.file;
   const cursor = cursorOf(o); if (cursor) el.dataset.cursor = cursor;
   if (o.at == null && ['sys', 'op'].includes(o.k)) el.title = 'Time unknown';
   return el;

@@ -2,7 +2,7 @@ defmodule Aiur.Instance do
   @moduledoc """
   Ticket ownership and ignore rules for multi-instance runs.
 
-  A ticket is *foreign* when another live daemon owns it (or shared ownership
+  A ticket is *foreign* when another daemon owns it (or shared ownership
   cannot be read), or its number is listed in
   `instance.ignore.tickets`, it carries a label in `instance.ignore.labels`, or
   it carries a `<prefix>:*` label for a prefix in `instance.ignore.label_prefixes`.
@@ -37,7 +37,7 @@ defmodule Aiur.Instance do
   @doc false
   @spec foreign?(term(), [String.t() | map()] | nil, Ignore.t()) :: boolean()
   def foreign?(ticket, labels, %Ignore{} = rules) do
-    foreign_by_shared_lease?(ticket) or foreign_by_rules?(ticket, labels, rules)
+    foreign_by_owner?(ticket) or foreign_by_rules?(ticket, labels, rules)
   end
 
   defp foreign_by_rules?(ticket, labels, rules) do
@@ -66,8 +66,7 @@ defmodule Aiur.Instance do
   def foreign_pr?(closing) when is_list(closing) do
     case rules_result() do
       {:ok, rules} ->
-        (not empty?(rules) and Enum.any?(closing, &foreign?(&1, nil, rules))) or
-          Enum.any?(closing, &foreign_by_shared_lease?/1)
+        Enum.any?(closing, &foreign?(&1, nil, rules))
 
       {:error, _reason} ->
         closing != []
@@ -326,8 +325,31 @@ defmodule Aiur.Instance do
   defp empty?(%Ignore{tickets: [], labels: [], label_prefixes: []}), do: true
   defp empty?(_rules), do: false
 
-  defp foreign_by_shared_lease?(ticket) do
-    foreign_by_shared_lease?(ticket, &LeaseStore.holder/1)
+  @doc false
+  @spec durable_ownership?() :: boolean()
+  def durable_ownership?, do: ownership_mode() == :github
+
+  defp ownership_mode do
+    case Aiur.Config.settings() do
+      {:ok, %{instance: %{ownership: "github"}}} -> :github
+      {:ok, _settings} -> :off
+      {:error, _reason} -> :unavailable
+    end
+  end
+
+  defp foreign_by_owner?(ticket) do
+    case ownership_mode() do
+      :github ->
+        # The application registers the view reader above the config layer.
+        lookup = Application.get_env(:aiur, :instance_foreign_owner_fun, fn _ticket -> true end)
+        lookup.(ticket)
+
+      :off ->
+        foreign_by_shared_lease?(ticket, &LeaseStore.holder/1)
+
+      :unavailable ->
+        true
+    end
   end
 
   @doc false

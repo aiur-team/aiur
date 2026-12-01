@@ -210,7 +210,7 @@ defmodule Aiur.GitHub.IssueState.ClosedTransitionsTest do
       refute_received {:request, %{method: :post}}
     end
 
-    test "merged closing PR terminal write clears merge-owned labels from a closed ticket" do
+    test "merged closing PR terminal write attributes label writes while clearing merge-owned labels from a closed ticket" do
       test_pid = self()
       labels = :ets.new(:closed_issue_labels, [:set, :public])
       :ets.insert(labels, {:names, ["sym:merge-queued", "sym:body-fix", "sym:human-review"]})
@@ -249,11 +249,13 @@ defmodule Aiur.GitHub.IssueState.ClosedTransitionsTest do
       assert :ok =
                IssueState.update_issue_state("42", "done",
                  request_fun: request_fun,
+                 write_caller: :merge_reconciliation,
                  clear_terminal_state_labels: ["sym:merge-queued", "sym:body-fix"]
                )
 
       assert_received {:request, %{method: :get}}
-      assert_received {:request, %{method: :post, body: %{"labels" => ["sym:done"]}}}
+      assert_received {:request, %{method: :post, caller: :merge_reconciliation, body: %{"labels" => ["sym:done"]}}}
+      assert_received {:request, %{method: :delete, caller: :merge_reconciliation}}
       assert :ets.lookup_element(labels, :names, 2) == ["sym:done"]
     end
 

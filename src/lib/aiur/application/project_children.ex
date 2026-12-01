@@ -9,7 +9,7 @@ defmodule Aiur.Application.ProjectChildren do
 
   @doc "Modules a projects-mode machine list drops: they poll or dispatch for one repository."
   @spec pollers() :: [module()]
-  def pollers, do: [Aiur.GitHub.Listeners, Aiur.OverlapReviewer, Aiur.Orchestrator, Aiur.AgentTriggers | List.wrap(Aiur.BuildQueue.child(true))]
+  def pollers, do: [Aiur.WorkflowEngine, Aiur.GitHub.Listeners, Aiur.OverlapReviewer, Aiur.Orchestrator, Aiur.AgentTriggers | List.wrap(Aiur.BuildQueue.child(true))]
 
   @doc false
   @spec agent_triggers_child() :: {module(), keyword()} | nil
@@ -33,6 +33,7 @@ defmodule Aiur.Application.ProjectChildren do
       Aiur.RepoBase,
       Aiur.Conversation.HeadTable,
       Aiur.Events.project_children(),
+      Aiur.WorkflowEngine,
       Aiur.GitHub.OpenIssueSnapshot,
       Aiur.BuildOrder.Features,
       Aiur.Orchestrator.OptimisticLedger,

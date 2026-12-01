@@ -198,7 +198,7 @@ defmodule Aiur.BuildOrder.Features.LabelProjectionTest do
       Aiur.Experiments.AnalystTrigger
     ]
 
-    assert Enum.take(mods, -11) == [
+    assert Enum.take(Enum.drop_while(mods, &(&1 != Aiur.BuildOrder.Estimates)), 11) == [
              Aiur.BuildOrder.Estimates,
              Aiur.BuildOrder.History.LabelBackfill,
              Aiur.Executor.Session,
