@@ -147,9 +147,6 @@ defmodule Aiur.Orchestrator.RetryEngine do
   @spec handle_retry_poll_failure(State.t(), String.t(), integer(), map(), term()) :: State.t()
   defdelegate handle_retry_poll_failure(state, issue_id, attempt, metadata, reason), to: PollFailure
 
-  @doc false
-  defdelegate maybe_alert_github_outage(identifier, outage_since_ms, now_ms, alerted?), to: PollFailure
-
   @spec handle_retry_issue(State.t(), String.t(), integer(), map(), keyword()) :: {:noreply, State.t()}
   defdelegate handle_retry_issue(state, issue_id, attempt, metadata, opts \\ []), to: Lookup
 

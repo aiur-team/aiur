@@ -4,18 +4,16 @@ defmodule Aiur.Orchestrator.RetryEngine.PollFailure do
   require Logger
 
   alias Aiur.Config
-  alias Aiur.GitHub.Access
   alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.GitHub.Config, as: GitHubConfig
+  alias Aiur.AgentRunner.GitHubOutage
   alias Aiur.Orchestrator.AutoResume
   alias Aiur.Orchestrator.RetryEngine
   alias Aiur.Orchestrator.RetryEngine.Exhaustion
   alias Aiur.Orchestrator.RetryEngine.Scheduling
   alias Aiur.Orchestrator.State
-  alias Aiur.Signal
 
   @max_retry_poll_failures 3
-  @outage_attention_after_ms 900_000
 
   @doc false
   @spec record_claim_release(State.t(), String.t(), term()) :: State.t()
@@ -65,7 +63,7 @@ defmodule Aiur.Orchestrator.RetryEngine.PollFailure do
   defp handle_generic_retry_poll_failure(%State{} = state, issue_id, attempt, metadata, reason) do
     identifier = metadata[:identifier] || issue_id
 
-    if retryable_github_outage?(reason) do
+    if GitHubOutage.retryable?(reason) do
       handle_retryable_outage(state, issue_id, attempt, metadata, identifier, reason)
     else
       handle_counted_retry_poll_failure(state, issue_id, attempt, metadata, identifier, reason)
@@ -76,7 +74,7 @@ defmodule Aiur.Orchestrator.RetryEngine.PollFailure do
     now_ms = metadata[:now_ms] || System.monotonic_time(:millisecond)
     outage_since_ms = metadata[:outage_since_ms] || now_ms
     outage_alerted? = metadata[:outage_alerted?] == true
-    outage_alerted? = maybe_alert_github_outage(identifier, outage_since_ms, now_ms, outage_alerted?)
+    outage_alerted? = GitHubOutage.maybe_alert(identifier, outage_since_ms, now_ms, outage_alerted?)
 
     Scheduling.schedule_issue_retry(
       state,
@@ -94,24 +92,6 @@ defmodule Aiur.Orchestrator.RetryEngine.PollFailure do
   end
 
   @doc false
-  @spec maybe_alert_github_outage(String.t(), integer(), integer(), boolean()) :: boolean()
-  def maybe_alert_github_outage(identifier, outage_since_ms, now_ms, alerted?) do
-    if not alerted? and now_ms - outage_since_ms >= @outage_attention_after_ms do
-      message = "GitHub has been unavailable for at least 15 minutes for ticket=#{identifier}; its claim is retained and retries continue."
-
-      Signal.agent_alert("ticket.#{identifier}.agent.github_outage", message,
-        issue: identifier,
-        reason: message,
-        needs_attention: true,
-        severity: "warning"
-      )
-
-      true
-    else
-      alerted?
-    end
-  end
-
   defp handle_counted_retry_poll_failure(state, issue_id, attempt, metadata, identifier, reason) do
     retry_poll_failures = Scheduling.normalize_retry_poll_failures(metadata[:retry_poll_failures]) + 1
 
@@ -145,13 +125,6 @@ defmodule Aiur.Orchestrator.RetryEngine.PollFailure do
       )
     end
   end
-
-  defp retryable_github_outage?(reason) do
-    is_nil(local_budget_hold_reason(reason)) and Access.retryable_github_error?(reason) and not rate_limited?(reason)
-  end
-
-  defp rate_limited?({:github, :rate_limited, _details}), do: true
-  defp rate_limited?(_reason), do: false
 
   defp defer_retry_poll_for_budget_hold(state, issue_id, attempt, metadata, hold, reason) do
     identifier = metadata[:identifier] || issue_id
