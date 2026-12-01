@@ -5,7 +5,7 @@ pageClass: cli-reference
 
 ## Retention
 
-`aiur retention report` reports old closed-ticket workspaces, reclaimable bytes, and totals by rule. Tracker failures fail the report closed. `aiur retention apply` moves clean, unleased workspaces with no unpushed commits into `retention.quarantine_dir`, then permanently removes quarantine entries older than `retention.trash_days`. Scheduled runs require `retention.enabled: true`; `retention.mode: dry_run` is the default.
+`aiur retention report` shows reclaimable bytes by rule for closed workspaces, inactive session logs, and stale warm bases. Tracker failures fail closed. `aiur retention apply` quarantines eligible paths and purges only retention-owned entries older than `retention.trash_days`. Scheduled runs need `retention.enabled: true`; the default mode is `dry_run`.
 
 ## Inspect and operate a running daemon
 
