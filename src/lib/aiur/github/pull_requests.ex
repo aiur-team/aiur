@@ -4,14 +4,15 @@ defmodule Aiur.GitHub.PullRequests do
   """
 
   alias Aiur.Codeowners
-  alias Aiur.GitHub.{Access, ChangedPaths, Comments, ResourceFetch}
+  alias Aiur.GitHub.{Access, Comments}
   alias Aiur.GitHub.PullRequests.{BaseBranch, OpenPullRequests}
   alias Aiur.GitHub.PullRequests.CommitCiStatus
 
   @issue_events_page 100
 
   @doc "Fetches commit messages for a pull request, across all pages, cached by its head SHA."
-  @spec fetch_pull_request_commits(pos_integer(), keyword()) :: {:ok, [String.t()]} | {:error, term()}
+  @spec fetch_pull_request_commits(pos_integer(), keyword()) ::
+          {:ok, [String.t()]} | {:error, term()}
   def fetch_pull_request_commits(number, opts \\ [])
 
   def fetch_pull_request_commits(number, opts) when is_integer(number) and number > 0 do
@@ -29,10 +30,12 @@ defmodule Aiur.GitHub.PullRequests do
 
   def fetch_pull_request_commits(_number, _opts), do: {:error, :invalid_pull_request_number}
 
-  defp fetch_commit_messages(_request_fun, _token, _url, 100, _acc), do: {:error, :pull_request_commit_list_too_large}
+  defp fetch_commit_messages(_request_fun, _token, _url, 100, _acc),
+    do: {:error, :pull_request_commit_list_too_large}
 
   defp fetch_commit_messages(request_fun, token, url, page, acc) do
-    with {:ok, %{status: 200, body: commits} = response} <- request_fun.(%{method: :get, url: url, token: token, caller: "pull_request_commits"}),
+    with {:ok, %{status: 200, body: commits} = response} <-
+           request_fun.(%{method: :get, url: url, token: token, caller: "pull_request_commits"}),
          true <- is_list(commits),
          {:ok, messages} <- commit_messages(commits) do
       case Access.parse_next_page_url(Map.get(response, :headers, [])) do
@@ -48,36 +51,18 @@ defmodule Aiur.GitHub.PullRequests do
 
   defp commit_messages(commits) do
     messages = Enum.map(commits, &get_in(&1, ["commit", "message"]))
-    if Enum.all?(messages, &is_binary/1), do: {:ok, messages}, else: {:error, :invalid_pull_request_commit}
+
+    if Enum.all?(messages, &is_binary/1),
+      do: {:ok, messages},
+      else: {:error, :invalid_pull_request_commit}
   end
 
   defdelegate update_body(number, body, opts \\ []), to: Aiur.GitHub.PullRequests.BodyUpdater
 
   @spec fetch_pull_request_changed_paths(String.t() | integer(), keyword()) ::
           {:ok, [String.t()]} | {:error, term()}
-  def fetch_pull_request_changed_paths(pr_number, opts \\ []) do
-    with {:ok, {owner, repo}} <- Access.parse_repo(),
-         key <- Access.key_for_repo(:pull_request_files, "#{owner}/#{repo}", pr_number),
-         freshness <- Keyword.get(opts, :freshness, :any),
-         {:ok, paths, _meta} <- ResourceFetch.need(key, &fetch_changed_paths(&1, owner, repo, pr_number, opts), freshness: freshness, reason: "merged pull request files") do
-      {:ok, paths}
-    end
-  end
-
-  defp fetch_changed_paths(_fetch_opts, owner, repo, pr_number, opts) do
-    with {:ok, token} <- Access.require_token(opts) do
-      request_fun = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
-      url = "#{Access.base_url()}/repos/#{owner}/#{repo}/pulls/#{pr_number}/files?per_page=100"
-
-      case Comments.fetch_repo_comment_stream(request_fun, token, url, [], caller: "pull_request_changed_paths") do
-        {:ok, files} ->
-          ChangedPaths.decode(files)
-
-        {:error, _reason} = error ->
-          error
-      end
-    end
-  end
+  defdelegate fetch_pull_request_changed_paths(pr_number, opts \\ []),
+    to: Aiur.GitHub.PullRequests.ChangedPaths
 
   @doc """
   The fingerprint of a pull request's own contribution at a given head.
@@ -130,7 +115,9 @@ defmodule Aiur.GitHub.PullRequests do
       query = Comments.comment_query(opts)
       url = "#{Access.base_url()}/repos/#{owner}/#{repo}/pulls/#{pr_number}/comments?#{query}"
 
-      Comments.fetch_repo_comment_stream(request_fun, token, url, [], caller: "pull_request_review_comments")
+      Comments.fetch_repo_comment_stream(request_fun, token, url, [],
+        caller: "pull_request_review_comments"
+      )
     end
   end
 
@@ -159,12 +146,15 @@ defmodule Aiur.GitHub.PullRequests do
       request_fun = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
       url = "#{Access.base_url()}/repos/#{owner}/#{repo}/pulls/#{pr_number}/reviews?per_page=100"
 
-      Access.fetch_json_list_conditional(request_fun, token, url, Keyword.get(opts, :etag), caller: "pull_request_reviews_conditional")
+      Access.fetch_json_list_conditional(request_fun, token, url, Keyword.get(opts, :etag),
+        caller: "pull_request_reviews_conditional"
+      )
     end
   end
 
   @doc "Fetch formal PR reviews for cold agent context with a fresh validator and CODEOWNERS classification."
-  @spec fetch_classified_pr_reviews(String.t() | integer(), keyword()) :: {:ok, [map()]} | {:error, term()}
+  @spec fetch_classified_pr_reviews(String.t() | integer(), keyword()) ::
+          {:ok, [map()]} | {:error, term()}
   def fetch_classified_pr_reviews(pr_number, opts \\ []) do
     with {:ok, {owner, repo}} <- Access.parse_repo(),
          context when is_map(context) <- Codeowners.repo_ownership(opts) do
@@ -174,7 +164,10 @@ defmodule Aiur.GitHub.PullRequests do
         fetch_pull_request_reviews_conditional(pr_number, Keyword.merge(opts, fetch_opts))
       end
 
-      case Access.resource_need(key, fetcher, freshness: Access.resource_decision(), reason: "cold agent review context") do
+      case Access.resource_need(key, fetcher,
+             freshness: Access.resource_decision(),
+             reason: "cold agent review context"
+           ) do
         {:ok, reviews, _meta} when is_list(reviews) ->
           {:ok, Enum.map(reviews, &Codeowners.classify_comment(&1, context, opts))}
 
@@ -193,8 +186,11 @@ defmodule Aiur.GitHub.PullRequests do
   defdelegate fetch_open_pull_requests_for_branch(issue_number, opts \\ []), to: OpenPullRequests
 
   @spec fetch_open_pull_request_for_branch_conditional(String.t() | integer(), keyword()) ::
-          {:ok, map() | nil, String.t() | nil} | {:not_modified, String.t() | nil} | {:error, term()}
-  defdelegate fetch_open_pull_request_for_branch_conditional(issue_number, opts \\ []), to: OpenPullRequests
+          {:ok, map() | nil, String.t() | nil}
+          | {:not_modified, String.t() | nil}
+          | {:error, term()}
+  defdelegate fetch_open_pull_request_for_branch_conditional(issue_number, opts \\ []),
+    to: OpenPullRequests
 
   @spec fetch_open_pull_requests_conditional(keyword()) ::
           {:ok, [map()], String.t() | nil} | {:not_modified, String.t() | nil} | {:error, term()}
@@ -224,7 +220,8 @@ defmodule Aiur.GitHub.PullRequests do
 
   def fetch_commit_ci_status(sha, _opts), do: {:error, {:invalid_commit_sha, sha}}
 
-  @spec fetch_commit_timestamp(String.t(), keyword()) :: {:ok, DateTime.t() | nil} | {:error, term()}
+  @spec fetch_commit_timestamp(String.t(), keyword()) ::
+          {:ok, DateTime.t() | nil} | {:error, term()}
   def fetch_commit_timestamp(sha, opts \\ [])
 
   def fetch_commit_timestamp(sha, opts) when is_binary(sha) and sha != "" do
@@ -243,7 +240,9 @@ defmodule Aiur.GitHub.PullRequests do
   def fetch_commit_timestamp(sha, _opts), do: {:error, {:invalid_commit_sha, sha}}
 
   defp commit_timestamp(commit) do
-    value = get_in(commit, ["commit", "committer", "date"]) || get_in(commit, ["commit", "author", "date"])
+    value =
+      get_in(commit, ["commit", "committer", "date"]) ||
+        get_in(commit, ["commit", "author", "date"])
 
     case value && DateTime.from_iso8601(value) do
       {:ok, datetime, _offset} -> datetime
@@ -297,16 +296,20 @@ defmodule Aiur.GitHub.PullRequests do
   `false`. A full page with no such event answers `true`: the history is too
   long to read cheaply, and a spare wake costs less than a lost one.
   """
-  @spec fetch_pull_request_was_draft(String.t() | integer(), keyword()) :: {:ok, boolean()} | {:error, term()}
+  @spec fetch_pull_request_was_draft(String.t() | integer(), keyword()) ::
+          {:ok, boolean()} | {:error, term()}
   def fetch_pull_request_was_draft(pr_number, opts \\ []) do
     with {:ok, {owner, repo}} <- Access.parse_repo(),
          {:ok, token} <- Access.require_token(opts) do
       request_fun = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
-      url = "#{Access.base_url()}/repos/#{owner}/#{repo}/issues/#{pr_number}/events?per_page=#{@issue_events_page}"
+
+      url =
+        "#{Access.base_url()}/repos/#{owner}/#{repo}/issues/#{pr_number}/events?per_page=#{@issue_events_page}"
 
       case request_fun.(%{method: :get, url: url, token: token}) do
         {:ok, %{status: 200, body: events}} when is_list(events) ->
-          {:ok, Enum.any?(events, &ready_for_review_event?/1) or length(events) >= @issue_events_page}
+          {:ok,
+           Enum.any?(events, &ready_for_review_event?/1) or length(events) >= @issue_events_page}
 
         {:ok, %{status: 200}} ->
           {:error, :issue_events_malformed}
@@ -332,7 +335,9 @@ defmodule Aiur.GitHub.PullRequests do
   unconditional re-read that made row 5 of #2352 pure waste.
   """
   @spec fetch_pull_request_head_ref_conditional(String.t() | integer(), keyword()) ::
-          {:ok, String.t(), String.t() | nil} | {:not_modified, String.t() | nil} | {:error, term()}
+          {:ok, String.t(), String.t() | nil}
+          | {:not_modified, String.t() | nil}
+          | {:error, term()}
   def fetch_pull_request_head_ref_conditional(pr_number, opts \\ []) do
     with {:ok, {owner, repo}} <- Access.parse_repo(),
          {:ok, token} <- Access.require_token(opts) do
@@ -353,7 +358,8 @@ defmodule Aiur.GitHub.PullRequests do
     {:ok, ref, retained_etag(response, etag)}
   end
 
-  defp head_ref_conditional_response({:ok, %{status: 200}}, _etag), do: {:error, :head_ref_missing}
+  defp head_ref_conditional_response({:ok, %{status: 200}}, _etag),
+    do: {:error, :head_ref_missing}
 
   defp head_ref_conditional_response({:ok, %{status: 304} = response}, etag),
     do: {:not_modified, retained_etag(response, etag)}
@@ -365,23 +371,45 @@ defmodule Aiur.GitHub.PullRequests do
     do: {:error, Access.classify_error({:error, reason})}
 
   @doc "The merged pull request whose head is `branch` in the configured repository, or `nil`."
-  @spec fetch_merged_pull_request_for_branch(String.t(), keyword()) :: {:ok, map() | nil} | {:error, term()}
+  @spec fetch_merged_pull_request_for_branch(String.t(), keyword()) ::
+          {:ok, map() | nil} | {:error, term()}
   def fetch_merged_pull_request_for_branch(branch, opts \\ []) when is_binary(branch) do
     with {:ok, {owner, repo}} <- Access.parse_repo(),
          {:ok, token} <- Access.require_token(opts) do
       request_fun = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
-      query = URI.encode_query(%{"state" => "closed", "head" => "#{owner}:#{branch}", "per_page" => "10"})
 
-      case request_fun.(%{method: :get, url: "#{Access.base_url()}/repos/#{owner}/#{repo}/pulls?#{query}", token: token}) do
-        {:ok, %{status: 200, body: pulls}} when is_list(pulls) -> {:ok, Enum.find(pulls, &(opts[:include_closed_unmerged] == true or is_binary(&1["merged_at"])))}
-        {:ok, %{status: _status} = response} -> {:error, Access.github_status_error(response)}
-        {:error, reason} -> {:error, Access.classify_error({:error, reason})}
+      query =
+        URI.encode_query(%{
+          "state" => "closed",
+          "head" => "#{owner}:#{branch}",
+          "per_page" => "10"
+        })
+
+      case request_fun.(%{
+             method: :get,
+             url: "#{Access.base_url()}/repos/#{owner}/#{repo}/pulls?#{query}",
+             token: token
+           }) do
+        {:ok, %{status: 200, body: pulls}} when is_list(pulls) ->
+          {:ok,
+           Enum.find(
+             pulls,
+             &(opts[:include_closed_unmerged] == true or is_binary(&1["merged_at"]))
+           )}
+
+        {:ok, %{status: _status} = response} ->
+          {:error, Access.github_status_error(response)}
+
+        {:error, reason} ->
+          {:error, Access.classify_error({:error, reason})}
       end
     end
   end
 
-  @spec search_merged_pull_requests_for_ticket(pos_integer(), keyword()) :: {:ok, [map()]} | {:error, term()}
-  defdelegate search_merged_pull_requests_for_ticket(number, opts \\ []), to: Aiur.GitHub.MergedPullRequestSearch
+  @spec search_merged_pull_requests_for_ticket(pos_integer(), keyword()) ::
+          {:ok, [map()]} | {:error, term()}
+  defdelegate search_merged_pull_requests_for_ticket(number, opts \\ []),
+    to: Aiur.GitHub.MergedPullRequestSearch
 
   @doc """
   Fetches the OPEN pull request numbered `pr_number` (`GET /pulls/{pr_number}`),
@@ -438,7 +466,9 @@ defmodule Aiur.GitHub.PullRequests do
   signal `fetch_open_pull_request/2` already uses for the non-PR fallthrough.
   """
   @spec fetch_open_pull_request_conditional(String.t() | integer(), keyword()) ::
-          {:ok, map() | nil, String.t() | nil} | {:not_modified, String.t() | nil} | {:error, term()}
+          {:ok, map() | nil, String.t() | nil}
+          | {:not_modified, String.t() | nil}
+          | {:error, term()}
   def fetch_open_pull_request_conditional(pr_number, opts \\ []) do
     with {:ok, {owner, repo}} <- Access.parse_repo(),
          {:ok, token} <- Access.require_token(opts) do
@@ -451,7 +481,10 @@ defmodule Aiur.GitHub.PullRequests do
     end
   end
 
-  defp open_pull_request_conditional_response({:ok, %{status: 200, body: %{} = pr} = response}, etag) do
+  defp open_pull_request_conditional_response(
+         {:ok, %{status: 200, body: %{} = pr} = response},
+         etag
+       ) do
     {:ok, open_pull_request_or_nil(pr), retained_etag(response, etag)}
   end
 
@@ -475,7 +508,8 @@ defmodule Aiur.GitHub.PullRequests do
     Access.put_caller(request, opts)
   end
 
-  defp retained_etag(response, etag), do: Access.header(Map.get(response, :headers, []), "etag") || etag
+  defp retained_etag(response, etag),
+    do: Access.header(Map.get(response, :headers, []), "etag") || etag
 
   @spec ensure_base_branch(map(), String.t(), keyword()) ::
           {:ok, :unchanged | {:repaired, String.t()}} | {:error, term()}
@@ -491,9 +525,12 @@ defmodule Aiur.GitHub.PullRequests do
     end
   end
 
-  @spec fetch_labeled_open_pull_requests(function(), String.t(), String.t() | nil, String.t(), [map()]) ::
+  @spec fetch_labeled_open_pull_requests(function(), String.t(), String.t() | nil, String.t(), [
+          map()
+        ]) ::
           {:ok, [map()]} | {:error, term()}
-  defdelegate fetch_labeled_open_pull_requests(request_fun, token, url, label, acc), to: OpenPullRequests
+  defdelegate fetch_labeled_open_pull_requests(request_fun, token, url, label, acc),
+    to: OpenPullRequests
 
   @spec pull_request_has_label?(map(), String.t()) :: boolean()
   defdelegate pull_request_has_label?(pull_request, label), to: OpenPullRequests
