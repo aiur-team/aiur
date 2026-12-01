@@ -99,8 +99,8 @@ defmodule Aiur.TicketDetailMedia do
   defp github_merge_file(identifier, number, sha, repository, path, secret)
        when is_binary(repository) and is_binary(path) do
     with [owner, repo] <- String.split(repository, "/"),
-         true <- Regex.match?(~r/\\A[A-Za-z0-9_.-]+\\z/, owner),
-         true <- Regex.match?(~r/\\A[A-Za-z0-9_.-]+\\z/, repo),
+         true <- Regex.match?(~r/\A[A-Za-z0-9_.-]+\z/, owner),
+         true <- Regex.match?(~r/\A[A-Za-z0-9_.-]+\z/, repo),
          true <- safe_relative_path?(path),
          {:ok, mime} <- mime_for(path) do
       raw = "https://raw.githubusercontent.com/#{owner}/#{repo}/#{sha}/#{URI.encode(path, &URI.char_unreserved?/1)}"
@@ -239,7 +239,7 @@ defmodule Aiur.TicketDetailMedia do
 
   defp resolve_claim(_identifier, %{"kind" => "merge_path", "path" => path, "sha" => sha, "mime" => mime}, _opts)
        when is_binary(path) and is_binary(sha) and is_binary(mime) do
-    with true <- String.match?(sha, ~r/\\A[0-9a-fA-F]{40}\\z/),
+    with true <- String.match?(sha, ~r/\A[0-9a-fA-F]{40}\z/),
          {:ok, canonical} <- contained_in_repo(path),
          true <- File.regular?(canonical) do
       {:ok, %{locator: %{kind: :path, value: canonical}, mime_type: mime}}
