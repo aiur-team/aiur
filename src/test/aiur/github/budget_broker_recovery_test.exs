@@ -47,7 +47,7 @@ defmodule Aiur.GitHub.BudgetBrokerRecoveryTest do
       conn |> Plug.Conn.put_status(201) |> Req.Test.json(%{"number" => 42, "html_url" => "https://github.com/owner/repo/issues/42"})
     end)
 
-    assert {:ok, %{"number" => 42}} = Tracker.create_issue(%{title: "Recovered write", body: "", labels: []}, token: "test-token")
+    assert {:ok, %{"number" => 42}} = Tracker.create_issue(%{title: "Recovered write", body: "", labels: []}, token: "test-token", reason: "Retry the tracker write after ledger recovery.")
     assert {:ok, json, 0} = command(server, db, ["snapshot"])
     assert %{"admissions" => [_, _], "inflight" => %{}} = Jason.decode!(json)
   end

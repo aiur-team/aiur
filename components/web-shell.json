@@ -25,6 +25,7 @@
     "src/lib/aiur_web/controllers/executor_hook_delivery_controller.ex",
     "src/lib/aiur_web/controllers/listen_mode_controller.ex",
     "src/lib/aiur_web/controllers/observability*.ex",
+    "src/lib/aiur_web/controllers/ticket_intake_controller.ex",
     "src/lib/aiur_web/controllers/workflow_engine_controller.ex",
     "src/lib/aiur_web/endpoint.ex",
     "src/lib/aiur_web/endpoint_config.ex",

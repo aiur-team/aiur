@@ -13,9 +13,9 @@ defmodule Aiur.AgentTools.Dispatch do
   alias Aiur.AgentTools.Response
   alias Aiur.AgentTools.ReviewThreads
   alias Aiur.AgentTools.Subscriptions
-  alias Aiur.AgentTools.TicketState
+  alias Aiur.AgentTools.{TicketFollowUp, TicketState}
 
-  @handlers [LinearGraphQL, ReviewThreads, EmitAlert, EmitEvent, Subscriptions, Blockers, TicketState, NoChange, Lane, Feature, ReadMessages, HistoryExport]
+  @handlers [LinearGraphQL, ReviewThreads, EmitAlert, EmitEvent, Subscriptions, Blockers, TicketState, NoChange, Lane, Feature, ReadMessages, HistoryExport, TicketFollowUp]
 
   @spec execute(String.t() | nil, term(), keyword()) :: map()
   def execute(tool, arguments, opts \\ []) do
