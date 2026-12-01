@@ -1,0 +1,49 @@
+defmodule Mix.Tasks.Compile.NativePolicies do
+  use Mix.Task.Compiler
+
+  @moduledoc "Builds the native policies bundled in the OTP release."
+
+  @policies [
+    {"lib/aiur/commands/delivery_policy.rs", "command-delivery-policy"},
+    {"native/executor_health.rs", "executor-health"}
+  ]
+
+  @impl Mix.Task.Compiler
+  def run(_args) do
+    results = Enum.map(@policies, &compile_policy/1)
+    if :ok in results, do: {:ok, []}, else: {:noop, []}
+  end
+
+  defp compile_policy({relative_source, executable}) do
+    target = Path.join([Mix.Project.app_path(), "priv", executable])
+    source = Path.expand(relative_source, Path.dirname(Mix.Project.project_file()))
+    digest = Base.encode16(:crypto.hash(:sha256, File.read!(source)))
+
+    if File.regular?(target) and File.read(target <> ".sha256") == {:ok, digest} do
+      :noop
+    else
+      compile(target, source, digest)
+    end
+  end
+
+  defp compile(target, source, digest) do
+    File.mkdir_p!(Path.dirname(target))
+    temporary = target <> ".#{System.pid()}.tmp"
+    rustc = System.find_executable("rustc") || Mix.raise("Native policies require rustc on PATH; see src/README.md")
+
+    try do
+      case System.cmd(rustc, ["--edition=2021", "-O", "-C", "strip=symbols", source, "-o", temporary], stderr_to_stdout: true) do
+        {_, 0} ->
+          File.chmod!(temporary, 0o755)
+          File.rename!(temporary, target)
+          File.write!(target <> ".sha256", digest)
+          :ok
+
+        {output, _status} ->
+          Mix.raise("Native policy compilation failed for #{Path.basename(source)}:\n#{output}")
+      end
+    after
+      _ = File.rm(temporary)
+    end
+  end
+end

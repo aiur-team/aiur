@@ -341,6 +341,7 @@ An exported value wins, followed by the global file and then the repository file
 
 | Key | Type | Default | Controls | <!-- generated-reference:config-configuration-17 -->
 | --- | --- | --- | --- |
+| `decisions.artifact_roots` | array | `[]` | Additional absolute directories for local Command artifacts and media. Use trusted directories below the filesystem root and keep their parent paths under operator control. |
 | `decisions.embed_hosts` | array | `[]` | Hosts allowed to serve `embed` Command media (playable builds, interactive previews). A host matches exactly; list each subdomain you want to allow. Empty turns embeds off. |
 | `decisions.escalation.enabled` | boolean | true | Enables escalation of Executor Commands to the operator. |
 | `decisions.escalation.executor_ack_ms` | integer | 300000 | Acknowledgement deadline in milliseconds; minimum 10000. |
@@ -352,6 +353,10 @@ An exported value wins, followed by the global file and then the repository file
 | `decisions.require_suggested_responses` | boolean | false | Require 2–3 options and the recommendation first for `decision.requested` Commands. Default accepts requests with an informational warning; enable only after reviewing warning counts. Native and attention Commands are exempt. |
 | `decisions.supervisor_allow_non_reversible` | boolean | false | Allows supervisor policy to cover partially reversible or irreversible decisions. |
 | `decisions.supervisor_allowed_kinds` | array | `[]` | Decision kinds an authenticated supervising Executor may answer. Empty means none. |
+
+Keep extra roots used by retained Commands configured. Journal replay checks
+the current roots and can put the store in read-only mode if a root is removed
+or retargeted. Restore the original root and restart to recover.
 
 Native capture appends `--config features.default_mode_request_user_input=true` as a TOML boolean. Custom `codex.command` wrappers must forward trailing arguments. If startup rejects the key, disable this gate; there is no automatic retry.
 

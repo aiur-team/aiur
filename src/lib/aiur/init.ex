@@ -30,7 +30,17 @@ defmodule Aiur.Init do
   def run(opts) do
     Aiur.Init.Dotenv.load()
     Runtime.ensure_http_client()
-    run(opts, Runtime.runtime_io(), runtime_deps())
+
+    with :ok <- run(opts, Runtime.runtime_io(), runtime_deps()) do
+      case Aiur.Init.ExecutorReminder.install(File.cwd!()) do
+        :ok ->
+          :ok
+
+        {:error, reason} ->
+          IO.puts(:stderr, "aiur: could not install Executor skill reminder: #{inspect(reason)}")
+          :ok
+      end
+    end
   end
 
   @spec run(%{force: boolean()}, io(), deps()) :: :ok | {:error, String.t()}

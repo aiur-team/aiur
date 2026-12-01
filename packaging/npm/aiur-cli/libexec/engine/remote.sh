@@ -424,7 +424,12 @@ run_remote_rpc_with_timeout() {
         reason="$(remote_json_field "$response_file" "error.reason" 2>/dev/null || true)"
         detail="$(remote_json_field "$response_file" "error.detail" 2>/dev/null || true)"
         rpc_status=64
-        if [ -n "$request_id" ] && [ "$code" = "parse_error" ]; then
+        if [ -n "${AIUR_EXECUTOR_REPORT_FALLBACK:-}" ] && { [ "$reason" = "option_not_allowed" ] || [ "$reason" = "unknown_on_build" ]; }; then
+          local fallback="$AIUR_EXECUTOR_REPORT_FALLBACK"
+          remote_rpc_finish 0 "$request_file" "$response_file"
+          AIUR_EXECUTOR_REPORT_FALLBACK="" run_remote_rpc_with_timeout "$fallback"
+          return $?
+        elif [ -n "$request_id" ] && [ "$code" = "parse_error" ]; then
           aiur_remote_v1_retry "$name" "$expression"; rpc_status=$?
         elif [ "$reason" = "unknown_on_build" ] || [ "$reason" = "option_not_allowed" ]; then
           control_rpc_say "aiur: $(control_command_label) is unsupported on $name ($(remote_build_label "$response_file"))"
