@@ -285,17 +285,17 @@ Retention is disabled unless `enabled` is true; scheduled runs default to dry-ru
 
 | Key | Type | Default | Controls | <!-- generated-reference:config-configuration-26 -->
 | --- | --- | --- | --- |
-| `retention.enabled` | boolean | false | Enables scheduled retention maintenance. |
-| `retention.mode` | string | dry_run | `dry_run` reports candidates; `apply` moves eligible data to quarantine. |
-| `retention.interval_hours` | integer | 24 | Hours between maintenance passes; `0` disables the schedule. |
 | `retention.closed_workspace_days` | integer | 30 | Minimum age after ticket closure before a workspace is eligible. |
-| `retention.trash_days` | integer | 14 | Quarantine hold before permanent removal. |
-| `retention.log_days` | integer | 90 | Maximum age of inactive session directories under `~/.aiur/logs`; `0` disables log cleanup. |
-| `retention.prewarm_days` | integer | 14 | Maximum age of the warm-base checkout when `prewarm.enabled` is false; `0` disables cleanup. |
-| `retention.newest_workspaces_per_repo` | integer | 5 | Newest workspaces per repository that are always protected. |
-| `retention.low_disk_percent` | integer | 0 | Also run maintenance at or above this disk-use percentage; `0` disables the trigger. |
-| `retention.quarantine_dir` | string path | ~/.aiur/trash | Quarantine directory for recoverable removals. |
+| `retention.enabled` | boolean | false | Enables scheduled retention maintenance. |
 | `retention.hook` | string | nil | Optional project executable called with `report` or `apply` and a JSON policy document. |
+| `retention.interval_hours` | integer | 24 | Hours between maintenance passes; `0` disables the schedule. |
+| `retention.log_days` | integer | 90 | Maximum age of inactive session directories under `~/.aiur/logs`; `0` disables log cleanup. |
+| `retention.low_disk_percent` | integer | 0 | Also run maintenance at or above this disk-use percentage; `0` disables the trigger. |
+| `retention.mode` | string | dry_run | `dry_run` reports candidates; `apply` moves eligible data to quarantine. |
+| `retention.newest_workspaces_per_repo` | integer | 5 | Newest workspaces per repository that are always protected. |
+| `retention.prewarm_days` | integer | 14 | Maximum age of the warm-base checkout when `prewarm.enabled` is false; `0` disables cleanup. |
+| `retention.quarantine_dir` | string path | ~/.aiur/trash | Quarantine directory for recoverable removals. |
+| `retention.trash_days` | integer | 14 | Quarantine hold before permanent removal. |
 
 An executable project hook receives policy JSON on standard input with the `report` or `apply` action and must return a JSON object on standard output. It runs with a minimal environment without inherited credentials. Quarantine expiry only removes retention-owned entries.
 
