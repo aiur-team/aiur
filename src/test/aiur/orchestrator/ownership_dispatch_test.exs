@@ -330,7 +330,6 @@ defmodule Aiur.Orchestrator.OwnershipDispatchTest do
              "pause_resume/completed_replacement.ex",
              "pause_resume/queued_dispatch.ex",
              "pause_resume/resume.ex",
-             "pause_resume/tracker_control.ex",
              "pr_anchored.ex",
              "rate_limit_fallback/redispatch.ex",
              "redispatch.ex",

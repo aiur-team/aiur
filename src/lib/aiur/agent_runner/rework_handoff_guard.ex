@@ -21,8 +21,8 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
       {:refused, reason, message} ->
         {:error, {reason, message}}
 
-      {:allow, findings} ->
-        target = ApprovedHandoff.target_state(issue, state, opts)
+      {:allow, findings, inherited?} ->
+        target = if inherited?, do: state, else: ApprovedHandoff.target_state(issue, state, opts)
 
         case writer.(issue_id, target) do
           :ok -> {:ok, report_checklist(issue, findings, opts, handoff_result(%{state: target, issue: issue_id}, state, target))}
@@ -39,17 +39,24 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
     do: Map.merge(result, %{requested_state: requested, reason: :approval_carries_to_pr_head})
 
   defp blockers(issue, state, workspace, opts) do
-    with :allow <- rework_blockers(issue, state, opts),
+    rework = rework_blockers(issue, state, opts)
+
+    with true <- rework in [:allow, :inherited],
          :allow <- evidence_blockers(issue, state, workspace, opts),
-         :allow <- conflict_blockers(issue, state, opts) do
-      findings_blockers(issue, state, workspace, opts)
+         :allow <- conflict_blockers(issue, state, opts),
+         {:allow, findings} <- findings_blockers(issue, state, workspace, opts) do
+      {:allow, findings, rework == :inherited}
+    else
+      false -> rework
+      refusal -> refusal
     end
   end
 
   # ci-wait too: the CI lifecycle handles a head's red checks once, so a
   # ci-wait handoff at the head it sent to rework would never be woken again.
   defp rework_blockers(%Issue{state: state} = issue, target, opts) when state in ["rework", "agent:rework"] and target in ["ci-wait", "human-review"] do
-    ReworkGate.agent_handoff_blockers(issue.identifier, Keyword.get(opts, :rework_head_sha), opts)
+    verification = Keyword.put(opts, :verify_inherited_failure, target == "human-review")
+    ReworkGate.agent_handoff_blockers(issue.identifier, Keyword.get(opts, :rework_head_sha), verification)
   end
 
   defp rework_blockers(_issue, _state, _opts), do: :allow
@@ -63,6 +70,12 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   @doc false
   @spec evidence_blockers(Issue.t(), String.t(), Path.t() | nil, keyword()) :: :allow | {:refused, atom(), String.t()}
   def evidence_blockers(issue, state, workspace, opts) when state in ["ci-wait", "human-review"] do
+    with :allow <- ReworkGate.flake_repair_handoff(issue, state, opts), do: pr_body_blockers(issue, state, workspace, opts)
+  end
+
+  def evidence_blockers(_issue, _state, _workspace, _opts), do: :allow
+
+  defp pr_body_blockers(issue, state, workspace, opts) do
     with {:ok, pr} <- ReworkGate.open_pr(issue.identifier, opts),
          head when is_binary(head) <- ReworkGate.head_sha(pr),
          body when is_binary(body) <- pr["body"],
@@ -75,8 +88,6 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
       _ -> :allow
     end
   end
-
-  def evidence_blockers(_issue, _state, _workspace, _opts), do: :allow
 
   defp evidence_refusal(issue, state, pr, head, {:stale_tested_head, tested_head}) do
     "Cannot hand ticket #{issue.identifier} to #{state}: PR ##{pr["number"]} body Tested head #{tested_head} does not match PR head #{head}. " <>

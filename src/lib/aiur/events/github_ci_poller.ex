@@ -10,7 +10,7 @@ defmodule Aiur.Events.GithubCIPoller do
 
   require Logger
 
-  alias Aiur.Events.GithubCIPoller.{ApprovalCarry, BaseRepair, Evaluation, Recovery, UnavailableCI}
+  alias Aiur.Events.GithubCIPoller.{ApprovalCarry, BaseRepair, Evaluation, Recovery, RetryEvidence, RetryEvidenceOutbox, UnavailableCI}
   alias Aiur.GitHub.{Access, CiReadiness, Client}
   alias Aiur.Stacking.StackBaseEvidence
 
@@ -19,6 +19,12 @@ defmodule Aiur.Events.GithubCIPoller do
 
   @default_max_concurrency 4
   @default_target_timeout 60_000
+
+  @spec observe_retry_pass(map(), keyword()) :: :ok
+  defdelegate observe_retry_pass(result, opts), to: RetryEvidence, as: :observe
+
+  @spec schedule_retry_evidence(keyword(), function()) :: :ok
+  def schedule_retry_evidence(opts, recorder), do: RetryEvidenceOutbox.schedule(Keyword.put(opts, :record_suspected, recorder))
 
   @spec recover_failure(map(), map(), keyword()) :: map()
   defdelegate recover_failure(issue, result, opts), to: Recovery, as: :recover

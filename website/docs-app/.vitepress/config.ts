@@ -187,6 +187,7 @@ export default withMermaid(defineConfig({
           items: [
             { text: 'Configuration', link: '/reference/configuration', collapsed: true, items: [
               { text: 'Daemon', link: '/reference/configuration-daemon' },
+              { text: 'Workflow optimizer', link: '/reference/configuration-optimizer' },
               { text: 'Tracker and polling', link: '/reference/configuration-tracker' },
               { text: 'Integrations', link: '/reference/configuration-integrations' }
             ] },

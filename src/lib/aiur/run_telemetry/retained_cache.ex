@@ -90,7 +90,6 @@ defmodule Aiur.RunTelemetry.RetainedCache do
   @doc false
   @spec warm_identity() :: term()
   def warm_identity do
-    ensure_table(@identity_table)
     current = Aiur.RunTelemetry.boot_id()
     cached_identity(current)
   rescue

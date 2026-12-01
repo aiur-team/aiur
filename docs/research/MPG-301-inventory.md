@@ -164,5 +164,6 @@ classification is by module role, not a line-by-line audit; the follow-up ticket
 | 148 | `Aiur.ControlCLI.PendingCommands` | per-project | Holds ticket-keyed, tracker or workspace state of one repository. | follow-up |
 | 149 | `Aiur.Capacity.LedgerStore` | machine | Holds capacity reservations against machine-wide accounts, shared by every project's dispatcher (#7890). | — |
 | 150 | `Aiur.Ownership.View` | machine | Stores repository-keyed ownership snapshots in one daemon-local ETS table shared by project observers. | MPG-108 |
-| 151 | `Aiur.Gateway.PlacementCache` | machine | Shares gateway settings and placement verdicts across the daemon's projects. | #8311 |
 | 151 | `Aiur.WorkflowEngine` | per-project | Owns workflow definitions, ticket instances, and stage reconciliation for one repository. | #8298 |
+| 152 | `Aiur.Workspace.Trash.Sweeper` | per-project | Reads one repository’s workspace policy and sweeps its local and SSH trash. | #7481 |
+| 153 | `Aiur.Gateway.PlacementCache` | machine | Shares gateway settings and placement verdicts across the daemon's projects. | #8311 |

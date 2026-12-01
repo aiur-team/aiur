@@ -25,9 +25,10 @@ defmodule Aiur.BuildQueue.BootTest do
     assert Enum.find_index(modules, &(&1 == Aiur.Orchestrator)) < Enum.find_index(modules, &(&1 == Server))
   end
 
-  test "unsupported tracker is absent from boot children" do
+  # Building the child list must not read the tracker; the server reports an unsupported tracker itself (#8264).
+  test "enabled queue boots as a child even for an unsupported tracker" do
     configure(true, "linear")
-    refute Server in children(true)
+    assert Server in children(true)
     assert BuildQueue.status() == :unsupported_tracker
   end
 

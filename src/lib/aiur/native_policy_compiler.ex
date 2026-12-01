@@ -6,7 +6,8 @@ defmodule Mix.Tasks.Compile.NativePolicies do
   @policies [
     {"lib/aiur/commands/delivery_policy.rs", "command-delivery-policy"},
     {"lib/aiur/gateway/placement_policy.rs", "gateway-placement-policy"},
-    {"native/executor_health.rs", "executor-health"}
+    {"native/executor_health.rs", "executor-health"},
+    {"native/flake_policy.rs", "flake-policy"}
   ]
 
   @impl Mix.Task.Compiler
@@ -30,7 +31,7 @@ defmodule Mix.Tasks.Compile.NativePolicies do
   defp compile(target, source, digest) do
     File.mkdir_p!(Path.dirname(target))
     temporary = target <> ".#{System.pid()}.tmp"
-    rustc = System.find_executable("rustc") || Mix.raise("Native policies require rustc on PATH; see src/README.md")
+    rustc = System.get_env("RUSTC") || System.find_executable("rustc") || Mix.raise("Native policies require rustc on PATH; see src/README.md")
 
     try do
       case System.cmd(rustc, ["--edition=2021", "-O", "-C", "strip=symbols", source, "-o", temporary], stderr_to_stdout: true) do

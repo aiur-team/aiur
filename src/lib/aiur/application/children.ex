@@ -4,7 +4,7 @@ defmodule Aiur.Application.Children do
   """
 
   alias Aiur.Application.ExportChildren
-  alias Aiur.Application.ProjectChildren
+  alias Aiur.Application.{ProjectChildren, WorkflowRequest}
   alias Aiur.BuildOrder.Component, as: BuildOrders
   alias Aiur.Config, as: AiurConfig
   alias Aiur.Executor.Roster
@@ -346,7 +346,7 @@ defmodule Aiur.Application.Children do
         coordination_children(instance_role, github_tracker?, main_watch_enabled?) ++
         [Aiur.Netlify.Usage, Aiur.Usage.GasLedger] ++
         Aiur.VoiceConversation.child_specs() ++
-        [toolchain_child()] ++
+        [toolchain_child(), Aiur.Workspace.Trash.Sweeper] ++
         dashboard_final_children(dashboard?, opts) ++
         ExportChildren.child_specs(Keyword.get_lazy(opts, :export_enabled?, &AiurConfig.events_export_enabled?/0)) ++
         BuildOrders.child_specs(:label_backfill, opts) ++
@@ -365,7 +365,7 @@ defmodule Aiur.Application.Children do
         ) ++
         [Aiur.Orchestrator.UnresponsiveWatchdog] ++
         List.wrap(if(recording?, do: Aiur.Executor.WakeHealth)) ++
-        List.wrap(ProjectChildren.agent_triggers_child()) ++ [Aiur.WorkflowEngine, Aiur.Gateway.PlacementCache]
+        List.wrap(ProjectChildren.agent_triggers_child()) ++ [{Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2}, Aiur.Gateway.PlacementCache]
     )
     |> with_projects(projects, recording?)
   end

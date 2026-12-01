@@ -46,6 +46,10 @@ Deploy a build that recognizes a new config key before adding that key to `.aiur
 
 [Read this section](./configuration-daemon#agent_triggers).
 
+## optimizer
+
+[Read this section](./configuration-optimizer).
+
 ## executor
 
 [Read this section](./configuration-daemon#executor).

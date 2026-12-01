@@ -51,6 +51,33 @@ Edits to the YAML apply to new instances. Repeating a start for the same
 type on an open ticket returns its existing instance. The caller manages
 tracker labels and ticket closure.
 
+## Expedite small changes
+
+Add `fast-lane` and a single `complexity:1` label to request the built-in
+`expedite` workflow. The scheduler admits eligible tickets as capacity
+permits. Stacked work, tickets flagged as risky, and work that requires
+full CI by configured labels use regular dispatch.
+
+The candidate validation task checks eligibility. After admission, the worker records the workflow
+instance before beginning work. Immediate starts that bypass candidate
+validation can reuse an existing runner's classification.
+
+At PR handoff, Aiur checks the published diff against the PR's base and
+head. Expedite allows up to five changed paths and 150 added plus deleted
+lines. Both sides of a rename count. Binary files, dotfiles, release,
+security, auth and migration paths, and common dependency or build
+manifests use the normal workflow. PR and ticket risk labels apply.
+
+When the diff or its evidence fails the check, Aiur records the reason on
+the instance under `fast_lane` and uses normal routing for future dispatches.
+Use `aiur workflows show <ticket>` to view the result. Required tests, build,
+product verification, and the effective review policy apply throughout.
+
+`build_queue.fast_lane_slot_share` defaults to 0.5. It limits expedite work
+against the effective worker limit. Ordinary work can use every open slot.
+An existing paused expedite worker keeps its lane admission so it can resume
+within the ceiling.
+
 ## Run stages through the API
 
 Use the authenticated daemon API to start a workflow and run its stages.
@@ -92,3 +119,48 @@ The bus emits `ticket.<identifier>.workflow.stage.entered` and
 `ticket.<identifier>.workflow.stage.exited` after persisting each transition.
 A consumer can deduplicate delivery using `event_key`. Use the inspect
 endpoint to recover the latest attempts after reconnecting.
+
+## Measure flow timing
+
+When starting a workflow over the API, include
+`"request_ref":{"conversation_id":"<id>","pos":42}` to tie it to the original
+operator message. Use the position of the request in the conversation journal.
+The workflow takes the request time from that entry.
+
+Read the original
+wording at `GET /api/v1/conversations/<id>/entries?around=42&limit=1`.
+For a native voice conversation, use its `vc_…` ID and the one-based
+position of its `user_turn` in the records from
+`aiur voice transcripts --json <id>`.
+
+The optional `interpretation` is the agent's reading of that request. Update it
+with `PATCH /api/v1/workflows/instances/:ticket/interpretation` and
+`{"interpretation":"<revised reading>"}`. The request reference is fixed
+when the workflow starts.
+
+Read `GET /api/v1/workflows/instances/:ticket/timing` for stage durations and
+gate waits in milliseconds, including earlier review rounds. Gate waits run
+from stage entry until the Command verdict is accepted or the attempt is
+superseded. Open intervals end at the response's `observed_at`.
+
+An answered
+attempt without a recorded verdict time has an unknown wait duration.
+
+Lead time runs
+from `request_at` through `finished_at`, or through `observed_at` while work is
+open. It is null without a request reference. Treat any timing targets as
+benchmarks.
+
+Mark a work stage with `milestone: deploy` or `milestone: verify` to publish its
+completion on the `workflow.deploy` or `workflow.verify` topic under the
+ticket.
+
+Include existing artifact references and their actual capture time
+in the completion request's top-level `artifacts` list using
+`{"ref":"artifacts/smoke.png","captured_at":"2026-11-29T18:30:00Z"}`.
+The timing API includes the stage for each timed artifact.
+
+The bus also publishes `workflow.wait.started`, `workflow.wait.ended`,
+`workflow.review.round`, and `workflow.artifacts.captured` under
+`ticket.<identifier>`. Every event carries the project, workflow instance ID,
+attempt, stage, round, and stable `event_key`.
