@@ -139,8 +139,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.TerminalPRTest do
 
     assert_received {:tracker_update, ^identifier, "human-review", [expected_state: "ci-wait"]}
 
-    assert_received {:tracker_comment, ^identifier,
-                     "PR #93 merged. Waiting in human review for a verdict."}
+    assert_received {:tracker_comment, ^identifier, "PR #93 merged. Waiting in human review for a verdict."}
   end
 
   test "a closed Refs PR on another branch is recovered without a CI verdict" do

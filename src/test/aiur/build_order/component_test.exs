@@ -93,8 +93,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.UsageLedger,
     Aiur.UsageCompaction.Coordinator,
     Aiur.UsageAggregate.Store,
-    {Aiur.DecisionStore,
-     [name: Aiur.DecisionStore, premise_notifier: &Aiur.Application.Children.premise_notifier/1]},
+    {Aiur.DecisionStore, [name: Aiur.DecisionStore, premise_notifier: &Aiur.Application.Children.premise_notifier/1]},
     {Aiur.DecisionMetrics.Writer, [path: @metrics_path]},
     Aiur.DecisionMetrics,
     Aiur.RecentMergeStore,
@@ -109,8 +108,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.GitHub.CodeOwners,
     Aiur.GitHub.LabelCatalogue,
     {Registry, [keys: :unique, name: Aiur.Events.SubscriptionStoreRegistry]},
-    {Aiur.Events.SubscriptionStoreSupervisor,
-     [name: Aiur.Events.subscription_store_supervisor()]},
+    {Aiur.Events.SubscriptionStoreSupervisor, [name: Aiur.Events.subscription_store_supervisor()]},
     {Aiur.DecisionAttention, owner_lookup: &Aiur.Orchestrator.has_live_owner?/1},
     Aiur.OperatorWaitLog,
     Aiur.Orchestrator.OptimisticLedger,
@@ -183,8 +181,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.Experiments.Capture,
     Aiur.Experiments.Checkpointer,
     Aiur.Experiments.StatsRunner,
-    {Aiur.Experiments.Auto,
-     [recording?: true, feature_opts: [recent_merges: &Aiur.RecentMergeStore.list/0]]},
+    {Aiur.Experiments.Auto, [recording?: true, feature_opts: [recent_merges: &Aiur.RecentMergeStore.list/0]]},
     Aiur.BuildOrder.Features.LabelProjection,
     Aiur.ExecutorSweep,
     Aiur.Experiments.Auto.Notifier,
@@ -238,8 +235,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
           {VoiceConverse, voice_config}
         ] ++
         [
-          {Aiur.Toolchain,
-           probe_on_start: Application.get_env(:aiur, :orchestrator_initial_poll?, true)},
+          {Aiur.Toolchain, probe_on_start: Application.get_env(:aiur, :orchestrator_initial_poll?, true)},
           Aiur.Workspace.Trash.Sweeper
         ] ++
         final ++

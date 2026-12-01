@@ -125,8 +125,7 @@ defmodule Aiur.LandingWatch do
           poll(Keyword.put(state.opts, :main_ci_recovery_window, window))
         end)
 
-      {:noreply,
-       %{state | task: task, active_recovery_window: window, active_recovery_attempt: attempt}}
+      {:noreply, %{state | task: task, active_recovery_window: window, active_recovery_attempt: attempt}}
     end
   end
 
@@ -233,9 +232,7 @@ defmodule Aiur.LandingWatch do
         :ok
 
       {:error, reason} ->
-        Logger.warning(
-          "landing watcher runner queue reconciliation unavailable: #{inspect(reason)}"
-        )
+        Logger.warning("landing watcher runner queue reconciliation unavailable: #{inspect(reason)}")
 
       _ ->
         Logger.warning("landing watcher runner queue reconciliation returned an invalid result")
@@ -600,10 +597,7 @@ defmodule Aiur.LandingWatch do
   defp enqueue_pull_request(observation) do
     api = fn "post", "graphql", %{query: query, variables: variables} ->
       with {:ok, token} <- Access.require_token([]),
-           do:
-             Access.github_graphql(&Access.default_request_fun/1, token, query, variables,
-               caller: "landing_watch_enqueue"
-             )
+           do: Access.github_graphql(&Access.default_request_fun/1, token, query, variables, caller: "landing_watch_enqueue")
     end
 
     Queue.enqueue(api, %{node_id: observation.node_id, head: observation.head})
@@ -634,9 +628,7 @@ defmodule Aiur.LandingWatch do
            opts
          ) do
       {:ok, :new} ->
-        Logger.debug(
-          "landing watcher skipped rework routing for unlinked PR ##{observation.number} head #{observation.head}"
-        )
+        Logger.debug("landing watcher skipped rework routing for unlinked PR ##{observation.number} head #{observation.head}")
 
       _ ->
         :ok

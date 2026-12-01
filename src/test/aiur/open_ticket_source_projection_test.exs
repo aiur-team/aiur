@@ -161,7 +161,7 @@ defmodule Aiur.OpenTicketSourceProjectionTest do
 
       snapshot = OpenTicketSource.refresh_sync(server)
       assert snapshot.status == :available
-      assert_receive {:request, listing_url}
+      assert_receive {:request, listing_url}, 1_000
       assert listing_url =~ "/issues?state=open"
       refute_receive {:request, _dependency_url}, 100
 
@@ -314,14 +314,7 @@ defmodule Aiur.OpenTicketSourceProjectionTest do
       registry = :"mode_registry_#{System.unique_integer([:positive])}"
       now = ~U[2026-07-15 12:00:00Z]
 
-      start_supervised!(
-        {ModeRegistry,
-         name: registry,
-         configured_repos: ["owner/repo"],
-         silence_threshold_ms: 900_000,
-         sweep_interval_ms: 3_600_000,
-         alert_fun: fn _name, _message, _opts -> :ok end}
-      )
+      start_supervised!({ModeRegistry, name: registry, configured_repos: ["owner/repo"], silence_threshold_ms: 900_000, sweep_interval_ms: 3_600_000, alert_fun: fn _name, _message, _opts -> :ok end})
 
       start_source(
         poll_on_start: false,

@@ -142,8 +142,7 @@ defmodule Aiur.LandingWatch.ApprovedLandingFailureTest do
       approved_fun: fn _, _ -> {:ok, true} end,
       required_checks_fun: fn _ -> {:ok, [%{name: "ci gate", app_id: nil}]} end,
       ci_status_fun: fn _, _ ->
-        {:ok,
-         %{check_runs: [failed_gate()], commit_status: %{"state" => "success", "statuses" => []}}}
+        {:ok, %{check_runs: [failed_gate()], commit_status: %{"state" => "success", "statuses" => []}}}
       end,
       jobs_fun: fn 99, _ ->
         {:ok,
