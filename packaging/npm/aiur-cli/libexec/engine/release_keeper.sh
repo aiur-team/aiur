@@ -37,7 +37,7 @@ keeper_prepare() {
   local pending
   pending="$(keeper_policy pending-swap "$aiur_keeper_state")" || return 1
   if [ -n "$pending" ]; then
-    keeper_recover_interrupted "$pending" || return 1
+    keeper_recover_interrupted "$pending" || return $?
     return 78
   fi
   keeper_flush_decision || return 1
@@ -68,7 +68,8 @@ keeper_prepare() {
     return 3
   fi
 
-  keeper_policy admit "$aiur_keeper_state" "$aiur_keeper_sha" "$aiur_keeper_urgent" 0 "$aiur_keeper_config" >/dev/null
+  keeper_policy admit "$aiur_keeper_state" "$aiur_keeper_sha" "$aiur_keeper_urgent" 0 "$aiur_keeper_config" >/dev/null || return $?
+  keeper_require_dispatch_opportunity
 }
 
 keeper_reserve_window() {
@@ -77,8 +78,30 @@ keeper_reserve_window() {
     [ "$(sed -n 's/^dirty=//p' "$stamp")" = no ] ||
     die "release-keeper candidate no longer matches the selected clean commit"
 
+  keeper_require_dispatch_opportunity || return $?
   aiur_keeper_timeout="$(keeper_policy admit "$aiur_keeper_state" "$aiur_keeper_sha" "$aiur_keeper_urgent" 1 "$aiur_keeper_config")" || return $?
   aiur_keeper_proof="$aiur_restart_build_root/dispatch-proof"
+}
+
+keeper_require_dispatch_opportunity() {
+  local opportunity
+  # The predecessor may predate the keeper. Read its current dispatch policy
+  # and candidate snapshot without polling the tracker or claiming a ticket.
+  opportunity="$(run_control_rpc '
+    alias Aiur.Orchestrator.{DispatchPolicy, Slots}
+    state = :sys.get_state(Aiur.Project.whereis(Aiur.Orchestrator), 5_000)
+    result = cond do
+      Slots.available_slots(state) == 0 -> "no free agent slot"
+      not state.candidate_snapshot_fresh? -> "dispatch snapshot unavailable"
+      DispatchPolicy.queued_dispatch_demand?(Map.values(state.last_polled_issues), state) -> "ready"
+      true -> "no dispatchable ticket"
+    end
+    IO.puts(result)
+    IO.puts("__AIUR_CONTROL_EXIT__:0")
+  ')" || opportunity="dispatch opportunity unavailable"
+  [ "$opportunity" = ready ] && return 0
+  echo "aiur release keeper: deferring dispatch proof ($opportunity)" >&2
+  return 3
 }
 
 keeper_begin_swap() {
@@ -93,11 +116,12 @@ keeper_end_swap() {
 }
 
 keeper_recover_interrupted() {
-  local sha previous stage handoff extra current snapshot
-  read -r sha previous stage handoff extra <<<"$1"
+  local sha previous stage handoff timeout extra current snapshot
+  read -r sha previous stage handoff timeout extra <<<"$1"
   [[ "$sha" =~ ^[0-9a-f]{40}$ && "$previous" =~ ^[0-9a-f]{40}$ &&
      "$stage" =~ ^\.aiur-restart-build\.[A-Za-z0-9]+$ &&
-     "$handoff" =~ ^[A-Za-z0-9_,-]+$ && -z "$extra" ]] || return 1
+     "$handoff" =~ ^[A-Za-z0-9_,-]+$ && -z "$extra" &&
+     ( -z "$timeout" || "$timeout" =~ ^[1-9][0-9]{0,2}$ ) ]] || return 1
   aiur_keeper_swap_open=1
   aiur_restart_build_root="$(dirname "$AIUR_RELEASE_DIR")/$stage"
   snapshot="$aiur_restart_build_root/previous"
@@ -118,9 +142,26 @@ keeper_recover_interrupted() {
     if [ "$current" = "$sha" ]; then
       resolve_release && prepare_distribution && resolve_control_identity_from_records || return 1
       [ "${AIUR_CONTROL_ADOPTED_RECORD:-0}" -ne 1 ] || prepare_distribution || return 1
+      if [ "$(probe_node_liveness)" = up ]; then
+        aiur_keeper_sha="$sha"
+        aiur_keeper_proof="$aiur_restart_build_root/dispatch-proof"
+        aiur_keeper_timeout="${timeout:-300}"
+        if { keeper_policy await "$aiur_keeper_proof" "$sha" 0 ||
+             { [ -n "$timeout" ] && keeper_require_dispatch_opportunity && keeper_policy await "$aiur_keeper_proof" "$sha" "$timeout"; }; } &&
+           [ "$(probe_node_liveness)" = up ]; then
+          echo "aiur release keeper: confirmed live dispatch on $sha" >&2
+          keeper_end_swap || return 1
+          return 3
+        fi
+        if [ "$(probe_node_liveness)" = up ] && ! keeper_require_dispatch_opportunity; then
+          keeper_defer_validation || return 1
+          return 3
+        fi
+      fi
       keeper_stop_unverified_release || return 1
       aiur_restart_handoff_id="$AIUR_RESTART_HANDOFF_ID"
     fi
+    aiur_keeper_proof=""
     aiur_restart_previous_release="$snapshot"
     rollback_restart_release "$previous" "interrupted dispatch validation" "$snapshot" || return 1
   else
@@ -133,9 +174,19 @@ keeper_recover_interrupted() {
 }
 
 keeper_verify_live_dispatch() {
-  keeper_policy await "$aiur_keeper_proof" "$aiur_keeper_sha" "$aiur_keeper_timeout" &&
-    [ "$(probe_node_liveness)" = up ] || return 1
+  local proved=0
+  keeper_policy await "$aiur_keeper_proof" "$aiur_keeper_sha" "$aiur_keeper_timeout" && proved=1
+  [ "$(probe_node_liveness)" = up ] || return 1
+  if [ "$proved" -eq 0 ]; then
+    keeper_require_dispatch_opportunity || return $?
+    return 1
+  fi
   echo "aiur release keeper: confirmed live dispatch on $aiur_keeper_sha" >&2
+}
+
+keeper_defer_validation() {
+  keeper_policy defer-swap "$aiur_keeper_state" "$aiur_keeper_timeout" || return 1
+  echo "aiur release keeper: candidate is running; dispatch validation remains pending" >&2
 }
 
 keeper_stop_unverified_release() {

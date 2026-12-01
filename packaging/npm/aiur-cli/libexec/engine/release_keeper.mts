@@ -10,7 +10,7 @@ type ReleasePolicy = {
   busy_hook?: string | null
 }
 
-type Swap = { sha: string; previous: string; stage: string; handoff: string }
+type Swap = { sha: string; previous: string; stage: string; handoff: string; deferredTimeout?: number }
 type Attempts = { day?: string; hours: number[]; rejected?: string; decisionPending?: boolean; swap?: Swap }
 
 export function policy(value: Partial<ReleasePolicy> | undefined): ReleasePolicy {
@@ -92,7 +92,14 @@ async function main([action, ...args]: string[]) {
   }
   if (action === 'pending-swap') {
     const swap = readAttempts(path).swap
-    if (swap) console.log([swap.sha, swap.previous, swap.stage, swap.handoff].join(' '))
+    if (swap) console.log([swap.sha, swap.previous, swap.stage, swap.handoff, swap.deferredTimeout].filter(value => value !== undefined).join(' '))
+    return 0
+  }
+  if (action === 'defer-swap') {
+    const attempts = readAttempts(path)
+    const timeout = Number(args[1])
+    if (!attempts.swap || !Number.isInteger(timeout) || timeout < 1 || timeout > 900) throw new Error('invalid deferred swap')
+    saveAttempts(path, { ...attempts, swap: { ...attempts.swap, deferredTimeout: timeout } })
     return 0
   }
   if (action === 'end-swap') {

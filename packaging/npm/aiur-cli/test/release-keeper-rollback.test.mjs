@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -9,9 +9,13 @@ const engine = fileURLToPath(new URL('../libexec/aiur-engine.sh', import.meta.ur
 const runtime = process.execPath
 
 test.each([
-  ['a booted candidate with no dispatch', false],
-  ['a booted candidate left unproved by an interrupted keeper', true],
-])('%s rolls back and requests one decision', (_, interrupted) => {
+  ['a booted candidate with no dispatch rolls back', 'rollback'],
+  ['an interrupted keeper recovers and rolls back', 'interrupted'],
+  ['an idle fleet defers without reserving a window', 'idle'],
+  ['a saturated fleet defers without reserving a window', 'saturated'],
+  ['a fleet that fills during staging defers without reserving a window', 'late-saturated'],
+  ['a fleet that becomes idle keeps validation pending until proof arrives', 'late-idle'],
+])('%s', (_, scenario) => {
   const root = mkdtempSync(join(tmpdir(), 'aiur-keeper-rollback-'))
   try {
     const release = join(root, 'release')
@@ -37,6 +41,7 @@ source "$1"
 AIUR_RESTART_BUILD_VERIFIES=1
 AIUR_RESTART_REPO_ROOT="$TMPDIR"
 AIUR_RESTART_BUILD_CMD='
+  touch "$TMPDIR/staged"
   printf "source_sha=%s\ndirty=no\n" "$CANDIDATE" >"$AIUR_RESTART_STAGE/AIUR_BUILD_STAMP"
   printf "release_dir=%s\nsource_sha=%s\n" "$AIUR_RESTART_STAGE" "$CANDIDATE" >"$AIUR_RESTART_BUILD_RECEIPT"
 '
@@ -59,7 +64,17 @@ cmd_stop() {
 }
 run_control_rpc() {
   case "$1" in
-    *'Workflow.load_base'*) printf 'legacy\n{"windows":[],"proof_timeout_seconds":1}\n' ;;
+    *'Workflow.load_base'*) printf 'legacy\n{"windows":%s,"proof_timeout_seconds":1}\n' "$WINDOWS" ;;
+    *queued_dispatch_demand*)
+      case "$OPPORTUNITY" in
+        idle) echo 'no dispatchable ticket' ;;
+        saturated) echo 'no free agent slot' ;;
+        late-saturated)
+          if [ -f "$TMPDIR/staged" ]; then echo 'no free agent slot'; else echo ready; fi ;;
+        late-idle)
+          if [ "$(cat "$TMPDIR/alive")" = "$CANDIDATE" ]; then echo 'no dispatchable ticket'; else echo ready; fi ;;
+        *) echo ready ;;
+      esac ;;
     *command_request*)
       test "$(cat "$TMPDIR/alive")" = "$PREVIOUS"
       [[ "$1" == *"release-keeper-$CANDIDATE"* ]]
@@ -79,18 +94,56 @@ dispatch_run() {
     kill -KILL "$$"
   fi
 }
-cmd_release_keeper "$2"
+cmd_release_keeper "${'$'}{@:2}"
 `
-    const run = (cut = false) => spawnSync('bash', ['-c', script, 'keeper-test', engine, '--urgent'], {
+    const beforeSwap = ['idle', 'saturated', 'late-saturated'].includes(scenario)
+    const hour = new Date().getUTCHours()
+    const run = (cut = false) => spawnSync('bash', ['-c', script, 'keeper-test', engine, ...(beforeSwap ? [] : ['--urgent'])], {
       encoding: 'utf8',
       env: {
         ...process.env, TMPDIR: root, AIUR_RELEASE_DIR: release, AIUR_JS_RUNTIME: runtime,
         PREVIOUS: previous, CANDIDATE: candidate, INTERRUPTED: cut ? '1' : '0',
+        OPPORTUNITY: scenario, WINDOWS: JSON.stringify([hour, (hour + 1) % 24]),
       },
       timeout: 15_000,
     })
 
-    if (interrupted) {
+    if (beforeSwap) {
+      const result = run()
+      expect(result.status, result.stderr).toBe(0)
+      expect(result.stderr).toContain(scenario === 'idle' ? 'no dispatchable ticket' : 'no free agent slot')
+      expect(readFileSync(join(root, 'alive'), 'utf8').trim()).toBe(previous)
+      expect(existsSync(join(root, '.aiur-release-keeper.json'))).toBe(false)
+      expect(existsSync(join(root, 'events'))).toBe(false)
+      expect(existsSync(join(root, 'staged'))).toBe(scenario === 'late-saturated')
+      return
+    }
+
+    if (scenario === 'late-idle') {
+      const result = run()
+      expect(result.status, result.stderr).toBe(0)
+      expect(result.stderr).toContain('validation remains pending')
+      const statePath = join(root, '.aiur-release-keeper.json')
+      const pending = JSON.parse(readFileSync(statePath, 'utf8'))
+      expect(pending.swap.deferredTimeout).toBe(1)
+      expect(pending.rejected).toBeUndefined()
+      expect(readFileSync(join(root, 'alive'), 'utf8').trim()).toBe(candidate)
+      const stillIdle = run()
+      expect(stillIdle.status, stillIdle.stderr).toBe(0)
+      expect(stillIdle.stderr).toContain('validation remains pending')
+      expect(JSON.parse(readFileSync(statePath, 'utf8'))).toEqual(pending)
+      writeFileSync(join(root, pending.swap.stage, 'dispatch-proof'), candidate)
+      const retry = run()
+      expect(retry.status, retry.stderr).toBe(0)
+      expect(retry.stderr).toContain('confirmed live dispatch')
+      expect(JSON.parse(readFileSync(statePath, 'utf8')).swap).toBeUndefined()
+      expect(readFileSync(join(root, 'events'), 'utf8').trim().split('\n')).toEqual([
+        `stop:handoff-${previous}`, `boot:${candidate}:handoff-${previous}`,
+      ])
+      return
+    }
+
+    if (scenario === 'interrupted') {
       expect(run(true).signal).toBe('SIGKILL')
       expect(readFileSync(join(release, 'AIUR_BUILD_STAMP'), 'utf8')).toContain(candidate)
     }
@@ -105,7 +158,7 @@ cmd_release_keeper "$2"
       'decision',
     ]
     expect(readFileSync(join(root, 'events'), 'utf8').trim().split('\n')).toEqual(events)
-    if (!interrupted) {
+    if (scenario !== 'interrupted') {
       const alert = JSON.parse(readFileSync(join(root, 'ledger'), 'utf8'))
       expect(alert.name).toBe('system.restart.rollback')
       expect(alert.reason).toContain('dispatch proof')

@@ -79,7 +79,7 @@ defmodule Aiur.KeepAgentsRestartE2ETest do
       workspace_root: Path.join(root, "workspaces"),
       tracker_active_states: ["todo", "in-progress"],
       tracker_terminal_states: ["done"],
-      poll_interval_seconds: 5,
+      poll_interval_seconds: if(mode == :keeper, do: 300, else: 5),
       max_concurrent_agents: 5,
       max_turns: 1,
       codex_command: "python3 #{Path.join(root, "provider.py")} #{root}",
@@ -237,6 +237,15 @@ defmodule Aiur.KeepAgentsRestartE2ETest do
   end
 
   defp run_keeper(root, env) do
+    seed = ~S"""
+    run_control_rpc '
+      issue = %Aiur.Issue{id: "5", identifier: "5", title: "Handoff 5", state: "todo", selected_backend: "codex"}
+      :sys.replace_state(Aiur.Orchestrator.server(), &update_in(&1.last_polled_issues, fn issues -> Map.put(issues, "5", issue) end))
+      Aiur.ControlCLI.Protocol.exit_marker(0)'
+    """
+
+    assert {_, 0} = run_sourced_engine(seed, env)
+
     repo = Path.join(root, "source")
     File.mkdir!(repo)
     {_, 0} = System.cmd("git", ["-C", repo, "init", "-q"])

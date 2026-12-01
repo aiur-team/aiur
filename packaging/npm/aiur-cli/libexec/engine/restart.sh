@@ -204,7 +204,21 @@ cmd_restart() {
   local boot_status=0 start_status=0 failure_phase=startup
   aiur_restart_start_with_retry || boot_status=$?
   if [ "$aiur_release_keeper" -eq 1 ]; then
-    if [ "$boot_status" -eq 0 ] && ! keeper_verify_live_dispatch; then
+    local proof_status=0
+    if [ "$boot_status" -eq 0 ]; then
+      keeper_verify_live_dispatch || proof_status=$?
+    fi
+    if [ "$proof_status" -eq 3 ]; then
+      aiur_restart_daemon_state="running"
+      aiur_restart_phase="validation_deferred"
+      aiur_restart_reason="dispatch_opportunity_unavailable"
+      aiur_write_restart_diagnostic
+      keeper_defer_validation || return 1
+      aiur_restart_snapshot_dir=""
+      aiur_restart_cleanup_artifacts
+      aiur_restart_exit_if_signalled
+      return 0
+    elif [ "$proof_status" -ne 0 ]; then
       aiur_restart_daemon_state="running"
       failure_phase="dispatch proof"
       boot_status=78

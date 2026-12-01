@@ -228,7 +228,8 @@ closing minute.
 
 A `release.busy_hook` exits zero to permit the attempt. The
 keeper defers when the hook fails, is missing, or takes more than ten seconds.
-Use the hook to protect busy periods or to wait until you expect a new dispatch.
+Use the hook to protect busy periods. The keeper separately checks for a free
+agent slot and a dispatchable ticket.
 
 [Schedule a source release keeper](./cli-development#scheduled-release-keeper).
 

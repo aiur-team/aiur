@@ -57,7 +57,9 @@ and supplying the daemon's environment through the scheduler:
 
 The keeper stages and verifies the chosen commit before touching the old
 daemon. A window can start one routine swap and a day can start at most two.
-The keeper rechecks admission after building. See the
+The keeper checks for a free agent slot and a dispatchable ticket before
+building and again before reserving a window. An idle or saturated fleet
+defers without using a window. See the
 [release configuration](./configuration-notes#release).
 
 A new daemon has five minutes by default to start a provider for one new dispatch. Arrange
@@ -65,8 +67,11 @@ for a runnable ticket at swap time, with a free slot and a healthy tracker and
 backend. Existing adopted workers do not count as a new dispatch. The keeper
 retains the previous release until the proof arrives.
 
-On a timeout, it restores
-that release automatically and creates one follow-up Command. If the candidate
+On a timeout with a free slot and a dispatchable ticket, the keeper restores
+the previous release and creates one follow-up Command. If the fleet became
+idle or saturated, the candidate stays running with validation pending.
+Later keeper checks can accept its receipt or resume verification when work is
+available. If the candidate
 cannot prepare a second keep-agents handoff, recovery can interrupt workers.
 The next scheduled check recovers an interrupted swap from its saved release.
 
