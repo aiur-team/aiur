@@ -61,7 +61,7 @@ die() {
 }
 engine_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 engine_source="${BASH_SOURCE[0]}"
-# Sibling modules fail at load time by path instead of as "command not found" during a run.
+# Missing siblings fail here by path, not later as "command not found".
 AIUR_ENGINE_MODULES="identity oneshot dotenv run crash-evidence container processes reap instance session remote remote_request_id remote_all project fleet_pause gateway gateway_enroll node_name control workflows commands command_request question_answers executor_commands executor_thread notify report_commands test-private-state lifecycle restart restart_build restart_rollback release_keeper handoff upgrade pre_pr history ticket usage capacity voice"
 for __aiur_engine_module in $AIUR_ENGINE_MODULES; do
   [ -f "$engine_dir/engine/$__aiur_engine_module.sh" ] ||
@@ -219,7 +219,7 @@ dispatch_run() {
   run_session "$mode" "${args[@]+"${args[@]}"}"
 }
 aiur_engine_main() {
-  # Leading flags select a remote target or request id; see engine/remote_request_id.sh.
+  # Only leading flags select remote targets/request ids; inherited state is cleared. See remote_request_id.sh.
   aiur_parse_remote_flags "$@" || return $?
   aiur_project_args "$@" || return $? && set -- "${AIUR_ARGS[@]+"${AIUR_ARGS[@]}"}"
   local cmd="${1:-}"
