@@ -20,10 +20,12 @@ defmodule Aiur.Orchestrator.CiLifecycle.TransitionsTest do
       state = running_state(issue, recorder, :deactivated, paused_reason: :ci_wait)
       armed = CiLifecycle.pause_issue_for_ci_wait(state, issue)
       in_progress_issue = %{issue | state: "in-progress"}
+
       fetch_live = fn [id] ->
         send(test_pid, {:terminal_issue_fetch, id})
         {:ok, [in_progress_issue]}
       end
+
       next = CiLifecycle.maybe_resume_for_ci_terminal(armed, identifier, :passed, terminal_issue_fetcher: fetch_live)
 
       assert_received {:terminal_issue_fetch, ^identifier}
