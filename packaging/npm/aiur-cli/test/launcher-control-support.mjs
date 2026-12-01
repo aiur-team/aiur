@@ -21,6 +21,7 @@ export function setupControlRpc() {
       '  echo "RPC_TIMEOUT:${AIUR_CONTROL_RPC_TIMEOUT_SECONDS:-10}" >>"$AIUR_TEST_OUT"',
       '  case "${AIUR_FAKE_RPC_MODE:-ok}" in',
       '    ok) echo ":ok"; echo "__AIUR_CONTROL_EXIT__:0"; exit 0 ;;',
+      '    flood) head -c 8388608 /dev/zero; sleep 0.3; head -c 8388608 /dev/zero ;;',
       '    set_success) echo "aiur: max-agents set to 3 (2 active)"; echo "__AIUR_CONTROL_EXIT__:0"; exit 0 ;;',
       '    set_draining) echo "aiur: max-agents set to 1 (2 active, draining)"; echo "__AIUR_CONTROL_EXIT__:0"; exit 0 ;;',
       '    appfail) echo "__AIUR_CONTROL_EXIT__:7"; exit 0 ;;',
@@ -64,6 +65,7 @@ export function runControl(launcher, releaseDir, env, args = ["pause", "--all"])
   return spawnSync(launcher, args, {
     encoding: "utf8",
     timeout: 5_000,
+    killSignal: "SIGKILL",
     maxBuffer: 128 * 1024,
     env: {
       ...process.env,
