@@ -188,6 +188,10 @@ A request id sent to another ticket returns 404. Receipts of messages to a runni
 | Daemon still answers after stop | Aborts before installing the staged release. |
 | Startup boot fails | Cleans up and retries once; exits nonzero if the retry also fails. |
 
+A development restart checks for free space equal to three installed releases before staging. If another build holds the lock, restart reports its PID and the lock age.
+
+For a GitHub checkout, a failed rebuild queues a repair issue at priority 1 and complexity 2. The issue includes the last 50 build-log lines with recognized environment credentials redacted. Each GitHub CLI call has a 30-second deadline.
+
 After-stop failures report that the daemon was not restarted. If the daemon stops after preparing the handoff and startup has yet to begin, providers remain available until the configured relay orphan timeout (default 30 minutes). Without `--keep-agents`, restart reaps agents as `stop` does; with it, agent sockets, relays and the pidfile survive.
 
 ### Which backends keep their agents

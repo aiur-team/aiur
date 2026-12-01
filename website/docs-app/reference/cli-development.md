@@ -57,6 +57,7 @@ and supplying the daemon's environment through the scheduler:
 
 The keeper stages and verifies the chosen commit before touching the old
 daemon. A window can start one routine swap and a day can start at most two.
+
 The keeper checks for a free agent slot and a dispatchable ticket before
 building and again before reserving a window. An idle or saturated fleet
 defers without using a window. See the
@@ -71,9 +72,11 @@ On a timeout with a free slot and a dispatchable ticket, the keeper restores
 the previous release and creates one follow-up Command. If the fleet became
 idle or saturated, the candidate stays running with validation pending.
 Later keeper checks can accept its receipt or resume verification when work is
-available. If the candidate
-cannot prepare a second keep-agents handoff, recovery can interrupt workers.
-The next scheduled check recovers an interrupted swap from its saved release.
+available.
+
+If the candidate cannot prepare a second keep-agents handoff, recovery can
+interrupt workers. The next scheduled check uses the swap journal and the
+saved release to recover interrupted upgrades.
 
 A rejected candidate is held for investigation. Deploy a new commit to try
 again. A defer or already-installed candidate exits zero. Rollback exits

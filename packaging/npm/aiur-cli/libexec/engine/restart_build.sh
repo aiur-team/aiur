@@ -75,16 +75,38 @@ verify_restart_build() {
 }
 
 lock_restart_build() {
-  local parent
-  parent="$(dirname "${AIUR_RELEASE_DIR:?restart build requires AIUR_RELEASE_DIR}")"
-  acquire_aiur_launch_lock "$parent/.aiur-restart-build.lock" || die "cannot lock the restart build"
-  aiur_restart_build_lock="$parent/.aiur-restart-build.lock"
+  local lock holder age
+  lock="$(dirname "${AIUR_RELEASE_DIR:?restart build requires AIUR_RELEASE_DIR}")/.aiur-restart-build.lock"
+  if ! acquire_aiur_launch_lock "$lock"; then
+    holder="$(sed -n '1p' "$lock/owner" 2>/dev/null || true)"
+    age="$(aiur_lock_age_seconds "$lock")"
+    [[ "$holder" =~ ^[0-9]+$ ]] || holder=unknown
+    if [ -n "$age" ]; then age="${age}s"; else age=unknown; fi
+    die "cannot lock the restart build (holder PID $holder, lock age $age)"
+  fi
+  aiur_restart_build_lock="$lock"
+}
+
+check_restart_build_space() {
+  local parent="$1" release_kib available_kib needed_kib
+  # A first build has no installed release from which to estimate disk usage.
+  [ -d "$AIUR_RELEASE_DIR" ] || return 0
+  release_kib="$(du -sk "$AIUR_RELEASE_DIR/." | awk 'NR == 1 {print $1}')" ||
+    die "cannot measure the installed release at $AIUR_RELEASE_DIR"
+  available_kib="$(df -Pk "$parent" | awk 'NR == 2 {print $4}')" ||
+    die "cannot measure free space for the staged restart build at $parent"
+  [[ "$release_kib" =~ ^[0-9]+$ && "$available_kib" =~ ^[0-9]+$ ]] ||
+    die "cannot measure free space for the staged restart build at $parent"
+  needed_kib=$((release_kib * 3))
+  [ "$available_kib" -ge "$needed_kib" ] ||
+    die "not enough free space for three releases at $parent (${available_kib} KiB available, ${needed_kib} KiB required)"
 }
 
 stage_restart_build() {
   local status=0 receipt source_sha repo_root="${AIUR_RESTART_REPO_ROOT:-}"
   [ -n "$aiur_restart_build_lock" ] || lock_restart_build
   local parent="${aiur_restart_build_lock%/*}"
+  check_restart_build_space "$parent"
   aiur_restart_build_root="$(mktemp -d "$parent/.aiur-restart-build.XXXXXX")"
   aiur_restart_candidate="$aiur_restart_build_root/release"
   receipt="$aiur_restart_build_root/receipt"
@@ -98,9 +120,16 @@ stage_restart_build() {
     cp -a "$AIUR_RELEASE_DIR/." "$aiur_restart_candidate/"
   fi
 
-  AIUR_RELEASE_DIR="$aiur_restart_candidate" AIUR_RESTART_STAGE="$aiur_restart_candidate" \
-    AIUR_RESTART_BUILD_RECEIPT="$receipt" \
-    bash -c "$AIUR_RESTART_BUILD_CMD" || status=$?
+  local -a build_status
+  if AIUR_RELEASE_DIR="$aiur_restart_candidate" AIUR_RESTART_STAGE="$aiur_restart_candidate" \
+    AIUR_RESTART_BUILD_RECEIPT="$receipt" bash -c "$AIUR_RESTART_BUILD_CMD" 2>&1 |
+    tee "$aiur_restart_build_root/build.log" >&2; then
+    :
+  else
+    build_status=("${PIPESTATUS[@]}")
+    status="${build_status[0]}"
+    [ "$status" -ne 0 ] || status="${build_status[1]}"
+  fi
   if [ "$status" -ne 0 ]; then
     restart_build_failed "$source_sha" "rebuild_failed_exit_$status" "$status"
   fi
@@ -155,8 +184,28 @@ install_restart_build() {
   fi
 }
 
+format_restart_build_excerpt() {
+  local name value line
+  local -a secrets=()
+  while IFS= read -r name; do
+    case "$name" in
+      *_TOKEN|*_API_KEY|*_API_KEY__*|*_PASSWORD|*_SECRET|*_SECRET_KEY|*_SECRET_KEY_BASE|*_PRIVATE_KEY|*_COOKIE|AIUR_LEASE_DATABASE_URL|FAL_KEY|OPENROUTER_MANAGEMENT_KEY)
+        while IFS= read -r value; do
+          [ -z "$value" ] || secrets+=("$value")
+        done <<<"${!name-}"
+        ;;
+    esac
+  done < <(compgen -e)
+  while IFS= read -r line || [ -n "$line" ]; do
+    for value in ${secrets[@]+"${secrets[@]}"}; do
+      line="${line//"$value"/[redacted]}"
+    done
+    printf '    %s\n' "$line"
+  done
+}
+
 record_restart_build_failure() {
-  local root="$1" sha="$2" reason="$3" remote repo api title number
+  local root="$1" sha="$2" reason="$3" remote repo api title number deadline
   local body_file="$aiur_restart_build_root/repair-body"
   local -x GH_PROMPT_DISABLED=1
   [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || return 1
@@ -173,19 +222,32 @@ record_restart_build_failure() {
   title="Restart build failed for $sha"
   printf 'Restart left the running release untouched. Build attempt failed with `%s` at %s.\n' \
     "$reason" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$body_file" || return 1
+  if [ -s "$aiur_restart_build_root/build.log" ]; then
+    printf '\nLast 50 lines of build output:\n\n' >>"$body_file" || return 1
+    tail -n 50 "$aiur_restart_build_root/build.log" | format_restart_build_excerpt >>"$body_file" || return 1
+  fi
+
+  if command -v timeout >/dev/null; then deadline=timeout
+  elif command -v gtimeout >/dev/null; then deadline=gtimeout
+  else return 1
+  fi
 
   # Read through REST so a repeat finds an issue even before search indexes it.
-  gh api --hostname github.com "$api/labels/release-fix" >/dev/null 2>&1 ||
-    gh api --hostname github.com "$api/labels" -f name=release-fix -f color=b60205 >/dev/null ||
-    gh api --hostname github.com "$api/labels/release-fix" >/dev/null || return 1
-  number="$(gh api --hostname github.com "$api/issues?state=all&labels=release-fix&per_page=100" --paginate \
+  number="$("$deadline" 30 gh api --hostname github.com "$api/issues?state=all&labels=release-fix&per_page=100" --paginate \
     --jq ".[] | select(.title == \"$title\" and .pull_request == null) | .number")" || return 1
   number="${number%%$'\n'*}"
 
   if [ -n "$number" ]; then
     [[ "$number" =~ ^[0-9]+$ ]] || return 1
-    gh api --hostname github.com "$api/issues/$number/comments" -F "body=@$body_file" --jq .html_url
+    "$deadline" 30 gh api --hostname github.com "$api/issues/$number/comments" -F "body=@$body_file" --jq .html_url
   else
-    gh api --hostname github.com "$api/issues" -f title="$title" -F "body=@$body_file" -f 'labels[]=release-fix' --jq .html_url
+    local label
+    for label in release-fix agent:todo priority:1 complexity:2; do
+      "$deadline" 30 gh api --hostname github.com "$api/labels/$label" >/dev/null 2>&1 ||
+        "$deadline" 30 gh api --hostname github.com "$api/labels" -f "name=$label" -f color=b60205 >/dev/null ||
+        "$deadline" 30 gh api --hostname github.com "$api/labels/$label" >/dev/null || return 1
+    done
+    "$deadline" 30 gh api --hostname github.com "$api/issues" -f title="$title" -F "body=@$body_file" \
+      -f 'labels[]=release-fix' -f 'labels[]=agent:todo' -f 'labels[]=priority:1' -f 'labels[]=complexity:2' --jq .html_url
   fi
 }
