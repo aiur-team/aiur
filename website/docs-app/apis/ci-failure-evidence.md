@@ -2,13 +2,13 @@
 
 GitHub App installs need `Checks: Read`. Failed ExUnit shards emit `aiur-test-failure` annotations with classification, exact test identity and repository-relative source path/line when ExUnit reports them. Annotations are capped at nine tests plus a truncation notice.
 
-`Aiur.CI.FailureDigest.build(sha)` returns checks/URLs, tests/paths, signature and `truncated`/`flake_only`/`test_only` flags. Complete test evidence can justify an unrelated-test rerun; missing paths cannot prove a test is outside the PR diff.
+`Aiur.CI.FailureDigest.build(sha)` returns checks/URLs, tests/paths, signature and `truncated`/`flake_only`/`test_only` flags. An observed GitHub Actions check can trigger a retry even if the PR changed the test or the check has no annotations. Test annotations let Aiur name the tests after their jobs pass on a retry.
 
 Known flakes match the SHA-specific file or an open `flake` issue (whole line or Markdown code); `aiur init` provisions the label. Unknown reads, truncation and independent check errors are never flake-only. `aiur-derived-failure` names upstream checks: rollups are flake-only only when every named check is proven flake-only.
 
 Signatures exclude proven flakes. ResourceStore caches completed evidence by SHA/check identities; reruns refresh and failed reads retry. Open flake issues are shared for 60 seconds. Reads use caller `ci_failure_digest`, never Actions logs; no quota saving is claimed.
 
-Failed-job recovery requires Actions read/write. It is bounded to one rerun per head and three failed handoffs per PR, without a fleet or hourly cap. A run GET returning 403/404 or a denied rerun POST raises one attention and permits normal rework.
+Failed-job recovery requires Actions read/write. Test failures get up to `agent.ci_recovery_max_per_head` retry rounds on the same head (default 2, maximum 10). The per-poll and hourly limits and the three-handoff bound still apply. A run GET returning 403/404 or a denied rerun POST raises one attention and permits normal rework.
 
 For an approved PR with auto-merge or a merge-queue entry, current-head failures route to rework only when every failed check is PR-caused. Aiur first disables auto-merge or removes the queue entry, then names the failed jobs in the handoff. Inherited or unknown failures stay held. Cancelled and infrastructure failures keep their bounded rerun path.
 
@@ -21,3 +21,38 @@ Executor sweep names failed checks and their cause: PR-caused, inherited, infra,
 Otherwise it holds with one `base_inherited` or `base_unknown` attention, re-checked every poll. A `base_unknown` hold routes the red after one hour, because MainWatch may never record that base.
 
 The [cancelled-run policy](https://github.com/aiur-team/aiur/pull/4212) handles the separate landing-watcher trigger. The CI poller also permits one journaled exact-head rerun for a cancelled required run or a classified infrastructure failure; rerun limits and the repair handoff still apply.
+
+On a successful retry, Aiur records the test identity, head SHA and workflow attempts in one repair issue per test. A later push starts a different series. The PR needs every required check to pass before merge.
+
+GitHub Actions reruns carry the same source revision and triggering ref as the original run. Differences in runner state or external dependencies can still affect the result. [GitHub Actions reruns](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
+
+If the same required failures appear on the PR head and the exact PR base, Aiur can return a rework ticket to human review without a new push. This requires matching check names, sources, failure conclusions and diagnostics. The normal merge checks still apply.
+
+## Local runners
+
+A trusted local runner can call `aiur ci-report FILE` after each test attempt. Run the command on the daemon host in the matching project. Each report covers one test and includes its attempts in execution order. For example:
+
+```json
+{
+  "pr": 42,
+  "test": "ExampleTest :: sometimes fails",
+  "attempts": [
+    {
+      "head": "0123456789abcdef0123456789abcdef01234567",
+      "inputs": "sha256:runner-config-and-dependencies",
+      "run": "local-run-452",
+      "attempt": 1,
+      "verdict": "failure",
+      "executed": true
+    }
+  ]
+}
+```
+
+Use the checked-out PR head and a fingerprint of the input configuration, test selection and dependencies. Keep the run identifier across retries and give each new series a unique identifier. Report actual test executions. The daemon rejects reports whose last attempt targets an old head or a closed PR.
+
+On `retry`, rerun the test with the same inputs, append the new attempt and submit again. On `failed`, keep the check red. On `passed` or `suspected_flake`, use the runner's normal pass path. Aiur files or updates the same repair issue used for hosted CI when consecutive attempts show a failure followed by a pass on unchanged inputs.
+
+For a repair, include `"repair_issue": 123` and submit the attempts that target the reported test. Before handing off the repair PR, obtain `repair_verified` with `agent.flake_repair_passes` consecutive passes (default 3, maximum 50) on that PR head. A push requires fresh evidence.
+
+Each consecutive result must come from an execution of the test. Skips and empty test selections do not qualify.

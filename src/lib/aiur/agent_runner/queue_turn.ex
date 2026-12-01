@@ -146,6 +146,14 @@ defmodule Aiur.AgentRunner.QueueTurn do
 
     message_handler = callbacks.on_message
 
+    tool_executor_opts =
+      [
+        attempt_id: Keyword.get(opts, :telemetry_attempt_id),
+        rework_head_sha: Keyword.get(opts, :rework_head_sha),
+        base_branch: Aiur.Config.base_branch()
+      ]
+      |> Keyword.merge(Keyword.take(opts, [:no_change_verifier, :no_change_comment_writer, :no_change_state_writer]))
+
     MessageHandler.send_control_state(codex_update_recipient, issue, :working)
     aiur_turn_id = TurnStreams.open(issue)
 
@@ -163,7 +171,7 @@ defmodule Aiur.AgentRunner.QueueTurn do
         on_operator_message: callbacks.on_operator_message,
         on_operator_response: callbacks.on_operator_response,
         on_provider_delivery: provider_delivery_callback(orchestrator, item, issue),
-        tool_executor: ToolExecutor.build(issue, workspace, worker_host, app_session, attempt_id: Keyword.get(opts, :telemetry_attempt_id), rework_head_sha: Keyword.get(opts, :rework_head_sha))
+        tool_executor: ToolExecutor.build(issue, workspace, worker_host, app_session, tool_executor_opts)
       )
 
     TurnStreams.close(issue, aiur_turn_id, TurnLoop.turn_done_reason(result))
