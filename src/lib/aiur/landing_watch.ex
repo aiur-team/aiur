@@ -78,7 +78,11 @@ defmodule Aiur.LandingWatch do
     if state.task do
       {:noreply, %{state | pending_recovery_window: {window, attempt}}}
     else
-      task = Task.Supervisor.async_nolink(Aiur.TaskSupervisor, fn -> poll(Keyword.put(state.opts, :main_ci_recovery_window, window)) end)
+      task =
+        Task.Supervisor.async_nolink(Aiur.TaskSupervisor, fn ->
+          poll(Keyword.put(state.opts, :main_ci_recovery_window, window))
+        end)
+
       {:noreply, %{state | task: task, active_recovery_window: window, active_recovery_attempt: attempt}}
     end
   end
@@ -152,9 +156,14 @@ defmodule Aiur.LandingWatch do
 
   defp report_runner_queue(observations, opts) do
     case Keyword.get(opts, :runner_queue_fun, &RunnerQueue.report/2).(observations, opts) do
-      :ok -> :ok
-      {:error, reason} -> Logger.warning("landing watcher runner queue reconciliation unavailable: #{inspect(reason)}")
-      _ -> Logger.warning("landing watcher runner queue reconciliation returned an invalid result")
+      :ok ->
+        :ok
+
+      {:error, reason} ->
+        Logger.warning("landing watcher runner queue reconciliation unavailable: #{inspect(reason)}")
+
+      _ ->
+        Logger.warning("landing watcher runner queue reconciliation returned an invalid result")
     end
   end
 

@@ -39,14 +39,25 @@ defmodule Aiur.TicketLedger.Monitor do
   def scan(state, now) do
     case state.snapshot.() do
       %Snapshot{status: :available} = snapshot ->
-        {:ok, rows} = TicketLedger.stalled(snapshot, now: now)
+        scan_available(state, snapshot, now)
+
+      _unavailable ->
+        state
+    end
+  end
+
+  defp scan_available(state, snapshot, now) do
+    stalled_fun = Map.get(state, :stalled_fun, &TicketLedger.stalled/2)
+
+    case stalled_fun.(snapshot, now: now) do
+      {:ok, rows} ->
         current = Map.new(rows, &{&1.ticket.identifier, &1})
         current = if snapshot.truncated?, do: Map.merge(state.active, current), else: current
         active = publish_changes(state.active, current, state.event_fun)
         orphan_alerts = update_orphan_alerts(state, current)
         Map.merge(state, %{active: active, orphan_alerts: orphan_alerts})
 
-      _unavailable ->
+      {:error, _reason} ->
         state
     end
   end
