@@ -4,8 +4,8 @@ defmodule Aiur.AgentRunner.GitHubRefreshOutage do
   require Logger
   import Bitwise, only: [<<<: 2]
 
-  alias Aiur.AgentRunner.TurnLoop
   alias Aiur.AgentRunner.GitHubOutage
+  alias Aiur.AgentRunner.TurnLoop
   alias Aiur.Issue
 
   @doc false

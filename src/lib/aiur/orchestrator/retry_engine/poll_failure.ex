@@ -3,10 +3,10 @@ defmodule Aiur.Orchestrator.RetryEngine.PollFailure do
 
   require Logger
 
+  alias Aiur.AgentRunner.GitHubOutage
   alias Aiur.Config
   alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.GitHub.Config, as: GitHubConfig
-  alias Aiur.AgentRunner.GitHubOutage
   alias Aiur.Orchestrator.AutoResume
   alias Aiur.Orchestrator.RetryEngine
   alias Aiur.Orchestrator.RetryEngine.Exhaustion
