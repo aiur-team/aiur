@@ -9,13 +9,23 @@ defmodule Aiur.TicketLedger.StatusLine do
   def print do
     case OpenTicketSource.snapshot() do
       %Snapshot{status: :available} = snapshot ->
-        {:ok, stalled} = TicketLedger.stalled(snapshot)
-        IO.puts("TICKET LEDGER #{length(stalled)} stalled")
+        print_available(snapshot)
 
       %Snapshot{status: status} ->
         IO.puts("TICKET LEDGER unavailable (#{status})")
     end
 
     :ok
+  end
+
+  defp print_available(snapshot) do
+    case TicketLedger.stalled(snapshot) do
+      {:ok, stalled} ->
+        completeness = if snapshot.truncated?, do: " (partial)", else: ""
+        IO.puts("TICKET LEDGER #{length(stalled)} stalled#{completeness}")
+
+      {:error, _reason} ->
+        IO.puts("TICKET LEDGER unavailable (policy engine)")
+    end
   end
 end

@@ -279,17 +279,22 @@ defmodule Aiur.LandingWatch do
 
       # Auto-merge never enqueues a red head, so only a rerun or refresh lands it (#4930); rework stays held (#4684).
       :auto_merge ->
-        case Keyword.get(opts, :main_ci_recovery_window) do
-          {red_since, recovered_at} = window when is_integer(red_since) and is_integer(recovered_at) ->
-            PrRerun.recover_main_ci(observation, runs, window, opts)
-
-          _ ->
-            PrRerun.handle_failure(observation, result, runs, Keyword.put(opts, :hold_rework, true))
-        end
+        handle_auto_merge_failure(observation, result, runs, opts)
     end
   end
 
   defp handle_verdict(observation, %{decision: :passed}, _runs, opts), do: landing_eligibility(observation, opts)
+
+  defp handle_auto_merge_failure(observation, result, runs, opts) do
+    case Keyword.get(opts, :main_ci_recovery_window) do
+      {red_since, recovered_at} = window when is_integer(red_since) and is_integer(recovered_at) ->
+        recovery_result = PrRerun.recover_main_ci(observation, runs, window, opts)
+        if recovery_result in [:submitted, :deferred], do: :ok, else: recovery_result
+
+      _ ->
+        PrRerun.handle_failure(observation, result, runs, Keyword.put(opts, :hold_rework, true))
+    end
+  end
 
   # `process/2` only reaches here for a PR approved at its head, and this poll's
   # own GraphQL read carries the landing fields, so no extra request is needed.

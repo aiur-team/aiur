@@ -20,7 +20,8 @@ defmodule Aiur.AgentRunner.MergePolicyPrompt do
     """
   end
 
-  defp instructions("all"), do: "Before marking the PR ready, run the full local test suite for this repo. Record each command and its result in the PR body."
+  defp instructions("all"),
+    do: "Before marking the PR ready, run the full local test suite for this repo. Record each command and its result in the PR body."
 
   defp instructions("partial") do
     "Run only tests relevant to your change: tests you changed, the mirror test of each changed source file, " <>

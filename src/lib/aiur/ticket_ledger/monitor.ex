@@ -21,7 +21,9 @@ defmodule Aiur.TicketLedger.Monitor do
      %{
        snapshot: Keyword.get(opts, :snapshot, &OpenTicketSource.snapshot/0),
        event_fun: Keyword.get(opts, :event_fun, &Events.publish/3),
-       active: %{}
+       alert_fun: Keyword.get(opts, :alert_fun, &Alerts.emit_system/2),
+       active: %{},
+       orphan_alerts: %{}
      }}
   end
 
@@ -39,8 +41,10 @@ defmodule Aiur.TicketLedger.Monitor do
       %Snapshot{status: :available} = snapshot ->
         {:ok, rows} = TicketLedger.stalled(snapshot, now: now)
         current = Map.new(rows, &{&1.ticket.identifier, &1})
-        publish_changes(state.active, current, state.event_fun)
-        %{state | active: current}
+        current = if snapshot.truncated?, do: Map.merge(state.active, current), else: current
+        active = publish_changes(state.active, current, state.event_fun)
+        orphan_alerts = update_orphan_alerts(state, current)
+        Map.merge(state, %{active: active, orphan_alerts: orphan_alerts})
 
       _unavailable ->
         state
@@ -48,36 +52,81 @@ defmodule Aiur.TicketLedger.Monitor do
   end
 
   defp publish_changes(previous, current, event_fun) do
-    Enum.each(current, &publish_current(previous, &1, event_fun))
-    Enum.each(previous, &publish_removed(current, &1, event_fun))
+    active = Enum.reduce(current, %{}, &retain_published_current(&1, &2, previous, event_fun))
+    Enum.reduce(previous, active, &retain_unresolved_previous(&1, &2, current, event_fun))
   end
 
-  defp publish_current(previous, {id, row}, event_fun) do
-    if Map.has_key?(previous, id) do
-      :ok
+  defp retain_published_current({id, row}, active, previous, event_fun) do
+    if Map.has_key?(previous, id) or publish_succeeded?(publish(event_fun, id, "stalled", row)) do
+      Map.put(active, id, row)
     else
-      publish(event_fun, id, "stalled", row)
-      if row.reason == :orphaned_prefix, do: orphan_alert(id, row, false)
+      active
     end
   end
 
-  defp publish_removed(current, {id, row}, event_fun) do
-    if Map.has_key?(current, id) do
-      :ok
+  defp retain_unresolved_previous({id, row}, active, current, event_fun) do
+    if Map.has_key?(current, id) or not publish_succeeded?(publish(event_fun, id, "stalled.resolved", row)) do
+      Map.put(active, id, row)
     else
-      publish(event_fun, id, "stalled.resolved", row)
-      if row.reason == :orphaned_prefix, do: orphan_alert(id, row, true)
+      active
     end
   end
 
-  defp orphan_alert(id, row, resolved?) do
+  defp publish_succeeded?({:error, _reason}), do: false
+  defp publish_succeeded?(_result), do: true
+
+  defp update_orphan_alerts(state, current) do
+    orphan_rows =
+      Enum.filter(current, fn {_id, row} -> row.reason == :orphaned_prefix end) |> Map.new()
+
+    prior = Map.get(state, :orphan_alerts, %{})
+
+    delivered = Enum.reduce(orphan_rows, prior, &remember_orphan_alert(&1, &2, state))
+
+    unresolved =
+      Enum.reduce(prior, %{}, &retain_unresolved_alert(&1, &2, orphan_rows, state))
+
+    Map.merge(Map.take(delivered, Map.keys(orphan_rows)), unresolved)
+  end
+
+  defp remember_orphan_alert({id, row}, delivered, state) do
+    if Map.has_key?(delivered, id), do: delivered, else: store_orphan_alert(id, row, delivered, state)
+  end
+
+  defp store_orphan_alert(id, row, delivered, state) do
+    case orphan_alert(alert_fun(state), id, row, false) do
+      :ok -> Map.put(delivered, id, row)
+      _ -> delivered
+    end
+  end
+
+  defp retain_unresolved_alert({id, row}, pending, orphan_rows, state) do
+    if Map.has_key?(orphan_rows, id), do: pending, else: deliver_resolution(id, row, pending, state)
+  end
+
+  defp deliver_resolution(id, row, pending, state) do
+    case orphan_alert(alert_fun(state), id, row, true) do
+      :ok -> pending
+      _ -> Map.put(pending, id, row)
+    end
+  end
+
+  defp alert_fun(state), do: Map.get(state, :alert_fun, &Alerts.emit_system/2)
+
+  defp orphan_alert(alert_fun, id, row, resolved?) do
     suffix = if resolved?, do: ".resolved", else: ""
     topic = "ticket.#{id}.agent.attention.orphaned_prefix#{suffix}"
     action = if resolved?, do: "was cleared", else: "has no live owner"
-    message = "Ticket ##{id} uses #{row.orphaned_label}, which #{action}; relabel it as #{row.suggested_label} or start an instance using that prefix."
 
-    _ = Alerts.emit_system(topic, durable: true, needs_attention: not resolved?, message: message, reason: message)
-    :ok
+    message =
+      "Ticket ##{id} uses #{row.orphaned_label}, which #{action}; relabel it as #{row.suggested_label} or start an instance using that prefix."
+
+    alert_fun.(topic,
+      durable: true,
+      needs_attention: not resolved?,
+      message: message,
+      reason: message
+    )
   end
 
   defp publish(event_fun, id, suffix, row) do
@@ -85,16 +134,14 @@ defmodule Aiur.TicketLedger.Monitor do
       reason: Atom.to_string(row.reason),
       age_ms: row.age_ms,
       limit_ms: row.limit_ms,
-      state: state_label(row.ticket),
+      state: Map.get(row, :state_label),
       url: row.ticket.url,
       blockers: Map.get(row.ticket, :blocked_by, []),
+      blockers_known: Map.get(row.ticket, :blockers_known?, false),
       orphaned_label: Map.get(row, :orphaned_label),
       suggested_label: Map.get(row, :suggested_label)
     }
 
-    _ = event_fun.("ticket.#{id}.#{suffix}", payload, issue_number: id)
-    :ok
+    event_fun.("ticket.#{id}.#{suffix}", payload, issue_number: id)
   end
-
-  defp state_label(ticket), do: Enum.find(ticket.labels, &String.starts_with?(&1, "agent:"))
 end
