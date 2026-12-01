@@ -1,19 +1,18 @@
 defmodule Aiur.BuildQueue.Server do
   @moduledoc "Owns dispatch hints and coalesces tracker signals into queue plans and executes paced label writes; its boot tracker probe is bounded so a blocked read cannot stall boot (#8264)."
   use GenServer
-  require Logger
 
   alias Aiur.BuildQueue.{
     Attention,
     AttentionActions,
     AttentionHealth,
     Bookkeeping,
+    Boot,
     BuildOrderCommands,
     ClaimProbe,
     Clear,
     Events,
     EventSubscriptions,
-    Hints,
     LastRead,
     ListCommands,
     Measurement,
@@ -360,29 +359,7 @@ defmodule Aiur.BuildQueue.Server do
   end
 
   defp initialize(state, probe) do
-    if probe == {:error, :unsupported} do
-      %{state | status: :unsupported_tracker}
-    else
-      Hints.create_table()
-      recover(state)
-    end
-  end
-
-  defp recover(state) do
-    # Safe ETF decoding needs the producer atoms present before store recovery.
-    Enum.each([Aiur.BuildQueue.Planner, Aiur.BuildQueue.PlannerPolicy, Aiur.BuildQueue.Readiness, Aiur.BuildQueue.Attention, Recovery], &Code.ensure_loaded!/1)
-
-    case state.store.load() do
-      {:ok, document} ->
-        Phoenix.PubSub.subscribe(Aiur.PubSub, state.open_issues_topic)
-        state = %{state | status: :running, document: document}
-        schedule_tick(state)
-        state |> subscribe() |> request()
-
-      {:error, reason} ->
-        Logger.error("Build queue store unavailable: #{inspect(reason)}")
-        AttentionHealth.store(%{state | status: :store_unavailable})
-    end
+    Boot.initialize(state, probe, &schedule_tick/1, &subscribe/1, &request/1)
   end
 
   defp schedule_tick(state), do: state.schedule.(self(), :tick, state.settings.build_queue.reconcile_interval_seconds * 1000)
