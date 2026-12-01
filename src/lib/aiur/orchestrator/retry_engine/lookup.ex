@@ -347,7 +347,10 @@ defmodule Aiur.Orchestrator.RetryEngine.Lookup do
           prior_work: prior_work?,
           forced_backend: metadata[:forced_backend],
           rework_head_sha: metadata[:rework_head_sha],
-          stalled_alert_outstanding: metadata[:stalled_alert_outstanding] == true
+          stalled_alert_outstanding: metadata[:stalled_alert_outstanding] == true,
+          outage_since_ms: metadata[:outage_since_ms],
+          outage_alerted?: metadata[:outage_alerted?] == true,
+          outage_attempt: metadata[:outage_attempt]
         )
 
       {:noreply, ensure_active_retry_started(next_state, issue, attempt, metadata, opts)}
@@ -397,7 +400,10 @@ defmodule Aiur.Orchestrator.RetryEngine.Lookup do
         workspace_path: metadata[:workspace_path],
         forced_backend: metadata[:forced_backend],
         rework_head_sha: metadata[:rework_head_sha],
-        stalled_alert_outstanding: metadata[:stalled_alert_outstanding] == true
+        stalled_alert_outstanding: metadata[:stalled_alert_outstanding] == true,
+        outage_since_ms: metadata[:outage_since_ms],
+        outage_alerted?: metadata[:outage_alerted?] == true,
+        outage_attempt: metadata[:outage_attempt]
       })
     end
   end

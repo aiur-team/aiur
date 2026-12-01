@@ -83,11 +83,12 @@ defmodule Aiur.Orchestrator.RetryEngine.PollFailure do
       issue_id,
       attempt,
       Map.merge(metadata, %{
-        delay_type: :precondition,
+        delay_type: :github_outage,
         error: "retry poll GitHub outage: #{inspect(reason)}",
         retry_poll_failures: 0,
         outage_since_ms: outage_since_ms,
-        outage_alerted?: outage_alerted?
+        outage_alerted?: outage_alerted?,
+        outage_attempt: Map.get(metadata, :outage_attempt, 0) + 1
       })
     )
   end

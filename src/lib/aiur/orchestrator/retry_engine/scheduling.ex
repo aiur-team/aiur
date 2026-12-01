@@ -136,6 +136,7 @@ defmodule Aiur.Orchestrator.RetryEngine.Scheduling do
                 retry_poll_failures: retry_poll_failures,
                 outage_since_ms: Map.get(metadata, :outage_since_ms, Map.get(previous_retry, :outage_since_ms)),
                 outage_alerted?: Map.get(metadata, :outage_alerted?, Map.get(previous_retry, :outage_alerted?, false)),
+                outage_attempt: Map.get(metadata, :outage_attempt, Map.get(previous_retry, :outage_attempt, 0)),
                 prior_work: prior_work?,
                 worker_host: worker_host,
                 workspace_path: workspace_path,
@@ -196,6 +197,7 @@ defmodule Aiur.Orchestrator.RetryEngine.Scheduling do
       :model_limit_wait,
       :local_budget_hold,
       :precondition,
+      :github_outage,
       :terminal_verification
     ]
   end
@@ -214,6 +216,7 @@ defmodule Aiur.Orchestrator.RetryEngine.Scheduling do
           retry_poll_failures: Map.get(retry_entry, :retry_poll_failures),
           outage_since_ms: Map.get(retry_entry, :outage_since_ms),
           outage_alerted?: Map.get(retry_entry, :outage_alerted?, false),
+          outage_attempt: Map.get(retry_entry, :outage_attempt, 0),
           prior_work: Map.get(retry_entry, :prior_work, false),
           worker_host: Map.get(retry_entry, :worker_host),
           workspace_path: Map.get(retry_entry, :workspace_path),
@@ -253,6 +256,12 @@ defmodule Aiur.Orchestrator.RetryEngine.Scheduling do
     reset_delay = PollFailure.local_budget_reset_delay(hold)
     min(max(reset_delay, 1_000), Config.settings!().agent.max_retry_backoff_ms)
   end
+
+  def retry_delay(_attempt, %{delay_type: :github_outage, outage_attempt: outage_attempt}) do
+    failure_retry_delay(max(outage_attempt, 1))
+  end
+
+  def retry_delay(attempt, %{delay_type: :github_outage}), do: failure_retry_delay(max(attempt, 1))
 
   def retry_delay(_attempt, %{
         delay_type: :precondition,

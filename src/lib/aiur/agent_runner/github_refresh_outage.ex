@@ -4,10 +4,10 @@ defmodule Aiur.AgentRunner.GitHubRefreshOutage do
   require Logger
   import Bitwise, only: [<<<: 2]
 
+  alias Aiur.AgentRunner.TurnLoop
   alias Aiur.GitHub.Access
   alias Aiur.Issue
   alias Aiur.Orchestrator.RetryEngine.PollFailure
-  alias Aiur.AgentRunner.TurnLoop
 
   @doc false
   @spec retry(map(), map(), Issue.t(), term(), term()) :: term()

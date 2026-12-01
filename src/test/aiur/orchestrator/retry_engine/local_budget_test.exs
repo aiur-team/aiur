@@ -218,6 +218,8 @@ defmodule Aiur.Orchestrator.RetryEngine.LocalBudgetTest do
     assert MapSet.member?(first.claimed, issue_id)
     assert first_retry.retry_poll_failures == 0
     assert first_retry.outage_since_ms == t0
+    assert first_retry.outage_attempt == 1
+    assert first_retry.delay_type == :github_outage
     refute Map.has_key?(first.released_claims, issue_id)
 
     second = RetryEngine.handle_retry_poll_failure(first, issue_id, 1, Map.merge(first_retry, %{now_ms: t0 + 900_000}), {:github, :http, %{status: 503}})
