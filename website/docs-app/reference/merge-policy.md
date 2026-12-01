@@ -174,7 +174,7 @@ When an approved PR conflicts with its base, the watcher dequeues it, routes the
 For a GitHub repository whose required builds and tests run locally, opt in
 with `ci: external` and declare at least one required gate.
 
-~~~yaml
+```yaml
 merge_policy:
   ci: external
   local_queue:
@@ -191,7 +191,7 @@ merge_policy:
         race-tests:
           command: ./ci/test-race
     publish: /opt/aiur/publish-game
-~~~
+```
 
 - `runner` is an absolute path to an operator-installed executable.
   Aiur passes three arguments in order: `check` or
@@ -222,15 +222,19 @@ merge_policy:
 
 An Aiur daemon must be running on an eligible host. It checks the effective
 review policy and blocking Commands before testing and again before landing.
+
 With review off, run the worker and its gates on a gateway that can read
 the worker's exact-head handoff record. Assign the same asset requirements
 to the ticket and its gate when that record is host-local.
+
 A failed gate uses the configured CI recovery limit for same-input retries.
 A persistent failure holds that candidate until the head or base changes.
 
 The daemon fast-forwards the base to the tested two-parent commit using an
 exact-base Git lease. The base must allow that direct update. The queue holds
-if GitHub requires hosted checks or a GitHub merge queue. Restrict base writes
+if GitHub requires hosted checks or a GitHub merge queue.
+
+Restrict base writes
 to the trusted merge identity, disable GitHub auto-merge, and disable existing
 merge watchers before enabling the local queue. Keep GitHub branch protections in
 force for the daemon's credential. The standalone `aiur pr merge`

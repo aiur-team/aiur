@@ -109,9 +109,14 @@ Measured on aiur-team/aiur, 2026-10-12, with a 48-hour merge/Actions range: eigh
 
 Opted-in repositories use open-PR observations and uncached merge facts before
 testing and again before landing. Decision requests use `local_merge_queue`.
-It reads the base and legacy check summary with Contents permission and\nreads active rules with Metadata permission. A recognized private-plan limit\nis accepted only when the base is confirmed unprotected. Native auto-merge withdrawal uses `local_merge_queue_withdrawal`. Gate attempts
-use local CI report intake. The daemon fetches pinned Git refs and fast-forwards
-the tested base with an exact Git lease. See [local queue configuration](/reference/merge-policy#local-merge-queue).
+Native auto-merge withdrawal uses `local_merge_queue_withdrawal`.
+
+The daemon reads the base and legacy check summary with Contents permission
+and active rules with Metadata permission. It accepts the private-plan limit
+only after confirming an unprotected base. Gates use local CI report intake.
+
+The daemon fetches pinned Git refs and fast-forwards the tested base with an
+exact Git lease. See [local queue configuration](/reference/merge-policy#local-merge-queue).
 
 ## Operator PR merge command
 
