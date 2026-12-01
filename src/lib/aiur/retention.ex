@@ -24,10 +24,9 @@ defmodule Aiur.Retention do
     with {:ok, report} <- Catalog.report(opts),
          report <- with_auxiliary_candidates(report, settings, opts),
          :ok <- ensure_quarantine_outside_sources(quarantine_dir, settings.workspace.root, opts),
-         {:ok, moved} <- quarantine(report.candidates, quarantine_dir, Keyword.put(opts, :prewarm_enabled?, settings.prewarm.enabled)),
-         {:ok, purged} <- purge_expired(quarantine_dir, settings.retention.trash_days, Keyword.get(opts, :now, DateTime.utc_now())),
-         {:ok, extension} <- Hook.run(settings.retention.hook, :apply, policy_document(settings.retention)) do
-      {:ok, report |> Map.put(:quarantined, moved) |> Map.put(:permanently_removed, purged) |> Map.put(:extension, extension)}
+         {:ok, moved, skipped} <- quarantine(report.candidates, quarantine_dir, opts |> Keyword.put_new(:now, DateTime.utc_now()) |> Keyword.put(:prewarm_enabled?, settings.prewarm.enabled)),
+         {:ok, purged} <- purge_expired(quarantine_dir, settings.retention.trash_days, Keyword.get(opts, :now, DateTime.utc_now())) do
+      apply_hook(report, moved, skipped, purged, settings)
     end
   end
 
@@ -45,7 +44,7 @@ defmodule Aiur.Retention do
   defp quarantine(candidates, directory, opts) do
     with :ok <- File.mkdir_p(directory),
          {:ok, %{type: :directory}} <- File.lstat(directory) do
-      Enum.reduce_while(candidates, {:ok, []}, &quarantine_candidate(&1, &2, directory, opts))
+      Enum.reduce_while(candidates, {:ok, [], []}, &quarantine_candidate(&1, &2, directory, opts))
     else
       {:ok, _stat} -> {:error, :quarantine_path_not_directory}
       {:error, reason} -> {:error, {:quarantine_directory_unavailable, reason}}
@@ -57,7 +56,7 @@ defmodule Aiur.Retention do
       path = Path.join(directory, entry)
 
       case File.lstat(path) do
-        {:ok, %{mtime: mtime}} -> purge_by_age(path, removed, mtime, cutoff)
+        {:ok, _stat} -> purge_by_age(path, removed, quarantine_timestamp(entry), cutoff)
         {:error, :enoent} -> {:cont, {:ok, removed}}
         {:error, reason} -> {:halt, {:error, {:quarantine_stat_failed, path, reason}}}
       end
@@ -66,10 +65,8 @@ defmodule Aiur.Retention do
     end
   end
 
-  defp purge_by_age(path, removed, mtime, cutoff) do
-    modified = mtime |> :calendar.datetime_to_gregorian_seconds() |> Kernel.-(62_167_219_200) |> DateTime.from_unix!()
-
-    if DateTime.compare(modified, cutoff) == :lt do
+  defp purge_by_age(path, removed, timestamp, cutoff) when is_integer(timestamp) do
+    if timestamp < DateTime.to_unix(cutoff, :millisecond) do
       case File.rm_rf(path) do
         {:ok, _} -> {:cont, {:ok, [path | removed]}}
         {:error, reason, _} -> {:halt, {:error, {:quarantine_remove_failed, path, reason}}}
@@ -79,18 +76,33 @@ defmodule Aiur.Retention do
     end
   end
 
-  defp quarantine_candidate(candidate, {:ok, moved}, directory, opts) do
-    case safe_to_quarantine(candidate, opts) do
-      :ok -> move_to_quarantine(candidate, moved, directory)
-      {:error, _reason} -> {:cont, {:ok, moved}}
+  defp purge_by_age(_path, removed, _timestamp, _cutoff), do: {:cont, {:ok, removed}}
+
+  defp quarantine_timestamp(entry) do
+    case Regex.run(~r/^aiur-retention-item-(\d+)-/, entry, capture: :all_but_first) do
+      [value] ->
+        case Integer.parse(value) do
+          {timestamp, ""} -> timestamp
+          _ -> nil
+        end
+
+      _ ->
+        nil
     end
   end
 
-  defp move_to_quarantine(candidate, moved, directory) do
-    target = Path.join(directory, quarantine_name(candidate))
+  defp quarantine_candidate(candidate, {:ok, moved, skipped}, directory, opts) do
+    case safe_to_quarantine(candidate, opts) do
+      :ok -> move_to_quarantine(candidate, moved, skipped, directory, Keyword.fetch!(opts, :now))
+      {:error, reason} -> {:cont, {:ok, moved, [%{path: candidate.path, reason: inspect(reason)} | skipped]}}
+    end
+  end
+
+  defp move_to_quarantine(candidate, moved, skipped, directory, now) do
+    target = Path.join(directory, quarantine_name(candidate, now))
 
     case File.rename(candidate.path, target) do
-      :ok -> {:cont, {:ok, [%{source: candidate.path, target: target, bytes: candidate.bytes} | moved]}}
+      :ok -> {:cont, {:ok, [%{source: candidate.path, target: target, bytes: candidate.bytes} | moved], skipped}}
       {:error, reason} -> {:halt, {:error, {:quarantine_move_failed, candidate.path, reason}}}
     end
   end
@@ -127,7 +139,7 @@ defmodule Aiur.Retention do
   end
 
   defp no_unpushed_commits(path) do
-    case System.cmd("git", ["-C", path, "rev-list", "HEAD", "--not", "--remotes"], stderr_to_stdout: true) do
+    case System.cmd("git", ["-C", path, "rev-list", "--all", "--reflog", "--not", "--remotes"], stderr_to_stdout: true) do
       {output, 0} when output == "" -> :ok
       {_output, 0} -> {:error, :workspace_has_unpushed_commits}
       {_output, _status} -> {:error, :workspace_git_state_unknown}
@@ -150,15 +162,25 @@ defmodule Aiur.Retention do
 
   defp inside?(path, root), do: path == root or String.starts_with?(path <> "/", root <> "/")
 
-  defp quarantine_name(candidate) do
+  defp quarantine_name(candidate, now) do
     digest = :crypto.hash(:sha256, candidate.path) |> Base.encode16(case: :lower) |> binary_part(0, 10)
-    "aiur-retention-item-#{System.system_time(:millisecond)}-#{candidate.rule}-#{Path.basename(candidate.path)}-#{digest}"
+    "aiur-retention-item-#{DateTime.to_unix(now, :millisecond)}-#{candidate.rule}-#{Path.basename(candidate.path)}-#{digest}"
   end
 
   defp expand_home("~" <> rest), do: Path.expand(System.user_home!() <> rest)
   defp expand_home(path), do: Path.expand(path)
 
   defp policy_document(retention), do: Map.from_struct(retention)
+
+  defp apply_hook(report, moved, skipped, purged, settings) do
+    case Hook.run(settings.retention.hook, :apply, policy_document(settings.retention)) do
+      {:ok, extension} ->
+        {:ok, report |> Map.put(:quarantined, moved) |> Map.put(:skipped, skipped) |> Map.put(:permanently_removed, purged) |> Map.put(:extension, extension)}
+
+      {:error, reason} ->
+        {:error, {:retention_hook_failed_after_apply, reason, %{quarantined: moved, skipped: skipped, permanently_removed: purged}}}
+    end
+  end
 
   defp with_auxiliary_candidates(report, settings, opts) do
     now = Keyword.get(opts, :now, DateTime.utc_now())
