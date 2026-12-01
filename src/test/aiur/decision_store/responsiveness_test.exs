@@ -52,6 +52,35 @@ defmodule Aiur.DecisionStore.ResponsivenessTest do
              DecisionQuery.list(%{"lifecycle" => "open"}, store: store)
   end
 
+  test "a write publishes only its changed Command to the retained projection", %{dir: dir} do
+    store = start_supervised_store!(dir)
+    {:ok, %{decision: earlier}} = request(store, %{"question" => "Retain the earlier Command?", "blocking" => false})
+    read_model = Aiur.DecisionStore.ReadModel
+
+    :erlang.trace_pattern({:ets, :insert, 2}, true, [:local])
+    :erlang.trace(store, true, [:call])
+
+    try do
+      {:ok, %{decision: written}} = request(store, %{"question" => "Publish the changed Command?", "blocking" => false})
+      receive_barrier({:trace, ^store, :call, {:ets, :insert, [^read_model, rows]}})
+
+      assert is_list(rows)
+      assert [^written] = for({_key, %Decision{} = decision, _audit_key} <- rows, do: decision)
+
+      :ok = :sys.suspend(store)
+
+      try do
+        assert {:ok, %{decisions: decisions, partial_reason: :retained_store_stale}} = DecisionQuery.list(%{}, store: store)
+        assert MapSet.new(decisions, & &1.decision_id) == MapSet.new([earlier.decision_id, written.decision_id])
+      after
+        :ok = :sys.resume(store)
+      end
+    after
+      :erlang.trace(store, false, [:call])
+      :erlang.trace_pattern({:ets, :insert, 2}, false, [:local])
+    end
+  end
+
   test "a journal rewrite leaves reads responsive and rejects a retry until the replay is installed", %{dir: dir} do
     store = start_supervised_store!(dir)
     {:ok, %{decision: decision}} = request(store, %{"question" => "Survive the repair?", "blocking" => true})

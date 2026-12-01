@@ -2,6 +2,7 @@ defmodule Aiur.DecisionStore.ProjectionRecovery do
   @moduledoc false
 
   alias Aiur.{Decision, DecisionEvent, DecisionProjection, JsonStore, Signal}
+  alias Aiur.DecisionStore.ReadModel
   alias Aiur.Protocol.ObservationAge
   require Logger
 
@@ -74,7 +75,8 @@ defmodule Aiur.DecisionStore.ProjectionRecovery do
 
   @spec enqueue(map(), Decision.t(), DecisionEvent.t()) :: map()
   def enqueue(state, decision, event) do
-    %{state | pending_notifications: state.pending_notifications ++ [{decision, event}], last_event_id: event.event_id}
+    state = %{state | pending_notifications: state.pending_notifications ++ [{decision, event}], last_event_id: event.event_id}
+    ReadModel.note_change(state, decision.decision_id)
   end
 
   @spec repair(map(), (Decision.t(), DecisionEvent.t(), map() -> term())) :: map()
