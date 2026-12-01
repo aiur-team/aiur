@@ -15,7 +15,7 @@ defmodule Aiur.Retention.PolicyTest do
       workspace("parked", "repo", "closed", ~U[2026-10-01 00:00:00Z], ~U[2026-10-01 00:00:00Z], ["agent:parked"], 600)
     ]
 
-    candidates = Policy.workspace_candidates(workspaces, now: now, closed_days: 30, newest_per_repository: 1)
+    assert {:ok, candidates} = Policy.workspace_candidates(workspaces, now: now, closed_days: 30, newest_per_repository: 1)
 
     assert [%{path: "old-closed", bytes: 100, rule: :closed_workspace}] = candidates
     assert %{reclaimable_bytes: 100, rules: %{closed_workspace: 100}} = Policy.report(candidates)
@@ -29,7 +29,7 @@ defmodule Aiur.Retention.PolicyTest do
       workspace("repo-b-old", "repo-b", "closed", ~U[2026-10-01 00:00:00Z], ~U[2026-10-01 00:00:00Z], [], 11)
     ]
 
-    candidates = Policy.workspace_candidates(workspaces, now: ~U[2026-12-01 12:00:00Z], closed_days: 30, newest_per_repository: 1)
+    assert {:ok, candidates} = Policy.workspace_candidates(workspaces, now: ~U[2026-12-01 12:00:00Z], closed_days: 30, newest_per_repository: 1)
 
     assert Enum.map(candidates, & &1.path) == ["repo-a-old", "repo-b-old"]
     assert Policy.report(candidates).reclaimable_bytes == 18
