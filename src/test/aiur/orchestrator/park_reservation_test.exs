@@ -30,8 +30,17 @@ defmodule Aiur.Orchestrator.ParkReservationTest do
     assert {:reply, {:ok, :already_parked}, ^parked} = Parking.park_agent_call(parked, issue.identifier)
     refute_received {:memory_tracker_add_label, "repo#2952", "agent:parked"}
 
+    stale_issue = %{parked.running[issue.id].issue | parked: false, labels: ["agent:in-progress"]}
+    stale_reconciled = Reconciler.maybe_reactivate_or_refresh(parked, stale_issue)
+    assert stale_reconciled.running[issue.id].control.status == :deactivated
+    assert stale_reconciled.running[issue.id].operator_parked
+
+    marker_seen_issue = %{parked.running[issue.id].issue | parked: true, labels: ["agent:parked"]}
+    marker_seen = Reconciler.maybe_reactivate_or_refresh(stale_reconciled, marker_seen_issue)
+    assert marker_seen.running[issue.id].operator_parked_label_confirmed
+
     fresh_issue = %{parked.running[issue.id].issue | parked: false, labels: ["agent:in-progress"]}
-    reconciled = Reconciler.maybe_reactivate_or_refresh(parked, fresh_issue)
+    reconciled = Reconciler.maybe_reactivate_or_refresh(marker_seen, fresh_issue)
     assert reconciled.running[issue.id].control.status == :working
     refute reconciled.running[issue.id].issue.parked
     refute Map.has_key?(reconciled.running[issue.id], :operator_parked)
