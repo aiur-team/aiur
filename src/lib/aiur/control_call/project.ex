@@ -34,6 +34,7 @@ defmodule Aiur.ControlCall.Project do
     {[:Aiur, :AgentControlCLI], :message_status},
     {[:Aiur, :AgentControlCLI], :ticket_owner},
     {[:Aiur, :AgentControlCLI], :ticket_assign},
+    {[:Aiur, :ControlCLI, :TicketIntake], :rpc},
     {[:Aiur, :ControlCLI, :ConfigExplain], :explain}
   ]
 

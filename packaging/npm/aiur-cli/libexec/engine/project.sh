@@ -96,9 +96,11 @@ aiur_project_args() {
       echo "aiur: ${cmd:-this command} is gateway-scoped or not project-aware yet; --project does not apply" >&2
       return 64
     fi
-    if [ "$cmd" = ticket ] && [[ "${rest[1]:-}" != owner && "${rest[1]:-}" != assign ]]; then
-      echo "aiur: ticket ${rest[1]:-} does not accept --project" >&2
-      return 64
+    if [ "$cmd" = ticket ]; then
+      case "${rest[1]:-}" in
+        owner|assign|find|create|update) ;;
+        *) echo "aiur: ticket ${rest[1]:-} does not accept --project" >&2; return 64 ;;
+      esac
     fi
     export AIUR_PROJECT
   fi

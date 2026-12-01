@@ -116,6 +116,8 @@ defmodule Aiur.ControlCall.ProjectTest do
   # Refusal happens before argument validation. Only scoped entries need valid samples.
   defp sample_arg(_constraint, false), do: nil
   defp sample_arg(:string, true), do: "12"
+  defp sample_arg(:non_empty_string, true), do: "12"
+  defp sample_arg({:enum, [value | _]}, true), do: value
   defp sample_arg({:regex, _}, true), do: "12"
   defp sample_arg({:nullable, :string}, true), do: nil
   defp sample_arg(:positive, true), do: 12

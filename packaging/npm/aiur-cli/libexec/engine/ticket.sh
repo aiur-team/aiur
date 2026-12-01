@@ -54,7 +54,7 @@ cmd_ticket() {
 }
 
 cmd_ticket_intake() {
-  local operation="$1" path="${2:-}" payload
+  local operation="$1" path="${2:-}" payload project_opts=""
   if [ "$#" -ne 2 ]; then
     printf '%s\n' "usage: aiur ticket $operation <request.json|->" >&2
     return 64
@@ -72,7 +72,8 @@ cmd_ticket_intake() {
     printf '%s\n' 'aiur: ticket request exceeds 45000 bytes' >&2
     return 64
   fi
-  AIUR_CONTROL_COMMAND="ticket $operation" run_control_rpc "Aiur.ControlCLI.TicketIntake.rpc(\"$operation\", Base.decode64!(\"$(encode_control_value "$payload")\"))"
+  aiur_ticket_project_join project_opts
+  AIUR_CONTROL_COMMAND="ticket $operation" run_control_rpc "Aiur.ControlCLI.TicketIntake.rpc(\"$operation\", Base.decode64!(\"$(encode_control_value "$payload")\")${project_opts:+, $project_opts})"
 }
 
 # `owner <n> [--json]` and `assign <n> --to <gateway> --reason <text> [--force] [--as <id>] [--json]`.

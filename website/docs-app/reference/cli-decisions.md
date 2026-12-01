@@ -9,6 +9,8 @@ Run `aiur ticket find proposal.json` on the target project. The JSON request
 requires `title` and accepts `body`, `paths`, and `labels`. Omitted labels
 default to `needs-triage` and the instance's parked label. Pass `-` to read
 the JSON from standard input. The CLI accepts at most 45,000 bytes.
+On a multi-project gateway, use `--project owner/repo` to select the target
+repository for the proposal. Matching still searches across gateway projects.
 
 Find returns matches and a receipt valid for five minutes. Matches include open
 and recently closed tickets with repository, issue number, labels, work state,
