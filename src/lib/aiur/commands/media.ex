@@ -63,6 +63,7 @@ defmodule Aiur.Commands.Media do
   }
 
   @max_items 8
+  @max_audio_items 128
   @alt_text_max 400
   @caption_max 500
   @locator_max 4_096
@@ -168,14 +169,18 @@ defmodule Aiur.Commands.Media do
   def normalize([], _safe_roots), do: {:ok, []}
 
   def normalize(items, safe_roots) when is_list(items) and is_list(safe_roots) do
-    if length(items) > @max_items do
-      {:error, {:media, :too_many}}
-    else
+    count = length(items)
+
+    if count <= @max_items or (count <= @max_audio_items and Enum.all?(items, &audio_item?/1)) do
       collect(items, safe_roots)
+    else
+      {:error, {:media, :too_many}}
     end
   end
 
   def normalize(_items, _safe_roots), do: {:error, {:media, :invalid_type}}
+
+  defp audio_item?(item), do: is_map(item) and get(item, :kind) in [:audio, "audio"]
 
   defp collect(items, safe_roots) do
     Enum.reduce_while(items, {:ok, []}, fn raw, {:ok, acc} ->
