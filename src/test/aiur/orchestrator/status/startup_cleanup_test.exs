@@ -109,7 +109,8 @@ defmodule Aiur.Orchestrator.Status.StartupCleanupTest do
              )
   end
 
-  test "terminal cleanup guard retains live workspace leases" do
+  # Existing lease safety is a regression guard alongside the new PR checks.
+  test "regression guard: terminal cleanup retains live workspace leases" do
     assert {:skipped, :live_lease} =
              WorkspaceCleanup.new_run_lease_guard("live-lease-42", "closing-run",
                ownership_result: {:ok, %{generation: "new-run"}},
