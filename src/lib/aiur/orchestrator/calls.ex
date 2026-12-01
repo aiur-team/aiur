@@ -190,6 +190,9 @@ defmodule Aiur.Orchestrator.Calls do
   def handle_call({:pin_rework, identifier}, _from, state) when is_binary(identifier),
     do: {:reply, :ok, LifecycleFence.pin_rework(state, identifier)}
 
+  def handle_call({:handoff_blocked?, %Aiur.Issue{} = issue}, _from, state),
+    do: {:reply, LifecycleFence.handoff_blocked?(state, issue), state}
+
   def handle_call({:ensure_remote_control_trust, workspace}, from, state)
       when is_binary(workspace),
       do: RC.ensure_remote_control_trust_call(state, workspace, from)

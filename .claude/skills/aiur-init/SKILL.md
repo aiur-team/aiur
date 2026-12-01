@@ -18,11 +18,10 @@ Follow the [Quick start prerequisites](https://aiur.team/docs/guide/quick-start#
 then install the CLI with `npm install --global aiur-cli`. In an Aiur
 development checkout, use `scripts/aiurdev`.
 
-Use the harness's skill installer or symlink whole skill directories from the
-[Aiur source checkout](https://github.com/aiur-team/aiur/tree/main/.claude/skills)
-into its user or project skills directory. The checkout already exposes its
-skills under `.claude/skills`, `.codex/skills`, and `.agents/skills`. Keep
-`aiur-run`'s references and scripts with its `SKILL.md`.
+Run `aiur skills install` to link the bundled skill directories for Claude
+and Codex. In an Aiur source checkout, use `scripts/aiurdev skills install`.
+See the [quick start](https://aiur.team/docs/guide/quick-start#install) for
+skill locations and how to refresh the session's skill list.
 
 ## Initialize
 

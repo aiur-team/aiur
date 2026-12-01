@@ -441,9 +441,9 @@ answerable.
 ## Media on a Command
 
 A Command's prompt, each of its options, and a submitted answer can carry typed
-media: `image`, `animated_image`, `video`, `audio` or `embed`. Text-only Commands are
-unchanged, and a Command with no media decodes, persists and renders exactly as
-before.
+media: `image`, `animated_image`, `video`, `audio` or `embed`. Each prompt and each
+option can carry up to 128 items when every item is audio. All other media lists
+and all submitted answers are capped at 8 items.
 
 Each item names its kind and MIME type, a locator, and alt text or a caption:
 

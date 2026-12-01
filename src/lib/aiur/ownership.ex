@@ -6,14 +6,15 @@ defmodule Aiur.Ownership do
   `:ownership_read_fun`, `:ownership_claim_fun` and `:ownership_self`.
   """
 
+  alias Aiur.Gateway.Placement
   alias Aiur.GitHub.Config, as: GitHubConfig
-  alias Aiur.Ownership.GitHubRef
+  alias Aiur.Ownership.{GitHubRef, PeerState}
   alias Aiur.Ownership.Projection
   alias Aiur.Ownership.Record
   alias Aiur.Ownership.View
   alias Aiur.Ownership.WaitingLabel
 
-  @type result :: {:ok, Record.t()} | :disabled | {:declined, :not_owner | :unknown | :ambiguous, term()}
+  @type result :: {:ok, Record.t()} | :disabled | {:declined, :not_owner | :unknown | :ambiguous | :placement, term()}
 
   @spec enabled?() :: boolean()
   def enabled? do
@@ -22,7 +23,14 @@ defmodule Aiur.Ownership do
 
   @spec ensure_owned(Aiur.Issue.t(), keyword()) :: result()
   def ensure_owned(issue, opts \\ []) do
-    if Keyword.get_lazy(opts, :ownership_enabled, &enabled?/0), do: gate(issue, opts), else: :disabled
+    if Keyword.get_lazy(opts, :ownership_enabled, &enabled?/0) do
+      gate(issue, opts)
+    else
+      case Placement.check(issue, opts) do
+        :unchanged -> :disabled
+        {:hold, reason} -> {:declined, :placement, reason}
+      end
+    end
   end
 
   @doc "Durable owner of the ticket from the GitHub ref, or `:unknown` when absent, released or unreadable."
@@ -121,8 +129,7 @@ defmodule Aiur.Ownership do
   defp proceed(decision, observed, issue, {claim, repo, ticket, self}, opts) do
     result =
       case observed do
-        {:ok, %{record: %{state: "owned"} = record}} -> classify(record, self)
-        {:ok, _absent_or_released} -> claim_it(claim, repo, ticket, self)
+        {:ok, read} -> place_or_claim(read, issue, {claim, repo, ticket, self}, opts)
         {:unknown, why} -> {:declined, :unknown, why}
       end
 
@@ -133,6 +140,47 @@ defmodule Aiur.Ownership do
     end
 
     result
+  end
+
+  defp place_or_claim(%{record: %{state: "owned"} = record}, issue, {_claim, _repo, _ticket, self}, opts) do
+    with {:ok, _} = owned <- classify(record, self) do
+      case Placement.check(issue, opts) do
+        :unchanged -> owned
+        {:hold, reason} -> {:declined, :placement, reason}
+      end
+    end
+  end
+
+  defp place_or_claim(observed, issue, {claim, repo, ticket, self}, opts) do
+    case Placement.plan(observed, repo, self, issue, opts) do
+      :unchanged -> claim_it(claim, repo, ticket, self)
+      {:hold, reason} -> {:declined, :placement, reason}
+      {:place, target} -> place_ticket(observed, {repo, ticket, self, target}, opts)
+    end
+  end
+
+  defp place_ticket(observed, {repo, ticket, self, target}, opts) do
+    started_at = DateTime.utc_now()
+    place = Keyword.get(opts, :ownership_place_fun, &GitHubRef.place/5)
+
+    case place.(repo, ticket, observed, target, []) do
+      {:won, record} ->
+        remember(repo, ticket, {:ok, %{record: record}}, started_at)
+        if record.reason == "transfer", do: remember_delegation(repo, ticket, record, opts)
+        classify(record, self)
+
+      {:lost, record} ->
+        remember(repo, ticket, {:ok, %{record: record}}, started_at)
+        {:declined, :not_owner, record}
+
+      {:unknown, why} ->
+        {:declined, :unknown, why}
+    end
+  end
+
+  defp remember_delegation(repo, ticket, record, opts) do
+    add = Keyword.get(opts, :ownership_delegation_fun, &PeerState.add_delegation/1)
+    add.(%{repo: repo, ticket: ticket, gateway_id: record.gateway_id, epoch: record.epoch, at: record.at})
   end
 
   defp claim_it(claim, repo, ticket, self) do

@@ -260,6 +260,7 @@ defmodule Aiur.ControlCall.Allowlist do
     {:pause, 1, :agents, [{:one_of, [:string_list, {:enum, [:all]}]}], %{}},
     {:resume, 1, :agents, [{:one_of, [:string_list, {:enum, [:all]}]}], %{}},
     {:park, 1, :agents, [:string_list], %{}},
+    {:blocker, 1, :agents, [:keyword], %{action: {:enum, [:confirm, :dismiss]}, ticket: {:regex, ~r/^[1-9][0-9]{0,9}$/}, blocker: {:regex, ~r/^[1-9][0-9]{0,9}$/}}},
     {:take, 2, :tickets, [:string_list, :string], %{}},
     {:release, 2, :tickets, [:string_list, :string], %{}},
     {:recover_workspace, 2, :agents, [:string, :positive], %{}},
@@ -298,6 +299,7 @@ defmodule Aiur.ControlCall.Allowlist do
   @rows Enum.map(@agent_rows, fn {function, arity, class, positional, options} -> {{@agent, function, arity}, %{class: class, positional: positional, options: options}} end) ++
           [
             {{[:Aiur, :ListenModeCli], :run, 2}, %{class: &__MODULE__.listen_mode_category/1, positional: [:non_empty_string, :string_list], options: %{}}},
+            {{[:Aiur, :ControlCLI, :TicketIntake], :rpc, 2}, %{class: :tickets, positional: [{:enum, ["find", "create", "update"]}, :non_empty_string], options: %{}}},
             {{@handoff, :report, 0}, %{class: :read, positional: [], options: %{json: :boolean, wait_ms: :non_negative, expected_id: :string}}},
             {{@handoff, :report, 1}, %{class: :read, positional: [:keyword], options: %{json: :boolean, wait_ms: :non_negative, expected_id: :string}}},
             {{@handoff, :prepare, 0}, %{class: :deny, positional: [], options: %{}}},

@@ -32,6 +32,7 @@ defmodule Aiur.Application do
   @impl true
   def start(_type, _args) do
     :ok = Aiur.Boot.mark()
+    :ok = Aiur.BuildStamp.capture_running()
     # Before any child starts, so a runaway process is killed and named, not the whole BEAM (#7882).
     :ok = Aiur.MemoryWatchdog.cap_process_heap()
     # The gateway summary (identity layer) reads this; it cannot name Children, which sits above it.

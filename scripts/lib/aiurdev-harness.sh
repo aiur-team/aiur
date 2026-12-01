@@ -102,6 +102,12 @@ for arg in "$@"; do
   esac
 done
 
+if [ "${passthrough[0]:-}" = release-keeper ] &&
+  { [ "$test_single" -eq 1 ] || [ "$test3_mode" -eq 1 ] || [ "$clear_mode" -eq 1 ]; }; then
+  echo "release-keeper cannot reset sandbox tickets or clear logs" >&2
+  exit 64
+fi
+
 if [ "$expect_port_value" -eq 1 ]; then
   echo "❌ --port requires a value (e.g. --port 0 or --port=4000)" >&2
   exit 64

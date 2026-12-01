@@ -138,9 +138,27 @@ defmodule Aiur.Events.Sanitizer do
     payload
     |> Map.put(:source, :github)
     |> stamp_aiur_authorship()
+    |> stamp_intake_notice(actor)
     |> scrub()
     |> stamp_author_trust(actor: actor)
     |> put_comment_message()
+  end
+
+  defp stamp_intake_notice(%{ticket_input: :comment, comment: %{"body" => body} = comment} = payload, actor) when is_binary(body) do
+    if AgentMarker.trusted_intake_notice?(body, actor) do
+      payload
+      |> Map.put(:ticket_intake_notice?, true)
+      |> Map.put(:comment, Map.put(comment, "body", intake_notice_text(comment["html_url"])))
+    else
+      Map.delete(payload, :ticket_intake_notice?)
+    end
+  end
+
+  defp stamp_intake_notice(payload, _actor), do: Map.delete(payload, :ticket_intake_notice?)
+
+  defp intake_notice_text(url) do
+    text = "A worker updated this ticket through ticket intake."
+    if is_binary(url) and Regex.match?(~r{\Ahttps://github\.com/[\w.-]+/[\w.-]+/issues/[0-9]+\x23issuecomment-[0-9]+\z}, url), do: text <> "\n\n" <> url, else: text
   end
 
   @doc """
@@ -198,7 +216,7 @@ defmodule Aiur.Events.Sanitizer do
   @spec stamp_author_trust(map(), keyword()) :: map()
   def stamp_author_trust(payload, opts \\ []) when is_map(payload) do
     author = Map.get(payload, :author) || Keyword.get(opts, :actor)
-    trusted? = author_trusted?(author, opts)
+    trusted? = payload[:ticket_intake_notice?] == true or author_trusted?(author, opts)
     Map.put(payload, :author_trusted?, trusted?)
   end
 

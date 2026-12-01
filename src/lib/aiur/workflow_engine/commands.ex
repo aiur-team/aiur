@@ -35,7 +35,8 @@ defmodule Aiur.WorkflowEngine.Commands do
     with {:ok, %{decision: %Decision{decision_status: :decided, kind: "workflow_gate"} = decision, health: :writable}} <- DecisionStore.retained_lookup(id, store),
          %DecisionAnswer{} = answer <- Decision.active_answer(decision),
          outcome when is_binary(outcome) <- WorkflowGate.outcome(answer) do
-      {:ok, %{command_id: id, action_id: answer.action_id, outcome: outcome, feedback: %{rationale: answer.rationale || answer.custom_response, entries: answer.feedback}}}
+      {:ok,
+       %{command_id: id, action_id: answer.action_id, accepted_at: answer.accepted_at, outcome: outcome, feedback: %{rationale: answer.rationale || answer.custom_response, entries: answer.feedback}}}
     else
       _ -> :pending
     end

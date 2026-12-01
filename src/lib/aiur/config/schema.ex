@@ -43,6 +43,7 @@ defmodule Aiur.Config.Schema do
     Prewarm,
     PrHealth,
     PrWatch,
+    Release,
     Server,
     Toolchain,
     Tracker,
@@ -130,6 +131,7 @@ defmodule Aiur.Config.Schema do
     embeds_one(:webhooks, Webhooks, on_replace: :update, defaults_to_struct: true)
     embeds_one(:elevenlabs, ElevenLabs, on_replace: :update, defaults_to_struct: true)
     embeds_one(:voice, Voice, on_replace: :update, defaults_to_struct: true)
+    embeds_one(:release, Release, on_replace: :update, defaults_to_struct: true)
     embeds_one(:upgrade, Upgrade, on_replace: :update, defaults_to_struct: true)
     embeds_one(:toolchain, Toolchain, on_replace: :update, defaults_to_struct: true)
     embeds_one(:usage, Usage, on_replace: :update, defaults_to_struct: true)
@@ -278,6 +280,7 @@ defmodule Aiur.Config.Schema do
     |> cast_embed(:webhooks, with: &Webhooks.changeset/2)
     |> cast_embed(:elevenlabs, with: &ElevenLabs.changeset/2)
     |> cast_embed(:voice, with: &Voice.changeset/2)
+    |> cast_embed(:release, with: &Release.changeset/2)
     |> cast_embed(:upgrade, with: &Upgrade.changeset/2)
     |> cast_embed(:toolchain, with: &Toolchain.changeset/2)
     |> cast_embed(:usage, with: &Usage.changeset/2)

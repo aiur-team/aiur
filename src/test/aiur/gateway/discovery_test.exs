@@ -79,6 +79,13 @@ defmodule Aiur.Gateway.DiscoveryTest do
     assert [%{status: "answered, unrecognised", gateway_id: nil}] = result.rows
   end
 
+  test "discovery carries advertised capability names for a matching gateway", %{path: path} do
+    registry(path, "AAAA")
+    hello = Map.put(@hello, "capabilities", ["assets:games", "capability:gpu"])
+    result = Discovery.discover(no_tailscale() ++ [http_get: fn _ -> {:ok, hello} end])
+    assert [%{status: "enrolled", gateway_id: "AAAA", capabilities: ["assets:games", "capability:gpu"]}] = result.rows
+  end
+
   test "hello keys match the discovery contract" do
     assert Enum.sort(Hello.keys()) == Enum.sort(Enum.map(Map.keys(@hello), &String.to_atom/1))
   end
