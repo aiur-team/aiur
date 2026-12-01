@@ -1,19 +1,10 @@
 use std::{
-    collections::{HashMap, HashSet},
     env, fs,
+    path::{Path, PathBuf},
+    process::Command,
     process::ExitCode,
+    time::UNIX_EPOCH,
 };
-
-#[derive(Debug)]
-struct Workspace {
-    path: String,
-    repository: String,
-    state: String,
-    closed_at: Option<i64>,
-    modified_at: i64,
-    bytes: u64,
-    labels: Vec<String>,
-}
 
 fn decode_hex(value: &str) -> Result<String, String> {
     if value.len() % 2 != 0 {
@@ -28,129 +19,164 @@ fn decode_hex(value: &str) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|_| "field is not UTF-8".into())
 }
 
-fn parse(input: &str) -> Result<(i64, i64, usize, Vec<Workspace>), String> {
-    let mut lines = input.lines();
-    let header = lines
-        .next()
-        .ok_or("missing policy header")?
-        .split('\t')
-        .collect::<Vec<_>>();
-    if header.len() != 4 || header[0] != "P" {
-        return Err("invalid policy header".into());
+fn execute(path: &str) -> Result<(), String> {
+    let input = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    if input.starts_with("A\t") {
+        return execute_auxiliary(&input);
     }
-    let now = header[1].parse().map_err(|_| "invalid current timestamp")?;
-    let days = header[2]
-        .parse::<i64>()
-        .map_err(|_| "invalid retention days")?;
-    let newest = header[3]
-        .parse::<usize>()
-        .map_err(|_| "invalid newest count")?;
-    if days < 0 {
+    if input.starts_with("S\t") {
+        return execute_auxiliary_safety(&input);
+    }
+    if input.starts_with("G\t") {
+        return execute_cleanup_gate(&input);
+    }
+    Err("invalid retention policy mode".into())
+}
+
+fn execute_cleanup_gate(input: &str) -> Result<(), String> {
+    let fields = input.lines().next().ok_or("missing cleanup gate header")?.split('\t').collect::<Vec<_>>();
+    if fields.len() != 5 || fields[0] != "G" { return Err("invalid cleanup gate header".into()); }
+    let result = if fields[1] == "live" {
+        "live_lease"
+    } else if fields[2] == "memory" && fields[4] == "none" {
+        "ok"
+    } else if fields[2] != "github" || fields[3] != "1" {
+        "pull_request_state_unavailable"
+    } else {
+        match fields[4] {
+            "none" => "ok",
+            "open" => "open_pull_request",
+            _ => "pull_request_state_unavailable",
+        }
+    };
+    println!("G\t{result}");
+    Ok(())
+}
+
+fn execute_auxiliary_safety(input: &str) -> Result<(), String> {
+    let fields = input.lines().next().ok_or("missing safety header")?.split('\t').collect::<Vec<_>>();
+    if fields.len() != 6 || fields[0] != "S" { return Err("invalid safety header".into()); }
+    let rule = fields[1];
+    let path = PathBuf::from(decode_hex(fields[2])?);
+    let root = PathBuf::from(decode_hex(fields[3])?);
+    let current_log_dir = PathBuf::from(decode_hex(fields[4])?);
+    let prewarm_enabled = fields[5] == "1";
+    let safe = match rule {
+        "session_logs" => {
+            let current = current_log_dir.strip_prefix(&root).ok().and_then(|relative| relative.components().next()).map(|part| root.join(part));
+            contained_real_directory(&path, &root) && current.as_deref() != Some(path.as_path()) && !live_session(&path)
+        }
+        "prewarm_base" => {
+            !prewarm_enabled && path.file_name().is_some_and(|name| name == "latest") &&
+                contained_real_directory(&path, &root) && real_directory(path.parent().unwrap_or(Path::new(""))) &&
+                real_directory(path.parent().and_then(Path::parent).unwrap_or(Path::new("")))
+        }
+        _ => false,
+    };
+    println!("S\t{}", if safe { "1" } else { "0" });
+    Ok(())
+}
+
+fn contained_real_directory(path: &Path, root: &Path) -> bool {
+    if !real_directory(path) { return false; }
+    match (fs::canonicalize(path), fs::canonicalize(root)) {
+        (Ok(path), Ok(root)) => path != root && path.starts_with(root),
+        _ => false,
+    }
+}
+
+fn execute_auxiliary(input: &str) -> Result<(), String> {
+    let fields = input.lines().next().ok_or("missing auxiliary header")?.split('\t').collect::<Vec<_>>();
+    if fields.len() != 8 || fields[0] != "A" {
+        return Err("invalid auxiliary header".into());
+    }
+    let now = fields[1].parse::<i64>().map_err(|_| "invalid current timestamp")?;
+    let log_days = fields[2].parse::<i64>().map_err(|_| "invalid log retention days")?;
+    let prewarm_days = fields[3].parse::<i64>().map_err(|_| "invalid prewarm retention days")?;
+    let prewarm_enabled = fields[4] == "1";
+    let logs_root = PathBuf::from(decode_hex(fields[5])?);
+    let current_log_dir = PathBuf::from(decode_hex(fields[6])?);
+    let prewarm_root = PathBuf::from(decode_hex(fields[7])?);
+    if log_days < 0 || prewarm_days < 0 {
         return Err("retention days must not be negative".into());
     }
 
-    let workspaces = lines
-        .map(|line| {
-            let fields = line.split('\t').collect::<Vec<_>>();
-            if fields.len() != 8 || fields[0] != "W" {
-                return Err("invalid workspace row".into());
-            }
-            let closed_at = if fields[4] == "-" {
-                None
-            } else {
-                Some(fields[4].parse().map_err(|_| "invalid closure timestamp")?)
-            };
-            let labels = if fields[7].is_empty() {
-                Vec::new()
-            } else {
-                fields[7]
-                    .split(',')
-                    .map(decode_hex)
-                    .collect::<Result<Vec<_>, _>>()?
-            };
-            Ok(Workspace {
-                path: fields[1].to_owned(),
-                repository: decode_hex(fields[2])?,
-                state: decode_hex(fields[3])?.to_lowercase().replace(' ', "-"),
-                closed_at,
-                modified_at: fields[5]
-                    .parse()
-                    .map_err(|_| "invalid modification timestamp")?,
-                bytes: fields[6].parse().map_err(|_| "invalid workspace size")?,
-                labels,
-            })
-        })
-        .collect::<Result<Vec<_>, String>>()?;
-    Ok((now, days, newest, workspaces))
-}
-
-fn protected(labels: &[String]) -> bool {
-    labels
-        .iter()
-        .map(|label| label.to_lowercase())
-        .any(|label| {
-            matches!(
-                label.as_str(),
-                "keep" | "paused" | "parked" | "agent:paused" | "agent:parked" | "nuc:parked"
-            ) || [":keep", ":paused", ":parked"]
-                .iter()
-                .any(|suffix| label.ends_with(suffix))
-        })
-}
-
-fn candidates(
-    now: i64,
-    days: i64,
-    newest_count: usize,
-    workspaces: &[Workspace],
-) -> Vec<&Workspace> {
-    let cutoff = now.saturating_sub(days.saturating_mul(86_400));
-    let mut grouped: HashMap<&str, Vec<&Workspace>> = HashMap::new();
-    for workspace in workspaces {
-        grouped
-            .entry(&workspace.repository)
-            .or_default()
-            .push(workspace);
+    for candidate in log_candidates(now, log_days, &logs_root, &current_log_dir)? {
+        print_auxiliary("session_logs", &candidate);
     }
-    let newest: HashSet<&str> = grouped
-        .values_mut()
-        .flat_map(|rows| {
-            rows.sort_by(|left, right| {
-                right
-                    .modified_at
-                    .cmp(&left.modified_at)
-                    .then_with(|| left.path.cmp(&right.path))
-            });
-            rows.iter()
-                .take(newest_count)
-                .map(|row| row.path.as_str())
-                .collect::<Vec<_>>()
-        })
-        .collect();
-
-    workspaces
-        .iter()
-        .filter(|workspace| {
-            matches!(workspace.state.as_str(), "closed" | "done")
-                && workspace.closed_at.is_some_and(|closed| closed <= cutoff)
-                && !protected(&workspace.labels)
-                && !newest.contains(workspace.path.as_str())
-        })
-        .collect()
-}
-
-fn execute(path: &str) -> Result<(), String> {
-    let input = fs::read_to_string(path).map_err(|error| error.to_string())?;
-    let (now, days, newest_count, workspaces) = parse(&input)?;
-    for workspace in candidates(now, days, newest_count, &workspaces) {
-        println!(
-            "C\t{}\t{}\t{}",
-            workspace.path,
-            encode_hex(&workspace.repository),
-            workspace.bytes
-        );
+    if !prewarm_enabled {
+        for candidate in prewarm_candidates(now, prewarm_days, &prewarm_root)? {
+            print_auxiliary("prewarm_base", &candidate);
+        }
     }
     Ok(())
+}
+
+fn print_auxiliary(rule: &str, candidate: &(PathBuf, u64)) {
+    println!("A\t{}\t{}\t{}", encode_hex(&candidate.0.to_string_lossy()), rule, candidate.1);
+}
+
+fn log_candidates(now: i64, days: i64, root: &Path, current_log: &Path) -> Result<Vec<(PathBuf, u64)>, String> {
+    if days == 0 || !real_directory(root) { return Ok(Vec::new()); }
+    let cutoff = now.saturating_sub(days.saturating_mul(86_400));
+    let current_session = current_log.strip_prefix(root).ok().and_then(|relative| relative.components().next()).map(|part| root.join(part));
+    let mut candidates = Vec::new();
+    for entry in fs::read_dir(root).map_err(|error| error.to_string())? {
+        let path = entry.map_err(|error| error.to_string())?.path();
+        if !real_directory(&path) || current_session.as_deref() == Some(path.as_path()) || live_session(&path) { continue; }
+        if let Some((modified, bytes)) = tree_facts(&path) {
+            if modified <= cutoff { candidates.push((path, bytes)); }
+        }
+    }
+    Ok(candidates)
+}
+
+fn prewarm_candidates(now: i64, days: i64, root: &Path) -> Result<Vec<(PathBuf, u64)>, String> {
+    if days == 0 || !real_directory(root) { return Ok(Vec::new()); }
+    let cutoff = now.saturating_sub(days.saturating_mul(86_400));
+    let mut candidates = Vec::new();
+    for owner in fs::read_dir(root).map_err(|error| error.to_string())? {
+        let owner = owner.map_err(|error| error.to_string())?.path();
+        if !real_directory(&owner) { continue; }
+        for repository in fs::read_dir(&owner).map_err(|error| error.to_string())? {
+            let repository = repository.map_err(|error| error.to_string())?.path();
+            if !real_directory(&repository) { continue; }
+            let latest = repository.join("latest");
+            if !real_directory(&latest) { continue; }
+            if let Some((modified, bytes)) = tree_facts(&latest) {
+                if modified <= cutoff { candidates.push((latest, bytes)); }
+            }
+        }
+    }
+    Ok(candidates)
+}
+
+fn tree_facts(path: &Path) -> Option<(i64, u64)> {
+    let mut newest = 0;
+    let mut bytes = 0_u64;
+    let mut stack = vec![path.to_path_buf()];
+    while let Some(entry) = stack.pop() {
+        let metadata = fs::symlink_metadata(&entry).ok()?;
+        newest = newest.max(metadata.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_secs() as i64);
+        if metadata.file_type().is_symlink() { continue; }
+        if metadata.is_file() { bytes = bytes.saturating_add(metadata.len()); }
+        if metadata.is_dir() {
+            for child in fs::read_dir(entry).ok()? { stack.push(child.ok()?.path()); }
+        }
+    }
+    Some((newest, bytes))
+}
+
+fn real_directory(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_dir())
+}
+
+fn live_session(path: &Path) -> bool {
+    let owner = fs::read_to_string(path.join(".aiur-owner"));
+    let Ok(owner) = owner else { return false; };
+    let Some(pid) = owner.lines().nth(1).filter(|pid| !pid.is_empty()) else { return false; };
+    if !pid.bytes().all(|byte| byte.is_ascii_digit()) { return false; }
+    Command::new("kill").args(["-0", pid]).status().is_ok_and(|status| status.success())
 }
 
 fn encode_hex(value: &str) -> String {

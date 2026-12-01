@@ -3,39 +3,63 @@ defmodule Aiur.Retention.PolicyTest do
 
   alias Aiur.Retention.Policy
 
-  test "reports only old closed workspaces and protects newest and kept tickets" do
-    now = ~U[2026-12-01 12:00:00Z]
+  test "native candidate scan reports stale logs and prewarm copies, while skipping live and current logs" do
+    root = Aiur.TestSupport.tmp_root!("retention-policy")
+    logs = Path.join(root, "logs")
+    current = Path.join(logs, "current")
+    old = Path.join(logs, "old")
+    live = Path.join(logs, "live")
+    prewarm = Path.join([root, "prewarm", "owner", "repo", "latest"])
+    Enum.each([current, old, live, prewarm], &File.mkdir_p!/1)
+    File.write!(Path.join(old, "session.log"), String.duplicate("l", 31))
+    File.write!(Path.join(current, "session.log"), "current")
+    File.write!(Path.join(live, ".aiur-owner"), "instance\n#{System.pid()}\n")
+    File.write!(Path.join(prewarm, "base"), String.duplicate("p", 13))
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
 
-    workspaces = [
-      workspace("old-closed", "repo", "closed", ~U[2026-10-01 00:00:00Z], ~U[2026-10-01 00:00:00Z], [], 100),
-      workspace("recent", "repo", "done", ~U[2026-11-30 00:00:00Z], ~U[2026-11-30 00:00:00Z], [], 200),
-      workspace("open", "repo", "open", nil, ~U[2026-01-01 00:00:00Z], [], 300),
-      workspace("paused", "repo", "closed", ~U[2026-10-01 00:00:00Z], ~U[2026-10-01 00:00:00Z], ["agent:paused"], 400),
-      workspace("keep", "repo", "done", ~U[2026-10-01 00:00:00Z], ~U[2026-10-01 00:00:00Z], ["keep"], 500),
-      workspace("parked", "repo", "closed", ~U[2026-10-01 00:00:00Z], ~U[2026-10-01 00:00:00Z], ["agent:parked"], 600)
-    ]
+    now = DateTime.add(DateTime.utc_now(), 100 * 86_400, :second)
 
-    assert {:ok, candidates} = Policy.workspace_candidates(workspaces, now: now, closed_days: 30, newest_per_repository: 1)
+    assert {:ok, candidates} =
+             Policy.auxiliary_candidates(
+               now: now,
+               logs_root: logs,
+               current_log_dir: Path.join(current, "daemon.log"),
+               prewarm_root: Path.join(root, "prewarm"),
+               log_days: 30,
+               prewarm_days: 30
+             )
 
-    assert [%{path: "old-closed", bytes: 100, rule: :closed_workspace}] = candidates
-    assert %{reclaimable_bytes: 100, rules: %{closed_workspace: 100}} = Policy.report(candidates)
+    assert Enum.map(candidates, &{&1.path, &1.rule, &1.bytes}) == [
+             {old, :session_logs, 31},
+             {prewarm, :prewarm_base, 13}
+           ]
   end
 
-  test "newest workspace protection is scoped by repository" do
-    workspaces = [
-      workspace("repo-a-new", "repo-a", "done", ~U[2026-10-01 00:00:00Z], ~U[2026-11-30 00:00:00Z], [], 5),
-      workspace("repo-a-old", "repo-a", "closed", ~U[2026-10-01 00:00:00Z], ~U[2026-10-01 00:00:00Z], [], 7),
-      workspace("repo-b-new", "repo-b", "done", ~U[2026-10-01 00:00:00Z], ~U[2026-11-30 00:00:00Z], [], 9),
-      workspace("repo-b-old", "repo-b", "closed", ~U[2026-10-01 00:00:00Z], ~U[2026-10-01 00:00:00Z], [], 11)
-    ]
+  test "native apply safety rejects current, live, outside-root and enabled prewarm paths" do
+    root = Aiur.TestSupport.tmp_root!("retention-policy-safety")
+    logs = Path.join(root, "logs")
+    current = Path.join(logs, "current")
+    old = Path.join(logs, "old")
+    live = Path.join(logs, "live")
+    prewarm = Path.join([root, "prewarm", "owner", "repo", "latest"])
+    outside = Path.join(root, "outside")
+    Enum.each([current, old, live, prewarm, outside], &File.mkdir_p!/1)
+    File.write!(Path.join(live, ".aiur-owner"), "instance\n#{System.pid()}\n")
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
 
-    assert {:ok, candidates} = Policy.workspace_candidates(workspaces, now: ~U[2026-12-01 12:00:00Z], closed_days: 30, newest_per_repository: 1)
-
-    assert Enum.map(candidates, & &1.path) == ["repo-a-old", "repo-b-old"]
-    assert Policy.report(candidates).reclaimable_bytes == 18
+    opts = [logs_root: logs, current_log_dir: Path.join(current, "daemon.log"), prewarm_root: Path.join(root, "prewarm")]
+    assert Policy.auxiliary_candidate_safe?(:session_logs, old, opts)
+    refute Policy.auxiliary_candidate_safe?(:session_logs, current, opts)
+    refute Policy.auxiliary_candidate_safe?(:session_logs, live, opts)
+    refute Policy.auxiliary_candidate_safe?(:session_logs, outside, opts)
+    refute Policy.auxiliary_candidate_safe?(:prewarm_base, prewarm, Keyword.put(opts, :prewarm_enabled?, true))
   end
 
-  defp workspace(path, repository, state, closed_at, modified_at, labels, bytes) do
-    %{path: path, repository: repository, ticket_state: state, closed_at: closed_at, modified_at: modified_at, labels: labels, bytes: bytes}
+  test "native cleanup gate skips live leases, open pull requests, and unavailable trackers" do
+    assert {:skipped, :live_lease} = Policy.cleanup_gate(true, "github", true, :none)
+    assert {:skipped, :open_pull_request} = Policy.cleanup_gate(false, "github", true, :open)
+    assert {:skipped, :pull_request_state_unavailable} = Policy.cleanup_gate(false, "linear", true, :none)
+    assert {:skipped, :pull_request_state_unavailable} = Policy.cleanup_gate(false, "github", false, :none)
+    assert :ok = Policy.cleanup_gate(false, "github", true, :none)
   end
 end

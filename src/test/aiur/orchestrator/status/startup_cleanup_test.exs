@@ -76,6 +76,7 @@ defmodule Aiur.Orchestrator.Status.StartupCleanupTest do
     end
 
     def fetch_issue_states_by_ids(_issue_ids), do: {:ok, []}
+    def fetch_open_pull_requests_for_branch(_issue_id), do: {:ok, []}
     def hydrate_blocked_by(issue), do: {:ok, issue}
 
     defp notify(message) do
@@ -101,6 +102,15 @@ defmodule Aiur.Orchestrator.Status.StartupCleanupTest do
                tracker_kind: "github",
                code_host_available?: true,
                open_pr_fetcher: fn _ticket -> {:error, :offline} end
+             )
+  end
+
+  test "terminal cleanup guard fails closed for Linear tickets without pull-request visibility" do
+    assert {:skipped, :pull_request_state_unavailable} =
+             WorkspaceCleanup.new_run_lease_guard("linear-42", nil,
+               tracker_kind: "linear",
+               code_host_available?: true,
+               open_pr_fetcher: fn _ticket -> raise "Linear cleanup must not assume there is no open PR" end
              )
   end
 

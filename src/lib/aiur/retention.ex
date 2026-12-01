@@ -2,7 +2,7 @@ defmodule Aiur.Retention do
   @moduledoc "Retention reports for auxiliary data; workspace trash is managed by Aiur.Workspace.Trash."
 
   alias Aiur.Config
-  alias Aiur.Retention.{Catalog, Hook, Logs, Policy, Prewarm}
+  alias Aiur.Retention.{Catalog, Hook, Policy}
   alias Aiur.Workspace.Trash
 
   @spec report(keyword()) :: {:ok, map()} | {:error, term()}
@@ -10,7 +10,7 @@ defmodule Aiur.Retention do
     settings = Keyword.get(opts, :settings, Config.settings!())
 
     with {:ok, report} <- Catalog.report(opts),
-         report <- with_auxiliary_candidates(report, settings, opts),
+         {:ok, report} <- with_auxiliary_candidates(report, settings, opts),
          {:ok, extension} <- Hook.run(settings.retention.hook, :report, policy_document(settings.retention)) do
       {:ok, Map.put(report, :extension, extension)}
     end
@@ -36,19 +36,17 @@ defmodule Aiur.Retention do
 
   defp retain_auxiliary_candidates(candidates, settings, opts) do
     retainer = Keyword.get(opts, :retain_auxiliary_fun, &Trash.retain_auxiliary/3)
-    logs_root = Logs.root(opts)
-    prewarm_root = Prewarm.root(opts)
     prewarm_enabled? = Keyword.get(opts, :prewarm_enabled?, settings.prewarm.enabled)
     host = Keyword.get(opts, :host)
 
     Enum.reduce_while(candidates, :ok, fn candidate, :ok ->
       case candidate do
         %{path: path, rule: :session_logs} ->
-          retain_if_safe(Logs.safe_to_quarantine?(path, opts), path, logs_root, host, retainer)
+          retain_if_safe(Policy.auxiliary_candidate_safe?(:session_logs, path, opts), path, Policy.logs_root(opts), host, retainer)
 
         %{path: path, rule: :prewarm_base} ->
           prewarm_opts = Keyword.put(opts, :prewarm_enabled?, prewarm_enabled?)
-          retain_if_safe(Prewarm.safe_to_quarantine?(path, prewarm_opts), path, prewarm_root, host, retainer)
+          retain_if_safe(Policy.auxiliary_candidate_safe?(:prewarm_base, path, prewarm_opts), path, Policy.prewarm_root(opts), host, retainer)
 
         _ ->
           :ok
@@ -78,11 +76,16 @@ defmodule Aiur.Retention do
   defp with_auxiliary_candidates(report, settings, opts) do
     now = Keyword.get(opts, :now, DateTime.utc_now())
 
-    candidates =
-      report.candidates ++
-        Logs.candidates(settings.retention.log_days, now, opts) ++
-        Prewarm.candidates(settings.retention.prewarm_days, now, Keyword.put(opts, :prewarm_enabled?, settings.prewarm.enabled))
-
-    Policy.report(candidates)
+    with {:ok, auxiliary} <-
+           Policy.auxiliary_candidates(
+             Keyword.merge(opts,
+               now: now,
+               log_days: settings.retention.log_days,
+               prewarm_days: settings.retention.prewarm_days,
+               prewarm_enabled?: settings.prewarm.enabled
+             )
+           ) do
+      {:ok, Policy.report(report.candidates ++ auxiliary)}
+    end
   end
 end

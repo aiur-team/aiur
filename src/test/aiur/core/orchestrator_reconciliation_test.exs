@@ -130,7 +130,7 @@ defmodule Aiur.Core.OrchestratorReconciliationTest do
     end
   end
 
-  test "terminal issue state stops running agent and cleans workspace" do
+  test "terminal Linear issue state stops the agent and keeps the workspace when PR state is unavailable" do
     test_root = Aiur.TestSupport.tmp_root!("aiur-elixir-terminal-reconcile")
 
     issue_id = "issue-2"
@@ -184,11 +184,10 @@ defmodule Aiur.Core.OrchestratorReconciliationTest do
       refute Map.has_key?(updated_state.running, issue_id)
       refute MapSet.member?(updated_state.claimed, issue_id)
       refute Process.alive?(agent_pid)
-      # The save and delete of a closed ticket's workspace run in a task (#2743).
-      assert_receive {:workspace_cleanup_finished, ^issue_identifier, :ok}, 10_000
-      refute File.exists?(workspace)
+      assert_receive {:workspace_cleanup_finished, ^issue_identifier, {:skipped, :pull_request_state_unavailable}}, 10_000
+      assert File.dir?(workspace)
     after
-      File.rm_rf(test_root)
+      Aiur.TestCleanup.rm_rf!(test_root)
     end
   end
 end

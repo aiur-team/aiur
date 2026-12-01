@@ -1,23 +1,54 @@
 defmodule Aiur.Retention.Policy do
-  @moduledoc "Runs workspace retention selection in the bundled Rust policy engine."
+  @moduledoc "Runs retention candidate selection and safety checks in the bundled Rust policy engine."
 
-  @type workspace :: %{
-          required(:path) => Path.t(),
-          required(:repository) => String.t(),
-          required(:ticket_state) => String.t(),
-          required(:closed_at) => DateTime.t() | nil,
-          required(:labels) => [String.t()],
-          required(:modified_at) => DateTime.t(),
-          optional(:bytes) => non_neg_integer()
-        }
+  alias Aiur.Config.Paths
 
-  @spec workspace_candidates([workspace()], keyword()) :: {:ok, [map()]} | {:error, term()}
-  def workspace_candidates(workspaces, opts) do
-    now = Keyword.fetch!(opts, :now)
-    days = Keyword.fetch!(opts, :closed_days)
-    newest = Keyword.fetch!(opts, :newest_per_repository)
-    input = ["P\t#{DateTime.to_unix(now)}\t#{days}\t#{newest}"] ++ Enum.map(workspaces, &workspace_row/1)
-    run_engine(input)
+  @spec auxiliary_candidates(keyword()) :: {:ok, [map()]} | {:error, term()}
+  def auxiliary_candidates(opts) do
+    now = opts |> Keyword.get(:now, DateTime.utc_now()) |> DateTime.to_unix()
+    logs_root = opts |> Keyword.get(:logs_root, Path.join(System.user_home!(), ".aiur/logs")) |> expand_root()
+    current_log_dir = opts |> Keyword.get(:current_log_dir, Paths.log_root_dir()) |> Path.expand()
+    prewarm_root = opts |> Keyword.get(:prewarm_root, Paths.repo_state_root()) |> Path.expand()
+    log_days = Keyword.get(opts, :log_days, 0)
+    prewarm_days = Keyword.get(opts, :prewarm_days, 0)
+    prewarm_enabled = if Keyword.get(opts, :prewarm_enabled?, false), do: 1, else: 0
+
+    ["A\t#{now}\t#{log_days}\t#{prewarm_days}\t#{prewarm_enabled}\t#{encode_hex(logs_root)}\t#{encode_hex(current_log_dir)}\t#{encode_hex(prewarm_root)}"]
+    |> run_engine()
+  end
+
+  @spec logs_root(keyword()) :: Path.t()
+  def logs_root(opts), do: opts |> Keyword.get(:logs_root, Path.join(System.user_home!(), ".aiur/logs")) |> expand_root()
+
+  @spec prewarm_root(keyword()) :: Path.t()
+  def prewarm_root(opts), do: opts |> Keyword.get(:prewarm_root, Paths.repo_state_root()) |> Path.expand()
+
+  @spec auxiliary_candidate_safe?(atom(), Path.t(), keyword()) :: boolean()
+  def auxiliary_candidate_safe?(rule, path, opts) when rule in [:session_logs, :prewarm_base] do
+    logs_root = logs_root(opts)
+    current_log_dir = opts |> Keyword.get(:current_log_dir, Paths.log_root_dir()) |> Path.expand()
+    prewarm_root = prewarm_root(opts)
+    prewarm_enabled = if Keyword.get(opts, :prewarm_enabled?, false), do: 1, else: 0
+    root = if rule == :session_logs, do: logs_root, else: prewarm_root
+    header = "S\t#{rule}\t#{encode_hex(Path.expand(path))}\t#{encode_hex(root)}\t#{encode_hex(current_log_dir)}\t#{prewarm_enabled}"
+
+    case run_raw([header]) do
+      {:ok, "S\t1\n"} -> true
+      _ -> false
+    end
+  end
+
+  @spec cleanup_gate(boolean(), String.t(), boolean(), atom()) :: :ok | {:skipped, atom()}
+  def cleanup_gate(live_lease?, tracker_kind, code_host_available?, pr_state) do
+    lease = if live_lease?, do: "live", else: "clear"
+    available = if code_host_available?, do: "1", else: "0"
+    state = if pr_state == :none, do: "none", else: if(pr_state == :open, do: "open", else: "unknown")
+
+    case run_raw(["G\t#{lease}\t#{tracker_kind}\t#{available}\t#{state}"]) do
+      {:ok, "G\tok\n"} -> :ok
+      {:ok, "G\t" <> reason} -> {:skipped, cleanup_reason(String.trim(reason))}
+      _ -> {:skipped, :pull_request_state_unavailable}
+    end
   end
 
   @spec report([map()]) :: %{reclaimable_bytes: non_neg_integer(), rules: map(), candidates: [map()]}
@@ -31,32 +62,18 @@ defmodule Aiur.Retention.Policy do
     }
   end
 
-  defp workspace_row(workspace) do
-    closed_at = if workspace.closed_at, do: DateTime.to_unix(workspace.closed_at), else: "-"
-    labels = Enum.map_join(workspace.labels, ",", &encode_hex/1)
-
-    [
-      "W",
-      encode_hex(workspace.path),
-      encode_hex(workspace.repository),
-      encode_hex(workspace.ticket_state),
-      to_string(closed_at),
-      to_string(DateTime.to_unix(workspace.modified_at)),
-      to_string(Map.get(workspace, :bytes, 0)),
-      labels
-    ]
-    |> Enum.join("\t")
+  defp run_engine(rows) do
+    with {:ok, output} <- run_raw(rows), do: decode_candidates(output)
   end
 
-  defp run_engine(rows) do
+  defp run_raw(rows) do
     temp = Path.join(System.get_env("TMPDIR") || System.tmp_dir!(), "aiur-retention-policy-#{System.unique_integer([:positive])}.txt")
     input = Enum.join(rows, "\n") <> "\n"
 
     try do
       with :ok <- File.write(temp, input),
-           {output, 0} <- System.cmd(engine_path(), [temp], stderr_to_stdout: true),
-           {:ok, candidates} <- decode_candidates(output) do
-        {:ok, candidates}
+           {output, 0} <- System.cmd(engine_path(), [temp], stderr_to_stdout: true) do
+        {:ok, output}
       else
         {:error, reason} -> {:error, {:policy_input_failed, reason}}
         {output, status} when is_binary(output) and is_integer(status) -> {:error, {:policy_engine_failed, status, output}}
@@ -86,10 +103,13 @@ defmodule Aiur.Retention.Policy do
 
   defp decode_line(line) do
     case String.split(line, "\t") do
-      ["C", path, repository, bytes] ->
-        case decode_candidate(path, repository, bytes) do
-          {:ok, candidate} -> {:ok, candidate}
-          :error -> {:error, :invalid_policy_candidate}
+      ["A", path, rule, bytes] ->
+        with {:ok, decoded_path} <- Base.decode16(path, case: :mixed),
+             {bytes, ""} <- Integer.parse(bytes),
+             {:ok, rule} <- decode_rule(rule) do
+          {:ok, %{path: decoded_path, repository: nil, rule: rule, bytes: bytes}}
+        else
+          _ -> {:error, :invalid_auxiliary_candidate}
         end
 
       _ ->
@@ -97,16 +117,14 @@ defmodule Aiur.Retention.Policy do
     end
   end
 
-  defp decode_candidate(path, repository, bytes) do
-    with {:ok, path} <- Base.decode16(path, case: :mixed),
-         {:ok, repository} <- Base.decode16(repository, case: :mixed),
-         {bytes, ""} <- Integer.parse(bytes) do
-      {:ok, %{path: path, repository: repository, rule: :closed_workspace, bytes: bytes}}
-    else
-      _ -> :error
-    end
-  end
-
   defp engine_path, do: Application.app_dir(:aiur, "priv/retention-policy")
   defp encode_hex(value), do: Base.encode16(value, case: :lower)
+  defp decode_rule("session_logs"), do: {:ok, :session_logs}
+  defp decode_rule("prewarm_base"), do: {:ok, :prewarm_base}
+  defp decode_rule(_), do: :error
+  defp cleanup_reason("live_lease"), do: :live_lease
+  defp cleanup_reason("open_pull_request"), do: :open_pull_request
+  defp cleanup_reason(_), do: :pull_request_state_unavailable
+  defp expand_root("~" <> rest), do: Path.expand(System.user_home!() <> rest)
+  defp expand_root(path), do: Path.expand(path)
 end
