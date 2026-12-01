@@ -223,6 +223,22 @@ defmodule Aiur.LandingWatch.Journal do
     end)
   end
 
+  @spec record_suspected_flake(String.t(), String.t(), String.t(), pos_integer(), keyword()) :: :ok | {:error, term()}
+  def record_suspected_flake(identity, key, head, issue, opts) do
+    update(opts, fn state ->
+      flakes = Map.get(state, "suspected_flakes", %{})
+      row = Map.get(flakes, identity, %{"count" => 0, "seen" => %{}})
+      row = row |> Map.put("issue", issue) |> Map.update!("count", &(&1 + 1)) |> put_in(["seen", key], head)
+      {:ok, Map.put(state, "suspected_flakes", Map.put(flakes, identity, row))}
+    end)
+  end
+
+  @spec record_flake_repair(pos_integer(), pos_integer(), String.t(), map(), pos_integer(), keyword()) :: :ok | {:error, term()}
+  def record_flake_repair(issue, pr, identity, latest, count, opts) do
+    row = Map.take(latest, ~w(head inputs run attempt)) |> Map.merge(%{"count" => count, "pr" => pr})
+    update(opts, &{:ok, put_in(&1, [Access.key("flake_repairs", %{}), Access.key(to_string(issue), %{}), identity], row)})
+  end
+
   @spec record_failure_observation(map(), keyword()) :: :ok | {:error, term()}
   def record_failure_observation(row, opts \\ []) when is_map(row) do
     update(opts, fn state ->
@@ -386,16 +402,12 @@ defmodule Aiur.LandingWatch.Journal do
           "ci_merges",
           "conflict_update_arms"
         ] or
-          MapSet.member?(retained, entry_key) or recent_worker_handoff?(row, recently_written)
+          MapSet.member?(retained, entry_key) or match?(%{"worker_review_handoff" => %{"written_at" => at}} when is_integer(at) and at >= recently_written, row)
       end)
 
     state = retain_failure_attempts(state, retained)
     {:ok, state |> retain_head_holds(holds, retained) |> retain_conflict_arms(retained)}
   end
-
-  # A simultaneous PR listing can miss a newly published head.
-  defp recent_worker_handoff?(%{"worker_review_handoff" => %{"written_at" => at}}, cutoff) when is_integer(at), do: at >= cutoff
-  defp recent_worker_handoff?(_row, _cutoff), do: false
 
   defp retain_failure_attempts(state, retained) do
     attempts = Map.get(state, "merge_group_failure_attempts", %{})

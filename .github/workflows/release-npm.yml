@@ -269,6 +269,9 @@ jobs:
       - name: Version pre-check
         run: aiur --version
 
+      - name: Install skills from the packed launcher
+        run: bash packaging/scripts/release-npm/smoke-skills.sh "$(command -v aiur)"
+
       - name: Installed tmux pane controls
         run: |
           launcher="$(npm root -g)/aiur-cli"

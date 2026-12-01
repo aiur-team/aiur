@@ -35,7 +35,7 @@
   },
   "prior": [],
   "dependency_kind": "required",
-  "summary": "Dispatches workflow stage attempts, advances them using Command outcomes, and evaluates managed review decisions.",
+  "summary": "Runs workflow stage attempts, advances them using Command outcomes, records flow timing, and evaluates managed review decisions.",
   "status": "core",
   "install": {
     "type": "included"

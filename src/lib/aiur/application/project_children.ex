@@ -7,6 +7,8 @@ defmodule Aiur.Application.ProjectChildren do
   Unmigrated per-project modules stay machine-level and serve the daemon config.
   """
 
+  alias Aiur.Application.WorkflowRequest
+
   @doc "Repository-scoped workers that projects mode starts in each project tree."
   @spec pollers() :: [module()]
   def pollers,
@@ -48,7 +50,7 @@ defmodule Aiur.Application.ProjectChildren do
       Aiur.RepoBase,
       Aiur.Conversation.HeadTable,
       Aiur.Events.project_children(),
-      Aiur.WorkflowEngine,
+      {Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2},
       Aiur.GitHub.OpenIssueSnapshot,
       Aiur.BuildOrder.Features,
       Aiur.Orchestrator.OptimisticLedger,
