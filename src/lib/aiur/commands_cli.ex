@@ -169,9 +169,12 @@ defmodule Aiur.CommandsCLI do
       age_ms: nil,
       freshness: :unknown,
       partial: Map.get(health, :partial?, true),
-      reasons: health |> Map.get(:reason) |> List.wrap() |> Enum.reject(&is_nil/1)
+      reasons: source_reasons(Map.get(health, :reason))
     }
   end
+
+  defp source_reasons(:retained_store_partial), do: [:retained_store_partial, :run_aiur_commands_repair]
+  defp source_reasons(reason), do: List.wrap(reason)
 
   defp unavailable_source(reason), do: source(%{status: :unavailable, partial?: true, reason: reason})
 
