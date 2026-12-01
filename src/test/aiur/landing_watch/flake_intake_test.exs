@@ -10,10 +10,13 @@ defmodule Aiur.LandingWatch.FlakeIntakeTest do
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(journal) end)
 
     request = fn
-      %{method: :get} ->
+      %{method: :get, caller: "landing_watch_flake_search"} ->
         {:ok, %{status: 200, body: %{"items" => []}}}
 
-      %{method: :post, body: body} ->
+      %{method: :get, caller: caller} when caller in ["ticket_intake_open_issues", "ticket_intake_closed_issues"] ->
+        {:ok, %{status: 200, body: []}}
+
+      %{method: :post, caller: "landing_watch_flake_issue", body: body} ->
         send(parent, {:created, body})
         {:ok, %{status: 201, body: %{"number" => 992}}}
     end
@@ -28,5 +31,6 @@ defmodule Aiur.LandingWatch.FlakeIntakeTest do
 
     assert_received {:created, body}
     assert body["labels"] == ["bug", "needs-triage", "nuc:parked", "flake"]
+    assert body["body"] =~ "## Creation review\n\nno match"
   end
 end
