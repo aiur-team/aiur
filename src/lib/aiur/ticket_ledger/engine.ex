@@ -39,7 +39,7 @@ defmodule Aiur.TicketLedger.Engine do
     directory =
       Path.join(
         System.tmp_dir!(),
-        "aiur-ticket-ledger-#{System.unique_integer([:positive, :monotonic])}"
+        "aiur-ticket-ledger-#{:crypto.strong_rand_bytes(16) |> Base.url_encode64(padding: false)}"
       )
 
     :ok = File.mkdir(directory)
