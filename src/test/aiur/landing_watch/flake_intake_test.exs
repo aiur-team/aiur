@@ -1,6 +1,7 @@
 defmodule Aiur.LandingWatch.FlakeIntakeTest do
   use Aiur.TestSupport
 
+  alias Aiur.CI.FlakePolicy
   alias Aiur.LandingWatch.FlakeRecorder
 
   test "suspected flake creation keeps its marker and records the reason without intake lookup" do
@@ -31,7 +32,7 @@ defmodule Aiur.LandingWatch.FlakeIntakeTest do
 
     assert_received {:created, body}
     assert body["labels"] == ["bug", "needs-triage", "nuc:parked", "flake"]
-    assert String.starts_with?(body["body"], Aiur.CI.FlakePolicy.suspected_marker())
+    assert String.starts_with?(body["body"], FlakePolicy.suspected_marker())
     refute body["body"] =~ "AIUR_RUN_QUARANTINED"
     assert body["body"] =~ "## Creation review\n\nExisting flakes cover different tests than"
   end
