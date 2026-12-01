@@ -108,3 +108,6 @@ src/priv/static/vendor/elk/0.11.1/aiur-layout-client.js
 /src/priv/flake-policy
 /src/priv/flake-policy.sha256
 /src/priv/flake-policy.*.tmp
+/src/priv/local-merge-queue
+/src/priv/local-merge-queue.sha256
+/src/priv/local-merge-queue.*.tmp

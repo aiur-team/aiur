@@ -105,6 +105,14 @@ Each of five sources permits ten pages: at most 40 GraphQL page requests and 10 
 
 Measured on aiur-team/aiur, 2026-10-12, with a 48-hour merge/Actions range: eight GraphQL pages cost 12 points (176 merges, nine releases and 137 tags across repository history, zero incidents); four REST pages returned 311 runs. This read-only census used the shipped query shapes; no saving is claimed.
 
+## Daemon local merge queue
+
+Opted-in repositories use open-PR observations and uncached merge facts before
+testing and again before landing. Decision requests use `local_merge_queue`.
+It reads the base and legacy check summary with Contents permission and\nreads active rules with Metadata permission. A recognized private-plan limit\nis accepted only when the base is confirmed unprotected. Native auto-merge withdrawal uses `local_merge_queue_withdrawal`. Gate attempts
+use local CI report intake. The daemon fetches pinned Git refs and fast-forwards
+the tested base with an exact Git lease. See [local queue configuration](/reference/merge-policy#local-merge-queue).
+
 ## Operator PR merge command
 
 `aiur pr merge` uses the operator's stored `gh` credential in its standalone process; it never sends that credential to the daemon. Its direct GitHub reads are outside the agent guard ledger. No quota saving is claimed.

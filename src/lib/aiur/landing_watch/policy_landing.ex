@@ -4,12 +4,12 @@ defmodule Aiur.LandingWatch.PolicyLanding do
   alias Aiur.{Commands, ReviewPolicy, ReviewPolicyRuntime, TicketBranch}
   alias Aiur.GitHub.{Access, LandingWithdrawal}
   alias Aiur.LandingWatch.{Journal, TicketLookup, WorkerHandoff}
-  alias Aiur.PrMerge.{Facts, Gate, Queue}
+  alias Aiur.PrMerge.{Client, Facts, Gate, Queue}
 
   @spec managed?(map(), keyword()) :: boolean()
   def managed?(_observation, opts) do
     case settings(opts) do
-      {:ok, settings} -> ReviewPolicy.configured?(settings.merge_policy)
+      {:ok, settings} -> Aiur.LocalMergeQueue.enabled?(settings) or ReviewPolicy.configured?(settings.merge_policy)
       {:error, _} -> true
     end
   end
@@ -18,9 +18,11 @@ defmodule Aiur.LandingWatch.PolicyLanding do
   def process(observation, opts) do
     case settings(opts) do
       {:ok, settings} ->
-        if ReviewPolicy.configured?(settings.merge_policy),
-          do: observe(observation, ReviewPolicy.resolve_repository(settings), opts),
-          else: :legacy
+        cond do
+          Aiur.LocalMergeQueue.enabled?(settings) -> :ok
+          ReviewPolicy.configured?(settings.merge_policy) -> observe(observation, ReviewPolicy.resolve_repository(settings), opts)
+          true -> :legacy
+        end
 
       {:error, reason} ->
         {:error, {:review_policy_unavailable, reason}}
@@ -54,7 +56,7 @@ defmodule Aiur.LandingWatch.PolicyLanding do
 
   defp observe_action("read", observation, settings, opts) do
     with {:ok, token} <- Access.require_token(opts),
-         api <- Keyword.get(opts, :policy_api, &request(token, opts, &1, &2, &3)),
+         api <- Keyword.get(opts, :policy_api, &Client.decision_request(token, Keyword.put(opts, :caller, "landing_watch_review_policy"), &1, &2, &3)),
          {:ok, pr} <- Facts.read(api, settings, observation.number, %{}),
          {:ok, decisions} <- blocking_commands(pr.command_tickets, opts),
          handoff <- WorkerHandoff.verified?(pr, settings.tracker.github.repo, opts),
@@ -130,22 +132,6 @@ defmodule Aiur.LandingWatch.PolicyLanding do
       :ok
     end
   end
-
-  defp request(token, opts, method, path, body) do
-    method = %{"get" => :get, "post" => :post, "put" => :put}[method]
-    url = if path == "graphql", do: Access.graphql_url(), else: "#{Access.base_url()}/#{path}"
-    request = %{method: method, url: url, token: token, body: body, caller: "landing_watch_review_policy", freshness: :decision}
-
-    case Keyword.get(opts, :request_fun, &Access.default_request_fun/1).(request) do
-      {:ok, %{status: status, body: body}} when status in 200..299 -> decode(body)
-      {:ok, %{status: 404}} -> {:error, "GitHub 404: not found"}
-      {:ok, %{status: status}} -> {:error, {:github_status, status}}
-      {:error, _} = error -> error
-    end
-  end
-
-  defp decode(body) when is_binary(body), do: Jason.decode(body)
-  defp decode(body), do: {:ok, body}
 
   defp ticket(observation, settings),
     do: observation |> Map.get(:rest) |> ReviewPolicy.ticket_ref(settings.tracker.github.repo) |> TicketBranch.ticket_id()
