@@ -14,21 +14,16 @@ defmodule Aiur.Orchestrator.CiLifecycle.TransitionsTest do
     test "a deactivated+ci-wait entry is woken by the CI terminal event" do
       test_pid = self()
       on_exit(fn -> Aiur.TestSupport.stop_test_runners(test_pid) end)
-
       identifier = unique_identifier("deactivated-terminal-wake")
       recorder = start_recorder()
       issue = issue(identifier, "ci-wait")
-
       state = running_state(issue, recorder, :deactivated, paused_reason: :ci_wait)
       armed = CiLifecycle.pause_issue_for_ci_wait(state, issue)
-
       in_progress_issue = %{issue | state: "in-progress"}
-
       fetch_live = fn [id] ->
         send(test_pid, {:terminal_issue_fetch, id})
         {:ok, [in_progress_issue]}
       end
-
       next = CiLifecycle.maybe_resume_for_ci_terminal(armed, identifier, :passed, terminal_issue_fetcher: fetch_live)
 
       assert_received {:terminal_issue_fetch, ^identifier}
