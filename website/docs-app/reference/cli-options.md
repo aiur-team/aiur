@@ -16,7 +16,7 @@ This table lists flags accepted by the release parser and shared launcher. See t
 | `aiur --digest` | Prints the compact digest for the current run. | `aiur --digest` |
 | `aiur --dir PATH` | Selects a working directory for a supported command. | `aiur --dir ./project` |
 | `aiur --done TEXT` | Adds completion text to a supported command. | `aiur --done 'Merged'` |
-| `aiur --executor` | Marks the run as Executor-owned and registers its renewing principal in `executor-roster`. Recording is **not** gated on this flag: every run arms the supervised `executor.#` listener and the wake inbox, so PR-lifecycle, CI and attention records exist for a later agent to replay. What the flag adds is authority — created and deferred Commands are raised as needs-attention alerts only on an Executor-owned run. On startup it also records an informational, retrospective daemon heartbeat gap when the durable lifecycle journal confirms a clean stop or an unclosed prior start. This is not live monitoring: no alert is emitted while Aiur is stopped; the notice appears on the next Executor startup. `LISTENER absent` is therefore always a fault. | `aiur --bg --executor` |
+| `aiur --executor` | Marks the run as Executor-owned and registers its renewing principal in `executor-roster`. Recording is **not** gated on this flag: every run arms the supervised `executor.#` listener and the wake inbox, so PR-lifecycle, CI and attention records exist for a later agent to replay. What the flag adds is authority — created and deferred Commands are raised as needs-attention alerts only on an Executor-owned run. On startup it also records an informational, retrospective daemon heartbeat gap when the durable lifecycle journal confirms a clean stop or an unclosed prior start. For live alerts while Aiur is stopped, configure the [host monitor](/guide/push-relay#monitor-the-daemon-from-the-host). `LISTENER absent` is therefore always a fault. | `aiur --bg --executor` |
 | `aiur --gateway NAME` | Must be the first argument. Selects a registry gateway by name, label or `gateway_id` like `--instance`, or `all` or `local`; see [Selecting by `--gateway`](#selecting-by-gateway). | `aiur --gateway nook status` |
 | `aiur --harness NAME` | Legacy parser option; does not change the configured agent harness. Use the workflow agent configuration. | `aiur --harness codex` |
 | `aiur --headless` | Requests no terminal UI. Background launch injects it unless `--interactive` is present. | `aiur run --headless` |
@@ -147,14 +147,19 @@ A contract version 1 daemon ignores `request_id`. Audit lines carry `request_id`
 | Command | Takes `--project` |
 | --- | --- |
 | `queue`, `lane`, `epic`, `feature`, `units`, `build-orders`, `analytics`, `set` (not `set --list` or `set max-agents`) | Yes |
-| `status`, `agents`, `alerts` and every other command | No: exit 64 `--project does not apply` |
+| `take`, `release`, `park`, `redispatch`, `--todo`, `ticket owner`, `ticket assign` | Yes |
+| `pause`, `resume` | Yes for ticket IDs or the whole project. Use `pause --project o/b` for the whole project. |
+| `message`, `message --status` | Yes. Put `--project` before the ticket ID or `--status`. |
+| `config explain` | Yes, after the config key. Reads the named project's config even when its tree is stopped. |
+| Other commands, including `status`, `agents` and `alerts` | Exit 64 with `--project does not apply` |
 
 When `--project` is omitted:
 
 - **Local**: the project is the repository of the current directory when this gateway runs it; otherwise the gateway's only project.
 - **Remote**: the gateway's only project.
 - **Several projects and no match**: exit 64 `pick a project: o/a, o/b`; nothing runs.
+- **No running projects on a multi-project gateway**: exit 64 `this gateway has no running projects`.
 
 A single-project gateway ignores a matching `--project` and refuses another one (exit 64 `unknown project 'o/z'; this gateway has: o/a`). `--project` cannot be combined with `--instance all` or `--gateway all`, and must look like `owner/repo`.
 
-`aiur set` and `aiur set --unset` over a gateway send `project` instead of the caller's working directory. Ticket-id commands (`take`, `message`, `--todo`, ...) do not take `--project` yet.
+`aiur set` and `aiur set --unset` over a gateway send `project` instead of the caller's working directory.

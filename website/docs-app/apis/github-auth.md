@@ -145,6 +145,12 @@ every request a determined agent could make.
 | Any direct-HTTP client — `curl`, `Req`, a Python script, a Node fetch | No — unauthenticated from an agent workspace. |
 | The daemon's own GitHub traffic | No — it runs as the daemon's own credential (the App installation token under App auth), a separate budget pool. |
 
+## Development restart repair issues
+
+On a failed staged build, `aiurdev restart` uses the local operator’s `gh` credentials and the source checkout’s GitHub.com `origin`. It looks up the `release-fix` label and lists matching issues through REST, including closed issues, to find the exact commit SHA.
+
+It creates the label if needed, then creates one issue or adds a comment to the existing issue. The GitHub writes require issue access to the origin repository. If reporting fails, restart prints the failure and keeps the build’s nonzero exit status.
+
 ## Human-review base checks
 
 Human-review state writes compare the open PR with the configured base; stale heads also read fresh `mergeable` data for the exact PR head. State-label swaps add the target, revalidate current labels, then remove other state labels. Writes retry short local GitHub budget holds within the bounded wait policy.
@@ -163,7 +169,9 @@ A head pushed after approval is classified once per approved/new head pair by th
 
 A worker's `human-review` handback also reads the PR's approval (one GraphQL read, `approved_handoff`) and, when the approved commit is not the head, repeats the `approval_carry` reads on every such handback.
 
-The approval carries only when the contribution diff (merge base to head) is identical, context included; hunk positions may shift with base edits above them. Any conflict resolution does not carry. The PR body `Tested head` must name the new head.
+The approval carries across merges and rebases when the contribution diff (merge base to head) is unchanged. The REST comparison checks changed lines and surviving context, allowing positions to shift with base edits. The PR body `Tested head` must name the new head.
+
+When GitHub caps the file list, Aiur fetches the pinned commits into a temporary bare repository and compares exact path, file mode, and object ID changes. A changed contribution needs review.
 
 A carried approval posts a PR comment and info alert. Other verdicts raise `stale_approved_pr_head`; unreadable comparisons count as changed.
 

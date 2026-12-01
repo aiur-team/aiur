@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dialog — aiur-style</title>
+  <script src="../dist/init/theme-init.js" data-default="dark"></script>
+  <link rel="stylesheet" href="../dist/fonts.css"><link rel="stylesheet" href="../dist/aiur-style.css"><link rel="stylesheet" href="component.css">
+  <script type="module" src="component.js"></script>
+</head>
+<body><a href="components.html">Components</a><main id="dialogs"><h1>Dialog</h1>
+<div class="row"><button type="button" class="aiur-button" data-open-dialog="add-agent">Add agent</button></div>
+<dialog class="aiur-dialog" id="add-agent" aria-labelledby="add-agent-title">
+  <header class="aiur-dialog__header"><h2 class="aiur-dialog__title" id="add-agent-title">Add agent</h2><button type="button" class="aiur-button aiur-button--ghost aiur-button--icon aiur-button--sm" aria-label="Close" data-close-dialog>×</button></header>
+  <div class="aiur-dialog__body">
+    <div class="aiur-form-field"><label class="aiur-label" for="d-ticket">Ticket</label><input class="aiur-input" id="d-ticket" placeholder="#8326"></div>
+  </div>
+  <footer class="aiur-dialog__footer"><button type="button" class="aiur-button aiur-button--ghost aiur-button--sm" data-close-dialog>Cancel</button><button type="button" class="aiur-button aiur-button--sm" data-close-dialog>Add</button></footer>
+</dialog>
+</main></body>
+</html>

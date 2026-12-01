@@ -2,7 +2,7 @@ defmodule AiurEngineKeepAgentsTest do
   use ExUnit.Case, async: true
   import Aiur.TestSupport.EngineCase
 
-  test "unsupported preflight leaves stop, build and start untouched" do
+  test "unsupported preflight leaves stop and start untouched" do
     {output, status} =
       run_sourced_engine(
         """
@@ -11,7 +11,7 @@ defmodule AiurEngineKeepAgentsTest do
         dispatch_run() { echo START; }
         cmd_restart --keep-agents
         """,
-        [{"AIUR_RESTART_BUILD_CMD", "echo BUILD"}]
+        [{"AIUR_RESTART_BUILD_CMD", nil}]
       )
 
     assert status != 0
@@ -104,21 +104,21 @@ defmodule AiurEngineKeepAgentsTest do
     assert File.read!(pidfile) == "provider-record\n"
   end
 
-  test "failed rebuild reports retained providers and never starts" do
+  test "failed rebuild never prepares a handoff or stops providers" do
     {output, status} =
       run_sourced_engine(
         """
-        run_control_rpc() { echo '__AIUR_HANDOFF__:retained'; }
+        run_control_rpc() { echo PREPARE; }
         cmd_stop() { echo STOP; }
         dispatch_run() { echo START; }
         cmd_restart --keep-agents
         """,
-        [{"AIUR_RESTART_BUILD_CMD", "exit 42"}]
+        [{"AIUR_RESTART_BUILD_CMD", "exit 42"}, {"AIUR_RELEASE_DIR", fake_release()}]
       )
 
     assert status == 42
-    assert output =~ "handoff retained and providers retained"
-    assert output =~ "orphan timeout"
+    refute output =~ "PREPARE"
+    refute output =~ "STOP"
     refute output =~ "START"
   end
 

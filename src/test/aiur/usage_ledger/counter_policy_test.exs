@@ -4,6 +4,27 @@ defmodule Aiur.UsageLedger.CounterPolicyTest do
   alias Aiur.{TrackerIdentity, UsageEnvelope}
   alias Aiur.UsageLedger.CounterPolicy
 
+  test "project identity survives serialization and scopes deduplication and absolute counters" do
+    a = envelope(project: "o/a", tokens: %{input: 10})
+    b = envelope(project: "o/b", tokens: %{input: 4})
+    legacy = envelope(tokens: %{input: 7})
+
+    for event <- [a, b] do
+      encoded = UsageEnvelope.Codec.encode(event)
+      assert encoded["project"] == event.project
+      assert {:ok, ^event} = UsageEnvelope.Codec.decode(encoded)
+    end
+
+    legacy_encoded = UsageEnvelope.Codec.encode(legacy)
+    refute Map.has_key?(legacy_encoded, "project")
+    assert {:ok, ^legacy} = UsageEnvelope.Codec.decode(legacy_encoded)
+
+    assert {:ok, %{delta: %{tokens: %{input: 10}}, state: state}} = CounterPolicy.apply(CounterPolicy.new(), a)
+    assert {:ok, %{delta: %{tokens: %{input: 4}}, state: state}} = CounterPolicy.apply(state, b)
+    assert {:ok, %{delta: %{tokens: %{input: 7}}, state: state}} = CounterPolicy.apply(state, legacy)
+    assert {:duplicate, ^state} = CounterPolicy.apply(state, a)
+  end
+
   test "derives monotonic absolute token and exact-cost deltas without changing source evidence" do
     first = envelope(tokens: %{input: 10, output: 7}, cost: money("1.00", :absolute))
 

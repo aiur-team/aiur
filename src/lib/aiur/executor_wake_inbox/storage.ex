@@ -84,6 +84,8 @@ defmodule Aiur.ExecutorWakeInbox.Storage do
   def pending_key(%{"kind" => kind, "finding_key" => key} = record) when kind in ["work_overlap", "creator_question_overlap"] and is_binary(key),
     do: {record["topic_class"], "#{record["repository"]}:#{record["ticket"]}:#{key}"}
 
+  def pending_key(%{"host_alert_key" => key} = record), do: {record["topic_class"], key}
+
   def pending_key(record), do: {record["topic_class"], record["ticket"]}
 
   @doc "Adds a wake to the pending set, merging it into an earlier wake with the same key."

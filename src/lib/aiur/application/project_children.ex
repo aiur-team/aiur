@@ -9,7 +9,19 @@ defmodule Aiur.Application.ProjectChildren do
 
   @doc "Modules a projects-mode machine list drops: they poll or dispatch for one repository."
   @spec pollers() :: [module()]
-  def pollers, do: [Aiur.GitHub.Listeners, Aiur.OverlapReviewer, Aiur.Orchestrator | List.wrap(Aiur.BuildQueue.child(true))]
+  def pollers, do: [Aiur.GitHub.Listeners, Aiur.OverlapReviewer, Aiur.Orchestrator, Aiur.AgentTriggers | List.wrap(Aiur.BuildQueue.child(true))]
+
+  @doc false
+  @spec agent_triggers_child() :: {module(), keyword()} | nil
+  def agent_triggers_child do
+    case Aiur.Config.settings() do
+      {:ok, %{agent_triggers: [_ | _] = triggers}} ->
+        {Aiur.AgentTriggers, triggers: triggers, start: &AiurWeb.AgentConversations.start_trigger/2}
+
+      _disabled ->
+        nil
+    end
+  end
 
   @doc "Called from the project root's `init/1`, so name helpers already see its context."
   @spec specs(Aiur.Project.t(), keyword()) :: [Supervisor.child_spec() | {module(), term()} | module()]
@@ -28,14 +40,16 @@ defmodule Aiur.Application.ProjectChildren do
       Aiur.Orchestrator.SnapshotCache,
       Aiur.Orchestrator.SnapshotStore,
       Aiur.Orchestrator.SnapshotPublisher,
+      Aiur.PauseContainment,
       # Seed the fail-closed admission table before the Orchestrator's first dispatch.
       Aiur.Orchestrator.SpendCap.Store,
       Aiur.GitHub.Listeners,
       Aiur.OverlapReviewer,
       {Aiur.Orchestrator, name: Aiur.Project.name(Aiur.Orchestrator, id), initial_poll?: Application.get_env(:aiur, :orchestrator_initial_poll?, true)},
       Aiur.BuildQueue.child(Keyword.get(opts, :recording?, true)),
-      # Last, so its isolated restarts never cascade through `:rest_for_one`; idle until a dashboard subscribes.
-      AiurWeb.Build.IndexSupervisor
+      # Idle until a dashboard subscribes.
+      AiurWeb.Build.IndexSupervisor,
+      agent_triggers_child()
     ]
     |> List.flatten()
     |> Enum.reject(&is_nil/1)

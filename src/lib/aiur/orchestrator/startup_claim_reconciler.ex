@@ -12,6 +12,7 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler do
   alias Aiur.Orchestrator.{CiLifecycle, DispatchPolicy, Lifecycle, Reconciler, State, TrackerTasks}
   alias Aiur.Orchestrator.IssueSync.TransitionAlerts
   alias Aiur.Orchestrator.StartupClaimReconciler.{BootMarker, Observation, Release}
+  alias Aiur.Ownership
 
   @max_release_attempts 3
   @ancestry_backoff_ms 30_000
@@ -106,7 +107,11 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler do
   # Another instance's claim is not an orphan of this daemon (#5803).
   defp reconcile_issue(%State{} = state, %Issue{identifier: identifier} = issue, live_identifiers, opts)
        when is_binary(identifier) do
-    if Aiur.Instance.skip?(identifier, issue.labels, :orphan_claim), do: {:ok, state, issue}, else: reconcile_owned(state, issue, live_identifiers, opts)
+    case Ownership.view_status(issue, opts) do
+      :unknown -> {:retry, state, issue}
+      :foreign -> {:ok, state, issue}
+      :allowed -> if Aiur.Instance.skip?(identifier, issue.labels, :orphan_claim), do: {:ok, state, issue}, else: reconcile_owned(state, issue, live_identifiers, opts)
+    end
   end
 
   defp reconcile_issue(state, issue, _live_identifiers, _opts), do: {:ok, state, issue}

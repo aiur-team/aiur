@@ -7,12 +7,14 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.PersistenceAndPollTest do
 
   alias Aiur.AlertFeed
   alias Aiur.Config
+  alias Aiur.DecisionStore
   alias Aiur.DispatchBudgetStore
   alias Aiur.Issue
   alias Aiur.Orchestrator
   alias Aiur.Orchestrator.Dispatcher
   alias Aiur.Orchestrator.Dispatcher.BudgetTrip
   alias Aiur.Orchestrator.DispatchPolicy
+  alias Aiur.Orchestrator.FeatureSupply
   alias Aiur.Orchestrator.TrackerTasks
 
   defmodule LifetimeLatchGitHubClient do
@@ -202,6 +204,16 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.PersistenceAndPollTest do
     alert = Enum.find(AlertFeed.list(roots: []), &(&1["topic"] == topic))
     assert alert["needs_attention"] == false
     assert alert["severity"] == "info"
+
+    assert command = Enum.find(DecisionStore.list(), &(&1.ticket.identifier == issue.identifier and &1.kind == "stalled_root"))
+    assert command.context.short_summary =~ "lifetime dispatch limit"
+
+    dependent = %Issue{id: "dependent", identifier: "repo#dependent", state: "todo", blocked_by: [%{id: issue.id, identifier: issue.identifier, state: "needs-triage"}]}
+    FeatureSupply.observe(state, [dependent])
+
+    assert [updated] = Enum.filter(DecisionStore.list(), &(&1.ticket.identifier == issue.identifier and &1.kind == "stalled_root"))
+    assert updated.decision_id == command.decision_id
+    assert updated.context.short_summary =~ "Holds 1 dependent"
   end
 
   # One poll cycle as the orchestrator runs it: consult dispatch eligibility, and
