@@ -95,10 +95,11 @@ defmodule Aiur.BuildQueue.Server do
   defp probe(%{settings: %{build_queue: %{enabled: false}}} = state), do: AttentionHealth.store(state)
 
   defp probe(state) do
-    task = Task.async(fn -> state.tracker.open_issue_labels(1) end)
+    task = Task.Supervisor.async_nolink(Aiur.TaskSupervisor, fn -> state.tracker.open_issue_labels(1) end)
 
     case Task.yield(task, 500) do
       {:ok, probe} -> state |> initialize(probe) |> AttentionHealth.store()
+      {:exit, reason} -> state |> initialize({:error, {:probe_exit, reason}}) |> AttentionHealth.store()
       nil -> AttentionHealth.store(%{state | status: :initializing, probe: task.ref})
     end
   end
@@ -296,6 +297,11 @@ defmodule Aiur.BuildQueue.Server do
 
   def handle_info(:retry_writes, %{status: status} = state) when status in [:running, :writes_paused], do: {:noreply, reconcile(state)}
   def handle_info({:DOWN, _ref, :process, pid, _reason}, %{exchange_pid: pid} = state), do: {:noreply, %{state | exchange_pid: nil}}
+
+  def handle_info({:DOWN, ref, :process, _pid, reason}, %{probe: ref} = state) when is_reference(ref) do
+    {:noreply, %{state | probe: nil} |> initialize({:error, {:probe_exit, reason}}) |> AttentionHealth.store()}
+  end
+
   def handle_info(message, state), do: NativeBlockerRefresh.handle_info(message, state, &request/1)
 
   defp rebuild(_from, state, force \\ false) do
