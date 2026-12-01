@@ -137,11 +137,12 @@ defmodule Aiur.Linear.ClientBehaviorTest do
 
     assert Enum.map(issues, & &1.id) == issue_ids
 
-    assert_receive {:fetch_issue_states_page, query, %{ids: ^first_batch_ids, first: 50, relationFirst: 50}}, 1000
+    assert_receive {:fetch_issue_states_page, query, %{ids: ^first_batch_ids, identifiers: ^first_batch_ids, first: 50, relationFirst: 50}}, 1000
 
     assert query =~ "AiurLinearIssuesById"
+    assert query =~ "identifier: {in: $identifiers}"
 
-    assert_receive {:fetch_issue_states_page, ^query, %{ids: ^second_batch_ids, first: 5, relationFirst: 50}}, 1000
+    assert_receive {:fetch_issue_states_page, ^query, %{ids: ^second_batch_ids, identifiers: ^second_batch_ids, first: 5, relationFirst: 50}}, 1000
   end
 
   test "linear client logs response bodies for non-200 graphql responses" do
