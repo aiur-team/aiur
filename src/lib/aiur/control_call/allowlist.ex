@@ -298,6 +298,7 @@ defmodule Aiur.ControlCall.Allowlist do
   @rows Enum.map(@agent_rows, fn {function, arity, class, positional, options} -> {{@agent, function, arity}, %{class: class, positional: positional, options: options}} end) ++
           [
             {{[:Aiur, :ListenModeCli], :run, 2}, %{class: &__MODULE__.listen_mode_category/1, positional: [:non_empty_string, :string_list], options: %{}}},
+            {{[:Aiur, :ControlCLI, :TicketIntake], :rpc, 2}, %{class: :tickets, positional: [{:enum, ["find", "create", "update"]}, :non_empty_string], options: %{}}},
             {{@handoff, :report, 0}, %{class: :read, positional: [], options: %{json: :boolean, wait_ms: :non_negative, expected_id: :string}}},
             {{@handoff, :report, 1}, %{class: :read, positional: [:keyword], options: %{json: :boolean, wait_ms: :non_negative, expected_id: :string}}},
             {{@handoff, :prepare, 0}, %{class: :deny, positional: [], options: %{}}},
@@ -313,6 +314,7 @@ defmodule Aiur.ControlCall.Allowlist do
             {{@sweep, :rpc, 1}, %{class: &__MODULE__.sweep_category/1, positional: [:keyword], options: %{argv: :literal_list, json: :boolean}}},
             {{@provenance, :explain, 2}, %{class: :read, positional: [:string, :keyword], options: %{project: :string, json: :boolean}}},
             {{@pr_merge, :print_watcher_state, 0}, %{class: :deny, positional: [], options: %{}}},
+            {{@pr_merge, :print_watcher_state, 1}, %{class: :deny, positional: [:string], options: %{}}},
             {{@pr_merge, :publish, 1}, %{class: :deny, positional: [:string], options: %{}}}
           ] ++ @test_rows
   @table Map.new(@rows)

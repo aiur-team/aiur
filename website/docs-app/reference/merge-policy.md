@@ -16,8 +16,68 @@ The operator merge command enforces this policy, status and capabilities display
 | `merge_policy.main_watch.red_fallback_minutes` | integer | 0 | Optional full-CI wait after main stays red this many minutes; absent/`0` disables, `60` enables a one-hour threshold; the merge-policy consumer enforces the threshold using the watcher’s retained state. |
 | `merge_policy.main_watch.workflows` | array | `[]` | Workflow names to watch; empty means every workflow on the base branch. |
 | `merge_policy.premerge_checks` | array | `[]` | Commands to run on the merge result before merging. |
+| `merge_policy.review_policy` | map | unset | Repository review mode, basis, and per-ticket overrides keyed by issue number. |
 
 Premerge commands execute PR-authored code as the operator's Unix user. Token environment variables are removed, but that user can still read the stored `gh` credential. The default command list is empty; configure only checks for code you trust to execute.
+
+## Human review
+
+Set the repository policy in its trusted workflow configuration. Quote GitHub
+issue numbers in `tickets`. Aiur resolves overrides from same-repository ticket
+branches. A same-repository closing reference can add a required ticket gate.
+
+An off override on a required repository needs the ticket branch and a
+`pull_request` number in the override. It applies only to that PR. The
+repository default applies to other PRs.
+
+```yaml
+merge_policy:
+  review_policy:
+    mode: off
+    basis: engineering
+    tickets:
+      "42":
+        mode: required
+        basis: creative
+```
+
+- `required` needs a standing GitHub approval at the current head from a
+  non-author human in `tracker.github.human_mergers`. The configured worker
+  and App accounts are ineligible, including under `single_account`.
+- `off` needs a COMMENT review from the configured worker
+  (`tracker.github.bot_account`), who must be the PR author on an Aiur ticket branch.
+  The first line is `Aiur self-review at <full-head-SHA>: <what you checked and the outcome>`.
+  Workers can submit it with `gh pr review <N> --comment --body-file <file>`.
+  The worker handoff also binds the ticket, PR, and pushed head. A new head
+  needs a new review and handoff.
+- Leaving the setting unset retains the legacy GitHub and identity-mode rules.
+
+Both configured modes need green required checks and clear blocking Commands.
+Optional Commands and delegated answers follow the usual Command routing.
+Creative outcome review and functional QA retain their own gates.
+
+Managed review decisions run through Aiur's existing TypeScript workflow host.
+The daemon reuses its supervised host, and a standalone merge command uses one
+host session for all decisions in that invocation.
+
+The landing watcher submits a head-pinned squash merge or enqueue after these
+gates pass. GitHub still enforces its own branch rules and merge-group checks.
+On a queued branch, `required` also needs a native GitHub approval rule with
+stale-review dismissal so GitHub can continue enforcing approval after enqueue.
+
+GitHub applies that approval rule to the whole branch. Use distinct target
+branches or a branch with direct merges for mixed required and approval-free work.
+
+Use required CI for automated checks. A workflow with local `premerge_checks`
+uses the operator merge command, which runs those checks on the proposed tree.
+
+An `off` policy can land without approval only where GitHub permits an
+approval-free merge. Reserve merge rights for trusted principals and leave
+native auto-merge disabled for managed repositories so external actions
+cannot land PRs before Aiur evaluates their policy.
+
+`aiur status` lists the repository policy and each ticket override. The
+Commands and ticket views show the effective mode, source, and basis.
 
 `on_red: dispatch_fixer` requires `fixer_label` in `full_ci_labels`. Lists reject blank entries; canary and red-fallback minutes must be nonnegative integers. Invalid values name the dotted config path.
 

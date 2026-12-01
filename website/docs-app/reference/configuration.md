@@ -7,6 +7,7 @@ Choose a topic below. Existing section links lead to the same reference content.
 - [Tracker and polling configuration](./configuration-tracker)
 - [Integration configuration](./configuration-integrations)
 - [Agent configuration](./configuration-agent)
+- [Merge and human review policy](./merge-policy)
 - [Build Order configuration](./configuration-build-order)
 - [Voice configuration](./configuration-voice)
 - [Configuration notes](./configuration-notes)
@@ -97,6 +98,10 @@ Deploy a build that recognizes a new config key before adding that key to `.aiur
 ## events
 
 [Read this section](./configuration-daemon#events).
+
+## release
+
+[Read this section](./configuration-notes#release).
 
 ## upgrade
 
@@ -204,6 +209,7 @@ the machine, independently of repository workflows.
 | `machine:gateway.host` | string | `127.0.0.1` | IP address or resolvable host. |
 | `machine:gateway.port` | integer | `4710` | 1–65535; zero cannot provide a stable paired endpoint. |
 | `machine:gateway.endpoints` | string array | `[]` | Absolute HTTP(S) URLs without path, query, fragment or credentials. |
+| `machine:gateway.capabilities` | string array | `[]` | Advertises up to 32 names like `assets:games` or `capability:gpu`. Each name ends in a slug of up to 29 lowercase letters, digits, underscores or hyphens, starting with a letter or digit. See [gateway placement](./cli-gateways#place-work-by-capability). |
 | `machine:pairing.secret_ttl_seconds` | integer | `600` | 60–3600 seconds. |
 | `machine:pairing.max_devices` | integer | `20` | 1–200 devices. |
 | `machine:pairing.pin_rotation_grace_seconds` | integer | `604800` | At least 3600 seconds; applies to T-B transport. |

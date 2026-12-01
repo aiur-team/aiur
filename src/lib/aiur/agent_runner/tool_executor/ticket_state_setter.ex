@@ -2,7 +2,7 @@ defmodule Aiur.AgentRunner.ToolExecutor.TicketStateSetter do
   @moduledoc false
 
   alias Aiur.AgentRunner.{CiWaitTransition, OverrideHandoff, ReworkHandoffGuard, TurnAlerts}
-  alias Aiur.Orchestrator.ReworkGate
+  alias Aiur.Orchestrator.{ReworkGate, TicketTransition}
 
   @spec write(
           Aiur.Issue.t(),
@@ -47,7 +47,9 @@ defmodule Aiur.AgentRunner.ToolExecutor.TicketStateSetter do
 
   defp record_handoff(id, identifier, target, pr, workspace, worker_host, opts, recorder) do
     with :ok <- ReworkGate.check_expedite_pr(id, pr, workspace, worker_host, opts),
-         do: recorder.(identifier, target, pr, workspace, worker_host, opts)
+         :ok <- recorder.(identifier, target, pr, workspace, worker_host, opts) do
+      TicketTransition.record_worker_review(identifier, pr, workspace, worker_host, opts)
+    end
   end
 
   defp alert_draft_handoff({:ok, %{draft_pull_request: number, outside_blocker: reason}}, identifier, workspace, worker_host),

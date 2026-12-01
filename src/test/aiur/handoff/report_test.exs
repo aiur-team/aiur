@@ -117,6 +117,9 @@ defmodule Aiur.Handoff.ReportTest do
     assert {:ok, report} = Report.latest_all()
     assert report.handoff_id == "h-a,h-b"
     assert Enum.map(report.adopted, & &1["identifier"]) == ["o/a", "o/b"]
+    current = capture_io(fn -> CLI.report(json: true, expected_id: "h-b") end)
+    assert [json, "__AIUR_CONTROL_EXIT__:0"] = String.split(current, "\n", trim: true)
+    assert %{"handoff_id" => "h-b", "adopted" => [%{"identifier" => "o/b"}]} = Jason.decode!(json)
     # An expected id from only one project must not complete the restart wait while the other is missing.
     out = capture_io(fn -> CLI.report(expected_id: "h-a,h-z", wait_ms: 0) end)
     assert out =~ "adoption_report_timeout"

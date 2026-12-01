@@ -112,7 +112,7 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
         CompletedReplacement.restart_completed_provenance_issue(state, running_entry)
 
       State.deactivated_running_entry?(running_entry) ->
-        reactivate_issue(state, Map.delete(running_entry, :operator_parked))
+        reactivate_issue(state, running_entry |> Map.delete(:operator_parked) |> Map.delete(:operator_parked_label_confirmed))
 
       PauseRequest.pending_pause_request?(state, running_entry) ->
         resume_pending_pause(state, running_entry)

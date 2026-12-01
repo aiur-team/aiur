@@ -234,6 +234,7 @@ durable BEAM dump path and bounded write time. They apply only to the Aiur
 daemon: agent and build children have both variables removed from their
 environment so they cannot overwrite daemon evidence or inherit its dump
 policy.
+`AIUR_RESTART_HANDOFF_SLOW_SECONDS` sets the launcher's slow handoff attention threshold (default 90 seconds).
 
 Use `gh auth setup-git` for git pushes/PRs, and verify with `gh auth status` in
 the same shell that will run the agent.
