@@ -217,3 +217,9 @@ netlify:
 #     executor_ack_ms: 300000
 #     executor_answer_ms: 900000
 #     urgent_factor: 0.5
+
+# Source deployments can schedule aiurdev release-keeper.
+# release:
+#   windows: [0, 12]                  # one-hour UTC windows, at most two
+#   proof_timeout_seconds: 300         # wait for a new dispatch before rollback
+#   busy_hook: /path/to/check-busy      # optional, exit zero when safe to swap

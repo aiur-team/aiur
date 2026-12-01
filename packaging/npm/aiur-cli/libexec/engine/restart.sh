@@ -61,8 +61,13 @@ aiur_restart_report_state() {
       echo "      fix the build and run 'aiur restart' again" >&2
     fi
   fi
-  aiur_restart_cleanup_artifacts
-  aiur_restart_cleanup_build
+  if [ "${aiur_keeper_swap_open:-0}" -eq 1 ]; then
+    echo "aiur: unfinished release upgrade retained for recovery at $aiur_restart_build_root" >&2
+    release_aiur_launch_lock "$aiur_restart_build_lock"
+  else
+    aiur_restart_cleanup_artifacts
+    aiur_restart_cleanup_build
+  fi
 }
 
 cmd_restart() {
@@ -92,6 +97,12 @@ cmd_restart() {
   trap 'exit 129' HUP
 
   local canonical_release="${AIUR_RELEASE_DIR:-}" previous_sha="unknown" snapshot_dir=""
+  local keeper_status=0
+  if [ "$aiur_release_keeper" -eq 1 ]; then
+    lock_restart_build
+    keeper_prepare || keeper_status=$?
+    case "$keeper_status" in 0) ;; 3) return 0 ;; *) return "$keeper_status" ;; esac
+  fi
   if [ -n "${AIUR_RESTART_BUILD_CMD:-}" ] && [ "$skip_build" -eq 0 ]; then
     stage_restart_build
     # A first restart may have no usable release to issue the stop with.
@@ -103,9 +114,15 @@ cmd_restart() {
     echo "aiur: --no-build — restarting on the release already on disk" >&2
   fi
 
+  if [ "$aiur_release_keeper" -eq 1 ]; then
+    keeper_reserve_window || keeper_status=$?
+    case "$keeper_status" in 0) ;; 3) return 0 ;; *) return "$keeper_status" ;; esac
+  fi
+
   # Nothing running means nothing to hand off: start it instead of refusing.
   if [ "$keep_agents" -eq 1 ] && restart_daemon_confirmed_down; then
     echo "aiur: nothing is running, so there are no agents to keep; restart will start aiur" >&2
+    [ "$aiur_release_keeper" -eq 0 ] || die "the daemon went down before the keeper could prepare a handoff"
     keep_agents=0
   fi
 
@@ -115,10 +132,14 @@ cmd_restart() {
     aiur_restart_reason="preflight_started"
     rm -f "$(aiur_restart_crash_evidence_path)" 2>/dev/null || true
     aiur_write_restart_diagnostic
-    prepare_restart_handoff
+    prepare_restart_handoff || die "restart --keep-agents aborted before stop: handoff preflight failed"
     aiur_restart_phase="preflight_complete"
     aiur_restart_reason="handoff_prepared"
     aiur_write_restart_diagnostic
+  fi
+
+  if [ "$aiur_release_keeper" -eq 1 ]; then
+    keeper_begin_swap || die "cannot record release swap; nothing stopped"
   fi
 
   # From the stop on, a signal would abandon a stopped fleet (a caller's
@@ -180,9 +201,37 @@ cmd_restart() {
   AIUR_RESTART_STARTUP_CAPTURE="$aiur_restart_startup_capture_file"
   AIUR_RESTART_ALERT_PATH_CAPTURE="$aiur_restart_alert_path_capture_file"
   export AIUR_RESTART_STARTUP_CAPTURE AIUR_RESTART_ALERT_PATH_CAPTURE
-  local boot_status=0 start_status=0
+  local boot_status=0 start_status=0 failure_phase=startup
   aiur_restart_start_with_retry || boot_status=$?
-  restart_after_start_attempt "$boot_status" "$aiur_restart_startup_capture_file" "$previous_sha" "$snapshot_dir" "$keep_agents" || start_status=$?
+  if [ "$aiur_release_keeper" -eq 1 ]; then
+    local proof_status=0
+    if [ "$boot_status" -eq 0 ]; then
+      keeper_verify_live_dispatch || proof_status=$?
+    fi
+    if [ "$proof_status" -eq 3 ]; then
+      aiur_restart_daemon_state="running"
+      aiur_restart_phase="validation_deferred"
+      aiur_restart_reason="dispatch_opportunity_unavailable"
+      aiur_write_restart_diagnostic
+      keeper_defer_validation || return 1
+      aiur_restart_snapshot_dir=""
+      aiur_restart_cleanup_artifacts
+      aiur_restart_exit_if_signalled
+      return 0
+    elif [ "$proof_status" -ne 0 ]; then
+      aiur_restart_daemon_state="running"
+      failure_phase="dispatch proof"
+      boot_status=78
+      echo "no live dispatch proved within ${aiur_keeper_timeout}s" >"$aiur_restart_startup_capture_file"
+      if ! keeper_stop_unverified_release; then
+        # Preserve the old release if the candidate could not be stopped.
+        die "could not stop unverified release; previous release retained at $snapshot_dir"
+      fi
+      aiur_restart_daemon_state="stopped"
+    fi
+    aiur_keeper_proof=""
+  fi
+  restart_after_start_attempt "$boot_status" "$aiur_restart_startup_capture_file" "$previous_sha" "$snapshot_dir" "$keep_agents" "$failure_phase" || start_status=$?
   if [ "$start_status" -ne 0 ]; then
     aiur_restart_phase="startup_failed"
     aiur_restart_reason="startup_failed_exit_${start_status}"
@@ -201,8 +250,14 @@ cmd_restart() {
     aiur_restart_reason="restart_succeeded"
   fi
   aiur_write_restart_diagnostic
+  local keeper_result=0
+  if [ "$aiur_release_keeper" -eq 1 ] && [ "$boot_status" -ne 0 ]; then
+    keeper_result="$boot_status"
+    keeper_flush_decision || true
+  fi
   aiur_restart_cleanup_build
   aiur_restart_exit_if_signalled
+  return "$keeper_result"
 }
 
 restart_daemon_confirmed_down() {

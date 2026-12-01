@@ -33,6 +33,7 @@ defmodule Aiur.Application.Children.Dashboard do
       if(dashboard?,
         do: [
           Aiur.RunTelemetry.RetainedCache,
+          Aiur.MainLineBuild.Cache,
           {AiurWeb.OperatorControlCenter.Analytics.Prewarmer, prewarm_on_start: Application.get_env(:aiur, :analytics_prewarm?, true)}
         ]
       )

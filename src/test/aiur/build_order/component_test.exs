@@ -190,6 +190,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.Experiments.Analyst,
     Aiur.Experiments.AnalystTrigger,
     Aiur.RunTelemetry.RetainedCache,
+    Aiur.MainLineBuild.Cache,
     {AiurWeb.OperatorControlCenter.Analytics.Prewarmer, prewarm_on_start: true},
     Aiur.BuildOrder.TicketTimelineCache,
     {DynamicSupervisor, [strategy: :one_for_one, name: Aiur.Instance.GlobalServices]},
@@ -264,6 +265,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
         &(&1 in [
             AiurWeb.ControlCenterCache,
             Aiur.RunTelemetry.RetainedCache,
+            Aiur.MainLineBuild.Cache,
             {AiurWeb.OperatorControlCenter.Analytics.Prewarmer, prewarm_on_start: true},
             Aiur.BuildOrder.TicketTimelineCache,
             AiurWeb.FinancialData.Supervisor,

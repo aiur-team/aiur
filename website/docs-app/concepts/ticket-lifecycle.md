@@ -112,6 +112,10 @@ Use `creator-facing` when a ticket needs creator review. Before `human-review`,
 an open Command routed to the creator must exist. A missing card or unavailable
 Command store refuses handoff so the agent can retry after recording it.
 
+A worker in `rework` can hand the ticket to `human-review` after its latest
+round PR merges. The ticket must have an open creator Command, and any open
+replacement PR goes through the normal PR handoff checks.
+
 Use `engineering-only` for engineering review; handoff requires an open Command
 with `audience: executor`.
 

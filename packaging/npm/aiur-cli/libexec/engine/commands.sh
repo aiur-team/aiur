@@ -95,6 +95,12 @@ cmd_pause_resume() {
   local command="$1"
   shift
 
+  local clear_park=0
+  if [ "$command" = park ] && [ "${1:-}" = "--clear" ]; then
+    clear_park=1
+    shift
+  fi
+
   [ "$command" != park ] || { [ "$#" -gt 0 ] && parse_issue_targets "$@" && [ "$parsed_all" -eq 0 ]; } || { echo "aiur: park expects explicit issue IDs (e.g. aiur park 44 45)" >&2; exit 64; }
   local fleet_arg
   for fleet_arg in "$@"; do
@@ -127,7 +133,9 @@ cmd_pause_resume() {
     [ -z "${AIUR_PROJECT:-}" ] || { echo "aiur: omit --all to $command a whole project with --project" >&2; exit 64; }
     run_control_rpc "Aiur.AgentControlCLI.${command}(:all)"
   else
-    aiur_ticket_rpc "$command" "$(elixir_list_literal "${parsed_targets[@]}")"
+    local action="$command"
+    [ "$clear_park" -eq 0 ] || action=resume
+    aiur_ticket_rpc "$action" "$(elixir_list_literal "${parsed_targets[@]}")"
   fi
 }
 

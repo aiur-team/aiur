@@ -235,6 +235,7 @@ defmodule Aiur.Env.Schema do
     {"GITHUB_EVENT_NAME", type: :string, validate: false, example: false, group: :runtime, purpose: "GitHub Actions event type; identifies pull-request merge checkouts."},
     {"AIUR_SESSION_TMPFILE", type: :path, validate: false, example: false, group: :runtime, purpose: "Session tempfile path; set by the launcher."},
     {"AIUR_WORKSPACE_ROOT_FILE", type: :path, validate: false, example: false, group: :runtime, purpose: "File the launcher reads the workspace root from."},
+    {"AIUR_RELEASE_KEEPER_PROOF", type: :path, validate: false, example: false, group: :runtime, purpose: "Private dispatch receipt path for a release keeper candidate boot."},
     {"AIUR_ALERT_LEDGER_PATH_FILE", type: :path, validate: false, example: false, group: :runtime, purpose: "File the launcher reads the alert ledger path from."},
     {"AIUR_AGENT_BIN", type: :path, validate: false, example: false, group: :runtime, purpose: "Agent executable marker; operator merge commands refuse when present."},
     {"AIUR_PR_MERGE_ENGINE", type: :path, validate: false, example: false, group: :runtime, purpose: "Launcher engine used for credential-free PR merge outcome RPC."},
