@@ -73,7 +73,7 @@ defmodule Aiur.ExecutorWakeInbox.Storage do
   @doc false
   @spec pending_key(map()) :: {String.t(), String.t() | nil}
   def pending_key(%{"topic" => "executor.decision.answered"} = record), do: {record["topic_class"], record["decision_id"]}
-  def pending_key(%{"topic_class" => "ticket.agent.command.requested", "decision_id" => id}), do: {"ticket.agent.command.requested", id}
+  def pending_key(%{"action" => "requested", "blocking" => false, "decision_id" => id} = record), do: {record["topic_class"], id}
 
   # One pending wake per changed premise, so two decisions on one ticket keep both answers.
   def pending_key(%{"premise_change" => change, "decision_id" => id} = record) when is_binary(change) and is_binary(id),
@@ -91,12 +91,12 @@ defmodule Aiur.ExecutorWakeInbox.Storage do
 
   @doc "Adds a wake to the pending set, merging it into an earlier wake with the same key."
   @spec put_pending(map(), map()) :: map()
-  def put_pending(state, %{"topic_class" => "ticket.agent.command.requested", "decision_id" => id} = record) do
+  def put_pending(state, %{"action" => "requested", "blocking" => false, "decision_id" => id, "topic_class" => topic_class} = record) do
     # The listener can replay a request if it stopped after enqueue and before
     # saving its watermark. Keep the existing wake in either inbox stage.
     key = pending_key(record)
 
-    if Map.has_key?(state.pending, key) or Enum.any?(state.records, &match?(%{"topic_class" => "ticket.agent.command.requested", "decision_id" => ^id}, &1)) do
+    if Map.has_key?(state.pending, key) or Enum.any?(state.records, &match?(%{"topic_class" => ^topic_class, "decision_id" => ^id}, &1)) do
       state
     else
       merge_pending(state, record)
