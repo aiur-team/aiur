@@ -5,6 +5,7 @@
   "kind": "package",
   "paths": ["packages/aiur-ticket-detail/**"],
   "facades": ["*"],
+  "facade_pending": "Published ESM only: the package exports JavaScript and TypeScript types, not an Elixir facade",
   "requires": [],
   "optional": [],
   "owns": {"config": [], "env": [], "state": [], "capabilities": []},
