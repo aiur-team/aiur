@@ -32,7 +32,7 @@ ensure_remote_command_allowed() {
   local command="${1:-run}"
 
   case "$command" in
-    --todo | status | usage | capacity | agents | accounts | command | commands | executor-ack | executor-claim-decision | executor-release-decision | executor-answer | executor-escalate | executor-reclassify | executor-moot | units | queue | lane | epic | feature | build-orders | analytics | github-cost | experiments | capabilities | ticket-usage | github-usage | alerts | executor-sweep | watch | executor-wait | executor-emit | notify | executor-subscribe | executor-unsubscribe | executor-subscriptions | executor-roster | executor-session | executor-fast-forward | executor-claim | executor-release | executor-revoke | config | set | pause | resume | park | take | release | reset-budget | workspace-recover | message | listen-mode | redispatch | rework | ticket | operator-relay-answer)
+    --todo | status | usage | capacity | agents | accounts | command | commands | executor-ack | executor-claim-decision | executor-release-decision | executor-answer | executor-escalate | executor-reclassify | executor-moot | units | queue | lane | epic | feature | build-orders | analytics | github-cost | experiments | workflows | capabilities | ticket-usage | github-usage | alerts | executor-sweep | watch | executor-wait | executor-emit | notify | executor-subscribe | executor-unsubscribe | executor-subscriptions | executor-roster | executor-session | executor-fast-forward | executor-claim | executor-release | executor-revoke | config | set | pause | resume | park | take | release | reset-budget | workspace-recover | message | listen-mode | redispatch | rework | ticket | operator-relay-answer)
       ;;
     history)
       [ "${2:-}" = label-writes ] || { echo "aiur: history export is local to the instance's host" >&2; return 64; }
@@ -424,7 +424,12 @@ run_remote_rpc_with_timeout() {
         reason="$(remote_json_field "$response_file" "error.reason" 2>/dev/null || true)"
         detail="$(remote_json_field "$response_file" "error.detail" 2>/dev/null || true)"
         rpc_status=64
-        if [ -n "$request_id" ] && [ "$code" = "parse_error" ]; then
+        if [ -n "${AIUR_EXECUTOR_REPORT_FALLBACK:-}" ] && { [ "$reason" = "option_not_allowed" ] || [ "$reason" = "unknown_on_build" ]; }; then
+          local fallback="$AIUR_EXECUTOR_REPORT_FALLBACK"
+          remote_rpc_finish 0 "$request_file" "$response_file"
+          AIUR_EXECUTOR_REPORT_FALLBACK="" run_remote_rpc_with_timeout "$fallback"
+          return $?
+        elif [ -n "$request_id" ] && [ "$code" = "parse_error" ]; then
           aiur_remote_v1_retry "$name" "$expression"; rpc_status=$?
         elif [ "$reason" = "unknown_on_build" ] || [ "$reason" = "option_not_allowed" ]; then
           control_rpc_say "aiur: $(control_command_label) is unsupported on $name ($(remote_build_label "$response_file"))"

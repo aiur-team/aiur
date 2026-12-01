@@ -110,6 +110,7 @@
     "components/watch-apps.json",
     "components/web-kit.json",
     "components/web-shell.json",
+    "components/workflow-engine.json",
     "components/workspace.json"
   ]
 }

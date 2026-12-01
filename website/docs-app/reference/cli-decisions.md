@@ -242,9 +242,9 @@ answers published while the listener was stopped.
 
 A quiet timeout is a **successful empty result**, not a failure: nothing was pending, so nothing was consumed and nothing was lost. Plain mode prints `NO-WAKES role=<role> timeout_ms=<ms> nothing pending, nothing consumed`; `--json` returns `{"status":"timeout","role":...,"records":[]}`. Both exit `0`.
 
-Under `--json` every outcome carries a `status`: `woken` for a returned batch, `timeout` for a quiet wait, `superseded` when a newer deferred wait replaces this consumer's blocked wait, or `error` for a failure. Deferred batches also include `ack: "deferred"` and `max_wake_id`. Branch on `status` rather than on the presence of `records`.
+Under `--json`, daemon responses carry a `status`: `woken` for a returned batch, `timeout` for a quiet wait, `superseded` when a newer deferred wait replaces this consumer's blocked wait, or `error` for a failure. Deferred batches also include `ack: "deferred"` and `max_wake_id`. Branch on `status` rather than on the presence of `records`.
 
-Every nonzero exit names the stage that failed — `claim`, `wait` or `acknowledge` — on stderr, and as a `status: "error"` envelope with that `stage` under `--json`.
+Daemon-side failures name the `claim`, `wait` or `acknowledge` stage on stderr and in the `--json` error envelope.
 
 | Exit | Meaning |
 | --- | --- |
@@ -275,11 +275,16 @@ A stalled consumer still holds a claim and still renews its lease, so a presence
 
 | State | Meaning |
 | --- | --- |
-| `active` | Positive evidence of consumption: it acknowledged inside the stall window, or the shared cursor moved since the previous observation. |
+| `active` | Positive evidence of consumption: it acknowledged inside the stall window, or the consumer’s own acknowledgement count rose since the previous observation. |
 | `idle` | Lease live, nothing pending, cursor legitimately still. |
 | `stalled` | Lease renewing, but acknowledgements are frozen while `pending_count` grows. The "backgrounded stuck" case. |
 | `expired` | Lease lapsed. A successor may take over with no operator action. |
 | `unknown` | The evidence needed to decide is missing. Never reported as `active`. |
+
+With wakes pending, `status`, `agents`, `watch`, and `alerts` give the owner a
+stderr hint after five minutes without acknowledgement. Export
+`AIUR_EXECUTOR_ID` with the id you used for `executor-wait --as` when you
+use a custom or remote identity.
 
 Multiple executors are a supported configuration, so a healthy peer is listed plainly and is not a fault. An agent reports what it finds and recommends; it never revokes a live peer's claim on its own.
 

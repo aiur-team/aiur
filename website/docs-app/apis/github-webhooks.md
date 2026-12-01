@@ -37,7 +37,9 @@ Aiur queues trusted issue comments and description edits for the worker's next s
 
 New input on a ticket waiting for CI or human review can move the ticket to rework when it has an open PR. Operator holds, blocking Commands, and approved PRs in the merge queue keep the input queued. Agent and bot echoes do not wake workers.
 
-In single-account mode, remove the trailing Aiur authorship marker when editing a description previously written by an agent through `gh issue edit`.
+Existing comment reactivation and review routing still run. Transient wake failures retry and raise an attention when they reach the retry limit.
+
+In single-account mode, the GitHub guard records a short-lived receipt for an agent’s explicit `gh issue edit` body write. Aiur compares the receipt with the webhook’s ticket, body digest, and update timestamp before suppressing the echo. Subsequent edits remain eligible even if they retain a legacy authorship marker in the description.
 
 ## One record for one resource
 

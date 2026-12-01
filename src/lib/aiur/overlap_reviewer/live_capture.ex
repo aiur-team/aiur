@@ -2,12 +2,13 @@ defmodule Aiur.OverlapReviewer.LiveCapture do
   @moduledoc false
 
   alias Aiur.{Config, Git, Orchestrator, Project, RepoBase, SecretRedactor, TicketBranch, Workflow}
-  alias Aiur.GitHub.{Access, Client, OpenIssueSnapshot, PullRequests, Tracker}
-  alias Aiur.OverlapReviewer.{Corpus, Matcher}
+  alias Aiur.GitHub.{Access, Client, OpenIssueSnapshot, Tracker}
+  alias Aiur.OverlapReviewer.{Corpus, LiveGitPaths, Matcher}
   alias Aiur.RepoBase.Clone
 
   @max_age_ms 600_000
-  @compare_limit 8
+  @path_refresh_limit 8
+  @changed_path_limit 300
 
   @spec read(map(), integer()) :: {[map()], [map()], map(), map()}
   def read(cache, now) do
@@ -18,8 +19,10 @@ defmodule Aiur.OverlapReviewer.LiveCapture do
       issues = issues(owner, name)
       running = running()
       prs = Enum.flat_map(pulls, &pull_row(&1, repo))
-      candidates = prs ++ ticket_branches(repo, Map.keys(issues) ++ Map.keys(running), prs)
-      {rows, cache} = paths(candidates, cache, running, now)
+      {remote, token} = git_source()
+      candidates = prs ++ ticket_branches(repo, Map.keys(issues) ++ Map.keys(running), prs, remote, token)
+      git_dir = Path.join(RepoBase.repo_path(repo), "overlap.git")
+      {rows, cache} = paths(candidates, cache, running, now, &LiveGitPaths.read(&1, git_dir, remote, token))
       plans = plan_rows(repo, rows, running)
       {Enum.map(rows ++ plans, &describe(&1, issues, running, now)), manifest(repo), running, cache}
     else
@@ -57,13 +60,21 @@ defmodule Aiur.OverlapReviewer.LiveCapture do
 
   defp pull_row(_pull, _repo), do: []
 
-  defp ticket_branches(repo, tickets, prs) do
+  defp git_source do
+    with remote when is_binary(remote) <- Tracker.clone_url(),
+         {:ok, token} <- Access.require_token([]) do
+      {remote, token}
+    else
+      _ -> {nil, nil}
+    end
+  end
+
+  defp ticket_branches(repo, tickets, prs, remote, token) do
     base_ref = "refs/heads/" <> Config.base_branch()
     by_head = MapSet.new(prs, &{&1.branch, &1.head})
     active_tickets = MapSet.new(tickets)
 
-    with remote when is_binary(remote) <- Tracker.clone_url(),
-         {:ok, token} <- Access.require_token([]),
+    with true <- is_binary(remote),
          {:ok, refs} <- Git.ls_remote(remote, [base_ref, "refs/heads/aiur/*"], env: Clone.git_auth_env(token)),
          base when is_binary(base) <- refs[base_ref],
          true <- sha?(base) do
@@ -77,7 +88,7 @@ defmodule Aiur.OverlapReviewer.LiveCapture do
     end
   end
 
-  defp paths(rows, previous, running, now) do
+  defp paths(rows, previous, running, now, read_paths) do
     keys = Enum.map(rows, &path_key/1)
     cache = previous |> Map.take(keys) |> Map.reject(fn {_key, value} -> retry?(value, now) end)
 
@@ -86,17 +97,21 @@ defmodule Aiur.OverlapReviewer.LiveCapture do
       |> Enum.sort_by(&{not Enum.any?(&1.tickets, fn number -> Map.has_key?(running, number) end), &1.branch})
       |> Enum.uniq_by(&path_key/1)
       |> Enum.reject(&Map.has_key?(cache, path_key(&1)))
-      |> Enum.take(@compare_limit)
+      |> Enum.take(@path_refresh_limit)
+
+    found = read_paths.(refresh)
 
     cache =
       Enum.reduce(refresh, cache, fn row, acc ->
+        key = path_key(row)
+
         value =
-          case PullRequests.fetch_compare_files(row.base, row.head, request_fun: &compare_request/1) do
-            {:ok, files} -> {:paths, Enum.map(files, &elem(&1, 0))}
-            {:error, _reason} -> {:retry_at, now + 300_000}
+          case Map.fetch(found, key) do
+            {:ok, paths} -> {:paths, paths |> Stream.filter(&safe_path?/1) |> Enum.take(@changed_path_limit)}
+            :error -> {:retry_at, now + 300_000}
           end
 
-        Map.put(acc, path_key(row), value)
+        Map.put(acc, key, value)
       end)
 
     {Enum.map(rows, &Map.put(&1, :paths, cached_paths(cache[path_key(&1)]))), cache}
@@ -118,7 +133,6 @@ defmodule Aiur.OverlapReviewer.LiveCapture do
 
   defp path_key(row), do: {row.base, row.head}
   defp sha?(value), do: Regex.match?(~r/\A[0-9a-f]{40}\z/, value)
-  defp compare_request(request), do: Access.default_request_fun(Map.put(request, :caller, "live_work_overlap"))
 
   defp describe(row, issues, running, now) do
     active = Enum.filter(row.tickets, &Map.has_key?(running, &1))
@@ -128,7 +142,6 @@ defmodule Aiur.OverlapReviewer.LiveCapture do
     row
     |> Map.drop([:document, :base])
     |> Map.update!(:branch, &safe_text/1)
-    |> Map.update!(:paths, fn paths -> paths |> Enum.filter(&safe_path?/1) |> Enum.uniq() end)
     |> Map.merge(%{
       running: active,
       title_terms: docs |> Enum.flat_map(&Enum.to_list(&1.title_terms)) |> Enum.uniq() |> Enum.take(32),

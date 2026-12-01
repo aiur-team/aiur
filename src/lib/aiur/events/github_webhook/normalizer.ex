@@ -160,6 +160,9 @@ defmodule Aiur.Events.GithubWebhook.Normalizer do
 
   defp normalize_event(event_type, payload, repo, opts) do
     case {event_type, payload} do
+      {"issues", %{"action" => "edited", "changes" => %{"body" => _}} = edit} ->
+        Triples.issue_body_edit(edit, repo, opts)
+
       {"pull_request", payload} when is_map(payload) ->
         normalize_pull_request_event(payload, repo, opts)
 
@@ -292,9 +295,6 @@ defmodule Aiur.Events.GithubWebhook.Normalizer do
   # the poll interval (#2365); whether the opened issue implies work is decided
   # by the delivery tail, not here, so this module stays pure.
   # ---------------------------------------------------------------------------
-
-  defp normalize_event("issues", %{"action" => "edited", "changes" => %{"body" => _}} = payload, repo),
-    do: Triples.issue_body_edit(payload, repo)
 
   defp normalize_event("issues", payload, _repo) when is_map(payload) do
     action = Map.get(payload, "action")

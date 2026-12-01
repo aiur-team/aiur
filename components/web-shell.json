@@ -26,6 +26,7 @@
     "src/lib/aiur_web/controllers/listen_mode_controller.ex",
     "src/lib/aiur_web/controllers/observability*.ex",
     "src/lib/aiur_web/controllers/ticket_intake_controller.ex",
+    "src/lib/aiur_web/controllers/workflow_engine_controller.ex",
     "src/lib/aiur_web/endpoint.ex",
     "src/lib/aiur_web/endpoint_config.ex",
     "src/lib/aiur_web/events_auth.ex",
@@ -40,6 +41,7 @@
     "src/lib/aiur_web/routes/commands_api.ex",
     "src/lib/aiur_web/routes/control.ex",
     "src/lib/aiur_web/routes/events.ex",
+    "src/lib/aiur_web/routes/workflow_engine.ex",
     "src/lib/aiur_web/sockets/events.ex",
     "src/lib/aiur_web/sockets/voice.ex",
     "src/lib/aiur_web/supervisor_auth.ex",
@@ -61,7 +63,8 @@
     "projections",
     "signal",
     "tracker",
-    "web-kit"
+    "web-kit",
+    "workflow-engine"
   ],
   "optional": [
     "accounting",

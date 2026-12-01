@@ -245,7 +245,9 @@ defmodule Aiur.Orchestrator.OperatorMessages.DeliveryPolicy do
   @doc false
   @spec untrusted_ticket_input?(term()) :: boolean()
   def untrusted_ticket_input?(event),
-    do: ticket_input?(event) and not CommentWake.trusted_comment_event?(event)
+    do:
+      ticket_input?(event) and not CommentWake.trusted_comment_event?(event) and
+        not CommentWake.ReworkTransition.human_merger_blocking_comment?(event)
 
   defp ticket_input?(event) when is_map(event),
     do: MapAccess.get(event, :ticket_input) in [:comment, :description, "comment", "description"]

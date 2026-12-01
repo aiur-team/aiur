@@ -69,7 +69,7 @@ defmodule Aiur.DecisionValidation do
       supplied acceptance time and never read from the payload.
     * `:now` — acceptance time, defaults to `DateTime.utc_now/0`.
     * `:safe_roots` — allowed local-artifact roots, defaults to the
-      configured workspace root and log root.
+      configured workspace root, log root, and `decisions.artifact_roots`.
   """
   @spec normalize(map(), keyword()) :: {:ok, Decision.t()} | {:error, {:decision_invalid, error()}}
   def normalize(payload, opts \\ []) when is_map(payload) and is_list(opts) do
@@ -477,7 +477,7 @@ defmodule Aiur.DecisionValidation do
 
   defp default_safe_roots do
     case Config.settings() do
-      {:ok, settings} -> [Config.Paths.log_root_dir(), settings.workspace.root]
+      {:ok, settings} -> [Config.Paths.log_root_dir(), settings.workspace.root | settings.decisions.artifact_roots]
       _other -> [Config.Paths.log_root_dir()]
     end
   end
