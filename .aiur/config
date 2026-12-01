@@ -29,6 +29,7 @@ tracker:
     planning_page_budget: 4
     planning_call_budget: 4
 merge_policy:
+  merge: human_review
   ci: wait
   local_tests: partial
   full_ci_labels: [main-fix]

@@ -2,7 +2,8 @@ defmodule Aiur.LandingWatch.UnapprovedRecovery do
   @moduledoc false
 
   alias Aiur.GitHub.Client
-  alias Aiur.LandingWatch.{ConflictRouting, LocalRead, PrRerun, PrRerunClassifier}
+  alias Aiur.LandingWatch.{ConflictRouting, LocalRead, PrRerun, TicketLookup}
+  alias Aiur.Orchestrator.TicketTransition
 
   @spec process(map(), keyword()) :: :ok | {:error, term()}
   def process(%{draft?: true}, _opts), do: :ok
@@ -15,17 +16,36 @@ defmodule Aiur.LandingWatch.UnapprovedRecovery do
          false <- ConflictRouting.conflicting?(observation),
          {:ok, runs} <- Keyword.get(opts, :recovery_runs_fun, &recovery_runs/2).(observation, opts),
          in_window <- Enum.filter(runs, &recovery_run_in_window?(&1, window)),
-         stale <- Enum.filter(in_window, &stale_merge_ref?(&1, opts)),
-         true <- stale != [] do
-      PrRerun.recover_main_ci(observation, stale, window, opts)
+         true <- in_window != [],
+         :ok <- PrRerun.recover_main_ci(observation, in_window, window, opts) do
+      recover_error_ticket(observation, in_window, opts)
     else
       false -> :ok
       _ -> :ok
     end
   end
 
-  defp stale_merge_ref?(run, opts) do
-    Keyword.get(opts, :stale_merge_ref_fun, &PrRerunClassifier.stale_merge_ref?/2).(run, opts)
+  defp recover_error_ticket(observation, runs, opts) do
+    case Keyword.get(opts, :ticket_lookup_fun, &TicketLookup.fetch/2).(observation, opts) do
+      {:ok, issue, "error", false, false} ->
+        transition = Keyword.get(opts, :transition_fun, fn identifier, target, options -> TicketTransition.write_state(identifier, target, options) end)
+
+        case transition.(issue, "rework", writer: :landing_watch, expected_state: "error") do
+          :ok ->
+            names = Enum.map_join(runs, ", ", &Map.get(&1, "name", "CI"))
+            message = "Ticket #{issue} moved from agent:error to agent:rework after main CI recovered; failed checks were rerun: #{names}."
+            Keyword.get(opts, :alert_emitter, &Aiur.Alerts.emit_system/2).("system.pr.landing.recovery", central: true, needs_attention: false, message: message, reason: message)
+
+          {:error, _} = error ->
+            error
+
+          _ ->
+            {:error, :ticket_recovery_transition_unconfirmed}
+        end
+
+      _ ->
+        :ok
+    end
   end
 
   defp recovery_run_in_window?(run, {red_since, recovered_at}) do

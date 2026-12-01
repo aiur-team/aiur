@@ -14,6 +14,7 @@ defmodule Aiur.Orchestrator.CiLifecycle do
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.RestackScheduler
   alias Aiur.Orchestrator.State
+  alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Orchestrator.TrackerTasks
   alias Aiur.PollCadence
   alias Aiur.Tracker
@@ -53,23 +54,58 @@ defmodule Aiur.Orchestrator.CiLifecycle do
     maybe_resume_for_ci_terminal(state, identifier, :failed)
   end
 
-  @spec maybe_resume_for_ci_terminal(State.t(), String.t(), :passed | :failed) :: State.t()
-  def maybe_resume_for_ci_terminal(%State{} = state, identifier, outcome)
+  @spec maybe_resume_for_ci_terminal(State.t(), String.t(), :passed | :failed, keyword()) :: State.t()
+  def maybe_resume_for_ci_terminal(%State{} = state, identifier, outcome, opts \\ [])
       when is_binary(identifier) and outcome in [:passed, :failed] do
-    case State.find_running_by_identifier(state.running, identifier) do
-      %{control: %{status: status}, paused_reason: :ci_wait} = running_entry
-      when status in [:paused, :deactivated] ->
-        WaitRewake.revalidate_ci_terminal_wake(
-          state,
-          running_entry,
-          identifier,
-          outcome,
-          &Tracker.fetch_issue_states_by_ids/1
-        )
+    state =
+      case State.find_running_by_identifier(state.running, identifier) do
+        %{control: %{status: status}, paused_reason: :ci_wait} = running_entry
+        when status in [:paused, :deactivated] ->
+          WaitRewake.revalidate_ci_terminal_wake(
+            state,
+            running_entry,
+            identifier,
+            outcome,
+            &Tracker.fetch_issue_states_by_ids/1
+          )
 
-      _ ->
-        state
+        _ ->
+          state
+      end
+
+    if outcome == :passed do
+      TrackerTasks.run(
+        state,
+        {:ci_error_recovery, identifier},
+        fn -> recover_error_ticket(identifier, opts) end,
+        fn current, _result -> current end
+      )
+    else
+      state
     end
+  end
+
+  defp recover_error_ticket(identifier, opts) do
+    issue_fetcher = Keyword.get(opts, :error_recovery_issue_fetcher, &Tracker.fetch_issue_states_by_ids/1)
+    transition = Keyword.get(opts, :error_recovery_transition_fun, &write_error_recovery_state/2)
+
+    with {:ok, issues} <- issue_fetcher.([identifier]),
+         %Issue{} = issue <- Enum.find(issues, &(to_string(&1.identifier) == identifier)),
+         "error" <- DispatchPolicy.normalize_issue_state(issue.state),
+         false <- Issue.paused?(issue) or Issue.held?(issue),
+         :ok <- transition.(issue, "rework") do
+      :ok
+    else
+      _ -> :ok
+    end
+  end
+
+  defp write_error_recovery_state(issue, target) do
+    TicketTransition.write_state(to_string(issue.id || issue.identifier), target,
+      writer: :ci_lifecycle,
+      expected_state: "error",
+      current_labels: List.wrap(issue.labels)
+    )
   end
 
   @spec ci_wait_state?(term()) :: boolean()

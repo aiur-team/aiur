@@ -191,6 +191,22 @@ defmodule Aiur.Events.Catalog.TicketEntries do
 
   @outbound [
     %Entry{
+      pattern: "ticket.*.stalled",
+      class: :ledgered,
+      export?: false,
+      refs: [:ticket],
+      attrs: [reason: :text, age_ms: :integer, limit_ms: :integer, state: :text, url: :text, blockers: {:list, :id}, orphaned_label: :text, suggested_label: :text],
+      owner: "orchestration"
+    },
+    %Entry{
+      pattern: "ticket.*.stalled.resolved",
+      class: :live,
+      export?: false,
+      refs: [:ticket],
+      attrs: [reason: :text, age_ms: :integer, limit_ms: :integer, state: :text, url: :text, blockers: {:list, :id}, orphaned_label: :text, suggested_label: :text],
+      owner: "orchestration"
+    },
+    %Entry{
       pattern: "ticket.*.lifecycle.changed",
       class: :live,
       export?: true,

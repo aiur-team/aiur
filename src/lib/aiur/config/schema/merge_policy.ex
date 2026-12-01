@@ -60,6 +60,9 @@ defmodule Aiur.Config.Schema.MergePolicy do
 
   @primary_key false
   embedded_schema do
+    # @config-reference config-merge-policy-00 merge_policy.merge
+    # @config-detail merge_policy.merge | string | `human_review` | `human_review` waits for approval at the current head; `on_green` queues a ready, non-draft pull request as soon as required CI passes. |
+    field(:merge, :string, default: "human_review")
     # @config-reference config-merge-policy-00 merge_policy.ci
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
     # @config-detail merge_policy.ci | string | `wait` | `wait` requires full CI before merge; `external` means an outside gate decides merge readiness, so GitHub check results never move ticket state or wake agents. |

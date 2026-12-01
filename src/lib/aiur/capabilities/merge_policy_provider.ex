@@ -8,6 +8,6 @@ defmodule Aiur.Capabilities.MergePolicyProvider do
   @impl true
   def capabilities(_context) do
     policy = Aiur.MergePolicy.current()
-    %{"merge_policy" => %{state: :available, mode: "ci=#{policy.ci} local_tests=#{policy.local_tests}"}}
+    %{"merge_policy" => %{state: :available, mode: "merge=#{policy.merge} ci=#{policy.ci} local_tests=#{policy.local_tests}"}}
   end
 end

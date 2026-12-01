@@ -28,6 +28,7 @@ defmodule Aiur.OpenTicketSource.Snapshot do
           url: String.t() | nil,
           state: String.t() | nil,
           labels: [String.t()],
+          blocked_by: [String.t()],
           assignee: String.t() | nil,
           created_at: DateTime.t() | nil,
           updated_at: DateTime.t() | nil
