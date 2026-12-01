@@ -363,9 +363,9 @@ defmodule Aiur.Application.Children do
             ]
           )
         ) ++
-        [Aiur.Orchestrator.UnresponsiveWatchdog, Aiur.LocalMergeQueue] ++
+        [Aiur.Orchestrator.UnresponsiveWatchdog] ++
         List.wrap(if(recording?, do: Aiur.Executor.WakeHealth)) ++
-        List.wrap(ProjectChildren.agent_triggers_child()) ++ [{Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2}, Aiur.Gateway.PlacementCache]
+        List.wrap(ProjectChildren.agent_triggers_child()) ++ [{Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2}, Aiur.Gateway.PlacementCache, Aiur.LocalMergeQueue]
     )
     |> with_projects(projects, recording?)
   end
