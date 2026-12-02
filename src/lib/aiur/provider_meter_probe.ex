@@ -374,7 +374,7 @@ defmodule Aiur.ProviderMeterProbe do
     }
   end
 
-  defp usage_api_opts(opts), do: Keyword.take(opts, [:credentials_path, :request_fun, :now_ms])
+  defp usage_api_opts(opts), do: [{:refresh, true} | Keyword.take(opts, [:credentials_path, :request_fun, :now_ms, :refresh_fun])]
 
   # The app-server refuses a cwd outside the configured workspace root, so the
   # probe gets its own directory under that root rather than borrowing an
