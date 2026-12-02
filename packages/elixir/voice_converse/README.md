@@ -132,18 +132,29 @@ is echo-cancelled and resampled to 16 kHz PCM. The client and the socket exchang
 frames defined by `VoiceConverse.Wire` and the JSON Schema in
 `packages/aiur-contracts/schemas/voice-converse.v1.schema.json`.
 
-### OpenAI Realtime prototype
+### OpenAI voice providers
 
-`VoiceConverse.Providers.OpenAIRealtime` implements the provider behaviour and is
-registered as `:openai_realtime`. Set `providers.preference: [:openai_realtime]`
-for registry resolution, and set `provider: VoiceConverse.Providers.OpenAIRealtime`
-when building the session config. The
-credentials port probes `:openai` and fetches the session credential at connect.
-An explicit `llm` Realtime model is required; optional `voice_id` defaults to
-`marin`. Tools are registered from the session specification. The adapter uses
-the GA websocket protocol, converts 16 kHz PCM input to 24 kHz and tags output as
-`:pcm_24000`. Barge-in removes the entire interrupted item from model context
-until clients supply playback offsets. Tests use transport doubles only.
+Set `provider: VoiceConverse.Provider.OpenAILive` to use GPT-Live or
+`provider: VoiceConverse.Providers.OpenAIRealtime` to use Realtime. For registry
+resolution, use `providers.preference: [:openai_live, :openai_realtime]`. The
+credentials port probes `:openai` and fetches its secret at connect time.
+
+Live defaults to `gpt-live-1` with `gpt-6-luna` for Responses delegation and uses
+Node.js 22.18 or later for protocol handling. A standalone caller can set
+`openai_model`, `backend_model` and `silence_ms` on the adapter session spec.
+Hosts using `VoiceConverse.Config` set these through `providers.openai` with
+`live_model`, `live_backend_model` and `live_silence_ms`. The default silence timeout for completed transcript turns is 700 ms. Live
+leaves playback interruption to the client. Live session storage is disabled.
+Abuse-monitoring and delegated Responses retention can still apply.
+
+Realtime defaults to `gpt-realtime-2.1` and reports interruption on speech start.
+The client supplies its playback offset so the adapter can truncate the unheard
+audio in the provider's conversation. Realtime provides no session storage
+switch. OpenAI abuse-monitoring retention can apply.
+
+Both accept 16 kHz PCM input, send 24 kHz PCM to OpenAI, and return audio in the
+session's requested format. The default voice is `marin`. Both refuse
+`store: true` and register the session's tools. Tests use transport doubles.
 
 Read a host's stored conversations without booting it:
 

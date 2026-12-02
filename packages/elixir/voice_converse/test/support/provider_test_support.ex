@@ -1,4 +1,4 @@
-defmodule VoiceConverse.Providers.OpenAILive do
+defmodule VoiceConverse.Testing.MismatchedProvider do
   def descriptor do
     %{
       id: :wrong_id,
