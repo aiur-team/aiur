@@ -6,13 +6,15 @@ defmodule Aiur.Orchestrator.Calls do
   alias Aiur.Orchestrator.{BuildQueueClaimProbe, Cancellation, GlobalPause, Interrupts, Lifecycle, LifecycleFence, Parking, PauseResume, PriorityControl, Slots, SpendCap, StatusReport}
   alias Aiur.Orchestrator.CommandOverrideContext
   alias Aiur.Orchestrator.Dispatcher.Launch
+  alias Aiur.Orchestrator.RetryEngine.WorkspaceWait
+  alias Aiur.Orchestrator.State
 
   alias Aiur.Orchestrator.OperatorMessages, as: OM
   alias Aiur.Orchestrator.OperatorMessages.Calls, as: MessageCalls
   alias Aiur.Orchestrator.OperatorMessages.{ExecutorHookClaims, HeldReads, Snapshot}
   alias Aiur.Orchestrator.RemoteControlMode, as: RC
 
-  @spec handle_call(term(), GenServer.from(), Aiur.Orchestrator.State.t()) :: tuple()
+  @spec handle_call(term(), GenServer.from(), State.t()) :: tuple()
   def handle_call(:prepare_handoff_snapshot, _from, state), do: Aiur.Handoff.hold_dispatch(state)
   def handle_call(:cancel_handoff, _from, state), do: Aiur.Handoff.release_dispatch(state)
   def handle_call({:enqueue_event_digest, identifier, event}, _from, state), do: OM.enqueue_event_digest_call(state, identifier, event)
@@ -38,6 +40,9 @@ defmodule Aiur.Orchestrator.Calls do
 
   def handle_call(:list_running_active_identifiers, _from, state),
     do: StatusReport.list_running_active_identifiers(state)
+
+  def handle_call({:workspace_running?, identifier}, _from, state),
+    do: {:reply, not is_nil(State.find_running_by_identifier(state.running, identifier)), state}
 
   def handle_call({:has_live_owner, identifier}, _from, state), do: StatusReport.has_live_owner(state, identifier)
 
@@ -310,7 +315,7 @@ defmodule Aiur.Orchestrator.Calls do
   # is_list/1 also accepts improper lists, which the digest code cannot enumerate.
   defguardp is_proper_list(list) when is_integer(length(list))
 
-  @spec handle_cast(term(), Aiur.Orchestrator.State.t()) :: {:noreply, Aiur.Orchestrator.State.t()}
+  @spec handle_cast(term(), State.t()) :: {:noreply, State.t()}
   def handle_cast({:enqueue_event_digest_async, identifier, event, %{subscribed_to: subs}}, state)
       when is_binary(identifier) and is_map(event) and is_proper_list(subs) do
     enqueue_event_digest_cast(state, identifier, [event], event, subscribed_to: subs)
@@ -324,6 +329,11 @@ defmodule Aiur.Orchestrator.Calls do
   def handle_cast({:enqueue_event_digest_batch_async, identifier, events}, state)
       when is_binary(identifier) and is_proper_list(events) do
     enqueue_event_digest_cast(state, identifier, events, %{events: events}, [])
+  end
+
+  def handle_cast({:reconcile_workspace_wait, identifier}, state) do
+    state = WorkspaceWait.reconcile(state, identifier)
+    {:noreply, Lifecycle.wake_tick(state)}
   end
 
   def handle_cast({:fast_lane_demoted, id}, state), do: {:noreply, Launch.demote_fast_lane(state, id)}
