@@ -2,14 +2,19 @@ defmodule Aiur.ExecutorSweep.CacheAges do
   alias Aiur.GitHub.Access
   @moduledoc false
 
-  @spec for_repo(String.t(), String.t(), integer()) :: map()
-  def for_repo(owner, repo, now_ms \\ System.system_time(:millisecond)) do
-    pull_requests = subject_ages(:pull_request, owner, repo, now_ms)
-    reviews = subject_ages(:pull_request_reviews, owner, repo, now_ms)
+  @spec pr_entries(String.t(), String.t()) :: map()
+  def pr_entries(owner, repo) do
+    Map.new([:pull_request, :pull_request_reviews, :branch_pull_request], &{&1, Access.list(&1, owner, repo)})
+  end
+
+  @spec for_repo(String.t(), String.t(), integer(), map()) :: map()
+  def for_repo(owner, repo, now_ms, entries) do
+    pull_requests = subject_ages(entries.pull_request, now_ms)
+    reviews = subject_ages(entries.pull_request_reviews, now_ms)
     detail_ages = Map.merge(pull_requests, reviews, fn _number, pr_age, review_age -> max(pr_age, review_age) end)
 
     %{
-      pull_requests: Map.merge(detail_ages, branch_pr_ages(owner, repo, now_ms)),
+      pull_requests: Map.merge(detail_ages, branch_pr_ages(entries.branch_pull_request, now_ms)),
       merge_group_runs: merge_group_ages(owner, repo, now_ms),
       merge_group_evidence: merge_group_evidence(owner, repo, now_ms)
     }
@@ -96,8 +101,8 @@ defmodule Aiur.ExecutorSweep.CacheAges do
   end
 
   # The branch row supplies the PR and landing facts that SnapshotCache overlays.
-  defp branch_pr_ages(owner, repo, now_ms) do
-    for {_key, %{data: %{"number" => number}} = entry} <- Access.list(:branch_pull_request, owner, repo),
+  defp branch_pr_ages(entries, now_ms) do
+    for {_key, %{data: %{"number" => number}} = entry} <- entries,
         number = integer_value(number),
         is_integer(number),
         age = entry_age(entry, now_ms),
@@ -107,9 +112,8 @@ defmodule Aiur.ExecutorSweep.CacheAges do
     end
   end
 
-  defp subject_ages(type, owner, repo, now_ms) do
-    Access.list(type, owner, repo)
-    |> Enum.reduce(%{}, fn {{^type, _owner, _repo, id}, entry}, ages ->
+  defp subject_ages(entries, now_ms) do
+    Enum.reduce(entries, %{}, fn {{_type, _owner, _repo, id}, entry}, ages ->
       with {number, ""} <- Integer.parse(to_string(id)),
            age when is_integer(age) <- entry_age(entry, now_ms) do
         Map.update(ages, number, age, &min(&1, age))

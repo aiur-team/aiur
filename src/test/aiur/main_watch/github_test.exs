@@ -153,7 +153,7 @@ defmodule Aiur.MainWatch.GitHubTest do
           ok([%{"sha" => "new"}, %{"sha" => "old"}])
 
         String.contains?(url, "/actions/runs?") ->
-          ok(%{"workflow_runs" => [run(1, "new", "ci", "completed", "success"), run(1, "old", "ci", "completed", "success"), run(2, "old", "deploy", "completed", "success")]})
+          ok(%{"workflow_runs" => [run(3, "new", "ci", "completed", "success"), run(1, "old", "ci", "completed", "success"), run(2, "old", "deploy", "completed", "success")]})
 
         String.contains?(url, "/check-runs?") ->
           ok(%{"check_runs" => [check(1, 1, "success"), check(2, 2, "success")]})

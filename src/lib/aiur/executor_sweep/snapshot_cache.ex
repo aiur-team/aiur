@@ -8,15 +8,13 @@ defmodule Aiur.ExecutorSweep.SnapshotCache do
   def read(open_ticket_snapshot \\ &Aiur.OpenTicketSource.snapshot/0) do
     with repo when is_binary(repo) <- Config.repo(),
          [owner, name] <- String.split(repo, "/", parts: 2) do
-      pull_requests = entries(:pull_request, owner, name)
-      branch_pull_requests = entries(:branch_pull_request, owner, name)
-      reviews = entries(:pull_request_reviews, owner, name)
+      %{pull_request: prs, pull_request_reviews: reviews, branch_pull_request: branches} = pr_entries = CacheAges.pr_entries(owner, name)
       ticket_snapshot = current_open_ticket_snapshot(open_ticket_snapshot)
       tickets = open_tickets(fn -> ticket_snapshot end)
       issues = Map.new(entries(:issue, owner, name))
       blocked_by = Map.new(entries(:issue_blocked_by, owner, name))
       timelines = Map.new(entries(:issue_timeline, owner, name))
-      snapshot = build(pull_requests, reviews, tickets, issues, blocked_by, branch_pull_requests, timelines, ticket_snapshot)
+      snapshot = build(entry_bodies(prs), entry_bodies(reviews), tickets, issues, blocked_by, entry_bodies(branches), timelines, ticket_snapshot)
       local = local_snapshot()
 
       snapshot =
@@ -30,7 +28,7 @@ defmodule Aiur.ExecutorSweep.SnapshotCache do
       |> Map.put(:open_tickets, ticket_snapshot)
       |> Map.put(:pull_requests, pull_requests)
       |> Map.put(:merge_queue, merge_queue_entries(pull_requests))
-      |> Map.put(:github_cache_ages, github_cache_ages(owner, name))
+      |> Map.put(:github_cache_ages, CacheAges.for_repo(owner, name, System.system_time(:millisecond), pr_entries))
     else
       _ -> Map.merge(%{pull_requests: [], tickets: []}, local_snapshot())
     end
@@ -38,7 +36,7 @@ defmodule Aiur.ExecutorSweep.SnapshotCache do
 
   @doc false
   @spec github_cache_ages(String.t(), String.t(), integer()) :: map()
-  def github_cache_ages(owner, repo, now_ms \\ System.system_time(:millisecond)), do: CacheAges.for_repo(owner, repo, now_ms)
+  def github_cache_ages(owner, repo, now_ms \\ System.system_time(:millisecond)), do: CacheAges.for_repo(owner, repo, now_ms, CacheAges.pr_entries(owner, repo))
 
   # The store keeps label rows for closed issues and merged PRs, so ticket checks
   # read the open-ticket projection, which excludes both. Before a full listing
@@ -426,11 +424,11 @@ defmodule Aiur.ExecutorSweep.SnapshotCache do
   defp timeline_ready_at(_timeline, pr), do: pr.ready_at
 
   @spec entries(atom(), String.t(), String.t()) :: [{integer(), map()}]
-  defp entries(type, owner, repo) do
-    type
-    |> Access.list(owner, repo)
-    |> Enum.flat_map(fn
-      {{^type, _owner, _repo, id}, %{} = entry} ->
+  defp entries(type, owner, repo), do: entry_bodies(Access.list(type, owner, repo))
+
+  defp entry_bodies(entries) do
+    Enum.flat_map(entries, fn
+      {{_type, _owner, _repo, id}, %{} = entry} ->
         case {Integer.parse(to_string(id)), Map.get(entry, :data)} do
           {{number, ""}, data} when is_map(data) or is_list(data) -> [{number, data}]
           _ -> []
