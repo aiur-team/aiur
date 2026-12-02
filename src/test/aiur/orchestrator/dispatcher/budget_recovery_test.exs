@@ -5,10 +5,14 @@ defmodule Aiur.Orchestrator.Dispatcher.BudgetRecoveryTest do
 
   alias Aiur.GitHub.{Budget, CredentialHeadroom}
 
+  defmodule ClaimTracker do
+    def update_issue_state(_id, "in-progress", _opts), do: :ok
+  end
+
   test "a ticket held at the minute cap dispatches on the next cycle once GitHub shows headroom" do
     root = Aiur.TestSupport.tmp_root!("dispatch-minute-budget")
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
-    opts = [enabled?: true, state_dir: root, requests_per_minute: 1, stagger_ms: 0, timeout_ms: 2_000]
+    opts = [enabled?: true, state_dir: root, consumer_key: "daemon:dispatch-test", requests_per_minute: 1, stagger_ms: 0, timeout_ms: 2_000]
     candidate = %{issue("minute-budget") | selected_backend: "codex"}
     request = %{method: :get, token: "dispatch-minute-budget", url: "https://api.github.com/repos/owner/repo/issues/8504"}
     reset = DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.add(600, :second)
@@ -39,6 +43,8 @@ defmodule Aiur.Orchestrator.Dispatcher.BudgetRecoveryTest do
     test = self()
 
     Dispatcher.choose_issues(state, [candidate],
+      local_hold_max_waits: 0,
+      todo_dispatch_tracker: ClaimTracker,
       issue_fetcher: fn _ids ->
         case Budget.acquire(request, opts) do
           {:ok, lease} ->
