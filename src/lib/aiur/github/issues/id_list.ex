@@ -61,8 +61,7 @@ defmodule Aiur.GitHub.Issues.IdList do
           String.t()
         ) :: {:ok, [Issue.t()]} | {:error, term()}
   def do_fetch_issues_by_id_list(issue_ids, request_fun, token, owner, repo, prefix) do
-    issue = Normalize.context(owner, repo, prefix)
-    ctx = %{issue: issue, api_root: Access.base_url(), token: token, request: request_fun}
+    ctx = read_context(request_fun, token, owner, repo, prefix)
     IssueReader.fetch_by_ids(issue_ids, ctx) |> classify_read_result()
   end
 
@@ -76,9 +75,14 @@ defmodule Aiur.GitHub.Issues.IdList do
           [Issue.t()]
         ) :: {:cont, {:ok, [Issue.t()]}} | {:halt, {:error, term()}}
   def reduce_fetch_issue(request_fun, url, token, owner, repo, prefix, acc) do
-    issue = Normalize.context(owner, repo, prefix)
-    {step, result} = IssueReader.reduce_fetch(url, %{issue: issue, token: token, request: request_fun}, acc)
+    ctx = read_context(request_fun, token, owner, repo, prefix)
+    {step, result} = IssueReader.reduce_fetch(url, ctx, acc)
     {step, classify_read_result(result)}
+  end
+
+  defp read_context(request_fun, token, owner, repo, prefix) do
+    issue = Normalize.context(owner, repo, prefix)
+    %{issue: issue, api_root: Access.base_url(), token: token, request: request_fun}
   end
 
   defp classify_read_result({:error, {:http, response}}), do: {:error, Access.github_status_error(response)}
