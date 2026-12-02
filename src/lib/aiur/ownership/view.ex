@@ -22,6 +22,15 @@ defmodule Aiur.Ownership.View do
   @doc "Looks up an `owner/repo#N` or `owner/repo#pr-N` key."
   @spec lookup(String.t()) :: observation()
   def lookup(key) do
+    case evidence(key) do
+      {_epoch, observation} -> observation
+      observation -> observation
+    end
+  end
+
+  @doc "Returns the ownership epoch of a cached claim or release for gateway snapshot reconciliation."
+  @spec evidence(String.t()) :: {pos_integer(), observation()} | :unowned | :unknown
+  def evidence(key) do
     with [repo, ticket] when ticket != "" <- String.split(key, "#", parts: 2),
          repo = String.downcase(repo),
          {:ok, generation} <- fresh_generation(repo) do
@@ -144,7 +153,7 @@ defmodule Aiur.Ownership.View do
 
   defp lookup_entry(repo, ticket, generation) do
     case entry({repo, ticket}) do
-      [{_, ^generation, {_epoch, result}, _}] -> result
+      [{_, ^generation, {epoch, result}, _}] -> {epoch, result}
       [{_, ^generation, :unknown, _}] -> :unknown
       _ -> :unowned
     end

@@ -373,6 +373,7 @@ defmodule Aiur.Application.Children do
         [Aiur.TicketLedger.Monitor]
     )
     |> with_projects(projects, recording?)
+    |> Kernel.++([Aiur.Gateway.SnapshotCache])
   end
 
   # `projects:` empty leaves today's tree untouched. Otherwise the machine list drops

@@ -50,7 +50,8 @@
   ],
   "facades": [
     "Aiur.GitHub.Access",
-    "Aiur.GitHub.Access.*"
+    "Aiur.GitHub.Access.*",
+    "Aiur.GitHub.BudgetLedger"
   ],
   "requires": [
     "config",

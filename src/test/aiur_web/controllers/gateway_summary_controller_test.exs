@@ -74,4 +74,20 @@ defmodule AiurWeb.GatewaySummaryControllerTest do
     assert conn.status in [401, 403]
     assert get_resp_header(conn, "access-control-allow-origin") == []
   end
+
+  test "the reconciled view is for local operators and peer credentials require a read grant" do
+    path = "/api/v1/gateway/reconciled"
+    assert build_conn() |> get(path) |> json_response(401) == %{"error" => "signed_out"}
+
+    {:ok, operator} = Aiur.ClientTokens.create("reconciled-operator", "read")
+    assert %{"contract" => "aiur.gateway.reconciled", "projects" => []} = build_conn() |> bearer(operator) |> get(path <> "?gateway=absent") |> json_response(200)
+
+    {:ok, peer} = Aiur.ClientTokens.create("reconciled-peer", "read", peer: "peer-no-grant")
+    assert build_conn() |> bearer(peer) |> get(path) |> json_response(403) == %{"error" => "read_not_granted"}
+
+    {:ok, messaging} = Aiur.ClientTokens.create("reconciled-message", "write", categories: ["message"])
+    assert build_conn() |> bearer(messaging) |> get("/api/v1/gateway/snapshot") |> json_response(403) == %{"error" => "read_not_granted"}
+  end
+
+  defp bearer(conn, token), do: put_req_header(conn, "authorization", "Bearer " <> token)
 end

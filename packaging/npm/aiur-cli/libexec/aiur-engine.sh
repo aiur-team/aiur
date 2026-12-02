@@ -226,6 +226,7 @@ aiur_engine_main() {
   # Names the running subcommand in control-RPC diagnostics so a failure says
   # which command failed instead of a generic "control rpc" (#1684).
   AIUR_CONTROL_COMMAND="${cmd:-run}"
+  if gateway_reconciled_command "$@"; then run_gateway_reconciled "$@"; return $?; fi
   if [ -n "${AIUR_REMOTE_INSTANCE:-}" ]; then
     validate_remote_instance_name || return $?
     ensure_gateway_grants_local "$@" || return $?

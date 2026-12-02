@@ -17,7 +17,7 @@ This table lists flags accepted by the release parser and shared launcher. See t
 | `aiur --dir PATH` | Selects a working directory for a supported command. | `aiur --dir ./project` |
 | `aiur --done TEXT` | Adds completion text to a supported command. | `aiur --done 'Merged'` |
 | `aiur --executor` | Marks the run as Executor-owned and registers its renewing principal in `executor-roster`. Recording is **not** gated on this flag: every run arms the supervised `executor.#` listener and the wake inbox, so PR-lifecycle, CI and attention records exist for a later agent to replay. What the flag adds is authority — created and deferred Commands are raised as needs-attention alerts only on an Executor-owned run. On startup it also records an informational, retrospective daemon heartbeat gap when the durable lifecycle journal confirms a clean stop or an unclosed prior start. For live alerts while Aiur is stopped, configure the [host monitor](/guide/push-relay#monitor-the-daemon-from-the-host). `LISTENER absent` is therefore always a fault. | `aiur --bg --executor` |
-| `aiur --gateway NAME` | Must be the first argument. Selects a registry gateway by name, label or `gateway_id` like `--instance`, or `all` or `local`; see [Selecting by `--gateway`](#selecting-by-gateway). | `aiur --gateway nook status` |
+| `aiur --gateway NAME` | Selects a registry gateway by name, label or `gateway_id`, or selects `all` or `local`. Use it before the command, or immediately after `status`, `agents` or `commands` when selecting `all`. | `aiur --gateway nook status` |
 | `aiur --harness NAME` | Legacy parser option; does not change the configured agent harness. Use the workflow agent configuration. | `aiur --harness codex` |
 | `aiur --headless` | Requests no terminal UI. Background launch injects it unless `--interactive` is present. | `aiur run --headless` |
 | `aiur --host 127.0.0.1` | Overrides the dashboard bind host. A non-loopback host requires dashboard credentials. | `aiur --host 127.0.0.1` |
@@ -92,11 +92,11 @@ Remote `executor-wait`, `executor-claim`, `executor-release`, and `executor-fast
 
 ### Selecting by `--gateway`
 
-`--gateway <name|label|id|all|local>` behaves like `--instance`. It must be the first argument and cannot be combined with `--instance` (exit 64).
+`--gateway <name|label|id|all|local>` normally precedes the command. It cannot be combined with `--instance` (exit 64).
 
 - A registry name matches exactly. A `label` or a full `gateway_id` matches case-insensitively; id prefixes do not match.
 - No match, or more than one, exits 64. An ambiguous selector lists every match; use `--instance <name>` to pick one.
-- `all` is the read-only fan-out, as with `--instance all`.
+- With `status`, `agents` and `commands`, `--gateway all` reads the [reconciled gateway view](./cli-gateways#reconciled-repository-state) from the local daemon. Both `aiur --gateway all status` and `aiur status --gateway all` work. Other supported commands and existing command-specific options use the read-only fan-out.
 - `local` always means this machine: no registry read, no HTTP. An entry literally named `local` is reached with `--instance local`.
 - `stop` and `restart` exit 64 with `stop is local to the gateway's host; run it there`.
 - `aiurdev` accepts the same flag.
