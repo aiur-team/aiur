@@ -172,7 +172,12 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
   def describe_dependency_hold(%Issue{blocked_by: blockers} = issue, terminal_states) do
     {holding, details} = DependencyGate.hold_details(issue, terminal_states)
     description = describe_hold(holding, length(List.wrap(blockers)) - Enum.count(holding, &(not Map.get(&1, :confirmed?, false))))
-    if details == [], do: description, else: description <> " [#{Enum.join(details, "; ")}]; needs #{Hints.trigger_for(issue.id)}"
+
+    case {holding, details} do
+      {[_ | _], []} -> description
+      {_, []} -> description <> "; needs #{Hints.trigger_for(issue.id)}"
+      {_, _} -> description <> " [#{Enum.join(details, "; ")}]; needs #{Hints.trigger_for(issue.id)}"
+    end
   end
 
   def describe_dependency_hold(_issue, _terminal_states), do: @unknown_dependency_hold

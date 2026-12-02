@@ -6,7 +6,16 @@ defmodule Aiur.StartTrigger.ProgressStore do
 
   @table :aiur_start_trigger_progress
   @empty_retention_ms 86_400_000
-  @type row :: %{pr_number: integer() | nil, stage: StartTrigger.trigger() | nil, closed_unmerged?: boolean(), observed_at_ms: integer(), source: atom(), head_sha: String.t() | nil}
+  @type row :: %{
+          optional(:repo) => String.t() | nil,
+          optional(:merged_at) => String.t() | nil,
+          pr_number: integer() | nil,
+          stage: StartTrigger.trigger() | nil,
+          closed_unmerged?: boolean(),
+          observed_at_ms: integer(),
+          source: atom(),
+          head_sha: String.t() | nil
+        }
 
   @spec open_pr?(row() | nil) :: boolean()
   def open_pr?(%{pr_number: number, stage: stage, closed_unmerged?: false}) when is_integer(number) and number > 0 and stage != :pr_merged, do: true
