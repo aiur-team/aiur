@@ -156,6 +156,9 @@ defmodule Aiur.GitHub.Access do
   defdelegate membership_snapshot(owner, repo), to: Aiur.GitHub.ResourceStore
   defdelegate processed?(key, version \\ nil), to: Aiur.GitHub.ResourceStore
   defdelegate put_etag(key, etag, previous \\ :any), to: Aiur.GitHub.ResourceStore
+  @spec resource_refusal_active?(key() | nil) :: boolean()
+  defdelegate resource_refusal_active?(key), to: Aiur.GitHub.ResourceStore, as: :refusal_active?
+
   defdelegate put_resource(key, data, opts \\ []), to: Aiur.GitHub.ResourceStore
   defdelegate regression?(held, version), to: Aiur.GitHub.ResourceStore
   defdelegate replace_membership(owner, repo, expected, edges), to: Aiur.GitHub.ResourceStore
