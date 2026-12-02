@@ -282,7 +282,7 @@ defmodule Aiur.GitHub.Tracker do
   @spec foreign_state_label?([String.t()]) :: boolean()
   def foreign_state_label?(labels) do
     active_states = Aiur.Config.active_states() |> MapSet.new()
-    StateLabels.foreign_candidate_state_label?(labels, Config.label_prefix(), active_states)
+    StateLabels.foreign_only_state_label?(labels, Config.label_prefix(), active_states)
   end
 
   @doc """

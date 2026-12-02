@@ -479,11 +479,13 @@ A merge-queue rule reports `ENQUEUED`, never a direct merge; rerun after GitHub 
 
 | Command | Behavior | Example |
 |---------|----------|---------|
-| `aiur ownership migrate --map <prefix>=<gateway> [--map ...] [--apply] [--json]` | Plan (default, zero writes) or with `--apply` write ownership records for open tickets whose state labels name exactly one mapped prefix. Repeat `--map` per prefix; `--apply` prints `writes: <n>` and a re-run writes nothing. | `aiur ownership migrate --map agent=PC` |
+| `aiur ownership migrate --map <prefix>=<gateway> [--map ...] [--apply] [--json]` | Plan or apply ownership claims for open tickets whose state labels name exactly one mapped prefix. | `aiur ownership migrate --map pc=PC --map nuc=NUC` |
 
-`aiur ownership migrate` claims an open ticket only when its *state* labels (`agent:todo`, `nuc:in-progress`) name exactly one mapped prefix; parked and queued labels never count. State labels from two mapped prefixes are `ambiguous`, and a ticket owned by another gateway is a `conflict`. Neither is changed.
+`aiur ownership migrate` matches state labels such as `pc:todo`. Parked and queued labels do not count. Two mapped prefixes give `ambiguous`. A different owner gateway ID or daemon key gives `conflict`. The command skips both and reports their ticket numbers with `--json`.
 
-Without `--apply` it prints the plan and `writes: 0`. With it, each claim is a budget-paced write and the report prints `writes: <n>`; a re-run writes nothing. Labels are untouched. `<gateway>` must be the gateway running the command; a peer exits 64.
+Without `--apply` it prints the plan and `writes: 0`. With `--apply`, each claim uses a budget-paced compare-and-set and the report prints `writes: <n>`. Re-running after a successful migration reports zero writes for the same tickets. The migration leaves labels as they were.
+
+For a peer target, run [`aiur gateway status <peer>`](/reference/cli-gateways) first. The peer must be pinned in the gateway registry and have reported its daemon key and the current repository within ten minutes. A missing, stale or nonmatching observation refuses the command before it lists tickets. Use gateway IDs to avoid name collisions.
 
 ## Submit local CI evidence
 

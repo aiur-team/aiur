@@ -44,6 +44,9 @@ If the merge event cannot confirm closing evidence for its own branch ticket
 and finds no explicit reference to it, Aiur raises an attention and leaves the
 ticket open.
 
+Merge reconciliation and closed-ticket label repair leave tickets with only
+foreign workflow state labels to the daemon that owns that prefix.
+
 If an operator hold refuses a reconciliation write, the ticket waits five
 minutes before the poller tries again.
 
