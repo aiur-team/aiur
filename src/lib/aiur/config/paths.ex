@@ -10,26 +10,10 @@ defmodule Aiur.Config.Paths do
   @repo_cache_sidecars [".aiur-hex", ".aiur-mix", ".aiur-npm-cache"]
 
   @doc "Root for durable daemon state; `AIUR_STATE_DIR` replaces `~/.aiur`."
-  @spec state_root() :: Path.t()
-  def state_root do
-    case Process.get({__MODULE__, :state_root_override}) do
-      path when is_binary(path) and path != "" -> Path.expand(path)
-      _ -> state_root(System.get_env())
-    end
-  end
-
-  @spec state_root(map()) :: Path.t()
-  def state_root(env) when is_map(env) do
-    case env["AIUR_STATE_DIR"] do
-      path when is_binary(path) and path != "" -> Path.expand(path)
-      _ -> Path.join(env["HOME"] || System.user_home!(), ".aiur")
-    end
-  end
+  defdelegate state_root(env \\ System.get_env()), to: Aiur.Config.StateRoot
 
   @spec dashboard_secret_root() :: Path.t()
-  def dashboard_secret_root do
-    Application.get_env(:aiur, :dashboard_secret_root, state_root())
-  end
+  def dashboard_secret_root, do: Application.get_env(:aiur, :dashboard_secret_root, state_root())
 
   @doc "Per-instance Stream Deck preferences; independent of the current launch."
   @spec streamdeck_settings_path(String.t()) :: Path.t()
