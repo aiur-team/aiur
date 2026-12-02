@@ -61,6 +61,7 @@ defmodule Aiur.ControlCall.EngineCensusTest do
     {"experiments list", "cmd_experiments list", :read, []},
     {"experiments stats", "cmd_experiments stats 123", :read, []},
     {"experiments freeze", "cmd_experiments freeze", :write, []},
+    {"experiments amend", "cmd_experiments amend baseline --change-at 2026-12-16T18:00:00Z", :write, []},
     {"operator relay answer", "cmd_operator_relay_answer decision --expected-version 1 --option yes --quote approved --relayed-by executor --idempotency-key key", :write, []},
     {"executor ack", "cmd_executor_ack dec_0123456789abcdef --executor-id worker", :write, []},
     {"executor answer", "cmd_executor_answer decision --expected-version 1 --option yes --rationale approved --idempotency-key key", :write, []},
