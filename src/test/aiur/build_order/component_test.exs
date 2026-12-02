@@ -252,7 +252,8 @@ defmodule Aiur.BuildOrder.ComponentTest do
           {Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2},
           Aiur.Gateway.PlacementCache,
           Aiur.LocalMergeQueue,
-          Aiur.TicketLedger.Monitor
+          Aiur.TicketLedger.Monitor,
+          Aiur.Gateway.SnapshotCache
         ]
 
     assert Aiur.Application.child_specs(@opts) == expected
