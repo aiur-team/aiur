@@ -188,7 +188,7 @@ defmodule Aiur.AgentEnvironment.ContributorTest do
 
     assert Contributor.hosted_credential_boundaries() == [
              {UnsafeContributor, :unknown},
-              {AgentEnvironmentContributor, :daemon},
+             {AgentEnvironmentContributor, :daemon},
              {LaterContributor, :daemon}
            ]
   end
