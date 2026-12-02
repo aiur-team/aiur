@@ -131,6 +131,12 @@ defmodule Aiur.Claude.ReplAgent do
   @impl Aiur.CodingAgent.Backend
   defdelegate interrupt(session), to: OperatorInject
 
+  @impl true
+  def fork_capability, do: :native
+
+  @impl true
+  def fork_session(session, request), do: Aiur.Harness.NativeFork.run(:claude_code, session, request)
+
   @doc false
   @spec resume_session_id(keyword(), Path.t()) :: String.t() | nil
   defdelegate resume_session_id(opts, workspace), to: Command

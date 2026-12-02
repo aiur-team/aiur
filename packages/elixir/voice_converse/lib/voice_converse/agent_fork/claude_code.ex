@@ -51,7 +51,8 @@ defmodule VoiceConverse.AgentFork.ClaudeCode do
   def preflight(%{session_id: id, cwd: cwd} = handle, opts) when is_binary(cwd) do
     with true <- Handle.valid_session_id?(:claude_code, id) || {:error, :invalid_handle},
          {:ok, exe} <- executable(opts) do
-      probe(exe, env(handle, opts), cwd)
+      timeout = min(@probe_timeout_ms, Keyword.get(opts, :timeout_ms, @probe_timeout_ms))
+      probe(exe, env(handle, opts), cwd, timeout)
     end
   end
 
@@ -118,19 +119,20 @@ defmodule VoiceConverse.AgentFork.ClaudeCode do
   end
 
   # Only a passing probe is cached: a failed one (a CLI mid-update, say) is retried next time.
-  defp probe(exe, env, cwd) do
+  defp probe(exe, env, cwd, timeout) do
     key = {__MODULE__, :probe, exe}
 
     if :persistent_term.get(key, false) do
       :ok
     else
-      with :ok <- probe_help(exe, env, cwd), do: :persistent_term.put(key, true)
+      with :ok <- probe_help(exe, env, cwd, timeout), do: :persistent_term.put(key, true)
     end
   end
 
-  defp probe_help(exe, env, cwd) do
-    case OsProcess.run(exe, ["--help"], env, cwd, @probe_timeout_ms) do
+  defp probe_help(exe, env, cwd, timeout) do
+    case OsProcess.run(exe, ["--help"], env, cwd, timeout) do
       {:ok, help, 0} -> if Enum.all?(@required_flags, &flag_listed?(help, &1)), do: :ok, else: {:error, :unsafe_cli}
+      {:error, :timeout} when timeout < @probe_timeout_ms -> {:error, :timeout}
       _ -> {:error, :unsafe_cli}
     end
   end

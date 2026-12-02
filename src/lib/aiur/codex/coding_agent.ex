@@ -259,6 +259,12 @@ defmodule Aiur.Codex.CodingAgent do
   @impl Aiur.CodingAgent.Backend
   def normalize_event(event), do: EventNormalizer.normalize_event(event)
 
+  @impl Aiur.CodingAgent.Backend
+  def fork_capability, do: :native
+
+  @impl Aiur.CodingAgent.Backend
+  def fork_session(session, request), do: Aiur.Harness.NativeFork.run(:codex, session, request)
+
   defp session_policies(workspace, nil), do: Config.codex_runtime_settings(workspace)
   defp session_policies(workspace, worker_host) when is_binary(worker_host), do: Config.codex_runtime_settings(workspace, remote: true)
 
