@@ -44,13 +44,17 @@ defmodule Aiur.Orchestrator.StaleApprovedHeadTest do
   describe "agent review (#8555)" do
     @reviewed String.duplicate("a", 40)
     @pushed String.duplicate("b", 40)
+    @reviewed_at "2026-12-01T12:00:00Z"
+    @armed_at "2026-12-01T12:01:00Z"
+    @pushed_review_at "2026-12-01T12:02:00Z"
     @agent_pr %{
       "reviewDecision" => "REVIEW_REQUIRED",
       "headRefOid" => @pushed,
       "author" => %{"login" => "worker"},
+      "autoMergeRequest" => %{"enabledAt" => @armed_at},
       "agentReviews" => %{
         "nodes" => [
-          %{"body" => "Agent review at #{@reviewed}\n\nNo findings.", "author" => %{"login" => "worker"}, "commit" => %{"oid" => @reviewed}},
+          %{"body" => "Agent review at #{@reviewed}\n\nNo findings.", "author" => %{"login" => "worker"}, "commit" => %{"oid" => @reviewed}, "submittedAt" => @reviewed_at},
           # Neither another login's review nor a review naming a different head counts.
           %{"body" => "Agent review at #{@pushed}", "author" => %{"login" => "someone"}, "commit" => %{"oid" => @pushed}},
           %{"body" => "Agent review at #{@reviewed}", "author" => %{"login" => "worker"}, "commit" => %{"oid" => @pushed}}
@@ -88,6 +92,20 @@ defmodule Aiur.Orchestrator.StaleApprovedHeadTest do
 
       assert :ok = StaleApprovedHead.reconcile("42", 77, opts)
       assert_received {:graphql, "AiurDisableAutoMerge", %{"id" => "PR_77"}}
+    end
+
+    test "a review submitted after arming cannot carry the old arm to the new Aiur head" do
+      write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "aiur-team/aiur")
+      reviewed = %{"body" => "Agent review at #{@pushed}", "author" => %{"login" => "worker"}, "commit" => %{"oid" => @pushed}, "submittedAt" => @pushed_review_at}
+      pr = update_in(@agent_pr, ["agentReviews", "nodes"], &(&1 ++ [reviewed]))
+      verdict = {:changed, %{reason: :contribution_changed, hunks: []}}
+
+      assert :ok = StaleApprovedHead.reconcile("42", 77, opts(self(), verdict, pr) |> Keyword.put(:agent_review?, true))
+      assert_received {:graphql, "AiurDisableAutoMerge", %{"id" => "PR_77"}}
+
+      rearmed_pr = put_in(pr, ["autoMergeRequest", "enabledAt"], @pushed_review_at)
+      assert :ok = StaleApprovedHead.reconcile("42", 77, opts(self(), verdict, rearmed_pr) |> Keyword.put(:agent_review?, true))
+      refute_received {:graphql, "AiurDisableAutoMerge", _}
     end
 
     test "an armed PR whose head carries the latest agent review stays armed" do

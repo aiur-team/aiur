@@ -3,7 +3,7 @@ defmodule Aiur.Orchestrator.StaleApprovedHead do
 
   alias Aiur.Events.GithubCIPoller
   alias Aiur.GitHub.LandingWithdrawal
-  alias Aiur.{PrePrEvidence, Signal, Tracker}
+  alias Aiur.Signal
 
   @read_retries 2
   @read_retry_delay_ms 200
@@ -61,17 +61,9 @@ defmodule Aiur.Orchestrator.StaleApprovedHead do
     :ok
   end
 
-  defp classify(%{agent_review: true} = heads, pr_number, opts) do
-    if PrePrEvidence.required?(Tracker.project_identity()) do
-      {:changed, %{reason: :agent_review_head_changed, hunks: []}}
-    else
-      classify_contribution(heads, pr_number, opts)
-    end
-  end
+  defp classify(%{agent_review: :at_arm}, _pr_number, _opts), do: {:changed, %{reason: :agent_review_head_changed, hunks: []}}
 
-  defp classify(heads, pr_number, opts), do: classify_contribution(heads, pr_number, opts)
-
-  defp classify_contribution(%{approved_head_sha: approved, head_sha: head}, pr_number, opts) do
+  defp classify(%{approved_head_sha: approved, head_sha: head}, pr_number, opts) do
     classifier = Keyword.get(opts, :contribution_classifier, &GithubCIPoller.classify_contribution/4)
     classifier.(approved, head, pr_number, opts)
   end
