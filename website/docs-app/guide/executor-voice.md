@@ -175,6 +175,8 @@ release tag so upgrades are deliberate:
 The package has no Aiur app dependency. For unreleased work, replace `tag` with
 a commit `ref`. Install wire types from `@aiur/contracts` and the TypeScript
 client from `@aiur/conversation`, both published through the npm release flow.
+Building the Mix package requires Elixir `~> 1.19` and a Rust compiler on `PATH`
+(or an explicit `RUSTC` path).
 
 ```sh
 npm install @aiur/contracts @aiur/conversation

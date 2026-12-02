@@ -12,5 +12,6 @@ cd "$consumer"
 node --input-type=module --eval '
   import { KNOWN_CAPABILITY_IDS } from "@aiur/contracts";
   import { defineComposer, defineThread } from "@aiur/conversation";
-  if (!KNOWN_CAPABILITY_IDS.includes("events.export") || typeof defineComposer !== "function" || typeof defineThread !== "function") process.exit(1);
+  import { defineComposer as defineComposerSubpath } from "@aiur/conversation/composer";
+  if (!KNOWN_CAPABILITY_IDS.includes("events.export") || typeof defineComposer !== "function" || typeof defineThread !== "function" || typeof defineComposerSubpath !== "function") process.exit(1);
 '
