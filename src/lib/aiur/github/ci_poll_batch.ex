@@ -329,7 +329,7 @@ defmodule Aiur.GitHub.CIPollBatch do
   end
 
   defp put_terminal_pull_request(acc, entry, node) do
-    result = normalize_pull_request(node)
+    result = normalize_pull_request(node, entry)
     Map.put(acc, entry.target, %{pull_request: result.pull_request, check_runs: [], commit_status: empty_commit_status()})
   end
 
@@ -354,7 +354,7 @@ defmodule Aiur.GitHub.CIPollBatch do
   end
 
   defp put_first_pull_request(acc, entry, node) do
-    result = normalize_pull_request(node)
+    result = normalize_pull_request(node, entry)
 
     if Map.get(result, :contexts_overflow) do
       Logger.warning("Github CI GraphQL batch overflow: status_contexts target=#{entry.target}")
@@ -373,7 +373,7 @@ defmodule Aiur.GitHub.CIPollBatch do
     end
   end
 
-  defp normalize_pull_request(node) do
+  defp normalize_pull_request(node, entry) do
     {contexts, contexts_overflow} = get_in(node, ["commits", "nodes"]) |> List.wrap() |> List.last() |> status_contexts()
     {check_runs, statuses} = Enum.split_with(contexts, &(Map.get(&1, "__typename") == "CheckRun"))
     closing_issues = Map.get(node, "closingIssuesReferences") || %{}
@@ -387,7 +387,7 @@ defmodule Aiur.GitHub.CIPollBatch do
           "closing_issue_numbers" => get_in(closing_issues, ["nodes"]) |> List.wrap() |> Enum.map(&Map.get(&1, "number")),
           "closing_issues_complete?" => get_in(closing_issues, ["pageInfo", "hasNextPage"]) != true,
           "head" => %{"ref" => Map.get(node, "headRefName"), "sha" => Map.get(node, "headRefOid")},
-          "base" => %{"ref" => Map.get(node, "baseRefName"), "sha" => Map.get(node, "baseRefOid")}
+          "base" => %{"ref" => Map.get(node, "baseRefName"), "sha" => Map.get(node, "baseRefOid"), "repo" => %{"full_name" => entry.owner <> "/" <> entry.repo}}
         }
         |> put_merge_queue_observation(node)
         |> Map.put("reopened_at", get_in(node, ["timelineItems", "nodes"]) |> List.wrap() |> List.last() |> then(&get_in(&1 || %{}, ["createdAt"]))),

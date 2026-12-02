@@ -40,6 +40,7 @@ defmodule Aiur.PrePrFixture do
       File.write!(Path.join(repo, "scripts/#{script}"), "")
     end
 
+    File.write!(Path.join(repo, "scripts/lint-guards.sh"), "exit 0\n")
     File.write!(Path.join(repo, "collision.txt"), "base\n")
     git!(repo, ["add", "."])
     git!(repo, ["commit", "-m", "base"])

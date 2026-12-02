@@ -353,7 +353,7 @@ defmodule Aiur.Events.GithubCommentsPoller do
           [conversation_result, thread_result, review_result],
           %{{:pr_issue, pr_number} => conversation_etag, :pr_reviews => review_etag},
           review_seen_at,
-          pr_draft_observation(pr, opts)
+          pr_draft_observation(pr, repo, opts)
         }
 
       nil ->
@@ -368,8 +368,11 @@ defmodule Aiur.Events.GithubCommentsPoller do
   # the poll task, so the one history read it needs never blocks the
   # orchestrator. Only an orchestrator-driven poll passes the ledger; without
   # it the observation goes back unclassified and costs nothing.
-  defp pr_draft_observation(pr, opts) do
-    observation = ReadyForReviewTransitions.from_pull_request(pr)
+  defp pr_draft_observation(pr, repo, opts) do
+    observation =
+      pr
+      |> ReadyForReviewTransitions.from_pull_request()
+      |> ReadyForReviewTransitions.with_body(pr["body"], repo)
 
     with {:ok, ledger} <- Keyword.fetch(opts, :pr_ready_ledger),
          true <- ReadyForReviewTransitions.needs_history?(ledger, observation) do

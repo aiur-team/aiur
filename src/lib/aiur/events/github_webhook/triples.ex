@@ -14,7 +14,7 @@ defmodule Aiur.Events.GithubWebhook.Triples do
   alias Aiur.Events.{AgentWorkpadProgress, GithubKeys, GithubReviewThreadIdentity, PostDeployChecks}
   alias Aiur.Events.GithubWebhook.Identity
   alias Aiur.GitHub.{Access, PullRequests}
-  alias Aiur.LocalTestEvidence
+  alias Aiur.PrePrEvidence
   alias Aiur.RecentMerge
 
   @type triple :: {String.t(), map(), keyword()}
@@ -422,9 +422,13 @@ defmodule Aiur.Events.GithubWebhook.Triples do
   end
 
   defp verify_ready_evidence("ready_for_review", pr, head) do
-    with {:error, tested_head} <- LocalTestEvidence.verify_tested_head(pr["body"], head) do
-      Logger.warning("PR ready notification refused: pr=#{pr["number"]} Tested head=#{tested_head} PR head=#{head}")
-      {:drop, :stale_pr_body_evidence}
+    case PrePrEvidence.verify_ready(repo_from_pr(pr), pr["body"], head) do
+      :ok ->
+        :ok
+
+      {:error, reason} ->
+        Logger.warning("PR ready notification refused: pr=#{pr["number"]} head=#{head} evidence=#{reason}. #{PrePrEvidence.repair_instructions()}")
+        {:drop, if(reason == :missing_passing_pre_pr, do: reason, else: :stale_pr_body_evidence)}
     end
   end
 

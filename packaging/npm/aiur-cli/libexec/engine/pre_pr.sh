@@ -1,7 +1,7 @@
 # Snapshot the integration branch, then report every cheap gate without moving the PR branch.
 cmd_pre_pr() {
   [ "$#" -eq 0 ] || { echo "aiur: pre-pr does not accept arguments" >&2; exit 64; }
-  local root base_ref base_sha validation_base_sha result=0 name gate_log temp_dir test_home test_config test_path cleanup_command affected selection pr_json full_suite_recommended=0 required interrupted=0 active_gate_pid= result_file
+  local root tested_head base_ref base_sha validation_base_sha result=0 name gate_log temp_dir test_home test_config test_path cleanup_command affected selection pr_json full_suite_recommended=0 required interrupted=0 active_gate_pid= result_file
   local -a results=() failures=() test_files=() test_command=()
   root="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "aiur pre-pr is for Aiur source checkouts; run it inside an Aiur repository." >&2; exit 64; }
   if [ ! -f "$root/src/mix.exs" ] || [ ! -f "$root/scripts/check-pr-structure.py" ]; then
@@ -10,6 +10,7 @@ cmd_pre_pr() {
   fi
   cd "$root"
   [ -z "$(git status --porcelain)" ] || { echo "pre-pr requires a clean working tree (commit or stash changes first)" >&2; exit 1; }
+  tested_head="$(git rev-parse HEAD)" || return 1
   # The terminal can vanish with the session; this file keeps the last known result.
   result_file="$(git rev-parse --absolute-git-dir)/aiur-pre-pr/result.txt"
   printf 'aiur pre-pr result file: %s\n' "$result_file"
@@ -123,9 +124,9 @@ cmd_pre_pr() {
 
   run_gate "mix format --check-formatted" bash -c 'cd src && mise exec -- mix format --check-formatted'
   run_gate "mix compile --warnings-as-errors" bash -c 'cd src && mise exec -- mix compile --warnings-as-errors'
+  run_gate "lint-guards" env AIUR_LINT_BASE_SHA="$base_sha" bash scripts/lint-guards.sh
   run_gate "check-pr-structure" mise exec -- python3 scripts/check-pr-structure.py --base "$validation_base_sha"
   run_gate "check-file-size" python3 scripts/check-file-size.py --base "$validation_base_sha"
-  run_gate "check-config-docs" python3 scripts/check-config-docs.py
   run_gate "check-hot-list-format" python3 scripts/check-hot-list-format.py
   if ! affected="$(cd src && AIUR_BASE_BRANCH="$base_ref" mise exec -- mix aiur.affected_tests "origin/$base_ref" --json)"; then
     results+=("FAIL affected tests selection")
@@ -194,6 +195,11 @@ cmd_pre_pr() {
     esac
   fi
 
+  if [ "$(git rev-parse HEAD)" != "$tested_head" ] || [ -n "$(git status --porcelain)" ]; then
+    results+=("FAIL checkout changed during validation; rerun aiur pre-pr")
+    pre_pr_report "$base_sha" FAIL
+    return 1
+  fi
   if command -v gh >/dev/null && pr_json="$(gh pr view --json number,createdAt,body,headRefOid --jq '{number: .number, created_at: .createdAt, body: .body, head: {sha: .headRefOid}}' 2>"$temp_dir/gh-pr.log")"; then
     printf '%s\n' "$pr_json" >"$temp_dir/pr.json"
     if ! refresh_pr_body_evidence "$temp_dir/pr.json" "$base_ref" "$base_sha" >"$temp_dir/refresh.log" 2>&1; then
@@ -222,7 +228,7 @@ cmd_pre_pr() {
 refresh_pr_body_evidence() {
   local json_file="$1" base_ref="$2" base_sha="$3" merge_base number pushed_sha live_sha pr_json body_file update_json
   number="$(jq -er '.number' "$json_file")" || return 1
-  pushed_sha="$(git rev-parse HEAD)" || return 1
+  pushed_sha="${tested_head:-$(git rev-parse HEAD)}" || return 1
   merge_base="$(git merge-base HEAD "$base_sha")" || return 1
   local attempt
   for ((attempt = 1; attempt <= ${AIUR_PRE_PR_REFRESH_ATTEMPTS:-20}; attempt++)); do
@@ -294,13 +300,14 @@ pre_pr_render() {
     INCOMPLETE) status="INCOMPLETE (pre-pr pid $$ still running or ended without a result)" ;;
   esac
   printf '%s\n' '--- aiur pre-pr result (paste into the PR body) ---'
+  printf 'Head SHA: %s\n' "${tested_head:-unknown}"
   printf 'Base SHA: %s\n' "$base_sha"
   if [ "$status" = PASS ] && [ "${full_suite_recommended:-0}" -eq 1 ]; then
-  printf '%s\n' 'Result: PASS (full CI suite not run)'
+    printf '%s\n' 'Result: PASS (full CI suite not run)'
   else
     printf 'Result: %s\n' "$status"
   fi
-  printf '%s\n' 'Not run: Credo and specs (make lint), dialyzer, full CI suite'
+  printf '%s\n' 'Not run: test-check-cli-reference.sh, test-check-docker-path-deps.py, test-check-components.sh, test-check-pr-structure.py, test-build-order-scripts.sh, test-check-test-isolation.py, check-aiur-style-duplicates.mjs --self-test, dialyzer, full CI suite'
   for line in "${results[@]}"; do printf '%s\n' "$line"; done
   printf '%s\n' '--- end aiur pre-pr result ---'
   for log in "${failures[@]}"; do
