@@ -193,6 +193,7 @@ defmodule Aiur.MixProject do
       {:postgrex, "~> 0.22.4"},
       {:exqlite, "~> 0.27"},
       {:owl, "~> 0.13"},
+      {:aiur_backends, path: "../packages/elixir/backends"},
       {:voice_converse, path: "../packages/elixir/voice_converse"},
       {:voice_transcribe, path: "../packages/elixir/voice_transcribe"},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},

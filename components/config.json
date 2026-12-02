@@ -24,7 +24,8 @@
     "src/lib/aiur/review_policy.ex",
     "src/lib/aiur/workflow.ex",
     "src/lib/aiur/workflow_store.ex",
-    "src/lib/aiur/workflow_store/**"
+    "src/lib/aiur/workflow_store/**",
+    "packages/elixir/backends/lib/aiur/config/workflow_file.ex"
   ],
   "facades": [
     "*"

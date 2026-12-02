@@ -19,7 +19,8 @@
     "src/lib/aiur/open_ticket_source.ex",
     "src/lib/aiur/open_ticket_source/**",
     "src/lib/aiur/pr_merge/queue.ex",
-    "src/lib/aiur/webhooks/delivery_mode.ex"
+    "src/lib/aiur/webhooks/delivery_mode.ex",
+    "packages/elixir/backends/lib/aiur/github/**"
   ],
   "facades": [
     "Aiur.AllowedContributors",
@@ -79,7 +80,10 @@
     "Aiur.OpenTicketSource",
     "Aiur.OpenTicketSource.Snapshot",
     "Aiur.PrMerge.Queue",
-    "Aiur.Webhooks.DeliveryMode"
+    "Aiur.Webhooks.DeliveryMode",
+    "Aiur.GitHub.IssuePayload",
+    "Aiur.GitHub.IssueReader",
+    "Aiur.GitHub.LabelNames"
   ],
   "requires": [
     "agent-sandbox",

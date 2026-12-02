@@ -1,5 +1,7 @@
 # Tracker and polling configuration
 
+Elixir consumers can read GitHub and Linear issues with explicit settings through the [standalone tracker backend](https://github.com/aiur-team/aiur/tree/main/packages/elixir/backends).
+
 ## tracker
 
 The [analysis-ticket exception](/apis/github-auth#who-aiur-trusts) requires a matching open local request and nonce; daemon authorship alone grants no trust.

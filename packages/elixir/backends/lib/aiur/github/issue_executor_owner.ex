@@ -1,11 +1,11 @@
 defmodule Aiur.GitHub.IssueExecutorOwner do
   @moduledoc false
 
-  alias Aiur.GitHub.Labels
+  alias Aiur.GitHub.LabelNames
 
   @spec from_labels([String.t()], String.t()) :: String.t() | nil
   def from_labels(label_names, prefix) when is_list(label_names) do
-    owner_prefix = prefix |> Labels.executor_label_prefix() |> normalize_label()
+    owner_prefix = prefix |> LabelNames.executor_label_prefix() |> normalize_label()
     bare_label = String.trim_trailing(owner_prefix, ":")
 
     Enum.find_value(label_names, &owner_from_label(&1, bare_label, owner_prefix))

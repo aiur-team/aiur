@@ -2,6 +2,8 @@
 
 Aiur uses a shared topic exchange to signal coordination between tickets, agents, and the Executor.
 
+Elixir consumers can run the [standalone event backend](https://github.com/aiur-team/aiur/tree/main/packages/elixir/backends) to route topics, reserve durable IDs and replay their own journal.
+
 ## Topic shape
 
 | Scope | Pattern | Example |
