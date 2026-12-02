@@ -18,7 +18,6 @@ The operator merge command enforces this policy, status and capabilities display
 | `merge_policy.main_watch.workflows` | array | `[]` | Workflow names to watch; empty means every workflow on the base branch. |
 | `merge_policy.premerge_checks` | array | `[]` | Commands to run on the merge result before merging. |
 | `merge_policy.review_policy` | map | unset | Repository review mode, basis, automatic approval classes, and ticket overrides; `reviewer` (`human` or `agent`), `agent_review_fix_up_to_priority` (default 2) and `always_human_paths` select agent review. |
-| `merge_policy.review_policy` | map | unset | Repository review mode, basis, automatic approval classes, and ticket overrides; `reviewer` (`human` or `agent`), `agent_review_fix_up_to_priority` (default 2) and `always_human_paths` select agent review. |
 
 When using the operator merge command, premerge commands execute PR-authored code as the operator's Unix user. Token environment variables are removed, but that user can still read the stored `gh` credential. The default command list is empty; configure only checks for code you trust to execute.
 
