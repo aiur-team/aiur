@@ -155,7 +155,7 @@ defmodule Aiur.GitHub.Listeners.Comments.Driver do
   defp spawn_poll(cursor, input, opts, now_ms) do
     listener = self()
     ref = make_ref()
-    targets = if opts[:repo_stream_only], do: MapSet.new(), else: TargetSelection.reconcile_targets_for_poll(cursor, input, opts)
+    targets = TargetSelection.reconcile_targets_for_poll(cursor, input, opts)
     poll_cursor = %{cursor | reconcile_targets: targets}
     task_fun = fn -> send(listener, {:github_comments_polled, ref, Poll.run(poll_cursor, input, opts)}) end
     {owner, monitor} = OwnedPoll.spawn_owned_poll(listener, input.ownership_key, ref, task_fun, Keyword.get(opts, :owner_phase_hook))
