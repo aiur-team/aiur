@@ -12,6 +12,8 @@ defmodule VoiceConverse.Session do
     TranscriptStore
   }
 
+  @transport_grace_ms 10_000
+
   def start_link(opts),
     do:
       GenServer.start_link(__MODULE__, opts,
