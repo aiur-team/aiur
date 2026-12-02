@@ -68,12 +68,20 @@ defmodule AiurWeb.TicketDetailApiController do
   defp loop(conn, _identifier, _version, 0), do: conn
 
   defp loop(conn, identifier, version, remaining) do
+    loop(conn, identifier, version, remaining, System.monotonic_time(:millisecond) + @heartbeat_ms)
+  end
+
+  defp loop(conn, identifier, version, remaining, beat_at) do
     receive do
-      _change ->
-        flush(System.monotonic_time(:millisecond) + @debounce_ms)
-        changed(conn, identifier, version, remaining)
+      message ->
+        if Facts.relevant?(message, identifier) do
+          flush(System.monotonic_time(:millisecond) + @debounce_ms)
+          changed(conn, identifier, version, remaining)
+        else
+          loop(conn, identifier, version, remaining, beat_at)
+        end
     after
-      @heartbeat_ms ->
+      max(beat_at - System.monotonic_time(:millisecond), 0) ->
         case Plug.Conn.chunk(conn, ": keepalive\n\n") do
           {:ok, conn} -> loop(conn, identifier, version, remaining)
           _closed -> conn

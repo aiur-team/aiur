@@ -14,7 +14,7 @@ defmodule Aiur.TicketDetail.Facts do
   def gather(identifier) do
     with {:ok, number} <- ticket_number(identifier),
          {:ok, repository} <- BuildOrder.TicketDetail.configured_repository([]),
-         {:ok, raw, _cost} <- RawIssue.fetch_issue_raw_conditional(number, repository: repository),
+         {:ok, raw} <- issue(number, repository),
          {:ok, identity} <- TrackerIdentity.from_github(raw, repository, repository),
          {:ok, %{detail: %BuildOrder.TicketDetail.Snapshot{} = snapshot}} <- BuildOrder.TicketDetailCoordinator.request(identity),
          {:ok, history} <- BuildOrder.TicketHistoryProvider.request(identity) do
@@ -37,6 +37,20 @@ defmodule Aiur.TicketDetail.Facts do
     if identity, do: Enum.each([BuildOrder.TicketHistoryProvider, BuildOrder.TicketDetailCoordinator], &safe_subscribe(&1, identity))
     :ok
   end
+
+  @doc """
+  Whether a subscribed message is about this ticket. The status and Decisions
+  topics are fleet-wide, so a change elsewhere must not cost a re-read.
+  """
+  @spec relevant?(term(), String.t()) :: boolean()
+  def relevant?({:status_changed, %{identifier: identifier}}, identifier), do: true
+  def relevant?({:turn_event, identifier, _tag, _payload}, identifier), do: true
+  def relevant?({:aiur_turn_done, identifier, _turn, _reason}, identifier), do: true
+  # These arrive only on this ticket's own agent topic.
+  def relevant?({tag, _event}, _identifier) when tag in [:transcript_event, :alert, :control_lifecycle], do: true
+  def relevant?({tag, _snapshot}, _identifier) when tag in [:ticket_history_updated, :ticket_detail_updated, :ticket_history_reset, :ticket_detail_coordinator_reset], do: true
+  def relevant?({:decision_changed, decision_id, _version}, identifier), do: decision_ticket(decision_id) == identifier
+  def relevant?(_message, _identifier), do: false
 
   @doc "The ticket's workspace directory, when it still exists."
   @spec workspace(String.t()) :: String.t() | nil
@@ -134,6 +148,27 @@ defmodule Aiur.TicketDetail.Facts do
     end
   catch
     :exit, _reason -> []
+  end
+
+  # A held issue body of any age answers; webhooks and pollers keep it current.
+  # Only a cold store spends a request.
+  defp issue(number, {owner, repo} = repository) do
+    case GitHub.Access.fetch_resource(GitHub.Access.key(:issue, owner, repo, Integer.to_string(number))) do
+      {:ok, %{data: raw}} when is_map(raw) ->
+        {:ok, raw}
+
+      _cold ->
+        with {:ok, raw, _cost} <- RawIssue.fetch_issue_raw_conditional(number, repository: repository), do: {:ok, raw}
+    end
+  end
+
+  defp decision_ticket(decision_id) do
+    case Aiur.DecisionStore.get(decision_id) do
+      {:ok, %{ticket: %{identifier: identifier}}} -> identifier
+      _missing -> nil
+    end
+  catch
+    :exit, _reason -> nil
   end
 
   defp safe_subscribe(provider, identity) do

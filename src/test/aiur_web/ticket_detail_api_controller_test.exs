@@ -113,6 +113,18 @@ defmodule AiurWeb.TicketDetailApiControllerTest do
       assert version != initial["version"]
       assert json(TicketDetailApiController.show(base_conn(facts: facts), %{"identifier" => "644"}))["version"] == version
     end
+
+    test "an unrelated ticket's status change makes no fetch", %{tmp_dir: tmp} do
+      {:ok, calls} = Agent.start_link(fn -> 0 end)
+      facts = fn "644" -> Agent.update(calls, &(&1 + 1)) && {:ok, merged_round(tmp), nil} end
+      stream = Task.async(fn -> TicketDetailApiController.stream(base_conn(facts: facts, max_events: 1), %{"identifier" => "644"}) end)
+      await_subscribed(stream.pid)
+
+      for _ <- 1..5, do: Phoenix.PubSub.broadcast(Aiur.PubSub, Aiur.AgentEvents.status_topic(), {:status_changed, %{identifier: "999", status: :running}})
+      Process.sleep(1_500)
+      assert Agent.get(calls, & &1) == 1
+      Task.shutdown(stream, :brutal_kill)
+    end
   end
 
   test "the grant endpoint mints an explicit ticket scope" do
@@ -126,14 +138,15 @@ defmodule AiurWeb.TicketDetailApiControllerTest do
   # Activity arrives as agent-topic broadcasts; the stream only uses them as a trigger.
   defp notify_until_done(task) do
     if Process.alive?(task.pid) do
-      Phoenix.PubSub.broadcast(Aiur.PubSub, Aiur.AgentEvents.agent_topic("644"), {:activity, "644"})
+      Phoenix.PubSub.broadcast(Aiur.PubSub, Aiur.AgentEvents.agent_topic("644"), {:turn_event, "644", :turn_completed, %{}})
       Process.sleep(100)
       notify_until_done(task)
     end
   end
 
   defp await_subscribed(pid) do
-    unless pid in Enum.map(Registry.lookup(Aiur.PubSub, Aiur.AgentEvents.agent_topic("644")), &elem(&1, 0)) do
+    # The status topic is subscribed after the agent topic.
+    unless pid in Enum.map(Registry.lookup(Aiur.PubSub, Aiur.AgentEvents.status_topic()), &elem(&1, 0)) do
       Process.sleep(20)
       await_subscribed(pid)
     end
