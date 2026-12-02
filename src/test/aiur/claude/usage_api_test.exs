@@ -199,12 +199,12 @@ defmodule Aiur.Claude.UsageApiTest do
     end
 
     @tag :tmp_dir
-    test "a CLI that leaves the token expired reads signed out; a CLI failure is transient", %{tmp_dir: dir} do
+    test "a failed CLI refresh that leaves the token expired reads signed out", %{tmp_dir: dir} do
       path = write_credentials(dir, oauth_json(%{"accessToken" => "sk-old", "refreshToken" => "rt-1", "expiresAt" => 1_000}))
       opts = [credentials_path: path, now_ms: 2_000, refresh: true]
 
       assert {:error, :token_expired} = UsageApi.access_token([refresh_fun: fn _ -> :ok end] ++ opts)
-      assert {:error, :request_failed} = UsageApi.access_token([refresh_fun: fn _ -> :error end] ++ opts)
+      assert {:error, :token_expired} = UsageApi.access_token([refresh_fun: fn _ -> :error end] ++ opts)
     end
 
     @tag :tmp_dir

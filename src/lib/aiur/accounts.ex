@@ -1,7 +1,7 @@
 defmodule Aiur.Accounts do
   @moduledoc "Machine-local harness accounts and pure account selection."
 
-  alias Aiur.Accounts.{EnvKey, SessionMove, UsageReadings}
+  alias Aiur.Accounts.{Availability, EnvKey, SessionMove}
   alias Aiur.Machine.Yaml, as: MachineYaml
 
   @registry "machine"
@@ -97,7 +97,7 @@ defmodule Aiur.Accounts do
 
   @spec select(String.t(), [String.t()], String.t(), map()) :: {:ok, String.t()} | {:error, term()}
   def select(harness, candidates, mode, usage) when mode in ["balance", "priority", "headroom"] do
-    candidates = skip_unavailable(harness, candidates)
+    candidates = Availability.skip_unavailable(harness, candidates)
 
     case mode do
       "priority" -> select_priority(candidates, usage)
@@ -106,33 +106,6 @@ defmodule Aiur.Accounts do
   end
 
   def select(_harness, _candidates, _mode, _usage), do: {:error, :invalid_selection_mode}
-
-  @unavailable_after_failures 3
-
-  @doc """
-  Drops accounts whose latest usage probe says they are signed out, or that
-  failed `#{@unavailable_after_failures}` probes in a row, but only while another
-  account remains: a stuck account must never stall dispatch (#8452).
-  """
-  @spec skip_unavailable(String.t(), [String.t() | nil]) :: [String.t() | nil]
-  def skip_unavailable(harness, names) do
-    case Enum.reject(names, &probe_unavailable?(harness, &1)) do
-      [] -> names
-      available -> available
-    end
-  end
-
-  defp probe_unavailable?(_harness, nil), do: false
-
-  defp probe_unavailable?(harness, name) do
-    case UsageReadings.snapshot(harness, [name]) do
-      %{^name => %{reading: nil, reason: reason} = entry} when not is_nil(reason) ->
-        UsageReadings.signed_out?(reason) or Map.get(entry, :consecutive_failures, 0) >= @unavailable_after_failures
-
-      _ ->
-        false
-    end
-  end
 
   @spec register(String.t(), String.t(), String.t() | nil) :: :ok | {:error, term()}
   def register(harness, name, profile_dir \\ nil) do

@@ -15,19 +15,19 @@ defmodule Aiur.AccountsSkipUnavailableTest do
 
   test "priority selection skips a signed-out first account" do
     fail("default", :token_expired, 1)
-    assert {:ok, "everdred"} = Accounts.select("claude", ["default", "everdred"], "priority", %{"default" => nil, "everdred" => %{"seven_day" => 28}})
+    assert {:ok, "everdred"} = Accounts.select("claude", ["default", "everdred"], "priority", %{"default" => %{"seven_day" => 10}, "everdred" => %{"seven_day" => 28}})
   end
 
   test "headroom and balance selection skip an account unknown for 3 probes, not 2" do
     fail("a", :request_failed, 2)
-    assert ["a", "b"] = Accounts.skip_unavailable("claude", ["a", "b"])
+    assert ["a", "b"] = Aiur.Accounts.Availability.skip_unavailable("claude", ["a", "b"])
     fail("a", :request_failed, 1)
-    assert ["b"] = Accounts.skip_unavailable("claude", ["a", "b"])
+    assert ["b"] = Aiur.Accounts.Availability.skip_unavailable("claude", ["a", "b"])
   end
 
   test "an unavailable account is kept when it is the only one" do
     fail("default", :token_expired, 1)
-    assert ["default"] = Accounts.skip_unavailable("claude", ["default"])
+    assert ["default"] = Aiur.Accounts.Availability.skip_unavailable("claude", ["default"])
   end
 end
 

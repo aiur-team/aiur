@@ -25,7 +25,7 @@ defmodule Aiur.Claude.UsageApi do
 
   @usage_url "https://api.anthropic.com/api/oauth/usage"
   @oauth_beta "oauth-2025-04-20"
-  @cli_refresh_timeout_ms 60_000
+  @cli_refresh_timeout_s 15
   @timeout_ms 8_000
   @cache_key {__MODULE__, :reading}
   @default_ttl_ms 300_000
@@ -209,10 +209,10 @@ defmodule Aiur.Claude.UsageApi do
     refresh = Map.get(oauth, "refreshToken")
 
     if Keyword.get(opts, :refresh, false) and is_binary(refresh) and refresh != "" do
-      case Keyword.get(opts, :refresh_fun, &cli_refresh/1).(Path.dirname(path)) do
-        :ok -> reread_token(path, now_ms)
-        _failed -> {:error, :request_failed}
-      end
+      # Whatever the CLI did, the file decides: a token still expired after a
+      # failed refresh (dead refresh token) is signed out, not a transient error.
+      Keyword.get(opts, :refresh_fun, &cli_refresh/1).(Path.dirname(path))
+      reread_token(path, now_ms)
     else
       {:error, :token_expired}
     end
@@ -225,11 +225,13 @@ defmodule Aiur.Claude.UsageApi do
     end
   end
 
+  # `timeout` runs the CLI in its own process group and kills the whole group
+  # (SIGKILL after 2s) when the cap passes, so no claude process outlives the probe.
   defp cli_refresh(profile_dir) do
-    task = Task.async(fn -> System.cmd("claude", ["--print", "--model", "haiku", "ok"], env: [{"CLAUDE_CONFIG_DIR", profile_dir}], stderr_to_stdout: true) end)
+    args = ["-k", "2", Integer.to_string(@cli_refresh_timeout_s), "claude", "--print", "--model", "haiku", "ok"]
 
-    case Task.yield(task, @cli_refresh_timeout_ms) || Task.shutdown(task, :brutal_kill) do
-      {:ok, {_out, 0}} -> :ok
+    case System.cmd("timeout", args, env: [{"CLAUDE_CONFIG_DIR", profile_dir}], stderr_to_stdout: true) do
+      {_out, 0} -> :ok
       _failed -> :error
     end
   rescue
