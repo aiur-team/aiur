@@ -125,7 +125,7 @@ defmodule AiurEngineStartupTest do
     assert out =~ "did not become ready within"
     assert out =~ "the tmux session is still present"
     assert out =~ "AIUR_NODE_GRACE_TICKS"
-    refute out =~ "did not become ready"
+    refute out =~ "during startup; captured output"
   end
 
   # The 10s budget this replaced was short enough that a healthy daemon lost
