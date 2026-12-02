@@ -69,16 +69,19 @@ def record_change(rows, before, after, change, git, base, head):
     return 0
 
 
-def census(before, after, git, base, head):
+def census(before, after, git, base, head, *, limit, exempt):
     rows = {label: dict(base=0, head=0, added=0, removed=0, moved=0) for label, _ in AREA_RULES}
+    oversized = dict(base=0, head=0)
     for tree, column in ((before, 'base'), (after, 'head')):
         for path, count in tree.items():
             if isinstance(count, int):
                 rows[area(path)][column] += count
+                if count > limit and not exempt(path):
+                    oversized[column] += 1
     raw = git('diff', '--no-ext-diff', '--no-textconv', '--text', '-M', '-C', '--find-copies-harder',
               '--numstat', '-z', base, head, '--')
     binary_changes = sum(record_change(rows, before, after, change, git, base, head) for change in changes(raw))
-    return {'areas': rows, 'binary_changes': binary_changes}
+    return {'areas': rows, 'binary_changes': binary_changes, 'ordinary_oversized_files': oversized}
 
 
 def render(report, as_json):
@@ -90,5 +93,7 @@ def render(report, as_json):
     for label, row in report['areas'].items():
         print('| ' + ' | '.join([label, *(str(row[c]) for c in ('base', 'head', 'added', 'removed', 'moved'))]) + ' |')
     print(f'\nBinary changes: {report["binary_changes"]} (files, not lines).')
+    oversized = report['ordinary_oversized_files']
+    print(f'Ordinary oversized files: {oversized["base"]} (base), {oversized["head"]} (head).')
     print('Moves/copies are credited to the base path area; symlink blobs are excluded.')
     print('Base/head are tree totals; copies and cross-area moves can change totals without text churn.')

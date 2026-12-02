@@ -4,11 +4,11 @@ defmodule AiurWeb.OperatorControlCenter.PayloadLoader do
   import Phoenix.Component, only: [assign: 3]
   import Phoenix.LiveView, only: [connected?: 1]
 
-  alias Aiur.{Commands, CurrentRunMembership, OpenTicketSource, TicketActivity}
+  alias Aiur.{Commands, CurrentRunMembership, TicketActivity}
   alias Aiur.Orchestrator.SnapshotStore
   alias Aiur.PollCadence
   alias AiurWeb.{ControlCenterCache, ControlCenterPresenter, EndpointConfig}
-  alias AiurWeb.OperatorControlCenter.{DecisionProvider, LoadBudget, TicketsPresenter, UnitsPresenter}
+  alias AiurWeb.OperatorControlCenter.{DecisionProvider, LoadBudget, UnitsPresenter}
 
   @reload_debounce_ms 50
   # Left of the cache's load timeout for the projection itself.
@@ -20,10 +20,10 @@ defmodule AiurWeb.OperatorControlCenter.PayloadLoader do
   @join_max_age_ms 15_000
   @startup_observation_timeout_ms 600_000
 
-  @spec load(:cached | :fresh | :join | {:event, MapSet.t()}) :: map()
+  @spec load(:cached | :fresh | :join | :last_built | {:event, MapSet.t()}) :: map()
   def load(mode \\ :cached)
 
-  def load(mode) when mode in [:cached, :fresh, :join] do
+  def load(mode) when mode in [:cached, :fresh, :join, :last_built] do
     do_load(mode)
   end
 
@@ -119,14 +119,16 @@ defmodule AiurWeb.OperatorControlCenter.PayloadLoader do
       case mode do
         :fresh -> 0
         :join -> @join_max_age_ms
-        :cached -> @reload_min_interval_ms
+        mode when mode in [:cached, :last_built] -> @reload_min_interval_ms
       end
 
+    # :last_built never waits on a cold build: the Build index retries a typed :not_built (#8259).
     ControlCenterCache.fetch(
       server,
       cache_key(providers),
       max_age_ms,
-      fn -> load_uncached(providers) end
+      fn -> load_uncached(providers) end,
+      if(mode == :last_built, do: [cold: :not_built], else: [])
     )
   end
 
@@ -227,7 +229,6 @@ defmodule AiurWeb.OperatorControlCenter.PayloadLoader do
     |> Map.put(:retained_counts, retained_counts)
     |> update_in([:provider_health], &Map.put(&1, :retained_counts, retained_counts.health.status))
     |> then(fn payload -> Map.put(payload, :units, UnitsPresenter.load(payload, units_options(bound, funs))) end)
-    |> Map.put(:tickets, TicketsPresenter.load(tickets_options(bound, funs)))
     |> Map.delete(:units_status_snapshot)
   end
 
@@ -240,8 +241,7 @@ defmodule AiurWeb.OperatorControlCenter.PayloadLoader do
       budget_ms: EndpointConfig.get(:control_center_provider_budget_ms) || ControlCenterCache.load_timeout_ms() - @provider_budget_margin_ms,
       fleet: EndpointConfig.get(:units_fleet_fun),
       membership: EndpointConfig.get(:units_membership_fun) || (&CurrentRunMembership.snapshot/0),
-      activity: EndpointConfig.get(:units_activity_fun) || (&TicketActivity.snapshots/0),
-      tickets: EndpointConfig.get(:open_tickets_fun) || (&OpenTicketSource.snapshot/0)
+      activity: EndpointConfig.get(:units_activity_fun) || (&TicketActivity.snapshots/0)
     }
   end
 
@@ -270,7 +270,7 @@ defmodule AiurWeb.OperatorControlCenter.PayloadLoader do
 
   defp providers do
     {
-      EndpointConfig.get(:orchestrator) || Aiur.Orchestrator,
+      EndpointConfig.get(:orchestrator) || Aiur.Orchestrator.server(),
       EndpointConfig.get(:decision_store) || Commands.default_store(),
       EndpointConfig.get(:decision_metrics) || Commands.default_metrics(),
       EndpointConfig.get(:recent_merge_store) || Aiur.RecentMergeStore,
@@ -289,9 +289,11 @@ defmodule AiurWeb.OperatorControlCenter.PayloadLoader do
     }
   end
 
-  defp units_options(bound, funs), do: [membership_fun: bound.(funs.membership), activity_fun: bound.(funs.activity)]
+  defp units_options(bound, funs) do
+    opts = [membership_fun: bound.(funs.membership), activity_fun: bound.(funs.activity)]
 
-  defp tickets_options(bound, funs), do: [tickets_fun: bound.(funs.tickets)]
+    maybe_put_option(opts, :startup_elapsed_ms_fun, EndpointConfig.get(:units_startup_elapsed_ms_fun))
+  end
 
   defp maybe_put_option(opts, _key, nil), do: opts
   defp maybe_put_option(opts, key, value), do: Keyword.put(opts, key, value)

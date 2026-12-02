@@ -16,15 +16,15 @@ defmodule Aiur.GitHub.Labels do
   """
 
   alias Aiur.CodingAgent
-  alias Aiur.GitHub.Errors
-  alias Aiur.GitHub.Transport
+  alias Aiur.GitHub.Access
 
   @base_url "https://api.github.com"
 
+  alias Aiur.GitHub.LabelNames
+
   # Agent lifecycle state suffixes the orchestrator manages. Test-reset cleanup
   # consumes `state_labels/1` directly so this remains the single source.
-  @state_suffixes ~w(todo in-progress ci-wait human-review rework merging done error cancelled canceled)
-  @reason_modifier_suffixes ~w(merge-queued ci-red body-fix paused-usage-limit paused-decision paused-agent retrying blocked handed-off)
+  @state_suffixes ~w(todo in-progress ci-wait human-review rework merging done error cancelled canceled budget-exhausted)
   @runtime_reason_modifiers %{
     usage_limit_exhausted: "paused-usage-limit",
     provider_limited: "paused-usage-limit",
@@ -41,23 +41,6 @@ defmodule Aiur.GitHub.Labels do
     workspace_ownership_waiting: "handed-off",
     workspace_retained: "handed-off"
   }
-
-  # Static marker labels. NOT lifecycle states — the orchestrator never treats
-  # these as dispatch states. Owner-valued Executor labels are dynamic and are
-  # ensured by `aiur take` when one is written.
-  @watch_suffix "watch"
-  @paused_suffix "paused"
-  @parked_suffix "parked"
-  @executor_suffix "executor"
-  @queued_suffix "queued"
-  @rate_limit_fallback_suffix "rate-limit-fallback"
-  @marker_suffixes [
-    @watch_suffix,
-    @paused_suffix,
-    @parked_suffix,
-    @queued_suffix,
-    @rate_limit_fallback_suffix
-  ]
 
   @type request :: %{
           method: :post,
@@ -88,10 +71,10 @@ defmodule Aiur.GitHub.Labels do
 
   @doc "Reason labels that may accompany one workflow state label."
   @spec reason_modifier_suffixes() :: [String.t()]
-  def reason_modifier_suffixes, do: @reason_modifier_suffixes
+  defdelegate reason_modifier_suffixes(), to: LabelNames
 
   @spec reason_modifier_labels(String.t()) :: [String.t()]
-  def reason_modifier_labels(prefix), do: Enum.map(@reason_modifier_suffixes, &"#{prefix}:#{&1}")
+  def reason_modifier_labels(prefix), do: Enum.map(reason_modifier_suffixes(), &"#{prefix}:#{&1}")
 
   @doc "Returns present state and reason labels in the canonical vocabulary order."
   @spec present_runtime_labels(term(), String.t()) :: [String.t()]
@@ -122,8 +105,7 @@ defmodule Aiur.GitHub.Labels do
 
   @doc "Whether a bare suffix names a known orthogonal runtime reason."
   @spec reason_modifier_suffix?(term()) :: boolean()
-  def reason_modifier_suffix?(suffix) when is_binary(suffix), do: String.downcase(String.trim(suffix)) in @reason_modifier_suffixes
-  def reason_modifier_suffix?(_suffix), do: false
+  defdelegate reason_modifier_suffix?(suffix), to: LabelNames
 
   @doc "Maps a runtime cause to its canonical reason-label suffix."
   @spec runtime_reason_modifier(term()) :: String.t() | nil
@@ -131,30 +113,34 @@ defmodule Aiur.GitHub.Labels do
 
   @doc "The opt-in PR-watch marker label, given the prefix (e.g. `agent:watch`)."
   @spec watch_labels(String.t()) :: [String.t()]
-  def watch_labels(prefix), do: ["#{prefix}:#{@watch_suffix}"]
+  defdelegate watch_labels(prefix), to: LabelNames
 
   @doc "The per-issue pause override marker label, given the prefix (e.g. `agent:paused`)."
   @spec paused_labels(String.t()) :: [String.t()]
-  def paused_labels(prefix), do: ["#{prefix}:#{@paused_suffix}"]
+  defdelegate paused_labels(prefix), to: LabelNames
 
   @doc "The explicit operator-held marker label, given the prefix (e.g. `agent:parked`)."
   @spec parked_labels(String.t()) :: [String.t()]
-  def parked_labels(prefix), do: ["#{prefix}:#{@parked_suffix}"]
+  defdelegate parked_labels(prefix), to: LabelNames
 
   @doc "Prefix for the owner-valued Executor hold marker."
   @spec executor_label_prefix(String.t()) :: String.t()
-  def executor_label_prefix(prefix), do: "#{prefix}:#{@executor_suffix}:"
+  defdelegate executor_label_prefix(prefix), to: LabelNames
 
   @doc "The build-queue marker label, given the prefix (e.g. `agent:queued`)."
   @spec queued_labels(String.t()) :: [String.t()]
-  def queued_labels(prefix), do: ["#{prefix}:#{@queued_suffix}"]
+  defdelegate queued_labels(prefix), to: LabelNames
 
   @doc "The marker that records ownership of an automatic usage-limit fallback."
   @spec rate_limit_fallback_marker_labels(String.t()) :: [String.t()]
-  def rate_limit_fallback_marker_labels(prefix), do: ["#{prefix}:#{@rate_limit_fallback_suffix}"]
+  defdelegate rate_limit_fallback_marker_labels(prefix), to: LabelNames
+
+  @doc "Suffix of the marker set on a ticket whose `Premises:` decision changed."
+  @spec premise_changed_suffix() :: String.t()
+  defdelegate premise_changed_suffix(), to: LabelNames
 
   @spec marker_labels(String.t()) :: [String.t()]
-  def marker_labels(prefix), do: Enum.map(@marker_suffixes, &"#{prefix}:#{&1}")
+  defdelegate marker_labels(prefix), to: LabelNames
 
   @doc "Labels required for the configured rate-limit fallback pair."
   @spec required_rate_limit_fallback_labels(String.t()) :: [String.t()]
@@ -179,14 +165,7 @@ defmodule Aiur.GitHub.Labels do
 
   @doc "Whether a prefixed-label suffix is a marker rather than a workflow state."
   @spec marker_suffix?(term()) :: boolean()
-  def marker_suffix?(suffix) when is_binary(suffix),
-    do: marker_name?(String.downcase(String.trim(suffix))) or reason_modifier_suffix?(suffix)
-
-  def marker_suffix?(_suffix), do: false
-
-  defp marker_name?("executor:" <> _owner), do: true
-  defp marker_name?("executor"), do: true
-  defp marker_name?(suffix), do: suffix in @marker_suffixes
+  defdelegate marker_suffix?(suffix), to: LabelNames
 
   @spec model_labels([String.t()], (String.t() -> [String.t()])) :: [String.t()]
   def model_labels(backends, ids_for \\ &CodingAgent.models/1),
@@ -216,6 +195,8 @@ defmodule Aiur.GitHub.Labels do
   @spec describe(String.t()) :: String.t()
   def describe("flake"), do: "known intermittent test failure"
   def describe("complexity:" <> n), do: "story-point complexity #{n}"
+  def describe("priority:" <> n), do: "build priority #{n} (0 is highest)"
+  def describe("gateway:" <> slug), do: "Owned by gateway #{slug}: mirrors the ownership ref, which is authoritative"
   def describe("model:remote"), do: "Supports claude remote-control"
 
   def describe("model:" <> spec = label) do
@@ -263,6 +244,7 @@ defmodule Aiur.GitHub.Labels do
   defp state_description("done"), do: "completed"
   defp state_description("error"), do: "agent hit an error"
   defp state_description(state) when state in ~w(cancelled canceled), do: "work cancelled"
+  defp state_description("budget-exhausted"), do: "ticket spend cap exhausted"
   defp state_description(other), do: other
 
   @doc """
@@ -283,8 +265,55 @@ defmodule Aiur.GitHub.Labels do
     end)
   end
 
-  defp create_label(request_fun, url, token, label) do
-    case request_fun.(%{method: :post, url: url, token: token, body: %{"name" => label}}) do
+  @gateway_label_color "1d76db"
+
+  @doc "The `gateway:<slug>` label spec (one fixed colour) for `ensure_with/5`."
+  @spec gateway_label(String.t()) :: map()
+  def gateway_label(slug),
+    do: %{name: "gateway:" <> slug, color: @gateway_label_color, description: describe("gateway:" <> slug)}
+
+  @doc "Ensure `gateway:<slug>` exists in the configured repo (repo and token resolved here)."
+  @spec ensure_gateway_label(String.t()) :: :ok | {:error, term()}
+  def ensure_gateway_label(slug) do
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token() do
+      ensure_with(owner, repo, token, [gateway_label(slug)])
+    end
+  end
+
+  @waiting_label "gateway-waiting:project-missing"
+
+  @doc "The delegator's marker: the owning gateway does not run this repo. A projection, never a dispatch gate."
+  @spec gateway_waiting_label() :: String.t()
+  def gateway_waiting_label, do: @waiting_label
+
+  @doc "Ensure the waiting label exists in the configured repo."
+  @spec ensure_waiting_label() :: :ok | {:error, term()}
+  def ensure_waiting_label do
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token() do
+      ensure_with(owner, repo, token, [%{name: @waiting_label, color: "d4c5f9", description: "Delegated to a gateway that does not run this repo"}])
+    end
+  end
+
+  @doc "Like `ensure/5` for labels that need a colour and description."
+  @spec ensure_with(String.t(), String.t(), String.t(), [map()], keyword()) :: :ok | {:error, term()}
+  def ensure_with(owner, repo, token, specs, opts \\ []) do
+    request_fun = Keyword.get(opts, :request_fun, &default_request_fun/1)
+    url = "#{@base_url}/repos/#{owner}/#{repo}/labels"
+
+    Enum.reduce_while(specs, :ok, fn spec, :ok ->
+      body = %{"name" => spec.name, "color" => spec.color, "description" => spec.description}
+
+      case create_label(request_fun, url, token, spec.name, body) do
+        :ok -> {:cont, :ok}
+        {:error, _} = error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp create_label(request_fun, url, token, label, body \\ nil) do
+    case request_fun.(%{method: :post, url: url, token: token, body: body || %{"name" => label}}) do
       {:ok, %{status: status}} when status in 200..299 ->
         :ok
 
@@ -302,7 +331,7 @@ defmodule Aiur.GitHub.Labels do
   end
 
   defp label_error(response, fallback) do
-    case Errors.classify_error(response) do
+    case Access.classify_error(response) do
       {:github, kind, _} = reason when kind in [:rate_limited, :local_hold] -> {:error, reason}
       _ -> {:error, fallback}
     end
@@ -314,5 +343,5 @@ defmodule Aiur.GitHub.Labels do
 
   defp already_exists?(_body), do: false
 
-  defp default_request_fun(request), do: Transport.default_request_fun(request)
+  defp default_request_fun(request), do: Access.default_request_fun(request)
 end

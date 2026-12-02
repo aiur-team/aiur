@@ -88,7 +88,7 @@ defmodule Aiur.Executor.Roster do
   end
 
   defp describe(record, cursor, pending_count, now, opts) do
-    previous = record["observation"]
+    previous = if Keyword.get(opts, :historical?, true), do: record["observation"]
 
     entry = %{
       id: record["id"],
@@ -169,7 +169,9 @@ defmodule Aiur.Executor.Roster do
   defp cursor_moved(%{"cursor" => before}, cursor) when is_integer(before), do: cursor > before
   defp cursor_moved(_previous, _cursor), do: nil
 
-  defp stall_after_ms(opts),
+  @doc false
+  @spec stall_after_ms(keyword()) :: pos_integer()
+  def stall_after_ms(opts),
     do: Keyword.get(opts, :stall_after_ms) || Application.get_env(:aiur, :executor_stall_after_ms, @default_stall_after_ms)
 
   defp safe_cursor(opts) do

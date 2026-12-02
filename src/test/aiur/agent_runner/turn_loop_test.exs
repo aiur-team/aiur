@@ -1,7 +1,8 @@
 defmodule Aiur.AgentRunner.TurnLoopTest do
   use ExUnit.Case, async: true
 
-  alias Aiur.AgentRunner.TurnLoop
+  alias Aiur.AgentRunner.{TurnCompletion, TurnLoop}
+  alias Aiur.Orchestrator.{RuntimeWatchdog, State}
 
   # A briefly overloaded orchestrator queue GenServer answers the restore RPC
   # with `{:error, :unavailable}` / `:timeout` for a few calls before it
@@ -189,6 +190,95 @@ defmodule Aiur.AgentRunner.TurnLoopTest do
                TurnLoop.continue_with_issue?(issue, fn ["issue-error"] ->
                  {:error, :boom}
                end)
+    end
+
+    test "keeps the same worker session and workspace while a refresh outage recovers", %{active_state: active_state} do
+      issue = %Aiur.Issue{id: "issue-outage", identifier: "MT-OUTAGE", state: active_state}
+      parent = self()
+      calls = :atomics.new(1, [])
+
+      fetcher = fn ["issue-outage"] ->
+        case :atomics.add_get(calls, 1, 1) do
+          1 ->
+            {:error, {:github, :timeout, %{}}}
+
+          2 ->
+            {:error, {:github, :dns, %{}}}
+
+          _ ->
+            send(parent, :refresh_recovered)
+            {:ok, [issue]}
+        end
+      end
+
+      context = %{
+        issue: issue,
+        issue_state_fetcher: fetcher,
+        workspace: "/workspace/kept",
+        codex_update_recipient: self(),
+        opts: [],
+        orchestrator: self(),
+        worker_host: nil,
+        turn_number: 1,
+        max_turns: 1
+      }
+
+      assert {:completed, ^issue} = TurnLoop.continue_after_resume(context, %{session: :same})
+      assert_receive :refresh_recovered, 5_000
+      assert :atomics.get(calls, 1) == 3
+    end
+
+    test "final turn completion retries a GitHub refresh outage in the same worker session", %{active_state: active_state} do
+      issue = %Aiur.Issue{id: "issue-finalize-outage", identifier: "MT-FINALIZE-OUTAGE", state: active_state}
+      parent = self()
+      calls = :atomics.new(1, [])
+
+      fetcher = fn ["issue-finalize-outage"] ->
+        case :atomics.add_get(calls, 1, 1) do
+          1 ->
+            {:error, {:github, :timeout, %{}}}
+
+          2 ->
+            {:error, {:github, :tls, %{}}}
+
+          _ ->
+            send(parent, :final_refresh_recovered)
+            {:ok, [issue]}
+        end
+      end
+
+      context = %{
+        issue: issue,
+        issue_state_fetcher: fetcher,
+        workspace: "/workspace/kept",
+        opts: [],
+        orchestrator: self(),
+        turn_number: 1,
+        max_turns: 1
+      }
+
+      assert {:completed, ^issue} =
+               TurnCompletion.finalize_turn_completion(context, %{backend: "test"}, %{session_id: "same"}, fn _ -> :ok end)
+
+      assert_receive :final_refresh_recovered, 5_000
+      assert :atomics.get(calls, 1) == 3
+
+      assert_receive {:worker_runtime_info, "issue-finalize-outage", %{activity_at: first_activity}}, 1_000
+      assert_receive {:worker_runtime_info, "issue-finalize-outage", %{activity_at: second_activity}}, 1_000
+
+      stale_at = DateTime.add(DateTime.utc_now(), -120, :second)
+
+      state = %State{
+        running: %{"issue-finalize-outage" => %{identifier: "MT-FINALIZE-OUTAGE", issue: issue, pid: nil, started_at: stale_at, last_codex_timestamp: stale_at, control: %{status: :working}}}
+      }
+
+      assert DateTime.compare(first_activity, stale_at) == :gt
+      assert DateTime.compare(second_activity, first_activity) in [:eq, :gt]
+      {:noreply, refreshed} = State.handle_worker_runtime_info(state, "issue-finalize-outage", %{activity_at: first_activity})
+      next = RuntimeWatchdog.apply_stall_check(refreshed, 60_000)
+
+      assert Map.has_key?(next.running, "issue-finalize-outage")
+      assert next.retry_attempts == %{}
     end
   end
 

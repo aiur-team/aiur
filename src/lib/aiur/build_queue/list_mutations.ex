@@ -27,6 +27,12 @@ defmodule Aiur.BuildQueue.ListMutations do
     end
   end
 
+  @spec advance_generation(Model.t(), String.t()) :: Model.t()
+  def advance_generation(document, queue_id) do
+    queues = Enum.map(document.queues, &if(&1.id == queue_id, do: %{&1 | generation: &1.generation + 1}, else: &1))
+    %{document | queues: queues}
+  end
+
   @spec remove(Model.t(), String.t()) :: result()
   def remove(document, id) do
     with {:ok, item, queue} <- member(document, id),

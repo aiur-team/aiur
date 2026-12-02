@@ -48,6 +48,7 @@ defmodule Aiur.Linear.ClientBehaviorTest do
         ]
       },
       "createdAt" => "2026-01-01T00:00:00Z",
+      "completedAt" => "2026-01-03T00:00:00Z",
       "updatedAt" => "2026-01-02T00:00:00Z"
     }
 
@@ -59,6 +60,13 @@ defmodule Aiur.Linear.ClientBehaviorTest do
     assert issue.state == "Todo"
     assert issue.assignee_id == "user-1"
     assert issue.assigned_to_worker
+    assert issue.closed_at == ~U[2026-01-03 00:00:00Z]
+  end
+
+  test "linear's 0 (No priority) normalizes to nil so it does not outrank Urgent" do
+    issue = Client.normalize_issue_for_test(%{"id" => "issue-0", "identifier" => "MT-0", "title" => "t", "state" => %{"name" => "Todo"}, "priority" => 0}, nil)
+
+    assert issue.priority == nil
   end
 
   test "linear client marks explicitly unassigned issues as not routed to worker" do
@@ -129,11 +137,12 @@ defmodule Aiur.Linear.ClientBehaviorTest do
 
     assert Enum.map(issues, & &1.id) == issue_ids
 
-    assert_receive {:fetch_issue_states_page, query, %{ids: ^first_batch_ids, first: 50, relationFirst: 50}}, 1000
+    assert_receive {:fetch_issue_states_page, query, %{ids: ^first_batch_ids, identifiers: ^first_batch_ids, first: 50, relationFirst: 50}}, 1000
 
     assert query =~ "AiurLinearIssuesById"
+    assert query =~ "identifier: {in: $identifiers}"
 
-    assert_receive {:fetch_issue_states_page, ^query, %{ids: ^second_batch_ids, first: 5, relationFirst: 50}}, 1000
+    assert_receive {:fetch_issue_states_page, ^query, %{ids: ^second_batch_ids, identifiers: ^second_batch_ids, first: 5, relationFirst: 50}}, 1000
   end
 
   test "linear client logs response bodies for non-200 graphql responses" do

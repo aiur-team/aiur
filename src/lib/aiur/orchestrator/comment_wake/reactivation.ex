@@ -3,16 +3,16 @@ defmodule Aiur.Orchestrator.CommentWake.Reactivation do
 
   require Logger
 
-  alias Aiur.Alerts
   alias Aiur.Issue
   alias Aiur.Orchestrator.CommentWake
-  alias Aiur.Orchestrator.CommentWake.ReworkRetries
+  alias Aiur.Orchestrator.CommentWake.ReviewRelay
   alias Aiur.Orchestrator.CommentWake.ReworkTransition
   alias Aiur.Orchestrator.Dispatcher
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.OperatorMessages
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.TrackerTasks
+  alias Aiur.Signal
   alias Aiur.Tracker
 
   @doc false
@@ -41,11 +41,19 @@ defmodule Aiur.Orchestrator.CommentWake.Reactivation do
   # `:deactivated` reactivation path (#2814).
   defp protect_active_comment_delivery(state, running_entry, issue_number, source, event, attempt) do
     cond do
-      not CommentWake.trusted_comment_event?(event) ->
+      not CommentWake.trusted_comment_event?(event) and
+          not ReworkTransition.human_merger_blocking_comment?(event) ->
         state
 
       CommentWake.benign_review_pass_comment?(event) ->
         state
+
+      ReviewRelay.for_running_worker?(running_entry, event) ->
+        ReviewRelay.enqueue(state, issue_number, event)
+
+      ReworkTransition.human_merger_blocking_comment?(event) and
+          DispatchPolicy.normalize_issue_state(get_in(running_entry, [:issue, Access.key(:state)])) == "in-progress" ->
+        OperatorMessages.enqueue_event_digest_item(state, to_string(issue_number), [event], event)
 
       # A live rework worker gets the review; a finished one may have handed off since the last poll (#4601).
       live_rework_worker?(running_entry) ->
@@ -107,7 +115,7 @@ defmodule Aiur.Orchestrator.CommentWake.Reactivation do
     emit_alert_fun =
       case Map.get(event, :emit_alert_fun) do
         fun when is_function(fun, 2) -> fun
-        _ -> &Alerts.emit_system/2
+        _ -> &Signal.alert/2
       end
 
     identifier = to_string(issue_number)
@@ -151,7 +159,7 @@ defmodule Aiur.Orchestrator.CommentWake.Reactivation do
       fn arg1 ->
         apply_comment_reactivation(
           arg1,
-          {event, issue_number, running_entry, source}
+          {attempt, event, issue_number, running_entry, source}
         )
       end
     )
@@ -187,7 +195,7 @@ defmodule Aiur.Orchestrator.CommentWake.Reactivation do
         reactivate_when_state_matches(state, running_entry, refreshed_issue, issue_number, source, opts)
 
       {:skip, reason} ->
-        Alerts.emit_custom(
+        Signal.agent_alert(
           "ticket.#{issue_number}.agent.attention.comment_wake_inactive_issue_reactivation",
           "Reactivation for inactive issue #{issue_number} was ignored (#{inspect(reason)})",
           issue: to_string(issue_number),
@@ -202,7 +210,7 @@ defmodule Aiur.Orchestrator.CommentWake.Reactivation do
         state
 
       {:error, reason} ->
-        Alerts.emit_custom(
+        Signal.agent_alert(
           "ticket.#{issue_number}.agent.attention.comment_wake_reactivation_refresh_failed",
           "Reactivation for issue #{issue_number} failed - could not refresh state (#{inspect(reason)})",
           issue: to_string(issue_number),
@@ -220,7 +228,7 @@ defmodule Aiur.Orchestrator.CommentWake.Reactivation do
 
   defp apply_comment_reactivation(
          outcome,
-         {event, issue_number, running_entry, source}
+         {attempt, event, issue_number, running_entry, source}
        ) do
     case outcome do
       {:ok, state} ->
@@ -256,8 +264,9 @@ defmodule Aiur.Orchestrator.CommentWake.Reactivation do
           state
           |> OperatorMessages.enqueue_event_digest_item(to_string(issue_number), [event], event)
           |> revalidate_comment_reactivation(running_entry, issue_number, source, require_state: "rework")
+          |> CommentWake.maybe_resume_parked_ticket_input(issue_number, event, reason)
         else
-          Alerts.emit_custom(
+          Signal.agent_alert(
             "ticket.#{issue_number}.agent.attention.comment_wake_inactive_issue",
             "Comment on inactive issue #{issue_number} was ignored (#{inspect(reason)})",
             issue: to_string(issue_number),
@@ -277,7 +286,7 @@ defmodule Aiur.Orchestrator.CommentWake.Reactivation do
       {{:error, reason}, state} ->
         context = comment_reactivation_context(running_entry, issue_number)
 
-        Alerts.emit_custom(
+        Signal.agent_alert(
           "ticket.#{issue_number}.agent.attention.comment_wake_reactivation_state_failed",
           "Reactivation for issue #{issue_number} failed (#{inspect(reason)})",
           issue: to_string(issue_number),
@@ -289,7 +298,9 @@ defmodule Aiur.Orchestrator.CommentWake.Reactivation do
 
         Logger.warning("#{source} reactivation skipped; state update failed: #{context} reason=#{inspect(reason)}")
 
-        state
+        if CommentWake.ticket_comment_input?(event),
+          do: CommentWake.retry_comment_wake(state, issue_number, source, event, attempt, reason),
+          else: state
     end
   end
 
@@ -344,7 +355,7 @@ defmodule Aiur.Orchestrator.CommentWake.Reactivation do
 
     Logger.warning("#{source} reactivation deferred: issue_id=#{issue_id} issue_identifier=#{identifier} reason=#{inspect(reason)}")
 
-    Alerts.emit_system("ticket.#{identifier}.agent.review_feedback_delivery_deferred",
+    Signal.alert("ticket.#{identifier}.agent.review_feedback_delivery_deferred",
       issue: identifier,
       workspace: Map.get(running_entry, :workspace_path),
       worker_host: Map.get(running_entry, :worker_host),
@@ -399,10 +410,12 @@ defmodule Aiur.Orchestrator.CommentWake.Reactivation do
         # bound and `ReworkRetries.retryable_comment_rework_failure?/1` are shared, so an
         # auth or non-retryable 4xx refusal still fails once and stays failed.
 
-        ReworkRetries.schedule_comment_rework_retry(state, issue_number, source, event, attempt, reason)
+        CommentWake.retry_comment_wake(state, issue_number, source, event, attempt, reason)
 
       {{:skip, reason}, state} ->
-        refuse_active_comment_rework(state, issue_number, source, event, reason)
+        state
+        |> refuse_active_comment_rework(issue_number, source, event, reason)
+        |> CommentWake.maybe_resume_parked_ticket_input(issue_number, event, reason)
     end
   end
 end

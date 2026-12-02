@@ -115,8 +115,8 @@ defmodule AiurEngineStopPidfileTest do
         "-c",
         ~S"""
         source "$1"
-        while read -r kind pid comm; do
-          if agent_pid_matches "$pid" "$comm"; then kill -KILL "$pid" 2>/dev/null || true; fi
+        while read -r pid token comm; do
+          if agent_pid_matches "$pid" "$token" "$comm"; then kill -KILL "$pid" 2>/dev/null || true; fi
         done < "$2"
         """,
         "--",
@@ -142,25 +142,26 @@ defmodule AiurEngineStopPidfileTest do
     AIUR_PROJECT_ROOT="$ROOT"
     AIUR_PROJECT_ROOT_SOURCE=env
 
-    # Future-regression witness for #2846; matching-command PID recycling (#2844) is out of scope.
+    # Future-regression witness for #2846, focused on instance isolation.
     for instance in a b; do
       comm="aiur-stop-witness-$instance"
       bash -c 'exec -a "$1" sleep 300' -- "$comm" > /dev/null 2>&1 &
       pid=$!
-      printf 'pid %s %s\n' "$pid" "$comm" >> "$CHILDREN"
+      token="$(agent_pidfile_token "$pid")"
+      printf '%s %s %s\n' "$pid" "$token" "$comm" >> "$CHILDREN"
       AIUR_INSTANCE_KEY="$instance"
       AIUR_RELEASE_NODE="aiur-stop-witness-$instance@127.0.0.1"
       AIUR_AGENT_TMPFILE="$XDG_RUNTIME_DIR/aiur-$pid-agents"
-      printf 'pid %s %s\n' "$pid" "$comm" > "$AIUR_AGENT_TMPFILE"
+      printf 'pid-v2 %s %s %s\n' "$pid" "$token" "$comm" > "$AIUR_AGENT_TMPFILE"
       write_aiur_instance_record "aiur-$instance-default" "aiur-$instance"
       # Wait until exec has installed the command the real PID matcher checks.
       for attempt in {1..50}; do
-        agent_pid_matches "$pid" "$comm" && break
+        agent_pid_matches "$pid" "$token" "$comm" && break
         sleep 0.1
       done
-      agent_pid_matches "$pid" "$comm"
+      agent_pid_matches "$pid" "$token" "$comm"
       if [ "$instance" = a ]; then a=$pid; target=$AIUR_AGENT_TMPFILE
-      else b=$pid; sibling=$AIUR_AGENT_TMPFILE; sibling_record=$(aiur_instance_record_path); fi
+      else b=$pid; b_token=$token; sibling=$AIUR_AGENT_TMPFILE; sibling_record=$(aiur_instance_record_path); fi
     done
     unset AIUR_AGENT_TMPFILE
     AIUR_INSTANCE_KEY=a
@@ -172,10 +173,10 @@ defmodule AiurEngineStopPidfileTest do
     done
     if kill -0 "$a" 2>/dev/null; then echo 'A survived stop' >&2; exit 1; fi
     wait "$a" 2>/dev/null || true
-    agent_pid_matches "$b" aiur-stop-witness-b
+    agent_pid_matches "$b" "$b_token" aiur-stop-witness-b
     [ ! -e "$target" ]
     [ -f "$sibling_record" ]
-    [ "$(cat "$sibling")" = "pid $b aiur-stop-witness-b" ]
+    [ "$(cat "$sibling")" = "pid-v2 $b $b_token aiur-stop-witness-b" ]
     printf 'A exited; B alive; B record and pidfile preserved\n'
     """
 

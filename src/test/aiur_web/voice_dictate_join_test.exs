@@ -39,6 +39,28 @@ defmodule AiurWeb.VoiceDictateJoinTest do
     assert joined.assigns.voice_surface == "agent_composer"
   end
 
+  test "GitHub worker joins accept qualified and bare tickets and refuse a different repository" do
+    repo = {"aiur-team", "aiur"}
+    assert {:ok, identity} = Aiur.TrackerIdentity.from_github(%{"number" => 123, "node_id" => "issue-node-123"}, repo, repo)
+    entry = %{issue_identifier: "123", tracker_identity: identity}
+    EndpointStubs.put(voice_target_payload_fun: fn -> %{fleet: %{running: [entry, entry]}} end)
+
+    assert {:error, %{reason_code: "target_not_writable"}} =
+             VoiceChannel.join("voice:dictate", worker_payload("aiur-team/aiur#123"), voice_socket())
+
+    EndpointStubs.put(voice_target_payload_fun: fn -> %{fleet: %{running: [entry]}} end)
+
+    assert {:error, %{reason_code: "target_not_found"}} =
+             VoiceChannel.join("voice:dictate", worker_payload("aiur-team/other#123"), voice_socket())
+
+    refute_received {:fake_stt_started, _pid}
+
+    for ticket <- ["AIUR-TEAM/Aiur#123", "123"] do
+      assert {:ok, _reply, joined} = subscribe_and_join(voice_socket(), "voice:dictate", worker_payload(ticket))
+      assert joined.assigns.voice_target == %{kind: :worker, ticket: ticket, instance_id: nil}
+    end
+  end
+
   test "a v1 worker target that is not running is refused before transcription starts" do
     running(["ENG-8"])
 
@@ -64,9 +86,12 @@ defmodule AiurWeb.VoiceDictateJoinTest do
              subscribe_and_join(voice_socket(), "voice:dictation", worker_payload("ENG-7"))
   end
 
-  test "an executor target is unsupported in this build" do
-    payload = %{worker_payload("ENG-7") | "surface" => "executor_composer", "target" => %{"kind" => "executor"}}
-    assert {:error, %{reason_code: "unsupported_target"}} = subscribe_and_join(voice_socket(), "voice:dictate", payload)
+  test "an available Executor joins through the same validated dictate channel" do
+    EndpointStubs.put(capabilities_report_fun: fn -> %{instance: %{instance_id: "machine/run"}, capabilities: %{"executor.conversation" => %{state: :available}}} end)
+    payload = %{worker_payload("ENG-7") | "surface" => "executor_composer", "target" => %{"kind" => "executor", "instance_id" => "machine/run"}}
+    assert {:ok, _reply, joined} = subscribe_and_join(voice_socket(), "voice:dictate", payload)
+    assert joined.assigns.voice_target == %{kind: :executor, instance_id: "machine/run"}
+    assert joined.assigns.voice_surface == "executor_composer"
   end
 
   test "a socket without dashboard authority is refused as auth_changed" do

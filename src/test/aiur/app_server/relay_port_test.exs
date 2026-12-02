@@ -12,12 +12,48 @@ defmodule Aiur.AppServer.RelayPortTest do
     assert metadata.relay_pid != metadata.provider_pid
     assert File.exists?(Path.join(metadata.directory, "relay.json"))
     assert_receive {^relay, {:data, {:eol, "ready"}}}, 5_000
+    :ok = Transport.acknowledge(relay)
     assert Transport.command(relay, "hello\n")
     assert_receive {^relay, {:data, {:eol, "hello"}}}, 5_000
+    :ok = Transport.acknowledge(relay)
     assert_receive {^relay, {:exit_status, 7}}, 5_000
     assert Transport.close(relay)
     assert_stopped(metadata.relay_pid)
     assert_stopped(metadata.provider_pid)
+  end
+
+  test "close acknowledges a pending frame before stopping the relay" do
+    {:ok, relay} = Adapter.start_port(File.cwd!(), "read go; printf 'pending\\n'; sleep 30")
+
+    on_exit(fn ->
+      if is_pid(relay) and Process.alive?(relay) do
+        _ =
+          try do
+            Transport.acknowledge(relay)
+          rescue
+            _ -> :ok
+          end
+
+        _ =
+          try do
+            Transport.close(relay)
+          rescue
+            _ -> :ok
+          end
+      end
+    end)
+
+    assert is_pid(relay)
+    :ok = Transport.manual_acknowledgements(relay)
+    assert Transport.command(relay, "go\n")
+    assert_receive {^relay, {:data, {:eol, "pending"}}}, 5_000
+    assert Transport.metadata(relay).acked_offset == 0
+
+    closer = Task.async(fn -> Transport.close(relay) end)
+    result = Task.yield(closer, 1_000)
+
+    if is_nil(result), do: Task.shutdown(closer, :brutal_kill)
+    assert result == {:ok, true}
   end
 
   test "future guard: disabled relay retains the direct Port path" do
@@ -57,8 +93,35 @@ defmodule Aiur.AppServer.RelayPortTest do
     assert_receive {^relay, {:data, {:noeol, chunk}}}, 5_000
     assert chunk == String.duplicate("x", 1_048_576)
     assert_receive {^relay, {:data, {:eol, "xxxxxxx"}}}, 5_000
+    :ok = Transport.acknowledge(relay)
     assert_receive {^relay, {:data, {:eol, <<255>>}}}, 5_000
+    :ok = Transport.acknowledge(relay)
     Transport.close(relay)
+  end
+
+  # A Codex thread/resume reply carries the whole thread history on one line
+  # (14.8 MB on an Open-Games worker). The relay drops a controller that takes
+  # over a second to drain a frame, and a resume that never arrives fails every
+  # retry of the same thread with :port_closed.
+  test "a line of tens of megabytes arrives whole, before the relay's drain timeout drops the controller" do
+    size = 24 * 1_048_576
+    command = ~s|python3 -c 'import sys; sys.stdout.write("x" * #{size} + "\\n"); sys.stdout.flush(); sys.stdin.read()'|
+    {:ok, relay} = Adapter.start_port(File.cwd!(), command)
+
+    assert receive_line(relay, 0) == size
+    :ok = Transport.acknowledge(relay)
+    refute_received {^relay, {:exit_status, _status}}
+    Transport.close(relay)
+  end
+
+  defp receive_line(relay, bytes) do
+    receive do
+      {^relay, {:data, {:noeol, chunk}}} -> receive_line(relay, bytes + byte_size(chunk))
+      {^relay, {:data, {:eol, chunk}}} -> bytes + byte_size(chunk)
+      {^relay, {:exit_status, status}} -> flunk("relay dropped the controller (exit #{status}) after #{bytes} bytes")
+    after
+      30_000 -> flunk("line not delivered after #{bytes} bytes")
+    end
   end
 
   test "detach keeps provider alive and a higher generation can reconnect" do
@@ -66,6 +129,7 @@ defmodule Aiur.AppServer.RelayPortTest do
     assert is_pid(relay)
     assert Transport.command(relay, "first\n")
     assert_receive {^relay, {:data, {:eol, "first"}}}, 5_000
+    :ok = Transport.acknowledge(relay)
     metadata = RelayPort.call(relay, :detach)
     assert metadata.acked_offset == 6
     assert Aiur.ProcessTree.process_alive?(metadata.provider_pid)
@@ -73,6 +137,7 @@ defmodule Aiur.AppServer.RelayPortTest do
     assert {:ok, next} = RelayPort.attach(metadata.directory, metadata.generation + 1, metadata.acked_offset)
     assert Transport.command(next, "second\n")
     assert_receive {^next, {:data, {:eol, "second"}}}, 5_000
+    :ok = Transport.acknowledge(next)
     refute_receive {^next, {:data, {:eol, "first"}}}, 100
     Transport.close(next)
   end

@@ -9,20 +9,23 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
 
   require Logger
 
-  alias Aiur.Alerts
+  import Aiur.Orchestrator.PauseGuard, only: [effective_paused?: 1]
+
   alias Aiur.Commands
   alias Aiur.Config
   alias Aiur.Issue
-  alias Aiur.Orchestrator.AdoptedBoot
-  alias Aiur.Orchestrator.Dispatcher.Launch
+  alias Aiur.Orchestrator.{AdoptedBoot, AuthorizationDecline}
+  alias Aiur.Orchestrator.Dispatcher.{DependencyObservation, Launch, Selection}
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.HoldDecline
   alias Aiur.Orchestrator.OptimisticSlots
+  alias Aiur.Orchestrator.PauseGuard
   alias Aiur.Orchestrator.QueueSetSlots
   alias Aiur.Orchestrator.Slots
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.TrackerHealth
   alias Aiur.Orchestrator.TrackerTasks
+  alias Aiur.Signal
   alias Aiur.Tracker
 
   # Refreshes the open-blocking-Command ticket set in State from the local store.
@@ -43,7 +46,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   @spec fetch_candidate_issues(State.t(), keyword()) :: {:ok, [Issue.t()], State.t()} | {:error, term(), State.t()} | {:paused, State.t()}
   def fetch_candidate_issues(state, opts \\ [])
 
-  def fetch_candidate_issues(%State{globally_paused: true} = state, _opts), do: {:paused, state}
+  def fetch_candidate_issues(%State{} = state, _opts) when effective_paused?(state), do: {:paused, state}
 
   def fetch_candidate_issues(%State{} = state, opts) when is_list(opts) do
     # Dispatch labels are mutable authority. Keep this cache separate from the
@@ -58,7 +61,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   @doc false
   @spec apply_candidate_result(State.t(), {:ok, [Issue.t()], map()} | {:error, term()}) ::
           {:paused, State.t()} | {:ok, [Issue.t()], State.t()} | {:error, term(), State.t()}
-  def apply_candidate_result(%State{globally_paused: true} = state, _result), do: {:paused, state}
+  def apply_candidate_result(%State{} = state, _result) when effective_paused?(state), do: {:paused, state}
 
   def apply_candidate_result(state, result) do
     case result do
@@ -109,35 +112,27 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
     update_in(state.ci_lifecycle.poll_cache, &Map.put(&1 || %{}, :candidate_list_cache, cache))
   end
 
-  # `:unauthorized` is in this list because it is the one decline an operator
-  # cannot otherwise see. A dispatch-authorization read that is *deferred* (a
-  # local GitHub budget hold, a rate limit, a transport fault on the timeline
-  # fetch) leaves `dispatch_authorized?: false` with a `Logger.warning` and
-  # nothing else, and the catch-all clause below then actively cleared any
-  # prior decline. A ticket relabelled `agent:rework` while the core budget is
-  # held therefore sat out poll after poll with free slots, no alert, and no
-  # row on the status board — the operator saw only silence. Recording the
-  # decline makes the hold legible; it does not change whether the ticket
-  # dispatches.
   @doc false
   @spec maybe_emit_dispatch_decline(State.t(), Issue.t(), term()) :: State.t()
+  def maybe_emit_dispatch_decline(state, issue, :dependency) do
+    Logger.info("Skipping dispatch; #{State.issue_context(issue)} " <> DispatchPolicy.describe_dependency_hold(issue, DispatchPolicy.terminal_state_set()))
+    emit_dispatch_attempt_decline(state, issue, :dependency, false)
+  end
+
   def maybe_emit_dispatch_decline(state, issue, reason) when reason in [:optimistic_share, :queue_set_order],
     do: record_dispatch_decline(state, issue, reason, QueueSetSlots.waiting_reason(reason, issue.id, state), false)
 
   def maybe_emit_dispatch_decline(%State{} = state, %Issue{} = issue, reason)
-      when reason in [
-             :state_capacity,
-             :worker_capacity,
-             :claimed_without_runtime,
-             :blocked_on_decision,
-             :unauthorized
-           ] do
+      when reason in [:state_capacity, :worker_capacity, :claimed_without_runtime, :blocked_on_decision, :unauthorized] or
+             elem(reason, 0) == :authorization_deferred do
     if Slots.available_slots(state) > 0 do
+      decline = AuthorizationDecline.attach(reason, issue)
+
       record_dispatch_decline(
         state,
         issue,
-        reason,
-        "Ticket #{issue.identifier} was not selected despite free fleet slots: #{reason}",
+        decline,
+        "Ticket #{issue.identifier} was not selected despite free fleet slots: #{AuthorizationDecline.render(decline)}",
         reason == :claimed_without_runtime
       )
     else
@@ -145,12 +140,15 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
     end
   end
 
+  def maybe_emit_dispatch_decline(%State{} = state, %Issue{} = issue, {:waiting_state, _} = reason),
+    do: record_dispatch_decline(state, issue, reason, nil, false)
+
   def maybe_emit_dispatch_decline(%State{} = state, %Issue{} = issue, _reason),
     do: clear_dispatch_decline(state, issue)
 
   @doc false
   @spec hold_cached_dependencies(State.t(), [Issue.t()], term(), term()) :: State.t()
-  def hold_cached_dependencies(%State{globally_paused: true} = state, _held, _active, _terminal), do: state
+  def hold_cached_dependencies(%State{} = state, _held, _active, _terminal) when effective_paused?(state), do: state
 
   def hold_cached_dependencies(state, held, active, terminal) do
     Enum.reduce(held, state, fn issue, state ->
@@ -172,8 +170,10 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
       {:dispatch, issue.id},
       fn -> fetch_dispatch_validation(blocked_ids, issue, opts) end,
       fn current, result ->
-        next = apply_current_dispatch_validation(current, expected, issue, attempt, preferred_worker_host, opts, result)
-        Keyword.get(opts, :dispatch_result_fun, &Function.identity/1).(next)
+        Selection.apply_in_priority_order(current, issue, opts, fn ready, dispatch_opts ->
+          next = apply_current_dispatch_validation(ready, expected, issue, attempt, preferred_worker_host, dispatch_opts, result)
+          Keyword.get(dispatch_opts, :dispatch_result_fun, &Function.identity/1).(next)
+        end)
       end
     )
   end
@@ -191,7 +191,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
 
     case Launch.revalidate_issue_for_dispatch(issue, fetcher, DispatchPolicy.terminal_state_set(), opts) do
       {:ok, refreshed} ->
-        {:validated, refreshed, HoldDecline.observe(Tracker.with_transient_retry(fn -> hydrator.(refreshed) end, opts))}
+        {:validated, refreshed, hydrator |> DependencyObservation.observe(refreshed, opts) |> DependencyObservation.classify_expedite()}
 
       {:error, reason} = error ->
         if broker_timeout?(reason), do: validate_from_cached_dependencies(issue, error), else: error
@@ -211,7 +211,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
       {:ok, %Issue{} = cached} ->
         if DispatchPolicy.candidate_issue?(cached, DispatchPolicy.active_state_set(), DispatchPolicy.terminal_state_set()) do
           Logger.info("Using fresh cached dependency evidence after GitHub budget broker timeout: #{State.issue_context(issue)}")
-          {:validated, cached, HoldDecline.observe({:ok, cached})}
+          {:validated, cached, {:ok, cached} |> HoldDecline.observe() |> DependencyObservation.classify_expedite()}
         else
           {:skip, cached}
         end
@@ -228,8 +228,9 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   defp apply_current_dispatch_validation(current, expected, issue, attempt, host, opts, result) do
     next =
       cond do
-        dispatch_input(current, issue.id) != expected -> current
-        current.globally_paused -> emit_dispatch_attempt_decline(current, issue, :globally_paused, false)
+        dispatch_input(current, issue.id) != expected -> emit_dispatch_attempt_decline(current, issue, :dispatch_input_changed, false)
+        PauseGuard.paused?(current) -> emit_dispatch_attempt_decline(current, issue, :globally_paused, false)
+        opts[:automatic_recovery] == true and Selection.recovery_yields?(current, issue) -> emit_dispatch_attempt_decline(current, issue, :higher_priority_pending, false)
         true -> apply_dispatch_validation(current, issue, attempt, host, opts, result)
       end
 
@@ -250,7 +251,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
 
     case DispatchPolicy.dispatch_decision(refreshed, policy_state) do
       :dispatch -> state |> clear_dispatch_decline(refreshed) |> dispatch_with_dependency_gate(refreshed, attempt, host, Keyword.put(opts, :blocked_by_hydrator, fn _ -> hydration end))
-      {:skip, reason} -> maybe_emit_dispatch_decline(state, refreshed, reason)
+      {:skip, reason} -> emit_dispatch_attempt_decline(state, refreshed, reason, false)
     end
   end
 
@@ -387,8 +388,12 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
 
       emit_dispatch_attempt_decline(state, hydrated, :dependency, false)
     else
+      # #7797: names the blockers the gate saw so a dispatch with an open blocker can be traced.
+      blockers = Enum.map(hydrated.blocked_by, &{Map.get(&1, :id), Map.get(&1, :state)})
+      Logger.info("Dependency gate passed #{State.issue_context(hydrated)} blockers=#{inspect(blockers)}")
+
       if OptimisticSlots.available?(hydrated, state, terminal_states) do
-        Launch.do_dispatch_issue(state, hydrated, attempt, preferred_worker_host, opts)
+        Launch.do_dispatch_issue(state, hydrated, attempt, preferred_worker_host, Keyword.put(opts, :dependency_checked, true))
       else
         maybe_emit_dispatch_decline(state, hydrated, :optimistic_share)
       end
@@ -421,11 +426,13 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   @doc false
   @spec emit_dispatch_attempt_decline(State.t(), Issue.t(), term(), boolean()) :: State.t()
   def emit_dispatch_attempt_decline(%State{} = state, %Issue{} = issue, reason, attention?) do
+    decline = AuthorizationDecline.attach(reason, issue)
+
     record_dispatch_decline(
       state,
       issue,
-      reason,
-      "Ticket #{issue.identifier} was selected but dispatch stopped: #{inspect(reason)}",
+      decline,
+      "Ticket #{issue.identifier} was selected but dispatch stopped: #{AuthorizationDecline.render(decline)}",
       attention? and reason != HoldDecline.hold_reason()
     )
   end
@@ -436,15 +443,19 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
     else
       state = maybe_resolve_dispatch_decline(state, issue)
 
-      Alerts.emit_custom(
-        dispatch_decline_topic(issue, attention?),
-        "Dispatch declined for #{issue.identifier}: #{inspect(reason)}.",
-        issue: issue.identifier,
-        reason: alert_reason,
-        needs_attention: attention?,
-        severity: if(attention?, do: "warning", else: "info"),
-        event_source: :system
-      )
+      AuthorizationDecline.log(reason, issue)
+
+      if alert_reason do
+        Signal.agent_alert(
+          dispatch_decline_topic(issue, attention?),
+          "Dispatch declined for #{issue.identifier}: #{AuthorizationDecline.render(reason)}.",
+          issue: issue.identifier,
+          reason: alert_reason,
+          needs_attention: attention?,
+          severity: if(attention?, do: "warning", else: "info"),
+          event_source: :system
+        )
+      end
 
       %{state | dispatch_declines: Map.put(state.dispatch_declines, issue.id, reason)}
     end
@@ -457,12 +468,12 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
 
   defp maybe_resolve_dispatch_decline(%State{} = state, %Issue{} = issue) do
     case Map.get(state.dispatch_declines, issue.id) do
-      reason when reason in [:claimed_without_runtime, :tracker_revalidation_failed, :rework_claim_failed, :dependency_hydration_failed] ->
-        Alerts.emit_custom(
+      reason when reason in [:claimed_without_runtime, :tracker_revalidation_failed, :dependency_hydration_failed] or elem(reason, 0) == :rework_claim_failed ->
+        Signal.agent_alert(
           dispatch_decline_topic(issue, true) <> ".resolved",
           "Dispatch decline cleared for #{issue.identifier}.",
           issue: issue.identifier,
-          reason: "Ticket #{issue.identifier} is no longer blocked by #{reason}.",
+          reason: "Ticket #{issue.identifier} is no longer blocked by #{inspect(reason)}.",
           needs_attention: false,
           severity: "info",
           event_source: :system

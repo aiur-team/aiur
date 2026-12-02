@@ -44,6 +44,64 @@ defmodule Aiur.ProviderMeterRefreshTest do
     assert_receive {:observed, :all}, 1_000
   end
 
+  test "idle priority dispatch re-probes stale, exhausted, and reset Codex windows" do
+    now = DateTime.utc_now()
+    future_reset = DateTime.add(now, 3_600, :second)
+    elapsed_reset = DateTime.add(now, -1, :second)
+
+    for view <- [
+          %{freshness: :unknown, windows: %{}},
+          %{freshness: :stale, windows: %{}},
+          %{freshness: :fresh, windows: %{"codex:primary" => %{kind: :rate_limit, used_percent: 100, resets_at: future_reset}}},
+          %{freshness: :fresh, windows: %{"codex:primary" => %{kind: :rate_limit, used_percent: 98, resets_at: elapsed_reset}}}
+        ] do
+      pid = start_refresh(agents_running?: false, baseline_delay_ms: :never, codex_view: view)
+      send(pid, :refresh)
+      assert_receive {:observed, :codex}, 1_000
+    end
+  end
+
+  test "an idle Codex reading with current headroom does not trigger a probe (future regression guard)" do
+    view = %{freshness: :fresh, windows: %{"codex:primary" => %{kind: :rate_limit, used_percent: 20, resets_at: DateTime.add(DateTime.utc_now(), 600, :second)}}}
+    pid = start_refresh(agents_running?: false, baseline_delay_ms: :never, codex_view: view)
+    send(pid, :refresh)
+    assert %{probe_ref: nil} = :sys.get_state(pid)
+  end
+
+  test "Codex recovery keeps the Claude probe for a running priority fleet" do
+    pid = start_refresh(agents_running?: true, baseline_delay_ms: :never, codex_view: %{freshness: :stale, windows: %{}})
+    send(pid, :refresh)
+    assert_receive {:observed, [:claude, :codex]}, 1_000
+  end
+
+  test "a manual Codex refresh waits behind an active Claude probe" do
+    test = self()
+
+    pid =
+      start_refresh(
+        agents_running?: true,
+        baseline_delay_ms: :never,
+        codex_view: %{freshness: :fresh, windows: %{}},
+        observer: fn target ->
+          send(test, {:probe_started, target, self()})
+
+          if target == :claude do
+            receive do
+              :release -> :ok
+            after
+              5_000 -> :ok
+            end
+          end
+        end
+      )
+
+    send(pid, :refresh)
+    assert_receive {:probe_started, :claude, probe_pid}, 1_000
+    assert :ok = ProviderMeterRefresh.refresh_codex(pid)
+    send(probe_pid, :release)
+    assert_receive {:probe_started, :codex, _pid}, 1_000
+  end
+
   test "a slow probe never blocks the cadence server and overlapping requests coalesce" do
     test = self()
 
@@ -330,6 +388,7 @@ defmodule Aiur.ProviderMeterRefreshTest do
         observer: Keyword.get(opts, :observer, collector()),
         agents_running_fun: fn -> Keyword.fetch!(opts, :agents_running?) end,
         headroom_fun: fn -> Keyword.get(opts, :headroom?, false) end,
+        codex_view_fun: fn -> Keyword.get(opts, :codex_view) end,
         interval_fun: fn -> interval_ms end,
         baseline_delay_ms: Keyword.get(opts, :baseline_delay_ms, 10),
         grace_ms: Keyword.get(opts, :grace_ms, 60_000)

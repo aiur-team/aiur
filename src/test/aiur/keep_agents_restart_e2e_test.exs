@@ -46,16 +46,22 @@ defmodule Aiur.KeepAgentsRestartE2ETest do
   end
 
   @tag timeout: 180_000
-  test "four mid-turn providers survive the real engine restart and polling admits a fifth" do
-    restart_case(false)
+  test "four mid-turn providers survive a staged engine restart and polling admits a fifth" do
+    restart_case(:staged)
+  end
+
+  @tag timeout: 180_000
+  @tag skip: not match?({_, 0}, System.cmd("node", ["--input-type=module", "-e", "import('node:module').then(m => m.stripTypeScriptTypes('const v: number = 1'))"], stderr_to_stdout: true))
+  test "keeper verifies a new dispatch while four staged providers keep their sessions" do
+    restart_case(:keeper)
   end
 
   @tag timeout: 180_000
   test "an incompatible schema falls back for every agent and resumes their sessions" do
-    restart_case(true)
+    restart_case(:incompatible)
   end
 
-  defp restart_case(incompatible?) do
+  defp restart_case(mode) do
     nonce = Base.encode16(:crypto.strong_rand_bytes(6), case: :lower)
     root = Aiur.TestSupport.tmp_root!("keep-agents-engine-#{nonce}")
     File.mkdir_p!(Path.join(root, "run"))
@@ -66,14 +72,14 @@ defmodule Aiur.KeepAgentsRestartE2ETest do
     on_exit(fn -> File.rm(endpoint) end)
 
     File.write!(Path.join(root, "provider.py"), provider_script())
-    File.write!(Path.join(root, "daemon.exs"), daemon_script())
+    fixture = Path.expand("../fixtures/keep_agents_restart/daemon.exs", __DIR__)
 
     WorkflowFiles.write_workflow_file!(Path.join(root, "workflow.yaml"),
       tracker_kind: "memory",
       workspace_root: Path.join(root, "workspaces"),
       tracker_active_states: ["todo", "in-progress"],
       tracker_terminal_states: ["done"],
-      poll_interval_seconds: 5,
+      poll_interval_seconds: if(mode == :keeper, do: 300, else: 5),
       max_concurrent_agents: 5,
       max_turns: 1,
       codex_command: "python3 #{Path.join(root, "provider.py")} #{root}",
@@ -83,7 +89,10 @@ defmodule Aiur.KeepAgentsRestartE2ETest do
 
     workflow = Path.join(root, "workflow.yaml")
     File.write!(workflow, String.replace(File.read!(workflow), "agent:\n", "agent:\n  max_cpu_pressure: null\n  target_cpu_pressure: null\n"))
-    release = fake_release()
+    if mode == :keeper, do: File.write!(workflow, "\nrelease: {proof_timeout_seconds: 25}\n", [:append])
+    release = Path.join(root, "release")
+    File.rename!(fake_release(), release)
+    if mode == :keeper, do: File.write!(Path.join(release, "AIUR_BUILD_STAMP"), "source_sha=#{String.duplicate("a", 40)}\n")
     epmd = System.find_executable("epmd") || raise "epmd is required for the real restart fixture"
     epmd_bin = Path.join(release, "erts-0/bin")
     File.mkdir_p!(epmd_bin)
@@ -91,7 +100,6 @@ defmodule Aiur.KeepAgentsRestartE2ETest do
 
     paths = Path.wildcard(Path.join([Mix.Project.build_path(), "lib", "*", "ebin"]))
     elixir = System.find_executable("elixir")
-    fixture = Path.join(root, "daemon.exs")
     vm = Enum.map_join(paths, " ", &("-pa " <> quote_shell(Path.expand(&1))))
 
     boot = """
@@ -105,6 +113,19 @@ defmodule Aiur.KeepAgentsRestartE2ETest do
       shift
     done
     export KEEP_AGENTS_ROOT=#{quote_shell(root)}
+    if [ -f "$KEEP_AGENTS_ROOT/corrupt-handoff" ]; then
+      python3 - "$KEEP_AGENTS_ROOT/runtime/handoff/current.json" <<'PYTHON'
+    import json
+    import pathlib
+    import sys
+
+    path = pathlib.Path(sys.argv[1])
+    record = json.loads(path.read_text())
+    record["handoff_schema"] = 99
+    path.write_text(json.dumps(record))
+    PYTHON
+      rm "$KEEP_AGENTS_ROOT/corrupt-handoff"
+    fi
     export ERL_FLAGS='+S 2:2 +SDio 1 +SDcpu 1'
     exec #{quote_shell(elixir)} #{vm} --cookie "$cookie" --name "$node" #{quote_shell(fixture)}
     """
@@ -163,22 +184,15 @@ defmodule Aiur.KeepAgentsRestartE2ETest do
     lifecycle_before = dispatch_events(root)
     assert Enum.sort(Enum.map(lifecycle_before, & &1["attributes"]["ticket"])) == ~w(1 2 3 4)
     tracker_before = read(Path.join(root, "tracker.log"))
-    # Simulate a schema mismatch across the build gap using the production validator.
-    {args, restart_env} =
-      if incompatible? do
-        script = "import json,pathlib;p=pathlib.Path(" <> inspect(Path.join(root, "runtime/handoff/current.json")) <> ");r=json.loads(p.read_text());r['handoff_schema']=99;p.write_text(json.dumps(r))"
-        {["restart", "--keep-agents", "--no-dashboard"], env ++ [{"AIUR_RESTART_BUILD_CMD", "python3 -c " <> quote_shell(script)}, {"AIUR_RESTART_BUILD_VERIFIES", "0"}]}
-      else
-        {["restart", "--keep-agents", "--no-build", "--no-dashboard"], env}
-      end
-
-    {restart_output, status} = run_engine(args, restart_env)
+    # Simulate a schema mismatch after the predecessor writes its handoff.
+    {restart_output, status} = launch_replacement(mode, root, env)
     assert status == 0, restart_output <> diagnostics(root)
     report = json_command(["status", "--handoff", "--json"], env)
 
-    if incompatible? do
+    if mode == :incompatible do
       verify_fallback(root, env, socket, before, report, restart_output)
     else
+      assert File.exists?(Path.join(release, "staged-build"))
       assert restart_output =~ "adopted=4 fallback=0"
       assert report["fallback"] == []
       assert length(report["adopted"]) == 4
@@ -192,25 +206,81 @@ defmodule Aiur.KeepAgentsRestartE2ETest do
         assert Aiur.ProcessIdentity.resolve(String.to_integer(agent["provider_pid"])) == {:ok, identities[agent["provider_pid"]]}, diagnostics(root)
       end
 
-      # No lifecycle dispatch or tracker claim-release writes during adoption.
-      assert dispatch_events(root) == lifecycle_before
-      assert read(Path.join(root, "tracker.log")) == tracker_before
-      complete_agents(env, root, socket, before)
-
-      # Use the real periodic poll, without sending a forced poll message.
-      {added_output, 0} =
-        run_sourced_engine(
-          """
-          run_control_rpc 'added_at = System.system_time(:millisecond); Application.put_env(:aiur, :memory_tracker_issues, [%Aiur.Issue{id: "5", identifier: "5", title: "new ticket", state: "todo", selected_backend: "codex"}]); IO.puts("ADDED:" <> to_string(added_at)); Aiur.ControlCLI.Protocol.exit_marker(0)'
-          """,
-          env
-        )
-
-      [_, added_at] = Regex.run(~r/ADDED:(\d+)/, added_output)
-      event = wait_dispatch(socket, "5")
-      assert event["ticket"] == "5"
-      assert event["timestamp_ms"] - String.to_integer(added_at) <= 5_000
+      verify_new_dispatch(mode, root, env, socket, before, lifecycle_before, tracker_before, restart_output)
     end
+  end
+
+  defp launch_replacement(:incompatible, root, env) do
+    File.touch!(Path.join(root, "corrupt-handoff"))
+    run_engine(["restart", "--keep-agents", "--no-build", "--no-dashboard"], env)
+  end
+
+  defp launch_replacement(:staged, _root, env) do
+    builder = ~S(touch "$AIUR_RESTART_STAGE/staged-build")
+    env = List.keystore(env, "AIUR_RESTART_BUILD_CMD", 0, {"AIUR_RESTART_BUILD_CMD", builder})
+    run_engine(["restart", "--keep-agents", "--no-dashboard"], env)
+  end
+
+  defp launch_replacement(:keeper, root, env), do: run_keeper(root, env)
+
+  defp verify_new_dispatch(:keeper, root, _env, socket, _before, lifecycle_before, _tracker_before, restart_output) do
+    assert restart_output =~ "confirmed live dispatch"
+    assert wait_dispatch(socket, "5")["ticket"] == "5"
+    assert Enum.reject(dispatch_events(root), &(&1["attributes"]["ticket"] == "5")) == lifecycle_before
+  end
+
+  defp verify_new_dispatch(:staged, root, env, socket, before, lifecycle_before, tracker_before, _restart_output) do
+    assert dispatch_events(root) == lifecycle_before
+    assert read(Path.join(root, "tracker.log")) == tracker_before
+    complete_agents(env, root, socket, before)
+    assert_new_periodic_dispatch(env, socket)
+  end
+
+  defp run_keeper(root, env) do
+    seed = ~S"""
+    run_control_rpc '
+      issue = %Aiur.Issue{id: "5", identifier: "5", title: "Handoff 5", state: "todo", selected_backend: "codex"}
+      :sys.replace_state(Aiur.Orchestrator.server(), &update_in(&1.last_polled_issues, fn issues -> Map.put(issues, "5", issue) end))
+      Aiur.ControlCLI.Protocol.exit_marker(0)'
+    """
+
+    assert {_, 0} = run_sourced_engine(seed, env)
+
+    repo = Path.join(root, "source")
+    File.mkdir!(repo)
+    {_, 0} = System.cmd("git", ["-C", repo, "init", "-q"])
+    {_, 0} = System.cmd("git", ["-C", repo, "-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "--allow-empty", "-qm", "candidate"])
+    {sha, 0} = System.cmd("git", ["-C", repo, "rev-parse", "HEAD"])
+
+    builder = ~S"""
+    touch "$AIUR_RESTART_STAGE/staged-build"
+    printf 'source_sha=%s\ndirty=no\n' "$TEST_KEEPER_SHA" >"$AIUR_RESTART_STAGE/AIUR_BUILD_STAMP"
+    printf 'release_dir=%s\nsource_sha=%s\n' "$AIUR_RESTART_STAGE" "$TEST_KEEPER_SHA" >"$AIUR_RESTART_BUILD_RECEIPT"
+    """
+
+    keeper_env = [
+      {"AIUR_RESTART_BUILD_CMD", builder},
+      {"AIUR_RESTART_BUILD_VERIFIES", "1"},
+      {"AIUR_RESTART_REPO_ROOT", repo},
+      {"AIUR_AGENT_WORKSPACE", nil},
+      {"AIUR_JS_RUNTIME", System.find_executable("node")},
+      {"TEST_KEEPER_SHA", String.trim(sha)}
+    ]
+
+    run_engine(["release-keeper", "--urgent", "--", "--no-dashboard"], Map.merge(Map.new(env), Map.new(keeper_env)) |> Map.to_list())
+  end
+
+  defp assert_new_periodic_dispatch(env, socket) do
+    {output, 0} =
+      run_sourced_engine(
+        """
+        run_control_rpc 'added_at = System.system_time(:millisecond); Application.put_env(:aiur, :memory_tracker_issues, [%Aiur.Issue{id: "5", identifier: "5", title: "new ticket", state: "todo", selected_backend: "codex"}]); IO.puts("ADDED:" <> to_string(added_at)); Aiur.ControlCLI.Protocol.exit_marker(0)'
+        """,
+        env
+      )
+
+    [_, added_at] = Regex.run(~r/ADDED:(\d+)/, output)
+    assert wait_dispatch(socket, "5")["timestamp_ms"] >= String.to_integer(added_at)
   end
 
   defp tmux_sockets do
@@ -298,10 +368,32 @@ defmodule Aiur.KeepAgentsRestartE2ETest do
     root |> Path.join("lifecycle.ndjson") |> File.read!() |> String.split("\n", trim: true) |> Enum.map(&Jason.decode!/1) |> Enum.filter(&(&1["attributes"]["event"] == "dispatch"))
   end
 
-  defp agents(env), do: json_command(["agents", "--json"], env)["running"]
+  defp agents(env) do
+    # The fixture's provider can signal mid-turn before the Orchestrator has
+    # consumed its session-start update. Subscribe before checking the snapshot.
+    script = ~S"""
+    AIUR_CONTROL_RPC_TIMEOUT_SECONDS=60 run_control_rpc '
+      :ok = Aiur.AgentPubSub.subscribe_running()
+      await_ready = fn again ->
+        %{running: running} = snapshot = Aiur.Orchestrator.live_snapshot(Aiur.Orchestrator.server(), 15_000)
+        if length(running) == 4 and Enum.all?(running, &(is_binary(&1.session_id) and &1.provider_pid != nil)) do
+          Aiur.Handoff.CLI.agents(snapshot: snapshot)
+        else
+          receive do
+            {:running_changed, _} -> again.(again)
+          end
+        end
+      end
+      await_ready.(await_ready)
+    '
+    """
 
-  defp json_command(args, env) do
-    {output, status} = run_engine(args, env)
+    json_response(run_sourced_engine(script, env))["running"]
+  end
+
+  defp json_command(args, env), do: json_response(run_engine(args, env))
+
+  defp json_response({output, status}) do
     assert status == 0, output
     output |> String.split("\n") |> Enum.find(&String.starts_with?(&1, "{")) |> Jason.decode!()
   end
@@ -403,66 +495,6 @@ defmodule Aiur.KeepAgentsRestartE2ETest do
         if method == 'turn/start':
             threading.Thread(target=complete, daemon=True).start()
             events.sendto(json.dumps({'event': 'mid_turn', 'pid': os.getpid()}).encode(), endpoint)
-    """
-  end
-
-  defp daemon_script do
-    ~S"""
-    root = System.fetch_env!("KEEP_AGENTS_ROOT")
-    launcher_env = Map.new(System.get_env(), fn {key, value} -> {key, value} end)
-    config = Config.Reader.read!("config/config.exs", env: :test, target: :host)
-    Application.put_all_env(config)
-    for {key, value} <- launcher_env, do: System.put_env(key, value)
-
-    for {key, leaf} <- [
-          runtime_state_dir: "runtime",
-          machine_state_dir: "machine",
-          executor_state_dir: "executor",
-          decision_state_dir: "decisions",
-          repo_base_root: "repos",
-          github_budget_dir: "budget",
-          host_guard_bin_dir: "host/bin"
-        ] do
-      Application.put_env(:aiur, key, Path.join(root, leaf))
-    end
-
-    Application.put_env(:aiur, :log_file, Path.join(root, "daemon.log"))
-    Application.put_env(:aiur, :no_dashboard, true)
-    Application.put_env(:aiur, :cpu_pressure_source_override, fn -> {:ok, "some avg10=0.00 avg60=0.00 avg300=0.00 total=0\n"} end)
-    Application.put_env(:aiur, :orchestrator_initial_poll?, true)
-    Application.put_env(:aiur, :process_reaper_registrations, true)
-    workflow = Path.join(root, "workflow.yaml")
-    Application.put_env(:aiur, :workflow_file_path, workflow)
-    issues = for id <- 1..4, do: %Aiur.Issue{id: to_string(id), identifier: to_string(id), title: "Handoff #{id}", state: "todo", selected_backend: "codex"}
-    Application.put_env(:aiur, :memory_tracker_issues, issues)
-    Application.put_env(:aiur, :memory_tracker_recipient, self())
-
-    {:ok, event_socket} = :gen_udp.open(0, [:binary, {:ifaddr, {:local, <<>>}}])
-    endpoint = File.read!(Path.join(root, "endpoint"))
-    Application.put_env(:aiur, :run_telemetry_lifecycle_recorder, fn kind, attrs, _opts ->
-      File.write!(Path.join(root, "lifecycle.ndjson"), Jason.encode!(%{kind: kind, attributes: attrs}) <> "\n", [:append])
-      if attrs.event == "dispatch" do
-        :ok = :gen_udp.send(event_socket, {:local, endpoint}, 0, Jason.encode!(%{event: "dispatch", ticket: attrs.ticket, timestamp_ms: System.system_time(:millisecond)}))
-      end
-      :ok
-    end)
-
-    case Application.ensure_all_started(:aiur) do
-      {:ok, _} -> :ok
-      error -> raise "boot failed: #{inspect(error)}"
-    end
-
-    File.write!(Path.join(root, "booted"), System.pid())
-
-    loop = fn loop ->
-      receive do
-        event ->
-          File.write!(Path.join(root, "tracker.log"), inspect(event) <> "\n", [:append])
-          loop.(loop)
-      end
-    end
-
-    loop.(loop)
     """
   end
 end

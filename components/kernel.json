@@ -4,18 +4,32 @@
   "layer": 0,
   "kind": "in-app",
   "paths": [
+    "packages/elixir/backends/.formatter.exs",
+    "packages/elixir/backends/.gitignore",
+    "packages/elixir/backends/README.md",
+    "packages/elixir/backends/examples/**",
+    "packages/elixir/backends/lib/aiur/disk_full.ex",
+    "packages/elixir/backends/lib/aiur/fs.ex",
+    "packages/elixir/backends/lib/aiur/journal.ex",
+    "packages/elixir/backends/lib/aiur/json_store.ex",
+    "packages/elixir/backends/lib/aiur/tracker_identity.ex",
+    "packages/elixir/backends/lib/aiur/yaml.ex",
+    "packages/elixir/backends/mix.*",
     "src/lib/aiur/boot.ex",
     "src/lib/aiur/bounded.ex",
+    "src/lib/aiur/build_stamp.ex",
+    "src/lib/aiur/ci/flake_policy.ex",
     "src/lib/aiur/coordination_tasks.ex",
     "src/lib/aiur/display_sanitizer.ex",
-    "src/lib/aiur/fs.ex",
+    "src/lib/aiur/event_humanizer_helpers.ex",
     "src/lib/aiur/git.ex",
-    "src/lib/aiur/handoff/protection.ex",
-    "src/lib/aiur/journal.ex",
+    "src/lib/aiur/heroicons.ex",
     "src/lib/aiur/json_safe.ex",
-    "src/lib/aiur/json_store.ex",
     "src/lib/aiur/jsonl.ex",
+    "src/lib/aiur/local_budget_hold.ex",
     "src/lib/aiur/local_test_evidence.ex",
+    "src/lib/aiur/local_test_evidence/bullets.ex",
+    "src/lib/aiur/native_policy_compiler.ex",
     "src/lib/aiur/opaque_identifier.ex",
     "src/lib/aiur/os.ex",
     "src/lib/aiur/path_safety.ex",
@@ -25,6 +39,7 @@
     "src/lib/aiur/process_identity.ex",
     "src/lib/aiur/process_tree.ex",
     "src/lib/aiur/protocol/**",
+    "src/lib/aiur/run_health_policy.ex",
     "src/lib/aiur/secret_redactor.ex",
     "src/lib/aiur/shell.ex",
     "src/lib/aiur/ssh.ex",
@@ -33,8 +48,8 @@
     "src/lib/aiur/system_cgroup.ex",
     "src/lib/aiur/system_pressure.ex",
     "src/lib/aiur/test_run_state.ex",
-    "src/lib/aiur/tracker_identity.ex",
-    "src/lib/aiur/yaml.ex",
+    "src/lib/aiur/token_usage.ex",
+    "src/native/flake_policy.rs",
     "src/priv/pidfd_reap.py"
   ],
   "facades": [
@@ -45,7 +60,9 @@
   "optional": [],
   "owns": {
     "config": [],
-    "env": [],
+    "env": [
+      "RUSTC"
+    ],
     "state": [],
     "capabilities": []
   },
@@ -60,6 +77,9 @@
   },
   "docs": [],
   "config": [],
-  "env": [],
-  "capabilities": []
+  "env": [
+    "RUSTC"
+  ],
+  "capabilities": [],
+  "goal": "run-agents"
 }

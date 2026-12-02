@@ -1,0 +1,13 @@
+@layer aiur.components {
+  .aiur-toasts { position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: max(1rem, env(safe-area-inset-bottom)); z-index: calc(var(--aiur-z-banner) + 1); display: grid; gap: var(--aiur-space-2); width: min(22rem, calc(100vw - 2rem)); margin: 0; padding: 0; list-style: none; pointer-events: none; }
+  .aiur-toast {
+    --aiur-toast-edge: var(--aiur-color-accent);
+    display: flex; align-items: flex-start; gap: var(--aiur-space-2); padding: .7rem .85rem; pointer-events: auto;
+    border: 1px solid var(--aiur-color-line-strong); border-left: 3px solid var(--aiur-toast-edge); border-radius: var(--aiur-radius-md);
+    background: var(--aiur-color-surface); color: var(--aiur-color-fg); box-shadow: var(--aiur-shadow-md); font-size: .88rem;
+  }
+  .aiur-toast__text { flex: 1 1 auto; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+  .aiur-toast--good { --aiur-toast-edge: var(--aiur-color-good); }
+  .aiur-toast--attention { --aiur-toast-edge: var(--aiur-color-attention); }
+  .aiur-toast--blocking { --aiur-toast-edge: var(--aiur-color-blocking); }
+}

@@ -49,7 +49,14 @@ defmodule Aiur.AgentGitMergeQueuePushGuardTest do
 
     result =
       System.cmd(context.git, ["-C", context.workspace, "push" | args],
-        env: [{"AIUR_REAL_GIT", context.fake_git}, {"AIUR_AGENT_WORKSPACE", context.workspace}, {"FAKE_QUEUE_STATE", state}, {"FAKE_TICKET_LABELS", labels}, {"FAKE_TICKET_STATE", ticket_state}],
+        env: [
+          {"AIUR_REAL_GIT", context.fake_git},
+          {"AIUR_GITHUB_REPO", "owner/repo"},
+          {"AIUR_AGENT_WORKSPACE", context.workspace},
+          {"FAKE_QUEUE_STATE", state},
+          {"FAKE_TICKET_LABELS", labels},
+          {"FAKE_TICKET_STATE", ticket_state}
+        ],
         stderr_to_stdout: true
       )
 
@@ -63,6 +70,21 @@ defmodule Aiur.AgentGitMergeQueuePushGuardTest do
       assert output =~ "is in the merge queue"
       refute output =~ "PUSHED"
     end
+  end
+
+  test "refuses a local base merge on an approved queued PR before moving HEAD", context do
+    assert {_, 0} = System.cmd(context.fake_git, ["-C", context.workspace, "branch", "main"])
+
+    merge = fn queue_state ->
+      System.cmd(context.git, ["-C", context.workspace, "merge", "--no-edit", "main"],
+        env: [{"AIUR_BASE_BRANCH", "main"}, {"AIUR_REAL_GIT", context.fake_git}, {"FAKE_QUEUE_STATE", queue_state}],
+        stderr_to_stdout: true
+      )
+    end
+
+    assert {output, 64} = merge.("true MERGEABLE APPROVED")
+    assert output =~ "pushing a base merge would remove it"
+    assert {"Already up to date.\n", 0} = merge.("false MERGEABLE APPROVED")
   end
 
   test "allows the push when the queued pull request is conflicting or has changes requested", context do

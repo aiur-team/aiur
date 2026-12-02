@@ -5,9 +5,10 @@ The operator merge command enforces this policy, status and capabilities display
 | Key | Type | Default | Controls | <!-- generated-reference:config-merge-policy-00 -->
 | --- | --- | --- | --- |
 | `merge_policy.attribution_scan` | boolean | false | Enables the premerge AI-attribution scan of the PR title and body. |
-| `merge_policy.ci` | string | `wait` | `wait` (the only mode) requires full CI before merge. |
+| `merge_policy.ci` | string | `wait` | `wait` requires full CI before merge; `external` means an outside gate decides merge readiness, so GitHub check results never move ticket state or wake agents. |
 | `merge_policy.full_ci_labels` | array | `[main-fix]` | Case-insensitive PR or ticket labels requiring full CI regardless of `ci`. |
 | `merge_policy.full_ci_paths` | array | `[]` | Changed-path globs (`*`, `**`, `?`) requiring full CI on approved PRs and the merge queue; matches deleted paths too. |
+| `merge_policy.local_queue` | map | unset | Enables daemon-managed local merge gates, optional PR label lanes, and an optional post-merge publish command. Requires ci: external. |
 | `merge_policy.local_tests` | string | `partial` | `all`: full local suite; `partial`: tests relevant to the change, falling back to the full suite when selection is unsafe; `none`: compile and format only. |
 | `merge_policy.main_watch.canary_minutes` | integer | 45 | Minutes without a completed watched run before rerunning the newest cancelled run; requires Actions write permission, otherwise raises attention. `0` disables. |
 | `merge_policy.main_watch.enabled` | boolean | false | Watches completed CI on the configured base branch through webhooks and polling. |
@@ -16,10 +17,71 @@ The operator merge command enforces this policy, status and capabilities display
 | `merge_policy.main_watch.red_fallback_minutes` | integer | 0 | Optional full-CI wait after main stays red this many minutes; absent/`0` disables, `60` enables a one-hour threshold; the merge-policy consumer enforces the threshold using the watcher’s retained state. |
 | `merge_policy.main_watch.workflows` | array | `[]` | Workflow names to watch; empty means every workflow on the base branch. |
 | `merge_policy.premerge_checks` | array | `[]` | Commands to run on the merge result before merging. |
+| `merge_policy.review_policy` | map | unset | Repository review mode, basis, and per-ticket overrides keyed by issue number. |
 
-Premerge commands execute PR-authored code as the operator's Unix user. Token environment variables are removed, but that user can still read the stored `gh` credential. The default command list is empty; configure only checks for code you trust to execute.
+When using the operator merge command, premerge commands execute PR-authored code as the operator's Unix user. Token environment variables are removed, but that user can still read the stored `gh` credential. The default command list is empty; configure only checks for code you trust to execute.
+
+## Human review
+
+Set the repository policy in its trusted workflow configuration. Quote GitHub
+issue numbers in `tickets`. Aiur resolves overrides from same-repository ticket
+branches. A same-repository closing reference can add a required ticket gate.
+
+An off override on a required repository needs the ticket branch and a
+`pull_request` number in the override. It applies only to that PR. The
+repository default applies to other PRs.
+
+```yaml
+merge_policy:
+  review_policy:
+    mode: off
+    basis: engineering
+    tickets:
+      "42":
+        mode: required
+        basis: creative
+```
+
+- `required` needs a standing GitHub approval at the current head from a
+  non-author human in `tracker.github.human_mergers`. The configured worker
+  and App accounts are ineligible, including under `single_account`.
+- `off` needs a COMMENT review from the configured worker
+  (`tracker.github.bot_account`), who must be the PR author on an Aiur ticket branch.
+  The first line is `Aiur self-review at <full-head-SHA>: <what you checked and the outcome>`.
+  Workers can submit it with `gh pr review <N> --comment --body-file <file>`.
+  The worker handoff also binds the ticket, PR, and pushed head. A new head
+  needs a new review and handoff.
+- Leaving the setting unset retains the legacy GitHub and identity-mode rules.
+
+Both configured modes need green required checks and clear blocking Commands.
+Optional Commands and delegated answers follow the usual Command routing.
+Creative outcome review and functional QA retain their own gates.
+
+Managed review decisions run through Aiur's existing TypeScript workflow host.
+The daemon reuses its supervised host, and a standalone merge command uses one
+host session for all decisions in that invocation.
+
+For hosted CI, the landing watcher submits a head-pinned squash merge or enqueue after these
+gates pass. GitHub still enforces its own branch rules and merge-group checks.
+On a queued branch, `required` also needs a native GitHub approval rule with
+stale-review dismissal so GitHub can continue enforcing approval after enqueue.
+
+GitHub applies that approval rule to the whole branch. Use distinct target
+branches or a branch with direct merges for mixed required and approval-free work.
+
+Without a local queue, the operator merge command runs `premerge_checks` on the proposed tree.
+
+An `off` policy can land without approval only where GitHub permits an
+approval-free merge. Reserve merge rights for trusted principals and leave
+native auto-merge disabled for managed repositories so external actions
+cannot land PRs before Aiur evaluates their policy.
+
+`aiur status` lists the repository policy and each ticket override. The
+Commands and ticket views show the effective mode, source, and basis.
 
 `on_red: dispatch_fixer` requires `fixer_label` in `full_ci_labels`. Lists reject blank entries; canary and red-fallback minutes must be nonnegative integers. Invalid values name the dotted config path.
+
+For main-watch reruns, give the daemon's fine-grained PAT **Actions: Read and write** on the watched repository. A confirmed PAT permission refusal raises one attention and pauses reruns for 15 minutes. The next eligible rerun after that delay can clear the attention without a restart.
 
 Fixer filing is opt-in: the default `on_red: alert` never files tickets. With
 `on_red: dispatch_fixer`, a first-time failure alerts only. Red is confirmed when
@@ -37,8 +99,8 @@ App-authored fixer tickets carrying the main-watch marker are authorized by this
 config while `dispatch_fixer` remains enabled. Under PAT auth (or a shared daemon
 and agent identity), tickets instead get `needs-triage` and an Executor attention.
 
-Fixers take the next free slot first, within max-agents and the same CPU, memory,
-explicit state limits and pause gates as other workers. After five minutes awaiting
+At equal priority, ready fixers take the next free slot first. Max-agents and the same CPU, memory,
+state limits and pause gates apply. After five minutes awaiting
 first dispatch, `system.main.fixer.stalled` reports the observed hold reason or `unknown`.
 
 Recovery comments on the open ticket without closing it; a missing open PR raises
@@ -106,3 +168,93 @@ A failed required check beside cancelled runs counts as failed; cancelled runs a
 The landing watcher does not queue a PR whose ticket is in `agent:rework`, `agent:in-progress` or `agent:todo` (these win over a review label it still carries), so an Executor dequeue holds until the ticket returns to review.
 
 When an approved PR conflicts with its base, the watcher dequeues it, routes the ticket to `agent:rework`, and comments rebase-only. It removes `agent:paused` only when provenance identifies the approval-pause writer; otherwise it preserves the hold and raises attention. Approval remains for diff review.
+
+## Local merge queue
+
+For a GitHub repository whose required builds and tests run locally, opt in
+with `ci: external` and declare at least one required gate.
+
+```yaml
+merge_policy:
+  ci: external
+  local_queue:
+    runner: /opt/aiur/local-ci-runner
+    gates:
+      build:
+        command: ./ci/build
+    lanes:
+      game:arena:
+        arena-tests:
+          command: ./ci/test-arena
+          requires: ["assets:arena"]
+      game:race:
+        race-tests:
+          command: ./ci/test-race
+    publish: /opt/aiur/publish-game
+```
+
+- `runner` is an absolute path to an operator-installed executable.
+  Aiur passes three arguments in order: `check` or
+  `publish`, the path to a fresh Git checkout, and the configured
+  command as a single argument. Zero means success. The launcher receives a
+  clean environment and supplies toolchains and asset mounts. For `check`,
+  it must isolate candidate code from daemon credentials, state, and other
+  jobs. Give checks only the asset access they need.
+- On Linux hosts with a systemd user manager (version 254 or later) and the
+  cgroup v2 memory controller, each gate and publish hook runs in a scope
+  capped at 8 GiB total. If the aggregate cap is unavailable, Aiur logs a warning and
+  uses `/usr/bin/prlimit` from util-linux to cap each process at 8 GiB
+  of virtual memory.
+- `gates` is a nonempty map from gate names to `command`
+  and optional `requires`. Requirements use the
+  `capability:*` and `assets:*` values advertised by
+  [gateway placement](./cli-gateways#place-work-by-capability). A host must advertise all requirements for the candidate.
+  Advertise an asset only where the launcher can supply it. Existing
+  `premerge_checks` also run. Checks use the host build gate.
+- `lanes` defaults to an empty map. Each key is an exact PR label
+  and each value is a map of additional required gates. No matching label
+  uses the default lane. Multiple matches hold the PR. Put checks that must
+  run even when a label is missing in `gates`. Keep lane labels
+  under maintainer control. Different lanes can test concurrently, and a
+  base change invalidates results for the previous base.
+- `publish` is optional. Aiur records the job before updating the
+  base and starts a separate worker once the candidate is reachable from the
+  base. The launcher receives a fresh checkout of the landed commit and
+  supplies any publishing credentials. Failed publishes retry and may run
+  again after a crash. Make the hook idempotent by commit SHA and prevent
+  older commits from overwriting a newer release when gateways publish to
+  the same destination.
+
+An eligible running daemon applies config reloads on its next queue poll.
+The daemon checks the effective review policy and blocking Commands before
+testing and again before landing.
+
+With review off, run the worker and its gates on a gateway that can read
+the worker's exact-head handoff record. Assign the same asset requirements
+to the ticket and its gate when that record is host-local.
+
+Each lane attempt has 30 minutes total, including Git operations, checks and
+retries. A gate runs at most three times, subject to the configured CI recovery
+limit. A persistent gate failure holds that candidate until the head, base or
+gate plan changes.
+
+Other holds wait five minutes before retrying the same candidate.
+A poll starts at most four candidate attempts across free lanes,
+and each live PR admission read allows up to 16 requests. The separate
+publish run has its own 30-minute timeout.
+
+The daemon fast-forwards the base to the tested two-parent commit using an
+exact-base Git lease. The base must allow that direct update. The queue holds
+if GitHub requires hosted checks or a GitHub merge queue.
+
+Restrict base writes
+to the trusted merge identity, disable GitHub auto-merge, and disable existing
+merge watchers before enabling the local queue. Keep GitHub branch protections in
+force for the daemon's credential. The standalone `aiur pr merge`
+command refuses while this mode is enabled.
+
+To migrate from host scripts, move each required check into `gates`
+or `lanes` and move the publish-only step into `publish`.
+Install the launcher and advertise assets on their eligible hosts. Confirm a
+failing check holds a test PR and a passing check lands and publishes before
+retiring the old launch and batch jobs.

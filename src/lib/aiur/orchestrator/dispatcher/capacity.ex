@@ -5,7 +5,8 @@ defmodule Aiur.Orchestrator.Dispatcher.Capacity do
 
   require Logger
 
-  alias Aiur.Alerts
+  import Aiur.Orchestrator.PauseGuard, only: [effective_paused?: 1]
+
   alias Aiur.{Config, SystemCgroup}
   alias Aiur.Issue
   alias Aiur.Orchestrator.Dispatcher
@@ -13,10 +14,13 @@ defmodule Aiur.Orchestrator.Dispatcher.Capacity do
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.EnvelopeResume
   alias Aiur.Orchestrator.PressureAdmission
+  alias Aiur.Orchestrator.ResourceEnvelope
+  alias Aiur.Orchestrator.ResourceReadings
   alias Aiur.Orchestrator.Slots
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.TrackerTasks
   alias Aiur.RunTelemetry
+  alias Aiur.Signal
   alias Aiur.SystemCpu
 
   @capacity_backoff_alert_ms 30_000
@@ -36,6 +40,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Capacity do
     now_ms = Keyword.get(opts, :now_ms, System.monotonic_time(:millisecond))
 
     state
+    |> maybe_update_resource_envelope(probes, false, now_ms)
     |> remember_cpu_snapshot(probes)
     |> CapacityConstraints.record_capacity_sample(probes)
     |> CapacityConstraints.record_capacity_constraints(probes)
@@ -85,8 +90,8 @@ defmodule Aiur.Orchestrator.Dispatcher.Capacity do
     {envelope_value, envelope_target, envelope_schedulers} = PressureAdmission.envelope_signal(probes)
 
     state =
-      PressureAdmission.update(state, probes, now_ms, queued_demand?, fresh?)
-      |> CapacityConstraints.maybe_record_load_envelope_constraint(envelope_value, envelope_target, envelope_schedulers)
+      update_envelope(state, probes, now_ms, queued_demand?, fresh?)
+      |> maybe_record_legacy_constraint(envelope_value, envelope_target, envelope_schedulers)
 
     # Reusing a sample neither confirms nor interrupts sustained overload.
     state = if fresh? or previous_signal != state.load_envelope_state[:signal], do: state, else: put_in(state.load_envelope_state[:overload_samples], overload_samples)
@@ -108,7 +113,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Capacity do
   defp hold_dispatch(state, %{signal: :cpu_pressure} = reason, issues, choose_fun, now_ms, opts) do
     state = hold_dispatch(state, reason, now_ms, opts)
 
-    if PressureAdmission.priority_bypass_allowed?(state.dispatch_capacity_sample),
+    if not ResourceEnvelope.enabled?(state) and PressureAdmission.priority_bypass_allowed?(state.dispatch_capacity_sample),
       do: dispatch_urgent_under_pressure(state, issues, choose_fun),
       else: state
   end
@@ -161,13 +166,18 @@ defmodule Aiur.Orchestrator.Dispatcher.Capacity do
 
   defp dispatch_after_envelope(state, issues, choose_fun, envelope, queued_demand?, now_ms, opts) do
     {value, target, schedulers} = envelope
-    hold = envelope_hold(state, value, target, schedulers, queued_demand?)
-    state = reconcile_capacity_hold(state, hold, now_ms, opts)
-    choose_fun.(state, issues)
+    measured? = ResourceEnvelope.enabled?(state)
+    hold = if measured?, do: :dispatch, else: envelope_hold(state, value, target, schedulers, queued_demand?)
+
+    if measured? and Keyword.get(opts, :require_free_slot?, false) and Slots.available_slots(state) == 0 do
+      hold_dispatch(state, %{signal: :envelope, measured: Slots.used_slots(state), threshold: Slots.effective_concurrent_agent_limit(state)}, now_ms, opts)
+    else
+      state |> reconcile_capacity_hold(hold, now_ms, opts) |> choose_fun.(issues)
+    end
   end
 
-  # A P1 may run under PSI pressure; lower priority work stays behind the gate.
-  defp urgent_priority?(%Issue{priority: 1}), do: true
+  # A P0 or P1 may run under PSI pressure; lower priority work stays behind the gate.
+  defp urgent_priority?(%Issue{priority: priority}) when priority in [0, 1], do: true
   defp urgent_priority?(_issue), do: false
 
   # Shared host-pressure probe reads for the normal dispatch path
@@ -179,7 +189,11 @@ defmodule Aiur.Orchestrator.Dispatcher.Capacity do
   # the demand) and is injected at the gate.
   @doc false
   @spec admission_probes() :: map()
-  def admission_probes do
+  def admission_probes, do: admission_probes(true)
+
+  defp admission_probes(include_resource_readings?) do
+    agent = Config.settings!().agent
+    resources = if include_resource_readings? and agent.resource_concurrency, do: ResourceReadings.sample(agent), else: %{}
     cgroup_memory_threshold = Config.cgroup_memory_threshold()
     cgroup_memory = SystemCgroup.memory()
     memory_threshold_mb = Config.min_free_memory_mb()
@@ -196,8 +210,24 @@ defmodule Aiur.Orchestrator.Dispatcher.Capacity do
       load_threshold: Map.get(sample, :load_threshold, Config.max_load_average()),
       target: Map.get(sample, :target, Config.target_load_average()),
       provider_backends: DispatchPolicy.read_provider_backends(),
-      github_quota: DispatchPolicy.read_github_quota()
+      github_quota: DispatchPolicy.read_github_quota(),
+      disk_status: Aiur.DiskWatchdog.current()
     })
+    |> Map.merge(resources)
+  end
+
+  defp maybe_record_legacy_constraint(state, value, target, schedulers) do
+    if ResourceEnvelope.enabled?(state), do: state, else: CapacityConstraints.maybe_record_load_envelope_constraint(state, value, target, schedulers)
+  end
+
+  defp update_envelope(state, probes, now_ms, demand?, fresh?) do
+    if ResourceEnvelope.enabled?(state),
+      do: ResourceEnvelope.update(state, probes, demand?, now_ms),
+      else: PressureAdmission.update(state, probes, now_ms, demand?, fresh?)
+  end
+
+  defp maybe_update_resource_envelope(state, probes, demand?, now_ms) do
+    if ResourceEnvelope.enabled?(state), do: ResourceEnvelope.update(state, probes, demand?, now_ms), else: state
   end
 
   defp cgroup_memory_available_mb(%{current: current, inactive_file: inactive_file, max: maximum}, threshold, _host_floor) when is_number(threshold) do
@@ -223,7 +253,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Capacity do
   # signal). Runs inside the orchestrator GenServer process, so no concurrent
   # dispatch can interleave between this check and the subsequent spawn.
   @spec auto_resume_admission(State.t()) :: :dispatch | {:hold, atom()}
-  def auto_resume_admission(%State{globally_paused: true}),
+  def auto_resume_admission(%State{} = s) when effective_paused?(s),
     do: {:hold, :global_pause}
 
   def auto_resume_admission(%State{} = state) do
@@ -235,7 +265,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Capacity do
         {:hold, :prewarm}
 
       true ->
-        probes = admission_probes() |> put_cpu_headroom(state)
+        probes = admission_probes(false) |> put_cpu_headroom(state)
 
         case DispatchPolicy.admission_gate(Map.put(probes, :queued_demand?, true)) do
           :dispatch -> :dispatch
@@ -362,7 +392,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Capacity do
   end
 
   defp default_capacity_alert(name, reason) do
-    Alerts.emit_system(name,
+    Signal.alert(name,
       reason:
         "Fleet admission is being limited by #{capacity_signal_label(reason)} " <>
           "(measured=#{inspect(Map.get(reason, :measured))} threshold=#{inspect(Map.get(reason, :threshold))}).",
@@ -381,6 +411,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Capacity do
       :measured,
       :detail,
       :threshold,
+      :capacity,
       :reclaimable_cpu_percent,
       :reclaimable_cpu_threshold
     ])
@@ -399,6 +430,9 @@ defmodule Aiur.Orchestrator.Dispatcher.Capacity do
         "threshold_mb=#{threshold_mb}"
     )
   end
+
+  defp log_admission_hold(%{signal: :disk, measured: used_percent, threshold: threshold, detail: detail}),
+    do: Logger.warning("aiur_perf disk_hold used_percent=#{used_percent} threshold=#{threshold} #{detail}")
 
   defp log_admission_hold(%{signal: :file_descriptors, measured: sample}) do
     log_fd_hold(sample)

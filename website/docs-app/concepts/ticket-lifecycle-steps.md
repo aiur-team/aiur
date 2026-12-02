@@ -1,6 +1,6 @@
 # How a ticket flows: steps 0–8
 
-Continues [How a ticket flows](/concepts/ticket-lifecycle), which holds the label lifecycle and state diagram. Covers every step from taking the Executor role to merge, and where tickets get stuck.
+Continues [How a ticket flows](/concepts/ticket-lifecycle), which holds the label lifecycle and state diagram. Covers every step from taking the Executor role to merge, and where tickets get stuck. For a visual happy-path timeline, see [Ticket lifecycle timeline](/concepts/lifecycle).
 
 ## Step 0 — Take the Executor role
 
@@ -45,7 +45,10 @@ An open, unblocked ticket needs an **explicit** state label to be dispatchable.
   The provenance fetch starts with `per_page=50` pages and retries at
   `per_page=20` when a page exceeds the response cap. Events are pruned to the
   fields used for provenance before being held, dropping embedded source issue
-  bodies. If even the smallest page is too large the ticket is **deferred**
+  bodies. When every page size is too large, or the timeline runs past 400
+  events (long comment threads do both), Aiur reads the same label events from
+  the issue events endpoint, which carries no comments. If that is too large as
+  well, the ticket is **deferred**
   (never revoked), the log line carries
   `cause=transport_limit`, and the alert is
   `github.dispatch_authorization.timeline_unreadable` — an Aiur limit to raise,
@@ -198,7 +201,7 @@ Everything else — `human_required`, `irreversible`, `partially_reversible`, an
 
 Classification is consequence-based and defaults delegable: a request that omits `authority`/`reversibility` becomes `supervisor_allowed` + `reversible` (`src/lib/aiur/decision_validation.ex`), so reversible engineering calls stay inside the Executor floor.
 
-Known Command types carry an explicit policy in `src/lib/aiur/decision_command_type.ex` (re-review `kind: "rework_review"` → `supervisor_preferred`; sequencing `kind: "sequencing"` → `supervisor_allowed`; pre-OCC `legacy_attention` stays `human_required`).
+Known Command types carry an explicit policy in `src/lib/aiur/decision_command_type.ex` (re-review `kind: "rework_review"` → `supervisor_preferred`; sequencing `kind: "sequencing"` → `supervisor_allowed`). Legacy attention origin does not override consequence-based authority defaults.
 
 An irreversible, spend, publication, product, or security Command must declare `authority: human_required` and a `context.authority_basis` of `product`, `spend`, `external_publication`, or `security`; a missing or unknown basis is rejected. An Executor may reclassify an open decision without that basis or legacy attention, recording a reason.
 
@@ -214,9 +217,11 @@ The parallel `supervisor` path additionally requires the answer's declared `poli
   durable operator attention is opened idempotently on topic
   `ticket.<id>.agent.attention.executor-command-<digest>` and cleared on any
   terminal decision (`src/lib/aiur/executor_command_attention.ex:7-30`).
-- **A blocking Command cannot be dismissed.**
-  `{:error, {:conflict, :blocking_requires_answer}}` (`decision_store/withdrawals.ex`)
-  — the answer path, including a custom response, is what releases the agent.
+- **The operator can always dismiss a Command, blocking ones included.**
+  Dismissal records who closed it and when, releases the dispatch gate, and
+  tells a live agent to proceed under its own judgement
+  (`decision_store/withdrawals.ex`). The answer-time duplicate sweep still
+  never closes a live agent-filed blocker.
 - **The pause is a dispatch gate, not an in-process block.** `blocked_ticket_ids`
   collects tickets with an open blocking Command (`decision_store/calls.ex`,
   `decision_store/withdrawals.ex`); the dispatcher refreshes it each poll and **fails closed** on
@@ -275,7 +280,7 @@ For a decided Command, the Executor may moot only an answer that an Executor rec
 
 The agent opens a `Closes #<issue>` **draft** PR. PRs run fast CI until approved. `ci:full`, a configured full-CI label, or an approved PR matching `full_ci_paths` selects the full suite. The merge queue always runs it. After self-review, the agent marks work ready; `agent:ci-wait` releases the turn and dispatch slot. Main has no `ci` push run.
 
-Aiur refuses `ci-wait` and `human-review` hand-offs for drafts; pending drafts already in human review stay there instead of moving to CI wait.
+Aiur refuses `ci-wait` and `human-review` hand-offs for drafts; pending drafts already in human review stay there instead of moving to CI wait. When a run with a draft PR exhausts its retries, the ticket goes back to `rework`, not to CI wait.
 
 Aiur requires successful checks on the current head before returning the agent for `agent:human-review`. Draft, missing or skipped checks remain pending.
 
@@ -308,6 +313,7 @@ Grouped by channel:
 | `system.dispatch.todo_capacity_exceeded` | `dispatch:auto` |
 | `system.tracker.auth_preflight_failed` / `.resolved` | `dispatch:auto` |
 | `system.toolchain.erlang_missing` / `.resolved` | `dispatch:auto` |
+| `system.toolchain.below_minimum` / `.resolved` | `dispatch:auto` |
 | `system.fleet.capacity.backoff` / `system.fleet.capacity.resumed` | `dispatch:auto` |
 | `system.github.connectivity_lost` | `dispatch:auto` |
 | `system.queue.attention.#` (including `.resolved`) | `dispatch:auto` |
@@ -342,6 +348,7 @@ Grouped by channel:
 | `ticket.*.agent.error.tokens_exhausted` | `attention:auto` |
 | `ticket.*.agent.retry_exhausted` | `attention:auto` |
 | `ticket.*.pr.parked_ready` | `attention:auto` |
+| `ticket.*.skills.blocked` | `attention:auto` |
 
 **ci** — terminal results:
 
@@ -369,6 +376,10 @@ Trusted `CHANGES_REQUESTED` and explicitly blocking `COMMENTED` reviews route bo
 `agent:human-review` and `agent:ci-wait` to `agent:rework`, including body-only
 reviews without inline threads.
 
+In `single_account` mode, an operator's blocking `COMMENTED` review routes to
+rework like other trusted blocking reviews. Merge or close cleanup removes stale
+lifecycle labels afterward.
+
 A trusted `CHANGES_REQUESTED` review also takes
 the PR out of the merge queue, turns its auto-merge off, and records both on the
 ticket; a later Executor approval lands it through the normal merge path.
@@ -394,17 +405,17 @@ happened and burns a dispatch (`rework_gate.ex:3-13`).
 
 Merge the PR yourself or delegate it to your Executor. `agent:merging` →
 `agent:done`; a merged PR closes the issue and the orchestrator stamps `done`
-(`merged_ticket_reconciler.ex:92-129`) — but only when the PR body claims the
-ticket and the ticket has no blocking open pull request.
+when the merge carries closing evidence and the ticket has no blocking open
+pull request.
 
-**The PR body decides, not the branch.** A ticket's PR is matched by its `aiur/<ticket>-<slug>` head branch, which says the PR belongs to the ticket, not that it completes it. Only a documented closing keyword — `Closes`, `Fixes` or `Resolves` followed by `#<ticket>` — lets a merge stamp `done`.
+A matching `aiur/<ticket>-<slug>` branch identifies the ticket. Completion also requires a closing keyword in the PR body, such as `Closes #<ticket>`, or a closing issue reference from GitHub.
 
 Write `Refs #<ticket>` instead when the merge is deliberately only part of the
 acceptance — a proof ticket whose other half is deployed evidence, say. The
-ticket then stays open in `human-review` with its checklist intact.
+merge leaves the ticket open and preserves its current state.
 
-A PR with no body, or one naming the ticket without a keyword, is treated the
-same way: absent evidence is never closing evidence.
+When the merge record lacks a PR body or the body gives no explicit reference,
+Aiur checks GitHub for closing evidence. The ticket stays open until Aiur finds it.
 
 A ticket can legitimately carry two open `aiur/<ticket>-` PRs, so a merge that
 leaves one still open routes the ticket to `rework` (that PR has unresolved
@@ -429,6 +440,9 @@ The agent never self-merges.
   until the answer path (option or custom response) releases it.
 - **`agent:rework` with no open PR.** A verdict with no work to reject; the
   rework gate refuses it.
+- **No open PR because it already merged.** A merged PR on the ticket's branch,
+  or one whose body says `Closes #N` or `Part of #N`, sends a stalled
+  `agent:ci-wait` or no-op ticket to `agent:human-review` to verify and close.
 - **A draft PR left behind.** An approved, green draft never auto-merges — the
   agent must mark it ready for review before handing off.
 - **A local GitHub budget hold that never clears.** Hold retries never use up
@@ -454,6 +468,7 @@ when their condition clears, teardown runs (except `blocked`), or CI transitions
 | `agent:done` | Ticket work is complete | Merge lifecycle completes |
 | `agent:error` | Automated work stopped after an unrecoverable failure | Retry exhaustion or terminal dispatch failure |
 | `agent:cancelled` / `agent:canceled` | Ticket was explicitly cancelled | Tracker records cancellation |
+| `agent:budget-exhausted` | Ticket reached its configured spend cap and stopped | Durable spend-cap enforcement completes |
 | `agent:paused` | Existing workflow state is suppressed from dispatch | Operator adds or removes the pause override |
 | `agent:parked` | Ticket is deliberately held outside normal dispatch | Operator parks the ticket |
 | `agent:queued` | Ticket is waiting in an explicit build queue | Build queue adds or removes the queue marker |

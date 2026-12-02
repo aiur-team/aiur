@@ -314,7 +314,7 @@ defmodule Aiur.GitHub.Listeners.Comments.DirectCommentPollTest do
       for url <- [pulls_13, pulls_11] do
         refute String.contains?(url, "head=")
         assert String.contains?(url, "state=open")
-        assert String.contains?(url, "per_page=100")
+        assert URI.decode_query(URI.parse(url).query)["per_page"] == "30"
       end
 
       assert next.since == %{

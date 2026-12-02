@@ -1,8 +1,9 @@
 defmodule Aiur.Orchestrator.MergedTicketReconciler.ClosedRepair do
   @moduledoc false
 
+  alias Aiur.GitHub.StatePolicy
   alias Aiur.{Issue, RecentMerge}
-  alias Aiur.Orchestrator.{State, TrackerTasks}
+  alias Aiur.Orchestrator.{MergeClosingEvidence, State, TrackerTasks}
 
   @max_repairs_per_poll 5
   @stale_merge_after_seconds 24 * 60 * 60
@@ -10,10 +11,11 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.ClosedRepair do
   @spec reconcile(State.t(), [Issue.t()], [RecentMerge.t()], DateTime.t(), keyword(), function(), function()) :: State.t()
   def reconcile(state, issues, merges, now, opts, record_fun, repair_fun) do
     open_ids = MapSet.new(issues, & &1.identifier)
+    retry_due? = Keyword.fetch!(opts, :hold_retry_due_fun)
 
     merges
-    |> Enum.filter(&recent_attributed_merge?(&1, now))
-    |> Enum.reject(&(MapSet.member?(open_ids, &1.ticket_id) or checked?(state, &1)))
+    |> Enum.filter(&(recent_attributed_merge?(&1, now) and MergeClosingEvidence.closes?(&1, &1.ticket_id) and retry_due?.(&1.ticket_id)))
+    |> Enum.reject(&(MapSet.member?(open_ids, &1.ticket_id) or checked?(state, &1) or TrackerTasks.running?(state, {:merged_closed_repair, &1.ticket_id})))
     |> Enum.uniq_by(& &1.ticket_id)
     |> Enum.take(@max_repairs_per_poll)
     |> Enum.reduce(state, &start_repair(&2, &1, opts, record_fun, repair_fun))
@@ -31,11 +33,13 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.ClosedRepair do
 
   defp apply_result(state, merge, {:ok, [issue], cache}, opts, record_fun, repair_fun) do
     state = cache_result(state, merge.ticket_id, cache)
+    outcome_gate? = Keyword.get(opts, :repair_outcome_gate_issue_fun, fn _issue -> false end).(issue)
 
     cond do
       checked?(state, merge) -> state
       not closed?(issue) -> state
-      issue.state_labels in [nil, []] -> repair_fun.(state, issue, merge, opts)
+      outcome_gate? -> repair_fun.(state, issue, merge, opts)
+      needs_terminal_label_repair?(issue) -> repair_fun.(state, issue, merge, opts)
       true -> record_fun.(state, issue, merge)
     end
   end
@@ -47,6 +51,44 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.ClosedRepair do
 
   defp cache_result(state, _id, nil), do: state
   defp cache_result(state, id, cache), do: %{state | merged_ticket_issue_cache: Map.merge(state.merged_ticket_issue_cache, Map.take(cache, [id]))}
+
+  @spec needs_terminal_label_repair?(Issue.t()) :: boolean()
+  def needs_terminal_label_repair?(%Issue{state_labels: labels}) do
+    states = Enum.map(labels || [], &(&1 |> String.split(":") |> List.last() |> StatePolicy.normalize_state()))
+    states != ["done"] and not Enum.any?(states -- ["done"], &StatePolicy.terminal_state_name?/1)
+  end
+
+  @retry_seconds 60
+  @spec retry_at(term(), DateTime.t(), pos_integer()) :: DateTime.t() | nil
+  def retry_at({:operator_hold, _label}, now, seconds), do: DateTime.add(now, seconds, :second)
+  def retry_at({:state_label_verification_failed, reason}, now, seconds), do: retry_at(reason, now, seconds)
+
+  def retry_at({:github, :local_hold, %{hold: hold}}, now, seconds),
+    do: retry_at({:aiur, :locally_held, hold}, now, seconds)
+
+  def retry_at({:aiur, :locally_held, %{reset_at: %DateTime{} = reset_at}}, now, _seconds),
+    do: later_than_backoff(reset_at, now)
+
+  def retry_at({:github, :rate_limited, %{retry_after: seconds}}, now, _seconds) when is_integer(seconds),
+    do: DateTime.add(now, max(seconds, @retry_seconds), :second)
+
+  def retry_at({:github, :rate_limited, %{reset_at: reset}}, now, _seconds) when is_binary(reset) do
+    case DateTime.from_iso8601(reset) do
+      {:ok, reset_at, _offset} -> later_than_backoff(reset_at, now)
+      _invalid -> DateTime.add(now, @retry_seconds, :second)
+    end
+  end
+
+  def retry_at({:github, kind, _detail}, now, _seconds) when kind in [:local_hold, :rate_limited],
+    do: DateTime.add(now, @retry_seconds, :second)
+
+  def retry_at({:aiur, :locally_held, _hold}, now, _seconds), do: DateTime.add(now, @retry_seconds, :second)
+  def retry_at(_reason, _now, _seconds), do: nil
+
+  defp later_than_backoff(reset_at, now) do
+    backoff_at = DateTime.add(now, @retry_seconds, :second)
+    if DateTime.compare(reset_at, backoff_at) == :gt, do: reset_at, else: backoff_at
+  end
 
   defp closed?(%Issue{state: state}), do: String.downcase(to_string(state || "")) == "closed"
 

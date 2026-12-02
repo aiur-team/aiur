@@ -49,6 +49,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.ResultProjection do
         Map.get(result, :head_sha),
         Map.get(result, :draft?)
       )
+      |> ReadyForReviewTransitions.with_body(Map.get(result, :pr_body))
       |> case do
         nil -> nil
         observation -> Map.put(observation, :ready_at_ms, Map.get(result, :ready_at_ms, System.system_time(:millisecond)))
@@ -76,6 +77,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.ResultProjection do
         Map.get(result, :head_sha),
         Map.get(result, :draft?)
       )
+      |> ReadyForReviewTransitions.with_body(Map.get(result, :pr_body))
       |> case do
         nil -> nil
         observation -> Map.put(observation, :ready_at_ms, Map.get(result, :ready_at_ms))

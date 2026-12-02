@@ -13,6 +13,7 @@ defmodule Aiur.GitHub.ResourceStore.Types do
     # Individual events — the identity both pipes agree on, used to decide
     # whether this exact comment/review has already been processed.
     :issue_comment,
+    :issue_body_edit,
     :pr_review_comment,
     :pr_review,
     # Whole resources — the identity a reader asks for and a mutation returns.
@@ -38,6 +39,11 @@ defmodule Aiur.GitHub.ResourceStore.Types do
     :repo_issue_comment_stream,
     :repo_review_comment_stream,
     :pull_request,
+    :pull_request_files,
+    # Ticket detail API: the bot-authored workpad body of one ticket, and one
+    # media file at an immutable commit keyed "sha:path".
+    :ticket_workpad,
+    :repository_media,
     :pull_request_reviews,
     :labelled_pull_requests,
     # The open pull request belonging to a ticket's head branch. Keyed by the
@@ -70,7 +76,6 @@ defmodule Aiur.GitHub.ResourceStore.Types do
     # mapping never goes stale.
     :pr_review_comment_thread,
     # Conditional validator for the page-one listing, separate from the PR-body key.
-    :branch_pull_request_listing,
     :branch_pull_request_listing_all
   ]
 
