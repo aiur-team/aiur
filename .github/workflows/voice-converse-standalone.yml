@@ -53,6 +53,8 @@ jobs:
           # config and its shims fail with "No version is set for shim: elixir". Resolve the
           # installed Elixir/Erlang binaries while still in the repo and use them directly.
           toolchain="$(mise where elixir)/bin:$(mise where erlang)/bin"
+          # The native executable builds with the pinned toolchain's real rustc, not the rustup proxy.
+          export RUSTC="$(mise exec -- rustc --print sysroot)/bin/rustc"
           consumer="$(mktemp -d "$RUNNER_TEMP/voice-consumer.XXXXXX")"
           git archive HEAD packages/elixir/voice_converse | tar -x -C "$consumer"
           cd "$consumer/packages/elixir/voice_converse/examples/local_host"
