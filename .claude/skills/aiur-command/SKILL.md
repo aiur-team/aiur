@@ -18,6 +18,9 @@ in the files it links, so read the linked section before you act on it.
    (`authority: human_required` with `context.authority_basis`).
 4. **One question per decision.** Never ask what an earlier answer already settled; Aiur links repeats to the open
    Command or a recent answer.
+5. **Make bounded choices clickable.** A question phrased as “A or B?” must produce clickable A/B options; give
+   two or three suggested responses with the recommended option first. Use free text alone only when predefined
+   choices would genuinely mislead.
 
 ## Blocking is the exception
 
