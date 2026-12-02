@@ -1,3 +1,6 @@
+# Seconds a private conversation can stay held before release expires (default: 3600).
+# held_conversation_ttl_seconds: 3600
+
 # Optional GitHub worker conversations (Node.js 22.18+ on the daemon host).
 # agent_triggers:
 #   - name: weekly-maintenance-review

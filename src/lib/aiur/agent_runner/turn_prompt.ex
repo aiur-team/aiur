@@ -5,6 +5,7 @@ defmodule Aiur.AgentRunner.TurnPrompt do
   alias Aiur.AgentRunner.{AsyncMessagePrompt, OptimisticPrompt, OverlapPrompt, ReworkFindings, StoppedSessionPrompt}
   alias Aiur.AgentSkills.Preload
   alias Aiur.{Issue, PromptBuilder}
+  alias Aiur.Tracker.ConversationReceipts
 
   defp turn_of(nil), do: ""
   defp turn_of(max_turns), do: " of #{max_turns}"
@@ -31,7 +32,8 @@ defmodule Aiur.AgentRunner.TurnPrompt do
           PromptBuilder.build_prompt(issue, prompt_opts)
       end
 
-    Aiur.Commands.render_pending_overrides(opts) <>
+    private_conversation_guidance(issue) <>
+      Aiur.Commands.render_pending_overrides(opts) <>
       prompt <>
       expedite_work(issue) <>
       PromptBuilder.answered_decisions_prompt(Keyword.get(prompt_opts, :answered_decisions, [])) <>
@@ -58,11 +60,25 @@ defmodule Aiur.AgentRunner.TurnPrompt do
     #{PromptBuilder.rename_test_audit_restatement()}
     """
 
-    Aiur.Commands.render_pending_overrides(opts) <>
+    private_conversation_guidance(issue) <>
+      Aiur.Commands.render_pending_overrides(opts) <>
       prompt <>
       OptimisticPrompt.render(issue.optimistic_start) <>
       AsyncMessagePrompt.build(issue.identifier, opts) <>
       OverlapPrompt.render(issue)
+  end
+
+  defp private_conversation_guidance(issue) do
+    if ConversationReceipts.private?(issue) do
+      """
+      This issue backs a private host conversation. Use this conversation for replies and progress.
+      Keep host messages, logs, and their contents out of GitHub issues, comments, PRs, commits, and other public destinations.
+      This overrides ticket-workflow directions to post a public workpad or publish the conversation's contents.
+
+      """
+    else
+      ""
+    end
   end
 
   defp expedite_work(%Issue{expedite_work: work}) when is_binary(work), do: "\nFast lane workflow. #{work}\n"

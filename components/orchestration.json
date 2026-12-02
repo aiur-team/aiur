@@ -61,7 +61,8 @@
     "src/lib/aiur/ticket_markers.ex",
     "src/lib/aiur/toolchain.ex",
     "src/lib/aiur/toolchain/**",
-    "src/priv/agent_triggers/**"
+    "src/priv/agent_triggers/**",
+    "src/priv/held_agent_conversations/**"
   ],
   "facades": [
     "*"
@@ -95,6 +96,7 @@
   "owns": {
     "config": [
       "agent_triggers",
+      "held_conversation_ttl_seconds",
       "polling",
       "pr_health",
       "pr_watch",
@@ -132,6 +134,7 @@
   ],
   "config": [
     "agent_triggers",
+    "held_conversation_ttl_seconds",
     "polling",
     "pr_health",
     "pr_watch",

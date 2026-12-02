@@ -26,6 +26,8 @@ The creator must also match the current daemon identity. Every actor adding or r
 
 A corrective Command ticket uses the same creator and label-actor checks. Its exact issue number, URL and override marker must match a corrective-ticket link in the daemon’s durable Command journal. A copied marker or a ticket created before its link is persisted confers no trust.
 
+The [private held conversation flow](/concepts/conversations#private-held-starts) requires a local release receipt even when a trusted actor labels the backing issue. The receipt must match the issue number and URL.
+
 Registered local checks retain their owning process; a stopped owner cannot authorize dispatch.
 
 The optional experiment store registers this check; without it, ordinary authorization applies.

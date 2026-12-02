@@ -47,6 +47,10 @@ Deploy a build that recognizes a new config key before adding that key to `.aiur
 
 [Read this section](./configuration-daemon#agent_triggers).
 
+## held_conversation_ttl_seconds
+
+See [top-level daemon configuration](./configuration-daemon#top-level).
+
 ## optimizer
 
 [Read this section](./configuration-optimizer).
