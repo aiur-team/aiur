@@ -211,7 +211,6 @@ defmodule Aiur.AiurAgentSkillTest do
   end
 
   test "bounded operator questions require clickable Decision options" do
-    skill = File.read!(Path.join(@claude_skill, "SKILL.md"))
     command_skill = File.read!(Path.join(@claude_skill, "../aiur-command/SKILL.md"))
     relay = File.read!(Path.join(@claude_skill, "emit-and-subscribe.md"))
 
