@@ -25,11 +25,11 @@ defmodule Aiur.AgentGitHubGuard do
   @spec budget_broker_path(Path.t()) :: Path.t()
   defdelegate budget_broker_path(workspace), to: Wrapper
 
-  @doc "The path to the credential file the `gh` guard reads; see `AgentToken.path/0`."
+  @doc "Legacy credential-file path retained for upgrade cleanup; agents cannot read it."
   @spec agent_token_path() :: Path.t()
   defdelegate agent_token_path, to: Wrapper
 
-  @doc "Writes the bot PAT to the guard's credential file; see `AgentToken.ensure/1`."
+  @doc "Removes the legacy agent credential file when explicitly called with `token: :none`."
   @spec ensure_agent_token_file(keyword()) :: :ok | :no_credential | {:error, term()}
   defdelegate ensure_agent_token_file(opts \\ []), to: Wrapper
 

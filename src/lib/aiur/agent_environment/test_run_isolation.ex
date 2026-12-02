@@ -10,14 +10,11 @@ defmodule Aiur.AgentEnvironment.TestRunIsolation do
             do: run_id,
             else: "unbound-#{System.unique_integer([:positive])}"
 
-        "export AIUR_GITHUB_BUDGET_ROOT=\"$HOME/.aiur/test-sandboxes/#{run_id}/github-budget\"\n" <>
-          "export AIUR_GITHUB_CREDENTIAL_FILE=\"$AIUR_GITHUB_BUDGET_ROOT/agent-token\"\n"
+        "export AIUR_GITHUB_BUDGET_ROOT=\"$HOME/.aiur/test-sandboxes/#{run_id}/github-budget\"\n"
 
       _ordinary_run ->
         "export AIUR_GITHUB_BUDGET_ROOT='~/.aiur/github-budget'\n" <>
-          "AIUR_GITHUB_BUDGET_ROOT=\"$HOME/${AIUR_GITHUB_BUDGET_ROOT#\\~/}\"\nexport AIUR_GITHUB_BUDGET_ROOT\n" <>
-          "export AIUR_GITHUB_CREDENTIAL_FILE='~/.aiur/github-budget/agent-token'\n" <>
-          "AIUR_GITHUB_CREDENTIAL_FILE=\"$HOME/${AIUR_GITHUB_CREDENTIAL_FILE#\\~/}\"\nexport AIUR_GITHUB_CREDENTIAL_FILE\n"
+          "AIUR_GITHUB_BUDGET_ROOT=\"$HOME/${AIUR_GITHUB_BUDGET_ROOT#\\~/}\"\nexport AIUR_GITHUB_BUDGET_ROOT\n"
     end
   end
 end

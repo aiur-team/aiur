@@ -12,6 +12,9 @@ defmodule Aiur.AgentTools.Errors do
   def payload({:no_change, reason}),
     do: %{"error" => %{"reason" => "no_change_#{reason_code(reason)}", "message" => no_change_message(reason)}}
 
+  def payload({:publication, reason}),
+    do: %{"error" => %{"reason" => "publication_#{inspect(reason)}", "message" => "Daemon publication failed; the branch was not handed off as a ready pull request."}}
+
   def payload(:invalid_epic_arguments),
     do: %{
       "error" => %{

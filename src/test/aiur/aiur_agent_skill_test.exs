@@ -105,57 +105,17 @@ defmodule Aiur.AiurAgentSkillTest do
     assert content =~ "account for every hit"
   end
 
-  test "aiur-agent push preflight validates the broker credential file (#2498)" do
+  test "aiur-agent publishes branches and PRs through the daemon" do
     content = File.read!(Path.join(@repo_root, ".claude/skills/aiur-agent/dev-loop.md"))
     normalized = one_line(content)
 
-    assert normalized =~ "Agent processes deliberately do not inherit `GITHUB_TOKEN` or `GH_TOKEN`"
-    assert content =~ ~s(test -n "${AIUR_GITHUB_CREDENTIAL_FILE:-}")
-    assert content =~ ~s(test -f "$AIUR_GITHUB_CREDENTIAL_FILE")
-    assert content =~ ~s(test -s "$AIUR_GITHUB_CREDENTIAL_FILE")
-    assert content =~ ~s(gh api user --jq .login)
-    refute content =~ ~s(GH_TOKEN="$GITHUB_TOKEN" gh api user)
-
-    # Each credential-preflight failure must identify the credential-file
-    # authority and carry the actual file path where one is available.
-    assert content =~ "AIUR_GITHUB_CREDENTIAL_FILE is unset; the agent GitHub credential file cannot be located"
-
-    assert content =~
-             "GitHub credential file is missing or empty: %s\\n' \"$AIUR_GITHUB_CREDENTIAL_FILE\" >&2"
-
-    assert content =~
-             "GitHub credential file could not authenticate: %s\\n' \"$AIUR_GITHUB_CREDENTIAL_FILE\" >&2"
-
-    assert content =~ "GitHub credential file %s authenticates as %s; expected %s\\n'"
-    assert content =~ ~s("$AIUR_GITHUB_CREDENTIAL_FILE" "$actual_login" "<bot_account>" >&2)
-
-    # Budget holds are self-clearing pauses, not generic credential failures.
-    assert content =~ "'aiur: github budget hold resource=core reset_at_ms='*|\\"
-    assert content =~ "'aiur: github budget hold resource=graphql reset_at_ms='*)"
-    assert content =~ ~s(printf '%s\\n' "$github_auth_output" >&2)
-
-    budget_hold_guidance =
-      "Follow the existing github_budget_hold pause.request protocol below; do not raise a credential attention."
-
-    generic_credential_failure = "GitHub credential file could not authenticate"
-
-    assert {budget_hold_index, _} = :binary.match(content, budget_hold_guidance)
-    assert {generic_failure_index, _} = :binary.match(content, generic_credential_failure)
-    assert budget_hold_index < generic_failure_index
-
-    # Manual recovery clears GitHub-only inherited auth before installing the
-    # credential-file helper; it must not fall back to scrubbed token variables.
-    assert content =~
-             ~r/-c credential\.https:\/\/github\.com\.helper= \\\n+\s+-c credential\.https:\/\/github\.com\.helper="\$agent_helper"/
-
-    assert content =~ ~r/-c http\.https:\/\/github\.com\/\.extraheader= \\\n+\s+push origin HEAD/
-
-    assert content =~ ~s(f="${AIUR_GITHUB_CREDENTIAL_FILE:-}")
-    refute content =~ ~s(t=${GITHUB_TOKEN:-${GH_TOKEN:-}})
-
-    assert normalized =~ "name `AIUR_GITHUB_CREDENTIAL_FILE` and its resolved path"
-    assert normalized =~ "`supervisor_allowed` + `reversible`"
-    assert normalized =~ "never `human_required` or `irreversible`"
+    assert normalized =~ "call the `aiur_publish` tool"
+    assert normalized =~ "either the full `commit_sha` from that workspace or a `format_patch`"
+    assert normalized =~ "pushes it with its publication identity, opens a draft PR"
+    assert content =~ "Agents receive no GitHub credential"
+    assert normalized =~ "never fall back to a token, credential file, direct API call, or user keyring"
+    refute content =~ "AIUR_GITHUB_CREDENTIAL_FILE"
+    refute content =~ "test -n \"${GITHUB_TOKEN"
   end
 
   test "aiur-agent instructions forbid --trace on a bare file or directory (#2311)" do
@@ -201,12 +161,12 @@ defmodule Aiur.AiurAgentSkillTest do
     dev_loop = File.read!(Path.join(@claude_skill, "dev-loop.md"))
     taxonomy = File.read!(Path.join(@claude_skill, "event-taxonomy.md"))
 
-    for text <- [dev_loop, taxonomy] do
+    for text <- [one_line(dev_loop), one_line(taxonomy)] do
       assert text =~ "github_budget_hold"
       assert text =~ "reset_at_ms"
     end
 
-    assert dev_loop =~ "Do not emit a\n   credential attention"
+    assert one_line(dev_loop) =~ "Do not emit a credential attention"
     assert dev_loop =~ "resumes that pause automatically"
   end
 

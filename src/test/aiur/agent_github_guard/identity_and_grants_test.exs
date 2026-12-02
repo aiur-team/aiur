@@ -1,6 +1,47 @@
 defmodule Aiur.AgentGitHubGuard.IdentityAndGrantsTest do
   use Aiur.AgentGitHubGuardCase, async: true
 
+  test "agent budget identity never reads or injects a GitHub credential", context do
+    budget_root = Path.join(context.state_path, "agent-budget")
+    broker = AgentGitHubGuard.budget_broker_path(context.workspace)
+    identity_key = String.duplicate("a", 64)
+    observed = Path.join(context.workspace, "agent-gh-observed")
+    fake_gh = Path.join(context.workspace, "credential-probe-gh")
+
+    File.write!(fake_gh, """
+    #!/bin/sh
+    printf 'args=%s token=%s\\n' "$*" "${GH_TOKEN:-}" >> "$FAKE_GH_ARGS"
+    if [ "$*" = "auth token --hostname github.com" ]; then
+      printf 'private-fixture-token\\n'
+      exit 0
+    fi
+    printf 'ok\\n'
+    """)
+
+    File.chmod!(fake_gh, 0o755)
+
+    assert {"ok\n", 0} =
+             run_guard(context, ["api", "repos/owner/repo/issues/5701"],
+               AIUR_REAL_GH: fake_gh,
+               AIUR_GITHUB_BUDGET_ENABLED: "1",
+               AIUR_GITHUB_BUDGET_ROOT: budget_root,
+               AIUR_GITHUB_BUDGET_BROKER: broker,
+               AIUR_GITHUB_BUDGET_IDENTITY_KEY: identity_key,
+               AIUR_GITHUB_BUDGET_KEY: "",
+               FAKE_GH_ARGS: observed
+             )
+
+    assert File.read!(observed) == "args=api repos/owner/repo/issues/5701 --include token=\n"
+  end
+
+  test "an agent cannot use gh auth token as a credential escape", context do
+    assert {output, 77} =
+             run_guard(context, ["auth", "token"], AIUR_GITHUB_BUDGET_IDENTITY_KEY: String.duplicate("a", 64))
+
+    assert output =~ "agents cannot read a GitHub credential with gh auth token"
+    refute File.exists?(context.calls)
+  end
+
   test "identity derivation downcases the login like the daemon side", context do
     # Finding 5: the shell derivation hashed the login verbatim, while
     # `Aiur.GitHub.Credential.stable_identity/1` downcases every identity part —
@@ -347,24 +388,23 @@ defmodule Aiur.AgentGitHubGuard.IdentityAndGrantsTest do
     assert result == %{status: 0, username_matches: true, password_matches: true, password: :redacted}
   end
 
-  # #2356: agents carry no GITHUB_TOKEN/GH_TOKEN; the git guard's credential
-  # helper reads the token from the same credential file the `gh` guard uses,
-  # so a governed `git push` still authenticates without a token in the env.
-  test "git authentication reads the token file when the environment carries no token", context do
+  # #5701: the legacy file is no longer a Git credential provider.
+  test "git authentication ignores the retired credential file", context do
     token_file = Path.join(context.state_path, "agent-token")
     File.mkdir_p!(context.state_path)
-    File.write!(token_file, "file-git-token\n")
+    File.write!(token_file, "legacy-file-token\n")
 
     input = "protocol=https\nhost=github.com\n\n"
 
     result =
-      run_fixture_credential(context, input, "x-access-token", "file-git-token",
+      run_fixture_credential(context, input, nil, nil,
         AIUR_GITHUB_CREDENTIAL_FILE: token_file,
         GITHUB_TOKEN: nil,
         GH_TOKEN: nil
       )
 
-    assert result == %{status: 0, username_matches: true, password_matches: true, password: :redacted}
+    assert result.status != 0
+    assert result.password == :absent
   end
 
   test "credential assertions redact unexpected passwords and diagnostics" do

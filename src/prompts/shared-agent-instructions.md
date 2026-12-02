@@ -78,12 +78,11 @@ In the Aiur repository, before opening or updating a PR, run `aiur pre-pr` (or
 `aiurdev pre-pr`) from the branch checkout. Paste its complete result block
 into the PR body; it records the configured base SHA and each gate result,
 without merging the base into the PR branch.
-The command never pushes and refuses a dirty checkout. Once a PR exists, it
-waits for GitHub to report the pushed head, then rewrites the body's
-`Tested head:` and `Base:` lines as plain SHAs; it fails if `gh` cannot read
-the PR. Before the PR exists it skips that step, so the order at handoff is:
-push, `gh pr create`, run `aiur pre-pr` again to refresh the body, then hand
-off. `aiur_set_ticket_state` refuses `ci-wait` and `human-review` while the
+The command never pushes and refuses a dirty checkout. Include its complete
+result in the `aiur_publish` handback. The daemon imports the commit or patch,
+pushes it, opens the draft PR, and writes the exact `Tested head:` and
+`Base: <ref> @ <sha>` values into the body. Agents must not run `git push` or
+`gh pr create`. `aiur_set_ticket_state` refuses `ci-wait` and `human-review` while the
 body fails `mix pr_body.check` at the PR head, a stale `Tested head` included.
 
 Every PR body must follow `.github/pull_request_template.md`, including its

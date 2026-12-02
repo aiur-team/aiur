@@ -9,6 +9,7 @@ defmodule Aiur.GitHub.Client do
 
   alias Aiur.GitHub.Access.OpenPullRequestListing
   alias Aiur.GitHub.CiReadiness
+  alias Aiur.GitHub.PullRequests.Create
 
   @spec preflight_auth(keyword()) :: :ok | {:error, term()}
   def preflight_auth(opts \\ []), do: Access.preflight_auth(opts)
@@ -133,6 +134,10 @@ defmodule Aiur.GitHub.Client do
           {:ok, [String.t()]} | {:error, term()}
   def fetch_pull_request_changed_paths(pr_number, opts \\ []),
     do: PullRequests.fetch_pull_request_changed_paths(pr_number, opts)
+
+  @spec create_pull_request(String.t(), String.t(), String.t(), String.t(), String.t(), keyword()) :: {:ok, map()} | {:error, term()}
+  def create_pull_request(head_sha, head, base, title, body, opts \\ []),
+    do: Create.create(head_sha, head, base, title, body, opts)
 
   @spec fetch_pull_request_review_comments(String.t() | integer(), keyword()) ::
           {:ok, [map()]} | {:error, term()}

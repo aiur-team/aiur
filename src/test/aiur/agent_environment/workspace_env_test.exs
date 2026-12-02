@@ -5,7 +5,7 @@ defmodule Aiur.AgentEnvironment.WorkspaceEnvTest do
   # module's value (#1920).
   use ExUnit.Case, async: false
 
-  alias Aiur.{AgentEnvironment, AgentGitHubGuard, BuildGate}
+  alias Aiur.{AgentEnvironment, BuildGate}
   alias Aiur.GitHub.Budget
 
   test "the ElevenLabs voice-input key is scrubbed from an agent workspace env" do
@@ -21,8 +21,8 @@ defmodule Aiur.AgentEnvironment.WorkspaceEnvTest do
     {output, 0} =
       System.cmd("bash", ["-lc", command], env: [{"ELEVENLABS_API_KEY", "elevenlabs-secret"}, {"GITHUB_TOKEN", "tracker-token"}])
 
-    # GITHUB_TOKEN is scrubbed alongside the provider key (#2356): the guard
-    # reads the credential from its file, not the environment.
+    # GITHUB_TOKEN is scrubbed alongside the provider key (#5701); publication
+    # remains daemon-owned.
     assert output == ""
 
     # The SSH-launch path inlines the same scrub prefix, so the remote export
@@ -54,21 +54,19 @@ defmodule Aiur.AgentEnvironment.WorkspaceEnvTest do
     on_exit(fn -> Enum.each(previous, fn {name, value} -> restore_env(name, value) end) end)
 
     # 1. Port.open launch path: every App name is unset for the child, and the
-    #    bot PAT the agent legitimately publishes with is untouched.
+    #    daemon publication credential never enters the agent process.
     workspace_env = AgentEnvironment.workspace_env("/work/aiur/2266")
 
     Enum.each(app_env, fn {name, _value} ->
       assert {String.to_charlist(name), false} in workspace_env, "#{name} is not unset for the agent process"
     end)
 
-    # The bot PAT the agent legitimately publishes with is now ALSO unset for
-    # the agent process (#2356) — the guard reads it from the credential file
-    # instead of the environment.
+    # The publication credential stays with the daemon (#5701).
     assert {~c"GITHUB_TOKEN", false} in workspace_env
 
     # 2. Shell scrub path: run it and read back what actually survives. The
     #    bot PAT agents legitimately publish with is also scrubbed (#2356) —
-    #    the guard reads it from the token file instead of the environment.
+    #    publication happens in the daemon, not in an agent child.
     command =
       AgentEnvironment.scrub_shell_command("env | grep -E '^(GITHUB_APP_|GITHUB_TOKEN=)' | sort")
 
@@ -89,30 +87,28 @@ defmodule Aiur.AgentEnvironment.WorkspaceEnvTest do
 
   # #2356 acceptance: `env | grep -i -E 'GITHUB_TOKEN|GH_TOKEN'` in an agent
   # shell returns nothing, on every launch surface. The agent carries only the
-  # token-file PATH the `gh` guard reads; the raw credential is never in the
-  # environment where a bare curl or a dependency build script could inherit it.
+  # publication is daemon-owned; agents receive no credential path or raw token.
   test "no raw GitHub credential survives into an agent environment" do
     credentials = [
       {"GITHUB_TOKEN", "bot-pat"},
       {"GH_TOKEN", "gh-pat"},
       {"GH_ENTERPRISE_TOKEN", "enterprise-gh-token"},
-      {"GITHUB_ENTERPRISE_TOKEN", "enterprise-github-token"}
+      {"GITHUB_ENTERPRISE_TOKEN", "enterprise-github-token"},
+      {"AIUR_GITHUB_CREDENTIAL_FILE", "/legacy/agent-token"}
     ]
 
     previous = Enum.map(credentials, fn {name, _value} -> {name, System.get_env(name)} end)
     Enum.each(credentials, fn {name, value} -> System.put_env(name, value) end)
     on_exit(fn -> Enum.each(previous, fn {name, value} -> restore_env(name, value) end) end)
 
-    # 1. Port.open launch path: every name is unset for the child, and the
-    #    credential file path the guard reads is exported instead.
+    # 1. Port.open launch path: credentials and the retired file path are unset.
     env = AgentEnvironment.workspace_env("/work/aiur/2356")
 
     Enum.each(credentials, fn {name, _value} ->
       assert {String.to_charlist(name), false} in env, "#{name} is not unset for the agent process"
     end)
 
-    assert {~c"AIUR_GITHUB_CREDENTIAL_FILE", token_file} = List.keyfind(env, ~c"AIUR_GITHUB_CREDENTIAL_FILE", 0)
-    assert List.to_string(token_file) == AgentGitHubGuard.agent_token_path()
+    refute Enum.any?(env, fn {name, _value} -> name == ~c"AIUR_GITHUB_CREDENTIAL_FILE" end)
 
     # 2. Shell scrub path: run it and confirm nothing matches the acceptance grep.
     command = AgentEnvironment.scrub_shell_command("env | grep -i -E 'GITHUB_TOKEN|GH_TOKEN' | sort")
@@ -121,10 +117,10 @@ defmodule Aiur.AgentEnvironment.WorkspaceEnvTest do
 
     assert output == ""
 
-    # 3. SSH-launch path inlines the same prefix and exports the token-file path.
+    # 3. SSH launch also leaves the retired path unavailable.
     prefix = AgentEnvironment.workspace_env_export_prefix("/work/aiur/2356", base_branch: "main")
 
-    assert prefix =~ "AIUR_GITHUB_CREDENTIAL_FILE"
+    refute prefix =~ "AIUR_GITHUB_CREDENTIAL_FILE"
     refute prefix =~ "export GITHUB_TOKEN"
 
     {remote_output, 0} =
