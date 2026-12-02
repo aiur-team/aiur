@@ -16,7 +16,7 @@ if (command !== "view") process.exit(2);
 const key = name.includes("contracts") ? "CONTRACTS" : "CONVERSATION";
 if (name.endsWith("@latest") && field === "gitHead") {
   if (process.env["HAS_PUBLISHED_" + key] === "true") {
-    console.log("published-head");
+    console.log(process.env.EMPTY_GIT_HEAD === "true" ? "" : "published-head");
     process.exit(0);
   }
   console.error("npm error code E404");
@@ -51,7 +51,7 @@ case "$1" in
 esac
 `;
 
-function runCheck({ contractsPublished, contractsLastPublished, conversationLastPublished, packageUnchanged = false }) {
+function runCheck({ contractsPublished, contractsLastPublished, conversationLastPublished, packageUnchanged = false, emptyGitHead = false }) {
   const temp = mkdtempSync(join(tmpdir(), "aiur-consumables-check-"));
   try {
     const bin = join(temp, "bin");
@@ -80,6 +80,7 @@ function runCheck({ contractsPublished, contractsLastPublished, conversationLast
         HAS_PUBLISHED_CONTRACTS: String(contractsLastPublished !== ""),
         HAS_PUBLISHED_CONVERSATION: String(conversationLastPublished !== ""),
         PACKAGE_UNCHANGED: String(packageUnchanged),
+        EMPTY_GIT_HEAD: String(emptyGitHead),
         LAST_PUBLISHED_CONTRACTS: contractsLastPublished,
         LAST_PUBLISHED_CONVERSATION: conversationLastPublished
       }
@@ -138,4 +139,17 @@ test("skips an unpublished version when its package directory matches the publis
   assert.match(output, /^contracts=false$/m);
   assert.match(output, /^conversation=false$/m);
   assert.equal((summary.match(/no changes since its published gitHead/g) ?? []).length, 2);
+});
+
+test("fails closed when npm cannot provide the published gitHead", () => {
+  const stale = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+  const { result } = runCheck({
+    contractsPublished: false,
+    contractsLastPublished: stale,
+    conversationLastPublished: stale,
+    emptyGitHead: true
+  });
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Cannot verify the published gitHead/);
 });
