@@ -13,7 +13,8 @@ defmodule Aiur.GitHub.LandingWithdrawal do
 
   @doc """
   The armed PR's head and the head its approval names. With `agent_review?: true`, an armed
-  PR without an approval answers from the body's `Reviewed head:` instead, marked `agent_review: true`.
+  PR without an approval answers from the commit of the PR author's latest `Agent review at <head>`
+  review instead, marked `agent_review: true`; a body edit alone cannot move it.
   """
   @spec approved_auto_merge_head(integer(), keyword()) ::
           {:ok, %{required(:head_sha) => String.t(), required(:approved_head_sha) => String.t(), optional(:agent_review) => true}}
@@ -21,7 +22,7 @@ defmodule Aiur.GitHub.LandingWithdrawal do
           | {:error, term()}
   def approved_auto_merge_head(pr_number, opts \\ []) when is_integer(pr_number) do
     query =
-      "query AiurStaleApprovedHead($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { state headRefOid reviewDecision body autoMergeRequest { enabledAt } reviews(states: APPROVED, last: 1) { nodes { commit { oid } } } } } }"
+      "query AiurStaleApprovedHead($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { state headRefOid reviewDecision author { login } autoMergeRequest { enabledAt } reviews(states: APPROVED, last: 1) { nodes { commit { oid } } } agentReviews: reviews(states: COMMENTED, last: 50) { nodes { body author { login } commit { oid } } } } } }"
 
     with {:ok, token} <- Access.require_token(opts),
          {:ok, {owner, name}} <- Access.parse_repo(),
@@ -43,7 +44,7 @@ defmodule Aiur.GitHub.LandingWithdrawal do
   # #8555: in agent review the worker's reviewed head plays the approval's part.
   defp approved_auto_merge_heads(%{"state" => "OPEN", "reviewDecision" => decision, "headRefOid" => head} = pr, true)
        when decision != "APPROVED" and is_binary(head) do
-    case Aiur.ReviewPolicy.reviewed_head(pr["body"]) do
+    case agent_reviewed_head(pr) do
       reviewed when is_binary(reviewed) and reviewed != head -> {:ok, %{head_sha: head, approved_head_sha: reviewed, agent_review: true}}
       _ -> :not_applicable
     end
@@ -67,6 +68,24 @@ defmodule Aiur.GitHub.LandingWithdrawal do
   end
 
   defp approved_auto_merge_heads(_incomplete, _agent_review?), do: {:error, :approval_or_auto_merge_unconfirmed}
+
+  defp agent_reviewed_head(pr) do
+    author = get_in(pr, ["author", "login"])
+
+    (get_in(pr, ["agentReviews", "nodes"]) || [])
+    |> Enum.filter(&agent_review_by?(&1, author))
+    |> List.last()
+    |> case do
+      %{"commit" => %{"oid" => oid}} -> oid
+      nil -> nil
+    end
+  end
+
+  defp agent_review_by?(%{"author" => %{"login" => login}, "commit" => %{"oid" => oid}, "body" => body}, author)
+       when is_binary(author) and login == author and is_binary(oid) and is_binary(body),
+       do: String.starts_with?(body, "Agent review at #{oid}")
+
+  defp agent_review_by?(_review, _author), do: false
 
   @auto_merge "mutation AiurAgentReviewAutoMerge($id: ID!, $head: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, expectedHeadOid: $head}) { pullRequest { number } } }"
 

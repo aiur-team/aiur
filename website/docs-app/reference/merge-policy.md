@@ -100,12 +100,21 @@ merge_policy:
 - `aiur_set_ticket_state` refuses the handoff until both name the PR head.
   Then Aiur arms auto-merge pinned to that head. Workers still cannot merge.
 - A push to an armed PR disarms auto-merge unless the contribution is
-  unchanged, as for an approval. The worker's next reviewed handoff re-arms it
+  unchanged since the commit of the latest `Agent review at <head>` review,
+  as for an approval. Editing the body's `Reviewed head:` does not count. The worker's next reviewed handoff re-arms it
   with no Executor approval.
 - Aiur does not arm a PR that changes a path matching `always_human_paths`.
   It also does not arm a PR with a CHANGES_REQUESTED review at the current head.
-  The default list is `.github/**`, `**/.env*`, `**/AGENTS.md`, `**/CLAUDE.md`
-  and `**/skills/**`. A configured list replaces it.
+  A later CHANGES_REQUESTED review from a trusted account or a
+  `tracker.github.human_mergers` login dequeues the PR and disarms auto-merge.
+- The default `always_human_paths` list is `.github/**`, `.claude/**`,
+  `.codex/**`, `**/.env*`, `**/AGENTS.md`, `**/CLAUDE.md`, `**/skills/**`,
+  `scripts/*merge*`, `src/priv/github_guard/**`,
+  `src/lib/aiur/agent_runner/*prompt*` and `src/lib/aiur/prompt_builder*`.
+  Setting `always_human_paths` replaces the whole default list, so copy the
+  defaults you still want into it.
+- If Aiur cannot arm auto-merge, it raises the
+  `ticket.<id>.agent.attention.agent_review_unarmed` attention.
 - Builds older than this key reject it at config load. Deploy before you set it.
 
 `aiur status` lists the repository policy and each ticket override. The

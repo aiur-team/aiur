@@ -26,16 +26,16 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
         target = if inherited?, do: state, else: ApprovedHandoff.target_state(issue, state, opts)
 
         case writer.(issue_id, target) do
-          :ok -> {:ok, armed(report_checklist(issue, findings, opts, handoff_result(%{state: target, issue: issue_id}, state, target)), agent_review, opts)}
-          {:ok, result} -> {:ok, armed(report_checklist(issue, findings, opts, handoff_result(result, state, target)), agent_review, opts)}
+          :ok -> {:ok, armed(report_checklist(issue, findings, opts, handoff_result(%{state: target, issue: issue_id}, state, target)), issue, agent_review, opts)}
+          {:ok, result} -> {:ok, armed(report_checklist(issue, findings, opts, handoff_result(result, state, target)), issue, agent_review, opts)}
           {:error, reason} -> {:error, reason}
           other -> {:error, other}
         end
     end
   end
 
-  defp armed(result, agent_review, opts) do
-    AgentReviewHandoff.arm(agent_review, opts)
+  defp armed(result, issue, agent_review, opts) do
+    AgentReviewHandoff.arm(agent_review, issue, opts)
     result
   end
 

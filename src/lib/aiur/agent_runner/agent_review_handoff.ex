@@ -11,6 +11,7 @@ defmodule Aiur.AgentRunner.AgentReviewHandoff do
 
   require Logger
 
+  alias Aiur.Alerts
   alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.MergePolicy
   alias Aiur.Orchestrator.ReworkGate
@@ -38,20 +39,32 @@ defmodule Aiur.AgentRunner.AgentReviewHandoff do
 
   def check(_issue, _state, _opts), do: {:ok, :skip}
 
-  @spec arm(decision(), keyword()) :: :ok
-  def arm(:skip, _opts), do: :ok
+  @spec arm(decision(), Aiur.Issue.t(), keyword()) :: :ok
+  def arm(:skip, _issue, _opts), do: :ok
 
-  def arm({:arm, %{"node_id" => id, "number" => number} = pr}, opts) when is_binary(id) do
-    head = ReworkGate.head_sha(pr)
-    arm_fun = Keyword.get(opts, :arm_auto_merge, &GitHubClient.enable_auto_merge/3)
-
-    case arm_fun.(id, head, opts) do
+  def arm({:arm, %{"node_id" => id} = pr}, issue, opts) when is_binary(id) do
+    case Keyword.get(opts, :arm_auto_merge, &GitHubClient.enable_auto_merge/3).(id, ReworkGate.head_sha(pr), opts) do
       :ok -> :ok
-      {:error, reason} -> Logger.warning("agent review auto-merge not armed pr=#{number} head=#{head} reason=#{inspect(reason)}")
+      {:error, reason} -> unarmed(issue, pr, inspect(reason), opts)
     end
   end
 
-  def arm({:arm, pr}, _opts), do: Logger.warning("agent review auto-merge not armed: PR node id missing pr=#{inspect(pr["number"])}")
+  def arm({:arm, pr}, issue, opts), do: unarmed(issue, pr, "PR node id missing", opts)
+
+  # The handoff stands; an unarmed agent-reviewed PR would otherwise sit unseen in human-review.
+  defp unarmed(issue, pr, reason, opts) do
+    message = "Agent review passed on PR ##{pr["number"]} at #{ReworkGate.head_sha(pr)}, but Aiur could not arm auto-merge (#{reason})."
+    Logger.warning(message)
+
+    Keyword.get(opts, :alert_fun, &Alerts.emit_custom/3).("ticket.#{issue.identifier}.agent.attention.agent_review_unarmed", message,
+      issue: issue,
+      reason: "Arm auto-merge on the PR head by hand, or review and merge it.",
+      needs_attention: true,
+      severity: "warning"
+    )
+
+    :ok
+  end
 
   @doc "Missing-evidence reason for the PR head, or nil when the body block and review comment both name it."
   @spec evidence_error(map(), String.t(), [map()]) :: String.t() | nil

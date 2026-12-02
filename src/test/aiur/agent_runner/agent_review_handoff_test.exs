@@ -76,6 +76,25 @@ defmodule Aiur.AgentRunner.AgentReviewHandoffTest do
     assert {:ok, :skip} = AgentReviewHandoff.check(issue(), "human-review", opts(pr(@head), [review(@head), review(@head, "human", "CHANGES_REQUESTED")]))
   end
 
+  test "a failed arm keeps the handoff and raises one attention" do
+    test_pid = self()
+
+    alert = fn topic, message, _opts ->
+      send(test_pid, {:alert, topic, message})
+      :ok
+    end
+
+    opts = opts(pr(@head), [review(@head)], arm_auto_merge: fn _id, _head, _opts -> {:error, :forbidden} end, alert_fun: alert)
+    assert {:ok, _} = write(opts)
+    assert_received {:written, "ci-wait"}
+    assert_received {:alert, "ticket.8555.agent.attention.agent_review_unarmed", message}
+    assert message =~ ":forbidden"
+    refute_received {:alert, _, _}
+
+    AgentReviewHandoff.arm({:arm, Map.delete(pr(@head), "node_id")}, issue(), alert_fun: alert)
+    assert_received {:alert, "ticket.8555.agent.attention.agent_review_unarmed", _}
+  end
+
   test "human reviewer mode checks nothing" do
     assert {:ok, :skip} = AgentReviewHandoff.check(issue(), "ci-wait", opts(pr(@old), []) |> Keyword.put(:agent_review, nil))
     assert {:ok, :skip} = AgentReviewHandoff.check(issue(), "in-progress", opts(pr(@old), []))

@@ -44,7 +44,19 @@ defmodule Aiur.Orchestrator.StaleApprovedHeadTest do
   describe "agent review (#8555)" do
     @reviewed String.duplicate("a", 40)
     @pushed String.duplicate("b", 40)
-    @agent_pr %{"reviewDecision" => "REVIEW_REQUIRED", "headRefOid" => @pushed, "body" => "## Agent review\n\nReviewed head: #{@reviewed}\n"}
+    @agent_pr %{
+      "reviewDecision" => "REVIEW_REQUIRED",
+      "headRefOid" => @pushed,
+      "author" => %{"login" => "worker"},
+      "agentReviews" => %{
+        "nodes" => [
+          %{"body" => "Agent review at #{@reviewed}\n\nNo findings.", "author" => %{"login" => "worker"}, "commit" => %{"oid" => @reviewed}},
+          # Neither another login's review nor a review naming a different head counts.
+          %{"body" => "Agent review at #{@pushed}", "author" => %{"login" => "someone"}, "commit" => %{"oid" => @pushed}},
+          %{"body" => "Agent review at #{@reviewed}", "author" => %{"login" => "worker"}, "commit" => %{"oid" => @pushed}}
+        ]
+      }
+    }
 
     test "a push past the reviewed head disables auto-merge without paging the Executor" do
       ticket = "agent-review-push-#{System.unique_integer([:positive])}"
@@ -58,6 +70,26 @@ defmodule Aiur.Orchestrator.StaleApprovedHeadTest do
       assert_received {:classifier_args, @reviewed, @pushed, 77}
       assert_received {:graphql, "AiurDisableAutoMerge", %{"id" => "PR_77"}}
       refute_receive {:event, %{topic: ^topic}}, 50
+    end
+
+    test "a body edit naming the pushed head does not keep an unreviewed push armed" do
+      parent = self()
+      pr = Map.put(@agent_pr, "body", "## Agent review\n\nReviewed head: #{@pushed}\n")
+      opts = opts(parent, {:changed, %{reason: :contribution_changed, hunks: []}}, pr) |> Keyword.put(:agent_review?, true)
+
+      assert :ok = StaleApprovedHead.reconcile("42", 77, opts)
+      assert_received {:classifier_args, @reviewed, @pushed, 77}
+      assert_received {:graphql, "AiurDisableAutoMerge", _}
+    end
+
+    test "an armed PR whose head carries the latest agent review stays armed" do
+      parent = self()
+      reviewed = %{"body" => "Agent review at #{@pushed}", "author" => %{"login" => "worker"}, "commit" => %{"oid" => @pushed}}
+      pr = update_in(@agent_pr, ["agentReviews", "nodes"], &(&1 ++ [reviewed]))
+
+      assert :ok = StaleApprovedHead.reconcile("42", 77, opts(parent, :identical, pr) |> Keyword.put(:agent_review?, true))
+      refute_received {:classifier_args, _, _, _}
+      refute_received {:graphql, "AiurDisableAutoMerge", _}
     end
 
     test "human review leaves an unapproved armed PR alone" do

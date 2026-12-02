@@ -51,7 +51,19 @@ defmodule Aiur.ReviewPolicy do
   def configured?(policy), do: match?(%{"mode" => _}, Map.get(policy, :review_policy))
 
   @default_fix_up_to_priority 2
-  @default_always_human_paths [".github/**", "**/.env*", "**/AGENTS.md", "**/CLAUDE.md", "**/skills/**"]
+  @default_always_human_paths [
+    ".github/**",
+    ".claude/**",
+    ".codex/**",
+    "**/.env*",
+    "**/AGENTS.md",
+    "**/CLAUDE.md",
+    "**/skills/**",
+    "scripts/*merge*",
+    "src/priv/github_guard/**",
+    "src/lib/aiur/agent_runner/*prompt*",
+    "src/lib/aiur/prompt_builder*"
+  ]
 
   @doc "The agent-review settings when `reviewer: agent` is configured, else `nil` (a human reviews)."
   @spec agent_review(map()) :: %{fix_up_to_priority: pos_integer(), always_human_paths: [String.t()]} | nil
