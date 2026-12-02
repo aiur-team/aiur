@@ -164,13 +164,17 @@ operate the named daemon without starting a second local Aiur run.
 
 Use a maintenance window. Run `aiur pause` on both daemons and wait for active workers to finish. Keep
 a copy of both workflow configs, including any `instance.ignore` entries.
-Keep the configured `tracker.github.label_prefix` values in place.
+Keep the configured `tracker.github.label_prefix` values in place. On OGM core, these are `pc` on the PC and `agent` on the NUC.
+
+Migration matches state labels. It leaves the labels intact and applies ownership claims using budget-paced compare-and-set writes. The JSON plan lists tickets with multiple mapped prefixes as ambiguous and tickets with a different owner gateway ID or daemon key as conflicts.
+
+Peer targets must be pinned and have reported their daemon key and the current repository within ten minutes. Refresh that information with [`aiur gateway status <peer>`](/reference/cli-gateways) before migrating.
 
 1. From the PC's checkout of the shared repository, run `aiur status` to
    confirm the local daemon and run `aiur gateway status nuc` to observe the
    peer daemon that serves the same repository. Set `PC_ID` and `NUC_ID` to
    the two gateway IDs.
-2. Run `aiur ownership migrate --map "pc=$PC_ID" --map "nuc=$NUC_ID" --json`.
+2. On OGM core, run `aiur ownership migrate --map "pc=$PC_ID" --map "agent=$NUC_ID" --json`.
    Confirm zero writes. Resolve any ambiguous state labels, owner conflicts,
    or unreadable ownership records before proceeding. Check for open tickets
    that have only prefix markers such as `pc:parked`. Give each a state label

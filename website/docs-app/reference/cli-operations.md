@@ -483,13 +483,9 @@ A merge-queue rule reports `ENQUEUED`, never a direct merge; rerun after GitHub 
 
 | Command | Behavior | Example |
 |---------|----------|---------|
-| `aiur ownership migrate --map <prefix>=<gateway> [--map ...] [--apply] [--json]` | Plan or apply ownership claims for open tickets whose state labels name exactly one mapped prefix. | `aiur ownership migrate --map pc=PC --map nuc=NUC` |
+| `aiur ownership migrate --map <prefix>=<gateway> [--map ...] [--apply] [--json]` | Plan or apply ownership claims for open tickets with exactly one mapped state prefix. | `aiur ownership migrate --map "pc=$PC_ID" --map "agent=$NUC_ID"` |
 
-`aiur ownership migrate` matches state labels such as `pc:todo`. Parked and queued labels do not count. Two mapped prefixes give `ambiguous`. A different owner gateway ID or daemon key gives `conflict`. The command skips both and reports their ticket numbers with `--json`.
-
-Without `--apply` it prints the plan and `writes: 0`. With `--apply`, each claim uses a budget-paced compare-and-set and the report prints `writes: <n>`. Re-running after a successful migration reports zero writes for the same tickets. The migration leaves labels as they were.
-
-For a peer target, run [`aiur gateway status <peer>`](/reference/cli-gateways) first. The peer must be pinned in the gateway registry and have reported its daemon key and the current repository within ten minutes. A missing, stale or nonmatching observation refuses the command before it lists tickets. Use gateway IDs to avoid name collisions.
+See the [migration and rollback guide](/guide/quick-start#migrate-split-label-prefixes-to-durable-ownership) for peer prerequisites and dry-run output.
 
 ## Submit local CI evidence
 
