@@ -145,22 +145,23 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
   defp human_review_pull_request(%Issue{tracker_identity: %{kind: :github, owner: owner, repository: repository, identifier: identifier}})
        when not is_nil(identifier) do
     repo = "#{owner}/#{repository}"
-    key = Access.key_for_repo(:branch_pull_request_listing_all, repo, "open")
-    {repo, key |> Access.data() |> human_review_pr_listing(identifier)}
+
+    case Access.cached_open_pull_request_listing(repo) do
+      {:ok, pulls, _at} -> {repo, human_review_pr_listing(pulls, identifier)}
+      :miss -> {repo, nil}
+    end
   rescue
     _ -> {nil, nil}
   end
 
   defp human_review_pull_request(_issue), do: {nil, nil}
 
-  defp human_review_pr_listing(pull_requests, identifier) when is_list(pull_requests) do
+  defp human_review_pr_listing(pull_requests, identifier) do
     Enum.find(pull_requests, fn
       %{"head" => %{"ref" => branch}} when is_binary(branch) -> TicketBranch.ticket_branch?(branch, identifier)
       _other -> false
     end)
   end
-
-  defp human_review_pr_listing(_listing, _identifier), do: nil
 
   defp human_review_pr_identity(%{"number" => number, "head" => %{"sha" => sha}}) when is_integer(number) and is_binary(sha),
     do: {number, sha}

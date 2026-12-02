@@ -192,7 +192,7 @@ defmodule Aiur.GitHub.Listeners.Comments.DirectCommentPollCursorsTest do
 
       refute String.contains?(pulls_11, "head=")
       assert String.contains?(pulls_11, "state=open")
-      assert String.contains?(pulls_11, "per_page=100")
+      assert URI.decode_query(URI.parse(pulls_11).query)["per_page"] == "30"
 
       assert next.issue_updated_at == %{
                "10" => updated_at,
