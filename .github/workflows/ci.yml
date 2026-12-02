@@ -131,9 +131,9 @@ jobs:
         working-directory: .
         run: bash scripts/report-ci-run-attempt.sh "${{ github.run_attempt }}" "$GITHUB_STEP_SUMMARY"
       - { name: Set up Elixir, if: "${{ needs.changes.outputs.docs_only != 'true' }}", uses: ./.github/actions/setup-elixir }
-      - name: Build release
+      - name: Build release and check registry adapters
         if: ${{ needs.changes.outputs.docs_only != 'true' }}
-        run: make build
+        run: make build && bash ../scripts/check-release-adapters.sh _build/dev/rel/aiur
   dispatch-fixture:
     needs: [changes]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
