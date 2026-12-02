@@ -240,17 +240,10 @@ Use `gh auth setup-git` for git pushes/PRs, and verify with `gh auth status` in
 the same shell that will run the agent.
 
 Agent processes do **not** inherit or read `GITHUB_TOKEN`/`GH_TOKEN`. The
-daemon scrubs GitHub credentials from agent environments; the `gh` guard
-brokers governed calls without exposing a credential file, and refuses
-`gh auth token` in its guarded agent context. A raw `curl` from an agent workspace is
-unauthenticated, so anything that speaks HTTP directly is metered by GitHub's
-anonymous limit, not by Aiur's guard — the ledger counts governed `gh`/`git`
-calls, and only those. Branch pushes and PR creation go through the daemon's
-`aiur_publish` tool.
-
-The guard is defense in depth, not an OS identity boundary. The backend sandbox
-must keep operator GitHub config and keyrings outside the agent's readable
-paths; an unsandboxed process sharing the daemon's OS account could reach them.
+daemon scrubs them, brokers anonymous reads, and refuses guarded `gh auth
+token`; branch pushes and PR creation use its `aiur_publish` tool. The guard
+does not provide OS isolation: the backend sandbox must keep operator GitHub
+config and keyrings outside agent-readable paths. Raw HTTP calls are anonymous.
 
 **Before changing anything that talks to GitHub — polling, budgets, the read
 cache, webhooks, credentials — read the GitHub API docs index and topic pages
