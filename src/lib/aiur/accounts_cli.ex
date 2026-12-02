@@ -102,6 +102,7 @@ defmodule Aiur.AccountsCLI do
 
   # An interrupted login can exit 0 and leave the credentials untouched.
   @doc false
+  @spec verify_credentials_changed(String.t(), Path.t() | nil, binary() | nil) :: :ok | {:error, String.t()}
   def verify_credentials_changed("claude", profile_dir, before) do
     # nil means no credentials file (e.g. keychain storage): nothing to compare.
     if before != nil and credentials_snapshot("claude", profile_dir) == before, do: {:error, "login did not update the credentials file; run `aiur login claude <name>` again"}, else: :ok
