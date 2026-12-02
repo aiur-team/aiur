@@ -11,7 +11,6 @@ defmodule VoiceConverse.Session do
     TranscriptStore
   }
 
-  @transport_grace_ms 10_000
   def start_link(opts),
     do:
       GenServer.start_link(__MODULE__, opts,
@@ -38,7 +37,10 @@ defmodule VoiceConverse.Session do
     case Start.state(config, target, id, opts) do
       {:ok, state} ->
         state = VoiceConverse.LiveContext.attach(state)
-        state = if client = Keyword.get(opts, :client), do: add_subscriber(state, client), else: state
+
+        state =
+          if client = Keyword.get(opts, :client), do: VoiceConverse.Session.Subscribers.add(state, client), else: state
+
         {:ok, state, {:continue, :open_provider}}
 
       {:error, code} ->
@@ -50,18 +52,20 @@ defmodule VoiceConverse.Session do
   def handle_continue(:open_provider, state), do: {:noreply, open_provider_async(state, :initial)}
   def handle_continue(:consult_failed, state), do: stop_unknown(state)
   @impl true
+  def handle_cast({:audio, audio_b64}, state), do: VoiceConverse.Session.UsageLifecycle.audio(self(), audio_b64, state)
+
   def handle_cast(message, state),
     do: VoiceConverse.Session.ClientInput.handle_cast(message, state, &handle_provider_event/2)
 
   @impl true
   def handle_call({:subscribe, subscriber}, _from, state) when is_pid(subscriber) do
-    state = add_subscriber(state, subscriber)
+    state = VoiceConverse.Session.Subscribers.add(state, subscriber)
     send(subscriber, {:voice_conversation_state, state.id, state.state})
     {:reply, :ok, state}
   end
 
   def handle_call({:unsubscribe, subscriber}, _from, state) when is_pid(subscriber),
-    do: {:reply, :ok, remove_subscriber(state, subscriber)}
+    do: {:reply, :ok, VoiceConverse.Session.Subscribers.remove(state, subscriber)}
 
   def handle_call(:refresh_briefing, from, state),
     do: VoiceConverse.LiveContext.refresh_briefing(state, self(), from)
@@ -154,7 +158,7 @@ defmodule VoiceConverse.Session do
 
   def handle_info({:DOWN, monitor, :process, pid, _reason}, state) do
     case Map.fetch(state.subscribers, pid) do
-      {:ok, ^monitor} -> {:noreply, remove_subscriber(state, pid)}
+      {:ok, ^monitor} -> {:noreply, VoiceConverse.Session.Subscribers.remove(state, pid)}
       _ -> {:noreply, state}
     end
   end
@@ -237,6 +241,16 @@ defmodule VoiceConverse.Session do
     end
   end
 
+  defp handle_provider_event(%Events.ModelUsage{delta: delta}, state) do
+    case VoiceConverse.Session.UsageLifecycle.add_model(state, delta) do
+      {:ok, usage} ->
+        check_daily_cap(usage)
+
+      {:error, _} ->
+        stop_unknown(state)
+    end
+  end
+
   defp handle_provider_event(%Events.UserTranscript{final?: true, text: text} = event, state) do
     state = %{state | last_user_at: state.clock.()}
 
@@ -268,7 +282,13 @@ defmodule VoiceConverse.Session do
             else: :speaking
 
         state = state |> reset_idle_timer() |> transition(next)
-        if match?(%Events.AgentText{final?: true}, event), do: check_daily_cap(state), else: {:noreply, state}
+
+        if match?(%Events.AgentText{final?: true}, event) or match?(%Events.Interruption{}, event) do
+          VoiceConverse.Session.UsageLifecycle.broadcast(state, :turn_end)
+          check_daily_cap(state)
+        else
+          {:noreply, state}
+        end
 
       {:error, state} ->
         stop_unknown(state)
@@ -393,6 +413,7 @@ defmodule VoiceConverse.Session do
          {:ok, state} <-
            persist(state, %{type: "session_ended", reason: to_string(reason), at: now(state), duration_s: duration_s}),
          {:ok, state} <- VoiceConverse.Session.Cleanup.enqueue(state) do
+      VoiceConverse.Session.UsageLifecycle.broadcast(state, :session_end)
       broadcast(state, {:ended, reason})
       broadcast_state(state, :ended)
       TranscriptStore.close(state.store)
@@ -434,37 +455,6 @@ defmodule VoiceConverse.Session do
     broadcast(session, {:state, state})
     broadcast_state(session, state)
     %{session | state: state}
-  end
-
-  defp add_subscriber(state, subscriber) do
-    state = remove_subscriber(state, subscriber)
-    Runtime.cancel_timer(state.transport_timer)
-
-    %{
-      state
-      | subscribers: Map.put(state.subscribers, subscriber, Process.monitor(subscriber)),
-        transport_token: nil,
-        transport_timer: nil
-    }
-  end
-
-  defp remove_subscriber(state, subscriber) do
-    case Map.pop(state.subscribers, subscriber) do
-      {nil, _} ->
-        state
-
-      {monitor, subscribers} ->
-        Process.demonitor(monitor, [:flush])
-        state = %{state | subscribers: subscribers}
-
-        if map_size(subscribers) == 0 do
-          token = make_ref()
-          timer = state.schedule_after.(@transport_grace_ms, {:transport_grace, token})
-          %{state | transport_token: token, transport_timer: timer}
-        else
-          state
-        end
-    end
   end
 
   defp reset_idle_timer(state) do
