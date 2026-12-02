@@ -43,7 +43,8 @@
   ],
   "optional": [
     "build-orders",
-    "conversations"
+    "conversations",
+    "github"
   ],
   "owns": {
     "config": [],
