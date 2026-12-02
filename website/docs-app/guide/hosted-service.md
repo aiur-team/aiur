@@ -3,9 +3,11 @@
 `packaging/docker/Dockerfile.daemon` builds a daemon image for container
 platforms. It holds the production release, `git`, `gh`, Claude Code and Codex,
 runs as the unprivileged `aiur` user, and starts the daemon in the foreground
-on `$PORT` (default `4000`). Its Docker `HEALTHCHECK` probes `/healthz`. CI
-publishes it as `ghcr.io/aiur-team/aiur/daemon`; the `ghcr.io/aiur-team/aiur`
-image stays the development toolchain image.
+on `$PORT` (default `4000`).
+
+Its Docker `HEALTHCHECK` probes `/healthz`. CI publishes it as
+`ghcr.io/aiur-team/aiur/daemon`; the `ghcr.io/aiur-team/aiur` image stays the
+development toolchain image.
 
 ## State volume
 
