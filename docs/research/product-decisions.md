@@ -33,6 +33,17 @@ Full intent: [multi-gateway/intent.md](multi-gateway/intent.md).
 - In the short term, one Claude Executor per machine is acceptable.
 - Tickets: epic #8484, reconciled view #8529, ownership on OGM core #8487.
 
+### Agent review with auto-merge for aiur and OGM
+
+- Repos choose human review or agent review. aiur and OGM core use agent review.
+- In agent review, the worker runs `/ce-code-review` on its final head, implements
+  or declines each finding with a reason, records the result in the PR body,
+  and enables auto-merge itself. After requested changes are implemented, it
+  re-enables auto-merge without waiting for a new approval.
+- A human or Executor request-changes still blocks the merge. CI, workflow,
+  credential and agent-prompt changes still need human review.
+- Ticket: #8555.
+
 ### Lint never reaches the merge queue
 
 - Agents must pass the same lint guards as CI before a PR goes up, and the
