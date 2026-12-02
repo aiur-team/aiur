@@ -72,7 +72,7 @@ jobs:
           mkdir -p "$consumer"
           cp -R packages/elixir/voice_converse/examples/consumer/. "$consumer/"
           export PATH="$toolchain:$PATH"
-          export VOICE_CONVERSE_REF="$GITHUB_SHA"
+          export VOICE_CONVERSE_REF="${{ github.event.pull_request.head.sha || github.sha }}"
           cd "$consumer"
           mix deps.get
           mix run deps-tree.exs
