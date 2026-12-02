@@ -2,7 +2,7 @@ defmodule Aiur.Orchestrator.StartupClaimReconcilerReleaseWakesTest do
   use ExUnit.Case, async: false
 
   alias Aiur.Issue
-  alias Aiur.Orchestrator.{StartupClaimReconciler, State}
+  alias Aiur.Orchestrator.{StartupClaimReconciler, State, TrackerTasks}
 
   test "a runner identified by stable issue ID keeps its claim after the display identifier changes" do
     issue = issue("5331", "in-progress")
@@ -18,6 +18,14 @@ defmodule Aiur.Orchestrator.StartupClaimReconcilerReleaseWakesTest do
 
     assert next.orphaned_claim_since == %{}
     assert MapSet.member?(next.claimed, issue.id)
+  end
+
+  test "an in-flight retry lookup protects an in-progress claim without a runner" do
+    assert_in_flight_claim_protected(:retry_poll)
+  end
+
+  test "in-flight ownership admission protects an in-progress claim without a runner" do
+    assert_in_flight_claim_protected(:dispatch_ownership)
   end
 
   test "a rework claim waiting at fleet capacity is not observed or released across polls" do
@@ -53,6 +61,26 @@ defmodule Aiur.Orchestrator.StartupClaimReconcilerReleaseWakesTest do
       )
 
     assert state.startup_claim_reconciliation_complete?
+  end
+
+  defp assert_in_flight_claim_protected(task_kind) do
+    issue = issue("5332", "in-progress")
+    state = %State{claimed: MapSet.new([issue.id])}
+    state = TrackerTasks.start(state, {task_kind, issue.id}, fn -> receive do: (:finish -> :ok) end, fn current, _ -> current end)
+
+    try do
+      {next, candidates} =
+        reconcile(state, issue,
+          ownership_fun: fn _ -> :none end,
+          update_issue_state_fun: fn _, _, _ -> flunk("attempted to release the in-flight claim") end
+        )
+
+      assert next.orphaned_claim_since == %{}
+      assert next.claimed == MapSet.new([issue.id])
+      assert candidates == [issue]
+    after
+      TrackerTasks.stop(state)
+    end
   end
 
   defp reconcile(state, issue, opts) do
