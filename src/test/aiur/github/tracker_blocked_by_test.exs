@@ -1,6 +1,6 @@
 defmodule Aiur.GitHub.TrackerBlockedByTest do
   use Aiur.TestSupport
-  alias Aiur.GitHub.{ResourceStore, Tracker}
+  alias Aiur.GitHub.{BoundedBlockedBy, ResourceStore, Tracker}
 
   @token_key {Aiur.GitHub.Access.Token, :resolved_token}
 
@@ -37,6 +37,26 @@ defmodule Aiur.GitHub.TrackerBlockedByTest do
     assert Tracker.blocked_by("77") == {:ok, []}
     write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "linear")
     assert Aiur.Tracker.blocked_by("77") == {:error, :unsupported}
+  end
+
+  test "a closed issue is never read: no held edges means no prerequisites, not a fetch" do
+    ResourceStore.put_resource(ResourceStore.key(:issue, "owner", "repo", "88"), %{"number" => 88, "state" => "closed"}, source: :fetch)
+    assert Tracker.blocked_by("88") == {:ok, []}
+    assert Tracker.blocked_by("89") == {:error, :missing_github_token}
+  end
+
+  test "a reopened or stale-closed issue is read again, not served as closed" do
+    key = ResourceStore.key(:issue, "owner", "repo", "90")
+    ResourceStore.put_resource(key, %{"number" => 90, "state" => "closed"}, source: :fetch)
+    assert Tracker.blocked_by("90") == {:ok, []}
+    ResourceStore.put_resource(key, %{"number" => 90, "state" => "open"}, source: :fetch)
+    assert Tracker.blocked_by("90") == {:error, :missing_github_token}
+
+    ResourceStore.put_resource(key, %{"number" => 90, "state" => "closed"}, source: :fetch)
+    [{^key, entry}] = :ets.lookup(ResourceStore.Table, key)
+    stale_at_ms = System.system_time(:millisecond) - BoundedBlockedBy.max_age_ms() - 1
+    :ets.insert(ResourceStore.Table, {key, %{entry | fetched_at_ms: stale_at_ms}})
+    assert Tracker.blocked_by("90") == {:error, :missing_github_token}
   end
 
   defp put_blockers(blockers) do
