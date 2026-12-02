@@ -123,7 +123,7 @@ defmodule AiurEngineStartupTest do
 
     assert out =~ "CODE=1"
     assert out =~ "did not become ready within"
-    assert out =~ "the BEAM is alive but not yet answering"
+    assert out =~ "the tmux session is still present"
     assert out =~ "AIUR_NODE_GRACE_TICKS"
     refute out =~ "did not become ready"
   end

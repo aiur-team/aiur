@@ -8,7 +8,7 @@ probe_control_liveness() {
   expression='aiur_started = Enum.any?(Application.started_applications(), fn {app, _description, _version} -> app == :aiur end); case {Process.whereis(Aiur.Orchestrator), aiur_started} do {pid, true} when is_pid(pid) -> case Aiur.Orchestrator.status(Aiur.Orchestrator, 100) do statuses when is_list(statuses) -> IO.puts("__AIUR_CONTROL_READY__"); _ -> IO.puts("__AIUR_CONTROL_NOT_READY__") end; _ -> IO.puts("__AIUR_CONTROL_NOT_READY__") end'
 
   # A release RPC descendant can keep a command substitution's pipe open.
-  run_release_rpc_with_timeout "$expression" || status=$?
+  run_release_rpc_with_timeout "$expression" "${1:-TERM}" || status=$?
   output="$AIUR_CONTROL_RPC_OUTPUT"
 
   if [ "$status" -eq 0 ] && [[ "$output" == *"__AIUR_CONTROL_READY__"* ]]; then
@@ -97,7 +97,16 @@ wait_for_session_startup() {
     remaining=$((deadline - SECONDS))
     [ "$remaining" -gt 0 ] || break
     if [ "$probe_timeout" -lt "$remaining" ]; then remaining="$probe_timeout"; fi
-    control_state="$(AIUR_CONTROL_RPC_TIMEOUT_SECONDS="$remaining" probe_control_liveness)"
+    control_state="$(
+      # Preserve the readiness probe and its deadline through signals the
+      # restart wrapper defers. Its private watchdog now requires KILL.
+      if [ "${aiur_restart_start_attempted:-0}" -eq 1 ]; then
+        trap '' INT TERM HUP
+        AIUR_CONTROL_RPC_TIMEOUT_SECONDS="$remaining" probe_control_liveness KILL
+      else
+        AIUR_CONTROL_RPC_TIMEOUT_SECONDS="$remaining" probe_control_liveness
+      fi
+    )"
     if [ "$control_state" = "up" ]; then
       return 0
     fi

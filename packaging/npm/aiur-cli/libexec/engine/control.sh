@@ -219,14 +219,14 @@ kill_control_rpc_process() {
 # child defers the signal until that child exits, so signalling the wrapper
 # before the sleep it is waiting on can leave the sleep running.
 cancel_timeout_watchdog() {
-  local pid="$1" p tree=() i
+  local pid="$1" signal="${2:-TERM}" p tree=() i
   [ -n "$pid" ] || return 0
   while IFS= read -r p; do tree+=("$p"); done < <(agent_pid_tree "$pid")
-  for ((i = ${#tree[@]} - 1; i >= 0; i--)); do kill -TERM "${tree[i]}" 2>/dev/null || true; done
+  for ((i = ${#tree[@]} - 1; i >= 0; i--)); do kill -s "$signal" "${tree[i]}" 2>/dev/null || true; done
 }
 
 run_release_rpc_with_timeout() {
-  local expression="$1" timeout output_file timeout_file pid watchdog_pid status grouped=0
+  local expression="$1" watchdog_cancel_signal="${2:-TERM}" timeout output_file timeout_file pid watchdog_pid status grouped=0
   timeout="$(control_rpc_timeout_seconds)"
   output_file="$(mktemp "${TMPDIR:-/tmp}/aiur-control-rpc-output.XXXXXX")"
   timeout_file="$(mktemp "${TMPDIR:-/tmp}/aiur-control-rpc-timeout.XXXXXX")"
@@ -265,7 +265,7 @@ run_release_rpc_with_timeout() {
     # strand descendants that ignored TERM after the root process exits.
     :
   else
-    cancel_timeout_watchdog "$watchdog_pid"
+    cancel_timeout_watchdog "$watchdog_pid" "$watchdog_cancel_signal"
   fi
   wait "$watchdog_pid" 2>/dev/null || true
 
