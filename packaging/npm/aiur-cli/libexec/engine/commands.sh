@@ -412,6 +412,7 @@ Usage: aiur set <key> <json> | --list [--json] | --unset <key>
        aiur set max-agents <n>
 
 Store or remove an allowlisted runtime setting for this Aiur instance.
+Local mutations require AIUR_CLIENT_TOKEN with write scope and the config category.
 Runtime settings persist across restarts and apply live. `max-agents` is a
 session-only concurrent-agent cap and resets when the daemon restarts.
 
@@ -448,7 +449,7 @@ EOF
       local unset_key
       unset_key="$(printf '%s' "$1" | base64 | tr -d '\n')"
       set_caller_opts
-      run_control_rpc "Aiur.AgentControlCLI.unset_setting(Base.decode64!(\"$unset_key\"), $SET_CALLER_OPTS)"
+      aiur_settings_mutation=1 run_control_rpc "Aiur.AgentControlCLI.unset_setting(Base.decode64!(\"$unset_key\"), $SET_CALLER_OPTS)"
       ;;
     "")
       echo "aiur: usage: aiur set <key> <json> | --list [--json] | --unset <key>" >&2
@@ -463,7 +464,7 @@ EOF
       encoded_key="$(printf '%s' "$key" | base64 | tr -d '\n')"
       encoded_value="$(printf '%s' "$1" | base64 | tr -d '\n')"
       set_caller_opts
-      run_control_rpc "Aiur.AgentControlCLI.set_setting(Base.decode64!(\"$encoded_key\"), Base.decode64!(\"$encoded_value\"), $SET_CALLER_OPTS)"
+      aiur_settings_mutation=1 run_control_rpc "Aiur.AgentControlCLI.set_setting(Base.decode64!(\"$encoded_key\"), Base.decode64!(\"$encoded_value\"), $SET_CALLER_OPTS)"
       ;;
   esac
 }

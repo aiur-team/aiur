@@ -6,7 +6,6 @@
   "paths": [
     "src/lib/aiur/capabilities.ex",
     "src/lib/aiur/capabilities/**",
-    "src/lib/aiur/client_tokens.ex",
     "src/lib/aiur/control_call/audit.ex",
     "src/lib/aiur/gateway/identity.ex",
     "src/lib/aiur/gateway/summary.ex",
@@ -21,7 +20,6 @@
   "facades": [
     "Aiur.Capabilities",
     "Aiur.Capabilities.Provider",
-    "Aiur.ClientTokens",
     "Aiur.ControlCall.Audit",
     "Aiur.Gateway.Identity",
     "Aiur.Gateway.Summary",

@@ -16,7 +16,9 @@ When moving one, also move the files it references, or rewrite their paths so th
 
 Supported secret and workspace-root fields resolve `~` and `$VAR` values; other path fields do not generally expand environment references.
 
-Runtime overrides set with `aiur set` are operator-owned and stored per instance without changing this YAML. The daemon cooperatively refuses mutations when raw caller path evidence matches its configured or live agent workspaces; #6075 tracks authenticated operator-token enforcement.
+Runtime overrides set with `aiur set` are operator-owned and stored per instance without changing this YAML. Set and unset require a write client token with the `config` category, created without `--peer`. The daemon also refuses mutations when caller path evidence matches a configured or live agent workspace.
+
+Keep operator credentials and daemon files isolated from workers that can execute arbitrary code.
 
 Live keys: `agent.max_concurrent_builds`, `agent.max_concurrent_agents_by_state`, `agent.priority`, `agent.routing`, `build_queue.max_active_sets`, `instance.ignore.tickets`, `instance.owns`, `instance.pool`, `capacity.sources.<backend>.reserve.percent` (may only raise the reserve).
 

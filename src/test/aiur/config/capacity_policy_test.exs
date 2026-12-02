@@ -138,12 +138,13 @@ defmodule Aiur.Config.CapacityPolicyTest do
 
   test "aiur set may raise a reserve but a lower value is refused naming the runtime layer", %{machine: machine} do
     machine!(machine, @machine_yaml)
+    assert {:ok, token} = Aiur.ClientTokens.create("capacity-settings", "write", categories: ["config"])
 
-    assert {:error, {:invalid_workflow_config, message}} = Overrides.set("capacity.sources.claude.reserve.percent", 20, "local:test")
+    assert {:error, {:invalid_workflow_config, message}} = Overrides.set("capacity.sources.claude.reserve.percent", 20, token)
     assert message =~ "runtime (L5) value 20 loosens the machine (L1) value 30"
 
     assert {:ok, %{key: "capacity.sources.claude.reserve.percent", value: 50}} =
-             Overrides.set("capacity.sources.claude.reserve.percent", 50, "local:test")
+             Overrides.set("capacity.sources.claude.reserve.percent", 50, token)
 
     assert {:ok, settings} = Aiur.Config.settings_uncached()
     assert {:ok, policy} = CapacityPolicy.effective(Settings.get() |> elem(1) |> Map.fetch!(:capacity), settings.capacity)

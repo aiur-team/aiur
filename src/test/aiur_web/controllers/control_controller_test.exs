@@ -20,6 +20,7 @@ defmodule AiurWeb.ControlControllerTest do
   import Plug.Conn
   import Plug.Test
 
+  alias Aiur.Config.Overrides
   alias Aiur.Identity.Machine
   alias AiurWeb.Router
 
@@ -130,6 +131,44 @@ defmodule AiurWeb.ControlControllerTest do
     assert [record] = audit_records(path)
     assert record["outcome"] == "refused"
     assert record["call"] == "Aiur.AgentControlCLI.set_max_agents/1"
+  end
+
+  test "a remote operator bearer can set and unset an override", %{read_token: read_token, write_token: token, audit_path: audit_path} do
+    previous_root = Application.get_env(:aiur, :dashboard_secret_root)
+    previous_instance = System.get_env("AIUR_INSTANCE_KEY")
+    Application.put_env(:aiur, :dashboard_secret_root, Path.dirname(audit_path))
+    System.put_env("AIUR_INSTANCE_KEY", "settings-control-test")
+
+    on_exit(fn ->
+      restore_env(:dashboard_secret_root, previous_root)
+      if previous_instance, do: System.put_env("AIUR_INSTANCE_KEY", previous_instance), else: System.delete_env("AIUR_INSTANCE_KEY")
+    end)
+
+    set = ~s|Aiur.AgentControlCLI.set_setting("agent.max_concurrent_builds", "2", caller_agent_workspace_env: "")|
+    unset = ~s|Aiur.AgentControlCLI.unset_setting("agent.max_concurrent_builds", caller_agent_workspace_env: "")|
+
+    assert {:ok, peer_token} = Aiur.ClientTokens.create("control-peer", "write", peer: "gateway", categories: ["config"])
+    peer_refusal = post_control(peer_token, Map.put(@contract, "expression", set))
+    assert peer_refusal.status == 403
+    assert Jason.decode!(peer_refusal.resp_body)["error"]["code"] == "operator_token_required"
+    assert post_control(read_token, Map.put(@contract, "expression", set)).status == 403
+    response = post_control(token, Map.put(@contract, "expression", set))
+    assert response.status == 200
+    assert Jason.decode!(response.resp_body)["output"] =~ "__AIUR_CONTROL_EXIT__:0"
+    refute response.resp_body =~ token
+    assert {:ok, [%{value: 2, actor: "token:control-write"}]} = Overrides.list()
+    assert {:ok, override_path} = Overrides.path()
+    refute File.read!(override_path) =~ token
+
+    read = post_control(read_token, Map.put(@contract, "expression", "Aiur.AgentControlCLI.list_settings()"))
+    assert read.status == 200
+    assert Jason.decode!(read.resp_body)["output"] =~ "agent.max_concurrent_builds=2"
+
+    response = post_control(token, Map.put(@contract, "expression", unset))
+    assert response.status == 200
+    assert Jason.decode!(response.resp_body)["output"] =~ "__AIUR_CONTROL_EXIT__:0"
+    assert {:ok, []} = Overrides.list()
+    refute File.read!(audit_path) =~ token
   end
 
   test "read-only dashboard still permits reads and refuses and audits write calls", %{read_token: read_token, write_token: write_token, audit_path: path, previous_cap: previous_cap} do

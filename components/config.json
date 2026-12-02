@@ -6,6 +6,7 @@
   "paths": [
     "packages/elixir/backends/lib/aiur/config/workflow_file.ex",
     "src/lib/aiur/agent_config.ex",
+    "src/lib/aiur/client_tokens.ex",
     "src/lib/aiur/config.ex",
     "src/lib/aiur/config/**",
     "src/lib/aiur/env.ex",

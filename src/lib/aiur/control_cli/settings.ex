@@ -5,6 +5,7 @@ defmodule Aiur.ControlCLI.Settings do
 
   alias Aiur.Config
   alias Aiur.Config.Overrides
+  alias Aiur.ControlCall
   alias Aiur.ControlCLI.CallerContext
 
   @spec set(String.t(), String.t()) :: :ok
@@ -15,8 +16,8 @@ defmodule Aiur.ControlCLI.Settings do
   @spec set(String.t(), String.t(), keyword()) :: :ok
   def set(key, json_value, opts) when is_binary(key) and is_binary(json_value) and is_list(opts) do
     guarded("set #{key}", fn ->
-      case CallerContext.check(opts) do
-        :ok -> set_result(key, json_value)
+      case authorize(opts) do
+        {:ok, token} -> set_result(key, json_value, token)
         {:error, reason} -> report_error(key, reason)
       end
     end)
@@ -35,16 +36,16 @@ defmodule Aiur.ControlCLI.Settings do
   @spec unset(String.t(), keyword()) :: :ok
   def unset(key, opts) when is_binary(key) and is_list(opts) do
     guarded("set --unset #{key}", fn ->
-      case CallerContext.check(opts) do
-        :ok -> unset_result(key)
+      case authorize(opts) do
+        {:ok, token} -> unset_result(key, token)
         {:error, reason} -> report_error(key, reason)
       end
     end)
   end
 
-  defp set_result(key, json_value) do
+  defp set_result(key, json_value, token) do
     with {:ok, value} <- decode_value(json_value),
-         {:ok, entry} <- Overrides.set(key, value, actor()) do
+         {:ok, entry} <- Overrides.set(key, value, token) do
       IO.puts("aiur: #{entry.key} set to #{Jason.encode!(entry.value)} (#{entry.applies}; revision #{entry.revision})")
       exit_marker(0)
     else
@@ -63,8 +64,8 @@ defmodule Aiur.ControlCLI.Settings do
     end
   end
 
-  defp unset_result(key) do
-    case Overrides.unset(key, actor()) do
+  defp unset_result(key, token) do
+    case Overrides.unset(key, token) do
       {:ok, :removed} ->
         IO.puts("aiur: #{key} override removed; YAML value will apply live")
         exit_marker(0)
@@ -108,6 +109,11 @@ defmodule Aiur.ControlCLI.Settings do
     exit_marker(1)
   end
 
+  defp report_error(_key, :operator_token_required) do
+    control_error("aiur: runtime setting changes require an operator client token with write scope and the config category, without --peer")
+    exit_marker(1)
+  end
+
   defp report_error(key, {:unknown_setting, version}) do
     control_error("aiur: unknown setting on this build (#{version}): #{key}")
     exit_marker(1)
@@ -133,21 +139,12 @@ defmodule Aiur.ControlCLI.Settings do
     exit_marker(1)
   end
 
-  # MIC-001 supplies the authenticated actor through process-local control-call
-  # context. Runtime settings also work on builds where that ticket has not yet
-  # landed, using the local shell identity promised by this command's contract.
-  defp actor do
-    control_call = Module.concat(Aiur, ControlCall)
+  defp authorize(opts) do
+    token = ControlCall.take_settings_token()
 
-    if Code.ensure_loaded?(control_call) and function_exported?(control_call, :actor, 0) do
-      case control_call.actor() do
-        actor when is_binary(actor) and actor != "" -> actor
-        _missing -> local_actor()
-      end
-    else
-      local_actor()
+    with {:ok, _actor} <- Overrides.authorize(token),
+         :ok <- CallerContext.check(opts) do
+      {:ok, token}
     end
   end
-
-  defp local_actor, do: "local:" <> (System.get_env("USER") || "unknown")
 end
