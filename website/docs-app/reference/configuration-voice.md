@@ -22,7 +22,9 @@ Optional settings for the conversational voice assistant; an absent `voice:` blo
 | `voice.conversation.providers.gemini.live_model` | string or nil | nil | Gemini Live model; nil uses the adapter default. |
 | `voice.conversation.providers.mode` | string | voice | Requested conversation mode: `voice` or `text`. |
 | `voice.conversation.providers.on_missing_credential` | string | text_only | Missing-key policy: `next`, `text_only` or `refuse`. Text fallback must be listed in preference. |
+| `voice.conversation.providers.openai.live_backend_model` | string | gpt-6-luna | Responses model for delegated GPT-Live work. |
 | `voice.conversation.providers.openai.live_model` | string or nil | nil | OpenAI Live model; nil uses the adapter default. |
+| `voice.conversation.providers.openai.live_silence_ms` | integer | 700 | Milliseconds of output silence before finalizing a GPT-Live transcript. |
 | `voice.conversation.providers.openai.realtime_model` | string or nil | nil | OpenAI Realtime model; nil uses the adapter default. |
 | `voice.conversation.providers.preference` | list of strings | [elevenlabs_agents, openai_live, gemini_live, cascade] | Ordered core registry option ids. Unknown ids fail config loading; unavailable adapters are skipped. |
 | `voice.conversation.roles_dir` | string or nil | nil | Directory of Markdown role files overriding shipped roles by id. Relative paths resolve against the config directory. |
@@ -50,7 +52,11 @@ voice:
       preference: [elevenlabs_agents, openai_live, gemini_live, cascade]
       mode: voice
       on_missing_credential: text_only
-      openai: {live_model: null, realtime_model: null}
+      openai:
+        live_model: null
+        realtime_model: null
+        live_backend_model: gpt-6-luna
+        live_silence_ms: 700
       gemini: {live_model: null}
       cascade:
         stt: [browser_stt]
@@ -62,6 +68,14 @@ Model overrides default to `null`, meaning the adapter's default; choose a model
 available to your account. `openai.live_model` belongs to the `openai_live`
 adapter; `openai.realtime_model` belongs to `openai_realtime`. These are separate
 registry options.
+
+GPT-Live uses `gpt-live-1` with `gpt-6-luna` for its Responses backend by default
+and needs Node.js 22.18 or later. Live session storage is off, and setting
+`openai.store: true` fails config loading. Delegated Responses and abuse-monitoring
+retention can still apply.
+
+Realtime defaults to `gpt-realtime-2.1` when the adapter receives no model. It has
+no session storage switch.
 
 `openai_realtime` is intentionally absent from the core default
 preference: add it explicitly to opt in. The prototype below uses its explicit

@@ -203,7 +203,7 @@ defmodule Aiur.ControlCall.Literal do
   defp ticket_id_string?(_value), do: false
 
   defp valid_executor_env_entry?({key, value}) when is_binary(key) and is_binary(value),
-    do: key in ["CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "CLAUDE_PID", "CLAUDE_CODE_CHILD_SESSION", "CODEX_THREAD_ID", "PWD"]
+    do: key in ["CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "CLAUDE_PID", "CLAUDE_CODE_CHILD_SESSION", "CODEX_THREAD_ID", "CODEX_HOME", "PWD"]
 
   defp valid_executor_env_entry?(_entry), do: false
 end

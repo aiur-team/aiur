@@ -5,24 +5,27 @@ defmodule Aiur.Orchestrator.DependencyGate do
   alias Aiur.BuildQueue.Hints
   alias Aiur.{Config, Issue, StartTrigger}
   alias Aiur.GitHub.Tracker
+  alias Aiur.Orchestrator.ConfirmedBlockers
   alias Aiur.Orchestrator.DispatchPolicy.IssueStates
   alias Aiur.StartTrigger.{Evidence, ProgressStore}
 
   @spec verdicts(Issue.t(), MapSet.t()) :: [{map(), StartTrigger.verdict()}]
   def verdicts(issue, terminal_states) do
-    Enum.map(evaluated_edges(issue, terminal_states), fn {blocker, _evidence, verdict} -> {blocker, verdict} end)
+    confirmed = Enum.map(ConfirmedBlockers.holding(issue), &{&1, :pending})
+    confirmed ++ Enum.map(evaluated_edges(issue, terminal_states), fn {blocker, _evidence, verdict} -> {blocker, verdict} end)
   end
 
   @spec hold_details(Issue.t(), MapSet.t()) :: {[map()], [String.t()]}
   def hold_details(issue, terminal_states) do
     trigger = Hints.trigger_for(issue.id)
     held = Enum.reject(evaluated_edges(issue, terminal_states), fn {_blocker, _evidence, verdict} -> match?({:satisfied, _}, verdict) end)
-    {Enum.map(held, &elem(&1, 0)), Enum.map(held, fn {_blocker, evidence, verdict} -> StartTrigger.describe(trigger, evidence, verdict) end)}
+    confirmed = ConfirmedBlockers.holding(issue)
+    details = Enum.map(held, fn {_blocker, evidence, verdict} -> StartTrigger.describe(trigger, evidence, verdict) end)
+    {confirmed ++ Enum.map(held, &elem(&1, 0)), details}
   end
 
   defp evaluated_edges(%Issue{id: id, blocked_by: blockers} = issue, terminal_states) when is_list(blockers) and blockers != [] do
-    # An unconfirmed worker-declared link is satisfied; only planned and confirmed links gate.
-    blockers = Enum.reject(blockers, &DeclaredBlockers.advisory_edge?(issue.identifier || id, &1))
+    blockers = planned_blockers(issue)
     trigger = Hints.trigger_for(id)
     if trigger == :pr_approved, do: ProgressStore.watch(for(%{id: id} = blocker <- blockers, is_binary(id), blocker[:cross_repo?] != true, do: id), trigger)
     now = System.system_time(:millisecond)
@@ -37,10 +40,16 @@ defmodule Aiur.Orchestrator.DependencyGate do
 
   defp evaluated_edges(_issue, _terminal_states), do: []
 
-  @doc "Removes recorded advisory links from raw hydrated blockers, shared with cached dispatch holds."
+  @doc "Returns native edges governed by the plan, excluding local declarations."
   @spec planned_blockers(Issue.t()) :: [map()]
   def planned_blockers(%Issue{blocked_by: blockers} = issue) when is_list(blockers) do
-    Enum.reject(blockers, &DeclaredBlockers.advisory_edge?(issue.identifier || issue.id, &1))
+    ticket = issue.identifier || issue.id
+    confirmed = DeclaredBlockers.confirmed(ticket)
+
+    Enum.reject(blockers, fn blocker ->
+      blocker[:cross_repo?] != true and
+        (Map.has_key?(confirmed, blocker[:identifier] || blocker[:id]) or DeclaredBlockers.advisory_edge?(ticket, blocker))
+    end)
   end
 
   def planned_blockers(_issue), do: []

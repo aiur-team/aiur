@@ -1,3 +1,6 @@
+# Seconds a private conversation can stay held before release expires (default: 3600).
+# held_conversation_ttl_seconds: 3600
+
 # Optional native workflow optimizer. Enable to receive recommendations in Aiur Commands.
 # optimizer:
 #   enabled: false
