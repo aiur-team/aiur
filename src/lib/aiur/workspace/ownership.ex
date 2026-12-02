@@ -267,7 +267,7 @@ defmodule Aiur.Workspace.Ownership do
   defp recover_unprotected_hold(ticket, generation, orchestrator, registry) do
     case recovery_lease(ticket, generation, registry) do
       {:ok, %{generation: ^generation, phase: :reaping, guardian: guardian}} ->
-        call(guardian, {:recover_hold, generation, orchestrator})
+        call(guardian, {:recover_hold, generation, orchestrator_idle?(orchestrator, ticket)})
 
       {:ok, %{generation: ^generation}} ->
         :not_held_for_reaping
@@ -281,6 +281,15 @@ defmodule Aiur.Workspace.Ownership do
       {:error, _reason} = error ->
         error
     end
+  end
+
+  # The orchestrator can be waiting for this guardian. Ask from the recovery caller.
+  defp orchestrator_idle?(nil, _ticket), do: false
+
+  defp orchestrator_idle?(orchestrator, ticket) do
+    GenServer.call(orchestrator, {:workspace_running?, ticket}, 1_000) == false
+  catch
+    :exit, _ -> false
   end
 
   defp recovery_lease(ticket, generation, registry) do
@@ -336,7 +345,7 @@ defmodule Aiur.Workspace.Ownership do
        do: {:error, :workspace_ownership_lost}
 
   defp timeout_result({:release_and_wait, _generation}), do: {:error, :workspace_ownership_lost}
-  defp timeout_result({:recover_hold, _generation, _server}), do: {:error, :workspace_ownership_lost}
+  defp timeout_result({:recover_hold, _generation, _orchestrator_idle?}), do: {:error, :workspace_ownership_lost}
   defp timeout_result({:acquire_host_lock, _generation, _workspace}), do: {:error, :workspace_ownership_lost}
   defp timeout_result(_message), do: {:error, :release_timeout}
 end

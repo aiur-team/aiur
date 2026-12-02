@@ -34,7 +34,7 @@ A `workspace_retained` row means provider exit is unproven, or the recovery audi
 
 Time alone never releases the lease; a timed-out release returns `{:error, :release_timeout}`. Use `aiur stop` for graceful provider containment; restarting alone does not clear persisted ownership. Recover a local hold with verified reboot, stale owner-PID, or same-daemon idle proof using `aiur workspace-recover <ticket-identifier> <generation>`.
 
-A `workspace_ownership_waiting` row reports the held generation and provider-exit proof state. A reboot changes a local hold with recorded boot ID to `boot_changed_release_pending`. After a runner exits, the guardian can also verify that its workspace is idle in the same daemon session. Both releases require an audit record.
+A `workspace_ownership_waiting` row reports the held generation and provider-exit proof state. A reboot changes a local hold with recorded boot ID to `boot_changed_release_pending`. If a runner exits without recording its local provider and exit remains unproven, the hold stays in place. Run `aiur workspace-recover` to check whether that workspace is idle in the same daemon session. Both releases require an audit record.
 
 Same-daemon recovery requires the recorded local boot ID and the matching on-disk lock. The daemon checks for a live runner, a running entry, and local processes or worker ports using the workspace or its reconstruction stage. If it cannot verify the workspace is idle, it keeps the hold.
 

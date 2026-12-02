@@ -192,8 +192,8 @@ defmodule Aiur.Workspace.Ownership.Guardian do
           loop(state)
         end
 
-      {:workspace_guardian_call, from, ref, {:recover_hold, generation, orchestrator}} ->
-        case Reaper.recover_hold(state, generation, orchestrator) do
+      {:workspace_guardian_call, from, ref, {:recover_hold, generation, orchestrator_idle?}} ->
+        case Reaper.recover_hold(state, generation, orchestrator_idle?) do
           {{:ok, proof}, next} ->
             maybe_release_or_reap(request_release(next, {from, ref, {:recover, proof}}))
 

@@ -16,7 +16,7 @@ defmodule Aiur.Workspace.Ownership.Guardian.Reaper do
 
   def maybe_release_or_reap(%{provider: nil, provider_expected?: true} = state) do
     case exit_proof(state) do
-      nil -> recover_or_retain_after_runner_exit(state)
+      nil -> {:wait, Retention.mark(state)}
       proof -> audit_automatic_release(state, proof)
     end
   end
@@ -91,19 +91,6 @@ defmodule Aiur.Workspace.Ownership.Guardian.Reaper do
 
   def maybe_release_or_reap(state), do: {:wait, Receipt.update_phase(state, :reaping)}
 
-  defp recover_or_retain_after_runner_exit(%{owner_dead?: true, provider_scope: :local, orchestrator: orchestrator, host_lock: %{}, owner_ref: ref} = state)
-       when not is_nil(orchestrator) and is_reference(ref) do
-    case LocalExitProof.for_hold(state, orchestrator) do
-      nil -> {:retry, retain(state)}
-      proof -> audit_automatic_release(state, proof)
-    end
-  end
-
-  defp recover_or_retain_after_runner_exit(state), do: {:wait, retain(state)}
-
-  defp retain(%{provider: nil} = state), do: Retention.mark(state)
-  defp retain(state), do: Receipt.update_phase(state, :reaping)
-
   defp audit_automatic_release(state, proof) do
     with :ok <- record_provider_exit_audit(state, "guardian", "workspace_hold_auto_release", proof),
          {:ok, next} <- persist_idle_proof(state, proof) do
@@ -139,7 +126,6 @@ defmodule Aiur.Workspace.Ownership.Guardian.Reaper do
   defp maybe_reap_no_group_snapshot_or_retain(state) do
     case Provider.live_provider_processes(state) do
       %{live: live_process_ids} when live_process_ids != [] -> {:reap, state, :processes, live_process_ids}
-      %{live: [], unverified?: false} -> recover_or_retain_after_runner_exit(state)
       _ -> {:wait, Receipt.update_phase(state, :reaping)}
     end
   end
@@ -218,9 +204,9 @@ defmodule Aiur.Workspace.Ownership.Guardian.Reaper do
     end
   end
 
-  @spec recover_hold(map(), pos_integer(), GenServer.server() | nil) :: tuple()
-  def recover_hold(%{lease: %{generation: generation, phase: :reaping}, provider: nil, provider_expected?: true, owner_dead?: true} = state, generation, orchestrator) do
-    proof = exit_proof(state) || LocalExitProof.for_hold(state, orchestrator)
+  @spec recover_hold(map(), pos_integer(), boolean()) :: tuple()
+  def recover_hold(%{lease: %{generation: generation, phase: :reaping}, provider: nil, provider_expected?: true, owner_dead?: true} = state, generation, orchestrator_idle?) do
+    proof = exit_proof(state) || LocalExitProof.for_hold(state, orchestrator_idle?)
 
     if proof do
       audit_operator_release(state, proof)
@@ -229,7 +215,7 @@ defmodule Aiur.Workspace.Ownership.Guardian.Reaper do
     end
   end
 
-  def recover_hold(state, _generation, _orchestrator), do: {{:error, :cannot_release_without_proof}, state}
+  def recover_hold(state, _generation, _orchestrator_idle?), do: {{:error, :cannot_release_without_proof}, state}
 
   defp audit_operator_release(state, proof) do
     with :ok <- record_provider_exit_audit(state, System.get_env("USER") || "unknown", "workspace_hold_release", proof),

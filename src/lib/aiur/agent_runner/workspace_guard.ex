@@ -84,7 +84,7 @@ defmodule Aiur.AgentRunner.WorkspaceGuard do
   # exact generation to release avoids a routine refused dispatch and alert.
   # An active or provisioning owner remains a real competing session.
   defp claim_after_reaping(identifier, telemetry_fun, holder, retries \\ 1) do
-    case Ownership.claim(identifier, Aiur.Workspace.Ownership.Registry, telemetry_fun: telemetry_fun, holder: holder, orchestrator: Aiur.Orchestrator.server()) do
+    case Ownership.claim(identifier, Aiur.Workspace.Ownership.Registry, telemetry_fun: telemetry_fun, holder: holder) do
       {:error, {:workspace_owned, {:ok, %{phase: :reaping} = lease}}} = owned
       when retries > 0 and is_nil(holder.worker_host) ->
         maybe_release_and_reclaim(identifier, telemetry_fun, holder, lease, owned, retries)

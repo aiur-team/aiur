@@ -6,27 +6,24 @@ defmodule Aiur.Workspace.Ownership.LocalExitProof do
   alias Aiur.ProcessIdentity
   alias Aiur.Workspace.HostLock
 
-  @spec for_hold(map(), GenServer.server() | nil) :: :same_daemon_idle | nil
+  @spec for_hold(map(), boolean()) :: :same_daemon_idle | nil
   def for_hold(
         %{owner_dead?: true, provider_scope: :local, provider_boot_id: boot, host_lock: lock, lease: %{ticket: ticket}} = state,
-        orchestrator
+        true
       )
-      when is_binary(boot) and boot != "" and not is_nil(orchestrator) do
+      when is_binary(boot) and boot != "" do
     with {:ok, ^boot} <- state.host_boot_id_fun.(),
          true <- get_in(lock || %{}, [:holder, :ticket]) == ticket,
          true <- HostLock.owned_by_current_daemon?(lock),
          false <- Protection.protected_anywhere?(ticket),
-         false <- GenServer.call(orchestrator, {:workspace_running?, ticket}, 1_000),
          true <- idle?(lock.workspace) do
       :same_daemon_idle
     else
       _ -> nil
     end
-  catch
-    :exit, _ -> nil
   end
 
-  def for_hold(_state, _orchestrator), do: nil
+  def for_hold(_state, _orchestrator_idle?), do: nil
 
   @spec idle?(Path.t()) :: boolean()
   def idle?(workspace) do

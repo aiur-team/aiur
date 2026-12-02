@@ -62,7 +62,7 @@ defmodule Aiur.Workspace.OwnershipExitTest do
   end
 
   @tag :real_proc
-  test "a crashed runner releases its unrecorded local provider generation after the process exits", ctx do
+  test "an unrecorded local provider hold stays retained without querying the orchestrator", ctx do
     File.mkdir_p!(ctx.workspace)
     parent = self()
     workspace = ctx.workspace
@@ -70,7 +70,7 @@ defmodule Aiur.Workspace.OwnershipExitTest do
 
     owner =
       start_owner(fn ->
-        {:ok, lease} = Ownership.claim(ticket, Ownership.Registry, orchestrator: Aiur.Orchestrator.server())
+        {:ok, lease} = Ownership.claim(ticket, Ownership.Registry, orchestrator: parent)
         {:ok, lock} = HostLock.acquire(workspace, ticket)
         :ok = Ownership.track_host_lock(lease, lock)
         :ok = Ownership.expect_provider(lease, :local)
@@ -89,6 +89,11 @@ defmodule Aiur.Workspace.OwnershipExitTest do
 
     Port.command(port, "\n")
     assert_receive {^port, {:exit_status, 0}}, 2_000
+    refute_receive {:"$gen_call", _from, {:workspace_running?, ^ticket}}, 1_100
+    assert {:ok, %{generation: ^generation, phase: :reaping}} = Ownership.current(ticket)
+    assert {:ok, %{ticket: ^ticket}} = HostLock.holder(workspace)
+
+    assert {:ok, :same_daemon_idle} = Ownership.recover_hold(ticket, generation, Aiur.Orchestrator.server())
     assert_receive {:workspace_ownership_available, ^ticket, ^guardian, ^generation}, 3_000
     assert :none = Ownership.current(ticket)
     assert :none = HostLock.holder(workspace)
