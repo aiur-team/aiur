@@ -1,7 +1,7 @@
 name: release-npm
 
 # Builds a native, self-contained OTP release per OS/arch and uploads each as a
-# packed npm tarball, then publishes all of them to npm in lockstep.
+# packed npm tarball, then publishes the CLI packages to npm in lockstep.
 #
 # Publishing uses npm OIDC trusted publishing, not an npm token. npm matches the
 # trusted publisher on this workflow's filename, so every channel — stable,
@@ -12,7 +12,8 @@ name: release-npm
 # Channels:
 #   stable   push of a v* tag, or workflow_dispatch with channel=stable.
 #            Version comes from src/mix.exs; a tag must agree with it.
-#            Publishes under `latest`.
+#            CLI publishes under `latest`; independent packages require an
+#            explicit publish_consumables dispatch input after the CLI release.
 #   nightly  workflow_dispatch with channel=nightly. nightly-release.yml
 #            dispatches it on a `nightly/aiur/<date>` tag once main is green
 #            after Los Angeles midnight; this file has no schedule of its own.
@@ -34,6 +35,10 @@ on:
           - nightly
           - stable
         default: dry-run
+      publish_consumables:
+        description: "Also publish @aiur/contracts and @aiur/conversation after the stable CLI release"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -49,15 +54,12 @@ jobs:
       version: ${{ steps.resolve.outputs.version }}
       dist_tag: ${{ steps.resolve.outputs.dist_tag }}
       publish: ${{ steps.resolve.outputs.publish }}
-      publish_contracts: ${{ steps.consumables.outputs.contracts }}
-      publish_conversation: ${{ steps.consumables.outputs.conversation }}
       proceed: ${{ steps.gate.outputs.proceed }}
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          # The nightly gate diffs HEAD against the last published nightly's
-          # commit, which needs that commit in the local history.
+          # Nightly gating compares against the last published nightly.
           fetch-depth: 0
 
       - name: Set up Node
@@ -113,12 +115,6 @@ jobs:
         env:
           INPUT_CHANNEL: ${{ inputs.channel }}
         run: bash packaging/scripts/release-npm/resolve-channel.sh
-
-      - name: Check whether consumable versions need publishing
-        id: consumables
-        env:
-          CHANNEL: ${{ steps.resolve.outputs.channel }}
-        run: bash packaging/scripts/release-npm/check-consumables.sh
 
       # A nightly is worth cutting only if the packages changed; see the script.
       - name: Gate nightly on package changes
@@ -370,7 +366,7 @@ jobs:
           bun add -g "$GITHUB_WORKSPACE"/launcher/*.tgz "$GITHUB_WORKSPACE"/artifacts/*.tgz
           "$HOME/.bun/bin/aiur" --version
 
-  # Publish every package in lockstep. Authentication is npm OIDC trusted
+  # Publish CLI packages in lockstep. Authentication is npm OIDC trusted
   # publishing: no NPM_TOKEN anywhere in this job.
   publish:
     name: publish (${{ needs.setup.outputs.channel }})
@@ -394,7 +390,6 @@ jobs:
         with:
           node-version: "24"
 
-      # Trusted publishing needs npm >= 11.5.1; the script asserts it.
       - name: Ensure npm supports trusted publishing
         run: bash packaging/scripts/release-npm/ensure-npm.sh
 
@@ -402,11 +397,6 @@ jobs:
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: artifacts
-
-      - name: Test and pack npm consumables
-        env:
-          GITHUB_WORKSPACE: ${{ github.workspace }}
-        run: bash packaging/scripts/release-npm/pack-consumables.sh
 
       # Never start a partial publish: require every published platform tarball.
       # darwin-x64 temporarily excluded (macos-13 runners unavailable).
@@ -434,22 +424,8 @@ jobs:
           DIST_TAG: ${{ needs.setup.outputs.dist_tag }}
         run: bash packaging/scripts/release-npm/dry-run-publish.sh
 
-      - name: Publish or dry-run npm consumables
-        env:
-          GITHUB_WORKSPACE: ${{ github.workspace }}
-          DIST_TAG: ${{ needs.setup.outputs.dist_tag }}
-          PUBLISH: ${{ needs.setup.outputs.publish }}
-          PUBLISH_CONTRACTS: ${{ needs.setup.outputs.publish_contracts }}
-          PUBLISH_CONVERSATION: ${{ needs.setup.outputs.publish_conversation }}
-          ASSERT_OIDC: 'true'
-        run: bash packaging/scripts/release-npm/publish-consumables.sh
-
-      # No dist-tag step. An OIDC-exchanged credential authorizes `npm publish`
-      # only, so `npm dist-tag add` cannot run here (npm/cli#8547) — and it is
-      # what failed the last three release runs under a token, too. The lockstep
-      # guarantee is preserved by ordering instead: platform packages go first,
-      # and only `aiur-cli` is installed directly by users, so its dist-tag
-      # cannot advance until every platform package it pins is already live.
+      # OIDC authorizes publishing but not dist-tag writes (npm/cli#8547), so
+      # publish platform packages before the directly-installed launcher.
       - name: Publish platform packages
         if: needs.setup.outputs.publish == 'true'
         env:
@@ -474,4 +450,46 @@ jobs:
           VERSION: ${{ needs.setup.outputs.version }}
           DIST_TAG: ${{ needs.setup.outputs.dist_tag }}
         run: bash packaging/scripts/release-npm/verify-registry.sh
+
+  # This opt-in job runs only after the CLI release is already complete. A
+  # consumables publish failure can never prevent the CLI packages going live.
+  publish-consumables:
+    name: publish independent consumables
+    needs: [setup, publish]
+    if: github.event_name == 'workflow_dispatch' && inputs.channel == 'stable' && inputs.publish_consumables == true && needs.setup.outputs.publish == 'true' && needs.publish.result == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Set up Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: "24"
+
+      - name: Ensure npm supports trusted publishing
+        run: bash packaging/scripts/release-npm/ensure-npm.sh
+
+      - name: Test and pack npm consumables
+        env:
+          GITHUB_WORKSPACE: ${{ github.workspace }}
+        run: bash packaging/scripts/release-npm/pack-consumables.sh
+
+      - name: Check which versions need publishing
+        id: consumables
+        env:
+          CHANNEL: stable
+        run: bash packaging/scripts/release-npm/check-consumables.sh
+
+      - name: Publish opted-in npm consumables
+        env:
+          GITHUB_WORKSPACE: ${{ github.workspace }}
+          DIST_TAG: ${{ needs.setup.outputs.dist_tag }}
+          PUBLISH: 'true'
+          PUBLISH_CONTRACTS: ${{ steps.consumables.outputs.contracts }}
+          PUBLISH_CONVERSATION: ${{ steps.consumables.outputs.conversation }}
+        run: bash packaging/scripts/release-npm/publish-consumables.sh
 

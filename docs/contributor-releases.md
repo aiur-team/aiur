@@ -5,10 +5,13 @@
 `src/mix.exs` `version:` is the single source of truth for the **next
 unreleased** `aiur-cli` and platform package versions. The independent
 `@aiur/contracts` and `@aiur/conversation` packages use their own
-`package.json` versions. `.github/workflows/release-npm.yml` publishes both
-consumables on stable releases when those exact versions are not already in the
-registry; repeated releases skip versions that are already published. Nightly
-releases publish the CLI and platform packages only.
+`package.json` versions. Stable releases publish the CLI and platform packages.
+Publishing the independent consumables is a separate, opt-in action after a
+stable CLI release; get Kevin's explicit approval, then dispatch
+`release-npm.yml` with `channel=stable` and `publish_consumables=true`. The
+consumables job skips versions already in the registry, and its failure cannot
+block the completed CLI release. Nightly and dry-run releases never publish
+these independent packages.
 
 | Channel | Trigger | Version | dist-tag |
 | --- | --- | --- | --- |
@@ -19,6 +22,9 @@ releases publish the CLI and platform packages only.
 ```bash
 # Stable cut without pushing a tag.
 gh workflow run release-npm.yml --ref main -f channel=stable
+
+# Only after Kevin explicitly approves publishing the independent packages.
+gh workflow run release-npm.yml --ref main -f channel=stable -f publish_consumables=true
 
 # Prove the pipeline without touching the registry.
 gh workflow run release-npm.yml --ref main -f channel=dry-run
