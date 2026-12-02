@@ -3,8 +3,7 @@ defmodule Aiur.GitHub.Issues.IdList do
 
   alias Aiur.{GitHub, Issue}
   alias Aiur.GitHub.{Access, IssueReader}
-  alias Aiur.GitHub.Issues.Normalize
-  alias Aiur.GitHub.Issues.DispatchAuthorization
+  alias Aiur.GitHub.Issues.{DispatchAuthorization, Normalize}
   import Aiur.GitHub.Issues.DispatchAuthorization, only: [authorize_dispatches: 6]
   import Aiur.GitHub.Issues.Normalize, only: [normalize_issue: 5]
   import Aiur.GitHub.Issues.Request, only: [conditional_get: 3]
