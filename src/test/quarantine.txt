@@ -21,6 +21,9 @@ Aiur.Orchestrator.DispatchChainOutcomeTest	the outcome of an asynchronous chain 
 Aiur.Orchestrator.ListenerModeEventsTest	published mode changes create no target-agent digest item with default bindings	#7845	2026-11-22
 Aiur.Orchestrator.NonblockingQuestionTest	a non-blocking Command records the question without pausing the worker	#6571	2027-01-25
 Aiur.Orchestrator.OperatorMessages.CorrelatedReplayWakeTest	*	#6126	2026-12-31
+Aiur.Orchestrator.OrphanedWorkersTest	a restarted Orchestrator stops the runner its predecessor left holding a lease and redispatches the ticket	#8475	2026-12-16
+Aiur.Orchestrator.OrphanedWorkersTest	a runner that reports to a live Orchestrator without a running entry is stopped and redispatched	#8475	2026-12-16
+Aiur.Orchestrator.OrphanedWorkersTest	a tracked runner survives repeated ticks on the same lease generation	#8475	2026-12-16
 Aiur.Orchestrator.PollAttentionSnapshotTest	standalone reads stay fresh and nested failures do not leak the poll snapshot	#7802	2026-11-22
 Aiur.Orchestrator.QueueSetsDispatchTest	CLI reorders three persisted sets and real reconciliation and dispatch follow the new ranks	#5564	2026-12-31
 Aiur.Orchestrator.Status.StatusRowsTest	snapshot renders an issue's pending operator messages without crashing	#8189	2026-12-11
