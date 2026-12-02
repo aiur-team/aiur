@@ -14,6 +14,7 @@ defmodule Aiur.FsAtomicInstallTest do
   defp temporary_path(target) do
     code = """
     [target] = System.argv()
+    Code.ensure_loaded!(File)
     :erlang.trace_pattern({File, :rename, 2}, true, [])
     parent = self()
     worker = spawn_link(fn -> receive do :write -> :ok = Aiur.Fs.atomic_write(target, "broker bytes"); send(parent, :written) end end)
