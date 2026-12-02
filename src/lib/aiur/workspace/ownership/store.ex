@@ -71,14 +71,21 @@ defmodule Aiur.Workspace.Ownership.Store do
   @spec put(String.t(), receipt(), GenServer.server()) :: :ok | {:error, term()}
   def put(ticket, receipt, server \\ __MODULE__)
       when is_binary(ticket) and is_map(receipt) do
-    GenServer.call(server, {:put, ticket, receipt})
+    GenServer.call(server, {:put, ticket, receipt}, :infinity)
   catch
     :exit, reason -> {:error, {:store_unavailable, reason}}
   end
 
   @spec delete(String.t(), GenServer.server()) :: :ok | {:error, term()}
   def delete(ticket, server \\ __MODULE__) when is_binary(ticket) do
-    GenServer.call(server, {:delete, ticket})
+    GenServer.call(server, {:delete, ticket}, :infinity)
+  catch
+    :exit, reason -> {:error, {:store_unavailable, reason}}
+  end
+
+  @spec delete_generation(String.t(), pos_integer(), GenServer.server()) :: :ok | {:error, term()}
+  def delete_generation(ticket, generation, server) do
+    GenServer.call(server, {:delete_generation, ticket, generation}, :infinity)
   catch
     :exit, reason -> {:error, {:store_unavailable, reason}}
   end
@@ -103,7 +110,7 @@ defmodule Aiur.Workspace.Ownership.Store do
       Keyword.get(
         opts,
         :sync_fun,
-        Application.get_env(:aiur, :workspace_ownership_sync_fun, &Fs.sync_filesystem/0)
+        Application.get_env(:aiur, :workspace_ownership_sync_fun)
       )
 
     with {:ok, dir} <- state_dir(opts),
@@ -149,6 +156,13 @@ defmodule Aiur.Workspace.Ownership.Store do
       persist_reply(Map.delete(state.receipts, ticket), state)
     else
       {:reply, :ok, state}
+    end
+  end
+
+  def handle_call({:delete_generation, ticket, generation}, _from, state) do
+    case Map.get(state.receipts, ticket) do
+      %{generation: ^generation} -> persist_reply(Map.delete(state.receipts, ticket), state)
+      _ -> {:reply, :ok, state}
     end
   end
 
@@ -292,11 +306,14 @@ defmodule Aiur.Workspace.Ownership.Store do
     end
   end
 
+  defp sync_receipt_directory(path, nil), do: Fs.sync_directory(Path.dirname(path))
+  defp sync_receipt_directory(_path, sync_fun), do: sync_fun.()
+
   defp persist(path, receipts, sync_fun) do
     contents = :erlang.term_to_binary({@format, @version, receipts})
 
     with :ok <- Fs.atomic_write(path, contents, fsync: true, mode: 0o600),
-         :ok <- sync_fun.() do
+         :ok <- sync_receipt_directory(path, sync_fun) do
       :ok
     else
       {:error, reason} -> {:error, {:persist_failed, reason}}

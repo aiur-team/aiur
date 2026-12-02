@@ -20,6 +20,7 @@ defmodule Aiur.Workspace.Ownership.Initializer do
     %{
       owner_ref: owner_ref,
       owner_dead?: owner_dead?,
+      orchestrator: Keyword.get(opts, :orchestrator),
       registry: registry,
       store: Keyword.get(opts, :store, Store),
       lease: lease,

@@ -120,6 +120,26 @@ defmodule Aiur.Workspace.HostLock do
   def release(_lock), do: :ok
 
   @doc false
+  @spec release_checked(t() | nil) :: :ok | {:error, term()}
+  def release_checked(nil), do: :ok
+
+  def release_checked(%{path: path, holder: holder}) do
+    case lock_owner_state(path, holder) do
+      :same_holder ->
+        case File.rm(path) do
+          {:error, :enoent} -> :ok
+          result -> result
+        end
+
+      :unreadable ->
+        {:error, :lock_unreadable}
+
+      _absent_or_replaced ->
+        :ok
+    end
+  end
+
+  @doc false
   @spec handoff_to_ownership(t(), Ownership.lease()) :: :ok | {:error, :workspace_ownership_lost}
   def handoff_to_ownership(lock, ownership) do
     case Ownership.track_host_lock(ownership, lock) do
@@ -156,6 +176,15 @@ defmodule Aiur.Workspace.HostLock do
   end
 
   def describe(_holder), do: "an unidentified holder"
+
+  @doc false
+  @spec owned_by_current_daemon?(t()) :: boolean()
+  def owned_by_current_daemon?(%{workspace: workspace, path: path, holder: %{os_pid: pid, node: daemon, owner_started_at: started_at} = expected}) do
+    is_binary(started_at) and pid == os_pid() and daemon == to_string(Node.self()) and
+      started_at == owner_started_at(pid) and path == lock_path(workspace) and holder(workspace) == {:ok, expected}
+  end
+
+  def owned_by_current_daemon?(_lock), do: false
 
   @doc false
   @spec dead_owner_proof(map() | nil, String.t(), map() | nil) :: dead_owner_check()
