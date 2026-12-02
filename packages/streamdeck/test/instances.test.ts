@@ -23,7 +23,7 @@ describe("instance registry", () => {
   });
   it("accepts registry gateway metadata and rejects malformed fields", () => {
     const id = "a".repeat(26);
-    const extra = `    gateway_id: ${id}\n    label: Nook\n    label_prefix: pc\n    tls_pin_sha256: ${"0".repeat(64)}\n    allows:\n      categories: [read, bogus]\n      credentials:\n        - id: x\n  next:\n    url: https://next.test\n    token_env: AIUR_TOKEN_NEXT\n`;
+    const extra = `    gateway_id: ${id}\n    label: Nook\n    label_prefix: pc\n    instance_key: nook-core\n    tls_pin_sha256: ${"0".repeat(64)}\n    allows:\n      categories: [read, bogus]\n      credentials:\n        - id: x\n  next:\n    url: https://next.test\n    token_env: AIUR_TOKEN_NEXT\n`;
     expect(parseInstances(registry() + extra)).toEqual([
       { name: "remote", baseUrl: "https://remote.test", auth: { token_env: "AIUR_TOKEN_REMOTE" }, gatewayId: id, label: "Nook", tlsPin: "0".repeat(64) },
       { name: "next", baseUrl: "https://next.test", auth: { token_env: "AIUR_TOKEN_NEXT" } },

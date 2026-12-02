@@ -150,12 +150,16 @@ defmodule Aiur.GitHub.Client do
   @spec fetch_open_pull_request_for_branch(String.t() | integer(), keyword()) ::
           {:ok, map() | nil} | {:error, term()}
   def fetch_open_pull_request_for_branch(issue_number, opts \\ []) do
-    Access.cycle_fetch({:open_pull_request_for_branch, to_string(issue_number)}, fn ->
-      Access.cycle_fetch({:open_pull_request_listing, repo_full_name(opts)}, fn ->
-        fetch_open_pull_request_listing_stored(opts)
+    freshness = listing_freshness(opts)
+    repo = repo_full_name(opts)
+
+    Access.cycle_fetch({:open_pull_request_for_branch, repo, freshness, to_string(issue_number)}, fn ->
+      Access.cycle_fetch({:open_pull_request_listing, repo, freshness}, fn ->
+        fetch_open_pull_request_listing_stored(opts, freshness)
       end)
       |> case do
         {:ok, pull_requests} -> {:ok, Enum.find(pull_requests, &ticket_pull_request?(&1, issue_number))}
+        {:error, :resource_refused} when freshness != :strict -> poll_branch_fallback(repo, issue_number, opts, freshness)
         {:error, _reason} = error -> error
       end
     end)
@@ -164,13 +168,30 @@ defmodule Aiur.GitHub.Client do
   @spec fetch_open_pull_requests_for_branches([String.t() | integer()], keyword()) ::
           {:ok, %{optional(String.t()) => map() | nil}} | {:error, term()}
   def fetch_open_pull_requests_for_branches(issue_numbers, opts \\ []) when is_list(issue_numbers) do
-    case fetch_open_pull_request_listing_stored(opts) do
+    case fetch_open_pull_request_listing_stored(opts, listing_freshness(opts)) do
       {:ok, pull_requests} ->
         {:ok, Map.new(issue_numbers, &{to_string(&1), Enum.find(pull_requests, fn pr -> ticket_pull_request?(pr, &1) end)})}
 
       {:error, _reason} = error ->
         error
     end
+  end
+
+  # Polling discovers candidates. Callers that make decisions about a PR's
+  # identity or state continue to request a strict read.
+  defp listing_freshness(opts) do
+    if opts[:poll_open_pull_requests], do: {:max_age_ms, 30_000}, else: Access.resource_decision()
+  end
+
+  defp poll_branch_fallback(repo, issue_number, opts, freshness) do
+    key = Access.key_for_repo(:poll_branch_pull_request, repo, issue_number)
+
+    fetch = fn _ ->
+      with {:ok, pr} <- PullRequests.fetch_open_pull_request_for_branch(issue_number, opts), do: {:ok, %{"pull" => pr}}
+    end
+
+    with {:ok, %{"pull" => pr}, _meta} <- Access.resource_need(key, fetch, freshness: freshness, reason: "poll branch fallback"),
+         do: {:ok, pr}
   end
 
   @spec fetch_merged_pull_request_for_branch(String.t(), keyword()) :: {:ok, map() | nil} | {:error, term()}

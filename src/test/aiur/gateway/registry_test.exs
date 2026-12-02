@@ -31,10 +31,11 @@ defmodule Aiur.Gateway.RegistryTest do
   end
 
   test "the registry preserves a peer prefix through a grant write and the launcher accepts it", %{path: path} do
-    File.write!(path, entry("nook", @id, "    label_prefix: agent\n"))
+    File.write!(path, entry("nook", @id, "    label_prefix: agent\n    instance_key: nook-core\n"))
     assert {:ok, %{instances: %{"nook" => %{"label_prefix" => "agent"}}}} = Registry.get()
     assert :ok = Registry.write(&put_categories(&1, "nook", ["read", "agents"]), "cli_local")
     assert File.read!(path) =~ ~s(label_prefix: "agent")
+    assert File.read!(path) =~ ~s(instance_key: "nook-core")
     assert {out, 0} = System.cmd("awk", ["-f", @awk, "-v", "target=nook", "-v", "display=test", path], stderr_to_stdout: true)
     assert out =~ "url\thttps://nook.example"
   end

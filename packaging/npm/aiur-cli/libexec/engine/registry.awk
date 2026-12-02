@@ -35,19 +35,23 @@
       }
       # An inbound-only peer (no url, no token) exists so the receiver can read allows; it is not callable.
       inbound_only = current_url == "" && current_token_file == "" && current_token_env == "" && (seen_allows || current_gateway_id != "")
+      if (target == "@peer" && current_gateway_id == ENVIRON["AIUR_JOIN_PEER_ID"])
+        print current "\t" (inbound_only ? "inbound:" current_instance_key : "outbound")
       if (inbound_only) {
         if (current == target) { print "inbound_only\t1"; found = 1 }
-        current = ""; current_gateway_id = current_label = current_tls_pin = current_label_prefix = ""; in_allows = seen_allows = 0
+        if (target == "@doctor") print current "\tinbound-only"
+        current = ""; current_gateway_id = current_label = current_tls_pin = current_instance_key = current_label_prefix = ""; in_allows = seen_allows = 0
         return
       }
       if (current_url == "") invalid("instance " current " is missing url")
       if ((current_token_file == "") == (current_token_env == "")) invalid("instance " current " must set exactly one of token_file or token_env")
-      if (target == "*") {
+      if (target == "*" || target == "@doctor") {
         print current "\t" current_url
         found = 1
       } else if (current == target) {
         print "url\t" current_url
         if (current_gateway_id != "") print "gateway_id\t" current_gateway_id
+        if (current_instance_key != "") print "instance_key\t" current_instance_key
         if (current_label != "") print "label\t" current_label
         if (current_tls_pin != "") print "tls_pin_sha256\t" current_tls_pin
         if (current_token_file != "") print "token_file\t" current_token_file
@@ -55,7 +59,7 @@
         found = 1
       }
       current = current_url = current_token_file = current_token_env = ""
-      current_gateway_id = current_label = current_tls_pin = current_label_prefix = ""
+      current_gateway_id = current_label = current_tls_pin = current_instance_key = current_label_prefix = ""
       in_allows = seen_allows = 0
     }
     {
@@ -104,7 +108,7 @@
           seen_allows = in_allows = 1
           next
         }
-        if (text !~ /^(url|token_file|token_env|gateway_id|label|label_prefix|tls_pin_sha256):[[:space:]]*/) invalid("unsupported instance field")
+        if (text !~ /^(url|token_file|token_env|gateway_id|label|label_prefix|tls_pin_sha256|instance_key):[[:space:]]*/) invalid("unsupported instance field")
         key = text
         sub(/:.*/, "", key)
         value = text
@@ -125,6 +129,9 @@
           if (current_label_prefix != "") invalid("duplicate label_prefix")
           if (value !~ /^[A-Za-z0-9._-]+$/) invalid("invalid lifecycle prefix")
           current_label_prefix = value
+        } else if (key == "instance_key") {
+          if (current_instance_key != "" || length(value) > 64 || value !~ /^[A-Za-z0-9_-]+$/) invalid("invalid or duplicate instance_key")
+          current_instance_key = value
         } else if (key == "tls_pin_sha256") {
           if (current_tls_pin != "") invalid("duplicate tls_pin_sha256")
           if (length(value) != 64 || value !~ /^[0-9a-f]+$/) invalid("tls_pin_sha256 must be 64 lowercase hex characters")
@@ -146,5 +153,5 @@
       finish_instance()
       if (!seen_version) invalid("missing version")
       if (!seen_instances) invalid("missing instances map")
-      if (!found && target != "*" && target != "@resolve") exit 64
+      if (!found && target != "*" && target != "@resolve" && target != "@peer" && target != "@doctor") exit 64
     }

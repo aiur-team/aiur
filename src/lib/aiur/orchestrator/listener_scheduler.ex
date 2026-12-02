@@ -2,7 +2,7 @@ defmodule Aiur.Listener.Scheduler do
   @moduledoc "Resolves conversation delivery from the effective listener mode."
 
   alias Aiur.{AgentQueue, AgentQueueStore}
-  alias Aiur.Listener.{ModeStore, Spec, SpecStatus}
+  alias Aiur.Listener.{Effective, ModeStore, Spec, SpecStatus}
   alias Aiur.Orchestrator.OperatorMessages.DeliveryPolicy
 
   @type origin :: :agent_chat | :voice_assistant | :http | :tui | :internal
@@ -64,6 +64,8 @@ defmodule Aiur.Listener.Scheduler do
         delivery
 
       delivery ->
+        view = if delivery[:non_interrupting], do: Effective.for_message(view, :non_interrupting), else: view
+
         case listener(view) do
           {:ok, opts} -> Map.merge(Map.delete(delivery, :steer_requested), AgentQueue.operator_message("", "", opts).delivery)
           {:error, _} -> delivery
@@ -98,6 +100,7 @@ defmodule Aiur.Listener.Scheduler do
             dedupe_key: "listener-ping:#{item.id}"
           )
 
+        attrs = if item.delivery[:non_interrupting], do: put_in(attrs.delivery[:non_interrupting], true), else: attrs
         AgentQueueStore.enqueue(state.queue_store, attrs)
       else
         {state.queue_store, item}

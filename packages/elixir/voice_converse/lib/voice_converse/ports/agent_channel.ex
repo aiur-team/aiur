@@ -17,6 +17,9 @@ defmodule VoiceConverse.Ports.AgentChannel do
   `ask: true` when queued asking is available; fork-only channels may answer history questions.
   `subscribe/2` returns `:not_applicable` when the target has no agent channel by design.
   `:unsupported` means live updates are unavailable and enables briefing refresh on tool calls.
+  Hosts can implement `request_briefing/2` for on-demand refresh and confirmed pause.
+  The session invokes the pause callback only after client confirmation. Set `briefing: false`
+  in capabilities for targets that cannot take briefing requests.
   """
 
   @type capabilities :: %{required(:fork) => :native | :history_copy | :replay | :none, optional(atom()) => term()}
@@ -27,7 +30,7 @@ defmodule VoiceConverse.Ports.AgentChannel do
               {:ok, delivery_id :: term()} | {:error, term()}
   @callback fork_query(target :: term(), question :: String.t(), opts :: keyword()) ::
               {:ok, ref :: term()} | {:error, :unsupported | term()}
-  @callback request_briefing(target :: term(), :refresh | :pause) :: :ok | {:error, term()}
+  @callback request_briefing(target :: term(), :refresh | :pause) :: :ok | {:ok, term()} | {:error, term()}
   @callback subscribe(target :: term(), pid()) :: :ok | :not_applicable | :unsupported
   @callback capabilities(target :: term()) :: capabilities()
 

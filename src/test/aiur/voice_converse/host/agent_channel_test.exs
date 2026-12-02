@@ -38,7 +38,7 @@ defmodule Aiur.VoiceConverse.Host.AgentChannelTest do
     if Process.whereis(AgentChannel.Registry) == nil, do: start_supervised!({Registry, keys: :unique, name: AgentChannel.Registry})
     previous = Application.get_env(:aiur, AgentChannel)
     Application.put_env(:aiur, :voice_channel_test, self())
-    Application.put_env(:aiur, AgentChannel, listener: Listener, live: Live, available: fn -> true end, poll_ms: 1)
+    Application.put_env(:aiur, AgentChannel, listener: Listener, live: Live, available: fn -> true end, poll_ms: 1, briefing_status: fn _, _ -> {:ok, %{state: :running}} end)
     target = %Worker{identity: %Aiur.TrackerIdentity{identifier: "4137"}, live_source: :source}
 
     on_exit(fn ->
@@ -128,10 +128,96 @@ defmodule Aiur.VoiceConverse.Host.AgentChannelTest do
 
   test "absent listener is unsupported", %{target: target} do
     Application.put_env(:aiur, AgentChannel, listener: MissingVoiceListener, available: fn -> true end)
-    assert AgentChannel.capabilities(target) == %{fork: :none}
+    assert AgentChannel.capabilities(target) == %{fork: :none, briefing: false}
     assert AgentChannel.instruct(target, "text", "key", []) == {:error, :unsupported}
     assert AgentChannel.ask(target, "text", "key", []) == {:error, :unsupported}
     assert AgentChannel.subscribe(target, self()) == :unsupported
+  end
+
+  test "refresh uses non-interrupting Listener delivery and reports async pull", %{target: target} do
+    assert :ok = AgentChannel.subscribe(target, self())
+    assert_receive {:subscribed, observer, :source}, 1_000
+    assert {:ok, ref} = AgentChannel.request_briefing(target, :refresh)
+    assert_receive {:listener_send, ^observer, identity, "status.refresh: " <> text, opts}, 1_000
+    assert identity == target.identity
+    assert text =~ "updated_reason: refresh"
+
+    assert Keyword.take(opts, [:delivery_policy, :delivery_mode, :defer_parked_wake]) ==
+             [delivery_policy: :listener, delivery_mode: :non_interrupting, defer_parked_wake: true]
+
+    send(observer, {:send_result, {:ok, 46}})
+    assert_receive {:read_receipt, ^observer, 46}, 1_000
+    send(observer, {:receipt_result, {:ok, %{receipt: :held_async, listener_mode: :async}}})
+    assert_receive {:briefing_request_receipt, ^ref, :pull}, 3_000
+  end
+
+  test "confirmed pause waits for a matching briefing reply", %{target: target} do
+    test = self()
+    opts = Application.fetch_env!(:aiur, AgentChannel)
+
+    pause = fn identity ->
+      send(test, {:pause_requested, identity})
+      {:ok, 47}
+    end
+
+    Application.put_env(:aiur, AgentChannel, Keyword.put(opts, :pause, pause))
+
+    assert :ok = AgentChannel.subscribe(target, self())
+    assert_receive {:subscribed, observer, :source}, 1_000
+    assert {:ok, _ref} = AgentChannel.request_briefing(target, :pause)
+    assert_receive {:listener_send, ^observer, _, prompt, _opts}, 1_000
+    assert List.last(String.split(prompt, "\n")) =~ "[Briefing "
+    send(observer, {:send_result, {:ok, 47}})
+    assert_receive {:read_receipt, ^observer, 47}, 1_000
+    now = DateTime.utc_now()
+    send(observer, {:receipt_result, {:ok, %{receipt: :in_context, observed_at: now}}})
+
+    send(observer, {:live_conversation_changed, %{messages: [%{role: "agent", body: "Unrelated", occurred_at: DateTime.add(now, 1, :second)}]}})
+    refute_receive {:pause_requested, _}, 50
+
+    marker = List.last(String.split(prompt, "\n"))
+    reply = %{role: "agent", body: marker <> "\nNext step: run the tests.", occurred_at: DateTime.add(now, 2, :second)}
+    send(observer, {:live_conversation_changed, %{messages: [reply]}})
+    assert_receive {:pause_requested, identity}, 1_000
+    assert identity == target.identity
+    assert_receive {:context_update, text, [announce: true]}, 1_000
+    assert text =~ "Final briefing: Next step: run the tests."
+    send(observer, {:live_conversation_changed, %{messages: [reply]}})
+    refute_receive {:pause_requested, _}, 50
+  end
+
+  test "confirmed pause is requested at expiry without a briefing", %{target: target} do
+    test = self()
+    opts = Application.fetch_env!(:aiur, AgentChannel)
+
+    pause = fn identity ->
+      send(test, {:pause_requested, identity})
+      {:ok, 48}
+    end
+
+    Application.put_env(:aiur, AgentChannel, Keyword.put(opts, :pause, pause))
+
+    assert :ok = AgentChannel.subscribe(target, self())
+    assert_receive {:subscribed, observer, :source}, 1_000
+    assert {:ok, ref} = AgentChannel.request_briefing(target, :pause)
+    assert_receive {:listener_send, ^observer, _, prompt, _opts}, 1_000
+    send(observer, {:send_result, {:ok, 48}})
+    assert_receive {:read_receipt, ^observer, 48}, 1_000
+    now = DateTime.utc_now()
+    send(observer, {:receipt_result, {:ok, %{receipt: :in_context, observed_at: now}}})
+    assert_receive {:receipt, ^ref, :delivered}, 1_000
+    refute_received {:pause_requested, _}
+
+    send(observer, {:expire, ref})
+
+    identity = target.identity
+    assert_receive {:pause_requested, ^identity}, 1_000
+    assert_receive {:context_update, "A pause was requested without a briefing.", [announce: true]}, 1_000
+
+    marker = List.last(String.split(prompt, "\n"))
+    reply = %{role: "agent", body: marker <> "\nLate briefing", occurred_at: DateTime.add(now, 1, :second)}
+    send(observer, {:live_conversation_changed, %{messages: [reply]}})
+    refute_receive {:pause_requested, _}, 50
   end
 
   test "send errors never claim acceptance", %{target: target} do
