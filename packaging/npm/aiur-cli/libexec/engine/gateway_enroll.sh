@@ -8,16 +8,20 @@ gateway_entry_exists() {
 # Adds callable fields to a matching inbound entry or appends a new entry. The result must still pass
 # registry.awk or the old file stays in place. The entry goes at the end, so `instances:` must be the last top-level key.
 gateway_registry_add() {
-  local name="$1" url="$2" token_file="$3" gateway_id="$4" label="$5" pin="$6" file dir tmp value inbound=""
+  local name="$1" url="$2" token_file="$3" gateway_id="$4" label="$5" pin="$6" instance_key="${7:-}" file dir tmp value inbound=""
   for value in "$url" "$token_file" "$label"; do
     case "$value" in *'"'* | *"'"* | *\\* | *$'\n'* | *$'\t'*) gateway_usage_error 'registry values cannot contain quotes, backslashes or tabs' ;; esac
   done
   file="$(remote_registry_path)"
   if [ -n "$gateway_id" ]; then
-    inbound="$(gateway_join_target "$file" "$name" "$gateway_id")" || return $?
+    inbound="$(gateway_join_target "$file" "$name" "$gateway_id" "$instance_key")" || return $?
   fi
   local outbound
-  outbound="$(printf '    url: "%s"\n    token_file: "%s"\n' "$url" "$token_file"; [ -z "$pin" ] || printf '    tls_pin_sha256: "%s"\n' "$pin")"
+  outbound="$(
+    printf '    url: "%s"\n    token_file: "%s"\n' "$url" "$token_file"
+    [ -z "$pin" ] || printf '    tls_pin_sha256: "%s"\n' "$pin"
+    [ -z "$instance_key" ] || printf '    instance_key: "%s"\n' "$instance_key"
+  )"
   dir="$(dirname "$file")"
   mkdir -p "$dir"
   tmp="$(mktemp "$dir/.remote-instances.XXXXXX")"
@@ -26,9 +30,12 @@ gateway_registry_add() {
       { rm -f "$tmp"; echo "aiur: $file does not end with an instances: block; add $name by hand" >&2; return 65; }
     if [ -n "$inbound" ]; then
       awk -v old="  $inbound:" -v new="$name" -v outbound="$outbound" '
+        /^[[:space:]]*($|#)/ { print; next }
         index($0, old) == 1 && substr($0, length(old) + 1) ~ /^[[:space:]]*(#.*)?$/ {
-          print "  " new ":"; print outbound; next
+          in_peer = 1; print "  " new ":"; print outbound; next
         }
+        /^[^ ]|^  [^ ]/ { in_peer = 0 }
+        in_peer && /^    instance_key:/ { next }
         { print }
       ' "$file" >"$tmp" || { rm -f "$tmp"; return 65; }
     else
@@ -47,7 +54,20 @@ gateway_registry_add() {
   fi
   LC_ALL=C awk -f "$engine_dir/engine/registry.awk" -v target="$name" -v display="$file" "$tmp" >/dev/null || { rm -f "$tmp"; return 65; }
   chmod 600 "$tmp"
+  if [ -f "$file" ] && ! gateway_backup_registry "$file"; then
+    rm -f "$tmp"
+    return 65
+  fi
   mv "$tmp" "$file"
+}
+
+gateway_backup_registry() {
+  local file="$1" backup
+  backup="$file.bak.$(date -u +%Y%m%dT%H%M%SZ)" || return 65
+  if ! (umask 077; set -C; cat "$file" >"$backup"); then
+    printf 'aiur: could not back up registry to %s; registry was not replaced\n' "$backup" >&2
+    return 65
+  fi
 }
 
 gateway_check_peer_name() {
@@ -57,12 +77,17 @@ gateway_check_peer_name() {
 
 # A reverse join may fill the callable fields of an inbound-only entry for the pinned peer.
 gateway_join_target() {
-  local file="$1" name="$2" id="$3" match inbound=""
+  local file="$1" name="$2" id="$3" instance_key="${4:-}" match inbound="" previous_key
   [ -s "$file" ] || return 0
   match="$(AIUR_JOIN_PEER_ID="$id" LC_ALL=C awk -f "$engine_dir/engine/registry.awk" -v target="@peer" -v display="$file" "$file")" || return $?
   case "$match" in
     *$'\n'* | *$'\toutbound') gateway_usage_error "the invite's gateway already has a callable or ambiguous registry entry" ;;
-    *$'\tinbound') inbound="${match%%$'\t'*}" ;;
+    *$'\tinbound:'*)
+      inbound="${match%%$'\t'*}"
+      previous_key="${match##*:}"
+      if [ -n "$instance_key" ] && [ -n "$previous_key" ] && [ "$instance_key" != "$previous_key" ]; then
+        gateway_usage_error "instance_key_mismatch: $inbound is pinned to a different daemon"
+      fi ;;
   esac
   if [ "$name" != "$inbound" ] && gateway_entry_exists "$file" "$name"; then
     gateway_usage_error "$name is already in $file"
@@ -88,11 +113,21 @@ gateway_curl() { # curl_args... ; JSON on stdout, HTTP status on the last line
   curl -sS --max-time 15 -w '\n%{http_code}' ${AIUR_REMOTE_CURL_TLS[@]+"${AIUR_REMOTE_CURL_TLS[@]}"} "$@"
 }
 
+# Use the machine settings parser without contacting a local daemon.
+gateway_check_protected() (
+  resolve_release || exit $?
+  build_init_cmd
+  release_cmd[${#release_cmd[@]}-1]="System.halt(Aiur.Gateway.Protection.check_cli($(gateway_rpc_string "$1"), ${2:-true}))"
+  exec "${release_cmd[@]}"
+)
+
 # join <code> --name <n>
 gateway_join() {
-  local code="$1" name="$2" runtime fields key value url gateway_id pin id secret exp now identity own_id own_label hello answer status body
+  local code="$1" name="$2" runtime fields key value url gateway_id pin id secret exp now identity own_id own_label hello answer status body remote_key enrollment
   gateway_check_peer_name "$name"
   [ -n "$code" ] || gateway_usage_error 'gateway join requires an invite code'
+  aiur_resolve_identity
+  gateway_check_protected "$name" || return $?
   runtime="$(remote_js_runtime)"
   [ -n "$runtime" ] || { echo 'aiur: gateway join requires Node.js' >&2; return 69; }
 
@@ -139,14 +174,18 @@ gateway_join() {
   status="${hello##*$'\n'}"
   body="${hello%$'\n'*}"
   [ "$status" = 200 ] || { echo "aiur: $url answered HTTP $status to hello; is gateway_hello enabled there?" >&2; return 65; }
-  answer="$(printf '%s' "$body" | "$runtime" -e 'const h = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log(h.gateway_id + "\t" + h.enrollment)')" || return 65
-  [ "${answer%%$'\t'*}" = "$gateway_id" ] || { echo "aiur: the gateway at $url is not the one that issued this invite; nothing was sent" >&2; return 65; }
-  [ "${answer#*$'\t'}" = open ] || { echo "aiur: $url is not accepting enrolment; ask for a new invite" >&2; return 65; }
+  answer="$(printf '%s' "$body" | "$runtime" -e 'const h = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log(h.gateway_id + "\t" + h.enrollment + "\t" + (h.instance_key ?? ""))')" || return 65
+  IFS=$'\t' read -r answer enrollment remote_key <<<"$answer"
+  [ "$answer" = "$gateway_id" ] || { echo "aiur: the gateway at $url is not the one that issued this invite; nothing was sent" >&2; return 65; }
+  [[ "$remote_key" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo "aiur: gateway_instance_key_unavailable: upgrade the target gateway before joining" >&2; return 65; }
+  gateway_check_protected "$remote_key" || return $?
+  gateway_join_target "$(remote_registry_path)" "$name" "$gateway_id" "$remote_key" >/dev/null || return $?
+  [ "$enrollment" = open ] || { echo "aiur: $url is not accepting enrolment; ask for a new invite" >&2; return 65; }
 
   local request response
   request="$(AIUR_E_ID="$id" AIUR_E_SECRET="$secret" AIUR_E_GW="$own_id" AIUR_E_LABEL="$own_label" "$runtime" -e '
     const e = process.env;
-    process.stdout.write(JSON.stringify({ id: e.AIUR_E_ID, secret: e.AIUR_E_SECRET, gateway_id: e.AIUR_E_GW, label: e.AIUR_E_LABEL }));
+    process.stdout.write(JSON.stringify({ id: e.AIUR_E_ID, secret: e.AIUR_E_SECRET, gateway_id: e.AIUR_E_GW, label: e.AIUR_E_LABEL, instance_key: e.AIUR_INSTANCE_KEY || undefined }));
   ')"
   response="$(printf '%s' "$request" | gateway_curl -X POST -H 'content-type: application/json' --data-binary @- "$url/api/v1/gateway/enroll")" || {
     echo "aiur: no answer to the enrol request. If $url enrolled this machine, run 'aiur gateway remove' for it there and ask for a new invite" >&2
@@ -176,7 +215,7 @@ gateway_join() {
   chmod 700 "$peers_dir" 2>/dev/null || true
   (umask 077 && printf '%s' "$token" >"$token_file")
   chmod 600 "$token_file"
-  gateway_registry_add "$name" "$url" "$token_file" "$gateway_id" "$label" "$pin" || { rm -f "$token_file"; return 65; }
+  gateway_registry_add "$name" "$url" "$token_file" "$gateway_id" "$label" "$pin" "$remote_key" || { rm -f "$token_file"; return 65; }
   echo "Joined $name at $url (gateway ${gateway_id:0:8}); it granted this machine: ${granted:-read}."
   [ -z "$pending" ] || echo "pending on $name: ${pending//,/, } (confirm in its dashboard, signed in)"
 }

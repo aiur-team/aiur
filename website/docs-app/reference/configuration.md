@@ -216,6 +216,7 @@ the machine, independently of repository workflows.
 | `machine:gateway.port` | integer | `4710` | 1–65535; zero cannot provide a stable paired endpoint. |
 | `machine:gateway.endpoints` | string array | `[]` | Absolute HTTP(S) URLs without path, query, fragment or credentials. |
 | `machine:gateway.capabilities` | string array | `[]` | Advertises up to 32 names like `assets:games` or `capability:gpu`. Each name ends in a slug of up to 29 lowercase letters, digits, underscores or hyphens, starting with a letter or digit. See [gateway placement](./cli-gateways#place-work-by-capability). |
+| `machine:gateway.protected_instances` | string array | `[5c1b32aea9]` | Daemon instance keys protected from gateway enrolment and grants, and from incoming remote control writes. A set list replaces the default. Reads remain available. |
 | `machine:pairing.secret_ttl_seconds` | integer | `600` | 60–3600 seconds. |
 | `machine:pairing.max_devices` | integer | `20` | 1–200 devices. |
 | `machine:pairing.pin_rotation_grace_seconds` | integer | `604800` | At least 3600 seconds; applies to T-B transport. |

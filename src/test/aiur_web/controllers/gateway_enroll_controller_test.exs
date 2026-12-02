@@ -6,6 +6,7 @@ defmodule AiurWeb.GatewayEnrollControllerTest do
   alias Aiur.ClientTokens
   alias Aiur.Gateway.{Invites, Registry}
   alias Aiur.Identity.Machine
+  alias Aiur.Machine.Settings, as: MachineSettings
   alias AiurWeb.Endpoint
   @endpoint Endpoint
 
@@ -16,7 +17,7 @@ defmodule AiurWeb.GatewayEnrollControllerTest do
     dir = Path.join(System.tmp_dir!(), "enroll-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
     config = Application.get_env(:aiur, Endpoint)
-    keys = [:gateway_registry_path, :control_audit_file, :client_tokens_path, :gateway_invites_path]
+    keys = [:gateway_registry_path, :control_audit_file, :client_tokens_path, :gateway_invites_path, :machine_settings_path]
     previous = Map.new(keys, &{&1, Application.get_env(:aiur, &1)})
     machine_keys = [{Machine, :boot_result}, {Machine, :boot_context}]
     machine_previous = Map.new(machine_keys, &{&1, :persistent_term.get(&1, :absent)})
@@ -25,6 +26,7 @@ defmodule AiurWeb.GatewayEnrollControllerTest do
     Application.put_env(:aiur, :control_audit_file, Path.join(dir, "audit.ndjson"))
     Application.put_env(:aiur, :client_tokens_path, Path.join(dir, "tokens.json"))
     Application.put_env(:aiur, :gateway_invites_path, Path.join([dir, "invites", "invites.json"]))
+    Application.put_env(:aiur, :machine_settings_path, Path.join(dir, "settings.yaml"))
     {:ok, _} = Machine.ensure(dir: Path.join(dir, "machine"))
 
     Application.put_env(
@@ -73,6 +75,15 @@ defmodule AiurWeb.GatewayEnrollControllerTest do
     assert body["granted"] == ["read"] and body["pending"] == ["message"]
     assert peers()["Nook"].categories == ["read"]
     assert [%{"categories" => ["read", "message"]}] = tokens()
+  end
+
+  test "a configured protected joining instance cannot consume the invite or mint a token" do
+    :ok = MachineSettings.write(%{gateway: %{protected_instances: ["sensitive-daemon"]}})
+    code = invite(["read", "message"])
+    assert %{"error" => "protected_instance"} = json_response(enroll(code, %{"instance_key" => "sensitive-daemon"}), 403)
+    assert peers() == %{} and tokens() == []
+    assert %{"granted" => ["read"]} = json_response(enroll(code, %{"instance_key" => "safe-daemon"}), 200)
+    assert peers()["Nook"].instance_key == "safe-daemon"
   end
 
   test "reuse is 410 invite_used and changes neither the registry nor the token store" do

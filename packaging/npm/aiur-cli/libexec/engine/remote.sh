@@ -108,6 +108,7 @@ load_remote_instance() {
   AIUR_REMOTE_TOKEN_KIND=""
   AIUR_REMOTE_TOKEN_REF=""
   AIUR_REMOTE_GATEWAY_ID=""
+  AIUR_REMOTE_INSTANCE_KEY=""
   AIUR_REMOTE_LABEL=""
   AIUR_REMOTE_TLS_PIN=""
 
@@ -132,6 +133,7 @@ load_remote_instance() {
     case "$key" in
       url) AIUR_REMOTE_URL="$value" ;;
       gateway_id) AIUR_REMOTE_GATEWAY_ID="$value" ;;
+      instance_key) AIUR_REMOTE_INSTANCE_KEY="$value" ;;
       label) AIUR_REMOTE_LABEL="$value" ;;
       tls_pin_sha256) AIUR_REMOTE_TLS_PIN="$value" ;;
       inbound_only)
@@ -324,15 +326,30 @@ remote_build_label() {
   fi
 }
 
+remote_protection_refusal() {
+  local status=0
+  gateway_check_protected "$1" false >/dev/null 2>&1 || status=$?
+  case "$status" in
+    0) ;;
+    77) printf 'protected_instance' ;;
+    *) printf 'gateway_protection_unavailable' ;;
+  esac
+}
+
 run_remote_rpc_with_timeout() {
   local expression="$1" name="$AIUR_REMOTE_INSTANCE" runtime token timeout_seconds timeout_ms curl_timeout
   local request_file response_file http_status curl_status=0 curl_pid output code reason detail required_scope build rpc_status=0 request_id
 
   if [ "$name" = all ]; then run_remote_all_rpc "$expression"; return $?; fi
+  local AIUR_REMOTE_MAX_SCOPE="${AIUR_REMOTE_MAX_SCOPE:-write}" protection=""
 
   validate_remote_instance_name || return $?
   load_remote_instance "$name" || return $?
   validate_remote_url "$name" "$AIUR_REMOTE_URL" || return $?
+  if [ "$AIUR_REMOTE_MAX_SCOPE" = write ] && [ -n "$AIUR_REMOTE_INSTANCE_KEY" ]; then
+    protection="$(remote_protection_refusal "$AIUR_REMOTE_INSTANCE_KEY")"
+    [ -z "$protection" ] || AIUR_REMOTE_MAX_SCOPE=read
+  fi
   load_remote_token "$name" || return $?
   remote_tls_pin_args || return $?
   token="$AIUR_REMOTE_TOKEN"
@@ -414,9 +431,18 @@ run_remote_rpc_with_timeout() {
         rpc_status=77
         ;;
       403)
-        required_scope="$(remote_json_field "$response_file" "error.required_scope" 2>/dev/null || true)"
-        [ -n "$required_scope" ] || required_scope="required"
-        control_rpc_say "aiur: $(control_command_label) requires $required_scope scope on $name"
+        code="$(remote_json_field "$response_file" "error.code" 2>/dev/null || true)"
+        if [ "$code" = scope_denied ] && [ -n "$protection" ]; then code="$protection"; fi
+        case "$code" in
+          protected_instance | gateway_protection_unavailable)
+            control_rpc_say "aiur: $code: $(control_command_label) refused on $name"
+            ;;
+          *)
+            required_scope="$(remote_json_field "$response_file" "error.required_scope" 2>/dev/null || true)"
+            [ -n "$required_scope" ] || required_scope="required"
+            control_rpc_say "aiur: $(control_command_label) requires $required_scope scope on $name"
+            ;;
+        esac
         rpc_status=77
         ;;
       422)

@@ -21,10 +21,17 @@ doctor_gateway_peers() {
   local -a probes=()
   file="$(remote_registry_path)"
   [ -e "$file" ] || return 0
-  command -v curl >/dev/null || { echo 'gateway reachability: not checked (curl missing)' >&2; return 0; }
-  records="$(load_remote_instance '*')" || return 0
+  records="$(LC_ALL=C awk -f "$engine_dir/engine/registry.awk" -v target="@doctor" -v display="$AIUR_REMOTE_REGISTRY_DISPLAY" "$file")" || return 0
   while IFS=$'\t' read -r name url; do
     [ -n "$name" ] || continue
+    if [ "$url" = inbound-only ]; then
+      printf 'gateway %s: inbound-only; reachability not checked\n' "$name"
+      continue
+    fi
+    if ! command -v curl >/dev/null; then
+      printf 'gateway %s: reachability not checked (curl missing)\n' "$name" >&2
+      continue
+    fi
     (
       load_remote_instance "$name" && validate_remote_url "$name" "$url" && remote_tls_pin_args || exit 0
       if ! gateway_curl "$AIUR_REMOTE_URL/api/v1/gateway/hello" >/dev/null; then
