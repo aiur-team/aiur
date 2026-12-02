@@ -34,9 +34,13 @@ defmodule Aiur.GitHub.IssueCreation do
 
     TicketIntake.with_create_lock(proposal, fn ->
       with {:ok, reason} <- TicketIntake.automatic_reason(proposal, Keyword.put(opts, :token, token)) do
-        request(target, token, reviewed_body(body, reason), opts)
+        request(target, token, public_body(body, reason, opts), opts)
       end
     end)
+  end
+
+  defp public_body(body, reason, opts) do
+    if Keyword.get(opts, :publish_review, true), do: reviewed_body(body, reason), else: body
   end
 
   defp reviewed_body(attrs, reason), do: Map.update(attrs, "body", reason, &((&1 || "") <> "\n\n## Creation review\n\n" <> reason))

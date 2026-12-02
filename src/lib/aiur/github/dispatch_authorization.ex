@@ -111,7 +111,7 @@ defmodule Aiur.GitHub.DispatchAuthorization do
 
     {authorized?, source} = Decision.decide(issue, actor, triaged_by, daemon_triage, label_actors, allowed_users, opts)
 
-    reason = if authorized?, do: nil, else: :label_applier_not_allowed
+    reason = denial_reason(authorized?, source)
     log_decision(if(authorized?, do: :allow, else: :deny), issue, source, actor, event_id, reason)
     clear_deferrals(issue)
 
@@ -158,6 +158,10 @@ defmodule Aiur.GitHub.DispatchAuthorization do
         dispatch_authorization_label_event_id: nil
     }
   end
+
+  defp denial_reason(true, _source), do: nil
+  defp denial_reason(false, "private_conversation_not_released"), do: :private_conversation_not_released
+  defp denial_reason(false, _source), do: :label_applier_not_allowed
 
   # A denial that comes from OUR OWN read limits reads identically to a denial
   # that comes from provenance unless it is labelled: both just stop dispatching.
