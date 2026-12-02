@@ -351,13 +351,15 @@ The ticket backlog, Ad Hoc overlay and Build Order catalog reach the page the mo
 | Verified label webhook, dashboard refresh | Wakes reconciliation at once. |
 | `aiur --todo`, `aiur set max-agents`, global resume | Admission-changing actions request a fresh sweep, so a ticket is refreshed — and dispatched — before the backed-off timer can hold it up. `aiur --todo` also records the queued identifiers as known demand: the woken poll and one follow-up stay at the base interval even if GitHub has not yet indexed the label, and the command warns on stderr when the daemon did not accept the refresh. |
 
-When a candidate listing omits a ticket requested through `aiur --todo`,
-the dispatcher reads the issue by number using the shared conditional issue
-reader (`dispatch_queued_issue`). An active ticket joins the ordinary priority
-order and still goes through authorization and revalidation.
+The asynchronous dispatch poll supplements a successful GitHub REST candidate
+listing with one GraphQL todo listing (`dispatch_todo_candidates`). It reads
+up to three pages of 50 open issues carrying the configured todo label.
+Recovered candidates go through the same authorization and priority order.
 
-The direct read leaves the open-issue listing cache intact. A transient issue
-read failure holds that ticket and is retried on later polls.
+The REST snapshot remains usable when GraphQL is unavailable. A partial
+GraphQL listing can recover candidates it returned, but cannot prove absence.
+Aiur emits one alert per repository when the listings disagree and clears
+it when a complete poll agrees again.
 
 Aiur's poll is state-based, so a longer interval delays a wake without losing one; the exception is a comment posted and answered between two polls.
 

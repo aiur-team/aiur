@@ -2,9 +2,9 @@ defmodule Aiur.Orchestrator.Dispatcher.QueuedTicketsTest do
   use Aiur.DispatcherTestSupport
 
   alias Aiur.GitHub.DispatchAuthorization.TestFixtures
-  alias Aiur.GitHub.Issues
   alias Aiur.Issue
   alias Aiur.Orchestrator.{Calls, SnapshotStore}
+  alias Aiur.Orchestrator.Dispatcher.QueuedTickets
 
   defmodule ClaimTracker do
     def update_issue_state(_id, "in-progress", _opts), do: :ok
@@ -13,33 +13,46 @@ defmodule Aiur.Orchestrator.Dispatcher.QueuedTicketsTest do
   setup do
     restore_workflow_file_after_test()
 
-    write_workflow_file!(Workflow.workflow_file_path(),
-      tracker_kind: "github",
-      tracker_repo: "owner/repo",
-      tracker_label_prefix: "sym",
-      tracker_active_states: ["todo", "in-progress"]
+    write_workflow_file_atomic!(
+      Workflow.workflow_file_path(),
+      """
+      tracker:
+        kind: github
+        active_states: [todo, in-progress]
+        github:
+          repo: owner/repo
+          label_prefix: sym
+          allowed_users: [trusted-reviewer]
+      """
     )
 
+    :ok = Aiur.WorkflowStore.force_reload()
     :ok
   end
 
-  test "a queued ticket missing from the listing stays visible and takes the next slot in priority order" do
-    urgent = ticket("101", 1)
+  test "an unqueued GraphQL todo omitted by REST takes the next slot in priority order" do
     routine = ticket("100", 2)
     running = %{"99" => Aiur.OrchestratorStatusSupport.running_entry("99", "99", :working)}
-    state = queue(%State{max_concurrent_agents: 1, effective_concurrent_agents: 1, running: running}, "101")
-    fetch = fn "101" -> {:ok, urgent} end
+    state = %State{max_concurrent_agents: 1, effective_concurrent_agents: 1, running: running}
+    :ok = Exchange.subscribe("system.github.todo_listing_disagreement")
+    fetch = graph_request([100, 101])
 
-    assert {:ok, first, occupied} = poll(state, [routine], fetch)
-    assert Enum.map(first, & &1.id) == ["100", "101"]
+    assert {:ok, candidates, occupied} = poll(state, [routine], fetch)
+    assert Enum.map(candidates, & &1.id) |> Enum.sort() == ["100", "101"]
+    assert %Issue{priority: 1, dispatch_authorized?: true} = Enum.find(candidates, &(&1.id == "101"))
+    assert occupied.todo_listing_disagreement == {"owner", "repo"}
+    assert_received {:event, %{"topic" => "system.github.todo_listing_disagreement"}}
+
+    occupied = queue(occupied, "101")
+    assert {:ok, first, occupied} = poll(occupied, [routine], fetch)
     occupied = %{occupied | last_polled_issues: Map.new(first, &{&1.id, &1})}
 
-    assert %{queued_ticket_checks: [%{identifier: "101", observation: :missing_from_listing}]} =
+    assert %{queued_ticket_checks: [%{identifier: "101", repository: "owner/repo", observation: :missing_from_listing}]} =
              occupied |> StatusReport.snapshot_input() |> StatusReport.snapshot_payload()
 
-    # The listing still omits #101 on a later poll, beyond the old cadence hint's window.
     assert Slots.available_slots(occupied) == 0
     assert {:ok, candidates, available} = poll(%{occupied | running: %{}, poll_cycles_completed: 3}, [routine], fetch)
+    refute_received {:event, %{"topic" => "system.github.todo_listing_disagreement"}}
     parent = self()
 
     next =
@@ -55,17 +68,41 @@ defmodule Aiur.Orchestrator.Dispatcher.QueuedTicketsTest do
     refute_received {:started, "100"}
   end
 
-  test "a lookup hold stays visible and doesn't discard the ordinary listing" do
+  test "a GraphQL outage stays visible alongside the REST candidates" do
     routine = ticket("100", 2)
     state = queue(%State{}, "101")
 
-    assert {:ok, [^routine], held} = poll(state, [routine], fn "101" -> {:error, :timeout} end)
+    assert {:ok, [^routine], held} = poll(state, [routine], fn %{caller: "dispatch_todo_candidates"} -> {:error, :timeout} end)
 
-    assert %{queued_ticket_checks: [%{identifier: "101", observation: :issue_lookup_unavailable, reason: "issue lookup unavailable"}]} =
+    assert %{queued_ticket_checks: [%{identifier: "101", observation: :todo_listing_unavailable, reason: "todo listing unavailable"}]} =
              held |> StatusReport.snapshot_input() |> StatusReport.snapshot_payload()
 
-    urgent = ticket("101", 1)
-    assert {:ok, [^routine, ^urgent], _} = poll(held, [routine], fn "101" -> {:ok, urgent} end)
+    assert {:ok, [^routine, %Issue{id: "101"}], _} = poll(held, [routine], graph_request([100, 101]))
+  end
+
+  test "a capped GraphQL listing leaves absent explicit checks visible as partial" do
+    routine = ticket("100", 2)
+    state = queue(%State{}, "101")
+
+    fetch = fn %{caller: "dispatch_todo_candidates", body: %{"variables" => %{"cursor" => cursor}}} ->
+      send(self(), {:listing_page, cursor})
+
+      next =
+        case cursor do
+          nil -> "second"
+          "second" -> "third"
+          "third" -> "fourth"
+          _ -> flunk("read past the GraphQL todo page cap")
+        end
+
+      graph_page([100], %{"hasNextPage" => true, "endCursor" => next})
+    end
+
+    assert {:ok, [^routine], held} = poll(state, [routine], fetch)
+    assert_received {:listing_page, nil}
+    assert_received {:listing_page, "second"}
+    assert_received {:listing_page, "third"}
+    assert [%{identifier: "101", observation: :todo_listing_partial}] = QueuedTickets.status_rows(held, [])
   end
 
   test "a failed candidate listing still shows the new queue request beside the retained fleet" do
@@ -80,21 +117,46 @@ defmodule Aiur.Orchestrator.Dispatcher.QueuedTicketsTest do
              SnapshotStore.read(orchestrator, 1_000)
   end
 
-  test "a pull request returned by the issue endpoint cannot supplement the candidate listing" do
+  test "an explicit queue check is keyed by repository and issue number" do
     state = queue(%State{}, "101")
+    assert %{{"owner", "repo", "101"} => {_generation, :awaiting_poll}} = state.explicit_queue_checks
+    refute Map.has_key?(state.explicit_queue_checks, "101")
+  end
 
-    request = fn
-      %{caller: "dispatch_queued_issue", url: url} ->
-        assert String.ends_with?(url, "/issues/101")
-        {:ok, %{status: 200, headers: [], body: %{"number" => 101, "title" => "Pull request", "pull_request" => %{}, "labels" => [%{"name" => "sym:todo"}]}}}
+  defp graph_request(numbers) do
+    fn
+      %{caller: "dispatch_todo_candidates", body: %{"variables" => %{"labels" => ["sym:todo"]}}} ->
+        graph_page(numbers, %{"hasNextPage" => false, "endCursor" => nil})
 
-      %{github_intent: :label_applier} ->
-        event = TestFixtures.labeled_event(1, "sym:todo", "outsider", DateTime.to_iso8601(DateTime.utc_now()))
-        {:ok, %{status: 200, headers: [], body: [event]}}
+      %{github_intent: :label_applier, url: url} ->
+        assert String.contains?(url, "/issues/101/timeline")
+        event = TestFixtures.labeled_event(1, "sym:todo", "trusted-reviewer", DateTime.to_iso8601(DateTime.utc_now()))
+        {:ok, %{status: 200, body: [event]}}
     end
+  end
 
-    assert {:ok, [], held} = poll(state, [], &Issues.fetch_queued_candidate(&1, request_fun: request, token: "test-token"))
-    assert %{queued_ticket_checks: [%{identifier: "101", observation: :issue_not_found}]} = StatusReport.snapshot_payload(held)
+  defp graph_page(numbers, page_info) do
+    connection = %{"nodes" => Enum.map(numbers, &graph_issue/1), "pageInfo" => page_info}
+    {:ok, %{status: 200, body: %{"data" => %{"repository" => %{"nameWithOwner" => "owner/repo", "issues" => connection}}}}}
+  end
+
+  defp graph_issue(number) do
+    now = DateTime.to_iso8601(DateTime.utc_now())
+    priority = if number == 101, do: "priority:1", else: "priority:2"
+
+    %{
+      "__typename" => "Issue",
+      "id" => "I_node_#{number}",
+      "databaseId" => number,
+      "number" => number,
+      "state" => "OPEN",
+      "title" => "Ticket #{number}",
+      "body" => "",
+      "url" => "https://github.com/owner/repo/issues/#{number}",
+      "createdAt" => now,
+      "updatedAt" => now,
+      "labels" => %{"nodes" => [%{"name" => "sym:todo"}, %{"name" => priority}], "pageInfo" => %{"hasNextPage" => false}}
+    }
   end
 
   defp queue(state, number) do
@@ -103,7 +165,8 @@ defmodule Aiur.Orchestrator.Dispatcher.QueuedTicketsTest do
   end
 
   defp poll(state, listed, fetch) do
-    Dispatcher.fetch_candidate_issues(state, fetch_fun: &{:ok, listed, &1}, fetch_queued_fun: fetch)
+    result = QueuedTickets.fetch_poll(state.explicit_queue_checks, fn -> {:ok, listed, %{}} end, request_fun: fetch, token: "test-token")
+    QueuedTickets.apply_poll(state, result)
   end
 
   defp ticket(number, priority) do

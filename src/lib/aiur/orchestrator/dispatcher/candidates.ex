@@ -15,7 +15,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   alias Aiur.Config
   alias Aiur.Issue
   alias Aiur.Orchestrator.{AdoptedBoot, AuthorizationDecline}
-  alias Aiur.Orchestrator.Dispatcher.{DependencyObservation, Launch, QueuedTickets, Selection, SharedLeaseDispatch}
+  alias Aiur.Orchestrator.Dispatcher.{DependencyObservation, Launch, Selection, SharedLeaseDispatch}
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.HoldDecline
   alias Aiur.Orchestrator.OptimisticSlots
@@ -55,7 +55,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
     fetch_fun = Keyword.get(opts, :fetch_fun, &default_candidate_fetch/1)
     cache = candidate_list_cache(state)
 
-    QueuedTickets.apply_poll(state, QueuedTickets.observe(state.explicit_queue_checks, fetch_fun.(cache), opts))
+    apply_candidate_result(state, fetch_fun.(cache))
   end
 
   @doc false

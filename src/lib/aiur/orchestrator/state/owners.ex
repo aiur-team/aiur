@@ -41,6 +41,7 @@ defmodule Aiur.Orchestrator.State.Owners do
     status_observed_at: :core,
     queued_demand_hints: :core,
     explicit_queue_checks: :dispatch,
+    todo_listing_disagreement: :dispatch,
     waiting_for_human_episodes: :core,
     tracker_preflight_alert_signature: :core,
     tracker_preflight_alert_resolution_emitted: :core,

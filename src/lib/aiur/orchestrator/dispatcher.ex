@@ -258,7 +258,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
     cache = Candidates.candidate_list_cache(state)
     checks = state.explicit_queue_checks
 
-    TrackerTasks.start(state, :dispatch_poll, fn -> QueuedTickets.observe(checks, fetch_fun.(cache)) end, fn current, result ->
+    TrackerTasks.start(state, :dispatch_poll, fn -> QueuedTickets.fetch_poll(checks, fn -> fetch_fun.(cache) end) end, fn current, result ->
       current
       |> dispatch_candidate_poll(fetch_candidate_issues_fun: &QueuedTickets.apply_poll(&1, result))
       |> PollTiming.complete(QueuedTickets.listing_result(result))
