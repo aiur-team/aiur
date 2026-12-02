@@ -169,3 +169,4 @@ classification is by module role, not a line-by-line audit; the follow-up ticket
 | 153 | `Aiur.Gateway.PlacementCache` | machine | Shares gateway settings and placement verdicts across the daemon's projects. | #8311 |
 | 154 | `Aiur.LocalMergeQueue` | per-project | Runs one repository’s local merge lanes and publish worker on eligible gateways. | #8313 |
 | 155 | `Aiur.DecisionStore.ReadModel` | machine | Owns the daemon-wide ETS projection, with snapshot rows keyed by DecisionStore. | #8441 |
+| 156 | `Aiur.Gateway.SnapshotCache` | machine | Refreshes peer snapshots and publishes them for every repository on the gateway. | #8529 |
