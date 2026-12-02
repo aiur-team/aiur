@@ -12,12 +12,13 @@ defmodule Aiur.Gateway.EnrolCliTest do
   setup %{dir: dir} do
     keys = [{Machine, :boot_result}, {Machine, :boot_context}]
     previous = Map.new(keys, &{&1, :persistent_term.get(&1, :absent)})
-    env = [:gateway_registry_path, :control_audit_file, :client_tokens_path, :gateway_invites_path]
+    env = [:gateway_registry_path, :control_audit_file, :client_tokens_path, :gateway_invites_path, :machine_settings_path]
     previous_env = Map.new(env, &{&1, Application.get_env(:aiur, &1)})
     Application.put_env(:aiur, :gateway_registry_path, Path.join(dir, "remote-instances.yaml"))
     Application.put_env(:aiur, :control_audit_file, Path.join(dir, "control-audit.ndjson"))
     Application.put_env(:aiur, :client_tokens_path, Path.join(dir, "tokens.json"))
     Application.put_env(:aiur, :gateway_invites_path, Path.join(dir, "invites.json"))
+    Application.put_env(:aiur, :machine_settings_path, Path.join(dir, "settings.yaml"))
     {:ok, _} = Machine.ensure(dir: Path.join(dir, "machine"))
 
     on_exit(fn ->
@@ -65,6 +66,26 @@ defmodule Aiur.Gateway.EnrolCliTest do
     assert exit_code(run(:invite, url: "https://b.example.ts.net", ttl: 0)) == 64
     assert exit_code(run(:invite, url: "not a url")) == 64
     assert Invites.list() == before
+  end
+
+  test "the protected local daemon cannot issue an invite or request a grant" do
+    previous = System.get_env("AIUR_INSTANCE_KEY")
+    on_exit(fn -> if previous, do: System.put_env("AIUR_INSTANCE_KEY", previous), else: System.delete_env("AIUR_INSTANCE_KEY") end)
+    System.put_env("AIUR_INSTANCE_KEY", "5c1b32aea9")
+    assert exit_code(run(:invite, url: "https://b.example.ts.net")) == 77
+    assert Invites.list() == {:ok, []}
+    enrol_peer()
+    out = run(:grant, peer: "nook", categories: ["message"])
+    assert exit_code(out) == 77
+    assert out =~ "protected_instance"
+  end
+
+  test "grant refuses a protected peer reached through a registry alias" do
+    enrol_peer()
+    assert :ok = Registry.write(&put_in(&1, ["nook", "instance_key"], "5c1b32aea9"), "test")
+    out = run(:grant, peer: "nook", categories: ["message"])
+    assert exit_code(out) == 77
+    assert out =~ "protected_instance"
   end
 
   test "remove deletes the entry and every token bound to the peer, and nobody else's" do
