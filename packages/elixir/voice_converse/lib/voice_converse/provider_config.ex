@@ -5,7 +5,7 @@ defmodule VoiceConverse.ProviderConfig do
   @defaults %{
     preference: @default_preference,
     mode: :voice,
-    openai: %{live_model: nil, realtime_model: nil},
+    openai: %{live_model: nil, realtime_model: nil, live_backend_model: "gpt-6-luna", live_silence_ms: 700},
     gemini: %{live_model: nil},
     cascade: %{stt: [:browser_stt], llm: nil, tts: [:browser_tts]},
     on_missing_credential: :text_only,
@@ -47,7 +47,7 @@ defmodule VoiceConverse.ProviderConfig do
          :ok <- check_cascade(cascade),
          {:ok, features} <- fetch(providers, :features),
          :ok <- check_features(features),
-         :ok <- check_models(providers, :openai, [:live_model, :realtime_model]),
+         :ok <- check_openai(Map.get(providers, :openai)),
          :ok <- check_models(providers, :gemini, [:live_model]) do
       :ok
     end
@@ -106,6 +106,14 @@ defmodule VoiceConverse.ProviderConfig do
   end
 
   defp check_llm(_llm), do: invalid(:llm)
+
+  defp check_openai(%{live_silence_ms: silence, live_backend_model: backend} = options)
+       when is_integer(silence) and silence in 1..2_147_483_647 and is_binary(backend) do
+    models = Map.drop(options, [:live_silence_ms])
+    check_models(%{openai: models}, :openai, [:live_model, :realtime_model, :live_backend_model])
+  end
+
+  defp check_openai(_), do: invalid(:openai)
 
   defp check_models(providers, key, fields) do
     case Map.get(providers, key) do

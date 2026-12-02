@@ -27,6 +27,21 @@ defmodule Aiur.GitHub.IssueCreationTest do
     refute_received {:created, _second}
   end
 
+  test "a private conversation sends only the neutral body to GitHub" do
+    attrs = %{title: "Private agent conversation", body: "<!-- opaque marker -->", labels: ["agent:conversation"]}
+    parent = self()
+
+    request_fun = fn request ->
+      send(parent, {:created, request.body})
+      {:ok, %{status: 201, body: %{"number" => 42, "html_url" => "https://github.com/owner/repo/issues/42"}}}
+    end
+
+    assert {:ok, %{"number" => 42}} =
+             Aiur.Tracker.create_issue(attrs, token: "fixture-token", request_fun: request_fun, reason: "Private held agent conversation", publish_review: false)
+
+    assert_received {:created, %{"title" => "Private agent conversation", "body" => "<!-- opaque marker -->", "labels" => ["agent:conversation"]}}
+  end
+
   test "cached intake uses zero REST reads and one POST per eligible creation" do
     attrs = %{title: "Archive upload retries", body: "Storage evidence", labels: ["needs-triage"]}
     now = DateTime.utc_now()

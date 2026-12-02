@@ -16,6 +16,7 @@ defmodule AiurWeb.Routes.Api do
         post("/api/v1/:issue_identifier/cancel", AiurWeb.TicketCancelApiController, :cancel)
         match(:*, "/api/v1/:issue_identifier/cancel", AiurWeb.TicketCancelApiController, :method_not_allowed)
         post("/api/v1/:issue_identifier/listen-mode", AiurWeb.ListenModeController, :update)
+        post("/api/v1/agent-conversations/:conversation_id/messages", AiurWeb.HeldAgentConversationsApiController, :message)
         post("/api/v1/:issue_identifier/messages", AiurWeb.ObservabilityApiController, :send_message)
         match(:*, "/api/v1/:issue_identifier/messages", AiurWeb.ObservabilityApiController, :method_not_allowed)
         post("/api/v1/:issue_identifier/pause", AiurWeb.ObservabilityApiController, :pause)
@@ -41,6 +42,8 @@ defmodule AiurWeb.Routes.Api do
         post("/api/v1/:issue_identifier/claude-hook", AiurWeb.ObservabilityApiController, :claude_hook)
         match(:*, "/api/v1/:issue_identifier/claude-hook", AiurWeb.ObservabilityApiController, :method_not_allowed)
         post("/api/v1/operator/notify", AiurWeb.OperatorNotifyApiController, :create)
+        post("/api/v1/agent-conversations/held", AiurWeb.HeldAgentConversationsApiController, :create)
+        post("/api/v1/agent-conversations/:conversation_id/release", AiurWeb.HeldAgentConversationsApiController, :release)
         post("/api/v1/agent-conversations", AiurWeb.AgentConversationsApiController, :create)
         match(:*, "/api/v1/agent-conversations", AiurWeb.AgentConversationsApiController, :method_not_allowed)
         match(:*, "/api/v1/operator/notify", AiurWeb.OperatorNotifyApiController, :method_not_allowed)
@@ -53,6 +56,7 @@ defmodule AiurWeb.Routes.Api do
       scope "/" do
         pipe_through(:client_token_read)
 
+        get("/api/v1/agent-conversations/:conversation_id", AiurWeb.HeldAgentConversationsApiController, :show)
         get("/api/v1/models", AiurWeb.ModelsApiController, :index)
         match(:*, "/api/v1/models", AiurWeb.ModelsApiController, :method_not_allowed)
         get("/api/v1/events", AiurWeb.EventsController, :index)

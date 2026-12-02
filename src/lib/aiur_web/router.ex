@@ -84,6 +84,15 @@ defmodule AiurWeb.Router do
     plug(AiurWeb.CommandsScopeAuth)
   end
 
+  pipeline :ticket_detail_auth do
+    plug(:fetch_session)
+    plug(AiurWeb.TicketDetailAuth)
+  end
+
+  pipeline :ticket_detail_media_auth do
+    plug(AiurWeb.TicketDetailMediaAuth)
+  end
+
   # Operator↔Executor thread API: a host grant, a client token or the dashboard session.
   pipeline :executor_thread_read do
     plug(:fetch_session)
@@ -191,6 +200,24 @@ defmodule AiurWeb.Router do
   CommandsApi.reads()
   CommandsApi.mutations()
   CommandsApi.method_catches()
+
+  scope "/", AiurWeb do
+    pipe_through(:ticket_detail_auth)
+    get("/api/v1/tickets/:identifier/detail/stream", TicketDetailApiController, :stream)
+    get("/api/v1/tickets/:identifier/detail", TicketDetailApiController, :show)
+    match(:*, "/api/v1/tickets/:identifier/detail", TicketDetailApiController, :method_not_allowed)
+  end
+
+  scope "/", AiurWeb do
+    pipe_through(:ticket_detail_media_auth)
+    get("/api/v1/tickets/:identifier/media/:media_id", TicketDetailApiController, :media)
+  end
+
+  scope "/", AiurWeb do
+    pipe_through(:supervisor_auth)
+    post("/api/v1/tickets/grants", TicketDetailApiController, :mint_grant)
+  end
+
   Decisions.mutations()
   Decisions.reads()
   Decisions.method_catches()
