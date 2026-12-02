@@ -85,6 +85,10 @@ if [ -n "${AIUR_REMOTE_INSTANCE:-}" ]; then
   exec "$engine" --instance "$remote_instance" "$@"
 fi
 if [ "${1:-}" = "skills" ]; then exec "$engine" "$@"; fi
+if [ "${1:-}" = "gateway" ] && [ "${2:-}" = "prove" ]; then
+  export AIUR_RELEASE_DIR="$release_dir"
+  exec "$engine" "$@"
+fi
 [ ! -f "$repo_root/packaging/npm/aiur-cli/libexec/aiur-mise-doctor" ] || bash "$repo_root/packaging/npm/aiur-cli/libexec/aiur-mise-doctor" --check || true
 # --- checkout targeting -------------------------------------------------------
 # repo_root is derived from this script's path, which is deliberate: a globally

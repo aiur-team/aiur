@@ -335,6 +335,9 @@ defmodule VoiceConverse.Session do
     end
   end
 
+  defp handle_provider_event(%Events.Closed{reason: :provider_session_limit}, state),
+    do: stop_on_timeout(state, :max_duration)
+
   defp handle_provider_event(%Events.Closed{}, %{reconnects: 0} = state) do
     state = transition(state, :reconnecting)
     {:noreply, close_provider(%{state | reconnects: 1}, :reconnect)}

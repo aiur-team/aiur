@@ -37,6 +37,7 @@ defmodule VoiceConverse.AgentFork do
       Without it replay is unavailable and `fork/3` returns `{:error, :none}`.
     * `:briefing` - text given to the replay model.
     * `:claude_executable`, `:codex_executable` - the CLI to run (default found on `PATH`).
+    * `:claude_output_format` - `:json` for a single print-mode result, or omit for streaming usage.
   """
 
   alias VoiceConverse.AgentFork.{ClaudeCode, Codex, Handle, OsProcess, Replay}

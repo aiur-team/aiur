@@ -16,6 +16,8 @@ defmodule Aiur.DecisionApi.PublicLifecycleProjection do
       "rationale" => answer.rationale,
       "media" => Media.public(Map.get(answer, :media)),
       "actor" => actor(answer.actor),
+      "operator_quote" => answer.operator_quote,
+      "relayed_by" => answer.relayed_by,
       "supervisor_basis" => supervisor_basis(answer.supervisor_basis),
       "accepted_at" => timestamp(answer.accepted_at)
     }
