@@ -6,6 +6,7 @@ defmodule AiurWeb.GatewayEnrollControllerTest do
   alias Aiur.ClientTokens
   alias Aiur.Gateway.{Invites, Registry}
   alias Aiur.Identity.Machine
+  alias Aiur.Machine.Settings, as: MachineSettings
   alias AiurWeb.Endpoint
   @endpoint Endpoint
 
@@ -16,7 +17,7 @@ defmodule AiurWeb.GatewayEnrollControllerTest do
     dir = Path.join(System.tmp_dir!(), "enroll-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
     config = Application.get_env(:aiur, Endpoint)
-    keys = [:gateway_registry_path, :control_audit_file, :client_tokens_path, :gateway_invites_path]
+    keys = [:gateway_registry_path, :control_audit_file, :client_tokens_path, :gateway_invites_path, :machine_settings_path]
     previous = Map.new(keys, &{&1, Application.get_env(:aiur, &1)})
     machine_keys = [{Machine, :boot_result}, {Machine, :boot_context}]
     machine_previous = Map.new(machine_keys, &{&1, :persistent_term.get(&1, :absent)})
@@ -25,6 +26,7 @@ defmodule AiurWeb.GatewayEnrollControllerTest do
     Application.put_env(:aiur, :control_audit_file, Path.join(dir, "audit.ndjson"))
     Application.put_env(:aiur, :client_tokens_path, Path.join(dir, "tokens.json"))
     Application.put_env(:aiur, :gateway_invites_path, Path.join([dir, "invites", "invites.json"]))
+    Application.put_env(:aiur, :machine_settings_path, Path.join(dir, "settings.yaml"))
     {:ok, _} = Machine.ensure(dir: Path.join(dir, "machine"))
 
     Application.put_env(
@@ -75,6 +77,15 @@ defmodule AiurWeb.GatewayEnrollControllerTest do
     assert [%{"categories" => ["read", "message"]}] = tokens()
   end
 
+  test "a configured protected joining instance cannot consume the invite or mint a token" do
+    :ok = MachineSettings.write(%{gateway: %{protected_instances: ["sensitive-daemon"]}})
+    code = invite(["read", "message"])
+    assert %{"error" => "protected_instance"} = json_response(enroll(code, %{"instance_key" => "sensitive-daemon"}), 403)
+    assert peers() == %{} and tokens() == []
+    assert %{"granted" => ["read"]} = json_response(enroll(code, %{"instance_key" => "safe-daemon"}), 200)
+    assert peers()["Nook"].instance_key == "safe-daemon"
+  end
+
   test "reuse is 410 invite_used and changes neither the registry nor the token store" do
     invite = invite()
     json_response(enroll(invite), 200)
@@ -105,6 +116,19 @@ defmodule AiurWeb.GatewayEnrollControllerTest do
     assert %{"error" => "duplicate_peer"} = json_response(enroll(second, %{"label" => "Other"}), 409)
     assert map_size(peers()) == 1
     assert json_response(enroll(second, %{"gateway_id" => "cccccccccccccccccccccccccc", "label" => "Other"}), 200)
+  end
+
+  test "a reverse invite adds inbound read credentials to the same callable entry" do
+    outbound = %{"gateway_id" => @peer, "url" => "https://nook.example.com", "token_file" => "/local/nook.token"}
+    :ok = Registry.write(fn _ -> %{"nook" => outbound} end, "test")
+
+    body = json_response(enroll(invite(["read", "message"])), 200)
+    assert body["pending"] == ["message"]
+    assert {:ok, %{peer: @peer}} = ClientTokens.authenticate_full(body["token"])
+    assert {:ok, %{instances: %{"nook" => entry} = instances}} = Registry.get()
+    assert instances == %{"nook" => Map.put(outbound, "allows", %{"categories" => ["read"], "credentials" => ["peer-nook-1"]})}
+    assert entry["token_file"] == "/local/nook.token"
+    assert %{"error" => "duplicate_peer"} = json_response(enroll(invite()), 409)
   end
 
   test "a token minted for an unconfirmed write category cannot use a REST write route until the grant is confirmed" do

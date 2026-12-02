@@ -6,7 +6,7 @@ defmodule AiurWeb.ControlController do
   alias Aiur.ControlCall
   alias Aiur.ControlCall.Audit
   alias Aiur.ControlCall.ReplayStore
-  alias Aiur.Gateway.Grants
+  alias Aiur.Gateway.{Grants, Protection}
   alias Plug.Conn
 
   require Logger
@@ -58,6 +58,9 @@ defmodule AiurWeb.ControlController do
           not allowed_scope?(conn.assigns.token_scope, requested_scope, call.scope) ->
             refusal(conn, expression, call, :scope_denied, 403, started)
 
+          reason = write_protection(call.scope) ->
+            refusal_code(conn, expression, call, 403, to_string(reason), started)
+
           reason = category_refusal(conn, call) ->
             grant_refusal(conn, expression, call, reason, started)
 
@@ -72,6 +75,9 @@ defmodule AiurWeb.ControlController do
         parse_refusal(conn, expression, reason, started)
     end
   end
+
+  defp write_protection(:write), do: Protection.refusal()
+  defp write_protection(:read), do: nil
 
   defp parse_refusal(conn, expression, :grants_are_local, started), do: grant_refusal(conn, expression, nil, :grants_are_local, started)
 
