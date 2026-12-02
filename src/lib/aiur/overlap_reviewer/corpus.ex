@@ -61,11 +61,11 @@ defmodule Aiur.OverlapReviewer.Corpus do
 
   @spec build(String.t(), [map()], [map()], [RecentMerge.t()], DateTime.t(), integer()) :: map()
   def build(repo, issues, pulls, merges, now, observed_at) do
-    open_issues = for issue <- issues, number = number(issue.identifier), into: %{}, do: {number, Matcher.document(:issue, number, issue.title, issue.description)}
+    open_issues = for issue <- issues, number = number(issue.identifier), into: %{}, do: {number, issue_document(issue, number)}
 
     open_pulls =
       for %{"number" => number, "state" => "open"} = pull <- pulls, is_integer(number) and number > 0, into: %{} do
-        {number, pull_document(pull, repo)}
+        {number, pull |> pull_document(repo) |> inherit_scope(open_issues)}
       end
 
     cutoff = DateTime.add(now, -@merge_window_seconds)
@@ -74,7 +74,7 @@ defmodule Aiur.OverlapReviewer.Corpus do
       for merge <- merges, String.downcase(merge.repository) == String.downcase(repo), DateTime.compare(merge.merged_at, cutoff) != :lt do
         tickets = [merge.ticket_id | RecentMerge.closing_issue_identifiers(merge)]
         body = Enum.join([merge.summary | merge.commit_messages], "\n")
-        Matcher.document(:merged_pr, merge.number, merge.title, body, numbers(tickets))
+        :merged_pr |> Matcher.document(merge.number, merge.title, body, numbers(tickets)) |> inherit_scope(open_issues)
       end
 
     %{
@@ -86,7 +86,23 @@ defmodule Aiur.OverlapReviewer.Corpus do
     }
   end
 
-  @spec pull_document(map(), String.t()) :: map()
+  @spec issue_document(map(), pos_integer()) :: Matcher.document()
+  def issue_document(issue, number) do
+    :issue |> Matcher.document(number, issue.title, issue.description) |> Matcher.with_scope(Map.get(issue, :labels, []) || [])
+  end
+
+  @spec inherit_scope(Matcher.document(), %{optional(pos_integer()) => Matcher.document()}) :: Matcher.document()
+  def inherit_scope(document, issues) do
+    scope =
+      Enum.reduce(document.ticket_numbers, Map.get(document, :scope, %{}), fn number, scope ->
+        linked = get_in(issues, [number, :scope]) || %{}
+        Map.merge(scope, linked, fn _type, own, inherited -> Enum.uniq(own ++ inherited) end)
+      end)
+
+    Map.put(document, :scope, scope)
+  end
+
+  @spec pull_document(map(), String.t()) :: Matcher.document()
   def pull_document(%{"number" => number} = pull, repo) do
     body = pull["body"]
     head = get_in(pull, ["head", "ref"])
@@ -100,6 +116,7 @@ defmodule Aiur.OverlapReviewer.Corpus do
 
     :open_pr
     |> Matcher.document(number, pull["title"], body, numbers(tickets))
+    |> Matcher.with_scope(for %{"name" => name} <- List.wrap(pull["labels"]), do: name)
     |> Map.put(:head_sha, get_in(pull, ["head", "sha"]))
     |> Map.put(:feature_ticket_numbers, numbers(feature_tickets))
   end

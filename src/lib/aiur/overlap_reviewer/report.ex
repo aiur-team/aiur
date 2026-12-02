@@ -8,6 +8,7 @@ defmodule Aiur.OverlapReviewer.Report do
     moment = if phase == :dispatch, do: "Before dispatch", else: "At review"
     decision = recommendation(review)
     message = "#{moment} for ##{ticket}: #{decision}. #{evidence(review.evidence)}"
+    message = if review.action == :fold, do: String.trim_trailing(message) <> " Continue the ticket if the target covers different work.", else: message
 
     %{kind: "work_overlap", finding_key: "work-#{phase}", priority: if(review.action == :build, do: 3, else: 2), ticket: ticket, action: decision, message: String.trim(message)}
   end
