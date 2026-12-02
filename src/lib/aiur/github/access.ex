@@ -139,6 +139,9 @@ defmodule Aiur.GitHub.Access do
   defdelegate drop_data(key), to: Aiur.GitHub.ResourceStore
   defdelegate drop_etag(key), to: Aiur.GitHub.ResourceStore
   defdelegate etag(key), to: Aiur.GitHub.ResourceStore
+  @spec cached_open_pull_request_listing(String.t()) :: {:ok, [map()], integer()} | :miss
+  defdelegate cached_open_pull_request_listing(repo), to: Aiur.GitHub.Access.OpenPullRequestListing, as: :cached
+
   defdelegate fetch_resource(key), to: Aiur.GitHub.ResourceStore, as: :fetch
   defdelegate flush(server \\ Aiur.GitHub.ResourceStore), to: Aiur.GitHub.ResourceStore
   defdelegate key(resource_type, owner, repo, id), to: Aiur.GitHub.ResourceStore

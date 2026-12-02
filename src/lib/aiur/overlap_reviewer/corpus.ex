@@ -51,10 +51,9 @@ defmodule Aiur.OverlapReviewer.Corpus do
 
   defp cached_pulls(repo) do
     now = System.system_time(:millisecond)
-    key = Access.key_for_repo(:branch_pull_request_listing_all, repo, "open")
 
-    case Access.fetch_resource(key) do
-      {:ok, %{data: pulls, fetched_at_ms: at}} when is_list(pulls) and is_integer(at) and now - at <= @snapshot_max_age_ms -> {:ok, pulls, at}
+    case Access.cached_open_pull_request_listing(repo) do
+      {:ok, pulls, at} when now - at <= @snapshot_max_age_ms -> {:ok, pulls, at}
       _ -> {:error, :open_pull_request_listing_unavailable}
     end
   end

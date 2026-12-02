@@ -40,21 +40,21 @@ defmodule Aiur.GitHub.ResourceStore.Body do
   # what you sent" and "I am holding nothing" are different instructions to
   # `deposit/5`: the first must leave a good held body untouched, the second is a
   # caller depositing an empty answer.
-  @spec storable_data(term(), term()) :: {:ok, term()} | :refused
-  def storable_data(_key, nil), do: {:ok, nil}
+  @spec storable_data(term(), term(), String.t() | nil) :: {:ok, term()} | :refused
+  def storable_data(_key, nil, _caller), do: {:ok, nil}
 
-  def storable_data(key, data) do
+  def storable_data(key, data, caller) do
     cond do
       not json_round_trips?(data) ->
         Logger.error(
-          "GitHub.ResourceStore refused a body for #{inspect(key)} that JSON cannot round-trip unchanged; " <>
+          "GitHub.ResourceStore refused a body for #{inspect(key)} that JSON cannot round-trip unchanged; caller=#{inspect(caller)}; " <>
             "deposit string-keyed JSON data or the entry would change shape across a restart"
         )
 
         :refused
 
       oversized?(data) ->
-        Logger.warning("GitHub.ResourceStore refused an oversized body for #{inspect(key)}; any previously held body is kept")
+        Logger.warning("GitHub.ResourceStore refused an oversized body for #{inspect(key)}; any previously held body is kept caller=#{inspect(caller)}")
 
         :refused
 
