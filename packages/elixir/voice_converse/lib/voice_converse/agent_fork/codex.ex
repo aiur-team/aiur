@@ -21,12 +21,23 @@ defmodule VoiceConverse.AgentFork.Codex do
   alias VoiceConverse.AgentFork
   alias VoiceConverse.AgentFork.{Handle, OsProcess}
 
-  # The user's hooks and `notify` program are arbitrary shell commands; none may run in the fork.
-  @server_args ["app-server", "--disable", "hooks", "-c", "notify=[]"]
+  # The shell sandbox cannot constrain side effects in external tools or hooks.
+  @server_args [
+    "app-server",
+    "--disable",
+    "hooks",
+    "--disable",
+    "plugins",
+    "--disable",
+    "apps",
+    "-c",
+    "notify=[]"
+  ]
 
   @initialize_id 1
   @fork_id 2
   @turn_id 3
+  @config_id 4
 
   @impl true
   def mode, do: :native
@@ -91,7 +102,8 @@ defmodule VoiceConverse.AgentFork.Codex do
     end
   end
 
-  defp handle_message(%{"id" => id, "error" => error}, _acc) when id in [@initialize_id, @fork_id, @turn_id] do
+  defp handle_message(%{"id" => id, "error" => error}, _acc)
+       when id in [@initialize_id, @fork_id, @turn_id, @config_id] do
     {:halt, {:error, {:codex_rpc, id, error}}}
   end
 
@@ -99,13 +111,27 @@ defmodule VoiceConverse.AgentFork.Codex do
     OsProcess.send_json(acc.port, %{method: "initialized"})
 
     OsProcess.send_json(acc.port, %{
-      method: "thread/fork",
-      id: @fork_id,
-      params: fork_params(acc.handle.session_id, acc.handle.cwd)
+      method: "config/read",
+      id: @config_id,
+      params: %{cwd: acc.handle.cwd, includeLayers: false}
     })
 
     {:cont, acc}
   end
+
+  defp handle_message(%{"id" => @config_id, "result" => %{"config" => config}}, acc) when is_map(config) do
+    case Map.get(config, "mcp_servers", %{}) do
+      servers when is_map(servers) ->
+        if Enum.all?(servers, fn {_name, server} -> match?(%{"enabled" => false}, server) end),
+          do: start_fork(acc),
+          else: {:halt, {:error, :unsafe_cli}}
+
+      _ ->
+        {:halt, {:error, :unsafe_cli}}
+    end
+  end
+
+  defp handle_message(%{"id" => @config_id}, _acc), do: {:halt, {:error, :unsafe_cli}}
 
   defp handle_message(%{"id" => @fork_id, "result" => %{"thread" => %{"id" => fork_thread}}}, acc) do
     if fork_thread == acc.handle.session_id do
@@ -132,6 +158,16 @@ defmodule VoiceConverse.AgentFork.Codex do
   end
 
   defp handle_message(_message, acc), do: {:cont, acc}
+
+  defp start_fork(acc) do
+    OsProcess.send_json(acc.port, %{
+      method: "thread/fork",
+      id: @fork_id,
+      params: fork_params(acc.handle.session_id, acc.handle.cwd)
+    })
+
+    {:cont, acc}
+  end
 
   defp notification("item/agentMessage/delta", %{"delta" => delta}, acc) when is_binary(delta) do
     first = acc.first_token_ms || System.monotonic_time(:millisecond) - acc.started

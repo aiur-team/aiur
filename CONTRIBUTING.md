@@ -111,9 +111,9 @@ independent of provider names. Use this checklist:
 1. Implement [`Aiur.CodingAgent.Backend`](src/lib/aiur/coding_agent/backend.ex):
    `start_session/2`, `run_turn/4`, `stop_session/1`, `normalize_event/1`, and
    `send_operator_message/2`. Follow its session, resume, and cleanup contracts.
-   `interrupt/1` is optional. The optional extension points `steer/3`,
-   `reply_native_question/3`, and `release_native_question/3` have reserved
-   signatures; export them only when supported, with reply and release paired.
+   Export optional callbacks only when supported. Implement native question reply
+   and release as a pair. For a read-only native fork or history copy, implement
+   `fork_capability/0` and `fork_session/2` together. Otherwise callers can supply a replay model.
 2. Add a provider definition under
    [`coding_agent/providers/`](src/lib/aiur/coding_agent/providers/) and wire its
    entry into [`Registry.entries/0`](src/lib/aiur/coding_agent/registry.ex), exposed

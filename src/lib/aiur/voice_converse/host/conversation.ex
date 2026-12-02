@@ -4,6 +4,15 @@ defmodule Aiur.VoiceConverse.Host.Conversation do
   alias Aiur.LiveConversation
   alias Aiur.VoiceConverse.Host.Worker
 
+  @doc "Read a worker's transcript for replay, falling back to its live source when needed."
+  @spec replay(Worker.t(), keyword()) :: {:ok, String.t()} | {:error, :unavailable}
+  def replay(target, opts) do
+    case read(target, opts) do
+      {:ok, _} = result -> result
+      {:error, :unavailable} -> read(target, Keyword.put(opts, :history, nil))
+    end
+  end
+
   @spec read(Worker.t(), keyword()) :: {:ok, String.t()} | {:error, :unavailable}
   def read(%Worker{identity: identity} = target, opts) do
     history = Keyword.get(opts, :history, History)
