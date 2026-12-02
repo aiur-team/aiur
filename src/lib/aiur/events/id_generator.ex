@@ -1,6 +1,8 @@
 defmodule Aiur.Events.IdGenerator do
   @moduledoc "Supplies Aiur runtime paths to the durable event counter."
 
+  # aiur:event-bus-boundary-member
+
   alias Aiur.Config.Paths
   alias Aiur.Events.EventCounter
   require Logger
