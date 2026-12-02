@@ -109,5 +109,6 @@ defmodule Aiur.GitHub.CredentialHeadroomTest do
     CredentialHeadroom.observe(%{token: token, url: "https://api.github.com/repos/o/r/issues/1/dependencies/blocked_by"}, response("core", 500, 490, reset))
 
     assert %{limit: 5_000, remaining: 500} = CredentialHeadroom.window(Budget.token_key(token), "core")
+    assert %{limit: 500, remaining: 490} = CredentialHeadroom.window(Budget.token_key(token), "core:issue_dependencies")
   end
 end

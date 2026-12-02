@@ -9,12 +9,10 @@ defmodule Aiur.GitHub.CredentialHeadroom do
   keeps the same headers keyed by the broker's stable one-way credential key, so
   `core` and `graphql` headroom can be compared across credentials.
 
-  It is a plain ETS-backed GenServer with no polling of its own. Every figure
-  here is a byproduct of a request the daemon was already making — asking GitHub
-  for headroom would itself cost headroom, which is the failure this whole
-  change exists to avoid. A credential the daemon has not called yet therefore
-  has *no* observation, and the selector treats that as "probably full" rather
-  than as zero: an unused credential is exactly the one worth trying.
+  It is an ETS-backed GenServer with no polling of its own. It records existing
+  daemon responses, including the free Core quota probe. A credential the
+  daemon has not used has no observation, so the credential selector can try
+  it and the request pacer applies its usual cap.
 
   Windows are only trusted while their `reset_at` is in the future. GitHub's
   hourly window rolls, so a stale `remaining: 0` from the previous hour must not
@@ -30,6 +28,7 @@ defmodule Aiur.GitHub.CredentialHeadroom do
   @table __MODULE__
   @disagreements_table Module.concat(__MODULE__, Disagreements)
   @resources ["core", "graphql"]
+  @observed_resources @resources ++ ["core:issue_dependencies", "core:sub_issues"]
 
   @type window :: %{
           limit: non_neg_integer(),
@@ -80,7 +79,7 @@ defmodule Aiur.GitHub.CredentialHeadroom do
   def snapshot(now \\ DateTime.utc_now()) do
     @table
     |> :ets.tab2list()
-    |> Enum.filter(fn {_key, window} -> fresh?(window, now) end)
+    |> Enum.filter(fn {{_key, resource}, window} -> resource in @resources and fresh?(window, now) end)
     |> Enum.group_by(fn {{token_key, _resource}, _window} -> token_key end, fn {{_token_key, resource}, window} ->
       {resource, window}
     end)
@@ -247,7 +246,7 @@ defmodule Aiur.GitHub.CredentialHeadroom do
     end
   end
 
-  defp put(key, resource, window) when resource in @resources do
+  defp put(key, resource, window) when resource in @observed_resources do
     :ets.insert(@table, {{key, resource}, window})
     :ok
   rescue

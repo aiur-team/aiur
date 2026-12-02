@@ -3,17 +3,25 @@ defmodule Aiur.GitHub.Budget.MinutePacing do
 
   alias Aiur.GitHub.{Budget, CredentialHeadroom, CredentialSelector}
   alias Aiur.GitHub.Budget.Settings
+  alias Aiur.GitHub.Quota.Windows
 
   @sample_max_age_seconds 120
 
   @spec args(map(), keyword()) :: [String.t()]
   def args(request, opts) do
-    expires_at = if daemon_read?(request, opts), do: request |> window(opts) |> headroom_expiry(), else: 0
-    ["--minute-headroom-until-ms", Integer.to_string(expires_at)]
+    expires_at = if daemon_read?(request, opts), do: exemption_expiry(request, opts), else: 0
+    ["--minute-exempt-until-ms", Integer.to_string(expires_at)]
   end
 
   defp daemon_read?(request, opts) do
     String.starts_with?(Settings.consumer_identity(opts), "daemon:") and CredentialSelector.intent(request) == :read
+  end
+
+  defp exemption_expiry(request, opts) do
+    case Budget.request_resource(request) do
+      "none" -> System.system_time(:millisecond) + @sample_max_age_seconds * 1_000
+      resource -> request |> window(resource, opts) |> headroom_expiry()
+    end
   end
 
   defp headroom_expiry(%{limit: limit, remaining: remaining, reset_at: reset, observed_at: observed}) when remaining * 2 > limit do
@@ -28,7 +36,7 @@ defmodule Aiur.GitHub.Budget.MinutePacing do
          {delay, ""} when delay > 0 <- Integer.parse(delay),
          {used, ""} when used >= 0 <- Integer.parse(used),
          {limit, ""} when limit > 0 <- Integer.parse(limit) do
-      window = window(request, opts)
+      window = window(request, Budget.request_resource(request), opts)
 
       {:ok, delay,
        %{
@@ -52,8 +60,8 @@ defmodule Aiur.GitHub.Budget.MinutePacing do
     end
   end
 
-  defp window(request, opts) do
+  defp window(request, resource, opts) do
     key = Keyword.get(opts, :credential_key) || Budget.token_key(Map.get(request, :token))
-    CredentialHeadroom.window(key, Budget.request_resource(request))
+    CredentialHeadroom.window(key, Windows.route_specific_resource(resource, request))
   end
 end

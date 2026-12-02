@@ -9,9 +9,13 @@ With `AIUR_LEASE_DATABASE_URL`, local agents send governed `gh` budget commands 
 The request pacer may refuse a read as `:shared_budget` before GitHub. Dispatch retries these holds and escalates after `agent.dispatch_hold_attention_threshold` consecutive declines; `aiur status` reports their per-resource rate as `GITHUB HOLDS`.
 
 Daemon Core and GraphQL reads can exceed the host-local rolling minute cap when
-GitHub reports more than half of the same credential's quota remaining. The
-observation is valid for up to two minutes and expires at GitHub's reset
-if that comes first.
+GitHub reports more than half of the same credential's quota remaining for
+that resource. The observation is valid for up to two minutes and expires at
+GitHub's reset if that comes first.
+
+Exempt reads still count toward billable usage and leave minute slots for
+paced requests. The daemon's free `/rate_limit` probe can also pass the minute
+cap to refresh its Core observation.
 
 Hourly ceilings, concurrency limits, shared-store admission and GitHub
 cooldowns still apply. A minute-cap decline logs the local admissions and cap
