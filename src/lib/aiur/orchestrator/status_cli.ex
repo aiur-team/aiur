@@ -132,6 +132,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
       Enum.count(visible_statuses, &match?(%{reason: {:claim_released, _, retry_in_ms}} when is_integer(retry_in_ms), &1))
 
     StatusTable.print_status_table(visible_statuses)
+    Enum.each(Map.get(snapshot, :queued_ticket_checks, []), fn row -> IO.puts("QUEUE ##{row.identifier} #{terminal_text(row.reason)}") end)
     print_stalled_lists(snapshot)
     CiWait.print(snapshot)
 

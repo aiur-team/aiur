@@ -130,6 +130,25 @@ defmodule Aiur.GitHub.Issues do
           {:ok, map(), :fresh | :not_modified | :fetched} | {:error, term()}
   defdelegate fetch_issue_raw_conditional(issue_number, opts \\ []), to: RawIssue
 
+  @doc false
+  @spec fetch_queued_candidate(String.t(), keyword()) :: {:ok, Issue.t() | nil} | {:error, term()}
+  def fetch_queued_candidate(number, opts \\ []) do
+    prefix = GitHub.Config.label_prefix()
+    request_fun = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
+
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token(opts),
+         {:ok, body, _source} <- fetch_issue_raw_conditional(number, Keyword.merge(opts, repository: {owner, repo}, revalidate: true, caller: "dispatch_queued_issue")),
+         false <- Map.has_key?(body, "pull_request"),
+         %Issue{id: ^number} = issue <- normalize_issue(body, owner, repo, prefix) do
+      {:ok, List.first(authorize_dispatches([issue], request_fun, token, owner, repo, prefix))}
+    else
+      true -> {:ok, nil}
+      %Issue{} -> {:error, :unexpected_issue_number}
+      {:error, _} = error -> error
+    end
+  end
+
   @doc "Lists every open issue with its labels, uncached and without dispatch authorization."
   @spec list_open_issues() :: {:ok, [Issue.t()]} | {:error, term()}
   def list_open_issues do

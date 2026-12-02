@@ -15,7 +15,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   alias Aiur.Config
   alias Aiur.Issue
   alias Aiur.Orchestrator.{AdoptedBoot, AuthorizationDecline}
-  alias Aiur.Orchestrator.Dispatcher.{DependencyObservation, Launch, Selection}
+  alias Aiur.Orchestrator.Dispatcher.{DependencyObservation, Launch, QueuedTickets, Selection}
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.HoldDecline
   alias Aiur.Orchestrator.OptimisticSlots
@@ -55,13 +55,20 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
     fetch_fun = Keyword.get(opts, :fetch_fun, &default_candidate_fetch/1)
     cache = candidate_list_cache(state)
 
-    apply_candidate_result(state, fetch_fun.(cache))
+    apply_candidate_result(state, QueuedTickets.observe(state.explicit_queue_checks, fetch_fun.(cache), opts))
   end
 
   @doc false
-  @spec apply_candidate_result(State.t(), {:ok, [Issue.t()], map()} | {:error, term()}) ::
+  @spec apply_candidate_result(State.t(), QueuedTickets.listing_result() | QueuedTickets.poll_result()) ::
           {:paused, State.t()} | {:ok, [Issue.t()], State.t()} | {:error, term(), State.t()}
   def apply_candidate_result(%State{} = state, _result) when effective_paused?(state), do: {:paused, state}
+
+  def apply_candidate_result(state, {{:ok, issues, cache}, observations}) do
+    {state, issues} = QueuedTickets.apply_observations(state, issues, observations)
+    apply_candidate_result(state, {:ok, issues, cache})
+  end
+
+  def apply_candidate_result(state, {{:error, _} = error, _observations}), do: apply_candidate_result(state, error)
 
   def apply_candidate_result(state, result) do
     case result do

@@ -4,6 +4,7 @@ defmodule Aiur.Orchestrator.Calls do
   require Logger
 
   alias Aiur.Orchestrator.{BuildQueueClaimProbe, Cancellation, GlobalPause, Interrupts, Lifecycle, LifecycleFence, Parking, PauseResume, PriorityControl, Slots, SpendCap, StatusReport}
+  alias Aiur.Orchestrator.Dispatcher.QueuedTickets
   alias Aiur.Orchestrator.CommandOverrideContext
   alias Aiur.Orchestrator.Dispatcher.Launch
   alias Aiur.Orchestrator.RetryEngine.WorkspaceWait
@@ -68,7 +69,10 @@ defmodule Aiur.Orchestrator.Calls do
   end
 
   def handle_call({:note_queued_demand, identifiers}, _from, state) when is_list(identifiers) do
-    state |> Lifecycle.note_queued_demand(identifiers) |> publish_collapsed_poll()
+    state = QueuedTickets.record(state, identifiers)
+    {:reply, result, state} = Lifecycle.note_queued_demand(state, identifiers)
+    StatusReport.notify_dashboard(state)
+    {:reply, result, state}
   end
 
   def handle_call({:send_operator_message, issue_identifier, payload}, _from, state),

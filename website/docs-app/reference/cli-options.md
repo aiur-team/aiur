@@ -39,7 +39,7 @@ This table lists flags accepted by the release parser and shared launcher. See t
 | `aiur --scope feature` | Filters a supported ticket listing by scope. | `aiur --scope orchestration` |
 | `aiur --slugs` | Renders ticket identifiers as tracker slugs where supported. | `aiur --slugs` |
 | `aiur --todo 142 --only` | Queues the named IDs and asks GitHub to remove `agent:todo` from other pending tickets. It is GitHub-only, is bounded to 50 cleanup targets, and stops after three consecutive rate-limit failures. Removing `agent:todo` from a promoted queue member creates an external hold, cleared with `aiur queue release`. Cleanup is skipped if a requested ID fails, so the operation does not silently dequeue work after a bad request. | `aiur --todo 142 --only` |
-| `aiur --todo 142 143` | Requires a running daemon and one or more numeric IDs, with commas also accepted. A stopped daemon exits nonzero. | `aiur --todo 142,143` |
+| `aiur --todo 142 143` | Requires a running daemon and one or more numeric IDs, with commas also accepted. The dispatcher checks requested issues by number when the candidate listing misses them. `aiur status` shows their wait reason on a `QUEUE #<id>` line, and `aiur status --json` includes `queued_ticket_checks` per project. A stopped daemon exits nonzero. | `aiur --todo 142,143` |
 | `aiur --unfiled` | Includes tickets without an issue identifier in supported listing commands. | `aiur --unfiled` |
 | `aiur --urgency LEVEL` | Sets urgency for a supported command. | `aiur --urgency high` |
 | `aiur --version` | Prints both the release version and shell dispatcher version without contacting or claiming a running daemon. If they differ, update `aiur-cli` before trusting that newer subcommands are available. | `aiur --version` |
