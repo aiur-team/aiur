@@ -22,7 +22,7 @@ defmodule Aiur.Core.OrchestratorRetryResponsivenessTest do
       state = %{state | claimed: MapSet.new([issue.id]), last_polled_issues: %{issue.id => issue}, max_concurrent_agents: 3, effective_concurrent_agents: 3}
 
       {:noreply, next} =
-        RetryEngine.handle_retry_issue(state, issue.id, 2, %{identifier: issue.identifier, retry_poll_failures: 2},
+        RetryEngine.handle_retry_issue(state, issue.id, 2, %{identifier: issue.identifier, retry_poll_failures: 2, terminal_membership_pending?: false},
           ensure_tracker_preflight_fun: fn current -> {:ok, current} end,
           fetch_issue_states_by_ids_fun: fn [id] ->
             send(test_pid, {:retry_read_started, id, self()})
