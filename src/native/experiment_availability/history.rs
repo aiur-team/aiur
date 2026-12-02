@@ -8,7 +8,7 @@ pub(super) struct History {
     samples: BTreeMap<String, BTreeMap<i64, PauseSample>>,
     starts: BTreeMap<i64, BTreeSet<String>>,
     stops: BTreeMap<String, i64>,
-    stalls: BTreeMap<i64, bool>,
+    stalls: BTreeMap<String, BTreeMap<i64, bool>>,
     outages: Vec<Span>,
 }
 
@@ -65,7 +65,10 @@ impl History {
             }
             "outage" => self.outages.push((at, arg.parse().ok()?)),
             "stall" | "recovered" => {
-                self.stalls.insert(at, kind == "stall");
+                self.stalls
+                    .entry(arg.to_owned())
+                    .or_default()
+                    .insert(at, kind == "stall");
             }
             _ => return None,
         }
@@ -92,44 +95,59 @@ impl History {
             }
         }
         series.active.extend(self.shutdowns(end));
+        series.active.extend(self.crash_gaps());
         series.active.extend(self.stall_intervals(end));
         series.observed.extend(series.active.iter().copied());
         series
     }
 
-    fn shutdowns(&self, end: i64) -> Vec<Span> {
-        self.stops
-            .iter()
-            .filter_map(|(boot, &at)| {
-                let another_running = self.starts.range(..=at).any(|(_, ids)| {
-                    ids.iter().any(|id| {
-                        id != boot
-                            && self.stops.get(id).is_none_or(|&stop| stop > at)
-                            && self
-                                .ticks
-                                .get(id)
-                                .is_some_and(|ticks| ticks.range(at..).next().is_some())
-                    })
-                });
-                if another_running {
-                    return None;
-                }
-                let next = self
-                    .starts
-                    .range(at..)
-                    .find_map(|(&start, ids)| ids.iter().any(|id| id != boot).then_some(start))
-                    .unwrap_or(end);
-                Some((at, next))
-            })
-            .collect()
+    fn next_boot(&self, boot: &str, at: i64) -> Option<i64> {
+        self.starts
+            .range(at..)
+            .find_map(|(&start, ids)| ids.iter().any(|id| id != boot).then_some(start))
     }
 
-    fn stall_intervals(&self, end: i64) -> Vec<Span> {
-        let mut boundaries = self.stalls.clone();
-        for at in self.starts.keys().chain(self.stops.values()) {
-            boundaries.entry(*at).or_insert(false);
-        }
-        active_intervals(&boundaries, end)
+    fn another_running(&self, boot: &str, at: i64) -> bool {
+        self.starts.range(..=at).any(|(_, ids)| {
+            ids.iter().any(|id| {
+                id != boot
+                    && self.stops.get(id).is_none_or(|&stop| stop > at)
+                    && self
+                        .ticks
+                        .get(id)
+                        .is_some_and(|ticks| ticks.range(at..).next().is_some())
+            })
+        })
+    }
+
+    fn shutdowns(&self, end: i64) -> impl Iterator<Item = Span> + '_ {
+        self.stops.iter().filter_map(move |(boot, &at)| {
+            (!self.another_running(boot, at)).then(|| (at, self.next_boot(boot, at).unwrap_or(end)))
+        })
+    }
+
+    fn crash_gaps(&self) -> impl Iterator<Item = Span> + '_ {
+        self.starts.iter().flat_map(move |(&start, ids)| {
+            ids.iter().filter_map(move |boot| {
+                if self.stops.contains_key(boot) {
+                    return None;
+                }
+                let next = self.next_boot(boot, start)?;
+                let last = self.ticks.get(boot).and_then(BTreeMap::last_key_value);
+                let last = last.map_or(start, |(&at, _)| at.max(start));
+                (last < next && !self.another_running(boot, last)).then_some((last, next))
+            })
+        })
+    }
+
+    fn stall_intervals(&self, end: i64) -> impl Iterator<Item = Span> + '_ {
+        self.stalls.values().flat_map(move |events| {
+            let mut boundaries = events.clone();
+            for at in self.starts.keys().chain(self.stops.values()) {
+                boundaries.entry(*at).or_insert(false);
+            }
+            active_intervals(&boundaries, end)
+        })
     }
 
     pub(super) fn pauses(&self, start: i64, end: i64) -> Series {

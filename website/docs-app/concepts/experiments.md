@@ -416,7 +416,7 @@ A truncated live read reports `unavailable/truncated` for delivery and utilizati
 
 For merge throughput and utilization, agent samples hold for up to five seconds and only active hours emit observations. Availability includes measured zeroes and reports `observed_ms` per hour.
 
-Live heartbeat gaps over ten seconds count from the first missed five-second tick. Daemon stop/start records and dispatch-stall alerts also measure downtime. Overlapping intervals count once.
+Live heartbeat gaps over ten seconds count from the first missed five-second tick. After a crash, downtime runs from the last tick (or boot start) to the next boot. Clean stops, dispatch stalls, and unresponsive-orchestrator alerts also measure downtime. Overlapping intervals count once.
 
 Fleet pauses use recorded global transitions and fleet admission samples, including GitHub quota holds that stop dispatch. An episode counts in its starting hour and its duration is split across hours. Legacy pause history and thinned samples report partial coverage.
 

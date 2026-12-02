@@ -85,8 +85,10 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed.AvailabilitySource do
 
   defp alert_row(%{"topic" => topic, "timestamp" => at} = alert) do
     case {topic, Common.timestamp(at)} do
-      {"system.dispatch.cycle_stalled", %DateTime{} = at} -> row(["stall", ms(at), "-"])
-      {"system.dispatch.cycle_stalled.resolved", %DateTime{} = at} -> row(["recovered", ms(at), "-"])
+      {"system.dispatch.cycle_stalled", %DateTime{} = at} -> row(["stall", ms(at), "dispatch"])
+      {"system.dispatch.cycle_stalled.resolved", %DateTime{} = at} -> row(["recovered", ms(at), "dispatch"])
+      {"system.orchestrator.unresponsive", %DateTime{} = at} -> row(["stall", ms(at), "orchestrator"])
+      {"system.orchestrator.unresponsive.resolved", %DateTime{} = at} -> row(["recovered", ms(at), "orchestrator"])
       {"system.daemon.gap", %DateTime{}} -> retrospective_gap(alert["message"])
       _ -> []
     end
