@@ -91,7 +91,8 @@ defmodule Aiur.Gateway.Liveness do
   end
 
   defp tick(:hello, %{last_seen: last_seen} = state, opts) do
-    registry = Keyword.get(opts, :registry_fun, &Registry.get/0)
+    # A background observer must not update the registry cache or audit a hand edit.
+    registry = Keyword.get(opts, :registry_fun, &Registry.load/0)
 
     case registry.() do
       {:error, _reason} -> state
