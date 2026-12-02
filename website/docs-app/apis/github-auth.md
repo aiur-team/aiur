@@ -195,7 +195,7 @@ When GitHub caps the file list, Aiur fetches the pinned commits into a temporary
 
 A carried approval posts a PR comment and info alert. Other verdicts raise `stale_approved_pr_head`; unreadable comparisons count as changed.
 
-On a synchronize webhook, a changed approved contribution disarms auto-merge before the alert. Approve the new head to re-enable it.
+On a synchronize webhook, a changed contribution disarms auto-merge based on human approval before the alert. Approve the new head to re-enable it. [Agent review](/reference/merge-policy#agent-review) uses its own current-head evidence.
 
 If Aiur cannot read the approval state after two retries, it raises `landing_withdrawal_failed` for operator inspection. Trusted `CHANGES_REQUESTED` reviews also disarm auto-merge.
 

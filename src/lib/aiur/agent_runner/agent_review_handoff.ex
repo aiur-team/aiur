@@ -29,9 +29,10 @@ defmodule Aiur.AgentRunner.AgentReviewHandoff do
          {:ok, paths} <- changed_paths(pr, opts),
          false <- MergePolicy.any_path_matches?(review.always_human_paths, paths),
          {:ok, reviews} <- reviews(pr, opts) do
-      case evidence_error(pr, head, reviews) do
-        nil -> if changes_requested_at?(reviews, head), do: {:ok, :skip}, else: arm_decision(pr, head)
-        reason -> {:refused, :agent_review_evidence_missing, refusal(issue.identifier, state, pr, head, reason)}
+      case {evidence_error(pr, head, reviews), changes_requested_at?(reviews, head)} do
+        {nil, true} -> {:ok, :skip}
+        {nil, false} -> arm_decision(pr, head)
+        {reason, _} -> {:refused, :agent_review_evidence_missing, refusal(issue.identifier, state, pr, head, reason)}
       end
     else
       # No agent mode, no PR, an always-human path, or an unreadable PR: the human gate stays.
