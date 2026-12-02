@@ -316,9 +316,6 @@ if Code.ensure_loaded?(WebSockAdapter) and Code.ensure_loaded?(Bandit) do
 
       defp event_frame({:ended, reason}), do: %{"v" => 1, "type" => "ended", "reason" => to_string(reason)}
 
-      defp event_frame({:usage, snapshot, boundary}),
-        do: Map.merge(%{"v" => 1, "type" => "usage", "boundary" => to_string(boundary)}, snapshot)
-
       defp event_frame(_event), do: nil
 
       defp push(frame, state) do

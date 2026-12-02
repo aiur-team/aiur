@@ -15,9 +15,6 @@ defmodule VoiceConverse.Session.UsageLifecycle do
     with {:ok, usage} <- Usage.add_model_delta(state.usage, delta), do: {:ok, %{state | usage: usage}}
   end
 
-  @spec awaiting_turn(map()) :: map()
-  def awaiting_turn(state), do: Map.put(state, :awaiting_turn_usage?, true)
-
   @spec broadcast(map(), :turn_end | :session_end) :: :ok
   def broadcast(state, boundary) do
     snapshot = state.usage |> Usage.snapshot() |> Map.new(fn {key, value} -> {to_string(key), value} end)

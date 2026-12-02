@@ -1,5 +1,6 @@
 defmodule VoiceConverse.Session.StreamText do
   @moduledoc false
+  require Logger
   alias VoiceConverse.{Events, Redact}
   alias VoiceConverse.Session.TextTiming
 
@@ -28,8 +29,12 @@ defmodule VoiceConverse.Session.StreamText do
 
   defp broadcast_event(state, %Events.AgentAudio{} = event) do
     case VoiceConverse.Usage.add_audio(state.usage, :output, event.format, event.data_b64) do
-      {:ok, usage} -> {%{state | usage: usage}, [event]}
-      {:error, _} -> {%{state | usage_error?: true}, [event]}
+      {:ok, usage} ->
+        {%{state | usage: usage}, [event]}
+
+      {:error, reason} ->
+        Logger.warning("voice audio usage accounting failed", conversation_id: state.id, reason: reason)
+        {state, [event]}
     end
   end
 

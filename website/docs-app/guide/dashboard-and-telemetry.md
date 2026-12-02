@@ -343,7 +343,7 @@ return `405`.
 
 ## Run telemetry
 
-Aiur records daemon-owned run telemetry by default. The daemon continuously records resource samples for itself, locally attributable ticket process trees, and the Executor process when it can be identified.
+Aiur records daemon-owned run telemetry by default. The daemon continuously records resource samples for itself, locally attributable ticket process trees, and the Executor process when it can be identified. OpenRouter agents can also send [Langfuse traces through Broadcast](./claude-accounts#langfuse-via-openrouter-broadcast).
 
 It also records sanitized ticket lifecycle boundaries such as dispatch, workspace setup, implementation, build/test, PR/review, pause/resume, and rework. Prompt text, command text, and output are never included.
 

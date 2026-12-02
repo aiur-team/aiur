@@ -77,6 +77,8 @@ defmodule VoiceConverse.SessionTest do
         data_b64: Base.encode64(:binary.copy(<<0, 0>>, 8_000))
       })
 
+    assert_receive {:voice_conversation, ^id, %Events.AgentAudio{turn_id: "turn-1", format: :pcm_16000, data_b64: _}}
+
     :ok = FakeProvider.emit(provider, %Events.ModelUsage{delta: %{input_tokens: 9, output_tokens: 3, total_tokens: 12}})
     :ok = FakeProvider.emit(provider, %Events.AgentText{turn_id: "turn-1", text: "done", final?: true})
 
@@ -312,6 +314,12 @@ defmodule VoiceConverse.SessionTest do
     provider = :sys.get_state(session).provider_ref
     :ok = FakeProvider.emit(provider, %Events.UserTranscript{text: "question", final?: true})
     assert_receive {:voice_conversation_state, ^id, :thinking}
+
+    :ok =
+      FakeProvider.emit(provider, %Events.AgentAudio{turn_id: "bad-audio", format: :pcm_16000, data_b64: "not-base64"})
+
+    assert_receive {:voice_conversation, ^id, %Events.AgentAudio{turn_id: "bad-audio"}}
+    assert Process.alive?(session)
     :ok = FakeProvider.emit(provider, %Events.AgentAudio{turn_id: "a", format: :pcm_16000, data_b64: "AAA="})
     assert_receive {:voice_conversation_state, ^id, :speaking}
     :ok = FakeProvider.emit(provider, %Events.Interruption{turn_id: "a"})
@@ -350,6 +358,21 @@ defmodule VoiceConverse.SessionTest do
     assert :ok = VoiceConverse.end_session(name, id)
     assert_receive {:voice_conversation, ^id, {:ended, :user_end}}, 1_000
     assert_end_and_cleanup(root, id, "user_end", ["first-provider", "second-provider"])
+  end
+
+  test "provider expiry ends the session as max duration without reconnecting", %{root: root, name: name} do
+    start_instance(config!(root, name))
+    {:ok, id} = start!(name, provider: {FakeProvider, [open_observer: self()]})
+    assert_receive {:fake_provider, :open_spec, _}
+    {:ok, session} = VoiceConverse.SessionRegistry.lookup(name, id)
+    ref = :sys.get_state(session).provider_ref
+
+    :ok = FakeProvider.emit(ref, %Events.ProviderConversationId{id: "expires"})
+    assert_receive {:voice_conversation_state, ^id, :listening}
+    :ok = FakeProvider.emit(ref, %Events.Closed{reason: :provider_session_limit})
+    assert_receive {:voice_conversation, ^id, {:ended, :max_duration}}, 1_000
+    refute_received {:voice_conversation_state, ^id, :reconnecting}
+    refute_received {:fake_provider, :open_spec, _}
   end
 
   test "a target reported as gone cannot start a session", %{root: root, name: name} do

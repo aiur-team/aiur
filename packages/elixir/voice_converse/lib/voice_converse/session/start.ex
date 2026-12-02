@@ -43,7 +43,6 @@ defmodule VoiceConverse.Session.Start do
          provider_ref: nil,
          provider_ids: MapSet.new(),
          usage: elem(VoiceConverse.Usage.new(id), 1),
-         usage_error?: false,
          store: store,
          state: :connecting,
          subscribers: %{},

@@ -244,7 +244,7 @@ defmodule VoiceConverse.Session do
   defp handle_provider_event(%Events.ModelUsage{delta: delta}, state) do
     case VoiceConverse.Session.UsageLifecycle.add_model(state, delta) do
       {:ok, usage} ->
-        if Map.get(usage, :awaiting_turn_usage?, false), do: emit_turn_usage(usage), else: {:noreply, usage}
+        check_daily_cap(usage)
 
       {:error, _} ->
         stop_unknown(state)
@@ -276,26 +276,18 @@ defmodule VoiceConverse.Session do
        when kind in [Events.AgentText, Events.AgentTextTiming, Events.AgentAudio, Events.Interruption] do
     case VoiceConverse.Session.StreamText.handle_and_broadcast(state, event) do
       {:ok, state} ->
-        if Map.get(state, :usage_error?, false) do
-          stop_unknown(state)
+        next =
+          if match?(%Events.Interruption{}, event) or match?(%Events.AgentText{final?: true}, event),
+            do: :listening,
+            else: :speaking
+
+        state = state |> reset_idle_timer() |> transition(next)
+
+        if match?(%Events.AgentText{final?: true}, event) or match?(%Events.Interruption{}, event) do
+          VoiceConverse.Session.UsageLifecycle.broadcast(state, :turn_end)
+          check_daily_cap(state)
         else
-          next =
-            if match?(%Events.Interruption{}, event) or match?(%Events.AgentText{final?: true}, event),
-              do: :listening,
-              else: :speaking
-
-          state = state |> reset_idle_timer() |> transition(next)
-
-          if match?(%Events.AgentText{final?: true}, event) do
-            if state.provider == VoiceConverse.Provider.OpenAIRealtime do
-              {:noreply, VoiceConverse.Session.UsageLifecycle.awaiting_turn(state)}
-            else
-              VoiceConverse.Session.UsageLifecycle.broadcast(state, :turn_end)
-              check_daily_cap(state)
-            end
-          else
-            {:noreply, state}
-          end
+          {:noreply, state}
         end
 
       {:error, state} ->
@@ -359,6 +351,9 @@ defmodule VoiceConverse.Session do
       {:pending, state} -> {:noreply, state}
     end
   end
+
+  defp handle_provider_event(%Events.Closed{reason: :provider_session_limit}, state),
+    do: stop_on_timeout(state, :max_duration)
 
   defp handle_provider_event(%Events.Closed{}, %{reconnects: 0} = state) do
     state = transition(state, :reconnecting)
@@ -426,11 +421,6 @@ defmodule VoiceConverse.Session do
     else
       {:error, state} -> %{state | finished?: true, finishing?: false, provider_ref: nil}
     end
-  end
-
-  defp emit_turn_usage(state) do
-    VoiceConverse.Session.UsageLifecycle.broadcast(state, :turn_end)
-    check_daily_cap(Map.put(state, :awaiting_turn_usage?, false))
   end
 
   defp close_after_start_failure(%{store: store} = state, code) do
