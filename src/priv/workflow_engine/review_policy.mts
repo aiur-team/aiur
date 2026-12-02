@@ -60,6 +60,17 @@ function docsPath(path: string) {
     (path.endsWith(".md") && /^(?:docs|src\/docs|website\/docs-app)\//.test(path));
 }
 
+function siteMarkdownSafe(file: ChangedFile) {
+  if (!file.filename.startsWith("website/docs-app/") || !file.filename.endsWith(".md")) return true;
+  if (typeof file.patch !== "string" || !file.patch.startsWith("@@ ")) return false;
+
+  const lines = file.patch.split("\n");
+  const added = lines.filter(line => line.startsWith("+"));
+  const deleted = lines.filter(line => line.startsWith("-"));
+  return added.length + deleted.length > 0 && added.length === file.additions && deleted.length === file.deletions &&
+    !added.some(line => /<\s*(script|style|iframe)\b|@include|^\+\s*head\s*:|\{\{/i.test(line));
+}
+
 function testPath(path: string) {
   return path.startsWith("src/test/") || /(^|\/)(test|tests)\/fixtures\//.test(path) ||
     /(^|\/)[^/]+\.test\.[^/]+$/.test(path);
@@ -86,7 +97,8 @@ export function classifyChanges(files: ChangedFile[], enabled: ChangeClass[]): C
   )) return null;
 
   const paths = files.flatMap(file => file.previous_filename ? [file.filename, file.previous_filename] : [file.filename]);
-  if (paths.some(path => typeof path !== "string" || !path || protectedPath(path))) return null;
+  if (paths.some(path => typeof path !== "string" || !path || protectedPath(path)) ||
+      !files.every(siteMarkdownSafe)) return null;
   if (enabled.includes("quarantine") && files.every(file => file.status !== "renamed" &&
     (quarantineLists.has(file.filename) || quarantineTagChange(file)))) return "quarantine";
   if (enabled.includes("docs") && paths.every(docsPath)) return "docs";

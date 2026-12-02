@@ -84,6 +84,8 @@ cannot land PRs before Aiur evaluates their policy.
 - `docs` covers Markdown under `docs/`, `src/docs/`, and `website/docs-app/`,
   plus the root `README.md` and `CONTRIBUTING.md`. Agent instructions,
   workflow templates, site configuration, and site scripts require review.
+  VitePress pages need a complete patch. Added script, style, or iframe tags,
+  include directives, front-matter `head` keys, and Vue interpolations require review.
 - `tests` covers `src/test/`, colocated `*.test.*` files, and fixtures under
   `test/fixtures/` or `tests/fixtures/`. Application and workflow locations
   require review. Quarantine lists use the quarantine class.
