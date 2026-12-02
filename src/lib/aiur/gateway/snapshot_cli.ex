@@ -6,17 +6,17 @@ defmodule Aiur.Gateway.SnapshotCLI do
 
   @spec print(:status | :agents | :commands, boolean()) :: :ok
   def print(command, json) do
-    guarded(Atom.to_string(command), fn ->
-      case ReconciledView.current() do
-        %{gateways: []} ->
-          control_error("aiur: reconciled gateway snapshots are unavailable")
-          exit_marker(1)
+    guarded(Atom.to_string(command), fn -> print_view(ReconciledView.current(), command, json) end)
+  end
 
-        view ->
-          if json, do: IO.puts(Jason.encode!(view)), else: render(view, command)
-          exit_marker(0)
-      end
-    end)
+  defp print_view(%{gateways: []}, _command, _json) do
+    control_error("aiur: reconciled gateway snapshots are unavailable")
+    exit_marker(1)
+  end
+
+  defp print_view(view, command, json) do
+    if json, do: IO.puts(Jason.encode!(view)), else: render(view, command)
+    exit_marker(0)
   end
 
   defp render(view, command) do

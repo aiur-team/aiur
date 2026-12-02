@@ -4,6 +4,7 @@ defmodule Aiur.Gateway.RepoSnapshot do
   alias Aiur.{AlertFeed, BuildQueue, DecisionQuery, DecisionTicketKey, Project}
   alias Aiur.Gateway.Identity
   alias Aiur.GitHub.{BudgetLedger, OpenIssueSnapshot}
+  alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.Orchestrator.SnapshotStore
   alias Aiur.Ownership.View
   alias Aiur.Project.{Context, Supervisors}
@@ -33,7 +34,7 @@ defmodule Aiur.Gateway.RepoSnapshot do
         {:exit, {%{repo: repo}, _}} -> %{repo: repo, freshness: "unavailable"}
       end)
     else
-      case Aiur.GitHub.Config.repo() do
+      case GitHubConfig.repo() do
         repo when is_binary(repo) -> [Context.with_project(nil, fn -> read_project(repo) end)]
         _ -> []
       end
