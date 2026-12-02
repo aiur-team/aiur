@@ -169,7 +169,14 @@ A durable per-PR ledger records what they saw:
 - The CI poll re-raises a ready PR in `human-review` after `agent.unreviewed_pr_age_limit_minutes` (default 120) when the current head is green and has no review on that head. Any review counts, whatever its state or author, so a bot comment on the head silences it; a `CHANGES_REQUESTED` decision from an older head does not. It repeats with the same interval until the head changes or receives a review; the attention names the PR, ticket, head SHA and age. Its ready timestamp and retry deadline survive daemon restarts.
 - Wake records carry `head_sha` and, when cached review submissions provide it, `last_review_sha`; the Executor drops a ready wake when both match.
 
-Where a webhook is proven, the comment sweep reconciles running and review-state tickets, watched PRs, and explicitly queued reconciliation targets. It uses one conversation read per watched PR. A comment a delivery already handled does not wake the agent again. See [Comments arriving twice](/apis/github-webhooks#comments-arriving-twice).
+The daemon reconciles missed webhook comments using the repository's issue-comment
+and inline review-comment endpoints. Each stream starts at most once per minute.
+It requests updates in ascending order and follows the next page link after a full
+page. The persisted cursor overlaps the last observed update by two minutes.
+
+An ETag is sent only for the same cursor query and a partial first page. Webhooks
+and the sweep deduplicate each comment version, so an edit can wake a worker
+while an already processed version cannot. See [Comments arriving twice](/apis/github-webhooks#comments-arriving-twice).
 
 Comment discovery reuses open-PR listing pages for 30 seconds. A complete listing can answer that a ticket has no open PR. When the store refuses a listing page, discovery can fall back to a ticket lookup cached for 30 seconds. Merge and CI decision reads still revalidate the listing.
 

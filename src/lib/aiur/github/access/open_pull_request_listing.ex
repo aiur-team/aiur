@@ -4,6 +4,7 @@ defmodule Aiur.GitHub.Access.OpenPullRequestListing do
   alias Aiur.GitHub.Access
 
   @page_size 30
+  @projection_version 2
   @resource :branch_pull_request_listing_all
 
   @spec fetch(String.t() | nil, keyword(), Access.freshness(), String.t()) :: {:ok, [map()]} | {:error, term()}
@@ -53,13 +54,22 @@ defmodule Aiur.GitHub.Access.OpenPullRequestListing do
     fetcher = fn fetch_opts ->
       with {:ok, token} <- Access.require_token(opts) do
         request = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
-        request_page(request, url, token, caller, fetch_opts[:etag])
+        request_page(request, url, token, caller, projection_etag(key, fetch_opts[:etag]))
       end
     end
 
     with {:ok, %{"pulls" => pulls, "next" => next}, _meta} <-
            Access.resource_need(key, fetcher, freshness: freshness, reason: "open pull request listing", caller: caller, refusal_ttl_ms: 60_000) do
       fetch_page(repo, next, page + 1, [pulls | pages], context)
+    end
+  end
+
+  defp projection_etag(_key, nil), do: nil
+
+  defp projection_etag(key, etag) do
+    case Access.fetch_resource(key) do
+      {:ok, %{data: %{"projection" => @projection_version}}} -> etag
+      _old_projection -> nil
     end
   end
 
@@ -72,7 +82,7 @@ defmodule Aiur.GitHub.Access.OpenPullRequestListing do
         headers = Map.get(response, :headers, [])
         next = Access.parse_next_page_url(headers)
         validator = page_validator(headers, next, length(pulls))
-        {:ok, %{"pulls" => Enum.map(pulls, &project/1), "next" => next}, validator}
+        {:ok, %{"pulls" => Enum.map(pulls, &project/1), "next" => next, "projection" => @projection_version}, validator}
 
       {:ok, %{status: 304} = response} ->
         {:not_modified, Access.header(Map.get(response, :headers, []), "etag") || etag}
@@ -91,11 +101,15 @@ defmodule Aiur.GitHub.Access.OpenPullRequestListing do
 
   defp project(pull) do
     pull
-    |> Map.take(~w(number title body state draft html_url updated_at mergeable review_decision head_committed_at head base user))
+    |> Map.take(~w(number title body state draft html_url updated_at mergeable review_decision head_committed_at head base user labels))
     |> Map.replace_lazy("head", &project_head/1)
     |> Map.replace_lazy("base", &take_fields(&1, ~w(ref sha)))
     |> Map.replace_lazy("user", &take_fields(&1, ~w(login)))
+    |> Map.replace_lazy("labels", &project_labels/1)
   end
+
+  defp project_labels(labels) when is_list(labels), do: Enum.map(labels, &take_fields(&1, ["name"]))
+  defp project_labels(labels), do: labels
 
   defp project_head(head) when is_map(head) do
     head

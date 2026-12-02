@@ -20,7 +20,7 @@ defmodule Aiur.GitHub.Listeners.Comments.Driver do
       Keyword.get_lazy(opts, :tracker_kind, &Config.tracker_kind/0) != "github" ->
         {cursor, %{}}
 
-      PollCadence.within_class_cadence?(cursor.last_started_at_ms, now_ms, :review) ->
+      opts[:repo_stream_only] != true and PollCadence.within_class_cadence?(cursor.last_started_at_ms, now_ms, :review) ->
         {cursor, %{}}
 
       true ->
@@ -155,13 +155,14 @@ defmodule Aiur.GitHub.Listeners.Comments.Driver do
   defp spawn_poll(cursor, input, opts, now_ms) do
     listener = self()
     ref = make_ref()
-    targets = TargetSelection.reconcile_targets_for_poll(cursor, input, opts)
+    targets = if opts[:repo_stream_only], do: MapSet.new(), else: TargetSelection.reconcile_targets_for_poll(cursor, input, opts)
     poll_cursor = %{cursor | reconcile_targets: targets}
     task_fun = fn -> send(listener, {:github_comments_polled, ref, Poll.run(poll_cursor, input, opts)}) end
     {owner, monitor} = OwnedPoll.spawn_owned_poll(listener, input.ownership_key, ref, task_fun, Keyword.get(opts, :owner_phase_hook))
     target_count = TargetSelection.max_comment_poll_target_count(poll_cursor, input, opts)
     abandon_after = Poll.setup_timeout_ms(opts) + GithubCommentsPoller.max_duration_ms(target_count, opts) + @abandon_margin_ms
     poll = %{ref: ref, owner: owner, owner_monitor_ref: monitor, started_at_ms: now_ms, abandon_after_ms: abandon_after, reconcile_targets: targets}
-    %{cursor | poll: poll, reconcile_targets: MapSet.difference(cursor.reconcile_targets, targets), last_started_at_ms: now_ms}
+    last_started = if opts[:repo_stream_only], do: cursor.last_started_at_ms, else: now_ms
+    %{cursor | poll: poll, reconcile_targets: MapSet.difference(cursor.reconcile_targets, targets), last_started_at_ms: last_started}
   end
 end

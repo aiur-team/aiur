@@ -120,6 +120,21 @@ defmodule Aiur.GitHub.Client.OpenPullRequestListingTest do
     refute_received {:listing_page_size, _}
   end
 
+  test "strict listing refreshes an old projection before trusting its validator" do
+    key = ResourceStore.key_for_repo(:branch_pull_request_listing_all, "owner/repo", "open:1")
+    :ok = ResourceStore.put_resource(key, %{"pulls" => [], "next" => nil}, etag: "old-projection")
+    parent = self()
+
+    request = fn call ->
+      send(parent, {:projection_request, call[:etag]})
+      pr = %{"number" => 49, "head" => %{"ref" => "aiur/35-readable"}, "labels" => [%{"name" => "agent:watch", "id" => 7}]}
+      {:ok, %{status: 200, body: [pr], headers: [{"etag", "new-projection"}]}}
+    end
+
+    assert {:ok, %{"labels" => [%{"name" => "agent:watch"}]}} = Client.fetch_open_pull_request_for_branch(35, request_fun: request)
+    assert_received {:projection_request, nil}
+  end
+
   # Fourteen open pull requests on its-everdred/open-games listed at 262 KiB,
   # over the store's 256 KiB body cap, so the listing was never held and every
   # lookup paid for a full `200`. The held listing keeps what lookups read.

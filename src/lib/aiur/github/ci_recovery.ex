@@ -26,6 +26,40 @@ defmodule Aiur.GitHub.CIRecovery do
   @spec read(String.t(), keyword()) :: {:ok, map() | list() | binary()} | {:error, term()}
   def read(path, opts), do: request(:get, path, nil, opts)
 
+  @doc "Revalidates rerun progress for a single head without changing the strict write guards."
+  @spec poll_rerun(map(), String.t(), keyword()) :: {:ok, map()} | {:error, term()}
+  def poll_rerun(%{"id" => id, "attempt" => attempt}, head, opts) do
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token(opts) do
+      key = Access.key(:ci_rerun_observation, owner, repo, "#{head}:#{id}:#{attempt}")
+      url = "#{Access.base_url()}/repos/#{owner}/#{repo}/actions/runs/#{id}"
+      fetcher = fn fetch_opts -> fetch_rerun(url, token, fetch_opts[:etag], opts) end
+
+      with {:ok, run, _meta} <- Access.resource_need(key, fetcher, freshness: {:max_age_ms, 60_000}, reason: "pending CI rerun"),
+           do: {:ok, run}
+    end
+  end
+
+  defp fetch_rerun(url, token, etag, opts) do
+    request = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
+    call = %{method: :get, url: url, token: token, caller: "ci_recovery"}
+    call = if etag, do: Map.put(call, :etag, etag), else: call
+
+    case request.(call) do
+      {:ok, %{status: 200, body: body} = response} when is_map(body) ->
+        {:ok, Map.take(body, ~w(head_sha status run_attempt)), Access.header(Map.get(response, :headers, []), "etag")}
+
+      {:ok, %{status: 304}} ->
+        {:not_modified, etag}
+
+      {:ok, response} ->
+        {:error, Access.github_status_error(response)}
+
+      {:error, _} = error ->
+        error
+    end
+  end
+
   @spec rerun(integer(), keyword()) :: {:ok, map()} | {:error, term()}
   def rerun(run, opts), do: request(:post, "/actions/runs/#{run}/rerun-failed-jobs", %{}, opts)
 

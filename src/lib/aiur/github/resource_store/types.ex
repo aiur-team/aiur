@@ -27,6 +27,7 @@ defmodule Aiur.GitHub.ResourceStore.Types do
     :landing_merge_group_runs,
     :ci_failure_digest,
     :completed_ci_jobs,
+    :ci_rerun_observation,
     :completed_ci_job_test_paths,
     :main_watch,
     :flake_issues,
