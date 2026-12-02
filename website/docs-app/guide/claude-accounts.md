@@ -211,7 +211,7 @@ The thread ID includes a random dispatch identifier, so a fresh dispatch
 cannot reuse a turn's trace ID. A `restart --keep-agents` handoff preserves
 the interrupted turn's trace and round number at the saved checkpoint.
 An in-flight request is replayed with the same round number. Turns and rounds
-start at 1. A failed or paused turn still consumes a turn number.
+start at 1. Failed and paused turns consume a turn number.
 
 Identity fields never copy titles, prompts
 or workspace paths. Privacy Mode excludes prompt/completion content while
