@@ -33,7 +33,7 @@ defmodule Aiur.GitHub.Quota.CallerCeiling do
       formatted_ceiling = :erlang.float_to_binary(ceiling, decimals: 1)
       message = "GitHub Core caller #{caller} is using #{rate} points/hour (ceiling #{formatted_ceiling} points/hour)"
 
-      case emit.("system.github.quota.caller_ceiling.#{id}", message: message, reason: message, severity: "warning", needs_attention: true, central: true) do
+      case emit.("system.github.quota.core.caller_ceiling.#{id}", message: message, reason: message, severity: "warning", needs_attention: true, central: true) do
         :ok -> MapSet.put(alerted, caller)
         _unpublished -> alerted
       end

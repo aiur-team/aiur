@@ -30,13 +30,13 @@ defmodule Aiur.GitHub.Quota.CallerCeilingTest do
 
     send(quota, :check_sample_freshness)
 
-    assert_receive {:alert, "system.github.quota.caller_ceiling." <> _id = topic, opts}, 1000
+    assert_receive {:alert, "system.github.quota.core.caller_ceiling." <> _id = topic, opts}, 1000
     assert opts[:needs_attention]
     assert opts[:message] =~ "branch_poll is using 1020.0 points/hour (ceiling 1000.0 points/hour)"
 
     send(quota, :check_sample_freshness)
     Quota.snapshot(quota)
     refute_received {:alert, ^topic, _opts}
-    refute_received {:alert, "system.github.quota.caller_ceiling." <> _, _opts}
+    refute_received {:alert, "system.github.quota.core.caller_ceiling." <> _, _opts}
   end
 end
