@@ -1,13 +1,9 @@
 # Operating Notes
 
-Setup lives in [`src/README.md`](src/README.md).
+Setup lives in [`src/README.md`](src/README.md). Product decisions live in [`docs/research/product-decisions.md`](docs/research/product-decisions.md): read them before planning or reviewing, and record operator direction there in the same session.
 
 Engineering norms live in [`CONTRIBUTING.md`](CONTRIBUTING.md). New features use
 Rust or TypeScript. See the [language cutoff](CONTRIBUTING.md#language-cutoff).
-
-Product decisions live in [`docs/research/product-decisions.md`](docs/research/product-decisions.md).
-Read it before planning or reviewing work. When the operator gives product
-direction, record it there in the same session, not only in agent memory.
 
 ## Orientation
 
