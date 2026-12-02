@@ -11,6 +11,7 @@ defmodule Aiur.Orchestrator.RetryEngine.Scheduling do
   alias Aiur.Orchestrator.RetryEngine.PollFailure
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.{TicketTransition, TrackerTasks}
+  alias Aiur.PollCadence
   alias Aiur.Signal
 
   @continuation_retry_delay_ms 1_000
@@ -194,6 +195,7 @@ defmodule Aiur.Orchestrator.RetryEngine.Scheduling do
     Map.get(metadata, :delay_type) not in [
       :continuation,
       :capacity_wait,
+      :workspace_ownership_store_timeout,
       :model_limit_wait,
       :local_budget_hold,
       :precondition,
@@ -247,6 +249,9 @@ defmodule Aiur.Orchestrator.RetryEngine.Scheduling do
   def retry_delay(_attempt, %{delay_type: :capacity_wait}) do
     @continuation_retry_delay_ms
   end
+
+  def retry_delay(_attempt, %{delay_type: :workspace_ownership_store_timeout}),
+    do: PollCadence.base_interval_ms(class: :dispatch)
 
   def retry_delay(_attempt, %{delay_type: :model_limit_wait}) do
     max(Config.poll_interval_seconds() * 1_000, 10_000)
@@ -315,6 +320,9 @@ defmodule Aiur.Orchestrator.RetryEngine.Scheduling do
 
       :capacity_wait ->
         Logger.warning("Retrying capacity precondition issue_id=#{issue_id} issue_identifier=#{identifier} in #{delay_ms}ms (agent_attempt #{attempt})#{error_suffix}")
+
+      :workspace_ownership_store_timeout ->
+        Logger.warning("Deferring dispatch after workspace ownership store timeout issue_id=#{issue_id} issue_identifier=#{identifier} retry_in_ms=#{delay_ms} agent_attempt=#{attempt}")
 
       :local_budget_hold ->
         Logger.warning("Retrying local GitHub budget hold issue_id=#{issue_id} issue_identifier=#{identifier} in #{delay_ms}ms (agent_attempt #{attempt})#{error_suffix}")
