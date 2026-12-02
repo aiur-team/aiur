@@ -342,14 +342,15 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
   end
 
   defp observe_rerun(issue, result, runs, attempt, opts) do
-    observations = Enum.map(runs, &CIRecovery.read("/actions/runs/#{&1["id"]}", opts))
+    fresh? = fresh_failures?(result, attempt)
+    observations = if fresh?, do: Enum.map(runs, &CIRecovery.poll_rerun(&1, result.head_sha, opts)), else: []
 
     case Enum.find(observations, fn observation -> actions_denied?(observation) end) do
       {:error, reason} ->
         rerun_error(issue, result, "rerun_unavailable", reason, opts)
 
       nil ->
-        if fresh_failures?(result, attempt) and Enum.zip(runs, observations) |> Enum.all?(&rerun_completed?(&1, result.head_sha)) do
+        if fresh? and Enum.zip(runs, observations) |> Enum.all?(&rerun_completed?(&1, result.head_sha)) do
           RetryEvidence.enqueue(result.head_sha, attempt, opts)
           maybe_retry_again(issue, result, attempt, opts)
         else

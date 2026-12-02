@@ -133,6 +133,8 @@ defmodule Aiur.Orchestrator.OperatorMessages.DeliveryPolicy do
   # ordering hazard above is unchanged.
   defp deliver_now?(_state, _entry, %{delivery: %{consume_at: :pull}}), do: false
 
+  defp deliver_now?(_state, %{control: %{status: :paused}}, %{delivery: %{non_interrupting: true}}), do: false
+
   defp deliver_now?(state, %{control: %{status: :paused}} = running_entry, item) do
     if input_waiting_self_pause?(running_entry) and
          is_nil(PauseResume.current_pending_pause_reason(state, running_entry)) do

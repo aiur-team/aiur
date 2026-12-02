@@ -40,6 +40,40 @@ defmodule Aiur.AgentRunner.HandoffBodyGateTest do
     assert_receive {:applied, ^fixed}, 100
   end
 
+  test "Aiur handoff requires a passing lint result block for the open PR head" do
+    issue = %Aiur.Issue{id: "gid-8537", identifier: "8537", state: "in-progress"}
+    base = body(@head, "- `aiur pre-pr` -> passed")
+
+    block = """
+    ```text
+    --- aiur pre-pr result (paste into the PR body) ---
+    Head SHA: #{@head}
+    Base SHA: #{@base}
+    Result: PASS
+    PASS lint-guards
+    --- end aiur pre-pr result ---
+    ```
+    """
+
+    pr = %{"number" => 8537, "head" => %{"sha" => @head}, "base" => %{"repo" => %{"full_name" => "aiur-team/aiur"}}}
+
+    for state <- ["ci-wait", "human-review"],
+        invalid <- ["", String.replace(block, "Result: PASS", "Result: FAIL"), String.replace(block, "PASS lint-guards", ""), String.replace(block, @head, @stale_head)] do
+      pr = Map.put(pr, "body", base <> "
+" <> invalid)
+      opts = [open_pr_fetcher: fn "8537" -> {:ok, pr} end]
+      assert {:refused, :missing_passing_pre_pr, message} = ReworkHandoffGuard.evidence_blockers(issue, state, nil, opts)
+      assert message =~ "Run `aiur pre-pr`"
+      assert {:error, {:missing_passing_pre_pr, _message}} = ReworkHandoffGuard.verify_tested_head(pr, "8537", state)
+    end
+
+    pr = Map.put(pr, "body", base <> "
+" <> block)
+    opts = [open_pr_fetcher: fn "8537" -> {:ok, pr} end]
+    assert :allow = ReworkHandoffGuard.evidence_blockers(issue, "ci-wait", nil, opts)
+    assert :ok = ReworkHandoffGuard.verify_tested_head(pr, "8537", "human-review")
+  end
+
   # A refused bound that kept the ticket active was redispatched within a minute
   # and looped no-op turns for hours, holding a slot; agent:error frees it.
   test "a no-op bound refused by the PR body check ends the ticket in error, not review or in-progress" do

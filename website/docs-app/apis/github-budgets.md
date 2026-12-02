@@ -139,6 +139,11 @@ use the first resource after `/repos/{owner}/{repo}`; a bare repository read is
 This makes those admissions visible by endpoint; it does not itself reduce
 quota. Use `aiur usage github` for code-caller attribution.
 
+The daemon checks Core callers once a minute using the same points-per-hour
+calculation as the caller ranking. A caller exceeding 20% of the observed
+Core limit raises one named attention per quota window. Worker wrapper calls
+and free `304` responses do not contribute to that alert.
+
 ### Ownership callers
 
 The ticket ownership refs (`refs/aiur/owners/<ticket>`) add two callers:

@@ -28,7 +28,7 @@ defmodule VoiceConverse.Drafts do
 
     @type t :: %__MODULE__{
             draft_id: String.t(),
-            kind: :instruction | :consult,
+            kind: :instruction | :consult | :pause,
             status: VoiceConverse.Drafts.status(),
             text: String.t(),
             target: map(),
@@ -56,6 +56,10 @@ defmodule VoiceConverse.Drafts do
   def propose_consult(%__MODULE__{} = projection, text, opts \\ []) do
     propose(projection, :consult, text, opts)
   end
+
+  @doc false
+  @spec propose_pause(t(), String.t(), keyword()) :: {:ok, Draft.t(), t()} | {:error, term()}
+  def propose_pause(%__MODULE__{} = projection, text, opts), do: propose(projection, :pause, text, opts)
 
   defp propose(projection, kind, text, opts) do
     with :ok <- validate_text(text),
@@ -237,6 +241,7 @@ defmodule VoiceConverse.Drafts do
   defp kind(:instruction), do: {:ok, :instruction}
   defp kind("consult"), do: {:ok, :consult}
   defp kind(:consult), do: {:ok, :consult}
+  defp kind(kind) when kind in [:pause, "pause"], do: {:ok, :pause}
   defp kind(_kind), do: :error
   defp status(status) when status in @statuses, do: {:ok, status}
 
