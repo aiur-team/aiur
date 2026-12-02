@@ -17,6 +17,7 @@ Label read/create failures stop startup before agents start and explain the requ
 | Poll | What it tracks | Why it exists |
 | --- | --- | --- |
 | Tracker state | Issue labels, active tickets, blockers, and pull requests | Keeps dispatch and the Units page aligned with GitHub. |
+| Ticket ledger blockers | For open `agent:todo` issues older than 24 hours, the existing bounded dependency cache refreshes up to 20 oldest blocker lists per listing. Failed or capped reads leave blocker status unknown instead of claiming no blocker. | Distinguishes blocker waits from other idle todo tickets without adding dependency reads for fresh tickets. |
 | Ticket ownership (`instance.ownership: github`) | One uncached listing of `refs/aiur/owners/` per dispatch poll after tracker preflight succeeds, using [`ownership_ref_read`](/apis/github-budgets#ownership-callers) | Startup claim recovery waits for a usable local snapshot. A failed listing or one older than three effective dispatch intervals gives unknown ownership. |
 | Ticket branches | Validated refs and commits; subscribed known-ref changes trigger async compare (`per_page=1`, caller `ticket_branch_rewrite`) | `behind`/`diverged` or 404 emits `ticket.N.branch.force-push` (404: `previous_missing`). Errors/holds log and count `[:aiur, :events, :branch_rewrite, :error]`; new/unsubscribed refs skip compare. |
 | Comments and reviews | Trusted issue comments, PR comments, reviews, unresolved threads, and cached PR approval/merge-queue/ready timestamps | Wakes the correct agent for operator direction or rework; the five-minute Executor sweep reuses these fields and raises durable wakes without its own GitHub request. Agent Workpad comments are parsed for checklist progress at the same comment boundary and publish only percent, phase, checklist counts, and the first unchecked step; they do not wake the agent or add a GitHub read. Webhooks and polling share the comment resource version for deduplication. It looks up findings against cached PR bodies or merge-group entries and reports their cache age; entries older than five minutes (or with unknown age) remain visible as `unverified`. Oversized merge-group pages use a compact per-run age index; at the body-byte cap, `ResourceStore.Memory.enforce/2` sheds least-recently-written bodies until they fit. |
@@ -245,11 +246,11 @@ A page-1 `304` on a churned ticket cannot self-heal: the change that would refre
 
 Only trust a `304` for a paginated read when the read was single-page (then page 1 *is* the list), or when the validator kept is the last page's rather than the first's. If neither is practical, do not make the read conditional: an unconditional read that is correct beats a conditional one that is quietly wrong.
 
-The open-PR branch lookup is a narrow exception: new PRs appear on page 1, so its validator changes. A later-page closure may remain visible until page 1 changes or a pull-request webhook arrives. This held listing serves only branch lookups, not general paginated-list queries.
+The shared open PR listing keeps one validator per 30-row page. Each page stores the fields used for branch lookup, CI, ticket links, and overlap review, including the full PR descriptions. A full terminal page is read unconditionally so a new successor page can be discovered.
 
 Dispatch authorization keeps one validator per timeline page and revalidates every page. A full last page is always read unconditionally, because a new event opens the next page without changing it. An unchanged timeline then costs no billable request, and a changed one costs one per changed page.
 
-The held open-PR listing drops REST URL templates (`_links` and `*_url` keys except `html_url`) so it fits the resource store's body cap and keeps its validator.
+Landing keeps up to five pages per merge-group run status and stores the identifying fields, queue branch and head, timestamps, and result used by its readers. If either listing still exceeds the per-entry cap, Aiur logs the caller and defers requests for that key for 60 seconds. Strict reads report the page as unavailable during that window.
 
 Issue comments and PR changed files drain every page; single-list readers refuse a next page with `pagination_unexpected` rather than return a partial list.
 

@@ -3,21 +3,22 @@ defmodule Aiur.GitHub.Client.OpenPullRequestListingTest do
 
   import Aiur.GitHub.ClientTestSupport
 
-  alias Aiur.GitHub.{Client, CycleFetchCache, ResourceStore}
+  alias Aiur.GitHub.{Access, Client, CycleFetchCache, ResourceStore}
 
   setup do
     setup_client()
 
     keys = [
-      ResourceStore.key_for_repo(:branch_pull_request_listing_all, "owner/repo", "open"),
+      ResourceStore.key_for_repo(:branch_pull_request_listing_all, "owner/repo", "open:1"),
+      ResourceStore.key_for_repo(:branch_pull_request_listing_all, "owner/repo", "open:2"),
       ResourceStore.key_for_repo(:branch_pull_request, "owner/repo", "35")
     ]
 
-    Enum.each(keys, &ResourceStore.drop_data/1)
+    Enum.each(keys, &ResourceStore.forget/1)
 
     on_exit(fn ->
       CycleFetchCache.end_cycle()
-      Enum.each(keys, &ResourceStore.drop_data/1)
+      Enum.each(keys, &ResourceStore.forget/1)
     end)
   end
 
@@ -68,8 +69,7 @@ defmodule Aiur.GitHub.Client.OpenPullRequestListingTest do
     assert_receive {:conditional, ^etag}, 1000
     assert Agent.get(counts, & &1) == %{full: 1, conditional: 2}
 
-    assert [%{"number" => 49}, %{"number" => 50}, %{"number" => 51}] =
-             ResourceStore.data(ResourceStore.key_for_repo(:branch_pull_request_listing_all, "owner/repo", "open"))
+    assert {:ok, [%{"number" => 49}, %{"number" => 50}, %{"number" => 51}], _at} = Access.cached_open_pull_request_listing("owner/repo")
 
     assert {:ok, %{data: ^webhook_pr, source: :webhook}} = ResourceStore.fetch(webhook_key)
   end
@@ -89,6 +89,7 @@ defmodule Aiur.GitHub.Client.OpenPullRequestListingTest do
           "number" => number,
           "html_url" => "https://github.com/owner/repo/pull/#{number}",
           "body" => "Fixes ##{number}",
+          "user" => %{"login" => "contributor", "type" => "User"},
           "_links" => %{"self" => %{"href" => "https://api.github.com/repos/owner/repo/pulls/#{number}"}},
           "diff_url" => "https://github.com/owner/repo/pull/#{number}.diff",
           "head" => %{"ref" => "aiur/#{number}", "sha" => "sha#{number}", "repo" => repository},
@@ -112,7 +113,9 @@ defmodule Aiur.GitHub.Client.OpenPullRequestListingTest do
 
     assert {:ok, pr} = Client.fetch_open_pull_request_for_branch(7, request_fun: request_fun)
     assert %{"number" => 7, "html_url" => "https://github.com/owner/repo/pull/7", "body" => "Fixes #7"} = pr
-    assert %{"ref" => "aiur/7", "sha" => "sha7", "repo" => %{"full_name" => "owner/repo", "owner" => %{"login" => "owner"}}} = pr["head"]
+    assert %{"ref" => "aiur/7", "sha" => "sha7", "repo" => %{"full_name" => "owner/repo"}} = pr["head"]
+    assert pr["user"] == %{"login" => "contributor"}
+    refute Map.has_key?(pr["head"]["repo"], "owner")
     refute Map.has_key?(pr, "_links")
     refute Map.has_key?(pr, "diff_url")
     assert_receive :full_listing, 1000
@@ -122,5 +125,48 @@ defmodule Aiur.GitHub.Client.OpenPullRequestListingTest do
     assert {:ok, %{"number" => 9}} = Client.fetch_open_pull_request_for_branch(9, request_fun: request_fun)
     assert_receive :conditional, 1000
     refute_received :full_listing
+  end
+
+  test "pages above the aggregate cap retain distinct validators and later-page edits" do
+    parent = self()
+    body = String.duplicate("Review evidence. ", 480)
+    [first, second] = Enum.chunk_every(for(number <- 1..40, do: %{"number" => number, "head" => %{"ref" => "aiur/#{number}"}, "body" => body}), 30)
+    assert byte_size(Jason.encode!(first ++ second)) > 256 * 1024
+    assert byte_size(Jason.encode!(first)) < 256 * 1024
+
+    next_url = "https://api.github.com/repos/owner/repo/pulls?per_page=30&state=open&page=2"
+    first_headers = [{"etag", "first"}, {"link", ~s(<#{next_url}>; rel="next")}]
+    updated = [%{hd(second) | "body" => "Closes #3100"} | tl(second)]
+
+    request_fun = fn %{url: url} = request ->
+      page = if url == next_url, do: 2, else: 1
+      etag = Map.get(request, :etag)
+      send(parent, {:page, page, etag})
+
+      case {page, etag} do
+        {1, nil} ->
+          {:ok, %{status: 200, body: first, headers: first_headers}}
+
+        {1, "first"} ->
+          {:ok, %{status: 304}}
+
+        {2, nil} ->
+          {:ok, %{status: 200, body: second, headers: [{"etag", "second"}]}}
+
+        {2, "second"} ->
+          {:ok, %{status: 200, body: updated, headers: [{"etag", "second-edited"}]}}
+      end
+    end
+
+    assert {:ok, %{"number" => 31, "body" => ^body}} = Client.fetch_open_pull_request_for_branch(31, request_fun: request_fun)
+    assert_receive {:page, 1, nil}, 1000
+    assert_receive {:page, 2, nil}, 1000
+    CycleFetchCache.end_cycle()
+    assert {:ok, %{"number" => 31, "body" => "Closes #3100"}} = Client.fetch_open_pull_request_for_branch(31, request_fun: request_fun)
+    assert_receive {:page, 1, "first"}, 1000
+    assert_receive {:page, 2, "second"}, 1000
+
+    expected = first ++ updated
+    assert {:ok, ^expected, _at} = Access.cached_open_pull_request_listing("owner/repo")
   end
 end

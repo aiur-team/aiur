@@ -173,6 +173,7 @@ defmodule Aiur.Claude.Repl.LauncherTest do
     assert session.os_pid == 5050
     assert session.process_group_id == 5050
     assert session.workspace == ws
+    assert session.fork_config_dir == "/profiles/max"
     assert session.remote_control == false
     assert session.session_url == nil
 

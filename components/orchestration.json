@@ -4,6 +4,8 @@
   "layer": 3,
   "kind": "in-app",
   "paths": [
+    "scripts/test-ticket-ledger.sh",
+    "scripts/ticket-ledger/**",
     "src/lib/aiur/agent_chat.ex",
     "src/lib/aiur/agent_queue.ex",
     "src/lib/aiur/agent_queue_item.ex",
@@ -58,11 +60,14 @@
     "src/lib/aiur/review_policy_runtime.ex",
     "src/lib/aiur/test_quarantine.ex",
     "src/lib/aiur/test_quarantine/**",
+    "src/lib/aiur/ticket_ledger.ex",
+    "src/lib/aiur/ticket_ledger/**",
     "src/lib/aiur/ticket_markers.ex",
     "src/lib/aiur/toolchain.ex",
     "src/lib/aiur/toolchain/**",
     "src/priv/agent_triggers/**",
-    "src/priv/held_agent_conversations/**"
+    "src/priv/held_agent_conversations/**",
+    "src/priv/ticket-ledger/**"
   ],
   "facades": [
     "*"

@@ -5,6 +5,7 @@ defmodule Aiur.GitHub.TimelineCache do
   @table :aiur_github_dispatch_authorization_timelines
   @index :aiur_github_dispatch_authorization_timeline_index
   @max_entries 1_000
+  @caller "dispatch_authorization"
 
   @spec clear() :: :ok
   def clear do
@@ -36,6 +37,27 @@ defmodule Aiur.GitHub.TimelineCache do
     end
   end
 
+  @spec refused?(String.t(), String.t(), String.t()) :: boolean()
+  def refused?(owner, repo, id), do: Access.resource_refusal_active?(key(owner, repo, id))
+
+  @spec project_events([term()]) :: [term()]
+  def project_events(events) do
+    # Keep one row per event so the page counts still delimit revalidated pages.
+    Enum.map(events, fn
+      event when is_map(event) ->
+        event
+        |> Map.take(~w(id event type created_at actor label))
+        |> Map.replace_lazy("actor", &keep_field(&1, "login"))
+        |> Map.replace_lazy("label", &keep_field(&1, "name"))
+
+      other ->
+        other
+    end)
+  end
+
+  defp keep_field(value, field) when is_map(value), do: Map.take(value, [field])
+  defp keep_field(value, _field), do: value
+
   @spec put(String.t(), String.t(), String.t(), String.t() | nil, [map()], boolean(), pos_integer(), [map()] | nil) :: :ok
   def put(owner, repo, id, etag, events, single_page?, per_page, pages \\ nil) do
     held = %{etag: etag, events: events, single_page?: single_page?, per_page: per_page, pages: pages, repository: {owner, repo}}
@@ -44,7 +66,7 @@ defmodule Aiur.GitHub.TimelineCache do
 
     now = System.system_time(:millisecond)
     data = %{"events" => events, "single_page" => single_page?, "per_page" => per_page, "pages" => persisted_pages(pages), "stored_at_ms" => now}
-    Access.put_resource(key(owner, repo, id), data, etag: etag, source: :fetch)
+    Access.put_resource(key(owner, repo, id), data, etag: etag, source: :fetch, caller: @caller, refusal_ttl_ms: 60_000)
     bound_persisted(owner, repo, id, now)
     :ok
   end
@@ -52,7 +74,7 @@ defmodule Aiur.GitHub.TimelineCache do
   defp persisted(owner, repo, id, per_page) do
     with {:ok, %{data: %{"events" => events, "single_page" => single_page?, "per_page" => ^per_page} = data, etag: etag}} <- Access.fetch_resource(key(owner, repo, id)),
          true <- is_list(events) and Enum.all?(events, &valid_event?/1) and is_boolean(single_page?) do
-      %{events: events, single_page?: single_page?, per_page: per_page, etag: etag, pages: restored_pages(Map.get(data, "pages"))}
+      %{events: project_events(events), single_page?: single_page?, per_page: per_page, etag: etag, pages: restored_pages(Map.get(data, "pages"))}
     else
       _other -> nil
     end

@@ -8,7 +8,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.TerminalPRTest do
   alias Aiur.GitHub.{CIPollBatch, CIPollBatchTestSupport}
   alias Aiur.Orchestrator.CiLifecycle
   alias Aiur.Orchestrator.CiLifecycle.PrLessReview
-  alias Aiur.Orchestrator.{CiWaitDraftStall, TrackerTasks}
+  alias Aiur.Orchestrator.{CiWaitDraftStall, EventTopics, TrackerTasks}
   alias Aiur.Orchestrator.State
 
   setup :ci_lifecycle_setup
@@ -21,6 +21,34 @@ defmodule Aiur.Orchestrator.CiLifecycle.TerminalPRTest do
     poll_terminal_ci(%State{}, ticket, %{decision: :pending, pull_request: %{"number" => 91, "state" => "merged"}})
 
     assert_received {:tracker_update, ^identifier, "human-review", [expected_state: "ci-wait"]}
+  end
+
+  test "a passing rerun moves an unpaused error ticket back to rework" do
+    identifier = "error-ci-#{System.unique_integer([:positive])}"
+    ticket = issue(identifier, "error")
+
+    assert %State{} =
+             EventTopics.route(%State{}, %{topic: "ticket.#{identifier}.ci.passed"},
+               error_recovery_issue_fetcher: fn [^identifier] -> {:ok, [ticket]} end,
+               error_recovery_transition_fun: fn issue, target ->
+                 send(self(), {:recovered, issue.identifier, target})
+                 :ok
+               end
+             )
+
+    assert_received {:recovered, ^identifier, "rework"}
+  end
+
+  test "a passing CI event leaves a paused error ticket untouched" do
+    identifier = "paused-error-ci-#{System.unique_integer([:positive])}"
+    ticket = %{issue(identifier, "error") | paused: true}
+
+    EventTopics.route(%State{}, %{topic: "ticket.#{identifier}.ci.passed"},
+      error_recovery_issue_fetcher: fn [_id] -> {:ok, [ticket]} end,
+      error_recovery_transition_fun: fn _, _ -> flunk("paused tickets must not auto-recover") end
+    )
+
+    refute_received {:recovered, _, _}
   end
 
   test "a closed unmerged PR reports its cause and moves the ticket to rework" do

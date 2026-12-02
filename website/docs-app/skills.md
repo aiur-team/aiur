@@ -45,6 +45,11 @@ from the repository root; add `--json` for machine-readable output. The table
 reports tracked-text totals and added, removed and moved lines by source, test,
 docs, generated/vendor and other areas.
 
+The census also counts ordinary files over 500 lines at each revision and
+excludes the generated lockfiles listed by exact path in
+`scripts/check-file-size.py`. The size gate requires npm or Bun to reproduce
+each changed listed lockfile byte for byte before accepting it.
+
 Git-detected rename/copy pairs credit
 unchanged lines as moved to the original area; edits count as added/removed.
 
@@ -244,7 +249,7 @@ The hourly dashboard visual check can discover the control URL and credentials f
 | [aiur-about](https://aiur.team/skills/aiur-about/SKILL.md) | Understand or evaluate Aiur | Operating model, features, interfaces and skill selection. |
 | [aiur-init](https://aiur.team/skills/aiur-init/SKILL.md) | First-time setup | Installation, the setup wizard and repository readiness. |
 | [aiur-build](../../.claude/skills/aiur-build/SKILL.md) | Plan a large feature | Aiur's layer on the shared `build-order` skill: planning-pack formats, the continuous-build collection as one epic holding product features over lanes, approval freeze, GitHub promotion, and Executor handoff. |
-| [aiur-run](../../.claude/skills/aiur-run/SKILL.md) | Operate a run | Executor sweep findings, per-ticket deep dives through `research-spike`, per-feature progress at `/?view=list&list=features`, accepted boundary through review and merge. |
+| [aiur-run](../../.claude/skills/aiur-run/SKILL.md) | Operate a run | Ticket-ledger review on every audit, Executor sweep findings, per-ticket deep dives through `research-spike`, per-feature progress at `/?view=list&list=features`, accepted boundary through review and merge. |
 | [aiur-monitor](../../.claude/skills/aiur-monitor/SKILL.md) | Inspect a live run | Status board and alert feed. |
 | [aiur-meta](../../.claude/skills/aiur-meta/SKILL.md) | Hourly audit | Executor sweep findings, five dashboard surfaces and per-feature progress at `/?view=list&list=features`, feature-work share, bottleneck, and durable findings. |
 | [aiur-handoff](../../.claude/skills/aiur-handoff/SKILL.md) | Executor handoff | Boot document for the next Executor. |

@@ -40,21 +40,21 @@ defmodule Aiur.GitHub.ResourceStore.Body do
   # what you sent" and "I am holding nothing" are different instructions to
   # `deposit/5`: the first must leave a good held body untouched, the second is a
   # caller depositing an empty answer.
-  @spec storable_data(term(), term()) :: {:ok, term()} | :refused
-  def storable_data(_key, nil), do: {:ok, nil}
+  @spec storable_data(term(), term(), String.t() | nil) :: {:ok, term()} | :refused
+  def storable_data(_key, nil, _caller), do: {:ok, nil}
 
-  def storable_data(key, data) do
+  def storable_data(key, data, caller) do
     cond do
       not json_round_trips?(data) ->
         Logger.error(
-          "GitHub.ResourceStore refused a body for #{inspect(key)} that JSON cannot round-trip unchanged; " <>
+          "GitHub.ResourceStore refused a body for #{inspect(key)} that JSON cannot round-trip unchanged; caller=#{inspect(caller)}; " <>
             "deposit string-keyed JSON data or the entry would change shape across a restart"
         )
 
         :refused
 
       oversized?(data) ->
-        Logger.warning("GitHub.ResourceStore refused an oversized body for #{inspect(key)}; any previously held body is kept")
+        Logger.warning("GitHub.ResourceStore refused an oversized body for #{inspect(key)}; any previously held body is kept caller=#{inspect(caller)}")
 
         :refused
 
@@ -76,6 +76,23 @@ defmodule Aiur.GitHub.ResourceStore.Body do
   end
 
   def json_round_trips?(_data), do: false
+
+  # A blocked_by list over the cap (a closed issue with many blockers whose
+  # embedded issue bodies are large) is held as a projection of the fields the
+  # readers use, so it fits and the next read is a cache hit, not a refetch.
+  @blocker_fields ~w(id number state state_reason repository_url html_url updated_at closed_at)
+
+  @spec compact_blockers(list()) :: list()
+  def compact_blockers(blockers) when is_list(blockers) do
+    if oversized?(blockers), do: Enum.map(blockers, &compact_blocker/1), else: blockers
+  end
+
+  defp compact_blocker(%{} = blocker) do
+    labels = for %{"name" => name} <- List.wrap(blocker["labels"]), do: %{"name" => name}
+    blocker |> Map.take(@blocker_fields) |> Map.put("labels", labels)
+  end
+
+  defp compact_blocker(other), do: other
 
   # Measured as the JSON the checkpoint would have to write, for two reasons: it
   # is the size that actually costs something, and a body JSON cannot encode —

@@ -119,6 +119,13 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
   end
 
   test "status reports only the daemon's own admission hold as the binding constraint", %{orchestrator: pid} do
+    issue = queued_issue("daemon-admission-hold")
+
+    write_workflow_file!(Aiur.Workflow.workflow_file_path(),
+      tracker_kind: "memory",
+      tracker_active_states: [issue.state]
+    )
+
     local_schedulers = System.schedulers_online()
     local_load = local_schedulers * 2.0
     previous_loadavg = Application.get_env(:aiur, :loadavg_source_override)
@@ -165,11 +172,11 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
       |> Map.merge(%{
         max_concurrent_agents: 10,
         effective_concurrent_agents: 10,
-        last_polled_issues: %{"queued" => queued_issue()},
+        last_polled_issues: %{issue.id => issue},
         load_envelope_state: %{last_decrease_ms: nil, cpu_snapshot: baseline_cpu, bootstrap_complete?: true}
       })
       |> Dispatcher.maybe_choose_under_load(
-        [queued_issue()],
+        [issue],
         fn state, _issues ->
           send(self(), :dispatched)
           state
@@ -181,6 +188,8 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
 
     assert %{signal: :load, measured: ^local_load, threshold: ^threshold, reclaimable_cpu_percent: 5.0} =
              sampled.capacity_hold
+
+    assert :dispatch == DispatchPolicy.dispatch_candidate_decision(issue, sampled)
 
     # A persisted hold without corroboration fields still has to render (an older
     # daemon's state, or a signal that carries none).
