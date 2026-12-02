@@ -187,8 +187,7 @@ defmodule Aiur.LandingWatch.PolicyLandingSafetyTest do
           {:ok, files}
 
         {"get", ^tree_path} ->
-          entries = for file <- files, do: %{"path" => file["filename"], "type" => "blob", "mode" => Keyword.get(opts, :mode, "100644"), "sha" => file["sha"]}
-          {:ok, %{"sha" => @tree, "truncated" => false, "tree" => entries}}
+          {:ok, %{"sha" => @tree, "truncated" => false, "tree" => tree_entries(files, opts)}}
 
         {"get", "repos/owner/repo/rules/branches/main"} ->
           {:ok, branch_rules(opts)}
@@ -200,6 +199,11 @@ defmodule Aiur.LandingWatch.PolicyLandingSafetyTest do
           repository_response(method, path)
       end
     end
+  end
+
+  defp tree_entries(files, opts) do
+    mode = Keyword.get(opts, :mode, "100644")
+    for file <- files, do: %{"path" => file["filename"], "type" => "blob", "mode" => mode, "sha" => file["sha"]}
   end
 
   defp pull_request_response(sha, count) do
