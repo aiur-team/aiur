@@ -100,7 +100,6 @@ defmodule Aiur.Claude.Repl.Launcher do
 
     Aiur.Perf.event(:repl_agent_spawn,
       workspace: ctx.workspace,
-      fork_config_dir: NativeFork.config_dir(:claude_code, Keyword.get(ctx.opts, :env, [])),
       remote_control: ctx.rc?,
       resumed: is_binary(resume_id)
     )
@@ -312,6 +311,7 @@ defmodule Aiur.Claude.Repl.Launcher do
       process_group_id: process_group_id,
       process_group_identity: process_group_identity,
       workspace: ctx.workspace,
+      fork_config_dir: NativeFork.config_dir(:claude_code, Keyword.get(ctx.opts, :env, [])),
       transcript_path: nil,
       started_at: ctx.started_at,
       projects_dir: Keyword.get(ctx.opts, :projects_dir),

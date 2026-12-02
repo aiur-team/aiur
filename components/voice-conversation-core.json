@@ -12,7 +12,9 @@
     "*"
   ],
   "facade_pending": "MP-R1-C1-T02",
-  "requires": ["harness-adapters"],
+  "requires": [
+    "harness-adapters"
+  ],
   "optional": [],
   "owns": {
     "config": [],

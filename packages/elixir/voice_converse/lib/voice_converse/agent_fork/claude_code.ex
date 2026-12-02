@@ -71,27 +71,50 @@ defmodule VoiceConverse.AgentFork.ClaudeCode do
         message: %{role: "user", content: [%{type: "text", text: AgentFork.native_prompt(question)}]}
       })
 
-      OsProcess.collect(port, ctx, %{started: started, first_token_ms: nil}, &handle_message/2)
+      OsProcess.collect(
+        port,
+        ctx,
+        %{started: started, first_token_ms: nil, requests: %{}, active_request: nil},
+        &handle_message/2
+      )
     after
       # The stream-json process waits for more input after its answer; the group kill ends it.
       OsProcess.stop(port, os_pid)
     end
   end
 
-  defp handle_message(%{"type" => "stream_event", "event" => event}, %{first_token_ms: nil} = acc) do
-    case event do
-      %{"type" => "content_block_delta", "delta" => %{"type" => "text_delta"}} ->
-        {:cont, %{acc | first_token_ms: System.monotonic_time(:millisecond) - acc.started}}
-
-      _ ->
-        {:cont, acc}
-    end
-  end
+  defp handle_message(%{"type" => "stream_event", "event" => event}, acc), do: {:cont, stream_event(event, acc)}
 
   defp handle_message(%{"type" => "result"} = result, acc) do
+    finish(result, acc)
+  end
+
+  defp handle_message(_message, acc), do: {:cont, acc}
+
+  defp stream_event(%{"type" => "message_start", "message" => %{"id" => id, "model" => model, "usage" => usage}}, acc)
+       when is_binary(id) and is_map(usage) do
+    %{acc | active_request: id, requests: Map.put(acc.requests, id, %{id: id, model: model, tokens: usage})}
+  end
+
+  defp stream_event(%{"type" => "message_delta", "usage" => usage}, %{active_request: id} = acc)
+       when is_binary(id) and is_map(usage) do
+    update_in(acc.requests[id].tokens, &Map.merge(&1, usage))
+  end
+
+  defp stream_event(
+         %{"type" => "content_block_delta", "delta" => %{"type" => "text_delta"}},
+         %{first_token_ms: nil} = acc
+       ) do
+    %{acc | first_token_ms: System.monotonic_time(:millisecond) - acc.started}
+  end
+
+  defp stream_event(_event, acc), do: acc
+
+  defp finish(result, acc) do
     usage = %{
       session_id: result["session_id"],
       tokens: result["usage"],
+      requests: Map.values(acc.requests),
       cost_usd: result["total_cost_usd"],
       first_token_ms: acc.first_token_ms,
       duration_ms: System.monotonic_time(:millisecond) - acc.started
@@ -105,8 +128,6 @@ defmodule VoiceConverse.AgentFork.ClaudeCode do
         {:halt, {:error, {:claude_result, result["subtype"]}}}
     end
   end
-
-  defp handle_message(_message, acc), do: {:cont, acc}
 
   defp env(%{config_dir: dir}, opts) when is_binary(dir), do: AgentFork.child_env(opts, [{"CLAUDE_CONFIG_DIR", dir}])
   defp env(_handle, opts), do: AgentFork.child_env(opts, [])

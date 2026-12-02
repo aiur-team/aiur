@@ -66,7 +66,9 @@ defmodule VoiceConverse.AgentForkStubs do
         :answer ->
           ~S"""
           echo '{"type":"system","subtype":"init"}'
+          echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"request-1","model":"claude-sonnet-4-6","usage":{"input_tokens":10,"output_tokens":1}}}}'
           echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"It"}}}'
+          echo '{"type":"stream_event","event":{"type":"message_delta","usage":{"output_tokens":5}}}'
           echo '{"type":"result","subtype":"success","is_error":false,"result":"It hid the real error.","session_id":"child-session-1","usage":{"input_tokens":10,"output_tokens":5},"total_cost_usd":0.01}'
           sleep 30
           """

@@ -28,6 +28,7 @@ defmodule Aiur.Harness.ForkTest do
 
     assert {:ok, %{answer: "It hid the real error.", fork_id: "child-session-1", usage: usage}} = Harness.fork(ref, "Why?", max_turns: 2)
     assert usage.origin == :fork
+    assert [%{id: "request-1", model: "claude-sonnet-4-6", tokens: %{"input_tokens" => 10, "output_tokens" => 5}}] = usage.requests
     refute Map.has_key?(usage, :cost_usd)
     argv = Stubs.recorded(root, "argv")
     assert Enum.chunk_every(argv, 2, 1, :discard) |> Enum.member?(["--resume", Stubs.parent_id()])

@@ -54,8 +54,8 @@ defmodule Aiur.Harness do
       else: :replay
   end
 
-  # The native runners own their deadline and clean up the process group before returning.
-  defp bounded(:native, adapter, session, request, opts), do: invoke(adapter, session, request, opts)
+  # Fork adapters own their deadline and clean up any child processes before returning.
+  defp bounded(mode, adapter, session, request, opts) when mode in [:native, :history_copy], do: invoke(adapter, session, request, opts)
 
   defp bounded(_mode, adapter, session, request, opts) do
     task = Task.async(fn -> invoke(adapter, session, request, opts) end)

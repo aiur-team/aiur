@@ -9,8 +9,19 @@ defmodule Aiur.OpenAICompat.HistoryFork do
   @read_tools ~w(read_file list_files)
 
   @spec run(Backend.session(), Backend.fork_request()) :: Backend.fork_result()
-  def run(%{session_pid: pid} = session, %{prompt: prompt, read_only: true, max_turns: limit})
-      when is_pid(pid) and is_binary(prompt) and is_integer(limit) and limit > 0 do
+  def run(%{session_pid: pid} = session, %{prompt: prompt, read_only: true, max_turns: limit, timeout_ms: timeout})
+      when is_pid(pid) and is_binary(prompt) and is_integer(limit) and limit > 0 and is_integer(timeout) and timeout > 0 do
+    task = Task.async(fn -> copy(session, prompt, limit) end)
+
+    case Task.yield(task, timeout) || Task.shutdown(task, :brutal_kill) do
+      {:ok, result} -> result
+      nil -> {:error, :timeout}
+    end
+  end
+
+  def run(_session, _request), do: {:error, :invalid_fork_request}
+
+  defp copy(%{session_pid: pid} = session, prompt, limit) do
     state = Session.get(pid)
     fork_id = "history-copy-#{System.unique_integer([:positive, :monotonic])}"
     question = %{"role" => "user", "content" => AgentFork.native_prompt(prompt)}
@@ -28,8 +39,6 @@ defmodule Aiur.OpenAICompat.HistoryFork do
   catch
     :exit, _ -> {:error, :session_closed}
   end
-
-  def run(_session, _request), do: {:error, :invalid_fork_request}
 
   defp complete(_state, _tools, 0, _usage, _record), do: {:error, :fork_turn_limit}
 
