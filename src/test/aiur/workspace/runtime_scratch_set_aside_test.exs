@@ -39,6 +39,19 @@ defmodule Aiur.Workspace.RuntimeScratchSetAsideTest do
     assert File.read!(Path.join(stale, "website/dist/notes.txt")) == "leftover\n"
   end
 
+  test "quarantines unproven notes, partial skills and an unsafe logs node", ctx do
+    %{workspace: workspace, workspace_root: workspace_root} = ctx
+    File.mkdir_p!(Path.join(workspace, ".claude/skills/aiur-agent"))
+    File.write!(Path.join(workspace, ".claude/skills/aiur-agent/SKILL.md"), "partial\n")
+    File.write!(Path.join(workspace, "logs"), "not a directory")
+
+    assert {:ok, ^workspace, true} = Provisioner.ensure_workspace(workspace, nil)
+
+    assert [stale] = Path.wildcard(Path.join(workspace_root, "4962.stale-*"))
+    assert File.read!(Path.join(stale, ".claude/skills/aiur-agent/SKILL.md")) == "partial\n"
+    assert File.read!(Path.join(stale, "logs")) == "not a directory"
+  end
+
   test "never quarantines a workspace with git metadata", ctx do
     %{workspace: workspace, workspace_root: workspace_root} = ctx
     File.mkdir_p!(Path.join(workspace, ".git"))
