@@ -57,7 +57,7 @@ jobs:
   publish:
     name: publish eligible package versions
     needs: check
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_packages == true && (needs.check.outputs.contracts == 'true' || needs.check.outputs.conversation == 'true')
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_packages == true && (needs.check.outputs.contracts == 'true' || needs.check.outputs.conversation == 'true')
     runs-on: ubuntu-24.04
     permissions:
       contents: read
