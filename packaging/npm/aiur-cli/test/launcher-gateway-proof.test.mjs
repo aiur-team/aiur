@@ -1,4 +1,4 @@
-import { test, expect } from "bun:test";
+import { test, expect, beforeEach } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -6,6 +6,10 @@ import { root, useTempRoot, NODE_EXEC } from "./launcher-support.mjs";
 import { ownership, gateways, mvp } from "./gateway-proof-captures.mjs";
 
 useTempRoot();
+beforeEach(() => {
+  const initialized = spawnSync("git", ["init", "--quiet", root], { encoding: "utf8" });
+  expect(initialized.status).toBe(0);
+});
 
 const launcher = new URL("../bin/aiur.js", import.meta.url).pathname;
 const proof = new URL("../libexec/proof/main.ts", import.meta.url).pathname;

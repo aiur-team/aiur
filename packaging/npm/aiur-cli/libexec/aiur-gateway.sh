@@ -54,7 +54,7 @@ gateway_collect() {
   rm -rf -- "$result_dir"
 }
 
-# @cli-reference aiur gateway prove SUITE [--capture FILE] [--peer NAME] [--grant-step G4|G10] | Evaluate captured gateway runbook observations, write a redacted evidence file, and exit 1 on failure. | aiur gateway prove ownership --capture soak.json
+# @cli-reference aiur gateway prove SUITE [--capture FILE] [--peer NAME] | Run gateway proof probes and write redacted evidence. | aiur gateway prove ownership --capture soak.json
 cmd_gateway_prove() {
   command -v bun >/dev/null 2>&1 || { echo "aiur: gateway prove requires Bun on PATH" >&2; return 69; }
   bun "$engine_dir/proof/main.ts" "$engine_dir/aiur-engine.sh" "$@"

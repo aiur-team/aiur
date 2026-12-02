@@ -34,6 +34,31 @@ descriptions. For a complete example of the format, see the
   hashes for equality comparisons. A screenshot or approval alone does not
   satisfy the automated assertions for its scenario.
 
+## Collect transcript and ownership evidence
+
+For a live R1 or A1, set `workspaceRoots` to a mapping of two gateway labels
+to their workspace directories. Each directory contains per-ticket
+`logs/agent.ndjson` files. Make both roots readable locally, for example by
+copying the remote workspace logs to a local directory. Paths are relative to
+the capture or absolute. Set UTC `start` and `end`, and optionally pass
+`probeTickets` to limit the export to those ticket IDs.
+
+The launcher exports run rows itself and fetches the corresponding ownership
+histories from the checkout's `origin` into a temporary Git repository. This
+replaces `rowsFiles`, `runs`, `ownersFile`, and `owners` for that scenario.
+The same inputs work for R2, A5 outage records, A13 and A14 when their
+observation windows are available. Collect PR and label counts separately.
+R1 can supply the transcripts for R4 and the owner history for R1b.
+
+## Live peer checks
+
+Supply `--peer NAME` to run status, list, wrong-pin, selector parity and
+unreachable write checks. Use a registered peer with its identity pinned.
+The wrong-pin and legacy selector checks use temporary registry entries.
+The write transport check uses a deliberately unreachable loopback endpoint.
+For the G7 recovery and audit assertion, collect the runbook observations on
+the actual receiving gateway. The runner never stops a daemon.
+
 ## Ownership
 
 | Test | Capture |
@@ -69,8 +94,8 @@ in the test window.
 | G10 | `selfStatus`, `thirdStatus`, `selfError`, `thirdError`, `audit`, and registry hashes before and after both requests. |
 
 Use the native grant confirmation on the receiver with
-`aiur gateway prove gateways --peer <caller> --grant-step G4`. For G10,
-run `aiur gateway prove gateways --peer <other-peer> --grant-step G10` on
+`aiur gateway prove gateways --peer <caller> --grant-step G4 --instance <local-key>`. For G10,
+run `aiur gateway prove gateways --peer <other-peer> --grant-step G10 --instance <local-key>` on
 each receiving gateway, then confirm there. Open the G4 request before G4
 and the G10 requests only when testing the full-trust boundary. Both native
 Commands keep dispatch running and require a human dashboard confirmation.
