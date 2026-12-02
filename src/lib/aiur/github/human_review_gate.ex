@@ -357,7 +357,7 @@ defmodule Aiur.GitHub.HumanReviewGate do
     # the identical body keeps the held validator rather than knocking it out.
     #
     # The per-cycle `Client.fetch_open_pull_request_for_branch` lookup shares
-    # the repository-wide page-one listing under `:branch_pull_request_listing_all`.
+    # the repository-wide paged listing under `:branch_pull_request_listing_all`.
     # That validator belongs to the query and never writes this per-ticket PR
     # body key.
     fetcher = fn _opts ->

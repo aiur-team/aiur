@@ -139,6 +139,9 @@ defmodule Aiur.GitHub.Access do
   defdelegate drop_data(key), to: Aiur.GitHub.ResourceStore
   defdelegate drop_etag(key), to: Aiur.GitHub.ResourceStore
   defdelegate etag(key), to: Aiur.GitHub.ResourceStore
+  @spec cached_open_pull_request_listing(String.t()) :: {:ok, [map()], integer()} | :miss
+  defdelegate cached_open_pull_request_listing(repo), to: Aiur.GitHub.Access.OpenPullRequestListing, as: :cached
+
   defdelegate fetch_resource(key), to: Aiur.GitHub.ResourceStore, as: :fetch
   defdelegate flush(server \\ Aiur.GitHub.ResourceStore), to: Aiur.GitHub.ResourceStore
   defdelegate key(resource_type, owner, repo, id), to: Aiur.GitHub.ResourceStore
@@ -153,6 +156,9 @@ defmodule Aiur.GitHub.Access do
   defdelegate membership_snapshot(owner, repo), to: Aiur.GitHub.ResourceStore
   defdelegate processed?(key, version \\ nil), to: Aiur.GitHub.ResourceStore
   defdelegate put_etag(key, etag, previous \\ :any), to: Aiur.GitHub.ResourceStore
+  @spec resource_refusal_active?(key() | nil) :: boolean()
+  defdelegate resource_refusal_active?(key), to: Aiur.GitHub.ResourceStore, as: :refusal_active?
+
   defdelegate put_resource(key, data, opts \\ []), to: Aiur.GitHub.ResourceStore
   defdelegate regression?(held, version), to: Aiur.GitHub.ResourceStore
   defdelegate replace_membership(owner, repo, expected, edges), to: Aiur.GitHub.ResourceStore

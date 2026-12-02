@@ -206,5 +206,20 @@ defmodule Aiur.CodingAgent.Backend do
   @callback release_native_question(session(), native_ref :: term(), String.t()) ::
               :ok | {:error, :not_pending | :session_gone | term()}
 
-  @optional_callbacks interrupt: 1, steer: 3, reply_native_question: 3, release_native_question: 3
+  @type fork_mode :: :native | :history_copy | :replay
+  @type fork_request :: %{
+          required(:prompt) => String.t(),
+          required(:read_only) => true,
+          required(:max_turns) => pos_integer(),
+          required(:timeout_ms) => pos_integer()
+        }
+  @type fork_result :: {:ok, %{fork_id: String.t(), answer: String.t(), usage: map()}} | {:error, term()}
+
+  @doc "Report how the adapter can consult a read-only copy of a session."
+  @callback fork_capability() :: fork_mode()
+
+  @doc "Answer from an isolated copy of the supplied session without resuming or changing the parent."
+  @callback fork_session(session(), fork_request()) :: fork_result()
+
+  @optional_callbacks interrupt: 1, steer: 3, reply_native_question: 3, release_native_question: 3, fork_capability: 0, fork_session: 2
 end

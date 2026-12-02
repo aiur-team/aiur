@@ -68,10 +68,11 @@ defmodule Aiur.AgentRunner do
     end
   end
 
-  # A local budget hold exits with its structured reason so AgentDown can defer
-  # the retry without consuming attempts (#4679).
   @doc false
   @spec handle_run_error(Issue.t(), term()) :: :ok | no_return()
+  def handle_run_error(_issue, {:workspace_ownership_unavailable, {:store_unavailable, {:timeout, {GenServer, :call, _}}}} = reason),
+    do: exit({:workspace_ownership_store_timeout, reason})
+
   def handle_run_error(issue, reason) do
     McpSocketFailure.exit_if_launch_failure(reason)
 
@@ -93,6 +94,7 @@ defmodule Aiur.AgentRunner do
         exit(reason)
 
       is_map(Aiur.LocalBudgetHold.reason(reason)) ->
+        # Preserve the reset deadline and failure attempt count in AgentDown (#4679).
         Logger.warning("Agent run deferred by local GitHub budget hold for #{issue_context(issue)}: #{inspect(reason)}; retrying after the hold resets")
         exit(reason)
 

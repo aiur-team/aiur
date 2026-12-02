@@ -165,7 +165,7 @@ GitHub-backed runs meter the shared credential's core and GraphQL budgets, with 
 
 At zero, daemon requests are rejected locally and agent-launched `gh` commands wait on the recorded reset instead of retrying into the exhausted budget. Quota state that has not yet been observed fails open so startup is not blocked by a meter.
 
-Aiur also coordinates request *shape* across all local instances that share a credential. A host-local SQLite broker at `~/.aiur/github-budget/` keys state by SHA-256 fingerprints, never the token or consumer identity itself. It enforces a shared requests-per-minute ceiling, total and endpoint-family in-flight ceilings, and jittered admission starts.
+The host-local SQLite broker at `~/.aiur/github-budget/` coordinates request pacing and in-flight limits across instances sharing a credential. It keys state by SHA-256 fingerprints. See the [GitHub API budget rules](/apis/github-budgets) for quota-based pacing and cooldowns.
 
 A primary exhaustion holds its resource globally. Secondary limits and `Retry-After` hold every consumer of that token, including separate daemons and agent `gh` commands. Without `python3`, the optional broker fails open; `claude-repl` still needs it for lifecycle-hook spooling.
 
@@ -183,7 +183,7 @@ tracker:
 When active consumers of the same token disagree, the broker uses the most
 restrictive ceilings and the widest stagger observed in the preceding two
 minutes. This prevents a permissive second instance from raising the shared
-limit above another instance's configured safety boundary.
+limit above another instance's configured safety boundary where pacing applies.
 
 At startup Aiur installs an optional Executor-shell wrapper at `~/.aiur/bin/gh`. Put that directory ahead of the system `gh` in an Executor shell's `PATH` to share the same budget for direct CLI calls.
 
@@ -343,7 +343,7 @@ return `405`.
 
 ## Run telemetry
 
-Aiur records daemon-owned run telemetry by default. The daemon continuously records resource samples for itself, locally attributable ticket process trees, and the Executor process when it can be identified.
+Aiur records daemon-owned run telemetry by default. The daemon continuously records resource samples for itself, locally attributable ticket process trees, and the Executor process when it can be identified. OpenRouter agents can also send [Langfuse traces through Broadcast](./claude-accounts#langfuse-via-openrouter-broadcast).
 
 It also records sanitized ticket lifecycle boundaries such as dispatch, workspace setup, implementation, build/test, PR/review, pause/resume, and rework. Prompt text, command text, and output are never included.
 

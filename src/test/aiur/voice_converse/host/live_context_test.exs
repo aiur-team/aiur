@@ -142,7 +142,7 @@ defmodule Aiur.VoiceConverse.Host.LiveContextTest do
     assert :ok = LiveContext.subscribe(target, subscriber, :commands, exchange: exchange)
     assert 1 == publish(exchange, "ticket.42.agent.decision.requested", %{question: "Ship?"})
     # Monitor the adapter rather than sleeping while Exchange reaps its bindings.
-    [{_, adapter, _}] = :ets.tab2list(:persistent_term.get({{Exchange, :table}, exchange}))
+    [{_, adapter, _}] = :ets.tab2list(:persistent_term.get({{Aiur.Events.TopicExchange, :table}, exchange}))
     monitor = Process.monitor(adapter)
     send(subscriber, :stop)
     assert_receive {:DOWN, ^monitor, :process, ^adapter, _}, 1_000

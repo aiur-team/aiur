@@ -79,7 +79,7 @@ The cached ticket-PR reader accepts a partial poll update when that verified hea
 
 A deposit records what Aiur is *holding*, never what it has *handled*. The two are separate facts: only a successful publish marks a comment processed, so caching a body can never suppress the event for it — including for a change Aiur made itself, where the body is cached and the self-loop stays filtered.
 
-A cold, corrupt or stopped cache falls back to fetching. It costs throughput, never correctness. Timelines persist (at most 1,000 bodies per repository). After boot, single-page evidence is ETag-revalidated against the current allowlist. Multi-page timelines and a `304` reporting a new page require a full refetch.
+A cold, corrupt or stopped cache falls back to fetching. It costs throughput, never correctness. The cache persists up to 1,000 timelines per repository with event IDs, event types, timestamps, label names, and actor logins. Each page keeps its own validator. A refused timeline logs the caller and defers reads for 60 seconds.
 
 After a handoff restart, adopted tickets skip first-poll authorization but keep their fresh lifecycle state.
 
@@ -110,7 +110,11 @@ The webhook shortens reaction time for repository events while polling continues
 | Signature | GitHub `X-Hub-Signature-256`, HMAC-SHA256 over the raw request body. |
 | Events | `issues`, `issue_comment`, `pull_request`, `pull_request_review`, `pull_request_review_comment`, `pull_request_review_thread`, `check_run`, `check_suite`, `push`, `branch_protection_rule`, `repository_ruleset`, and `repository`. |
 
-The hostname is yours to choose — `hooks.aiur.dev` is this operator's setup, not a requirement. Without a domain, a quick tunnel (`cloudflared tunnel --url`) exposes the daemon on a temporary public URL, fine for a single session.
+The hostname is yours to choose — `hooks.aiur.dev` is this operator's setup, not a requirement. Hosted instances can receive deliveries directly at their HTTPS `server.public_url`; they do not need a tunnel. Home instances can use a Cloudflare tunnel (`cloudflared tunnel --url`) when they have no public ingress.
+
+Each instance needs its own deliveries. Configure one repository webhook per instance, using its `server.public_url` and `AIUR_GITHUB_WEBHOOK_SECRET`. A home instance may use its tunnel URL alongside hosted URLs.
+
+This setup uses repository webhooks because a GitHub App has one webhook URL per App and cannot fan deliveries out to several instances.
 
 `POST /api/v1/github/webhook` has no configuration keys and no bearer credential, authenticates every delivery by its `X-Hub-Signature-256` digest, and fails closed.
 

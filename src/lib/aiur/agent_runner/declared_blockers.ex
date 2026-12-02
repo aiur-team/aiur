@@ -63,7 +63,24 @@ defmodule Aiur.AgentRunner.DeclaredBlockers do
   end
 
   @spec status(term(), term()) :: status() | nil
-  def status(ticket, blocker), do: get_in(read(), [storage_key(ticket), key(blocker)])
+  def status(ticket, blocker) do
+    case get_in(read(), [storage_key(ticket), key(blocker)]) do
+      %{"confirmed_at_ms" => _} -> "confirmed"
+      status -> status
+    end
+  end
+
+  @doc "Confirmed local blockers and when their hold was confirmed. Legacy records predate this run's listings."
+  @spec confirmed(term()) :: %{String.t() => integer()}
+  def confirmed(ticket) do
+    read()
+    |> Map.get(storage_key(ticket), %{})
+    |> Enum.reduce(%{}, fn
+      {blocker, %{"confirmed_at_ms" => at}}, acc when is_integer(at) -> Map.put(acc, blocker, at)
+      {blocker, "confirmed"}, acc -> Map.put(acc, blocker, 0)
+      _, acc -> acc
+    end)
+  end
 
   @doc "Unconfirmed worker-declared blockers of `ticket`; dispatch treats them as satisfied."
   @spec advisory(term()) :: MapSet.t(String.t())
@@ -83,9 +100,12 @@ defmodule Aiur.AgentRunner.DeclaredBlockers do
   def set_verdict(ticket, blocker, verdict) when verdict in [:confirm, :dismiss] do
     case status(ticket, blocker) do
       nil -> {:error, :not_declared}
-      _ -> put(storage_key(ticket), blocker, if(verdict == :confirm, do: "confirmed", else: "dismissed"))
+      _ -> put(storage_key(ticket), blocker, verdict_record(verdict))
     end
   end
+
+  defp verdict_record(:confirm), do: %{"confirmed_at_ms" => System.system_time(:millisecond)}
+  defp verdict_record(:dismiss), do: "dismissed"
 
   @doc "Raises the needs-attention Executor alert naming the declared link."
   @spec alert(term(), term()) :: :ok
