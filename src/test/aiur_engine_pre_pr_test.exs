@@ -68,9 +68,12 @@ defmodule AiurEnginePrePrTest do
     pr_json = Path.join(fixture, "pr.json")
 
     body =
-      "## Local tests\n\nPolicy: partial\nTested head: " <>
+      "## Summary\n\n- `kept` as written -> here\n\n## Local tests\n\nPolicy: partial\nTested head: " <>
         String.duplicate("a", 40) <>
-        "\nBase: `main` @ `" <> sha <> "`\nSelection: focused\n- `mix test` -> pass\n"
+        "\nBase: `main` @ `" <>
+        sha <>
+        "`\nSelection: focused\n- `mix test` -> pass\n" <>
+        "- `mix credo --strict` (changed files) -> no issues\n- `mix lint` on src -> pass\n"
 
     # Each refresh rewrites pr.json, so every run starts again from this seed.
     File.write!(
@@ -135,6 +138,11 @@ defmodule AiurEnginePrePrTest do
     assert refreshed =~ "Base: main @ #{sha}\n"
     refute refreshed =~ "Tested head: `"
     refute refreshed =~ "Base: `"
+    # #6143: the refresh moves a note out from between the closing backtick and ->, inside Local tests only.
+    assert refreshed =~ "- `mix credo --strict` -> no issues (changed files)\n"
+    assert refreshed =~ "- `mix lint` -> pass (on src)\n"
+    assert refreshed =~ "- `mix test` -> pass\n"
+    assert refreshed =~ "- `kept` as written -> here\n"
 
     {output, failed_refresh} = run_refresh(fixture, repo, [{"FAIL_EDIT", "1"}])
 
@@ -282,6 +290,40 @@ defmodule AiurEnginePrePrTest do
     assert File.read!(Path.join(fixture, "nice-command")) =~ "-n 10"
   end
 
+  test "pre-pr activates mise before isolating the scoped test environment" do
+    fixture = fixture("mise-before-isolation")
+    repo = Path.join(fixture, "repo")
+    git!(repo, ["switch", "-c", "feature"])
+    File.cp!(Path.expand("../../scripts/with-test-environment.sh", __DIR__), Path.join(repo, "scripts/with-test-environment.sh"))
+    git!(repo, ["add", "."])
+    git!(repo, ["commit", "-m", "add shared test runner"])
+
+    mise = Path.join(fixture, "bin/mise")
+    mix = Path.join(fixture, "bin/mix")
+    File.rename!(mise, mise <> "-original")
+
+    File.write!(mise, """
+    #!/usr/bin/env bash
+    if [[ "$*" == *"mix test"* ]]; then
+      [[ "$HOME" == "#{fixture}/home" ]] || exit 79
+      shift 2
+      exec "$@"
+    fi
+    exec "#{mise}-original" "$@"
+    """)
+
+    File.write!(mix, """
+    #!/usr/bin/env bash
+    [[ "$HOME" != "#{fixture}/home" && -d "$HOME" ]] || exit 80
+    echo "$*" > "#{fixture}/shared-test-command"
+    """)
+
+    Enum.each([mise, mix], &File.chmod!(&1, 0o755))
+    {output, 0} = run_pre_pr(fixture, repo, selector_mode: "scoped", gate_mode: "pass")
+    assert output =~ "PASS affected tests"
+    assert File.read!(Path.join(fixture, "shared-test-command")) == "test --max-cases 4 test/scoped_test.exs\n"
+  end
+
   test "shared support that selects no tests refuses pre-pr" do
     fixture = fixture("empty-support-selection")
     repo = Path.join(fixture, "repo")
@@ -396,6 +438,81 @@ defmodule AiurEnginePrePrTest do
     assert File.read!(Path.join(fixture, "test-env")) == "clean\n", output
   end
 
+  test "structural gate gives its subprocesses the pinned toolchain" do
+    fixture = fixture("structure-toolchain")
+    repo = Path.join(fixture, "repo")
+
+    File.write!(Path.join(repo, "scripts/check-pr-structure.py"), """
+    import subprocess
+    assert subprocess.check_output(["pinned-tool"], text=True).strip() == "pinned version"
+    """)
+
+    git!(repo, ["commit", "-am", "add structural tool probe"])
+    {output, status} = run_with_installed_tools(fixture, repo)
+
+    assert status == 0, output
+    assert output =~ "PASS check-pr-structure"
+  end
+
+  test "isolated reader HOME reuses the installed toolchain" do
+    fixture = fixture("reader-toolchain")
+    repo = Path.join(fixture, "repo")
+    git!(repo, ["switch", "-c", "feature"])
+    File.mkdir_p!(Path.join(repo, "src/test"))
+    File.write!(Path.join(repo, "src/test/reader_test.exs"), "File.read!(\"collision.txt\")\n")
+    File.write!(Path.join(repo, "collision.txt"), "feature\n")
+    git!(repo, ["add", "."])
+    git!(repo, ["commit", "-m", "add reader fixture"])
+
+    {output, status} = run_with_installed_tools(fixture, repo)
+
+    refute File.exists?(Path.join(fixture, "install-attempt")), output
+    assert status == 0, output
+    assert output =~ "PASS reader tests"
+    assert File.read!(Path.join(fixture, "reader-home")) =~ Path.join(fixture, "aiur-pre-pr.")
+  end
+
+  defp run_with_installed_tools(fixture, repo) do
+    home = Path.join(fixture, "home")
+    tool = Path.join(home, ".local/share/mise/installs/pinned-tool/1/bin/pinned-tool")
+    File.mkdir_p!(Path.dirname(tool))
+    File.write!(tool, "#!/bin/sh\necho 'pinned version'\n")
+    File.chmod!(tool, 0o755)
+    mise = Path.join(fixture, "bin/mise")
+    File.rename!(mise, mise <> "-fixture")
+
+    File.write!(mise, """
+    #!/usr/bin/env bash
+    data_dir="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
+    tool_bin="$data_dir/installs/pinned-tool/1/bin"
+    if [[ "$*" == *"mix test"* ]]; then
+      echo "$HOME" > "#{fixture}/reader-home"
+      test -x "$tool_bin/pinned-tool" || { touch "#{fixture}/install-attempt"; exit 1; }
+    fi
+    if [[ "$*" == *check-pr-structure.py* ]]; then
+      shift 2
+      PATH="$tool_bin:$PATH" exec "$@"
+    fi
+    exec "$0-fixture" "$@"
+    """)
+
+    File.chmod!(mise, 0o755)
+
+    System.cmd("bash", [@engine, "pre-pr"],
+      cd: repo,
+      env: [
+        {"HOME", home},
+        {"MISE_DATA_DIR", nil},
+        {"XDG_DATA_HOME", nil},
+        {"TMPDIR", fixture},
+        {"BASH_ENV", nil},
+        {"PRE_PR_GATE_MODE", "pass"},
+        {"PATH", Path.join(fixture, "bin") <> ":" <> System.get_env("PATH")}
+      ],
+      stderr_to_stdout: true
+    )
+  end
+
   defp run_refresh(fixture, repo, env) do
     File.rm(Path.join(fixture, "polls"))
     File.cp!(Path.join(fixture, "pr-seed.json"), Path.join(fixture, "pr.json"))
@@ -405,6 +522,8 @@ defmodule AiurEnginePrePrTest do
       env:
         [
           {"PATH", Path.join(fixture, "bin") <> ":" <> System.get_env("PATH")},
+          # An agent shell hook would put the real gh guard back ahead of the fake gh.
+          {"BASH_ENV", nil},
           {"AIUR_PRE_PR_REFRESH_INTERVAL", "0"}
         ] ++ env,
       stderr_to_stdout: true

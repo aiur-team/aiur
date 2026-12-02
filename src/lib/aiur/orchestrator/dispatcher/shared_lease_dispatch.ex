@@ -4,19 +4,21 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   require Logger
 
   alias Aiur.CodingAgent
-  alias Aiur.CodingAgent.UsageFloorGate
+  alias Aiur.CodingAgent.{CapacityGate, UsageFloorGate}
   alias Aiur.Handoff
   alias Aiur.Instance
   alias Aiur.Instance.DispatchClaim
   alias Aiur.Instance.Identity
   alias Aiur.Instance.LeaseStore
   alias Aiur.Issue
+  alias Aiur.ModelAvailability
   alias Aiur.Orchestrator.Dispatcher.Budgets
   alias Aiur.Orchestrator.Dispatcher.BudgetTrip
   alias Aiur.Orchestrator.Dispatcher.Candidates
   alias Aiur.Orchestrator.HostedModeCheck
   alias Aiur.Orchestrator.OptimisticDispatch
-  alias Aiur.Orchestrator.State
+  alias Aiur.Orchestrator.{Slots, State}
+  alias Aiur.Ownership.Fence
   alias Aiur.Signal
   alias Aiur.Toolchain
 
@@ -24,16 +26,10 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   def dispatch(state, issue, attempt, worker_host, opts, dispatch_to_worker) do
     case prepare_for_dispatch(state, issue, opts) do
       {:ready, prepared_state, selected_issue} ->
-        ready_dispatch(
-          state,
-          issue,
-          prepared_state,
-          selected_issue,
-          attempt,
-          worker_host,
-          opts,
-          dispatch_to_worker
-        )
+        next = ready_dispatch(state, issue, prepared_state, selected_issue, attempt, worker_host, opts, dispatch_to_worker)
+        # Every decline after the claim lands here without a running entry (#7890).
+        CapacityGate.started(selected_issue.id, Map.get(next.running, selected_issue.id), opts)
+        next
 
       {:hold, held_state} ->
         held_state
@@ -65,17 +61,40 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
     end
 
     case ownership_eligibility(selected_issue, opts) do
-      :eligible ->
-        if is_binary(issue.pr_head_ref) do
-          dispatch.()
-        else
+      {:eligible, live} ->
+        opts = Keyword.merge(opts, placement_live_instances: live, placement_slots: Slots.available_slots(prepared_state))
+        # Capacity asks first and has no side effects (Executor decision on #7639): a
+        # denied ticket makes no ownership reads or writes. MPG-402's
+        # GatewayDemand.admit/2 replaces this default seam when it lands.
+        admit = Keyword.get(opts, :capacity_admit_fun, fn _ -> :admit end)
+
+        with :admit <- admit.(selected_issue),
+             owned when owned == :disabled or elem(owned, 0) == :ok <-
+               Aiur.Ownership.ensure_owned(selected_issue, opts) do
+          register_fence(selected_issue, owned)
           dispatch_with_shared_lease(state, issue, selected_issue, dispatch, opts)
+        else
+          {:deny, reason} ->
+            Candidates.emit_dispatch_attempt_decline(state, issue, {:capacity_denied, reason}, false)
+
+          {:declined, :not_owner, _} ->
+            Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_not_owner, false)
+
+          {:declined, :ambiguous, _} ->
+            Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_ambiguous, false)
+
+          {:declined, :placement, why} ->
+            Candidates.emit_dispatch_attempt_decline(state, issue, {:placement, why}, false)
+
+          {:declined, :unknown, why} ->
+            Logger.warning("Ownership unknown (#{inspect(why)}) for #{State.issue_context(issue)}; holding dispatch")
+            Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_unknown, true)
         end
 
-      {:ineligible, _reason} ->
+      {{:ineligible, _reason}, _live} ->
         Candidates.emit_dispatch_attempt_decline(state, issue, :instance_not_owner, false)
 
-      {:unavailable, reason} ->
+      {{:unavailable, reason}, _live} ->
         Logger.warning("Instance ownership unavailable (#{reason}) for #{State.issue_context(issue)}; holding dispatch")
 
         Candidates.emit_dispatch_attempt_decline(
@@ -87,40 +106,68 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
     end
   end
 
+  defp register_fence(issue, {:ok, record}), do: Fence.register(issue, record)
+  defp register_fence(_issue, :disabled), do: :ok
+
   defp ownership_eligibility(issue, opts) do
     live_instances_fun = Keyword.get(opts, :ownership_live_instances_fun, &LeaseStore.list_live/0)
 
     case live_instances_fun.() do
       {:ok, live_instances} when is_list(live_instances) ->
         instance_id = Keyword.get_lazy(opts, :ownership_instance_id, &Identity.current/0)
-        Instance.eligible?(issue, instance_id, live_instances)
+
+        eligibility =
+          issue
+          |> Instance.eligible?(instance_id, live_instances)
+          |> recheck_peer_owner(issue, instance_id, live_instances, opts)
+
+        {eligibility, live_instances}
 
       {:error, :store_not_configured} ->
-        if Instance.ownership_configured?(),
-          do: {:unavailable, :store_not_configured},
-          else: :eligible
+        if not ownership_on?(opts) and Instance.ownership_configured?(),
+          do: {{:unavailable, :store_not_configured}, []},
+          else: {:eligible, []}
 
       _ ->
-        {:unavailable, :live_roster_unknown}
+        roster_unreadable(opts)
     end
   rescue
-    _ -> {:unavailable, :live_roster_unknown}
+    _ -> roster_unreadable(opts)
   end
+
+  # A peer's owns-rule must not beat a durable claim this gateway holds.
+  defp recheck_peer_owner({:ineligible, :peer_owns_ticket} = peer, issue, id, live, opts) do
+    if ownership_on?(opts),
+      do: Instance.eligible?(issue, id, live, Aiur.Ownership.owner(issue, opts)),
+      else: peer
+  end
+
+  defp recheck_peer_owner(other, _issue, _id, _live, _opts), do: other
+
+  # Under durable ownership the roster is advisory: the GitHub claim decides.
+  defp roster_unreadable(opts), do: if(ownership_on?(opts), do: {:eligible, []}, else: {{:unavailable, :live_roster_unknown}, []})
+
+  defp ownership_on?(opts), do: Keyword.get_lazy(opts, :ownership_enabled, &Aiur.Ownership.enabled?/0)
 
   defp dispatch_with_shared_lease(state, issue, selected_issue, dispatch, opts) do
     claim_fun = Keyword.get(opts, :lease_claim_fun, &LeaseStore.claim/1)
 
-    case DispatchClaim.call(selected_issue, dispatch, claim_fun: claim_fun) do
-      {:ok, :disabled, next_state} ->
+    case DispatchClaim.call(selected_issue, dispatch,
+           claim_fun: claim_fun,
+           degrade_on_store_error: ownership_on?(opts)
+         ) do
+      {:ok, status, next_state} when status in [:disabled, :degraded] ->
         next_state
 
       {:ok, :acquired, next_state} ->
         release_if_unstarted(next_state, selected_issue, opts)
 
       {:error, :shared_lease_held} ->
+        Fence.unregister(selected_issue.identifier)
         Candidates.emit_dispatch_attempt_decline(state, issue, :shared_lease_held, false)
 
       {:error, {:shared_lease_unavailable, reason}} ->
+        Fence.unregister(selected_issue.identifier)
         Logger.warning("Shared ticket lease unavailable for #{State.issue_context(issue)}: #{inspect(reason)}; holding dispatch")
 
         Candidates.emit_dispatch_attempt_decline(state, issue, :shared_lease_unavailable, true)
@@ -131,6 +178,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
     if MapSet.member?(state.claimed, issue.id) do
       state
     else
+      Fence.unregister(issue.identifier)
       release_fun = Keyword.get(opts, :lease_release_fun, &LeaseStore.release/1)
       _ = release_fun.(issue)
       state
@@ -142,7 +190,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   defp all_limited_reason(candidates) do
     case UsageFloorGate.hold_reason(candidates) do
       nil ->
-        "All configured fallback backends are usage-limited: #{Enum.join(candidates, ", ")}. Waiting for a reset before retrying."
+        "No provider route is currently available. #{ModelAvailability.provider_freshness_detail(candidates)}"
 
       floor_reason ->
         "Dispatch held: #{floor_reason}. It clears when a rate window resets; no running agent is affected."
@@ -154,7 +202,9 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
          {:ok, prepared} <- OptimisticDispatch.prepare_for_dispatch(issue, opts),
          :ok <- HostedModeCheck.validate_configured_dispatch(prepared, opts),
          {:ok, selected_issue} <-
-           Toolchain.select_for_dispatch(force_backend(prepared, Keyword.get(opts, :forced_backend))) do
+           Toolchain.select_for_dispatch(force_backend(prepared, Keyword.get(opts, :forced_backend))),
+         # Check and hold in one call, before the next claim reads the reserve (#7890).
+         :ok <- CapacityGate.claim(selected_issue, opts) do
       state = %{
         state
         | model_fallback_waiting: MapSet.delete(state.model_fallback_waiting, selected_issue.id)
@@ -163,14 +213,17 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
       {:ready, state, selected_issue}
     else
       true ->
-        {:hold, state}
+        {:hold, Candidates.emit_dispatch_attempt_decline(state, issue, :handoff_hold, false)}
+
+      {:hold, reason} ->
+        {:declined, Candidates.emit_dispatch_attempt_decline(state, issue, {:capacity_held, reason}, false)}
 
       {:error, reason} ->
         {:declined, Candidates.emit_dispatch_attempt_decline(state, issue, reason, false)}
 
       {:all_limited, candidates} ->
         if MapSet.member?(state.model_fallback_waiting, issue.id) do
-          {:hold, state}
+          {:hold, Candidates.emit_dispatch_attempt_decline(state, issue, :model_fallback_waiting, false)}
         else
           Signal.alert("ticket.#{issue.identifier}.agent.model_fallback_waiting",
             issue: issue.identifier,
@@ -179,7 +232,8 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
             severity: "warning"
           )
 
-          {:hold, %{state | model_fallback_waiting: MapSet.put(state.model_fallback_waiting, issue.id)}}
+          state = %{state | model_fallback_waiting: MapSet.put(state.model_fallback_waiting, issue.id)}
+          {:hold, Candidates.emit_dispatch_attempt_decline(state, issue, :model_fallback_waiting, false)}
         end
     end
   end

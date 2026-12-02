@@ -79,7 +79,9 @@ defmodule Aiur.ExecutorAttention.CLITest do
   end
 
   test "executor-wait renders initial sync only on backfilled wakes" do
-    start_supervised!({ExecutorWakeInbox, debounce_ms: 0})
+    # Wait and pending read only flushed wakes; a 0 ms flush could journal the first spooled
+    # wake alone (#8248). With no flush before the wait expires, that expiry flushes both.
+    start_supervised!({ExecutorWakeInbox, debounce_ms: 60_000})
 
     backfill =
       wake_record(1, "42", "ticket.42.pr.ready_for_review", "ticket.pr.ready_for_review")
@@ -281,7 +283,9 @@ defmodule Aiur.ExecutorAttention.CLITest do
   end
 
   test "executor-fast-forward acknowledges an externally covered wake prefix" do
-    start_supervised!({ExecutorWakeInbox, debounce_ms: 0})
+    # No timer flush: fast-forward flushes first, and that call is ordered after every spooled
+    # enqueue cast from this process (#8248), so all three wakes are journaled when it runs.
+    start_supervised!({ExecutorWakeInbox, debounce_ms: 60_000})
 
     for id <- 1..3 do
       now = DateTime.utc_now() |> DateTime.to_iso8601()
@@ -298,9 +302,6 @@ defmodule Aiur.ExecutorAttention.CLITest do
           "last_seen_at" => now
         })
     end
-
-    Process.sleep(20)
-    assert length(ExecutorWakeInbox.pending()) == 3
 
     output = capture_io(fn -> AgentControlCLI.executor_fast_forward(2, as: "covered-window") end)
 

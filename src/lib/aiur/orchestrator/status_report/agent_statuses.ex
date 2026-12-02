@@ -4,8 +4,11 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
 
   import Aiur.Orchestrator.StatusReport.RowFacts
 
+  import Aiur.Orchestrator.PauseGuard, only: [effective_paused?: 1]
+
   alias Aiur.Config
   alias Aiur.Issue
+  alias Aiur.Orchestrator.AuthorizationDecline
   alias Aiur.Orchestrator.AutoResume
   alias Aiur.Orchestrator.Dispatcher
   alias Aiur.Orchestrator.DispatchPolicy
@@ -13,6 +16,7 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
   alias Aiur.Orchestrator.QueueSetSlots
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.StatusReason
+  alias Aiur.Orchestrator.StatusReport.UsagePauseBackends
   alias Aiur.Orchestrator.WaitingReason
   alias Aiur.RepoBase
   alias Aiur.Workspace.Ownership.{HoldStatus, Retention}
@@ -58,12 +62,14 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
   end
 
   defp running_statuses(%State{} = state, %DateTime{} = now, decision_counts) do
+    backends = UsagePauseBackends.for_running(state.running)
+
     Enum.map(state.running, fn {issue_id, entry} ->
-      running_status(state, issue_id, entry, now, decision_counts)
+      running_status(state, issue_id, entry, now, decision_counts, backends)
     end)
   end
 
-  defp running_status(%State{} = state, issue_id, entry, now, decision_counts) do
+  defp running_status(%State{} = state, issue_id, entry, now, decision_counts, backends) do
     identifier = Map.get(entry, :identifier) || issue_id
     issue = Map.get(entry, :issue) || %{}
     work_state = startup_work_state(entry)
@@ -112,12 +118,13 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
       last_codex_event: Map.get(entry, :last_codex_event),
       # The skills this worker loaded first, from the session's preload report.
       skills: get_in(entry, [:session_execution, :skills]),
-      reason: if(work_state == :paused, do: StatusReason.for_pause(pause_reason)),
+      reason: if(work_state == :paused, do: UsagePauseBackends.pause_reason(pause_reason, backends)),
       waiting_reason: waiting_reason,
       pause_reason: pause_reason,
       blocked_by: known_blocked_by(issue),
       open_decision_count: open_decision_count,
-      open_decision_count_health: open_decision_count_health
+      open_decision_count_health: open_decision_count_health,
+      capacity_reason: capacity_choice(entry)
     }
     |> WaitingReason.attach(state, entry)
   end
@@ -190,8 +197,7 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
   # call that re-stats and re-reads the config file, so resolving it per idle
   # row turned one status render into one round-trip per backlog ticket, all
   # serialized inside this handle_call. That is why `status` and `agents` were
-  # slow (and `alerts`, which never touches the orchestrator, was not) — #1684.
-  # Read it once per snapshot.
+  # slow (and `alerts`, which never touches the orchestrator, was not) — #1684. Read it once per snapshot.
   defp idle_statuses(%State{} = state, _running_by_identifier, prewarm_phase, decision_counts) do
     max_dispatches = Config.agent_max_dispatches_per_ticket()
     terminal_states = DispatchPolicy.terminal_state_set()
@@ -300,6 +306,7 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
           end
         end),
       waiting_reason: waiting_reason,
+      capacity_reason: capacity_waiting(state, waiting_reason),
       dispatch_latch: idle_evidence.dispatch_latch,
       auto_resume_retry_in_ms: idle_evidence.auto_resume_retry_in_ms,
       dispatch_hold_reason: idle_evidence.dispatch_hold_reason,
@@ -310,6 +317,7 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
       open_decision_count: open_decision_count,
       open_decision_count_health: open_decision_count_health
     }
+    |> Map.merge(AuthorizationDecline.evidence(issue))
     |> WaitingReason.attach(state)
   end
 
@@ -376,6 +384,7 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
           optimistic_share?: Map.get(state.dispatch_declines, Map.get(issue, :id)) == :optimistic_share,
           latched_lifetime: latch_status != :none,
           tracker_paused: Issue.paused?(issue),
+          parked: Issue.parked?(issue),
           auto_resume_retry_in_ms: auto_resume_retry_in_ms,
           dispatch_hold_reason: dispatch_hold_reason,
           capacity_hold_active?: capacity_hold_active?,
@@ -485,6 +494,6 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
   # pause cause, so the tracker label is normally the whole story. A fleet-wide
   # pause is the one cause that is still knowable, and it explains the stall far
   # better than rendering every such row as an operator pause.
-  defp tracker_pause_cause(%State{globally_paused: true}), do: :global_pause
+  defp tracker_pause_cause(%State{} = s) when effective_paused?(s), do: :global_pause
   defp tracker_pause_cause(_state), do: :label_override
 end

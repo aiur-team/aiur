@@ -1,5 +1,8 @@
 # GitHub agent read cache
 
+The landing watcher's configured review-policy verdict reads live PR and
+branch-rule data through the governed daemon transport, bypassing its read cache.
+
 ## Shared agent reads
 
 Agents run `gh` through a wrapper that keeps the answers, so the next agent
@@ -107,6 +110,19 @@ or the next poll and retires the affected answers then.
 That gap is the exposure, and it is why a verdict is never kept at all.
 
 ## Agent issue intake
+
+Use `aiur_ticket_follow_up` from a worker. The tool links the source ticket
+and parks a new follow-up.
+
+Executors can use the CLI, or post the same proposal
+to `POST /api/v1/ticket-intake` with `operation` set to `find`, `create`, or
+`update`. HTTP intake refusals return 409 with the match review. See the [CLI examples](/reference/cli-decisions#find-create-or-update-a-ticket).
+
+When an older integration uses governed `gh issue create`, the guard records
+the missing native receipt and the caller in `ticket-intake-bypass.tsv` under
+its quota state directory. The guard refuses the command if it cannot record
+that reason. The Executor Bash hook requires native intake. The guards also
+refuse direct issue API creation.
 
 The agent `gh issue create` guard replaces `todo`/`queued` dispatch labels on
 non-feature findings with `needs-triage` and the instance's parked label.

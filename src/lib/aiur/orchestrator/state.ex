@@ -86,7 +86,7 @@ defmodule Aiur.Orchestrator.State do
           human_review_observed_ids: MapSet.t(String.t()) | nil,
           ci_lifecycle: %{
             optional(:broker_fast_retry_pending?) => boolean(),
-            optional(:ci_wait_draft_since) => %{optional(String.t()) => integer()},
+            optional(:ci_wait_draft_since) => %{optional(String.t()) => {:missing_pr | :draft, integer()}},
             optional(:ci_wait_draft_alerts | :ci_wait_draft_recovered | :ci_wait_draft_comments) => MapSet.t(),
             optional(:ci_wait_draft_pending_alerts) => map(),
             optional(:draft_stall_alerts) => MapSet.t(),
@@ -108,12 +108,14 @@ defmodule Aiur.Orchestrator.State do
           fleet_capacity_starvation_resolution_emitted: boolean(),
           observed_error_alerts: MapSet.t(),
           active_attention_topics: MapSet.t(),
+          paused_reservations_alert_active?: boolean(),
           waiting_for_human_episodes: %{
             optional(String.t()) => %{since: DateTime.t(), alerted?: boolean()}
           },
           observed_error_alert_causes: %{optional(String.t()) => atom()},
           dispatch_capacity_constraints: [map()],
           dispatch_selection_hold: map() | nil,
+          dispatch_selections: [map()],
           dispatch_declines: %{optional(String.t()) => term()},
           feature_supply: map(),
           dispatch_capacity_sample: %{
@@ -200,13 +202,16 @@ defmodule Aiur.Orchestrator.State do
           github_connectivity: map(),
           github_poll_delays: map(),
           globally_paused: boolean(),
-          # Ticket identifiers with an open blocking Command, read once per
-          # dispatch cycle from `DecisionStore.blocked_ticket_ids/1`. `nil`
+          fleet_paused: boolean(),
+          gateway_paused: boolean(),
+          # Ticket identifiers or repository-qualified ticket keys with an
+          # open blocking Command, read once per dispatch cycle from
+          # `DecisionStore.blocked_ticket_ids/1`. `nil`
           # means "never computed this cycle" (treated as no gate); a `MapSet`
           # holds exactly those tickets; `:unavailable` means the decision
           # store could not be read, which the dispatch gate treats as
           # fail-closed (unknown blocks hold new work).
-          blocked_ticket_ids: MapSet.t(String.t()) | :unavailable | nil,
+          blocked_ticket_ids: MapSet.t(term()) | :unavailable | nil,
           ci_readiness_checked: boolean() | nil,
           ci_readiness_unavailable_alerted: boolean() | nil,
           ci_readiness_check_pid: pid() | nil,
@@ -218,6 +223,8 @@ defmodule Aiur.Orchestrator.State do
           global_pause: %{paused_at: DateTime.t() | nil, source: String.t() | nil},
           merged_ticket_reconciliations: MapSet.t(),
           merged_ticket_issue_cache: map(),
+          merged_ticket_evidence: map(),
+          merged_ticket_hold_retries: map(),
           merged_ticket_reconciliation_failures: MapSet.t(),
           # `{issue_id, head_sha}` -> count of times that head SHA has been
           # routed into `agent:rework`, and the `{issue_id, head_sha}`
@@ -303,10 +310,12 @@ defmodule Aiur.Orchestrator.State do
     fleet_capacity_starvation_resolution_emitted: false,
     observed_error_alerts: MapSet.new(),
     active_attention_topics: MapSet.new(),
+    paused_reservations_alert_active?: false,
     waiting_for_human_episodes: %{},
     observed_error_alert_causes: %{},
     dispatch_capacity_constraints: [],
     dispatch_selection_hold: nil,
+    dispatch_selections: [],
     dispatch_declines: %{},
     feature_supply: %{},
     dispatch_capacity_sample: %{
@@ -356,11 +365,14 @@ defmodule Aiur.Orchestrator.State do
     github_connectivity: %{},
     github_poll_delays: %{},
     globally_paused: false,
+    fleet_paused: false,
+    gateway_paused: false,
     blocked_ticket_ids: nil,
     global_pause: %{paused_at: nil, source: nil},
-    # Reconciled merge receipts prevent retained records from closing a reopened ticket.
     merged_ticket_reconciliations: MapSet.new(),
     merged_ticket_issue_cache: %{},
+    merged_ticket_evidence: %{},
+    merged_ticket_hold_retries: %{},
     # `{{issue_identifier, recent_merge_id}, reason}` signatures already alerted on, so a
     # permanently failing transition raises its attention once instead of once per poll.
     merged_ticket_reconciliation_failures: MapSet.new(),
@@ -411,12 +423,21 @@ defmodule Aiur.Orchestrator.State do
   defdelegate issue_context(issue), to: __MODULE__.RunningEntries
   @spec active_running_count(term()) :: non_neg_integer()
   defdelegate active_running_count(running), to: __MODULE__.RunningEntries
+  @spec live_active_running_count(term()) :: non_neg_integer()
+  defdelegate live_active_running_count(running), to: __MODULE__.RunningEntries
+  @spec live_active_running_entry?(term()) :: boolean()
+  defdelegate live_active_running_entry?(entry), to: __MODULE__.RunningEntries
+  @spec live_worker?(term()) :: boolean()
+  defdelegate live_worker?(entry), to: __MODULE__.RunningEntries
   @spec paused_running_count(term()) :: non_neg_integer()
   defdelegate paused_running_count(running), to: __MODULE__.RunningEntries
   @spec non_reserving_pause_reason?(term()) :: boolean()
   defdelegate non_reserving_pause_reason?(reason), to: __MODULE__.RunningEntries
   @spec reserved_paused_running_count(term()) :: non_neg_integer()
   defdelegate reserved_paused_running_count(running), to: __MODULE__.RunningEntries
+
+  @spec reserved_paused_entries(term()) :: [{term(), map()}]
+  defdelegate reserved_paused_entries(running), to: __MODULE__.RunningEntries
   @spec active_running_entry?(term()) :: boolean()
   defdelegate active_running_entry?(entry), to: __MODULE__.RunningEntries
   @spec paused_running_entry?(term()) :: boolean()

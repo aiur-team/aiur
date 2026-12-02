@@ -24,7 +24,8 @@ failure mode where a background listener is killed after ten minutes no longer
 applies. It reconciles a compile-time set of reviewed bindings on every start:
 
 - Commands: `executor.#`
-- feature supply: `system.feature_supply_low{,.resolved}`
+- feature supply: `system.feature_supply_low{,.resolved}`, `system.dispatch.unlabelled_supply{,.resolved}`
+- wake consumption: `system.executor.wakes_stalled{,.resolved}`
 - dispatch gates: `system.dispatch.capacity_starved{,.resolved}`,
   `system.fleet.capacity.starved{,.resolved}`,
   `system.dispatch.prewarm_blocked{,.resolved}`,
@@ -42,7 +43,7 @@ applies. It reconciles a compile-time set of reviewed bindings on every start:
   also wake when the daemon observes the change.
 - attention and CI: `ticket.*.agent.attention.*`,
   `ticket.*.agent.paused`, `ticket.*.agent.error.tokens_exhausted`,
-  `ticket.*.agent.retry_exhausted`, `ticket.*.pr.parked_ready`, `ticket.*.ci.{passed,failed}`,
+  `ticket.*.agent.retry_exhausted`, `ticket.*.pr.parked_ready`, `ticket.*.skills.blocked`, `ticket.*.ci.{passed,failed}`,
   and `system.agent.synthetic_load_cap` (CPU load from a workspace with no known ticket)
 
 Treat `ready_for_review` wakes marked `observation: "initial_sync"` as "review if not already reviewed"; they backfill first-sight history rather than signal a new transition.
@@ -96,7 +97,7 @@ wait_seconds="$(printf '%s\n' "$wait_plan" | jq -r '.next_interval_seconds')"
 Branch on the envelope's `status`, not on the exit code alone. Exit `0` with
 `"status":"woken"` means durable wake records were returned; exit `0` with
 `"status":"timeout"` is a quiet wait that consumed nothing and is **not** an
-error. Every nonzero exit carries a `"status":"error"` envelope naming the
+error. Daemon-side failures carry a `"status":"error"` envelope naming the
 failed `stage` — `69` is retryable claim or cursor-write contention, `1` is a
 daemon or store failure. An acknowledge-stage failure prints the wake envelope
 first and the error envelope after it, so read the last line for the outcome and
@@ -105,6 +106,11 @@ Executor loop: inspect the projected PR number, SHA, draft/trust flags, action,
 CI conclusion, and attention flag before choosing the trusted content read or
 status command to run next. The concise form acknowledges the same record but
 omits those decision fields, so it is for human display rather than automation.
+
+If the local CLI reports `Protocol 'inet_tcp': register/listen error: eperm`,
+the sandbox refused the control socket. Treat the daemon state as unknown and
+keep the last confirmed cursor. Report the denial once and stop the wait loop
+until access or the endpoint changes.
 
 If this Executor demonstrably covered an older prefix by another complete
 means, fast-forward only to the exact last durable `wake_id` it verified:
@@ -144,6 +150,11 @@ inbox held 2,832 unconsumed records — 402 of them `ticket.branch.push` — wit
 the cursor still at `wake_id: 1` and the oldest record two days old, while the
 Executor polled hourly instead. An undrained inbox is itself a finding: report
 the depth and the cursor position, do not just start draining quietly.
+
+`system.executor.wakes_stalled` means the owner is still renewing the lease
+while ten or more wakes have accumulated and its acknowledgement window has
+elapsed. Run `executor-wait` as the owner and confirm the cursor advances. The
+alert clears after an acknowledgement or when the stalled lease ends.
 
 `ticket.*.branch.push` is the rework signal (see the launch section): re-review
 now, not at the next hourly tick. On 2026-08-20 both that signal and the
@@ -297,6 +308,11 @@ are direct P0/P1 blockers.
 Read now: [Hourly meta-analysis](meta-analysis.md) when arming the hourly trigger.
 
 ### Feature supply wake
+
+On a quiet fleet, start with `system.dispatch.unlabelled_supply`. It counts and
+names open GitHub tickets missing an agent label while the fleet has free slots
+and no ready work. Triage the listed tickets against the run scope before
+checking other capacity constraints.
 
 On `system.feature_supply_low`, read the attention's `free`, `feature_ready`,
 feature todo decline counts and five largest open blockers. PR numbers and

@@ -37,9 +37,9 @@ defmodule Aiur.Commands do
   defdelegate record_override_handoff(identifier, snapshots, receipt, opts \\ []), to: Aiur.DecisionStore
   @spec needs_you?(map()) :: boolean()
   defdelegate needs_you?(decision), to: Aiur.Commands.Routing.Policy
+  defdelegate validate_review_handoff(labels, identifier, decisions), to: Aiur.Commands.OutcomeGate, as: :validate_handoff
   @spec matches_route?(map(), atom() | nil) :: boolean()
   defdelegate matches_route?(decision, route), to: Aiur.Commands.Routing.Policy
-  @spec override_rows(map()) :: [map()]
   defdelegate override_rows(decision), to: Aiur.Commands.OverridePresentation, as: :rows
   @spec pending_override_status(map()) :: map() | nil
   defdelegate pending_override_status(decision), to: Aiur.Commands.OverridePresentation, as: :pending
@@ -74,16 +74,16 @@ defmodule Aiur.Commands do
           {:ok, %{source_id: String.t(), legacy_attention: map()}} | {:error, term()}
   defdelegate attention_correlation(issue, slug), to: Aiur.DecisionAttention, as: :correlation
 
-  @spec blocked_ticket_ids() :: {:ok, MapSet.t(String.t())} | {:error, :store_unavailable}
+  @spec blocked_ticket_ids() :: {:ok, MapSet.t(term())} | {:error, :store_unavailable}
   defdelegate blocked_ticket_ids(), to: Aiur.DecisionStore
-
-  @spec blocked_ticket_ids(GenServer.server()) ::
-          {:ok, MapSet.t(String.t())} | {:error, :store_unavailable}
+  @spec blocked_ticket_ids(GenServer.server()) :: {:ok, MapSet.t(term())} | {:error, :store_unavailable}
   defdelegate blocked_ticket_ids(server), to: Aiur.DecisionStore
 
+  @doc false
+  @spec decision_ticket_key(map()) :: Aiur.DecisionTicketKey.t() | nil
+  defdelegate decision_ticket_key(ticket), to: Aiur.DecisionTicketKey, as: :from_ticket
   @spec classify_supervisor_token(term()) :: Aiur.SupervisorToken.classification()
   defdelegate classify_supervisor_token(token), to: Aiur.SupervisorToken, as: :classify
-
   @spec create_ask(String.t(), map()) :: {:ok, Aiur.Asks.ask()} | {:error, term()}
   defdelegate create_ask(repo, attrs), to: Aiur.Asks, as: :create
 
@@ -92,20 +92,18 @@ defmodule Aiur.Commands do
 
   @spec default_api() :: module()
   defdelegate default_api(), to: Aiur.Commands.Defaults
-
   @spec default_attention() :: module()
   defdelegate default_attention(), to: Aiur.Commands.Defaults
   @spec default_metrics() :: module()
   defdelegate default_metrics(), to: Aiur.Commands.Defaults
   @spec default_store() :: module()
   defdelegate default_store(), to: Aiur.DecisionQuery
-
+  @spec repair_journal() :: {:ok, map()} | {:error, term()}
+  defdelegate repair_journal(), to: Aiur.DecisionStore
   @spec defer(String.t()) :: {:ok, map()} | {:error, term()}
   defdelegate defer(decision_id), to: Aiur.DecisionStore
-
   @spec defer(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
   defdelegate defer(decision_id, opts), to: Aiur.DecisionStore
-
   @spec defer(String.t(), keyword(), GenServer.server()) :: {:ok, map()} | {:error, term()}
   defdelegate defer(decision_id, opts, server), to: Aiur.DecisionStore
 
@@ -197,6 +195,8 @@ defmodule Aiur.Commands do
   @spec history(keyword()) :: [map()]
   defdelegate history(opts), to: Aiur.DecisionHistory, as: :list
 
+  @spec dispatch_decisions(GenServer.server(), timeout()) :: [Aiur.Decision.t()] | :unavailable
+  defdelegate dispatch_decisions(server, timeout), to: Aiur.DecisionStore.Reads
   @spec list_decisions() :: [Aiur.Decision.t()]
   defdelegate list_decisions(), to: Aiur.DecisionStore, as: :list
   @spec list_decisions(GenServer.server()) :: [Aiur.Decision.t()]

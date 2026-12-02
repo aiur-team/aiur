@@ -246,9 +246,9 @@ defmodule Aiur.Config.AgentSettings do
 
   @doc """
   The `agent.skills` mapping: which skills a worker loads first, keyed by lane,
-  owning feature, label and complexity. Returns the empty mapping when unset or
-  when the config cannot be loaded, so prompt building never fails on this
-  lookup. Read per call, so an edit takes effect on the next dispatch.
+  owning feature, epic, label and complexity. Returns the empty mapping when
+  unset or when the config cannot be loaded, so prompt building never fails on
+  this lookup. Read per call, so an edit takes effect on the next dispatch.
   """
   @spec agent_skills() :: map()
   def agent_skills do
@@ -365,6 +365,10 @@ defmodule Aiur.Config.AgentSettings do
   @doc "Whether automatic CI recovery reruns are enabled."
   @spec ci_recovery_enabled?() :: boolean()
   def ci_recovery_enabled?, do: Aiur.Config.settings!().agent.ci_recovery_enabled
+
+  @doc "Whether a failed CI verdict sends the ticket to rework."
+  @spec ci_failed_rework?() :: boolean()
+  def ci_failed_rework?, do: Aiur.Config.settings!().agent.ci_failed_rework
 
   @doc "Maximum CI recovery reruns admitted from one CI poll."
   @spec ci_recovery_max_per_poll() :: pos_integer()

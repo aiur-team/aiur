@@ -44,6 +44,7 @@
     "AIUR_LEASE_DATABASE_URL": false,
     "AIUR_LOGS_ROOT": false,
     "AIUR_REAL_GH": "<gh>",
+    "AIUR_RELEASE_KEEPER_PROOF": false,
     "AIUR_REAL_GIT": "<git>",
     "AIUR_RELEASE_NODE": false,
     "AIUR_REPO_ROOT": false,
@@ -64,6 +65,7 @@
     "ERL_LIBS": false,
     "GH_CONFIG_DIR": "<workspace>/.aiur-runtime/gh",
     "GH_ENTERPRISE_TOKEN": false,
+    "FAL_KEY": false,
     "GH_TOKEN": false,
     "GITHUB_APP_ID": false,
     "GITHUB_APP_INSTALLATION_ID": false,
@@ -94,6 +96,7 @@
     "ZDOTDIR": "/dev/null",
     "npm_config_cache": "<root>/repo/owner/name/.aiur-npm-cache",
     "AIUR_GITHUB_BUDGET_SOCKET": false,
+    "AIUR_OWNERSHIP_FENCE_SOCKET": false,
     "AIUR_MCP_SOCKET_DIR": "<mcp-socket>"
   },
   "github_shell": {
@@ -180,6 +183,7 @@
     "AIUR_LEASE_DATABASE_URL": false,
     "AIUR_LOGS_ROOT": false,
     "AIUR_REAL_GH": "<gh>",
+    "AIUR_RELEASE_KEEPER_PROOF": false,
     "AIUR_REAL_GIT": "<git>",
     "AIUR_RELEASE_NODE": false,
     "AIUR_REPO_ROOT": false,
@@ -200,6 +204,7 @@
     "ERL_LIBS": false,
     "GH_CONFIG_DIR": "<workspace>/.aiur-runtime/gh",
     "GH_ENTERPRISE_TOKEN": false,
+    "FAL_KEY": false,
     "GH_TOKEN": false,
     "GITHUB_APP_ID": false,
     "GITHUB_APP_INSTALLATION_ID": false,
@@ -230,6 +235,7 @@
     "ZDOTDIR": "/dev/null",
     "npm_config_cache": "<root>/repo/aiur-team/aiur/.aiur-npm-cache",
     "AIUR_GITHUB_BUDGET_SOCKET": false,
+    "AIUR_OWNERSHIP_FENCE_SOCKET": false,
     "AIUR_MCP_SOCKET_DIR": "<mcp-socket>"
   },
   "linear_shell": {

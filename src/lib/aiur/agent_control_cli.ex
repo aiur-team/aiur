@@ -7,14 +7,22 @@ defmodule Aiur.AgentControlCLI do
 
   @spec status(keyword()) :: :ok
   def status(opts \\ []) do
-    case StartupChecks.validate_hosted_secrets() do
-      :ok -> :ok
-      {:error, messages} -> Enum.each(messages, &IO.puts/1)
-    end
+    StatusCLI.print_status_wake_hint(opts)
 
-    StatusCLI.status(opts)
+    # `--json` stdout is one JSON object: the per-project rows, without the secrets notice.
+    if opts[:json] do
+      status_projects_json()
+    else
+      case StartupChecks.validate_hosted_secrets() do
+        :ok -> :ok
+        {:error, messages} -> Enum.each(messages, &IO.puts/1)
+      end
+
+      StatusCLI.status(opts)
+    end
   end
 
+  defdelegate status_projects_json(), to: Aiur.Project.StatusRows, as: :print
   defdelegate main_watch_state(), to: Aiur.MainWatch, as: :state
   defdelegate main_watch_inherited?(check, merge_base), to: Aiur.MainWatch, as: :inherited?
   defdelegate agents(opts \\ []), to: Aiur.Orchestrator.StatusCLI
@@ -22,12 +30,21 @@ defmodule Aiur.AgentControlCLI do
   defdelegate alerts(opts \\ []), to: Aiur.ExecutorAttention.CLI
   defdelegate executor_sweep(opts), to: Aiur.ExecutorSweep.CLI, as: :rpc
   defdelegate commands(opts \\ []), to: Aiur.ControlCLI.EntryPoints
+  defdelegate commands_repair(opts \\ []), to: Aiur.ControlCLI.EntryPoints
   @spec command_request(keyword()) :: :ok
   defdelegate command_request(opts), to: Aiur.ControlCLI.EntryPoints
+  @spec command_cancel(keyword()) :: :ok
+  defdelegate command_cancel(opts), to: Aiur.ControlCLI.EntryPoints
 
   defdelegate operator_relay_answer(opts), to: Aiur.ControlCLI.EntryPoints
   @spec executor_ack(keyword()) :: :ok
   defdelegate executor_ack(opts), to: Aiur.ControlCLI.EntryPoints
+
+  @spec executor_claim_decision(keyword()) :: :ok
+  defdelegate executor_claim_decision(opts), to: Aiur.ControlCLI.EntryPoints
+
+  @spec executor_release_decision(keyword()) :: :ok
+  defdelegate executor_release_decision(opts), to: Aiur.ControlCLI.EntryPoints
   defdelegate executor_answer(opts), to: Aiur.ControlCLI.EntryPoints
   defdelegate operator_answer(opts), to: Aiur.ControlCLI.EntryPoints
   defdelegate operator_answer_preview(opts), to: Aiur.ControlCLI.EntryPoints
@@ -38,8 +55,13 @@ defmodule Aiur.AgentControlCLI do
   defdelegate feature(opts \\ []), to: Aiur.ControlCLI.EntryPoints
   defdelegate lane(opts \\ []), to: Aiur.ControlCLI.EntryPoints
   defdelegate epic(opts \\ []), to: Aiur.ControlCLI.EntryPoints
+  defdelegate workflows(opts), to: Aiur.ControlCLI.EntryPoints
   defdelegate build_orders(opts \\ []), to: Aiur.ControlCLI.EntryPoints
   defdelegate ticket_estimate(opts \\ []), to: Aiur.ControlCLI.EntryPoints
+  defdelegate ticket_reopen(opts), to: Aiur.ControlCLI.EntryPoints
+  defdelegate ticket_owner(opts), to: Aiur.ControlCLI.EntryPoints
+  defdelegate ticket_assign(opts), to: Aiur.ControlCLI.EntryPoints
+  defdelegate ownership_migrate(opts), to: Aiur.ControlCLI.EntryPoints
   defdelegate queue(opts \\ []), to: Aiur.ControlCLI.EntryPoints
   defdelegate analytics(opts \\ []), to: Aiur.ControlCLI.EntryPoints
   @spec history_label_writes(keyword()) :: :ok
@@ -49,6 +71,7 @@ defmodule Aiur.AgentControlCLI do
   defdelegate capabilities(opts \\ []), to: Aiur.ControlCLI.EntryPoints
   defdelegate github_usage(opts \\ []), to: Aiur.ControlCLI.EntryPoints
   defdelegate executor_emit(topic, payload_json), to: Aiur.ExecutorAttention.CLI
+  defdelegate notify(kind, text, ticket, url), to: Aiur.ExecutorAttention.CLI
   defdelegate executor_subscribe(topic), to: Aiur.ExecutorAttention.CLI
   defdelegate executor_unsubscribe(topic), to: Aiur.ExecutorAttention.CLI
   defdelegate executor_subscriptions(), to: Aiur.ExecutorAttention.CLI
@@ -80,6 +103,11 @@ defmodule Aiur.AgentControlCLI do
   defdelegate reset_budget(targets), to: Aiur.Orchestrator.ControlCLI
   defdelegate pause_global(), to: Aiur.Orchestrator.ControlCLI
   defdelegate resume_global(), to: Aiur.Orchestrator.ControlCLI
+  defdelegate pause_project(project_id), to: Aiur.Project.Pause, as: :cli_pause
+  defdelegate resume_project(project_id), to: Aiur.Project.Pause, as: :cli_resume
+  defdelegate pause_fleet(opts \\ []), to: Aiur.ControlCLI.FleetPause, as: :pause_all
+  defdelegate resume_fleet(opts \\ []), to: Aiur.ControlCLI.FleetPause, as: :resume_all
+  defdelegate apply_fleet_pause_change(json), to: Aiur.ControlCLI.FleetPause, as: :apply_remote_change
   defdelegate set_max_agents(n), to: Aiur.Orchestrator.ControlCLI
   defdelegate set_setting(key, json_value), to: Aiur.ControlCLI.Settings, as: :set
   defdelegate set_setting(key, json_value, opts), to: Aiur.ControlCLI.Settings, as: :set
@@ -93,7 +121,10 @@ defmodule Aiur.AgentControlCLI do
   defdelegate resume(targets), to: Aiur.Orchestrator.ControlCLI
 
   defdelegate redispatch(targets, backend), to: Aiur.AgentControlCLI.Redispatch
+  defdelegate rework(issue, reason), to: Aiur.AgentControlCLI.Rework
+  defdelegate rework(issue, reason, opts), to: Aiur.AgentControlCLI.Rework
   defdelegate park(targets), to: Aiur.ControlCLI.Park, as: :run
+  defdelegate blocker(opts), to: Aiur.ControlCLI.Blocker, as: :run
   defdelegate take(targets, owner), to: Aiur.ControlCLI.ExecutorOwnership, as: :take
   defdelegate release(targets, owner), to: Aiur.ControlCLI.ExecutorOwnership, as: :release
   defdelegate recover_workspace(ticket, generation), to: Aiur.ControlCLI.EntryPoints

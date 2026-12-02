@@ -24,7 +24,7 @@ defmodule Aiur.Events.Export.ExporterTest do
       identity: fn -> {:ok, "test/instance"} end,
       subscribe: fn pattern -> Exchange.subscribe(pattern, exchange) end,
       on_unavailable: fn reason -> send(owner, {:unavailable, reason}) end,
-      on_appended: fn head, epoch -> send(owner, {:appended, head, epoch}) end
+      on_appended: fn head, epoch, _record -> send(owner, {:appended, head, epoch}) end
     ]
 
     {:ok, root: root, dir: Path.join(root, "events/export"), opts: opts, exchange: exchange}

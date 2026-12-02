@@ -1,5 +1,15 @@
 # Read-only reporting verbs: units, build orders, analytics, GitHub cost/usage, alerts, watch and listen. Sourced by aiur-engine.sh.
 
+cmd_retention() {
+  if [ "${1:-}" = report ] || [ "${1:-}" = apply ]; then
+    local action="$1"
+    [ "$#" -eq 1 ] || die "usage: aiur retention report|apply"
+    run_control_rpc "Aiur.Retention.CLI.rpc(:$action)"
+  else
+    die "usage: aiur retention report|apply"
+  fi
+}
+
 # `aiur units` — read the dashboard Units catalog through its own projection,
 # including non-running tickets in current-run membership.
 cmd_units() {
@@ -42,6 +52,7 @@ cmd_units() {
   fi
 
   [ "$json" -eq 1 ] && opts="$opts, json: true"
+  aiur_project_join opts
   run_control_rpc "Aiur.AgentControlCLI.units([$opts])"
 }
 
@@ -89,6 +100,7 @@ cmd_build_orders() {
     opts="${opts}root: Base.decode64!(\"$encoded\")"
   fi
 
+  aiur_project_join opts
   run_control_rpc "Aiur.AgentControlCLI.build_orders([$opts])"
 }
 
@@ -128,6 +140,7 @@ cmd_analytics() {
     opts="$opts, $key: Base.decode64!(\"$encoded\")"
   done
 
+  aiur_project_join opts
   run_control_rpc "Aiur.AgentControlCLI.analytics([$opts])"
 }
 
@@ -193,7 +206,7 @@ cmd_alerts() {
     esac
     args="${args}\"$arg\", "
   done
-  run_control_rpc "Aiur.AgentControlCLI.alerts(argv: [${args%, }])"
+  executor_report_rpc "Aiur.AgentControlCLI.alerts" "argv: [${args%, }]"
 }
 
 cmd_executor_sweep() {
@@ -240,15 +253,13 @@ cmd_watch() {
     shift
   done
 
-  local expression="Aiur.AgentControlCLI.watch(mode: :${mode})"
-
   if [ -n "$interval" ]; then
     while true; do
-      run_control_rpc "$expression" || true
+      executor_report_rpc "Aiur.AgentControlCLI.watch" "mode: :${mode}" || true
       sleep "$interval"
     done
   else
-    run_control_rpc "$expression"
+    executor_report_rpc "Aiur.AgentControlCLI.watch" "mode: :${mode}"
   fi
 }
 

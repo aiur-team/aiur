@@ -58,7 +58,8 @@ defmodule Aiur.AgentRunner.ReworkHandoff do
   defp write_state(issue, turn_context, state, pr) do
     recorder = Keyword.get(turn_context.opts, :override_handoff_recorder, &OverrideHandoff.record/6)
 
-    with :ok <- recorder.(issue.identifier, state, pr, turn_context.workspace, turn_context.worker_host, turn_context.opts),
+    with :ok <- ReworkGate.check_expedite_pr(issue.id || issue.identifier, pr, turn_context.workspace, turn_context.worker_host, turn_context.opts),
+         :ok <- recorder.(issue.identifier, state, pr, turn_context.workspace, turn_context.worker_host, turn_context.opts),
          :ok <- TicketTransition.write_state(issue.identifier, state, writer: :turn_loop) do
       TurnAlerts.emit_rework_handoff_alert(issue, turn_context.workspace, turn_context.worker_host, state)
       TurnLoop.return_completed(turn_context, %{issue | state: state})

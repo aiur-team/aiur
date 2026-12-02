@@ -37,22 +37,39 @@ parse_issue_targets() {
 
   [ "${#parsed_targets[@]}" -gt 0 ]
 }
+# Identify the caller for read-only wake hints. An unnamed remote caller or
+# ticket worker cannot be attributed to the daemon's local default principal.
+executor_report_rpc() {
+  local function="$1" opts="${2:-}" caller="${AIUR_EXECUTOR_ID:-}"
+  local AIUR_EXECUTOR_REPORT_FALLBACK=""
+  if [ -n "${AIUR_AGENT_WORKSPACE+x}" ] && [ -z "${AIUR_REMOTE_INSTANCE:-}" ]; then
+    opts="${opts:+$opts, }as: \"\""
+  elif [ -n "$caller" ] && [ -z "${AIUR_AGENT_WORKSPACE+x}" ]; then
+    AIUR_EXECUTOR_REPORT_FALLBACK="$function($opts)"
+    opts="${opts:+$opts, }as: Base.decode64!(\"$(encode_control_value "$caller")\")"
+  fi
+  run_control_rpc "$function($opts)"
+}
+
 cmd_status() {
   if [ -z "${AIUR_REMOTE_INSTANCE:-}" ]; then
     [ ! -f "$engine_dir/aiur-mise-doctor" ] || bash "$engine_dir/aiur-mise-doctor" --check || true
   fi
   if [ "$#" -eq 0 ]; then
-    run_control_rpc "Aiur.AgentControlCLI.status()"
+    executor_report_rpc "Aiur.AgentControlCLI.status"
   else
     local handoff=0 json=false arg
     for arg in "$@"; do
       case "$arg" in
         --handoff) handoff=1 ;;
         --json) json=true ;;
-        *) die "status accepts --handoff [--json]" ;;
+        *) die "status accepts [--handoff] [--json]" ;;
       esac
     done
-    [ "$handoff" -eq 1 ] || die "status --json requires --handoff"
+    if [ "$handoff" -eq 0 ]; then
+      executor_report_rpc "Aiur.AgentControlCLI.status" "json: true"
+      return
+    fi
     if [ "$json" = true ]; then
       run_control_rpc "Aiur.Handoff.CLI.report(json: true)"
     else
@@ -78,11 +95,32 @@ cmd_pause_resume() {
   local command="$1"
   shift
 
+  local clear_park=0
+  if [ "$command" = park ] && [ "${1:-}" = "--clear" ]; then
+    clear_park=1
+    shift
+  fi
+
   [ "$command" != park ] || { [ "$#" -gt 0 ] && parse_issue_targets "$@" && [ "$parsed_all" -eq 0 ]; } || { echo "aiur: park expects explicit issue IDs (e.g. aiur park 44 45)" >&2; exit 64; }
+  local fleet_arg
+  for fleet_arg in "$@"; do
+    if [ "$fleet_arg" = "--all-gateways" ]; then
+      [ -z "${AIUR_PROJECT:-}" ] || { echo "aiur: --project cannot be combined with --all-gateways" >&2; exit 64; }
+      [ "$command" != park ] || { echo "aiur: park expects explicit issue IDs (e.g. aiur park 44 45)" >&2; exit 64; }
+      [ "$1" = "--all-gateways" ] || { echo "aiur: --all-gateways is its own command" >&2; exit 64; }
+      shift
+      cmd_fleet_pause "$command" "$@"
+      return
+    fi
+  done
   # Bare `aiur pause` / `aiur resume` (no IDs, no --all) flips the single
   # global pause switch: a daemon-wide halt distinct from per-agent pause.
   if [ "$#" -eq 0 ]; then
-    run_control_rpc "Aiur.AgentControlCLI.${command}_global()"
+    if [ -n "${AIUR_PROJECT:-}" ]; then
+      run_control_rpc "Aiur.AgentControlCLI.${command}_project(\"$(printf '%s' "$AIUR_PROJECT" | tr '[:upper:]' '[:lower:]')\")"
+    else
+      run_control_rpc "Aiur.AgentControlCLI.${command}_global()"
+    fi
     return
   fi
 
@@ -91,14 +129,14 @@ cmd_pause_resume() {
     exit 64
   fi
 
-  local expression
   if [ "$parsed_all" -eq 1 ]; then
-    expression="Aiur.AgentControlCLI.${command}(:all)"
+    [ -z "${AIUR_PROJECT:-}" ] || { echo "aiur: omit --all to $command a whole project with --project" >&2; exit 64; }
+    run_control_rpc "Aiur.AgentControlCLI.${command}(:all)"
   else
-    expression="Aiur.AgentControlCLI.${command}($(elixir_list_literal "${parsed_targets[@]}"))"
+    local action="$command"
+    [ "$clear_park" -eq 0 ] || action=resume
+    aiur_ticket_rpc "$action" "$(elixir_list_literal "${parsed_targets[@]}")"
   fi
-
-  run_control_rpc "$expression"
 }
 
 cmd_redispatch() {
@@ -128,9 +166,9 @@ cmd_redispatch() {
   local literal
   literal="$(elixir_list_literal "${parsed_targets[@]}")"
   if [ "$backend_seen" -eq 1 ]; then
-    run_control_rpc "Aiur.AgentControlCLI.redispatch($literal, \"$backend\")"
+    aiur_ticket_rpc redispatch "$literal, \"$backend\""
   else
-    run_control_rpc "Aiur.AgentControlCLI.redispatch($literal, nil)"
+    aiur_ticket_rpc redispatch "$literal, nil"
   fi
 }
 
@@ -144,7 +182,7 @@ cmd_executor_ownership() {
     echo "aiur: $command expects explicit issue IDs (e.g. aiur $command 44 45)" >&2
     exit 64
   fi
-  run_control_rpc "Aiur.AgentControlCLI.${command}($(elixir_list_literal "${parsed_targets[@]}"), \"$owner\")"
+  aiur_ticket_rpc "$command" "$(elixir_list_literal "${parsed_targets[@]}"), \"$owner\""
 }
 
 # `aiur reset-budget <id>...` — clear the lifetime dispatch latch for one or
@@ -191,7 +229,7 @@ cmd_message() {
       echo "aiur: message --status expects a positive request id" >&2
       exit 64
     fi
-    run_control_rpc "Aiur.AgentControlCLI.message_status($1)"
+    aiur_ticket_rpc message_status "$1"
     return
   fi
 
@@ -234,9 +272,9 @@ cmd_message() {
   # reconcile a boundary timeout. Leave headroom for the CLI's own reply.
   export AIUR_CONTROL_RPC_TIMEOUT_SECONDS=70
   if [ -n "$message_id" ]; then
-    run_control_rpc "Aiur.AgentControlCLI.message(\"$issue\", Base.decode64!(\"$encoded\"), \"$message_id\")"
+    aiur_ticket_rpc message "\"$issue\", Base.decode64!(\"$encoded\"), \"$message_id\""
   else
-    run_control_rpc "Aiur.AgentControlCLI.message(\"$issue\", Base.decode64!(\"$encoded\"))"
+    aiur_ticket_rpc message "\"$issue\", Base.decode64!(\"$encoded\")"
   fi
 }
 
@@ -244,19 +282,34 @@ cmd_message() {
 # live node (the headless equivalent of the dashboard / aiur-status skill).
 cmd_agents() {
   if [ "$#" -eq 1 ] && [ "$1" = --json ]; then
-    run_control_rpc "Aiur.Handoff.CLI.agents()"
+    executor_report_rpc "Aiur.Handoff.CLI.agents"
   elif [ "$#" -eq 1 ] && [ "$1" = --all ]; then
-    run_control_rpc "Aiur.AgentControlCLI.agents(all: true)"
+    executor_report_rpc "Aiur.AgentControlCLI.agents" "all: true"
   else
     [ "$#" -eq 0 ] || die "agents accepts only --all or --json"
-    run_control_rpc "Aiur.AgentControlCLI.agents()"
+    executor_report_rpc "Aiur.AgentControlCLI.agents"
   fi
+}
+
+# `aiur commands repair` — the one mutation under `commands`: quarantine journal
+# records that fail verification and restore write access (#7577).
+cmd_commands_repair() {
+  case "$*" in
+    "") run_control_rpc "Aiur.AgentControlCLI.commands_repair([])" ;;
+    --json) run_control_rpc "Aiur.AgentControlCLI.commands_repair([json: true])" ;;
+    *) echo "aiur: commands repair only accepts --json" >&2; exit 64 ;;
+  esac
 }
 
 # `aiur commands` — read the dashboard's retained Decision projection without
 # exposing any dispatch or answer mutation path.
 cmd_commands() {
   local filter="open" blocking=0 json=0 decision_id="" ticket="" search="" cursor="" limit="" arg
+  if [ "${1:-}" = "repair" ]; then
+    shift
+    cmd_commands_repair "$@"
+    return
+  fi
 
   while [ "$#" -gt 0 ]; do
     arg="$1"
@@ -327,6 +380,14 @@ cmd_cleanup_stale() {
   fi
 }
 
+# Caller evidence for set/unset. A remote call names a project instead of sending a cwd that is a path on another machine.
+set_caller_opts() {
+  local opts="caller_agent_workspace_env: Base.decode64!(\"$encoded_caller_agent_workspace_env\")"
+  [ -n "${AIUR_REMOTE_INSTANCE:-}" ] || opts="caller_cwd: Base.decode64!(\"$encoded_caller_cwd\"), $opts"
+  aiur_project_join opts
+  SET_CALLER_OPTS="$opts"
+}
+
 # `aiur set <key> <value>` — runtime config overrides without editing
 # `.aiur/config`. `max-agents` remains the session-only compatibility path.
 cmd_set() {
@@ -380,7 +441,8 @@ EOF
       fi
       local unset_key
       unset_key="$(printf '%s' "$1" | base64 | tr -d '\n')"
-      run_control_rpc "Aiur.AgentControlCLI.unset_setting(Base.decode64!(\"$unset_key\"), caller_cwd: Base.decode64!(\"$encoded_caller_cwd\"), caller_agent_workspace_env: Base.decode64!(\"$encoded_caller_agent_workspace_env\"))"
+      set_caller_opts
+      run_control_rpc "Aiur.AgentControlCLI.unset_setting(Base.decode64!(\"$unset_key\"), $SET_CALLER_OPTS)"
       ;;
     "")
       echo "aiur: usage: aiur set <key> <json> | --list [--json] | --unset <key>" >&2
@@ -394,9 +456,29 @@ EOF
       local encoded_key encoded_value
       encoded_key="$(printf '%s' "$key" | base64 | tr -d '\n')"
       encoded_value="$(printf '%s' "$1" | base64 | tr -d '\n')"
-      run_control_rpc "Aiur.AgentControlCLI.set_setting(Base.decode64!(\"$encoded_key\"), Base.decode64!(\"$encoded_value\"), caller_cwd: Base.decode64!(\"$encoded_caller_cwd\"), caller_agent_workspace_env: Base.decode64!(\"$encoded_caller_agent_workspace_env\"))"
+      set_caller_opts
+      run_control_rpc "Aiur.AgentControlCLI.set_setting(Base.decode64!(\"$encoded_key\"), Base.decode64!(\"$encoded_value\"), $SET_CALLER_OPTS)"
       ;;
   esac
+}
+
+cmd_config() {
+  local sub="${1:-}" key="" project="" json=false
+  [ "$sub" = "explain" ] || { echo "aiur: usage: aiur config explain <key> [--project owner/repo] [--json]" >&2; exit 64; }
+  shift
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --json) json=true ;;
+      --project) shift; project="${1:-}"; [ -n "$project" ] || { echo "aiur: --project needs owner/repo" >&2; exit 64; } ;;
+      -*) echo "aiur: unknown option $1" >&2; exit 64 ;;
+      *) [ -z "$key" ] || { echo "aiur: config explain takes one key" >&2; exit 64; }; key="$1" ;;
+    esac
+    shift
+  done
+  [ -n "$key" ] || { echo "aiur: usage: aiur config explain <key> [--project owner/repo] [--json]" >&2; exit 64; }
+  local opts="json: $json"
+  [ -z "$project" ] || opts+=", project: Base.decode64!(\"$(encode_control_value "$project")\")"
+  run_control_rpc "Aiur.ControlCLI.ConfigExplain.explain(Base.decode64!(\"$(encode_control_value "$key")\"), $opts)"
 }
 
 cmd_listen_mode() {

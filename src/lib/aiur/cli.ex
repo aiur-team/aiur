@@ -4,6 +4,7 @@ defmodule Aiur.CLI do
   """
 
   alias Aiur.CLI.{Banner, ReferenceOptions, RuntimeDeps, Subcommands, Usage}
+  alias Aiur.Retention.CLI, as: RetentionCLI
   alias Aiur.Workflow
   @repo "aiur-team/aiur"
   @version Mix.Project.config()[:version]
@@ -22,6 +23,7 @@ defmodule Aiur.CLI do
           required(:set_server_host_override) => (String.t() | nil -> :ok | {:error, term()}),
           required(:ensure_all_started) => (-> ensure_started_result()),
           optional(:configured_max_agents) => (-> pos_integer()),
+          optional(:resource_concurrency?) => (-> boolean()),
           optional(:executor_mode?) => (-> boolean()),
           optional(:check_daemon_gap) => (-> :ok)
         }
@@ -42,6 +44,7 @@ defmodule Aiur.CLI do
   defp dispatch({:account_login_prepare, harness, name, dir}), do: prepare_account_login(harness, name, dir)
   defp dispatch({:account_logout, harness, name, purge}), do: command_result(Aiur.AccountsCLI.logout(harness, name, purge))
   defp dispatch({:client_token, args}), do: command_result(Aiur.ClientTokensCLI.run(args))
+  defp dispatch({:retention, action}), do: command_result(RetentionCLI.run(action))
 
   defp dispatch({:error, message}), do: shutdown_with_error(message)
 
@@ -119,6 +122,7 @@ defmodule Aiur.CLI do
   @spec evaluate([String.t()], deps()) ::
           :ok
           | {:version, String.t()}
+          | {:retention, :report | :apply}
           | {:init, %{force: boolean()}}
           | {:todo, [String.t()], %{only: boolean()}}
           | {:redispatch, [String.t()], String.t() | nil}
@@ -174,6 +178,9 @@ defmodule Aiur.CLI do
   defp evaluate_standard(opts, ["findings" | rest], _deps), do: Subcommands.evaluate_findings(opts, rest)
   defp evaluate_standard(opts, ["ask" | rest], _deps), do: Subcommands.evaluate_ask(opts, rest)
   defp evaluate_standard(opts, ["asks" | rest], _deps), do: Subcommands.evaluate_asks(opts, rest)
+
+  defp evaluate_standard([], ["retention", "report"], _deps), do: {:retention, :report}
+  defp evaluate_standard([], ["retention", "apply"], _deps), do: {:retention, :apply}
 
   defp evaluate_standard(opts, ["redispatch" | rest], _deps) do
     if Enum.count(opts, &(elem(&1, 0) == :backend)) <= 1,
@@ -276,12 +283,18 @@ defmodule Aiur.CLI do
          true <- requested > ceiling do
       IO.puts(:stderr, [
         "warning: --max-agents #{requested} exceeds agent.max_concurrent_agents (#{ceiling}); ",
-        "the explicit CLI value wins, so using #{requested}. ",
+        max_agents_warning_effect(deps, requested, ceiling),
         "Raise the config value or pass --max-agents <= #{ceiling} to silence this."
       ])
     else
       _ -> :ok
     end
+  end
+
+  defp max_agents_warning_effect(deps, requested, ceiling) do
+    if Map.get(deps, :resource_concurrency?, fn -> false end).(),
+      do: "resource-based concurrency keeps the configured ceiling of #{ceiling}. ",
+      else: "the explicit CLI value wins, so using #{requested}. "
   end
 
   defp last_option_value(opts, key) do
@@ -409,6 +422,8 @@ defmodule Aiur.CLI do
         case List.last(values) do
           n when is_integer(n) and n > 0 ->
             Application.put_env(:aiur, :max_concurrent_agents_override, n)
+            # With `projects:` set the same flag is the machine-wide ceiling.
+            Application.put_env(:aiur, :machine_capacity_override, n)
             :ok
 
           _ ->

@@ -13,13 +13,19 @@ defmodule AiurWeb.Streamdeck.Deck.MetersAPIsTest do
     assert Meters.providers(%{}) == %{}
     assert Meters.providers(%{"codex" => nil, "apis" => []}) == %{"codex" => nil}
 
-    for view <- [:fleet, :epic] do
+    for view <- [:fleet, :lane] do
       {_, model, frame} = FrameUpdates.frame(%Nav{view: view}, %{agents: []}, usage)
       provider_keys = Enum.filter(model.grid.fleet.keys, &match?(%{kind: :meter_detail}, &1))
       assert Enum.map(provider_keys, & &1.id) == ["codex"]
       assert length(frame.keys) == 8
       refute Enum.any?(frame.keys, &(&1 && &1.label == "apis usage"))
     end
+  end
+
+  test "#7757 keyed Build API rows without budget lines stay off the deck, and unobserved families keep their meter" do
+    usage = read(%{github: {:error, :unavailable}, api_keys: [:openrouter, :deepseek, :openai], configured: []})
+    assert [%{name: "GitHub"}] = usage["apis"]
+    assert Map.has_key?(Meters.providers(usage), "codex")
   end
 
   test "Build quota readings reach the Fleet model as remaining with GraphQL held" do

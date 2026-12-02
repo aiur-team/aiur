@@ -63,6 +63,11 @@ jobs:
       - run: bash scripts/test-workflow-security.sh && bash scripts/test-retry-mix-deps-get.sh && python3 scripts/test-rerun-failed-ci-gate.py && python3 scripts/measure-merge-throughput.py --self-test && python3 scripts/test-hot-list-format.py && python3 scripts/test-shared-list-merges.py && node scripts/test-check-browser-smoke-shards.mjs && bash scripts/test-run-pre-handoff-code-checks.sh && bash scripts/test-pre-handoff-ci-routing.sh && python3 scripts/test-run-quarantined-tests.py && bash -n scripts/run-coverage-partition.sh scripts/prepare-coverage-retry.sh scripts/retry-coverage-tests.sh scripts/retry-mix-deps-get.sh
       - name: Test newsletter snapshots
         run: python3 scripts/test-newsletter-collect.py && python3 scripts/test-newsletter-metrics.py && python3 scripts/test-newsletter-allocation.py && python3 scripts/test-newsletter-collector-allocation.py && python3 scripts/test-newsletter-render.py && python3 scripts/test-newsletter-skill.py && bash scripts/test-newsletter-run-daily.sh && bash .claude/skills/aiur-meta/scripts/feature-share.sh --self-test
+      - name: Set up Node for host alert tests
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with: { node-version: "22" }
+      - name: Test host alert delivery
+        run: node --test scripts/host-alerts/host-alerts.test.mjs scripts/review-policy/review-policy.test.mts
       - name: Test legacy Stream Deck nightly cleanup
         run: node scripts/test-cleanup-legacy-streamdeck-nightlies.mjs && node --test packages/nightly-release/test/lib.test.mjs
       - name: Test merge ruleset and standalone GitHub wrapper
@@ -94,6 +99,9 @@ jobs:
         run: bash scripts/test-check-config-docs.sh && python3 scripts/test-generate-reference-tables.py && bash scripts/test-check-design-extract.sh
       - name: Check component docs links and test manifest guard
         run: python3 scripts/check-components.py --docs && bash scripts/test-check-components.sh
+      - { name: Set up Bun, uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76, with: { bun-version: "1.4.2" } } # v2.0.2
+      - name: Check public Aiur explainer coverage
+        run: bun scripts/check-aiur-about.ts && bun test ./scripts/test-check-aiur-about.ts
       - name: Test env example drift guard
         run: bash scripts/test-check-env-example.sh
       - name: Test coverage-shard parity guard
@@ -108,7 +116,6 @@ jobs:
         run: bash .claude/skills/aiur-run/scripts/tests/executor-cli-check_test.sh && bash .claude/skills/aiur-run/scripts/tests/check-stack-order_test.sh
       - name: Test file size gate
         run: bash scripts/test-check-file-size.sh
-      - { name: Set up Bun, uses: oven-sh/setup-bun@735343b667d3e6f658f44d0eca948eb6282f2b76, with: { bun-version: "1.4.2" } } # v2.0.2
   build:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.full_ci == 'true' }}
@@ -127,6 +134,10 @@ jobs:
       - name: Build release
         if: ${{ needs.changes.outputs.docs_only != 'true' }}
         run: make build
+  dispatch-fixture:
+    needs: [changes]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    uses: ./.github/workflows/dispatch-fixture.yml
   lint:
     needs: changes
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
@@ -450,7 +461,7 @@ jobs:
     uses: ./.github/workflows/soak.yml
   ci-gate:
     name: ci gate
-    needs: [changes, workflow-security, pre-handoff, lint, affected-tests, soak, build, coverage-partition, test, dialyzer, browser, layout-release, analytics, streamdeck]
+    needs: [changes, workflow-security, pre-handoff, lint, affected-tests, soak, build, dispatch-fixture, coverage-partition, test, dialyzer, browser, layout-release, analytics, streamdeck]
     if: ${{ always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -475,7 +486,7 @@ jobs:
         run: python3 scripts/check-ci-gate.py
   nightly-trigger:
     name: nightly trigger
-    needs: [ci-gate, changes, workflow-security, pre-handoff, lint, affected-tests, soak, build, coverage-partition, test, dialyzer, browser, layout-release, analytics, streamdeck]
+    needs: [ci-gate, changes, workflow-security, pre-handoff, lint, affected-tests, soak, build, dispatch-fixture, coverage-partition, test, dialyzer, browser, layout-release, analytics, streamdeck]
     if: ${{ !cancelled() && github.repository == 'aiur-team/aiur' && github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2

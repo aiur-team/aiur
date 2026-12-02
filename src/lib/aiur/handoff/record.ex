@@ -8,8 +8,11 @@ defmodule Aiur.Handoff.Record do
   the adoption result and drops the conversation.
   """
 
+  require Logger
+
   alias Aiur.Config.Paths
   alias Aiur.JsonStore
+  alias Aiur.Project.Context
 
   @schema 1
   @default_timeout_ms 1_800_000
@@ -18,8 +21,16 @@ defmodule Aiur.Handoff.Record do
   @doc "The handoff file under the durable runtime-state root (injectable with :dir)."
   @spec path(keyword()) :: Path.t()
   def path(opts \\ []) do
-    root = Keyword.get_lazy(opts, :dir, fn -> Paths.runtime_state_dir() |> elem(1) end)
+    root = Keyword.get_lazy(opts, :dir, &default_root/0)
     Path.join([root, "handoff", "current.json"])
+  end
+
+  # A project's record lives in its own state root; with no project, today's runtime root.
+  defp default_root do
+    case Context.current() do
+      %Aiur.Project{state_root: root} -> root
+      nil -> Paths.runtime_state_dir() |> elem(1)
+    end
   end
 
   # The record can carry a serialized in-daemon conversation: prompts, tool
@@ -75,16 +86,36 @@ defmodule Aiur.Handoff.Record do
   @spec consume(term(), keyword()) :: :ok | {:error, term()}
   def consume(outcome, opts \\ []) do
     file = path(opts)
-    :global.trans({{__MODULE__, file}, self()}, fn -> consume_file(file, outcome) end)
+    timings = if is_integer(opts[:adoption_ms]), do: %{"adoption_ms" => opts[:adoption_ms]}, else: %{}
+    :global.trans({{__MODULE__, file}, self()}, fn -> consume_file(file, outcome, timings) end)
   end
 
-  defp consume_file(file, outcome) do
+  @doc false
+  @spec record_cold_poll(Path.t(), String.t(), non_neg_integer()) :: :ok
+  def record_cold_poll(file, id, elapsed) do
+    :global.trans({{__MODULE__, file}, self()}, fn ->
+      archived = file <> ".consumed"
+
+      with {:ok, %{"handoff_id" => ^id} = record} <- JsonStore.read(archived) do
+        JsonStore.write!(archived, Map.put(record, "cold_poll_ms", elapsed), mode: @file_mode)
+      end
+    end)
+
+    :ok
+  rescue
+    error ->
+      Logger.warning("Could not record handoff cold poll timing: #{Exception.message(error)}")
+      :ok
+  end
+
+  defp consume_file(file, outcome, timings) do
     with {:ok, record} when is_map(record) <- JsonStore.read(file),
          :ok <- File.rename(file, file <> ".consumed") do
       JsonStore.write!(
         file <> ".consumed",
         record
         |> Map.merge(%{"outcome" => outcome, "completed_at" => DateTime.to_iso8601(DateTime.utc_now())})
+        |> Map.merge(timings)
         |> drop_saved_conversations(),
         mode: @file_mode
       )

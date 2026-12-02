@@ -8,9 +8,9 @@ The `aiur-run` Executor announces fallback to `~/.aiur/config` when no local con
 
 Shared credentials can live in `~/.aiur/.env` outside Git. Local settings, permission requirements, pauses and human decisions retain precedence.
 
-`aiur-intro` explains one-time home setup and per-repository readiness: GitHub access, base branch, CODEOWNERS or dispatch allowlist, labels and validation. The Executor tells the user what was configured and what still blocks startup or worker publication.
+`aiur-init` explains one-time home setup and per-repository readiness: GitHub access, base branch, CODEOWNERS or dispatch allowlist, labels and validation. The Executor tells the user what was configured and what still blocks startup or worker publication.
 
-`aiur-run` and `aiur-intro` offer [Executor conversation attachment](/concepts/executor#talk-to-the-executor-from-the-dashboard) as a separate opt-in, explaining transcript retention, paired-device access and detachment first.
+`aiur-run` offers [Executor conversation attachment](/concepts/executor#talk-to-the-executor-from-the-dashboard) as a separate opt-in, explaining transcript retention, paired-device access and detachment first.
 
 Aiur ships Agent Skills under `.claude/skills/`, with shared links for Codex under `.codex/skills/` and Muse under `.agents/skills/` in the source checkout. They split into two families by **where they run**:
 
@@ -23,7 +23,7 @@ These four skills, together with the complete pinned Compound Engineering set, a
 
 Local and remote Codex sandboxes make `.agents/` and `.codex/` writable for Git merges. The pre-merge hook moves conflicting untracked skill files aside: identical copies are removed; differing copies are saved under Git metadata.
 
-CI rejects tracked changes under `.codex/skills` and `.agents/skills`, and tracked symlinks under `.claude/skills`. Regular `.claude/skills` source files remain editable.
+CI allows canonical per-skill symlinks under `.codex/skills`. Edit the regular source files under `.claude/skills`.
 
 Muse loads workspace skills and rules only when `agent.backend_configs.muse.trust_workspace` is explicitly enabled.
 
@@ -70,15 +70,19 @@ runner.
 The `aiurdev --test` / `--test3` guard prevents destructive Aiur
 sandbox resets from issue workspaces, not ordinary repository tests.
 
-For a home-page epic, issue workers use `aiur_set_lane` or `aiur_feature`; Executors use `aiur lane set` or `aiur feature add`. Only the Executor overrides estimates, with `aiur ticket estimate … --reason`. See the [CLI reference](/reference/cli) and filing skills.
+For a home-page lane, issue workers use `aiur_set_lane` or `aiur_feature`; Executors use `aiur lane set` or `aiur feature add`. An epic holds features, a feature holds tickets, and a lane is the technical column a ticket belongs to.
+
+Only the Executor overrides estimates, with `aiur ticket estimate … --reason`. See the [CLI reference](/reference/cli) and filing skills.
 
 ## Matching skills to a ticket
 
-Every ticket workspace installs the full skill set. A worker's cold prompt lists the skills that fit its ticket first, inlined in full, and every other installed skill after them as a name and description to load on demand.
+Every ticket workspace installs the full skill set. A worker's cold prompt lists the skills that fit its ticket first, inlined in full, then any recommended skills with a path to load, and every other installed skill after them as a name and description to load on demand.
 
-`agent.skills` decides which skills fit. It maps a ticket's lane, owning feature, label and complexity to skill names, and the matching sets are combined.
+`agent.skills` decides which skills fit. It maps a ticket's lane, owning feature, epic, label and complexity to skill names, and the matching sets are combined.
 
-A lane is the technical column the work belongs to, and it is the same column a general epic describes: it comes from a `lane:`, `area:` or `build-lane:` label suffix, or from a configured general epic's label matchers. A configured epic therefore needs no GitHub relabel.
+A lane is the technical column the work belongs to: it comes from a `lane:`, `area:` or `build-lane:` label suffix, or from a configured lane's label matchers. A configured lane therefore needs no GitHub relabel.
+
+An epic is the build-order record above features. A ticket's epic is the one whose ordered feature list holds the ticket's owning feature; a feature no epic holds contributes no epic skills and no error.
 
 ### Merge order and precedence
 
@@ -87,11 +91,22 @@ A lane is the technical column the work belongs to, and it is the same column a 
 | Label | `agent.skills.by_label` | Label, without its `skills:` prefix |
 | Lane | `agent.skills.by_lane` | Lane slug |
 | Feature | `agent.skills.by_feature` | Owning feature slug |
+| Epic | `agent.skills.by_epic` | Owning feature's epic slug |
 | Complexity | `agent.skills.by_complexity` | Complexity level |
 
-Labels come first, then lanes, then the owning feature, then complexity. Each source contributes its whole set and the sets combine; when two sources name the same skill, the earlier source owns the stated reason.
+Labels come first, then lanes, then the owning feature, then its epic, then complexity. Each source contributes its whole set and the sets combine; when two sources name the same skill, the earlier source owns the stated reason.
 
 Matching is case-insensitive, and complexity keys accept both `3` and `"3"`.
+
+### Global and project layers
+
+`agent.skills` is the one key a project `.aiur/config` inherits from the global `~/.aiur/config`. Put mappings every repository shares in the global file; a project file adds its own entries on top.
+
+Maps merge by key, at every level. A project `by_lane.ui` entry sits beside a global `by_lane.docs` entry, and a project entry with the same key as a global one replaces the global list (keys compare as matching does).
+
+A project entry of `[]` removes the inherited key, so `by_lane: {docs: []}` maps nothing for docs. Scalars such as `preload_max_bytes` take the project value.
+
+A missing, unparseable or invalid global `agent.skills` contributes nothing; an invalid one logs a warning that names `~/.aiur/config`. The global file is read when the project config loads or reloads, so an edit to the global file alone takes effect on the next project reload or restart.
 
 ### Per-ticket override
 
@@ -106,17 +121,58 @@ agent:
 
 A `Skills: a, b` line in the ticket body adds skills the same way. A `Skills only: a, b` line replaces the configured set for that ticket. A line inside a fenced code block is documentation and does not count.
 
+A `Premises: dec_0123456789abcdef, dec_fedcba9876543210` line names the Command decisions the ticket is built on. Each id is `dec_` plus 16 lowercase hex characters. Backticks are allowed; any other token is ignored with a warning in the daemon log. The same fenced-code rule applies.
+
+When one of those decisions is revised, superseded or mooted, Aiur adds `agent:premise-changed` to the open ticket and messages a running worker. The Executor gets one wake per changed decision: the new answer, the old one under `previous`, or the moot reason.
+
 ### Worker prompt and the index
 
-Mapped skills are inlined in full under `## Mapped skills (load first)`, each headed by the reason that selected it. Every other installed skill appears under `### Other installed skills (load on demand)` as its name and description.
+Mapped skills are inlined in full under `### Mapped skills (load first)`, each headed by the reason that selected it. Every other installed skill appears under `### Other installed skills (load on demand)` as its name and description.
 
-`agent.skills.preload_max_bytes` caps the inlined instructions. Mapped skills past the cap are listed to load on demand and reported as truncated, never dropped.
+### Mapped skills are mandatory
 
-A mapped name with no installed `SKILL.md` logs a warning naming the ticket, the skill and the reason. The prompt lists it under `### Mapped skills not installed here` and the worker carries on with the rest.
+Mapped skills are the worker's role instructions, so they are never truncated or moved to load on demand. `agent.skills.preload_max_bytes` is a budget, not a cap: a mapped set past it is still inlined whole.
+
+Before a worker starts, Aiur checks the mapped set. A mapped name with no installed `SKILL.md`, or a mapped set over `preload_max_bytes`, raises an alert that names the ticket, each skill and the reason that mapped it, or the bytes against the budget:
+
+- By default (`agent.skills.strict: false`) the worker still starts and the alert is a warning (`ticket.<id>.skills.warning`). The prompt lists a missing skill under `### Mapped skills not installed here`.
+- With `agent.skills.strict: true` no worker starts. The alert (`ticket.<id>.skills.blocked`) needs attention, and `aiur agents` / `aiur status` show the ticket paused as a preflight failure. Install the skill or fix the mapping; the paused ticket is retried automatically and starts once the check passes.
+
+The check reads skills from a local workspace; a worker on an SSH host is not checked.
+
+```yaml
+agent:
+  skills:
+    strict: true
+```
+
+### Recommended skills
+
+`agent.skills.recommended` takes the same five `by_*` maps for skills that fit the ticket but should not be inlined. They appear under `### Recommended skills (load on demand)` with the skill's name, the reason that matched, its `description:` and the workspace-relative path of its `SKILL.md`.
+
+Their text is never inlined, so they never count against `preload_max_bytes`. A skill that is also mapped stays in the mapped tier, and `Skills only:` replaces the recommended set as well. A recommended skill that is not installed is listed in the prompt but never raises the mandatory-skills alert or blocks dispatch.
+
+```yaml
+agent:
+  skills:
+    by_lane:
+      art: [pixel-art]
+    recommended:
+      by_lane:
+        art: [sprite-sheets, palette-discipline]
+```
+
+### Nested skills
+
+Skills are found up to three directories below an install path: `<skill>`, `<group>/<skill>` and `<group>/<pack>/<skill>`, each holding a `SKILL.md`. A nested skill such as `vendor/<pack>/<skill>/SKILL.md` is named by its own directory, so map it as `<skill>`.
+
+When two skills share a name, the shallower one wins. Aiur stops searching inside a directory once it finds a `SKILL.md` there, and skips directories whose names start with a dot.
+
+It descends only into real directories, never through a symlink, and lists at most 256 directories per install path.
 
 ### Visibility
 
-`aiur agents` shows each worker's mapped skills and their reasons on its status row. The ticket's dispatch record (`logs/agent.ndjson`, mirrored in `agent.md`) carries the full resolution: skills, reasons, missing names, truncated names and the inlined byte count.
+`aiur agents` shows each worker's mapped skills and their reasons on its status row. The ticket's dispatch record (`logs/agent.ndjson`, mirrored in `agent.md`) carries the full resolution: skills, reasons, missing names, the inlined byte count, the budget and whether the set is over it.
 
 ### Configuration is read per dispatch
 
@@ -148,6 +204,9 @@ agent:
       audio: [audio-design]
       persistence: [save-schema]
       qa: [playtest-checklists]
+    # An epic groups features under a milestone; its skills reach every ticket below it.
+    by_epic:
+      v1-launch: [launch-checklist]
     # A label adds skills to one ticket without a config edit.
     by_label:
       pixel-art: [pixel-art, palette-discipline]
@@ -161,6 +220,10 @@ agent:
 ## Executor skills
 
 These stay with the Executor and are not copied into ticket workspaces.
+
+The site serves the canonical `aiur-about` and `aiur-init` skill sources. Update
+`aiur-about` when the component manifest, CLI groups or dashboard routes change.
+Run `bun scripts/check-aiur-about.ts` from the repository root to check coverage.
 
 `aiur-run` emits `executor.progress` whenever it posts its periodic progress
 table, using only `done`, `total`, and optional `blocked` counts. The event
@@ -178,8 +241,9 @@ The hourly dashboard visual check can discover the control URL and credentials f
 
 | Skill | Trigger | Covers |
 | --- | --- | --- |
-| [aiur-intro](../../.claude/skills/aiur-intro/SKILL.md) | First contact or installation | Operating modes, setup, and first run. |
-| [aiur-build](../../.claude/skills/aiur-build/SKILL.md) | Plan a large feature | Aiur's layer on the shared `build-order` skill: planning-pack formats, continuous-build collection, approval freeze, GitHub promotion, and Executor handoff. |
+| [aiur-about](https://aiur.team/skills/aiur-about/SKILL.md) | Understand or evaluate Aiur | Operating model, features, interfaces and skill selection. |
+| [aiur-init](https://aiur.team/skills/aiur-init/SKILL.md) | First-time setup | Installation, the setup wizard and repository readiness. |
+| [aiur-build](../../.claude/skills/aiur-build/SKILL.md) | Plan a large feature | Aiur's layer on the shared `build-order` skill: planning-pack formats, the continuous-build collection as one epic holding product features over lanes, approval freeze, GitHub promotion, and Executor handoff. |
 | [aiur-run](../../.claude/skills/aiur-run/SKILL.md) | Operate a run | Executor sweep findings, per-ticket deep dives through `research-spike`, per-feature progress at `/?view=list&list=features`, accepted boundary through review and merge. |
 | [aiur-monitor](../../.claude/skills/aiur-monitor/SKILL.md) | Inspect a live run | Status board and alert feed. |
 | [aiur-meta](../../.claude/skills/aiur-meta/SKILL.md) | Hourly audit | Executor sweep findings, five dashboard surfaces and per-feature progress at `/?view=list&list=features`, feature-work share, bottleneck, and durable findings. |

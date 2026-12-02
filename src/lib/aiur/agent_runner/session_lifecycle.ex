@@ -5,6 +5,7 @@ defmodule Aiur.AgentRunner.SessionLifecycle do
   alias Aiur.AgentRunner.MessageHandler
   alias Aiur.AgentRunner.ModelLabelRefresh
   alias Aiur.AgentRunner.PullToolInstallation
+  alias Aiur.AgentRunner.ReleaseDispatchProof
   alias Aiur.AgentRunner.SessionContainment
   alias Aiur.AgentRunner.SessionDisplay
   alias Aiur.AgentRunner.SessionIdentity
@@ -50,12 +51,14 @@ defmodule Aiur.AgentRunner.SessionLifecycle do
       {:session_execution_info, issue_id,
        %{
          backend: session_backend_label(session),
+         route: execution_route(session),
          pull_tool_installed: Map.get(session, :pull_tool_installed, false),
          requested_model: Map.get(session, :model),
          effort: Map.get(session, :effort),
          account: Map.get(session, :account_name),
          account_selection_reason: Map.get(session, :account_selection_reason),
-         skills: skill_preload && Preload.summary(skill_preload)
+         skills: skill_preload && Preload.summary(skill_preload),
+         skill_preload: skill_preload && Preload.report(skill_preload)
        }}
     )
 
@@ -64,13 +67,26 @@ defmodule Aiur.AgentRunner.SessionLifecycle do
 
   def report_session_execution(_recipient, _issue, _session, _skill_preload), do: :ok
 
+  defp execution_route(session) do
+    backend = session_backend_label(session)
+    model = Map.get(session, :model)
+    effort = Map.get(session, :effort)
+
+    case {model, effort} do
+      {nil, nil} -> backend
+      {nil, effort} -> "#{backend}::#{effort}"
+      {model, nil} -> "#{backend}:#{model}"
+      {model, effort} -> "#{backend}:#{model}:#{effort}"
+    end
+  end
+
   @doc false
   @spec run_session(Path.t(), Issue.t(), pid() | nil, keyword(), worker_host()) ::
           :ok | {:completed, Issue.t()} | {:error, term()} | {:account_selection_wait, String.t()}
   def run_session(workspace, issue, codex_update_recipient, opts, worker_host) do
     max_turns = Keyword.get(opts, :max_turns, TurnBudget.max_turns_for(issue))
     issue_state_fetcher = Keyword.get(opts, :issue_state_fetcher, &Tracker.fetch_issue_states_by_ids/1)
-    orchestrator = Keyword.get(opts, :orchestrator, Aiur.Orchestrator)
+    orchestrator = Keyword.get(opts, :orchestrator, Aiur.Project.whereis(Aiur.Orchestrator))
 
     {session_backend, rc?, session_opts} = resolve_session_options(issue, opts, worker_host)
 
@@ -219,6 +235,8 @@ defmodule Aiur.AgentRunner.SessionLifecycle do
        ) do
     case track_session_containment(ownership, session, worker_host) do
       :ok ->
+        ReleaseDispatchProof.record()
+
         Signal.lifecycle(issue.identifier, session_context.lifecycle_attempt_id, :agent_spinup, :end, %{
           operation_id: "session",
           backend: session_context.session_backend,

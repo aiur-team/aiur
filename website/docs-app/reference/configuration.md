@@ -7,6 +7,7 @@ Choose a topic below. Existing section links lead to the same reference content.
 - [Tracker and polling configuration](./configuration-tracker)
 - [Integration configuration](./configuration-integrations)
 - [Agent configuration](./configuration-agent)
+- [Merge and human review policy](./merge-policy)
 - [Build Order configuration](./configuration-build-order)
 - [Voice configuration](./configuration-voice)
 - [Configuration notes](./configuration-notes)
@@ -28,7 +29,7 @@ Environment variables are declared once in `Aiur.Env.Schema`, which validates th
 
 The daemon checks `.aiur/config` once per second and reloads valid changes without restarting. Running agent turns continue.
 
-Settings read by live consumers, including `agent.max_concurrent_agents`, `agent.target_cpu_pressure`, and `agent.max_cpu_pressure`, apply live.
+Settings read by live consumers, including `agent.max_concurrent_agents`, `agent.target_cpu_pressure`, and `agent.max_cpu_pressure`, apply live. Changing the configured agent cap during a live reload clears the max-agents override. Reloads that keep the configured cap preserve the override.
 
 Settings documented as **read once at daemon start** need a restart; examples include `instance.id`, `instance.mode`, and `instance.role`.
 
@@ -41,6 +42,14 @@ Deploy a build that recognizes a new config key before adding that key to `.aiur
 ## Top-level
 
 [Read this section](./configuration-daemon#top-level).
+
+## agent_triggers
+
+[Read this section](./configuration-daemon#agent_triggers).
+
+## optimizer
+
+[Read this section](./configuration-optimizer).
 
 ## executor
 
@@ -90,6 +99,10 @@ Deploy a build that recognizes a new config key before adding that key to `.aiur
 
 [Read this section](./configuration-daemon#events).
 
+## release
+
+[Read this section](./configuration-notes#release).
+
 ## upgrade
 
 [Read this section](./configuration-daemon#upgrade).
@@ -106,6 +119,10 @@ Deploy a build that recognizes a new config key before adding that key to `.aiur
 
 [Read this section](./configuration-daemon#usage).
 
+## retention
+
+[Read this section](./configuration-daemon#retention).
+
 ## netlify
 
 | Key | Type | Default | Controls | <!-- generated-reference:config-configuration-24 -->
@@ -114,6 +131,32 @@ Deploy a build that recognizes a new config key before adding that key to `.aiur
 | `netlify.credit_alert_threshold` | integer | 0 | Emit a low-credit alert at or below this estimated balance; 0 disables the threshold. |
 | `netlify.enabled` | boolean | false | Enable the read-only Netlify usage poller and dashboard card. |
 | `netlify.poll_seconds` | integer | 900 | Netlify usage polling interval in seconds. |
+
+## capacity
+
+A project may only tighten the machine capacity policy (`machine:capacity.*` below).
+
+| Key | Type | Default | Controls |
+| --- | --- | --- | --- |
+| `capacity.sources` | map | `{}` | Per-backend tightening of `machine:capacity.sources`. |
+| `capacity.sources.<backend>.last_resort` | boolean | inherit | May set `true`; cannot clear a machine `true`. |
+| `capacity.sources.<backend>.reserve.percent` | number | inherit | 0–100; at least the machine reserve. |
+| `capacity.sources.<backend>.limits.daily_usd` | number | inherit | At most the machine limit; also `weekly_usd`, `monthly_usd`. |
+| `capacity.sources.<backend>.limits.weekly_usd` | number | inherit | See `daily_usd`. |
+| `capacity.sources.<backend>.limits.monthly_usd` | number | inherit | See `daily_usd`. |
+| `capacity.limits` | map | `{}` | Tightening of `machine:capacity.limits`. |
+| `capacity.limits.daily_usd` | number | inherit | At most the machine limit. |
+| `capacity.limits.weekly_usd` | number | inherit | At most the machine limit. |
+| `capacity.limits.monthly_usd` | number | inherit | At most the machine limit. |
+
+It may lower a limit, raise a reserve, or add `last_resort`. A value that loosens
+the machine policy fails config load, naming both layers. Billing, `serves`,
+`reserve.accounts` and the default burn are machine-only.
+
+At runtime, `aiur set capacity.sources.<backend>.reserve.percent <n>` may raise a
+reserve; a value below the machine or project reserve is refused. The effective
+value is the tightest of all layers; `aiur config explain capacity.<key>` names
+the layer it came from and lists the others. Dispatch does not read the policy yet.
 
 ## elevenlabs
 
@@ -134,6 +177,10 @@ Deploy a build that recognizes a new config key before adding that key to `.aiur
 ## server
 
 [Read this section](./configuration-daemon#server).
+
+## dashboard
+
+[Read this section](./configuration-daemon#dashboard).
 
 ## dashboard_auth
 
@@ -166,6 +213,7 @@ the machine, independently of repository workflows.
 | `machine:gateway.host` | string | `127.0.0.1` | IP address or resolvable host. |
 | `machine:gateway.port` | integer | `4710` | 1–65535; zero cannot provide a stable paired endpoint. |
 | `machine:gateway.endpoints` | string array | `[]` | Absolute HTTP(S) URLs without path, query, fragment or credentials. |
+| `machine:gateway.capabilities` | string array | `[]` | Advertises up to 32 names like `assets:games` or `capability:gpu`. Each name ends in a slug of up to 29 lowercase letters, digits, underscores or hyphens, starting with a letter or digit. See [gateway placement](./cli-gateways#place-work-by-capability). |
 | `machine:pairing.secret_ttl_seconds` | integer | `600` | 60–3600 seconds. |
 | `machine:pairing.max_devices` | integer | `20` | 1–200 devices. |
 | `machine:pairing.pin_rotation_grace_seconds` | integer | `604800` | At least 3600 seconds; applies to T-B transport. |
@@ -175,6 +223,32 @@ the machine, independently of repository workflows.
 | `machine:transport.tls.advertise_host` | string | `null` | DNS name without scheme or port. |
 | `machine:transport.allow_cleartext_overlay` | boolean | `false` | Allows eligible overlay transport when consumed. |
 | `machine:transport.cleartext_overlay_cidrs` | CIDR array | `["100.64.0.0/10", "fd7a:115c:a1e0::/48"]` | IPv4 or IPv6 prefixes; catch-all `/0` ranges are rejected. |
+| `machine:projects` | list | `[]` | Repos this machine serves; duplicate `repo` (case-insensitive) or `config` is rejected. A write replaces the whole list. Read at daemon start (one project tree per entry; see [One daemon, several projects](/concepts/operating-aiur#one-daemon-several-projects)); `aiur gateway reload` applies additions and removals. |
+| `machine:projects.repo` | string | required | `owner/name`. |
+| `machine:projects.config` | path | required | Absolute or `~/`-relative path to the project's `.aiur/config`; expanded on load, never printed in errors. |
+| `machine:projects.max_agents` | integer | `null` | At least 1; `null` means no project ceiling. |
+| `machine:projects.priority` | integer | `null` | At least 0; lower is served first, `null` last. |
+| `machine:capacity.max_agents` | integer | `null` | At least 1; `null` means no machine ceiling. |
+| `machine:capacity.sources` | map | `{}` | Capacity policy per backend (`claude`, `codex`, `openrouter`, ...). A backend not listed has no reserve, no limit and is not last resort. |
+| `machine:capacity.sources.<backend>.billing` | string | `unknown` | `subscription`, `prepaid`, `metered` or `unknown`. |
+| `machine:capacity.sources.<backend>.last_resort` | boolean | `false` | Defer this source while any other allowed source exists. |
+| `machine:capacity.sources.<backend>.serves` | string array | `[coding]` | Work kinds this source may take. |
+| `machine:capacity.sources.<backend>.reserve.percent` | number | `0` | 0–100; remaining percent workers must leave on the reserved accounts. |
+| `machine:capacity.sources.<backend>.reserve.accounts` | string array | all accounts | Which `agent.accounts.<backend>` entries the reserve covers. |
+| `machine:capacity.sources.<backend>.limits.daily_usd` | number | `null` | Hard USD cap per UTC day; also `weekly_usd` and `monthly_usd` (UTC calendar periods). Non-negative. Applies to `metered` and `prepaid` sources only. |
+| `machine:capacity.sources.<backend>.limits.weekly_usd` | number | `null` | See `daily_usd`. |
+| `machine:capacity.sources.<backend>.limits.monthly_usd` | number | `null` | See `daily_usd`. |
+| `machine:capacity.limits` | map | `{}` | Hard USD caps over all metered and prepaid sources together. |
+| `machine:capacity.limits.daily_usd` | number | `null` | Also `weekly_usd` and `monthly_usd`. Non-negative. |
+| `machine:capacity.limits.weekly_usd` | number | `null` | See `machine:capacity.limits.daily_usd`. |
+| `machine:capacity.limits.monthly_usd` | number | `null` | See `machine:capacity.limits.daily_usd`. |
+| `machine:capacity.default_burn_percent_per_hour` | number | `null` | Greater than 0, at most 100; burn assumed for a running agent before one is learned. |
+| `machine:coordination.database_url_env` | string | `AIUR_LEASE_DATABASE_URL` | Name of an environment variable, never a URL. |
+| `machine:coordination.offline_after_seconds` | integer | `180` | A gateway whose newest instance heartbeat is older than this raises one `system.gateway.<id>.offline` attention per outage, from the repository leader only; return closes it silently. Needs the shared store (`AIUR_LEASE_DATABASE_URL`); 30–86400 seconds. |
+| `machine:push.enabled` | boolean | `false` | Master switch for push relay delivery. |
+| `machine:push.send_timeout_ms` | integer | `5000` | Per-relay request timeout; 500–30000 ms. |
+| `machine:push.outbox.max_age_seconds` | integer | `86400` | Maximum outbox age; 600–604800 seconds. |
+| `machine:push.allow_loopback_relay` | boolean | `false` | Allows loopback relay URLs for tests and self-hosted development. |
 
 Account registration, logout and settings writes preserve the other top-level
 sections. Malformed machine files cause account writes to return an error without

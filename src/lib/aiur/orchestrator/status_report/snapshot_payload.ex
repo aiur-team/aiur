@@ -6,18 +6,22 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
     only: [idle_evidence: 6, idle_evidence_waiting_reason: 2]
 
   import Aiur.Orchestrator.StatusReport.Progress,
-    only: [activity_by_identity: 0, activity_stage: 2, progress_facts: 2]
+    only: [activity_by_identity: 0, activity_stage: 2, progress_facts: 2, ticket_progress: 3]
 
   import Aiur.Orchestrator.StatusReport.RowFacts
 
+  alias Aiur.BuildQueue.Hints
   alias Aiur.CodingAgent
   alias Aiur.Config.SettingsSnapshot
   alias Aiur.Issue
   alias Aiur.Listener.Scheduler
+  alias Aiur.Orchestrator.AuthorizationDecline
   alias Aiur.Orchestrator.CapacityBinding
   alias Aiur.Orchestrator.Dispatcher
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.OperatorMessages, as: OM
+  alias Aiur.Orchestrator.PausedReservationAttention
+  alias Aiur.Orchestrator.PauseGuard
   alias Aiur.Orchestrator.Slots
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.StatusObservation
@@ -60,6 +64,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       )
 
     idle = idle_snapshot(state, now_ms, activity_by_identity, decision_counts)
+    capacity = Slots.max_concurrent_agent_status(state)
 
     %{
       ci_wait:
@@ -80,13 +85,16 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       idle: idle,
       # Build CLI rows on demand on the reader, not on every publish (#1837).
       agent_totals: state.agent_totals,
-      capacity: Slots.max_concurrent_agent_status(state),
+      capacity: capacity,
+      placement_slots: Slots.available_slots(state),
+      paused_reservations: paused_reservations(state, now),
+      stalled_lists: stalled_queue_lists(state, DateTime.to_unix(now, :millisecond)),
       capacity_hold: capacity_hold_payload(state, now_ms),
       dispatch_hold: dispatch_hold_payload(state, now_ms),
       orphaned_agent_reap_count: state.orphaned_agent_reap_count,
-      globally_paused: state.globally_paused == true,
+      globally_paused: PauseGuard.paused?(state),
       global_pause: %{
-        globally_paused: state.globally_paused == true,
+        globally_paused: PauseGuard.paused?(state),
         paused_at: Map.get(state.global_pause, :paused_at),
         source: Map.get(state.global_pause, :source)
       },
@@ -109,6 +117,12 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       }
     }
     |> StatusObservation.attach(state, now)
+  end
+
+  defp paused_reservations(state, now) do
+    state.running
+    |> State.reserved_paused_entries()
+    |> PausedReservationAttention.summary(now)
   end
 
   defp dispatch_poll_age_ms(last_ms, now_ms) when is_integer(last_ms),
@@ -162,6 +176,16 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
   end
 
   defp dispatch_hold_payload(state, now_ms), do: Slots.dispatch_hold_status(state, now_ms)
+
+  defp stalled_queue_lists(state, now_ms) do
+    if Slots.available_slots(state) > 0 do
+      sets = Hints.sets() || %{}
+
+      for set <- Map.get(sets, :sets, []), set.kind == :list, set.unfinished and not set.started and not set.active, now_ms - set.created_at_ms >= 3_600_000, do: %{id: set.id, name: set.name}
+    else
+      []
+    end
+  end
 
   defp running_snapshot(
          %State{} = state,
@@ -236,12 +260,20 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       open_decision_count_health: open_decision_count_health,
       priority: Map.get(metadata.issue, :priority),
       activity_stage: activity_stage(Issue.tracker_identity(metadata.issue), activity_by_identity),
-      ci_result: cached_ci_result(state, metadata.identifier)
+      progress: ticket_progress(Issue.tracker_identity(metadata.issue), activity_by_identity, phase_for_state(metadata.issue.state)),
+      ci_result: cached_ci_result(state, metadata.identifier),
+      capacity_reason: capacity_choice(metadata)
     }
     |> Map.merge(progress_facts(Issue.tracker_identity(metadata.issue), activity_by_identity))
     |> Map.merge(running_execution_facts(metadata))
     |> WaitingReason.attach(state, metadata)
   end
+
+  defp phase_for_state(state) when state in ["ci-wait"], do: "ci"
+  defp phase_for_state(state) when state in ["human-review"], do: "review"
+  defp phase_for_state(state) when state in ["merging"], do: "merge"
+  defp phase_for_state(state) when state in ["todo"], do: "plan"
+  defp phase_for_state(_state), do: "work"
 
   defp listener_view(metadata, capabilities, now) do
     case Map.get(metadata, :listener_effective) do
@@ -362,6 +394,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       capacity_hold_active?: idle_evidence.capacity_hold_active?,
       dispatch_decline_reason: Map.get(state.dispatch_declines, issue.id),
       waiting_reason: idle_evidence_waiting_reason(idle_evidence, release),
+      capacity_reason: capacity_waiting(state, idle_evidence_waiting_reason(idle_evidence, release)),
       claim_released?: not is_nil(release),
       claim_release_cause: release && release.cause,
       blocked_by: known_blocked_by(issue),
@@ -373,6 +406,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
     }
     |> Map.merge(progress_facts(Issue.tracker_identity(issue), activity_by_identity))
     |> Map.merge(issue_execution_facts(issue))
+    |> Map.merge(AuthorizationDecline.evidence(issue))
     |> WaitingReason.attach(state)
   end
 
@@ -397,12 +431,14 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
     %{
       backend: backend,
       agent_family: CodingAgent.family_for(backend),
+      route: Map.get(execution, :route),
       requested_model: Map.get(execution, :requested_model),
       resolved_model: Map.get(execution, :resolved_model),
       effort: Map.get(execution, :effort),
       account: Map.get(execution, :account),
       account_selection_reason: Map.get(execution, :account_selection_reason),
-      skills: Map.get(execution, :skills)
+      skills: Map.get(execution, :skills),
+      skill_preload: Map.get(execution, :skill_preload)
     }
     |> Map.merge(issue_classification_facts(Map.get(entry, :issue)))
   end

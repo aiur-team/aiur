@@ -9,11 +9,25 @@ defmodule Aiur.BuildQueue.ListCommands do
     with {:ok, document, actions} <- edit(state.document, command, state.clock.()),
          {:ok, current_labels, missing} <- open_members(state, command) do
       {actions, already_marked} = skip_existing_markers(actions, current_labels, state.settings)
+      document = advance_generation(state, command, document, current_labels)
       document = record(state, document, actions, observations, current_labels)
-      document = record_existing_markers(document, already_marked, observations, state)
+      document = record_existing_markers(document, already_marked, current_labels, state)
       {:ok, document, actions, observations, missing}
     end
   end
+
+  defp advance_generation(state, {:add, _, opts}, document, current_labels) do
+    with %{id: id} <- Enum.find(state.document.queues, &(&1.name == opts[:queue])),
+         members = for(item <- state.document.items, item.queue_id == id, do: item.issue_id),
+         true <- members != [] and Enum.all?(members, &(not Map.has_key?(current_labels, &1))),
+         true <- Enum.all?(members, &match?({:ok, %{open?: false, state_reason: "completed"}}, Observer.closure(state, &1))) do
+      ListMutations.advance_generation(document, id)
+    else
+      _ -> document
+    end
+  end
+
+  defp advance_generation(_state, _command, document, _current_labels), do: document
 
   defp skip_existing_markers(actions, labels, settings) do
     marker = "#{settings.tracker.github.label_prefix}:queued"
@@ -25,12 +39,15 @@ defmodule Aiur.BuildQueue.ListCommands do
     |> then(fn {existing, remaining} -> {remaining, Enum.map(existing, &elem(&1, 1))} end)
   end
 
-  defp record_existing_markers(document, [], _observations, _state), do: document
+  defp record_existing_markers(document, [], _current_labels, _state), do: document
 
-  defp record_existing_markers(document, ids, observations, state) do
+  # `current_labels` is the live listing that found these markers. The reconcile
+  # observations can be empty while an earlier marker write is still pending, so
+  # they cannot be relied on for an id here.
+  defp record_existing_markers(document, ids, current_labels, state) do
     existing =
       Enum.map(ids, fn id ->
-        labels = observations[id].labels
+        labels = get_in(current_labels, [id, :labels]) || []
         target_labels = Enum.uniq(labels ++ ["#{state.settings.tracker.github.label_prefix}:queued"])
         %Intent{id: Ecto.UUID.generate(), issue_id: id, action: :mark, target_labels: target_labels, recorded_at_ms: state.clock.(), outcome: :ok}
       end)

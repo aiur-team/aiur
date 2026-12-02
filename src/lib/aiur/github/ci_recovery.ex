@@ -47,16 +47,22 @@ defmodule Aiur.GitHub.CIRecovery do
   def jobs(_, _), do: {:error, :invalid_actions_run_id}
 
   @spec jobs_with_coverage(integer(), keyword()) :: {:ok, [map()], boolean()} | {:error, term()}
-  def jobs_with_coverage(run, opts) when is_integer(run) and run > 0 do
+  def jobs_with_coverage(run, opts) when is_integer(run) and run > 0, do: job_pages("/actions/runs/#{run}/jobs", opts)
+  def jobs_with_coverage(_, _), do: {:error, :invalid_actions_run_id}
+
+  @spec jobs_for_attempt(pos_integer(), pos_integer(), keyword()) :: {:ok, [map()], boolean()} | {:error, term()}
+  def jobs_for_attempt(run, attempt, opts) when is_integer(run) and run > 0 and is_integer(attempt) and attempt > 0 do
+    job_pages("/actions/runs/#{run}/attempts/#{attempt}/jobs", opts)
+  end
+
+  defp job_pages(path, opts) do
     with {:ok, {owner, repo}} <- Access.parse_repo(),
          {:ok, token} <- Access.require_token(opts) do
       request = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
-      url = "#{Access.base_url()}/repos/#{owner}/#{repo}/actions/runs/#{run}/jobs?per_page=100&page=1"
+      url = "#{Access.base_url()}/repos/#{owner}/#{repo}#{path}?per_page=100&page=1"
       read_job_pages(request, token, url, [], 1, nil)
     end
   end
-
-  def jobs_with_coverage(_, _), do: {:error, :invalid_actions_run_id}
 
   @spec cancel(integer(), keyword()) :: :ok | {:error, term()}
   def cancel(run, opts) when is_integer(run) and run > 0 do

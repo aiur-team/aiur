@@ -22,8 +22,6 @@
 #   AIUR_PROFILES_FILE  profiles file       (default: ~/.config/aiur/aiur.profiles)
 #   AIUR_RELEASE_NODE   full node name      (default: aiur-$USER@127.0.0.1)
 #
-# The release is self-contained (bundled ERTS), so it runs without mise/Elixir on
-# PATH. Dev's build-if-stale step lives in the aiurdev shim, not here.
 set -euo pipefail
 # Raise the soft open-file limit toward the hard maximum. High agent concurrency
 # spawns many tmux/opencode/git subprocesses + sockets; on hosts with a low
@@ -65,35 +63,39 @@ engine_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 engine_source="${BASH_SOURCE[0]}"
 # Every other function lives in a sibling module. A missing one fails here, by
 # path, instead of as "command not found" halfway through a run.
-AIUR_ENGINE_MODULES="identity oneshot dotenv run container processes reap instance session remote remote_all node_name control commands command_request executor_commands report_commands test-private-state lifecycle restart restart_rollback handoff upgrade pre_pr history ticket usage voice"
+AIUR_ENGINE_MODULES="identity oneshot dotenv run crash-evidence container processes reap instance session remote remote_request_id remote_all project fleet_pause gateway gateway_enroll node_name control workflows commands command_request question_answers executor_commands notify report_commands test-private-state lifecycle restart restart_build restart_rollback release_keeper handoff upgrade pre_pr history ticket usage capacity voice"
 for __aiur_engine_module in $AIUR_ENGINE_MODULES; do
   [ -f "$engine_dir/engine/$__aiur_engine_module.sh" ] ||
     die "missing engine module: $engine_dir/engine/$__aiur_engine_module.sh"
   source "$engine_dir/engine/$__aiur_engine_module.sh"
 done
 unset __aiur_engine_module
-
 usage() {
   cat <<'EOF'
 Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agents <n>] [--logs-root <path>] [--port <port>] [--host <host>] [config-path]
        aiur --instance <name|all> <command>  run a supported control command against one or every remote instance
+       aiur --gateway <name|label|id|all|local> <command>  like --instance, matching a registry name, label or gateway id
        aiur run [--bg] [--container] [--no-dashboard] [--executor] [--debug]  explicit launch form
        aiur init [--force]   scaffold .aiur/config (interactive setup wizard)
+       aiur skills install  link skills for Claude and Codex
        aiur token create <name> [--scope read|write] | list | revoke <name>  manage machine credentials
-       aiur usage [<provider>] [--json]  show shared usage or one provider
+       aiur usage [<provider>] [--json]  show usage (or use 'usage codex --refresh')
+       aiur capacity report --since <date> [--json]  capacity policy metrics since a date
        aiur login <harness> <name> [--dir <path>]  sign in to a supported backend account
        aiur accounts [<harness>] [--json]  list registered accounts
        aiur logout <harness> <name> [--purge]  remove a backend account
        aiur --bg [--no-dashboard] [--executor] [--debug]   start detached; dashboard on unless suppressed
+       aiur ci-report FILE   submit local CI retry or flake repair evidence
        aiur stop             stop the running session
-       aiur restart [--keep-agents] [--no-build] [run flags]  stop, refresh the build, start again (detached)
+       aiur restart [--keep-agents] [--no-build] [run flags]  prepare the build, stop, start again (detached)
        aiur status [--handoff [--json]]  show agent status or last handoff
        aiur agents [--json]   show each agent's state + current activity
-       aiur command [<decision-id> [--option id|--custom-response text [--relayed --quote words]]]  list open, show, or answer a Command
-       aiur command request <question> [--option id=label]… [--recommend id] [--blocking] [--urgency low|normal|high|critical] [--ticket n] [--context-file path] [--short-summary text] [--executor-id id] [--idempotency-key key] [--json]
-       aiur commands [<decision-id>] [--filter all|open|blocking|resolved|needs-you|with-executor|from-executor] [--blocking] [--ticket <id>] [--search <text>] [--cursor <cursor>] [--limit <n>] [--json]
+       aiur command [cancel <pending-id> | <decision-id> [--option id|--custom-response text [--relayed --quote words]]]  list, show, answer, or cancel a pending Command
+       aiur command request <question> [--option id=label]… [--media file|https-url[,kind=,alt=,caption=,option=]]… [--recommend id] [--blocking] [--urgency low|normal|high|critical] [--ticket n] [--context-file path] [--short-summary text] [--after ticket[,ticket…]] [--executor-id id] [--idempotency-key key] [--json]
+       aiur commands [repair | <decision-id>] [--filter all|open|blocking|resolved|needs-you|with-executor|from-executor] [--blocking] [--ticket <id>] [--search <text>] [--cursor <cursor>] [--limit <n>] [--json]
        aiur operator-relay-answer <decision-id> --expected-version <n> (--option <id>|--custom-response <text>) --quote <words> --relayed-by <id> --idempotency-key <key> [--supersede]
        aiur executor-ack <decision-id> [--executor-id <id>]
+       aiur executor-claim-decision|executor-release-decision <decision-id> --as <executor> [--ttl <seconds>]
        aiur executor-answer <decision-id> --expected-version <n> (--option <id>|--custom-response <text>) --rationale <text> --idempotency-key <key> [--supersede] [--executor-id <id>]
        aiur answer <decision-id> (--option <id>|--custom-response <text>) --operator
        aiur executor-escalate <decision-id> --expected-version <n> --reason <text> [--executor-id <id>]
@@ -104,29 +106,41 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur queue add <ids…> [--json]           add tickets; other mutations steer the queue
        aiur build-orders [<root>] [--json] [--contract build-order.v1]  show the Build Order catalog or one root
        aiur history export|label-writes ...  local history export or optional paced classification labels
-       aiur ticket estimate <id> [<hours> | --clear] [--reason <text>] [--by <who>] [--json]
+       aiur ticket estimate <id> [<hours> | --clear] [--reason <text>] [--by <who>] [--json] | reopen <id> --reason <text> [--state todo|rework] [--json]
+       aiur ticket owner <id> [--json]  show ownership; find|create|update <request.json|-> reviews ticket intake
+       aiur ownership migrate --map <prefix>=<gateway> [--map ...] [--apply] [--json]  claim tickets from state labels
+       aiur ticket assign <id> --to <gateway> --reason <text> [--force] [--as <id>] [--json]  transfer ownership
+       aiur blocker confirm|dismiss <ticket> <blocker>  hold a ticket on a worker-declared blocker, or keep it advisory
        aiur lane set <lane> <ids...> [--as <who>] [--source cli|backfill-agent] [--json]
        aiur lane clear <ids...> [--as <who>] [--json]
        aiur lane confirm <ids...> [--lane <key>] [--as <who>] [--json]
        aiur lane show [<ids...>] [--unconfirmed] [--json]
        aiur lane list [--json]
        aiur epic set|clear|confirm ...  deprecated alias for aiur lane
-       aiur epic show [<ids...>] [--unconfirmed] [--json]
+       aiur epic create <slug> --label <text> [--icon <heroicon>] [--hue <0-359>] [--root <n>] [--as <who>] [--json]
+       aiur epic edit <slug> [--label <text>] [--icon <heroicon>] [--hue <0-359>] [--as <who>] [--json]
+       aiur epic add <slug> <feature...> [--as <who>] [--json]
+       aiur epic remove <slug> <feature...> [--as <who>] [--json]
+       aiur epic show [<slug>] [--json]
        aiur epic list [--json]
-       aiur feature create <slug> --label <text> [--hue <0-359>] [--epic <key>=<label> --epic-icon <key>=<heroicon>]... [--as <who>] [--json]
-       aiur feature add <slug> <ids...> [--epic <key>] [--move] [--source backfill-agent] [--as <who>] [--json]
+       aiur feature create <slug> --label <text> [--hue <0-359>] [--lane <key>=<label> --lane-icon <key>=<heroicon>]... [--epic-hue <key>=<gruvbox-name or 0-359>]... [--in <epic>] [--as <who>] [--json]
+       aiur feature add <slug> <ids...> [--lane <key>] [--epic-hue <key>=<gruvbox-name or 0-359>] [--move] [--source backfill-agent] [--as <who>] [--json]
        aiur feature remove <slug> <ids...> [--as <who>] [--json]
        aiur feature also <slug> <ids...> [--remove] [--as <who>] [--json]
        aiur feature baseline <slug> [--replace] [--as <who>] [--json]
-       aiur feature edit <slug> [--label <text>] [--hue <0-359>] [--end now|<ISO-8601>] [--add-epic <key>=<label>]... [--epic-icon <key>=<heroicon>]... [--as <who>] [--json]
+       aiur feature edit <slug> [--label <text>] [--hue <0-359>] [--end now|<ISO-8601>] [--add-lane <key>=<label>]... [--epic-hue <key>=<gruvbox-name or 0-359>]... [--lane-icon <key>=<heroicon>]... [--as <who>] [--json]
        aiur feature confirm <slug> <ids...> [--as <who>] [--json]
        aiur feature show [<slug>] [--unconfirmed] [--json]
+       aiur gateway permissions [<peer>] [--json] | grant <peer> <categories> | revoke <peer> [<categories>] | trust <peer> --full | reload  local only
+       aiur gateway discover [--port N] | list | status <gateway> [--json] | migrate-state [--apply] [--from-key <hex10>]  find gateways (read-only); move per-repository state to the gateway key (dry run by default)
        aiur voice transcripts [<conversation_id>] [--target <ticket>|executor] [--limit N] [--json]
        aiur analytics [--range run|full] [--since <ISO-8601>] [--until <ISO-8601>] [--build-order <id>] [--json]
        aiur github-cost [--budget graphql|core|all] [--format auto|table|records] [--json]  deprecated; rank GitHub API spend by call site
+       aiur workflows list | start <type> <ticket-id> | show <ticket-id>
        aiur experiments list [--status <status>] [--kind before_after|ab] [--json]
        aiur experiments abandon <id> --reason <text> --confirm [--json]
        aiur experiments show <id> [--json] | freeze <id> [--window before|after|observation] [--reason <text>] [--json]
+       aiur experiments import-baseline <id> --source <file> --sha256 <hex> --metric <pack/metric> [--summary-path <a.b.c>] [--json]
        aiur experiments events <id> [--json] [--refresh]
        aiur experiments create --from <file|-> | --title <title> --line <type>:<ref>[@time] --metric <pack>/<metric>[:direction] [--draft] [--no-freeze] [--json]
        aiur capabilities [--json]  read-only instance capability report
@@ -140,6 +154,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur executor-wait [--timeout <seconds>] [--session-id <uuid> [--harness codex]] [--json]  block until Executor work arrives
        aiur executor-fast-forward <wake-id> [--as <id>]  acknowledge an externally covered wake prefix
        aiur executor-emit <topic> --payload <json>  publish an Executor event
+       aiur notify <review_ready|live|stalled|info> <text> [--ticket <N>] [--url <URL>]  notify the operator's devices
        aiur executor-subscribe|executor-unsubscribe <pattern>
        aiur executor-subscriptions  list persistent Executor bindings
        aiur workspace-recover <ticket-identifier> <generation>  release a held workspace after verified provider exit
@@ -153,10 +168,12 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur executor-revoke <consumer-id>  operator-only revoke of a live owner's claim
        aiur set <key> <json> | --list [--json] | --unset <key>   manage persistent runtime settings
        aiur set max-agents <n>   change the session concurrent-agent cap
+       aiur config explain <key> [--project owner/repo] [--json]   show which layer sets a config value
        aiur upgrade [--force]   install the newer aiur-cli on your channel
        aiur pause | resume             flip the global pause switch (whole daemon)
-       aiur pause <ids|--all> | resume <ids|--all> | park <ids>  per-agent pause/resume or release a paused reservation
+       aiur pause <ids|--all> | resume <ids|--all> | park <ids> | park --clear <ids>  pause, resume, park or clear a park marker
        aiur redispatch <ids> [--backend <backend>]  restart a ticket on current routing or a selected backend
+       aiur rework <id> --reason <text> [--key <key>]  send a ticket back to rework, keep its PR as is, give the worker a turn; --key runs it at most once
        aiur take <id> | release <id>  mark or release an Executor-owned ticket
        aiur listen-mode <id> [steer|sync|async|mute] [--expected-version N] [--json]
        aiur message <id> [--message-id ID] <text>  send Executor text to a running agent
@@ -196,35 +213,22 @@ dispatch_run() {
       args+=("$arg")
     fi
   done
-
   # bash 3.2 (macOS default) errors on "${args[@]}" when args is empty under
   # `set -u` — happens for a bare `--bg` run. Guard the expansion.
   run_session "$mode" "${args[@]+"${args[@]}"}"
 }
 aiur_engine_main() {
-  # Only an explicit first-argument flag may select a remote target. Clear any
-  # inherited value before parsing so a leaked shell variable cannot redirect
-  # a direct shared-engine invocation.
-  unset AIUR_REMOTE_INSTANCE
-  case "${1:-}" in
-    --instance)
-      [ "$#" -gt 1 ] && [ -n "${2:-}" ] || { echo "aiur: --instance requires a name" >&2; return 64; }
-      export AIUR_REMOTE_INSTANCE="$2"
-      shift 2
-      ;;
-    --instance=*)
-      export AIUR_REMOTE_INSTANCE="${1#--instance=}"
-      [ -n "$AIUR_REMOTE_INSTANCE" ] || { echo "aiur: --instance requires a name" >&2; return 64; }
-      shift
-      ;;
-  esac
-
+  # Only explicit leading flags may select a remote target (an inherited value is
+  # cleared first) or name a request id; see engine/remote_request_id.sh.
+  aiur_parse_remote_flags "$@" || return $?
+  aiur_project_args "$@" || return $? && set -- "${AIUR_ARGS[@]+"${AIUR_ARGS[@]}"}"
   local cmd="${1:-}"
   # Names the running subcommand in control-RPC diagnostics so a failure says
   # which command failed instead of a generic "control rpc" (#1684).
   AIUR_CONTROL_COMMAND="${cmd:-run}"
   if [ -n "${AIUR_REMOTE_INSTANCE:-}" ]; then
     validate_remote_instance_name || return $?
+    ensure_gateway_grants_local "$@" || return $?
     [ "$AIUR_REMOTE_INSTANCE" != all ] || ensure_remote_all_read_command "$@" || return $?
     ensure_remote_command_allowed "$@" || return $?
   fi
@@ -245,9 +249,8 @@ aiur_engine_main() {
       echo "aiur: --only is valid only with --todo" >&2
       exit 64
       ;;
-    init)
-      run_init "$@"
-      ;;
+    init) run_init "$@" ;;
+    skills) shift; "${AIUR_JS_RUNTIME:-node}" "$engine_dir/install-skills.cjs" "$@" ;;
     login)
       run_account_login "$@"
       ;;
@@ -265,16 +268,17 @@ aiur_engine_main() {
       run_local_cli "$@"
       ;;
     __pr-merge-state)
-      run_control_rpc "Aiur.PrMerge.Record.print_watcher_state()"
+      run_control_rpc "Aiur.PrMerge.Record.print_watcher_state(\"$(encode_control_value "${2:-}")\" |> Base.decode64!())"
       ;;
     __pr-merge-record)
       run_control_rpc "Aiur.PrMerge.Record.publish(\"$(encode_control_value "${2:-}")\" |> Base.decode64!())"
       ;;
-    findings)
-      run_findings "$@"
-      ;;
+    ci-report) shift; run_ci_report "$@" ;;
+    findings) run_findings "$@" ;;
     ask) run_ask "$@" ;;
     asks) run_asks "$@" ;;
+    # @cli-reference aiur --categories a,b | Limits a new client token to the named control-call categories. | aiur token create hub --categories read,message
+    # @cli-reference aiur --peer ID | Binds a new client token to a gateway id; categories default to `read`. | aiur token create hub --peer gw-hub
     # @cli-reference aiur --bg | Starts detached headless execution. Against an existing live session it exits successfully and names bare `aiur` as the attach command. A default headless session has no agent-list or chat panes; use the dashboard or control commands. | aiur --bg
     --bg)
       dispatch_run "$@"
@@ -292,13 +296,14 @@ aiur_engine_main() {
       shift
       cmd_usage "$@"
       ;;
+    capacity) shift; if [ "${1:-}" = report ]; then shift; cmd_capacity_report "$@"; else cmd_capacity "$@"; fi ;;
     agents)
       shift
       cmd_agents "$@"
       ;;
     # @cli-reference aiur command | Lists open Commands; use the same command with an ID for detail or an answer. `commands` remains a compatibility alias. | aiur command
     # @cli-reference aiur command --filter open | Applies the existing Command filters through the canonical singular command. | aiur command --filter open
-    # @cli-reference aiur command DECISION-ID | Shows question, options, recommendation, context, status and delivery. | aiur command dec_123
+    # @cli-reference aiur command DECISION-ID | Shows question, options, recommendation, context, status and delivery; a multi-question Command adds every question and a fill-in answer template. | aiur command dec_123
     # @cli-reference aiur command DECISION-ID --option ID | Records a local operator answer after preview and exact-ID confirmation in an interactive terminal. | aiur command dec_123 --option keep
     # @cli-reference aiur command DECISION-ID --custom-response TEXT | Records a local operator's bounded text answer after interactive confirmation. | aiur command dec_123 --custom-response 'Wait for a fresh build'
     # @cli-reference aiur command DECISION-ID --option ID --relayed --quote TEXT [--idempotency-key KEY] | Relays an operator's already-given answer with the current version and a generated idempotency key unless one is supplied. Reuse a supplied key to safely retry after an unknown outcome; requires the relay config gate. | aiur command dec_123 --option keep --relayed --quote 'Keep them' --idempotency-key relay-1
@@ -319,9 +324,8 @@ aiur_engine_main() {
       shift
       cmd_operator_relay_answer "$@"
       ;;
-    executor-ack)
-      shift
-      cmd_executor_ack "$@"
+    executor-ack | executor-claim-decision | executor-release-decision)
+      if [ "$1" = executor-ack ]; then shift; cmd_executor_ack "$@"; else cmd_executor_claim_decision "$@"; fi
       ;;
     executor-answer)
       shift
@@ -349,9 +353,12 @@ aiur_engine_main() {
       cmd_queue "$@"
       ;;
     ticket) shift; cmd_ticket "$@" ;;
+    blocker) shift; cmd_blocker "$@" ;;
+    ownership) shift; cmd_ownership "$@" ;;
     lane) shift; cmd_lane "$@" ;;
     epic) shift; cmd_epic "$@" ;;
     feature) shift; cmd_feature "$@" ;;
+    gateway) shift; cmd_gateway "$@" ;;
     build-orders)
       shift
       cmd_build_orders "$@"
@@ -359,10 +366,11 @@ aiur_engine_main() {
     history) shift; cmd_history "$@" ;;
     voice) shift; cmd_voice "$@" ;;
     analytics) shift; cmd_analytics "$@" ;;
+    retention) shift; cmd_retention "$@" ;;
     github-cost) shift; usage_alias github-cost "$@" ;;
+    workflows) shift; cmd_workflows "$@" ;;
     experiments) shift; cmd_experiments "$@" ;;
-    capabilities)
-      shift; cmd_capabilities "$@" ;;
+    capabilities) shift; cmd_capabilities "$@" ;;
     ticket-usage) shift; usage_alias ticket-usage "$@" ;;
     github-usage) shift; usage_alias github-usage "$@" ;;
     alerts)
@@ -389,6 +397,7 @@ aiur_engine_main() {
       fi
       cmd_executor_wait "$@"
       ;;
+    notify) shift; cmd_notify "$@" ;;
     executor-emit)
       shift
       cmd_executor_emit "$@"
@@ -419,14 +428,7 @@ aiur_engine_main() {
       shift
       cmd_executor_revoke "$@"
       ;;
-    set)
-      shift
-      cmd_set "$@"
-      ;;
-    upgrade)
-      shift
-      cmd_upgrade "$@"
-      ;;
+    set | config | upgrade | release-keeper) shift; "cmd_${cmd//-/_}" "$@" ;;
     pause | resume | park | take | release)
       shift
       case "$cmd" in
@@ -435,6 +437,7 @@ aiur_engine_main() {
       esac
       ;;
     redispatch) shift; cmd_redispatch "$@" ;;
+    rework) shift; cmd_rework "$@" ;;
     reset-budget) shift; cmd_reset_budget "$@" ;;
     workspace-recover)
       shift
@@ -488,6 +491,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/aiur-queue.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/aiur-lane.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/aiur-epic.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/aiur-feature.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/aiur-gateway.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/aiur-capabilities.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/aiur-executor-session.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/aiur-experiments.sh"

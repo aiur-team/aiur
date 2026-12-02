@@ -1,3 +1,16 @@
+# Optional GitHub worker conversations (Node.js 22.18+ on the daemon host).
+# agent_triggers:
+#   - name: weekly-maintenance-review
+#     schedule: weekly             # hourly, daily, or weekly (UTC); or set an exact event topic instead
+#     skill: ce-optimize           # bundled worker skill
+#     prompt: Review the past week of runs and report measured optimization opportunities.
+#     complexity: 3
+#
+# Optional native workflow optimizer (approvals appear in Aiur Commands).
+# optimizer:
+#   enabled: false
+#   cadence: weekly                  # hourly, daily, or weekly (UTC)
+
 # aiur configuration — annotated reference. `aiur init` fills {{PLACEHOLDERS}}; uncommented = essentials, commented = advanced defaults, omitted = built-in default.
 
 # === Issue tracker ===
@@ -33,6 +46,8 @@ tracker:
 
 # Merge policy defaults; currently validated and shown in status/capabilities.
 # Set the same AIUR_LEASE_DATABASE_URL on every daemon for shared ticket leases, leader failover, and instance heartbeats.
+# For gateway placement, set gateway.capabilities: [assets:games] in ~/.aiur/machine on the machine with the assets.
+# Label a ticket requires:assets:games. Cross-gateway placement uses instance.ownership: github and shared instance heartbeats.
 instance:
   mode: local                        # local | hosted; hosted requires safe boundaries and API-key auth/fallback
   deployment_kind: operator         # operator | consumer; hosted consumers use API keys only
@@ -51,7 +66,19 @@ instance:
 #   full_ci_labels: [main-fix]
 #   full_ci_paths: []               # changed-path globs forcing full CI
 #   premerge_checks: []             # commands on the merge result
+#   local_queue:                    # opt in with ci: external
+#     runner: /opt/aiur/local-ci-runner
+#     gates:
+#       build:
+#         command: ./ci/build
+#     lanes: {}                     # optional PR label -> additional gates
+#     publish: /opt/aiur/publish     # optional, runs after merge
 #   attribution_scan: false
+#   review_policy:                 # omit to keep legacy review behavior
+#     mode: required               # required | off
+#     basis: creative
+#     tickets:
+#       "42": {mode: off, basis: engineering, pull_request: 57}
 #   main_watch:
 #     enabled: false
 #     workflows: []                 # empty = all base-branch workflows
@@ -64,6 +91,8 @@ instance:
 agent:
   # ci_recovery_enabled: true             # false disables automatic CI reruns
   # ci_recovery_max_per_poll: 5
+  # ci_recovery_max_per_head: 2           # automatic retry rounds on the same PR head
+  # flake_repair_passes: 3                # consecutive test passes on the repair head
   # ci_recovery_max_per_hour: 20
   # non_closing_merge_marker: needs-triage # label applied to an own-PR reference without closing keywords
   # relay: true                         # detached transport for local Codex / headless Claude
@@ -134,6 +163,7 @@ agent:
   # turn_timeout_ms: 3600000             # backstop per turn (any backend)
   # stall_timeout_ms: 3600000            # final silent-agent watchdog; Codex also probes every 60s (long test/coverage work can be quiet)
   # max_cpu_pressure: 20.0              # Linux CPU PSI some avg60 percent ceiling; null disables
+  # resource_concurrency: false       # opt in to the measured dispatch ceiling
   # target_cpu_pressure: 10.0           # PSI AIMD target percent; null disables
   # max_load_average: 1.5                # per-scheduler ceiling only when PSI unavailable; null disables
   # target_load_average: 1.0             # per-scheduler AIMD fallback only; null disables
@@ -148,8 +178,22 @@ agent:
   # remote_control: false                # always attach Claude remote control to RC-capable agents
 
 # === Workspace & per-repo agent prompt ===
+# Optional retention; disabled and dry-run by default.
+# retention:
+#   enabled: true
+#   mode: dry_run                 # change to apply to shared workspace trash
+#   interval_hours: 24            # 0 disables scheduled runs
+#   log_days: 90
+#   prewarm_days: 14
+#   low_disk_percent: 0           # 0 disables the disk-pressure trigger
+#   hook: ./.aiur/retention        # optional project-specific extension
+
 workspace:
   root: {{WORKSPACE_ROOT}}               # where agents clone and work
+  # retention_days: 7                      # maximum age of closed workspaces in trash
+  # retention_bytes: 107374182400          # size cap per repository and host (100 GiB)
+  # output_warning_bytes: 104857600        # report paths of at least this size (100 MiB)
+  # persistent_paths: {assets-local: /srv/aiur-assets}   # existing absolute host directory
   # bootstrap_image: ghcr.io/aiur-team/aiur:latest  # optional: seed missing build caches from this image after checkout refresh
   # bootstrap_image_pull: true            # pull the image before seeding; false uses the local image if present
 prompt_file: {{PROMPT_FILE}}             # per-repo agent prompt appended to each turn
@@ -223,10 +267,12 @@ alerts:
 # executor_takeover_first_alert_hours: 8     # first advisory after this many hours of convergence
 # executor_takeover_continuous_alert_hours: 1 # repeat cadence (hours) while unresolved; 0 = first alert only
 
-# === Executor sweep ===
-# Threshold for an open, non-draft PR in agent:human-review that has no review on its current head.
+# === Executor ===
+# relay_operator_answers lets an attended Executor record an answer you gave it in conversation,
+# with your verbatim quote, the relayer and an info alert. On by default; set false to opt out.
+# sweep: threshold for an open, non-draft PR in agent:human-review with no review on its current head.
 # executor:
-#   relay_operator_answers: false     # opt-in quoted operator answers recorded by an attended Executor
+#   relay_operator_answers: true
 #   sweep:
 #     unreviewed_pr_minutes: 10
 {{ELEVENLABS_SECTION}}
@@ -328,6 +374,8 @@ alerts:
 # decisions:
 #   native_capture: {codex: true, claude: true} # Claude requires aiur-claude >= 1.3.0
 #   require_suggested_responses: false # opt in after reviewing informational warning counts
+#   embed_hosts: [] # hosts allowed to serve `embed` Command media; empty = off
+#   artifact_roots: [] # extra absolute directories for local Command artifacts and media
 #   escalation:
 #     enabled: true
 #     executor_ack_ms: 300000
@@ -337,6 +385,7 @@ alerts:
 #   supervisor_allow_non_reversible: false
 # server: { port: 4000 }                # host omitted = 127.0.0.1 (or AIUR_DEFAULT_DASHBOARD_HOST); 0.0.0.0 exposes the LAN
 # server: { public_url: https://aiur.example.com, allowed_hosts: [aiur.example.com], trusted_proxies: [10.0.0.0/8] }
+# dashboard: { projects_home: true }   # serve the all-projects home at /projects and send a bare / there
 # dashboard_auth: { google: { allowed_emails: [operator@example.com] }, passkeys: false, session_max_age_days: 30, browser_basic_auth: true }
 # Tailscale Funnel is not detected automatically; opt in only if this Aiur
 # dashboard owns Funnel HTTPS 443 and should alert on a stale target.
@@ -364,7 +413,8 @@ alerts:
 #   max_active_sets: null              # unfinished started sets; held sets do not count
 #   spill_reserve_slots: 0             # leave slots free for the earliest unfinished set
 #   optimistic_slot_share: 0.5         # 0..1 of effective slots; 0 disables optimistic starts
-#   start_trigger: pr_merged           # issue_closed, pr_merged, pr_approved, pr_ci_green, pr_opened
+#   fast_lane_slot_share: 0.5          # 0..1 of effective slots; 0 disables expedite routing
+#   start_trigger: pr_opened           # default; pr_merged makes lists serial; issue_closed, pr_merged, pr_approved, pr_ci_green, pr_opened
 #   enabled: true
 #   reconcile_interval_seconds: 60      # 10..3600 seconds
 #   max_writes_per_minute: 20           # 1..60 writes
@@ -402,3 +452,9 @@ alerts:
 #     after_step_days: 7
 #     after_max_days: 42
 #     metric_packs: ["delivery"]
+
+# Source deployments can schedule aiurdev release-keeper.
+# release:
+#   windows: [0, 12]                  # one-hour UTC windows, at most two
+#   proof_timeout_seconds: 300         # wait for a new dispatch before rollback
+#   busy_hook: /path/to/check-busy      # optional, exit zero when safe to swap

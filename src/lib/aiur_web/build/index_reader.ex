@@ -29,7 +29,7 @@ defmodule AiurWeb.Build.IndexReader do
 
     planned =
       read_part(:planned, dirty, parts, fn ->
-        PlannedRows.build(parts[:queue], context.history_snapshot, active: active, todo_label: context.todo_label)
+        PlannedRows.build(parts[:queue], context.history_snapshot, active: active, todo_label: context.todo_label, capacity: capacity_reasons(now))
       end)
 
     nq = read_part(:not_queued, dirty, parts, fn -> context.not_queued end)
@@ -44,7 +44,7 @@ defmodule AiurWeb.Build.IndexReader do
   defp load_packs(opts), do: Keyword.get(opts, :pack_loader, &PackLoader.load_packs/0).()
 
   defp read_now(repo, todo_ids, opts) do
-    units_fun = Keyword.get(opts, :units_fun, fn -> PayloadLoader.load(:cached).units end)
+    units_fun = Keyword.get(opts, :units_fun, fn -> PayloadLoader.load(:last_built).units end)
     catalog = units_fun.()
     pr_facts = ProgressPRFacts.read(catalog, lookup: Keyword.get(opts, :pr_lookup))
     unit_rows = unit_rows(catalog, repo)
@@ -112,6 +112,12 @@ defmodule AiurWeb.Build.IndexReader do
     end)
     |> Enum.reject(&is_nil/1)
   end
+
+  # Waiting text for queued tickets the capacity policy holds, from their Units rows (#7892).
+  defp capacity_reasons(%{unit_rows: rows}) when is_map(rows),
+    do: for({id, %{capacity_reason: text}} when is_binary(text) <- rows, {num, ""} <- [Integer.parse(id)], into: %{}, do: {num, String.slice(text, 0, 400)})
+
+  defp capacity_reasons(_now), do: %{}
 
   defp producer_rows(%{rows: rows}) when is_map(rows), do: Map.values(rows)
   defp producer_rows(_), do: []

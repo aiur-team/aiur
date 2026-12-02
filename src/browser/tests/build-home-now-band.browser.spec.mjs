@@ -57,6 +57,20 @@ test('empty fleet is 86px, unavailable source has separate copy and no presets',
   await expect(page.locator('.bd-now-empty')).toHaveText('Agent states unavailable')
   await expect(page.locator('.bd-now-st button, .bd-now-sum')).toHaveCount(0)
 })
+// Future-regression guard for the existing stale-source rendering, paired with the LiveView timeout payload test.
+test('retained agents after a first-read timeout stay visible with their observation age', async ({ page }) => {
+  await open(page, 'live')
+  expect((await page.request.get('/build-control/diff?name=agents-stale')).ok()).toBe(true)
+  await expect.poll(() => page.evaluate(() => m.ctx.D.sources.agents.state)).toBe('stale')
+  await page.evaluate(async () => {
+    const { setNow } = await import('/build-home/clock.js'), { renderBand } = await import('/build-home/band.js')
+    setNow(1791407430000)
+    renderBand()
+  })
+  await expect(page.locator('.bd-now-empty')).toHaveCount(0)
+  await expect(page.locator('.bd-now-st')).toHaveText('3 running3 stuck2 paused')
+  await expect(page.locator('.bd-now-freshness')).toHaveText('Fresh · under 1m ago')
+})
 test('unavailable band rows without a rendered card element are skipped during relayout', async ({ page }) => {
   await open(page, 'now0')
   await page.evaluate(async () => {
@@ -278,20 +292,20 @@ test('focused band card survives live relayout', async ({ page }) => {
 })
 
 // Future-regression guard for the design's CSS-only re-pin; not counted as change coverage.
-// #7446: the band no longer sticks to the viewport bottom; a live pass keeps the reader's band anchor instead.
-test('future guard: added agents keep the band where the reader left it without a new scroll animation', async ({ page }) => {
+// #7758: the band pins to the viewport bottom again, so a growing fleet stays pinned there without scrolling.
+test('future guard: added agents stay pinned at the bottom without a new scroll animation', async ({ page }) => {
   await page.clock.install({ time: 1791407999000 }); await page.clock.pauseAt(1791408000000); await open(page); await settle(page)
   await page.evaluate(() => m.fx.scrollVP(m.ctx.secs.hist.el.offsetTop + m.ctx.L.secs.hist.h + m.ctx.L.band.h - m.ctx.vp.clientHeight, false))
   await settle(page)
   await page.evaluate(() => {
-    window.scrollFrames = []; window.bandTop = m.ctx.bandEl.getBoundingClientRect().top
+    window.scrollFrames = []
     const frame = m.ctx.life.frame
     m.ctx.life.frame = (key, fn) => { if (typeof key === 'string' && key.startsWith('scrollVP:')) scrollFrames.push(key); return frame(key, fn) }
   })
   expect((await page.request.get('/build-control/diff?name=add-four-agents')).ok()).toBe(true)
   await settle(page)
   await expect(page.locator('#bd-now .bd-card')).toHaveCount(12)
-  expect(await page.evaluate(() => Math.abs(m.ctx.bandEl.getBoundingClientRect().top - window.bandTop))).toBeLessThanOrEqual(1)
+  expect(await page.evaluate(() => Math.abs(m.ctx.bandEl.getBoundingClientRect().bottom - m.ctx.vp.getBoundingClientRect().bottom))).toBeLessThanOrEqual(1)
   expect(await page.evaluate(() => scrollFrames)).toEqual([])
 })
 

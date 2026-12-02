@@ -5,34 +5,21 @@
 # Sourced by scripts/aiurdev (dev-only; not part of the npm package). Shares its
 # variables and functions; do not execute directly.
 
-# Internal entry point for the rebuild `aiur restart` runs between its stop and
-# its start (the engine invokes it through AIUR_RESTART_BUILD_CMD). It is a
-# separate process so it takes the build lock in its own right, and it applies
-# the same build-if-stale rule as any other dev launch: a release the sources
-# have not outrun is already the latest build, and a forced rebuild of an
-# unchanged tree would only lengthen the window where no daemon is running. Use
-# `aiurdev build` when you want the unconditional force-rebuild.
-#
-# It sits ABOVE the tmux guard on purpose. It starts no session, so the guard
-# does not apply — and an inherited $TMUX would otherwise make a rebuild that
-# never ran look like a failed one, with the daemon already stopped.
+# Internal build-if-stale entry point, invoked before restart stops the daemon.
+# It starts no session, so it sits above the tmux guard.
 if [ "${1:-}" = "__ensure-build" ]; then
-  # The fleet is down for the whole of this step, including any wait for a
-  # rebuild another shell is holding the lock for. Say so, so a long wait reads
-  # as an outage the operator can act on rather than an idle prompt.
-  echo "🔁 refreshing the release; the daemon is stopped until this finishes" >&2
-  ensure_build_status=0
-  ensure_built || ensure_build_status=$?
-  if [ "$ensure_build_status" -eq 0 ]; then
-    write_restart_receipt
+  if [ -n "${AIUR_RESTART_STAGE:-}" ]; then
+    release_dir="$AIUR_RESTART_STAGE"
+    release_stamp="$release_dir/AIUR_BUILD_STAMP"
+    release_launcher="$(dirname "$release_dir")/launcher"
   fi
-  exit "$ensure_build_status"
+  echo "🔁 preparing the release before stopping the daemon" >&2
+  ensure_built
+  write_restart_receipt
+  exit 0
 fi
 
-# Refuse a cwd/target mismatch before anything is built, started, or stopped.
-# `__ensure-build` above is exempt: it runs with AIUR_REPO_ROOT pinned by the
-# parent that already passed this guard, mid-restart with the daemon down, where
-# a refusal would only strand the fleet on a decision already made.
+# The internal builder has its root pinned by the parent that passed this guard.
 guard_checkout_target "$@"
 
 # `aiur upgrade` installs a published npm release. It can never make sense
@@ -115,6 +102,12 @@ for arg in "$@"; do
   esac
 done
 
+if [ "${passthrough[0]:-}" = release-keeper ] &&
+  { [ "$test_single" -eq 1 ] || [ "$test3_mode" -eq 1 ] || [ "$clear_mode" -eq 1 ]; }; then
+  echo "release-keeper cannot reset sandbox tickets or clear logs" >&2
+  exit 64
+fi
+
 if [ "$expect_port_value" -eq 1 ]; then
   echo "❌ --port requires a value (e.g. --port 0 or --port=4000)" >&2
   exit 64
@@ -146,6 +139,7 @@ fi
 unset AIUR_DEV_TEST_TICKET_IDS AIUR_GITHUB_BUDGET_DIR AIUR_DEV_TEST_STATE_DIR AIUR_DEV_TEST_RUN_ID
 test_scope_ids=""
 if [ "$test_single" -eq 1 ] || [ "$test3_mode" -eq 1 ]; then
+  export AIUR_GATEWAY_MODE=0 # keep --test on a cwd key; never the live gateway daemon (MPG-309)
   tickets_file="$repo_root/.aiur-test-tickets.json"
   if ! command -v jq >/dev/null 2>&1 || [ ! -r "$tickets_file" ]; then
     echo "❌ test launch requires jq and a readable $tickets_file; no tickets were reset" >&2
@@ -167,13 +161,8 @@ if [ -n "$agent_workspace_marker" ]; then
   enable_agent_ir_sandbox "$agent_workspace_marker" 0
 fi
 
-if builds_after_stop "${passthrough[0]:-}"; then
-  # Normally a no-op: a complete release is already there and the real rebuild
-  # waits until the daemon is down. When there is no complete release, the stop
-  # itself cannot run without one, so the repair build necessarily lands before
-  # the stop — announce that inversion instead of performing it silently.
-  release_ready || echo "⚠️  no complete release; building one BEFORE the stop (this rewrites the release the running daemon booted from)" >&2
-  ensure_control_surface
+if is_restart_command "${passthrough[0]:-}"; then
+  : # Restart prepares its own release before stopping the daemon.
 elif pure_control_command "${passthrough[0]:-}" || [ "$checkout_diverges" -eq 1 ]; then
   # The divergent case reaches here only for commands the guard let through, and
   # those must not rebuild a checkout the operator is not standing in. Reusing
@@ -287,27 +276,12 @@ fi
 
 export AIUR_RELEASE_DIR="$release_dir"
 
-# The dev half of `aiur restart`: the engine owns the stop/build/start ordering,
-# this shim owns what "build" means here. %q keeps a repo path with spaces intact
-# through the engine's `bash -c`. Exported only for the command that consumes it,
-# so no daemon or agent process inherits a rebuild bound to this checkout.
-#
-# AIUR_REPO_ROOT is pinned into the command rather than left to the child's own
-# path resolution: the target was settled here, and re-deriving it in a process
-# the engine launches from the operator's cwd is the very ambiguity this restart
-# is supposed to have eliminated by the time it stops the daemon.
-#
-# AIUR_SKIP_BUILD excludes it entirely rather than wiring in a rebuild that will
-# decline to build: the engine would stop the daemon, get a success it cannot
-# match to the release on disk, and refuse to start. Skipping the build means
-# `restart` is a plain bounce, which is what asking to skip the build asks for.
-if builds_after_stop "${passthrough[0]:-}" && [ "${AIUR_SKIP_BUILD:-0}" != "1" ]; then
+# Pin the checkout for the staged builder and for SHA-keyed repair reporting.
+if is_restart_command "${passthrough[0]:-}" && [ "${AIUR_SKIP_BUILD:-0}" != "1" ]; then
   printf -v AIUR_RESTART_BUILD_CMD 'AIUR_REPO_ROOT=%q %q %q' \
     "$repo_root" "$script_dir/$(basename "$src")" "__ensure-build"
-  # Declares that this builder reports a verifiable receipt, so the engine can
-  # tell "unverified" apart from "verified and wrong" for a builder it does not
-  # own.
   export AIUR_RESTART_BUILD_CMD AIUR_RESTART_BUILD_VERIFIES=1
+  export AIUR_RESTART_REPO_ROOT="$repo_root"
 fi
 
 if requires_pinned_opencode "${passthrough[0]:-}"; then

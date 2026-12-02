@@ -88,6 +88,12 @@ presence does not promise that its feature is installed or enabled.
 
 `listener_modes` is available with a valid v1 specification; its `version` is the selected spec major (1).
 
+`executor.background_agents` reports `degraded/unknown` with `detail: "fields_unverified"`
+for a Codex binding until its local hook fields are verified. When the current
+harness does not expose background-agent hooks, it reports `unavailable/unknown`
+with `detail: "unsupported"`; a supported harness with no observed agents is
+available with an empty roster.
+
 Missing specifications report
 `unavailable/not_installed`, failed validation reports `unavailable/spec_invalid`,
 and unexpected status or read failures report `unknown/unknown`. Conversation sends
@@ -133,6 +139,15 @@ The directory is private (0700) and the file is private (0600). `machine_id` is
 
 `instance_id` combines it with the launcher's instance key; moving the project root
 changes that key. The default machine label is the first DNS label of the hostname.
+
+Control results, instance heartbeats and the instance summary also carry `gateway_id` (the
+machine id alone, shared by every instance on the machine) and `gateway_label`. When the
+identity is unreadable both are `null` and `gateway_identity` is `"unavailable"`; an id is
+never invented. `instance_id` is unchanged.
+
+Each project in the gateway summary (`GET /api/v1/gateway/summary`) carries `agents`, `next_queue` and
+`pending_decisions`, each with `state`, `value`, `observed_at` and `age_ms`. A store that cannot be read gives
+`state: "unknown"` and a `null` value, never `0`. `next_queue` covers only the gateway's configured tracker repo.
 
 An unreadable or damaged identity is never silently replaced. To reset deliberately,
 stop all instances using this store, back up and remove its `identity.json`, then

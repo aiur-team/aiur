@@ -5,13 +5,14 @@ defmodule AiurWeb.BuildLive do
 
   require Logger
 
-  alias AiurWeb.Build.{CommandCard, Composer, Controls, Conversation, DataSource, OverrideSummary, Protocol, QueueAdd, Read, Ticket, TicketDoc, URLState, UsageUpdates}
+  alias AiurWeb.Build.{CommandCard, Composer, Controls, Conversation, DataSource, Freshness, OverrideSummary, Protocol, QueueAdd, Read, Ticket, TicketDoc, URLState, UsageUpdates}
   alias AiurWeb.BuildOrder.Runtime
   alias AiurWeb.EndpointConfig
-  alias AiurWeb.OperatorControlCenter.{AwaitingCommands, DashboardShell, DecisionCommands, NavState, RouteRegistry}
+  alias AiurWeb.OperatorControlCenter.{AwaitingCommands, DashboardShell, DecisionCommands, NavState, Overview, RouteRegistry}
   alias AiurWeb.Presenter
 
   @snapshot_timeout_ms 15_000
+  @daemon_hint_ms 5_000
   @route RouteRegistry.current_route(:build)
 
   @impl true
@@ -37,13 +38,14 @@ defmodule AiurWeb.BuildLive do
         build_state: :loading,
         build_snapshot: nil,
         daemon_hint: nil,
+        dispatch_capacity: nil,
         route: @route,
         tracker_kind: Runtime.tracker_kind(),
         agent_kind: Runtime.agent_kind(),
         analytics: Presenter.analytics_navigation()
       )
 
-    {:ok, if(connected, do: load_snapshot(socket), else: socket)}
+    {:ok, if(connected, do: socket |> refresh_dispatch_capacity() |> load_snapshot(), else: socket)}
   end
 
   @impl true
@@ -54,9 +56,15 @@ defmodule AiurWeb.BuildLive do
     location = URI.parse(uri)
     socket = assign(socket, url_path: location.path, url_state: state)
     socket = if previous != nil and previous != state and connected?(socket), do: push_event(socket, "build:url", %{state: state}), else: socket
-    query = URLState.to_query(state)
+    query = state |> URLState.to_query() |> keep_project(params["project"])
     {:noreply, socket |> refresh_controls() |> patch_url(location.query || "", query)}
   end
+
+  # The canonical URL keeps the `AiurWeb.ProjectScope` pick, so a reconnect remounts the same project.
+  defp keep_project(query, project) when is_binary(project) and project != "",
+    do: [query, URI.encode_query(project: project)] |> Enum.reject(&(&1 == "")) |> Enum.join("&")
+
+  defp keep_project(query, _project), do: query
 
   defp patch_url(socket, current, query) do
     if current == query do
@@ -68,7 +76,8 @@ defmodule AiurWeb.BuildLive do
   end
 
   defp corrected_url?(params, query) do
-    sent = Map.reject(params, fn {key, value} -> key == "ticket" or not is_binary(value) or value == "" end)
+    # `project` belongs to `AiurWeb.ProjectScope`, not the build URL state.
+    sent = Map.reject(params, fn {key, value} -> key in ["ticket", "project"] or not is_binary(value) or value == "" end)
     Map.take(URI.decode_query(query), Map.keys(sent)) != sent
   end
 
@@ -86,7 +95,7 @@ defmodule AiurWeb.BuildLive do
 
     Process.send_after(self(), :build_snapshot_timeout, @snapshot_timeout_ms)
     # The footer paints before the snapshot lands; seed it with the last daemon reading (#4915).
-    socket = assign(socket, :daemon_hint, %{daemon: DataSource.last_daemon(source, opts), now: System.system_time(:millisecond)})
+    socket = refresh_daemon_hint(socket)
     start_async(socket, :build_snapshot, fn -> DataSource.call(source, :snapshot, [opts]) end)
   end
 
@@ -97,10 +106,10 @@ defmodule AiurWeb.BuildLive do
   end
 
   def handle_async(:build_snapshot, {:ok, {:error, reason}}, %{assigns: %{build_state: :loading}} = socket),
-    do: {:noreply, unavailable(socket, reason_tag(reason))}
+    do: {:noreply, snapshot_unavailable(socket, reason_tag(reason))}
 
   def handle_async(:build_snapshot, {:exit, _reason}, %{assigns: %{build_state: :loading}} = socket),
-    do: {:noreply, unavailable(socket, "crashed")}
+    do: {:noreply, snapshot_unavailable(socket, "crashed")}
 
   def handle_async({:queue_add, id}, result, socket), do: {:noreply, QueueAdd.result(socket, id, result)}
 
@@ -109,13 +118,15 @@ defmodule AiurWeb.BuildLive do
 
   @impl true
   def handle_info(:build_snapshot_timeout, %{assigns: %{build_state: :loading}} = socket),
-    do: {:noreply, socket |> cancel_async(:build_snapshot) |> unavailable("timeout")}
+    do: {:noreply, socket |> cancel_async(:build_snapshot) |> snapshot_unavailable("timeout")}
+
+  def handle_info(:build_daemon_hint, socket), do: {:noreply, refresh_daemon_hint(socket)}
 
   def handle_info({:build_changes, changes} = message, socket), do: {:noreply, socket |> Protocol.changes(changes, source_opts(socket)) |> Controls.refresh() |> Conversation.info(message)}
 
   def handle_info({:control_lifecycle, payload}, socket) when is_map(payload), do: {:noreply, Controls.lifecycle(socket, payload)}
 
-  def handle_info(:fleet_changed, socket), do: {:noreply, socket |> DashboardShell.refresh_pause() |> Conversation.info(:fleet_changed)}
+  def handle_info(:fleet_changed, socket), do: {:noreply, socket |> DashboardShell.refresh_pause() |> refresh_dispatch_capacity() |> Conversation.info(:fleet_changed)}
   def handle_info({AiurWeb.FinancialData, :updated, _} = message, socket), do: {:noreply, UsageUpdates.queue(socket, message)}
   def handle_info(:build_usage_flush, socket), do: {:noreply, UsageUpdates.flush(socket)}
   def handle_info(tick, socket) when tick in [:build_usage_github_tick, :build_usage_elevenlabs_tick], do: {:noreply, UsageUpdates.tick(socket, tick)}
@@ -186,6 +197,20 @@ defmodule AiurWeb.BuildLive do
 
   defp refresh_controls(socket), do: if(connected?(socket), do: Controls.refresh(socket), else: socket)
 
+  # Until the page holds a snapshot, its footer reads the index's daemon tick through this hint (#8247).
+  defp refresh_daemon_hint(%{assigns: %{build_resynced: true}} = socket), do: socket
+
+  defp refresh_daemon_hint(socket) do
+    Process.send_after(self(), :build_daemon_hint, @daemon_hint_ms)
+
+    case DataSource.last_daemon(socket.assigns.build_source, source_opts(socket)) do
+      nil when socket.assigns.daemon_hint != nil -> socket
+      daemon -> assign(socket, :daemon_hint, %{daemon: daemon, now: System.system_time(:millisecond)})
+    end
+  end
+
+  defp refresh_dispatch_capacity(socket), do: assign(socket, :dispatch_capacity, Freshness.read_dispatch_capacity())
+
   defp source_opts(socket), do: Read.source_opts(socket)
 
   # Every answer re-checks the endpoint gate, not just the mount-time assign (EC-12).
@@ -204,6 +229,37 @@ defmodule AiurWeb.BuildLive do
     Logger.warning("build home snapshot unavailable reason=#{tag}")
     assign(socket, :build_state, {:unavailable, tag})
   end
+
+  defp snapshot_unavailable(socket, tag) do
+    case DataSource.last_agents(socket.assigns.build_source, source_opts(socket)) do
+      {:ok, %{sections: %{now: rows}, sources: %{agents: agents}, observed_at: observed_at}} when is_list(rows) and is_map(agents) and is_integer(observed_at) ->
+        Logger.warning("build home snapshot stale reason=#{tag}")
+        data = stale_agent_source(socket.assigns[:build_snapshot] || empty_snapshot(), rows, agents, tag)
+        socket |> assign(:build_state, :ready) |> Protocol.store(data)
+
+      {:error, _reason} ->
+        unavailable(socket, tag)
+
+      _invalid ->
+        unavailable(socket, tag)
+    end
+  end
+
+  defp empty_snapshot, do: %{"sections" => %{"now" => []}, "sources" => %{}}
+
+  defp stale_agent_source(data, rows, source, tag) do
+    sources = Map.get(data, :sources, Map.get(data, "sources", %{}))
+    observed_at = Map.get(source, :observed_at) || Map.get(source, "observed_at")
+    agents = source |> Map.put(:state, "stale") |> Map.put(:reason, tag) |> Map.put(:observed_at, observed_at)
+
+    sections = Map.get(data, :sections, Map.get(data, "sections", %{}))
+    sections = Map.put(sections, key_for(sections, :now), rows)
+    data = Map.put(data, if(Map.has_key?(data, :sections), do: :sections, else: "sections"), sections)
+
+    Map.put(data, if(Map.has_key?(data, :sources), do: :sources, else: "sources"), Map.put(sources, key_for(sources, :agents), agents))
+  end
+
+  defp key_for(map, key), do: if(Map.has_key?(map, Atom.to_string(key)), do: Atom.to_string(key), else: key)
 
   defp reason_tag(:not_wired), do: "not_wired"
   defp reason_tag(:timeout), do: "timeout"
@@ -224,12 +280,17 @@ defmodule AiurWeb.BuildLive do
       tracker_kind={@tracker_kind} agent_kind={@agent_kind}
       nav_collapsed={@nav_collapsed} nav_counts={@nav_counts}
       pause_state={DashboardShell.pause_state(assigns)}>
-      <:status><OverrideSummary.summary state={@fleet_overrides} /></:status>
+      <:status>
+        <OverrideSummary.summary state={@fleet_overrides} />
+        <Overview.dispatch_ceiling capacity={@dispatch_capacity} />
+      </:status>
+      <:sidebar><div id="bd-usage-nav" class="ax-nu" phx-update="ignore" aria-label="Usage" role="group"></div></:sidebar>
       <div id="build-root" class="bd-root" phx-hook="BuildHome" phx-update="ignore"
         data-url-state={Jason.encode!(@url_state)} data-build-state={state_name(@build_state)} data-build-reason={reason(@build_state)}
         data-daemon={@daemon_hint && Jason.encode!(@daemon_hint)}>
         <div id="bd-usage"></div><div id="bd-offline"></div><div id="bd-fh"></div>
         <div id="bd-partial" class="bd-partial" aria-live="polite"></div>
+        <div class="bd-board">
         <div class="bd-toolbar"><div class="bd-bar-l" id="bd-tools-l"></div><div class="bd-filters" id="bd-filters"></div><div class="bd-bar-r" id="bd-tools"></div></div>
         <div class="bd-vpw"><div class="bd-vp" id="bd-vp">
           <div class="bd-lanes"><div class="bd-skel-lanes"><i class="bd-skel-i" style="background: var(--surface-3)"></i><i style="background: var(--surface-3)"></i><i style="background: var(--surface-3)"></i><i style="background: var(--surface-3)"></i></div></div>
@@ -237,6 +298,7 @@ defmodule AiurWeb.BuildLive do
           <div class="bd-loading" role="status"><span class="bd-spin"></span>Loading build timeline…</div>
         </div><div class="bd-sb" id="bd-sb"><i></i></div><div class="bd-tree" id="bd-tree" hidden></div></div>
         <div class="bd-status" id="bd-status"></div>
+        </div>
       </div>
     </DashboardShell.dashboard_shell>
     <div id="usage-watch" phx-hook="UsageWatch" hidden></div>

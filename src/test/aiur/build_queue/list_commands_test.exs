@@ -1,6 +1,7 @@
 defmodule Aiur.BuildQueue.ListCommandsTest do
   use ExUnit.Case, async: false
-  alias Aiur.BuildQueue.{ListCommands, Server}
+  alias Aiur.BuildQueue.{ListCommands, Reconcile, Server}
+  alias Aiur.BuildQueue.Model.Intent
   alias Aiur.Config.Schema
   alias Aiur.Events.Exchange
 
@@ -10,6 +11,7 @@ defmodule Aiur.BuildQueue.ListCommandsTest do
     alias Aiur.BuildQueue.Model
     def load, do: Agent.get(__MODULE__, & &1.document)
     def open_issue_labels(_age), do: Agent.get(__MODULE__, & &1.snapshot)
+    def issue_closure(id, _age), do: Agent.get(__MODULE__, &(get_in(&1, [:closures, id]) || {:error, :not_found}))
     def status(_ids), do: :unavailable
     def notify_demand(_ids), do: :ok
 
@@ -40,7 +42,7 @@ defmodule Aiur.BuildQueue.ListCommandsTest do
         labels =
           case {result, call} do
             {:ok, {:mark, id, label}} -> Map.update!(labels, id, &%{&1 | labels: Enum.uniq(&1.labels ++ [label])})
-            {:ok, {:unmark, id, label}} -> Map.update!(labels, id, &%{&1 | labels: List.delete(&1.labels, label)})
+            {:ok, {:unmark, id, label}} when is_map_key(labels, id) -> Map.update!(labels, id, &%{&1 | labels: List.delete(&1.labels, label)})
             _ -> labels
           end
 
@@ -48,6 +50,39 @@ defmodule Aiur.BuildQueue.ListCommandsTest do
         {result, state}
       end)
     end
+  end
+
+  test "adding new members after completion advances the durable generation once" do
+    pid = server()
+    assert :ok = Aiur.BuildQueue.add(["1"], "paseo")
+    assert [%{generation: 0}] = document().queues
+    assert :ok = Aiur.BuildQueue.add(["2"], "paseo")
+    assert [%{generation: 0}] = document().queues
+
+    closed = {:ok, %{open?: false, state_reason: "completed"}}
+    update(:closures, %{"1" => closed, "2" => closed})
+    update(:snapshot, {:ok, %{"3" => %{labels: []}, "9" => %{labels: []}}, 1_000})
+    assert_received {:scheduled, ^pid, {:reconcile, token}}
+    send(pid, {:reconcile, token})
+    assert {:ok, %{projections: projections}} = GenServer.call(pid, :show)
+    assert Enum.sort(Enum.map(projections, &{&1.issue_id, &1.state})) == [{"1", :completed}, {"2", :completed}]
+
+    assert {:error, :invalid_position} = Aiur.BuildQueue.add(["3"], "paseo", at: 99)
+    assert [%{generation: 0}] = document().queues
+    assert :ok = Aiur.BuildQueue.add(["3"], "paseo")
+    assert [%{generation: 1}] = document().queues
+
+    assert :ok = Aiur.BuildQueue.add(["9"], "paseo")
+    assert [%{generation: 1}] = document().queues
+    assert :ok = Aiur.BuildQueue.reorder("9", 0)
+    assert [%{generation: 1}] = document().queues
+    assert :ok = Aiur.BuildQueue.remove("9")
+    assert [%{generation: 1}] = document().queues
+
+    update(:closures, %{"1" => closed, "2" => closed, "3" => closed})
+    update(:snapshot, {:ok, %{"9" => %{labels: []}}, 1_000})
+    assert :ok = Aiur.BuildQueue.add(["9"], "paseo")
+    assert [%{generation: 2}] = document().queues
   end
 
   defmodule TimeoutBoundary do
@@ -212,6 +247,25 @@ defmodule Aiur.BuildQueue.ListCommandsTest do
     assert ListCommands.pending(document()) == []
     assert {:ok, labels, _} = Agent.get(Boundary, & &1.snapshot)
     assert labels["1"].labels == []
+  end
+
+  # OGM's `aiur queue add <ids> --queue launch-blobs` crashed with a badmap when a
+  # ticket already carried the queued marker from another list while an earlier
+  # marker write was still pending: the pending intent makes the reconcile
+  # observations empty, and the existing marker was looked up there. The crash
+  # aborted the whole add, so the new list was never saved.
+  test "adding a ticket that already carries the queued marker works while a marker write is pending" do
+    settings = %Schema{build_queue: %Schema.BuildQueue{enabled: true}, tracker: %Schema.Tracker{}, polling: %Schema.Polling{}}
+    pending = %Intent{id: "pending", issue_id: "9", action: :mark, target_labels: ["agent:queued"], recorded_at_ms: 1_000, outcome: nil}
+    update(:snapshot, {:ok, %{"3" => %{labels: ["agent:queued", "game:blobs"]}, "9" => %{labels: []}}, 900})
+    state = %{document: %{@empty | intents: [pending]}, settings: settings, tracker: Boundary, clock: fn -> 1_000 end}
+
+    assert Reconcile.observations(state) == %{}
+    assert {:ok, document, actions, _observations, []} = ListCommands.prepare(state, {:add, ["3"], [queue: "launch-blobs"]})
+
+    assert Enum.map(document.items, & &1.issue_id) == ["3"]
+    refute {:mark, "3"} in actions
+    assert [%{issue_id: "3", action: :mark, outcome: :ok, target_labels: ["agent:queued", "game:blobs"]}] = Enum.filter(document.intents, &(&1.issue_id == "3"))
   end
 
   defp server(max_writes \\ 20) do

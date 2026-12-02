@@ -21,6 +21,7 @@ import './trees.js';
 import './band.js';
 import './states.js';
 import './list.js';
+import './build-order.js';
 import { controlMessage } from './modal/frame.js';
 import './modal/conversation.js';
 import './modal/live.js';
@@ -40,7 +41,12 @@ export function writeOwnData() {
   }
 }
 function showServerState(ds) {
-  if (ds.buildState === 'unavailable' && !ctx.snap) fx.renderUnavailable(ds.buildReason);
+  if (ctx.snap) return;
+  // The LiveView refreshes this hint until a snapshot lands, so the footer follows the daemon tick (#8247).
+  seedDaemon(ds.daemon); fx.renderStatus(); fx.renderOffline();
+  if (ds.buildState !== 'unavailable') return;
+  fx.renderUnavailable(ds.buildReason);
+  if (ds.buildReason === 'timeout') retryResync();
 }
 function firstPaint() {
   ctx.inited = true; S.loading = false;
@@ -54,7 +60,7 @@ function clearResyncRetry(resetAttempt = false) {
   ctx.proto.retryPending = false;
   if (resetAttempt) ctx.proto.retryAttempt = 0;
 }
-function retryThrottledResync() {
+function retryResync() {
   if (!ctx.life || ctx.proto.retryPending) return;
   const attempt = ctx.proto.retryAttempt || 0;
   const delay = Math.min(2_100 * 2 ** attempt, 8_400);
@@ -79,8 +85,12 @@ function reloadOnce() {
 }
 export function receive(msg) {
   if (msg.kind === 'error') {
-    if (msg.reason === 'throttled') retryThrottledResync();
-    else if (!ctx.snap) fx.renderUnavailable(msg.reason);
+    if (msg.reason === 'throttled') retryResync();
+    else if (!ctx.snap) {
+      // A slow read is not terminal: keep the loading state and retry with backoff (#8247).
+      fx.renderUnavailable(msg.reason);
+      if (msg.reason === 'timeout') retryResync();
+    }
     return;
   }
   switch (decide({ ...ctx.proto, resyncing: ctx.proto.inFlight }, msg)) {
@@ -150,6 +160,7 @@ export function createBuildHomeHook() {
       if (!this.buildActive) return;
       fx.wireTrees();
       fx.renderTools(); fx.renderFilters(); fx.initModal();
+      if (S.view === 'build-order') fx.mountBuildOrder();
       writeOwnData();
       this.handleEvent('build-ticket-control', controlMessage);
       this.handleEvent('build-conversation', msg => fx.receiveConversation(msg));

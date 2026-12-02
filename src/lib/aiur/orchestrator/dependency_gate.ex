@@ -1,6 +1,7 @@
 defmodule Aiur.Orchestrator.DependencyGate do
   @moduledoc "Dispatch prerequisite verdicts from hydrated states and recorded PR progress, without tracker I/O."
 
+  alias Aiur.AgentRunner.DeclaredBlockers
   alias Aiur.BuildQueue.Hints
   alias Aiur.{Config, Issue, StartTrigger}
   alias Aiur.GitHub.Tracker
@@ -19,9 +20,11 @@ defmodule Aiur.Orchestrator.DependencyGate do
     {Enum.map(held, &elem(&1, 0)), Enum.map(held, fn {_blocker, evidence, verdict} -> StartTrigger.describe(trigger, evidence, verdict) end)}
   end
 
-  defp evaluated_edges(%Issue{id: id, blocked_by: blockers}, terminal_states) when is_list(blockers) and blockers != [] do
+  defp evaluated_edges(%Issue{id: id, blocked_by: blockers} = issue, terminal_states) when is_list(blockers) and blockers != [] do
+    # An unconfirmed worker-declared link is satisfied; only planned and confirmed links gate.
+    blockers = Enum.reject(blockers, &DeclaredBlockers.advisory_edge?(issue.identifier || id, &1))
     trigger = Hints.trigger_for(id)
-    if trigger == :pr_approved, do: ProgressStore.watch(for(%{id: id} <- blockers, is_binary(id), do: id), trigger)
+    if trigger == :pr_approved, do: ProgressStore.watch(for(%{id: id} = blocker <- blockers, is_binary(id), blocker[:cross_repo?] != true, do: id), trigger)
     now = System.system_time(:millisecond)
     max_age_ms = Hints.observation_max_age_ms()
     opts = [now_ms: now, max_age_ms: max_age_ms, not_planned: :satisfy]
@@ -33,6 +36,14 @@ defmodule Aiur.Orchestrator.DependencyGate do
   end
 
   defp evaluated_edges(_issue, _terminal_states), do: []
+
+  @doc "Removes recorded advisory links from raw hydrated blockers, shared with cached dispatch holds."
+  @spec planned_blockers(Issue.t()) :: [map()]
+  def planned_blockers(%Issue{blocked_by: blockers} = issue) when is_list(blockers) do
+    Enum.reject(blockers, &DeclaredBlockers.advisory_edge?(issue.identifier || issue.id, &1))
+  end
+
+  def planned_blockers(_issue), do: []
 
   @spec cached_issue(Issue.t(), Issue.t() | nil) :: Issue.t()
   def cached_issue(issue, fallback \\ nil) do
@@ -60,7 +71,7 @@ defmodule Aiur.Orchestrator.DependencyGate do
   defp evidence(%{state: state} = blocker, terminal_states, now, max_age_ms) when is_binary(state) do
     state = state |> String.trim() |> String.downcase()
     terminal? = state != "error" and (state == "not_planned" or IssueStates.terminal_issue_state?(state, terminal_states))
-    row = ProgressStore.lookup(Map.get(blocker, :id)) || %{}
+    row = if blocker[:cross_repo?], do: %{}, else: ProgressStore.lookup(Map.get(blocker, :id)) || %{}
     row_stage = fresh_stage(row, now, max_age_ms)
     # Final evidence never ages out; optimistic evidence is only as fresh as the label fetch.
     final? = terminal? or row_stage == :pr_merged

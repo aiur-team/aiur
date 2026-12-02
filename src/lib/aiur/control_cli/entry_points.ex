@@ -4,10 +4,15 @@ defmodule Aiur.ControlCLI.EntryPoints do
   alias Aiur.BuildOrder.EstimateCLI
   alias Aiur.BuildOrdersCLI
   alias Aiur.CommandsCLI
+  alias Aiur.ControlCall.Audit
+  alias Aiur.ControlCLI.CallerContext
   alias Aiur.ControlCLI.ExecutorRequest
   alias Aiur.ExecutorCommandCLI
   alias Aiur.GitHubCostCLI
   alias Aiur.GitHubUsageCLI
+  alias Aiur.Orchestrator.StatusReport
+  alias Aiur.Ownership.CLI, as: OwnershipCLI
+  alias Aiur.Ownership.MigrateCLI
   alias Aiur.UnitsCLI
   alias Aiur.Workspace.Ownership
   alias Aiur.Workspace.Ownership.HoldStatus
@@ -19,9 +24,42 @@ defmodule Aiur.ControlCLI.EntryPoints do
     guarded("commands", fn -> CommandsCLI.run(opts) |> exit_marker() end)
   end
 
+  @spec commands_repair(keyword()) :: :ok
+  def commands_repair(opts \\ []) do
+    guarded("commands repair", fn -> CommandsCLI.Repair.run(opts) |> exit_marker() end)
+  end
+
   @spec operator_relay_answer(keyword()) :: :ok
   def operator_relay_answer(opts) when is_list(opts) do
-    guarded("operator-relay-answer", fn -> opts |> Aiur.OperatorRelayCLI.answer(error_fun: &control_error/1) |> exit_marker() end)
+    guarded("operator-relay-answer", fn ->
+      case CallerContext.check(opts) do
+        :ok -> opts |> Keyword.drop(CallerContext.keys()) |> Aiur.OperatorRelayCLI.answer(error_fun: &control_error/1) |> exit_marker()
+        {:error, reason} -> refuse_relay(opts, reason)
+      end
+    end)
+  end
+
+  # Only the attended Executor may relay operator answers; the daemon decides from caller evidence, not the CLI's environment.
+  defp refuse_relay(opts, reason) do
+    _ =
+      Audit.append(%{
+        at: DateTime.utc_now() |> DateTime.to_iso8601(),
+        event: "operator_relay_refused",
+        call: "Aiur.AgentControlCLI.operator_relay_answer/1",
+        actor: Aiur.ControlCall.actor(),
+        decision_id: opts[:decision_id],
+        relayed_by: opts[:relayed_by],
+        outcome: "refused",
+        reason: Atom.to_string(reason)
+      })
+
+    message =
+      if reason == :agent_workspace,
+        do: "relayed operator answers are refused from agent workspaces; only the attended Executor may relay",
+        else: "relayed operator answers require caller context from the aiur CLI"
+
+    control_error("aiur: operator-relay-answer #{message}")
+    exit_marker(1)
   end
 
   @spec executor_ack(keyword()) :: :ok
@@ -29,9 +67,24 @@ defmodule Aiur.ControlCLI.EntryPoints do
     guarded("executor-ack", fn -> opts |> ExecutorCommandCLI.ack(error_fun: &control_error/1) |> exit_marker() end)
   end
 
+  @spec executor_claim_decision(keyword()) :: :ok
+  def executor_claim_decision(opts) when is_list(opts) do
+    guarded("executor-claim-decision", fn -> opts |> ExecutorCommandCLI.claim(error_fun: &control_error/1) |> exit_marker() end)
+  end
+
+  @spec executor_release_decision(keyword()) :: :ok
+  def executor_release_decision(opts) when is_list(opts) do
+    guarded("executor-release-decision", fn -> opts |> ExecutorCommandCLI.release(error_fun: &control_error/1) |> exit_marker() end)
+  end
+
   @spec command_request(keyword()) :: :ok
   def command_request(opts) do
     guarded("command request", fn -> opts |> ExecutorRequest.request(error_fun: &control_error/1) |> exit_marker() end)
+  end
+
+  @spec command_cancel(keyword()) :: :ok
+  def command_cancel(opts) do
+    guarded("command cancel", fn -> opts |> ExecutorRequest.cancel(error_fun: &control_error/1) |> exit_marker() end)
   end
 
   @spec executor_answer(keyword()) :: :ok
@@ -71,7 +124,7 @@ defmodule Aiur.ControlCLI.EntryPoints do
   def lane(opts \\ []), do: guarded("lane", fn -> opts |> Keyword.put(:error_fun, &control_error/1) |> Aiur.LaneCLI.run() |> exit_marker() end)
 
   @spec epic(keyword()) :: :ok
-  def epic(opts \\ []), do: guarded("epic", fn -> opts |> Keyword.put(:error_fun, &control_error/1) |> Aiur.LaneCLI.run() |> exit_marker() end)
+  def epic(opts \\ []), do: guarded("epic", fn -> opts |> Keyword.put(:error_fun, &control_error/1) |> Aiur.EpicCLI.run() |> exit_marker() end)
 
   @spec build_orders(keyword()) :: :ok
   def build_orders(opts \\ []), do: guarded("build-orders", fn -> opts |> Keyword.put(:error_fun, &control_error/1) |> BuildOrdersCLI.run() |> exit_marker() end)
@@ -79,14 +132,35 @@ defmodule Aiur.ControlCLI.EntryPoints do
   @spec ticket_estimate(keyword()) :: :ok
   def ticket_estimate(opts \\ []), do: guarded("ticket estimate", fn -> opts |> Keyword.put(:error_fun, &control_error/1) |> EstimateCLI.run() |> exit_marker() end)
 
+  @spec ticket_reopen(keyword()) :: :ok
+  def ticket_reopen(opts), do: guarded("ticket reopen", fn -> opts |> Keyword.put(:error_fun, &control_error/1) |> Aiur.TicketReopen.run() |> exit_marker() end)
+
+  @spec ticket_owner(keyword()) :: :ok
+  def ticket_owner(opts), do: guarded("ticket owner", fn -> opts |> Keyword.put(:error_fun, &control_error/1) |> OwnershipCLI.owner() |> exit_marker() end)
+
+  @spec ticket_assign(keyword()) :: :ok
+  def ticket_assign(opts), do: guarded("ticket assign", fn -> opts |> Keyword.put(:error_fun, &control_error/1) |> OwnershipCLI.assign() |> exit_marker() end)
+
+  @spec ownership_migrate(keyword()) :: :ok
+  def ownership_migrate(opts), do: guarded("ownership migrate", fn -> opts |> Keyword.put(:error_fun, &control_error/1) |> MigrateCLI.run() |> exit_marker() end)
+
   @spec queue(keyword()) :: :ok
-  def queue(opts \\ []), do: guarded("queue", fn -> opts |> Keyword.put(:error_fun, &control_error/1) |> Aiur.BuildQueueCLI.run() |> exit_marker() end)
+  def queue(opts \\ []), do: guarded("queue", fn -> opts |> add_queue_capacity() |> Keyword.put(:error_fun, &control_error/1) |> Aiur.BuildQueueCLI.run() |> exit_marker() end)
+
+  defp add_queue_capacity(opts) do
+    if Keyword.get(opts, :verb, :show) == :show,
+      do: Keyword.put_new(opts, :capacity, StatusReport.snapshot_api()),
+      else: opts
+  end
 
   @spec analytics(keyword()) :: :ok
   def analytics(opts \\ []), do: guarded("analytics", fn -> AnalyticsCLI.run(opts) |> exit_marker() end)
 
   @spec github_cost(keyword()) :: :ok
   def github_cost(opts \\ []), do: guarded("github-cost", fn -> opts |> Keyword.put(:error_fun, &control_error/1) |> GitHubCostCLI.run() |> exit_marker() end)
+
+  @spec workflows(keyword()) :: :ok
+  def workflows(opts), do: guarded("workflows", fn -> opts |> Keyword.put(:error_fun, &control_error/1) |> Aiur.WorkflowEngine.CLI.run() |> exit_marker() end)
 
   @spec experiments(keyword()) :: :ok
   def experiments(opts \\ []), do: guarded("experiments", fn -> opts |> Keyword.put(:error_fun, &control_error/1) |> Aiur.ExperimentsCLI.run() |> exit_marker() end)

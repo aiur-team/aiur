@@ -22,6 +22,27 @@ return 409, and an unavailable conversation index returns 503.
 
 The route uses the dashboard's read authorization.
 
+## Ticket message thread
+
+`GET /api/v1/ID/thread?after=POS&limit=N` returns the worker conversation's
+agent messages and operator messages after position `after` (default 0),
+oldest first. `limit` defaults to 50 and allows at most 200.
+
+Command anchors in the same span appear as `command` entries carrying their
+`decision_id`, ordered by position with the messages.
+
+| Field | Meaning |
+| --- | --- |
+| `entries` | `pos`, `role`, `kind`, `text`, `at`, `delivery_id`; a `command` entry has `pos` and `decision_id` only. |
+| `delivery_id` | The operator message's send-receipt `request_id`. |
+| `next_after` | Pass as `after` for the next page; equals `head_pos` once caught up. |
+| `head_pos` | The conversation's latest position. |
+
+Text is masked the same way as the full conversation display, with no reveal
+option. A ticket without a worker conversation returns 404 `thread_not_found`,
+duplicate matches return 409, and a malformed `after` or `limit` returns 422.
+Poll it after each `ticket.ID.agent.thread.changed` event.
+
 ## Where transcripts live
 
 The daemon stores journals beneath its decision-state directory:
@@ -187,3 +208,61 @@ gaps after recovery; it cannot promise to recover every missing entry.
 `system.conversation.journal.degraded.resolved` reports recovery. Corrupt
 journals become read-only. Stop the daemon and preserve the files for diagnosis
 before attempting repair; do not edit entry segments while the daemon runs.
+
+## On-demand agent conversations
+
+A host app starts a worker conversation without filing a ticket itself with `POST /api/v1/agent-conversations` (write client token).
+
+| Field | Meaning |
+| --- | --- |
+| `text` | The request (required, up to 20,000 bytes). |
+| `owner` | The host's user id (required). |
+| `path` | A relative path the work is scoped to, such as one game in a monorepo. |
+| `skills` | Up to 8 skill names the agent should use. |
+| `logs` | Text logs for context (up to 50,000 bytes). |
+| `images` | Up to 8 `{url, alt_text?}` objects. URLs must be stable HTTPS GitHub image URLs; signed/private URLs are rejected. |
+| `complexity` | 1–5; selects the route like a `complexity:N` ticket. Without it, the default route applies. |
+| `client_request_id` | Makes the start idempotent: a retry returns the first ticket. The `aiur-trigger:` prefix is reserved for automatic starts. |
+
+This endpoint requires the GitHub tracker because each conversation runs under a GitHub issue.
+
+Aiur files a ticket labelled `<prefix>:todo` and `<prefix>:conversation` and polls at once. The conversation runs as an ordinary worker on its own branch and keeps running after the host disconnects.
+
+The response (201, or 200 for a retry) names `conversation_id`, `ticket`, `thread` and `messages`. `conversation_id` echoes `client_request_id`, or a generated id when omitted.
+
+`thread` reads the worker transcript (`GET /api/v1/:ticket/thread`); `messages` sends follow-ups (`POST /api/v1/:ticket/messages`). Each image appears in the initial ticket context as a Markdown image.
+
+Each start wakes the Executor with `executor.agent_conversation.started` and publishes `operator.notify.info` for host feeds. To promote a conversation to an ordinary ticket, remove its `conversation` label: its history is that ticket's.
+
+## Scheduled and event-driven agent conversations
+
+Set `agent_triggers` at the root of the [workflow config](/reference/configuration-daemon#top-level).
+The list defaults to empty. This requires the GitHub tracker and Node.js 22.18 or later on the daemon’s PATH. Restart Aiur to apply changes.
+
+```yaml
+agent_triggers:
+  - name: weekly-optimizer
+    schedule: weekly
+    skill: ce-optimize
+    prompt: Review the past week of runs and report measured optimization opportunities.
+    complexity: 3
+  - name: inspect-release-failure
+    event: system.release.failed
+    skill: aiur-debug
+    prompt: Investigate the release failure and report its cause.
+    complexity: 2
+```
+
+Use a unique, stable lowercase `name` and specify exactly one of `schedule` or `event`.
+Schedules accept `hourly`, `daily`, or `weekly`. Windows start on the UTC hour, at UTC midnight, or at Monday 00:00 UTC, respectively.
+Aiur checks the current window at startup and every 30 seconds. It skips windows that passed while the daemon was offline.
+
+`event` matches an exact topic on the project's live event bus. Events published while the trigger is offline are missed. Each event ID can start one worker per matching trigger. Choose a topic that the triggered worker's own actions will not emit.
+
+`skill` must name a bundled issue-worker skill, `prompt` supplies the worker request, and `complexity` must be an integer from 1 to 5. The event topic and ID select and deduplicate runs. Aiur writes the configured prompt and skill to the generated GitHub issue. The worker's launch prompt uses the normal per-ticket skill preload.
+
+Aiur keeps pending runs and completed ticket receipts under `agent-triggers/` in the project's daemon state directory. It retries pending runs while their trigger name is configured and uses the same conversation request ID when recovering after a restart.
+
+The repository leader runs automatic starts. For multiple daemons without shared leader election, configure the triggers on one daemon per repository.
+
+The created ticket goes through normal worker admission, uses a worker slot when dispatched, and appears in `aiur agents`. Routing, priority, usage accounting, Commands, and chat use the ordinary worker paths.

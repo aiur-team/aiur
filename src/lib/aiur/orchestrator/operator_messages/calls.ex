@@ -10,6 +10,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.Calls do
   alias Aiur.{AgentEvents, AgentPubSub, AgentQueueStore, Commands, OperatorWaitLog, Signal, TrackerIdentity}
   alias Aiur.Opencode.ActiveTurns
   alias Aiur.Orchestrator.{AutoSubscriptions, DigestCoalescer, LifecycleFence, State}
+  alias Aiur.Orchestrator.OperatorMessages.CommandWake
   alias Aiur.Orchestrator.OperatorMessages.PendingStore
   alias Aiur.Orchestrator.OperatorMessages.Unread
 
@@ -75,8 +76,9 @@ defmodule Aiur.Orchestrator.OperatorMessages.Calls do
       )
       when is_binary(issue_identifier) and is_binary(body) and is_binary(action_id) and is_map(correlation) do
     if correlation_action_id(correlation) == action_id do
+      payload = if is_binary(correlation[:decision_id]), do: Map.put(payload, :defer_parked_wake, true), else: payload
       {reply, next_state} = enqueue_operator_message(state, issue_identifier, body, payload, :correlated)
-      {:reply, reply, next_state}
+      {:reply, reply, CommandWake.schedule(next_state, issue_identifier, correlation, reply)}
     else
       {:reply, {:error, :action_mismatch}, state}
     end

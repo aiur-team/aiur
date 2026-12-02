@@ -2,7 +2,7 @@
 defmodule Aiur.AgentRunner.TurnPrompt do
   @moduledoc false
 
-  alias Aiur.AgentRunner.{AsyncMessagePrompt, OptimisticPrompt, ReworkFindings, StoppedSessionPrompt}
+  alias Aiur.AgentRunner.{AsyncMessagePrompt, OptimisticPrompt, OverlapPrompt, ReworkFindings, StoppedSessionPrompt}
   alias Aiur.AgentSkills.Preload
   alias Aiur.{Issue, PromptBuilder}
 
@@ -22,7 +22,7 @@ defmodule Aiur.AgentRunner.TurnPrompt do
     prompt =
       case first_turn_mode(issue, prompt_opts) do
         :resumed ->
-          resumed_turn_prompt() <> OptimisticPrompt.render(issue.optimistic_start)
+          skills_pointer(skill_preload(issue, prompt_opts)) <> resumed_turn_prompt() <> OptimisticPrompt.render(issue.optimistic_start)
 
         :continuation ->
           PromptBuilder.skills_block(skill_preload(issue, prompt_opts)) <> continuation_turn_prompt(issue, prompt_opts, continuation_reason(issue))
@@ -33,8 +33,12 @@ defmodule Aiur.AgentRunner.TurnPrompt do
 
     Aiur.Commands.render_pending_overrides(opts) <>
       prompt <>
+      expedite_work(issue) <>
       PromptBuilder.answered_decisions_prompt(Keyword.get(prompt_opts, :answered_decisions, [])) <>
-      conflict_guidance(workspace) <> stopped_session_guidance(issue, prompt_opts, workspace) <> AsyncMessagePrompt.build(issue.identifier, opts)
+      conflict_guidance(workspace) <>
+      stopped_session_guidance(issue, prompt_opts, workspace) <>
+      AsyncMessagePrompt.build(issue.identifier, opts) <>
+      OverlapPrompt.render(issue)
   end
 
   def build_turn_prompt(issue, opts, turn_number, max_turns) do
@@ -54,12 +58,22 @@ defmodule Aiur.AgentRunner.TurnPrompt do
     #{PromptBuilder.rename_test_audit_restatement()}
     """
 
-    Aiur.Commands.render_pending_overrides(opts) <> prompt <> OptimisticPrompt.render(issue.optimistic_start) <> AsyncMessagePrompt.build(issue.identifier, opts)
+    Aiur.Commands.render_pending_overrides(opts) <>
+      prompt <>
+      OptimisticPrompt.render(issue.optimistic_start) <>
+      AsyncMessagePrompt.build(issue.identifier, opts) <>
+      OverlapPrompt.render(issue)
   end
 
+  defp expedite_work(%Issue{expedite_work: work}) when is_binary(work), do: "\nFast lane workflow. #{work}\n"
+  defp expedite_work(_issue), do: ""
+
   # A continuation first turn belongs to a new session that still needs the
-  # skills its ticket maps to; a resumed session already carries the original
-  # prompt in its thread and is deliberately left alone.
+  # skills its ticket maps to. A resumed session's thread once held them, but
+  # compaction may have dropped the text, so it gets only a pointer (#7868).
+  defp skills_pointer(nil), do: ""
+  defp skills_pointer(%Preload{} = preload), do: Preload.pointer_block(preload)
+
   defp skill_preload(issue, opts) do
     case Keyword.get(opts, :skill_preload) do
       %Preload{} = preload ->
@@ -135,8 +149,10 @@ defmodule Aiur.AgentRunner.TurnPrompt do
         "\n    - Aiur observed that the last #{noops} turn(s) changed nothing it can see: no commit, no push, " <>
           "no working-tree change, and no ticket label change. If there is genuinely no remaining agent work, " <>
           "say so plainly and end the turn — do NOT invent work, re-read files you already read, or push a " <>
-          "no-op commit to prove liveness. Aiur stops this loop by itself after a few more such turns and " <>
-          "raises an alert naming the ticket."
+          "no-op commit to prove liveness. If your pull request is a draft that a stop rule or a gate outside " <>
+          "this ticket keeps from being ready, hand it off now with " <>
+          ~s|`aiur_set_ticket_state({ "state": "human-review", "outside_blocker": "<cause>" })`. | <>
+          "Aiur stops this loop by itself after a few more such turns and raises an alert naming the ticket."
 
       _no_noop_run ->
         ""

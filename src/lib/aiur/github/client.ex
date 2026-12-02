@@ -138,6 +138,9 @@ defmodule Aiur.GitHub.Client do
   def fetch_pull_request_review_comments(pr_number, opts \\ []),
     do: PullRequests.fetch_pull_request_review_comments(pr_number, opts)
 
+  @doc false
+  defdelegate fetch_merge_closing_evidence(repository, number, opts), to: PullRequests.MergeClosingEvidence, as: :fetch
+
   @spec fetch_pull_request_reviews_conditional(String.t() | integer(), keyword()) ::
           {:ok, [map()], String.t() | nil} | {:not_modified, String.t() | nil} | {:error, term()}
   def fetch_pull_request_reviews_conditional(pr_number, opts \\ []),
@@ -169,6 +172,16 @@ defmodule Aiur.GitHub.Client do
     end
   end
 
+  @spec fetch_merged_pull_request_for_branch(String.t(), keyword()) :: {:ok, map() | nil} | {:error, term()}
+  def fetch_merged_pull_request_for_branch(branch, opts \\ []), do: PullRequests.fetch_merged_pull_request_for_branch(branch, opts)
+
+  @doc "Searches merged PRs mentioning ticket `number`; callers must check whether the body actually links it."
+  @spec search_merged_pull_requests_for_ticket(pos_integer(), keyword()) :: {:ok, [map()]} | {:error, term()}
+  def search_merged_pull_requests_for_ticket(number, opts \\ []), do: PullRequests.search_merged_pull_requests_for_ticket(number, opts)
+
+  @spec search_terminal_pull_requests_for_ticket(pos_integer(), keyword()) :: {:ok, [map()]} | {:error, term()}
+  defdelegate search_terminal_pull_requests_for_ticket(number, opts), to: Aiur.GitHub.MergedPullRequestSearch
+
   @spec fetch_open_pull_requests_for_branch(String.t() | integer(), keyword()) ::
           {:ok, [map()]} | {:error, term()}
   def fetch_open_pull_requests_for_branch(issue_number, opts \\ []) do
@@ -181,14 +194,21 @@ defmodule Aiur.GitHub.Client do
   # repo-scoped response across cycles and share the freshly checked result
   # across targets in the current cycle. This keeps the listing validator
   # separate from `:branch_pull_request`, whose validator describes one PR body.
-  defp fetch_open_pull_request_listing_stored(opts) do
+  @doc "Reads the shared repository-wide open pull request listing."
+  @spec fetch_open_pull_request_listing_stored(keyword(), Access.freshness(), String.t()) :: {:ok, [map()]} | {:error, term()}
+  def fetch_open_pull_request_listing_stored(opts, freshness \\ Access.resource_decision(), caller \\ "open_pull_request_for_branch") do
     key = Access.key_for_repo(:branch_pull_request_listing_all, repo_full_name(opts), "open")
 
     fetcher = fn fetch_opts ->
-      PullRequests.fetch_open_pull_requests_conditional(Keyword.merge(opts, etag: Keyword.get(fetch_opts, :etag), caller: "open_pull_request_for_branch"))
+      request_opts = Keyword.merge(opts, etag: Keyword.get(fetch_opts, :etag), caller: caller)
+
+      case PullRequests.fetch_open_pull_requests_conditional(request_opts) do
+        {:ok, pull_requests, etag} -> {:ok, Enum.map(pull_requests, &without_api_links/1), etag}
+        other -> other
+      end
     end
 
-    case Access.resource_need(key, fetcher, freshness: Access.resource_decision(), reason: "open pull request listing") do
+    case Access.resource_need(key, fetcher, freshness: freshness, reason: "open pull request listing") do
       {:ok, pull_requests, _meta} ->
         {:ok, pull_requests}
 
@@ -201,6 +221,23 @@ defmodule Aiur.GitHub.Client do
     do: TicketBranch.ticket_branch?(branch, issue_number)
 
   defp ticket_pull_request?(_pull_request, _issue_number), do: false
+
+  # A listed pull request is ~18 KiB, two thirds of it REST URL templates
+  # (`_links` and every `*_url` except `html_url`, mostly inside the embedded
+  # head and base repositories). Fourteen open PRs cross the store's body cap,
+  # so the listing would never be held and every lookup would pay for a full
+  # `200` instead of a free `304`. Nothing reads those templates.
+  defp without_api_links(map) when is_map(map) do
+    for {key, value} <- map, not api_link_key?(key), into: %{}, do: {key, without_api_links(value)}
+  end
+
+  defp without_api_links(list) when is_list(list), do: Enum.map(list, &without_api_links/1)
+  defp without_api_links(value), do: value
+
+  defp api_link_key?("_links"), do: true
+  defp api_link_key?("html_url"), do: false
+  defp api_link_key?(key) when is_binary(key), do: String.ends_with?(key, "_url")
+  defp api_link_key?(_key), do: false
 
   defp repo_full_name(opts) do
     case Keyword.get(opts, :repo) do

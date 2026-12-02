@@ -1,6 +1,8 @@
 defmodule Aiur.PrMerge.QueueCommandTest do
-  use ExUnit.Case, async: true
-  alias Aiur.PrMerge
+  use ExUnit.Case, async: false
+  import Aiur.TestSupport.Isolation, only: [with_system_env!: 2]
+  alias Aiur.{PrMerge, Project, WorkflowEngine}
+  alias Aiur.Project.Context
   @head String.duplicate("a", 40)
   @base String.duplicate("b", 40)
 
@@ -149,6 +151,40 @@ defmodule Aiur.PrMerge.QueueCommandTest do
 
   defp ledger(ctx), do: ctx.root |> Path.join("logs/merges.ndjson") |> Aiur.Jsonl.stream() |> Enum.to_list()
 
+  defp assert_failed(ctx, step, outcome) do
+    assert [%{"state" => "failed", "failed_step" => ^step, "outcome" => ^outcome}] = ledger(ctx)
+  end
+
+  defp disable_workflow_host(ctx) do
+    project = Project.from_machine_entry(%{repo: "test/#{Path.basename(ctx.root)}", config: Path.join(ctx.root, "config")}, ctx.root)
+    Context.put(project)
+    name = Project.via(WorkflowEngine)
+    start_supervised!({WorkflowEngine, name: name, root: ctx.root, definitions: ctx.root, interval: nil})
+    assert {:ok, [%{"id" => "expedite"}]} = WorkflowEngine.list_types(name)
+    assert :ok = stop_supervised(WorkflowEngine)
+    assert GenServer.whereis(name) == nil
+    with_system_env!("AIUR_JS_RUNTIME", Path.join(ctx.root, "missing-runtime"))
+  end
+
+  test "future regression guard: required policy refuses a merge when the workflow host cannot start", ctx do
+    disable_workflow_host(ctx)
+    ctx = put_in(ctx.settings.merge_policy[:review_policy], %{"mode" => "required", "basis" => "engineering"})
+
+    ExUnit.CaptureLog.capture_log(fn -> assert run(ctx, queue: false) == 1 end)
+
+    assert_received {:output, "aiur pr merge: facts failed: review policy evaluator unavailable; nothing was merged"}
+    refute_received {:api, "put", _, _}
+    assert_failed(ctx, "facts", "not_merged")
+  end
+
+  test "future regression guard: legacy policy still merges when the workflow host cannot start", ctx do
+    disable_workflow_host(ctx)
+
+    assert run(ctx, queue: false) == 0
+    assert_received {:api, "put", "repos/owner/repo/pulls/1/merge", %{sha: @head}}
+    assert [%{"state" => "merged", "sha" => @head}] = ledger(ctx)
+  end
+
   test "queue base enqueues pinned head and records enqueue without merged event", ctx do
     assert run(ctx) == 0
     assert_received {:api, "post", "graphql", %{variables: %{input: %{pullRequestId: "PR_1", expectedHeadOid: @head}}}}
@@ -178,7 +214,7 @@ defmodule Aiur.PrMerge.QueueCommandTest do
     assert run(ctx, enqueue_error: true) == 1
     refute_received {:api, "put", _, _}
     refute_received {:notify, _}
-    refute File.exists?(Path.join(ctx.root, "logs/merges.ndjson"))
+    assert_failed(ctx, "deliver", "unknown")
   end
 
   test "planned approval must be observed before enqueue", ctx do
@@ -250,12 +286,12 @@ defmodule Aiur.PrMerge.QueueCommandTest do
     assert run(ctx, wrong_queue_head: true) == 1
     refute_received {:api, "put", _, _}
     refute_received {:notify, _}
-    refute File.exists?(Path.join(ctx.root, "logs/merges.ndjson"))
+    assert_failed(ctx, "deliver", "unknown")
   end
 
   test "inconsistent merged but open observation records nothing", ctx do
     assert run(ctx, merged: true, raw_state: "open") == 1
     refute_received {:notify, _}
-    refute File.exists?(Path.join(ctx.root, "logs/merges.ndjson"))
+    assert_failed(ctx, "facts", "not_merged")
   end
 end

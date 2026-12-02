@@ -13,14 +13,21 @@ defmodule AiurWeb.DashboardLive do
   alias AiurWeb.DashboardLive.Session
   alias AiurWeb.DashboardLive.UnitsPanel
   alias AiurWeb.DashboardLive.Voice
+  alias AiurWeb.DashboardLive.VoicePanel
+  alias AiurWeb.{FinancialData, FinancialDataAccess, ModelsProjection}
   alias AiurWeb.OperatorControlCenter.DecisionEvents
+  alias AiurWeb.OperatorControlCenter.GatewayGrantCommands
   alias AiurWeb.OperatorControlCenter.NavState
   alias AiurWeb.OperatorControlCenter.PayloadLoader
+  alias AiurWeb.OperatorControlCenter.ProviderMeterSource
 
   @decision_events DecisionEvents.events()
 
   @impl true
-  def mount(_params, _session, socket), do: Session.mount(socket)
+  def mount(_params, session, socket) do
+    {:ok, socket} = Session.mount(socket)
+    {:ok, assign(socket, :human_proof, GatewayGrantCommands.proof(session))}
+  end
 
   @impl true
   def handle_params(params, uri, socket), do: Session.handle_params(params, uri, socket)
@@ -40,6 +47,15 @@ defmodule AiurWeb.DashboardLive do
   def handle_info(:elevenlabs_quota_tick, socket) do
     Session.schedule_elevenlabs_quota_tick()
     {:noreply, Voice.assign_voice(socket)}
+  end
+
+  def handle_info({FinancialData, :updated, _identity} = message, %{assigns: %{live_action: :models}} = socket) do
+    with context when not is_nil(context) <- FinancialDataAccess.context(socket),
+         meters <- ProviderMeterSource.reload(context, message) do
+      {:noreply, Phoenix.Component.assign(socket, :models_projection, ModelsProjection.snapshot(meters: meters))}
+    else
+      _ -> {:noreply, socket}
+    end
   end
 
   @impl true
@@ -107,6 +123,18 @@ defmodule AiurWeb.DashboardLive do
     do: Conversation.on_read_conversation(token, socket)
 
   def handle_event("read-conversation", _params, socket), do: {:noreply, socket}
+
+  def handle_event("voice-page", %{"page" => page}, socket) do
+    case Integer.parse(page) do
+      {page, ""} when page >= 0 ->
+        last_page = max(VoicePanel.page_count(Map.get(socket.assigns, :voice_workers)) - 1, 0)
+        {:noreply, Phoenix.Component.assign(socket, :voice_page, min(page, last_page))}
+
+      _invalid ->
+        {:noreply, socket}
+    end
+  end
+
   def handle_event("close-conversation", _params, socket), do: Conversation.on_close_conversation(socket)
   def handle_event("refresh_listen_mode", _params, socket), do: AiurWeb.ListenerModeEvents.retry(socket)
   def handle_event("set_listen_mode", params, socket), do: AiurWeb.ListenerModeEvents.change(params, socket)

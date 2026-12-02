@@ -65,38 +65,50 @@ defmodule Aiur.Codex.Frames do
     }
   end
 
-  def thread_init_frame(resume_thread_id, workspace, %{approval_policy: approval_policy, thread_sandbox: thread_sandbox})
+  def thread_init_frame(resume_thread_id, workspace, %{approval_policy: approval_policy, thread_sandbox: thread_sandbox} = settings)
       when is_binary(resume_thread_id) do
     %{
       "method" => "thread/resume",
       "id" => thread_start_id(),
-      "params" => %{
-        "threadId" => resume_thread_id,
-        "approvalPolicy" => approval_policy,
-        "sandbox" => thread_sandbox,
-        "cwd" => workspace
-      }
+      "params" =>
+        %{
+          "threadId" => resume_thread_id,
+          "approvalPolicy" => approval_policy,
+          "sandbox" => thread_sandbox,
+          "cwd" => workspace
+        }
+        |> Map.merge(resume_overrides(settings))
     }
   end
 
-  @spec turn_start_frame(String.t(), String.t(), map(), Path.t(), String.t() | map(), map()) :: map()
-  def turn_start_frame(thread_id, prompt, issue, workspace, approval_policy, turn_sandbox_policy) do
+  defp resume_overrides(settings) do
+    # thread/resume accepts reasoning effort through config. The direct effort field is on turn/start.
+    config = if effort = Map.get(settings, :effort), do: %{"model_reasoning_effort" => effort}
+    Map.reject(%{"model" => Map.get(settings, :model), "config" => config}, fn {_key, value} -> is_nil(value) end)
+  end
+
+  @spec turn_start_frame(String.t(), String.t(), map(), Path.t(), String.t() | map(), map(), map()) :: map()
+  def turn_start_frame(thread_id, prompt, issue, workspace, approval_policy, turn_sandbox_policy, overrides \\ %{}) do
     %{
       "method" => "turn/start",
       "id" => turn_start_id(),
-      "params" => %{
-        "threadId" => thread_id,
-        "input" => [
+      "params" =>
+        Map.merge(
           %{
-            "type" => "text",
-            "text" => prompt
-          }
-        ],
-        "cwd" => workspace,
-        "title" => "#{issue.identifier}: #{issue.title}",
-        "approvalPolicy" => approval_policy,
-        "sandboxPolicy" => turn_sandbox_policy
-      }
+            "threadId" => thread_id,
+            "input" => [
+              %{
+                "type" => "text",
+                "text" => prompt
+              }
+            ],
+            "cwd" => workspace,
+            "title" => "#{issue.identifier}: #{issue.title}",
+            "approvalPolicy" => approval_policy,
+            "sandboxPolicy" => turn_sandbox_policy
+          },
+          overrides
+        )
     }
   end
 

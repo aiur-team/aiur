@@ -2,7 +2,7 @@ defmodule Aiur.AgentSkills.PreloadTest do
   @moduledoc """
   A worker's cold prompt should start with the skills that fit its ticket. This
   covers resolution (lane, feature, label, complexity, per-ticket override),
-  ordering, the inline byte budget, the index of everything else, and the
+  ordering, the index of everything else, and the
   never-silent warning for a name that is not installed.
   """
   use ExUnit.Case, async: true
@@ -10,6 +10,7 @@ defmodule Aiur.AgentSkills.PreloadTest do
   import ExUnit.CaptureLog
 
   alias Aiur.AgentSkills.Preload
+  alias Aiur.BuildOrder.Features
   alias Aiur.Config.SkillsMapping
   alias Aiur.Issue
 
@@ -20,8 +21,8 @@ defmodule Aiur.AgentSkills.PreloadTest do
     {:ok, workspace: workspace}
   end
 
-  defp skill!(workspace, name, description, body) do
-    dir = Path.join([workspace, ".claude", "skills", name])
+  defp skill!(workspace, name, description, body, parents \\ []) do
+    dir = Path.join([workspace, ".claude", "skills"] ++ parents ++ [name])
     File.mkdir_p!(dir)
     File.write!(Path.join(dir, "SKILL.md"), "---\nname: #{name}\ndescription: \"#{description}\"\n---\n\n#{body}\n")
     :ok
@@ -30,6 +31,25 @@ defmodule Aiur.AgentSkills.PreloadTest do
   defp issue(labels, description \\ "Do the work.") do
     %Issue{identifier: "ABC-1", title: "A task", description: description, labels: labels}
   end
+
+  defp ticket(number) do
+    %Issue{identifier: Integer.to_string(number), title: "A task", description: "Do the work.", labels: ["area:art"]}
+  end
+
+  # A real build-order registry in a private directory, so the epic resolution
+  # runs against the registry's own journal and projection rather than a stub.
+  defp start_registry!(workspace) do
+    dir = Path.join(workspace, "registry")
+    File.mkdir_p!(dir)
+
+    start_supervised!(
+      {Features, name: nil, state_dir: dir, filesystem_sync_fun: fn -> :ok end, general_epics: [], alert_fun: fn _, _, _ -> :ok end},
+      id: make_ref(),
+      restart: :temporary
+    )
+  end
+
+  defp registry_meta(pid), do: [server: pid, source: "cli:executor", actor: "executor"]
 
   defp settings(lanes \\ []) do
     %{build_order: %{lanes: lanes}}
@@ -85,8 +105,8 @@ defmodule Aiur.AgentSkills.PreloadTest do
   end
 
   describe "merge order" do
-    test "label, lane, feature and complexity combine in that order", %{workspace: workspace} do
-      for name <- ~w(label-skill lane-skill feature-skill complexity-skill) do
+    test "label, lane, feature, epic and complexity combine in that order", %{workspace: workspace} do
+      for name <- ~w(label-skill lane-skill feature-skill epic-skill complexity-skill) do
         skill!(workspace, name, "#{name} description.", "#{name} body")
       end
 
@@ -98,12 +118,14 @@ defmodule Aiur.AgentSkills.PreloadTest do
             "by_label" => %{"design" => ["label-skill"]},
             "by_lane" => %{"art" => ["lane-skill"]},
             "by_feature" => %{"items-ui" => ["feature-skill"]},
+            "by_epic" => %{"v1-launch" => ["epic-skill"]},
             "by_complexity" => %{"3" => ["complexity-skill"]}
           },
-          feature: "items-ui"
+          feature: "items-ui",
+          epic: "v1-launch"
         )
 
-      assert Enum.map(preload.mapped, & &1.reason) == ["label:design", "lane:art", "feature:items-ui", "complexity:3"]
+      assert Enum.map(preload.mapped, & &1.reason) == ["label:design", "lane:art", "feature:items-ui", "epic:v1-launch", "complexity:3"]
     end
 
     test "a skill named by two sources keeps the earlier reason", %{workspace: workspace} do
@@ -179,6 +201,43 @@ defmodule Aiur.AgentSkills.PreloadTest do
         resolve(issue, workspace, %{"by_lane" => %{"art" => ["lane-skill"]}}, feature_server: pid)
 
       assert Enum.map(preload.mapped, & &1.name) == ["lane-skill"]
+    end
+  end
+
+  describe "epic mapping via the registry" do
+    test "maps the epic whose feature list holds the owning feature", %{workspace: workspace} do
+      skill!(workspace, "epic-skill", "Epic.", "EPIC BODY")
+      registry = start_registry!(workspace)
+      {:ok, _} = Features.create("combat", %{label: "Combat"}, registry_meta(registry))
+      {:ok, _} = Features.add("combat", [7], registry_meta(registry))
+      {:ok, _} = Features.epic_create("v1-launch", %{label: "V1 launch", hue: 120}, registry_meta(registry))
+      {:ok, _} = Features.epic_add("v1-launch", ["combat"], registry_meta(registry))
+
+      preload =
+        resolve(ticket(7), workspace, %{"by_epic" => %{"v1-launch" => ["epic-skill"]}}, feature_server: registry)
+
+      assert Enum.map(preload.mapped, &{&1.name, &1.reason}) == [{"epic-skill", "epic:v1-launch"}]
+      assert Preload.summary(preload) =~ "epic-skill (epic:v1-launch)"
+      assert Preload.dispatch_record(preload).skill_reasons == %{"epic-skill" => "epic:v1-launch"}
+    end
+
+    test "a feature no epic holds resolves without an epic reason or an error", %{workspace: workspace} do
+      skill!(workspace, "lane-skill", "Lane.", "LANE BODY")
+      skill!(workspace, "epic-skill", "Epic.", "EPIC BODY")
+      registry = start_registry!(workspace)
+      {:ok, _} = Features.create("combat", %{label: "Combat"}, registry_meta(registry))
+      {:ok, _} = Features.create("items", %{label: "Items"}, registry_meta(registry))
+      {:ok, _} = Features.add("combat", [7], registry_meta(registry))
+      # The epic exists and holds another feature, so the registry read runs and
+      # finds no epic for "combat".
+      {:ok, _} = Features.epic_create("v1-launch", %{label: "V1 launch", hue: 120}, registry_meta(registry))
+      {:ok, _} = Features.epic_add("v1-launch", ["items"], registry_meta(registry))
+
+      preload =
+        resolve(ticket(7), workspace, %{"by_lane" => %{"art" => ["lane-skill"]}, "by_epic" => %{"v1-launch" => ["epic-skill"]}}, feature_server: registry)
+
+      assert Enum.map(preload.mapped, &{&1.name, &1.reason}) == [{"lane-skill", "lane:art"}]
+      assert preload.missing == []
     end
   end
 
@@ -309,23 +368,66 @@ defmodule Aiur.AgentSkills.PreloadTest do
 
   defp position(text, needle), do: text |> :binary.match(needle) |> elem(0)
 
-  describe "inline byte budget" do
-    test "keeps the first skills inside the budget and lists the rest to load on demand", %{workspace: workspace} do
-      skill!(workspace, "first", "First.", String.duplicate("a", 200))
-      skill!(workspace, "second", "Second.", String.duplicate("b", 200))
-      skill!(workspace, "third", "Third.", String.duplicate("c", 200))
+  describe "recommended skills" do
+    test "list name, description and load path in their own section without inlining", %{workspace: workspace} do
+      skill!(workspace, "pixel-art", "Draw sprites.", "PIXEL ART BODY")
+      skill!(workspace, "sprite-sheets", "Pack sprite sheets.", "SPRITE SHEET BODY", ["vendor", "pack"])
+      skill!(workspace, "unrelated", "CI plumbing.", "UNRELATED BODY")
 
       preload =
         resolve(issue(["area:art"]), workspace, %{
-          "by_lane" => %{"art" => ["first", "second", "third"]},
-          "preload_max_bytes" => 500
+          "by_lane" => %{"art" => ["pixel-art"]},
+          "recommended" => %{"by_lane" => %{"art" => ["sprite-sheets", "pixel-art"]}}
         })
 
-      assert Enum.map(preload.mapped, & &1.name) == ["first", "second"]
-      assert Enum.map(preload.truncated, & &1.name) == ["third"]
-      assert preload.bytes <= 500
-      assert Preload.prompt_block(preload) =~ "### Mapped skills over the inline budget"
-      assert Preload.summary(preload) =~ "truncated: third"
+      # A skill both mapped and recommended stays mapped.
+      assert Enum.map(preload.mapped, & &1.name) == ["pixel-art"]
+      assert [%{name: "sprite-sheets", reason: "lane:art", path: path}] = preload.recommended
+      assert path == ".claude/skills/vendor/pack/sprite-sheets/SKILL.md"
+
+      block = Preload.prompt_block(preload)
+      assert block =~ "### Recommended skills (load on demand)"
+      assert block =~ "- `sprite-sheets` (lane:art) — Pack sprite sheets.\n  Load: `.claude/skills/vendor/pack/sprite-sheets/SKILL.md`"
+      refute block =~ "SPRITE SHEET BODY"
+      # Not repeated in the full index.
+      assert block |> String.split("`sprite-sheets`") |> length() == 2
+      assert position(block, "### Recommended skills") < position(block, "### Other installed skills")
+      assert Preload.dispatch_record(preload).skills_recommended == ["sprite-sheets"]
+    end
+
+    test "never count against preload_max_bytes", %{workspace: workspace} do
+      skill!(workspace, "big", "Big.", String.duplicate("x", 2_000))
+
+      preload =
+        resolve(issue(["area:art"]), workspace, %{
+          "preload_max_bytes" => 100,
+          "recommended" => %{"by_lane" => %{"art" => ["big"]}}
+        })
+
+      assert Enum.map(preload.recommended, & &1.name) == ["big"]
+      refute Preload.over_budget?(preload)
+      assert preload.bytes == 0
+    end
+
+    test "a recommended name not installed is reported as missing", %{workspace: workspace} do
+      skill!(workspace, "pixel-art", "Draw sprites.", "PIXEL ART BODY")
+
+      {preload, _log} =
+        with_log(fn -> resolve(issue(["area:art"]), workspace, %{"recommended" => %{"by_lane" => %{"art" => ["ghost-skill"]}}}) end)
+
+      assert preload.recommended == []
+      assert [%{name: "ghost-skill", reason: "recommended, lane:art"}] = preload.missing
+      assert preload.configured?
+    end
+
+    test "validation names a bad recommended dimension or skill" do
+      assert SkillsMapping.validate(%{"recommended" => %{"by_lane" => %{"art" => ["ok-skill"]}}}) == :ok
+      assert {:error, "agent.skills.recommended has unknown keys by_mood" <> _} = SkillsMapping.validate(%{"recommended" => %{"by_mood" => %{}}})
+
+      assert {:error, "agent.skills.recommended.by_lane.art names invalid skills a/b" <> _} =
+               SkillsMapping.validate(%{"recommended" => %{"by_lane" => %{"art" => ["a/b"]}}})
+
+      assert SkillsMapping.validate(%{"recommended" => ["x"]}) == {:error, "agent.skills.recommended must be a map"}
     end
   end
 
@@ -367,41 +469,6 @@ defmodule Aiur.AgentSkills.PreloadTest do
       assert is_binary(record.last_message)
       assert record.last_message =~ "pixel-art (lane:art)"
       assert record.last_message =~ "missing: ghost-skill"
-    end
-  end
-
-  describe "installed skills" do
-    test "reads each skill once across every registered install path", %{workspace: workspace} do
-      skill!(workspace, "pixel-art", "Draw sprites.", "BODY")
-
-      installed = Preload.installed_skills(workspace)
-
-      assert Map.has_key?(installed, "pixel-art")
-      assert installed["pixel-art"].description == "Draw sprites."
-      assert installed["pixel-art"].bytes > 0
-    end
-
-    test "an absent workspace resolves to no installed skills", %{workspace: workspace} do
-      assert Preload.installed_skills(nil) == %{}
-      assert Preload.installed_skills(Path.join(workspace, "missing")) == %{}
-    end
-  end
-
-  describe "description parsing" do
-    test "reads a quoted single-line description" do
-      assert Preload.description("---\nname: x\ndescription: \"Quoted text.\"\n---\n\nbody") == "Quoted text."
-    end
-
-    test "reads an unquoted description" do
-      assert Preload.description("---\nname: x\ndescription: Plain text\n---\n\nbody") == "Plain text"
-    end
-
-    test "joins a folded multi-line description" do
-      assert Preload.description("---\nname: x\ndescription:\n  First part\n  second part\n---\n\nbody") == "First part second part"
-    end
-
-    test "returns nil without frontmatter" do
-      assert Preload.description("# Just a heading") == nil
     end
   end
 end

@@ -23,7 +23,7 @@ defmodule AiurWeb.Build.NowRows do
   Unknown model, state, effort, progress and session start remain nil.
   Source freshness comes from this same catalog, never a separate clock or probe.
   """
-  alias Aiur.BuildOrder.ProgressRenderer
+  alias Aiur.BuildOrder.{ProgressRenderer, SourceFreshness}
   alias Aiur.Orchestrator.State
   alias Aiur.Projections.UnitsPolicy
   alias Aiur.TrackerIdentity
@@ -64,7 +64,7 @@ defmodule AiurWeb.Build.NowRows do
        when status in [:ready, :empty, :stale] and is_list(rows) do
     source = %{
       state: if(status == :stale, do: "stale", else: "ok"),
-      observed_at: timestamp(get_in(snapshot, [:freshness, :status]) |> observed_at()),
+      observed_at: get_in(snapshot, [:freshness, :status]) |> observed_at() |> SourceFreshness.ms(),
       stale_after_ms: Freshness.snapshot_tolerance_ms(),
       reason:
         cond do
@@ -109,7 +109,7 @@ defmodule AiurWeb.Build.NowRows do
     num = String.to_integer(row.identity.identifier)
     family = UnitsPresentation.agent_family(row)
 
-    start = timestamp(get_in(row, [:timestamps, :started_at]))
+    start = SourceFreshness.ms(get_in(row, [:timestamps, :started_at]))
 
     %{
       id: row.identity.identifier,
@@ -122,6 +122,7 @@ defmodule AiurWeb.Build.NowRows do
       start_src: if(start, do: "dispatch", else: "unknown"),
       pct: pct(row),
       progress_freshness: progress_freshness(row),
+      progress_observed_at: progress_observed_at(row),
       pr: pr,
       priority: priority(row[:priority]),
       lane: lane(row[:build_lane]),
@@ -132,14 +133,16 @@ defmodule AiurWeb.Build.NowRows do
         native_hold: native_hold(row),
         pause: pause_state(row),
         resume_at: resume_at(row),
-        effort: effort(row[:effort])
+        effort: effort(row[:effort]),
+        # Why the capacity policy chose this source, or why none is authorized (#7892).
+        reason: if(is_binary(row[:capacity_reason]), do: String.slice(row[:capacity_reason], 0, 400))
       }
     }
   end
 
   defp native_hold(row) do
     case get_in(row, [:reasons, :native_hold]) do
-      %{decision_id: id} = hold when is_binary(id) and id != "" -> %{decision_id: id, since: timestamp(hold[:since])}
+      %{decision_id: id} = hold when is_binary(id) and id != "" -> %{decision_id: id, since: SourceFreshness.ms(hold[:since])}
       _ -> nil
     end
   end
@@ -200,7 +203,7 @@ defmodule AiurWeb.Build.NowRows do
 
   defp resume_at(row) do
     if get_in(row, [:reasons, :pause]) == :usage_limit_exhausted do
-      timestamp(get_in(row, [:runtime, :usage_limit_reset_at]))
+      SourceFreshness.ms(get_in(row, [:runtime, :usage_limit_reset_at]))
     end
   end
 
@@ -241,6 +244,11 @@ defmodule AiurWeb.Build.NowRows do
   # by ProgressRenderer; an unknown or out-of-range reading stays unknown (nil).
   defp pct(row), do: row |> progress_contract() |> ProgressRenderer.json() |> Map.fetch!("progress")
 
+  defp progress_observed_at(%{progress: progress}) when is_map(progress),
+    do: Map.get(progress, :observed_at) |> SourceFreshness.ms()
+
+  defp progress_observed_at(_row), do: nil
+
   defp progress_contract(%{progress: %{status: :known, percent: value}}) when is_number(value) and value >= 0 and value <= 100,
     do: %{progress: round(value), progress_resolution: :resolved}
 
@@ -260,14 +268,4 @@ defmodule AiurWeb.Build.NowRows do
   defp priority(_value), do: nil
   defp lane(value) when is_binary(value) and value != "", do: value
   defp lane(_value), do: nil
-  defp timestamp(%DateTime{} = time), do: DateTime.to_unix(time, :millisecond)
-
-  defp timestamp(time) when is_binary(time) do
-    case DateTime.from_iso8601(time) do
-      {:ok, time, _offset} -> timestamp(time)
-      _ -> nil
-    end
-  end
-
-  defp timestamp(_time), do: nil
 end

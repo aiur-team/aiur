@@ -161,6 +161,7 @@ defmodule Aiur.Orchestrator.Redispatch do
       started_at: Map.get(entry, :started_at) || DateTime.utc_now(),
       pid: nil,
       ref: nil,
+      staged_at: DateTime.utc_now(),
       control: %{status: :completed},
       redispatch_safety: safety,
       workspace_path: safety.workspace_path

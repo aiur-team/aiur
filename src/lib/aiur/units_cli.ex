@@ -50,28 +50,8 @@ defmodule Aiur.UnitsCLI do
   def build(_opts), do: {:error, "expects units options"}
 
   defp running_build(opts) do
-    path = Keyword.get(opts, :build_stamp_path, Path.join(to_string(:code.root_dir()), "AIUR_BUILD_STAMP"))
-
-    case File.read(path) do
-      {:ok, text} ->
-        fields =
-          text
-          |> String.split("\n")
-          |> Enum.flat_map(&build_stamp_entry/1)
-          |> Map.new()
-
-        %{sha: fields["source_sha"], built_at: fields["built_at"]}
-
-      {:error, _reason} ->
-        %{sha: nil, built_at: nil}
-    end
-  end
-
-  defp build_stamp_entry(line) do
-    case String.split(line, "=", parts: 2) do
-      [key, value] when key in ["source_sha", "built_at"] and value != "" -> [{key, value}]
-      _other -> []
-    end
+    stamp = if path = opts[:build_stamp_path], do: Aiur.BuildStamp.read(path), else: Aiur.BuildStamp.running()
+    %{sha: stamp["source_sha"], built_at: stamp["built_at"]}
   end
 
   defp selection(opts) do
@@ -334,7 +314,7 @@ defmodule Aiur.UnitsCLI do
   defp unit_label(row) do
     unit = row["presentation"]["unit"]
 
-    [unit["provider"], complexity_label(unit["complexity"]), unit["model"], unit["priority"]]
+    [unit["provider"], complexity_label(unit["complexity"]), unit["model"], unit["priority"], unit["capacity"]]
     |> Enum.reject(&(&1 in [nil, ""]))
     |> Enum.join(" · ")
   end

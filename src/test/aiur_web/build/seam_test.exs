@@ -8,7 +8,8 @@ defmodule AiurWeb.Build.SeamTest do
   # MP-E8-C8-T04 reads C8-T01 Units through the existing shared payload cache.
   # ponytail: unfiled rows also reuse PlanningSource.load_pack_results/0 until MP-R1 extracts it.
   # #5998 reads Build Order packs for feature progress through the existing pack loader.
-  @allowed ~w(AiurWeb.BuildOrder.PlanningSource AiurWeb.OperatorControlCenter.PayloadLoader AiurWeb.BuildOrder.PlanningSource.PackLoader AiurWeb.BuildLive AiurWeb.Endpoint AiurWeb.EndpointConfig Aiur.BuildQueue Aiur.AgentChat Aiur.AgentPubSub AiurWeb.Layouts AiurWeb.FinancialDataAccess AiurWeb.Presenter AiurWeb.BuildOrder.Runtime AiurWeb.OperatorControlCenter.UnitsURL Aiur.Projections.UnitsPolicy Aiur.TrackerIdentity Aiur.Orchestrator.State AiurWeb.RemainingMeter)
+  # #7865 names the per-project build index through the `Aiur.Project` name helpers.
+  @allowed ~w(AiurWeb.BuildOrder.PlanningSource AiurWeb.OperatorControlCenter.PayloadLoader AiurWeb.BuildOrder.PlanningSource.PackLoader AiurWeb.BuildLive AiurWeb.Endpoint AiurWeb.EndpointConfig Aiur.BuildQueue Aiur.AgentChat Aiur.AgentPubSub AiurWeb.Layouts AiurWeb.FinancialDataAccess AiurWeb.Presenter AiurWeb.BuildOrder.Runtime AiurWeb.OperatorControlCenter.UnitsURL Aiur.Projections.UnitsPolicy Aiur.TrackerIdentity Aiur.Orchestrator.State AiurWeb.RemainingMeter Aiur.Project)
   @usage_facades [
     # Authorized usage reads configured Claude account labels.
     "Aiur.Accounts",
@@ -20,6 +21,9 @@ defmodule AiurWeb.Build.SeamTest do
     "Aiur.ElevenLabs.Quota",
     # GitHub reads its supervised quota snapshot and existing resource holds.
     "Aiur.GitHub.Access",
+    # Provider credentials and account usage enter the dashboard through its API usage seam.
+    "Aiur.Accounts.EnvKey",
+    "Aiur.Usage",
     # Durable previous-boot readings come from the existing local ledger file.
     "Aiur.ModelAvailability",
     # Watch events register the socket pid with the existing focused polling service.
@@ -42,7 +46,8 @@ defmodule AiurWeb.Build.SeamTest do
   @shell ~w(AgentLogModal UnitControls UnitsRow UnitsControlPolicy UnitsPresentation DecisionCommands DashboardShell NavState AwaitingCommands RouteRegistry OperatorSend)
 
   test "web side references only the seam (future regression guard)" do
-    files = [Path.join(@root, "lib/aiur_web/live/build_live.ex")] ++ Path.wildcard(Path.join(@root, "lib/aiur_web/build/**/*.ex"))
+    build_live = Path.join(@root, "lib/aiur_web/live/build_live.ex")
+    files = Path.wildcard(Path.join(@root, "lib/aiur_web/build/**/*.ex"))
     assert [_ | _] = files
     assert Enum.all?(files, &File.regular?/1)
     # C8-T03 reads the existing nonblocking snapshot facade with cadence-aware tolerance.
@@ -66,6 +71,8 @@ defmodule AiurWeb.Build.SeamTest do
     identity = Path.join(@root, "lib/aiur_web/build/ticket_doc_identity.ex")
     # Running-row PR facts read the progress store only through this projection seam.
     progress_pr_facts = Path.join(@root, "lib/aiur_web/build/progress_pr_facts.ex")
+    # The landing page shares the dispatch ceiling presentation with the dashboard.
+    assert offenders([build_live], &(allowed?(&1) or &1 == "AiurWeb.OperatorControlCenter.Overview")) == []
     assert offenders(files -- [freshness, conversation, journal, events, document, identity, progress_pr_facts], &allowed?/1) == []
     assert offenders([progress_pr_facts], &(allowed?(&1) or &1 == "Aiur.StartTrigger.ProgressStore")) == []
     assert offenders([document], &(allowed?(&1) or &1 in ~w(Aiur.PubSub AiurWeb.Markdown))) == []

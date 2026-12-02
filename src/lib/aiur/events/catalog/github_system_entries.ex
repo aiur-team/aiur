@@ -8,12 +8,16 @@ defmodule Aiur.Events.Catalog.GithubSystemEntries do
   @alerts [
     # aiur/main_watch.ex
     {"system.*.ci.flake_rerun", "github-listeners"},
+    {"system.github.actions_write_unavailable", "github-listeners"},
+    {"system.github.actions_write_unavailable.resolved", "github-listeners"},
     # aiur/github/listeners/firehose/window.ex
     {"system.firehose.event_truncation", "github-listeners"},
     # aiur/github/listeners/firehose/window.ex
     {"system.firehose.event_truncation.resolved", "github-listeners"},
     # aiur/github/quota/shell_observations.ex
     {"system.github.budget.broker_reconcile_stale", "github-access"},
+    # aiur/github/budget_broker.ex
+    {"system.github.budget_ledger_recovery", "github-access"},
     # aiur/github/broker_timeout.ex
     {"system.github.budget_broker_degraded", "github-access"},
     # aiur/github/broker_timeout.ex
@@ -67,7 +71,9 @@ defmodule Aiur.Events.Catalog.GithubSystemEntries do
     # aiur/main_watch/fixer.ex
     {"system.main.fixer.no_pr", "github-listeners"},
     # aiur/main_watch/fixer_watchdog.ex
-    {"system.main.fixer.stalled", "github-listeners"}
+    {"system.main.fixer.stalled", "github-listeners"},
+    {"system.release.failed", "github-listeners"},
+    {"system.release.failed.resolved", "github-listeners"}
   ]
 
   @entries Enum.map(@alerts, fn {pattern, owner} -> Entry.alert(pattern, owner, export?: true) end)

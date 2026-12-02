@@ -11,6 +11,7 @@ defmodule Aiur.OpenAICompat.CodingAgent do
     Checkpoint,
     Config,
     Conversation,
+    ImageView,
     LiveTurn,
     MeterAdapter,
     OpenRouterTrace,
@@ -181,7 +182,7 @@ defmodule Aiur.OpenAICompat.CodingAgent do
 
     with :continue <- handoff_checkpoint(session, state),
          :continue <- pause_state(),
-         {:ok, completion} <- Transport.complete(state.config, state.messages, Tools.specs(state.config.transport)) do
+         {:ok, completion} <- provider_request(session, state) do
       completion = maybe_parse_text_tool_calls(completion, state.config)
       MeterAdapter.observe(completion, state, opts)
       emit_completion(completion, state, opts)
@@ -206,6 +207,51 @@ defmodule Aiur.OpenAICompat.CodingAgent do
   # the turn continues.
   defp handoff_checkpoint(session, state) do
     Aiur.AgentRunner.Handoff.mid_turn_checkpoint(session, state)
+  end
+
+  # An in-daemon provider request is a blocking HTTP call whose receive timeout is
+  # minutes long, so a run loop sitting inside one cannot reach the step boundary
+  # `handoff_checkpoint/2` honors: a keep-agents preflight would time out and
+  # record the busy agent as a `:snapshot_timeout` fallback. The request therefore
+  # runs in a child process and this loop keeps listening for the handoff barrier
+  # while it waits — a hold that lands mid-request captures the state of the last
+  # completed step (the conversation as it stood when this request was issued) and
+  # the successor replays the request from that boundary (#7564). An aborted
+  # preflight leaves the request ours to finish, so the turn continues with its
+  # real completion.
+  defp provider_request(session, state) do
+    request = Task.async(fn -> Transport.complete(state.config, state.messages, Tools.specs(state.config.transport, state.config)) end)
+    await_request(session, state, request)
+  end
+
+  defp await_request(session, state, %Task{ref: ref} = request) do
+    receive do
+      {^ref, result} ->
+        Process.demonitor(ref, [:flush])
+        result
+
+      {:DOWN, ^ref, :process, _pid, reason} ->
+        {:error, {:provider_request_exit, reason}}
+
+      :handoff_hold ->
+        Process.put(:handoff_hold, true)
+        await_request(session, state, request)
+
+      :handoff_abort ->
+        Process.delete(:handoff_hold)
+        await_request(session, state, request)
+
+      {:handoff_abort, from, abort_ref} ->
+        Process.delete(:handoff_hold)
+        send(from, {:handoff_aborted, abort_ref})
+        await_request(session, state, request)
+
+      {:handoff_snapshot, from, snapshot_ref} ->
+        # `capture/4` parks this process until the daemon stops or the preflight
+        # aborts; on abort the in-flight request is still ours to finish.
+        if Process.get(:handoff_hold), do: Aiur.AgentRunner.Handoff.capture(session, state, from, snapshot_ref)
+        await_request(session, state, request)
+    end
   end
 
   # A 429 is a quota event, and quota events have a home: the
@@ -266,6 +312,8 @@ defmodule Aiur.OpenAICompat.CodingAgent do
     end
   end
 
+  defp config_sandbox(state), do: Map.get(state.config, "command_sandbox", Map.get(state.config, :command_sandbox))
+
   defp execute_tools(state, calls, opts) do
     calls
     |> Enum.reduce({state, nil, []}, fn call, {current, pending_pause, deliveries} ->
@@ -280,8 +328,12 @@ defmodule Aiur.OpenAICompat.CodingAgent do
             Tools.execute(
               call.name,
               arguments,
-              %{workspace: current.workspace, tool_executor: Keyword.get(opts, :tool_executor)},
-              opts
+              %{
+                workspace: current.workspace,
+                tool_executor: Keyword.get(opts, :tool_executor),
+                image_input: get_in(current.config, [:quirks, :image_input]) == true
+              },
+              Keyword.put(opts, :command_sandbox, config_sandbox(current))
             )
 
           {:error, reason} ->
@@ -299,6 +351,7 @@ defmodule Aiur.OpenAICompat.CodingAgent do
       current =
         current
         |> Conversation.append_tool_result(call, output)
+        |> queue_image(call, arguments_path(call), result["image"])
 
       {current, deliveries} =
         Checkpoint.defer(
@@ -319,12 +372,29 @@ defmodule Aiur.OpenAICompat.CodingAgent do
     |> case do
       {current, pending_pause, deliveries} ->
         current = Checkpoint.flush(current, deliveries, opts)
+        current = flush_images(current)
 
         if is_nil(pending_pause),
           do: {:ok, current},
           else: {:paused, current, pending_pause}
     end
   end
+
+  # Images ride in a user message, which chat APIs only accept after every tool
+  # result of the round, so they queue on the state and flush at round end.
+  defp queue_image(state, _call, _path, nil), do: state
+
+  defp queue_image(state, _call, path, image),
+    do: Map.update(state, :pending_images, [{path, image}], &(&1 ++ [{path, image}]))
+
+  defp flush_images(%{pending_images: [_ | _] = images} = state) do
+    messages = Enum.map(images, fn {path, image} -> ImageView.message(state.config.transport, path, image) end)
+    %{state | messages: state.messages ++ messages} |> Map.delete(:pending_images)
+  end
+
+  defp flush_images(state), do: state
+
+  defp arguments_path(call), do: display_arguments(call.arguments)["path"]
 
   defp emit_completion(completion, state, opts) do
     if is_binary(completion.reasoning) and completion.reasoning != "" do
@@ -351,7 +421,9 @@ defmodule Aiur.OpenAICompat.CodingAgent do
           "request_id" => completion.id,
           "model" => completion.model,
           "provider" => completion.provider,
-          "upstream_provider" => Map.get(completion, :upstream_provider)
+          "upstream_provider" => Map.get(completion, :upstream_provider),
+          # The daemon made this request, so its completion time is a trusted occurrence time (#7958).
+          "completed_at" => DateTime.utc_now()
         }
       })
     end

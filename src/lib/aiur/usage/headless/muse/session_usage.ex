@@ -80,6 +80,7 @@ defmodule Aiur.Usage.Headless.Muse.SessionUsage do
     source_id = fingerprint([usage.session_id, stream.id, stream.last_id, stream.sequence])
 
     %{
+      project: context.project,
       idempotency_key: @source <> ":" <> fingerprint([@source_version, context.run_id, usage.session_id, source_id]),
       provider: :muse,
       source: @source,
@@ -117,6 +118,7 @@ defmodule Aiur.Usage.Headless.Muse.SessionUsage do
 
   defp attribution(context, usage) do
     %{
+      user_id: context.user_id,
       run_id: context.run_id,
       tracker_identity: context.tracker_identity,
       attempt_id: context.attempt_id,

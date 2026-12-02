@@ -33,6 +33,16 @@ dispatch labels. Aiur verifies the provenance of the `agent:todo` label
 independently of who opened the issue, and the issue's content is treated as
 untrusted input.
 
+## Language cutoff
+
+Since 2026-11-29, build new Aiur features in Rust for suitable backend modules
+or TypeScript for frontend and other suitable modules. Use Elixir for bug
+fixes, stability work, and the integration glue existing code needs to call
+new modules. Build the feature itself in Rust or TypeScript even when its
+entry point is Elixir. Ship new modules alongside the running system and
+switch callers one capability at a time. See the
+[module boundary audit](docs/research/2026-11-29-module-boundaries.md) for the proposed sequence.
+
 ## Code structure
 
 - **Functions ≤ 20 logic lines.** Blank lines, `@spec`, `@doc`, and pattern
@@ -91,6 +101,7 @@ Update the pinned listener contract with `scripts/vendor-listener-spec <khala-co
   cross-subsystem primitives (shell escaping, identifier/path sanitization,
   atomic writes) must have exactly one implementation; a second copy is a bug.
 - Prefer config access through `Aiur.Config` over ad-hoc environment reads.
+- UI work starts from an approved Claude Design export: see [docs/design](docs/design/README.md).
 
 ## Adding a harness adapter
 
@@ -321,10 +332,11 @@ gh workflow run release-npm.yml --ref main -f channel=stable
 gh workflow run release-npm.yml --ref main -f channel=dry-run
 ```
 
-Bumping the version means editing `src/mix.exs` and running
-`node packaging/scripts/stamp-versions.mjs <version>` so the checked-in
-`package.json` files agree. The workflow refuses to release on drift, and also
-refuses if `mix.exs` names a version already on the registry.
+Bump `src/mix.exs` and run `node packaging/scripts/stamp-versions.mjs <version>`
+to keep the npm manifests in sync. The workflow rejects drift and published versions.
+Follow the [release skill](.claude/skills/release/SKILL.md) to merge the next patch
+into `main` before pushing the stable tag. For a manual stable dispatch, confirm
+the run targets the intended commit before merging the same bump.
 
 Nightlies sort below the release they lead to, so `npm install aiur-cli` never
 picks one up. `nightly` is its own dist-tag: `next` already carries a different

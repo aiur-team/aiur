@@ -5,31 +5,43 @@ defmodule Aiur.AgentSkills.Preload do
   A worker's cold-start prompt used to carry no skill priority at all: every
   installed skill looked the same, so a pixel-art ticket started with the same
   context as a CI ticket. This module resolves which skills fit the ticket —
-  from its lanes, its owning feature, its labels and its complexity — and renders
-  a prompt block that inlines those skills' `SKILL.md` text while listing every
-  other installed skill as a one-line name and description to load on demand.
+  from its lanes, its owning feature, its epic, its labels and its complexity —
+  and renders a prompt block that inlines those skills' `SKILL.md` text while
+  listing every other installed skill as a one-line name and description to
+  load on demand.
 
   Merge order is the order the plan settled on: per-ticket override, label, lane,
-  feature, complexity. A set is combined rather than replaced, except for the
-  explicit `Skills only:` body line. Each resolved skill keeps the reason that
+  feature, epic, complexity. A set is combined rather than replaced, except for
+  the explicit `Skills only:` body line. Each resolved skill keeps the reason that
   selected it, so the dispatch record and `aiur agents` can answer "why did this
   worker get this skill".
+
+  The epic comes from the build-order registry: it is the epic record whose
+  ordered feature list holds the ticket's owning feature. A feature no epic holds
+  contributes no epic reason and no error.
 
   Skill text comes from the workspace after install, so the target repository's
   own skills and aiur's vendored ones both count. A name that resolves but is not
   installed is never dropped silently: it lands in `missing`, logs a warning and
   appears in the prompt block and the dispatch record.
+
+  Mapped skills are mandatory, so none is ever moved to "load on demand": a
+  mapped set past `agent.skills.preload_max_bytes` is inlined whole and recorded
+  as over budget. `Aiur.AgentRunner.SkillGate` decides whether a missing or
+  over-budget set warns or blocks the dispatch.
   """
 
   require Logger
 
+  alias Aiur.AgentSkills.Preload.Prompt
   alias Aiur.AgentSkills.Registry
   alias Aiur.BuildOrder.Features
   alias Aiur.Config.SkillsMapping
   alias Aiur.Lane
 
-  # The build-order registry read runs in the dispatch path; 100 ms is the same
-  # bound TelemetryCohort uses for the same owner lookup.
+  # The build-order registry reads (owning feature, then its epic) run in the
+  # dispatch path; 100 ms is the same bound TelemetryCohort uses for the owner
+  # lookup.
   @owner_timeout_ms 100
 
   defmodule Skill do
@@ -48,17 +60,18 @@ defmodule Aiur.AgentSkills.Preload do
           }
   end
 
-  defstruct mapped: [], truncated: [], missing: [], index: [], lanes: [], bytes: 0, max_bytes: nil, configured?: false
+  defstruct mapped: [], recommended: [], missing: [], index: [], lanes: [], bytes: 0, max_bytes: nil, configured?: false, strict?: false
 
   @type t :: %__MODULE__{
           mapped: [Skill.t()],
-          truncated: [Skill.t()],
+          recommended: [Skill.t()],
           missing: [Skill.t()],
           index: [%{name: String.t(), description: String.t() | nil}],
           lanes: [String.t()],
           bytes: non_neg_integer(),
           max_bytes: pos_integer() | nil,
-          configured?: boolean()
+          configured?: boolean(),
+          strict?: boolean()
         }
 
   @doc """
@@ -73,6 +86,7 @@ defmodule Aiur.AgentSkills.Preload do
     * `:installed` — an already-read installed-skill map.
     * `:lanes` — already-resolved lane slugs.
     * `:feature` — an already-resolved owning feature slug.
+    * `:epic` — an already-resolved epic slug for that feature.
 
   A missing or unreadable workspace resolves to "no installed skills" rather
   than raising: prompt building must never fail because a workspace is
@@ -85,41 +99,34 @@ defmodule Aiur.AgentSkills.Preload do
     installed = Keyword.get_lazy(opts, :installed, fn -> installed_skills(workspace) end)
     lanes = Keyword.get_lazy(opts, :lanes, fn -> Lane.resolve(issue, settings) end)
     feature = Keyword.get_lazy(opts, :feature, fn -> feature_slug(issue, opts) end)
-    requests = requests(mapping, issue, lanes, feature)
+    epic = Keyword.get_lazy(opts, :epic, fn -> epic_slug(feature, mapping, opts) end)
+    requests = requests(mapping, issue, lanes, feature, epic)
     max_bytes = SkillsMapping.max_bytes(mapping)
-    {mapped, truncated, bytes} = split_by_cap(requests, installed, max_bytes)
-    missing = missing(requests, installed)
+    mapped = installed_requests(requests, installed)
+    recommended_requests = recommended_requests(mapping, issue, lanes, feature, epic, requests)
+    missing = missing(requests, installed) ++ missing(recommended_requests, installed, "recommended, ")
     warn_missing(issue, missing)
 
     %__MODULE__{
       mapped: mapped,
-      truncated: truncated,
+      recommended: recommended(recommended_requests, installed, workspace),
       missing: missing,
-      index: index_entries(installed, requests),
+      index: index_entries(installed, requests ++ recommended_requests),
       lanes: lanes,
-      bytes: bytes,
+      bytes: Enum.sum_by(mapped, & &1.bytes),
       max_bytes: max_bytes,
-      configured?: SkillsMapping.configured?(mapping)
+      configured?: SkillsMapping.configured?(mapping),
+      strict?: SkillsMapping.strict?(mapping)
     }
   end
 
-  @doc """
-  The prompt block, or `""` when the workspace has no readable skills.
-
-  Mapped skills come first with their full `SKILL.md` text, then every other
-  installed skill as a one-line index, then anything mapped but not installed.
-  """
+  @doc "The prompt block, or `\"\"` when the workspace has no readable skills. See `Preload.Prompt`."
   @spec prompt_block(t()) :: String.t()
-  def prompt_block(%__MODULE__{} = preload) do
-    if preload.mapped == [] and preload.index == [] and preload.missing == [] do
-      ""
-    else
-      [heading(), mapped_section(preload), truncated_section(preload), index_section(preload), missing_section(preload)]
-      |> Enum.reject(&(&1 == ""))
-      |> Enum.join("\n\n")
-      |> Kernel.<>("\n")
-    end
-  end
+  defdelegate prompt_block(preload), to: Prompt
+
+  @doc "A short pointer to the mapped skills for a resumed session, or `\"\"` when none are mapped."
+  @spec pointer_block(t()) :: String.t()
+  defdelegate pointer_block(preload), to: Prompt
 
   @doc "One-line summary naming each mapped skill and its reason."
   @spec summary(t()) :: String.t()
@@ -131,8 +138,25 @@ defmodule Aiur.AgentSkills.Preload do
       end
 
     base
+    |> append_when(preload.recommended, "recommended: ")
     |> append_when(preload.missing, "missing: ")
-    |> append_when(preload.truncated, "truncated: ")
+    |> append_over_budget(preload)
+  end
+
+  @doc "Whether the inlined mapped skills exceed `agent.skills.preload_max_bytes`."
+  @spec over_budget?(t()) :: boolean()
+  def over_budget?(%__MODULE__{bytes: bytes, max_bytes: max_bytes}), do: is_integer(max_bytes) and bytes > max_bytes
+
+  @doc "The machine-readable preload facts `aiur agents --json` reports per running worker."
+  @spec report(t()) :: map()
+  def report(%__MODULE__{} = preload) do
+    %{
+      mapped: Enum.map(preload.mapped, &%{name: &1.name, reason: &1.reason}),
+      over_budget: over_budget?(preload),
+      missing: names(preload.missing),
+      bytes: preload.bytes,
+      max_bytes: preload.max_bytes
+    }
   end
 
   @doc "The dispatch-record event body for one preload resolution."
@@ -146,8 +170,10 @@ defmodule Aiur.AgentSkills.Preload do
       skill_reasons: Map.new(preload.mapped, &{&1.name, &1.reason}),
       skills_missing: names(preload.missing),
       skill_reasons_missing: Map.new(preload.missing, &{&1.name, &1.reason}),
-      skills_truncated: names(preload.truncated),
+      skills_recommended: names(preload.recommended),
       skills_bytes: preload.bytes,
+      skills_max_bytes: preload.max_bytes,
+      skills_over_budget: over_budget?(preload),
       skills_index_count: length(preload.index),
       skill_lanes: preload.lanes
     }
@@ -157,61 +183,10 @@ defmodule Aiur.AgentSkills.Preload do
   @spec mapped?(t()) :: boolean()
   def mapped?(%__MODULE__{mapped: mapped}), do: mapped != []
 
-  defp heading do
-    """
-    ## Skills for this ticket
-
-    Load the mapped skills first: they fit this ticket's work, and their instructions are
-    inlined below so you can start without opening a file. Every other installed skill is
-    listed after them as a name and description you can load on demand.\
-    """
-  end
-
-  defp mapped_section(%__MODULE__{mapped: []}), do: ""
-
-  defp mapped_section(%__MODULE__{mapped: mapped}) do
-    entries = Enum.map_join(mapped, "\n\n", &mapped_entry/1)
-    "### Mapped skills (load first)\n\n" <> entries
-  end
-
-  defp mapped_entry(%Skill{} = skill) do
-    ["#### `", skill.name, "` — mapped by ", skill.reason, "\n\n", String.trim(skill.text || "")]
-    |> IO.iodata_to_binary()
-  end
-
-  defp truncated_section(%__MODULE__{truncated: []}), do: ""
-
-  defp truncated_section(%__MODULE__{truncated: truncated}) do
-    entries = Enum.map_join(truncated, "\n", &"- `#{&1.name}` (#{&1.reason}) — #{index_description(&1.description)}")
-
-    "### Mapped skills over the inline budget (load on demand)\n\n" <>
-      "The `agent.skills.preload_max_bytes` budget is spent before these, so load them yourself when the work needs them.\n\n" <>
-      entries
-  end
-
-  defp index_section(%__MODULE__{index: []}), do: ""
-
-  defp index_section(%__MODULE__{index: index}) do
-    entries = Enum.map_join(index, "\n", &"- `#{&1.name}` — #{index_description(&1.description)}")
-
-    "### Other installed skills (load on demand)\n\n" <> entries
-  end
-
-  defp missing_section(%__MODULE__{missing: []}), do: ""
-
-  defp missing_section(%__MODULE__{missing: missing}) do
-    entries = Enum.map_join(missing, "\n", &"- `#{&1.name}` (#{&1.reason})")
-
-    "### Mapped skills not installed here\n\n" <>
-      "These names are mapped to this ticket but have no `SKILL.md` in this workspace, so they\n" <>
-      "are not inlined. Do not stall on them: record the gap in your workpad and carry on with\n" <>
-      "the skills above.\n\n" <> entries
-  end
-
   # --- resolution -----------------------------------------------------------
 
-  defp requests(mapping, issue, lanes, feature) do
-    dedupe(override_requests(mapping, issue) ++ base_requests(mapping, issue, lanes, feature))
+  defp requests(mapping, issue, lanes, feature, epic) do
+    dedupe(override_requests(mapping, issue) ++ base_requests(mapping, issue, lanes, feature, epic))
   end
 
   # Per-ticket additions outrank the configured mapping in the merge order.
@@ -253,39 +228,21 @@ defmodule Aiur.AgentSkills.Preload do
     end) || []
   end
 
-  defp body_lines(%{description: description}) when is_binary(description) do
-    description
-    |> String.split(~r/\r?\n/)
-    |> outside_code_fences()
-  end
-
+  defp body_lines(%{description: description}), do: Aiur.IssueBody.lines(description)
   defp body_lines(_issue), do: []
 
-  defp outside_code_fences(lines) do
-    lines
-    |> Enum.reduce({false, []}, fn line, {fenced?, kept} ->
-      trimmed = String.trim(line)
-
-      cond do
-        String.starts_with?(trimmed, "```") -> {not fenced?, kept}
-        fenced? -> {true, kept}
-        true -> {false, [line | kept]}
-      end
-    end)
-    |> elem(1)
-    |> Enum.reverse()
-  end
-
   # `Skills only:` replaces the configured set; per-ticket additions still apply.
-  defp base_requests(mapping, issue, lanes, feature) do
+  defp base_requests(mapping, issue, lanes, feature, epic) do
     case body_skills(issue, "Skills only:") do
-      [] -> configured_requests(mapping, issue, lanes, feature)
+      [] -> configured_requests(mapping, issue, lanes, feature, epic)
       only -> Enum.map(only, &{&1, "override:Skills only:"})
     end
   end
 
-  defp configured_requests(mapping, issue, lanes, feature) do
-    label_requests(mapping, issue) ++ lane_requests(mapping, lanes) ++ feature_requests(mapping, feature) ++ complexity_requests(mapping, issue)
+  defp configured_requests(mapping, issue, lanes, feature, epic) do
+    label_requests(mapping, issue) ++
+      lane_requests(mapping, lanes) ++
+      feature_requests(mapping, feature) ++ epic_requests(mapping, epic) ++ complexity_requests(mapping, issue)
   end
 
   defp label_requests(mapping, issue) do
@@ -304,6 +261,12 @@ defmodule Aiur.AgentSkills.Preload do
   end
 
   defp feature_requests(_mapping, _feature), do: []
+
+  defp epic_requests(mapping, epic) when is_binary(epic) and epic != "" do
+    for skill <- SkillsMapping.skills_for(mapping, "by_epic", epic), do: {skill, "epic:#{epic}"}
+  end
+
+  defp epic_requests(_mapping, _epic), do: []
 
   defp complexity_requests(mapping, issue) do
     case Aiur.CodingAgent.complexity_level(issue) do
@@ -326,28 +289,45 @@ defmodule Aiur.AgentSkills.Preload do
     |> Enum.reverse()
   end
 
-  defp split_by_cap(requests, installed, max_bytes) do
-    requests
-    |> Enum.reduce({[], [], 0}, fn {name, reason}, acc ->
-      case Map.get(installed, name) do
-        nil -> acc
-        skill -> place_skill(acc, %Skill{name: name, reason: reason, description: skill.description, text: skill.text, path: skill.path, bytes: skill.bytes}, max_bytes)
-      end
-    end)
-    |> then(fn {mapped, truncated, bytes} -> {Enum.reverse(mapped), Enum.reverse(truncated), bytes} end)
-  end
-
-  defp place_skill({mapped, truncated, bytes}, entry, max_bytes) do
-    if bytes + entry.bytes <= max_bytes do
-      {[entry | mapped], truncated, bytes + entry.bytes}
-    else
-      {mapped, [entry | truncated], bytes}
+  defp installed_requests(requests, installed) do
+    for {name, reason} <- requests, skill = Map.get(installed, name), skill != nil do
+      %Skill{name: name, reason: reason, description: skill.description, text: skill.text, path: skill.path, bytes: skill.bytes}
     end
   end
 
-  defp missing(requests, installed) do
-    for {name, reason} <- requests, not Map.has_key?(installed, name), do: %Skill{name: name, reason: reason}
+  defp missing(requests, installed, reason_prefix \\ "") do
+    for {name, reason} <- requests, not Map.has_key?(installed, name), do: %Skill{name: name, reason: reason_prefix <> reason}
   end
+
+  # The recommended tier resolves through the same configured dimensions, minus
+  # any skill already mapped (mandatory wins). `Skills only:` replaces it too.
+  defp recommended_requests(mapping, issue, lanes, feature, epic, requests) do
+    mapped = MapSet.new(requests, &elem(&1, 0))
+
+    case body_skills(issue, "Skills only:") do
+      [] ->
+        mapping
+        |> SkillsMapping.recommended()
+        |> configured_requests(issue, lanes, feature, epic)
+        |> dedupe()
+        |> Enum.reject(fn {name, _reason} -> MapSet.member?(mapped, name) end)
+
+      _only ->
+        []
+    end
+  end
+
+  # Never inlined, so no text and no bytes: a recommended skill cannot spend
+  # the `preload_max_bytes` budget.
+  defp recommended(requests, installed, workspace) do
+    for {name, reason} <- requests, Map.has_key?(installed, name) do
+      skill = Map.fetch!(installed, name)
+      %Skill{name: name, reason: reason, description: skill.description, path: relative_path(skill.path, workspace)}
+    end
+  end
+
+  defp relative_path(path, workspace) when is_binary(path) and is_binary(workspace), do: Path.relative_to(path, workspace)
+  defp relative_path(path, _workspace), do: path
 
   defp index_entries(installed, requests) do
     requested = MapSet.new(requests, &elem(&1, 0))
@@ -383,9 +363,11 @@ defmodule Aiur.AgentSkills.Preload do
   @spec description(String.t()) :: String.t() | nil
   defdelegate description(text), to: Registry
 
-  defp index_description(description), do: Registry.index_description(description)
-
   defp names(skills), do: Enum.map(skills, & &1.name)
+
+  defp append_over_budget(text, preload) do
+    if over_budget?(preload), do: text <> "; over budget: #{preload.bytes}/#{preload.max_bytes} bytes", else: text
+  end
 
   defp append_when(text, [] = _entries, _label), do: text
 
@@ -416,6 +398,32 @@ defmodule Aiur.AgentSkills.Preload do
          {number, ""} <- Integer.parse(identifier),
          {:ok, owner} <- Features.owner(number, timeout: @owner_timeout_ms, server: server) do
       Map.get(owner, :feature)
+    else
+      _none -> nil
+    end
+  catch
+    _kind, _reason -> nil
+  end
+
+  # The epic above the owning feature comes from the same registry: it is the
+  # epic record whose ordered feature list holds that feature. The read runs only
+  # when `by_epic` maps a skill, so an unmapped config pays nothing for it. A
+  # registry timeout or an unreadable epic file means "no epic reason", never a
+  # failed dispatch.
+  defp epic_slug(feature, mapping, opts) when is_binary(feature) and feature != "" do
+    if SkillsMapping.dimension_configured?(mapping, "by_epic") or
+         SkillsMapping.dimension_configured?(SkillsMapping.recommended(mapping), "by_epic"),
+       do: epic_from_registry(feature, opts)
+  end
+
+  defp epic_slug(_feature, _mapping, _opts), do: nil
+
+  defp epic_from_registry(feature, opts) do
+    server = Keyword.get(opts, :feature_server, Features)
+
+    with {:ok, %{epics: epics}} <- Features.epics(timeout: @owner_timeout_ms, server: server),
+         %{slug: slug} <- Enum.find(epics, &(feature in Map.get(&1, :features, []))) do
+      slug
     else
       _none -> nil
     end

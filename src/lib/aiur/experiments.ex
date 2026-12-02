@@ -66,6 +66,10 @@ defmodule Aiur.Experiments do
   @spec fetch(String.t()) :: {:ok, map()} | {:error, term()}
   def fetch(id), do: ReportReads.detail(id, Reader.fetch(id))
 
+  @doc "Reads a stored statistical result without recording an analysis access."
+  @spec read_result(String.t()) :: {:ok, map() | nil} | {:error, term()}
+  defdelegate read_result(id), to: Reader
+
   @spec chart_detail(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
   def chart_detail(id, opts \\ []) do
     with {:ok, detail} <- fetch(id) do
@@ -142,6 +146,10 @@ defmodule Aiur.Experiments do
   def freeze(id, window \\ nil, opts \\ []) do
     if Paths.valid_id?(id), do: ReportReads.snapshot(id, mutate({:freeze, id, window, opts})), else: {:error, :not_found}
   end
+
+  @doc "Imports a validated summary-only external baseline while preserving and pinning its source bytes."
+  @spec import_baseline(String.t(), binary(), String.t(), keyword()) :: {:ok, map()} | {:error, term()}
+  def import_baseline(id, bytes, sha256, opts \\ []), do: mutate({:import_baseline, id, bytes, sha256, opts})
 
   @spec arms(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
   def arms(id, opts \\ []), do: ReportReads.arms(id, Arms.read(id, opts))

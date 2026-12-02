@@ -45,6 +45,9 @@ defmodule AiurWeb.Layouts do
         <script defer src="/streamdeck-emulator-knob.js"></script>
         <script defer src="/streamdeck-emulator-hook.js"></script>
         <script defer src="/sortable-table-hook.js"></script>
+        <script defer src="/projects-home-hook.js"></script>
+        <script defer src="/gateway-state.js"></script>
+        <script defer src="/gateway-view-hook.js"></script>
         <script defer src="/decision-questions-validation.js"></script>
         <script defer src="/build-home/loader.js"></script>
         <script>
@@ -99,6 +102,8 @@ defmodule AiurWeb.Layouts do
             var Hooks = {ConversationScroll: window.AiurConversationScrollHook};
 
             Hooks.NavToggle = window.AiurNavToggleHook;
+            Hooks.ProjectsHome = window.AiurProjectsHomeHook;
+            Hooks.GatewayView = window.AiurGatewayViewHook;
             Hooks.AxMenu = {
               mounted: function () {
                 this.cog = this.el.querySelector("#ax-cog");
@@ -194,6 +199,32 @@ defmodule AiurWeb.Layouts do
                 var state = this.el.getAttribute("role") === "menuitemcheckbox" ? "aria-checked" : "aria-pressed";
                 this.el.setAttribute(state, String(document.documentElement.dataset.palette === "gruvbox"));
               }
+            };
+
+            // Open/closed is per viewer: localStorage, or #executor from the retired /executor page (a fragment survives Build's query canonicalization).
+            Hooks.ExecutorFooter = {
+              mounted: function () {
+                this.toggle = this.el.querySelector("[data-executor-footer-toggle]");
+                this.panel = this.el.querySelector("#executor-footer-panel");
+                var stored = null;
+                try { stored = window.localStorage.getItem("aiur-executor-footer"); } catch (_error) {}
+                var linked = window.location.hash === "#executor";
+                if (linked) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+                this.setOpen(linked || stored === "open", false);
+                this.onClick = () => this.setOpen(!this.open, true);
+                this.onKey = (e) => { if (e.key === "Escape" && this.open) { this.setOpen(false, true); this.toggle.focus(); } };
+                this.toggle.addEventListener("click", this.onClick);
+                document.addEventListener("keydown", this.onKey);
+              },
+              setOpen: function (open, remember) {
+                this.open = open;
+                this.el.dataset.open = String(open);
+                this.toggle.setAttribute("aria-expanded", String(open));
+                this.toggle.setAttribute("aria-label", open ? "Collapse Executor panel" : "Expand Executor panel");
+                this.panel.hidden = !open;
+                if (remember) { try { window.localStorage.setItem("aiur-executor-footer", open ? "open" : "closed"); } catch (_error) {} }
+              },
+              destroyed: function () { document.removeEventListener("keydown", this.onKey); }
             };
 
             Hooks.CopyToClipboard = {
@@ -364,6 +395,7 @@ defmodule AiurWeb.Layouts do
     <main class="app-shell">
       {@inner_content}
     </main>
+    {if @socket.view != AiurWeb.ConversationLive, do: live_render(@socket, AiurWeb.ExecutorLive, id: "executor-footer-live", sticky: true)}
     """
   end
 

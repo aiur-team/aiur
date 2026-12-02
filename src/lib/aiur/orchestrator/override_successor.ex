@@ -3,7 +3,7 @@ defmodule Aiur.Orchestrator.OverrideSuccessor do
 
   require Logger
   alias Aiur.{CodeHost, Commands, Config, Issue, Tracker}
-  alias Aiur.Orchestrator.{AgentTeardown, IssueSync, State, TicketTransition, TrackerTasks}
+  alias Aiur.Orchestrator.{AgentTeardown, IssueSync, OverrideStore, State, TicketTransition, TrackerTasks}
   alias Aiur.Orchestrator.PauseResume.Resume
 
   @spec schedule(State.t(), map(), Aiur.Issue.t(), map() | nil, map(), keyword()) :: State.t()
@@ -86,7 +86,7 @@ defmodule Aiur.Orchestrator.OverrideSuccessor do
   defp settle(state, decision, {:error, reason}, opts) do
     Logger.warning("Override successor failed: command=#{decision.decision_id} reason=#{inspect(reason)}")
 
-    Commands.request(
+    OverrideStore.request(
       %{
         question: "Recover override for ##{decision.ticket.identifier}?",
         blocking: false,
@@ -112,7 +112,7 @@ defmodule Aiur.Orchestrator.OverrideSuccessor do
   defp link_current(decision, ticket, opts) do
     store = Keyword.get(opts, :decision_store, Commands.default_store())
 
-    with {:ok, %{decision: current}} <- Commands.get(decision.decision_id, store: store) do
+    with {:ok, current} <- OverrideStore.lookup(decision.decision_id, store) do
       same_target? = Commands.override_target_ticket(current).identifier == Commands.override_target_ticket(decision).identifier
       actions = if same_target?, do: Enum.uniq([decision.active_action_id, current.active_action_id]), else: [decision.active_action_id]
       link_actions(decision.decision_id, actions, ticket, store)
@@ -121,8 +121,8 @@ defmodule Aiur.Orchestrator.OverrideSuccessor do
 
   defp link_actions(id, actions, ticket, store) do
     Enum.reduce_while(actions, :ok, fn action_id, :ok ->
-      case Commands.record_command_fact(id, :override_successor_ticket, %{action_id: action_id, ticket: ticket}, server: store) do
-        {:ok, _} -> {:cont, :ok}
+      case OverrideStore.record_fact(id, :override_successor_ticket, %{action_id: action_id, ticket: ticket}, store) do
+        :ok -> {:cont, :ok}
         {:error, reason} -> {:halt, {:error, reason}}
       end
     end)

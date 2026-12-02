@@ -76,6 +76,7 @@ defmodule Aiur.Orchestrator.Status.StartupCleanupTest do
     end
 
     def fetch_issue_states_by_ids(_issue_ids), do: {:ok, []}
+    def fetch_open_pull_requests_for_branch(_issue_id), do: {:ok, []}
     def hydrate_blocked_by(issue), do: {:ok, issue}
 
     defp notify(message) do
@@ -84,6 +85,43 @@ defmodule Aiur.Orchestrator.Status.StartupCleanupTest do
         _ -> :ok
       end
     end
+  end
+
+  test "terminal cleanup guard refuses a ticket with an open pull request" do
+    assert {:skipped, :open_pull_request} =
+             WorkspaceCleanup.new_run_lease_guard("open-pr-42", nil,
+               tracker_kind: "github",
+               code_host_available?: true,
+               open_pr_fetcher: fn "open-pr-42" -> {:ok, [%{number: 17, state: :open}]} end
+             )
+  end
+
+  test "terminal cleanup guard fails closed when pull-request state is unavailable" do
+    assert {:skipped, :pull_request_state_unavailable} =
+             WorkspaceCleanup.new_run_lease_guard("unknown-pr-42", nil,
+               tracker_kind: "github",
+               code_host_available?: true,
+               open_pr_fetcher: fn _ticket -> {:error, :offline} end
+             )
+  end
+
+  test "terminal cleanup guard fails closed for Linear tickets without pull-request visibility" do
+    assert {:skipped, :pull_request_state_unavailable} =
+             WorkspaceCleanup.new_run_lease_guard("linear-42", nil,
+               tracker_kind: "linear",
+               code_host_available?: true,
+               open_pr_fetcher: fn _ticket -> raise "Linear cleanup must not assume there is no open PR" end
+             )
+  end
+
+  # Existing lease safety is a regression guard alongside the new PR checks.
+  test "regression guard: terminal cleanup retains live workspace leases" do
+    assert {:skipped, :live_lease} =
+             WorkspaceCleanup.new_run_lease_guard("live-lease-42", "closing-run",
+               ownership_result: {:ok, %{generation: "new-run"}},
+               code_host_available?: true,
+               open_pr_fetcher: fn _ticket -> raise "must not query PRs when a live lease exists" end
+             )
   end
 
   test "startup terminal cleanup skips Linear fetch when Linear token is missing" do
@@ -236,15 +274,18 @@ defmodule Aiur.Orchestrator.Status.StartupCleanupTest do
       Application.put_env(:aiur, :log_file, Path.join([workspace_root, "log", "agent.md"]))
 
       terminal_workspace = Path.join([workspace_root, "owner", "repo", "610"])
+      active_workspace = Path.join([workspace_root, "owner", "repo", "611"])
       File.mkdir_p!(terminal_workspace)
+      File.mkdir_p!(active_workspace)
       File.write!(Path.join(terminal_workspace, "dirty.txt"), "leftover")
+      File.write!(Path.join(active_workspace, "dirty.txt"), "keep")
       File.mkdir_p!(Path.join(terminal_workspace, "logs"))
       File.write!(Path.join([terminal_workspace, "logs", "agent.ndjson"]), "diagnostic transcript")
 
       write_workflow_file!(Workflow.workflow_file_path(),
         tracker_kind: "github",
         tracker_repo: "owner/repo",
-        tracker_label_prefix: "agent",
+        tracker_label_prefix: "pc",
         tracker_active_states: ["todo", "in-progress"],
         tracker_terminal_states: ["done"],
         workspace_root: workspace_root,
@@ -255,7 +296,8 @@ defmodule Aiur.Orchestrator.Status.StartupCleanupTest do
       Application.put_env(:aiur, :startup_cleanup_test_pid, self())
 
       Application.put_env(:aiur, :startup_cleanup_issues, [
-        %Issue{id: "issue-610", identifier: "610", title: "Done", state: "done"}
+        %Issue{id: "issue-610", identifier: "610", title: "Done", state: "done"},
+        %Issue{id: "issue-611", identifier: "611", title: "Open", state: "todo", labels: ["pc:todo", "agent:done"]}
       ])
 
       :ok = SessionHandle.save("610", %{backend: "codex", thread_id: "thread-clear"})
@@ -268,6 +310,8 @@ defmodule Aiur.Orchestrator.Status.StartupCleanupTest do
       # The sweep saves and deletes in one task, off the Orchestrator (#2743).
       assert_receive {:workspace_cleanup_finished, "610", :ok}, 10_000
       refute File.exists?(terminal_workspace)
+      refute_receive {:workspace_cleanup_finished, "611", _result}, 500
+      assert File.read!(Path.join(active_workspace, "dirty.txt")) == "keep"
       archived_transcript = Path.wildcard(Path.join([workspace_root, "log", "closed-ticket-transcripts", "610", "*", "agent.ndjson"]))
       assert [_] = archived_transcript
       assert File.read!(hd(archived_transcript)) == "diagnostic transcript"
@@ -361,7 +405,7 @@ defmodule Aiur.Orchestrator.Status.StartupCleanupTest do
       restore_application_env(:startup_cleanup_issues, previous_issues)
       restore_application_env(:log_file, previous_log_file)
       restore_env("GITHUB_TOKEN", previous_github_token)
-      File.rm_rf(workspace_root)
+      Aiur.TestCleanup.rm_rf!(workspace_root)
     end
   end
 

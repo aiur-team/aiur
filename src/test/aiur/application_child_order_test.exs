@@ -60,6 +60,7 @@ defmodule Aiur.ApplicationChildOrderTest do
     Aiur.RecentMergeStore,
     Aiur.Webhooks.DeliveryLog,
     Aiur.GitHub.CodeOwners,
+    Aiur.GitHub.LabelCatalogue,
     Aiur.Events.SubscriptionStoreRegistry,
     Aiur.Events.SubscriptionStoreSupervisor,
     Aiur.DecisionAttention,
@@ -80,6 +81,8 @@ defmodule Aiur.ApplicationChildOrderTest do
     Aiur.BuildOrder.PackStatus,
     Aiur.OpenTicketSource,
     Aiur.GitHub.ViewStateSweep,
+    Aiur.Intent.Hlc,
+    Aiur.Intent.Store,
     Aiur.Orchestrator,
     Aiur.BuildQueue.Server,
     Aiur.DecisionExpiry,
@@ -137,15 +140,22 @@ defmodule Aiur.ApplicationChildOrderTest do
     Aiur.Opencode.ActiveTurns => "Create the turn table before agent tasks can start or be adopted",
     # Initial orchestrator dispatch must persist attempts before starting runners.
     Aiur.Orchestrator.OptimisticLedger => "Load durable attempts before Orchestrator starts its first dispatch",
+    # Handoff adoption rebuilds capacity holds during Orchestrator init.
+    Aiur.Capacity.LedgerStore => "Hold capacity reservations before Orchestrator adopts agents or dispatches",
     Aiur.BuildOrder.History.Feeder => "Subscribe to History before Backfill starts so completion triggers catch-up",
     Aiur.AgentPubSub.FleetRefresh => "Create the subscriber table after PubSub and before channels can register",
+    Aiur.DecisionStore.ReadModel => "Retain readable Command data before DecisionStore boots and across its restarts",
     Aiur.Orchestrator.SnapshotCache => "Create the snapshot table before SnapshotStore or SnapshotPublisher can write",
     Aiur.GitHub.HoldPressure => "Record local holds before any GitHub request can arrive",
     Aiur.Usage.Alerts => "Subscribe before ProviderMeterRefresh emits baseline observations",
     # The first CI poll and queue reconcile need the seeded progress table before they run.
     Aiur.StartTrigger.ProgressStore => "Seed the ETS table before Orchestrator and BuildQueue start observing PR progress",
+    Aiur.ControlCall.ReplayStore => "Open the replay ledger before HttpServer accepts remote control calls",
     Aiur.Orchestrator.SpendCap.Store => "Seed fail-closed admission before Orchestrator starts its initial dispatch",
-    Aiur.PostDeployChecklist => "Subscribe before Orchestrator's initial poll so merged PR checklist events are not missed"
+    Aiur.PostDeployChecklist => "Subscribe before Orchestrator's initial poll so merged PR checklist events are not missed",
+    Aiur.ProjectRegistry => "Resolve project-scoped names before Orchestrator registers under one",
+    # The index, exporter, optional backfill and Executor children reserve the trailing slots.
+    Aiur.Workspace.Trash.Sweeper => "Start the sweeper before the dashboard and preserve the existing supervision tail"
   }
   @flags [
     :interactive_cli?,

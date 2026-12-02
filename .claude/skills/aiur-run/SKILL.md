@@ -5,14 +5,23 @@ description: "Launch and operate an Aiur run end to end as its Executor: establi
 
 # Run Aiur as the Executor
 
-When publishing an `aiur-build` build order, register one feature per product
-feature group and its lane epics as part of publication. Assign every member
-to its product feature and planned lane epic. Use plain GitHub issue titles;
-keep logical IDs in ticket bodies and publication receipts.
+Never build or run a release whose stamped commit is not an ancestor of the
+tracked `origin/main` in the stamped repository. Every fix reaches the daemon
+through ticket → branch → PR → merge → rebuild. Do not pin local branches,
+cherry-pick unmerged work, or merge open PR heads into the running checkout.
+The November 2026 NUC incident ran 78 commits outside main for 17 days because
+local pin branches bypassed review and keep-current stopped detecting drift.
+
+When publishing an `aiur-build` build order, publication registers one epic for
+the pack, one feature per product feature group inside that epic, and each
+feature's lanes. An epic holds features, a feature holds tickets, and a lane is
+the technical column a ticket belongs to. Assign every member to its product
+feature and planned lane. Use plain GitHub issue titles; keep logical IDs in
+ticket bodies and publication receipts.
 
 Before launch, resolve repository-local `.aiur/config`, then `~/.aiur/config`. If only global defaults exist, tell the user that Aiur will fall back to them; do not require `aiur init` or copy config into every repository. Global GitHub startup targets the current `origin` and ensures required workflow/marker and complexity labels before dispatch, without seeding model/effort/alias labels. Prefer config (`agent.priority`, backend settings, `agent.routing`) for model selection. Shared credentials belong in `~/.aiur/.env` outside Git, or configured App/keyring auth. Missing-label permission failures must be resolved before launch; existing pauses and human decisions remain binding. Omit `tracker.github.repo` in portable global defaults; a conflicting explicit repo fails safely. Use local `init` when repository-specific settings are needed.
 
-Home setup is performed once; each repository still needs readiness checks. Follow [per-repository setup](../aiur-intro/SKILL.md#prepare-each-repository-without-repeating-init): verify effective credential Write access, base-branch inputs, CODEOWNERS or
+Home setup is performed once; each repository still needs readiness checks. Follow [per-repository setup](../aiur-init/SKILL.md#prepare-each-repository-without-repeating-init): verify effective credential Write access, base-branch inputs, CODEOWNERS or
 explicit dispatch allowlist, and worker validation. Create missing CODEOWNERS with the approved human owner under the user's authority. Tell the user what was created and what remains blocked; distinguish startup from observed worker push/PR publication.
 
 Use this skill when the agent owns the whole Aiur run, not merely its launch. It replaces the former `aiur-loop` workflow. Read the canonical
@@ -57,13 +66,16 @@ only a token argument, terse lines are genuinely better for the person coming
 back.
 
 ```
-- merged #2637 init repo-local config — unblocks #2639 label creation
-- #2638 .env credential shadow — codex terra picked up, low effort
+- root cause #2640 executor requeue loop — requeued #2638 after owner issue filed
+- root cause #2642 stranded PR state — relabelled #2637 after repair
 - #2641 usage-probe — agent blocked, needs a decision: <url>
 - 90% — 10 agents on phase 3 tickets, 2 in review
 ```
 
 - One line. No preamble, no recap, no closing.
+- For each recovery, lead with the named root cause and its owner issue number,
+  then name the recovery. Pair it in the same turn with a fix or owning issue;
+  if unknown, say symptom-only and why.
 - Lead with the identifier — `#2637`, `merged`, `90%`. The first token is what
   the eye scans for.
 - **Carry enough context to be understood cold.** The reader has been away for
@@ -136,6 +148,9 @@ not make them reconstruct it by scrolling.
 
 Read now: [Establish the run contract](references/run-contract.md) before preflight.
 
+The repository's Claude `SessionStart` hook and `AGENTS.md` remind Executors to
+load this skill. Consumer setup adds the same reminder.
+
 ## 2. Preflight
 
 Set `AIUR_CMD=scripts/aiurdev` in an Aiur development checkout and
@@ -195,7 +210,7 @@ agent:
 ```
 
 A lane is the technical column the work belongs to: a `lane:`, `area:` or
-`build-lane:` label suffix, or a configured general epic's label matchers. Labels
+`build-lane:` label suffix, or a configured lane's label matchers. Labels
 outrank lanes, lanes outrank the owning feature, and the feature outranks
 complexity; matching sets combine.
 
@@ -238,8 +253,9 @@ arms the listener; `--executor` is what raises created and deferred Commands as
 needs-attention alerts, and it registers a renewing principal in
 `executor-roster`. A live peer with a different identity is recorded as an
 observer. Registration never acknowledges wakes or advances the shared cursor;
-only `executor-wait` does that. If you are acting as the Executor, launch with
-`--executor`; there is no valid Executor launch without it.
+only `executor-wait` does that. Launch with `--executor` and start the
+`executor-wait` drain immediately. Treat a wake-file tail as notification only.
+If the fleet is quiet, [check for unlabelled open tickets first](references/driving.md#a-quiet-fleet-is-usually-blocked-not-idle).
 
 Offer Executor conversation attachment as a separate opt-in; never attach the
 user's session merely because you operate the run. Before using
@@ -371,7 +387,18 @@ artifacts the spike names, linked from the Executor handoff. An investigation
 that lives only inside an Executor turn is invisible to the workers who must act
 on it.
 
+UI tickets (`area:ui`, `role:ui`, a new user-facing surface) start with a Claude
+Design stage you or a Claude agent you start own; dispatch holds them until
+`design:approved` and a `Design:` link exist. See
+[docs/design](../../../docs/design/README.md).
+
 ## 6. Backstop and defects
+
+Every relabel, requeue, budget reset, park, restart, or fresh thread is a
+recovery: name its root cause in the same turn and either fix it or file/link
+the owning issue. If unknown, say symptom-only and why. On the second occurrence
+of the same symptom, file the issue or add evidence to its existing owner before
+recovering again.
 
 Prioritize restoring productive Aiur workers, but do not preserve nominal
 worker ownership while delivery is demonstrably failing to converge. A single
@@ -423,8 +450,9 @@ Noticing a problem is the start of the work, not the report. In the same turn:
 3. **File and dispatch.** File the root cause with `agent:todo` and the
    evidence, so it joins the continuous build now. Do not keep it in a deferred
    ledger because it is "incidental": the queue orders it against other work.
-4. **Do it by hand once.** The second manual repeat of the same fix is an
-   automation ticket, with the counts as evidence (see `aiur-meta` 3b).
+4. **Do it by hand once.** On the second occurrence, file an owner issue or add
+   evidence to its existing owner before another recovery. If the repeated fix
+   should be automated, capture counts (see `aiur-meta` 3b).
 5. **Disarm before you review.** If a PR with auto-merge on gets a push after
    your approval, disable auto-merge first, then review the new commits; `main`
    has no review rule, so an unreviewed commit merges on green CI.
@@ -459,7 +487,9 @@ branch policy, rebuild, and resume only the remaining live GitHub scope.
 Before context exhaustion, update the durable handoff and create a three-to-five
 sentence goal describing the Executor role, authority, Build Order selector,
 terminal condition, and immediate next actions. A replacement Executor starts
-by querying live GitHub/Aiur state.
+by querying live GitHub/Aiur state. On resume, restart `executor-wait` using the
+owning identity and check the cursor and pending count. A tail is notification
+only. On a quiet fleet, start with the unlabelled-ticket supply check.
 
 The true terminal condition requires the bounded feature to be implemented and
 reviewed, integrated with green evidence on the current base, merged under the

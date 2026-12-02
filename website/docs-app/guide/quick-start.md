@@ -1,5 +1,7 @@
 # Quick start
 
+The [Aiur agent guide](https://aiur.team/llms.txt) points coding agents to `aiur-about` for product questions, `aiur-init` for first-time setup, and `aiur-run` for operating each session.
+
 ## Install
 
 Install the npm package with Node.js (the hosted quick-start uses Node 20):
@@ -7,6 +9,11 @@ Install the npm package with Node.js (the hosted quick-start uses Node 20):
 ```bash
 npm install -g aiur-cli
 ```
+
+Run `aiur skills install` to link the bundled skills into `~/.claude/skills`,
+`~/.codex/skills`, and `~/.agents/skills`. The command preserves existing
+entries and reports any name collisions. Start a new agent session if the
+skills are missing from the current session's skill list.
 
 ## Prerequisites
 
@@ -102,6 +109,16 @@ Continue with the [GUI](/guide/gui) guide.
 | `aiur --todo <ids…> [--only]` | Queue selected tickets; `--only` dequeues other pending tickets. |
 
 See [CLI and control commands](/reference/cli) for the complete operational surface.
+
+After any pull request review, send its findings to the ticket's worker with
+`aiur message <ticket> "<findings>"`, including when the worker is still
+`agent:in-progress`. For a comment-only review to trigger rework, begin the
+request with an explicit `Blocking:` line.
+
+Trusted review submissions, including `COMMENTED` reviews, are relayed to a
+running in-progress worker unless they are benign approval or “looks good”
+passes. Plain PR conversation comments are relayed only when their body has an
+explicit blocking line.
 
 ## Running two daemons against one repository
 

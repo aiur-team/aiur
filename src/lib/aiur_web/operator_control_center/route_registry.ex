@@ -14,18 +14,6 @@ defmodule AiurWeb.OperatorControlCenter.RouteRegistry do
       active_actions: [:build]
     },
     %{
-      id: :executor,
-      label: "Executor",
-      icon: "E",
-      description: "The attached Executor session and its conversation.",
-      path: "/executor",
-      type: :live,
-      owner: :executor,
-      phone_secondary?: true,
-      availability: :available,
-      active_actions: [:executor]
-    },
-    %{
       id: :commands,
       label: "Commands",
       icon: "⌘",
@@ -35,6 +23,17 @@ defmodule AiurWeb.OperatorControlCenter.RouteRegistry do
       owner: :dashboard,
       availability: :available,
       active_actions: [:decisions, :decision]
+    },
+    %{
+      id: :models,
+      label: "Models",
+      icon: "◈",
+      description: "Configured model routes, usage and dispatch availability.",
+      path: "/models",
+      type: :live,
+      owner: :dashboard,
+      availability: :available,
+      active_actions: [:models]
     },
     %{
       id: :voice,
@@ -58,6 +57,30 @@ defmodule AiurWeb.OperatorControlCenter.RouteRegistry do
       owner: :analytics,
       availability: :available,
       active_actions: [:analytics]
+    },
+    %{
+      id: :projects,
+      label: "Projects",
+      icon: "▤",
+      description: "Every project across reachable gateways.",
+      path: "/projects",
+      type: :live,
+      owner: :projects,
+      availability: :available,
+      nav?: false,
+      active_actions: [:projects]
+    },
+    %{
+      id: :gateways,
+      label: "Gateways",
+      icon: "▥",
+      description: "Each gateway's agents, projects, capacity and pause controls.",
+      path: "/gateways",
+      type: :live,
+      owner: :gateways,
+      availability: :available,
+      nav?: false,
+      active_actions: [:gateways]
     },
     %{
       id: :instances,

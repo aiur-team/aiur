@@ -118,6 +118,14 @@ def scan_locks_manifest(manifest_path: str) -> int:
                     }
                 )
         elif state == "error":
+            # A capacity increase can expose a slot before admission creates its lock file.
+            if (
+                kind == "slot"
+                and result.get("reason") == "missing"
+                and os.path.isdir(lock_dir)
+                and not os.path.lexists(metadata_path)
+            ):
+                return True
             add_issue("lock_probe_failed", lock_path, result)
 
         return True

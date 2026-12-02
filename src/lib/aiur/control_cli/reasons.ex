@@ -78,11 +78,17 @@ defmodule Aiur.ControlCLI.Reasons do
   def format_reason({:dispatch_failed, :fleet_capacity}),
     do: "dispatch failed because the fleet is at max concurrent agent capacity; retry after an agent slot is free"
 
+  def format_reason({:dispatch_failed, :machine_capacity}),
+    do: "dispatch failed because the machine-wide agent grant has no headroom; retry after another project on this machine frees a slot"
+
   def format_reason({:dispatch_failed, :all_backends_usage_limited}),
     do: "dispatch failed because every configured backend is usage-limited; retry after a provider limit resets"
 
   def format_reason({:dispatch_failed, :thrash_circuit_open}),
     do: "dispatch failed because the restart circuit is open; retry after the restart window resets or run `aiurdev reset-budget <id>`"
+
+  def format_reason({:dispatch_failed, {:dispatch_declined, :epic}}),
+    do: "epics cannot be dispatched"
 
   def format_reason({:dispatch_failed, {:dispatch_declined, reason}}),
     do: "dispatch was declined (#{inspect(reason)}); retry after the ticket state, labels, or tracker visibility becomes dispatchable"
@@ -138,6 +144,7 @@ defmodule Aiur.ControlCLI.Reasons do
         no_running_agent: "no running agent",
         agent_finished: "agent finished",
         max_concurrent_agents_reached: "max concurrent agents reached",
+        machine_capacity_reached: "machine-wide agent grant has no headroom",
         below_active_count: "below active agent count",
         not_resumable: "not resumable",
         empty_message: "message is empty",
@@ -154,8 +161,10 @@ defmodule Aiur.ControlCLI.Reasons do
         contradictory_tracker_state_labels: "tracker returned contradictory state labels",
         not_routable_to_worker: "ticket is not routable to a worker",
         dispatch_not_authorized: "tracker label provenance does not authorize dispatch",
+        authorization_deferred: "tracker label provenance is temporarily unavailable",
         pause_override_still_present: "tracker pause override is still present",
         ticket_parked: "ticket is parked from fleet dispatch; resume it explicitly to clear the park marker",
+        ticket_design_required: "UI ticket needs a Design: export link and the design:approved label before implementation",
         ticket_executor_owned: "ticket is held by the Executor; release its owner marker before fleet dispatch",
         park_pending: "park marker write is still pending; wait for it before resume",
         park_marker_clear_failed: "park marker could not be cleared",

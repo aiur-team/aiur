@@ -22,6 +22,7 @@ defmodule Aiur.Linear.IssueNormalizer do
       labels: extract_labels(issue),
       assigned_to_worker: assigned_to_worker?(assignee, assignee_filter),
       created_at: parse_datetime(issue["createdAt"]),
+      closed_at: parse_datetime(issue["completedAt"]),
       updated_at: parse_datetime(issue["updatedAt"])
     }
   end
@@ -116,6 +117,7 @@ defmodule Aiur.Linear.IssueNormalizer do
     end
   end
 
-  defp parse_priority(priority) when is_integer(priority), do: priority
+  # Linear's 0 means "No priority", not most urgent.
+  defp parse_priority(priority) when is_integer(priority) and priority > 0, do: priority
   defp parse_priority(_priority), do: nil
 end

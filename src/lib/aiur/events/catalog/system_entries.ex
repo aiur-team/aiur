@@ -10,8 +10,18 @@ defmodule Aiur.Events.Catalog.SystemEntries do
   @alerts [
     {"system.feature_supply_low", "orchestration"},
     {"system.feature_supply_low.resolved", "orchestration"},
+    {"system.dispatch.unlabelled_supply", "orchestration"},
+    {"system.dispatch.unlabelled_supply.resolved", "orchestration"},
+    {"system.executor.wakes_stalled", "executor-attention"},
+    {"system.executor.wakes_stalled.resolved", "executor-attention"},
+    {"system.queue.stalled_list", "orchestration"},
+    {"system.queue.stalled_list.resolved", "orchestration"},
+    {"system.gateway.*.offline", "executor-attention"},
+    {"system.gateway.*.offline.resolved", "executor-attention"},
     {"system.claude_account.*.usage_probe_failing", "executor-attention"},
     {"system.claude_account.*.usage_probe_failing.resolved", "executor-attention"},
+    # aiur/intent/sync.ex
+    {"system.intent.clock_skew", "config"},
     # aiur/agent_resource_guard.ex
     {"system.agent.synthetic_load_cap", "agent-sandbox"},
     # aiur/coding_agent/usage_floor_gate.ex; #7504
@@ -33,6 +43,8 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.ci_readiness.not_ready", "orchestration"},
     # aiur/orchestrator/ci_readiness_gate.ex
     {"system.ci_readiness.unavailable", "orchestration"},
+    # aiur/commands/routing.ex
+    {"system.commands.executor_only_waiting", "commands"},
     # aiur/workflow_store/reload.ex
     {"system.config.base_branch.changed", "config"},
     {"system.config.executor.human_required_delegation.enabled", "config"},
@@ -47,6 +59,18 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.conversation.journal.degraded.resolved", "conversations"},
     # aiur/daemon_heartbeat_checker.ex
     {"system.daemon.gap", "telemetry"},
+    # aiur/usage_ledger/store.ex
+    {"system.usage_ledger.degraded", "telemetry"},
+    # aiur/usage_ledger/store.ex
+    {"system.usage_ledger.degraded.resolved", "telemetry"},
+    # aiur/usage_compaction/coordinator.ex
+    {"system.usage_compaction.retire_failed", "telemetry"},
+    # aiur/usage_compaction/coordinator.ex
+    {"system.usage_compaction.retire_failed.resolved", "telemetry"},
+    # aiur/memory_watchdog.ex
+    {"system.daemon.memory_high", "telemetry"},
+    # aiur/memory_watchdog.ex
+    {"system.daemon.memory_high.resolved", "telemetry"},
     # aiur/commands/request_attributes.ex
     {"system.decision.attributes.append_failed", "commands"},
     # aiur/decision_dispatch_tasks/saturation.ex
@@ -55,10 +79,21 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.decision_dispatch.saturated.resolved", "commands"},
     # aiur/agent_runner/decision_lifecycle_failure_alert.ex
     {"system.decision_lifecycle.recording_failed", "agent-runner"},
+    # aiur/decision_store/corruption_attention.ex
+    {"system.decision_store.corrupted", "commands"},
+    {"system.decision_store.corrupted.resolved", "commands"},
+    # aiur/disk_watchdog.ex; aiur/disk_full.ex
+    {"system.disk.pressure", "kernel"},
+    # aiur/disk_watchdog.ex
+    {"system.disk.pressure.resolved", "kernel"},
     # aiur/orchestrator/issue_sync/capacity_starvation.ex
     {"system.dispatch.capacity_starved", "orchestration"},
     # aiur/orchestrator/issue_sync/capacity_starvation.ex
     {"system.dispatch.capacity_starved.resolved", "orchestration"},
+    # aiur/orchestrator/paused_reservation_attention.ex
+    {"system.dispatch.paused_reservations", "orchestration"},
+    # aiur/orchestrator/paused_reservation_attention.ex
+    {"system.dispatch.paused_reservations.resolved", "orchestration"},
     # aiur/orchestrator/dispatch_cycle_liveness.ex
     {"system.dispatch.cycle_stalled", "orchestration"},
     # aiur/orchestrator/dispatch_cycle_liveness.ex
@@ -113,6 +148,10 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.instance.ownership_unknown", "config"},
     # aiur/instance/lease_store.ex
     {"system.instance.ownership_unknown.resolved", "config"},
+    # aiur/orchestrator/stale_owner.ex
+    {"system.ownership.stale_agent", "orchestration"},
+    # aiur/intent/store.ex
+    {"system.intent.outbox_full", "config"},
     # aiur/landing_watch.ex
     {"system.main.ci.failed.resolved", "orchestration"},
     # aiur/usage/alerts.ex
@@ -129,6 +168,12 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.outbound_events.queue.storage", "event-bus"},
     # aiur/orchestrator/optimistic_ledger.ex
     {"system.optimistic.ledger_unavailable", "orchestration"},
+    # aiur/orchestrator/unresponsive_watchdog.ex
+    {"system.orchestrator.unresponsive", "orchestration"},
+    # aiur/orchestrator/unresponsive_watchdog.ex
+    {"system.orchestrator.unresponsive.resolved", "orchestration"},
+    # aiur/ownership/projection.ex
+    {"system.ownership.ambiguous", "config"},
     # aiur/landing_watch/pr_rerun.ex
     {"system.pr.ci_recovery.rerun_limit", "orchestration"},
     # aiur/landing_watch/conflict_update.ex
@@ -169,6 +214,10 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.pr_health.stale_unreviewed", "pr-lifecycle"},
     # aiur/pr_lifecycle/health_scanner.ex
     {"system.pr_health.unmergeable_author", "pr-lifecycle"},
+    # aiur/project/watcher.ex
+    {"system.project.boot_failed", "orchestration"},
+    # aiur/project/watcher.ex
+    {"system.project.boot_failed.resolved", "orchestration"},
     # aiur/coding_agent/route_failure.ex
     {"system.provider.auth_rejected.*", "harness-adapters"},
     # aiur/agent_runner/turn_alerts.ex
@@ -179,8 +228,16 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.restart.handoff.completed", "orchestration"},
     # aiur/handoff/report.ex
     {"system.restart.handoff.fallback", "orchestration"},
+    # aiur/handoff/report.ex
+    {"system.restart.handoff.slow", "orchestration"},
+    # aiur/main_line_build.ex
+    {"system.build.not_on_main", "orchestration"},
     # aiur/rtk_startup_check.ex
     {"system.rtk.gh_rewrite", "harness-adapters"},
+    # aiur/orchestrator/spend_cap/health.ex
+    {"system.spend_cap.unavailable", "orchestration"},
+    # aiur/orchestrator/spend_cap/health.ex
+    {"system.spend_cap.unavailable.resolved", "orchestration"},
     # aiur/orchestrator/event_delivery.ex
     {"system.subscription_store.event_dead_lettered", "orchestration"},
     # aiur/supervision_health.ex

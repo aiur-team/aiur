@@ -3,7 +3,7 @@ pageClass: cli-reference
 ---
 # CLI
 
-Choose a topic below. Use `aiur command` to list, inspect, or answer Commands; `aiur commands` and the explicit answer verbs remain supported for compatibility. Existing section links lead to the same reference content.
+Choose a topic below. Use `aiur command` to list, inspect, or answer Commands; `aiur commands` and the explicit answer verbs remain supported for compatibility. Existing section links lead to the same reference content. `--instance <name>` selects a remote daemon; `--gateway` also selects one, see [selecting by gateway](./cli-options#selecting-by-gateway).
 
 - [CLI launch and setup](./cli-launch)
 - [CLI operations](./cli-operations)
@@ -11,6 +11,7 @@ Choose a topic below. Use `aiur command` to list, inspect, or answer Commands; `
 - [CLI development commands](./cli-development)
 - [Global launch options](./cli-options)
 - [Build history commands](./build-history-commands)
+- [Gateway permissions](./cli-gateways)
 
 ## What the CLI does
 
@@ -28,6 +29,19 @@ Choose a topic below. Use `aiur command` to list, inspect, or answer Commands; `
 
 [Read this section](./cli-operations#inspect-and-operate-a-running-daemon).
 
+## Retention
+
+[`aiur retention report` and `aiur retention apply`](./cli-operations#retention).
+
+### Executor status
+
+`aiur status` includes an `EXECUTOR` line with the harness state, age of the last
+harness-state observation in seconds, read capability, and blocker count. The
+count reads `unavailable` if any blocker source could not be read. Without an
+attachment, the line shows the `aiur executor-attach` command.
+
+See [Executor session JSON](./cli-decisions#executor-session-json) for the full snapshot.
+
 ### Restart semantics
 
 [Read this section](./cli-operations#restart-semantics).
@@ -36,9 +50,9 @@ Choose a topic below. Use `aiur command` to list, inspect, or answer Commands; `
 
 [Read this section](./cli-operations#saved-uncommitted-work).
 
-## Build history commands — [feature, epic and history export commands](/reference/build-history-commands)
+## Build history commands — [epic, feature, lane and history export commands](/reference/build-history-commands)
 
-[Read this section](./cli-operations#build-history-commands-—-feature-epic-and-history-export-commands), including [confirming unconfirmed classifications](./build-history-commands#review-unconfirmed-classifications).
+[Read this section](./cli-operations#build-history-commands-—-epic-feature-lane-and-history-export-commands), including [confirming unconfirmed classifications](./build-history-commands#review-unconfirmed-classifications).
 
 ## Dashboard page commands
 
@@ -47,6 +61,16 @@ Choose a topic below. Use `aiur command` to list, inspect, or answer Commands; `
 ### Output contract
 
 [Read this section](./cli-operations#output-contract).
+
+## Workflows
+
+Inspect and start [workflows](../concepts/workflows) on the running daemon using JSON output.
+
+| Command | Behavior | Example |
+| --- | --- | --- |
+| `aiur workflows list` | List validated workflow types. | `aiur workflows list` |
+| `aiur workflows start <type> <ticket-id>` | Start a workflow on an existing ticket. | `aiur workflows start mock-review 123` |
+| `aiur workflows show <ticket-id>` | Inspect the pinned definition and stage history. | `aiur workflows show 123` |
 
 ## Experiments
 

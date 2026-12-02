@@ -39,6 +39,7 @@ defmodule Aiur.Issue do
     :created_via_app?,
     :dispatch_revision,
     :optimistic_start,
+    :expedite_work,
     paused: false,
     # GitHub ingestion resolves this before an issue can reach dispatch. Other
     # tracker backends retain the safe compatibility default.
@@ -52,6 +53,10 @@ defmodule Aiur.Issue do
     # (fail-closed) but is deliberately NOT treated as revoked, so the
     # orchestrator never kills a running agent over a 30-second throttle (#2409).
     dispatch_authorization: :authorized,
+    dispatch_authorization_actor: nil,
+    dispatch_authorization_source: nil,
+    dispatch_authorization_reason: nil,
+    dispatch_authorization_label_event_id: nil,
     # Explicit operator-held marker (`agent:parked`): dispatch ignores the
     # ticket and comment-driven rework is refused, even when an `agent:*` state
     # label is present. `false` for every tracker backend that lacks the marker.
@@ -60,10 +65,13 @@ defmodule Aiur.Issue do
     executor_owner: nil,
     queued: false,
     blocked_by: [],
+    sub_issues: nil,
+    build_order_role: nil,
     labels: [],
     label_descriptions: %{},
     assigned_to_worker: true,
     created_at: nil,
+    closed_at: nil,
     updated_at: nil
   ]
 
@@ -97,16 +105,24 @@ defmodule Aiur.Issue do
           created_via_app?: boolean() | nil,
           dispatch_revision: String.t() | nil,
           optimistic_start: Aiur.OptimisticStart.t() | nil,
+          expedite_work: String.t() | nil,
           paused: boolean(),
           dispatch_authorized?: boolean(),
           dispatch_authorization: :authorized | :denied | :deferred,
+          dispatch_authorization_actor: String.t() | nil,
+          dispatch_authorization_source: String.t() | nil,
+          dispatch_authorization_reason: term(),
+          dispatch_authorization_label_event_id: String.t() | nil,
           parked: boolean(),
           executor_owner: String.t() | nil,
           queued: boolean(),
+          sub_issues: [term()] | nil,
+          build_order_role: :epic | nil,
           labels: [String.t()],
           label_descriptions: %{optional(String.t()) => String.t()},
           assigned_to_worker: boolean(),
           created_at: DateTime.t() | nil,
+          closed_at: DateTime.t() | nil,
           updated_at: DateTime.t() | nil
         }
 
@@ -114,6 +130,20 @@ defmodule Aiur.Issue do
   def label_names(%__MODULE__{labels: labels}) do
     labels
   end
+
+  @doc "Whether this tracker record is an epic or a parent that holds sub-issues."
+  @spec epic?(t(), String.t()) :: boolean()
+  def epic?(%__MODULE__{build_order_role: :epic}, _configured_label), do: true
+  def epic?(%__MODULE__{sub_issues: [_ | _]}, _configured_label), do: true
+
+  def epic?(%__MODULE__{id: id, labels: labels}, configured_label) when is_binary(id) and is_list(labels) do
+    Enum.any?(labels, fn label ->
+      normalized = String.downcase(String.trim(label))
+      normalized == "epic" or String.starts_with?(normalized, "epic:") or normalized == configured_label
+    end)
+  end
+
+  def epic?(_issue, _configured_label), do: false
 
   @spec paused?(t()) :: boolean()
   def paused?(%__MODULE__{paused: paused}), do: paused == true

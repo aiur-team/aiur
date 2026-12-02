@@ -59,6 +59,8 @@ defmodule Aiur.Events.Export.Reader do
     end
   end
 
-  defp matches?(%{"type" => "gap"}, _patterns), do: true
-  defp matches?(%{"topic" => topic}, patterns), do: Enum.any?(patterns, &Events.matches?(&1, topic))
+  @doc false
+  @spec matches?(map(), [String.t()]) :: boolean()
+  def matches?(%{"type" => "gap"}, _patterns), do: true
+  def matches?(%{"topic" => topic}, patterns), do: Enum.any?(patterns, &Events.matches?(&1, topic))
 end

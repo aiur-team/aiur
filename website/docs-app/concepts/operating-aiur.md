@@ -188,6 +188,11 @@ After each check, inspect its durable follow-up with `aiur findings`.
 | `emit_alert` | Lets agents raise milestone alerts for the Executor. |
 | Dashboard and TUI | Show active attention and failure states. |
 | Completed BEAM crash dump | An unexpected daemon exit raises a `system.beam.crash_dump` needs-attention alert carrying the bounded dump slogan. |
+| Disk pressure watchdog | Every minute Aiur checks the filesystems that hold `workspace.root`, the run-log root and `~/.aiur`. Above `monitoring.disk_alert_percent` used (default 90%), it raises `system.disk.pressure` once. The alert names the filesystem, its use, its free space and the largest workspace directories. At `monitoring.disk_stop_dispatch_percent` (default 97%), or below `monitoring.disk_stop_dispatch_free_gb` free (default 10 GiB), it stops new dispatch until usage is 2 points under the line, and `aiur status` shows the reason and the sample's age. `system.disk.pressure.resolved` clears the alert. If the check fails or times out, the `DISK` line shows `unknown`; if the watchdog stops sampling, it shows `stale`, never an old percentage. |
+| Daemon memory watchdog | Daemon memory (resident or BEAM total) above `monitoring.daemon_memory_alert_fraction` of host memory (default half) raises `system.daemon.memory_high` once and logs the five largest processes and ETS tables, plus any process too busy to answer. Any one process whose heap passes 4 GiB is killed, and the daemon log records its pid and stack trace. The kernel OOM killer leaves no crash dump, so these log lines are the evidence. |
+| Usage compaction retire | Usage compaction folds old raw usage into blocks, then retires the raw records. If the retire fails, the daemon log records `aiur_usage_compaction phase=retire_retry` with the error, and compaction retries it every cycle. After three failures in a row it raises `system.usage_compaction.retire_failed`; until a retire succeeds the usage store keeps growing. `system.usage_compaction.retire_failed.resolved` clears the alert. |
+| Full disk | A daemon state file or run-log write that fails with "No space left on device" raises one `system.disk.pressure` needs-attention alert naming the path. The daemon keeps running and drops the failed writes; the next successful write ends the episode, and a new episode alerts again after ten minutes. |
+| Project tree | A project in `projects:` whose tree fails to start or crash-loops raises `system.project.boot_failed` (repo and reason, never the config path); `.resolved` follows when `aiur gateway reload` starts it. |
 
 An idle ticket absent from the active poll is retained for at most five unresolved refresh attempts. Then `ticket.<id>.terminal_verification_abandoned` raises one attention with its identifier and cause. A returned ticket resets the counter; deferred batches and in-flight reads do not consume attempts. Restart resets these in-memory counters.
 
@@ -206,10 +211,16 @@ state directory. The notice describes a past interval and opens no attention.
 This is retrospective reporting, not live monitoring. It appears at the next
 Executor startup. Use an external service monitor for immediate outage alerts.
 
-Background runs write the daemon dump beneath the durable run-log root by
-default. Operators may override its location with `ERL_CRASH_DUMP` and bound
-the write with `ERL_CRASH_DUMP_SECONDS`; Aiur removes both variables from agent
-and build children so only the daemon owns that evidence.
+Runs write the daemon dump beneath the run-log root by default. Operators may
+override its location with `ERL_CRASH_DUMP` and bound the write with
+`ERL_CRASH_DUMP_SECONDS`; Aiur creates the target directory and checks that the
+dump path is writable before launch. Both variables are removed from agent and
+build children so only the daemon owns that evidence.
+
+A native crash such as a segmentation fault cannot write an Erlang crash dump.
+Aiur raises the daemon's soft core-file limit to its inherited hard limit
+before starting the BEAM; whether the OS retains a core still depends on its
+`core_pattern` and systemd-coredump policy.
 
 ## Usage and account meters
 
@@ -263,6 +274,33 @@ retry on later polls without consuming the three-attempt limit.
 Other failed writes raise an attention. Exhausting three attempts raises an explicit
 Executor attention and retains the claim until intervention or a new daemon boot.
 
+## One daemon, several projects
+
+With `projects:` set in `~/.aiur/machine` (see [machine settings](/reference/configuration#machine-settings-aiur-machine)),
+one daemon serves several repositories. Machine-level services (dashboard, GitHub budget, providers,
+Executor plumbing) start once, configured by the daemon's own `.aiur/config`.
+
+Each entry then gets its own project tree: its `.aiur/config`, orchestrator, event exchange, snapshot
+and queue, and a state directory beside today's (`<state root>/<instance>/<repo name>`). With
+`projects:` empty or absent the daemon starts exactly the single-project tree it always has.
+
+- **Failure stays in one project.** A project whose config does not parse, or whose tree restarts more
+  than three times in five seconds, stops alone and raises `system.project.boot_failed`. The other
+  projects keep polling. Nothing retries it automatically.
+- **`aiur gateway reload`** applies edits to `projects:`: it starts added (and previously failed)
+  projects, stops removed ones and leaves every other tree running. A changed `config:` for a
+  running project needs a daemon restart.
+- **`aiur status --json`** prints `{"observed_at", "projects": [...]}`, one row per project with
+  `state` (`running` or `failed`), the running-agent count and its snapshot age; the count is
+  `null` when no current snapshot exists.
+- **The dashboard shows one project at a time.** Pick it from the Projects page, or add
+  `?project=<owner/repo>` to a dashboard or `/api/v1` URL; the browser session keeps the pick for the
+  rest of the visit. With exactly one project, no selection is needed. With several and no pick,
+  project pages send you to `/projects` to choose, and the project API endpoints answer `409`
+  `project_required` with the running project ids. A pick naming no running project answers `404`
+  `unknown_project`.
+- An invalid or unreadable `~/.aiur/machine` refuses daemon start rather than falling back to one project.
+
 ## Remote control
 
 | Control | Behavior |
@@ -312,7 +350,7 @@ order does not change the result.
 | `accounting.meters` | The meter projection is running and at least one provider API or management key is configured. Credential presence does not prove upstream connectivity. |
 | `conversations.read` | HTTP is bound. A missing live conversation process is degraded because disk history remains readable. |
 | `executor.wakes` | The Executor wake inbox is running. |
-| `executor.conversation` | Links to `/executor`; reports `executor_not_managed` until managed conversation support is installed. |
+| `executor.conversation` | Links to `/executor`, which opens the dashboard's Executor footer; reports `executor_not_managed` until managed conversation support is installed. |
 
 Unavailable dependencies carry their capability IDs in `depends_on`. When settings
 cannot be read, writable-gated operations report `unknown/unknown` rather than assume

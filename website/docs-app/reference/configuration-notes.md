@@ -82,22 +82,46 @@
   worker workspaces parked instead of moving them to an unrunnable backend.
   An agent paused on a usage limit for ten minutes also moves to its
   `agent.routing` backend when that route differs from the backend that hit the
-  limit, such as a route added after the pause. This move writes no labels and
-  is never reverted. A paused agent ready to move or resume takes the next free
-  slot ahead of new dispatch.
+  limit, such as a route added after the pause. An agent paused on a backend
+  other than the primary moves instead to the next `agent.priority` backend the
+  capacity policy allows. A credit refusal (HTTP 402) skips the ten-minute
+  wait. These moves write no labels and are never reverted. Every fallback
+  target, `agent.rate_limit_fallback` included, must pass the capacity policy:
+  a held fallback is skipped for the next allowed `agent.priority` backend, and
+  a reserved account at or below its reserve or a source past its limit is
+  never chosen. A paused agent ready to move or resume takes the next free slot
+  ahead of new dispatch. A usage-limit pause holds no fleet slot, and
+  `aiur agents` names each `agent.priority` backend's state beside it
+  (`provider limit; codex limited, claude held: reserve`).
 - `agent.max_cpu_pressure` caps dispatch on Linux CPU PSI `some avg60`
   (default `20.0` percent). High I/O load does not hold low-pressure dispatch.
   Set it to `null` to disable the hard ceiling.
+  Keep it below saturation so the daemon retains scheduler time for control
+  commands and event delivery: at 86–90% PSI, `status` took 8–11 seconds and
+  `alerts` timed out. Start with a 70–80% ceiling and lower the adaptive target
+  if the daemon remains CPU-bound.
 - `agent.target_cpu_pressure` sets the AIMD target (default `10.0` percent).
   Three fresh above-target samples halve capacity, bounded by the decrease
-  cooldown. Ramps require pressure below 80% of target; unavailable samples
-  reset the streak. Set the target to `null` to disable PSI AIMD.
+  cooldown and floored at the recorded safe level. Measured against the
+  niced-background-discounted PSI `some avg60`, each fresh poll does exactly one
+  of three things: at or above target it reduces; between 80% of target and the
+  target it holds; below 80% of target it ramps. A hold in that band is
+  bounded: once it has outlasted `load_cooldown_seconds` while tickets wait for
+  slots, each poll probes upward by one step. That band is where #7470 stalled:
+  the host recovered to just under target, so neither the reduce path nor the
+  ramp path ran and the envelope sat at its episode value for more than ten
+  minutes while six tickets waited for slots. A host still at or above target
+  legitimately stays at the decrease floor — admission is already blocked
+  there, and the envelope only grows again once the signal leaves the overload
+  zone. Unavailable samples reset the streak. Set the target to `null` to
+  disable PSI AIMD.
 - `agent.load_resume_max_age_seconds` retains safe capacity for 3600 seconds;
   0 disables resume. Five fresh occupied samples demonstrate a level. Boot
   starts at one and, without a valid saved level, the first fresh sample holds.
   With a valid saved level, each recovery poll below 80% of the PSI target adds
-  at least `load_ramp_step` while accelerating toward that level; a configured
-  step above 3 can exceed +3.
+  at least `load_ramp_step` while accelerating toward that level; below half
+  target it probes up to three steps per poll. A configured step above 3 can
+  exceed +3.
 - When PSI is unavailable, `max_load_average` (default `1.5`) and
   `target_load_average` (default `1.0`) are per-scheduler fallbacks. Status
   names the binding signal. Build cap, stagger and nice throttle bursts.
@@ -182,6 +206,9 @@
   median completion-time regression. If no fixed interval meets both, leave pacing
   disabled and prefer load-aware admission rather than hiding the throughput loss.
 - Use `hooks.after_create` to bootstrap a fresh workspace (typically a `git clone`).
+  Hooks receive `AIUR_GIT_NAME` and `AIUR_GIT_EMAIL` (the `agent.git_identity`). Have
+  the bootstrap write them with `git config user.name` / `user.email` so a base-merge
+  commit made by a hook carries the agent identity, not the host's global git identity.
 - Optional alert sounds play when an agent gets stuck or needs input. Enable via the
   `alerts:` block in `.aiur/config` (offered during `aiur init`): `enabled` is the master
   switch; `use_os_default_sounds: true` plays built-in macOS/Linux system sounds out of the
@@ -192,3 +219,22 @@
   and when the file is unset or missing aiur falls back to the default `.aiur/alerts` next to
   the config. Playback is fully gated by `enabled` and is a no-op when no
   player binary or sound file is available.
+
+## release
+
+`release.windows` lists the opening hour in UTC. The default windows are
+00:00–01:00 and 12:00–13:00 UTC, including the opening minute and excluding the
+closing minute.
+
+A `release.busy_hook` exits zero to permit the attempt. The
+keeper defers when the hook fails, is missing, or takes more than ten seconds.
+Use the hook to protect busy periods. The keeper separately checks for a free
+agent slot and a dispatchable ticket.
+
+[Schedule a source release keeper](./cli-development#scheduled-release-keeper).
+
+| Key | Type | Default | Controls | <!-- generated-reference:config-configuration-release -->
+| --- | --- | --- | --- |
+| `release.busy_hook` | executable path | none | An absolute path evaluated before staging and before swap. Nonzero exit or timeout defers the upgrade. |
+| `release.proof_timeout_seconds` | integer | 300 | Seconds to wait for live dispatch after startup (1–900). |
+| `release.windows` | list of UTC hours | [0, 12] | Up to two one-hour routine upgrade windows per day. An empty list disables routine upgrades. |

@@ -2,7 +2,7 @@ defmodule Aiur.Instance do
   @moduledoc """
   Ticket ownership and ignore rules for multi-instance runs.
 
-  A ticket is *foreign* when another live daemon owns it (or shared ownership
+  A ticket is *foreign* when another daemon owns it (or shared ownership
   cannot be read), or its number is listed in
   `instance.ignore.tickets`, it carries a label in `instance.ignore.labels`, or
   it carries a `<prefix>:*` label for a prefix in `instance.ignore.label_prefixes`.
@@ -37,7 +37,7 @@ defmodule Aiur.Instance do
   @doc false
   @spec foreign?(term(), [String.t() | map()] | nil, Ignore.t()) :: boolean()
   def foreign?(ticket, labels, %Ignore{} = rules) do
-    foreign_by_shared_lease?(ticket) or foreign_by_rules?(ticket, labels, rules)
+    foreign_by_owner?(ticket) or foreign_by_rules?(ticket, labels, rules)
   end
 
   defp foreign_by_rules?(ticket, labels, rules) do
@@ -66,8 +66,7 @@ defmodule Aiur.Instance do
   def foreign_pr?(closing) when is_list(closing) do
     case rules_result() do
       {:ok, rules} ->
-        (not empty?(rules) and Enum.any?(closing, &foreign?(&1, nil, rules))) or
-          Enum.any?(closing, &foreign_by_shared_lease?/1)
+        Enum.any?(closing, &foreign?(&1, nil, rules))
 
       {:error, _reason} ->
         closing != []
@@ -166,12 +165,20 @@ defmodule Aiur.Instance do
     "INSTANCE IGNORE #{rules} owns=[#{owns}] pool=#{Map.get(status, :pool, true)} live=[#{live}] ignored_since_boot=#{status.ignored_since_boot}"
   end
 
-  @doc "Returns dispatch eligibility and the reason when the live ownership roster prevents a decision."
-  @spec eligible?(term(), String.t(), [map()]) ::
+  @doc """
+  Returns dispatch eligibility and the reason when the live ownership roster prevents a decision.
+  A durable ownership `owner` (`{:owner, :self | :other}`) decides before any roster check.
+  """
+  @spec eligible?(term(), String.t(), [map()], {:owner, :self | :other} | :unknown) ::
           :eligible
           | {:ineligible, :peer_owns_ticket | :pool_closed}
           | {:unavailable, :self_missing_from_roster | :self_not_dispatching | :labels_unknown | :invalid_roster}
-  def eligible?(ticket, self, live_instances) when is_binary(self) and is_list(live_instances) do
+  def eligible?(ticket, self, live_instances, owner \\ :unknown)
+
+  def eligible?(_ticket, _self, _live_instances, {:owner, :self}), do: :eligible
+  def eligible?(_ticket, _self, _live_instances, {:owner, :other}), do: {:ineligible, :peer_owns_ticket}
+
+  def eligible?(ticket, self, live_instances, :unknown) when is_binary(self) and is_list(live_instances) do
     labels = ticket_labels(ticket)
     number = number(ticket)
 
@@ -196,7 +203,7 @@ defmodule Aiur.Instance do
     end
   end
 
-  def eligible?(_ticket, _self, _live_instances), do: {:unavailable, :invalid_roster}
+  def eligible?(_ticket, _self, _live_instances, _owner), do: {:unavailable, :invalid_roster}
 
   defp eligible_with_current?(current, live_instances, number, labels, label_rules_active?) do
     current_rules = ownership_metadata(current)
@@ -318,8 +325,31 @@ defmodule Aiur.Instance do
   defp empty?(%Ignore{tickets: [], labels: [], label_prefixes: []}), do: true
   defp empty?(_rules), do: false
 
-  defp foreign_by_shared_lease?(ticket) do
-    foreign_by_shared_lease?(ticket, &LeaseStore.holder/1)
+  @doc false
+  @spec durable_ownership?() :: boolean()
+  def durable_ownership?, do: ownership_mode() == :github
+
+  defp ownership_mode do
+    case Aiur.Config.settings() do
+      {:ok, %{instance: %{ownership: "github"}}} -> :github
+      {:ok, _settings} -> :off
+      {:error, _reason} -> :unavailable
+    end
+  end
+
+  defp foreign_by_owner?(ticket) do
+    case ownership_mode() do
+      :github ->
+        # The application registers the view reader above the config layer.
+        lookup = Application.get_env(:aiur, :instance_foreign_owner_fun, fn _ticket -> true end)
+        lookup.(ticket)
+
+      :off ->
+        foreign_by_shared_lease?(ticket, &LeaseStore.holder/1)
+
+      :unavailable ->
+        true
+    end
   end
 
   @doc false

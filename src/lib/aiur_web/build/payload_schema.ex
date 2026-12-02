@@ -24,6 +24,8 @@ defmodule AiurWeb.Build.PayloadSchema do
       "created" => nullable(:integer),
       "status" => enum(~w(done failed not_planned closed running queued open)),
       "pct" => nullable({:range, 0, 100}),
+      "progress_observed_at" => nullable(:integer),
+      "progress_freshness" => enum(~w(fresh stale unknown)),
       "agent" =>
         nullable(
           object(
@@ -39,9 +41,10 @@ defmodule AiurWeb.Build.PayloadSchema do
               "native_hold" => nullable(object(%{"decision_id" => :string, "since" => nullable(:integer)})),
               "pause" => nullable(enum(~w(usage_limit_exhausted ci_wait))),
               "resume_at" => nullable(:integer),
-              "effort" => nullable(enum(~w(none minimal low medium high xhigh max)))
+              "effort" => nullable(enum(~w(none minimal low medium high xhigh max))),
+              "reason" => nullable({:short_string, 400})
             },
-            ~w(native_hold pause resume_at)
+            ~w(native_hold pause resume_at reason)
           )
         ),
       "est" => nullable(:number),
@@ -53,10 +56,13 @@ defmodule AiurWeb.Build.PayloadSchema do
       "deps_missing" => nullable(:nonnegative),
       "wave" => nullable(:integer),
       "qpos" => nullable(:nonnegative),
-      "cue" => nullable(object(cue(), ["unknown"])),
+      "cue" => nullable(object(cue(), ["unknown", "capacity"])),
       "pr" => nullable(object(%{"num" => :positive, "state" => enum(~w(open merged closed)), "ci" => nullable(:string)}, ["ci"]))
     }
   end
+
+  @spec row_optional() :: [String.t()]
+  def row_optional, do: ["progress_observed_at", "progress_freshness"]
 
   @spec history() :: map()
   def history, do: %{"from" => nullable(:integer), "more" => :boolean, "total" => nullable(:nonnegative), "undated" => nullable(:nonnegative), "tz" => :string}
@@ -68,8 +74,8 @@ defmodule AiurWeb.Build.PayloadSchema do
       "writable" => :boolean,
       "repo" => nullable(object(%{"url" => :string})),
       "icons" => {:dictionary, :string},
-      "epics" => {:dictionary, object(epic(), ~w(general feature temp unsorted svg summary wave))},
-      "epic_progress" =>
+      "lanes" => {:dictionary, object(lane(), ~w(general feature temp unsorted svg summary wave))},
+      "lane_progress" =>
         {:dictionary,
          object(%{
            "closed" => nullable(:nonnegative),
@@ -78,7 +84,7 @@ defmodule AiurWeb.Build.PayloadSchema do
            "observed_at" => nullable(:integer),
            "reason" => nullable(:string)
          })},
-      "epic_progress_meta" => object(%{"unmatched" => nullable(:nonnegative), "observed_at" => nullable(:integer), "reason" => nullable(:string)}),
+      "lane_progress_meta" => object(%{"unmatched" => nullable(:nonnegative), "observed_at" => nullable(:integer), "reason" => nullable(:string)}),
       "features" =>
         {:dictionary,
          object(
@@ -129,12 +135,24 @@ defmodule AiurWeb.Build.PayloadSchema do
                  ~w(feature label observed_at plan_version icon summary wave)
                )},
             "bars" => nullable(list(object(%{"key" => :string, "label" => :string, "merged" => :nonnegative, "total" => :positive}))),
+            "epics" =>
+              nullable(
+                list(
+                  object(%{
+                    "key" => :string,
+                    "label" => :string,
+                    "merged" => :nonnegative,
+                    "total" => :positive,
+                    "features" => list(:string)
+                  })
+                )
+              ),
             "observed_at" => nullable(:integer),
             "plan_version" => nullable(:string),
             "extras" => nullable(:nonnegative),
             "reason" => nullable(:string)
           },
-          ["bars"]
+          ["bars", "epics"]
         ),
       "history" => object(history()),
       "sources" => object(sources()),
@@ -168,8 +186,8 @@ defmodule AiurWeb.Build.PayloadSchema do
     do: %{
       "state" => {:literal, "authorized"},
       "observed_at" => nullable(:integer),
-      "apis" => list(object(provider(), ~w(lines icon stale observed_at snapshot_observed_at note))),
-      "providers" => list(object(provider(), ~w(lines icon stale observed_at snapshot_observed_at note)))
+      "apis" => list(object(provider(), ~w(lines icon stale observed_at snapshot_observed_at note unreadable))),
+      "providers" => list(object(provider(), ~w(lines icon stale observed_at snapshot_observed_at note unreadable)))
     }
 
   def usage(_state), do: nil
@@ -214,24 +232,25 @@ defmodule AiurWeb.Build.PayloadSchema do
       "hue" => nullable(:number),
       "tag" => nullable(:string),
       "accounts" => nullable(list(:string)),
-      "session" => nullable(object(window(), ["resets"])),
-      "weekly" => nullable(object(window(), ["resets"])),
+      "session" => nullable(object(window(), ~w(resets notes))),
+      "weekly" => nullable(object(window(), ~w(resets notes))),
       "credits" => nullable(object(%{"pct" => nullable({:range, 0, 100}), "left" => :string, "tip" => list({:pair, :string})})),
       "none" => :boolean,
-      "lines" => nullable(list(object(line(), ["resets"]))),
+      "lines" => nullable(list(object(line(), ~w(resets notes usd)))),
       "icon" => nullable(enum(~w(github bars))),
       "stale" => :boolean,
       "observed_at" => nullable(:integer),
       "snapshot_observed_at" => nullable(:integer),
-      "note" => nullable(:string)
+      "note" => nullable(:string),
+      "unreadable" => :boolean
     }
   end
 
-  defp window, do: %{"acc" => list(nullable({:range, 0, 100})), "resets" => list(nullable(:integer)), "reset_at" => nullable(:integer), "win" => nullable(:string)}
-  defp line, do: Map.merge(window(), %{"tag" => :string, "tip" => list({:pair, :string}), "hold_until" => nullable(:integer)})
+  defp window, do: %{"acc" => list(nullable({:range, 0, 100})), "resets" => list(nullable(:integer)), "notes" => list(nullable(:string)), "reset_at" => nullable(:integer), "win" => nullable(:string)}
+  defp line, do: Map.merge(window(), %{"tag" => :string, "tip" => list({:pair, :string}), "hold_until" => nullable(:integer), "usd" => nullable(:string)})
   defp envelope, do: %{"v" => {:literal, 1}, "kind" => enum(~w(snapshot diff earlier ticket)), "epoch" => :string, "generation" => :nonnegative, "now" => :integer}
 
-  defp epic,
+  defp lane,
     do: %{
       "key" => :string,
       "label" => :string,
@@ -260,7 +279,8 @@ defmodule AiurWeb.Build.PayloadSchema do
       "waitAny" => :boolean,
       "failed" => nullable(object(%{"by" => :positive, "blocks" => list(:positive)})),
       "blockedChain" => :boolean,
-      "unknown" => :boolean
+      "unknown" => :boolean,
+      "capacity" => nullable({:short_string, 400})
     }
 
   defp object(fields, optional \\ []), do: {:object, fields, optional}

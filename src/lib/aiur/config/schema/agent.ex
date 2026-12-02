@@ -69,6 +69,9 @@ defmodule Aiur.Config.Schema.Agent do
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
     # @config-reference config-configuration-agent-00 agent.max_concurrent_agents | integer or nil | derived from available capacity | Global simultaneous-agent cap. When omitted under cgroup v2, it is the minimum of `max(2, schedulers + floor(schedulers / 4))` and `max(1, floor(memory.max / 4 GiB))`; finite CPU quota supplies floored schedulers. Explicit config wins. The adaptive envelope reduces effective concurrency under CPU pressure. [Fixer tickets](/reference/merge-policy) take the next free slot first, within this cap and the same pressure gates. |
     field(:max_concurrent_agents, :integer)
+
+    # @config-reference config-configuration-agent-00 agent.resource_concurrency | boolean | false | Use measured host, cgroup, build, and provider readings to set the dispatch ceiling. |
+    field(:resource_concurrency, :boolean, default: false)
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
     # @config-reference config-configuration-agent-00 agent.run_queue_threshold | float or nil | nil | Optional per-scheduler runnable ceiling used only when CPU PSI is unavailable. Subtracts CPU niced above the daemon and outside registered fleet-agent trees; holds above the scaled ceiling only below 60% reclaimable CPU; null disables it. |
     field(:run_queue_threshold, :float)
@@ -119,7 +122,7 @@ defmodule Aiur.Config.Schema.Agent do
     # or new prompt input before alerting; productive turns reset the count,
     # and 0 / nil disables this outcome-based bound.
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
-    # @config-reference config-configuration-agent-00 agent.max_consecutive_noop_turns | integer | 3 | Consecutive continuation turns that changed nothing observable (no commit, no push, no working-tree change, no label change, no new input) before the loop stops and raises a needs-attention alert. An open PR is handed to CI wait or human review; so is rework whose head is newer than every blocking review, red CI included; rework with nothing pushed for its review becomes `agent:error`; otherwise the current label is kept. After the first no-op turn the worker parks and waits for a queued ticket event or operator message instead of re-prompting (a pushed rework PR is handed off right away); the count survives the wake, so the bound caps wakes that still change nothing. A productive turn resets the count; 0 disables the bound. The park lasts at most two minutes: on timeout the worker resumes with a normal turn and the surviving count still ends an idle ticket. |
+    # @config-reference config-configuration-agent-00 agent.max_consecutive_noop_turns | integer | 3 | Consecutive continuation turns that changed nothing observable (no commit, no push, no working-tree change, no label change, no new input) before the loop stops and raises a needs-attention alert. An open PR is handed to CI wait or human review; so is rework whose head is newer than every blocking review, red CI included; rework with nothing pushed for its review, or an open PR whose body fails the PR body check, becomes `agent:error`; otherwise the current label is kept. After the first no-op turn the worker parks and waits for a queued ticket event or operator message instead of re-prompting (a pushed rework PR is handed off right away); the count survives the wake, so the bound caps wakes that still change nothing. A productive turn resets the count; 0 disables the bound. The park lasts at most two minutes: on timeout the worker resumes with a normal turn and the surviving count still ends an idle ticket. |
     field(:max_consecutive_noop_turns, :integer, default: 3)
     # @config-reference config-configuration-agent-00 agent.max_retry_attempts | integer | 3 | Failed-turn retry count. |
     field(:max_retry_attempts, :integer, default: 3)
@@ -153,6 +156,8 @@ defmodule Aiur.Config.Schema.Agent do
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
     # @config-reference config-configuration-agent-01 agent.backend_configs.<backend>.quirks.text_tool_fallback | boolean | backend registry value | Parses text-encoded tool calls when the backend does not return structured calls. |
     # @config-reference config-configuration-agent-01 agent.backend_configs.<backend>.quirks.openrouter_trace | boolean | true for openrouter; false elsewhere | Adds OpenRouter Broadcast identity. |
+    # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
+    # @config-reference config-configuration-agent-01 agent.backend_configs.<backend>.quirks.image_input | boolean | false | Offers the `view_image` tool, which attaches a workspace PNG, JPEG, GIF or WebP (up to 5 MiB) to the next request. Set it only when the routed model accepts image input. |
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
     # @config-reference config-configuration-agent-01 agent.backend_configs.<backend>.quirks.openrouter_metadata | boolean | backend registry value | Enables OpenRouter endpoint metadata used for billing attribution. |
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
@@ -240,16 +245,23 @@ defmodule Aiur.Config.Schema.Agent do
     field(:unreviewed_pr_age_limit_minutes, :integer, default: 120)
     # @config-reference config-configuration-agent-00 agent.ci_recovery_enabled | boolean | true | Enables automatic CI recovery reruns; set `false` to disable them. |
     field(:ci_recovery_enabled, :boolean, default: true)
+
+    # @config-reference config-configuration-agent-00 agent.ci_failed_rework | boolean | true | Reworks a ticket on a failed CI verdict; set `false` when CI runs outside hosted Actions. |
+    field(:ci_failed_rework, :boolean, default: true)
     # @config-reference config-configuration-agent-00 agent.ci_recovery_max_per_poll | positive integer | 5 | Maximum recovery reruns admitted by one CI poll. |
     field(:ci_recovery_max_per_poll, :integer, default: 5)
     # @config-reference config-configuration-agent-00 agent.ci_recovery_max_per_hour | positive integer | 20 | Maximum recovery reruns admitted in a rolling hour. |
     field(:ci_recovery_max_per_hour, :integer, default: 20)
+    # @config-reference config-configuration-agent-00 agent.ci_recovery_max_per_head | positive integer | 2 | Maximum automatic test retry rounds per pull request head. |
+    field(:ci_recovery_max_per_head, :integer, default: 2)
+    # @config-reference config-configuration-agent-00 agent.flake_repair_passes | positive integer | 3 | Consecutive passes required for flake repair evidence. |
+    field(:flake_repair_passes, :integer, default: 3)
     # Linux CPU PSI some avg60 percentages; explicit null disables each.
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
     # @config-reference config-configuration-agent-00 agent.max_cpu_pressure | float or nil | 20.0 | Linux CPU PSI `some avg60` ceiling in percent (greater than 0, at most 100). Holds new dispatch above the ceiling; null disables it. Independent of scheduler count; avg10 is diagnostic and does not gate dispatch. |
     field(:max_cpu_pressure, :float, default: 20.0)
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
-    # @config-reference config-configuration-agent-00 agent.target_cpu_pressure | float or nil | 10.0 | AIMD target for Linux CPU PSI `some avg60`, in percent (greater than 0, at most 100); null disables it. After 3 fresh above-target samples and the decrease cooldown, floors the reduction at half occupied slots or the recorded safe level, capped at the current envelope. Ramps only below 80% of target. Unavailable samples reset the streak and never count as zero. |
+    # @config-reference config-configuration-agent-00 agent.target_cpu_pressure | float or nil | 10.0 | AIMD target for Linux CPU PSI `some avg60`, in percent (greater than 0, at most 100); null disables it. After 3 fresh above-target samples and the decrease cooldown, floors the reduction at half occupied slots or the recorded safe level, capped at the current envelope; while the signal stays at or above target the envelope holds at that floor, because admission is already blocked there. Fresh samples below 80% of target ramp by at least `load_ramp_step` per poll until the configured cap; the safe level only accelerates the initial resume and never caps later growth. Between 80% of target and the target the envelope holds, but the hold is bounded: once it has outlasted `load_cooldown_seconds` while dispatchable work waits, each poll probes upward by one step instead of holding indefinitely. Unavailable samples reset the streak and never count as zero. |
     field(:target_cpu_pressure, :float, default: 10.0)
     # Per-scheduler load settings apply only when CPU PSI is unavailable.
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
@@ -262,9 +274,10 @@ defmodule Aiur.Config.Schema.Agent do
     # @config-reference config-configuration-agent-00 agent.load_resume_max_age_seconds | integer | 3600 | Safe occupancy record lifetime; 0 disables resume. Five fresh samples demonstrate a level; sustained reductions lower it. Same scheduler count required. Adoption restores the greater of occupancy and the valid record (record bounded by the static cap); new admission still respects the cap. Empty fleets start at one; without a valid saved level, the first fresh sample holds. A shorter lifetime avoids resuming into a different load picture but may cold-start after a long downtime. |
     field(:load_resume_max_age_seconds, :integer, default: 3_600)
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
-    # @config-reference config-configuration-agent-00 agent.load_ramp_step | integer | 1 | Capacity increase below 80% of the PSI target (at or below the load target in fallback). With a valid saved safe level, each ramp poll adds at least this step while accelerating toward the level; a configured step above 3 can exceed +3. Without a valid saved level, the first fresh sample holds. Above 80%, fast probing requires below half target before a sustained decrease. |
+    # @config-reference config-configuration-agent-00 agent.load_ramp_step | integer | 1 | Capacity increase below 80% of the PSI target (at or below the load target in fallback). Each fresh recovered poll increases by at least this step, including after a sustained decrease; a valid saved safe level accelerates recovery toward that level. Below half target, recovery probes faster, up to three steps per poll. In the 80–100% target band, a poll grows by this step once the bounded hold expires while work waits. |
     field(:load_ramp_step, :integer, default: 1)
-    # @config-reference config-configuration-agent-00 agent.load_cooldown_seconds | integer | 60 | Minimum interval between adaptive capacity reductions. |
+    # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
+    # @config-reference config-configuration-agent-00 agent.load_cooldown_seconds | integer | 60 | Minimum interval between adaptive capacity reductions, and the longest an unchanged envelope holds in the 80–100% target band before probing upward while dispatchable work waits. |
     field(:load_cooldown_seconds, :integer, default: 60)
     # Runtime synthetic load-generator cap; nil derives from CPUs, 0 disables.
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
@@ -338,6 +351,7 @@ defmodule Aiur.Config.Schema.Agent do
         :prior_work_continuation,
         :max_dispatches_per_ticket,
         :max_concurrent_agents,
+        :resource_concurrency,
         :run_queue_threshold,
         :max_concurrent_builds,
         :build_nice,
@@ -375,8 +389,11 @@ defmodule Aiur.Config.Schema.Agent do
         :non_closing_merge_marker,
         :unreviewed_pr_age_limit_minutes,
         :ci_recovery_enabled,
+        :ci_failed_rework,
         :ci_recovery_max_per_poll,
         :ci_recovery_max_per_hour,
+        :ci_recovery_max_per_head,
+        :flake_repair_passes,
         :max_cpu_pressure,
         :target_cpu_pressure,
         :max_load_average,
@@ -423,6 +440,8 @@ defmodule Aiur.Config.Schema.Agent do
     |> validate_number(:unreviewed_pr_age_limit_minutes, greater_than: 0)
     |> validate_number(:ci_recovery_max_per_poll, greater_than: 0)
     |> validate_number(:ci_recovery_max_per_hour, greater_than: 0)
+    |> validate_number(:ci_recovery_max_per_head, greater_than: 0, less_than_or_equal_to: 10)
+    |> validate_number(:flake_repair_passes, greater_than: 0, less_than_or_equal_to: 50)
     |> validate_number(:max_cpu_pressure, greater_than: 0, less_than_or_equal_to: 100)
     |> validate_number(:target_cpu_pressure, greater_than: 0, less_than_or_equal_to: 100)
     |> validate_number(:max_load_average, greater_than: 0)

@@ -3,6 +3,8 @@ defmodule Aiur.Orchestrator.FeatureSupply do
 
   alias Aiur.Orchestrator.FeatureSupplySnapshot
   alias Aiur.Orchestrator.IssueSync.AttentionSnapshot
+  alias Aiur.Orchestrator.PauseGuard
+  alias Aiur.Orchestrator.StalledRootDecisions
   alias Aiur.Orchestrator.State
   alias Aiur.RunTelemetry
   alias Aiur.Signal
@@ -13,10 +15,11 @@ defmodule Aiur.Orchestrator.FeatureSupply do
 
   @spec observe(State.t(), [Aiur.Issue.t()], keyword()) :: State.t()
   def observe(state, issues, opts \\ []) do
-    if state.globally_paused do
+    if PauseGuard.paused?(state) do
       unavailable(state)
     else
-      sample = FeatureSupplySnapshot.build(state, issues)
+      {sample, roots, evidence} = FeatureSupplySnapshot.build_with_roots(state, issues)
+      state = StalledRootDecisions.observe(state, roots, issues, evidence, opts)
       now = Keyword.get(opts, :now_ms, System.monotonic_time(:millisecond))
       timestamp = Keyword.get(opts, :timestamp_ms, System.system_time(:millisecond))
       record = Keyword.get(opts, :record, &RunTelemetry.record/2)
@@ -26,7 +29,7 @@ defmodule Aiur.Orchestrator.FeatureSupply do
       deficit = max(0, sample.free - sample.feature_ready)
       record_interval(previous, now, timestamp, record)
       episode = transition(previous, active, deficit > 0, now, sample, emit, record)
-      %{state | feature_supply: Map.merge(episode, %{at: now, timestamp: timestamp, deficit: deficit, non_feature: sample.non_feature_running, sample: sample})}
+      %{state | feature_supply: Map.merge(episode, %{at: now, timestamp: timestamp, deficit: deficit, non_feature: sample.non_feature_running, sample: sample, held_roots: roots})}
     end
   end
 
