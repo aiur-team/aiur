@@ -9,18 +9,24 @@ defmodule Aiur.OpenAICompat.OpenRouterTraceHandoffTest do
     {:ok, queue} = Agent.start_link(fn -> [tool_response(), done_response()] end)
 
     request_fun = fn request ->
-      send(parent, {:request, self(), request})
-      response = Agent.get_and_update(queue, fn [next | rest] -> {next, rest} end)
+      send(parent, {:request, request})
+      Agent.get_and_update(queue, fn [next | rest] -> {next, rest} end)
+    end
 
-      if request.json["trace"]["generation_name"] == "round 1" do
+    # A hold during HTTP snapshots the current round for replay. Wait until
+    # the tool result before queuing the hold for the next round's checkpoint.
+    on_message = fn
+      %{event: :tool_result} ->
+        send(parent, :tool_result_ready)
+
         receive do
-          :release_request -> :ok
+          :finish_tool_round -> :ok
         after
-          5_000 -> flunk("first request was not released")
+          5_000 -> flunk("tool round was not released")
         end
-      end
 
-      response
+      _event ->
+        :ok
     end
 
     opts = session_opts(request_fun)
@@ -30,22 +36,24 @@ defmodule Aiur.OpenAICompat.OpenRouterTraceHandoffTest do
     turn =
       Task.async(fn ->
         Process.put(:handoff_turn_context, %{workspace: workspace, issue: issue(), opts: Keyword.put(opts, :workspace, workspace), worker_host: nil})
-        CodingAgent.run_turn(session, "Inspect", issue(), [])
+        CodingAgent.run_turn(session, "Inspect", issue(), on_message: on_message)
       end)
 
-    assert_receive {:request, request_pid, first}, 5_000
+    assert_receive {:request, first}, 5_000
+    assert_receive :tool_result_ready, 5_000
     ref = make_ref()
     send(turn.pid, :handoff_hold)
     send(turn.pid, {:handoff_snapshot, self(), ref})
-    send(request_pid, :release_request)
+    send(turn.pid, :finish_tool_round)
     assert_receive {^ref, {:ok, record}}, 5_000
     assert {:ok, saved} = Handoff.provider_state(record)
     assert saved["interrupted"]
     assert saved["trace_round"] == 2
+    assert %{"role" => "tool", "tool_call_id" => "call"} = List.last(saved["messages"])
     refute Jason.encode!(saved) =~ "private-api-key"
     send(turn.pid, :handoff_abort)
     assert {:ok, _} = Task.await(turn, 5_000)
-    assert_receive {:request, _request_pid, _old_completion}, 1_000
+    assert_receive {:request, _old_completion}, 1_000
     assert {:ok, :cleanup_proven} = CodingAgent.stop_session(session)
 
     restore_opts =
