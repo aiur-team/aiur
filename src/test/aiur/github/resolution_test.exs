@@ -29,6 +29,23 @@ defmodule Aiur.GitHub.ReviewThreads.ResolutionTest do
   end
 
   describe "resolve_review_thread/2" do
+    test "refuses resolution when the thread belongs to another pull request" do
+      request_fun = fn %{method: :post, url: "https://api.github.com/graphql", body: body} ->
+        if body["query"] =~ "query AiurReviewThread" do
+          review_thread_node_response("PRRT_other", [], %{"pullRequest" => %{"number" => 43}})
+        else
+          flunk("review-thread resolution ran outside the authorized pull request")
+        end
+      end
+
+      assert {:error, :review_thread_outside_agent_pr} =
+               Resolution.resolve_review_thread("PRRT_other",
+                 request_fun: request_fun,
+                 terminal_reply_body: "Done.",
+                 expected_pr_number: 42
+               )
+    end
+
     test "clean resolve returns {:ok, _}" do
       repo_root = codeowners_repo!("* @owner\n")
 

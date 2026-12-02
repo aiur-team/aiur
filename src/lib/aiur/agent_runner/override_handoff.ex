@@ -1,4 +1,5 @@
 defmodule Aiur.AgentRunner.OverrideHandoff do
+  alias Aiur.AgentSandbox.Git
   @moduledoc "Attests the pushed checkout head at an actual worker handoff."
 
   alias Aiur.{Commands, Shell}
@@ -51,6 +52,7 @@ defmodule Aiur.AgentRunner.OverrideHandoff do
 
     script = """
     set -e
+    #{Git.shell_function()}
     #{assignment}
     override_receipt_head=$(git -C "$override_receipt_workspace" rev-parse --verify HEAD)
     override_receipt_upstream=$(git -C "$override_receipt_workspace" rev-parse --verify '@{upstream}')

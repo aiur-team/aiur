@@ -81,7 +81,7 @@ defmodule Aiur.Workspace.Materialize do
   defp remove_ignored_crash_dumps(workspace) do
     case System.cmd(
            "git",
-           ["-C", workspace, "ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", "erl_crash.dump", ":(glob)**/erl_crash.dump"],
+           AgentSandbox.Git.argv(["-C", workspace, "ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", "erl_crash.dump", ":(glob)**/erl_crash.dump"]),
            stderr_to_stdout: true
          ) do
       {output, 0} -> remove_listed_crash_dumps(workspace, output)

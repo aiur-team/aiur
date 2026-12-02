@@ -38,8 +38,21 @@ defmodule AiurWeb.Routes.Api do
         match(:*, "/api/v1/pane/interrupt", AiurWeb.ObservabilityApiController, :method_not_allowed)
         post("/api/v1/pane/hide", AiurWeb.ObservabilityApiController, :pane_hide)
         match(:*, "/api/v1/pane/hide", AiurWeb.ObservabilityApiController, :method_not_allowed)
+      end
+
+      # Claude's lifecycle hook presents its per-agent bearer credential. It
+      # cannot use the generic client-token pipeline because that token is a
+      # distinct machine credential with broader scopes.
+      scope "/" do
+        pipe_through(:api_write)
+
         post("/api/v1/:issue_identifier/claude-hook", AiurWeb.ObservabilityApiController, :claude_hook)
         match(:*, "/api/v1/:issue_identifier/claude-hook", AiurWeb.ObservabilityApiController, :method_not_allowed)
+      end
+
+      scope "/" do
+        pipe_through([:client_token_write, :api_write])
+
         post("/api/v1/operator/notify", AiurWeb.OperatorNotifyApiController, :create)
         post("/api/v1/agent-conversations", AiurWeb.AgentConversationsApiController, :create)
         match(:*, "/api/v1/agent-conversations", AiurWeb.AgentConversationsApiController, :method_not_allowed)

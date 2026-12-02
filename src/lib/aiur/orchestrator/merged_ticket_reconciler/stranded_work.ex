@@ -15,6 +15,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.StrandedWork do
 
   require Logger
 
+  alias Aiur.AgentSandbox.Git
   alias Aiur.{Config, Signal, Tracker}
   alias Aiur.GitHub.Access
   alias Aiur.GitHub.Config, as: GitHubConfig
@@ -60,7 +61,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.StrandedWork do
   end
 
   defp git(workspace, args) do
-    case System.cmd("git", ["-C", workspace | args], stderr_to_stdout: true) do
+    case Git.command(["-C", workspace | args], stderr_to_stdout: true) do
       {out, 0} ->
         {:ok, String.split(out, "\n", trim: true)}
 

@@ -10,12 +10,12 @@ defmodule Aiur.Workspace.Checkout do
   def valid_workspace?(workspace) when is_binary(workspace) do
     with true <- File.dir?(workspace),
          {git_toplevel, 0} <-
-           System.cmd("git", ["-C", workspace, "rev-parse", "--show-toplevel"], stderr_to_stdout: true),
+           System.cmd(Aiur.AgentSandbox.Git.executable(), AgentSandbox.Git.argv(["-C", workspace, "rev-parse", "--show-toplevel"]), stderr_to_stdout: true),
          {:ok, canonical_workspace} <- PathSafety.canonicalize(workspace),
          {:ok, canonical_git_toplevel} <- PathSafety.canonicalize(String.trim(git_toplevel)),
          true <- canonical_workspace == canonical_git_toplevel,
-         {_head, 0} <- System.cmd("git", ["-C", workspace, "rev-parse", "--verify", "HEAD"], stderr_to_stdout: true),
-         {_status, 0} <- System.cmd("git", ["-C", workspace, "status", "--porcelain"], stderr_to_stdout: true) do
+         {_head, 0} <- System.cmd(Aiur.AgentSandbox.Git.executable(), AgentSandbox.Git.argv(["-C", workspace, "rev-parse", "--verify", "HEAD"]), stderr_to_stdout: true),
+         {_status, 0} <- System.cmd(Aiur.AgentSandbox.Git.executable(), AgentSandbox.Git.argv(["-C", workspace, "status", "--porcelain"]), stderr_to_stdout: true) do
       true
     else
       _ -> false
@@ -66,7 +66,7 @@ defmodule Aiur.Workspace.Checkout do
 
   @spec current_branch(Path.t()) :: String.t() | nil
   def current_branch(workspace) do
-    case System.cmd("git", ["-C", workspace, "symbolic-ref", "--quiet", "--short", "HEAD"], stderr_to_stdout: true) do
+    case System.cmd(Aiur.AgentSandbox.Git.executable(), AgentSandbox.Git.argv(["-C", workspace, "symbolic-ref", "--quiet", "--short", "HEAD"]), stderr_to_stdout: true) do
       {out, 0} -> String.trim(out)
       _ -> nil
     end
@@ -74,8 +74,8 @@ defmodule Aiur.Workspace.Checkout do
 
   defp fetch_remote_branch(workspace, branch_name) do
     case System.cmd(
-           "git",
-           ["-C", workspace, "fetch", "origin", branch_name, "--quiet"],
+           Aiur.AgentSandbox.Git.executable(),
+           AgentSandbox.Git.argv(["-C", workspace, "fetch", "origin", branch_name, "--quiet"]),
            stderr_to_stdout: true
          ) do
       {_out, 0} -> :ok
@@ -90,8 +90,8 @@ defmodule Aiur.Workspace.Checkout do
     # ref may not exist yet for a one-shot fetch by ref, and FETCH_HEAD is the
     # tip we just pulled.
     case System.cmd(
-           "git",
-           ["-C", workspace, "checkout", "-B", branch_name, "FETCH_HEAD"],
+           Aiur.AgentSandbox.Git.executable(),
+           AgentSandbox.Git.argv(["-C", workspace, "checkout", "-B", branch_name, "FETCH_HEAD"]),
            stderr_to_stdout: true
          ) do
       {_out, 0} -> :ok
@@ -101,8 +101,8 @@ defmodule Aiur.Workspace.Checkout do
 
   defp checkout_local_pr_branch(workspace, pr_head_ref) do
     case System.cmd(
-           "git",
-           ["-C", workspace, "checkout", "-B", pr_head_ref],
+           Aiur.AgentSandbox.Git.executable(),
+           AgentSandbox.Git.argv(["-C", workspace, "checkout", "-B", pr_head_ref]),
            stderr_to_stdout: true
          ) do
       {_out, 0} -> :ok
@@ -111,9 +111,9 @@ defmodule Aiur.Workspace.Checkout do
   end
 
   defp checkout_branch(workspace, branch_name, start_point) do
-    args = ["-C", workspace, "checkout", "-B", branch_name] ++ start_point
+    args = AgentSandbox.Git.argv(["-C", workspace, "checkout", "-B", branch_name] ++ start_point)
 
-    case System.cmd("git", args, stderr_to_stdout: true) do
+    case System.cmd(Aiur.AgentSandbox.Git.executable(), args, stderr_to_stdout: true) do
       {_out, 0} -> :ok
       other -> {:error, other}
     end
@@ -124,7 +124,7 @@ defmodule Aiur.Workspace.Checkout do
   defp optimistic_start_point(workspace, start_point) do
     with true <- OptimisticStart.valid_head?(start_point),
          :ok <- fetch_remote_branch(workspace, start_point.ref),
-         {_out, 0} <- System.cmd("git", ["-C", workspace, "merge-base", "--is-ancestor", start_point.sha, "FETCH_HEAD"], stderr_to_stdout: true) do
+         {_out, 0} <- System.cmd(Aiur.AgentSandbox.Git.executable(), AgentSandbox.Git.argv(["-C", workspace, "merge-base", "--is-ancestor", start_point.sha, "FETCH_HEAD"]), stderr_to_stdout: true) do
       [start_point.sha]
     else
       reason ->
@@ -137,7 +137,7 @@ defmodule Aiur.Workspace.Checkout do
   defp fresh_base_start_point(workspace) do
     with base when is_binary(base) <- RepoBase.base_branch(),
          {_out, 0} <-
-           System.cmd("git", ["-C", workspace, "fetch", "origin", base, "--quiet"], stderr_to_stdout: true) do
+           System.cmd(Aiur.AgentSandbox.Git.executable(), AgentSandbox.Git.argv(["-C", workspace, "fetch", "origin", base, "--quiet"]), stderr_to_stdout: true) do
       ["origin/" <> base]
     else
       _ -> []

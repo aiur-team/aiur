@@ -68,6 +68,10 @@ for arg in "$@"; do
         git_context_count=$((git_context_count + 1))
         ;;
       config)
+        case "$arg" in
+          core.fsmonitor=|core.hooksPath=/dev/null|protocol.file.allow=never) ;;
+          *) config_override=true ;;
+        esac
         case "$arg" in alias.*=*) alias_override=true ;; esac
         ;;
     esac
@@ -91,12 +95,15 @@ for arg in "$@"; do
       competing_context=true
       ;;
     -c | --config-env)
-      config_override=true
+      if [ "$arg" = --config-env ]; then config_override=true; fi
       expect_global_value=config
       ;;
     -c?*)
-      config_override=true
       config_value=${arg#-c}
+      case "$config_value" in
+        core.fsmonitor=|core.hooksPath=/dev/null|protocol.file.allow=never) ;;
+        *) config_override=true ;;
+      esac
       case "$config_value" in alias.*=*) alias_override=true ;; esac
       ;;
     --config-env=*)

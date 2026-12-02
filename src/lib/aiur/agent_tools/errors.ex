@@ -115,6 +115,12 @@ defmodule Aiur.AgentTools.Errors do
   def payload(:review_thread_tool_unavailable),
     do: %{"error" => %{"message" => "GitHub review thread tools are unavailable in this runtime."}}
 
+  def payload(:review_thread_scope_unavailable),
+    do: %{"error" => %{"message" => "The agent's pull request could not be verified; the review thread was not changed."}}
+
+  def payload(:review_thread_outside_agent_pr),
+    do: %{"error" => %{"message" => "Review thread tools are limited to the agent's own pull request."}}
+
   def payload(:missing_review_thread_body),
     do: %{"error" => %{"message" => "`aiur_reply_review_thread.body` is required."}}
 

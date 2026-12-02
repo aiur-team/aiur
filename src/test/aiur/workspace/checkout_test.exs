@@ -57,7 +57,19 @@ defmodule Aiur.Workspace.CheckoutTest do
     assert Checkout.current_branch(repo) == "aiur/123-add-new-test-cases"
   end
 
-  test "checkout_fresh_branch resumes an existing remote ticket branch", %{root: root} do
+  test "checkout in an agent workspace does not execute checkout hooks", %{root: root} do
+    repo = init_repo!(Path.join(root, "123"))
+    marker = Path.join(root, "hook-ran")
+    hook = Path.join([repo, ".git", "hooks", "post-checkout"])
+    File.write!(hook, "#!/bin/sh\ntouch #{marker}\n")
+    File.chmod!(hook, 0o755)
+
+    assert :ok = Checkout.checkout_fresh_branch(repo, "aiur/123")
+
+    refute File.exists?(marker)
+  end
+
+  test "checkout_fresh_branch falls back when a local-file remote is refused", %{root: root} do
     remote = Path.join(root, "remote.git")
     source = Path.join(root, "source")
     workspace = Path.join(root, "workspace")
@@ -76,7 +88,7 @@ defmodule Aiur.Workspace.CheckoutTest do
 
     assert :ok = Checkout.checkout_fresh_branch(workspace, branch)
     assert Checkout.current_branch(workspace) == branch
-    assert File.read!(Path.join(workspace, "resume.txt")) == "remote ticket work\n"
+    refute File.exists?(Path.join(workspace, "resume.txt"))
   end
 
   test "checkout_existing_pr_branch falls back to a local branch named the ref", %{root: root} do
@@ -98,7 +110,7 @@ defmodule Aiur.Workspace.CheckoutTest do
   end
 
   defp git!(args) do
-    {output, 0} = System.cmd("git", args, stderr_to_stdout: true)
+    {output, 0} = Aiur.TestGit.cmd(args)
     output
   end
 end

@@ -7,7 +7,9 @@ defmodule Aiur.AppServer.Adapter do
 
   alias Aiur.{AgentEnvironment, Config}
   alias Aiur.AgentEnvironment.ProviderAuth
+  alias Aiur.AgentSandbox.ResourceLimits
   alias Aiur.AgentTools.Dispatch
+  alias Aiur.AgentTools.ReviewThreadScope
   alias Aiur.AppServer.{Messages, RelayPort, Transport, TurnLoop, TurnState}
   alias Aiur.AppServer.Rpc.StreamDiagnostics
   alias Aiur.ProcessTree
@@ -66,7 +68,15 @@ defmodule Aiur.AppServer.Adapter do
 
     tool_executor =
       Keyword.get(opts, :tool_executor, fn tool, arguments ->
-        Dispatch.execute(tool, arguments)
+        tool_opts =
+          if tool in ["aiur_reply_review_thread", "aiur_resolve_review_thread"] do
+            fetcher = Keyword.get(opts, :review_thread_pr_fetcher, &Aiur.CodeHost.fetch_open_pull_request_for_branch/1)
+            [expected_pr_number: ReviewThreadScope.pull_request_number(issue, fetcher)]
+          else
+            []
+          end
+
+        Dispatch.execute(tool, arguments, tool_opts)
       end)
 
     case pause_latched?(session) do
@@ -251,40 +261,47 @@ defmodule Aiur.AppServer.Adapter do
       # exits, without ever selecting by workspace cwd. An explicit `setsid`
       # wrapper here would fork and leave os_pid a dead stub, orphaning the real
       # leader from both containment and the pgrep-anchored teardown walk.
-      port =
-        Port.open(
-          {:spawn_executable, String.to_charlist(executable)},
-          [
-            :binary,
-            :exit_status,
-            :stderr_to_stdout,
-            args: [
-              ~c"-c",
+      command_argv = [
+        executable,
+        "-c",
+        AgentEnvironment.scrub_shell_command(
+          ProviderAuth.shell_command(Keyword.get(opts, :provider_auth_file), command),
+          trusted_bash_env: true
+        )
+      ]
+
+      limit_wrap = Keyword.get(opts, :resource_limit_wrapper, Application.get_env(:aiur, :agent_sandbox_resource_limit_wrapper, &ResourceLimits.wrap/2))
+
+      with {:ok, port_argv} <- limit_wrap.(command_argv, Keyword.get(opts, :resource_limits, [])) do
+        [port_executable | port_args] = port_argv
+
+        port =
+          Port.open(
+            {:spawn_executable, String.to_charlist(port_executable)},
+            [
+              :binary,
+              :exit_status,
+              :stderr_to_stdout,
               # workspace_env/1 has already removed the operator's BASH_ENV or
               # replaced it with Aiur's immutable build-admission hook.
-              String.to_charlist(
-                AgentEnvironment.scrub_shell_command(
-                  ProviderAuth.shell_command(Keyword.get(opts, :provider_auth_file), command),
-                  trusted_bash_env: true
-                )
-              )
-            ],
-            cd: String.to_charlist(workspace),
-            env: AgentEnvironment.workspace_env(workspace) ++ port_env(Keyword.get(opts, :env, [])),
-            line: @port_line_bytes
-          ]
-        )
+              args: Enum.map(port_args, &String.to_charlist/1),
+              cd: String.to_charlist(workspace),
+              env: AgentEnvironment.workspace_env(workspace) ++ port_env(Keyword.get(opts, :env, [])),
+              line: @port_line_bytes
+            ]
+          )
 
-      # A write to a provider that already closed its stdin ends the port with
-      # reason `:epipe`. Through the link that kills this runner before it can
-      # restore a claimed queue item, so observe the port by monitor instead.
-      Process.unlink(port)
-      Port.monitor(port)
+        # A write to a provider that already closed its stdin ends the port with
+        # reason `:epipe`. Through the link that kills this runner before it can
+        # restore a claimed queue item, so observe the port by monitor instead.
+        Process.unlink(port)
+        Port.monitor(port)
 
-      # Invoke this while the spawn primitive still owns control. Callers use
-      # it to record the local process-group lease before any handshake or
-      # session setup can expose a live descendant to an abrupt runner death.
-      contain_port(port, on_port_started)
+        # Invoke this while the spawn primitive still owns control. Callers use
+        # it to record the local process-group lease before any handshake or
+        # session setup can expose a live descendant to an abrupt runner death.
+        contain_port(port, on_port_started)
+      end
     end
   end
 

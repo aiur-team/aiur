@@ -4,7 +4,7 @@ defmodule AiurWeb.ObservabilityApiControllerTest do
   import Plug.Conn
   import Plug.Test
 
-  alias Aiur.{Claude.HookEvents, Config, DecisionStore, IssueLog}
+  alias Aiur.{Claude.HookEvents, Claude.HookToken, Config, DecisionStore, IssueLog}
 
   defmodule ControlOrchestrator do
     use GenServer
@@ -44,12 +44,14 @@ defmodule AiurWeb.ObservabilityApiControllerTest do
   # configured (test_helper sets them globally), so dashboard routes also carry
   # the configured Basic Auth header.
   defp hook_conn(identifier, payload) do
+    token = HookToken.derive(identifier, HookToken.secret_key_base())
+
     :post
     |> conn("/api/v1/#{identifier}/claude-hook", Jason.encode!(payload))
     |> put_req_header("content-type", "application/json")
     |> put_req_header("origin", "http://127.0.0.1")
     |> put_req_header("x-aiur-request", "1")
-    |> authed()
+    |> put_req_header("authorization", "Bearer " <> token)
   end
 
   defp authed(conn) do

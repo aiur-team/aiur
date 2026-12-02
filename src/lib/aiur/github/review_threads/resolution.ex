@@ -277,7 +277,8 @@ defmodule Aiur.GitHub.ReviewThreads.Resolution do
         # The daemon posts the terminal reply with this very token, so the login
         # the verification compares against is the daemon's — not the account
         # agents publish under.
-        with {:ok, daemon_account} <- BotIdentity.daemon_account(opts, request_fun, token) do
+        with :ok <- ensure_agent_thread_scope(thread_body, opts),
+             {:ok, daemon_account} <- BotIdentity.daemon_account(opts, request_fun, token) do
           ResolutionPolicy.verify_review_thread_resolution_ready(
             thread_body,
             thread_id,
@@ -289,6 +290,25 @@ defmodule Aiur.GitHub.ReviewThreads.Resolution do
 
       {:error, reason} ->
         {:error, reason}
+    end
+  end
+
+  defp ensure_agent_thread_scope(thread_body, opts) do
+    case Keyword.fetch(opts, :expected_pr_number) do
+      {:ok, number} when is_integer(number) and number > 0 ->
+        actual = get_in(thread_body, ["data", "node", "pullRequest", "number"])
+
+        cond do
+          actual == number -> :ok
+          is_integer(actual) -> {:error, :review_thread_outside_agent_pr}
+          true -> {:error, :review_thread_scope_unavailable}
+        end
+
+      {:ok, _unavailable} ->
+        {:error, :review_thread_scope_unavailable}
+
+      :error ->
+        :ok
     end
   end
 

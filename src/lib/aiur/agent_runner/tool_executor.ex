@@ -20,6 +20,7 @@ defmodule Aiur.AgentRunner.ToolExecutor do
   alias Aiur.{Commands, CoordinationTasks, EventPublicationLog, Issue, Signal}
 
   alias Aiur.AgentTools.Dispatch
+  alias Aiur.AgentTools.ReviewThreadScope
   alias Aiur.BuildOrder.HistoryBackfill
   alias Aiur.Events
   alias Aiur.GitHub.{IssueDependencies, TicketIntake}
@@ -108,68 +109,78 @@ defmodule Aiur.AgentRunner.ToolExecutor do
     }
 
     fn tool, arguments ->
+      review_scope =
+        if tool in ["aiur_reply_review_thread", "aiur_resolve_review_thread"] do
+          fetcher = Keyword.get(opts, :review_thread_pr_fetcher, &Aiur.CodeHost.fetch_open_pull_request_for_branch/1)
+          [expected_pr_number: ReviewThreadScope.pull_request_number(issue, fetcher)]
+        else
+          []
+        end
+
       Dispatch.execute(
         tool,
         arguments,
-        ticket_follow_up: &TicketIntake.follow_up(&1, issue, Keyword.get(opts, :ticket_intake_opts, [])),
-        message_reader: Keyword.get(opts, :message_reader, fn max -> Orchestrator.read_held_messages(issue.identifier, max) end),
-        alert_emitter: fn name, message, reason, needs_attention, severity ->
-          # Agent-emitted alerts are always per-ticket — namespace under
-          # `ticket.<id>.agent.<name>` so subscribers can bind by ticket
-          # (and so the alert log lines a single ticket together).
-          # Names that already start with `ticket.` or `system.` pass
-          # through unchanged so orchestrator-side callsites (which
-          # pre-build the full topic) aren't double-prefixed.
-          topic = ToolEvents.prefix_with_ticket_namespace(name, issue)
+        [
+          ticket_follow_up: &TicketIntake.follow_up(&1, issue, Keyword.get(opts, :ticket_intake_opts, [])),
+          message_reader: Keyword.get(opts, :message_reader, fn max -> Orchestrator.read_held_messages(issue.identifier, max) end),
+          alert_emitter: fn name, message, reason, needs_attention, severity ->
+            # Agent-emitted alerts are always per-ticket — namespace under
+            # `ticket.<id>.agent.<name>` so subscribers can bind by ticket
+            # (and so the alert log lines a single ticket together).
+            # Names that already start with `ticket.` or `system.` pass
+            # through unchanged so orchestrator-side callsites (which
+            # pre-build the full topic) aren't double-prefixed.
+            topic = ToolEvents.prefix_with_ticket_namespace(name, issue)
 
-          Signal.agent_alert(topic, message,
-            issue: issue,
-            workspace: workspace,
-            worker_host: worker_host,
-            reason: reason,
-            needs_attention: needs_attention,
-            severity: severity,
-            observation_identity: Issue.tracker_identity(issue),
-            observation_source: %{kind: :agent_alert, name: name},
-            observation_provenance: DecisionAttention.observation_provenance(app_session, attempt_id),
-            occurred_at: DateTime.utc_now()
-          )
-        end,
-        event_publisher: fn name, message, payload ->
-          ToolEvents.emit_agent_event(event_context, name, message, payload)
-        end,
-        subscriber: fn pattern -> ToolCoordination.subscribe_for_issue(issue, pattern) end,
-        unsubscriber: fn pattern -> ToolCoordination.unsubscribe_for_issue(issue, pattern) end,
-        blocker_declarer: fn blocker_number ->
-          issue
-          |> ToolCoordination.declare_blocker_for_issue(blocker_number, coordination)
-          |> DeclaredBlockers.after_declare(issue, blocker_number)
-        end,
-        unblocker: fn blocker_number ->
-          issue
-          |> ToolCoordination.unblock_for_issue(blocker_number, coordination)
-          |> DeclaredBlockers.after_unblock(issue, blocker_number)
-        end,
-        history_exporter: fn args -> HistoryBackfill.tool_call(issue, args, Keyword.get(opts, :history_export_opts, [])) end,
-        feature_writer: fn args ->
-          FeatureWriter.write(issue, args, Keyword.get(opts, :feature_opts, []))
-        end,
-        epic_setter: fn args -> EpicSetter.set(issue, args, Keyword.get(opts, :epic_opts, [])) end,
-        ticket_state_setter: fn state_name, review_findings, outside_blocker ->
-          TicketStateSetter.write(
-            issue,
-            state_name,
-            coordination,
-            workspace,
-            worker_host,
-            opts |> Keyword.put(:review_findings, review_findings) |> Keyword.put(:outside_blocker, outside_blocker),
-            &ToolCoordination.ticket_coordination_key/1,
-            &ToolCoordination.coordination_operation_opts/1
-          )
-        end,
-        no_change_finisher: fn evidence, _tool_opts ->
-          NoChangeHandoff.finish(issue, evidence, workspace, opts)
-        end
+            Signal.agent_alert(topic, message,
+              issue: issue,
+              workspace: workspace,
+              worker_host: worker_host,
+              reason: reason,
+              needs_attention: needs_attention,
+              severity: severity,
+              observation_identity: Issue.tracker_identity(issue),
+              observation_source: %{kind: :agent_alert, name: name},
+              observation_provenance: DecisionAttention.observation_provenance(app_session, attempt_id),
+              occurred_at: DateTime.utc_now()
+            )
+          end,
+          event_publisher: fn name, message, payload ->
+            ToolEvents.emit_agent_event(event_context, name, message, payload)
+          end,
+          subscriber: fn pattern -> ToolCoordination.subscribe_for_issue(issue, pattern) end,
+          unsubscriber: fn pattern -> ToolCoordination.unsubscribe_for_issue(issue, pattern) end,
+          blocker_declarer: fn blocker_number ->
+            issue
+            |> ToolCoordination.declare_blocker_for_issue(blocker_number, coordination)
+            |> DeclaredBlockers.after_declare(issue, blocker_number)
+          end,
+          unblocker: fn blocker_number ->
+            issue
+            |> ToolCoordination.unblock_for_issue(blocker_number, coordination)
+            |> DeclaredBlockers.after_unblock(issue, blocker_number)
+          end,
+          history_exporter: fn args -> HistoryBackfill.tool_call(issue, args, Keyword.get(opts, :history_export_opts, [])) end,
+          feature_writer: fn args ->
+            FeatureWriter.write(issue, args, Keyword.get(opts, :feature_opts, []))
+          end,
+          epic_setter: fn args -> EpicSetter.set(issue, args, Keyword.get(opts, :epic_opts, [])) end,
+          ticket_state_setter: fn state_name, review_findings, outside_blocker ->
+            TicketStateSetter.write(
+              issue,
+              state_name,
+              coordination,
+              workspace,
+              worker_host,
+              opts |> Keyword.put(:review_findings, review_findings) |> Keyword.put(:outside_blocker, outside_blocker),
+              &ToolCoordination.ticket_coordination_key/1,
+              &ToolCoordination.coordination_operation_opts/1
+            )
+          end,
+          no_change_finisher: fn evidence, _tool_opts ->
+            NoChangeHandoff.finish(issue, evidence, workspace, opts)
+          end
+        ] ++ review_scope
       )
     end
   end

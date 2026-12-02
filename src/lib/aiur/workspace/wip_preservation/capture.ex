@@ -484,7 +484,13 @@ defmodule Aiur.Workspace.WipPreservation.Capture do
     do: run(git_executable(), ["-C", context.workspace | args], context, stderr_to_stdout?, env)
 
   defp run(command, args, context, stderr_to_stdout?, env \\ []) do
-    Command.run(command, args, timeout_ms: context.limits.command_timeout_ms, env: @git_env ++ env, stderr_to_stdout: stderr_to_stdout?)
+    args = if Path.basename(command) == "git", do: AgentSandbox.Git.argv(args), else: args
+
+    Command.run(command, args,
+      timeout_ms: context.limits.command_timeout_ms,
+      env: @git_env ++ env,
+      stderr_to_stdout: stderr_to_stdout?
+    )
   end
 
   # A test seam: the suite points this at a wrapper that stalls one command.

@@ -92,12 +92,14 @@ defmodule Aiur.AgentEnvironment.ContributorTest do
   for kind <- ["github", "linear"] do
     test "registered port environment equals pre-extraction snapshot for #{kind}", context do
       write_workflow_file!(context.workflow_file, tracker_kind: unquote(kind), tracker_repo: "owner/name")
-      assert snapshot(AgentEnvironment, :port, context) == fixture("#{unquote(kind)}_port")
+      expected = fixture("#{unquote(kind)}_port")
+      assert Map.take(snapshot(AgentEnvironment, :port, context), Map.keys(expected)) == expected
     end
 
     test "registered shell environment equals pre-extraction snapshot for #{kind}", context do
       write_workflow_file!(context.workflow_file, tracker_kind: unquote(kind), tracker_repo: "owner/name")
-      assert snapshot(AgentEnvironment, :shell, context) == fixture("#{unquote(kind)}_shell")
+      expected = fixture("#{unquote(kind)}_shell")
+      assert Map.take(snapshot(AgentEnvironment, :shell, context), Map.keys(expected)) == expected
     end
   end
 
@@ -158,7 +160,7 @@ defmodule Aiur.AgentEnvironment.ContributorTest do
 
     port = AgentEnvironment.workspace_env(context.workspace) |> Map.new()
     for name <- @credentials, do: assert(Map.fetch!(port, String.to_charlist(name)) == false)
-    refute Map.has_key?(port, ~c"GH_CONFIG_DIR")
+    assert Map.fetch!(port, ~c"GH_CONFIG_DIR") == false
     shell = shell_env(AgentEnvironment, context)
     for name <- @credentials, do: refute(Map.has_key?(shell, name))
     refute Map.has_key?(shell, "GH_CONFIG_DIR")

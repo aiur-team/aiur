@@ -18,7 +18,7 @@ defmodule Aiur.Workspace.DirtyGuard do
       task =
         Task.async(fn ->
           try do
-            System.cmd("git", ["-C", workspace, "status", "--porcelain", "--untracked-files=all"],
+            System.cmd("git", AgentSandbox.Git.argv(["-C", workspace, "status", "--porcelain", "--untracked-files=all"]),
               stderr_to_stdout: true,
               env: [{"GIT_OPTIONAL_LOCKS", "0"}]
             )
@@ -54,7 +54,7 @@ defmodule Aiur.Workspace.DirtyGuard do
   def remote_check_script do
     """
     if [ -e "$workspace/.git" ]; then
-      status=$(GIT_OPTIONAL_LOCKS=0 git -C "$workspace" status --porcelain --untracked-files=all 2>/dev/null) || exit 76
+      status=$(GIT_OPTIONAL_LOCKS=0 git -c core.fsmonitor= -c core.hooksPath=/dev/null -c protocol.file.allow=never -C "$workspace" status --porcelain --untracked-files=all 2>/dev/null) || exit 76
       [ -z "$status" ] || exit #{@dirty_status}
     fi
     """

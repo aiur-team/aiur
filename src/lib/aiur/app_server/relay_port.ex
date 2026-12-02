@@ -5,6 +5,7 @@ defmodule Aiur.AppServer.RelayPort do
 
   alias Aiur.{AgentEnvironment, Boot, Config, ProcessReaper, ProcessTree}
   alias Aiur.AgentEnvironment.ProviderAuth
+  alias Aiur.AgentSandbox.ResourceLimits
   alias Aiur.Config.Paths
 
   @spec start(Path.t(), String.t(), list(), keyword()) :: {:ok, pid()} | {:error, term()}
@@ -98,49 +99,55 @@ defmodule Aiur.AppServer.RelayPort do
     do: connect(owner, directory, generation, offset, actor_meta)
 
   defp launch(root, workspace, command, env, opts) do
-    nonce = :crypto.strong_rand_bytes(8) |> Base.encode16(case: :lower)
-    id = "#{Paths.repo_name()}.#{Paths.sanitize(Path.basename(workspace))}.#{nonce}"
-    directory = Path.join([root, "agent-relays", id])
-    File.mkdir_p!(directory)
-    File.chmod!(directory, 0o700)
-    spec_path = Path.join(directory, "spawn.json")
+    argv = [
+      System.find_executable("bash"),
+      "-c",
+      AgentEnvironment.scrub_shell_command(
+        ProviderAuth.shell_command(Keyword.get(opts, :provider_auth_file), command),
+        trusted_bash_env: true
+      )
+    ]
 
-    spec = %{
-      argv: [
-        System.find_executable("bash"),
-        "-c",
-        AgentEnvironment.scrub_shell_command(
-          ProviderAuth.shell_command(Keyword.get(opts, :provider_auth_file), command),
-          trusted_bash_env: true
-        )
-      ],
-      cwd: workspace,
-      env: launch_env(env),
-      backend: Keyword.get(opts, :backend, "app_server"),
-      relay_id: id,
-      spawn_nonce: nonce,
-      orphan_timeout_seconds: Config.settings!().agent.relay_orphan_timeout_seconds
-    }
+    limit_wrap = Keyword.get(opts, :resource_limit_wrapper, Application.get_env(:aiur, :agent_sandbox_resource_limit_wrapper, &ResourceLimits.wrap/2))
 
-    try do
-      File.write!(spec_path, Jason.encode!(spec))
-      File.chmod!(spec_path, 0o600)
-      script = Keyword.get(opts, :relay_script, Application.app_dir(:aiur, "priv/agent_relay.py"))
+    with {:ok, argv} <- limit_wrap.(argv, Keyword.get(opts, :resource_limits, [])) do
+      nonce = :crypto.strong_rand_bytes(8) |> Base.encode16(case: :lower)
+      id = "#{Paths.repo_name()}.#{Paths.sanitize(Path.basename(workspace))}.#{nonce}"
+      directory = Path.join([root, "agent-relays", id])
+      File.mkdir_p!(directory)
+      File.chmod!(directory, 0o700)
+      spec_path = Path.join(directory, "spawn.json")
 
-      case System.cmd("python3", [script, "--directory", directory, "--spec", spec_path], stderr_to_stdout: true) do
-        {_output, 0} ->
-          {:ok, directory}
+      spec = %{
+        argv: argv,
+        cwd: workspace,
+        env: launch_env(env),
+        backend: Keyword.get(opts, :backend, "app_server"),
+        relay_id: id,
+        spawn_nonce: nonce,
+        orphan_timeout_seconds: Config.settings!().agent.relay_orphan_timeout_seconds
+      }
 
-        {output, status} ->
+      try do
+        File.write!(spec_path, Jason.encode!(spec))
+        File.chmod!(spec_path, 0o600)
+        script = Keyword.get(opts, :relay_script, Application.app_dir(:aiur, "priv/agent_relay.py"))
+
+        case System.cmd("python3", [script, "--directory", directory, "--spec", spec_path], stderr_to_stdout: true) do
+          {_output, 0} ->
+            {:ok, directory}
+
+          {output, status} ->
+            File.rm_rf(directory)
+            {:error, {:relay_launch_failed, status, output}}
+        end
+      rescue
+        error ->
           File.rm_rf(directory)
-          {:error, {:relay_launch_failed, status, output}}
+          {:error, {:relay_launch_failed, Exception.message(error)}}
+      after
+        File.rm(spec_path)
       end
-    rescue
-      error ->
-        File.rm_rf(directory)
-        {:error, {:relay_launch_failed, Exception.message(error)}}
-    after
-      File.rm(spec_path)
     end
   end
 

@@ -12,6 +12,7 @@ defmodule Aiur.AgentRunner.MergedNoop do
   """
 
   alias Aiur.AgentRunner.{StoppedSessionPrompt, TurnLoop}
+  alias Aiur.AgentSandbox.Git
   alias Aiur.Orchestrator.{MergedPullRequestFinder, ReworkGate, TicketTransition}
 
   @doc "Writes the review handback when the ticket has a merged PR and no open one."
@@ -33,7 +34,7 @@ defmodule Aiur.AgentRunner.MergedNoop do
   end
 
   defp workspace_branch(workspace) when is_binary(workspace) do
-    case System.cmd("git", ["-C", workspace, "branch", "--show-current"], stderr_to_stdout: true) do
+    case Git.command(["-C", workspace, "branch", "--show-current"], stderr_to_stdout: true) do
       {branch, 0} -> if String.trim(branch) == "", do: nil, else: String.trim(branch)
       _not_a_checkout -> nil
     end

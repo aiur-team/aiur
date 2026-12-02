@@ -16,6 +16,7 @@ defmodule Aiur.GitHub.ReviewThreads do
       ... on PullRequestReviewThread {
         id
         isResolved
+        pullRequest { number }
         path
         line
         comments(last: 20) {
@@ -278,6 +279,22 @@ defmodule Aiur.GitHub.ReviewThreads do
   @spec fetch_review_thread(function(), String.t(), String.t()) :: {:ok, map()} | {:error, term()}
   def fetch_review_thread(request_fun, token, thread_id) do
     Access.github_graphql(request_fun, token, @review_thread_query, %{"id" => thread_id}, caller: :review_threads_verify)
+  end
+
+  @doc "Check that a thread belongs to the PR authorized for the current agent."
+  @spec ensure_thread_in_pull_request(function(), String.t(), String.t(), pos_integer()) :: :ok | {:error, term()}
+  def ensure_thread_in_pull_request(request_fun, token, thread_id, expected_pr_number)
+      when is_function(request_fun, 1) and is_binary(token) and is_binary(thread_id) and is_integer(expected_pr_number) do
+    with {:ok, body} <- fetch_review_thread(request_fun, token, thread_id),
+         number when is_integer(number) <- get_in(body, ["data", "node", "pullRequest", "number"]),
+         true <- number == expected_pr_number do
+      :ok
+    else
+      nil -> {:error, :review_thread_scope_unavailable}
+      false -> {:error, :review_thread_outside_agent_pr}
+      {:error, _reason} = error -> error
+      _ -> {:error, :review_thread_scope_unavailable}
+    end
   end
 
   @spec review_thread_from_body(map()) :: map()

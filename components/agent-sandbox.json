@@ -14,8 +14,10 @@
     "src/lib/aiur/agent_process_log/**",
     "src/lib/aiur/agent_resource_guard.ex",
     "src/lib/aiur/agent_resource_guard/**",
+    "src/lib/aiur/agent_sandbox/**",
     "src/lib/aiur/agent_scratch.ex",
     "src/lib/aiur/agent_shell_hook.ex",
+    "packages/elixir/agent_sandbox/**",
     "src/lib/aiur/build_gate.ex",
     "src/lib/aiur/build_gate/**",
     "src/lib/aiur/build_gate_hold_monitor.ex",
@@ -31,7 +33,8 @@
     "config",
     "kernel",
     "signal",
-    "workspace"
+    "workspace",
+    "agent-sandbox-core"
   ],
   "optional": [],
   "owns": {

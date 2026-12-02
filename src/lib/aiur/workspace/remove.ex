@@ -1,4 +1,6 @@
 defmodule Aiur.Workspace.Remove do
+  alias Aiur.AgentSandbox.Git
+
   @moduledoc """
   Workspace removal: local and remote retention with before_remove hook dispatch
   and per-issue multi-host fanout.
@@ -136,6 +138,7 @@ defmodule Aiur.Workspace.Remove do
   @spec remote_dirty_check() :: String.t()
   def remote_dirty_check do
     [
+      Git.shell_function(),
       "if [ -e \"$workspace/.git\" ]; then",
       "  status=$(git -C \"$workspace\" status --porcelain --untracked-files=normal 2>/dev/null) || exit #{@remote_status_failed}",
       "  if [ -n \"$status\" ]; then",

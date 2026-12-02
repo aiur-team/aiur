@@ -153,14 +153,14 @@ defmodule Aiur.AgentEnvironment.WorkspaceEnvExportTest do
       assert File.dir?(Path.join(workspace, ".aiur-runtime/tmp"))
     end
 
-    test "workspace_env/1 leaves TMPDIR alone when the scratch dir is unusable", %{workspace: workspace} do
+    test "workspace_env/1 unsets inherited TMPDIR when the scratch dir is unusable", %{workspace: workspace} do
       File.mkdir_p!(Path.join(workspace, ".aiur-runtime"))
       File.write!(Path.join(workspace, ".aiur-runtime/tmp"), "not a directory")
 
       env = AgentEnvironment.workspace_env(workspace)
 
-      assert List.keyfind(env, ~c"TMPDIR", 0) == nil
-      assert List.keyfind(env, ~c"TMPPREFIX", 0) == nil
+      assert List.keyfind(env, ~c"TMPDIR", 0) == {~c"TMPDIR", false}
+      assert List.keyfind(env, ~c"TMPPREFIX", 0) == {~c"TMPPREFIX", false}
     end
 
     test "the export prefix redirects TMPDIR for the SSH-launch path", %{workspace: workspace} do

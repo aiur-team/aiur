@@ -8,6 +8,7 @@ defmodule Aiur.Claude.Repl.Launcher do
   require Logger
 
   alias Aiur.{AgentEnvironment, ProcessReaper, Tmux}
+  alias Aiur.AgentSandbox.ResourceLimits
   alias Aiur.AgentEnvironment.ProviderAuth
   alias Aiur.Claude.Config
   alias Aiur.Claude.Repl.Command
@@ -97,6 +98,20 @@ defmodule Aiur.Claude.Repl.Launcher do
         Keyword.take(ctx.opts, [:base_branch, :provider_auth_file])
       )
 
+    limit_wrapper =
+      Keyword.get(
+        ctx.opts,
+        :resource_limit_wrapper,
+        Application.get_env(:aiur, :agent_sandbox_resource_limit_wrapper, &ResourceLimits.wrap/2)
+      )
+
+    with {:ok, argv} <- limit_wrapper.(["bash", "-c", command], Keyword.get(ctx.opts, :resource_limits, [])) do
+      bounded_command = Enum.map_join(argv, " ", &Aiur.Shell.escape/1)
+      launch_staged_command(ctx, settings_path, resume_id, bounded_command)
+    end
+  end
+
+  defp launch_staged_command(ctx, settings_path, resume_id, command) do
     Aiur.Perf.event(:repl_agent_spawn,
       workspace: ctx.workspace,
       remote_control: ctx.rc?,

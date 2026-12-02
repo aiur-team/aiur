@@ -49,7 +49,11 @@ defmodule Aiur.Workspace.RestackGit do
   defp config do
     [
       "-c",
+      "core.fsmonitor=",
+      "-c",
       "core.hooksPath=/dev/null",
+      "-c",
+      "protocol.file.allow=never",
       "-c",
       "credential.https://github.com.helper=",
       "-c",

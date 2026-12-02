@@ -96,13 +96,13 @@ defmodule Aiur.WorkflowEngine.Expedite do
 
   defp diff(_workspace, _worker_host, _base, _head), do: :error
 
-  defp diff_result(workspace, nil, args), do: System.cmd("git", ["-C", workspace | args], stderr_to_stdout: true)
+  defp diff_result(workspace, nil, args), do: System.cmd("git", AgentSandbox.Git.argv(["-C", workspace | args]), stderr_to_stdout: true)
 
   defp diff_result(workspace, worker_host, args) do
     assignment = Remote.remote_shell_assign("expedite_workspace", workspace)
     command = Enum.map_join(args, " ", &Shell.escape/1)
 
-    case Remote.run_remote_command(worker_host, assignment <> "\ngit -C \"$expedite_workspace\" " <> command, 5_000) do
+    case Remote.run_remote_command(worker_host, assignment <> "\ngit -c core.fsmonitor= -c core.hooksPath=/dev/null -c protocol.file.allow=never -C \"$expedite_workspace\" " <> command, 5_000) do
       {:ok, result} -> result
       _ -> :error
     end

@@ -337,8 +337,8 @@ defmodule Aiur.Config.CodexSandboxPolicy do
 
   defp local_git_metadata_root(workspace_root) do
     with git when is_binary(git) <- System.find_executable("git"),
-         {_output, 0} <- System.cmd(git, ["-C", workspace_root, "rev-parse", "--is-inside-work-tree"], stderr_to_stdout: true),
-         {git_dir, 0} <- System.cmd(git, ["-C", workspace_root, "rev-parse", "--git-dir"], stderr_to_stdout: true),
+         {_output, 0} <- System.cmd(git, AgentSandbox.Git.argv(["-C", workspace_root, "rev-parse", "--is-inside-work-tree"]), stderr_to_stdout: true),
+         {git_dir, 0} <- System.cmd(git, AgentSandbox.Git.argv(["-C", workspace_root, "rev-parse", "--git-dir"]), stderr_to_stdout: true),
          expanded_git_dir <- expand_git_dir(workspace_root, String.trim(git_dir)),
          {:ok, canonical_git_dir} <- PathSafety.canonicalize(expanded_git_dir),
          true <- path_inside?(canonical_git_dir, workspace_root) do

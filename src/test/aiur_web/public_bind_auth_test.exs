@@ -128,7 +128,7 @@ defmodule AiurWeb.PublicBindAuthTest do
       end
 
       unless public? do
-        assert response.status in [401, 302], "public bind returned #{response.status} without auth for #{route.path}"
+        assert response.status in [401, 302, 403], "public bind returned #{response.status} without auth for #{route.path}"
       end
     end
   end

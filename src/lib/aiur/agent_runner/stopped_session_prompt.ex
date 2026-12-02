@@ -1,4 +1,6 @@
 defmodule Aiur.AgentRunner.StoppedSessionPrompt do
+  alias Aiur.AgentSandbox.Git
+
   @moduledoc """
   Builds bounded first-turn context for a kept workspace with uncommitted work.
 
@@ -60,7 +62,7 @@ defmodule Aiur.AgentRunner.StoppedSessionPrompt do
   end
 
   defp git_status(workspace) do
-    System.cmd("git", ["-C", workspace, "status", "--short"], stderr_to_stdout: true)
+    Git.command(["-C", workspace, "status", "--short"], stderr_to_stdout: true)
   rescue
     _error -> {"", 1}
   end

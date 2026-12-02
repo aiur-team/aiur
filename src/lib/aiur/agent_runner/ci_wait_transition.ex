@@ -2,6 +2,7 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
   @moduledoc false
 
   alias Aiur.AgentRunner.ReworkHandoffGuard
+  alias Aiur.AgentSandbox.Git
   alias Aiur.{Commands, Orchestrator.ReworkGate, ReviewPolicy}
 
   @spec write(map(), String.t(), String.t()) :: {:ok, map()} | {:error, term()}
@@ -84,8 +85,8 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
   # Only a local checkout root is inspected; a remote worker's path or an unreadable checkout fails open.
   defp verify_published(%{handoff_workspace: workspace}, pr) when is_binary(workspace) do
     with true <- File.exists?(Path.join(workspace, ".git")),
-         {status, 0} <- System.cmd("git", ["-C", workspace, "status", "--porcelain"], stderr_to_stdout: true),
-         {head, 0} <- System.cmd("git", ["-C", workspace, "rev-parse", "HEAD"], stderr_to_stdout: true) do
+         {status, 0} <- Git.command(["-C", workspace, "status", "--porcelain"], stderr_to_stdout: true),
+         {head, 0} <- Git.command(["-C", workspace, "rev-parse", "HEAD"], stderr_to_stdout: true) do
       head = String.trim(head)
       pr_head = ReworkGate.head_sha(pr)
 

@@ -29,6 +29,12 @@ defmodule AiurWeb.RouteAuthCensusTest do
     :gateway_write
   ]
   @intentionally_public [{:get, "/healthz"}, {:get, "/readyz"}, {:get, "/api/v1/gateway/hello"}, {:*, "/api/v1/gateway/hello"}, {:post, "/api/v1/gateway/enroll"}]
+  @handler_authenticated [
+    # The per-issue Claude bearer is validated by the controller, after the
+    # shared write pipeline checks request origin and method headers.
+    {:post, "/api/v1/:issue_identifier/claude-hook"},
+    {:*, "/api/v1/:issue_identifier/claude-hook"}
+  ]
   @audited_sockets %{
     "/events" => AiurWeb.EventsSocket,
     "/live" => Phoenix.LiveView.Socket,
@@ -42,7 +48,9 @@ defmodule AiurWeb.RouteAuthCensusTest do
           method = if(route.verb == :*, do: "AIURCENSUS", else: route.verb |> to_string() |> String.upcase()),
           info = Phoenix.Router.route_info(AiurWeb.Router, method, route.path, "localhost"),
           info == :error or info.route != route.path or
-            (not Enum.any?(info.pipe_through, &(&1 in @authenticators)) and {route.verb, route.path} not in @intentionally_public) do
+            (not Enum.any?(info.pipe_through, &(&1 in @authenticators)) and
+               {route.verb, route.path} not in @intentionally_public and
+               {route.verb, route.path} not in @handler_authenticated) do
         {route.verb, route.path, info}
       end
 

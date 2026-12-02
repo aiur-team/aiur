@@ -84,8 +84,9 @@ defmodule Aiur.AgentTools.ReviewThreads do
         Application.get_env(:aiur, :review_thread_replier)
 
     with {:ok, review_thread_id, body} <- normalize_reply_review_thread_arguments(arguments),
+         {:ok, github_opts} <- scoped_github_opts(opts),
          replier when is_function(replier, 3) <- review_thread_replier,
-         {:ok, response} <- replier.(review_thread_id, body, []) do
+         {:ok, response} <- replier.(review_thread_id, body, github_opts) do
       Response.build(true, Response.encode_payload(response))
     else
       nil ->
@@ -103,9 +104,10 @@ defmodule Aiur.AgentTools.ReviewThreads do
 
     with {:ok, review_thread_id, terminal_reply_body} <-
            normalize_resolve_review_thread_arguments(arguments),
+         {:ok, github_opts} <- scoped_github_opts(opts),
          resolver when is_function(resolver, 2) <- review_thread_resolver,
          {:ok, response} <-
-           resolver.(review_thread_id, terminal_reply_body: terminal_reply_body) do
+           resolver.(review_thread_id, Keyword.put(github_opts, :terminal_reply_body, terminal_reply_body)) do
       Response.build(true, Response.encode_payload(response))
     else
       nil ->
@@ -113,6 +115,19 @@ defmodule Aiur.AgentTools.ReviewThreads do
 
       {:error, reason} ->
         Response.failure(Errors.payload(reason))
+    end
+  end
+
+  defp scoped_github_opts(opts) do
+    case Keyword.fetch(opts, :expected_pr_number) do
+      {:ok, number} when is_integer(number) and number > 0 ->
+        {:ok, [expected_pr_number: number]}
+
+      {:ok, _unavailable} ->
+        {:error, :review_thread_scope_unavailable}
+
+      :error ->
+        {:ok, []}
     end
   end
 

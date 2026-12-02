@@ -1,0 +1,34 @@
+{
+  "id": "agent-sandbox-core",
+  "name": "Agent sandbox core",
+  "layer": 1,
+  "kind": "package",
+  "paths": [
+    ".github/workflows/agent-sandbox-standalone.yml",
+    "packages/elixir/agent_sandbox/**",
+    "scripts/check-agent-sandbox-isolation.sh"
+  ],
+  "facades": [
+    "AgentSandbox"
+  ],
+  "requires": [],
+  "optional": [],
+  "owns": {
+    "config": [],
+    "env": [],
+    "state": [],
+    "capabilities": []
+  },
+  "prior": [],
+  "dependency_kind": "optional",
+  "summary": "Builds explicit launch policy and safe process inputs for agent sandboxes.",
+  "docs": [],
+  "install": {
+    "type": "included"
+  },
+  "status": "optional",
+  "config": [],
+  "env": [],
+  "capabilities": [],
+  "goal": "run-agents"
+}

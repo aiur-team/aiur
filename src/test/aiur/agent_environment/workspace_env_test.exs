@@ -36,6 +36,33 @@ defmodule Aiur.AgentEnvironment.WorkspaceEnvTest do
     refute remote_output =~ "elevenlabs-secret"
   end
 
+  test "unsets inherited variables outside the explicit child environment" do
+    inherited = [
+      {"AIUR_SUPERVISOR_TOKEN", "secret"},
+      {"SSH_AUTH_SOCK", "/tmp/agent.sock"},
+      {"MIX_ENV", "test"},
+      {"MISE_DATA_DIR", "/opt/mise"},
+      {"CARGO_HOME", "/opt/cargo"},
+      {"MISE_GITHUB_TOKEN", "mise-secret"}
+    ]
+
+    env = AgentEnvironment.workspace_env("/work/aiur/8047", inherited_env: inherited)
+
+    assert {~c"AIUR_SUPERVISOR_TOKEN", false} in env
+    assert {~c"SSH_AUTH_SOCK", false} in env
+    assert {~c"MIX_ENV", ~c"test"} in env
+    assert {~c"MISE_DATA_DIR", ~c"/opt/mise"} in env
+    assert {~c"CARGO_HOME", ~c"/opt/cargo"} in env
+    assert {~c"MISE_GITHUB_TOKEN", false} in env
+
+    prefix = AgentEnvironment.workspace_env_export_prefix("/work/aiur/8047")
+    vars = inherited ++ [{"AIUR_DASHBOARD_PASSWORD", "dashboard-secret"}]
+    command = "#{prefix}; env | grep -E '^(AIUR_SUPERVISOR_TOKEN|SSH_AUTH_SOCK|AIUR_DASHBOARD_PASSWORD)=' || true"
+    {output, 0} = System.cmd("bash", ["-lc", command], env: vars)
+
+    assert output == ""
+  end
+
   # The GitHub App credentials are the daemon's identity (#2266). This asserts on
   # the RESULTING environment, not on the scrub list, and includes a name that
   # does not exist yet — so a future App credential that is added without being

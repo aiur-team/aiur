@@ -15,7 +15,7 @@ defmodule Aiur.Workspace.RestackTest do
     File.write!(hook, "#!/bin/sh\ntouch restack-hook-ran\n")
     File.chmod!(hook, 0o755)
     before = git(ctx.workspace, ["status", "--porcelain"])
-    assert {:ok, {:pushed, sha}} = Restack.run(ctx.workspace, "dependent", 42, "main", ctx.merge)
+    assert {:ok, {:pushed, sha}} = restack(ctx, "dependent", 42, "main")
     assert remote(ctx) == sha
     refute File.exists?(Path.join(ctx.workspace, "restack-hook-ran"))
     assert git(ctx.workspace, ["diff", "--name-only", "main", sha]) == "shared"
@@ -25,7 +25,7 @@ defmodule Aiur.Workspace.RestackTest do
     assert git(ctx.workspace, ["rev-parse", "HEAD"]) == ctx.dependent
     assert git(ctx.workspace, ["status", "--porcelain"]) == before
     assert git(ctx.workspace, ["show", "-s", "--format=%B", sha]) =~ "Aiur-Restack: blocker=#42 blocker-head="
-    assert {:ok, :already_contained} = Restack.run(ctx.workspace, "dependent", 42, "main", ctx.merge)
+    assert {:ok, :already_contained} = restack(ctx, "dependent", 42, "main")
     assert remote(ctx) == sha
   end
 
@@ -34,7 +34,7 @@ defmodule Aiur.Workspace.RestackTest do
     File.write!(Path.join(ctx.workspace, "shared"), "later main\n")
     commit(ctx.workspace, "later")
     git(ctx.workspace, ["push", "origin", "main"])
-    assert {:conflict, ["shared"]} = Restack.run(ctx.workspace, "dependent", 42, "main", ctx.merge)
+    assert {:conflict, ["shared"]} = restack(ctx, "dependent", 42, "main")
     assert remote(ctx) == ctx.dependent
   end
 
@@ -49,13 +49,13 @@ defmodule Aiur.Workspace.RestackTest do
       command(path, args)
     end
 
-    assert {:error, :remote_moved} = Restack.run(ctx.workspace, "dependent", 42, "main", ctx.merge, command: cmd)
+    assert {:error, :remote_moved} = restack(ctx, "dependent", 42, "main", command: cmd)
     assert remote(ctx) == git(ctx.workspace, ["rev-parse", "HEAD"])
     refute remote(ctx) == ctx.dependent
   end
 
   test "missing blocker ref does not push", ctx do
-    assert {:error, {:git_failed, "fetch"}} = Restack.run(ctx.workspace, "dependent", 43, "main", ctx.merge)
+    assert {:error, {:git_failed, "fetch"}} = restack(ctx, "dependent", 43, "main")
     assert remote(ctx) == ctx.dependent
   end
 
@@ -66,7 +66,7 @@ defmodule Aiur.Workspace.RestackTest do
     commit(ctx.workspace, "logical")
     before = git(ctx.workspace, ["rev-parse", "HEAD"])
     git(ctx.workspace, ["push", "origin", "logical"])
-    assert {:ok, {:pushed, sha}} = Restack.run(ctx.workspace, "logical", 42, "main", ctx.merge)
+    assert {:ok, {:pushed, sha}} = restack(ctx, "logical", 42, "main")
     assert git(ctx.origin, ["rev-parse", "refs/heads/logical"]) == sha
     assert git(ctx.workspace, ["diff", "--name-only", "main", sha]) == "logical-only"
     assert {_, 0} = command(ctx.workspace, ["merge-base", "--is-ancestor", before, sha])
@@ -81,7 +81,7 @@ defmodule Aiur.Workspace.RestackTest do
     File.write!(Path.join(ctx.workspace, "blocker-only"), "blocker later push\n")
     commit(ctx.workspace, "main includes later blocker")
     git(ctx.workspace, ["push", "origin", "main"])
-    assert {:ok, {:pushed, sha}} = Restack.run(ctx.workspace, "dependent", 42, "main", ctx.merge)
+    assert {:ok, {:pushed, sha}} = restack(ctx, "dependent", 42, "main")
     assert remote(ctx) == sha
     assert git(ctx.workspace, ["show", "#{sha}:blocker-only"]) == "blocker later push"
     assert git(ctx.workspace, ["diff", "--name-only", "main", sha]) == "shared"
@@ -89,11 +89,15 @@ defmodule Aiur.Workspace.RestackTest do
 
   test "unsupported git stops before fetching or pushing", ctx do
     command = fn _path, ["version"] -> {"git version 2.39.5\n", 0} end
-    assert {:error, :unsupported_git} = Restack.run(ctx.workspace, "dependent", 42, "main", ctx.merge, command: command)
+    assert {:error, :unsupported_git} = restack(ctx, "dependent", 42, "main", command: command)
     assert remote(ctx) == ctx.dependent
   end
 
   defp remote(ctx), do: git(ctx.origin, ["rev-parse", "refs/heads/dependent"])
+
+  defp restack(ctx, branch, blocker, base, opts \\ []) do
+    Restack.run(ctx.workspace, branch, blocker, base, ctx.merge, Keyword.put_new(opts, :command, &RestackFixture.command/2))
+  end
 
   defp commit(path, message) do
     git(path, ["add", "."])

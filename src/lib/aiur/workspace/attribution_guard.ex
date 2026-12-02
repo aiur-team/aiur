@@ -175,7 +175,7 @@ defmodule Aiur.Workspace.AttributionGuard do
   defp tracked?(workspace) do
     match?(
       {_out, 0},
-      System.cmd("git", ["-C", workspace, "ls-files", "--error-unmatch", @claude_settings], stderr_to_stdout: true)
+      System.cmd("git", AgentSandbox.Git.argv(["-C", workspace, "ls-files", "--error-unmatch", @claude_settings]), stderr_to_stdout: true)
     )
   rescue
     _git_unavailable -> false

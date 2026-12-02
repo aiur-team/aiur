@@ -8,6 +8,7 @@ defmodule Aiur.Claude.HookSettings do
   alongside whatever the Executor already configured.
   """
 
+  alias Aiur.Claude.HookToken
   alias Aiur.Config.Paths
 
   # UserPromptSubmit = input received; PostToolUse = progress/heartbeat;
@@ -39,6 +40,8 @@ defmodule Aiur.Claude.HookSettings do
     url =
       String.trim_trailing(dashboard_url, "/") <> "/api/v1/#{URI.encode(identifier)}/claude-hook"
 
+    token = HookToken.derive(identifier, HookToken.secret_key_base())
+
     producer =
       case spool_path(identifier) do
         {:ok, path} ->
@@ -57,6 +60,9 @@ defmodule Aiur.Claude.HookSettings do
     producer <>
       "curl -sS -m 2 -o /dev/null " <>
       "-H 'Content-Type: application/json' -H 'Origin: http://127.0.0.1' -H 'X-Aiur-Request: 1' " <>
+      "-H " <>
+      single_quote("Authorization: Bearer " <> token) <>
+      " " <>
       "--data-binary @- " <> single_quote(url) <> " >/dev/null 2>&1; exit 0"
   end
 
@@ -79,8 +85,9 @@ defmodule Aiur.Claude.HookSettings do
     with :ok <- require_python(),
          {:ok, _spool} <- spool_path(identifier),
          :ok <- File.mkdir_p(dir),
+         :ok <- File.chmod(dir, 0o700),
          path = Path.join(dir, "#{slug(identifier)}-#{System.unique_integer([:positive])}.json"),
-         :ok <- File.write(path, Jason.encode!(settings(identifier, dashboard_url))) do
+         :ok <- write_private_settings(path, Jason.encode!(settings(identifier, dashboard_url))) do
       {:ok, path}
     end
   end
@@ -101,6 +108,17 @@ defmodule Aiur.Claude.HookSettings do
 
   defp require_python do
     if System.find_executable("python3"), do: :ok, else: {:error, :claude_hook_spool_requires_python3}
+  end
+
+  defp write_private_settings(path, contents) do
+    with :ok <- File.write(path, contents),
+         :ok <- File.chmod(path, 0o600) do
+      :ok
+    else
+      {:error, _reason} = error ->
+        File.rm(path)
+        error
+    end
   end
 
   defp single_quote(value), do: "'" <> String.replace(value, "'", "'\\''") <> "'"

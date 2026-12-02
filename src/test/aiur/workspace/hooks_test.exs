@@ -97,6 +97,50 @@ defmodule Aiur.Workspace.HooksTest do
     assert :ok = Hooks.run_after_run(workspace, issue_context, nil)
   end
 
+  test "local hooks pass through the shared resource limit wrapper", %{workspace: workspace, test_root: test_root} do
+    parent = self()
+    previous = Application.fetch_env(:aiur, :agent_sandbox_resource_limit_wrapper)
+
+    Application.put_env(:aiur, :agent_sandbox_resource_limit_wrapper, fn argv, limits ->
+      send(parent, {:hook_resource_limit_request, argv, limits})
+      {:ok, argv}
+    end)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, value} -> Application.put_env(:aiur, :agent_sandbox_resource_limit_wrapper, value)
+        :error -> Application.delete_env(:aiur, :agent_sandbox_resource_limit_wrapper)
+      end
+    end)
+
+    write_workflow_file!(Workflow.workflow_file_path(),
+      workspace_root: test_root,
+      hook_timeout_ms: 2_500,
+      hook_after_run: "printf hook-bounded"
+    )
+
+    issue_context = %{issue_id: 1, issue_identifier: "hook-limit", issue_state: nil, issue_labels: [], pr_head_ref: nil}
+    assert :ok = Hooks.run_after_run(workspace, issue_context, nil)
+
+    assert_received {:hook_resource_limit_request, [shell, "-c", command], [timeout_seconds: 3]}
+    assert String.ends_with?(shell, "/bash")
+    assert command =~ "hook-bounded"
+  end
+
+  test "local hooks deny the file transport for ticket-workspace Git calls", %{workspace: workspace, test_root: test_root} do
+    bare_remote = Path.join(test_root, "remote.git")
+    assert {_output, 0} = Aiur.TestGit.cmd(["init", "--bare", bare_remote])
+
+    write_workflow_file!(Workflow.workflow_file_path(),
+      workspace_root: test_root,
+      hook_after_run: "if git clone #{Aiur.Shell.escape(bare_remote)} clone 2>/dev/null; then exit 96; else exit 0; fi"
+    )
+
+    issue_context = %{issue_id: 1, issue_identifier: "hook-git", issue_state: nil, issue_labels: [], pr_head_ref: nil}
+    assert :ok = Hooks.run_after_run(workspace, issue_context, nil)
+    refute File.exists?(Path.join(workspace, "clone"))
+  end
+
   test "a timed out local hook process group is gone before its retry starts", %{workspace: workspace, test_root: test_root} do
     child_pid_file = Path.join(test_root, "hook-child.pid")
 
@@ -285,7 +329,8 @@ defmodule Aiur.Workspace.HooksTest do
     assert command =~
              "export AIUR_TICKET_BRANCH='aiur/123-add-new-test-cases' AIUR_GIT_NAME='#{git_name}' AIUR_GIT_EMAIL='#{git_email}' AIUR_HOOK_TICKET_ID='1' AIUR_HOOK_TICKET_IDENTIFIER='123' AIUR_HOOK_RUNNER_PID='#{inspect(self())}';"
 
-    assert command =~ "cd '#{workspace}' && unset "
+    assert command =~ "cd '#{workspace}' && git() {"
+    assert command =~ "unset BASH_ENV ENV"
     assert command =~ "git checkout \"$AIUR_TICKET_BRANCH\""
   end
 

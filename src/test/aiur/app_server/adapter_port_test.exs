@@ -48,6 +48,27 @@ defmodule Aiur.AppServer.Adapter.PortTest do
     assert_receive {^port, {:data, {:eol, "1"}}}, 1_000
   end
 
+  test "start_port applies the configured resource limit wrapper to the worker argv" do
+    parent = self()
+    limits = [memory_bytes: 4096, max_tasks: 12, timeout_seconds: 30]
+
+    wrapper = fn argv, received_limits ->
+      send(parent, {:resource_limit_request, argv, received_limits})
+      {:ok, argv}
+    end
+
+    assert {:ok, port} =
+             Adapter.start_port(File.cwd!(), "printf 'bounded\\n'", fn _ -> :ok end,
+               resource_limit_wrapper: wrapper,
+               resource_limits: limits
+             )
+
+    assert_received {:resource_limit_request, [bash, "-c", command], ^limits}
+    assert String.ends_with?(bash, "/bash")
+    assert command =~ "bounded"
+    assert_receive {^port, {:data, {:eol, "bounded"}}}, 1_000
+  end
+
   test "provider auth reaches the real child after scrub with only its selected credential" do
     workspace = Aiur.TestSupport.tmp_root!("aiur-provider-auth-port")
     File.mkdir_p!(workspace)

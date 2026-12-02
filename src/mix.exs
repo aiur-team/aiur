@@ -195,6 +195,7 @@ defmodule Aiur.MixProject do
       {:owl, "~> 0.13"},
       {:voice_converse, path: "../packages/elixir/voice_converse"},
       {:voice_transcribe, path: "../packages/elixir/voice_transcribe"},
+      {:agent_sandbox, path: "../packages/elixir/agent_sandbox"},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev], runtime: false},
       {:heroicons, github: "tailwindlabs/heroicons", tag: "v2.1.5", sparse: "optimized", app: false, compile: false, depth: 1}

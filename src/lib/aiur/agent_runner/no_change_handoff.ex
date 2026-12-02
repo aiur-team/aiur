@@ -1,6 +1,7 @@
 defmodule Aiur.AgentRunner.NoChangeHandoff do
   @moduledoc "Verifies and records a worker's no-change completion claim."
 
+  alias Aiur.AgentSandbox.Git
   alias Aiur.{Config, Issue, Orchestrator.TicketTransition}
 
   @spec finish(Issue.t(), map(), Path.t() | nil, keyword()) :: {:ok, map()} | {:error, term()}
@@ -43,8 +44,8 @@ defmodule Aiur.AgentRunner.NoChangeHandoff do
   defp default_verify(workspace, base, commit) do
     remote_ref = "refs/remotes/origin/#{base}"
 
-    with {_, 0} <- System.cmd("git", ["-C", workspace, "fetch", "origin", "#{base}:#{remote_ref}"], stderr_to_stdout: true),
-         {_, 0} <- System.cmd("git", ["-C", workspace, "merge-base", "--is-ancestor", commit, remote_ref], stderr_to_stdout: true) do
+    with {_, 0} <- Git.command(["-C", workspace, "fetch", "origin", "#{base}:#{remote_ref}"], stderr_to_stdout: true),
+         {_, 0} <- Git.command(["-C", workspace, "merge-base", "--is-ancestor", commit, remote_ref], stderr_to_stdout: true) do
       :ok
     else
       _ -> {:error, :commit_not_on_current_base}

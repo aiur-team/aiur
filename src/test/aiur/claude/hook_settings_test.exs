@@ -70,6 +70,10 @@ defmodule Aiur.Claude.HookSettingsTest do
       on_exit(fn -> File.rm(path) end)
 
       assert File.exists?(path)
+      assert {:ok, %{mode: mode}} = File.stat(path)
+      assert Bitwise.band(mode, 0o777) == 0o600
+      assert {:ok, %{mode: directory_mode}} = File.stat(Path.dirname(path))
+      assert Bitwise.band(directory_mode, 0o777) == 0o700
 
       command =
         path

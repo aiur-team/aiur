@@ -15,34 +15,39 @@ defmodule Aiur.AppServer.RelayLaunchCleanupTest do
     import json,sys
     from pathlib import Path
     spec=json.loads(Path(sys.argv[sys.argv.index('--spec')+1]).read_text())
-    Path(#{Jason.encode!(observed)}).write_text(json.dumps({name: spec['env'].get(name) for name in ['AIUR_RELAY_TOOLCHAIN_TEST', 'AIUR_RELAY_OVERRIDE_TEST', 'AIUR_RELAY_REMOVE_TEST']}))
+    Path(#{Jason.encode!(observed)}).write_text(json.dumps({name: spec['env'].get(name) for name in ['MISE_DATA_DIR', 'AIUR_RELAY_OVERRIDE_TEST', 'AIUR_RELAY_REMOVE_TEST']}))
     sys.exit(7)
     """)
 
-    previous = Map.take(System.get_env(), ~w(AIUR_RELAY_TOOLCHAIN_TEST AIUR_RELAY_OVERRIDE_TEST AIUR_RELAY_REMOVE_TEST))
-    System.put_env(%{"AIUR_RELAY_TOOLCHAIN_TEST" => "inherited", "AIUR_RELAY_OVERRIDE_TEST" => "original", "AIUR_RELAY_REMOVE_TEST" => "remove"})
+    previous = Map.take(System.get_env(), ~w(MISE_DATA_DIR AIUR_RELAY_OVERRIDE_TEST AIUR_RELAY_REMOVE_TEST))
+    System.put_env(%{"MISE_DATA_DIR" => "inherited", "AIUR_RELAY_OVERRIDE_TEST" => "original", "AIUR_RELAY_REMOVE_TEST" => "remove"})
 
     try do
       assert {:error, {:relay_launch_failed, 7, _}} =
                RelayPort.start(root, "exec cat", [{"AIUR_RELAY_OVERRIDE_TEST", "overridden"}, {"AIUR_RELAY_REMOVE_TEST", false}], relay_script: script)
 
       env = observed |> File.read!() |> Jason.decode!()
-      assert env == %{"AIUR_RELAY_TOOLCHAIN_TEST" => "inherited", "AIUR_RELAY_OVERRIDE_TEST" => "overridden", "AIUR_RELAY_REMOVE_TEST" => nil}
+      assert env == %{"MISE_DATA_DIR" => "inherited", "AIUR_RELAY_OVERRIDE_TEST" => "overridden", "AIUR_RELAY_REMOVE_TEST" => nil}
       assert_no_launch_artifacts(root)
     after
-      Enum.each(~w(AIUR_RELAY_TOOLCHAIN_TEST AIUR_RELAY_OVERRIDE_TEST AIUR_RELAY_REMOVE_TEST), &restore_env(&1, previous[&1]))
+      Enum.each(~w(MISE_DATA_DIR AIUR_RELAY_OVERRIDE_TEST AIUR_RELAY_REMOVE_TEST), &restore_env(&1, previous[&1]))
     end
   end
 
   test "direct and relay providers inherit toolchain variables while removing API keys" do
-    names = ~w(AIUR_RELAY_TOOLCHAIN_TEST AIUR_RELAY_TEST_API_KEY)
+    names = ~w(MISE_DATA_DIR AIUR_RELAY_TEST_API_KEY)
     previous = Map.take(System.get_env(), names)
-    System.put_env(%{"AIUR_RELAY_TOOLCHAIN_TEST" => "inherited", "AIUR_RELAY_TEST_API_KEY" => "synthetic-secret"})
+    System.put_env(%{"MISE_DATA_DIR" => "inherited", "AIUR_RELAY_TEST_API_KEY" => "synthetic-secret"})
 
     try do
       for relay? <- [false, true] do
-        command = ~S|printf '%s:%s\n' "$AIUR_RELAY_TOOLCHAIN_TEST" "${AIUR_RELAY_TEST_API_KEY-unset}"; read line|
-        assert {:ok, provider} = Adapter.start_port(File.cwd!(), command, fn _ -> :ok end, relay: relay?)
+        command = ~S|printf '%s:%s\n' "$MISE_DATA_DIR" "${AIUR_RELAY_TEST_API_KEY-unset}"; read line|
+
+        assert {:ok, provider} =
+                 Adapter.start_port(File.cwd!(), command, fn _ -> :ok end,
+                   relay: relay?,
+                   resource_limit_wrapper: fn argv, _opts -> {:ok, argv} end
+                 )
 
         try do
           assert is_pid(provider) == relay?
@@ -54,7 +59,7 @@ defmodule Aiur.AppServer.RelayLaunchCleanupTest do
 
           assert_receive {^provider, {:data, {:eol, "inherited:unset"}}}, 5_000
         after
-          Transport.close(provider)
+          if is_port(provider) and is_nil(Port.info(provider)), do: :ok, else: Transport.close(provider)
         end
       end
     after
@@ -66,12 +71,18 @@ defmodule Aiur.AppServer.RelayLaunchCleanupTest do
     root = Aiur.TestSupport.tmp_root!("relay-missing-python")
     File.mkdir_p!(root)
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
-    File.ln_s!(System.find_executable("bash"), Path.join(root, "bash"))
+
+    for executable <- ["bash", "timeout", "systemd-run"] do
+      File.ln_s!(System.find_executable(executable), Path.join(root, executable))
+    end
+
     previous = System.get_env("PATH")
     System.put_env("PATH", root)
 
     try do
-      assert {:error, {:relay_launch_failed, _}} = RelayPort.start(root, "exec cat", [])
+      assert {:error, {:relay_launch_failed, _}} =
+               RelayPort.start(root, "exec cat", [], resource_limit_wrapper: fn argv, _opts -> {:ok, argv} end)
+
       assert_no_launch_artifacts(root)
     after
       System.put_env("PATH", previous)

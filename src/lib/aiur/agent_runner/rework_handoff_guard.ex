@@ -2,6 +2,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   @moduledoc false
 
   alias Aiur.AgentRunner.{ApprovedHandoff, ReworkFindings}
+  alias Aiur.AgentSandbox.Git
   alias Aiur.{Alerts, Commands, Issue, LocalTestEvidence, PrBodyLint, Tracker}
   alias Aiur.Events.GithubCIPoller.ApprovalCarry
   alias Aiur.GitHub.Client, as: GitHubClient
@@ -154,9 +155,9 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
     do: classifier.(tested_head, head, number, opts)
 
   defp merge_only_advance?(workspace, tested_head, head) do
-    case System.cmd("git", ["-C", workspace, "rev-list", "--first-parent", "--no-merges", "#{tested_head}..#{head}"], stderr_to_stdout: true) do
+    case Git.command(["-C", workspace, "rev-list", "--first-parent", "--no-merges", "#{tested_head}..#{head}"], stderr_to_stdout: true) do
       {"", 0} ->
-        case System.cmd("git", ["-C", workspace, "merge-base", "--is-ancestor", tested_head, head], stderr_to_stdout: true) do
+        case Git.command(["-C", workspace, "merge-base", "--is-ancestor", tested_head, head], stderr_to_stdout: true) do
           {_, 0} -> true
           _ -> false
         end

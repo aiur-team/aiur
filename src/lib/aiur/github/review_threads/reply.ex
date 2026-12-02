@@ -38,7 +38,22 @@ defmodule Aiur.GitHub.ReviewThreads.Reply do
       request_fun = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
       attempts = normalize_positive_integer(Keyword.get(opts, :attempts), 3)
 
-      do_reply_to_review_thread(request_fun, token, thread_id, body, attempts, opts, 1)
+      with :ok <- ensure_agent_thread_scope(request_fun, token, thread_id, opts) do
+        do_reply_to_review_thread(request_fun, token, thread_id, body, attempts, opts, 1)
+      end
+    end
+  end
+
+  defp ensure_agent_thread_scope(request_fun, token, thread_id, opts) do
+    case Keyword.fetch(opts, :expected_pr_number) do
+      {:ok, number} when is_integer(number) and number > 0 ->
+        ReviewThreads.ensure_thread_in_pull_request(request_fun, token, thread_id, number)
+
+      {:ok, _unavailable} ->
+        {:error, :review_thread_scope_unavailable}
+
+      :error ->
+        :ok
     end
   end
 

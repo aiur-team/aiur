@@ -16,6 +16,7 @@ defmodule Aiur.Claude.HookSpoolProducerTest do
 
   test "dashboard outage leaves a compact event in the durable spool and exits silently", %{input: input} do
     command = HookSettings.hook_command("MT/9", "http://127.0.0.1:1")
+    assert command =~ "Authorization: Bearer "
     assert {"", 0} = System.cmd("sh", ["-c", "(" <> command <> ") < " <> shell_quote(input)])
     {:ok, path} = HookSettings.spool_path("MT/9")
     assert Path.basename(path) == "MT_9.ndjson"

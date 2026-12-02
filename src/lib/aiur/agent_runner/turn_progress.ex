@@ -1,4 +1,6 @@
 defmodule Aiur.AgentRunner.TurnProgress do
+  alias Aiur.AgentSandbox.Git
+
   @moduledoc """
   Observable-progress fingerprint for one completed agent turn, and the
   consecutive-no-op counter the continuation loop is bounded by (#2806).
@@ -200,6 +202,7 @@ defmodule Aiur.AgentRunner.TurnProgress do
     path = Shell.escape(workspace)
 
     [
+      Git.shell_function(),
       "cd #{path} || exit 65",
       "git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 66",
       "git rev-parse HEAD 2>/dev/null || echo detached-or-unborn",

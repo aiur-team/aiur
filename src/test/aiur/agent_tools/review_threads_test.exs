@@ -134,6 +134,37 @@ defmodule Aiur.AgentTools.ReviewThreadsTest do
       assert Jason.decode!(response["output"]) == %{"verified" => true}
     end
 
+    test "passes the server-resolved agent PR scope to the reply operation" do
+      test_pid = self()
+
+      response =
+        ReviewThreads.execute(
+          "aiur_reply_review_thread",
+          %{"review_thread_id" => "PRRT_own", "body" => "Fixed."},
+          expected_pr_number: 42,
+          review_thread_replier: fn id, body, opts ->
+            send(test_pid, {:scoped_reply, id, body, opts})
+            {:ok, %{verified: true}}
+          end
+        )
+
+      assert response["success"]
+      assert_received {:scoped_reply, "PRRT_own", "Fixed.", [expected_pr_number: 42]}
+    end
+
+    test "refuses a reply when the current PR scope is unavailable" do
+      response =
+        ReviewThreads.execute(
+          "aiur_reply_review_thread",
+          %{"review_thread_id" => "PRRT_other", "body" => "Fixed."},
+          expected_pr_number: nil,
+          review_thread_replier: fn _id, _body, _opts -> flunk("unscoped review-thread mutation") end
+        )
+
+      refute response["success"]
+      assert Jason.decode!(response["output"])["error"]["message"] =~ "could not be verified"
+    end
+
     test "review_thread_reply_not_verified renders failure" do
       response =
         ReviewThreads.execute(

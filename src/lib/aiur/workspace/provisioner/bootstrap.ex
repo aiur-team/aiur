@@ -1,4 +1,5 @@
 defmodule Aiur.Workspace.Provisioner.Bootstrap do
+  alias Aiur.AgentSandbox.Git
   @moduledoc false
 
   # Readiness, log-safe reconstruction and prewarm materialization share the
@@ -250,6 +251,7 @@ defmodule Aiur.Workspace.Provisioner.Bootstrap do
   def remote_workspace_prepare_script(workspace) do
     [
       "set -eu",
+      Git.shell_function(),
       Remote.remote_shell_assign("workspace", workspace),
       "if [ -d \"$workspace\" ]; then",
       "  current=\"$(cd \"$workspace\" && pwd -P)\"",

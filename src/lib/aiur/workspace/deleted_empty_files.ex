@@ -26,7 +26,7 @@ defmodule Aiur.Workspace.DeletedEmptyFiles do
   end
 
   @spec remove(Path.t(), String.t()) :: {:ok, [Path.t()]} | {:error, term()}
-  def remove(dir, ref), do: remove(dir, ref, &System.cmd("git", &1, cd: dir, stderr_to_stdout: true))
+  def remove(dir, ref), do: remove(dir, ref, &System.cmd("git", AgentSandbox.Git.argv(&1), cd: dir, stderr_to_stdout: true))
 
   defp empty_file?(path), do: match?({:ok, %File.Stat{type: :regular, size: 0}}, File.lstat(path))
 

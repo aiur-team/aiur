@@ -4,6 +4,8 @@ defmodule Aiur.Workspace.Hooks do
   require Logger
   alias Aiur.{AgentBuildGuard, BuildGate, Config, RepoBase, Signal}
   alias Aiur.AgentEnvironment.GitIdentity
+  alias Aiur.AgentSandbox.Git, as: WorkspaceGit
+  alias Aiur.AgentSandbox.ResourceLimits
   alias Aiur.Workspace.{Context, Preflight, Reconstruction, Remote}
 
   @spec run_after_create(Path.t(), map(), boolean() | :materialized, String.t() | nil) ::
@@ -115,6 +117,8 @@ defmodule Aiur.Workspace.Hooks do
           trusted_bash_env: build_gate_env != []
         )
 
+      scrubbed_command = WorkspaceGit.shell_function() <> "; " <> scrubbed_command
+
       startup_env =
         Aiur.AgentEnvironment.system_shell_startup_env()
         |> Enum.reject(fn {name, _value} -> name == "BASH_ENV" and build_gate_env != [] end)
@@ -152,19 +156,26 @@ defmodule Aiur.Workspace.Hooks do
     if is_nil(executable) do
       {:error, {:workspace_hook_runner_unavailable, shell}}
     else
-      port =
-        Port.open({:spawn_executable, String.to_charlist(executable)}, [
-          :binary,
-          :exit_status,
-          :use_stdio,
-          :stderr_to_stdout,
-          {:args, ["-c", command]},
-          {:cd, workspace},
-          {:env, Enum.map(environment, fn {name, value} -> {String.to_charlist(name), if(is_binary(value), do: String.to_charlist(value), else: false)} end)}
-        ])
+      wrapper =
+        Application.get_env(:aiur, :agent_sandbox_resource_limit_wrapper, &ResourceLimits.wrap/2)
 
-      deadline = System.monotonic_time(:millisecond) + timeout_ms
-      collect_hook_output(port, deadline, [])
+      timeout_seconds = max(div(timeout_ms + 999, 1_000), 1)
+
+      with {:ok, [port_executable | args]} <- wrapper.([executable, "-c", command], timeout_seconds: timeout_seconds) do
+        port =
+          Port.open({:spawn_executable, String.to_charlist(port_executable)}, [
+            :binary,
+            :exit_status,
+            :use_stdio,
+            :stderr_to_stdout,
+            {:args, Enum.map(args, &String.to_charlist/1)},
+            {:cd, workspace},
+            {:env, Enum.map(environment, fn {name, value} -> {String.to_charlist(name), if(is_binary(value), do: String.to_charlist(value), else: false)} end)}
+          ])
+
+        deadline = System.monotonic_time(:millisecond) + timeout_ms
+        collect_hook_output(port, deadline, [])
+      end
     end
   end
 
@@ -266,7 +277,8 @@ defmodule Aiur.Workspace.Hooks do
       |> Enum.reject(&(&1 == ""))
       |> Enum.join("\n")
 
-    scrubbed_command = Aiur.AgentEnvironment.scrub_shell_command(command)
+    scrubbed_command =
+      WorkspaceGit.shell_function() <> "; " <> Aiur.AgentEnvironment.scrub_shell_command(command)
 
     if prefix == "" do
       "cd #{Aiur.Shell.escape(workspace)} && #{scrubbed_command}"

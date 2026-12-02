@@ -1,4 +1,6 @@
 defmodule Aiur.Workspace.Provisioner do
+  alias Aiur.AgentSandbox.Git
+
   @moduledoc """
   Provisions local and remote workspaces, including prewarm materialization and
   stale workspace recreation.
@@ -243,6 +245,7 @@ defmodule Aiur.Workspace.Provisioner do
     script =
       [
         "set -eu",
+        Git.shell_function(),
         Remote.remote_shell_assign("workspace", workspace),
         "printf 'ready\\n' > \"$workspace/#{@workspace_ready_marker}\""
       ]
@@ -347,6 +350,7 @@ defmodule Aiur.Workspace.Provisioner do
     script =
       [
         "set -eu",
+        Git.shell_function(),
         Remote.remote_shell_assign("workspace", workspace),
         "current=\"$(cd \"$workspace\" && pwd -P)\"",
         "git_top=\"$(git -C \"$workspace\" rev-parse --show-toplevel 2>/dev/null || true)\"",

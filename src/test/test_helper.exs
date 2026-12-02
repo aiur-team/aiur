@@ -11,6 +11,10 @@ test_cgroup_root = Path.join(System.tmp_dir!(), "aiur-test-cgroup-disabled-#{Sys
 if File.exists?(test_cgroup_root), do: raise("test cgroup root must not exist: #{test_cgroup_root}")
 Application.put_env(:aiur, :cgroup_root_override, test_cgroup_root)
 
+# Unit and integration tests assert the launch boundary without depending on a
+# live systemd user manager. The standalone package tests exercise limit argv.
+Application.put_env(:aiur, :agent_sandbox_resource_limit_wrapper, fn argv, _limits -> {:ok, argv} end)
+
 run_orchestrator_guard_probes = System.get_env("AIUR_RUN_ORCHESTRATOR_GUARD_PROBES") == "1"
 
 # Dashboard routes fail closed when credentials are absent. Keep the broad

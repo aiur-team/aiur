@@ -67,6 +67,7 @@ defmodule Aiur.Workspace.GitMetadata do
     script =
       [
         "set -eu",
+        Aiur.AgentSandbox.Git.shell_function(),
         Remote.remote_shell_assign("workspace", workspace),
         "if ! git -C \"$workspace\" rev-parse --is-inside-work-tree >/dev/null 2>&1; then",
         "  exit 0",
@@ -321,5 +322,5 @@ defmodule Aiur.Workspace.GitMetadata do
     end
   end
 
-  defp git(workspace, args), do: System.cmd("git", ["-C", workspace | args], stderr_to_stdout: true)
+  defp git(workspace, args), do: System.cmd("git", AgentSandbox.Git.argv(["-C", workspace | args]), stderr_to_stdout: true)
 end

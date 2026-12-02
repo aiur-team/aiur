@@ -8,6 +8,14 @@ defmodule Aiur.AgentEnvironment.WorkspaceEnv do
   alias Aiur.AgentEnvironment.{Contributor, CredentialScrub, GitHubPath, GitIdentity, Names, SchedulerOptions, ShellScrub}
   alias Aiur.Config.Paths
 
+  @inherited_child_env_names ~w(
+    HOME PATH LANG LC_ALL TERM SHELL USER LOGNAME PWD XDG_RUNTIME_DIR
+    MISE_DATA_DIR MISE_INSTALLS_DIR MISE_SHIMS_DIR MISE_CACHE_DIR MISE_CONFIG_DIR
+    MISE_STATE_DIR MISE_ENV_FILE MISE_DEFAULT_TOOL_VERSIONS_FILENAME MISE_SHELL
+    MISE_JOBS MISE_VERBOSE MISE_DEBUG MISE_EXPERIMENTAL MISE_USE_TOML
+    CARGO_HOME RUSTUP_HOME GOPATH GOMODCACHE GOCACHE BUN_INSTALL PNPM_HOME
+  )
+
   @doc """
   Return Port-compatible env tuples (`{charlist_name, charlist_value}`) for
   repository-node `HEX_HOME` / `MIX_HOME` / `MISE_TRUSTED_CONFIG_PATHS` plus the
@@ -56,30 +64,36 @@ defmodule Aiur.AgentEnvironment.WorkspaceEnv do
 
     mcp_socket_env = AgentScratch.mcp_socket_env(workspace, mcp_socket_opts(opts))
     AgentScratch.warn_mcp_socket_path(workspace, mcp_socket_env)
+    inherited_env = Keyword.get(opts, :inherited_env, System.get_env() |> Enum.to_list())
+    inherited_runtime_env = AgentSandbox.Env.allowlist(inherited_env, @inherited_child_env_names ++ ["MIX_ENV"])
+
+    inherited_runtime_env =
+      Enum.map(inherited_runtime_env, fn {name, value} -> {String.to_charlist(name), String.to_charlist(value)} end)
 
     workspace_env =
-      [
-        {~c"HEX_HOME", String.to_charlist(hex)},
-        {~c"MIX_HOME", String.to_charlist(mix)},
-        {~c"npm_config_cache", String.to_charlist(npm_cache)},
-        {~c"AIUR_REPO_STATE_PATH", String.to_charlist(state_path)},
-        {~c"AIUR_REAL_GIT", if(real_git, do: String.to_charlist(real_git), else: false)},
-        # Trust the workspace ROOT so the repo's `mise.toml` is honored wherever it
-        # lives (most repos — including aiur — keep it at the root, not under
-        # `elixir/`). Mirrors `base_env/1` (#432); a sub-path assumption left the
-        # actual config untrusted (#440).
-        {~c"MISE_TRUSTED_CONFIG_PATHS", String.to_charlist(workspace)},
-        # The tracker integration branch is authoritative for agent-created
-        # pull requests. Keep it in the actual child process environment so PR
-        # creation never falls back to the repository's different default.
-        {~c"AIUR_BASE_BRANCH", String.to_charlist(base_branch)},
-        # Marker so nested `scripts/aiurdev` calls can refuse destructive
-        # commands (`--test`, `--test3`, `stop`) before touching the parent run.
-        {~c"AIUR_AGENT_WORKSPACE", String.to_charlist(workspace)},
-        # `aiur-claude` uses provider quota from a rate-limited endpoint. Match
-        # its cache TTL to the configured polling cadence to avoid repeated 429s.
-        {~c"AIUR_CLAUDE_USAGE_TTL_MS", String.to_charlist(usage_ttl_ms())}
-      ] ++
+      inherited_runtime_env ++
+        [
+          {~c"HEX_HOME", String.to_charlist(hex)},
+          {~c"MIX_HOME", String.to_charlist(mix)},
+          {~c"npm_config_cache", String.to_charlist(npm_cache)},
+          {~c"AIUR_REPO_STATE_PATH", String.to_charlist(state_path)},
+          {~c"AIUR_REAL_GIT", if(real_git, do: String.to_charlist(real_git), else: false)},
+          # Trust the workspace ROOT so the repo's `mise.toml` is honored wherever it
+          # lives (most repos — including aiur — keep it at the root, not under
+          # `elixir/`). Mirrors `base_env/1` (#432); a sub-path assumption left the
+          # actual config untrusted (#440).
+          {~c"MISE_TRUSTED_CONFIG_PATHS", String.to_charlist(workspace)},
+          # The tracker integration branch is authoritative for agent-created
+          # pull requests. Keep it in the actual child process environment so PR
+          # creation never falls back to the repository's different default.
+          {~c"AIUR_BASE_BRANCH", String.to_charlist(base_branch)},
+          # Marker so nested `scripts/aiurdev` calls can refuse destructive
+          # commands (`--test`, `--test3`, `stop`) before touching the parent run.
+          {~c"AIUR_AGENT_WORKSPACE", String.to_charlist(workspace)},
+          # `aiur-claude` uses provider quota from a rate-limited endpoint. Match
+          # its cache TTL to the configured polling cadence to avoid repeated 429s.
+          {~c"AIUR_CLAUDE_USAGE_TTL_MS", String.to_charlist(usage_ttl_ms())}
+        ] ++
         GitHubPath.port_env(workspace) ++
         scratch_env(workspace) ++
         mcp_socket_env ++
@@ -93,9 +107,9 @@ defmodule Aiur.AgentEnvironment.WorkspaceEnv do
 
     contributed_credentials = for {name, _value} <- contributions, CredentialScrub.contributed_credential_name?(name), do: {name, false}
 
-    (workspace_env ++ contributions ++ unset_inherited_env ++ contributed_credentials)
-    |> Map.new()
-    |> Map.to_list()
+    explicit_env = workspace_env ++ contributions ++ unset_inherited_env ++ contributed_credentials
+
+    AgentSandbox.Env.port_env(inherited_env, explicit_env)
   end
 
   def workspace_env(_, _opts), do: []
@@ -173,12 +187,15 @@ defmodule Aiur.AgentEnvironment.WorkspaceEnv do
     # covers workspaces provisioned before this existed; only redirect TMPDIR
     # when it succeeds, so an unwritable path leaves the launch working rather
     # than pointing every tool at a directory that is not there.
-    "{\n#{sidecar_exports}\n#{build_gate_exports}" <>
+    shell_env_reset = AgentSandbox.Env.shell_unset_prefix(@inherited_child_env_names ++ ["MIX_ENV"])
+
+    "{\n#{shell_env_reset}#{sidecar_exports}\n#{build_gate_exports}" <>
       "AIUR_REAL_GIT=#{if real_git, do: Aiur.Shell.escape(real_git), else: ""}\nexport AIUR_REAL_GIT\n" <>
       Contributor.shell_exports(workspace, opts) <>
       "export AIUR_AGENT_WORKSPACE=#{Aiur.Shell.escape(workspace)}\n" <>
       GitHubPath.shell_export(workspace) <>
       GitIdentity.export_prefix(opts) <>
+      ~s(TMPDIR="${TMPDIR:-/tmp}"; TMP="${TMP:-/tmp}"; TEMP="${TEMP:-/tmp}"; TMPPREFIX="${TMPPREFIX:-/tmp/zsh-}"; export TMPDIR TMP TEMP TMPPREFIX\n) <>
       "aiur_scratch_dir=#{Aiur.Shell.escape(AgentScratch.dir(workspace))}\n" <>
       "if mkdir -p \"$aiur_scratch_dir\" 2>/dev/null; then\n" <>
       ~s(  TMPDIR="$aiur_scratch_dir"; TMP="$aiur_scratch_dir"; TEMP="$aiur_scratch_dir"; TMPPREFIX="$aiur_scratch_dir/zsh-"\n) <>

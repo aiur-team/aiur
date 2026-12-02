@@ -30,6 +30,22 @@ defmodule Aiur.GitHub.ReviewThreads.ReplyTest do
   end
 
   describe "reply_to_review_thread/3" do
+    test "refuses to reply to a thread on another pull request before mutating" do
+      request_fun = fn %{method: :post, url: "https://api.github.com/graphql", body: body} ->
+        if body["query"] =~ "query AiurReviewThread" do
+          review_thread_node_response("PRRT_other", [], %{"pullRequest" => %{"number" => 43}})
+        else
+          flunk("review-thread mutation ran outside the authorized pull request")
+        end
+      end
+
+      assert {:error, :review_thread_outside_agent_pr} =
+               Reply.reply_to_review_thread("PRRT_other", "Fixed.",
+                 request_fun: request_fun,
+                 expected_pr_number: 42
+               )
+    end
+
     test "verified first-try reply returns {:ok, _}" do
       request_fun = fn %{method: :post, url: "https://api.github.com/graphql", body: body} ->
         cond do
@@ -395,19 +411,23 @@ defmodule Aiur.GitHub.ReviewThreads.ReplyTest do
     }
   end
 
-  defp review_thread_node_response(thread_id, comments) do
+  defp review_thread_node_response(thread_id, comments, attrs \\ %{}) do
     {:ok,
      %{
        status: 200,
        body: %{
          "data" => %{
-           "node" => %{
-             "id" => thread_id,
-             "isResolved" => false,
-             "path" => "src/lib/aiur/github/client.ex",
-             "line" => 12,
-             "comments" => %{"nodes" => comments}
-           }
+           "node" =>
+             Map.merge(
+               %{
+                 "id" => thread_id,
+                 "isResolved" => false,
+                 "path" => "src/lib/aiur/github/client.ex",
+                 "line" => 12,
+                 "comments" => %{"nodes" => comments}
+               },
+               attrs
+             )
          }
        }
      }}

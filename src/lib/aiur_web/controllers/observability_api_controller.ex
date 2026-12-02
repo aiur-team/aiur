@@ -5,7 +5,7 @@ defmodule AiurWeb.ObservabilityApiController do
 
   use Phoenix.Controller, formats: [:json]
 
-  alias Aiur.Claude.HookEvents
+  alias Aiur.Claude.{HookEvents, HookToken}
   alias Aiur.Conversation.History
   alias Aiur.Listener
   alias Aiur.Orchestrator
@@ -183,7 +183,10 @@ defmodule AiurWeb.ObservabilityApiController do
   # any stderr from claude's hook command could disrupt the live session.
   @spec claude_hook(Conn.t(), map()) :: Conn.t()
   def claude_hook(conn, %{"issue_identifier" => identifier} = params) when is_binary(identifier) do
-    _ = HookEvents.dispatch(identifier, Map.drop(params, ["issue_identifier"]))
+    if HookToken.authorized?(identifier, get_req_header(conn, "authorization")) do
+      _ = HookEvents.dispatch(identifier, Map.drop(params, ["issue_identifier"]))
+    end
+
     json(conn, %{ok: true})
   end
 

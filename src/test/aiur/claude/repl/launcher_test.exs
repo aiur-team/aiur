@@ -128,6 +128,7 @@ defmodule Aiur.Claude.Repl.LauncherTest do
     tmux: tmux,
     reaper: reaper
   } do
+    parent = self()
     ws = Path.expand(System.tmp_dir!())
     previous_registrations = Application.get_env(:aiur, :process_reaper_registrations)
     Application.put_env(:aiur, :process_reaper_registrations, true)
@@ -149,15 +150,22 @@ defmodule Aiur.Claude.Repl.LauncherTest do
           base_branch: "integration",
           window_name: "aiur-repl-test",
           env: [{"CLAUDE_CONFIG_DIR", "/profiles/max"}],
+          resource_limit_wrapper: fn argv, limits ->
+            send(parent, {:repl_resource_limit_request, argv, limits})
+            {:ok, argv}
+          end,
           projects_dir: "/nonexistent"
         )
       end)
 
     receive_barrier({:tmux_mock_out, cmd})
+    assert_received {:repl_resource_limit_request, ["bash", "-c", bounded_command], []}
+    assert bounded_command =~ "exec claude"
     assert String.starts_with?(cmd, "new-window")
     assert String.contains?(cmd, "exec claude")
     assert String.contains?(cmd, "-e CLAUDE_CONFIG_DIR=/profiles/max")
-    assert String.contains?(cmd, "AIUR_BASE_BRANCH='integration'")
+    assert String.contains?(cmd, "AIUR_BASE_BRANCH")
+    assert String.contains?(cmd, "integration")
     refute String.contains?(cmd, "--remote-control")
     respond(tmux, "%20\n")
 

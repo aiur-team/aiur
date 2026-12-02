@@ -9,6 +9,7 @@ defmodule Aiur.AgentRunner.ReworkFindings do
   lines inside code fences are not.
   """
 
+  alias Aiur.AgentSandbox.Git
   alias Aiur.{Orchestrator.ReworkGate, Tracker}
 
   @type finding :: %{id: String.t(), file: String.t() | nil, line: String.t() | nil, ask: String.t()}
@@ -87,8 +88,8 @@ defmodule Aiur.AgentRunner.ReworkFindings do
     log = ["log", "--first-parent", "--no-merges", "#{review_head}..#{head}"]
 
     with true <- is_binary(workspace) and File.dir?(workspace),
-         {commits, 0} <- System.cmd("git", ["-C", workspace | log] ++ ["--format=%H"], stderr_to_stdout: true),
-         {files, 0} <- System.cmd("git", ["-C", workspace | log] ++ ["--format=", "--name-only"], stderr_to_stdout: true) do
+         {commits, 0} <- Git.command(["-C", workspace | log] ++ ["--format=%H"], stderr_to_stdout: true),
+         {files, 0} <- Git.command(["-C", workspace | log] ++ ["--format=", "--name-only"], stderr_to_stdout: true) do
       {String.split(commits), files |> String.split("\n", trim: true) |> Enum.uniq()}
     else
       _unreadable -> {:unknown, :unknown}
@@ -142,7 +143,7 @@ defmodule Aiur.AgentRunner.ReworkFindings do
   def commit_after_comment?(workspace, head, commented_at) do
     with true <- is_binary(workspace) and File.dir?(workspace) and is_binary(head) and is_binary(commented_at),
          {:ok, commented, _offset} <- DateTime.from_iso8601(commented_at),
-         {output, 0} <- System.cmd("git", ["-C", workspace, "log", "--first-parent", "--no-merges", "--format=%cI", "-1", head], stderr_to_stdout: true),
+         {output, 0} <- Git.command(["-C", workspace, "log", "--first-parent", "--no-merges", "--format=%cI", "-1", head], stderr_to_stdout: true),
          [committed_at | _] <- String.split(output, "\n", trim: true),
          {:ok, committed, _offset} <- DateTime.from_iso8601(committed_at) do
       DateTime.after?(committed, commented)
