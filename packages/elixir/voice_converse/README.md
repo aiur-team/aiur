@@ -33,6 +33,20 @@ that grows with turn length (quadratic per turn): measured median 8 µs for the
 first 20-character chunk, 43 µs at 2,000 characters, 26 µs averaged over the
 turn (`StreamText.step/3`, 16-core host, load 3).
 
+## Native executable
+
+The package ships a small Rust executable. Its source is `native/voice_converse_native.rs`, and the
+`voice_converse_native` Mix compiler (`lib/mix/tasks/compile.voice_converse_native.ex`) builds it into
+`priv/voice-converse-native` whenever the package compiles, including as a path dependency. Building
+needs `rustc` on `PATH`, or set `RUSTC`. Each target builds on its own machine; there is no cross
+compilation. The compiler rebuilds when the source's SHA-256 changes. A failed build stops compilation
+with rustc's diagnostics and leaves the previous executable in place.
+
+`mix release` copies `priv`, so a release needs no Rust at runtime. `VoiceConverse.Native.executable/0`
+returns the path through `Application.app_dir/2`, and `VoiceConverse.Native.run/1` runs it and returns
+`{:ok, stdout}`, `{:error, {status, output}}`, or `{:error, :not_built}`. Today the executable answers
+only `ping`.
+
 ## Hosted agents
 
 An adapter whose descriptor family is `:hosted_agent` talks through an agent object the host
