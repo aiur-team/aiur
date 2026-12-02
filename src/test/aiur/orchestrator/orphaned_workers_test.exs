@@ -51,9 +51,9 @@ defmodule Aiur.Orchestrator.OrphanedWorkersTest do
 
     kill_on_exit(orphan)
 
-    assert eventually(fn -> match?({:ok, %{phase: :provisioning}}, Ownership.current(identifier)) end, 15_000)
+    assert {:ok, orphan_lease} = await_lease_claim(identifier)
+    assert {:ok, %{owner: ^orphan}} = Ownership.holder(orphan_lease)
     refute Map.has_key?(:sys.get_state(orchestrator).running, issue_id)
-    {:ok, orphan_lease} = Ownership.current(identifier)
     orphan_ref = Process.monitor(orphan)
 
     Orchestrator.request_refresh(orchestrator)
@@ -81,8 +81,8 @@ defmodule Aiur.Orchestrator.OrphanedWorkersTest do
 
     kill_on_exit(runner)
 
-    assert eventually(fn -> match?({:ok, %{phase: :provisioning}}, Ownership.current(identifier)) end, 15_000)
-    {:ok, lease} = Ownership.current(identifier)
+    assert {:ok, lease} = await_lease_claim(identifier)
+    assert {:ok, %{owner: ^runner}} = Ownership.holder(lease)
 
     orchestrator = start_supervised!({Orchestrator, initial_poll?: false})
     _ = Orchestrator.request_refresh(orchestrator)
@@ -270,21 +270,38 @@ defmodule Aiur.Orchestrator.OrphanedWorkersTest do
     ArgumentError -> :ok
   end
 
-  # Waits until `orchestrator` tracks a live runner for the ticket and that
-  # runner holds the ticket's lease with `orchestrator` as its update target.
   defp await_runner_holding_lease(orchestrator, issue_id, identifier) do
-    assert eventually(fn -> tracked_lease_holder(orchestrator, issue_id, identifier) != nil end, 15_000)
-    tracked_lease_holder(orchestrator, issue_id, identifier)
+    assert {:ok, lease} = await_lease_claim(identifier)
+    assert {:ok, %{owner: pid, holder: %{update_recipient: ^orchestrator}}} = Ownership.holder(lease)
+    # The state read runs after the dispatch callback that started this runner.
+    assert %{pid: ^pid} = :sys.get_state(orchestrator).running[issue_id]
+    pid
   end
 
-  defp tracked_lease_holder(orchestrator, issue_id, identifier) do
-    with %{pid: pid} when is_pid(pid) <- :sys.get_state(orchestrator).running[issue_id],
-         {:ok, lease} <- Ownership.current(identifier),
-         {:ok, %{owner: ^pid, holder: %{update_recipient: ^orchestrator}}} <- Ownership.holder(lease) do
-      pid
-    else
-      _other -> nil
-    end
+  defp await_lease_claim(identifier) do
+    assert_receive {:lease_claimed, ^identifier, generation}, 15_000
+    assert {:ok, %{phase: :provisioning, generation: ^generation}} = Ownership.current(identifier)
+  end
+
+  defp observe_lease_claims(identifier) do
+    key = :run_telemetry_lifecycle_recorder
+    previous = Application.fetch_env(:aiur, key)
+    test_pid = self()
+
+    Application.put_env(:aiur, key, fn
+      :lifecycle, %{ticket: ^identifier, event: "workspace_ownership", boundary: "start", outcome: "claimed", workspace_generation: generation}, _opts ->
+        send(test_pid, {:lease_claimed, identifier, generation})
+
+      _kind, _attrs, _opts ->
+        :ok
+    end)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, recorder} -> Application.put_env(:aiur, key, recorder)
+        :error -> Application.delete_env(:aiur, key)
+      end
+    end)
   end
 
   defp live_session_alerts(identifier) do
@@ -366,6 +383,7 @@ defmodule Aiur.Orchestrator.OrphanedWorkersTest do
     )
 
     Application.put_env(:aiur, :memory_tracker_issues, [issue])
+    observe_lease_claims(identifier)
     %{issue: issue}
   end
 end
