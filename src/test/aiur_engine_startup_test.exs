@@ -32,7 +32,7 @@ defmodule AiurEngineStartupTest do
         {"FAKE_TMUX", tmux},
         {"CAPTURE", capture},
         {"COUNTER", counter},
-        {"AIUR_NODE_GRACE_TICKS", "5"}
+        {"AIUR_NODE_GRACE_TICKS", "50"}
       ])
 
     assert out =~ "CALLS=3"

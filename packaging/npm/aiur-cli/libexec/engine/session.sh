@@ -72,13 +72,14 @@ print_dashboard_status() {
 wait_for_session_startup() {
   local tmux_bin="$1" socket="$2" conf="$3" session="$4" startup_capture="$5" require_control="$6"
   local max_ticks="${AIUR_TMUX_GRACE_TICKS:-30}" tick control_state deadline remaining probe_timeout
+  local SECONDS=0
   if [ "$require_control" = "1" ]; then
     # 0.1s per tick. The old 100-tick (10s) budget was under a cold control
     # plane's real boot time, so a healthy daemon was killed mid-startup and
     # reported as a failure. Boot time grows with the module count; keep the
     # headroom generous, since the loop exits as soon as the probe says "up".
     max_ticks="${AIUR_NODE_GRACE_TICKS:-1200}"
-    deadline=$((SECONDS + (max_ticks + 9) / 10))
+    deadline=$(((max_ticks + 9) / 10))
     probe_timeout="$(control_rpc_timeout_seconds)"
   fi
 
