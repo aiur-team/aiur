@@ -241,7 +241,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
 
   defp ci_failure_or_hold?(state, issue, result) do
     CiLifecycle.ci_wait_state?(Transition.effective_ci_state(issue)) and
-      (result[:decision] == :failed or result[:pending_reason] == :ci_cancelled or
+      (result[:decision] == :failed or result[:pending_reason] in [:ci_cancelled, :ci_not_observed] or
          (result[:decision] == :pending and
             GithubCIPoller.attention_hold?(state.ci_lifecycle.poll_cache[CiLifecycle.ci_target_for_issue(issue)])))
   end

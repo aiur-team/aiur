@@ -179,7 +179,8 @@ defmodule Aiur.Regression.CompileTimePathsTest do
       "@external_resource Path.relative_to(Path.join(__DIR__, \"github_credential.ex\"), File.cwd!(), force: true)"
     ],
     "aiur/config/schema/voice.ex" => [
-      "@external_resource Path.relative_to(Path.join(__DIR__, \"voice_conversation.ex\"), File.cwd!(), force: true)"
+      "for source <- Path.wildcard(Path.join(__DIR__, \"voice_conversation*.ex\")),",
+      "do: @external_resource(Path.relative_to(source, File.cwd!(), force: true))"
     ],
     "aiur/config/schema/voice_conversation.ex" => [
       "@external_resource Path.relative_to(Path.join(__DIR__, \"voice_conversation_providers.ex\"), File.cwd!(), force: true)"

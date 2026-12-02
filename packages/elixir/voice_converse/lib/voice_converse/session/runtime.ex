@@ -90,7 +90,7 @@ defmodule VoiceConverse.Session.Runtime do
 
     %{
       owner: self(),
-      credentials: {config.credentials, provider_id},
+      credentials: {config.credentials, credential_id(provider_id)},
       system_prompt: "",
       first_message: nil,
       context: "",
@@ -98,6 +98,7 @@ defmodule VoiceConverse.Session.Runtime do
       audio_in: :pcm_16000,
       audio_out: :pcm_16000,
       llm: config.llm,
+      openai_model: openai_model(config, provider_id),
       agent_id: config.agent_id,
       target: target,
       fake: provider_opts
@@ -124,7 +125,7 @@ defmodule VoiceConverse.Session.Runtime do
 
     %{
       owner: owner,
-      credentials: {config.credentials, provider_id},
+      credentials: {config.credentials, credential_id(provider_id)},
       system_prompt: if(state.role, do: state.role.prompt, else: ""),
       first_message: nil,
       context: context(state),
@@ -132,11 +133,25 @@ defmodule VoiceConverse.Session.Runtime do
       audio_in: :pcm_16000,
       audio_out: :pcm_16000,
       llm: config.llm,
+      openai_model: openai_model(config, provider_id),
       agent_id: config.agent_id,
       target: state.target,
       fake: state.provider_opts
     }
+    |> with_live_options(config.providers.openai, provider_id)
   end
+
+  defp with_live_options(spec, options, :openai_live),
+    do: Map.merge(spec, %{backend_model: options.live_backend_model, silence_ms: options.live_silence_ms})
+
+  defp with_live_options(spec, _options, _provider), do: spec
+
+  defp credential_id(id) when id in [:openai_live, :openai_realtime], do: :openai
+  defp credential_id(id), do: id
+
+  defp openai_model(config, :openai_live), do: config.providers.openai.live_model
+  defp openai_model(config, :openai_realtime), do: config.providers.openai.realtime_model
+  defp openai_model(_config, _provider), do: nil
 
   defp transcript_tail(%{store: :none}), do: ""
 

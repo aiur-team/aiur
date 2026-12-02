@@ -5,7 +5,8 @@ defmodule Aiur.Executor.HarnessSession do
   The environment variable names are the whole contract with the harnesses and
   live only here. `CLAUDE_CODE_SESSION_ID` is documented; `CLAUDE_CONFIG_DIR`,
   `CLAUDE_PID` and `CLAUDE_CODE_CHILD_SESSION` were observed on Claude Code
-  2.1.296 and are not. `CODEX_THREAD_ID` is injected by Codex into tool shells.
+  2.1.296 and are not. `CODEX_THREAD_ID` is injected by Codex into tool shells;
+  `CODEX_HOME` identifies its profile.
 
   `detect/1` is pure: the CLI reads its own environment and ships it over RPC,
   because the daemon's environment says nothing about the caller's.
@@ -76,11 +77,18 @@ defmodule Aiur.Executor.HarnessSession do
   def current(opts \\ []) do
     case Claims.owner(opts) do
       :none -> unknown("no_live_owner")
-      {:ok, %{"session" => %{"harness_pid" => pid} = session}} when is_integer(pid) -> if alive?(pid), do: live(session), else: unknown("harness_pid_dead")
-      {:ok, %{"session" => %{} = session}} -> live(session)
-      {:ok, _owner} -> unknown("no_session")
+      {:ok, owner} -> for_owner(owner)
     end
   end
+
+  @doc false
+  @spec for_owner(map()) :: map()
+  def for_owner(%{"session" => %{"harness_pid" => pid} = session}) when is_integer(pid) do
+    if alive?(pid), do: live(session), else: unknown("harness_pid_dead")
+  end
+
+  def for_owner(%{"session" => %{} = session}), do: live(session)
+  def for_owner(_owner), do: unknown("no_session")
 
   defp build(harness, id, env) do
     if valid_session_id?(id) and valid_harness?(harness) do
@@ -90,11 +98,18 @@ defmodule Aiur.Executor.HarnessSession do
       %{
         "harness" => harness,
         "session_id" => id,
-        "config_dir" => (claude? && present(env["CLAUDE_CONFIG_DIR"])) || nil,
+        "config_dir" => config_dir(harness, id, env),
         "cwd" => present(env["PWD"]),
         "harness_pid" => (claude? && parse_pid(env["CLAUDE_PID"])) || nil
       }
     end
+  end
+
+  defp config_dir("claude", id, env), do: profile_for(id, env, "CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR")
+  defp config_dir("codex", id, env), do: profile_for(id, env, "CODEX_THREAD_ID", "CODEX_HOME")
+
+  defp profile_for(id, env, session_var, config_var) do
+    if env[session_var] in [nil, "", id], do: present(env[config_var])
   end
 
   defp live(session), do: Map.put(session, "state", "live")

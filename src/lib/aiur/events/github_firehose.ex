@@ -311,7 +311,7 @@ defmodule Aiur.Events.GithubFirehose do
 
   defp persist_recent_merge_result({:ok, merge}, event, opts) do
     if merge.ticket_id && get_in(event, ["payload", "pull_request", "head", "repo", "full_name"]) == merge.repository,
-      do: ProgressStore.record(merge.ticket_id, %{pr_number: merge.number, stage: :pr_merged, source: :merge})
+      do: ProgressStore.record(merge.ticket_id, %{pr_number: merge.number, stage: :pr_merged, merged_at: DateTime.to_iso8601(merge.merged_at), source: :merge, repo: merge.repository})
 
     call_recent_merge_store(merge, opts)
   end
