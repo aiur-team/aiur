@@ -160,7 +160,8 @@ defmodule Aiur.Events.GithubWebhook.Triples do
   @spec review_comment_triple(map(), map(), String.t()) :: result()
   def review_comment_triple(payload, comment, repo) do
     with {:ok, target, pr_number} <- Identity.pull_request_identity(payload) do
-      {dedup_key, resource, version} = review_comment_keys(repo, pr_number, GithubKeys.review_comment_identity(comment))
+      identity_comment = if payload["action"] == "edited", do: Map.delete(comment, "review_thread_id"), else: comment
+      {dedup_key, resource, version} = review_comment_keys(repo, pr_number, identity_comment)
 
       {:publish,
        [
