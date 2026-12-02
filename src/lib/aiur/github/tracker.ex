@@ -55,8 +55,27 @@ defmodule Aiur.GitHub.Tracker do
   @spec blocked_by(String.t()) :: {:ok, [String.t()]} | {:error, term()}
   def blocked_by(issue_id) do
     with {:ok, {owner, repo}} <- Access.parse_repo(),
-         {:ok, blockers} <- BoundedBlockedBy.fetch(issue_id, caller: "build_queue_blocked_by") do
+         {:ok, blockers} <- read_blocked_by(issue_id, owner, repo) do
       native_ids(blockers, owner, repo)
+    end
+  end
+
+  # A closed issue's edges never gate dispatch, so it is never polled: held
+  # edges of any age answer, and a miss means no known prerequisites.
+  defp read_blocked_by(issue_id, owner, repo) do
+    closed? =
+      case Access.key(:issue, owner, repo, to_string(issue_id)) do
+        nil -> false
+        key -> match?(%{"state" => "closed"}, Access.data(key))
+      end
+
+    if closed? do
+      case BoundedBlockedBy.fetch(issue_id, cache_only: true, record_max_age_ms: :infinity) do
+        {:error, :cache_miss} -> {:ok, []}
+        other -> other
+      end
+    else
+      BoundedBlockedBy.fetch(issue_id, caller: "build_queue_blocked_by")
     end
   end
 

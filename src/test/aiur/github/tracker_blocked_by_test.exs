@@ -39,6 +39,12 @@ defmodule Aiur.GitHub.TrackerBlockedByTest do
     assert Aiur.Tracker.blocked_by("77") == {:error, :unsupported}
   end
 
+  test "a closed issue is never read: no held edges means no prerequisites, not a fetch" do
+    ResourceStore.put_resource(ResourceStore.key(:issue, "owner", "repo", "88"), %{"number" => 88, "state" => "closed"}, source: :fetch)
+    assert Tracker.blocked_by("88") == {:ok, []}
+    assert Tracker.blocked_by("89") == {:error, :missing_github_token}
+  end
+
   defp put_blockers(blockers) do
     ResourceStore.put_resource(ResourceStore.key(:issue_blocked_by, "owner", "repo", "77"), blockers, source: :fetch)
 
