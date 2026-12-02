@@ -86,6 +86,15 @@ A write that fails records nothing.
 
 Main watch debounces base Actions deliveries for two seconds. At the default 120-second cadence, commit lists use GitHub ETags (unchanged responses are free `304`s); push and merge_group run censuses continue. Run fingerprints reuse completed checks until changed, while run and commit dates bound pagination.
 
+Landing-watch failure classification reuses completed base-run jobs for two
+minutes per head and attempt, then revalidates them with GitHub's ETag. A new
+attempt or updated run fetches its own evidence. The daemon keeps extracted
+test paths by completed job ID, so later polls can reuse them without another
+log download.
+
+Flake issue comments are read for open candidates with comments
+or an unknown comment count. The daemon revalidates those lists per issue.
+
 Main-watch matches push or merge_group runs to the landed SHA and queue base. Cold 20-SHA census: 43 reads; one changed SHA: five; startup: one permission probe (test counts, not live measurements). Reconciliation caps transport calls at 64; incomplete reads retain known state and mark it unavailable.
 
 Failure events carry tests, flake classifications and suspects. Evidence uses existing CI callers. Associations use `main_watch_suspects`, App permission checks use `main_watch_permissions`, and canary reruns use `main_watch_canary`.

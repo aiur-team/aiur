@@ -169,7 +169,9 @@ A durable per-PR ledger records what they saw:
 - The CI poll re-raises a ready PR in `human-review` after `agent.unreviewed_pr_age_limit_minutes` (default 120) when the current head is green and has no review on that head. Any review counts, whatever its state or author, so a bot comment on the head silences it; a `CHANGES_REQUESTED` decision from an older head does not. It repeats with the same interval until the head changes or receives a review; the attention names the PR, ticket, head SHA and age. Its ready timestamp and retry deadline survive daemon restarts.
 - Wake records carry `head_sha` and, when cached review submissions provide it, `last_review_sha`; the Executor drops a ready wake when both match.
 
-Where a webhook is proven, the comment sweep becomes a reconciliation pass rather than a second source. It still reads everything, but a comment a delivery already handled is not published twice, so an agent wakes once per comment rather than once per path. See [Comments arriving twice](/apis/github-webhooks#comments-arriving-twice).
+Where a webhook is proven, the comment sweep reconciles running and review-state tickets, watched PRs, and explicitly queued reconciliation targets. It uses one conversation read per watched PR. A comment a delivery already handled does not wake the agent again. See [Comments arriving twice](/apis/github-webhooks#comments-arriving-twice).
+
+Comment discovery reuses open-PR listing pages for 30 seconds. A complete listing can answer that a ticket has no open PR. When the store refuses a listing page, discovery can fall back to a ticket lookup cached for 30 seconds. Merge and CI decision reads still revalidate the listing.
 
 The CI poll drops from its batch a target a `check_run` delivery already answered since the last read — the read is not bought again. Displacement is per target: a ticket with no delivery keeps its cadence, and only the read is skipped; no verdict is served from the held body. An unmatched check-run id keeps the target polled; polling stays the fallback.
 
@@ -252,7 +254,7 @@ Dispatch authorization keeps one validator per timeline page and revalidates eve
 
 Landing keeps up to five pages per merge-group run status and stores the identifying fields, queue branch and head, timestamps, and result used by its readers. If either listing still exceeds the per-entry cap, Aiur logs the caller and defers requests for that key for 60 seconds. Strict reads report the page as unavailable during that window.
 
-Issue comments and PR changed files drain every page; single-list readers refuse a next page with `pagination_unexpected` rather than return a partial list.
+Issue comments and PR changed files drain every page. An oldest-first issue comment list keeps an ETag only when its first page has room for another comment. Single-list readers report `pagination_unexpected` when GitHub returns a next page.
 
 **Incomplete label provenance is retried.** A new issue can carry `agent:todo`
 before GitHub has indexed its `labeled` timeline event. Aiur does not cache a missing or malformed event as a final authorization decision. For a `todo`

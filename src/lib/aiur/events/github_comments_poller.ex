@@ -43,7 +43,7 @@ defmodule Aiur.Events.GithubCommentsPoller do
 
   defp do_poll(targets, since_by_target, etags_by_target, opts) do
     repo = Keyword.get(opts, :repo) || Aiur.Tracker.project_identity()
-    opts = prefetch_open_pull_requests(targets, opts)
+    opts = prefetch_open_pull_requests(targets, Keyword.put(opts, :poll_open_pull_requests, true))
 
     results =
       targets
@@ -209,6 +209,16 @@ defmodule Aiur.Events.GithubCommentsPoller do
   end
 
   defp poll_issue_comments(target, since, etag, repo, opts) do
+    case {Integer.parse(target), open_pull_request_for_target(target, opts)} do
+      {{number, ""}, {:ok, %{"number" => number}}} ->
+        {0, nil, :ok, nil}
+
+      _ ->
+        poll_ticket_issue_comments(target, since, etag, repo, opts)
+    end
+  end
+
+  defp poll_ticket_issue_comments(target, since, etag, repo, opts) do
     case batch_value(opts, target, :issue_comments) do
       {:ok, comments} ->
         {publish_issue_comments(target, comments, repo), Validators.newest_comment_datetime(comments), :ok, etag}

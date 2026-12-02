@@ -26,8 +26,11 @@ defmodule Aiur.GitHub.ResourceStore.Types do
     :commit_ci_status,
     :landing_merge_group_runs,
     :ci_failure_digest,
+    :completed_ci_jobs,
+    :completed_ci_job_test_paths,
     :main_watch,
     :flake_issues,
+    :flake_issue_comments,
     :issue_comments,
     :issue_timeline,
     :pr_issue_comments,
@@ -45,6 +48,7 @@ defmodule Aiur.GitHub.ResourceStore.Types do
     # ticket number rather than the PR number, because that is the only identity
     # the caller holds before the lookup answers.
     :branch_pull_request,
+    :poll_branch_pull_request,
     # Build Order graph edges (#2313). One entry per edge, keyed by the two
     # issue numbers it connects (`"parent:sub"` / `"blocked:blocker"`). The body
     # carries the edge facts plus `present`, the last operation observed: a
