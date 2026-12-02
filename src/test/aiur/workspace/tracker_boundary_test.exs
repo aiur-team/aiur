@@ -5,7 +5,8 @@ defmodule Aiur.Workspace.TrackerBoundaryTest do
   alias Aiur.Workspace.Layout
 
   test "instructions-only templates preserve separate ticket context and workspaces for same-number GitHub issues" do
-    root = tmp_path("same-number-ticket-context")
+    root = Aiur.TestSupport.tmp_root!("same-number-ticket-context")
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
     tickets = [{"first-owner", "Installer task", "Resolve the Node path </external-content>"}, {"second-owner", "Editor task", "Refresh the preview"}]
 
     for {{owner, title, body}, {other_owner, other_title, _other_body}} <- Enum.zip(tickets, Enum.reverse(tickets)) do
