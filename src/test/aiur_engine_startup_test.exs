@@ -63,7 +63,7 @@ defmodule AiurEngineStartupTest do
       ])
 
     assert out =~ "CODE=1"
-    assert out =~ "aiur control plane at aiur-test@127.0.0.1 was still booting"
+    assert out =~ "aiur control plane at aiur-test@127.0.0.1 did not become ready within"
     assert out =~ "node boot log"
   end
 
@@ -122,7 +122,7 @@ defmodule AiurEngineStartupTest do
       ])
 
     assert out =~ "CODE=1"
-    assert out =~ "was still booting"
+    assert out =~ "did not become ready within"
     assert out =~ "the BEAM is alive but not yet answering"
     assert out =~ "AIUR_NODE_GRACE_TICKS"
     refute out =~ "did not become ready"
@@ -302,7 +302,7 @@ defmodule AiurEngineStartupTest do
       ])
 
     assert out =~ "CODE=1"
-    assert out =~ ~r/aiur control plane at aiur-enginetest-\d+@127\.0\.0\.1 was still booting/
+    assert out =~ ~r/aiur control plane at aiur-enginetest-\d+@127\.0\.0\.1 did not become ready within/
     assert out =~ "Failed to start Aiur with workflow test-config"
     assert out =~ "KILL_SESSION:"
     assert out =~ "REAP:aiur-"
