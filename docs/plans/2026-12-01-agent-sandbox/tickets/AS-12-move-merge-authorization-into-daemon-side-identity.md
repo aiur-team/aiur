@@ -49,7 +49,7 @@ At researched commit `aa6db13097b1f0c983545675249350d48f3312ba`, candidate owner
 - `src/test/aiur/agent_runner/`
 - `src/test/aiur/agent_tools/`
 
-These paths are starting points, not permission to widen scope. Re-check ownership and public seams against current `main`. Worked boundary example: a worker environment containing `AIUR_SUPERVISOR_TOKEN`, `AIUR_DASHBOARD_PASSWORD`, `SSH_AUTH_SOCK`, and `AIUR_ERLANG_COOKIE` must launch with none of those names present; a valid worker-only broker socket is separately scoped.
+These paths are starting points, not permission to widen scope. Re-check ownership and public seams against current `main`. Boundary example: a worker that sets `GH_TOKEN`, edits the `gh` guard script or spoofs merge-guard environment variables still cannot merge; the daemon refuses based on its own server-side identity of the caller.
 
 ## Acceptance and verification
 

@@ -49,7 +49,7 @@ At researched commit `aa6db13097b1f0c983545675249350d48f3312ba`, candidate owner
 - `src/test/aiur/agent_environment/`
 - `src/test/aiur/agent_sandbox/`
 
-These paths are starting points, not permission to widen scope. Re-check ownership and public seams against current `main`. Worked boundary example: a worker environment containing `AIUR_SUPERVISOR_TOKEN`, `AIUR_DASHBOARD_PASSWORD`, `SSH_AUTH_SOCK`, and `AIUR_ERLANG_COOKIE` must launch with none of those names present; a valid worker-only broker socket is separately scoped.
+These paths are starting points, not permission to widen scope. Re-check ownership and public seams against current `main`. Boundary example: a worker that writes into the shared Hex/npm/mise cache changes only its own overlay; a second sandbox and the host still see the original cache contents.
 
 ## Acceptance and verification
 

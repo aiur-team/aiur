@@ -17,13 +17,17 @@ Add deny-by-default egress proxy and narrow daemon socket is delivered with an i
 
 ## Context and evidence
 
-Implements R11 from [requirements](../requirements.md) under decisions [DEC-001 through DEC-006](../decisions.md). Research snapshot: `aa6db13097b1f0c983545675249350d48f3312ba`; implementation notes below are refreshable at pickup.
+Implements R11 from [requirements](../requirements.md) under decisions [DEC-001 through DEC-008](../decisions.md). Research snapshot: `aa6db13097b1f0c983545675249350d48f3312ba`; implementation notes below are refreshable at pickup.
 
 ## Scope
 
-- Jailed worker has no unrestricted network route and can reach only explicitly required provider endpoints via proxy.
+- Jailed worker has no unrestricted network route; model traffic reaches only the exact HTTPS origins configured for the dispatched provider (DEC-007), and any other origin is denied.
 - Worker receives one scoped daemon socket exposing only approved operations.
 - Denied destinations, DNS rebinding/alternate address forms and socket operation authorization are tested.
+- Before worker start, the daemon validates the exact HTTPS origins configured for the dispatched provider and refuses to start on a malformed or non-HTTPS origin.
+- Jailed workers reach GitHub (`git push`, `gh`) through a daemon broker that holds the token; the agent-token never enters the sandbox.
+- DNS resolves through the proxy or a jail-local resolver that answers only allowlisted names; direct DNS to other servers is denied.
+- With `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` unset, traffic still goes through the proxy or is denied.
 
 ## Non-goals
 
@@ -49,15 +53,19 @@ At researched commit `aa6db13097b1f0c983545675249350d48f3312ba`, candidate owner
 - `src/test/aiur/agent_sandbox/`
 - `src/test/aiur/agent_environment/`
 
-These paths are starting points, not permission to widen scope. Re-check ownership and public seams against current `main`. Worked boundary example: a worker environment containing `AIUR_SUPERVISOR_TOKEN`, `AIUR_DASHBOARD_PASSWORD`, `SSH_AUTH_SOCK`, and `AIUR_ERLANG_COOKIE` must launch with none of those names present; a valid worker-only broker socket is separately scoped.
+These paths are starting points, not permission to widen scope. Re-check ownership and public seams against current `main`. Boundary example: with `HTTP_PROXY`/`HTTPS_PROXY` unset, a direct connection to an unconfigured origin, a raw IP address or a DNS-rebound name is denied; the configured provider origin and the brokered GitHub path still work.
 
 ## Acceptance and verification
 
 **Agent gate:**
 
-- Jailed worker has no unrestricted network route and can reach only explicitly required provider endpoints via proxy.
+- Jailed worker has no unrestricted network route; model traffic reaches only the exact HTTPS origins configured for the dispatched provider (DEC-007), and any other origin is denied.
 - Worker receives one scoped daemon socket exposing only approved operations.
 - Denied destinations, DNS rebinding/alternate address forms and socket operation authorization are tested.
+- Before worker start, the daemon validates the exact HTTPS origins configured for the dispatched provider and refuses to start on a malformed or non-HTTPS origin.
+- Jailed workers reach GitHub (`git push`, `gh`) through a daemon broker that holds the token; the agent-token never enters the sandbox.
+- DNS resolves through the proxy or a jail-local resolver that answers only allowlisted names; direct DNS to other servers is denied.
+- With `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` unset, traffic still goes through the proxy or is denied.
 - Tests must fail when the production behavior under test is reverted; perform the repository's required isolated revert check for every new test.
 
 **At-merge gate:** focused package/Aiur suites and current CI pass; docs for any changed operator-facing surface ship in the same PR.

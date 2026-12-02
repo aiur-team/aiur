@@ -50,7 +50,7 @@ At researched commit `aa6db13097b1f0c983545675249350d48f3312ba`, candidate owner
 - `docs/manual-testing.md`
 - `website/docs-app/guide/`
 
-These paths are starting points, not permission to widen scope. Re-check ownership and public seams against current `main`. Worked boundary example: a worker environment containing `AIUR_SUPERVISOR_TOKEN`, `AIUR_DASHBOARD_PASSWORD`, `SSH_AUTH_SOCK`, and `AIUR_ERLANG_COOKIE` must launch with none of those names present; a valid worker-only broker socket is separately scoped.
+These paths are starting points, not permission to widen scope. Re-check ownership and public seams against current `main`. Boundary example: a disposable ticket dispatched with default configuration runs under the jail; its worker writes in its checkout, cannot read `~/.aiur`, cannot reach an unconfigured origin, and still pushes its branch through the broker.
 
 ## Acceptance and verification
 

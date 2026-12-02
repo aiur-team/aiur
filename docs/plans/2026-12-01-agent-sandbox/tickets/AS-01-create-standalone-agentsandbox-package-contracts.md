@@ -65,7 +65,7 @@ At researched commit `aa6db13097b1f0c983545675249350d48f3312ba`, candidate owner
 
 Existing local entry points: `Aiur.AppServer.Adapter.run_turn/5`, `Aiur.AppServer.RelayPort.start/4`, `Aiur.Claude.Repl.Launcher.start_session/2`; SSH remote execution is `Aiur.SSH.run/3`, `run_script/3`, and `remote_shell_command/1`. These callers consume the AS-001 callback verbatim.
 
-These paths are starting points, not permission to widen scope. Re-check ownership and public seams against current `main`. Worked boundary example: a worker environment containing `AIUR_SUPERVISOR_TOKEN`, `AIUR_DASHBOARD_PASSWORD`, `SSH_AUTH_SOCK`, and `AIUR_ERLANG_COOKIE` must launch with none of those names present; a valid worker-only broker socket is separately scoped.
+These paths are starting points, not permission to widen scope. Re-check ownership and public seams against current `main`. Boundary example: `AgentSandbox` compiles and its tests pass in a checkout with no `src/` tree, and `scripts/check-agent-sandbox-isolation.sh` fails if any package file references `Aiur`, `AiurWeb` or `Phoenix`.
 
 ## Acceptance and verification
 

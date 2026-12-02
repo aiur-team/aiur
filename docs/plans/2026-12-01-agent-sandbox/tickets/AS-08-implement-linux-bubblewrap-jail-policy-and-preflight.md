@@ -57,7 +57,7 @@ At researched commit `aa6db13097b1f0c983545675249350d48f3312ba`, candidate owner
 - `scripts/check-agent-sandbox-isolation.sh`
 - `.github/workflows/agent-sandbox-standalone.yml`
 
-These paths are starting points, not permission to widen scope. Re-check ownership and public seams against current `main`. Worked boundary example: a worker environment containing `AIUR_SUPERVISOR_TOKEN`, `AIUR_DASHBOARD_PASSWORD`, `SSH_AUTH_SOCK`, and `AIUR_ERLANG_COOKIE` must launch with none of those names present; a valid worker-only broker socket is separately scoped.
+These paths are starting points, not permission to widen scope. Re-check ownership and public seams against current `main`. Boundary example: under the bubblewrap policy, `cat ~/.ssh/id_ed25519` and a write outside the workspace both fail inside the jail, the workspace write succeeds, and a host without `bwrap` refuses to start the worker.
 
 ## Acceptance and verification
 

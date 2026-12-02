@@ -58,7 +58,7 @@ At researched commit `aa6db13097b1f0c983545675249350d48f3312ba`, candidate owner
 - `src/test/aiur/app_server/`
 - `src/test/aiur/claude/repl/`
 
-These paths are starting points, not permission to widen scope. Re-check ownership and public seams against current `main`. Worked boundary example: a worker environment containing `AIUR_SUPERVISOR_TOKEN`, `AIUR_DASHBOARD_PASSWORD`, `SSH_AUTH_SOCK`, and `AIUR_ERLANG_COOKIE` must launch with none of those names present; a valid worker-only broker socket is separately scoped.
+These paths are starting points, not permission to widen scope. Re-check ownership and public seams against current `main`. Boundary example: the local `Port.open`, SSH remote command and REPL tmux pane each start the agent under the jail launcher argv; with `agent.sandbox` unset on a supported host the jail is used, and an unsupported host fails closed instead of falling back to `none`.
 
 ## Acceptance and verification
 

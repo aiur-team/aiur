@@ -51,7 +51,7 @@ At researched commit `aa6db13097b1f0c983545675249350d48f3312ba`, candidate owner
 - `src/lib/aiur/workspace/restack_git.ex`
 - `src/test/aiur/workspace/`
 
-These paths are starting points, not permission to widen scope. Re-check ownership and public seams against current `main`. Worked boundary example: a worker environment containing `AIUR_SUPERVISOR_TOKEN`, `AIUR_DASHBOARD_PASSWORD`, `SSH_AUTH_SOCK`, and `AIUR_ERLANG_COOKIE` must launch with none of those names present; a valid worker-only broker socket is separately scoped.
+These paths are starting points, not permission to widen scope. Re-check ownership and public seams against current `main`. Boundary example: a checkout whose `.git/config` sets `core.fsmonitor=./evil.sh` and `core.hooksPath=.githooks` makes the daemon's `git status` run neither script, and a `file://` remote fetch is refused.
 
 ## Acceptance and verification
 

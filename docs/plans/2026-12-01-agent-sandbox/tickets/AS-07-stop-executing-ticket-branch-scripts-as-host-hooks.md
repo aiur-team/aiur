@@ -47,7 +47,7 @@ At researched commit `aa6db13097b1f0c983545675249350d48f3312ba`, candidate owner
 - `src/lib/aiur/workspace/hooks.ex`
 - `src/test/aiur/workspace/hooks_test.exs`
 
-These paths are starting points, not permission to widen scope. Re-check ownership and public seams against current `main`. Worked boundary example: a worker environment containing `AIUR_SUPERVISOR_TOKEN`, `AIUR_DASHBOARD_PASSWORD`, `SSH_AUTH_SOCK`, and `AIUR_ERLANG_COOKIE` must launch with none of those names present; a valid worker-only broker socket is separately scoped.
+These paths are starting points, not permission to widen scope. Re-check ownership and public seams against current `main`. Boundary example: a ticket branch that edits `scripts/` or a workspace hook script does not change what the daemon runs in host workspace hooks; the daemon runs only the base-branch or packaged copy.
 
 ## Acceptance and verification
 

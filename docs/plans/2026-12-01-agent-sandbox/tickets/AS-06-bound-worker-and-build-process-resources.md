@@ -24,6 +24,7 @@ Implements R6 from [requirements](../requirements.md) under decisions [DEC-001 t
 - Each worker tree has a configurable finite memory ceiling and wall-clock timeout, with safe defaults.
 - Timeout or memory exhaustion terminates descendants and yields a typed, bounded failure.
 - Tests exercise wrapper argv and timeout cleanup through injection seams; do not require host systemd.
+- Each worker tree also has a pid/tasks ceiling next to the memory and wall-clock limits; a fork loop is stopped by that ceiling.
 
 ## Non-goals
 
@@ -53,7 +54,7 @@ At researched commit `aa6db13097b1f0c983545675249350d48f3312ba`, candidate owner
 - `src/test/aiur/claude/repl/`
 - `src/test/aiur/workspace/`
 
-These paths are starting points, not permission to widen scope. Re-check ownership and public seams against current `main`. Worked boundary example: a worker environment containing `AIUR_SUPERVISOR_TOKEN`, `AIUR_DASHBOARD_PASSWORD`, `SSH_AUTH_SOCK`, and `AIUR_ERLANG_COOKIE` must launch with none of those names present; a valid worker-only broker socket is separately scoped.
+These paths are starting points, not permission to widen scope. Re-check ownership and public seams against current `main`. Boundary example: a worker running a fork loop hits the pid/tasks ceiling and a test allocating past the memory ceiling (a 19 GB test run occurred on 2026-12-01) is killed with all descendants, and the ticket gets a typed resource-limit failure.
 
 ## Acceptance and verification
 
@@ -62,6 +63,7 @@ These paths are starting points, not permission to widen scope. Re-check ownersh
 - Each worker tree has a configurable finite memory ceiling and wall-clock timeout, with safe defaults.
 - Timeout or memory exhaustion terminates descendants and yields a typed, bounded failure.
 - Tests exercise wrapper argv and timeout cleanup through injection seams; do not require host systemd.
+- Each worker tree also has a pid/tasks ceiling next to the memory and wall-clock limits; a fork loop is stopped by that ceiling.
 - Tests must fail when the production behavior under test is reverted; perform the repository's required isolated revert check for every new test.
 
 **At-merge gate:** focused package/Aiur suites and current CI pass; docs for any changed operator-facing surface ship in the same PR.
