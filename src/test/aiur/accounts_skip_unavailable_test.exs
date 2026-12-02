@@ -2,6 +2,7 @@ defmodule Aiur.AccountsSkipUnavailableTest do
   use ExUnit.Case, async: false
 
   alias Aiur.Accounts
+  alias Aiur.Accounts.Availability
   alias Aiur.Accounts.UsageReadings
 
   setup do
@@ -20,14 +21,14 @@ defmodule Aiur.AccountsSkipUnavailableTest do
 
   test "headroom and balance selection skip an account unknown for 3 probes, not 2" do
     fail("a", :request_failed, 2)
-    assert ["a", "b"] = Aiur.Accounts.Availability.skip_unavailable("claude", ["a", "b"])
+    assert ["a", "b"] = Availability.skip_unavailable("claude", ["a", "b"])
     fail("a", :request_failed, 1)
-    assert ["b"] = Aiur.Accounts.Availability.skip_unavailable("claude", ["a", "b"])
+    assert ["b"] = Availability.skip_unavailable("claude", ["a", "b"])
   end
 
   test "an unavailable account is kept when it is the only one" do
     fail("default", :token_expired, 1)
-    assert ["default"] = Aiur.Accounts.Availability.skip_unavailable("claude", ["default"])
+    assert ["default"] = Availability.skip_unavailable("claude", ["default"])
   end
 end
 

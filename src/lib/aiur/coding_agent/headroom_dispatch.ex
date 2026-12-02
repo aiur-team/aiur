@@ -36,6 +36,7 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   require Logger
 
   alias Aiur.Accounts
+  alias Aiur.Accounts.Availability
   alias Aiur.Accounts.{Headroom, UsageReadings}
   alias Aiur.{CodexProber, CodingAgent, Config, Issue, ModelAvailability}
   alias Aiur.CodingAgent.{CapacityGate, UsageFloorGate}
@@ -303,7 +304,7 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
     names =
       if configured != [] and multi_account?(harness, opts) do
         registered = MapSet.new(list_accounts.(harness), & &1.name)
-        Aiur.Accounts.Availability.skip_unavailable(harness, Enum.filter(configured, &MapSet.member?(registered, &1)))
+        Availability.skip_unavailable(harness, Enum.filter(configured, &MapSet.member?(registered, &1)))
       else
         []
       end

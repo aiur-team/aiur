@@ -211,7 +211,7 @@ defmodule Aiur.Claude.UsageApi do
     if Keyword.get(opts, :refresh, false) and is_binary(refresh) and refresh != "" do
       # Whatever the CLI did, the file decides: a token still expired after a
       # failed refresh (dead refresh token) is signed out, not a transient error.
-      Keyword.get(opts, :refresh_fun, &cli_refresh/1).(Path.dirname(path))
+      _ = Keyword.get(opts, :refresh_fun, &cli_refresh/1).(Path.dirname(path))
       reread_token(path, now_ms)
     else
       {:error, :token_expired}
