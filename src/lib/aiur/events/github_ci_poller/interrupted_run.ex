@@ -1,39 +1,104 @@
 defmodule Aiur.Events.GithubCIPoller.InterruptedRun do
   @moduledoc false
 
-  alias Aiur.CI.FailureDigest
+  alias Aiur.{CI.FailureDigest, Signal}
   alias Aiur.Events.GithubCIPoller.RecoverySafety
-  alias Aiur.GitHub.CIRecovery
+  alias Aiur.GitHub.{CIRecovery, CIRecoveryStore}
 
   @retryable ~w(cancelled failure timed_out)
 
-  @spec recovery_opts(map(), keyword(), function()) :: keyword()
-  def recovery_opts(%{pending_reason: :ci_not_observed} = result, opts, observe), do: Keyword.put(opts, :ci_recovery_observation, observe.(result, opts))
-  def recovery_opts(_result, opts, _observe), do: opts
+  @lookup_interval 600
 
-  @spec evidence(map(), keyword(), function()) :: {:ok, map()} | {:error, term()}
-  def evidence(%{pending_reason: :ci_not_observed, head_sha: sha}, opts, _digest) do
+  @spec attempt(map(), String.t()) :: map() | nil
+  def attempt(entry, sha) do
+    case get_in(entry, ["interrupted_heads", sha]) do
+      %{"runs" => _} = attempt -> attempt
+      _ -> get_in(entry, ["heads", sha])
+    end
+  end
+
+  @spec prepare(map(), map(), map(), keyword(), function()) :: {:ok, keyword()} | :awaiting_workflow_run | {:error, term()}
+  def prepare(issue, %{pending_reason: :ci_not_observed, head_sha: sha} = result, entry, opts, observe) do
+    now = now(opts)
+    previous = get_in(entry, ["interrupted_heads", sha, "lookup_at"])
+
+    if is_integer(previous) and now - previous < @lookup_interval do
+      :awaiting_workflow_run
+    else
+      with {:ok, _} <- update_lookup(issue, result, opts, &Map.put(&1, "lookup_at", now)) do
+        {:ok, Keyword.put(opts, :ci_recovery_observation, observe.(result, opts))}
+      end
+    end
+  end
+
+  def prepare(_issue, _result, _entry, opts, _observe), do: {:ok, opts}
+
+  @spec evidence(map(), map(), keyword(), function()) :: {:ok, map()} | {:error, term()}
+  def evidence(issue, %{pending_reason: :ci_not_observed, head_sha: sha} = result, opts, _digest) do
     with {:ok, pr} <- Keyword.fetch!(opts, :ci_recovery_observation),
          {:ok, %{"workflow_runs" => runs}} when is_list(runs) <- CIRecovery.read("/actions/runs?head_sha=#{sha}&event=pull_request&per_page=100", opts) do
-      {:ok, %FailureDigest{checks: latest_checks(runs, sha, pr)}}
+      matching = Enum.filter(runs, &for_head?(&1, sha, pr))
+
+      with :ok <- track_missing(issue, result, pr, matching, opts) do
+        {:ok, %FailureDigest{checks: latest_checks(matching)}}
+      end
     else
       {:error, _} = error -> error
       _ -> {:error, :invalid_actions_runs_response}
     end
   end
 
-  def evidence(%{cancelled_checks: runs}, _opts, _digest) do
+  def evidence(_issue, %{cancelled_checks: runs}, _opts, _digest) do
     checks =
       for %{"conclusion" => "cancelled", "details_url" => url} = run <- runs, is_binary(url), do: %{id: run["id"], name: run["name"], url: url}
 
     {:ok, %FailureDigest{checks: checks}}
   end
 
-  def evidence(%{head_sha: sha}, opts, digest), do: digest.(sha, opts)
+  def evidence(_issue, %{head_sha: sha}, opts, digest), do: digest.(sha, opts)
 
-  defp latest_checks(runs, sha, pr) do
+  defp track_missing(issue, %{head_sha: sha} = result, %{"headRefOid" => sha, "state" => "OPEN", "isDraft" => false}, runs, opts) do
+    now = now(opts)
+
+    with {:ok, entry} <- update_lookup(issue, result, opts, &missing_since(&1, runs, now)) do
+      case get_in(entry, ["interrupted_heads", sha]) do
+        %{"missing_since" => first} = lookup when now - first >= @lookup_interval ->
+          notify_missing(lookup, issue, result, opts)
+
+        _ ->
+          :ok
+      end
+    end
+  end
+
+  defp track_missing(_issue, _result, _pr, _runs, _opts), do: :ok
+
+  defp missing_since(lookup, [], now), do: Map.put_new(lookup, "missing_since", now)
+  defp missing_since(lookup, _runs, _now), do: Map.delete(lookup, "missing_since")
+
+  defp notify_missing(%{"missing_alerted" => true}, _issue, _result, _opts), do: :ok
+
+  defp notify_missing(_lookup, issue, result, opts) do
+    id = issue.identifier || issue.id
+    message = "PR ##{result.pr_number} has no matching Actions workflow run for head #{result.head_sha} after ten minutes."
+    emitter = Keyword.get(opts, :alert_emitter, &Signal.alert/2)
+
+    with :ok <- emitter.("ticket.#{id}.pr.ci_recovery.workflow_run_missing", issue: issue, central: true, needs_attention: true, message: message, reason: message),
+         {:ok, _} <- update_lookup(issue, result, opts, &Map.put(&1, "missing_alerted", true)) do
+      :ok
+    end
+  end
+
+  defp update_lookup(issue, result, opts, update) do
+    target = to_string(issue.identifier || issue.id)
+    key = ["interrupted_heads", result.head_sha]
+    CIRecoveryStore.update(target, result.pr_number, &update_in(Map.put_new(&1, "interrupted_heads", %{}), key, fn lookup -> update.(lookup || %{}) end), opts)
+  end
+
+  defp now(opts), do: Keyword.get(opts, :ci_recovery_now, System.system_time(:second))
+
+  defp latest_checks(runs) do
     runs
-    |> Enum.filter(&for_head?(&1, sha, pr))
     |> Enum.group_by(& &1["workflow_id"])
     |> Enum.map(fn {_workflow, runs} -> Enum.max_by(runs, &{&1["id"], &1["run_attempt"]}) end)
     |> Enum.flat_map(fn

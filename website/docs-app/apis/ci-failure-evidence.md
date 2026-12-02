@@ -26,7 +26,9 @@ The CI poller keeps cancellation-only required checks in CI wait, including an a
 
 A second cancellation raises one attention naming the workflow. The journal counts these retries separately from failed CI/rework handoffs.
 
-When a head has no checks, Aiur looks for the latest PR Actions run for each workflow on that head and branch. It can retry a completed unsuccessful run. If GitHub has no matching run yet, Aiur keeps polling. Infrastructure and test failures use the failed-job recovery policy above.
+When a head has no checks, Aiur looks for the latest PR Actions run for each workflow on that head and branch. It can retry a completed unsuccessful run. The recovery journal limits these lookups to one per ten minutes per head, including across daemon restarts.
+
+If a follow-up lookup still finds no matching run after ten minutes, Aiur raises one attention for that head and keeps checking at the same cadence. Ordinary CI polling continues. Infrastructure and test failures use the failed-job recovery policy above.
 
 On a successful retry, Aiur records the test identity, head SHA and workflow attempts in one repair issue per test. A later push starts a different series. The PR needs every required check to pass before merge.
 

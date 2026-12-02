@@ -13,9 +13,12 @@ defmodule Aiur.Events.GithubCIPoller.RetryEvidence do
     key = [bucket, result.head_sha]
     previous = get_in(entry, key)
     runs = Enum.map(runs, &journal_run(&1, result.ci_failure_digest.checks, bucket))
-    attempt = %{"runs" => runs, "checks" => checks, "requested_at" => now, "count" => if(previous, do: (previous["count"] || 1) + 1, else: 1)}
+    attempt = %{"runs" => runs, "checks" => checks, "requested_at" => now, "count" => next_attempt(previous)}
     put_in(Map.put_new(entry, bucket, %{}), key, attempt)
   end
+
+  defp next_attempt(%{"runs" => [_ | _]} = previous), do: (previous["count"] || 1) + 1
+  defp next_attempt(_previous), do: 1
 
   defp journal_run(run, checks, bucket) do
     run = if bucket == "heads", do: Map.delete(run, "name"), else: run

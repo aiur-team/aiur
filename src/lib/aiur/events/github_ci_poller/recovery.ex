@@ -52,7 +52,7 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
   end
 
   defp recover_interrupted_attempt(issue, result, entry, sha, opts) do
-    case {entry["hold"], get_in(entry, ["interrupted_heads", sha]) || get_in(entry, ["heads", sha])} do
+    case {entry["hold"], InterruptedRun.attempt(entry, sha)} do
       {%{"sha" => ^sha, "reason" => reason} = hold, _} when reason in ["interrupted_rerun_exhausted", "rerun_stuck", "rerun_failed"] ->
         hold_result(result, hold)
 
@@ -62,7 +62,7 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
           :pending -> held(result, "rerun_pending")
         end
 
-      {_, nil} ->
+      {_, _} ->
         recover_interrupted_entry(issue, result, entry, opts)
     end
   end
@@ -83,15 +83,14 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
   end
 
   defp start_interrupted(issue, result, entry, opts) do
-    opts = InterruptedRun.recovery_opts(result, opts, &observation/2)
-
-    with {:ok, digest} <- InterruptedRun.evidence(result, opts, &digest/2),
+    with {:ok, opts} <- InterruptedRun.prepare(issue, result, entry, opts, &observation/2),
+         {:ok, digest} <- InterruptedRun.evidence(issue, result, opts, &digest/2),
          [_ | _] = checks <- Safety.rerun_checks(result, digest, entry),
          {:ok, pr} <- observation(result, opts) do
       choose_recovery(issue, Map.merge(result, %{ci_failure_digest: digest, failures: checks}), entry, pr, opts)
     else
       {:error, reason} -> attention(issue, result, "evidence_unavailable", reason, opts, "transient")
-      [] when result.pending_reason == :ci_not_observed -> held(result, "awaiting_workflow_run")
+      wait when wait == :awaiting_workflow_run or (wait == [] and result.pending_reason == :ci_not_observed) -> held(result, "awaiting_workflow_run")
       [] -> attention(issue, result, "rerun_skipped", "cancelled_run", opts)
       :rerun_needs_finished_run -> result
     end
@@ -256,9 +255,9 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
 
   defp rerun(issue, result, entry, opts) do
     case get_in(entry, [RetryEvidence.attempt_bucket(result), result.head_sha]) do
-      nil -> start_rerun(issue, result, entry, opts)
       %{"error" => error} -> attention(issue, result, "rerun_failed", error, opts)
       %{"runs" => runs} = attempt -> observe_rerun(issue, result, runs, attempt, opts)
+      _ -> start_rerun(issue, result, entry, opts)
     end
   end
 

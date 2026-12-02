@@ -114,6 +114,69 @@ defmodule Aiur.Events.GithubCIPoller.InterruptedRunTest do
     refute_received {:post, _}
   end
 
+  test "empty checks back off workflow discovery and alert once per missing head", %{opts: opts} do
+    opts = opts |> Keyword.delete(:ci_recovery_observation) |> Keyword.put(:request_fun, actions([]))
+    {issue, state, _recorder} = waiting_ticket()
+    empty = poll([], opts)
+
+    first_poll = apply_verdict(state, issue, empty, opts)
+    assert first_poll.running[issue.id].issue.state == "ci-wait"
+    assert_workflow_discovery("head")
+    refute_received {:attention, _, _}
+
+    # Use a fresh poll state to prove that the backoff survives a daemon restart.
+    waiting = apply_verdict(state, issue, empty, Keyword.put(opts, :ci_recovery_now, 1599))
+    assert waiting.running[issue.id].issue.state == "ci-wait"
+    refute_received {:discovery, _, _}
+    refute_received {:attention, _, _}
+
+    waiting = apply_verdict(waiting, issue, empty, Keyword.put(opts, :ci_recovery_now, 1600))
+    assert_workflow_discovery("head")
+    assert_received {:attention, "ticket.3864.pr.ci_recovery.workflow_run_missing", message}
+    assert message =~ "head"
+
+    waiting = apply_verdict(waiting, issue, empty, Keyword.put(opts, :ci_recovery_now, 2200))
+    assert_workflow_discovery("head")
+    refute_received {:attention, _, _}
+
+    opts = Keyword.merge(opts, ci_recovery_now: 2800, request_fun: actions([run(99, "cancelled")]))
+    waiting = apply_verdict(waiting, issue, empty, opts)
+    assert %{decision: :pending, recovery: "rerun_requested"} = waiting.ci_lifecycle.poll_cache[issue.identifier]
+    assert_received {:post, "/actions/runs/99/rerun"}
+    assert {:ok, %{"interrupted_heads" => %{"head" => %{"count" => 1}}}} = CIRecoveryStore.read(issue.identifier, 42, opts)
+  end
+
+  test "a queued or successful workflow satisfies discovery while its checks are absent", %{opts: opts} do
+    queued = %{run(99, nil) | "status" => "queued"}
+    opts = opts |> Keyword.delete(:ci_recovery_observation) |> Keyword.put(:request_fun, actions([queued]))
+    {issue, state, _recorder} = waiting_ticket()
+    empty = poll([], opts)
+
+    waiting = apply_verdict(state, issue, empty, opts)
+    assert_workflow_discovery("head")
+    refute_received {:attention, _, _}
+
+    waiting = apply_verdict(waiting, issue, empty, Keyword.put(opts, :ci_recovery_now, 1599))
+    refute_received {:discovery, _, _}
+
+    success = Keyword.merge(opts, ci_recovery_now: 1600, request_fun: actions([run(99, "success")]))
+    waiting = apply_verdict(waiting, issue, empty, success)
+    assert_workflow_discovery("head")
+    refute_received {:attention, _, _}
+    refute_received {:post, _}
+
+    next_opts = Keyword.merge(opts, ci_recovery_now: 1601, request_fun: actions([], "next-head"))
+    apply_verdict(waiting, issue, %{empty | head_sha: "next-head"}, next_opts)
+    assert_workflow_discovery("next-head")
+    refute_received {:attention, _, _}
+  end
+
+  defp assert_workflow_discovery(sha) do
+    assert_received {:discovery, :graphql, ^sha}
+    assert_received {:discovery, :actions, ^sha}
+    refute_received {:discovery, _, _}
+  end
+
   defp waiting_ticket do
     recorder = start_recorder("ticket.3864.ci.failed")
     issue = %{issue("3864", "ci-wait") | state_labels: ["ci-wait"]}
@@ -134,15 +197,20 @@ defmodule Aiur.Events.GithubCIPoller.InterruptedRunTest do
     verdict
   end
 
-  defp actions(runs) do
+  defp actions(runs, sha \\ "head") do
     parent = self()
 
     fn request ->
       path = URI.parse(request.url).path |> String.replace_prefix("/repos/owner/repo", "")
 
       case {request.method, path} do
+        {:post, "/graphql"} ->
+          send(parent, {:discovery, :graphql, sha})
+          ok(%{"data" => %{"repository" => %{"pullRequest" => %{@observation | "headRefOid" => sha}}}})
+
         {:get, "/actions/runs"} ->
-          assert URI.decode_query(URI.parse(request.url).query)["head_sha"] == "head"
+          assert URI.decode_query(URI.parse(request.url).query)["head_sha"] == sha
+          send(parent, {:discovery, :actions, sha})
           ok(%{"workflow_runs" => runs})
 
         {:get, "/actions/runs/" <> id} ->

@@ -18,7 +18,7 @@ defmodule Aiur.GitHub.CIRecoveryStore do
   end
 
   defp normalize(%{"pr" => pr, "cycles" => cycles, "heads" => heads} = entry, pr) when is_integer(cycles) and cycles >= 0 and is_map(heads) do
-    if valid_heads?(heads) and valid_heads?(Map.get(entry, "interrupted_heads", %{})) and valid_cancelled_runs?(entry["cancelled_runs"]) and valid_hold?(entry["hold"]) and
+    if valid_heads?(heads) and valid_interrupted_heads?(Map.get(entry, "interrupted_heads", %{})) and valid_cancelled_runs?(entry["cancelled_runs"]) and valid_hold?(entry["hold"]) and
          valid_limit_hold?(entry["limit_hold"]) and is_list(Map.get(entry, "attentions", [])),
        do: {:ok, entry},
        else: {:error, :invalid_ci_recovery_entry}
@@ -30,6 +30,19 @@ defmodule Aiur.GitHub.CIRecoveryStore do
 
   defp valid_heads?(heads) when is_map(heads), do: Enum.all?(heads, fn {sha, attempt} -> is_binary(sha) and valid_attempt?(attempt) end)
   defp valid_heads?(_), do: false
+
+  defp valid_interrupted_heads?(heads) when is_map(heads) do
+    Enum.all?(heads, fn {sha, entry} -> is_binary(sha) and (valid_attempt?(entry) or valid_lookup?(entry)) end)
+  end
+
+  defp valid_interrupted_heads?(_), do: false
+
+  defp valid_lookup?(%{"lookup_at" => time} = lookup) when is_integer(time) do
+    Enum.all?(Map.keys(lookup), &(&1 in ["lookup_at", "missing_since", "missing_alerted"])) and
+      (is_nil(lookup["missing_since"]) or is_integer(lookup["missing_since"])) and is_boolean(Map.get(lookup, "missing_alerted", false))
+  end
+
+  defp valid_lookup?(_), do: false
 
   defp valid_hold?(nil), do: true
 
