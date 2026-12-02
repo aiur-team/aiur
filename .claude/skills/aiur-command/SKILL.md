@@ -1,0 +1,89 @@
+---
+name: aiur-command
+description: How Aiur Commands work and how to use them, for workers and Executors. Use before raising a question to a human or the Executor, before answering, relaying, deferring or retiring one, and whenever a ticket waits on an answer. Covers when to ask at all, blocking versus non-blocking, authority and audience, options with media, the recommendation, how answers come back, re-raise and moot, multi-question limits and delivery checks.
+---
+
+# Aiur Commands
+
+A Command is a durable question with bounded options. A worker raises one; routing decides who sees it first; the
+answer comes back to the worker as a replayable message. This skill is the one map of that interface. The details live
+in the files it links, so read the linked section before you act on it.
+
+## Ask only what nobody else can decide
+
+1. **Decide first.** Try the options, measure them against the ticket and keep the best. If your Command would carry a
+   low-risk recommendation, act on it and note it in the workpad instead of asking.
+2. **Engineering and operations questions go to the Executor** (`audience: "executor"`), never to a creator inbox.
+3. **Product, spend, external publication, security and irreversible actions** go to a human
+   (`authority: human_required` with `context.authority_basis`).
+4. **One question per decision.** Never ask what an earlier answer already settled; Aiur links repeats to the open
+   Command or a recent answer.
+
+## Blocking is the exception
+
+- **Default to `blocking: false`.** Record the question, keep working, and ship your recommendation as provisional.
+  Never stop the turn or emit `pause.request` for a non-blocking question. Silence is never approval: record a
+  default as a default.
+- **Block only** when no safe provisional choice exists: missing credentials, spend, an irreversible or external
+  action, a write outside your sandbox that stops the whole ticket, or a contradiction in the ticket itself.
+- A blocking Command wakes the Executor at once, again at 15 and 30 minutes, and alerts the operator from 45 minutes.
+  Expired blockers stay answerable but stop gating dispatch.
+
+## Raise one (worker)
+
+Emit `decision.requested` through `emit_event`; never shell out to `aiur command request` from a worker sandbox.
+Payload, field rules and a before/after example:
+[Requesting an operator decision](../aiur-agent/emit-and-subscribe.md#requesting-an-operator-decision).
+
+- Write for a cold reader: the question first, each option's consequence, every referent named, and
+  `consequence_of_delay` starting "No answer:".
+- Two or three options, recommended first, with `recommendation.option_id` and a reason.
+- Media on the prompt or on each option (absolute workspace path or an allowlisted `https` URL; images need
+  `alt_text`): [Attaching media](../aiur-agent/emit-and-subscribe.md#attaching-media-images-clips).
+- Classify the action, not the topic: routine reversible choices are `supervisor_allowed` + `reversible`, and
+  omitting both means exactly that. Typed kinds `rework_review` and `sequencing` are Executor-answerable.
+- A native multi-question ask records every answer in one submission; a partial answer leaves the Command open.
+  [Native questions](../../../website/docs-app/concepts/commands.md#native-questions).
+
+## Receive the answer (worker)
+
+An answer arrives as a message carrying `decision_id`, `action_id` and the answered version. Apply it once, emit
+`decision.acknowledged`, and emit `decision.resolved` when the governed work is done:
+[Acknowledging a delivered Decision answer](../aiur-agent/emit-and-subscribe.md#acknowledging-a-delivered-decision-answer).
+A dismissed Command means "use your best judgement": proceed, then resolve it.
+
+## Handle one (Executor)
+
+The full loop (ack, answer, relay, escalate, deadlines, sweeps) is
+[the Command decision loop](../aiur-run/references/command-decisions.md). The verbs:
+
+| Need | Command |
+| --- | --- |
+| List | `aiur commands --filter open\|blocking\|needs-you\|with-executor --json` (never through `head`; check the count against `status` `DECISIONS open N`) |
+| Read one | `aiur commands <decision-id> [--json]` (lifecycle, delivery, version, options) |
+| Start handling | `aiur executor-ack <decision-id>` |
+| Answer within your authority | `aiur executor-answer <id> --expected-version <n> (--option <id>\|--custom-response <text>) --rationale <text> --idempotency-key <key>` |
+| Record the human's words from this conversation | `aiur operator-relay-answer <id> --expected-version <n> (--option <id>\|--custom-response <text>) --quote <verbatim> --relayed-by <executor-id> --idempotency-key <key>` |
+| Hand it to the human | `aiur executor-escalate <id> --expected-version <n> --reason <text>` |
+| Fix a wrong classification | `aiur executor-reclassify <id> --expected-version <n> --rationale <text>` |
+| Retire a moot one | `aiur executor-moot <id> --expected-version <n> --reason-class <class> [--reason <text>]` |
+| Ask the human yourself | `aiur command request <question> --option id=label … [--media …] --recommend <id> [--blocking]` |
+
+Never run `aiur answer` (human-only). You cannot answer your own request or replace a direct operator answer; an
+answer of equal or lower precedence can be superseded (`--supersede`), and a correction after a merge becomes a
+corrective ticket: [Overriding an answer](../../../website/docs-app/concepts/commands.md#overriding-an-answer).
+
+## Keep answers moving
+
+- **Check delivery, not just the answer.** After answering, read `aiur commands <id>`: `delivery` should leave
+  `not_dispatched`/`dispatch_pending`. A worker parked in review or CI wait takes no turn, so an answer can sit
+  unread; requeue or rework the ticket so the worker wakes and reads it.
+- **Before mooting a duplicate,** confirm the other copy is still open: a worker re-raise replaces an expired
+  Command and moots the old one.
+- **A multi-question Command the CLI cannot complete** (`question_answers` incomplete): post the answers on the
+  ticket, message the worker, then moot the Command with `resolved_elsewhere`.
+- **Hosts that embed Commands** (an app's own review screen) mint grants and answer through the HTTP API:
+  [Embedded Commands](../../../website/docs-app/guide/embedded-commands.md).
+
+Reference: [Commands concept](../../../website/docs-app/concepts/commands.md),
+[CLI decisions](../../../website/docs-app/reference/cli-decisions.md).
