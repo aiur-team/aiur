@@ -41,8 +41,9 @@ Full intent: [multi-gateway/intent.md](multi-gateway/intent.md).
   and enables auto-merge itself. After requested changes are implemented, it
   re-enables auto-merge without waiting for a new approval.
 - The worker posts its findings as a PR review comment. It fixes real findings
-  only at the top N priority levels (`agent_review_fix_up_to_priority`, default
-  2) and lists lower-priority nits without fixing them, preferring simple code.
+  only at the top N priority levels (`agent_review_fix_up_to_priority`; unset
+  means all levels). The aiur and OGM configs set it to 2, the top two tiers.
+  Lower-priority nits are listed without fixing them, preferring simple code.
 - A human or Executor request-changes still blocks the merge. CI, workflow,
   credential and agent-prompt changes still need human review.
 - Ticket: #8555.
