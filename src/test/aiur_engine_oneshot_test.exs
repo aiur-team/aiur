@@ -46,7 +46,7 @@ defmodule AiurEngineOneshotTest do
     {out, 0} =
       run_sourced_engine(
         ~s|run_control_rpc() { printf 'RPC:%s\\n' "$1"; }; cmd_status|,
-        []
+        [{"AIUR_AGENT_WORKSPACE", nil}, {"AIUR_EXECUTOR_ID", nil}]
       )
 
     assert out =~ "RPC:Aiur.AgentControlCLI.status()"

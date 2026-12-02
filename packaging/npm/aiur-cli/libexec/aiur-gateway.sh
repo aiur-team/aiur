@@ -54,12 +54,19 @@ gateway_collect() {
   rm -rf -- "$result_dir"
 }
 
+# @cli-reference aiur gateway prove SUITE [--capture FILE] [--peer NAME] [--grant-step G4|G10] | Evaluate captured gateway runbook observations, write a redacted evidence file, and exit 1 on failure. | aiur gateway prove ownership --capture soak.json
+cmd_gateway_prove() {
+  command -v bun >/dev/null 2>&1 || { echo "aiur: gateway prove requires Bun on PATH" >&2; return 69; }
+  bun "$engine_dir/proof/main.ts" "$engine_dir/aiur-engine.sh" "$@"
+}
+
 cmd_gateway() {
   local verb="${1:-}" peer="" port="" categories="" json=0 full=0 arg opts item data list="" ttl="" url="" pin="" name="" token_file="" apply=0 from_key=""
   [ "$#" -gt 0 ] && shift
   case "$verb" in
+    prove) cmd_gateway_prove "$@"; return $? ;;
     permissions | grant | revoke | trust | discover | list | status | reload | invite | join | register | remove | rotate | migrate-state) ;;
-    *) gateway_usage_error 'gateway requires permissions, grant, revoke, trust, discover, list, status, reload, invite, join, register, remove, rotate or migrate-state' ;;
+    *) gateway_usage_error 'gateway requires permissions, grant, revoke, trust, discover, list, status, reload, invite, join, register, remove, rotate, migrate-state or prove' ;;
   esac
   while [ "$#" -gt 0 ]; do
     arg="$1"

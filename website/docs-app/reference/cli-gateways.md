@@ -36,6 +36,37 @@ Workload is `active` (running agents), `idle`, or `unknown` unless the gateway i
 
 The hello answer contains `gateway_id`, `gateway_label`, `build`, `tls_fingerprint_sha256` and `enrollment`. When configured, it also contains `capabilities`, a public list of names. [`server.gateway_hello`](./configuration-daemon) turns the endpoint off.
 
+## Scripted gateway proofs
+
+| Syntax | What it checks | Runnable example |
+| --- | --- | --- |
+| `aiur gateway prove SUITE [--capture FILE] [--peer NAME]` | Evaluates runbook observations and writes a redacted Markdown report. `--peer` adds live build parity for `ownership`, or live registration and selector checks for the other suites. | `aiur gateway prove ownership --capture soak.json` |
+| `aiur gateway prove gateways --peer NAME --grant-step <G4\|G10>` | Runs on the gateway receiving the control call. Requests the native human confirmation for the selected runbook step. | `aiur gateway prove gateways --peer pc --grant-step G4` |
+
+Use `ownership`, `gateways`, or `mvp` for `SUITE`. Run from the checkout where you want the report. Bun must be on `PATH`.
+Without `--capture`, the runner reads `gateway-proof-<suite>.json` in the
+current directory.
+
+See the [capture format and runbooks](https://github.com/aiur-team/aiur/blob/main/docs/research/multi-gateway/proof-captures.md)
+for the observations to gather during the soak, fault, and recovery phases.
+
+Each invocation writes a new file under `docs/research/multi-gateway/evidence/`
+and prints its path. Exit 0 means every reported check passed. Exit 1 means a
+check failed, evidence was missing, a human step is pending, or the report
+could not be written.
+
+The runner completes without waiting for an Executor
+turn or a Command answer. Raw captures and CLI output stay out of the report.
+
+For G4 and G10, request confirmation from each receiving gateway as directed in
+the runbook. G10's peer needs an existing `read` grant. Confirm the native
+Command in that gateway's dashboard.
+
+The MVP suite opens one nonblocking
+Command per missing browser step, using the capture's `runId` to deduplicate
+requests. After an operator performs the step, add its observations to the
+capture and rerun the suite.
+
 ## Place work by capability
 
 On each gateway, list the capabilities and asset libraries already present in
