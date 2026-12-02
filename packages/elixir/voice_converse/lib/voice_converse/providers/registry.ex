@@ -14,7 +14,7 @@ defmodule VoiceConverse.Providers.Registry do
     openai_tts: :openai
   }
   @registry [
-    {:openai_live, VoiceConverse.Providers.OpenAILive,
+    {:openai_live, VoiceConverse.Provider.OpenAILive,
      %{
        id: :openai_live,
        family: :speech_to_speech,
