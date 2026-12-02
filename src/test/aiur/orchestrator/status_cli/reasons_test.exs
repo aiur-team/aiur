@@ -125,6 +125,7 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
       dispatch_authorization: :denied,
       dispatch_authorization_actor: "its-applekid",
       dispatch_authorization_source: "label_applier",
+      dispatch_authorization_label_event_id: "123",
       dispatch_authorization_reason: :label_applier_not_allowed
     }
 
@@ -133,7 +134,7 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
     output = capture_io(fn -> AgentControlCLI.status() end)
 
     assert output =~ "dispatch_decline=unauthorized"
-    assert output =~ "dispatch_authorization=denied actor=its-applekid reason=label_applier_not_allowed"
+    assert output =~ "dispatch_authorization=denied source=label_applier actor=its-applekid label_event_id=123 reason=label_applier_not_allowed"
   end
 
   test "status renders a stale revalidation dispatch decline without failing", %{orchestrator: pid} do

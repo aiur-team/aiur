@@ -161,6 +161,7 @@ defmodule Aiur.ControlCLI.Reasons do
         contradictory_tracker_state_labels: "tracker returned contradictory state labels",
         not_routable_to_worker: "ticket is not routable to a worker",
         dispatch_not_authorized: "tracker label provenance does not authorize dispatch",
+        authorization_deferred: "tracker label provenance is temporarily unavailable",
         pause_override_still_present: "tracker pause override is still present",
         ticket_parked: "ticket is parked from fleet dispatch; resume it explicitly to clear the park marker",
         ticket_design_required: "UI ticket needs a Design: export link and the design:approved label before implementation",
