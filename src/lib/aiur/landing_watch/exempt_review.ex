@@ -8,14 +8,15 @@ defmodule Aiur.LandingWatch.ExemptReview do
   def action(
         "withdraw",
         %{refusals: ["human approval at current head required"], blockingCommands: [], armed: false, customChecks: false, queued: queued?},
-        %{review_policy: %{mode: "required", source: "repository"}, merge_queue: true, native_review_required: true} = pr,
+        %{review_policy: %{mode: "required", source: "repository"}, merge_queue: true, native_review_required: true, required: [_ | _]} = pr,
         %{merge_policy: %{review_policy: %{"exempt_classes" => [_ | _] = classes, "reviewer" => reviewer}}} = settings,
         api,
         reviewer_api
       ) do
     with true <- pr.required -- pr.successful_checks == [],
-         {:ok, class} when class in ["docs", "tests", "quarantine"] <- classify(pr, settings, api, classes),
-         :ok <- distinct_reviewer(reviewer, settings.tracker.github) do
+         {:ok, class} when class in ["docs", "tests", "quarantine"] <- ReviewPolicyRuntime.exempt_class(pr.changed_files, classes),
+         :ok <- distinct_reviewer(reviewer, settings.tracker.github),
+         true <- regular_files?(pr, settings.tracker.github.repo, api) do
       apply_class(class, pr, settings, api, reviewer_api, reviewer, queued?)
     else
       false -> {:ok, "withdraw"}
@@ -31,19 +32,20 @@ defmodule Aiur.LandingWatch.ExemptReview do
     if String.downcase(reviewer) in reserved, do: {:error, "automatic reviewer must be a dedicated machine user"}, else: :ok
   end
 
-  defp classify(%{base_sha: base, head: head, changed_files: count}, settings, api, classes)
-       when is_binary(base) and is_binary(head) and count in 1..300 do
-    repo = settings.tracker.github.repo
-    compare = URI.encode(base, &URI.char_unreserved?/1) <> "..." <> URI.encode(head, &URI.char_unreserved?/1)
-
-    case api.("get", "repos/#{repo}/compare/#{compare}", nil) do
-      {:ok, %{"files" => files}} when is_list(files) and length(files) == count -> ReviewPolicyRuntime.exempt_class(files, classes)
-      {:ok, _} -> {:ok, nil}
-      {:error, _} = error -> error
+  # The PR file listing omits modes. Check the immutable head tree only for
+  # otherwise eligible candidates, and bind every listed file to its blob.
+  defp regular_files?(%{tree_sha: sha, changed_files: files}, repo, api) when is_binary(sha) do
+    with true <- Enum.all?(files, &(&1["status"] in ["added", "modified"])),
+         {:ok, %{"sha" => ^sha, "truncated" => false, "tree" => entries}} when is_list(entries) <-
+           api.("get", "repos/#{repo}/git/trees/#{sha}?recursive=1", nil) do
+      regular = for %{"type" => "blob", "mode" => "100644", "path" => path, "sha" => blob} <- entries, into: %{}, do: {path, blob}
+      Enum.all?(files, fn file -> is_binary(file["sha"]) and regular[file["filename"]] == file["sha"] end)
+    else
+      _ -> false
     end
   end
 
-  defp classify(_pr, _settings, _api, _classes), do: {:ok, nil}
+  defp regular_files?(_pr, _repo, _api), do: false
 
   defp same_head(pr, settings, api) do
     case Facts.observe(api, settings, pr.number) do

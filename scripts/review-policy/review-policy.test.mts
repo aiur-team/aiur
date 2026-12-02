@@ -76,16 +76,39 @@ function changed(filename: string) {
 
 test("only complete sets of eligible paths get an enabled class, including both sides of renames", () => {
   const enabled = ["docs", "tests", "quarantine"] as const;
-  const docs = [changed("README.md"), changed("website/docs-app/.vitepress/config.ts"), changed("docs/example.txt")];
+  const docs = [changed("README.md"), changed("website/docs-app/guide/intro.md"), changed("docs/example.md"), changed("src/docs/guide.md"), changed("CONTRIBUTING.md")];
   const tests = [changed("src/test/spec.exs"), changed("packages/web/widget.test.ts"), changed("packages/web/tests/fixtures/input.json")];
   assert.equal(classifyChanges(docs, [...enabled]), "docs");
   assert.equal(classifyChanges(tests, [...enabled]), "tests");
   assert.equal(classifyChanges(tests, ["docs"]), null);
   assert.equal(classifyChanges([...docs, ...tests], [...enabled]), null);
-  assert.equal(classifyChanges([{...changed("docs/example.txt"), status: "renamed", previous_filename: "src/lib/example.ex"}], [...enabled]), null);
+  assert.equal(classifyChanges([{...changed("docs/example.md"), status: "renamed", previous_filename: "src/lib/example.ex"}], [...enabled]), null);
   assert.equal(classifyChanges([changed("src/lib/example.test.ex")], [...enabled]), null);
   assert.equal(classifyChanges([], [...enabled]), null);
 });
+
+for (const path of [
+  ".claude/skills/review/SKILL.md",
+  ".codex/instructions.md",
+  ".agents/instructions.md",
+  "AGENTS.md",
+  "CLAUDE.md",
+  "docs/AGENTS.md",
+  "src/priv/voice_roles/operator.md",
+  "src/lib/instructions.md",
+  "src/examples/workflows/github.prompt.md",
+  ".github/pull_request_template.md",
+  "website/docs-app/.vitepress/config.ts",
+  "website/docs-app/package.json",
+  "website/docs-app/bun.lock",
+  "website/docs-app/scripts/build.test.mjs",
+  "website/docs-app/scripts/README.md",
+  "docs/build.sh",
+]) {
+  test(`protected path requires review: ${path}`, () => {
+    assert.equal(classifyChanges([changed(path)], ["docs", "tests", "quarantine"]), null);
+  });
+}
 
 test("quarantine tags need a complete patch consisting only of literal tag edits", () => {
   const list = changed("src/browser/quarantine.txt");

@@ -49,8 +49,18 @@ function humanApproved({head, author, humans, excluded, standing}: Evidence) {
   });
 }
 
+function protectedPath(path: string) {
+  return /(^|\/)(AGENTS|CLAUDE)\.md$/i.test(path) ||
+    /^(?:\.(?:claude|codex|agents|github)|src\/(?:lib|priv|examples))\//.test(path) ||
+    /^website\/docs-app\/(?:\.vitepress|scripts)\//.test(path);
+}
+
+function docsPath(path: string) {
+  return path === "README.md" || path === "CONTRIBUTING.md" ||
+    (path.endsWith(".md") && /^(?:docs|src\/docs|website\/docs-app)\//.test(path));
+}
+
 function testPath(path: string) {
-  if (path.startsWith("src/lib/") || path.startsWith("src/priv/") || path.startsWith(".github/")) return false;
   return path.startsWith("src/test/") || /(^|\/)(test|tests)\/fixtures\//.test(path) ||
     /(^|\/)[^/]+\.test\.[^/]+$/.test(path);
 }
@@ -76,11 +86,10 @@ export function classifyChanges(files: ChangedFile[], enabled: ChangeClass[]): C
   )) return null;
 
   const paths = files.flatMap(file => file.previous_filename ? [file.filename, file.previous_filename] : [file.filename]);
-  if (paths.some(path => typeof path !== "string" || !path)) return null;
+  if (paths.some(path => typeof path !== "string" || !path || protectedPath(path))) return null;
   if (enabled.includes("quarantine") && files.every(file => file.status !== "renamed" &&
     (quarantineLists.has(file.filename) || quarantineTagChange(file)))) return "quarantine";
-  if (enabled.includes("docs") && paths.every(path =>
-    path.endsWith(".md") || path.startsWith("docs/") || path.startsWith("website/docs-app/"))) return "docs";
+  if (enabled.includes("docs") && paths.every(docsPath)) return "docs";
   if (enabled.includes("tests") && paths.every(path => !quarantineLists.has(path) && testPath(path))) return "tests";
   return null;
 }

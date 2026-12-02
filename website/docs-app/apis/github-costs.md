@@ -138,9 +138,10 @@ The daemon independently verifies the configured repository, PR head, base and m
 
 ## Change-class approvals
 
-The landing watcher reads the comparison between the base and head SHAs and
-checks both again before posting an approval. It verifies the reviewer identity
-and posts the approval with the pinned credential under `landing_watch_exempt_review`.
+The landing watcher classifies the paginated PR file listing it already has.
+For an eligible class, it validates file modes and blob SHAs against the head
+tree and rechecks the base and head before approval. It verifies the
+reviewer identity and posts approval under `landing_watch_exempt_review`.
 
 The daemon credential reads merge facts and
 enqueues the expected head under `landing_watch_review_policy`.

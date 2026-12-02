@@ -81,15 +81,18 @@ cannot land PRs before Aiur evaluates their policy.
 `merge_policy.review_policy.exempt_classes` defaults to `[]`. Under repository
 `mode: required`, enable any of these classes:
 
-- `docs` covers Markdown paths and files under `docs/` or `website/docs-app/`.
+- `docs` covers Markdown under `docs/`, `src/docs/`, and `website/docs-app/`,
+  plus the root `README.md` and `CONTRIBUTING.md`. Agent instructions,
+  workflow templates, site configuration, and site scripts require review.
 - `tests` covers `src/test/`, colocated `*.test.*` files, and fixtures under
   `test/fixtures/` or `tests/fixtures/`. Application and workflow locations
   require review. Quarantine lists use the quarantine class.
 - `quarantine` covers the ExUnit and browser quarantine lists and changes
   consisting entirely of literal ExUnit `:quarantine` tags in test files.
 
-Every changed path, including either side of a rename, must fit one enabled
-class. Explicit required ticket overrides still need human review.
+Every changed path must fit one enabled class and match a regular,
+non-executable file at the current head. Deletions and renames require review.
+Explicit required ticket overrides still need human review.
 
 Set `merge_policy.review_policy.reviewer` to the dedicated GitHub machine
 user's login. Give the daemon that user's `AIUR_REVIEW_POLICY_TOKEN` with
@@ -97,7 +100,8 @@ Pull requests write permission. Use a machine user eligible to approve under
 the branch rules and distinct from both the agent and daemon PR authors.
 
 Automatic approval runs on a GitHub merge-queue branch with stale-review
-dismissal, green required checks, and clear blocking Commands. The landing
+dismissal, at least one required check, success on every required check,
+and clear blocking Commands. The landing
 watcher leaves custom `premerge_checks` to the operator path. Any checks needed
 for unattended landing must run as required GitHub checks.
 

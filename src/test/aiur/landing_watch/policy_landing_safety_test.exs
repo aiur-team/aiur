@@ -5,8 +5,10 @@ defmodule Aiur.LandingWatch.PolicyLandingSafetyTest do
   @base String.duplicate("b", 40)
   @next_head String.duplicate("c", 40)
   @reviewer %{"id" => 15, "login" => "review-bot", "type" => "User"}
-  @docs_file %{"filename" => "docs/guide.md", "status" => "modified"}
-  @code_file %{"filename" => "src/lib/change.ex", "status" => "modified"}
+  @tree String.duplicate("d", 40)
+  @blob String.duplicate("e", 40)
+  @docs_file %{"filename" => "docs/guide.md", "status" => "modified", "sha" => @blob}
+  @code_file %{"filename" => "src/lib/change.ex", "status" => "modified", "sha" => @blob}
 
   setup do
     root = Path.join(System.tmp_dir!(), "policy-landing-#{System.unique_integer([:positive])}")
@@ -35,6 +37,8 @@ defmodule Aiur.LandingWatch.PolicyLandingSafetyTest do
       assert :ok = Aiur.LandingWatch.process(observation(), opts)
       assert_automatic_approval(@head)
       assert_enqueued(@head)
+      assert_received {:api, "get", "repos/owner/repo/git/trees/" <> _, nil}
+      refute_received {:api, "get", "repos/owner/repo/compare/" <> _, nil}
     end)
   end
 
@@ -42,7 +46,8 @@ defmodule Aiur.LandingWatch.PolicyLandingSafetyTest do
     with_exemptions(ctx, fn ctx ->
       opts = options(ctx, "ci-wait", [], files: [@docs_file, @code_file], queue: true)
       assert :ok = Aiur.LandingWatch.process(observation(), opts)
-      assert_received {:api, "get", "repos/owner/repo/compare/" <> _, nil}
+      assert_received {:api, "get", "repos/owner/repo/pulls/1/files?per_page=100&page=1", nil}
+      refute_received {:api, "get", "repos/owner/repo/compare/" <> _, nil}
       refute_received {:reviewer_api, "post", _, _}
       refute_received {:api, "post", "graphql", %{variables: %{input: _}}}
     end)
@@ -59,6 +64,38 @@ defmodule Aiur.LandingWatch.PolicyLandingSafetyTest do
       assert :ok = Aiur.LandingWatch.process(observation(@next_head), opts)
       assert_automatic_approval(@next_head)
       assert_enqueued(@next_head)
+    end)
+  end
+
+  test "a code push after docs approval gets neither an automatic review nor a queue entry", ctx do
+    with_exemptions(ctx, fn ctx ->
+      assert :ok = Aiur.LandingWatch.process(observation(), options(ctx, "ci-wait", [], files: [@docs_file], queue: true))
+      approval = assert_automatic_approval(@head)
+      assert_enqueued(@head)
+
+      opts = options(ctx, "ci-wait", [approval], head: @next_head, files: [@docs_file, @code_file], queue: true)
+      assert :ok = Aiur.LandingWatch.process(observation(@next_head), opts)
+      refute_received {:reviewer_api, "post", _, _}
+      refute_received {:api, "post", "graphql", %{variables: %{input: _}}}
+    end)
+  end
+
+  test "a docs symlink does not receive an automatic review", ctx do
+    with_exemptions(ctx, fn ctx ->
+      opts = options(ctx, "ci-wait", [], files: [@docs_file], queue: true, mode: "120000")
+      assert :ok = Aiur.LandingWatch.process(observation(), opts)
+      assert_received {:api, "get", "repos/owner/repo/git/trees/" <> _, nil}
+      refute_received {:reviewer_api, "post", _, _}
+      refute_received {:api, "post", "graphql", %{variables: %{input: _}}}
+    end)
+  end
+
+  test "an empty required check set does not permit automatic review", ctx do
+    with_exemptions(ctx, fn ctx ->
+      opts = options(ctx, "ci-wait", [], files: [@docs_file], queue: true, required_checks: false)
+      assert :ok = Aiur.LandingWatch.process(observation(), opts)
+      refute_received {:reviewer_api, "post", _, _}
+      refute_received {:api, "post", "graphql", %{variables: %{input: _}}}
     end)
   end
 
@@ -134,7 +171,7 @@ defmodule Aiur.LandingWatch.PolicyLandingSafetyTest do
   defp policy_api(reviews, opts, review_key) do
     head = Keyword.get(opts, :head, @head)
     files = Keyword.get(opts, :files, [@code_file])
-    compare = "repos/owner/repo/compare/#{@base}...#{head}"
+    tree_path = "repos/owner/repo/git/trees/#{@tree}?recursive=1"
 
     fn method, path, body ->
       send(self(), {:api, method, path, body})
@@ -149,11 +186,12 @@ defmodule Aiur.LandingWatch.PolicyLandingSafetyTest do
         {"get", "repos/owner/repo/pulls/1/files?per_page=100&page=1"} ->
           {:ok, files}
 
-        {"get", ^compare} ->
-          {:ok, %{"files" => files}}
+        {"get", ^tree_path} ->
+          entries = for file <- files, do: %{"path" => file["filename"], "type" => "blob", "mode" => Keyword.get(opts, :mode, "100644"), "sha" => file["sha"]}
+          {:ok, %{"sha" => @tree, "truncated" => false, "tree" => entries}}
 
         {"get", "repos/owner/repo/rules/branches/main"} ->
-          {:ok, branch_rules(Keyword.get(opts, :queue, false))}
+          {:ok, branch_rules(opts)}
 
         {"post", "graphql"} ->
           graphql_response(head, opts, body)
@@ -199,17 +237,20 @@ defmodule Aiur.LandingWatch.PolicyLandingSafetyTest do
          "repository" => %{
            "pullRequest" => %{
              "closingIssuesReferences" => %{"nodes" => [], "pageInfo" => %{"hasNextPage" => false}},
-             "commits" => %{"nodes" => [%{"commit" => %{"oid" => head, "statusCheckRollup" => %{"contexts" => %{"nodes" => [check], "pageInfo" => %{"hasNextPage" => false}}}}}]}
+             "commits" => %{
+               "nodes" => [%{"commit" => %{"oid" => head, "tree" => %{"oid" => @tree}, "statusCheckRollup" => %{"contexts" => %{"nodes" => [check], "pageInfo" => %{"hasNextPage" => false}}}}}]
+             }
            }
          }
        }
      }}
   end
 
-  defp branch_rules(queue?) do
+  defp branch_rules(opts) do
     required = %{"type" => "required_status_checks", "ruleset_id" => 1, "parameters" => %{"required_status_checks" => [%{"context" => "lint"}]}}
     reviews = %{"type" => "pull_request", "parameters" => %{"required_approving_review_count" => 1, "dismiss_stale_reviews_on_push" => true}}
-    if queue?, do: [required, reviews, %{"type" => "merge_queue"}], else: [required]
+    checks = if Keyword.get(opts, :required_checks, true), do: [required], else: []
+    if Keyword.get(opts, :queue, false), do: checks ++ [reviews, %{"type" => "merge_queue"}], else: checks
   end
 
   defp repository_response("get", "repos/owner/repo/branches/main/protection"), do: {:error, "GitHub 404: Not Found"}

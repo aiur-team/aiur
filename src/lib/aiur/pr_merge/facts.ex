@@ -43,7 +43,8 @@ defmodule Aiur.PrMerge.Facts do
          operator_id: user["id"],
          full_ci: Aiur.MergePolicy.requires_full_ci?(labels ++ pr.labels, paths, settings.merge_policy),
          successful_checks: successful_checks(checks.checks),
-         changed_files: length(files),
+         changed_files: files,
+         tree_sha: Map.get(checks, :tree_sha),
          base_sha: base_sha
        })}
     else
