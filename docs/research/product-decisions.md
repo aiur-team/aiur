@@ -33,6 +33,14 @@ Full intent: [multi-gateway/intent.md](multi-gateway/intent.md).
 - In the short term, one Claude Executor per machine is acceptable.
 - Tickets: epic #8484, reconciled view #8529, ownership on OGM core #8487.
 
+### Lint never reaches the merge queue
+
+- Agents must pass the same lint guards as CI before a PR goes up, and the
+  handoff refuses a PR without a passing pre-pr result on its current head.
+- Why: #8473 passed pre-pr, which skipped the CI lint guards, then failed
+  merge-group lint and stalled the queue for about an hour.
+- Ticket: #8537.
+
 ### The NUC is always on; webhooks must never fail silently
 
 - The NUC may be assumed always on. It can host always-on duties such as the
