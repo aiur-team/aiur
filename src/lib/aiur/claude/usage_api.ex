@@ -25,9 +25,7 @@ defmodule Aiur.Claude.UsageApi do
 
   @usage_url "https://api.anthropic.com/api/oauth/usage"
   @oauth_beta "oauth-2025-04-20"
-  @token_url "https://console.anthropic.com/v1/oauth/token"
-  # The public client id the Claude CLI uses for its own OAuth refresh.
-  @oauth_client_id "9d1c250a-e61b-47ae-a8ce-5cd2ab1b1e0a"
+  @cli_refresh_timeout_ms 60_000
   @timeout_ms 8_000
   @cache_key {__MODULE__, :reading}
   @default_ttl_ms 300_000
@@ -196,57 +194,46 @@ defmodule Aiur.Claude.UsageApi do
       oauth = Map.get(json, "claudeAiOauth", %{})
 
       case oauth_token(oauth, now_ms) do
-        {:error, :token_expired} -> refresh_expired(path, json, oauth, now_ms, opts)
+        {:error, :token_expired} -> refresh_expired(path, oauth, now_ms, opts)
         other -> other
       end
     end
   end
 
   # An expired access token with a refresh token is not signed out: the Claude
-  # CLI would refresh it on its next run, but aiur never lets it run. Refresh it
-  # here, persist the rotated tokens, and only report signed out when there is
-  # no refresh token or the server rejects it.
-  defp refresh_expired(path, json, %{"refreshToken" => refresh} = oauth, now_ms, opts)
-       when is_binary(refresh) and refresh != "" do
-    case Keyword.get(opts, :refresh_fun, &default_refresh/1).(refresh) do
-      {:ok, %{status: 200, body: %{"access_token" => token} = body}} when is_binary(token) and token != "" ->
-        expires_in = if is_integer(body["expires_in"]), do: body["expires_in"], else: 3600
+  # CLI refreshes it itself on its next run, but aiur never lets it run. Only the
+  # probe (`refresh: true`) does, off the orchestrator: it runs one cheap CLI call
+  # against the profile, which refreshes under the CLI's own locking, and re-reads
+  # the file. No refresh token, or a token the CLI could not renew, is signed out.
+  defp refresh_expired(path, oauth, now_ms, opts) do
+    refresh = Map.get(oauth, "refreshToken")
 
-        updated =
-          oauth
-          |> Map.put("accessToken", token)
-          |> Map.put("refreshToken", body["refresh_token"] || refresh)
-          |> Map.put("expiresAt", now_ms + expires_in * 1000)
+    if Keyword.get(opts, :refresh, false) and is_binary(refresh) and refresh != "" do
+      case Keyword.get(opts, :refresh_fun, &cli_refresh/1).(Path.dirname(path)) do
+        :ok -> reread_token(path, now_ms)
+        _failed -> {:error, :request_failed}
+      end
+    else
+      {:error, :token_expired}
+    end
+  end
 
-        write_credentials(path, Map.put(json, "claudeAiOauth", updated))
-        {:ok, token}
+  defp reread_token(path, now_ms) do
+    with {:ok, raw} <- read_file(path),
+         {:ok, json} <- decode(raw) do
+      oauth_token(Map.get(json, "claudeAiOauth", %{}), now_ms)
+    end
+  end
 
-      {:ok, %{status: status}} when status in [400, 401, 403] ->
-        {:error, :token_expired}
+  defp cli_refresh(profile_dir) do
+    task = Task.async(fn -> System.cmd("claude", ["--print", "--model", "haiku", "ok"], env: [{"CLAUDE_CONFIG_DIR", profile_dir}], stderr_to_stdout: true) end)
 
-      _transient ->
-        {:error, :request_failed}
+    case Task.yield(task, @cli_refresh_timeout_ms) || Task.shutdown(task, :brutal_kill) do
+      {:ok, {_out, 0}} -> :ok
+      _failed -> :error
     end
   rescue
-    _error -> {:error, :request_failed}
-  end
-
-  defp refresh_expired(_path, _json, _oauth, _now_ms, _opts), do: {:error, :token_expired}
-
-  defp default_refresh(refresh_token) do
-    Req.post(@token_url,
-      json: %{"grant_type" => "refresh_token", "refresh_token" => refresh_token, "client_id" => @oauth_client_id},
-      receive_timeout: @timeout_ms,
-      retry: false
-    )
-  end
-
-  # Atomic replace so a concurrent Claude CLI never reads a half-written file.
-  defp write_credentials(path, json) do
-    tmp = path <> ".aiur-tmp-#{System.unique_integer([:positive])}"
-    File.write!(tmp, Jason.encode!(json), [:write])
-    File.chmod!(tmp, 0o600)
-    File.rename!(tmp, path)
+    _error -> :error
   end
 
   # An empty or absent `accessToken` is "not signed in", distinct from a token
