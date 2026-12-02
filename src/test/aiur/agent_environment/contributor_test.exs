@@ -88,7 +88,7 @@ defmodule Aiur.AgentEnvironment.ContributorTest do
     %{workflow_file: workflow_file, workflow_root: root, workspace: Path.join(root, "workspace"), home: Path.join(root, "home")}
   end
 
-  # The snapshots preserve the original env shape and include the newly scrubbed provider credentials.
+  # Snapshots pin the agent env shape and credential scrub behavior.
   for kind <- ["github", "linear"] do
     test "registered port environment equals pre-extraction snapshot for #{kind}", context do
       write_workflow_file!(context.workflow_file, tracker_kind: unquote(kind), tracker_repo: "owner/name")
@@ -188,7 +188,7 @@ defmodule Aiur.AgentEnvironment.ContributorTest do
 
     assert Contributor.hosted_credential_boundaries() == [
              {UnsafeContributor, :unknown},
-             {AgentEnvironmentContributor, :agent},
+              {AgentEnvironmentContributor, :daemon},
              {LaterContributor, :daemon}
            ]
   end
