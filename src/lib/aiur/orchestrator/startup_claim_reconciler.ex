@@ -450,7 +450,7 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler do
     latest = Map.get(current.last_polled_issues, issue.id, issue)
 
     if Reconciler.issue_input(current, issue.id) |> Tuple.delete_at(1) == input and latest.state == issue.state and
-         not MapSet.member?(live_runtime_identifiers(current.running), issue.identifier) do
+         not Observation.orchestrator_entry?(current, issue) do
       {status, current, refreshed} =
         release_orphaned_claim_sync(
           current,

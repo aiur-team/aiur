@@ -4,6 +4,8 @@ defmodule Aiur.Orchestrator.Dispatcher.QueuedTickets do
   alias Aiur.{Config, Issue}
   alias Aiur.GitHub.Issues
   alias Aiur.Orchestrator.{AuthorizationDecline, DispatchPolicy, PauseGuard, State, WaitingReason}
+  alias Aiur.Orchestrator.Dispatcher.Candidates
+  import Aiur.Orchestrator.PauseGuard, only: [effective_paused?: 1]
 
   @type checks :: %{String.t() => {reference(), atom()}}
   @type listing_result :: {:ok, [Issue.t()], map()} | {:error, term()}
@@ -51,6 +53,16 @@ defmodule Aiur.Orchestrator.Dispatcher.QueuedTickets do
   def listing_result({result, _observations}), do: result
   def listing_result(result), do: result
 
+  @spec apply_poll(State.t(), poll_result() | listing_result()) :: {:ok, [Issue.t()], State.t()} | {:error, term(), State.t()} | {:paused, State.t()}
+  def apply_poll(state, _result) when effective_paused?(state), do: {:paused, state}
+
+  def apply_poll(state, {{:ok, issues, cache}, observations}) do
+    {state, issues} = apply_observations(state, issues, observations)
+    Candidates.apply_candidate_result(state, {:ok, issues, cache})
+  end
+
+  def apply_poll(state, result), do: Candidates.apply_candidate_result(state, listing_result(result))
+
   defp observe_ticket(number, prior, issue, active, terminal, fetch) do
     cond do
       active_issue?(issue, active, terminal) -> {:listed, nil}
@@ -80,8 +92,7 @@ defmodule Aiur.Orchestrator.Dispatcher.QueuedTickets do
 
   defp active_issue?(_issue, _active, _terminal), do: false
 
-  @spec apply_observations(State.t(), [Issue.t()], %{String.t() => observation()}) :: {State.t(), [Issue.t()]}
-  def apply_observations(state, issues, observations) do
+  defp apply_observations(state, issues, observations) do
     current = Enum.filter(observations, fn {number, {generation, _, _}} -> match?({^generation, _}, Map.get(state.explicit_queue_checks, number)) end)
 
     checks =

@@ -217,7 +217,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
 
   defp dispatch_chain_pending?(state) do
     Enum.any?(state.tracker_tasks, fn
-      {_ref, %{key: {kind, _id}}} when kind in [:dispatch, :rework_claim] -> true
+      {_ref, %{key: {kind, _id}}} when kind in [:dispatch, :dispatch_ownership, :rework_claim] -> true
       _ -> false
     end)
   end
@@ -260,7 +260,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
 
     TrackerTasks.start(state, :dispatch_poll, fn -> QueuedTickets.observe(checks, fetch_fun.(cache)) end, fn current, result ->
       current
-      |> dispatch_candidate_poll(fetch_candidate_issues_fun: &Candidates.apply_candidate_result(&1, result))
+      |> dispatch_candidate_poll(fetch_candidate_issues_fun: &QueuedTickets.apply_poll(&1, result))
       |> PollTiming.complete(QueuedTickets.listing_result(result))
       |> finish_poll_cycle()
     end)
