@@ -29,7 +29,6 @@ defmodule Aiur.GitHub.CIRecoveryStore do
   defp normalize(_, _), do: {:error, :invalid_ci_recovery_entry}
 
   defp valid_heads?(heads) when is_map(heads), do: Enum.all?(heads, fn {sha, attempt} -> is_binary(sha) and valid_attempt?(attempt) end)
-  defp valid_heads?(_), do: false
 
   defp valid_interrupted_heads?(heads) when is_map(heads) do
     Enum.all?(heads, fn {sha, entry} -> is_binary(sha) and (valid_attempt?(entry) or valid_lookup?(entry)) end)
