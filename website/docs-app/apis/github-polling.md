@@ -354,8 +354,8 @@ the dispatcher reads the issue by number using the shared conditional issue
 reader (`dispatch_queued_issue`). An active ticket joins the ordinary priority
 order and still goes through authorization and revalidation.
 
-The direct read leaves the open-issue listing cache intact. A failed issue
-read holds that ticket and is retried on later polls.
+The direct read leaves the open-issue listing cache intact. A transient issue
+read failure holds that ticket and is retried on later polls.
 
 Aiur's poll is state-based, so a longer interval delays a wake without losing one; the exception is a comment posted and answered between two polls.
 
