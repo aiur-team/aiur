@@ -172,11 +172,9 @@ release tag so upgrades are deliberate:
 {:voice_converse, git: "https://github.com/aiur-team/aiur", sparse: "packages/elixir/voice_converse", tag: "voice_converse-v0.1.0"}
 ```
 
-The package has no dependency on the Aiur application. For unreleased work,
-replace `tag` with a commit `ref`. Wire contract types are published separately
-as `@aiur/contracts`; install that package with your Node package manager. The
-TypeScript client is published as `@aiur/conversation` through the same npm
-release flow. Import its wire-facing components from that package in your host.
+The package has no Aiur app dependency. For unreleased work, replace `tag` with
+a commit `ref`. Install wire types from `@aiur/contracts` and the TypeScript
+client from `@aiur/conversation`, both published through the npm release flow.
 
 ```sh
 npm install @aiur/contracts @aiur/conversation
