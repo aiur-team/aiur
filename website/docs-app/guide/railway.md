@@ -20,7 +20,8 @@ into the service's secret settings. Aiur passes it only to Claude workers; it
 does not require a browser login when the container starts.
 
 For Codex subscription auth, attach a persistent Railway volume at the
-`AIUR_BG_STATE_DIR` path (default `/root/.config/aiur`). On first setup, open a
+`AIUR_BG_STATE_DIR` path (default `/root/.config/aiur`; the daemon image below
+sets `/data/engine`). On first setup, open a
 platform shell or run `docker exec -it <container> sh`, then run:
 
 ```sh
@@ -61,3 +62,21 @@ clears the hold after it observes the changed credential.
 For either deployment, persist `AIUR_BG_STATE_DIR` across releases. Startup
 checks hosted credentials and names missing environment variables without
 printing credential values.
+
+## Daemon image and template
+
+The repository root `railway.json` builds `packaging/docker/Dockerfile.daemon`.
+The image holds the production release, `git`, `gh`, Claude Code and Codex,
+runs as the unprivileged `aiur` user, and starts the daemon in the foreground
+on `$PORT`. CI publishes it as `ghcr.io/aiur-team/aiur/daemon`; the
+`ghcr.io/aiur-team/aiur` image stays the development toolchain image.
+
+The template probes `/readyz`, restarts on failure and requires one volume at
+`/data`. The image sets `HOME=/data` and `AIUR_BG_STATE_DIR=/data/engine`, so
+`~/.aiur` (instance state, GitHub budget ledger, logs), the Erlang cookie and
+agent CLI logins survive restarts. Supply config at `AIUR_CONFIG_FILE`
+(default `/data/config`) and set `workspace.root: /data/workspaces` to keep
+workspaces.
+
+A Railway volume attaches to one service and blocks replicas. Run more
+instances as more services, each with its own volume.
