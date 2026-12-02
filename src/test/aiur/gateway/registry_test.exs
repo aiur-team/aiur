@@ -109,8 +109,10 @@ defmodule Aiur.Gateway.RegistryTest do
     assert File.read!(path) == before
   end
 
-  test "two writers from separate processes both land", %{path: path} do
+  test "two writers from separate processes both land", %{path: path, audit: audit} do
     File.write!(path, entry("nook", @id, "") <> entry_body("pc", @other, ""))
+    # The first creation of the audit journal can block on a system-wide sync.
+    File.write!(audit, "")
 
     tasks = [
       Task.async(fn -> Registry.write(&put_categories(&1, "nook", ["read", "agents"]), "cli_local") end),
