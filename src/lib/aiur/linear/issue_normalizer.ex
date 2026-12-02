@@ -22,6 +22,7 @@ defmodule Aiur.Linear.IssueNormalizer do
       labels: extract_labels(issue),
       assigned_to_worker: assigned_to_worker?(assignee, assignee_filter),
       created_at: parse_datetime(issue["createdAt"]),
+      closed_at: parse_datetime(issue["completedAt"]),
       updated_at: parse_datetime(issue["updatedAt"])
     }
   end

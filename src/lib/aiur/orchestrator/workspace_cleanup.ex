@@ -33,6 +33,7 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
   alias Aiur.{Commands, Config, Issue, SessionHandle, TestTicketScope, Tracker, Workspace}
   alias Aiur.Listener.ModeStore
   alias Aiur.Orchestrator.{ClosedTicketTranscriptArchive, DispatchPolicy, DockerCleanup, Lifecycle, RetryEngine, State, TrackerHealth, TrackerTasks}
+  alias Aiur.Retention.Policy
   alias Aiur.Workspace.{Layout, Ownership, WipPreservation}
 
   @type terminal_cleanup :: {ticket :: String.t(), workspace_identifier :: String.t(), worker_host :: String.t() | nil}
@@ -77,7 +78,7 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
     run = fn ->
       resolve_closed_ticket_attentions(cleanups, opts)
       moot_closed_ticket_decisions(cleanups, opts)
-      Enum.each(cleanups, &run_terminal_workspace_cleanup_entry(&1, notify))
+      Enum.each(cleanups, &run_terminal_workspace_cleanup_entry(&1, notify, opts))
     end
 
     case Process.whereis(Aiur.TaskSupervisor) && Task.Supervisor.start_child(Aiur.TaskSupervisor, run) do
@@ -157,19 +158,19 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
     Logger.warning("Closed-ticket decision retirement failed after retries: #{inspect(reason)}")
   end
 
-  defp run_terminal_workspace_cleanup_entry({{ticket, workspace_identifier, _worker_host}, _known_generation} = entry, notify) do
+  defp run_terminal_workspace_cleanup_entry({{ticket, workspace_identifier, _worker_host}, _known_generation} = entry, notify, opts) do
     # One cleanup of a workspace at a time, even when a teardown and a sweep
     # ask for the same one.
     result =
       contain(ticket, workspace_identifier, fn ->
-        :global.trans({{__MODULE__, workspace_identifier}, self()}, fn -> clean_up_terminal_workspace(entry) end)
+        :global.trans({{__MODULE__, workspace_identifier}, self()}, fn -> clean_up_terminal_workspace(entry, opts) end)
       end)
 
     send(notify, {:workspace_cleanup_finished, workspace_identifier, result})
   end
 
-  defp clean_up_terminal_workspace({{ticket, workspace_identifier, worker_host}, known_generation}) do
-    guard = fn -> new_run_lease_guard(ticket, known_generation) end
+  defp clean_up_terminal_workspace({{ticket, workspace_identifier, worker_host}, known_generation}, cleanup_opts) do
+    guard = fn -> new_run_lease_guard(ticket, known_generation, cleanup_opts) end
     opts = [ticket: ticket, terminal?: true, destroy_guard: guard]
 
     case guard.() do
@@ -236,13 +237,37 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
 
   defp lease_generation(_ticket), do: nil
 
-  defp new_run_lease_guard(ticket, known_generation) do
-    case Ownership.current(ticket) do
-      :none -> :ok
-      {:ok, %{generation: ^known_generation}} -> :ok
-      {:ok, _new_lease} -> {:skipped, :live_lease}
+  @doc false
+  @spec new_run_lease_guard(String.t(), term()) :: :ok | {:skipped, term()}
+  def new_run_lease_guard(ticket, known_generation), do: new_run_lease_guard(ticket, known_generation, [])
+
+  @doc false
+  @spec new_run_lease_guard(String.t(), term(), keyword()) :: :ok | {:skipped, term()}
+  def new_run_lease_guard(ticket, known_generation, opts) do
+    ownership = Keyword.get_lazy(opts, :ownership_result, fn -> Ownership.current(ticket) end)
+    current_generation = ownership_generation(ownership)
+    tracker_kind = Keyword.get(opts, :tracker_kind, Config.settings!().tracker.kind)
+    available? = Keyword.get(opts, :code_host_available?, Aiur.CodeHost.available?())
+    outcome = fetch_pull_request_outcome(ticket, tracker_kind, available?, opts)
+
+    Policy.cleanup_gate(current_generation, known_generation, tracker_kind, available?, outcome)
+  end
+
+  defp ownership_generation(:none), do: nil
+  defp ownership_generation({:ok, %{generation: generation}}), do: generation
+  defp ownership_generation(_), do: :unknown
+
+  defp fetch_pull_request_outcome(ticket, "github", true, opts) do
+    fetch = Keyword.get(opts, :open_pr_fetcher, &Aiur.CodeHost.fetch_open_pull_requests_for_branch/1)
+
+    case fetch.(ticket) do
+      {:ok, []} -> :ok_empty
+      {:ok, _pull_requests} -> :ok_nonempty
+      {:error, _reason} -> :error
     end
   end
+
+  defp fetch_pull_request_outcome(_ticket, _tracker_kind, _available?, _opts), do: :not_fetched
 
   @doc false
   @spec clear_session_handle(binary() | term()) :: :ok

@@ -3,6 +3,15 @@ pageClass: cli-reference
 ---
 # CLI operations
 
+## Retention
+
+| Command | Behavior | Example |
+| --- | --- | --- |
+| `aiur retention report` | Shows reclaimable bytes by rule from shared workspace trash, inactive session logs, stale warm bases, and the project hook. | `aiur retention report` |
+| `aiur retention apply` | When retention is enabled with `mode: apply`, moves eligible logs and stale warm bases into shared workspace trash. | `aiur retention apply` |
+
+Scheduled runs need `retention.enabled: true`; the default mode is `dry_run`.
+
 ## Inspect and operate a running daemon
 
 `aiur status` and `aiur queue show` flag a named list as stalled when it has had no starts for over an hour while dispatch slots are available. Status raises a system attention for each observed stalled list.

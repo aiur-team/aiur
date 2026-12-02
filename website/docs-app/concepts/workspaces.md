@@ -16,6 +16,8 @@ This cleanup requires Node.js 18 or newer on the daemon and any SSH worker.
 If the move fails, Aiur keeps the original checkout and logs the failure.
 CLI test runs use separate trash under the test state directory and on SSH workers.
 
+Terminal cleanup requires an open-PR check for code-host workspaces, including Linear. If unavailable, Aiur keeps the workspace. The memory tracker has no external PR state.
+
 Before moving a checkout with large untracked or ignored output, Aiur comments
 on the ticket with the trash entry, paths, sizes, and scheduled purge date.
 If Aiur cannot post the warning, it keeps the checkout in place.
