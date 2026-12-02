@@ -282,10 +282,7 @@ defmodule Aiur.GitHub.Budget do
         retry_admission(request, key, python, opts, deadline_at, milliseconds, :actor_budget)
 
       {:ok, "wait minute " <> metadata} ->
-        case MinutePacing.parse_wait(metadata, request, opts) do
-          {:ok, delay, details} -> retry_or_hold(request, key, python, opts, deadline_at, delay, details)
-          :error -> {:error, :github_budget_broker_unavailable}
-        end
+        retry_admission(request, key, python, opts, deadline_at, metadata, :minute_budget)
 
       {:ok, "hold shared " <> metadata} ->
         Shared.shared_hold(deadline_at, metadata, fn hold ->
@@ -304,13 +301,10 @@ defmodule Aiur.GitHub.Budget do
     end
   end
 
-  defp retry_admission(request, key, python, opts, deadline_at, milliseconds, reason) do
-    case Integer.parse(String.trim(milliseconds)) do
-      {delay, ""} when delay > 0 ->
-        retry_or_hold(request, key, python, opts, deadline_at, delay, reason)
-
-      _invalid ->
-        {:error, :github_budget_broker_unavailable}
+  defp retry_admission(request, key, python, opts, deadline_at, metadata, reason) do
+    case MinutePacing.parse_wait(metadata, reason, request, opts) do
+      {:ok, delay, details} -> retry_or_hold(request, key, python, opts, deadline_at, delay, details)
+      :error -> {:error, :github_budget_broker_unavailable}
     end
   end
 

@@ -22,8 +22,8 @@ defmodule Aiur.GitHub.Budget.MinutePacing do
 
   defp headroom_expiry(_window), do: 0
 
-  @spec parse_wait(String.t(), map(), keyword()) :: {:ok, pos_integer(), map()} | :error
-  def parse_wait(metadata, request, opts) do
+  @spec parse_wait(String.t(), atom(), map(), keyword()) :: {:ok, pos_integer(), map() | atom()} | :error
+  def parse_wait(metadata, :minute_budget, request, opts) do
     with [delay, used, limit] <- String.split(metadata),
          {delay, ""} when delay > 0 <- Integer.parse(delay),
          {used, ""} when used >= 0 <- Integer.parse(used),
@@ -41,6 +41,13 @@ defmodule Aiur.GitHub.Budget.MinutePacing do
          github_observed_at: window && window.observed_at
        }}
     else
+      _invalid -> :error
+    end
+  end
+
+  def parse_wait(milliseconds, reason, _request, _opts) do
+    case Integer.parse(String.trim(milliseconds)) do
+      {delay, ""} when delay > 0 -> {:ok, delay, reason}
       _invalid -> :error
     end
   end

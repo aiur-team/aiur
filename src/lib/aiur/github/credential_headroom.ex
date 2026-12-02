@@ -282,16 +282,12 @@ defmodule Aiur.GitHub.CredentialHeadroom do
 
   defp window_from(limit, remaining, reset)
        when is_integer(limit) and limit > 0 and is_integer(remaining) and remaining >= 0 and remaining <= limit and is_integer(reset) do
-    with {:ok, reset_at} <- DateTime.from_unix(reset) do
-      %{
-        limit: limit,
-        remaining: remaining,
-        used: limit - remaining,
-        reset_at: reset_at,
-        observed_at: DateTime.utc_now()
-      }
-    else
-      _incomplete -> nil
+    case DateTime.from_unix(reset) do
+      {:ok, reset_at} ->
+        %{limit: limit, remaining: remaining, used: limit - remaining, reset_at: reset_at, observed_at: DateTime.utc_now()}
+
+      {:error, _invalid} ->
+        nil
     end
   end
 
