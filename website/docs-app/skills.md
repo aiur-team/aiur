@@ -45,6 +45,11 @@ from the repository root; add `--json` for machine-readable output. The table
 reports tracked-text totals and added, removed and moved lines by source, test,
 docs, generated/vendor and other areas.
 
+The census also counts ordinary files over 500 lines at each revision using
+the size gate's exemptions. Generated dependency lockfiles are exempt by exact
+path in `scripts/check-file-size.py` because each package manager writes its
+complete dependency graph into one file. Other lockfile paths follow the limit.
+
 Git-detected rename/copy pairs credit
 unchanged lines as moved to the original area; edits count as added/removed.
 

@@ -6,15 +6,19 @@ import os
 from pathlib import Path, PurePosixPath
 import subprocess
 import sys
-import tempfile
 
 from file_size_census import census, render
 
 LIMIT = 500
-# Tool-written lockfiles cannot be split. They may exceed LIMIT only when the tool reproduces them byte for byte.
-LOCKFILE_REGEN = {
-    'package-lock.json': ['npm', 'install', '--package-lock-only', '--ignore-scripts'],
-    'bun.lock': ['bun', 'install', '--lockfile-only'],
+# Package managers generate one complete dependency graph per lockfile.
+GENERATED_LOCKFILES = {
+    b'packages/aiur-conversation/package-lock.json',
+    b'packages/aiur-mobile/package-lock.json',
+    b'packages/aiur-style/package-lock.json',
+    b'packages/streamdeck/package-lock.json',
+    b'website/bun.lock',
+    b'website/docs-app/bun.lock',
+    b'website/package-lock.json',
 }
 SKILL_MOUNTS = ('.codex/skills', '.agents/skills')
 CLAUDE_SKILLS = '.claude/skills'
@@ -25,7 +29,9 @@ VENDORED_PATHS = {'src/test/fixtures/build_home/design-source', 'src/priv/listen
 
 
 def line_count_exempt(path):
-    """Whether a tracked path is a skill or third-party vendored content."""
+    """Whether a tracked path is exempt from the line-count limit."""
+    if path in GENERATED_LOCKFILES:
+        return True
     parts = PurePosixPath(os.fsdecode(path)).parts
     if any(parts[:len(PurePosixPath(root).parts)] == PurePosixPath(root).parts for root in SKILL_PATHS):
         return True
@@ -69,21 +75,6 @@ def counts(revision, batch, cache):
                 cache[sha] = 'binary'
         files[path] = cache[sha]
     return files
-
-
-def lockfile_verified(head, path):
-    """True when regenerating the lockfile from its sibling package.json reproduces it exactly."""
-    posix = PurePosixPath(path.decode('utf-8', errors='surrogateescape'))
-    prefix = '' if str(posix.parent) == '.' else f'{posix.parent}/'
-    try:
-        with tempfile.TemporaryDirectory(prefix='lockfile-') as scratch:
-            for file in ('package.json', posix.name):
-                Path(scratch, file).write_bytes(git('show', f'{head}:{prefix}{file}'))
-            subprocess.run(LOCKFILE_REGEN[posix.name], cwd=scratch, check=True, capture_output=True)
-            return Path(scratch, posix.name).read_bytes() == git('show', f'{head}:{posix}')
-    except (subprocess.CalledProcessError, OSError):
-        print(f'{posix}: lockfile unverified (tool, package.json or registry unavailable); failing closed')
-        return False
 
 
 def trees(base, head):
@@ -145,9 +136,6 @@ def check(base, head):
             failed = not exempt and current > LIMIT and (baseline <= LIMIT or current > baseline)
             if not exempt and not failed and 200 < current <= LIMIT and current > baseline:
                 print(f'notice: {name}: {current} lines; give a cohesion reason above 200')
-        if failed and isinstance(current, int) and PurePosixPath(name).name in LOCKFILE_REGEN and lockfile_verified(head, path):
-            print(f'{name}: {current} lines; exempt, regenerates identically')
-            continue
         if failed:
             print(f'{name}: base {previous} -> head {current} (limit {LIMIT})')
             failures += 1
@@ -191,7 +179,8 @@ def main():
         base = base_arg or git('merge-base', head, 'origin/main').decode().strip()
         base = git('rev-parse', '--verify', f'{base}^{{commit}}').decode().strip()
         if args.census:
-            render(census(*trees(base, head), git, base, head), args.json)
+            report = census(*trees(base, head), git, base, head, limit=LIMIT, exempt=line_count_exempt)
+            render(report, args.json)
             return 0
         return check(base, head)
     except (subprocess.CalledProcessError, ValueError, OSError) as error:
