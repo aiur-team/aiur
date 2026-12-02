@@ -1,7 +1,7 @@
 defmodule Aiur.Gateway.RepoSnapshot do
   @moduledoc "Builds a gateway's own read-only snapshot from daemon projections."
 
-  alias Aiur.{AlertFeed, BuildQueue, DecisionQuery, DecisionTicketKey, Project}
+  alias Aiur.{AlertFeed, BuildQueue, Commands, Project}
   alias Aiur.Gateway.Identity
   alias Aiur.GitHub.{BudgetLedger, OpenIssueSnapshot}
   alias Aiur.GitHub.Config, as: GitHubConfig
@@ -122,7 +122,7 @@ defmodule Aiur.Gateway.RepoSnapshot do
   defp same_repo?(repo, other), do: String.downcase(repo) == String.downcase(other)
 
   defp commands do
-    {:ok, page} = DecisionQuery.list(%{"limit" => "100"})
+    {:ok, page} = Commands.query_list(%{"limit" => "100"})
 
     %{
       entries: Enum.map(page.decisions, &command/1),
@@ -140,7 +140,7 @@ defmodule Aiur.Gateway.RepoSnapshot do
   end
 
   defp command_repo(ticket) do
-    case DecisionTicketKey.from_ticket(ticket) do
+    case Commands.decision_ticket_key(ticket) do
       {:github, owner, repo, _number} -> "#{owner}/#{repo}"
       _ -> nil
     end

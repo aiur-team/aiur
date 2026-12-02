@@ -1,0 +1,55 @@
+{
+  "id": "gateway-state",
+  "name": "Gateway state",
+  "layer": 4,
+  "kind": "in-app",
+  "paths": [
+    "src/lib/aiur/gateway/reconcile_policy.rs",
+    "src/lib/aiur/gateway/reconciled_view.ex",
+    "src/lib/aiur/gateway/repo_snapshot.ex",
+    "src/lib/aiur/gateway/snapshot_cache.ex",
+    "src/lib/aiur/gateway/snapshot_cli.ex",
+    "src/lib/aiur/gateway/snapshot_transport.ex"
+  ],
+  "facades": [
+    "Aiur.Gateway.ReconciledView",
+    "Aiur.Gateway.SnapshotCLI",
+    "Aiur.Gateway.SnapshotCache"
+  ],
+  "facade_pending": null,
+  "requires": [
+    "commands",
+    "config",
+    "control-cli",
+    "gateway-registry",
+    "identity",
+    "kernel",
+    "orchestration"
+  ],
+  "optional": [
+    "build-queue",
+    "executor-attention",
+    "github",
+    "github-access"
+  ],
+  "owns": {
+    "config": [],
+    "env": [],
+    "state": [],
+    "capabilities": []
+  },
+  "prior": [],
+  "dependency_kind": "optional",
+  "summary": "Reconciles repository observations across independent gateways.",
+  "status": "optional",
+  "install": {
+    "type": "included"
+  },
+  "docs": [
+    "reference/cli-gateways.md"
+  ],
+  "config": [],
+  "env": [],
+  "capabilities": [],
+  "goal": "run-agents"
+}

@@ -72,6 +72,7 @@
     "components/experiments-page.json",
     "components/experiments.json",
     "components/gateway-registry.json",
+    "components/gateway-state.json",
     "components/gateway-trust.json",
     "components/github-access.json",
     "components/github-listeners.json",
