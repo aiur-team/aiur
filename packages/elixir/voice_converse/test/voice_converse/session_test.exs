@@ -312,7 +312,7 @@ defmodule VoiceConverse.SessionTest do
     provider = :sys.get_state(session).provider_ref
     :ok = FakeProvider.emit(provider, %Events.UserTranscript{text: "question", final?: true})
     assert_receive {:voice_conversation_state, ^id, :thinking}
-    :ok = FakeProvider.emit(provider, %Events.AgentAudio{turn_id: "a", format: :pcm_16000, data_b64: "AA=="})
+    :ok = FakeProvider.emit(provider, %Events.AgentAudio{turn_id: "a", format: :pcm_16000, data_b64: "AAA="})
     assert_receive {:voice_conversation_state, ^id, :speaking}
     :ok = FakeProvider.emit(provider, %Events.Interruption{turn_id: "a"})
     assert_receive {:voice_conversation_state, ^id, :listening}
