@@ -4,6 +4,7 @@ defmodule Aiur.OrchestratorFirehoseTest do
   alias Aiur.Events.Exchange
   alias Aiur.GitHub.Connectivity
   alias Aiur.GitHub.Listeners
+  alias Aiur.GitHub.Listeners.Comments
   alias Aiur.Issue
   alias Aiur.Orchestrator
   alias Aiur.Orchestrator.CommentPollingState, as: CommentPolling
@@ -85,12 +86,15 @@ defmodule Aiur.OrchestratorFirehoseTest do
   end
 
   test "comments poller honors Retry-After on rate-limited responses" do
+    root = Aiur.TestSupport.tmp_root!("comment-rate-limit")
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
+
     request_fun = fn %{url: url} ->
       cond do
-        String.contains?(url, "/issues/42/comments?") ->
+        String.contains?(url, "/issues/comments?") ->
           {:ok, %{status: 429, headers: [{"Retry-After", "9"}], body: %{"message" => "rate limited"}}}
 
-        String.contains?(url, "/pulls?") ->
+        String.contains?(url, "/pulls/comments?") ->
           {:ok, %{status: 200, body: []}}
       end
     end
@@ -107,9 +111,17 @@ defmodule Aiur.OrchestratorFirehoseTest do
 
     CommentPolling.start_async(state,
       repo: "owner/repo",
+      repo_comment_state_dir: root,
       request_fun: request_fun,
+      comment_batch_fetcher: fn _, _ -> {:ok, %{"42" => %{open_pull_request: nil}}} end,
       review_issue_fetcher: fn ["human-review", "merging", "rework", "ci-wait"] -> {:ok, []} end
     )
+
+    receive_barrier({:github_listener_outcome, :comments, first})
+    Listeners.update_backoff(0, completion: first.completion)
+    {timer_token, timer} = :sys.get_state(Comments).repo_stream_timer
+    Process.cancel_timer(timer)
+    send(Comments, {:repo_comment_poll, timer_token})
 
     receive_barrier({:github_listener_outcome, :comments, outcome})
     next = CommentPolling.apply_outcome(state, outcome)

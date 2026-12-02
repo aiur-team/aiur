@@ -11,7 +11,7 @@ defmodule Aiur.Events.GithubCommentsPoller do
   require Logger
 
   alias Aiur.Events.CommentFilter
-  alias Aiur.Events.GithubCommentsPoller.{Publish, Reviews, Validators}
+  alias Aiur.Events.GithubCommentsPoller.{Publish, RepoStream, Reviews, Validators}
   alias Aiur.GitHub.{Access, Client}
   alias Aiur.Orchestrator.ReadyForReviewTransitions
 
@@ -34,7 +34,7 @@ defmodule Aiur.Events.GithubCommentsPoller do
     since_by_target = Validators.normalize_since(Keyword.get(opts, :since), targets, opts)
     etags_by_target = Validators.normalize_etags(Keyword.get(opts, :etags), targets)
 
-    if targets == [] do
+    if targets == [] and not Keyword.get(opts, :repo_comment_stream, false) do
       {:ok, %{since: since_by_target, etags: etags_by_target, count: 0, errors: [], pr_review_seen_at: %{}}}
     else
       do_poll(targets, since_by_target, etags_by_target, opts)
@@ -43,7 +43,7 @@ defmodule Aiur.Events.GithubCommentsPoller do
 
   defp do_poll(targets, since_by_target, etags_by_target, opts) do
     repo = Keyword.get(opts, :repo) || Aiur.Tracker.project_identity()
-    opts = prefetch_open_pull_requests(targets, opts)
+    opts = prefetch_open_pull_requests(targets, Keyword.put(opts, :poll_open_pull_requests, true))
 
     results =
       targets
@@ -74,13 +74,16 @@ defmodule Aiur.Events.GithubCommentsPoller do
         {target, since}
       end)
 
+    {stream_count, stream_errors} = if opts[:repo_comment_stream] == true and opts[:skip_repo_comment_stream] != true, do: RepoStream.poll(repo, opts), else: {0, []}
+
     errors =
       results
       |> Enum.flat_map(fn %{target: target, errors: errors} ->
         Enum.map(errors, &{target, &1})
       end)
+      |> Kernel.++(Enum.map(stream_errors, &{:repo, &1}))
 
-    count = Enum.reduce(results, 0, &(&1.count + &2))
+    count = Enum.reduce(results, stream_count, &(&1.count + &2))
 
     pr_review_seen_at =
       results
@@ -209,6 +212,20 @@ defmodule Aiur.Events.GithubCommentsPoller do
   end
 
   defp poll_issue_comments(target, since, etag, repo, opts) do
+    if opts[:repo_comment_stream], do: {0, nil, :ok, etag}, else: poll_issue_comments_legacy(target, since, etag, repo, opts)
+  end
+
+  defp poll_issue_comments_legacy(target, since, etag, repo, opts) do
+    case {Integer.parse(target), open_pull_request_for_target(target, opts)} do
+      {{number, ""}, {:ok, %{"number" => number}}} ->
+        {0, nil, :ok, nil}
+
+      _ ->
+        poll_ticket_issue_comments(target, since, etag, repo, opts)
+    end
+  end
+
+  defp poll_ticket_issue_comments(target, since, etag, repo, opts) do
     case batch_value(opts, target, :issue_comments) do
       {:ok, comments} ->
         {publish_issue_comments(target, comments, repo), Validators.newest_comment_datetime(comments), :ok, etag}
@@ -353,7 +370,7 @@ defmodule Aiur.Events.GithubCommentsPoller do
           [conversation_result, thread_result, review_result],
           %{{:pr_issue, pr_number} => conversation_etag, :pr_reviews => review_etag},
           review_seen_at,
-          pr_draft_observation(pr, opts)
+          pr_draft_observation(pr, repo, opts)
         }
 
       nil ->
@@ -368,8 +385,11 @@ defmodule Aiur.Events.GithubCommentsPoller do
   # the poll task, so the one history read it needs never blocks the
   # orchestrator. Only an orchestrator-driven poll passes the ledger; without
   # it the observation goes back unclassified and costs nothing.
-  defp pr_draft_observation(pr, opts) do
-    observation = ReadyForReviewTransitions.from_pull_request(pr)
+  defp pr_draft_observation(pr, repo, opts) do
+    observation =
+      pr
+      |> ReadyForReviewTransitions.from_pull_request()
+      |> ReadyForReviewTransitions.with_body(pr["body"], repo)
 
     with {:ok, ledger} <- Keyword.fetch(opts, :pr_ready_ledger),
          true <- ReadyForReviewTransitions.needs_history?(ledger, observation) do
@@ -390,6 +410,10 @@ defmodule Aiur.Events.GithubCommentsPoller do
   end
 
   defp poll_pr_issue_comments(target, pr_number, since, etag, repo, review_context, opts) do
+    if opts[:repo_comment_stream], do: {0, nil, :ok, etag}, else: poll_pr_issue_comments_legacy(target, pr_number, since, etag, repo, review_context, opts)
+  end
+
+  defp poll_pr_issue_comments_legacy(target, pr_number, since, etag, repo, review_context, opts) do
     case batch_value(opts, target, :pr_issue_comments) do
       {:ok, comments} ->
         {publish_pr_issue_comments(target, pr_number, comments, repo, review_context), Validators.newest_comment_datetime(comments), :ok, etag}

@@ -112,7 +112,7 @@ defmodule Aiur.Gateway.Discovery do
   end
 
   defp valid_hello?(body, capabilities) do
-    Enum.sort(Map.keys(Map.delete(body, "capabilities"))) == Enum.sort(@keys) and Capabilities.valid?(capabilities)
+    Enum.sort(Map.keys(Map.drop(body, ["capabilities", "instance_key"]))) == Enum.sort(@keys) and Capabilities.valid?(capabilities)
   end
 
   defp registered_id?(nil), do: false

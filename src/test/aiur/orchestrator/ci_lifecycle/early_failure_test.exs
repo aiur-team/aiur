@@ -91,6 +91,32 @@ defmodule Aiur.Orchestrator.CiLifecycle.EarlyFailureTest do
     assert cached[:recovery] == nil
   end
 
+  test "an Aiur PR lint failure returns a review ticket to rework with the guard error while other checks run" do
+    identifier = unique_identifier("ci-lint-review")
+    recorder = start_recorder()
+    issue = %{issue(identifier, "human-review") | state_labels: ["human-review"]}
+    state = running_state(issue, recorder, :paused, [])
+    base_result = early_failure(835)
+    [failure] = base_result.failures
+    result = Map.merge(base_result, %{repository: "aiur-team/aiur", draft?: false, failures: [%{failure | name: "lint"}]})
+    error = "components: R-private caller -> Other.Internal: src/lib/caller.ex:5"
+    test_pid = self()
+
+    next =
+      poll_ci(state, issue, result,
+        ci_failure_digest: fn "red-head", _ -> {:ok, digest(%{name: "lint", errors: [error]})} end,
+        ci_failure_commenter: fn _target, comment ->
+          send(test_pid, {:lint_failure_comment, comment})
+          :ok
+        end
+      )
+
+    assert_received {:recorded, _, {:tracker_update, ^identifier, "rework", _}}
+    assert_received {:lint_failure_comment, comment}
+    assert comment =~ error
+    assert next.running[identifier].issue.state == "rework"
+  end
+
   # Review reads a failed verdict as a replay of the reviewed head and records
   # that head; a partial run must not get that far, so review sees running CI.
   test "a ticket in review treats an early failure as CI still running" do

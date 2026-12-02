@@ -43,10 +43,10 @@ defmodule Aiur.Orchestrator.Dispatcher.Prevalidated do
 
   @doc false
   @spec dispatch_prevalidated_issue(State.t(), Issue.t(), keyword()) ::
-          {{:ok, :started} | {:error, term()}, State.t()}
+          {{:ok, :started | :pending} | {:error, term()}, State.t()}
   def dispatch_prevalidated_issue(%State{} = state, %Issue{} = issue, opts \\ []) do
     case check(issue, opts) do
-      {:ok, hydrated} -> Launch.dispatch_prevalidated_issue(state, hydrated)
+      {:ok, hydrated} -> Launch.dispatch_prevalidated_issue(state, hydrated, opts)
       {:error, {:dependency_hydration_failed, _}} -> {{:error, :dependency_hydration_failed}, state}
       {:error, reason} -> {{:error, reason}, state}
     end

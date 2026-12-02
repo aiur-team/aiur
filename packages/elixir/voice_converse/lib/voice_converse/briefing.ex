@@ -17,6 +17,7 @@ defmodule VoiceConverse.Briefing do
 
   @type t :: %__MODULE__{
           version: pos_integer(),
+          note_observed_at: DateTime.t() | nil,
           summary: field(String.t()) | nil,
           current_task: field(String.t()) | nil,
           next_steps: field([String.t()]) | nil,
@@ -30,6 +31,7 @@ defmodule VoiceConverse.Briefing do
   @type meta :: %{tokens: non_neg_integer(), dropped: [:extra | :links | :next_steps], over_budget: boolean()}
 
   defstruct version: 1,
+            note_observed_at: nil,
             summary: nil,
             current_task: nil,
             next_steps: nil,

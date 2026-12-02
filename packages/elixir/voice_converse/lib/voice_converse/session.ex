@@ -3,6 +3,7 @@ defmodule VoiceConverse.Session do
 
   alias VoiceConverse.{
     Events,
+    Session.LimitTimers,
     Session.Runtime,
     Session.TextTiming,
     Session.Start,
@@ -37,7 +38,7 @@ defmodule VoiceConverse.Session do
 
     case Start.state(config, target, id, opts) do
       {:ok, state} ->
-        state = VoiceConverse.LiveContext.attach(state)
+        state = state |> VoiceConverse.LiveContext.attach() |> VoiceConverse.Session.BriefingRequest.on_start()
         state = if client = Keyword.get(opts, :client), do: add_subscriber(state, client), else: state
         {:ok, state, {:continue, :open_provider}}
 
@@ -68,6 +69,9 @@ defmodule VoiceConverse.Session do
 
   def handle_call({action, draft_id, opts}, from, state) when action in [:confirm_draft, :discard_draft],
     do: VoiceConverse.Session.Confirmation.handle_call(action, from, state, draft_id, opts)
+
+  def handle_call({:request_briefing, mode}, _from, state),
+    do: VoiceConverse.Session.BriefingRequest.client(state, mode)
 
   def handle_call(:await_started, _from, %{start_status: :started} = state), do: {:reply, :ok, state}
   def handle_call(:await_started, from, state), do: {:noreply, update_in(state.start_waiters, &[from | &1])}
@@ -179,7 +183,9 @@ defmodule VoiceConverse.Session do
     state = %{state | provider_ref: ref, opening: nil}
 
     state =
-      if phase == :initial, do: state |> schedule_limits() |> announce_connecting() |> complete_start(:ok), else: state
+      if phase == :initial,
+        do: state |> LimitTimers.schedule() |> announce_connecting() |> complete_start(:ok),
+        else: state
 
     Enum.each(Enum.reverse(state.deferred_events), fn
       {^ref, event} -> send(self(), {:voice_conversation, ref, event})
@@ -200,11 +206,6 @@ defmodule VoiceConverse.Session do
   end
 
   defp handle_provider_opened(:reconnect, _result, state), do: stop_provider_error(state)
-
-  defp schedule_limits(state) do
-    max_timer = state.schedule_after.(state.config.limits.max_session_seconds * 1_000, :max_duration)
-    state |> Map.put(:max_timer, max_timer) |> reset_idle_timer()
-  end
 
   defp announce_connecting(state), do: tap(state, &broadcast_state(&1, :connecting))
 
@@ -255,7 +256,7 @@ defmodule VoiceConverse.Session do
   defp handle_provider_event(%Events.UserTranscript{} = event, state) do
     state = %{state | last_user_at: state.clock.()}
     broadcast(state, event)
-    {:noreply, reset_idle_timer(state)}
+    {:noreply, LimitTimers.reset_idle(state)}
   end
 
   defp handle_provider_event(%kind{} = event, state)
@@ -267,7 +268,7 @@ defmodule VoiceConverse.Session do
             do: :listening,
             else: :speaking
 
-        state = state |> reset_idle_timer() |> transition(next)
+        state = state |> LimitTimers.reset_idle() |> transition(next)
         if match?(%Events.AgentText{final?: true}, event), do: check_daily_cap(state), else: {:noreply, state}
 
       {:error, state} ->
@@ -346,7 +347,7 @@ defmodule VoiceConverse.Session do
     case persist(state, record) do
       {:ok, state} ->
         broadcast(state, event)
-        state = if reset_idle?, do: reset_idle_timer(state), else: state
+        state = if reset_idle?, do: LimitTimers.reset_idle(state), else: state
 
         check_daily_cap(transition(state, next_state))
 
@@ -465,14 +466,6 @@ defmodule VoiceConverse.Session do
           state
         end
     end
-  end
-
-  defp reset_idle_timer(state) do
-    Runtime.cancel_timer(state.idle_timer)
-    token = make_ref()
-    timeout = state.config.limits.idle_timeout_seconds * 1_000
-    timer = state.schedule_after.(timeout, {:idle_timeout, token})
-    %{state | idle_token: token, idle_timer: timer}
   end
 
   defp close_provider(state, action) do
