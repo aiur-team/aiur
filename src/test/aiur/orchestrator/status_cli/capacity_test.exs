@@ -5,6 +5,7 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
 
   import ExUnit.CaptureIO
 
+  alias Aiur.DecisionStore
   alias Aiur.Orchestrator.{Dispatcher, DispatchPolicy}
 
   alias Aiur.Orchestrator.ControlCLI.TestFixture
@@ -101,7 +102,7 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
             detail: "backends=codex=stale observed_at=2026-10-06T10:00:00Z next_probe=unknown",
             threshold: :all_usage_limited,
             held_since_ms: System.monotonic_time(:millisecond),
-            measured_at: DateTime.utc_now()
+            measured_at: DateTime.add(DateTime.utc_now(), -2, :second)
           }
         }),
       polling: %{}
@@ -115,11 +116,13 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
       end)
 
     assert output =~
-             "AGENTS 0/2 (binding: provider, backends=codex=stale observed_at=2026-10-06T10:00:00Z next_probe=unknown sampled=0s ago)"
+             ~r/AGENTS 0\/2 \(binding: provider, backends=codex=stale observed_at=2026-10-06T10:00:00Z next_probe=unknown sampled=[1-9]\d*s ago\)/
   end
 
-  test "status reports only the daemon's own admission hold as the binding constraint", %{orchestrator: pid} do
+  @tag :tmp_dir
+  test "status reports only the daemon's own admission hold as the binding constraint", %{orchestrator: pid, tmp_dir: dir} do
     issue = queued_issue("daemon-admission-hold")
+    store = start_supervised!({DecisionStore, name: nil, state_dir: dir})
 
     write_workflow_file!(Aiur.Workflow.workflow_file_path(),
       tracker_kind: "memory",
@@ -169,6 +172,8 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
 
     sampled =
       :sys.get_state(pid)
+      # The shared Orchestrator can retain a decision snapshot from another test.
+      |> Dispatcher.refresh_blocked_ticket_ids(store)
       |> Map.merge(%{
         max_concurrent_agents: 10,
         effective_concurrent_agents: 10,

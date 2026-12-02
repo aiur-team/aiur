@@ -43,7 +43,8 @@ shared [dictated-input note](dictated-input.md).
   watcher applies the repository policy after its current-head review, required
   checks, and command gates pass. After all required checks pass, verify the
   full required-check set on the current head SHA before moving to
-  `agent:human-review`. Do **not** self-merge.
+  `agent:human-review`. Aiur repository handoffs require a passing `aiur pre-pr`
+  block with `PASS lint-guards` for the pushed head. Do **not** self-merge.
   Aiur PRs run fast checks; the merge queue runs the full suite.
 - **Every state move is `aiur_set_ticket_state({ "state": "<state>" })`, never
   `gh issue edit --add-label` / `--remove-label`.** The daemon relabels your

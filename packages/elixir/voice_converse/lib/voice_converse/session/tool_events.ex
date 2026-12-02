@@ -20,5 +20,8 @@ defmodule VoiceConverse.Session.ToolEvents do
   def handle(state, %Events.ToolCall{name: "ask_agent", params: params}),
     do: VoiceConverse.Session.Consult.tool(state, params)
 
+  def handle(state, %Events.ToolCall{name: "request_briefing", params: params}),
+    do: VoiceConverse.Session.BriefingRequest.tool(state, params)
+
   def handle(state, event), do: {VoiceConverse.Tools.handle(state, event), state}
 end

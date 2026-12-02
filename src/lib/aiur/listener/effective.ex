@@ -46,10 +46,13 @@ defmodule Aiur.Listener.Effective do
   at the next turn (`:sync`). A muted ticket stays muted, and a ticket with no
   usable mode keeps its view.
   """
-  @spec for_message(view() | nil, :steer | :sync | nil) :: view() | nil
+  @spec for_message(view() | nil, :steer | :sync | :non_interrupting | nil) :: view() | nil
   def for_message(nil, _requested), do: nil
   def for_message(view, nil), do: view
   def for_message(%{effective: :mute} = view, _requested), do: view
+
+  def for_message(%{effective: :steer} = view, :non_interrupting), do: %{view | effective: :sync}
+  def for_message(view, :non_interrupting), do: view
 
   def for_message(view, :steer) do
     if usable?(view.support[:steer]), do: %{view | effective: :steer}, else: for_message(view, :sync)
