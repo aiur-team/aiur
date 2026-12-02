@@ -138,24 +138,8 @@ Marking a draft ready in GitHub can start CI. Aiur withholds its ready-for-revie
 
 The agent guards refuse local merges of the configured base and `gh pr update-branch` for approved PRs in the merge queue. The queue tests the merge with the current base, and pushing a base merge would remove the PR from the queue.
 
-Agent processes do **not** inherit `GITHUB_TOKEN` or `GH_TOKEN`, and no agent
-credential file is created. The daemon removes the legacy
-`~/.aiur/github-budget/agent-token` file at startup. The agent `gh` guard does
-not read the host keyring or inject an authenticated token; it only meters
-allowed reads, which therefore work only when GitHub permits anonymous access.
-The guarded `gh auth token` command is refused in agent workspaces. The guard
-is defense in depth, not an OS identity boundary: the backend sandbox must keep
-operator GitHub config and keyrings outside the agent's readable paths.
-Branch pushes and
-pull-request creation run in the daemon after an agent hands back a commit SHA
-or patch through `aiur_publish`.
-
-The daemon validates the ticket branch and authorized base, imports the change
-into private staging, pushes with the configured publication identity, and
-opens a draft pull request. Direct HTTP clients in an agent workspace remain
-unauthenticated. This removes the previous documented credential-file path;
-it does not provide operating-system isolation between processes sharing the
-same user account.
+Agent workers have anonymous GitHub reads; `aiur_publish` keeps branch pushes
+and PR creation in the daemon.
 
 | Path | Governed by the guard |
 | --- | --- |
@@ -164,6 +148,14 @@ same user account.
 | `gh`/`git` invoked by absolute path (`/usr/bin/gh`), or after a `PATH` reset | No — but unauthenticated, because the environment carries no token and the agent's `GH_CONFIG_DIR` is empty. |
 | Any direct-HTTP client — `curl`, `Req`, a Python script, a Node fetch | No — unauthenticated from an agent workspace. |
 | The daemon's own GitHub traffic | No — it runs as the daemon's own credential (the App installation token under App auth), a separate budget pool. |
+
+The daemon removes the legacy agent token file at startup and refuses guarded
+`gh auth token`. These controls do not provide OS isolation; the backend
+sandbox must keep operator config and keyrings outside agent-readable paths.
+
+The daemon validates the ticket branch and base, imports the commit or patch
+into private staging, pushes with its configured credential, and opens a draft
+PR. Direct HTTP clients remain unauthenticated.
 
 ## Development restart repair issues
 
