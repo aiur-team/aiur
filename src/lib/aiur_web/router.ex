@@ -102,6 +102,11 @@ defmodule AiurWeb.Router do
     plug(AiurWeb.GithubWebhook.Auth)
   end
 
+  pipeline :gateway_webhook_relay do
+    plug(AiurWeb.GithubWebhook.RelayAuth)
+    plug(AiurWeb.GithubWebhook.Auth)
+  end
+
   # Auth runs first, so a pages-off run answers a page exactly like an unknown path.
   pipeline :dashboard_pages do
     plug(AiurWeb.DashboardPagesGate)

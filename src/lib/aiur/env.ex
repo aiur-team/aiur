@@ -132,7 +132,6 @@ defmodule Aiur.Env do
   def disabled_integrations(env \\ System.get_env()) do
     [
       disabled_github_app(env),
-      disabled_webhook(env),
       disabled_linear(env),
       disabled_voice(env),
       disabled_dashboard(env),
@@ -369,10 +368,6 @@ defmodule Aiur.Env do
       true ->
         nil
     end
-  end
-
-  defp disabled_webhook(env) do
-    unless set?(env, "AIUR_GITHUB_WEBHOOK_SECRET"), do: "webhooks off (no secret; polling only)"
   end
 
   defp disabled_linear(env) do

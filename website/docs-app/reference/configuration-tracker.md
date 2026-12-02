@@ -123,6 +123,8 @@ Freshness thresholds follow this cadence. You do not set them separately.
 | --- | --- | --- | --- |
 | `webhooks.poll_widen_factor` | float | 2.0 | Multiplier applied to `polling.interval_seconds` for repos proven webhook-backed. Values below 1.0 are rejected. |
 | `webhooks.repos` | list of `owner/name` | `[]` | Repos expected to deliver webhooks. A hint only. A listed repo keeps polling at full rate until it actually delivers. |
+| `webhooks.relay_targets` | map of owner/name to peer names | empty map | Registered gateway names serving each repo. Set only on the public ingress. |
+| `webhooks.secrets_file` | string | nil | Mode-0600 JSON file mapping lowercase repository names to signing secrets. Unlisted repositories are refused. |
 | `webhooks.silence_threshold_seconds` | integer | 900 | How long a proven repo may go without a delivery before it degrades back to full polling and raises a needs-attention alert. |
 | `webhooks.sweep_interval_seconds` | integer | 60 | How often proven repos are checked for silence. |
 

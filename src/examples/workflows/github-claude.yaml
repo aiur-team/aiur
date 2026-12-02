@@ -294,3 +294,11 @@ netlify:
 #   windows: [0, 12]                  # one-hour UTC windows, at most two
 #   proof_timeout_seconds: 300         # wait for a new dispatch before rollback
 #   busy_hook: /path/to/check-busy      # optional, exit zero when safe to swap
+
+
+# Optional shared GitHub webhook ingress. The targets are registered gateway names.
+# webhooks:
+#   repos: [owner/repo]
+#   relay_targets:
+#     owner/repo: [peer-gateway]
+#   secrets_file: ~/.aiur/webhook-secrets.json  # mode 0600, keys are lowercase owner/repo

@@ -151,6 +151,7 @@ defmodule Aiur.ApplicationChildOrderTest do
     # The first CI poll and queue reconcile need the seeded progress table before they run.
     Aiur.StartTrigger.ProgressStore => "Seed the ETS table before Orchestrator and BuildQueue start observing PR progress",
     Aiur.ControlCall.ReplayStore => "Open the replay ledger before HttpServer accepts remote control calls",
+    Aiur.Webhooks.Relay => "Queue verified deliveries before HttpServer accepts GitHub webhooks",
     Aiur.Orchestrator.SpendCap.Store => "Seed fail-closed admission before Orchestrator starts its initial dispatch",
     Aiur.PostDeployChecklist => "Subscribe before Orchestrator's initial poll so merged PR checklist events are not missed",
     Aiur.ProjectRegistry => "Resolve project-scoped names before Orchestrator registers under one",
