@@ -26,6 +26,8 @@ jobs:
       conversation: ${{ steps.versions.outputs.conversation }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
           node-version: '24'
@@ -55,13 +57,15 @@ jobs:
   publish:
     name: publish eligible package versions
     needs: check
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_packages == true && (needs.check.outputs.contracts == 'true' || needs.check.outputs.conversation == 'true')
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_packages == true && (needs.check.outputs.contracts == 'true' || needs.check.outputs.conversation == 'true')
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       id-token: write
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
           node-version: '24'

@@ -8,11 +8,13 @@ unreleased** `aiur-cli` and platform package versions. The independent
 `package.json` versions. Stable releases publish the CLI and platform packages.
 The independent packages are completely separate from CLI releases. The daily
 `publish-packages.yml` schedule tests and reports package versions that are not
-in npm and are outside the 24-hour per-package publish limit; it never publishes.
-The Executor can publish eligible versions by dispatching the workflow with
-`publish_packages=true`. A package version already in npm, or a package with a
-version published in the previous 24 hours, is skipped. Package publishing
-cannot delay or fail the CLI release.
+in npm, whose package directory differs from the latest published version's
+`gitHead`, and that are outside the 24-hour per-package publish limit; it never
+publishes. The Executor can publish eligible versions by dispatching the
+workflow with `publish_packages=true`. A package version already in npm, an
+unchanged package directory, or a package with a version published in the
+previous 24 hours is skipped. Package publishing cannot delay or fail the CLI
+release.
 
 | Channel | Trigger | Version | dist-tag |
 | --- | --- | --- | --- |

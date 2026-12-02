@@ -14,6 +14,14 @@ const npmStub = `#!/usr/bin/env node
 const [, , command, name, field] = process.argv;
 if (command !== "view") process.exit(2);
 const key = name.includes("contracts") ? "CONTRACTS" : "CONVERSATION";
+if (name.endsWith("@latest") && field === "gitHead") {
+  if (process.env["HAS_PUBLISHED_" + key] === "true") {
+    console.log(process.env.EMPTY_GIT_HEAD === "true" ? "" : "published-head");
+    process.exit(0);
+  }
+  console.error("npm error code E404");
+  process.exit(1);
+}
 if (field === "version") {
   if (process.env["PUBLISHED_" + key] === "true") {
     console.log("already-published");
@@ -33,16 +41,29 @@ if (field === "time") {
 process.exit(2);
 `;
 
-function runCheck({ contractsPublished, contractsLastPublished, conversationLastPublished }) {
+const gitStub = `#!/bin/sh
+case "$1" in
+  rev-parse) exit 0 ;;
+  diff)
+    if [ "$PACKAGE_UNCHANGED" = true ]; then exit 0; else exit 1; fi
+    ;;
+  *) exit 2 ;;
+esac
+`;
+
+function runCheck({ contractsPublished, contractsLastPublished, conversationLastPublished, packageUnchanged = false, emptyGitHead = false }) {
   const temp = mkdtempSync(join(tmpdir(), "aiur-consumables-check-"));
   try {
     const bin = join(temp, "bin");
     const npmPath = join(bin, "npm");
+    const gitPath = join(bin, "git");
     const outputPath = join(temp, "output");
     const summaryPath = join(temp, "summary");
     mkdirSync(bin);
     writeFileSync(npmPath, npmStub);
     chmodSync(npmPath, 0o755);
+    writeFileSync(gitPath, gitStub);
+    chmodSync(gitPath, 0o755);
     writeFileSync(outputPath, "");
     writeFileSync(summaryPath, "");
 
@@ -51,10 +72,15 @@ function runCheck({ contractsPublished, contractsLastPublished, conversationLast
       encoding: "utf8",
       env: {
         ...process.env,
+        AIUR_AGENT_BIN: "",
         PATH: `${bin}${delimiter}${process.env.PATH}`,
         GITHUB_OUTPUT: outputPath,
         GITHUB_STEP_SUMMARY: summaryPath,
         PUBLISHED_CONTRACTS: String(contractsPublished),
+        HAS_PUBLISHED_CONTRACTS: String(contractsLastPublished !== ""),
+        HAS_PUBLISHED_CONVERSATION: String(conversationLastPublished !== ""),
+        PACKAGE_UNCHANGED: String(packageUnchanged),
+        EMPTY_GIT_HEAD: String(emptyGitHead),
         LAST_PUBLISHED_CONTRACTS: contractsLastPublished,
         LAST_PUBLISHED_CONVERSATION: conversationLastPublished
       }
@@ -98,4 +124,32 @@ test("allows an unpublished version after the per-package 24-hour cooldown", () 
   assert.match(output, /^contracts=true$/m);
   assert.match(output, /^conversation=true$/m);
   assert.equal((summary.match(/outside the 24-hour cooldown/g) ?? []).length, 2);
+});
+
+test("skips an unpublished version when its package directory matches the published gitHead", () => {
+  const stale = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+  const { result, output, summary } = runCheck({
+    contractsPublished: false,
+    contractsLastPublished: stale,
+    conversationLastPublished: stale,
+    packageUnchanged: true
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(output, /^contracts=false$/m);
+  assert.match(output, /^conversation=false$/m);
+  assert.equal((summary.match(/no changes since its published gitHead/g) ?? []).length, 2);
+});
+
+test("fails closed when npm cannot provide the published gitHead", () => {
+  const stale = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+  const { result } = runCheck({
+    contractsPublished: false,
+    contractsLastPublished: stale,
+    conversationLastPublished: stale,
+    emptyGitHead: true
+  });
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Cannot verify the published gitHead/);
 });
