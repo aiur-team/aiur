@@ -212,9 +212,10 @@ defmodule Aiur.AiurAgentSkillTest do
 
   test "bounded operator questions require clickable Decision options" do
     skill = File.read!(Path.join(@claude_skill, "SKILL.md"))
+    command_skill = File.read!(Path.join(@claude_skill, "../aiur-command/SKILL.md"))
     relay = File.read!(Path.join(@claude_skill, "emit-and-subscribe.md"))
 
-    assert skill =~ "A question phrased as “A or B?” must produce clickable A/B options"
+    assert command_skill =~ "A question phrased as “A or B?” must produce clickable A/B options"
     assert relay =~ "**2–3 suggested responses**"
     assert relay =~ "putting the recommended option first"
     assert relay =~ "`recommendation.option_id` at its `id`"
