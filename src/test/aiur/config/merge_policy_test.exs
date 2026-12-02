@@ -137,6 +137,15 @@ defmodule Aiur.Config.MergePolicyTest do
     assert error(%{review_policy: review}) =~ "merge_policy.review_policy"
   end
 
+  test "change exemptions accept only supported classes and require a reviewer login" do
+    review = %{"mode" => "required", "basis" => "engineering", "reviewer" => "review-bot", "exempt_classes" => ["docs", "tests", "quarantine"]}
+    assert {:ok, %{merge_policy: %{review_policy: ^review}}} = Schema.parse(%{merge_policy: %{review_policy: review}})
+
+    for invalid <- [Map.delete(review, "reviewer"), %{review | "exempt_classes" => ["code"]}, %{review | "exempt_classes" => "docs"}] do
+      assert error(%{review_policy: invalid}) =~ "merge_policy.review_policy"
+    end
+  end
+
   defp error(policy) do
     assert {:error, {:invalid_workflow_config, message}} = Schema.parse(%{merge_policy: policy})
     message

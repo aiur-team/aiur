@@ -1,6 +1,6 @@
 import {strict as assert} from "node:assert";
 import {test} from "node:test";
-import {landingAction, resolvePolicy, reviewRefusals} from "../../src/priv/workflow_engine/review_policy.mts";
+import {classifyChanges, landingAction, resolvePolicy, reviewRefusals} from "../../src/priv/workflow_engine/review_policy.mts";
 
 const head = "a".repeat(40);
 const older = "b".repeat(40);
@@ -68,4 +68,40 @@ test("landing leaves foreign tickets alone and withdraws armed, held, or blocked
   assert.equal(landingAction({...ready, armed: true}), "withdraw");
   assert.equal(landingAction({...ready, blockingCommands: ["creative-review"]}), "withdraw");
   assert.equal(landingAction({...ready, customChecks: true}), "leave");
+});
+
+function changed(filename: string) {
+  return {filename, status: "modified", additions: 1, deletions: 0};
+}
+
+test("only complete sets of eligible paths get an enabled class, including both sides of renames", () => {
+  const enabled = ["docs", "tests", "quarantine"] as const;
+  const docs = [changed("README.md"), changed("website/docs-app/.vitepress/config.ts"), changed("docs/example.txt")];
+  const tests = [changed("src/test/spec.exs"), changed("packages/web/widget.test.ts"), changed("packages/web/tests/fixtures/input.json")];
+  assert.equal(classifyChanges(docs, [...enabled]), "docs");
+  assert.equal(classifyChanges(tests, [...enabled]), "tests");
+  assert.equal(classifyChanges(tests, ["docs"]), null);
+  assert.equal(classifyChanges([...docs, ...tests], [...enabled]), null);
+  assert.equal(classifyChanges([{...changed("docs/example.txt"), status: "renamed", previous_filename: "src/lib/example.ex"}], [...enabled]), null);
+  assert.equal(classifyChanges([changed("src/lib/example.test.ex")], [...enabled]), null);
+  assert.equal(classifyChanges([], [...enabled]), null);
+});
+
+test("quarantine tags need a complete patch consisting only of literal tag edits", () => {
+  const list = changed("src/browser/quarantine.txt");
+  const tagged = {...changed("src/test/example_test.exs"), patch: "@@ -1 +1,2 @@\n+  @tag :quarantine\n   test \"example\" do"};
+  assert.equal(classifyChanges([list, tagged], ["quarantine"]), "quarantine");
+  assert.equal(classifyChanges([tagged], ["quarantine"]), "quarantine");
+  assert.equal(classifyChanges([list], ["tests"]), null);
+  assert.equal(classifyChanges([{...tagged, additions: 2}], ["quarantine"]), null);
+  assert.equal(classifyChanges([{...tagged, patch: tagged.patch.replace(":quarantine", "quarantine: run_code()")}], ["quarantine"]), null);
+  assert.equal(classifyChanges([{...tagged, patch: undefined}], ["quarantine"]), null);
+});
+
+test("an automated review cannot satisfy the human approval rule", () => {
+  const automated = {
+    state: "APPROVED", commit_id: head, body: `Aiur automatic review: docs at ${head}`,
+    user: {id: 11, type: "User", login: "kevin"},
+  };
+  assert.deepEqual(reviewRefusals({...evidence, standing: [automated]}), ["human approval at current head required"]);
 });

@@ -42,12 +42,21 @@ defmodule Aiur.PrMerge.Facts do
          review_evidence: if(policy.mode != "legacy", do: Reviews.policy_evidence(checks, settings.tracker.github)),
          operator_id: user["id"],
          full_ci: Aiur.MergePolicy.requires_full_ci?(labels ++ pr.labels, paths, settings.merge_policy),
+         successful_checks: successful_checks(checks.checks),
+         changed_files: length(files),
          base_sha: base_sha
        })}
     else
       {:error, _reason} = error -> error
       _ -> {:error, "invalid PR facts"}
     end
+  end
+
+  defp successful_checks(checks) do
+    checks
+    |> Enum.filter(&(&1["conclusion"] == "SUCCESS" or &1["state"] == "SUCCESS"))
+    |> Checks.classify()
+    |> Map.fetch!(:passed)
   end
 
   defp branch_rules(api, settings, base, user) do

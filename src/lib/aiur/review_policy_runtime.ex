@@ -41,6 +41,9 @@ defmodule Aiur.ReviewPolicyRuntime do
   @spec landing_action(map()) :: {:ok, String.t()} | {:error, term()}
   def landing_action(input), do: runtime(%{op: "review_policy.landing", input: input})
 
+  @spec exempt_class([map()], [String.t()]) :: {:ok, String.t() | nil} | {:error, term()}
+  def exempt_class(files, enabled), do: runtime(%{op: "review_policy.classify", files: files, enabled: enabled})
+
   @doc "Give a standalone command one private session on the existing workflow host protocol."
   @spec with_policy_session(map(), (-> result)) :: result when result: var
   def with_policy_session(policy, fun) do

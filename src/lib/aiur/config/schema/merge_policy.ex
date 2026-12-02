@@ -81,7 +81,7 @@ defmodule Aiur.Config.Schema.MergePolicy do
     # @config-detail merge_policy.attribution_scan | boolean | false | Enables the premerge AI-attribution scan of the PR title and body. |
     field(:attribution_scan, :boolean, default: false)
     # @config-reference config-merge-policy-00 merge_policy.review_policy
-    # @config-detail merge_policy.review_policy | map | unset | Repository review mode, basis, and per-ticket overrides keyed by issue number. |
+    # @config-detail merge_policy.review_policy | map | unset | Repository review mode, basis, automatic approval classes, and per-ticket overrides keyed by issue number. |
     field(:review_policy, :map)
     # @config-reference config-merge-policy-00 merge_policy.local_queue
     # @config-detail merge_policy.local_queue | map | unset | Enables daemon-managed local merge gates, optional PR label lanes, and an optional post-merge publish command. Requires ci: external. |

@@ -16,6 +16,7 @@ defmodule Aiur.GitHub.MergeTransport do
     method = %{"get" => :get, "post" => :post, "put" => :put}[method]
     url = if path == "graphql", do: Access.graphql_url(), else: "#{Access.base_url()}/#{path}"
     request = %{method: method, url: url, token: token, body: body, caller: Keyword.fetch!(opts, :caller), freshness: :decision}
+    request = if opts[:credential_pinned?], do: Map.put(request, :credential_pinned?, true), else: request
 
     response = Keyword.get(opts, :request_fun, &Access.default_request_fun/1).(request)
     decode_decision(response, request.caller)
