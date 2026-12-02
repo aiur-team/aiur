@@ -98,7 +98,8 @@ ensure_remote_command_allowed() {
 }
 
 remote_registry_path() {
-  printf '%s/.aiur/remote-instances.yaml' "${HOME:?HOME is required}"
+  # Gateway proof subprocesses can exercise selector behavior on a private registry.
+  printf '%s\n' "${AIUR_PROOF_REGISTRY_FILE:-${HOME:?HOME is required}/.aiur/remote-instances.yaml}"
 }
 
 load_remote_instance() {

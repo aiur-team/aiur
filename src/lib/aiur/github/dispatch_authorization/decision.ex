@@ -2,10 +2,12 @@ defmodule Aiur.GitHub.DispatchAuthorization.Decision do
   @moduledoc false
 
   alias Aiur.GitHub.{Config, LocalProvenance, MainFixer}
+  alias Aiur.Tracker.ConversationReceipts
 
   @spec decide(Aiur.Issue.t(), String.t(), String.t() | nil, String.t() | nil, list(), MapSet.t(), keyword()) :: {boolean(), String.t()}
   def decide(issue, actor, triaged_by, daemon_triage, label_actors, allowed_users, opts) do
     cond do
+      ConversationReceipts.held_marker?(issue) and not ConversationReceipts.check(issue, opts) -> {false, "private_conversation_not_released"}
       main_fixer_actor?(issue, actor, opts) -> {true, "main_watch_fixer"}
       daemon_queue_authorized?(actor, daemon_triage, allowed_users, opts) -> {true, "daemon_label_applier"}
       trusted_label_applier?(actor, allowed_users, opts) -> {true, "label_applier"}

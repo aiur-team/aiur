@@ -107,6 +107,10 @@ defmodule Aiur.GitHub.Tracker do
   @spec ticket_pull_request(String.t()) :: Aiur.Tracker.ticket_pull_request_result()
   def ticket_pull_request(issue_id), do: TicketPullRequest.read(issue_id)
 
+  @doc "Checks cached terminal evidence for a locally confirmed blocker without a GitHub request."
+  @spec confirmed_blocker_resolved?(String.t(), integer(), map() | nil) :: boolean()
+  defdelegate confirmed_blocker_resolved?(id, confirmed_at, progress), to: Aiur.GitHub.BlockerProgress, as: :confirmed_resolved?
+
   @impl Aiur.Tracker.IssueTracker
   @spec resolve_ticket_pull_request(String.t(), keyword()) :: Aiur.Tracker.ticket_pull_request_result()
   defdelegate resolve_ticket_pull_request(issue_id, opts), to: Aiur.GitHub.ClosedTicketPullRequest, as: :read

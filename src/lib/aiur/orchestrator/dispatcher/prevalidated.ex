@@ -8,6 +8,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Prevalidated do
   """
 
   alias Aiur.Issue
+  alias Aiur.Orchestrator.ConfirmedBlockers
   alias Aiur.Orchestrator.Dispatcher.Launch
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.State
@@ -16,12 +17,16 @@ defmodule Aiur.Orchestrator.Dispatcher.Prevalidated do
   @doc false
   @spec check(term(), keyword()) :: {:ok, term()} | {:error, :waiting_for_dependencies | {:dependency_hydration_failed, term()}}
   def check(%Issue{} = issue, opts) do
-    if Keyword.get(opts, :dependency_checked, false) do
-      {:ok, issue}
-    else
-      hydrator = Keyword.get(opts, :blocked_by_hydrator, &Tracker.hydrate_blocked_by/1)
+    cond do
+      ConfirmedBlockers.holding(issue) != [] ->
+        {:error, :waiting_for_dependencies}
 
-      issue |> hydrator.() |> gate()
+      Keyword.get(opts, :dependency_checked, false) ->
+        {:ok, issue}
+
+      true ->
+        hydrator = Keyword.get(opts, :blocked_by_hydrator, &Tracker.hydrate_blocked_by/1)
+        issue |> hydrator.() |> gate()
     end
   end
 

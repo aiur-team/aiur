@@ -40,6 +40,19 @@ defmodule AiurEngineOneshotTest do
     assert out == "unset|unset"
   end
 
+  # Launcher-contract guard (passes on main): the hosted preflight runs inside
+  # AgentControlCLI.status/0, so the engine expression must stay unchanged.
+  test "status still calls AgentControlCLI.status() over RPC" do
+    {out, 0} =
+      run_sourced_engine(
+        ~s|run_control_rpc() { printf 'RPC:%s\\n' "$1"; }; cmd_status|,
+        [{"AIUR_AGENT_WORKSPACE", nil}, {"AIUR_EXECUTOR_ID", nil}]
+      )
+
+    assert out =~ "RPC:Aiur.AgentControlCLI.status()"
+    refute out =~ "IO.puts(:stderr"
+  end
+
   # Launcher-contract guard: agent workspaces carry an explicit empty local
   # caller hint when invoking the status RPC.
   test "status carries its local caller hint over RPC" do
