@@ -40,6 +40,77 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuardTest do
     refute_received :unexpected_write
   end
 
+  # The CI lifecycle already sent this head's red checks to rework, and it
+  # handles a failure once per head; a ci-wait handoff at that head waits for
+  # nothing and no worker comes back (Open-Game-Maker #756, #762).
+  test "same-head rework hand-back to ci-wait with failed required checks is refused" do
+    issue = %Issue{id: "gid-rework-ci", identifier: "762", state: "rework"}
+    test_pid = self()
+
+    executor =
+      ToolExecutor.build(issue, nil, nil, %{},
+        rework_head_sha: "same-head",
+        coordination_runner: fn _key, operation, _opts -> operation.() end,
+        ticket_state_writer: fn _issue_id, _state ->
+          send(test_pid, :unexpected_write)
+          :ok
+        end,
+        open_pr_fetcher: fn _ -> {:ok, %{"head" => %{"sha" => "same-head"}}} end,
+        reviews_fetcher: fn _ -> {:ok, []} end,
+        pr_issue_comments_fetcher: fn _ -> {:ok, []} end,
+        required_checks_fetcher: fn _ -> {:ok, [%{name: "required", app_id: nil}]} end,
+        commit_ci_status_fetcher: fn _ ->
+          {:ok, %{check_runs: [%{"id" => 1, "name" => "required", "status" => "completed", "conclusion" => "failure"}], commit_status: %{}}}
+        end,
+        no_op_rework_alert: fn issue_arg, checks, message -> send(test_pid, {:attention, issue_arg.identifier, checks, message}) end
+      )
+
+    response = executor.("aiur_set_ticket_state", %{"state" => "ci-wait"})
+
+    assert response["success"] == false
+    message = Jason.decode!(response["output"])["error"]["message"]
+    assert message =~ "Cannot hand ticket 762 to ci-wait"
+    assert message =~ "required"
+    assert_receive {:attention, "762", ["required"], _message}, 100
+    refute_received :unexpected_write
+  end
+
+  test "same-head rework hand-back to ci-wait is allowed while a rerun of the red check is in progress" do
+    issue = %Issue{id: "gid-rework-rerun", identifier: "762", state: "rework"}
+    test_pid = self()
+
+    executor =
+      ToolExecutor.build(issue, nil, nil, %{},
+        rework_head_sha: "same-head",
+        coordination_runner: fn _key, operation, _opts -> operation.() end,
+        ticket_state_writer: fn issue_id, state ->
+          send(test_pid, {:state_write, issue_id, state})
+          :ok
+        end,
+        open_pr_fetcher: fn _ -> {:ok, %{"head" => %{"sha" => "same-head"}}} end,
+        reviews_fetcher: fn _ -> {:ok, []} end,
+        pr_issue_comments_fetcher: fn _ -> {:ok, []} end,
+        required_checks_fetcher: fn _ -> {:ok, [%{name: "required", app_id: nil}]} end,
+        commit_ci_status_fetcher: fn _ ->
+          {:ok,
+           %{
+             check_runs: [
+               %{"id" => 1, "check_suite_id" => 9, "name" => "required", "status" => "completed", "conclusion" => "failure", "started_at" => "2026-11-13T18:00:00Z"},
+               %{"id" => 2, "check_suite_id" => 9, "name" => "required", "status" => "in_progress", "conclusion" => nil, "started_at" => "2026-11-13T18:30:00Z"}
+             ],
+             commit_status: %{}
+           }}
+        end,
+        no_op_rework_alert: fn _issue, _checks, _message -> send(test_pid, :unexpected_alert) end
+      )
+
+    response = executor.("aiur_set_ticket_state", %{"state" => "ci-wait"})
+
+    assert response["success"]
+    assert_receive {:state_write, "gid-rework-rerun", "ci-wait"}, 100
+    refute_received :unexpected_alert
+  end
+
   test "same-head rework hand-back with green required checks writes human-review despite a non-blocking failure" do
     issue = %Issue{id: "gid-rework-green", identifier: "4180", state: "rework"}
     test_pid = self()
@@ -141,9 +212,9 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuardTest do
       assert error["reason"] == "stale_pr_body_evidence"
       assert error["message"] =~ "Tested head #{String.duplicate("a", 40)}"
       assert error["message"] =~ "PR head #{head}"
-      assert error["message"] =~ "Rerun the touched tests"
+      assert error["message"] =~ "rerun the touched tests"
       assert error["message"] =~ "`Tested head: #{head}`"
-      refute error["message"] =~ "aiur pre-pr"
+      assert error["message"] =~ "run `aiur pre-pr`, then hand off without pushing"
       refute_received {:state_write, _, _}
     end
 
@@ -152,6 +223,33 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuardTest do
 
     assert executor.(fresh).("aiur_set_ticket_state", %{"state" => "ci-wait"})["success"]
     assert_receive {:state_write, "gid-evidence", "ci-wait"}, 100
+  end
+
+  # #6143: guards a future regression. The guard already refuses this on main; it pins the rework path.
+  test "rework human-review handback refuses stale PR body before writing state" do
+    head = String.duplicate("b", 40)
+    tested_head = String.duplicate("a", 40)
+    body = "## Local tests\n\nPolicy: partial\nTested head: #{tested_head}\nBase: main @ #{String.duplicate("c", 40)}\nSelection: focused\n- `mix test` -> passed\n"
+    issue = %Issue{id: "gid-stale-rework", identifier: "6143", state: "rework"}
+    test_pid = self()
+
+    executor =
+      ToolExecutor.build(issue, nil, nil, %{},
+        rework_head_sha: tested_head,
+        coordination_runner: fn _key, operation, _opts -> operation.() end,
+        ticket_state_writer: fn issue_id, state -> send(test_pid, {:state_write, issue_id, state}) && :ok end,
+        open_pr_fetcher: fn _ -> {:ok, %{"number" => 6144, "body" => body, "head" => %{"sha" => head}}} end,
+        reviews_fetcher: fn _ -> {:ok, []} end,
+        pr_issue_comments_fetcher: fn _ -> {:ok, []} end
+      )
+
+    response = executor.("aiur_set_ticket_state", %{"state" => "human-review"})
+    error = Jason.decode!(response["output"])["error"]
+
+    refute response["success"]
+    assert error["reason"] == "stale_pr_body_evidence"
+    assert error["message"] =~ "Tested head #{tested_head} does not match PR head #{head}"
+    refute_received {:state_write, _, _}
   end
 
   @tag :tmp_dir
@@ -349,8 +447,8 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuardTest do
     message = Jason.decode!(stale["output"])["error"]["message"]
     assert message =~ "Tested head #{String.duplicate("a", 40)}"
     assert message =~ "PR head #{head}"
-    assert message =~ "Rerun the touched tests"
-    refute message =~ "aiur pre-pr"
+    assert message =~ "rerun the touched tests"
+    assert message =~ "run `aiur pre-pr`, then hand off without pushing"
     refute_received {:state_write, _, _}
 
     assert handoff.("#### Summary\n\n- Fix.\n\n" <> evidence.(head))["success"]

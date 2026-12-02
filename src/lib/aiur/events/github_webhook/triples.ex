@@ -11,14 +11,46 @@ defmodule Aiur.Events.GithubWebhook.Triples do
   `Aiur.Events.GithubWebhook.Normalizer` for why one shape has two producers.
   """
 
-  alias Aiur.Events.{GithubKeys, GithubReviewThreadIdentity, PostDeployChecks}
+  alias Aiur.Events.{AgentWorkpadProgress, GithubKeys, GithubReviewThreadIdentity, PostDeployChecks}
   alias Aiur.Events.GithubWebhook.Identity
-  alias Aiur.GitHub.PullRequests
-  alias Aiur.GitHub.ResourceStore
+  alias Aiur.GitHub.{Access, PullRequests}
   alias Aiur.RecentMerge
 
   @type triple :: {String.t(), map(), keyword()}
   @type result :: {:publish, [triple()]} | {:drop, term()} | {:error, term()}
+
+  @spec issue_body_edit(map(), String.t(), keyword()) :: result()
+  def issue_body_edit(%{"issue" => issue, "sender" => %{"login" => actor}, "changes" => %{"body" => %{"from" => old_body}}}, repo, opts)
+      when is_map(issue) and is_binary(actor) do
+    with ticket when is_binary(ticket) <- Identity.ticket_identifier(issue["number"]),
+         {:ok, raw_body} <- Map.fetch(issue, "body"),
+         body when is_binary(body) <- if(is_nil(raw_body), do: "", else: raw_body),
+         false <- body == (old_body || "") do
+      # Key on the edited state so retries collapse even across daemon restarts.
+      version = Base.encode16(:crypto.hash(:sha256, :erlang.term_to_binary({issue["updated_at"], old_body, body})), case: :lower)
+      edit_id = "#{ticket}:#{version}"
+      resource = Access.key_for_repo(:issue_body_edit, repo, edit_id)
+      receipt? = Access.issue_edit_authored?(repo, ticket, body, issue["updated_at"], opts)
+
+      {:publish,
+       [
+         {"ticket.#{ticket}.issue.body_edited", %{ticket_input: :description, issue_body: body, author: actor, description_edit_receipt?: receipt?},
+          [
+            issue_number: ticket,
+            dedup_key: {repo, "issue_body_edit", edit_id},
+            resource: resource,
+            resource_version: version,
+            resource_source: :webhook,
+            actor: actor,
+            bypass_contamination: true
+          ]}
+       ]}
+    else
+      _ -> {:drop, :unchanged_or_unreadable_issue_body}
+    end
+  end
+
+  def issue_body_edit(_payload, _repo, _opts), do: {:error, {:malformed_payload, "issues.edited"}}
 
   @spec issue_comment_triple(map(), map(), String.t()) :: result()
   def issue_comment_triple(issue, comment, repo) do
@@ -46,9 +78,43 @@ defmodule Aiur.Events.GithubWebhook.Triples do
              poller_comment_shape(comment),
              GithubKeys.comment_dedup_key(repo, "issue_comment", String.to_integer(number), Map.get(comment, "id")),
              if(pull_request?, do: review_context(Map.get(issue, "pull_request"))),
-             ResourceStore.key_for_repo(:issue_comment, repo, Map.get(comment, "id"))
+             Access.key_for_repo(:issue_comment, repo, Map.get(comment, "id"))
            )
          ]}
+    end
+  end
+
+  @doc false
+  @spec workpad_progress_triple(map(), map(), String.t()) :: result()
+  def workpad_progress_triple(issue, comment, repo) do
+    pull_request? = is_map(Map.get(issue, "pull_request"))
+    number = Identity.ticket_identifier(Map.get(issue, "number"))
+    target = if pull_request?, do: Identity.ticket_from_pr_body(Map.get(issue, "body")), else: number
+
+    case {target, AgentWorkpadProgress.parse(Map.get(comment, "body"))} do
+      {target, progress} when is_binary(target) and is_map(progress) ->
+        payload = Map.merge(progress, %{message: progress.step, label: progress.step})
+        id = GithubKeys.comment_dedup_key(repo, "issue_comment", String.to_integer(number), Map.get(comment, "id"))
+        resource = Access.key_for_repo(:issue_comment, repo, Map.get(comment, "id"))
+        actor = get_in(comment, ["user", "login"])
+
+        {:publish,
+         [
+           {"ticket.#{target}.agent.progress", payload,
+            [
+              issue_number: target,
+              identity: trusted_identity(target),
+              dedup_key: id,
+              resource: resource,
+              resource_version: Map.get(comment, "updated_at"),
+              resource_source: :webhook,
+              actor: actor,
+              bypass_contamination: true
+            ]}
+         ]}
+
+      _ ->
+        {:drop, :not_a_ticket_workpad}
     end
   end
 
@@ -69,7 +135,7 @@ defmodule Aiur.Events.GithubWebhook.Triples do
            upcase_review_state(review),
            GithubKeys.pr_review_dedup_key(repo, pr_number, Map.get(review, "id")),
            review_context(Map.get(payload, "pull_request")),
-           ResourceStore.key_for_repo(:pr_review, repo, Map.get(review, "id"))
+           Access.key_for_repo(:pr_review, repo, Map.get(review, "id"))
          )
        ]}
     end
@@ -112,7 +178,7 @@ defmodule Aiur.Events.GithubWebhook.Triples do
 
   defp review_comment_keys(repo, pr_number, %{"review_thread_id" => thread_id})
        when is_binary(thread_id) and thread_id != "" do
-    resource = ResourceStore.key_for_repo(:pr_review_thread, repo, thread_id)
+    resource = Access.key_for_repo(:pr_review_thread, repo, thread_id)
     generation = GithubReviewThreadIdentity.unresolved_generation(resource)
 
     {
@@ -125,7 +191,7 @@ defmodule Aiur.Events.GithubWebhook.Triples do
   defp review_comment_keys(repo, pr_number, comment) when is_map(comment) do
     {
       GithubKeys.comment_dedup_key(repo, "pr_review_comment", pr_number, Map.get(comment, "id")),
-      ResourceStore.key_for_repo(:pr_review_comment, repo, Map.get(comment, "id")),
+      Access.key_for_repo(:pr_review_comment, repo, Map.get(comment, "id")),
       nil
     }
   end
@@ -142,6 +208,11 @@ defmodule Aiur.Events.GithubWebhook.Triples do
         nil -> %{issue_number: target, comment: comment}
       end
 
+    payload =
+      if String.ends_with?(topic, ".issue.commented") and is_nil(review_context),
+        do: Map.merge(payload, %{ticket_input: :comment, author: actor}),
+        else: payload
+
     # `:resource` names the GitHub object this delivery *is*, so the poll sweep
     # that later re-reads the same object recognises it as already handled. It
     # is the free pipe's contribution to the expensive one: a delivery costs
@@ -154,6 +225,7 @@ defmodule Aiur.Events.GithubWebhook.Triples do
     {topic, payload,
      [
        issue_number: target,
+       identity: trusted_identity(target),
        dedup_key: dedup_key,
        resource: resource,
        resource_version: GithubReviewThreadIdentity.resource_version(resource_version(comment), generation),
@@ -330,7 +402,11 @@ defmodule Aiur.Events.GithubWebhook.Triples do
           target_opts =
             publish_opts
             |> Keyword.put(:issue_number, ticket)
-            |> Keyword.put(:dedup_key, pr_dedup_key(repo, pr_number, action, head_sha, ticket, merged?))
+            |> Keyword.put(:identity, trusted_identity(ticket))
+            |> Keyword.put(
+              :dedup_key,
+              pr_dedup_key(repo, pr_number, action, head_sha, ticket, merged?)
+            )
 
           {target_topic, event, target_opts}
         end)
@@ -348,11 +424,17 @@ defmodule Aiur.Events.GithubWebhook.Triples do
   defp pr_topic(target, _action, true), do: "ticket.#{target}.pr.merged"
   defp pr_topic(_target, _action, _merged), do: nil
 
+  defp trusted_identity(ticket) do
+    Aiur.Orchestrator.tracker_identity(ticket)
+  catch
+    :exit, _ -> nil
+  end
+
   defp pr_dedup_key(repo, pr_number, action, head_sha, _ticket, false),
     do: GithubKeys.pr_dedup_key(repo, pr_number, action, head_sha)
 
-  defp pr_dedup_key(repo, pr_number, action, head_sha, ticket, true),
-    do: GithubKeys.pr_dedup_key(repo, pr_number, action, head_sha, ticket)
+  defp pr_dedup_key(repo, pr_number, _action, _head_sha, ticket, true),
+    do: GithubKeys.merged_pr_dedup_key(repo, pr_number, ticket)
 
   defp maybe_enrich_commit_messages(pr, number, true, opts) do
     if Map.has_key?(pr, "commit_messages") do

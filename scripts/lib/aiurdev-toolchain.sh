@@ -36,7 +36,7 @@ requires_pinned_opencode() {
   # an Aiur session need OpenCode. Control and utility commands must remain
   # usable against an existing daemon when the local tool install is missing.
   case "$cmd" in
-    "" | run | restart | --bg) return 0 ;;
+    "" | run | restart | release-keeper | --bg) return 0 ;;
     help | -h | -help | --h | --help | --version | --todo | --only | init | findings) return 1 ;;
     doctor | agents | alerts | status | set | pause | resume | stop | message | cleanup-stale | watch | reset-budget | epic | pre-pr) return 1 ;;
     -*) return 0 ;;

@@ -2,11 +2,10 @@ defmodule Aiur.Orchestrator.StatusReadModelTest do
   use Aiur.TestSupport
 
   import ExUnit.CaptureIO
-  import Phoenix.LiveViewTest, only: [render_component: 2]
 
   alias Aiur.{AgentControlCLI, Boot, Issue}
+  alias Aiur.BuildQueue.Hints
   alias Aiur.Orchestrator.{Dispatcher, IssueSync, SnapshotStore, State, StatusObservation, StatusReport}
-  alias AiurWeb.OperatorControlCenter.{CapacityControl, CapacityPresenter}
   alias AiurWeb.Presenter
 
   test "snapshot projection preserves all six renderer inputs and their behavior" do
@@ -32,6 +31,55 @@ defmodule Aiur.Orchestrator.StatusReadModelTest do
 
     assert StatusReport.snapshot_payload(input).orphaned_agent_reap_count == 17
     assert StatusReport.snapshot_payload(input).capacity.load == 7.0
+  end
+
+  test "status snapshot flags an hour-old list while a slot is free" do
+    created_at_ms = System.system_time(:millisecond) - 3_600_001
+
+    Hints.publish_sets(%{
+      sets: [
+        %{
+          id: "launch-list",
+          name: "Monday launch list",
+          kind: :list,
+          created_at_ms: created_at_ms,
+          unfinished: true,
+          started: false,
+          active: false
+        }
+      ]
+    })
+
+    snapshot = StatusReport.snapshot_payload(%State{effective_concurrent_agents: 1})
+
+    assert [%{id: "launch-list", name: "Monday launch list"}] = snapshot.stalled_lists
+  end
+
+  test "status snapshot counts only paused entries that still reserve capacity" do
+    now = DateTime.utc_now()
+    old = DateTime.add(now, -3_601, :second)
+
+    state = %State{
+      running: %{
+        "decision" => %{
+          identifier: "decision",
+          issue: %Issue{id: "decision", identifier: "decision", state: "in-progress"},
+          paused_at: now,
+          paused_reason: :input_required,
+          control: %{status: :paused}
+        },
+        "operator" => %{
+          identifier: "operator",
+          issue: %Issue{id: "operator", identifier: "operator", state: "in-progress"},
+          paused_at: old,
+          paused_reason: :operator_pause,
+          control: %{status: :paused}
+        }
+      }
+    }
+
+    assert %{count: 1, oldest_age_seconds: age} = StatusReport.snapshot_payload(state).paused_reservations
+    assert age >= 3_600
   end
 
   test "snapshot retains same-head rework attempt counts for the Executor sweep" do
@@ -182,9 +230,6 @@ defmodule Aiur.Orchestrator.StatusReadModelTest do
     agents = capture_io(fn -> AgentControlCLI.agents(fleet_view: {:ok, cli, freshness}) end)
     assert agents =~ "FLEET SNAPSHOT 0s old"
     assert agents =~ "80s old; since daemon start"
-    capacity_html = render_component(&CapacityControl.capacity_control/1, capacity: CapacityPresenter.present(payload.capacity), writable: false, input: "", feedback: nil)
-    assert capacity_html =~ "maximum 6"
-    assert capacity_html =~ "0s old"
   end
 
   test "missing observations and unavailable snapshots cannot masquerade as zero age or capacity" do

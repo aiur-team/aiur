@@ -32,7 +32,7 @@ defmodule Aiur.GitHub.IssueDependencies do
 
   require Logger
 
-  alias Aiur.GitHub.{Client, Transport}
+  alias Aiur.GitHub.{Access, Client}
 
   @max_depth 100
   @graph_frontier_size 100
@@ -143,7 +143,6 @@ defmodule Aiur.GitHub.IssueDependencies do
     cond do
       github_rate_limited?(reason) -> {:error, :rate_limited}
       github_http_status?(reason, 403) -> {:error, :permission_denied}
-      github_http_status?(reason, 422) -> {:error, :cycle_detected}
       true -> {:error, reason}
     end
   end
@@ -160,9 +159,8 @@ defmodule Aiur.GitHub.IssueDependencies do
   # The post-write check must not be answered from the store: the edge just
   # went away, and a held list that still names it is exactly the stale state a
   # served answer would report as `:dependency_still_present`. The confirming
-  # read therefore revalidates — sending the held ETag, so an actually-removed
-  # edge costs a changed `200` and an edge that is still really there costs a
-  # free `304` — instead of being served the pre-mutation list. This is what
+  # read therefore revalidates without the held ETag, which can remain valid
+  # after the edge changes. This is what
   # makes a `404` from the DELETE ("the edge was already gone") land on
   # `{:ok, :not_present}` rather than on a false `:dependency_still_present`
   # (review #2332).
@@ -275,14 +273,14 @@ defmodule Aiur.GitHub.IssueDependencies do
   defp fetch_blocking_graph_pages([], _cursors, edges, _opts), do: {:ok, edges}
 
   defp fetch_blocking_graph_pages(nodes, cursors, edges, opts) do
-    with {:ok, {owner, repo}} <- Transport.parse_repo(),
-         {:ok, token} <- Transport.require_token(opts) do
-      request_fun = Keyword.get(opts, :graph_request_fun, Keyword.get(opts, :request_fun, &Transport.default_request_fun/1))
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token(opts) do
+      request_fun = Keyword.get(opts, :graph_request_fun, Keyword.get(opts, :request_fun, &Access.default_request_fun/1))
       cursor_variables = Map.new(cursors, fn {node, cursor} -> {"after_#{node}", cursor} end)
       variables = Map.merge(%{"owner" => owner, "repo" => repo}, cursor_variables)
 
       request_fun
-      |> Transport.github_graphql(token, blocking_query(nodes), variables, caller: :issue_dependencies)
+      |> Access.github_graphql(token, blocking_query(nodes), variables, caller: :issue_dependencies)
       |> continue_blocking_graph_pages(nodes, edges, opts)
     end
   end

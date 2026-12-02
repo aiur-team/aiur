@@ -17,7 +17,9 @@ defmodule Aiur.Tracker do
     if Code.ensure_loaded?(tracker) and function_exported?(tracker, :format_preflight_error, 1), do: tracker.format_preflight_error(reason), else: inspect(reason)
   end
 
-  @type open_issue_label_map :: %{String.t() => %{labels: [String.t()], updated_at: DateTime.t() | nil}}
+  @type open_issue_label_map :: %{
+          String.t() => %{optional(:labels) => [String.t()], optional(:updated_at) => DateTime.t() | nil, optional(:label_descriptions) => %{optional(String.t()) => String.t()}}
+        }
   @type open_issue_labels_result :: {:ok, open_issue_label_map(), integer()} | :none | {:error, :unsupported}
   @type ticket_pull_request_result ::
           {:ok,
@@ -29,6 +31,7 @@ defmodule Aiur.Tracker do
                optional(:version) => String.t() | nil,
                optional(:head_ref) => String.t() | nil,
                optional(:head_sha) => String.t() | nil,
+               optional(:head_updated_at) => String.t() | nil,
                optional(:base_ref) => String.t() | nil,
                optional(:merge_commit_sha) => String.t() | nil
              }}
@@ -61,6 +64,16 @@ defmodule Aiur.Tracker do
     if Code.ensure_loaded?(tracker) and function_exported?(tracker, :issue_closure, 2), do: tracker.issue_closure(issue_id, max_age_ms), else: {:error, :unsupported}
   end
 
+  @doc "Like `issue_closure/2`, attributing the read to `caller` where the tracker meters reads."
+  @spec issue_closure(String.t(), pos_integer(), String.t()) :: issue_closure_result()
+  def issue_closure(issue_id, max_age_ms, caller) do
+    tracker = adapter()
+
+    if Code.ensure_loaded?(tracker) and function_exported?(tracker, :issue_closure, 3),
+      do: tracker.issue_closure(issue_id, max_age_ms, caller),
+      else: issue_closure(issue_id, max_age_ms)
+  end
+
   @doc "Reads open-issue labels already observed by the tracker, without a remote request."
   @spec open_issue_labels(pos_integer()) :: open_issue_labels_result()
   def open_issue_labels(max_age_ms) do
@@ -71,6 +84,15 @@ defmodule Aiur.Tracker do
     else
       {:error, :unsupported}
     end
+  end
+
+  @type unlabelled_open_issues_result :: {:ok, [String.t()]} | :none
+
+  @doc "Reads unlabelled ticket numbers from the latest completed supply projection."
+  @spec unlabelled_open_issues(pos_integer()) :: unlabelled_open_issues_result()
+  def unlabelled_open_issues(max_age_ms) do
+    tracker = adapter()
+    if Code.ensure_loaded?(tracker) and function_exported?(tracker, :unlabelled_open_issues, 1), do: tracker.unlabelled_open_issues(max_age_ms), else: :none
   end
 
   @doc "Lists open issues remotely to renew `open_issue_labels/1`; it selects no dispatch candidates."
@@ -85,6 +107,13 @@ defmodule Aiur.Tracker do
   def ticket_pull_request(issue_id) do
     tracker = adapter()
     if Code.ensure_loaded?(tracker) and function_exported?(tracker, :ticket_pull_request, 1), do: tracker.ticket_pull_request(issue_id), else: {:ok, nil}
+  end
+
+  @doc "Resolves a closed ticket's merged PR remotely; callers must keep this off dispatch paths."
+  @spec resolve_ticket_pull_request(String.t(), keyword()) :: ticket_pull_request_result()
+  def resolve_ticket_pull_request(issue_id, opts \\ []) do
+    tracker = adapter()
+    if Code.ensure_loaded?(tracker) and function_exported?(tracker, :resolve_ticket_pull_request, 2), do: tracker.resolve_ticket_pull_request(issue_id, opts), else: {:error, :unsupported}
   end
 
   @spec fetch_candidate_issues() :: {:ok, [term()]} | {:error, term()}

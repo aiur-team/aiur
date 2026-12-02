@@ -4,15 +4,17 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
   require Logger
 
   alias Aiur.Alerts
+  alias Aiur.Commands
   alias Aiur.CurrentRunMembership
-  alias Aiur.GitHub.Config
+  alias Aiur.GitHub.{Access, Config}
   alias Aiur.GitHub.Issues, as: GitHubIssues
-  alias Aiur.GitHub.LocalHold
   alias Aiur.Issue
   alias Aiur.Orchestrator.CommentWake.MergeAudit
+  alias Aiur.Orchestrator.CommentWake.ReferenceMergeBookkeeping
   alias Aiur.Orchestrator.Dispatcher
   alias Aiur.Orchestrator.MembershipLifecycle
   alias Aiur.Orchestrator.MergeAttribution
+  alias Aiur.Orchestrator.MergeClosingEvidence
   alias Aiur.Orchestrator.MergedTicketReconciler
   alias Aiur.Orchestrator.MergeStateWriter
   alias Aiur.Orchestrator.MergeTransition
@@ -23,7 +25,8 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
   alias Aiur.Orchestrator.TrackerTasks
   alias Aiur.Orchestrator.WorkspaceCleanup
   alias Aiur.RecentMerge
-  alias Aiur.RecentMergeStore
+  alias Aiur.Signal
+  alias Aiur.TicketBranch
 
   @non_closing_merge_state "needs-triage"
   @max_closing_refreshes 10
@@ -35,7 +38,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
   end
 
   defp mark_done(state, identifier, opts) do
-    if merged_pr_closes_ticket?(identifier, opts), do: OptimisticLedger.close(to_string(identifier), :merged, System.system_time(:millisecond))
+    Commands.notify_override_merge(identifier)
 
     update_issue_state_fun = Keyword.get(opts, :update_issue_state_fun, &MergeStateWriter.write_if_current(&1, &2, Keyword.take(opts, [:tracker, :fetch_issue_states_fun])))
 
@@ -147,14 +150,14 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
 
   # Reuse the reconciler's target when available; the webhook computes one only
   # after checking the closing keyword and remaining open PRs.
-  @spec merged_issue_target_state(String.t() | integer(), keyword()) :: String.t() | {:error, term()}
+  @spec merged_issue_target_state(String.t() | integer(), keyword()) :: String.t() | :unchanged | {:error, term()}
   def merged_issue_target_state(identifier, opts) do
     case Keyword.get(opts, :target_state) do
-      target when target in ["done", "rework", "ci-wait", "human-review"] ->
+      target when target in ["done", "rework", "ci-wait", "human-review", :unchanged] ->
         target
 
       _other ->
-        computed_merged_issue_target_state(identifier, opts)
+        computed_merged_issue_target_state(identifier, resolve_closing_evidence(identifier, opts))
     end
   end
 
@@ -165,37 +168,55 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
         {:error, _reason} = error -> error
       end
     else
-      if identifier in merge_linked_identifiers(opts), do: @non_closing_merge_state, else: "human-review"
+      cond do
+        to_string(identifier) in merge_linked_identifiers(opts) -> @non_closing_merge_state
+        own_ticket_branch?(identifier, opts) -> :unchanged
+        true -> "human-review"
+      end
     end
   end
 
-  # The live merged route resolves its ticket from the `aiur/<id>-<slug>` head
-  # branch, which says only that the PR belongs to the ticket — not that it
-  # completes it. A PR body deliberately written `Refs #176 (merge does not
-  # close the ticket)` is GitHub's documented way to say "related, not
-  # resolving", and closing the ticket anyway retires an operator's still-open
-  # acceptance checklist out from under them (#2609). So the branch identifies
-  # the ticket and the body decides the outcome, exactly as
-  # `MergedTicketReconciler` — the poll-cycle backstop — has always done.
-  #
-  # Absent evidence is not closing evidence: an empty body, a body the delivery
-  # dropped, or a repository lookup that failed all leave the ticket open. That
-  # direction is self-correcting — the reconciler reads the merge record's own
-  # body on the next poll and closes a genuinely-closing ticket then — while
-  # the opposite direction is the unrecoverable close this guard exists to
-  # prevent.
+  @doc false
+  @spec resolve_closing_evidence(String.t() | integer(), keyword()) :: keyword()
+  def resolve_closing_evidence(identifier, opts) do
+    with true <- own_ticket_branch?(identifier, opts) and is_integer(opts[:pr_number]) and not Keyword.has_key?(opts, :closing_issue_ids),
+         repository <- merge_repository(opts),
+         true <- MergeClosingEvidence.lookup_needed?(to_string(identifier), opts[:pr_body], repository) do
+      case MergeClosingEvidence.fetch(repository, opts[:pr_number], opts) do
+        {:ok, body, ids} -> Keyword.merge(opts, pr_body: body, closing_issue_ids: ids)
+        {:error, _reason} -> Keyword.put(opts, :closing_issue_ids, [])
+      end
+    else
+      false -> opts
+    end
+  end
+
+  defp own_ticket_branch?(identifier, opts) do
+    identifier = to_string(identifier)
+
+    case Keyword.get(opts, :head_ref) do
+      ref when is_binary(ref) ->
+        TicketBranch.ticket_id(ref) == identifier
+
+      _ ->
+        case Keyword.get(opts, :ticket_id) do
+          ticket_id when is_binary(ticket_id) or is_integer(ticket_id) -> to_string(ticket_id) == identifier
+          _ -> false
+        end
+    end
+  end
+
+  # The branch identifies the ticket. Only a closing keyword in the PR body
+  # or a GitHub closing issue reference completes an own-branch merge.
+  # Absent evidence leaves the ticket open for the reconciler to retry.
   defp merged_pr_closes_ticket?(identifier, opts) do
     identifier = to_string(identifier)
-    closes? = identifier in merge_closing_identifiers(opts)
 
-    unless closes? do
-      Logger.info(
-        "PR merge carries no closing keyword for its ticket; leaving it open: " <>
-          "issue_identifier=#{identifier} target=#{@non_closing_merge_state}"
-      )
+    cond do
+      identifier in Keyword.get(opts, :closing_issue_ids, []) -> true
+      own_ticket_branch?(identifier, opts) -> identifier in body_closing_identifiers(opts)
+      true -> identifier in merge_closing_identifiers(opts)
     end
-
-    closes?
   end
 
   defp merge_linked_identifiers(opts) do
@@ -209,15 +230,17 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
   end
 
   defp merge_closing_identifiers(opts) do
-    body_ids = RecentMerge.closing_issue_identifiers_in_body(Keyword.get(opts, :pr_body), merge_repository(opts))
+    body_ids = body_closing_identifiers(opts)
     commit_ids = Enum.flat_map(Keyword.get(opts, :commit_messages, []), &RecentMerge.closing_issue_identifiers_in_body(&1, merge_repository(opts)))
     Enum.uniq(body_ids ++ commit_ids)
   end
 
+  defp body_closing_identifiers(opts), do: RecentMerge.closing_issue_identifiers_in_body(opts[:pr_body], merge_repository(opts))
+
   defp merge_repository(opts) do
     repo_fun = Keyword.get(opts, :repo_fun, &Config.repo/0)
 
-    repo_fun.()
+    opts[:repository] || repo_fun.()
   rescue
     error ->
       # A repository lookup is not worth failing a merge route over: without it
@@ -230,15 +253,16 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
 
   defp emit_merge_alert(name, opts) do
     {message, alert_opts} = Keyword.pop!(opts, :message)
-    Alerts.emit_custom(name, message, Keyword.put(alert_opts, :event_source, :system))
+    Signal.agent_alert(name, message, Keyword.put(alert_opts, :event_source, :system))
   end
 
-  defp emit_merge_terminal_write_failed_alert(identifier, reason) do
+  defp emit_merge_terminal_write_failed_alert(identifier, target, reason) do
+    target = if is_binary(target), do: target, else: "unavailable"
     reason = MergeTransition.reason_name(reason)
 
-    Alerts.emit_custom(
+    Signal.agent_alert(
       "ticket.#{identifier}.agent.attention.merge_terminal_write_failed",
-      "Merged PR could not transition ticket #{identifier} to done (#{reason}).",
+      "Merged PR could not transition ticket #{identifier} to #{target} (#{reason}).",
       issue: identifier,
       reason: "The merge transition failed (#{reason}); check the ticket's current state and labels.",
       needs_attention: true,
@@ -370,28 +394,50 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
   end
 
   defp write_merged_issue_target({emit_alert_fun, identifier, merged_by_login, merger_allowed_fun, opts, update_issue_state_fun}) do
+    opts = resolve_closing_evidence(identifier, opts)
+
+    if merged_pr_closes_ticket?(identifier, opts),
+      do: OptimisticLedger.close(to_string(identifier), :merged, System.system_time(:millisecond))
+
     target =
-      LocalHold.run(
+      Access.with_transient_retry(
         fn -> merged_issue_target_state(identifier, opts) end,
-        LocalHold.caller_opts(opts)
+        Access.transient_retry_opts(opts)
       )
 
     {target, result} =
-      if target == @non_closing_merge_state do
-        comment = "PR #{Keyword.get(opts, :pr_number, "?")} referencing this ticket merged (#{Keyword.get(opts, :pr_url, "unknown PR")})."
+      case target do
+        {:error, _reason} = error ->
+          {fallback_merge_target(identifier, opts), error}
 
-        write_comment =
-          Keyword.get(opts, :create_comment_fun, fn id, body ->
-            TicketTransition.write_comment(id, body, writer: :merged_ticket_reconciler, tracker: Keyword.get(opts, :tracker, Aiur.Tracker))
-          end)
+        :unchanged ->
+          # The merge event is deduplicated across webhook and firehose delivery.
+          emit_alert_fun.("ticket.#{identifier}.agent.attention.merge_closing_evidence_missing",
+            message: "PR ##{opts[:pr_number] || "?"} merged without confirmed closing evidence for ticket ##{identifier}.",
+            issue: to_string(identifier),
+            reason: "Check the merged PR and decide whether this ticket is complete.",
+            needs_attention: true,
+            central: true
+          )
 
-        result = write_comment.(identifier, comment)
-        result = if result == :ok, do: mark_reference_merge_seen(identifier, opts), else: result
-        {target, result}
-      else
-        target
-        |> then(&MergeTransition.write_terminal_target(&1, identifier, update_issue_state_fun, opts))
-        |> then(&MergeTransition.normalize({target, &1}))
+          {:unchanged, :ok}
+
+        @non_closing_merge_state ->
+          comment = "PR #{Keyword.get(opts, :pr_number, "?")} referencing this ticket merged (#{Keyword.get(opts, :pr_url, "unknown PR")})."
+
+          write_comment =
+            Keyword.get(opts, :create_comment_fun, fn id, body ->
+              TicketTransition.write_comment(id, body, writer: :merged_ticket_reconciler, tracker: Keyword.get(opts, :tracker, Aiur.Tracker))
+            end)
+
+          result = write_comment.(identifier, comment)
+          if result == :ok, do: ReferenceMergeBookkeeping.write(identifier, opts, emit_alert_fun)
+          {target, result}
+
+        target ->
+          target
+          |> then(&MergeTransition.write_terminal_target(&1, identifier, update_issue_state_fun, opts))
+          |> then(&MergeTransition.normalize({target, &1}))
       end
 
     result = if target == "done", do: Alerts.StaleNotClosed.resolve_on_ok(result, identifier), else: result
@@ -401,16 +447,8 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
     {target, result}
   end
 
-  defp mark_reference_merge_seen(identifier, opts) do
-    with number when is_integer(number) <- opts[:pr_number],
-         repo when is_binary(repo) <- merge_repository(opts),
-         :ok <- RecentMergeStore.mark_ticket_reconciled("#{repo}##{number}", to_string(identifier)) do
-      :ok
-    else
-      {:error, :merge_not_found} -> :ok
-      {:error, _reason} = error -> error
-      _other -> :ok
-    end
+  defp fallback_merge_target(identifier, opts) do
+    if merged_pr_closes_ticket?(identifier, opts), do: "done", else: "unavailable"
   end
 
   defp apply_merged_issue_target(
@@ -438,20 +476,24 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
           current
         end
 
-      {target, :ok} when target in ["rework", "ci-wait", "human-review", "needs-triage"] ->
+      {target, :ok} when target in [:unchanged, "rework", "ci-wait", "human-review", "needs-triage"] ->
         current
 
       {"done", :skipped} ->
         current
 
-      {_, {:error, reason}} ->
+      {@non_closing_merge_state, {:error, reason}} ->
+        Logger.warning("PR reference merge write deferred: issue_identifier=#{identifier} reason=#{MergeTransition.reason_name(reason)}")
+        current
+
+      {target, {:error, reason}} ->
         Logger.warning("PR merge transition deferred: issue_identifier=#{identifier} reason=#{MergeTransition.reason_name(reason)}")
 
-        emit_merge_terminal_write_failed_alert(identifier, reason)
+        emit_merge_terminal_write_failed_alert(identifier, target, reason)
         current
 
       {:error, reason} ->
-        emit_merge_terminal_write_failed_alert(identifier, reason)
+        emit_merge_terminal_write_failed_alert(identifier, "unavailable", reason)
         current
     end
   end

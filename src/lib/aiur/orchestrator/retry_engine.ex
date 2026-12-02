@@ -82,6 +82,9 @@ defmodule Aiur.Orchestrator.RetryEngine do
   @spec handle_agent_down(State.t(), reference(), term()) :: {:noreply, State.t()}
   defdelegate handle_agent_down(state, ref, reason), to: AgentDown
 
+  @spec handle_agent_down(State.t(), reference(), term(), keyword()) :: {:noreply, State.t()}
+  defdelegate handle_agent_down(state, ref, reason, opts), to: AgentDown
+
   @spec prior_work_for_retry?(map(), boolean()) :: boolean()
   defdelegate prior_work_for_retry?(running_entry, continuation_enabled? \\ Config.agent_prior_work_continuation?()), to: AgentDown
 
@@ -106,6 +109,10 @@ defmodule Aiur.Orchestrator.RetryEngine do
   @spec pop_retry_attempt_state(State.t(), String.t(), reference()) ::
           {:ok, integer(), map(), State.t()} | :missing
   defdelegate pop_retry_attempt_state(state, issue_id, retry_token), to: Scheduling
+
+  @doc false
+  @spec local_budget_hold_reason(term()) :: map() | nil
+  defdelegate local_budget_hold_reason(reason), to: Aiur.LocalBudgetHold, as: :reason
 
   @spec retry_delay(integer(), map()) :: non_neg_integer()
   defdelegate retry_delay(attempt, metadata), to: Scheduling

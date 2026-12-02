@@ -1,5 +1,11 @@
 # Fragment of the assembled `gh` guard (Aiur.AgentGitHubGuard.Script); not a standalone script.
 budget_command() {
+  if [ -n "${AIUR_GITHUB_BUDGET_SOCKET:-}" ] && [ -x "$(dirname "$budget_broker")/aiur-github-budget-socket" ]; then
+    python3 -I "$(dirname "$budget_broker")/aiur-github-budget-socket" "$AIUR_GITHUB_BUDGET_SOCKET" "$@" --db "$budget_db" --token-key "$budget_key" --identity-key "$budget_identity_key"
+    budget_socket_status=$?
+    if [ "$budget_socket_status" -ne 75 ]; then return "$budget_socket_status"; fi
+    printf '%s\n' 'aiur: daemon GitHub budget socket unavailable; falling back to per-host ledger' >&2
+  fi
   if [ -n "$budget_identity_key" ]; then
     python3 -I "$budget_broker" "$@" --db "$budget_db" --token-key "$budget_key" --identity-key "$budget_identity_key"
   else
@@ -169,6 +175,11 @@ budget_acquire() {
       unset budget_failure
       return 75
     fi
+    case "$budget_result" in
+      *"daemon GitHub budget socket unavailable; falling back to per-host ledger"*)
+        printf '%s\n' 'aiur: daemon GitHub budget socket unavailable; falling back to per-host ledger' >&2
+        ;;
+    esac
     unset budget_ignore_flag budget_cache_flags
 
     # The broker's response is the last non-empty line of its output. Stderr is
@@ -465,13 +476,18 @@ budget_start_renewal() {
   budget_renew_interval=$((budget_lease_ttl_ms / 3 / 1000))
   [ "$budget_renew_interval" -gt 0 ] || budget_renew_interval=1
 
+  # The renewer stops with the call that owns the lease. A call killed before its
+  # release (a deadline, a killed agent) left this loop renewing forever, and two
+  # such leases filled the token's `pulls` slots for every daemon and agent.
+  # `$$` in the subshell is the owning shell's pid.
+  budget_renewal_owner=$$
   (
-    while sleep "$budget_renew_interval"; do
+    while sleep "$budget_renew_interval" && kill -0 "$budget_renewal_owner" 2>/dev/null; do
       budget_command renew --lease-id "$budget_lease" --lease-ttl-ms "$budget_lease_ttl_ms" >/dev/null 2>&1 || exit 0
     done
   ) >/dev/null 2>&1 &
   budget_renewal_pid=$!
-  unset budget_renew_interval
+  unset budget_renew_interval budget_renewal_owner
 }
 
 budget_hold() {

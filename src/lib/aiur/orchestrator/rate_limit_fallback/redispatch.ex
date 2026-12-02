@@ -35,7 +35,7 @@ defmodule Aiur.Orchestrator.RateLimitFallback.Redispatch do
   end
 
   defp emit_account_handoff(issue, source, destination, session_id) do
-    Aiur.Alerts.emit_system("ticket.#{issue.identifier}.agent.account_handoff",
+    Aiur.Signal.alert("ticket.#{issue.identifier}.agent.account_handoff",
       issue: issue,
       reason: "Claude session #{session_id} moved from account #{source} to #{destination} and resumed.",
       needs_attention: false,
@@ -83,6 +83,7 @@ defmodule Aiur.Orchestrator.RateLimitFallback.Redispatch do
       completion_totals_recorded: false,
       pid: nil,
       ref: nil,
+      staged_at: DateTime.utc_now(),
       control: %{status: :completed},
       rate_limit_fallback_replacement: true,
       redispatch_safety: safety

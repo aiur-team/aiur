@@ -19,6 +19,10 @@ defmodule Aiur.Orchestrator.CiLifecycle.ReviewHandoff do
 
   def ready_unreviewed_head?(_result), do: false
 
+  # A draft never proves CI, so no pending verdict (even unreadable required checks) moves it out of review.
+  @spec draft_pending?(map()) :: boolean()
+  def draft_pending?(result), do: result[:pending_reason] == :draft_pull_request or result[:draft?] == true
+
   @spec transition(State.t(), struct(), map()) :: State.t()
   def transition(state, issue, result) do
     if LifecycleFence.handoff_blocked?(state, issue) do
@@ -43,7 +47,29 @@ defmodule Aiur.Orchestrator.CiLifecycle.ReviewHandoff do
     end
   end
 
-  defp apply_transition(current, :ok, {issue, result}) do
+  @doc false
+  @spec transition_stalled(State.t(), struct(), map(), (-> term())) :: State.t()
+  def transition_stalled(state, issue, result, write_state) do
+    case write_state.() do
+      :ok ->
+        apply_transition_success(state, issue, result)
+
+      {:error, reason} ->
+        Logger.warning("Stalled worker CI review handoff skipped: #{State.issue_context(issue)} reason=#{inspect(reason)}")
+        state
+    end
+  end
+
+  @doc false
+  @spec apply_transition(State.t(), term(), {struct(), map()}) :: State.t()
+  def apply_transition(current, :ok, {issue, result}), do: apply_transition_success(current, issue, result)
+
+  def apply_transition(current, {:error, reason}, {issue, _result}) do
+    Logger.warning("CI review handoff skipped: #{State.issue_context(issue)} reason=#{inspect(reason)}")
+    current
+  end
+
+  defp apply_transition_success(current, issue, result) do
     review_issue = %{issue | state: @human_review_state}
 
     current
@@ -51,10 +77,5 @@ defmodule Aiur.Orchestrator.CiLifecycle.ReviewHandoff do
     |> Reconciler.refresh_running_issue_state(review_issue)
     |> TerminalEvent.ensure_ci_terminal_subscription(issue)
     |> TerminalEvent.publish_ci_terminal_event(issue, result, :passed)
-  end
-
-  defp apply_transition(current, {:error, reason}, {issue, _result}) do
-    Logger.warning("CI review handoff skipped: #{State.issue_context(issue)} reason=#{inspect(reason)}")
-    current
   end
 end

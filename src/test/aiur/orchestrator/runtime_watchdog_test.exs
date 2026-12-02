@@ -1,8 +1,23 @@
 defmodule Aiur.Orchestrator.RuntimeWatchdogTest do
+  # Cohesion: startup lifecycle, exit handling, and retry state are exercised
+  # together to ensure terminal worker failures release the right resources.
   use Aiur.TestSupport
+
+  defmodule LaunchFailureSink do
+    def emit_system(topic, opts) do
+      send(Application.fetch_env!(:aiur, :launch_failure_test_pid), {:launch_alert, topic, nil, opts})
+      :ok
+    end
+
+    def emit_custom(topic, message, opts) do
+      send(Application.fetch_env!(:aiur, :launch_failure_test_pid), {:launch_alert, topic, message, opts})
+      :ok
+    end
+  end
 
   alias Aiur.Events.Exchange
   alias Aiur.Issue
+  alias Aiur.Orchestrator.RetryEngine.AgentDown
 
   alias Aiur.Orchestrator.{
     PauseResume,
@@ -91,6 +106,45 @@ defmodule Aiur.Orchestrator.RuntimeWatchdogTest do
 
     assert next_state.retry_attempts["issue-1"].last_failure_at == now
     cancel_retry(next_state, "issue-1")
+  end
+
+  test "a turn failure from an MCP socket path emits one alert, terminalizes, and schedules no retry" do
+    original_signal = Application.fetch_env!(:aiur, :signal)
+    test_pid = self()
+    Application.put_env(:aiur, :signal, alert_sink: LaunchFailureSink)
+    Application.put_env(:aiur, :launch_failure_test_pid, test_pid)
+    on_exit(fn -> Application.put_env(:aiur, :signal, original_signal) end)
+
+    ref = make_ref()
+    now = DateTime.utc_now()
+    reason = %{"error" => "Error: listen EINVAL: invalid argument /tmp/aiur-mcp-1-1.sock"}
+
+    state_writer = fn identifier, state_name, opts ->
+      send(test_pid, {:state_write, identifier, state_name, opts})
+      :ok
+    end
+
+    entry =
+      Map.merge(running_entry(now), %{
+        ref: ref,
+        identifier: "CLAUDE-77",
+        workspace_path: "/work/77",
+        terminal_policy_state_writer: state_writer
+      })
+
+    state = %State{running: %{"issue-77" => entry}, claimed: MapSet.new(["issue-77"])}
+
+    assert {:noreply, next} = AgentDown.handle_agent_down(state, ref, {:mcp_socket_launch_failed, reason})
+    refute Map.has_key?(next.retry_attempts, "issue-77")
+    refute Map.has_key?(next.running, "issue-77")
+    refute MapSet.member?(next.claimed, "issue-77")
+    assert next.released_claims["issue-77"].cause == :mcp_socket_launch_failure
+    assert_received {:launch_alert, "ticket.CLAUDE-77.agent.launch_failed", nil, opts}
+    assert opts[:reason] =~ "listen EINVAL"
+    # The sink is global, so unrelated system alerts (such as supervision
+    # health) can land here too; only a second launch alert is a failure.
+    refute_received {:launch_alert, "ticket.CLAUDE-77.agent.launch_failed", _, _}
+    assert_receive {:state_write, "CLAUDE-77", "error", []}, 500
   end
 
   test "production reconciliation consumes projected startup failures" do
@@ -256,6 +310,34 @@ defmodule Aiur.Orchestrator.RuntimeWatchdogTest do
 
     assert Map.has_key?(next_state.running, "issue-1")
     assert next_state.retry_attempts == %{}
+  end
+
+  test "a finished worker's parked entry is not restarted as stalled" do
+    # A worker that completes its run is parked with no process. Its last Codex
+    # activity only ages from then on, so the stall window must not read the
+    # finished run as a silent one and schedule a retry and a needs-attention
+    # alert for it.
+    now = DateTime.utc_now()
+    ref = make_ref()
+    topic = "ticket.repo#1.agent.stalled"
+    :ok = Exchange.subscribe(topic)
+    on_exit(fn -> Exchange.unsubscribe(topic) end)
+
+    finished =
+      running_entry(now)
+      |> Map.merge(%{ref: ref, control: %{status: :completed}})
+      |> Map.put(:last_codex_timestamp, now)
+
+    assert {:noreply, parked_state} = RetryEngine.handle_agent_down(%State{running: %{"issue-1" => finished}}, ref, :normal)
+    parked = parked_state.running["issue-1"]
+    assert parked.pid == nil
+
+    later = DateTime.add(now, 21, :minute)
+    next_state = RuntimeWatchdog.restart_stalled_issue(parked_state, "issue-1", parked, later, 1_200_000)
+
+    assert next_state.running["issue-1"] == parked
+    assert next_state.retry_attempts == %{}
+    refute_received {:event, %{topic: ^topic}}
   end
 
   test "stalled alert names the command for its resolved backend" do

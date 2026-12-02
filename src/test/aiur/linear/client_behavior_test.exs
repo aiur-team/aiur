@@ -61,6 +61,12 @@ defmodule Aiur.Linear.ClientBehaviorTest do
     assert issue.assigned_to_worker
   end
 
+  test "linear's 0 (No priority) normalizes to nil so it does not outrank Urgent" do
+    issue = Client.normalize_issue_for_test(%{"id" => "issue-0", "identifier" => "MT-0", "title" => "t", "state" => %{"name" => "Todo"}, "priority" => 0}, nil)
+
+    assert issue.priority == nil
+  end
+
   test "linear client marks explicitly unassigned issues as not routed to worker" do
     raw_issue = %{
       "id" => "issue-99",

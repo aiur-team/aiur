@@ -4,6 +4,10 @@ defmodule Aiur.UsageLedger.CounterPolicy do
   alias Aiur.{UsageEnvelope, UsageLedger.Record}
 
   @token_fields UsageEnvelope.token_dimensions() ++ [:provider_reported_total]
+  # The raw segment remains the authoritative idempotency source at recovery.
+  # Keep only a small deterministic witness in the checkpoint so its size does
+  # not grow with the number of historical appends.
+  @checkpoint_idempotency_limit 128
 
   defstruct idempotency: MapSet.new(),
             absolute: %{},
@@ -62,6 +66,20 @@ defmodule Aiur.UsageLedger.CounterPolicy do
     }
   end
 
+  @doc false
+  @spec checkpoint_dump(state()) :: map()
+  def checkpoint_dump(%__MODULE__{} = state) do
+    idempotency = state.idempotency |> MapSet.to_list() |> Enum.sort() |> Enum.take(@checkpoint_idempotency_limit)
+    state |> dump() |> Map.put("idempotency", idempotency)
+  end
+
+  @doc false
+  @spec checkpoint_matches?(state(), state()) :: boolean()
+  def checkpoint_matches?(%__MODULE__{} = checkpoint, %__MODULE__{} = replayed) do
+    checkpoint_dump(checkpoint) == checkpoint_dump(replayed) and
+      MapSet.subset?(checkpoint.idempotency, replayed.idempotency)
+  end
+
   @spec load(map()) :: {:ok, state()} | {:error, atom()}
   def load(value) when is_map(value) do
     with :ok <- only_keys(value, ["idempotency", "absolute", "streams", "coverage"]),
@@ -86,8 +104,8 @@ defmodule Aiur.UsageLedger.CounterPolicy do
       envelope.source,
       envelope.idempotency_key
     }
-    |> :erlang.term_to_binary()
-    |> Base.url_encode64(padding: false)
+    |> scope_project(envelope.project)
+    |> encode_key()
   end
 
   defp entries(envelope) do
@@ -146,6 +164,7 @@ defmodule Aiur.UsageLedger.CounterPolicy do
       envelope.resolved_model,
       source
     }
+    |> scope_project(envelope.project)
   end
 
   defp source(envelope, nil), do: {envelope.source, envelope.source_version, envelope.counter_scope}
@@ -157,6 +176,9 @@ defmodule Aiur.UsageLedger.CounterPolicy do
   # trusted declaration required to prove absolute and delta streams independent.
   defp stream_source(envelope, nil), do: {envelope.source, envelope.counter_scope}
   defp stream_source(_envelope, money), do: {money.source, money.counter_scope}
+
+  defp scope_project(identity, nil), do: identity
+  defp scope_project(identity, project), do: {project, identity}
 
   defp encode_key(identity), do: identity |> :erlang.term_to_binary() |> Base.url_encode64(padding: false)
 

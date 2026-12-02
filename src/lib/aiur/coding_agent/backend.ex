@@ -58,6 +58,22 @@ defmodule Aiur.CodingAgent.Backend do
   @typedoc "The adapter-owned session map. See \"Session contract\"."
   @type session :: map()
 
+  @typedoc "Injected terminal I/O accepted by a provider-specific setup callback."
+  @type init_io :: %{
+          puts: (IO.chardata() -> :ok),
+          input: (String.t(), String.t() | nil, String.t() | nil -> String.t() | nil),
+          select: (String.t(), [String.t()], String.t() -> String.t()),
+          multiselect: (String.t(), [String.t()], [String.t()] -> [String.t()]),
+          confirm: (String.t(), boolean() -> boolean())
+        }
+
+  @typedoc "Usage family identity consumed by accounting without exposing its adapter modules."
+  @type usage_contract :: %{
+          required(:provider) => atom(),
+          optional(:backend) => atom(),
+          optional(:transport) => atom()
+        }
+
   @typedoc """
   One registry entry in `Aiur.CodingAgent.backends/0`. Required keys
   exist on every backend; optional keys are declared capabilities:
@@ -74,6 +90,8 @@ defmodule Aiur.CodingAgent.Backend do
     * `:display_tailer` — module exporting `start/1`, `current_session/1`,
       `buffer_operator_delivery/3`, `handoff_state/1` and `restore_handoff/2`.
       Required when `:rc_display_tail` is true.
+    * `:native_transcript` — module exporting `read/2` for bounded read-only
+      native session context; absence reports unavailable.
     * `:immediate_delivery` — Executor messages pass straight through
       to the live process instead of holding at a checkpoint.
     * `:remote_transport` — the backend an RC-promoted session
@@ -91,10 +109,14 @@ defmodule Aiur.CodingAgent.Backend do
       version itself). Defaults to `:native`.
     * `:recoverable_session_error` — provider-owned predicate for errors
       that can safely restore claimed work and replace the stale session.
+    * `:usage` — provider family and optional accounting backend/transport;
+      accounting owns the mapping from this family to its usage adapters.
     * Provider adapters may expose `restore_handoff_session/3`,
       `handoff_socket_name/1`, `restore_handoff_transport/3`,
       `adopt_handoff_turn/4`, and `compact_session/3` for provider-owned
-      daemon handoff and compaction behavior.
+      daemon handoff and compaction behavior. An adapter for a backend whose
+      registry entry declares `handoff: :in_daemon` additionally exposes
+      `handoff_state/2`, `adopt_handoff_session/2` and `resume_handoff_turn/2`.
   """
   @type capabilities :: %{
           required(:adapter) => module(),
@@ -112,6 +134,7 @@ defmodule Aiur.CodingAgent.Backend do
           optional(:delivery) => map(),
           optional(:hosted_execution) => Aiur.Harness.Capabilities.hosted_security(),
           optional(:immediate_delivery) => boolean(),
+          optional(:handoff) => :relay | :repl | :in_daemon,
           optional(:remote_transport) => CodingAgent.backend(),
           optional(:fallback_backend) => CodingAgent.backend(),
           optional(:model_catalog) => (map() -> term()),
@@ -121,10 +144,11 @@ defmodule Aiur.CodingAgent.Backend do
           optional(:recoverable_session_error) => (term() -> boolean()),
           optional(:launch_telemetry) => module(),
           optional(:display_tailer) => module(),
+          optional(:native_transcript) => module(),
           optional(:run_telemetry) => (map() -> term()),
           optional(:presentation) => map(),
           optional(:pricing) => map(),
-          optional(:usage) => map(),
+          optional(:usage) => usage_contract(),
           optional(:meter_identity_policy) => :account | :host_unverified,
           optional(:account_generation) => map(),
           optional(:accounts) => %{optional(atom()) => term()},
@@ -136,6 +160,7 @@ defmodule Aiur.CodingAgent.Backend do
           optional(:children) => [Supervisor.child_spec() | module() | {module(), term()}],
           optional(:default_command) => String.t(),
           optional(:install_hint) => String.t(),
+          optional(:minimum_version) => String.t(),
           optional(atom()) => term()
         }
 

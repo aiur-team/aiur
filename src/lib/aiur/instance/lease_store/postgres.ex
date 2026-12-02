@@ -1,6 +1,8 @@
 defmodule Aiur.Instance.LeaseStore.Postgres do
   @moduledoc false
 
+  alias Aiur.Instance.LeaseStore.IntentState
+
   @spec create_tables(Postgrex.conn()) :: :ok | {:error, term()}
   def create_tables(conn) do
     with {:ok, _} <-
@@ -9,6 +11,19 @@ defmodule Aiur.Instance.LeaseStore.Postgres do
              """
              CREATE TABLE IF NOT EXISTS aiur_ticket_leases (
                ticket_key text PRIMARY KEY,
+               instance_id text NOT NULL,
+               heartbeat_at timestamptz NOT NULL,
+               expires_at timestamptz NOT NULL
+             )
+             """,
+             []
+           ),
+         {:ok, _} <-
+           Postgrex.query(
+             conn,
+             """
+             CREATE TABLE IF NOT EXISTS aiur_repository_leases (
+               repository text PRIMARY KEY,
                instance_id text NOT NULL,
                heartbeat_at timestamptz NOT NULL,
                expires_at timestamptz NOT NULL
@@ -95,7 +110,8 @@ defmodule Aiur.Instance.LeaseStore.Postgres do
              )
              """,
              []
-           ) do
+           ),
+         :ok <- IntentState.create_tables(conn) do
       :ok
     else
       {:error, reason} -> {:error, reason}

@@ -30,20 +30,27 @@ defmodule Aiur.DecisionStore do
 
   use GenServer
 
+  alias Aiur.Commands.OverrideContext
+  alias Aiur.Commands.Overrides, as: CommandOverrides
   alias Aiur.Decision
   alias Aiur.DecisionStore.Audit
   alias Aiur.DecisionStore.Boot
   alias Aiur.DecisionStore.Calls
+  alias Aiur.DecisionStore.CreatorOverlap
   alias Aiur.DecisionStore.FailureAttention
-  alias Aiur.DecisionStore.Index
-  alias Aiur.DecisionStore.Info
-  alias Aiur.DecisionStore.Persistence
+  alias Aiur.DecisionStore.JournalRepair
+  alias Aiur.DecisionStore.ReadModel
   alias Aiur.DecisionStore.Reads
+  alias Aiur.DecisionStore.WorkerHandoffs
 
   @request_timeout 60_000
   @recent_decision_limit 50
 
-  @type accept_result :: %{status: :accepted | :duplicate, decision: Decision.t()}
+  @type accept_result :: %{
+          required(:status) => :accepted | :duplicate,
+          required(:decision) => Decision.t(),
+          optional(:creator_overlap) => %{command_path: String.t(), status: :open | :answered}
+        }
 
   @doc """
   Starts the store.
@@ -66,12 +73,22 @@ defmodule Aiur.DecisionStore do
   version this request targets (defaults to `1`, i.e. a fresh Decision).
   """
   @spec request(map(), keyword(), GenServer.server(), timeout()) ::
-          {:ok, accept_result()} | {:error, term()}
+          {:ok, accept_result() | :noop} | {:error, term()}
   def request(payload, opts \\ [], server \\ __MODULE__, timeout \\ @request_timeout)
       when is_map(payload) and is_list(opts) do
-    GenServer.call(server, {:request, payload, opts}, timeout)
+    server |> GenServer.call({:request, payload, opts}, timeout) |> CreatorOverlap.report(opts)
   end
 
+  @doc "Durably records a status-neutral Command fact; retries return duplicate without publishing."
+  @spec record_command_fact(String.t(), atom(), map(), keyword()) :: {:ok, accept_result()} | {:error, term()}
+  def record_command_fact(decision_id, type, data, opts \\ []) do
+    GenServer.call(Keyword.get(opts, :server, __MODULE__), {:command_fact, decision_id, type, data, opts}, Keyword.get(opts, :timeout, @request_timeout))
+  end
+
+  @spec override_handoff_candidates(String.t(), keyword()) :: {:ok, [map()]} | {:error, term()}
+  defdelegate override_handoff_candidates(identifier, opts \\ []), to: WorkerHandoffs, as: :candidates
+  @spec record_override_handoff(String.t(), [map()], map(), keyword()) :: :ok | {:error, term()}
+  defdelegate record_override_handoff(identifier, snapshots, receipt, opts \\ []), to: WorkerHandoffs, as: :record
   @doc "Projects one legacy attention into the canonical Decision history."
   @spec project_attention(map(), keyword(), GenServer.server(), timeout()) ::
           {:ok, accept_result()} | {:error, term()}
@@ -246,6 +263,24 @@ defmodule Aiur.DecisionStore do
     GenServer.call(server, {:supersede, decision_id, payload, opts}, timeout)
   end
 
+  @doc "Records an override before or after delivery, preserving the original Command and routing evidence."
+  @spec override(String.t(), map(), keyword(), GenServer.server()) :: {:ok, map()} | {:error, term()}
+  def override(decision_id, payload, opts \\ [], server \\ __MODULE__) do
+    result = override_once(decision_id, payload, opts, server)
+
+    if result == {:error, {:conflict, :override_target_changed}} and not Keyword.has_key?(opts, :override_context),
+      do: override_once(decision_id, payload, opts, server),
+      else: result
+  end
+
+  defp override_once(decision_id, payload, opts, server) do
+    with {:ok, decision} <- get(decision_id, server) do
+      target = CommandOverrides.target_ticket(decision).identifier
+      opts = target |> OverrideContext.options(opts) |> Keyword.put(:override_target_identifier, target)
+      GenServer.call(server, {:override, decision_id, payload, opts}, @request_timeout)
+    end
+  end
+
   @doc "Durably records an ordered correction to the active Decision action."
   @spec revise(String.t(), map(), keyword(), GenServer.server(), timeout()) ::
           {:ok, map()} | {:error, term()}
@@ -307,6 +342,11 @@ defmodule Aiur.DecisionStore do
     GenServer.cast(server, {:deliver_pending_answers, ticket_identifier})
   end
 
+  @doc "Rechecks a pending override before including it in a worker prompt."
+  @spec recheck_override_delivery(String.t(), String.t(), GenServer.server()) :: :ok | {:error, term()}
+  def recheck_override_delivery(id, action, server \\ __MODULE__),
+    do: GenServer.call(server, {:recheck_override_delivery, id, action}, @request_timeout)
+
   @doc "Synchronously validate one correlated item before attempting provider delivery."
   @spec validate_delivery(map(), GenServer.server()) ::
           {:ok, :accepted | :ignored} | {:error, term()}
@@ -354,6 +394,10 @@ defmodule Aiur.DecisionStore do
       when type in [:acknowledged, :resolved] and is_map(payload) and is_list(opts) do
     GenServer.call(server, {:agent_lifecycle, type, payload, opts}, @request_timeout)
   end
+
+  @doc "Quarantines unverifiable journal records and restores writes; see `Aiur.DecisionStore.JournalRepair`."
+  @spec repair_journal(GenServer.server()) :: {:ok, map()} | {:error, term()}
+  def repair_journal(server \\ __MODULE__), do: GenServer.call(server, :repair_journal, @request_timeout)
 
   @spec get(String.t(), GenServer.server()) :: {:ok, Decision.t()} | {:error, :not_found}
   def get(decision_id, server \\ __MODULE__) when is_binary(decision_id) do
@@ -412,7 +456,7 @@ defmodule Aiur.DecisionStore do
   defdelegate blocked_ticket_ids(server \\ __MODULE__), to: Reads
   defdelegate open_blocking_decision_ids(ticket_identifiers, server \\ __MODULE__, timeout \\ 1_000), to: Reads
   defdelegate open_blocking_decision_ids_by_ticket(ticket_identifiers, server \\ __MODULE__, timeout \\ 1_000), to: Reads
-  defdelegate nonblocking_question_pause?(ticket_identifier, server \\ __MODULE__, timeout \\ 100), to: Reads
+  defdelegate nonblocking_question_pause?(ticket_identifier, server \\ __MODULE__, timeout \\ 1_000), to: Reads
   defdelegate recent_decisions(limit \\ @recent_decision_limit, server \\ __MODULE__), to: Reads
   defdelegate history(decision_id, server \\ __MODULE__), to: Reads
   defdelegate all_history(server \\ __MODULE__), to: Reads
@@ -423,32 +467,23 @@ defmodule Aiur.DecisionStore do
 
   @impl true
   def init(opts) do
-    state =
-      case Boot.state_dir(opts) do
-        {:ok, dir} ->
-          Boot.boot(dir, Keyword.get(opts, :filesystem_sync_fun, &Aiur.Fs.sync_filesystem/0))
-
-        {:error, reason} ->
-          Boot.unavailable_state(nil, {:path_unresolved, reason})
-      end
-      |> Map.put(:legacy_question_version_limit, Index.legacy_question_version_limit(opts))
-      |> Boot.configure_dispatch(opts)
-      |> Persistence.repair_projection()
-
-    {:ok, state, {:continue, :schedule_reconciliation}}
+    {:ok, Boot.initialize(opts), {:continue, :schedule_reconciliation}}
   end
 
   @impl true
-  def handle_continue(message, state), do: Boot.handle_continue(message, state)
+  def handle_continue(message, state), do: ReadModel.publish_change(JournalRepair.handle_continue(message, state), state)
 
   @impl true
-  def handle_call(message, from, state), do: Calls.handle_call(message, from, state)
+  def handle_call(message, from, state), do: ReadModel.publish_change(Calls.handle_call(message, from, state), state)
 
   @impl true
-  def handle_cast(message, state), do: Calls.handle_cast(message, state)
+  def handle_cast(message, state), do: ReadModel.publish_change(JournalRepair.handle_cast(message, state), state)
 
   @impl true
-  def handle_info(message, state), do: Info.handle_info(message, state)
+  def handle_info(message, state), do: ReadModel.publish_change(JournalRepair.handle_info(message, state), state)
+
+  @impl true
+  def terminate(_reason, state), do: JournalRepair.stop(state)
 
   @doc "Terminal ticket identities among `issues`; see `Aiur.DecisionStore.FailureAttention`."
   defdelegate terminal_identities(issues, terminal_states), to: FailureAttention

@@ -1,5 +1,7 @@
 # Quick start
 
+The [Aiur agent guide](https://aiur.team/llms.txt) points coding agents to `aiur-about` for product questions, `aiur-init` for first-time setup, and `aiur-run` for operating each session.
+
 ## Install
 
 Install the npm package with Node.js (the hosted quick-start uses Node 20):
@@ -7,6 +9,11 @@ Install the npm package with Node.js (the hosted quick-start uses Node 20):
 ```bash
 npm install -g aiur-cli
 ```
+
+Run `aiur skills install` to link the bundled skills into `~/.claude/skills`,
+`~/.codex/skills`, and `~/.agents/skills`. The command preserves existing
+entries and reports any name collisions. Start a new agent session if the
+skills are missing from the current session's skill list.
 
 ## Prerequisites
 
@@ -93,6 +100,7 @@ Continue with the [GUI](/guide/gui) guide.
 | `aiur watch` | Show a one-shot board of tickets, state, and what each agent is doing; add `--interval <secs>` to refresh continuously. |
 | `aiur pause <ids…>` / `aiur pause --all` | Cooperatively pause agents by issue id. |
 | `aiur resume <ids…>` / `aiur resume --all` | Resume paused agents by issue id. |
+| `aiur redispatch <ids…> [--backend <backend>]` | Restart a live ticket on current routing or pin it to an exact configured backend name, keeping its workspace, branch, PR, and workpad. The old session stops immediately, so save important output into the workspace first; unsaved output held only in that session is lost. |
 | `aiur stop` | Stop this instance's session (BEAM + tmux). |
 | `aiur restart` | Stop the session, refresh the release, and start it again detached. Add `--no-build` to bounce on the release already on disk. |
 | `aiur --max-agents <n>` | Override the concurrent-agent cap at launch. |
@@ -102,21 +110,46 @@ Continue with the [GUI](/guide/gui) guide.
 
 See [CLI and control commands](/reference/cli) for the complete operational surface.
 
+After any pull request review, send its findings to the ticket's worker with
+`aiur message <ticket> "<findings>"`, including when the worker is still
+`agent:in-progress`. For a comment-only review to trigger rework, begin the
+request with an explicit `Blocking:` line.
+
+Trusted review submissions, including `COMMENTED` reviews, are relayed to a
+running in-progress worker unless they are benign approval or “looks good”
+passes. Plain PR conversation comments are relayed only when their body has an
+explicit blocking line.
+
 ## Running two daemons against one repository
 
-Set the same `tracker.github.label_prefix` on each daemon and use
-`instance.owns` to reserve selected tickets without changing their labels. For
-example, `instance.owns: [{label: "build-lane:voice"}]` sends matching work to
-the NUC while it is live and dispatching; when it stops or pauses, matching
+Set shared `AIUR_LEASE_DATABASE_URL`. `primary` instances are equally eligible
+to lead; `secondary` instances skip repository-wide services but still dispatch
+tickets and handle CI. Role changes apply after restart. The lease holder runs
+repository services until expiry; the dashboard and `aiur status` show its ID
+and lease age.
+
+Each instance heals labels for tickets in its own tracker view, so split label
+prefixes do not depend on the repository leader. Use distinct
+`tracker.github.label_prefix` values to split dispatch between instances.
+
+Use `instance.owns` to reserve selected tickets without changing their labels.
+For example, `instance.owns: [{label: "build-lane:voice"}]` sends matching work
+to the NUC while it is live and dispatching; when it stops or pauses, matching
 tickets return to the shared pool.
+
+When `AIUR_LEASE_DATABASE_URL` is configured, `aiur status` also prints the
+shared instance roster with each heartbeat's observation age, host kind,
+version, public URL, capacity, running tickets, and held tickets. Leadership
+comes from the current shared lease; missing metadata is shown as unknown.
+
+Open `/instances` on any instance's dashboard to see the roster and ticket rows
+with their observation ages. Expired heartbeats are stale during the retention
+window, then disappear.
 
 `instance.pool: false` keeps a daemon on its owned tickets only. These rules
 require the shared `AIUR_LEASE_DATABASE_URL`.
 
-Set `instance.role: secondary` on other daemons when repository-wide watchers
-should run only on primary. Secondary instances still dispatch tickets and
-handle ticket CI; the role is read at daemon start, so restart after changing
-it. `aiur status` shows ownership rules for this instance and other live ones.
+`aiur status` shows ownership rules for this instance and other live ones.
 
 `instance.ignore` remains available for static installations and per-ticket
 watcher filtering. Its `label_prefixes: [nuc]` and `tickets: [4121]` entries do

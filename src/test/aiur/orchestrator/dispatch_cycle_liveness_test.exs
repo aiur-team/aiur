@@ -49,4 +49,35 @@ defmodule Aiur.Orchestrator.DispatchCycleLivenessTest do
       if is_reference(ref), do: Process.cancel_timer(ref)
     end
   end
+
+  test "periodic dispatch checks raise stale paused attention once and resolve on release without status" do
+    topic = "system.dispatch.paused_reservations"
+    :ok = Exchange.subscribe(topic)
+    :ok = Exchange.subscribe("#{topic}.resolved")
+
+    entry =
+      running_entry("paused-reservation")
+      |> Map.put(:control, %{status: :paused})
+      |> Map.put(:paused_reason, :operator_pause)
+      |> Map.put(:paused_at, DateTime.add(DateTime.utc_now(), -31 * 60, :second))
+
+    cleanup_ref = make_ref()
+    state = %State{running: %{"paused-reservation" => entry}, tracker_tasks: %{cleanup_ref => %{key: :startup_workspace_cleanup}}}
+
+    assert {:noreply, raised} = Dispatcher.run_poll_cycle(state)
+    assert raised.paused_reservations_alert_active?
+    assert_received {:event, %{"topic" => ^topic}}
+
+    assert {:noreply, repeated} = Dispatcher.run_poll_cycle(raised)
+    assert repeated.paused_reservations_alert_active?
+    refute_received {:event, %{"topic" => ^topic}}
+
+    assert {:noreply, released} = Dispatcher.run_poll_cycle(%{repeated | running: %{}})
+    refute released.paused_reservations_alert_active?
+    assert_received {:event, %{"topic" => "system.dispatch.paused_reservations.resolved"}}
+
+    for timer <- [raised.tick_timer_ref, repeated.tick_timer_ref, released.tick_timer_ref] do
+      if is_reference(timer), do: Process.cancel_timer(timer)
+    end
+  end
 end

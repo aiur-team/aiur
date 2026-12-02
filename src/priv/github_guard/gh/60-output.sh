@@ -62,6 +62,7 @@ if [ "$budget_enabled" -eq 1 ] && [ "$resource" != none ] && [ "${1:-}" != api ]
   esac
 fi
 
+begin_issue_edit_receipt "$@"
 if [ -n "$error_file" ]; then
   if [ "${1:-}" = api ]; then
     for api_arg in "$@"; do
@@ -206,6 +207,7 @@ else
   run_gh "$@"
   status=$?
 fi
+finish_issue_edit_receipt "$status"
 
 probe_rate_limit() {
   original_resource=$resource
@@ -225,8 +227,8 @@ probe_rate_limit() {
   immediate_cooldown=$(secondary_delay_ms "$error_file" "$output_file")
   budget_hold token "$immediate_cooldown"
   budget_release
-  resource=core
-  admission_resource=core
+  resource=none
+  admission_resource=none
   endpoint_family=rate_limit
   budget_ignore_token_cooldown=1
   if budget_acquire; then

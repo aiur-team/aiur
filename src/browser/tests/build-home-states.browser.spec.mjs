@@ -36,8 +36,11 @@ test('loading matches design DOM and preserves existing animation nodes', async 
 test('failure stops loading animation and announces the cause', async ({ page }) => {
   await page.evaluate(() => m.renderLoading())
   expect(await page.locator('.bd-skel i').first().evaluate(el => getComputedStyle(el).animationName)).toBe('bdPulse')
+  // #8247: a timed-out first read keeps loading (spinner and pulse) while the hook retries.
   await page.evaluate(() => m.renderUnavailable('timeout'))
-  await expect(page.locator('[role=status]')).toHaveText('Build timeline unavailable · build index read timed out')
+  await expect(page.locator('[role=status]')).toHaveText('Loading build timeline · slow, retrying…')
+  await expect(page.locator('[role=status] .bd-spin')).toHaveCount(1)
+  expect(await page.locator('.bd-skel i').first().evaluate(el => getComputedStyle(el).animationName)).toBe('bdPulse')
   await page.evaluate(() => m.renderUnavailable('settings_loading'))
   await expect(page.locator('[role=status]')).toHaveText('Loading build settings…')
   await page.evaluate(() => m.renderUnavailable('epic_config_unavailable'))
@@ -67,7 +70,7 @@ test('window and filter markers distinguish loaded data from empty data', async 
     H.more = true; const windowed = mark('hist', P.sources.history).label
     H.more = false; H.total = 2; const counted = mark('hist', P.sources.history).label
     return [windowed, counted, mark('hist', P.sources.history, [{ id: 'h' }], []).label, mark('plan', P.sources.queue, [{ id: 'p' }], []).label]
-  })).toEqual(['No history in the loaded days', 'No history in the loaded days', 'No history in the selected epics', 'No planned tickets in the selected epics'])
+  })).toEqual(['No history in the loaded days', 'No history in the loaded days', 'No history in the selected lanes', 'No planned tickets in the selected lanes'])
 })
 test('stale empty markers and retained rows expose read ages in headers', async ({ page }) => {
   const result = await page.evaluate(NOW => {

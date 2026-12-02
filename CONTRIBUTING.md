@@ -33,6 +33,16 @@ dispatch labels. Aiur verifies the provenance of the `agent:todo` label
 independently of who opened the issue, and the issue's content is treated as
 untrusted input.
 
+## Language cutoff
+
+Since 2026-11-29, build new Aiur features in Rust for suitable backend modules
+or TypeScript for frontend and other suitable modules. Use Elixir for bug
+fixes, stability work, and the integration glue existing code needs to call
+new modules. Build the feature itself in Rust or TypeScript even when its
+entry point is Elixir. Ship new modules alongside the running system and
+switch callers one capability at a time. See the
+[module boundary audit](docs/research/2026-11-29-module-boundaries.md) for the proposed sequence.
+
 ## Code structure
 
 - **Functions ≤ 20 logic lines.** Blank lines, `@spec`, `@doc`, and pattern
@@ -52,6 +62,10 @@ Aim for 200 lines and give a cohesion reason above that target. The required
 `workflow security` job rejects new text paths over 500 lines and growth of
 paths already over 500, comparing Git blobs against the event's base commit;
 skills and third-party vendored directories are exempt from the line-count rule.
+The imported Claude Design reference at
+`src/test/fixtures/build_home/design-source/` is also exempt because it is kept
+byte-for-byte as vendored source; sibling fixture paths remain subject to the
+limit.
 Existing oversized files may stay unchanged or shrink; renames and copies to
 new paths must fit the limit. Text becoming binary is rejected. Binary files
 are otherwise skipped, and symlinks are reported without following them.
@@ -74,6 +88,8 @@ content as added. Binary changes are counted as files, and symlinks are excluded
 Area precedence and patterns live in `scripts/file_size_census.py`. This is
 instrumentation only, with no census CI enforcement or claimed saving.
 
+Update the pinned listener contract with `scripts/vendor-listener-spec <khala-commit-sha>`; commit its `CHECKSUM` with the files.
+
 ## Reuse before invention
 
 - **The extraction trigger is the second concrete usage — not the first, not
@@ -85,6 +101,7 @@ instrumentation only, with no census CI enforcement or claimed saving.
   cross-subsystem primitives (shell escaping, identifier/path sanitization,
   atomic writes) must have exactly one implementation; a second copy is a bug.
 - Prefer config access through `Aiur.Config` over ad-hoc environment reads.
+- UI work starts from an approved Claude Design export: see [docs/design](docs/design/README.md).
 
 ## Adding a harness adapter
 
@@ -284,16 +301,15 @@ configured integrations; missing or skipped required checks remain pending.
 - **Prefer editing an existing page over adding a new one.** Concise and correct
   beats comprehensive — a wrong doc is worse than a missing one.
 - Docs live in `website/docs-app/`: config keys in
-  `reference/configuration.md`, commands and flags in `reference/cli.md`,
+  `reference/configuration-*.md`, commands and flags in `reference/cli-*.md`,
   user-facing surfaces in `guide/`, explanations in `concepts/`. A new page also
   needs a sidebar entry in `website/docs-app/.vitepress/config.ts`. The full map
   is [`AGENTS.md`](AGENTS.md#docs-ship-with-the-change).
-- **This norm is mostly not tool-enforced, unlike the rest of this document.**
-  `scripts/check-config-docs.py` covers config keys only — it resolves each key
-  to its full dotted path and fails the required `lint` job when one has no
-  entry in the reference. CLI flags, new surfaces, and falsified pages have no
-  check behind them, so a reviewer treating a missing doc as a blocking finding
-  is the whole enforcement.
+- **Config keys and CLI rows have mechanical checks.**
+  `scripts/check-config-docs.py` resolves each key to its full dotted path and
+  checks the index and topic pages in required lint. The CLI reference checker
+  compares command/flag inventories and complete example rows across topics.
+  Other user-facing surfaces and changed behavior remain review responsibilities.
 
 ## Releasing to npm
 
@@ -316,10 +332,11 @@ gh workflow run release-npm.yml --ref main -f channel=stable
 gh workflow run release-npm.yml --ref main -f channel=dry-run
 ```
 
-Bumping the version means editing `src/mix.exs` and running
-`node packaging/scripts/stamp-versions.mjs <version>` so the checked-in
-`package.json` files agree. The workflow refuses to release on drift, and also
-refuses if `mix.exs` names a version already on the registry.
+Bump `src/mix.exs` and run `node packaging/scripts/stamp-versions.mjs <version>`
+to keep the npm manifests in sync. The workflow rejects drift and published versions.
+Follow the [release skill](.claude/skills/release/SKILL.md) to merge the next patch
+into `main` before pushing the stable tag. For a manual stable dispatch, confirm
+the run targets the intended commit before merging the same bump.
 
 Nightlies sort below the release they lead to, so `npm install aiur-cli` never
 picks one up. `nightly` is its own dist-tag: `next` already carries a different

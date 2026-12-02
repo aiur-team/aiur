@@ -16,8 +16,8 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
   """
 
   alias Aiur.Config.Paths
-  alias Aiur.GitHub.{CIRecovery, Transport}
-  alias Aiur.LandingWatch.{Classifier, Journal, TicketLookup}
+  alias Aiur.GitHub.{Access, CIRecovery}
+  alias Aiur.LandingWatch.{Classifier, Journal, PolicyLanding, TicketLookup}
 
   @caller "landing_watch_conflict_update"
   @auto_merge "mutation($id: ID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id}) { pullRequest { number } } }"
@@ -28,7 +28,7 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
 
   @spec attempt(map(), keyword()) :: result()
   def attempt(observation, opts) do
-    if eligible?(observation), do: attempt_unheld(observation, opts), else: :skip
+    if eligible?(observation) and not PolicyLanding.managed?(observation, opts), do: attempt_unheld(observation, opts), else: :skip
   end
 
   defp attempt_unheld(%{number: number, head: head} = observation, opts) do
@@ -107,12 +107,16 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
   """
   @spec retry_arm(map(), keyword()) :: :ok | {:error, term()}
   def retry_arm(%{number: number, head: head} = observation, opts) when is_integer(number) and is_binary(head) do
-    with {:ok, state} <- Journal.state(opts) do
+    with false <- PolicyLanding.managed?(observation, opts),
+         {:ok, state} <- Journal.state(opts) do
       case get_in(state, ["conflict_update_arms", to_string(number)]) do
         %{"from" => ^head} -> :ok
         %{} = row -> retry_arm_row(observation, row, opts)
         _ -> :ok
       end
+    else
+      true -> :ok
+      {:error, _} = error -> error
     end
   end
 
@@ -178,8 +182,8 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
   end
 
   defp enable_auto_merge(id, opts) do
-    with {:ok, token} <- Transport.require_token(opts) do
-      case Transport.github_graphql(Keyword.get(opts, :request_fun, &Transport.default_request_fun/1), token, @auto_merge, %{"id" => id}, caller: @caller) do
+    with {:ok, token} <- Access.require_token(opts) do
+      case Access.github_graphql(Keyword.get(opts, :request_fun, &Access.default_request_fun/1), token, @auto_merge, %{"id" => id}, caller: @caller) do
         {:ok, %{"data" => %{"enablePullRequestAutoMerge" => %{}}}} -> :ok
         {:ok, _} -> {:error, :auto_merge_unconfirmed}
         {:error, _} = error -> error
@@ -234,7 +238,7 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
         {:ok, {remote, []}}
 
       _ ->
-        with {:ok, {owner, repo}} <- Transport.parse_repo(), {:ok, token} <- Transport.require_token(opts) do
+        with {:ok, {owner, repo}} <- Access.parse_repo(), {:ok, token} <- Access.require_token(opts) do
           header = "AUTHORIZATION: basic " <> Base.encode64("x-access-token:" <> token)
           env = [{"GIT_CONFIG_COUNT", "1"}, {"GIT_CONFIG_KEY_0", "http.https://github.com/.extraheader"}, {"GIT_CONFIG_VALUE_0", header}, {"GIT_TERMINAL_PROMPT", "0"}]
           {:ok, {"https://github.com/#{owner}/#{repo}.git", env}}
@@ -243,7 +247,7 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
   end
 
   defp default_cache do
-    {:ok, {owner, repo}} = Transport.parse_repo()
+    {:ok, {owner, repo}} = Access.parse_repo()
     Path.join([Paths.state_root(), "repo", owner, repo, "conflict-files.git"])
   end
 

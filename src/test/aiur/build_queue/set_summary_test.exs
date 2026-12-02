@@ -2,6 +2,17 @@ defmodule Aiur.BuildQueue.SetSummaryTest do
   use ExUnit.Case, async: true
   alias Aiur.BuildQueue.SetSummary
 
+  test "stalled list requires an hour, free slots, open work and no claimed members" do
+    now = 10_000_000
+    old = %{kind: :list, created_at: DateTime.from_unix!(now - 3_600_000, :millisecond), items: [item(:ready)]}
+
+    assert SetSummary.stalled?(old, now, 1)
+    refute SetSummary.stalled?(old, now, 0)
+    refute SetSummary.stalled?(%{old | created_at: DateTime.from_unix!(now - 3_599_999, :millisecond)}, now, 1)
+    refute SetSummary.stalled?(%{old | items: [item(:claimed)]}, now, 1)
+    refute SetSummary.stalled?(%{old | kind: :build_order}, now, 1)
+  end
+
   test "active, next, waiting and done preserve counts, holds and admission causes" do
     reasons = ["max_active_sets 1", "spill reserve 1 slots", "readiness unknown; may have ready work"]
 
@@ -41,6 +52,18 @@ defmodule Aiur.BuildQueue.SetSummaryTest do
 
     assert summary.counts == %{ready: 1, startable: 1, started: 0, done: 0}
     assert summary.critical_path == %{number: 7, gates: 3}
+  end
+
+  test "parked and unknown blocker members do not count ready and report their wait cause" do
+    parked = %{item(:held) | number: 44, reason: :parked_marker}
+    unknown_blocker = %{item(:unknown) | number: 45, verdict: :unknown, prerequisites: [%{source: :github, verdict: :unknown}]}
+
+    [parked_summary, unknown_summary] = selected([queue(0, [parked]), queue(1, [unknown_blocker])], nil)
+
+    assert parked_summary.counts.ready == 0
+    assert parked_summary.counts.startable == 0
+    assert parked_summary.waiting_reason == "parked"
+    assert unknown_summary.waiting_reason == "readiness unknown"
   end
 
   defp selected(queues, id), do: SetSummary.select_next(%{queues: SetSummary.decorate(queues, [])}, {:ok, id}).queues

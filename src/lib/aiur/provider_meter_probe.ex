@@ -43,20 +43,20 @@ defmodule Aiur.ProviderMeterProbe do
   @probe_identifier "usage-probe"
   @backend :app_server
   @batch_timeout_ms 35_000
-  @failure_warning_threshold 3
 
-  @type target :: :all | atom()
+  @type target :: atom() | [atom()]
   @type outcome :: %{provider: atom(), observed?: boolean(), reason: atom() | nil}
 
   @doc """
-  Probe one provider or all of them. Never raises; returns a per-provider outcome.
+  Probe selected providers or all of them. Returns a per-provider outcome.
   """
   @spec observe(target(), keyword()) :: [outcome()]
   def observe(target \\ :all, opts \\ [])
 
-  def observe(:all, opts) do
+  def observe(:all, opts), do: observe(CodingAgent.provider_families(), opts)
+
+  def observe(providers, opts) when is_list(providers) do
     opts = Keyword.put_new(opts, :attempted_at, Keyword.get(opts, :observed_at, DateTime.utc_now()))
-    providers = CodingAgent.provider_families()
     opts = Keyword.put(opts, :dispatchable_provider_set, dispatchable_provider_set(opts))
 
     results =
@@ -235,7 +235,7 @@ defmodule Aiur.ProviderMeterProbe do
 
         {usage_result, account_observed_at, freshness} = result
         Accounts.UsageReadings.record("claude", name, usage_result, account_observed_at, freshness)
-        warn_if_failing(name)
+        Accounts.UsageReadings.alert_if_failing(name, Keyword.get(opts, :alert_fun, &Aiur.Signal.agent_alert/3))
         {name, usage_result}
       end)
 
@@ -258,19 +258,6 @@ defmodule Aiur.ProviderMeterProbe do
       nil ->
         {_name, {:error, reason}} = List.first(results)
         outcome(provider, false, reason)
-    end
-  end
-
-  # One refused probe is routine against a rate-limited endpoint; a streak
-  # means the reading has stopped moving, which nothing else would announce.
-  # Warned once per streak; `aiur accounts` keeps showing the error after.
-  defp warn_if_failing(name) do
-    case Accounts.UsageReadings.snapshot("claude", [name]) do
-      %{^name => %{consecutive_failures: failures, reason: reason} = entry} when failures == @failure_warning_threshold ->
-        Logger.warning("claude usage probe failing account=#{name} failures=#{failures} reason=#{inspect(reason)} last_observed_at=#{inspect(entry[:last_observed_at])}")
-
-      _ok ->
-        :ok
     end
   end
 

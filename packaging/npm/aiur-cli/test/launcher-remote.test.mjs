@@ -2,7 +2,9 @@ import { test, expect } from "bun:test";
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   readFileSync,
+  readdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -92,7 +94,7 @@ test("the shared engine ignores an ambient remote instance without the flag", ()
   }
 });
 
-test("remote requests carry the exact expression used by local RPC", () => {
+test("remote requests carry the same control call as local RPC", () => {
   const server = startServer({
     body: {
       contract: "aiur.control.result",
@@ -105,7 +107,7 @@ test("remote requests carry the exact expression used by local RPC", () => {
   });
   try {
     const setup = setupRemoteLauncher(registry(server.url));
-    for (const args of [["status"], ["agents", "--all"], ["message", "12", "hi"]]) {
+    for (const args of [["status"], ["agents", "--all"], ["message", "--project", "o/b", "12", "hi"]]) {
       rmSync(captureFile, { force: true });
       const local = runRemote(setup, args);
       expect(local.status).toBe(0);
@@ -114,14 +116,70 @@ test("remote requests carry the exact expression used by local RPC", () => {
       const remote = runRemote(setup, ["--instance=t", ...args]);
       expect(remote.status).toBe(0);
       const request = server.requests().at(-1);
-      expect(request.body.expression).toBe(localExpression);
+      if (args[0] === "message") {
+        const encoded = Buffer.from(request.body.expression).toString("base64");
+        expect(localExpression).toBe(`Aiur.ControlCall.Project.run_local(Base.decode64!("${encoded}"))`);
+      } else {
+        expect(request.body.expression).toBe(localExpression);
+      }
       expect(request.body.contract).toBe("aiur.control.call");
-      expect(request.body.contract_version).toBe(1);
+      expect(request.body.contract_version).toBe(2);
       expect(request.body.command).toBe(args[0]);
       expect(request.body.timeout_ms).toBe(args[0] === "message" ? 70_000 : 10_000);
       expect(request.body.max_scope).toBe("write");
       expect(request.authorization).toBe("Bearer remote-secret-token");
     }
+  } finally {
+    server.stop();
+  }
+}, 20_000);
+
+test("remote bearer token travels through curl stdin instead of argv", () => {
+  const server = startServer({ body: successBody() });
+  try {
+    const setup = setupRemoteLauncher(registry(server.url));
+    const argsFile = path.join(root, "remote-curl-argv");
+    const curlPath = process.env.PATH.split(path.delimiter).map((dir) => path.join(dir, "curl")).find((file) => existsSync(file));
+    const curl = path.join(setup.fakeBin, "curl");
+    writeFileSync(curl, `#!/usr/bin/env bash\nprintf '%s' "$*" >"$AIUR_TEST_CURL_ARGS"\nexec "$AIUR_TEST_REAL_CURL" "$@"\n`);
+    chmodSync(curl, 0o755);
+    const result = runRemote(setup, ["--instance", "t", "status"], {
+      AIUR_TEST_CURL_ARGS: argsFile,
+      AIUR_TEST_REAL_CURL: curlPath,
+    });
+    expect(result.status).toBe(0);
+    expect(readFileSync(argsFile, "utf8")).toContain("--header @-");
+    expect(readFileSync(argsFile, "utf8")).not.toContain("remote-secret-token");
+    expect(server.requests()[0].authorization).toBe("Bearer remote-secret-token");
+  } finally {
+    server.stop();
+  }
+});
+
+test("watch cleans every remote RPC before starting its next interval", () => {
+  const server = startServer({ body: successBody("watch\n__AIUR_CONTROL_EXIT__:0\n") });
+  try {
+    const setup = setupRemoteLauncher(registry(server.url));
+    const tmpdir = path.join(root, "watch-remote-tmp");
+    const sleepCount = path.join(root, "watch-sleep-count");
+    const leakFile = path.join(root, "watch-remote-leak");
+    mkdirSync(tmpdir, { recursive: true });
+    const fakeSleep = path.join(setup.fakeBin, "sleep");
+    writeFileSync(fakeSleep, [
+      "#!/usr/bin/env bash",
+      `count=0; [ ! -f '${sleepCount}' ] || count=$(cat '${sleepCount}')`,
+      `count=$((count + 1)); printf '%s' "$count" >'${sleepCount}'`,
+      `if find "$TMPDIR" -maxdepth 1 -name 'aiur-remote-*' -type f | grep -q .; then touch '${leakFile}'; fi`,
+      `if [ "$count" -ge 2 ]; then kill -TERM "$PPID"; fi`,
+      "exit 0",
+      "",
+    ].join("\n"));
+    chmodSync(fakeSleep, 0o755);
+    const result = runRemote(setup, ["--instance", "t", "watch", "--full", "--interval", "1"], { TMPDIR: tmpdir });
+    expect(result.signal).toBe("SIGTERM");
+    expect(server.requests().length).toBeGreaterThanOrEqual(2);
+    expect(existsSync(leakFile)).toBe(false);
+    expect(readdirSync(tmpdir)).toEqual([]);
   } finally {
     server.stop();
   }
@@ -224,6 +282,21 @@ test("token files must be mode 0600", () => {
   }
 });
 
+test("token_file paths beginning with ~/ resolve beneath HOME", () => {
+  const server = startServer({ body: successBody() });
+  try {
+    const setup = setupRemoteLauncher(registry(server.url, "token_file: ~/remote-token"));
+    const tokenFile = path.join(setup.home, "remote-token");
+    writeFileSync(tokenFile, "tilde-secret-token\n", { mode: 0o600 });
+    chmodSync(tokenFile, 0o600);
+    const result = runRemote(setup, ["--instance", "t", "status"]);
+    expect(result.status).toBe(0);
+    expect(server.requests()[0].authorization).toBe("Bearer tilde-secret-token");
+  } finally {
+    server.stop();
+  }
+});
+
 test("authentication and build errors are mapped without exposing the token", () => {
   for (const response of [
     {
@@ -278,6 +351,29 @@ test("authentication and build errors are mapped without exposing the token", ()
     }
   }
 }, 20_000);
+
+test("a named Executor can still inspect an older gateway", () => {
+  const handler = path.join(root, "executor-hint-response.mjs");
+  writeFileSync(handler, `
+    export default ({expression}) => expression.includes("as: ")
+      ? {status: 422, body: {error: {code: "call_refused", reason: "option_not_allowed"}}}
+      : null;
+  `);
+  const server = startServer({ body: successBody(), onRequest: handler });
+  try {
+    const setup = setupRemoteLauncher(registry(server.url));
+    const result = runRemote(setup, ["--instance", "t", "status"], { AIUR_EXECUTOR_ID: "fleet-owner" });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe("ok\n");
+    const expressions = server.requests().map(({body}) => body.expression);
+    expect(expressions).toEqual([
+      'Aiur.AgentControlCLI.status(as: Base.decode64!("ZmxlZXQtb3duZXI="))',
+      "Aiur.AgentControlCLI.status()",
+    ]);
+  } finally {
+    server.stop();
+  }
+});
 
 test("transport and invalid-success responses map to unavailable", () => {
   const unreachable = setupRemoteLauncher(registry("http://127.0.0.1:1"));

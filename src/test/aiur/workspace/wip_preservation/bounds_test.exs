@@ -42,21 +42,28 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
     end
 
     @tag timeout: 60_000
-    test "a hung save command times out: the recreate keeps the workspace and holds the ticket", %{test_root: test_root} do
+    # #7543: a save that cannot complete keeps the workspace and dispatches the
+    # worker into it, instead of holding the ticket on a preflight pause.
+    test "a hung save command times out: the workspace is kept and the worker runs in it", %{test_root: test_root} do
       identifier = "WIP-HANG-#{System.unique_integer([:positive])}"
       {workspace, trace_root} = dirty_refresh_fixture!(test_root, identifier, workspace_wip: [command_timeout_ms: 500])
       File.write!(Path.join(workspace, "README.md"), "unsaved agent edit\n")
       before = snapshot(workspace)
       fake_git!(test_root, :hang)
+      subscribe!("ticket.#{identifier}.workspace.wip_preservation_skipped")
 
       started = System.monotonic_time(:millisecond)
 
-      assert {:error, {:wip_preservation_failed, ^workspace, {:command_timeout, _git, _args, 500}}} =
-               Workspace.run_before_run_hook(workspace, todo_issue(identifier))
+      assert :ok = Workspace.run_before_run_hook(workspace, todo_issue(identifier))
 
       assert System.monotonic_time(:millisecond) - started < 10_000
+      # No recreate: the hook ran once and the dirty tree is untouched.
       assert trace_count(trace_path(trace_root, todo_issue(identifier))) == 1
       assert snapshot(workspace) == before
+
+      skipped = await_topic("ticket.#{identifier}.workspace.wip_preservation_skipped")
+      assert skipped["needs_attention"] == true
+      assert skipped["message"] =~ "dispatched into"
     end
 
     @tag timeout: 60_000
@@ -289,6 +296,7 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
       printf '%s\\n--\\n' "$*" >> #{shell_quote(trace)}
       case "$*" in
         *"status --porcelain"*) exit 75 ;;
+        *inspectWorkspace*) echo null ;;
       esac
       exit 0
       """)
@@ -301,7 +309,7 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
       {:ok, trace: trace}
     end
 
-    test "a dirty remote workspace of a closed ticket alerts once and an authorized discard deletes it", %{trace: trace} do
+    test "a dirty remote workspace of a closed ticket alerts once and a discard authorization switches to trash", %{trace: trace} do
       workspace = "/remote/ws/RT-1"
       subscribe!("ticket.RT-1.workspace.wip_preservation_failed")
 
@@ -317,13 +325,11 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
       refute_receive {:event, %{topic: "ticket.RT-1.workspace.wip_preservation_failed"}}, 300
 
       assert :ok = WipPreservation.authorize_discard("RT-1")
-      subscribe!("ticket.RT-1.workspace.wip_discarded")
       assert {:ok, []} = Remove.remove(workspace, "worker-1", ticket: "RT-1", terminal?: true)
-      assert_receive {:event, %{topic: "ticket.RT-1.workspace.wip_discarded"}}, 1_000
       refute WipPreservation.discard_authorized?("RT-1")
 
       last_call = trace |> File.read!() |> String.split("\n--\n", trim: true) |> List.last()
-      assert last_call =~ "rm -rf"
+      assert last_call =~ "inspectWorkspace"
       refute last_call =~ "status --porcelain"
     end
 

@@ -1,11 +1,17 @@
 defmodule Aiur.DecisionProjection.Reducers do
   @moduledoc false
 
+  alias Aiur.Commands.Projection
   alias Aiur.{Decision, DecisionEvent, DecisionRevision}
   alias Aiur.DecisionProjection.{AuthorityReclassification, DeliveryReducers, TransitionValidation}
 
+  alias Aiur.DecisionCommandType
+
+  @command_fact_types Aiur.Commands.EventData.fact_types()
+  @stalled_root_recovery_data DecisionCommandType.stalled_root_recovery_data()
+
   @spec transition(term(), term()) :: {:ok, term()} | {:error, term()}
-  def transition(%Decision{decision_status: :expired, blocking: true, answer: nil} = decision, %DecisionEvent{type: :answer_recorded, data: answer} = event) do
+  def transition(%Decision{decision_status: :expired, answer: nil} = decision, %DecisionEvent{type: :answer_recorded, data: answer} = event) do
     with :ok <- TransitionValidation.require_current_version(decision, event.decision_version),
          :ok <- TransitionValidation.require_answer_identity(decision, answer),
          :ok <- TransitionValidation.require_option(decision, answer),
@@ -27,13 +33,15 @@ defmodule Aiur.DecisionProjection.Reducers do
          :ok <- TransitionValidation.require_answer_identity(decision, answer),
          :ok <- TransitionValidation.require_option(decision, answer),
          :ok <- TransitionValidation.require_unanswered(decision) do
+      local? = DecisionCommandType.stalled_root?(decision)
+
       {:ok,
        %{
          decision
          | answer: answer,
            active_action_id: answer.action_id,
-           decision_status: :decided,
-           delivery_status: :pending,
+           decision_status: if(local?, do: :resolved, else: :decided),
+           delivery_status: if(local?, do: :not_dispatched, else: :pending),
            ticket_comment_status: if(answer.ticket_comment_pending?, do: :pending, else: nil)
        }}
     end
@@ -99,6 +107,17 @@ defmodule Aiur.DecisionProjection.Reducers do
 
   def transition(%Decision{decision_status: :expired} = decision, %DecisionEvent{type: :decision_expired}) do
     {:ok, decision}
+  end
+
+  def transition(%Decision{} = decision, %DecisionEvent{type: type, data: @stalled_root_recovery_data} = event)
+      when type in [:decision_mooted, :stalled_root_recovered] do
+    with true <- DecisionCommandType.stalled_root?(decision),
+         :ok <- TransitionValidation.require_current_version(decision, event.decision_version) do
+      {:ok, %{decision | decision_status: :moot, delivery_status: :not_dispatched, stalled_root_recovered?: true}}
+    else
+      {:error, _reason} = error -> error
+      _invalid -> {:error, :invalid_stalled_root_recovery}
+    end
   end
 
   # A Command is moot when its ticket closed, its originating agent is gone, or
@@ -244,6 +263,9 @@ defmodule Aiur.DecisionProjection.Reducers do
   def transition(%Decision{} = decision, %DecisionEvent{type: type} = event)
       when type in [:dispatch_queued, :revision_dispatched, :handed_off, :delivered, :restored, :consumed, :failed, :dispatch_outcome_unknown],
       do: DeliveryReducers.transition(decision, event)
+
+  def transition(%Decision{} = decision, %DecisionEvent{type: type} = event) when type in @command_fact_types,
+    do: Projection.apply(decision, event)
 
   def transition(_decision, _event), do: {:error, :unsupported_event}
 end

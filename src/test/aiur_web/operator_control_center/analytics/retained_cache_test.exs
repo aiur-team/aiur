@@ -148,7 +148,8 @@ defmodule AiurWeb.OperatorControlCenter.Analytics.RetainedCacheTest do
 
     try do
       refute GenServer.whereis(RetainedCache)
-      assert RetainedCache.invalidate_identity() == :ok
+      assert RetainedCache.invalidate_identity(self()) == :ok
+      receive_barrier(:retained_identity_warmed)
       GenServer.stop(RetainedCache)
 
       {state_node, nil, _identity} = RetainedCache.identity(nil)
@@ -157,6 +158,31 @@ defmodule AiurWeb.OperatorControlCenter.Analytics.RetainedCacheTest do
       if pid = GenServer.whereis(RetainedCache), do: GenServer.stop(pid)
       {:ok, _pid} = Supervisor.restart_child(Aiur.Supervisor, RetainedCache)
     end
+  end
+
+  test "a pending identity warm can run after the cache stops" do
+    :ok = Supervisor.terminate_child(Aiur.Supervisor, RetainedCache)
+
+    on_exit(fn ->
+      if pid = GenServer.whereis(RetainedCache), do: GenServer.stop(pid)
+      {:ok, _pid} = Supervisor.restart_child(Aiur.Supervisor, RetainedCache)
+    end)
+
+    state_node = Summaries.state_node()
+    identity = RetainedCache.summaries_identity(nil)
+    assert {^state_node, nil, ^identity} = RetainedCache.identity(nil)
+
+    warmer =
+      Task.async(fn ->
+        receive_barrier(:warm)
+        RetainedCache.warm_identity()
+        # Any table created by the warmer still exists during this read.
+        RetainedCache.identity(nil)
+      end)
+
+    :ok = GenServer.stop(RetainedCache)
+    send(warmer.pid, :warm)
+    assert {^state_node, nil, ^identity} = Task.await(warmer)
   end
 
   test "latest-run decodes newest analyzable summary only" do

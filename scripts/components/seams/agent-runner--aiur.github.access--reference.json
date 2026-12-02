@@ -1,0 +1,10 @@
+{
+  "from": "agent-runner",
+  "to_module": "Aiur.GitHub.Access",
+  "kind": "reference",
+  "reason": "#3826: existing GitHub access integration binds through the public access contract",
+  "only_paths": [
+    "src/lib/aiur/agent_runner.ex",
+    "src/lib/aiur/agent_runner/github_outage.ex"
+  ]
+}

@@ -3,7 +3,7 @@ defmodule Aiur.Orchestrator.StatusCLI.StatusTable do
   alias Aiur.Config
   alias Aiur.ControlCLI.DispatchAccount
   alias Aiur.GitHub.Config, as: GitHubConfig
-  alias Aiur.Orchestrator.StatusObservation
+  alias Aiur.Orchestrator.{AuthorizationDecline, StatusObservation}
   alias Aiur.Orchestrator.StatusReason
   alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Orchestrator.WaitingReason
@@ -38,6 +38,7 @@ defmodule Aiur.Orchestrator.StatusCLI.StatusTable do
       [
         waiting_reason_detail(status),
         dispatch_decline_detail(status),
+        AuthorizationDecline.status_detail(status),
         pause_reason_detail(status),
         executor_owner_detail(status),
         blocked_by_detail(status),
@@ -73,11 +74,13 @@ defmodule Aiur.Orchestrator.StatusCLI.StatusTable do
 
   defp waiting_reason_detail(_status), do: nil
 
+  defp dispatch_decline_detail(%{dispatch_decline_reason: {reason, _detail}}) when reason in [:unauthorized, :authorization_deferred], do: nil
+
   defp dispatch_decline_detail(%{dispatch_decline_reason: reason}) when is_atom(reason) and not is_nil(reason),
     do: "dispatch_decline=#{reason}"
 
   defp dispatch_decline_detail(%{dispatch_decline_reason: reason}) when not is_nil(reason),
-    do: "dispatch_decline=#{inspect(reason)}"
+    do: "dispatch_decline=#{AuthorizationDecline.render(reason)}"
 
   defp dispatch_decline_detail(_status), do: nil
 

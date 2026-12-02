@@ -46,7 +46,7 @@ defmodule Aiur.MainWatch.FixerWatchdog do
 
     cond do
       "needs-triage" in Enum.map(issue["labels"] || [], & &1["name"]) -> :authorization
-      is_map(idle) and idle[:dispatch_decline_reason] == :unauthorized -> :authorization
+      is_map(idle) and (idle[:dispatch_decline_reason] == :unauthorized or match?({:unauthorized, _}, idle[:dispatch_decline_reason])) -> :authorization
       true -> hold_reason(snapshot)
     end
   end

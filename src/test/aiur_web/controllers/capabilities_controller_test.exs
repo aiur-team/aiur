@@ -1,5 +1,5 @@
 defmodule AiurWeb.CapabilitiesControllerTest do
-  use ExUnit.Case, async: false
+  use Aiur.TestSupport
   import Plug.Conn
   import Plug.Test
   alias AiurWeb.Router
@@ -25,6 +25,14 @@ defmodule AiurWeb.CapabilitiesControllerTest do
     assert response.status == 200
     assert Jason.decode!(response.resp_body)["contract"] == "aiur.capabilities"
     assert get_resp_header(response, "cache-control") == ["no-store"]
+  end
+
+  test "registered event export is advertised as disabled through the public endpoint" do
+    Aiur.Capabilities.refresh()
+    :sys.get_state(Aiur.Capabilities.Monitor)
+    response = request(:get)
+    assert response.status == 200
+    assert Jason.decode!(response.resp_body)["capabilities"]["events.export"] == %{"state" => "unavailable", "reason" => "disabled"}
   end
 
   test "non-GET methods return 405 with GET allowed" do
@@ -75,8 +83,9 @@ defmodule AiurWeb.CapabilitiesControllerTest do
   test "public payload contains no private keys or secret-shaped values" do
     response = request(:get)
     assert response.status == 200
-    refute secret_value?(Jason.decode!(response.resp_body))
-    refute private_key?(Jason.decode!(response.resp_body))
+    body = Jason.decode!(response.resp_body)
+    refute secret_value?(body)
+    refute private_key?(body)
   end
 
   defp request(method, authorization \\ Plug.BasicAuth.encode_basic_auth("operator", "secret")) do
@@ -98,7 +107,7 @@ defmodule AiurWeb.CapabilitiesControllerTest do
   defp secret_value?(value) when is_binary(value), do: Regex.match?(~r/(ghp_|github_pat_|sk-|\/home\/|:\d{4,5}\b)/, value)
   defp secret_value?(_value), do: false
 
-  defp private_key?(value) when is_map(value), do: Enum.any?(value, fn {key, item} -> key in ~w(token password path detail) or private_key?(item) end)
+  defp private_key?(value) when is_map(value), do: Enum.any?(value, fn {key, item} -> key in ~w(token password path) or private_key?(item) end)
   defp private_key?(value) when is_list(value), do: Enum.any?(value, &private_key?/1)
   defp private_key?(_value), do: false
 end

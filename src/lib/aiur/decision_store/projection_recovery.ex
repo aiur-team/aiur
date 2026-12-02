@@ -2,6 +2,7 @@ defmodule Aiur.DecisionStore.ProjectionRecovery do
   @moduledoc false
 
   alias Aiur.{Decision, DecisionEvent, DecisionProjection, JsonStore, Signal}
+  alias Aiur.DecisionStore.ReadModel
   alias Aiur.Protocol.ObservationAge
   require Logger
 
@@ -46,11 +47,27 @@ defmodule Aiur.DecisionStore.ProjectionRecovery do
     prior = Map.get(current, event.decision_id)
     decision = DecisionProjection.reduce(List.wrap(prior) ++ [event]).current[event.decision_id]
     withheld? = MapSet.member?(ids, event.event_id)
+    pending = attribute_pending_request(pending, decision, event)
     pending = if withheld?, do: [{decision, event} | pending], else: pending
     {Map.put(current, event.decision_id, decision), pending}
   end
 
   defp replay_record(_unknown, acc, _ids), do: acc
+
+  # A crash between the two appends and projection repair must still publish
+  # the requested notification with its subsequently replayed attribution.
+  defp attribute_pending_request(pending, decision, %DecisionEvent{type: :request_attributed}) do
+    Enum.map(pending, fn
+      {%Decision{decision_id: id, version: version}, %DecisionEvent{type: :requested} = request}
+      when id == decision.decision_id and version == decision.version ->
+        {decision, request}
+
+      other ->
+        other
+    end)
+  end
+
+  defp attribute_pending_request(pending, _decision, _event), do: pending
 
   defp last_id(records) do
     Enum.reduce(records, nil, fn record, id -> Map.get(record, :event_id, id) end)
@@ -58,11 +75,15 @@ defmodule Aiur.DecisionStore.ProjectionRecovery do
 
   @spec enqueue(map(), Decision.t(), DecisionEvent.t()) :: map()
   def enqueue(state, decision, event) do
-    %{state | pending_notifications: state.pending_notifications ++ [{decision, event}], last_event_id: event.event_id}
+    state = %{state | pending_notifications: state.pending_notifications ++ [{decision, event}], last_event_id: event.event_id}
+    ReadModel.note_change(state, decision.decision_id)
   end
 
   @spec repair(map(), (Decision.t(), DecisionEvent.t(), map() -> term())) :: map()
   def repair(%{projection_path: nil} = state, _notify), do: state
+
+  # Keep the last good checkpoint until repair has committed the salvaged journal.
+  def repair(%{health: {:corrupt, _, _}} = state, _notify), do: state
 
   def repair(%{writable?: false} = state, _notify) do
     _ = write(state)
@@ -100,7 +121,7 @@ defmodule Aiur.DecisionStore.ProjectionRecovery do
 
   defp healthy(state) do
     if state.projection_retry, do: Process.cancel_timer(state.projection_retry)
-    if match?({:projection_stale, _}, state.health), do: send(self(), :decision_projection_recovered)
+    if match?({:projection_stale, _}, state.health), do: send(Map.get(state, :notification_owner, self()), :decision_projection_recovered)
     %{state | health: :writable, projection_retry: nil, projection: :healthy}
   end
 
@@ -120,7 +141,7 @@ defmodule Aiur.DecisionStore.ProjectionRecovery do
       )
     end
 
-    timer = state.projection_retry || Process.send_after(self(), :repair_decision_projection, 1_000)
+    timer = state.projection_retry || Process.send_after(Map.get(state, :notification_owner, self()), :repair_decision_projection, 1_000)
     %{state | health: {:projection_stale, since}, projection_retry: timer, projection: {:stale, since, reason}}
   end
 

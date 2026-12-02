@@ -3,7 +3,7 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
   Applies worker-reported control state and rejections to the running entry.
   """
 
-  alias Aiur.{AlertFeed, Alerts}
+  alias Aiur.{AlertFeed, Signal}
   alias Aiur.Orchestrator.ControlLifecycle
   alias Aiur.Orchestrator.Dispatcher
   alias Aiur.Orchestrator.DurationCapRelease
@@ -98,7 +98,7 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
     )
 
     if previous_status == :paused and status == :working and stalled_alert_open?(updated_running_entry) do
-      Alerts.emit_system("ticket.#{Map.get(updated_running_entry, :identifier)}.agent.stalled.resolved",
+      Signal.alert("ticket.#{Map.get(updated_running_entry, :identifier)}.agent.stalled.resolved",
         message: "Agent resumed and is making progress",
         issue: Map.get(updated_running_entry, :issue),
         workspace: Map.get(updated_running_entry, :workspace_path),
@@ -133,7 +133,7 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
   defp put_usage_limit_reset(entry, _status, _reason, _payload), do: Map.delete(entry, :usage_limit_reset_at)
 
   defp put_usage_limit_session(entry, :paused, :usage_limit_exhausted, payload),
-    do: Map.put(entry, :usage_limit_session, Map.take(payload, [:session_id, :account_name, :cwd, :backend]))
+    do: Map.put(entry, :usage_limit_session, Map.take(payload, [:session_id, :account_name, :cwd, :backend, :credit_limited]))
 
   defp put_usage_limit_session(entry, _status, _reason, _payload), do: entry
 
@@ -267,8 +267,9 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
     Map.put(running_entry, :control, control)
   end
 
-  defp clear_agent_pause_on_work(%{paused_reason: :agent_pause_request} = entry, :working),
-    do: Map.delete(entry, :paused_reason)
+  defp clear_agent_pause_on_work(%{paused_reason: reason} = entry, :working)
+       when reason in [:agent_pause_request, :input_required],
+       do: Map.delete(entry, :paused_reason)
 
   defp clear_agent_pause_on_work(entry, _status), do: entry
 

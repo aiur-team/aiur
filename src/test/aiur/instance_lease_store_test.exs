@@ -6,6 +6,9 @@ defmodule Aiur.Instance.LeaseStoreTest do
   alias Aiur.TrackerIdentity
 
   test "ticket keys normalize issue and provider shapes to one repository-qualified key" do
+    assert {:ok, "acme/widgets"} = LeaseStore.repository_key("Acme/Widgets")
+    assert {:error, :invalid_repository} = LeaseStore.repository_key("not-a-repo")
+
     identity = %TrackerIdentity{
       status: :joinable,
       kind: :github,
@@ -28,6 +31,26 @@ defmodule Aiur.Instance.LeaseStoreTest do
     assert {:ok, ^configured_key} = LeaseStore.ticket_key("#42")
     assert {:error, :invalid_ticket_key} = LeaseStore.ticket_key(%{number: "unknown"})
     assert {:error, :invalid_ticket_key} = LeaseStore.ticket_key(%{"number" => 42, "repository" => "acme/widgets/extra"})
+  end
+
+  test "leader claim and renew return store_unavailable when the store server is down" do
+    dead_server =
+      start_supervised!(
+        {Task,
+         fn ->
+           receive do
+             :stop -> :ok
+           end
+         end}
+      )
+
+    ref = Process.monitor(dead_server)
+    send(dead_server, :stop)
+    assert_receive {:DOWN, ^ref, :process, ^dead_server, :normal}, 1_000
+
+    for result <- [LeaseStore.claim_leader("owner/repo", server: dead_server), LeaseStore.renew_leader("owner/repo", server: dead_server)] do
+      assert {:error, {:store_unavailable, _reason}} = result
+    end
   end
 
   test "an unavailable PostgreSQL store leaves its supervisor and sibling services alive" do
@@ -60,7 +83,7 @@ defmodule Aiur.Instance.LeaseStoreTest do
     ]
 
     {:ok, supervisor} = Supervisor.start_link(children, strategy: :one_for_one)
-    on_exit(fn -> if Process.alive?(supervisor), do: safe_stop_supervisor(supervisor) end)
+    on_exit(fn -> safe_stop_supervisor(supervisor) end)
 
     assert_receive {:store_alert, "system.instance.ownership_unknown"}, 5_000
 
@@ -75,6 +98,33 @@ defmodule Aiur.Instance.LeaseStoreTest do
     refute_receive {:store_alert, "system.instance.ownership_unknown"}, 100
   end
 
+  @tag :tmp_dir
+  test "a lease store outage in GitHub ownership mode emits a warning without attention", %{tmp_dir: tmp_dir} do
+    previous = Application.get_env(:aiur, :workflow_file_path)
+    path = Path.join(tmp_dir, "config")
+    File.write!(path, "tracker:\n  kind: memory\ninstance:\n  ownership: github\n")
+
+    on_exit(fn ->
+      if previous, do: Aiur.Workflow.set_workflow_file_path(previous), else: Aiur.Workflow.clear_workflow_file_path()
+    end)
+
+    :ok = Aiur.Workflow.set_workflow_file_path(path)
+    parent = self()
+
+    start_supervised!(
+      {LeaseStore,
+       name: Module.concat(__MODULE__, GitHubOwnershipStore),
+       known_instance_count: 1,
+       connect_fun: fn _state -> {:error, :offline} end,
+       alert_fun: fn topic, opts -> send(parent, {:store_alert, topic, opts}) end}
+    )
+
+    assert_receive {:store_alert, "system.instance.ownership_unknown", opts}, 5_000
+    assert opts[:needs_attention] == false
+    assert opts[:severity] == "warning"
+    assert opts[:message] == "Shared lease store unavailable; ownership continues on GitHub, run leases are off."
+  end
+
   test "a worker stops after failed renewals pass the safe lease deadline" do
     previous = Application.get_env(:aiur, :lease_database_url)
     Application.put_env(:aiur, :lease_database_url, "postgres://test.invalid/aiur")
@@ -86,10 +136,9 @@ defmodule Aiur.Instance.LeaseStoreTest do
     server = Module.concat(__MODULE__, "Renewal#{System.unique_integer([:positive])}")
     {:ok, store} = LeaseStore.start_link(name: server, url: nil, instance_id: "self", leases: MapSet.new(["owner/repo#42"]))
     Process.unlink(store)
-    on_exit(fn -> if Process.alive?(store), do: safe_stop_genserver(store) end)
+    on_exit(fn -> safe_stop_genserver(store) end)
 
-    {:ok, clock} = Agent.start_link(fn -> 0 end)
-    on_exit(fn -> if Process.alive?(clock), do: Agent.stop(clock) end)
+    clock = start_supervised!({Agent, fn -> 0 end}, id: make_ref())
     parent = self()
 
     {worker, monitor} =
@@ -130,7 +179,7 @@ defmodule Aiur.Instance.LeaseStoreTest do
     server = Module.concat(__MODULE__, "BlockedRenewal#{System.unique_integer([:positive])}")
     {:ok, store} = LeaseStore.start_link(name: server, url: nil, instance_id: "self", leases: MapSet.new(["owner/repo#42"]))
     Process.unlink(store)
-    on_exit(fn -> if Process.alive?(store), do: safe_stop_genserver(store) end)
+    on_exit(fn -> safe_stop_genserver(store) end)
     parent = self()
 
     {worker, monitor} =
@@ -181,16 +230,18 @@ defmodule Aiur.Instance.LeaseStoreTest do
         {:ok, right_pid} = LeaseStore.start_link(name: right, url: url, instance_id: right_id)
 
         on_exit(fn ->
-          if Process.alive?(left_pid), do: safe_stop_genserver(left_pid)
-          if Process.alive?(right_pid), do: safe_stop_genserver(right_pid)
+          safe_stop_genserver(left_pid)
+          safe_stop_genserver(right_pid)
         end)
 
         assert LeaseStore.claim(key, server: left) == :acquired
+        assert {:ok, [^key]} = LeaseStore.owned_tickets(server: left)
         assert LeaseStore.claim(key, server: right) == :held
         assert LeaseStore.holder(key, server: right) == {:held, left_id}
         assert LeaseStore.owned?(key, server: left, instance_id: left_id)
         refute LeaseStore.owned?(key, server: right, instance_id: right_id)
         assert :ok = LeaseStore.release(key, server: left)
+        assert {:ok, []} = LeaseStore.owned_tickets(server: left)
 
         results =
           [
@@ -248,6 +299,24 @@ defmodule Aiur.Instance.LeaseStoreTest do
         assert LeaseStore.renew(expiry_key, server: left, ttl_ms: 100) == {:error, :lease_lost}
         assert :ok = LeaseStore.release(expiry_key, server: left)
         assert LeaseStore.holder(expiry_key, server: right) == {:held, right_id}
+
+        repository = "lease-test/leader-#{suffix}"
+        assert LeaseStore.claim_leader(repository, server: left, ttl_ms: 5_000) == :acquired
+        assert LeaseStore.claim_leader(repository, server: right, ttl_ms: 5_000) == :held
+        assert %{instance_id: ^left_id, heartbeat_at: %DateTime{}, expires_at: %DateTime{}} = LeaseStore.leader(repository, server: right)
+        assert LeaseStore.leader_owned?(repository, server: left, instance_id: left_id)
+        refute LeaseStore.leader_owned?(repository, server: right, instance_id: right_id)
+
+        assert {:ok, %{num_rows: 1}} =
+                 Postgrex.query(
+                   connection,
+                   "UPDATE aiur_repository_leases SET expires_at = clock_timestamp() - interval '1 second' WHERE repository = $1",
+                   [repository]
+                 )
+
+        assert LeaseStore.claim_leader(repository, server: right, ttl_ms: 5_000) == :acquired
+        assert LeaseStore.renew_leader(repository, server: left, ttl_ms: 5_000) == {:error, :lease_lost}
+        assert %{instance_id: ^right_id} = LeaseStore.leader(repository, server: left)
     end
   end
 

@@ -17,6 +17,11 @@ Aiur therefore records each comment it has processed by its identity, and both p
 | A comment is edited | The agent wakes again. The record stores the comment's `updated_at`, so an edit is a new state of that comment rather than a repeat of it. |
 | No webhook installed | Nothing is ever recorded by a delivery, so nothing is ever suppressed. Polling behaves exactly as it did before. |
 
+When a worker updates a match through ticket intake, the configured daemon
+login's marked comment delivers a link to the receiving worker. The webhook
+and comment sweep share deduplication for that notice. The follow-up text
+stays in the linked GitHub comment.
+
 Inline review comments on a pull request coalesce per **review thread**, not per comment. A review thread is one finding plus its replies, so a reviewer adding several comments to one thread wakes the agent once.
 
 The webhook resolves a delivered comment's thread from the comment's own node id, so both pipes key inline feedback the same way. A follow-up comment on an already-woken thread within the one-hour replay window does not wake a second time; it wakes once the thread is re-read after the window passes.
@@ -25,6 +30,20 @@ If the delivery cannot be resolved to a thread, it is keyed on its own comment i
 
 If the record is unavailable or unreadable, Aiur behaves as though it were absent: it publishes, and the existing one-hour replay window catches short-range duplicates. A duplicate wake is recoverable; a dropped comment is not.
 
+
+## Ticket discussion and description updates
+
+Aiur queues trusted issue comments and description edits for the worker's next safe checkpoint. A description edit comes from the `issues.edited` webhook when the body changes. Comment polling also picks up comments that miss the webhook.
+
+New input on a ticket waiting for CI or human review can move the ticket to rework when it has an open PR. Operator holds, blocking Commands, and approved PRs in the merge queue keep the input queued. Agent and bot echoes do not wake workers.
+
+Existing comment reactivation and review routing still run. Transient wake failures retry and raise an attention when they reach the retry limit.
+
+In single-account mode, the GitHub guard records a short-lived receipt for an agent’s explicit `gh issue edit` body write. Aiur compares the receipt with the webhook’s ticket, body digest, and update timestamp before suppressing the echo. Subsequent edits remain eligible even if they retain a legacy authorship marker in the description.
+
+Ticket intake records the same receipt for its description update. The
+receiving worker gets the linked comment notice, and the description write
+does not trigger a second wake.
 
 ## One record for one resource
 
@@ -53,6 +72,10 @@ A webhook delivery is the cheapest writer of all — GitHub has already paid for
 | A delayed delivery carrying older state | Refused. A body cannot walk a resource backwards and then be reported as freshly fetched. |
 
 For ticket-branch PRs, a webhook's REST-shaped body replaces the cached branch row. The store retains the sweep poll's GraphQL-only review and landing fields only when the PR head SHA and `updated_at` still match; a changed PR invalidates those facts until the next poll.
+
+Verified PR `opened` and `synchronize` deliveries also retain the head update time. Review or poll updates preserve that evidence only for the same PR and head SHA; an otherwise observed head change clears it. Command overrides use this timestamp to distinguish a push after delivery from a delayed observation of earlier work.
+
+The cached ticket-PR reader accepts a partial poll update when that verified head evidence survives. Poll-only bodies and changed heads without delivery evidence remain unavailable; the existing freshness bound still applies.
 
 A deposit records what Aiur is *holding*, never what it has *handled*. The two are separate facts: only a successful publish marks a comment processed, so caching a body can never suppress the event for it — including for a change Aiur made itself, where the body is cached and the self-loop stays filtered.
 

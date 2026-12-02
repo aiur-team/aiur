@@ -5,8 +5,9 @@ defmodule Aiur.LandingWatch do
 
   alias Aiur.Alerts
   alias Aiur.Events
-  alias Aiur.GitHub.{CiReadiness, CIRecovery, Client, HumanReviewGate, Transport}
-  alias Aiur.LandingWatch.{Classifier, ConflictRouting, ConflictUpdate, DisjointFailureCache, HeldApproval, Journal, LandingReconciliation, LocalRead, Observer, PrRerun, QueueAdmission, RunnerQueue}
+  alias Aiur.GitHub.{Access, CiReadiness, CIRecovery, Client, HumanReviewGate}
+  alias Aiur.LandingWatch.{Classifier, ConflictRouting, ConflictUpdate, DisjointFailureCache, HeldApproval, Journal, LandingReconciliation, LocalRead, Observer, PrRerun}
+  alias Aiur.LandingWatch.{PolicyLanding, QueueAdmission, RunnerQueue, UnapprovedRecovery}
   alias Aiur.LandingWatch.RecoveryRuntime
   alias Aiur.LandingWatch.TicketLookup
   alias Aiur.Orchestrator.TicketTransition
@@ -119,11 +120,14 @@ defmodule Aiur.LandingWatch do
     Keyword.get(state.opts, :send_after_fun, &Process.send_after/3).(self(), :poll, state.interval_ms)
   end
 
-  @doc false
   @spec poll(keyword()) :: :ok | {:error, term()}
   def poll(opts \\ []), do: poll_once(opts)
 
   defp poll_once(opts) do
+    if Aiur.LocalMergeQueue.enabled?(), do: :ok, else: poll_hosted(opts)
+  end
+
+  defp poll_hosted(opts) do
     case LocalRead.run(Keyword.get(opts, :observe_fun, &Observer.observe/1), [opts], opts) do
       {:ok, observations} when is_list(observations) -> poll_observations(observations, opts)
       {:error, _} = error -> error
@@ -172,14 +176,25 @@ defmodule Aiur.LandingWatch do
     end
   end
 
-  @doc false
   @spec process(map(), keyword()) :: :ok | {:error, term()}
   def process(%{number: number, head: head} = observation, opts) when is_integer(number) and is_binary(head) do
-    # A merge head the watcher made has no approval, so its auto-merge retry runs before the approval gate (#6088).
-    with :ok <- Keyword.get(opts, :retry_arm_fun, &ConflictUpdate.retry_arm/2).(observation, opts), do: process_approved(observation, opts)
+    case PolicyLanding.process(observation, opts) do
+      :legacy -> process_legacy(observation, opts)
+      result -> result
+    end
   end
 
   def process(_observation, _opts), do: :ok
+
+  defp process_legacy(observation, opts) do
+    with :ok <- Keyword.get(opts, :retry_arm_fun, &ConflictUpdate.retry_arm/2).(observation, opts) do
+      if Classifier.approved_at_head?(Map.get(observation, :raw, %{})) do
+        process_approved(observation, opts)
+      else
+        UnapprovedRecovery.process(observation, opts)
+      end
+    end
+  end
 
   defp process_approved(%{number: number, raw: raw, head: head} = observation, opts) do
     current_approval = Keyword.get(opts, :approved_fun, &HumanReviewGate.pull_request_approved_at_head?/2)
@@ -212,13 +227,13 @@ defmodule Aiur.LandingWatch do
     end
   end
 
-  @doc false
   @spec rework(map(), [map()], keyword()) :: :ok | {:error, term()}
   def rework(observation, failures, opts) do
     if Keyword.get(opts, :hold_rework, false), do: :ok, else: route_rework(observation, failures, opts)
   end
 
-  defp hydrate_failed_jobs(runs, opts) do
+  @spec hydrate_failed_jobs([map()], keyword()) :: {:ok, [map()]} | {:error, term()}
+  def hydrate_failed_jobs(runs, opts) do
     runs
     |> Enum.reduce_while({:ok, []}, fn run, {:ok, acc} ->
       case hydrate_run(run, opts) do
@@ -322,7 +337,6 @@ defmodule Aiur.LandingWatch do
     emit_once(observation, marker, topic, message, "cancelled_run", true, opts)
   end
 
-  @doc false
   @spec emit_once(map(), String.t(), String.t(), String.t(), String.t(), boolean(), keyword()) :: :ok | {:error, term()}
   def emit_once(observation, marker, topic, message, reason, needs_attention, opts) do
     case Journal.claim_alert(observation.number, observation.head, marker, opts) do
@@ -400,8 +414,8 @@ defmodule Aiur.LandingWatch do
 
   defp enqueue_pull_request(observation) do
     api = fn "post", "graphql", %{query: query, variables: variables} ->
-      with {:ok, token} <- Transport.require_token([]),
-           do: Transport.github_graphql(&Transport.default_request_fun/1, token, query, variables, caller: "landing_watch_enqueue")
+      with {:ok, token} <- Access.require_token([]),
+           do: Access.github_graphql(&Access.default_request_fun/1, token, query, variables, caller: "landing_watch_enqueue")
     end
 
     Queue.enqueue(api, %{node_id: observation.node_id, head: observation.head})

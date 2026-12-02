@@ -2,10 +2,49 @@ defmodule Aiur.Commands do
   @moduledoc """
   Public entry point for Commands and Asks.
 
-  The existing Decision services retain persistence, validation and delivery
-  ownership; this facade preserves their arguments and results. All supported
-  arities stay together so the public delegation contract is easy to audit.
+  Decision services retain persistence, validation and delivery ownership.
   """
+  @spec requester_notified(String.t(), String.t(), keyword()) :: {:ok, map()} | {:error, term()}
+  defdelegate requester_notified(decision_id, action_id, opts \\ []), to: Aiur.Commands.ExecutorDelivery, as: :on_enqueued
+
+  @doc "Accepts an override and resolves routing before entering the serialized store."
+  @spec override(String.t(), map(), keyword(), GenServer.server()) :: {:ok, map()} | {:error, term()}
+  defdelegate override(id, payload, opts \\ [], server \\ Aiur.DecisionStore), to: Aiur.DecisionStore
+
+  @doc "The active override's effective work ticket, retaining the original Command identity."
+  @spec override_target_ticket(Aiur.Decision.t()) :: map()
+  defdelegate override_target_ticket(decision), to: Aiur.Commands.Overrides, as: :target_ticket
+  @spec prepare_override_prompt(String.t(), keyword()) :: keyword()
+  defdelegate prepare_override_prompt(identifier, opts), to: Aiur.Commands.OverridePrompt, as: :prepare
+  @spec render_pending_overrides(keyword()) :: String.t()
+  defdelegate render_pending_overrides(opts), to: Aiur.Commands.OverridePrompt, as: :render
+  @spec record_override_prompt_receipt(map(), keyword()) :: :ok
+  defdelegate record_override_prompt_receipt(message, opts), to: Aiur.Commands.OverridePrompt, as: :received
+  @spec pending_override(Aiur.Decision.t()) :: map() | nil
+  defdelegate pending_override(decision), to: Aiur.Commands.Overrides, as: :pending
+  @spec pending_resume_override(Aiur.Decision.t()) :: map() | nil
+  defdelegate pending_resume_override(decision), to: Aiur.Commands.Overrides, as: :resume_request
+  @doc "Whether the current override may be dispatched to its effective worker."
+  @spec override_dispatchable?(Aiur.Decision.t()) :: boolean()
+  defdelegate override_dispatchable?(decision), to: Aiur.DecisionStore.Overrides, as: :dispatchable?
+  @spec notify_override_merge(String.t() | integer()) :: :ok
+  defdelegate notify_override_merge(identifier), to: Aiur.DecisionStore.OverrideMerges, as: :notify
+  @spec record_command_fact(String.t(), atom(), map(), keyword()) :: {:ok, map()} | {:error, term()}
+  defdelegate record_command_fact(decision_id, type, data, opts \\ []), to: Aiur.DecisionStore
+  @spec override_handoff_candidates(String.t(), keyword()) :: {:ok, [map()]} | {:error, term()}
+  defdelegate override_handoff_candidates(identifier, opts \\ []), to: Aiur.DecisionStore
+  @spec record_override_handoff(String.t(), [map()], map(), keyword()) :: :ok | {:error, term()}
+  defdelegate record_override_handoff(identifier, snapshots, receipt, opts \\ []), to: Aiur.DecisionStore
+  @spec needs_you?(map()) :: boolean()
+  defdelegate needs_you?(decision), to: Aiur.Commands.Routing.Policy
+  defdelegate validate_review_handoff(labels, identifier, decisions), to: Aiur.Commands.OutcomeGate, as: :validate_handoff
+  @spec matches_route?(map(), atom() | nil) :: boolean()
+  defdelegate matches_route?(decision, route), to: Aiur.Commands.Routing.Policy
+  defdelegate override_rows(decision), to: Aiur.Commands.OverridePresentation, as: :rows
+  @spec pending_override_status(map()) :: map() | nil
+  defdelegate pending_override_status(decision), to: Aiur.Commands.OverridePresentation, as: :pending
+  @spec public_v2(Aiur.Decision.t()) :: map()
+  defdelegate public_v2(decision), to: Aiur.Commands.Projection
 
   @spec agent_lifecycle(:acknowledged | :resolved, map(), keyword()) ::
           {:ok, map()} | {:error, term()}
@@ -14,16 +53,12 @@ defmodule Aiur.Commands do
   @spec agent_lifecycle(:acknowledged | :resolved, map(), keyword(), GenServer.server()) ::
           {:ok, map()} | {:error, term()}
   defdelegate agent_lifecycle(type, payload, opts, server), to: Aiur.DecisionStore
-
   @spec all_asks(String.t()) :: {:ok, [Aiur.Asks.ask()]} | {:error, term()}
   defdelegate all_asks(repo), to: Aiur.Asks, as: :all
-
   @spec get(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
   defdelegate get(decision_id, opts \\ []), to: Aiur.DecisionQuery
-
   @spec answer(String.t(), map()) :: {:ok, map()} | {:error, term()}
   defdelegate answer(decision_id, payload), to: Aiur.DecisionStore
-
   @spec answer(String.t(), map(), keyword()) :: {:ok, map()} | {:error, term()}
   defdelegate answer(decision_id, payload, opts), to: Aiur.DecisionStore
 
@@ -39,16 +74,16 @@ defmodule Aiur.Commands do
           {:ok, %{source_id: String.t(), legacy_attention: map()}} | {:error, term()}
   defdelegate attention_correlation(issue, slug), to: Aiur.DecisionAttention, as: :correlation
 
-  @spec blocked_ticket_ids() :: {:ok, MapSet.t(String.t())} | {:error, :store_unavailable}
+  @spec blocked_ticket_ids() :: {:ok, MapSet.t(term())} | {:error, :store_unavailable}
   defdelegate blocked_ticket_ids(), to: Aiur.DecisionStore
-
-  @spec blocked_ticket_ids(GenServer.server()) ::
-          {:ok, MapSet.t(String.t())} | {:error, :store_unavailable}
+  @spec blocked_ticket_ids(GenServer.server()) :: {:ok, MapSet.t(term())} | {:error, :store_unavailable}
   defdelegate blocked_ticket_ids(server), to: Aiur.DecisionStore
 
+  @doc false
+  @spec decision_ticket_key(map()) :: Aiur.DecisionTicketKey.t() | nil
+  defdelegate decision_ticket_key(ticket), to: Aiur.DecisionTicketKey, as: :from_ticket
   @spec classify_supervisor_token(term()) :: Aiur.SupervisorToken.classification()
   defdelegate classify_supervisor_token(token), to: Aiur.SupervisorToken, as: :classify
-
   @spec create_ask(String.t(), map()) :: {:ok, Aiur.Asks.ask()} | {:error, term()}
   defdelegate create_ask(repo, attrs), to: Aiur.Asks, as: :create
 
@@ -57,22 +92,18 @@ defmodule Aiur.Commands do
 
   @spec default_api() :: module()
   defdelegate default_api(), to: Aiur.Commands.Defaults
-
   @spec default_attention() :: module()
   defdelegate default_attention(), to: Aiur.Commands.Defaults
-
   @spec default_metrics() :: module()
   defdelegate default_metrics(), to: Aiur.Commands.Defaults
-
   @spec default_store() :: module()
   defdelegate default_store(), to: Aiur.DecisionQuery
-
+  @spec repair_journal() :: {:ok, map()} | {:error, term()}
+  defdelegate repair_journal(), to: Aiur.DecisionStore
   @spec defer(String.t()) :: {:ok, map()} | {:error, term()}
   defdelegate defer(decision_id), to: Aiur.DecisionStore
-
   @spec defer(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
   defdelegate defer(decision_id, opts), to: Aiur.DecisionStore
-
   @spec defer(String.t(), keyword(), GenServer.server()) :: {:ok, map()} | {:error, term()}
   defdelegate defer(decision_id, opts, server), to: Aiur.DecisionStore
 
@@ -155,15 +186,19 @@ defmodule Aiur.Commands do
   defdelegate handle_revision_follow_up(decision_id, action_id, opts, server, timeout),
     to: Aiur.DecisionStore
 
+  @spec audit_history(String.t(), GenServer.server()) :: {:ok, list()} | {:error, term()}
+  defdelegate audit_history(decision_id, server), to: Aiur.DecisionStore
+
   @spec history() :: [map()]
   defdelegate history(), to: Aiur.DecisionHistory, as: :list
 
   @spec history(keyword()) :: [map()]
   defdelegate history(opts), to: Aiur.DecisionHistory, as: :list
 
+  @spec dispatch_decisions(GenServer.server(), timeout()) :: [Aiur.Decision.t()] | :unavailable
+  defdelegate dispatch_decisions(server, timeout), to: Aiur.DecisionStore.Reads
   @spec list_decisions() :: [Aiur.Decision.t()]
   defdelegate list_decisions(), to: Aiur.DecisionStore, as: :list
-
   @spec list_decisions(GenServer.server()) :: [Aiur.Decision.t()]
   defdelegate list_decisions(server), to: Aiur.DecisionStore, as: :list
 
@@ -454,6 +489,9 @@ defmodule Aiur.Commands do
   @spec validate_delivery(map(), GenServer.server()) ::
           {:ok, :accepted | :ignored} | {:error, term()}
   defdelegate validate_delivery(item, server), to: Aiur.DecisionStore
+  @doc "Find or create a parked successor for uncontinuable work."
+  @spec override_successor(Aiur.Decision.t(), map(), map(), keyword()) :: {:ok, map()} | {:error, term()}
+  defdelegate override_successor(decision, record, pr, opts), to: Aiur.Commands.CorrectiveTicket, as: :successor
   @spec capability_ids() :: [String.t()]
   defdelegate capability_ids(), to: Aiur.DecisionStore.CapabilityProvider
 
