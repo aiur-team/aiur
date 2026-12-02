@@ -13,7 +13,6 @@ Aiur.Gateway.DiscoveryHttpTest	http_get keeps a disabled hello (404) apart from 
 Aiur.GitHub.Budget.LedgerAndCeilingsTest	warn_metering_unavailable/0 stays silent when the broker can run	#7550	2026-11-20
 Aiur.GitHub.Quota.RefreshAndAnonymousTest	*	#8419	2026-12-15
 Aiur.GitHub.ResourceStore.MergeTest	merging into a held body concurrent merges lose nothing and the body never goes backwards	#6609	2026-11-10
-Aiur.Intent.SyncTest	1200 rows arrive in three pages, with the overlap fetched only on the first	#8549	2026-12-16
 Aiur.LandingWatch.QuarantinePRTest	when only auto-merge fails, the retry reuses the committed branch and writes no new head	#7383	2026-11-15
 Aiur.Opencode.SlotSupervisorTest	acquire_slot_or_grow/0 with a consumed slot delegates growth to the globally registered slot policy	#7848	2026-11-22
 Aiur.OperatorSendTimeoutTest	*	#6144	2026-12-31
