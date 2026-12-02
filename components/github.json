@@ -4,6 +4,7 @@
   "layer": 2,
   "kind": "in-app",
   "paths": [
+    "packages/elixir/backends/lib/aiur/github/**",
     "src/lib/aiur/allowed_contributors.ex",
     "src/lib/aiur/allowed_contributors/**",
     "src/lib/aiur/ci/failure_digest.ex",
@@ -19,8 +20,7 @@
     "src/lib/aiur/open_ticket_source.ex",
     "src/lib/aiur/open_ticket_source/**",
     "src/lib/aiur/pr_merge/queue.ex",
-    "src/lib/aiur/webhooks/delivery_mode.ex",
-    "packages/elixir/backends/lib/aiur/github/**"
+    "src/lib/aiur/webhooks/delivery_mode.ex"
   ],
   "facades": [
     "Aiur.AllowedContributors",
@@ -49,10 +49,13 @@
     "Aiur.GitHub.HumanReviewGate",
     "Aiur.GitHub.IssueCreation",
     "Aiur.GitHub.IssueDependencies",
+    "Aiur.GitHub.IssuePayload",
+    "Aiur.GitHub.IssueReader",
     "Aiur.GitHub.IssueRelationships",
     "Aiur.GitHub.IssueState",
     "Aiur.GitHub.Issues",
     "Aiur.GitHub.LabelCatalogue",
+    "Aiur.GitHub.LabelNames",
     "Aiur.GitHub.Labels",
     "Aiur.GitHub.LandingWithdrawal",
     "Aiur.GitHub.MainFixer",
@@ -80,10 +83,7 @@
     "Aiur.OpenTicketSource",
     "Aiur.OpenTicketSource.Snapshot",
     "Aiur.PrMerge.Queue",
-    "Aiur.Webhooks.DeliveryMode",
-    "Aiur.GitHub.IssuePayload",
-    "Aiur.GitHub.IssueReader",
-    "Aiur.GitHub.LabelNames"
+    "Aiur.Webhooks.DeliveryMode"
   ],
   "requires": [
     "agent-sandbox",

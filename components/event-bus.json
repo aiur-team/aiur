@@ -4,6 +4,10 @@
   "layer": 1,
   "kind": "in-app",
   "paths": [
+    "packages/elixir/backends/lib/aiur/events/event_counter.ex",
+    "packages/elixir/backends/lib/aiur/events/journal.ex",
+    "packages/elixir/backends/lib/aiur/events/topic.ex",
+    "packages/elixir/backends/lib/aiur/events/topic_exchange.ex",
     "src/lib/aiur/agent_events.ex",
     "src/lib/aiur/agent_pubsub.ex",
     "src/lib/aiur/agent_pubsub/**",
@@ -34,7 +38,6 @@
     "src/lib/aiur/events/history_store.ex",
     "src/lib/aiur/events/id_generator.ex",
     "src/lib/aiur/events/instance_id.ex",
-    "packages/elixir/backends/lib/aiur/events/journal.ex",
     "src/lib/aiur/events/journaled_publish.ex",
     "src/lib/aiur/events/outbound/delivery.ex",
     "src/lib/aiur/events/outbound/event.ex",
@@ -47,13 +50,10 @@
     "src/lib/aiur/events/subscription_store/persistence.ex",
     "src/lib/aiur/events/subscription_store/processing.ex",
     "src/lib/aiur/events/subscription_store_supervisor.ex",
-    "packages/elixir/backends/lib/aiur/events/topic.ex",
     "src/lib/aiur/events/trace.ex",
     "src/lib/aiur/events/trust_classifier.ex",
     "src/lib/aiur/events/universal_subscriptions.ex",
-    "src/lib/aiur/ticket_observation.ex",
-    "packages/elixir/backends/lib/aiur/events/event_counter.ex",
-    "packages/elixir/backends/lib/aiur/events/topic_exchange.ex"
+    "src/lib/aiur/ticket_observation.ex"
   ],
   "facades": [
     "Aiur.AgentEvents",
@@ -67,6 +67,7 @@
     "Aiur.Events.DurableConsumer",
     "Aiur.Events.DurableConsumer.ExportSource",
     "Aiur.Events.Envelope",
+    "Aiur.Events.EventCounter",
     "Aiur.Events.Export",
     "Aiur.Events.Export.Exporter",
     "Aiur.Events.HistoryStore",
@@ -78,12 +79,11 @@
     "Aiur.Events.SourcePolicy",
     "Aiur.Events.SubscriptionStore",
     "Aiur.Events.Topic",
+    "Aiur.Events.TopicExchange",
     "Aiur.Events.Trace",
     "Aiur.Events.TrustClassifier",
     "Aiur.Events.UniversalSubscriptions",
-    "Aiur.TicketObservation",
-    "Aiur.Events.EventCounter",
-    "Aiur.Events.TopicExchange"
+    "Aiur.TicketObservation"
   ],
   "facade_pending": null,
   "boundary_reference_allowlist": [

@@ -4,8 +4,8 @@
   "layer": 2,
   "kind": "in-app",
   "paths": [
-    "src/lib/aiur/linear/**",
-    "packages/elixir/backends/lib/aiur/linear/**"
+    "packages/elixir/backends/lib/aiur/linear/**",
+    "src/lib/aiur/linear/**"
   ],
   "facades": [
     "*"
