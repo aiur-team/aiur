@@ -3,11 +3,10 @@ defmodule Aiur.GitHub.Publication do
 
   alias Aiur.{Config, OptimisticStart, RepoBase, TicketBranch}
   alias Aiur.GitHub.Access.Token
+  alias Aiur.GitHub.Publication.Sidecar
   alias Aiur.GitHub.PullRequests
-  alias Aiur.Workspace.WipPreservation.Command
 
   @sha ~r/\A[0-9a-f]{40}\z/i
-  @git_command_timeout_ms 120_000
   @template_path Path.expand("../../../../.github/pull_request_template.md", __DIR__)
   @external_resource @template_path
   @template File.read!(@template_path)
@@ -94,24 +93,19 @@ defmodule Aiur.GitHub.Publication do
   end
 
   defp stage_and_push(staging, workspace, request, branch, base, repo, token, opts) do
-    git_env = RepoBase.git_auth_env(token)
-    bundle = Path.join(staging, "worker.bundle")
-    patch = Path.join(staging, "worker.patch")
+    sidecar_request = %{
+      workspace: workspace,
+      staging: staging,
+      branch: branch,
+      base_sha: base.sha,
+      base_ref: base.ref,
+      repo_url: repo.url,
+      git_env: RepoBase.git_auth_env(token),
+      commit_sha: request["commit_sha"],
+      format_patch: request["format_patch"]
+    }
 
-    result =
-      with {:ok, _out} <- command(staging, ["init"], opts),
-           {:ok, _out} <- command(staging, ["config", "core.hooksPath", "/dev/null"], opts),
-           {:ok, _out} <- command(staging, ["remote", "add", "origin", repo.url], opts),
-           {:ok, _out} <- command(staging, ["fetch", "--no-tags", "origin", base.ref], opts, git_env),
-           :ok <- verify_base_object(staging, base.sha, opts),
-           {:ok, _out} <- command(staging, ["checkout", "-b", branch, base.sha], opts),
-           {:ok, head_sha} <- import_source(staging, workspace, request, bundle, patch, branch, opts),
-           :ok <- descendant?(staging, base.sha, head_sha, opts),
-           {:ok, _out} <- command(staging, ["push", "--no-verify", "origin", "#{head_sha}:refs/heads/#{branch}"], opts, git_env) do
-        {:ok, head_sha}
-      else
-        {:error, reason} -> {:error, reason}
-      end
+    result = run_sidecar(sidecar_request, opts)
 
     case File.rm_rf(staging) do
       {:ok, _removed} ->
@@ -124,75 +118,12 @@ defmodule Aiur.GitHub.Publication do
     end
   end
 
-  defp import_source(staging, workspace, %{"commit_sha" => sha}, bundle, _patch, branch, opts)
-       when is_binary(sha) and is_binary(workspace) do
-    with {:ok, current_branch} <- command(workspace, ["branch", "--show-current"], opts),
-         :ok <- if(String.trim(current_branch) == branch, do: :ok, else: {:error, :workspace_branch_mismatch}),
-         {:ok, head_sha} <- command(workspace, ["rev-parse", "HEAD"], opts),
-         :ok <- if(String.trim(head_sha) == sha, do: :ok, else: {:error, :workspace_commit_mismatch}),
-         {:ok, _out} <- command(workspace, ["bundle", "create", bundle, sha], opts),
-         {:ok, _out} <- command(staging, ["fetch", "--no-tags", bundle, sha], opts),
-         {:ok, _out} <- command(staging, ["update-ref", "refs/heads/publication", sha], opts),
-         {:ok, head} <- command(staging, ["rev-parse", "refs/heads/publication^{commit}"], opts) do
-      sha_result({:ok, head})
-    else
-      {:error, reason} -> {:error, reason}
+  defp run_sidecar(request, opts) do
+    case Keyword.get(opts, :sidecar_runner) do
+      runner when is_function(runner, 1) -> runner.(request)
+      _ -> Sidecar.run(request)
     end
   end
-
-  defp import_source(staging, _workspace, %{"format_patch" => contents}, _bundle, patch, _branch, opts)
-       when is_binary(contents) do
-    with :ok <- File.write(patch, contents, [:binary]),
-         {:ok, _out} <- command(staging, ["am", "--3way", patch], opts),
-         {:ok, head} <- command(staging, ["rev-parse", "HEAD"], opts) do
-      sha_result({:ok, head})
-    end
-  end
-
-  defp import_source(_staging, _workspace, _request, _bundle, _patch, _branch, _opts), do: {:error, :source_unavailable}
-
-  defp verify_base_object(staging, sha, opts) do
-    case command(staging, ["merge-base", "--is-ancestor", sha, "FETCH_HEAD"], opts) do
-      {:ok, _} -> :ok
-      {:error, _} -> {:error, :base_commit_unavailable}
-    end
-  end
-
-  defp descendant?(staging, base, head, opts) do
-    case command(staging, ["merge-base", "--is-ancestor", base, head], opts) do
-      {:ok, _} -> :ok
-      {:error, _} -> {:error, :commit_not_based_on_authorized_base}
-    end
-  end
-
-  defp command(path, args, opts, env \\ []) do
-    git_args = ["-C", path | args]
-
-    case Keyword.get(opts, :git_command) do
-      run when is_function(run, 3) ->
-        case run.("git", git_args, stderr_to_stdout: true, env: env) do
-          {out, 0} -> {:ok, out}
-          {_out, _status} -> {:error, :publication_git_failed}
-        end
-
-      _default ->
-        case Command.run("git", git_args, timeout_ms: @git_command_timeout_ms, stderr_to_stdout: true, env: env) do
-          {:ok, {out, 0}} -> {:ok, out}
-          {:ok, {_out, _status}} -> {:error, :publication_git_failed}
-          {:error, {:command_timeout, _command, _args, _timeout}} -> {:error, :publication_git_timeout}
-          {:error, _reason} -> {:error, :publication_git_failed}
-        end
-    end
-  rescue
-    _ -> {:error, :publication_git_failed}
-  end
-
-  defp sha_result({:ok, output}) do
-    sha = String.trim(output)
-    if Regex.match?(@sha, sha), do: {:ok, sha}, else: {:error, :publication_commit_unavailable}
-  end
-
-  defp sha_result(_), do: {:error, :publication_commit_unavailable}
 
   defp close_issue(body, identifier) do
     if String.contains?(body, "Closes ##{identifier}"), do: body, else: "Closes ##{identifier}\n\n" <> body
