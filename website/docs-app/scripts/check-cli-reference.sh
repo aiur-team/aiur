@@ -69,6 +69,9 @@ source_flags="$(
     sed -n 's/^  @usage "\(.*\)"$/\1/p' "$repo_root/src/lib/aiur/pr_merge_cli.ex" \
       | grep -oE -- '--[a-z][a-z0-9-]*'
 
+    # Gateway proof options are validated by the TypeScript launcher.
+    sed -n '/^const valueFlags = /p' "$repo_root/packaging/npm/aiur-cli/libexec/proof/main.ts"
+
     # Alerts also validates transported argv in its control client.
     sed -n '/^  defp parse(\[/p' "$repo_root/src/lib/aiur/alerts_cli.ex"
 

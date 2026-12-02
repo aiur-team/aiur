@@ -11,13 +11,19 @@ defmodule Aiur.Orchestrator.DispatchPolicy.DesignGate do
 
   @ui_labels ["area:ui", "role:ui"]
   @approved_label "design:approved"
-  @design_line ~r/^Design:[ \t]*\S/m
 
   @spec held?(Issue.t()) :: boolean()
   def held?(%Issue{state: state, labels: labels, description: body}) do
     names = Enum.map(labels || [], &String.downcase/1)
 
     IssueStates.normalize_issue_state(state) == "todo" and Enum.any?(@ui_labels, &(&1 in names)) and
-      not (@approved_label in names and is_binary(body) and Regex.match?(@design_line, body))
+      not (@approved_label in names and is_binary(body) and Enum.any?(String.splitter(body, "\n"), &design_line?/1))
   end
+
+  defp design_line?("Design:" <> rest), do: design_value?(rest)
+  defp design_line?(_line), do: false
+
+  defp design_value?(<<byte, rest::binary>>) when byte in [?\s, ?\t], do: design_value?(rest)
+  defp design_value?(<<byte, _::binary>>), do: byte not in [?\r, ?\f, ?\v]
+  defp design_value?(<<>>), do: false
 end

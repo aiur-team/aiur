@@ -12,6 +12,8 @@ Choose a topic below. Existing section links lead to the same reference content.
 - [Voice configuration](./configuration-voice)
 - [Configuration notes](./configuration-notes)
 
+Elixir consumers can use the [standalone workflow file loader](https://github.com/aiur-team/aiur/tree/main/packages/elixir/backends) to read an explicit YAML path and resolve its associated files.
+
 ## Environment variables
 
 [Read this section](./configuration-daemon#environment-variables).
@@ -46,6 +48,10 @@ Deploy a build that recognizes a new config key before adding that key to `.aiur
 ## agent_triggers
 
 [Read this section](./configuration-daemon#agent_triggers).
+
+## held_conversation_ttl_seconds
+
+See [top-level daemon configuration](./configuration-daemon#top-level).
 
 ## optimizer
 
