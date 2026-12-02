@@ -354,6 +354,25 @@ defmodule Aiur.AgentGitHubGuard.InstallAndTokenTest do
              )
   end
 
+  test "refuses gh pr update-branch for an approved PR in the merge queue", context do
+    File.write!(context.fake_gh, """
+    #!/bin/sh
+    case "$*" in
+      *issues/1670*) echo agent:in-progress ;;
+      *'pr view 42 --repo owner/other'*) echo https://github.com/owner/other/pull/42 ;;
+      *'api graphql'*'r=other'*'n=42'*) echo "${FAKE_APPROVED_AND_QUEUED:-true}" ;;
+      *) echo UPDATED ;;
+    esac
+    """)
+
+    args = ["pr", "update-branch", "42", "--repo", "owner/other", "--rebase"]
+    assert {output, 77} = run_guard(context, args)
+    assert output =~ "approved PR #42 is in the merge queue"
+    refute output =~ "UPDATED"
+
+    assert {"UPDATED\n", 0} = run_guard(context, args, FAKE_APPROVED_AND_QUEUED: "false")
+  end
+
   # Disarming the gate is as good as passing it: an agent that can delete branch
   # protection, rewrite a ruleset, or dispatch a workflow that merges with
   # `GITHUB_TOKEN` has removed the control every other denial here relies on.

@@ -232,7 +232,7 @@ defmodule Aiur.GitHub.CIPollBatch do
 
   defp pull_request_fields(_entry) do
     """
-    number state mergedAt createdAt headRefName headRefOid baseRefName baseRefOid
+    number state mergedAt createdAt headRefName headRefOid baseRefName baseRefOid body
     closingIssuesReferences(first: 100) { nodes { number } pageInfo { hasNextPage } }
     isDraft reviewDecision mergeable mergeStateStatus
     autoMergeRequest { enabledAt }
@@ -382,6 +382,7 @@ defmodule Aiur.GitHub.CIPollBatch do
       pull_request:
         %{
           "number" => Map.get(node, "number"),
+          "body" => Map.get(node, "body"),
           "state" => if(is_binary(Map.get(node, "mergedAt")), do: "merged", else: String.downcase(to_string(Map.get(node, "state", "open")))),
           "closing_issue_numbers" => get_in(closing_issues, ["nodes"]) |> List.wrap() |> Enum.map(&Map.get(&1, "number")),
           "closing_issues_complete?" => get_in(closing_issues, ["pageInfo", "hasNextPage"]) != true,
