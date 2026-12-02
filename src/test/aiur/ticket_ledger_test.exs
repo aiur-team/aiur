@@ -87,7 +87,7 @@ defmodule Aiur.TicketLedgerTest do
     changeset = Github.changeset(%Github{}, %{"peer_prefixes" => ["agent", "dev.nuc"]})
     assert {:ok, %{peer_prefixes: ["agent", "dev.nuc"]}} = Ecto.Changeset.apply_action(changeset, :validate)
 
-    for invalid <- ["*", "agent:todo"] do
+    for invalid <- ["*", "agent:todo", nil] do
       changeset = Github.changeset(%Github{}, %{"peer_prefixes" => [invalid]})
       assert {:error, %{errors: [peer_prefixes: {_, _}]}} = Ecto.Changeset.apply_action(changeset, :validate)
     end

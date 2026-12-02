@@ -70,7 +70,7 @@ duplicate `id` or `identifier`.
 
 The daemon recognizes live heartbeat prefixes and `label_prefix` entries in the [remote instance registry](/reference/cli-options#remote-instances). Add otherwise unlisted peers to `tracker.github.peer_prefixes`, for example `[agent, nuc]`. Each entry uses letters, digits, dots, underscores or hyphens.
 
-After two minutes of startup grace, the daemon raises one orphan attention per unknown prefix and includes the number of affected open tickets it observed. The alert clears when a complete scan no longer finds orphaned tickets for that prefix.
+After two minutes of startup grace, the daemon raises one orphan attention per unknown prefix and includes the number of affected open tickets it observed. The alert clears when a complete scan with available ownership data no longer finds orphaned tickets for that prefix.
 
 ## polling
 

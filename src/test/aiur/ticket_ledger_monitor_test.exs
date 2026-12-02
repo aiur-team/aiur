@@ -79,27 +79,50 @@ defmodule Aiur.TicketLedger.MonitorTest do
       orphan_ticket("843", "nuc:todo", old),
       orphan_ticket("844", "remote:todo", old),
       orphan_ticket("845", "retired:todo", now),
-      orphan_ticket("846", "pc:todo", old)
+      %{orphan_ticket("846", "pc:todo", old) | labels: ["agent:rework", "pc:todo"]},
+      %{orphan_ticket("847", "pc:todo", old) | labels: ["pc:todo", "agent:rework"]}
     ]
 
     state = orphan_monitor(false, tickets)
 
     ledger_opts = [
-      own_prefix: "pc",
-      peer_prefixes: ["nuc"],
-      registry_fun: fn -> Aiur.Gateway.Registry.validate(%{"instances" => %{"other-host" => %{"label_prefix" => "agent"}}}) end,
+      own_prefix: "PC",
+      peer_prefixes: ["Nuc"],
+      registry_fun: fn -> Aiur.Gateway.Registry.validate(%{"instances" => %{"other-host" => %{"label_prefix" => "Agent"}}}) end,
       roster_fun: fn ->
-        {:ok, %{instances: [%{state: :live, tracker_label_prefix: "remote"}, %{state: :stale, tracker_label_prefix: "retired"}]}}
+        {:ok, %{instances: [%{state: :live, tracker_label_prefix: "Remote"}, %{state: :stale, tracker_label_prefix: "retired"}]}}
       end
     ]
 
-    state = %{state | stalled_fun: fn snapshot, opts -> Aiur.TicketLedger.stalled(snapshot, opts ++ ledger_opts) end}
+    state = %{state | stalled_fun: fn snapshot, opts -> Aiur.TicketLedger.monitor_rows(snapshot, opts ++ ledger_opts) end}
 
     _state = Monitor.scan(state, now, state.orphan_alert_after_ms)
     assert_received {:alert, _, [durable: true, needs_attention: true, message: "1 open ticket uses the retired: prefix with no known owner.", reason: _]}
     assert_received {:event, "ticket.846.stalled", %{reason: "todo_idle"}}
+    assert_received {:event, "ticket.847.stalled", %{reason: "todo_idle"}}
     refute_received {:alert, _, _}
     refute_received {:event, _, _}
+  end
+
+  test "a restart keeps an existing summary open through an ownership outage and clears it on recovery" do
+    now = ~U[2026-12-01 12:00:00Z]
+    ticket = orphan_ticket("842", "pc:todo", now)
+    topic = "system.ticket_ledger.orphaned_prefix.cGM"
+    state = orphan_monitor(false, [ticket])
+    state = %{state | alert_feed: fn _opts -> [%{"topic" => topic}] end}
+
+    state = Monitor.scan(state, now, state.orphan_alert_after_ms)
+    refute_received {:alert, _, _}
+
+    unavailable = fn snapshot, opts -> Aiur.TicketLedger.monitor_rows(snapshot, Keyword.put(opts, :owned_prefixes, ["agent", "*"])) end
+    next = Monitor.scan(%{state | stalled_fun: unavailable}, now, state.orphan_alert_after_ms)
+    refute_received {:alert, _, _}
+
+    recovered = fn snapshot, opts -> Aiur.TicketLedger.monitor_rows(snapshot, Keyword.put(opts, :owned_prefixes, ["agent", "pc"])) end
+    _state = Monitor.scan(%{next | stalled_fun: recovered}, now, state.orphan_alert_after_ms)
+    resolution = topic <> ".resolved"
+    assert_received {:alert, ^resolution, _}
+    refute_received {:alert, _, _}
   end
 
   test "a failed orphan alert is retried and a truncated scan does not resolve missing prefixes" do
@@ -192,6 +215,7 @@ defmodule Aiur.TicketLedger.MonitorTest do
     {:ok, state} =
       Monitor.init(
         snapshot: fn -> snapshot(truncated?, tickets) end,
+        alert_feed: fn _opts -> [] end,
         event_fun: fn topic, payload, _opts ->
           send(messages, {:event, topic, payload})
           :ok
@@ -202,7 +226,7 @@ defmodule Aiur.TicketLedger.MonitorTest do
         end
       )
 
-    Map.put(state, :stalled_fun, fn snapshot, opts -> Aiur.TicketLedger.stalled(snapshot, Keyword.put(opts, :owned_prefixes, ["agent"])) end)
+    Map.put(state, :stalled_fun, fn snapshot, opts -> Aiur.TicketLedger.monitor_rows(snapshot, Keyword.put(opts, :owned_prefixes, ["agent"])) end)
   end
 
   defp monitor_rows(snapshot, opts) do
@@ -219,6 +243,6 @@ defmodule Aiur.TicketLedger.MonitorTest do
         }
       end)
 
-    {:ok, rows}
+    {:ok, rows, true}
   end
 end

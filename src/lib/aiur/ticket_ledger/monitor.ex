@@ -2,6 +2,7 @@ defmodule Aiur.TicketLedger.Monitor do
   @moduledoc "Monitors the open-ticket snapshot and emits one wake per stalled period."
   use GenServer
 
+  alias Aiur.AlertFeed
   alias Aiur.Alerts
   alias Aiur.Events
   alias Aiur.OpenTicketSource
@@ -10,6 +11,7 @@ defmodule Aiur.TicketLedger.Monitor do
 
   @interval_ms 60_000
   @orphan_alert_grace_ms 120_000
+  @orphan_topic "system.ticket_ledger.orphaned_prefix."
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts)
@@ -21,10 +23,12 @@ defmodule Aiur.TicketLedger.Monitor do
     {:ok,
      %{
        snapshot: Keyword.get(opts, :snapshot, &OpenTicketSource.snapshot/0),
+       stalled_fun: Keyword.get(opts, :stalled_fun, &TicketLedger.monitor_rows/2),
        event_fun: Keyword.get(opts, :event_fun, &Events.publish/3),
        alert_fun: Keyword.get(opts, :alert_fun, &Alerts.emit_system/2),
+       alert_feed: Keyword.get(opts, :alert_feed, &AlertFeed.list/1),
        active: %{},
-       orphan_alerts: MapSet.new(),
+       orphan_alerts: nil,
        orphan_alert_after_ms: System.monotonic_time(:millisecond) + @orphan_alert_grace_ms
      }}
   end
@@ -49,15 +53,14 @@ defmodule Aiur.TicketLedger.Monitor do
   end
 
   defp scan_available(state, snapshot, now, monotonic_ms) do
-    stalled_fun = Map.get(state, :stalled_fun, &TicketLedger.stalled/2)
-
-    case stalled_fun.(snapshot, now: now, local_only: true) do
-      {:ok, rows} ->
+    case state.stalled_fun.(snapshot, now: now) do
+      {:ok, rows, ownership_known?} ->
         {orphaned, stalled} = Enum.split_with(rows, &(&1.reason == :orphaned_prefix))
         current = Map.new(stalled, &{&1.ticket.identifier, &1})
         current = if snapshot.truncated?, do: Map.merge(state.active, current), else: current
         active = publish_changes(state.active, current, state.event_fun)
-        update_orphan_alerts(%{state | active: active}, orphaned, snapshot.truncated?, monotonic_ms)
+        state = %{state | active: active}
+        if ownership_known?, do: update_orphan_alerts(state, orphaned, snapshot.truncated?, monotonic_ms), else: state
 
       {:error, _reason} ->
         state
@@ -91,7 +94,7 @@ defmodule Aiur.TicketLedger.Monitor do
   defp update_orphan_alerts(%{orphan_alert_after_ms: deadline} = state, rows, truncated?, monotonic_ms) when monotonic_ms >= deadline do
     counts = Enum.frequencies_by(rows, fn row -> row.orphaned_label |> String.split(":", parts: 2) |> hd() end)
     prefix_set = counts |> Map.keys() |> MapSet.new()
-    prior = state.orphan_alerts
+    prior = state.orphan_alerts || seed_orphan_alerts(state.alert_feed)
 
     pending =
       if truncated? do
@@ -107,6 +110,13 @@ defmodule Aiur.TicketLedger.Monitor do
   end
 
   defp update_orphan_alerts(state, _rows, _truncated?, _monotonic_ms), do: state
+
+  defp seed_orphan_alerts(alert_feed) do
+    for %{"topic" => @orphan_topic <> encoded} <- alert_feed.(needs_attention: true, agents: ["system"]),
+        {:ok, prefix} <- [Base.url_decode64(encoded, padding: false)],
+        into: MapSet.new(),
+        do: prefix
+  end
 
   defp remember_orphan_alert({prefix, count}, alerted, alert_fun, truncated?) do
     if MapSet.member?(alerted, prefix) do
@@ -130,7 +140,7 @@ defmodule Aiur.TicketLedger.Monitor do
     end
   end
 
-  defp orphan_topic(prefix), do: "system.ticket_ledger.orphaned_prefix.#{Base.url_encode64(prefix, padding: false)}"
+  defp orphan_topic(prefix), do: @orphan_topic <> Base.url_encode64(prefix, padding: false)
 
   defp emit_orphan_alert(alert_fun, topic, message, needs_attention) do
     alert_fun.(topic, durable: true, needs_attention: needs_attention, message: message, reason: message)

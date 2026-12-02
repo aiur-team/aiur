@@ -40,12 +40,15 @@ defmodule Aiur.TicketLedger do
     with {:ok, %{instances: registered}} <- Keyword.get(opts, :registry_fun, &Registry.get/0).(),
          {:ok, live} <- live_prefixes(Keyword.get(opts, :roster_fun, &Roster.list/0).()) do
       registered_prefixes = for {_, %{"label_prefix" => prefix}} <- registered, do: prefix
-      Enum.uniq([own | peers ++ registered_prefixes ++ live])
+
+      [own | peers ++ registered_prefixes ++ live]
+      |> Enum.map(&String.downcase/1)
+      |> Enum.uniq()
     else
-      {:error, _reason} -> [own, "*"]
+      {:error, _reason} -> [String.downcase(own), "*"]
     end
   rescue
-    _ -> [Keyword.get(opts, :own_prefix, "agent"), "*"]
+    _ -> [String.downcase(Keyword.get(opts, :own_prefix, "agent")), "*"]
   end
 
   defp live_prefixes({:ok, %{instances: instances}}) do
@@ -61,18 +64,29 @@ defmodule Aiur.TicketLedger do
   def stalled(%Snapshot{status: :available, tickets: tickets}, opts) do
     now = Keyword.get(opts, :now, DateTime.utc_now())
     limits = Keyword.get(opts, :limits, @default_limits_ms)
-    owned_prefixes = Keyword.get_lazy(opts, :owned_prefixes, fn -> owned_prefixes(opts) end)
+    owned_prefixes = classification_prefixes(opts)
 
-    result = Engine.classify(%{tickets: tickets, now: now, limits: limits, owned_prefixes: owned_prefixes})
-
-    if Keyword.get(opts, :local_only, false), do: local_rows(result, List.first(owned_prefixes)), else: result
+    Engine.classify(%{tickets: tickets, now: now, limits: limits, owned_prefixes: owned_prefixes})
   end
 
   def stalled(%Snapshot{status: status}, _opts), do: {:error, {:snapshot_not_available, status}}
 
-  defp local_rows({:ok, rows}, own_prefix) do
-    {:ok, Enum.filter(rows, &(&1.reason == :orphaned_prefix or String.starts_with?(&1.state_label, "#{own_prefix}:")))}
+  @doc false
+  @spec monitor_rows(Snapshot.t(), keyword()) :: {:ok, [row()], boolean()} | {:error, term()}
+  def monitor_rows(snapshot, opts) do
+    prefixes = classification_prefixes(opts)
+    local_label_start = "#{List.first(prefixes)}:"
+
+    with {:ok, rows} <- stalled(snapshot, Keyword.put(opts, :owned_prefixes, prefixes)) do
+      local = Enum.filter(rows, &(&1.reason == :orphaned_prefix or String.starts_with?(&1.state_label, local_label_start)))
+      {:ok, local, "*" not in prefixes}
+    end
   end
 
-  defp local_rows({:error, _reason} = error, _own_prefix), do: error
+  defp classification_prefixes(opts) do
+    case Keyword.fetch(opts, :owned_prefixes) do
+      {:ok, prefixes} -> Enum.map(prefixes, &String.downcase/1)
+      :error -> owned_prefixes(opts)
+    end
+  end
 end

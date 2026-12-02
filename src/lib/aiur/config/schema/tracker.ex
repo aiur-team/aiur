@@ -172,7 +172,7 @@ defmodule Aiur.Config.Schema.Github do
       empty_values: []
     )
     |> validate_change(:peer_prefixes, fn key, prefixes ->
-      if Enum.all?(prefixes, &Regex.match?(~r/\A[A-Za-z0-9._-]+\z/, &1)),
+      if Enum.all?(prefixes, &(is_binary(&1) and Regex.match?(~r/\A[A-Za-z0-9._-]+\z/, &1))),
         do: [],
         else: [{key, "must contain lifecycle prefixes made of letters, digits, dots, underscores or hyphens"}]
     end)
