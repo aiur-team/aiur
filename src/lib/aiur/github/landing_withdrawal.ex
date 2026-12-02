@@ -13,10 +13,9 @@ defmodule Aiur.GitHub.LandingWithdrawal do
   @type action :: :dequeued | :auto_merge_disabled
 
   @doc """
-  The armed PR's head and the head its approval names. With `agent_review?: true`, an armed
-  PR without an approval answers from the commit of the PR author's latest `Agent review at <head>`
-  review instead, marked as agent review. For Aiur PRs, the review must
-  have been submitted by the time auto-merge was armed.
+  The armed PR's head and the head its approval names. With `agent_review?: true`,
+  Aiur PRs prefer the PR author's agent review in effect when auto-merge was armed.
+  Other repositories use the latest agent review when the PR has no approval.
   """
   @spec approved_auto_merge_head(integer(), keyword()) ::
           {:ok, %{required(:head_sha) => String.t(), required(:approved_head_sha) => String.t(), optional(:agent_review) => :at_arm | :latest}}
@@ -47,14 +46,16 @@ defmodule Aiur.GitHub.LandingWithdrawal do
   defp approved_auto_merge_heads(%{"state" => state}, _agent_review?) when state != "OPEN", do: :not_applicable
   defp approved_auto_merge_heads(%{"state" => "OPEN", "autoMergeRequest" => nil}, _agent_review?), do: :not_applicable
 
-  # #8555: in agent review the worker's reviewed head plays the approval's part.
-  defp approved_auto_merge_heads(%{"state" => "OPEN", "reviewDecision" => decision, "headRefOid" => head} = pr, agent_review)
-       when decision != "APPROVED" and is_binary(head) and agent_review != :disabled do
-    case agent_reviewed_head(pr, agent_review) do
-      reviewed when is_binary(reviewed) and reviewed != head -> {:ok, %{head_sha: head, approved_head_sha: reviewed, agent_review: agent_review}}
-      _ -> :not_applicable
+  defp approved_auto_merge_heads(%{"state" => "OPEN", "headRefOid" => head} = pr, :at_arm) when is_binary(head) do
+    case agent_reviewed_head(pr, :at_arm) do
+      nil -> approved_auto_merge_heads(pr, :disabled)
+      reviewed -> agent_review_heads(head, reviewed, :at_arm)
     end
   end
+
+  defp approved_auto_merge_heads(%{"state" => "OPEN", "reviewDecision" => decision, "headRefOid" => head} = pr, :latest)
+       when decision != "APPROVED" and is_binary(head),
+       do: agent_review_heads(head, agent_reviewed_head(pr, :latest), :latest)
 
   defp approved_auto_merge_heads(%{"state" => "OPEN", "reviewDecision" => decision}, _agent_review?) when decision != "APPROVED",
     do: :not_applicable
@@ -74,6 +75,11 @@ defmodule Aiur.GitHub.LandingWithdrawal do
   end
 
   defp approved_auto_merge_heads(_incomplete, _agent_review?), do: {:error, :approval_or_auto_merge_unconfirmed}
+
+  defp agent_review_heads(head, reviewed, mode) when is_binary(reviewed) and reviewed != head,
+    do: {:ok, %{head_sha: head, approved_head_sha: reviewed, agent_review: mode}}
+
+  defp agent_review_heads(_head, _reviewed, _mode), do: :not_applicable
 
   defp agent_reviewed_head(pr, mode) do
     author = get_in(pr, ["author", "login"])

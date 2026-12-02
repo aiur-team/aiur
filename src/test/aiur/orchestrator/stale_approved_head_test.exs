@@ -86,9 +86,10 @@ defmodule Aiur.Orchestrator.StaleApprovedHeadTest do
       assert_received {:graphql, "AiurDisableAutoMerge", _}
     end
 
-    test "an Aiur agent-reviewed PR disarms on a new head even when its contribution is identical" do
+    test "an approved Aiur agent-reviewed PR disarms on an identical contribution push" do
       write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "aiur-team/aiur")
-      opts = opts(self(), :identical, @agent_pr) |> Keyword.put(:agent_review?, true)
+      pr = Map.merge(@agent_pr, %{"reviewDecision" => "APPROVED", "reviews" => %{"nodes" => [%{"commit" => %{"oid" => @reviewed}}]}})
+      opts = opts(self(), :identical, pr) |> Keyword.put(:agent_review?, true)
 
       assert :ok = StaleApprovedHead.reconcile("42", 77, opts)
       assert_received {:graphql, "AiurDisableAutoMerge", %{"id" => "PR_77"}}
