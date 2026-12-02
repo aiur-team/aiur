@@ -1,7 +1,7 @@
 defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   @moduledoc false
 
-  alias Aiur.AgentRunner.{ApprovedHandoff, ReworkFindings}
+  alias Aiur.AgentRunner.{AgentReviewHandoff, ApprovedHandoff, ReworkFindings}
   alias Aiur.{Alerts, Commands, Issue, LocalTestEvidence, PrBodyLint, Tracker}
   alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.Orchestrator.{MergedPullRequestFinder, ReworkGate}
@@ -22,16 +22,21 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
       {:refused, reason, message} ->
         {:error, {reason, message}}
 
-      {:allow, findings, inherited?} ->
+      {:allow, findings, inherited?, agent_review} ->
         target = if inherited?, do: state, else: ApprovedHandoff.target_state(issue, state, opts)
 
         case writer.(issue_id, target) do
-          :ok -> {:ok, report_checklist(issue, findings, opts, handoff_result(%{state: target, issue: issue_id}, state, target))}
-          {:ok, result} -> {:ok, report_checklist(issue, findings, opts, handoff_result(result, state, target))}
+          :ok -> {:ok, armed(report_checklist(issue, findings, opts, handoff_result(%{state: target, issue: issue_id}, state, target)), agent_review, opts)}
+          {:ok, result} -> {:ok, armed(report_checklist(issue, findings, opts, handoff_result(result, state, target)), agent_review, opts)}
           {:error, reason} -> {:error, reason}
           other -> {:error, other}
         end
     end
+  end
+
+  defp armed(result, agent_review, opts) do
+    AgentReviewHandoff.arm(agent_review, opts)
+    result
   end
 
   defp handoff_result(result, state, state), do: result
@@ -45,8 +50,9 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
     with true <- rework in [:allow, :inherited],
          :allow <- evidence_blockers(issue, state, workspace, opts),
          :allow <- conflict_blockers(issue, state, opts),
-         {:allow, findings} <- findings_blockers(issue, state, workspace, opts) do
-      {:allow, findings, rework == :inherited}
+         {:allow, findings} <- findings_blockers(issue, state, workspace, opts),
+         {:ok, agent_review} <- AgentReviewHandoff.check(issue, state, opts) do
+      {:allow, findings, rework == :inherited, agent_review}
     else
       false -> rework
       refusal -> refusal

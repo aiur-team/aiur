@@ -1,0 +1,93 @@
+defmodule Aiur.AgentRunner.AgentReviewHandoff do
+  @moduledoc """
+  With `merge_policy.review_policy.reviewer: agent`, the worker is the reviewer (#8555).
+
+  A ci-wait or human-review handoff needs the PR body's `## Agent review` block and the
+  worker's `Agent review at <head>` PR review comment, both naming the current head.
+  Once the handoff is written, Aiur (not the worker) arms auto-merge pinned to that head.
+  A PR that touches an `always_human_paths` glob, or carries a current-head
+  CHANGES_REQUESTED review, keeps the human gate.
+  """
+
+  require Logger
+
+  alias Aiur.GitHub.Client, as: GitHubClient
+  alias Aiur.MergePolicy
+  alias Aiur.Orchestrator.ReworkGate
+  alias Aiur.ReviewPolicy
+
+  @type decision :: :skip | {:arm, map()}
+
+  @spec check(Aiur.Issue.t(), String.t(), keyword()) :: {:ok, decision()} | {:refused, atom(), String.t()}
+  def check(issue, state, opts) when state in ["ci-wait", "human-review"] do
+    with %{} = review <- Keyword.get_lazy(opts, :agent_review, &ReviewPolicy.current_agent_review/0),
+         {:ok, pr} <- ReworkGate.open_pr(issue.identifier, opts),
+         head when is_binary(head) <- ReworkGate.head_sha(pr),
+         {:ok, paths} <- changed_paths(pr, opts),
+         false <- MergePolicy.any_path_matches?(review.always_human_paths, paths),
+         {:ok, reviews} <- reviews(pr, opts) do
+      case evidence_error(pr, head, reviews) do
+        nil -> {:ok, if(changes_requested_at?(reviews, head), do: :skip, else: {:arm, pr})}
+        reason -> {:refused, :agent_review_evidence_missing, refusal(issue.identifier, state, pr, head, reason)}
+      end
+    else
+      # No agent mode, no PR, an always-human path, or an unreadable PR: the human gate stays.
+      _ -> {:ok, :skip}
+    end
+  end
+
+  def check(_issue, _state, _opts), do: {:ok, :skip}
+
+  @spec arm(decision(), keyword()) :: :ok
+  def arm(:skip, _opts), do: :ok
+
+  def arm({:arm, %{"node_id" => id, "number" => number} = pr}, opts) when is_binary(id) do
+    head = ReworkGate.head_sha(pr)
+    arm_fun = Keyword.get(opts, :arm_auto_merge, &GitHubClient.enable_auto_merge/3)
+
+    case arm_fun.(id, head, opts) do
+      :ok -> :ok
+      {:error, reason} -> Logger.warning("agent review auto-merge not armed pr=#{number} head=#{head} reason=#{inspect(reason)}")
+    end
+  end
+
+  def arm({:arm, pr}, _opts), do: Logger.warning("agent review auto-merge not armed: PR node id missing pr=#{inspect(pr["number"])}")
+
+  @doc "Missing-evidence reason for the PR head, or nil when the body block and review comment both name it."
+  @spec evidence_error(map(), String.t(), [map()]) :: String.t() | nil
+  def evidence_error(pr, head, reviews) do
+    cond do
+      not same_sha?(ReviewPolicy.reviewed_head(pr["body"]), head) -> "the `## Agent review` block's `Reviewed head:` is missing or stale"
+      not Enum.any?(reviews, &worker_review_at?(&1, head, get_in(pr, ["user", "login"]))) -> "no `Agent review at #{head}` PR review comment from the PR author"
+      true -> nil
+    end
+  end
+
+  defp worker_review_at?(review, head, author) do
+    is_binary(author) and review["commit_id"] == head and get_in(review, ["user", "login"]) == author and
+      String.starts_with?(review["body"] || "", "Agent review at #{head}")
+  end
+
+  defp changes_requested_at?(reviews, head), do: Enum.any?(reviews, &(&1["state"] == "CHANGES_REQUESTED" and &1["commit_id"] == head))
+
+  defp same_sha?(sha, head) when is_binary(sha), do: String.downcase(sha) == String.downcase(head)
+  defp same_sha?(_sha, _head), do: false
+
+  defp refusal(identifier, state, pr, head, reason) do
+    "Cannot hand ticket #{identifier} to #{state}: agent review is required and #{reason} for PR ##{pr["number"]} head #{head}. " <>
+      "Run `ce-code-review` on this head, post the findings with `gh pr review #{pr["number"]} --comment` starting `Agent review at #{head}`, " <>
+      "set `Reviewed head: #{head}` under `## Agent review` in the PR body, then hand off without pushing."
+  end
+
+  # Strict: the file cache is keyed by PR, not head, and a rework push can add an always-human path.
+  defp changed_paths(%{"number" => number}, opts),
+    do: Keyword.get(opts, :changed_paths_fetcher, &GitHubClient.fetch_pull_request_changed_paths(&1, freshness: :strict)).(number)
+
+  defp reviews(%{"number" => number}, opts) do
+    case Keyword.get(opts, :reviews_fetcher, &GitHubClient.fetch_pull_request_reviews/1).(number) do
+      {:ok, reviews, _etag} -> {:ok, reviews}
+      {:ok, reviews} -> {:ok, reviews}
+      other -> other
+    end
+  end
+end

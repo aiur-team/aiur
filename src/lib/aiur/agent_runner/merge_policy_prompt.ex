@@ -20,7 +20,33 @@ defmodule Aiur.AgentRunner.MergePolicyPrompt do
   end
 
   @spec review_instructions(String.t() | nil) :: String.t()
-  def review_instructions(ticket) do
+  def review_instructions(ticket), do: gate_instructions(ticket) <> agent_review_instructions(Aiur.ReviewPolicy.current_agent_review())
+
+  @doc false
+  @spec agent_review_instructions(map() | nil) :: String.t()
+  def agent_review_instructions(nil), do: ""
+
+  def agent_review_instructions(%{fix_up_to_priority: n, always_human_paths: paths}) do
+    """
+    ## Agent review
+
+    `merge_policy.review_policy.reviewer` is `agent`: you are this PR's reviewer, and Aiur arms auto-merge when you hand off.
+    Skip this section if the PR changes a path matching #{Enum.map_join(paths, ", ", &"`#{&1}`")}; a human reviews those PRs.
+    On the final pushed head, before every `ci-wait` or `human-review` handoff (rework included):
+    1. Run the `ce-code-review` skill, report-only, on your diff against current `origin/$AIUR_BASE_BRANCH`.
+    2. Fix real findings in the top #{n} priority levels, counted from the most severe level the review reports.
+       List lower-priority findings and nits without fixing them; prefer simple code over churn. Decline a finding you judge not real, with a one-line reason.
+    3. Push the fixes and rerun `aiur pre-pr` (or the repository's tests) at the new head.
+    4. Post the findings as a PR review comment: `gh pr review <N> --comment --body-file <file>`. First line `Agent review at <full-head-SHA>`,
+       then one entry per finding: priority, `file:line`, and `fixed` or `declined: <reason>`; write `No findings.` when there are none.
+    5. Add `## Agent review` to the PR body with `Reviewed head: <full-head-SHA>`, `Skill: ce-code-review` and `Review: <review comment URL>`.
+    6. Hand off without pushing. `aiur_set_ticket_state` refuses the handoff until both name the PR head. Never run `gh pr merge`; Aiur arms auto-merge.
+    A later push disarms auto-merge; repeat steps 1-6 for the new head.
+
+    """
+  end
+
+  defp gate_instructions(ticket) do
     case Aiur.ReviewPolicy.current(ticket) do
       %{mode: "off"} = policy ->
         """

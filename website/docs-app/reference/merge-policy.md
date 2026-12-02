@@ -17,7 +17,7 @@ The operator merge command enforces this policy, status and capabilities display
 | `merge_policy.main_watch.red_fallback_minutes` | integer | 0 | Optional full-CI wait after main stays red this many minutes; absent/`0` disables, `60` enables a one-hour threshold; the merge-policy consumer enforces the threshold using the watcher’s retained state. |
 | `merge_policy.main_watch.workflows` | array | `[]` | Workflow names to watch; empty means every workflow on the base branch. |
 | `merge_policy.premerge_checks` | array | `[]` | Commands to run on the merge result before merging. |
-| `merge_policy.review_policy` | map | unset | Repository review mode, basis, and per-ticket overrides keyed by issue number. |
+| `merge_policy.review_policy` | map | unset | Repository review mode, basis, and per-ticket overrides keyed by issue number; `reviewer` (`human` or `agent`), `agent_review_fix_up_to_priority` (default 2) and `always_human_paths` select agent review. |
 
 When using the operator merge command, premerge commands execute PR-authored code as the operator's Unix user. Token environment variables are removed, but that user can still read the stored `gh` credential. The default command list is empty; configure only checks for code you trust to execute.
 
@@ -75,6 +75,38 @@ An `off` policy can land without approval only where GitHub permits an
 approval-free merge. Reserve merge rights for trusted principals and leave
 native auto-merge disabled for managed repositories so external actions
 cannot land PRs before Aiur evaluates their policy.
+
+## Agent review
+
+`reviewer: agent` makes the worker the PR's reviewer. The default, `human`,
+keeps today's review. The agent-review keys need no `mode`. Without a `mode`,
+the legacy landing rules still apply.
+
+```yaml
+merge_policy:
+  review_policy:
+    reviewer: agent
+    agent_review_fix_up_to_priority: 2
+    always_human_paths: [".github/**", "docs/security/**", "src/priv/github_guard/**"]
+```
+
+- Before each `ci-wait` or `human-review` handoff, the worker runs
+  `ce-code-review` on its final head. It fixes real findings in the top
+  `agent_review_fix_up_to_priority` levels (default `2`, an integer of 1 or
+  more). It lists lower findings and nits without fixing them.
+- The worker posts the findings as a PR review comment whose first line is
+  `Agent review at <full-head-SHA>`. The PR body carries an `## Agent review`
+  block with `Reviewed head: <full-head-SHA>`.
+- `aiur_set_ticket_state` refuses the handoff until both name the PR head.
+  Then Aiur arms auto-merge pinned to that head. Workers still cannot merge.
+- A push to an armed PR disarms auto-merge unless the contribution is
+  unchanged, as for an approval. The worker's next reviewed handoff re-arms it
+  with no Executor approval.
+- Aiur does not arm a PR that changes a path matching `always_human_paths`.
+  It also does not arm a PR with a CHANGES_REQUESTED review at the current head.
+  The default list is `.github/**`, `**/.env*`, `**/AGENTS.md`, `**/CLAUDE.md`
+  and `**/skills/**`. A configured list replaces it.
+- Builds older than this key reject it at config load. Deploy before you set it.
 
 `aiur status` lists the repository policy and each ticket override. The
 Commands and ticket views show the effective mode, source, and basis.

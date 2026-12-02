@@ -434,6 +434,7 @@ defmodule Aiur.AgentTools.Errors do
       when reason in [
              :no_op_rework,
              :stale_pr_body_evidence,
+             :agent_review_evidence_missing,
              :rework_findings_unaddressed,
              :pull_request_conflicting,
              :override_handoff_unconfirmed,

@@ -5,7 +5,7 @@ defmodule Aiur.GitHub.Client do
 
   alias Aiur.{Issue, TestTicketScope, TicketBranch}
 
-  alias Aiur.GitHub.{Access, Comments, CompareStatus, DependenciesApi, HumanReviewGate, Issues, IssueState, PullRequests, RepoEvents, ReviewThreads, Teams}
+  alias Aiur.GitHub.{Access, Comments, CompareStatus, DependenciesApi, HumanReviewGate, Issues, IssueState, LandingWithdrawal, PullRequests, RepoEvents, ReviewThreads, Teams}
 
   alias Aiur.GitHub.Access.OpenPullRequestListing
   alias Aiur.GitHub.CiReadiness
@@ -133,6 +133,14 @@ defmodule Aiur.GitHub.Client do
           {:ok, [String.t()]} | {:error, term()}
   def fetch_pull_request_changed_paths(pr_number, opts \\ []),
     do: PullRequests.fetch_pull_request_changed_paths(pr_number, opts)
+
+  @doc "Strictly fresh formal reviews of a PR."
+  @spec fetch_pull_request_reviews(String.t() | integer(), keyword()) :: {:ok, [map()], String.t() | nil} | {:not_modified, String.t() | nil} | {:error, term()}
+  def fetch_pull_request_reviews(pr_number, opts \\ []), do: PullRequests.fetch_pull_request_reviews_conditional(pr_number, opts)
+
+  @doc "Arms auto-merge on a PR, pinned to `head`."
+  @spec enable_auto_merge(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
+  def enable_auto_merge(node_id, head, opts \\ []), do: LandingWithdrawal.enable_auto_merge(node_id, head, opts)
 
   @spec fetch_pull_request_review_comments(String.t() | integer(), keyword()) ::
           {:ok, [map()]} | {:error, term()}

@@ -41,6 +41,35 @@ defmodule Aiur.Orchestrator.StaleApprovedHeadTest do
     refute_received {:classifier_args, _, _, _}
   end
 
+  describe "agent review (#8555)" do
+    @reviewed String.duplicate("a", 40)
+    @pushed String.duplicate("b", 40)
+    @agent_pr %{"reviewDecision" => "REVIEW_REQUIRED", "headRefOid" => @pushed, "body" => "## Agent review\n\nReviewed head: #{@reviewed}\n"}
+
+    test "a push past the reviewed head disables auto-merge without paging the Executor" do
+      ticket = "agent-review-push-#{System.unique_integer([:positive])}"
+      topic = "ticket.#{ticket}.agent.attention.stale_approved_pr_head"
+      :ok = Exchange.subscribe(topic)
+      on_exit(fn -> Exchange.unsubscribe(topic) end)
+      parent = self()
+      opts = opts(parent, {:changed, %{reason: :contribution_changed, hunks: [%{file: "lib/new.ex"}]}}, @agent_pr) |> Keyword.put(:agent_review?, true)
+
+      assert :ok = StaleApprovedHead.reconcile(ticket, 77, opts)
+      assert_received {:classifier_args, @reviewed, @pushed, 77}
+      assert_received {:graphql, "AiurDisableAutoMerge", %{"id" => "PR_77"}}
+      refute_receive {:event, %{topic: ^topic}}, 50
+    end
+
+    test "human review leaves an unapproved armed PR alone" do
+      parent = self()
+      opts = opts(parent, {:changed, %{reason: :contribution_changed, hunks: []}}, @agent_pr) |> Keyword.put(:agent_review?, false)
+
+      assert :ok = StaleApprovedHead.reconcile("42", 77, opts)
+      refute_received {:classifier_args, _, _, _}
+      refute_received {:graphql, "AiurDisableAutoMerge", _}
+    end
+  end
+
   test "identical contribution does not withdraw auto-merge" do
     parent = self()
     assert :ok = StaleApprovedHead.reconcile("42", 77, opts(parent, :identical))
@@ -105,7 +134,7 @@ defmodule Aiur.Orchestrator.StaleApprovedHeadTest do
     assert reason =~ "missing_github_token"
   end
 
-  defp opts(parent, verdict) do
+  defp opts(parent, verdict, pr_fields \\ %{}) do
     request_fun = fn req ->
       query = req.body["query"]
       variables = req.body["variables"]
@@ -117,13 +146,17 @@ defmodule Aiur.Orchestrator.StaleApprovedHeadTest do
           "AiurStaleApprovedHead" ->
             %{
               "repository" => %{
-                "pullRequest" => %{
-                  "state" => "OPEN",
-                  "headRefOid" => "new-head",
-                  "reviewDecision" => "APPROVED",
-                  "autoMergeRequest" => %{"enabledAt" => "now"},
-                  "reviews" => %{"nodes" => [%{"commit" => %{"oid" => "approved-head"}}]}
-                }
+                "pullRequest" =>
+                  Map.merge(
+                    %{
+                      "state" => "OPEN",
+                      "headRefOid" => "new-head",
+                      "reviewDecision" => "APPROVED",
+                      "autoMergeRequest" => %{"enabledAt" => "now"},
+                      "reviews" => %{"nodes" => [%{"commit" => %{"oid" => "approved-head"}}]}
+                    },
+                    pr_fields
+                  )
               }
             }
 

@@ -389,6 +389,10 @@ The Elixir examples below apply only to Aiur's Elixir core.
     pushed. A missing doc that the threshold above required is a review finding —
     fix it here, not in a follow-up ticket.
 11. Implement any issues `ce-code-review` surfaces (commit + push the fixes).
+    When your prompt has an `## Agent review` section (`reviewer: agent`), follow
+    it instead: fix only the top priority levels it names, post the findings as
+    an `Agent review at <head>` PR review comment, and add the `## Agent review`
+    body block. Aiur arms auto-merge at handoff; never run `gh pr merge`.
 12. Re-run the scoped local pre-PR verification gate after review fixes if any
     code, tests, prompt, skill, or config files changed.
 13. **Integration checklist (before `gh pr ready` or `human-review`):**
