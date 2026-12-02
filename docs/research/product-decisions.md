@@ -40,6 +40,11 @@ Full intent: [multi-gateway/intent.md](multi-gateway/intent.md).
 - Webhook delivery must be monitored: the PC's tunnel was down for 10 days
   (2026-11-22 to 12-02) without an alert, and aiur polled GitHub instead.
 - The PC webhook tunnel starts at boot.
+- Approved 2026-12-02: a public webhook endpoint on the NUC. It is one Cloudflare
+  tunnel path that only accepts signed GitHub webhooks; everything else returns
+  404, and the dashboard and API stay tailnet-only. It adds webhooks for
+  open-game-maker and open-games, relayed to other gateways over the tailnet.
+- Comment polling is only a backstop: one repo-wide read per minute (#8534).
 - Ticket: #8535.
 
 ### Gateway rollout choices
