@@ -291,6 +291,12 @@ cmd_agents() {
   fi
 }
 
+# `aiur ledger` — stale-ticket report from the daemon's event-backed snapshot.
+cmd_ledger() {
+  [ "$#" -eq 0 ] || die "ledger accepts no arguments"
+  run_control_rpc "Aiur.AgentControlCLI.ledger()"
+}
+
 # `aiur commands repair` — the one mutation under `commands`: quarantine journal
 # records that fail verification and restore write access (#7577).
 cmd_commands_repair() {

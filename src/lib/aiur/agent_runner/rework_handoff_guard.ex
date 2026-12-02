@@ -3,10 +3,10 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
 
   alias Aiur.AgentRunner.{ApprovedHandoff, ReworkFindings}
   alias Aiur.{Alerts, Commands, Issue, LocalTestEvidence, PrBodyLint, Tracker}
-  alias Aiur.Events.GithubCIPoller.ApprovalCarry
   alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.Orchestrator.{MergedPullRequestFinder, ReworkGate}
   alias Aiur.Workspace.Checkout
+  require Logger
 
   @spec write(Issue.t(), String.t(), String.t(), Path.t() | nil, String.t() | nil, keyword(), fun()) ::
           {:ok, map()} | {:error, term()}
@@ -80,10 +80,15 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
     with {:ok, pr} <- ReworkGate.open_pr(issue.identifier, opts),
          head when is_binary(head) <- ReworkGate.head_sha(pr),
          body when is_binary(body) <- pr["body"],
-         {:error, reason} <- evidence_error(body, head, workspace, pr, opts) do
+         {:error, reason} <- evidence_error(body, head, workspace) do
       case apply_staged_body(issue, workspace, pr, head, opts) do
-        :ok -> :allow
-        {:error, _fallback_reason} -> {:refused, :stale_pr_body_evidence, evidence_refusal(issue.identifier, state, pr, head, reason)}
+        :ok ->
+          :allow
+
+        {:error, _fallback_reason} ->
+          message = evidence_refusal(issue.identifier, state, pr, head, reason)
+          Logger.warning(message)
+          {:refused, :stale_pr_body_evidence, message}
       end
     else
       _ -> :allow
@@ -92,17 +97,16 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
 
   # Recheck the PR snapshot used by the transition. It can have advanced since the full body lint ran.
   @spec verify_tested_head(map() | nil, String.t(), String.t()) :: :ok | {:error, term()}
-  def verify_tested_head(pr, identifier, state) do
-    with %{"body" => body} when is_binary(body) <- pr,
-         head when is_binary(head) <- ReworkGate.head_sha(pr),
-         {:ok, evidence} <- LocalTestEvidence.parse(body),
-         {:error, _reason} <- LocalTestEvidence.validate(evidence, "none", head) do
-      message = evidence_refusal(identifier, state, pr, head, {:stale_tested_head, evidence.tested_head})
-      {:error, {:stale_pr_body_evidence, message}}
-    else
-      _ -> :ok
+  def verify_tested_head(%{} = pr, identifier, state) do
+    head = ReworkGate.head_sha(pr)
+
+    case LocalTestEvidence.verify_tested_head(pr["body"], head) do
+      :ok -> :ok
+      {:error, tested_head} -> {:error, {:stale_pr_body_evidence, evidence_refusal(identifier, state, pr, head, {:stale_tested_head, tested_head})}}
     end
   end
+
+  def verify_tested_head(nil, _identifier, _state), do: :ok
 
   defp evidence_refusal(identifier, state, pr, head, {:stale_tested_head, tested_head}) do
     "Cannot hand ticket #{identifier} to #{state}: PR ##{pr["number"]} body Tested head #{tested_head} does not match PR head #{head}. " <>
@@ -114,55 +118,10 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
     "Cannot hand ticket #{identifier} to #{state}: PR ##{pr["number"]} body fails the PR body check (#{reason}). Fix the body. Run `aiur pre-pr` again after `gh pr create` so it writes `Tested head: #{head}` and `Base:`, then hand off."
   end
 
-  defp evidence_error(body, head, workspace, pr, opts) do
-    case LocalTestEvidence.parse(body) do
-      {:ok, %{tested_head: tested_head}} ->
-        validate_tested_head(body, tested_head, head, workspace, get_in(pr, ["base", "sha"]), pr, opts)
-
-      _ ->
-        lint_evidence_error(body, head, workspace)
-    end
-  end
-
-  defp validate_tested_head(body, tested_head, head, workspace, base_sha, pr, opts) do
-    cond do
-      String.downcase(tested_head) == String.downcase(head) ->
-        lint_evidence_error(body, head, workspace)
-
-      identical_contribution_after_base_advance?(workspace, tested_head, head, base_sha, pr, opts) ->
-        lint_evidence_error(body, tested_head, workspace)
-
-      true ->
-        {:error, {:stale_tested_head, tested_head}}
-    end
-  end
-
-  defp identical_contribution_after_base_advance?(workspace, tested_head, head, base_sha, pr, opts)
-       when is_binary(workspace) and is_binary(tested_head) and is_binary(head) and is_binary(base_sha) do
-    classifier = Keyword.get(opts, :approval_carry_classifier)
-
-    merge_only_advance?(workspace, tested_head, head) and
-      classify_approval_carry(classifier, tested_head, head, pr["number"], opts) == :identical
-  end
-
-  defp identical_contribution_after_base_advance?(_workspace, _tested_head, _head, _base_sha, _pr, _opts), do: false
-
-  defp classify_approval_carry(nil, tested_head, head, number, opts),
-    do: ApprovalCarry.classify_contribution(tested_head, head, number, opts)
-
-  defp classify_approval_carry(classifier, tested_head, head, number, opts) when is_function(classifier, 4),
-    do: classifier.(tested_head, head, number, opts)
-
-  defp merge_only_advance?(workspace, tested_head, head) do
-    case System.cmd("git", ["-C", workspace, "rev-list", "--first-parent", "--no-merges", "#{tested_head}..#{head}"], stderr_to_stdout: true) do
-      {"", 0} ->
-        case System.cmd("git", ["-C", workspace, "merge-base", "--is-ancestor", tested_head, head], stderr_to_stdout: true) do
-          {_, 0} -> true
-          _ -> false
-        end
-
-      _ ->
-        false
+  defp evidence_error(body, head, workspace) do
+    case LocalTestEvidence.verify_tested_head(body, head) do
+      :ok -> lint_evidence_error(body, head, workspace)
+      {:error, tested_head} -> {:error, {:stale_tested_head, tested_head}}
     end
   end
 
@@ -185,7 +144,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
     with {:ok, %{type: :regular, size: size}} when size <= 1_000_000 <- File.lstat(path),
          {:ok, raw_body} <- File.read(path),
          staged_body = LocalTestEvidence.Bullets.normalize(raw_body),
-         :ok <- evidence_error(staged_body, head, workspace, pr, opts),
+         :ok <- evidence_error(staged_body, head, workspace),
          number when is_integer(number) and number > 0 <- pr["number"],
          {:ok, _updated} <- update_body(number, staged_body, opts),
          {:ok, refreshed} <- refetch_pull_request(issue.identifier, number, opts),

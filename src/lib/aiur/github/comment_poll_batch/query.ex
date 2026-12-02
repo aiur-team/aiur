@@ -109,7 +109,7 @@ defmodule Aiur.GitHub.CommentPollBatch.Query do
 
   defp pull_request_identity_fields do
     """
-    number state headRefName headRefOid baseRefName isDraft reviewDecision mergeable updatedAt
+    number state headRefName headRefOid baseRefName body isDraft reviewDecision mergeable updatedAt
     mergeQueueEntry { id } autoMergeRequest { enabledAt } createdAt
     reviews(last: 1) { nodes { state commit { oid } } }
     timelineItems(last: 10, itemTypes: [READY_FOR_REVIEW_EVENT]) {

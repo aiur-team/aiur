@@ -430,6 +430,7 @@ defmodule Aiur.GitHub.CommentPollBatch do
         # The draft flag feeds poll-side draft-to-ready detection (#2707). A
         # scalar on a node the query already selects adds no rate-limit points.
         "draft" => Map.get(pull_request, "isDraft"),
+        "body" => Map.get(pull_request, "body"),
         # Review-staleness context for the rework gate (#1756). `reviewDecision`
         # is nil until the first review lands; `head_committed_at` is the commit
         # date of the head commit the reviews are (or are not) talking about.

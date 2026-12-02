@@ -130,7 +130,11 @@ Governed `gh` calls run for at most 120 seconds. `AIUR_GH_CALL_TIMEOUT_SECONDS` 
 
 Before handoff, if the PR body has stale or invalid local-test evidence, the daemon checks `.aiur-runtime/tmp/pr.md` in the agent workspace. A regular file no larger than 1 MB is accepted only when it passes the PR body lint for the current PR head. Aiur applies it with the daemon credential and verifies the stored body before allowing handoff.
 
-For both `ci-wait` and `human-review`, the transition compares `Tested head` with the head in its existing PR read. If the SHAs differ, run `aiur pre-pr` in the Aiur repository, then hand off without pushing again.
+For both `ci-wait` and `human-review`, `Tested head` must match the PR head exactly. A merge of the configured base creates a new head and requires fresh evidence even when the PR contribution is unchanged. Run `aiur pre-pr` in the Aiur repository, then hand off without pushing again.
+
+Marking a draft ready in GitHub can start CI. Aiur withholds its ready-for-review notification when the observed PR body names a different tested head. Once the body is refreshed, polling can announce the same head without another push.
+
+The agent guards refuse local merges of the configured base and `gh pr update-branch` for approved PRs in the merge queue. The queue tests the merge with the current base, and pushing a base merge would remove the PR from the queue.
 
 Agent processes do **not** inherit `GITHUB_TOKEN` or `GH_TOKEN`. The daemon scrubs them from every agent environment and instead writes the bot PAT to a
 credential file (`~/.aiur/github-budget/agent-token`) that the `gh` guard
