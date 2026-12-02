@@ -35,8 +35,8 @@ defmodule Aiur.VoiceConverse.Host.DeliveryObserver do
   def handle_info({:poll, ref}, %{items: items} = state) when not is_map_key(items, ref), do: {:noreply, state}
 
   def handle_info({:expire, ref}, state) do
-    if match?(%{kind: :briefing_pause, id: id, replied: false} when not is_nil(id), state.items[ref]) do
-      context(state, "The agent did not return the final briefing. The pause was not requested.")
+    if match?(%{kind: :briefing_pause, replied: false}, state.items[ref]) do
+      context(state, BriefingDelivery.finish(state.target, nil, state.opts))
     end
 
     {:noreply, update_in(state.items, &Map.delete(&1, ref))}
@@ -92,7 +92,7 @@ defmodule Aiur.VoiceConverse.Host.DeliveryObserver do
     do: notify(state, {:briefing_request_receipt, ref, status})
 
   defp notify_receipt(state, _ref, :briefing_pause, :failed, _result),
-    do: context(state, "The final briefing request failed. The pause was not requested.")
+    do: context(state, "The final briefing request failed. A pause will still be requested at the briefing deadline.")
 
   defp notify_receipt(state, ref, _kind, status, _result), do: notify(state, {:receipt, ref, status})
 

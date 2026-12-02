@@ -59,8 +59,9 @@ its queued messages. When a fresh note arrives, the assistant announces it at
 the next pause in the conversation.
 
 Ask for **Pause and brief me** to create a draft. Select **Confirm** to request
-a final briefing and pause the worker when it replies. Use the worker's
-separate **Resume agent** control to continue its work.
+a final briefing and pause the worker when it replies. If five minutes pass
+without a reply, Converse requests the pause and reports that no briefing
+arrived. Use the worker's separate **Resume agent** control to continue its work.
 
 ## Voice prototype
 

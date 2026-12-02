@@ -186,6 +186,40 @@ defmodule Aiur.VoiceConverse.Host.AgentChannelTest do
     refute_receive {:pause_requested, _}, 50
   end
 
+  test "confirmed pause is requested at expiry without a briefing", %{target: target} do
+    test = self()
+    opts = Application.fetch_env!(:aiur, AgentChannel)
+
+    pause = fn identity ->
+      send(test, {:pause_requested, identity})
+      {:ok, 48}
+    end
+
+    Application.put_env(:aiur, AgentChannel, Keyword.put(opts, :pause, pause))
+
+    assert :ok = AgentChannel.subscribe(target, self())
+    assert_receive {:subscribed, observer, :source}, 1_000
+    assert {:ok, ref} = AgentChannel.request_briefing(target, :pause)
+    assert_receive {:listener_send, ^observer, _, prompt, _opts}, 1_000
+    send(observer, {:send_result, {:ok, 48}})
+    assert_receive {:read_receipt, ^observer, 48}, 1_000
+    now = DateTime.utc_now()
+    send(observer, {:receipt_result, {:ok, %{receipt: :in_context, observed_at: now}}})
+    assert_receive {:receipt, ^ref, :delivered}, 1_000
+    refute_received {:pause_requested, _}
+
+    send(observer, {:expire, ref})
+
+    identity = target.identity
+    assert_receive {:pause_requested, ^identity}, 1_000
+    assert_receive {:context_update, "A pause was requested without a briefing.", [announce: true]}, 1_000
+
+    marker = List.last(String.split(prompt, "\n"))
+    reply = %{role: "agent", body: marker <> "\nLate briefing", occurred_at: DateTime.add(now, 1, :second)}
+    send(observer, {:live_conversation_changed, %{messages: [reply]}})
+    refute_receive {:pause_requested, _}, 50
+  end
+
   test "send errors never claim acceptance", %{target: target} do
     for {reason, expected} <- [
           {:invalid_message, :failed},
