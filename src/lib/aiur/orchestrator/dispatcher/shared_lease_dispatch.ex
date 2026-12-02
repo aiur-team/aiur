@@ -112,7 +112,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
         with :admit <- admit.(issue),
              owned when owned == :disabled or elem(owned, 0) == :ok <- Aiur.Ownership.ensure_owned(issue, opts) do
           lease = acquire_lease(issue, opts)
-          if match?({:ok, _}, lease), do: register_fence(issue, owned)
+          register_fence(issue, owned, lease)
           {:admitted, owned, opts, lease}
         end
 
@@ -162,8 +162,8 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
     Candidates.emit_dispatch_attempt_decline(state, issue, decline, true)
   end
 
-  defp register_fence(issue, {:ok, record}), do: Fence.register(issue, record)
-  defp register_fence(_issue, :disabled), do: :ok
+  defp register_fence(issue, {:ok, record}, {:ok, _lease}), do: Fence.register(issue, record)
+  defp register_fence(_issue, _ownership, _lease), do: :ok
 
   defp ownership_eligibility(issue, opts) do
     live_instances_fun = Keyword.get(opts, :ownership_live_instances_fun, &LeaseStore.list_live/0)

@@ -65,9 +65,6 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
         MapSet.member?(next_state.claimed, issue.id) ->
           {:ok, :started}
 
-        TrackerTasks.running?(next_state, {:dispatch_ownership, issue.id}) ->
-          {:ok, :pending}
-
         match?({:lifetime, _, _}, Budgets.dispatch_latch_status(next_state, issue.id)) ->
           {:error, :lifetime_dispatch_latch}
 
@@ -84,7 +81,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
           {:error, :thrash_circuit_open}
 
         true ->
-          {:error, :dispatch_not_started}
+          if TrackerTasks.running?(next_state, {:dispatch_ownership, issue.id}), do: {:ok, :pending}, else: {:error, :dispatch_not_started}
       end
 
     {result, next_state}
