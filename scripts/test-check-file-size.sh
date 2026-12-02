@@ -49,8 +49,8 @@ def write(repo, files):
             path.write_bytes(data)
 
 
-def run(repo, expected, snippet='', *args):
-    result = subprocess.run(['python3', str(checker), *args], cwd=repo, capture_output=True, text=True)
+def run(repo, expected, snippet='', *args, env=None):
+    result = subprocess.run(['python3', str(checker), *args], cwd=repo, capture_output=True, text=True, env=env)
     assert result.returncode == expected, (args, result.returncode, result.stdout, result.stderr)
     assert snippet in result.stdout + result.stderr, (snippet, result.stdout, result.stderr)
     return result.stdout
@@ -169,19 +169,68 @@ with tempfile.TemporaryDirectory(prefix='file-size-', dir=os.environ.get('TMPDIR
     head = commit(repo)
     assert git(repo, 'diff', '--name-only', base, head) == 'website/docs-app/oversized.md'
 
-    # The checked-in lockfile paths are exempt even without a package manager or manifest.
+    # The tool fixture produces known bytes independently of the committed candidate.
+    tools = root / 'package-manager-bin'
+    tools.mkdir()
+    for tool, target, args in (
+        ('npm', 'package-lock.json', 'install --package-lock-only --ignore-scripts --no-audit --no-fund'),
+        ('bun', 'bun.lock', 'install --lockfile-only --ignore-scripts'),
+    ):
+        executable = tools / tool
+        executable.write_text(
+            '#!/bin/sh\nset -eu\n'
+            f'test "$*" = "{args}"\n'
+            'test -f package.json\n'
+            f'cp "$LOCKFILE_FIXTURE" {target}\n'
+        )
+        executable.chmod(0o755)
+    known = root / 'expected-lockfile'
+    known.write_bytes(lines(502))
+    tool_env = dict(os.environ, PATH=f'{tools}{os.pathsep}{os.environ["PATH"]}', LOCKFILE_FIXTURE=str(known))
+    unavailable = dict(tool_env, LOCKFILE_FIXTURE=str(root / 'missing-lockfile'))
+
     lockfile = 'packages/streamdeck/package-lock.json'
-    write(repo, {lockfile: lines(501)})
+    bun_lockfile = 'website/bun.lock'
+    write(repo, {lockfile: lines(501), 'packages/streamdeck/package.json': b'{}\n',
+                 'website/package.json': b'{}\n'})
     base = commit(repo)
-    write(repo, {lockfile: lines(502)})
-    head = commit(repo)
-    run(repo, 0, '', '--base', base, '--head', head)
-    print('PASS: generated lockfile can grow beyond 500 lines')
+    write(repo, {lockfile: lines(502), bun_lockfile: lines(502)})
+    generated = commit(repo)
+    output = run(repo, 0, f'{lockfile}: lockfile regenerates identically',
+                 '--base', base, '--head', generated, env=tool_env)
+    assert f'{bun_lockfile}: lockfile regenerates identically' in output, output
+    print('PASS: regenerated npm and Bun lockfiles can exceed 500 lines')
+
+    write(repo, {lockfile: lines(501) + b'y\n'})
+    edited_lockfile = commit(repo)
+    run(repo, 1, f'{lockfile}: regeneration did not reproduce', '--base', generated,
+        '--head', edited_lockfile, env=tool_env)
+    print('PASS: same-size lockfile edit fails byte comparison')
+
+    write(repo, {lockfile: lines(499)})
+    smaller = commit(repo)
+    run(repo, 1, f'{lockfile}: regeneration did not reproduce', '--base', generated,
+        '--head', smaller, env=tool_env)
+    print('PASS: edited lockfile below 500 lines fails byte comparison')
+
+    run(repo, 1, f'{lockfile}: could not regenerate lockfile', '--base', base, '--head', generated, env=unavailable)
+    run(repo, 0, '', '--base', generated, '--head', generated, env=unavailable)
+    print('PASS: generator failure is rejected for changed lockfiles and unchanged lockfiles are skipped')
+
+    for replacement in (b'\0binary', ('symlink', 'package.json')):
+        write(repo, {lockfile: None})
+        write(repo, {lockfile: replacement})
+        replacement_head = commit(repo)
+        run(repo, 1, f'{lockfile}: generated lockfile must be a regular text file',
+            '--base', generated, '--head', replacement_head, env=tool_env)
+    print('PASS: binary and symlink lockfile replacements are rejected')
 
     lookalike = 'pkg/package-lock.json'
+    write(repo, {lockfile: None})
+    write(repo, {lockfile: lines(502)})
     write(repo, {lookalike: lines(502)})
     head = commit(repo)
-    run(repo, 1, f'{lookalike}: base 0 -> head 502', '--base', base, '--head', head)
+    run(repo, 1, f'{lookalike}: base 0 -> head 502', '--base', generated, '--head', head, env=tool_env)
     print('PASS: unlisted lockfile path remains gated')
 
     # The fixture already contains one ordinary oversized docs path at both revisions.

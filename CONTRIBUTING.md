@@ -70,9 +70,10 @@ Existing oversized files may stay unchanged or shrink; renames and copies to
 new paths must fit the limit. Text becoming binary is rejected. Binary files
 are otherwise skipped, and symlinks are reported without following them.
 Lines are LF bytes plus a non-empty unterminated final line (CRLF counts once).
-The size gate exempts the generated lockfiles listed by exact path in
-`scripts/check-file-size.py` because each package manager writes its complete
-dependency graph into one file. Other lockfile paths follow the size limit.
+The generated lockfiles listed by exact path in `scripts/check-file-size.py`
+can exceed 500 lines because each contains a complete dependency graph.
+The gate requires byte-for-byte regeneration for every changed listed lockfile.
+Other lockfile paths follow the usual size rules.
 Run `python3 scripts/check-file-size.py --base <commit>` locally; without
 `--base`, it uses the merge base with `origin/main`.
 

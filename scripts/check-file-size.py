@@ -6,6 +6,7 @@ import os
 from pathlib import Path, PurePosixPath
 import subprocess
 import sys
+import tempfile
 
 from file_size_census import census, render
 
@@ -20,6 +21,11 @@ GENERATED_LOCKFILES = {
     b'website/docs-app/bun.lock',
     b'website/package-lock.json',
 }
+LOCKFILE_REGEN = {
+    'package-lock.json': ['npm', 'install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'],
+    'bun.lock': ['bun', 'install', '--lockfile-only', '--ignore-scripts'],
+}
+LOCKFILE_REGEN_TIMEOUT = 120
 SKILL_MOUNTS = ('.codex/skills', '.agents/skills')
 CLAUDE_SKILLS = '.claude/skills'
 SKILL_PATHS = (CLAUDE_SKILLS, *SKILL_MOUNTS)
@@ -77,6 +83,27 @@ def counts(revision, batch, cache):
     return files
 
 
+def lockfile_verified(head, path):
+    """Check that the package manager reproduces the committed lockfile byte for byte."""
+    lockfile = PurePosixPath(os.fsdecode(path))
+    try:
+        with tempfile.TemporaryDirectory(prefix='lockfile-') as scratch:
+            manifest = lockfile.with_name('package.json')
+            (Path(scratch) / manifest.name).write_bytes(git('show', f'{head}:{manifest}'))
+            expected = git('show', f'{head}:{lockfile}')
+            output = Path(scratch) / lockfile.name
+            output.write_bytes(expected)
+            subprocess.run(LOCKFILE_REGEN[lockfile.name], cwd=scratch, check=True, capture_output=True,
+                           timeout=LOCKFILE_REGEN_TIMEOUT)
+            if output.read_bytes() == expected:
+                return True
+    except (subprocess.SubprocessError, OSError):
+        print(f'{lockfile}: could not regenerate lockfile (check package manager, manifest, or registry); failing closed')
+        return False
+    print(f'{lockfile}: regeneration did not reproduce the committed lockfile byte for byte')
+    return False
+
+
 def trees(base, head):
     cache = {}
     with subprocess.Popen(['git', '-C', str(Path.cwd()), 'cat-file', '--batch'], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as batch:
@@ -125,6 +152,15 @@ def check(base, head):
         name = path.decode('utf-8', errors='backslashreplace')
         # Escape control characters so each result occupies exactly one line.
         name = name.encode('unicode_escape').decode('ascii')
+        if path in GENERATED_LOCKFILES and path in changed:
+            if not isinstance(current, int):
+                print(f'{name}: generated lockfile must be a regular text file')
+                failures += 1
+            elif not lockfile_verified(head, path):
+                failures += 1
+            else:
+                print(f'{name}: lockfile regenerates identically')
+            continue
         if current == 'symlink':
             print(f'{name}: symlink (not followed)')
             continue
