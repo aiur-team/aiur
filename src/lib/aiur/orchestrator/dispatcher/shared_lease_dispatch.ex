@@ -16,18 +16,25 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   alias Aiur.Orchestrator.Dispatcher.Budgets
   alias Aiur.Orchestrator.Dispatcher.BudgetTrip
   alias Aiur.Orchestrator.Dispatcher.Candidates
-  alias Aiur.Orchestrator.HostedModeCheck
-  alias Aiur.Orchestrator.OptimisticDispatch
-  alias Aiur.Orchestrator.{DispatchPolicy, PauseGuard, Reconciler, Slots, State, TrackerTasks}
+  alias Aiur.Orchestrator.Dispatcher.Selection
+  alias Aiur.Orchestrator.{DispatchPolicy, HostedModeCheck, OptimisticDispatch, PauseGuard, Reconciler, Slots, State, TrackerTasks}
   alias Aiur.Ownership.Fence
   alias Aiur.Signal
   alias Aiur.Toolchain
 
   @spec dispatch(State.t(), Issue.t(), term(), term(), keyword(), function()) :: State.t()
   def dispatch(state, issue, attempt, worker_host, opts, dispatch_to_worker) do
+    if TrackerTasks.running?(state, {:dispatch_ownership, issue.id}) do
+      state
+    else
+      prepare_admission(state, issue, {attempt, worker_host, opts, dispatch_to_worker})
+    end
+  end
+
+  defp prepare_admission(state, issue, {_attempt, _host, opts, _dispatch} = launch) do
     case prepare_for_dispatch(state, issue, opts) do
       {:ready, prepared_state, selected_issue} ->
-        admit_dispatch(prepared_state, issue, selected_issue, {attempt, worker_host, opts, dispatch_to_worker})
+        admit_dispatch(prepared_state, issue, selected_issue, launch)
 
       {:hold, held_state} ->
         held_state
@@ -40,7 +47,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   @spec after_admission(State.t(), String.t(), (State.t() -> State.t())) :: State.t()
   def after_admission(state, id, finish) do
     key = {:dispatch_ownership, id}
-    if TrackerTasks.running?(state, key), do: TrackerTasks.retain_completion(state, key, fn current, _ -> finish.(current) end), else: finish.(state)
+    if TrackerTasks.running?(state, key), do: TrackerTasks.retain_completion(state, key, fn current, _ -> after_admission(current, id, finish) end), else: finish.(state)
   end
 
   defp admit_dispatch(state, issue, selected, {_attempt, _host, opts, _dispatch} = launch) do
@@ -48,12 +55,9 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
     fetch = fn -> fetch_admission(selected, opts) end
     expected = Reconciler.issue_input(state, issue.id)
 
-    apply_result = fn current, result ->
-      result = if admission_current?(current, selected, expected), do: result, else: {:declined, :dispatch_input_changed}
-      finish_admission(current, issue, selected, launch, result)
-    end
+    apply_result = fn current, result -> finish_current_admission(current, issue, selected, launch, expected, result) end
 
-    if opts[:async_ownership?] and TrackerTasks.owner?(state) and external_admission?(selected, opts) do
+    if async_admission?(state, opts) and external_admission?(selected, opts) do
       TrackerTasks.start(state, {:dispatch_ownership, issue.id}, fetch, apply_result)
     else
       finish_admission(state, issue, selected, launch, fetch.())
@@ -61,15 +65,42 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   end
 
   defp external_admission?(issue, opts) do
-    ownership_on?(opts) or LeaseStore.configured?() or Capabilities.requirements(issue) != []
+    ownership_on?(opts) or LeaseStore.configured?() or Keyword.has_key?(opts, :lease_claim_fun) or Capabilities.requirements(issue) != []
   end
 
-  defp admission_current?(state, issue, expected) do
+  defp finish_current_admission(state, issue, selected, {_attempt, _host, opts, _dispatch} = launch, expected, {:admitted, owned, _, {:ok, _} = lease} = result) do
+    cond do
+      yields_to_priority?(state, issue, opts) ->
+        finish_admission(discard_admission(state, selected, opts, owned, lease), issue, selected, launch, {:declined, :higher_priority_pending})
+
+      admission_current?(state, selected, expected, opts) ->
+        finish_admission(state, issue, selected, launch, result)
+
+      true ->
+        finish_admission(discard_admission(state, selected, opts, owned, lease), issue, selected, launch, {:declined, :dispatch_input_changed})
+    end
+  end
+
+  defp finish_current_admission(state, issue, selected, launch, _expected, result),
+    do: finish_admission(state, issue, selected, launch, result)
+
+  defp yields_to_priority?(state, issue, opts) do
+    if opts[:automatic_recovery] == true,
+      do: Selection.recovery_yields?(state, issue),
+      else: is_map(opts[:dispatch_skips]) and Selection.higher_attempt_pending?(state, issue)
+  end
+
+  defp admission_current?(state, issue, expected, opts) do
     Reconciler.issue_input(state, issue.id) == expected and
       not PauseGuard.paused?(state) and not Handoff.dispatch_held?() and
       not DispatchPolicy.blocked_on_decision?(issue, state.blocked_ticket_ids) and
-      Slots.dispatch_slots_available?(issue, state)
+      slots_available?(state, issue, opts[:async_ownership?])
   end
+
+  defp slots_available?(state, _issue, :manual_resume), do: Slots.manual_active_slot_available?(state)
+  defp slots_available?(state, issue, _mode), do: Slots.dispatch_slots_available?(issue, state)
+
+  defp async_admission?(state, opts), do: opts[:async_ownership?] in [true, :manual_resume] and TrackerTasks.owner?(state)
 
   defp fetch_admission(issue, opts) do
     case ownership_eligibility(issue, opts) do
@@ -80,7 +111,9 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
 
         with :admit <- admit.(issue),
              owned when owned == :disabled or elem(owned, 0) == :ok <- Aiur.Ownership.ensure_owned(issue, opts) do
-          {:admitted, owned, opts}
+          lease = acquire_lease(issue, opts)
+          if match?({:ok, _}, lease), do: register_fence(issue, owned)
+          {:admitted, owned, opts, lease}
         end
 
       {{:ineligible, _reason}, _live} ->
@@ -97,19 +130,19 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
     next
   end
 
-  defp apply_admission(state, issue, selected, {attempt, host, _opts, dispatch}, {:admitted, owned, opts}) do
-    register_fence(selected, owned)
-
-    dispatch_with_shared_lease(
-      state,
-      issue,
-      selected,
-      fn ->
-        dispatch_after_workspace_wait_or_thrash_check(state, selected, attempt, host, opts, dispatch)
-      end,
-      opts
-    )
+  defp apply_admission(state, issue, selected, {attempt, host, _opts, dispatch}, {:admitted, owned, opts, {:ok, lease}}) do
+    next = dispatch_after_workspace_wait_or_thrash_check(state, selected, attempt, host, opts, dispatch)
+    if MapSet.member?(next.claimed, selected.id), do: next, else: discard_admission(next, selected, opts, owned, {:ok, lease})
+  rescue
+    error ->
+      state |> discard_admission(selected, opts, owned, {:ok, lease}) |> admission_unavailable(issue, :shared_lease_unavailable, error)
   end
+
+  defp apply_admission(state, issue, _selected, _launch, {:admitted, _, _, {:error, :shared_lease_held}}),
+    do: Candidates.emit_dispatch_attempt_decline(state, issue, :shared_lease_held, false)
+
+  defp apply_admission(state, issue, _selected, _launch, {:admitted, _, _, {:error, {:shared_lease_unavailable, reason}}}),
+    do: admission_unavailable(state, issue, :shared_lease_unavailable, reason)
 
   defp apply_admission(state, issue, _selected, _launch, result) do
     case result do
@@ -172,41 +205,34 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
 
   defp ownership_on?(opts), do: Keyword.get_lazy(opts, :ownership_enabled, &Aiur.Ownership.enabled?/0)
 
-  defp dispatch_with_shared_lease(state, issue, selected_issue, dispatch, opts) do
-    claim_fun = Keyword.get(opts, :lease_claim_fun, &LeaseStore.claim/1)
-
-    case DispatchClaim.call(selected_issue, dispatch,
-           claim_fun: claim_fun,
-           degrade_on_store_error: ownership_on?(opts)
-         ) do
-      {:ok, status, next_state} when status in [:disabled, :degraded] ->
-        next_state
-
-      {:ok, :acquired, next_state} ->
-        release_if_unstarted(next_state, selected_issue, opts)
-
-      {:error, :shared_lease_held} ->
-        Fence.unregister(selected_issue.identifier)
-        Candidates.emit_dispatch_attempt_decline(state, issue, :shared_lease_held, false)
-
-      {:error, {:shared_lease_unavailable, reason}} ->
-        Fence.unregister(selected_issue.identifier)
-        Logger.warning("Shared ticket lease unavailable for #{State.issue_context(issue)}: #{inspect(reason)}; holding dispatch")
-
-        Candidates.emit_dispatch_attempt_decline(state, issue, :shared_lease_unavailable, true)
-    end
+  defp acquire_lease(issue, opts) do
+    DispatchClaim.acquire(issue,
+      claim_fun: Keyword.get(opts, :lease_claim_fun, &LeaseStore.claim/1),
+      degrade_on_store_error: ownership_on?(opts)
+    )
   end
 
-  defp release_if_unstarted(state, issue, opts) do
-    if MapSet.member?(state.claimed, issue.id) do
+  defp discard_admission(state, issue, opts, owned, lease) do
+    if Map.has_key?(state.running, issue.id) or TrackerTasks.running?(state, {:rework_claim, issue.id}) do
       state
     else
-      Fence.unregister(issue.identifier)
-      release_fun = Keyword.get(opts, :lease_release_fun, &LeaseStore.release/1)
-      _ = release_fun.(issue)
+      if match?({:ok, _}, owned), do: Fence.unregister(issue.identifier)
+      discard_lease(state, issue, opts, lease)
+    end
+  end
+
+  defp discard_lease(state, issue, opts, {:ok, :acquired}) do
+    release = Keyword.get(opts, :lease_release_fun, &LeaseStore.release/1)
+
+    if async_admission?(state, opts) do
+      TrackerTasks.start(state, {:dispatch_ownership, issue.id}, fn -> release.(issue) end, fn current, _ -> current end)
+    else
+      _ = release.(issue)
       state
     end
   end
+
+  defp discard_lease(state, _issue, _opts, _lease), do: state
 
   # A hold at the usage floor is not an exhausted provider, and the operator
   # who set the floor needs the difference in the alert text (#7504).

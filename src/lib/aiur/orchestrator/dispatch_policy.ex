@@ -399,13 +399,20 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
       blocked_on_decision?(issue, blocked_ticket_ids) -> {:skip, :blocked_on_decision}
       issue_held_by_dependency?(issue, terminal_states) -> {:skip, :dependency}
       Map.has_key?(state.running, issue.id) -> {:skip, :already_running}
-      TrackerTasks.running?(state, {:retry_poll, issue.id}) -> {:skip, :retry_backoff}
-      TrackerTasks.running?(state, {:startup_release, issue.id}) -> {:skip, :dispatch_pending}
-      TrackerTasks.running?(state, {:dispatch_ownership, issue.id}) -> {:skip, :dispatch_pending}
+      decline = in_flight_decline(state, issue.id) -> decline
       Map.has_key?(state.auto_resume, issue.id) -> {:skip, :auto_resume_pending}
       workspace_bootstrap_held?(state, issue) -> {:skip, :workspace_bootstrap_failure}
       MapSet.member?(state.claimed, issue.id) -> {:skip, claimed_decline_reason(state, issue.id)}
       true -> dispatch_capacity_decision(issue, state, terminal_states)
+    end
+  end
+
+  defp in_flight_decline(state, id) do
+    cond do
+      TrackerTasks.running?(state, {:retry_poll, id}) -> {:skip, :retry_backoff}
+      TrackerTasks.running?(state, {:startup_release, id}) -> {:skip, :dispatch_pending}
+      TrackerTasks.running?(state, {:dispatch_ownership, id}) -> {:skip, :dispatch_pending}
+      true -> nil
     end
   end
 

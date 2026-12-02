@@ -173,13 +173,15 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
         Selection.apply_in_priority_order(current, issue, opts, fn ready, dispatch_opts ->
           next = apply_current_dispatch_validation(ready, expected, issue, attempt, preferred_worker_host, dispatch_opts, result)
 
-          SharedLeaseDispatch.after_admission(next, issue.id, fn current ->
-            current = clear_finished_priority_reservation(current, issue.id)
-            Keyword.get(dispatch_opts, :dispatch_result_fun, &Function.identity/1).(current)
-          end)
+          SharedLeaseDispatch.after_admission(next, issue.id, &finish_validation(&1, issue.id, dispatch_opts))
         end)
       end
     )
+  end
+
+  defp finish_validation(state, id, opts) do
+    state = clear_finished_priority_reservation(state, id)
+    Keyword.get(opts, :dispatch_result_fun, &Function.identity/1).(state)
   end
 
   defp fetch_dispatch_validation(blocked_ids, issue, opts) do

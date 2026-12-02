@@ -31,12 +31,15 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
   @doc "Checks whether recovery would overtake a higher-priority dispatch attempt."
   @spec recovery_yields?(State.t(), Issue.t()) :: boolean()
   def recovery_yields?(state, issue) do
-    higher_pending_key(state, issue) != nil or
+    higher_attempt_pending?(state, issue) or
       (TrackerTasks.running?(state, :dispatch_poll) and
          Enum.any?(state.last_polled_issues, fn {_id, waiting} ->
            higher_priority?(waiting, issue) and DispatchPolicy.should_dispatch_issue?(DependencyGate.cached_issue(waiting), state)
          end))
   end
+
+  @spec higher_attempt_pending?(State.t(), Issue.t()) :: boolean()
+  def higher_attempt_pending?(state, issue), do: higher_pending_key(state, issue) != nil
 
   @doc "Applies a validated batch candidate after any higher-priority attempt that arrived during validation."
   @spec apply_in_priority_order(State.t(), Issue.t(), keyword(), (State.t(), keyword() -> State.t())) :: State.t()
@@ -152,7 +155,17 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
   defp retry_next_slot?({kind, _reason}) when kind in [:capacity_denied, :capacity_held, :machine_grant], do: true
 
   defp retry_next_slot?(reason),
-    do: reason in [:github_budget_hold, :tracker_revalidation_failed, :dependency_hydration_failed, :shared_lease_unavailable, :shared_lease_held, :worker_capacity, :instance_ownership_unavailable]
+    do:
+      reason in [
+        :higher_priority_pending,
+        :github_budget_hold,
+        :tracker_revalidation_failed,
+        :dependency_hydration_failed,
+        :shared_lease_unavailable,
+        :shared_lease_held,
+        :worker_capacity,
+        :instance_ownership_unavailable
+      ]
 
   @doc "Obtains the machine grant and records the result of an automatic start."
   @spec start_with_grant(State.t(), Issue.t(), keyword(), (-> State.t())) :: State.t()

@@ -65,16 +65,11 @@ defmodule Aiur.Core.OrchestratorRetryResponsivenessTest do
       Dispatcher.dispatch_issue(state, candidate, nil, nil,
         issue_fetcher: fn _ -> {:ok, [candidate]} end,
         blocked_by_hydrator: fn issue -> {:ok, issue} end,
-        ownership_enabled: true,
-        capacity_admit_fun: fn _ -> {:deny, :test_release} end,
         ownership_live_instances_fun: fn ->
-          send(test_pid, {:admission_started, self()})
-
-          receive do
-            :release -> {:error, :store_not_configured}
-          after
-            4_000 -> {:error, :store_not_configured}
-          end
+          wait_in_admission(test_pid, :roster, {:error, :store_not_configured})
+        end,
+        lease_claim_fun: fn _ ->
+          wait_in_admission(test_pid, :lease, :held)
         end,
         dispatch_result_fun: fn current ->
           send(test_pid, {:dispatch_finished, current.dispatch_declines[candidate.id]})
@@ -83,18 +78,30 @@ defmodule Aiur.Core.OrchestratorRetryResponsivenessTest do
       )
     end)
 
-    receive_barrier({:admission_started, admission})
+    for stage <- [:roster, :lease] do
+      assert_receive {:admission_started, ^stage, admission}, 1_000
 
-    try do
-      assert :ok = GenServer.call(server, {:pin_rework, active.identifier}, 1_000)
-      resume = Task.async(fn -> PauseResume.resume_agent(server, active.identifier) end)
-      assert {:ok, :already_running} = Task.await(resume, 1_000)
-      assert :sys.get_state(server).running[active.id].issue.state == "rework"
-    after
-      send(admission, :release)
+      try do
+        assert :ok = GenServer.call(server, {:pin_rework, active.identifier}, 1_000)
+        resume = Task.async(fn -> PauseResume.resume_agent(server, active.identifier) end)
+        assert {:ok, :already_running} = Task.await(resume, 1_000)
+        assert :sys.get_state(server).running[active.id].issue.state == "rework"
+      after
+        send(admission, :release)
+      end
     end
 
-    assert_receive {:dispatch_finished, {:capacity_denied, :test_release}}, 1_000
+    assert_receive {:dispatch_finished, :shared_lease_held}, 1_000
+  end
+
+  defp wait_in_admission(test_pid, stage, result) do
+    send(test_pid, {:admission_started, stage, self()})
+
+    receive do
+      :release -> result
+    after
+      4_000 -> exit(:test_admission_timeout)
+    end
   end
 
   def notify_cycle(_event, _measurements, _metadata, {server, test_pid}) when server == self(),
