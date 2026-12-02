@@ -101,13 +101,14 @@ defmodule Aiur.Events.GithubCIPoller.Evaluation do
         %{"head" => %{"sha" => head_sha}} = pr,
         opts
       ) do
-    runs = check_runs |> blocking_check_runs() |> latest_check_runs_per_workflow_and_name()
+    all_runs = blocking_check_runs(check_runs)
+    runs = latest_check_runs_per_workflow_and_name(all_runs)
 
-    settled = RequiredVerdict.settle(result, runs, head_sha, opts)
+    settled = RequiredVerdict.settle(result, all_runs, head_sha, opts)
 
-    cancelled_run? = CancelledRun.cancelled?(%{"event" => "pull_request"}, runs)
-
-    if cancelled_run? do
+    if settled[:pending_reason] == :required_checks_unavailable or
+         (settled[:pending_reason] == :ci_cancelled and
+            (result.failures == [] or RequiredVerdict.required_failure?(result.failures, opts) or CancelledRun.cancelled?(%{"event" => "pull_request"}, runs))) do
       settled
     else
       settled

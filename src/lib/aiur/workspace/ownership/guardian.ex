@@ -23,7 +23,6 @@ defmodule Aiur.Workspace.Ownership.Guardian do
       {:workspace_guardian_restored, ^guardian, result} -> result
     after
       5_000 ->
-        Process.exit(guardian, :kill)
         {:error, :workspace_reconciliation_timeout}
     end
   end
@@ -45,7 +44,7 @@ defmodule Aiur.Workspace.Ownership.Guardian do
 
         publish_holder(registry, lease, owner, opts)
 
-        case Receipt.persist_state(state) do
+        case persist_claim(state, opts[:fresh_claim]) do
           :ok ->
             Receipt.emit_telemetry(state, :start, :claimed)
             send(owner, {:workspace_guardian_claimed, self(), {:ok, lease}})
@@ -63,6 +62,16 @@ defmodule Aiur.Workspace.Ownership.Guardian do
     end
   end
 
+  defp persist_claim(state, true) do
+    case Store.get(state.lease.ticket, state.store) do
+      {:ok, nil} -> Receipt.persist_state(state)
+      {:ok, _receipt} -> {:error, :workspace_receipt_changed}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp persist_claim(state, _adoption), do: Receipt.persist_state(state)
+
   defp init_restored(caller, receipt, registry, opts) do
     lease = %{
       ticket: Map.fetch!(receipt, :ticket),
@@ -76,15 +85,27 @@ defmodule Aiur.Workspace.Ownership.Guardian do
 
     case Registry.register(registry, lease.ticket, lease) do
       {:ok, _value} ->
-        state = Initializer.runtime_state(registry, lease, nil, true, receipt, opts)
-        send(caller, {:workspace_guardian_restored, self(), {:ok, lease}})
-        maybe_release_or_reap(state)
+        restore_registered(caller, registry, lease, receipt, opts)
 
       {:error, {:already_registered, _pid}} ->
         send(caller, {:workspace_guardian_restored, self(), {:error, {:workspace_owned, Ownership.current(lease.ticket, registry)}}})
     end
   rescue
     error -> send(caller, {:workspace_guardian_restored, self(), {:error, {:invalid_workspace_receipt, error}}})
+  end
+
+  # A caller can read a receipt while the previous guardian is still removing
+  # it. Check again under the registry reservation before restoring it.
+  defp restore_registered(caller, registry, lease, receipt, opts) do
+    state = Initializer.runtime_state(registry, lease, nil, true, receipt, opts)
+
+    if !opts[:verify_receipt] or Store.get(lease.ticket, state.store) == {:ok, receipt} do
+      send(caller, {:workspace_guardian_restored, self(), {:ok, lease}})
+      maybe_release_or_reap(state)
+    else
+      Registry.unregister(registry, lease.ticket)
+      send(caller, {:workspace_guardian_restored, self(), {:error, :workspace_receipt_changed}})
+    end
   end
 
   @doc false
@@ -141,6 +162,14 @@ defmodule Aiur.Workspace.Ownership.Guardian do
         reply(from, ref, reply_value)
         continue_after_provider_update(reply_value, next, next)
 
+      {:workspace_guardian_call, from, ref, {:acquire_host_lock, generation, workspace}} ->
+        {result, next} = acquire_host_lock(state, generation, workspace)
+        reply(from, ref, result)
+        loop(next)
+
+      {:workspace_guardian_abandon, generation} when generation == state.lease.generation ->
+        maybe_release_or_reap(state)
+
       {:workspace_guardian_call, from, ref, {:track_host_lock, generation, lock}} ->
         {reply_value, next} = track_host_lock(state, generation, lock)
         reply(from, ref, reply_value)
@@ -163,14 +192,14 @@ defmodule Aiur.Workspace.Ownership.Guardian do
           loop(state)
         end
 
-      {:workspace_guardian_call, from, ref, {:release_with_provider_exit_proof, generation}} ->
-        {reply_value, next} = Reaper.release_with_provider_exit_proof(state, generation)
+      {:workspace_guardian_call, from, ref, {:recover_hold, generation, orchestrator_idle?}} ->
+        case Reaper.recover_hold(state, generation, orchestrator_idle?) do
+          {{:ok, proof}, next} ->
+            maybe_release_or_reap(request_release(next, {from, ref, {:recover, proof}}))
 
-        if reply_value == :ok do
-          maybe_release_or_reap(request_release(next, {from, ref, :release}))
-        else
-          reply(from, ref, reply_value)
-          loop(next)
+          {error, next} ->
+            reply(from, ref, error)
+            loop(next)
         end
 
       {:workspace_guardian_call, from, ref, {:wait_for_release, recipient}} when is_pid(recipient) ->
@@ -278,6 +307,15 @@ defmodule Aiur.Workspace.Ownership.Guardian do
 
   defp track_provider(state, _generation, _provider), do: {{:error, :workspace_ownership_lost}, state}
 
+  defp acquire_host_lock(%{lease: %{generation: generation, phase: :provisioning}, host_lock: nil} = state, generation, workspace) do
+    case HostLock.acquire(workspace, state.lease.ticket) do
+      {:ok, lock} -> track_host_lock(state, generation, lock)
+      {:error, _reason} = error -> {error, state}
+    end
+  end
+
+  defp acquire_host_lock(state, _generation, _workspace), do: {{:error, :workspace_ownership_lost}, state}
+
   # The runner can be killed without running its `after` block. Keep the
   # filesystem lock with the guardian, whose lifetime already covers provider
   # reaping, so a same-daemon replacement cannot be stranded behind the live
@@ -337,29 +375,28 @@ defmodule Aiur.Workspace.Ownership.Guardian do
   end
 
   defp release_guardian(state) do
-    case Store.delete(state.lease.ticket, state.store) do
-      :ok ->
-        HostLock.release(state.host_lock)
-        final_lease = %{state.lease | phase: :released}
-        Registry.unregister(state.registry, holder_key(state.lease.ticket))
-        Registry.unregister(state.registry, state.lease.ticket)
-        Receipt.emit_telemetry(%{state | lease: final_lease}, :end, :released)
-        Retention.resolve(final_lease)
+    with :ok <- HostLock.release_checked(state.host_lock),
+         :ok <- Store.delete_generation(state.lease.ticket, state.lease.generation, state.store) do
+      final_lease = %{state.lease | phase: :released}
+      Registry.unregister(state.registry, holder_key(state.lease.ticket))
+      Registry.unregister(state.registry, state.lease.ticket)
+      Receipt.emit_telemetry(%{state | lease: final_lease}, :end, :released)
+      Retention.resolve(final_lease)
 
-        Enum.each(state.waiters, fn waiter ->
-          state.before_notify_fun.(waiter)
-          send(waiter, {:workspace_ownership_available, state.lease.ticket, self(), state.lease.generation})
-        end)
+      Enum.each(state.waiters, fn waiter ->
+        state.before_notify_fun.(waiter)
+        send(waiter, {:workspace_ownership_available, state.lease.ticket, self(), state.lease.generation})
+      end)
 
-        Enum.each(state.release_waiters, fn
-          {from, ref, :release} -> reply(from, ref, :ok)
-          {from, ref, :await} -> reply(from, ref, {:ok, final_lease})
-        end)
+      Enum.each(state.release_waiters, fn
+        {from, ref, :release} -> reply(from, ref, :ok)
+        {from, ref, :await} -> reply(from, ref, {:ok, final_lease})
+        {from, ref, {:recover, proof}} -> reply(from, ref, {:ok, proof})
+      end)
 
-        :ok
-
-      {:error, _reason} ->
-        schedule_reap_retry(Receipt.update_phase(state, :reaping))
+      :ok
+    else
+      {:error, _reason} -> schedule_reap_retry(Receipt.update_phase(state, :reaping))
     end
   end
 
