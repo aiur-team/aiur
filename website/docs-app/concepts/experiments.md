@@ -398,7 +398,7 @@ or `other`), using issue labels first and title rules as fallback.
 
 `not_captured` means a required capture fact is absent, with no observations. It never means zero. Legacy data may lack source PR times, dispatch blockers/epic or review-thread evidence. CI wait, ready-queue depth, gate reason, main-red and revert facts remain uncaptured; lifecycle labels are not substitutes.
 
-Disabled telemetry reports `unavailable/telemetry_disabled`; missing telemetry reports `unavailable/telemetry_missing`. Corrupt summaries and fleet sample gaps report `partial`.
+Delivery and utilization report `unavailable/telemetry_disabled` or `unavailable/telemetry_missing` when telemetry is disabled or missing. Availability also reads daemon lifecycle and alerts, and reports `not_captured/availability_history_missing` when evidence is absent. Corrupt summaries and fleet sample gaps report `partial`.
 
 Experiment telemetry uses one streaming reader for JSON summaries and live NDJSON.
 Callers that supply known boot intervals can skip non-overlapping sources before
