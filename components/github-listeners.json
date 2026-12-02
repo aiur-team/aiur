@@ -4,6 +4,7 @@
   "layer": 2,
   "kind": "in-app",
   "paths": [
+    "packaging/npm/aiur-cli/libexec/engine/webhook_doctor.sh",
     "src/lib/aiur/events/agent_workpad_progress.ex",
     "src/lib/aiur/events/branch_ref_store.ex",
     "src/lib/aiur/events/branch_rewrite_classifier.ex",
@@ -28,7 +29,8 @@
     "src/lib/aiur/webhooks/**",
     "src/lib/aiur_web/controllers/github_webhook_controller.ex",
     "src/lib/aiur_web/github_webhook*",
-    "src/lib/aiur_web/routes/github_webhook.ex"
+    "src/lib/aiur_web/routes/github_webhook.ex",
+    "src/native/webhook_replay.rs"
   ],
   "facades": [
     "Aiur.Events.BranchRefStore",
@@ -89,6 +91,7 @@
   "requires": [
     "config",
     "event-bus",
+    "gateway-registry",
     "github",
     "identity",
     "kernel",
@@ -121,6 +124,7 @@
     "type": "included"
   },
   "docs": [
+    "apis/github-webhooks.md",
     "apis/github.md"
   ],
   "config": [
