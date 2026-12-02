@@ -14,10 +14,16 @@ defmodule Aiur.AppServer.Transport do
   def acknowledge(port) when is_port(port), do: :ok
 
   def acknowledge(pid) when is_pid(pid) do
-    case relay_call(pid, :acknowledge) do
+    case acknowledge_relay(pid) do
       :ok -> :ok
       {:error, reason} -> exit({:shutdown, {:relay_send_failed, :ack, reason}})
     end
+  end
+
+  defp acknowledge_relay(pid) do
+    RelayPort.call(pid, :acknowledge)
+  catch
+    :exit, reason -> {:error, reason}
   end
 
   @doc false

@@ -19,7 +19,7 @@ defmodule Aiur.Orchestrator.PauseResume.DeclineReason do
   # a ticket held by an open blocking Decision (#2699). The test suite
   # enumerates that list and fails on any reason that reaches the fallback
   # clause; the fallback keeps unforeseen reasons a named refusal, not a crash.
-  @spec resume_decline_reason(atom(), Issue.t(), State.t(), keyword()) :: term()
+  @spec resume_decline_reason(term(), Issue.t(), State.t(), keyword()) :: term()
   def resume_decline_reason(reason, issue, state, opts \\ [])
 
   def resume_decline_reason(:invalid_issue, _issue, _state, _opts), do: :invalid_tracker_issue
@@ -27,6 +27,10 @@ defmodule Aiur.Orchestrator.PauseResume.DeclineReason do
   def resume_decline_reason(:contradictory_state_labels, _issue, _state, _opts), do: :contradictory_tracker_state_labels
   def resume_decline_reason(:not_routable, _issue, _state, _opts), do: :not_routable_to_worker
   def resume_decline_reason(:unauthorized, _issue, _state, _opts), do: :dispatch_not_authorized
+  def resume_decline_reason({:authorization_deferred, _cause}, _issue, _state, _opts), do: :authorization_deferred
+  def resume_decline_reason(:authorization_deferred, _issue, _state, _opts), do: :authorization_deferred
+  def resume_decline_reason({:waiting_state, state}, _issue, _state, _opts), do: {:tracker_state_not_resumable, state}
+  def resume_decline_reason(:waiting_state, issue, state, opts), do: resume_decline_reason({:waiting_state, DispatchPolicy.normalize_issue_state(issue.state)}, issue, state, opts)
   def resume_decline_reason(:paused, _issue, _state, _opts), do: :pause_override_still_present
   def resume_decline_reason(:parked, _issue, _state, _opts), do: :ticket_parked
   def resume_decline_reason(:executor_owned, _issue, _state, _opts), do: :ticket_executor_owned

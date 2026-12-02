@@ -2,6 +2,7 @@ defmodule Aiur.DecisionStore.ProjectionRecovery do
   @moduledoc false
 
   alias Aiur.{Decision, DecisionEvent, DecisionProjection, JsonStore, Signal}
+  alias Aiur.DecisionStore.ReadModel
   alias Aiur.Protocol.ObservationAge
   require Logger
 
@@ -74,7 +75,8 @@ defmodule Aiur.DecisionStore.ProjectionRecovery do
 
   @spec enqueue(map(), Decision.t(), DecisionEvent.t()) :: map()
   def enqueue(state, decision, event) do
-    %{state | pending_notifications: state.pending_notifications ++ [{decision, event}], last_event_id: event.event_id}
+    state = %{state | pending_notifications: state.pending_notifications ++ [{decision, event}], last_event_id: event.event_id}
+    ReadModel.note_change(state, decision.decision_id)
   end
 
   @spec repair(map(), (Decision.t(), DecisionEvent.t(), map() -> term())) :: map()
@@ -119,7 +121,7 @@ defmodule Aiur.DecisionStore.ProjectionRecovery do
 
   defp healthy(state) do
     if state.projection_retry, do: Process.cancel_timer(state.projection_retry)
-    if match?({:projection_stale, _}, state.health), do: send(self(), :decision_projection_recovered)
+    if match?({:projection_stale, _}, state.health), do: send(Map.get(state, :notification_owner, self()), :decision_projection_recovered)
     %{state | health: :writable, projection_retry: nil, projection: :healthy}
   end
 
@@ -139,7 +141,7 @@ defmodule Aiur.DecisionStore.ProjectionRecovery do
       )
     end
 
-    timer = state.projection_retry || Process.send_after(self(), :repair_decision_projection, 1_000)
+    timer = state.projection_retry || Process.send_after(Map.get(state, :notification_owner, self()), :repair_decision_projection, 1_000)
     %{state | health: {:projection_stale, since}, projection_retry: timer, projection: {:stale, since, reason}}
   end
 

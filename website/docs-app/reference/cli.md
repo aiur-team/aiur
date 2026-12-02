@@ -29,6 +29,10 @@ Choose a topic below. Use `aiur command` to list, inspect, or answer Commands; `
 
 [Read this section](./cli-operations#inspect-and-operate-a-running-daemon).
 
+## Retention
+
+[`aiur retention report` and `aiur retention apply`](./cli-operations#retention).
+
 ### Executor status
 
 `aiur status` includes an `EXECUTOR` line with the harness state, age of the last

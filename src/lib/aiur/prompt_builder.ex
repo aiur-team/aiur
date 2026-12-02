@@ -86,7 +86,9 @@ defmodule Aiur.PromptBuilder do
   end
 
   @doc false
-  @spec answered_decisions_prompt([map()]) :: String.t()
+  @spec answered_decisions_prompt([map()] | :unavailable) :: String.t()
+  def answered_decisions_prompt(:unavailable), do: "## Answered decisions\n\nPreviously answered Commands could not be loaded for this session.\n"
+
   def answered_decisions_prompt(decisions) when is_list(decisions) and decisions != [] do
     entries =
       Enum.map_join(decisions, "\n\n", fn decision ->

@@ -144,6 +144,7 @@ defmodule Aiur.ApplicationChildOrderTest do
     Aiur.Capacity.LedgerStore => "Hold capacity reservations before Orchestrator adopts agents or dispatches",
     Aiur.BuildOrder.History.Feeder => "Subscribe to History before Backfill starts so completion triggers catch-up",
     Aiur.AgentPubSub.FleetRefresh => "Create the subscriber table after PubSub and before channels can register",
+    Aiur.DecisionStore.ReadModel => "Retain readable Command data before DecisionStore boots and across its restarts",
     Aiur.Orchestrator.SnapshotCache => "Create the snapshot table before SnapshotStore or SnapshotPublisher can write",
     Aiur.GitHub.HoldPressure => "Record local holds before any GitHub request can arrive",
     Aiur.Usage.Alerts => "Subscribe before ProviderMeterRefresh emits baseline observations",

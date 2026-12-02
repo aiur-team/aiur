@@ -99,6 +99,46 @@ defmodule Aiur.Orchestrator.RetryEngine.LookupTest do
       assert_receive {:rework_retry_baseline, "head-before-run"}, 1000
     end
 
+    test "clears recovered outage metadata before retry dispatch" do
+      parent = self()
+      issue = %Issue{id: "issue-outage-recovered", identifier: "MT-OUTAGE-RECOVERED", title: "Recovered outage", state: "in-progress", dispatch_authorized?: true}
+
+      write_workflow_file!(Aiur.Workflow.workflow_file_path(),
+        tracker_kind: "memory",
+        tracker_active_states: ["todo", "in-progress", "rework"],
+        opencode_command: System.find_executable("true")
+      )
+
+      Application.put_env(:aiur, :memory_tracker_recipient, self())
+
+      metadata = %{
+        identifier: issue.identifier,
+        outage_since_ms: 1,
+        outage_alerted?: true,
+        outage_attempt: 7
+      }
+
+      assert {:noreply, next} =
+               RetryEngine.handle_retry_issue_lookup(
+                 issue,
+                 %State{claimed: MapSet.new([issue.id]), max_concurrent_agents: 1, effective_concurrent_agents: 1, session_max_concurrent_agents: 1},
+                 issue.id,
+                 1,
+                 metadata,
+                 terminal_states: MapSet.new(["done"]),
+                 dispatch_fun: fn state, _issue, _attempt, _host, dispatch_opts ->
+                   send(parent, {:outage_dispatch_opts, dispatch_opts})
+                   put_in(state.running[issue.id], %{pid: parent})
+                 end
+               )
+
+      assert_receive {:outage_dispatch_opts, dispatch_opts}, 1_000
+      refute Keyword.has_key?(dispatch_opts, :outage_since_ms)
+      refute Keyword.has_key?(dispatch_opts, :outage_alerted?)
+      refute Keyword.has_key?(dispatch_opts, :outage_attempt)
+      assert next.running[issue.id].pid == parent
+    end
+
     test "preserves the running rework head and stalled alert through failure retry dispatch" do
       parent = self()
       issue = %Issue{id: "issue-rework-failure-retry", identifier: "MT-REWORK-FAILURE-RETRY", title: "Rework retry", state: "rework"}

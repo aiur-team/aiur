@@ -29,7 +29,7 @@ Environment variables are declared once in `Aiur.Env.Schema`, which validates th
 
 The daemon checks `.aiur/config` once per second and reloads valid changes without restarting. Running agent turns continue.
 
-Settings read by live consumers, including `agent.max_concurrent_agents`, `agent.target_cpu_pressure`, and `agent.max_cpu_pressure`, apply live.
+Settings read by live consumers, including `agent.max_concurrent_agents`, `agent.target_cpu_pressure`, and `agent.max_cpu_pressure`, apply live. Changing the configured agent cap during a live reload clears the max-agents override. Reloads that keep the configured cap preserve the override.
 
 Settings documented as **read once at daemon start** need a restart; examples include `instance.id`, `instance.mode`, and `instance.role`.
 
@@ -118,6 +118,10 @@ Deploy a build that recognizes a new config key before adding that key to `.aiur
 ## usage
 
 [Read this section](./configuration-daemon#usage).
+
+## retention
+
+[Read this section](./configuration-daemon#retention).
 
 ## netlify
 

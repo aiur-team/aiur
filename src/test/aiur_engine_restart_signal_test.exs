@@ -145,7 +145,7 @@ defmodule AiurEngineRestartSignalTest do
         prepare_distribution() { :; }
         resolve_control_identity_from_records() { :; }
         probe_node_liveness() { printf up; }
-        run_control_rpc() { echo 'handoff RPC unavailable'; return 1; }
+        run_control_rpc() { echo 'handoff RPC unavailable' >&2; return 1; }
         cmd_stop() { echo STOP >>"$EVENTS"; }
         dispatch_run() { echo START >>"$EVENTS"; }
         cmd_restart --keep-agents --no-build
@@ -155,6 +155,7 @@ defmodule AiurEngineRestartSignalTest do
 
     assert status != 0
     assert out =~ "restart --keep-agents aborted before stop: handoff preflight failed"
+    assert out |> String.trim_trailing() |> String.split("\n") |> List.last() == "handoff RPC unavailable"
     refute File.exists?(events)
   end
 end

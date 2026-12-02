@@ -75,7 +75,7 @@ aiur_restart_report_state() {
 }
 
 cmd_restart() {
-  local skip_build=0 keep_agents=0 arg
+  local skip_build=0 keep_agents=0 arg aiur_restart_preflight_output=""
   aiur_restart_prepare_seconds="" aiur_restart_stop_seconds="" aiur_restart_boot_seconds="" aiur_restart_report_line=""
   AIUR_RESTART_HANDOFF_ID="" aiur_restart_start_attempted=0
   local run_args=()
@@ -138,11 +138,11 @@ cmd_restart() {
     rm -f "$(aiur_restart_crash_evidence_path)" 2>/dev/null || true
     aiur_write_restart_diagnostic
     local prepare_started="$SECONDS" prepare_status=0
-    prepare_restart_handoff || prepare_status=$?
+    prepare_restart_handoff defer_diagnostic || prepare_status=$?
     aiur_restart_prepare_seconds=$((SECONDS - prepare_started))
     if [ "$prepare_status" -ne 0 ]; then
       aiur_write_restart_diagnostic
-      die "restart --keep-agents aborted before stop: handoff preflight failed"
+      die "restart --keep-agents aborted before stop: handoff preflight failed${aiur_restart_preflight_output:+$'\n'$aiur_restart_preflight_output}"
     fi
     aiur_restart_phase="preflight_complete"
     aiur_restart_reason="handoff_prepared"

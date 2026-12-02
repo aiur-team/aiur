@@ -56,6 +56,7 @@ defmodule Aiur.Issue do
     dispatch_authorization_actor: nil,
     dispatch_authorization_source: nil,
     dispatch_authorization_reason: nil,
+    dispatch_authorization_label_event_id: nil,
     # Explicit operator-held marker (`agent:parked`): dispatch ignores the
     # ticket and comment-driven rework is refused, even when an `agent:*` state
     # label is present. `false` for every tracker backend that lacks the marker.
@@ -70,6 +71,7 @@ defmodule Aiur.Issue do
     label_descriptions: %{},
     assigned_to_worker: true,
     created_at: nil,
+    closed_at: nil,
     updated_at: nil
   ]
 
@@ -110,6 +112,7 @@ defmodule Aiur.Issue do
           dispatch_authorization_actor: String.t() | nil,
           dispatch_authorization_source: String.t() | nil,
           dispatch_authorization_reason: term(),
+          dispatch_authorization_label_event_id: String.t() | nil,
           parked: boolean(),
           executor_owner: String.t() | nil,
           queued: boolean(),
@@ -119,6 +122,7 @@ defmodule Aiur.Issue do
           label_descriptions: %{optional(String.t()) => String.t()},
           assigned_to_worker: boolean(),
           created_at: DateTime.t() | nil,
+          closed_at: DateTime.t() | nil,
           updated_at: DateTime.t() | nil
         }
 

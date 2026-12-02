@@ -167,7 +167,7 @@ defmodule Aiur.CommandsCLI do
       state: Map.get(health, :status, :unavailable),
       observed_at: nil,
       age_ms: nil,
-      freshness: :unknown,
+      freshness: if(Map.get(health, :stale, false), do: :stale, else: :unknown),
       partial: Map.get(health, :partial?, true),
       reasons: source_reasons(Map.get(health, :reason))
     }

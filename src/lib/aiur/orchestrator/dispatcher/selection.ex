@@ -9,7 +9,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
   import Aiur.Orchestrator.PauseGuard, only: [effective_paused?: 1]
 
   alias Aiur.Issue
-  alias Aiur.Orchestrator.{DependencyGate, DispatchBatch, DispatchCandidates, DispatchPolicy, MachineGrant, Slots, State, StatusReport, TrackerTasks}
+  alias Aiur.Orchestrator.{AuthorizationDecline, DependencyGate, DispatchBatch, DispatchCandidates, DispatchPolicy, MachineGrant, Slots, State, StatusReport, TrackerTasks}
   alias Aiur.Orchestrator.Dispatcher.{Candidates, Launch}
 
   @recent_selections 10
@@ -106,7 +106,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
 
       {:skip, reason} ->
         next = Candidates.maybe_emit_dispatch_decline(state, issue, reason)
-        choose_in_order(next, rest, opts, note_skip(batch, issue, reason))
+        choose_in_order(next, rest, opts, note_skip(batch, issue, AuthorizationDecline.attach(reason, issue)))
     end
   end
 
@@ -188,7 +188,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
   defp record_selection(state, chosen, skipped) do
     skipped =
       for {issue, reason} <- skipped, higher_priority?(issue, chosen), not Map.has_key?(state.running, issue.id) do
-        %{ticket: issue.identifier, reason: if(is_atom(reason), do: Atom.to_string(reason), else: inspect(reason))}
+        %{ticket: issue.identifier, reason: AuthorizationDecline.render(reason)}
       end
 
     entry = %{chosen: chosen.identifier, skipped: Enum.sort_by(skipped, & &1.ticket), at: state.running[chosen.id].started_at}

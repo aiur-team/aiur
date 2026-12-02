@@ -12,6 +12,7 @@ defmodule Aiur.DecisionStore.Requests do
   alias Aiur.DecisionStore.CreatorOverlap
   alias Aiur.DecisionStore.Dedup
   alias Aiur.DecisionStore.Persistence
+  alias Aiur.DecisionStore.Siblings
   alias Aiur.DecisionStore.StalledRootEpisodes
   alias Aiur.DecisionValidation
   alias Aiur.Events
@@ -357,8 +358,23 @@ defmodule Aiur.DecisionStore.Requests do
   @spec accept(term(), term(), keyword()) :: term()
   def accept(decision, state, opts \\ []) do
     case Events.reserve_durable_id() do
-      {:ok, event_id} -> Persistence.persist_and_notify({decision, RequestAttributes.from_opts(opts)}, event_id, state)
+      {:ok, event_id} -> persist_replacement(decision, opts, event_id, state)
       {:error, :not_durable} -> {:reply, {:error, :event_id_not_durable}, state}
+    end
+  end
+
+  defp persist_replacement(decision, opts, event_id, state) do
+    attrs = RequestAttributes.from_opts(opts)
+    tags = Map.get(attrs, :tags, [])
+    origin = Map.get(attrs, :origin)
+
+    case Persistence.persist_and_notify({decision, attrs}, event_id, state) do
+      {:reply, {:ok, %{decision: %Decision{version: 1, tags: ^tags} = created}} = result, %{writable?: true} = next_state}
+      when is_nil(origin) or created.origin == origin ->
+        {:reply, result, Siblings.supersede_creator_commands(next_state, created)}
+
+      reply ->
+        reply
     end
   end
 
