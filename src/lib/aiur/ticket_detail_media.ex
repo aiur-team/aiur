@@ -1,7 +1,7 @@
 defmodule Aiur.TicketDetailMedia do
   @moduledoc "Bounded, signed media projection for one ticket's creator Commands."
 
-  alias Aiur.Commands.{HostApi, Media}
+  alias Aiur.Commands.{HostApi, Media, Scope}
   alias Aiur.GitHub.PullRequests
   alias Aiur.PathSafety
   alias Aiur.Workspace.Layout
@@ -289,15 +289,7 @@ defmodule Aiur.TicketDetailMedia do
   end
 
   defp ticket_scope(identifier),
-    do: %{
-      subject: "ticket-detail",
-      tickets: [identifier],
-      ticket_set: MapSet.new([String.downcase(identifier)]),
-      labels: [],
-      label_set: MapSet.new(),
-      build_order: nil,
-      expires_at: DateTime.add(now([]), @ttl_seconds, :second)
-    }
+    do: Scope.for_tickets("ticket-detail", [identifier], DateTime.add(now([]), @ttl_seconds, :second))
 
   defp now(opts), do: Keyword.get(opts, :now, DateTime.utc_now())
 end

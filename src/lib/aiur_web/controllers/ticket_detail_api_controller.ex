@@ -207,8 +207,6 @@ defmodule AiurWeb.TicketDetailApiController do
     end)
   end
 
-  defp phase(_entries), do: nil
-
   defp stale_sources(%{freshness: :stale}), do: ["history"]
   defp stale_sources(_history), do: []
   defp iso(%DateTime{} = date), do: DateTime.to_iso8601(date)
@@ -264,7 +262,7 @@ defmodule AiurWeb.TicketDetailApiController do
     before = decode_cursor(cursor)
     older = if before, do: Enum.filter(entries, &(entry_key(&1) < before)), else: entries
     page = Enum.take(older, -limit)
-    next_cursor = if length(older) > length(page) and page != [], do: encode_cursor(hd(page)), else: nil
+    next_cursor = if length(older) > length(page), do: encode_cursor(hd(page)), else: nil
     %{entries: page, next_cursor: next_cursor}
   end
 
@@ -338,17 +336,7 @@ defmodule AiurWeb.TicketDetailApiController do
   defp verdict_label(%{"state" => "answered", "answer" => %{"selected_option_id" => option}}) when is_binary(option), do: "Creator verdict: #{option}"
   defp verdict_label(_command), do: "Creator verdict"
 
-  defp ticket_scope(identifier) do
-    %{
-      subject: "ticket-detail",
-      tickets: [identifier],
-      ticket_set: MapSet.new([String.downcase(identifier)]),
-      labels: [],
-      label_set: MapSet.new(),
-      build_order: nil,
-      expires_at: DateTime.add(DateTime.utc_now(), 1_800, :second)
-    }
-  end
+  defp ticket_scope(identifier), do: Commands.Scope.for_tickets("ticket-detail", [identifier], DateTime.add(DateTime.utc_now(), 1_800, :second))
 
   defp timeline_entry(%{"kind" => _kind} = entry), do: entry
   defp timeline_entry(entry), do: %{"at" => iso(entry.occurred_at || entry.observed_at), "kind" => Atom.to_string(entry.kind), "label" => entry.label, "detail" => safe_details(entry.details)}
@@ -366,7 +354,7 @@ defmodule AiurWeb.TicketDetailApiController do
   defp summary_sources(snapshot, label, commands, merges),
     do:
       ["issue"] ++
-        if(is_binary(label) and label != "", do: ["progress"], else: []) ++
+        if(label != "", do: ["progress"], else: []) ++
         if(commands == [], do: [], else: ["command"]) ++ if(merges == [], do: [], else: ["pr"]) ++ if(workspace_summary(snapshot.identity.identifier), do: ["workpad"], else: [])
 
   defp workspace_summary(identifier) do

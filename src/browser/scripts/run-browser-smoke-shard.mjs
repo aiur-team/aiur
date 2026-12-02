@@ -8,7 +8,7 @@ import { shardCommands } from './browser-suites.mjs';
 // The key count is the shard count: it must match the browser matrix in .github/workflows/ci.yml.
 // Balanced by recorded durations (browser-smoke-durations.mjs); check-browser-smoke-shards.mjs keeps each shard under 75% of budgetMs.
 export const shards = {
-      1: ["test:provider-meters","test:palette","test:build-home-chains","test:build-home-chains-unit","test:build-home-modal-doc"],
+      1: ["test:provider-meters","test:ticket-detail","test:palette","test:build-home-chains","test:build-home-chains-unit","test:build-home-modal-doc"],
       2: ["test:build-home-usage","test:build-home","test:build-home-span","test:build-home-offline","test:home-css-ci","test:build-home-edges-unit","test:command-history","test:build-home-layout","test:time-brush","test:build-home-a11y"],
       3: ["test:voice-drawer","test:build-home-unfiled","test:build-home-estimate","test:build-home-estimate-browser","test:build-home-tools","test:build-home-render","test:build-order","check:build-home-fixtures","test:ticket-context","test:command-answer"],
       4: ["test:build-home-features","test:build-home-motion","test:shell","test:smoke","test:build-modal-motion"],
