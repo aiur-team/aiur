@@ -4,22 +4,35 @@ defmodule Aiur.Experiments.Evaluation do
   @spec start(map(), GenServer.from(), (-> term()), (term() -> term())) :: tuple()
   def start(%{evaluation: nil} = state, from, prepare, finish) do
     {:noreply,
-     launch(state, prepare, fn result, state ->
-       GenServer.reply(from, finish.(result))
-       state
-     end)}
+     launch(
+       state,
+       prepare,
+       fn result, state ->
+         GenServer.reply(from, finish.(result))
+         state
+       end,
+       state.evaluation_timeout_ms
+     )}
   end
 
   def start(state, _from, _prepare, _finish), do: {:reply, {:error, :evaluation_busy}, state}
 
-  @spec start_async(map(), map(), (-> term()), (term(), map() -> map())) :: tuple()
-  def start_async(%{evaluation: nil} = state, receipt, prepare, finish),
-    do: {:reply, {:ok, receipt}, launch(state, prepare, finish)}
+  @spec start_async(map(), map(), (-> term()), (term(), map() -> map()), pos_integer()) :: tuple()
+  def start_async(%{evaluation: nil} = state, receipt, prepare, finish, timeout_ms),
+    do: {:reply, {:ok, receipt}, launch(state, prepare, finish, timeout_ms)}
 
-  def start_async(state, _receipt, _prepare, _finish),
+  def start_async(state, _receipt, _prepare, _finish, _timeout_ms),
     do: {:reply, {:error, :evaluation_busy}, state}
 
-  defp launch(state, prepare, finish) do
+  @spec report_progress(map(), map()) :: :ok
+  def report_progress(%{freeze_progress: report}, progress) do
+    report.(progress)
+    :ok
+  end
+
+  def report_progress(_ctx, _progress), do: :ok
+
+  defp launch(state, prepare, finish, timeout_ms) do
     owner = self()
     token = make_ref()
 
@@ -29,7 +42,7 @@ defmodule Aiur.Experiments.Evaluation do
       end)
 
     monitor = Process.monitor(pid)
-    timer = Process.send_after(owner, {:evaluation_timeout, token}, state.evaluation_timeout_ms)
+    timer = Process.send_after(owner, {:evaluation_timeout, token}, timeout_ms)
     job = %{pid: pid, token: token, monitor: monitor, timer: timer, finish: finish}
     %{state | evaluation: job}
   end

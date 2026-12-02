@@ -32,20 +32,35 @@ defmodule Aiur.Experiments.FreezeJobs do
   defp start(state, {id, window} = key, job, reason) do
     with nil <- state.evaluation,
          :ok <- Persistence.recover_one(id) do
-      opts = [freeze_job_id: job.job_id, reason: reason, context: state.catalog_context]
-      state = put_in(state.freeze_jobs[key], job)
+      owner = self()
+      report = fn progress -> send(owner, {:freeze_progress, self(), key, progress}) end
+      context = Map.put(state.catalog_context, :freeze_progress, report)
+      opts = [freeze_job_id: job.job_id, reason: reason, context: context]
+      pending = Map.put(job, :progress, %{stage: :preparing})
+      state = put_in(state.freeze_jobs[key], pending)
 
       Evaluation.start_async(
         state,
-        job,
+        pending,
         fn -> Snapshot.prepare(id, window, opts) end,
-        &finish(&1, &2, key, job)
+        &finish(&1, &2, key, job),
+        :timer.minutes(30)
       )
     else
       {:error, _reason} = error -> {:reply, error, state}
       _running -> {:reply, {:error, :evaluation_busy}, state}
     end
   end
+
+  @spec progress(map(), pid(), {String.t(), String.t()}, map()) :: map()
+  def progress(%{evaluation: %{pid: pid}} = state, pid, key, progress) do
+    case state.freeze_jobs[key] do
+      %{status: :pending} -> put_in(state.freeze_jobs[key].progress, progress)
+      _other -> state
+    end
+  end
+
+  def progress(state, _pid, _key, _progress), do: state
 
   defp finish(preparation, state, key, job) do
     result =

@@ -1,6 +1,6 @@
 defmodule Aiur.Experiments.TelemetryHistory do
   @moduledoc "Per-summary cached lifecycle and fleet projections; incomplete boots preserve usable history."
-  alias Aiur.Experiments.TelemetryReader
+  alias Aiur.Experiments.{Evaluation, TelemetryReader}
   alias Aiur.RunTelemetry.{RetainedCache, Summaries}
 
   @retained_bytes 4 * 1024 * 1024
@@ -19,10 +19,21 @@ defmodule Aiur.Experiments.TelemetryHistory do
 
     empty = %{records: [], samples: [], state: :complete, retained_bytes: 0, partial_records: [], partial_samples: [], partial_bytes: 0, warnings: []}
 
-    result =
+    boots =
       Map.get(ctx, :summary_boot_ids, &Summaries.summary_boot_ids/0).()
       |> Enum.reject(&(&1 == current))
-      |> Enum.reduce(empty, fn boot, acc -> merge(acc, projection(path.(boot), opts)) end)
+
+    total = length(boots)
+    Evaluation.report_progress(ctx, %{stage: :scanning_retained_telemetry, completed: 0, total: total})
+
+    result =
+      boots
+      |> Enum.with_index(1)
+      |> Enum.reduce(empty, fn {boot, completed}, acc ->
+        acc = merge(acc, projection(path.(boot), opts))
+        Evaluation.report_progress(ctx, %{stage: :scanning_retained_telemetry, completed: completed, total: total})
+        acc
+      end)
 
     {:ok, %{result | records: result.records ++ result.partial_records, samples: result.samples ++ result.partial_samples}}
   end
