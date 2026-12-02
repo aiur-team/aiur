@@ -2,6 +2,7 @@ defmodule Aiur.Workspace.OwnershipExitTest do
   use Aiur.TestSupport
 
   import ExUnit.CaptureIO
+  import Aiur.WipPreservationFixtures, only: [assert_eventually: 1]
 
   alias Aiur.AgentRunner.WorkspaceGuard
   alias Aiur.Workspace.{HostLock, Ownership}
@@ -68,16 +69,14 @@ defmodule Aiur.Workspace.OwnershipExitTest do
     ticket = ctx.ticket
 
     owner =
-      spawn(fn ->
+      start_owner(fn ->
         {:ok, lease} = Ownership.claim(ticket, Ownership.Registry, orchestrator: Aiur.Orchestrator.server())
         {:ok, lock} = HostLock.acquire(workspace, ticket)
         :ok = Ownership.track_host_lock(lease, lock)
         :ok = Ownership.expect_provider(lease, :local)
         send(parent, {:claimed, lease})
-        Process.sleep(:infinity)
       end)
 
-    on_exit(fn -> Process.exit(owner, :kill) end)
     assert_receive {:claimed, lease}, 2_000
     port = open_workspace_port(workspace)
     assert_receive {^port, {:data, "ready\n"}}, 2_000
@@ -103,16 +102,14 @@ defmodule Aiur.Workspace.OwnershipExitTest do
     %{workspace: workspace, ticket: ticket} = ctx
 
     owner =
-      spawn(fn ->
+      start_owner(fn ->
         {:ok, lease} = Ownership.claim(ticket)
         {:ok, lock} = HostLock.acquire(workspace, ticket)
         :ok = Ownership.track_host_lock(lease, lock)
         :ok = Ownership.expect_provider(lease, :local)
         send(parent, {:claimed, lease})
-        Process.sleep(:infinity)
       end)
 
-    on_exit(fn -> Process.exit(owner, :kill) end)
     assert_receive {:claimed, lease}, 2_000
     generation = lease.generation
     live_worker = capture_io(fn -> Aiur.AgentControlCLI.recover_workspace(ticket, generation) end)
@@ -146,7 +143,7 @@ defmodule Aiur.Workspace.OwnershipExitTest do
 
   test "a claim that times out during receipt persistence is cleaned up after the write", ctx do
     parent = self()
-    {:ok, pause_sync} = Agent.start_link(fn -> false end)
+    pause_sync = start_supervised!({Agent, fn -> false end})
 
     sync = fn ->
       if Agent.get_and_update(pause_sync, fn pause? -> {pause?, false} end) do
@@ -160,19 +157,17 @@ defmodule Aiur.Workspace.OwnershipExitTest do
       end
     end
 
-    {:ok, store} = Store.start_link(name: nil, state_dir: Path.join(ctx.root, "receipts"), sync_fun: sync)
+    store = start_supervised!({Store, name: nil, state_dir: Path.join(ctx.root, "receipts"), sync_fun: sync})
     on_exit(fn -> send(store, :finish_receipt_sync) end)
     Agent.update(pause_sync, fn _ -> true end)
 
     ticket = ctx.ticket
 
     owner =
-      spawn(fn ->
+      start_owner(fn ->
         send(parent, {:claim_result, Ownership.claim(ticket, Ownership.Registry, store: store)})
-        Process.sleep(:infinity)
       end)
 
-    on_exit(fn -> Process.exit(owner, :kill) end)
     assert_receive :receipt_sync_started, 2_000
     assert_receive {:claim_result, claim_result}, 6_000
     send(store, :finish_receipt_sync)
@@ -184,14 +179,19 @@ defmodule Aiur.Workspace.OwnershipExitTest do
     assert :ok = Ownership.release(replacement)
   end
 
-  defp assert_eventually(fun, attempts \\ 100)
-  defp assert_eventually(fun, 0), do: assert(fun.())
+  defp start_owner(fun) do
+    supervisor = start_supervised!({Task.Supervisor, []})
 
-  defp assert_eventually(fun, attempts) do
-    unless fun.() do
-      Process.sleep(25)
-      assert_eventually(fun, attempts - 1)
-    end
+    {:ok, pid} =
+      Task.Supervisor.start_child(supervisor, fn ->
+        fun.()
+
+        receive do
+          :stop -> :ok
+        end
+      end)
+
+    pid
   end
 
   defp open_workspace_port(workspace, env \\ []) do

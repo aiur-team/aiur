@@ -3,6 +3,7 @@ defmodule Aiur.Workspace.Ownership.LocalExitProof do
 
   alias Aiur.Handoff.Protection
   alias Aiur.PathSafety
+  alias Aiur.ProcessIdentity
   alias Aiur.Workspace.HostLock
 
   @spec for_hold(map(), GenServer.server() | nil) :: :same_daemon_idle | nil
@@ -58,7 +59,10 @@ defmodule Aiur.Workspace.Ownership.LocalExitProof do
         not workspace_path?(cwd, root, stage_prefix) and port_clear?(proc, root, stage_prefix, port?)
 
       {:error, :enoent} ->
-        not port?
+        not port? or gone_or_zombie?(proc)
+
+      {:error, :esrch} ->
+        gone_or_zombie?(proc)
 
       {:error, reason} when reason in [:eacces, :eperm] ->
         inaccessible_cwd_clear?(proc, uid, port?)
@@ -70,8 +74,40 @@ defmodule Aiur.Workspace.Ownership.LocalExitProof do
 
   defp inaccessible_cwd_clear?(proc, uid, port?) do
     case File.stat(proc) do
-      {:error, :enoent} -> true
-      {:ok, %File.Stat{uid: other_uid}} -> other_uid != uid and not port?
+      {:error, reason} when reason in [:enoent, :esrch] -> true
+      {:ok, %File.Stat{uid: other_uid}} when not port? -> other_uid != uid or predates_daemon?(proc)
+      _ -> gone_or_zombie?(proc)
+    end
+  end
+
+  # A process that predates this BEAM cannot be one of its unrecorded workers.
+  # This matters when procfs hides the working directories of host services.
+  defp predates_daemon?(proc) do
+    pid = proc |> Path.basename() |> String.to_integer()
+    daemon = System.pid() |> String.to_integer()
+
+    with {:ok, {:procfs_birth_and_session, started, _}} <- ProcessIdentity.resolve(pid),
+         {:ok, {:procfs_birth_and_session, daemon_started, _}} <- ProcessIdentity.resolve(daemon) do
+      String.to_integer(started) < String.to_integer(daemon_started)
+    else
+      :gone -> true
+      _ -> false
+    end
+  end
+
+  # A procfs entry or BEAM port can survive briefly after the OS process exits.
+  defp gone_or_zombie?(proc) do
+    case File.read(Path.join(proc, "stat")) do
+      {:error, reason} when reason in [:enoent, :esrch] -> true
+      {:ok, stat} -> zombie?(stat)
+      _ -> false
+    end
+  end
+
+  defp zombie?(stat) do
+    case :binary.split(stat, ") ", [:global]) |> List.last() do
+      "Z " <> _fields -> true
+      "X " <> _fields -> true
       _ -> false
     end
   end
@@ -91,11 +127,8 @@ defmodule Aiur.Workspace.Ownership.LocalExitProof do
           _ -> false
         end)
 
-      {:error, :enoent} ->
-        true
-
       {:error, _reason} ->
-        false
+        gone_or_zombie?(proc)
     end
   end
 end
