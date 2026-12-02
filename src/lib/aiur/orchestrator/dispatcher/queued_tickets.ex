@@ -5,7 +5,7 @@ defmodule Aiur.Orchestrator.Dispatcher.QueuedTickets do
 
   alias Aiur.{Config, Issue, Signal}
   alias Aiur.GitHub.Config, as: GitHubConfig
-  alias Aiur.GitHub.TodoCandidates
+  alias Aiur.GitHub.Issues
   alias Aiur.Orchestrator.{AuthorizationDecline, DispatchPolicy, PauseGuard, State, WaitingReason}
   alias Aiur.Orchestrator.Dispatcher.Candidates
 
@@ -53,7 +53,7 @@ defmodule Aiur.Orchestrator.Dispatcher.QueuedTickets do
 
   defp supplement_active_todo(scope, issues, cache, opts) do
     if MapSet.member?(DispatchPolicy.active_state_set(), "todo") do
-      TodoCandidates.supplement(scope, issues, cache, opts)
+      Issues.supplement_todo_candidates(scope, issues, cache, opts)
     else
       {issues, %{status: :disabled, recovered: MapSet.new(), disagree?: false}}
     end
