@@ -24,7 +24,7 @@ defmodule Aiur.OverlapReviewer do
   def before_dispatch(%Issue{} = issue) do
     with table when not is_nil(table) <- Table.ref(__MODULE__),
          number when is_integer(number) <- Corpus.number(issue.identifier) do
-      subject = Matcher.document(:issue, number, issue.title, issue.description)
+      subject = Corpus.issue_document(issue, number)
       review = assess(subject, current_corpus(table))
       GenServer.cast(Project.via(__MODULE__), {:verdict, :dispatch, number, review})
     else
@@ -144,7 +144,10 @@ defmodule Aiur.OverlapReviewer do
         raw -> Corpus.pull_document(raw, corpus.repo)
       end
 
-    if document, do: %{document | ticket_numbers: Enum.uniq([ticket | document.ticket_numbers])}
+    if document do
+      %{document | ticket_numbers: Enum.uniq([ticket | document.ticket_numbers])}
+      |> Corpus.inherit_scope(corpus.issues)
+    end
   end
 
   defp review_target(event) do

@@ -24,11 +24,21 @@ defmodule VoiceConverse.AgentFork.CodexTest do
       assert usage.session_id == @fork_thread
       assert usage.tokens["total"]["totalTokens"] == 42
 
-      assert recorded(ctx.root, "argv") == ["app-server", "--disable", "hooks", "-c", "notify=[]"]
+      assert recorded(ctx.root, "argv") == [
+               "app-server",
+               "--disable",
+               "hooks",
+               "--disable",
+               "plugins",
+               "--disable",
+               "apps",
+               "-c",
+               "notify=[]"
+             ]
 
       rpc = ctx.root |> recorded("rpc") |> Enum.map(&Jason.decode!/1)
       # Nothing else (no thread/resume, no turn on the parent) is ever sent.
-      assert Enum.map(rpc, & &1["method"]) == ["initialize", "initialized", "thread/fork", "turn/start"]
+      assert Enum.map(rpc, & &1["method"]) == ["initialize", "initialized", "config/read", "thread/fork", "turn/start"]
 
       fork = Enum.find(rpc, &(&1["method"] == "thread/fork"))["params"]
 
