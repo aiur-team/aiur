@@ -23,12 +23,13 @@ defmodule AiurWeb.TicketDetailApiController do
 
   @spec stream(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def stream(conn, %{"identifier" => identifier}) do
-    case detail(conn, identifier, nil, nil) do
-      {:ok, payload, identity} ->
-        Facts.subscribe(identifier, identity)
-        conn = conn |> put_resp_content_type("text/event-stream") |> put_resp_header("cache-control", "no-cache") |> put_resp_header("x-accel-buffering", "no")
-        loop(Plug.Conn.send_chunked(conn, 200), identifier, payload["version"], max_events(conn))
-
+    with {:ok, _payload, identity} <- detail(conn, identifier, nil, nil),
+         :ok <- Facts.subscribe(identifier, identity),
+         # Read again once subscribed, so a change between the first read and the subscription is not lost.
+         {:ok, payload, _identity} <- detail(conn, identifier, nil, nil) do
+      conn = conn |> put_resp_content_type("text/event-stream") |> put_resp_header("cache-control", "no-cache") |> put_resp_header("x-accel-buffering", "no")
+      loop(Plug.Conn.send_chunked(conn, 200), identifier, payload["version"], max_events(conn))
+    else
       {:error, reason} ->
         failure(conn, reason)
     end

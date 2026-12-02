@@ -139,7 +139,8 @@ function page(entries, limit, cursor) {
 
 /** @param {{facts: any, secret: string, now: number, timeline_limit?: number, cursor?: unknown}} input */
 function project({ facts, secret, now, timeline_limit = 100, cursor = null }) {
-  const asOf = facts.history?.observed_at ?? new Date(now * 1000).toISOString();
+  // Never the clock: a time-based as_of would change the version every second.
+  const asOf = facts.history?.observed_at ?? null;
   const limit = Math.min(Math.max(Number(timeline_limit) || 100, 1), 100);
   const { entries, next_cursor } = page(timeline(facts), limit, cursor);
   const live = facts.live?.running

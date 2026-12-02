@@ -97,32 +97,22 @@ defmodule AiurWeb.TicketDetailApiControllerTest do
   describe "acceptance 3: the stream" do
     test "a running ticket's live block and version update within 5 s of new activity", %{tmp_dir: tmp} do
       {:ok, state} = Agent.start_link(fn -> "2026-11-30T12:00:00Z" end)
-      facts = fn "644" -> {:ok, tmp |> merged_round() |> Map.put("live", %{"running" => true, "backend" => "claude", "last_activity_at" => Agent.get(state, & &1)}), nil} end
-      initial = base_conn(facts: facts) |> TicketDetailApiController.show(%{"identifier" => "644"}) |> json()
-
-      stream = Task.async(fn -> TicketDetailApiController.stream(base_conn(facts: facts, max_events: 1), %{"identifier" => "644"}) end)
-      await_subscribed(stream.pid)
+      facts = reporting_facts(fn -> tmp |> merged_round() |> Map.put("live", %{"running" => true, "backend" => "claude", "last_activity_at" => Agent.get(state, & &1)}) end)
+      stream = start_stream(facts)
       Agent.update(state, fn _ -> "2026-11-30T12:00:07Z" end)
       started = System.monotonic_time(:millisecond)
-      notify_until_done(stream)
+      Phoenix.PubSub.broadcast(Aiur.PubSub, Aiur.AgentEvents.agent_topic("644"), {:turn_event, "644", :turn_completed, %{}})
 
-      response = Task.await(stream, 6_000)
+      response = Task.await(stream, 5_000)
       assert System.monotonic_time(:millisecond) - started < 5_000
       [_, data] = Regex.run(~r/event: detail.changed\ndata: (.*)\n/, response.resp_body)
-      version = Jason.decode!(data)["version"]
-      assert version != initial["version"]
-      assert json(TicketDetailApiController.show(base_conn(facts: facts), %{"identifier" => "644"}))["version"] == version
+      assert Jason.decode!(data)["version"] == json(TicketDetailApiController.show(base_conn(facts: facts), %{"identifier" => "644"}))["version"]
     end
 
     test "an unrelated ticket's status change makes no fetch", %{tmp_dir: tmp} do
-      {:ok, calls} = Agent.start_link(fn -> 0 end)
-      facts = fn "644" -> Agent.update(calls, &(&1 + 1)) && {:ok, merged_round(tmp), nil} end
-      stream = Task.async(fn -> TicketDetailApiController.stream(base_conn(facts: facts, max_events: 1), %{"identifier" => "644"}) end)
-      await_subscribed(stream.pid)
-
+      stream = start_stream(reporting_facts(fn -> merged_round(tmp) end))
       for _ <- 1..5, do: Phoenix.PubSub.broadcast(Aiur.PubSub, Aiur.AgentEvents.status_topic(), {:status_changed, %{identifier: "999", status: :running}})
-      Process.sleep(1_500)
-      assert Agent.get(calls, & &1) == 1
+      refute_receive :facts_read, 1_500
       Task.shutdown(stream, :brutal_kill)
     end
   end
@@ -135,21 +125,17 @@ defmodule AiurWeb.TicketDetailApiControllerTest do
     assert TicketDetailApiController.mint_grant(conn, %{"subject" => "h", "scope" => %{"tickets" => ["x"]}}).status == 422
   end
 
-  # Activity arrives as agent-topic broadcasts; the stream only uses them as a trigger.
-  defp notify_until_done(task) do
-    if Process.alive?(task.pid) do
-      Phoenix.PubSub.broadcast(Aiur.PubSub, Aiur.AgentEvents.agent_topic("644"), {:turn_event, "644", :turn_completed, %{}})
-      Process.sleep(100)
-      notify_until_done(task)
-    end
+  defp reporting_facts(build) do
+    test = self()
+    fn "644" -> send(test, :facts_read) && {:ok, build.(), nil} end
   end
 
-  defp await_subscribed(pid) do
-    # The status topic is subscribed after the agent topic.
-    unless pid in Enum.map(Registry.lookup(Aiur.PubSub, Aiur.AgentEvents.status_topic()), &elem(&1, 0)) do
-      Process.sleep(20)
-      await_subscribed(pid)
-    end
+  # The stream reads, subscribes, then reads again: the second read means it is listening.
+  defp start_stream(facts) do
+    stream = Task.async(fn -> TicketDetailApiController.stream(base_conn(facts: facts, max_events: 1), %{"identifier" => "644"}) end)
+    assert_receive :facts_read, 5_000
+    assert_receive :facts_read, 5_000
+    stream
   end
 
   defp show(facts, extra \\ []) do
