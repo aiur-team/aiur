@@ -4,18 +4,20 @@ defmodule Aiur.Webhooks.RelayTransport do
   import Bitwise
 
   alias Aiur.Gateway.Registry
+  alias Aiur.Project.Context
   alias AiurWeb.GithubWebhook
 
-  @spec send_delivery(String.t(), Aiur.Webhooks.Relay.delivery()) :: :ok | :retry
+  @spec send_delivery(String.t(), Aiur.Webhooks.Relay.delivery()) :: :ok | :retry | {:refused, :invalid_origin | :non_tailnet_host}
   def send_delivery(peer, delivery) do
     with {:ok, %{instances: entries, last_error: nil}} <- Registry.get(),
          %{"url" => url, "gateway_id" => gateway_id} = entry <- entries[peer],
          true <- is_binary(gateway_id),
-         %URI{} = origin <- origin(url),
+         {:ok, origin} <- approved_origin(url),
          token when is_binary(token) <- token(entry),
          true <- Regex.match?(~r/\A[A-Za-z0-9._~+\/=\-]+\z/, token) do
       send_request(origin, gateway_id, entry["tls_pin_sha256"], token, delivery)
     else
+      {:refused, _reason} = refusal -> refusal
       _unavailable -> :retry
     end
   end
@@ -36,14 +38,30 @@ defmodule Aiur.Webhooks.RelayTransport do
     end
   end
 
-  defp origin(url) do
+  defp approved_origin(url) do
     case URI.new(url) do
       {:ok, %URI{scheme: "https", host: host, userinfo: nil, query: nil, fragment: nil, path: path} = uri}
-      when is_binary(host) and path in [nil, "", "/"] ->
-        uri
+      when is_binary(host) and host != "" and path in [nil, "", "/"] ->
+        host = String.downcase(host)
+
+        if tailnet_host?(host) or host in allowed_hosts(),
+          do: {:ok, uri},
+          else: {:refused, :non_tailnet_host}
 
       _invalid ->
-        nil
+        {:refused, :invalid_origin}
+    end
+  end
+
+  defp tailnet_host?(host) do
+    String.ends_with?(host, ".ts.net") or
+      match?({:ok, {100, second, _, _}} when second in 64..127, :inet.parse_ipv4strict_address(String.to_charlist(host)))
+  end
+
+  defp allowed_hosts do
+    case Context.without(&Aiur.Config.settings/0) do
+      {:ok, settings} -> Enum.map(settings.webhooks.relay_allowed_hosts || [], &String.downcase/1)
+      _unavailable -> []
     end
   end
 
