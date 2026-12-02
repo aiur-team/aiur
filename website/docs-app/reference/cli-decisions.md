@@ -365,6 +365,10 @@ the top-level binding fields and recording diagnostics. The snapshot includes
 `attached`, `binding`, `harness_state`, `read_capability`, `background_agents`,
 `blockers`, `wakes`, `roster`, and `observed_at`.
 
+The wake-stream `harness_session.config_dir` records the profile in use when
+`executor-wait` registers the session. It comes from `CLAUDE_CONFIG_DIR` for
+Claude Code or `CODEX_HOME` for Codex, and is null when the profile is unset.
+
 The binding and harness state report their own hook age and freshness. Failed
 or timed-out snapshot reads return `"unavailable"` for the affected field.
 Background agents return
