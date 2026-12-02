@@ -95,7 +95,7 @@ defmodule AiurWeb.HeldAgentConversationsApiTest do
       assert Jason.decode!(response.resp_body)["status"] == "released"
     end
 
-    assert_received {:queue, "1405", "todo", [expected_state: :none]}
+    assert_received {:queue, "1405", "todo", [writer: :held_conversation_release, expected_state: :none]}
     assert_received :refresh
     refute_received {:queue, _, _, _}
     refute_received :refresh
@@ -117,11 +117,11 @@ defmodule AiurWeb.HeldAgentConversationsApiTest do
     held = start_held(token)
     Process.put(:queue_result, {:error, :timeout})
     assert release_with_cap(held, token).status == 503
-    assert_received {:queue, "1405", "todo", [expected_state: :none]}
+    assert_received {:queue, "1405", "todo", [writer: :held_conversation_release, expected_state: :none]}
 
     Process.put(:queue_result, {:error, {:stale_issue_state, :none, "in-progress"}})
     assert release_with_cap(held, token).status == 200
-    assert_received {:queue, "1405", "todo", [expected_state: :none]}
+    assert_received {:queue, "1405", "todo", [writer: :held_conversation_release, expected_state: :none]}
     assert_received :refresh
 
     assert release_with_cap(held, token).status == 200

@@ -2,6 +2,7 @@ defmodule AiurWeb.HeldAgentConversations do
   @moduledoc "Connects private held conversation policy to the project tracker, receipts and worker API."
 
   alias Aiur.{Config, JsonStore, Orchestrator, Tracker}
+  alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Tracker.ConversationReceipts
   alias AiurWeb.Api.Usage.TicketSpendCap
 
@@ -88,7 +89,7 @@ defmodule AiurWeb.HeldAgentConversations do
   end
 
   defp queue(ticket, opts) do
-    case Keyword.get(opts, :queue, &Tracker.update_issue_state/3).(ticket, "todo", expected_state: :none) do
+    case Keyword.get(opts, :queue, &TicketTransition.write_state/3).(ticket, "todo", writer: :held_conversation_release, expected_state: :none) do
       :ok -> :ok
       {:error, {:stale_issue_state, :none, state}} when is_binary(state) -> :ok
       {:error, _reason} = error -> error
