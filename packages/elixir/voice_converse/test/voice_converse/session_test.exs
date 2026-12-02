@@ -324,6 +324,7 @@ defmodule VoiceConverse.SessionTest do
     assert_receive {:voice_conversation_state, ^id, :speaking}
     :ok = FakeProvider.emit(provider, %Events.Interruption{turn_id: "a"})
     assert_receive {:voice_conversation_state, ^id, :listening}
+    assert_receive {:voice_conversation, ^id, %Events.Usage{boundary: :turn_end}}
   end
 
   test "an unexpected close closes the old provider and cleans up both provider conversations", %{
