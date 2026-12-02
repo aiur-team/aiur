@@ -156,14 +156,12 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
 
   defp human_review_pull_request(_issue), do: {nil, nil}
 
-  defp human_review_pr_listing(pull_requests, identifier) when is_list(pull_requests) do
+  defp human_review_pr_listing(pull_requests, identifier) do
     Enum.find(pull_requests, fn
       %{"head" => %{"ref" => branch}} when is_binary(branch) -> TicketBranch.ticket_branch?(branch, identifier)
       _other -> false
     end)
   end
-
-  defp human_review_pr_listing(_listing, _identifier), do: nil
 
   defp human_review_pr_identity(%{"number" => number, "head" => %{"sha" => sha}}) when is_integer(number) and is_binary(sha),
     do: {number, sha}
