@@ -10,6 +10,10 @@ defmodule Aiur.Events.Catalog.SystemEntries do
   @alerts [
     {"system.feature_supply_low", "orchestration"},
     {"system.feature_supply_low.resolved", "orchestration"},
+    {"system.dispatch.unlabelled_supply", "orchestration"},
+    {"system.dispatch.unlabelled_supply.resolved", "orchestration"},
+    {"system.executor.wakes_stalled", "executor-attention"},
+    {"system.executor.wakes_stalled.resolved", "executor-attention"},
     {"system.queue.stalled_list", "orchestration"},
     {"system.queue.stalled_list.resolved", "orchestration"},
     {"system.gateway.*.offline", "executor-attention"},
@@ -75,6 +79,9 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.decision_dispatch.saturated.resolved", "commands"},
     # aiur/agent_runner/decision_lifecycle_failure_alert.ex
     {"system.decision_lifecycle.recording_failed", "agent-runner"},
+    # aiur/decision_store/corruption_attention.ex
+    {"system.decision_store.corrupted", "commands"},
+    {"system.decision_store.corrupted.resolved", "commands"},
     # aiur/disk_watchdog.ex; aiur/disk_full.ex
     {"system.disk.pressure", "kernel"},
     # aiur/disk_watchdog.ex
@@ -221,6 +228,8 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.restart.handoff.completed", "orchestration"},
     # aiur/handoff/report.ex
     {"system.restart.handoff.fallback", "orchestration"},
+    # aiur/handoff/report.ex
+    {"system.restart.handoff.slow", "orchestration"},
     # aiur/main_line_build.ex
     {"system.build.not_on_main", "orchestration"},
     # aiur/rtk_startup_check.ex

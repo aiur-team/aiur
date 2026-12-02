@@ -140,6 +140,46 @@ defmodule Aiur.AgentRunner.CiWaitTransitionTest do
       assert response["success"] == true
     end
 
+    test "both handoffs require Tested head to match the final PR read", %{workspace: workspace, head: head} do
+      previous = String.duplicate("a", 40)
+
+      body = fn tested ->
+        "## Local tests\n\nPolicy: partial\nTested head: #{tested}\nBase: main @ #{String.duplicate("b", 40)}\nSelection: focused\n- `mix test` -> passed\n"
+      end
+
+      parent = self()
+
+      writer = fn id, state ->
+        send(parent, {:state_write, id, state})
+        :ok
+      end
+
+      # The preflight read saw a valid body. The transition sees the new head.
+      preflight = Map.put(pr(previous), "body", body.(previous))
+
+      opts = [
+        open_pr_fetcher: fn "8102" -> {:ok, preflight} end,
+        reviews_fetcher: fn 8102 -> {:ok, []} end,
+        pull_request_approval_fetcher: fn 8102 -> {:ok, {previous, nil}} end
+      ]
+
+      stale = executor(workspace, {:ok, Map.put(pr(head), "body", body.(previous))}, writer, opts)
+      matching = executor(workspace, {:ok, Map.put(pr(head), "body", body.(head))}, writer, opts)
+
+      for state <- ["ci-wait", "human-review"] do
+        response = stale.("aiur_set_ticket_state", %{"state" => state})
+        error = Jason.decode!(response["output"])["error"]
+        refute response["success"]
+        assert error["reason"] == "stale_pr_body_evidence"
+        assert error["message"] =~ "Tested head #{previous} does not match PR head #{head}"
+        assert error["message"] =~ "run `aiur pre-pr`, then hand off without pushing"
+        refute_received {:state_write, _, _}
+
+        assert matching.("aiur_set_ticket_state", %{"state" => state})["success"]
+        assert_received {:state_write, "8102", ^state}
+      end
+    end
+
     test "still allows human-review with no PR", %{workspace: workspace} do
       response = executor(workspace, {:ok, nil}, fn _id, "human-review" -> :ok end).("aiur_set_ticket_state", %{"state" => "human-review"})
       assert response["success"] == true
@@ -151,13 +191,15 @@ defmodule Aiur.AgentRunner.CiWaitTransitionTest do
   defp set_ci_wait(workspace, fetched, writer \\ fn _id, _state -> flunk("unpublished work must not enter ci-wait") end),
     do: executor(workspace, fetched, writer).("aiur_set_ticket_state", %{"state" => "ci-wait"})
 
-  defp executor(workspace, fetched, writer) do
-    ToolExecutor.build(%Issue{id: "8102", identifier: "8102"}, workspace, nil, %{},
+  defp executor(workspace, fetched, writer, opts \\ []) do
+    defaults = [
       coordination_runner: fn _key, operation, _opts -> operation.() end,
       ci_wait_pr_fetcher: fn "8102" -> fetched end,
       ticket_state_writer: writer,
       override_handoff_recorder: fn _, _, _, _, _, _ -> :ok end
-    )
+    ]
+
+    ToolExecutor.build(%Issue{id: "8102", identifier: "8102"}, workspace, nil, %{}, Keyword.merge(defaults, opts))
   end
 
   defp assert_unpublished(response, why) do

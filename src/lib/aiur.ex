@@ -22,14 +22,17 @@ defmodule Aiur.Application do
 
   alias Aiur.AgentGitHubGuard
   alias Aiur.Application.Children
+  alias Aiur.Application.ChildTiming
   alias Aiur.Application.StartupChecks
   alias Aiur.GitHub.{Access, Config}
   alias Aiur.Identity.Machine
   alias Aiur.Instance
+  alias Aiur.Ownership.Observer
 
   @impl true
   def start(_type, _args) do
     :ok = Aiur.Boot.mark()
+    :ok = Aiur.BuildStamp.capture_running()
     # Before any child starts, so a runaway process is killed and named, not the whole BEAM (#7882).
     :ok = Aiur.MemoryWatchdog.cap_process_heap()
     # The gateway summary (identity layer) reads this; it cannot name Children, which sits above it.
@@ -87,6 +90,7 @@ defmodule Aiur.Application do
       Application.put_env(:aiur, :booted_instance_role, instance_role)
       Application.put_env(:aiur, :booted_instance_mode, instance_mode)
       Application.put_env(:aiur, :instance_ticket_labels_fun, &Aiur.OpenTicketSource.ticket_labels/1)
+      Application.put_env(:aiur, :instance_foreign_owner_fun, &Observer.foreign?/1)
       Application.put_env(:aiur, :claude_hook_activity_callback, &note_claude_hook_activity/1)
       Application.put_env(:aiur, :review_thread_replier, &Aiur.GitHub.Client.reply_to_review_thread/3)
       Application.put_env(:aiur, :review_thread_resolver, &Aiur.GitHub.Client.resolve_review_thread/2)
@@ -144,7 +148,7 @@ defmodule Aiur.Application do
   @doc false
   @spec start_supervisor([Supervisor.child_spec() | {module(), term()} | module()], keyword()) :: Supervisor.on_start()
   def start_supervisor(children, opts \\ []) do
-    Supervisor.start_link(children, Keyword.put(opts, :strategy, :rest_for_one))
+    Supervisor.start_link(ChildTiming.wrap(children), Keyword.put(opts, :strategy, :rest_for_one))
   end
 
   # The `aiur run` version notice is deliberately out-of-band: it runs in a

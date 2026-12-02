@@ -1,5 +1,5 @@
 defmodule AiurWeb.GatewayHelloController do
-  @moduledoc "Anonymous gateway hello: five public identity keys, answered with no credential."
+  @moduledoc "Anonymous gateway hello: public identity and capability names, answered with no credential."
   use Phoenix.Controller, formats: [:json]
 
   alias Aiur.Gateway.Hello

@@ -2,7 +2,7 @@ defmodule Aiur.LandingWatch.MergeGroupRequeue do
   @moduledoc "Safely requeues approved PRs after non-PR merge-group failures."
   alias Aiur.Events
   alias Aiur.GitHub.{Access, Client}
-  alias Aiur.LandingWatch.{Attribution, Classifier, Journal, Observer, TicketLookup}
+  alias Aiur.LandingWatch.{Attribution, Classifier, Journal, Observer, PolicyLanding, TicketLookup}
   alias Aiur.PrMerge.Queue
 
   @spec requeue_group_prs([pos_integer()], [map()], map(), String.t(), keyword()) :: :ok | {:error, term()}
@@ -35,7 +35,7 @@ defmodule Aiur.LandingWatch.MergeGroupRequeue do
   end
 
   defp requeue_observed_pr(pr, number, run, reason, identity, now, opts) do
-    if eligible_for_group_requeue?(pr, opts) do
+    if not PolicyLanding.managed?(pr, opts) and eligible_for_group_requeue?(pr, opts) do
       reserve_and_enqueue(pr, number, run, reason, identity, now, opts)
     else
       {:cont, :ok}

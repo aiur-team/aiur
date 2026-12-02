@@ -31,6 +31,23 @@ defmodule AiurWeb.GatewayHelloControllerTest do
     assert get_resp_header(conn, "cache-control") == ["no-store"]
   end
 
+  @tag :tmp_dir
+  test "hello publishes only the configured capability names", %{tmp_dir: dir} do
+    path = Path.join(dir, "machine")
+    old = Application.fetch_env(:aiur, :machine_settings_path)
+    Application.put_env(:aiur, :machine_settings_path, path)
+    File.write!(path, "gateway: {capabilities: ['assets:games', 'capability:gpu']}")
+
+    on_exit(fn ->
+      case old do
+        {:ok, value} -> Application.put_env(:aiur, :machine_settings_path, value)
+        :error -> Application.delete_env(:aiur, :machine_settings_path)
+      end
+    end)
+
+    assert json_response(get(build_conn(), @path), 200)["capabilities"] == ["assets:games", "capability:gpu"]
+  end
+
   test "enrollment is open exactly while an unused, unexpired invite exists" do
     path = Path.join(System.tmp_dir!(), "hello-invites-#{System.unique_integer([:positive])}.json")
     Application.put_env(:aiur, :gateway_invites_path, path)

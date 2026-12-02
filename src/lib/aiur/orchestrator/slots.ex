@@ -86,6 +86,15 @@ defmodule Aiur.Orchestrator.Slots do
     {:reply, {:ok, max_concurrent_agent_status(state)}, state}
   end
 
+  @spec clear_session_override(State.t()) :: {:ok, State.t()} | {:error, term()}
+  def clear_session_override(%State{session_max_concurrent_agents: nil} = state), do: {:ok, state}
+
+  def clear_session_override(%State{} = state) do
+    with :ok <- ControlLifecycleStore.update_checked(&%{&1 | max_agents: nil}) do
+      {:ok, %{state | session_max_concurrent_agents: nil}}
+    end
+  end
+
   defp control_api_call(server, request) do
     if GenServer.whereis(server) do
       GenServer.call(server, request, 5_000)

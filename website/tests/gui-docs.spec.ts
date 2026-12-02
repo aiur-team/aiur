@@ -82,7 +82,7 @@ test('published entry points stay synchronized and portable', async () => {
   ])
 
   expect(npmReadme).toBe(repoReadme)
-  expect(repoReadme).toMatch(/The npm\s+package installs the CLI, not those skills\./)
+  expect(repoReadme).toMatch(/`aiur skills install` to link the bundled skills for Claude and Codex/)
   expect(repoReadme).toContain('https://github.com/aiur-team/aiur/blob/main/LICENSE')
   expect(netlify).toMatch(
     /\[\[redirects\]\]\s+from = "\/docs\/guide\/executor-control-center"\s+to = "\/docs\/guide\/gui"\s+status = 301/

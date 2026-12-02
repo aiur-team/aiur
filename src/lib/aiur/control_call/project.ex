@@ -20,6 +20,7 @@ defmodule Aiur.ControlCall.Project do
     {[:Aiur, :AgentControlCLI], :feature},
     {[:Aiur, :AgentControlCLI], :units},
     {[:Aiur, :AgentControlCLI], :build_orders},
+    {[:Aiur, :AgentControlCLI], :workflows},
     {[:Aiur, :AgentControlCLI], :analytics},
     {[:Aiur, :AgentControlCLI], :set_setting},
     {[:Aiur, :AgentControlCLI], :unset_setting},
@@ -34,6 +35,7 @@ defmodule Aiur.ControlCall.Project do
     {[:Aiur, :AgentControlCLI], :message_status},
     {[:Aiur, :AgentControlCLI], :ticket_owner},
     {[:Aiur, :AgentControlCLI], :ticket_assign},
+    {[:Aiur, :ControlCLI, :TicketIntake], :rpc},
     {[:Aiur, :ControlCLI, :ConfigExplain], :explain}
   ]
 

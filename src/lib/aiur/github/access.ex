@@ -113,6 +113,8 @@ defmodule Aiur.GitHub.Access do
 
   defdelegate quota_snapshot(server \\ Aiur.GitHub.Quota), to: Aiur.GitHub.Quota, as: :snapshot
 
+  defdelegate with_caller_shares(callers), to: Aiur.GitHub.Quota.Attribution
+
   defdelegate dispatch_status(server \\ Aiur.GitHub.Quota), to: Aiur.GitHub.Quota
 
   defdelegate cost_report(server \\ Aiur.GitHub.Quota, timeout \\ 5000),
@@ -141,6 +143,10 @@ defmodule Aiur.GitHub.Access do
   defdelegate flush(server \\ Aiur.GitHub.ResourceStore), to: Aiur.GitHub.ResourceStore
   defdelegate key(resource_type, owner, repo, id), to: Aiur.GitHub.ResourceStore
   defdelegate key_for_repo(resource_type, full_name, id), to: Aiur.GitHub.ResourceStore
+  @spec issue_edit_authored?(String.t(), String.t(), String.t(), term(), keyword()) :: boolean()
+  defdelegate issue_edit_authored?(repo, number, body, updated_at, opts), to: Aiur.GitHub.AgentCache
+  @spec with_issue_edit(String.t(), pos_integer(), String.t(), keyword(), (-> result)) :: result when result: var
+  defdelegate with_issue_edit(repo, number, body, opts, write), to: Aiur.GitHub.AgentCache
   defdelegate list(resource_type, owner, repo), to: Aiur.GitHub.ResourceStore
   defdelegate list_type(type, full_name), to: Aiur.GitHub.ResourceStore
   defdelegate mark_processed(key, source, version \\ nil), to: Aiur.GitHub.ResourceStore

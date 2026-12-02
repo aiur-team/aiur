@@ -112,6 +112,10 @@ Use `creator-facing` when a ticket needs creator review. Before `human-review`,
 an open Command routed to the creator must exist. A missing card or unavailable
 Command store refuses handoff so the agent can retry after recording it.
 
+A worker in `rework` can hand the ticket to `human-review` after its latest
+round PR merges. The ticket must have an open creator Command, and any open
+replacement PR goes through the normal PR handoff checks.
+
 Use `engineering-only` for engineering review; handoff requires an open Command
 with `audience: executor`.
 
@@ -187,6 +191,10 @@ A worker's `human-review` handback
 goes to `ci-wait` instead when the PR is approved and that approval carries to
 the head: approved at the head, or only merge drift since. A rework handback
 keeps `human-review`.
+
+While an Executor message such as an `aiur rework --reason` is waiting for
+delivery, the state tool refuses writes to `ci-wait` and `human-review` and
+tells the worker to read and act on the message. Delivery releases that hold.
 
 A draft PR cannot enter `ci-wait` or `human-review`. The one exception is a
 draft blocked from outside the ticket, such as a stop rule or a gate the ticket

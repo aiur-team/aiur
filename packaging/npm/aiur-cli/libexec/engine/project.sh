@@ -2,7 +2,7 @@
 # Server side: Aiur.ControlCall.Project. Only flag-given values count (no AIUR_PROJECT default).
 
 # Commands whose RPC carries `aiur_project_join`. Keep in step with @project_scoped in project.ex.
-AIUR_PROJECT_COMMANDS=" queue lane epic feature units build-orders analytics set take release park pause resume redispatch --todo message ticket "
+AIUR_PROJECT_COMMANDS=" queue lane epic feature units build-orders workflows analytics set take release park pause resume redispatch --todo message ticket "
 
 # @cli-reference aiur --project OWNER/REPO | Targets one project on a multi-project gateway; see [Choosing a project](#choosing-a-project). | aiur --gateway nook queue show --project o/b
 aiur_b64() { printf '%s' "$1" | base64 | tr -d '\n'; }
@@ -96,9 +96,11 @@ aiur_project_args() {
       echo "aiur: ${cmd:-this command} is gateway-scoped or not project-aware yet; --project does not apply" >&2
       return 64
     fi
-    if [ "$cmd" = ticket ] && [[ "${rest[1]:-}" != owner && "${rest[1]:-}" != assign ]]; then
-      echo "aiur: ticket ${rest[1]:-} does not accept --project" >&2
-      return 64
+    if [ "$cmd" = ticket ]; then
+      case "${rest[1]:-}" in
+        owner|assign|find|create|update) ;;
+        *) echo "aiur: ticket ${rest[1]:-} does not accept --project" >&2; return 64 ;;
+      esac
     fi
     export AIUR_PROJECT
   fi

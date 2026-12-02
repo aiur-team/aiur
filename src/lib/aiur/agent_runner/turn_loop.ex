@@ -18,6 +18,7 @@ defmodule Aiur.AgentRunner.TurnLoop do
   }
 
   alias Aiur.AgentRunner.{
+    GitHubRefreshOutage,
     RepeatedCommandGuard,
     RepeatedCommandStop,
     SessionResume,
@@ -417,8 +418,8 @@ defmodule Aiur.AgentRunner.TurnLoop do
 
         return_completed(turn_context, refreshed_issue)
 
-      {:error, reason} ->
-        {:error, reason}
+      {:error, {:issue_state_refresh_failed, reason}} = error ->
+        GitHubRefreshOutage.retry(turn_context, app_session, issue, reason, error)
     end
   end
 

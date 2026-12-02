@@ -101,8 +101,23 @@ defmodule Aiur.Orchestrator.AnsweredDecisionsLaunchTest do
     state = dispatch(issue, parent, :unregistered_decision_store)
 
     assert_receive {:runner_options, opts}, 1_000
-    assert opts[:answered_decisions] == []
-    assert Map.has_key?(state.running, issue.id)
+    assert opts[:answered_decisions] == :unavailable
+    assert state.running[issue.id].pending_answered_decisions == :unavailable
+  end
+
+  test "candidate validation launches a worker while the default DecisionStore is suspended" do
+    store = Process.whereis(DecisionStore)
+    issue = %Issue{id: "5491", identifier: "5491", title: "Carry decisions", state: "todo", selected_backend: "codex"}
+    parent = self()
+    :ok = :sys.suspend(store)
+
+    try do
+      launch = Task.async(fn -> dispatch(issue, parent, DecisionStore).running[issue.id].identifier end)
+      assert (Task.yield(launch, 1_000) || Task.shutdown(launch, :brutal_kill)) == {:ok, issue.identifier}
+      assert_receive {:runner_options, _opts}, 1_000
+    after
+      :ok = :sys.resume(store)
+    end
   end
 
   test "dispatch continues when the decision store times out" do
@@ -122,8 +137,8 @@ defmodule Aiur.Orchestrator.AnsweredDecisionsLaunchTest do
     state = dispatch(issue, parent, slow_store, decision_store_read_timeout: 10)
 
     assert_receive {:runner_options, opts}, 1_000
-    assert opts[:answered_decisions] == []
-    assert Map.has_key?(state.running, issue.id)
+    assert opts[:answered_decisions] == :unavailable
+    assert state.running[issue.id].pending_answered_decisions == :unavailable
   end
 
   test "dispatch includes an answered decision whose prior delivery failed", %{test: test} do
@@ -161,7 +176,7 @@ defmodule Aiur.Orchestrator.AnsweredDecisionsLaunchTest do
     assert {:ok, _answer} =
              DecisionStore.answer(
                decision.decision_id,
-               %{"idempotency_key" => "failed-answer", "expected_version" => 1, "custom_response" => "Retain this answer"},
+               %{"idempotency_key" => "failed-answer", "expected_version" => 1, "option_id" => "keep", "custom_response" => "Retain this answer"},
                [actor: %{kind: :operator, id: "operator-1"}],
                store
              )
@@ -173,7 +188,7 @@ defmodule Aiur.Orchestrator.AnsweredDecisionsLaunchTest do
     state = dispatch(issue, parent, store)
 
     assert_receive {:runner_options, opts}, 1_000
-    assert [%{action_id: action_id, question: "Keep the failed answer?", answer: "Retain this answer"}] = opts[:answered_decisions]
+    assert [%{action_id: action_id, question: "Keep the failed answer?", answer: "keep: Keep it\nCustom response: Retain this answer"}] = opts[:answered_decisions]
     assert action_id == failed.active_action_id
     assert Map.has_key?(state.running, issue.id)
   end

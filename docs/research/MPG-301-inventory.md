@@ -69,6 +69,7 @@ classification is by module role, not a line-by-line audit; the follow-up ticket
 | 57 | `Aiur.Executor.TranscriptIngest` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 57 | `Aiur.Executor.HarnessState` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 57 | `Aiur.ExecutorWakeInbox` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| `Aiur.Executor.WakeHealth` | machine | Samples the daemon-wide wake inbox and its leased owner. | — |
 | 58 | `Aiur.Experiments.Analyst` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 59 | `Aiur.Experiments.AnalystTrigger` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 60 | `Aiur.Experiments.Auto` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
@@ -163,3 +164,8 @@ classification is by module role, not a line-by-line audit; the follow-up ticket
 | 148 | `Aiur.ControlCLI.PendingCommands` | per-project | Holds ticket-keyed, tracker or workspace state of one repository. | follow-up |
 | 149 | `Aiur.Capacity.LedgerStore` | machine | Holds capacity reservations against machine-wide accounts, shared by every project's dispatcher (#7890). | — |
 | 150 | `Aiur.Ownership.View` | machine | Stores repository-keyed ownership snapshots in one daemon-local ETS table shared by project observers. | MPG-108 |
+| 151 | `Aiur.WorkflowEngine` | per-project | Owns workflow definitions, ticket instances, and stage reconciliation for one repository. | #8298 |
+| 152 | `Aiur.Workspace.Trash.Sweeper` | per-project | Reads one repository’s workspace policy and sweeps its local and SSH trash. | #7481 |
+| 153 | `Aiur.Gateway.PlacementCache` | machine | Shares gateway settings and placement verdicts across the daemon's projects. | #8311 |
+| 154 | `Aiur.LocalMergeQueue` | per-project | Runs one repository’s local merge lanes and publish worker on eligible gateways. | #8313 |
+| 155 | `Aiur.DecisionStore.ReadModel` | machine | Owns the daemon-wide ETS projection, with snapshot rows keyed by DecisionStore. | #8441 |

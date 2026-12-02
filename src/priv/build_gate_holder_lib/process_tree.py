@@ -22,28 +22,28 @@ CLEANUP_TIMEOUT_SECONDS = 10.0
 _spawned_roots: set[int] = set()
 
 
-def terminate_process_tree(root_pid: int, deadline: float | None = None) -> None:
+def terminate_process_tree(process: subprocess.Popen, deadline: float | None = None) -> None:
     if deadline is None:
         deadline = time.monotonic() + CLEANUP_TIMEOUT_SECONDS
 
     signal_tree(signal.SIGTERM)
     grace_deadline = min(time.monotonic() + TERM_GRACE_SECONDS, deadline)
 
-    while process_tree_alive(root_pid) and time.monotonic() < grace_deadline:
-        reap_exited_children()
+    while process_tree_alive() and time.monotonic() < grace_deadline:
+        reap_exited_children(process)
         time.sleep(POLL_SECONDS)
 
-    if process_tree_alive(root_pid):
+    if process_tree_alive():
         signal_tree(signal.SIGKILL)
 
     # Bounded (#2381). A descendant that survives SIGKILL — uninterruptible in
     # the kernel, or one this holder may not signal — used to spin here
     # forever while the flock stayed held.
-    while process_tree_alive(root_pid) and time.monotonic() < deadline:
-        reap_exited_children()
+    while process_tree_alive() and time.monotonic() < deadline:
+        reap_exited_children(process)
         time.sleep(POLL_SECONDS)
 
-    reap_exited_children()
+    reap_exited_children(process)
 
 
 def signal_tree(signal_number: int) -> None:
@@ -127,10 +127,7 @@ def proc_children(pid: int) -> list[int]:
         return []
 
 
-def process_tree_alive(root_pid: int) -> bool:
-    if pid_alive(root_pid, unsignalable_is_alive=False):
-        return True
-
+def process_tree_alive() -> bool:
     # Only what the holder directly spawned counts as "the tree". An adopted
     # session daemon is never owned, so it must not keep the bounded cleanup
     # loops spinning either (#2387).
@@ -188,16 +185,16 @@ def detach_standard_streams(lease_fd: int) -> None:
 
 
 def reap_exited_children(process: subprocess.Popen | None = None) -> bool:
-    retained = False
-
     while True:
         try:
             child_pid, child_status = os.waitpid(-1, os.WNOHANG)
         except ChildProcessError:
-            return retained
+            return False
 
         if child_pid == 0:
             return True
+
+        _spawned_roots.discard(child_pid)
 
         # Preserve Popen's status when reaping its child alongside adopted orphans.
         if process is not None and child_pid == process.pid:

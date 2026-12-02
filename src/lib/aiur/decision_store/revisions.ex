@@ -100,6 +100,9 @@ defmodule Aiur.DecisionStore.Revisions do
   defp accept_revision_unless_moot(%Decision{decision_status: :moot}, _payload, _actor, _opts, state),
     do: {:reply, {:error, {:conflict, :moot}}, state}
 
+  defp accept_revision_unless_moot(%Decision{kind: "workflow_gate"}, _payload, _actor, _opts, state),
+    do: {:reply, {:error, {:conflict, :answer_delivered}}, state}
+
   defp accept_revision_unless_moot(decision, payload, actor, opts, state),
     do: accept_revision(decision, payload, actor, opts, state)
 

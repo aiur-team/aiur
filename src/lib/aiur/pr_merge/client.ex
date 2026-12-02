@@ -15,7 +15,7 @@ defmodule Aiur.PrMerge.Client do
     end
   end
 
-  @spec pages((String.t(), String.t(), map() | nil -> term()), String.t()) :: {:ok, [map()]} | {:error, String.t()}
+  @spec pages((String.t(), String.t(), map() | nil -> term()), String.t()) :: {:ok, [map()]} | {:error, term()}
   def pages(api, path), do: pages(api, path, 1, [])
 
   defp pages(_api, _path, 101, _acc), do: {:error, "GitHub pagination exceeded safety limit"}

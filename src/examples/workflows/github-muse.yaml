@@ -1,3 +1,8 @@
+# Optional native workflow optimizer. Enable to receive recommendations in Aiur Commands.
+# optimizer:
+#   enabled: false
+#   cadence: weekly
+
 # Optional agent_triggers list starts worker conversations from a UTC schedule or an event.
 # See https://aiur.team/concepts/conversations#scheduled-and-event-driven-agent-conversations
 
@@ -62,6 +67,8 @@ tracker:
     agent_core_limit_per_hour: 250
     agent_graphql_limit_per_hour: 600
     agent_search_limit_per_hour: 600
+# For gateway placement, set gateway.capabilities: [assets:games] in ~/.aiur/machine on the machine with the assets.
+# Label a ticket requires:assets:games. Cross-gateway placement uses instance.ownership: github and shared instance heartbeats.
 instance:
   mode: local                        # local | hosted; hosted requires safe boundaries and API-key auth/fallback
   deployment_kind: operator         # operator | consumer; hosted consumers use API keys only
@@ -82,7 +89,19 @@ instance:
 #   full_ci_labels: [main-fix]
 #   full_ci_paths: []               # changed-path globs forcing full CI
 #   premerge_checks: []             # commands on the merge result
+#   local_queue:                    # opt in with ci: external
+#     runner: /opt/aiur/local-ci-runner
+#     gates:
+#       build:
+#         command: ./ci/build
+#     lanes: {}                     # optional PR label -> additional gates
+#     publish: /opt/aiur/publish     # optional, runs after merge
 #   attribution_scan: false
+#   review_policy:                 # omit to keep legacy review behavior
+#     mode: required               # required | off
+#     basis: creative
+#     tickets:
+#       "42": {mode: off, basis: engineering, pull_request: 57}
 #   main_watch:
 #     enabled: false
 #     workflows: []                 # empty = all base-branch workflows
@@ -152,6 +171,10 @@ server:
 # dashboard_auth: {google: {allowed_emails: [operator@example.com]}, passkeys: false, session_max_age_days: 30, browser_basic_auth: true}
 workspace:
   root: ~/code/aiur-workspaces
+  # retention_days: 7                      # maximum age of closed workspaces in trash
+  # retention_bytes: 107374182400          # size cap per repository and host (100 GiB)
+  # output_warning_bytes: 104857600        # report paths of at least this size (100 MiB)
+  # persistent_paths: {assets-local: /srv/aiur-assets}   # existing absolute host directory
 hooks:
   after_create: |
     # Aiur runs this in an empty atomic staging directory.
@@ -164,6 +187,8 @@ hooks:
 agent:
   # ci_recovery_enabled: true             # false disables automatic CI reruns
   # ci_recovery_max_per_poll: 5
+  # ci_recovery_max_per_head: 2           # automatic retry rounds on the same PR head
+  # flake_repair_passes: 3                # consecutive test passes on the repair head
   # ci_recovery_max_per_hour: 20
   # non_closing_merge_marker: needs-triage # label applied to an own-PR reference without closing keywords
   # relay: true                         # detached transport for local Codex / headless Claude
@@ -232,6 +257,7 @@ executor:
 #   max_active_sets: null              # unfinished started sets; held sets do not count
 #   spill_reserve_slots: 0             # leave slots free for the earliest unfinished set
 #   optimistic_slot_share: 0.5         # 0..1 of effective slots; 0 disables optimistic starts
+#   fast_lane_slot_share: 0.5          # 0..1 of effective slots; 0 disables expedite routing
 #   start_trigger: pr_opened           # default; pr_merged makes lists serial; issue_closed, pr_merged, pr_approved, pr_ci_green, pr_opened
 #   enabled: true
 #   reconcile_interval_seconds: 60      # 10..3600 seconds
@@ -282,8 +308,15 @@ netlify:
 #   native_capture: {codex: true, claude: true} # Claude requires aiur-claude >= 1.3.0
 #   require_suggested_responses: false # opt in after reviewing informational warnings
 #   embed_hosts: [] # hosts allowed to serve `embed` Command media; empty = off
+#   artifact_roots: [] # extra absolute directories for local Command artifacts and media
 #   escalation:
 #     enabled: true
 #     executor_ack_ms: 300000
 #     executor_answer_ms: 900000
 #     urgent_factor: 0.5
+
+# Source deployments can schedule aiurdev release-keeper.
+# release:
+#   windows: [0, 12]                  # one-hour UTC windows, at most two
+#   proof_timeout_seconds: 300         # wait for a new dispatch before rollback
+#   busy_hook: /path/to/check-busy      # optional, exit zero when safe to swap

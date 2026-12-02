@@ -4,6 +4,7 @@ defmodule Aiur.DecisionStore.Requests do
   require Logger
 
   alias Aiur.Commands.{OptionMedia, RequestAttributes, SuggestedResponses}
+  alias Aiur.Decision
   alias Aiur.DecisionCommandType
   alias Aiur.DecisionProjection.AuthorityReclassification
   alias Aiur.DecisionStore.Answers
@@ -11,6 +12,7 @@ defmodule Aiur.DecisionStore.Requests do
   alias Aiur.DecisionStore.CreatorOverlap
   alias Aiur.DecisionStore.Dedup
   alias Aiur.DecisionStore.Persistence
+  alias Aiur.DecisionStore.Siblings
   alias Aiur.DecisionStore.StalledRootEpisodes
   alias Aiur.DecisionValidation
   alias Aiur.Events
@@ -167,6 +169,7 @@ defmodule Aiur.DecisionStore.Requests do
          {:ok, opts} <- RequestAttributes.normalize_opts(opts),
          {:ok, opts} <- RequestAttributes.put_tags(opts, payload),
          {:ok, decision} <- DecisionValidation.normalize(payload, opts),
+         :ok <- validate_workflow_kind(decision, opts),
          :ok <- SuggestedResponses.validate(decision, opts),
          :ok <- OptionMedia.validate(decision, opts) do
       apply_request(decision, requested_version, state, opts)
@@ -192,6 +195,12 @@ defmodule Aiur.DecisionStore.Requests do
       |> SuggestedResponses.warn_once(state, opts)
     end
   end
+
+  defp validate_workflow_kind(%Decision{kind: "workflow_gate"}, opts) do
+    if opts[:workflow_gate?] == true, do: :ok, else: {:error, {:decision_invalid, {:kind, :reserved}}}
+  end
+
+  defp validate_workflow_kind(_decision, _opts), do: :ok
 
   @spec fetch_requested_version(term(), term()) :: term()
   def fetch_requested_version(payload, default \\ 1) do
@@ -274,7 +283,7 @@ defmodule Aiur.DecisionStore.Requests do
   defp reconcile_root(_decision, existing, :create), do: {:duplicate, existing}
 
   defp evaluate_fresh(decision, 1, state, opts) do
-    if opts[:reconcile_stalled_root] in [:create, :update] and DecisionCommandType.stalled_root?(decision) do
+    if decision.kind == "workflow_gate" or (opts[:reconcile_stalled_root] in [:create, :update] and DecisionCommandType.stalled_root?(decision)) do
       {:accept, decision}
     else
       evaluate_new_request(decision, state, opts)
@@ -349,8 +358,23 @@ defmodule Aiur.DecisionStore.Requests do
   @spec accept(term(), term(), keyword()) :: term()
   def accept(decision, state, opts \\ []) do
     case Events.reserve_durable_id() do
-      {:ok, event_id} -> Persistence.persist_and_notify({decision, RequestAttributes.from_opts(opts)}, event_id, state)
+      {:ok, event_id} -> persist_replacement(decision, opts, event_id, state)
       {:error, :not_durable} -> {:reply, {:error, :event_id_not_durable}, state}
+    end
+  end
+
+  defp persist_replacement(decision, opts, event_id, state) do
+    attrs = RequestAttributes.from_opts(opts)
+    tags = Map.get(attrs, :tags, [])
+    origin = Map.get(attrs, :origin)
+
+    case Persistence.persist_and_notify({decision, attrs}, event_id, state) do
+      {:reply, {:ok, %{decision: %Decision{version: 1, tags: ^tags} = created}} = result, %{writable?: true} = next_state}
+      when is_nil(origin) or created.origin == origin ->
+        {:reply, result, Siblings.supersede_creator_commands(next_state, created)}
+
+      reply ->
+        reply
     end
   end
 

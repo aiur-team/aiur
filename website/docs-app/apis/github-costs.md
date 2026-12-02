@@ -12,6 +12,10 @@ An accepted blocking decision answer is mirrored to its ticket with a stable act
 
 Sparse merge events that omit the merger login trigger one `GET /pulls/{number}` in the merge tracker task, attributed to `merge_attribution`. Events carrying the login need no read; failed or unattributed reads retain the critical attribution alert.
 
+Merge state writes appear under `merge_reconciliation` in caller accounting.
+When a quota hold interrupts terminal label cleanup, reconciliation retries
+the write on a later poll with backoff, including for issues GitHub already closed.
+
 Setting `PUT /api/v1/<ticket>/spend-cap` resolves that issue once through the existing `issue_by_id` read before it stores a repository-qualified tracker identity. Reading or clearing an existing cap is local and adds no GitHub request.
 
 Idle restacks use delivered PR facts and the agent credential file, with cached GitHub helpers cleared. Push propagation uses exact-head leases for fast-forward commits. Each direct dependent’s push advances the cascade; conflicts write rework and a path comment ([restacking](/concepts/build-orders#restacking-after-a-squash-merge)).
@@ -32,13 +36,13 @@ Build queue writes use `build_queue_label_post` / `build_queue_label_delete`; gu
 
 Withdrawal removes only `agent:todo` after holding dispatch and proving it unclaimed; `agent:queued` remains. See [request costs](/concepts/build-orders#queue-cost); no saving is claimed.
 
-CI-wait recovery uses the [failure digest](/apis/ci-failure-evidence), changed paths and Actions attempts (`ci_recovery`). Fully annotated tests outside the diff and known flakes may be rerun once per head.
+CI-wait recovery uses the [failure digest](/apis/ci-failure-evidence) and Actions attempts (`ci_recovery`). Observed test failures may be retried up to the per-head limit. A same-input pass records suspected-flake evidence through the landing-watch issue recorder.
 
 Landing-watch degraded-runner classification reads failed Actions job logs. When a job has a compile step, it also reads up to five recent successful main push runs and their steps to compare against that job's median. These bounded reads use `landing_watch_runner_degradation` and are memoized per poll; they claim no quota saving.
 
 Cancelled runs and drafts are not rerun; changes-requested PRs get one attention. An approved head whose runs Aiur itself cancelled for rework is the exception: recovery reruns those runs once so auto-merge can queue. Failed CI leaves queued or auto-merging approved heads in `ci-wait`. New heads wait with blocking attention until review.
 
-Reruns default on; limits: `agent.ci_recovery_max_per_poll` (5) and `agent.ci_recovery_max_per_hour` (20). Disable with `agent.ci_recovery_enabled: false`. Hourly cap shared across tickets and restarts.
+Reruns default on. The limits are `agent.ci_recovery_max_per_head` (2), `agent.ci_recovery_max_per_poll` (5) and `agent.ci_recovery_max_per_hour` (20). Disable with `agent.ci_recovery_enabled: false`. Hourly cap shared across tickets and restarts.
 
 Attempts are journaled before writes; queued PRs are left alone. Recovery does not update the base. A run GET returning 403/404 or a denied rerun POST raises one attention and permits the normal failed/rework handoff instead of holding CI wait.
 
@@ -57,6 +61,9 @@ The read costs one GraphQL point per handback attempt and never runs on a poll. 
 When handoff evidence is stale, the daemon may apply a validated workspace-staged PR body through `agent_handoff_body`, then re-reads the PR to confirm the stored body and head before allowing handoff.
 
 Orphan-claim recovery reads mergeability/reviews before guarded add-before-remove state writes. It posts a reason comment and wakes the Executor ([Operating Aiur](/concepts/operating-aiur#pause-and-capacity)). Successful writes retain GitHub's returned state.
+
+Terminal cleanup uses the normal issue comment write to warn about large
+workspace outputs before retention. See [Closed workspace trash](/concepts/workspaces#closed-workspace-trash).
 
 The write response supplies this state without another read. Two consequences:
 
@@ -97,6 +104,24 @@ An idle completed head or any active watched run suppresses canaries; an eligibl
 Each of five sources permits ten pages: at most 40 GraphQL page requests and 10 REST page requests, before transport retries. GraphQL points depend on the query; `rateLimit.cost` supplies the actual charge.
 
 Measured on aiur-team/aiur, 2026-10-12, with a 48-hour merge/Actions range: eight GraphQL pages cost 12 points (176 merges, nine releases and 137 tags across repository history, zero incidents); four REST pages returned 311 runs. This read-only census used the shipped query shapes; no saving is claimed.
+
+## Daemon local merge queue
+
+Opted-in repositories use open-PR observations and uncached merge facts before
+testing and again before landing. Decision requests use `local_merge_queue`.
+Native auto-merge withdrawal uses `local_merge_queue_withdrawal`.
+
+A tracked PR must pass a conditional ticket-state read before Aiur requests
+live merge facts. Each facts read permits up to 16 requests. A poll starts
+up to four candidates across free lanes. A held candidate waits five minutes
+before the queue reads it again.
+
+The daemon reads the base and legacy check summary with Contents permission
+and active rules with Metadata permission. It accepts the private-plan limit
+only after confirming an unprotected base. Gates use local CI report intake.
+
+The daemon fetches pinned Git refs and fast-forwards the tested base with an
+exact Git lease. See [local queue configuration](/reference/merge-policy#local-merge-queue).
 
 ## Operator PR merge command
 

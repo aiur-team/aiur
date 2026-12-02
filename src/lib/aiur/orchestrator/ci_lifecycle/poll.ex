@@ -6,13 +6,13 @@ defmodule Aiur.Orchestrator.CiLifecycle.Poll do
   alias Aiur.CIApprovalStore
   alias Aiur.Events.GithubCIPoller
   alias Aiur.GitHub.{CIPollBatch, Client}
-  alias Aiur.Issue
+  alias Aiur.{Issue, LandingWatch.FlakeRecorder}
   alias Aiur.Orchestrator.CiLifecycle
   alias Aiur.Orchestrator.CiLifecycle.CancelledMergeGroup
   alias Aiur.Orchestrator.CiLifecycle.Outcome
   alias Aiur.Orchestrator.CiLifecycle.ParkedReadyAlert
+  alias Aiur.Orchestrator.CiLifecycle.{PollRetryEvidence, ResultProjection}
   alias Aiur.Orchestrator.CiLifecycle.PrLessReview
-  alias Aiur.Orchestrator.CiLifecycle.ResultProjection
   alias Aiur.Orchestrator.CiLifecycle.Transition
   alias Aiur.Orchestrator.DraftAlertLifecycle
   alias Aiur.Orchestrator.IssueSync
@@ -25,7 +25,6 @@ defmodule Aiur.Orchestrator.CiLifecycle.Poll do
   require Logger
 
   @ci_wait_state "ci-wait"
-
   @human_review_state "human-review"
 
   @ci_poll_states [@ci_wait_state, @human_review_state]
@@ -43,6 +42,8 @@ defmodule Aiur.Orchestrator.CiLifecycle.Poll do
   end
 
   defp fetch_ci_poll(cache, invalidations, baseline, opts) do
+    GithubCIPoller.schedule_retry_evidence(opts, &FlakeRecorder.record_suspected/5)
+
     case fetch_ci_issues(cache, opts) do
       {:ok, issues, cache} ->
         issues_by_target = ci_issues_by_target(issues)
@@ -53,6 +54,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Poll do
         observation =
           observe_ci_targets(targets, issues_by_target, poll_opts, poller)
           |> CancelledMergeGroup.annotate(baseline, poll_opts)
+          |> PollRetryEvidence.observe(baseline, poll_opts)
 
         {:ok, issues, cache, observation}
 

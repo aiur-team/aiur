@@ -17,6 +17,7 @@ defmodule Aiur.ExecutorEvents.Requested do
       authority: decision.authority,
       urgency: decision.urgency,
       blocking: decision.blocking,
+      requester_kind: get_in(decision.requester, [:kind]) || :worker,
       reversibility: decision.reversibility,
       consequence_of_delay: decision.consequence_of_delay,
       created_at: decision.created_at,

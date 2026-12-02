@@ -80,6 +80,9 @@ endpoints. Aiur retains those headers under route-specific resource names so
 they cannot replace the primary Core window used by Units and dispatch.
 
 The REST `/rate_limit` refresh updates Core from its `resources.core` value.
+Dispatch expedites one asynchronous probe when a Core hold uses a sample older
+than two minutes. Dispatch resumes when the resulting observation clears the hold.
+
 The GraphQL window comes from GraphQL response headers or `rateLimit` data; the
 REST response's `resources.graphql` value does not update it.
 
@@ -91,8 +94,17 @@ again.
 
 ### Where the budget went
 
-`aiur usage github` exposes the daemon's observed quota windows and
-reconciliation fields in the shared usage envelope. The deprecated
+`aiur usage github` exposes observed quota windows, reconciliation fields and
+ranked callers for Core and GraphQL in the shared usage envelope. The caller
+rows include calls, points, points per hour and each caller's share of attributed
+points in that resource.
+
+Core includes daemon REST routes and governed worker
+`gh` commands. A worker row counts a wrapper invocation as one request, and one
+invocation can send multiple HTTP requests. Use `aiur github-usage` to see quota for
+each credential.
+
+The deprecated
 `aiur github-cost` command retains its caller ranking and `--budget` and
 `--format` selectors; `aiur github-usage` retains its per-actor broker report.
 
@@ -112,7 +124,7 @@ use the first resource after `/repos/{owner}/{repo}`; a bare repository read is
 `rest`.
 
 This makes those admissions visible by endpoint; it does not itself reduce
-quota. Use `aiur github-cost` for code-caller attribution.
+quota. Use `aiur usage github` for code-caller attribution.
 
 ### Ownership callers
 
@@ -120,6 +132,7 @@ The ticket ownership refs (`refs/aiur/owners/<ticket>`) add two callers:
 
 - `ownership_ref_read`: single-ref reads and the paged `list_owned` listing, one GraphQL point per page of 100 refs. Never cached, since a cached owner would defeat the compare-and-set.
 - `ownership_ref_write`: the git object REST calls and the `updateRefs` compare-and-set. A write refused with a GraphQL `errors` result or a 422 while the ref is unchanged is retried up to three times, each costing one re-read and one `updateRefs`.
+- Automatic gateway placement uses the same ownership write caller to assign an absent or released ref with the already observed before-OID.
 - Neither caller is a leader-fenced repo-global write.
 
 Below the ranking, one reconciliation line per budget compares the sum of the
@@ -165,7 +178,7 @@ Those credentials have separate GitHub windows. Agent calls from local instances
 sharing the bot PAT now share that credential's budget through the daemon broker;
 the daemon's App pool remains separate.
 
-An agent-driven `gh pr view` never appears in the daemon's GraphQL ranking and never spends the App pool. Agent activity correlating with App-pool spend means something else scales with the fleet.
+Caller rows prefixed with `agent-shell:gh` are worker commands. With App auth, their spend belongs to the bot PAT's window. The resource ranking groups observed callers across credentials, so read those rows alongside the credential windows.
 
 GitHub's window is credential-wide, while daemon attribution covers only calls
 observed since that daemon process started. A restart can therefore leave spend

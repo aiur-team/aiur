@@ -11,6 +11,7 @@ Aiur.Core.AgentRunnerPauseTest	agent runner interrupts an active turn and waits 
 Aiur.DaemonHeartbeatTest	*	#6054	2026-12-31
 Aiur.Gateway.DiscoveryHttpTest	http_get keeps a disabled hello (404) apart from a garbage or failing one	#7941	2026-11-23
 Aiur.GitHub.Budget.LedgerAndCeilingsTest	warn_metering_unavailable/0 stays silent when the broker can run	#7550	2026-11-20
+Aiur.GitHub.Quota.RefreshAndAnonymousTest	*	#8419	2026-12-15
 Aiur.GitHub.ResourceStore.MergeTest	merging into a held body concurrent merges lose nothing and the body never goes backwards	#6609	2026-11-10
 Aiur.LandingWatch.QuarantinePRTest	when only auto-merge fails, the retry reuses the committed branch and writes no new head	#7383	2026-11-15
 Aiur.Opencode.SlotSupervisorTest	acquire_slot_or_grow/0 with a consumed slot delegates growth to the globally registered slot policy	#7848	2026-11-22
@@ -27,6 +28,7 @@ Aiur.Scripts.AgentWorktreeTest	create checks out the PR head in a unique worktre
 Aiur.TmuxAgentSocketTest	agent calls target their own server despite colliding pane ids	#7282	2026-11-13
 AiurWeb.CapabilityErrorTest	degraded dependency returns 409 with the typed envelope and current identity	#6345	2026-12-31
 AiurWeb.DashboardLive.RetainedActionsTest	a revision uses the rendered retained version when the overview has an older same-ID row	#8218	2026-12-12
+AiurWeb.DashboardLive.RetainedActionsTest	an answer uses the rendered retained version when the overview has an older same-ID row	#8408	2026-12-15
 AiurWeb.DashboardShellPauseStateTest	unpublished daemon snapshot renders a loading pause state	#5983	2026-12-31
 AiurWeb.StreamdeckChannelTurnsTest	real transcript turns appear on pushed keys, selection scrolls and LIVE restores the newest entry	#8232	2026-12-12
 AiurWeb.UsageAccountsApiControllerTest	*	#7217	2026-11-13

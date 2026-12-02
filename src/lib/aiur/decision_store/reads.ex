@@ -3,7 +3,7 @@ defmodule Aiur.DecisionStore.Reads do
 
   alias Aiur.Decision
   alias Aiur.DecisionEvent
-  alias Aiur.DecisionStore.Audit
+  alias Aiur.DecisionStore.{Audit, ReadModel}
 
   @recent_decision_limit 50
 
@@ -17,7 +17,11 @@ defmodule Aiur.DecisionStore.Reads do
   """
   @spec blocked_ticket_ids(GenServer.server()) ::
           {:ok, MapSet.t(term())} | {:error, :store_unavailable}
-  def blocked_ticket_ids(server \\ Aiur.DecisionStore) do
+  def blocked_ticket_ids(server \\ Aiur.DecisionStore)
+
+  def blocked_ticket_ids(Aiur.DecisionStore), do: ReadModel.blocked_ticket_ids()
+
+  def blocked_ticket_ids(server) do
     GenServer.call(server, :blocked_ticket_ids)
   catch
     :exit, _reason -> {:error, :store_unavailable}
@@ -38,12 +42,16 @@ defmodule Aiur.DecisionStore.Reads do
   @doc "Returns open blocking Command ids grouped by ticket identifier in one store call."
   @spec open_blocking_decision_ids_by_ticket([String.t()], GenServer.server(), timeout()) ::
           {:ok, %{optional(String.t()) => [String.t()]}} | {:error, :store_unavailable}
-  def open_blocking_decision_ids_by_ticket(
-        ticket_identifiers,
-        server \\ Aiur.DecisionStore,
-        timeout \\ 1_000
-      )
-      when is_list(ticket_identifiers) do
+  def open_blocking_decision_ids_by_ticket(ticket_identifiers, server \\ Aiur.DecisionStore, timeout \\ 1_000)
+
+  def open_blocking_decision_ids_by_ticket(ticket_identifiers, Aiur.DecisionStore, _timeout) when is_list(ticket_identifiers) do
+    case ReadModel.blocking_ids_by_ticket() do
+      :unavailable -> {:error, :store_unavailable}
+      snapshot -> {:ok, Map.new(ticket_identifiers, &{&1, snapshot |> Map.get(&1, []) |> Enum.sort()})}
+    end
+  end
+
+  def open_blocking_decision_ids_by_ticket(ticket_identifiers, server, timeout) when is_list(ticket_identifiers) do
     GenServer.call(server, {:open_blocking_decision_ids_by_ticket, ticket_identifiers}, timeout)
   catch
     :exit, _reason -> {:error, :store_unavailable}
@@ -58,6 +66,10 @@ defmodule Aiur.DecisionStore.Reads do
   catch
     :exit, _reason -> {:error, :store_unavailable}
   end
+
+  @spec dispatch_decisions(GenServer.server(), timeout()) :: [Decision.t()] | :unavailable
+  def dispatch_decisions(Aiur.DecisionStore, _timeout), do: ReadModel.current_decisions()
+  def dispatch_decisions(server, timeout), do: Aiur.DecisionStore.list(server, timeout)
 
   @doc "Returns the bounded dashboard window, prioritizing unresolved and blocking Decisions."
   @spec recent_decisions(non_neg_integer(), GenServer.server()) :: [Decision.t()]

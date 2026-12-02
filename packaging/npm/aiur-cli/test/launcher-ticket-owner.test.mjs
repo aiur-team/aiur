@@ -29,6 +29,29 @@ test("a remote ticket assign never carries force and is attributed to a non-huma
   expect(expression).not.toContain("force");
 });
 
+test("ticket assign fetches peer projects and daemon key before sending the assignment", () => {
+  const peer = startServer({
+    name: "peer",
+    body: successBody('{"projects":["alpha","beta"],"daemon_key":"daemon_peer_123"}\n__AIUR_CONTROL_EXIT__:0\n'),
+  });
+  const hub = startServer({ name: "hub", body: successBody() });
+  try {
+    const registryText = `version: 1\ninstances:\n  t:\n    url: ${hub.url}\n    token_env: AIUR_TOKEN_T\n  nook:\n    url: ${peer.url}\n    token_env: AIUR_TOKEN_T\n`;
+    const result = runRemote(setupRemoteLauncher(registryText), ["--instance", "t", "ticket", "assign", "12", "--to", "nook", "--reason", "delegate"]);
+    expect(result.status).toBe(0);
+    const peerRequest = peer.requests().find((request) => request.body.command === "agents");
+    expect(peerRequest).toBeDefined();
+    expect(peerRequest.body.timeout_ms).toBe(5000);
+    const assignment = hub.requests().find((request) => request.body.expression.includes("ticket_assign"));
+    expect(assignment.body.expression).toContain('peer_projects: [Base.decode64!("YWxwaGE="), Base.decode64!("YmV0YQ==")]');
+    expect(assignment.body.expression).toContain('peer_daemon_key: "daemon_peer_123"');
+    expect(assignment.body.expression).toMatch(/peer_observed_at: Base\.decode64!\("[A-Za-z0-9+/=]+"\)/);
+  } finally {
+    peer.stop();
+    hub.stop();
+  }
+});
+
 test("--force over --instance is refused locally and sends nothing", () => {
   const { result, requests, stderr } = run(["ticket", "assign", "12", "--to", "nook", "--reason", "x", "--force"]);
   expect(result.status).toBe(64);

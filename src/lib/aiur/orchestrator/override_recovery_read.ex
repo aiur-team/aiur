@@ -3,7 +3,7 @@ defmodule Aiur.Orchestrator.OverrideRecoveryRead do
 
   require Logger
   alias Aiur.{CodeHost, Commands, Tracker}
-  alias Aiur.Orchestrator.{State, TrackerTasks}
+  alias Aiur.Orchestrator.{OverrideStore, State, TrackerTasks}
 
   @spec schedule(State.t(), map(), Aiur.Issue.t(), keyword(), function()) :: State.t()
   def schedule(state, decision, issue, opts, apply_result) do
@@ -37,7 +37,7 @@ defmodule Aiur.Orchestrator.OverrideRecoveryRead do
   defp settle(state, snapshot, result, opts, apply_result) do
     store = Keyword.get(opts, :decision_store, Commands.default_store())
 
-    with {:ok, %{decision: current}} <- Commands.get(snapshot.decision_id, store: store),
+    with {:ok, current} <- OverrideStore.lookup(snapshot.decision_id, store),
          true <- current.active_action_id == snapshot.active_action_id,
          %{state: :queued} <- Commands.pending_resume_override(current) do
       settle_current(state, current, result, opts, apply_result)
@@ -72,9 +72,6 @@ defmodule Aiur.Orchestrator.OverrideRecoveryRead do
     record = Commands.pending_override(decision)
     data = Map.merge(%{action_id: decision.active_action_id, route: record.route, reason: record.resume_reason, attempts: Map.get(record, :resume_attempts, 0)}, read)
 
-    case Commands.record_command_fact(decision.decision_id, :override_resume_state, data, server: Keyword.get(opts, :decision_store, Commands.default_store())) do
-      {:ok, _} -> :ok
-      {:error, _} = error -> error
-    end
+    OverrideStore.record_fact(decision.decision_id, :override_resume_state, data, Keyword.get(opts, :decision_store, Commands.default_store()))
   end
 end

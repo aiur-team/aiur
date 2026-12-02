@@ -7,7 +7,7 @@ defmodule Aiur.ExecutorAttention.CLI do
   alias Aiur.{ExecutorBindings, ExecutorEvents, ExecutorListener, ExecutorWakeInbox, OperatorNotify}
   alias Aiur.ExecutorSweep.TriageBacklog
 
-  import Aiur.ControlCLI.Protocol, only: [control_error: 1, error_marker: 0, exit_marker: 1, guarded: 2]
+  import Aiur.ControlCLI.Protocol, only: [control_error: 1, error_marker: 0, exit_marker: 1, guarded: 2, print_wake_hint: 1]
 
   @spec executor_emit(String.t(), String.t()) :: :ok
   def executor_emit(topic, payload_json) when is_binary(topic) and is_binary(payload_json) do
@@ -477,7 +477,10 @@ defmodule Aiur.ExecutorAttention.CLI do
 
   @spec alerts(keyword()) :: :ok
   def alerts(opts \\ []) do
-    guarded("alerts", fn -> opts |> Aiur.AlertsCLI.run() |> exit_marker() end)
+    guarded("alerts", fn ->
+      print_wake_hint(opts)
+      opts |> Aiur.AlertsCLI.run() |> exit_marker()
+    end)
   end
 
   @spec executor_listen_validate(String.t()) :: no_return()

@@ -295,12 +295,14 @@ defmodule Aiur.DecisionQuery do
 
   defp scope, do: %{kind: :retained, label: "All retained decisions"}
 
-  defp partial_reason(%{reason: :retained_store_partial}, _snapshot), do: :retained_store_partial
+  defp partial_reason(%{reason: reason}, _snapshot) when reason in [:retained_store_partial, :retained_store_stale], do: reason
 
   defp partial_reason(_health, %{partial_reason: :retained_query_scan_capped}),
     do: :retained_query_scan_capped
 
   defp partial_reason(_health, _snapshot), do: nil
+
+  defp pagination_label(limit, _has_next?, :retained_store_stale), do: "Stale retained Decision page of up to #{limit}; showing the last readable snapshot"
 
   defp pagination_label(limit, _has_next?, :retained_store_partial) do
     "Partial retained Decision page of up to #{limit}; retained audit data is corrupt, so refining filters cannot make results complete"

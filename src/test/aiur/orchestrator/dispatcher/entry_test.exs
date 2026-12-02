@@ -458,18 +458,11 @@ defmodule Aiur.Orchestrator.Dispatcher.EntryTest do
   end
 
   test "a successful candidate poll starts the DecisionStore outage alert dwell" do
-    store = Process.whereis(Aiur.DecisionStore)
-    original_health = :sys.get_state(store).health
-    :sys.replace_state(store, &%{&1 | health: {:unavailable, :test}})
-    on_exit(fn -> :sys.replace_state(store, &%{&1 | health: original_health}) end)
+    :ok = Supervisor.terminate_child(Aiur.Supervisor, Aiur.DecisionStore)
+    on_exit(fn -> assert {:ok, _pid} = Supervisor.restart_child(Aiur.Supervisor, Aiur.DecisionStore) end)
 
     candidate = issue("decision-store-outage")
-
-    state = %State{
-      max_concurrent_agents: 4,
-      effective_concurrent_agents: 4,
-      blocked_ticket_ids: :unavailable
-    }
+    state = %State{max_concurrent_agents: 4, effective_concurrent_agents: 4}
 
     next =
       Dispatcher.dispatch_candidate_poll(state,
@@ -477,6 +470,7 @@ defmodule Aiur.Orchestrator.Dispatcher.EntryTest do
         stranded_reconciliation_fun: fn current, _issues -> current end
       )
 
+    assert next.blocked_ticket_ids == :unavailable
     assert is_integer(next.decision_store_unavailable_since_ms)
     refute next.decision_store_unavailable_alert_active
     assert next.dispatch_declines[candidate.id] == :blocked_on_decision

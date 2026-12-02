@@ -157,6 +157,7 @@ export default withMermaid(defineConfig({
             { text: 'Operating with aiurdev', link: '/concepts/operating-with-aiurdev' },
             { text: 'Headroom dispatch', link: '/concepts/headroom-dispatch' },
             { text: 'Capabilities', link: '/concepts/capabilities' },
+            { text: 'Workflows', link: '/concepts/workflows' },
             { text: 'Experiments', link: '/concepts/experiments' },
             { text: 'Message Bus', link: '/concepts/message-bus' },
             { text: 'Skills', link: '/skills' }
@@ -186,6 +187,7 @@ export default withMermaid(defineConfig({
           items: [
             { text: 'Configuration', link: '/reference/configuration', collapsed: true, items: [
               { text: 'Daemon', link: '/reference/configuration-daemon' },
+              { text: 'Workflow optimizer', link: '/reference/configuration-optimizer' },
               { text: 'Tracker and polling', link: '/reference/configuration-tracker' },
               { text: 'Integrations', link: '/reference/configuration-integrations' }
             ] },
