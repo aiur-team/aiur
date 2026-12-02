@@ -45,6 +45,20 @@ defmodule Aiur.GitHub.TrackerBlockedByTest do
     assert Tracker.blocked_by("89") == {:error, :missing_github_token}
   end
 
+  test "a reopened or stale-closed issue is read again, not served as closed" do
+    key = ResourceStore.key(:issue, "owner", "repo", "90")
+    ResourceStore.put_resource(key, %{"number" => 90, "state" => "closed"}, source: :fetch)
+    assert Tracker.blocked_by("90") == {:ok, []}
+    ResourceStore.put_resource(key, %{"number" => 90, "state" => "open"}, source: :fetch)
+    assert Tracker.blocked_by("90") == {:error, :missing_github_token}
+
+    ResourceStore.put_resource(key, %{"number" => 90, "state" => "closed"}, source: :fetch)
+    Application.put_env(:aiur, :blocked_by_max_age_ms, 1)
+    on_exit(fn -> Application.delete_env(:aiur, :blocked_by_max_age_ms) end)
+    Process.sleep(5)
+    assert Tracker.blocked_by("90") == {:error, :missing_github_token}
+  end
+
   defp put_blockers(blockers) do
     ResourceStore.put_resource(ResourceStore.key(:issue_blocked_by, "owner", "repo", "77"), blockers, source: :fetch)
 

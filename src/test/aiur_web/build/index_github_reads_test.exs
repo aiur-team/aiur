@@ -37,4 +37,32 @@ defmodule AiurWeb.Build.IndexGithubReadsTest do
 
     refute_received {:rest_request, _path}
   end
+
+  test "hydrating a seeded ticket's blocked_by repeatedly is served from cache with no REST request" do
+    parent = self()
+    write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "owner/repo")
+    Aiur.GitHub.ResourceStore.reset()
+    on_exit(&Aiur.GitHub.ResourceStore.reset/0)
+
+    Req.Test.stub(__MODULE__, fn conn ->
+      send(parent, {:rest_request, conn.request_path})
+      Req.Test.json(conn, [])
+    end)
+
+    blocker = %{"number" => 3, "state" => "open", "repository_url" => "https://api.github.com/repos/owner/repo"}
+    Aiur.GitHub.ResourceStore.put_resource(Aiur.GitHub.ResourceStore.key(:issue_blocked_by, "owner", "repo", "77"), [blocker], source: :fetch)
+    Aiur.GitHub.ResourceStore.put_resource(Aiur.GitHub.ResourceStore.key(:issue, "owner", "repo", "3"), blocker, source: :fetch)
+
+    document = %{items: [%{issue_id: "77", queue_id: "q"}, %{issue_id: "78", queue_id: "q"}], queues: [%{id: "q", kind: :list}]}
+
+    for _ <- 1..5 do
+      {:ok, view, _html} = live(build_conn(), "/build")
+      render_async(view)
+      result = Aiur.BuildQueue.ReadModel.NativeBlockers.read(document, %{}, Aiur.GitHub.Tracker, MapSet.new())
+      assert result["77"] == {:ok, [%{number: 3, state: nil, open?: true}]}
+      assert result["78"] == {:unknown, :blockers_not_observed}
+    end
+
+    refute_received {:rest_request, _path}
+  end
 end

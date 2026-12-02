@@ -61,12 +61,19 @@ defmodule Aiur.GitHub.Tracker do
   end
 
   # A closed issue's edges never gate dispatch, so it is never polled: held
-  # edges of any age answer, and a miss means no known prerequisites.
+  # edges of any age answer, and a miss means no known prerequisites. "Closed"
+  # is the issue state of the current poll (a record no older than the
+  # blocked_by max age), so a reopened issue is read again.
   defp read_blocked_by(issue_id, owner, repo) do
+    key = Access.key(:issue, owner, repo, to_string(issue_id))
+
     closed? =
-      case Access.key(:issue, owner, repo, to_string(issue_id)) do
-        nil -> false
-        key -> match?(%{"state" => "closed"}, Access.data(key))
+      case key && Access.fetch_resource(key) do
+        {:ok, %{data: %{"state" => "closed"}, fetched_at_ms: at}} when is_integer(at) ->
+          System.system_time(:millisecond) - at <= BoundedBlockedBy.max_age_ms()
+
+        _other ->
+          false
       end
 
     if closed? do
