@@ -31,6 +31,11 @@ Both limits apply at startup, after a move, and hourly while Aiur runs.
 Sizes use allocated disk blocks and
 count hard-linked files once across the trash, as `du` does.
 
+During local provisioning, Aiur moves an unrecognized leftover directory with
+no Git metadata into the same trash and builds a fresh workspace. If the move
+fails, Aiur keeps the directory in place and reports its path in an Executor
+attention. Fix the path and requeue the ticket to resume work.
+
 ## Persistent outputs
 
 Use `workspace.persistent_paths` to link a checkout-relative path to an existing
