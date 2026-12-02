@@ -17,6 +17,8 @@ tickets that carry it out.
 
 ### Gateways: independent machines with one reconciled view
 
+Full intent: [multi-gateway/intent.md](multi-gateway/intent.md).
+
 - Each machine ("gateway") is an independent aiur instance that works tickets in
   parallel. A machine must never wait on another to file tickets, run CI or
   dispatch work. There is no leader machine and no shared database.
