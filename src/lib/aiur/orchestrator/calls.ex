@@ -4,9 +4,8 @@ defmodule Aiur.Orchestrator.Calls do
   require Logger
 
   alias Aiur.Orchestrator.{BuildQueueClaimProbe, Cancellation, GlobalPause, Interrupts, Lifecycle, LifecycleFence, Parking, PauseResume, PriorityControl, Slots, SpendCap, StatusReport}
-  alias Aiur.Orchestrator.Dispatcher.QueuedTickets
   alias Aiur.Orchestrator.CommandOverrideContext
-  alias Aiur.Orchestrator.Dispatcher.Launch
+  alias Aiur.Orchestrator.Dispatcher.{Launch, QueuedTickets}
   alias Aiur.Orchestrator.RetryEngine.WorkspaceWait
   alias Aiur.Orchestrator.State
 

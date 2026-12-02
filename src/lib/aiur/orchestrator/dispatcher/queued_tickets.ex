@@ -111,15 +111,18 @@ defmodule Aiur.Orchestrator.Dispatcher.QueuedTickets do
   end
 
   defp status_reason(state, row, observation) do
-    observed_candidate? = observation in [:listed, :missing_from_listing]
-
     cond do
       PauseGuard.paused?(state) -> "dispatch paused"
-      state.candidate_snapshot_fresh? == false and (observed_candidate? or observation == :awaiting_poll) -> "candidate listing unavailable"
-      observed_candidate? and row[:dispatch_decline_reason] -> AuthorizationDecline.render(row.dispatch_decline_reason)
-      observed_candidate? and row[:waiting_reason] -> WaitingReason.render(row.waiting_reason)
-      observation == :listed -> "waiting for dispatch"
-      true -> observation |> Atom.to_string() |> String.replace("_", " ")
+      state.candidate_snapshot_fresh? == false and observation in [:listed, :missing_from_listing, :awaiting_poll] -> "candidate listing unavailable"
+      observation in [:listed, :missing_from_listing] -> candidate_reason(row, observation)
+      true -> observation_reason(observation)
     end
   end
+
+  defp candidate_reason(%{dispatch_decline_reason: reason}, _observation) when not is_nil(reason), do: AuthorizationDecline.render(reason)
+  defp candidate_reason(%{waiting_reason: reason}, _observation) when not is_nil(reason), do: WaitingReason.render(reason)
+  defp candidate_reason(_row, observation), do: observation_reason(observation)
+
+  defp observation_reason(:listed), do: "waiting for dispatch"
+  defp observation_reason(observation), do: observation |> Atom.to_string() |> String.replace("_", " ")
 end
