@@ -12,6 +12,8 @@ defmodule Aiur.Workspace.Ownership do
 
   @registry Aiur.Workspace.Ownership.Registry
   @guardian_call_timeout 5_000
+  # Leave room for a guardian to relay the store's own five-second timeout.
+  @guardian_setup_call_timeout 6_000
 
   @type phase :: :provisioning | :active | :reaping | :released
   @type lease :: %{
@@ -24,6 +26,7 @@ defmodule Aiur.Workspace.Ownership do
           guardian: pid()
         }
   @type registry :: pid() | atom()
+  @type setup_error :: :workspace_ownership_lost | {:workspace_ownership_unavailable, term()}
 
   @spec claim(String.t(), registry()) ::
           {:ok, lease()}
@@ -69,7 +72,7 @@ defmodule Aiur.Workspace.Ownership do
     receive do
       {:workspace_guardian_claimed, ^guardian, result} -> result
     after
-      @guardian_call_timeout ->
+      @guardian_setup_call_timeout ->
         # A store write can still commit after this deadline. Let the guardian
         # finish it and clean up the same generation.
         send(guardian, {:workspace_guardian_abandon, generation})
@@ -77,18 +80,18 @@ defmodule Aiur.Workspace.Ownership do
     end
   end
 
-  @spec activate(lease(), registry()) :: {:ok, lease()} | {:error, :workspace_ownership_lost}
+  @spec activate(lease(), registry()) :: {:ok, lease()} | {:error, setup_error()}
   def activate(lease, registry \\ @registry)
-  def activate(%{guardian: guardian, generation: generation}, _registry) when is_pid(guardian), do: call(guardian, {:activate, generation})
+  def activate(%{guardian: guardian, generation: generation}, _registry) when is_pid(guardian), do: call(guardian, {:activate, generation}, @guardian_setup_call_timeout)
   def activate(_lease, _registry), do: {:error, :workspace_ownership_lost}
 
   @doc false
-  @spec expect_provider(lease() | nil, :local | :remote | :unknown) :: :ok | {:error, :workspace_ownership_lost}
+  @spec expect_provider(lease() | nil, :local | :remote | :unknown) :: :ok | {:error, setup_error()}
   def expect_provider(lease, scope \\ :unknown)
 
   def expect_provider(%{guardian: guardian, generation: generation}, scope)
       when is_pid(guardian) and scope in [:local, :remote, :unknown],
-      do: call(guardian, {:expect_provider, generation, scope})
+      do: call(guardian, {:expect_provider, generation, scope}, @guardian_setup_call_timeout)
 
   def expect_provider(_lease, _scope), do: {:error, :workspace_ownership_lost}
 
@@ -136,15 +139,15 @@ defmodule Aiur.Workspace.Ownership do
 
   def acquire_host_lock(%{guardian: guardian, generation: generation, ticket: ticket}, nil) do
     case Layout.workspace_path_for_issue(Layout.safe_identifier(ticket), nil) do
-      {:ok, workspace} -> call(guardian, {:acquire_host_lock, generation, workspace})
+      {:ok, workspace} -> call(guardian, {:acquire_host_lock, generation, workspace}, @guardian_setup_call_timeout)
       {:error, reason} -> {:error, {:workspace_lock_unavailable, reason}}
     end
   end
 
   @doc false
-  @spec track_host_lock(lease() | nil, map()) :: :ok | {:error, :workspace_ownership_lost}
+  @spec track_host_lock(lease() | nil, map()) :: :ok | {:error, setup_error()}
   def track_host_lock(%{guardian: guardian, generation: generation}, lock) when is_pid(guardian) and is_map(lock),
-    do: call(guardian, {:track_host_lock, generation, lock})
+    do: call(guardian, {:track_host_lock, generation, lock}, @guardian_setup_call_timeout)
 
   def track_host_lock(_lease, _lock), do: {:error, :workspace_ownership_lost}
 
@@ -319,14 +322,14 @@ defmodule Aiur.Workspace.Ownership do
     end
   end
 
-  defp call(guardian, message) do
+  defp call(guardian, message, timeout \\ @guardian_call_timeout) do
     ref = make_ref()
     send(guardian, {:workspace_guardian_call, self(), ref, message})
 
     receive do
       {:workspace_guardian_reply, ^ref, result} -> result
     after
-      @guardian_call_timeout -> timeout_result(message)
+      timeout -> timeout_result(message)
     end
   end
 

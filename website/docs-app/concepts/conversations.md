@@ -211,7 +211,9 @@ before attempting repair; do not edit entry segments while the daemon runs.
 
 ## On-demand agent conversations
 
-A host app starts a worker conversation without filing a ticket itself with `POST /api/v1/agent-conversations` (write client token).
+For host apps with private context, use a [private held start](#private-held-starts).
+
+The public ticket-backed flow accepts `POST /api/v1/agent-conversations` with a write client token.
 
 | Field | Meaning |
 | --- | --- |
@@ -233,6 +235,47 @@ The response (201, or 200 for a retry) names `conversation_id`, `ticket`, `threa
 `thread` reads the worker transcript (`GET /api/v1/:ticket/thread`); `messages` sends follow-ups (`POST /api/v1/:ticket/messages`). Each image appears in the initial ticket context as a Markdown image.
 
 Each start wakes the Executor with `executor.agent_conversation.started` and publishes `operator.notify.info` for host feeds. To promote a conversation to an ordinary ticket, remove its `conversation` label: its history is that ticket's.
+
+### Private held starts
+
+Host apps can send `POST /api/v1/agent-conversations/held` with
+`{"private_context_ref":"ogm:context-123"}`. Use an opaque ID of 1–128 ASCII letters,
+digits, or characters from `._:-`.
+
+Keep the original message ID, timestamp, words, and logs on the host. Aiur stores the reference in project-local state and files a
+neutral GitHub issue that contains only an Aiur-generated conversation marker.
+The older start URL also selects the held flow when `private_context_ref` is present.
+
+For writes, use a write client bearer token, `Content-Type: application/json`,
+`X-Aiur-Request: 1`, and an `Origin` header matching the daemon URL. Status reads
+also accept a read client token.
+
+Send all requests to the same daemon. With multiple projects, include the same
+`?project=<owner/repo>` on each request.
+The daemon needs Node.js 22.18 or later on its PATH.
+
+1. Save the `conversation_id` and URLs from the 201 response. The response
+   includes `status: "held"`, `expires_at_ms` (Unix milliseconds), and the backing ticket.
+2. Set the cap at the returned `spend_cap` URL with `PUT` and
+   `{"amount":"1.00","currency":"USD"}`. This is the [ticket spend-cap API](/guide/dashboard-and-telemetry#per-ticket-spend-caps).
+3. Send the first worker message to the returned `messages` URL with `POST`
+   and `{"text":"…","message_id":"host-message-id"}`. Aiur queues it in the worker
+   message store. It can be sent while held or after release. Use a stable
+   `message_id` when retrying.
+4. `POST` to the returned `release` URL. With a cap in place, Aiur makes the
+   issue eligible for normal dispatch and returns 200. Repeated releases return
+   the same `released` status without requeueing. The release reports 409
+   while the cap is missing.
+
+`GET` the returned `status_url` for `held`, `releasing`, `released`, or `expired`.
+`releasing` means Aiur admitted the release and a client retry can finish an
+interrupted tracker write. `released` means queued for normal dispatch. Read the
+returned `ticket_status` URL for worker state and `thread` for the transcript.
+
+A hold expires after
+[`held_conversation_ttl_seconds`](/reference/configuration-daemon#top-level)
+(default 3,600 seconds). Release and message calls for an expired hold return
+410. The expired backing issue stays unqueued.
 
 ## Scheduled and event-driven agent conversations
 

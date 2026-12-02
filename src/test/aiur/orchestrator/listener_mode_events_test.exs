@@ -74,7 +74,7 @@ defmodule Aiur.Orchestrator.ListenerModeEventsTest do
   end
 
   test "exchange unavailable logs failure after saving and broadcasting the mode", %{id: id, state: state} do
-    key = {{Exchange, :table}, Exchange}
+    key = {{Aiur.Events.TopicExchange, :table}, Exchange}
     table = :persistent_term.get(key)
     :persistent_term.erase(key)
 

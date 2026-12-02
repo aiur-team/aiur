@@ -33,6 +33,11 @@ defmodule VoiceConverse.AgentFork.ClaudeCode do
   @doc "The exact argv of a fork of `session_id`."
   @spec argv(String.t(), pos_integer()) :: [String.t()]
   def argv(session_id, max_turns) do
+    read_only_args(session_id, max_turns) ++
+      ["--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--verbose"]
+  end
+
+  defp read_only_args(session_id, max_turns) do
     ["-p", "--resume", session_id, "--fork-session", "--no-session-persistence"] ++
       ["--permission-mode", "plan", "--tools", "Read,Grep,Glob", "--disallowedTools", "mcp__*"] ++
       [
@@ -43,8 +48,7 @@ defmodule VoiceConverse.AgentFork.ClaudeCode do
         "none",
         "--max-turns",
         Integer.to_string(max_turns)
-      ] ++
-      ["--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--verbose"]
+      ]
   end
 
   @impl true
@@ -62,14 +66,11 @@ defmodule VoiceConverse.AgentFork.ClaudeCode do
   def run(handle, question, ctx) do
     {:ok, exe} = executable(ctx.opts)
     started = System.monotonic_time(:millisecond)
-    argv = argv(handle.session_id, AgentFork.max_turns(ctx.opts))
-    {port, os_pid} = OsProcess.open(exe, argv, env(handle, ctx.opts), handle.cwd)
+    {exe, args, stdin} = invocation(exe, handle.session_id, AgentFork.native_prompt(question), ctx.opts)
+    {port, os_pid} = OsProcess.open(exe, args, env(handle, ctx.opts), handle.cwd)
 
     try do
-      OsProcess.send_json(port, %{
-        type: "user",
-        message: %{role: "user", content: [%{type: "text", text: AgentFork.native_prompt(question)}]}
-      })
+      Port.command(port, stdin)
 
       OsProcess.collect(
         port,
@@ -80,6 +81,21 @@ defmodule VoiceConverse.AgentFork.ClaudeCode do
     after
       # The stream-json process waits for more input after its answer; the group kill ends it.
       OsProcess.stop(port, os_pid)
+    end
+  end
+
+  defp invocation(exe, session_id, prompt, opts) do
+    turns = AgentFork.max_turns(opts)
+
+    if Keyword.get(opts, :claude_output_format) == :json do
+      args = read_only_args(session_id, turns) ++ ["--output-format", "json"]
+      # Plain print mode reads to EOF. Forward exactly the prompt bytes and close
+      # the pipe so the question stays out of process arguments.
+      pipe = ~s(size=$1; shift; head -c "$size" | "$@")
+      {"/bin/sh", ["-c", pipe, "claude-fork", Integer.to_string(byte_size(prompt)), exe | args], prompt}
+    else
+      input = %{type: "user", message: %{role: "user", content: [%{type: "text", text: prompt}]}}
+      {exe, argv(session_id, turns), [Jason.encode_to_iodata!(input), ?\n]}
     end
   end
 

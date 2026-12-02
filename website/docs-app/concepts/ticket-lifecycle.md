@@ -86,6 +86,9 @@ through the review half of the lifecycle. (`shared-agent-instructions.md` is
 
 | `error` | orchestrator: retry exhaustion | `retry_engine.ex` |
 
+A workspace ownership receipt store timeout defers dispatch by one configured
+dispatch interval and preserves the ticket's current retry attempt.
+
 ## Stalled prerequisites
 
 Commands shows one recovery decision per stalled prerequisite, along with the

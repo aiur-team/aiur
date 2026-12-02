@@ -8,7 +8,7 @@ defmodule Aiur.GitHub.Budget do
   """
 
   alias Aiur.GitHub.Access.Settings, as: AccessSettings
-  alias Aiur.GitHub.Budget.{BrokerPort, ResponseLimits, Settings, Shared, StateDir}
+  alias Aiur.GitHub.Budget.{BrokerPort, MinutePacing, ResponseLimits, Settings, Shared, StateDir}
   alias Aiur.GitHub.{CredentialHeadroom, EndpointPolicy}
 
   require Logger
@@ -281,6 +281,9 @@ defmodule Aiur.GitHub.Budget do
       {:ok, "wait actor " <> milliseconds} ->
         retry_admission(request, key, python, opts, deadline_at, milliseconds, :actor_budget)
 
+      {:ok, "wait minute " <> metadata} ->
+        retry_admission(request, key, python, opts, deadline_at, metadata, :minute_budget)
+
       {:ok, "hold shared " <> metadata} ->
         Shared.shared_hold(deadline_at, metadata, fn hold ->
           request |> do_acquire(key, python, opts, deadline_at) |> keep_hold(hold)
@@ -289,8 +292,7 @@ defmodule Aiur.GitHub.Budget do
       {:ok, "wait " <> milliseconds} ->
         retry_admission(request, key, python, opts, deadline_at, milliseconds, :shared_budget)
 
-      # Deadline expiry differs from malformed output: Python startup can race the deadline under load, so
-      # callers may retry it (#2286). `:admission_closed` marks expiry at the admission deadline.
+      # Deadline expiry differs from malformed output and callers may retry it (#2286).
       {:error, :github_budget_broker_timeout} ->
         {:error, :admission_closed}
 
@@ -299,13 +301,10 @@ defmodule Aiur.GitHub.Budget do
     end
   end
 
-  defp retry_admission(request, key, python, opts, deadline_at, milliseconds, reason) do
-    case Integer.parse(String.trim(milliseconds)) do
-      {delay, ""} when delay > 0 ->
-        retry_or_hold(request, key, python, opts, deadline_at, delay, reason)
-
-      _invalid ->
-        {:error, :github_budget_broker_unavailable}
+  defp retry_admission(request, key, python, opts, deadline_at, metadata, reason) do
+    case MinutePacing.parse_wait(metadata, reason, request, opts) do
+      {:ok, delay, details} -> retry_or_hold(request, key, python, opts, deadline_at, delay, details)
+      :error -> {:error, :github_budget_broker_unavailable}
     end
   end
 
@@ -320,13 +319,16 @@ defmodule Aiur.GitHub.Budget do
     end
   end
 
-  defp retry_or_hold(request, key, python, opts, deadline_at, delay, reason) do
+  defp retry_or_hold(request, key, python, opts, deadline_at, delay, wait) do
+    details = if is_map(wait), do: wait, else: %{reason: wait}
+    hold = Map.merge(hold(request, delay, details.reason), details)
+
     if System.monotonic_time(:millisecond) + delay >= deadline_at do
-      maybe_alert_meter_disagreement(request, key, reason, opts)
-      {:hold, hold(request, delay, reason)}
+      if is_atom(wait), do: maybe_alert_meter_disagreement(request, key, wait, opts)
+      {:hold, hold}
     else
       Process.sleep(max(delay, @retry_floor_ms))
-      request |> do_acquire(key, python, opts, deadline_at) |> keep_hold(hold(request, delay, reason))
+      request |> do_acquire(key, python, opts, deadline_at) |> keep_hold(hold)
     end
   end
 
@@ -347,9 +349,7 @@ defmodule Aiur.GitHub.Budget do
     end
   end
 
-  # A shared hold is the token-wide cooldown, not an hourly ledger, so there is
-  # no local count to compare — the contradiction is the hold itself standing
-  # while the credential's own window still reports headroom.
+  # Minute pacing reports its own measured count. Generic waits have no count.
   defp maybe_alert_meter_disagreement(request, key, :shared_budget, opts) do
     resource = request_resource(request)
 
@@ -418,7 +418,7 @@ defmodule Aiur.GitHub.Budget do
       Integer.to_string(graphql_limit),
       "--search-limit",
       Integer.to_string(search_limit)
-    ] ++ billable_args ++ Keyword.get(opts, :broker_extra_args, []) ++ priority_args(request)
+    ] ++ billable_args ++ MinutePacing.args(request, opts) ++ Keyword.get(opts, :broker_extra_args, []) ++ priority_args(request)
   end
 
   # Main-watch (and the base-CI fixer it drives) may hold one lease above the in-flight caps so bulk

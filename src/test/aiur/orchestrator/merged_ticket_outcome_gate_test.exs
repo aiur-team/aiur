@@ -2,7 +2,7 @@ defmodule Aiur.Orchestrator.MergedTicketOutcomeGateTest do
   use Aiur.TestSupport
 
   alias Aiur.{Issue, RecentMerge}
-  alias Aiur.Orchestrator.{DispatchPolicy, MergedTicketReconciler, State}
+  alias Aiur.Orchestrator.{DispatchPolicy, MergedTicketReconciler, State, TrackerTasks}
 
   @merged_at ~U[2026-08-10 00:00:00Z]
   @now ~U[2026-08-10 01:00:00Z]
@@ -139,6 +139,49 @@ defmodule Aiur.Orchestrator.MergedTicketOutcomeGateTest do
 
     assert_receive {:transition, "8133", "done", :none}, 1000
     assert MapSet.member?(state.merged_ticket_reconciliations, {"8133", merge.id})
+  end
+
+  test "poll-time closed epic repair parses a large body and fetches its children in a tracker task" do
+    now = DateTime.utc_now()
+    parent = self()
+    merge = %{merged_pr("Closes #8134") | ticket_id: "8134", merged_by: "its-everdred", merged_at: now}
+
+    issue = %Issue{
+      id: "8134",
+      identifier: "8134",
+      state: "Closed",
+      labels: ["epic"],
+      description: String.duplicate("Epic body prose.\n", 12_000) <> "Children: #8135"
+    }
+
+    {state, []} =
+      MergedTicketReconciler.reconcile(%State{snapshot_key: self()}, [],
+        recent_merges_fun: fn -> [merge] end,
+        now_fun: fn -> now end,
+        fetch_issue_states_fun: fn ["8134"], cache -> {:ok, [issue], cache} end,
+        related_issue_fetcher: fn ["8135"] ->
+          send(parent, {:children_fetched, self()})
+          {:ok, [%Issue{identifier: "8135", state: "done"}], %{}}
+        end,
+        update_issue_state_fun: fn id, target, expected ->
+          send(parent, {:transition, id, target, expected})
+          :ok
+        end
+      )
+
+    state = apply_tracker_task(state, {:merged_closed_repair, "8134"})
+    assert_receive {:children_fetched, worker}, 1_000
+    refute worker == self()
+    state = apply_tracker_task(state, {:merged_closed_repair, "8134"})
+    assert_receive {:transition, "8134", "done", :none}, 1_000
+    assert MapSet.member?(state.merged_ticket_reconciliations, {"8134", merge.id})
+  end
+
+  defp apply_tracker_task(state, key) do
+    assert {ref, _job} = Enum.find(state.tracker_tasks, fn {_ref, job} -> job.key == key end)
+    assert_receive {^ref, result}, 1_000
+    assert {:handled, state} = TrackerTasks.result(state, ref, result)
+    state
   end
 
   defp merged_pr(summary) do

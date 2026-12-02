@@ -152,7 +152,7 @@ defmodule Aiur.Workspace.OwnershipExitTest do
 
     sync = fn ->
       if Agent.get_and_update(pause_sync, fn pause? -> {pause?, false} end) do
-        send(parent, :receipt_sync_started)
+        send(parent, {:receipt_sync_started, self()})
 
         receive do
           :finish_receipt_sync -> :ok
@@ -163,7 +163,6 @@ defmodule Aiur.Workspace.OwnershipExitTest do
     end
 
     store = start_supervised!({Store, name: nil, state_dir: Path.join(ctx.root, "receipts"), sync_fun: sync})
-    on_exit(fn -> send(store, :finish_receipt_sync) end)
     Agent.update(pause_sync, fn _ -> true end)
 
     ticket = ctx.ticket
@@ -173,13 +172,16 @@ defmodule Aiur.Workspace.OwnershipExitTest do
         send(parent, {:claim_result, Ownership.claim(ticket, Ownership.Registry, store: store)})
       end)
 
-    assert_receive :receipt_sync_started, 2_000
-    assert_receive {:claim_result, claim_result}, 6_000
-    send(store, :finish_receipt_sync)
+    assert_receive {:receipt_sync_started, writer}, 2_000
+
+    try do
+      assert_receive {:claim_result, {:error, {:workspace_ownership_unavailable, :claim_timeout}}}, 7_000
+    after
+      send(writer, :finish_receipt_sync)
+    end
 
     assert_eventually(fn -> Ownership.current(ticket) == :none and Store.get(ticket, store) == {:ok, nil} end)
     assert Process.alive?(owner)
-    assert {:error, {:workspace_ownership_unavailable, :claim_timeout}} = claim_result
     assert {:ok, replacement} = Ownership.claim(ticket, Ownership.Registry, store: store)
     assert :ok = Ownership.release(replacement)
   end

@@ -158,7 +158,8 @@ def initialize_ledger(conn):
           endpoint_family TEXT NOT NULL,
           resource TEXT,
           admitted_at_ms INTEGER NOT NULL,
-          billable INTEGER NOT NULL DEFAULT 1
+          billable INTEGER NOT NULL DEFAULT 1,
+          minute_paced INTEGER NOT NULL DEFAULT 1
         );
         CREATE INDEX IF NOT EXISTS admissions_token_time ON admissions(token_key, admitted_at_ms);
         CREATE TABLE IF NOT EXISTS policies (
@@ -226,6 +227,8 @@ def migrate(conn):
         _add_column(conn, "admissions", "lease_id", "TEXT")
     if "billable" not in admissions_columns:
         _add_column(conn, "admissions", "billable", "INTEGER NOT NULL DEFAULT 1")
+    if "minute_paced" not in admissions_columns:
+        _add_column(conn, "admissions", "minute_paced", "INTEGER NOT NULL DEFAULT 1")
     # The resource the guard booked this admission to (core / graphql / unknown).
     # The broker's accounting buckets on `endpoint_family`, so this column does
     # not change how a row is counted; it records what the caller *said* it was

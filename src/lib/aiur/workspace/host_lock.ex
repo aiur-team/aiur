@@ -140,13 +140,13 @@ defmodule Aiur.Workspace.HostLock do
   end
 
   @doc false
-  @spec handoff_to_ownership(t(), Ownership.lease()) :: :ok | {:error, :workspace_ownership_lost}
+  @spec handoff_to_ownership(t(), Ownership.lease()) :: :ok | {:error, Ownership.setup_error()}
   def handoff_to_ownership(lock, ownership) do
     case Ownership.track_host_lock(ownership, lock) do
       :ok ->
         :ok
 
-      {:error, :workspace_ownership_lost} = error ->
+      {:error, _reason} = error ->
         release(lock)
         error
     end
