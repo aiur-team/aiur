@@ -19,6 +19,7 @@ defmodule Aiur.Orchestrator.PauseResume.TrackerControl do
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.StatusReport
   alias Aiur.Orchestrator.TicketTransition
+  alias Aiur.Orchestrator.TrackerTasks
   alias Aiur.Signal
   alias Aiur.Tracker
   require Logger
@@ -143,8 +144,7 @@ defmodule Aiur.Orchestrator.PauseResume.TrackerControl do
       nil ->
         case find_issue_id_by_identifier(state, identifier) do
           {:ok, issue_id} ->
-            cached = Map.fetch!(state.last_polled_issues, issue_id)
-            tracker_io(state, action, identifier, {:queued_fetched, cached}, :fetch_issue_states_by_ids, [[issue_id]])
+            resume_queued_control(state, action, identifier, issue_id)
 
           {:error, :unknown_issue} ->
             {:reply, {:error, :no_running_agent}, state}
@@ -272,6 +272,15 @@ defmodule Aiur.Orchestrator.PauseResume.TrackerControl do
       tracker_io(state, :reset_budget, identifier, {:restored, issue}, :update_issue_state, [issue.identifier, "todo"])
     else
       reply_for_reset(state, issue, issue.id, identifier, result)
+    end
+  end
+
+  defp resume_queued_control(state, action, identifier, issue_id) do
+    if TrackerTasks.running?(state, {:retry_poll, issue_id}) do
+      {:reply, {:error, :dispatch_retry_scheduled}, state}
+    else
+      cached = Map.fetch!(state.last_polled_issues, issue_id)
+      tracker_io(state, action, identifier, {:queued_fetched, cached}, :fetch_issue_states_by_ids, [[issue_id]])
     end
   end
 
