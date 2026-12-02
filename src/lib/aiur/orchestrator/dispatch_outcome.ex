@@ -1,7 +1,7 @@
 defmodule Aiur.Orchestrator.DispatchOutcome do
   @moduledoc "Records empty dispatch cycles without guessing a cause."
 
-  alias Aiur.Orchestrator.{DependencyGate, DispatchPolicy, Slots, State, UnlabelledSupply}
+  alias Aiur.Orchestrator.{AuthorizationDecline, DependencyGate, DispatchPolicy, Slots, State, UnlabelledSupply}
 
   @doc """
   Records whether a finished dispatch cycle left ready tickets unstarted with
@@ -44,7 +44,7 @@ defmodule Aiur.Orchestrator.DispatchOutcome do
 
   defp selection_reason(issue, state, stop_reason) do
     case DispatchPolicy.dispatch_decision(DependencyGate.cached_issue(issue), state) do
-      {:skip, reason} -> reason
+      {:skip, reason} -> AuthorizationDecline.attach(reason, issue)
       :dispatch -> selection_stop_reason(issue, state, stop_reason)
     end
   end
@@ -66,7 +66,11 @@ defmodule Aiur.Orchestrator.DispatchOutcome do
     issues
     |> Enum.reject(&Map.has_key?(state.running, &1.id))
     |> Enum.reduce(state.dispatch_declines, fn issue, declines ->
-      Map.put_new_lazy(declines, issue.id, fn -> selection_reason(issue, state, stop_reason) end)
+      Map.put_new_lazy(declines, issue.id, fn ->
+        reason = selection_reason(issue, state, stop_reason)
+        AuthorizationDecline.log(reason, issue)
+        reason
+      end)
     end)
   end
 end
