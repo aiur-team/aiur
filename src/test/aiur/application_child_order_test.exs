@@ -173,6 +173,11 @@ defmodule Aiur.ApplicationChildOrderTest do
     assert_order(children, @existing_children)
   end
 
+  test "the ticket ledger monitor starts with the application" do
+    children = child_ids(Enum.map(@flags, &{&1, false}))
+    assert Aiur.TicketLedger.Monitor in children
+  end
+
   test "all startup flag combinations append new children after the existing children" do
     combinations = Enum.reduce(@flags, [[]], fn flag, opts -> for combination <- opts, value <- [false, true], do: [{flag, value} | combination] end)
 

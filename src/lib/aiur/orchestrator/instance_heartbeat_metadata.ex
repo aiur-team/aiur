@@ -18,7 +18,8 @@ defmodule Aiur.Orchestrator.InstanceHeartbeatMetadata do
       Map.merge(ownership_data, %{
         "gateway_id" => gateway.gateway_id,
         "gateway_label" => gateway.gateway_label,
-        "gateway_identity" => gateway.gateway_identity
+        "gateway_identity" => gateway.gateway_identity,
+        "tracker_label_prefix" => Aiur.GitHub.Config.label_prefix()
       })
 
     held = contained(Keyword.get(opts, :held_tickets_fun, &held_tickets/0))

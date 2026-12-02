@@ -76,7 +76,7 @@ defmodule Aiur.Orchestrator.IssueSync.StrandedTickets do
       not open_nonterminal?(issue) ->
         false
 
-      owned_or_scheduled?(state, issue_id) ->
+      owned_or_scheduled?(state, issue_id) or DispatchPolicy.workspace_bootstrap_held?(state, issue) ->
         false
 
       legitimately_unowned?(issue) ->

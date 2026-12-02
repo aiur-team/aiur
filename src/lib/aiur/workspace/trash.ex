@@ -67,7 +67,16 @@ defmodule Aiur.Workspace.Trash do
 
   @spec retain_auxiliary(Path.t(), Path.t(), String.t() | nil) :: :ok | {:error, term()}
   def retain_auxiliary(path, allowed_root, host) do
-    case run("retain_auxiliary", path, host, %{allowed_root: allowed_root}) do
+    retain_directory(path, allowed_root, host, false)
+  end
+
+  @spec quarantine(Path.t()) :: :ok | {:error, term()}
+  def quarantine(workspace) do
+    retain_directory(workspace, Path.dirname(workspace), nil, true)
+  end
+
+  defp retain_directory(path, allowed_root, host, require_no_git) do
+    case run("retain_auxiliary", path, host, %{allowed_root: allowed_root, require_no_git: require_no_git}) do
       {:ok, _entry} -> :ok
       other -> other
     end

@@ -55,6 +55,7 @@ COPY . .
 RUN cd src && \
     MIX_ENV=dev mise exec -- mix compile && \
     MIX_ENV=test mise exec -- mix compile && \
+    MIX_ENV=dev mise exec -- mix run --no-start --no-compile -e '{:ok, "pong\n"} = VoiceConverse.Native.run(["ping"])' && \
     chmod -R a+rX /opt/aiur
 
 WORKDIR /workspace

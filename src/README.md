@@ -103,8 +103,8 @@ contributor environment: it installs [mise](https://mise.jdx.dev/) if missing, r
 your `PATH`. On first run, the `aiurdev` shim then fetches Hex dependencies,
 compiles the Elixir app, and builds the local release. Later runs rebuild when
 sources change. Mise installs the pinned Rust compiler for the Executor health,
-Command delivery, and CI recovery policies. Prebuilt releases bundle the policy
-executables. Run source builds through `mise exec`. Set `RUSTC` if the build
+Command delivery, and CI recovery policies, and for the VoiceConverse native
+executable. Prebuilt releases bundle these executables. Run source builds through `mise exec`. Set `RUSTC` if the build
 needs an explicit compiler path.
 
 Install [opencode](https://opencode.ai) separately for CLI chat panes. Aiur starts

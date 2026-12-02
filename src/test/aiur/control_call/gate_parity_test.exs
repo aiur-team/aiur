@@ -30,6 +30,7 @@ defmodule Aiur.ControlCall.GateParityTest do
     {:agent, :agents, [0, 1], ~w(agents)},
     {:agent, :watch, [0, 1], ~w(watch)},
     {:agent, :alerts, [0, 1], ~w(alerts)},
+    {:agent, :ledger, [0, 1], ~w(ledger)},
     {:agent, :executor_sweep, [1], ~w(executor-sweep)},
     {:agent, :commands, [0, 1], ~w(commands)},
     {:agent, :commands_repair, [0, 1], ~w(commands)},

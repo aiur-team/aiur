@@ -6,7 +6,7 @@ defmodule Aiur.LandingWatch.TicketLookup do
   alias Aiur.LandingWatch.LocalRead
   alias Aiur.TicketBranch
 
-  @ticket_states ["rework", "in-progress", "todo", "human-review", "ci-wait", "merging"]
+  @ticket_states ["rework", "in-progress", "todo", "human-review", "ci-wait", "merging", "error"]
 
   @spec fetch(map(), keyword()) :: {:ok, String.t(), String.t(), boolean(), boolean()} | {:error, term()}
   def fetch(observation, opts) do

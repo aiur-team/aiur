@@ -14,6 +14,7 @@ defmodule Aiur.Events.GithubWebhook.Triples do
   alias Aiur.Events.{AgentWorkpadProgress, GithubKeys, GithubReviewThreadIdentity, PostDeployChecks}
   alias Aiur.Events.GithubWebhook.Identity
   alias Aiur.GitHub.{Access, PullRequests}
+  alias Aiur.LocalTestEvidence
   alias Aiur.RecentMerge
 
   @type triple :: {String.t(), map(), keyword()}
@@ -380,7 +381,8 @@ defmodule Aiur.Events.GithubWebhook.Triples do
       end
 
     with {:ok, target, _pr_number} <- Identity.pull_request_identity(payload, allow_commit_messages: merged?),
-         topic when is_binary(topic) <- pr_topic(target, action, merged?) do
+         topic when is_binary(topic) <- pr_topic(target, action, merged?),
+         :ok <- verify_ready_evidence(action, pr, head_sha) do
       publish_opts = [
         actor: actor,
         bypass_contamination: merged?
@@ -418,6 +420,15 @@ defmodule Aiur.Events.GithubWebhook.Triples do
       nil -> {:drop, {:uninteresting_action, "pull_request", action}}
     end
   end
+
+  defp verify_ready_evidence("ready_for_review", pr, head) do
+    with {:error, tested_head} <- LocalTestEvidence.verify_tested_head(pr["body"], head) do
+      Logger.warning("PR ready notification refused: pr=#{pr["number"]} Tested head=#{tested_head} PR head=#{head}")
+      {:drop, :stale_pr_body_evidence}
+    end
+  end
+
+  defp verify_ready_evidence(_action, _pr, _head), do: :ok
 
   defp pr_topic(target, "opened", _merged), do: "ticket.#{target}.pr.opened"
   defp pr_topic(target, "ready_for_review", _merged), do: "ticket.#{target}.pr.ready_for_review"

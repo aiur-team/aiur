@@ -111,7 +111,8 @@ function allocated(root, seen, device = undefined) {
 }
 
 /** @typedef {{workspace: string, parent: string, home?: string, test_scope?: boolean, repo: string[], days: number,
- * cap: string, threshold: number, paths: Record<string, string>, plan: Plan, media_root?: string | null}} Request */
+ * cap: string, threshold: number, paths: Record<string, string>, plan: Plan, media_root?: string | null,
+ * allowed_root: string, require_no_git?: boolean}} Request */
 /** @typedef {{root: string, entry: string, device: string, inode: string, expires: string,
  * outputs: Array<{path: string, bytes: number}>, omitted: number, inventoryError?: boolean}} Plan */
 const entryPattern = /^.+-([0-9]{13})-[0-9a-f-]{36}$/;
@@ -233,6 +234,12 @@ function retainAuxiliary(request) {
   const directory = path.join(root, entry);
   fs.mkdirSync(directory, { mode: 0o700 });
   fs.writeFileSync(path.join(directory, "outputs.json"), "[]", { flag: "wx", mode: 0o600 });
+  if (request.require_no_git) {
+    const current = stat(source);
+    if (!current || current.dev !== info.dev || current.ino !== info.ino || stat(path.join(source, ".git"))) {
+      throw new Error("Workspace changed before quarantine");
+    }
+  }
   fs.renameSync(canonical, path.join(directory, "workspace"));
   return directory;
 }

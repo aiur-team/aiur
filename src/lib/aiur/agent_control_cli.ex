@@ -27,6 +27,7 @@ defmodule Aiur.AgentControlCLI do
   defdelegate main_watch_inherited?(check, merge_base), to: Aiur.MainWatch, as: :inherited?
   defdelegate agents(opts \\ []), to: Aiur.Orchestrator.StatusCLI
   defdelegate watch(opts \\ []), to: Aiur.Orchestrator.StatusCLI
+  defdelegate ledger(opts \\ []), to: Aiur.TicketLedger.CLI, as: :run
   defdelegate alerts(opts \\ []), to: Aiur.ExecutorAttention.CLI
   defdelegate executor_sweep(opts), to: Aiur.ExecutorSweep.CLI, as: :rpc
   defdelegate commands(opts \\ []), to: Aiur.ControlCLI.EntryPoints

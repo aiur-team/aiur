@@ -6,6 +6,7 @@ defmodule VoiceConverse.MixProject do
       app: :voice_converse,
       version: "0.1.0",
       elixir: "~> 1.19",
+      compilers: Mix.compilers() ++ [:voice_converse_native],
       start_permanent: Mix.env() == :prod,
       elixirc_paths: elixirc_paths(Mix.env()),
       deps: deps()
