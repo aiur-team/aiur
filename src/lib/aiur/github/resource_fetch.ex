@@ -106,6 +106,10 @@ defmodule Aiur.GitHub.ResourceFetch do
       body. Defaults to reading `"updated_at"` from a map, `nil` otherwise.
     * `:reason` — a short human name for the consumer, logged so a spend can be
       attributed to whoever needed it.
+    * `:caller` — the request's attribution tag, included in deposit refusal logs.
+    * `:refusal_ttl_ms` — an opt-in cooldown after a refused deposit. Further
+      reads that need upstream return `{:error, :resource_refused}` during this
+      window. A strict read never substitutes an older held body.
 
   Answers `{:ok, data, meta}` or `{:error, reason}`. `meta.outcome` names where
   the answer came from and `meta.spent?` is false for a `:store` hit and for a
@@ -127,7 +131,11 @@ defmodule Aiur.GitHub.ResourceFetch do
          }}
 
       :miss ->
-        upstream(key, fetcher, opts)
+        if opts[:refusal_ttl_ms] && ResourceStore.refusal_active?(key) do
+          {:error, :resource_refused}
+        else
+          upstream(key, fetcher, opts)
+        end
     end
   end
 
@@ -213,7 +221,9 @@ defmodule Aiur.GitHub.ResourceFetch do
       ResourceStore.deposit_unless_older(key, data,
         source: Keyword.get(opts, :source, :fetch),
         version: version,
-        etag: etag
+        etag: etag,
+        caller: opts[:caller],
+        refusal_ttl_ms: opts[:refusal_ttl_ms]
       )
 
     log_spend(key, opts)
@@ -221,6 +231,7 @@ defmodule Aiur.GitHub.ResourceFetch do
 
     case result do
       result when result in [:ok, {:error, :invalid_key}] -> {:ok, data, %{outcome: :fetched, version: version, fetched_at_ms: now, etag: etag, spent?: true}}
+      {:ok, :refused} -> {:ok, data, %{outcome: :fetched, version: version, fetched_at_ms: now, etag: nil, spent?: true}}
       {:ok, :superseded} -> superseded(key, entry, etag, true)
       {:error, _reason} = error -> error
     end

@@ -6,7 +6,7 @@ defmodule Aiur.Codex.Handshake do
   require Logger
 
   alias Aiur.AppServer.Messages
-  alias Aiur.Codex.{Frames, Rpc}
+  alias Aiur.Codex.{Frames, Rpc, TurnOverrides}
   alias Aiur.Perf
 
   @account_read_timeout_ms 1_000
@@ -157,12 +157,13 @@ defmodule Aiur.Codex.Handshake do
 
   @doc "Read a privacy-reduced account binding seed from the trusted app-server."
   @spec read_account(port() | pid(), keyword()) ::
-          {:ok, %{auth_mode: String.t() | nil}} | {:error, :account_read_failed | :port_closed}
+          {:ok, %{auth_mode: String.t() | nil}} | {:error, term()}
   def read_account(port, opts \\ []) do
     Rpc.send_message(port, Frames.account_read_frame())
 
     case Rpc.await_response(port, Frames.account_read_id(), @account_read_timeout_ms, Keyword.put(opts, :sensitive_response?, true)) do
       {:ok, response} -> {:ok, account_binding_seed(response)}
+      {:error, {:unsafe_hosted_authentication, _provider, _class} = reason} -> {:error, reason}
       {:error, _reason} -> {:error, :account_read_failed}
     end
   rescue
@@ -187,7 +188,8 @@ defmodule Aiur.Codex.Handshake do
         prompt,
         issue
       ) do
-    frame = Frames.turn_start_frame(thread_id, prompt, issue, workspace, approval_policy, turn_sandbox_policy)
+    overrides = TurnOverrides.params(session, issue)
+    frame = Frames.turn_start_frame(thread_id, prompt, issue, workspace, approval_policy, turn_sandbox_policy, overrides)
     Rpc.send_message(port, frame)
 
     case Rpc.await_startup_response(port, Frames.turn_start_id(), on_notification: Map.get(session, :account_generation_notification_handler, fn _payload -> :ignore end)) do

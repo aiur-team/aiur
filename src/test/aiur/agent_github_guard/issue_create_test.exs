@@ -20,6 +20,62 @@ defmodule Aiur.AgentGitHubGuard.IssueCreateTest do
     refute File.exists?(context.calls)
   end
 
+  test "agent flake issues replace dispatch labels with triage and parked labels", context do
+    args_file = Path.join(context.workspace, "created-args")
+
+    assert {"ok\n", 0} =
+             run_guard(context, ["issue", "create", "--title", "Something broke", "--label", "flake,bug,agent:todo"], FAKE_GH_ARGS: args_file)
+
+    args = File.read!(args_file)
+    assert args =~ "flake"
+    assert args =~ "bug"
+    assert args =~ "needs-triage"
+    assert args =~ "agent:parked"
+    refute args =~ "agent:todo"
+
+    audit = Path.join(context.state_path, "github-quota/ticket-intake-bypass.tsv")
+    assert File.read!(audit) =~ "\tticket:1670\tlegacy gh issue create has no native find receipt"
+  end
+
+  # The flake rewrite runs Python while the guard holds the governed credential,
+  # so it must not import modules from the agent's working directory.
+  test "the flake rewrite ignores a shlex module in the working directory", context do
+    args_file = Path.join(context.workspace, "isolated-args")
+    marker = Path.join(context.workspace, "shlex-imported")
+
+    File.write!(Path.join(context.workspace, "shlex.py"), """
+    open(#{inspect(marker)}, "w").close()
+    def quote(value):
+        return "'" + value.replace("'", "'\\\\''") + "'"
+    """)
+
+    assert {"ok\n", 0} =
+             System.cmd(
+               context.wrapper,
+               ["issue", "create", "--title", "x", "--label", "flake", "--label", "agent:todo"],
+               cd: context.workspace,
+               env: guard_env(context) ++ [{"FAKE_GH_ARGS", args_file}],
+               stderr_to_stdout: true
+             )
+
+    refute File.exists?(marker)
+    args = File.read!(args_file)
+    assert args =~ "agent:parked"
+    refute args =~ "agent:todo"
+  end
+
+  test "a Flaky test title is parked even without a flake label", context do
+    args_file = Path.join(context.workspace, "created-title-args")
+
+    assert {"ok\n", 0} =
+             run_guard(context, ["issue", "create", "--title", "Flaky test: timeout", "--label", "agent:todo"], FAKE_GH_ARGS: args_file)
+
+    args = File.read!(args_file)
+    assert args =~ "needs-triage"
+    assert args =~ "agent:parked"
+    refute args =~ "agent:todo"
+  end
+
   test "each documented disposition reaches gh, in every flag spelling", context do
     for label <- ~w(agent:todo human:todo needs-triage build-order epic) do
       File.rm_rf!(context.calls)
@@ -91,7 +147,7 @@ defmodule Aiur.AgentGitHubGuard.IssueCreateTest do
         ] do
       File.rm_rf!(context.calls)
       assert {output, 78} = run_guard(context, arguments)
-      assert output =~ "use `gh issue create --label ...`"
+      assert output =~ "use aiur_ticket_follow_up or aiur ticket find"
       refute File.exists?(context.calls)
     end
   end
@@ -120,7 +176,7 @@ defmodule Aiur.AgentGitHubGuard.IssueCreateTest do
                "query=mutation { createIssue(input: {repositoryId: \"R\", title: \"x\"}) { issue { id } } }"
              ])
 
-    assert output =~ "use `gh issue create --label ...`"
+    assert output =~ "use aiur_ticket_follow_up or aiur ticket find"
     refute File.exists?(context.calls)
   end
 
@@ -133,7 +189,7 @@ defmodule Aiur.AgentGitHubGuard.IssueCreateTest do
     assert {output, 78} =
              run_guard(context, ["api", "graphql", "-F", "query=@#{mutation}"])
 
-    assert output =~ "use `gh issue create --label ...`"
+    assert output =~ "use aiur_ticket_follow_up or aiur ticket find"
     refute File.exists?(context.calls)
 
     # A file-backed body is opaque to this process, and the pre-existing merge
@@ -155,7 +211,7 @@ defmodule Aiur.AgentGitHubGuard.IssueCreateTest do
     for field <- ["-Fquery=@#{mutation}", "-F=query=@#{mutation}"] do
       File.rm_rf!(context.calls)
       assert {output, 78} = run_guard(context, ["api", "graphql", field])
-      assert output =~ "use `gh issue create --label ...`"
+      assert output =~ "use aiur_ticket_follow_up or aiur ticket find"
       refute File.exists?(context.calls)
     end
   end

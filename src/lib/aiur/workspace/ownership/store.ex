@@ -36,6 +36,7 @@ defmodule Aiur.Workspace.Ownership.Store do
     :node,
     :os_pid,
     :acquired_at,
+    :owner_started_at,
     :provisioning,
     :active,
     :reaping,
@@ -98,11 +99,13 @@ defmodule Aiur.Workspace.Ownership.Store do
 
   @impl true
   def init(opts) do
+    Process.flag(:trap_exit, true)
+
     sync_fun =
       Keyword.get(
         opts,
         :sync_fun,
-        Application.get_env(:aiur, :workspace_ownership_sync_fun, &Fs.sync_filesystem/0)
+        Application.get_env(:aiur, :workspace_ownership_sync_fun)
       )
 
     with {:ok, dir} <- state_dir(opts),
@@ -116,7 +119,7 @@ defmodule Aiur.Workspace.Ownership.Store do
 
   defp open_store({:ok, receipts, new?}, path, sync_fun) do
     case maybe_initialize(path, receipts, new?, sync_fun) do
-      :ok -> {:ok, %{path: path, receipts: receipts, sync_fun: sync_fun}}
+      :ok -> {:ok, store_state(path, receipts, sync_fun)}
       {:error, reason} -> {:stop, {:workspace_ownership_store_unavailable, reason}}
     end
   end
@@ -138,17 +141,12 @@ defmodule Aiur.Workspace.Ownership.Store do
   end
 
   @impl true
-  def handle_call({:put, ticket, receipt}, _from, state) do
-    receipts = Map.put(state.receipts, ticket, receipt)
-    persist_reply(receipts, state)
+  def handle_call({:put, _, _} = operation, from, state) do
+    {:noreply, enqueue_write(state, operation, from)}
   end
 
-  def handle_call({:delete, ticket}, _from, state) do
-    if Map.has_key?(state.receipts, ticket) do
-      persist_reply(Map.delete(state.receipts, ticket), state)
-    else
-      {:reply, :ok, state}
-    end
+  def handle_call({:delete, _} = operation, from, state) do
+    {:noreply, enqueue_write(state, operation, from)}
   end
 
   def handle_call({:get, ticket}, _from, state),
@@ -156,10 +154,57 @@ defmodule Aiur.Workspace.Ownership.Store do
 
   def handle_call(:all, _from, state), do: {:reply, {:ok, state.receipts}, state}
 
-  defp persist_reply(receipts, state) do
-    case persist(state.path, receipts, state.sync_fun) do
-      :ok -> {:reply, :ok, %{state | receipts: receipts}}
-      {:error, reason} -> {:reply, {:error, reason}, state}
+  @impl true
+  def handle_info({ref, result}, %{write: {%Task{ref: ref}, from, receipts}} = state) do
+    Process.demonitor(ref, [:flush])
+    state = if result == :ok, do: %{state | receipts: receipts}, else: state
+    GenServer.reply(from, result)
+    {:noreply, start_next_write(%{state | write: nil})}
+  end
+
+  def handle_info({:DOWN, ref, :process, _pid, reason}, %{write: {%Task{ref: ref}, _, _}} = state) do
+    {:stop, {:receipt_writer_exit, reason}, %{state | write: nil}}
+  end
+
+  def handle_info({:EXIT, _pid, _reason}, state), do: {:noreply, state}
+
+  @impl true
+  def terminate(_reason, %{write: {%Task{} = task, _, _}}), do: Task.shutdown(task, :brutal_kill)
+  def terminate(_reason, _state), do: :ok
+
+  defp store_state(path, receipts, sync_fun) do
+    directory = Path.dirname(path)
+    %{path: path, receipts: receipts, sync_fun: sync_fun || fn -> Fs.sync_directory(directory) end, write: nil, writes: :queue.new()}
+  end
+
+  defp enqueue_write(state, operation, from) do
+    start_next_write(%{state | writes: :queue.in({operation, from}, state.writes)})
+  end
+
+  # Reads see the last acknowledged snapshot. Apply each queued operation to
+  # that snapshot only after the preceding write has finished.
+  defp start_next_write(%{write: nil} = state) do
+    case :queue.out(state.writes) do
+      {{:value, {operation, from}}, rest} -> start_write(%{state | writes: rest}, operation, from)
+      {:empty, _} -> state
+    end
+  end
+
+  defp start_next_write(state), do: state
+
+  defp start_write(%{receipts: receipts, path: path, sync_fun: sync_fun} = state, operation, from) do
+    next =
+      case operation do
+        {:put, ticket, receipt} -> Map.put(receipts, ticket, receipt)
+        {:delete, ticket} -> Map.delete(receipts, ticket)
+      end
+
+    if match?({:delete, _}, operation) and next == receipts do
+      GenServer.reply(from, :ok)
+      start_next_write(state)
+    else
+      task = Task.async(fn -> persist(path, next, sync_fun) end)
+      %{state | write: {task, from, next}}
     end
   end
 
@@ -269,7 +314,7 @@ defmodule Aiur.Workspace.Ownership.Store do
   end
 
   defp maybe_initialize(_path, _receipts, false, _sync_fun), do: :ok
-  defp maybe_initialize(path, receipts, true, sync_fun), do: persist(path, receipts, sync_fun)
+  defp maybe_initialize(path, receipts, true, sync_fun), do: persist(path, receipts, sync_fun || (&Fs.sync_filesystem/0))
 
   # Genuinely undecodable receipts bytes must not block daemon startup: the
   # leases they held are transient runtime state that is re-created on dispatch,
@@ -282,7 +327,7 @@ defmodule Aiur.Workspace.Ownership.Store do
         Logger.warning("Quarantined corrupt workspace-ownership receipts store #{path}")
 
         case maybe_initialize(path, %{}, true, sync_fun) do
-          :ok -> {:ok, %{path: path, receipts: %{}, sync_fun: sync_fun}}
+          :ok -> {:ok, store_state(path, %{}, sync_fun)}
           {:error, reason} -> {:stop, {:workspace_ownership_store_unavailable, reason}}
         end
 

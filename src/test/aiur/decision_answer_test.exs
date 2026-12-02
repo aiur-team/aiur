@@ -47,13 +47,10 @@ defmodule Aiur.DecisionAnswerTest do
     refute first.action_id == second.action_id
   end
 
-  test "requires exactly one selected option or custom response" do
+  test "requires a selected option or a custom response" do
     base = %{"idempotency_key" => "answer-1", "expected_version" => 2}
 
     assert {:error, {:answer_invalid, {:response, :missing}}} = normalize(base)
-
-    assert {:error, {:answer_invalid, {:response, :ambiguous}}} =
-             normalize(Map.merge(base, %{"option_id" => "ship", "custom_response" => "Actually wait"}))
   end
 
   test "rejects an option that is not on the addressed request version" do
@@ -69,12 +66,14 @@ defmodule Aiur.DecisionAnswerTest do
   end
 
   test "round trips the persisted shape through the same validator" do
-    payload = %{"idempotency_key" => "answer-1", "expected_version" => 2, "custom_response" => "Proceed carefully"}
+    payload = %{"idempotency_key" => "answer-1", "expected_version" => 2, "option_id" => "ship", "custom_response" => "Proceed carefully"}
     assert {:ok, answer} = normalize(payload, now: ~U[2026-07-12 10:00:00Z])
 
     raw = answer |> DecisionAnswer.to_json_safe() |> Jason.encode!() |> Jason.decode!()
 
     assert {:ok, replayed} = DecisionAnswer.from_json_safe(raw)
+    assert replayed.selected_option_id == "ship"
+    assert replayed.custom_response == "Proceed carefully"
     assert replayed == answer
     refute Map.has_key?(raw, "supervisor_basis")
   end

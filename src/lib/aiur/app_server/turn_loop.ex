@@ -4,11 +4,22 @@ defmodule Aiur.AppServer.TurnLoop do
   """
 
   alias Aiur.AgentRunner.Handoff
-  alias Aiur.AppServer.{Adapter, Interrupts, Messages, OperatorDelivery, Rpc, TurnState}
+  alias Aiur.AppServer.{Adapter, Interrupts, Messages, NativeReplies, OperatorDelivery, Rpc, Transport, TurnState}
   alias Aiur.AppServer.Rpc.StreamDiagnostics
+  alias Aiur.Codex.{CodingAgent, LivenessProbe}
+  alias Aiur.Commands.NativeCapture
 
   @spec receive_loop(map(), map()) :: term()
+  def receive_loop(%{port: port} = session, %{relay_manual_ack_port: port} = state) do
+    receive_or_replay(session, state)
+  end
+
   def receive_loop(session, state) do
+    :ok = Transport.manual_acknowledgements(session.port)
+    receive_or_replay(session, Map.put(state, :relay_manual_ack_port, session.port))
+  end
+
+  defp receive_or_replay(session, state) do
     case Process.get(:handoff_replay_frames, []) do
       [frame | rest] ->
         Process.put(:handoff_replay_frames, rest)
@@ -28,6 +39,8 @@ defmodule Aiur.AppServer.TurnLoop do
   defp replay_frame(session, state, {:exit_status, status}), do: handle_port_exit(session, state, status)
 
   defp receive_messages(%{port: port} = session, state) do
+    probe_token = Map.get(state, :liveness_probe_token)
+
     receive do
       :handoff_abort ->
         Process.delete(:handoff_hold)
@@ -46,17 +59,30 @@ defmodule Aiur.AppServer.TurnLoop do
         session |> Handoff.capture(state, from, ref) |> receive_loop(state)
 
       {^port, {:data, {:eol, chunk}}} ->
+        state = LivenessProbe.note_frame(state)
         complete_line = state.pending_line <> to_string(chunk)
-        continue_or_return(session, handle_incoming(session, %{state | pending_line: ""}, complete_line))
+        # Callbacks may wait for nested RPC responses from this same relay.
+        :ok = Transport.acknowledge(port)
+        result = handle_incoming(session, %{state | pending_line: ""}, complete_line)
+        continue_or_return(session, result)
 
       {^port, {:data, {:noeol, chunk}}} ->
-        receive_loop(session, %{state | pending_line: state.pending_line <> to_string(chunk)})
+        receive_loop(session, %{LivenessProbe.note_frame(state) | pending_line: state.pending_line <> to_string(chunk)})
 
       {^port, {:exit_status, status}} ->
         handle_port_exit(session, state, status)
 
       {:DOWN, _ref, :port, ^port, reason} ->
         port_exit_failure(session, state, reason)
+
+      {:codex_liveness_probe, ^probe_token} when state.backend == CodingAgent ->
+        case Map.get(state, :liveness_probe_pending?, false) do
+          true -> continue_or_return(session, LivenessProbe.timeout(session, state))
+          false -> handle_liveness_probe(session, state)
+        end
+
+      {:codex_liveness_probe, _other_turn} ->
+        receive_loop(session, state)
 
       {:pause_agent, request_id, generation} when is_integer(request_id) and is_integer(generation) ->
         continue_or_return(
@@ -66,6 +92,14 @@ defmodule Aiur.AppServer.TurnLoop do
 
       {:pause_agent, request_id} when is_integer(request_id) ->
         continue_or_return(session, Interrupts.handle_pause_request(session, state, request_id))
+
+      {:agent_queue_updated, issue_identifier, _item_id, false}
+      when issue_identifier == state.issue_identifier and map_size(state.held_native_questions) > 0 ->
+        receive_loop(session, NativeReplies.deliver(session, state))
+
+      {:agent_queue_updated, issue_identifier, _item_id, :steer}
+      when issue_identifier == state.issue_identifier ->
+        receive_loop(session, OperatorDelivery.steer_pending(session, state))
 
       {:agent_queue_updated, issue_identifier, _item_id, true}
       when issue_identifier == state.issue_identifier ->
@@ -86,7 +120,21 @@ defmodule Aiur.AppServer.TurnLoop do
         receive_loop(session, state)
     after
       state.timeout_ms ->
-        {:error, :turn_timeout}
+        if map_size(Map.get(state, :held_native_questions, %{})) > 0 do
+          receive_loop(session, NativeCapture.release_held(session, state, :idle_timeout))
+        else
+          {:error, :turn_timeout}
+        end
+    end
+  end
+
+  defp handle_liveness_probe(session, state) do
+    case LivenessProbe.run(session, state) do
+      {:continue, next_state} ->
+        receive_loop(session, next_state)
+
+      other ->
+        other
     end
   end
 
@@ -111,14 +159,19 @@ defmodule Aiur.AppServer.TurnLoop do
     end
   end
 
-  defp handle_decoded_incoming(_session, state, %{"id" => request_id, "result" => _} = payload, _payload_string, _port, _on_message)
+  defp handle_decoded_incoming(session, state, %{"id" => request_id, "result" => _} = payload, _payload_string, _port, _on_message)
        when request_id == state.pending_interrupt_request_id do
+    state = NativeCapture.release_held(session, state, :interrupt)
     TurnState.acknowledge_interrupt(state, payload)
   end
 
   defp handle_decoded_incoming(_session, state, %{"id" => request_id, "error" => error}, _payload_string, _port, _on_message)
        when request_id == state.pending_interrupt_request_id do
     state.backend.handle_interrupt_error(state, error)
+  end
+
+  defp handle_decoded_incoming(session, %{liveness_probe_pending?: true} = state, %{"id" => 6} = payload, payload_string, _port, _on_message) do
+    state.backend.handle_method(session, state, payload, payload_string, "liveness_probe")
   end
 
   defp handle_decoded_incoming(session, state, %{"id" => request_id, "result" => _} = payload, payload_string, _port, _on_message)
@@ -168,6 +221,8 @@ defmodule Aiur.AppServer.TurnLoop do
   defp resolve_pending_anonymous_completion(_state), do: :none
 
   defp handle_port_exit(session, state, 0) do
+    state = NativeCapture.release_held(session, state, :session_gone)
+
     case resolve_pending_anonymous_completion(state) do
       :none -> port_exit_failure(session, state, 0)
       {:continue, _next_state} -> port_exit_failure(session, state, 0)
@@ -183,6 +238,8 @@ defmodule Aiur.AppServer.TurnLoop do
   # exhaustion signature is a pause (which the rate-limit fallback acts on),
   # not a turn failure that burns the ticket's retries (#2607).
   defp port_exit_failure(session, state, status) do
+    _ = NativeCapture.release_held(session, state, :session_gone)
+
     case Adapter.classify_stream_failure(state.backend, StreamDiagnostics.recent_text(session.port)) do
       {:paused, payload} -> {:paused, payload}
       :unclassified -> {:error, {:port_exit, status}}

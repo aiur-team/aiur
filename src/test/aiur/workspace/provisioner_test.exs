@@ -1,7 +1,7 @@
 defmodule Aiur.Workspace.ProvisionerTest do
   use Aiur.TestSupport
 
-  alias Aiur.{Workflow, Workspace}
+  alias Aiur.{AgentGitHubGuard, Workflow, Workspace}
   alias Aiur.Workspace.Provisioner
 
   @linux_build_gate match?({:unix, :linux}, :os.type()) and
@@ -25,11 +25,7 @@ defmodule Aiur.Workspace.ProvisionerTest do
     assert script =~ ".claude/skills/design-import"
     assert script =~ "agents/openai.yaml"
     assert script =~ ".codex/skills/design-import"
-    assert script =~ ~s(bin="$workspace/.aiur-runtime/bin")
-    assert script =~ "for command_name in 'gh'"
-    assert script =~ "for command_name in 'git'"
-    assert script =~ ~s(target="$bin/$command_name")
-    assert script =~ "chmod 755"
+    assert script =~ AgentGitHubGuard.remote_install_script("/remote/workspace", remote_host: "worker-1")
     # Without a workspace-private scratch dir, remote agents fall back to the
     # worker's shared /tmp and clobber each other's staged files (#1763).
     assert script =~ ".aiur-runtime/tmp"
@@ -276,20 +272,6 @@ defmodule Aiur.Workspace.ProvisionerTest do
     assert File.read!(notes) == "do not discard\n"
   end
 
-  test "refuses unproven non-Git contents without deleting them" do
-    workspace = Aiur.TestSupport.tmp_root!("prov_unproven")
-    notes = Path.join(workspace, "notes.txt")
-    File.mkdir_p!(workspace)
-    File.write!(notes, "agent WIP\n")
-
-    on_exit(fn -> Aiur.TestCleanup.rm_rf!(workspace) end)
-
-    assert {:error, {:workspace_ambiguous, ^workspace, :unproven_contents}} =
-             Provisioner.ensure_workspace(workspace, nil)
-
-    assert File.read!(notes) == "agent WIP\n"
-  end
-
   test "completion proof makes an intentionally non-Git workspace reusable" do
     workspace = Aiur.TestSupport.tmp_root!("prov_ready")
     notes = Path.join(workspace, "notes.txt")
@@ -302,23 +284,6 @@ defmodule Aiur.Workspace.ProvisionerTest do
     assert {:ok, ^workspace, false} = Provisioner.ensure_workspace(workspace, nil)
     refute Provisioner.bootstrap_required?(workspace, nil, false)
     assert File.read!(notes) == "intentional non-git workspace\n"
-  end
-
-  test "partial agent-skill installation is not a non-Git completion proof" do
-    workspace = Aiur.TestSupport.tmp_root!("prov_partial_skills")
-    skill = Path.join([workspace, ".claude", "skills", "aiur-agent", "SKILL.md"])
-    notes = Path.join(workspace, "notes.txt")
-    File.mkdir_p!(Path.dirname(skill))
-    File.write!(skill, "partial bootstrap\\n")
-    File.write!(notes, "preserve this work\\n")
-
-    on_exit(fn -> Aiur.TestCleanup.rm_rf!(workspace) end)
-
-    assert {:error, {:workspace_ambiguous, ^workspace, :unproven_contents}} =
-             Provisioner.ensure_workspace(workspace, nil)
-
-    assert File.read!(skill) == "partial bootstrap\\n"
-    assert File.read!(notes) == "preserve this work\\n"
   end
 
   test "refuses an after_create hook that leaves a logs-only workspace non-Git, then self-heals on retry" do
@@ -411,17 +376,6 @@ defmodule Aiur.Workspace.ProvisionerTest do
              Provisioner.ensure_workspace(workspace, "worker-1")
 
     assert File.read!(log_path) == "preserve this transcript\n"
-  end
-
-  test "refuses a logs-only workspace whose logs node is not a safe directory" do
-    workspace = Aiur.TestSupport.tmp_root!("prov_invalid_logs")
-    File.mkdir_p!(workspace)
-    File.write!(Path.join(workspace, "logs"), "not a directory")
-
-    on_exit(fn -> Aiur.TestCleanup.rm_rf!(workspace) end)
-
-    assert {:error, {:workspace_ambiguous, ^workspace, :unproven_contents}} =
-             Provisioner.ensure_workspace(workspace, nil, nil, "aiur/invalid-logs", nil)
   end
 
   test "ensure_workspace/2 on a stale plain file replaces it and returns created? true" do

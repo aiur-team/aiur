@@ -11,6 +11,14 @@ defmodule Aiur.UsageEnvelope do
 
   import Aiur.UsageEnvelope.Fields, except: [pricing_effective_date: 1, ledger_safe_identifier: 1]
 
+  @type relationship_catalog :: RelationshipRegistry.catalog()
+
+  @spec new_relationship_catalog([map()]) :: {:ok, relationship_catalog()} | {:error, atom()}
+  def new_relationship_catalog(definitions \\ []), do: RelationshipRegistry.new(definitions)
+
+  @spec resolve_relationship(relationship_catalog(), t()) :: {:ok, map()} | {:error, atom()}
+  def resolve_relationship(catalog, envelope), do: RelationshipRegistry.resolve(catalog, envelope)
+
   @version 1
   # Registry-derived at compile time: the provider families that meter, so a new
   # backend's envelopes validate without editing this list.
@@ -24,6 +32,7 @@ defmodule Aiur.UsageEnvelope do
   @auth_modes [:api_key, :chatgpt, :unknown]
   @fields [
     :schema_version,
+    :project,
     :idempotency_key,
     :provider,
     :source,
@@ -77,7 +86,10 @@ defmodule Aiur.UsageEnvelope do
     :tokens,
     :relationship_revision
   ]
+  # The durable envelope keeps its flat field contract for existing ledger readers.
+  # credo:disable-for-next-line Credo.Check.Warning.StructFieldAmount
   defstruct [
+    :project,
     :idempotency_key,
     :provider,
     :source,
@@ -128,6 +140,7 @@ defmodule Aiur.UsageEnvelope do
   def new(attributes) when is_map(attributes) do
     with :ok <- only_keys?(attributes, @fields, :invalid_envelope_field),
          :ok <- required_schema_version(value_of(attributes, :schema_version, @version)),
+         {:ok, project} <- optional_opaque_result(value_of(attributes, :project), :invalid_project),
          {:ok, idempotency_key} <-
            opaque(value_of(attributes, :idempotency_key), :invalid_idempotency_key),
          {:ok, provider} <- enum(value_of(attributes, :provider), @providers, :invalid_provider),
@@ -186,6 +199,7 @@ defmodule Aiur.UsageEnvelope do
       {:ok,
        %__MODULE__{
          schema_version: @version,
+         project: project,
          idempotency_key: idempotency_key,
          provider: provider,
          source: source,
@@ -280,6 +294,7 @@ defmodule Aiur.UsageEnvelope do
       cost_source: money_value(envelope.cost, :source),
       cost_source_version: money_value(envelope.cost, :source_version)
     }
+    |> maybe_put_project(:project, envelope.project)
   end
 
   @spec to_map(t()) :: map()
@@ -317,7 +332,11 @@ defmodule Aiur.UsageEnvelope do
       "cost" => if(envelope.cost, do: ExactMoney.to_map(envelope.cost)),
       "coverage_reasons" => Enum.map(envelope.coverage_reasons, &Atom.to_string/1)
     }
+    |> maybe_put_project("project", envelope.project)
   end
+
+  defp maybe_put_project(map, _key, nil), do: map
+  defp maybe_put_project(map, key, project), do: Map.put(map, key, project)
 
   @spec pricing_effective_date(DateTime.t() | nil) :: Date.t() | nil
   defdelegate pricing_effective_date(occurred_at), to: Fields

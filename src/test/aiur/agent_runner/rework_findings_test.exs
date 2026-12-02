@@ -181,6 +181,49 @@ defmodule Aiur.AgentRunner.ReworkFindingsTest do
   describe "aiur_set_ticket_state rework handback" do
     @describetag :tmp_dir
 
+    test "hands a merged round to creator review only with an open creator Command on the ticket" do
+      issue = %Issue{id: "8037", identifier: "8037", state: "rework", branch_name: "aiur/8037-round", labels: ["creator-facing"]}
+      command = %{ticket: %{identifier: "8037"}, decision_status: :open, audience: :creator, route_state: :with_human}
+      merged = %{"number" => 8040, "merged_at" => "2026-11-18T23:00:00Z"}
+      test_pid = self()
+
+      handoff = fn target, overrides ->
+        opts = [
+          coordination_runner: fn _key, operation, _opts -> operation.() end,
+          ticket_state_writer: fn id, state -> send(test_pid, {:state_write, id, state}) && :ok end,
+          ci_wait_pr_fetcher: fn "8037" -> {:ok, nil} end,
+          open_pr_fetcher: fn "8037" -> {:ok, nil} end,
+          terminal_open_pr_fetcher: fn _opts -> {:ok, []} end,
+          merged_pr_fetcher: fn "aiur/8037-round" -> {:ok, merged} end,
+          merged_pr_searcher: fn 8037 -> {:ok, []} end,
+          outcome_decisions_fun: fn -> [command] end
+        ]
+
+        executor = ToolExecutor.build(issue, nil, nil, %{}, Keyword.merge(opts, overrides))
+        executor.("aiur_set_ticket_state", %{"state" => target})
+      end
+
+      assert handoff.("human-review", [])["success"]
+      assert_receive {:state_write, "8037", "human-review"}, 100
+
+      for {target, overrides} <- [
+            {"ci-wait", []},
+            {"human-review", [outcome_decisions_fun: fn -> [] end]},
+            {"human-review", [outcome_decisions_fun: fn -> [%{command | audience: :executor}] end]},
+            {"human-review", [outcome_decisions_fun: fn -> [%{command | decision_status: :resolved}] end]},
+            {"human-review", [outcome_decisions_fun: fn -> [%{command | ticket: %{identifier: "other"}}] end]},
+            {"human-review", [merged_pr_fetcher: fn _ -> {:ok, nil} end]},
+            {"human-review", [merged_pr_fetcher: fn _ -> {:error, :unavailable} end]},
+            {"human-review", [merged_pr_searcher: fn _ -> {:ok, [%{"number" => 8041, "body" => "Refs #8037", "pull_request" => %{"merged_at" => nil}}]} end]},
+            {"human-review", [terminal_open_pr_fetcher: fn _ -> {:ok, [%{"number" => 8041, "body" => "Refs #8037"}]} end]}
+          ] do
+        response = handoff.(target, overrides)
+        assert Jason.decode!(response["output"])["error"]["reason"] == "rework_findings_unaddressed"
+      end
+
+      refute_received {:state_write, _, _}
+    end
+
     test "refuses unaddressed or untouched findings, then posts the verified checklist", %{tmp_dir: repo} do
       git(repo, ["init", "-q", "-b", "main"])
       review = commit(repo, "lib/a.ex")

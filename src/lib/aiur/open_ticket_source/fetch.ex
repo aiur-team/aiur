@@ -3,7 +3,7 @@ defmodule Aiur.OpenTicketSource.Fetch do
 
   require Logger
 
-  alias Aiur.GitHub.{Issues, Transport}
+  alias Aiur.GitHub.{Access, Issues}
   alias Aiur.Issue
   alias Aiur.OpenTicketSource.Snapshot
 
@@ -18,6 +18,7 @@ defmodule Aiur.OpenTicketSource.Fetch do
   # subscribed LiveView, so a ticket's summary lives in its opening lines and
   # the tail (checklists and logs) makes a search noisier rather than better.
   @body_excerpt_chars 1_000
+  @max_stale_todo_dependency_reads 20
 
   @spec fetch(map()) :: {:ok, [Snapshot.ticket()], boolean()} | {:error, term()} | :unsupported
   def fetch(state) do
@@ -31,7 +32,7 @@ defmodule Aiur.OpenTicketSource.Fetch do
   defp github_fetch(state) do
     with {:ok, {owner, repo}} <- state.repo_fun.(),
          {:ok, token} <- state.token_fun.() do
-      url = "#{Transport.base_url()}/repos/#{owner}/#{repo}/issues?state=open&per_page=100"
+      url = "#{Access.base_url()}/repos/#{owner}/#{repo}/issues?state=open&per_page=100"
       fetch_pages(state, url, token, owner, repo, [], @max_pages)
     else
       # A missing repo or token is a configuration fault, and every other failure
@@ -52,14 +53,20 @@ defmodule Aiur.OpenTicketSource.Fetch do
 
     case state.request_fun.(request) do
       {:ok, %{status: 200, body: body} = response} when is_list(body) ->
-        tickets =
+        issues =
           body
           |> Enum.reject(&pull_request?/1)
-          |> Enum.map(&ticket(Issues.normalize_issue(&1, owner, repo, state.label_prefix)))
+          |> Enum.map(&Issues.normalize_issue(&1, owner, repo, state.label_prefix))
+          |> hydrate_stale_todo_blockers(state)
 
-        case Transport.parse_next_page_url(Map.get(response, :headers, [])) do
-          nil -> {:ok, flatten([tickets | acc]), false}
-          next_url -> fetch_pages(state, next_url, token, owner, repo, [tickets | acc], pages_left - 1)
+        tickets = Enum.map(issues, fn {issue, known?} -> ticket(issue, known?) end)
+
+        case Access.parse_next_page_url(Map.get(response, :headers, [])) do
+          nil ->
+            {:ok, flatten([tickets | acc]), false}
+
+          next_url ->
+            fetch_pages(state, next_url, token, owner, repo, [tickets | acc], pages_left - 1)
         end
 
       {:ok, %{status: status}} ->
@@ -81,7 +88,9 @@ defmodule Aiur.OpenTicketSource.Fetch do
   def pull_request?(_gh_issue), do: false
 
   @spec ticket(Issue.t()) :: Snapshot.ticket()
-  def ticket(%Issue{} = issue) do
+  def ticket(%Issue{} = issue), do: ticket(issue, false)
+
+  defp ticket(%Issue{} = issue, blockers_known?) do
     %{
       identity: issue.tracker_identity,
       identifier: issue.identifier,
@@ -90,10 +99,40 @@ defmodule Aiur.OpenTicketSource.Fetch do
       url: issue.url,
       state: issue.state,
       labels: List.wrap(issue.labels),
+      blocked_by: Enum.map(List.wrap(issue.blocked_by), &to_string/1),
+      blockers_known?: blockers_known?,
       assignee: issue.assignee_id,
       created_at: issue.created_at,
       updated_at: issue.updated_at
     }
+  end
+
+  defp hydrate_stale_todo_blockers(issues, state) do
+    now = state.now_fun.()
+
+    {selected, untouched} =
+      Enum.split_with(issues, fn issue ->
+        issue.state == "todo" and
+          DateTime.diff(now, issue.updated_at || issue.created_at || now, :millisecond) >
+            86_400_000
+      end)
+
+    {selected, overflow} =
+      selected
+      |> Enum.sort_by(&DateTime.to_unix(&1.updated_at || &1.created_at || now, :millisecond))
+      |> Enum.split(@max_stale_todo_dependency_reads)
+
+    hydrated = Enum.map(selected, &hydrate_blockers(&1, state))
+    hydrated ++ Enum.map(overflow ++ untouched, &{&1, false})
+  end
+
+  defp hydrate_blockers(issue, state) do
+    case Issues.hydrate_blocked_by(issue, revalidate: :bounded, request_fun: state.request_fun) do
+      {:ok, hydrated} -> {hydrated, true}
+      {:error, _reason} -> {issue, false}
+    end
+  rescue
+    _unavailable -> {issue, false}
   end
 
   defp body_excerpt(description) when is_binary(description) do

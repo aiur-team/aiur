@@ -26,7 +26,7 @@ defmodule Aiur.Orchestrator.OrphanClaimRecoveryTest do
     assert_received {:comment, "3622", body}
     assert body =~ "no live worker or workspace lease"
     assert body =~ "grace period"
-    assert_received {:alert, "ticket.3622.agent.attention.startup_orphan_claim_released", alert}
+    assert_received {:alert, "ticket.3622.agent.attention.orphan_claim_released", alert}
     assert alert[:central] and alert[:durable]
     refute alert[:needs_attention]
     assert Observation.dispatch_candidates(released, [todo]) == [todo]
@@ -196,7 +196,7 @@ defmodule Aiur.Orchestrator.OrphanClaimRecoveryTest do
     assert_received {:stranded_candidates, []}
     refute_received {:write, _, _, _}
     pending = Dispatcher.dispatch_candidate_poll(waiting, Keyword.put(poll_opts, :startup_claim_opts, Keyword.put(opts(), :now_ms, 60_000)))
-    [ref] = Map.keys(pending.tracker_tasks)
+    [ref] = for {ref, %{key: {:startup_release, "issue-3622"}}} <- pending.tracker_tasks, do: ref
     receive_barrier({^ref, result})
     assert {:handled, released} = TrackerTasks.result(pending, ref, result)
     assert released.last_polled_issues["issue-3622"].state == "todo"

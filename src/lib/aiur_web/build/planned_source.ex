@@ -1,5 +1,7 @@
 defmodule AiurWeb.Build.PlannedSource do
   @moduledoc "Queue health without substituting snapshot capture times for observation ages."
+  alias Aiur.BuildOrder.SourceFreshness
+
   @spec build(map() | {:error, term()}) :: map()
   def build({:error, :not_installed}), do: source("disabled", nil, "not_installed")
   def build({:error, _reason}), do: source("unavailable", nil, "read_failed")
@@ -16,7 +18,7 @@ defmodule AiurWeb.Build.PlannedSource do
     if sources == [] or Enum.any?(sources, &(&1.freshness == :unknown)) do
       source("stale", nil, "observation_unknown")
     else
-      oldest = sources |> Enum.map(&milliseconds(&1.observed_at)) |> Enum.min()
+      oldest = sources |> Enum.map(&SourceFreshness.ms(&1.observed_at)) |> Enum.min()
       stale = Enum.filter(sources, &(&1.freshness == :stale))
       if stale == [], do: source("ok", oldest, nil), else: source("stale", oldest, reason(stale))
     end
@@ -26,8 +28,5 @@ defmodule AiurWeb.Build.PlannedSource do
   defp reason_text(nil), do: "stale"
   defp reason_text(reason) when is_atom(reason) or is_binary(reason), do: to_string(reason)
   defp reason_text(reason), do: inspect(reason)
-  defp milliseconds(%DateTime{} = time), do: DateTime.to_unix(time, :millisecond)
-  defp milliseconds(time) when is_integer(time), do: time
-  defp milliseconds(_time), do: nil
   defp source(state, observed, reason), do: %{state: state, observed_at: observed, reason: reason}
 end

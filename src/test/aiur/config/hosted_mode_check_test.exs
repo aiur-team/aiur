@@ -150,6 +150,7 @@ defmodule Aiur.Orchestrator.HostedModeCheckTest do
         nil,
         safe_opts() ++
           [
+            dependency_checked: true,
             hosted_mode_settings: settings("hosted"),
             runner: fn _, _, _ -> flunk("hosted model:remote dispatch must not start") end
           ]
@@ -179,6 +180,7 @@ defmodule Aiur.Orchestrator.HostedModeCheckTest do
         nil,
         opts ++
           [
+            dependency_checked: true,
             hosted_mode_settings: settings("hosted"),
             runner: fn _, _, _ -> flunk("hosted model:claude-repl dispatch must not start") end
           ]
@@ -397,6 +399,14 @@ defmodule Aiur.Orchestrator.HostedModeCheckTest do
 
   defp settings(mode, extra \\ %{}) do
     config = Map.merge(%{"instance" => %{"mode" => mode}}, extra)
+
+    config =
+      if mode == "hosted" do
+        Map.update(config, "agent", %{"rate_limit_fallback" => ""}, &Map.put_new(&1, "rate_limit_fallback", ""))
+      else
+        config
+      end
+
     assert {:ok, settings} = Schema.parse(config)
     settings
   end

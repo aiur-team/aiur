@@ -1,6 +1,5 @@
 defmodule Aiur.ControlCLI.Protocol do
   @moduledoc false
-  alias Aiur.Orchestrator
 
   @exit_marker "__AIUR_CONTROL_EXIT__:"
   @error_marker "__AIUR_CONTROL_ERROR__:"
@@ -27,33 +26,37 @@ defmodule Aiur.ControlCLI.Protocol do
   # "outcome is unknown" is kept verbatim from #1720/#1812: it is a *different*
   # claim from this one — that the command may or may not have taken effect —
   # and the operator needs both. This adds the evidence, it does not replace it.
-  defp print_control_query_error(:timeout, query, timeout_ms) do
+  defp print_control_query_error(error, query, timeout_ms, liveness \\ nil)
+
+  defp print_control_query_error(:timeout, query, timeout_ms, liveness) do
     IO.puts(
       "#{@error_marker}aiur: #{query} query timed out after #{format_timeout_budget(timeout_ms)}" <>
-        "; outcome is unknown. #{orchestrator_liveness()}"
+        ". Outcome is unknown. #{liveness || orchestrator_liveness()}"
     )
   end
 
-  defp print_control_query_error(:unavailable, query, _timeout_ms) do
+  defp print_control_query_error(:unavailable, query, _timeout_ms, _liveness) do
     IO.puts("#{@error_marker}aiur: #{query} query failed because the orchestrator is not running")
   end
 
   @doc false
   @spec orchestrator_liveness() :: String.t()
   def orchestrator_liveness do
-    case Process.whereis(Orchestrator) do
+    case GenServer.whereis(Aiur.Project.whereis(Aiur.Orchestrator)) do
       nil ->
         "The orchestrator process is not registered, so the daemon is down or still starting."
 
       pid ->
-        describe_orchestrator(Process.info(pid, [:message_queue_len, :status, :current_function]))
+        "The daemon is alive; the orchestrator did not answer in time. " <>
+          describe_process("Orchestrator", Process.info(pid, [:message_queue_len, :status, :current_function]))
     end
   end
 
-  defp describe_orchestrator(nil), do: "The orchestrator process has exited."
+  defp describe_process("Orchestrator", nil), do: "The orchestrator process has exited."
+  defp describe_process(name, nil), do: "#{name} process has exited."
 
-  defp describe_orchestrator(info) do
-    "Orchestrator mailbox=#{Keyword.get(info, :message_queue_len)} status=#{Keyword.get(info, :status)}" <>
+  defp describe_process(name, info) do
+    "#{name} mailbox=#{Keyword.get(info, :message_queue_len)} status=#{Keyword.get(info, :status)}" <>
       " in #{format_mfa(Keyword.get(info, :current_function))}. " <>
       "A large mailbox or a blocked current function means one process is stuck, not that the host is busy."
   end
@@ -86,9 +89,9 @@ defmodule Aiur.ControlCLI.Protocol do
   rescue
     error -> report_control_query_crash(query, Exception.message(error))
   catch
-    :exit, {:timeout, {GenServer, :call, [_server, _request, timeout_ms]}}
+    :exit, {:timeout, {GenServer, :call, [server, _request, timeout_ms]}}
     when is_integer(timeout_ms) ->
-      print_control_query_error(:timeout, query, timeout_ms)
+      print_control_query_error(:timeout, query, timeout_ms, target_liveness(server))
       exit_marker(control_query_exit_code(:timeout))
 
     :exit, reason ->
@@ -96,6 +99,18 @@ defmodule Aiur.ControlCLI.Protocol do
 
     kind, payload ->
       report_control_query_crash(query, "#{kind}: #{inspect(payload)}")
+  end
+
+  defp target_liveness(server) do
+    target = inspect(server)
+
+    case GenServer.whereis(server) do
+      pid when is_pid(pid) and node(pid) == node() ->
+        describe_process(target, Process.info(pid, [:message_queue_len, :status, :current_function]))
+
+      _unobserved ->
+        "Timed-out server: #{target}."
+    end
   end
 
   defp report_control_query_crash(query, detail) do
@@ -137,6 +152,13 @@ defmodule Aiur.ControlCLI.Protocol do
   @spec not_running_message() :: String.t()
   def not_running_message do
     "error: aiur is not running. Start it with `aiurdev run` (or `aiurdev --bg`), then retry."
+  end
+
+  @doc false
+  @spec print_wake_hint(keyword(), boolean()) :: :ok
+  def print_wake_hint(opts, show_active? \\ false) do
+    message = Aiur.Signal.executor_wake_hint(opts, show_active?)
+    if is_binary(message), do: control_error(message), else: :ok
   end
 
   @doc false

@@ -30,9 +30,12 @@ defmodule Aiur.Opencode.ChatCompletions.Caller do
   @doc false
   @spec authorize(Plug.Conn.t(), String.t()) :: {:ok, Plug.Conn.t()} | {:error, :unauthorized | :forbidden}
   def authorize(conn, identifier) do
-    with {:ok, conn} <- authorize(conn) do
-      ["Bearer " <> token] = Plug.Conn.get_req_header(conn, "authorization")
-      if TokenRegistry.valid?(token, identifier), do: {:ok, conn}, else: {:error, :forbidden}
+    with ["Bearer " <> token] <- Plug.Conn.get_req_header(conn, "authorization"),
+         {:ok, project} <- TokenRegistry.lookup_scope(token, identifier) do
+      {:ok, Plug.Conn.put_private(conn, :aiur_bridge_project, project)}
+    else
+      {:error, _reason} = error -> error
+      _ -> {:error, :unauthorized}
     end
   end
 

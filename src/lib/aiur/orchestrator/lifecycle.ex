@@ -6,6 +6,7 @@ defmodule Aiur.Orchestrator.Lifecycle do
   """
 
   alias Aiur.{AgentPubSub, CIApprovalStore, Config, Events, LiveConversation, PollCadence, ProcessReaper, TestTicketScope}
+  alias Aiur.Gateway.Pause, as: GatewayPause
   alias Aiur.GitHub.Listeners
   alias Aiur.Handoff.Adopter
   alias Aiur.Handoff.Protection
@@ -16,10 +17,15 @@ defmodule Aiur.Orchestrator.Lifecycle do
     ControlLifecycleStore,
     DispatchPolicy,
     EnvelopeResume,
+    GlobalPause,
     GlobalPauseStore,
+    MachineGrant,
+    OperatorMessages.PendingStore,
     OrphanedWorkers,
+    PauseGuard,
     PauseResume,
     RemoteControlMode,
+    ResourceEnvelope,
     Slots,
     SnapshotStore,
     State,
@@ -30,11 +36,14 @@ defmodule Aiur.Orchestrator.Lifecycle do
     WorkspaceCleanup
   }
 
+  alias Aiur.Project.Context
+
   @poll_transition_render_delay_ms 20
   @control_ack_timeout_ms 30_000
   @orchestrator_topics [
     "ticket.*.pr.review_comment",
     "ticket.*.issue.commented",
+    "ticket.*.issue.body_edited",
     "ticket.*.pr.merged",
     "ticket.*.pr.closed_unmerged",
     "ticket.*.pr.reopened",
@@ -60,7 +69,7 @@ defmodule Aiur.Orchestrator.Lifecycle do
   }
 
   @spec request_refresh_api() :: map() | :unavailable
-  def request_refresh_api, do: request_refresh_api(Aiur.Orchestrator)
+  def request_refresh_api, do: request_refresh_api(Aiur.Project.whereis(Aiur.Orchestrator))
 
   @spec request_refresh_api(GenServer.server()) :: map() | :unavailable
   def request_refresh_api(server) do
@@ -90,9 +99,10 @@ defmodule Aiur.Orchestrator.Lifecycle do
 
   @spec init(keyword(), (term() -> boolean())) :: {:ok, State.t()}
   def init(opts, tracked_issue?) when is_function(tracked_issue?, 1) do
+    :ok = Aiur.Project.adopt(opts)
     :ok = TestTicketScope.validate!()
     :ok = Protection.reset()
-    if Process.whereis(Listeners), do: Listeners.reset()
+    if GenServer.whereis(Aiur.Project.whereis(Listeners)), do: Listeners.reset()
     :ok = ProcessReaper.handoff([])
     # Trap exits so the supervisor's orderly shutdown lands in `terminate/2`,
     # which reaps every running agent's process tree (see `terminate/2`).
@@ -129,15 +139,16 @@ defmodule Aiur.Orchestrator.Lifecycle do
       idle_poll_backoff: %{active?: false, factor: config.polling.idle_widen_factor},
       max_concurrent_agents: config.agent.max_concurrent_agents,
       # `--max-agents N` at launch: seed the session override (highest
-      # precedence; `refresh_runtime_config/1` never clobbers it) so the cap
-      # holds without editing `.aiur/config`.
+      # precedence at boot) from the flag or the journal.
       session_max_concurrent_agents: Slots.launch_max_concurrent_agents_override() || control_lifecycle.max_agents,
       # `--pause` at launch: cold-start globally paused so no agents provision
       # even with agent:todo tickets, until the operator unpauses.
       globally_paused: global_pause.globally_paused,
+      fleet_paused: GlobalPause.boot_fleet_paused(),
+      gateway_paused: GatewayPause.initial(),
       global_pause: Map.drop(global_pause, [:globally_paused]),
-      effective_concurrent_agents: DispatchPolicy.initial_load_envelope_limit(config.agent),
-      load_envelope_state: EnvelopeResume.boot(config.agent),
+      effective_concurrent_agents: if(config.agent.resource_concurrency, do: 1, else: DispatchPolicy.initial_load_envelope_limit(config.agent)),
+      load_envelope_state: boot_envelope(config.agent),
       next_poll_due_at_ms: now_ms,
       poll_check_in_progress: false,
       poll_frozen: false,
@@ -155,14 +166,17 @@ defmodule Aiur.Orchestrator.Lifecycle do
         |> Map.put(:parked_ready_alerts, nil),
       agent_totals: @empty_agent_totals,
       agent_rate_limits: nil,
-      control_lifecycle: control_lifecycle
+      control_lifecycle: control_lifecycle,
+      queue_store: PendingStore.load()
     }
+
+    GlobalPause.put_effective_env(state)
 
     :ok =
       SnapshotStore.publish_global_pause(
         snapshot_key,
         state.snapshot_generation,
-        Map.put(state.global_pause, :globally_paused, state.globally_paused)
+        Map.put(state.global_pause, :globally_paused, PauseGuard.paused?(state))
       )
 
     # Runner tasks survive an Orchestrator-only restart, but this generation
@@ -171,10 +185,12 @@ defmodule Aiur.Orchestrator.Lifecycle do
     state = state |> Adopter.adopt() |> OrphanedWorkers.stop_untracked_runners()
     state = WorkspaceCleanup.start_startup_workspace_cleanup(state, wake?: Keyword.get(opts, :initial_poll?, true))
     RemoteControlMode.cleanup_stray_remote_control_servers()
-    TrackedSet.reset(Enum.map(state.running, fn {_id, entry} -> entry.identifier end))
+    TrackedSet.refresh(state)
     install_event_tracked_fn(tracked_issue?)
     subscribe_to_orchestrator_topics(opts)
     subscribe_to_prewarm(opts)
+    GatewayPause.subscribe()
+    _ = Phoenix.PubSub.subscribe(Aiur.PubSub, "intent:registers")
     _ = LiveConversation.subscribe_restarts()
 
     state = schedule_initial_tick(state, Keyword.get(opts, :initial_poll?, true))
@@ -223,13 +239,21 @@ defmodule Aiur.Orchestrator.Lifecycle do
     # drain: false is load-bearing — terminate/2 also runs on a supervised
     # crash-restart, and latching the app-lifetime reaper into draining
     # there would kill every agent the restarted orchestrator spawns.
-    _ = ProcessReaper.reap([:agent], drain: false)
+    _ = ProcessReaper.reap([:agent], Keyword.merge([drain: false], project_opt()))
     Enum.each(running, fn {id, entry} -> unless Protection.protected?(id), do: AgentTeardown.kill_repl_session(entry) end)
     discard_unnamed_snapshot(state)
     :ok
   end
 
   def terminate(_reason, _state), do: :ok
+
+  # With a project context only that project's agents are reaped; none reaps everything, as before.
+  defp project_opt do
+    case Context.current_id() do
+      nil -> []
+      id -> [project: id]
+    end
+  end
 
   defp discard_unnamed_snapshot(%State{snapshot_key: snapshot_key}) when is_pid(snapshot_key),
     do: SnapshotStore.discard(snapshot_key)
@@ -239,6 +263,7 @@ defmodule Aiur.Orchestrator.Lifecycle do
   @spec handle_tick(State.t()) :: {:noreply, State.t()}
   def handle_tick(%State{} = state) do
     state = refresh_runtime_config(state)
+    :ok = MachineGrant.sync(state)
     # A crashed control call can roll the state back past a runner it already
     # spawned; that runner holds its lease with no running entry (#2705).
     state = OrphanedWorkers.stop_untracked_runners(state)
@@ -394,16 +419,30 @@ defmodule Aiur.Orchestrator.Lifecycle do
   @spec refresh_runtime_config(State.t()) :: State.t()
   def refresh_runtime_config(%State{} = state) do
     config = Config.settings!()
+    state = reload_agent_cap(state, config.agent.max_concurrent_agents)
 
     %{
       state
       | # The dispatch class base (#2309): falls back to `interval_seconds` for
         # an unlisted `dispatch`, so a config without `polling.intervals` keeps
         # today's value exactly.
-        poll_interval_ms: PollCadence.base_interval_ms(class: :dispatch),
-        max_concurrent_agents: config.agent.max_concurrent_agents
+        poll_interval_ms: PollCadence.base_interval_ms(class: :dispatch)
     }
+    |> ResourceEnvelope.configure(config.agent)
   end
+
+  defp reload_agent_cap(%State{max_concurrent_agents: cap} = state, cap), do: state
+
+  defp reload_agent_cap(state, cap) do
+    case Slots.clear_session_override(state) do
+      {:ok, cleared} -> %{cleared | max_concurrent_agents: cap}
+      # The store logs the failure. Keep the previous cap so the next poll retries.
+      {:error, _reason} -> state
+    end
+  end
+
+  defp boot_envelope(%{resource_concurrency: true}), do: %{cpu_snapshot: nil, resources: ResourceEnvelope.boot()}
+  defp boot_envelope(agent), do: EnvelopeResume.boot(agent)
 
   defp install_event_tracked_fn(tracked_issue?) do
     if Events.publisher_available?() do
@@ -417,7 +456,7 @@ defmodule Aiur.Orchestrator.Lifecycle do
   # must be installed after startup cleanup and tracked-set initialization but
   # before the first tick is seeded.
   defp subscribe_to_orchestrator_topics(opts) do
-    if Process.whereis(Events.exchange_server()) do
+    if GenServer.whereis(Events.exchange_server()) do
       Enum.each(@orchestrator_topics -- skipped_comment_topics(opts), &Events.subscribe/1)
     end
 
@@ -429,12 +468,12 @@ defmodule Aiur.Orchestrator.Lifecycle do
   defp skipped_comment_topics(opts) do
     if Keyword.get(opts, :name) == Aiur.Orchestrator and
          not Application.get_env(:aiur, :live_orchestrator_comment_topics?, true),
-       do: ["ticket.*.pr.review_comment", "ticket.*.issue.commented"],
+       do: ["ticket.*.pr.review_comment", "ticket.*.issue.commented", "ticket.*.issue.body_edited"],
        else: []
   end
 
   defp subscribe_to_prewarm(opts) do
-    if Keyword.get(opts, :name) == Aiur.Orchestrator, do: AgentPubSub.subscribe_prewarm(), else: :ok
+    if Keyword.get(opts, :name) == Aiur.Project.name(Aiur.Orchestrator), do: AgentPubSub.subscribe_prewarm(), else: :ok
   end
 
   @doc false

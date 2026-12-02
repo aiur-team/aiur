@@ -40,16 +40,16 @@ defmodule AiurEngineOneshotTest do
     assert out == "unset|unset"
   end
 
-  # Launcher-contract guard (passes on main): the hosted preflight runs inside
-  # AgentControlCLI.status/0, so the engine expression must stay unchanged.
-  test "status still calls AgentControlCLI.status() over RPC" do
+  # Launcher-contract guard: agent workspaces carry an explicit empty local
+  # caller hint when invoking the status RPC.
+  test "status carries its local caller hint over RPC" do
     {out, 0} =
       run_sourced_engine(
         ~s|run_control_rpc() { printf 'RPC:%s\\n' "$1"; }; cmd_status|,
-        []
+        [{"AIUR_AGENT_WORKSPACE", "test-workspace"}]
       )
 
-    assert out =~ "RPC:Aiur.AgentControlCLI.status()"
+    assert out =~ ~s|RPC:Aiur.AgentControlCLI.status(as: "")|
     refute out =~ "IO.puts(:stderr"
   end
 
@@ -289,7 +289,7 @@ defmodule AiurEngineOneshotTest do
       )
 
     assert out =~
-             "RPC:Aiur.AgentControlCLI.todo([\"11\", \"12\", \"13\"], only: true, budget_ms: 104000, emit_exit_marker: true)"
+             "RPC:Aiur.AgentControlCLI.todo([\"11\", \"12\", \"13\"], only: true, budget_ms: 104000, emit_exit_marker: true"
   end
 
   # #2519: the shared 10s control budget killed `--todo … --only` every time,

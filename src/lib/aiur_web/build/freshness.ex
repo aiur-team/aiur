@@ -35,16 +35,41 @@ defmodule AiurWeb.Build.Freshness do
   def daemon(_, now_ms), do: %{state: "unknown", heartbeat_at: nil, observed_at: now_ms}
 
   @spec read_daemon(keyword()) :: map()
-  def read_daemon(opts \\ []) do
-    orchestrator = Keyword.get_lazy(opts, :orchestrator, fn -> EndpointConfig.get(:orchestrator) || Orchestrator end)
-    timeout = Keyword.get_lazy(opts, :timeout, fn -> PollCadence.snapshot_tolerance_ms(EndpointConfig.get(:snapshot_timeout_ms) || 15_000, class: :dispatch) end)
-    daemon(Orchestrator.dashboard_snapshot(orchestrator, timeout), System.os_time(:millisecond))
+  def read_daemon(opts \\ []), do: daemon(snapshot(opts), System.os_time(:millisecond))
+
+  @spec read_dispatch_capacity(keyword()) :: map() | nil
+  def read_dispatch_capacity(opts \\ []) do
+    case snapshot(opts) do
+      {status, %{capacity: %{resource_binding: %{}} = capacity}, _} when status in [:current, :stale] -> capacity
+      _unavailable -> nil
+    end
+  end
+
+  defp snapshot(opts) do
+    orchestrator = Keyword.get_lazy(opts, :orchestrator, fn -> EndpointConfig.get(:orchestrator) || Orchestrator.server() end)
+    timeout = Keyword.get_lazy(opts, :timeout, &snapshot_tolerance_ms/0)
+    Orchestrator.dashboard_snapshot(orchestrator, timeout)
+  end
+
+  @spec snapshot_tolerance_ms() :: non_neg_integer()
+  def snapshot_tolerance_ms, do: snapshot_tolerance_ms(:ets.whereis(AiurWeb.Endpoint))
+
+  @spec snapshot_tolerance_ms(:undefined | atom()) :: non_neg_integer()
+  def snapshot_tolerance_ms(:undefined) do
+    PollCadence.snapshot_tolerance_ms(15_000, class: :dispatch)
+  end
+
+  def snapshot_tolerance_ms(_endpoint_table) do
+    timeout =
+      EndpointConfig.get(:snapshot_timeout_ms) || 15_000
+
+    PollCadence.snapshot_tolerance_ms(timeout, class: :dispatch)
   end
 
   @doc "Reads the current fleet rows through the nonblocking orchestrator read model."
   @spec read_running_rows(keyword()) :: {:ok, %{statuses: [map()], running: [map()]}} | {:error, :timeout | :unavailable}
   def read_running_rows(opts \\ []) do
-    orchestrator = Keyword.get_lazy(opts, :orchestrator, fn -> EndpointConfig.get(:orchestrator) || Orchestrator end)
+    orchestrator = Keyword.get_lazy(opts, :orchestrator, fn -> EndpointConfig.get(:orchestrator) || Orchestrator.server() end)
     timeout = Keyword.get(opts, :fleet_timeout, 1_000)
 
     case Orchestrator.fleet_view(orchestrator, timeout, fleet_rows?: true) do

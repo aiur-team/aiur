@@ -2,9 +2,47 @@ defmodule Aiur.Orchestrator.Status.EventDigestWakeTest do
   use Aiur.TestSupport
 
   import Aiur.OrchestratorStatusSupport
+  import ExUnit.CaptureLog
 
   alias Aiur.Opencode.ActiveTurns
+  alias Aiur.Orchestrator.EventDelivery
   alias Aiur.Orchestrator.OperatorMessages
+
+  test "work-overlap cast with empty context queues the advisory without crashing" do
+    pid = start_supervised!({Orchestrator, []})
+    event = %{id: 987_655, topic: "ticket.1720.work_overlap", message: "Advisory overlap with another branch.", source: :system}
+
+    assert :ok = GenServer.cast(pid, {:enqueue_event_digest_async, "1720", event, %{}})
+
+    assert {:ok, %{category: :coordination_event, body: %{events: [^event], urgent: false}}} =
+             OperatorMessages.claim_next_queue_item(pid, "1720")
+
+    assert Process.alive?(pid)
+  end
+
+  test "malformed casts are logged and dropped" do
+    pid = start_supervised!({Orchestrator, []})
+    event = %{id: 987_656, topic: "ticket.1720.work_overlap", message: "Advisory overlap.", source: :system}
+
+    for cast <- [
+          {:enqueue_event_digest_async, "1720", event, %{subscribed_to: nil}},
+          {:enqueue_event_digest_async, "1720", event, %{subscribed_to: [%{} | :invalid]}},
+          {:enqueue_event_digest_async, "1720", %{event | topic: %{}}, %{subscribed_to: []}},
+          {:enqueue_event_digest_batch_async, "1720", [nil]},
+          {:enqueue_event_digest_batch_async, "1720", [event | :invalid]},
+          {:note_agent_activity, nil}
+        ] do
+      log =
+        capture_log(fn ->
+          assert :ok = GenServer.cast(pid, cast)
+          assert :empty = OperatorMessages.claim_next_queue_item(pid, "1720")
+        end)
+
+      assert log =~ "Orchestrator dropped a malformed cast"
+    end
+
+    assert Process.alive?(pid)
+  end
 
   test "event digest wakes a sleeping agent task" do
     orchestrator_name = Module.concat(__MODULE__, :SleepingEventDigestOrchestrator)
@@ -43,6 +81,31 @@ defmodule Aiur.Orchestrator.Status.EventDigestWakeTest do
               body: %{events: [%{message: "please fix", comment: %{"body" => "please fix"}}]},
               delivery: %{interrupt_requested: true, priority: :now}
             }} = OperatorMessages.claim_next_queue_item(orchestrator_name, "MT-SLEEP")
+  end
+
+  test "subscription delivery casts into the orchestrator and queues the event digest" do
+    orchestrator_name = Module.concat(__MODULE__, :AsyncEventDigestOrchestrator)
+    {:ok, pid} = Orchestrator.start_link(name: orchestrator_name)
+    parent = self()
+    identifier = "MT-ASYNC-EVENT"
+    {:ok, worker_pid} = supervised_operator_message_probe(parent)
+
+    on_exit(fn -> if Process.alive?(pid), do: Process.exit(pid, :normal) end)
+
+    :sys.replace_state(pid, fn state ->
+      %{state | running: %{"issue-async" => running_entry("issue-async", identifier, :sleeping, worker_pid)}}
+    end)
+
+    Application.put_env(:aiur, :event_delivery_orchestrator, orchestrator_name)
+
+    try do
+      assert :ok = EventDelivery.enqueue(identifier, %{id: 987_654, topic: "ticket.MT-ASYNC-EVENT.pr.review_comment", message: "fix"}, %{subscribed_to: []})
+
+      assert_receive {:agent_queue_updated, ^identifier, item_id, true}, 1_000
+      assert {:ok, %{id: ^item_id, body: %{events: [%{id: 987_654}]}}} = OperatorMessages.claim_next_queue_item(orchestrator_name, identifier)
+    after
+      Application.delete_env(:aiur, :event_delivery_orchestrator)
+    end
   end
 
   test "event digest does not auto-wake a manually paused agent task" do

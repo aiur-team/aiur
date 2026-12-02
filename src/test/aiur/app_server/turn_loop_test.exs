@@ -1,7 +1,9 @@
 defmodule Aiur.AppServer.TurnLoopTest do
   use ExUnit.Case, async: true
 
-  alias Aiur.AppServer.{Rpc, TurnLoop}
+  import Aiur.TestSupport, only: [receive_barrier: 1]
+
+  alias Aiur.AppServer.{RelayPort, Rpc, Transport, TurnLoop}
 
   defmodule StubBackend do
     def send_frame(_port, frame) do
@@ -31,6 +33,31 @@ defmodule Aiur.AppServer.TurnLoopTest do
     def handle_method(_session, state, _payload, _payload_string, _method), do: {:continue, state}
 
     defdelegate classify_stream_failure(diagnostics), to: Aiur.Claude.NotificationPolicy
+  end
+
+  defmodule FloodBackend do
+    def metadata_from_message(_port, _payload), do: %{backend: :flood}
+    def handle_interrupt_error(_state, error), do: {:error, error}
+    def handle_malformed(state, _payload, _port), do: {:continue, state}
+
+    def handle_method(_session, state, %{"method" => "done"}, _raw, _method), do: {:ok, state}
+
+    def handle_method(session, state, %{"method" => "flood"}, _raw, _method) do
+      if state.flood_count == 0 do
+        send(state.parent, {:flood_handler_blocked, self(), session.port})
+
+        receive do
+          :release_flood -> :ok
+        end
+      end
+
+      {:continue, %{state | flood_count: state.flood_count + 1, max_mailbox: max(state.max_mailbox, mailbox_len())}}
+    end
+
+    defp mailbox_len do
+      {:message_queue_len, count} = Process.info(self(), :message_queue_len)
+      count
+    end
   end
 
   test "a limit refusal printed before a nonzero exit pauses instead of failing" do
@@ -80,6 +107,57 @@ defmodule Aiur.AppServer.TurnLoopTest do
     assert TurnLoop.receive_loop(%{port: port}, state()) == {:error, {:port_exit, 9}}
 
     assert TurnLoop.receive_loop(%{port: port}, state(%{timeout_ms: 1})) == {:error, :turn_timeout}
+  end
+
+  @tag :tmp_dir
+  test "active relay turn keeps a sustained output flood below one hundred mailbox messages", %{tmp_dir: workspace} do
+    parent = self()
+    provider = Path.join(workspace, "flood.py")
+
+    File.write!(
+      provider,
+      """
+      import json
+      print(json.dumps({'method': 'flood'}), flush=True)
+      input()
+      for _ in range(999):
+          print(json.dumps({'method': 'flood'}), flush=True)
+      print(json.dumps({'method': 'done'}), flush=True)
+      """
+    )
+
+    task =
+      Task.async(fn ->
+        assert {:ok, relay} = RelayPort.start(workspace, "exec python3 #{Aiur.Shell.escape(provider)}", [])
+        state = state(%{backend: FloodBackend, parent: parent, timeout_ms: 30_000, flood_count: 0, max_mailbox: 0})
+        assert {:ok, final_state} = TurnLoop.receive_loop(%{port: relay}, state)
+        final_state
+      end)
+
+    runner = task.pid
+    receive_barrier({:flood_handler_blocked, ^runner, relay})
+    metadata = Transport.metadata(relay)
+    # Release the provider only once the turn owns the manual-ack relay.
+    assert Transport.command(relay, "start\n")
+    expected_size = 1000 * byte_size(~s({"method": "flood"}\n)) + byte_size(~s({"method": "done"}\n))
+    wait_for_file_size(Path.join(metadata.directory, "out.journal"), expected_size)
+    assert {:message_queue_len, queue_len} = Process.info(runner, :message_queue_len)
+    assert queue_len < 100
+    send(runner, :release_flood)
+
+    final_state = Task.await(task, :infinity)
+    assert final_state.flood_count == 1000
+    assert final_state.max_mailbox < 100
+  end
+
+  defp wait_for_file_size(path, expected) do
+    unless File.stat!(path).size == expected do
+      # The external relay writes the journal independently of frame delivery.
+      receive do
+      after
+        10 -> wait_for_file_size(path, expected)
+      end
+    end
   end
 
   test "port exit settles a guarded anonymous completion candidate" do

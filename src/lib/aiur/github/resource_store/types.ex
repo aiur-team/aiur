@@ -13,6 +13,7 @@ defmodule Aiur.GitHub.ResourceStore.Types do
     # Individual events — the identity both pipes agree on, used to decide
     # whether this exact comment/review has already been processed.
     :issue_comment,
+    :issue_body_edit,
     :pr_review_comment,
     :pr_review,
     # Whole resources — the identity a reader asks for and a mutation returns.
@@ -70,7 +71,6 @@ defmodule Aiur.GitHub.ResourceStore.Types do
     # mapping never goes stale.
     :pr_review_comment_thread,
     # Conditional validator for the page-one listing, separate from the PR-body key.
-    :branch_pull_request_listing,
     :branch_pull_request_listing_all
   ]
 

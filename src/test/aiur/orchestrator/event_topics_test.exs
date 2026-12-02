@@ -271,17 +271,18 @@ defmodule Aiur.Orchestrator.EventTopicsTest do
         end
       end
 
-    {:ok, store} =
-      DecisionStore.start_link(
-        name: nil,
-        state_dir: state_dir,
-        dispatcher: dispatcher,
-        dispatch_scheduler: dispatch_scheduler
+    store =
+      start_supervised!(
+        {DecisionStore,
+         [
+           name: nil,
+           state_dir: state_dir,
+           dispatcher: dispatcher,
+           dispatch_scheduler: dispatch_scheduler
+         ]}
       )
 
     on_exit(fn ->
-      if Process.alive?(store), do: GenServer.stop(store)
-
       Aiur.TestCleanup.rm_rf!(state_dir)
     end)
 
@@ -403,14 +404,17 @@ defmodule Aiur.Orchestrator.EventTopicsTest do
           "body" => "Refs #176 (merge does not close the ticket)",
           "html_url" => "https://github.com/aiur-team/aiur/pull/176",
           "merged_by" => %{"login" => "its-everdred"},
-          "head" => %{"sha" => "4ab677b8b"}
+          "head" => %{"ref" => "aiur/176-review-round", "sha" => "4ab677b8b"}
         }
       }
 
       assert EventTopics.pr_merged_opts(event) == [
                merged_by_login: "its-everdred",
                pr_body: "Refs #176 (merge does not close the ticket)",
+               commit_messages: [],
                pr_url: "https://github.com/aiur-team/aiur/pull/176",
+               repository: nil,
+               head_ref: "aiur/176-review-round",
                head_sha: "4ab677b8b"
              ]
     end
@@ -419,14 +423,20 @@ defmodule Aiur.Orchestrator.EventTopicsTest do
       assert EventTopics.pr_merged_opts(%{topic: "ticket.176.pr.merged"}) == [
                merged_by_login: nil,
                pr_body: nil,
+               commit_messages: [],
                pr_url: nil,
+               repository: nil,
+               head_ref: nil,
                head_sha: nil
              ]
 
       assert EventTopics.pr_merged_opts(%{topic: "ticket.176.pr.merged", pr: nil}) == [
                merged_by_login: nil,
                pr_body: nil,
+               commit_messages: [],
                pr_url: nil,
+               repository: nil,
+               head_ref: nil,
                head_sha: nil
              ]
     end

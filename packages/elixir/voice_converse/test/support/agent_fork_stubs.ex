@@ -66,8 +66,10 @@ defmodule VoiceConverse.AgentForkStubs do
         :answer ->
           ~S"""
           echo '{"type":"system","subtype":"init"}'
+          echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"request-1","model":"claude-sonnet-4-6","usage":{"input_tokens":10,"output_tokens":1}}}}'
           echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"It"}}}'
-          echo '{"type":"result","subtype":"success","is_error":false,"result":"It hid the real error.","usage":{"input_tokens":10,"output_tokens":5},"total_cost_usd":0.01}'
+          echo '{"type":"stream_event","event":{"type":"message_delta","usage":{"output_tokens":5}}}'
+          echo '{"type":"result","subtype":"success","is_error":false,"result":"It hid the real error.","session_id":"child-session-1","usage":{"input_tokens":10,"output_tokens":5},"total_cost_usd":0.01}'
           sleep 30
           """
 
@@ -119,7 +121,9 @@ defmodule VoiceConverse.AgentForkStubs do
   # server would without each guard: a non-ephemeral fork writes a rollout file, a turn on the
   # parent appends to the parent's rollout, a turn without the read-only sandbox, or a server with
   # hooks or `notify` enabled, edits the worktree.
-  def codex_stub(dir, parent, fork_thread) do
+  def codex_stub(dir, parent, fork_thread, config \\ %{}) do
+    config_response = Jason.encode!(%{id: 4, result: %{config: config}})
+
     write_exe(Path.join(dir, "codex"), """
     #!/bin/sh
     LOG='#{dir}'
@@ -133,6 +137,8 @@ defmodule VoiceConverse.AgentForkStubs do
       case "$line" in
         *'"method":"initialize"'*)
           echo '{"id":1,"result":{"userAgent":"fake"}}' ;;
+        *'"method":"config/read"'*)
+          echo '#{config_response}' ;;
         *'"method":"thread/fork"'*)
           case "$line" in *'"ephemeral":true'*) ;; *) echo '{}' > '#{parent.sessions_dir}/rollout-fork.jsonl' ;; esac
           case "$line" in *'"sandbox":"read-only"'*) ;; *) WRITES=yes ;; esac

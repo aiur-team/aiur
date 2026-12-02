@@ -3,6 +3,8 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
   alias Aiur.{Issue, TrackerIdentity}
   alias Aiur.Orchestrator.{CiLifecycle, State}
 
+  @staging_timeout_seconds 120
+
   @spec find_issue_id_for_ref(map(), term()) :: term() | nil
   def find_issue_id_for_ref(running, ref) do
     running
@@ -24,9 +26,7 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
 
   @spec active_running_count(term()) :: non_neg_integer()
   def active_running_count(running) when is_map(running) do
-    Enum.count(running, fn
-      {_issue_id, entry} -> active_running_entry?(entry)
-    end)
+    Enum.count(running, fn {_issue_id, entry} -> active_running_entry?(entry) end)
   end
 
   def active_running_count(_running), do: 0
@@ -49,9 +49,22 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
   # capacity leak where parked agents accumulate against the fleet limit
   # (#2329).
   # A provider usage limit belongs here for the same reason: the account, not
-  # this agent, is what the fleet waits on. Any pause on a `ci-wait` ticket
+  # this agent, is what the fleet waits on. A tracker `agent:paused` label
+  # (`:label_override`) releases too: a consumer that pauses many tickets must
+  # not starve dispatch. Any pause on a `ci-wait` ticket
   # releases too: its PR is handed off and the daemon owns that wait (#4694).
-  @non_reserving_pause_reasons [:ci_wait, :blocker_dependency, :optimistic_blocker_failed, :max_agent_duration, :usage_limit_exhausted]
+  # An Executor-decision wait also releases: the answer is already durable and
+  # dispatch/worker messaging owns the resume, so keeping the paused slot adds
+  # no safety.
+  @non_reserving_pause_reasons [
+    :ci_wait,
+    :blocker_dependency,
+    :optimistic_blocker_failed,
+    :max_agent_duration,
+    :usage_limit_exhausted,
+    :label_override,
+    :input_required
+  ]
 
   @spec non_reserving_pause_reason?(term()) :: boolean()
   def non_reserving_pause_reason?(reason), do: reason in @non_reserving_pause_reasons
@@ -66,6 +79,15 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
 
   def reserved_paused_running_count(_running), do: 0
 
+  @spec reserved_paused_entries(term()) :: [{term(), map()}]
+  def reserved_paused_entries(running) when is_map(running) do
+    Enum.filter(running, fn {_issue_id, entry} ->
+      reserved_paused_running_count(%{"entry" => entry}) == 1
+    end)
+  end
+
+  def reserved_paused_entries(_running), do: []
+
   @spec active_running_entry?(term()) :: boolean()
   def active_running_entry?(entry) when is_map(entry) do
     not (completed_running_entry?(entry) or paused_running_entry?(entry) or
@@ -73,30 +95,61 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
   end
 
   def active_running_entry?(_entry), do: false
+
+  @spec live_active_running_count(term()) :: non_neg_integer()
+  def live_active_running_count(running) when is_map(running) do
+    Enum.count(running, fn {_issue_id, entry} -> live_active_running_entry?(entry) end)
+  end
+
+  def live_active_running_count(_running), do: 0
+
+  @doc "Whether an active entry occupies a slot: every one except a fence-held entry whose worker is gone."
+  @spec live_active_running_entry?(term()) :: boolean()
+  def live_active_running_entry?(entry), do: active_running_entry?(entry) and not lost_fenced_entry?(entry)
+
+  # Only a fence-held entry whose worker is gone (lost in a restart) releases its slot (#8268);
+  # an exited pid keeps it until its DOWN is handled, so a slot is never handed out twice.
+  defp lost_fenced_entry?(entry), do: is_map(Map.get(entry, :lifecycle_fence)) and is_nil(Map.get(entry, :pid)) and not live_worker?(entry)
+
+  @doc "Whether an entry has a live worker process or a turn in flight, whatever its status."
+  @spec live_worker?(term()) :: boolean()
+  def live_worker?(entry) when is_map(entry), do: live_worker_pid?(Map.get(entry, :pid)) or is_binary(Map.get(entry, :turn_id)) or staged_replacement?(entry)
+  def live_worker?(_entry), do: false
+
+  # Replacement staging sites set :staged_at on the pid-less entry; Launch builds a fresh entry
+  # without it. A replacement that has not started within the bound counts as lost.
+  defp staged_replacement?(%{staged_at: %DateTime{} = staged_at} = entry),
+    do: is_nil(Map.get(entry, :pid)) and DateTime.diff(DateTime.utc_now(), staged_at, :second) < @staging_timeout_seconds
+
+  defp staged_replacement?(_entry), do: false
+
+  defp live_worker_pid?(pid) when is_pid(pid) and node(pid) == node(), do: Process.alive?(pid)
+  defp live_worker_pid?(pid) when is_pid(pid), do: true
+  defp live_worker_pid?(_pid), do: false
   @spec paused_running_entry?(term()) :: boolean()
   def paused_running_entry?(entry) when is_map(entry) do
-    (get_in(entry, [:control, :status]) || :working) == :paused
+    (control_status(entry) || :working) == :paused
   end
 
   def paused_running_entry?(_entry), do: false
 
   @spec error_running_entry?(term()) :: boolean()
   def error_running_entry?(entry) when is_map(entry) do
-    (get_in(entry, [:control, :status]) || :working) == :error
+    (control_status(entry) || :working) == :error
   end
 
   def error_running_entry?(_entry), do: false
 
   @spec sleeping_running_entry?(term()) :: boolean()
   def sleeping_running_entry?(entry) when is_map(entry) do
-    (get_in(entry, [:control, :status]) || :working) == :sleeping
+    (control_status(entry) || :working) == :sleeping
   end
 
   def sleeping_running_entry?(_entry), do: false
 
   @spec completed_running_entry?(term()) :: boolean()
   def completed_running_entry?(entry) when is_map(entry) do
-    get_in(entry, [:control, :status]) == :completed
+    control_status(entry) == :completed
   end
 
   def completed_running_entry?(_entry), do: false
@@ -110,10 +163,30 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
 
   @spec deactivated_running_entry?(term()) :: boolean()
   def deactivated_running_entry?(entry) when is_map(entry) do
-    get_in(entry, [:control, :status]) == :deactivated
+    control_status(entry) == :deactivated
   end
 
   def deactivated_running_entry?(_entry), do: false
+
+  # A running entry's control metadata is normally a map written by the
+  # dispatcher or the worker's control protocol. A corrupt or partially
+  # restored entry can carry anything else, and `get_in/2` over that value
+  # raises — inside a read-only status projection that used to take the whole
+  # Orchestrator call down before the pause control call could run (#7537).
+  # Row reads use this helper so a corrupt value degrades to "no control
+  # metadata"; control calls that act on the entry keep their own crash guard
+  # and still report the corruption.
+  @spec control_map(term()) :: map()
+  def control_map(entry) when is_map(entry) do
+    case Map.get(entry, :control) do
+      %{} = control -> control
+      _corrupt -> %{}
+    end
+  end
+
+  def control_map(_entry), do: %{}
+
+  defp control_status(entry), do: Map.get(control_map(entry), :status)
 
   @spec find_running_key_by_identifier(map(), String.t()) :: term() | nil
   def find_running_key_by_identifier(running, identifier) do
@@ -204,24 +277,41 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
   @spec find_unique_running_by_identity(map(), TrackerIdentity.t()) ::
           {:ok, map(), String.t()} | {:error, :no_running_agent | :ambiguous_identifier}
   def find_unique_running_by_identity(running, %TrackerIdentity{} = identity) when is_map(running) do
+    case find_unique_running_key_by_identity(running, identity) do
+      {:ok, _issue_id, entry} -> unique_identifier_target(running, entry)
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  def find_unique_running_by_identity(_running, _identity), do: {:error, :no_running_agent}
+
+  @doc false
+  @spec find_unique_running_key_by_identity(map(), TrackerIdentity.t()) ::
+          {:ok, term(), map()} | {:error, :no_running_agent | :ambiguous_identifier}
+  def find_unique_running_key_by_identity(running, %TrackerIdentity{} = identity)
+      when is_map(running) do
     identity_key = TrackerIdentity.github_key(identity)
 
     exact_matches =
       Enum.flat_map(running, fn
-        {_issue_id, entry} when is_map(entry) ->
-          if running_identity_key(entry) == identity_key and not is_nil(identity_key), do: [entry], else: []
+        {issue_id, entry} when is_map(entry) ->
+          if running_identity_key(entry) == identity_key and not is_nil(identity_key),
+            do: [{issue_id, entry}],
+            else: []
 
         _entry ->
           []
       end)
 
     case exact_matches do
-      [entry] -> unique_identifier_target(running, entry)
-      _matches -> {:error, if(exact_matches == [], do: :no_running_agent, else: :ambiguous_identifier)}
+      [{issue_id, entry}] -> {:ok, issue_id, entry}
+      [] -> {:error, :no_running_agent}
+      _matches -> {:error, :ambiguous_identifier}
     end
   end
 
-  def find_unique_running_by_identity(_running, _identity), do: {:error, :no_running_agent}
+  def find_unique_running_key_by_identity(_running, _identity),
+    do: {:error, :no_running_agent}
 
   defp unique_identifier_target(running, entry) do
     identifier = entry |> Map.get(:identifier) |> to_string()

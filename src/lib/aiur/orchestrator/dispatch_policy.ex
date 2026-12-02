@@ -3,9 +3,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
   Dispatch and load policy; dependency holds follow the effective start trigger.
   """
 
-  require Logger
-
-  alias Aiur.{BuildQueue.Hints, Config, Issue, MergePolicy, SystemCpu, SystemFileDescriptors, Tracker}
+  alias Aiur.{BuildQueue.Hints, Issue, MergePolicy, RunTelemetry, SystemCpu, SystemFileDescriptors}
   alias Aiur.Orchestrator.DispatchPolicy.{Eligibility, Gates, IssueStates}
   alias Aiur.Orchestrator.{OptimisticSlots, QueueSetSlots, Slots, State}
 
@@ -129,15 +127,21 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     Enum.sort_by(issues, fn
       %Issue{} = issue ->
         {downstream_rank, position} = Hints.sort_key(issue.id)
-        {if(MergePolicy.fixer_ticket?(issue), do: 0, else: 1), priority_rank(issue.priority), downstream_rank, position, issue_created_at_sort_key(issue), issue.identifier || issue.id || ""}
+
+        {priority_rank(issue.priority), if(MergePolicy.fixer_ticket?(issue), do: 0, else: 1), downstream_rank, position, work_kind_rank(issue), issue_created_at_sort_key(issue),
+         issue.identifier || issue.id || ""}
 
       _ ->
-        {1, priority_rank(nil), 0, 0, issue_created_at_sort_key(nil), ""}
+        {priority_rank(nil), 1, 0, 0, 1, issue_created_at_sort_key(nil), ""}
     end)
   end
 
-  @spec priority_rank(term()) :: 1..5
-  def priority_rank(priority) when is_integer(priority) and priority in 1..4, do: priority
+  @spec work_kind_rank(Issue.t()) :: 0..1
+  def work_kind_rank(%Issue{} = issue), do: if(RunTelemetry.work_kind(issue.labels, issue.title) == "feature", do: 0, else: 1)
+
+  # `priority:0` is the most urgent label; Linear's "No priority" (0) is mapped to nil at the normalizer.
+  @spec priority_rank(term()) :: 0..5
+  def priority_rank(priority) when is_integer(priority) and priority in 0..4, do: priority
   def priority_rank(_priority), do: 5
 
   @spec issue_created_at_sort_key(term()) :: integer()
@@ -162,12 +166,20 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
 
   @type dispatch_decline_reason ::
           :invalid_issue
+          | :epic
           | :contradictory_state_labels
+          | :foreign_owner
+          | {:foreign_owner, String.t()}
           | :not_routable
           | :unauthorized
+          | {:authorization_deferred, term()}
+          | {:waiting_state, String.t()}
           | :paused
           | :parked
           | :executor_owned
+          | :design_required
+          | :spend_cap_exhausted
+          | :spend_cap_unavailable
           | :inactive_state
           | :no_agent_work_state
           | :terminal_state
@@ -179,12 +191,14 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
           | :retry_backoff
           | :model_fallback_waiting
           | :workspace_ownership_waiting
+          | :workspace_bootstrap_failure
           | :claimed_without_runtime
           | :state_capacity
           | :worker_capacity
           | :optimistic_share
           | :queue_set_order
           | :fleet_capacity
+          | :machine_capacity
 
   # The single list of every reason `dispatch_decision/5` and
   # `manual_resume_decision/2` can decline with. Callers that translate a
@@ -194,12 +208,19 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
   # same order as `t:dispatch_decline_reason/0`.
   @dispatch_decline_reasons [
     :invalid_issue,
+    :epic,
     :contradictory_state_labels,
+    :foreign_owner,
     :not_routable,
     :unauthorized,
+    :authorization_deferred,
+    :waiting_state,
     :paused,
     :parked,
     :executor_owned,
+    :design_required,
+    :spend_cap_exhausted,
+    :spend_cap_unavailable,
     :inactive_state,
     :no_agent_work_state,
     :terminal_state,
@@ -211,12 +232,14 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     :retry_backoff,
     :model_fallback_waiting,
     :workspace_ownership_waiting,
+    :workspace_bootstrap_failure,
     :claimed_without_runtime,
     :state_capacity,
     :worker_capacity,
     :optimistic_share,
     :queue_set_order,
-    :fleet_capacity
+    :fleet_capacity,
+    :machine_capacity
   ]
 
   @doc "Every reason the dispatch policy can decline an issue with."
@@ -244,7 +267,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
           :dispatch | {:skip, dispatch_decline_reason()}
   def dispatch_decision(issue, %State{} = state, active_states, terminal_states, blocked_ticket_ids) do
     case dispatch_candidate_decision(issue, state, active_states, terminal_states, blocked_ticket_ids) do
-      :dispatch -> if(Slots.dispatch_slots_available?(issue, state), do: :dispatch, else: {:skip, :fleet_capacity})
+      :dispatch -> if(reason = Slots.dispatch_slots_decline(issue, state), do: {:skip, reason}, else: :dispatch)
       {:skip, _reason} = declined -> declined
     end
   end
@@ -265,7 +288,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
            state.blocked_ticket_ids
          ) do
       :dispatch ->
-        if Slots.active_slots(state) < Slots.max_concurrent_agent_limit(state),
+        if Slots.manual_active_slot_available?(state),
           do: :dispatch,
           else: {:skip, :fleet_capacity}
 
@@ -313,78 +336,41 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
       :dispatch
   end
 
-  defp dispatch_candidate_decision(
-         %Issue{} = issue,
-         %State{} = state,
-         active_states,
-         terminal_states,
-         blocked_ticket_ids
-       ) do
+  @doc "Candidate verdict before the fleet-wide slot check, shared with supply observation."
+  @spec dispatch_candidate_decision(Issue.t(), State.t()) :: :dispatch | {:skip, dispatch_decline_reason()}
+  def dispatch_candidate_decision(issue, state),
+    do: dispatch_candidate_decision(issue, state, active_state_set(), terminal_state_set(), state.blocked_ticket_ids)
+
+  @doc false
+  @spec dispatch_candidate_decision(term(), State.t(), MapSet.t(), MapSet.t(), term()) :: :dispatch | {:skip, dispatch_decline_reason()}
+  def dispatch_candidate_decision(
+        %Issue{} = issue,
+        %State{} = state,
+        active_states,
+        terminal_states,
+        blocked_ticket_ids
+      ) do
     case issue_eligibility_decision(issue, active_states, terminal_states) do
       :dispatch -> dispatch_state_decision(issue, state, terminal_states, blocked_ticket_ids)
       {:skip, _reason} = declined -> declined
     end
   end
 
-  defp dispatch_candidate_decision(
-         _issue,
-         _state,
-         _active_states,
-         _terminal_states,
-         _blocked_ticket_ids
-       ),
-       do: {:skip, :invalid_issue}
-
-  defp valid_issue_shape?(%Issue{id: id, identifier: identifier, title: title, state: state}) do
-    is_binary(id) and is_binary(identifier) and is_binary(title) and is_binary(state)
-  end
+  def dispatch_candidate_decision(
+        _issue,
+        _state,
+        _active_states,
+        _terminal_states,
+        _blocked_ticket_ids
+      ),
+      do: {:skip, :invalid_issue}
 
   defp issue_eligibility_decision(%Issue{} = issue, active_states, terminal_states) do
-    case issue_identity_decision(issue) do
+    case Eligibility.identity_decision(issue, active_states, terminal_states) do
       :dispatch -> issue_state_decision(issue, active_states, terminal_states)
       {:skip, _reason} = declined -> declined
     end
   end
-
-  defp issue_identity_decision(%Issue{state_labels: [_, _ | _] = state_labels} = issue) do
-    # A ticket carrying two `agent:*` state labels is a broken lifecycle state:
-    # the fail-closed guard used to refuse it, silently dropping the ticket
-    # from dispatch with no error and no alert (#2075). Resolve the pair to a
-    # single deterministic state instead and continue the ordinary checks, so
-    # the ticket is dispatchable rather than stranded. `resolve_state_labels/1`
-    # makes `todo` win (a ticket that is also `todo` has no work for a `rework`
-    # verdict to mean anything about); the poll-time heal in
-    # `IssueSync.reconcile_contradictory_state_labels/3` also rewrites the
-    # tracker so GitHub stops carrying both labels.
-    winner = resolve_state_labels(state_labels)
-
-    Logger.info(
-      "Dispatch resolved contradictory state labels for issue_id=#{inspect(issue.id)} " <>
-        "labels=#{inspect(state_labels)} -> #{inspect(winner)}"
-    )
-
-    issue_identity_decision(%{issue | state: winner, state_labels: [winner]})
-  end
-
-  defp issue_identity_decision(%Issue{} = issue) do
-    cond do
-      not valid_issue_shape?(issue) -> {:skip, :invalid_issue}
-      foreign_tracker_state_label?(issue) -> {:skip, :inactive_state}
-      not issue_routable_to_worker?(issue) -> {:skip, :not_routable}
-      not issue_dispatch_authorized?(issue) -> {:skip, :unauthorized}
-      not issue_not_paused?(issue) -> {:skip, :paused}
-      not issue_not_parked?(issue) -> {:skip, :parked}
-      not issue_not_executor_owned?(issue) -> {:skip, :executor_owned}
-      true -> :dispatch
-    end
-  end
-
-  defp foreign_tracker_state_label?(%Issue{labels: labels})
-       when is_list(labels) and labels != [] do
-    Config.tracker_kind() == "github" and Tracker.foreign_state_label?(labels)
-  end
-
-  defp foreign_tracker_state_label?(_issue), do: false
 
   defp issue_state_decision(%Issue{} = issue, active_states, terminal_states) do
     cond do
@@ -412,8 +398,23 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
       issue_held_by_dependency?(issue, terminal_states) -> {:skip, :dependency}
       Map.has_key?(state.running, issue.id) -> {:skip, :already_running}
       Map.has_key?(state.auto_resume, issue.id) -> {:skip, :auto_resume_pending}
+      workspace_bootstrap_held?(state, issue) -> {:skip, :workspace_bootstrap_failure}
       MapSet.member?(state.claimed, issue.id) -> {:skip, claimed_decline_reason(state, issue.id)}
       true -> dispatch_capacity_decision(issue, state, terminal_states)
+    end
+  end
+
+  @doc false
+  @spec workspace_bootstrap_held?(State.t(), Issue.t()) :: boolean()
+  def workspace_bootstrap_held?(state, issue) do
+    # The tracker may still show the failed state while an error write is
+    # pending or unavailable. A state change lets an operator requeue it.
+    case Map.get(state.released_claims, issue.id) do
+      %{cause: :workspace_bootstrap_failure, details: %{issue_state: failed_state}} ->
+        is_nil(failed_state) or failed_state == issue.state
+
+      _other ->
+        false
     end
   end
 

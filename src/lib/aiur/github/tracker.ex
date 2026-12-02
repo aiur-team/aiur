@@ -5,19 +5,16 @@ defmodule Aiur.GitHub.Tracker do
 
   @behaviour Aiur.Tracker.IssueTracker
 
-  alias Aiur.GitHub.BoundedBlockedBy
+  alias Aiur.GitHub.{Access, BoundedBlockedBy}
   alias Aiur.GitHub.Client
   alias Aiur.GitHub.Config
-  alias Aiur.GitHub.CycleFetchCache
   alias Aiur.GitHub.IssueCreation
   alias Aiur.GitHub.IssueLookup
   alias Aiur.GitHub.Issues
   alias Aiur.GitHub.Labels
-  alias Aiur.GitHub.LocalHold
   alias Aiur.GitHub.OpenIssueSnapshot
   alias Aiur.GitHub.StateLabels
   alias Aiur.GitHub.TicketPullRequest
-  alias Aiur.GitHub.Transport
   alias Aiur.Issue
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.TestTicketScope
@@ -34,17 +31,17 @@ defmodule Aiur.GitHub.Tracker do
 
   @impl Aiur.Tracker.IssueTracker
   def with_poll_cycle(fun) do
-    CycleFetchCache.start_cycle()
+    Access.start_cycle()
 
     try do
       fun.()
     after
-      CycleFetchCache.end_cycle()
+      Access.end_cycle()
     end
   end
 
   @impl Aiur.Tracker.IssueTracker
-  defdelegate format_preflight_error(reason), to: Aiur.GitHub.AuthPreflight, as: :format_auth_preflight_error
+  defdelegate format_preflight_error(reason), to: Aiur.GitHub.Access, as: :format_auth_preflight_error
 
   @impl Aiur.Tracker.IssueTracker
   @spec create_issue(map(), keyword()) :: {:ok, map()} | {:error, term()}
@@ -57,9 +54,35 @@ defmodule Aiur.GitHub.Tracker do
   @impl Aiur.Tracker.IssueTracker
   @spec blocked_by(String.t()) :: {:ok, [String.t()]} | {:error, term()}
   def blocked_by(issue_id) do
-    with {:ok, {owner, repo}} <- Transport.parse_repo(),
-         {:ok, blockers} <- BoundedBlockedBy.fetch(issue_id, caller: "build_queue_blocked_by") do
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, blockers} <- read_blocked_by(issue_id, owner, repo) do
       native_ids(blockers, owner, repo)
+    end
+  end
+
+  # A closed issue's edges never gate dispatch, so it is never polled: held
+  # edges of any age answer, and a miss means no known prerequisites. "Closed"
+  # is the issue state of the current poll (a record no older than the
+  # blocked_by max age), so a reopened issue is read again.
+  defp read_blocked_by(issue_id, owner, repo) do
+    key = Access.key(:issue, owner, repo, to_string(issue_id))
+
+    closed? =
+      case key && Access.fetch_resource(key) do
+        {:ok, %{data: %{"state" => "closed"}, fetched_at_ms: at}} when is_integer(at) ->
+          System.system_time(:millisecond) - at <= BoundedBlockedBy.max_age_ms()
+
+        _other ->
+          false
+      end
+
+    if closed? do
+      case BoundedBlockedBy.fetch(issue_id, cache_only: true, record_max_age_ms: :infinity) do
+        {:error, :cache_miss} -> {:ok, []}
+        other -> other
+      end
+    else
+      BoundedBlockedBy.fetch(issue_id, caller: "build_queue_blocked_by")
     end
   end
 
@@ -85,24 +108,44 @@ defmodule Aiur.GitHub.Tracker do
   def ticket_pull_request(issue_id), do: TicketPullRequest.read(issue_id)
 
   @impl Aiur.Tracker.IssueTracker
-  @spec issue_closure(String.t(), pos_integer()) :: Aiur.Tracker.issue_closure_result()
-  def issue_closure(issue_id, max_age_ms) do
-    with {:ok, body, _source} <- client_module().fetch_issue_raw_conditional(issue_id, freshness_ms: max_age_ms, caller: "build_queue_observe") do
-      case body do
-        %{"state" => state, "state_reason" => reason} when state in ["open", "closed"] and (is_binary(reason) or is_nil(reason)) ->
-          {:ok, %{open?: state == "open", state_reason: reason}}
+  @spec resolve_ticket_pull_request(String.t(), keyword()) :: Aiur.Tracker.ticket_pull_request_result()
+  defdelegate resolve_ticket_pull_request(issue_id, opts), to: Aiur.GitHub.ClosedTicketPullRequest, as: :read
 
-        _ ->
-          {:error, :invalid_issue_closure}
-      end
+  @impl Aiur.Tracker.IssueTracker
+  @spec issue_closure(String.t(), pos_integer()) :: Aiur.Tracker.issue_closure_result()
+  def issue_closure(issue_id, max_age_ms), do: issue_closure(issue_id, max_age_ms, "build_queue_observe")
+
+  @doc "Reads closure evidence attributed to `caller` in the GitHub cost ledger."
+  @spec issue_closure(String.t(), pos_integer(), String.t()) :: Aiur.Tracker.issue_closure_result()
+  def issue_closure(issue_id, max_age_ms, caller) do
+    case client_module().fetch_issue_raw_conditional(issue_id, freshness_ms: max_age_ms, caller: caller) do
+      {:ok, %{"state" => state, "state_reason" => reason}, _source} when state in ["open", "closed"] and (is_binary(reason) or is_nil(reason)) ->
+        {:ok, %{open?: state == "open", state_reason: reason}}
+
+      {:ok, _body, _source} ->
+        {:error, :invalid_issue_closure}
+
+      {:error, {:github, _class, %{status: status}}} when status in [404, 410] ->
+        {:error, :not_found}
+
+      {:error, _reason} = error ->
+        error
     end
   end
 
   @impl Aiur.Tracker.IssueTracker
   @spec open_issue_labels(pos_integer()) :: Aiur.Tracker.open_issue_labels_result()
   def open_issue_labels(max_age_ms) do
-    case Transport.parse_repo() do
+    case Access.parse_repo() do
       {:ok, {owner, repo}} -> OpenIssueSnapshot.fetch_labels(owner, repo, max_age_ms)
+      {:error, _reason} -> :none
+    end
+  end
+
+  @spec unlabelled_open_issues(pos_integer()) :: Aiur.Tracker.unlabelled_open_issues_result()
+  def unlabelled_open_issues(max_age_ms) do
+    case Access.parse_repo() do
+      {:ok, {owner, repo}} -> OpenIssueSnapshot.fetch_unlabelled(owner, repo, max_age_ms, Config.label_prefix())
       {:error, _reason} -> :none
     end
   end
@@ -111,7 +154,7 @@ defmodule Aiur.GitHub.Tracker do
   @spec refresh_open_issue_labels(keyword()) :: :ok | {:error, term()}
   # The queue keeps its own page cache so it and the dispatch poll cannot clobber each other's validators.
   def refresh_open_issue_labels(opts \\ []) do
-    with {:ok, {owner, repo}} <- Transport.parse_repo(),
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
          {:ok, cache} <- Issues.refresh_open_issues(OpenIssueSnapshot.refresh_cache(owner, repo), opts) do
       OpenIssueSnapshot.put_refresh_cache(owner, repo, cache)
     end
@@ -173,7 +216,7 @@ defmodule Aiur.GitHub.Tracker do
 
   @impl Aiur.Tracker.IssueTracker
   @spec with_transient_retry((-> term()), keyword()) :: term()
-  def with_transient_retry(fun, opts), do: LocalHold.run(fun, LocalHold.caller_opts(opts))
+  def with_transient_retry(fun, opts), do: Access.with_transient_retry(fun, Access.transient_retry_opts(opts))
 
   @spec auth_preflight() :: :ok | {:error, term()}
   def auth_preflight do
@@ -251,6 +294,9 @@ defmodule Aiur.GitHub.Tracker do
   """
   @impl Aiur.Tracker.IssueTracker
   @spec hydrate_blocked_by(Issue.t()) :: {:ok, Issue.t()} | {:error, term()}
+  def hydrate_blocked_by(%Issue{blocked_by: blockers} = issue) when is_list(blockers) and blockers != [],
+    do: client_module().hydrate_blocked_by(%{issue | blocked_by: []}, revalidate: :bounded)
+
   def hydrate_blocked_by(%Issue{} = issue), do: client_module().hydrate_blocked_by(issue)
 
   @doc "Reads bounded dependency evidence without fetching missing or stale resources."
@@ -339,6 +385,9 @@ defmodule Aiur.GitHub.Tracker do
   @impl Aiur.Tracker.CodeHost
   defdelegate pull_request_body_edited_at(number), to: Aiur.GitHub.PullRequestBodyEdit, as: :last_edited_at
 
+  @impl Aiur.Tracker.CodeHost
+  defdelegate update_pull_request_body(number, body), to: Aiur.GitHub.PullRequests, as: :update_body
+
   @impl Aiur.Tracker.IssueTracker
   defdelegate reopen_issue(issue_id), to: Aiur.GitHub.IssueReopen, as: :reopen
 
@@ -387,8 +436,8 @@ defmodule Aiur.GitHub.Tracker do
   @impl Aiur.Tracker.IssueTracker
   @spec ensure_labels([String.t()]) :: :ok | {:error, term()}
   def ensure_labels(labels) do
-    with {:ok, {owner, repo}} <- Transport.parse_repo(),
-         {:ok, token} <- Transport.require_token() do
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token() do
       Labels.ensure(owner, repo, token, labels)
     end
   end
@@ -408,4 +457,13 @@ defmodule Aiur.GitHub.Tracker do
   defp client_module do
     Application.get_env(:aiur, :github_client_module, Client)
   end
+
+  @spec override_merge_head(map()) :: {:ok, map()} | {:error, term()}
+  defdelegate override_merge_head(pr), to: Aiur.GitHub.OverrideMergeEvidence, as: :read
+
+  @spec override_pull_request(pos_integer()) :: {:ok, map()} | {:error, term()}
+  defdelegate override_pull_request(number), to: Aiur.GitHub.OverrideRecovery, as: :pull_request
+
+  @spec close_superseded_pull_request(pos_integer(), String.t()) :: :ok | {:error, term()}
+  defdelegate close_superseded_pull_request(number, successor), to: Aiur.GitHub.OverrideRecovery, as: :close
 end

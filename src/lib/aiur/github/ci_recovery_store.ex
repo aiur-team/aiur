@@ -152,5 +152,8 @@ defmodule Aiur.GitHub.CIRecoveryStore do
     end
   end
 
+  @spec evidence_path(keyword()) :: Path.t()
+  def evidence_path(opts), do: path(opts) <> ".evidence"
+
   defp path(opts), do: Keyword.get(opts, :ci_recovery_path, CIApprovalStore.path_for() <> ".recovery")
 end
