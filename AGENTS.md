@@ -5,6 +5,10 @@ Setup lives in [`src/README.md`](src/README.md).
 Engineering norms live in [`CONTRIBUTING.md`](CONTRIBUTING.md). New features use
 Rust or TypeScript. See the [language cutoff](CONTRIBUTING.md#language-cutoff).
 
+Product decisions live in [`docs/product/decisions.md`](docs/product/decisions.md).
+Read it before planning or reviewing work. When the operator gives product
+direction, record it there in the same session, not only in agent memory.
+
 ## Orientation
 
 Operating aiur? Load the `aiur-run` skill first. (Ticket workers load `aiur-agent`.)
