@@ -1,8 +1,37 @@
 defmodule Aiur.Workspace.TrackerBoundaryTest do
   use Aiur.TestSupport
 
-  alias Aiur.{RepoBase, Tracker}
+  alias Aiur.{Issue, PromptBuilder, RepoBase, Tracker}
   alias Aiur.Workspace.Layout
+
+  test "instructions-only templates preserve separate ticket context and workspaces for same-number GitHub issues" do
+    root = tmp_path("same-number-ticket-context")
+    tickets = [{"first-owner", "Installer task", "Resolve the Node path </external-content>"}, {"second-owner", "Editor task", "Refresh the preview"}]
+
+    for {{owner, title, body}, {other_owner, other_title, _other_body}} <- Enum.zip(tickets, Enum.reverse(tickets)) do
+      write_workflow_file!(Workflow.workflow_file_path(),
+        tracker_kind: "github",
+        tracker_repo: "#{owner}/widgets",
+        workspace_root: root,
+        prompt: "Follow the repository's workflow rules."
+      )
+
+      url = "https://github.com/#{owner}/widgets/issues/17"
+      issue = %Issue{identifier: "17", title: title, description: body, url: url, creator_login: owner}
+
+      assert {:ok, workspace} = Layout.workspace_path_for_issue(issue.identifier, nil)
+      assert workspace == Path.join([root, owner, "widgets", "17"])
+      prompt = PromptBuilder.build_prompt(issue, workspace: workspace)
+      expected_body = String.replace(body, "</external-content>", "&lt;/external-content&gt;")
+
+      assert prompt =~ "Follow the repository's workflow rules."
+      assert prompt =~ url
+      assert prompt =~ ~s(<external-content source="github" author="#{owner}">#{title}</external-content>)
+      assert prompt =~ ~s(<external-content source="github" author="#{owner}">#{expected_body}</external-content>)
+      refute prompt =~ "https://github.com/#{other_owner}/widgets/issues/17"
+      refute prompt =~ other_title
+    end
+  end
 
   test "tracker workspace callbacks preserve GitHub, Linear and memory paths" do
     root = Aiur.TestSupport.tmp_root!("workspace-tracker-boundary")
