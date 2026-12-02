@@ -213,6 +213,7 @@ defmodule Aiur.Linear.Client do
 
     case graphql_fun.(Queries.by_ids(), %{
            ids: batch_ids,
+           identifiers: batch_ids,
            first: length(batch_ids),
            relationFirst: @issue_page_size
          }) do
