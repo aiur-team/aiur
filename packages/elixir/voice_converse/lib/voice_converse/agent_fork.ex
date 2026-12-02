@@ -39,7 +39,7 @@ defmodule VoiceConverse.AgentFork do
     * `:claude_executable`, `:codex_executable` - the CLI to run (default found on `PATH`).
   """
 
-  alias VoiceConverse.AgentFork.{ClaudeCode, Codex, Handle, Replay}
+  alias VoiceConverse.AgentFork.{ClaudeCode, Codex, Handle, OsProcess, Replay}
 
   @type mode :: :native | :replay
   @type usage :: map()
@@ -89,6 +89,13 @@ defmodule VoiceConverse.AgentFork do
   @doc "The read-only instruction every fork gets with its question."
   @spec read_only_note() :: String.t()
   def read_only_note, do: @read_only_note
+
+  @doc "Runs an executable with bounded process-group cleanup."
+  @spec run_command(Path.t(), [String.t()], pos_integer()) ::
+          {:ok, String.t(), non_neg_integer()} | {:error, :timeout}
+  def run_command(executable, args, timeout_ms) do
+    OsProcess.run(executable, args, [], File.cwd!(), timeout_ms)
+  end
 
   @doc false
   @spec native_prompt(String.t()) :: String.t()

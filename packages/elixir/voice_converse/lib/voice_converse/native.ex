@@ -1,7 +1,7 @@
 defmodule VoiceConverse.Native do
   @moduledoc "Locates and runs the packaged `voice-converse-native` executable. No compiler is needed at runtime."
 
-  alias VoiceConverse.AgentFork.OsProcess
+  alias VoiceConverse.AgentFork
 
   @timeout_ms 1_000
 
@@ -15,7 +15,7 @@ defmodule VoiceConverse.Native do
     path = executable()
 
     if File.regular?(path) do
-      case OsProcess.run(path, args, [], File.cwd!(), @timeout_ms) do
+      case AgentFork.run_command(path, args, @timeout_ms) do
         {:ok, output, 0} -> {:ok, output}
         {:ok, output, status} -> {:error, {status, output}}
         {:error, :timeout} = error -> error
