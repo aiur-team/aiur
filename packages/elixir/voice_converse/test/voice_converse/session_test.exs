@@ -320,6 +320,7 @@ defmodule VoiceConverse.SessionTest do
 
     assert_receive {:voice_conversation, ^id, %Events.AgentAudio{turn_id: "bad-audio"}}
     assert Process.alive?(session)
+    refute :sys.get_state(session).finishing?
     :ok = FakeProvider.emit(provider, %Events.AgentAudio{turn_id: "a", format: :pcm_16000, data_b64: "AAA="})
     assert_receive {:voice_conversation_state, ^id, :speaking}
     :ok = FakeProvider.emit(provider, %Events.Interruption{turn_id: "a"})
