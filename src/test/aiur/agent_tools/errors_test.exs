@@ -78,6 +78,21 @@ defmodule Aiur.AgentTools.ErrorsTest do
     end
   end
 
+  test "missing pre-PR evidence exposes the recovery command in the tool message" do
+    message = Aiur.PrePrEvidence.repair_instructions()
+    result = Errors.payload({:missing_passing_pre_pr, message})
+
+    assert result["error"]["reason"] == "missing_passing_pre_pr"
+    assert result["error"]["message"] =~ "Run `aiur pre-pr`"
+  end
+
+  test "unavailable pre-PR evidence exposes the retry instruction" do
+    message = "The current PR head and pre-pr evidence could not be read. Retry the handoff."
+
+    assert Errors.payload({:pr_evidence_unavailable, message}) ==
+             %{"error" => %{"reason" => "pr_evidence_unavailable", "message" => message}}
+  end
+
   describe "payload/1 — catch-all" do
     test "unknown atom renders the Aiur catch-all message with inspected reason" do
       result = Errors.payload(:some_unknown_error)

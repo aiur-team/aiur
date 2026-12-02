@@ -393,7 +393,11 @@ defmodule AiurEnginePrePrTest do
     assert File.read!(Path.join(fixture, "npm-command")) =~ "ci --ignore-scripts"
     assert File.read!(Path.join(fixture, "npm-command")) =~ "run vendor:elk -- --check"
     assert output =~ "Result: PASS (full CI suite not run)"
-    assert output =~ "Not run: Credo and specs (make lint), dialyzer, full CI suite"
+    assert output =~ "Head SHA: #{git_output!(repo, ["rev-parse", "HEAD"])}"
+    assert output =~ "PASS lint-guards"
+    assert output =~ "Not run: test-check-cli-reference.sh"
+    assert output =~ "test-check-components.sh"
+    assert output =~ "dialyzer, full CI suite"
   end
 
   test "missing Node and npm reports an actionable pinned-layout prerequisite" do
