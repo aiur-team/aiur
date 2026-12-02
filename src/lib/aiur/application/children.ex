@@ -10,6 +10,7 @@ defmodule Aiur.Application.Children do
   alias Aiur.Config, as: AiurConfig
   alias Aiur.Executor.Roster
   alias Aiur.Experiments.Auto
+  alias Aiur.Gateway.Discovery
   alias Aiur.GitHub.{Access, BlockerProgress, Config}
   alias Aiur.Instance.{Heartbeat, LeaseStore, RepositoryLeader}
   alias Aiur.Orchestrator.{InstanceHeartbeatMetadata, PremiseChanges}
@@ -412,19 +413,25 @@ defmodule Aiur.Application.Children do
   end
 
   defp coordination_children(role, github_tracker?, main_watch_enabled?) do
-    store_children = if(LeaseStore.configured?(), do: [Aiur.Gateway.Liveness], else: [])
-
     services =
       []
       |> maybe_service(github_tracker?, Aiur.LandingWatch)
       |> maybe_service(github_tracker?, Aiur.LandingWatch.QuarantineLifter)
       |> maybe_service(github_tracker? and main_watch_enabled?, Aiur.MainWatch)
 
-    store_children ++
-      [
-        {DynamicSupervisor, strategy: :one_for_one, name: Aiur.Instance.GlobalServices},
-        {RepositoryLeader, role: role, services: services, supervisor: Aiur.Instance.GlobalServices}
-      ]
+    [
+      {Aiur.Gateway.Liveness, gateway_liveness_opts()},
+      {DynamicSupervisor, strategy: :one_for_one, name: Aiur.Instance.GlobalServices},
+      {RepositoryLeader, role: role, services: services, supervisor: Aiur.Instance.GlobalServices}
+    ]
+  end
+
+  defp gateway_liveness_opts do
+    if LeaseStore.configured?() do
+      [source: :store]
+    else
+      [source: :hello, hello_fun: &Discovery.fetch_hello/1]
+    end
   end
 
   defp maybe_service(children, true, service), do: children ++ [service]
