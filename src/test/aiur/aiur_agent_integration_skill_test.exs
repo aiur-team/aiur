@@ -17,8 +17,9 @@ defmodule Aiur.AiurAgentIntegrationSkillTest do
       assert source =~ "machine-local configuration"
     end
 
-    assert dev_loop =~ ~s(gh pr create --draft --head "$branch" --base "$AIUR_BASE_BRANCH")
-    assert dev_loop =~ "PATCH only the PR's `base`"
+    assert dev_loop =~ "Open or update the PR through `aiur_publish`"
+    refute dev_loop =~ ~s(gh pr create --draft --head "$branch" --base "$AIUR_BASE_BRANCH")
+    assert dev_loop =~ "If an existing PR has the wrong base"
     assert repo_prompt =~ ~s(open a PR with `--base "$AIUR_BASE_BRANCH"`)
     assert repo_prompt =~ "leave a correct base unchanged"
   end

@@ -22,7 +22,7 @@ defmodule Aiur.AgentRunner.ToolExecutor do
   alias Aiur.AgentTools.Dispatch
   alias Aiur.BuildOrder.HistoryBackfill
   alias Aiur.Events
-  alias Aiur.GitHub.{IssueDependencies, TicketIntake}
+  alias Aiur.GitHub.{IssueDependencies, Publication, TicketIntake}
   alias Aiur.{Orchestrator, Orchestrator.TicketTransition}
 
   alias Aiur.CodingAgent.Backend.ToolInvocation
@@ -169,6 +169,9 @@ defmodule Aiur.AgentRunner.ToolExecutor do
         end,
         no_change_finisher: fn evidence, _tool_opts ->
           NoChangeHandoff.finish(issue, evidence, workspace, opts)
+        end,
+        publisher: fn request ->
+          Publication.publish(issue, workspace, worker_host, request, opts)
         end
       )
     end

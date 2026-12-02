@@ -90,7 +90,7 @@ defmodule Aiur.OpenAICompat.CommandRunnerBudgetTest do
     refute "host-github-token-sentinel" in args
     refute "host-gh-token-sentinel" in args
 
-    assert ["--setenv", "AIUR_GITHUB_CREDENTIAL_FILE", AgentGitHubGuard.agent_token_path()] in Enum.chunk_every(args, 3, 1, :discard)
+    refute "AIUR_GITHUB_CREDENTIAL_FILE" in args
   end
 
   # Future regression guard for the already-merged environment repair (#2845).
@@ -107,7 +107,7 @@ defmodule Aiur.OpenAICompat.CommandRunnerBudgetTest do
     child_env = output |> String.split("\n", trim: true) |> Map.new(&List.to_tuple(String.split(&1, "=", parts: 2)))
 
     for name <- names, do: refute(Map.has_key?(child_env, name))
-    assert child_env["AIUR_GITHUB_CREDENTIAL_FILE"] == AgentGitHubGuard.agent_token_path()
+    refute Map.has_key?(child_env, "AIUR_GITHUB_CREDENTIAL_FILE")
   end
 
   test "a real sandbox writes to the host-shared budget database", %{workspace: workspace, budget: budget} do
@@ -149,7 +149,7 @@ defmodule Aiur.OpenAICompat.CommandRunnerBudgetTest do
         end)
 
         :ok = AgentGitHubGuard.install(workspace)
-        :ok = AgentGitHubGuard.ensure_agent_token_file(token: "sandbox-absolute-token")
+        :no_credential = AgentGitHubGuard.ensure_agent_token_file(token: "sandbox-absolute-token")
 
         assert %{"success" => true, "output" => "guarded\n"} =
                  CommandRunner.run(workspace, "#{fake_gh} api repos/owner/repo/issues/1477", sandbox_executable: bwrap)

@@ -246,7 +246,7 @@ defmodule Aiur.Init.GitHub do
     # source for this lookup.
     case command_fun.(["api", "user", "--jq", ".login"],
            stderr_to_stdout: true,
-           env: [{"AIUR_GITHUB_CREDENTIAL_FILE", nil}, {"GH_TOKEN", nil}, {"GITHUB_TOKEN", nil}]
+           env: [{"GH_TOKEN", nil}, {"GITHUB_TOKEN", nil}]
          ) do
       {output, 0} ->
         output

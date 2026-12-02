@@ -1,11 +1,8 @@
 defmodule Aiur.Workspace.RestackGit do
   @moduledoc false
-  alias Aiur.{AgentEnvironment, ProcessTree}
+  alias Aiur.{AgentEnvironment, ProcessTree, RepoBase}
+  alias Aiur.GitHub.Access.WrapperToken
   alias Aiur.Workspace.Ownership
-
-  @credential_helper ~S"""
-  !f() { if test "$1" = get; then t=""; f="${AIUR_GITHUB_CREDENTIAL_FILE:-}"; if test -n "$f" && test -f "$f"; then t=$(sed -n "1p" "$f" 2>/dev/null); fi; if test -z "$t"; then printf "quit=true\n"; else printf "username=x-access-token\npassword=%s\n" "$t"; fi; fi; }; f
-  """
 
   @spec run(Path.t(), [String.t()], Ownership.lease() | nil) :: {String.t(), non_neg_integer()}
   def run(workspace, args, lease \\ nil) do
@@ -18,7 +15,7 @@ defmodule Aiur.Workspace.RestackGit do
   defp start(workspace, args, lease) do
     env =
       AgentEnvironment.port_shell_startup_env() ++
-        [{~c"GIT_TERMINAL_PROMPT", ~c"0"}, {~c"GITHUB_TOKEN", false}, {~c"GH_TOKEN", false}, {~c"AIUR_GITHUB_CREDENTIAL_FILE", credential_file()}]
+        [{~c"GIT_TERMINAL_PROMPT", ~c"0"}, {~c"GITHUB_TOKEN", false}, {~c"GH_TOKEN", false}] ++ daemon_git_auth_env()
 
     port =
       Port.open({:spawn_executable, System.find_executable("bash")}, [
@@ -37,25 +34,21 @@ defmodule Aiur.Workspace.RestackGit do
     {port, pid}
   end
 
-  defp credential_file do
-    {module, function, args} = Application.get_env(:aiur, :workspace_git_credential_file, {Aiur.Workspace.NoToken, :path, []})
+  defp daemon_git_auth_env do
+    case WrapperToken.resolve_credential([]) do
+      token when is_binary(token) and token != "" ->
+        RepoBase.git_auth_env(token)
+        |> Enum.map(fn {name, value} -> {String.to_charlist(name), String.to_charlist(value)} end)
 
-    case apply(module, function, args) do
-      nil -> false
-      path -> String.to_charlist(path)
+      _missing ->
+        []
     end
   end
 
   defp config do
     [
       "-c",
-      "core.hooksPath=/dev/null",
-      "-c",
-      "credential.https://github.com.helper=",
-      "-c",
-      "credential.https://github.com.helper=#{String.trim(@credential_helper)}",
-      "-c",
-      "http.https://github.com/.extraheader="
+      "core.hooksPath=/dev/null"
     ]
   end
 

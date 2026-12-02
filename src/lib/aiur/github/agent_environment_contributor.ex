@@ -1,5 +1,5 @@
 defmodule Aiur.GitHub.AgentEnvironmentContributor do
-  @moduledoc "GitHub guard environment for local and remote agent processes."
+  @moduledoc "GitHub read-budget environment for local and remote agent processes."
   @behaviour Aiur.AgentEnvironment.Contributor
 
   alias Aiur.AgentEnvironment.TestRunIsolation
@@ -42,11 +42,6 @@ defmodule Aiur.GitHub.AgentEnvironmentContributor do
       budget_socket_env(),
       fence_socket_env(),
       {~c"AIUR_GITHUB_BUDGET_ROOT", Access.budget_state_dir() |> String.to_charlist()},
-      # #2356: the path to the token file the daemon wrote for the `gh` guard.
-      # This is a PATH, not a credential — the raw token lives on disk and the
-      # wrapper injects it only into a governed call's real `gh` child, so the
-      # agent environment itself never carries `GITHUB_TOKEN`/`GH_TOKEN`.
-      {~c"AIUR_GITHUB_CREDENTIAL_FILE", AgentGitHubGuard.agent_token_path() |> String.to_charlist()},
       {~c"AIUR_GITHUB_BUDGET_BROKER", workspace |> AgentGitHubGuard.budget_broker_path() |> String.to_charlist()},
       {~c"AIUR_GITHUB_BUDGET_CONSUMER", "workspace:#{workspace}" |> String.to_charlist()},
       {~c"AIUR_GITHUB_BUDGET_IDENTITY_KEY", publication_credential_key(opts) |> String.to_charlist()},
@@ -90,7 +85,7 @@ defmodule Aiur.GitHub.AgentEnvironmentContributor do
   end
 
   @impl true
-  def hosted_credential_boundary, do: :agent
+  def hosted_credential_boundary, do: :daemon
 
   @impl true
   def repo_slug do

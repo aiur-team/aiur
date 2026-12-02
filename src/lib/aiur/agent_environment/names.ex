@@ -36,19 +36,15 @@ defmodule Aiur.AgentEnvironment.Names do
   # (`GITHUB_APP_CLIENT_SECRET`, …) is covered the day it is introduced.
   @app_credential_env_names ~w(GITHUB_APP_ID GITHUB_APP_INSTALLATION_ID GITHUB_APP_PRIVATE_KEY GITHUB_APP_PRIVATE_KEY_PATH)
   @app_credential_env_pattern ~r/\AGITHUB_APP_/
-  # #2356: agents must not inherit the raw GitHub credential. A PAT in the agent
-  # environment authenticates ANY process that speaks HTTP directly — curl,
-  # Req, a Python script, a Node fetch — fully authenticated, unmetered and
-  # untraced. The `gh` guard injects the credential only for the duration of a
-  # governed call, from a file the daemon writes (see
-  # `AgentGitHubGuard.ensure_agent_token_file/1`); the environment itself
-  # carries no token. GH_ENTERPRISE_TOKEN / GITHUB_ENTERPRISE_TOKEN are covered
+  # #2356/#5701: agents must not inherit or reach a GitHub credential. A PAT in
+  # the agent environment authenticates any process that speaks HTTP directly;
+  # GitHub publication is daemon-owned. GH_ENTERPRISE_TOKEN / GITHUB_ENTERPRISE_TOKEN are covered
   # so an enterprise deployment cannot leak its credential through the same
   # inheritance, and MISE_GITHUB_TOKEN (mise's ambient GitHub token, set by
   # operators and CI) is covered so the acceptance check
   # `env | grep -i -E 'GITHUB_TOKEN|GH_TOKEN'` returns nothing even when the
   # daemon's own environment carries it.
-  @github_credential_env_names ~w(GITHUB_TOKEN GH_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN MISE_GITHUB_TOKEN)
+  @github_credential_env_names ~w(GITHUB_TOKEN GH_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN MISE_GITHUB_TOKEN AIUR_GITHUB_CREDENTIAL_FILE)
   @spec erlang_distribution() :: [String.t()]
   def erlang_distribution, do: @erlang_distribution_env_names
   @spec daemon_dump() :: [String.t()]

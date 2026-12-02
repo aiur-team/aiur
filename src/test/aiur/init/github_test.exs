@@ -35,7 +35,7 @@ defmodule Aiur.Init.GitHubTest do
     test "clears the governed credential file for the human-only lookup" do
       command_fun = fn ["api", "user", "--jq", ".login"], opts ->
         assert opts[:stderr_to_stdout]
-        assert opts[:env] == [{"AIUR_GITHUB_CREDENTIAL_FILE", nil}, {"GH_TOKEN", nil}, {"GITHUB_TOKEN", nil}]
+        assert opts[:env] == [{"GH_TOKEN", nil}, {"GITHUB_TOKEN", nil}]
         {"operator\n", 0}
       end
 

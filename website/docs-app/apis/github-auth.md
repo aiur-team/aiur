@@ -138,22 +138,24 @@ Marking a draft ready in GitHub can start CI. Aiur withholds its ready-for-revie
 
 The agent guards refuse local merges of the configured base and `gh pr update-branch` for approved PRs in the merge queue. The queue tests the merge with the current base, and pushing a base merge would remove the PR from the queue.
 
-Agent processes do **not** inherit `GITHUB_TOKEN` or `GH_TOKEN`. The daemon scrubs them from every agent environment and instead writes the bot PAT to a
-credential file (`~/.aiur/github-budget/agent-token`) that the `gh` guard
-reads.
+Agent processes do **not** inherit `GITHUB_TOKEN` or `GH_TOKEN`, and no agent
+credential file is created. The daemon removes the legacy
+`~/.aiur/github-budget/agent-token` file at startup. The agent `gh` guard does
+not read the host keyring or inject an authenticated token; it only meters
+allowed reads, which therefore work only when GitHub permits anonymous access.
+The guarded `gh auth token` command is refused in agent workspaces. The guard
+is defense in depth, not an OS identity boundary: the backend sandbox must keep
+operator GitHub config and keyrings outside the agent's readable paths.
+Branch pushes and
+pull-request creation run in the daemon after an agent hands back a commit SHA
+or patch through `aiur_publish`.
 
-The wrapper injects the credential only into the real `gh` process it spawns
-for a governed call, for the duration of that call — never into the agent's
-environment and never into the sibling processes the wrapper launches.
-
-So `env | grep -i -E 'GITHUB_TOKEN|GH_TOKEN'` in an agent shell returns nothing, and a bare `curl` to `api.github.com` from an agent workspace is unauthenticated.
-
-This is a **policy boundary, not a capability boundary.** Agents run as the same OS user as the daemon, so an agent that deliberately goes looking can read the credential file, the shared budget database, or the operator keyring.
-
-What the file removes is the raw token from the *environment* of every agent
-process — where a dependency's build script, a `curl` one-liner, or a Node
-fetch would inherit it — and the broker ledger counts the governed calls, not
-every request a determined agent could make.
+The daemon validates the ticket branch and authorized base, imports the change
+into private staging, pushes with the configured publication identity, and
+opens a draft pull request. Direct HTTP clients in an agent workspace remain
+unauthenticated. This removes the previous documented credential-file path;
+it does not provide operating-system isolation between processes sharing the
+same user account.
 
 | Path | Governed by the guard |
 | --- | --- |

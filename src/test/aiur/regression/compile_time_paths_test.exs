@@ -60,6 +60,11 @@ defmodule Aiur.Regression.CompileTimePathsTest do
       "@socket_client_path Path.expand(\"../../../../priv/github_budget_socket.py\", __DIR__)",
       "@external_resource @socket_client_path"
     ],
+    # The current PR-body template is embedded in the release at compile time.
+    "aiur/github/publication.ex" => [
+      "@template_path Path.expand(\"../../../../.github/pull_request_template.md\", __DIR__)",
+      "@external_resource @template_path"
+    ],
     "aiur/github/access/wrapper_recursion.ex" => [
       "@snippet_path Path.expand(\"../../../../priv/guard_recursion.sh\", __DIR__)",
       "@external_resource @snippet_path"

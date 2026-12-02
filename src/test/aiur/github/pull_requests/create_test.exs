@@ -1,0 +1,54 @@
+defmodule Aiur.GitHub.PullRequests.CreateTest do
+  use ExUnit.Case, async: true
+
+  alias Aiur.GitHub.PullRequests.Create
+
+  @sha String.duplicate("a", 40)
+
+  test "creates a draft PR through the budgeted transport and verifies the pushed head" do
+    owner = self()
+    verified_pr = Map.merge(pr(), %{"body" => "Closes #17"})
+    get_count = :atomics.new(1, [])
+
+    request_fun = fn request ->
+      send(owner, {:request, request})
+
+      case request.method do
+        :get ->
+          if :atomics.add_get(get_count, 1, 1) == 1,
+            do: {:ok, %{status: 200, body: []}},
+            else: {:ok, %{status: 200, body: [verified_pr]}}
+
+        :post ->
+          {:ok, %{status: 201, body: verified_pr}}
+      end
+    end
+
+    assert {:ok, %{"number" => 17, "html_url" => "https://github.com/owner/repo/pull/17"}} =
+             Create.create(@sha, "aiur/17-task", "main", "Publish", "Closes #17", token: "machine-user", request_fun: request_fun)
+
+    assert_received {:request, %{method: :get, caller: "publication_find_pull_request", token: "machine-user", url: url}}
+    assert url =~ "head=test-org%3Aaiur%2F17-task"
+    assert_received {:request, %{method: :post, caller: "publication_create_pull_request", body: body}}
+    assert body == %{"title" => "Publish", "head" => "aiur/17-task", "base" => "main", "body" => "Closes #17", "draft" => true}
+    assert_received {:request, %{method: :get, caller: "publication_find_pull_request"}}
+  end
+
+  test "reuses a PR only when GitHub reports the requested commit head" do
+    request_fun = fn request ->
+      case request.caller do
+        "publication_find_pull_request" -> {:ok, %{status: 200, body: [Map.merge(pr(), %{"body" => "body", "title" => "Publish"})]}}
+        "publication_verify_pull_request" -> {:ok, %{status: 200, body: Map.merge(pr(), %{"body" => "body", "title" => "Publish"})}}
+      end
+    end
+
+    assert {:ok, _} = Create.create(@sha, "aiur/17-task", "main", "Publish", "body", token: "machine-user", request_fun: request_fun)
+
+    mismatch_fun = fn _request -> {:ok, %{status: 200, body: [%{pr() | "head" => %{"sha" => String.duplicate("b", 40)}}]}} end
+    assert {:error, :pull_request_head_mismatch} = Create.create(@sha, "aiur/17-task", "main", "Publish", "body", token: "machine-user", request_fun: mismatch_fun)
+  end
+
+  defp pr do
+    %{"number" => 17, "html_url" => "https://github.com/owner/repo/pull/17", "head" => %{"sha" => @sha}}
+  end
+end
