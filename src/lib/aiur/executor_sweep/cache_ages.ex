@@ -6,9 +6,10 @@ defmodule Aiur.ExecutorSweep.CacheAges do
   def for_repo(owner, repo, now_ms \\ System.system_time(:millisecond)) do
     pull_requests = subject_ages(:pull_request, owner, repo, now_ms)
     reviews = subject_ages(:pull_request_reviews, owner, repo, now_ms)
+    detail_ages = Map.merge(pull_requests, reviews, fn _number, pr_age, review_age -> max(pr_age, review_age) end)
 
     %{
-      pull_requests: Map.merge(pull_requests, reviews, fn _number, pr_age, review_age -> max(pr_age, review_age) end),
+      pull_requests: Map.merge(detail_ages, branch_pr_ages(owner, repo, now_ms)),
       merge_group_runs: merge_group_ages(owner, repo, now_ms),
       merge_group_evidence: merge_group_evidence(owner, repo, now_ms)
     }
@@ -92,6 +93,18 @@ defmodule Aiur.ExecutorSweep.CacheAges do
       age = entry_age(entry, now_ms)
       if String.ends_with?(to_string(id), ":refs") and is_list(Map.get(entry, :data)) and is_integer(age), do: %{refs: Map.get(entry, :data), age_ms: age}
     end)
+  end
+
+  # The branch row supplies the PR and landing facts that SnapshotCache overlays.
+  defp branch_pr_ages(owner, repo, now_ms) do
+    for {_key, %{data: %{"number" => number}} = entry} <- Access.list(:branch_pull_request, owner, repo),
+        number = integer_value(number),
+        is_integer(number),
+        age = entry_age(entry, now_ms),
+        is_integer(age),
+        reduce: %{} do
+      ages -> Map.update(ages, number, age, &min(age, &1))
+    end
   end
 
   defp subject_ages(type, owner, repo, now_ms) do

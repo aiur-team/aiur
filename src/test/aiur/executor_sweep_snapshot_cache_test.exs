@@ -31,6 +31,21 @@ defmodule Aiur.ExecutorSweep.SnapshotCacheTest do
              SnapshotCache.read(fn -> %Snapshot{status: :available, tickets: [%{identifier: "3788", labels: []}]} end)
   end
 
+  test "expires approved PR findings using the age of the branch cache that supplied the facts", ctx do
+    owner = ctx.resource_owner
+    repo = ctx.resource_repo
+    pr = %{"number" => 12, "state" => "open", "head" => %{"ref" => "aiur/9-fix", "sha" => "head"}}
+    branch = Map.merge(pr, %{"review_decision" => "APPROVED", "approved_head_sha" => "head", "mergeQueueEntry" => nil, "autoMergeRequest" => nil})
+    assert :ok = ResourceStore.put_resource(ResourceStore.key(:branch_pull_request, owner, repo, 9), branch, source: :poll)
+    snapshot = SnapshotCache.read(fn -> %Snapshot{status: :available} end)
+    now = DateTime.utc_now()
+    assert [%{kind: "approved_pr_not_landing", pull_request: 12, verification: "verified"}] = Enum.filter(Checks.all(snapshot, now), &(&1.kind == "approved_pr_not_landing"))
+
+    later = DateTime.add(now, 61, :minute)
+    stale_ages = SnapshotCache.github_cache_ages(owner, repo, DateTime.to_unix(later, :millisecond))
+    refute Enum.any?(Checks.all(%{snapshot | github_cache_ages: stale_ages}, later), &(&1.kind == "approved_pr_not_landing"))
+  end
+
   test "joins cached PR bodies, current-head reviews, and ticket labels without a fetch" do
     snapshot =
       SnapshotCache.build(

@@ -39,7 +39,7 @@ defmodule Aiur.BaseBranchLiteralGuardTest do
       ~S|if Enum.any?(events, &(elem(&1, 0) == "system.main.ci.flaked")) do|,
       ~S|[{"system.main.ci.flake_rerun", %{sha: observation.sha, signature: observation.digest.signature, outcome: outcome, run_urls: observation.run_urls}}]|,
       ~S|Logger.warning("main-watch reconcile unavailable: #{inspect(reason)}")|,
-      ~S|event = {"system.main.ci.unavailable", %{reason: inspect(reason)}}|,
+      ~S|event = {"system.main.ci.unavailable", %{reason: inspect(reason), unavailable_since_ms: since}}|,
       ~S|event = {"system.main.ci.canary", payload}|,
       ~S|Logger.warning("main-watch persistence failed: #{inspect(reason)}")|,
       ~S|defp attention?("system.main.ci.flake_rerun", %{outcome: outcome}) when is_list(outcome), do: Enum.any?(outcome, &(&1.result.status != "ok"))|,

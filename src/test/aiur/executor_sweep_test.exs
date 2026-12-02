@@ -219,7 +219,7 @@ defmodule Aiur.ExecutorSweepTest do
     assert_receive {:finding, @ticket}, 1_000
     Agent.update(findings, fn _ -> [@unavailable] end)
     send(pid, :sweep)
-    assert_receive {:finding, @unavailable}, 1_000
+    assert_receive {:finding, %{kind: "sweep_source_unavailable", sources: [:tickets]}}, 1_000
     GenServer.stop(pid)
 
     # Restarted while the source is still listing; the ticket finding returns once it is listed.
@@ -233,18 +233,24 @@ defmodule Aiur.ExecutorSweepTest do
     Agent.stop(findings)
   end
 
-  test "a first start keeps quiet until the ticket source has been listed once" do
+  test "the first sweep wakes once for all checks skipped because tickets are unavailable" do
     parent = self()
-    {:ok, findings} = Agent.start_link(fn -> [@unavailable] end)
+    {:ok, findings} = Agent.start_link(fn -> Aiur.ExecutorSweep.Checks.all(%{tickets: nil}, DateTime.utc_now()) end)
 
     assert {:ok, pid} =
              ExecutorSweep.start_link(name: nil, seen_path: fresh_seen_path(), interval_ms: 60_000, sweep_fun: fn -> Agent.get(findings, & &1) end, publish_fun: &send(parent, {:finding, &1}))
 
     _ = :sys.get_state(pid)
+    assert_received {:finding, %{kind: "sweep_source_unavailable", sources: [:tickets], message: message}}
+    assert message =~ "ticket_hygiene"
+    assert message =~ "conflicting_waiting_prs"
+    send(pid, :sweep)
+    _ = :sys.get_state(pid)
+    refute_received {:finding, _}
     Agent.update(findings, fn _ -> [@ticket] end)
     send(pid, :sweep)
     _ = :sys.get_state(pid)
-    refute_receive {:finding, _}, 50
+    refute_received {:finding, _}
     GenServer.stop(pid)
     Agent.stop(findings)
   end

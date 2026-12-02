@@ -27,6 +27,7 @@ defmodule Aiur.ExecutorSweep.SnapshotCache do
       pull_requests = Enum.map(snapshot.pull_requests, &attach_ci(&1, local.ci_wait))
 
       snapshot
+      |> Map.put(:open_tickets, ticket_snapshot)
       |> Map.put(:pull_requests, pull_requests)
       |> Map.put(:merge_queue, merge_queue_entries(pull_requests))
       |> Map.put(:github_cache_ages, github_cache_ages(owner, name))
@@ -75,7 +76,6 @@ defmodule Aiur.ExecutorSweep.SnapshotCache do
 
     %{
       decisions: decisions,
-      open_tickets: Aiur.OpenTicketSource.snapshot(),
       queue_sets: Enum.map(queues, &%{id: &1.queue_id, held: &1.held}),
       idle_slots: idle_slots(fleet),
       focus_set: focus,

@@ -29,6 +29,28 @@ defmodule Aiur.OpenTicketSourceTest do
       assert Enum.find(snapshot.tickets, &(&1.identifier == "10")).labels == ["agent:todo", "complexity:3"]
     end
 
+    test "a hydrated blocker keeps the open-ticket snapshot available for the sweep" do
+      write_workflow_file!(Aiur.Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "#{@owner}/#{@repo}")
+      now = DateTime.utc_now()
+      dependent = gh_issue(8587, "Waiting", ["aiur:todo"]) |> Map.put("updated_at", DateTime.to_iso8601(DateTime.add(now, -2, :day)))
+
+      blocker = gh_issue(8586, "Blocker", [])
+      edge_key = ResourceStore.key(:issue_blocked_by, @owner, @repo, 8587)
+      blocker_key = ResourceStore.key(:issue, @owner, @repo, 8586)
+      assert :ok = ResourceStore.put_resource(edge_key, [blocker], source: :fetch)
+      assert :ok = ResourceStore.put_resource(blocker_key, blocker, source: :fetch)
+
+      on_exit(fn ->
+        ResourceStore.drop_data(edge_key)
+        ResourceStore.drop_data(blocker_key)
+      end)
+
+      server = start_source(request_fun: one_page([dependent]), now_fun: fn -> now end)
+      snapshot = OpenTicketSource.refresh_sync(server)
+      assert %Snapshot{status: :available, tickets: [%{identifier: "8587", blocked_by: ["8586"], blockers_known?: true}]} = snapshot
+      assert Aiur.ExecutorSweep.SnapshotCache.open_tickets(fn -> snapshot end) == [{8587, ["aiur:todo"]}]
+    end
+
     # GitHub serves pull requests from the issues endpoint, so a PR would
     # otherwise appear in the Tickets panel as a ticket nobody can dispatch.
     test "excludes pull requests served by the issues endpoint" do
