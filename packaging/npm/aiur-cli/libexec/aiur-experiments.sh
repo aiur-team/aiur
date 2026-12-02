@@ -6,7 +6,7 @@ cmd_experiments() {
     [ "${1:-}" = submit ] || { echo "aiur: experiments report expects submit <id> --file <file|->" >&2; exit 64; }
     verb=report_submit
   fi
-  case "$verb" in list|show|create|metrics|freeze|import-baseline|abandon|events|preregister|report_submit|stats|analyze) shift ;; *) echo "aiur: experiments expects list, show, events, metrics, create, freeze or import-baseline" >&2; exit 64 ;; esac
+  case "$verb" in list|show|create|metrics|freeze|amend|import-baseline|abandon|events|preregister|report_submit|stats|analyze) shift ;; *) echo "aiur: experiments expects list, show, events, metrics, create, freeze, amend or import-baseline" >&2; exit 64 ;; esac
   [ "$verb" = import-baseline ] && verb=import_baseline
   while [ "$#" -gt 0 ]; do
     arg="$1"; shift
