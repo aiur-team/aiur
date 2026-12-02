@@ -11,9 +11,11 @@ The request pacer may refuse a read as `:shared_budget` before GitHub. Dispatch 
 Daemon Core and GraphQL reads can exceed the host-local rolling minute cap when
 GitHub reports more than half of the same credential's quota remaining. The
 observation is valid for up to two minutes and expires at GitHub's reset
-if that comes first. Hourly ceilings, concurrency limits, shared-store
-admission and GitHub cooldowns still apply. A minute-cap decline logs the
-local admissions and cap alongside the observed GitHub remaining quota and reset.
+if that comes first.
+
+Hourly ceilings, concurrency limits, shared-store admission and GitHub
+cooldowns still apply. A minute-cap decline logs the local admissions and cap
+alongside the observed GitHub remaining quota and reset.
 
 A broker admission waits up to five seconds (1.5 seconds on the Orchestrator process) for transient shared-lease saturation before returning a **local hold**: Aiur backs off, keeps the claim, and keeps attempt counters. The network request deadline starts after admission.
 
