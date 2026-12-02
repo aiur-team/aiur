@@ -2,10 +2,13 @@
 
 ## Releasing to npm
 
-`src/mix.exs` `version:` is the single source of truth, and it always names the
-**next unreleased** version. Every npm version is derived from it, and
-`.github/workflows/release-npm.yml` publishes all four packages (`aiur-cli` plus
-one per platform).
+`src/mix.exs` `version:` is the single source of truth for the **next
+unreleased** `aiur-cli` and platform package versions. The independent
+`@aiur/contracts` and `@aiur/conversation` packages use their own
+`package.json` versions. `.github/workflows/release-npm.yml` publishes both
+consumables on stable releases when those exact versions are not already in the
+registry; repeated releases skip versions that are already published. Nightly
+releases publish the CLI and platform packages only.
 
 | Channel | Trigger | Version | dist-tag |
 | --- | --- | --- | --- |
@@ -22,7 +25,9 @@ gh workflow run release-npm.yml --ref main -f channel=dry-run
 ```
 
 Bump `src/mix.exs` and run `node packaging/scripts/stamp-versions.mjs <version>`
-to keep the npm manifests in sync. The workflow rejects drift and published versions.
+to keep the CLI manifests in sync. Bump each consumable's own `package.json`
+version when its contents change. The workflow rejects CLI manifest drift and
+an already-published CLI version.
 Follow the [release skill](../.claude/skills/release/SKILL.md) to merge the next patch
 into `main` before pushing the stable tag. For a manual stable dispatch, confirm
 the run targets the intended commit before merging the same bump.
