@@ -19,7 +19,6 @@ Aiur.OperatorSendTimeoutTest	*	#6144	2026-12-31
 Aiur.Orchestrator.DispatchChainOutcomeTest	a batch that cannot drain names its stop reason instead of :unknown	#8464	2026-12-16
 Aiur.Orchestrator.DispatchChainOutcomeTest	the outcome of an asynchronous chain is recorded when the chain ends, not when it starts	#8464	2026-12-16
 Aiur.Orchestrator.ListenerModeEventsTest	published mode changes create no target-agent digest item with default bindings	#7845	2026-11-22
-Aiur.Orchestrator.NonblockingQuestionTest	a non-blocking Command records the question without pausing the worker	#6571	2027-01-25
 Aiur.Orchestrator.OperatorMessages.CorrelatedReplayWakeTest	*	#6126	2026-12-31
 Aiur.Orchestrator.OrphanedWorkersTest	a restarted Orchestrator stops the runner its predecessor left holding a lease and redispatches the ticket	#8475	2026-12-16
 Aiur.Orchestrator.OrphanedWorkersTest	a runner that reports to a live Orchestrator without a running entry is stopped and redispatched	#8475	2026-12-16
