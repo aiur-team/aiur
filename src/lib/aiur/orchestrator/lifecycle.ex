@@ -10,6 +10,7 @@ defmodule Aiur.Orchestrator.Lifecycle do
   alias Aiur.GitHub.Listeners
   alias Aiur.Handoff.Adopter
   alias Aiur.Handoff.Protection
+  alias Aiur.Workspace.HookActivity
 
   alias Aiur.Orchestrator.{
     AgentTeardown,
@@ -191,6 +192,7 @@ defmodule Aiur.Orchestrator.Lifecycle do
     subscribe_to_prewarm(opts)
     GatewayPause.subscribe()
     _ = Phoenix.PubSub.subscribe(Aiur.PubSub, "intent:registers")
+    _ = HookActivity.subscribe()
     _ = LiveConversation.subscribe_restarts()
 
     state = schedule_initial_tick(state, Keyword.get(opts, :initial_poll?, true))

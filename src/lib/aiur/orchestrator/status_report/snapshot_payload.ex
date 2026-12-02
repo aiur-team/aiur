@@ -28,6 +28,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
   alias Aiur.Orchestrator.WaitingReason
   alias Aiur.PollCadence
   alias Aiur.Tmux.Socket
+  alias Aiur.Workspace.HookActivity
   alias Aiur.Workspace.Ownership.Retention
 
   @doc false
@@ -244,6 +245,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       last_codex_message: Map.get(metadata, :last_codex_message),
       last_codex_event: Map.get(metadata, :last_codex_event),
       native_hold: Map.get(metadata, :native_hold),
+      workspace_hook: HookActivity.public(metadata),
       work_state: work_state,
       pause_reason: pause_reason,
       tracker_paused: Issue.paused?(metadata.issue),

@@ -36,6 +36,7 @@ defmodule AiurWeb.Build.Payload do
   | agent | nil or nullable model, name, state and effort |
   | agent.state | native_question, active, error, retrying, retries, command, paused, parked, merge-queued, ci-red, body-fix, paused-usage-limit, paused-decision, paused-agent, blocked, handed-off, or nil |
   | agent.native_hold | optional decision_id and nullable since (milliseconds); nil after release |
+  | agent.workspace_hook | hook name and start in epoch milliseconds, or nil |
   | agent.pause | usage_limit_exhausted, ci_wait, or nil |
   | agent.resume_at | usage limit reset milliseconds or nil |
   | agent.effort | none, minimal, low, medium, high, xhigh, max, or nil |

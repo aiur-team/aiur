@@ -39,12 +39,13 @@ defmodule AiurWeb.Build.PayloadSchema do
                   )
                 ),
               "native_hold" => nullable(object(%{"decision_id" => :string, "since" => nullable(:integer)})),
+              "workspace_hook" => nullable(object(%{"name" => {:short_string, 64}, "since" => :integer})),
               "pause" => nullable(enum(~w(usage_limit_exhausted ci_wait))),
               "resume_at" => nullable(:integer),
               "effort" => nullable(enum(~w(none minimal low medium high xhigh max))),
               "reason" => nullable({:short_string, 400})
             },
-            ~w(native_hold pause resume_at reason)
+            ~w(native_hold workspace_hook pause resume_at reason)
           )
         ),
       "est" => nullable(:number),

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { listHTML, stClass, stText } from '../../priv/static/build-home/list.js';
+import { setNow } from '../../priv/static/build-home/clock.js';
 import { resetState, S } from '../../priv/static/build-home/state.js';
 const P = JSON.parse(readFileSync(new URL('../../test/fixtures/build_home/live.json', import.meta.url)));
 resetState();
@@ -33,6 +34,16 @@ test('U2 unknown state does not become Running', () => {
     const t = row('now', { agent }); assert.equal(stClass(t), 'unknown'); assert.equal(stText(t), 'State unknown');
   }
 });
+test('the live status cell names the workspace hook and renders its elapsed seconds', () => {
+  const hook = { name: 'after_create', since: P.now - 2500 };
+  const running = row('now', { agent: { state: 'active', workspace_hook: hook } });
+  setNow(P.now);
+  assert.match(cell(running, 'st'), /workspace hook running 2s \(after_create\)/);
+  setNow(P.now + 5000);
+  assert.match(cell(running, 'st'), /workspace hook running 7s \(after_create\)/);
+  assert.equal(stText({ ...running, agent: { state: 'active' } }), 'Running');
+});
+
 test('usage limits and CI wait keep their causes; unknown states never become Parked', () => {
   const usage = row('now', { agent: { state: 'usage_limited', pause: 'usage_limit_exhausted', resume_at: 1791408000000 } });
   assert.equal(stText(usage), 'Paused · usage limit (resumes at 21:20 UTC)');

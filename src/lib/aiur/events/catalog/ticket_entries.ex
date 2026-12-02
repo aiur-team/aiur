@@ -138,6 +138,8 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     {"ticket.*.workspace.*", "workspace"},
     # aiur/workspace/dirty_guard.ex
     {"ticket.*.workspace.dirty_kept", "workspace"},
+    # aiur/workspace/hook_activity.ex
+    {"ticket.*.workspace.hook_slow", "workspace"},
     # aiur/agent_runner/workspace_guard.ex
     {"ticket.*.workspace.live_session", "agent-runner"},
     # aiur/agent_runner/workspace_guard.ex

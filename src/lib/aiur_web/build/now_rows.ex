@@ -43,7 +43,15 @@ defmodule AiurWeb.Build.NowRows do
           pr: map() | nil,
           priority: pos_integer() | nil,
           lane: String.t() | nil,
-          agent: %{model: String.t() | nil, name: String.t() | nil, state: String.t() | nil, pause: String.t() | nil, resume_at: integer() | nil, effort: String.t() | nil}
+          agent: %{
+            optional(:workspace_hook) => %{name: String.t(), since: integer()},
+            model: String.t() | nil,
+            name: String.t() | nil,
+            state: String.t() | nil,
+            pause: String.t() | nil,
+            resume_at: integer() | nil,
+            effort: String.t() | nil
+          }
         }
   @type source_block :: %{
           required(:state) => String.t(),
@@ -138,7 +146,16 @@ defmodule AiurWeb.Build.NowRows do
         reason: if(is_binary(row[:capacity_reason]), do: String.slice(row[:capacity_reason], 0, 400))
       }
     }
+    |> put_workspace_hook(workspace_hook(row))
   end
+
+  defp put_workspace_hook(facts, nil), do: facts
+  defp put_workspace_hook(facts, hook), do: put_in(facts, [:agent, :workspace_hook], hook)
+
+  defp workspace_hook(%{runtime: %{workspace_hook: %{name: name, started_at: %DateTime{} = started_at}}}),
+    do: %{name: name, since: SourceFreshness.ms(started_at)}
+
+  defp workspace_hook(_row), do: nil
 
   defp native_hold(row) do
     case get_in(row, [:reasons, :native_hold]) do
@@ -181,7 +198,11 @@ defmodule AiurWeb.Build.NowRows do
 
   defp mark_todo_starting(row, todo_ids) do
     identity = Map.get(row, :identity)
-    todo_starting? = get_in(row, [:runtime, :work_state]) == :starting and is_map(identity) and MapSet.member?(todo_ids, Map.get(identity, :identifier))
+
+    todo_starting? =
+      get_in(row, [:runtime, :work_state]) == :starting and is_nil(workspace_hook(row)) and
+        is_map(identity) and MapSet.member?(todo_ids, Map.get(identity, :identifier))
+
     update_in(row, [:runtime], &Map.put(&1, :todo_starting?, todo_starting?))
   end
 

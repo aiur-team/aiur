@@ -15,6 +15,7 @@ defmodule Aiur.AgentPubSub do
 
   @pubsub Aiur.PubSub
   @fleet_refresh_topic "agents:fleet_refresh"
+  @workspace_hooks_topic "agents:workspace_hooks_changed"
 
   @doc false
   @spec dispatch([{pid(), term()}], pid() | :none, term()) :: :ok
@@ -70,6 +71,15 @@ defmodule Aiur.AgentPubSub do
   @spec broadcast_fleet_refresh() :: :ok
   def broadcast_fleet_refresh,
     do: do_broadcast(@fleet_refresh_topic, :fleet_changed, FleetRefresh)
+
+  @doc false
+  @spec subscribe_workspace_hooks() :: :ok | {:error, term()}
+  def subscribe_workspace_hooks, do: Phoenix.PubSub.subscribe(@pubsub, @workspace_hooks_topic)
+
+  @doc false
+  @spec broadcast_workspace_hooks_change() :: :ok
+  def broadcast_workspace_hooks_change,
+    do: do_broadcast(@workspace_hooks_topic, {:workspace_hooks_changed, nil})
 
   @spec subscribe_status() :: :ok | {:error, term()}
   def subscribe_status, do: Phoenix.PubSub.subscribe(@pubsub, AgentEvents.status_topic())

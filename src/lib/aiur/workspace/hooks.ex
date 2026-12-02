@@ -4,7 +4,7 @@ defmodule Aiur.Workspace.Hooks do
   require Logger
   alias Aiur.{AgentBuildGuard, BuildGate, Config, RepoBase, Signal}
   alias Aiur.AgentEnvironment.GitIdentity
-  alias Aiur.Workspace.{Context, Preflight, Reconstruction, Remote}
+  alias Aiur.Workspace.{Context, HookActivity, Preflight, Reconstruction, Remote}
 
   @spec run_after_create(Path.t(), map(), boolean() | :materialized, String.t() | nil) ::
           :ok | {:error, term()}
@@ -54,11 +54,16 @@ defmodule Aiur.Workspace.Hooks do
     do: run_local_hook(command, workspace, issue_context, hook_name, workspace)
 
   def run_hook(command, workspace, issue_context, hook_name, worker_host) when is_binary(worker_host) do
-    timeout_ms = Config.settings!().hooks.timeout_ms
+    hooks = Config.settings!().hooks
 
     Logger.info("Running workspace hook hook=#{hook_name} #{Context.log_context(issue_context)} workspace=#{workspace} worker_host=#{worker_host}")
 
-    case Remote.run_remote_command(worker_host, remote_hook_command(command, workspace, issue_context), timeout_ms) do
+    result =
+      HookActivity.observe(issue_context, hook_name, hooks.slow_alert_ms, fn ->
+        Remote.run_remote_command(worker_host, remote_hook_command(command, workspace, issue_context), hooks.timeout_ms)
+      end)
+
+    case result do
       {:ok, cmd_result} ->
         handle_hook_command_result(cmd_result, workspace, issue_context, hook_name)
 
@@ -88,7 +93,8 @@ defmodule Aiur.Workspace.Hooks do
   end
 
   defp run_local_hook(command, workspace, issue_context, hook_name, build_guard_root) do
-    timeout_ms = Config.settings!().hooks.timeout_ms
+    hooks = Config.settings!().hooks
+    timeout_ms = hooks.timeout_ms
     started_at = System.monotonic_time(:millisecond)
 
     Logger.info("Running workspace hook hook=#{hook_name} #{Context.log_context(issue_context)} workspace=#{workspace} worker_host=local")
@@ -122,7 +128,12 @@ defmodule Aiur.Workspace.Hooks do
       hook_env =
         startup_env ++ build_gate_env ++ hook_env(issue_context, runner_pid: self())
 
-      case run_local_hook_command(shell, scrubbed_command, workspace, hook_env, timeout_ms) do
+      result =
+        HookActivity.observe(issue_context, hook_name, hooks.slow_alert_ms, fn ->
+          run_local_hook_command(shell, scrubbed_command, workspace, hook_env, timeout_ms)
+        end)
+
+      case result do
         {:ok, cmd_result} ->
           elapsed_ms = System.monotonic_time(:millisecond) - started_at
 
