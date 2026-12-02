@@ -7,7 +7,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
 
   alias Aiur.BuildQueue.Hints
   alias Aiur.{Commands, Config, Issue}
-  alias Aiur.Orchestrator.{DependencyGate, DispatchPolicy.DesignGate, DispatchPolicy.Epic, DispatchPolicy.IssueStates, DispatchPolicy.SpendCap, Slots, State}
+  alias Aiur.Orchestrator.{ConfirmedBlockers, DependencyGate, DispatchPolicy.DesignGate, DispatchPolicy.Epic, DispatchPolicy.IssueStates, DispatchPolicy.SpendCap, Slots, State}
 
   require Logger
 
@@ -141,7 +141,9 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
   # so dispatching it only burns no-op rework turns (#4898).
   @spec issue_held_by_dependency?(term(), MapSet.t()) :: boolean()
   def issue_held_by_dependency?(%Issue{state: state} = issue, terminal_states) when is_binary(state) do
-    normalize_issue_state(state) in ["todo", "rework"] and holding_blockers(issue, terminal_states) != []
+    if normalize_issue_state(state) in ["todo", "rework"],
+      do: holding_blockers(issue, terminal_states) != [],
+      else: ConfirmedBlockers.holding(issue) != []
   end
 
   def issue_held_by_dependency?(_issue, _terminal_states), do: false
@@ -167,12 +169,10 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
   was invisible unless the reader dumped the list (#2751).
   """
   @spec describe_dependency_hold(term(), MapSet.t()) :: String.t()
-  def describe_dependency_hold(%Issue{blocked_by: blockers} = issue, terminal_states)
-      when is_list(blockers) do
+  def describe_dependency_hold(%Issue{blocked_by: blockers} = issue, terminal_states) do
     {holding, details} = DependencyGate.hold_details(issue, terminal_states)
-    description = describe_hold(holding, length(blockers) - length(holding))
-    detail_text = if details == [], do: "", else: " [#{Enum.join(details, "; ")}]"
-    description <> detail_text <> "; needs #{Hints.trigger_for(issue.id)}"
+    description = describe_hold(holding, length(List.wrap(blockers)) - Enum.count(holding, &(not Map.get(&1, :confirmed?, false))))
+    if details == [], do: description, else: description <> " [#{Enum.join(details, "; ")}]; needs #{Hints.trigger_for(issue.id)}"
   end
 
   def describe_dependency_hold(_issue, _terminal_states), do: @unknown_dependency_hold
@@ -194,6 +194,8 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
   end
 
   defp ignored_suffix(_count), do: ""
+
+  defp blocker_label(%{identifier: identifier, confirmed?: true}), do: "confirmed blocker #{issue_number_sigil(identifier)}#{identifier} (waiting for merge or closure)"
 
   defp blocker_label(%{identifier: identifier} = blocker)
        when is_binary(identifier) and identifier != "" do
