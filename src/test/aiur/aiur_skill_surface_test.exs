@@ -18,7 +18,7 @@ defmodule Aiur.AiurSkillSurfaceTest do
     stub-then-fetch.md
     dictated-input.md
   )
-  @codex_exposed_aiur_skills ~w(aiur-about aiur-agent aiur-build aiur-debug aiur-experiment aiur-init aiur-monitor aiur-run design-import land)
+  @codex_exposed_aiur_skills ~w(aiur-about aiur-agent aiur-build aiur-command aiur-debug aiur-experiment aiur-init aiur-monitor aiur-run design-import land)
   # Executor-only skills are not installed into issue workers or exposed to Codex.
   @claude_executor_only_skills ~w(aiur-handoff aiur-meta aiur-newsletter release)
 
