@@ -3,7 +3,7 @@ defmodule Aiur.DecisionProjectionRecoveryTest do
   import ExUnit.CaptureIO
   import ExUnit.CaptureLog
   import Aiur.TestSupport, only: [receive_barrier: 1]
-  alias Aiur.{AgentControlCLI, DecisionQuery, DecisionStore, JsonStore}
+  alias Aiur.{Commands, DecisionQuery, DecisionStore, JsonStore}
   alias Aiur.DecisionStore.ProjectionRecovery
   alias Aiur.Events.Exchange
 
@@ -215,19 +215,12 @@ defmodule Aiur.DecisionProjectionRecoveryTest do
   end
 
   test "stale status renders timestamp and age, unknown timestamp renders age unknown", %{tmp_dir: dir} do
-    original = Process.whereis(DecisionStore)
-    if original, do: Process.unregister(DecisionStore)
-    pid = start_store(dir, name: DecisionStore)
-
-    on_exit(fn ->
-      if Process.whereis(DecisionStore) == pid, do: Process.unregister(DecisionStore)
-      if original && Process.alive?(original), do: Process.register(original, DecisionStore)
-    end)
-
+    # The registered store publishes the shared dispatch read model.
+    pid = start_store(dir)
     broken = break_projection(dir)
     assert {:ok, _} = request(pid, "status")
     assert {:projection_stale, since} = DecisionStore.health(pid)
-    output = capture_io(fn -> AgentControlCLI.status(fleet_view: {:ok, %{statuses: []}, %{status: :current, reason: nil, age_seconds: 0}}, global_paused: false) end)
+    output = capture_io(fn -> Commands.print_projection_status(pid) end)
     assert output =~ DateTime.to_iso8601(since)
     assert output =~ ~r/\(age \d+s\)/
     assert ProjectionRecovery.label({:projection_stale, nil}) =~ "age unknown"

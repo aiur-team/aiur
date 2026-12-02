@@ -5,7 +5,7 @@ files. No Aiur daemon, dashboard, agent CLI, or parent application is needed.
 
 ## Quick start (five steps)
 
-1. Install Elixir 1.19 / OTP 28 and Node 24 (Node is needed only for tests).
+1. Install Elixir 1.19 / OTP 28 and Node 24 (needed for GPT-Live and tests).
 2. Enter `packages/elixir/voice_converse/examples/local_host` and run `mix deps.get`.
 3. Edit `briefing.md` and `notes.md` to describe your project.
 4. Run `mix run --no-halt`. The default fake provider opens a silent session
@@ -25,21 +25,22 @@ there is no `.aiur/config` discovery or `.env` loading.
 | --- | --- | --- |
 | `VOICE_HOST_ROOT` | current directory | Directory holding Markdown, NDJSON and transcripts |
 | `VOICE_HOST_PORT` | `4100` | HTTP and WebSocket port; IPv4 loopback only |
-| `VOICE_HOST_PROVIDER` | `fake` | `fake`, `openai`, or `elevenlabs` |
+| `VOICE_HOST_PROVIDER` | `fake` | `fake`, `openai_live`, `openai_realtime`, or `elevenlabs` |
 | `VOICE_HOST_MODEL` | `fake` | Explicit model for the chosen provider |
 | `VOICE_HOST_CLOUD_ACCEPTED` | false | Set `true` to accept sending audio/text to a cloud provider |
 | `VOICE_HOST_ELEVENLABS_AGENT_ID` | absent | Your configured ElevenLabs conversational agent id |
 
 The credentials port reads `OPENAI_API_KEY`, `ELEVENLABS_API_KEY`,
 `GEMINI_API_KEY`, and `ANTHROPIC_API_KEY` at use time. Gemini and Anthropic
-credentials are exposed for future host extensions; this example selects only
-the currently implemented OpenAI Realtime and ElevenLabs Agents transports.
+credentials are exposed for future host extensions.
 
-For OpenAI, export `OPENAI_API_KEY`, `VOICE_HOST_PROVIDER=openai`, your
-`VOICE_HOST_MODEL`, and `VOICE_HOST_CLOUD_ACCEPTED=true`. For ElevenLabs,
-export `ELEVENLABS_API_KEY`, `VOICE_HOST_PROVIDER=elevenlabs`, your model,
-`VOICE_HOST_ELEVENLABS_AGENT_ID`, and the same cloud acceptance. Real sessions
-can incur provider charges. Tests never select these transports.
+For OpenAI, export `OPENAI_API_KEY` and `VOICE_HOST_CLOUD_ACCEPTED=true`. Select
+`VOICE_HOST_PROVIDER=openai_live` with `VOICE_HOST_MODEL=gpt-live-1`, or
+`VOICE_HOST_PROVIDER=openai_realtime` with `VOICE_HOST_MODEL=gpt-realtime-2.1`.
+Existing `VOICE_HOST_PROVIDER=openai` settings still select Realtime. For
+ElevenLabs, export `ELEVENLABS_API_KEY`, `VOICE_HOST_PROVIDER=elevenlabs`, your
+model, `VOICE_HOST_ELEVENLABS_AGENT_ID`, and the same cloud acceptance. Real
+sessions incur provider charges. Tests select a fake transport.
 
 The host installs an ephemeral HMAC signing secret and supplies the issuer and
 credentials through ports. Tokens expire after five minutes and are never

@@ -63,6 +63,23 @@ size reconciliation in [#3446][ledger]. Use the replacement sequence and
 existing work links in the [module-boundary audit][audit] for standalone
 daemon boundaries. No lower-severity findings were logged in this pass.
 
+## Operator smoke
+
+The four checks from [PR #8474's Local tests][smoke-source] are pending on
+current `main`. The issue workspace cannot restart the Executor daemon, launch
+the sandbox that supplies the live dashboard and TUI, or operate the paired
+Stream Deck+. [Smoke follow-up][smoke]
+
+| Check | Result | Evidence to capture |
+| --- | --- | --- |
+| CLI | Pending | Dated restart and status output showing the loaded build matches the current `main` SHA. |
+| TUI | Pending | Chat pane capture showing the sent smoke message, delivery state and agent reply. |
+| Dashboard | Pending | Screenshots showing the smoke ticket's Build history and replies, the Analytics run source and chart, and the latest conversation entry in Streamdeck. |
+| Stream Deck+ | Pending | Device and dashboard evidence showing the dictated phrase appears once and the deck displays the updated conversation. |
+
+Record each pass or fail with the tested SHA, date and evidence in
+[#8483][smoke]. File and link a separate ticket for each observed failure.
+
 [acceptance]: https://github.com/aiur-team/aiur/issues/3487
 [api-docs]: https://github.com/aiur-team/aiur/issues/3409
 [audit]: 2026-11-29-module-boundaries.md
@@ -72,5 +89,7 @@ daemon boundaries. No lower-severity findings were logged in this pass.
 [ledger]: https://github.com/aiur-team/aiur/issues/3446
 [plan]: https://github.com/aiur-team/aiur/blob/6732f5f9f448b1857a9643993849635f85321e19/docs/plans/2026-09-29-001-refactor-production-readiness-plan.md#u8-retire-the-universal-file-size-debt
 [queue]: https://github.com/aiur-team/aiur/issues/3253
+[smoke]: https://github.com/aiur-team/aiur/issues/8483
+[smoke-source]: https://github.com/aiur-team/aiur/pull/8474#local-tests
 [skills]: https://github.com/aiur-team/aiur/issues/3392
 [style]: https://github.com/aiur-team/aiur/issues/3416
