@@ -385,7 +385,7 @@ defmodule Aiur.Orchestrator.TrackerHealthTest do
       assert delay(registry, state) == 120_000
 
       # And a delivery after degradation widens it again.
-      {:ok, _mode} = ModeRegistry.record_delivery(@repo, server: registry, at: at(1_001))
+      {:ok, _mode} = ModeRegistry.record_delivery(@repo, server: registry, at: at(2_001))
       assert_received {:alert, "webhook.recovered", _message, _opts}
       assert delay(registry, state) == 240_000
     end

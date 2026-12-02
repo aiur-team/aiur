@@ -12,7 +12,7 @@ defmodule Aiur.Config.Schema.Webhooks do
     # @config-detail webhooks.repos | list of `owner/name` | `[]` | Repos expected to deliver webhooks. A hint only. A listed repo keeps polling at full rate until it actually delivers. |
     field(:repos, {:array, :string}, default: [])
     # @config-reference config-configuration-04 webhooks.relay_targets
-    # @config-detail webhooks.relay_targets | map of owner/name to peer names | empty map | Registered gateway names serving each repo. Set only on the public ingress. |
+    # @config-detail webhooks.relay_targets | map of owner/name to peer names | `%{}` | Registered gateway names serving each repo. Set only on the public ingress. |
     field(:relay_targets, :map, default: %{})
     # @config-reference config-configuration-04 webhooks.secrets_file
     # @config-detail webhooks.secrets_file | string | nil | Mode-0600 JSON file mapping lowercase repository names to signing secrets. Unlisted repositories are refused. |
