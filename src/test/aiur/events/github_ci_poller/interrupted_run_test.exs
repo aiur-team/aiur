@@ -47,7 +47,9 @@ defmodule Aiur.Events.GithubCIPoller.InterruptedRunTest do
   test "a failed aggregate with cancelled inputs reruns once and keeps waiting, while a failed input still routes to rework", %{opts: opts} do
     opts = Keyword.put(opts, :request_fun, actions([run(99, "failure")]))
     gate = job(3, "required", "failure", 15, 16)
-    upstream = [job(1, "changes", "cancelled", 1, 5), job(2, "workspace", "cancelled", 2, 14)]
+    changes = %{job(1, "changes", "cancelled", 1, 5) | "check_suite_id" => 1001}
+    workspace = %{job(2, "workspace", "cancelled", 2, 14) | "check_suite_id" => 1001}
+    upstream = [changes, workspace]
 
     cancelled = poll([gate | upstream], opts)
     assert %{decision: :pending, pending_reason: :ci_cancelled} = cancelled
@@ -88,7 +90,14 @@ defmodule Aiur.Events.GithubCIPoller.InterruptedRunTest do
 
     old_gate = job(3, "required", "failure", 15, 16)
     old_job = job(1, "changes", "cancelled", 1, 14)
-    new_job = %{job(11, "changes", nil, 17, 18) | "status" => "in_progress", "check_suite_id" => "new-suite"}
+
+    new_job = %{
+      job(11, "changes", nil, 17, 18)
+      | "status" => "in_progress",
+        "check_suite_id" => "new-suite",
+        "details_url" => "https://github.com/owner/repo/actions/runs/100/job/11"
+    }
+
     interrupted = poll([old_gate, old_job, new_job], opts)
     still_waiting = apply_verdict(state, issue, interrupted, opts)
     sync_recorder(recorder)
