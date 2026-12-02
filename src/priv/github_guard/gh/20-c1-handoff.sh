@@ -33,7 +33,40 @@ update_branch_handoff() {
       return 0
       ;;
   esac
-  return 1
+  shift 2
+  queued_update_branch "$@"
+}
+
+# Resolve the same PR selector that update-branch will use, including --repo.
+# A live queue read is needed only for an approved PR.
+queued_update_branch() {
+  argc=$#
+  while [ "$argc" -gt 0 ]; do
+    arg=$1
+    shift
+    case "$arg" in --rebase|--rebase=*) ;; *) set -- "$@" "$arg" ;; esac
+    argc=$((argc - 1))
+  done
+
+  approved_url=$("$0" pr view "$@" --json url,reviewDecision --jq 'select(.reviewDecision == "APPROVED") | .url' 2>/dev/null || true)
+  case "$approved_url" in
+    https://github.com/*/*/pull/*) ;;
+    *) return 1 ;;
+  esac
+
+  pr_path=${approved_url#https://github.com/}
+  pr_repo=${pr_path%/pull/*}
+  pr_number=${pr_path##*/}
+  case "$pr_number" in *[!0-9]*|'') return 1 ;; esac
+
+  queued=$("$0" api graphql \
+    -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){isInMergeQueue reviewDecision}}}' \
+    -f o="${pr_repo%%/*}" -f r="${pr_repo#*/}" -F n="$pr_number" \
+    --jq '.data.repository.pullRequest | .isInMergeQueue and .reviewDecision == "APPROVED"' 2>/dev/null || true)
+
+  [ "$queued" = true ] || return 1
+  printf '%s\n' "aiur: refusing gh pr update-branch: approved PR #$pr_number is in the merge queue and updating its base would remove it" >&2
+  return 0
 }
 
 

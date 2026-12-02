@@ -27,11 +27,11 @@ todo  in-progress  ci-wait  human-review  rework  merging  done  error  cancelle
 | `agent:todo` | Queued and dispatchable. |
 | `agent:in-progress` | An agent run is active. |
 | `agent:ci-wait` | Code complete; waiting for terminal CI. Active for polling but **never dispatchable**. |
-| `agent:human-review` | CI passed; the PR is ready for human review. |
+| `agent:human-review` | CI passed; the PR is ready for human review. The landing watcher applies the configured `merge_policy.review_policy` after its current-head review, required-check, and command gates pass; ticket state alone does not decide the landing action. |
 | `agent:rework` | CI or review requires another run. |
 | `agent:merging` | An accepted PR entering merge. Active for polling but **never dispatchable**. |
 | `agent:done` | Work complete. Terminal. |
-| `agent:error` | The agent hit an execution failure. In neither the active nor the terminal set, so it is never auto-redispatched — an operator (or bounded auto-resume on transient causes) must clear it. With `pr_health.enabled`, an error ticket whose open, non-draft PR has a blocking `CHANGES_REQUESTED` review at its head moves to `agent:rework` once per review. |
+| `agent:error` | The agent hit an execution failure. In neither the active nor the terminal set, so it is never auto-redispatched — an operator (or bounded auto-resume on transient causes) must clear it. A passing CI rerun moves an unpaused error ticket with a linked PR to `agent:rework`; with `pr_health.enabled`, a blocking `CHANGES_REQUESTED` review at the current head also moves it to rework once per review. |
 | `agent:budget-exhausted` | The ticket reached its configured USD spend cap. Aiur persisted the exhaustion fence, stopped its agent, and closed the ticket. This is terminal and distinct from failure or cancellation. |
 | `agent:cancelled` / `agent:canceled` | Terminal cancellation. **Both spellings exist**; both are real labels. |
 

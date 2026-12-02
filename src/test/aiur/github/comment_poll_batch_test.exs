@@ -438,7 +438,7 @@ defmodule Aiur.GitHub.CommentPollBatchTest do
 
   # The normalized payload is handed to the poller as the PR object, so the
   # batch's own bookkeeping keys must not leak into it.
-  test "strips batch-internal keys from the pull request payload" do
+  test "retains the PR body for review evidence and strips batch-internal keys" do
     request_fun = fn %{method: :post} ->
       {:ok,
        %{
@@ -446,7 +446,7 @@ defmodule Aiur.GitHub.CommentPollBatchTest do
          body: %{
            "data" => %{
              "repository" => %{
-               "target_0" => pull_request(77, "feature/watched"),
+               "target_0" => Map.put(pull_request(77, "feature/watched"), "body", "Review evidence"),
                "branch_0_0" => %{"pageInfo" => %{"hasNextPage" => false}, "nodes" => []}
              }
            }
@@ -455,6 +455,8 @@ defmodule Aiur.GitHub.CommentPollBatchTest do
     end
 
     assert {:ok, %{"77" => batch}} = CommentPollBatch.fetch(["77"], request_fun: request_fun)
+
+    assert batch.open_pull_request["body"] == "Review evidence"
 
     # The whole key set, not a list of three names. Naming the keys that must be
     # absent only guards the ones somebody remembered: `:review_threads_page_info`
@@ -466,6 +468,7 @@ defmodule Aiur.GitHub.CommentPollBatchTest do
                "approved_head_sha",
                "autoMergeRequest",
                "base",
+               "body",
                "created_at",
                "draft",
                "head",

@@ -86,9 +86,14 @@ defmodule Aiur.Workspace do
              lifecycle,
              issue_context.start_point
            ),
-         :ok <- Provisioner.ensure_workspace_usable(workspace, worker_host, created?),
-         bootstrap? <- Provisioner.bootstrap_required?(workspace, worker_host, created?),
-         :ok <- Hooks.run_after_create(workspace, issue_context, bootstrap?, worker_host),
+         :ok <- Provisioner.ensure_workspace_usable(workspace, worker_host, created?) do
+      bootstrap? = Provisioner.bootstrap_required?(workspace, worker_host, created?)
+      finish_provisioning(workspace, worker_host, issue_context, bootstrap?, verify_logs_only_bootstrap?)
+    end
+  end
+
+  defp finish_provisioning(workspace, worker_host, issue_context, bootstrap?, verify_logs_only_bootstrap?) do
+    with :ok <- Hooks.run_after_create(workspace, issue_context, bootstrap?, worker_host),
          :ok <- Trash.install_links(workspace, worker_host),
          :ok <- verify_logs_only_bootstrap(workspace, worker_host, verify_logs_only_bootstrap?),
          :ok <- GitMetadata.ensure_agent_logs_excluded(workspace, worker_host),

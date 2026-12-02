@@ -60,12 +60,13 @@ defmodule Aiur.LandingWatch.Observer do
            Access.github_graphql(
              Keyword.get(opts, :request_fun, &Access.default_request_fun/1),
              token,
-             "query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){headRefOid reviewDecision mergeable mergeStateStatus autoMergeRequest{enabledAt} mergeQueueEntry { id } reviews(states:APPROVED,last:1){nodes{commit{oid}}}}}}",
+             "query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){state isDraft headRefOid reviewDecision mergeable mergeStateStatus autoMergeRequest{enabledAt} mergeQueueEntry { id } reviews(states:APPROVED,last:1){nodes{commit{oid}}}}}}",
              %{owner: owner, repo: repo, number: number},
              caller: "landing_watch_revalidate"
            ),
          true <-
-           Map.get(pr, "headRefOid") == expected_head and Classifier.approved_at_head?(pr) and
+           Map.get(pr, "headRefOid") == expected_head and
+             Classifier.approved_at_head?(pr) and
              is_nil(Map.get(pr, "mergeQueueEntry")) and is_nil(Map.get(pr, "autoMergeRequest")) do
       mergeability_verdict(pr)
     else

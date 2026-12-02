@@ -53,6 +53,19 @@ defmodule AiurEngineOneshotTest do
     refute out =~ "IO.puts(:stderr"
   end
 
+  # Launcher-contract guard: agent workspaces carry an explicit empty local
+  # caller hint when invoking the status RPC.
+  test "status carries its local caller hint over RPC" do
+    {out, 0} =
+      run_sourced_engine(
+        ~s|run_control_rpc() { printf 'RPC:%s\\n' "$1"; }; cmd_status|,
+        [{"AIUR_AGENT_WORKSPACE", "test-workspace"}]
+      )
+
+    assert out =~ ~s|RPC:Aiur.AgentControlCLI.status(as: "")|
+    refute out =~ "IO.puts(:stderr"
+  end
+
   # #2638: `./.env` is the more specific scope, so it loads before
   # `~/.aiur/.env`, and GitHub credentials resolve as one group from the first
   # file that declares any member. A global GITHUB_APP_* triple must never
