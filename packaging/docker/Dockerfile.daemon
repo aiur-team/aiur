@@ -31,4 +31,6 @@ RUN chmod 755 /usr/local/bin/aiur-daemon-entrypoint
 USER aiur
 WORKDIR /config
 EXPOSE 4000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
+    CMD curl --fail --silent --show-error "http://127.0.0.1:${PORT:-4000}/healthz" >/dev/null || exit 1
 ENTRYPOINT ["/usr/local/bin/aiur-daemon-entrypoint"]
