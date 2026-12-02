@@ -3,16 +3,36 @@ defmodule Aiur.Experiments.Evaluation do
 
   @spec start(map(), GenServer.from(), (-> term()), (term() -> term())) :: tuple()
   def start(%{evaluation: nil} = state, from, prepare, finish) do
-    owner = self()
-    token = make_ref()
-    {:ok, pid} = Task.Supervisor.start_child(Aiur.TaskSupervisor, fn -> send(owner, {:evaluation_finished, token, protected(prepare)}) end)
-    monitor = Process.monitor(pid)
-    timer = Process.send_after(owner, {:evaluation_timeout, token}, state.evaluation_timeout_ms)
-    job = %{pid: pid, token: token, monitor: monitor, timer: timer, from: from, finish: finish}
-    {:noreply, %{state | evaluation: job}}
+    {:noreply,
+     launch(state, prepare, fn result, state ->
+       GenServer.reply(from, finish.(result))
+       state
+     end)}
   end
 
   def start(state, _from, _prepare, _finish), do: {:reply, {:error, :evaluation_busy}, state}
+
+  @spec start_async(map(), map(), (-> term()), (term(), map() -> map())) :: tuple()
+  def start_async(%{evaluation: nil} = state, receipt, prepare, finish),
+    do: {:reply, {:ok, receipt}, launch(state, prepare, finish)}
+
+  def start_async(state, _receipt, _prepare, _finish),
+    do: {:reply, {:error, :evaluation_busy}, state}
+
+  defp launch(state, prepare, finish) do
+    owner = self()
+    token = make_ref()
+
+    {:ok, pid} =
+      Task.Supervisor.start_child(Aiur.TaskSupervisor, fn ->
+        send(owner, {:evaluation_finished, token, protected(prepare)})
+      end)
+
+    monitor = Process.monitor(pid)
+    timer = Process.send_after(owner, {:evaluation_timeout, token}, state.evaluation_timeout_ms)
+    job = %{pid: pid, token: token, monitor: monitor, timer: timer, finish: finish}
+    %{state | evaluation: job}
+  end
 
   @spec handle(term(), map()) :: tuple()
   def handle({:evaluation_finished, token, result}, %{evaluation: %{token: token}} = state), do: complete(state, result)
@@ -38,8 +58,7 @@ defmodule Aiur.Experiments.Evaluation do
   defp complete(%{evaluation: job} = state, result) do
     Process.cancel_timer(job.timer)
     Process.demonitor(job.monitor, [:flush])
-    GenServer.reply(job.from, job.finish.(result))
-    {:noreply, %{state | evaluation: nil}}
+    {:noreply, job.finish.(result, %{state | evaluation: nil})}
   end
 
   defp protected(prepare) do

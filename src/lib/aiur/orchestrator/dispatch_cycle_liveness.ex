@@ -125,7 +125,9 @@ defmodule Aiur.Orchestrator.DispatchCycleLiveness do
   defp overdue_ms(state), do: interval(state) * 2
 
   defp stage(state) do
-    case state.tracker_tasks |> Map.values() |> Enum.map(& &1.key) do
+    keys = for {_ref, %{key: key}} <- state.tracker_tasks, not match?({:retry_poll, _}, key), do: key
+
+    case keys do
       [] -> if(state.poll_check_in_progress, do: "polling", else: "waiting for dispatch cycle")
       keys -> Enum.map_join(keys, ", ", &inspect/1)
     end
