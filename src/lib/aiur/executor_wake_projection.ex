@@ -25,6 +25,12 @@ defmodule Aiur.ExecutorWakeProjection do
 
   def project(_event), do: :ignore
 
+  @spec command_request(String.t(), String.t(), pos_integer()) :: {:ok, map()}
+  def command_request(ticket, decision_id, event_id) do
+    {:ok, record} = project(%{topic: "ticket.#{ticket}.agent.command.requested", id: event_id})
+    {:ok, Map.merge(record, %{"decision_id" => decision_id, "blocking" => false, "action" => "requested"})}
+  end
+
   defp project("system.newsletter.ready" = topic, event, pr, head_sha, review_sha) do
     {:ok, record} = project("newsletter.ready", event, pr, head_sha, review_sha)
     {:ok, Map.merge(record, %{"topic" => topic, "topic_class" => topic, "report_path" => value(event, :report_path), "pdf_path" => value(event, :pdf_path)})}

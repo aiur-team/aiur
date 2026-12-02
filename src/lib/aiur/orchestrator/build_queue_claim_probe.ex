@@ -5,7 +5,7 @@ defmodule Aiur.Orchestrator.BuildQueueClaimProbe do
 
   alias Aiur.BuildQueue.{ClaimProbe, Hints}
   alias Aiur.Orchestrator
-  alias Aiur.Orchestrator.{DispatchCandidates, DispatchPolicy, IssueSync, OptimisticLedger, QueueSetSlots, State}
+  alias Aiur.Orchestrator.{AuthorizationDecline, DispatchCandidates, DispatchPolicy, IssueSync, OptimisticLedger, QueueSetSlots, State}
 
   @impl true
   def next_set, do: next_set(Aiur.Project.whereis(Aiur.Orchestrator))
@@ -67,8 +67,9 @@ defmodule Aiur.Orchestrator.BuildQueueClaimProbe do
   end
 
   defp classify_decline(state, id) do
-    case Map.get(state.dispatch_declines, id) do
+    case AuthorizationDecline.kind(Map.get(state.dispatch_declines, id)) do
       :unauthorized -> {:declined, :unauthorized}
+      :authorization_deferred -> :authorization_pending
       nil -> :unclaimed
       :queue_set_order -> {:declined, {:queue_set_order, QueueSetSlots.waiting(id, state)}}
       reason -> {:declined, reason}

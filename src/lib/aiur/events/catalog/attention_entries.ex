@@ -6,6 +6,10 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
   alias Aiur.Events.Catalog.Entry
 
   @alerts [
+    # aiur/ticket_ledger/monitor.ex
+    {"ticket.*.agent.attention.orphaned_prefix", "orchestration"},
+    # aiur/ticket_ledger/monitor.ex
+    {"ticket.*.agent.attention.orphaned_prefix.resolved", "orchestration"},
     # aiur/landing_watch/held_approval.ex
     {"ticket.*.agent.attention.approved_pr_not_armed_for_merge", "orchestration"},
     # aiur/orchestrator/reconciler/reactivation.ex
@@ -52,6 +56,7 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
     {"ticket.*.agent.attention.error-state-write-failed", "orchestration"},
     # aiur/orchestrator/retry_engine/exhaustion.ex
     {"ticket.*.agent.attention.hosted-authentication-refused", "orchestration"},
+    {"ticket.*.agent.attention.error-workspace_bootstrap_failure", "orchestration"},
     # aiur/orchestrator/review_landing_withdrawal.ex
     {"ticket.*.agent.attention.landing_withdrawal_failed", "orchestration"},
     # aiur/orchestrator/dispatcher/budget_trip.ex
@@ -106,6 +111,8 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
     {"ticket.*.agent.attention.stranded-requeued", "orchestration"},
     # aiur/agent_resource_guard.ex
     {"ticket.*.agent.attention.synthetic-load", "agent-sandbox"},
+    # aiur/orchestrator/comment_wake/rework_retries.ex
+    {"ticket.*.agent.attention.ticket_input_wake_failed", "orchestration"},
     # aiur/orchestrator/ready_for_review_transitions.ex
     {"ticket.*.agent.attention.unreviewed_ready_pr", "orchestration"},
     # aiur/agent_runner/session_startup.ex

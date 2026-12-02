@@ -38,9 +38,13 @@ shared [dictated-input note](dictated-input.md).
   current. When implementation and draft-PR self-review are complete, mark the
   PR ready before moving to `agent:ci-wait` and ending the turn. Drafts never
   permit handoff, except a draft blocked from outside the ticket (see "Never
-  idle" below). Only after all required checks pass on
-  the current head SHA, flip to `agent:human-review`. Do **not** self-merge — always await
-  human review. Aiur PRs run fast checks; the merge queue runs the full suite.
+  idle" below). Follow the configured `merge_policy.review_policy` and the
+  ticket lifecycle's state guidance when handing off a ready PR. The landing
+  watcher applies the repository policy after its current-head review, required
+  checks, and command gates pass. After all required checks pass, verify the
+  full required-check set on the current head SHA before moving to
+  `agent:human-review`. Do **not** self-merge.
+  Aiur PRs run fast checks; the merge queue runs the full suite.
 - **Every state move is `aiur_set_ticket_state({ "state": "<state>" })`, never
   `gh issue edit --add-label` / `--remove-label`.** The daemon relabels your
   ticket too, so a label you name for removal may already be gone — the removal
@@ -94,7 +98,9 @@ shared [dictated-input note](dictated-input.md).
   no-op limit. Missing or unverified evidence is refused. Ordinary tickets move
   to `done`; `creator-facing` tickets move to `human-review` for Executor review.
   `aiur_declare_blocker(N)` auto-subscribes you to a useful subset of
-  `ticket.N.*`; `blocked` / `unblocked` are single-attempt, fire-and-forget
+  `ticket.N.*` and never pauses you unless the Executor confirms it, so keep
+  working and don't emit a dependency pause; `blocked` / `unblocked` are
+  single-attempt, fire-and-forget
   readiness signals. A manual `aiur_subscribe` pattern must begin with
   `ticket.<literal-id>.` — `executor.*`, `system.*`, bare wildcards, and
   wildcard ticket ids are refused before the binding is created.

@@ -17,6 +17,7 @@ Label read/create failures stop startup before agents start and explain the requ
 | Poll | What it tracks | Why it exists |
 | --- | --- | --- |
 | Tracker state | Issue labels, active tickets, blockers, and pull requests | Keeps dispatch and the Units page aligned with GitHub. |
+| Ticket ledger blockers | For open `agent:todo` issues older than 24 hours, the existing bounded dependency cache refreshes up to 20 oldest blocker lists per listing. Failed or capped reads leave blocker status unknown instead of claiming no blocker. | Distinguishes blocker waits from other idle todo tickets without adding dependency reads for fresh tickets. |
 | Ticket ownership (`instance.ownership: github`) | One uncached listing of `refs/aiur/owners/` per dispatch poll after tracker preflight succeeds, using [`ownership_ref_read`](/apis/github-budgets#ownership-callers) | Startup claim recovery waits for a usable local snapshot. A failed listing or one older than three effective dispatch intervals gives unknown ownership. |
 | Ticket branches | Validated refs and commits; subscribed known-ref changes trigger async compare (`per_page=1`, caller `ticket_branch_rewrite`) | `behind`/`diverged` or 404 emits `ticket.N.branch.force-push` (404: `previous_missing`). Errors/holds log and count `[:aiur, :events, :branch_rewrite, :error]`; new/unsubscribed refs skip compare. |
 | Comments and reviews | Trusted issue comments, PR comments, reviews, unresolved threads, and cached PR approval/merge-queue/ready timestamps | Wakes the correct agent for operator direction or rework; the five-minute Executor sweep reuses these fields and raises durable wakes without its own GitHub request. Agent Workpad comments are parsed for checklist progress at the same comment boundary and publish only percent, phase, checklist counts, and the first unchecked step; they do not wake the agent or add a GitHub read. Webhooks and polling share the comment resource version for deduplication. It looks up findings against cached PR bodies or merge-group entries and reports their cache age; entries older than five minutes (or with unknown age) remain visible as `unverified`. Oversized merge-group pages use a compact per-run age index; at the body-byte cap, `ResourceStore.Memory.enforce/2` sheds least-recently-written bodies until they fit. |
@@ -27,6 +28,8 @@ Label read/create failures stop startup before agents start and explain the requ
 | Experiment release lines | Boot/hourly warm-clone `git ls-remote --tags --refs origin`; eligible tags are fetched and dated locally. | Creates [release experiments](/concepts/experiments#version-and-release-lines) without GitHub API calls. |
 | Repository events | Default-branch pushes and opened, reopened, merged or closed-unmerged pull requests | Refreshes work whose base or review state changed. Merged PR bodies also supply `Post-deploy check:` lines for the Executor checklist. `GithubFirehose.enrich_merged_event/2` and `GithubWebhook.Triples.maybe_enrich_commit_messages/4` share commit-message reads through caller `pull_request_commits`, cached by repository, PR number and immutable head SHA for four hours. `Refs #N`, `issue N`, and similar references remain nonclosing links. |
 | Analytics facts | Terminal and on-demand backfill PR facts; boot/hourly base history and tags | Body-free `pr_facts` and `analytics/repo-timeline.ndjson`; callers `analytics_facts` and `analytics_repo_timeline`. |
+
+While an active worker refreshes issue state, transient transport and server errors keep its session and claim alive with capped backoff. An outage lasting 15 minutes raises one attention. Auth refusals (401/403/404), rate limits, and local budget holds keep their existing handling.
 
 When an own-branch merge record lacks a closing keyword or an explicit
 non-closing reference, the merge reconciler requests the PR body and
@@ -43,6 +46,10 @@ ticket open.
 
 If an operator hold refuses a reconciliation write, the ticket waits five
 minutes before the poller tries again.
+
+At an expedite ticket's PR handoff, Aiur refreshes the ticket labels once
+through the tracker. It uses the existing PR observation and computes the
+diff of its base and head locally on the worker.
 
 Waiting Command overrides are read from the local Decision journal during candidate
 polls. For each waiting ticket, the resume scheduler refreshes its tracker state
@@ -198,7 +205,10 @@ Poll spend still scales inversely with a class's interval, so `polling.interval_
 
 - **`dispatch`** — the tracker poll (open issues, `agent:*` labels). Cheap
   conditional REST (mostly free `304`s) and the dispatch trigger, so it stays at
-  the base cadence and is the default for every unlisted class.
+  the base cadence and is the default for every unlisted class. The
+  unlabelled-supply alert uses a background projection of this listing. Dispatch
+  checks the cached result when there are free slots and no ready work. It
+  makes no additional tracker requests.
 - **`ci`** — check state on a pull request with work in flight. Expensive
   GraphQL, but demand-scoped (only read while a PR is in flight) and deliberately
   left at the fallback: a wider `ci` would slow CI detection, which has
@@ -236,11 +246,11 @@ A page-1 `304` on a churned ticket cannot self-heal: the change that would refre
 
 Only trust a `304` for a paginated read when the read was single-page (then page 1 *is* the list), or when the validator kept is the last page's rather than the first's. If neither is practical, do not make the read conditional: an unconditional read that is correct beats a conditional one that is quietly wrong.
 
-The open-PR branch lookup is a narrow exception: new PRs appear on page 1, so its validator changes. A later-page closure may remain visible until page 1 changes or a pull-request webhook arrives. This held listing serves only branch lookups, not general paginated-list queries.
+The shared open PR listing keeps one validator per 30-row page. Each page stores the fields used for branch lookup, CI, ticket links, and overlap review, including the full PR descriptions. A full terminal page is read unconditionally so a new successor page can be discovered.
 
 Dispatch authorization keeps one validator per timeline page and revalidates every page. A full last page is always read unconditionally, because a new event opens the next page without changing it. An unchanged timeline then costs no billable request, and a changed one costs one per changed page.
 
-The held open-PR listing drops REST URL templates (`_links` and `*_url` keys except `html_url`) so it fits the resource store's body cap and keeps its validator.
+Landing keeps up to five pages per merge-group run status and stores the identifying fields, queue branch and head, timestamps, and result used by its readers. If either listing still exceeds the per-entry cap, Aiur logs the caller and defers requests for that key for 60 seconds. Strict reads report the page as unavailable during that window.
 
 Issue comments and PR changed files drain every page; single-list readers refuse a next page with `pagination_unexpected` rather than return a partial list.
 
@@ -313,7 +323,7 @@ Dashboard state derives its staleness from the `dispatch` class (the cadence of 
 
 ExecutorList promotion candidates reuse the dispatch gate’s bounded `blocked_by` read (15-minute freshness, with early refresh on stale blocker evidence); unavailable or cross-repository edges hold promotion.
 
-Dispatch declines a `todo` candidate with no validation read when fresh cached dependency evidence names an open blocker. Others validate in priority order; one whose evidence is past the 15-minute bound but last named an open blocker validates last. Neither step reads GitHub. Stale evidence only orders candidates: it never holds or releases a ticket.
+Cached open-blocker evidence may let a `todo` ticket skip validation. Declared links stay advisory until confirmed; planned and confirmed links still gate dispatch. Other candidates validate by priority, with stale evidence last. This path makes no GitHub reads.
 
 `planning` is recommended as `0` (on-demand): its expensive query runs only when a page opens or a degradation needs a re-list.
 
@@ -370,4 +380,24 @@ claim no quota saving.
 
 ## Work overlap evidence
 
+Ticket intake reuses the candidate poll’s open-issue snapshot and held GitHub
+issue records across gateway projects. A cached closure is eligible for fourteen
+days after closure, subject to the resource cache’s retention. The live overlap
+index supplies branch paths, PRs, and active gateway attribution.
+
+Intake reads these sources without refreshing them. Automatic filers with a
+fixed reason, including main repairs and recorded flakes, skip the lookup and
+record their reason.
+
 Overlap review uses the existing complete open-issue listing, shared conditional open-PR listing, and the newest recorded merges from the last 14 days. A background scan refreshes this evidence every five minutes. Dispatch reads the local snapshot, and review events reuse it. The reviewer can report unavailable evidence while the source is loading.
+
+Live overlap refreshes about once a minute per GitHub project. It reuses the
+shared open-PR listing and reads pushed Aiur ticket refs with `git ls-remote`.
+
+Each refresh diffs up to eight uncached base and head pairs, prioritizing
+running tickets. A local bare Git cache fetches missing commits in one batch
+and computes paths from each merge base to its pinned head. Path collection
+uses zero GitHub REST compare calls.
+
+Worker notices show a bounded path list. If a commit or its merge base is
+unavailable, path evidence stays pending until a later refresh.

@@ -1,6 +1,6 @@
 defmodule Aiur.Gateway.Hello do
   @moduledoc """
-  The anonymous `GET /api/v1/gateway/hello` body: exactly five keys, nothing else.
+  The anonymous `GET /api/v1/gateway/hello` body: public identity and configured capability names.
 
   `enabled?/2` resolves `server.gateway_hello`: an explicit boolean wins, otherwise the route is
   on for a loopback or tailnet bind and off for any other (LAN, public) bind.
@@ -8,7 +8,7 @@ defmodule Aiur.Gateway.Hello do
 
   import Bitwise
 
-  alias Aiur.Gateway.{Identity, Invites}
+  alias Aiur.Gateway.{Capabilities, Identity, Invites}
 
   @keys ~w(gateway_id gateway_label build tls_fingerprint_sha256 enrollment)a
 
@@ -27,7 +27,11 @@ defmodule Aiur.Gateway.Hello do
       tls_fingerprint_sha256: tls_pin(),
       enrollment: if(Invites.open?(), do: "open", else: "closed")
     }
+    |> advertise(Capabilities.advertised())
   end
+
+  defp advertise(body, []), do: body
+  defp advertise(body, capabilities), do: Map.put(body, :capabilities, capabilities)
 
   @doc "`server.tls_pin_sha256`, or nil when unset or the config cannot be read."
   @spec tls_pin() :: String.t() | nil

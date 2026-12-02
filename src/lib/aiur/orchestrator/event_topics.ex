@@ -16,7 +16,8 @@ defmodule Aiur.Orchestrator.EventTopics do
     PushRouting,
     RestackScheduler,
     ReviewLandingWithdrawal,
-    State
+    State,
+    TicketInput
   }
 
   alias Aiur.AlertFeed
@@ -26,8 +27,25 @@ defmodule Aiur.Orchestrator.EventTopics do
   @spec route(State.t(), map(), keyword()) :: State.t()
   def route(state, event, opts \\ [])
 
+  def route(%State{} = state, %{topic: "ticket." <> rest, source: :github, ticket_input: kind} = event, opts)
+      when kind in [:comment, :description] do
+    case String.split(rest, ".", parts: 2) do
+      [identifier, "issue.commented"] when kind == :comment -> route_ticket_comment(state, identifier, event, opts)
+      [identifier, "issue.body_edited"] when kind == :description -> TicketInput.route(state, identifier, event, opts)
+      _ -> state
+    end
+  end
+
   def route(%State{} = state, %{topic: topic} = event, opts) when is_binary(topic),
     do: route_classified(state, classify_event_topic(topic), event, opts)
+
+  defp route_ticket_comment(state, identifier, event, opts) do
+    # Keep one owner of the transition. CommentWake hands the parked-input case
+    # back to TicketInput when its review gate finds no outstanding findings.
+    state
+    |> TicketInput.route(identifier, event, Keyword.put(opts, :ticket_input_delivery_only, true))
+    |> CommentWake.maybe_reactivate_on_comment(identifier, "issue comment", event)
+  end
 
   defp route_classified(state, :nomatch, _event, _opts), do: state
 
@@ -54,8 +72,8 @@ defmodule Aiur.Orchestrator.EventTopics do
   defp route_classified(state, {:ci_failed, identifier}, _event, _opts),
     do: CiLifecycle.maybe_resume_for_ci_terminal(state, identifier, :failed)
 
-  defp route_classified(state, {:ci_passed, identifier}, _event, _opts),
-    do: CiLifecycle.maybe_resume_for_ci_terminal(state, identifier, :passed)
+  defp route_classified(state, {:ci_passed, identifier}, _event, opts),
+    do: CiLifecycle.maybe_resume_for_ci_terminal(state, identifier, :passed, opts)
 
   defp route_classified(state, {:pause_request, identifier}, event, _opts),
     do: PushRouting.maybe_pause_on_request(state, identifier, event)

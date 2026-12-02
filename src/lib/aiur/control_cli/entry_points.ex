@@ -159,6 +159,9 @@ defmodule Aiur.ControlCLI.EntryPoints do
   @spec github_cost(keyword()) :: :ok
   def github_cost(opts \\ []), do: guarded("github-cost", fn -> opts |> Keyword.put(:error_fun, &control_error/1) |> GitHubCostCLI.run() |> exit_marker() end)
 
+  @spec workflows(keyword()) :: :ok
+  def workflows(opts), do: guarded("workflows", fn -> opts |> Keyword.put(:error_fun, &control_error/1) |> Aiur.WorkflowEngine.CLI.run() |> exit_marker() end)
+
   @spec experiments(keyword()) :: :ok
   def experiments(opts \\ []), do: guarded("experiments", fn -> opts |> Keyword.put(:error_fun, &control_error/1) |> Aiur.ExperimentsCLI.run() |> exit_marker() end)
 

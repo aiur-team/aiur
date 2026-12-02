@@ -172,6 +172,8 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
           | {:foreign_owner, String.t()}
           | :not_routable
           | :unauthorized
+          | {:authorization_deferred, term()}
+          | {:waiting_state, String.t()}
           | :paused
           | :parked
           | :executor_owned
@@ -189,6 +191,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
           | :retry_backoff
           | :model_fallback_waiting
           | :workspace_ownership_waiting
+          | :workspace_bootstrap_failure
           | :claimed_without_runtime
           | :state_capacity
           | :worker_capacity
@@ -210,6 +213,8 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     :foreign_owner,
     :not_routable,
     :unauthorized,
+    :authorization_deferred,
+    :waiting_state,
     :paused,
     :parked,
     :executor_owned,
@@ -227,6 +232,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     :retry_backoff,
     :model_fallback_waiting,
     :workspace_ownership_waiting,
+    :workspace_bootstrap_failure,
     :claimed_without_runtime,
     :state_capacity,
     :worker_capacity,
@@ -392,8 +398,23 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
       issue_held_by_dependency?(issue, terminal_states) -> {:skip, :dependency}
       Map.has_key?(state.running, issue.id) -> {:skip, :already_running}
       Map.has_key?(state.auto_resume, issue.id) -> {:skip, :auto_resume_pending}
+      workspace_bootstrap_held?(state, issue) -> {:skip, :workspace_bootstrap_failure}
       MapSet.member?(state.claimed, issue.id) -> {:skip, claimed_decline_reason(state, issue.id)}
       true -> dispatch_capacity_decision(issue, state, terminal_states)
+    end
+  end
+
+  @doc false
+  @spec workspace_bootstrap_held?(State.t(), Issue.t()) :: boolean()
+  def workspace_bootstrap_held?(state, issue) do
+    # The tracker may still show the failed state while an error write is
+    # pending or unavailable. A state change lets an operator requeue it.
+    case Map.get(state.released_claims, issue.id) do
+      %{cause: :workspace_bootstrap_failure, details: %{issue_state: failed_state}} ->
+        is_nil(failed_state) or failed_state == issue.state
+
+      _other ->
+        false
     end
   end
 

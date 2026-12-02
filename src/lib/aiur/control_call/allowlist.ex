@@ -7,6 +7,7 @@ defmodule Aiur.ControlCall.Allowlist do
   @session [:Aiur, :HarnessSessionCLI]
   @usage [:Aiur, :Usage, :CLI]
   @ticket_usage [:Aiur, :TicketUsageCLI]
+  @retention [:Aiur, :Retention, :CLI]
   @capacity [:Aiur, :Capacity, :ReportCLI]
   @sweep [:Aiur, :ExecutorSweep, :CLI]
   @provenance [:Aiur, :ControlCLI, :ConfigExplain]
@@ -62,13 +63,15 @@ defmodule Aiur.ControlCall.Allowlist do
   # Keep this boundary in one place so each function's scope and argument contract are reviewed together.
   # Each signature has {scope, positional constraints, keyword constraints}.
   @agent_rows [
+    {:ledger, 0, :read, [], %{}},
+    {:ledger, 1, :read, [:keyword], %{}},
     {:status, 0, :read, [], %{status_timeout_ms: :positive, section_timeout_ms: :positive}},
-    {:status, 1, :read, [:keyword], %{status_timeout_ms: :positive, section_timeout_ms: :positive, json: :boolean}},
+    {:status, 1, :read, [:keyword], %{status_timeout_ms: :positive, section_timeout_ms: :positive, json: :boolean, as: :string}},
     {:agents, 0, :read, [], %{}},
-    {:agents, 1, :read, [:keyword], %{all: :boolean}},
+    {:agents, 1, :read, [:keyword], %{all: :boolean, as: :string}},
     {:watch, 0, &__MODULE__.watch_category/1, [], %{mode: {:enum, [:full, :changes]}, json: :boolean}},
-    {:watch, 1, &__MODULE__.watch_category/1, [:keyword], %{mode: {:enum, [:full, :changes]}, json: :boolean}},
-    {:alerts, 1, &__MODULE__.alerts_category/1, [:keyword], %{argv: :literal_list, json: :boolean}},
+    {:watch, 1, &__MODULE__.watch_category/1, [:keyword], %{mode: {:enum, [:full, :changes]}, json: :boolean, as: :string}},
+    {:alerts, 1, &__MODULE__.alerts_category/1, [:keyword], %{argv: :literal_list, json: :boolean, as: :string}},
     {:alerts, 0, :read, [], %{}},
     {:executor_sweep, 1, &__MODULE__.sweep_category/1, [:keyword], %{apply: :boolean, json: :boolean}},
     {:ownership_migrate, 1, &__MODULE__.sweep_category/1, [:keyword], %{maps: :string_list, apply: :boolean, json: :boolean}},
@@ -94,6 +97,7 @@ defmodule Aiur.ControlCall.Allowlist do
     {:lane, 0, &__MODULE__.lane_category/1, [], %{}},
     {:epic, 1, &__MODULE__.epic_category/1, [:keyword], @epic_options},
     {:epic, 0, &__MODULE__.epic_category/1, [], %{}},
+    {:workflows, 1, &__MODULE__.workflow_category/1, [:keyword], %{verb: {:enum, [:list, :show, :start]}, ticket: :non_empty_string, type: :non_empty_string}},
     {:build_orders, 0, :read, [], %{}},
     {:build_orders, 1, :read, [:keyword], %{root: :non_empty_string, json: :boolean, contract: {:enum, ["build-order.v1"]}}},
     {:queue, 0, :read, [], %{}},
@@ -135,7 +139,17 @@ defmodule Aiur.ControlCall.Allowlist do
     {:ticket_reopen, 1, :tickets, [:keyword], %{id: :positive, state: {:enum, ["todo", "rework"]}, reason: :estimate_reason, by: :estimate_actor, json: :boolean}},
     {:ticket_owner, 1, :read, [:keyword], %{ticket: {:regex, ~r/^(pr-)?[1-9][0-9]{0,9}$/}, json: :boolean}},
     {:ticket_assign, 1, &__MODULE__.ticket_assign_category/2, [:keyword],
-     %{ticket: {:regex, ~r/^(pr-)?[1-9][0-9]{0,9}$/}, to: :non_empty_string, reason: :estimate_reason, as: {:regex, ~r/^[A-Za-z0-9._-]{1,64}$/}, json: :boolean, force: :boolean}},
+     %{
+       ticket: {:regex, ~r/^(pr-)?[1-9][0-9]{0,9}$/},
+       to: :non_empty_string,
+       reason: :estimate_reason,
+       as: {:regex, ~r/^[A-Za-z0-9._-]{1,64}$/},
+       peer_projects: :string_list,
+       peer_observed_at: :non_empty_string,
+       peer_daemon_key: {:regex, ~r/^[A-Za-z0-9_-]{1,64}$/},
+       json: :boolean,
+       force: :boolean
+     }},
     {:operator_relay_answer, 1, :executor, [:keyword],
      %{
        decision_id: :non_empty_string,
@@ -248,6 +262,7 @@ defmodule Aiur.ControlCall.Allowlist do
     {:pause, 1, :agents, [{:one_of, [:string_list, {:enum, [:all]}]}], %{}},
     {:resume, 1, :agents, [{:one_of, [:string_list, {:enum, [:all]}]}], %{}},
     {:park, 1, :agents, [:string_list], %{}},
+    {:blocker, 1, :agents, [:keyword], %{action: {:enum, [:confirm, :dismiss]}, ticket: {:regex, ~r/^[1-9][0-9]{0,9}$/}, blocker: {:regex, ~r/^[1-9][0-9]{0,9}$/}}},
     {:take, 2, :tickets, [:string_list, :string], %{}},
     {:release, 2, :tickets, [:string_list, :string], %{}},
     {:recover_workspace, 2, :agents, [:string, :positive], %{}},
@@ -286,20 +301,24 @@ defmodule Aiur.ControlCall.Allowlist do
   @rows Enum.map(@agent_rows, fn {function, arity, class, positional, options} -> {{@agent, function, arity}, %{class: class, positional: positional, options: options}} end) ++
           [
             {{[:Aiur, :ListenModeCli], :run, 2}, %{class: &__MODULE__.listen_mode_category/1, positional: [:non_empty_string, :string_list], options: %{}}},
+            {{[:Aiur, :ControlCLI, :TicketIntake], :rpc, 2}, %{class: :tickets, positional: [{:enum, ["find", "create", "update"]}, :non_empty_string], options: %{}}},
             {{@handoff, :report, 0}, %{class: :read, positional: [], options: %{json: :boolean, wait_ms: :non_negative, expected_id: :string}}},
             {{@handoff, :report, 1}, %{class: :read, positional: [:keyword], options: %{json: :boolean, wait_ms: :non_negative, expected_id: :string}}},
             {{@handoff, :prepare, 0}, %{class: :deny, positional: [], options: %{}}},
             {{@handoff, :agents, 0}, %{class: :read, positional: [], options: %{}}},
+            {{@handoff, :agents, 1}, %{class: :read, positional: [:keyword], options: %{as: :string}}},
             {{@session, :rpc, 1}, %{class: :read, positional: [:keyword], options: %{json: :boolean}}},
             {{[:Aiur, :Capacity, :View], :rpc, 1}, %{class: :read, positional: [:boolean], options: %{}}},
             {{@usage, :rpc, 2}, %{class: :read, positional: [{:nullable, :string}, :boolean], options: %{}}},
             {{@usage, :refresh_codex, 0}, %{class: :agents, positional: [], options: %{}}},
             {{@usage, :legacy_accounts, 2}, %{class: :read, positional: [:boolean, {:nullable, :string}], options: %{}}},
             {{@ticket_usage, :rpc, 2}, %{class: :read, positional: [{:regex, ~r/^[1-9][0-9]*$/}, :keyword], options: %{json: :boolean}}},
+            {{@retention, :rpc, 1}, %{class: &__MODULE__.retention_category/1, positional: [{:enum, [:report, :apply]}], options: %{}}},
             {{@capacity, :rpc, 2}, %{class: :read, positional: [:string, :boolean], options: %{}}},
             {{@sweep, :rpc, 1}, %{class: &__MODULE__.sweep_category/1, positional: [:keyword], options: %{argv: :literal_list, json: :boolean}}},
             {{@provenance, :explain, 2}, %{class: :read, positional: [:string, :keyword], options: %{project: :string, json: :boolean}}},
             {{@pr_merge, :print_watcher_state, 0}, %{class: :deny, positional: [], options: %{}}},
+            {{@pr_merge, :print_watcher_state, 1}, %{class: :deny, positional: [:string], options: %{}}},
             {{@pr_merge, :publish, 1}, %{class: :deny, positional: [:string], options: %{}}}
           ] ++ @test_rows
   @table Map.new(@rows)
@@ -327,6 +346,11 @@ defmodule Aiur.ControlCall.Allowlist do
       _ -> :deny
     end
   end
+
+  @spec retention_category(list()) :: :read | :agents
+  def retention_category([:report]), do: :read
+  def retention_category([:apply]), do: :agents
+  def retention_category(_args), do: :deny
 
   @spec fetch([atom()], atom(), non_neg_integer()) :: {:ok, map()} | :error
   def fetch(segments, function, arity), do: Map.fetch(@table, {segments, function, arity})
@@ -379,6 +403,9 @@ defmodule Aiur.ControlCall.Allowlist do
 
   @spec sweep_category(list()) :: atom()
   def sweep_category(args), do: if(option(args, :apply, false), do: :tickets, else: :read)
+
+  @spec workflow_category(list()) :: atom()
+  def workflow_category(args), do: if(option(args, :verb) in [:list, :show], do: :read, else: :tickets)
 
   @spec experiment_category(list()) :: atom()
   def experiment_category(args), do: if(option(args, :verb) in [:show, :list, :stats, :events, :metrics, :analyze], do: :read, else: :config)

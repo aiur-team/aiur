@@ -148,6 +148,9 @@ not make them reconstruct it by scrolling.
 
 Read now: [Establish the run contract](references/run-contract.md) before preflight.
 
+The repository's Claude `SessionStart` hook and `AGENTS.md` remind Executors to
+load this skill. Consumer setup adds the same reminder.
+
 ## 2. Preflight
 
 Set `AIUR_CMD=scripts/aiurdev` in an Aiur development checkout and
@@ -250,8 +253,9 @@ arms the listener; `--executor` is what raises created and deferred Commands as
 needs-attention alerts, and it registers a renewing principal in
 `executor-roster`. A live peer with a different identity is recorded as an
 observer. Registration never acknowledges wakes or advances the shared cursor;
-only `executor-wait` does that. If you are acting as the Executor, launch with
-`--executor`; there is no valid Executor launch without it.
+only `executor-wait` does that. Launch with `--executor` and start the
+`executor-wait` drain immediately. Treat a wake-file tail as notification only.
+If the fleet is quiet, [check for unlabelled open tickets first](references/driving.md#a-quiet-fleet-is-usually-blocked-not-idle).
 
 Offer Executor conversation attachment as a separate opt-in; never attach the
 user's session merely because you operate the run. Before using
@@ -346,6 +350,13 @@ addressed, so an Executor that misses a rework has ignored two independent
 notifications. And an undrained wake inbox is itself a reportable finding —
 check its depth during the periodic audit, because a growing backlog means the
 monitor is not armed or its filter does not match.
+
+Every periodic audit also runs `aiur ledger`. Treat every stalled row as an
+open finding: name the ticket, reason and age, then record the action taken
+(wake/retry, blocker follow-up, merge review, or explicit operator handoff).
+An audit is incomplete while any ledger row has no recorded action. The
+`TICKET LEDGER` line in `aiur status` is a quick signal; the command lists the
+rows and their age limits.
 
 **Say so to the human.** At the first status report after launch, state one
 line confirming the subscription, for example: "Listening for Executor events
@@ -483,7 +494,9 @@ branch policy, rebuild, and resume only the remaining live GitHub scope.
 Before context exhaustion, update the durable handoff and create a three-to-five
 sentence goal describing the Executor role, authority, Build Order selector,
 terminal condition, and immediate next actions. A replacement Executor starts
-by querying live GitHub/Aiur state.
+by querying live GitHub/Aiur state. On resume, restart `executor-wait` using the
+owning identity and check the cursor and pending count. A tail is notification
+only. On a quiet fleet, start with the unlabelled-ticket supply check.
 
 The true terminal condition requires the bounded feature to be implemented and
 reviewed, integrated with green evidence on the current base, merged under the

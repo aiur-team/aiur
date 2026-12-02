@@ -3,7 +3,7 @@ defmodule Aiur.Commands.OverrideResumeTest do
   alias Aiur.AgentRunner.{QueueTurn, TurnPrompt}
   alias Aiur.{Commands, DecisionStore, Issue}
   alias Aiur.Commands.OverridePrompt
-  alias Aiur.Orchestrator.{OverrideResume, Slots, State}
+  alias Aiur.Orchestrator.{OverrideRecovery, OverrideRecoveryRead, OverrideResume, OverrideSuccessor, Slots, State, TrackerTasks}
 
   defmodule QueueServer do
     use GenServer
@@ -13,6 +13,23 @@ defmodule Aiur.Commands.OverrideResumeTest do
     @impl true
     def handle_call({:consume_delivered_queue_items, _}, _from, state), do: {:reply, :ok, state}
     def handle_call({:claim_next_queue_item, _}, _from, state), do: {:reply, :empty, state}
+  end
+
+  defmodule SettlementStore do
+    use GenServer
+
+    def start_link(state), do: GenServer.start_link(__MODULE__, state)
+
+    @impl true
+    def init(state), do: {:ok, state}
+
+    @impl true
+    def handle_call({:retained_lookup, _id} = request, from, {store, parent} = state) do
+      send(parent, {:settlement_lookup, from, GenServer.call(store, request)})
+      {:noreply, state}
+    end
+
+    def handle_call(request, _from, {store, _parent} = state), do: {:reply, GenServer.call(store, request), state}
   end
 
   setup do
@@ -287,6 +304,122 @@ defmodule Aiur.Commands.OverrideResumeTest do
     assert_received {:resumed, "6909"}
     refute_received {:resumed, "other"}
   end
+
+  test "recovery completion returns while the store is suspended at its retry fact write", ctx do
+    ctx = queued_replacement(ctx)
+    parent = self()
+    proxy = start_supervised!({SettlementStore, {ctx.store, parent}})
+
+    task =
+      Task.async(fn ->
+        state = %State{snapshot_key: self()}
+
+        opts = [
+          decision_store: proxy,
+          recovery_read_fun: fn 77 -> {:ok, %{state: :open, branch_exists?: true}} end,
+          recovery_issue_fun: fn ["6909"] -> {:ok, [ctx.issue]} end
+        ]
+
+        state
+        |> OverrideRecoveryRead.schedule(ctx.decision, ctx.issue, opts, fn current, _result, _opts ->
+          send(parent, :recovery_applied)
+          current
+        end)
+        |> apply_tracker_result()
+      end)
+
+    suspend_after_lookup(proxy, ctx.decision.decision_id)
+
+    try do
+      id = ctx.decision.decision_id
+      action = ctx.decision.active_action_id
+      assert {:ok, %State{tracker_tasks: jobs, running: running}} = await_completion(task)
+      assert jobs == %{}
+      assert running == %{}
+      assert {:messages, messages} = Process.info(proxy, :messages)
+      assert Enum.any?(messages, &match?({:"$gen_call", _, {:command_fact, ^id, :override_resume_state, %{action_id: ^action, read_attempts: 0, reason: :eligible}, _}}, &1))
+      refute_received :recovery_applied
+    after
+      :sys.resume(proxy)
+    end
+  end
+
+  test "successor completion returns while the store is suspended at its link fact write", ctx do
+    ctx = queued_replacement(ctx)
+    proxy = start_supervised!({SettlementStore, {ctx.store, self()}})
+    ticket = %{identifier: "6910"}
+    task = settle_successor(ctx, proxy, {:ok, ticket})
+    suspend_after_lookup(proxy, ctx.decision.decision_id)
+
+    try do
+      id = ctx.decision.decision_id
+      action = ctx.decision.active_action_id
+      assert {:ok, %State{tracker_tasks: jobs, running: running}} = await_completion(task)
+      assert jobs == %{}
+      assert running[ctx.issue.id].override_retirement
+      assert {:messages, messages} = Process.info(proxy, :messages)
+      assert Enum.any?(messages, &match?({:"$gen_call", _, {:command_fact, ^id, :override_successor_ticket, %{action_id: ^action, ticket: ^ticket}, _}}, &1))
+    after
+      :sys.resume(proxy)
+    end
+  end
+
+  test "failed successor completion returns while the store is suspended at its recovery Command request", ctx do
+    ctx = queued_replacement(ctx)
+    proxy = start_supervised!({SettlementStore, {ctx.store, self()}})
+    :ok = :sys.suspend(proxy)
+    task = settle_successor(ctx, proxy, {:error, :no_successor})
+
+    try do
+      assert {:ok, %State{tracker_tasks: jobs, running: running}} = await_completion(task)
+      assert jobs == %{}
+      assert running[ctx.issue.id].override_retirement
+      assert {:messages, messages} = Process.info(proxy, :messages)
+      assert Enum.any?(messages, &match?({:"$gen_call", _, {:request, %{question: "Recover override for #6909?"}, _}}, &1))
+    after
+      :sys.resume(proxy)
+    end
+  end
+
+  defp queued_replacement(ctx) do
+    assert :ok = OverrideRecovery.persist(ctx.decision, :replacement, :branch_missing, 0, decision_store: ctx.store)
+    assert {:ok, decision} = DecisionStore.get(ctx.decision.decision_id, ctx.store)
+    %{ctx | decision: decision}
+  end
+
+  defp settle_successor(ctx, store, creation_reply) do
+    Task.async(fn ->
+      opts = [
+        decision_store: store,
+        label_prefix: "agent",
+        marker_fun: fn "6909", :add, "agent:parked" -> :ok end,
+        successor_fun: fn _decision, _record, _pr, _opts -> creation_reply end,
+        close_fun: fn 77, "6910" -> :ok end,
+        comment_fun: fn "6909", _body -> :ok end,
+        issues: fn ["6909"] -> {:ok, [ctx.issue]} end,
+        release_fun: fn "6910" -> :ok end
+      ]
+
+      %State{snapshot_key: self()}
+      |> OverrideSuccessor.schedule(ctx.decision, ctx.issue, nil, %{number: 77}, opts)
+      |> apply_tracker_result()
+    end)
+  end
+
+  defp apply_tracker_result(state) do
+    [ref] = Map.keys(state.tracker_tasks)
+    assert_receive {^ref, result}, 1_000
+    assert {:handled, settled} = TrackerTasks.result(state, ref, result)
+    settled
+  end
+
+  defp suspend_after_lookup(store, decision_id) do
+    assert_receive {:settlement_lookup, from, {:ok, %{decision: %{decision_id: ^decision_id}}} = reply}, 1_000
+    :ok = :sys.suspend(store)
+    GenServer.reply(from, reply)
+  end
+
+  defp await_completion(task), do: Task.yield(task, 3_000) || Task.shutdown(task, :brutal_kill)
 
   defp assert_operator_hold(state, ctx) do
     next = OverrideResume.apply_loaded(state, [{ctx.decision, {:ok, [ctx.issue]}, {:ok, nil}}], decision_store: ctx.store, admission_fun: fn _ -> :dispatch end)

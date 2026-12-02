@@ -6,14 +6,14 @@ defmodule Aiur.Gateway.Discovery do
   An unanswered tailnet peer is omitted; an unanswered registry entry is `unreachable`, never `offline`.
   """
 
-  alias Aiur.Gateway.{Hello, Registry}
+  alias Aiur.Gateway.{Capabilities, Hello, Registry}
 
   @tag "tag:gateway"
   @hello_path "/api/v1/gateway/hello"
   @max_body 4096
   @keys Enum.map(Hello.keys(), &Atom.to_string/1)
 
-  @type row :: %{name: String.t(), url: String.t(), status: String.t(), gateway_id: String.t() | nil}
+  @type row :: %{name: String.t(), url: String.t(), status: String.t(), gateway_id: String.t() | nil, capabilities: [String.t()] | nil}
 
   @spec discover(keyword()) :: %{tailscale_found: boolean(), rows: [row()]}
   def discover(opts \\ []) do
@@ -100,13 +100,19 @@ defmodule Aiur.Gateway.Discovery do
   defp classify(target, body) do
     id = body["gateway_id"]
 
+    capabilities = Map.get(body, "capabilities", [])
+
     cond do
-      Enum.sort(Map.keys(body)) != Enum.sort(@keys) -> row(target, "answered, unrecognised", nil)
+      not valid_hello?(body, capabilities) -> row(target, "answered, unrecognised", nil)
       target.pin && id != target.pin -> row(target, "identity mismatch", nil)
-      target.registered -> row(target, "enrolled", id)
-      registered_id?(id) -> row(target, "enrolled", id)
-      true -> row(target, "discovered (not enrolled)", id)
+      target.registered -> row(target, "enrolled", id, capabilities)
+      registered_id?(id) -> row(target, "enrolled", id, capabilities)
+      true -> row(target, "discovered (not enrolled)", id, capabilities)
     end
+  end
+
+  defp valid_hello?(body, capabilities) do
+    Enum.sort(Map.keys(Map.delete(body, "capabilities"))) == Enum.sort(@keys) and Capabilities.valid?(capabilities)
   end
 
   defp registered_id?(nil), do: false
@@ -118,7 +124,8 @@ defmodule Aiur.Gateway.Discovery do
     end
   end
 
-  defp row(target, status, id), do: %{name: target.name, url: target.url, status: status, gateway_id: id}
+  defp row(target, status, id, capabilities \\ nil),
+    do: %{name: target.name, url: target.url, status: status, gateway_id: id, capabilities: capabilities}
 
   # ponytail: the 4 KiB cap is checked after the read; switch to a streaming `into:` if a hostile peer matters.
   @doc false

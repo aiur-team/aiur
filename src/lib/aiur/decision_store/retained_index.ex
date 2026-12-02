@@ -41,6 +41,14 @@ defmodule Aiur.DecisionStore.RetainedIndex do
     end)
   end
 
+  @spec from_snapshot([{term(), Decision.t(), {integer(), String.t()} | nil}]) :: t()
+  def from_snapshot(rows) do
+    Enum.reduce(rows, empty(), fn
+      {_key, _decision, nil}, index -> index
+      {_key, decision, audit_key}, index -> add(index, decision, audit_key)
+    end)
+  end
+
   @spec update(t(), Decision.t() | nil, Decision.t()) :: t()
   def update(index, prior, %Decision{} = decision) do
     indexed? = Map.has_key?(index.audit_keys, decision.decision_id)

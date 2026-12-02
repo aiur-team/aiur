@@ -14,6 +14,8 @@ defmodule Aiur.ControlCall.GateParityTest do
     capacity: [:Aiur, :Capacity, :View],
     capacity_report: [:Aiur, :Capacity, :ReportCLI],
     ticket_usage: [:Aiur, :TicketUsageCLI],
+    ticket_intake: [:Aiur, :ControlCLI, :TicketIntake],
+    retention: [:Aiur, :Retention, :CLI],
     sweep: [:Aiur, :ExecutorSweep, :CLI],
     pr_merge: [:Aiur, :PrMerge, :Record],
     listen: [:Aiur, :ListenModeCli],
@@ -28,6 +30,7 @@ defmodule Aiur.ControlCall.GateParityTest do
     {:agent, :agents, [0, 1], ~w(agents)},
     {:agent, :watch, [0, 1], ~w(watch)},
     {:agent, :alerts, [0, 1], ~w(alerts)},
+    {:agent, :ledger, [0, 1], ~w(ledger)},
     {:agent, :executor_sweep, [1], ~w(executor-sweep)},
     {:agent, :commands, [0, 1], ~w(commands)},
     {:agent, :commands_repair, [0, 1], ~w(commands)},
@@ -43,12 +46,15 @@ defmodule Aiur.ControlCall.GateParityTest do
     {:agent, :history_label_writes, [1], ~w(history)},
     {:agent, :github_cost, [0, 1], ~w(github-cost)},
     {:agent, :experiments, [0, 1], ~w(experiments)},
+    {:agent, :workflows, [1], ~w(workflows)},
     {:agent, :capabilities, [0, 1], ~w(capabilities)},
     {:agent, :github_usage, [0, 1], ~w(github-usage)},
+    {:retention, :rpc, [1], ~w(retention)},
     {:agent, :ticket_estimate, [0, 1], ~w(ticket)},
     {:agent, :ticket_owner, [1], ~w(ticket)},
     {:agent, :ticket_assign, [1], ~w(ticket)},
     {:agent, :ticket_reopen, [1], ~w(ticket)},
+    {:ticket_intake, :rpc, [2], ~w(ticket)},
     {:agent, :operator_relay_answer, [1], ~w(operator-relay-answer)},
     {:agent, :executor_ack, [1], ~w(executor-ack)},
     {:agent, :executor_claim_decision, [1], ~w(executor-claim-decision)},
@@ -87,10 +93,11 @@ defmodule Aiur.ControlCall.GateParityTest do
     {:agent, :pause, [1], ~w(pause)},
     {:agent, :resume, [1], ~w(resume)},
     {:agent, :park, [1], ~w(park)},
+    {:agent, :blocker, [1], ~w(blocker)},
     {:agent, :take, [2], ~w(take)},
     {:agent, :release, [2], ~w(release)},
     {:agent, :recover_workspace, [2], ~w(workspace-recover)},
-    {:handoff, :agents, [0], ~w(agents)},
+    {:handoff, :agents, [0, 1], ~w(agents)},
     {:session, :rpc, [1], ~w(executor-session)},
     {:usage, :rpc, [2], ~w(usage)},
     {:usage, :refresh_codex, [0], ~w(usage)},
@@ -125,7 +132,7 @@ defmodule Aiur.ControlCall.GateParityTest do
     {:handoff, :prepare, [0]},
     # Reads the local daemon's retained logs; not offered over `--instance`.
     {:capacity_report, :rpc, [2]},
-    {:pr_merge, :print_watcher_state, [0]},
+    {:pr_merge, :print_watcher_state, [0, 1]},
     {:pr_merge, :publish, [1]}
   ]
 
@@ -164,6 +171,12 @@ defmodule Aiur.ControlCall.GateParityTest do
   test "every remote engine gate word maps to an allowlisted call and vice versa" do
     mapped_words = @remote |> Map.values() |> List.flatten() |> MapSet.new()
     assert MapSet.new(gate_words()) == mapped_words
+  end
+
+  test "retention report is read-only while apply requires a write token" do
+    assert {:ok, row} = Allowlist.fetch(@segs.retention, :rpc, 1)
+    assert Allowlist.category(row.class, [:report], true) == :read
+    assert Allowlist.category(row.class, [:apply], true) == :agents
   end
 
   test "deny-class functions are never mapped to a remote word" do

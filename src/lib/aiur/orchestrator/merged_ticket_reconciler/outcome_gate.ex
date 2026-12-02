@@ -27,22 +27,13 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.OutcomeGate do
       target_for_issue(
         issue,
         opts,
-        callbacks.closed_without_state_label,
+        &ClosedRepair.needs_terminal_label_repair?/1,
         callbacks.merged_ticket_target
       )
     end
 
     ClosedRepair.reconcile(state, issues, merges, now, opts, callbacks.record, fn state, issue, merge, opts ->
-      repair_closed_issue(
-        state,
-        issue,
-        merge,
-        opts,
-        target_fun,
-        callbacks.failed,
-        callbacks.reconciled,
-        callbacks.record
-      )
+      repair_closed_issue(state, issue, merge, opts, target_fun, callbacks)
     end)
   end
 
@@ -76,50 +67,51 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.OutcomeGate do
   defp handoff_result(current, {:error, reason}, issue, merge, opts, failed_fun),
     do: failed_fun.(current, issue, merge, reason, opts)
 
-  @spec repair_closed_issue(
-          map(),
-          map(),
-          map(),
-          keyword(),
-          function(),
-          function(),
-          function(),
-          function()
-        ) :: map()
-  def repair_closed_issue(
-        state,
-        issue,
-        merge,
-        opts,
-        target_fun,
-        failed_fun,
-        reconciled_fun,
-        record_fun
-      ) do
+  defp repair_closed_issue(state, issue, merge, opts, target_fun, callbacks) do
+    input = Reconciler.issue_input(state, issue.id)
+
+    TrackerTasks.run(
+      state,
+      {:merged_closed_repair, merge.ticket_id},
+      fn -> target_fun.(issue, opts) end,
+      fn current, target ->
+        cond do
+          MapSet.member?(current.merged_ticket_reconciliations, {merge.ticket_id, merge.id}) -> current
+          Reconciler.issue_input(current, issue.id) != input -> Lifecycle.wake_tick(current)
+          true -> apply_closed_target(current, issue, merge, opts, target, callbacks)
+        end
+      end
+    )
+  end
+
+  defp apply_closed_target(state, issue, merge, opts, target_result, callbacks) do
     update =
       Keyword.get(opts, :update_issue_state_fun, fn identifier, target, expected ->
         MergeStateWriter.write_reconciler_transition(identifier, target, expected, opts)
       end)
 
-    case target_fun.(issue, opts) do
+    case target_result do
       {:ok, {:outcome_gate, "human-review"}} ->
-        update_closed_issue(state, issue, merge, opts, update, "human-review", failed_fun)
+        update_closed_issue(state, issue, merge, opts, update, "human-review", callbacks.failed)
 
       {:ok, target} when is_binary(target) ->
-        case update.(issue.identifier, target, :none) do
+        stale_labels? = issue.state_labels not in [nil, []] and ClosedRepair.needs_terminal_label_repair?(issue)
+        expected = if stale_labels?, do: issue.state, else: :none
+
+        case update.(issue.identifier, target, expected) do
           :ok when target == "done" ->
-            reconciled_fun.(issue, merge, 0, 0, opts)
-            record_fun.(state, issue, merge)
+            callbacks.reconciled.(issue, merge, 0, 0, opts)
+            callbacks.record.(state, issue, merge)
 
           :ok ->
             state
 
           {:error, reason} ->
-            failed_fun.(state, issue, merge, reason, opts)
+            callbacks.failed.(state, issue, merge, reason, opts)
         end
 
       {:error, reason} ->
-        failed_fun.(state, issue, merge, reason, opts)
+        callbacks.failed.(state, issue, merge, reason, opts)
     end
   end
 

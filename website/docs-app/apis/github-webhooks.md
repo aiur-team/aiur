@@ -17,6 +17,11 @@ Aiur therefore records each comment it has processed by its identity, and both p
 | A comment is edited | The agent wakes again. The record stores the comment's `updated_at`, so an edit is a new state of that comment rather than a repeat of it. |
 | No webhook installed | Nothing is ever recorded by a delivery, so nothing is ever suppressed. Polling behaves exactly as it did before. |
 
+When a worker updates a match through ticket intake, the configured daemon
+login's marked comment delivers a link to the receiving worker. The webhook
+and comment sweep share deduplication for that notice. The follow-up text
+stays in the linked GitHub comment.
+
 Inline review comments on a pull request coalesce per **review thread**, not per comment. A review thread is one finding plus its replies, so a reviewer adding several comments to one thread wakes the agent once.
 
 The webhook resolves a delivered comment's thread from the comment's own node id, so both pipes key inline feedback the same way. A follow-up comment on an already-woken thread within the one-hour replay window does not wake a second time; it wakes once the thread is re-read after the window passes.
@@ -25,6 +30,20 @@ If the delivery cannot be resolved to a thread, it is keyed on its own comment i
 
 If the record is unavailable or unreadable, Aiur behaves as though it were absent: it publishes, and the existing one-hour replay window catches short-range duplicates. A duplicate wake is recoverable; a dropped comment is not.
 
+
+## Ticket discussion and description updates
+
+Aiur queues trusted issue comments and description edits for the worker's next safe checkpoint. A description edit comes from the `issues.edited` webhook when the body changes. Comment polling also picks up comments that miss the webhook.
+
+New input on a ticket waiting for CI or human review can move the ticket to rework when it has an open PR. Operator holds, blocking Commands, and approved PRs in the merge queue keep the input queued. Agent and bot echoes do not wake workers.
+
+Existing comment reactivation and review routing still run. Transient wake failures retry and raise an attention when they reach the retry limit.
+
+In single-account mode, the GitHub guard records a short-lived receipt for an agent’s explicit `gh issue edit` body write. Aiur compares the receipt with the webhook’s ticket, body digest, and update timestamp before suppressing the echo. Subsequent edits remain eligible even if they retain a legacy authorship marker in the description.
+
+Ticket intake records the same receipt for its description update. The
+receiving worker gets the linked comment notice, and the description write
+does not trigger a second wake.
 
 ## One record for one resource
 
@@ -60,7 +79,7 @@ The cached ticket-PR reader accepts a partial poll update when that verified hea
 
 A deposit records what Aiur is *holding*, never what it has *handled*. The two are separate facts: only a successful publish marks a comment processed, so caching a body can never suppress the event for it — including for a change Aiur made itself, where the body is cached and the self-loop stays filtered.
 
-A cold, corrupt or stopped cache falls back to fetching. It costs throughput, never correctness. Timelines persist (at most 1,000 bodies per repository). After boot, single-page evidence is ETag-revalidated against the current allowlist. Multi-page timelines and a `304` reporting a new page require a full refetch.
+A cold, corrupt or stopped cache falls back to fetching. It costs throughput, never correctness. The cache persists up to 1,000 timelines per repository with event IDs, event types, timestamps, label names, and actor logins. Each page keeps its own validator. A refused timeline logs the caller and defers reads for 60 seconds.
 
 After a handoff restart, adopted tickets skip first-poll authorization but keep their fresh lifecycle state.
 
@@ -91,7 +110,11 @@ The webhook shortens reaction time for repository events while polling continues
 | Signature | GitHub `X-Hub-Signature-256`, HMAC-SHA256 over the raw request body. |
 | Events | `issues`, `issue_comment`, `pull_request`, `pull_request_review`, `pull_request_review_comment`, `pull_request_review_thread`, `check_run`, `check_suite`, `push`, `branch_protection_rule`, `repository_ruleset`, and `repository`. |
 
-The hostname is yours to choose — `hooks.aiur.dev` is this operator's setup, not a requirement. Without a domain, a quick tunnel (`cloudflared tunnel --url`) exposes the daemon on a temporary public URL, fine for a single session.
+The hostname is yours to choose — `hooks.aiur.dev` is this operator's setup, not a requirement. Hosted instances can receive deliveries directly at their HTTPS `server.public_url`; they do not need a tunnel. Home instances can use a Cloudflare tunnel (`cloudflared tunnel --url`) when they have no public ingress.
+
+Each instance needs its own deliveries. Configure one repository webhook per instance, using its `server.public_url` and `AIUR_GITHUB_WEBHOOK_SECRET`. A home instance may use its tunnel URL alongside hosted URLs.
+
+This setup uses repository webhooks because a GitHub App has one webhook URL per App and cannot fan deliveries out to several instances.
 
 `POST /api/v1/github/webhook` has no configuration keys and no bearer credential, authenticates every delivery by its `X-Hub-Signature-256` digest, and fails closed.
 

@@ -4,6 +4,7 @@ defmodule Aiur.Orchestrator.IssueSync do
   Remote reconciliation work runs outside the orchestrator process.
   """
 
+  alias Aiur.AgentRunner.DeclaredBlockers
   alias Aiur.Commands
   alias Aiur.CurrentRunMembership
   alias Aiur.Issue
@@ -164,6 +165,10 @@ defmodule Aiur.Orchestrator.IssueSync do
       Enum.reduce(issues, state, fn issue, state_acc ->
         previous_issue = Map.get(previous_issues, issue.id)
 
+        if transitioned_to_terminal?(previous_issue, issue, terminal_states) do
+          _ = DeclaredBlockers.prune_closed(issue, terminal_states)
+        end
+
         state_acc
         |> TransitionAlerts.emit_task_state_transition_alert(previous_issue, issue)
         |> resolve_stranded_attention_if_cleared(issue, terminal_states)
@@ -183,6 +188,13 @@ defmodule Aiur.Orchestrator.IssueSync do
     |> StatusObservation.observe_tickets(issues, retained_issues)
     |> OptimisticGuardEffects.reconcile()
   end
+
+  defp transitioned_to_terminal?(%Issue{state: previous_state}, %Issue{state: current_state}, terminal_states) do
+    not DispatchPolicy.terminal_issue_state?(previous_state, terminal_states) and
+      DispatchPolicy.terminal_issue_state?(current_state, terminal_states)
+  end
+
+  defp transitioned_to_terminal?(_previous_issue, _issue, _terminal_states), do: false
 
   defp resolve_stranded_attention_if_cleared(%State{} = state, %Issue{} = issue, terminal_states) do
     if TransitionAlerts.stranded_attention_cleared?(state, issue, terminal_states) do
@@ -221,10 +233,16 @@ defmodule Aiur.Orchestrator.IssueSync do
   # encodes that distinction, so an entry survives until the disappearance is
   # confirmed rather than vanishing on the first bad poll (#1475).
   defp purge_resolved_released_claims(released_claims, retained_issues, terminal_states) when is_map(released_claims) do
-    Map.filter(released_claims, fn {issue_id, _release} ->
+    Map.filter(released_claims, fn {issue_id, release} ->
       case Map.get(retained_issues, issue_id) do
-        %Issue{state: issue_state} -> not DispatchPolicy.terminal_issue_state?(issue_state, terminal_states)
-        _confirmed_gone -> false
+        %Issue{state: issue_state} when release.cause == :workspace_bootstrap_failure ->
+          (is_nil(release.details.issue_state) and issue_state != "error") or release.details.issue_state == issue_state
+
+        %Issue{state: issue_state} ->
+          not DispatchPolicy.terminal_issue_state?(issue_state, terminal_states)
+
+        _confirmed_gone ->
+          false
       end
     end)
   end

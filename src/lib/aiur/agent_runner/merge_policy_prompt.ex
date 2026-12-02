@@ -19,6 +19,34 @@ defmodule Aiur.AgentRunner.MergePolicyPrompt do
     """
   end
 
+  @spec review_instructions(String.t() | nil) :: String.t()
+  def review_instructions(ticket) do
+    case Aiur.ReviewPolicy.current(ticket) do
+      %{mode: "off"} = policy ->
+        """
+        ## Review policy
+
+        Effective policy is #{Aiur.ReviewPolicy.describe(policy)}. Before handoff, complete worker code review on the pushed head.
+        Submit a COMMENT review as the PR author with first line `Aiur self-review at <full-head-SHA>: <what you checked and the outcome>`.
+        Use `gh pr review <N> --comment --body-file <file>`, then confirm GitHub recorded the review at that same SHA.
+        Repeat after any push. The landing watcher uses this evidence and required CI. Existing blocking Commands and functional QA still apply.
+
+        """
+
+      %{mode: "required"} = policy ->
+        """
+        ## Review policy
+
+        Effective policy is #{Aiur.ReviewPolicy.describe(policy)}. Complete worker code review before handoff.
+        An allowlisted human must approve the current PR head before merging.
+
+        """
+
+      _ ->
+        ""
+    end
+  end
+
   defp instructions("all"), do: "Before marking the PR ready, run the full local test suite for this repo. Record each command and its result in the PR body."
 
   defp instructions("partial") do

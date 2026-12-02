@@ -15,6 +15,37 @@ defmodule Aiur.Orchestrator.StalledRootDecisionsTest do
     %{store: store, dir: dir}
   end
 
+  test "feature supply completes when its stalled-root Command list times out", %{store: store} do
+    :ok = :sys.suspend(store)
+
+    try do
+      sweep = Task.async(fn -> observe(%State{}, [], store) end)
+      assert {:ok, %State{feature_supply: %{held_roots: []}}} = await_sweep(sweep)
+      {:messages, messages} = Process.info(store, :messages)
+      assert Enum.any?(messages, &match?({:"$gen_call", _, :list}, &1))
+    after
+      :ok = :sys.resume(store)
+    end
+  end
+
+  test "feature supply completes when its stalled-root Command request times out", %{store: store} do
+    root = %{id: "30", identifier: "repo#30", state: "error"}
+    issues = [dependent("1", [root])]
+    :ok = :sys.suspend(store)
+
+    try do
+      sweep = Task.async(fn -> observe(%State{}, issues, store, guard_records: fn -> {:error, :unavailable} end) end)
+      assert {:ok, %State{feature_supply: %{held_roots: [%{id: "30"}]}}} = await_sweep(sweep)
+
+      {:messages, messages} = Process.info(store, :messages)
+      requests = for {:"$gen_call", _from, {:request, payload, opts}} <- messages, do: {payload, opts}
+      assert [{%{kind: "stalled_root"}, opts}] = requests
+      assert opts[:ticket].identifier == "repo#30"
+    after
+      :ok = :sys.resume(store)
+    end
+  end
+
   test "a stalled root gets one durable Command with the full impact while all slots are occupied", %{store: store} do
     state = %State{max_concurrent_agents: 1, effective_concurrent_agents: 1, running: %{"99" => %{issue: issue("99"), pid: self()}}}
     root = %{id: "30", identifier: "repo#30", state: "error"}
@@ -163,6 +194,8 @@ defmodule Aiur.Orchestrator.StalledRootDecisionsTest do
   defp observe(state, issues, store, opts \\ []) do
     FeatureSupply.observe(state, issues, Keyword.merge([decision_store: store, guard_records: fn -> {:ok, []} end, record: fn _, _ -> :ok end], opts))
   end
+
+  defp await_sweep(task), do: Task.yield(task, 2_000) || Task.shutdown(task, :brutal_kill)
 
   defp dependent(id, blockers, labels \\ ["feature:test"]), do: %{issue(id) | blocked_by: blockers, labels: labels}
 end

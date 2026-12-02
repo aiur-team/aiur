@@ -3,6 +3,15 @@ pageClass: cli-reference
 ---
 # CLI operations
 
+## Retention
+
+| Command | Behavior | Example |
+| --- | --- | --- |
+| `aiur retention report` | Shows reclaimable bytes by rule from shared workspace trash, inactive session logs, stale warm bases, and the project hook. | `aiur retention report` |
+| `aiur retention apply` | When retention is enabled with `mode: apply`, moves eligible logs and stale warm bases into shared workspace trash. | `aiur retention apply` |
+
+Scheduled runs need `retention.enabled: true`; the default mode is `dry_run`.
+
 ## Inspect and operate a running daemon
 
 `aiur status` and `aiur queue show` flag a named list as stalled when it has had no starts for over an hour while dispatch slots are available. Status raises a system attention for each observed stalled list.
@@ -12,10 +21,14 @@ stamped commit is an ancestor of the stamped repository's tracked integration
 branch (`origin/main` in this repository). Otherwise it reports
 `build: <sha> NOT ON MAIN (<n> commits ahead)`.
 
-If the stamp, repository, or tracked main cannot be read, it reports
-`build: <sha> (unknown)`, or `build: unknown (unknown)` without a stamped SHA.
-`aiur status --json` includes the same finding in `build` as `{status, commit,
-commits_ahead, branch}`. `status` is `on_main`, `not_on_main`, or `unknown`.
+Status also shows the stamped build age,
+the number of commits behind the local tracking ref, and the PR number when
+the ref tip's commit subject records it. These fields use local Git objects.
+Unavailable age and divergence are shown as unknown.
+
+`aiur status --json`
+reports `status`, `commit`, `branch`, `commits_ahead`, `commits_behind`, `built_at`,
+`age_seconds` and `tip_pr` in `build`. Unknown values are `null`.
 
 A `workspace_retained` row means provider exit is unproven, or the recovery audit could not be written. It reports the retention age (or `since unknown` for leases saved before retention tracking) and raises one `workspace_lease_retained` attention per lease.
 
@@ -40,12 +53,13 @@ oldest reservation age, raising a system attention at 30 minutes.
 | `aiur status --json` | Prints one JSON object, `{"observed_at": ..., "projects": [...]}`, with a row per project in `projects:` of `~/.aiur/machine`: `id`, `repo`, `state` (`running` or `failed`), `running` (agent count, `null` when unavailable), `observed_at`, `age_ms` and `freshness` of that project's snapshot. `projects` is `[]` on a single-project daemon. `--handoff --json` is unchanged. | `aiur status --json` |
 | `aiur workspace-recover <ticket-identifier> <generation>` | Releases only the named held workspace generation after verified reboot or dead-owner-PID proof. Read the ticket identifier and generation from status; a live lease, stale generation, live matching PID, or missing proof is refused with the failed proof checks. The audit log and workspace ownership telemetry record successful recovery. | `aiur workspace-recover ENG-123 7` |
 | `aiur capabilities [--json]` | Reports identity, repository, Executor and sorted capability states, reasons and dependencies, with observation age and freshness. JSON matches the HTTP report. Works with `--no-dashboard`; needs a running daemon. Reports exit 0 even when capabilities are unavailable. | `aiur capabilities --json` |
-| `aiur usage [<provider>] [--json]` | Shows a shared provider snapshot, or one of `claude`, `codex`, `github`, `broker`, `ticket`, `netlify`, or `openrouter`; JSON uses the same `aiur.usage` envelope as the authenticated HTTP API. Unknown and stale readings keep their freshness and age rather than becoming zero. `aiur usage openrouter` lists every configured `openrouter:` route with the spend recorded per route and model, plus the key's remaining credit and the limit it is measured against, and the route key's provider-reported usage and limit from OpenRouter's `/key` endpoint (polled at most every five minutes); a route with no recorded reading says `no reading`. | `aiur usage openrouter --json` |
+| `aiur usage [<provider>] [--json]` | Shows a shared provider snapshot, or one of `claude`, `codex`, `github`, `broker`, `ticket`, `netlify`, or `openrouter`; JSON uses the same `aiur.usage` envelope as the authenticated HTTP API. Unknown and stale readings keep their freshness and age rather than becoming zero. `aiur usage github` ranks Core and GraphQL callers with call counts, hourly rates and share of attributed points. `aiur usage openrouter` lists every configured `openrouter:` route with the spend recorded per route and model, plus the key's remaining credit and the limit it is measured against, and the route key's provider-reported usage and limit from OpenRouter's `/key` endpoint (polled at most every five minutes); a route with no recorded reading says `no reading`. | `aiur usage openrouter --json` |
 | `aiur usage codex --refresh` | Queues a Codex usage probe on the running daemon. Run `aiur usage codex` to read the new observation. A configured Codex backend also re-probes on the usage cadence when its reading is missing, stale, exhausted, or past its reset, even without agents or a dashboard. Remote refresh requires write scope with the agents category. | `aiur usage codex --refresh` |
 | `aiur capacity report --since <date> [--json]` | Reports the capacity policy's validation metrics since a date (`2026-11-01`) or an ISO 8601 time. The metrics are: worker dispatches that broke a reserve; reserved-account samples at or below the reserve while a worker ran; Codex share; OpenRouter dispatches made while another source was allowed; source periods whose spend passed their limit; and unknown readings shown as numbers. Each metric prints its count, population and unknown count. Dispatches are split into windows by the `agent.priority` in force. The report reads `capacity.ndjson` and `telemetry.ndjson` from every retained run's `log/` directory. The daemon appends one `capacity.ndjson` sample per usage probe interval and bounds the file with the `observability.telemetry_retention_*` limits. A figure the daemon does not record, such as the reserve before a capacity policy is configured, counts as unknown. | `aiur capacity report --since 2026-11-01 --json` |
 | `aiur capacity [--json]` | Shows the capacity ("Energy") view: per source and account, the state dispatch would give it now (`available`, `last_resort`, `reserved`, `limited`, `exhausted`, `held` or `unknown`), with remaining and projected percent, reserve and open holds. It is computed by the same policy and reservation ledger dispatch uses. `energy.level` is the largest headroom above its reserve that an allowed, non-last-resort account has, from 0 to 1; it is `null` when unknown, never 0 or 1. JSON is the `aiur.capacity` v1 contract served by `GET /api/v1/capacity`. | `aiur capacity --json` |
 | `aiur accounts [<harness>] [--json]`; `aiur github-cost [--budget <budget>] [--format <format>] [--json]`; `aiur github-usage [--json]`; `aiur ticket-usage <ticket> [--json]` | Deprecated compatibility aliases print deprecation lines. `accounts` keeps its account report and harness filter; GitHub aliases retain ranked cost and per-actor reports. `github-cost` accepts budgets `graphql`, `core`, or `all`, and formats `auto`, `table`, or `records`; `ticket-usage` keeps per-ticket results. | `aiur github-cost --budget core --format records` |
 | `aiur agents` | Prints each active agent's state and current activity, including startup and scheduled retries. `starting` means a worker was dispatched but no provider turn has started. `retrying` means no worker is live; the row includes the last failure reason and time when known. `aiur status` and `aiur watch` use the same startup and retry distinction. A Codex process that exits before handshake also leaves its numeric exit status and a bounded, redacted diagnostic in the daemon's `<logs-root>/log/<repo>.<ticket>.startup-failures.ndjson`, correlated with the `agent_spinup` telemetry attempt. The file retains the last 50 records. An agent with an open decision, or one that asked for input, reads `waiting` with `(waiting_for_human: <cause>)`, the same wait `aiur status` prints as `waiting=waiting_for_human`. A `rework` label alone is agent-owned work and never reads as waiting for a human. | `aiur agents` |
+| `aiur ledger` | Reports open tickets beyond their state-age limits from the daemon snapshot, including snapshot age, reason, and ticket age. Limits are 30 minutes for `agent:merging`, 1 hour for `agent:error`, `agent:ci-wait` and `agent:rework`, 6 hours for `agent:in-progress` and `agent:human-review`, and 24 hours for `agent:todo`. It also reports stale blockers and state labels whose prefix has no live instance owner. Stale todo tickets use the bounded dependency cache/API read (up to 20 oldest tickets per listing); failed or capped reads say blocker status is unavailable. Truncated snapshots are marked partial and do not resolve missing ledger rows. Unavailable snapshots are reported as unavailable. | `aiur ledger` |
 | `aiur units` | Reads the Dashboard Units projection. Choose `--scope live\|unfinished\|all\|none`, repeat `--condition active\|alert\|paused\|queued\|finished` (`queued` means waiting for dispatch or retry, unrelated to `agent:queued` membership), choose `--format auto\|table\|records`, or add `--json`. | `aiur units --scope unfinished --condition active` |
 | `aiur units --condition alert` | Repeats to require any of the selected Unit conditions. | `aiur units --condition alert --condition paused` |
 | `aiur units --format records` | Chooses `auto`, `table`, or line-oriented `records` output. | `aiur units --format records` |
@@ -57,7 +71,7 @@ oldest reservation age, raising a system attention at 30 minutes.
 | `aiur alerts --needs-attention` | Filters to unresolved alerts requiring Executor action, after the summary line. Never truncated; archived items still need `--all`. | `aiur alerts --needs-attention` |
 | `aiur alerts ack ticket.<id>.agent.attention.duplicate-dispatch --executor-id <id>` | Operator-only. Records the operator id in the durable alert ledger and clears an active duplicate-dispatch reminder on its next check. Other attention types cannot be acknowledged with this command. | `aiur alerts ack ticket.42.agent.attention.duplicate-dispatch --executor-id operator` |
 | `aiur executor-sweep [--json] [--apply]` | Lists prioritized findings from local daemon and cached GitHub state. GitHub run and required-check findings include the age of the matching cache entry; findings older than five minutes or with no known fetch age are marked `unverified` and tell the Executor to verify them in GitHub before acting. `--apply` reports any applied safe action; findings that need operator judgement remain recommendations. Ticket checks cover open tickets only; aged `needs-triage` tickets appear as one finding with their count and oldest ticket. A PR conflicting with `main` while its ticket waits in `agent:ci-wait` or `agent:human-review` appears as `conflicting_waiting_pr`. The daemon's periodic sweep wakes the Executor once per new or changed finding, and that record survives a restart. With no record yet, the first sweep stores current findings without waking. A partial sweep names checks skipped because a source is unavailable. | `aiur executor-sweep --json` |
-| `aiur set <key> <json>` / `aiur set --list [--json]` / `aiur set --unset <key>` | Validates an allowlisted dotted setting with the running build before storing it per instance; accepted values apply live within one reload poll and survive restarts. Mutations are operator-owned and cooperatively refused when caller path evidence matches a configured or live agent workspace; #6075 tracks authenticated operator-token enforcement. List output includes value, source, revision, actor, build, and application timing. Unset restores YAML. `set max-agents <n>` sets a session-only cap and resets on restart. With resource-based concurrency, the configured cap still applies. `aiur set --help` also explains editing `.aiur/config` for hot reload and checking `aiur status`; see [Changing config on a running daemon](/reference/configuration#changing-config-on-a-running-daemon). | `aiur set agent.max_concurrent_builds 2` |
+| `aiur set <key> <json>` / `aiur set --list [--json]` / `aiur set --unset <key>` | Validates an allowlisted dotted setting with the running build before storing it per instance; accepted values apply live within one reload poll and survive restarts. Mutations are operator-owned and cooperatively refused when caller path evidence matches a configured or live agent workspace; #6075 tracks authenticated operator-token enforcement. List output includes value, source, revision, actor, build, and application timing. Unset restores YAML. `set max-agents <n>` sets a cap that survives restarts. A live reload that changes `agent.max_concurrent_agents` clears the override. With resource-based concurrency, the configured cap still applies. `aiur set --help` also explains editing `.aiur/config` for hot reload and checking `aiur status`; see [Changing config on a running daemon](/reference/configuration#changing-config-on-a-running-daemon). | `aiur set agent.max_concurrent_builds 2` |
 | `aiur config explain <key> [--project owner/repo] [--json]` | Read-only. Prints the effective value of one dotted config key, the layer that owns it (L0 default, L1 machine, L2 user, L3 project, L5 runtime), its source file, and each lower layer it overrode. A project file replaces the user file rather than merging with it, so L2 shows only when no project file exists. L4 and L6 print `unavailable` until they have readers. A key set nowhere prints the default with L0; secret keys print `<redacted>`. Exit 64 for an unknown key or project. | `aiur config explain agent.max_concurrent_agents` |
 | `aiur set --help` | Explains runtime overrides, the session-only agent cap, and editing `.aiur/config` for hot reload without restarting. Check `aiur status` for rejected reloads. | `aiur set --help` |
 | `aiur pause` | Turns on the global pause switch. It stops new agent starts while already-running agents continue and remain observed by the poll cycle. The switch is persisted with its source and survives restart; a failed persisted-state read starts paused. | `aiur pause` |
@@ -68,13 +82,15 @@ oldest reservation age, raising a system attention at 30 minutes.
 | `aiur pause` (with `projects:`) | Pauses the whole gateway: one `gateway-pause.json` beside the project state directories, applied to every project at once. A project's own pause is a separate flag, so `aiur resume` never clears it. An unreadable gateway file holds every project paused. | `aiur pause` |
 | `aiur pause 142 143` | Requests a safe-boundary pause for named tickets. | `aiur pause 142,143` |
 | `aiur pause --all` | Requests a pause for every active ticket. | `aiur pause --all` |
-| `aiur park 142` | Releases a paused ticket's fleet reservation and keeps it fenced until explicit `resume`. A pause that holds no slot, including any pause on an `agent:ci-wait` ticket, is refused with that reason. Use [`--project`](./cli-options#choosing-a-project) to select the project. | `aiur park 142` |
+| `aiur park 142` | Releases a paused ticket's fleet reservation. It keeps the fence until a poll has observed `agent:parked` and a later poll sees it removed; this prevents a stale poll during the label write from reactivating the agent. `aiur resume` clears the park marker directly. A pause that holds no slot, including any pause on an `agent:ci-wait` ticket, is refused with that reason. Use [`--project`](./cli-options#choosing-a-project) to select the project. | `aiur park 142` |
+| `aiur park --clear 142` | Removes the park marker and resumes the named ticket through the normal eligibility checks. Use this when a label edit and Aiur's cached state disagree. Use [`--project`](./cli-options#choosing-a-project) to select the project. | `aiur park --clear 142` |
+| `aiur blocker confirm\|dismiss <ticket> <blocker>` | A blocker a worker declares with `aiur_declare_blocker` is advisory: it never pauses the worker or holds re-dispatch, and Aiur raises a needs-attention alert naming the link. `confirm` makes it hold like a planned link and pauses a running worker until the blocker merges; `dismiss` keeps it advisory and silences the alert. Planned links always hold. | `aiur blocker confirm 741 739` |
 | `aiur take 142` | Adds `agent:executor:<owner>` to keep an Executor-owned ticket out of fleet dispatch without reserving an agent slot. The owner is resolved in the invoking shell from `AIUR_EXECUTOR_OWNER`, then the current OS user. Taking a ticket stops a running fleet worker. `aiur status` shows the owner. A bare `agent:executor` marker is also treated as a hold with unknown owner. Remove the marker with `aiur release 142` or delete the label in GitHub. | `aiur take 142` |
 | `aiur release 142` | Removes the current Executor owner's marker so normal fleet dispatch can claim the ticket again. Remove another owner's `agent:executor:<owner>` label or a bare `agent:executor` marker directly in GitHub. | `aiur release 142` |
 | `aiur resume 142` | Resumes a paused ticket, including one whose pause is still pending, or starts an idle eligible ticket. It also reactivates a deactivated agent and starts a new worker for a completed one, as the dashboard and API do, and names the prior state (`was: deactivated`, `was: completed`). It reports `already running` only when a live worker is working the ticket, and `already running (sleeping ...)` for an idle agent whose stream closed. A queue-held idle ticket reports `build_queue_hold`; use `aiur queue release` first. It refuses by name an agent whose worker failed to start (the retry schedule owns that restart), an agent whose worker is gone, and an idle ticket held by an open blocking decision, which it names by id; answer the decision, then resume. During a global pause, per-ticket resume is refused until global resume. | `aiur resume 142` |
 | `aiur resume --all` | Resumes every individually paused ticket. | `aiur resume --all` |
 | `aiur redispatch <ids…> [--backend <backend>]` | Stops each live worker immediately and starts one replacement from the same ticket workspace and branch. Uncommitted files remain in place for the replacement; output held only in the old session is lost, so save important output into the workspace first. Omitting `--backend` uses current routing and account selection without changing ticket labels; specifying an exact configured backend name pins the replacement and stores `model:<backend>` on the ticket. | `aiur redispatch 142 --backend codex` |
-| `aiur rework 142 --reason <text>` | Moves a ticket back to `agent:rework` and leaves its PR as it is, so a ready PR stays ready. The reason is queued for the worker, and until the worker receives it a stale review handoff is put back to rework and CI cannot move the ticket to `agent:ci-wait`. It then resumes a paused worker or starts one. With no free slot the reason and label are still recorded and the command exits 0; the turn starts when a slot frees. Any other refused start exits 1 with the reason; the label and reason stay recorded. | `aiur rework 142 --reason "update the board test"` |
+| `aiur rework 142 --reason <text>` | Moves a ticket back to `agent:rework` and leaves its PR as it is, so a ready PR stays ready. Until the worker receives the queued reason, the agent state tool refuses review and CI handoffs, and CI cannot move the ticket to `agent:ci-wait`. The command resumes a paused worker or starts one. With no free slot the reason and label are still recorded and the command exits 0; the turn starts when a slot frees. Any other refused start exits 1 with the reason; the label and reason stay recorded. | `aiur rework 142 --reason "update the board test"` |
 | `aiur rework 142 --reason <text> --key KEY` | Runs the rework at most once for KEY (1–128 of `A-Z a-z 0-9 . _ : -`). The first call keeps a receipt with the reason's request id for 24 hours, across daemon restarts. A repeat with the same ticket and reason prints that receipt and queues nothing; other arguments under the same key exit 65; a key whose call is still running exits 75. A first call that failed runs again. | `aiur rework 142 --reason "round 2 needs work" --key recon-142-r2` |
 | `aiur reset-budget 142` | Clears a named ticket's dispatch-budget latch. It does not accept `--all`; `resume` cannot clear this latch. | `aiur reset-budget 142` |
 | `aiur listen-mode <ticket> [mode] [--actor human]` | Reads or sets a ticket's listener mode (`steer`, `sync`, `async`, `mute`). Async is pings only; mute is silent. Writes use compare-and-set; `--expected-version N` pins the version (otherwise the command reads it first). Conflicts print the current record and exit 3. `--actor human\|executor` records the caller (default human). `--json` includes requested/effective mode, reason, version, actor, `observed_at`, `age_ms`, and freshness. | `aiur listen-mode 142 async --expected-version 0 --json` |
@@ -91,7 +107,7 @@ oldest reservation age, raising a system attention at 30 minutes.
 | `aiur upgrade --force` | Upgrades even while a daemon is running. The running daemon keeps the old code until you restart it; in-flight agents are unaffected until then. | `aiur upgrade --force` |
 | `aiur cleanup-stale` | Lists and reaps stale manual-smoke processes and sockets. | `aiur cleanup-stale` |
 | `aiur cleanup-stale --dry-run` | Reports stale leftovers without reaping them. | `aiur cleanup-stale --dry-run` |
-| `aiur pr merge <N> --reviewed-sha <sha> [--dry-run] [--approve-body-file <file>] [--inherited <check>]` | Requires an allowlisted human identity and ten-minute gates for head, draft, changes, CI, conflicts, attribution and merge result. `separate_account` requires a current-head APPROVED review; `single_account` records self-review and posts a COMMENT at that head. Agents and Apps refuse. Queues report `ENQUEUED`; rerun after merge. Exit 0: merged/enqueued/observed/dry run; 2: refusal; 1: tool error. Records: `~/.aiur/logs/pr-merge/`; observed merges notify `system.pr.merged`. | `aiur pr merge 42 --reviewed-sha <40-character-sha> --dry-run` |
+| `aiur pr merge <N> --reviewed-sha <sha> [--dry-run] [--approve-body-file <file>] [--inherited <check>]` | Requires an allowlisted human identity and ten-minute gates for head, draft, changes, CI, conflicts, attribution and merge result. Configured review policy controls the exact-head review gate. Legacy rules use the account mode. Agents and Apps refuse. Queues report `ENQUEUED`; rerun after merge. Exit 0: merged/enqueued/observed/dry run; 2: refusal; 1: tool error. Records: `~/.aiur/logs/pr-merge/`; observed merges notify `system.pr.merged`. | `aiur pr merge 42 --reviewed-sha <40-character-sha> --dry-run` |
 
 The launcher checks each recorded agent's process start identity before signalling it. Crash-recovery pidfile entries from older releases that lack this identity are skipped.
 
@@ -184,7 +200,17 @@ A request id sent to another ticket returns 404. Receipts of messages to a runni
 | Daemon still answers after stop | Aborts before installing the staged release. |
 | Startup boot fails | Cleans up and retries once; exits nonzero if the retry also fails. |
 
+A development restart checks for free space equal to three installed releases before staging. If another build holds the lock, restart reports its PID and the lock age.
+
+For a GitHub checkout, a failed rebuild queues a repair issue at priority 1 and complexity 2. The issue includes the last 50 build-log lines with recognized environment credentials redacted. Each GitHub CLI call has a 30-second deadline.
+
 After-stop failures report that the daemon was not restarted. If the daemon stops after preparing the handoff and startup has yet to begin, providers remain available until the configured relay orphan timeout (default 30 minutes). Without `--keep-agents`, restart reaps agents as `stop` does; with it, agent sockets, relays and the pidfile survive.
+
+The `HANDOFF` line reports the snapshot-to-adoption gap, total adoption time and elapsed time per worker. The launcher's last-restart diagnostic keeps the line with the prepare RPC, stop through node-name release, and boot through startup confirmation in whole seconds. Boot includes adoption.
+
+The cold poll measures from runner release until the first dispatch cycle settles, including any startup cleanup wait. It can still be pending when restart returns. Read the updated timing with `aiur status --handoff` or find it by handoff ID in the daemon log.
+
+Set `AIUR_RESTART_HANDOFF_SLOW_SECONDS` on the restart command to change the threshold for a `system.restart.handoff.slow` attention. The launcher defaults to 90 seconds and uses that default for invalid values. The attention fires when the completed snapshot-to-adoption gap exceeds the threshold.
 
 ### Which backends keep their agents
 
@@ -272,7 +298,9 @@ The output prints the Command ID and retry key. Reuse `--idempotency-key <key>` 
 
 Routing sends these Commands directly to the human with cause `executor_originated`.
 
-Executors cannot answer Commands they raised through `executor-answer` or `operator-relay-answer`, including revisions and superseding answers. The operator must use an authenticated surface such as the dashboard, Stream Deck or phone.
+The operator can answer on the dashboard, Stream Deck or phone, or reply in conversation. An attended Executor can record the operator’s verbatim reply with `aiur command DECISION-ID --option ID --relayed --quote TEXT` or `operator-relay-answer`. The answer retains the quote and the relaying Executor’s identity.
+
+The `executor-answer` command still refuses Executor-raised Commands, including revisions and superseding answers.
 
 ## Build history commands — [epic, feature, lane and history export commands](/reference/build-history-commands)
 
@@ -398,17 +426,17 @@ A feature or epic set has no declared order of its own, so the command warns on 
 
 Clear persists unmark intents before paced writes; crashes resume on restart. A budget hold reports `writes_paused`; rerun after it lifts. Wait for successful clear before downgrading; `agent:todo` remains dispatchable. The build queue uses the `agent:queued` membership marker; `aiur units --condition queued` still means tickets carrying `agent:todo`.
 
-`queue show` exits 0 for `running` or `writes_paused`; 1 for `disabled`, `unsupported_tracker`, `store_unavailable`, `read_timeout` or a refused selection; 64 for invalid arguments; 124 for RPC timeout. On timeout, it returns the last read with stale sources, or `read_timeout` if none exists. Refusals still print their read model.
+`queue show` exits 0 for `running` or `writes_paused`; 1 for `initializing`, `disabled`, `unsupported_tracker`, `store_unavailable`, `read_timeout` or a refused selection; 64 for invalid arguments; 124 for RPC timeout. On timeout, it returns the last read with stale sources, or `read_timeout` if none exists. Refusals still print their read model.
 
 ## Ticket ownership
 
-`aiur ticket owner <n> [--json]` reads the ownership record uncached and prints the owner, `epoch`, actor, reason, the record's age and the owner's liveness: `online`, `offline` or `unknown`, with its source (`self`, `heartbeat`, `hello`). It needs only the `read` grant.
+`aiur ticket owner <n> [--json]` reads the ownership record uncached and prints the owner, `epoch`, actor, reason, placement or transfer note when present, the record's age and the owner's liveness: `online`, `offline` or `unknown`, with its source (`self`, `heartbeat`, `hello`). It needs only the `read` grant.
 
 A failed read prints `ownership unknown` with no owner fields and exits 75; it never shows as unowned. `--json` is schema `aiur.ticket-owner/v1`.
 
 `aiur ticket assign <n> --to <gateway> --reason <text> [--force] [--as <id>] [--json]` transfers an owned ticket with compare-and-set (`epoch + 1`), then disables auto-merge on the old owner's open PR. It needs the `tickets` grant.
 
-`--to` names the target; `--gateway` still selects where the command runs. Today `--to` accepts only the gateway the command runs on (label or id), so run it where the ticket is going. A peer name needs the gateway registry and exits 64.
+`--to` names the target; `--gateway` still selects where the command runs. Use a local gateway label or ID, or an enrolled peer with a known daemon key. A fresh peer project list that omits the repository refuses the transfer. An unavailable or stale project list can produce a warning when the daemon key is known.
 
 The owner's liveness decides:
 
@@ -430,11 +458,13 @@ Retrying the same `assign` is safe: an already-owned target skips the write and 
 
 ## `pr merge`
 
-`aiur pr merge <N> --reviewed-sha <full-sha>` uses a stored, allowlisted human `gh` identity without a daemon; agents and Apps refuse. `--dry-run` writes nothing.
+`aiur pr merge <N> --reviewed-sha <full-sha>` uses a stored, allowlisted human `gh` identity. For tickets with a configured [review policy](/reference/merge-policy#human-review), it consults the live daemon for blocking Commands and checks the policy at the current head. `--dry-run` writes nothing.
 
-In `separate_account` mode, the PR needs an APPROVED review at the current head from another identity. `--approve-body-file <file>` posts that approval and reruns the gates.
+Repositories with the [local merge queue](/reference/merge-policy#local-merge-queue) enabled use daemon admission and refuse this command.
 
-In `single_account` mode, the reviewed SHA is the operator's self-review attestation; GitHub refuses self-approval. Each merge or enqueue posts a COMMENT at that head, using `--approve-body-file <file>` or a generated SHA attestation. The ledger records the reviewer, attestation type, and SHA.
+With legacy review rules, `separate_account` needs an APPROVED review at the current head from another identity. `--approve-body-file <file>` posts that approval and reruns the gates.
+
+With legacy review rules, `single_account` uses the reviewed SHA as the operator's self-review attestation. Each merge or enqueue posts a COMMENT at that head, using `--approve-body-file <file>` or a generated SHA attestation. The ledger records the reviewer, attestation type, and SHA.
 
 Repeatable `--inherited <check>` requires watcher verification, currently unavailable.
 
@@ -454,3 +484,11 @@ A merge-queue rule reports `ENQUEUED`, never a direct merge; rerun after GitHub 
 `aiur ownership migrate` claims an open ticket only when its *state* labels (`agent:todo`, `nuc:in-progress`) name exactly one mapped prefix; parked and queued labels never count. State labels from two mapped prefixes are `ambiguous`, and a ticket owned by another gateway is a `conflict`. Neither is changed.
 
 Without `--apply` it prints the plan and `writes: 0`. With it, each claim is a budget-paced write and the report prints `writes: <n>`; a re-run writes nothing. Labels are untouched. `<gateway>` must be the gateway running the command; a peer exits 64.
+
+## Submit local CI evidence
+
+See [the local runner contract](/apis/ci-failure-evidence#local-runners) for the fields and retry behavior.
+
+| Syntax | Behavior | Runnable example |
+| --- | --- | --- |
+| `aiur ci-report FILE` | Accepts exact-head retry and repair evidence from a trusted runner. | `aiur ci-report ci-result.json` |

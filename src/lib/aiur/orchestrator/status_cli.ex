@@ -15,8 +15,9 @@ defmodule Aiur.Orchestrator.StatusCLI do
   alias Aiur.Orchestrator.IssueSync.AttentionSnapshot
   alias Aiur.Orchestrator.StatusObservation
   alias Aiur.SystemLoad
+  alias Aiur.TicketLedger.StatusLine
   alias Aiur.WorkflowStore.ReloadRejection
-  import Aiur.ControlCLI.Protocol, only: [control_query_timeout: 3, exit_marker: 1, guarded: 2, report_control_query_failure: 3]
+  import Aiur.ControlCLI.Protocol, only: [control_query_timeout: 3, exit_marker: 1, guarded: 2, print_wake_hint: 1, print_wake_hint: 2, report_control_query_failure: 3]
   alias Aiur.Orchestrator.StatusCLI.AgentsTable
   alias Aiur.Orchestrator.StatusCLI.Capacity
   alias Aiur.Orchestrator.StatusCLI.Diagnostics
@@ -31,6 +32,10 @@ defmodule Aiur.Orchestrator.StatusCLI do
   @agents_timeout_ms 6_000
   # One shared bound for the daemon-read sections, so `status` stays under 3s.
   @section_timeout_ms 1_500
+
+  @doc false
+  @spec print_status_wake_hint(keyword()) :: :ok
+  def print_status_wake_hint(opts), do: print_wake_hint(opts, true)
 
   @spec status(keyword()) :: :ok
   def status(opts \\ []) do
@@ -107,7 +112,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
   end
 
   defp print_status_report(statuses, snapshot, opts) do
-    IO.puts(Aiur.MainLineBuild.line(Aiur.MainLineBuild.current()))
+    IO.puts(Aiur.MainLineBuild.status_line(Aiur.MainLineBuild.current()))
     bound_ms = control_query_timeout(opts, :section_timeout_ms, @section_timeout_ms)
     deadline_ms = System.monotonic_time(:millisecond) + bound_ms
     # Start every daemon read now so they overlap the table rendering (#5817).
@@ -115,6 +120,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
     footer = Sections.start(footer_sections(opts))
     header_outcomes = Sections.await(header, deadline_ms, bound_ms)
     IO.puts(Aiur.Instance.status_line())
+    StatusLine.print()
     print_instance_roster(opts)
     tracker_states = StatusTable.tracker_state_sets()
     # Count printed rows so hidden releases cannot inflate the headline (#1475).
@@ -317,6 +323,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
   @spec agents(keyword()) :: :ok
   def agents(opts \\ []) do
     guarded("agents", fn ->
+      print_status_wake_hint(opts)
       timeout_ms = control_query_timeout(opts, :snapshot_timeout_ms, @agents_timeout_ms)
 
       case fleet_view(opts, timeout_ms) do
@@ -350,6 +357,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
   @spec watch(keyword()) :: :ok
   def watch(opts \\ []) do
     guarded("watch", fn ->
+      print_wake_hint(opts)
       timeout_ms = control_query_timeout(opts, :status_timeout_ms, @status_timeout_ms)
 
       with_fleet_view("watch", opts, timeout_ms, fn _snapshot, statuses ->

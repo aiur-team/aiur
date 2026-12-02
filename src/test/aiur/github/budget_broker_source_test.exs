@@ -9,7 +9,7 @@ defmodule Aiur.GitHub.BudgetBrokerSourceTest do
   test "assembled broker matches the reviewed source baseline", %{tmp_dir: root} do
     # Pin the exact source installed by both the daemon and the workspace guard.
     assert Base.encode16(:crypto.hash(:sha256, BudgetBrokerSource.text()), case: :lower) ==
-             "e8c0b5632bbf2c13c015513e0c7aa9fe12f4c0832101f62ff152c6847bd40aec"
+             "cd1aad13f828a9dce31bf440c519e4587d483dd6d0364a60de39b52b2c786805"
 
     assert :ok = AgentGitHubGuard.install(root)
     assert File.read!(AgentGitHubGuard.budget_broker_path(root)) == BudgetBrokerSource.text()

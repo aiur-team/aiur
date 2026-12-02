@@ -2,10 +2,47 @@ defmodule Aiur.Orchestrator.Status.EventDigestWakeTest do
   use Aiur.TestSupport
 
   import Aiur.OrchestratorStatusSupport
+  import ExUnit.CaptureLog
 
   alias Aiur.Opencode.ActiveTurns
   alias Aiur.Orchestrator.EventDelivery
   alias Aiur.Orchestrator.OperatorMessages
+
+  test "work-overlap cast with empty context queues the advisory without crashing" do
+    pid = start_supervised!({Orchestrator, []})
+    event = %{id: 987_655, topic: "ticket.1720.work_overlap", message: "Advisory overlap with another branch.", source: :system}
+
+    assert :ok = GenServer.cast(pid, {:enqueue_event_digest_async, "1720", event, %{}})
+
+    assert {:ok, %{category: :coordination_event, body: %{events: [^event], urgent: false}}} =
+             OperatorMessages.claim_next_queue_item(pid, "1720")
+
+    assert Process.alive?(pid)
+  end
+
+  test "malformed casts are logged and dropped" do
+    pid = start_supervised!({Orchestrator, []})
+    event = %{id: 987_656, topic: "ticket.1720.work_overlap", message: "Advisory overlap.", source: :system}
+
+    for cast <- [
+          {:enqueue_event_digest_async, "1720", event, %{subscribed_to: nil}},
+          {:enqueue_event_digest_async, "1720", event, %{subscribed_to: [%{} | :invalid]}},
+          {:enqueue_event_digest_async, "1720", %{event | topic: %{}}, %{subscribed_to: []}},
+          {:enqueue_event_digest_batch_async, "1720", [nil]},
+          {:enqueue_event_digest_batch_async, "1720", [event | :invalid]},
+          {:note_agent_activity, nil}
+        ] do
+      log =
+        capture_log(fn ->
+          assert :ok = GenServer.cast(pid, cast)
+          assert :empty = OperatorMessages.claim_next_queue_item(pid, "1720")
+        end)
+
+      assert log =~ "Orchestrator dropped a malformed cast"
+    end
+
+    assert Process.alive?(pid)
+  end
 
   test "event digest wakes a sleeping agent task" do
     orchestrator_name = Module.concat(__MODULE__, :SleepingEventDigestOrchestrator)

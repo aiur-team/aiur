@@ -27,11 +27,11 @@ todo  in-progress  ci-wait  human-review  rework  merging  done  error  cancelle
 | `agent:todo` | Queued and dispatchable. |
 | `agent:in-progress` | An agent run is active. |
 | `agent:ci-wait` | Code complete; waiting for terminal CI. Active for polling but **never dispatchable**. |
-| `agent:human-review` | CI passed; the PR is ready for human review. |
+| `agent:human-review` | CI passed; the PR is ready for human review. The landing watcher applies the configured `merge_policy.review_policy` after its current-head review, required-check, and command gates pass; ticket state alone does not decide the landing action. |
 | `agent:rework` | CI or review requires another run. |
 | `agent:merging` | An accepted PR entering merge. Active for polling but **never dispatchable**. |
 | `agent:done` | Work complete. Terminal. |
-| `agent:error` | The agent hit an execution failure. In neither the active nor the terminal set, so it is never auto-redispatched — an operator (or bounded auto-resume on transient causes) must clear it. With `pr_health.enabled`, an error ticket whose open, non-draft PR has a blocking `CHANGES_REQUESTED` review at its head moves to `agent:rework` once per review. |
+| `agent:error` | The agent hit an execution failure. In neither the active nor the terminal set, so it is never auto-redispatched — an operator (or bounded auto-resume on transient causes) must clear it. A passing CI rerun moves an unpaused error ticket with a linked PR to `agent:rework`; with `pr_health.enabled`, a blocking `CHANGES_REQUESTED` review at the current head also moves it to rework once per review. |
 | `agent:budget-exhausted` | The ticket reached its configured USD spend cap. Aiur persisted the exhaustion fence, stopped its agent, and closed the ticket. This is terminal and distinct from failure or cancellation. |
 | `agent:cancelled` / `agent:canceled` | Terminal cancellation. **Both spellings exist**; both are real labels. |
 
@@ -86,6 +86,9 @@ through the review half of the lifecycle. (`shared-agent-instructions.md` is
 
 | `error` | orchestrator: retry exhaustion | `retry_engine.ex` |
 
+A workspace ownership receipt store timeout defers dispatch by one configured
+dispatch interval and preserves the ticket's current retry attempt.
+
 ## Stalled prerequisites
 
 Commands shows one recovery decision per stalled prerequisite, along with the
@@ -111,6 +114,10 @@ retry a latched ticket, first run `aiur reset-budget <ticket>`.
 Use `creator-facing` when a ticket needs creator review. Before `human-review`,
 an open Command routed to the creator must exist. A missing card or unavailable
 Command store refuses handoff so the agent can retry after recording it.
+
+A worker in `rework` can hand the ticket to `human-review` after its latest
+round PR merges. The ticket must have an open creator Command, and any open
+replacement PR goes through the normal PR handoff checks.
 
 Use `engineering-only` for engineering review; handoff requires an open Command
 with `audience: executor`.
@@ -187,6 +194,10 @@ A worker's `human-review` handback
 goes to `ci-wait` instead when the PR is approved and that approval carries to
 the head: approved at the head, or only merge drift since. A rework handback
 keeps `human-review`.
+
+While an Executor message such as an `aiur rework --reason` is waiting for
+delivery, the state tool refuses writes to `ci-wait` and `human-review` and
+tells the worker to read and act on the message. Delivery releases that hold.
 
 A draft PR cannot enter `ci-wait` or `human-review`. The one exception is a
 draft blocked from outside the ticket, such as a stop rule or a gate the ticket

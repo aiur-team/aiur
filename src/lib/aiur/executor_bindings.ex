@@ -9,6 +9,12 @@ defmodule Aiur.ExecutorBindings do
     {"system.newsletter.ready", "newsletter:auto"},
     {"system.feature_supply_low", "dispatch:auto"},
     {"system.feature_supply_low.resolved", "dispatch:auto"},
+    {"system.dispatch.unlabelled_supply", "dispatch:auto"},
+    {"system.dispatch.unlabelled_supply.resolved", "dispatch:auto"},
+    {"system.executor.wakes_stalled", "attention:auto"},
+    {"system.executor.wakes_stalled.resolved", "attention:auto"},
+    {"system.decision_store.corrupted", "attention:auto"},
+    {"system.decision_store.corrupted.resolved", "attention:auto"},
     {"system.dispatch.capacity_starved", "dispatch:auto"},
     {"system.dispatch.capacity_starved.resolved", "dispatch:auto"},
     {"system.fleet.capacity.starved", "dispatch:auto"},
@@ -42,6 +48,8 @@ defmodule Aiur.ExecutorBindings do
     {"ticket.*.agent.paused", "attention:auto"},
     {"ticket.*.agent.error.tokens_exhausted", "attention:auto"},
     {"ticket.*.agent.retry_exhausted", "attention:auto"},
+    {"ticket.*.stalled", "attention:auto"},
+    {"ticket.*.stalled.resolved", "attention:auto"},
     {"ticket.*.agent.handoff.human_review", "handoff:auto"},
     {"ticket.*.pr.parked_ready", "attention:auto"},
     # A mandatory-skill gate refused the ticket start; only the operator can unblock it.
@@ -74,7 +82,8 @@ defmodule Aiur.ExecutorBindings do
   @spec attention_topic?(String.t()) :: boolean()
   def attention_topic?(topic) do
     Enum.any?(@defaults, fn {pattern, class} ->
-      class == "attention:auto" and String.starts_with?(pattern, "ticket.") and Events.matches?(pattern, topic)
+      class == "attention:auto" and String.starts_with?(pattern, "ticket.") and
+        Events.matches?(pattern, topic)
     end)
   end
 
@@ -114,8 +123,13 @@ defmodule Aiur.ExecutorBindings do
   defp pattern_subset?(_, []), do: false
   defp pattern_subset?(["*" | rest], ["*" | reviewed]), do: pattern_subset?(rest, reviewed)
   defp pattern_subset?(["*" | _], [literal | _]) when literal not in ["*", "#"], do: false
-  defp pattern_subset?([literal | rest], ["*" | reviewed]) when literal not in ["*", "#"], do: pattern_subset?(rest, reviewed)
-  defp pattern_subset?([literal | rest], [literal | reviewed]) when literal not in ["*", "#"], do: pattern_subset?(rest, reviewed)
+
+  defp pattern_subset?([literal | rest], ["*" | reviewed]) when literal not in ["*", "#"],
+    do: pattern_subset?(rest, reviewed)
+
+  defp pattern_subset?([literal | rest], [literal | reviewed]) when literal not in ["*", "#"],
+    do: pattern_subset?(rest, reviewed)
+
   defp pattern_subset?(_, _), do: false
 
   @spec reconcile() :: :ok | {:error, term()}

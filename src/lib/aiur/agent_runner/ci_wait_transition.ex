@@ -1,12 +1,13 @@
 defmodule Aiur.AgentRunner.CiWaitTransition do
   @moduledoc false
 
-  alias Aiur.{Commands, Orchestrator.ReworkGate}
+  alias Aiur.AgentRunner.ReworkHandoffGuard
+  alias Aiur.{Commands, Orchestrator.ReworkGate, ReviewPolicy}
 
   @spec write(map(), String.t(), String.t()) :: {:ok, map()} | {:error, term()}
   def write(coordination, issue_id, state_name) do
-    with {:ok, draft_handoff} <- verify_pr(coordination, issue_id, state_name),
-         :ok <- validate_outcome_handoff(coordination, state_name),
+    with :ok <- validate_outcome_handoff(coordination, state_name),
+         {:ok, draft_handoff} <- verify_pr(coordination, issue_id, state_name),
          :ok <- coordination.set_ticket_state.(issue_id, state_name) do
       {:ok, Map.merge(%{state: state_name, issue: issue_id}, draft_handoff)}
     else
@@ -15,12 +16,10 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
     end
   end
 
-  defp validate_outcome_handoff(_coordination, state_name) when state_name != "human-review", do: :ok
-
-  defp validate_outcome_handoff(coordination, _state_name) do
+  defp validate_outcome_handoff(coordination, state_name) do
     labels = Map.get(coordination, :outcome_gate_labels, [])
 
-    if Enum.any?(labels, &(&1 in ["creator-facing", "engineering-only"])) do
+    if Enum.any?(labels, &(&1 in ["creator-facing", "engineering-only"])) and outcome_handoff?(coordination, state_name) do
       decisions_fun = Map.get(coordination, :outcome_decisions_fun, &Commands.list_decisions/0)
 
       try do
@@ -38,21 +37,40 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
     end
   end
 
+  defp outcome_handoff?(_coordination, "human-review"), do: true
+
+  defp outcome_handoff?(coordination, "ci-wait") do
+    %{mode: mode} = ReviewPolicy.current(Map.get(coordination, :outcome_gate_identifier))
+    mode != "legacy"
+  end
+
+  defp outcome_handoff?(_coordination, _state_name), do: false
+
   defp verify_pr(_coordination, _issue_id, state_name) when state_name not in ["ci-wait", "human-review"], do: {:ok, %{}}
 
   defp verify_pr(coordination, issue_id, state_name) do
     if Aiur.CodeHost.available?() do
       case coordination.ci_wait_pr_fetcher.(issue_id) do
-        {:ok, %{"draft" => true, "number" => number} = pr} -> verify_draft(coordination, pr, number, state_name)
         # #8102: ci-wait only wakes on CI events, which never come without a PR carrying the local work.
         {:ok, nil} when state_name == "ci-wait" -> unpublished("there is no open pull request for this ticket")
-        {:ok, pr} when state_name == "ci-wait" -> published_receipt(coordination, pr)
-        {:ok, pr_or_missing} -> receipt(coordination, pr_or_missing, %{})
+        {:ok, pr} -> verify_fetched_pr(coordination, issue_id, state_name, pr)
         {:error, _reason} -> {:ok, %{}}
         _other -> {:ok, %{}}
       end
     else
       receipt(coordination, nil, %{})
+    end
+  end
+
+  defp verify_fetched_pr(coordination, issue_id, state_name, pr) do
+    identifier = Map.get(coordination, :outcome_gate_identifier, issue_id)
+
+    with :ok <- ReworkHandoffGuard.verify_tested_head(pr, identifier, state_name) do
+      case pr do
+        %{"draft" => true, "number" => number} -> verify_draft(coordination, pr, number, state_name)
+        _ when state_name == "ci-wait" -> published_receipt(coordination, pr)
+        _ -> receipt(coordination, pr, %{})
+      end
     end
   end
 

@@ -86,6 +86,12 @@ defmodule Aiur.OpenAICompat.CodingAgent do
 
   def run_turn(_session, _prompt, _issue, _opts), do: {:error, :invalid_session}
 
+  @impl true
+  def fork_capability, do: :history_copy
+
+  @impl true
+  defdelegate fork_session(session, request), to: Aiur.OpenAICompat.HistoryFork, as: :run
+
   @doc """
   Continue a turn a daemon handoff interrupted, without re-appending its prompt.
 

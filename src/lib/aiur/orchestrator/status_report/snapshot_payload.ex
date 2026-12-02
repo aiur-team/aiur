@@ -15,6 +15,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
   alias Aiur.Config.SettingsSnapshot
   alias Aiur.Issue
   alias Aiur.Listener.Scheduler
+  alias Aiur.Orchestrator.AuthorizationDecline
   alias Aiur.Orchestrator.CapacityBinding
   alias Aiur.Orchestrator.Dispatcher
   alias Aiur.Orchestrator.DispatchPolicy
@@ -85,6 +86,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       # Build CLI rows on demand on the reader, not on every publish (#1837).
       agent_totals: state.agent_totals,
       capacity: capacity,
+      placement_slots: Slots.available_slots(state),
       paused_reservations: paused_reservations(state, now),
       stalled_lists: stalled_queue_lists(state, DateTime.to_unix(now, :millisecond)),
       capacity_hold: capacity_hold_payload(state, now_ms),
@@ -391,9 +393,6 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       dispatch_hold_reason: idle_evidence.dispatch_hold_reason,
       capacity_hold_active?: idle_evidence.capacity_hold_active?,
       dispatch_decline_reason: Map.get(state.dispatch_declines, issue.id),
-      dispatch_authorization: issue.dispatch_authorization,
-      dispatch_authorization_actor: issue.dispatch_authorization_actor,
-      dispatch_authorization_reason: issue.dispatch_authorization_reason,
       waiting_reason: idle_evidence_waiting_reason(idle_evidence, release),
       capacity_reason: capacity_waiting(state, idle_evidence_waiting_reason(idle_evidence, release)),
       claim_released?: not is_nil(release),
@@ -407,6 +406,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
     }
     |> Map.merge(progress_facts(Issue.tracker_identity(issue), activity_by_identity))
     |> Map.merge(issue_execution_facts(issue))
+    |> Map.merge(AuthorizationDecline.evidence(issue))
     |> WaitingReason.attach(state)
   end
 

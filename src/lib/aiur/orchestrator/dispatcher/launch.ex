@@ -14,6 +14,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
   alias Aiur.Orchestrator.Dispatcher.AnsweredDecisions
   alias Aiur.Orchestrator.Dispatcher.Budgets
   alias Aiur.Orchestrator.Dispatcher.Candidates
+  alias Aiur.Orchestrator.Dispatcher.FastLane
   alias Aiur.Orchestrator.Dispatcher.Prevalidated
   alias Aiur.Orchestrator.Dispatcher.Selection
   alias Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch
@@ -87,9 +88,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
   end
 
   @spec do_dispatch_issue(State.t(), term(), term(), term()) :: State.t()
-  def do_dispatch_issue(%State{} = state, issue, attempt, preferred_worker_host) do
-    do_dispatch_issue(state, issue, attempt, preferred_worker_host, [])
-  end
+  def do_dispatch_issue(%State{} = state, issue, attempt, preferred_worker_host), do: do_dispatch_issue(state, issue, attempt, preferred_worker_host, [])
 
   @doc false
   @spec do_dispatch_issue(State.t(), term(), term(), term(), keyword()) :: State.t()
@@ -204,8 +203,14 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
     {runner, MapSet.member?(state.claimed, id), Map.get(state.auto_resume, id), Map.get(state.retry_attempts, id)}
   end
 
+  @spec demote_fast_lane(State.t(), String.t()) :: State.t()
+  def demote_fast_lane(state, id), do: %{state | running: FastLane.demote(state.running, id)}
+
   defp spawn_issue_on_worker_host(%State{} = state, issue, attempt, recipient, worker_host, opts) do
-    Selection.start_with_grant(state, issue, opts, fn -> start_granted_worker(state, issue, attempt, recipient, worker_host, opts) end)
+    case FastLane.admit(issue, state) do
+      {:ok, admitted} -> Selection.start_with_grant(state, admitted, opts, fn -> start_granted_worker(state, admitted, attempt, recipient, worker_host, opts) end)
+      {:held, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, reason, false)
+    end
   end
 
   defp start_granted_worker(state, issue, attempt, recipient, worker_host, opts) do
@@ -266,6 +271,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
             optimistic_blockers: optimistic_blockers,
             optimistic_start: issue.optimistic_start,
             start_mode: OptimisticSlots.start_mode(optimistic_blockers),
+            fast_lane: is_binary(issue.expedite_work),
             worker_host: worker_host,
             workspace_path: Keyword.get(opts, :workspace_path),
             session_id: nil,
@@ -293,7 +299,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
             prior_work: Keyword.get(opts, :prior_work, false),
             redispatch_safety: Keyword.get(opts, :redispatch_safety),
             rework_head_sha: rework_head_sha,
-            pending_answered_decisions: Enum.map(runner_context.answered_decisions, & &1.action_id),
+            pending_answered_decisions: AnsweredDecisions.action_ids(runner_context.answered_decisions),
             decision_store: decision_store,
             started_at: DateTime.utc_now()
           }
@@ -344,6 +350,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
 
   defp start_runner_task(issue, runner, recipient, context, opts) do
     Task.Supervisor.start_child(Aiur.TaskSupervisor, fn ->
+      issue = FastLane.prepare_worker(issue, recipient)
       rework_head_sha = capture_rework_head(issue, context.rework_head_sha, opts)
       maybe_report_rework_head(recipient, issue, rework_head_sha)
       Aiur.OverlapReviewer.before_dispatch(issue)

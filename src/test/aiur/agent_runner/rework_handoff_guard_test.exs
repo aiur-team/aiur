@@ -212,9 +212,9 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuardTest do
       assert error["reason"] == "stale_pr_body_evidence"
       assert error["message"] =~ "Tested head #{String.duplicate("a", 40)}"
       assert error["message"] =~ "PR head #{head}"
-      assert error["message"] =~ "Rerun the touched tests"
+      assert error["message"] =~ "rerun the touched tests"
       assert error["message"] =~ "`Tested head: #{head}`"
-      refute error["message"] =~ "aiur pre-pr"
+      assert error["message"] =~ "run `aiur pre-pr`, then hand off without pushing"
       refute_received {:state_write, _, _}
     end
 
@@ -295,7 +295,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuardTest do
   end
 
   @tag :tmp_dir
-  test "stale body evidence is accepted only when intervening commits merge the base", %{tmp_dir: tmp_dir} do
+  test "a real merge of main requires fresh evidence even with identical PR contribution", %{tmp_dir: tmp_dir} do
     repo = Path.join(tmp_dir, "repo")
     git_bin = Path.join(tmp_dir, "git")
     File.write!(git_bin, "#!/bin/sh\nexec /usr/bin/git \"$@\"\n")
@@ -330,86 +330,12 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuardTest do
       approval_carry_classifier: fn ^tested_head, ^merged_head, 5408, _opts -> :identical end
     ]
 
-    assert :allow = ReworkHandoffGuard.evidence_blockers(issue, "ci-wait", repo, opts)
+    assert {:refused, :stale_pr_body_evidence, message} = ReworkHandoffGuard.evidence_blockers(issue, "ci-wait", repo, opts)
+    assert message =~ "Tested head #{tested_head} does not match PR head #{merged_head}"
 
-    File.write!(Path.join(repo, "feature.txt"), "feature changed\n")
-    git!(git_bin, repo, ["commit", "--quiet", "-am", "feature follow-up"])
-    changed_head = git!(git_bin, repo, ["rev-parse", "HEAD"])
-
-    opts = [
-      open_pr_fetcher: fn _ -> {:ok, %{"number" => 5408, "body" => body, "head" => %{"sha" => changed_head}, "base" => %{"sha" => base_head}}} end,
-      approval_carry_classifier: fn ^tested_head, ^changed_head, 5408, _opts -> {:changed, %{reason: :contribution_changed, hunks: []}} end
-    ]
-
-    assert {:refused, :stale_pr_body_evidence, message} =
-             ReworkHandoffGuard.evidence_blockers(issue, "ci-wait", repo, opts)
-
-    assert message =~ "does not match PR head #{changed_head}"
-
-    git!(git_bin, repo, ["checkout", "main"])
-    File.write!(Path.join(repo, "feature.txt"), "base edit\n")
-    git!(git_bin, repo, ["add", "feature.txt"])
-    git!(git_bin, repo, ["commit", "--quiet", "-m", "base conflicts with contribution"])
-    new_base_head = git!(git_bin, repo, ["rev-parse", "HEAD"])
-    git!(git_bin, repo, ["checkout", "feature"])
-    {_, 1} = System.cmd(git_bin, ["-C", repo, "merge", "--no-ff", "main", "-m", "merge with conflict"], stderr_to_stdout: true)
-    File.write!(Path.join(repo, "feature.txt"), "resolved contribution\n")
-    git!(git_bin, repo, ["add", "feature.txt"])
-    git!(git_bin, repo, ["commit", "--quiet", "-m", "resolve contribution conflict"])
-    conflict_merge_head = git!(git_bin, repo, ["rev-parse", "HEAD"])
-
-    conflict_opts = [
-      open_pr_fetcher: fn _ -> {:ok, %{"number" => 5408, "body" => body, "head" => %{"sha" => conflict_merge_head}, "base" => %{"sha" => new_base_head}}} end,
-      approval_carry_classifier: fn ^tested_head, ^conflict_merge_head, 5408, _opts -> {:changed, %{reason: :contribution_changed, hunks: []}} end
-    ]
-
-    assert {:refused, :stale_pr_body_evidence, conflict_message} =
-             ReworkHandoffGuard.evidence_blockers(issue, "ci-wait", repo, conflict_opts)
-
-    assert conflict_message =~ "does not match PR head #{conflict_merge_head}"
-  end
-
-  @tag :tmp_dir
-  test "a code commit after Tested head cannot use the base-advance exception", %{tmp_dir: tmp_dir} do
-    repo = Path.join(tmp_dir, "repo")
-    git_bin = Path.join(tmp_dir, "git")
-    File.write!(git_bin, "#!/bin/sh\nexec /usr/bin/git \"$@\"\n")
-    File.chmod!(git_bin, 0o755)
-    File.mkdir_p!(repo)
-    git!(git_bin, repo, ["init", "--quiet", "-b", "main"])
-    git!(git_bin, repo, ["config", "user.name", "Test"])
-    git!(git_bin, repo, ["config", "user.email", "test@example.com"])
-    File.write!(Path.join(repo, "base.txt"), "base\n")
-    git!(git_bin, repo, ["add", "."])
-    git!(git_bin, repo, ["commit", "--quiet", "-m", "base"])
-    git!(git_bin, repo, ["checkout", "-b", "feature"])
-    File.write!(Path.join(repo, "feature.txt"), "contribution\n")
-    git!(git_bin, repo, ["add", "."])
-    git!(git_bin, repo, ["commit", "--quiet", "-m", "contribution"])
-    tested_head = git!(git_bin, repo, ["rev-parse", "HEAD"])
-
-    git!(git_bin, repo, ["checkout", "main"])
-    File.write!(Path.join(repo, "base.txt"), "base advanced\n")
-    git!(git_bin, repo, ["commit", "--quiet", "-am", "advance base"])
-    base_head = git!(git_bin, repo, ["rev-parse", "HEAD"])
-    git!(git_bin, repo, ["checkout", "feature"])
-    git!(git_bin, repo, ["merge", "--quiet", "--no-ff", "main", "-m", "merge base"])
-    File.write!(Path.join(repo, "coverage.txt"), "preserve coverage\n")
-    git!(git_bin, repo, ["add", "."])
-    git!(git_bin, repo, ["commit", "--quiet", "-m", "preserve coverage"])
-    head = git!(git_bin, repo, ["rev-parse", "HEAD"])
-    body = "## Local tests\n\nPolicy: partial\nTested head: #{tested_head}\nBase: main @ #{base_head}\nSelection: focused\n- `mix test` -> passed\n"
-    issue = %Issue{id: "gid-stale-code-commit", identifier: "5496", state: "in-progress"}
-
-    opts = [
-      open_pr_fetcher: fn _ -> {:ok, %{"number" => 5525, "body" => body, "head" => %{"sha" => head}, "base" => %{"sha" => base_head}}} end,
-      approval_carry_classifier: fn ^tested_head, ^head, 5525, _opts -> :identical end
-    ]
-
-    assert {:refused, :stale_pr_body_evidence, message} =
-             ReworkHandoffGuard.evidence_blockers(issue, "human-review", repo, opts)
-
-    assert message =~ "Tested head #{tested_head} does not match PR head #{head}"
+    fresh_body = String.replace(body, tested_head, merged_head)
+    fresh_opts = Keyword.put(opts, :open_pr_fetcher, fn _ -> {:ok, %{"number" => 5408, "body" => fresh_body, "head" => %{"sha" => merged_head}}} end)
+    assert :allow = ReworkHandoffGuard.evidence_blockers(issue, "ci-wait", repo, fresh_opts)
   end
 
   @tag :tmp_dir
@@ -447,8 +373,8 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuardTest do
     message = Jason.decode!(stale["output"])["error"]["message"]
     assert message =~ "Tested head #{String.duplicate("a", 40)}"
     assert message =~ "PR head #{head}"
-    assert message =~ "Rerun the touched tests"
-    refute message =~ "aiur pre-pr"
+    assert message =~ "rerun the touched tests"
+    assert message =~ "run `aiur pre-pr`, then hand off without pushing"
     refute_received {:state_write, _, _}
 
     assert handoff.("#### Summary\n\n- Fix.\n\n" <> evidence.(head))["success"]

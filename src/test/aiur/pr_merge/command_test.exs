@@ -1,5 +1,6 @@
 defmodule Aiur.PrMerge.CommandTest do
   use ExUnit.Case, async: true
+  alias Aiur.LandingWatch.WorkerHandoff
   alias Aiur.PrMerge
   @head String.duplicate("a", 40)
   @base String.duplicate("b", 40)
@@ -127,6 +128,165 @@ defmodule Aiur.PrMerge.CommandTest do
     assert record["actor"] == "operator"
     assert record["pending_count"] == 0
     assert_received {:output, "WARNING merged, but daemon event delivery failed"}
+  end
+
+  test "required policy rejects even an allowlisted worker review and single-account attestation", ctx do
+    ctx = review_context(ctx, "required")
+    github = %{ctx.settings.tracker.github | identity_mode: "single_account", human_mergers: ["operator", "worker"]}
+    ctx = put_in(ctx.settings.tracker.github, github)
+    reviews = [policy_review("APPROVED", 7, "worker")]
+    assert PrMerge.run(ctx.opts, deps(ctx, api: policy_api(reviews), command_status: fn "42" -> :clear end)) == 2
+    assert "REFUSE human approval at current head required" in outputs()
+    refute_received {:api, "put", _, _}
+  end
+
+  test "landing watcher only admits a required PR with standing human approval on the observed head", ctx do
+    ctx = review_context(ctx, "required")
+
+    Aiur.ReviewPolicyRuntime.with_policy_session(ctx.settings.merge_policy, fn ->
+      observation = policy_observation()
+      stale = Map.put(policy_review("APPROVED", 12, "operator"), "commit_id", @base)
+      reviews = [policy_review("APPROVED", 7, "worker"), stale]
+      assert :ok = Aiur.LandingWatch.process(observation, watch_options(ctx, reviews))
+      refute_received {:api, "put", _, _}
+
+      assert :ok = Aiur.LandingWatch.process(observation, watch_options(ctx, [policy_review("APPROVED", 12, "operator")]))
+      assert {"put", "repos/owner/repo/pulls/1/merge", %{sha: @head}} = next_write()
+    end)
+  end
+
+  test "off policy lands with a current author attestation and green checks, with no operator present", ctx do
+    ctx = review_context(ctx, "off")
+
+    Aiur.ReviewPolicyRuntime.with_policy_session(ctx.settings.merge_policy, fn ->
+      observation = policy_observation()
+      review = policy_review("COMMENTED", 99, "worker")
+      review = Map.put(review, "body", "Aiur self-review at #{@head}: checked the diff and review findings")
+      held = Keyword.put(watch_options(ctx, [review]), :blocking_commands_fun, fn ["42"] -> {:ok, ["creative-review"]} end)
+      handoff = Map.put(observation.rest, "number", 1)
+      proof = Keyword.put(held, :override_handoff_head_reader, fn "/worker", nil -> {:ok, %{head_sha: @head, upstream_sha: @head}} end)
+      assert {:error, :worker_review_handoff_head_unverified} = WorkerHandoff.record("43", handoff, "/worker", nil, proof)
+      assert :ok = Aiur.LandingWatch.process(observation, watch_options(ctx, [review]))
+      refute_received {:api, "put", _, _}
+
+      assert :ok = WorkerHandoff.record("42", handoff, "/worker", nil, proof)
+      stale = Map.put(review, "commit_id", @base)
+      assert :ok = Aiur.LandingWatch.process(observation, watch_options(ctx, [stale]))
+      refute_received {:api, "put", _, _}
+
+      wrong_signer = put_in(review["user"]["id"], 12)
+      assert :ok = Aiur.LandingWatch.process(observation, watch_options(ctx, [wrong_signer]))
+      refute_received {:api, "put", _, _}
+
+      outsider = put_in(review["user"]["login"], "contributor")
+      assert :ok = Aiur.LandingWatch.process(observation, watch_options(ctx, [outsider]))
+      refute_received {:api, "put", _, _}
+
+      assert :ok = Aiur.LandingWatch.process(observation, held)
+      refute_received {:api, "put", _, _}
+
+      assert :ok = Aiur.LandingWatch.process(observation, watch_options(ctx, [review]))
+      assert {"put", "repos/owner/repo/pulls/1/merge", %{sha: @head}} = next_write()
+    end)
+  end
+
+  test "managed auto-merge is withdrawn if exact-head human approval is missing", ctx do
+    ctx = review_context(ctx, "required")
+
+    Aiur.ReviewPolicyRuntime.with_policy_session(ctx.settings.merge_policy, fn ->
+      observation = %{policy_observation() | auto_merge_request: %{"enabledAt" => DateTime.utc_now()}}
+
+      opts =
+        Keyword.put(watch_options(ctx, []), :policy_withdraw_fun, fn 1, _opts ->
+          send(self(), :withdrawn)
+          {:ok, [:auto_merge_disabled]}
+        end)
+
+      assert :ok = Aiur.LandingWatch.process(observation, opts)
+      assert_received :withdrawn
+      refute_received {:api, "put", _, _}
+
+      foreign = Keyword.put(opts, :ticket_state_fun, fn "42", _ -> {:ok, "foreign"} end)
+      assert :ok = Aiur.LandingWatch.process(observation, foreign)
+      refute_received :withdrawn
+
+      unavailable = Keyword.put(opts, :policy_settings, fn -> {:error, :invalid_workflow} end)
+      assert {:error, {:review_policy_unavailable, :invalid_workflow}} = Aiur.LandingWatch.process(observation, unavailable)
+    end)
+  end
+
+  test "required policy gates native queue admission at the same head", ctx do
+    ctx = review_context(ctx, "required")
+
+    Aiur.ReviewPolicyRuntime.with_policy_session(ctx.settings.merge_policy, fn ->
+      observation = policy_observation()
+      opts = watch_options(ctx, [])
+      assert :ok = Aiur.LandingWatch.process(observation, Keyword.put(opts, :policy_api, policy_api([], queue?: true)))
+      refute_received {:api, "post", "graphql", %{variables: %{input: _}}}
+
+      approved = policy_review("APPROVED", 12, "operator")
+      assert :ok = Aiur.LandingWatch.process(observation, Keyword.put(opts, :policy_api, policy_api([approved], queue?: true, review_rule?: false)))
+      refute_received {:api, "post", "graphql", %{variables: %{input: _}}}
+
+      assert :ok = Aiur.LandingWatch.process(observation, Keyword.put(opts, :policy_api, policy_api([approved], queue?: true)))
+      assert_received {:api, "post", "graphql", %{variables: %{input: %{expectedHeadOid: @head, pullRequestId: "PR_test"}}}}
+      refute_received {:api, "put", _, _}
+    end)
+  end
+
+  defp review_context(ctx, mode) do
+    update_in(ctx.settings.merge_policy, &Map.merge(&1, %{review_policy: %{"mode" => mode, "basis" => "engineering"}, premerge_checks: []}))
+  end
+
+  defp policy_review(state, actor, login) do
+    %{"id" => actor, "user" => %{"id" => actor, "login" => login, "type" => "User"}, "state" => state, "commit_id" => @head, "submitted_at" => DateTime.to_iso8601(DateTime.utc_now())}
+  end
+
+  defp policy_observation do
+    head = %{"sha" => @head, "repo" => %{"full_name" => "owner/repo"}, "ref" => "aiur/42-review"}
+    %{number: 1, head: @head, base: "main", state: "OPEN", draft?: false, auto_merge_request: nil, merge_queue_entry: nil, rest: %{"head" => head}}
+  end
+
+  defp watch_options(ctx, reviews) do
+    [
+      policy_settings: fn -> {:ok, ctx.settings} end,
+      policy_api: policy_api(reviews),
+      ticket_state_fun: fn "42", _opts -> {:ok, "ci-wait"} end,
+      blocking_commands_fun: fn ["42"] -> {:ok, []} end,
+      journal_path: Path.join(ctx.root, "landing.json"),
+      token: "test-token"
+    ]
+  end
+
+  defp policy_api(reviews, opts \\ []) do
+    fn method, path, body ->
+      send(self(), {:api, method, path, body})
+
+      case {method, path} do
+        {"post", "graphql"} when is_map_key(body.variables, :input) ->
+          {:ok, %{"data" => %{"enqueuePullRequest" => %{"mergeQueueEntry" => %{"id" => "QE_test", "pullRequest" => %{"id" => "PR_test", "headRefOid" => @head}}}}}}
+
+        {"get", "repos/owner/repo/rules/branches/main"} ->
+          policy_rules(method, path, body, opts)
+
+        {"get", "repos/owner/repo/pulls/1/reviews?per_page=100&page=1"} ->
+          {:ok, reviews}
+
+        {"get", "repos/owner/repo/pulls/1"} ->
+          {:ok, pr} = response(method, path, body)
+          {:ok, Map.put(pr, "head", policy_observation().rest["head"])}
+
+        _ ->
+          response(method, path, body)
+      end
+    end
+  end
+
+  defp policy_rules(method, path, body, opts) do
+    {:ok, rules} = response(method, path, body)
+    review_rule = %{"type" => "pull_request", "parameters" => %{"required_approving_review_count" => 1, "dismiss_stale_reviews_on_push" => true}}
+    queue_rules = [%{"type" => "merge_queue"}] ++ if(Keyword.get(opts, :review_rule?, true), do: [review_rule], else: [])
+    {:ok, if(opts[:queue?], do: queue_rules ++ rules, else: rules)}
   end
 
   test "single-account comment preserves a supplied body and records review fields", ctx do

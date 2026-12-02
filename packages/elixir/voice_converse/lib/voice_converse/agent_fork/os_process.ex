@@ -37,9 +37,14 @@ defmodule VoiceConverse.AgentFork.OsProcess do
   @spec collect(port(), map(), acc, (map(), acc -> {:cont, acc} | {:halt, term()})) :: term() when acc: term()
   def collect(port, ctx, acc, handler), do: collect(port, ctx, acc, handler, "")
 
-  defp collect(port, %{deadline: deadline, watch: watch} = ctx, acc, handler, buffer) do
-    remaining = max(deadline - System.monotonic_time(:millisecond), 0)
+  defp collect(port, ctx, acc, handler, buffer) do
+    case ctx.deadline - System.monotonic_time(:millisecond) do
+      remaining when remaining > 0 -> collect_message(port, ctx, acc, handler, buffer, remaining)
+      _ -> {:error, :timeout}
+    end
+  end
 
+  defp collect_message(port, %{watch: watch} = ctx, acc, handler, buffer, remaining) do
     receive do
       {^port, {:data, {:noeol, chunk}}} ->
         collect(port, ctx, acc, handler, buffer <> chunk)
@@ -83,12 +88,19 @@ defmodule VoiceConverse.AgentFork.OsProcess do
   end
 
   defp read_all(port, deadline, acc) do
+    case deadline - System.monotonic_time(:millisecond) do
+      remaining when remaining > 0 -> read_output(port, deadline, acc, remaining)
+      _ -> {:error, :timeout}
+    end
+  end
+
+  defp read_output(port, deadline, acc, remaining) do
     receive do
       {^port, {:data, {:eol, chunk}}} -> read_all(port, deadline, [acc, chunk, ?\n])
       {^port, {:data, {:noeol, chunk}}} -> read_all(port, deadline, [acc, chunk])
       {^port, {:exit_status, status}} -> {:ok, IO.iodata_to_binary(acc), status}
     after
-      max(deadline - System.monotonic_time(:millisecond), 0) -> {:error, :timeout}
+      remaining -> {:error, :timeout}
     end
   end
 

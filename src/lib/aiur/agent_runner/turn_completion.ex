@@ -5,7 +5,7 @@ defmodule Aiur.AgentRunner.TurnCompletion do
 
   require Logger
   alias Aiur.AgentCompaction.Handoff
-  alias Aiur.AgentRunner.{MergedNoop, NoopWait, ReworkFindings, ReworkHandoff, ReworkHandoffGuard, SessionIdentity, TurnAlerts, TurnLoop, TurnProgress}
+  alias Aiur.AgentRunner.{GitHubRefreshOutage, MergedNoop, NoopWait, ReworkFindings, ReworkHandoff, ReworkHandoffGuard, SessionIdentity, TurnAlerts, TurnLoop, TurnProgress}
   alias Aiur.CodingAgent.CapacityGate
   alias Aiur.{Commands, Config, Issue}
   alias Aiur.Commands.OptionalDefaults
@@ -47,8 +47,8 @@ defmodule Aiur.AgentRunner.TurnCompletion do
         Handoff.run(turn_context, app_session, refreshed_issue)
         TurnLoop.return_completed(turn_context, refreshed_issue)
 
-      {:error, reason} ->
-        {:error, reason}
+      {:error, {:issue_state_refresh_failed, reason}} = error ->
+        GitHubRefreshOutage.retry(turn_context, app_session, issue, reason, error)
     end
   end
 

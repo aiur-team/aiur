@@ -75,9 +75,14 @@ defmodule VoiceConverse.AgentFork do
           {:ok, reference()} | {:error, :fork_busy | :none | :unsafe_cli | term()}
   def fork(%{harness: _} = handle, question, opts \\ []) when is_binary(question) do
     module = harness(handle)
+    deadline = System.monotonic_time(:millisecond) + Keyword.get(opts, :timeout_ms, @default_timeout_ms)
 
     with :ok <- module.preflight(handle, opts) do
-      start_worker(module, handle, question, opts)
+      remaining = deadline - System.monotonic_time(:millisecond)
+
+      if remaining > 0,
+        do: start_worker(module, handle, question, Keyword.put(opts, :timeout_ms, remaining)),
+        else: {:error, :timeout}
     end
   end
 

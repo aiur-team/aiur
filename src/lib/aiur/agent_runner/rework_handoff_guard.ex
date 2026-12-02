@@ -2,10 +2,11 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   @moduledoc false
 
   alias Aiur.AgentRunner.{ApprovedHandoff, ReworkFindings}
-  alias Aiur.{Alerts, Issue, LocalTestEvidence, PrBodyLint, Tracker}
-  alias Aiur.Events.GithubCIPoller.ApprovalCarry
+  alias Aiur.{Alerts, Commands, Issue, LocalTestEvidence, PrBodyLint, Tracker}
   alias Aiur.GitHub.Client, as: GitHubClient
-  alias Aiur.Orchestrator.ReworkGate
+  alias Aiur.Orchestrator.{MergedPullRequestFinder, ReworkGate}
+  alias Aiur.Workspace.Checkout
+  require Logger
 
   @spec write(Issue.t(), String.t(), String.t(), Path.t() | nil, String.t() | nil, keyword(), fun()) ::
           {:ok, map()} | {:error, term()}
@@ -21,8 +22,8 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
       {:refused, reason, message} ->
         {:error, {reason, message}}
 
-      {:allow, findings} ->
-        target = ApprovedHandoff.target_state(issue, state, opts)
+      {:allow, findings, inherited?} ->
+        target = if inherited?, do: state, else: ApprovedHandoff.target_state(issue, state, opts)
 
         case writer.(issue_id, target) do
           :ok -> {:ok, report_checklist(issue, findings, opts, handoff_result(%{state: target, issue: issue_id}, state, target))}
@@ -39,17 +40,24 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
     do: Map.merge(result, %{requested_state: requested, reason: :approval_carries_to_pr_head})
 
   defp blockers(issue, state, workspace, opts) do
-    with :allow <- rework_blockers(issue, state, opts),
+    rework = rework_blockers(issue, state, opts)
+
+    with true <- rework in [:allow, :inherited],
          :allow <- evidence_blockers(issue, state, workspace, opts),
-         :allow <- conflict_blockers(issue, state, opts) do
-      findings_blockers(issue, state, workspace, opts)
+         :allow <- conflict_blockers(issue, state, opts),
+         {:allow, findings} <- findings_blockers(issue, state, workspace, opts) do
+      {:allow, findings, rework == :inherited}
+    else
+      false -> rework
+      refusal -> refusal
     end
   end
 
   # ci-wait too: the CI lifecycle handles a head's red checks once, so a
   # ci-wait handoff at the head it sent to rework would never be woken again.
   defp rework_blockers(%Issue{state: state} = issue, target, opts) when state in ["rework", "agent:rework"] and target in ["ci-wait", "human-review"] do
-    ReworkGate.agent_handoff_blockers(issue.identifier, Keyword.get(opts, :rework_head_sha), opts)
+    verification = Keyword.put(opts, :verify_inherited_failure, target == "human-review")
+    ReworkGate.agent_handoff_blockers(issue.identifier, Keyword.get(opts, :rework_head_sha), verification)
   end
 
   defp rework_blockers(_issue, _state, _opts), do: :allow
@@ -63,79 +71,57 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   @doc false
   @spec evidence_blockers(Issue.t(), String.t(), Path.t() | nil, keyword()) :: :allow | {:refused, atom(), String.t()}
   def evidence_blockers(issue, state, workspace, opts) when state in ["ci-wait", "human-review"] do
+    with :allow <- ReworkGate.flake_repair_handoff(issue, state, opts), do: pr_body_blockers(issue, state, workspace, opts)
+  end
+
+  def evidence_blockers(_issue, _state, _workspace, _opts), do: :allow
+
+  defp pr_body_blockers(issue, state, workspace, opts) do
     with {:ok, pr} <- ReworkGate.open_pr(issue.identifier, opts),
          head when is_binary(head) <- ReworkGate.head_sha(pr),
          body when is_binary(body) <- pr["body"],
-         {:error, reason} <- evidence_error(body, head, workspace, pr, opts) do
+         {:error, reason} <- evidence_error(body, head, workspace) do
       case apply_staged_body(issue, workspace, pr, head, opts) do
-        :ok -> :allow
-        {:error, _fallback_reason} -> {:refused, :stale_pr_body_evidence, evidence_refusal(issue, state, pr, head, reason)}
+        :ok ->
+          :allow
+
+        {:error, _fallback_reason} ->
+          message = evidence_refusal(issue.identifier, state, pr, head, reason)
+          Logger.warning(message)
+          {:refused, :stale_pr_body_evidence, message}
       end
     else
       _ -> :allow
     end
   end
 
-  def evidence_blockers(_issue, _state, _workspace, _opts), do: :allow
+  # Recheck the PR snapshot used by the transition. It can have advanced since the full body lint ran.
+  @spec verify_tested_head(map() | nil, String.t(), String.t()) :: :ok | {:error, term()}
+  def verify_tested_head(%{} = pr, identifier, state) do
+    head = ReworkGate.head_sha(pr)
 
-  defp evidence_refusal(issue, state, pr, head, {:stale_tested_head, tested_head}) do
-    "Cannot hand ticket #{issue.identifier} to #{state}: PR ##{pr["number"]} body Tested head #{tested_head} does not match PR head #{head}. " <>
-      "Rerun the touched tests at the PR head, then update the body to include this exact line: `Tested head: #{head}`. Refresh Base evidence too before handing off."
-  end
-
-  defp evidence_refusal(issue, state, pr, head, reason) do
-    "Cannot hand ticket #{issue.identifier} to #{state}: PR ##{pr["number"]} body fails the PR body check (#{reason}). Fix the body. Run `aiur pre-pr` again after `gh pr create` so it writes `Tested head: #{head}` and `Base:`, then hand off."
-  end
-
-  defp evidence_error(body, head, workspace, pr, opts) do
-    case LocalTestEvidence.parse(body) do
-      {:ok, %{tested_head: tested_head}} ->
-        validate_tested_head(body, tested_head, head, workspace, get_in(pr, ["base", "sha"]), pr, opts)
-
-      _ ->
-        lint_evidence_error(body, head, workspace)
+    case LocalTestEvidence.verify_tested_head(pr["body"], head) do
+      :ok -> :ok
+      {:error, tested_head} -> {:error, {:stale_pr_body_evidence, evidence_refusal(identifier, state, pr, head, {:stale_tested_head, tested_head})}}
     end
   end
 
-  defp validate_tested_head(body, tested_head, head, workspace, base_sha, pr, opts) do
-    cond do
-      String.downcase(tested_head) == String.downcase(head) ->
-        lint_evidence_error(body, head, workspace)
+  def verify_tested_head(nil, _identifier, _state), do: :ok
 
-      identical_contribution_after_base_advance?(workspace, tested_head, head, base_sha, pr, opts) ->
-        lint_evidence_error(body, tested_head, workspace)
-
-      true ->
-        {:error, {:stale_tested_head, tested_head}}
-    end
+  defp evidence_refusal(identifier, state, pr, head, {:stale_tested_head, tested_head}) do
+    "Cannot hand ticket #{identifier} to #{state}: PR ##{pr["number"]} body Tested head #{tested_head} does not match PR head #{head}. " <>
+      "In the Aiur repository, run `aiur pre-pr`, then hand off without pushing. " <>
+      "For other repositories, rerun the touched tests at the PR head, then update `Tested head: #{head}` and the Base evidence."
   end
 
-  defp identical_contribution_after_base_advance?(workspace, tested_head, head, base_sha, pr, opts)
-       when is_binary(workspace) and is_binary(tested_head) and is_binary(head) and is_binary(base_sha) do
-    classifier = Keyword.get(opts, :approval_carry_classifier)
-
-    merge_only_advance?(workspace, tested_head, head) and
-      classify_approval_carry(classifier, tested_head, head, pr["number"], opts) == :identical
+  defp evidence_refusal(identifier, state, pr, head, reason) do
+    "Cannot hand ticket #{identifier} to #{state}: PR ##{pr["number"]} body fails the PR body check (#{reason}). Fix the body. Run `aiur pre-pr` again after `gh pr create` so it writes `Tested head: #{head}` and `Base:`, then hand off."
   end
 
-  defp identical_contribution_after_base_advance?(_workspace, _tested_head, _head, _base_sha, _pr, _opts), do: false
-
-  defp classify_approval_carry(nil, tested_head, head, number, opts),
-    do: ApprovalCarry.classify_contribution(tested_head, head, number, opts)
-
-  defp classify_approval_carry(classifier, tested_head, head, number, opts) when is_function(classifier, 4),
-    do: classifier.(tested_head, head, number, opts)
-
-  defp merge_only_advance?(workspace, tested_head, head) do
-    case System.cmd("git", ["-C", workspace, "rev-list", "--first-parent", "--no-merges", "#{tested_head}..#{head}"], stderr_to_stdout: true) do
-      {"", 0} ->
-        case System.cmd("git", ["-C", workspace, "merge-base", "--is-ancestor", tested_head, head], stderr_to_stdout: true) do
-          {_, 0} -> true
-          _ -> false
-        end
-
-      _ ->
-        false
+  defp evidence_error(body, head, workspace) do
+    case LocalTestEvidence.verify_tested_head(body, head) do
+      :ok -> lint_evidence_error(body, head, workspace)
+      {:error, tested_head} -> {:error, {:stale_tested_head, tested_head}}
     end
   end
 
@@ -158,7 +144,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
     with {:ok, %{type: :regular, size: size}} when size <= 1_000_000 <- File.lstat(path),
          {:ok, raw_body} <- File.read(path),
          staged_body = LocalTestEvidence.Bullets.normalize(raw_body),
-         :ok <- evidence_error(staged_body, head, workspace, pr, opts),
+         :ok <- evidence_error(staged_body, head, workspace),
          number when is_integer(number) and number > 0 <- pr["number"],
          {:ok, _updated} <- update_body(number, staged_body, opts),
          {:ok, refreshed} <- refetch_pull_request(issue.identifier, number, opts),
@@ -209,7 +195,11 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   @spec findings_blockers(Issue.t(), String.t(), Path.t() | nil, keyword()) :: {:allow, [ReworkFindings.finding()]} | {:refused, atom(), String.t()}
   def findings_blockers(%Issue{state: rework} = issue, state, workspace, opts)
       when state in ["ci-wait", "human-review"] and rework in ["rework", "agent:rework"] do
-    review_blockers(ReworkFindings.fetch(issue.identifier, opts), issue, state, workspace, opts)
+    fetched = ReworkFindings.fetch(issue.identifier, opts)
+
+    if fetched == {:error, :no_open_pr} and state == "human-review" and merged_creator_round?(issue, workspace, opts),
+      do: {:allow, []},
+      else: review_blockers(fetched, issue, state, workspace, opts)
   end
 
   # #5746: workers move a rework ticket to `in-progress` before handing back, so an open review with findings
@@ -222,6 +212,30 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   end
 
   def findings_blockers(_issue, _state, _workspace, _opts), do: {:allow, []}
+
+  defp merged_creator_round?(issue, workspace, opts) do
+    if open_creator_command?(issue.identifier, opts) do
+      branch = issue.pr_head_ref || issue.branch_name || if(is_binary(workspace), do: Checkout.current_branch(workspace))
+
+      MergedPullRequestFinder.latest_terminal(issue.identifier, branch, opts)
+      |> merged_pr?()
+    else
+      false
+    end
+  end
+
+  defp merged_pr?({:ok, %{"pull_request" => pr}}), do: merged_pr?({:ok, pr})
+  defp merged_pr?({:ok, %{"merged_at" => merged_at}}), do: is_binary(merged_at) and merged_at != ""
+  defp merged_pr?(_result), do: false
+
+  defp open_creator_command?(identifier, opts) do
+    decisions = Keyword.get(opts, :outcome_decisions_fun, &Commands.list_decisions/0)
+    Commands.validate_review_handoff(["creator-facing"], identifier, decisions.()) == :ok
+  rescue
+    _error -> false
+  catch
+    :exit, _reason -> false
+  end
 
   defp review_blockers(fetched, issue, state, workspace, opts) do
     case fetched do

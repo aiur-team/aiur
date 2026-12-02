@@ -7,28 +7,24 @@ defmodule Aiur.Orchestrator.StatusReportBatchingTest do
   alias Aiur.Orchestrator.StatusReport.AgentStatuses
   alias Aiur.Orchestrator.StatusReport.SnapshotPayload
 
-  test "agent status batches decision reads for fifty idle tickets" do
+  test "agent status reads the live projection for fifty idle tickets" do
     state = idle_state(50)
 
     {statuses, batches} =
       count_decision_batches(fn -> AgentStatuses.agent_statuses(state) end)
 
     assert length(statuses) == 50
-    assert [identifiers] = batches
-    assert length(identifiers) == 50
-    assert Enum.sort(identifiers) == Enum.sort(Enum.map(1..50, &"BT-#{&1}"))
+    assert batches == []
   end
 
-  test "snapshot payload batches decision reads for fifty idle tickets" do
+  test "snapshot payload reads the live projection for fifty idle tickets" do
     state = idle_state(50)
 
     {payload, batches} =
       count_decision_batches(fn -> SnapshotPayload.snapshot_payload(state) end)
 
     assert length(payload.idle) == 50
-    assert [identifiers] = batches
-    assert length(identifiers) == 50
-    assert Enum.sort(identifiers) == Enum.sort(Enum.map(1..50, &"BT-#{&1}"))
+    assert batches == []
   end
 
   defp idle_state(count) do

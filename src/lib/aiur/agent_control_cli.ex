@@ -7,6 +7,8 @@ defmodule Aiur.AgentControlCLI do
 
   @spec status(keyword()) :: :ok
   def status(opts \\ []) do
+    StatusCLI.print_status_wake_hint(opts)
+
     # `--json` stdout is one JSON object: the per-project rows, without the secrets notice.
     if opts[:json] do
       status_projects_json()
@@ -25,6 +27,7 @@ defmodule Aiur.AgentControlCLI do
   defdelegate main_watch_inherited?(check, merge_base), to: Aiur.MainWatch, as: :inherited?
   defdelegate agents(opts \\ []), to: Aiur.Orchestrator.StatusCLI
   defdelegate watch(opts \\ []), to: Aiur.Orchestrator.StatusCLI
+  defdelegate ledger(opts \\ []), to: Aiur.TicketLedger.CLI, as: :run
   defdelegate alerts(opts \\ []), to: Aiur.ExecutorAttention.CLI
   defdelegate executor_sweep(opts), to: Aiur.ExecutorSweep.CLI, as: :rpc
   defdelegate commands(opts \\ []), to: Aiur.ControlCLI.EntryPoints
@@ -53,6 +56,7 @@ defmodule Aiur.AgentControlCLI do
   defdelegate feature(opts \\ []), to: Aiur.ControlCLI.EntryPoints
   defdelegate lane(opts \\ []), to: Aiur.ControlCLI.EntryPoints
   defdelegate epic(opts \\ []), to: Aiur.ControlCLI.EntryPoints
+  defdelegate workflows(opts), to: Aiur.ControlCLI.EntryPoints
   defdelegate build_orders(opts \\ []), to: Aiur.ControlCLI.EntryPoints
   defdelegate ticket_estimate(opts \\ []), to: Aiur.ControlCLI.EntryPoints
   defdelegate ticket_reopen(opts), to: Aiur.ControlCLI.EntryPoints
@@ -121,6 +125,7 @@ defmodule Aiur.AgentControlCLI do
   defdelegate rework(issue, reason), to: Aiur.AgentControlCLI.Rework
   defdelegate rework(issue, reason, opts), to: Aiur.AgentControlCLI.Rework
   defdelegate park(targets), to: Aiur.ControlCLI.Park, as: :run
+  defdelegate blocker(opts), to: Aiur.ControlCLI.Blocker, as: :run
   defdelegate take(targets, owner), to: Aiur.ControlCLI.ExecutorOwnership, as: :take
   defdelegate release(targets, owner), to: Aiur.ControlCLI.ExecutorOwnership, as: :release
   defdelegate recover_workspace(ticket, generation), to: Aiur.ControlCLI.EntryPoints

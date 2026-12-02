@@ -138,7 +138,7 @@ defmodule Aiur.GitHub.HumanReviewGate do
   defp verify_issue_ready(context, check_base?) do
     case open_pull_request(context) do
       {:ok, %{"number" => pr_number} = pr} when is_integer(pr_number) ->
-        with :ok <- HumanReviewEvidence.verify(context, pr),
+        with :ok <- HumanReviewEvidence.verify(pr),
              {:ok, agent_login} <-
                BotIdentity.bot_account(context.opts, context.request_fun, context.token),
              :ok <- verify_pr_review_threads_clear(context, pr_number, agent_login) do
@@ -357,7 +357,7 @@ defmodule Aiur.GitHub.HumanReviewGate do
     # the identical body keeps the held validator rather than knocking it out.
     #
     # The per-cycle `Client.fetch_open_pull_request_for_branch` lookup shares
-    # the repository-wide page-one listing under `:branch_pull_request_listing_all`.
+    # the repository-wide paged listing under `:branch_pull_request_listing_all`.
     # That validator belongs to the query and never writes this per-ticket PR
     # body key.
     fetcher = fn _opts ->

@@ -20,7 +20,11 @@ Runtime overrides set with `aiur set` are operator-owned and stored per instance
 
 Live keys: `agent.max_concurrent_builds`, `agent.max_concurrent_agents_by_state`, `agent.priority`, `agent.routing`, `build_queue.max_active_sets`, `instance.ignore.tickets`, `instance.owns`, `instance.pool`, `capacity.sources.<backend>.reserve.percent` (may only raise the reserve).
 
-Precedence: session `set max-agents` (agent cap), runtime overrides, YAML, defaults. With resource-based concurrency enabled, the lower of the session and configured caps applies. `aiur set --list` shows provenance; `aiur set --unset <key>` restores YAML.
+The `set max-agents` cap takes precedence over runtime overrides, YAML, and defaults. With resource-based concurrency enabled, the lower of the override and configured caps applies.
+
+The override survives restarts and reloads that keep the configured cap. A live reload that changes `agent.max_concurrent_agents` clears the override.
+
+`aiur set --list` shows provenance. `aiur set --unset <key>` restores YAML.
 
 ## Environment variables
 Environment variables are declared once in the env schema (`Aiur.Env.Schema`), which validates them at startup and generates the checked-in `.env.example` (run `mix aiur.env.example` from `src/` to regenerate; a CI check fails when the example drifts from the schema).
@@ -60,6 +64,13 @@ Environment variables are declared once in the env schema (`Aiur.Env.Schema`), w
 | `max_vertical_panes` | integer | 3 | Caps visible agent chat panes. |
 | `pre_warmed_sessions` | integer | 3 | Number of opencode sessions booted early; 0 disables pre-warm. |
 | `prompt_file` | string | nil | Per-repository Liquid prompt template. |
+
+With `instance.ownership: github`, ticket observers use the daemon's local
+view of durable ownership. They skip tickets owned by another gateway or
+daemon, even when the owner has no active run. An unloaded or stale view
+defers ticket actions until ownership can be read. Unowned and released
+tickets remain subject to the `instance.ignore` rules.
+
 ## agent_triggers
 
 See [scheduled and event-driven agent conversations](/concepts/conversations#scheduled-and-event-driven-agent-conversations) for examples and timing.
@@ -109,6 +120,10 @@ The `wip_*` keys bound the save of uncommitted work described in [Saved uncommit
 | --- | --- | --- | --- |
 | `workspace.bootstrap_image` | string | nil | Docker image for warm build-cache seeding. |
 | `workspace.bootstrap_image_pull` | boolean | false | Pulls the bootstrap image before seeding. |
+| `workspace.output_warning_bytes` | integer | 104857600 | Report large ignored or untracked outputs when their combined allocated size reaches this threshold (100 MiB). |
+| `workspace.persistent_paths` | map | `%{}` | Workspace-relative symlink paths mapped to existing absolute host directories. |
+| `workspace.retention_bytes` | integer | 107374182400 | Allocated-byte cap per repository and host for workspace trash (100 GiB). |
+| `workspace.retention_days` | integer | 7 | Maximum age in days of a closed workspace in trash. |
 | `workspace.root` | string path | tmp `aiur_workspaces` | Root for agent workspaces. |
 | `workspace.wip_command_timeout_ms` | integer | 60000 | Time limit of each `git` and `tar` command of a save. A timeout keeps the workspace, except for a closed ticket. |
 | `workspace.wip_max_bytes` | integer | 52428800 | Cap in bytes of one save of uncommitted work (50 MiB). Untracked files past it are skipped; the tracked patch is always kept. |
@@ -264,6 +279,21 @@ Running agents keep the binary they started with; only new spawns use the update
 | --- | --- | --- | --- |
 | `usage.alerts` | map | %{} | Per-provider low-usage alert thresholds; each threshold is remaining percent from 0 to 100. |
 
+## retention
+
+Retention is opt-in; scheduled runs and `retention apply` require `enabled: true`, with cleanup requiring `mode: apply` as well.
+
+| Key | Type | Default | Controls | <!-- generated-reference:config-configuration-26 -->
+| --- | --- | --- | --- |
+| `retention.enabled` | boolean | false | Enables scheduled retention maintenance. |
+| `retention.hook` | string | nil | Optional project executable called with `report` or `apply` and a JSON policy document. |
+| `retention.interval_hours` | integer | 24 | Hours between maintenance passes; `0` disables the schedule. |
+| `retention.log_days` | integer | 90 | Maximum age of inactive session directories under `~/.aiur/logs`; `0` disables log cleanup. |
+| `retention.low_disk_percent` | integer | 0 | Also run maintenance at or above this disk-use percentage; `0` disables the trigger. |
+| `retention.mode` | string | dry_run | `dry_run` reports candidates; `apply` moves eligible data to shared workspace trash. |
+| `retention.prewarm_days` | integer | 14 | Maximum age of the warm-base checkout when `prewarm.enabled` is false; `0` disables cleanup. |
+Closed workspaces use the shared workspace trash policy: `workspace.retention_days` sets their hold. An executable project hook receives policy JSON on standard input with the `report` or `apply` action and must return a JSON object on standard output. It runs with a minimal environment without inherited credentials. Applying retention moves inactive logs and stale prewarm copies into the shared workspace trash; the same `workspace.retention_days` hold applies before the shared sweeper removes expired entries.
+
 ## compaction
 
 Optional Codex thread compaction runs synchronously at the `human-review` handoff via `thread/compact/start`; other providers are unsupported, and token thresholds use cumulative usage measured by Aiur at handoff.
@@ -334,6 +364,7 @@ An exported value wins, followed by the global file and then the repository file
 
 | Key | Type | Default | Controls | <!-- generated-reference:config-configuration-17 -->
 | --- | --- | --- | --- |
+| `decisions.artifact_roots` | array | `[]` | Additional absolute directories for local Command artifacts and media. Use trusted directories below the filesystem root and keep their parent paths under operator control. |
 | `decisions.embed_hosts` | array | `[]` | Hosts allowed to serve `embed` Command media (playable builds, interactive previews). A host matches exactly; list each subdomain you want to allow. Empty turns embeds off. |
 | `decisions.escalation.enabled` | boolean | true | Enables escalation of Executor Commands to the operator. |
 | `decisions.escalation.executor_ack_ms` | integer | 300000 | Acknowledgement deadline in milliseconds; minimum 10000. |
@@ -345,6 +376,10 @@ An exported value wins, followed by the global file and then the repository file
 | `decisions.require_suggested_responses` | boolean | false | Require 2–3 options and the recommendation first for `decision.requested` Commands. Default accepts requests with an informational warning; enable only after reviewing warning counts. Native and attention Commands are exempt. |
 | `decisions.supervisor_allow_non_reversible` | boolean | false | Allows supervisor policy to cover partially reversible or irreversible decisions. |
 | `decisions.supervisor_allowed_kinds` | array | `[]` | Decision kinds an authenticated supervising Executor may answer. Empty means none. |
+
+Keep extra roots used by retained Commands configured. Journal replay checks
+the current roots and can put the store in read-only mode if a root is removed
+or retargeted. Restore the original root and restart to recover.
 
 Native capture appends `--config features.default_mode_request_user_input=true` as a TOML boolean. Custom `codex.command` wrappers must forward trailing arguments. If startup rejects the key, disable this gate; there is no automatic retry.
 
@@ -360,7 +395,7 @@ These policy keys never grant transport access by themselves. The supervisor API
 | --- | --- | --- | --- |
 | `server.allowed_hosts` | array | derived | Additional accepted Host names; the public URL host and loopback addresses are always accepted. |
 | `server.dashboard_origins` | array | `[]` | Origins (`https://host[:port]`) allowed to read `GET /api/v1/gateway/summary` and to `POST` the four gateway/fleet pause routes cross-origin with credentials; `http` only on loopback. Every other write stays same-origin. |
-| `server.gateway_hello` | boolean | derived | Answer the unauthenticated `GET /api/v1/gateway/hello` (gateway id, label, build, TLS fingerprint, enrollment). Default `true` on a loopback or tailnet bind (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) and `false` on any other bind; an explicit value always wins. When off the route answers 404, and `POST /api/v1/gateway/enroll` does too. |
+| `server.gateway_hello` | boolean | derived | Answer the unauthenticated `GET /api/v1/gateway/hello` (gateway id, label, build, TLS fingerprint, enrollment, and configured capability names). Default `true` on a loopback or tailnet bind (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) and `false` on any other bind; an explicit value always wins. When off the route answers 404, and `POST /api/v1/gateway/enroll` does too. |
 | `server.host` | string | `127.0.0.1` | HTTP bind address. `0.0.0.0` exposes the dashboard to the LAN; there is no automatic Tailscale detection. |
 | `server.port` | integer | 0 | HTTP port; 0 selects a free OS port. |
 | `server.public_url` | string | nil | Absolute `http://` or `https://` URL for generated links and Host/origin allowlists; other values fail config load. Loopback listeners also accept tailnet hosts. |
@@ -404,6 +439,7 @@ Build queue configuration for GitHub workflows (Linear is unsupported); the daem
 | Key | Type | Default | Description | <!-- generated-reference:config-configuration-21 -->
 | --- | --- | --- | --- |
 | `build_queue.enabled` | boolean | true | Enable build queue reconciliation. The server maintains dispatch hints, promotes ready items, and withdraws todo from unclaimed items whose prerequisites change. Disabling the queue removes its server and hints table on the next run. |
+| `build_queue.fast_lane_slot_share` | float | 0.5 | Fast-lane ceiling, 0..1. Zero disables expedite routing. A positive share allows max(1, floor(share × effective agent limit)). Ordinary work can use every available slot. |
 | `build_queue.max_active_sets` | integer or null | nil | Maximum sets with started, unfinished members (including CI/review waits); minimum 1. Null lets capacity decide. Held sets do not consume this cap; existing runners are never preempted. |
 | `build_queue.max_writes_per_minute` | integer | 20 | Queue write budget per minute; 1..60. |
 | `build_queue.merged_open_grace_seconds` | integer | 600 | Grace period in seconds for an `issue_closed` queue prerequisite whose PR merged but issue remains open; 60..86400. |

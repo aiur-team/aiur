@@ -10,6 +10,16 @@
 | The daemon identity | A daemon label event authorizes dispatch only when it matches a successful `aiur --todo` queue write recorded in daemon-private local state. The daemon login alone does not authorize dispatch; an unrecorded daemon event is treated like any other non-allowlisted label event. |
 
 
+Dispatch alerts and idle rows in `aiur status` and `aiur agents` show the
+authorization source, actor, label event ID, and reason when available.
+
+`authorization_deferred` names a provenance check that could not complete, such as
+a budget hold or timeline request failure. Human-review, CI-wait, and error tickets
+carry a lifecycle wait.
+
+`provenance_unchecked` means the issue reached dispatch before a provenance
+check ran. Aiur logs these dispatch reasons when they change.
+
 A daemon-filed `experiment-analysis` ticket can dispatch after normal label authorization fails only when its body marker matches an **open local analysis request**, including a constant-time nonce check. The request must name that exact issue number and URL and record its daemon author login.
 
 The creator must also match the current daemon identity. Every actor adding or removing an `agent:*` label must be the daemon or configured agent bot; third-party or missing actors deny this fallback. Missing, unreadable, closed, or unattached local requests confer no trust.
@@ -120,6 +130,12 @@ Governed `gh` calls run for at most 120 seconds. `AIUR_GH_CALL_TIMEOUT_SECONDS` 
 
 Before handoff, if the PR body has stale or invalid local-test evidence, the daemon checks `.aiur-runtime/tmp/pr.md` in the agent workspace. A regular file no larger than 1 MB is accepted only when it passes the PR body lint for the current PR head. Aiur applies it with the daemon credential and verifies the stored body before allowing handoff.
 
+For both `ci-wait` and `human-review`, `Tested head` must match the PR head exactly. A merge of the configured base creates a new head and requires fresh evidence even when the PR contribution is unchanged. Run `aiur pre-pr` in the Aiur repository, then hand off without pushing again.
+
+Marking a draft ready in GitHub can start CI. Aiur withholds its ready-for-review notification when the observed PR body names a different tested head. Once the body is refreshed, polling can announce the same head without another push.
+
+The agent guards refuse local merges of the configured base and `gh pr update-branch` for approved PRs in the merge queue. The queue tests the merge with the current base, and pushing a base merge would remove the PR from the queue.
+
 Agent processes do **not** inherit `GITHUB_TOKEN` or `GH_TOKEN`. The daemon scrubs them from every agent environment and instead writes the bot PAT to a
 credential file (`~/.aiur/github-budget/agent-token`) that the `gh` guard
 reads.
@@ -168,6 +184,8 @@ Mismatched heads or base branches, malformed observations, and unreadable compar
 A head pushed after approval is classified once per approved/new head pair by the CI poller: one `pulls/{n}` read and up to three compare reads, attributed to `approval_carry`.
 
 A worker's `human-review` handback also reads the PR's approval (one GraphQL read, `approved_handoff`) and, when the approved commit is not the head, repeats the `approval_carry` reads on every such handback.
+
+For a rework ticket with an open creator Command and no open PR, Aiur checks the open PR listing for replacements, then reads closed PRs on the ticket branch and searches for linked closed PRs. The latest PR must have a merge timestamp.
 
 The approval carries across merges and rebases when the contribution diff (merge base to head) is unchanged. The REST comparison checks changed lines and surviving context, allowing positions to shift with base edits. The PR body `Tested head` must name the new head.
 

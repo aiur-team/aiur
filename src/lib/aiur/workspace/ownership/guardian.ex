@@ -206,13 +206,13 @@ defmodule Aiur.Workspace.Ownership.Guardian do
       {%{generation: ^generation} = lease, _previous} ->
         next = %{state | lease: lease}
 
-        case Receipt.persist_state(next) do
-          :ok ->
+        case Receipt.persist_setup_update(next) do
+          {:ok, next} ->
             Receipt.emit_telemetry(next, :point, :active)
             {{:ok, lease}, next}
 
-          {:error, _reason} ->
-            {{:error, :workspace_ownership_lost}, next}
+          failure ->
+            failure
         end
 
       _ ->
@@ -226,7 +226,7 @@ defmodule Aiur.Workspace.Ownership.Guardian do
        when phase in [:provisioning, :active] do
     {scope, boot_id} = provider_boot_proof(scope, state.host_boot_id_fun)
 
-    Receipt.persist_update(state, %{
+    Receipt.persist_setup_update(%{
       state
       | provider_expected?: true,
         provider_cleanup: :unresolved,
@@ -284,7 +284,7 @@ defmodule Aiur.Workspace.Ownership.Guardian do
   # BEAM pid or race an unreaped provider.
   defp track_host_lock(%{lease: %{generation: generation, phase: phase}} = state, generation, lock)
        when phase in [:provisioning, :active] do
-    Receipt.persist_update(state, %{state | host_lock: lock})
+    Receipt.persist_setup_update(%{state | host_lock: lock})
   end
 
   defp track_host_lock(state, _generation, _lock), do: {{:error, :workspace_ownership_lost}, state}

@@ -264,7 +264,7 @@ defmodule Aiur.Orchestrator do
     # rescheduled retry replaces it rather than being cancelled as "superseded".
     state = CommentWake.forget_comment_rework_retry(state, issue_number, source)
 
-    {:noreply, CommentWake.maybe_reactivate_on_comment(state, issue_number, source, event, attempt)}
+    {:noreply, CommentWake.ReworkRetries.retry(state, issue_number, source, event, attempt)}
   end
 
   def handle_info({:event, %{topic: topic} = event}, state) when is_binary(topic) do
@@ -469,7 +469,7 @@ defmodule Aiur.Orchestrator do
     do: State.note_agent_activity(state, identifier)
 
   @impl true
-  def handle_cast({:note_agent_activity, identifier}, state) do
+  def handle_cast({:note_agent_activity, identifier}, state) when is_binary(identifier) do
     {:noreply, note_agent_activity_state(state, identifier)}
   end
 

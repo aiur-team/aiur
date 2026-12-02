@@ -25,7 +25,7 @@ This table lists flags accepted by the release parser and shared launcher. See t
 | `aiur --interactive` | Requests the terminal UI, including from a background launch. | `aiur --bg --interactive` |
 | `aiur --json` | Prints supported command output as JSON. | `aiur --json` |
 | `aiur --logs-root /var/log/aiur` | Overrides the daemon log root for this launch. | `aiur --logs-root /var/log/aiur` |
-| `aiur --max-agents 6` | Launch-only session cap. It overrides `agent.max_concurrent_agents` in the default mode. Resource-based concurrency uses the lower cap. Aiur warns when the session value exceeds the configured cap. `status` identifies the active binding. With `projects:` set in `~/.aiur/machine` it also sets the machine-wide ceiling, overriding `capacity.max_agents`. | `aiur --max-agents 6` |
+| `aiur --max-agents 6` | Launch-only session cap. It overrides `agent.max_concurrent_agents` in the default mode until a live reload changes the configured cap. Resource-based concurrency uses the lower cap. Aiur warns when the session value exceeds the configured cap. `status` identifies the active binding. With `projects:` set in `~/.aiur/machine` it also sets the machine-wide ceiling, overriding `capacity.max_agents`. | `aiur --max-agents 6` |
 | `aiur --no-dashboard` | Suppresses the dashboard listener in foreground or background mode. It is rejected for Remote Control because its lifecycle hooks need the listener. | `aiur --bg --no-dashboard` |
 | `aiur --note TEXT` | Attaches a note to a supported command. | `aiur --note 'Follow up tomorrow'` |
 | `aiur --open` | Opens the selected result in the configured browser. | `aiur --open` |
@@ -61,6 +61,7 @@ This table lists flags accepted by the release parser and shared launcher. See t
 | `aiur executor-attach --harness claude --print-config` | Prints hooks instead of installing them; Codex always prints. | `aiur executor-attach --harness claude --print-config` |
 | `aiur executor-attach --harness claude --takeover` | Replaces a live binding; off by default. | `aiur executor-attach --harness claude --takeover` |
 | `aiur init --force` | Recreates generated configuration for the location you choose at the first prompt; picking repo-local leaves an existing `~/.aiur/config` untouched. `--force` explicitly re-runs setup choices, including recorded declines. Re-running without it preserves existing scaffold files and recorded declines. | `aiur init --force` |
+| `aiur ledger` | Reports open tickets beyond their state age limit from the daemon ticket snapshot. | `aiur ledger` |
 | `aiur operator-relay-answer ID --answer Q=ID --answer-text Q=TEXT --answers-file PATH` | Per-question answers for a multi-question Command, with the same rules as `executor-answer`. | `aiur operator-relay-answer dec_123 --expected-version 1 --answer scope=core --answer order=last --quote "core, last" --relayed-by exec-1 --idempotency-key relay-1` |
 | `aiur operator-relay-answer ID --quote TEXT --relayed-by EXECUTOR` | Both flags are required: preserve verbatim operator words and the recording Executor identity. Requires the relay config gate, version, choice and idempotency key. | `aiur operator-relay-answer dec_123 --expected-version 1 --option keep --quote 'keep them' --relayed-by attended-executor --idempotency-key palette-1` |
 | `aiur redispatch 142 --backend codex` | Selects a backend for a ticket redispatch. | `aiur redispatch 142 --backend codex` |
@@ -84,7 +85,7 @@ The client refuses commands that need local files, processes, or terminal stream
 - Local lifecycle and maintenance: bare `aiur`, `run`, `--bg`, `stop`, `restart`, `aiurdev build`, `cleanup-stale`, `doctor`, `upgrade`, and `pre-pr`.
 - Streaming, setup, and client-only commands: `listen`, `executor-listen`, `init`, `login`, `logout`, `pr`, `findings`, `ask`, `asks`, `answer`, `history export`, help, and `--version`.
 
-`redispatch`, `rework`, `ticket estimate`, `ticket owner`, `ticket assign`, `operator-relay-answer`, and `history label-writes` work with `--instance`.
+`redispatch`, `rework`, `ticket estimate`, `ticket owner`, `ticket assign`, `ticket find`, `ticket create`, `ticket update`, `operator-relay-answer`, and `history label-writes` work with `--instance`.
 
 Remote `executor-wait`, `executor-claim`, `executor-release`, and `executor-fast-forward` require `--as <id>`.
 
@@ -148,6 +149,7 @@ A contract version 1 daemon ignores `request_id`. Audit lines carry `request_id`
 | --- | --- |
 | `queue`, `lane`, `epic`, `feature`, `units`, `build-orders`, `analytics`, `set` (not `set --list` or `set max-agents`) | Yes |
 | `take`, `release`, `park`, `redispatch`, `--todo`, `ticket owner`, `ticket assign` | Yes |
+| `ticket find`, `ticket create`, `ticket update` | Yes |
 | `pause`, `resume` | Yes for ticket IDs or the whole project. Use `pause --project o/b` for the whole project. |
 | `message`, `message --status` | Yes. Put `--project` before the ticket ID or `--status`. |
 | `config explain` | Yes, after the config key. Reads the named project's config even when its tree is stopped. |

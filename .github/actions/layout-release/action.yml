@@ -59,3 +59,4 @@ runs:
         node packaging/scripts/check-layout-assets-release.mjs --release "${{ steps.build.outputs.release_dir }}"
         node packaging/scripts/check-layout-assets-release.mjs --release "${{ steps.assemble.outputs.out }}/release"
         node src/browser/scripts/check-packaged-layout-worker.mjs --release "${{ steps.assemble.outputs.out }}/release"
+        bash packaging/scripts/check-voice-converse-native-release.sh "${{ steps.assemble.outputs.out }}/release"

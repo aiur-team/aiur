@@ -129,6 +129,8 @@ A fork has a 60-second deadline and only one
 question can wait per voice session; failure falls back to checkpoint delivery when available.
 
 Replay answers are identified as coming from a summary once per session.
+The native Codex runner disables plugins and connected apps. It refuses a fork
+when the workspace's effective Codex configuration has an enabled MCP server.
 
 The voice transcript
 records `side_query` with the fork mode, child session ID and cost when supplied by the host;

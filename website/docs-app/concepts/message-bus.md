@@ -2,6 +2,8 @@
 
 Aiur uses a shared topic exchange to signal coordination between tickets, agents, and the Executor.
 
+Elixir consumers can run the [standalone event backend](https://github.com/aiur-team/aiur/tree/main/packages/elixir/backends) to route topics, reserve durable IDs and replay their own journal.
+
 ## Topic shape
 
 | Scope | Pattern | Example |
@@ -170,7 +172,7 @@ allowlisted references and attributes; human-readable copy stays in the local al
 
 | Step | Contract |
 | --- | --- |
-| Declare | `aiur_declare_blocker(N)` records the native issue dependency and subscriptions. |
+| Declare | `aiur_declare_blocker(N)` records the native issue dependency and subscriptions. The edge is advisory for dispatch until the Executor confirms it with `aiur blocker confirm`; an unconfirmed declaration does not pause the worker or hold re-dispatch. |
 | Prepare | The blocked agent keeps independent work moving without duplicating blocker-owned code. |
 | Push | The blocker publishes the promised code before announcing readiness. |
 | Signal | `ticket.N.agent.unblocked` carries the validated ref and commit. |

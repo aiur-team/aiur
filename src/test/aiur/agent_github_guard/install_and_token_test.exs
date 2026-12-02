@@ -241,6 +241,13 @@ defmodule Aiur.AgentGitHubGuard.InstallAndTokenTest do
     refute File.exists?(context.calls)
   end
 
+  test "refuses agent submissions to the GitHub merge queue", context do
+    query = "mutation { enqueuePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }"
+    assert {output, 77} = run_guard(context, ["api", "graphql", "-f", "query=#{query}"])
+    assert output =~ "agents cannot approve or merge pull requests"
+    refute File.exists?(context.calls)
+  end
+
   test "refuses a GraphQL mutation whose document the guard cannot read", context do
     # `--input` and `-F query=@file` hand gh a document that never appears in
     # argv, so no mutation name is visible to match. The request would carry
@@ -345,6 +352,25 @@ defmodule Aiur.AgentGitHubGuard.InstallAndTokenTest do
                FAKE_GH_FORMAT_OUTPUT: "priority:2 agent:in-progress\\n",
                FAKE_GH_FORMAT_ARGS: context.calls
              )
+  end
+
+  test "refuses gh pr update-branch for an approved PR in the merge queue", context do
+    File.write!(context.fake_gh, """
+    #!/bin/sh
+    case "$*" in
+      *issues/1670*) echo agent:in-progress ;;
+      *'pr view 42 --repo owner/other'*) echo https://github.com/owner/other/pull/42 ;;
+      *'api graphql'*'r=other'*'n=42'*) echo "${FAKE_APPROVED_AND_QUEUED:-true}" ;;
+      *) echo UPDATED ;;
+    esac
+    """)
+
+    args = ["pr", "update-branch", "42", "--repo", "owner/other", "--rebase"]
+    assert {output, 77} = run_guard(context, args)
+    assert output =~ "approved PR #42 is in the merge queue"
+    refute output =~ "UPDATED"
+
+    assert {"UPDATED\n", 0} = run_guard(context, args, FAKE_APPROVED_AND_QUEUED: "false")
   end
 
   # Disarming the gate is as good as passing it: an agent that can delete branch

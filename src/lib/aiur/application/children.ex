@@ -3,17 +3,16 @@ defmodule Aiur.Application.Children do
   The one boot-order authority: the supervision child list for a run shape.
   """
 
+  alias Aiur.Application.Children.Dashboard, as: DashboardChildren
   alias Aiur.Application.ExportChildren
-  alias Aiur.Application.ProjectChildren
+  alias Aiur.Application.{ProjectChildren, WorkflowRequest}
   alias Aiur.BuildOrder.Component, as: BuildOrders
   alias Aiur.Config, as: AiurConfig
   alias Aiur.Executor.Roster
   alias Aiur.Experiments.Auto
-  alias Aiur.GitHub.{Access, AgentBudgetSocket, BlockerProgress, Config}
+  alias Aiur.GitHub.{Access, BlockerProgress, Config}
   alias Aiur.Instance.{Heartbeat, LeaseStore, RepositoryLeader}
   alias Aiur.Orchestrator.{InstanceHeartbeatMetadata, PremiseChanges}
-  alias Aiur.Ownership
-  alias Aiur.Ownership.{Fence, FenceCommand}
   alias Aiur.Project.Supervisors, as: ProjectSupervisors
 
   @doc """
@@ -234,7 +233,7 @@ defmodule Aiur.Application.Children do
       # over it.
       Aiur.UsageCompaction.Coordinator,
       Aiur.UsageAggregate.Store,
-      # Premise changes: the store reports, orchestration flags tickets, the inbox wakes the Executor.
+      Aiur.DecisionStore.ReadModel,
       {Aiur.DecisionStore, name: Aiur.DecisionStore, premise_notifier: &__MODULE__.premise_notifier/1},
       {Aiur.DecisionMetrics.Writer, path: Aiur.DecisionMetrics.metrics_file()},
       Aiur.DecisionMetrics,
@@ -279,11 +278,11 @@ defmodule Aiur.Application.Children do
       # Seed the fail-closed admission table before the Orchestrator can perform
       # its initial dispatch.
       Aiur.Orchestrator.SpendCap.Store,
-      ownership_view_child(projects, opts),
+      DashboardChildren.ownership_view_child(projects, opts),
       # Intent store and sync precede the Orchestrator: its boot reads the fleet pause after a bounded pull.
       intent_children(),
       Aiur.GitHub.Listeners,
-      if(github_tracker?, do: Aiur.OverlapReviewer),
+      if(github_tracker?, do: [Aiur.OverlapReviewer, Aiur.OverlapReviewer.Live]),
       {Aiur.Orchestrator, name: Aiur.Project.name(Aiur.Orchestrator), initial_poll?: Application.get_env(:aiur, :orchestrator_initial_poll?, true)},
       Aiur.BuildQueue.child(recording?),
       Aiur.Commands.Routing,
@@ -333,7 +332,7 @@ defmodule Aiur.Application.Children do
     |> Enum.reject(&is_nil/1)
     |> Kernel.++(
       cli_children ++
-        [Aiur.BackgroundCpu, Aiur.PRLifecycle.HeadVerdictRouter, Aiur.MemoryWatchdog, Aiur.DiskWatchdog] ++
+        [Aiur.BackgroundCpu, Aiur.PRLifecycle.HeadVerdictRouter, Aiur.MemoryWatchdog, Aiur.DiskWatchdog, Aiur.Retention.Runner] ++
         Aiur.Experiments.children(recording?) ++
         Auto.child_specs(
           recording?: recording?,
@@ -342,12 +341,12 @@ defmodule Aiur.Application.Children do
         BuildOrders.child_specs(:label_projection, opts) ++
         executor_sweep_children() ++
         Aiur.Experiments.window_children(recording?) ++
-        dashboard_cache_children(dashboard?, opts) ++
+        DashboardChildren.cache_children(dashboard?, opts) ++
         coordination_children(instance_role, github_tracker?, main_watch_enabled?) ++
         [Aiur.Netlify.Usage, Aiur.Usage.GasLedger] ++
         Aiur.VoiceConversation.child_specs() ++
-        [toolchain_child()] ++
-        dashboard_final_children(dashboard?, opts) ++
+        [toolchain_child(), Aiur.Workspace.Trash.Sweeper] ++
+        DashboardChildren.final_children(dashboard?, opts) ++
         ExportChildren.child_specs(Keyword.get_lazy(opts, :export_enabled?, &AiurConfig.events_export_enabled?/0)) ++
         BuildOrders.child_specs(:label_backfill, opts) ++
         List.wrap(
@@ -363,7 +362,15 @@ defmodule Aiur.Application.Children do
             ]
           )
         ) ++
-        [Aiur.Orchestrator.UnresponsiveWatchdog] ++ List.wrap(ProjectChildren.agent_triggers_child())
+        [Aiur.Orchestrator.UnresponsiveWatchdog] ++
+        List.wrap(if(recording?, do: Aiur.Executor.WakeHealth)) ++
+        List.wrap(ProjectChildren.agent_triggers_child()) ++
+        [
+          {Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2},
+          Aiur.Gateway.PlacementCache
+        ] ++
+        List.wrap(ProjectChildren.local_merge_queue_child(github_tracker?)) ++
+        [Aiur.TicketLedger.Monitor]
     )
     |> with_projects(projects, recording?)
   end
@@ -383,49 +390,18 @@ defmodule Aiur.Application.Children do
   defp child_module(module) when is_atom(module), do: module
   defp child_module(_spec), do: nil
 
-  defp ownership_view_child(projects, opts) do
-    if projects != [] or Keyword.get_lazy(opts, :ownership_enabled?, &Ownership.enabled?/0), do: Aiur.Ownership.View
-  end
-
-  defp configured_projects, do: if(Application.get_env(:aiur, :projects_enabled?, true), do: Aiur.Project.Config.configured(), else: [])
+  defp configured_projects,
+    do:
+      if(Application.get_env(:aiur, :projects_enabled?, true),
+        do: Aiur.Project.Config.configured(),
+        else: []
+      )
 
   # Probes worker CLIs at boot and hourly (#7443). Dispatch reads its snapshot
   # and holds nothing until the first probe lands. Off wherever the boot
   # dispatch poll is off (the shared test app).
-  defp toolchain_child, do: {Aiur.Toolchain, probe_on_start: Application.get_env(:aiur, :orchestrator_initial_poll?, true)}
-
-  defp dashboard_final_children(dashboard?, opts) do
-    List.wrap(if(dashboard?, do: [AiurWeb.DashboardAuth.ChallengeStore, AiurWeb.DashboardAuthRateLimit.Store])) ++
-      List.wrap(if(LeaseStore.configured?(), do: AgentBudgetSocket)) ++
-      Fence.child_specs() ++
-      fence_socket_child() ++
-      BuildOrders.child_specs(:estimates, opts) ++
-      List.wrap(if(dashboard?, do: AiurWeb.Build.IndexSupervisor))
-  end
-
-  defp fence_socket_child do
-    if Ownership.enabled?() do
-      [
-        Supervisor.child_spec(
-          {AgentBudgetSocket, name: Ownership.FenceSocket, socket_path: AgentBudgetSocket.fence_socket_path(), command_fun: &FenceCommand.execute/1},
-          id: Ownership.FenceSocket
-        )
-      ]
-    else
-      []
-    end
-  end
-
-  defp dashboard_cache_children(dashboard?, opts) do
-    List.wrap(
-      if(dashboard?,
-        do: [
-          Aiur.RunTelemetry.RetainedCache,
-          {AiurWeb.OperatorControlCenter.Analytics.Prewarmer, prewarm_on_start: Application.get_env(:aiur, :analytics_prewarm?, true)}
-        ]
-      )
-    ) ++ if(dashboard?, do: BuildOrders.child_specs(:timeline_cache, opts), else: [])
-  end
+  defp toolchain_child,
+    do: {Aiur.Toolchain, probe_on_start: Application.get_env(:aiur, :orchestrator_initial_poll?, true)}
 
   defp intent_children do
     [Aiur.Intent.Hlc, Aiur.Intent.Store] ++

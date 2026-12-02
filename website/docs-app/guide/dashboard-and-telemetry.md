@@ -28,7 +28,7 @@ Click a ticket on `/build` (or press Enter/Space on a focused card, Enter on a l
 
 ## Ticket timeline
 
-In ticket detail, choose **Timeline** to see the recorded event history. Items use observed timestamps; the tab updates as new ticket events arrive. Journal read failures are shown as unavailable without blocking the description.
+In ticket detail, **Timeline** shows recorded events with observed timestamps and updates as events arrive. Journal failures don't block the description. From a conversation, it lists one row per work phase with its name, summary, step count and time span; select a row to open its section. Quiet stretches of 30+ minutes are shaded on the time bar.
 
 Ticket event journal rows retain the event ID, observed timestamp, topic, kind,
 safe summary and actor when supplied. Progress rows store `pct`; command rows
@@ -67,10 +67,9 @@ tick to jump and highlight that event; hover for its label and time. Focus the
 conversation to scroll with the keyboard. The working indicator appears only
 for an active agent with live conversation state and a live dashboard link.
 
-Dividers mark work start/end, first progress reports at or above 25%, 50% and
-75%, PR open/reviews/merge, and each pause or resume. Earlier entries collapse
-under **Reading ticket**. Persisted events restore them after restart; a missing
-start alert falls back to the first file edit.
+Dividers mark work start/end, progress thresholds (25%, 50%, 75%), PR open/review/merge, and pauses/resumes. Persisted events restore after restart; the first file edit is used when no start alert exists.
+
+Conversation phases are **Reading ticket**, **Plan**, **Progress**, **Commits**, **Testing**, **CI**, **Review** and **Merge**; CI edits are labeled **CI fixes**. File edits, commits/pushes, test commands, CI checks, reviews and merges start phases. Chat and reads stay in the current phase. Only the current section is open; sections you open stay open.
 
 ### Conversation event navigation
 
@@ -166,7 +165,7 @@ GitHub-backed runs meter the shared credential's core and GraphQL budgets, with 
 
 At zero, daemon requests are rejected locally and agent-launched `gh` commands wait on the recorded reset instead of retrying into the exhausted budget. Quota state that has not yet been observed fails open so startup is not blocked by a meter.
 
-Aiur also coordinates request *shape* across all local instances that share a credential. A host-local SQLite broker at `~/.aiur/github-budget/` keys state by SHA-256 fingerprints, never the token or consumer identity itself. It enforces a shared requests-per-minute ceiling, total and endpoint-family in-flight ceilings, and jittered admission starts.
+The host-local SQLite broker at `~/.aiur/github-budget/` coordinates request pacing and in-flight limits across instances sharing a credential. It keys state by SHA-256 fingerprints. See the [GitHub API budget rules](/apis/github-budgets) for quota-based pacing and cooldowns.
 
 A primary exhaustion holds its resource globally. Secondary limits and `Retry-After` hold every consumer of that token, including separate daemons and agent `gh` commands. Without `python3`, the optional broker fails open; `claude-repl` still needs it for lifecycle-hook spooling.
 
@@ -184,7 +183,7 @@ tracker:
 When active consumers of the same token disagree, the broker uses the most
 restrictive ceilings and the widest stagger observed in the preceding two
 minutes. This prevents a permissive second instance from raising the shared
-limit above another instance's configured safety boundary.
+limit above another instance's configured safety boundary where pacing applies.
 
 At startup Aiur installs an optional Executor-shell wrapper at `~/.aiur/bin/gh`. Put that directory ahead of the system `gh` in an Executor shell's `PATH` to share the same budget for direct CLI calls.
 

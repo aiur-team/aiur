@@ -143,10 +143,12 @@ defmodule Aiur.Commands.CorrectiveTicket do
   end
 
   defp create(decision, record, pr, opts) do
+    create_opts = [caller: "command_override_create", reason: "Separate corrective work for Command action #{record.action_id}."]
+
     with {:ok, [original]} <- call(opts, :issues, &Tracker.fetch_issue_states_by_ids/1, [[decision.ticket.identifier]]),
          attrs <- CorrectiveTicketBody.build(decision, record, pr, original.labels),
          attrs <- park_successor(attrs, opts),
-         {:ok, raw} <- call(opts, :create, &Tracker.create_issue/2, [attrs, [caller: "command_override_create"]]) do
+         {:ok, raw} <- call(opts, :create, &Tracker.create_issue/2, [attrs, create_opts]) do
       {:ok, normalize_ticket(raw)}
     else
       {:ok, _missing} -> {:error, :original_ticket_missing}
