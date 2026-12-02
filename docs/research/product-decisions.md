@@ -33,6 +33,16 @@ Full intent: [multi-gateway/intent.md](multi-gateway/intent.md).
 - In the short term, one Claude Executor per machine is acceptable.
 - Tickets: epic #8484, reconciled view #8529, ownership on OGM core #8487.
 
+### Package publishing is the Executor's daily job
+
+- Public packages (`@aiur/contracts`, `@aiur/conversation`, later ones) publish
+  at most once a day, and only when the package changed since its last publish.
+- Publishing is separate from the aiur CLI release; a package problem never
+  blocks the CLI.
+- The Executor runs the publish workflow; a daily scheduled dry run reports
+  which packages have unpublished changes.
+- Ticket: #5936 (PR #8540).
+
 ### Agent review with auto-merge for aiur and OGM
 
 - Repos choose human review or agent review. aiur and OGM core use agent review.
