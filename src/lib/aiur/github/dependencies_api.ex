@@ -4,6 +4,7 @@ defmodule Aiur.GitHub.DependenciesApi do
   """
 
   alias Aiur.GitHub.{Access, WriteThrough}
+  alias Aiur.GitHub.ResourceStore.Body
 
   # ---------------------------------------------------------------------------
   # Issue Dependencies REST API helpers
@@ -174,11 +175,11 @@ defmodule Aiur.GitHub.DependenciesApi do
 
   defp cache_blocked_by(key, nil, body, response, etag) when not is_nil(key) do
     retained = Access.header(Map.get(response, :headers, []), "etag") || etag
-    Access.deposit_unless_older(key, body, source: :fetch, etag: retained, version: blocked_by_version(body))
+    Access.deposit_unless_older(key, Body.compact_blockers(body), source: :fetch, etag: retained, version: blocked_by_version(body))
   end
 
   defp cache_blocked_by(key, next, body, _response, _etag) when not is_nil(key) and is_binary(next) do
-    Access.deposit_unless_older(key, body, source: :fetch, etag: nil, version: blocked_by_version(body))
+    Access.deposit_unless_older(key, Body.compact_blockers(body), source: :fetch, etag: nil, version: blocked_by_version(body))
   end
 
   defp cache_blocked_by(_key, _next, _body, _response, _etag), do: :ok
