@@ -50,7 +50,7 @@ defmodule Aiur.Events.GithubCIPoller.ReworkCancelledRerunTest do
     result = approved_cancelled_result()
 
     assert %{decision: :pending, recovery: "rerun_requested"} = Recovery.recover(ctx.issue, result, ctx.opts)
-    assert reruns() == ["/repos/aiur-team/aiur/actions/runs/99/rerun-failed-jobs"]
+    assert reruns() == ["/repos/aiur-team/aiur/actions/runs/99/rerun"]
     assert_received {:alert, "ticket.3864.pr.ci_recovery.rerun"}
 
     # The journaled attempt is the once-per-head bound: a second poll observes it.
@@ -58,7 +58,7 @@ defmodule Aiur.Events.GithubCIPoller.ReworkCancelledRerunTest do
     assert reruns() == []
     refute_received {:alert, _}
 
-    assert {:ok, %{"heads" => %{"head" => %{"runs" => [%{"id" => 99}]}}}} = CIRecoveryStore.read("3864", 42, ctx.opts)
+    assert {:ok, %{"interrupted_heads" => %{"head" => %{"runs" => [%{"id" => 99}]}}}} = CIRecoveryStore.read("3864", 42, ctx.opts)
   end
 
   test "an unapproved head keeps skipping its rework-cancelled run", ctx do

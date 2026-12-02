@@ -81,7 +81,7 @@ defmodule Aiur.Events.GithubCIPoller.RecoverySafety do
       when is_integer(attempt) and conclusion in ["failure", "timed_out", "cancelled"] ->
         case newer_workflow_run?(run, id, attempt, sha, opts) do
           {:ok, true} -> :superseded
-          {:ok, false} -> {:ok, %{"id" => id, "attempt" => attempt, "conclusion" => conclusion}}
+          {:ok, false} -> {:ok, %{"id" => id, "attempt" => attempt, "conclusion" => conclusion, "name" => run["name"]}}
           {:error, reason} -> {:error, reason}
         end
 
@@ -93,7 +93,7 @@ defmodule Aiur.Events.GithubCIPoller.RecoverySafety do
   defp newer_workflow_run?(run, id, attempt, sha, opts) do
     case CIRecovery.read("/actions/runs?head_sha=#{sha}&event=pull_request&per_page=100", opts) do
       {:ok, %{"workflow_runs" => runs}} when is_list(runs) ->
-        {:ok, Enum.any?(runs, &newer_run_for_workflow?(&1, run["name"], id, attempt, sha))}
+        {:ok, Enum.any?(runs, &newer_run_for_workflow?(&1, run, id, attempt, sha))}
 
       {:ok, _} ->
         {:error, :invalid_actions_runs_response}
@@ -103,9 +103,16 @@ defmodule Aiur.Events.GithubCIPoller.RecoverySafety do
     end
   end
 
-  defp newer_run_for_workflow?(candidate, name, id, attempt, sha) do
-    candidate["head_sha"] == sha and candidate["name"] == name and is_integer(candidate["id"]) and
+  defp newer_run_for_workflow?(candidate, run, id, attempt, sha) do
+    same_workflow? = if is_integer(run["workflow_id"]), do: candidate["workflow_id"] == run["workflow_id"], else: candidate["name"] == run["name"]
+
+    candidate["head_sha"] == sha and same_workflow? and same_head_branch?(candidate, run) and is_integer(candidate["id"]) and
       (candidate["id"] > id or (candidate["id"] == id and is_integer(candidate["run_attempt"]) and candidate["run_attempt"] > attempt))
+  end
+
+  defp same_head_branch?(candidate, run) do
+    (is_nil(run["head_branch"]) or candidate["head_branch"] == run["head_branch"]) and
+      get_in(candidate, ["head_repository", "full_name"]) == get_in(run, ["head_repository", "full_name"])
   end
 
   @spec failing_runs([map()], String.t(), keyword()) :: {:ok, [map()]} | {:error, term()}
