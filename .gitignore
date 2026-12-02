@@ -102,6 +102,8 @@ src/priv/static/vendor/elk/0.11.1/aiur-layout-client.js
 /src/priv/executor-health*
 /src/priv/command-delivery-policy*
 /src/priv/gateway-placement-policy*
+/src/priv/retention-policy
+/src/priv/retention-policy.sha256
 
 /packaging/npm/aiur-cli/libexec/gh-access/
 

@@ -209,11 +209,13 @@ defmodule Aiur.GitHub.Issues.NormalizeTest do
         "assignee" => nil,
         "state" => "closed",
         "created_at" => "2026-01-01T00:00:00Z",
+        "closed_at" => "2026-01-03T00:00:00Z",
         "updated_at" => "2026-01-02T00:00:00Z"
       }
 
       issue = Issues.normalize_issue(gh, "owner", "repo", "sym")
       assert issue.state == "Closed"
+      assert issue.closed_at == ~U[2026-01-03 00:00:00Z]
     end
 
     test "marks paused issues" do
