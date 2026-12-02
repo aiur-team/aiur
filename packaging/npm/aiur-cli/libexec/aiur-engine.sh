@@ -186,7 +186,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur ask <title> [--body <text>|--body-file <path>] [--urgency low|normal|high] [--blocking]
        aiur ask --done <id> [--note <text>]  create or resolve an operator request
        aiur asks [--open|--all] [--json]  inspect current-repository operator requests
-       aiur doctor [--repair]         check distribution and mise shims; repair only with consent
+       aiur doctor [--repair]         check distribution, mise shims and gateway reachability
        aiur cleanup-stale [--dry-run]  list/reap stale manual-smoke leftovers
        aiur pre-pr           snapshot the base and run cheap PR gates without merging it
        aiur --version
@@ -287,7 +287,7 @@ aiur_engine_main() {
       shift
       dispatch_run "$@"
       ;;
-    doctor) shift; exec bash "$engine_dir/aiur-mise-doctor" "$@" ;;
+    doctor) shift; cmd_doctor "$@" ;;
     status)
       shift
       cmd_status "$@"

@@ -35,6 +35,8 @@
       }
       # An inbound-only peer (no url, no token) exists so the receiver can read allows; it is not callable.
       inbound_only = current_url == "" && current_token_file == "" && current_token_env == "" && (seen_allows || current_gateway_id != "")
+      if (target == "@peer" && current_gateway_id == ENVIRON["AIUR_JOIN_PEER_ID"])
+        print current "\t" (inbound_only ? "inbound" : "outbound")
       if (inbound_only) {
         if (current == target) { print "inbound_only\t1"; found = 1 }
         current = ""; current_gateway_id = current_label = current_tls_pin = ""; in_allows = seen_allows = 0
@@ -142,5 +144,5 @@
       finish_instance()
       if (!seen_version) invalid("missing version")
       if (!seen_instances) invalid("missing instances map")
-      if (!found && target != "*" && target != "@resolve") exit 64
+      if (!found && target != "*" && target != "@resolve" && target != "@peer") exit 64
     }

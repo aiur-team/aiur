@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { captureFile, root, useTempRoot } from "./launcher-support.mjs";
 import { runRemoteEngine, setupRemoteLauncher } from "./launcher-remote-support.mjs";
@@ -73,6 +73,7 @@ const openHello = { body: { gateway_id: B, gateway_label: "B", enrollment: "open
 const granted = { body: { gateway_id: B, label: "B", token: "aiur_tok123", granted: ["read"], pending: ["message"] } };
 const registryOf = (setup) => readFileSync(path.join(setup.home, ".aiur", "remote-instances.yaml"), "utf8");
 const tokenPath = (setup) => path.join(setup.home, ".aiur", "peers", "nook.token");
+const registryPath = (setup) => path.join(setup.home, ".aiur", "remote-instances.yaml");
 
 test("join with a valid code writes the peer entry with its gateway id and a 0600 token file", () => {
   withStub({ hello: openHello, enrol: granted }, (stub, setup) => {
@@ -97,6 +98,41 @@ test("join refuses a hello that is not the invite's gateway, sending no secret a
     expect(stub.enrols()).toHaveLength(0);
     expect(registryOf(setup)).toBe(emptyReg);
     expect(existsSync(tokenPath(setup))).toBe(false);
+  });
+});
+
+test("reverse join adds the callable fields without losing the inbound grant", () => {
+  withStub({ hello: openHello, enrol: granted }, (stub, setup) => {
+    writeFileSync(registryPath(setup), `${emptyReg}  B: # inbound\n    gateway_id: "${B}"\n    allows:\n      categories: [read, message]\n      credentials: [peer-B-1]\n`);
+    const result = runRemoteEngine(setup, ["gateway", "join", code(stub.url), "--name", "nook"]);
+    expect(result.status).toBe(0);
+    expect(registryOf(setup)).toBe(
+      `${emptyReg}  nook:\n    url: "${stub.url}"\n    token_file: "${tokenPath(setup)}"\n    gateway_id: "${B}"\n    allows:\n      categories: [read, message]\n      credentials: [peer-B-1]\n`,
+    );
+    expect(readFileSync(tokenPath(setup), "utf8")).toBe("aiur_tok123");
+    const duplicate = runRemoteEngine(setup, ["gateway", "join", code(stub.url), "--name", "other"]);
+    expect(duplicate.status).toBe(64);
+    expect(stub.enrols()).toHaveLength(1);
+  });
+});
+
+test("doctor reports an unreachable callable peer and skips an inbound-only peer", () => {
+  const closed = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
+  const port = closed.port;
+  closed.stop(true);
+  withStub({ hello: openHello, enrol: granted }, (stub, setup) => {
+    copyFileSync(new URL("../libexec/aiur-mise-doctor", import.meta.url), path.join(path.dirname(setup.launcher), "aiur-mise-doctor"));
+    const registry = `${emptyReg}  online:\n    url: ${stub.url}\n    token_env: AIUR_TOKEN_T\n  offline:\n    url: http://127.0.0.1:${port}\n    token_env: AIUR_TOKEN_T\n  inbound:\n    gateway_id: ${B}\n`;
+    writeFileSync(registryPath(setup), registry);
+    const result = runRemoteEngine(setup, ["doctor"]);
+    expect(result.status).toBe(0);
+    expect(result.stderr.match(/gateway .*: peer registered but unreachable/g)).toEqual(["gateway offline: peer registered but unreachable"]);
+    expect(stub.requests()).toEqual([{ method: "GET", path: "/api/v1/gateway/hello", body: "" }]);
+    expect(registryOf(setup)).toBe(registry);
+    const shimCheck = runRemoteEngine(setup, ["doctor", "--check"]);
+    expect(shimCheck.status).toBe(0);
+    expect(shimCheck.stderr).not.toContain("peer registered");
+    expect(stub.requests()).toHaveLength(1);
   });
 });
 

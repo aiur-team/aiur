@@ -94,6 +94,8 @@ On B, a valid enrolment burns the invite, creates a token bound to A's gateway i
 
 Any invited write category becomes a Decision you must confirm signed in (see below), and `join` prints `pending on <n>: …`. Mutual trust needs an invite in each direction.
 
+Join once, then repeat with a new invite from the original joiner. The reverse join fills in the callable URL and token on the existing inbound-only entry for the same gateway ID, preserving its grants. On the issuing side, redemption adds inbound read credentials to the existing callable entry.
+
 The enrol route allows 5 attempts a minute per remote IP, then answers 429 even for a correct secret. Behind a proxy or tunnel not listed in `server.trusted_proxies`, every caller shares one address, so five bad attempts pause all enrolment for a minute.
 
 Unknown id and wrong secret return the same 401. A peer's token never exceeds its registry entry: an invited write category works only after you confirm it.

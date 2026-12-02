@@ -38,9 +38,15 @@ defmodule AiurWeb.GatewayEnrollController do
   defp enroll(conn, %{"id" => id, "secret" => secret, "gateway_id" => peer_id} = params) when is_binary(id) and is_binary(secret) do
     if Regex.match?(@id, peer_id) do
       case Invites.redeem(id, secret, System.os_time(:second), &register(&1, peer_id, params["label"])) do
-        {:ok, body} -> succeed(conn, peer_id, Map.delete(body, :undo))
-        {:error, {:burn_failed, %{undo: undo}}} -> undo_enrol(conn, undo)
-        {:error, reason} -> refuse(conn, reason)
+        {:ok, %{undo: {name, _, _}} = body} ->
+          request_pending(%{name: name, label: params["label"], gateway_id: peer_id}, body.pending)
+          succeed(conn, peer_id, Map.delete(body, :undo))
+
+        {:error, {:burn_failed, %{undo: undo}}} ->
+          undo_enrol(conn, undo)
+
+        {:error, reason} ->
+          refuse(conn, reason)
       end
     else
       refuse(conn, :invalid_request)
@@ -50,39 +56,61 @@ defmodule AiurWeb.GatewayEnrollController do
   defp enroll(conn, _params), do: refuse(conn, :invalid_request)
 
   # The invite could not be burned, so it must not stay usable for another gateway id: take the enrolment back.
-  defp undo_enrol(conn, {name, token_name}) do
+  defp undo_enrol(conn, {name, token_name, previous}) do
     ClientTokens.revoke(token_name)
-    Registry.write(&Map.delete(&1, name), "invite_enrol_rollback")
+    Registry.write(&undo_entry(&1, name, token_name, previous), "invite_enrol_rollback")
     refuse(conn, :unavailable)
+  end
+
+  defp undo_entry(instances, name, token_name, previous) do
+    case instances[name] do
+      %{"allows" => %{"categories" => ["read"], "credentials" => [^token_name]}} when is_map(previous) ->
+        Map.update!(instances, name, &Map.delete(&1, "allows"))
+
+      %{"allows" => %{"categories" => ["read"], "credentials" => [^token_name]}} ->
+        Map.delete(instances, name)
+
+      _changed ->
+        instances
+    end
   end
 
   defp register(grants, peer_id, label) do
     with %{gateway_id: own} when is_binary(own) <- Identity.current(),
          {:ok, %{instances: instances}} <- Registry.get(),
-         :ok <- unenrolled(instances, peer_id),
-         name = free_name(instances, label || peer_id),
+         {:ok, name, previous} <- enrollment_target(instances, peer_id, label),
          token_name = "peer-" <> name <> "-1",
          write? = Enum.any?(grants, &(&1 != "read")),
          {:ok, token} <- ClientTokens.create(token_name, if(write?, do: "write", else: "read"), peer: peer_id, categories: grants),
-         :ok <- write_entry(name, label, peer_id, token_name) do
+         :ok <- write_entry(name, label, peer_id, token_name, previous) do
       pending = grants -- ["read"]
-      request_pending(%{name: name, label: label, gateway_id: peer_id}, pending)
-      {:ok, %{gateway_id: own, label: Identity.current().gateway_label, token: token, granted: ["read"], pending: pending, undo: {name, token_name}}}
+      {:ok, %{gateway_id: own, label: Identity.current().gateway_label, token: token, granted: ["read"], pending: pending, undo: {name, token_name, previous}}}
     else
       {:error, _reason} = error -> error
       _unavailable -> {:error, :unavailable}
     end
   end
 
-  defp unenrolled(instances, peer_id) do
-    if Enum.any?(instances, fn {_name, entry} -> entry["gateway_id"] == peer_id end), do: {:error, :duplicate_peer}, else: :ok
+  defp enrollment_target(instances, peer_id, label) do
+    case Enum.find(instances, fn {_name, entry} -> entry["gateway_id"] == peer_id end) do
+      nil -> {:ok, free_name(instances, label || peer_id), nil}
+      {name, %{"url" => url} = entry} when is_binary(url) and not is_map_key(entry, "allows") -> {:ok, name, entry}
+      _enrolled -> {:error, :duplicate_peer}
+    end
   end
 
-  defp write_entry(name, label, peer_id, token_name) do
-    entry = %{"gateway_id" => peer_id, "allows" => %{"categories" => ["read"], "credentials" => [token_name]}}
-    entry = if plain?(label), do: Map.put(entry, "label", label), else: entry
+  defp write_entry(name, label, peer_id, token_name, previous) do
+    entry = if plain?(label), do: %{"gateway_id" => peer_id, "label" => label}, else: %{"gateway_id" => peer_id}
+    entry = Map.put(previous || entry, "allows", %{"categories" => ["read"], "credentials" => [token_name]})
 
-    result = Registry.write(fn instances -> Map.put(instances, name, entry) end, "invite_enrol")
+    result =
+      Registry.write(
+        fn instances ->
+          if instances[name] == previous, do: Map.put(instances, name, entry), else: {:error, :duplicate_peer}
+        end,
+        "invite_enrol"
+      )
+
     if result != :ok, do: ClientTokens.revoke(token_name)
     result
   end

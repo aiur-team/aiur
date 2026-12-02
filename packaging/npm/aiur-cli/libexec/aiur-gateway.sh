@@ -7,6 +7,35 @@ gateway_ttl_seconds() {
 }
 gateway_rpc_string() { printf 'Base.decode64!("%s")' "$(encode_control_value "$1")"; }
 
+cmd_doctor() {
+  local status=0
+  bash "$engine_dir/aiur-mise-doctor" "$@" || status=$?
+  if [ "$#" -eq 0 ] || { [ "$#" -eq 1 ] && [ "$1" = --repair ]; }; then
+    doctor_gateway_peers
+  fi
+  return "$status"
+}
+
+doctor_gateway_peers() {
+  local file records name url pid
+  local -a probes=()
+  file="$(remote_registry_path)"
+  [ -e "$file" ] || return 0
+  command -v curl >/dev/null || { echo 'gateway reachability: not checked (curl missing)' >&2; return 0; }
+  records="$(load_remote_instance '*')" || return 0
+  while IFS=$'\t' read -r name url; do
+    [ -n "$name" ] || continue
+    (
+      load_remote_instance "$name" && validate_remote_url "$name" "$url" && remote_tls_pin_args || exit 0
+      if ! gateway_curl "$AIUR_REMOTE_URL/api/v1/gateway/hello" >/dev/null; then
+        printf 'gateway %s: peer registered but unreachable\n' "$name" >&2
+      fi
+    ) &
+    probes+=("$!")
+  done <<<"$records"
+  for pid in "${probes[@]}"; do wait "$pid" || true; done
+}
+
 # Called before the remote allowlist check: a grant change aimed at another gateway is refused here, exit 64.
 ensure_gateway_grants_local() {
   [ "${1:-}" = gateway ] || return 0

@@ -107,6 +107,19 @@ defmodule AiurWeb.GatewayEnrollControllerTest do
     assert json_response(enroll(second, %{"gateway_id" => "cccccccccccccccccccccccccc", "label" => "Other"}), 200)
   end
 
+  test "a reverse invite adds inbound read credentials to the same callable entry" do
+    outbound = %{"gateway_id" => @peer, "url" => "https://nook.example.com", "token_file" => "/local/nook.token"}
+    :ok = Registry.write(fn _ -> %{"nook" => outbound} end, "test")
+
+    body = json_response(enroll(invite(["read", "message"])), 200)
+    assert body["pending"] == ["message"]
+    assert {:ok, %{peer: @peer}} = ClientTokens.authenticate_full(body["token"])
+    assert {:ok, %{instances: %{"nook" => entry} = instances}} = Registry.get()
+    assert instances == %{"nook" => Map.put(outbound, "allows", %{"categories" => ["read"], "credentials" => ["peer-nook-1"]})}
+    assert entry["token_file"] == "/local/nook.token"
+    assert %{"error" => "duplicate_peer"} = json_response(enroll(invite()), 409)
+  end
+
   test "a token minted for an unconfirmed write category cannot use a REST write route until the grant is confirmed" do
     token = json_response(enroll(invite(["read", "message"])), 200)["token"]
 
