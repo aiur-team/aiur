@@ -51,7 +51,6 @@ defmodule Aiur.Experiments.FreezeJobs do
     result =
       case preparation do
         {:ok, prepared} -> Snapshot.commit_prepared(prepared)
-        {:existing, snapshot} -> {:ok, snapshot}
         error -> error
       end
 

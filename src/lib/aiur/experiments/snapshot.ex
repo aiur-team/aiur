@@ -28,12 +28,12 @@ defmodule Aiur.Experiments.Snapshot do
     end
   end
 
-  defp replay(_snapshots, old, nil, _job_id) when not is_nil(old), do: {:existing, old}
+  defp replay(_snapshots, old, nil, _job_id) when not is_nil(old), do: {:ok, %{existing: old}}
 
   defp replay(snapshots, _old, _reason, job_id) do
     case Enum.find(snapshots, &(&1["freeze_job_id"] == job_id)) do
       nil -> :new
-      snapshot -> {:existing, snapshot}
+      snapshot -> {:ok, %{existing: snapshot}}
     end
   end
 
@@ -44,6 +44,8 @@ defmodule Aiur.Experiments.Snapshot do
   end
 
   @spec commit_prepared(map()) :: {:ok, map()} | {:error, term()}
+  def commit_prepared(%{existing: snapshot}), do: {:ok, snapshot}
+
   def commit_prepared(prepared) do
     with :ok <- unchanged_spec(prepared.id, prepared.spec),
          {:ok, old} <- latest(prepared.id, prepared.name),

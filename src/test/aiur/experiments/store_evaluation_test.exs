@@ -207,7 +207,7 @@ defmodule Aiur.Experiments.StoreEvaluationTest do
     assert {:ok, %{freeze_jobs: %{"before" => %{job_id: ^job, status: :frozen, sha256: ^sha}}}} =
              Experiments.freeze_detail(id)
 
-    assert {:existing, ^snapshot} =
+    assert {:ok, %{existing: ^snapshot}} =
              Snapshot.prepare(id, "before",
                freeze_job_id: job,
                reason: "baseline complete",
