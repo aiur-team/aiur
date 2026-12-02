@@ -99,8 +99,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
         SharedLeaseDispatch.dispatch(state, checked, attempt, preferred_worker_host, opts, &dispatch_to_worker/5)
 
       {:error, :waiting_for_dependencies} ->
-        Logger.info("Skipping dispatch; open blocker: #{State.issue_context(issue)}")
-        Candidates.emit_dispatch_attempt_decline(state, issue, :dependency, false)
+        Candidates.maybe_emit_dispatch_decline(state, issue, :dependency)
 
       {:error, {:dependency_hydration_failed, reason}} ->
         Logger.warning("Skipping dispatch; blocked-by read failed (fail-closed): #{State.issue_context(issue)}: #{inspect(reason)}")
@@ -180,7 +179,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
           issue,
           attempt,
           &spawn_issue_on_worker_host(&1, issue, attempt, recipient, worker_host, opts),
-          &Candidates.emit_dispatch_attempt_decline(&1, issue, &2, true),
+          &Candidates.emit_dispatch_attempt_decline(&1, issue, &2, &2 != :dependency),
           &dispatch_input/2
         )
 

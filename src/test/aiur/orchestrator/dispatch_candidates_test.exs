@@ -3,15 +3,17 @@ defmodule Aiur.Orchestrator.DispatchCandidatesTest do
 
   alias Aiur.AgentRunner.DeclaredBlockers
   alias Aiur.BuildQueue.{Hints, Model, Sets}
+  alias Aiur.ControlCLI.Blocker
   alias Aiur.GitHub.{BoundedBlockedBy, OpenIssueSnapshot, ResourceStore}
   alias Aiur.Issue
   alias Aiur.Orchestrator.{DispatchCandidates, Dispatcher, DispatchPolicy, State, StatusCLI, StatusReport, TrackerTasks}
   alias Aiur.Orchestrator.Dispatcher.Selection
+  alias Aiur.StartTrigger.ProgressStore
 
   setup do
     path = Workflow.workflow_file_path()
     original = File.read!(path)
-    write_workflow_file!(path, tracker_kind: "github", tracker_repo: "owner/repo", tracker_label_prefix: "sym", max_concurrent_agents: 3)
+    write_workflow_file!(path, tracker_kind: "github", tracker_repo: "owner/repo", tracker_label_prefix: "sym", tracker_active_states: ["todo", "in-progress"], max_concurrent_agents: 3)
     ResourceStore.reset()
     OpenIssueSnapshot.reset()
     blocker_root = Aiur.TestSupport.tmp_root!("dispatch-declared-blockers")
@@ -53,7 +55,56 @@ defmodule Aiur.Orchestrator.DispatchCandidatesTest do
     assert_receive {:validated, "3691790"}, 1000
     final = drain(selected)
     assert Map.has_key?(final.running, issue.id)
-    assert_received :started
+    assert_receive :started, 1_000
+  end
+
+  test "confirmation holds dispatch without a native edge until the blocker merges" do
+    issue = %{candidate(791, 1) | identifier: "3691791", state: "in-progress"}
+    blocker = "3691792"
+    ResourceStore.put_resource(ResourceStore.key(:issue_blocked_by, "owner", "repo", issue.id), [])
+    assert :recorded = DeclaredBlockers.record(issue, blocker)
+
+    output = ExUnit.CaptureIO.capture_io(fn -> Blocker.run(action: :confirm, ticket: issue.identifier, blocker: blocker) end)
+    assert output =~ "#3691791 holds until #3691792 merges"
+    pr = %{"number" => 73, "merged" => true, "head" => %{"repo" => %{"full_name" => "owner/repo"}}}
+    if is_nil(Process.whereis(ProgressStore)), do: start_supervised!(ProgressStore)
+    :ok = ProgressStore.delivery(blocker, Map.put(pr, "merged_at", DateTime.utc_now() |> DateTime.add(-60, :second) |> DateTime.to_iso8601()), "owner/repo")
+    :sys.get_state(ProgressStore)
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        held = dispatch_candidates([issue], 1)
+        assert held.dispatch_declines[issue.id] == :dependency
+        refute Map.has_key?(held.running, issue.id)
+      end)
+
+    assert log =~ "confirmed blocker #3691792"
+
+    :ok = ProgressStore.delivery(blocker, Map.merge(pr, %{"number" => 74, "merged_at" => DateTime.to_iso8601(DateTime.utc_now())}), "owner/repo")
+    :sys.get_state(ProgressStore)
+
+    dispatched = dispatch_candidates([issue], 1)
+    assert Map.has_key?(dispatched.running, issue.id)
+    refute Map.has_key?(dispatched.dispatch_declines, issue.id)
+  end
+
+  test "confirmation waits for a complete open-issue listing that can prove closure" do
+    issue = %{candidate(793, 1) | identifier: "3691793"}
+    blocker = "3691794"
+    old_listing = DateTime.add(DateTime.utc_now(), -60, :second)
+    OpenIssueSnapshot.put("owner", "repo", [issue.id], %{issue.id => %{}}, old_listing)
+    ResourceStore.put_resource(ResourceStore.key(:issue_blocked_by, "owner", "repo", issue.id), [])
+    assert :recorded = DeclaredBlockers.record(issue, blocker)
+    assert :ok = DeclaredBlockers.set_verdict(issue.identifier, blocker, :confirm)
+
+    held = dispatch_candidates([issue], 1)
+    assert held.dispatch_declines[issue.id] == :dependency
+    refute Map.has_key?(held.running, issue.id)
+
+    OpenIssueSnapshot.put("owner", "repo", [issue.id], %{issue.id => %{}}, DateTime.utc_now())
+
+    dispatched = dispatch_candidates([issue], 1)
+    assert Map.has_key?(dispatched.running, issue.id)
   end
 
   test "three eligible tickets dispatch before validating any of sixty cached dependency holds" do

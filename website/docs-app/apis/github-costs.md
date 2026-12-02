@@ -169,6 +169,8 @@ On-demand and triggered conversations look up their request marker as `agent_con
 
 Start receipts supply the ticket identity on retries and let the normal dispatch authorization path verify daemon-created conversation tickets.
 
+[Private held starts](/concepts/conversations#private-held-starts) create a neutral issue as `agent_conversation_create`. Release uses the guarded state writer to apply `todo` after the local receipt records admission.
+
 ## Experiment analyst tickets
 
 Analysis requests create issues as `experiment_analysis_create`, with dispatch labels and a nonce marker in the same POST. Label definitions are ensured first.
