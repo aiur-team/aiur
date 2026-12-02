@@ -70,6 +70,9 @@ defmodule Aiur.LandingWatch.TicketRouting do
       not Classifier.approved_at_head?(observation.raw) ->
         :ok
 
+      Journal.merge_group_head_held?(observation.number, observation.head, opts) == {:ok, true} ->
+        :ok
+
       true ->
         land_unless_ticket_active(observation, opts)
     end
