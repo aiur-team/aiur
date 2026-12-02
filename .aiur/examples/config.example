@@ -1,3 +1,6 @@
+# Seconds a private conversation can stay held before release expires (default: 3600).
+# held_conversation_ttl_seconds: 3600
+
 # Optional GitHub worker conversations (Node.js 22.18+ on the daemon host).
 # agent_triggers:
 #   - name: weekly-maintenance-review
@@ -137,6 +140,7 @@ agent:
   # backend_configs:                      # optional overrides keyed by registry instance
   #   deepseek: {balance_baseline: 100}   # prepaid-balance seed; enablement now comes from `priority` presence
   #   openrouter: {model: moonshotai/kimi-k2.7-code} # explicit underlying model required
+  # OpenRouter Broadcast identity defaults on; disable with quirks: {openrouter_trace: false}.
 {{BACKEND_CONFIGS}}
   claude:
     command: aiur-claude
@@ -288,7 +292,11 @@ alerts:
 #       preference: [elevenlabs_agents, openai_live, gemini_live, cascade]
 #       mode: voice                      # voice | text
 #       on_missing_credential: text_only  # next | text_only | refuse
-#       openai: {live_model: null, realtime_model: null}  # null = adapter default
+#       openai:
+#         live_model: null          # null = adapter default
+#         realtime_model: null      # null = adapter default
+#         live_backend_model: gpt-6-luna
+#         live_silence_ms: 700
 #       gemini: {live_model: null}
 #       cascade:
 #         stt: [browser_stt]

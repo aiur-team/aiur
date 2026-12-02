@@ -120,9 +120,9 @@ defmodule Aiur.Workspace.Hooks do
         |> Enum.reject(fn {name, _value} -> name == "BASH_ENV" and build_gate_env != [] end)
 
       hook_env =
-        startup_env ++ build_gate_env ++ hook_env(issue_context, runner_pid: self())
+        startup_env ++ build_gate_env ++ hook_env(issue_context, runner_pid: self()) ++ [{"AIUR_AGENT_WORKSPACE", workspace}]
 
-      case run_local_hook_command(shell, scrubbed_command, workspace, hook_env, timeout_ms) do
+      case run_local_hook_port(shell, scrubbed_command, workspace, hook_env, timeout_ms) do
         {:ok, cmd_result} ->
           elapsed_ms = System.monotonic_time(:millisecond) - started_at
 
@@ -139,11 +139,6 @@ defmodule Aiur.Workspace.Hooks do
           error
       end
     end
-  end
-
-  defp run_local_hook_command(shell, command, workspace, environment, timeout_ms) do
-    task = Task.async(fn -> run_local_hook_port(shell, command, workspace, environment, timeout_ms) end)
-    Task.await(task, :infinity)
   end
 
   defp run_local_hook_port(shell, command, workspace, environment, timeout_ms) do

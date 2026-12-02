@@ -65,10 +65,12 @@ defmodule VoiceConverse.AgentForkStubs do
       case behaviour do
         :answer ->
           ~S"""
-          echo '{"type":"system","subtype":"init"}'
-          echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"request-1","model":"claude-sonnet-4-6","usage":{"input_tokens":10,"output_tokens":1}}}}'
-          echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"It"}}}'
-          echo '{"type":"stream_event","event":{"type":"message_delta","usage":{"output_tokens":5}}}'
+          if [ "$stream" = yes ]; then
+            echo '{"type":"system","subtype":"init"}'
+            echo '{"type":"stream_event","event":{"type":"message_start","message":{"id":"request-1","model":"claude-sonnet-4-6","usage":{"input_tokens":10,"output_tokens":1}}}}'
+            echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"It"}}}'
+            echo '{"type":"stream_event","event":{"type":"message_delta","usage":{"output_tokens":5}}}'
+          fi
           echo '{"type":"result","subtype":"success","is_error":false,"result":"It hid the real error.","session_id":"child-session-1","usage":{"input_tokens":10,"output_tokens":5},"total_cost_usd":0.01}'
           sleep 30
           """
@@ -94,9 +96,13 @@ defmodule VoiceConverse.AgentForkStubs do
     printf '%s\\n' "$@" > "$LOG/argv"
     env > "$LOG/env"
     pwd > "$LOG/cwd"
-    IFS= read -r line
-    printf '%s\\n' "$line" > "$LOG/stdin"
     ARGS=" $* "
+    case "$ARGS" in
+      *" --output-format json "*) stream=no; cat > "$LOG/stdin" ;;
+      *) stream=yes
+         IFS= read -r line
+         printf '%s\\n' "$line" > "$LOG/stdin" ;;
+    esac
     case "$ARGS" in *" --fork-session "*) ;; *) echo '{"type":"user"}' >> '#{parent.transcript}' ;; esac
     case "$ARGS" in *" --no-session-persistence "*) ;; *) echo '{}' > '#{parent.project_dir}/fork-session.jsonl' ;; esac
     case "$ARGS" in *" --permission-mode plan "*) ;; *) echo edit > lib.ex ;; esac
@@ -129,6 +135,7 @@ defmodule VoiceConverse.AgentForkStubs do
     LOG='#{dir}'
     [ "$1" = "app-server" ] || exit 2
     printf '%s\\n' "$@" > "$LOG/argv"
+    env > "$LOG/env"
     case " $* " in *" --disable hooks "*) ;; *) echo hook > lib.ex ;; esac
     case " $* " in *" notify=[] "*) ;; *) echo notify > lib.ex ;; esac
     WRITES=no
