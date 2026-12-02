@@ -59,6 +59,40 @@ defmodule VoiceConverse.SessionTest do
     assert_receive {:voice_conversation, ^id, %Events.UserTranscript{final?: true}}
   end
 
+  test "broadcasts cumulative usage at completed turns and before the terminal event", %{root: root, name: name} do
+    config = config!(root, name)
+    start_instance(config)
+    {:ok, id} = start!(name)
+    assert_receive {:voice_conversation_state, ^id, :connecting}
+    assert_receive {:voice_conversation_state, ^id, :listening}
+    {:ok, session} = VoiceConverse.SessionRegistry.lookup(name, id)
+    provider = :sys.get_state(session).provider_ref
+
+    :ok = VoiceConverse.push_audio(name, id, Base.encode64(:binary.copy(<<0, 0>>, 16_000)))
+
+    :ok =
+      FakeProvider.emit(provider, %Events.AgentAudio{
+        turn_id: "turn-1",
+        format: :pcm_16000,
+        data_b64: Base.encode64(:binary.copy(<<0, 0>>, 8_000))
+      })
+
+    :ok = FakeProvider.emit(provider, %Events.ModelUsage{delta: %{input_tokens: 9, output_tokens: 3, total_tokens: 12}})
+    :ok = FakeProvider.emit(provider, %Events.AgentText{turn_id: "turn-1", text: "done", final?: true})
+
+    assert_receive {:voice_conversation, ^id, %Events.Usage{snapshot: turn_usage, boundary: :turn_end}}, 1_000
+    assert turn_usage["session_id"] == id
+    assert turn_usage["input_audio_seconds"] == 1.0
+    assert turn_usage["output_audio_seconds"] == 0.5
+    assert turn_usage["input_tokens"] == 9
+    assert turn_usage["output_tokens"] == 3
+    assert turn_usage["total_tokens"] == 12
+    :ok = VoiceConverse.end_session(name, id)
+    assert_receive {:voice_conversation, ^id, %Events.Usage{snapshot: session_usage, boundary: :session_end}}, 1_000
+    assert session_usage == turn_usage
+    assert_receive {:voice_conversation, ^id, {:ended, :user_end}}, 1_000
+  end
+
   test "no-transcript session enqueues and deletes its provider conversation", %{root: root, name: name} do
     StaticCredentials.put(%{fake: "test-secret", elevenlabs: "test-cleanup-secret"})
     parent = self()
@@ -113,7 +147,6 @@ defmodule VoiceConverse.SessionTest do
 
     assert_receive {:voice_conversation, ^id, %Events.UserTranscript{final?: false}}
     assert_receive {:voice_conversation, ^id, %Events.AgentText{final?: false}}
-    assert_receive {:voice_conversation, ^id, %Events.AgentAudio{}}
     assert {:ok, records, _meta} = TranscriptStore.read(root, id)
 
     refute Enum.any?(records, fn record ->

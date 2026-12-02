@@ -50,6 +50,8 @@ defmodule VoiceConverse.Session do
   def handle_continue(:open_provider, state), do: {:noreply, open_provider_async(state, :initial)}
   def handle_continue(:consult_failed, state), do: stop_unknown(state)
   @impl true
+  def handle_cast({:audio, audio_b64}, state), do: handle_audio_input(audio_b64, state)
+
   def handle_cast(message, state),
     do: VoiceConverse.Session.ClientInput.handle_cast(message, state, &handle_provider_event/2)
 
@@ -237,6 +239,17 @@ defmodule VoiceConverse.Session do
     end
   end
 
+  defp handle_provider_event(%Events.ModelUsage{delta: delta}, state) do
+    case VoiceConverse.Usage.add_model_delta(state.usage, delta) do
+      {:ok, usage} ->
+        state = %{state | usage: usage}
+        if Map.get(state, :awaiting_turn_usage?, false), do: emit_turn_usage(state), else: {:noreply, state}
+
+      {:error, _} ->
+        stop_unknown(state)
+    end
+  end
+
   defp handle_provider_event(%Events.UserTranscript{final?: true, text: text} = event, state) do
     state = %{state | last_user_at: state.clock.()}
 
@@ -262,13 +275,27 @@ defmodule VoiceConverse.Session do
        when kind in [Events.AgentText, Events.AgentTextTiming, Events.AgentAudio, Events.Interruption] do
     case VoiceConverse.Session.StreamText.handle_and_broadcast(state, event) do
       {:ok, state} ->
-        next =
-          if match?(%Events.Interruption{}, event) or match?(%Events.AgentText{final?: true}, event),
-            do: :listening,
-            else: :speaking
+        if Map.get(state, :usage_error?, false) do
+          stop_unknown(state)
+        else
+          next =
+            if match?(%Events.Interruption{}, event) or match?(%Events.AgentText{final?: true}, event),
+              do: :listening,
+              else: :speaking
 
-        state = state |> reset_idle_timer() |> transition(next)
-        if match?(%Events.AgentText{final?: true}, event), do: check_daily_cap(state), else: {:noreply, state}
+          state = state |> reset_idle_timer() |> transition(next)
+
+          if match?(%Events.AgentText{final?: true}, event) do
+            if state.provider == VoiceConverse.Provider.OpenAIRealtime do
+              {:noreply, Map.put(state, :awaiting_turn_usage?, true)}
+            else
+              broadcast_usage(state, :turn_end)
+              check_daily_cap(state)
+            end
+          else
+            {:noreply, state}
+          end
+        end
 
       {:error, state} ->
         stop_unknown(state)
@@ -390,6 +417,7 @@ defmodule VoiceConverse.Session do
          {:ok, state} <-
            persist(state, %{type: "session_ended", reason: to_string(reason), at: now(state), duration_s: duration_s}),
          {:ok, state} <- VoiceConverse.Session.Cleanup.enqueue(state) do
+      broadcast_usage(state, :session_end)
       broadcast(state, {:ended, reason})
       broadcast_state(state, :ended)
       TranscriptStore.close(state.store)
@@ -397,6 +425,23 @@ defmodule VoiceConverse.Session do
     else
       {:error, state} -> %{state | finished?: true, finishing?: false, provider_ref: nil}
     end
+  end
+
+  defp handle_audio_input(audio_b64, state) do
+    case VoiceConverse.Usage.add_audio(state.usage, :input, :pcm_16000, audio_b64) do
+      {:ok, usage} -> {:noreply, Runtime.enqueue_audio(self(), %{state | usage: usage}, audio_b64, 8)}
+      {:error, _} -> {:noreply, state}
+    end
+  end
+
+  defp broadcast_usage(state, boundary) do
+    snapshot = state.usage |> VoiceConverse.Usage.snapshot() |> Map.new(fn {key, value} -> {to_string(key), value} end)
+    broadcast(state, %Events.Usage{snapshot: snapshot, boundary: boundary})
+  end
+
+  defp emit_turn_usage(state) do
+    broadcast_usage(state, :turn_end)
+    check_daily_cap(Map.put(state, :awaiting_turn_usage?, false))
   end
 
   defp close_after_start_failure(%{store: store} = state, code) do

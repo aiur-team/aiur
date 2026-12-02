@@ -3,6 +3,21 @@ defmodule VoiceConverse.Provider.OpenAIRealtimeTest do
   alias VoiceConverse.Events
   alias VoiceConverse.Provider.OpenAIRealtime, as: Provider
   alias VoiceConverse.Provider.OpenAIRealtime.PCM
+  alias VoiceConverse.Provider.OpenAIRealtime.Protocol
+
+  test "completed realtime response exposes normalized model usage" do
+    assert %Events.ModelUsage{delta: %{input_tokens: 12, output_tokens: 8, total_tokens: 20}} =
+             Protocol.decode(%{
+               "type" => "response.done",
+               "response" => %{
+                 "status" => "completed",
+                 "usage" => %{"input_tokens" => 12, "output_tokens" => 8, "total_tokens" => 20}
+               }
+             })
+
+    assert %Events.ModelUsage{delta: %{}} =
+             Protocol.decode(%{"type" => "response.done", "response" => %{"status" => "completed", "usage" => %{}}})
+  end
 
   defmodule Credentials do
     def fetch(:openai, :probe), do: {:ok, :present}

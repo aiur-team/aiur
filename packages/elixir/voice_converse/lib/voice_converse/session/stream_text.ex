@@ -26,6 +26,13 @@ defmodule VoiceConverse.Session.StreamText do
 
   defp broadcast_event(state, %Events.Interruption{} = event), do: {state, [event]}
 
+  defp broadcast_event(state, %Events.AgentAudio{} = event) do
+    case VoiceConverse.Usage.add_audio(state.usage, :output, event.format, event.data_b64) do
+      {:ok, usage} -> {%{state | usage: usage}, [event]}
+      {:error, _} -> {%{state | usage_error?: true}, [event]}
+    end
+  end
+
   defp broadcast_event(state, %Events.AgentText{} = event), do: stream_text(state, event)
 
   defp broadcast_event(state, event), do: {state, [TextTiming.redact_for_broadcast(event, state.config.redactor)]}

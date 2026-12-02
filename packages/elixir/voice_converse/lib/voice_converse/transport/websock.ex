@@ -291,6 +291,7 @@ if Code.ensure_loaded?(WebSockAdapter) and Code.ensure_loaded?(Bandit) do
         do: %{"v" => 1, "type" => "agent_text", "turn_id" => to_string(turn_id), "text" => text, "final" => final?}
 
       defp event_frame(%Events.AgentTextTiming{} = event), do: hd(VoiceConverse.EventFrames.frames(event))
+      defp event_frame(%Events.Usage{} = event), do: hd(VoiceConverse.EventFrames.frames(event))
 
       defp event_frame(%Events.AgentAudio{turn_id: turn_id, format: format, data_b64: data_b64}),
         do: %{
@@ -314,6 +315,10 @@ if Code.ensure_loaded?(WebSockAdapter) and Code.ensure_loaded?(Bandit) do
         do: %{"v" => 1, "type" => "error", "code" => to_string(code), "message" => message}
 
       defp event_frame({:ended, reason}), do: %{"v" => 1, "type" => "ended", "reason" => to_string(reason)}
+
+      defp event_frame({:usage, snapshot, boundary}),
+        do: Map.merge(%{"v" => 1, "type" => "usage", "boundary" => to_string(boundary)}, snapshot)
+
       defp event_frame(_event), do: nil
 
       defp push(frame, state) do

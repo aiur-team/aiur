@@ -68,10 +68,28 @@ defmodule VoiceConverse.Provider.OpenAIRealtime.Protocol do
   def decode(%{"type" => "response.done", "response" => %{"status" => "failed"}}),
     do: Events.Error.new(:provider_error, "OpenAI Realtime response failed.")
 
+  def decode(%{"type" => "response.done", "response" => %{"status" => "completed", "usage" => usage}})
+      when is_map(usage),
+      do: model_usage(usage)
+
   def decode(%{"type" => "conversation.item.input_audio_transcription.failed"}),
     do: Events.Error.new(:provider_error, "OpenAI Realtime transcription failed.")
 
   def decode(_), do: :ignore
+
+  defp model_usage(usage) do
+    %Events.ModelUsage{
+      delta:
+        %{
+          input_tokens: usage["input_tokens"],
+          output_tokens: usage["output_tokens"],
+          total_tokens: usage["total_tokens"],
+          estimated_cost_usd: usage["estimated_cost_usd"]
+        }
+        |> Enum.reject(fn {_key, value} -> is_nil(value) end)
+        |> Map.new()
+    }
+  end
 
   defp error_code(code) when code in ["invalid_api_key", "authentication_error"], do: :provider_auth
   defp error_code(code) when code in ["rate_limit_exceeded", "insufficient_quota"], do: :provider_quota
