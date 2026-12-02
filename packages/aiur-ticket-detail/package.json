@@ -1,7 +1,7 @@
 {
   "name": "@aiur/ticket-detail",
   "version": "0.1.0",
-  "description": "Embeddable ticket detail view and controller for Aiur hosts",
+  "description": "Headless ticket detail controller and transport for Aiur hosts",
   "type": "module",
   "license": "MIT",
   "engines": { "node": ">=20" },

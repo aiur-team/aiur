@@ -1,2 +1,2 @@
 export { TicketDetailController } from './controller.mjs';
-export { AiurTicketDetail, defineTicketDetail, mountTicketDetail } from './view.mjs';
+export { ticketDetailHttpAdapters } from './http.mjs';

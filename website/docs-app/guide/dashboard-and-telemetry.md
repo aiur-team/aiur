@@ -27,9 +27,8 @@ The Live band ETA sums planned hours and divides by the observed runtime agent c
 Click a ticket on `/build` (or press Enter/Space on a focused card, Enter on a list row), or follow `/build?ticket=<number>`, to open its header with state, lane, feature, points and repository links. Deep links also find indexed tickets outside the loaded history window.
 
 ## Ticket timeline
-In ticket detail, **Timeline** shows recorded events with observed timestamps and updates as events arrive. Journal failures don't block the description. From a conversation, it lists one row per work phase with its name, summary, step count and time span; select a row to open its section. Quiet stretches of 30+ minutes are shaded on the time bar.
 
-Host applications can embed the [`@aiur/ticket-detail` package](/apis/ticket-detail).
+In ticket detail, **Timeline** shows recorded events with observed timestamps and updates as events arrive. Journal failures don't block the description. From a conversation, it lists one row per work phase with its name, summary, step count and time span; select a row to open its section. Quiet stretches of 30+ minutes are shaded on the time bar.
 
 Ticket event journal rows retain the event ID, observed timestamp, topic, kind,
 safe summary and actor when supplied. Progress rows store `pct`; command rows

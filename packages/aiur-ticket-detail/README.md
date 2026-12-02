@@ -1,33 +1,24 @@
 # @aiur/ticket-detail
 
-An embeddable ticket summary, media gallery, and timeline for apps that host Aiur.
-The package separates a headless `TicketDetailController` from its default
-`<aiur-ticket-detail>` view. Hosts can supply their own renderer and transport,
-or use the built-in HTTP adapter.
+Headless state and transport for embedding an Aiur ticket's detail (summary,
+status, media and timeline) in a host app. The package ships no visible view
+yet: the default view will be built from a Claude Design export on
+`aiur-style` shared components. Until then the host renders `state.detail`.
 
 ```js
-import { mountTicketDetail } from '@aiur/ticket-detail';
+import { TicketDetailController, ticketDetailHttpAdapters } from '@aiur/ticket-detail';
 
-const mounted = mountTicketDetail(document.querySelector('#ticket'), {
-  baseUrl: 'https://aiur.example', token: 'read-token', identifier: '644',
-});
-// mounted.controller exposes state and emits aiur-conversation-state.
-// mounted.destroy() disconnects the stream and removes the component.
+const controller = new TicketDetailController(
+  ticketDetailHttpAdapters({ baseUrl: 'https://aiur.example', token: 'tdg1...', identifier: '644' }),
+);
+controller.addEventListener('aiur-conversation-state', (event) => render(event.detail));
+controller.connect(); // reloads on each `detail.changed` stream event
+await controller.load();
 ```
 
-The default view exposes named `::part()` selectors for its card, header,
-title, status, summary, gallery, media items, media, captions, timeline,
-timeline entries, verdict quotes, errors, and retry control. Colors, spacing, typography, and sizing use
-`--aiur-ticket-*` custom properties. Host controls can be placed in the
-`controls` slot. `mounted.commands.refresh()` reloads the current ticket, and a
-slotted button with `data-command="refresh"` invokes the same command.
-
-For a completely replaced view, construct `TicketDetailController` with
-`read()` and optional `subscribe(callback)` adapters, listen for
-`aiur-conversation-state`, and call `connect()`, `load()`, and `disconnect()`.
-The state supplies `controls.refresh` labels and availability, `focusOrder`, an
-announcement for a polite live region, and an `error` using the conversation
-component's `{action, code, message, error}` vocabulary. `aiur-conversation-error`
-reports the same failure. Default and slotted refresh controls both call
-`controller.load()`. Stale adapter results are discarded after adapter
-replacement. The host owns transport credentials.
+The controller follows the shared conversation component contract. State
+carries `detail`, `version`, `loading`, `controls.refresh`, `focusOrder`, an
+`announcement` for a polite live region, and an `error` in the
+`{action, code, message, error}` vocabulary; `aiur-conversation-error` reports
+the same failure. Results from a replaced adapter are discarded. The host owns
+transport credentials.

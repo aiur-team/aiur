@@ -40,6 +40,10 @@ defmodule Aiur.GitHub.ResourceStore.Types do
     :repo_review_comment_stream,
     :pull_request,
     :pull_request_files,
+    # Ticket detail API: the bot-authored workpad body of one ticket, and one
+    # media file at an immutable commit keyed "sha:path".
+    :ticket_workpad,
+    :repository_media,
     :pull_request_reviews,
     :labelled_pull_requests,
     # The open pull request belonging to a ticket's head branch. Keyed by the

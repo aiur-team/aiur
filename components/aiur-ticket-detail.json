@@ -20,7 +20,7 @@
   },
   "prior": [],
   "dependency_kind": "required",
-  "summary": "Embeddable ticket summary, media, and timeline for host applications.",
+  "summary": "Headless ticket detail controller and HTTP transport for host applications.",
   "status": "core",
   "install": {
     "type": "included"

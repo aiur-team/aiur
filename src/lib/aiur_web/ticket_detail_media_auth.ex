@@ -1,5 +1,5 @@
 defmodule AiurWeb.TicketDetailMediaAuth do
-  @moduledoc false
+  @moduledoc "Signed ticket-detail media URLs: a bad or expired signature is 403."
   @behaviour Plug
 
   import Plug.Conn
@@ -8,17 +8,15 @@ defmodule AiurWeb.TicketDetailMediaAuth do
   def init(opts), do: opts
 
   @impl true
-  def call(%Plug.Conn{params: %{"identifier" => identifier, "media_id" => media_id, "exp" => exp, "sig" => signature}} = conn, _opts) do
-    case AiurWeb.CommandsScopeAuth.signing_secret(conn) do
-      {:ok, secret} ->
-        if Aiur.TicketDetailMedia.verify_url(identifier, media_id, exp, signature, secret: secret) == :ok do
-          conn
-        else
-          forbidden(conn)
-        end
+  def call(%Plug.Conn{params: %{"identifier" => identifier, "media_id" => media_id, "exp" => exp, "sig" => sig}} = conn, _opts) do
+    now = conn.private[:ticket_detail_now] || DateTime.utc_now()
 
-      :error ->
-        forbidden(conn)
+    with {:ok, secret} <- AiurWeb.CommandsScopeAuth.signing_secret(conn),
+         request = %{action: "verify_media", identifier: identifier, media_id: media_id, exp: exp, sig: sig, secret: secret, now: DateTime.to_unix(now)},
+         {:ok, %{"claim" => claim}} when is_map(claim) <- Aiur.TicketDetail.Node.call(request) do
+      assign(conn, :ticket_media_claim, claim)
+    else
+      _invalid -> forbidden(conn)
     end
   end
 
