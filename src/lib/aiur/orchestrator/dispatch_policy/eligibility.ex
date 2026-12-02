@@ -175,6 +175,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
 
     case {holding, details} do
       {[_ | _], []} -> description
+      {[], []} when not is_list(blockers) -> description
       {_, []} -> description <> "; needs #{Hints.trigger_for(issue.id)}"
       {_, _} -> description <> " [#{Enum.join(details, "; ")}]; needs #{Hints.trigger_for(issue.id)}"
     end
