@@ -6,12 +6,13 @@
 unreleased** `aiur-cli` and platform package versions. The independent
 `@aiur/contracts` and `@aiur/conversation` packages use their own
 `package.json` versions. Stable releases publish the CLI and platform packages.
-Publishing the independent consumables is a separate, opt-in action after a
-stable CLI release; get Kevin's explicit approval, then dispatch
-`release-npm.yml` with `channel=stable` and `publish_consumables=true`. The
-consumables job skips versions already in the registry, and its failure cannot
-block the completed CLI release. Nightly and dry-run releases never publish
-these independent packages.
+The independent packages are completely separate from CLI releases. The daily
+`publish-packages.yml` schedule tests and reports package versions that are not
+in npm and are outside the 24-hour per-package publish limit; it never publishes.
+The Executor can publish eligible versions by dispatching the workflow with
+`publish_packages=true`. A package version already in npm, or a package with a
+version published in the previous 24 hours, is skipped. Package publishing
+cannot delay or fail the CLI release.
 
 | Channel | Trigger | Version | dist-tag |
 | --- | --- | --- | --- |
@@ -23,8 +24,8 @@ these independent packages.
 # Stable cut without pushing a tag.
 gh workflow run release-npm.yml --ref main -f channel=stable
 
-# Only after Kevin explicitly approves publishing the independent packages.
-gh workflow run release-npm.yml --ref main -f channel=stable -f publish_consumables=true
+# Publish eligible independent package versions (Executor action).
+gh workflow run publish-packages.yml --ref main -f publish_packages=true
 
 # Prove the pipeline without touching the registry.
 gh workflow run release-npm.yml --ref main -f channel=dry-run
@@ -72,19 +73,20 @@ gh workflow run streamdeck-package.yml --ref main -f publish=true
 Publishing uses [npm OIDC trusted publishing](https://docs.npmjs.com/trusted-publishers/),
 not an npm token. Four constraints shape the workflow:
 
-- **Each package needs its own trusted publisher** on npmjs.com, all pointing at
-  this repo and the workflow filename `release-npm.yml`.
-- **Publishing must be triggered on `release-npm.yml` itself.** npm validates the
-  calling workflow, so a `workflow_call` indirection fails the match
-  ([npm/documentation#1755](https://github.com/npm/documentation/issues/1755)).
-  That is why the nightly schedule lives in this file rather than its own.
+- **Each package needs its own trusted publisher** on npmjs.com. CLI packages
+  point at this repo and `release-npm.yml`; independent packages point at this
+  repo and `publish-packages.yml`.
+- **Publishing must be triggered on the package's trusted workflow file.** npm
+  validates the calling workflow, so a `workflow_call` indirection fails the
+  match ([npm/documentation#1755](https://github.com/npm/documentation/issues/1755)).
 - **npm must be 11.5.1 or newer.** Node 22 tops out at npm 10.9.8, so the publish
   job runs Node 24 and still reinstalls npm and asserts the version.
 - **`npm dist-tag add` cannot run under OIDC**
   ([npm/cli#8547](https://github.com/npm/cli/issues/8547)); the exchanged
-  credential only authorizes `npm publish`. Packages are therefore published with
+  credential only authorizes `npm publish`. CLI packages are published with
   their final dist-tag, launcher last, so `aiur-cli` only points at a version
-  whose platform packages already exist.
+  whose platform packages already exist. Independent packages use the `latest`
+  tag directly in their separate workflow.
 
 `actions/setup-node` must not set `registry-url` in the publish job: it writes an
 empty `_authToken` line that makes npm skip the OIDC exchange

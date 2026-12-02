@@ -3,17 +3,15 @@ name: release-npm
 # Builds a native, self-contained OTP release per OS/arch and uploads each as a
 # packed npm tarball, then publishes the CLI packages to npm in lockstep.
 #
-# Publishing uses npm OIDC trusted publishing, not an npm token. npm matches the
-# trusted publisher on this workflow's filename, so every channel — stable,
-# nightly, dry run — is triggered on THIS file. A separate publishing workflow,
-# or a reusable-workflow indirection, presents a different `workflow_ref` claim
-# and is rejected (npm/documentation#1755).
+# CLI publishing uses npm OIDC trusted publishing, not an npm token. npm matches
+# the trusted publisher on this workflow's filename, so every CLI channel —
+# stable, nightly, dry run — is triggered on THIS file. Independent packages
+# use their own trusted publisher in `publish-packages.yml`.
 #
 # Channels:
 #   stable   push of a v* tag, or workflow_dispatch with channel=stable.
 #            Version comes from src/mix.exs; a tag must agree with it.
-#            CLI publishes under `latest`; independent packages require an
-#            explicit publish_consumables dispatch input after the CLI release.
+#            Publishes CLI packages under `latest`.
 #   nightly  workflow_dispatch with channel=nightly. nightly-release.yml
 #            dispatches it on a `nightly/aiur/<date>` tag once main is green
 #            after Los Angeles midnight; this file has no schedule of its own.
@@ -35,11 +33,6 @@ on:
           - nightly
           - stable
         default: dry-run
-      publish_consumables:
-        description: "Also publish @aiur/contracts and @aiur/conversation after the stable CLI release"
-        type: boolean
-        default: false
-
 permissions:
   contents: read
 
@@ -80,16 +73,14 @@ jobs:
             exit 1
           fi
 
-      - name: Verify contracts and conversation package versions
+      - name: Verify stable tag matches mix.exs
+        if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
         run: |
           base=$(node packaging/scripts/resolve-version.mjs --channel stable --format plain)
-          contracts=$(node -p "require('./packages/aiur-contracts/package.json').version")
-          voice=$(awk -F '"' '/version:/{print $2; exit}' packages/elixir/voice_converse/mix.exs)
-          echo "@aiur/contracts=$contracts voice_converse=$voice"
-          test "$(node -p "require('./packages/aiur-contracts/package.json').private || false")" = "false" || { echo "@aiur/contracts must be publishable" >&2; exit 1; }
-          if [[ "$GITHUB_REF_NAME" == v* && "$GITHUB_REF_TYPE" == tag ]]; then
-            test "${GITHUB_REF_NAME#v}" = "$base" || { echo "Aiur tag disagrees with mix.exs" >&2; exit 1; }
-          fi
+          test "${GITHUB_REF_NAME#v}" = "$base" || {
+            echo "tag $GITHUB_REF_NAME disagrees with mix.exs version $base" >&2
+            exit 1
+          }
 
       # mix.exs must always name an UNRELEASED version. A nightly is a
       # prerelease of it, and a prerelease sorts below its base, so a base that
@@ -450,46 +441,4 @@ jobs:
           VERSION: ${{ needs.setup.outputs.version }}
           DIST_TAG: ${{ needs.setup.outputs.dist_tag }}
         run: bash packaging/scripts/release-npm/verify-registry.sh
-
-  # This opt-in job runs only after the CLI release is already complete. A
-  # consumables publish failure can never prevent the CLI packages going live.
-  publish-consumables:
-    name: publish independent consumables
-    needs: [setup, publish]
-    if: github.event_name == 'workflow_dispatch' && inputs.channel == 'stable' && inputs.publish_consumables == true && needs.setup.outputs.publish == 'true' && needs.publish.result == 'success'
-    runs-on: ubuntu-24.04
-    permissions:
-      id-token: write
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-
-      - name: Set up Node
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
-        with:
-          node-version: "24"
-
-      - name: Ensure npm supports trusted publishing
-        run: bash packaging/scripts/release-npm/ensure-npm.sh
-
-      - name: Test and pack npm consumables
-        env:
-          GITHUB_WORKSPACE: ${{ github.workspace }}
-        run: bash packaging/scripts/release-npm/pack-consumables.sh
-
-      - name: Check which versions need publishing
-        id: consumables
-        env:
-          CHANNEL: stable
-        run: bash packaging/scripts/release-npm/check-consumables.sh
-
-      - name: Publish opted-in npm consumables
-        env:
-          GITHUB_WORKSPACE: ${{ github.workspace }}
-          DIST_TAG: ${{ needs.setup.outputs.dist_tag }}
-          PUBLISH: 'true'
-          PUBLISH_CONTRACTS: ${{ steps.consumables.outputs.contracts }}
-          PUBLISH_CONVERSATION: ${{ steps.consumables.outputs.conversation }}
-        run: bash packaging/scripts/release-npm/publish-consumables.sh
 
