@@ -56,6 +56,7 @@ runs:
     - name: Verify package integrity and offline worker
       shell: bash
       run: |
+        bash scripts/check-release-adapters.sh "${{ steps.assemble.outputs.out }}/release"
         node packaging/scripts/check-layout-assets-release.mjs --release "${{ steps.build.outputs.release_dir }}"
         node packaging/scripts/check-layout-assets-release.mjs --release "${{ steps.assemble.outputs.out }}/release"
         node src/browser/scripts/check-packaged-layout-worker.mjs --release "${{ steps.assemble.outputs.out }}/release"

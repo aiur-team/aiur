@@ -102,6 +102,23 @@ defmodule Aiur.Orchestrator.RetryEngine.WorkspaceWait do
     end
   end
 
+  @spec reconcile(State.t(), String.t()) :: State.t()
+  def reconcile(%State{} = state, identifier) do
+    case Map.get(state.dispatch_recovery.workspace_ownership.waits, identifier) do
+      %{guardian: guardian, generation: generation} ->
+        case Ownership.current(identifier) do
+          {:ok, %{guardian: ^guardian, generation: ^generation}} -> state
+          _ -> release_workspace_wait(state, identifier)
+        end
+
+      nil ->
+        state
+
+      _unbound ->
+        release_workspace_wait(state, identifier)
+    end
+  end
+
   @doc false
   @spec release_workspace_wait(State.t(), String.t()) :: State.t()
   def release_workspace_wait(%State{} = state, identifier) when is_binary(identifier) do

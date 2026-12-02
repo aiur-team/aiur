@@ -206,7 +206,7 @@ defmodule Aiur.GitHub.Listeners.Comments.TargetSelection.HumanReview do
 
   defp human_review_pr_fetcher(opts) do
     Keyword.get_lazy(opts, :review_pull_request_fetcher, fn ->
-      fn target -> GitHubClient.fetch_open_pull_request_for_branch(target, opts) end
+      fn target -> GitHubClient.fetch_open_pull_request_for_branch(target, Keyword.put(opts, :poll_open_pull_requests, true)) end
     end)
   end
 

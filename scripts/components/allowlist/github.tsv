@@ -8,3 +8,4 @@ R-down	Aiur.Alerts	#6110 state-label recovery alert is emitted at the GitHub wri
 R-down	Aiur.Executor.StatePaths	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-down	Aiur.Orchestrator.DispatchPolicy	U2 state-label contract; MP-R1-C9-T09 (G-1)
 R-down	Aiur.TestTicketScope	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
+R-private	Aiur.GitHub.ResourceFetch	#8043 shared resource store caches merged pull request file reads for ticket detail media

@@ -96,6 +96,12 @@ defmodule Aiur.Commands.Scope do
 
   def verify(_token, _opts), do: {:error, :malformed}
 
+  @doc "An unsigned in-process scope over `tickets`, for trusted server-side reads."
+  @spec for_tickets(String.t(), [String.t()], DateTime.t()) :: t()
+  def for_tickets(subject, tickets, expires_at) do
+    %{scope(subject, tickets, [], expires_at) | ticket_set: MapSet.new(tickets, &String.downcase/1)}
+  end
+
   @doc "The verified grant scope as a map for JSON components."
   @spec to_public(t()) :: map()
   def to_public(%{} = scope) do

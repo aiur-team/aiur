@@ -140,19 +140,8 @@ defmodule Aiur.AgentRunner.WorkspaceGuard do
   # between a loud, named refusal and two agents silently overwriting each
   # other's files while both report green gates.
   defp with_workspace_host_lock(issue, opts, ownership, worker_host, fun) do
-    case HostLock.acquire_for_issue(issue.identifier, worker_host) do
-      {:ok, lock} ->
-        case HostLock.handoff_to_ownership(lock, ownership) do
-          :ok ->
-            fun.()
-
-          {:error, reason} ->
-            {:error, reason}
-        end
-
-      # A remote worker's workspace is on another machine's filesystem, so a
-      # lock taken on this host would exclude nothing.
-      :not_applicable ->
+    case Ownership.acquire_host_lock(ownership, worker_host) do
+      :ok ->
         fun.()
 
       {:error, {:workspace_locked, holder}} ->
