@@ -15,18 +15,10 @@
 
   function store() { try { return root.localStorage; } catch (e) { return null; } }
 
-  function matchesGateway(peer, summary) {
-    return !peer.gateway_id || peer.gateway_id === summary.gateway_id;
-  }
-
-  function readableSummary(summary) {
-    return summary && summary.capacity && Array.isArray(summary.projects);
-  }
-
-  function readCache(peer) {
+  function readCache(id) {
     try {
-      var v = JSON.parse(store().getItem(CACHE_KEY + (peer.gateway_id || peer.name)));
-      return v && Number.isFinite(v.observed_at_ms) && readableSummary(v.summary) && matchesGateway(peer, v.summary) ? v : null;
+      var v = JSON.parse(store().getItem(CACHE_KEY + id));
+      return v && typeof v.observed_at_ms === "number" && v.summary ? v : null;
     } catch (e) { return null; }
   }
 
@@ -84,9 +76,9 @@
       this.visible().forEach(function (peer) {
         if (peer.off_tailnet) { self.state[peer.name] = { linkOnly: true }; self.render(); return; }
         request(peer.url + "/api/v1/gateway/summary", {}).then(function (r) {
-          var ok = !r.noAnswer && r.status >= 200 && r.status < 300 && readableSummary(r.body);
+          var ok = !r.noAnswer && r.status >= 200 && r.status < 300 && r.body && r.body.capacity;
           self.state[peer.name] = { r: r, summary: ok ? r.body : null };
-          if (ok && matchesGateway(peer, r.body)) writeCache(peer.gateway_id || peer.name, r.body);
+          if (ok) writeCache(peer.gateway_id || peer.name, r.body);
           self.render();
         });
       });
@@ -98,8 +90,8 @@
         var st = self.state[peer.name] || { pending: true }, r = st.r || {};
         var c = S.connectivity({
           pending: st.pending, timedOut: r.timedOut, threw: r.noAnswer && !r.timedOut, status: r.status, summary: st.summary,
-          idMatches: !st.summary || matchesGateway(peer, st.summary),
-          offlineFlag: !!peer.offline, cached: readCache(peer), now: Date.now()
+          idMatches: st.summary && peer.gateway_id ? st.summary.gateway_id === peer.gateway_id : true,
+          offlineFlag: !!peer.offline, cached: readCache(peer.gateway_id || peer.name), now: Date.now()
         });
         var card = el("div", undefined, { "class": "bo-state-card", "data-gateway-card": peer.name, "data-connectivity": c.state });
         card.appendChild(el("h3", peer.label));
