@@ -8,6 +8,7 @@ defmodule Aiur.Orchestrator.HumanReviewTest do
 
   alias Aiur.{AgentQueueStore, Issue}
   alias Aiur.Orchestrator.{HumanReview, LifecycleFence, OperatorMessages, State, TrackerTasks}
+  alias Aiur.TestSupport.Isolation
 
   test "a message queued during ready verification preserves its running provider" do
     owner = self()
@@ -128,7 +129,7 @@ defmodule Aiur.Orchestrator.HumanReviewTest do
     write_workflow_file!(Aiur.Workflow.workflow_file_path(), tracker_kind: "memory")
     Aiur.WorkflowStore.force_reload()
     issue = human_review_issue()
-    Aiur.TestSupport.Isolation.with_app_env!(:aiur, :memory_tracker_issues, [issue])
+    Isolation.with_app_env!(:aiur, :memory_tracker_issues, [issue])
     Process.put(:memory_tracker_recipient, self())
     on_exit(fn -> Aiur.WorkflowStore.force_reload() end)
     head = String.duplicate("b", 40)
