@@ -114,6 +114,11 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
 
   @doc false
   @spec maybe_emit_dispatch_decline(State.t(), Issue.t(), term()) :: State.t()
+  def maybe_emit_dispatch_decline(state, issue, :dependency) do
+    Logger.info("Skipping dispatch; #{State.issue_context(issue)} " <> DispatchPolicy.describe_dependency_hold(issue, DispatchPolicy.terminal_state_set()))
+    emit_dispatch_attempt_decline(state, issue, :dependency, false)
+  end
+
   def maybe_emit_dispatch_decline(state, issue, reason) when reason in [:optimistic_share, :queue_set_order],
     do: record_dispatch_decline(state, issue, reason, QueueSetSlots.waiting_reason(reason, issue.id, state), false)
 

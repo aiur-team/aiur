@@ -4,7 +4,7 @@ defmodule Aiur.ExecutorListenerTest do
   import ExUnit.CaptureLog
 
   alias Aiur.Decision
-  alias Aiur.Events.Exchange
+  alias Aiur.Events.{Exchange, TopicExchange}
   alias Aiur.Executor.Claims
   alias Aiur.Executor.StatePaths
   alias Aiur.ExecutorAttention.DeferredWait
@@ -133,7 +133,7 @@ defmodule Aiur.ExecutorListenerTest do
     # Simulate the Exchange being restarted by the supervisor: its fresh
     # binding table no longer has this listener's row. The Command below is
     # synchronously proven to lose this listener during that real gap.
-    table = :persistent_term.get({{Aiur.Events.Exchange, :table}, Aiur.Events.Exchange})
+    table = :persistent_term.get({{TopicExchange, :table}, Exchange})
     :ets.match_delete(table, {:_, pid, :_})
     assert ExecutorListener.alive?(@listener_name) == false
 
@@ -279,7 +279,7 @@ defmodule Aiur.ExecutorListenerTest do
     pid = start_listener(patterns: patterns, reconcile?: false, resubscribe_interval_ms: 60_000)
     refute_receive {:health_alert, _, _, _}, 50
 
-    table = :persistent_term.get({{Aiur.Events.Exchange, :table}, Aiur.Events.Exchange})
+    table = :persistent_term.get({{TopicExchange, :table}, Exchange})
     :ets.match_delete(table, {"ticket.*.pr.opened", pid, :_})
     assert ExecutorListener.bindings(@listener_name) == ["executor.#"]
 
