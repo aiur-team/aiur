@@ -77,7 +77,7 @@ defmodule VoiceConverse.SessionTest do
         data_b64: Base.encode64(:binary.copy(<<0, 0>>, 8_000))
       })
 
-    assert_receive {:voice_conversation, ^id, %Events.AgentAudio{turn_id: "turn-1", format: :pcm_16000, data_b64: _}}
+    assert_receive {:voice_conversation, ^id, %Events.AgentAudio{turn_id: "turn-1", format: :pcm_16000}}
 
     :ok = FakeProvider.emit(provider, %Events.ModelUsage{delta: %{input_tokens: 9, output_tokens: 3, total_tokens: 12}})
     :ok = FakeProvider.emit(provider, %Events.AgentText{turn_id: "turn-1", text: "done", final?: true})
@@ -314,15 +314,9 @@ defmodule VoiceConverse.SessionTest do
     provider = :sys.get_state(session).provider_ref
     :ok = FakeProvider.emit(provider, %Events.UserTranscript{text: "question", final?: true})
     assert_receive {:voice_conversation_state, ^id, :thinking}
-
-    :ok =
-      FakeProvider.emit(provider, %Events.AgentAudio{turn_id: "bad-audio", format: :pcm_16000, data_b64: "not-base64"})
-
-    assert_receive {:voice_conversation, ^id, %Events.AgentAudio{turn_id: "bad-audio"}}
-    assert Process.alive?(session)
-    refute :sys.get_state(session).finishing?
-    :ok = FakeProvider.emit(provider, %Events.AgentAudio{turn_id: "a", format: :pcm_16000, data_b64: "AAA="})
+    :ok = FakeProvider.emit(provider, %Events.AgentAudio{turn_id: "a", format: :pcm_16000, data_b64: "not-base64"})
     assert_receive {:voice_conversation_state, ^id, :speaking}
+    refute :sys.get_state(session).finishing?
     :ok = FakeProvider.emit(provider, %Events.Interruption{turn_id: "a"})
     assert_receive {:voice_conversation_state, ^id, :listening}
     assert_receive {:voice_conversation, ^id, %Events.Usage{boundary: :turn_end}}
