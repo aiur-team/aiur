@@ -47,6 +47,11 @@ defmodule Aiur.OutcomeGateTest do
              )
   end
 
+  test "creator handoff accepts the Command struct returned by the live store" do
+    decision = struct(Aiur.Decision, command("42", :open, :with_human, :creator))
+    assert :ok = OutcomeGate.validate_handoff(["creator-facing"], "42", [decision])
+  end
+
   test "creator outcome accepts human or Executor confirmation when reason is recorded" do
     for actor <- [:operator, :executor] do
       decisions = [confirmed_command("42", actor, "The production result passed.")]

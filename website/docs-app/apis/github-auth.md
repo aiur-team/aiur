@@ -10,6 +10,16 @@
 | The daemon identity | A daemon label event authorizes dispatch only when it matches a successful `aiur --todo` queue write recorded in daemon-private local state. The daemon login alone does not authorize dispatch; an unrecorded daemon event is treated like any other non-allowlisted label event. |
 
 
+Dispatch alerts and idle rows in `aiur status` and `aiur agents` show the
+authorization source, actor, label event ID, and reason when available.
+
+`authorization_deferred` names a provenance check that could not complete, such as
+a budget hold or timeline request failure. Human-review, CI-wait, and error tickets
+carry a lifecycle wait.
+
+`provenance_unchecked` means the issue reached dispatch before a provenance
+check ran. Aiur logs these dispatch reasons when they change.
+
 A daemon-filed `experiment-analysis` ticket can dispatch after normal label authorization fails only when its body marker matches an **open local analysis request**, including a constant-time nonce check. The request must name that exact issue number and URL and record its daemon author login.
 
 The creator must also match the current daemon identity. Every actor adding or removing an `agent:*` label must be the daemon or configured agent bot; third-party or missing actors deny this fallback. Missing, unreadable, closed, or unattached local requests confer no trust.
@@ -119,6 +129,8 @@ See `docs/security/daemon-token-posture.md` in this repository for the full setu
 Governed `gh` calls run for at most 120 seconds. `AIUR_GH_CALL_TIMEOUT_SECONDS` may lower the cap. On timeout, the supervisor terminates child processes and exits 124; `gh run watch` and `gh pr checks --watch` share the limit. It sources its body from an anonymous pipe, so caller-writable `TMPDIR` cannot replace it.
 
 Before handoff, if the PR body has stale or invalid local-test evidence, the daemon checks `.aiur-runtime/tmp/pr.md` in the agent workspace. A regular file no larger than 1 MB is accepted only when it passes the PR body lint for the current PR head. Aiur applies it with the daemon credential and verifies the stored body before allowing handoff.
+
+For both `ci-wait` and `human-review`, the transition compares `Tested head` with the head in its existing PR read. If the SHAs differ, run `aiur pre-pr` in the Aiur repository, then hand off without pushing again.
 
 Agent processes do **not** inherit `GITHUB_TOKEN` or `GH_TOKEN`. The daemon scrubs them from every agent environment and instead writes the bot PAT to a
 credential file (`~/.aiur/github-budget/agent-token`) that the `gh` guard

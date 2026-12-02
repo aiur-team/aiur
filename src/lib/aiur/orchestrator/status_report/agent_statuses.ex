@@ -8,6 +8,7 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
 
   alias Aiur.Config
   alias Aiur.Issue
+  alias Aiur.Orchestrator.AuthorizationDecline
   alias Aiur.Orchestrator.AutoResume
   alias Aiur.Orchestrator.Dispatcher
   alias Aiur.Orchestrator.DispatchPolicy
@@ -311,14 +312,12 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
       dispatch_hold_reason: idle_evidence.dispatch_hold_reason,
       capacity_hold_active?: idle_evidence.capacity_hold_active?,
       dispatch_decline_reason: Map.get(state.dispatch_declines, Map.get(issue, :id)),
-      dispatch_authorization: Map.get(issue, :dispatch_authorization),
-      dispatch_authorization_actor: Map.get(issue, :dispatch_authorization_actor),
-      dispatch_authorization_reason: Map.get(issue, :dispatch_authorization_reason),
       pause_reason: pause_reason,
       blocked_by: known_blocked_by(issue),
       open_decision_count: open_decision_count,
       open_decision_count_health: open_decision_count_health
     }
+    |> Map.merge(AuthorizationDecline.evidence(issue))
     |> WaitingReason.attach(state)
   end
 

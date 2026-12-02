@@ -6,8 +6,11 @@ defmodule Mix.Tasks.Compile.NativePolicies do
   @policies [
     {"lib/aiur/commands/delivery_policy.rs", "command-delivery-policy"},
     {"lib/aiur/gateway/placement_policy.rs", "gateway-placement-policy"},
+    {"lib/aiur/retention/policy.rs", "retention-policy"},
     {"native/executor_health.rs", "executor-health"},
-    {"native/flake_policy.rs", "flake-policy"}
+    {"native/flake_policy.rs", "flake-policy"},
+    {"native/local_merge_queue.rs", "local-merge-queue"},
+    {"native/local_merge_policy.rs", "local-merge-policy"}
   ]
 
   @impl Mix.Task.Compiler

@@ -58,7 +58,14 @@ defmodule Aiur.ClosedDecisionCleanupTest do
 
     assert_receive {:alert, ^stale_topic, initial_opts}, 1_000
     assert Keyword.fetch!(initial_opts, :needs_attention)
-    assert :ok = WorkspaceCleanup.start_terminal_workspace_cleanups([{"closed-human-42", :invalid_leaf, nil}], decision_store: store)
+
+    assert :ok =
+             WorkspaceCleanup.start_terminal_workspace_cleanups([{"closed-human-42", :invalid_leaf, nil}],
+               decision_store: store,
+               tracker_kind: "memory",
+               code_host_available?: false
+             )
+
     assert_receive {:workspace_cleanup_finished, :invalid_leaf, {:error, _message}}, 10_000
 
     assert {:ok, %{decision: obsolete}} = DecisionStore.retained_lookup(decision.decision_id, store)
@@ -95,7 +102,13 @@ defmodule Aiur.ClosedDecisionCleanupTest do
     :ok = stop_supervised!(Agent)
     refute Process.alive?(unavailable_store)
 
-    assert :ok = WorkspaceCleanup.start_terminal_workspace_cleanups([{"closed-human-unavailable", :invalid_leaf, nil}], decision_store: unavailable_store)
+    assert :ok =
+             WorkspaceCleanup.start_terminal_workspace_cleanups([{"closed-human-unavailable", :invalid_leaf, nil}],
+               decision_store: unavailable_store,
+               tracker_kind: "memory",
+               code_host_available?: false
+             )
+
     assert_receive {:workspace_cleanup_finished, :invalid_leaf, {:error, _message}}, 10_000
   end
 end

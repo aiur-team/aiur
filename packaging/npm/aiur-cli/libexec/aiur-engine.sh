@@ -69,7 +69,6 @@ for __aiur_engine_module in $AIUR_ENGINE_MODULES; do
   source "$engine_dir/engine/$__aiur_engine_module.sh"
 done
 unset __aiur_engine_module
-
 usage() {
   cat <<'EOF'
 Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agents <n>] [--logs-root <path>] [--port <port>] [--host <host>] [config-path]
@@ -268,7 +267,7 @@ aiur_engine_main() {
       run_local_cli "$@"
       ;;
     __pr-merge-state)
-      run_control_rpc "Aiur.PrMerge.Record.print_watcher_state()"
+      run_control_rpc "Aiur.PrMerge.Record.print_watcher_state(\"$(encode_control_value "${2:-}")\" |> Base.decode64!())"
       ;;
     __pr-merge-record)
       run_control_rpc "Aiur.PrMerge.Record.publish(\"$(encode_control_value "${2:-}")\" |> Base.decode64!())"
@@ -366,11 +365,11 @@ aiur_engine_main() {
     history) shift; cmd_history "$@" ;;
     voice) shift; cmd_voice "$@" ;;
     analytics) shift; cmd_analytics "$@" ;;
+    retention) shift; cmd_retention "$@" ;;
     github-cost) shift; usage_alias github-cost "$@" ;;
     workflows) shift; cmd_workflows "$@" ;;
     experiments) shift; cmd_experiments "$@" ;;
-    capabilities)
-      shift; cmd_capabilities "$@" ;;
+    capabilities) shift; cmd_capabilities "$@" ;;
     ticket-usage) shift; usage_alias ticket-usage "$@" ;;
     github-usage) shift; usage_alias github-usage "$@" ;;
     alerts)

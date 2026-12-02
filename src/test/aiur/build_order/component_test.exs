@@ -94,6 +94,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.UsageLedger,
     Aiur.UsageCompaction.Coordinator,
     Aiur.UsageAggregate.Store,
+    Aiur.DecisionStore.ReadModel,
     {Aiur.DecisionStore, [name: Aiur.DecisionStore, premise_notifier: &Aiur.Application.Children.premise_notifier/1]},
     {Aiur.DecisionMetrics.Writer, [path: @metrics_path]},
     Aiur.DecisionMetrics,
@@ -178,6 +179,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.PRLifecycle.HeadVerdictRouter,
     Aiur.MemoryWatchdog,
     Aiur.DiskWatchdog,
+    Aiur.Retention.Runner,
     Aiur.Experiments.Store,
     Aiur.Experiments.Capture,
     Aiur.Experiments.Checkpointer,
@@ -241,7 +243,8 @@ defmodule Aiur.BuildOrder.ComponentTest do
           Aiur.Orchestrator.UnresponsiveWatchdog,
           Aiur.Executor.WakeHealth,
           {Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2},
-          Aiur.Gateway.PlacementCache
+          Aiur.Gateway.PlacementCache,
+          Aiur.LocalMergeQueue
         ]
 
     assert Aiur.Application.child_specs(@opts) == expected

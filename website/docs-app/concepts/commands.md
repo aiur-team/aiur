@@ -44,14 +44,14 @@ A rejected correction keeps your draft and shows the existing revision error.
 
 ## Authority and attention signals
 
-A structured agent question with `blocking: false` remains visible for an answer
-while the worker keeps working; it must not trigger a self-pause. Bare coordination
-pauses and explicit operator-decision pauses (including legacy attentions) remain
-valid. Defaults persist; merged work gets a corrective ticket, and idle workers wake.
+A structured agent question with `blocking: false` stays visible while the worker keeps working. Bare coordination pauses and explicit operator-decision pauses, including legacy attentions, remain valid.
+Defaults persist, merged work gets a corrective ticket, and idle workers wake.
 
 Open blocking Commands count toward `waiting_for_human`. Expired unanswered blockers stay visible and answerable, and stop gating dispatch. A matching re-raise moots the stale record before opening its replacement. The Executor can moot or dismiss a blocker when its ticket closes or its question becomes moot.
 
 Aiur compares wording, context, and options to link eligible creator questions to an open Command on the same ticket or an answer from the last seven days. Answers on other tickets require shared context and a non-blocking request. Sensitive, irreversible, and native prompts retain their own answer paths.
+
+A new creator Command marks older open, unanswered creator Commands on the same ticket as moot and records the replacement's ID. Commands that share a `group:` tag stay open together. This applies to Commands addressed to the creator and to Commands marked `human_required`. A duplicate re-ask keeps the existing Command open.
 
 Agents classify the action, not the subsystem around it. Routine,
 reversible operational choices should use `supervisor_allowed`.
@@ -220,17 +220,17 @@ A record fails verification when its content hash no longer matches. Aiur also
 accepts a record whose stored hash matches its data exactly as written, so an
 upgrade or rollback that changes how Commands are encoded leaves the journal valid.
 
-A record that still fails is damaged. Replay stops there, the store goes
-read-only, and an answer returns `{:store_unavailable, {:corrupt, line, reason}}`.
+A verification failure makes the store read-only. Lists and counts remain
+partial and include Commands recovered from verifiable journal records.
 
-Run `aiur commands repair` against the running daemon. It moves each record that
-fails, and any later record that depends on it, byte for byte into a sibling
-`decisions.quarantine-<UTC>.ndjson`. It keeps every valid record, rewrites the
-journal and reloads the store as writable, then lists each quarantined line.
+Run `aiur commands repair` to move unverifiable records and their dependents
+byte for byte to `decisions.quarantine-<UTC>.ndjson`, then reload valid records.
 
-Afterwards you can answer open Commands and retire one whose ticket closed with
-[`aiur executor-moot`](/reference/cli-decisions). A Command whose `requested`
-record was quarantined is no longer listed; its line stays in the quarantine file.
+Commands stay readable during repair, and concurrent retries return `already_running`. If a live read fails, Aiur shows the last readable snapshot marked stale.
+The Supervisor Decision API marks a stale list with `partial_reason: "retained_store_stale"` and returns `503 decision_service_unavailable` when no snapshot is readable.
+
+After repair, answer open Commands or retire closed-ticket Commands with
+[`aiur executor-moot`](/reference/cli-decisions). Quarantined requests remain in the quarantine file.
 
 ## Operator answers relayed in conversation
 

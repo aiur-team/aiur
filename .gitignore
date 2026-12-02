@@ -102,9 +102,17 @@ src/priv/static/vendor/elk/0.11.1/aiur-layout-client.js
 /src/priv/executor-health*
 /src/priv/command-delivery-policy*
 /src/priv/gateway-placement-policy*
+/src/priv/retention-policy
+/src/priv/retention-policy.sha256
 
 /packaging/npm/aiur-cli/libexec/gh-access/
 
 /src/priv/flake-policy
 /src/priv/flake-policy.sha256
 /src/priv/flake-policy.*.tmp
+/src/priv/local-merge-queue
+/src/priv/local-merge-queue.sha256
+/src/priv/local-merge-queue.*.tmp
+/src/priv/local-merge-policy
+/src/priv/local-merge-policy.sha256
+/src/priv/local-merge-policy.*.tmp

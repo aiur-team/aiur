@@ -215,6 +215,23 @@ defmodule Aiur.Orchestrator.RetryEngine.DelaysAndStateTest do
     end
   end
 
+  test "a retry scheduled after recovery clears the previous outage clock and alert state" do
+    previous = %{
+      attempt: 1,
+      outage_since_ms: 100,
+      outage_alerted?: true,
+      outage_attempt: 4
+    }
+
+    next = RetryEngine.schedule_issue_retry(%State{retry_attempts: %{"issue-recovered" => previous}}, "issue-recovered", 1, %{delay_type: :continuation})
+    retry = next.retry_attempts["issue-recovered"]
+
+    assert retry.outage_since_ms == nil
+    refute retry.outage_alerted?
+    assert retry.outage_attempt == 0
+    Process.cancel_timer(retry.timer_ref)
+  end
+
   describe "prior_work_for_retry?/2" do
     test "does not turn a fresh zero-turn launch failure into prior work" do
       refute RetryEngine.prior_work_for_retry?(%{prior_work: false, completed_turn_count: 0}, true)

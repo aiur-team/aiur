@@ -7,6 +7,7 @@ defmodule Aiur.ControlCall.Allowlist do
   @session [:Aiur, :HarnessSessionCLI]
   @usage [:Aiur, :Usage, :CLI]
   @ticket_usage [:Aiur, :TicketUsageCLI]
+  @retention [:Aiur, :Retention, :CLI]
   @capacity [:Aiur, :Capacity, :ReportCLI]
   @sweep [:Aiur, :ExecutorSweep, :CLI]
   @provenance [:Aiur, :ControlCLI, :ConfigExplain]
@@ -311,10 +312,12 @@ defmodule Aiur.ControlCall.Allowlist do
             {{@usage, :refresh_codex, 0}, %{class: :agents, positional: [], options: %{}}},
             {{@usage, :legacy_accounts, 2}, %{class: :read, positional: [:boolean, {:nullable, :string}], options: %{}}},
             {{@ticket_usage, :rpc, 2}, %{class: :read, positional: [{:regex, ~r/^[1-9][0-9]*$/}, :keyword], options: %{json: :boolean}}},
+            {{@retention, :rpc, 1}, %{class: &__MODULE__.retention_category/1, positional: [{:enum, [:report, :apply]}], options: %{}}},
             {{@capacity, :rpc, 2}, %{class: :read, positional: [:string, :boolean], options: %{}}},
             {{@sweep, :rpc, 1}, %{class: &__MODULE__.sweep_category/1, positional: [:keyword], options: %{argv: :literal_list, json: :boolean}}},
             {{@provenance, :explain, 2}, %{class: :read, positional: [:string, :keyword], options: %{project: :string, json: :boolean}}},
             {{@pr_merge, :print_watcher_state, 0}, %{class: :deny, positional: [], options: %{}}},
+            {{@pr_merge, :print_watcher_state, 1}, %{class: :deny, positional: [:string], options: %{}}},
             {{@pr_merge, :publish, 1}, %{class: :deny, positional: [:string], options: %{}}}
           ] ++ @test_rows
   @table Map.new(@rows)
@@ -342,6 +345,11 @@ defmodule Aiur.ControlCall.Allowlist do
       _ -> :deny
     end
   end
+
+  @spec retention_category(list()) :: :read | :agents
+  def retention_category([:report]), do: :read
+  def retention_category([:apply]), do: :agents
+  def retention_category(_args), do: :deny
 
   @spec fetch([atom()], atom(), non_neg_integer()) :: {:ok, map()} | :error
   def fetch(segments, function, arity), do: Map.fetch(@table, {segments, function, arity})

@@ -52,6 +52,7 @@ defmodule Aiur.GitHub.Issues.Normalize do
       # cannot terminate its agent (#2409).
       dispatch_authorized?: false,
       dispatch_authorization: :deferred,
+      dispatch_authorization_reason: :provenance_unchecked,
       paused: paused_label?(label_names, prefix),
       parked: parked_label?(label_names, prefix),
       executor_owner: IssueExecutorOwner.from_labels(label_names, prefix),
@@ -62,6 +63,7 @@ defmodule Aiur.GitHub.Issues.Normalize do
         Map.new(labels, fn label -> {String.downcase(label["name"] || ""), label["description"]} end) |> Map.reject(fn {_name, description} -> not is_binary(description) or description == "" end),
       assigned_to_worker: true,
       created_at: parse_datetime(gh_issue["created_at"]),
+      closed_at: parse_datetime(gh_issue["closed_at"]),
       updated_at: parse_datetime(gh_issue["updated_at"])
     }
   end

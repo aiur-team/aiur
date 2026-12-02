@@ -51,10 +51,13 @@ defmodule Aiur.Orchestrator.Dispatcher.OverrideOrderTest do
     TrackerTasks.stop(completed)
   end
 
-  test "an owner with no waiting overrides does not start tracker work" do
+  test "an owner with no waiting overrides completes discovery without changing dispatch state" do
     assert OverrideResume.waiting(Commands.list_decisions(Commands.default_store())) == []
     state = %State{snapshot_key: self()}
     assert TrackerTasks.owner?(state)
-    assert OverrideResume.schedule(state, []) == state
+    pending = OverrideResume.schedule(state, [])
+    assert [{ref, %{key: :override_resumes}}] = Map.to_list(pending.tracker_tasks)
+    receive_barrier({^ref, []})
+    assert {:handled, ^state} = TrackerTasks.result(pending, ref, [])
   end
 end

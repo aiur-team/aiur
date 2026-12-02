@@ -111,7 +111,8 @@ defmodule Aiur.GitHub.DispatchAuthorization do
 
     {authorized?, source} = Decision.decide(issue, actor, triaged_by, daemon_triage, label_actors, allowed_users, opts)
 
-    log_decision(if(authorized?, do: :allow, else: :deny), issue, source, actor, event_id)
+    reason = if authorized?, do: nil, else: :label_applier_not_allowed
+    log_decision(if(authorized?, do: :allow, else: :deny), issue, source, actor, event_id, reason)
     clear_deferrals(issue)
 
     %{
@@ -120,7 +121,8 @@ defmodule Aiur.GitHub.DispatchAuthorization do
         dispatch_authorization: if(authorized?, do: :authorized, else: :denied),
         dispatch_authorization_actor: actor,
         dispatch_authorization_source: source,
-        dispatch_authorization_reason: if(authorized?, do: nil, else: :label_applier_not_allowed)
+        dispatch_authorization_label_event_id: event_id,
+        dispatch_authorization_reason: reason
     }
   end
 
@@ -146,7 +148,15 @@ defmodule Aiur.GitHub.DispatchAuthorization do
     maybe_alert_deferral(issue, cause, reason)
     note_deferral(issue, cause, reason)
 
-    %{issue | dispatch_authorized?: false, dispatch_authorization: :deferred, dispatch_authorization_reason: reason}
+    %{
+      issue
+      | dispatch_authorized?: false,
+        dispatch_authorization: :deferred,
+        dispatch_authorization_source: "deferred",
+        dispatch_authorization_reason: reason,
+        dispatch_authorization_actor: nil,
+        dispatch_authorization_label_event_id: nil
+    }
   end
 
   # A denial that comes from OUR OWN read limits reads identically to a denial
@@ -296,7 +306,7 @@ defmodule Aiur.GitHub.DispatchAuthorization do
   defp member?(allowed_users, login),
     do: MapSet.member?(allowed_users, String.downcase(String.trim(login)))
 
-  defp log_decision(decision, issue, source, actor, event_id, reason \\ nil) do
+  defp log_decision(decision, issue, source, actor, event_id, reason) do
     Logger.info(
       "GitHub dispatch authorization decision=#{decision} issue_id=#{inspect(issue.id)} " <>
         "issue_identifier=#{inspect(issue.identifier)} " <>
@@ -309,7 +319,16 @@ defmodule Aiur.GitHub.DispatchAuthorization do
     log_decision(:deny, issue, "ambiguous", nil, nil, reason)
     maybe_alert_ambiguity(issue, reason)
     clear_deferrals(issue)
-    %{issue | dispatch_authorized?: false, dispatch_authorization: :denied, dispatch_authorization_reason: reason}
+
+    %{
+      issue
+      | dispatch_authorized?: false,
+        dispatch_authorization: :denied,
+        dispatch_authorization_source: "ambiguous",
+        dispatch_authorization_reason: reason,
+        dispatch_authorization_actor: nil,
+        dispatch_authorization_label_event_id: nil
+    }
   end
 
   defp maybe_alert_ambiguity(issue, reason), do: maybe_alert_once(issue, reason, &alert_ambiguity/2)

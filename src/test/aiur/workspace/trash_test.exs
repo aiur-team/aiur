@@ -131,6 +131,24 @@ defmodule Aiur.Workspace.TrashTest do
     assert File.exists?(Path.join(entry, "workspace/" <> Path.basename(media_path)))
   end
 
+  test "auxiliary retention moves data into the shared workspace trash hold", %{test_root: root, state_dir: state} do
+    configure!(root)
+    logs_root = Path.join(root, "logs")
+    candidate = Path.join(logs_root, "old-session")
+    File.mkdir_p!(candidate)
+    File.write!(Path.join(candidate, "session.log"), "retained bytes")
+
+    assert :ok = Trash.retain_auxiliary(candidate, logs_root, nil)
+    refute File.exists?(candidate)
+
+    [entry] = trash_entries(state)
+    assert File.read!(Path.join(entry, "workspace/session.log")) == "retained bytes"
+    assert {:ok, %{"candidates" => []}} = Trash.report(nil)
+
+    assert :ok = Trash.sweep(nil)
+    assert File.read!(Path.join(entry, "workspace/session.log")) == "retained bytes"
+  end
+
   test "persistent links reject traversal, checkout targets and existing content", %{test_root: root} do
     for paths <- [%{"../escape" => "/srv/media"}, %{"a" => "relative"}, %{"a" => "/srv/media", "a/b" => "/srv/media"}] do
       refute Workspace.changeset(%Workspace{}, %{"persistent_paths" => paths}).valid?

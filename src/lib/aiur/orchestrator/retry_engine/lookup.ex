@@ -335,6 +335,10 @@ defmodule Aiur.Orchestrator.RetryEngine.Lookup do
   end
 
   defp handle_active_retry(state, issue, attempt, metadata, opts) do
+    # A successful tracker poll ends the preceding outage. Do not carry its
+    # alert clock into the dispatch or any capacity retry scheduled afterward.
+    metadata = Map.drop(metadata, [:outage_since_ms, :outage_alerted?, :outage_attempt])
+
     if Orchestrator.retry_candidate_issue?(issue, DispatchPolicy.terminal_state_set()) and
          Slots.dispatch_slots_available?(issue, state) and
          Slots.worker_slots_available?(state, metadata[:worker_host]) do
