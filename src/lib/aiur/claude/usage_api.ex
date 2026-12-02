@@ -25,6 +25,9 @@ defmodule Aiur.Claude.UsageApi do
 
   @usage_url "https://api.anthropic.com/api/oauth/usage"
   @oauth_beta "oauth-2025-04-20"
+  @token_url "https://console.anthropic.com/v1/oauth/token"
+  # The public client id the Claude CLI uses for its own OAuth refresh.
+  @oauth_client_id "9d1c250a-e61b-47ae-a8ce-5cd2ab1b1e0a"
   @timeout_ms 8_000
   @cache_key {__MODULE__, :reading}
   @default_ttl_ms 300_000
@@ -190,8 +193,60 @@ defmodule Aiur.Claude.UsageApi do
 
     with {:ok, raw} <- read_file(path),
          {:ok, json} <- decode(raw) do
-      oauth_token(Map.get(json, "claudeAiOauth", %{}), now_ms)
+      oauth = Map.get(json, "claudeAiOauth", %{})
+
+      case oauth_token(oauth, now_ms) do
+        {:error, :token_expired} -> refresh_expired(path, json, oauth, now_ms, opts)
+        other -> other
+      end
     end
+  end
+
+  # An expired access token with a refresh token is not signed out: the Claude
+  # CLI would refresh it on its next run, but aiur never lets it run. Refresh it
+  # here, persist the rotated tokens, and only report signed out when there is
+  # no refresh token or the server rejects it.
+  defp refresh_expired(path, json, %{"refreshToken" => refresh} = oauth, now_ms, opts)
+       when is_binary(refresh) and refresh != "" do
+    case Keyword.get(opts, :refresh_fun, &default_refresh/1).(refresh) do
+      {:ok, %{status: 200, body: %{"access_token" => token} = body}} when is_binary(token) and token != "" ->
+        expires_in = if is_integer(body["expires_in"]), do: body["expires_in"], else: 3600
+
+        updated =
+          oauth
+          |> Map.put("accessToken", token)
+          |> Map.put("refreshToken", body["refresh_token"] || refresh)
+          |> Map.put("expiresAt", now_ms + expires_in * 1000)
+
+        write_credentials(path, Map.put(json, "claudeAiOauth", updated))
+        {:ok, token}
+
+      {:ok, %{status: status}} when status in [400, 401, 403] ->
+        {:error, :token_expired}
+
+      _transient ->
+        {:error, :request_failed}
+    end
+  rescue
+    _error -> {:error, :request_failed}
+  end
+
+  defp refresh_expired(_path, _json, _oauth, _now_ms, _opts), do: {:error, :token_expired}
+
+  defp default_refresh(refresh_token) do
+    Req.post(@token_url,
+      json: %{"grant_type" => "refresh_token", "refresh_token" => refresh_token, "client_id" => @oauth_client_id},
+      receive_timeout: @timeout_ms,
+      retry: false
+    )
+  end
+
+  # Atomic replace so a concurrent Claude CLI never reads a half-written file.
+  defp write_credentials(path, json) do
+    tmp = path <> ".aiur-tmp-#{System.unique_integer([:positive])}"
+    File.write!(tmp, Jason.encode!(json), [:write])
+    File.chmod!(tmp, 0o600)
+    File.rename!(tmp, path)
   end
 
   # An empty or absent `accessToken` is "not signed in", distinct from a token

@@ -171,6 +171,30 @@ defmodule Aiur.Claude.UsageApiTest do
     end
 
     @tag :tmp_dir
+    test "expired token with a refresh token refreshes and persists", %{tmp_dir: dir} do
+      path = write_credentials(dir, oauth_json(%{"accessToken" => "sk-old", "refreshToken" => "rt-1", "expiresAt" => 1_000}))
+
+      refresh = fn "rt-1" -> {:ok, %{status: 200, body: %{"access_token" => "sk-new", "refresh_token" => "rt-2", "expires_in" => 60}}} end
+
+      assert {:ok, "sk-new"} = UsageApi.access_token(credentials_path: path, now_ms: 2_000, refresh_fun: refresh)
+
+      oauth = path |> File.read!() |> Jason.decode!() |> Map.fetch!("claudeAiOauth")
+      assert %{"accessToken" => "sk-new", "refreshToken" => "rt-2", "expiresAt" => 62_000} = oauth
+      assert {:ok, "sk-new"} = UsageApi.access_token(credentials_path: path, now_ms: 3_000)
+    end
+
+    @tag :tmp_dir
+    test "a rejected refresh reads signed out and leaves the file alone", %{tmp_dir: dir} do
+      path = write_credentials(dir, oauth_json(%{"accessToken" => "sk-old", "refreshToken" => "rt-1", "expiresAt" => 1_000}))
+      before = File.read!(path)
+
+      assert {:error, :token_expired} =
+               UsageApi.access_token(credentials_path: path, now_ms: 2_000, refresh_fun: fn _ -> {:ok, %{status: 400, body: %{}}} end)
+
+      assert File.read!(path) == before
+    end
+
+    @tag :tmp_dir
     test "an unexpired token with a future expiry is accepted", %{tmp_dir: dir} do
       path =
         write_credentials(
