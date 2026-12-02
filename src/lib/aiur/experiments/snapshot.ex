@@ -12,11 +12,28 @@ defmodule Aiur.Experiments.Snapshot do
     with :ok <- Persistence.writable(id),
          {:ok, spec, false} <- Reader.spec(id),
          name = name || default_window(spec),
-         {:ok, old} <- latest(id, name),
-         :ok <- reason(old, opts),
+         {:ok, snapshots} <- all(id),
+         old = latest_window(snapshots, name),
+         :new <- disposition(snapshots, old, opts),
          {:ok, data} <- WindowData.evaluate(spec, name, context(opts)),
          {:ok, snapshot} <- prepare_spec(spec, name, old, data, opts) do
       {:ok, %{id: id, spec: spec, name: name, old: old, snapshot: snapshot, opts: opts}}
+    end
+  end
+
+  defp disposition(snapshots, old, opts) do
+    case opts[:freeze_job_id] do
+      nil -> with :ok <- reason(old, opts), do: :new
+      job_id -> replay(snapshots, old, opts[:reason], job_id)
+    end
+  end
+
+  defp replay(_snapshots, old, nil, _job_id) when not is_nil(old), do: {:existing, old}
+
+  defp replay(snapshots, _old, _reason, job_id) do
+    case Enum.find(snapshots, &(&1["freeze_job_id"] == job_id)) do
+      nil -> :new
+      snapshot -> {:existing, snapshot}
     end
   end
 
@@ -109,6 +126,7 @@ defmodule Aiur.Experiments.Snapshot do
     }
 
     snapshot = Map.put(snapshot, "observation_count", Enum.sum(for {_ref, result} <- data.metrics, do: length(result["observations"])))
+    snapshot = if opts[:freeze_job_id], do: Map.put(snapshot, "freeze_job_id", opts[:freeze_job_id]), else: snapshot
     Map.put(snapshot, "sha256", Evidence.hash(snapshot))
   end
 
@@ -145,9 +163,15 @@ defmodule Aiur.Experiments.Snapshot do
   @spec latest(String.t(), String.t()) :: {:ok, map() | nil} | {:error, term()}
   def latest(id, name) do
     with {:ok, snapshots} <- all(id) do
-      {:ok, snapshots |> Enum.filter(&(&1["window_name"] == name)) |> Enum.max_by(& &1["revision"], fn -> nil end)}
+      {:ok, latest_window(snapshots, name)}
     end
   end
+
+  defp latest_window(snapshots, name),
+    do:
+      snapshots
+      |> Enum.filter(&(&1["window_name"] == name))
+      |> Enum.max_by(& &1["revision"], fn -> nil end)
 
   @spec all(String.t()) :: {:ok, [map()]} | {:error, term()}
   def all(id) do
