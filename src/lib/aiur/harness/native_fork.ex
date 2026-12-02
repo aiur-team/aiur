@@ -39,7 +39,9 @@ defmodule Aiur.Harness.NativeFork do
   defp fork_options(harness, session, id, turns, timeout) do
     opts = session[:fork_options] || []
 
-    drop = Names.operator_only() ++ Names.github_credential() ++ AgentEnvironment.app_credential_env_names() ++ AgentEnvironment.provider_credential_env_names()
+    drop =
+      Names.operator_only() ++
+        Names.github_credential() ++ Names.erlang_distribution() ++ AgentEnvironment.app_credential_env_names() ++ AgentEnvironment.provider_credential_env_names()
 
     Keyword.merge(opts, max_turns: turns, timeout_ms: timeout, lock_key: {harness, id}, reply_to: self(), env_drop: drop ++ Keyword.get(opts, :env_drop, []))
   end
