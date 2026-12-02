@@ -54,13 +54,13 @@ definition hashes in `snapshots/<window>.r<N>.json`, independently of telemetry
 retention and regenerable run summaries. Files are read-only and journaled;
 reads verify their SHA-256. Tampered evidence is refused without live fallback.
 
-`aiur experiments freeze <id>` defaults to `before` for before/after and
-`observation` for A/B. Use `--window after` to freeze the after window, or
-`--reason "updated baseline"` to add a revision; previous revisions remain.
+`aiur experiments freeze <id>` returns a job ID. It defaults to `before` for before/after and `observation` for A/B. `aiur experiments show <id> --json` lists `freeze_jobs` as `pending`, `frozen`, or `failed`.
 
+A freeze without a reason reuses an existing snapshot. A distinct reason creates a revision. Retry with the same window and reason. In-flight and failed jobs can be resubmitted after a daemon restart.
 
-The observation limit (50,000 by default) refuses excess data without truncation.
-Open duration units are censored observations with their elapsed value.
+`aiur experiments amend <id> --change-at <timestamp>` shifts the intervention and both windows before after-window evidence is collected. Use a new reason to freeze an amended window.
+
+The observation limit (50,000 by default) refuses excess data without truncation. Open duration units are censored observations with their elapsed value.
 
 The hourly checkpointer preserves finished after-window units idempotently.
 For a future change it re-freezes the baseline at the change time, and freezes
