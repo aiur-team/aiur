@@ -21,7 +21,7 @@ defmodule AiurWeb.Build.IndexReader do
     todo_ids = open_todo_ids(parts[:open], parts[:settings])
 
     now =
-      read_part(:now, dirty, parts, fn -> read_now(repo, todo_ids, opts, refresh_hook_status?(dirty)) end)
+      read_part(:now, dirty, parts, fn -> read_now(repo, todo_ids, opts) end)
 
     parts = Map.put(parts, :now, now)
     active = MapSet.new(producer_rows(now), & &1.num)
@@ -43,12 +43,8 @@ defmodule AiurWeb.Build.IndexReader do
 
   defp load_packs(opts), do: Keyword.get(opts, :pack_loader, &PackLoader.load_packs/0).()
 
-  defp refresh_hook_status?(%MapSet{} = dirty), do: MapSet.member?(dirty, :workspace_hooks)
-  defp refresh_hook_status?(:all), do: false
-
-  defp read_now(repo, todo_ids, opts, refresh_hook_status?) do
-    mode = if refresh_hook_status?, do: :fresh, else: :last_built
-    units_fun = Keyword.get(opts, :units_fun, fn -> PayloadLoader.load(mode).units end)
+  defp read_now(repo, todo_ids, opts) do
+    units_fun = Keyword.get(opts, :units_fun, fn -> PayloadLoader.load(:last_built).units end)
     catalog = units_fun.()
     pr_facts = ProgressPRFacts.read(catalog, lookup: Keyword.get(opts, :pr_lookup))
     unit_rows = unit_rows(catalog, repo)
@@ -146,7 +142,6 @@ defmodule AiurWeb.Build.IndexReader do
       runtime: %{
         bucket: bucket,
         work_state: Map.get(summary, :work_state, :working),
-        workspace_hook: Map.get(running, :workspace_hook),
         usage_limit_reset_at: Map.get(summary, :usage_limit_reset_at) || get_in(summary, [:runtime, :usage_limit_reset_at])
       },
       reasons: %{waiting: waiting, pause: Map.get(summary, :pause_reason), native_hold: Map.get(running, :native_hold)},

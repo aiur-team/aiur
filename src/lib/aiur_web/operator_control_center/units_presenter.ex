@@ -245,7 +245,6 @@ defmodule AiurWeb.OperatorControlCenter.UnitsPresenter do
       public_row
       |> Map.put(:listener, Map.get(internal_row, :listener, :unavailable))
       |> Map.put(:native_hold, Map.get(internal_row, :native_hold))
-      |> Map.put(:workspace_hook, Map.get(internal_row, :workspace_hook))
       |> Map.put(:telemetry_attempt_id, Map.get(internal_row, :telemetry_attempt_id))
       |> Map.put(:usage_limit_reset_at, Map.get(internal_row, :usage_limit_reset_at))
       |> Map.put(:context_usage, public_context_usage(Map.get(internal_row, :context_usage)))

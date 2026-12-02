@@ -4,14 +4,12 @@ import { agentState, modelLabel } from './now-state.js';
 import { fmtT } from './util.js';
 import { nowMs } from './clock.js';
 import { ctx, onReset } from './state.js';
-let holdTick = false, hookTick = false;
-onReset(() => { holdTick = false; hookTick = false; });
+let holdTick = false;
+onReset(() => { holdTick = false; });
 
 export function rowState(t) {
   const state = t.sec === 'now' ? agentState(t.agent?.state) : null;
-  const hold = nativeHold(t), hook = workspaceHook(t);
-  if (hold) return { ...state, label: state.label + ' · ' + holdAge(hold.since) };
-  return hook ? { ...state, label: workspaceHookLabel(hook) } : state;
+  return nativeHold(t) ? { ...state, label: state.label + ' · ' + holdAge(nativeHold(t)?.since) } : state;
 }
 export function nativeHold(t) {
   return t.sec === 'now' && t.agent?.state === 'native_question' ? t.agent.native_hold : null;
@@ -20,26 +18,7 @@ function holdAge(since) {
   const now = nowMs();
   return Number.isFinite(since) && Number.isFinite(now) ? 'for ' + Math.floor(Math.max(0, now - since) / 60000) + ' min' : 'duration unavailable';
 }
-function workspaceHook(t) {
-  return t.sec === 'now' ? t.agent?.workspace_hook : null;
-}
-function workspaceHookLabel({ name, since }) {
-  const now = nowMs();
-  const elapsed = Number.isFinite(now) ? Math.floor(Math.max(0, now - since) / 1000) + 's' : 'duration unavailable';
-  return 'workspace hook running ' + elapsed + ' (' + name + ')';
-}
-export function runningActivityHTML(t) {
-  const hook = workspaceHook(t);
-  if (!hook || nativeHold(t)) return holdLinkHTML(t);
-  if (!hookTick && ctx.life) {
-    ctx.life.every(1000, () => document.querySelectorAll('[data-workspace-hook]').forEach(el => {
-      el.textContent = workspaceHookLabel({ name: el.dataset.workspaceHook, since: Number(el.dataset.since) });
-    }));
-    hookTick = true;
-  }
-  return '<span data-workspace-hook="' + esc(hook.name) + '" data-since="' + esc(hook.since) + '">' + esc(workspaceHookLabel(hook)) + '</span>';
-}
-function holdLinkHTML(t) {
+export function holdLinkHTML(t) {
   const hold = nativeHold(t);
   if (hold && !holdTick && ctx.life) {
     ctx.life.every(60000, () => document.querySelectorAll('.bd-hold').forEach(el => {

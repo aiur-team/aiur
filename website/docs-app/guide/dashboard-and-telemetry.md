@@ -20,7 +20,7 @@ Counts show server totals; `—` means the count is unavailable. Narrow flow lay
 
 If individual Build rows fail validation, Aiur omits those rows and shows how many are unavailable; the remaining board is marked partial.
 
-Planned and running estimates use complexity defaults of 1, 2, 4, 7 and 11 hours. A recorded override takes precedence and shows its reason. Unknown estimates display `—`. A running workspace hook shows its name and elapsed seconds.
+Planned and running estimates use complexity defaults of 1, 2, 4, 7 and 11 hours. A recorded override takes precedence and shows its reason. Unknown estimates display `—`.
 
 The Live band ETA sums planned hours and divides by the observed runtime agent cap; `≥` marks running work, a partial queue or missing estimates. A stale cap is labelled. Use [`aiur ticket estimate`](../reference/cli.md#decisions-executor-events-and-findings) to inspect or correct an estimate.
 
@@ -212,10 +212,10 @@ See the [OCC-7 supervisor Decision API contract](https://github.com/aiur-team/ai
 
 ### Status API contracts
 
-The operational status responses have stable v1 envelopes. `GET /api/v1/state`
-returns `contract: "aiur.status"`; `GET /api/v1/<ticket>` returns
-`contract: "aiur.ticket"`; and `aiur agents --json` returns
-`contract: "aiur.agents"`. Each includes `contract_version: 1`.
+`GET /api/v1/state`, `GET /api/v1/<ticket>`, and `aiur agents --json` return
+`aiur.status`, `aiur.ticket`, and `aiur.agents` envelopes, respectively, with
+`contract_version: 1`. During a workspace hook, the two API responses include
+`workspace_hook` on the running entry with its `name` and ISO 8601 `started_at`.
 
 Their draft 2020-12 schemas and generated TypeScript types (`FleetStatus`,
 `TicketStatus`, and `AgentsStatus`) are in `@aiur/contracts`. Version 1 permits

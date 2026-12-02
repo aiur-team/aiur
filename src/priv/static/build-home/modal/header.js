@@ -1,6 +1,6 @@
 import { isUnfiled, refText, refTitle, srcTitle } from '../unfiled.js';
 import { ctx } from '../state.js';
-import { modelInfo, runningActivityHTML } from '../agents.js';
+import { modelInfo, holdLinkHTML } from '../agents.js';
 import { ticketStatus } from '../now-state.js';
 import { esc } from '../dom.js';
 import { I, MI } from '../icons.js';
@@ -42,7 +42,7 @@ export function headerHTML(t) {
   return '<div class="bm-h"><span class="bm-ep"' + (Number.isFinite(e?.hue) ? ' style="--h:' + e.hue + '"' : '') + ' title="' + esc(e?.label || 'Unsorted') + '">' + (ctx.D?.icons?.[e?.icon] || e?.svg || lookup(I, e?.icon) || '') + '</span>' +
     '<div class="bm-tt">' + title(t) + '<div class="bm-meta"><span class="bm-st ' + st.tone + '"' +
     (t.sec === 'plan' && t.num != null && !Number.isFinite(t.qpos) ? ' title="Queue position unknown"' : '') +
-    (t.sec === 'now' && known ? ' style="--ph:' + Math.round(42 + t.pct * 1.03) + '"' : '') + '><i></i>' + (runningActivityHTML(t) || st.label) +
+    (t.sec === 'now' && known ? ' style="--ph:' + Math.round(42 + t.pct * 1.03) + '"' : '') + '><i></i>' + (holdLinkHTML(t) || st.label) +
     (t.sec === 'now' ? ' · <b id="bm-pct"' + (known ? ' title="Progress · ' + esc(ageLabel) + '"' : ' data-unknown="pct" title="Progress unknown · ' + esc(ageLabel) + '"') + '>' + (known ? t.pct + '%' : '—') + '</b>' : '') + '</span><span>' + esc(e?.label || 'Unsorted') + '</span>' +
     (t.feature ? '<span' + (f ? ' title="' + esc(f.summary || f.label) + '"' : ' title="Feature not in the loaded catalog"') + '>' + (ctx.D?.icons?.[f?.icon] || f?.svg || '◆ ') + esc(f?.label || t.feature) + '</span>' : '') +
     '<span' + (Number.isFinite(t.pts) ? '' : ' data-unknown="pts" title="Points unknown"') + '>' + (Number.isFinite(t.pts) ? t.pts + ' pts' : '—') + '</span></div></div>' +

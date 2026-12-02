@@ -115,7 +115,6 @@ defmodule Aiur.BuildOrder.Index do
       &Aiur.OpenTicketSource.subscribe/0,
       &Aiur.TicketActivity.subscribe/0,
       &Aiur.AgentPubSub.subscribe_running/0,
-      &Aiur.AgentPubSub.subscribe_workspace_hooks/0,
       fn -> Phoenix.PubSub.subscribe(Aiur.PubSub, "build_queue:changed") end,
       # The open-issue label observation and the repository label catalogue name Features
       # rows; without these two the index read their first value at boot and never again.

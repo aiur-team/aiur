@@ -53,15 +53,6 @@ defmodule AiurWeb.Build.NowRowsTest do
     assert unlabelled.rows["1"].agent.state == "active"
   end
 
-  test "a running workspace hook keeps a starting todo ticket visible with a named timestamp" do
-    started_at = DateTime.utc_now()
-    hook = %{name: "after_create", started_at: started_at}
-    starting = row(%{runtime: %{bucket: :running, work_state: :starting, workspace_hook: hook}})
-    projected = NowRows.build(catalog([starting]), repository: @repo, todo_ids: MapSet.new(["1"]))
-
-    assert projected.rows["1"].agent.workspace_hook == %{name: "after_create", since: DateTime.to_unix(started_at, :millisecond)}
-  end
-
   test "parked reasons use the orchestrator predicate; cooperative pauses stay paused" do
     usage = facts(row(%{reasons: %{pause: :usage_limit_exhausted}, runtime: %{bucket: :running, work_state: :paused, usage_limit_reset_at: @time}}))
     assert usage.agent.state == "paused-usage-limit"

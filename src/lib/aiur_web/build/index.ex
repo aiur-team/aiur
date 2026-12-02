@@ -21,8 +21,7 @@ defmodule AiurWeb.Build.Index do
     label_catalogue_changed: [:label_catalogue],
     build_order_pack_status_changed: [:packs],
     ticket_activity_changed: ~w(now planned not_queued)a,
-    running_changed: ~w(now planned not_queued)a,
-    workspace_hooks_changed: ~w(workspace_hooks now planned not_queued)a
+    running_changed: ~w(now planned not_queued)a
   }
   # Derived from `Parts.keys/0` so a declared part cannot be left unread (Features names stuck on slugs).
   @read_parts Core.Parts.keys() ++ ~w(now planned not_queued packs)a

@@ -317,17 +317,7 @@ defmodule Aiur.Orchestrator.SnapshotStore do
         recent_gaps_ms: recent_gaps_ms
       }
     )
-
-    if workspace_hooks(snapshot) != workspace_hooks(get_in(previous || %{}, [:snapshot])) do
-      Aiur.AgentPubSub.broadcast_workspace_hooks_change()
-    end
   end
-
-  defp workspace_hooks(%{running: running}) when is_list(running) do
-    for %{issue_id: id, workspace_hook: %{} = hook} <- running, into: %{}, do: {id, hook}
-  end
-
-  defp workspace_hooks(_snapshot), do: %{}
 
   defp maybe_put_fleet_rows(snapshot, cached, opts) do
     if Keyword.get(opts, :fleet_rows?, false) do
