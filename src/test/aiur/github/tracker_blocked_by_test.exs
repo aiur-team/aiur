@@ -1,6 +1,6 @@
 defmodule Aiur.GitHub.TrackerBlockedByTest do
   use Aiur.TestSupport
-  alias Aiur.GitHub.{ResourceStore, Tracker}
+  alias Aiur.GitHub.{BoundedBlockedBy, ResourceStore, Tracker}
 
   @token_key {Aiur.GitHub.Access.Token, :resolved_token}
 
@@ -53,9 +53,9 @@ defmodule Aiur.GitHub.TrackerBlockedByTest do
     assert Tracker.blocked_by("90") == {:error, :missing_github_token}
 
     ResourceStore.put_resource(key, %{"number" => 90, "state" => "closed"}, source: :fetch)
-    Application.put_env(:aiur, :blocked_by_max_age_ms, 1)
-    on_exit(fn -> Application.delete_env(:aiur, :blocked_by_max_age_ms) end)
-    Process.sleep(5)
+    [{^key, entry}] = :ets.lookup(ResourceStore.Table, key)
+    stale_at_ms = System.system_time(:millisecond) - BoundedBlockedBy.max_age_ms() - 1
+    :ets.insert(ResourceStore.Table, {key, %{entry | fetched_at_ms: stale_at_ms}})
     assert Tracker.blocked_by("90") == {:error, :missing_github_token}
   end
 
