@@ -54,7 +54,10 @@ Full intent: [multi-gateway/intent.md](multi-gateway/intent.md).
   handoff refuses a PR without a passing pre-pr result on its current head.
 - Why: #8473 passed pre-pr, which skipped the CI lint guards, then failed
   merge-group lint and stalled the queue for about an hour.
-- Ticket: #8537.
+- Lint runs before the PR and again after the final changes, before merge: the
+  pre-pr PASS must name the exact head that is handed off or armed for auto-merge,
+  and the merge-queue CI lint job stays required.
+- Tickets: #8537, #8565.
 
 ### The NUC is always on; webhooks must never fail silently
 
