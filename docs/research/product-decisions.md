@@ -33,6 +33,15 @@ Full intent: [multi-gateway/intent.md](multi-gateway/intent.md).
 - In the short term, one Claude Executor per machine is acceptable.
 - Tickets: epic #8484, reconciled view #8529, ownership on OGM core #8487.
 
+### The NUC is always on; webhooks must never fail silently
+
+- The NUC may be assumed always on. It can host always-on duties such as the
+  public GitHub webhook ingress that relays events to the other gateways.
+- Webhook delivery must be monitored: the PC's tunnel was down for 10 days
+  (2026-11-22 to 12-02) without an alert, and aiur polled GitHub instead.
+- The PC webhook tunnel starts at boot.
+- Ticket: #8535.
+
 ### Gateway rollout choices
 
 - The multi-machine proof runs on OGM core (open-game-maker) now, because it is
