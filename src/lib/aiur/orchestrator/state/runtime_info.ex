@@ -19,6 +19,7 @@ defmodule Aiur.Orchestrator.State.RuntimeInfo do
           |> maybe_put_runtime_value(:workspace_path, runtime_info[:workspace_path])
           |> maybe_put_runtime_value(:duration_cap_progress_baseline, runtime_info[:duration_cap_progress_baseline])
           |> maybe_put_runtime_value(:rework_head_sha, runtime_info[:rework_head_sha])
+          |> maybe_put_runtime_value(:last_codex_timestamp, runtime_info[:activity_at])
           |> maybe_put_live_conversation(runtime_info[:live_conversation])
 
         if updated_running_entry == running_entry do
