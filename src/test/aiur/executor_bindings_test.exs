@@ -8,7 +8,10 @@ defmodule Aiur.ExecutorBindingsTest do
   alias Aiur.JsonStore
 
   test "every default is allowlisted and reconciliation is idempotent" do
-    assert Enum.all?(ExecutorBindings.patterns(), &(ExecutorEvents.validate_binding_topic(&1) == :ok))
+    assert Enum.all?(
+             ExecutorBindings.patterns(),
+             &(ExecutorEvents.validate_binding_topic(&1) == :ok)
+           )
 
     assert :ok = ExecutorBindings.reconcile()
     first = ExecutorEvents.subscription_entries()
@@ -32,6 +35,14 @@ defmodule Aiur.ExecutorBindingsTest do
     assert ExecutorBindings.allowlisted?("ticket.42.agent.handoff.human_review")
   end
 
+  test "stalled ticket wakes reach the Executor attention filter" do
+    assert Enum.any?(ExecutorBindings.defaults(), fn {pattern, class} ->
+             pattern == "ticket.*.stalled" and class == "attention:auto"
+           end)
+
+    assert ExecutorBindings.allowlisted?("ticket.8394.stalled")
+  end
+
   test "a mandatory-skill gate block wakes the Executor as an attention, but a warning does not" do
     assert ExecutorBindings.attention_topic?("ticket.7866.skills.blocked")
     refute ExecutorBindings.attention_topic?("ticket.7866.skills.warning")
@@ -43,7 +54,8 @@ defmodule Aiur.ExecutorBindingsTest do
           {"dispatch:auto", "system.queue.attention.inputs_unavailable"}
         ] do
       assert Enum.any?(ExecutorBindings.defaults(), fn {pattern, channel} ->
-               channel == reason and Topic.matches?(pattern, topic) and Topic.matches?(pattern, topic <> ".resolved")
+               channel == reason and Topic.matches?(pattern, topic) and
+                 Topic.matches?(pattern, topic <> ".resolved")
              end)
 
       assert ExecutorBindings.allowlisted?(topic <> ".resolved")
@@ -54,8 +66,18 @@ defmodule Aiur.ExecutorBindingsTest do
     assert :ok = ExecutorBindings.reconcile()
     entries = ExecutorEvents.subscription_entries()
 
-    for topic <- ["system.main.fixer.stalled", "system.main.fixer.needs_triage", "system.main.fixer.no_pr", "system.main.fixer.failed", "system.main.fixer.dispatch_unavailable"] do
-      assert Enum.any?(entries, &(&1["reason"] == "attention:auto" and Topic.matches?(&1["topic"], topic)))
+    for topic <- [
+          "system.main.fixer.stalled",
+          "system.main.fixer.needs_triage",
+          "system.main.fixer.no_pr",
+          "system.main.fixer.failed",
+          "system.main.fixer.dispatch_unavailable"
+        ] do
+      assert Enum.any?(
+               entries,
+               &(&1["reason"] == "attention:auto" and Topic.matches?(&1["topic"], topic))
+             )
+
       assert ExecutorEvents.validate_binding_topic(topic) == :ok
     end
 
@@ -79,8 +101,16 @@ defmodule Aiur.ExecutorBindingsTest do
 
     JsonStore.write!(path, %{
       "subscribed_to" => [
-        %{"topic" => "ticket.*.old.event", "reason" => "old:auto", "subscription_created_at_event_id" => 1},
-        %{"topic" => "ticket.42.pr.opened", "reason" => "manual:executor", "subscription_created_at_event_id" => 2}
+        %{
+          "topic" => "ticket.*.old.event",
+          "reason" => "old:auto",
+          "subscription_created_at_event_id" => 1
+        },
+        %{
+          "topic" => "ticket.42.pr.opened",
+          "reason" => "manual:executor",
+          "subscription_created_at_event_id" => 2
+        }
       ],
       "last_seen_event_id" => 9
     })
@@ -88,7 +118,12 @@ defmodule Aiur.ExecutorBindingsTest do
     assert :ok = ExecutorBindings.reconcile()
     entries = ExecutorEvents.subscription_entries()
     refute Enum.any?(entries, &(&1["topic"] == "ticket.*.old.event"))
-    assert Enum.any?(entries, &(&1["topic"] == "ticket.42.pr.opened" and &1["reason"] == "manual:executor"))
+
+    assert Enum.any?(
+             entries,
+             &(&1["topic"] == "ticket.42.pr.opened" and &1["reason"] == "manual:executor")
+           )
+
     assert ExecutorEvents.last_seen_event_id() == 9
   end
 end
