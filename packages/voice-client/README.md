@@ -88,6 +88,20 @@ platform dependencies for tests or alternate browser integrations. Applications
 may replace them entirely through the exported `AudioCaptureAdapter` and
 `AudioPlaybackAdapter` interfaces.
 
+## Standalone host integration
+
+The client is tested against the real Bandit standalone example host with a
+fake provider and a host-issued token. From a checkout with the Aiur Elixir
+toolchain and Node.js installed, run:
+
+```sh
+npm run test:host
+```
+
+This check exercises the versioned wire frames, WebSocket authentication,
+transcript delivery, draft confirmation, and the host's confirmed-instruction
+outbox without a microphone or paid provider.
+
 ## Errors and lifecycle
 
 Connection states are `connecting`, `open`, `closing`, `failed`, and `closed`.

@@ -4,6 +4,7 @@
   "layer": 5,
   "kind": "client",
   "paths": [
+    ".github/workflows/voice-client-host-integration.yml",
     "packages/voice-client/**"
   ],
   "facades": [

@@ -26,6 +26,7 @@
     "build:test": "tsc -p tsconfig.test.json",
     "check": "npm run typecheck && npm test && npm run build",
     "test": "npm run build:test && node --test .test-dist/test/*.test.js",
+    "test:host": "bash integration/run-local-host-test.sh",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "engines": {
