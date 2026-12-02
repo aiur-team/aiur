@@ -26,15 +26,26 @@ defmodule Aiur.Workspace.RuntimeScratchSetAsideTest do
     assert File.read!(Path.join([stale, ".aiur-runtime", "tmp", "aiur-test-logs-1", "run.log"])) == "scratch\n"
   end
 
-  # Regression guard: passes on main too; locks in that set-aside never widens past runtime scratch.
-  test "keeps a workspace with other unknown content ambiguous and in place", ctx do
+  test "quarantines an unproven non-git leftover and bootstraps a fresh workspace", ctx do
     %{workspace: workspace, workspace_root: workspace_root} = ctx
-    File.mkdir_p!(Path.join(workspace, ".aiur-runtime/tmp"))
+    notes = Path.join(workspace, "website/dist/notes.txt")
+    File.mkdir_p!(Path.dirname(notes))
+    File.write!(notes, "leftover\n")
+
+    assert {:ok, ^workspace, true} = Provisioner.ensure_workspace(workspace, nil, nil, "aiur/4962-runtime", nil, nil)
+    refute File.exists?(Path.join(workspace, "website"))
+
+    assert [stale] = Path.wildcard(Path.join(workspace_root, "4962.stale-*"))
+    assert File.read!(Path.join(stale, "website/dist/notes.txt")) == "leftover\n"
+  end
+
+  test "never quarantines a workspace with git metadata", ctx do
+    %{workspace: workspace, workspace_root: workspace_root} = ctx
+    File.mkdir_p!(Path.join(workspace, ".git"))
     notes = Path.join(workspace, "notes.txt")
     File.write!(notes, "agent WIP\n")
 
-    assert {:error, {:workspace_ambiguous, ^workspace, :unproven_contents}} =
-             Provisioner.ensure_workspace(workspace, nil, nil, "aiur/4962-runtime", nil)
+    assert {:ok, ^workspace, false} = Provisioner.ensure_workspace(workspace, nil, nil, "aiur/4962-runtime", nil)
 
     assert File.read!(notes) == "agent WIP\n"
     assert Path.wildcard(Path.join(workspace_root, "4962.stale-*")) == []

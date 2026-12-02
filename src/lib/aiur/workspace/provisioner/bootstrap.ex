@@ -126,8 +126,10 @@ defmodule Aiur.Workspace.Provisioner.Bootstrap do
         {:ok, workspace, true}
 
       File.exists?(workspace) ->
-        File.rm_rf!(workspace)
-        create_or_materialize(workspace, branch_name, pr_head_ref, lifecycle, start_point)
+        # A busy or racing path must not crash the provisioning Task (#8455).
+        with :ok <- set_aside(workspace) do
+          create_or_materialize(workspace, branch_name, pr_head_ref, lifecycle, start_point)
+        end
 
       true ->
         create_or_materialize(workspace, branch_name, pr_head_ref, lifecycle, start_point)
@@ -141,9 +143,14 @@ defmodule Aiur.Workspace.Provisioner.Bootstrap do
   @spec set_aside_runtime_scratch(Path.t()) :: :ok | {:error, term()}
   def set_aside_runtime_scratch(workspace) when is_binary(workspace) do
     Reconstruction.with_log_lock(workspace, fn ->
-      if runtime_scratch_only?(workspace), do: set_aside(workspace), else: :ok
+      if runtime_scratch_only?(workspace) or unproven_non_git?(workspace), do: set_aside(workspace), else: :ok
     end)
   end
+
+  # A non-git leftover has no branch, so it cannot be this ticket's work in
+  # progress. Rename it aside (recoverable) instead of failing every retry (#8455).
+  defp unproven_non_git?(workspace),
+    do: match?({:error, {:workspace_ambiguous, _, :unproven_contents}}, workspace_readiness(workspace))
 
   defp set_aside(workspace) do
     stale = "#{workspace}.stale-#{Calendar.strftime(DateTime.utc_now(), "%Y%m%dT%H%M%S%fZ")}"

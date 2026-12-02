@@ -272,18 +272,21 @@ defmodule Aiur.Workspace.ProvisionerTest do
     assert File.read!(notes) == "do not discard\n"
   end
 
-  test "refuses unproven non-Git contents without deleting them" do
+  test "quarantines unproven non-Git contents without deleting them" do
     workspace = Aiur.TestSupport.tmp_root!("prov_unproven")
     notes = Path.join(workspace, "notes.txt")
     File.mkdir_p!(workspace)
     File.write!(notes, "agent WIP\n")
 
-    on_exit(fn -> Aiur.TestCleanup.rm_rf!(workspace) end)
+    on_exit(fn ->
+      Aiur.TestCleanup.rm_rf!(workspace)
+      Enum.each(Path.wildcard(workspace <> ".stale-*"), &Aiur.TestCleanup.rm_rf!/1)
+    end)
 
-    assert {:error, {:workspace_ambiguous, ^workspace, :unproven_contents}} =
-             Provisioner.ensure_workspace(workspace, nil)
+    assert {:ok, ^workspace, true} = Provisioner.ensure_workspace(workspace, nil)
 
-    assert File.read!(notes) == "agent WIP\n"
+    assert [stale] = Path.wildcard(workspace <> ".stale-*")
+    assert File.read!(Path.join(stale, "notes.txt")) == "agent WIP\n"
   end
 
   test "completion proof makes an intentionally non-Git workspace reusable" do
@@ -308,13 +311,16 @@ defmodule Aiur.Workspace.ProvisionerTest do
     File.write!(skill, "partial bootstrap\\n")
     File.write!(notes, "preserve this work\\n")
 
-    on_exit(fn -> Aiur.TestCleanup.rm_rf!(workspace) end)
+    on_exit(fn ->
+      Aiur.TestCleanup.rm_rf!(workspace)
+      Enum.each(Path.wildcard(workspace <> ".stale-*"), &Aiur.TestCleanup.rm_rf!/1)
+    end)
 
-    assert {:error, {:workspace_ambiguous, ^workspace, :unproven_contents}} =
-             Provisioner.ensure_workspace(workspace, nil)
+    assert {:ok, ^workspace, true} = Provisioner.ensure_workspace(workspace, nil)
 
-    assert File.read!(skill) == "partial bootstrap\\n"
-    assert File.read!(notes) == "preserve this work\\n"
+    assert [stale] = Path.wildcard(workspace <> ".stale-*")
+    assert File.read!(Path.join(stale, ".claude/skills/aiur-agent/SKILL.md")) == "partial bootstrap\\n"
+    assert File.read!(Path.join(stale, "notes.txt")) == "preserve this work\\n"
   end
 
   test "refuses an after_create hook that leaves a logs-only workspace non-Git, then self-heals on retry" do
@@ -409,15 +415,19 @@ defmodule Aiur.Workspace.ProvisionerTest do
     assert File.read!(log_path) == "preserve this transcript\n"
   end
 
-  test "refuses a logs-only workspace whose logs node is not a safe directory" do
+  test "quarantines a logs-only workspace whose logs node is not a safe directory" do
     workspace = Aiur.TestSupport.tmp_root!("prov_invalid_logs")
     File.mkdir_p!(workspace)
     File.write!(Path.join(workspace, "logs"), "not a directory")
 
-    on_exit(fn -> Aiur.TestCleanup.rm_rf!(workspace) end)
+    on_exit(fn ->
+      Aiur.TestCleanup.rm_rf!(workspace)
+      Enum.each(Path.wildcard(workspace <> ".stale-*"), &Aiur.TestCleanup.rm_rf!/1)
+    end)
 
-    assert {:error, {:workspace_ambiguous, ^workspace, :unproven_contents}} =
-             Provisioner.ensure_workspace(workspace, nil, nil, "aiur/invalid-logs", nil)
+    assert {:ok, ^workspace, true} = Provisioner.ensure_workspace(workspace, nil, nil, "aiur/invalid-logs", nil)
+    assert [stale] = Path.wildcard(workspace <> ".stale-*")
+    assert File.read!(Path.join(stale, "logs")) == "not a directory"
   end
 
   test "ensure_workspace/2 on a stale plain file replaces it and returns created? true" do
