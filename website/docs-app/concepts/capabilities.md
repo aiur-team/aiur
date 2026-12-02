@@ -149,6 +149,12 @@ Each project in the gateway summary (`GET /api/v1/gateway/summary`) carries `age
 `pending_decisions`, each with `state`, `value`, `observed_at` and `age_ms`. A store that cannot be read gives
 `state: "unknown"` and a `null` value, never `0`. `next_queue` covers only the gateway's configured tracker repo.
 
+At the gateway level, `agents` contains running and paused agents with their ticket identifier, title and state.
+`local_queue` contains local queue groups in rank order, with the ticket number and state of each open item.
+
+Both fields use the same observation envelope. A known empty list is `[]`.
+The queue's age is measured from the queue snapshot so a carried read retains its original age.
+
 An unreadable or damaged identity is never silently replaced. To reset deliberately,
 stop all instances using this store, back up and remove its `identity.json`, then
 restart. This creates a new machine identity and invalidates existing pairings.
