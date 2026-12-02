@@ -79,7 +79,7 @@ The cached ticket-PR reader accepts a partial poll update when that verified hea
 
 A deposit records what Aiur is *holding*, never what it has *handled*. The two are separate facts: only a successful publish marks a comment processed, so caching a body can never suppress the event for it — including for a change Aiur made itself, where the body is cached and the self-loop stays filtered.
 
-A cold, corrupt or stopped cache falls back to fetching. It costs throughput, never correctness. Timelines persist (at most 1,000 bodies per repository). After boot, single-page evidence is ETag-revalidated against the current allowlist. Multi-page timelines and a `304` reporting a new page require a full refetch.
+A cold, corrupt or stopped cache falls back to fetching. It costs throughput, never correctness. The cache persists up to 1,000 timelines per repository with event IDs, event types, timestamps, label names, and actor logins. Each page keeps its own validator. A refused timeline logs the caller and defers reads for 60 seconds.
 
 After a handoff restart, adopted tickets skip first-poll authorization but keep their fresh lifecycle state.
 

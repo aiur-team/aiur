@@ -114,7 +114,7 @@ defmodule Aiur.GitHub.ResourceStore do
   def put_resource(key, data, opts \\ []), do: Deposit.put_resource(@table, key, data, opts)
 
   @doc Docs.deposit_unless_older()
-  @spec deposit_unless_older(key() | nil, term(), keyword()) :: :ok | {:ok, :superseded} | {:error, term()}
+  @spec deposit_unless_older(key() | nil, term(), keyword()) :: :ok | {:ok, :superseded | :refused} | {:error, term()}
   def deposit_unless_older(key, data, opts \\ [])
 
   def deposit_unless_older({:issue_blocked_by, _, _, _} = key, data, opts) when is_list(data) do
@@ -123,12 +123,24 @@ defmodule Aiur.GitHub.ResourceStore do
 
   def deposit_unless_older(key, data, opts), do: Deposit.deposit_unless_older(@table, key, data, opts)
 
+  @doc false
+  @spec refusal_active?(key() | nil) :: boolean()
+  def refusal_active?(key) do
+    Storage.with_table(@table, false, fn table ->
+      case :ets.match(table, {key, %{refused_until_ms: :"$1"}}) do
+        [[until_ms]] -> System.monotonic_time(:millisecond) < until_ms
+        [] -> false
+      end
+    end)
+  end
+
   @doc Docs.regression?()
   @spec regression?(term(), term()) :: boolean()
   defdelegate regression?(held, version), to: Deposit
 
   @doc Docs.update_resource()
-  @spec update_resource(key() | nil, (term() -> term()) | (term(), map() -> term()), keyword()) :: :ok | :unchanged
+  @spec update_resource(key() | nil, (term() -> term()) | (term(), map() -> term()), keyword()) ::
+          :ok | :unchanged | {:ok, :refused}
   def update_resource(key, fun, opts \\ []), do: Deposit.update_resource(@table, key, fun, opts)
 
   @doc Docs.revalidate()
