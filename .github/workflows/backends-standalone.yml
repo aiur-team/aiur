@@ -9,6 +9,7 @@ on:
       - '.github/workflows/backends-standalone.yml'
       - 'mise.toml'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'packages/elixir/backends/**'
       - 'scripts/check-backends-consumer.sh'
@@ -20,6 +21,7 @@ permissions:
 
 jobs:
   backends-standalone:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
