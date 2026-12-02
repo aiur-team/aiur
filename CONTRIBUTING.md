@@ -70,11 +70,10 @@ Existing oversized files may stay unchanged or shrink; renames and copies to
 new paths must fit the limit. Text becoming binary is rejected. Binary files
 are otherwise skipped, and symlinks are reported without following them.
 Lines are LF bytes plus a non-empty unterminated final line (CRLF counts once).
-The one exception is a tool-written `package-lock.json` or `bun.lock`: it may
-exceed 500 lines only if `npm install --package-lock-only --ignore-scripts`
-(or `bun install --lockfile-only`) regenerates it byte for byte from its
-sibling `package.json`; a hand edit, or a tool or registry the gate cannot
-reach, fails.
+The generated lockfiles listed by exact path in `scripts/check-file-size.py`
+can exceed 500 lines because each contains a complete dependency graph.
+The gate requires byte-for-byte regeneration for every changed listed lockfile.
+Other lockfile paths follow the usual size rules.
 Run `python3 scripts/check-file-size.py --base <commit>` locally; without
 `--base`, it uses the merge base with `origin/main`.
 
@@ -85,8 +84,8 @@ moved lines by area. Rename/copy detection uses Git similarity: unchanged lines
 are moved, and edited lines remain added/removed. Cross-area moves are credited
 to the base path's area; copies increase tree totals without counting reused
 content as added. Binary changes are counted as files, and symlinks are excluded.
-Area precedence and patterns live in `scripts/file_size_census.py`. This is
-instrumentation only, with no census CI enforcement or claimed saving.
+The census also counts ordinary files over 500 lines using the gate's exemptions.
+Area precedence and patterns live in `scripts/file_size_census.py`.
 
 Update the pinned listener contract with `scripts/vendor-listener-spec <khala-commit-sha>`; commit its `CHECKSUM` with the files.
 
