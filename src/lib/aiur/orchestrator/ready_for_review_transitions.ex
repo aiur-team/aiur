@@ -53,7 +53,8 @@ defmodule Aiur.Orchestrator.ReadyForReviewTransitions do
           required(:pr_number) => pos_integer(),
           required(:head_sha) => String.t(),
           required(:draft?) => boolean(),
-          optional(:pr_body) => String.t() | nil,
+          optional(:pr_body) => term(),
+          optional(:repository) => term(),
           optional(:pr_author) => String.t() | nil,
           optional(:was_draft?) => boolean() | :error | nil,
           optional(:ready_at_ms) => integer() | nil
