@@ -116,7 +116,7 @@ New requests never fall back to the legacy file store when the daemon is down.
 `aiur ask --list` is an alias for `aiur asks`; JSON output contains only legacy
 rows, while plain output points to `aiur commands`. Legacy `ask_` history remains
 readable and is not migrated. Prefer `aiur command request` for new scripts;
-its default is blocking.
+its default is blocking. Pass `--non-blocking` to open the Command without holding dispatch.
 
 Successful Executor answers, escalations, moots, and supersedes also record an acknowledgement. A failed acknowledgement write is logged without changing the action’s result. Reading a Command or receiving an Executor wake does not acknowledge it. Acknowledging after escalation remains audit evidence and does not change routing.
 
@@ -204,6 +204,10 @@ A stopped daemon is reported separately with the command needed to start it; a l
 The [Executor hook generator](/concepts/executor#generated-hook-settings) includes
 delivery hooks and preserves user handlers; Claude installs locally and Codex
 prints configuration for an explicit merge and trust review.
+
+| Syntax | Behavior | Runnable example |
+| --- | --- | --- |
+| `aiur command request <question> --non-blocking` | Opens a human-directed Command while dispatch continues. | `aiur command request "Capture the gateway card" --non-blocking` |
 
 ### Pending Commands (`--after`)
 
