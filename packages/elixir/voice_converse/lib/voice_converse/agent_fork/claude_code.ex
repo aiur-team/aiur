@@ -51,7 +51,8 @@ defmodule VoiceConverse.AgentFork.ClaudeCode do
   def preflight(%{session_id: id, cwd: cwd} = handle, opts) when is_binary(cwd) do
     with true <- Handle.valid_session_id?(:claude_code, id) || {:error, :invalid_handle},
          {:ok, exe} <- executable(opts) do
-      probe(exe, env(handle, opts), cwd)
+      timeout = min(@probe_timeout_ms, Keyword.get(opts, :timeout_ms, @probe_timeout_ms))
+      probe(exe, env(handle, opts), cwd, timeout)
     end
   end
 
@@ -70,27 +71,50 @@ defmodule VoiceConverse.AgentFork.ClaudeCode do
         message: %{role: "user", content: [%{type: "text", text: AgentFork.native_prompt(question)}]}
       })
 
-      OsProcess.collect(port, ctx, %{started: started, first_token_ms: nil}, &handle_message/2)
+      OsProcess.collect(
+        port,
+        ctx,
+        %{started: started, first_token_ms: nil, requests: %{}, active_request: nil},
+        &handle_message/2
+      )
     after
       # The stream-json process waits for more input after its answer; the group kill ends it.
       OsProcess.stop(port, os_pid)
     end
   end
 
-  defp handle_message(%{"type" => "stream_event", "event" => event}, %{first_token_ms: nil} = acc) do
-    case event do
-      %{"type" => "content_block_delta", "delta" => %{"type" => "text_delta"}} ->
-        {:cont, %{acc | first_token_ms: System.monotonic_time(:millisecond) - acc.started}}
-
-      _ ->
-        {:cont, acc}
-    end
-  end
+  defp handle_message(%{"type" => "stream_event", "event" => event}, acc), do: {:cont, stream_event(event, acc)}
 
   defp handle_message(%{"type" => "result"} = result, acc) do
+    finish(result, acc)
+  end
+
+  defp handle_message(_message, acc), do: {:cont, acc}
+
+  defp stream_event(%{"type" => "message_start", "message" => %{"id" => id, "model" => model, "usage" => usage}}, acc)
+       when is_binary(id) and is_map(usage) do
+    %{acc | active_request: id, requests: Map.put(acc.requests, id, %{id: id, model: model, tokens: usage})}
+  end
+
+  defp stream_event(%{"type" => "message_delta", "usage" => usage}, %{active_request: id} = acc)
+       when is_binary(id) and is_map(usage) do
+    update_in(acc.requests[id].tokens, &Map.merge(&1, usage))
+  end
+
+  defp stream_event(
+         %{"type" => "content_block_delta", "delta" => %{"type" => "text_delta"}},
+         %{first_token_ms: nil} = acc
+       ) do
+    %{acc | first_token_ms: System.monotonic_time(:millisecond) - acc.started}
+  end
+
+  defp stream_event(_event, acc), do: acc
+
+  defp finish(result, acc) do
     usage = %{
       session_id: result["session_id"],
       tokens: result["usage"],
+      requests: Map.values(acc.requests),
       cost_usd: result["total_cost_usd"],
       first_token_ms: acc.first_token_ms,
       duration_ms: System.monotonic_time(:millisecond) - acc.started
@@ -105,8 +129,6 @@ defmodule VoiceConverse.AgentFork.ClaudeCode do
     end
   end
 
-  defp handle_message(_message, acc), do: {:cont, acc}
-
   defp env(%{config_dir: dir}, opts) when is_binary(dir), do: AgentFork.child_env(opts, [{"CLAUDE_CONFIG_DIR", dir}])
   defp env(_handle, opts), do: AgentFork.child_env(opts, [])
 
@@ -118,19 +140,20 @@ defmodule VoiceConverse.AgentFork.ClaudeCode do
   end
 
   # Only a passing probe is cached: a failed one (a CLI mid-update, say) is retried next time.
-  defp probe(exe, env, cwd) do
+  defp probe(exe, env, cwd, timeout) do
     key = {__MODULE__, :probe, exe}
 
     if :persistent_term.get(key, false) do
       :ok
     else
-      with :ok <- probe_help(exe, env, cwd), do: :persistent_term.put(key, true)
+      with :ok <- probe_help(exe, env, cwd, timeout), do: :persistent_term.put(key, true)
     end
   end
 
-  defp probe_help(exe, env, cwd) do
-    case OsProcess.run(exe, ["--help"], env, cwd, @probe_timeout_ms) do
+  defp probe_help(exe, env, cwd, timeout) do
+    case OsProcess.run(exe, ["--help"], env, cwd, timeout) do
       {:ok, help, 0} -> if Enum.all?(@required_flags, &flag_listed?(help, &1)), do: :ok, else: {:error, :unsafe_cli}
+      {:error, :timeout} when timeout < @probe_timeout_ms -> {:error, :timeout}
       _ -> {:error, :unsafe_cli}
     end
   end

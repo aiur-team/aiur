@@ -7,7 +7,7 @@ defmodule Aiur.Events.GithubCIPollerListingTest do
   setup :ci_poller_env
 
   test "prefetches one shared branch listing before parallel REST fallbacks" do
-    key = ResourceStore.key_for_repo(:branch_pull_request_listing_all, "owner/repo", "open")
+    key = ResourceStore.key_for_repo(:branch_pull_request_listing_all, "owner/repo", "open:1")
     ResourceStore.drop_data(key)
     on_exit(fn -> ResourceStore.drop_data(key) end)
 

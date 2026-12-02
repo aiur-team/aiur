@@ -7,6 +7,7 @@ defmodule Aiur.OverlapReviewer.Matcher do
   @file_pattern ~r"(?<![\w/:.-])(?:[\w.-]+/)+[\w.-]+\.[a-zA-Z][a-zA-Z0-9]{0,9}\b"
   @symbol_pattern ~r"(?<![\w./])(?:[A-Z]\w*\.)+[a-z_]\w*[!?]?(?:/\d+)?|(?<![\w./])[a-z_]\w*[!?]?/\d+\b"
   @empty_evidence %{title_terms: [], files: [], symbols: []}
+  @scope_types ~w(game feature lane)
   @intake_policy Path.expand("../../../priv/ticket_intake_policy.json", __DIR__)
   @external_resource Path.relative_to(@intake_policy, File.cwd!(), force: true)
   @creation_match @intake_policy |> File.read!() |> Jason.decode!() |> Map.fetch!("creationMatch")
@@ -14,6 +15,9 @@ defmodule Aiur.OverlapReviewer.Matcher do
   @type kind :: :issue | :open_pr | :merged_pr
   @type document :: %{
           optional(:body_terms) => MapSet.t(String.t()),
+          optional(:feature_ticket_numbers) => [pos_integer()],
+          optional(:head_sha) => String.t() | nil,
+          optional(:scope) => %{optional(String.t()) => [String.t()]},
           required(:kind) => kind(),
           required(:number) => non_neg_integer(),
           required(:ticket_numbers) => [pos_integer()],
@@ -46,6 +50,19 @@ defmodule Aiur.OverlapReviewer.Matcher do
     }
   end
 
+  @doc "Adds the explicit game, feature, and lane scope labels to an overlap document."
+  @spec with_scope(document(), [String.t()]) :: document()
+  def with_scope(document, labels) do
+    scopes =
+      for label <- labels,
+          [type, value] <- [String.split(String.downcase(label), ":", parts: 2)],
+          type in ~w(game feature lane area build-lane),
+          value != "",
+          do: {if(type in ~w(area build-lane), do: "lane", else: type), value}
+
+    Map.put(document, :scope, Enum.group_by(scopes, &elem(&1, 0), &elem(&1, 1)))
+  end
+
   @doc "Keeps the text of a ticket description available as a creation-match signal."
   @spec creation_document(non_neg_integer(), String.t(), String.t() | nil) :: document()
   def creation_document(number, title, body) do
@@ -67,11 +84,23 @@ defmodule Aiur.OverlapReviewer.Matcher do
   @spec review(document(), [document()]) :: verdict()
   def review(subject, corpus) do
     corpus
+    |> Stream.filter(&same_scope?(subject, &1))
     |> Stream.flat_map(&matches(subject, &1))
     |> Enum.max_by(&rank/1, fn -> nil end)
     |> case do
       nil -> %{action: :build, target: nil, evidence: @empty_evidence}
       {target, evidence, _strength} -> %{action: if(target.kind == :open_pr, do: :extend, else: :fold), target: target, evidence: evidence}
+    end
+  end
+
+  defp same_scope?(left, right) do
+    left = Map.get(left, :scope, %{})
+    right = Map.get(right, :scope, %{})
+
+    # A broad lane must never override a more specific scope.
+    case Enum.find(@scope_types, &(Map.has_key?(left, &1) or Map.has_key?(right, &1))) do
+      nil -> true
+      type -> Enum.any?(Map.get(left, type, []), &(&1 in Map.get(right, type, [])))
     end
   end
 
