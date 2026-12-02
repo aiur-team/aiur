@@ -13,6 +13,7 @@ defmodule Aiur.Webhooks.ModeRegistryTest do
 
     defaults = [
       name: name,
+      configured_at: at(0),
       silence_threshold_ms: 900_000,
       sweep_interval_ms: 3_600_000,
       alert_fun: fn alert_name, message, alert_opts ->

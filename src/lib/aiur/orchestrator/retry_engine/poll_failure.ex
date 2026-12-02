@@ -51,6 +51,10 @@ defmodule Aiur.Orchestrator.RetryEngine.PollFailure do
   # `local_budget_hold_reason/1` is the single extraction shared with agent-exit
   # retry metadata, so a seconds-long hold can never exhaust a budget or stamp
   # `agent:error` (#2429).
+  def handle_retry_poll_failure(%State{} = state, issue_id, attempt, metadata, :tracker_task_timeout) do
+    Scheduling.schedule_issue_retry(state, issue_id, attempt, Map.merge(metadata, %{delay_type: :precondition, error: "retry poll timed out"}))
+  end
+
   def handle_retry_poll_failure(%State{} = state, issue_id, attempt, metadata, reason) do
     case local_budget_hold_reason(reason) do
       %{} = hold ->

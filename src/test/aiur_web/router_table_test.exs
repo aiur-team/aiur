@@ -23,6 +23,7 @@ defmodule AiurWeb.RouterTableTest do
   # Characterization of the router table, including the public health endpoints.
   @expected [
     {:post, "/api/v1/github/webhook", AiurWeb.GithubWebhookController, :create, [:github_webhook], false},
+    {:post, "/api/v1/gateway/github-webhook", AiurWeb.GithubWebhookController, :receive_relay, [:gateway_webhook_relay], false},
     {:get, "/api/v1/gateway/hello", AiurWeb.GatewayHelloController, :show, [], :debug},
     {:*, "/api/v1/gateway/hello", AiurWeb.GatewayHelloController, :method_not_allowed, [], :debug},
     {:post, "/api/v1/gateway/enroll", AiurWeb.GatewayEnrollController, :create, [], false},
@@ -76,6 +77,11 @@ defmodule AiurWeb.RouterTableTest do
     {:patch, "/api/v1/commands/:decision_id", AiurWeb.CommandsApiController, :method_not_allowed, [:commands_scope_auth], :debug},
     {:delete, "/api/v1/commands/:decision_id", AiurWeb.CommandsApiController, :method_not_allowed, [:commands_scope_auth], :debug},
     {:*, "/api/v1/commands/:decision_id/*path", AiurWeb.CommandsApiController, :not_found, [:commands_scope_auth], :debug},
+    {:get, "/api/v1/tickets/:identifier/detail/stream", AiurWeb.TicketDetailApiController, :stream, [:ticket_detail_auth], :debug},
+    {:get, "/api/v1/tickets/:identifier/detail", AiurWeb.TicketDetailApiController, :show, [:ticket_detail_auth], :debug},
+    {:*, "/api/v1/tickets/:identifier/detail", AiurWeb.TicketDetailApiController, :method_not_allowed, [:ticket_detail_auth], :debug},
+    {:get, "/api/v1/tickets/:identifier/media/:media_id", AiurWeb.TicketDetailApiController, :media, [:ticket_detail_media_auth], :debug},
+    {:post, "/api/v1/tickets/grants", AiurWeb.TicketDetailApiController, :mint_grant, [:supervisor_auth], :debug},
     {:post, "/api/v1/decisions/:decision_id/enrich", AiurWeb.DecisionApiController, :enrich, [:supervisor_auth, :api_write, :require_writable], :debug},
     {:post, "/api/v1/decisions/:decision_id/decide", AiurWeb.DecisionApiController, :decide, [:supervisor_auth, :api_write, :require_writable], :debug},
     {:post, "/api/v1/decisions/:decision_id/revise", AiurWeb.DecisionApiController, :revise, [:supervisor_auth, :api_write, :require_writable], :debug},

@@ -75,7 +75,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
         Logger.info("CI failure did not reopen approved landing PR: #{State.issue_context(issue)}")
         state
 
-      human_review_ci_replay?(state, issue, result) ->
+      not Map.get(result, :pr_lint_rework?, false) and human_review_ci_replay?(state, issue, result) ->
         log_replayed_human_review_ci_failure(issue, result)
 
         state
@@ -138,7 +138,6 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
     )
   end
 
-  # The CI batch carries these exact-head fields already; reuse them here to avoid another GitHub request (#4631).
   defp approved_landing_pr?(
          %Issue{},
          %{decision: :failed, review_decision: "APPROVED", auto_merge_request: auto_merge_request, merge_queue_entry: merge_queue_entry} = result
@@ -213,6 +212,9 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
           result[:mergeable] == "CONFLICTING" ->
         state
 
+      lint_rework?(state, issue, result) ->
+        run_ci_recovery(state, issue, result, Keyword.put(opts, :ci_recovery, &GithubCIPoller.recover_lint_failure/3))
+
       stale_approved_head?(issue, result) ->
         state = ApprovalCarryAlert.handle(state, issue, result, opts)
 
@@ -222,17 +224,20 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
           state
         end
 
-      approved_landing_pr?(issue, result) and not ci_recovery_required?(state, issue, result) ->
-        Logger.info("CI failure did not reopen approved landing PR: #{State.issue_context(issue)}")
-        state
-
       ci_recovery_required?(state, issue, result) ->
         run_ci_recovery(state, issue, result, opts)
+
+      approved_landing_pr?(issue, result) ->
+        Logger.info("CI failure did not reopen approved landing PR: #{State.issue_context(issue)}")
+        state
 
       true ->
         apply_ci_poll_result(state, issue, result)
     end
   end
+
+  defp lint_rework?(state, issue, result),
+    do: GithubCIPoller.pr_lint_failed?(result) and not approved_landing_pr?(issue, result) and not Issue.paused?(issue) and not LifecycleFence.handoff_blocked?(state, issue)
 
   defp ci_recovery_required?(state, issue, result) do
     result[:pending_reason] != :merge_queue_dropped and ci_failure_or_hold?(state, issue, result) and is_integer(result[:pr_number]) and
@@ -241,7 +246,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
 
   defp ci_failure_or_hold?(state, issue, result) do
     CiLifecycle.ci_wait_state?(Transition.effective_ci_state(issue)) and
-      (result[:decision] == :failed or result[:pending_reason] == :ci_cancelled or
+      (result[:decision] == :failed or result[:pending_reason] in [:ci_cancelled, :ci_not_observed] or
          (result[:decision] == :pending and
             GithubCIPoller.attention_hold?(state.ci_lifecycle.poll_cache[CiLifecycle.ci_target_for_issue(issue)])))
   end
@@ -279,7 +284,6 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
     end
   end
 
-  # Retain the approved SHA across transient reruns; new heads re-enter CI.
   defp ci_head_approved?(%State{} = state, %Issue{} = issue, result) do
     case {Map.get(state.ci_lifecycle.approved_heads, CiLifecycle.ci_target_for_issue(issue)), Map.get(result, :head_sha)} do
       {approved_head, observed_head} when is_binary(approved_head) and approved_head == observed_head -> true
@@ -304,7 +308,6 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
     end
   end
 
-  # Legacy anchors include operator-dismissed failures; only a recorded CI pass proves same-head review failure is new repair work.
   defp human_review_ci_replay?(%State{} = state, %Issue{} = issue, result) do
     target = CiLifecycle.ci_target_for_issue(issue)
     approved_head = Map.get(state.ci_lifecycle.approved_heads, target)
@@ -325,7 +328,6 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
     end
   end
 
-  # Held failures retain the reviewed head and failing checks so a red PR in review stays visible.
   defp log_replayed_human_review_ci_failure(%Issue{} = issue, result) do
     checks =
       result
@@ -490,7 +492,6 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
     end
   end
 
-  # Pending CI never overrides rework or in-progress (#6108).
   defp pending_ci_wait(state, issue, result) do
     if DispatchPolicy.normalize_issue_state(Transition.effective_ci_state(issue)) in ["", @human_review_state, "merging"],
       do: Transition.transition_ci_ticket(state, issue, @ci_wait_state, & &1, ci_wait_reason_modifiers(result)),

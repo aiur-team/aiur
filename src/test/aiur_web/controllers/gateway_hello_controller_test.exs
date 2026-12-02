@@ -22,11 +22,16 @@ defmodule AiurWeb.GatewayHelloControllerTest do
     :ok
   end
 
-  test "answers with no credential and exactly the five keys" do
+  test "answers without credentials and identifies the local daemon instance" do
+    previous = System.get_env("AIUR_INSTANCE_KEY")
+    on_exit(fn -> if previous, do: System.put_env("AIUR_INSTANCE_KEY", previous), else: System.delete_env("AIUR_INSTANCE_KEY") end)
+    System.put_env("AIUR_INSTANCE_KEY", "local-daemon")
+
     conn = get(build_conn(), @path)
     assert conn.status == 200
     body = json_response(conn, 200)
-    assert Enum.sort(Map.keys(body)) == Enum.sort(~w(gateway_id gateway_label build tls_fingerprint_sha256 enrollment))
+    assert Enum.sort(Map.keys(body)) == Enum.sort(~w(gateway_id gateway_label instance_key build tls_fingerprint_sha256 enrollment))
+    assert body["instance_key"] == "local-daemon"
     assert body["enrollment"] == "closed"
     assert get_resp_header(conn, "cache-control") == ["no-store"]
   end

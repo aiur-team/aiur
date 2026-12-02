@@ -11,6 +11,7 @@ defmodule Aiur.GitHub.Client.OpenPullRequestListingTest do
     keys = [
       ResourceStore.key_for_repo(:branch_pull_request_listing_all, "owner/repo", "open:1"),
       ResourceStore.key_for_repo(:branch_pull_request_listing_all, "owner/repo", "open:2"),
+      ResourceStore.key_for_repo(:poll_branch_pull_request, "owner/repo", "35"),
       ResourceStore.key_for_repo(:branch_pull_request, "owner/repo", "35")
     ]
 
@@ -72,6 +73,66 @@ defmodule Aiur.GitHub.Client.OpenPullRequestListingTest do
     assert {:ok, [%{"number" => 49}, %{"number" => 50}, %{"number" => 51}], _at} = Access.cached_open_pull_request_listing("owner/repo")
 
     assert {:ok, %{data: ^webhook_pr, source: :webhook}} = ResourceStore.fetch(webhook_key)
+  end
+
+  test "comment discovery reuses complete pages for hits and misses and refreshes stale pages" do
+    pr = %{"number" => 49, "head" => %{"ref" => "aiur/35-readable"}}
+    parent = self()
+
+    request_fun = fn request ->
+      send(parent, {:listing_request, Map.get(request, :etag)})
+      {:ok, %{status: 200, body: [pr], headers: [{"etag", "open-list"}]}}
+    end
+
+    opts = [poll_open_pull_requests: true, request_fun: request_fun]
+    assert {:ok, ^pr} = Client.fetch_open_pull_request_for_branch(35, opts)
+    assert_received {:listing_request, nil}
+    assert {:ok, nil} = Client.fetch_open_pull_request_for_branch(36, opts)
+    assert {:ok, %{"35" => ^pr, "36" => nil}} = Client.fetch_open_pull_requests_for_branches([35, 36], opts)
+    refute_received {:listing_request, _}
+
+    key = ResourceStore.key_for_repo(:branch_pull_request_listing_all, "owner/repo", "open:1")
+    assert {:ok, entry} = ResourceStore.fetch(key)
+    :ets.insert(ResourceStore.Table, {key, %{entry | fetched_at_ms: entry.fetched_at_ms - 30_001}})
+
+    assert {:ok, ^pr} = Client.fetch_open_pull_request_for_branch(35, opts)
+    assert_received {:listing_request, "open-list"}
+  end
+
+  test "comment discovery falls back on a refused listing and reuses that ticket's fallback" do
+    pr = %{"number" => 49, "head" => %{"ref" => "aiur/35-readable"}}
+    oversized = Map.put(pr, "body", String.duplicate("x", 270_000))
+    parent = self()
+
+    request_fun = fn %{url: url} ->
+      params = url |> URI.parse() |> Map.fetch!(:query) |> URI.decode_query()
+      send(parent, {:listing_page_size, params["per_page"]})
+      body = if params["per_page"] == "30", do: [oversized], else: [pr]
+      {:ok, %{status: 200, body: body}}
+    end
+
+    opts = [poll_open_pull_requests: true, request_fun: request_fun]
+    assert {:ok, ^oversized} = Client.fetch_open_pull_request_for_branch(35, opts)
+    assert_received {:listing_page_size, "30"}
+    assert {:ok, ^pr} = Client.fetch_open_pull_request_for_branch(35, opts)
+    assert_received {:listing_page_size, "100"}
+    assert {:ok, ^pr} = Client.fetch_open_pull_request_for_branch(35, opts)
+    refute_received {:listing_page_size, _}
+  end
+
+  test "strict listing refreshes an old projection before trusting its validator" do
+    key = ResourceStore.key_for_repo(:branch_pull_request_listing_all, "owner/repo", "open:1")
+    :ok = ResourceStore.put_resource(key, %{"pulls" => [], "next" => nil}, etag: "old-projection")
+    parent = self()
+
+    request = fn call ->
+      send(parent, {:projection_request, call[:etag]})
+      pr = %{"number" => 49, "head" => %{"ref" => "aiur/35-readable"}, "labels" => [%{"name" => "agent:watch", "id" => 7}]}
+      {:ok, %{status: 200, body: [pr], headers: [{"etag", "new-projection"}]}}
+    end
+
+    assert {:ok, %{"labels" => [%{"name" => "agent:watch"}]}} = Client.fetch_open_pull_request_for_branch(35, request_fun: request)
+    assert_received {:projection_request, nil}
   end
 
   # Fourteen open pull requests on its-everdred/open-games listed at 262 KiB,

@@ -68,17 +68,24 @@ defmodule Aiur.Workspace.Ownership.Store do
     GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
   end
 
-  @spec put(String.t(), receipt(), GenServer.server()) :: :ok | {:error, term()}
-  def put(ticket, receipt, server \\ __MODULE__)
+  @spec put(String.t(), receipt(), GenServer.server(), timeout()) :: :ok | {:error, term()}
+  def put(ticket, receipt, server \\ __MODULE__, timeout \\ 5_000)
       when is_binary(ticket) and is_map(receipt) do
-    GenServer.call(server, {:put, ticket, receipt})
+    GenServer.call(server, {:put, ticket, receipt}, timeout)
   catch
     :exit, reason -> {:error, {:store_unavailable, reason}}
   end
 
   @spec delete(String.t(), GenServer.server()) :: :ok | {:error, term()}
   def delete(ticket, server \\ __MODULE__) when is_binary(ticket) do
-    GenServer.call(server, {:delete, ticket})
+    GenServer.call(server, {:delete, ticket}, :infinity)
+  catch
+    :exit, reason -> {:error, {:store_unavailable, reason}}
+  end
+
+  @spec delete_generation(String.t(), pos_integer(), GenServer.server()) :: :ok | {:error, term()}
+  def delete_generation(ticket, generation, server) do
+    GenServer.call(server, {:delete_generation, ticket, generation}, :infinity)
   catch
     :exit, reason -> {:error, {:store_unavailable, reason}}
   end
@@ -149,6 +156,10 @@ defmodule Aiur.Workspace.Ownership.Store do
     {:noreply, enqueue_write(state, operation, from)}
   end
 
+  def handle_call({:delete_generation, _, _} = operation, from, state) do
+    {:noreply, enqueue_write(state, operation, from)}
+  end
+
   def handle_call({:get, ticket}, _from, state),
     do: {:reply, {:ok, Map.get(state.receipts, ticket)}, state}
 
@@ -195,11 +206,20 @@ defmodule Aiur.Workspace.Ownership.Store do
   defp start_write(%{receipts: receipts, path: path, sync_fun: sync_fun} = state, operation, from) do
     next =
       case operation do
-        {:put, ticket, receipt} -> Map.put(receipts, ticket, receipt)
-        {:delete, ticket} -> Map.delete(receipts, ticket)
+        {:put, ticket, receipt} ->
+          Map.put(receipts, ticket, receipt)
+
+        {:delete, ticket} ->
+          Map.delete(receipts, ticket)
+
+        {:delete_generation, ticket, generation} ->
+          case Map.get(receipts, ticket) do
+            %{generation: ^generation} -> Map.delete(receipts, ticket)
+            _ -> receipts
+          end
       end
 
-    if match?({:delete, _}, operation) and next == receipts do
+    if next == receipts and not match?({:put, _, _}, operation) do
       GenServer.reply(from, :ok)
       start_next_write(state)
     else
@@ -336,11 +356,14 @@ defmodule Aiur.Workspace.Ownership.Store do
     end
   end
 
+  defp sync_receipt_directory(path, nil), do: Fs.sync_directory(Path.dirname(path))
+  defp sync_receipt_directory(_path, sync_fun), do: sync_fun.()
+
   defp persist(path, receipts, sync_fun) do
     contents = :erlang.term_to_binary({@format, @version, receipts})
 
     with :ok <- Fs.atomic_write(path, contents, fsync: true, mode: 0o600),
-         :ok <- sync_fun.() do
+         :ok <- sync_receipt_directory(path, sync_fun) do
       :ok
     else
       {:error, reason} -> {:error, {:persist_failed, reason}}
