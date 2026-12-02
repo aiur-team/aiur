@@ -10,7 +10,7 @@ defmodule Aiur.GitHub.CIRecovery do
            Access.github_graphql(
              Keyword.get(opts, :request_fun, &Access.default_request_fun/1),
              token,
-             "query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){headRefOid isDraft state reviewDecision autoMergeRequest{enabledAt} mergeQueueEntry{id}}}}",
+             "query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){headRefOid headRefName headRepository{nameWithOwner} isDraft state reviewDecision autoMergeRequest{enabledAt} mergeQueueEntry{id}}}}",
              %{owner: owner, repo: repo, number: number},
              caller: "ci_recovery"
            ),
@@ -28,6 +28,9 @@ defmodule Aiur.GitHub.CIRecovery do
 
   @spec rerun(integer(), keyword()) :: {:ok, map()} | {:error, term()}
   def rerun(run, opts), do: request(:post, "/actions/runs/#{run}/rerun-failed-jobs", %{}, opts)
+
+  @spec rerun_workflow(integer(), keyword()) :: {:ok, map()} | {:error, term()}
+  def rerun_workflow(run, opts), do: request(:post, "/actions/runs/#{run}/rerun", %{}, opts)
 
   @doc "Merges the base into a PR branch for a fresh merge ref, only while its head is still `head`."
   @spec update_branch(integer(), String.t(), keyword()) :: {:ok, map()} | {:error, term()}
