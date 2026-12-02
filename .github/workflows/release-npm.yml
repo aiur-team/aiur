@@ -191,6 +191,9 @@ jobs:
           node packaging/scripts/check-layout-assets-release.mjs --release "${{ steps.build.outputs.release_dir }}"
           node packaging/scripts/check-layout-assets-release.mjs --release "${{ steps.assemble.outputs.out }}/release"
 
+      - name: Packaged VoiceConverse native executable runs without Rust
+        run: bash packaging/scripts/check-voice-converse-native-release.sh "${{ steps.assemble.outputs.out }}/release"
+
       - name: Pack tarball
         run: |
           mkdir -p "$GITHUB_WORKSPACE/dist"
@@ -289,6 +292,11 @@ jobs:
           echo "opencode: want $pin, got $got"
           test "$got" = "$pin"
           tmux -V
+
+      - name: Installed VoiceConverse native executable runs without Rust
+        env:
+          TARGET: ${{ matrix.target }}
+        run: bash packaging/scripts/check-voice-converse-native-release.sh "$(npm root -g)/aiur-cli-$TARGET/release"
 
       - name: Interactive TUI renders
         run: bash packaging/scripts/release-npm/smoke-tui.sh

@@ -22,6 +22,8 @@ src/deps
 src/cover
 src/doc
 src/bin/aiur
+# Host-built native executables; the image builds its own for its platform.
+packages/elixir/voice_converse/priv/voice-converse-native*
 website/node_modules
 tmp
 .DS_Store
