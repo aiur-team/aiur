@@ -134,12 +134,23 @@ defmodule Aiur.Gateway.Registry do
       cond do
         key in @secret_keys -> {:error, {:invalid, key, "inline secrets are not allowed in #{name}; use token_file or token_env"}}
         key not in @fields -> {:error, {:invalid, key, "unsupported field in #{name}"}}
-        key == "instance_key" and not InstanceKey.valid?(value) -> {:error, {:invalid, key, "invalid daemon instance key in #{name}"}}
-        key != "allows" and not plain?(value) -> {:error, {:invalid, key, "expected a plain string in #{name}"}}
-        key == "label_prefix" and not Regex.match?(@name, value) -> {:error, {:invalid, key, "invalid lifecycle prefix in #{name}"}}
-        true -> nil
+        true -> field_error(key, value, name)
       end
     end)
+  end
+
+  defp field_error("allows", _value, _name), do: nil
+
+  defp field_error("instance_key" = key, value, name) do
+    unless InstanceKey.valid?(value), do: {:error, {:invalid, key, "invalid daemon instance key in #{name}"}}
+  end
+
+  defp field_error(key, value, name) do
+    cond do
+      not plain?(value) -> {:error, {:invalid, key, "expected a plain string in #{name}"}}
+      key == "label_prefix" and not Regex.match?(@name, value) -> {:error, {:invalid, key, "invalid lifecycle prefix in #{name}"}}
+      true -> nil
+    end
   end
 
   # The launcher's awk parser rejects escapes, so the file may not carry them.
