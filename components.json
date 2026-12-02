@@ -58,6 +58,7 @@
     "components/aiur-contracts.json",
     "components/aiur-conversation.json",
     "components/aiur-style.json",
+    "components/aiur-ticket-detail.json",
     "components/build-orders.json",
     "components/build-queue.json",
     "components/commands.json",

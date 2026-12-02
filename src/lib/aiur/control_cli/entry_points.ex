@@ -187,14 +187,21 @@ defmodule Aiur.ControlCLI.EntryPoints do
           _ -> {:unavailable, :hold_unavailable}
         end
 
-      result = Ownership.release_if_held_with_exit_proof(ticket_key, generation)
+      result = Ownership.recover_hold(ticket_key, generation, Aiur.Orchestrator.server())
+      reconcile_workspace_wait(ticket_key, result)
       status = %{identifier: ticket, issue_id: ticket}
 
       report_workspace_recovery(result, ticket, generation, status, proof, check_failed)
     end)
   end
 
-  defp report_workspace_recovery(:ok, ticket, generation, _status, proof, _check_failed) do
+  defp reconcile_workspace_wait(ticket, result) when result in [:not_found, {:error, :generation_mismatch}] do
+    GenServer.cast(Aiur.Orchestrator.server(), {:reconcile_workspace_wait, ticket})
+  end
+
+  defp reconcile_workspace_wait(_ticket, _result), do: :ok
+
+  defp report_workspace_recovery({:ok, proof}, ticket, generation, _status, _previous_proof, _check_failed) do
     IO.puts("aiur: released workspace hold for #{ticket} generation #{generation} proof=#{proof}")
     exit_marker(0)
   end
@@ -227,7 +234,7 @@ defmodule Aiur.ControlCLI.EntryPoints do
 
   defp recovery_check_description(:pid_alive), do: "the recorded owner pid is still running"
   defp recovery_check_description(:start_time_within_tolerance), do: "the pid start time is within the live-owner tolerance"
-  defp recovery_check_description(:owner_matches_daemon), do: "the lock pid matches the running daemon"
+  defp recovery_check_description(:owner_matches_daemon), do: "the daemon-owned workspace could not be verified idle"
   defp recovery_check_description(:owner_not_stale), do: "the lock file names a different owner"
   defp recovery_check_description(:lock_unreadable), do: "the lock file could not be verified"
   defp recovery_check_description(:proc_unreadable), do: "the process start time could not be verified"

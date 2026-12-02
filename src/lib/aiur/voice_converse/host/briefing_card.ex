@@ -11,6 +11,7 @@ defmodule Aiur.VoiceConverse.Host.BriefingCard do
     note_at = note_observed_at(note) || status_observed_at
 
     %Briefing{
+      note_observed_at: note_observed_at(note),
       summary: optional_field(row[:state] && to_string(row[:state]), status_observed_at, 30),
       current_task: current_task(row, note, note_at, status_observed_at),
       next_steps: optional_list_field(note_value(note, "next"), note_at, 600),
