@@ -93,7 +93,8 @@ defmodule Aiur.GitHub.Quota.Windows do
     end
   end
 
-  defp route_specific_resource("core", %{url: url}) when is_binary(url) do
+  @spec route_specific_resource(String.t() | nil, map()) :: String.t() | nil
+  def route_specific_resource("core", %{url: url}) when is_binary(url) do
     path = URI.parse(url).path || ""
 
     cond do
@@ -103,7 +104,7 @@ defmodule Aiur.GitHub.Quota.Windows do
     end
   end
 
-  defp route_specific_resource(resource, _request), do: resource
+  def route_specific_resource(resource, _request), do: resource
 
   defp put_credential_window(state, request, resource, values, now) do
     state = prune_credential_windows(state, now)
