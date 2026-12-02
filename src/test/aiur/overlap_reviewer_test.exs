@@ -4,6 +4,46 @@ defmodule Aiur.OverlapReviewerTest do
   alias Aiur.{DecisionPubSub, Issue, OverlapReviewer}
   alias Aiur.OverlapReviewer.Corpus
 
+  test "dispatch builds across games and folds within the same game" do
+    tester = self()
+    now = DateTime.utc_now()
+    title = "Declare playable slice scenarios"
+    description = "Implement GameModule.scenarios/0"
+    existing = %Issue{identifier: "930", title: title, description: description, labels: ["game:restorebound", "area:gameplay"]}
+    review_issue = %{existing | identifier: "931", title: "Improve dungeon coverage", description: ""}
+    corpus = Corpus.build("owner/repo", [existing, review_issue], [], [], now, DateTime.to_unix(now, :millisecond))
+
+    server =
+      start_supervised!(
+        {OverlapReviewer,
+         interval_ms: 60_000,
+         subscribe?: false,
+         capture: fn -> {:ok, corpus} end,
+         memberships: fn -> :unavailable end,
+         wake: fn _finding -> :ok end,
+         comment: fn ticket, body ->
+           send(tester, {:comment, ticket, body})
+           :ok
+         end}
+      )
+
+    :sys.get_state(server)
+
+    assert :ok = OverlapReviewer.before_dispatch(%{existing | identifier: "929", labels: ["game:goblin-cellar", "area:gameplay"]})
+    assert_receive {:comment, 929, build}, 1_000
+    assert build =~ "Before dispatch for #929: Build."
+
+    assert :ok = OverlapReviewer.before_dispatch(%{existing | identifier: "931"})
+    assert_receive {:comment, 931, fold}, 1_000
+    assert fold =~ "Before dispatch for #931: Fold into ticket #930."
+    assert fold =~ "Continue the ticket if the target covers different work."
+
+    pr = %{"number" => 932, "title" => title, "body" => description}
+    send(server, {:event, %{topic: "ticket.931.pr.ready_for_review", pr: pr}})
+    assert_receive {:comment, 931, review}, 1_000
+    assert review =~ "At review for #931: Fold into ticket #930."
+  end
+
   test "dispatch, review, feature scans and Command links publish distinct overlap reports" do
     tester = self()
     now = DateTime.utc_now()

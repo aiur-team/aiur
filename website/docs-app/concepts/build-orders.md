@@ -453,7 +453,9 @@ Aiur compares a GitHub ticket's planned work with open tickets, open pull reques
 
 It reports **Build**, **Extend existing**, or **Fold into**, with the matching issue or PR number and any shared title terms, paths, or symbols found in the descriptions.
 
-The Executor receives a wake, and a changed verdict or new evidence appears in an overlap note on the GitHub ticket. Aiur leaves dispatch and work disposition to the existing workflow.
+When either item has scope labels, the pair must share a value at the most specific level present. The reviewer checks `game:` first, then `feature:`, then lane labels (`lane:`, `area:`, or `build-lane:`). Pull requests can inherit scope from linked open tickets.
+
+The Executor receives a wake, and a changed verdict or new evidence appears in an overlap note on the GitHub ticket. Recommendations are advisory. If a suggested fold target covers different work, the worker continues with the original ticket.
 
 Every five minutes, Aiur also looks for overlapping open tickets and PRs within and across features. It uses owning and also-affects membership. A linked PR inherits the feature membership of its tickets. New or changed pairs wake the Executor with both work items and the matching evidence.
 
