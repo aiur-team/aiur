@@ -45,7 +45,7 @@ Environment variables are declared once in the env schema (`Aiur.Env.Schema`), w
 | `agent_triggers.prompt` | string | required | Worker request, up to 20,000 bytes. |
 | `agent_triggers.schedule` | string | nil | UTC cadence: hourly, daily, or weekly. Set exactly one of schedule or event. |
 | `agent_triggers.skill` | string | required | Bundled skill to preload in the worker. |
-| `held_conversation_ttl_seconds` | integer | `3600` | Seconds a private conversation can stay held before release expires. |
+| `held_conversation_ttl_seconds` | integer | 3600 | Seconds a private conversation can stay held before release expires. |
 | `debug` | boolean | false | Enables debug-level file logging without the CLI debug flag; background runs already retain normal-level logs. |
 | `executor_takeover_continuous_alert_hours` | integer | 1 | Repeated takeover advisory cadence in hours after the first; `0` disables repeats. |
 | `executor_takeover_first_alert_hours` | integer | 8 | First Executor takeover advisory threshold in hours; `0` disables. |
