@@ -3,7 +3,7 @@ defmodule Mix.Tasks.Compile.VoiceConverseNative do
   Builds `native/voice_converse_native.rs` into `priv/voice-converse-native` with the host's `rustc`.
 
   Each supported target builds on its own runner; there is no cross compilation. The executable is
-  rebuilt when the source's SHA-256 changes, and `mix release` copies it with the rest of `priv`.
+  rebuilt when the source or the BEAM's system architecture changes, and `mix release` copies it with the rest of `priv`.
   Set `RUSTC` to choose the compiler.
   """
   use Mix.Task.Compiler
@@ -20,7 +20,9 @@ defmodule Mix.Tasks.Compile.VoiceConverseNative do
   @doc "Builds `source` into `target` unless the recorded source digest matches. Raises with rustc's output on failure."
   @spec build(Path.t(), Path.t()) :: :ok | :noop
   def build(source, target) do
-    digest = Base.encode16(:crypto.hash(:sha256, File.read!(source)))
+    # The architecture keeps a checkout shared between hosts (e.g. a container mount) from reusing a foreign binary.
+    arch = to_string(:erlang.system_info(:system_architecture))
+    digest = Base.encode16(:crypto.hash(:sha256, [arch, 0, File.read!(source)]))
 
     if File.regular?(target) and File.read(target <> ".sha256") == {:ok, digest} do
       :noop

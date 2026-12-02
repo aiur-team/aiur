@@ -39,7 +39,7 @@ The package ships a small Rust executable. Its source is `native/voice_converse_
 `voice_converse_native` Mix compiler (`lib/mix/tasks/compile.voice_converse_native.ex`) builds it into
 `priv/voice-converse-native` whenever the package compiles, including as a path dependency. Building
 needs `rustc` on `PATH`, or set `RUSTC`. Each target builds on its own machine; there is no cross
-compilation. The compiler rebuilds when the source's SHA-256 changes. A failed build stops compilation
+compilation. The compiler rebuilds when the source or the host architecture changes. A failed build stops compilation
 with rustc's diagnostics and leaves the previous executable in place.
 
 `mix release` copies `priv`, so a release needs no Rust at runtime. `VoiceConverse.Native.executable/0`
