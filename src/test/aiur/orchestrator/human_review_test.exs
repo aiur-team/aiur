@@ -123,6 +123,23 @@ defmodule Aiur.Orchestrator.HumanReviewTest do
     refute log =~ "verification deferred"
   end
 
+  test "missing pre-PR evidence on a human-review transition returns the open PR to rework" do
+    setup_verifier(fn "2075" -> {:error, {:missing_passing_pre_pr, Aiur.PrePrEvidence.repair_instructions()}} end)
+    write_workflow_file!(Aiur.Workflow.workflow_file_path(), tracker_kind: "memory")
+    Aiur.WorkflowStore.force_reload()
+    issue = human_review_issue()
+    Aiur.TestSupport.Isolation.with_app_env!(:aiur, :memory_tracker_issues, [issue])
+    Process.put(:memory_tracker_recipient, self())
+    on_exit(fn -> Aiur.WorkflowStore.force_reload() end)
+    head = String.duplicate("b", 40)
+
+    state =
+      HumanReview.maybe_deactivate_human_review_issue(%State{}, issue, rework_opts: [open_pr_fetcher: fn "2075" -> {:ok, %{"number" => 42, "head" => %{"sha" => head}}} end])
+
+    assert_received {:memory_tracker_state_update, "2075", "rework"}
+    assert state.rework_attempts[{"2075", head}] == 1
+  end
+
   # #2422: the human-review revert is the second rework writer, so it carries
   # the same rework-attempt bound. A head that keeps failing the human-review
   # gate without moving is stuck, not newly rejected: the revert must stop and
