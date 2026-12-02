@@ -36,7 +36,7 @@ defmodule Aiur.Application.StartupChecks do
     clear_rotated_provider_auth_holds(settings, env)
 
     Aiur.Env.validate_startup!(env, require_github_credential: github_tracker?(settings))
-    Aiur.Env.warn_disabled_integrations()
+    Aiur.Env.warn_disabled_integrations(env, settings)
     Aiur.Env.warn_precedence_conflicts()
   end
 
@@ -72,7 +72,7 @@ defmodule Aiur.Application.StartupChecks do
         |> maybe_missing(github_tracker?(settings), github_secret_names(env), env)
         |> maybe_missing(linear_tracker?(settings), ["LINEAR_API_KEY"], env)
         |> maybe_missing(remote_host?(settings), ["AIUR_DASHBOARD_USERNAME", "AIUR_DASHBOARD_PASSWORD"], env)
-        |> maybe_missing(webhooks_enabled?(settings), ["AIUR_GITHUB_WEBHOOK_SECRET"], env)
+        |> maybe_missing(webhooks_enabled?(settings) and is_nil(get_in(settings, [Access.key(:webhooks), Access.key(:secrets_file)])), ["AIUR_GITHUB_WEBHOOK_SECRET"], env)
         |> maybe_missing(non_persistent_state?(env), ["AIUR_SECRET_KEY_BASE"], env)
         |> maybe_missing(true, configured_route_secrets(settings, env), env)
         |> Kernel.++(missing_deployment_secrets(settings, env))

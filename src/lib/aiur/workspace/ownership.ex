@@ -6,7 +6,9 @@ defmodule Aiur.Workspace.Ownership do
   stays thin so callers cannot bypass generation checks or release ordering.
   """
 
-  alias Aiur.Workspace.Ownership.{Guardian, HoldStatus, Store, Waiter}
+  alias Aiur.Handoff.Protection
+  alias Aiur.Workspace.Layout
+  alias Aiur.Workspace.Ownership.{Guardian, Store, Waiter}
 
   @registry Aiur.Workspace.Ownership.Registry
   @guardian_call_timeout 5_000
@@ -55,7 +57,7 @@ defmodule Aiur.Workspace.Ownership do
         start_guardian(ticket, registry, opts)
 
       {:ok, receipt} ->
-        _ = Guardian.restore(receipt, registry, opts)
+        _ = Guardian.restore(receipt, registry, Keyword.put(opts, :verify_receipt, true))
         {:error, {:workspace_owned, current(ticket, registry)}}
 
       {:error, reason} ->
@@ -64,14 +66,17 @@ defmodule Aiur.Workspace.Ownership do
   end
 
   defp start_guardian(ticket, registry, opts) do
-    guardian = Guardian.start(self(), ticket, System.unique_integer([:positive, :monotonic]), registry, opts)
+    generation = System.unique_integer([:positive, :monotonic])
+    guardian = Guardian.start(self(), ticket, generation, registry, Keyword.put(opts, :fresh_claim, true))
 
     receive do
       {:workspace_guardian_claimed, ^guardian, result} -> result
     after
       @guardian_setup_call_timeout ->
-        Process.exit(guardian, :kill)
-        {:error, {:workspace_owned, current(ticket, registry)}}
+        # A store write can still commit after this deadline. Let the guardian
+        # finish it and clean up the same generation.
+        send(guardian, {:workspace_guardian_abandon, generation})
+        {:error, {:workspace_ownership_unavailable, :claim_timeout}}
     end
   end
 
@@ -129,6 +134,17 @@ defmodule Aiur.Workspace.Ownership do
   def track_process_group(_lease, _process_group_id), do: {:error, :workspace_ownership_lost}
 
   @doc false
+  @spec acquire_host_lock(lease(), String.t() | nil) :: :ok | {:error, term()}
+  def acquire_host_lock(_lease, worker_host) when is_binary(worker_host), do: :ok
+
+  def acquire_host_lock(%{guardian: guardian, generation: generation, ticket: ticket}, nil) do
+    case Layout.workspace_path_for_issue(Layout.safe_identifier(ticket), nil) do
+      {:ok, workspace} -> call(guardian, {:acquire_host_lock, generation, workspace}, @guardian_setup_call_timeout)
+      {:error, reason} -> {:error, {:workspace_lock_unavailable, reason}}
+    end
+  end
+
+  @doc false
   @spec track_host_lock(lease() | nil, map()) :: :ok | {:error, setup_error()}
   def track_host_lock(%{guardian: guardian, generation: generation}, lock) when is_pid(guardian) and is_map(lock),
     do: call(guardian, {:track_host_lock, generation, lock}, @guardian_setup_call_timeout)
@@ -146,18 +162,6 @@ defmodule Aiur.Workspace.Ownership do
     do: call(guardian, {:release_and_wait, generation})
 
   def release_and_wait(_lease), do: {:error, :workspace_ownership_lost}
-
-  @doc false
-  @spec release_with_provider_exit_proof(lease()) ::
-          :ok
-          | {:error,
-             :workspace_ownership_lost
-             | :cannot_release_without_exit_proof
-             | {:audit_write_failed, term()}}
-  def release_with_provider_exit_proof(%{guardian: guardian, generation: generation}) when is_pid(guardian),
-    do: call(guardian, {:release_with_provider_exit_proof, generation})
-
-  def release_with_provider_exit_proof(_lease), do: {:error, :workspace_ownership_lost}
 
   @doc false
   @spec wait_for_release(String.t(), pid(), registry()) ::
@@ -246,20 +250,75 @@ defmodule Aiur.Workspace.Ownership do
           :ok | :not_found | :not_held_for_reaping | {:error, term()}
   def release_if_held_with_exit_proof(ticket, generation, registry \\ @registry)
       when is_binary(ticket) and is_integer(generation) and generation > 0 do
-    with {:ok, lease} <- current(ticket, registry),
-         true <- lease.generation == generation,
-         %{generation: ^generation, proof: proof} when proof in [:boot_changed_release_pending, :owner_pid_dead] <- HoldStatus.for_ticket(ticket, registry) do
-      release_with_provider_exit_proof(lease)
-      |> case do
-        :ok -> :ok
-        {:error, :cannot_release_without_exit_proof} -> {:error, :cannot_release_without_proof}
-        error -> error
-      end
+    case recover_hold(ticket, generation, nil, registry) do
+      {:ok, _proof} -> :ok
+      result -> result
+    end
+  end
+
+  @doc false
+  @spec recover_hold(String.t(), pos_integer(), GenServer.server() | nil, registry()) ::
+          {:ok, atom()} | :not_found | :not_held_for_reaping | {:error, term()}
+  def recover_hold(ticket, generation, orchestrator, registry \\ @registry) do
+    if Protection.protected_anywhere?(ticket) do
+      :not_held_for_reaping
     else
-      :none -> :not_found
-      false -> {:error, :generation_mismatch}
-      nil -> :not_held_for_reaping
-      _ -> {:error, :cannot_release_without_proof}
+      recover_unprotected_hold(ticket, generation, orchestrator, registry)
+    end
+  end
+
+  defp recover_unprotected_hold(ticket, generation, orchestrator, registry) do
+    case recovery_lease(ticket, generation, registry) do
+      {:ok, %{generation: ^generation, phase: :reaping, guardian: guardian}} ->
+        call(guardian, {:recover_hold, generation, orchestrator_idle?(orchestrator, ticket)})
+
+      {:ok, %{generation: ^generation}} ->
+        :not_held_for_reaping
+
+      {:ok, _replacement} ->
+        {:error, :generation_mismatch}
+
+      :none ->
+        :not_found
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  # The orchestrator can be waiting for this guardian. Ask from the recovery caller.
+  defp orchestrator_idle?(nil, _ticket), do: false
+
+  defp orchestrator_idle?(orchestrator, ticket) do
+    GenServer.call(orchestrator, {:workspace_running?, ticket}, 1_000) == false
+  catch
+    :exit, _ -> false
+  end
+
+  defp recovery_lease(ticket, generation, registry) do
+    case current(ticket, registry) do
+      :none -> restore_recovery_lease(ticket, generation, registry)
+      {:ok, _lease} = current -> current
+    end
+  end
+
+  defp restore_recovery_lease(ticket, generation, registry) do
+    case Store.get(ticket) do
+      {:ok, %{generation: ^generation} = receipt} ->
+        case Guardian.restore(receipt, registry, verify_receipt: true) do
+          {:error, {:workspace_owned, current}} -> current
+          {:error, :workspace_receipt_changed} -> current(ticket, registry)
+          result -> result
+        end
+
+      {:ok, nil} ->
+        :none
+
+      {:ok, _replacement} ->
+        {:error, :generation_mismatch}
+
+      {:error, _reason} = error ->
+        error
     end
   end
 
@@ -289,6 +348,7 @@ defmodule Aiur.Workspace.Ownership do
        do: {:error, :workspace_ownership_lost}
 
   defp timeout_result({:release_and_wait, _generation}), do: {:error, :workspace_ownership_lost}
-  defp timeout_result({:release_with_provider_exit_proof, _generation}), do: {:error, :workspace_ownership_lost}
+  defp timeout_result({:recover_hold, _generation, _orchestrator_idle?}), do: {:error, :workspace_ownership_lost}
+  defp timeout_result({:acquire_host_lock, _generation, _workspace}), do: {:error, :workspace_ownership_lost}
   defp timeout_result(_message), do: {:error, :release_timeout}
 end

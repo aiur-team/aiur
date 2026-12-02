@@ -102,6 +102,8 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     {"ticket.*.pr.ci_recovery.rerun_limit", "orchestration"},
     # aiur/landing_watch.ex
     {"ticket.*.pr.ci_recovery.rerun_skipped", "orchestration"},
+    # aiur/events/github_ci_poller/interrupted_run.ex
+    {"ticket.*.pr.ci_recovery.workflow_run_missing", "github-listeners"},
     # aiur/orchestrator/draft_alert_lifecycle.ex
     {"ticket.*.pr.draft_approved_green", "orchestration"},
     # aiur/orchestrator/draft_alert_lifecycle.ex

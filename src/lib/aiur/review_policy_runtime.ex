@@ -4,7 +4,7 @@ defmodule Aiur.ReviewPolicyRuntime do
   alias Aiur.{Project, ReviewPolicy, WorkflowEngine}
 
   @spec for_pull_request(map(), String.t() | nil, [String.t()], pos_integer()) :: {:ok, map()} | {:error, String.t()}
-  def for_pull_request(%{review_policy: %{} = policy}, ticket, linked, number) do
+  def for_pull_request(%{review_policy: %{"mode" => _} = policy}, ticket, linked, number) do
     case runtime(%{op: "review_policy.resolve", policy: policy, ticket: ticket, linked: linked, number: number}) do
       {:ok, %{"mode" => mode, "source" => source, "basis" => basis}} when mode in ["required", "off"] ->
         {:ok, %{mode: mode, source: source, basis: basis}}

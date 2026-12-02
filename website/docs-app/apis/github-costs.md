@@ -40,11 +40,13 @@ CI-wait recovery uses the [failure digest](/apis/ci-failure-evidence) and Action
 
 Landing-watch degraded-runner classification reads failed Actions job logs. When a job has a compile step, it also reads up to five recent successful main push runs and their steps to compare against that job's median. These bounded reads use `landing_watch_runner_degradation` and are memoized per poll; they claim no quota saving.
 
-Cancelled runs and drafts are not rerun; changes-requested PRs get one attention. An approved head whose runs Aiur itself cancelled for rework is the exception: recovery reruns those runs once so auto-merge can queue. Failed CI leaves queued or auto-merging approved heads in `ci-wait`. New heads wait with blocking attention until review.
+Drafts are ineligible for recovery. Changes-requested PRs get one attention. Cancellation-only checks and empty check lists use the [workflow recovery policy](/apis/ci-failure-evidence). An approved head whose runs Aiur itself cancelled for rework can rerun once so auto-merge can queue.
+
+Failed CI leaves queued or auto-merging approved heads in `ci-wait`. New heads wait with blocking attention until review.
 
 Reruns default on. The limits are `agent.ci_recovery_max_per_head` (2), `agent.ci_recovery_max_per_poll` (5) and `agent.ci_recovery_max_per_hour` (20). Disable with `agent.ci_recovery_enabled: false`. Hourly cap shared across tickets and restarts.
 
-Attempts are journaled before writes; queued PRs are left alone. Recovery does not update the base. A run GET returning 403/404 or a denied rerun POST raises one attention and permits the normal failed/rework handoff instead of holding CI wait.
+Attempts are journaled before writes; queued PRs are left alone. Recovery does not update the base. A run GET returning 403/404 or a denied rerun POST raises one attention. Failed checks may still route to rework. Cancellation and missing checks stay in CI wait.
 
 Three failed CI/rework handoffs per PR raise one attention naming tests and hold further rework/fallback wakes. The Executor fixes or reruns the current head until all required checks pass, releasing the hold and resetting the cycle count. Acknowledging the alert alone does not release it.
 
@@ -85,6 +87,19 @@ A label write also corrects the labels on the issue Aiur already holds, and does
 A write that fails records nothing.
 
 Main watch debounces base Actions deliveries for two seconds. At the default 120-second cadence, commit lists use GitHub ETags (unchanged responses are free `304`s); push and merge_group run censuses continue. Run fingerprints reuse completed checks until changed, while run and commit dates bound pagination.
+
+Landing-watch failure classification reuses completed base-run jobs for two
+minutes per head and attempt, then revalidates them with GitHub's ETag. A new
+attempt or updated run fetches its own evidence. The daemon keeps extracted
+test paths by completed job ID, so later polls can reuse them without another
+log download.
+
+Flake issue comments are read for open candidates with comments
+or an unknown comment count. The daemon revalidates those lists per issue.
+
+CI recovery reads an in-flight rerun only when fresh failure checks can affect
+the recovery outcome. Those reads back off for a minute per head and run and
+revalidate with the run's ETag. Rerun writes still check the current GitHub state.
 
 Main-watch matches push or merge_group runs to the landed SHA and queue base. Cold 20-SHA census: 43 reads; one changed SHA: five; startup: one permission probe (test counts, not live measurements). Reconciliation caps transport calls at 64; incomplete reads retain known state and mark it unavailable.
 

@@ -111,7 +111,7 @@ defmodule Aiur.LandingWatch.PolicyLandingSafetyTest do
   end
 
   defp with_exemptions(ctx, fun) do
-    settings = update_in(ctx.settings, [:merge_policy, :review_policy], &Map.merge(&1, %{"exempt_classes" => ["docs"], "reviewer" => @reviewer["login"]}))
+    settings = update_in(ctx.settings, [:merge_policy, :review_policy], &Map.merge(&1, %{"exempt_classes" => ["docs"], "exempt_reviewer" => @reviewer["login"]}))
     Aiur.ReviewPolicyRuntime.with_policy_session(settings.merge_policy, fn -> fun.(%{ctx | settings: settings}) end)
   end
 

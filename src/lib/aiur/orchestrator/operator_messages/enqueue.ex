@@ -233,7 +233,6 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
     end
   end
 
-  # Paused workers resume through the same capacity gates as explicit resume.
   defp enqueue_for_running_entry(state, running_entry, issue_identifier, text, request) do
     cond do
       request.mode == :correlated and request.defer_parked_wake and not CommandWake.live_worker?(running_entry) ->
@@ -256,8 +255,8 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
   # even while the pause is still pending confirmation (control still reports
   # working). Queue the input before superseding that pause, so the resume
   # drains it first. This path never lifts an operator, label, or global hold.
-  # A confirmed pause with no recorded reason is a legacy entry; an answer
-  # resumed it before #2730 and still does.
+  defp message_resumes_pause?(_state, _entry, %{delivery_mode: :non_interrupting}), do: false
+
   defp message_resumes_pause?(state, entry, request) do
     if request.delivery_policy == :listener and Scheduler.routing() == :listener do
       case ListenerModes.get_mode(state, entry.identifier) do
@@ -354,6 +353,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
             issue_identifier,
             text,
             queue_opts
+            |> Keyword.put(:delivery_mode, request.delivery_mode)
             |> Keyword.put(:origin, request.origin)
             |> Keyword.put(:actor, request.actor)
             |> Keyword.put(:turn_id, request.turn_id)

@@ -9,7 +9,7 @@ defmodule Aiur.LandingWatch.ExemptReview do
         "withdraw",
         %{refusals: ["human approval at current head required"], blockingCommands: [], armed: false, customChecks: false, queued: queued?},
         %{review_policy: %{mode: "required", source: "repository"}, merge_queue: true, native_review_required: true, required: [_ | _]} = pr,
-        %{merge_policy: %{review_policy: %{"exempt_classes" => [_ | _] = classes, "reviewer" => reviewer}}} = settings,
+        %{merge_policy: %{review_policy: %{"exempt_classes" => [_ | _] = classes, "exempt_reviewer" => reviewer}}} = settings,
         api,
         reviewer_api
       ) do

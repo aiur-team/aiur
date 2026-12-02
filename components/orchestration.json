@@ -4,6 +4,10 @@
   "layer": 3,
   "kind": "in-app",
   "paths": [
+    ".github/workflows/run-consumer.yml",
+    "packages/elixir/orchestration/**",
+    "packages/elixir/run_consumer/**",
+    "scripts/check-run-consumer.sh",
     "scripts/test-ticket-ledger.sh",
     "scripts/ticket-ledger/**",
     "src/lib/aiur/agent_chat.ex",

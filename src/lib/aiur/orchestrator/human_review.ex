@@ -72,10 +72,8 @@ defmodule Aiur.Orchestrator.HumanReview do
       # A reviewer verdict or invalid handoff evidence means the proposed
       # human-review transition was rejected. `rework` means "work exists and
       # was rejected" (#2075), so these failures restore that state.
-      {:error, {:unverified_review_threads, _detail} = reason} ->
-        reject_human_review_transition(state, issue, reason, opts)
-
-      {:error, {:stale_pr_body_evidence, _detail} = reason} ->
+      {:error, {kind, _detail} = reason}
+      when kind in [:unverified_review_threads, :stale_pr_body_evidence, :missing_passing_pre_pr] ->
         reject_human_review_transition(state, issue, reason, opts)
 
       # Everything else the gate can return is an infrastructure or operational

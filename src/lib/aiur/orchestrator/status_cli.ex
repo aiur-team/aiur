@@ -16,6 +16,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
   alias Aiur.Orchestrator.StatusObservation
   alias Aiur.SystemLoad
   alias Aiur.TicketLedger.StatusLine
+  alias Aiur.Webhooks
   alias Aiur.WorkflowStore.ReloadRejection
   import Aiur.ControlCLI.Protocol, only: [control_query_timeout: 3, exit_marker: 1, guarded: 2, print_wake_hint: 1, print_wake_hint: 2, report_control_query_failure: 3]
   alias Aiur.Orchestrator.StatusCLI.AgentsTable
@@ -243,6 +244,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
       comment_trust: &Diagnostics.print_codeowners_trust/0,
       reload: &ReloadRejection.print_status/0,
       handoff: &Aiur.Handoff.CLI.print_latest/0,
+      webhooks: &Webhooks.print_status/0,
       merge_policy: fn -> Aiur.MergePolicyCLI.print(Keyword.get(opts, :landing_watch_server, Aiur.LandingWatch)) end
     ]
   end
