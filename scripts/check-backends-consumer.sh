@@ -17,5 +17,4 @@ mix format --check-formatted
 cd examples/local_host
 bash "$repo_root/scripts/retry-mix-deps-get.sh" mix deps.get --check-locked
 mix format --check-formatted
-mix compile --warnings-as-errors
 mix test --max-cases 4 --warnings-as-errors
