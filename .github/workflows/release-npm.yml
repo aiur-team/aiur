@@ -49,6 +49,8 @@ jobs:
       version: ${{ steps.resolve.outputs.version }}
       dist_tag: ${{ steps.resolve.outputs.dist_tag }}
       publish: ${{ steps.resolve.outputs.publish }}
+      publish_contracts: ${{ steps.consumables.outputs.contracts }}
+      publish_conversation: ${{ steps.consumables.outputs.conversation }}
       proceed: ${{ steps.gate.outputs.proceed }}
     steps:
       - name: Checkout
@@ -76,6 +78,17 @@ jobs:
             exit 1
           fi
 
+      - name: Verify contracts and conversation package versions
+        run: |
+          base=$(node packaging/scripts/resolve-version.mjs --channel stable --format plain)
+          contracts=$(node -p "require('./packages/aiur-contracts/package.json').version")
+          voice=$(awk -F '"' '/version:/{print $2; exit}' packages/elixir/voice_converse/mix.exs)
+          echo "@aiur/contracts=$contracts voice_converse=$voice"
+          test "$(node -p "require('./packages/aiur-contracts/package.json').private || false")" = "false" || { echo "@aiur/contracts must be publishable" >&2; exit 1; }
+          if [[ "$GITHUB_REF_NAME" == v* && "$GITHUB_REF_TYPE" == tag ]]; then
+            test "${GITHUB_REF_NAME#v}" = "$base" || { echo "Aiur tag disagrees with mix.exs" >&2; exit 1; }
+          fi
+
       # mix.exs must always name an UNRELEASED version. A nightly is a
       # prerelease of it, and a prerelease sorts below its base, so a base that
       # is already on the registry would produce a nightly older than something
@@ -100,6 +113,12 @@ jobs:
         env:
           INPUT_CHANNEL: ${{ inputs.channel }}
         run: bash packaging/scripts/release-npm/resolve-channel.sh
+
+      - name: Check whether consumable versions need publishing
+        id: consumables
+        env:
+          CHANNEL: ${{ steps.resolve.outputs.channel }}
+        run: bash packaging/scripts/release-npm/check-consumables.sh
 
       # A nightly is worth cutting only if the packages changed; see the script.
       - name: Gate nightly on package changes
@@ -384,6 +403,11 @@ jobs:
         with:
           path: artifacts
 
+      - name: Test and pack npm consumables
+        env:
+          GITHUB_WORKSPACE: ${{ github.workspace }}
+        run: bash packaging/scripts/release-npm/pack-consumables.sh
+
       # Never start a partial publish: require every published platform tarball.
       # darwin-x64 temporarily excluded (macos-13 runners unavailable).
       - name: Verify all platform artifacts present
@@ -409,6 +433,16 @@ jobs:
         env:
           DIST_TAG: ${{ needs.setup.outputs.dist_tag }}
         run: bash packaging/scripts/release-npm/dry-run-publish.sh
+
+      - name: Publish or dry-run npm consumables
+        env:
+          GITHUB_WORKSPACE: ${{ github.workspace }}
+          DIST_TAG: ${{ needs.setup.outputs.dist_tag }}
+          PUBLISH: ${{ needs.setup.outputs.publish }}
+          PUBLISH_CONTRACTS: ${{ needs.setup.outputs.publish_contracts }}
+          PUBLISH_CONVERSATION: ${{ needs.setup.outputs.publish_conversation }}
+          ASSERT_OIDC: 'true'
+        run: bash packaging/scripts/release-npm/publish-consumables.sh
 
       # No dist-tag step. An OIDC-exchanged credential authorizes `npm publish`
       # only, so `npm dist-tag add` cannot run here (npm/cli#8547) — and it is
