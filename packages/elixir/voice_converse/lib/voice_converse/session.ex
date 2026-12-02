@@ -37,7 +37,7 @@ defmodule VoiceConverse.Session do
 
     case Start.state(config, target, id, opts) do
       {:ok, state} ->
-        state = VoiceConverse.LiveContext.attach(state)
+        state = state |> VoiceConverse.LiveContext.attach() |> VoiceConverse.Session.BriefingRequest.on_start()
         state = if client = Keyword.get(opts, :client), do: add_subscriber(state, client), else: state
         {:ok, state, {:continue, :open_provider}}
 
@@ -68,6 +68,9 @@ defmodule VoiceConverse.Session do
 
   def handle_call({action, draft_id, opts}, from, state) when action in [:confirm_draft, :discard_draft],
     do: VoiceConverse.Session.Confirmation.handle_call(action, from, state, draft_id, opts)
+
+  def handle_call({:request_briefing, mode}, _from, state),
+    do: VoiceConverse.Session.BriefingRequest.client(state, mode)
 
   def handle_call(:await_started, _from, %{start_status: :started} = state), do: {:reply, :ok, state}
   def handle_call(:await_started, from, state), do: {:noreply, update_in(state.start_waiters, &[from | &1])}
