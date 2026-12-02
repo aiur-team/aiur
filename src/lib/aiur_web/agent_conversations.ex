@@ -200,8 +200,9 @@ defmodule AiurWeb.AgentConversations do
 
   defp create(request, marker, opts) do
     attrs = %{title: request.title, body: body(request, marker), labels: labels(request, opts)}
+    reason = "Separate host conversation request #{request.id}."
 
-    case Keyword.get(opts, :create_issue, &Tracker.create_issue/2).(attrs, caller: "agent_conversation_create") do
+    case Keyword.get(opts, :create_issue, &Tracker.create_issue/2).(attrs, caller: "agent_conversation_create", reason: reason) do
       {:ok, created} -> {:ok, ticket(created), true}
       {:error, _reason} = error -> error
     end

@@ -4,7 +4,7 @@ defmodule Aiur.Application.Children do
   """
 
   alias Aiur.Application.ExportChildren
-  alias Aiur.Application.ProjectChildren
+  alias Aiur.Application.{ProjectChildren, WorkflowRequest}
   alias Aiur.BuildOrder.Component, as: BuildOrders
   alias Aiur.Config, as: AiurConfig
   alias Aiur.Executor.Roster
@@ -234,7 +234,7 @@ defmodule Aiur.Application.Children do
       # over it.
       Aiur.UsageCompaction.Coordinator,
       Aiur.UsageAggregate.Store,
-      # Premise changes: the store reports, orchestration flags tickets, the inbox wakes the Executor.
+      Aiur.DecisionStore.ReadModel,
       {Aiur.DecisionStore, name: Aiur.DecisionStore, premise_notifier: &__MODULE__.premise_notifier/1},
       {Aiur.DecisionMetrics.Writer, path: Aiur.DecisionMetrics.metrics_file()},
       Aiur.DecisionMetrics,
@@ -363,9 +363,9 @@ defmodule Aiur.Application.Children do
             ]
           )
         ) ++
-        [Aiur.Orchestrator.UnresponsiveWatchdog] ++
-        List.wrap(if(recording?, do: Aiur.Executor.WakeHealth)) ++
-        List.wrap(ProjectChildren.agent_triggers_child()) ++ [Aiur.WorkflowEngine]
+        [Aiur.Orchestrator.UnresponsiveWatchdog | List.wrap(if(recording?, do: Aiur.Executor.WakeHealth))] ++
+        List.wrap(ProjectChildren.agent_triggers_child()) ++
+        [{Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2}, Aiur.Gateway.PlacementCache] ++ List.wrap(ProjectChildren.local_merge_queue_child(github_tracker?))
     )
     |> with_projects(projects, recording?)
   end
@@ -423,6 +423,7 @@ defmodule Aiur.Application.Children do
       if(dashboard?,
         do: [
           Aiur.RunTelemetry.RetainedCache,
+          Aiur.MainLineBuild.Cache,
           {AiurWeb.OperatorControlCenter.Analytics.Prewarmer, prewarm_on_start: Application.get_env(:aiur, :analytics_prewarm?, true)}
         ]
       )

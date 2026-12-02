@@ -17,11 +17,31 @@ defmodule Aiur.WorkflowEngine do
   @spec start(String.t(), String.t(), GenServer.server()) :: {:ok, map()} | {:error, term()}
   def start(type, ticket, server \\ Project.via(__MODULE__)), do: call(server, %{op: "start", type: type, ticket: ticket})
 
+  @spec start(String.t(), String.t(), map(), GenServer.server()) :: {:ok, map()} | {:error, term()}
+  def start(type, ticket, origin, server) do
+    call(server, Map.merge(Map.take(origin, ["request_ref", "interpretation"]), %{"op" => "start", "type" => type, "ticket" => ticket}))
+  end
+
+  @spec timing(String.t(), GenServer.server()) :: {:ok, map()} | {:error, term()}
+  def timing(ticket, server \\ Project.via(__MODULE__)), do: call(server, %{op: "timing", ticket: ticket})
+
+  @spec edit_interpretation(String.t(), String.t() | nil, GenServer.server()) :: {:ok, map()} | {:error, term()}
+  def edit_interpretation(ticket, interpretation, server \\ Project.via(__MODULE__)),
+    do: call(server, %{op: "interpretation", ticket: ticket, interpretation: interpretation})
+
   @spec show(String.t(), GenServer.server()) :: {:ok, map()} | {:error, term()}
   def show(ticket, server \\ Project.via(__MODULE__)), do: call(server, %{op: "show", ticket: ticket})
 
   @spec work(String.t(), map(), GenServer.server()) :: {:ok, map()} | {:error, term()}
   def work(ticket, params, server \\ Project.via(__MODULE__)), do: call(server, %{op: "work", ticket: ticket, params: params})
+
+  @doc false
+  @spec review_policy(map(), GenServer.server()) :: {:ok, term()} | {:error, term()}
+  def review_policy(request, server \\ Project.via(__MODULE__)), do: call(server, request)
+
+  @doc false
+  @spec start_policy_session() :: GenServer.on_start()
+  def start_policy_session, do: GenServer.start_link(__MODULE__, :policy_session)
 
   @doc "Classifies a dispatch candidate using the workflow runtime. Call from a dispatch validation task."
   @spec classify_expedite(Aiur.Issue.t(), GenServer.server()) :: Aiur.Issue.t()
@@ -51,7 +71,11 @@ defmodule Aiur.WorkflowEngine do
   def expedite_pr(id, facts, server), do: call(server, %{op: "expedite_pr", ticket: id, pr: facts})
 
   @impl true
-  @spec init(keyword()) :: {:ok, map(), {:continue, :connect}}
+  @spec init(keyword() | :policy_session) :: {:ok, map(), {:continue, :connect}}
+  def init(:policy_session) do
+    {:ok, %{settings: %{root: nil, definitions: "", interval: nil}, host: %{}, port: nil, pending: %{}, fragments: []}, {:continue, :connect}}
+  end
+
   def init(opts) do
     Project.adopt(opts)
 
@@ -61,7 +85,12 @@ defmodule Aiur.WorkflowEngine do
       interval: Keyword.get(opts, :interval, @interval)
     }
 
-    host = %{commands: opts[:commands] || DecisionStore, publish: opts[:publish] || (&Events.publish/3)}
+    host = %{
+      commands: opts[:commands] || DecisionStore,
+      publish: opts[:publish] || (&Events.publish/3),
+      request_time: opts[:request_time] || fn _id, _pos -> {:ok, nil} end
+    }
+
     {:ok, %{settings: settings, host: host, port: nil, pending: %{}, fragments: []}, {:continue, :connect}}
   end
 

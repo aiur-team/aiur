@@ -1,6 +1,7 @@
 defmodule Aiur.BuildOrder.ComponentTest do
   use ExUnit.Case, async: false
 
+  alias Aiur.Application.WorkflowRequest
   alias Aiur.BuildOrder.Component
 
   @config_keys [
@@ -93,6 +94,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.UsageLedger,
     Aiur.UsageCompaction.Coordinator,
     Aiur.UsageAggregate.Store,
+    Aiur.DecisionStore.ReadModel,
     {Aiur.DecisionStore, [name: Aiur.DecisionStore, premise_notifier: &Aiur.Application.Children.premise_notifier/1]},
     {Aiur.DecisionMetrics.Writer, [path: @metrics_path]},
     Aiur.DecisionMetrics,
@@ -189,6 +191,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.Experiments.Analyst,
     Aiur.Experiments.AnalystTrigger,
     Aiur.RunTelemetry.RetainedCache,
+    Aiur.MainLineBuild.Cache,
     {AiurWeb.OperatorControlCenter.Analytics.Prewarmer, prewarm_on_start: true},
     Aiur.BuildOrder.TicketTimelineCache,
     {DynamicSupervisor, [strategy: :one_for_one, name: Aiur.Instance.GlobalServices]},
@@ -238,7 +241,9 @@ defmodule Aiur.BuildOrder.ComponentTest do
           Aiur.ControlCLI.PendingCommands,
           Aiur.Orchestrator.UnresponsiveWatchdog,
           Aiur.Executor.WakeHealth,
-          Aiur.WorkflowEngine
+          {Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2},
+          Aiur.Gateway.PlacementCache,
+          Aiur.LocalMergeQueue
         ]
 
     assert Aiur.Application.child_specs(@opts) == expected
@@ -249,6 +254,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
         &(&1 in [
             AiurWeb.ControlCenterCache,
             Aiur.RunTelemetry.RetainedCache,
+            Aiur.MainLineBuild.Cache,
             {AiurWeb.OperatorControlCenter.Analytics.Prewarmer, prewarm_on_start: true},
             Aiur.BuildOrder.TicketTimelineCache,
             AiurWeb.FinancialData.Supervisor,

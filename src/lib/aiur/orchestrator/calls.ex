@@ -1,5 +1,8 @@
 defmodule Aiur.Orchestrator.Calls do
   @moduledoc "Synchronous Orchestrator message routing; clause order follows the GenServer facade."
+
+  require Logger
+
   alias Aiur.Orchestrator.{BuildQueueClaimProbe, Cancellation, GlobalPause, Interrupts, Lifecycle, LifecycleFence, Parking, PauseResume, PriorityControl, Slots, SpendCap, StatusReport}
   alias Aiur.Orchestrator.CommandOverrideContext
   alias Aiur.Orchestrator.Dispatcher.Launch
@@ -190,6 +193,9 @@ defmodule Aiur.Orchestrator.Calls do
   def handle_call({:pin_rework, identifier}, _from, state) when is_binary(identifier),
     do: {:reply, :ok, LifecycleFence.pin_rework(state, identifier)}
 
+  def handle_call({:handoff_blocked?, %Aiur.Issue{} = issue}, _from, state),
+    do: {:reply, LifecycleFence.handoff_blocked?(state, issue), state}
+
   def handle_call({:ensure_remote_control_trust, workspace}, from, state)
       when is_binary(workspace),
       do: RC.ensure_remote_control_trust_call(state, workspace, from)
@@ -301,18 +307,48 @@ defmodule Aiur.Orchestrator.Calls do
       when is_binary(issue_identifier),
       do: OM.fail_delivered_queue_items_call(state, issue_identifier, reason)
 
+  # is_list/1 also accepts improper lists, which the digest code cannot enumerate.
+  defguardp is_proper_list(list) when is_integer(length(list))
+
   @spec handle_cast(term(), Aiur.Orchestrator.State.t()) :: {:noreply, Aiur.Orchestrator.State.t()}
   def handle_cast({:enqueue_event_digest_async, identifier, event, %{subscribed_to: subs}}, state)
-      when is_binary(identifier) and is_map(event) and is_list(subs) do
-    {:noreply, OM.enqueue_event_digest_item(state, identifier, [event], event, subscribed_to: subs)}
+      when is_binary(identifier) and is_map(event) and is_proper_list(subs) do
+    enqueue_event_digest_cast(state, identifier, [event], event, subscribed_to: subs)
+  end
+
+  def handle_cast({:enqueue_event_digest_async, identifier, event, context}, state)
+      when is_binary(identifier) and is_map(event) and is_map(context) and not is_map_key(context, :subscribed_to) do
+    handle_cast({:enqueue_event_digest_async, identifier, event, %{subscribed_to: []}}, state)
   end
 
   def handle_cast({:enqueue_event_digest_batch_async, identifier, events}, state)
-      when is_binary(identifier) and is_list(events) do
-    {:noreply, OM.enqueue_event_digest_item(state, identifier, events, %{events: events})}
+      when is_binary(identifier) and is_proper_list(events) do
+    enqueue_event_digest_cast(state, identifier, events, %{events: events}, [])
   end
 
   def handle_cast({:fast_lane_demoted, id}, state), do: {:noreply, Launch.demote_fast_lane(state, id)}
+
+  def handle_cast(_message, state), do: drop_malformed_cast(state)
+
+  defp enqueue_event_digest_cast(state, identifier, events, summary_source, opts) do
+    if Enum.all?(events, &valid_digest_event?/1) do
+      {:noreply, OM.enqueue_event_digest_item(state, identifier, events, summary_source, opts)}
+    else
+      drop_malformed_cast(state)
+    end
+  end
+
+  defp valid_digest_event?(event) when is_map(event) do
+    topic = Map.get(event, :topic) || Map.get(event, "topic")
+    is_nil(topic) or is_binary(topic)
+  end
+
+  defp valid_digest_event?(_event), do: false
+
+  defp drop_malformed_cast(state) do
+    Logger.warning("Orchestrator dropped a malformed cast")
+    {:noreply, state}
+  end
 
   # Republish a collapsed timer wake so status shows its new countdown (#2640).
   # Coalesced requests do not change the countdown.

@@ -67,6 +67,8 @@ tracker:
     agent_core_limit_per_hour: 250
     agent_graphql_limit_per_hour: 600
     agent_search_limit_per_hour: 600
+# For gateway placement, set gateway.capabilities: [assets:games] in ~/.aiur/machine on the machine with the assets.
+# Label a ticket requires:assets:games. Cross-gateway placement uses instance.ownership: github and shared instance heartbeats.
 instance:
   mode: local                        # local | hosted; hosted requires safe boundaries and API-key auth/fallback
   deployment_kind: operator         # operator | consumer; hosted consumers use API keys only
@@ -87,7 +89,19 @@ instance:
 #   full_ci_labels: [main-fix]
 #   full_ci_paths: []               # changed-path globs forcing full CI
 #   premerge_checks: []             # commands on the merge result
+#   local_queue:                    # opt in with ci: external
+#     runner: /opt/aiur/local-ci-runner
+#     gates:
+#       build:
+#         command: ./ci/build
+#     lanes: {}                     # optional PR label -> additional gates
+#     publish: /opt/aiur/publish     # optional, runs after merge
 #   attribution_scan: false
+#   review_policy:                 # omit to keep legacy review behavior
+#     mode: required               # required | off
+#     basis: creative
+#     tickets:
+#       "42": {mode: off, basis: engineering, pull_request: 57}
 #   main_watch:
 #     enabled: false
 #     workflows: []                 # empty = all base-branch workflows
@@ -173,6 +187,8 @@ hooks:
 agent:
   # ci_recovery_enabled: true             # false disables automatic CI reruns
   # ci_recovery_max_per_poll: 5
+  # ci_recovery_max_per_head: 2           # automatic retry rounds on the same PR head
+  # flake_repair_passes: 3                # consecutive test passes on the repair head
   # ci_recovery_max_per_hour: 20
   # non_closing_merge_marker: needs-triage # label applied to an own-PR reference without closing keywords
   # relay: true                         # detached transport for local Codex / headless Claude
@@ -298,3 +314,9 @@ netlify:
 #     executor_ack_ms: 300000
 #     executor_answer_ms: 900000
 #     urgent_factor: 0.5
+
+# Source deployments can schedule aiurdev release-keeper.
+# release:
+#   windows: [0, 12]                  # one-hour UTC windows, at most two
+#   proof_timeout_seconds: 300         # wait for a new dispatch before rollback
+#   busy_hook: /path/to/check-busy      # optional, exit zero when safe to swap

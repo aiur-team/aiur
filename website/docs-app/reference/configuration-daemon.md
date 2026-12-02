@@ -20,7 +20,11 @@ Runtime overrides set with `aiur set` are operator-owned and stored per instance
 
 Live keys: `agent.max_concurrent_builds`, `agent.max_concurrent_agents_by_state`, `agent.priority`, `agent.routing`, `build_queue.max_active_sets`, `instance.ignore.tickets`, `instance.owns`, `instance.pool`, `capacity.sources.<backend>.reserve.percent` (may only raise the reserve).
 
-Precedence: session `set max-agents` (agent cap), runtime overrides, YAML, defaults. With resource-based concurrency enabled, the lower of the session and configured caps applies. `aiur set --list` shows provenance; `aiur set --unset <key>` restores YAML.
+The `set max-agents` cap takes precedence over runtime overrides, YAML, and defaults. With resource-based concurrency enabled, the lower of the override and configured caps applies.
+
+The override survives restarts and reloads that keep the configured cap. A live reload that changes `agent.max_concurrent_agents` clears the override.
+
+`aiur set --list` shows provenance. `aiur set --unset <key>` restores YAML.
 
 ## Environment variables
 Environment variables are declared once in the env schema (`Aiur.Env.Schema`), which validates them at startup and generates the checked-in `.env.example` (run `mix aiur.env.example` from `src/` to regenerate; a CI check fails when the example drifts from the schema).
@@ -376,7 +380,7 @@ These policy keys never grant transport access by themselves. The supervisor API
 | --- | --- | --- | --- |
 | `server.allowed_hosts` | array | derived | Additional accepted Host names; the public URL host and loopback addresses are always accepted. |
 | `server.dashboard_origins` | array | `[]` | Origins (`https://host[:port]`) allowed to read `GET /api/v1/gateway/summary` and to `POST` the four gateway/fleet pause routes cross-origin with credentials; `http` only on loopback. Every other write stays same-origin. |
-| `server.gateway_hello` | boolean | derived | Answer the unauthenticated `GET /api/v1/gateway/hello` (gateway id, label, build, TLS fingerprint, enrollment). Default `true` on a loopback or tailnet bind (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) and `false` on any other bind; an explicit value always wins. When off the route answers 404, and `POST /api/v1/gateway/enroll` does too. |
+| `server.gateway_hello` | boolean | derived | Answer the unauthenticated `GET /api/v1/gateway/hello` (gateway id, label, build, TLS fingerprint, enrollment, and configured capability names). Default `true` on a loopback or tailnet bind (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) and `false` on any other bind; an explicit value always wins. When off the route answers 404, and `POST /api/v1/gateway/enroll` does too. |
 | `server.host` | string | `127.0.0.1` | HTTP bind address. `0.0.0.0` exposes the dashboard to the LAN; there is no automatic Tailscale detection. |
 | `server.port` | integer | 0 | HTTP port; 0 selects a free OS port. |
 | `server.public_url` | string | nil | Absolute `http://` or `https://` URL for generated links and Host/origin allowlists; other values fail config load. Loopback listeners also accept tailnet hosts. |

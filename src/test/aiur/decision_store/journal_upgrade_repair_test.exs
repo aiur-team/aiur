@@ -5,6 +5,7 @@ defmodule Aiur.DecisionStore.JournalUpgradeRepairTest do
 
   import ExUnit.CaptureIO
 
+  alias Aiur.CommandsCLI
   alias Aiur.CommandsCLI.Repair
   alias Aiur.DecisionValidation
 
@@ -119,8 +120,7 @@ defmodule Aiur.DecisionStore.JournalUpgradeRepairTest do
 
       pid = start_store!(dir, dispatch_delay_ms: 60_000)
       assert {:corrupt, 3, :event_content_hash_mismatch} = DecisionStore.health(pid)
-      # Replay stops at the damaged record, so the later Command is invisible.
-      assert {:error, :not_found} = DecisionStore.get(later.decision_id, pid)
+      assert {:ok, %{decision_status: :open}} = DecisionStore.get(later.decision_id, pid)
 
       assert {:ok, report} = DecisionStore.repair_journal(pid)
       assert report.health == :writable
@@ -143,6 +143,48 @@ defmodule Aiur.DecisionStore.JournalUpgradeRepairTest do
       pid = start_store!(dir, dispatch_delay_ms: 60_000)
       assert DecisionStore.health(pid) == :writable
       assert {:ok, %{decision_status: :moot}} = DecisionStore.get(open.decision_id, pid)
+    end
+
+    test "shows readable open Commands after a damaged first record and reports partial until repair", %{dir: dir} do
+      {_answered, open} = journal_with_answer(dir)
+      path = Path.join(dir, "decisions.ndjson")
+      checkpoint = File.read!(Path.join(dir, "decisions.json"))
+      corrupt = "{\"incomplete\":\n"
+      intact = File.read!(path)
+      [_, _, answer_line | _] = String.split(intact, "\n", trim: true)
+      damaged = corrupt <> answer_line <> "\n" <> intact
+      File.write!(path, damaged)
+
+      pid = start_store!(dir, dispatch_delay_ms: 60_000)
+      opts = [decision_store: pid, decision_metrics: make_ref(), pending_fun: fn -> [] end]
+      assert {:ok, partial} = CommandsCLI.build(opts)
+      assert [%{"decision_id" => id}] = partial["data"]["page"]["decisions"]
+      assert id == open.decision_id
+      assert partial["data"]["page"]["partial_results?"]
+      assert partial["data"]["retained_counts"]["open"] == 1
+
+      for source <- ~w(decision_page retained_counts) do
+        assert %{"state" => "partial", "partial" => true, "reasons" => ["retained_store_partial", "run_aiur_commands_repair"]} = partial["sources"][source]
+      end
+
+      assert File.read!(path) == damaged
+      assert File.read!(Path.join(dir, "decisions.json")) == checkpoint
+
+      assert {:ok,
+              %{
+                health: :writable,
+                quarantined: [%{line: 1, reason: :invalid_json}, %{line: 2, reason: {:invalid_transition, :decision_not_found}}]
+              }} = DecisionStore.repair_journal(pid)
+
+      assert File.read!(path) == intact
+      assert {:ok, available} = CommandsCLI.build(opts)
+      assert [%{"decision_id" => ^id}] = available["data"]["page"]["decisions"]
+      refute available["data"]["page"]["partial_results?"]
+      assert available["data"]["retained_counts"]["open"] == 1
+
+      for source <- ~w(decision_page retained_counts) do
+        assert %{"state" => "available", "partial" => false, "reasons" => []} = available["sources"][source]
+      end
     end
 
     test "a verified journal is left untouched", %{dir: dir} do

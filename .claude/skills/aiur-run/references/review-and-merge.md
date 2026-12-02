@@ -1,5 +1,16 @@
 # Review and merge
 
+Read `aiur status` for the configured repository and ticket review policy.
+`aiur pr merge --dry-run` evaluates the policy for a specific pull request.
+Workers own implementation code review and should finish it at the pushed
+head while CI runs. For `off`, the worker's exact-head self-review and
+required checks release the PR to the landing watcher. For `required`, an
+allowlisted human approves the exact head before the watcher can land it.
+Use the queue-review workflow below for repositories on legacy rules or when
+the effective policy requires your human review. Continue creative review
+and functional QA through their own gates, using a blocking Command when a
+decision must precede landing.
+
 ### Review the queue in parallel, with background agents
 
 **Review is the Executor's own throughput ceiling, and reviewing serially is the

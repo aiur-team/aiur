@@ -24,6 +24,7 @@ defmodule Aiur.CommandsFacadeTest do
     capabilities: {Aiur.DecisionStore.CapabilityProvider, :capabilities},
     query_list: {Aiur.DecisionQuery, :list},
     list_decisions: {Aiur.DecisionStore, :list},
+    dispatch_decisions: {Aiur.DecisionStore.Reads, :dispatch_decisions},
     decision_stale_topic: {Aiur.DecisionAttentionSignals, :stale_topic},
     query_get: {Aiur.DecisionQuery, :get},
     query_counts: {Aiur.DecisionQuery, :counts},

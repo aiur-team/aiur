@@ -120,6 +120,8 @@ Governed `gh` calls run for at most 120 seconds. `AIUR_GH_CALL_TIMEOUT_SECONDS` 
 
 Before handoff, if the PR body has stale or invalid local-test evidence, the daemon checks `.aiur-runtime/tmp/pr.md` in the agent workspace. A regular file no larger than 1 MB is accepted only when it passes the PR body lint for the current PR head. Aiur applies it with the daemon credential and verifies the stored body before allowing handoff.
 
+For both `ci-wait` and `human-review`, the transition compares `Tested head` with the head in its existing PR read. If the SHAs differ, run `aiur pre-pr` in the Aiur repository, then hand off without pushing again.
+
 Agent processes do **not** inherit `GITHUB_TOKEN` or `GH_TOKEN`. The daemon scrubs them from every agent environment and instead writes the bot PAT to a
 credential file (`~/.aiur/github-budget/agent-token`) that the `gh` guard
 reads.
@@ -168,6 +170,8 @@ Mismatched heads or base branches, malformed observations, and unreadable compar
 A head pushed after approval is classified once per approved/new head pair by the CI poller: one `pulls/{n}` read and up to three compare reads, attributed to `approval_carry`.
 
 A worker's `human-review` handback also reads the PR's approval (one GraphQL read, `approved_handoff`) and, when the approved commit is not the head, repeats the `approval_carry` reads on every such handback.
+
+For a rework ticket with an open creator Command and no open PR, Aiur checks the open PR listing for replacements, then reads closed PRs on the ticket branch and searches for linked closed PRs. The latest PR must have a merge timestamp.
 
 The approval carries across merges and rebases when the contribution diff (merge base to head) is unchanged. The REST comparison checks changed lines and surviving context, allowing positions to shift with base edits. The PR body `Tested head` must name the new head.
 

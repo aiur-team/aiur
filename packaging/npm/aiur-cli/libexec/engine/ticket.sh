@@ -3,8 +3,9 @@ cmd_ticket() {
   case "${1:-}" in
     owner|assign) cmd_ticket_ownership "$@"; return ;;
     reopen) shift; cmd_ticket_reopen "$@"; return ;;
+    find|create|update) cmd_ticket_intake "$@"; return ;;
     estimate) ;;
-    *) echo 'aiur: unknown ticket subcommand (expected estimate, reopen, owner or assign)' >&2; exit 64 ;;
+    *) echo 'aiur: unknown ticket subcommand (expected find, create, update, estimate, reopen, owner or assign)' >&2; exit 64 ;;
   esac
   shift
   local id="${1:-}" hours="" reason="" by="cli:${USER:-unknown}" clear=0 json=0 arg opts
@@ -50,6 +51,29 @@ cmd_ticket() {
   fi
   [ "$json" -eq 0 ] || opts="$opts, json: true"
   run_control_rpc "Aiur.AgentControlCLI.ticket_estimate([$opts])"
+}
+
+cmd_ticket_intake() {
+  local operation="$1" path="${2:-}" payload project_opts=""
+  if [ "$#" -ne 2 ]; then
+    printf '%s\n' "usage: aiur ticket $operation <request.json|->" >&2
+    return 64
+  fi
+  if [ -n "${AIUR_AGENT_WORKSPACE:-}" ] && [ "$operation" != find ]; then
+    printf '%s\n' 'aiur: worker ticket writes use the aiur_ticket_follow_up tool' >&2
+    return 64
+  fi
+  if [ "$path" = - ]; then
+    payload="$(LC_ALL=C head -c 45001)" || return 64
+  else
+    payload="$(LC_ALL=C head -c 45001 -- "$path")" || return 64
+  fi
+  if [ "$(printf '%s' "$payload" | wc -c)" -gt 45000 ]; then
+    printf '%s\n' 'aiur: ticket request exceeds 45000 bytes' >&2
+    return 64
+  fi
+  aiur_ticket_project_join project_opts
+  AIUR_CONTROL_COMMAND="ticket $operation" run_control_rpc "Aiur.ControlCLI.TicketIntake.rpc(\"$operation\", Base.decode64!(\"$(encode_control_value "$payload")\")${project_opts:+, $project_opts})"
 }
 
 # `owner <n> [--json]` and `assign <n> --to <gateway> --reason <text> [--force] [--as <id>] [--json]`.
@@ -193,4 +217,12 @@ cmd_rework() {
   else
     run_control_rpc "Aiur.AgentControlCLI.rework(\"$id\", Base.decode64!(\"$(encode_control_value "$reason")\"))"
   fi
+}
+
+# `blocker confirm|dismiss <ticket> <blocker>`: the Executor's verdict on a worker-declared blocker.
+cmd_blocker() {
+  local usage='usage: aiur blocker confirm|dismiss <ticket> <blocker>'
+  case "${1:-}" in confirm|dismiss) ;; *) echo "$usage" >&2; exit 64 ;; esac
+  [ "$#" -eq 3 ] && [[ "$2" =~ ^[1-9][0-9]{0,9}$ ]] && [[ "$3" =~ ^[1-9][0-9]{0,9}$ ]] || { echo "$usage" >&2; exit 64; }
+  run_control_rpc "Aiur.AgentControlCLI.blocker([action: :$1, ticket: \"$2\", blocker: \"$3\"])"
 }

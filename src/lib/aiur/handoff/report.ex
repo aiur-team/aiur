@@ -23,7 +23,7 @@ defmodule Aiur.Handoff.Report do
   def latest_all(opts \\ []) do
     case Registry.project_ids() do
       [] -> latest(opts)
-      projects -> projects |> project_reports(opts) |> combine()
+      projects -> projects |> project_reports(opts) |> combine(opts[:expected_id])
     end
   end
 
@@ -38,8 +38,10 @@ defmodule Aiur.Handoff.Report do
     |> Task.await_many(10_000)
   end
 
-  defp combine(reports) do
-    case for({:ok, r} <- reports, do: r) do
+  defp combine(reports, expected_id) do
+    expected = if is_binary(expected_id), do: String.split(expected_id, ",")
+
+    case for({:ok, r} <- reports, is_nil(expected) or r.handoff_id in expected, do: r) do
       [] -> Enum.find(reports, :none, &match?({:error, _}, &1))
       oks -> {:ok, merge(oks)}
     end
@@ -51,9 +53,16 @@ defmodule Aiur.Handoff.Report do
       written_at: reports |> Enum.map(& &1.written_at) |> Enum.min(),
       completed_at: reports |> Enum.map(& &1.completed_at) |> Enum.max(),
       gap_ms: reports |> Enum.map(& &1.gap_ms) |> Enum.reject(&is_nil/1) |> Enum.max(fn -> nil end),
+      adoption_ms: max_timing(reports, :adoption_ms),
+      cold_poll_ms: max_timing(reports, :cold_poll_ms),
       adopted: Enum.flat_map(reports, & &1.adopted),
       fallback: Enum.flat_map(reports, & &1.fallback)
     }
+  end
+
+  defp max_timing(reports, key) do
+    values = Enum.map(reports, &Map.fetch!(&1, key))
+    if Enum.all?(values, &is_integer/1), do: Enum.max(values)
   end
 
   @spec from_record(map()) :: map()
@@ -65,9 +74,31 @@ defmodule Aiur.Handoff.Report do
       written_at: record["written_at"],
       completed_at: record["completed_at"],
       gap_ms: gap(record["written_at"], record["completed_at"]),
+      adoption_ms: record["adoption_ms"],
+      cold_poll_ms: record["cold_poll_ms"],
       adopted: Enum.filter(outcomes, &(&1["status"] == "adopted")),
       fallback: Enum.filter(outcomes, &(&1["status"] == "fallback"))
     }
+  end
+
+  @doc false
+  @spec warn_slow(map(), keyword()) :: :ok
+  def warn_slow(report, opts) do
+    with seconds when is_integer(seconds) and seconds > 0 <- opts[:slow_after_seconds],
+         gap when is_integer(gap) and gap > seconds * 1_000 <- report.gap_ms do
+      emit = Keyword.get(opts, :emit_alert, &Aiur.Alerts.emit_system/2)
+
+      emit.("system.restart.handoff.slow",
+        message: "Handoff #{report.handoff_id} took #{gap}ms",
+        reason: "The gap from snapshot to adoption exceeded #{seconds}s. Inspect the restart timing with aiur status --handoff.",
+        dedup_key: {"", "restart.handoff.slow", report.handoff_id},
+        needs_attention: true,
+        severity: "warning",
+        central: true
+      )
+    end
+
+    :ok
   end
 
   @spec notify(keyword()) :: :ok

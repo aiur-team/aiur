@@ -16,7 +16,9 @@
   ],
   "optional": [],
   "owns": {
-    "config": [],
+    "config": [
+      "release"
+    ],
     "env": [
       "AIUR_AGENT_TMPFILE",
       "AIUR_ALERT_LEDGER_PATH_FILE",
@@ -28,6 +30,7 @@
       "AIUR_OPERATOR_PID",
       "AIUR_PROJECT_ROOT",
       "AIUR_RELEASE_DIR",
+      "AIUR_RELEASE_KEEPER_PROOF",
       "AIUR_RELEASE_NODE",
       "AIUR_SESSION_TMPFILE",
       "AIUR_WORKSPACE_ROOT_FILE",
@@ -49,9 +52,13 @@
     "type": "included"
   },
   "docs": [
-    "reference/cli.md"
+    "reference/cli-development.md",
+    "reference/cli.md",
+    "reference/configuration-notes.md"
   ],
-  "config": [],
+  "config": [
+    "release"
+  ],
   "env": [
     "AIUR_AGENT_TMPFILE",
     "AIUR_ALERT_LEDGER_PATH_FILE",
@@ -63,6 +70,7 @@
     "AIUR_OPERATOR_PID",
     "AIUR_PROJECT_ROOT",
     "AIUR_RELEASE_DIR",
+    "AIUR_RELEASE_KEEPER_PROOF",
     "AIUR_RELEASE_NODE",
     "AIUR_SESSION_TMPFILE",
     "AIUR_WORKSPACE_ROOT_FILE",

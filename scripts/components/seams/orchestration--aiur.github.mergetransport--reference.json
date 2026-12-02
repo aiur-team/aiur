@@ -1,0 +1,12 @@
+{
+  "from": "orchestration",
+  "to_module": "Aiur.GitHub.MergeTransport",
+  "kind": "reference",
+  "only_paths": [
+    "src/lib/aiur/landing_watch/policy_landing.ex",
+    "src/lib/aiur/local_merge_queue/admission.ex",
+    "src/lib/aiur/local_merge_queue/publisher.ex",
+    "src/lib/aiur/local_merge_queue/worker.ex"
+  ],
+  "reason": "#8313: use governed GitHub decisions and credentials for the exact local candidate"
+}

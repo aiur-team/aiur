@@ -1,7 +1,7 @@
 defmodule Aiur.AgentRunner.NoChangeHandoff do
   @moduledoc "Verifies and records a worker's no-change completion claim."
 
-  alias Aiur.{Issue, Orchestrator.TicketTransition}
+  alias Aiur.{Config, Issue, Orchestrator.TicketTransition}
 
   @spec finish(Issue.t(), map(), Path.t() | nil, keyword()) :: {:ok, map()} | {:error, term()}
   def finish(issue, evidence, workspace, opts) do
@@ -14,7 +14,7 @@ defmodule Aiur.AgentRunner.NoChangeHandoff do
   end
 
   defp verify_on_base(commit, workspace, opts) when is_binary(workspace) do
-    base = Keyword.get(opts, :base_branch, System.get_env("AIUR_BASE_BRANCH"))
+    base = Keyword.get(opts, :base_branch) || Config.base_branch() || System.get_env("AIUR_BASE_BRANCH")
     verifier = Keyword.get(opts, :no_change_verifier, &default_verify/3)
 
     if is_binary(base) and String.trim(base) != "" do

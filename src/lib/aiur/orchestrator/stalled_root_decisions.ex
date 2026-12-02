@@ -6,6 +6,7 @@ defmodule Aiur.Orchestrator.StalledRootDecisions do
   alias Aiur.{Config, DecisionStore, DispatchBudgetStore, Issue}
   alias Aiur.Orchestrator.Dispatcher.Budgets
   alias Aiur.Orchestrator.DispatchPolicy
+  alias Aiur.Orchestrator.OverrideStore
   alias Aiur.Orchestrator.StalledRootOptimistic
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.TrackerTasks
@@ -42,7 +43,7 @@ defmodule Aiur.Orchestrator.StalledRootDecisions do
     stalled = stalled_roots(state, counted ++ uncounted_latches(state, counted, by_id), by_id)
     Enum.each(stalled, fn {root, reason} -> submit(root, reason, store) end)
 
-    if optimistic_known?, do: withdraw_recovered(state, roots, stalled, issues, evidence, store)
+    if optimistic_known?, do: withdraw_recovered(OverrideStore.list(store), state, roots, stalled, issues, evidence, store)
   catch
     :exit, reason -> Logger.warning("Stalled-root Command sweep failed: #{inspect(reason)}")
   end
@@ -67,7 +68,10 @@ defmodule Aiur.Orchestrator.StalledRootDecisions do
   defp local_issue(%{cross_repo?: true}, _by_id), do: nil
   defp local_issue(root, by_id), do: Map.get(by_id, root.id)
 
-  defp withdraw_recovered(state, roots, stalled, issues, evidence, store) do
+  defp withdraw_recovered({:error, reason}, _state, _roots, _stalled, _issues, _evidence, _store),
+    do: Logger.warning("Stalled-root Command sweep failed: #{inspect(reason)}")
+
+  defp withdraw_recovered({:ok, decisions}, state, roots, stalled, issues, evidence, store) do
     held = MapSet.new(roots, &source_id(&1.key))
     active = MapSet.new(stalled, fn {root, _reason} -> source_id(root.key) end)
     active = Enum.reduce(roots, active, fn root, acc -> if root[:recovery_pending?], do: MapSet.put(acc, source_id(root.key)), else: acc end)
@@ -76,7 +80,7 @@ defmodule Aiur.Orchestrator.StalledRootDecisions do
     by_identifier = Map.new(issues, &{&1.identifier, &1})
     evidence = %{held: held, released: released, healthy: healthy, complete?: evidence.complete?}
 
-    for %{kind: @kind, source_id: "stalled-root:" <> _} = decision <- DecisionStore.list(store),
+    for %{kind: @kind, source_id: "stalled-root:" <> _} = decision <- decisions,
         not decision.stalled_root_recovered?,
         not MapSet.member?(active, decision.source_id),
         recovered?(decision, state, by_identifier, evidence) do
@@ -212,12 +216,10 @@ defmodule Aiur.Orchestrator.StalledRootDecisions do
   end
 
   defp save(payload, ticket, mode, store) do
-    case DecisionStore.request(payload, [ticket: ticket, reconcile_stalled_root: mode], store) do
+    case OverrideStore.request(payload, [ticket: ticket, reconcile_stalled_root: mode], store) do
       {:ok, _} -> :ok
       {:error, reason} -> Logger.warning("Stalled-root Command could not be saved for #{ticket.identifier}: #{inspect(reason)}")
     end
-  catch
-    :exit, reason -> Logger.warning("Stalled-root Command store unavailable for #{ticket.identifier}: #{inspect(reason)}")
   end
 
   defp impact(nil), do: "Dependent count is unavailable."

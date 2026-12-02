@@ -1,10 +1,13 @@
 Code.require_file("../support/decision_store_case.ex", __DIR__)
+Code.require_file("workflow_engine_timing_cases.exs", __DIR__)
 
 defmodule Aiur.WorkflowEngineTest do
   use Aiur.DecisionStoreCase, async: false
+  use Aiur.WorkflowEngineTimingCases
 
   import Plug.Conn, only: [put_req_header: 3]
 
+  alias Aiur.Application.WorkflowRequest
   alias Aiur.Events.Exchange
   alias Aiur.Orchestrator.{Calls, Dispatcher, Slots, State, TrackerTasks}
   alias Aiur.PrMerge.Gate
@@ -70,7 +73,15 @@ defmodule Aiur.WorkflowEngineTest do
     assert {:ok, _} = Registry.register_root(project)
     Context.put(project)
     exchange = start_supervised!({Exchange, name: Project.name(Exchange, project.id)})
-    opts = [name: Project.name(WorkflowEngine, project.id), root: Path.join(dir, "instances"), definitions: definitions, commands: store, interval: nil]
+
+    opts = [
+      name: Project.name(WorkflowEngine, project.id),
+      root: Path.join(dir, "instances"),
+      definitions: definitions,
+      commands: store,
+      interval: nil,
+      request_time: &WorkflowRequest.time/2
+    ]
 
     %{engine: start_supervised!({WorkflowEngine, opts}), store: store, opts: opts, definitions: definitions, exchange: exchange}
   end
@@ -141,8 +152,10 @@ defmodule Aiur.WorkflowEngineTest do
     forged = "00000000-0000-0000-0000-000000000000"
     reject = Map.put(work("complete", mock), "token", forged)
     assert {:error, {:invalid_workflow, "attempt lease has expired or changed"}} = WorkflowEngine.work("801", reject, ctx.engine)
-    accepted = Map.put(reject, "token", actual)
+    opaque_output = %{"artifacts" => ["legacy-reference"], "captured_at" => "legacy-value"}
+    accepted = Map.merge(reject, %{"token" => actual, "output" => opaque_output})
     assert {:ok, saved} = WorkflowEngine.work("801", accepted, ctx.engine)
+    assert attempt(saved, mock["id"])["output"] == opaque_output
     assert {:ok, ^saved} = WorkflowEngine.work("801", accepted, ctx.engine)
   end
 
@@ -292,15 +305,23 @@ defmodule Aiur.WorkflowEngineTest do
     String.trim(output)
   end
 
+  defp workflow_http(method, suffix, body \\ nil) do
+    http(method, "/api/v1/workflows/instances#{suffix}?project=test/workflow", body)["data"]
+  end
+
   defp claim_over_http(attempt) do
     Aiur.TestSupport.start_owned_endpoint!()
+    %{"data" => workflow_http(:post, "/801/work", work("claim", attempt))}
+  end
+
+  defp http(method, path, body) do
     config = Endpoint.config(:dashboard_writable, false)
     Phoenix.Config.put(Endpoint, :dashboard_writable, true)
 
     try do
       conn =
-        :post
-        |> Plug.Test.conn("/api/v1/workflows/instances/801/work?project=test/workflow", Jason.encode!(work("claim", attempt)))
+        method
+        |> Plug.Test.conn(path, if(body, do: Jason.encode!(body), else: ""))
         |> put_req_header("content-type", "application/json")
         |> put_req_header("origin", "http://localhost")
         |> put_req_header("x-aiur-request", "1")
@@ -328,9 +349,10 @@ defmodule Aiur.WorkflowEngineTest do
 
   defp work(op, attempt), do: %{"op" => op, "attempt" => attempt["id"]}
 
-  defp complete(engine, attempt, output) do
+  defp complete(engine, attempt, output, options \\ %{}) do
     assert {:ok, %{"lease" => %{"token" => token}}} = WorkflowEngine.work("801", work("claim", attempt), engine)
-    assert {:ok, _} = WorkflowEngine.work("801", Map.merge(work("complete", attempt), %{"token" => token, "output" => output}), engine)
+    params = Map.merge(options, %{"op" => "complete", "attempt" => attempt["id"], "token" => token, "output" => output})
+    assert {:ok, _} = WorkflowEngine.work("801", params, engine)
     attempt["id"]
   end
 
