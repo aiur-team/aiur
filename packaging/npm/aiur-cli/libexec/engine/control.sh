@@ -227,7 +227,7 @@ cancel_timeout_watchdog() {
 
 run_release_rpc_with_timeout() {
   local expression="$1" timeout output_file timeout_file output_limit_file pid watchdog_pid status grouped=0 size
-  local max_output_bytes=8388608
+  local max_output_bytes=67108864
   local max_output_blocks=$((max_output_bytes / 512))
   timeout="$(control_rpc_timeout_seconds)"
   output_file="$(mktemp "${TMPDIR:-/tmp}/aiur-control-rpc-output.XXXXXX")"
@@ -238,11 +238,11 @@ run_release_rpc_with_timeout() {
   AIUR_CONTROL_RPC_OUTPUT_LIMIT=0
 
   if command -v setsid >/dev/null 2>&1; then
-    setsid bash -c 'ulimit -f "$1" || exit 125; shift; exec "$@"' \
+    setsid bash -c 'ulimit -c 0; ulimit -f "$1" || exit 125; shift; exec "$@"' \
       bash "$max_output_blocks" "$release_bin" rpc "$expression" >"$output_file" 2>&1 &
     grouped=1
   else
-    (ulimit -f "$max_output_blocks" || exit 125; exec "$release_bin" rpc "$expression") \
+    (ulimit -c 0; ulimit -f "$max_output_blocks" || exit 125; exec "$release_bin" rpc "$expression") \
       >"$output_file" 2>&1 &
   fi
   pid=$!
@@ -374,7 +374,7 @@ run_control_rpc_dispatch() {
     set -e
 
     if [ "${AIUR_CONTROL_RPC_OUTPUT_LIMIT:-0}" -eq 1 ]; then
-      control_rpc_say "aiur: control reply exceeded the 8388608-byte limit; output was discarded"
+      control_rpc_say "aiur: control reply exceeded the 67108864-byte limit; output was discarded"
       return 1
     fi
 

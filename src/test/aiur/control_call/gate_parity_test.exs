@@ -114,6 +114,8 @@ defmodule Aiur.ControlCall.GateParityTest do
     {:agent, :ownership_migrate, [1]},
     {:agent, :executor_attach, [1]},
     {:agent, :executor_detach, [1]},
+    # Sends a reply to the local Executor session; not offered over `--instance`.
+    {:agent, :executor_say, [2]},
     {:agent, :executor_listen, [0, 1]},
     {:agent, :executor_listen_validate, [1]},
     {:agent, :usage, [0, 1, 2]},

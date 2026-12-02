@@ -14,6 +14,6 @@ test("control RPC discards replies above the bounded capture size", () => {
   );
 
   expect(result.status).toBe(1);
-  expect(result.stderr).toContain("control reply exceeded the 8388608-byte limit; output was discarded");
+  expect(result.stderr).toContain("control reply exceeded the 67108864-byte limit; output was discarded");
   expect(result.stdout).toBe("");
 }, 10_000);
