@@ -172,8 +172,7 @@ defmodule Aiur.Events.EventCounter do
       if candidate.durable? do
         {:reply, {:ok, next}, candidate}
       else
-        {:reply, {:error, :not_durable},
-         %{state | persist_warning_emitted: candidate.persist_warning_emitted}}
+        {:reply, {:error, :not_durable}, %{state | persist_warning_emitted: candidate.persist_warning_emitted}}
       end
     end
   end
@@ -205,16 +204,12 @@ defmodule Aiur.Events.EventCounter do
         cold_boot_seed(state, :missing_file)
 
       {:ok, _other} ->
-        Logger.warning(
-          "IdGenerator: counter file at #{state.path} has unexpected shape; treating as corrupt"
-        )
+        Logger.warning("IdGenerator: counter file at #{state.path} has unexpected shape; treating as corrupt")
 
         cold_boot_seed(state, :corrupt_file)
 
       {:error, reason} ->
-        Logger.warning(
-          "IdGenerator: counter file at #{state.path} could not be read (#{inspect(reason)}); treating as corrupt"
-        )
+        Logger.warning("IdGenerator: counter file at #{state.path} could not be read (#{inspect(reason)}); treating as corrupt")
 
         cold_boot_seed(state, :corrupt_file)
     end
@@ -298,8 +293,7 @@ defmodule Aiur.Events.EventCounter do
 
   defp scan_durable_event_logs_for_max_id(state) do
     # Issue logs use `[event:*] id=<int>`; injected durable journals use JSON ids.
-    Enum.reduce(state.floor_files.(), scan_log_directory_for_max_id(state.log_dir.()), fn path,
-                                                                                          acc ->
+    Enum.reduce(state.floor_files.(), scan_log_directory_for_max_id(state.log_dir.()), fn path, acc ->
       max(acc, scan_file_for_max_id(path))
     end)
   rescue
