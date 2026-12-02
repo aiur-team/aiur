@@ -217,7 +217,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
 
   defp dispatch_chain_pending?(state) do
     Enum.any?(state.tracker_tasks, fn
-      {_ref, %{key: {kind, _id}}} when kind in [:dispatch, :rework_claim] -> true
+      {_ref, %{key: {kind, _id}}} when kind in [:dispatch, :dispatch_ownership, :rework_claim] -> true
       _ -> false
     end)
   end

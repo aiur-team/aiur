@@ -53,7 +53,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
 
   defp higher_pending_key(state, issue) do
     Enum.find_value(state.tracker_tasks, fn
-      {_ref, %{key: {kind, id} = key}} when kind in [:dispatch, :rework_claim] ->
+      {_ref, %{key: {kind, id} = key}} when kind in [:dispatch, :dispatch_ownership, :rework_claim] ->
         pending = Map.get(state.last_polled_issues, id)
         if pending && higher_priority?(pending, issue), do: key
 

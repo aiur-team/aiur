@@ -4,6 +4,22 @@ defmodule Aiur.Orchestrator.StartupClaimReconcilerReleaseWakesTest do
   alias Aiur.Issue
   alias Aiur.Orchestrator.{StartupClaimReconciler, State}
 
+  test "a runner identified by stable issue ID keeps its claim after the display identifier changes" do
+    issue = issue("5331", "in-progress")
+    old_issue = %{issue | identifier: "old-repo#5331"}
+    entry = %{identifier: old_issue.identifier, issue: old_issue, pid: self()}
+    state = %State{running: %{issue.id => entry}, claimed: MapSet.new([issue.id])}
+
+    {next, [^issue]} =
+      reconcile(state, issue,
+        ownership_fun: fn _ -> :none end,
+        update_issue_state_fun: fn _, _, _ -> flunk("attempted to release the live runner's claim") end
+      )
+
+    assert next.orphaned_claim_since == %{}
+    assert MapSet.member?(next.claimed, issue.id)
+  end
+
   test "a rework claim waiting at fleet capacity is not observed or released across polls" do
     issue = issue("5330", "rework")
 

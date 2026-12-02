@@ -5,6 +5,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
 
   alias Aiur.CodingAgent
   alias Aiur.CodingAgent.{CapacityGate, UsageFloorGate}
+  alias Aiur.Gateway.Capabilities
   alias Aiur.Handoff
   alias Aiur.Instance
   alias Aiur.Instance.DispatchClaim
@@ -17,7 +18,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   alias Aiur.Orchestrator.Dispatcher.Candidates
   alias Aiur.Orchestrator.HostedModeCheck
   alias Aiur.Orchestrator.OptimisticDispatch
-  alias Aiur.Orchestrator.{Slots, State}
+  alias Aiur.Orchestrator.{DispatchPolicy, PauseGuard, Reconciler, Slots, State, TrackerTasks}
   alias Aiur.Ownership.Fence
   alias Aiur.Signal
   alias Aiur.Toolchain
@@ -26,10 +27,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   def dispatch(state, issue, attempt, worker_host, opts, dispatch_to_worker) do
     case prepare_for_dispatch(state, issue, opts) do
       {:ready, prepared_state, selected_issue} ->
-        next = ready_dispatch(state, issue, prepared_state, selected_issue, attempt, worker_host, opts, dispatch_to_worker)
-        # Every decline after the claim lands here without a running entry (#7890).
-        CapacityGate.started(selected_issue.id, Map.get(next.running, selected_issue.id), opts)
-        next
+        admit_dispatch(prepared_state, issue, selected_issue, {attempt, worker_host, opts, dispatch_to_worker})
 
       {:hold, held_state} ->
         held_state
@@ -39,71 +37,96 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
     end
   end
 
-  defp ready_dispatch(
-         state,
-         issue,
-         prepared_state,
-         selected_issue,
-         attempt,
-         worker_host,
-         opts,
-         dispatch_to_worker
-       ) do
-    dispatch = fn ->
-      dispatch_after_workspace_wait_or_thrash_check(
-        prepared_state,
-        selected_issue,
-        attempt,
-        worker_host,
-        opts,
-        dispatch_to_worker
-      )
+  @spec after_admission(State.t(), String.t(), (State.t() -> State.t())) :: State.t()
+  def after_admission(state, id, finish) do
+    key = {:dispatch_ownership, id}
+    if TrackerTasks.running?(state, key), do: TrackerTasks.retain_completion(state, key, fn current, _ -> finish.(current) end), else: finish.(state)
+  end
+
+  defp admit_dispatch(state, issue, selected, {_attempt, _host, opts, _dispatch} = launch) do
+    opts = Keyword.put(opts, :placement_slots, Slots.available_slots(state))
+    fetch = fn -> fetch_admission(selected, opts) end
+    expected = Reconciler.issue_input(state, issue.id)
+
+    apply_result = fn current, result ->
+      result = if admission_current?(current, selected, expected), do: result, else: {:declined, :dispatch_input_changed}
+      finish_admission(current, issue, selected, launch, result)
     end
 
-    case ownership_eligibility(selected_issue, opts) do
+    if opts[:async_ownership?] and TrackerTasks.owner?(state) and external_admission?(selected, opts) do
+      TrackerTasks.start(state, {:dispatch_ownership, issue.id}, fetch, apply_result)
+    else
+      finish_admission(state, issue, selected, launch, fetch.())
+    end
+  end
+
+  defp external_admission?(issue, opts) do
+    ownership_on?(opts) or LeaseStore.configured?() or Capabilities.requirements(issue) != []
+  end
+
+  defp admission_current?(state, issue, expected) do
+    Reconciler.issue_input(state, issue.id) == expected and
+      not PauseGuard.paused?(state) and not Handoff.dispatch_held?() and
+      not DispatchPolicy.blocked_on_decision?(issue, state.blocked_ticket_ids) and
+      Slots.dispatch_slots_available?(issue, state)
+  end
+
+  defp fetch_admission(issue, opts) do
+    case ownership_eligibility(issue, opts) do
       {:eligible, live} ->
-        opts = Keyword.merge(opts, placement_live_instances: live, placement_slots: Slots.available_slots(prepared_state))
-        # Capacity asks first and has no side effects (Executor decision on #7639): a
-        # denied ticket makes no ownership reads or writes. MPG-402's
-        # GatewayDemand.admit/2 replaces this default seam when it lands.
+        opts = Keyword.put(opts, :placement_live_instances, live)
+        # A denied ticket makes no ownership reads or writes (#7639).
         admit = Keyword.get(opts, :capacity_admit_fun, fn _ -> :admit end)
 
-        with :admit <- admit.(selected_issue),
-             owned when owned == :disabled or elem(owned, 0) == :ok <-
-               Aiur.Ownership.ensure_owned(selected_issue, opts) do
-          register_fence(selected_issue, owned)
-          dispatch_with_shared_lease(state, issue, selected_issue, dispatch, opts)
-        else
-          {:deny, reason} ->
-            Candidates.emit_dispatch_attempt_decline(state, issue, {:capacity_denied, reason}, false)
-
-          {:declined, :not_owner, _} ->
-            Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_not_owner, false)
-
-          {:declined, :ambiguous, _} ->
-            Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_ambiguous, false)
-
-          {:declined, :placement, why} ->
-            Candidates.emit_dispatch_attempt_decline(state, issue, {:placement, why}, false)
-
-          {:declined, :unknown, why} ->
-            Logger.warning("Ownership unknown (#{inspect(why)}) for #{State.issue_context(issue)}; holding dispatch")
-            Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_unknown, true)
+        with :admit <- admit.(issue),
+             owned when owned == :disabled or elem(owned, 0) == :ok <- Aiur.Ownership.ensure_owned(issue, opts) do
+          {:admitted, owned, opts}
         end
 
       {{:ineligible, _reason}, _live} ->
-        Candidates.emit_dispatch_attempt_decline(state, issue, :instance_not_owner, false)
+        {:declined, :instance_not_owner}
 
       {{:unavailable, reason}, _live} ->
-        Logger.warning("Instance ownership unavailable (#{reason}) for #{State.issue_context(issue)}; holding dispatch")
-
-        Candidates.emit_dispatch_attempt_decline(
-          state,
-          issue,
-          :instance_ownership_unavailable,
-          true
-        )
+        {:declined, :instance_ownership_unavailable, reason}
     end
+  end
+
+  defp finish_admission(state, issue, selected, {_attempt, _host, opts, _dispatch} = launch, result) do
+    next = apply_admission(state, issue, selected, launch, result)
+    CapacityGate.started(selected.id, Map.get(next.running, selected.id), opts)
+    next
+  end
+
+  defp apply_admission(state, issue, selected, {attempt, host, _opts, dispatch}, {:admitted, owned, opts}) do
+    register_fence(selected, owned)
+
+    dispatch_with_shared_lease(
+      state,
+      issue,
+      selected,
+      fn ->
+        dispatch_after_workspace_wait_or_thrash_check(state, selected, attempt, host, opts, dispatch)
+      end,
+      opts
+    )
+  end
+
+  defp apply_admission(state, issue, _selected, _launch, result) do
+    case result do
+      {:deny, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, {:capacity_denied, reason}, false)
+      {:declined, :not_owner, _} -> Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_not_owner, false)
+      {:declined, :ambiguous, _} -> Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_ambiguous, false)
+      {:declined, :placement, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, {:placement, reason}, false)
+      {:declined, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, reason, false)
+      {:declined, :instance_ownership_unavailable, reason} -> admission_unavailable(state, issue, :instance_ownership_unavailable, reason)
+      {:declined, :unknown, reason} -> admission_unavailable(state, issue, :ownership_unknown, reason)
+      {:error, reason} -> admission_unavailable(state, issue, :ownership_unknown, reason)
+    end
+  end
+
+  defp admission_unavailable(state, issue, decline, reason) do
+    Logger.warning("Dispatch ownership unavailable (#{inspect(reason)}) for #{State.issue_context(issue)}; holding dispatch")
+    Candidates.emit_dispatch_attempt_decline(state, issue, decline, true)
   end
 
   defp register_fence(issue, {:ok, record}), do: Fence.register(issue, record)
