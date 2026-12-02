@@ -90,4 +90,24 @@ defmodule Aiur.GitHub.CredentialHeadroomTest do
     assert %{remaining: 400} = CredentialHeadroom.window(key, "graphql")
     assert %{remaining: 400} = CredentialHeadroom.snapshot()[key]["graphql"]
   end
+
+  test "the Core probe body supplies headroom without borrowing the probe's response headers" do
+    reset = DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.add(600, :second)
+    request = %{token: "core-probe", url: "https://api.github.com/rate_limit"}
+    {:ok, headers_only} = response("core", 5_000, 100, reset)
+    body = %{"resources" => %{"core" => %{"limit" => 5_000, "remaining" => 4_763, "reset" => DateTime.to_unix(reset)}}}
+
+    CredentialHeadroom.observe(request, {:ok, Map.put(headers_only, :body, body)})
+
+    assert %{remaining: 4_763, reset_at: ^reset} = CredentialHeadroom.window(Budget.token_key(request.token), "core")
+  end
+
+  test "a route-specific Core allowance cannot replace primary Core headroom" do
+    reset = DateTime.add(DateTime.utc_now(), 600, :second)
+    token = "route-specific-core"
+    CredentialHeadroom.observe(%{token: token, url: "https://api.github.com/repos/o/r/issues/1"}, response("core", 5_000, 500, reset))
+    CredentialHeadroom.observe(%{token: token, url: "https://api.github.com/repos/o/r/issues/1/dependencies/blocked_by"}, response("core", 500, 490, reset))
+
+    assert %{limit: 5_000, remaining: 500} = CredentialHeadroom.window(Budget.token_key(token), "core")
+  end
 end

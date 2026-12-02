@@ -262,13 +262,18 @@ def acquire(args):
             print(f"wait {wait}")
             return
 
-        if minute >= requests_per_minute:
+        headroom_until = args.minute_headroom_until_ms
+        if minute >= requests_per_minute and (headroom_until or 0) <= now_ms():
             earliest = conn.execute(
                 "SELECT MIN(admitted_at_ms) FROM admissions WHERE token_key = ? AND admitted_at_ms > ?",
                 (args.token_key, now - 60000),
             ).fetchone()[0]
             conn.execute("COMMIT")
-            print(f"wait {jitter_wait(max(1, earliest + 60000 - now))}")
+            wait = jitter_wait(max(1, earliest + 60000 - now))
+            if headroom_until is None:
+                print(f"wait {wait}")
+            else:
+                print(f"wait minute {wait} {minute} {requests_per_minute}")
             return
 
         if next_admission > now:

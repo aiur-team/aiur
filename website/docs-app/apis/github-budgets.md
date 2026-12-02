@@ -8,6 +8,13 @@ With `AIUR_LEASE_DATABASE_URL`, local agents send governed `gh` budget commands 
 
 The request pacer may refuse a read as `:shared_budget` before GitHub. Dispatch retries these holds and escalates after `agent.dispatch_hold_attention_threshold` consecutive declines; `aiur status` reports their per-resource rate as `GITHUB HOLDS`.
 
+Daemon Core and GraphQL reads can exceed the host-local rolling minute cap when
+GitHub reports more than half of the same credential's quota remaining. The
+observation is valid for up to two minutes and expires at GitHub's reset
+if that comes first. Hourly ceilings, concurrency limits, shared-store
+admission and GitHub cooldowns still apply. A minute-cap decline logs the
+local admissions and cap alongside the observed GitHub remaining quota and reset.
+
 A broker admission waits up to five seconds (1.5 seconds on the Orchestrator process) for transient shared-lease saturation before returning a **local hold**: Aiur backs off, keeps the claim, and keeps attempt counters. The network request deadline starts after admission.
 
 Agent `gh` guards wait on broker contention up to the 120-second call deadline; timeout reports `GitHub budget broker busy`. Active quota holds return their reason immediately.

@@ -144,6 +144,7 @@ def parser():
     acquire_parser.add_argument("--max-inflight", type=lambda value: clamp(value, 1, 100), required=True)
     acquire_parser.add_argument("--max-inflight-per-endpoint", type=lambda value: clamp(value, 1, 100), required=True)
     acquire_parser.add_argument("--requests-per-minute", type=lambda value: clamp(value, 1, 10000), required=True)
+    acquire_parser.add_argument("--minute-headroom-until-ms", type=int)
     acquire_parser.add_argument("--stagger-ms", type=lambda value: clamp(value, 0, 5000), required=True)
     acquire_parser.add_argument("--lease-ttl-ms", type=lambda value: clamp(value, 1000, 3600000), required=True)
     # Per-actor hourly ceilings (#2181). 0 disables the ceiling for this
