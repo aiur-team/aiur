@@ -2,7 +2,7 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
   @moduledoc false
 
   alias Aiur.AgentRunner.ReworkHandoffGuard
-  alias Aiur.{Commands, Orchestrator.ReworkGate, ReviewPolicy}
+  alias Aiur.{Commands, Orchestrator.ReworkGate, PrePrEvidence, ReviewPolicy, Tracker}
 
   @spec write(map(), String.t(), String.t()) :: {:ok, map()} | {:error, term()}
   def write(coordination, issue_id, state_name) do
@@ -54,11 +54,18 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
         # #8102: ci-wait only wakes on CI events, which never come without a PR carrying the local work.
         {:ok, nil} when state_name == "ci-wait" -> unpublished("there is no open pull request for this ticket")
         {:ok, pr} -> verify_fetched_pr(coordination, issue_id, state_name, pr)
-        {:error, _reason} -> {:ok, %{}}
-        _other -> {:ok, %{}}
+        _unavailable -> unreadable_pr(state_name)
       end
     else
       receipt(coordination, nil, %{})
+    end
+  end
+
+  defp unreadable_pr(state_name) do
+    if PrePrEvidence.required?(Tracker.project_identity()) do
+      {:error, {:pr_evidence_unavailable, "Cannot move this ticket to #{state_name}: the current PR head and pre-pr evidence could not be read. Retry the handoff."}}
+    else
+      {:ok, %{}}
     end
   end
 
