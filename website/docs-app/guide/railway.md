@@ -20,7 +20,8 @@ into the service's secret settings. Aiur passes it only to Claude workers; it
 does not require a browser login when the container starts.
 
 For Codex subscription auth, attach a persistent Railway volume at the
-`AIUR_BG_STATE_DIR` path (default `/root/.config/aiur`). On first setup, open a
+`AIUR_BG_STATE_DIR` path (default `/root/.config/aiur`; the daemon image below
+sets `/data/engine`). On first setup, open a
 platform shell or run `docker exec -it <container> sh`, then run:
 
 ```sh
@@ -61,3 +62,6 @@ clears the hold after it observes the changed credential.
 For either deployment, persist `AIUR_BG_STATE_DIR` across releases. Startup
 checks hosted credentials and names missing environment variables without
 printing credential values.
+
+The repository root `railway.json` deploys the
+[hosted service container](./hosted-service.md).
