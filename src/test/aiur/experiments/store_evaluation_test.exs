@@ -1,5 +1,7 @@
 defmodule Aiur.Experiments.StoreEvaluationTest do
   use ExUnit.Case, async: false
+  import Aiur.TestSupport, only: [receive_barrier: 1]
+  import ExUnit.CaptureIO
   alias Aiur.Experiments
   alias Aiur.Experiments.{Paths, Snapshot, Store}
 
@@ -36,6 +38,13 @@ defmodule Aiur.Experiments.StoreEvaluationTest do
             :release -> %{"app/latency" => %{observations: []}}
           end
 
+        :hold_large ->
+          send(owner, {:evaluating, self()})
+
+          receive do
+            :release -> large_fixture()
+          end
+
         :oversized ->
           %{"app/latency" => %{observations: for(n <- 1..50_001, do: %{unit_id: to_string(n), value: n, at: "2026-10-01T01:00:00Z", attrs: %{}})}}
 
@@ -56,6 +65,14 @@ defmodule Aiur.Experiments.StoreEvaluationTest do
   end
 
   defp event(unit, topic, at), do: %{metric_ref: "app/latency", unit: unit, topic: topic, at: at, attrs: %{complexity: 3}}
+
+  defp large_fixture do
+    rows =
+      for n <- 1..8_000,
+          do: %{unit_id: to_string(n), value: n, at: "2026-10-01T01:00:00Z", attrs: %{}}
+
+    %{"app/latency" => %{coverage: %{state: :captured}, observations: rows}}
+  end
 
   defp attrs do
     %{
@@ -119,7 +136,10 @@ defmodule Aiur.Experiments.StoreEvaluationTest do
     assert Process.alive?(writer)
   end
 
-  test "deadline kills the evaluator and refuses late persistence", %{controller: controller, writer: writer} do
+  test "deadline kills the evaluator and refuses late persistence", %{
+    controller: controller,
+    writer: writer
+  } do
     assert {:ok, spec} = Experiments.create(attrs(), freeze: false)
     Agent.update(controller, fn _ -> :hold end)
     freeze = Task.async(fn -> Experiments.freeze(spec.id) end)
@@ -134,5 +154,107 @@ defmodule Aiur.Experiments.StoreEvaluationTest do
     Agent.update(controller, fn _ -> :empty end)
     assert {:ok, snapshot} = Experiments.freeze(spec.id)
     assert snapshot["revision"] == 1
+  end
+
+  test "freeze RPC acknowledges a held 14-day baseline in under one second and retries reuse the snapshot",
+       %{controller: controller, ctx: ctx} do
+    attrs = put_in(attrs(), [:windows, :before, :start], "2026-09-18T00:00:00Z")
+    assert {:ok, %{id: id}} = Experiments.create(attrs, freeze: false)
+    :ok = Experiments.subscribe()
+    Agent.update(controller, fn _ -> :hold_large end)
+
+    args = [id, "--window", "before", "--reason", "baseline complete", "--json"]
+    started = System.monotonic_time(:millisecond)
+
+    task =
+      Task.async(fn ->
+        capture_io(fn -> Aiur.AgentControlCLI.experiments(verb: :freeze, argv: args) end)
+      end)
+
+    output = Task.await(task, 1_000)
+    assert System.monotonic_time(:millisecond) - started < 1_000
+    [json, "__AIUR_CONTROL_EXIT__:0"] = String.split(output, "\n", trim: true)
+    assert %{"job_id" => job, "status" => "pending"} = Jason.decode!(json)
+    receive_barrier({:evaluating, evaluator})
+
+    assert {:ok, %{job_id: ^job, status: :pending}} =
+             Experiments.enqueue_freeze(id, "before", "baseline complete")
+
+    assert {:ok, %{snapshots: [], freeze_jobs: %{"before" => %{job_id: ^job, status: :pending}}}} =
+             Experiments.freeze_detail(id)
+
+    send(evaluator, :release)
+    receive_barrier({:experiments_changed, ^id})
+
+    assert {:ok, %{snapshots: [snapshot], freeze_jobs: %{"before" => %{job_id: ^job, status: :frozen}}}} =
+             Experiments.freeze_detail(id)
+
+    assert %{
+             "observation_count" => 8_000,
+             "revision" => 1,
+             "sha256" => sha,
+             "window" => %{"start" => "2026-09-18T00:00:00Z", "end" => "2026-10-02T00:00:00Z"}
+           } = snapshot
+
+    assert {:ok, %{job_id: ^job, status: :frozen, revision: 1, sha256: ^sha}} =
+             Experiments.enqueue_freeze(id, "before", "baseline complete")
+
+    assert {:ok, [^snapshot]} = Snapshot.all(id)
+
+    stop_supervised!(Store)
+    start_supervised!({Store, catalog_context: ctx})
+
+    assert {:ok, %{freeze_jobs: %{"before" => %{job_id: ^job, status: :frozen, sha256: ^sha}}}} =
+             Experiments.freeze_detail(id)
+
+    assert {:ok, %{existing: ^snapshot}} =
+             Snapshot.prepare(id, "before",
+               freeze_job_id: job,
+               reason: "baseline complete",
+               context: ctx
+             )
+  end
+
+  test "freeze job reports its deadline failure and permits a retry with the same job ID", %{
+    controller: controller,
+    writer: writer
+  } do
+    assert {:ok, %{id: id}} = Experiments.create(attrs(), freeze: false)
+    :ok = Experiments.subscribe()
+    Agent.update(controller, fn _ -> :hold end)
+    assert {:ok, %{job_id: job, status: :pending}} = Experiments.enqueue_freeze(id, nil, nil)
+    receive_barrier({:evaluating, _evaluator})
+    send(writer, {:evaluation_timeout, :sys.get_state(writer).evaluation.token})
+
+    assert {:ok,
+            %{
+              snapshots: [],
+              freeze_jobs: %{
+                "before" => %{job_id: ^job, status: :failed, error: ":evaluation_timeout"}
+              }
+            }} = Experiments.freeze_detail(id)
+
+    Agent.update(controller, fn _ -> :empty end)
+
+    assert {:ok, %{job_id: ^job, status: :pending}} =
+             Experiments.enqueue_freeze(id, "before", nil)
+
+    receive_barrier({:experiments_changed, ^id})
+
+    assert {:ok,
+            %{
+              snapshots: [%{"revision" => 1}],
+              freeze_jobs: %{"before" => %{job_id: ^job, status: :frozen}}
+            }} = Experiments.freeze_detail(id)
+  end
+
+  test "amend refuses to reschedule after observations are frozen" do
+    assert {:ok, %{id: id, design: design}} = Experiments.create(attrs(), freeze: false)
+    assert {:ok, %{"window_name" => "after"}} = Experiments.freeze(id, "after")
+
+    assert {:error, :after_evidence_exists} =
+             Experiments.amend_change_at(id, "2026-10-04T00:00:00Z")
+
+    assert {:ok, %{spec: %{"design" => ^design}}} = Experiments.fetch(id)
   end
 end

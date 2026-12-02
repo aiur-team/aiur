@@ -6,9 +6,9 @@ defmodule Aiur.Core.OrchestratorPollRetryTest do
   defmodule RetryPollFailingGitHubClient do
     def preflight_auth, do: :ok
 
-    def fetch_candidate_issues do
+    def fetch_issue_states_by_ids(_ids) do
       case Application.get_env(:aiur, :retry_poll_failure_test_pid) do
-        pid when is_pid(pid) -> send(pid, :retry_poll_fetch_candidate_issues)
+        pid when is_pid(pid) -> send(pid, :retry_poll_fetch_issue_states_by_ids)
         _ -> :ok
       end
 

@@ -15,7 +15,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   alias Aiur.Config
   alias Aiur.Issue
   alias Aiur.Orchestrator.{AdoptedBoot, AuthorizationDecline}
-  alias Aiur.Orchestrator.Dispatcher.{DependencyObservation, Launch, Selection}
+  alias Aiur.Orchestrator.Dispatcher.{DependencyObservation, Launch, Selection, SharedLeaseDispatch}
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.HoldDecline
   alias Aiur.Orchestrator.OptimisticSlots
@@ -172,10 +172,16 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
       fn current, result ->
         Selection.apply_in_priority_order(current, issue, opts, fn ready, dispatch_opts ->
           next = apply_current_dispatch_validation(ready, expected, issue, attempt, preferred_worker_host, dispatch_opts, result)
-          Keyword.get(dispatch_opts, :dispatch_result_fun, &Function.identity/1).(next)
+
+          SharedLeaseDispatch.after_admission(next, issue.id, &finish_validation(&1, issue.id, dispatch_opts))
         end)
       end
     )
+  end
+
+  defp finish_validation(state, id, opts) do
+    state = clear_finished_priority_reservation(state, id)
+    Keyword.get(opts, :dispatch_result_fun, &Function.identity/1).(state)
   end
 
   defp fetch_dispatch_validation(blocked_ids, issue, opts) do
@@ -226,15 +232,12 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   defp broker_timeout?(_reason), do: false
 
   defp apply_current_dispatch_validation(current, expected, issue, attempt, host, opts, result) do
-    next =
-      cond do
-        dispatch_input(current, issue.id) != expected -> emit_dispatch_attempt_decline(current, issue, :dispatch_input_changed, false)
-        PauseGuard.paused?(current) -> emit_dispatch_attempt_decline(current, issue, :globally_paused, false)
-        opts[:automatic_recovery] == true and Selection.recovery_yields?(current, issue) -> emit_dispatch_attempt_decline(current, issue, :higher_priority_pending, false)
-        true -> apply_dispatch_validation(current, issue, attempt, host, opts, result)
-      end
-
-    clear_finished_priority_reservation(next, issue.id)
+    cond do
+      dispatch_input(current, issue.id) != expected -> emit_dispatch_attempt_decline(current, issue, :dispatch_input_changed, false)
+      PauseGuard.paused?(current) -> emit_dispatch_attempt_decline(current, issue, :globally_paused, false)
+      opts[:automatic_recovery] == true and Selection.recovery_yields?(current, issue) -> emit_dispatch_attempt_decline(current, issue, :higher_priority_pending, false)
+      true -> apply_dispatch_validation(current, issue, attempt, host, opts, result)
+    end
   end
 
   defp clear_finished_priority_reservation(state, issue_id) do
@@ -250,8 +253,12 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
     policy_state = %{state | claimed: MapSet.delete(state.claimed, refreshed.id), auto_resume: Map.delete(state.auto_resume, refreshed.id)}
 
     case DispatchPolicy.dispatch_decision(refreshed, policy_state) do
-      :dispatch -> state |> clear_dispatch_decline(refreshed) |> dispatch_with_dependency_gate(refreshed, attempt, host, Keyword.put(opts, :blocked_by_hydrator, fn _ -> hydration end))
-      {:skip, reason} -> emit_dispatch_attempt_decline(state, refreshed, reason, false)
+      :dispatch ->
+        opts = Keyword.merge(opts, blocked_by_hydrator: fn _ -> hydration end, async_ownership?: true)
+        state |> clear_dispatch_decline(refreshed) |> dispatch_with_dependency_gate(refreshed, attempt, host, opts)
+
+      {:skip, reason} ->
+        emit_dispatch_attempt_decline(state, refreshed, reason, false)
     end
   end
 
