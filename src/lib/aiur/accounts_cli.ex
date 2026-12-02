@@ -103,7 +103,7 @@ defmodule Aiur.AccountsCLI do
   # An interrupted login can exit 0 and leave the credentials untouched.
   defp verify_credentials_changed("claude", profile_dir, before) do
     # nil means no credentials file (e.g. keychain storage): nothing to compare.
-    if before != nil and credentials_mtime("claude", profile_dir) == before, do: {:error, :login_incomplete}, else: :ok
+    if before != nil and credentials_mtime("claude", profile_dir) == before, do: {:error, "login did not update the credentials file; run `aiur login claude <name>` again"}, else: :ok
   end
 
   defp verify_credentials_changed(_harness, _profile_dir, _before), do: :ok
