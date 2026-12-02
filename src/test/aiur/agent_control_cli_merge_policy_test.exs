@@ -51,7 +51,9 @@ defmodule Aiur.AgentControlCLIMergePolicyTest do
     )
 
     :ok = Aiur.WorkflowStore.force_reload()
-    assert status_output() =~ "MERGE POLICY ci=wait local_tests=partial role=primary repo_global_off=none main_watch=on(dispatch_fixer) watcher=not_running landing_watcher=unavailable main=unknown\n"
+
+    assert status_output() =~
+             "MERGE POLICY ci=wait local_tests=partial role=primary repo_global_off=none main_watch=on(dispatch_fixer) watcher=not_running landing_watcher=unavailable main=unknown\n"
   end
 
   test "status shows a watcher still running after its config is disabled" do

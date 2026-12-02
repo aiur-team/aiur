@@ -237,7 +237,7 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
   end
 
   defp persisted_observed_error_alert_cause(%State{} = state, %Issue{} = issue) do
-    Enum.find([:lifetime_latch, :retry_exhausted, :observed_tracker_error], fn cause ->
+    Enum.find([:lifetime_latch, :retry_exhausted, :workspace_bootstrap_failure, :observed_tracker_error], fn cause ->
       active_attention?(state, observed_error_alert_topic(issue, cause))
     end)
   end

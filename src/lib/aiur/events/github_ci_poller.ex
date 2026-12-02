@@ -197,6 +197,7 @@ defmodule Aiur.Events.GithubCIPoller do
               head_sha: head_sha,
               base_sha: get_in(pr, ["base", "sha"]),
               ready_at_ms: Map.get(pr, "ready_at_ms"),
+              pr_body: Map.get(pr, "body"),
               reviewed_head?: Map.get(pr, "reviewed_head?")
             })
             |> Map.merge(Evaluation.merge_queue_observation(pr))
@@ -215,6 +216,7 @@ defmodule Aiur.Events.GithubCIPoller do
               head_sha: head_sha,
               base_sha: get_in(pr, ["base", "sha"]),
               ready_at_ms: Map.get(pr, "ready_at_ms"),
+              pr_body: Map.get(pr, "body"),
               reviewed_head?: Map.get(pr, "reviewed_head?"),
               base_repair_invalidation: recovered_invalidation
             })
@@ -414,6 +416,7 @@ defmodule Aiur.Events.GithubCIPoller do
           mergeable: normalize_mergeable(Map.get(current_pr, "mergeable"))
         })
         |> Map.put(:ready_at_ms, Map.get(current_pr, "ready_at_ms"))
+        |> Map.put(:pr_body, Map.get(current_pr, "body"))
         |> Map.put(:reviewed_head?, Map.get(current_pr, "reviewed_head?"))
         |> Map.merge(Evaluation.merge_queue_observation(current_pr))
         |> UnavailableCI.settle(opts)

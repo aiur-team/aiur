@@ -82,6 +82,8 @@ defmodule Aiur.LandingWatch.ObserverTest do
                "pullRequest" => %{
                  "headRefOid" => "new-head",
                  "reviewDecision" => "APPROVED",
+                 "state" => "OPEN",
+                 "isDraft" => false,
                  "mergeable" => "MERGEABLE",
                  "mergeStateStatus" => "CLEAN",
                  "reviews" => %{"nodes" => [%{"commit" => %{"oid" => "new-head"}}]}
@@ -101,6 +103,34 @@ defmodule Aiur.LandingWatch.ObserverTest do
     end
 
     assert {:error, :approval_or_head_changed} = Observer.revalidate_approved_head(17, "new-head", token: "test-gh-token", request_fun: queued_request)
+  end
+
+  test "revalidation requires current-head approval for the legacy policy" do
+    request = fn _graphql_request ->
+      {:ok,
+       %{
+         status: 200,
+         body: %{
+           "data" => %{
+             "repository" => %{
+               "pullRequest" => %{
+                 "state" => "OPEN",
+                 "isDraft" => false,
+                 "headRefOid" => "green-head",
+                 "reviewDecision" => nil,
+                 "mergeable" => "MERGEABLE",
+                 "mergeStateStatus" => "CLEAN",
+                 "mergeQueueEntry" => nil,
+                 "autoMergeRequest" => nil,
+                 "reviews" => %{"nodes" => []}
+               }
+             }
+           }
+         }
+       }}
+    end
+
+    assert {:error, :approval_or_head_changed} = Observer.revalidate_approved_head(17, "green-head", token: "test-gh-token", request_fun: request)
   end
 
   test "queue admission distinguishes a conflict from an unavailable exact-head verdict" do

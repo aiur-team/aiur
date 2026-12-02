@@ -43,7 +43,7 @@ defmodule Aiur.GitHub.ResourceStore do
   use GenServer
 
   alias Aiur.GitHub.ResourceEvents
-  alias Aiur.GitHub.ResourceStore.{Checkpoint, Collections, Deposit, Docs, Marks, Persistence, Reads, Retention, Storage, Types, Validators}
+  alias Aiur.GitHub.ResourceStore.{Body, Checkpoint, Collections, Deposit, Docs, Marks, Persistence, Reads, Retention, Storage, Types, Validators}
 
   @table __MODULE__.Table
   @sweep_interval_ms 5 * 60 * 1000
@@ -115,8 +115,13 @@ defmodule Aiur.GitHub.ResourceStore do
 
   @doc Docs.deposit_unless_older()
   @spec deposit_unless_older(key() | nil, term(), keyword()) :: :ok | {:ok, :superseded | :refused} | {:error, term()}
-  def deposit_unless_older(key, data, opts \\ []),
-    do: Deposit.deposit_unless_older(@table, key, data, opts)
+  def deposit_unless_older(key, data, opts \\ [])
+
+  def deposit_unless_older({:issue_blocked_by, _, _, _} = key, data, opts) when is_list(data) do
+    Deposit.deposit_unless_older(@table, key, Body.compact_blockers(data), opts)
+  end
+
+  def deposit_unless_older(key, data, opts), do: Deposit.deposit_unless_older(@table, key, data, opts)
 
   @doc false
   @spec refusal_active?(key() | nil) :: boolean()

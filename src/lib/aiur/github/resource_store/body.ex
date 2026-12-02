@@ -77,6 +77,23 @@ defmodule Aiur.GitHub.ResourceStore.Body do
 
   def json_round_trips?(_data), do: false
 
+  # A blocked_by list over the cap (a closed issue with many blockers whose
+  # embedded issue bodies are large) is held as a projection of the fields the
+  # readers use, so it fits and the next read is a cache hit, not a refetch.
+  @blocker_fields ~w(id number state state_reason repository_url html_url updated_at closed_at)
+
+  @spec compact_blockers(list()) :: list()
+  def compact_blockers(blockers) when is_list(blockers) do
+    if oversized?(blockers), do: Enum.map(blockers, &compact_blocker/1), else: blockers
+  end
+
+  defp compact_blocker(%{} = blocker) do
+    labels = for %{"name" => name} <- List.wrap(blocker["labels"]), do: %{"name" => name}
+    blocker |> Map.take(@blocker_fields) |> Map.put("labels", labels)
+  end
+
+  defp compact_blocker(other), do: other
+
   # Measured as the JSON the checkpoint would have to write, for two reasons: it
   # is the size that actually costs something, and a body JSON cannot encode —
   # a tuple, a pid, a struct with no encoder — is refused here rather than

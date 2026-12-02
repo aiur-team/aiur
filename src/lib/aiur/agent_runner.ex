@@ -85,8 +85,11 @@ defmodule Aiur.AgentRunner do
         Logger.warning("Agent run interrupted by transient condition for #{issue_context(issue)}: #{inspect(reason)}; exiting cleanly to re-dispatch with a fresh session")
         :ok
 
-      match?({:workspace_hook_timeout, "before_run", _timeout_ms}, reason) ->
-        Logger.error("Agent run exhausted automatic before_run timeout retries for #{issue_context(issue)}: #{inspect(reason)}")
+      match?({kind, _, _} when kind in [:workspace_ambiguous, :workspace_quarantine_failed, :workspace_set_aside_failed], reason) ->
+        exit({:terminal_policy_failure, reason})
+
+      match?({:workspace_hook_timeout, "before_run", _}, reason) ->
+        Logger.error("Before-run retries exhausted for #{issue_context(issue)}: #{inspect(reason)}")
         exit(reason)
 
       is_map(Aiur.LocalBudgetHold.reason(reason)) ->
@@ -100,12 +103,7 @@ defmodule Aiur.AgentRunner do
     end
   end
 
-  # `:missing_tracker_identity` means the daemon could not decide which
-  # repository an issue belongs to. Reported bare, it names no file, so the
-  # reader guesses — and in #2518 guessed a config that had never been touched,
-  # because the daemon was reading a different one. Name the file that was read
-  # and the paths that were searched, at the point the operator actually sees
-  # the failure.
+  # Name the repository configuration sources checked when identity is missing.
   defp failure_detail(:missing_tracker_identity), do: " (#{GitHubConfig.repository_resolution_diagnostic()})"
   defp failure_detail(_reason), do: ""
 

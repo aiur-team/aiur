@@ -233,10 +233,16 @@ defmodule Aiur.Orchestrator.IssueSync do
   # encodes that distinction, so an entry survives until the disappearance is
   # confirmed rather than vanishing on the first bad poll (#1475).
   defp purge_resolved_released_claims(released_claims, retained_issues, terminal_states) when is_map(released_claims) do
-    Map.filter(released_claims, fn {issue_id, _release} ->
+    Map.filter(released_claims, fn {issue_id, release} ->
       case Map.get(retained_issues, issue_id) do
-        %Issue{state: issue_state} -> not DispatchPolicy.terminal_issue_state?(issue_state, terminal_states)
-        _confirmed_gone -> false
+        %Issue{state: issue_state} when release.cause == :workspace_bootstrap_failure ->
+          (is_nil(release.details.issue_state) and issue_state != "error") or release.details.issue_state == issue_state
+
+        %Issue{state: issue_state} ->
+          not DispatchPolicy.terminal_issue_state?(issue_state, terminal_states)
+
+        _confirmed_gone ->
+          false
       end
     end)
   end

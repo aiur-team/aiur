@@ -28,6 +28,8 @@ defmodule Aiur.OpenTicketSource.Snapshot do
           url: String.t() | nil,
           state: String.t() | nil,
           labels: [String.t()],
+          blocked_by: [String.t()],
+          blockers_known?: boolean(),
           assignee: String.t() | nil,
           created_at: DateTime.t() | nil,
           updated_at: DateTime.t() | nil
@@ -41,5 +43,9 @@ defmodule Aiur.OpenTicketSource.Snapshot do
           tickets: [ticket()]
         }
 
-  defstruct status: :unavailable, generation: nil, observed_at: nil, truncated?: false, tickets: []
+  defstruct status: :unavailable,
+            generation: nil,
+            observed_at: nil,
+            truncated?: false,
+            tickets: []
 end
