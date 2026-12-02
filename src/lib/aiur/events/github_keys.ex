@@ -109,6 +109,23 @@ defmodule Aiur.Events.GithubKeys do
 
   def comment_dedup_key(_repo, _kind, _parent_number, _comment_id), do: nil
 
+  @doc "Gives an edited comment its own volatile dedup key."
+  @spec versioned_comment_dedup_key(term(), term(), term(), map()) :: {String.t(), String.t(), String.t()} | nil
+  def versioned_comment_dedup_key(repo, kind, parent_number, comment) do
+    case {comment_dedup_key(repo, kind, parent_number, comment["id"]), comment["created_at"], comment["updated_at"]} do
+      {{repo, kind, id}, created, updated} when is_binary(updated) and updated != created -> {repo, kind, "#{id}:#{updated}"}
+      {key, _, _} -> key
+    end
+  end
+
+  @doc "Coalesces new inline replies by thread while giving an edit a comment identity."
+  @spec review_comment_identity(map()) :: map()
+  def review_comment_identity(%{"created_at" => created, "updated_at" => updated} = comment)
+      when is_binary(created) and is_binary(updated) and created != updated,
+      do: Map.delete(comment, "review_thread_id")
+
+  def review_comment_identity(comment), do: comment
+
   @doc """
   Returns the Publisher dedup key for unresolved PR review thread wakeups.
 

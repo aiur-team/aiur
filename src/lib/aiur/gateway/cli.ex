@@ -12,7 +12,7 @@ defmodule Aiur.Gateway.Cli do
 
   alias Aiur.ClientTokens
   alias Aiur.ControlCall.Audit
-  alias Aiur.Gateway.{Discovery, GrantRequest, Hello, Identity, Invites, Registry, Status}
+  alias Aiur.Gateway.{Discovery, GrantRequest, Hello, Identity, Invites, Protection, Registry, Status}
   alias Aiur.Project.Config, as: ProjectConfig
   alias Aiur.Project.Supervisors
 
@@ -44,7 +44,8 @@ defmodule Aiur.Gateway.Cli do
     grants = Enum.uniq(["read" | Keyword.get(opts, :categories, [])])
     pin = opts[:tls_pin] || Hello.tls_pin()
 
-    with :ok <- check_categories(grants),
+    with :ok <- Protection.check(),
+         :ok <- check_categories(grants),
          {:ok, url} <- invite_url(opts[:url] || public_url()),
          :ok <- check_pin(pin),
          %{gateway_id: id} when is_binary(id) <- Identity.current(),
@@ -57,6 +58,7 @@ defmodule Aiur.Gateway.Cli do
     else
       {:error, {code, message}} -> fail(message, code)
       {:error, :invalid_ttl} -> fail("--ttl must be between 1 second and #{Invites.max_ttl()} seconds", 64)
+      {:error, reason} when reason in [:protected_instance, :gateway_protection_unavailable] -> fail("#{reason}: gateway write refused", 77)
       {:error, reason} -> fail("could not create the invite: #{inspect(reason)}", 1)
       _unavailable -> fail("this gateway has no identity yet", 1)
     end
@@ -247,11 +249,14 @@ defmodule Aiur.Gateway.Cli do
   defp names(ids), do: Enum.join(ids, ", ")
 
   defp do_grant(opts, categories) do
-    with :ok <- check_categories(categories),
-         {:ok, peer} <- find(opts[:peer]) do
+    with :ok <- Protection.check(opts[:peer]),
+         :ok <- check_categories(categories),
+         {:ok, peer} <- find(opts[:peer]),
+         :ok <- Protection.check_peer(peer) do
       add_read(peer, categories) |> request_rest(peer, opts)
     else
       {:error, {code, message}} -> fail(message, code)
+      {:error, reason} -> fail("#{reason}: gateway write refused", 77)
     end
   end
 

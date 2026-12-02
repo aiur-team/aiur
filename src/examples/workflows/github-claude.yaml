@@ -66,6 +66,7 @@ tracker:
     agent_graphql_limit_per_hour: 600
     agent_search_limit_per_hour: 600
 # For gateway placement, set gateway.capabilities: [assets:games] in ~/.aiur/machine on the machine with the assets.
+# Set gateway.protected_instances in ~/.aiur/machine to protect daemon keys from gateway enrolment and writes (default: [5c1b32aea9]).
 # Label a ticket requires:assets:games. Cross-gateway placement uses instance.ownership: github and shared instance heartbeats.
 instance:
   mode: local                        # local | hosted; hosted requires safe boundaries and API-key auth/fallback

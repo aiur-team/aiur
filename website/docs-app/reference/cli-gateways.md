@@ -34,7 +34,7 @@ Each online answer is cached in `~/.aiur/remote-state/<name>.json`. An offline g
 
 Workload is `active` (running agents), `idle`, or `unknown` unless the gateway is `online`. `saturated`, `paused`, projects, owned tickets and Executor presence are `unknown` until gateways report them.
 
-The hello answer contains `gateway_id`, `gateway_label`, `build`, `tls_fingerprint_sha256` and `enrollment`. When configured, it also contains `capabilities`, a public list of names. [`server.gateway_hello`](./configuration-daemon) turns the endpoint off.
+The hello answer contains `gateway_id`, `gateway_label`, `instance_key`, `build`, `tls_fingerprint_sha256` and `enrollment`. When configured, it also contains `capabilities`, a public list of names. [`server.gateway_hello`](./configuration-daemon) turns the endpoint off.
 
 ## Scripted gateway proofs
 
@@ -130,6 +130,14 @@ The permission commands edit the local file only. Over `--gateway` or `--instanc
 On B, a valid enrolment burns the invite, creates a token bound to A's gateway id and adds A to the registry with `read`.
 
 Any invited write category becomes a Decision you must confirm signed in (see below), and `join` prints `pending on <n>: …`. Mutual trust needs an invite in each direction.
+
+Join once, then repeat with a new invite from the original joiner. The reverse join fills in the callable URL and token on the existing inbound-only entry for the same gateway ID, preserving its grants. On the issuing side, redemption adds inbound read credentials to the existing callable entry.
+
+Before `gateway join` or `gateway register` replaces the local registry, it saves a mode 0600 copy as `remote-instances.yaml.bak.<UTC-timestamp>`. A failed backup stops the replacement.
+
+Set `gateway.protected_instances` in `~/.aiur/machine` to list protected daemon instance keys. Invite, join, enrolment and grant changes refuse protected instances with `protected_instance`. The receiving daemon also uses its own list to refuse incoming remote control writes.
+
+Join requires an upgraded target that reports its daemon key before the client sends the invite secret. It stores that key as `instance_key` in the registry. For manual entries, set the verified daemon key in that field so the client limits protected targets to read-only control calls, even when the receiving daemon is older.
 
 The enrol route allows 5 attempts a minute per remote IP, then answers 429 even for a correct secret. Behind a proxy or tunnel not listed in `server.trusted_proxies`, every caller shares one address, so five bad attempts pause all enrolment for a minute.
 

@@ -11,7 +11,7 @@ defmodule Aiur.Gateway.GrantConfirmation do
   alias Aiur.Commands.Answering
   alias Aiur.ControlCall.Audit
   alias Aiur.DecisionStore.HumanConfirmation
-  alias Aiur.Gateway.{GrantRequest, Identity, Registry}
+  alias Aiur.Gateway.{GrantRequest, Identity, Protection, Registry}
 
   @fresh_seconds 900
 
@@ -25,7 +25,8 @@ defmodule Aiur.Gateway.GrantConfirmation do
     store = Keyword.get(opts, :store, Aiur.Commands.default_store())
     now = Keyword.get(opts, :now, System.system_time(:second))
 
-    with {:ok, proof} <- verify(proof, now),
+    with :ok <- Protection.check(),
+         {:ok, proof} <- verify(proof, now),
          {:ok, decision} <- Aiur.DecisionStore.get(decision_id, store),
          {:ok, peer_id, categories} <- current(decision),
          :ok <- answer_decision(decision, answer, proof, store) do
@@ -47,9 +48,11 @@ defmodule Aiur.Gateway.GrantConfirmation do
          %{gateway_id: gateway_id} when is_binary(gateway_id) <- Identity.current(),
          true <- digest == GrantRequest.digest(peer_id, categories, gateway_id),
          {:ok, %{peers: peers}} <- Registry.get(),
-         true <- Enum.any?(Map.values(peers), &(&1.gateway_id == peer_id)) do
+         %{} = peer <- Enum.find(Map.values(peers), &(&1.gateway_id == peer_id)),
+         :ok <- Protection.check_peer(peer) do
       {:ok, peer_id, categories}
     else
+      {:error, reason} when reason in [:protected_instance, :gateway_protection_unavailable] -> {:error, reason}
       _stale -> {:error, :stale_grant}
     end
   end

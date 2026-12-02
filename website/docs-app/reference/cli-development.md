@@ -20,7 +20,7 @@ Apart from the commands below, `aiurdev` executes the same launcher engine as `a
 | `scripts/aiurdev --test3` | Resets the pinned blocker-chain tickets, then runs scoped to those tickets for startup cleanup and polling. It stops the keyed live daemon, permits the remote scenario only in local mode, preserves logs unless `--clear` is added, and is blocked from agent workspaces. | `scripts/aiurdev --test3` |
 | `scripts/aiurdev --allow-remote` | Permits the remote test scenario in local mode; hosted mode refuses this bypass. | `scripts/aiurdev --test3 --allow-remote` |
 | `scripts/aiurdev --clear` | Requires debug mode; deletes only this instance’s log roots with a recorded, dead owner PID. Live, foreign, and unmarked roots are preserved. | `scripts/aiurdev --debug --clear` |
-| `aiur pre-pr` / `scripts/aiurdev pre-pr` | Snapshots the configured base SHA without merging it into the PR branch; structure and file-size gates compare against the PR merge base. Runs cheap gates and only selected or matching reader tests locally; CI owns full coverage partitions. The result says `Not run: Credo and specs (make lint), dialyzer, full suite`. Also writes the result to `aiur-pre-pr/result.txt` in the checkout's git dir: `INCOMPLETE` while running, `INTERRUPTED` after INT/TERM/HUP. With an open PR, it rewrites the body's `Tested head:` and `Base:` lines and moves a note between a Local tests command's closing backtick and `->` to after the result. Uses temporary HOME/storage; requires a clean checkout and never pushes. | `aiur pre-pr` |
+| `aiur pre-pr` / `scripts/aiurdev pre-pr` | Snapshots the configured base without merging it. Runs format, compile, structure, the shared CI lint guards (including Credo, specs and component boundaries), and focused tests. Installs the pinned component checker dependencies when needed. Requires a clean checkout and never pushes. | `aiur pre-pr` |
 
 `aiurdev` refuses local invocations from an existing tmux session because Aiur starts its own tmux socket. Remote targets bypass local tmux and release checks. The shim pins the opencode binary selected by the release and preserves a complete existing release for local control commands, so a control command does not rebuild a daemon it is about to contact.
 
@@ -81,3 +81,19 @@ saved release to recover interrupted upgrades.
 A rejected candidate is held for investigation. Deploy a new commit to try
 again. A defer or already-installed candidate exits zero. Rollback exits
 nonzero so the timer records the failed upgrade.
+
+### Pre-PR evidence
+
+`aiur pre-pr` prints a result block with the tested head and fetched base
+SHAs. It also writes the block to `aiur-pre-pr/result.txt` in the checkout's
+Git directory. The file shows `INCOMPLETE` during the run and `INTERRUPTED`
+after INT, TERM or HUP. CI runs the checker self-tests, Build Order script
+suite and full coverage partitions.
+
+After creating the draft PR or pushing rework, rerun `aiur pre-pr`. It
+refreshes the PR body's `Tested head:` and `Base:` lines. Replace the body's
+result block with the complete passing output and mark the PR ready.
+
+Aiur repository handoffs require the block to match the current PR head and
+show `Result: PASS` and `PASS lint-guards`. A PR-level lint failure sends the
+ticket back to rework with the available guard output.

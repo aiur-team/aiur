@@ -85,6 +85,27 @@ defmodule Aiur.Events.GithubCIPoller.SameHeadFlakeTest do
     refute_received {:created, _}
   end
 
+  test "unchanged checks on a waiting head do not poll its Actions rerun", ctx do
+    request = github(1, "failure")
+    opts = Keyword.merge(ctx.opts, request_fun: request, ci_failure_digest: fn _, _ -> {:ok, digest(1)} end)
+    assert %{decision: :pending, recovery: "rerun_requested"} = Recovery.recover(ctx.issue, ctx.red, opts)
+    assert_received {:rerun, 1}
+
+    parent = self()
+
+    observe = fn
+      %{method: :get, url: "https://api.github.com/repos/test-org/test-repo/actions/runs/77"} = call ->
+        send(parent, :read_unchanged_run)
+        request.(call)
+
+      call ->
+        request.(call)
+    end
+
+    assert %{decision: :pending, recovery: "rerun_pending"} = Recovery.recover(ctx.issue, ctx.red, Keyword.put(opts, :request_fun, observe))
+    refute_received :read_unchanged_run
+  end
+
   test "GitHub Actions retries an unannotated check from the observed head", ctx do
     check = %{id: 1, name: "test", url: @url, tests: [], truncated: false}
     red = %{ctx.red | failures: [%{id: 1, kind: "check_run", name: "test", url: @url}]}
