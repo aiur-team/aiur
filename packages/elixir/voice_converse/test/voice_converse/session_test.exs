@@ -149,6 +149,7 @@ defmodule VoiceConverse.SessionTest do
 
     assert_receive {:voice_conversation, ^id, %Events.UserTranscript{final?: false}}
     assert_receive {:voice_conversation, ^id, %Events.AgentText{final?: false}}
+    assert_receive {:voice_conversation, ^id, %Events.AgentAudio{}}
     assert {:ok, records, _meta} = TranscriptStore.read(root, id)
 
     refute Enum.any?(records, fn record ->
