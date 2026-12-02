@@ -55,12 +55,13 @@ export const parseInstances = (text: string): InstanceTarget[] => {
         fields.allows = "1"; inAllows = true; continue;
       }
       inAllows = false;
-      const match = /^ {4}(url|token_file|token_env|gateway_id|label|tls_pin_sha256):\s*(.*)$/.exec(raw);
+      const match = /^ {4}(url|token_file|token_env|gateway_id|label|label_prefix|tls_pin_sha256):\s*(.*)$/.exec(raw);
       if (!match || fields === null || fields[match[1]!] !== undefined) invalid();
       const value = scalar(match![2]!);
       if (match![1] === "gateway_id" && !/^[a-z2-7]{26}$/.test(value)) invalid();
       if (match![1] === "tls_pin_sha256" && !/^[0-9a-f]{64}$/.test(value)) invalid();
       if (match![1] === "label" && value.length > 64) invalid();
+      if (match![1] === "label_prefix" && !/^[A-Za-z0-9._-]+$/.test(value)) invalid();
       fields![match![1]!] = value;
     }
   }

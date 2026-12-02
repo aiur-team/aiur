@@ -9,6 +9,7 @@ defmodule Aiur.TicketLedger.Monitor do
   alias Aiur.TicketLedger
 
   @interval_ms 60_000
+  @orphan_alert_grace_ms 120_000
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts)
@@ -23,7 +24,8 @@ defmodule Aiur.TicketLedger.Monitor do
        event_fun: Keyword.get(opts, :event_fun, &Events.publish/3),
        alert_fun: Keyword.get(opts, :alert_fun, &Alerts.emit_system/2),
        active: %{},
-       orphan_alerts: %{}
+       orphan_alerts: MapSet.new(),
+       orphan_alert_after_ms: System.monotonic_time(:millisecond) + @orphan_alert_grace_ms
      }}
   end
 
@@ -35,27 +37,27 @@ defmodule Aiur.TicketLedger.Monitor do
   end
 
   @doc false
-  @spec scan(map(), DateTime.t()) :: map()
-  def scan(state, now) do
+  @spec scan(map(), DateTime.t(), integer()) :: map()
+  def scan(state, now, monotonic_ms \\ System.monotonic_time(:millisecond)) do
     case state.snapshot.() do
       %Snapshot{status: :available} = snapshot ->
-        scan_available(state, snapshot, now)
+        scan_available(state, snapshot, now, monotonic_ms)
 
       _unavailable ->
         state
     end
   end
 
-  defp scan_available(state, snapshot, now) do
+  defp scan_available(state, snapshot, now, monotonic_ms) do
     stalled_fun = Map.get(state, :stalled_fun, &TicketLedger.stalled/2)
 
-    case stalled_fun.(snapshot, now: now) do
+    case stalled_fun.(snapshot, now: now, local_only: true) do
       {:ok, rows} ->
-        current = Map.new(rows, &{&1.ticket.identifier, &1})
+        {orphaned, stalled} = Enum.split_with(rows, &(&1.reason == :orphaned_prefix))
+        current = Map.new(stalled, &{&1.ticket.identifier, &1})
         current = if snapshot.truncated?, do: Map.merge(state.active, current), else: current
         active = publish_changes(state.active, current, state.event_fun)
-        orphan_alerts = update_orphan_alerts(state, current)
-        Map.merge(state, %{active: active, orphan_alerts: orphan_alerts})
+        update_orphan_alerts(%{state | active: active}, orphaned, snapshot.truncated?, monotonic_ms)
 
       {:error, _reason} ->
         state
@@ -86,58 +88,52 @@ defmodule Aiur.TicketLedger.Monitor do
   defp publish_succeeded?({:error, _reason}), do: false
   defp publish_succeeded?(_result), do: true
 
-  defp update_orphan_alerts(state, current) do
-    orphan_rows =
-      Enum.filter(current, fn {_id, row} -> row.reason == :orphaned_prefix end) |> Map.new()
+  defp update_orphan_alerts(%{orphan_alert_after_ms: deadline} = state, rows, truncated?, monotonic_ms) when monotonic_ms >= deadline do
+    counts = Enum.frequencies_by(rows, fn row -> row.orphaned_label |> String.split(":", parts: 2) |> hd() end)
+    prefix_set = counts |> Map.keys() |> MapSet.new()
+    prior = state.orphan_alerts
 
-    prior = Map.get(state, :orphan_alerts, %{})
+    pending =
+      if truncated? do
+        prior
+      else
+        prior
+        |> MapSet.difference(prefix_set)
+        |> Enum.reduce(prior, &resolve_orphan_alert(&1, &2, state.alert_fun))
+      end
 
-    delivered = Enum.reduce(orphan_rows, prior, &remember_orphan_alert(&1, &2, state))
-
-    unresolved =
-      Enum.reduce(prior, %{}, &retain_unresolved_alert(&1, &2, orphan_rows, state))
-
-    Map.merge(Map.take(delivered, Map.keys(orphan_rows)), unresolved)
+    alerts = Enum.reduce(counts, pending, &remember_orphan_alert(&1, &2, state.alert_fun, truncated?))
+    %{state | orphan_alerts: alerts}
   end
 
-  defp remember_orphan_alert({id, row}, delivered, state) do
-    if Map.has_key?(delivered, id), do: delivered, else: store_orphan_alert(id, row, delivered, state)
-  end
+  defp update_orphan_alerts(state, _rows, _truncated?, _monotonic_ms), do: state
 
-  defp store_orphan_alert(id, row, delivered, state) do
-    case orphan_alert(alert_fun(state), id, row, false) do
-      :ok -> Map.put(delivered, id, row)
-      _ -> delivered
+  defp remember_orphan_alert({prefix, count}, alerted, alert_fun, truncated?) do
+    if MapSet.member?(alerted, prefix) do
+      alerted
+    else
+      qualifier = if truncated?, do: "At least ", else: ""
+      tickets = if count == 1, do: "open ticket uses", else: "open tickets use"
+      message = "#{qualifier}#{count} #{tickets} the #{prefix}: prefix with no known owner."
+
+      case emit_orphan_alert(alert_fun, orphan_topic(prefix), message, true) do
+        :ok -> MapSet.put(alerted, prefix)
+        _ -> alerted
+      end
     end
   end
 
-  defp retain_unresolved_alert({id, row}, pending, orphan_rows, state) do
-    if Map.has_key?(orphan_rows, id), do: pending, else: deliver_resolution(id, row, pending, state)
-  end
-
-  defp deliver_resolution(id, row, pending, state) do
-    case orphan_alert(alert_fun(state), id, row, true) do
-      :ok -> pending
-      _ -> Map.put(pending, id, row)
+  defp resolve_orphan_alert(prefix, alerted, alert_fun) do
+    case emit_orphan_alert(alert_fun, orphan_topic(prefix) <> ".resolved", "The #{prefix}: prefix is no longer flagged as orphaned.", false) do
+      :ok -> MapSet.delete(alerted, prefix)
+      _ -> alerted
     end
   end
 
-  defp alert_fun(state), do: Map.get(state, :alert_fun, &Alerts.emit_system/2)
+  defp orphan_topic(prefix), do: "system.ticket_ledger.orphaned_prefix.#{Base.url_encode64(prefix, padding: false)}"
 
-  defp orphan_alert(alert_fun, id, row, resolved?) do
-    suffix = if resolved?, do: ".resolved", else: ""
-    topic = "ticket.#{id}.agent.attention.orphaned_prefix#{suffix}"
-    action = if resolved?, do: "was cleared", else: "has no live owner"
-
-    message =
-      "Ticket ##{id} uses #{row.orphaned_label}, which #{action}; relabel it as #{row.suggested_label} or start an instance using that prefix."
-
-    alert_fun.(topic,
-      durable: true,
-      needs_attention: not resolved?,
-      message: message,
-      reason: message
-    )
+  defp emit_orphan_alert(alert_fun, topic, message, needs_attention) do
+    alert_fun.(topic, durable: true, needs_attention: needs_attention, message: message, reason: message)
   end
 
   defp publish(event_fun, id, suffix, row) do

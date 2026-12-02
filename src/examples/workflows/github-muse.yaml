@@ -30,6 +30,7 @@ tracker:
   github:
     repo: your-org/your-repo
     label_prefix: agent
+    # peer_prefixes: [nuc]  # default: []; recognize peer lifecycle prefixes for orphan alerts
     # Required for server-side dispatch authorization. When omitted, Aiur uses
     # the currently resolved CODEOWNERS set and denies dispatch if unavailable.
     allowed_users:

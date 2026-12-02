@@ -30,6 +30,7 @@ The [analysis-ticket exception](/apis/github-auth#who-aiur-trusts) requires a ma
 | `tracker.github.human_mergers` | array | `[]` | Explicit human-only allowlist for post-merge attribution, current-head CHANGES_REQUESTED review routing and `aiur pr merge`. Also supplies approvers for `merge_policy.review_policy` when human review is required. Reviews from these logins can route tickets to rework independently of `trusted_accounts`. Never inherits CODEOWNERS, bot accounts or dispatch users. |
 | `tracker.github.identity_mode` | string | `separate_account` | Whether agents post as a separate login (`separate_account`) or share the operator's login (`single_account`). Stated, never inferred. With legacy review rules under `separate_account`, PR merging requires an APPROVED review from a different identity. Under `single_account`, agents and the operator share GitHub permissions, so this mode provides no separate reviewer identity; `aiur pr merge` accepts the operator's `--reviewed-sha` as a self-review attestation because GitHub cannot accept self-approval. Every merge or enqueue posts a COMMENT review at the reviewed head, using the supplied body or a generated attestation naming the SHA; the ledger records the attestation too. A configured `merge_policy.review_policy` takes precedence. Single-account comments written by Aiur carry an invisible marker so they are not mistaken for human wake-ups. Any other value is rejected at config load. |
 | `tracker.github.label_prefix` | string | `agent` | Prefixes lifecycle labels. |
+| `tracker.github.peer_prefixes` | array of strings | `[]` | Lifecycle prefixes owned by peers. Suppresses orphan alerts for these prefixes. |
 | `tracker.github.max_inflight` | integer | 4 | Cap on concurrent tracker HTTP requests across all endpoints (1-100). |
 | `tracker.github.max_inflight_per_endpoint` | integer | 2 | Cap on concurrent requests to any single tracker endpoint (1-100). Must not exceed `tracker.github.max_inflight`. |
 | `tracker.github.planning_call_budget` | integer | 4 | Maximum GitHub planning calls fetched in one cycle. |
@@ -66,6 +67,10 @@ curl -sS -X POST http://127.0.0.1:PORT/api/v1/memory/issues \
 The next dispatch poll sees the issue and can run it through the configured
 provider. The endpoint returns `404` for any other tracker and `409` for a
 duplicate `id` or `identifier`.
+
+The daemon recognizes live heartbeat prefixes and `label_prefix` entries in the [remote instance registry](/reference/cli-options#remote-instances). Add otherwise unlisted peers to `tracker.github.peer_prefixes`, for example `[agent, nuc]`. Each entry uses letters, digits, dots, underscores or hyphens.
+
+After two minutes of startup grace, the daemon raises one orphan attention per unknown prefix and includes the number of affected open tickets it observed. The alert clears when a complete scan no longer finds orphaned tickets for that prefix.
 
 ## polling
 

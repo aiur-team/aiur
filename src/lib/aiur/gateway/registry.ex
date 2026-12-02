@@ -18,7 +18,7 @@ defmodule Aiur.Gateway.Registry do
 
   @categories Aiur.ClientTokens.categories()
   @secret_keys ~w(token secret password)
-  @fields ~w(url token_file token_env gateway_id label tls_pin_sha256 allows)
+  @fields ~w(url token_file token_env gateway_id label label_prefix tls_pin_sha256 allows)
   @name ~r/^[A-Za-z0-9._-]+$/
 
   @type peer :: %{name: String.t(), gateway_id: String.t() | nil, label: String.t() | nil, categories: [String.t()], credentials: [String.t()]}
@@ -134,6 +134,7 @@ defmodule Aiur.Gateway.Registry do
         key in @secret_keys -> {:error, {:invalid, key, "inline secrets are not allowed in #{name}; use token_file or token_env"}}
         key not in @fields -> {:error, {:invalid, key, "unsupported field in #{name}"}}
         key != "allows" and not plain?(value) -> {:error, {:invalid, key, "expected a plain string in #{name}"}}
+        key == "label_prefix" and not Regex.match?(@name, value) -> {:error, {:invalid, key, "invalid lifecycle prefix in #{name}"}}
         true -> nil
       end
     end)

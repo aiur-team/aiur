@@ -33,6 +33,9 @@ defmodule Aiur.Config.Schema.Github do
     # @config-reference config-configuration-01 tracker.github.label_prefix
     # @config-detail tracker.github.label_prefix | string | `agent` | Prefixes lifecycle labels. |
     field(:label_prefix, :string, default: "agent")
+    # @config-reference config-configuration-01 tracker.github.peer_prefixes
+    # @config-detail tracker.github.peer_prefixes | array of strings | `[]` | Lifecycle prefixes owned by peers. Suppresses orphan alerts for these prefixes. |
+    field(:peer_prefixes, {:array, :string}, default: [])
     # The login **agents** publish as: the account that pushes branches and
     # opens pull requests. Separate from the daemon's App identity below — see
     # `Aiur.Config.Schema.GithubApp`.
@@ -145,6 +148,7 @@ defmodule Aiur.Config.Schema.Github do
       [
         :repo,
         :label_prefix,
+        :peer_prefixes,
         :bot_account,
         :identity_mode,
         :trusted_accounts,
@@ -167,6 +171,11 @@ defmodule Aiur.Config.Schema.Github do
       ],
       empty_values: []
     )
+    |> validate_change(:peer_prefixes, fn key, prefixes ->
+      if Enum.all?(prefixes, &Regex.match?(~r/\A[A-Za-z0-9._-]+\z/, &1)),
+        do: [],
+        else: [{key, "must contain lifecycle prefixes made of letters, digits, dots, underscores or hyphens"}]
+    end)
     |> validate_required([
       :planning_root_limit,
       :planning_page_budget,
