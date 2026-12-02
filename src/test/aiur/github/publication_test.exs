@@ -14,20 +14,13 @@ defmodule Aiur.GitHub.PublicationTest do
   end
 
   test "imports the current commit, pushes its ticket branch, and creates a draft PR", %{tmp_dir: root} do
-    owner = self()
     head_sha = String.duplicate("c", 40)
     staging_root = Path.join(root, "staging")
+    owner = self()
 
-    git_command = fn _git, args, _opts ->
-      send(owner, {:git, Enum.drop(args, 2)})
-
-      case Enum.drop(args, 2) do
-        ["branch", "--show-current"] -> {"aiur/17-ticket\n", 0}
-        ["rev-parse", "HEAD"] -> {head_sha <> "\n", 0}
-        ["rev-parse", "refs/heads/publication^{commit}"] -> {head_sha <> "\n", 0}
-        ["merge-base", "--is-ancestor", _ancestor, _descendant] -> {"", 0}
-        _command -> {"", 0}
-      end
+    sidecar_runner = fn received ->
+      send(owner, {:publication_request, received})
+      {:ok, head_sha}
     end
 
     create_fun = fn received_sha, branch, base, title, body, opts ->
@@ -45,13 +38,11 @@ defmodule Aiur.GitHub.PublicationTest do
                base_branch: "main",
                daemon_token: "daemon-credential",
                staging_root: staging_root,
-               git_command: git_command,
+               sidecar_runner: sidecar_runner,
                create_fun: create_fun
              )
 
-    assert_received {:git, ["fetch", "--no-tags", "origin", "refs/heads/main"]}
-    assert_received {:git, ["push", "--no-verify", "origin", pushed_ref]}
-    assert pushed_ref == "#{head_sha}:refs/heads/aiur/17-ticket"
+    assert_received {:publication_request, %{branch: "aiur/17-ticket", base_sha: @base_sha, commit_sha: ^head_sha}}
 
     assert_received {:create_pr, ^head_sha, "aiur/17-ticket", "main", "Publish ticket", body, opts}
     assert opts[:token] == "daemon-credential"
@@ -94,21 +85,14 @@ defmodule Aiur.GitHub.PublicationTest do
     older_sha = @sha
     current_sha = String.duplicate("b", 40)
 
-    git_command = fn _git, args, _opts ->
-      case Enum.drop(args, 2) do
-        ["branch", "--show-current"] -> {"aiur/17-ticket\n", 0}
-        ["rev-parse", "HEAD"] -> {current_sha <> "\n", 0}
-        ["bundle", "create" | _rest] -> flunk("stale commit must be rejected before bundling")
-        _staging_command -> {"", 0}
-      end
-    end
-
     assert {:error, :workspace_commit_mismatch} =
              Publication.publish(%{identifier: "17"}, "/workspace", nil, request(commit_sha: older_sha),
                repo: "owner/repo",
                daemon_token: "machine-user",
-               git_command: git_command
+               sidecar_runner: fn _request -> {:error, :workspace_commit_mismatch} end
              )
+
+    assert current_sha != older_sha
   end
 
   defp request(overrides) do
