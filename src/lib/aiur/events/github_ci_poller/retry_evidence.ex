@@ -9,16 +9,26 @@ defmodule Aiur.Events.GithubCIPoller.RetryEvidence do
 
   @spec journal_attempt(map(), map(), [map()], [term()], integer()) :: map()
   def journal_attempt(entry, result, runs, checks, now) do
-    key = ["heads", result.head_sha]
+    bucket = attempt_bucket(result)
+    key = [bucket, result.head_sha]
     previous = get_in(entry, key)
-    runs = Enum.map(runs, &Map.put(&1, "tests", tests_for_run(result.ci_failure_digest.checks, &1["id"])))
+    runs = Enum.map(runs, &journal_run(&1, result.ci_failure_digest.checks, bucket))
     attempt = %{"runs" => runs, "checks" => checks, "requested_at" => now, "count" => if(previous, do: (previous["count"] || 1) + 1, else: 1)}
-    put_in(entry, key, attempt)
+    put_in(Map.put_new(entry, bucket, %{}), key, attempt)
   end
 
-  @spec mark_submission_error(map(), String.t(), term(), [integer()]) :: map()
-  def mark_submission_error(entry, sha, reason, submitted) do
-    update_in(entry, ["heads", sha], &Map.merge(&1, %{"error" => inspect(reason), "submitted" => submitted}))
+  defp journal_run(run, checks, bucket) do
+    run = if bucket == "heads", do: Map.delete(run, "name"), else: run
+    Map.put(run, "tests", tests_for_run(checks, run["id"]))
+  end
+
+  @spec attempt_bucket(map()) :: String.t()
+  def attempt_bucket(%{pending_reason: reason}) when reason in [:ci_cancelled, :ci_not_observed], do: "interrupted_heads"
+  def attempt_bucket(_result), do: "heads"
+
+  @spec mark_submission_error(map(), map(), term(), [integer()]) :: map()
+  def mark_submission_error(entry, result, reason, submitted) do
+    update_in(entry, [attempt_bucket(result), result.head_sha], &Map.merge(&1, %{"error" => inspect(reason), "submitted" => submitted}))
   end
 
   @spec clear_submission_error(map(), String.t()) :: map()

@@ -20,7 +20,13 @@ Executor sweep names failed checks and their cause: PR-caused, inherited, infra,
 
 Otherwise it holds with one `base_inherited` or `base_unknown` attention, re-checked every poll. A `base_unknown` hold routes the red after one hour, because MainWatch may never record that base.
 
-The [cancelled-run policy](https://github.com/aiur-team/aiur/pull/4212) handles the separate landing-watcher trigger. The CI poller also permits one journaled exact-head rerun for a cancelled required run or a classified infrastructure failure; rerun limits and the repair handoff still apply.
+The [cancelled-run policy](https://github.com/aiur-team/aiur/pull/4212) handles the separate landing-watcher trigger.
+
+The CI poller keeps cancellation-only required checks in CI wait, including an aggregate gate that reports failure because its inputs were cancelled. It reruns the whole workflow once, using the current PR head and skipping superseded runs.
+
+A second cancellation raises one attention naming the workflow. The journal counts these retries separately from failed CI/rework handoffs.
+
+When a head has no checks, Aiur looks for the latest PR Actions run for each workflow on that head and branch. It can retry a completed unsuccessful run. If GitHub has no matching run yet, Aiur keeps polling. Infrastructure and test failures use the failed-job recovery policy above.
 
 On a successful retry, Aiur records the test identity, head SHA and workflow attempts in one repair issue per test. A later push starts a different series. The PR needs every required check to pass before merge.
 

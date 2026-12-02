@@ -45,7 +45,9 @@ defmodule Aiur.Events.GithubCIPoller.CancelledRun do
 
   # Check runs carry their suite; Actions jobs carry their run id.
   defp same_run?(a, b), do: run_key(a) == run_key(b)
-  defp run_key(job), do: get_in(job, ["check_suite", "id"]) || job["run_id"]
+  @doc false
+  @spec run_key(map()) :: term()
+  def run_key(job), do: job["check_suite_id"] || get_in(job, ["check_suite", "id"]) || job["run_id"]
 
   defp time(value) when is_binary(value) do
     case DateTime.from_iso8601(value) do
