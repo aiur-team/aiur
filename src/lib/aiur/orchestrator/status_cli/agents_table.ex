@@ -3,6 +3,7 @@ defmodule Aiur.Orchestrator.StatusCLI.AgentsTable do
   alias Aiur.Codex.EventHumanizer, as: CodexEventHumanizer
   alias Aiur.ControlCLI.DispatchAccount
   alias Aiur.GitHub.Config
+  alias Aiur.Orchestrator.AuthorizationDecline
   alias Aiur.Orchestrator.StatusCLI.AgentActivityText
   alias Aiur.Orchestrator.StatusObservation
   alias Aiur.Orchestrator.TicketTransition
@@ -33,18 +34,20 @@ defmodule Aiur.Orchestrator.StatusCLI.AgentsTable do
         agents_activity(agent),
         if(agent[:repl_attach_command], do: " | " <> agent.repl_attach_command, else: ""),
         skills_suffix(agent),
-        WaitingReason.render_wait(agent) <> authorization_suffix(agent) <> StatusObservation.row_label(agent) <> DispatchAccount.suffix(agent)
+        WaitingReason.render_wait(agent) <> dispatch_suffix(agent) <> StatusObservation.row_label(agent) <> DispatchAccount.suffix(agent)
       ])
     end)
   end
 
-  defp authorization_suffix(%{dispatch_authorization: :denied} = agent) do
-    actor = Map.get(agent, :dispatch_authorization_actor) || "unknown"
-    reason = Map.get(agent, :dispatch_authorization_reason) || :not_authorized
-    " dispatch_authorization=denied actor=#{actor} reason=#{reason}"
-  end
+  defp dispatch_suffix(%{dispatch_decline_reason: {:waiting_state, _} = decline}),
+    do: " dispatch_decline=" <> AuthorizationDecline.render(decline)
 
-  defp authorization_suffix(_agent), do: ""
+  defp dispatch_suffix(agent) do
+    case AuthorizationDecline.status_detail(agent) do
+      nil -> ""
+      detail -> " " <> detail
+    end
+  end
 
   # Which skills the worker loaded first and why. Compact by design: the full
   # resolution lives in the ticket's dispatch record (logs/agent.ndjson).
@@ -67,7 +70,7 @@ defmodule Aiur.Orchestrator.StatusCLI.AgentsTable do
     Map.get(agent, :work_state) in [:paused, "paused"] or
       Map.get(agent, :waiting_reason) not in [nil, :active, :awaiting_dispatch] or
       Map.get(agent, :queue_depth, 0) > 0 or Map.get(agent, :claim_released?, false) == true or
-      Map.get(agent, :dispatch_authorization) == :denied
+      AuthorizationDecline.status_detail(agent) != nil
   end
 
   # The STATE and ACTIVITY columns read the human wait from the row's derived

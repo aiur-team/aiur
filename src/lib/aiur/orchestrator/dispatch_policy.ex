@@ -172,6 +172,8 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
           | {:foreign_owner, String.t()}
           | :not_routable
           | :unauthorized
+          | {:authorization_deferred, term()}
+          | {:waiting_state, String.t()}
           | :paused
           | :parked
           | :executor_owned
@@ -210,6 +212,8 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     :foreign_owner,
     :not_routable,
     :unauthorized,
+    :authorization_deferred,
+    :waiting_state,
     :paused,
     :parked,
     :executor_owned,
