@@ -299,7 +299,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
             prior_work: Keyword.get(opts, :prior_work, false),
             redispatch_safety: Keyword.get(opts, :redispatch_safety),
             rework_head_sha: rework_head_sha,
-            pending_answered_decisions: Enum.map(runner_context.answered_decisions, & &1.action_id),
+            pending_answered_decisions: AnsweredDecisions.action_ids(runner_context.answered_decisions),
             decision_store: decision_store,
             started_at: DateTime.utc_now()
           }

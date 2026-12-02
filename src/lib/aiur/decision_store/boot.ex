@@ -23,7 +23,9 @@ defmodule Aiur.DecisionStore.Boot do
   alias Aiur.DecisionStore.Index
   alias Aiur.DecisionStore.JournalRepair
   alias Aiur.DecisionStore.OverridePushes
+  alias Aiur.DecisionStore.Persistence
   alias Aiur.DecisionStore.ProjectionRecovery
+  alias Aiur.DecisionStore.ReadModel
   alias Aiur.DecisionStore.Requests
   alias Aiur.DecisionStore.RetainedSnapshot
   alias Aiur.Events
@@ -42,6 +44,23 @@ defmodule Aiur.DecisionStore.Boot do
   # (for example, the daemon stopped mid-send). A withdrawal is still refused,
   # but the operator is told, because only they can check the agent (#2711).
   @handoff_unknown_after_ms 60_000
+
+  @spec initialize(keyword()) :: map()
+  def initialize(opts) do
+    state =
+      case state_dir(opts) do
+        {:ok, dir} ->
+          boot(dir, Keyword.get(opts, :filesystem_sync_fun, &Aiur.Fs.sync_filesystem/0))
+
+        {:error, reason} ->
+          unavailable_state(nil, {:path_unresolved, reason})
+      end
+      |> Map.put(:legacy_question_version_limit, Index.legacy_question_version_limit(opts))
+      |> configure_dispatch(opts)
+      |> Persistence.repair_projection()
+
+    ReadModel.initialize(state, opts[:name])
+  end
 
   @spec validate_start_options(term()) :: term()
   def validate_start_options(opts) do
