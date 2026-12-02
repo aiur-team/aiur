@@ -8,7 +8,7 @@ defmodule AiurWeb.GithubWebhookRelayTest do
   alias Aiur.ClientTokens
   alias Aiur.Gateway.Identity
   alias Aiur.Identity.Machine
-  alias Aiur.Webhooks.{DeliveryLog, Relay}
+  alias Aiur.Webhooks.{DeliveryLog, Relay, RelayTransport}
   alias AiurWeb.GithubWebhook
 
   @repo "owner/relay-fixture"
@@ -165,7 +165,11 @@ defmodule AiurWeb.GithubWebhookRelayTest do
     destinations = %{
       "magic" => "https://gateway.example.ts.net",
       "ip" => "https://100.127.255.255",
+      "ipv6" => "https://[fd7a:115c:a1e0::2]",
+      "magic-v6" => "https://ipv6.example.ts.net:8443",
       "custom" => "https://custom.gateway.example",
+      "funnel" => "https://funnel.example.ts.net",
+      "mixed" => "https://mixed.example.ts.net",
       "public" => "https://gateway.example.ts.net.other.example",
       "adjacent" => "https://100.128.0.1"
     }
@@ -181,34 +185,56 @@ defmodule AiurWeb.GithubWebhookRelayTest do
 
     Req.default_options(
       plug: fn conn ->
-        send(parent, {:relay_request, conn.host})
         [gateway_id] = get_req_header(conn, "x-aiur-gateway-id")
+        send(parent, {:relay_request, gateway_id, conn.host, get_req_header(conn, "host")})
         conn |> put_status(202) |> Req.Test.json(%{"status" => "accepted", "gateway_id" => gateway_id})
       end
     )
 
+    resolve = fn
+      ~c"gateway.example.ts.net", :inet -> {:ok, [{100, 100, 0, 1}]}
+      ~c"ipv6.example.ts.net", :inet -> {:error, :nxdomain}
+      ~c"ipv6.example.ts.net", :inet6 -> {:ok, [{0xFD7A, 0x115C, 0xA1E0, 0, 0, 0, 0, 3}]}
+      ~c"funnel.example.ts.net", :inet -> {:ok, [{192, 0, 2, 10}]}
+      ~c"mixed.example.ts.net", :inet -> {:ok, [{100, 100, 0, 1}]}
+      ~c"mixed.example.ts.net", :inet6 -> {:ok, [{0x2001, 0xDB8, 0, 0, 0, 0, 0, 1}]}
+      _host, :inet6 -> {:error, :nxdomain}
+    end
+
     relay =
       start_supervised!(
-        {Relay, name: __MODULE__.Relay, targets: fn _ -> Map.keys(destinations) end, record: fn _ -> :ok end, alert: fn _topic, options -> send(parent, {:relay_attention, options}) end}
+        {Relay,
+         name: __MODULE__.Relay,
+         targets: fn _ -> Map.keys(destinations) end,
+         record: fn _ -> :ok end,
+         send: &RelayTransport.send_delivery(&1, &2, resolve),
+         alert: fn _topic, options -> send(parent, {:relay_attention, options}) end}
       )
 
     for _ <- 1..2 do
       Relay.offer(delivery(), relay)
-      assert_receive {:relay_request, "gateway.example.ts.net"}, 2_000
-      assert_receive {:relay_request, "100.127.255.255"}, 2_000
-      assert_receive {:relay_request, "custom.gateway.example"}, 2_000
+      assert_receive {:relay_request, "magic-gateway", "100.100.0.1", ["gateway.example.ts.net"]}, 2_000
+      assert_receive {:relay_request, "ip-gateway", "100.127.255.255", ["100.127.255.255"]}, 2_000
+      assert_receive {:relay_request, "ipv6-gateway", "fd7a:115c:a1e0::2", ["[fd7a:115c:a1e0::2]"]}, 2_000
+      assert_receive {:relay_request, "magic-v6-gateway", "fd7a:115c:a1e0::3", ["ipv6.example.ts.net:8443"]}, 2_000
+      assert_receive {:relay_request, "custom-gateway", "custom.gateway.example", ["custom.gateway.example"]}, 2_000
       assert eventually(fn -> :sys.get_state(relay).jobs == %{} end)
     end
 
-    assert_received {:relay_attention, [message: first, needs_attention: true]}
-    assert_received {:relay_attention, [message: second, needs_attention: true]}
+    messages =
+      for _ <- 1..4 do
+        assert_received {:relay_attention, [message: message, needs_attention: true]}
+        message
+      end
 
-    for peer <- ~w(public adjacent) do
-      assert Enum.any?([first, second], &String.contains?(&1, "refused peer #{peer} ("))
+    assert Enum.any?(messages, &String.contains?(&1, "refused peer public (non_tailnet_host)"))
+
+    for peer <- ~w(adjacent funnel mixed) do
+      assert Enum.any?(messages, &String.contains?(&1, "refused peer #{peer} (non_tailnet_address)"))
     end
 
     refute_received {:relay_attention, _}
-    refute_received {:relay_request, _}
+    refute_received {:relay_request, _, _, _}
   end
 
   test "a missing webhook-replay binary is reported once and queued jobs expire", %{root: root} do
