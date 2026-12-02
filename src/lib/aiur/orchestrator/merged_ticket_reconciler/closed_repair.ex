@@ -15,7 +15,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.ClosedRepair do
 
     merges
     |> Enum.filter(&(recent_attributed_merge?(&1, now) and MergeClosingEvidence.closes?(&1, &1.ticket_id) and retry_due?.(&1.ticket_id)))
-    |> Enum.reject(&(MapSet.member?(open_ids, &1.ticket_id) or checked?(state, &1)))
+    |> Enum.reject(&(MapSet.member?(open_ids, &1.ticket_id) or checked?(state, &1) or TrackerTasks.running?(state, {:merged_closed_repair, &1.ticket_id})))
     |> Enum.uniq_by(& &1.ticket_id)
     |> Enum.take(@max_repairs_per_poll)
     |> Enum.reduce(state, &start_repair(&2, &1, opts, record_fun, repair_fun))

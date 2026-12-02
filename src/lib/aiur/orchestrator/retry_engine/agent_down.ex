@@ -110,6 +110,19 @@ defmodule Aiur.Orchestrator.RetryEngine.AgentDown do
     Exhaustion.start_terminal_policy_state_write(state, issue_id, identifier, failure, opts)
   end
 
+  defp handle_running_agent_down(state, issue_id, running_entry, {:workspace_ownership_store_timeout, _} = reason, _session_id) do
+    attempt = Scheduling.normalize_retry_attempt(Map.get(running_entry, :retry_attempt))
+
+    metadata =
+      running_entry
+      |> failure_retry_metadata(reason)
+      |> Map.merge(%{delay_type: :workspace_ownership_store_timeout, error: "workspace ownership store timeout"})
+
+    state
+    |> remove_stopped_running_entry(issue_id, running_entry)
+    |> Scheduling.schedule_issue_retry(issue_id, attempt, metadata)
+  end
+
   defp handle_running_agent_down(
          state,
          issue_id,
