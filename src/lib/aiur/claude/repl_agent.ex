@@ -26,6 +26,7 @@ defmodule Aiur.Claude.ReplAgent do
   alias Aiur.Claude.Repl.OperatorInject
   alias Aiur.Claude.Repl.Reaper
   alias Aiur.Claude.Repl.TranscriptTurn
+  alias Aiur.Harness.NativeFork
   alias Aiur.Tmux
 
   @type session :: %{
@@ -135,7 +136,7 @@ defmodule Aiur.Claude.ReplAgent do
   def fork_capability, do: :native
 
   @impl true
-  def fork_session(session, request), do: Aiur.Harness.NativeFork.run(:claude_code, session, request)
+  def fork_session(session, request), do: NativeFork.run(:claude_code, session, request)
 
   @doc false
   @spec resume_session_id(keyword(), Path.t()) :: String.t() | nil

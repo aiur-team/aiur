@@ -24,6 +24,7 @@ defmodule Aiur.Codex.CodingAgent do
   }
 
   alias Aiur.Config
+  alias Aiur.Harness.NativeFork
 
   @doc false
   @spec restore_handoff_session(map(), Aiur.Issue.t(), GenServer.server()) :: map()
@@ -263,7 +264,7 @@ defmodule Aiur.Codex.CodingAgent do
   def fork_capability, do: :native
 
   @impl Aiur.CodingAgent.Backend
-  def fork_session(session, request), do: Aiur.Harness.NativeFork.run(:codex, session, request)
+  def fork_session(session, request), do: NativeFork.run(:codex, session, request)
 
   defp session_policies(workspace, nil), do: Config.codex_runtime_settings(workspace)
   defp session_policies(workspace, worker_host) when is_binary(worker_host), do: Config.codex_runtime_settings(workspace, remote: true)
