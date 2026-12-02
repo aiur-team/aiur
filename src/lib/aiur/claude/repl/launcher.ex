@@ -13,6 +13,7 @@ defmodule Aiur.Claude.Repl.Launcher do
   alias Aiur.Claude.Repl.Command
   alias Aiur.Claude.Repl.RcAttach
   alias Aiur.Claude.Repl.Reaper
+  alias Aiur.Harness.NativeFork
   alias Aiur.ProcessTree
   alias Aiur.Tmux
 
@@ -99,6 +100,7 @@ defmodule Aiur.Claude.Repl.Launcher do
 
     Aiur.Perf.event(:repl_agent_spawn,
       workspace: ctx.workspace,
+      fork_config_dir: NativeFork.config_dir(:claude_code, Keyword.get(ctx.opts, :env, [])),
       remote_control: ctx.rc?,
       resumed: is_binary(resume_id)
     )

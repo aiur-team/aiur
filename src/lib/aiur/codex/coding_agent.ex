@@ -160,6 +160,7 @@ defmodule Aiur.Codex.CodingAgent do
            turn_sandbox_policy: session_policies.turn_sandbox_policy,
            thread_id: thread_id,
            resumed: resumed?,
+           fork_config_dir: NativeFork.config_dir(:codex, Keyword.get(opts, :env, [])),
            workspace: expanded_workspace,
            containment: containment,
            worker_host: worker_host,

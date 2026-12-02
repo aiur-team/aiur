@@ -4,6 +4,8 @@
   "layer": 2,
   "kind": "in-app",
   "paths": [
+    "packages/elixir/voice_converse/lib/voice_converse/agent_fork.ex",
+    "packages/elixir/voice_converse/lib/voice_converse/agent_fork/**",
     "src/lib/aiur/agent_tools/**",
     "src/lib/aiur/app_server/**",
     "src/lib/aiur/claude/**",
@@ -52,7 +54,8 @@
     "Aiur.ModelAvailability",
     "Aiur.ModelCatalog",
     "Aiur.ModelDiscovery",
-    "Aiur.Rtk"
+    "Aiur.Rtk",
+    "VoiceConverse.AgentFork"
   ],
   "facade_pending": null,
   "requires": [

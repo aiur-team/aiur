@@ -3,15 +3,15 @@ defmodule Aiur.Harness.ForkReplay do
 
   alias Aiur.CodingAgent.Backend
   alias Aiur.SecretRedactor
-  alias Aiur.VoiceConverse.Host.{Conversation, Worker}
   alias VoiceConverse.AgentFork.Replay
-  alias VoiceConverse.Redact
 
   @doc "Answer with the caller's same-model, tool-free completion function."
-  @spec run(Backend.session(), Backend.fork_request(), keyword()) :: Backend.fork_result()
-  def run(session, %{read_only: true, prompt: question}, opts) do
+  @spec run(Backend.fork_request(), keyword()) :: Backend.fork_result()
+  def run(%{read_only: true, prompt: question}, opts) do
     with model when is_function(model, 1) <- Keyword.get(opts, :replay_model),
-         {:ok, context} <- context(session, opts) do
+         read_context when is_function(read_context, 1) <- Keyword.get(opts, :replay_context),
+         {:ok, transcript} <- read_context.(40) do
+      context = redact(Enum.join([Keyword.get(opts, :briefing, ""), transcript], "\n\n"))
       model.(Replay.prompt(redact(question), context)) |> result()
     else
       nil -> {:error, :replay_unavailable}
@@ -23,26 +23,12 @@ defmodule Aiur.Harness.ForkReplay do
     :exit, _ -> {:error, :replay_failed}
   end
 
-  defp context(%{identity: identity} = session, opts) do
-    target = %Worker{identity: identity, live_source: session[:live_source]}
-
-    opts = Keyword.put(opts, :n, 40)
-
-    with {:ok, transcript} <- transcript(target, opts) do
-      {:ok, redact(Enum.join([Keyword.get(opts, :briefing, ""), transcript], "\n\n"))}
-    end
+  defp redact(text) do
+    text
+    |> SecretRedactor.redact()
+    |> SecretRedactor.redact_urls()
+    |> then(&Regex.replace(~r/\bBearer\s+[A-Za-z0-9._~+\/=-]{8,}/i, &1, "Bearer [REDACTED]"))
   end
-
-  defp context(_session, _opts), do: {:error, :replay_unavailable}
-
-  defp transcript(target, opts) do
-    case Conversation.read(target, opts) do
-      {:ok, _} = result -> result
-      {:error, :unavailable} -> Conversation.read(target, Keyword.put(opts, :history, nil))
-    end
-  end
-
-  defp redact(text), do: text |> SecretRedactor.redact() |> SecretRedactor.redact_urls() |> Redact.redact()
 
   defp result({:ok, answer}) when is_binary(answer), do: result({:ok, answer, %{}})
 

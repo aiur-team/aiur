@@ -5,6 +5,7 @@ defmodule Aiur.Harness.ForkTest do
 
   alias Aiur.{Harness, TrackerIdentity}
   alias Aiur.OpenAICompat.Session
+  alias Aiur.VoiceConverse.Host.{Conversation, Worker}
   alias VoiceConverse.AgentForkStubs, as: Stubs
 
   defmodule History do
@@ -84,7 +85,8 @@ defmodule Aiur.Harness.ForkTest do
 
   test "adapters without callbacks replay only the last 40 redacted entries" do
     {:ok, identity} = TrackerIdentity.from_github(%{"node_id" => "I_42", "number" => 42}, {"org", "repo"}, {"org", "repo"})
-    ref = %{id: "replay", backend: "muse", session: %{identity: identity}}
+    target = %Worker{identity: identity}
+    ref = %{id: "replay", backend: "muse", session: %{}}
     assert Harness.fork_capability("muse") == :replay
     owner = self()
 
@@ -93,7 +95,8 @@ defmodule Aiur.Harness.ForkTest do
       {:ok, "Answer from replay"}
     end
 
-    assert {:ok, %{answer: "Answer from replay"}} = Harness.fork(ref, "Why?", replay_model: model, history: History, briefing: "The briefing")
+    context = fn limit -> Conversation.replay(target, history: History, n: limit) end
+    assert {:ok, %{answer: "Answer from replay"}} = Harness.fork(ref, "Why?", replay_model: model, replay_context: context, briefing: "The briefing")
     assert_receive {:prompt, prompt}, 1_000
     assert prompt =~ "The briefing"
     assert prompt =~ "entry-3-end"

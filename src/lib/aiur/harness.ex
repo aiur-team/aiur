@@ -12,7 +12,12 @@ defmodule Aiur.Harness do
     with {:ok, adapter} <- adapter(backend), do: mode(adapter)
   end
 
-  @doc "Answer in a separate read-only fork, with at most one concurrent fork per worker."
+  @doc """
+  Answer in a separate read-only fork, with at most one concurrent fork per worker.
+
+  Replay accepts a same-model, tool-free `:replay_model` callback, a
+  `:replay_context` reader given the transcript-entry limit and a `:briefing`.
+  """
   @spec fork(agent_ref(), String.t(), keyword()) :: Backend.fork_result()
   def fork(%{id: id, backend: backend, session: session}, prompt, opts \\ []) when not is_nil(id) and is_binary(prompt) do
     with {:ok, adapter} <- adapter(backend),
@@ -64,7 +69,7 @@ defmodule Aiur.Harness do
   defp invoke(adapter, session, request, opts) do
     if function_exported?(adapter, :fork_capability, 0) and function_exported?(adapter, :fork_session, 2),
       do: adapter.fork_session(session, request),
-      else: ForkReplay.run(session, request, opts)
+      else: ForkReplay.run(request, opts)
   rescue
     _ -> {:error, :fork_failed}
   catch

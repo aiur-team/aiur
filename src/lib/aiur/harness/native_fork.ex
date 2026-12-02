@@ -1,7 +1,7 @@
 defmodule Aiur.Harness.NativeFork do
   @moduledoc false
 
-  alias Aiur.{Accounts, AgentEnvironment}
+  alias Aiur.AgentEnvironment
   alias Aiur.AgentEnvironment.Names
   alias Aiur.CodingAgent.Backend
   alias VoiceConverse.AgentFork
@@ -10,7 +10,7 @@ defmodule Aiur.Harness.NativeFork do
   def run(harness, %{thread_id: id, workspace: cwd} = session, %{read_only: true, timeout_ms: timeout, max_turns: turns, prompt: prompt})
       when is_binary(id) and is_binary(cwd) and is_binary(prompt) and is_integer(timeout) and timeout > 0 and is_integer(turns) and turns > 0 do
     if is_nil(session[:worker_host]) do
-      handle = %{harness: harness, session_id: id, cwd: cwd, config_dir: profile_dir(harness, session)}
+      handle = %{harness: harness, session_id: id, cwd: cwd, config_dir: session[:fork_config_dir]}
       opts = fork_options(harness, session, id, turns, timeout)
 
       with {:ok, ref} <- AgentFork.fork(handle, prompt, opts), do: result(ref, harness, id, timeout)
@@ -21,24 +21,20 @@ defmodule Aiur.Harness.NativeFork do
 
   def run(_harness, _session, _request), do: {:error, :invalid_fork_request}
 
-  defp profile_dir(harness, session) do
-    {provider, env_name} =
-      case harness do
-        :claude_code -> {"claude", "CLAUDE_CONFIG_DIR"}
-        :codex -> {"codex", "CODEX_HOME"}
-      end
+  @doc "Resolve a fork profile from the environment used for the parent session."
+  @spec config_dir(:claude_code | :codex, [{String.t(), String.t() | false}]) :: Path.t() | nil
+  def config_dir(harness, env) do
+    {name, default_dir} = profile(harness)
 
-    session[:fork_config_dir] || profile_dir(provider, session[:account_name], env_name)
-  end
-
-  defp profile_dir(_provider, nil, _env_name), do: nil
-
-  defp profile_dir(provider, name, env_name) do
-    case List.keyfind(Accounts.profile_env(provider, name), env_name, 0) do
-      {^env_name, dir} when is_binary(dir) -> dir
-      _ -> nil
+    case List.keyfind(env, name, 0) do
+      {^name, dir} when is_binary(dir) -> dir
+      {^name, false} -> Path.expand(default_dir)
+      nil -> System.get_env(name)
     end
   end
+
+  defp profile(:claude_code), do: {"CLAUDE_CONFIG_DIR", "~/.claude"}
+  defp profile(:codex), do: {"CODEX_HOME", "~/.codex"}
 
   defp fork_options(harness, session, id, turns, timeout) do
     opts = session[:fork_options] || []

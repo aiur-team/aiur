@@ -1,0 +1,10 @@
+{
+  "from": "harness-adapters",
+  "to_module": "Aiur.Usage.Headless.Emitter",
+  "kind": "reference",
+  "only_paths": [
+    "src/lib/aiur/harness/fork_usage.ex",
+    "src/lib/aiur/open_ai_compat/history_fork.ex"
+  ],
+  "reason": "#4094: read-only forks send provider usage to the normal accounting emitter, which permits an absent ledger"
+}
