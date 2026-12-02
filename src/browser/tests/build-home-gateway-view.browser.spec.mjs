@@ -43,6 +43,35 @@ test('an unreachable gateway is never shown as idle', async ({ page }) => {
   expect(await page.evaluate(() => performance.getEntriesByType('navigation')[0].loadEventEnd)).toBeLessThan(3000)
 })
 
+test('a response from the wrong gateway cannot overwrite the last good observation', async ({ page }) => {
+  const key = 'aiur.projectsHome.v1.NOOK'
+  const previous = {
+    summary: {
+      ...summary('NOOK', 'active', 1, 2),
+      agents: { state: 'known', value: [{ identifier: '42', title: 'Build widgets', state: 'running' }] },
+      local_queue: { state: 'known', value: [{ id: 'default', items: [{ number: 43, state: 'ready' }] }] }
+    }
+  }
+  const seed = ({ key, previous }) => {
+    localStorage.setItem(key, JSON.stringify({ ...previous, observed_at_ms: Date.now() - 300000 }))
+  }
+  await page.addInitScript(seed, { key, previous })
+  await open(page, { nook: route => json(route, 200, summary('OTHER', 'idle', 0, 2)) })
+  const nook = card(page, 'nook')
+  await expect(nook.locator('[data-field="connectivity"]')).toHaveText('error: gateway id mismatch')
+  await expect(nook.locator('[data-field="workload"]')).toHaveText('last known active (5m ago)')
+  const retained = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), key)
+  expect(retained.summary).toEqual(previous.summary)
+})
+
+test('an unreachable gateway ignores a stored response from a different gateway', async ({ page }) => {
+  const cached = JSON.stringify({ observed_at_ms: Date.now() - 300000, summary: summary('OTHER', 'idle', 0, 2) })
+  await open(page, { nook: route => route.abort(), seed: `localStorage.setItem('aiur.projectsHome.v1.NOOK', ${JSON.stringify(cached)})` })
+  const nook = card(page, 'nook')
+  await expect(nook.locator('[data-field="connectivity"]')).toHaveText('unknown · never seen on this device')
+  await expect(nook.locator('[data-field="workload"]')).toHaveText('workload unknown')
+})
+
 test('pause all with Nook offline reports Nook will pause on reconnect', async ({ page }) => {
   let nookPause = 0
   await open(page, { nook: route => route.abort() })
