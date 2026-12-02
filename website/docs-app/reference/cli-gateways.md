@@ -36,6 +36,14 @@ Workload is `active` (running agents), `idle`, or `unknown` unless the gateway i
 
 The hello answer contains `gateway_id`, `gateway_label`, `instance_key`, `build`, `tls_fingerprint_sha256` and `enrollment`. When configured, it also contains `capabilities`, a public list of names. [`server.gateway_hello`](./configuration-daemon) turns the endpoint off.
 
+## Reconciled repository state
+
+`aiur --gateway all status`, `aiur --gateway all agents`, and `aiur --gateway all commands` read a single view from the local daemon. Add `--json` to any of them for the same versioned envelope with gateway observations and repository rows. Each ticket appears once per repository. Its owner comes from the cached GitHub ownership ref, and the row also names the gateway that supplied it. Queue entries, Commands, alerts, and budget observations retain their source gateway.
+
+Each daemon pulls its registered peers' snapshots every ten seconds using conditional GETs with ETags. It gives each peer three seconds. Reads use the cache immediately and do not make GitHub requests. When a peer becomes unreachable, its most recent data remains visible with the time since its last answer. The cache lasts for the current daemon session.
+
+The authenticated `GET /api/v1/gateway/reconciled` endpoint serves the same view. Use `?gateway=<name-or-id>` to select a gateway. Peer-bound read credentials can fetch only this gateway's `GET /api/v1/gateway/snapshot`, subject to the receiving gateway's read grant.
+
 ## Place work by capability
 
 On each gateway, list the capabilities and asset libraries already present in
