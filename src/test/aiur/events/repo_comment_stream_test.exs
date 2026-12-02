@@ -98,6 +98,57 @@ defmodule Aiur.Events.RepoCommentStreamTest do
     assert_received :second_page
   end
 
+  test "the five-page budget checkpoints the newest comment and resumes on the next tick", %{poll_opts: opts, now: now} do
+    parent = self()
+    :ok = Exchange.subscribe("ticket.57.issue.commented")
+    path = "/repos/owner/repo/issues/comments"
+    fifth = comment(1505, timestamp(now + 150), "last comment in first sweep")
+    sixth = comment(1506, timestamp(now + 180), "first comment in next sweep")
+
+    request = fn %{url: url} ->
+      case URI.parse(url) do
+        %URI{path: ^path, query: query} ->
+          params = URI.decode_query(query)
+          page = String.to_integer(Map.get(params, "page", "1"))
+          send(parent, {:issue_page, page, params["since"]})
+
+          case page do
+            6 ->
+              response([sixth])
+
+            page ->
+              body = if page == 5, do: List.duplicate(%{}, 99) ++ [fifth], else: List.duplicate(%{}, 100)
+              next = "https://api.github.com#{path}?#{URI.encode_query(Map.put(params, "page", page + 1))}"
+              {:ok, %{status: 200, body: body, headers: [{"link", ~s(<#{next}>; rel="next")}]}}
+          end
+
+        %URI{path: "/repos/owner/repo/pulls/comments"} ->
+          response([])
+      end
+    end
+
+    assert {:ok, %{count: 1, errors: []}} = GithubCommentsPoller.poll([], Keyword.put(opts, :request_fun, request))
+    assert_receive {:event, %{message: "last comment in first sweep"}}, 1_000
+    for page <- 1..5, do: assert_received({:issue_page, ^page, _since})
+    refute_received {:issue_page, 6, _since}
+
+    next_request = fn %{url: url} ->
+      case URI.parse(url) do
+        %URI{path: ^path, query: query} ->
+          assert URI.decode_query(query)["since"] == timestamp(now + 30)
+          response([fifth, sixth])
+
+        %URI{path: "/repos/owner/repo/pulls/comments"} ->
+          response([])
+      end
+    end
+
+    opts = Keyword.merge(opts, request_fun: next_request, repo_comment_now: now + 60)
+    assert {:ok, %{count: 1, errors: []}} = GithubCommentsPoller.poll([], opts)
+    assert_receive {:event, %{message: "first comment in next sweep"}}, 1_000
+    refute_received {:event, %{message: "last comment in first sweep"}}
+  end
+
   test "the listener schedules the repository streams independently of a tracker tick", %{poll_opts: opts} do
     listener = start_supervised!({Comments, []})
     parent = self()

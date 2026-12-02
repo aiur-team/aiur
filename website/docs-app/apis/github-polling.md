@@ -171,8 +171,9 @@ A durable per-PR ledger records what they saw:
 
 The daemon reconciles missed webhook comments using the repository's issue-comment
 and inline review-comment endpoints. Each stream starts at most once per minute.
-It requests updates in ascending order and follows the next page link after a full
-page. The persisted cursor overlaps the last observed update by two minutes.
+It requests updates in ascending order and follows the next link after a full
+page, up to five pages per sweep. The next sweep starts from the newest update
+observed, with two minutes of overlap.
 
 An ETag is sent only for the same cursor query and a partial first page. Webhooks
 and the sweep deduplicate each comment version, so an edit can wake a worker

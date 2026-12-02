@@ -200,27 +200,29 @@ defmodule Aiur.GitHub.Comments do
     end
   end
 
-  defp repo_stream_pages("asc", request, token, response, body, _etag), do: ascending_stream_pages(request, token, response, body)
+  defp repo_stream_pages("asc", request, token, response, body, _etag), do: ascending_stream_pages(request, token, response, body, 5)
 
   defp repo_stream_pages(_direction, request, token, response, body, etag),
     do: conditional_stream_pages(request, token, response, body, etag, :stream)
 
   # An ascending stream can gain a later page without changing its first
   # page. Keep validators only for a partial first page.
-  defp ascending_stream_pages(_request, _token, response, body) when length(body) < 100,
+  defp ascending_stream_pages(_request, _token, response, body, _pages_left) when length(body) < 100,
     do: {:ok, body, Access.header(Map.get(response, :headers, []), "etag")}
 
-  defp ascending_stream_pages(request, token, response, body) do
+  defp ascending_stream_pages(_request, _token, _response, body, 1), do: {:ok, body, nil}
+
+  defp ascending_stream_pages(request, token, response, body, pages_left) do
     next = Access.parse_next_page_url(Map.get(response, :headers, []))
-    with {:ok, rest} <- ascending_next(request, token, next), do: {:ok, body ++ rest, nil}
+    with {:ok, rest} <- ascending_next(request, token, next, pages_left - 1), do: {:ok, body ++ rest, nil}
   end
 
-  defp ascending_next(_request, _token, nil), do: {:ok, []}
+  defp ascending_next(_request, _token, nil, _pages_left), do: {:ok, []}
 
-  defp ascending_next(request, token, next) do
+  defp ascending_next(request, token, next, pages_left) do
     case request.(%{method: :get, url: next, token: token}) do
       {:ok, %{status: 200, body: body} = response} when is_list(body) ->
-        ascending_stream_pages(request, token, response, body) |> drop_stream_validator()
+        ascending_stream_pages(request, token, response, body, pages_left) |> drop_stream_validator()
 
       {:ok, response} ->
         {:error, Access.github_status_error(response)}
