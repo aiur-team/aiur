@@ -4,7 +4,9 @@ defmodule VoiceConverse.Provider.OpenAIRealtime do
   @behaviour VoiceConverse.Provider
 
   alias VoiceConverse.Events
-  alias VoiceConverse.Provider.OpenAIRealtime.{PCM, Protocol, Transport}
+  import VoiceConverse.Provider.OpenAI.Common, only: [emit: 2, fail: 2, transmit: 2]
+  alias VoiceConverse.Provider.OpenAI.Common
+  alias VoiceConverse.Provider.OpenAIRealtime.{Protocol, Transport}
 
   @impl true
   def descriptor do
@@ -14,23 +16,29 @@ defmodule VoiceConverse.Provider.OpenAIRealtime do
       label: "OpenAI Realtime",
       modes: [:voice],
       needs: [:openai],
-      privacy: %{audio_stored_by_provider: true, deletable?: false},
+      base_urls: ["https://api.openai.com"],
+      privacy: %{
+        audio_stored_by_provider: true,
+        deletable?: false,
+        retention: "OpenAI abuse-monitoring retention can apply. Realtime provides no session store setting."
+      },
       price_hint: "token-priced"
     }
   end
 
   @impl true
-  def capabilities, do: %{events: Events.all(), text_only?: false}
+  def capabilities, do: %{events: Events.all(), text_only?: false, manual_truncation: true}
 
   @impl true
-  def open(%{owner: owner, credentials: {credentials, id}, llm: model, audio_in: :pcm_16000} = spec)
-      when is_pid(owner) and is_binary(model) and byte_size(model) > 0 do
-    case credentials.fetch(id, :probe) do
-      {:ok, :present} -> GenServer.start(__MODULE__, spec)
-      _ -> {:error, Events.Error.new(:unconfigured, "OpenAI Realtime is not configured.")}
+  defdelegate preflight(spec), to: Common
+
+  @impl true
+  def open(%{owner: owner, credentials: {_, _} = credentials, audio_in: :pcm_16000, audio_out: format} = spec)
+      when is_pid(owner) and format in [:pcm_16000, :pcm_24000, :pcm_44100] do
+    with :ok <- preflight(spec),
+         :ok <- Common.probe(credentials) do
+      GenServer.start(__MODULE__, Map.put(spec, :llm, spec[:openai_model] || spec[:llm] || "gpt-realtime-2.1"))
     end
-  rescue
-    _ -> {:error, Events.Error.new(:provider_auth, "OpenAI Realtime authentication failed.")}
   end
 
   def open(_), do: {:error, Events.Error.new(:provider_error, "Invalid OpenAI Realtime session specification.")}
@@ -43,6 +51,10 @@ defmodule VoiceConverse.Provider.OpenAIRealtime do
   def send_user_text(ref, text), do: GenServer.cast(ref, {:text, text})
   @impl true
   def tool_result(ref, id, result), do: GenServer.cast(ref, {:tool, id, result})
+  @impl true
+  def announce(ref, text, opts), do: GenServer.cast(ref, {:announce, text, Keyword.get(opts, :when, :idle)})
+  @impl true
+  def truncate(ref, id, played_ms), do: GenServer.cast(ref, {:truncate, id, played_ms})
   @impl true
   def close(ref), do: GenServer.cast(ref, :close)
 
@@ -62,10 +74,14 @@ defmodule VoiceConverse.Provider.OpenAIRealtime do
       queue_bytes: 0,
       tail: <<>>,
       turn: nil,
+      output_pcm: {<<>>, 0},
+      transcript_timing: nil,
       pending: MapSet.new(),
       tool_buffer: [],
       seen: MapSet.new(),
       responding?: false,
+      cancelling?: false,
+      announcements: :queue.new(),
       continuation?: false
     }
 
@@ -74,38 +90,44 @@ defmodule VoiceConverse.Provider.OpenAIRealtime do
 
   @impl true
   def handle_continue(:connect, state) do
-    {credentials, id} = state.spec.credentials
     url = "wss://api.openai.com/v1/realtime?" <> URI.encode_query(%{model: state.spec.llm})
 
-    with {:ok, key} when is_binary(key) and byte_size(key) > 0 <- credentials.fetch(id, :connect),
-         {:ok, conn} <- state.transport.connect(url, [{"Authorization", "Bearer " <> key}]) do
-      state = %{state | conn: conn, timer: Process.send_after(self(), :initialization_timeout, 5_000)}
-      transmit(state, [Protocol.setup(state.spec)])
-    else
-      _ -> fail(state, :provider_unavailable)
+    case Common.connect(state.transport, state.spec.credentials, url) do
+      {:ok, conn} ->
+        state = %{state | conn: conn, timer: Process.send_after(self(), :initialization_timeout, 5_000)}
+        transmit(state, [Protocol.setup(state.spec)])
+
+      {:error, code} ->
+        fail(state, code)
     end
-  rescue
-    _ -> fail(state, :provider_unavailable)
-  catch
-    _, _ -> fail(state, :provider_unavailable)
   end
 
   @impl true
   def handle_cast(:close, state), do: {:stop, :normal, state}
-  def handle_cast(message, %{ready?: false} = state), do: enqueue(state, message)
+  def handle_cast(message, %{ready?: false} = state), do: Common.enqueue(state, message)
 
-  def handle_cast({:audio, audio}, state) do
-    case PCM.convert(audio, state.tail) do
-      {:ok, "", tail} -> {:noreply, %{state | tail: tail}}
-      {:ok, audio, tail} -> transmit(%{state | tail: tail}, [%{type: "input_audio_buffer.append", audio: audio}])
-      {:error, _} -> fail(state, :provider_error)
-    end
+  def handle_cast({:audio, audio}, state), do: Common.input_audio(state, audio, "input_audio_buffer.append")
+
+  def handle_cast({:announce, text, :now}, %{responding?: true, cancelling?: false} = state) do
+    state = queue_announcement(state, text, :now)
+    transmit(%{state | cancelling?: true}, [%{type: "response.cancel"}])
+  end
+
+  def handle_cast({:announce, text, when_to_speak}, state) do
+    {state, frames} = state |> queue_announcement(text, when_to_speak) |> continuation()
+    transmit(state, frames)
+  end
+
+  def handle_cast({:truncate, id, played_ms}, state) do
+    transmit(state, [
+      %{type: "conversation.item.truncate", item_id: id, content_index: 0, audio_end_ms: played_ms}
+    ])
   end
 
   def handle_cast({:context, text}, state), do: transmit(state, [Protocol.message("system", text)])
 
   def handle_cast({:text, text}, state),
-    do: transmit(state, [Protocol.message("user", text), %{type: "response.create"}])
+    do: transmit(%{state | responding?: true}, [Protocol.message("user", text), %{type: "response.create"}])
 
   def handle_cast({:tool, id, result}, state) do
     if MapSet.member?(state.pending, id) do
@@ -156,11 +178,7 @@ defmodule VoiceConverse.Provider.OpenAIRealtime do
   end
 
   defp frame(%{"type" => "session.updated"}, %{ready?: false} = state) do
-    Process.cancel_timer(state.timer)
-    queue = Enum.reverse(state.queue)
-    state = %{state | ready?: true, queue: [], queue_bytes: 0, timer: nil}
-
-    case flush_queue(state, queue) do
+    case Common.ready(state, &handle_cast/2) do
       {:noreply, state} -> greet(state)
       stopped -> stopped
     end
@@ -168,11 +186,25 @@ defmodule VoiceConverse.Provider.OpenAIRealtime do
 
   defp frame(%{"type" => "input_audio_buffer.speech_started"}, %{turn: turn} = state) when is_binary(turn) do
     emit(state, %Events.Interruption{turn_id: turn})
-    # No browser playback-offset feedback yet: discard the interrupted item from
-    # model context conservatively, including any audio the operator did not hear.
-    transmit(%{state | turn: nil}, [
-      %{type: "conversation.item.truncate", item_id: turn, content_index: 0, audio_end_ms: 0}
-    ])
+    {:noreply, %{state | turn: nil, output_pcm: {<<>>, 0}, transcript_timing: nil}}
+  end
+
+  defp frame(%{"type" => "response.output_audio_transcript.delta", "item_id" => id, "delta" => text}, state)
+       when is_binary(id) and is_binary(text) do
+    offset =
+      case state.transcript_timing do
+        {^id, offset} -> offset
+        _ -> 0
+      end
+
+    duration = String.length(text) * 60
+
+    emit(
+      state,
+      Events.AgentTextTiming.from_text_deltas(text, turn_id: id, audio_offset_ms: offset, duration_ms: duration)
+    )
+
+    {:noreply, %{state | transcript_timing: {id, offset + duration}}}
   end
 
   defp frame(%{"type" => "response.created"}, state), do: {:noreply, %{state | responding?: true}}
@@ -183,7 +215,7 @@ defmodule VoiceConverse.Provider.OpenAIRealtime do
   defp frame(%{"type" => "response.done", "response" => %{"status" => "completed"}}, state) do
     case completed_tools(state) do
       {:ok, state} ->
-        {state, frames} = continuation(%{state | responding?: false, tool_buffer: []})
+        {state, frames} = continuation(%{state | responding?: false, cancelling?: false, tool_buffer: []})
         transmit(state, frames)
 
       :invalid ->
@@ -191,8 +223,10 @@ defmodule VoiceConverse.Provider.OpenAIRealtime do
     end
   end
 
-  defp frame(%{"type" => "response.done"}, state),
-    do: {:noreply, %{state | responding?: false, tool_buffer: []}}
+  defp frame(%{"type" => "response.done"}, state) do
+    {state, frames} = continuation(%{state | responding?: false, cancelling?: false, tool_buffer: []})
+    transmit(state, frames)
+  end
 
   defp frame(%{"type" => "response.function_call_arguments.done"} = frame, state) do
     # Arguments-done also fires for cancelled/incomplete responses, possibly with
@@ -210,8 +244,8 @@ defmodule VoiceConverse.Provider.OpenAIRealtime do
         fail(state, code)
 
       %Events.AgentAudio{turn_id: id} = event ->
-        emit(state, event)
-        {:noreply, %{state | turn: id}}
+        pcm = if state.turn == id, do: state.output_pcm, else: {<<>>, 0}
+        Common.output_audio(%{state | turn: id, output_pcm: pcm}, event)
 
       :invalid ->
         fail(state, :provider_error)
@@ -244,19 +278,36 @@ defmodule VoiceConverse.Provider.OpenAIRealtime do
     end
   end
 
-  defp continuation(%{responding?: false, continuation?: true} = state) do
-    if MapSet.size(state.pending) == 0 do
-      {%{state | continuation?: false, responding?: true}, [%{type: "response.create"}]}
-    else
-      {state, []}
-    end
+  defp continuation(%{responding?: false} = state) do
+    if MapSet.size(state.pending) == 0, do: next_response(state), else: {state, []}
   end
 
   defp continuation(state), do: {state, []}
 
+  defp next_response(%{continuation?: true} = state),
+    do: {%{state | continuation?: false, responding?: true}, [%{type: "response.create"}]}
+
+  defp next_response(state) do
+    case :queue.out(state.announcements) do
+      {{:value, text}, queue} ->
+        {%{state | announcements: queue, responding?: true},
+         [Protocol.message("system", "Say this to the user: " <> text), %{type: "response.create"}]}
+
+      {:empty, _} ->
+        {state, []}
+    end
+  end
+
+  defp queue_announcement(state, text, when_to_speak) do
+    queue = state.announcements
+    queue = if :queue.len(queue) == 10, do: :queue.drop(queue), else: queue
+    queue = if when_to_speak == :now, do: :queue.in_r(text, queue), else: :queue.in(text, queue)
+    %{state | announcements: queue}
+  end
+
   defp greet(state) do
     if state.spec.first_message do
-      transmit(state, [
+      transmit(%{state | responding?: true}, [
         Protocol.message("system", "Begin by saying: " <> state.spec.first_message),
         %{type: "response.create"}
       ])
@@ -264,48 +315,4 @@ defmodule VoiceConverse.Provider.OpenAIRealtime do
       {:noreply, state}
     end
   end
-
-  defp flush_queue(state, []), do: {:noreply, state}
-
-  defp flush_queue(state, [message | rest]) do
-    case handle_cast(message, state) do
-      {:noreply, state} -> flush_queue(state, rest)
-      stopped -> stopped
-    end
-  end
-
-  defp enqueue(state, message) do
-    bytes = state.queue_bytes + :erlang.external_size(message)
-
-    if bytes > 426_668 do
-      fail(state, :provider_unavailable)
-    else
-      {:noreply, %{state | queue: [message | state.queue], queue_bytes: bytes}}
-    end
-  end
-
-  defp transmit(state, frames) do
-    Enum.reduce_while(frames, {:ok, state}, fn frame, {:ok, state} ->
-      case state.transport.send_text(state.conn, Jason.encode!(frame)) do
-        {:ok, conn} -> {:cont, {:ok, %{state | conn: conn}}}
-        _ -> {:halt, :error}
-      end
-    end)
-    |> case do
-      {:ok, state} -> {:noreply, state}
-      :error -> fail(state, :provider_unavailable)
-    end
-  rescue
-    _ -> fail(state, :provider_unavailable)
-  catch
-    _, _ -> fail(state, :provider_unavailable)
-  end
-
-  defp fail(state, code) do
-    emit(state, Events.Error.new(code, "OpenAI Realtime session failed."))
-    emit(state, %Events.Closed{reason: code})
-    {:stop, :normal, state}
-  end
-
-  defp emit(state, event), do: send(state.owner, {:voice_conversation, self(), event})
 end

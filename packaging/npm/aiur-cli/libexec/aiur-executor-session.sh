@@ -25,7 +25,8 @@ executor_session_argument() {
   [ -z "${EXECUTOR_SESSION_ID:-}" ] || out=", session_id: \"$EXECUTOR_SESSION_ID\""
   [ -z "${EXECUTOR_SESSION_HARNESS:-}" ] || out="$out, harness: \"$EXECUTOR_SESSION_HARNESS\""
   out="$out, env: ["
-  for name in CLAUDE_CODE_SESSION_ID CLAUDE_CONFIG_DIR CLAUDE_PID CLAUDE_CODE_CHILD_SESSION CODEX_THREAD_ID PWD; do
+  for name in CLAUDE_CODE_SESSION_ID CLAUDE_CONFIG_DIR CLAUDE_PID CLAUDE_CODE_CHILD_SESSION CODEX_THREAD_ID CODEX_HOME PWD; do
+    [ "$name" != CODEX_HOME ] || [ "${EXECUTOR_SESSION_HARNESS:-${CODEX_THREAD_ID:+codex}}" = codex ] || continue
     [ -z "${!name:-}" ] || out="$out{\"$name\", \"$(printf %s "${!name}" | base64 | tr -d '\n')\"},"
   done
   printf '%s]' "$out"

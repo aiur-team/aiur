@@ -319,6 +319,21 @@ defmodule VoiceConverse.SessionTest do
     assert_end_and_cleanup(root, id, "user_end", ["first-provider", "second-provider"])
   end
 
+  test "provider expiry ends the session as max duration without reconnecting", %{root: root, name: name} do
+    start_instance(config!(root, name))
+    {:ok, id} = start!(name, provider: {FakeProvider, [open_observer: self()]})
+    assert_receive {:fake_provider, :open_spec, _}
+    {:ok, session} = VoiceConverse.SessionRegistry.lookup(name, id)
+    ref = :sys.get_state(session).provider_ref
+
+    :ok = FakeProvider.emit(ref, %Events.ProviderConversationId{id: "expires"})
+    assert_receive {:voice_conversation_state, ^id, :listening}
+    :ok = FakeProvider.emit(ref, %Events.Closed{reason: :provider_session_limit})
+    assert_receive {:voice_conversation, ^id, {:ended, :max_duration}}, 1_000
+    refute_received {:voice_conversation_state, ^id, :reconnecting}
+    refute_received {:fake_provider, :open_spec, _}
+  end
+
   test "a target reported as gone cannot start a session", %{root: root, name: name} do
     config = config!(root, name)
     start_instance(config)
