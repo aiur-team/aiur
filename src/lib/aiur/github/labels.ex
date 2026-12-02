@@ -20,10 +20,10 @@ defmodule Aiur.GitHub.Labels do
 
   @base_url "https://api.github.com"
 
-  # Agent lifecycle state suffixes the orchestrator manages. Test-reset cleanup
-  # consumes `state_labels/1` directly so this remains the single source.
   alias Aiur.GitHub.LabelNames
 
+  # Agent lifecycle state suffixes the orchestrator manages. Test-reset cleanup
+  # consumes `state_labels/1` directly so this remains the single source.
   @state_suffixes ~w(todo in-progress ci-wait human-review rework merging done error cancelled canceled budget-exhausted)
   @runtime_reason_modifiers %{
     usage_limit_exhausted: "paused-usage-limit",

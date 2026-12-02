@@ -45,7 +45,12 @@
     "packages/elixir/backends/lib/aiur/tracker_identity.ex",
     "packages/elixir/backends/lib/aiur/yaml.ex",
     "src/native/flake_policy.rs",
-    "src/priv/pidfd_reap.py"
+    "src/priv/pidfd_reap.py",
+    "packages/elixir/backends/.formatter.exs",
+    "packages/elixir/backends/.gitignore",
+    "packages/elixir/backends/mix.*",
+    "packages/elixir/backends/README.md",
+    "packages/elixir/backends/examples/**"
   ],
   "facades": [
     "*"
