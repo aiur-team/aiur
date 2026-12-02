@@ -36,7 +36,7 @@ defmodule Aiur.Application.StartupChecks do
     clear_rotated_provider_auth_holds(settings, env)
 
     Aiur.Env.validate_startup!(env, require_github_credential: github_tracker?(settings))
-    Aiur.Env.warn_disabled_integrations()
+    Aiur.Env.warn_disabled_integrations(env, settings)
     Aiur.Env.warn_precedence_conflicts()
   end
 

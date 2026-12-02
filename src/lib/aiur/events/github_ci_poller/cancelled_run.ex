@@ -11,6 +11,8 @@ defmodule Aiur.Events.GithubCIPoller.CancelledRun do
   it caused.
   """
 
+  alias Aiur.Events.GithubCIPoller.RecoverySafety
+
   @real_failures ["failure", "timed_out", "startup_failure", "action_required"]
 
   @spec cancelled?(map(), [map()]) :: boolean()
@@ -43,9 +45,16 @@ defmodule Aiur.Events.GithubCIPoller.CancelledRun do
 
   defp gate?(_job, _jobs), do: false
 
-  # Check runs carry their suite; Actions jobs carry their run id.
+  # Actions links identify the same run across REST webhooks and GraphQL polls.
   defp same_run?(a, b), do: run_key(a) == run_key(b)
-  defp run_key(job), do: get_in(job, ["check_suite", "id"]) || job["run_id"]
+  @doc false
+  @spec run_key(map()) :: term()
+  def run_key(job) do
+    case job["run_id"] || RecoverySafety.run_id(job["details_url"] || job["html_url"]) do
+      nil -> job["check_suite_id"] || get_in(job, ["check_suite", "id"])
+      id -> {:run, id}
+    end
+  end
 
   defp time(value) when is_binary(value) do
     case DateTime.from_iso8601(value) do

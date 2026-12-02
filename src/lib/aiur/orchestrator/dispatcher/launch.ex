@@ -55,10 +55,10 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
   end
 
   @doc false
-  @spec dispatch_prevalidated_issue(State.t(), Issue.t()) ::
-          {{:ok, :started} | {:error, term()}, State.t()}
-  def dispatch_prevalidated_issue(%State{} = state, %Issue{} = issue) do
-    next_state = do_dispatch_issue(state, issue, nil, nil, dependency_checked: true)
+  @spec dispatch_prevalidated_issue(State.t(), Issue.t(), keyword()) ::
+          {{:ok, :started | :pending} | {:error, term()}, State.t()}
+  def dispatch_prevalidated_issue(%State{} = state, %Issue{} = issue, opts) do
+    next_state = do_dispatch_issue(state, issue, nil, nil, Keyword.put(opts, :dependency_checked, true))
 
     result =
       cond do
@@ -81,7 +81,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
           {:error, :thrash_circuit_open}
 
         true ->
-          {:error, :dispatch_not_started}
+          if TrackerTasks.running?(next_state, {:dispatch_ownership, issue.id}), do: {:ok, :pending}, else: {:error, :dispatch_not_started}
       end
 
     {result, next_state}

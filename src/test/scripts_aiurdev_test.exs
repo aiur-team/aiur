@@ -320,16 +320,28 @@ defmodule ScriptsAiurdevTest do
   end
 
   test "stale-source run paths still rebuild a ready release" do
+    watched_paths = [
+      "src/lib/newer.ex",
+      "packages/elixir/agent_runner/lib/newer.ex",
+      "packages/elixir/agent_runner/mix.exs",
+      "packages/elixir/orchestration/lib/newer.ex",
+      "packages/elixir/orchestration/mix.exs"
+    ]
+
+    Enum.each(watched_paths, &assert_stale_source_rebuilds/1)
+  end
+
+  defp assert_stale_source_rebuilds(relative_path) do
     root = fake_repo()
     mise = fake_mise()
     log = Path.join(root, "release.log")
 
     seed_ready_release(root)
-    File.mkdir_p!(Path.join([root, "src", "lib"]))
-    newer = Path.join([root, "src", "lib", "newer.ex"])
+    newer = Path.join(root, relative_path)
+    File.mkdir_p!(Path.dirname(newer))
     File.write!(newer, "# stale after release\n")
-    File.touch!(Path.join([root, "src", "bin", "aiur"]), {{2020, 1, 1}, {0, 0, 0}})
-    File.touch!(newer, {{2030, 1, 1}, {0, 0, 0}})
+    File.touch!(Path.join([root, "src", "bin", "aiur"]), DateTime.to_unix(DateTime.utc_now()) + 10)
+    File.touch!(newer, DateTime.to_unix(DateTime.utc_now()) + 60)
 
     {out, 0} =
       run_shim(["--bg"], [
@@ -339,7 +351,7 @@ defmodule ScriptsAiurdevTest do
         {"TMUX", nil}
       ])
 
-    assert out =~ "rebuilding"
+    assert out =~ "rebuilding", "#{relative_path} should make the release stale"
     assert out =~ "ENGINE_ARGS: --bg"
     assert File.exists?(log), "run paths should still invoke mix release when sources are stale"
   end

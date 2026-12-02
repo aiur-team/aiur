@@ -14,10 +14,12 @@ defmodule Aiur.Orchestrator.StaleApprovedHead do
   end
 
   defp check(ticket, pr_number, opts) do
+    opts = Keyword.put_new_lazy(opts, :agent_review?, fn -> Aiur.ReviewPolicy.current_agent_review() != nil end)
+
     case read_approved_head(pr_number, opts, @read_retries) do
-      {:ok, %{head_sha: head, approved_head_sha: approved}} ->
+      {:ok, %{head_sha: head, approved_head_sha: approved} = heads} ->
         case classify(approved, head, pr_number, opts) do
-          {:changed, %{reason: reason, hunks: hunks}} -> withdraw(ticket, pr_number, approved, head, reason, hunks, opts)
+          {:changed, %{reason: reason, hunks: hunks}} -> withdraw(ticket, pr_number, approved, head, {reason, hunks, Map.has_key?(heads, :agent_review)}, opts)
           :identical -> :ok
         end
 
@@ -45,8 +47,10 @@ defmodule Aiur.Orchestrator.StaleApprovedHead do
     end
   end
 
-  defp withdraw(ticket, pr_number, approved, head, reason, hunks, opts) do
+  defp withdraw(ticket, pr_number, approved, head, {reason, hunks, agent_review?}, opts) do
     case LandingWithdrawal.disable_auto_merge(pr_number, Keyword.put(opts, :caller, "stale_approved_head")) do
+      # An agent-reviewed head needs no Executor: the worker's next reviewed handoff re-arms it (#8555).
+      {:ok, _actions} when agent_review? -> :ok
       {:ok, actions} -> notify_if_disabled(ticket, pr_number, approved, head, reason, hunks, actions)
       {:error, withdrawal_reason, _actions} -> emit_withdrawal_failure(ticket, pr_number, withdrawal_reason)
     end

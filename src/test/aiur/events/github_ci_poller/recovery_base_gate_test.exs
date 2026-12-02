@@ -181,7 +181,7 @@ defmodule Aiur.Events.GithubCIPoller.RecoveryBaseGateTest do
 
     assert %{decision: :pending, recovery: "rerun_requested"} = Recovery.recover(ctx.issue, result, opts)
     assert_received {:rerun, url}
-    assert url =~ "/actions/runs/99/rerun-failed-jobs"
+    assert url =~ "/actions/runs/99/rerun"
 
     assert %{decision: :pending, recovery: "rerun_pending"} = Recovery.recover(ctx.issue, result, opts)
     refute_received {:rerun, _}

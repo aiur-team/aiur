@@ -36,8 +36,8 @@ defmodule Aiur.Orchestrator.ReadyForReviewTransitions do
   alias Aiur.Config.AgentSettings
   alias Aiur.{Events, Events.GithubKeys}
   alias Aiur.GitHub.Config, as: GitHubConfig
-  alias Aiur.LocalTestEvidence
   alias Aiur.Orchestrator.State
+  alias Aiur.PrePrEvidence
   alias Aiur.PrReadyLedgerStore
 
   # Entries for merged and closed PRs are never observed again. Keep the
@@ -53,7 +53,8 @@ defmodule Aiur.Orchestrator.ReadyForReviewTransitions do
           required(:pr_number) => pos_integer(),
           required(:head_sha) => String.t(),
           required(:draft?) => boolean(),
-          optional(:pr_body) => String.t() | nil,
+          optional(:pr_body) => term(),
+          optional(:repository) => term(),
           optional(:pr_author) => String.t() | nil,
           optional(:was_draft?) => boolean() | :error | nil,
           optional(:ready_at_ms) => integer() | nil
@@ -86,7 +87,7 @@ defmodule Aiur.Orchestrator.ReadyForReviewTransitions do
          {:ticket, ticket, _topic} <- GithubKeys.ref_to_topic("refs/heads/" <> ref) do
       observation(ticket, Map.get(pr, "number"), Map.get(head, "sha"), Map.get(pr, "draft"))
       |> maybe_put_author(get_in(pr, ["user", "login"]))
-      |> with_body(Map.get(pr, "body"))
+      |> with_body(Map.get(pr, "body"), get_in(pr, ["base", "repo", "full_name"]))
     else
       _ -> nil
     end
@@ -95,9 +96,9 @@ defmodule Aiur.Orchestrator.ReadyForReviewTransitions do
   def from_pull_request(_pr), do: nil
 
   @doc false
-  @spec with_body(observation() | nil, term()) :: observation() | nil
-  def with_body(nil, _body), do: nil
-  def with_body(observation, body), do: Map.put(observation, :pr_body, body)
+  @spec with_body(observation() | nil, term(), term()) :: observation() | nil
+  def with_body(nil, _body, _repo), do: nil
+  def with_body(observation, body, repo), do: Map.merge(observation, %{pr_body: body, repository: repo})
 
   @doc """
   True when `observation` is a ready PR the ledger has never seen, which only
@@ -161,7 +162,7 @@ defmodule Aiur.Orchestrator.ReadyForReviewTransitions do
   @spec announce_ci_ready(State.t(), String.t(), pos_integer(), String.t(), keyword()) :: State.t()
   def announce_ci_ready(%State{} = state, ticket, pr_number, head_sha, opts \\ []) do
     observation =
-      ticket |> observation(pr_number, head_sha, false) |> with_body(Keyword.get(opts, :pr_body))
+      ticket |> observation(pr_number, head_sha, false) |> with_body(Keyword.get(opts, :pr_body), Keyword.get(opts, :repository))
 
     announce_ci_ready_observation(state, observation, opts)
   end
@@ -346,7 +347,7 @@ defmodule Aiur.Orchestrator.ReadyForReviewTransitions do
   end
 
   defp evidence_matches?(observation),
-    do: LocalTestEvidence.verify_tested_head(observation[:pr_body], observation.head_sha) == :ok
+    do: PrePrEvidence.verify_ready(observation[:repository], observation[:pr_body], observation.head_sha) == :ok
 
   defp announce(ledger, {ticket, pr_number} = key, observation, opts) do
     repo_fun = Keyword.get(opts, :repo_fun, &GitHubConfig.repo/0)

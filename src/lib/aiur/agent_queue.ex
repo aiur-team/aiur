@@ -60,7 +60,11 @@ defmodule Aiur.AgentQueue do
       immediate: immediate,
       fallback: Keyword.get(opts, :fallback)
     }
+    |> mark_non_interrupting(opts[:delivery_mode])
   end
+
+  defp mark_non_interrupting(delivery, :non_interrupting), do: Map.put(delivery, :non_interrupting, true)
+  defp mark_non_interrupting(delivery, _mode), do: delivery
 
   @spec coordination_event(String.t(), atom(), map(), keyword()) :: map()
   def coordination_event(issue_identifier, event_type, body, opts \\ [])

@@ -4,6 +4,13 @@ defmodule VoiceConverse.AgentFork.OsProcess do
   # process group, so its OS pid is the group id and killing the group also kills grandchildren.
 
   @max_line 4_194_304
+  @on_load :resolve_kill
+  @kill_key {__MODULE__, :kill_executable}
+
+  defp resolve_kill do
+    executable = System.find_executable("kill") || Enum.find(["/bin/kill", "/usr/bin/kill"], &File.regular?/1)
+    :persistent_term.put(@kill_key, if(executable, do: Path.expand(executable)))
+  end
 
   @spec open(Path.t(), [String.t()], list(), Path.t()) :: {port(), pos_integer() | nil}
   def open(exe, args, env, cwd) do
@@ -105,7 +112,7 @@ defmodule VoiceConverse.AgentFork.OsProcess do
   end
 
   @doc """
-  Kills the child's whole process group and closes the port. The kill is sent even after the
+  Attempts to kill the child's whole process group and closes the port. The kill is sent even after the
   child exited: its grandchildren (a stray tool or hook process) may still be in the group, and
   the group id is not reused while any of them lives. Only after the group is empty could a new
   group leader get the same id; the kill follows the exit at once, so that window is accepted.
@@ -127,7 +134,13 @@ defmodule VoiceConverse.AgentFork.OsProcess do
   def kill_group(nil), do: :ok
 
   def kill_group(os_pid) do
-    System.cmd("kill", ["-s", "KILL", "--", "-#{os_pid}"], stderr_to_stdout: true)
+    if executable = :persistent_term.get(@kill_key) do
+      System.cmd(executable, ["-s", "KILL", "--", "-#{os_pid}"], stderr_to_stdout: true)
+    end
+
     :ok
+  rescue
+    error in ErlangError ->
+      if error.original in [:enoent, :eacces], do: :ok, else: reraise(error, __STACKTRACE__)
   end
 end

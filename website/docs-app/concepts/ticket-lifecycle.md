@@ -38,7 +38,10 @@ todo  in-progress  ci-wait  human-review  rework  merging  done  error  cancelle
 The built-in terminal states are `done | cancelled | canceled | budget-exhausted`
 (`src/lib/aiur/github/state_policy.ex:23,31`). The two `@no_agent_work_states`
 — `merging` and `ci-wait` — stay active for polling and fence purposes but are
-never dispatchable (`src/lib/aiur/orchestrator/dispatch_policy/issue_states.ex:27,63`).
+never dispatchable (`Aiur.Orchestrator.DispatchPolicy.IssueStates`).
+
+The [standalone Mix example](https://github.com/aiur-team/aiur/tree/main/packages/elixir/run_consumer)
+uses this state gate and runs a backend session without booting the daemon.
 
 ### Markers are not states
 

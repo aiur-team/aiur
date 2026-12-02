@@ -32,6 +32,9 @@ defmodule Aiur.Listener do
     * `:message_id` — compatibility alias for `:client_request_id`; an explicit
       `:client_request_id` takes precedence.
     * `:delivery_policy` — defaults to `:listener`; an explicit value wins.
+    * `:delivery_mode` — `:non_interrupting` uses checkpoint delivery in steer mode
+      and preserves pull delivery in async and mute modes. It never resumes a paused worker.
+    * `:defer_parked_wake` — leaves a deactivated worker parked after queuing.
     * `:correlation` — optional correlation map. A plain send retains it only
       when it contains `:native_ref`; other correlation maps are dropped.
     * `:actor` — optional actor attribution, such as `"device:<id>"`.

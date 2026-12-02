@@ -39,7 +39,7 @@ run_doctor() {
     run_webhook_doctor "$@"
     return $?
   fi
-  exec bash "$engine_dir/aiur-mise-doctor" "$@"
+  cmd_doctor "$@"
 }
 
 run_ci_report() {

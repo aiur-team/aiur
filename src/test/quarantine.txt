@@ -19,7 +19,6 @@ Aiur.OperatorSendTimeoutTest	*	#6144	2026-12-31
 Aiur.Orchestrator.DispatchChainOutcomeTest	a batch that cannot drain names its stop reason instead of :unknown	#8464	2026-12-16
 Aiur.Orchestrator.DispatchChainOutcomeTest	the outcome of an asynchronous chain is recorded when the chain ends, not when it starts	#8464	2026-12-16
 Aiur.Orchestrator.ListenerModeEventsTest	published mode changes create no target-agent digest item with default bindings	#7845	2026-11-22
-Aiur.Orchestrator.NonblockingQuestionTest	a non-blocking Command records the question without pausing the worker	#6571	2027-01-25
 Aiur.Orchestrator.OperatorMessages.CorrelatedReplayWakeTest	*	#6126	2026-12-31
 Aiur.Orchestrator.OrphanedWorkersTest	a restarted Orchestrator stops the runner its predecessor left holding a lease and redispatches the ticket	#8475	2026-12-16
 Aiur.Orchestrator.OrphanedWorkersTest	a runner that reports to a live Orchestrator without a running entry is stopped and redispatched	#8475	2026-12-16
@@ -28,7 +27,6 @@ Aiur.Orchestrator.PollAttentionSnapshotTest	standalone reads stay fresh and nest
 Aiur.Orchestrator.QueueSetsDispatchTest	CLI reorders three persisted sets and real reconciliation and dispatch follow the new ranks	#5564	2026-12-31
 Aiur.Orchestrator.Status.StatusRowsTest	snapshot renders an issue's pending operator messages without crashing	#8189	2026-12-11
 Aiur.OrchestratorStatusCliCapacityLimitsTest	status fixture refreshes an inherited stale dispatch poll	#8466	2026-12-16
-Aiur.OrchestratorStatusCliCapacityTest	status reports only the daemon's own admission hold as the binding constraint	#6236	2026-12-16
 Aiur.ProcessExhaustionTest	*	#6139	2026-12-31
 Aiur.Regression.OrchestratorLifecycleTest	pause/resume semantics resume revalidates tracker state after clearing the pause override	#5517	2026-12-31
 Aiur.Scripts.AgentWorktreeTest	create checks out the PR head in a unique worktree with a unique branch	#7539	2026-11-20
@@ -37,5 +35,6 @@ AiurWeb.CapabilityErrorTest	degraded dependency returns 409 with the typed envel
 AiurWeb.DashboardLive.RetainedActionsTest	a revision uses the rendered retained version when the overview has an older same-ID row	#8218	2026-12-12
 AiurWeb.DashboardLive.RetainedActionsTest	an answer uses the rendered retained version when the overview has an older same-ID row	#8408	2026-12-15
 AiurWeb.DashboardShellPauseStateTest	unpublished daemon snapshot renders a loading pause state	#5983	2026-12-31
+AiurWeb.PresenterSnapshotTest	open decision count is available without an attached SubscriptionStore	#8468	2026-12-16
 AiurWeb.StreamdeckChannelTurnsTest	real transcript turns appear on pushed keys, selection scrolls and LIVE restores the newest entry	#8232	2026-12-12
 AiurWeb.UsageAccountsApiControllerTest	*	#7217	2026-11-13
