@@ -4,6 +4,7 @@
   "layer": 0,
   "kind": "in-app",
   "paths": [
+    "packages/elixir/backends/lib/aiur/config/workflow_file.ex",
     "src/lib/aiur/agent_config.ex",
     "src/lib/aiur/config.ex",
     "src/lib/aiur/config/**",

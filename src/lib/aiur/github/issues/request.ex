@@ -52,25 +52,5 @@ defmodule Aiur.GitHub.Issues.Request do
   # keep routing it to the generic status path rather than raising here.
   defp conditional_ok_response(response, _etag, _max_response_bytes), do: {:http_error, response}
   @spec response_header(term(), String.t()) :: String.t() | nil
-  def response_header(headers, name) when is_list(headers) do
-    Enum.find_value(headers, fn
-      {key, value} when is_binary(key) ->
-        if String.downcase(key) == name, do: header_value(value)
-
-      _ ->
-        nil
-    end)
-  end
-
-  def response_header(headers, name) when is_map(headers) do
-    Enum.find_value(headers, fn {key, value} ->
-      if String.downcase(to_string(key)) == name, do: header_value(value)
-    end)
-  end
-
-  def response_header(_headers, _name), do: nil
-
-  defp header_value([value | _]), do: header_value(value)
-  defp header_value(value) when is_binary(value), do: value
-  defp header_value(_value), do: nil
+  defdelegate response_header(headers, name), to: Aiur.GitHub.IssueReader
 end
