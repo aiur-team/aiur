@@ -76,6 +76,26 @@ defmodule Aiur.Workspace.RemoveTest do
     refute File.exists?(marker)
   end
 
+  test "regression guard: terminal cleanup skips a workspace with dirty tracked changes", %{workspace: workspace, test_root: test_root} do
+    write_workflow_file!(Workflow.workflow_file_path(), workspace_root: test_root)
+    init_remote_checkout!(workspace, Path.join(test_root, "dirty-origin.git"))
+    File.write!(Path.join(workspace, "tracked.txt"), "uncommitted edit")
+
+    assert {:error, {:workspace_dirty_kept, ^workspace}, ""} = Remove.remove(workspace, nil, keep_dirty?: true)
+    assert File.read!(Path.join(workspace, "tracked.txt")) == "uncommitted edit"
+  end
+
+  test "regression guard: terminal cleanup skips a clean workspace with unpushed commits", %{workspace: workspace, test_root: test_root} do
+    write_workflow_file!(Workflow.workflow_file_path(), workspace_root: test_root)
+    init_remote_checkout!(workspace, Path.join(test_root, "unpushed-origin.git"))
+    File.write!(Path.join(workspace, "local-only.txt"), "unpushed work")
+    {_, 0} = System.cmd("git", ["-C", workspace, "add", "local-only.txt"])
+    {_, 0} = System.cmd("git", ["-C", workspace, "-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "-qm", "unpushed"])
+
+    assert {:error, {:workspace_dirty_kept, ^workspace}, ""} = Remove.remove(workspace, nil, keep_dirty?: true)
+    assert File.read!(Path.join(workspace, "local-only.txt")) == "unpushed work"
+  end
+
   test "remote git status failure exits closed", %{test_root: test_root} do
     workspace = Path.join(test_root, "remote-workspace")
     fake_bin = Path.join(test_root, "bin")
@@ -208,5 +228,17 @@ defmodule Aiur.Workspace.RemoveTest do
     File.write!(Path.join(workspace, "tracked.txt"), "baseline")
     {_, 0} = System.cmd("git", ["-C", workspace, "add", "tracked.txt"])
     {_, 0} = System.cmd("git", ["-C", workspace, "-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "-qm", "baseline"])
+  end
+
+  defp init_remote_checkout!(workspace, origin) do
+    {_, 0} = System.cmd("git", ["init", "--quiet", "--bare", origin])
+    {_, 0} = System.cmd("git", ["init", "--quiet", "-b", "main", workspace])
+    {_, 0} = System.cmd("git", ["-C", workspace, "config", "user.email", "test@example.com"])
+    {_, 0} = System.cmd("git", ["-C", workspace, "config", "user.name", "Test"])
+    File.write!(Path.join(workspace, "tracked.txt"), "baseline")
+    {_, 0} = System.cmd("git", ["-C", workspace, "add", "tracked.txt"])
+    {_, 0} = System.cmd("git", ["-C", workspace, "commit", "--quiet", "-m", "baseline"])
+    {_, 0} = System.cmd("git", ["-C", workspace, "remote", "add", "origin", origin])
+    {_, 0} = System.cmd("git", ["-C", workspace, "push", "--quiet", "-u", "origin", "main"])
   end
 end

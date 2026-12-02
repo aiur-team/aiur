@@ -279,6 +279,21 @@ Running agents keep the binary they started with; only new spawns use the update
 | --- | --- | --- | --- |
 | `usage.alerts` | map | %{} | Per-provider low-usage alert thresholds; each threshold is remaining percent from 0 to 100. |
 
+## retention
+
+Retention is opt-in; scheduled runs and `retention apply` require `enabled: true`, with cleanup requiring `mode: apply` as well.
+
+| Key | Type | Default | Controls | <!-- generated-reference:config-configuration-26 -->
+| --- | --- | --- | --- |
+| `retention.enabled` | boolean | false | Enables scheduled retention maintenance. |
+| `retention.hook` | string | nil | Optional project executable called with `report` or `apply` and a JSON policy document. |
+| `retention.interval_hours` | integer | 24 | Hours between maintenance passes; `0` disables the schedule. |
+| `retention.log_days` | integer | 90 | Maximum age of inactive session directories under `~/.aiur/logs`; `0` disables log cleanup. |
+| `retention.low_disk_percent` | integer | 0 | Also run maintenance at or above this disk-use percentage; `0` disables the trigger. |
+| `retention.mode` | string | dry_run | `dry_run` reports candidates; `apply` moves eligible data to shared workspace trash. |
+| `retention.prewarm_days` | integer | 14 | Maximum age of the warm-base checkout when `prewarm.enabled` is false; `0` disables cleanup. |
+Closed workspaces use the shared workspace trash policy: `workspace.retention_days` sets their hold. An executable project hook receives policy JSON on standard input with the `report` or `apply` action and must return a JSON object on standard output. It runs with a minimal environment without inherited credentials. Applying retention moves inactive logs and stale prewarm copies into the shared workspace trash; the same `workspace.retention_days` hold applies before the shared sweeper removes expired entries.
+
 ## compaction
 
 Optional Codex thread compaction runs synchronously at the `human-review` handoff via `thread/compact/start`; other providers are unsupported, and token thresholds use cumulative usage measured by Aiur at handoff.
