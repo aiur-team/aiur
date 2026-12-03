@@ -30,6 +30,16 @@ defmodule Aiur.Gateway.RegistryTest do
     assert peers == %{}
   end
 
+  test "the registry preserves a peer prefix through a grant write and the launcher accepts it", %{path: path} do
+    File.write!(path, entry("nook", @id, "    label_prefix: agent\n    instance_key: nook-core\n"))
+    assert {:ok, %{instances: %{"nook" => %{"label_prefix" => "agent"}}}} = Registry.get()
+    assert :ok = Registry.write(&put_categories(&1, "nook", ["read", "agents"]), "cli_local")
+    assert File.read!(path) =~ ~s(label_prefix: "agent")
+    assert File.read!(path) =~ ~s(instance_key: "nook-core")
+    assert {out, 0} = System.cmd("awk", ["-f", @awk, "-v", "target=nook", "-v", "display=test", path], stderr_to_stdout: true)
+    assert out =~ "url\thttps://nook.example"
+  end
+
   test "an entry with no allows block permits read only", %{path: path} do
     File.write!(path, entry("nook", @id, ""))
     assert {:ok, %{peers: %{"nook" => peer}}} = Registry.get()
@@ -123,8 +133,10 @@ defmodule Aiur.Gateway.RegistryTest do
     assert File.read!(path) == before
   end
 
-  test "two writers from separate processes both land", %{path: path} do
+  test "two writers from separate processes both land", %{path: path, audit: audit} do
     File.write!(path, entry("nook", @id, "") <> entry_body("pc", @other, ""))
+    # The first creation of the audit journal can block on a system-wide sync.
+    File.write!(audit, "")
 
     tasks = [
       Task.async(fn -> Registry.write(&put_categories(&1, "nook", ["read", "agents"]), "cli_local") end),

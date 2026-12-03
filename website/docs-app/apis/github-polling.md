@@ -88,17 +88,27 @@ Only required checks decide a failure: a red check that nothing requires does no
 
 Canceled runs get one exact-head rerun through the recovery journal. Landing watcher requeues approved PRs for infrastructure, inherited-base, or known non-PR failures. It requeues tests linked to an open flake issue or base failure in 24h; other failures route to rework with job details. It checks attribution and cancels stale groups.
 
+For the configured base, the landing watcher also checks the first queue entry. After 20 minutes of observing the same merge-group commit in `AWAITING_CHECKS` with zero GitHub Actions suites, it verifies the entry and suites again, then tries one dequeue and re-arm of auto-merge per PR head. This uses the shared cap of four automatic requeues per 15 minutes.
+
+Any Actions suite or an unavailable suites response prevents the dequeue. If the head again reaches the threshold, Aiur raises one attention with the PR, entry and merge-group SHA.
+
 Immediately before first enqueue, the watcher rechecks the approved head and requires GitHub to report `MERGEABLE` with a `CLEAN` or `UNSTABLE` merge state. A conflict is handled by the existing rebase-only rework path; an unavailable or unknown verdict holds for the next poll.
 
 Before rework, the watcher tries GitHub's `update-branch` itself for a conflicting PR. This covers a conflict seen by the poll, by the pre-enqueue read, or after GitHub drops the PR from the queue for `merge_conflict`.
 
-It updates only an approved, non-draft PR outside the merge queue. Its ticket must belong to this instance and sit in `human-review`, `ci-wait` or `merging` with no Executor hold. Other PRs keep the rework path. A queued PR is never updated, because a dequeue resets the merge groups.
+It updates only an approved, non-draft PR outside the merge queue. The linked ticket must belong to this instance, have no live worker, and carry no Executor hold. Transitional ticket labels do not prevent recovery. Queued PRs keep the existing queue recovery path.
 
 The call is `PUT /pulls/{n}/update-branch` with `expected_head_sha`, on the agent credential. Each PR head gets at most one call per base SHA (`baseRefOid`). Each call takes a slot of the shared automatic-requeue cap (four per 15 minutes); a full cap holds the PR.
 
-An accepted update re-arms auto-merge with one GraphQL mutation, so the PR re-enters the queue after CI. A failed arm is retried on later polls, only on a head whose parent is the updated head; after five failures the watcher raises an attention.
+The watcher waits for the merge commit containing the original head and the observed base before restoring auto-merge. In agent-review mode it verifies the prior review and compares the PR contribution across both heads. If the evidence carries, it re-arms at the exact new head. Otherwise it requests a fresh worker review.
 
-A refused update (HTTP 422) routes to rebase-only rework, and the comment says so. It names the conflicting files from a local `git merge-tree` in `~/.aiur/repo/<owner>/<repo>/conflict-files.git`. That is a git fetch with per-PR refs, not a REST read. The update adds no per-poll reads.
+Repositories with a managed landing policy keep their configured review and delivery gates. Aiur itself requires a passing pre-PR lint receipt at the new head before auto-merge can be armed. After five failed arm attempts, the watcher raises an attention.
+
+A refused conflict update (HTTP 422) routes to rebase-only rework. A refused stale-CI update stays held. It names the conflicting files from a local `git merge-tree` in `~/.aiur/repo/<owner>/<repo>/conflict-files.git`. That is a git fetch with per-PR refs.
+
+Update candidates get a live PR read before writing. Stale-CI candidates use the Actions run’s recorded base, a commit comparison, and passing checks on the exact current base. See [CI failure evidence](/apis/ci-failure-evidence).
+
+The watcher raises one attention per approved head after 30 minutes of observed `CONFLICTING` or `BLOCKED` state.
 
 GitHub's merge-group checks remain authoritative for the base and queued PRs. A later base or queue change can still make a candidate unmergeable after admission.
 
@@ -263,6 +273,8 @@ A page-1 `304` on a churned ticket cannot self-heal: the change that would refre
 Only trust a `304` for a paginated read when the read was single-page (then page 1 *is* the list), or when the validator kept is the last page's rather than the first's. If neither is practical, do not make the read conditional: an unconditional read that is correct beats a conditional one that is quietly wrong.
 
 The shared open PR listing keeps one validator per 30-row page. Each page stores the fields used for branch lookup, CI, ticket links, and overlap review, including the full PR descriptions. A full terminal page is read unconditionally so a new successor page can be discovered.
+
+The listing keeps GitHub's PR node ID for agent-review auto-merge and the base repository name for the pre-PR lint gate. If the handoff row lacks a node ID, Aiur uses the existing conditional single-PR read and still pins the mutation to the reviewed head.
 
 Dispatch authorization keeps one validator per timeline page and revalidates every page. A full last page is always read unconditionally, because a new event opens the next page without changing it. An unchanged timeline then costs no billable request, and a changed one costs one per changed page.
 

@@ -16,6 +16,8 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.executor.wakes_stalled.resolved", "executor-attention"},
     {"system.queue.stalled_list", "orchestration"},
     {"system.queue.stalled_list.resolved", "orchestration"},
+    {"system.ticket_ledger.orphaned_prefix.*", "orchestration"},
+    {"system.ticket_ledger.orphaned_prefix.*.resolved", "orchestration"},
     {"system.gateway.*.offline", "executor-attention"},
     {"system.gateway.*.offline.resolved", "executor-attention"},
     {"system.claude_account.*.usage_probe_failing", "executor-attention"},
@@ -178,6 +180,7 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.pr.ci_recovery.rerun_limit", "orchestration"},
     # aiur/landing_watch/conflict_update.ex
     {"system.pr.landing.conflict_update_unarmed", "orchestration"},
+    {"system.pr.landing.approved_stuck", "orchestration"},
     # aiur/landing_watch/flake_recorder.ex
     {"system.pr.landing.flake_recorded", "orchestration"},
     # aiur/landing_watch/merge_group_failure_processor.ex
