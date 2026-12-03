@@ -14,8 +14,10 @@ in the files it links, so read the linked section before you act on it.
 1. **Decide first.** Try the options, measure them against the ticket and keep the best. If your Command would carry a
    low-risk recommendation, act on it and note it in the workpad instead of asking.
 2. **Engineering and operations questions go to the Executor** (`audience: "executor"`), never to a creator inbox.
-3. **Product, spend, external publication, security and irreversible actions** go to a human
-   (`authority: human_required` with `context.authority_basis`).
+3. **Product, spend, external publication and irreversible actions** go to a human
+   (`authority: human_required` with `context.authority_basis`). Classify security by the action: a
+   reversible operational security change (such as granting or removing a sandbox permission) stays
+   Executor-answerable; an action crossing the human-only security boundary goes to a human.
 4. **One question per decision.** Never ask what an earlier answer already settled; Aiur links repeats to the open
    Command or a recent answer.
 5. **Make bounded choices clickable.** A question phrased as “A or B?” must produce clickable A/B options; give
