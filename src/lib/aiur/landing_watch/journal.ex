@@ -389,19 +389,11 @@ defmodule Aiur.LandingWatch.Journal do
 
     state =
       Map.filter(state, fn {entry_key, row} ->
-        entry_key in [
-          "flakes",
-          "flake_tickets",
-          "failure_observations",
-          "quarantine_retries",
-          "merge_group_runs",
-          "merge_group_run_failures",
-          "quarantine_merge_group_runs",
-          "merge_group_requeues",
-          "merge_group_failure_attempts",
-          "ci_merges",
-          "conflict_update_arms"
-        ] or
+        entry_key in ~w(
+          flakes flake_tickets failure_observations quarantine_retries
+          merge_group_runs merge_group_run_failures quarantine_merge_group_runs
+          merge_group_requeues merge_queue_head merge_group_failure_attempts ci_merges conflict_update_arms
+        ) or
           MapSet.member?(retained, entry_key) or match?(%{"worker_review_handoff" => %{"written_at" => at}} when is_integer(at) and at >= recently_written, row)
       end)
 
