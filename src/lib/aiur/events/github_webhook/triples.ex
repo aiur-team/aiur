@@ -11,7 +11,7 @@ defmodule Aiur.Events.GithubWebhook.Triples do
   `Aiur.Events.GithubWebhook.Normalizer` for why one shape has two producers.
   """
 
-  alias Aiur.Events.{AgentWorkpadProgress, GithubKeys, GithubReviewThreadIdentity, PostDeployChecks}
+  alias Aiur.Events.{AgentWorkpadProgress, GithubKeys, GithubReviewThreadIdentity}
   alias Aiur.Events.GithubWebhook.Identity
   alias Aiur.GitHub.{Access, PullRequests}
   alias Aiur.PrePrEvidence
@@ -396,7 +396,7 @@ defmodule Aiur.Events.GithubWebhook.Triples do
         repository: get_in(payload, ["repository", "full_name"])
       }
 
-      event = if merged?, do: Map.put(event, :post_deploy_checks, PostDeployChecks.from_pr_body(Map.get(pr, "body"))), else: event
+      event = if merged?, do: Map.put(event, :post_deploy_checks, RecentMerge.post_deploy_checks(Map.get(pr, "body"))), else: event
 
       triples =
         Enum.map(targets, fn ticket ->

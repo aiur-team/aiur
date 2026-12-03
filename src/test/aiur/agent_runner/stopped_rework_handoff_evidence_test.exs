@@ -79,6 +79,25 @@ defmodule Aiur.AgentRunner.StoppedReworkHandoffEvidenceTest do
     assert TurnCompletion.noop_failure_state(issue, reviews_fetcher: fn _ -> {:ok, [review]} end) == nil
   end
 
+  test "a draft PR stays in rework at the no-op bound even with no open findings" do
+    identifier = "8658"
+    issue = %Aiur.Issue{id: "gid-8658", identifier: identifier, state: "rework", labels: ["agent:rework"]}
+    pr = %{"number" => 8102, "draft" => true, "head" => %{"sha" => String.duplicate("a", 40)}}
+
+    context = %{
+      workspace: nil,
+      worker_host: nil,
+      turn_number: 3,
+      max_turns: 12,
+      opts: [open_pr_fetcher: fn ^identifier -> {:ok, pr} end, reviews_fetcher: fn 8102 -> {:ok, []} end]
+    }
+
+    assert {:completed, ^issue} =
+             TurnCompletion.stop_on_noop_bound(context, issue, %{consecutive_noops: 3}, %{workspace: {:unavailable, :test}}, 3)
+
+    refute_received {:memory_tracker_state_update, ^identifier, "error"}
+  end
+
   # #5746: a run that hit agent.max_turns after fixing one of two findings stays in rework.
   test "a stopped rework run with unanswered review findings is not handed back" do
     identifier = "5746-#{System.unique_integer([:positive])}"

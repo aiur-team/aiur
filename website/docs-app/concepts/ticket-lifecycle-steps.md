@@ -278,9 +278,9 @@ For a decided Command, the Executor may moot only an answer that an Executor rec
 
 ## Step 5 — PR opened, agent pauses
 
-The agent opens a `Closes #<issue>` **draft** PR. PRs run fast CI until approved. `ci:full`, a configured full-CI label, or an approved PR matching `full_ci_paths` selects the full suite. The merge queue always runs it. After self-review, the agent marks work ready; `agent:ci-wait` releases the turn and dispatch slot. Main has no `ci` push run.
+The agent opens a `Closes #<issue>` **draft** PR. PRs run fast CI until approved. `ci:full`, a configured full-CI label, or an approved PR matching `full_ci_paths` selects the full suite. The merge queue always runs it. After self-review, readiness lets `agent:ci-wait` release the turn and dispatch slot. Main has no `ci` push run.
 
-Aiur refuses `ci-wait` and `human-review` hand-offs for drafts; pending drafts already in human review stay there instead of moving to CI wait. When a run with a draft PR exhausts its retries, the ticket goes back to `rework`, not to CI wait.
+Aiur marks eligible [agent-reviewed drafts](/reference/merge-policy#agent-review) ready during handoff. Workers mark other PRs ready before CI wait. A draft with an outside blocker can stay in human review. Draft rework stays eligible for another turn when the worker hits the no-op limit or exhausts its retries.
 
 Aiur requires successful checks on the current head before returning the agent for `agent:human-review`. Draft, missing or skipped checks remain pending.
 
@@ -443,8 +443,8 @@ The agent never self-merges.
 - **No open PR because it already merged.** A merged PR on the ticket's branch,
   or one whose body says `Closes #N` or `Part of #N`, sends a stalled
   `agent:ci-wait` or no-op ticket to `agent:human-review` to verify and close.
-- **A draft PR left behind.** An approved, green draft never auto-merges — the
-  agent must mark it ready for review before handing off.
+- **A draft PR left behind.** Auto-merge requires a ready PR. Eligible
+  [agent-reviewed drafts](/reference/merge-policy#agent-review) become ready during handoff.
 - **A local GitHub budget hold that never clears.** Hold retries never use up
   the retry budget, so the ticket retries forever. After 30 minutes of
   consecutive holds Aiur raises one

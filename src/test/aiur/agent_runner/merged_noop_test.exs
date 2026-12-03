@@ -99,6 +99,20 @@ defmodule Aiur.AgentRunner.MergedNoopTest do
     assert comment =~ "PR #517 is merged"
   end
 
+  test "a no-op turn after a linked Refs PR requeues the next round", ctx do
+    issue = issue(ctx, "in-progress")
+    identifier = issue.identifier
+
+    assert {:completed, %{state: "todo"}} =
+             run_loop(ctx, issue,
+               merged_pr_fetcher: fn _branch -> {:ok, nil} end,
+               merged_pr_searcher: fn number -> {:ok, [%{"number" => 517, "body" => "Refs ##{number}"}]} end
+             )
+
+    assert_received {:memory_tracker_state_update, ^identifier, "todo"}
+    refute_received {:memory_tracker_state_update, ^identifier, "human-review"}
+  end
+
   test "a ticket whose branch has no merged PR keeps the earlier no-PR stop", ctx do
     issue = issue(ctx, "in-progress")
 
@@ -114,7 +128,9 @@ defmodule Aiur.AgentRunner.MergedNoopTest do
   defp issue(ctx, state), do: %Aiur.Issue{id: "gid-#{ctx.identifier}", identifier: ctx.identifier, state: state, labels: ["agent:#{state}"]}
 
   defp run_loop(ctx, issue, opts) do
-    Application.put_env(:aiur, :memory_tracker_issues, [issue])
+    previous = Application.get_env(:aiur, :memory_tracker_issues, [])
+    Application.put_env(:aiur, :memory_tracker_issues, [issue | previous])
+    on_exit(fn -> Application.put_env(:aiur, :memory_tracker_issues, previous) end)
     for _ <- 1..10, do: send(self(), {:resume_agent, 1})
 
     opts =

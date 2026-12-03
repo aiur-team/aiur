@@ -14,11 +14,11 @@ defmodule Aiur.AgentRunner.MergedNoop do
   alias Aiur.AgentRunner.{StoppedSessionPrompt, TurnLoop}
   alias Aiur.Orchestrator.{MergedPullRequestFinder, ReworkGate, TicketTransition}
 
-  @doc "Writes the review handback when the ticket has a merged PR and no open one."
+  @doc "Requeues a reference-only round or writes the review handback when no PR is open."
   @spec handoff(map(), Aiur.Issue.t(), map()) :: {:handoff, term()} | :none
   def handoff(turn_context, issue, progress) do
     case merged_pull_request(issue, turn_context.workspace, turn_context.opts) do
-      {:ok, %{"number" => number}} -> {:handoff, write_handoff(turn_context, issue, number, progress)}
+      {:ok, %{"number" => _} = pr} -> {:handoff, write_handoff(turn_context, issue, pr, progress)}
       _not_found_or_unavailable -> :none
     end
   end
@@ -27,7 +27,7 @@ defmodule Aiur.AgentRunner.MergedNoop do
     open_fetcher = Keyword.get(opts, :open_pr_fetcher, &Aiur.CodeHost.fetch_open_pull_request_for_branch/1)
 
     case ReworkGate.open_pr(issue.identifier, open_pr_fetcher: open_fetcher) do
-      {:skip, :no_open_pr} -> MergedPullRequestFinder.find(issue.identifier, workspace_branch(workspace), opts)
+      {:skip, :no_open_pr} -> MergedPullRequestFinder.find(issue.identifier, workspace_branch(workspace), Keyword.put(opts, :terminal_pr_lookup, true))
       _open_or_unknown -> {:ok, nil}
     end
   end
@@ -43,7 +43,20 @@ defmodule Aiur.AgentRunner.MergedNoop do
 
   defp workspace_branch(_workspace), do: nil
 
-  defp write_handoff(turn_context, issue, number, progress) do
+  defp write_handoff(turn_context, issue, %{"number" => number} = pr, progress) do
+    identifier = issue.identifier
+
+    if MergedPullRequestFinder.reference_only?(identifier, pr) do
+      case TicketTransition.write_state(identifier, "todo", writer: :turn_loop, expected_state: issue.state) do
+        :ok -> TurnLoop.return_completed(turn_context, %{issue | state: "todo"})
+        {:error, reason} -> {:error, {:merged_noop_handoff_failed, reason}}
+      end
+    else
+      write_review_handoff(turn_context, issue, number, progress)
+    end
+  end
+
+  defp write_review_handoff(turn_context, issue, number, progress) do
     body = """
     PR ##{number} is merged and the worker's last #{turns(progress.consecutive_noops)} changed nothing, so this ticket moves to human-review instead of being dispatched again. Close it if the work is complete, or say what remains.
 
