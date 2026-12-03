@@ -83,16 +83,23 @@ defmodule Aiur.Executor.Thread do
 
     case send_fun.(Ref.executor(), delivery_text, origin: :http, client_request_id: client_request_id) do
       {:ok, request_id} ->
-        case if(wake?, do: record_wake(request_id, opts), else: :ok) do
-          :ok -> {:ok, %{sent(request_id, text, "queued") | attachments: prepared.attachments}}
-          {:error, _reason} -> {:error, {:wake_unavailable, request_id}}
-        end
+        finalize_enqueue(request_id, text, prepared, opts, wake?)
 
       {:error, {:outcome_unknown, _detail}} ->
         {:ok, %{sent(nil, text, "outcome_unknown") | attachments: prepared.attachments}}
 
       {:error, _reason} = error ->
         error
+    end
+  end
+
+  defp finalize_enqueue(request_id, text, prepared, _opts, false),
+    do: {:ok, %{sent(request_id, text, "queued") | attachments: prepared.attachments}}
+
+  defp finalize_enqueue(request_id, text, prepared, opts, true) do
+    case record_wake(request_id, opts) do
+      :ok -> {:ok, %{sent(request_id, text, "queued") | attachments: prepared.attachments}}
+      {:error, _reason} -> {:error, {:wake_unavailable, request_id}}
     end
   end
 

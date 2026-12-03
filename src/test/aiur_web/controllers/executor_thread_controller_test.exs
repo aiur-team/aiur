@@ -6,6 +6,7 @@ defmodule AiurWeb.ExecutorThreadControllerTest do
   import Plug.Test
   import Aiur.Conversation.TestSupport
   alias Aiur.Conversation.{Ingest, TestSupport}
+  alias Aiur.Commands.Media
   alias Aiur.Executor.ThreadGrant
   alias Aiur.TestSupport.EndpointStubs
   alias AiurWeb.Router
@@ -142,7 +143,7 @@ defmodule AiurWeb.ExecutorThreadControllerTest do
     workspace = Aiur.Config.workspace_root()
     File.mkdir_p!(workspace)
     source = Path.join(workspace, "oversized-thread-image.png")
-    File.write!(source, :binary.copy("x", Aiur.Commands.Media.max_bytes(:image) + 1))
+    File.write!(source, :binary.copy("x", Media.max_bytes(:image) + 1))
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(source) end)
     upload = %Plug.Upload{path: source, filename: "large.png", content_type: "image/png"}
 

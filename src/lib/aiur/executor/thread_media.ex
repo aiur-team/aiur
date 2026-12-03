@@ -70,15 +70,19 @@ defmodule Aiur.Executor.ThreadMedia do
   def find_many([], _opts), do: []
 
   def find_many(attachment_ids, opts) when is_list(attachment_ids) do
-    with {:ok, result} <- invoke("find_many", %{attachment_ids: attachment_ids}, opts) do
-      available = attachment_ids |> Enum.zip(result) |> Enum.reject(fn {_id, item} -> is_nil(item) end)
+    case invoke("find_many", %{attachment_ids: attachment_ids}, opts) do
+      {:ok, result} -> normalize_found(attachment_ids, result, opts)
+      _unavailable -> []
+    end
+  end
 
-      with {:ok, items} <- normalize_all(Enum.map(available, fn {_id, item} -> item end), opts) do
-        Enum.zip(Enum.map(available, fn {id, _item} -> id end), items)
-      else
-        _unavailable -> []
-      end
-    else
+  defp normalize_found(attachment_ids, result, opts) do
+    available = attachment_ids |> Enum.zip(result) |> Enum.reject(fn {_id, item} -> is_nil(item) end)
+    item_ids = Enum.map(available, fn {id, _item} -> id end)
+    items = Enum.map(available, fn {_id, item} -> item end)
+
+    case normalize_all(items, opts) do
+      {:ok, normalized} -> Enum.zip(item_ids, normalized)
       _unavailable -> []
     end
   end
