@@ -301,8 +301,8 @@ operator's decision.
 **Arm the wake monitor before dispatch.** The daemon holds the event-bus
 bindings and writes judgment wakes to
 `~/.aiur/repo/<owner>/<repo>/executor/<repo>.executor.wakes.ndjson`. The
-read position is in `<repo>.executor.wakes.cursor.json`. Use the sanitized
-tracker project name (for example, `khala` for `khala.executor.wakes.ndjson`).
+read position is in `<repo>.executor.wakes.cursor.json`. Use the sanitized final segment of
+the tracker project identity (`Paths.repo_name/0`), for example `khala.executor.wakes.ndjson`.
 
 The requirement is: convert that file into a push signal by whatever mechanism
 your harness has, persistent for the session lifetime. In Claude Code that is

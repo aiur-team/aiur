@@ -288,7 +288,8 @@ defmodule Aiur.Events.Catalog.SystemEntries do
   ]
 
   @entries Enum.map(@alerts, fn {pattern, owner} -> Entry.alert(pattern, owner, export?: true) end) ++
-             Enum.map(@live, fn {pattern, owner} -> %Entry{pattern: pattern, class: :live, owner: owner} end)
+             Enum.map(@live, fn {pattern, owner} -> %Entry{pattern: pattern, class: :live, owner: owner} end) ++
+             [Entry.alert("system.executor.wakes_expired", "executor-attention", export?: false)]
 
   @spec entries() :: [Entry.t()]
   def entries, do: @entries
