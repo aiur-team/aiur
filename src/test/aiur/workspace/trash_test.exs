@@ -101,6 +101,98 @@ defmodule Aiur.Workspace.TrashTest do
     assert File.exists?(Path.join(new, "workspace/README.md"))
   end
 
+  test "trash sweeps expired Executor thread uploads through retained workspace entries", %{test_root: root, state_dir: state} do
+    configure!(root)
+    media_root = Path.join(Aiur.Config.workspace_root(), ".aiur/executor-thread-media")
+    File.mkdir_p!(media_root)
+    File.chmod!(media_root, 0o700)
+    upload_id = "upl_aaaaaaaaaaaaaaaaaaaaaaaa"
+    attachment_id = "med_0123456789abcdef01234567"
+    media_path = Path.join(media_root, upload_id <> ".bin")
+
+    metadata = %{
+      "upload_id" => upload_id,
+      "attachment_id" => attachment_id,
+      "path" => media_path,
+      "byte_size" => 4,
+      "created_at" => System.system_time(:millisecond) - :timer.hours(24 * 8)
+    }
+
+    File.write!(media_path, "clip")
+    File.write!(Path.join(media_root, upload_id <> ".json"), Jason.encode!(metadata))
+    File.write!(Path.join(media_root, attachment_id <> ".json"), Jason.encode!(metadata))
+
+    fresh_upload_id = "upl_bbbbbbbbbbbbbbbbbbbbbbbb"
+    fresh_attachment_id = "med_fedcba9876543210fedcba98"
+    fresh_path = Path.join(media_root, fresh_upload_id <> ".bin")
+
+    fresh_metadata = %{
+      metadata
+      | "upload_id" => fresh_upload_id,
+        "attachment_id" => fresh_attachment_id,
+        "path" => fresh_path,
+        "created_at" => System.system_time(:millisecond) - :timer.hours(24)
+    }
+
+    File.write!(fresh_path, "fresh")
+    File.write!(Path.join(media_root, fresh_upload_id <> ".json"), Jason.encode!(fresh_metadata))
+    File.write!(Path.join(media_root, fresh_attachment_id <> ".json"), Jason.encode!(fresh_metadata))
+
+    assert :ok = Trash.sweep(nil)
+    refute File.exists?(media_path)
+    refute File.exists?(Path.join(media_root, upload_id <> ".json"))
+    refute File.exists?(Path.join(media_root, attachment_id <> ".json"))
+    [entry] = trash_entries(state)
+    assert Path.basename(entry) =~ "executor-thread-media-"
+    assert File.exists?(Path.join(entry, "workspace/" <> Path.basename(media_path)))
+    assert File.read!(fresh_path) == "fresh"
+    assert File.exists?(Path.join(media_root, fresh_upload_id <> ".json"))
+    assert File.exists?(Path.join(media_root, fresh_attachment_id <> ".json"))
+  end
+
+  test "thread media retention moves the oldest unexpired upload over the byte cap", %{test_root: root, state_dir: state} do
+    configure!(root, "  retention_bytes: 55000\n")
+    media_root = Path.join(Aiur.Config.workspace_root(), ".aiur/executor-thread-media")
+    File.mkdir_p!(media_root)
+    File.chmod!(media_root, 0o700)
+    now = System.system_time(:millisecond)
+
+    for {upload_id, attachment_id, created_at} <- [
+          {"upl_cccccccccccccccccccccccc", "med_aaaaaaaaaaaaaaaaaaaaaaaa", now - 2_000},
+          {"upl_dddddddddddddddddddddddd", "med_bbbbbbbbbbbbbbbbbbbbbbbb", now - 1_000}
+        ] do
+      media_path = Path.join(media_root, upload_id <> ".bin")
+
+      metadata = %{
+        "upload_id" => upload_id,
+        "attachment_id" => attachment_id,
+        "path" => media_path,
+        "byte_size" => 30_000,
+        "created_at" => created_at
+      }
+
+      File.write!(media_path, :binary.copy("x", 30_000))
+      File.write!(Path.join(media_root, upload_id <> ".json"), Jason.encode!(metadata))
+      File.write!(Path.join(media_root, attachment_id <> ".json"), Jason.encode!(metadata))
+    end
+
+    assert :ok = Trash.sweep(nil)
+
+    old_upload_id = "upl_cccccccccccccccccccccccc"
+    old_attachment_id = "med_aaaaaaaaaaaaaaaaaaaaaaaa"
+    fresh_upload_id = "upl_dddddddddddddddddddddddd"
+    fresh_attachment_id = "med_bbbbbbbbbbbbbbbbbbbbbbbb"
+    refute File.exists?(Path.join(media_root, old_upload_id <> ".bin"))
+    refute File.exists?(Path.join(media_root, old_upload_id <> ".json"))
+    refute File.exists?(Path.join(media_root, old_attachment_id <> ".json"))
+    assert File.exists?(Path.join(media_root, fresh_upload_id <> ".bin"))
+    assert File.exists?(Path.join(media_root, fresh_upload_id <> ".json"))
+    assert File.exists?(Path.join(media_root, fresh_attachment_id <> ".json"))
+
+    [entry] = trash_entries(state)
+    assert byte_size(File.read!(Path.join(entry, "workspace/" <> old_upload_id <> ".bin"))) == 30_000
+  end
+
   test "auxiliary retention moves data into the shared workspace trash hold", %{test_root: root, state_dir: state} do
     configure!(root)
     logs_root = Path.join(root, "logs")

@@ -44,7 +44,9 @@ defmodule Aiur.Workspace.Trash do
   @spec sweep(String.t() | nil) :: :ok
   def sweep(host) do
     :global.trans({{__MODULE__, :sweep, host}, self()}, fn ->
-      case run("sweep", "", host) do
+      media_root = if is_nil(host), do: Path.join(Config.workspace_root(), ".aiur/executor-thread-media"), else: nil
+
+      case run("sweep", "", host, %{media_root: media_root}) do
         {:ok, nil} ->
           :ok
 

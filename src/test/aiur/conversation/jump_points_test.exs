@@ -28,6 +28,7 @@ defmodule Aiur.Conversation.JumpPointsTest do
     end
 
     assert JumpPoints.kind_for("executor.progress") == "executor_progress"
+    assert JumpPoints.kind_for("executor.thread.message") == nil
     assert JumpPoints.kind_for("ticket.6627.agent.custom.unknown") == nil
     assert JumpPoints.kind_for("system.main.branch.push") == nil
   end

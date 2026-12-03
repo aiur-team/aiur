@@ -69,7 +69,7 @@ status, installation and documentation for these components.
 - [Gateway permissions](https://aiur.team/docs/reference/cli-gateways)
 
 The CLI also groups subcommands under `blocker`, `capacity`, `command`, `commands`, `config`,
-`epic`, `experiments`, `feature`, `gateway`, `history`, `lane`, `ownership`,
+`epic`, `executor`, `experiments`, `feature`, `gateway`, `history`, `lane`, `ownership`,
 `pr`, `queue`, `set`, `skills`, `ticket`, `token`, `voice`, and `workflows`.
 
 ### Dashboard pages

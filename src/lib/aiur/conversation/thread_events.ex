@@ -1,10 +1,11 @@
 defmodule Aiur.Conversation.ThreadEvents do
-  @moduledoc "Announces new operator/agent messages in a ticket's worker conversation as `ticket.<id>.agent.thread.changed`."
+  @moduledoc "Announces new messages in worker threads and publishes Executor thread messages."
 
   require Logger
 
   alias Aiur.Conversation.Ref
   alias Aiur.Events
+  alias Aiur.Executor.Thread
 
   @kinds ~w(message operator_message)
 
@@ -17,22 +18,41 @@ defmodule Aiur.Conversation.ThreadEvents do
     end
   end
 
+  def appended(%Ref{subject: :executor}, entries) when is_list(entries) do
+    entries
+    |> Enum.filter(&(&1.kind in @kinds))
+    |> Enum.each(fn entry ->
+      case Thread.project_entry(entry) do
+        nil -> :ok
+        message -> publish("executor.thread.message", %{message: message}, nil)
+      end
+    end)
+
+    :ok
+  end
+
   def appended(_ref, _entries), do: :ok
 
   defp publish(id, payload) do
-    case Events.publish("ticket.#{id}.agent.thread.changed", payload, issue_number: id) do
-      {:error, reason} -> Logger.warning("thread_changed_publish issue_identifier=#{id} error=#{inspect(reason)}")
+    publish("ticket.#{id}.agent.thread.changed", payload, id)
+  end
+
+  defp publish(topic, payload, issue_identifier) do
+    opts = if is_binary(issue_identifier), do: [issue_number: issue_identifier], else: []
+
+    case Events.publish(topic, payload, opts) do
+      {:error, reason} -> Logger.warning("thread_message_publish topic=#{topic} issue_identifier=#{inspect(issue_identifier)} error=#{inspect(reason)}")
       _published_or_filtered -> :ok
     end
 
     :ok
   rescue
     error ->
-      Logger.warning("thread_changed_publish issue_identifier=#{id} error=#{Exception.message(error)}")
+      Logger.warning("thread_message_publish topic=#{topic} issue_identifier=#{inspect(issue_identifier)} error=#{Exception.message(error)}")
       :ok
   catch
     :exit, reason ->
-      Logger.warning("thread_changed_publish issue_identifier=#{id} exit=#{inspect(reason)}")
+      Logger.warning("thread_message_publish topic=#{topic} issue_identifier=#{inspect(issue_identifier)} exit=#{inspect(reason)}")
       :ok
   end
 end

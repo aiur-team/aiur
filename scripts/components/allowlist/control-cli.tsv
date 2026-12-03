@@ -13,6 +13,7 @@ R-optional	Aiur.DaemonHeartbeatChecker	baseline 22b2fa407c5d4218d25d63b1aa17472a
 R-optional	Aiur.EpicCLI	#7496 epic verbs are the canonical spelling and the control CLI delegates to the build-orders epic CLI
 R-optional	Aiur.Events.Sanitizer	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-optional	Aiur.Executor.StatePaths	MP-R2-C2-T07: full-product app boot supplies the existing Executor journal floor; reusable bus has no such dependency
+R-optional	Aiur.Executor.ThreadCLI	#8034 the typed control RPC delegates the explicit Executor reply command to the thread CLI adapter
 R-optional	Aiur.ExecutorAttention.CLI	MP-R1-C9-T11 delegates executor verbs
 R-optional	Aiur.ExecutorCommandCLI	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-optional	Aiur.ExecutorSweep.CLI	#5211 routes the optional sweep CLI through the shared control-protocol guard
