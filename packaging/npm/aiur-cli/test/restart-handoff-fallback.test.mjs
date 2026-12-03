@@ -21,7 +21,14 @@ export AIUR_BG_STATE_DIR="$TMPDIR/state" AIUR_RELEASE_DIR="$2"
 AIUR_RESTART_BUILD_CMD='touch "$AIUR_RELEASE_DIR/candidate"'
 AIUR_RESTART_START_ATTEMPTS=1
 resolve_release() { :; }
-cmd_stop() { rm -f "$TMPDIR/running"; }
+cmd_stop() {
+  if [ -e "${"$"}{AIUR_RESTART_STARTUP_CAPTURE:-none}.watchdog" ]; then
+    touch "$TMPDIR/watchdog-raced-stop"
+  fi
+  rm -f "$TMPDIR/running"
+}
+pgrep() { [ -e "$TMPDIR/running" ]; }
+reap_aiur_agents() { touch "$TMPDIR/watchdog-raced-stop"; }
 prepare_restart_handoff() { AIUR_RESTART_HANDOFF_ID=handoff-test; }
 report_restart_handoff() { return 124; }
 run_control_rpc() { return 124; }
@@ -29,19 +36,13 @@ dispatch_run() {
   if [ -f "$AIUR_RELEASE_DIR/candidate" ]; then
     if [ "$AIUR_RESTART_HANDOFF_ID" = handoff-test ]; then
       echo candidate >"$TMPDIR/running"
-      (
-        for ignored in 1 2 3 4 5 6 7 8 9 10; do
-          if [ -e "$AIUR_RESTART_STARTUP_CAPTURE.retire-watchdog" ]; then
-            touch "$TMPDIR/watchdog-finished"
-            break
-          fi
-          sleep 0.05
-        done
-      ) >/dev/null 2>&1 &
-      record_restart_watchdog "$!"
+      local socket="" session=handoff-fallback crash_dump_baseline_file="" supervisor_file=""
+      local AIUR_RELEASE_NODE="aiur-handoff-fallback@127.0.0.1"
+      local AIUR_AGENT_TMPFILE="$TMPDIR/agents" AIUR_WORKSPACE_ROOT_FILE="" AIUR_ALERT_LEDGER_PATH_FILE=""
+      run_session_arm_background_watchdog
       return 0
     fi
-    if [ ! -f "$TMPDIR/watchdog-finished" ]; then
+    if [ -e "$TMPDIR/watchdog-raced-stop" ]; then
       echo 'plain boot raced the old watchdog' >"$AIUR_RESTART_STARTUP_CAPTURE"
       return 1
     fi
@@ -57,8 +58,10 @@ cmd_restart --keep-agents
 `;
     const result = spawnSync("bash", ["-c", script, "restart-test", engine, release], {
       encoding: "utf8",
+      timeout: 7000,
       env: { HOME: root, TMPDIR: root, PATH: process.env.PATH },
     });
+    expect(result.error).toBeUndefined();
     expect(result.status, result.stderr).toBe(0);
     expect(result.stderr).toContain("rolled back to previous-sha: new release failed with plain boot failed");
     expect(readFileSync(path.join(root, "running"), "utf8").trim()).toBe("previous");

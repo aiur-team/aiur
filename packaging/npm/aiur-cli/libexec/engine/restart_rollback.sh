@@ -27,6 +27,17 @@ aiur_restart_cleanup_artifacts() {
   unset AIUR_RESTART_STARTUP_CAPTURE AIUR_RESTART_ALERT_PATH_CAPTURE
 }
 
+start_restart_aware_watchdog() {
+  if [ "${aiur_restart_start_attempted:-0}" -ne 1 ] || [ -z "${AIUR_RESTART_STARTUP_CAPTURE:-}" ]; then
+    start_beam_death_watchdog "$@"
+    return
+  fi
+  local pid
+  pid="$(start_beam_death_watchdog "$@" "$AIUR_RESTART_STARTUP_CAPTURE.retire-watchdog")" || return 1
+  record_restart_watchdog "$pid"
+  printf '%s\n' "$pid"
+}
+
 record_restart_watchdog() {
   local pid="$1" token
   [ -n "${AIUR_RESTART_STARTUP_CAPTURE:-}" ] || return 0

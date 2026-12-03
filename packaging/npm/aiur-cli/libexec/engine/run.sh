@@ -460,13 +460,11 @@ run_session_arm_background_watchdog() {
   rm -f "$(aiur_stop_sentinel_path)" "$(aiur_crash_marker_path)" 2>/dev/null || true
 
   local background_watchdog_pid
-  background_watchdog_pid="$(start_beam_death_watchdog \
+  background_watchdog_pid="$(start_restart_aware_watchdog \
     "-name ${AIUR_RELEASE_NODE}" "$socket" "$AIUR_AGENT_TMPFILE" 1 1 \
     "$AIUR_RELEASE_NODE" "${AIUR_LOGS_ROOT:-}" \
     "$(aiur_stop_sentinel_path)" "$(aiur_crash_marker_path)" "$AIUR_WORKSPACE_ROOT_FILE" \
-    "$AIUR_ALERT_LEDGER_PATH_FILE" "$crash_dump_baseline_file" "$supervisor_file" \
-    "${AIUR_RESTART_STARTUP_CAPTURE:+$AIUR_RESTART_STARTUP_CAPTURE.retire-watchdog}")"
-  record_restart_watchdog "$background_watchdog_pid"
+    "$AIUR_ALERT_LEDGER_PATH_FILE" "$crash_dump_baseline_file" "$supervisor_file")"
   disown "$background_watchdog_pid" 2>/dev/null || true
   echo "aiur started in the background (tmux socket ${socket}, session ${session}). Attach with: aiur" >&2
   # The supervisor retains argv for recovery; stop/watchdog cleanup owns it.
