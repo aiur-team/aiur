@@ -274,10 +274,6 @@ defmodule Aiur.BuildOrder.ComponentTest do
             {Aiur.HttpServer, dashboard_pages?: true}
           ])
       )
-      |> Enum.map(fn
-        {Aiur.OpenTicketSource, _} -> {Aiur.OpenTicketSource, poll_on_start: false}
-        spec -> spec
-      end)
 
     assert Aiur.Application.child_specs(Keyword.put(@opts, :dashboard?, false)) ==
              without_dashboard
