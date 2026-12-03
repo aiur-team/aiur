@@ -226,6 +226,8 @@ defmodule Aiur.GitHub.Issues.NormalizeTest do
         assert %Issue{state: "cancelled", state_labels: ["cancelled"]} =
                  Issues.normalize_issue(body, "owner", "repo", "agent")
       end
+
+      assert Issues.extract_state(%{"state" => "closed"}, ["agent:cancelled", "agent:todo"], "agent") == "Closed"
     end
 
     test "marks paused issues" do
