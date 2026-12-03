@@ -16,7 +16,8 @@ defmodule Aiur.Orchestrator.DispatchOutcome do
   def record(before, after_cycle, issues, log_fun, stop_reason \\ nil) do
     ready = Enum.filter(issues, &ready?(&1, before))
     UnlabelledSupply.observe(after_cycle, ready)
-    after_cycle = %{after_cycle | dispatch_declines: ticket_declines(after_cycle, issues, stop_reason)}
+    declines = ticket_declines(after_cycle, issues, stop_reason)
+    after_cycle = %{after_cycle | dispatch_declines: declines, dispatch_decline_since: since(before, declines)}
 
     if ready != [] and Slots.available_slots(after_cycle) > 0 and
          not Enum.any?(ready, &Map.has_key?(after_cycle.running, &1.id)) and is_nil(after_cycle.capacity_hold) do
@@ -32,6 +33,17 @@ defmodule Aiur.Orchestrator.DispatchOutcome do
     else
       %{after_cycle | dispatch_selection_hold: nil}
     end
+  end
+
+  defp since(before, declines) do
+    now = DateTime.utc_now()
+
+    Map.new(declines, fn {id, reason} ->
+      case before.dispatch_decline_since[id] do
+        {^reason, _since} = episode -> {id, episode}
+        _other -> {id, {reason, now}}
+      end
+    end)
   end
 
   defp ready?(issue, state) do
@@ -53,6 +65,7 @@ defmodule Aiur.Orchestrator.DispatchOutcome do
     if MapSet.member?(state.model_fallback_waiting, issue.id), do: :model_fallback_waiting, else: :unknown
   end
 
+  defp selection_stop_reason(_issue, _state, :no_slots), do: :fleet_capacity
   defp selection_stop_reason(_issue, _state, stop_reason), do: stop_reason
 
   defp reasons(state, ready, stop_reason) do
@@ -65,12 +78,15 @@ defmodule Aiur.Orchestrator.DispatchOutcome do
     # A running ticket was dispatched, not declined (dispatch_decision reports it :already_running).
     issues
     |> Enum.reject(&Map.has_key?(state.running, &1.id))
-    |> Enum.reduce(state.dispatch_declines, fn issue, declines ->
-      Map.put_new_lazy(declines, issue.id, fn ->
-        reason = selection_reason(issue, state, stop_reason)
-        AuthorizationDecline.log(reason, issue)
-        reason
-      end)
+    |> Map.new(fn issue ->
+      prior = Map.get(state.dispatch_declines, issue.id)
+      reason = decline_for_cycle(issue, state, stop_reason, prior)
+      if prior != reason, do: AuthorizationDecline.log(reason, issue)
+      {issue.id, reason}
     end)
   end
+
+  defp decline_for_cycle(issue, state, :no_slots, _prior), do: selection_reason(issue, state, :no_slots)
+  defp decline_for_cycle(issue, state, stop_reason, nil), do: selection_reason(issue, state, stop_reason)
+  defp decline_for_cycle(_issue, _state, _stop_reason, prior), do: prior
 end

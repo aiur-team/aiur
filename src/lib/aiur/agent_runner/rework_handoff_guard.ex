@@ -229,7 +229,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   def findings_blockers(_issue, _state, _workspace, _opts), do: {:allow, []}
 
   defp merged_creator_round?(issue, workspace, opts) do
-    if open_creator_command?(issue.identifier, opts) do
+    if creator_review_allowed?(issue, opts) do
       branch = issue.pr_head_ref || issue.branch_name || if(is_binary(workspace), do: Checkout.current_branch(workspace))
 
       MergedPullRequestFinder.latest_terminal(issue.identifier, branch, opts)
@@ -243,13 +243,9 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   defp merged_pr?({:ok, %{"merged_at" => merged_at}}), do: is_binary(merged_at) and merged_at != ""
   defp merged_pr?(_result), do: false
 
-  defp open_creator_command?(identifier, opts) do
-    decisions = Keyword.get(opts, :outcome_decisions_fun, &Commands.list_decisions/0)
-    Commands.validate_review_handoff(["creator-facing"], identifier, decisions.()) == :ok
-  rescue
-    _error -> false
-  catch
-    :exit, _reason -> false
+  defp creator_review_allowed?(issue, opts) do
+    outage_opts = Keyword.put(opts[:outcome_outage_opts] || [], :release_unavailable?, "creator-facing" in (issue.labels || []))
+    Commands.validate_review_handoff(["creator-facing"], issue.identifier, {:current, opts[:outcome_decisions_fun], outage_opts}) == :ok
   end
 
   defp review_blockers(fetched, issue, state, workspace, opts) do

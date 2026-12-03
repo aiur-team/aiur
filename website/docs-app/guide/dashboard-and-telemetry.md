@@ -18,7 +18,7 @@ On `/build`, lane columns follow matching DAG tickets visible after filters and 
 
 Counts show server totals; `—` means the count is unavailable. Narrow flow layouts replace headers with “Colour = lane”. On touch, one finger inside the board scrolls the board and outside it scrolls the page; two fingers also pan the board, and a pinch sets the zoom percent.
 
-If individual Build rows fail validation, Aiur omits those rows and shows how many are unavailable; the remaining board is marked partial.
+If individual Build rows fail validation, Aiur omits those rows and shows how many are unavailable; the remaining board is marked partial. Held `todo` tickets show the kind, owner, first observed time, and release condition in their ticket cues.
 
 Planned and running estimates use complexity defaults of 1, 2, 4, 7 and 11 hours. A recorded override takes precedence and shows its reason. Unknown estimates display `—`.
 
@@ -307,9 +307,9 @@ Spend is the known USD API-equivalent amount from the same usage aggregate as th
 
 Unknown cost is never turned into zero, so the cap is not a guaranteed hard ceiling until coverage becomes complete.
 
-If the authoritative aggregate is unavailable, the cap reads as unavailable and dispatch stays closed until Aiur can enforce it again. Aiur does not stop an already-running agent for that, and there is no cap-specific grace timer: the configured turn, duration, and no-op limits remain the bounds until accounting recovers.
+If the authoritative aggregate is unavailable, the cap reads as unavailable. New dispatch waits up to ten minutes, then Aiur alerts and proceeds while evidence is unavailable. Running agents continue under the configured turn, duration and no-op limits.
 
-If the spend-cap store itself cannot load, persist, or subscribe, dispatch closes for every tracked ticket and Aiur raises `system.spend_cap.unavailable` with the cause. It retries with backoff and emits `system.spend_cap.unavailable.resolved` once the store is healthy again.
+If the spend-cap store cannot load, persist or subscribe, the ten-minute limit applies across the project. Aiur raises `system.spend_cap.unavailable` with the cause and retries with backoff. Recovery emits `system.spend_cap.unavailable.resolved` and restores normal cap checks.
 
 When known spend reaches the cap, Aiur persists `state` and `end_state` as `budget_exhausted` before stopping that ticket's agent. It then publishes `ticket.<id>.usage.spend_cap_reached` with contract `aiur.ticket_spend_cap_reached` version 1 and transitions the ticket to terminal state `agent:budget-exhausted`.
 

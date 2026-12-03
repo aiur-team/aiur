@@ -8,7 +8,7 @@ defmodule Aiur.Orchestrator.WaitingReason do
   alias Aiur.BuildQueue.Hints
   alias Aiur.Issue
   alias Aiur.Orchestrator.{CiLifecycle, DispatchPolicy, QueueSetSlots, State}
-  alias Aiur.Orchestrator.WaitingReason.Owners
+  alias Aiur.Orchestrator.WaitingReason.{Dispatch, Owners}
   alias Aiur.Workspace.Ownership.Retention
 
   @type t ::
@@ -94,7 +94,10 @@ defmodule Aiur.Orchestrator.WaitingReason do
     facts = Map.merge(entry, row) |> Map.merge(wait_facts(row, state, now))
     waiting = row.waiting_reason |> describe(facts) |> fence_wait(entry)
     waiting = Map.put(waiting, :age_ms, age_ms(waiting.since, now))
-    Map.put(row, :waiting, waiting)
+
+    row
+    |> Map.put(:waiting, waiting)
+    |> Map.put(:dispatch_wait, Dispatch.for_row(row, state, now))
   end
 
   defp wait_facts(row, state, now) do
