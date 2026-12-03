@@ -4,8 +4,8 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed.TicketFlow do
   alias Aiur.Config
   alias Aiur.Experiments.{Coverage, Observation, Paths}
   alias Aiur.Experiments.Sources.Common
-  alias Aiur.GitHub.Labels
   alias Aiur.Protocol.NodeJSON
+  alias Aiur.RunTelemetry
 
   @ids ~w(creation_to_final_merge hung_tickets no_progress_hours post_merge_open_hours)
   @threshold_hours 48
@@ -37,14 +37,15 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed.TicketFlow do
 
   defp calculate(ids, data, window, repo, coverage, ctx, telemetry) do
     {activity, telemetry_partial?} = activity(telemetry, window)
+    {states, reasons} = RunTelemetry.ticket_label_suffixes()
 
     input = %{
       start: DateTime.to_unix(window.start, :millisecond),
       end: DateTime.to_unix(window.end, :millisecond),
       repo: repo,
       prefixes: Map.get_lazy(ctx, :label_prefixes, &prefixes/0),
-      stateSuffixes: Labels.state_suffixes(),
-      reasonSuffixes: Labels.reason_modifier_suffixes(),
+      stateSuffixes: states,
+      reasonSuffixes: reasons,
       thresholdHours: @threshold_hours,
       activity: activity,
       issues: data["ticket_history"],

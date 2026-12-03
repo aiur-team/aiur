@@ -1,6 +1,6 @@
 defmodule Aiur.RunTelemetry.WindowEventSources do
   @moduledoc false
-  alias Aiur.GitHub.Access
+  alias Aiur.GitHub.{Access, Labels}
   alias Aiur.RunTelemetry.WindowEventSources.{CiRuns, TicketHistory}
 
   @pulls """
@@ -49,6 +49,9 @@ defmodule Aiur.RunTelemetry.WindowEventSources do
     }
   }
   """
+
+  @spec ticket_label_suffixes() :: {[String.t()], [String.t()]}
+  def ticket_label_suffixes, do: {Labels.state_suffixes(), Labels.reason_modifier_suffixes()}
 
   @spec fetch(String.t(), map(), map(), keyword()) :: {map(), [String.t()]}
   def fetch(repo, sources, range, opts) do
