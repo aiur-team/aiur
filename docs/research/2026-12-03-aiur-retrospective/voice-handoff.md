@@ -104,7 +104,7 @@ Gaps: no token totals, the knot was last measured in September, and the dashboar
 
 ## Sources
 
-These links point to the review branches (pull requests #8605 and #8604). After they merge, the same paths are on main.
+These links point to the review branches (pull request #8605; the Yegge research is merged on main). After they merge, the same paths are on main.
 
 ### Synthesis
 - [synthesis.md](https://github.com/aiur-team/aiur/blob/docs/aiur-retrospective/docs/research/2026-12-03-aiur-retrospective/synthesis.md): the written version of this handoff
@@ -131,14 +131,14 @@ These links point to the review branches (pull requests #8605 and #8604). After 
 - [games.md](https://github.com/its-everdred/open-game-maker/blob/research/docs/research/2026-12-03-ogm-retrospective/games.md)
 
 ### Yegge factory research (PR #8604)
-- [README.md](https://github.com/aiur-team/aiur/blob/docs/yegge-factory-research/docs/research/2026-12-03-yegge-factory/README.md)
-- [gastown.md](https://github.com/aiur-team/aiur/blob/docs/yegge-factory-research/docs/research/2026-12-03-yegge-factory/gastown.md)
-- [gascity.md](https://github.com/aiur-team/aiur/blob/docs/yegge-factory-research/docs/research/2026-12-03-yegge-factory/gascity.md)
-- [beads.md](https://github.com/aiur-team/aiur/blob/docs/yegge-factory-research/docs/research/2026-12-03-yegge-factory/beads.md)
-- [wasteland.md](https://github.com/aiur-team/aiur/blob/docs/yegge-factory-research/docs/research/2026-12-03-yegge-factory/wasteland.md)
-- [otel.md](https://github.com/aiur-team/aiur/blob/docs/yegge-factory-research/docs/research/2026-12-03-yegge-factory/otel.md)
-- [essays-and-talks.md](https://github.com/aiur-team/aiur/blob/docs/yegge-factory-research/docs/research/2026-12-03-yegge-factory/essays-and-talks.md)
-- [aiur-mapping.md](https://github.com/aiur-team/aiur/blob/docs/yegge-factory-research/docs/research/2026-12-03-yegge-factory/aiur-mapping.md)
+- [README.md](https://github.com/aiur-team/aiur/blob/main/docs/research/2026-12-03-yegge-factory/README.md)
+- [gastown.md](https://github.com/aiur-team/aiur/blob/main/docs/research/2026-12-03-yegge-factory/gastown.md)
+- [gascity.md](https://github.com/aiur-team/aiur/blob/main/docs/research/2026-12-03-yegge-factory/gascity.md)
+- [beads.md](https://github.com/aiur-team/aiur/blob/main/docs/research/2026-12-03-yegge-factory/beads.md)
+- [wasteland.md](https://github.com/aiur-team/aiur/blob/main/docs/research/2026-12-03-yegge-factory/wasteland.md)
+- [otel.md](https://github.com/aiur-team/aiur/blob/main/docs/research/2026-12-03-yegge-factory/otel.md)
+- [essays-and-talks.md](https://github.com/aiur-team/aiur/blob/main/docs/research/2026-12-03-yegge-factory/essays-and-talks.md)
+- [aiur-mapping.md](https://github.com/aiur-team/aiur/blob/main/docs/research/2026-12-03-yegge-factory/aiur-mapping.md)
 
 ### Recorded decisions
 - [product-decisions.md](https://github.com/aiur-team/aiur/blob/docs/aiur-retrospective/docs/research/product-decisions.md) (the 2026-12-03 entry is on this branch)
