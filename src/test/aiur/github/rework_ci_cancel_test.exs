@@ -1,8 +1,7 @@
 defmodule Aiur.GitHub.ReworkCICancelTest do
   use ExUnit.Case, async: false
 
-  alias Aiur.GitHub.CIRecoveryStore
-  alias Aiur.GitHub.ReworkCICancel
+  alias Aiur.GitHub.{CIRecoveryStore, Config, ReworkCICancel}
   alias Aiur.Issue
   alias Aiur.Orchestrator.{IssueSync, State}
 
@@ -78,6 +77,19 @@ defmodule Aiur.GitHub.ReworkCICancelTest do
     refute_received {:cancel, _}
 
     _state = sync(state, [%Issue{id: "11", identifier: "11", state: "rework"}])
+    refute_received {:cancel, _}
+  end
+
+  test "a polled entry into body-fix rework keeps current head CI" do
+    Process.register(self(), :rework_ci_cancel_test)
+    prior = [{:github_rework_ci_canceller, Application.fetch_env(:aiur, :github_rework_ci_canceller)}]
+    on_exit(fn -> Aiur.TestSupport.restore_app_env(prior) end)
+    Application.put_env(:aiur, :github_rework_ci_canceller, {__MODULE__, :record_cancel})
+
+    issue = %Issue{id: "11", identifier: "11", state: "in-progress"}
+    state = sync(%State{}, [issue])
+    label = "#{Config.label_prefix()}:body-fix"
+    _state = sync(state, [%{issue | state: "rework", labels: [label]}])
     refute_received {:cancel, _}
   end
 

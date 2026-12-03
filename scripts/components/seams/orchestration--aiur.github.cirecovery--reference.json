@@ -5,6 +5,7 @@
   "only_paths": [
     "src/lib/aiur/ci/local_flake_report.ex",
     "src/lib/aiur/landing_watch.ex",
+    "src/lib/aiur/landing_watch/cancelled_ci.ex",
     "src/lib/aiur/landing_watch/flake_filing_gate.ex",
     "src/lib/aiur/landing_watch/merge_group_quarantine/job_evidence.ex",
     "src/lib/aiur/landing_watch/merge_group_failure_evidence.ex",
