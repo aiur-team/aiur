@@ -66,6 +66,7 @@ defmodule Aiur.AgentRunner.ToolExecutor do
       outcome_gate_labels: Map.get(issue, :labels, []) || [],
       outcome_gate_identifier: issue.identifier,
       outcome_decisions_fun: opts[:outcome_decisions_fun],
+      outcome_outage_opts: Keyword.get(opts, :outcome_outage_opts, []),
       ci_wait_pr_fetcher:
         Keyword.get(
           opts,
