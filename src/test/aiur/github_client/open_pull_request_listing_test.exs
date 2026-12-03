@@ -137,9 +137,18 @@ defmodule Aiur.GitHub.Client.OpenPullRequestListingTest do
     assert_received {:projection_request, nil}
   end
 
-  test "a revalidated listing row carries the node ID through to the pinned auto-merge mutation" do
+  test "a revalidated listing row preserves the lint gate and arms auto-merge at the reviewed head" do
     head = String.duplicate("a", 40)
-    pr = %{"number" => 49, "node_id" => "PR_49", "head" => %{"ref" => "aiur/35-readable", "sha" => head}}
+    body = "## Agent review\n\nReviewed head: #{head}\n"
+
+    pr = %{
+      "number" => 49,
+      "node_id" => "PR_49",
+      "head" => %{"ref" => "aiur/35-readable", "sha" => head},
+      "base" => %{"ref" => "main", "repo" => %{"full_name" => "aiur-team/aiur"}},
+      "body" => body,
+      "user" => %{"login" => "worker"}
+    }
 
     request_fun = fn
       %{method: :get, etag: "open-list"} ->
@@ -154,6 +163,30 @@ defmodule Aiur.GitHub.Client.OpenPullRequestListingTest do
     CycleFetchCache.end_cycle()
     assert {:ok, projected} = Client.fetch_open_pull_request_for_branch(35, opts)
 
+    issue = %Aiur.Issue{identifier: "35"}
+    review = %{"commit_id" => head, "body" => "Agent review at #{head}", "user" => %{"login" => "worker"}}
+
+    handoff_opts = [
+      agent_review: %{always_human_paths: []},
+      open_pr_fetcher: fn "35" -> {:ok, projected} end,
+      changed_paths_fetcher: fn 49 -> {:ok, ["lib/a.ex"]} end,
+      reviews_fetcher: fn 49 -> {:ok, [review]} end
+    ]
+
+    assert {:refused, :missing_passing_pre_pr, _} = AgentReviewHandoff.check(issue, "ci-wait", handoff_opts)
+
+    receipt = """
+
+    --- aiur pre-pr result ---
+    Head SHA: #{head}
+    Result: PASS
+    PASS lint-guards
+    --- end aiur pre-pr result ---
+    """
+
+    handoff_opts = Keyword.put(handoff_opts, :open_pr_fetcher, fn "35" -> {:ok, %{projected | "body" => body <> receipt}} end)
+    assert {:ok, {:arm, _pr} = decision} = AgentReviewHandoff.check(issue, "ci-wait", handoff_opts)
+
     parent = self()
 
     arm = fn id, sha, _opts ->
@@ -161,7 +194,7 @@ defmodule Aiur.GitHub.Client.OpenPullRequestListingTest do
       :ok
     end
 
-    assert :ok = AgentReviewHandoff.arm({:arm, projected}, %Aiur.Issue{identifier: "35"}, request_fun: request_fun, arm_auto_merge: arm, alert_fun: fn _, _, _ -> :ok end)
+    assert :ok = AgentReviewHandoff.arm(decision, issue, request_fun: request_fun, arm_auto_merge: arm, alert_fun: fn _, _, _ -> :ok end)
     assert_received {:armed, "PR_49", ^head}
   end
 

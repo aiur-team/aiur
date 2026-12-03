@@ -102,8 +102,8 @@ defmodule Aiur.GitHub.Access.OpenPullRequestListing do
   defp project(pull) do
     pull
     |> Map.take(~w(number node_id title body state draft html_url updated_at mergeable review_decision head_committed_at head base user labels))
-    |> Map.replace_lazy("head", &project_head/1)
-    |> Map.replace_lazy("base", &take_fields(&1, ~w(ref sha)))
+    |> Map.replace_lazy("head", &project_ref/1)
+    |> Map.replace_lazy("base", &project_ref/1)
     |> Map.replace_lazy("user", &take_fields(&1, ~w(login)))
     |> Map.replace_lazy("labels", &project_labels/1)
   end
@@ -111,13 +111,13 @@ defmodule Aiur.GitHub.Access.OpenPullRequestListing do
   defp project_labels(labels) when is_list(labels), do: Enum.map(labels, &take_fields(&1, ["name"]))
   defp project_labels(labels), do: labels
 
-  defp project_head(head) when is_map(head) do
-    head
+  defp project_ref(ref) when is_map(ref) do
+    ref
     |> Map.take(~w(ref sha repo))
     |> Map.replace_lazy("repo", &take_fields(&1, ~w(full_name)))
   end
 
-  defp project_head(head), do: head
+  defp project_ref(ref), do: ref
 
   defp take_fields(value, fields) when is_map(value), do: Map.take(value, fields)
   defp take_fields(value, _fields), do: value
