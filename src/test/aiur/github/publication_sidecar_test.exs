@@ -128,6 +128,7 @@ defmodule Aiur.GitHub.PublicationSidecarTest do
   end
 
   test "publishes a worker rebased onto a moved descendant base", %{tmp_dir: root} do
+    # Regression guard: fast-forward movement stays publishable when the start commit remains an ancestor.
     fixture = publication_fixture(root)
     initial_staging = Path.join(root, "initial-staging")
     File.mkdir!(initial_staging)
@@ -158,6 +159,46 @@ defmodule Aiur.GitHub.PublicationSidecarTest do
 
     assert {:ok, head} = Sidecar.run(request)
     assert git!(root, ["--git-dir", fixture.repo_url, "rev-parse", "refs/heads/aiur/17-ticket"]) |> String.trim() == head
+  end
+
+  test "rejects a worker rebased onto a base outside the authorized history", %{tmp_dir: root} do
+    fixture = publication_fixture(root)
+    mover = Path.join(root, "unrelated-base")
+    git!(root, ["init", "-b", "main", mover])
+    git!(mover, ["config", "user.email", "agent@example.test"])
+    git!(mover, ["config", "user.name", "Agent"])
+    File.write!(Path.join(mover, "unrelated.txt"), "unrelated\n")
+    git!(mover, ["add", "unrelated.txt"])
+    git!(mover, ["commit", "-m", "unrelated base"])
+    git!(mover, ["remote", "add", "origin", fixture.repo_url])
+    git!(mover, ["push", "--force", "origin", "HEAD:refs/heads/main"])
+
+    current_base = git!(mover, ["rev-parse", "HEAD"]) |> String.trim()
+    rebased_workspace = Path.join(root, "rebased-workspace")
+    git!(root, ["clone", "--branch", "main", fixture.repo_url, rebased_workspace])
+    git!(rebased_workspace, ["config", "user.email", "agent@example.test"])
+    git!(rebased_workspace, ["config", "user.name", "Agent"])
+    git!(rebased_workspace, ["branch", "-m", "aiur/17-ticket"])
+    File.write!(Path.join(rebased_workspace, "rebased-change.txt"), "ticket\n")
+    git!(rebased_workspace, ["add", "rebased-change.txt"])
+    git!(rebased_workspace, ["commit", "-m", "rebased ticket change"])
+    current_head = git!(rebased_workspace, ["rev-parse", "HEAD"]) |> String.trim()
+    staging = Path.join(root, "staging")
+    File.mkdir!(staging)
+
+    request =
+      fixture
+      |> Map.put(:workspace, rebased_workspace)
+      |> Map.put(:authorized_base_sha, fixture.base_sha)
+      |> Map.put(:base_sha, current_base)
+      |> Map.put(:commit_sha, current_head)
+      |> Map.put(:staging, staging)
+
+    assert {:error, :base_commit_unavailable} = Sidecar.run(request)
+    {_output, status} =
+      System.cmd("git", ["--git-dir", fixture.repo_url, "show-ref", "--verify", "refs/heads/aiur/17-ticket"])
+
+    assert status != 0
   end
 
   defp publication_fixture(root) do
