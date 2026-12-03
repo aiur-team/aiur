@@ -187,6 +187,20 @@ defmodule Aiur.LandingWatch.ConflictUpdateTest do
     refute_received {:auto_merge, _, _}
   end
 
+  test "Aiur's agent review still needs passing pre-PR lint at the daemon merge head" do
+    merge = daemon_merge()
+    rest = put_in(merge.rest, ["head", "repo", "full_name"], "aiur-team/aiur")
+    rest = put_in(rest, ["base", "repo", "full_name"], "aiur-team/aiur")
+
+    opts = agent_update_opts(self(), :identical)
+
+    assert :ok = LandingWatch.poll(opts)
+    assert_received {:update_branch, 17, _}
+    assert :ok = ConflictUpdate.retry_arm(%{merge | rest: rest}, opts)
+    assert_received {:transition, "17", "rework", _}
+    refute_received {:auto_merge, _, _}
+  end
+
   test "a conflicting or blocked approved head raises one attention after 30 uninterrupted minutes" do
     observation = Map.put(conflicting(), :state, "OPEN")
     emitter = fn topic, evidence -> send(self(), {:attention, topic, evidence}) && :ok end

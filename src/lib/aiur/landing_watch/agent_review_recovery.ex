@@ -4,7 +4,7 @@ defmodule Aiur.LandingWatch.AgentReviewRecovery do
   alias Aiur.Events.GithubCIPoller
   alias Aiur.GitHub.{Client, LandingWithdrawal}
   alias Aiur.LandingWatch.TicketRouting
-  alias Aiur.{MergePolicy, ReviewPolicy}
+  alias Aiur.{MergePolicy, PrePrEvidence, ReviewPolicy}
 
   @spec mode(map(), keyword()) :: {:ok, :human | :verified | :missing} | {:error, term()}
   def mode(observation, opts) do
@@ -47,8 +47,11 @@ defmodule Aiur.LandingWatch.AgentReviewRecovery do
   def restore(observation, row, issue, opts, arm) do
     classify = Keyword.get(opts, :approval_carry_classifier, &GithubCIPoller.classify_contribution/4)
 
-    case row["agent_review"] == "verified" && classify.(row["from"], observation.head, observation.number, opts) do
-      :identical -> arm.()
+    with "verified" <- row["agent_review"],
+         :ok <- PrePrEvidence.verify(get_in(observation.rest, ["base", "repo", "full_name"]), observation.rest["body"], observation.head),
+         :identical <- classify.(row["from"], observation.head, observation.number, opts) do
+      arm.()
+    else
       _ -> request_review(observation, issue, opts)
     end
   end

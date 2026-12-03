@@ -97,7 +97,7 @@ The call is `PUT /pulls/{n}/update-branch` with `expected_head_sha`, on the agen
 
 The watcher waits for the merge commit containing the original head and the observed base before restoring auto-merge. In agent-review mode it verifies the prior review and compares the PR contribution across both heads. If the evidence carries, it re-arms at the exact new head. Otherwise it requests a fresh worker review.
 
-Repositories with a managed landing policy keep their configured review and delivery gates. After five failed arm attempts, the watcher raises an attention.
+Repositories with a managed landing policy keep their configured review and delivery gates. Aiur itself requires a passing pre-PR lint receipt at the new head before auto-merge can be armed. After five failed arm attempts, the watcher raises an attention.
 
 A refused conflict update (HTTP 422) routes to rebase-only rework. A refused stale-CI update stays held. It names the conflicting files from a local `git merge-tree` in `~/.aiur/repo/<owner>/<repo>/conflict-files.git`. That is a git fetch with per-PR refs.
 
