@@ -40,11 +40,13 @@ defmodule AiurWeb.CommandDismissal do
 
   def resolve_attention(_decision, _server), do: :ok
 
-  defp notify_worker(%{ticket: %{identifier: identifier}}, server) when is_binary(identifier) do
+  defp notify_worker(%{ticket: %{identifier: identifier}, decision_id: id, version: version}, server) when is_binary(identifier) do
     _ =
       Orchestrator.send_operator_message(server, identifier, %{
         kind: :text,
-        body: "Your Command was dismissed by the operator. Use your judgement and proceed with the best-supported option."
+        body:
+          "Your Command #{id} (version #{version}) was dismissed by the operator. " <>
+            "Use your judgement and proceed with the best-supported option if you are still waiting on that version."
       })
 
     :ok
