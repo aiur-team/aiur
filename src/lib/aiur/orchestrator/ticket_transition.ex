@@ -236,7 +236,7 @@ defmodule Aiur.Orchestrator.TicketTransition do
     with [label_prefix, _state] <- String.split(normalized, ":", parts: 2),
          true <- normalized in Labels.state_labels(label_prefix) do
       prefix = Keyword.get_lazy(opts, :label_prefix, &Config.label_prefix/0)
-      label_prefix in Config.lifecycle_label_prefixes(prefix)
+      Enum.any?(Config.lifecycle_label_prefixes(prefix), &(String.downcase(&1) == label_prefix))
     else
       _ -> false
     end
