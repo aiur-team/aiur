@@ -200,9 +200,12 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.OutcomeGate do
   defp rows(issues) do
     Enum.map(issues, fn issue ->
       labels = issue.labels || []
-      %{state: issue.state, triaged?: not Enum.any?(labels, &triage_label?/1)}
+      %{state: related_issue_state(issue), triaged?: not Enum.any?(labels, &triage_label?/1)}
     end)
   end
+
+  defp related_issue_state(%{state: "cancelled", closed_at: %DateTime{}}), do: "Closed"
+  defp related_issue_state(%{state: state}), do: state
 
   defp triage_label?(label) when is_binary(label) do
     String.downcase(label) == "needs-triage"
