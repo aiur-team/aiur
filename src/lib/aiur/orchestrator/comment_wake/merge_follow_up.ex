@@ -68,6 +68,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergeFollowUp do
     merge = opts[:recent_merge] || %{}
 
     cond do
+      is_list(opts[:post_deploy_checks]) -> opts[:post_deploy_checks]
       is_binary(opts[:pr_body]) -> RecentMerge.post_deploy_checks(opts[:pr_body])
       Map.get(merge, :post_deploy_checks, []) != [] -> merge.post_deploy_checks
       true -> RecentMerge.post_deploy_checks(Map.get(merge, :summary))

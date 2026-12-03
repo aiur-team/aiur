@@ -400,20 +400,24 @@ defmodule Aiur.Orchestrator.EventTopicsTest do
     test "carries the merger login and the PR body off the event" do
       event = %{
         topic: "ticket.176.pr.merged",
+        post_deploy_checks: ["Check the deployed screen"],
         pr: %{
           "body" => "Refs #176 (merge does not close the ticket)",
           "html_url" => "https://github.com/aiur-team/aiur/pull/176",
           "merged_by" => %{"login" => "its-everdred"},
-          "head" => %{"ref" => "aiur/176-review-round", "sha" => "4ab677b8b"}
+          "head" => %{"ref" => "aiur/176-review-round", "sha" => "4ab677b8b"},
+          "base" => %{"ref" => "main"}
         }
       }
 
       assert EventTopics.pr_merged_opts(event) == [
                merged_by_login: "its-everdred",
                pr_body: "Refs #176 (merge does not close the ticket)",
+               post_deploy_checks: ["Check the deployed screen"],
                commit_messages: [],
                pr_url: "https://github.com/aiur-team/aiur/pull/176",
                repository: nil,
+               base_ref: "main",
                head_ref: "aiur/176-review-round",
                head_sha: "4ab677b8b"
              ]
@@ -423,9 +427,11 @@ defmodule Aiur.Orchestrator.EventTopicsTest do
       assert EventTopics.pr_merged_opts(%{topic: "ticket.176.pr.merged"}) == [
                merged_by_login: nil,
                pr_body: nil,
+               post_deploy_checks: nil,
                commit_messages: [],
                pr_url: nil,
                repository: nil,
+               base_ref: nil,
                head_ref: nil,
                head_sha: nil
              ]
@@ -433,9 +439,11 @@ defmodule Aiur.Orchestrator.EventTopicsTest do
       assert EventTopics.pr_merged_opts(%{topic: "ticket.176.pr.merged", pr: nil}) == [
                merged_by_login: nil,
                pr_body: nil,
+               post_deploy_checks: nil,
                commit_messages: [],
                pr_url: nil,
                repository: nil,
+               base_ref: nil,
                head_ref: nil,
                head_sha: nil
              ]

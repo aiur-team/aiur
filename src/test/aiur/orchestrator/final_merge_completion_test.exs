@@ -5,7 +5,7 @@ defmodule Aiur.Orchestrator.FinalMergeCompletionTest do
   alias Aiur.GitHub.Issues.Normalize
   alias Aiur.GitHub.IssueState
   alias Aiur.GitHub.ResourceStore
-  alias Aiur.Orchestrator.{MergedTicketReconciler, RetryEngine, State}
+  alias Aiur.Orchestrator.{CommentWake, EventTopics, MergedTicketReconciler, RetryEngine, State}
 
   defmodule GitHubTracker do
     def update_issue_state(id, target, opts) do
@@ -92,6 +92,33 @@ defmodule Aiur.Orchestrator.FinalMergeCompletionTest do
     refute command.blocking
     assert command.context.long_context_markdown =~ "Record whether the delivered work meets"
     assert command.context.long_context_markdown =~ "Verify the deployed artwork (operator: creator)."
+  end
+
+  test "a live merge uses the complete published check when its body is truncated" do
+    issue = %Issue{id: "issue-8129", identifier: "8129", state: "human-review"}
+    check = "Verify the deployed artwork on the creator’s physical screen."
+    parent = self()
+
+    event = %{
+      post_deploy_checks: [check],
+      pr: %{"number" => 1807, "body" => "Closes #8129\n\n## Local tests\n\nPost-deploy check: Verify the dep", "merged_by" => %{"login" => "merger"}}
+    }
+
+    hooks = [
+      completed_issue: issue,
+      update_issue_state_fun: fn "8129", "done" -> :ok end,
+      open_pull_requests_fun: fn _ -> {:ok, []} end,
+      post_deploy_checklist_status_fun: fn -> {:error, :eacces} end,
+      request_follow_up_fun: fn payload, _ ->
+        send(parent, {:follow_up, payload.context.long_context_markdown})
+        {:ok, :noop}
+      end,
+      merger_allowed_fun: fn _ -> true end,
+      emit_alert_fun: fn _, _ -> :ok end
+    ]
+
+    CommentWake.mark_pr_merged_issue_done(%State{}, "8129", Keyword.merge(EventTopics.pr_merged_opts(event), hooks))
+    assert_received {:follow_up, "- " <> ^check}
   end
 
   test "an unreadable outcome and checklist alert after the final write without holding the ticket" do
