@@ -228,6 +228,17 @@ defmodule Aiur.Orchestrator.CommentWake.ReworkRetries do
   end
 
   @doc false
+  @spec cancel_ticket_retries(State.t(), String.t()) :: State.t()
+  def cancel_ticket_retries(state, identifier) do
+    state
+    |> comment_rework_retries()
+    |> Enum.reduce(state, fn
+      {key, {_timer, ^identifier, _source}}, current -> cancel_comment_rework_retry(current, key)
+      _, current -> current
+    end)
+  end
+
+  @doc false
   @spec cancel_comment_rework_retry(State.t(), String.t() | integer(), String.t() | atom()) :: State.t()
   def cancel_comment_rework_retry(%State{} = state, issue_number, source),
     do: cancel_comment_rework_retry(state, comment_rework_retry_key(issue_number, source))
