@@ -225,15 +225,15 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
   qualified keys with open blocking Commands. The gate is fail-closed: `:unavailable` (the decision store could
   not be read) returns true, because an open blocking Command is
   indistinguishable from an empty store when the store cannot be read.
-  `nil` (no cycle computed the set) returns false, preserving compatibility
-  before the dispatcher has refreshed the store snapshot.
+  `:unavailable_released` admits dispatch after the ten-minute outage limit.
+  `nil` means the dispatcher has yet to refresh the store snapshot.
 
   The Reconciler must NOT call this directly for its running-agent guard: it
   deliberately fails OPEN there (stopping healthy running agents on a store
   outage would be worse than letting a blocked agent run one more cycle), so
   it checks `MapSet` membership explicitly.
   """
-  @spec blocked_on_decision?(Issue.t(), MapSet.t() | :unavailable | nil) :: boolean()
+  @spec blocked_on_decision?(Issue.t(), MapSet.t() | :unavailable | :unavailable_released | nil) :: boolean()
   def blocked_on_decision?(%Issue{} = issue, %MapSet{} = blocked) do
     MapSet.member?(blocked, Commands.decision_ticket_key(issue))
   end

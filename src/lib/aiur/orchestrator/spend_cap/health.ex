@@ -1,8 +1,6 @@
 defmodule Aiur.Orchestrator.SpendCap.Health do
   @moduledoc false
-  # An unhealthy spend-cap store skips every tracked ticket, which empties the ready set and
-  # silences capacity-starvation alerts. So each cause raises its own alert and retries with
-  # backoff until the store recovers without a restart (#7755).
+  # Report unhealthy stores and retry with backoff until the store recovers (#7755).
 
   require Logger
 
@@ -100,10 +98,10 @@ defmodule Aiur.Orchestrator.SpendCap.Health do
   defp sync_alert(%{health: {:unavailable, reason}, health_alerted?: false} = state) do
     if configured?(state) do
       emit(state, @topic, true,
-        message: "Spend-cap store is unavailable (cause: #{reason}); dispatch admits no tracked ticket.",
+        message: "Spend-cap store is unavailable (cause: #{reason}).",
         reason:
-          "The spend-cap store reports #{reason}. Every ticket with a tracker identity leaves the ready set, " <>
-            "which also silences capacity-starvation alerts. Aiur retries with backoff and resolves this alert on recovery.",
+          "The spend-cap store reports #{reason}. Dispatch holds for up to ten minutes from the first failed read. " <>
+            "Aiur retries with backoff and resolves this alert on recovery.",
         severity: "warning",
         needs_attention: true
       )

@@ -74,6 +74,11 @@ test('U7c a queued row without an agent shows the capacity waiting text, escaped
   const capacity = 'waiting: no authorized source: codex limited <b>';
   assert.equal(cell(row('plan', { agent: null, cue: { capacity } }), 'ag'), '<span class="lr-mu">waiting: no authorized source: codex limited &lt;b&gt;</span>');
 });
+test('a held todo shows the dispatch hold and escapes its owner', () => {
+  const dispatch_wait = 'operator_hold · <executor> · since unknown · release: Remove the pause override';
+  assert.equal(cell(row('plan', { agent: null, dispatch_wait }), 'ag'),
+    '<span class="lr-mu">operator_hold · &lt;executor&gt; · since unknown · release: Remove the pause override</span>');
+});
 test('U8 payload strings cannot create markup or styles', () => {
   const text = '<img src=x onerror="x">\'&';
   const out = html({ now: [row('now', { id: text, title: text, num: text, agent: { model: 'muse', name: text } })] }, { ...P.sources, queue: { state: 'unavailable', reason: text } });

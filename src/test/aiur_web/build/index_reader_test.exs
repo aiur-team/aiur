@@ -185,7 +185,8 @@ defmodule AiurWeb.Build.IndexReaderTest do
                   runtime: %{bucket: :running, work_state: :starting},
                   reasons: %{},
                   open_command_count: 0,
-                  capacity_reason: "waiting: no authorized source: codex limited (exhausted, age unknown)"
+                  capacity_reason: "waiting: no authorized source: codex limited (exhausted, age unknown)",
+                  dispatch_wait: %{kind: :dependency, owner: "Blocker ticket", since: nil, release: "The blocker merges"}
                 }
               ]
             }
@@ -202,6 +203,7 @@ defmodule AiurWeb.Build.IndexReaderTest do
     assert {:ok, index} = assemble(read)
     assert index.all["20"].sec == "plan"
     assert index.all["20"].status == "queued"
+    assert index.all["20"].dispatch_wait == "dependency · Blocker ticket · since unknown · release: The blocker merges"
   end
 
   test "retry status without an allocated running record stays out of the running band" do

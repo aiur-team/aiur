@@ -57,12 +57,13 @@ defmodule AiurWeb.Build.PayloadSchema do
       "wave" => nullable(:integer),
       "qpos" => nullable(:nonnegative),
       "cue" => nullable(object(cue(), ["unknown", "capacity"])),
+      "dispatch_wait" => {:short_string, 400},
       "pr" => nullable(object(%{"num" => :positive, "state" => enum(~w(open merged closed)), "ci" => nullable(:string)}, ["ci"]))
     }
   end
 
   @spec row_optional() :: [String.t()]
-  def row_optional, do: ["progress_observed_at", "progress_freshness"]
+  def row_optional, do: ["progress_observed_at", "progress_freshness", "dispatch_wait"]
 
   @spec history() :: map()
   def history, do: %{"from" => nullable(:integer), "more" => :boolean, "total" => nullable(:nonnegative), "undated" => nullable(:nonnegative), "tz" => :string}

@@ -55,6 +55,7 @@ defmodule Aiur.Orchestrator.State.Owners do
     dispatch_hold: :dispatch,
     dispatch_capacity_constraints: :dispatch,
     dispatch_declines: :dispatch,
+    dispatch_decline_since: :dispatch,
     feature_supply: :dispatch,
     dispatch_capacity_sample: :dispatch,
     capacity_starvation: :dispatch,

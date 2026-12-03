@@ -2,6 +2,7 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
   @moduledoc false
 
   alias Aiur.AgentRunner.ReworkHandoffGuard
+  alias Aiur.Orchestrator.StoreOutage
   alias Aiur.{Commands, Orchestrator.ReworkGate, PrePrEvidence, ReviewPolicy, Tracker}
 
   @spec write(map(), String.t(), String.t()) :: {:ok, map()} | {:error, term()}
@@ -20,20 +21,31 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
     labels = Map.get(coordination, :outcome_gate_labels, [])
 
     if Enum.any?(labels, &(&1 in ["creator-facing", "engineering-only"])) and outcome_handoff?(coordination, state_name) do
-      decisions_fun = Map.get(coordination, :outcome_decisions_fun, &Commands.list_decisions/0)
-
-      try do
-        case Commands.validate_review_handoff(labels, Map.get(coordination, :outcome_gate_identifier), decisions_fun.()) do
-          :ok -> :ok
-          {:error, reason} -> {:error, {:creator_review_gate, reason}}
-        end
-      rescue
-        _error -> {:error, {:creator_review_gate, :outcome_evidence_unavailable}}
-      catch
-        :exit, _reason -> {:error, {:creator_review_gate, :outcome_evidence_unavailable}}
-      end
+      decisions_fun = coordination[:outcome_decisions_fun] || fn -> Commands.dispatch_decisions(Commands.default_store(), 1_000) end
+      result = Commands.validate_review_handoff(labels, Map.get(coordination, :outcome_gate_identifier), read_outcomes(decisions_fun))
+      bound_outcome_hold(coordination, result)
     else
       :ok
+    end
+  end
+
+  defp read_outcomes(read) do
+    read.()
+  rescue
+    _error -> :unavailable
+  catch
+    :exit, _reason -> :unavailable
+  end
+
+  defp bound_outcome_hold(coordination, result) do
+    key = {:outcome, Aiur.Project.Context.current_id()}
+    unavailable? = result == {:error, :outcome_evidence_unavailable}
+    released? = StoreOutage.release?(key, unavailable?, Map.get(coordination, :outcome_outage_opts, []))
+
+    case {result, released?} do
+      {:ok, _} -> :ok
+      {_, true} -> :ok
+      {{:error, reason}, false} -> {:error, {:creator_review_gate, reason}}
     end
   end
 

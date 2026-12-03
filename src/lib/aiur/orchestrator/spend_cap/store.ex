@@ -5,7 +5,7 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
 
   alias Aiur.{AgentPubSub, Events, Signal}
   alias Aiur.Orchestrator.SpendCap.{Evaluation, Health, OutboundEvents, Persistence, Record, Runtime, Stop}
-  alias Aiur.Orchestrator.TicketTransition
+  alias Aiur.Orchestrator.{StoreOutage, TicketTransition}
   alias Aiur.Project.Table
   alias Aiur.TrackerIdentity
   alias Aiur.UsageAggregate
@@ -37,22 +37,41 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
   @spec admission(GenServer.server(), TrackerIdentity.t()) :: :allow | {:skip, :spend_cap_exhausted | :spend_cap_unavailable}
   def admission(server, %TrackerIdentity{} = identity), do: GenServer.call(server, {:admission, identity})
 
-  @spec dispatch_admission(TrackerIdentity.t()) :: :allow | {:skip, :spend_cap_exhausted | :spend_cap_unavailable}
-  def dispatch_admission(%TrackerIdentity{} = identity) do
-    case safe_lookup(Table.ref(@dispatch_table), :health) do
-      [{:health, :healthy}] -> dispatch_record_admission(identity)
-      _other -> {:skip, :spend_cap_unavailable}
+  @spec dispatch_admission(TrackerIdentity.t(), keyword()) :: :allow | {:skip, :spend_cap_exhausted | :spend_cap_unavailable}
+  def dispatch_admission(identity, outage_opts \\ [])
+
+  def dispatch_admission(%TrackerIdentity{} = identity, outage_opts) do
+    table = Table.ref(@dispatch_table)
+    key = {:spend_cap, Aiur.Project.Context.current_id()}
+
+    case safe_lookup(table, :health) do
+      [{:health, :healthy}] ->
+        StoreOutage.release?(key, false, outage_opts)
+        dispatch_record_admission(table, identity, outage_opts)
+
+      _other ->
+        outage_admission(key, outage_opts)
     end
   end
 
-  def dispatch_admission(_identity), do: {:skip, :spend_cap_unavailable}
+  def dispatch_admission(_identity, _opts), do: {:skip, :spend_cap_unavailable}
 
-  defp dispatch_record_admission(identity) do
-    case safe_lookup(Table.ref(@dispatch_table), Record.key(identity)) do
-      [{_key, :budget_exhausted}] -> {:skip, :spend_cap_exhausted}
-      [{_key, :unavailable}] -> {:skip, :spend_cap_unavailable}
-      _other -> :allow
+  defp dispatch_record_admission(table, identity, outage_opts) do
+    record_key = Record.key(identity)
+    outage_key = {:spend_cap, record_key}
+
+    case safe_lookup(table, record_key) do
+      [{^record_key, :unavailable}] ->
+        outage_admission(outage_key, outage_opts)
+
+      rows ->
+        StoreOutage.release?(outage_key, false, outage_opts)
+        if rows == [{record_key, :budget_exhausted}], do: {:skip, :spend_cap_exhausted}, else: :allow
     end
+  end
+
+  defp outage_admission(key, opts) do
+    if StoreOutage.release?(key, true, opts), do: :allow, else: {:skip, :spend_cap_unavailable}
   end
 
   @impl true

@@ -17,28 +17,28 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   alias Aiur.Orchestrator.{AdoptedBoot, AuthorizationDecline}
   alias Aiur.Orchestrator.Dispatcher.{DependencyObservation, Launch, Selection, SharedLeaseDispatch}
   alias Aiur.Orchestrator.DispatchPolicy
-  alias Aiur.Orchestrator.HoldDecline
-  alias Aiur.Orchestrator.OptimisticSlots
+  alias Aiur.Orchestrator.{HoldDecline, OptimisticSlots}
   alias Aiur.Orchestrator.PauseGuard
   alias Aiur.Orchestrator.QueueSetSlots
   alias Aiur.Orchestrator.Slots
-  alias Aiur.Orchestrator.State
+  alias Aiur.Orchestrator.{State, StoreOutage}
   alias Aiur.Orchestrator.TrackerHealth
   alias Aiur.Orchestrator.TrackerTasks
   alias Aiur.Signal
   alias Aiur.Tracker
 
-  # Refreshes the open-blocking-Command ticket set in State from the local store.
-  # The dispatch gate is fail-closed: `:unavailable` (the decision store could
-  # not be read) holds every new dispatch, because an open blocking Command is
-  # indistinguishable from an empty store when the store cannot be read. The
-  # Reconciler reads the same value but fails OPEN (it never stops healthy
-  # running agents on a store outage).
-  @spec refresh_blocked_ticket_ids(State.t(), GenServer.server()) :: State.t()
-  def refresh_blocked_ticket_ids(%State{} = state, store \\ Commands.default_store()) do
+  @spec refresh_blocked_ticket_ids(State.t(), GenServer.server(), keyword()) :: State.t()
+  def refresh_blocked_ticket_ids(%State{} = state, store \\ Commands.default_store(), outage_opts \\ []) do
+    key = {:decision, {Aiur.Project.Context.current_id(), store}}
+
     case Commands.blocked_ticket_ids(store) do
-      {:ok, %MapSet{} = ids} -> %{state | blocked_ticket_ids: ids}
-      {:error, :store_unavailable} -> %{state | blocked_ticket_ids: :unavailable}
+      {:ok, %MapSet{} = ids} ->
+        StoreOutage.release?(key, false, outage_opts)
+        %{state | blocked_ticket_ids: ids}
+
+      {:error, :store_unavailable} ->
+        released? = StoreOutage.release?(key, true, outage_opts)
+        %{state | blocked_ticket_ids: if(released?, do: :unavailable_released, else: :unavailable)}
     end
   end
 
@@ -136,15 +136,15 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
         reason == :claimed_without_runtime
       )
     else
-      state
+      record_dispatch_decline(state, issue, reason, nil, false)
     end
   end
 
   def maybe_emit_dispatch_decline(%State{} = state, %Issue{} = issue, {:waiting_state, _} = reason),
     do: record_dispatch_decline(state, issue, reason, nil, false)
 
-  def maybe_emit_dispatch_decline(%State{} = state, %Issue{} = issue, _reason),
-    do: clear_dispatch_decline(state, issue)
+  def maybe_emit_dispatch_decline(%State{} = state, %Issue{} = issue, reason),
+    do: record_dispatch_decline(state, issue, reason, nil, false)
 
   @doc false
   @spec hold_cached_dependencies(State.t(), [Issue.t()], term(), term()) :: State.t()
