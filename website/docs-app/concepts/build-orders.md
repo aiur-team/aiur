@@ -35,7 +35,7 @@ fixtures and generated types live in `packages/aiur-contracts`.
 | --- | --- |
 | `GET /api/v1/build-order` | The whole catalog as one `build-order.v1` document. |
 | `GET /api/v1/build-order?root=<number>` | One selected root's document. |
-| `aiur build-orders --json --contract build-order.v1 [<root>]` | The same document from the CLI. |
+| `aiur build-orders --json --contract build-order.v1 [<root>]` | The same document format from the CLI. A single-root CLI invocation can ask the daemon to refresh its graph. |
 
 The document is derived from the same projection the dashboard renders. The join, wave numbering,
 critical path and progress roll cannot drift between the endpoint, the CLI and the page.

@@ -28,7 +28,7 @@ defmodule Aiur.BuildOrder.TicketDetail.Normalizer do
          {:ok, body} <- required_body(raw_issue),
          {:ok, description} <- description(body, description_limit(opts)),
          {:ok, url} <- configured_issue_url(raw_issue["html_url"], identity),
-         {:ok, destinations} <- DestinationNormalizer.normalize(url, identity, Keyword.get(opts, :relationships)),
+         {:ok, destinations} <- destinations(url, identity, opts),
          {:ok, lifecycle} <- required_lifecycle(raw_issue),
          {:ok, created_at} <- timestamp(raw_issue["created_at"]),
          {:ok, updated_at} <- timestamp(raw_issue["updated_at"]),
@@ -75,6 +75,13 @@ defmodule Aiur.BuildOrder.TicketDetail.Normalizer do
   def failure_from({:github, _kind, _detail}), do: %Failure{kind: :transport}
   def failure_from(:invalid_github_issue_response), do: %Failure{kind: :schema}
   def failure_from(_reason), do: %Failure{kind: :transport}
+
+  defp destinations(url, identity, opts) do
+    case Keyword.get(opts, :relationships) do
+      :unobserved -> {:ok, nil}
+      data -> DestinationNormalizer.normalize(url, identity, data)
+    end
+  end
 
   defp issue_response?(%{"pull_request" => pull_request}) when not is_nil(pull_request), do: :schema
   defp issue_response?(_raw_issue), do: :ok

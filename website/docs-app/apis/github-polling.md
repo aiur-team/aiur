@@ -374,7 +374,7 @@ Executor-confirmed worker declarations hold dispatch independently of the native
 
 Cached open-blocker evidence may let a `todo` ticket skip validation. Declared links stay advisory until confirmed; planned and confirmed links still gate dispatch. Other candidates validate by priority, with stale evidence last. This path makes no GitHub reads.
 
-`planning` is recommended as `0` (on-demand): its expensive query runs only when a page opens or a degradation needs a re-list.
+`planning` is recommended as `0` (on-demand): daemon reconciliation refreshes the shared view at boot, on webhook degradation, and on its safety interval.
 
 <!--@include: ../.vitepress/includes/github-view-state.md-->
 
@@ -383,7 +383,7 @@ The ticket backlog, Ad Hoc overlay and Build Order catalog reach the page the mo
 | Immediate wake | Why idle backoff does not delay it |
 | --- | --- |
 | First startup sweep | Always immediate, and the first scheduling decision after a restart stays at the base interval (no idleness has been observed yet). |
-| Verified label webhook, dashboard refresh | Wakes reconciliation at once. |
+| Verified label webhook | Wakes reconciliation at once. |
 | `aiur --todo`, `aiur set max-agents`, global resume | Admission-changing actions request a fresh sweep, so a ticket is refreshed — and dispatched — before the backed-off timer can hold it up. `aiur --todo` also records the queued identifiers as known demand: the woken poll and one follow-up stay at the base interval even if GitHub has not yet indexed the label, and the command warns on stderr when the daemon did not accept the refresh. |
 
 The asynchronous dispatch poll supplements a successful GitHub REST candidate

@@ -25,6 +25,8 @@ defmodule AiurWeb.DashboardLive do
 
   @impl true
   def mount(_params, session, socket) do
+    if connected?(socket) and socket.assigns.live_action in [:decisions, :decision], do: Aiur.GitHub.RequestOrigin.set_dashboard_page(:commands)
+
     {:ok, socket} = Session.mount(socket)
     {:ok, assign(socket, :human_proof, GatewayGrantCommands.proof(session))}
   end

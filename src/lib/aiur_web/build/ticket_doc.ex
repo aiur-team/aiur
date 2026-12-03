@@ -2,17 +2,16 @@ defmodule AiurWeb.Build.TicketDoc do
   @moduledoc "Issue body presentation and subscriptions for the build home modal."
   import Phoenix.Component, only: [assign: 2]
   alias Aiur.BuildOrder.TicketDetail.{Failure, Snapshot, State}
-  alias Aiur.BuildOrder.TicketDetailCoordinator
+  alias Aiur.GitHub.ResourceEvents
   alias Aiur.BuildOrder.{TicketHistoryProvider, TicketTimelineProvider}
   alias Aiur.TrackerIdentity
-  alias AiurWeb.Build.{DataSource, Payload, Read, TicketDocIdentity, Timeline}
+  alias AiurWeb.Build.{DataSource, Payload, Read, TicketDocIdentity, TicketDocSnapshot, Timeline}
   alias AiurWeb.{EndpointConfig, Markdown}
 
-  @failures ~w(auth permission rate_limited timeout transport not_found schema validation provider_identity_mismatch nonfetchable_repository configuration capacity evicted)
+  @failures ~w(auth permission rate_limited timeout transport not_found schema validation provider_identity_mismatch nonfetchable_repository configuration capacity evicted cache_miss)
 
-  @spec init(Phoenix.LiveView.Socket.t(), boolean()) :: Phoenix.LiveView.Socket.t()
-  def init(socket, connected) do
-    if connected, do: Phoenix.PubSub.subscribe(Aiur.PubSub, TicketDetailCoordinator.reset_topic())
+  @spec init(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
+  def init(socket) do
     assign(socket, doc_id: nil, doc_identity: nil, timeline: nil, timeline_cache: %{})
   end
 
@@ -88,12 +87,9 @@ defmodule AiurWeb.Build.TicketDoc do
   end
 
   @spec update(Phoenix.LiveView.Socket.t(), term()) :: Phoenix.LiveView.Socket.t()
-  def update(%{assigns: %{doc_identity: %TrackerIdentity{} = identity}} = socket, {:ticket_detail_updated, %State{} = state}) do
-    if same_identity?(identity, state.identity), do: push(socket, {:ok, state}), else: socket
+  def update(%{assigns: %{doc_identity: %TrackerIdentity{} = identity}} = socket, {:github_resource_changed, %{key: key}}) do
+    if key == TicketDocSnapshot.key(identity), do: push(socket, validate_identity(request(identity), identity)), else: socket
   end
-
-  def update(%{assigns: %{doc_identity: %TrackerIdentity{} = identity}} = socket, {:ticket_detail_coordinator_reset, _epoch}),
-    do: push(socket, validate_identity(request(identity), identity))
 
   def update(%{assigns: %{doc_identity: %TrackerIdentity{} = identity}} = socket, {:ticket_timeline_updated, github_key}) do
     if TrackerIdentity.github_key(identity) == github_key, do: schedule_timeline(socket, identity), else: socket
@@ -173,9 +169,9 @@ defmodule AiurWeb.Build.TicketDoc do
   defp unwrap_read({:ok, {:error, reason}}), do: {:error, reason}
   defp unwrap_read(_), do: {:error, :unavailable}
 
-  defp request(identity), do: call(:ticket_detail_request_fun, &TicketDetailCoordinator.request/1, identity)
-  defp subscribe(identity), do: Phoenix.PubSub.subscribe(Aiur.PubSub, TicketDetailCoordinator.topic(identity))
-  defp unsubscribe(identity), do: Phoenix.PubSub.unsubscribe(Aiur.PubSub, TicketDetailCoordinator.topic(identity))
+  defp request(identity), do: call(:ticket_detail_request_fun, &TicketDocSnapshot.read/1, identity)
+  defp subscribe(identity), do: ResourceEvents.subscribe(TicketDocSnapshot.key(identity))
+  defp unsubscribe(identity), do: ResourceEvents.unsubscribe(TicketDocSnapshot.key(identity))
   defp call(key, default, identity), do: safely(fn -> (EndpointConfig.get(key) || default).(identity) end)
 
   defp validate_identity({:ok, %State{} = state} = result, identity),

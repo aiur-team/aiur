@@ -23,6 +23,8 @@ defmodule AiurWeb.AnalyticsLive do
 
   @impl true
   def mount(_params, _session, socket) do
+    if connected?(socket), do: Aiur.GitHub.RequestOrigin.set_dashboard_page(:analytics)
+
     {:ok,
      socket
      |> DashboardShell.mount()
@@ -407,7 +409,7 @@ defmodule AiurWeb.AnalyticsLive do
 
   defp assign_time_domain(socket, _domain), do: socket
 
-  defp analytics_scope(root_number), do: ScopeResolver.resolve(root_number)
+  defp analytics_scope(root_number), do: ScopeResolver.resolve(root_number, cached_only: true)
 
   defp toggle(set, key) do
     if MapSet.member?(set, key), do: MapSet.delete(set, key), else: MapSet.put(set, key)

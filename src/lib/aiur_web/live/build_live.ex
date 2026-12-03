@@ -16,8 +16,9 @@ defmodule AiurWeb.BuildLive do
   @route RouteRegistry.current_route(:build)
 
   @impl true
-  def mount(_params, session, socket) do
+  def mount(params, session, socket) do
     connected = connected?(socket)
+    if connected, do: Aiur.GitHub.RequestOrigin.set_dashboard_page(dashboard_page("/", URLState.parse(params)))
 
     socket =
       socket
@@ -25,7 +26,7 @@ defmodule AiurWeb.BuildLive do
       |> Protocol.init()
       |> Controls.init()
       |> Conversation.init()
-      |> TicketDoc.init(connected)
+      |> TicketDoc.init()
       |> QueueAdd.init()
       |> Composer.init()
       |> CommandCard.init()
@@ -54,11 +55,17 @@ defmodule AiurWeb.BuildLive do
     state = URLState.parse(home)
     previous = socket.assigns[:url_state]
     location = URI.parse(uri)
+    if connected?(socket), do: Aiur.GitHub.RequestOrigin.set_dashboard_page(dashboard_page(location.path, state))
     socket = assign(socket, url_path: location.path, url_state: state)
     socket = if previous != nil and previous != state and connected?(socket), do: push_event(socket, "build:url", %{state: state}), else: socket
     query = state |> URLState.to_query() |> keep_project(params["project"])
     {:noreply, socket |> refresh_controls() |> patch_url(location.query || "", query)}
   end
+
+  defp dashboard_page(_path, %{view: "build-order"}), do: :build
+  defp dashboard_page(_path, %{view: "list", list: "features"}), do: :features
+  defp dashboard_page("/build", _state), do: :build
+  defp dashboard_page(_path, _state), do: :units
 
   # The canonical URL keeps the `AiurWeb.ProjectScope` pick, so a reconnect remounts the same project.
   defp keep_project(query, project) when is_binary(project) and project != "",
@@ -140,8 +147,7 @@ defmodule AiurWeb.BuildLive do
   def handle_info({:ticket_history_updated, _} = message, socket), do: {:noreply, socket |> TicketDoc.update(message) |> Conversation.info(message)}
   def handle_info({:build_order_history_changed, _} = message, socket), do: {:noreply, TicketDoc.update(socket, message)}
   def handle_info({tag, _} = message, socket) when tag in [:conversation_events_refresh], do: {:noreply, Conversation.info(socket, message)}
-  def handle_info({:ticket_detail_updated, _state} = message, socket), do: {:noreply, TicketDoc.update(socket, message)}
-  def handle_info({:ticket_detail_coordinator_reset, _epoch} = message, socket), do: {:noreply, TicketDoc.update(socket, message)}
+  def handle_info({:github_resource_changed, _change} = message, socket), do: {:noreply, TicketDoc.update(socket, message)}
   def handle_info({:ticket_timeline_loaded, _key, _cached, _result} = message, socket), do: {:noreply, TicketDoc.update(socket, message)}
   def handle_info(message, socket), do: DashboardShell.handle_info(message, socket)
 

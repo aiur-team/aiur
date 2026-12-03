@@ -128,6 +128,7 @@ defmodule Aiur.GitHub.Access do
   defdelegate pull_request_commits(repo, number, head_sha, fetch), to: Aiur.GitHub.ReadCache
   defdelegate cache_snapshot(), to: Aiur.GitHub.ReadCache, as: :snapshot
   defdelegate carry(origin, fun), to: Aiur.GitHub.RequestOrigin
+  defdelegate origin(), to: Aiur.GitHub.RequestOrigin
   defdelegate view_originated?(), to: Aiur.GitHub.RequestOrigin
   defdelegate subscribe_repo(type, full_name), to: Aiur.GitHub.ResourceEvents, as: :subscribe
   @type freshness :: Aiur.GitHub.ResourceFetch.freshness()

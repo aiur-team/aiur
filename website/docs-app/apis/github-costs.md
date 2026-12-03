@@ -1,5 +1,12 @@
 # GitHub per-caller costs
 
+## Dashboard attribution
+
+The GitHub usage caller table groups requests made in the Units, Commands, Build,
+Features and Analytics page contexts under `dashboard:<page>`. Background
+polls keep their own caller names. Page reads use the daemon's shared projections
+and issue bodies. Actions that write to GitHub can still spend points.
+
 ## Changes Aiur makes itself
 
 There is a third path, and it is the cheapest one: a change Aiur makes.

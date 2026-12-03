@@ -1,7 +1,8 @@
 defmodule AiurWeb.BuildLiveDocTest do
   use Aiur.TestSupport.BuildHome.ProtocolCase
 
-  alias Aiur.BuildOrder.TicketDetailCoordinator
+  alias Aiur.GitHub.ResourceEvents
+  alias AiurWeb.Build.TicketDocSnapshot
   alias Aiur.BuildOrder.TicketTimelineCache
   alias Aiur.IssueLog.Paths
   alias Aiur.TestSupport.BuildHome.{FixtureSource, TicketDocs}
@@ -29,11 +30,11 @@ defmodule AiurWeb.BuildLiveDocTest do
     EndpointStubs.put(
       ticket_detail_subscribe_fun: fn identity ->
         send(owner, {:doc_action, :subscribe, identity})
-        Phoenix.PubSub.subscribe(Aiur.PubSub, TicketDetailCoordinator.topic(identity))
+        ResourceEvents.subscribe(TicketDocSnapshot.key(identity))
       end,
       ticket_detail_unsubscribe_fun: fn identity ->
         send(owner, {:doc_action, :unsubscribe, identity})
-        Phoenix.PubSub.unsubscribe(Aiur.PubSub, TicketDetailCoordinator.topic(identity))
+        ResourceEvents.unsubscribe(TicketDocSnapshot.key(identity))
       end,
       ticket_detail_request_fun: fn identity ->
         send(owner, {:doc_action, :request, identity})
@@ -94,8 +95,7 @@ defmodule AiurWeb.BuildLiveDocTest do
     assert_received {:doc_action, :unsubscribe, ^second}
     assert :sys.get_state(view.pid).socket.assigns.doc_identity == nil
     assert :sys.get_state(view.pid).socket.assigns.doc_id == nil
-    {:ok, old_state} = TicketDocs.request(second)
-    send(view.pid, {:ticket_detail_updated, old_state})
+    send(view.pid, {:github_resource_changed, %{key: TicketDocSnapshot.key(second)}})
     render(view)
     refute_push_event(view, "build-ticket-doc", _)
   end
@@ -104,30 +104,51 @@ defmodule AiurWeb.BuildLiveDocTest do
     view = open_view()
     id = row()["id"]
     selected = open_doc(view, id)
-    {:ok, other} = TicketDocs.request(identity(row(1)["id"]))
-    send(view.pid, {:ticket_detail_updated, other})
+    other_key = row(1)["id"] |> identity() |> TicketDocSnapshot.key()
+    send(view.pid, {:github_resource_changed, %{key: other_key}})
     render(view)
     refute_push_event(view, "build-ticket-doc", _)
-    {:ok, state} = TicketDocs.request(selected)
-    updated = put_in(state.detail.description, "Updated **issue** body")
-    Phoenix.PubSub.broadcast(Aiur.PubSub, TicketDetailCoordinator.topic(selected), {:ticket_detail_updated, updated})
-    assert_push_event(view, "build-ticket-doc", %{"id" => ^id, "state" => "available", "body_html" => html})
-    assert html == "<p>Updated <strong>issue</strong> body</p>"
+
+    key = TicketDocSnapshot.key(selected)
+    Phoenix.PubSub.broadcast(Aiur.PubSub, ResourceEvents.topic(key), {:github_resource_changed, %{key: key}})
+    assert_push_event(view, "build-ticket-doc", %{"id" => ^id, "state" => "available"})
+    assert_received {:doc_action, :request, ^selected}
   end
 
-  test "coordinator reset re-requests only the currently open doc" do
+  test "a cache miss renders unavailable, then the poll or webhook deposit fills the open drawer" do
+    EndpointStubs.put(ticket_detail_request_fun: nil, ticket_detail_subscribe_fun: nil, ticket_detail_unsubscribe_fun: nil)
+
+    Aiur.TestSupport.write_workflow_file!(Aiur.Workflow.workflow_file_path(),
+      tracker_kind: "github",
+      tracker_repo: "fixture/build-home"
+    )
+
+    id = row()["id"]
+    identity = identity(id)
+    key = Aiur.GitHub.ResourceStore.key(:issue, identity.owner, identity.repository, id)
+    Aiur.GitHub.ResourceStore.forget(key)
+    on_exit(fn -> Aiur.GitHub.ResourceStore.forget(key) end)
+
     view = open_view()
-    selected = open_doc(view, row()["id"])
-    Phoenix.PubSub.broadcast(Aiur.PubSub, TicketDetailCoordinator.reset_topic(), {:ticket_detail_coordinator_reset, 2})
-    assert_push_event(view, "build-ticket-doc", %{"state" => "available"})
-    assert_received {:doc_action, :request, ^selected}
-    refute_received {:doc_action, :subscribe, _}
-    render_hook(view, "ticket-doc-close", %{})
-    assert_received {:doc_action, :unsubscribe, ^selected}
-    send(view.pid, {:ticket_detail_coordinator_reset, 3})
-    render(view)
-    refute_received {:doc_action, :request, _}
-    refute_push_event(view, "build-ticket-doc", _)
+    render_hook(view, "ticket-doc", %{id: id})
+    assert_reply(view, %{"kind" => "doc", "id" => ^id, "state" => "unavailable", "reason" => "cache_miss"})
+
+    now = DateTime.utc_now() |> DateTime.to_iso8601()
+
+    issue = %{
+      "node_id" => identity.provider_id,
+      "number" => String.to_integer(id),
+      "title" => "Cached ticket",
+      "body" => "Read from the **shared** issue",
+      "html_url" => "https://github.com/fixture/build-home/issues/#{id}",
+      "state" => "open",
+      "state_reason" => nil,
+      "created_at" => now,
+      "updated_at" => now
+    }
+
+    Aiur.GitHub.ResourceStore.put_resource(key, issue, source: :webhook)
+    assert_push_event(view, "build-ticket-doc", %{"state" => "available", "body_html" => "<p>Read from the <strong>shared</strong> issue</p>"})
   end
 
   test "ticket history updates load the timeline into the open modal" do
