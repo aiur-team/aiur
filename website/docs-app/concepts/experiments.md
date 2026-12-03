@@ -29,7 +29,7 @@ The phase is derived from the change time and window end: `awaiting_change`, `co
 The state node at `~/.aiur/repo/<owner>/<repo>/experiments/<id>/` holds `spec.json`, append-only `journal.ndjson`, `annotations.ndjson` and `report/`. The root `index.json` is a rebuildable cache. One daemon process serializes
 writes; reads access the files directly. Corrupt specs appear as unreadable rows without hiding other experiments.
 
-Evaluation runs separately, with one job at a time and a two-minute deadline. Concurrent evaluations return `evaluation_busy`; retry after the current job finishes. Amendments remain available, but invalidate any prepared evidence based on the old spec.
+Evaluation runs in a background task, one job at a time. Queued freezes have a 30-minute evaluation deadline. Other evaluations have a two-minute deadline. Concurrent evaluations return `evaluation_busy`; retry after the current job finishes. Amendments remain available and invalidate any prepared evidence based on the old spec.
 
 Files carry `schema_version`. Readers upgrade the previous version; specs from a newer version remain readable and all edits are refused. `registered_at`
 records pre-registration. Later edits remain allowed and journal their field
@@ -54,12 +54,13 @@ definition hashes in `snapshots/<window>.r<N>.json`, independently of telemetry
 retention and regenerable run summaries. Files are read-only and journaled;
 reads verify their SHA-256. Tampered evidence is refused without live fallback.
 
-`aiur experiments freeze <id>` defaults to `before` for before/after and
-`observation` for A/B. Use `--window after` to freeze the after window, or
-`--reason "updated baseline"` to add a revision; previous revisions remain.
+`aiur experiments freeze <id>` returns a job ID and defaults to `before` for before/after or `observation` for A/B. `aiur experiments show <id> --json` shows `pending`, `frozen`, or `failed` under `freeze_jobs`. Pending jobs include `progress.stage`. Delivery-speed telemetry scans also report boot summaries processed out of the total.
 
-The observation limit (50,000 by default) refuses excess data without truncation.
-Open duration units are censored observations with their elapsed value.
+A freeze without a reason reuses an existing snapshot. A distinct reason creates a revision. Retry with the same window and reason. In-flight and failed jobs can be resubmitted after a daemon restart.
+
+`aiur experiments amend <id> --change-at <timestamp>` shifts the intervention and both windows before after-window evidence is collected. Use a new reason to freeze an amended window.
+
+The observation limit (50,000 by default) refuses excess data without truncation. Open duration units are censored observations with their elapsed value.
 
 The hourly checkpointer preserves finished after-window units idempotently.
 For a future change it re-freezes the baseline at the change time, and freezes

@@ -1,24 +1,36 @@
 defmodule Aiur.BuildQueue.ServerTest do
+  # This file exercises server reconciliation, writes, and lifecycle in one fixture boundary.
   use Aiur.TestSupport
   import Aiur.TestSupport, only: [receive_barrier: 1]
-  alias Aiur.BuildQueue.{Hints, Model, Server}
+  alias Aiur.BuildQueue.{Attention, Hints, Model, Server, Store}
   alias Aiur.Config.Schema
   alias Aiur.Events.Exchange
   alias Aiur.GitHub.{Issues, OpenIssueSnapshot}
   alias Aiur.Orchestrator.{Dispatcher, State, TrackerTasks}
   alias Aiur.Workflow
 
-  defmodule SlowRead do
-    use GenServer
-    def start_link(owner), do: GenServer.start_link(__MODULE__, owner)
-    def init(owner), do: {:ok, owner}
+  defmodule AttentionSink do
+    def emit_system(topic, _opts) do
+      send(Application.fetch_env!(:aiur, :busy_attention_test_pid), {:attention, topic})
+      :ok
+    end
+  end
 
-    def handle_call(:read_model, _from, owner) do
-      send(owner, :read_started)
+  defp await_message_queue(pid, expected, deadline) do
+    expired? = System.monotonic_time(:millisecond) >= deadline
 
-      receive do
-        :release -> {:reply, %{status: :running}, owner}
-      end
+    case Process.info(pid, :message_queue_len) do
+      {:message_queue_len, ^expected} ->
+        :ok
+
+      _ when expired? ->
+        flunk("server mailbox did not reach #{expected} messages")
+
+      _ ->
+        receive do
+        after
+          10 -> await_message_queue(pid, expected, deadline)
+        end
     end
   end
 
@@ -47,6 +59,19 @@ defmodule Aiur.BuildQueue.ServerTest do
     end
   end
 
+  defmodule BlockingHydrationTracker do
+    def open_issue_labels(age), do: Boundary.open_issue_labels(age)
+    def cached_blocked_by(_issue), do: {:error, :cache_miss}
+
+    def hydrate_blocked_by(_issue) do
+      send(Process.whereis(__MODULE__), {:hydration_started, self()})
+
+      receive do
+        :release_hydration -> {:error, {:github, :local_hold, :test_hold}}
+      end
+    end
+  end
+
   setup do
     pid = start_supervised!({Agent, fn -> %{calls: [], result: :ok, now: 1_000, snapshot: :none, document: {:ok, %{queues: [], items: [], edges: [], intents: [], latches: []}}} end})
     Process.register(pid, Boundary)
@@ -62,11 +87,69 @@ defmodule Aiur.BuildQueue.ServerTest do
     refute_received {:scheduled, ^pid, _, _}
   end
 
-  test "read model timeout with no prior read reports the timeout, not an unavailable store" do
-    pid = start_supervised!({SlowRead, self()})
-    assert %{status: :read_timeout, queues: []} = Aiur.BuildQueue.show(pid)
-    assert_received :read_started
-    send(pid, :release)
+  test "server answers while a cache-miss blocker hydration is blocked" do
+    Process.register(self(), BlockingHydrationTracker)
+    assert Process.whereis(BlockingHydrationTracker) == self()
+
+    fixture()
+    snapshot(["1", "2", "3"])
+    pid = server(tracker: BlockingHydrationTracker)
+    boot(pid)
+    assert :sys.get_state(pid).tracker == BlockingHydrationTracker
+    assert :sys.get_state(pid).native_blockers == %{"1" => {:unknown, :blockers_not_observed}, "2" => {:unknown, :blockers_not_observed}, "3" => {:unknown, :blockers_not_observed}}
+    cap = settings(true).tracker.github.max_inflight_per_endpoint
+    assert MapSet.size(:sys.get_state(pid).blocker_refreshes.in_flight) == cap
+
+    assert_receive {:hydration_started, first_hydration}, 500
+    assert_receive {:hydration_started, second_hydration}, 500
+    refute_receive {:hydration_started, _}, 20
+
+    try do
+      assert GenServer.call(pid, :status, 100) == :running
+      assert {:ok, %{reconciles: 1}} = GenServer.call(pid, :show, 100)
+    after
+      send(first_hydration, :release_hydration)
+      send(second_hydration, :release_hydration)
+    end
+  end
+
+  test "optimistic attention resolve waits for a busy queue server and clears the latch once" do
+    root = Aiur.TestSupport.tmp_root!("busy-optimistic-attention")
+    previous_root = Application.fetch_env!(:aiur, :decision_state_dir)
+    previous_signal = Application.fetch_env!(:aiur, :signal)
+    previous_pid = Application.fetch_env(:aiur, :busy_attention_test_pid)
+    Application.put_env(:aiur, :decision_state_dir, root)
+    Application.put_env(:aiur, :busy_attention_test_pid, self())
+    Application.put_env(:aiur, :signal, alert_sink: AttentionSink)
+
+    on_exit(fn ->
+      Application.put_env(:aiur, :decision_state_dir, previous_root)
+      Application.put_env(:aiur, :signal, previous_signal)
+
+      case previous_pid do
+        {:ok, pid} -> Application.put_env(:aiur, :busy_attention_test_pid, pid)
+        :error -> Application.delete_env(:aiur, :busy_attention_test_pid)
+      end
+
+      Aiur.TestCleanup.rm_rf!(root)
+    end)
+
+    payload = %{blocker: "10", cause: :agent_error, action: :parked}
+    assert :ok = Attention.open(:optimistic_blocker_failed, "11", payload)
+    assert_received {:attention, "ticket.11.queue.attention.optimistic_blocker_failed"}
+
+    pid = server(name: Aiur.Project.via(Server), store: Store)
+    assert :ok = :sys.suspend(pid)
+
+    task = Task.async(fn -> Aiur.BuildQueue.optimistic_attention(:resolve, "11", %{}) end)
+    await_message_queue(pid, 1, System.monotonic_time(:millisecond) + 1_000)
+    refute Task.yield(task, 5_100)
+
+    assert :ok = :sys.resume(pid)
+    assert Task.await(task) == :ok
+    assert_received {:attention, "ticket.11.queue.attention.optimistic_blocker_failed.resolved"}
+    refute_received {:attention, "ticket.11.queue.attention.optimistic_blocker_failed.resolved"}
+    assert {:ok, %{latches: []}} = Store.load()
   end
 
   test "a timed-out read keeps the last served queues, stale and aged (#5818)" do

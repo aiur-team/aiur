@@ -2,11 +2,24 @@
 
 ## API budgets
 
-With `AIUR_LEASE_DATABASE_URL`, daemons share admissions, holds, quota snapshots and account-scoped provider readings. During outages, each divides ceilings by the persisted last roster; if unknown, it reserves at least half. Agent `gh` ledgers stay host-local; agents never receive the URL.
+With `AIUR_LEASE_DATABASE_URL`, local agents send governed `gh` budget commands to their daemon over an instance-local Unix socket. Instances using the shared store draw from one credential budget. If the socket is unreachable, the guard reports its per-host ledger fallback. Agents never receive the database URL. Remote agents keep their host-local ledger.
 
-`aiur status` and the dashboard show cached shared daemon spend, instance count and sample age. `aiur github-cost` reports per-instance and total daemon spend. Agent `gh` calls are per-host and excluded. Without `AIUR_LEASE_DATABASE_URL`, sharing is off.
+`aiur status` and the dashboard show cached shared daemon spend, instance count and sample age. `aiur github-cost` reports per-instance and total daemon spend. Agent `gh` calls use separate per-workspace ceilings within the shared credential budget. Without `AIUR_LEASE_DATABASE_URL`, shared admission is off.
 
 The request pacer may refuse a read as `:shared_budget` before GitHub. Dispatch retries these holds and escalates after `agent.dispatch_hold_attention_threshold` consecutive declines; `aiur status` reports their per-resource rate as `GITHUB HOLDS`.
+
+Daemon Core and GraphQL reads can exceed the host-local rolling minute cap when
+GitHub reports more than half of the same credential's quota remaining for
+that resource. The observation is valid for up to two minutes and expires at
+GitHub's reset if that comes first.
+
+Exempt reads still count toward billable usage and leave minute slots for
+paced requests. The daemon's free `/rate_limit` probe can also pass the minute
+cap to refresh its Core observation.
+
+Hourly ceilings, concurrency limits, shared-store admission and GitHub
+cooldowns still apply. A minute-cap decline logs the local admissions and cap
+alongside the observed GitHub remaining quota and reset.
 
 A broker admission waits up to five seconds (1.5 seconds on the Orchestrator process) for transient shared-lease saturation before returning a **local hold**: Aiur backs off, keeps the claim, and keeps attempt counters. The network request deadline starts after admission.
 
@@ -28,6 +41,21 @@ Resident broker exits also back off as local holds; the next call restarts the
 broker. Requests retain independent deadlines while sharing a transaction.
 Expired work is rolled back before commit, with 50 ms reserved for commit and
 reply delivery.
+
+The resident broker checks SQLite integrity when it opens the ledger and after a
+command reports corruption. It runs `REINDEX` and checks again. If damage remains,
+it archives the ledger and any remaining SQLite sidecar files in a sibling
+`budget.sqlite3.corrupt-*` directory, then initializes a fresh ledger.
+
+The `system.github.budget_ledger_recovery` alert records the damage, the action
+taken, and the archive path when applicable. Rebuilding resets local spend,
+holds, and leases. GitHub's own quota is unchanged. A write interrupted by
+corruption can be retried after recovery.
+
+Resident brokers and current shell fallbacks coordinate access during repair.
+Upgrade all resident brokers sharing the ledger together so every open
+connection participates in recovery. A standalone shell fallback reports its
+recovery on stderr.
 
 The resident broker disables WAL auto-checkpointing on request connections. A
 background thread runs passive checkpoints outside the serialized request loop.
@@ -65,6 +93,9 @@ endpoints. Aiur retains those headers under route-specific resource names so
 they cannot replace the primary Core window used by Units and dispatch.
 
 The REST `/rate_limit` refresh updates Core from its `resources.core` value.
+Dispatch expedites one asynchronous probe when a Core hold uses a sample older
+than two minutes. Dispatch resumes when the resulting observation clears the hold.
+
 The GraphQL window comes from GraphQL response headers or `rateLimit` data; the
 REST response's `resources.graphql` value does not update it.
 
@@ -76,8 +107,17 @@ again.
 
 ### Where the budget went
 
-`aiur usage github` exposes the daemon's observed quota windows and
-reconciliation fields in the shared usage envelope. The deprecated
+`aiur usage github` exposes observed quota windows, reconciliation fields and
+ranked callers for Core and GraphQL in the shared usage envelope. The caller
+rows include calls, points, points per hour and each caller's share of attributed
+points in that resource.
+
+Core includes daemon REST routes and governed worker
+`gh` commands. A worker row counts a wrapper invocation as one request, and one
+invocation can send multiple HTTP requests. Use `aiur github-usage` to see quota for
+each credential.
+
+The deprecated
 `aiur github-cost` command retains its caller ranking and `--budget` and
 `--format` selectors; `aiur github-usage` retains its per-actor broker report.
 
@@ -89,6 +129,29 @@ reconciliation fields in the shared usage envelope. The deprecated
 | `POINTS` | What the calls cost the budget in the current window. |
 | `POINTS/HR` | The rate the caller is running at, extrapolated from the elapsed part of the window rather than a whole hour. `unknown` when too little of the window has elapsed to extrapolate from. |
 | `SOURCE` | `reported` when GitHub priced the call itself through a `rateLimit { cost }` selection in the query, `estimated` when it did not and the call is counted at one point. GraphQL queries are instrumented automatically; mutations and REST calls are counted per request. |
+
+The broker's REST `endpoint_family` follows the API route. Repository endpoints
+use the first resource after `/repos/{owner}/{repo}`; a bare repository read is
+`repository`. Global endpoints use their first path segment, including `/app`,
+`/installation`, `/orgs`, `/user` and `/users`. A URL with no path falls back to
+`rest`.
+
+This makes those admissions visible by endpoint; it does not itself reduce
+quota. Use `aiur usage github` for code-caller attribution.
+
+The daemon checks Core callers once a minute using the same points-per-hour
+calculation as the caller ranking. A caller exceeding 20% of the observed
+Core limit raises one named attention per quota window. Worker wrapper calls
+and free `304` responses do not contribute to that alert.
+
+### Ownership callers
+
+The ticket ownership refs (`refs/aiur/owners/<ticket>`) add two callers:
+
+- `ownership_ref_read`: single-ref reads and the paged `list_owned` listing, one GraphQL point per page of 100 refs. Never cached, since a cached owner would defeat the compare-and-set.
+- `ownership_ref_write`: the git object REST calls and the `updateRefs` compare-and-set. A write refused with a GraphQL `errors` result or a 422 while the ref is unchanged is retried up to three times, each costing one re-read and one `updateRefs`.
+- Automatic gateway placement uses the same ownership write caller to assign an absent or released ref with the already observed before-OID.
+- Neither caller is a leader-fenced repo-global write.
 
 Below the ranking, one reconciliation line per budget compares the sum of the
 rows against `limit - remaining` on the credential's own window:
@@ -129,9 +192,11 @@ A monitoring loop sampling the API on the same credential *is itself* unattribut
 **Agent `gh` calls do not bill the daemon's credential.**
 
 Agents hold the bot PAT; the daemon under App auth holds an installation token.
-Separate budgets, separate windows.
+Those credentials have separate GitHub windows. Agent calls from local instances
+sharing the bot PAT now share that credential's budget through the daemon broker;
+the daemon's App pool remains separate.
 
-An agent-driven `gh pr view` never appears in the daemon's GraphQL ranking and never spends the App pool. Agent activity correlating with App-pool spend means something else scales with the fleet.
+Caller rows prefixed with `agent-shell:gh` are worker commands. With App auth, their spend belongs to the bot PAT's window. The resource ranking groups observed callers across credentials, so read those rows alongside the credential windows.
 
 GitHub's window is credential-wide, while daemon attribution covers only calls
 observed since that daemon process started. A restart can therefore leave spend
@@ -175,8 +240,21 @@ tracker:
 
 An empty list — the default — is the single-credential setup and is unchanged by any of this.
 
-For each request the daemon picks the eligible credential with the most
-remaining budget for that request's resource.
+Identity order is GitHub Apps, machine PATs, then human PATs. Configure PATs
+under `tracker.github.credentials`. Within each tier, selection uses the
+most remaining budget. A tier is skipped only when all eligible credentials
+have an observed exhausted window. The built-in identity follows the daemon's
+auth: App first, otherwise machine PAT.
+
+The global `GITHUB_APP_*` variables configure one App installation; distinct
+App installations per daemon are not yet supported. The default deployment
+uses the OGM App for core and OGM, and the aiur App for aiur, archon and khala.
+Configured `its-applekid` and `its-everdred` PATs are later fallbacks where
+they have repository access.
+
+The timeline read used to verify who applied a dispatch label stays pinned to
+the built-in daemon identity. This preserves the `allowed_users` dispatch
+authorization rule when other identities are available for ordinary reads.
 
 Core and GraphQL are chosen separately. They are separate budgets on separate
 windows, so REST core sitting near-idle is not headroom a GraphQL query can spend.
@@ -196,8 +274,11 @@ identified as the primary credential.
 A credential with no observation this window is treated as probably full rather
 than as empty, and ties resolve to the primary credential.
 
-`aiur usage github` includes the observed credential windows and pool totals
-when those observations are available.
+`aiur status` prints a `GITHUB BUDGET <id>` line for each configured identity
+with its observed remaining Core and GraphQL budget; an unobserved window is
+shown as `unknown`. It also prints the per-resource GitHub hold rate. The
+`aiur github-usage` report includes the same remaining figures alongside
+credential identity and admissions.
 
 #### Writes stay on their own identity
 
@@ -221,3 +302,15 @@ still exhausts it, just later.
 
 The pool total is also a ceiling rather than a balance, because the credentials'
 windows reset at different moments. Pooling buys margin while the burn itself is reduced.
+
+## History label writes
+
+[Optional history label writes](/reference/build-history-commands#optional-history-label-writes) spend one Core `POST /issues/:n/labels` per label on confirmed, closed historical tickets, using the daemon credential.
+
+Label creation and label POSTs share a persisted rolling window: at most `build_queue.max_writes_per_minute` requests per minute (default 20) and 60 requests/h by default, capped at half the effective agent Core ceiling (125 when disabled). Restarting preserves both limits.
+
+Ledger callers `history_label_backfill_ensure` and `history_label_backfill_post` distinguish label creation from issue-label writes and from normal feature projection.
+
+The minute ceiling applies to this job; the build queue and feature projection retain their own ceilings.
+
+The job makes no remote reads or idle requests. Budget holds and rate limits defer writes durably until reset. Plan output includes label creation requests and names code-derived cost as unmeasured; it claims no saving.

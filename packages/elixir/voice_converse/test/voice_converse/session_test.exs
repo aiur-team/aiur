@@ -18,7 +18,7 @@ defmodule VoiceConverse.SessionTest do
     config = config!(root, name, llm: nil)
     start_instance(config)
 
-    assert {:error, :llm} = VoiceConverse.start_session(name, %{id: "target"}, [])
+    assert {:error, :llm} = VoiceConverse.start_session(name, %{id: "target", describe_exit: true}, [])
   end
 
   test "a session cannot start until the operator accepts the cloud disclosure", %{root: root, name: name} do
@@ -57,6 +57,45 @@ defmodule VoiceConverse.SessionTest do
     assert Enum.any?(records, &(&1["type"] == "user_turn" and &1["text"] == "hello"))
     send(session, :release_final_turn_broadcast)
     assert_receive {:voice_conversation, ^id, %Events.UserTranscript{final?: true}}
+  end
+
+  test "no-transcript session enqueues and deletes its provider conversation", %{root: root, name: name} do
+    StaticCredentials.put(%{fake: "test-secret", elevenlabs: "test-cleanup-secret"})
+    parent = self()
+
+    config =
+      config!(root, name,
+        transcript: :none,
+        transcript_root: nil,
+        cleanup_root: root,
+        provider_cleanup: true
+      )
+
+    http = fn url, _opts ->
+      send(parent, {:deleted, url})
+      {:ok, 204, ""}
+    end
+
+    config = %{config | cleanup_options: [http: http]}
+
+    start_instance(config)
+    {:ok, id} = start!(name)
+    assert_receive {:voice_conversation_state, ^id, :connecting}
+    assert_receive {:voice_conversation_state, ^id, :listening}
+    {:ok, _session} = VoiceConverse.SessionRegistry.lookup(name, id)
+    :ok = VoiceConverse.end_session(name, id)
+
+    assert_receive {:deleted, "https://api.elevenlabs.io/v1/convai/conversations/provider-session"}
+    assert TranscriptStore.mode(:none) == :none
+    refute File.exists?(Path.join(root, id <> ".ndjson"))
+    queue = Path.join(root, "provider-cleanup.ndjson")
+    assert_eventually(fn -> String.contains?(File.read!(queue), "\"op\":\"done\"") end)
+    assert File.exists?(queue)
+
+    assert Enum.map(File.read!(queue) |> String.split("\n", trim: true) |> Enum.map(&Jason.decode!/1), & &1["op"]) == [
+             "enqueue",
+             "done"
+           ]
   end
 
   test "audio and partial text are broadcast but never stored", %{root: root, name: name} do
@@ -185,9 +224,48 @@ defmodule VoiceConverse.SessionTest do
     {:ok, id} = start!(name, event_broadcast: event_broadcast)
     assert_receive {:voice_conversation_state, ^id, :connecting}
     assert_receive {:voice_conversation_state, ^id, :listening}
+    {:ok, session} = VoiceConverse.SessionRegistry.lookup(name, id)
+    monitor = Process.monitor(session)
     assert :ok = VoiceConverse.end_session(name, id)
-    assert_receive {:end_ready_to_broadcast, ^id}
+    # The session sends end_ready_to_broadcast before it exits, so after DOWN the message is already here.
+    assert_receive {:DOWN, ^monitor, :process, ^session, :normal}, 1_000
+    assert_received {:end_ready_to_broadcast, ^id}
     assert_end_and_cleanup(root, id, "user_end")
+  end
+
+  test "a failed cleanup marker append does not broadcast ended", %{root: root, name: name} do
+    StaticCredentials.put(%{fake: "test-secret", elevenlabs: "test-cleanup-secret"})
+    config = config!(root, name, provider_cleanup: true)
+    start_instance(config)
+
+    {:ok, id} = start!(name)
+    assert_receive {:voice_conversation_state, ^id, :connecting}
+    assert_receive {:voice_conversation_state, ^id, :listening}
+    {:ok, session} = VoiceConverse.SessionRegistry.lookup(name, id)
+    store = :sys.get_state(session).store
+    assert MapSet.member?(:sys.get_state(session).provider_ids, "provider-session")
+    test_pid = self()
+
+    failing_store = %{
+      store
+      | datasync: fn fd ->
+          case File.read!(store.path) |> String.split("\n", trim: true) |> List.last() |> Jason.decode!() do
+            %{"type" => "cleanup_enqueued"} ->
+              send(test_pid, :cleanup_marker_sync_failed)
+              {:error, :eio}
+
+            _record ->
+              store.datasync.(fd)
+          end
+        end
+    }
+
+    :sys.replace_state(session, &%{&1 | store: failing_store})
+    :ok = VoiceConverse.end_session(name, id)
+
+    assert_receive :cleanup_marker_sync_failed, 1_000
+    refute_receive {:voice_conversation, ^id, {:ended, :user_end}}, 100
+    refute_receive {:voice_conversation_state, ^id, :ended}, 100
   end
 
   test "state transitions follow the session state table", %{root: root, name: name} do
@@ -215,7 +293,8 @@ defmodule VoiceConverse.SessionTest do
     start_instance(config)
     {:ok, id} = start!(name, provider: {FakeProvider, [open_observer: self()]})
     assert_receive {:voice_conversation_state, ^id, :connecting}
-    assert_receive {:fake_provider, :open_spec, %{context: ""}}
+    assert_receive {:fake_provider, :open_spec, %{context: initial_context}}
+    assert initial_context =~ "### briefing"
 
     {:ok, session} = VoiceConverse.SessionRegistry.lookup(name, id)
     first_ref = :sys.get_state(session).provider_ref
@@ -238,6 +317,21 @@ defmodule VoiceConverse.SessionTest do
     assert :ok = VoiceConverse.end_session(name, id)
     assert_receive {:voice_conversation, ^id, {:ended, :user_end}}, 1_000
     assert_end_and_cleanup(root, id, "user_end", ["first-provider", "second-provider"])
+  end
+
+  test "provider expiry ends the session as max duration without reconnecting", %{root: root, name: name} do
+    start_instance(config!(root, name))
+    {:ok, id} = start!(name, provider: {FakeProvider, [open_observer: self()]})
+    assert_receive {:fake_provider, :open_spec, _}
+    {:ok, session} = VoiceConverse.SessionRegistry.lookup(name, id)
+    ref = :sys.get_state(session).provider_ref
+
+    :ok = FakeProvider.emit(ref, %Events.ProviderConversationId{id: "expires"})
+    assert_receive {:voice_conversation_state, ^id, :listening}
+    :ok = FakeProvider.emit(ref, %Events.Closed{reason: :provider_session_limit})
+    assert_receive {:voice_conversation, ^id, {:ended, :max_duration}}, 1_000
+    refute_received {:voice_conversation_state, ^id, :reconnecting}
+    refute_received {:fake_provider, :open_spec, _}
   end
 
   test "a target reported as gone cannot start a session", %{root: root, name: name} do
@@ -263,7 +357,10 @@ defmodule VoiceConverse.SessionTest do
     assert_eventually(fn -> :sys.get_state(session).provider_ref != nil end)
     Process.exit(client, :kill)
     assert_eventually(fn -> :sys.get_state(session).transport_token != nil end)
+    monitor = Process.monitor(session)
     send(session, {:transport_grace, :sys.get_state(session).transport_token})
+    # No client is left to receive {:ended, _}; exit is the barrier that cleanup_enqueued follows session_ended.
+    assert_receive {:DOWN, ^monitor, :process, ^session, :normal}, 1_000
     assert_end_and_cleanup(root, id, "transport_lost")
     assert_eventually(fn -> VoiceConverse.SessionRegistry.lookup(name, id) == :error end)
 

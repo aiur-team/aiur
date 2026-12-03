@@ -102,7 +102,7 @@ defmodule Aiur.AppServer.AdapterTest do
     def send_frame(port, %{"id" => request_id, "method" => "turn/interrupt"} = frame) do
       send(self(), {:frame, frame})
 
-      idle = %{"method" => "thread/status/changed", "params" => %{"status" => %{"type" => "idle"}}}
+      idle = %{"method" => "thread/status/changed", "params" => %{"threadId" => "thread-1", "status" => %{"type" => "idle"}}}
       no_active_turn = %{"id" => request_id, "error" => %{"code" => -32_600, "message" => "no active turn"}}
 
       frames =
@@ -321,7 +321,7 @@ defmodule Aiur.AppServer.AdapterTest do
 
     idle = %{
       "method" => "thread/status/changed",
-      "params" => %{"status" => %{"type" => "idle"}}
+      "params" => %{"threadId" => "thread-1", "status" => %{"type" => "idle"}}
     }
 
     send_frames(port, [

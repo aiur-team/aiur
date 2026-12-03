@@ -1,0 +1,9 @@
+{
+  "from": "control-cli",
+  "to_module": "Aiur.GitHub.TicketIntake",
+  "kind": "reference",
+  "reason": "#8314: local and remote ticket commands submit to the GitHub intake gate",
+  "only_paths": [
+    "src/lib/aiur/control_cli/ticket_intake.ex"
+  ]
+}

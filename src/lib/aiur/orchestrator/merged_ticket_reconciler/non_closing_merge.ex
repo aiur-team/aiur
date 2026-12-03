@@ -2,13 +2,14 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.NonClosingMerge do
   @moduledoc false
 
   alias Aiur.{Issue, RecentMerge, RecentMergeStore, Tracker}
+  alias Aiur.Orchestrator.MergeClosingEvidence
   alias Aiur.Orchestrator.MergeStateWriter
   alias Aiur.Orchestrator.TicketTransition
 
   @spec reference_only?(Issue.t(), RecentMerge.t(), keyword()) :: boolean()
   def reference_only?(%Issue{identifier: identifier}, %RecentMerge{} = merge, _opts \\ []) do
     identifier in RecentMerge.linked_issue_identifiers(merge) and
-      identifier not in RecentMerge.closing_issue_identifiers(merge)
+      not MergeClosingEvidence.closes?(merge, identifier)
   end
 
   @spec triage_due?(Issue.t(), RecentMerge.t(), keyword()) :: boolean()

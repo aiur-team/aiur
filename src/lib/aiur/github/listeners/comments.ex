@@ -4,7 +4,8 @@ defmodule Aiur.GitHub.Listeners.Comments do
 
   alias Aiur.GitHub.Listeners.Comments.{Cursor, Driver, Input, Reconcile}
 
-  defstruct cursor: %Cursor{}, input: nil, opts: [], recipient: nil, recipient_ref: nil, pending_finish: nil
+  @repo_stream_interval_ms 60_000
+  defstruct cursor: %Cursor{}, input: nil, opts: [], recipient: nil, recipient_ref: nil, pending_finish: nil, repo_stream_timer: nil
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts), do: GenServer.start_link(__MODULE__, :ok, Keyword.take(opts, [:name]))
@@ -75,13 +76,20 @@ defmodule Aiur.GitHub.Listeners.Comments do
   def handle_info({:run_github_comment_reconcile, token}, %{cursor: %Cursor{reconcile_timer: %{token: token}}} = state),
     do: {:noreply, %{state | cursor: %{state.cursor | reconcile_timer: nil}}}
 
+  def handle_info({:repo_comment_poll, token}, %{repo_stream_timer: {token, _ref}} = state) do
+    state = %{state | repo_stream_timer: nil}
+    cadence = if state.cursor.poll || state.pending_finish, do: 5_000, else: @repo_stream_interval_ms
+    delay = max(state.input.next_github_delay_ms || 0, cadence)
+    {:noreply, state |> start_repo_stream() |> schedule_repo_stream(delay)}
+  end
+
   def handle_info(_message, state), do: {:noreply, state}
 
   @impl true
   def terminate(_reason, state), do: stop(state)
 
   defp refresh(state, input, opts) do
-    recipient = Keyword.get(opts, :recipient, Aiur.Orchestrator)
+    recipient = Keyword.get(opts, :recipient, Aiur.Project.whereis(Aiur.Orchestrator))
 
     ref =
       if recipient == state.recipient do
@@ -92,7 +100,31 @@ defmodule Aiur.GitHub.Listeners.Comments do
       end
 
     %{state | input: input, opts: opts, recipient: recipient, recipient_ref: ref}
+    |> schedule_repo_stream(0)
   end
+
+  defp schedule_repo_stream(%{repo_stream_timer: nil, opts: opts} = state, delay) do
+    if opts[:repo_comment_stream] do
+      token = make_ref()
+      %{state | repo_stream_timer: {token, Process.send_after(self(), {:repo_comment_poll, token}, delay)}}
+    else
+      state
+    end
+  end
+
+  defp schedule_repo_stream(state, _delay), do: state
+
+  defp start_repo_stream(%{cursor: %Cursor{poll: nil}, pending_finish: nil, input: input, opts: opts} = state) do
+    if opts[:repo_comment_stream] and opts[:poll_frozen] != true and (input.next_github_delay_ms || 0) == 0 do
+      stream_opts = Keyword.merge(opts, repo_stream_only: true, skip_repo_comment_stream: false)
+      {cursor, _outcome} = Driver.start_async(state.cursor, input, stream_opts)
+      %{state | cursor: cursor}
+    else
+      state
+    end
+  end
+
+  defp start_repo_stream(state), do: state
 
   defp run(state, function, args) do
     {cursor, outcome} = apply(Driver, function, [state.cursor, state.input] ++ args ++ [state.opts])
@@ -110,6 +142,7 @@ defmodule Aiur.GitHub.Listeners.Comments do
 
   defp stop(state) do
     if state.recipient_ref, do: Process.demonitor(state.recipient_ref, [:flush])
+    if state.repo_stream_timer, do: Process.cancel_timer(elem(state.repo_stream_timer, 1))
     cursor = state.cursor
     Driver.terminate_poll(cursor.poll)
     if cursor.reconcile_timer && cursor.reconcile_timer.timer_ref, do: Process.cancel_timer(cursor.reconcile_timer.timer_ref)

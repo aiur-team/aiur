@@ -293,6 +293,11 @@ now, and advance it. States that repeatedly sit unnoticed here:
 of ten tickets recovered this way already had one; a blanket re-dispatch would
 have duplicated all nine.
 
+**Audit the last hour's recoveries.** List every relabel, requeue, budget reset,
+park, restart, or fresh thread without a root-cause issue link; file an owner
+issue or add evidence to its existing owner. A repeated symptom needs an owner
+issue before another recovery.
+
 ### 3a. Run the Executor sweep every pass
 
 Run `aiur executor-sweep` on every pass and act on every finding before routine
@@ -335,7 +340,7 @@ workflow); deliberately parked findings carry `needs-triage` or `human:todo`
 with the reason in the body. The meta epic is an explicitly named container and
 remains undispatched.
 
-**Give every new ticket a home-page epic.** Use `aiur epic set <epic> <ids…>` (keys from `aiur epic list`) or `aiur feature add <slug> <ids…>` for feature members; meta findings usually fit `infra` or `bugs`; never use epic labels. Follow the [full category and fallback rule](../aiur-run/references/executor.md) for label matching, Unsorted, batching and failures.
+**Give every new ticket a home-page lane.** Use `aiur lane set <lane> <ids…>` (keys from `aiur lane list`) or `aiur feature add <slug> <ids…>` for feature members; meta findings usually fit `infra` or `bugs`; never use lane labels. Follow the [full category and fallback rule](../aiur-run/references/executor.md) for label matching, Unsorted, batching and failures.
 
 Include the evidence that would let someone else confirm it without repeating the
 investigation: the command, its output, file:line, the screenshot.

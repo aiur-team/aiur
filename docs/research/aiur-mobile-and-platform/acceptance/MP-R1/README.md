@@ -4,8 +4,10 @@ Date: 2026-10-26. Tested main:
 `889212aa39a2fb992da7942c6e4236f7b70be376` (isolated detached main checkout).
 This is automated acceptance evidence plus an Executor smoke-test handoff.
 
-**Acceptance is held:** #3828 must merge, then the Executor must rebuild on main
-including #6365 and record live results against the loaded build.
+**Live acceptance remains pending the Executor.** #3828 merged as #8127.
+The promotion record concludes no-go for a separate Elixir package. The Executor
+still needs to verify the loaded build contains #8127 and #6365 and record the
+live results for criteria 4–7 and 10.
 
 No live daemon restart, TUI interaction, device test, or screenshot was performed
 from this issue workspace. End-to-end acceptance remains unobserved here.
@@ -24,11 +26,9 @@ Current companions are the [migration plan](../../bucket-1-refactor/MP-R1/migrat
 
 DESIGN-R1 approval is recorded on [#3342](https://github.com/aiur-team/aiur/issues/3342#issuecomment-6067750595).
 
-[Member receipts](members.md) cover 75 tasks: the original 69 plus GHA-1..6.
-72 closing PR merges are ancestors of tested main; C6-T04 was explicitly not
-planned and C11-T02 was accepted as a research publication. GHA-6 / #3828 is
-open and blocks acceptance under the Executor hold. The earlier deferral is
-withdrawn (DF-016).
+[Member receipts](members.md) cover 75 tasks. There are 73 closing PR merges
+and two documented administrative dispositions. The original automated run
+predates #8127. Its timestamped outputs remain tied to their tested revision.
 
 This report adds no implementation, new tests, product approval, or package promotion.
 
@@ -80,7 +80,7 @@ report checkout against immutable merge objects and this same main SHA.
 - [Component/config/documentation checks](checker-output.md).
 - [Positive and negative checker fixtures](fixtures-output.md).
 - [Contracts and docs build](web-output.md).
-- [72 merge ancestry checks](members.md#receipt-verification-output).
+- [72 merge ancestry checks](members.md#october-receipt-verification-output).
 - [Historical allowance census](census-output.md).
 
 The core suite's excluded quarantined case is not counted as passed. These
@@ -95,7 +95,7 @@ sandbox access and a terminal/browser. Use [the canonical wrapper-tmux recipe](.
 Capture the actual socket/session printed by that launch. Never use a guessed
 socket, API message injection, or logs as a substitute for rendered output.
 
-- Post-deploy check: after #3828 merges, from the Executor repo root on current `main` including #6365, record `git rev-parse HEAD`, run
+- Post-deploy check: from the Executor repo root on current `main` containing #8127 and #6365, record `git rev-parse HEAD`, run
   `scripts/aiurdev build` and `scripts/aiurdev restart`, then inspect `scripts/aiurdev status` and the release
   build stamp to confirm the loaded repo and commit match (operator: Executor).
 - Post-deploy check: from the Executor repo root launch `scripts/aiurdev --test --force --allow-remote` using
@@ -144,7 +144,7 @@ failures.
 Nevertheless, criterion 3's literal historical non-increase claim
 is **not established**.
 
-[DF-015](../../../../build-order/deferred-findings.md#df-015--mp-r1-historical-ratchet-criterion-needs-reconciliation)
+[DF-016](../../../../build-order/deferred-findings.md#df-016--mp-r1-historical-ratchet-criterion-needs-reconciliation)
 records the P2 policy/documentation discrepancy; this report does not silently
 mark it passed.
 

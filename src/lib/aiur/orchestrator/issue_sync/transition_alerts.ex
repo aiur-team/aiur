@@ -3,13 +3,13 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
   Publishes observed state, pause, and human-review transitions.
   """
 
-  alias Aiur.AlertFeed
   alias Aiur.Config
   alias Aiur.DispatchBudgetStore
   alias Aiur.Events.GithubKeys
   alias Aiur.GitHub.Access
   alias Aiur.Issue
   alias Aiur.Orchestrator.DispatchPolicy
+  alias Aiur.Orchestrator.IssueSync.AttentionSnapshot
   alias Aiur.Orchestrator.State
   alias Aiur.Signal
   alias Aiur.TicketBranch
@@ -45,11 +45,7 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
 
   @doc false
   @spec active_attention_topics() :: MapSet.t()
-  def active_attention_topics do
-    [needs_attention: true]
-    |> AlertFeed.list()
-    |> MapSet.new(& &1["topic"])
-  end
+  def active_attention_topics, do: AttentionSnapshot.topics()
 
   @doc false
   @spec emit_task_state_transition_alert(State.t(), Issue.t() | nil, term()) :: State.t()
@@ -83,6 +79,7 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
         Signal.alert(
           "ticket.#{issue.identifier}.issue.label.added.agent.human-review",
           issue: issue,
+          observation_identity: Issue.tracker_identity(issue),
           worker_host: State.WorkerHost.running_worker_host(state, issue.id),
           reason: task_state_alert_reason(current_state),
           needs_attention: task_state_needs_attention?(current_state),
@@ -101,6 +98,7 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
         Signal.alert(
           "ticket.#{issue.identifier}.issue.label.added.agent.#{current_state}",
           issue: issue,
+          observation_identity: Issue.tracker_identity(issue),
           worker_host: State.WorkerHost.running_worker_host(state, issue.id),
           reason: task_state_alert_reason(current_state),
           needs_attention: task_state_needs_attention?(current_state),
@@ -135,6 +133,8 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
       bypass_contamination: true,
       exchange_payload: %{
         "action" => "human_review",
+        "observed_state" => DispatchPolicy.state_slug(issue.state),
+        "observed_updated_at" => issue.updated_at && DateTime.to_iso8601(issue.updated_at),
         "pr_number" => pr_number,
         "head_sha" => head_sha,
         "last_review_sha" => last_review_sha
@@ -145,22 +145,23 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
   defp human_review_pull_request(%Issue{tracker_identity: %{kind: :github, owner: owner, repository: repository, identifier: identifier}})
        when not is_nil(identifier) do
     repo = "#{owner}/#{repository}"
-    key = Access.key_for_repo(:branch_pull_request_listing_all, repo, "open")
-    {repo, key |> Access.data() |> human_review_pr_listing(identifier)}
+
+    case Access.cached_open_pull_request_listing(repo) do
+      {:ok, pulls, _at} -> {repo, human_review_pr_listing(pulls, identifier)}
+      :miss -> {repo, nil}
+    end
   rescue
     _ -> {nil, nil}
   end
 
   defp human_review_pull_request(_issue), do: {nil, nil}
 
-  defp human_review_pr_listing(pull_requests, identifier) when is_list(pull_requests) do
+  defp human_review_pr_listing(pull_requests, identifier) do
     Enum.find(pull_requests, fn
       %{"head" => %{"ref" => branch}} when is_binary(branch) -> TicketBranch.ticket_branch?(branch, identifier)
       _other -> false
     end)
   end
-
-  defp human_review_pr_listing(_listing, _identifier), do: nil
 
   defp human_review_pr_identity(%{"number" => number, "head" => %{"sha" => sha}}) when is_integer(number) and is_binary(sha),
     do: {number, sha}
@@ -236,7 +237,7 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
   end
 
   defp persisted_observed_error_alert_cause(%State{} = state, %Issue{} = issue) do
-    Enum.find([:lifetime_latch, :retry_exhausted, :observed_tracker_error], fn cause ->
+    Enum.find([:lifetime_latch, :retry_exhausted, :workspace_bootstrap_failure, :observed_tracker_error], fn cause ->
       active_attention?(state, observed_error_alert_topic(issue, cause))
     end)
   end

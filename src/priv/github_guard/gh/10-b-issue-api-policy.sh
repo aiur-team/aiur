@@ -85,7 +85,7 @@ fi
 
 if [ "$direct_issue_api" -eq 1 ]; then
   printf '%s\n' 'aiur: refusing direct GitHub issue API creation (#1793).' >&2
-  printf '%s\n' 'aiur: use `gh issue create --label ...` so the dispatch disposition is explicit and enforceable.' >&2
+  printf '%s\n' 'aiur: use aiur_ticket_follow_up or aiur ticket find before creating or updating a ticket.' >&2
   exit 78
 fi
 

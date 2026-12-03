@@ -6,6 +6,8 @@ ENV MISE_DATA_DIR=/opt/mise \
     MISE_CONFIG_DIR=/opt/mise/config \
     MISE_CACHE_DIR=/opt/mise/cache \
     MISE_INSTALL_PATH=/usr/local/bin/mise \
+    RUSTUP_HOME=/opt/mise/rustup \
+    CARGO_HOME=/opt/mise/cargo \
     PATH=/opt/mise/shims:/usr/local/bin:$PATH
 
 RUN apt-get update && \
@@ -18,6 +20,7 @@ RUN apt-get update && \
       libncurses-dev \
       libssl-dev \
       locales \
+      nodejs \
       m4 \
       unzip \
       wget \
@@ -35,10 +38,12 @@ COPY mise.toml ./mise.toml
 RUN mise trust ./mise.toml && \
     mise install && \
     mise exec -- mix local.hex --force && \
-    mise exec -- mix local.rebar --force
+    mise exec -- mix local.rebar --force && \
+    chmod -R a+rX /opt/mise
 
 COPY packages/elixir/ ./packages/elixir/
 COPY src/mix.exs src/mix.lock ./src/
+COPY scripts/retry-mix-deps-get.sh ./scripts/retry-mix-deps-get.sh
 
 RUN cd src && \
     bash ../scripts/retry-mix-deps-get.sh mise exec -- mix deps.get && \
@@ -50,6 +55,7 @@ COPY . .
 RUN cd src && \
     MIX_ENV=dev mise exec -- mix compile && \
     MIX_ENV=test mise exec -- mix compile && \
+    MIX_ENV=dev mise exec -- mix run --no-start --no-compile -e '{:ok, "pong\n"} = VoiceConverse.Native.run(["ping"])' && \
     chmod -R a+rX /opt/aiur
 
 WORKDIR /workspace

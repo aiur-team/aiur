@@ -1,0 +1,7 @@
+{
+  "from": "executor-attention",
+  "to_module": "Aiur.Workspace.WipPreservation.Command",
+  "kind": "reference",
+  "only_paths": ["src/lib/aiur/executor/thread_media.ex"],
+  "reason": "Run bounded media-store Node commands through the workspace process runner."
+}

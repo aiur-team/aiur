@@ -19,6 +19,26 @@ defmodule Aiur.GitHub.Access do
   defdelegate preflight_auth(opts \\ []), to: Aiur.GitHub.AuthPreflight
   defdelegate budget_enabled?(opts \\ []), to: Aiur.GitHub.Budget, as: :enabled?
   defdelegate ensure_budget_state_dir(opts \\ []), to: Aiur.GitHub.Budget, as: :ensure_state_dir
+  @spec acquire_budget(map(), keyword()) :: {:ok, map()} | {:hold, map()} | {:error, term()} | :bypass
+  defdelegate acquire_budget(request, opts \\ []), to: Aiur.GitHub.Budget, as: :acquire
+
+  @spec release_budget(map(), keyword()) :: :ok
+  defdelegate release_budget(lease, opts \\ []), to: Aiur.GitHub.Budget, as: :release
+
+  @spec observe_budget(map(), term(), keyword()) :: :ok
+  defdelegate observe_budget(request, result, opts), to: Aiur.GitHub.Budget, as: :observe
+
+  @spec agent_budget_command([String.t()], String.t(), keyword()) :: term()
+  defdelegate agent_budget_command(args, key, opts \\ []), to: Aiur.GitHub.Budget, as: :command
+
+  @spec agent_budget_families() :: [{String.t(), String.t(), boolean()}]
+  defdelegate agent_budget_families(), to: Aiur.GitHub.Budget, as: :agent_families
+
+  @spec publish_shared_budget_hold(map(), String.t(), String.t(), non_neg_integer()) :: :ok
+  defdelegate publish_shared_budget_hold(request, key, resource, delay_ms),
+    to: Aiur.GitHub.Budget,
+    as: :publish_shared_hold
+
   defdelegate guard_settings(opts \\ []), to: Aiur.GitHub.Budget
   defdelegate prioritize(), to: Aiur.GitHub.Budget
   defdelegate budget_state_dir(opts \\ []), to: Aiur.GitHub.Budget, as: :state_dir
@@ -61,6 +81,7 @@ defmodule Aiur.GitHub.Access do
 
   defdelegate identity_key(credential), to: Aiur.GitHub.Credential
   defdelegate token_type(token), to: Aiur.GitHub.Credential
+  defdelegate credential_headroom(opts \\ []), to: Aiur.GitHub.CredentialSelector, as: :headroom
   defdelegate credential_pool(opts \\ []), to: Aiur.GitHub.CredentialUsage, as: :pool
   defdelegate credential_usage(opts \\ []), to: Aiur.GitHub.CredentialUsage, as: :rows
   defdelegate end_cycle(), to: Aiur.GitHub.CycleFetchCache
@@ -92,6 +113,8 @@ defmodule Aiur.GitHub.Access do
 
   defdelegate quota_snapshot(server \\ Aiur.GitHub.Quota), to: Aiur.GitHub.Quota, as: :snapshot
 
+  defdelegate with_caller_shares(callers), to: Aiur.GitHub.Quota.Attribution
+
   defdelegate dispatch_status(server \\ Aiur.GitHub.Quota), to: Aiur.GitHub.Quota
 
   defdelegate cost_report(server \\ Aiur.GitHub.Quota, timeout \\ 5000),
@@ -107,6 +130,7 @@ defmodule Aiur.GitHub.Access do
   defdelegate carry(origin, fun), to: Aiur.GitHub.RequestOrigin
   defdelegate view_originated?(), to: Aiur.GitHub.RequestOrigin
   defdelegate subscribe_repo(type, full_name), to: Aiur.GitHub.ResourceEvents, as: :subscribe
+  @type freshness :: Aiur.GitHub.ResourceFetch.freshness()
   defdelegate resource_decision(), to: Aiur.GitHub.ResourceFetch, as: :decision
   defdelegate resource_need(key, fetcher, opts), to: Aiur.GitHub.ResourceFetch, as: :need
   defdelegate clear(resource_type, owner, repo), to: Aiur.GitHub.ResourceStore
@@ -115,16 +139,26 @@ defmodule Aiur.GitHub.Access do
   defdelegate drop_data(key), to: Aiur.GitHub.ResourceStore
   defdelegate drop_etag(key), to: Aiur.GitHub.ResourceStore
   defdelegate etag(key), to: Aiur.GitHub.ResourceStore
+  @spec cached_open_pull_request_listing(String.t()) :: {:ok, [map()], integer()} | :miss
+  defdelegate cached_open_pull_request_listing(repo), to: Aiur.GitHub.Access.OpenPullRequestListing, as: :cached
+
   defdelegate fetch_resource(key), to: Aiur.GitHub.ResourceStore, as: :fetch
   defdelegate flush(server \\ Aiur.GitHub.ResourceStore), to: Aiur.GitHub.ResourceStore
   defdelegate key(resource_type, owner, repo, id), to: Aiur.GitHub.ResourceStore
   defdelegate key_for_repo(resource_type, full_name, id), to: Aiur.GitHub.ResourceStore
+  @spec issue_edit_authored?(String.t(), String.t(), String.t(), term(), keyword()) :: boolean()
+  defdelegate issue_edit_authored?(repo, number, body, updated_at, opts), to: Aiur.GitHub.AgentCache
+  @spec with_issue_edit(String.t(), pos_integer(), String.t(), keyword(), (-> result)) :: result when result: var
+  defdelegate with_issue_edit(repo, number, body, opts, write), to: Aiur.GitHub.AgentCache
   defdelegate list(resource_type, owner, repo), to: Aiur.GitHub.ResourceStore
   defdelegate list_type(type, full_name), to: Aiur.GitHub.ResourceStore
   defdelegate mark_processed(key, source, version \\ nil), to: Aiur.GitHub.ResourceStore
   defdelegate membership_snapshot(owner, repo), to: Aiur.GitHub.ResourceStore
   defdelegate processed?(key, version \\ nil), to: Aiur.GitHub.ResourceStore
   defdelegate put_etag(key, etag, previous \\ :any), to: Aiur.GitHub.ResourceStore
+  @spec resource_refusal_active?(key() | nil) :: boolean()
+  defdelegate resource_refusal_active?(key), to: Aiur.GitHub.ResourceStore, as: :refusal_active?
+
   defdelegate put_resource(key, data, opts \\ []), to: Aiur.GitHub.ResourceStore
   defdelegate regression?(held, version), to: Aiur.GitHub.ResourceStore
   defdelegate replace_membership(owner, repo, expected, edges), to: Aiur.GitHub.ResourceStore

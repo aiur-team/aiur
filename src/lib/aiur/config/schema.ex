@@ -1,6 +1,11 @@
 defmodule Aiur.Config.Schema do
   @moduledoc false
 
+  # Embed defaults are copied into parent structs at compile time.
+  @nested_schema_sources Path.wildcard(Path.join(__DIR__, "schema/*.ex"))
+  for source <- @nested_schema_sources,
+      do: @external_resource(Path.relative_to(source, File.cwd!(), force: true))
+
   use Ecto.Schema
 
   import Ecto.Changeset
@@ -9,12 +14,15 @@ defmodule Aiur.Config.Schema do
 
   alias Aiur.Config.Schema.{
     Agent,
+    AgentTrigger,
     Alerts,
     Attrs,
     BuildOrder,
     BuildQueue,
+    Capacity,
     Codex,
     Compaction,
+    Dashboard,
     DashboardAuth,
     Decisions,
     ElevenLabs,
@@ -30,11 +38,15 @@ defmodule Aiur.Config.Schema do
     Netlify,
     Observability,
     Opencode,
+    Optimizer,
     Polling,
     Prewarm,
     PrHealth,
     PrWatch,
+    Release,
+    Retention,
     Server,
+    Toolchain,
     Tracker,
     Upgrade,
     Usage,
@@ -44,8 +56,9 @@ defmodule Aiur.Config.Schema do
     Workspace
   }
 
-  # Embedded struct defaults must rebuild when their nested schemas change.
+  # Keep the direct module dependencies used by these embed declarations.
   require Agent
+  require Decisions
   require Instance
   require Tracker
   require BuildQueue
@@ -53,7 +66,6 @@ defmodule Aiur.Config.Schema do
   require Experiments
   require Voice
   require Workspace
-
   @primary_key false
 
   @type t :: %__MODULE__{}
@@ -91,16 +103,28 @@ defmodule Aiur.Config.Schema do
     embeds_one(:workspace, Workspace, on_replace: :update, defaults_to_struct: true)
     embeds_one(:worker, Worker, on_replace: :update, defaults_to_struct: true)
     embeds_one(:agent, Agent, on_replace: :update, defaults_to_struct: true)
+    # @config-reference config-configuration-00 agent_triggers
+    # @config-detail agent_triggers | array | `[]` | Starts worker conversations from a UTC schedule or an event topic. |
+    embeds_many(:agent_triggers, AgentTrigger, on_replace: :delete)
+    # @config-reference config-configuration-00 held_conversation_ttl_seconds
+    # @config-detail held_conversation_ttl_seconds | integer | 3600 | Seconds a private conversation can stay held before release expires. |
+    field(:held_conversation_ttl_seconds, :integer, default: 3600)
+    # @config-reference config-optimizer optimizer
+    # @config-detail optimizer | object | built-in defaults | Schedules a read-only optimization analysis. |
+    embeds_one(:optimizer, Optimizer, on_replace: :update, defaults_to_struct: true)
     embeds_one(:compaction, Compaction, on_replace: :update, defaults_to_struct: true)
     embeds_one(:decisions, Decisions, on_replace: :update, defaults_to_struct: true)
     embeds_one(:hooks, Hooks, on_replace: :update, defaults_to_struct: true)
     embeds_one(:merge_policy, MergePolicy, on_replace: :update, defaults_to_struct: true)
     embeds_one(:monitoring, Monitoring, on_replace: :update, defaults_to_struct: true)
+    embeds_one(:retention, Retention, on_replace: :update, defaults_to_struct: true)
     embeds_one(:observability, Observability, on_replace: :update, defaults_to_struct: true)
     embeds_one(:server, Server, on_replace: :update, defaults_to_struct: true)
+    embeds_one(:dashboard, Dashboard, on_replace: :update, defaults_to_struct: true)
     embeds_one(:dashboard_auth, DashboardAuth, on_replace: :update, defaults_to_struct: true)
     embeds_one(:opencode, Opencode, on_replace: :update, defaults_to_struct: true)
     embeds_one(:experiments, Experiments, on_replace: :update, defaults_to_struct: true)
+    # The root default owns the fully-expanded nested Events struct, including export defaults.
     embeds_one(:events, Events, on_replace: :update, defaults_to_struct: true)
     # Keep new prewarm defaults present even when a config omits the whole block.
     embeds_one(:prewarm, Prewarm, on_replace: :update, defaults_to_struct: true)
@@ -112,9 +136,12 @@ defmodule Aiur.Config.Schema do
     embeds_one(:webhooks, Webhooks, on_replace: :update, defaults_to_struct: true)
     embeds_one(:elevenlabs, ElevenLabs, on_replace: :update, defaults_to_struct: true)
     embeds_one(:voice, Voice, on_replace: :update, defaults_to_struct: true)
+    embeds_one(:release, Release, on_replace: :update, defaults_to_struct: true)
     embeds_one(:upgrade, Upgrade, on_replace: :update, defaults_to_struct: true)
+    embeds_one(:toolchain, Toolchain, on_replace: :update, defaults_to_struct: true)
     embeds_one(:usage, Usage, on_replace: :update, defaults_to_struct: true)
     embeds_one(:netlify, Netlify, on_replace: :update, defaults_to_struct: true)
+    embeds_one(:capacity, Capacity, on_replace: :update, defaults_to_struct: true)
     # Keep the Executor sweep settings in the same parsed settings snapshot.
     embeds_one(:executor, Executor, on_replace: :update, defaults_to_struct: true)
   end
@@ -216,10 +243,13 @@ defmodule Aiur.Config.Schema do
         :prompt_file,
         :debug,
         :executor_takeover_first_alert_hours,
-        :executor_takeover_continuous_alert_hours
+        :executor_takeover_continuous_alert_hours,
+        :held_conversation_ttl_seconds
       ],
       empty_values: []
     )
+    |> validate_required(:held_conversation_ttl_seconds)
+    |> validate_number(:held_conversation_ttl_seconds, greater_than: 0)
     |> validate_number(:max_vertical_panes, greater_than: 0)
     |> validate_number(:pre_warmed_sessions, greater_than_or_equal_to: 0)
     |> validate_number(:max_log_history_mb, greater_than: 0)
@@ -234,13 +264,18 @@ defmodule Aiur.Config.Schema do
     |> cast_embed(:workspace, with: &Workspace.changeset/2)
     |> cast_embed(:worker, with: &Worker.changeset/2)
     |> cast_embed(:agent, with: &Agent.changeset/2)
+    |> cast_embed(:agent_triggers, with: &AgentTrigger.changeset/2)
+    |> validate_agent_triggers()
+    |> cast_embed(:optimizer, with: &Optimizer.changeset/2)
     |> cast_embed(:compaction, with: &Compaction.changeset/2)
     |> cast_embed(:decisions, with: &Decisions.changeset/2)
     |> cast_embed(:hooks, with: &Hooks.changeset/2)
     |> cast_embed(:merge_policy, with: &MergePolicy.changeset/2)
     |> cast_embed(:monitoring, with: &Monitoring.changeset/2)
+    |> cast_embed(:retention, with: &Retention.changeset/2)
     |> cast_embed(:observability, with: &Observability.changeset/2)
     |> cast_embed(:server, with: &Server.changeset/2)
+    |> cast_embed(:dashboard, with: &Dashboard.changeset/2)
     |> cast_embed(:dashboard_auth, with: &DashboardAuth.changeset/2)
     |> cast_embed(:opencode, with: &Opencode.changeset/2)
     |> cast_embed(:experiments, with: &Experiments.changeset/2)
@@ -254,9 +289,29 @@ defmodule Aiur.Config.Schema do
     |> cast_embed(:webhooks, with: &Webhooks.changeset/2)
     |> cast_embed(:elevenlabs, with: &ElevenLabs.changeset/2)
     |> cast_embed(:voice, with: &Voice.changeset/2)
+    |> cast_embed(:release, with: &Release.changeset/2)
     |> cast_embed(:upgrade, with: &Upgrade.changeset/2)
+    |> cast_embed(:toolchain, with: &Toolchain.changeset/2)
     |> cast_embed(:usage, with: &Usage.changeset/2)
     |> cast_embed(:netlify, with: &Netlify.changeset/2)
+    |> cast_embed(:capacity, with: &Capacity.changeset/2)
+  end
+
+  defp validate_agent_triggers(changeset) do
+    case get_field(changeset, :agent_triggers, []) do
+      [] ->
+        changeset
+
+      triggers ->
+        names = Enum.map(triggers, & &1.name)
+        tracker = get_field(changeset, :tracker)
+
+        cond do
+          tracker.kind != "github" -> add_error(changeset, :agent_triggers, "requires the GitHub tracker")
+          Enum.uniq(names) != names -> add_error(changeset, :agent_triggers, "trigger names must be unique")
+          true -> changeset
+        end
+    end
   end
 
   # Ecto's integer cast truncates a float (1.5 -> 1) and coerces a numeric

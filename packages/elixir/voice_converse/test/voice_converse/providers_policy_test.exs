@@ -44,15 +44,15 @@ defmodule VoiceConverse.ProvidersPolicyTest do
     config =
       config(
         %{openai: "openai-secret", elevenlabs: "elevenlabs-secret"},
-        preference: [:openai_live, :elevenlabs_agents],
+        preference: [:openai_realtime, :elevenlabs_agents],
         privacy: %{
-          provider_allowlist: [:openai_live, :elevenlabs_agents],
-          required_provider_options: %{openai_live: %{audio_stored_by_provider: false}}
+          provider_allowlist: [:openai_realtime, :elevenlabs_agents],
+          required_provider_options: %{openai_realtime: %{audio_stored_by_provider: false}}
         }
       )
 
     assert {:ok, %{id: :elevenlabs_agents},
-            skipped: [{:openai_live, {:policy_refused, %{reason: :required_option_unmet}}}]} =
+            skipped: [{:openai_realtime, {:policy_refused, %{reason: :required_option_unmet}}}]} =
              Providers.resolve(config)
   end
 
@@ -60,7 +60,7 @@ defmodule VoiceConverse.ProvidersPolicyTest do
     config =
       config(
         %{anthropic: "anthropic-secret"},
-        preference: [:openai_live],
+        preference: [:openai_live, :text_only],
         on_missing_credential: :text_only,
         privacy: %{provider_allowlist: [:openai_live]}
       )

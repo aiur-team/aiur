@@ -41,6 +41,94 @@ defmodule Aiur.Orchestrator.StaleApprovedHeadTest do
     refute_received {:classifier_args, _, _, _}
   end
 
+  describe "agent review (#8555)" do
+    @reviewed String.duplicate("a", 40)
+    @pushed String.duplicate("b", 40)
+    @reviewed_at "2026-12-01T12:00:00Z"
+    @armed_at "2026-12-01T12:01:00Z"
+    @pushed_review_at "2026-12-01T12:02:00Z"
+    @agent_pr %{
+      "reviewDecision" => "REVIEW_REQUIRED",
+      "headRefOid" => @pushed,
+      "author" => %{"login" => "worker"},
+      "autoMergeRequest" => %{"enabledAt" => @armed_at},
+      "agentReviews" => %{
+        "nodes" => [
+          %{"body" => "Agent review at #{@reviewed}\n\nNo findings.", "author" => %{"login" => "worker"}, "commit" => %{"oid" => @reviewed}, "submittedAt" => @reviewed_at},
+          # Neither another login's review nor a review naming a different head counts.
+          %{"body" => "Agent review at #{@pushed}", "author" => %{"login" => "someone"}, "commit" => %{"oid" => @pushed}},
+          %{"body" => "Agent review at #{@reviewed}", "author" => %{"login" => "worker"}, "commit" => %{"oid" => @pushed}}
+        ]
+      }
+    }
+
+    test "a push past the reviewed head disables auto-merge without paging the Executor" do
+      ticket = "agent-review-push-#{System.unique_integer([:positive])}"
+      topic = "ticket.#{ticket}.agent.attention.stale_approved_pr_head"
+      :ok = Exchange.subscribe(topic)
+      on_exit(fn -> Exchange.unsubscribe(topic) end)
+      parent = self()
+      opts = opts(parent, {:changed, %{reason: :contribution_changed, hunks: [%{file: "lib/new.ex"}]}}, @agent_pr) |> Keyword.put(:agent_review?, true)
+
+      assert :ok = StaleApprovedHead.reconcile(ticket, 77, opts)
+      assert_received {:classifier_args, @reviewed, @pushed, 77}
+      assert_received {:graphql, "AiurDisableAutoMerge", %{"id" => "PR_77"}}
+      refute_receive {:event, %{topic: ^topic}}, 50
+    end
+
+    test "a body edit naming the pushed head does not keep an unreviewed push armed" do
+      parent = self()
+      pr = Map.put(@agent_pr, "body", "## Agent review\n\nReviewed head: #{@pushed}\n")
+      opts = opts(parent, {:changed, %{reason: :contribution_changed, hunks: []}}, pr) |> Keyword.put(:agent_review?, true)
+
+      assert :ok = StaleApprovedHead.reconcile("42", 77, opts)
+      assert_received {:classifier_args, @reviewed, @pushed, 77}
+      assert_received {:graphql, "AiurDisableAutoMerge", _}
+    end
+
+    test "an approved Aiur agent-reviewed PR disarms on an identical contribution push" do
+      write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "aiur-team/aiur")
+      pr = Map.merge(@agent_pr, %{"reviewDecision" => "APPROVED", "reviews" => %{"nodes" => [%{"commit" => %{"oid" => @reviewed}}]}})
+      opts = opts(self(), :identical, pr) |> Keyword.put(:agent_review?, true)
+
+      assert :ok = StaleApprovedHead.reconcile("42", 77, opts)
+      assert_received {:graphql, "AiurDisableAutoMerge", %{"id" => "PR_77"}}
+    end
+
+    test "a review submitted after arming cannot carry the old arm to the new Aiur head" do
+      write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "aiur-team/aiur")
+      reviewed = %{"body" => "Agent review at #{@pushed}", "author" => %{"login" => "worker"}, "commit" => %{"oid" => @pushed}, "submittedAt" => @pushed_review_at}
+      pr = update_in(@agent_pr, ["agentReviews", "nodes"], &(&1 ++ [reviewed]))
+      verdict = {:changed, %{reason: :contribution_changed, hunks: []}}
+
+      assert :ok = StaleApprovedHead.reconcile("42", 77, opts(self(), verdict, pr) |> Keyword.put(:agent_review?, true))
+      assert_received {:graphql, "AiurDisableAutoMerge", %{"id" => "PR_77"}}
+
+      rearmed_pr = put_in(pr, ["autoMergeRequest", "enabledAt"], @pushed_review_at)
+      assert :ok = StaleApprovedHead.reconcile("42", 77, opts(self(), verdict, rearmed_pr) |> Keyword.put(:agent_review?, true))
+      refute_received {:graphql, "AiurDisableAutoMerge", _}
+    end
+
+    test "an armed PR whose head carries the latest agent review stays armed" do
+      parent = self()
+      reviewed = %{"body" => "Agent review at #{@pushed}", "author" => %{"login" => "worker"}, "commit" => %{"oid" => @pushed}}
+      pr = update_in(@agent_pr, ["agentReviews", "nodes"], &(&1 ++ [reviewed]))
+
+      assert :ok = StaleApprovedHead.reconcile("42", 77, opts(parent, :identical, pr) |> Keyword.put(:agent_review?, true))
+      refute_received {:classifier_args, _, _, _}
+      refute_received {:graphql, "AiurDisableAutoMerge", _}
+    end
+
+    test "human review leaves an unapproved armed PR alone" do
+      parent = self()
+      opts = opts(parent, {:changed, %{reason: :contribution_changed, hunks: []}}, @agent_pr) |> Keyword.put(:agent_review?, false)
+
+      assert :ok = StaleApprovedHead.reconcile("42", 77, opts)
+      refute_received {:classifier_args, _, _, _}
+      refute_received {:graphql, "AiurDisableAutoMerge", _}
+    end
+  end
+
   test "identical contribution does not withdraw auto-merge" do
     parent = self()
     assert :ok = StaleApprovedHead.reconcile("42", 77, opts(parent, :identical))
@@ -105,7 +193,7 @@ defmodule Aiur.Orchestrator.StaleApprovedHeadTest do
     assert reason =~ "missing_github_token"
   end
 
-  defp opts(parent, verdict) do
+  defp opts(parent, verdict, pr_fields \\ %{}) do
     request_fun = fn req ->
       query = req.body["query"]
       variables = req.body["variables"]
@@ -117,13 +205,17 @@ defmodule Aiur.Orchestrator.StaleApprovedHeadTest do
           "AiurStaleApprovedHead" ->
             %{
               "repository" => %{
-                "pullRequest" => %{
-                  "state" => "OPEN",
-                  "headRefOid" => "new-head",
-                  "reviewDecision" => "APPROVED",
-                  "autoMergeRequest" => %{"enabledAt" => "now"},
-                  "reviews" => %{"nodes" => [%{"commit" => %{"oid" => "approved-head"}}]}
-                }
+                "pullRequest" =>
+                  Map.merge(
+                    %{
+                      "state" => "OPEN",
+                      "headRefOid" => "new-head",
+                      "reviewDecision" => "APPROVED",
+                      "autoMergeRequest" => %{"enabledAt" => "now"},
+                      "reviews" => %{"nodes" => [%{"commit" => %{"oid" => "approved-head"}}]}
+                    },
+                    pr_fields
+                  )
               }
             }
 

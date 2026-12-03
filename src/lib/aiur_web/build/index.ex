@@ -3,24 +3,28 @@ defmodule AiurWeb.Build.Index do
   use GenServer
   alias Aiur.BuildOrder.Index, as: Core
   alias AiurWeb.Build.{Freshness, HistoryCarry, IndexReader}
-  alias AiurWeb.Build.Index.RefreshState
+  alias AiurWeb.Build.Index.{Drain, LastAgents, RefreshState}
   require Logger
   @window 250
   @max_backoff 60_000
   @signals %{
     build_order_history_changed: ~w(history health catch_up planned not_queued packs)a,
     build_order_features_changed: [:features, :packs],
+    build_order_planning_pack_changed: [:pack_metadata],
     build_estimates_changed: [:estimates],
     poll_state_changed: [:capacity],
     epic_overrides_changed: [:overrides],
     build_progress_changed: ~w(queue planned not_queued packs)a,
     build_queue_changed: ~w(queue planned not_queued packs)a,
     open_tickets_updated: ~w(open planned not_queued packs)a,
+    open_issues_recorded: [:labels],
+    label_catalogue_changed: [:label_catalogue],
     build_order_pack_status_changed: [:packs],
     ticket_activity_changed: ~w(now planned not_queued)a,
     running_changed: ~w(now planned not_queued)a
   }
-  @read_parts ~w(history health catch_up features overrides settings repository open queue now planned not_queued estimates capacity packs)a
+  # Derived from `Parts.keys/0` so a declared part cannot be left unread (Features names stuck on slugs).
+  @read_parts Core.Parts.keys() ++ ~w(now planned not_queued packs)a
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []),
@@ -45,10 +49,12 @@ defmodule AiurWeb.Build.Index do
   end
 
   @doc false
-  @spec subscribe(GenServer.server()) :: :ok | {:error, term()}
-  def subscribe(server \\ __MODULE__), do: GenServer.call(server, {:subscribe, self()})
+  @spec subscribe(GenServer.server(), pid()) :: :ok | {:error, term()}
+  def subscribe(server \\ __MODULE__, subscriber \\ self()), do: GenServer.call(server, {:subscribe, subscriber})
 
   # Only the table reads mean a dead index; a fault in the cut itself must propagate.
+  defp find_ticket(all, id), do: all[id] || Enum.find_value(all, fn {_key, row} -> if row[:was] == id, do: row end)
+
   defp read_table(table) do
     # Generation is published after its data, so reading it first never pairs it with older data.
     [{:generation, generation}] = :ets.lookup(table, :generation)
@@ -145,6 +151,8 @@ defmodule AiurWeb.Build.Index do
   # Answers while the index still loads, so a mount can show the last daemon reading at once (#4915).
   def handle_call(:daemon, _from, state), do: {:reply, state.daemon, state}
 
+  def handle_call(:last_agent_snapshot, _from, state), do: {:reply, LastAgents.snapshot(state), state}
+
   def handle_call({:earlier, before, zone, days}, _from, state) do
     reply = with {:ok, index} <- state.index, do: Core.earlier(index, before, zone, days)
     {:reply, reply, state}
@@ -153,10 +161,8 @@ defmodule AiurWeb.Build.Index do
   def handle_call({:ticket, id}, _from, state) do
     reply =
       with {:ok, index} <- state.index do
-        case Map.fetch(index.all, to_string(id)) do
-          {:ok, row} -> {:ok, row}
-          :error -> {:error, :not_found}
-        end
+        row = find_ticket(index.all, to_string(id))
+        if row, do: {:ok, row}, else: {:error, :not_found}
       end
 
     {:reply, reply, state}
@@ -187,7 +193,7 @@ defmodule AiurWeb.Build.Index do
       do: {:noreply, state}
 
   def handle_info({tag, _payload}, state) when is_map_key(@signals, tag),
-    do: {:noreply, dirty(state, @signals[tag])}
+    do: {:noreply, dirty(state, Drain.keys(@signals, tag))}
 
   def handle_info(
         :fleet_changed,
@@ -196,7 +202,7 @@ defmodule AiurWeb.Build.Index do
       when map_size(subscribers) == 0,
       do: {:noreply, state}
 
-  def handle_info(:fleet_changed, state), do: {:noreply, dirty(state, [:capacity])}
+  def handle_info(:fleet_changed, state), do: {:noreply, dirty(state, Drain.keys(@signals, :poll_state_changed))}
   def handle_info(:flush, %{active?: false} = state), do: {:noreply, %{state | timer: nil}}
 
   def handle_info(:flush, %{task: nil} = state),
@@ -214,7 +220,7 @@ defmodule AiurWeb.Build.Index do
       match?({:error, :settings_loading}, Core.assemble(parts, now: clock(state)))
 
     failures =
-      if match?({:error, _}, parts[:now]) or settings_loading?, do: state.failures, else: 0
+      if RefreshState.needs_agent_retry?(parts[:now]) or settings_loading?, do: state.failures, else: 0
 
     {:noreply, finish(%{state | task: nil, failures: failures}, parts, dirty)}
   end
@@ -225,12 +231,9 @@ defmodule AiurWeb.Build.Index do
     part = state.task[:timed_out_part]
     dirty = dirty_set(state.task.dirty)
 
-    # The hung part is not reread; it stays stale until its own signal, even with no mark_failed_part clause.
-    retry = if part in [nil, :unknown], do: dirty, else: MapSet.delete(dirty, part)
+    {retry, backoff?} = RefreshState.hung_retry(dirty, part, state.parts)
     cause = if part in [nil, :unknown], do: :unknown, else: failure
-
-    # An unlocated failure rereads every part, so back off rather than loop on a reader that always crashes.
-    failures = if cause == :unknown, do: state.failures + 1, else: state.failures
+    failures = if backoff?, do: state.failures + 1, else: state.failures
 
     Logger.warning(
       "build_index read_task_failed=#{inspect(reason, limit: 20, printable_limit: 200)} failure=#{failure} parts=#{part || :unknown} part=#{part || :unknown} retry=#{Enum.join(MapSet.to_list(retry), ",")}"
@@ -332,13 +335,10 @@ defmodule AiurWeb.Build.Index do
     :ets.insert(state.table, {:daemon, block})
     :ets.insert(state.table, {:generation, generation})
 
-    %{
-      state
-      | daemon_task: nil,
-        daemon_timer_ref: timer_ref,
-        daemon: block,
-        generation: generation
-    }
+    next = %{state | daemon_task: nil, daemon_timer_ref: timer_ref, daemon: block, generation: generation}
+
+    # Results require a matching daemon_task; deactivation clears it atomically.
+    if state.daemon != nil, do: dirty(next, [:packs]), else: next
   end
 
   # An unread snapshot keeps the last good heartbeat so the footer can state its age (#4770).
@@ -442,9 +442,9 @@ defmodule AiurWeb.Build.Index do
   end
 
   defp finish(state, parts, keys) do
-    {parts, history_at} =
-      HistoryCarry.carry(state.parts, parts, keys, state.history_at, clock(state))
+    {parts, history_at} = HistoryCarry.carry(state.parts, parts, keys, state.history_at, clock(state))
 
+    {parts, now_unavailable?} = RefreshState.retain_unavailable_agents(parts, state.parts)
     next = Core.assemble(parts, now: clock(state))
 
     {parts, next, settings_loading_since_ms} =
@@ -456,8 +456,7 @@ defmodule AiurWeb.Build.Index do
     if changes,
       do: broadcast(state, Map.merge(changes, %{index_generation: generation, now: clock(state)}))
 
-    now_failed? = match?({:error, _}, parts[:now])
-    {failures, retry_dirty} = RefreshState.retry_after_finish(state, next, now_failed?, parts)
+    {failures, retry_dirty} = RefreshState.retry_after_finish(state, next, now_unavailable?, parts)
 
     state = %{
       state
@@ -476,11 +475,7 @@ defmodule AiurWeb.Build.Index do
 
     state = %{state | waiting: []}
 
-    cond do
-      MapSet.size(state.dirty) > 0 -> schedule(state)
-      now_failed? -> schedule(state)
-      true -> state
-    end
+    if MapSet.size(state.dirty) > 0 or now_unavailable?, do: schedule(state), else: state
   end
 
   defp broadcast(state, changes),

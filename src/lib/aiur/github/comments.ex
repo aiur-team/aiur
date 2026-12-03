@@ -107,7 +107,7 @@ defmodule Aiur.GitHub.Comments do
           # kept only for single-page reads; once the list paginates it is
           # dropped so the next read is unconditional — correct beats quietly
           # wrong.
-          conditional_stream_pages(request_fun, token, response, body, etag, false)
+          conditional_stream_pages(request_fun, token, response, body, etag, issue_comment_page_size(opts))
 
         {:ok, %{status: 304} = response} ->
           {:not_modified, Access.header(Map.get(response, :headers, []), "etag") || etag}
@@ -142,7 +142,7 @@ defmodule Aiur.GitHub.Comments do
 
   @spec repo_comment_stream_query(keyword()) :: String.t()
   def repo_comment_stream_query(opts) do
-    %{"sort" => "updated", "direction" => "desc", "per_page" => "100"}
+    %{"sort" => "updated", "direction" => Keyword.get(opts, :direction, "desc"), "per_page" => "100"}
     |> Access.maybe_put_query("since", Keyword.get(opts, :since))
     |> URI.encode_query()
   end
@@ -186,12 +186,7 @@ defmodule Aiur.GitHub.Comments do
 
       case request_fun.(request) do
         {:ok, %{status: 200, body: body} = response} when is_list(body) ->
-          # This repo-wide stream is read `sort=updated&direction=desc`, so
-          # everything newer than the scan's cursor lands on page 1 and a
-          # page-1 `304` genuinely certifies the whole since-window the scan
-          # reads — the one paginated read whose page-1 validator is
-          # trustworthy (website/docs-app/apis/github.md).
-          conditional_stream_pages(request_fun, token, response, body, etag, true)
+          repo_stream_pages(Keyword.get(opts, :direction), request_fun, token, response, body, etag)
 
         {:ok, %{status: 304} = response} ->
           {:not_modified, Access.header(Map.get(response, :headers, []), "etag") || etag}
@@ -205,29 +200,67 @@ defmodule Aiur.GitHub.Comments do
     end
   end
 
+  defp repo_stream_pages("asc", request, token, response, body, _etag), do: ascending_stream_pages(request, token, response, body, 5)
+
+  defp repo_stream_pages(_direction, request, token, response, body, etag),
+    do: conditional_stream_pages(request, token, response, body, etag, :stream)
+
+  # An ascending stream can gain a later page without changing its first
+  # page. Keep validators only for a partial first page.
+  defp ascending_stream_pages(_request, _token, response, body, _pages_left) when length(body) < 100,
+    do: {:ok, body, Access.header(Map.get(response, :headers, []), "etag")}
+
+  defp ascending_stream_pages(_request, _token, _response, body, 1), do: {:ok, body, nil}
+
+  defp ascending_stream_pages(request, token, response, body, pages_left) do
+    next = Access.parse_next_page_url(Map.get(response, :headers, []))
+    with {:ok, rest} <- ascending_next(request, token, next, pages_left - 1), do: {:ok, body ++ rest, nil}
+  end
+
+  defp ascending_next(_request, _token, nil, _pages_left), do: {:ok, []}
+
+  defp ascending_next(request, token, next, pages_left) do
+    case request.(%{method: :get, url: next, token: token}) do
+      {:ok, %{status: 200, body: body} = response} when is_list(body) ->
+        ascending_stream_pages(request, token, response, body, pages_left) |> drop_stream_validator()
+
+      {:ok, response} ->
+        {:error, Access.github_status_error(response)}
+
+      {:error, reason} ->
+        {:error, Access.classify_error({:error, reason})}
+    end
+  end
+
+  defp drop_stream_validator({:ok, comments, _etag}), do: {:ok, comments}
+  defp drop_stream_validator(error), do: error
+
   # Drains the remaining pages of a conditional comment-stream read and pairs
   # the full list with a retained validator (falling back to the cached one when
   # GitHub omits it), so the caller keeps a usable cache entry either way.
   #
-  # The response ETag belongs to the FIRST page only. `trust_paginated_etag?`
-  # says whether that is enough to vouch for the whole drained list: newest-first
-  # streams answer yes (everything the consumer has not seen lands on page 1),
-  # while an issue's oldest-first comment list answers no, and a paginated read
-  # then returns no validator at all so the next read is unconditional — a
-  # page-1 `304` would otherwise hide comments appended to the last page
-  # forever (website/docs-app/apis/github.md).
-  defp conditional_stream_pages(request_fun, token, response, body, etag, trust_paginated_etag?) do
+  # The first-page ETag vouches for newest-first streams. An oldest-first
+  # issue list can retain it only when the first page has room for another
+  # comment. A full final page can acquire a successor without changing.
+  defp conditional_stream_pages(request_fun, token, response, body, etag, validator_scope) do
     next = Access.parse_next_page_url(Map.get(response, :headers, []))
 
     with {:ok, comments} <- fetch_repo_comment_stream(request_fun, token, next, body) do
       retained =
-        if is_nil(next) or trust_paginated_etag? do
+        if validator_scope == :stream or (is_nil(next) and length(body) < validator_scope) do
           Access.header(Map.get(response, :headers, []), "etag") || etag
         else
           nil
         end
 
       {:ok, comments, retained}
+    end
+  end
+
+  defp issue_comment_page_size(opts) do
+    case Integer.parse(to_string(Keyword.get(opts, :per_page, 100))) do
+      {size, ""} when size > 0 -> min(size, 100)
+      _ -> 0
     end
   end
 

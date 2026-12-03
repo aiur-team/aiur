@@ -1,6 +1,6 @@
 defmodule Aiur.Experiments.Snapshot do
   @moduledoc false
-  alias Aiur.Experiments.{Catalog, Evidence, Journal, Paths, Persistence, Reader, Schema, SnapshotPersistence, WindowData}
+  alias Aiur.Experiments.{Catalog, Evaluation, Evidence, Journal, Paths, Persistence, Reader, Schema, SnapshotPersistence, WindowData}
 
   @spec freeze(String.t(), String.t() | nil, keyword()) :: {:ok, map()} | {:error, term()}
   def freeze(id, name \\ nil, opts \\ []) do
@@ -9,14 +9,35 @@ defmodule Aiur.Experiments.Snapshot do
 
   @spec prepare(String.t(), String.t() | nil, keyword()) :: {:ok, map()} | {:error, term()}
   def prepare(id, name, opts) do
+    ctx = context(opts)
+
     with :ok <- Persistence.writable(id),
          {:ok, spec, false} <- Reader.spec(id),
          name = name || default_window(spec),
-         {:ok, old} <- latest(id, name),
-         :ok <- reason(old, opts),
-         {:ok, data} <- WindowData.evaluate(spec, name, context(opts)),
+         {:ok, snapshots} <- all(id),
+         old = latest_window(snapshots, name),
+         :new <- disposition(snapshots, old, opts),
+         :ok <- Evaluation.report_progress(ctx, %{stage: :evaluating_metrics}),
+         {:ok, data} <- WindowData.evaluate(spec, name, ctx),
+         :ok <- Evaluation.report_progress(ctx, %{stage: :building_snapshot}),
          {:ok, snapshot} <- prepare_spec(spec, name, old, data, opts) do
       {:ok, %{id: id, spec: spec, name: name, old: old, snapshot: snapshot, opts: opts}}
+    end
+  end
+
+  defp disposition(snapshots, old, opts) do
+    case opts[:freeze_job_id] do
+      nil -> with :ok <- reason(old, opts), do: :new
+      job_id -> replay(snapshots, old, opts[:reason], job_id)
+    end
+  end
+
+  defp replay(_snapshots, old, nil, _job_id) when not is_nil(old), do: {:ok, %{existing: old}}
+
+  defp replay(snapshots, _old, _reason, job_id) do
+    case Enum.find(snapshots, &(&1["freeze_job_id"] == job_id)) do
+      nil -> :new
+      snapshot -> {:ok, %{existing: snapshot}}
     end
   end
 
@@ -27,6 +48,8 @@ defmodule Aiur.Experiments.Snapshot do
   end
 
   @spec commit_prepared(map()) :: {:ok, map()} | {:error, term()}
+  def commit_prepared(%{existing: snapshot}), do: {:ok, snapshot}
+
   def commit_prepared(prepared) do
     with :ok <- unchanged_spec(prepared.id, prepared.spec),
          {:ok, old} <- latest(prepared.id, prepared.name),
@@ -109,6 +132,7 @@ defmodule Aiur.Experiments.Snapshot do
     }
 
     snapshot = Map.put(snapshot, "observation_count", Enum.sum(for {_ref, result} <- data.metrics, do: length(result["observations"])))
+    snapshot = if opts[:freeze_job_id], do: Map.put(snapshot, "freeze_job_id", opts[:freeze_job_id]), else: snapshot
     Map.put(snapshot, "sha256", Evidence.hash(snapshot))
   end
 
@@ -145,9 +169,15 @@ defmodule Aiur.Experiments.Snapshot do
   @spec latest(String.t(), String.t()) :: {:ok, map() | nil} | {:error, term()}
   def latest(id, name) do
     with {:ok, snapshots} <- all(id) do
-      {:ok, snapshots |> Enum.filter(&(&1["window_name"] == name)) |> Enum.max_by(& &1["revision"], fn -> nil end)}
+      {:ok, latest_window(snapshots, name)}
     end
   end
+
+  defp latest_window(snapshots, name),
+    do:
+      snapshots
+      |> Enum.filter(&(&1["window_name"] == name))
+      |> Enum.max_by(& &1["revision"], fn -> nil end)
 
   @spec all(String.t()) :: {:ok, [map()]} | {:error, term()}
   def all(id) do
@@ -160,7 +190,7 @@ defmodule Aiur.Experiments.Snapshot do
   defp existing_revisions(id, journal) do
     missing? =
       journal
-      |> Enum.filter(&(&1["kind"] == "frozen"))
+      |> Enum.filter(&(&1["kind"] in ["frozen", "baseline_imported"]))
       |> Enum.any?(fn entry ->
         not File.regular?(Paths.file(id, "snapshots/#{entry["window"]}.r#{entry["revision"]}.json"))
       end)
@@ -180,6 +210,7 @@ defmodule Aiur.Experiments.Snapshot do
   def read(path) do
     with {:ok, snapshot} <- Reader.json(path),
          true <- Evidence.hash(Map.delete(snapshot, "sha256")) == snapshot["sha256"],
+         :ok <- imported_source_valid(snapshot),
          {:ok, snapshot} <- Schema.migrate(snapshot) do
       {:ok, snapshot}
     else
@@ -188,8 +219,27 @@ defmodule Aiur.Experiments.Snapshot do
     end
   end
 
+  defp imported_source_valid(%{"baseline_import" => %{"source_bytes_base64" => encoded, "source_sha256" => sha}}) do
+    with {:ok, bytes} <- Base.decode64(encoded),
+         true <- :crypto.hash(:sha256, bytes) |> Base.encode16(case: :lower) == sha do
+      :ok
+    else
+      _ -> {:error, :tampered}
+    end
+  end
+
+  defp imported_source_valid(_snapshot), do: :ok
+
   defp journaled(snapshot, entries) do
-    found = Enum.any?(entries, &(&1["kind"] == "frozen" and &1["window"] == snapshot["window_name"] and &1["revision"] == snapshot["revision"] and &1["sha256"] == snapshot["sha256"]))
+    kind = if snapshot["baseline_import"], do: "baseline_imported", else: "frozen"
+
+    found =
+      Enum.any?(entries, fn entry ->
+        entry["kind"] == kind and entry["window"] == snapshot["window_name"] and entry["revision"] == snapshot["revision"] and
+          entry["sha256"] == snapshot["sha256"] and
+          (kind == "frozen" or entry["source_sha256"] == get_in(snapshot, ["baseline_import", "source_sha256"]))
+      end)
+
     if found, do: :ok, else: {:error, :tampered}
   end
 end

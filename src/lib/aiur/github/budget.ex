@@ -8,7 +8,7 @@ defmodule Aiur.GitHub.Budget do
   """
 
   alias Aiur.GitHub.Access.Settings, as: AccessSettings
-  alias Aiur.GitHub.Budget.{BrokerPort, ResponseLimits, Settings, Shared, StateDir}
+  alias Aiur.GitHub.Budget.{BrokerPort, MinutePacing, ResponseLimits, Settings, Shared, StateDir}
   alias Aiur.GitHub.{CredentialHeadroom, EndpointPolicy}
 
   require Logger
@@ -227,19 +227,7 @@ defmodule Aiur.GitHub.Budget do
     end
   end
 
-  @doc """
-  Per-actor (daemon vs each agent workspace) Core/GraphQL usage and ceilings.
-
-  Reads the broker's whole actor inventory — one entry per consumer it has seen,
-  keyed by credential and consumer fingerprint — with the rolling-hour `used`
-  count, the configured `limit` (0 = no ceiling), and `reset_at_ms`: the wall-
-  clock moment the actor's usage next drops (the hold release when the actor is
-  over its ceiling, otherwise when its oldest in-window admission ages out).
-
-  Returns `%{actors: []}` when the broker is unavailable or disabled, so a
-  report command degrades to "nothing observed" rather than failing loudly on a
-  host without a broker.
-  """
+  @doc "Per-actor Core/GraphQL usage and ceilings, or no actors when unavailable."
   @spec usage(keyword()) :: map()
   def usage(opts \\ []) do
     case BrokerPort.command(["usage"], "", Keyword.put(opts, :include_token_key, false)) do
@@ -262,6 +250,19 @@ defmodule Aiur.GitHub.Budget do
   def request_resource(%{url: url}) when is_binary(url), do: EndpointPolicy.resource(url)
   def request_resource(_request), do: "core"
 
+  @doc false
+  @spec command([String.t()], String.t(), keyword()) :: {:ok, String.t()} | {:error, term()} | :bypass
+  def command(args, key, opts \\ []), do: BrokerPort.command(args, key, opts)
+
+  @doc false
+  @spec agent_families() :: [{String.t(), String.t(), boolean()}]
+  def agent_families, do: EndpointPolicy.families()
+
+  @doc false
+  @spec publish_shared_hold(map(), String.t(), String.t(), non_neg_integer()) :: :ok
+  def publish_shared_hold(request, key, resource, delay_ms),
+    do: Shared.publish_hold(request, key, resource, delay_ms)
+
   defp do_acquire(request, key, python, opts, deadline_at) do
     case Shared.hold_status(request, key) do
       :clear -> do_local_acquire(request, key, python, opts, deadline_at)
@@ -280,6 +281,9 @@ defmodule Aiur.GitHub.Budget do
       {:ok, "wait actor " <> milliseconds} ->
         retry_admission(request, key, python, opts, deadline_at, milliseconds, :actor_budget)
 
+      {:ok, "wait minute " <> metadata} ->
+        retry_admission(request, key, python, opts, deadline_at, metadata, :minute_budget)
+
       {:ok, "hold shared " <> metadata} ->
         Shared.shared_hold(deadline_at, metadata, fn hold ->
           request |> do_acquire(key, python, opts, deadline_at) |> keep_hold(hold)
@@ -288,8 +292,7 @@ defmodule Aiur.GitHub.Budget do
       {:ok, "wait " <> milliseconds} ->
         retry_admission(request, key, python, opts, deadline_at, milliseconds, :shared_budget)
 
-      # Deadline expiry differs from malformed output: Python startup can race the deadline under load, so
-      # callers may retry it (#2286). `:admission_closed` marks expiry at the admission deadline.
+      # Deadline expiry differs from malformed output and callers may retry it (#2286).
       {:error, :github_budget_broker_timeout} ->
         {:error, :admission_closed}
 
@@ -298,13 +301,10 @@ defmodule Aiur.GitHub.Budget do
     end
   end
 
-  defp retry_admission(request, key, python, opts, deadline_at, milliseconds, reason) do
-    case Integer.parse(String.trim(milliseconds)) do
-      {delay, ""} when delay > 0 ->
-        retry_or_hold(request, key, python, opts, deadline_at, delay, reason)
-
-      _invalid ->
-        {:error, :github_budget_broker_unavailable}
+  defp retry_admission(request, key, python, opts, deadline_at, metadata, reason) do
+    case MinutePacing.parse_wait(metadata, reason, request, opts) do
+      {:ok, delay, details} -> retry_or_hold(request, key, python, opts, deadline_at, delay, details)
+      :error -> {:error, :github_budget_broker_unavailable}
     end
   end
 
@@ -319,13 +319,16 @@ defmodule Aiur.GitHub.Budget do
     end
   end
 
-  defp retry_or_hold(request, key, python, opts, deadline_at, delay, reason) do
+  defp retry_or_hold(request, key, python, opts, deadline_at, delay, wait) do
+    details = if is_map(wait), do: wait, else: %{reason: wait}
+    hold = Map.merge(hold(request, delay, details.reason), details)
+
     if System.monotonic_time(:millisecond) + delay >= deadline_at do
-      maybe_alert_meter_disagreement(request, key, reason, opts)
-      {:hold, hold(request, delay, reason)}
+      if is_atom(wait), do: maybe_alert_meter_disagreement(request, key, wait, opts)
+      {:hold, hold}
     else
       Process.sleep(max(delay, @retry_floor_ms))
-      request |> do_acquire(key, python, opts, deadline_at) |> keep_hold(hold(request, delay, reason))
+      request |> do_acquire(key, python, opts, deadline_at) |> keep_hold(hold)
     end
   end
 
@@ -346,9 +349,7 @@ defmodule Aiur.GitHub.Budget do
     end
   end
 
-  # A shared hold is the token-wide cooldown, not an hourly ledger, so there is
-  # no local count to compare — the contradiction is the hold itself standing
-  # while the credential's own window still reports headroom.
+  # Minute pacing reports its own measured count. Generic waits have no count.
   defp maybe_alert_meter_disagreement(request, key, :shared_budget, opts) do
     resource = request_resource(request)
 
@@ -417,7 +418,7 @@ defmodule Aiur.GitHub.Budget do
       Integer.to_string(graphql_limit),
       "--search-limit",
       Integer.to_string(search_limit)
-    ] ++ billable_args ++ priority_args(request)
+    ] ++ billable_args ++ MinutePacing.args(request, opts) ++ Keyword.get(opts, :broker_extra_args, []) ++ priority_args(request)
   end
 
   # Main-watch (and the base-CI fixer it drives) may hold one lease above the in-flight caps so bulk

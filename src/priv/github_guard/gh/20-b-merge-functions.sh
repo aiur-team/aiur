@@ -91,7 +91,7 @@ merge_or_approve_command() {
 
     for deny_argument in "$@"; do
       case "$deny_argument" in
-        *mergePullRequest*|*addPullRequestReview*|*submitPullRequestReview*|*enablePullRequestAutoMerge*)
+        *mergePullRequest*|*enqueuePullRequest*|*addPullRequestReview*|*submitPullRequestReview*|*enablePullRequestAutoMerge*)
           unset deny_argument
           return 0
           ;;

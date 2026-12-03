@@ -12,7 +12,19 @@ defmodule Aiur.AppServer.Transport do
   @doc "Acknowledges one relay frame after the turn loop has processed it."
   @spec acknowledge(t()) :: :ok
   def acknowledge(port) when is_port(port), do: :ok
-  def acknowledge(pid) when is_pid(pid), do: relay_call(pid, :acknowledge)
+
+  def acknowledge(pid) when is_pid(pid) do
+    case acknowledge_relay(pid) do
+      :ok -> :ok
+      {:error, reason} -> exit({:shutdown, {:relay_send_failed, :ack, reason}})
+    end
+  end
+
+  defp acknowledge_relay(pid) do
+    RelayPort.call(pid, :acknowledge)
+  catch
+    :exit, reason -> {:error, reason}
+  end
 
   @doc false
   @spec manual_acknowledgements(t()) :: :ok

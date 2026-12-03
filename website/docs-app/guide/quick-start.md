@@ -1,5 +1,7 @@
 # Quick start
 
+The [Aiur agent guide](https://aiur.team/llms.txt) points coding agents to `aiur-about` for product questions, `aiur-init` for first-time setup, and `aiur-run` for operating each session.
+
 ## Install
 
 Install the npm package with Node.js (the hosted quick-start uses Node 20):
@@ -7,6 +9,11 @@ Install the npm package with Node.js (the hosted quick-start uses Node 20):
 ```bash
 npm install -g aiur-cli
 ```
+
+Run `aiur skills install` to link the bundled skills into `~/.claude/skills`,
+`~/.codex/skills`, and `~/.agents/skills`. The command preserves existing
+entries and reports any name collisions. Start a new agent session if the
+skills are missing from the current session's skill list.
 
 ## Prerequisites
 
@@ -93,6 +100,7 @@ Continue with the [GUI](/guide/gui) guide.
 | `aiur watch` | Show a one-shot board of tickets, state, and what each agent is doing; add `--interval <secs>` to refresh continuously. |
 | `aiur pause <ids…>` / `aiur pause --all` | Cooperatively pause agents by issue id. |
 | `aiur resume <ids…>` / `aiur resume --all` | Resume paused agents by issue id. |
+| `aiur redispatch <ids…> [--backend <backend>]` | Restart a live ticket on current routing or pin it to an exact configured backend name, keeping its workspace, branch, PR, and workpad. The old session stops immediately, so save important output into the workspace first; unsaved output held only in that session is lost. |
 | `aiur stop` | Stop this instance's session (BEAM + tmux). |
 | `aiur restart` | Stop the session, refresh the release, and start it again detached. Add `--no-build` to bounce on the release already on disk. |
 | `aiur --max-agents <n>` | Override the concurrent-agent cap at launch. |
@@ -101,6 +109,16 @@ Continue with the [GUI](/guide/gui) guide.
 | `aiur --todo <ids…> [--only]` | Queue selected tickets; `--only` dequeues other pending tickets. |
 
 See [CLI and control commands](/reference/cli) for the complete operational surface.
+
+After any pull request review, send its findings to the ticket's worker with
+`aiur message <ticket> "<findings>"`, including when the worker is still
+`agent:in-progress`. For a comment-only review to trigger rework, begin the
+request with an explicit `Blocking:` line.
+
+Trusted review submissions, including `COMMENTED` reviews, are relayed to a
+running in-progress worker unless they are benign approval or “looks good”
+passes. Plain PR conversation comments are relayed only when their body has an
+explicit blocking line.
 
 ## Running two daemons against one repository
 
@@ -119,6 +137,15 @@ For example, `instance.owns: [{label: "build-lane:voice"}]` sends matching work
 to the NUC while it is live and dispatching; when it stops or pauses, matching
 tickets return to the shared pool.
 
+When `AIUR_LEASE_DATABASE_URL` is configured, `aiur status` also prints the
+shared instance roster with each heartbeat's observation age, host kind,
+version, public URL, capacity, running tickets, and held tickets. Leadership
+comes from the current shared lease; missing metadata is shown as unknown.
+
+Open `/instances` on any instance's dashboard to see the roster and ticket rows
+with their observation ages. Expired heartbeats are stale during the retention
+window, then disappear.
+
 `instance.pool: false` keeps a daemon on its owned tickets only. These rules
 require the shared `AIUR_LEASE_DATABASE_URL`.
 
@@ -132,3 +159,38 @@ Register each daemon in `~/.aiur/remote-instances.yaml` as described under
 [Remote instances](/reference/cli-options#remote-instances). From the Executor
 machine, use `aiur --instance nuc status` (or another control command) to
 operate the named daemon without starting a second local Aiur run.
+
+### Migrate split label prefixes to durable ownership
+
+Use a maintenance window. Run `aiur pause` on both daemons and wait for active workers to finish. Keep
+a copy of both workflow configs, including any `instance.ignore` entries.
+Keep the configured `tracker.github.label_prefix` values in place and use them as the map keys. On OGM core, these are `pc` on the PC and `agent` on the NUC.
+
+Migration matches state labels. It leaves the labels intact and applies ownership claims using budget-paced compare-and-set writes. The JSON plan lists tickets with multiple mapped prefixes as ambiguous and tickets with a different owner gateway ID or daemon key as conflicts.
+
+Peer targets must be pinned and have reported their daemon key and the current repository within ten minutes. Refresh that information with [`aiur gateway status <peer>`](/reference/cli-gateways) before migrating.
+
+1. From the PC's checkout of the shared repository, run `aiur status` to
+   confirm the local daemon and run `aiur gateway status nuc` to observe the
+   peer daemon that serves the same repository. Set `PC_ID` and `NUC_ID` to
+   the two gateway IDs.
+2. On OGM core, run `aiur ownership migrate --map "pc=$PC_ID" --map "agent=$NUC_ID" --json`.
+   Confirm zero writes. Investigate any warning about unmatched prefixes before
+   proceeding. Resolve any ambiguous state labels, owner conflicts,
+   or unreadable ownership records before proceeding. Check for open tickets
+   that have only prefix markers such as `pc:parked`. Give each a state label
+   under its intended owner prefix while dispatch is paused. Keep its hold marker.
+3. Repeat the command with `--apply`. Verify there were no lost or unknown
+   outcomes. Run the dry run again and confirm that all tickets with mapped
+   state labels are already owned. Use `aiur ticket owner <number>` to check
+   the gateway and daemon key for individual tickets.
+4. Set `instance.ownership: github` on both daemons. Set `instance.role: primary`
+   on the NUC and `instance.role: secondary` on the PC. Remove ignore entries
+   that only duplicated the migrated ownership split. Restart both daemons,
+   run `aiur resume` on both, then use a controlled ticket eligible under the local prefix with a foreign
+   durable owner to confirm dispatch declines it with `ownership_not_owner`.
+
+To roll back, drain and pause dispatch, set `instance.ownership: off` on both
+daemons, and restore the previous roles and ignore entries. Restart both
+daemons before resuming dispatch. Existing ownership refs remain in GitHub
+and can be checked with a dry run before enabling ownership again.

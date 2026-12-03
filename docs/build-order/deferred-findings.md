@@ -169,7 +169,23 @@ critical-path capacity, or prevent completion.
 - Future disposition: compare mode positions using #5181's captures and add
   the requested browser layout assertion when correcting the alignment.
 
-## DF-015 — MP-R1 historical ratchet criterion needs reconciliation
+## DF-015 — MP-R4 research fact-sheet links lost
+
+- Severity: P2 research continuity finding, observed 2026-10-29 in #3449.
+- Evidence: at `747e862971c29f28eec311fb6cdb52154f47b092`, the research pack
+  lacks `bucket-1-refactor/MP-R4/plan.md` and `context-and-decisions.md`.
+  The current MP-N4 plan contains only its later post-refactor refresh, with
+  no link to MP-R4 §4. The historical MP-R4 acceptance criterion 4 is unproven.
+- Affected component: mobile/platform research pack, coordinator handoff.
+- Why deferred: the shipped ingress documentation is present; this gap affects
+  research traceability rather than runtime behavior. No live acceptance pass
+  is inferred from that distinction.
+- Future disposition: the research coordinator should restore stable links
+  to the fact sheet at revision
+  `6732f5f9f448b1857a9643993849635f85321e19`, or explicitly supersede that
+  handoff in the current MP-N4 plan. See the dated MP-R4 acceptance report.
+
+## DF-016 — MP-R1 historical ratchet criterion needs reconciliation
 
 - Severity: P2 acceptance-documentation debt.
 - Evidence: #3342's 2026-10-26 census found raw allowlist rows increased in
@@ -183,18 +199,3 @@ critical-path capacity, or prevent completion.
   checker does not establish the plan's stricter historical monotonic claim.
 - Future disposition: reconcile criterion 3 with reviewed extraction exceptions
   and retain the dated [acceptance evidence](../research/aiur-mobile-and-platform/acceptance/MP-R1/README.md).
-
-## DF-016 — MP-R1-GHA-6 physical promotion record remains open
-
-- Current disposition: **acceptance blocker #3828; prior deferral withdrawn**.
-- Evidence: the [Executor hold](https://github.com/aiur-team/aiur/pull/6379#issuecomment-6415265251)
-  requires #3828 to merge before MP-R1 acceptance can pass. GHA-1..5 merged as
-  #5030, #5482, #6179, #6241 and #6340; receipts are in the acceptance report.
-- Affected component: github-access physical package promotion record.
-- Prior proposal: defer physical packaging because the logical component and
-  standalone wrapper are present. The Executor rejected using that proposal
-  to waive the five-condition go/no-go record. This entry records that history;
-  it does not classify the outstanding work as non-blocking debt.
-- Next: #3828 publishes and merges its cited record, then performs the gated
-  package move or links its required no-go follow-up. The Executor rebuilds
-  main including #6365, and #3342 records evidence against that loaded build.

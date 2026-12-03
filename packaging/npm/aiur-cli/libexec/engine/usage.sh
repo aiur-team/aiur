@@ -1,16 +1,23 @@
 # One launcher module owns the usage namespace and its compatibility aliases.
 # @cli-reference aiur usage [<provider>] [--json] | Show a shared usage summary, or one provider's versioned observation envelope. JSON uses the same envelope as the authenticated API. | aiur usage codex --json
+# @cli-reference aiur usage codex --refresh | Queue a Codex usage probe on the running daemon. | aiur usage codex --refresh
 cmd_usage() {
+  if [ "$#" -eq 2 ] && [ "$1" = codex ] && [ "$2" = --refresh ]; then
+    run_control_rpc "Aiur.Usage.CLI.refresh_codex()"
+    return $?
+  fi
+
   local provider="" json=false arg
   for arg in "$@"; do
     case "$arg" in
       --json) [ "$json" = false ] || die "usage accepts --json only once"; json=true ;;
+      --refresh) die "use aiur usage codex --refresh by itself" ;;
       -*) die "usage accepts a provider and --json" ;;
       *) [ -z "$provider" ] || die "usage accepts one provider"; provider="$arg" ;;
     esac
   done
 
-  if [ -n "$provider" ] && [[ ! "$provider" =~ ^(claude|codex|github|broker|ticket|netlify)$ ]]; then
+  if [ -n "$provider" ] && [[ ! "$provider" =~ ^(claude|codex|github|broker|ticket|netlify|openrouter)$ ]]; then
     die "unknown usage provider: $provider"
   fi
   local encoded_provider expression
@@ -18,6 +25,18 @@ cmd_usage() {
   expression="Aiur.Usage.CLI.rpc(Base.decode64!(\"$encoded_provider\"), $json)"
   [ -n "$provider" ] || expression="Aiur.Usage.CLI.rpc(nil, $json)"
   run_control_rpc "$expression"
+}
+
+# @cli-reference aiur capacity [--json] | Show the capacity ("Energy") view: how much work Aiur can still start, per source and account, read from the same policy and ledger dispatch uses. JSON is the `aiur.capacity` v1 contract the authenticated API serves. | aiur capacity --json
+cmd_capacity() {
+  local json=false arg
+  for arg in "$@"; do
+    case "$arg" in
+      --json) [ "$json" = false ] || die "capacity accepts --json only once"; json=true ;;
+      *) die "capacity accepts only --json" ;;
+    esac
+  done
+  run_control_rpc "Aiur.Capacity.View.rpc($json)"
 }
 
 usage_alias() {

@@ -46,8 +46,8 @@ export function emptyMark(sec, st, mctx) {
     label = name + ' ' + show;
     sub = `${subject} ${show === 'incomplete' ? 'was only partly read' : 'could not be read'} (${why}). ${last}.` + (disclaimer ? ` This does not mean ${disclaimer}.` : '');
   } else if (show === 'filtered') {
-    label = sec === 'hist' ? 'No history in the selected epics' : 'No planned tickets in the selected epics';
-    sub = 'Clear the epic filter to see ' + (sec === 'hist' ? 'the loaded history.' : 'the build queue.');
+    label = sec === 'hist' ? 'No history in the selected lanes' : 'No planned tickets in the selected lanes';
+    sub = 'Clear the lane filter to see ' + (sec === 'hist' ? 'the loaded history.' : 'the build queue.');
   } else if (show === 'window') {
     label = 'No history in the loaded days'; sub = 'Scroll up to load earlier days.';
   } else if (sec === 'hist') {
@@ -90,10 +90,16 @@ export function renderLoading() {
 export function renderUnavailable(reason) {
   const loading = ctx.root?.querySelector('.bd-loading');
   if (!loading) return;
-  const words = { not_wired: 'no data source', timeout: 'build index read timed out', crashed: 'source crashed',
+  const words = { not_wired: 'no data source', crashed: 'source crashed',
     version: 'page out of date, reload', invalid: 'invalid data', invalid_data: 'build data failed validation',
     index_not_running: 'build index is not running', read_failed: 'build index read failed',
     epic_config_unavailable: 'Build Order settings could not be read' };
+  // A timed-out read with nothing shown yet is retried, so it stays a loading state (#8247).
+  if (reason === 'timeout') {
+    loading.innerHTML = '<span class="bd-spin"></span>Loading build timeline · slow, retrying…';
+    loading.setAttribute('role', 'status');
+    return;
+  }
   if (reason === 'settings_loading') {
     loading.textContent = 'Loading build settings…';
     loading.setAttribute('role', 'status');

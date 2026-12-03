@@ -1,5 +1,5 @@
 defmodule Aiur.GitHub.IssueLookup do
-  alias Aiur.GitHub.Access
+  alias Aiur.GitHub.{Access, Config}
   @moduledoc false
 
   @spec find(String.t(), keyword()) :: {:ok, map() | nil} | {:error, term()}
@@ -8,7 +8,15 @@ defmodule Aiur.GitHub.IssueLookup do
       url = "#{Access.base_url()}/repos/#{owner}/#{repo}/issues?state=all&sort=created&direction=desc&per_page=100"
       url = if opts[:since], do: url <> "&since=" <> URI.encode_www_form(opts[:since]), else: url
       cutoff = parse_timestamp(opts[:since])
-      pages(url, marker, token, Keyword.get(opts, :request_fun, &Access.default_request_fun/1), %{cutoff: cutoff, remaining: if(cutoff, do: :bounded_by_creation, else: 10), seen: %{}})
+
+      pages(url, marker, token, Keyword.get(opts, :request_fun, &Access.default_request_fun/1), %{
+        caller: Keyword.get(opts, :caller, "experiment_analysis_reconcile"),
+        cutoff: cutoff,
+        remaining: if(cutoff, do: :bounded_by_creation, else: 10),
+        seen: %{},
+        body_prefix?: Keyword.get(opts, :body_prefix, false),
+        author: if(opts[:body_prefix], do: Config.daemon_account())
+      })
     end
   end
 
@@ -24,7 +32,7 @@ defmodule Aiur.GitHub.IssueLookup do
   end
 
   defp fetch_page(url, marker, token, request, pagination) do
-    case request.(%{method: :get, url: url, token: token, caller: "experiment_analysis_reconcile"}) do
+    case request.(%{method: :get, url: url, token: token, caller: pagination.caller}) do
       {:ok, %{status: 200, body: rows} = response} when is_list(rows) ->
         {eligible, older} = Enum.split_while(rows, &(not before_cutoff?(&1, pagination.cutoff)))
         next = if older == [], do: Access.parse_next_page_url(Map.get(response, :headers, []))
@@ -39,7 +47,7 @@ defmodule Aiur.GitHub.IssueLookup do
   end
 
   defp resolve(rows, marker, token, request, pagination, next) do
-    matches = Enum.filter(rows, &(not Map.has_key?(&1, "pull_request") and is_binary(&1["body"]) and String.contains?(&1["body"], marker)))
+    matches = Enum.filter(rows, &matches?(&1, marker, pagination))
 
     case matches do
       [%{"number" => number, "html_url" => url}] when is_integer(number) and number > 0 and is_binary(url) -> {:ok, %{"number" => number, "url" => url}}
@@ -47,6 +55,24 @@ defmodule Aiur.GitHub.IssueLookup do
       _invalid -> {:error, :ambiguous_issue_lookup}
     end
   end
+
+  defp matches?(%{"body" => body} = row, marker, pagination) when is_binary(body) do
+    not Map.has_key?(row, "pull_request") and match_body?(body, marker, pagination.body_prefix?) and match_author?(row, pagination.author)
+  end
+
+  defp matches?(_row, _marker, _pagination), do: false
+
+  defp match_author?(_row, nil), do: true
+
+  defp match_author?(row, author) do
+    case get_in(row, ["user", "login"]) do
+      login when is_binary(login) -> String.downcase(login) == String.downcase(author)
+      _missing -> false
+    end
+  end
+
+  defp match_body?(body, marker, true), do: body == marker or String.starts_with?(body, marker <> "\n")
+  defp match_body?(body, marker, false), do: String.contains?(body, marker)
 
   # GitHub's since parameter filters updated_at, not created_at. The descending
   # creation order supplies the actual boundary, even when old issues were updated.

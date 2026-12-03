@@ -251,6 +251,7 @@ defmodule Aiur.GitHub.IssueState do
         current_issue_body,
         context.prefix,
         exclude: [new_label],
+        force_remove: Keyword.get(context.opts, :clear_terminal_state_labels, []),
         clear_terminal_state_overrides: Keyword.get(context.opts, :clear_terminal_state_overrides, false),
         on_labels: fn labels ->
           StateWriteCoordinator.verify_state_labels(context, new_label, labels, fn label ->
@@ -355,6 +356,9 @@ defmodule Aiur.GitHub.IssueState do
   end
 
   defp retry_request(request_fun, request, opts) do
+    caller = Keyword.get(opts, :write_caller)
+    request = if caller && request.method != :get, do: Map.put(request, :caller, caller), else: request
+
     Access.with_transient_retry(
       fn -> classify_raw_local_hold(request_fun.(request)) end,
       Access.transient_retry_opts(opts)

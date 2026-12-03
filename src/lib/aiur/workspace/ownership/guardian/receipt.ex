@@ -11,6 +11,15 @@ defmodule Aiur.Workspace.Ownership.Guardian.Receipt do
     end
   end
 
+  @spec persist_setup_update(map()) :: {:ok, map()} | {{:error, Aiur.Workspace.Ownership.setup_error()}, map()}
+  def persist_setup_update(next) do
+    case Store.put(next.lease.ticket, receipt(next), next.store) do
+      :ok -> {:ok, next}
+      {:error, {:store_unavailable, {:timeout, {GenServer, :call, _}}} = reason} -> {{:error, {:workspace_ownership_unavailable, reason}}, next}
+      {:error, _reason} -> {{:error, :workspace_ownership_lost}, next}
+    end
+  end
+
   @spec update_phase(map(), atom()) :: map()
   def update_phase(state, phase) do
     case Registry.update_value(state.registry, state.lease.ticket, &Map.put(&1, :phase, phase)) do
@@ -30,7 +39,7 @@ defmodule Aiur.Workspace.Ownership.Guardian.Receipt do
   end
 
   @spec persist_state(map()) :: :ok | {:error, term()}
-  def persist_state(state), do: Store.put(state.lease.ticket, receipt(state), state.store)
+  def persist_state(state), do: Store.put(state.lease.ticket, receipt(state), state.store, :infinity)
 
   defp receipt(state) do
     %{

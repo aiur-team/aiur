@@ -14,13 +14,28 @@ agent_pid_tree() {
   done
 }
 
-# pid-reuse guard: succeeds when pid $1 is alive AND its command still contains
-# the comm substring $2 the BEAM recorded. An empty comm kills unconditionally.
-# Mirrors the BEAM-side cmdline guard (Aiur.ProcessReaper) but Mac-safe via
-# `ps -o command=`, so a recycled pid whose command no longer matches is spared.
+# Mirrors Aiur.ProcessIdentity.pidfile_token/1. Field 22 of Linux stat follows
+# the last closing parenthesis, since the process name may contain spaces or ")".
+agent_pidfile_token() {
+  local pid="$1" stat started
+  local fields=()
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+  if { stat="$(< "/proc/$pid/stat")"; } 2>/dev/null; then
+    IFS=$' \t' read -r -a fields <<< "${stat##*)}"
+    started="${fields[19]:-}"
+    [[ "$started" =~ ^[0-9]+$ ]] || return 1
+    printf 'proc:%s\n' "$started"
+  else
+    stat="$(LC_ALL=C TZ=UTC ps -o lstart= -o sess= -p "$pid" 2>/dev/null)" || return 1
+    IFS=$' \t' read -r -a fields <<< "$stat"
+    [ "${#fields[@]}" -eq 6 ] || return 1
+    (IFS=:; printf 'ps:%s\n' "${fields[*]}")
+  fi
+}
+
 agent_pid_matches() {
-  local pid="$1" comm="$2" cmd
-  kill -0 "$pid" 2>/dev/null || return 1
+  local pid="$1" token="$2" comm="$3" cmd
+  [ -n "$token" ] && [ "$(agent_pidfile_token "$pid")" = "$token" ] || return 1
   [ -n "$comm" ] || return 0
   cmd="$(ps -p "$pid" -o command= 2>/dev/null || true)"
   case "$cmd" in *"$comm"*) return 0 ;; *) return 1 ;; esac
@@ -36,8 +51,7 @@ agent_pid_matches() {
 # never touching the Executor’s own default tmux. Headless agents (claude/codex
 # app-servers spawned via Port) are bare OS processes that reparent to init on a
 # BEAM crash; kill-server can't see them, so they're reaped from the pidfile by
-# process tree, checking the recorded command. A recycled pid with a matching
-# command is still possible (#2844). Idempotent.
+# process tree, checking the recorded identity and command. Idempotent.
 reap_aiur_agents() {
   local socket="$1" pidfile="${2:-}"
   local tmux_bin
@@ -52,25 +66,41 @@ reap_aiur_agents() {
 
   # Snapshot the full process tree of every still-matching headless agent before
   # signalling, so descendants that reparent mid-reap are already on the list.
-  local kind pid comm tree=() p
-  while read -r kind pid comm; do
-    [ "$kind" = "pid" ] && [ -n "$pid" ] || continue
-    agent_pid_matches "$pid" "$comm" || continue
-    while IFS= read -r p; do tree+=("$p"); done < <(agent_pid_tree "$pid")
+  local kind pid token comm tree=() branch=() p birth entry
+  while read -r kind pid token comm; do
+    [ "$kind" = "pid-v2" ] || continue
+    agent_pid_matches "$pid" "$token" "$comm" || continue
+    branch=()
+    while IFS= read -r p; do
+      if birth="$(agent_pidfile_token "$p")"; then branch+=("$p $birth"); fi
+    done < <(agent_pid_tree "$pid")
+    # Discard the snapshot if the original root vanished during collection.
+    if [ "$(agent_pidfile_token "$pid")" = "$token" ]; then tree+=("${branch[@]}"); fi
   done <"$pidfile"
 
   [ "${#tree[@]}" -gt 0 ] || return 0
 
-  for p in "${tree[@]}"; do kill -TERM "$p" 2>/dev/null || true; done
+  signal_agent_pids TERM "${tree[@]}"
   local waited=0
   while [ "$waited" -lt 20 ]; do
     local any=0
-    for p in "${tree[@]}"; do kill -0 "$p" 2>/dev/null && { any=1; break; }; done
+    for entry in "${tree[@]}"; do kill -0 "${entry%% *}" 2>/dev/null && { any=1; break; }; done
     [ "$any" -eq 0 ] && break
     sleep 0.1
     waited=$((waited + 1))
   done
-  for p in "${tree[@]}"; do kill -KILL "$p" 2>/dev/null || true; done
+  signal_agent_pids KILL "${tree[@]}"
+}
+
+signal_agent_pids() {
+  local signal="$1" entry pid
+  shift
+  for entry in "$@"; do
+    pid="${entry%% *}"
+    if [ "$(agent_pidfile_token "$pid")" = "${entry#* }" ]; then
+      kill "-$signal" "$pid" 2>/dev/null || true
+    fi
+  done
 }
 
 canonical_workspace_root() {

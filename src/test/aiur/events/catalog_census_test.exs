@@ -18,13 +18,18 @@ defmodule Aiur.Events.CatalogCensusTest do
 
     missing =
       for file <- files,
-          topic <- topics(File.read!(file)),
+          topic <- topics(read_source!(file)),
           expanded <- Map.get(@finite_topics, topic, [topic]),
           not MapSet.member?(patterns, registered_pattern(expanded)) or Catalog.lookup(String.replace(expanded, "*", "census")).owner == "unknown" do
         "#{Path.relative_to(file, @lib_root)}: #{expanded}"
       end
 
     assert missing == [], "Producer topics without catalog entries:\n" <> Enum.join(missing, "\n")
+  end
+
+  test "unreadable conversation alerts are cataloged under conversations" do
+    assert %Aiur.Events.Catalog.Entry{pattern: "system.conversation.subject_index.unreadable", owner: "conversations"} =
+             Catalog.lookup("system.conversation.subject_index.unreadable")
   end
 
   test "census ignores documentation, comments, subscriptions, paths and topic prefixes" do
@@ -43,6 +48,14 @@ defmodule Aiur.Events.CatalogCensusTest do
     '''
 
     assert topics(source) == ["ticket.*.ci.*", "ticket.*.agent.attention.*", "system.capabilities.changed"]
+  end
+
+  test "a non-reserved entry without a producer fails the census" do
+    stale = %Aiur.Events.Catalog.Entry{pattern: "ticket.*.future.unpublished", class: :live, owner: "event-bus"}
+    reserved = %{stale | reserved: true}
+
+    assert ["ticket.*.future.unpublished"] = unproduced_patterns([stale], [])
+    assert [] = unproduced_patterns([reserved], [])
   end
 
   # This census only scans topic literals under the known prefixes above. It
@@ -100,4 +113,18 @@ defmodule Aiur.Events.CatalogCensusTest do
   defp registered_pattern("executor.decision." <> _), do: "executor.#"
   defp registered_pattern("executor.command.*"), do: "executor.command.*"
   defp registered_pattern(topic), do: topic
+
+  defp unproduced_patterns(entries, producer_topics) do
+    for entry <- entries,
+        not entry.reserved,
+        not Enum.any?(producer_topics, &Aiur.Events.matches?(entry.pattern, &1)),
+        do: entry.pattern
+  end
+
+  # `File.read!/1` queues on the VM-wide file server, which async source scans
+  # saturate in CI; `:prim_file` reads in the calling process instead.
+  defp read_source!(path) do
+    {:ok, source} = :prim_file.read_file(path)
+    source
+  end
 end

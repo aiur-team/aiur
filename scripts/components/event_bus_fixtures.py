@@ -17,7 +17,8 @@ def run(check, repo):
             'Aiur.Orchestrator', 'Aiur.Orchestrator.State', 'Aiur.Config.State']
         provider.update(id='kernel', facades=['Aiur.JSONSafe'])
         (root / 'src/lib/b.ex').write_text('defmodule Aiur.JSONSafe do\nend\n')
-        for name, layer, facade in [('config', 0, 'Aiur.Config'), ('orchestration', 3, 'Aiur.Orchestrator')]:
+        for name, layer, facade in [('config', 0, 'Aiur.Config'), ('identity', 1, 'Aiur.Capabilities.Provider'),
+                                     ('orchestration', 3, 'Aiur.Orchestrator')]:
             component = json.loads(json.dumps(provider))
             component.update(id=name, layer=layer, paths=[f'src/lib/{name}.ex'], facades=[facade])
             manifest['components'].append(component)
@@ -54,12 +55,22 @@ def run(check, repo):
           source=source('Aiur.Config'), change=allowed)
 
     def membership(root):
-        marked = {p.relative_to(repo).as_posix() for p in (repo / 'src/lib/aiur').rglob('*.ex')
+        host_lib = 'src/lib/aiur'
+        backend_lib = 'packages/elixir/backends/lib/aiur'
+        marked = {p.relative_to(repo).as_posix()
+                  for lib in (host_lib, backend_lib) for p in (repo / lib).rglob('*.ex')
                   if '# aiur:event-bus-boundary-member' in p.read_text()}
-        assert 'src/lib/aiur/events/journal.ex' in marked, 'journal must remain a bus member'
-        event_paths = {p for p in bus['paths'] if p.startswith('src/lib/aiur/events/')}
-        assert event_paths == {p for p in marked if p.startswith('src/lib/aiur/events/')} | {
-            'src/lib/aiur/events/trust_classifier.ex'}, 'manifest must own every marked event module and trust port'
+        assert f'{backend_lib}/events/journal.ex' in marked, 'journal must remain a bus member'
+        event_roots = (f'{host_lib}/events/', f'{backend_lib}/events/')
+        event_paths = {p for p in bus['paths'] if p.startswith(event_roots)}
+        assert event_paths == {p for p in marked if p.startswith(event_roots)} | {
+            # Registry adapter, outside the bus-core boundary.
+            'src/lib/aiur/events/capability_provider.ex',
+            'src/lib/aiur/events/trust_classifier.ex',
+            # MP-R2-C6-T04: PubSub consumer adapter, outside the bus-core boundary.
+            'src/lib/aiur/events/durable_consumer/export_source.ex',
+            # Outbound delivery consumes ExportSource without joining the bus-core boundary.
+            'src/lib/aiur/events/outbound/delivery.ex'}, 'manifest must own every marked event module and boundary adapter'
         assert marked <= set(bus['paths']), 'manifest must own marked members outside events too'
         contract(root)
         directory = root / 'src/lib/aiur/events'

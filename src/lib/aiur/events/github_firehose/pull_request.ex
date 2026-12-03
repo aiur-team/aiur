@@ -3,6 +3,7 @@ defmodule Aiur.Events.GithubFirehose.PullRequest do
 
   alias Aiur.Events.GithubKeys
   alias Aiur.Events.PostDeployChecks
+  alias Aiur.PrePrEvidence
   alias Aiur.RecentMerge
 
   @spec translate(map(), keyword()) :: {String.t(), map(), keyword()} | nil
@@ -21,8 +22,17 @@ defmodule Aiur.Events.GithubFirehose.PullRequest do
         publish_opts = [
           actor: actor,
           issue_number: id,
+          identity: trusted_identity(id),
           bypass_contamination: merged?,
-          dedup_key: pr_dedup_key(repo_name, pr_number, action, head_sha, id, merged?)
+          dedup_key:
+            pr_dedup_key(
+              repo_name,
+              pr_number,
+              action,
+              head_sha,
+              id,
+              merged?
+            )
         ]
 
         payload = %{action: action, pr: pr, timestamp: Map.get(event, "created_at"), repository: repo_name}
@@ -64,12 +74,16 @@ defmodule Aiur.Events.GithubFirehose.PullRequest do
 
     with id when is_binary(id) <-
            if(merged?, do: List.first(closing_ids) || branch_id || List.first(linked_ids), else: branch_id || List.first(closing_ids)),
-         topic when is_binary(topic) <- pr_topic(id, action, Map.get(pr, "merged")) do
+         topic when is_binary(topic) <- pr_topic(id, action, Map.get(pr, "merged")),
+         :ok <- verify_ready_evidence(action, repo_name, pr["body"], get_in(pr, ["head", "sha"])) do
       {id, topic}
     else
       _ -> nil
     end
   end
+
+  defp verify_ready_evidence("ready_for_review", repo, body, head), do: PrePrEvidence.verify_ready(repo, body, head)
+  defp verify_ready_evidence(_action, _repo, _body, _head), do: :ok
 
   defp pr_topic(id, "opened", _merged), do: "ticket.#{id}.pr.opened"
   defp pr_topic(id, "ready_for_review", _merged), do: "ticket.#{id}.pr.ready_for_review"
@@ -82,8 +96,14 @@ defmodule Aiur.Events.GithubFirehose.PullRequest do
   defp pr_dedup_key(repo, pr_number, action, head_sha, _ticket, false),
     do: GithubKeys.pr_dedup_key(repo, pr_number, action, head_sha)
 
-  defp pr_dedup_key(repo, pr_number, action, head_sha, ticket, true),
-    do: GithubKeys.pr_dedup_key(repo, pr_number, action, head_sha, ticket)
+  defp pr_dedup_key(repo, pr_number, _action, _head_sha, ticket, true),
+    do: GithubKeys.merged_pr_dedup_key(repo, pr_number, ticket)
+
+  defp trusted_identity(id) do
+    Aiur.Orchestrator.tracker_identity(id)
+  catch
+    :exit, _ -> nil
+  end
 
   # GitHub's Events API emits sparse merge notifications as action=merged.
   # Retain the older closed+merged form for replay compatibility.

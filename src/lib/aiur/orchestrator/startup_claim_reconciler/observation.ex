@@ -2,7 +2,7 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler.Observation do
   @moduledoc false
 
   alias Aiur.Issue
-  alias Aiur.Orchestrator.{CiLifecycle, DispatchPolicy, Slots, State}
+  alias Aiur.Orchestrator.{CiLifecycle, DispatchPolicy, State, TrackerTasks}
   alias Aiur.Workspace.Ownership
 
   @grace_ms 60_000
@@ -51,21 +51,28 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler.Observation do
   defp orphan?(state, issue, opts) do
     DispatchPolicy.state_slug(issue.state) == "in-progress" and is_binary(issue.identifier) and
       not Issue.paused?(issue) and not Issue.held?(issue) and
-      not rework_waiting_for_capacity?(state, issue) and
+      not orchestrator_entry?(state, issue) and
       not tracked?(state, issue) and
       lease_free?(issue, opts)
   end
 
-  defp rework_waiting_for_capacity?(state, issue) do
-    DispatchPolicy.state_slug(issue.state) == "rework" and
-      Slots.available_slots(state) == 0
+  # A paused/deactivated entry can deliberately outlive its worker process.
+  # Any current orchestrator entry is ownership evidence; only missing entries
+  # are eligible for orphan recovery.
+  @spec orchestrator_entry?(State.t(), Issue.t()) :: boolean()
+  def orchestrator_entry?(state, issue) do
+    Map.has_key?(state.running, issue.id) or
+      Enum.any?(state.running, fn
+        {_issue_id, %{identifier: current}} -> to_string(current) == issue.identifier
+        _ -> false
+      end)
   end
 
   defp tracked?(state, issue) do
-    Enum.any?(state.running, fn {_id, entry} ->
-      entry[:identifier] == issue.identifier and
-        (is_nil(entry[:pid]) or State.alive?(entry[:pid]))
-    end) or Map.has_key?(state.retry_attempts, issue.id) or
+    Map.has_key?(state.retry_attempts, issue.id) or
+      TrackerTasks.running?(state, {:retry_poll, issue.id}) or
+      TrackerTasks.running?(state, {:dispatch, issue.id}) or
+      TrackerTasks.running?(state, {:dispatch_ownership, issue.id}) or
       Map.has_key?(state.auto_resume, issue.id) or
       Map.has_key?(state.dispatch_recovery.workspace_ownership.waits, issue.identifier) or
       Map.has_key?(state.dispatch_recovery.workspace_ownership.ready, issue.id)

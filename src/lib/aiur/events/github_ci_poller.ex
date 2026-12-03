@@ -10,7 +10,7 @@ defmodule Aiur.Events.GithubCIPoller do
 
   require Logger
 
-  alias Aiur.Events.GithubCIPoller.{ApprovalCarry, BaseRepair, Evaluation, Recovery}
+  alias Aiur.Events.GithubCIPoller.{ApprovalCarry, BaseRepair, Evaluation, LintFailure, Recovery, RetryEvidence, RetryEvidenceOutbox, UnavailableCI}
   alias Aiur.GitHub.{Access, CiReadiness, Client}
   alias Aiur.Stacking.StackBaseEvidence
 
@@ -20,8 +20,27 @@ defmodule Aiur.Events.GithubCIPoller do
   @default_max_concurrency 4
   @default_target_timeout 60_000
 
+  @spec observe_retry_pass(map(), keyword()) :: :ok
+  defdelegate observe_retry_pass(result, opts), to: RetryEvidence, as: :observe
+
+  @spec schedule_retry_evidence(keyword(), function()) :: :ok
+  def schedule_retry_evidence(opts, recorder), do: RetryEvidenceOutbox.schedule(Keyword.put(opts, :record_suspected, recorder))
+
   @spec recover_failure(map(), map(), keyword()) :: map()
   defdelegate recover_failure(issue, result, opts), to: Recovery, as: :recover
+  @doc "Keeps an early failure for a ticket waiting on CI or an Aiur PR with red lint."
+  @spec settle_early_failure(map(), boolean()) :: map()
+  def settle_early_failure(result, true = _waiting_on_ci), do: result
+  def settle_early_failure(result, false), do: if(pr_lint_failed?(result), do: result, else: Evaluation.await_remaining_checks(result))
+
+  @doc false
+  @spec recover_lint_failure(map(), map(), keyword()) :: map()
+  defdelegate recover_lint_failure(issue, result, opts), to: LintFailure
+
+  @doc false
+  @spec pr_lint_failed?(map()) :: boolean()
+  defdelegate pr_lint_failed?(result), to: LintFailure
+
   @spec complete_recovery(map(), map(), term(), keyword()) :: map()
   defdelegate complete_recovery(issue, result, recovered, opts), to: Recovery, as: :complete
   @spec record_failure(map(), map(), keyword()) :: :ok | {:error, term()}
@@ -179,6 +198,7 @@ defmodule Aiur.Events.GithubCIPoller do
             Evaluation.evaluate(check_runs, commit_status)
             |> Evaluation.ignore_stale_failures(check_runs, commit_status, pr)
             |> Evaluation.enforce_required_checks(check_runs, commit_status, pr, opts)
+            |> Evaluation.fail_fast(pr, opts)
             |> Evaluation.enforce_base_repair_invalidation(target, head_sha, check_runs, commit_status, opts)
             |> Map.merge(%{
               target: target,
@@ -186,15 +206,19 @@ defmodule Aiur.Events.GithubCIPoller do
               head_sha: head_sha,
               base_sha: get_in(pr, ["base", "sha"]),
               ready_at_ms: Map.get(pr, "ready_at_ms"),
+              pr_body: Map.get(pr, "body"),
+              repository: get_in(pr, ["base", "repo", "full_name"]),
               reviewed_head?: Map.get(pr, "reviewed_head?")
             })
             |> Map.merge(Evaluation.merge_queue_observation(pr))
+            |> UnavailableCI.settle(opts)
             |> log_classification()
 
           {:ok, {:unchanged, recovered_invalidation}} ->
             Evaluation.evaluate(check_runs, commit_status)
             |> Evaluation.ignore_stale_failures(check_runs, commit_status, pr)
             |> Evaluation.enforce_required_checks(check_runs, commit_status, pr, opts)
+            |> Evaluation.fail_fast(pr, opts)
             |> Evaluation.enforce_base_repair_invalidation(target, head_sha, check_runs, commit_status, opts)
             |> Map.merge(%{
               target: target,
@@ -202,10 +226,13 @@ defmodule Aiur.Events.GithubCIPoller do
               head_sha: head_sha,
               base_sha: get_in(pr, ["base", "sha"]),
               ready_at_ms: Map.get(pr, "ready_at_ms"),
+              pr_body: Map.get(pr, "body"),
+              repository: get_in(pr, ["base", "repo", "full_name"]),
               reviewed_head?: Map.get(pr, "reviewed_head?"),
               base_repair_invalidation: recovered_invalidation
             })
             |> Map.merge(Evaluation.merge_queue_observation(pr))
+            |> UnavailableCI.settle(opts)
             |> log_classification()
 
           {:ok, {:repaired, invalidation}} ->
@@ -388,6 +415,7 @@ defmodule Aiur.Events.GithubCIPoller do
       {:ok, ^observed_head_sha} ->
         Evaluation.evaluate(check_runs, commit_status)
         |> Evaluation.enforce_required_checks(check_runs, commit_status, current_pr, opts)
+        |> Evaluation.fail_fast(current_pr, opts)
         |> Evaluation.enforce_base_repair_invalidation(target, observed_head_sha, check_runs, commit_status, opts)
         |> Map.merge(%{
           target: target,
@@ -399,8 +427,10 @@ defmodule Aiur.Events.GithubCIPoller do
           mergeable: normalize_mergeable(Map.get(current_pr, "mergeable"))
         })
         |> Map.put(:ready_at_ms, Map.get(current_pr, "ready_at_ms"))
+        |> Map.put(:pr_body, Map.get(current_pr, "body"))
         |> Map.put(:reviewed_head?, Map.get(current_pr, "reviewed_head?"))
         |> Map.merge(Evaluation.merge_queue_observation(current_pr))
+        |> UnavailableCI.settle(opts)
         |> log_classification()
 
       {:ok, current_head_sha} ->

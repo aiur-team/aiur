@@ -215,9 +215,21 @@ defmodule Aiur.AiurAgentSkillTest do
     relay = File.read!(Path.join(@claude_skill, "emit-and-subscribe.md"))
 
     assert skill =~ "A question phrased as “A or B?” must produce clickable A/B options"
-    assert relay =~ "you **must** encode them"
-    assert relay =~ "does not replace `decision.requested`"
-    assert relay =~ "free-text-only Decision only when predefined choices would genuinely be"
+    assert relay =~ "**2–3 suggested responses**"
+    assert relay =~ "putting the recommended option first"
+    assert relay =~ "`recommendation.option_id` at its `id`"
+    assert relay =~ "Neither event replaces `decision.requested`"
+    assert relay =~ "Use free text alone only when predefined choices would genuinely mislead"
+  end
+
+  test "native questions fall back to a Decision unless captured with a Command id" do
+    attention = File.read!(Path.join(@claude_skill, "attention-and-resolve.md"))
+    attention = String.replace(attention, ~r/\s+/, " ")
+
+    assert attention =~ "Native capture is off by default"
+    assert attention =~ "If the tool replies “Executor input is unavailable”, the question was not recorded: emit `decision.requested`"
+    assert attention =~ "Only when the reply includes a Command id is the question captured"
+    assert attention =~ "do not also emit `decision.requested` for that captured question"
   end
 
   test "Command authoring assumes the operator has zero ticket context" do
@@ -314,8 +326,9 @@ defmodule Aiur.AiurAgentSkillTest do
     assert stub_doc =~ "commit and push the dependency before emitting readiness"
     assert stub_doc =~ "same validated `ref` and `sha`"
     assert stub_doc =~ "matching validated branch-push"
-    assert stub_doc =~ "local pause generation"
-    assert stub_doc =~ ~s|reason: "dependency", blocker_identifier: "N"|
+    assert stub_doc =~ "Don't emit a dependency `pause.request`"
+    assert stub_doc =~ "only an Executor-confirmed link pauses you"
+    assert shared_prompt =~ "Never emit a dependency `pause.request` for a blocker you declared"
     assert stub_doc =~ "publish the integrated commit before announcing readiness"
     assert stub_doc =~ "When you produce a dependency"
     assert stub_doc =~ "responsible for the readiness signal"
@@ -327,6 +340,8 @@ defmodule Aiur.AiurAgentSkillTest do
     assert emit_doc =~ "required single-attempt, fire-and-forget emissions"
     assert shared_prompt =~ "Resume on explicit unblocked; inspect branch pushes"
     assert shared_prompt =~ "Never infer readiness from `branch.push` alone"
+    assert shared_prompt =~ "human_required` only for decisions that belong to the operator"
+    assert shared_prompt =~ "Routine engineering choices"
     assert repo_prompt =~ "explicit signal as readiness to consume"
     assert repo_prompt =~ "Never infer readiness from `branch.push` alone"
     assert repo_prompt =~ "remove temporary stubs"
@@ -349,6 +364,13 @@ defmodule Aiur.AiurAgentSkillTest do
     assert repo_prompt =~ "Stage every temporary file in a workspace-local path"
     assert repo_prompt =~ "Never write a GitHub comment or PR body to a bare `/tmp/<generic-name>`"
     assert repo_prompt =~ "For a comment body this means diffing, not checking the status code"
+  end
+
+  test "shared prompt reads pending operator work before a handoff" do
+    shared_prompt = one_line(File.read!(Path.join(@repo_root, "src/prompts/shared-agent-instructions.md")))
+    assert shared_prompt =~ "Operator messages before handoff"
+    assert shared_prompt =~ "read every operator message delivered into the current turn"
+    assert shared_prompt =~ "A queued or unconfirmed message is not evidence that the"
   end
 
   defp one_line(text), do: String.replace(text, ~r/\s+/, " ")

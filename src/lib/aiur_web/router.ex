@@ -44,19 +44,75 @@ defmodule AiurWeb.Router do
     plug(AiurWeb.ClientTokenAuth)
   end
 
+  # CORS runs first so the 401 for a signed-out page still carries CORS headers.
+  pipeline :gateway_summary do
+    plug(AiurWeb.DashboardCors)
+    plug(:fetch_session)
+    plug(AiurWeb.GatewaySummaryAuth)
+  end
+
+  # Browser writes from this gateway's own pages or a listed peer's page: preflighted, `X-Aiur-Request`, a session.
+  pipeline :gateway_write do
+    plug(AiurWeb.DashboardCors)
+    plug(:fetch_session)
+    plug(AiurWeb.GatewaySummaryAuth, write?: true)
+    plug(:require_custom_header)
+    plug(:require_dashboard_writable)
+    plug(:verify_gateway_write_origin)
+  end
+
   pipeline :control_token do
     plug(:fetch_session)
     plug(AiurWeb.ControlTokenAuth)
+  end
+
+  pipeline :executor_hook_delivery_auth do
+    plug(AiurWeb.ExecutorHookAuth, delivery: true)
+  end
+
+  pipeline :executor_hook_auth do
+    plug(AiurWeb.ExecutorHookAuth)
   end
 
   pipeline :supervisor_auth do
     plug(AiurWeb.SupervisorAuth)
   end
 
+  # Ticket-scoped Commands API: the caller carries a short-lived grant minted
+  # by a host server, never the instance supervisor credential.
+  pipeline :commands_scope_auth do
+    plug(AiurWeb.CommandsScopeAuth)
+  end
+
+  pipeline :ticket_detail_auth do
+    plug(:fetch_session)
+    plug(AiurWeb.TicketDetailAuth)
+  end
+
+  pipeline :ticket_detail_media_auth do
+    plug(AiurWeb.TicketDetailMediaAuth)
+  end
+
+  # Operator↔Executor thread API: a host grant, a client token or the dashboard session.
+  pipeline :executor_thread_read do
+    plug(:fetch_session)
+    plug(AiurWeb.ExecutorThreadAuth)
+  end
+
+  pipeline :executor_thread_write do
+    plug(:fetch_session)
+    plug(AiurWeb.ExecutorThreadAuth, write?: true)
+  end
+
   # GitHub webhook deliveries carry no bearer token and no browser session:
   # they authenticate by HMAC signature over the raw body, so they need their
   # own pipeline rather than the dashboard or supervisor auth pipelines.
   pipeline :github_webhook do
+    plug(AiurWeb.GithubWebhook.Auth)
+  end
+
+  pipeline :gateway_webhook_relay do
+    plug(AiurWeb.GithubWebhook.RelayAuth)
     plug(AiurWeb.GithubWebhook.Auth)
   end
 
@@ -100,14 +156,26 @@ defmodule AiurWeb.Router do
     plug(:require_dashboard_writable)
   end
 
-  alias AiurWeb.Routes.{Api, Capabilities, Control, DashboardPages, Decisions, Experiments, GithubWebhook, Streamdeck}
+  alias AiurWeb.Routes.{Api, Capabilities, CommandsApi, Control, DashboardPages, Decisions, Events, GatewayHello, GatewayPause, GatewaySummary, GithubWebhook, Streamdeck}
 
-  require AiurWeb.Routes.{Api, Capabilities, Control, DashboardPages, Decisions, Experiments, GithubWebhook, Streamdeck}
+  require AiurWeb.Routes.{Api, Capabilities, CommandsApi, Control, DashboardPages, Decisions, GatewayHello, GatewayPause, GatewaySummary, GithubWebhook, Events, Streamdeck}
   alias AiurWeb.Api.UsageProgressRoutes
   require UsageProgressRoutes
 
   # The receiver must precede every dashboard scope.
   GithubWebhook.receiver()
+  GatewayHello.receiver()
+
+  scope "/", AiurWeb do
+    pipe_through(:executor_hook_delivery_auth)
+    post("/api/v1/executor/hook/deliver", ExecutorHookDeliveryController, :create)
+  end
+
+  scope "/", AiurWeb do
+    pipe_through(:executor_hook_auth)
+    post("/api/v1/executor/hook", ExecutorHookController, :create)
+    match(:*, "/api/v1/executor/hook", ExecutorHookController, :method_not_allowed)
+  end
 
   get("/healthz", AiurWeb.PublicHealthController, :live)
   get("/readyz", AiurWeb.PublicHealthController, :live)
@@ -129,15 +197,47 @@ defmodule AiurWeb.Router do
   end
 
   # Decision routes and catches must precede generic issue reads.
+  CommandsApi.reads()
+  CommandsApi.mutations()
+  CommandsApi.method_catches()
+
+  scope "/", AiurWeb do
+    pipe_through(:ticket_detail_auth)
+    get("/api/v1/tickets/:identifier/detail/stream", TicketDetailApiController, :stream)
+    get("/api/v1/tickets/:identifier/detail", TicketDetailApiController, :show)
+    match(:*, "/api/v1/tickets/:identifier/detail", TicketDetailApiController, :method_not_allowed)
+  end
+
+  scope "/", AiurWeb do
+    pipe_through(:ticket_detail_media_auth)
+    get("/api/v1/tickets/:identifier/media/:media_id", TicketDetailApiController, :media)
+  end
+
+  scope "/", AiurWeb do
+    pipe_through(:supervisor_auth)
+    post("/api/v1/tickets/grants", TicketDetailApiController, :mint_grant)
+  end
+
   Decisions.mutations()
   Decisions.reads()
   Decisions.method_catches()
   Control.calls()
+
+  if Mix.env() in [:dev, :test] do
+    scope "/" do
+      pipe_through([:client_token_write, :api_write])
+      post("/api/v1/memory/issues", Elixir.AiurWeb.Api.MemoryIssueController, :create)
+      match(:*, "/api/v1/memory/issues", Elixir.AiurWeb.Api.MemoryIssueController, :method_not_allowed)
+    end
+  end
+
   DashboardPages.static_assets()
   DashboardPages.pages()
-  Experiments.pages()
+  # Before Api.agent_writes(): `/api/v1/:issue_identifier/pause` would capture `gateway`.
+  GatewayPause.writes()
   Api.agent_writes()
   Api.machine_writes()
+  Events.session()
   Streamdeck.session()
   Capabilities.reads()
   # Per-ticket usage read (#5692).
@@ -149,14 +249,64 @@ defmodule AiurWeb.Router do
 
   # Account and rate-limit snapshot (#5697).
   scope "/" do
+    pipe_through([:client_token_write, :api_write, :require_writable])
+    post("/api/v1/usage/gas", AiurWeb.UsageGasApiController, :create)
+    match(:*, "/api/v1/usage/gas", AiurWeb.UsageGasApiController, :method_not_allowed)
+  end
+
+  scope "/" do
     pipe_through(:client_token_read)
     get("/api/v1/usage/accounts", AiurWeb.UsageAccountsApiController, :show)
     match(:*, "/api/v1/usage/accounts", AiurWeb.UsageAccountsApiController, :method_not_allowed)
+    get("/api/v1/usage/users/:user_id", AiurWeb.UsageAccountingApiController, :show)
+    match(:*, "/api/v1/usage/users/:user_id", AiurWeb.UsageAccountingApiController, :method_not_allowed)
     get("/api/v1/usage", AiurWeb.UsageApiController, :index)
     match(:*, "/api/v1/usage", AiurWeb.UsageApiController, :method_not_allowed)
     get("/api/v1/usage/:provider", AiurWeb.UsageApiController, :show)
     match(:*, "/api/v1/usage/:provider", AiurWeb.UsageApiController, :method_not_allowed)
+    # Capacity ("Energy") view (#7893).
+    get("/api/v1/capacity", AiurWeb.CapacityApiController, :show)
+    match(:*, "/api/v1/capacity", AiurWeb.CapacityApiController, :method_not_allowed)
   end
+
+  scope "/", AiurWeb do
+    pipe_through(:client_token_read)
+    get("/api/v1/conversations/resolve", ConversationApiController, :resolve)
+    get("/api/v1/conversations/:conversation_id/entries", ConversationApiController, :entries)
+    get("/api/v1/conversations/:conversation_id/sessions", ConversationApiController, :sessions)
+    get("/api/v1/conversations/:conversation_id/anchors", ConversationApiController, :anchors)
+    match(:*, "/api/v1/conversations/*path", ConversationApiController, :method_not_allowed_or_not_found)
+  end
+
+  scope "/", AiurWeb do
+    pipe_through(:executor_thread_read)
+    get("/api/v1/executor/thread", ExecutorThreadController, :show)
+    get("/api/v1/executor/thread/messages", ExecutorThreadController, :index)
+    get("/api/v1/executor/thread/attachments/:attachment_id", ExecutorThreadController, :attachment)
+    match(:*, "/api/v1/executor/thread/attachments/:attachment_id", ExecutorThreadController, :method_not_allowed)
+  end
+
+  scope "/", AiurWeb do
+    pipe_through(:client_token_read)
+  end
+
+  scope "/", AiurWeb do
+    pipe_through([:executor_thread_write, :require_writable])
+    post("/api/v1/executor/thread/messages", ExecutorThreadController, :create)
+    post("/api/v1/executor/thread/uploads", ExecutorThreadController, :upload)
+    match(:*, "/api/v1/executor/thread/uploads", ExecutorThreadController, :method_not_allowed)
+  end
+
+  # Only the instance supervisor mints a host grant.
+  scope "/", AiurWeb do
+    pipe_through([:supervisor_auth, :require_writable])
+    post("/api/v1/executor/thread/grants", ExecutorThreadController, :mint_grant)
+  end
+
+  alias AiurWeb.Routes.WorkflowEngine, as: WorkflowEngineRoutes
+  require WorkflowEngineRoutes
+  WorkflowEngineRoutes.routes()
+  GatewaySummary.reads()
 
   # Generic issue reads and the catch-all stay last.
   Api.reads_and_catch_all()
@@ -175,6 +325,19 @@ defmodule AiurWeb.Router do
 
   # Origin/Referer allowlist. Parses exact origins and accepts the configured
   # dashboard host or loopback equivalents Executors typically use.
+  defp verify_gateway_write_origin(conn, _opts) do
+    listed? = match?([origin] when is_binary(origin), Plug.Conn.get_req_header(conn, "origin")) and AiurWeb.DashboardCors.listed_origin?(hd(Plug.Conn.get_req_header(conn, "origin")))
+
+    if listed? or origin_allowed?(conn) do
+      conn
+    else
+      conn
+      |> Plug.Conn.put_resp_content_type("application/json")
+      |> Plug.Conn.send_resp(403, ~s({"error":"origin not allowed"}))
+      |> Plug.Conn.halt()
+    end
+  end
+
   defp verify_same_origin(conn, _opts) do
     if origin_allowed?(conn) do
       conn

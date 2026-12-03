@@ -1,6 +1,10 @@
 Code.require_file("support/test_environment.ex", __DIR__)
 Aiur.TestEnvironment.clear_inherited!()
 
+# Phoenix.PubSub instances can run independently of the Aiur application, but
+# its adapter relies on the dependency application's local process registry.
+{:ok, _started} = Application.ensure_all_started(:phoenix_pubsub)
+
 # Container probes must never observe the host's real cgroup from tests unless
 # a test explicitly installs its own fake cgroup tree.
 test_cgroup_root = Path.join(System.tmp_dir!(), "aiur-test-cgroup-disabled-#{System.unique_integer([:positive])}")
@@ -89,6 +93,7 @@ test_run_root =
   Aiur.TestTmp.start!(Path.join(System.tmp_dir!(), "aiur-elixir-tests-#{System.get_env("USER") || System.get_env("LOGNAME") || "local"}"))
 
 Application.put_env(:aiur, :test_run_root, test_run_root)
+Application.put_env(:aiur, :ownership_state_dir, Path.join(test_run_root, "ownership-state"))
 # Teardown reaps ticket containers; tests must never reach the host's Docker daemon.
 Application.put_env(:aiur, :docker_cleanup_command, fn "docker", _args, _opts -> {"", 0} end)
 
@@ -119,6 +124,7 @@ Code.require_file("support/test_support/orchestrator_child.exs", __DIR__)
 Code.require_file("support/test_support/codeowners_guard_state.exs", __DIR__)
 Code.require_file("support/test_support/runtime_children.exs", __DIR__)
 Code.require_file("support/test_support/supervisor_exit.exs", __DIR__)
+Code.require_file("support/test_support/orchestrator_runtime_guard.exs", __DIR__)
 Code.require_file("support/test_support/orchestrator_guard.exs", __DIR__)
 Code.require_file("support/test_cleanup.ex", __DIR__)
 Code.require_file("support/test_support/runner_tasks.exs", __DIR__)
@@ -155,6 +161,7 @@ Code.put_compiler_option(:no_warn_undefined, :all)
 
 # Dashboard support imports shared fixtures; load them in dependency order.
 Code.require_file("support/usage_aggregate_support.ex", __DIR__)
+Code.require_file("support/analytics_live_fixtures.exs", __DIR__)
 
 for file <-
       ~w(
@@ -164,7 +171,6 @@ for file <-
         dashboard_live_support
         dashboard_live_processes
         dashboard_live_decision_fixtures
-        dashboard_live_control_fixtures
       ) do
   Code.require_file("support/#{file}.exs", __DIR__)
 end

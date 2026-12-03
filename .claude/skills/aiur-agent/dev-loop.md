@@ -1,7 +1,9 @@
 # Dev loop
 
 In every repository, mark completed, self-reviewed work ready **before**
-entering `agent:ci-wait`. Drafts never permit handoff, even with green checks.
+entering `agent:ci-wait`. Drafts never permit handoff, even with green checks,
+except a draft blocked from outside the ticket, which may go to
+`agent:human-review` with an `outside_blocker` reason (SKILL.md, "Never idle").
 All required checks passing on the current head SHA permit
 `agent:human-review`. A green or skipped `gh pr checks` aggregate is not proof.
 Aiur PRs run fast checks; the full suite runs in the merge queue or on forced-full PRs.
@@ -152,14 +154,12 @@ blocking finding is the only enforcement they have.
 
 ## The loop
 
-In the Aiur repository, before opening or updating a PR, run `aiur pre-pr` (or
-`aiurdev pre-pr`) from the branch checkout. It runs only selected or matching
-reader tests locally; CI owns the full coverage partitions. Paste its complete
-result block into the PR body; it records the merged `origin/main` SHA and
-each gate result. It never pushes and refuses a dirty checkout. When a PR is
-open, it rewrites the body's `Tested head:` and `Base:` lines. With no PR yet
-it skips body refresh. So the order is: push, `gh pr create`, `aiur pre-pr`
-again, then hand off;
+Run `aiur pre-pr` (or `aiurdev pre-pr`) in a clean Aiur checkout before
+opening or updating a PR. It runs the shared CI lint guards and focused tests
+against the current commit. Push, create the draft, and rerun `aiur pre-pr` to
+refresh the `Tested head:` and `Base:` lines. Replace the result block in the PR
+body with the complete passing output before marking the PR ready. After a
+rework push, rerun the command and replace the block for the new head.
 
 During a turn, Aiur watches transcript events for prolonged waiting on or
 polling local test/gate commands. If the daemon's recent CI cache says the
@@ -173,9 +173,8 @@ already has green required CI. If polling continues to the stop threshold, Aiur
 pauses the worker. Pending, red, stale or unavailable CI never triggers this
 rule. `pre-pr` also omits the architectural guard tests from its local gate;
 CI continues to run them in coverage.
-`aiur_set_ticket_state` refuses `ci-wait`/`human-review` while the body fails `mix pr_body.check` at the PR head.
-If `Tested head` is stale, the refusal names both the body SHA and live PR head;
-rerun the touched tests at the pushed head and update the evidence before handback.
+Aiur handoffs to `ci-wait` and `human-review` require a valid PR body and a
+result block for the current PR head with `Result: PASS` and `PASS lint-guards`.
 
 **Resolve validation from the target repository first.** Read [`validation.md`](validation.md).
 The Elixir examples below apply only to Aiur's Elixir core.
@@ -196,7 +195,7 @@ The Elixir examples below apply only to Aiur's Elixir core.
    `cd src && mise exec -- mix aiur.affected_tests`, which maps the modules you
    changed to their sibling test files and prints the exact root-runnable test
    command (or advises `make ci` when the change cannot be scoped safely).
-   Run only affected browser specs locally (browser runs go through the build gate); CI runs the full harness.
+   Run only affected browser specs locally (browser runs go through the build gate); CI runs the full harness. From the repo root, install the pinned harness with `npm ci --prefix src/browser`, then run `npm run test:browser-self-check --prefix src/browser` once to verify the pinned Chromium can launch in this workspace. If that passes, run the affected spec through the same package: `npm run test:browser-suite --prefix src/browser -- <suite>` or `node src/browser/scripts/run-browser-tests.mjs tests/<spec>.browser.spec.mjs`. Do not use bare `npx playwright`, which can select an unrelated version when dependencies are absent. The self-check prints the failing stage and browser launch diagnostic; install Chromium with `npx --prefix src/browser playwright install chromium` when missing.
    Follow `src/prompts/shared-agent-instructions.md` for PR body evidence,
    pre-handoff guards, and test cleanup; validate each body with
    `mix pr_body.check --file <body>`. Before marking the PR ready or handing
@@ -387,6 +386,10 @@ The Elixir examples below apply only to Aiur's Elixir core.
     pushed. A missing doc that the threshold above required is a review finding —
     fix it here, not in a follow-up ticket.
 11. Implement any issues `ce-code-review` surfaces (commit + push the fixes).
+    When your prompt has an `## Agent review` section (`reviewer: agent`), follow
+    it instead: fix only the top priority levels it names, post the findings as
+    an `Agent review at <head>` PR review comment, and add the `## Agent review`
+    body block. Aiur arms auto-merge at handoff; never run `gh pr merge`.
 12. Re-run the scoped local pre-PR verification gate after review fixes if any
     code, tests, prompt, skill, or config files changed.
 13. **Integration checklist (before `gh pr ready` or `human-review`):**

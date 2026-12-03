@@ -45,7 +45,8 @@ them log anything. Work this ladder before any per-agent triage:
    roughly half agents and half the Executor's own identity, including two
    tickets the Executor filed the same day it was failing to notice them. Check
    your own filings, not just the fleet's — every ticket you open during a run
-   needs todo or the queued Build Order marker at creation unless parked.
+   needs an explicit disposition at creation. Non-feature findings start with
+   `needs-triage` plus the instance parked label; see [intake](continuous-build-intake.md).
 
    Tracked as #1793.
 
@@ -128,6 +129,11 @@ Run `aiur executor-sweep` on every observation and handle its findings first. It
 - keep feature critical-path counts/ETA separate from the deferred reliability
   and optimization ledger;
 - follow the recovery ladder for stale, looping, or feedback-blind agents;
+- treat every relabel, requeue, budget reset, park, restart, or fresh thread as
+  a recovery: in the same turn, name its root cause and either fix it or file/link
+  the issue that owns it. If unknown, say symptom-only and give the reason. On
+  the second occurrence, file the issue or add evidence to its owner before
+  another recovery; no owner issue, no second recovery.
 - keep branch freshness with the owning worker. When a PR does not contain the
   current configured integration base, route one explicit update/re-cut packet
   to that ticket's agent before review. If that bounded recovery repeats without

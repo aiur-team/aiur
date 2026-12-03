@@ -11,7 +11,6 @@ import { assertSyntheticContent, assertSyntheticMeters, assertSyntheticUsage, ex
 // duplicate of Concepts.
 const surfacePages = {
   'build': 'docs-app/concepts/build-history.md',
-  'units': 'docs-app/concepts/units.md',
   'commands': 'docs-app/concepts/commands.md',
   'streamdeck': 'docs-app/guide/stream-deck.md'
 } as const
@@ -83,7 +82,7 @@ test('published entry points stay synchronized and portable', async () => {
   ])
 
   expect(npmReadme).toBe(repoReadme)
-  expect(repoReadme).toMatch(/The npm\s+package installs the CLI, not those skills\./)
+  expect(repoReadme).toMatch(/`aiur skills install` to link the bundled skills for Claude and Codex/)
   expect(repoReadme).toContain('https://github.com/aiur-team/aiur/blob/main/LICENSE')
   expect(netlify).toMatch(
     /\[\[redirects\]\]\s+from = "\/docs\/guide\/executor-control-center"\s+to = "\/docs\/guide\/gui"\s+status = 301/
@@ -110,14 +109,15 @@ test('parity guides are linked and contain their operational contracts', async (
   expect(dashboard).toContain('| **Build** | `/`')
   expect(dashboard).toContain('[Continuous build history](/concepts/build-history)')
   expect(dashboard).not.toContain('| **Units** | `/`')
-  expect(dashboard).toContain('| **Units** (rollback) | `/units`')
+  expect(dashboard).not.toContain('| **Units** (rollback)')
+  expect(dashboard).toContain('| `/units` | Permanent redirect to /, preserving the query string. |')
   expect(dashboard).toContain('| **Commands** | `/commands`')
   expect(dashboard).toContain("Old Build Order links redirect here: `/build-orders/<root>` opens the home focused on the root's imported feature `bo-<root>`.")
   expect(dashboard).toContain('| **Analytics** | `/analytics`')
   expect(dashboard).toContain('| **Streamdeck** | `/streamdeck`')
   expect(dashboard).toContain('browser emulator for the physical Stream Deck + sidecar')
   expect(streamDeck).toContain('Mic is press-and-hold, not a click')
-  expect(streamDeck).toContain('`alert` → `stuck` → `running` → `paused` → `queued`')
+  expect(streamDeck).toContain('| Agent states | `error` → `command` → `retrying` → `active` → `ci_wait` → `usage_limited` → `parked` → `paused` → reason states → unknown |')
   expect(streamDeck).toContain('The supported deployment is Arch Linux on x64 glibc 2.28+')
   expect(streamDeck).toContain('## Physical sidecar status')
   expect(streamDeck).toContain('`STREAMDECK_BRIGHTNESS`')

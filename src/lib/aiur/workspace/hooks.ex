@@ -3,6 +3,7 @@ defmodule Aiur.Workspace.Hooks do
 
   require Logger
   alias Aiur.{AgentBuildGuard, BuildGate, Config, RepoBase, Signal}
+  alias Aiur.AgentEnvironment.GitIdentity
   alias Aiur.Workspace.{Context, Preflight, Reconstruction, Remote}
 
   @spec run_after_create(Path.t(), map(), boolean() | :materialized, String.t() | nil) ::
@@ -119,9 +120,9 @@ defmodule Aiur.Workspace.Hooks do
         |> Enum.reject(fn {name, _value} -> name == "BASH_ENV" and build_gate_env != [] end)
 
       hook_env =
-        startup_env ++ build_gate_env ++ hook_env(issue_context, runner_pid: self())
+        startup_env ++ build_gate_env ++ hook_env(issue_context, runner_pid: self()) ++ [{"AIUR_AGENT_WORKSPACE", workspace}]
 
-      case run_local_hook_command(shell, scrubbed_command, workspace, hook_env, timeout_ms) do
+      case run_local_hook_port(shell, scrubbed_command, workspace, hook_env, timeout_ms) do
         {:ok, cmd_result} ->
           elapsed_ms = System.monotonic_time(:millisecond) - started_at
 
@@ -138,11 +139,6 @@ defmodule Aiur.Workspace.Hooks do
           error
       end
     end
-  end
-
-  defp run_local_hook_command(shell, command, workspace, environment, timeout_ms) do
-    task = Task.async(fn -> run_local_hook_port(shell, command, workspace, environment, timeout_ms) end)
-    Task.await(task, :infinity)
   end
 
   defp run_local_hook_port(shell, command, workspace, environment, timeout_ms) do
@@ -358,7 +354,13 @@ defmodule Aiur.Workspace.Hooks do
     remote? = Keyword.get(opts, :remote?, false)
     runner_pid = Keyword.get(opts, :runner_pid, self())
 
+    {git_name, git_email} = GitIdentity.identity()
+
+    # Hooks write these into the workspace's local git config so merges they
+    # make are not authored by the host's global identity.
     hook_context_env = [
+      {"AIUR_GIT_NAME", git_name},
+      {"AIUR_GIT_EMAIL", git_email},
       {"AIUR_HOOK_TICKET_ID", to_string(issue_context.issue_id || "")},
       {"AIUR_HOOK_TICKET_IDENTIFIER", to_string(issue_context.issue_identifier || "")},
       {"AIUR_HOOK_RUNNER_PID", inspect(runner_pid)}

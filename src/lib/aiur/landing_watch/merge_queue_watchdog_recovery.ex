@@ -5,12 +5,14 @@ defmodule Aiur.LandingWatch.MergeQueueWatchdogRecovery do
   alias Aiur.GitHub.Access
   alias Aiur.LandingWatch.Classifier
   alias Aiur.LandingWatch.MergeQueueRecoveryAttempt
+  alias Aiur.LandingWatch.PolicyLanding
   alias Aiur.PrMerge.Queue
 
   @doc false
   @spec repair(map(), keyword()) :: :ok | {:skip, term()} | {:error, term()}
   def repair(observation, opts) do
-    with true <-
+    with false <- PolicyLanding.managed?(observation, opts),
+         true <-
            observation.draft? == false and observation.review_decision == "APPROVED" and
              observation.auto_merge_request == nil,
          :ok <- revalidate_queue_entry(observation, opts),
@@ -20,7 +22,7 @@ defmodule Aiur.LandingWatch.MergeQueueWatchdogRecovery do
 
       enqueue_after_dequeue(observation, commit_result, revalidation_result, opts)
     else
-      false -> {:skip, :queue_recovery_observation_ineligible}
+      invalid when is_boolean(invalid) -> {:skip, :queue_recovery_observation_ineligible}
       {:error, _} = error -> error
       _ -> {:skip, :queue_recovery_precondition_changed}
     end
@@ -183,8 +185,15 @@ defmodule Aiur.LandingWatch.MergeQueueWatchdogRecovery do
       get_in(pr, ["mergeQueueEntry", "id"]) == get_in(observation, [:merge_queue_entry, "id"]) and
         get_in(pr, ["mergeQueueEntry", "state"]) == "UNMERGEABLE"
 
-  defp dequeue(node_id, opts) do
-    api = graphql_api(opts, "landing_watch_unmergeable_dequeue")
+  @doc false
+  @spec dequeue_for_missing_checks(String.t(), keyword()) :: :ok | :held | {:error, term()}
+  def dequeue_for_missing_checks(node_id, opts) do
+    result = dequeue(node_id, opts, "landing_watch_queue_head_dequeue")
+    if Access.outcome(result) == :held, do: :held, else: result
+  end
+
+  defp dequeue(node_id, opts, caller \\ "landing_watch_unmergeable_dequeue") do
+    api = graphql_api(opts, caller)
 
     query =
       "mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { mergeQueueEntry { id } } }"

@@ -160,6 +160,9 @@ defmodule Aiur.Events.GithubWebhook.Normalizer do
 
   defp normalize_event(event_type, payload, repo, opts) do
     case {event_type, payload} do
+      {"issues", %{"action" => "edited", "changes" => %{"body" => _}} = edit} ->
+        Triples.issue_body_edit(edit, repo, opts)
+
       {"pull_request", payload} when is_map(payload) ->
         normalize_pull_request_event(payload, repo, opts)
 
@@ -190,7 +193,7 @@ defmodule Aiur.Events.GithubWebhook.Normalizer do
         {:error, {:malformed_payload, "issue_comment"}}
 
       CommentFilter.agent_workpad?(comment) ->
-        {:drop, :agent_workpad_comment}
+        Triples.workpad_progress_triple(issue, comment, repo)
 
       true ->
         Triples.issue_comment_triple(issue, comment, repo)

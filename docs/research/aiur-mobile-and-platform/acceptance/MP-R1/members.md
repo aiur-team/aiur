@@ -100,12 +100,10 @@ Every SHA below is an ancestor of the tested main.
 
 ## GHA extension of root #3252
 
-The original 69-member population above omitted the six later-added GHA tasks.
-The complete reviewed population is **75 tasks: 72 merged, two accepted
-administrative dispositions, and one blocking open task**.
+The reviewed population is 75 tasks: 73 merged and two accepted administrative
+dispositions. The original October evidence covers 72 merges before #8127.
 
-GHA-1 through GHA-5 have these closing PRs; all five merge commits are ancestors
-of tested main `889212aa39a2fb992da7942c6e4236f7b70be376`.
+The GHA extension adds six closing PRs.
 
 | Member | Issue | Closing PR | Merge SHA |
 | --- | --- | --- | --- |
@@ -114,24 +112,14 @@ of tested main `889212aa39a2fb992da7942c6e4236f7b70be376`.
 | MP-R1-GHA-3 | #3825 | [#6179](https://github.com/aiur-team/aiur/pull/6179) | `a250a316bbb1a43a05569ea4f5793acf74afa08c` |
 | MP-R1-GHA-4 | #3826 | [#6241](https://github.com/aiur-team/aiur/pull/6241) | `69d1f79d5fbd9e0523ea5c2bc374749e4880de74` |
 | MP-R1-GHA-5 | #3827 | [#6340](https://github.com/aiur-team/aiur/pull/6340) | `1708a001f4d31b373a8737bf837bcf297b41f2cb` |
+| MP-R1-GHA-6 | #3828 | [#8127](https://github.com/aiur-team/aiur/pull/8127) | `b808297f53e5ff246d895705bd835e11dba44dfd` |
 
-**MP-R1-GHA-6 / #3828 is OPEN and blocks acceptance.** It owns the physical
-package promotion record and its five-condition go/no-go decision.
+The [promotion record](../../bucket-1-refactor/MP-R1/github-access/promotion-record.md)
+landed on 2026-11-27 UTC with a no-go verdict for a separate Elixir package.
+This clears the #3828 merge prerequisite. Live acceptance still requires an
+Executor build containing both #8127 and #6365.
 
-The Executor's [hold](https://github.com/aiur-team/aiur/pull/6379#issuecomment-6415265251)
-withdraws the proposed deferral: MP-R1 acceptance cannot pass until #3828 merges.
-This report does not claim its record, physical package or promotion verdict exists.
-
-The logical component, injectable settings, dependency ports, facade and
-standalone wrapper are the merged GHA-1..5 work above. Conditional packaging in
-migration-plan §5 does not waive #3828's required promotion record.
-
-[DF-016](../../../../build-order/deferred-findings.md#df-016--mp-r1-gha-6-physical-promotion-record-remains-open)
-retains the withdrawn deferral's history and points back to the blocking owner.
-After #3828 merges, the Executor rebuilds on main containing #6365; this capstone
-then updates evidence against that loaded build before being handed back.
-
-## Receipt verification output
+## October receipt verification output
 
 Command: `git merge-base --is-ancestor <merge-sha> 889212aa39a2fb992da7942c6e4236f7b70be376`,
 for every SHA in the two tables above.
@@ -141,4 +129,18 @@ SHA: 889212aa39a2fb992da7942c6e4236f7b70be376
 UTC start: 2026-10-26T11:40:22.218883Z
 UTC end: 2026-10-26T11:40:23.160879Z
 72 merge commits checked; 72 ancestor checks exited 0.
+```
+
+## December prerequisite verification
+
+Command: `git merge-base --is-ancestor <merge-sha> 0fcf098eaebcd51f253c3ff432ff5aa659d2758b`,
+for #8127 (`b808297f53e5ff246d895705bd835e11dba44dfd`) and #6365
+(`8e799271993ac8b3037886312d1df4bd40f7e382`).
+
+```text
+SHA: 0fcf098eaebcd51f253c3ff432ff5aa659d2758b
+UTC start: 2026-12-03T04:19:24.101649+00:00
+UTC end: 2026-12-03T04:19:24.143972+00:00
+#8127: exit 0
+#6365: exit 0
 ```

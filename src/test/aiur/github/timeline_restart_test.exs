@@ -1,5 +1,6 @@
 defmodule Aiur.GitHub.TimelineRestartTest do
   use Aiur.TestSupport
+  import ExUnit.CaptureLog
   alias Aiur.GitHub.{DispatchAuthorization, ResourceStore, TimelineCache}
   alias Aiur.Issue
 
@@ -28,6 +29,40 @@ defmodule Aiur.GitHub.TimelineRestartTest do
            end).dispatch_authorized?
 
     refute authorize(fn _ -> flunk("decision already revalidated") end, ["someone-else"]).dispatch_authorized?
+  end
+
+  test "large nested timeline metadata is trimmed while restart retains provenance and the validator" do
+    {:ok, %{body: [event]} = reply} = response("trusted")
+    large = String.duplicate("x", 270_000)
+    oversized = event |> put_in(["actor", "avatar_url"], large) |> put_in(["label", "description"], "unused")
+    assert byte_size(Jason.encode!(oversized)) > 256 * 1024
+
+    assert %{dispatch_authorized?: true, dispatch_authorization_actor: "trusted", dispatch_authorization_label_event_id: "10"} =
+             authorize(fn _ -> {:ok, %{reply | body: [oversized]}} end)
+
+    key = ResourceStore.key(:issue_timeline, "owner", "repo", 42)
+    assert {:ok, %{data: %{"events" => [^event]}, etag: "timeline-v1"}} = ResourceStore.fetch(key)
+    reboot()
+
+    assert %{dispatch_authorized?: true, dispatch_authorization_actor: "trusted", dispatch_authorization_label_event_id: "10"} =
+             authorize(fn request ->
+               assert request.etag == "timeline-v1"
+               {:ok, %{status: 304}}
+             end)
+  end
+
+  test "a refused timeline logs the caller and defers the next authorization without fetching" do
+    {:ok, %{body: [event]} = reply} = response("trusted")
+    oversized = Map.put(event, "type", String.duplicate("x", 270_000))
+
+    log = capture_log(fn -> assert authorize(fn _ -> {:ok, %{reply | body: [oversized]}} end).dispatch_authorized? end)
+    assert log =~ "refused an oversized body"
+    assert log =~ ~s(caller="dispatch_authorization")
+
+    DispatchAuthorization.clear_cache()
+
+    assert %{dispatch_authorization: :deferred, dispatch_authorized?: false} =
+             authorize(fn _ -> flunk("refused timeline fetched during its cooldown") end)
   end
 
   test "changed provenance replaces persisted evidence" do
@@ -82,19 +117,27 @@ defmodule Aiur.GitHub.TimelineRestartTest do
            end).dispatch_authorized?
   end
 
-  test "multi-page persisted evidence cannot use a page-one validator" do
-    next = ~s(<https://api.github.com/repos/owner/repo/issues/42/timeline?per_page=50&page=2>; rel="next")
+  test "multi-page persisted evidence revalidates each page with its own validator" do
+    page_2 = "https://api.github.com/repositories/7/issues/42/timeline?per_page=50&page=2"
+    link = {"link", ~s(<#{page_2}>; rel="next")}
 
     assert authorize(fn request ->
-             if request.url =~ "page=2", do: response("trusted"), else: {:ok, %{status: 200, body: [], headers: [{"etag", "timeline-v1"}, {"link", next}]}}
+             if request.url == page_2,
+               do: put_etag(response("trusted"), "p2"),
+               else: {:ok, %{status: 200, body: [], headers: [{"etag", "p1"}, link]}}
            end).dispatch_authorized?
 
     assert {:ok, %{data: %{"single_page" => false}}} = ResourceStore.fetch(ResourceStore.key(:issue_timeline, "owner", "repo", 42))
     reboot()
 
     refute authorize(fn request ->
-             refute Map.has_key?(request, :etag)
-             response("outsider")
+             if request.url == page_2 do
+               assert request.etag == "p2"
+               response("outsider")
+             else
+               assert request.etag == "p1"
+               {:ok, %{status: 304, headers: [link]}}
+             end
            end).dispatch_authorized?
   end
 
@@ -166,6 +209,8 @@ defmodule Aiur.GitHub.TimelineRestartTest do
     event = %{"id" => 10, "event" => "labeled", "label" => %{"name" => "agent:todo"}, "actor" => %{"login" => actor}, "created_at" => "2026-01-01T00:00:00Z"}
     {:ok, %{status: 200, body: [event], headers: [{"etag", "timeline-v1"}]}}
   end
+
+  defp put_etag({:ok, response}, etag), do: {:ok, %{response | headers: [{"etag", etag}]}}
 
   defp reboot do
     :ok = ResourceStore.flush()

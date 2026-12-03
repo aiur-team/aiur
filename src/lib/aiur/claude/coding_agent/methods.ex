@@ -5,10 +5,12 @@ defmodule Aiur.Claude.CodingAgent.Methods do
   # dispatches them on the backend module.
 
   require Logger
-  alias Aiur.AgentRunner.ToolExecutor
   alias Aiur.AppServer.{Messages, OperatorDelivery, Rpc, ToolCallIdentity, ToolCallLedger, Transport, TurnState}
   alias Aiur.AppServer.Rpc.StreamDiagnostics
   alias Aiur.Claude.{AccountGeneration, AccountMeters, CodingAgent, NotificationPolicy}
+  alias Aiur.Claude.CodingAgent.NativeQuestions
+  alias Aiur.CodingAgent.Backend.ToolInvocation
+  alias Aiur.Commands.NativeCapture
 
   @doc false
   @spec handle_method(map(), map(), map(), String.t(), String.t()) :: term()
@@ -23,8 +25,8 @@ defmodule Aiur.Claude.CodingAgent.Methods do
         )
 
         case TurnState.turn_completion_status(payload) do
-          "interrupted" -> TurnState.continue_after_turn_interrupted(state, payload)
-          _ -> TurnState.continue_after_turn_completion(state)
+          "interrupted" -> TurnState.continue_after_turn_interrupted(NativeCapture.release_held(session, state, :turn_ended), payload)
+          _ -> TurnState.continue_after_turn_completion(NativeCapture.release_held(session, state, :turn_ended))
         end
 
       {:error, reason} ->
@@ -40,6 +42,7 @@ defmodule Aiur.Claude.CodingAgent.Methods do
       metadata_from_message(session.port, payload)
     )
 
+    state = NativeCapture.release_held(session, state, :turn_ended)
     TurnState.fail_pending_operator_requests(state.pending_operator_requests, {:turn_failed, params})
 
     # CLI provenance first (#2727); provider_error text never feeds the
@@ -108,6 +111,10 @@ defmodule Aiur.Claude.CodingAgent.Methods do
     end
   end
 
+  def handle_method(session, state, %{"method" => "item/tool/requestUserInput", "id" => id, "params" => params}, raw, _method) do
+    NativeQuestions.handle(session, state, id, params, raw)
+  end
+
   def handle_method(session, state, %{"method" => method} = payload, payload_string, _method)
       when is_binary(method) do
     # item/created text is assistant content, even when it repeats a refusal
@@ -148,7 +155,7 @@ defmodule Aiur.Claude.CodingAgent.Methods do
 
     execute = fn ->
       state.tool_executor
-      |> ToolExecutor.execute(tool_name, arguments, invocation_id)
+      |> ToolInvocation.execute(tool_name, arguments, invocation_id)
       |> Messages.normalize_tool_result(%{workspace: session.workspace, response_id: id})
     end
 

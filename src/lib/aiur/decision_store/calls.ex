@@ -6,9 +6,12 @@ defmodule Aiur.DecisionStore.Calls do
   alias Aiur.DecisionStore.Answers
   alias Aiur.DecisionStore.AppendRecovery
   alias Aiur.DecisionStore.Audit
+  alias Aiur.DecisionStore.CommandFacts
   alias Aiur.DecisionStore.Dispatch
   alias Aiur.DecisionStore.Enrichment
   alias Aiur.DecisionStore.Index
+  alias Aiur.DecisionStore.JournalRepair
+  alias Aiur.DecisionStore.OverrideMerges
   alias Aiur.DecisionStore.Persistence
   alias Aiur.DecisionStore.Requests
   alias Aiur.DecisionStore.RetainedSnapshot
@@ -16,6 +19,8 @@ defmodule Aiur.DecisionStore.Calls do
   alias Aiur.DecisionStore.Revisions
   alias Aiur.DecisionStore.Transport
   alias Aiur.DecisionStore.Withdrawals
+  alias Aiur.DecisionStore.WorkerHandoffs
+  alias Aiur.DecisionTicketKey
 
   @spec handle_call(term(), term(), term()) :: term()
   def handle_call(
@@ -34,6 +39,8 @@ defmodule Aiur.DecisionStore.Calls do
 
   def handle_call(:await_failure_attention_reprojection, _from, state), do: {:reply, :ok, state}
 
+  def handle_call(:repair_journal, from, state), do: JournalRepair.handle_call(from, state)
+
   def handle_call({:request, _payload, _opts}, _from, %{writable?: false} = state) do
     {:reply, {:error, {:store_unavailable, state.health}}, state}
   end
@@ -42,6 +49,38 @@ defmodule Aiur.DecisionStore.Calls do
       when operation in [:project_attention, :enrich_attention] do
     {:reply, {:error, {:store_unavailable, state.health}}, state}
   end
+
+  def handle_call({:command_fact, _id, _type, _data, _opts}, _from, %{writable?: false} = state) do
+    {:reply, {:error, :store_read_only}, state}
+  end
+
+  def handle_call({:command_fact, id, type, data, opts}, _from, state) do
+    CommandFacts.record(state, id, type, data, opts)
+  end
+
+  def handle_call({:apply_optional_command_defaults, _ticket}, _from, %{writable?: false} = state),
+    do: {:reply, {:error, :store_read_only}, state}
+
+  def handle_call({:apply_optional_command_defaults, ticket}, _from, state) do
+    decisions = Enum.filter(Map.values(state.current), &(&1.ticket.identifier == ticket and not &1.blocking and is_nil(&1.answer) and not is_nil(&1.recommendation)))
+
+    Enum.reduce_while(decisions, {:ok, state}, fn decision, {:ok, acc} ->
+      case CommandFacts.record(acc, decision.decision_id, :default_applied, %{option_id: decision.recommendation.option_id, at: DateTime.utc_now()}, []) do
+        {:reply, {:ok, _result}, next} -> {:cont, {:ok, next}}
+        {:reply, {:error, reason}, next} -> {:halt, {{:error, reason}, next}}
+      end
+    end)
+    |> case do
+      {:ok, next} -> {:reply, :ok, next}
+      {{:error, reason}, next} -> {:reply, {:error, reason}, next}
+    end
+  end
+
+  def handle_call({:override_handoff_candidates, identifier}, _from, state),
+    do: {:reply, {:ok, WorkerHandoffs.snapshots(state, identifier)}, state}
+
+  def handle_call({:record_override_handoff, identifier, snapshots, receipt}, _from, state),
+    do: WorkerHandoffs.apply(state, identifier, snapshots, receipt)
 
   def handle_call({:request, payload, opts}, _from, state) do
     Requests.handle_request(payload, opts, state)
@@ -63,12 +102,25 @@ defmodule Aiur.DecisionStore.Calls do
     Enrichment.handle_enrichment(decision_id, patch, opts, state)
   end
 
+  # A gateway grant is answered only through Aiur.Gateway.GrantConfirmation, which carries a verified human proof.
+  def handle_call({op, id, payload, opts}, _from, %{writable?: true, current: current} = state)
+      when op in [:answer, :override, :supersede] and is_map_key(current, id) and :erlang.map_get(:kind, :erlang.map_get(id, current)) == "gateway_grant" do
+    if op == :answer and match?(%Aiur.DecisionStore.HumanConfirmation{}, opts[:grant_confirmation]),
+      do: Answers.handle_answer(id, payload, opts, state),
+      else: {:reply, {:error, :grant_requires_session_confirmation}, state}
+  end
+
   def handle_call({:answer, _decision_id, _payload, _opts}, _from, %{writable?: false} = state) do
     {:reply, {:error, {:store_unavailable, state.health}}, state}
   end
 
   def handle_call({:answer, decision_id, payload, opts}, _from, state) do
     Answers.handle_answer(decision_id, payload, opts, state)
+  end
+
+  def handle_call({:consume_pending_for_session, _, _, _} = message, _from, %{journal_repair: _job} = state) do
+    {:noreply, state} = JournalRepair.handle_cast(message, state)
+    {:reply, :ok, state}
   end
 
   def handle_call({:consume_pending_for_session, ticket_identifier, session_id, action_ids}, _from, state) do
@@ -131,6 +183,12 @@ defmodule Aiur.DecisionStore.Calls do
     Withdrawals.handle_moot(decision_id, payload, opts, state)
   end
 
+  def handle_call({:override, _id, _payload, _opts}, _from, %{writable?: false} = state),
+    do: {:reply, {:error, {:store_unavailable, state.health}}, state}
+
+  def handle_call({:override, id, payload, opts}, _from, state),
+    do: Revisions.handle_override(id, payload, opts, state)
+
   def handle_call({:supersede, _decision_id, _payload, _opts}, _from, %{writable?: false} = state) do
     {:reply, {:error, {:store_unavailable, state.health}}, state}
   end
@@ -188,6 +246,18 @@ defmodule Aiur.DecisionStore.Calls do
         %{writable?: false} = state
       ) do
     {:reply, {:error, {:store_unavailable, state.health}}, state}
+  end
+
+  def handle_call({:recheck_override_delivery, _id, _action}, _from, %{writable?: false} = state),
+    do: {:reply, {:error, :store_unavailable}, state}
+
+  def handle_call({:recheck_override_delivery, id, action}, _from, state) do
+    item = %{action_id: action, correlation: %{decision_id: id}}
+
+    case OverrideMerges.before_delivery(state, item) do
+      {:merged, next} -> {:reply, {:error, :pr_merged}, next}
+      {:ok, next} -> {:reply, :ok, next}
+    end
   end
 
   def handle_call({:validate_delivery, _item}, _from, %{writable?: false} = state) do
@@ -277,7 +347,7 @@ defmodule Aiur.DecisionStore.Calls do
         state.current
         |> Map.values()
         |> Enum.filter(&Withdrawals.open_blocking_command?/1)
-        |> Enum.map(& &1.ticket.identifier)
+        |> Enum.map(&DecisionTicketKey.from_ticket(&1.ticket))
         |> MapSet.new()
 
       {:reply, {:ok, ids}, state}

@@ -11,6 +11,7 @@ defmodule Aiur.Orchestrator.RetryEngine.Scheduling do
   alias Aiur.Orchestrator.RetryEngine.PollFailure
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.{TicketTransition, TrackerTasks}
+  alias Aiur.PollCadence
   alias Aiur.Signal
 
   @continuation_retry_delay_ms 1_000
@@ -134,6 +135,9 @@ defmodule Aiur.Orchestrator.RetryEngine.Scheduling do
                 last_failure_at: last_failure_at,
                 transient_reason: transient_reason,
                 retry_poll_failures: retry_poll_failures,
+                outage_since_ms: Map.get(metadata, :outage_since_ms),
+                outage_alerted?: Map.get(metadata, :outage_alerted?, false),
+                outage_attempt: Map.get(metadata, :outage_attempt, 0),
                 prior_work: prior_work?,
                 worker_host: worker_host,
                 workspace_path: workspace_path,
@@ -141,6 +145,7 @@ defmodule Aiur.Orchestrator.RetryEngine.Scheduling do
                 priority: priority,
                 issue_state: issue_state,
                 handoff_fallback: metadata[:handoff_fallback] == true,
+                forced_backend: metadata[:forced_backend],
                 rework_head_sha: rework_head_sha,
                 terminal_membership_pending?: metadata[:terminal_membership_pending?] == true,
                 # Persisted so the non-consuming classification is observable and
@@ -190,9 +195,11 @@ defmodule Aiur.Orchestrator.RetryEngine.Scheduling do
     Map.get(metadata, :delay_type) not in [
       :continuation,
       :capacity_wait,
+      :workspace_ownership_store_timeout,
       :model_limit_wait,
       :local_budget_hold,
       :precondition,
+      :github_outage,
       :terminal_verification
     ]
   end
@@ -209,6 +216,9 @@ defmodule Aiur.Orchestrator.RetryEngine.Scheduling do
           last_failure_at: Map.get(retry_entry, :last_failure_at),
           transient_reason: Map.get(retry_entry, :transient_reason),
           retry_poll_failures: Map.get(retry_entry, :retry_poll_failures),
+          outage_since_ms: Map.get(retry_entry, :outage_since_ms),
+          outage_alerted?: Map.get(retry_entry, :outage_alerted?, false),
+          outage_attempt: Map.get(retry_entry, :outage_attempt, 0),
           prior_work: Map.get(retry_entry, :prior_work, false),
           worker_host: Map.get(retry_entry, :worker_host),
           workspace_path: Map.get(retry_entry, :workspace_path),
@@ -216,6 +226,7 @@ defmodule Aiur.Orchestrator.RetryEngine.Scheduling do
           priority: Map.get(retry_entry, :priority),
           issue_state: Map.get(retry_entry, :issue_state),
           handoff_fallback: Map.get(retry_entry, :handoff_fallback, false),
+          forced_backend: Map.get(retry_entry, :forced_backend),
           terminal_membership_pending?: Map.get(retry_entry, :terminal_membership_pending?, false),
           rework_head_sha: Map.get(retry_entry, :rework_head_sha),
           stalled_alert_outstanding: Map.get(retry_entry, :stalled_alert_outstanding, false),
@@ -239,6 +250,9 @@ defmodule Aiur.Orchestrator.RetryEngine.Scheduling do
     @continuation_retry_delay_ms
   end
 
+  def retry_delay(_attempt, %{delay_type: :workspace_ownership_store_timeout}),
+    do: PollCadence.base_interval_ms(class: :dispatch)
+
   def retry_delay(_attempt, %{delay_type: :model_limit_wait}) do
     max(Config.poll_interval_seconds() * 1_000, 10_000)
   end
@@ -247,6 +261,12 @@ defmodule Aiur.Orchestrator.RetryEngine.Scheduling do
     reset_delay = PollFailure.local_budget_reset_delay(hold)
     min(max(reset_delay, 1_000), Config.settings!().agent.max_retry_backoff_ms)
   end
+
+  def retry_delay(_attempt, %{delay_type: :github_outage, outage_attempt: outage_attempt}) do
+    failure_retry_delay(max(outage_attempt, 1))
+  end
+
+  def retry_delay(attempt, %{delay_type: :github_outage}), do: failure_retry_delay(max(attempt, 1))
 
   def retry_delay(_attempt, %{
         delay_type: :precondition,
@@ -300,6 +320,9 @@ defmodule Aiur.Orchestrator.RetryEngine.Scheduling do
 
       :capacity_wait ->
         Logger.warning("Retrying capacity precondition issue_id=#{issue_id} issue_identifier=#{identifier} in #{delay_ms}ms (agent_attempt #{attempt})#{error_suffix}")
+
+      :workspace_ownership_store_timeout ->
+        Logger.warning("Deferring dispatch after workspace ownership store timeout issue_id=#{issue_id} issue_identifier=#{identifier} retry_in_ms=#{delay_ms} agent_attempt=#{attempt}")
 
       :local_budget_hold ->
         Logger.warning("Retrying local GitHub budget hold issue_id=#{issue_id} issue_identifier=#{identifier} in #{delay_ms}ms (agent_attempt #{attempt})#{error_suffix}")

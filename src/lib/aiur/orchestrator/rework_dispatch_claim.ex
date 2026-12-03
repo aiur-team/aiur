@@ -4,7 +4,7 @@ defmodule Aiur.Orchestrator.ReworkDispatchClaim do
   require Logger
 
   alias Aiur.{Issue, Orchestrator.State}
-  alias Aiur.Orchestrator.{DispatchPolicy, RetryEngine, TicketTransition, TrackerTasks}
+  alias Aiur.Orchestrator.{ConfirmedBlockers, DispatchPolicy, RetryEngine, TicketTransition, TrackerTasks}
   alias Aiur.Orchestrator.RetryEngine.PollFailure
 
   @spec dispatch(
@@ -12,7 +12,7 @@ defmodule Aiur.Orchestrator.ReworkDispatchClaim do
           Issue.t(),
           integer() | nil,
           (State.t() -> State.t()),
-          (State.t(), atom() -> State.t()),
+          (State.t(), term() -> State.t()),
           (State.t(), String.t() -> term())
         ) :: State.t()
   def dispatch(%State{} = state, %Issue{} = issue, attempt, dispatch_fun, decline_fun, input_fun) do
@@ -50,7 +50,7 @@ defmodule Aiur.Orchestrator.ReworkDispatchClaim do
         current
 
       result == :ok ->
-        dispatch_fun.(current)
+        dispatch_claimed(current, issue, dispatch_fun, decline_fun)
 
       is_map(hold) ->
         # The guarded write never landed; keep the claim and retry after the hold's reset_at instead of declining.
@@ -68,7 +68,23 @@ defmodule Aiur.Orchestrator.ReworkDispatchClaim do
 
       true ->
         Logger.warning("Rework dispatch claim failed for #{State.issue_context(issue)}: #{inspect(result)}")
-        current |> Map.update!(:claimed, &MapSet.delete(&1, issue.id)) |> then(&decline_fun.(&1, :rework_claim_failed))
+
+        reason =
+          case result do
+            {:error, reason} -> reason
+            other -> other
+          end
+
+        current |> Map.update!(:claimed, &MapSet.delete(&1, issue.id)) |> then(&decline_fun.(&1, {:rework_claim_failed, reason}))
+    end
+  end
+
+  defp dispatch_claimed(state, issue, dispatch_fun, decline_fun) do
+    if ConfirmedBlockers.holding(issue) == [] do
+      dispatch_fun.(state)
+    else
+      Logger.info("Skipping rework dispatch after claim; #{State.issue_context(issue)} " <> DispatchPolicy.describe_dependency_hold(issue, DispatchPolicy.terminal_state_set()))
+      state |> Map.update!(:claimed, &MapSet.delete(&1, issue.id)) |> decline_fun.(:dependency)
     end
   end
 

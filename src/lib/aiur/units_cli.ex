@@ -41,13 +41,18 @@ defmodule Aiur.UnitsCLI do
          request: request(selection),
          sources: %{units_catalog: source(catalog, captured_at)},
          data: %{catalog: public_catalog(catalog), view: public_view(view, captured_at)},
-         auxiliary: %{}
+         auxiliary: %{running_build: running_build(opts)}
        }
        |> JSONSafe.normalize()}
     end
   end
 
   def build(_opts), do: {:error, "expects units options"}
+
+  defp running_build(opts) do
+    stamp = if path = opts[:build_stamp_path], do: Aiur.BuildStamp.read(path), else: Aiur.BuildStamp.running()
+    %{sha: stamp["source_sha"], built_at: stamp["built_at"]}
+  end
 
   defp selection(opts) do
     scope = Keyword.get(opts, :scope, UnitsPolicy.default_selection().scope)
@@ -309,7 +314,7 @@ defmodule Aiur.UnitsCLI do
   defp unit_label(row) do
     unit = row["presentation"]["unit"]
 
-    [unit["provider"], complexity_label(unit["complexity"]), unit["model"], unit["priority"]]
+    [unit["provider"], complexity_label(unit["complexity"]), unit["model"], unit["priority"], unit["capacity"]]
     |> Enum.reject(&(&1 in [nil, ""]))
     |> Enum.join(" · ")
   end

@@ -1,5 +1,10 @@
 defmodule Aiur.Config.Schema.Voice do
   @moduledoc false
+
+  # Embedded defaults include the entire conversation schema subtree.
+  for source <- Path.wildcard(Path.join(__DIR__, "voice_conversation*.ex")),
+      do: @external_resource(Path.relative_to(source, File.cwd!(), force: true))
+
   use Ecto.Schema
   import Ecto.Changeset
 

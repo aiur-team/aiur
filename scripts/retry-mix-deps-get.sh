@@ -15,14 +15,14 @@ for ((attempt = 1; attempt <= attempts; attempt++)); do
 
   cat "$log_file" >&2
   if ! grep -Eiq \
-    'Failed to fetch record for .* from registry|registry.*(:timeout|timed out|timeout)|(:timeout|timed out|timeout).*registry|HTTP.*(502|503|504)|connection reset|temporary failure in name resolution|could not resolve host|network is unreachable|TLS handshake timeout' \
+    'Failed to fetch record for .* from registry|registry.*(:timeout|timed out|timeout)|(:timeout|timed out|timeout).*registry|request timed out after [0-9]+ms|HTTP.*(502|503|504)|httpc request failed with: [{]:bad_status_code, (500|502|503|504)[}]|connection reset|temporary failure in name resolution|could not resolve host|network is unreachable|TLS handshake timeout' \
     "$log_file"; then
     exit "$status"
   fi
 
   if ((attempt < attempts)); then
     delay_seconds=$((attempt == 1 ? 5 : 20))
-    echo "Hex dependency fetch hit a transient registry error (attempt $attempt/$attempts); retrying in ${delay_seconds}s" >&2
+    echo "Hex dependency setup hit a transient error (attempt $attempt/$attempts); retrying in ${delay_seconds}s" >&2
     sleep "$delay_seconds"
   fi
 done

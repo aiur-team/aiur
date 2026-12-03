@@ -3,7 +3,11 @@
   "name": "Encrypted notifications",
   "layer": 3,
   "kind": "in-app",
-  "paths": [],
+  "paths": [
+    "src/lib/aiur/push/crypto/hkdf.ex",
+    "src/lib/aiur/push/crypto/hpke.ex",
+    "src/lib/aiur/push/crypto/primitives.ex"
+  ],
   "facades": [
     "*"
   ],
@@ -26,8 +30,8 @@
   },
   "prior": [],
   "dependency_kind": "optional",
-  "summary": "Sends encrypted event notifications to paired devices through a relay.",
-  "status": "planned",
+  "summary": "Checks runtime crypto support for planned encrypted device notifications.",
+  "status": "experimental",
   "install": {
     "type": "included"
   },

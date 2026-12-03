@@ -6,6 +6,7 @@ defmodule Aiur.PromptBuilder do
   require Logger
 
   alias Aiur.AgentRunner.{MergePolicyPrompt, OptimisticPrompt}
+  alias Aiur.AgentSkills.Preload
   alias Aiur.{CodingAgent, Config, ExternalContent, MergePolicy, Workflow}
 
   @render_opts [strict_filters: true, strict_variables: true]
@@ -15,6 +16,22 @@ defmodule Aiur.PromptBuilder do
 
   @spec build_prompt(Aiur.Issue.t(), keyword()) :: String.t()
   def build_prompt(issue, opts \\ []) do
+    {prompt, _preload} = build_prompt_with_skills(issue, opts)
+    prompt
+  end
+
+  @doc """
+  Build the cold-start prompt and the skill preload it was built from.
+
+  The preload is returned so the caller can record it in the ticket's dispatch
+  record without resolving the workspace a second time. It is `nil` when no
+  workspace is known, because "no workspace" is not the same fact as "no skills
+  installed" and must not render as a missing-skill warning.
+  """
+  @spec build_prompt_with_skills(Aiur.Issue.t(), keyword()) :: {String.t(), Aiur.AgentSkills.Preload.t() | nil}
+  def build_prompt_with_skills(issue, opts \\ []) do
+    template_issue = solid_issue(issue)
+
     template =
       Workflow.current()
       |> prompt_template!()
@@ -25,19 +42,59 @@ defmodule Aiur.PromptBuilder do
       |> Solid.render!(
         %{
           "attempt" => Keyword.get(opts, :attempt),
-          "issue" => solid_issue(issue)
+          "issue" => template_issue
         },
         @render_opts
       )
       |> IO.iodata_to_binary()
       |> ensure_utf8()
 
-    shared_prompt_prefix() <>
-      integration_branch_prompt(issue) <> OptimisticPrompt.render(issue.optimistic_start) <> merge_policy_prompt() <> rendered_prompt <> complexity_suffix(issue)
+    preload = skill_preload(issue, opts)
+
+    prompt =
+      shared_prompt_prefix() <>
+        skills_block(preload) <>
+        integration_branch_prompt(issue) <>
+        OptimisticPrompt.render(issue.optimistic_start) <>
+        merge_policy_prompt() <>
+        MergePolicyPrompt.review_instructions(issue.identifier) <>
+        missing_ticket_context(rendered_prompt, template_issue) <>
+        rendered_prompt <>
+        complexity_suffix(issue)
+
+    {prompt, preload}
+  end
+
+  # The skill block sits right after the shared instructions and before the
+  # workflow template, so the worker reads which skills fit its ticket first.
+  @doc false
+  @spec skills_block(Preload.t() | nil) :: String.t()
+  def skills_block(nil), do: ""
+
+  def skills_block(%Preload{} = preload) do
+    case Preload.prompt_block(preload) do
+      "" -> ""
+      block -> block <> "\n"
+    end
+  end
+
+  defp skill_preload(issue, opts) do
+    case Keyword.get(opts, :skill_preload) do
+      %Preload{} = preload ->
+        preload
+
+      _unset ->
+        case Keyword.get(opts, :workspace) do
+          workspace when is_binary(workspace) -> Preload.resolve(issue, workspace)
+          _no_workspace -> nil
+        end
+    end
   end
 
   @doc false
-  @spec answered_decisions_prompt([map()]) :: String.t()
+  @spec answered_decisions_prompt([map()] | :unavailable) :: String.t()
+  def answered_decisions_prompt(:unavailable), do: "## Answered decisions\n\nPreviously answered Commands could not be loaded for this session.\n"
+
   def answered_decisions_prompt(decisions) when is_list(decisions) and decisions != [] do
     entries =
       Enum.map_join(decisions, "\n\n", fn decision ->
@@ -76,6 +133,20 @@ defmodule Aiur.PromptBuilder do
     |> Map.update!(:title, &ExternalContent.wrap(&1, :issue_title, author))
     |> Map.update!(:description, &ExternalContent.wrap(&1, :issue_body, author))
     |> to_solid_map()
+  end
+
+  # An instructions-only template can render successfully without telling the worker what to do.
+  defp missing_ticket_context(prompt, issue) do
+    fields = [
+      {"Issue", issue["url"] || issue["identifier"]},
+      {"Title", issue["title"]},
+      {"Description", issue["description"]}
+    ]
+
+    case Enum.reject(fields, fn {_label, value} -> value in [nil, ""] or String.contains?(prompt, value) end) do
+      [] -> ""
+      missing -> "\n\n## Ticket context\n\n" <> Enum.map_join(missing, "\n\n", fn {label, value} -> "#{label}: #{value}" end) <> "\n\n"
+    end
   end
 
   defp integration_branch_prompt(issue) do

@@ -143,7 +143,6 @@ defmodule Aiur.GitHub.IssueDependencies do
     cond do
       github_rate_limited?(reason) -> {:error, :rate_limited}
       github_http_status?(reason, 403) -> {:error, :permission_denied}
-      github_http_status?(reason, 422) -> {:error, :cycle_detected}
       true -> {:error, reason}
     end
   end
@@ -160,9 +159,8 @@ defmodule Aiur.GitHub.IssueDependencies do
   # The post-write check must not be answered from the store: the edge just
   # went away, and a held list that still names it is exactly the stale state a
   # served answer would report as `:dependency_still_present`. The confirming
-  # read therefore revalidates — sending the held ETag, so an actually-removed
-  # edge costs a changed `200` and an edge that is still really there costs a
-  # free `304` — instead of being served the pre-mutation list. This is what
+  # read therefore revalidates without the held ETag, which can remain valid
+  # after the edge changes. This is what
   # makes a `404` from the DELETE ("the edge was already gone") land on
   # `{:ok, :not_present}` rather than on a false `:dependency_still_present`
   # (review #2332).

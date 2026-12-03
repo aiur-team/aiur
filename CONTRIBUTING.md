@@ -33,6 +33,16 @@ dispatch labels. Aiur verifies the provenance of the `agent:todo` label
 independently of who opened the issue, and the issue's content is treated as
 untrusted input.
 
+## Language cutoff
+
+Since 2026-11-29, build new Aiur features in Rust for suitable backend modules
+or TypeScript for frontend and other suitable modules. Use Elixir for bug
+fixes, stability work, and the integration glue existing code needs to call
+new modules. Build the feature itself in Rust or TypeScript even when its
+entry point is Elixir. Ship new modules alongside the running system and
+switch callers one capability at a time. See the
+[module boundary audit](docs/research/2026-11-29-module-boundaries.md) for the proposed sequence.
+
 ## Code structure
 
 - **Functions ≤ 20 logic lines.** Blank lines, `@spec`, `@doc`, and pattern
@@ -52,15 +62,18 @@ Aim for 200 lines and give a cohesion reason above that target. The required
 `workflow security` job rejects new text paths over 500 lines and growth of
 paths already over 500, comparing Git blobs against the event's base commit;
 skills and third-party vendored directories are exempt from the line-count rule.
+The imported Claude Design reference at
+`src/test/fixtures/build_home/design-source/` is also exempt because it is kept
+byte-for-byte as vendored source; sibling fixture paths remain subject to the
+limit.
 Existing oversized files may stay unchanged or shrink; renames and copies to
 new paths must fit the limit. Text becoming binary is rejected. Binary files
 are otherwise skipped, and symlinks are reported without following them.
 Lines are LF bytes plus a non-empty unterminated final line (CRLF counts once).
-The one exception is a tool-written `package-lock.json` or `bun.lock`: it may
-exceed 500 lines only if `npm install --package-lock-only --ignore-scripts`
-(or `bun install --lockfile-only`) regenerates it byte for byte from its
-sibling `package.json`; a hand edit, or a tool or registry the gate cannot
-reach, fails.
+The generated lockfiles listed by exact path in `scripts/check-file-size.py`
+can exceed 500 lines because each contains a complete dependency graph.
+The gate requires byte-for-byte regeneration for every changed listed lockfile.
+Other lockfile paths follow the usual size rules.
 Run `python3 scripts/check-file-size.py --base <commit>` locally; without
 `--base`, it uses the merge base with `origin/main`.
 
@@ -71,8 +84,10 @@ moved lines by area. Rename/copy detection uses Git similarity: unchanged lines
 are moved, and edited lines remain added/removed. Cross-area moves are credited
 to the base path's area; copies increase tree totals without counting reused
 content as added. Binary changes are counted as files, and symlinks are excluded.
-Area precedence and patterns live in `scripts/file_size_census.py`. This is
-instrumentation only, with no census CI enforcement or claimed saving.
+The census also counts ordinary files over 500 lines using the gate's exemptions.
+Area precedence and patterns live in `scripts/file_size_census.py`.
+
+Update the pinned listener contract with `scripts/vendor-listener-spec <khala-commit-sha>`; commit its `CHECKSUM` with the files.
 
 ## Reuse before invention
 
@@ -85,6 +100,7 @@ instrumentation only, with no census CI enforcement or claimed saving.
   cross-subsystem primitives (shell escaping, identifier/path sanitization,
   atomic writes) must have exactly one implementation; a second copy is a bug.
 - Prefer config access through `Aiur.Config` over ad-hoc environment reads.
+- UI work starts from an approved Claude Design export: see [docs/design](docs/design/README.md).
 
 ## Adding a harness adapter
 
@@ -94,9 +110,9 @@ independent of provider names. Use this checklist:
 1. Implement [`Aiur.CodingAgent.Backend`](src/lib/aiur/coding_agent/backend.ex):
    `start_session/2`, `run_turn/4`, `stop_session/1`, `normalize_event/1`, and
    `send_operator_message/2`. Follow its session, resume, and cleanup contracts.
-   `interrupt/1` is optional. The optional extension points `steer/3`,
-   `reply_native_question/3`, and `release_native_question/3` have reserved
-   signatures; export them only when supported, with reply and release paired.
+   Export optional callbacks only when supported. Implement native question reply
+   and release as a pair. For a read-only native fork or history copy, implement
+   `fork_capability/0` and `fork_session/2` together. Otherwise callers can supply a replay model.
 2. Add a provider definition under
    [`coding_agent/providers/`](src/lib/aiur/coding_agent/providers/) and wire its
    entry into [`Registry.entries/0`](src/lib/aiur/coding_agent/registry.ex), exposed
@@ -294,83 +310,10 @@ configured integrations; missing or skipped required checks remain pending.
   compares command/flag inventories and complete example rows across topics.
   Other user-facing surfaces and changed behavior remain review responsibilities.
 
-## Releasing to npm
+## Releases
 
-`src/mix.exs` `version:` is the single source of truth, and it always names the
-**next unreleased** version. Every npm version is derived from it, and
-`.github/workflows/release-npm.yml` publishes all four packages (`aiur-cli` plus
-one per platform).
-
-| Channel | Trigger | Version | dist-tag |
-| --- | --- | --- | --- |
-| stable | push a `v<mix.exs version>` tag, or `channel=stable` | `0.0.9` | `latest` |
-| nightly | the 07:00 UTC schedule, or `channel=nightly` | `0.0.9-nightly.<short-sha>` | `nightly` |
-| dry run | `workflow_dispatch` default | `0.0.9-dev.<run>` | none |
-
-```bash
-# Stable cut without pushing a tag.
-gh workflow run release-npm.yml --ref main -f channel=stable
-
-# Prove the pipeline without touching the registry.
-gh workflow run release-npm.yml --ref main -f channel=dry-run
-```
-
-Bumping the version means editing `src/mix.exs` and running
-`node packaging/scripts/stamp-versions.mjs <version>` so the checked-in
-`package.json` files agree. The workflow refuses to release on drift, and also
-refuses if `mix.exs` names a version already on the registry.
-
-Nightlies sort below the release they lead to, so `npm install aiur-cli` never
-picks one up. `nightly` is its own dist-tag: `next` already carries a different
-meaning on this registry. The schedule is a no-op when nothing shipped has
-changed: an existing version (the nightly version embeds the head sha) is
-skipped, and so is a head whose diff from the last published nightly's commit
-touches nothing under `src/` or `packaging/`. npm nightlies create no GitHub
-release and no tag.
-
-## Stream Deck nightly
-
-The Stream Deck sidecar is a binary archive, not an npm package, so its nightly
-is one rolling GitHub pre-release, `streamdeck-nightly`, cut by
-`.github/workflows/streamdeck-package.yml` on the same 07:00 UTC schedule. Each
-night that `packages/streamdeck` changed since the commit the tag points at,
-the workflow moves the tag to the new commit and replaces the two fixed-name
-assets (`aiur-streamdeck-nightly-linux-x64.tar.gz` and its `.json` manifest)
-in place. Nothing else is created, so the Releases and Tags lists hold at most
-one Stream Deck entry however many nights run, and an unchanged package skips
-the night entirely.
-
-```bash
-# Request a build; the workflow skips it when the package is unchanged. Nothing
-# is published unless publish=true.
-gh workflow run streamdeck-package.yml --ref main
-
-# Update the rolling pre-release now.
-gh workflow run streamdeck-package.yml --ref main -f publish=true
-```
-
-### Authentication
-
-Publishing uses [npm OIDC trusted publishing](https://docs.npmjs.com/trusted-publishers/),
-not an npm token. Four constraints shape the workflow:
-
-- **Each package needs its own trusted publisher** on npmjs.com, all pointing at
-  this repo and the workflow filename `release-npm.yml`.
-- **Publishing must be triggered on `release-npm.yml` itself.** npm validates the
-  calling workflow, so a `workflow_call` indirection fails the match
-  ([npm/documentation#1755](https://github.com/npm/documentation/issues/1755)).
-  That is why the nightly schedule lives in this file rather than its own.
-- **npm must be 11.5.1 or newer.** Node 22 tops out at npm 10.9.8, so the publish
-  job runs Node 24 and still reinstalls npm and asserts the version.
-- **`npm dist-tag add` cannot run under OIDC**
-  ([npm/cli#8547](https://github.com/npm/cli/issues/8547)); the exchanged
-  credential only authorizes `npm publish`. Packages are therefore published with
-  their final dist-tag, launcher last, so `aiur-cli` only points at a version
-  whose platform packages already exist.
-
-`actions/setup-node` must not set `registry-url` in the publish job: it writes an
-empty `_authToken` line that makes npm skip the OIDC exchange
-([actions/setup-node#1551](https://github.com/actions/setup-node/issues/1551)).
+See the [contributor release guide](docs/contributor-releases.md) for npm
+releases, Stream Deck nightlies, and publishing authentication.
 
 ## Repository renames
 
