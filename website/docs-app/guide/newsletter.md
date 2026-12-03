@@ -100,6 +100,7 @@ The daily **Backlog to accept** list is in `report.json` under
 `backlog_to_accept`. It lists open parked and `needs-triage` tickets and
 those without a lifecycle label, oldest first. Each row gives the GitHub
 filer, age in hours, and the originating ticket for native worker follow-ups.
+
 `unlabelled_count` counts issues without a lifecycle label even if they have
 other labels. A null list means the source was unavailable. The daily collector
 uses Node.js 22.18 or later to produce this list.
