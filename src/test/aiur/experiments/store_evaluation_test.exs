@@ -3,7 +3,7 @@ defmodule Aiur.Experiments.StoreEvaluationTest do
   import Aiur.TestSupport, only: [receive_barrier: 1]
   import ExUnit.CaptureIO
   alias Aiur.Experiments
-  alias Aiur.Experiments.{Paths, Snapshot, Store}
+  alias Aiur.Experiments.{Evaluator, Paths, Snapshot, Store}
 
   setup do
     root = Path.join(System.tmp_dir!(), "snapshots-#{System.unique_integer([:positive])}")
@@ -246,6 +246,57 @@ defmodule Aiur.Experiments.StoreEvaluationTest do
               snapshots: [%{"revision" => 1}],
               freeze_jobs: %{"before" => %{job_id: ^job, status: :frozen}}
             }} = Experiments.freeze_detail(id)
+  end
+
+  test "queued freeze persists a 14-day capture within its separate evaluation budget", %{ctx: ctx} do
+    finish = ctx.clock
+    first = DateTime.add(finish, -14, :day)
+
+    events =
+      for day <- 0..13, {topic, hour} <- [{"job.started", 1}, {"job.finished", 2}] do
+        at = first |> DateTime.add(day, :day) |> DateTime.add(hour, :hour)
+        event("job-#{day}", topic, DateTime.to_iso8601(at))
+      end
+
+    events
+    |> Enum.group_by(&String.slice(&1.at, 0, 7))
+    |> Enum.each(fn {month, rows} -> File.write!(Path.join(ctx.capture_root, "events-#{month}.ndjson"), Enum.map_join(rows, "\n", &Jason.encode!/1) <> "\n") end)
+
+    File.write!(Path.join(ctx.capture_root, "coverage.json"), Jason.encode!(%{"app/latency" => DateTime.to_iso8601(first)}))
+    attrs = put_in(attrs(), [:windows, :before, :start], DateTime.to_iso8601(first))
+    assert {:ok, %{id: id}} = Experiments.create(attrs, freeze: false)
+    stop_supervised!(Store)
+    owner = self()
+
+    evaluate = fn refs, window, context ->
+      send(owner, {:evaluating, self()})
+
+      receive do
+        :release -> Evaluator.observations(refs, window, context)
+      end
+    end
+
+    writer = start_supervised!({Store, catalog_context: Map.put(ctx, :evaluate, evaluate)})
+    :ok = Experiments.subscribe()
+
+    started = System.monotonic_time(:millisecond)
+    assert {:ok, %{status: :pending}} = Experiments.enqueue_freeze(id, "before", nil)
+    receive_barrier({:evaluating, evaluator})
+    remaining = Process.read_timer(:sys.get_state(writer).evaluation.timer)
+    elapsed = System.monotonic_time(:millisecond) - started
+    budget = :timer.minutes(30)
+    assert remaining in (budget - elapsed - 1)..budget
+
+    assert {:ok, %{freeze_jobs: %{"before" => %{status: :pending, progress: %{stage: :evaluating_metrics}}}}} = Experiments.freeze_detail(id)
+
+    send(evaluator, :release)
+    receive_barrier({:experiments_changed, ^id})
+
+    assert {:ok, %{freeze_jobs: %{"before" => %{status: :frozen, revision: 1, sha256: sha}}}} = Experiments.freeze_detail(id)
+    assert {:ok, %{"sha256" => ^sha, "window" => window, "metrics" => %{"app/latency" => metric}}} = Snapshot.latest(id, "before")
+    assert window == %{"start" => DateTime.to_iso8601(first), "end" => DateTime.to_iso8601(finish)}
+    assert metric["coverage"]["state"] == "captured"
+    assert Enum.map(metric["observations"], &{&1["unit_id"], &1["value"]}) == Enum.sort(for day <- 0..13, do: {"job-#{day}", 3_600_000})
   end
 
   test "amend refuses to reschedule after observations are frozen" do
