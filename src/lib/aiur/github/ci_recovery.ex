@@ -10,9 +10,9 @@ defmodule Aiur.GitHub.CIRecovery do
            Access.github_graphql(
              Keyword.get(opts, :request_fun, &Access.default_request_fun/1),
              token,
-             "query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){headRefOid headRefName baseRefName baseRefOid headRepository{nameWithOwner} isDraft state reviewDecision autoMergeRequest{enabledAt} mergeQueueEntry{id}}}}",
+             "query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){headRefOid headRefName baseRefName baseRefOid headRepository{nameWithOwner} isDraft state reviewDecision mergeable autoMergeRequest{enabledAt} mergeQueueEntry{id} reviews(states:APPROVED,last:1){nodes{commit{oid}}}}}}",
              %{owner: owner, repo: repo, number: number},
-             caller: "ci_recovery"
+             caller: Keyword.get(opts, :caller, "ci_recovery")
            ),
          %{} = pr <- get_in(body, ["data", "repository", "pullRequest"]) do
       {:ok, pr}

@@ -81,6 +81,19 @@ defmodule Aiur.GitHub.ReworkCICancelTest do
     refute_received {:cancel, _}
   end
 
+  test "a polled entry into body-fix rework keeps current head CI" do
+    Process.register(self(), :rework_ci_cancel_test)
+    prior = [{:github_rework_ci_canceller, Application.fetch_env(:aiur, :github_rework_ci_canceller)}]
+    on_exit(fn -> Aiur.TestSupport.restore_app_env(prior) end)
+    Application.put_env(:aiur, :github_rework_ci_canceller, {__MODULE__, :record_cancel})
+
+    issue = %Issue{id: "11", identifier: "11", state: "in-progress"}
+    state = sync(%State{}, [issue])
+    label = "#{Aiur.GitHub.Config.label_prefix()}:body-fix"
+    _state = sync(state, [%{issue | state: "rework", labels: [label]}])
+    refute_received {:cancel, _}
+  end
+
   test "the runs listing and cancels carry their own cost caller" do
     test = self()
 

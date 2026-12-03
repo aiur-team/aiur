@@ -181,7 +181,8 @@ A repository whose CI runs outside hosted Actions sets `agent.ci_failed_rework: 
 When the poll sees a GitHub ticket enter `rework`, whoever applied the label, the
 daemon cancels the PR head's queued and running `ci` and `pr body` runs, so
 merge-queue runs get those runners. The agent's next
-push starts fresh checks.
+push starts fresh checks. A ticket marked `body-fix` keeps its current checks running
+because updating the PR body can finish rework without a push.
 
 A rework handback without a push leaves those runs cancelled: an approved head's
 runs are rerun once so auto-merge can queue, and otherwise CI recovery raises an
