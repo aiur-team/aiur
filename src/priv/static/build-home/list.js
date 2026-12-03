@@ -140,7 +140,7 @@ export function listHTML(D, state, history, P, now) {
       : ticket.agent?.state === 'retrying' ? 'retrying'
         : ['error', 'retries', 'command', 'native_question'].includes(ticket.agent?.state) ? 'stuck'
           : ['paused', 'parked', 'usage_limited', 'paused-usage-limit', 'paused-decision', 'paused-agent', 'ci_wait', 'merge-queued', 'blocked', 'handed-off'].includes(ticket.agent?.state) ? 'paused'
-            : ['ci-red', 'body-fix'].includes(ticket.agent?.state) ? 'stuck' : 'unknown';
+            : ticket.agent?.state === 'ci-red' ? 'stuck' : 'unknown';
     nowCounts[key]++;
   }
   const nowSummary = Object.entries(nowCounts).filter(([key, count]) => key === 'running' || count > 0)

@@ -475,7 +475,6 @@ when their condition clears, teardown runs (except `blocked`), or CI transitions
 | `agent:rate-limit-fallback` | A provider fallback was selected for the ticket | Rate-limit fallback routing selects another provider |
 | `agent:merge-queued` | Approved PR is waiting in the merge queue | CI poll observes a merge queue entry; cleared on the next CI transition, including a pass |
 | `agent:ci-red` | Required checks failed or the PR conflicts | CI outcome is failing or conflicting |
-| `agent:body-fix` | PR body evidence needs correction | PR body validation finds stale evidence |
 | `agent:paused-usage-limit` | Paused by provider usage limits | Worker pause reason is provider limited |
 | `agent:paused-decision` | Waiting for an operator decision | Worker waits for human input |
 | `agent:paused-agent` | Agent requested a cooperative pause | Worker pause reason is agent pause request |

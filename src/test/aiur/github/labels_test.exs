@@ -1,7 +1,7 @@
 defmodule Aiur.GitHub.LabelsTest do
   use ExUnit.Case, async: true
 
-  alias Aiur.GitHub.Labels
+  alias Aiur.GitHub.{IssuePayload, Labels}
   alias Aiur.Orchestrator.ControlLifecycle.Restore
 
   describe "label_set/2" do
@@ -37,8 +37,11 @@ defmodule Aiur.GitHub.LabelsTest do
     end
 
     test "seeds the complete runtime states and keeps modifiers orthogonal" do
-      expected_modifiers = ~w(merge-queued ci-red body-fix paused-usage-limit paused-decision paused-agent retrying blocked handed-off)
+      expected_modifiers = ~w(merge-queued ci-red paused-usage-limit paused-decision paused-agent retrying blocked handed-off)
       labels = Labels.label_set("agent", ["codex"])
+
+      refute "agent:body-fix" in labels
+      assert IssuePayload.extract_state_labels(["agent:body-fix", "agent:in-progress"], "agent") == ["in-progress"]
 
       assert Labels.state_suffixes() ==
                ~w(todo in-progress ci-wait human-review rework merging done error cancelled canceled budget-exhausted)
@@ -58,7 +61,6 @@ defmodule Aiur.GitHub.LabelsTest do
       assert Labels.runtime_reason_modifier(:waiting_for_dependency) == "blocked"
       assert Labels.runtime_reason_modifier(:merge_queue) == "merge-queued"
       assert Labels.runtime_reason_modifier(:ci_red) == "ci-red"
-      assert Labels.runtime_reason_modifier(:body_fix) == "body-fix"
       assert Labels.runtime_reason_modifier(:handed_off) == "handed-off"
       assert Labels.runtime_reason_modifier(:workspace_ownership_waiting) == "handed-off"
     end

@@ -149,8 +149,8 @@ moved PR goes to `ci-wait` while checks are pending or unavailable. Once CI
 finishes, the ticket goes to `human-review`.
 
 At the no-op bound, verified rework with no new PR head becomes `error`, and so
-does a ticket whose open PR fails the PR body check, such as a draft. Kept
-active, it would be redispatched into the same no-op turns. Other no-op-bound
+does a ticket whose open PR fails the handoff freshness check. Kept active,
+it would be redispatched into the same no-op turns. Other no-op-bound
 tickets keep their state and receive an alert. A normal turn limit
 leaves the state unchanged when no PR head moved.
 
