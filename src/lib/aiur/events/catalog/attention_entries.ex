@@ -65,6 +65,10 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
     {"ticket.*.agent.attention.lifetime_latch_write_failed", "orchestration"},
     # aiur/orchestrator/comment_wake/merged_pr.ex
     {"ticket.*.agent.attention.merge_closing_evidence_missing", "orchestration"},
+    # aiur/orchestrator/comment_wake/merge_follow_up.ex
+    {"ticket.*.agent.attention.merge_follow_up_unavailable", "orchestration"},
+    # aiur/orchestrator/comment_wake/merge_completion.ex
+    {"ticket.*.agent.attention.merge_lease_release_failed", "orchestration"},
     # aiur/orchestrator/comment_wake/reference_merge_bookkeeping.ex
     {"ticket.*.agent.attention.merge_reference_bookkeeping_failed", "orchestration"},
     # aiur/orchestrator/comment_wake/merged_pr.ex
