@@ -60,16 +60,12 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
         outage_admission(record_outage, outage_opts)
 
       {_, true} ->
-        admit_record(record_outage, outage_opts)
+        StoreOutage.release?(record_outage, false, outage_opts)
+        :allow
     end
   end
 
   def dispatch_admission(_identity, _opts), do: {:skip, :spend_cap_unavailable}
-
-  defp admit_record(outage, opts) do
-    StoreOutage.release?(outage, false, opts)
-    :allow
-  end
 
   defp outage_admission(key, opts) do
     if StoreOutage.release?(key, true, opts), do: :allow, else: {:skip, :spend_cap_unavailable}
