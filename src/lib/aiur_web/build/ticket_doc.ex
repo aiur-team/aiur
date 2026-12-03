@@ -3,10 +3,11 @@ defmodule AiurWeb.Build.TicketDoc do
   import Phoenix.Component, only: [assign: 2]
   alias Aiur.BuildOrder.TicketDetail.{Failure, Snapshot, State}
   alias Aiur.BuildOrder.{TicketHistoryProvider, TicketTimelineProvider}
-  alias Aiur.GitHub.ResourceEvents
+  alias Aiur.GitHub.Access
   alias Aiur.TrackerIdentity
-  alias AiurWeb.Build.{DataSource, Payload, Read, TicketDocIdentity, TicketDocSnapshot, Timeline}
+  alias AiurWeb.Build.{DataSource, Payload, Read, TicketDocIdentity, Timeline}
   alias AiurWeb.{EndpointConfig, Markdown}
+  alias AiurWeb.BuildOrder.DataSource, as: BuildOrderData
 
   @failures ~w(auth permission rate_limited timeout transport not_found schema validation provider_identity_mismatch nonfetchable_repository configuration capacity evicted cache_miss)
 
@@ -88,7 +89,7 @@ defmodule AiurWeb.Build.TicketDoc do
 
   @spec update(Phoenix.LiveView.Socket.t(), term()) :: Phoenix.LiveView.Socket.t()
   def update(%{assigns: %{doc_identity: %TrackerIdentity{} = identity}} = socket, {:github_resource_changed, %{key: key}}) do
-    if key == TicketDocSnapshot.key(identity), do: push(socket, validate_identity(request(identity), identity)), else: socket
+    if key == BuildOrderData.ticket_resource_key(identity), do: push(socket, validate_identity(request(identity), identity)), else: socket
   end
 
   def update(%{assigns: %{doc_identity: %TrackerIdentity{} = identity}} = socket, {:ticket_timeline_updated, github_key}) do
@@ -169,9 +170,9 @@ defmodule AiurWeb.Build.TicketDoc do
   defp unwrap_read({:ok, {:error, reason}}), do: {:error, reason}
   defp unwrap_read(_), do: {:error, :unavailable}
 
-  defp request(identity), do: call(:ticket_detail_request_fun, &TicketDocSnapshot.read/1, identity)
-  defp subscribe(identity), do: ResourceEvents.subscribe(TicketDocSnapshot.key(identity))
-  defp unsubscribe(identity), do: ResourceEvents.unsubscribe(TicketDocSnapshot.key(identity))
+  defp request(identity), do: call(:ticket_detail_request_fun, &BuildOrderData.cached_ticket_detail/1, identity)
+  defp subscribe(identity), do: Access.subscribe(BuildOrderData.ticket_resource_key(identity))
+  defp unsubscribe(identity), do: Access.unsubscribe(BuildOrderData.ticket_resource_key(identity))
   defp call(key, default, identity), do: safely(fn -> (EndpointConfig.get(key) || default).(identity) end)
 
   defp validate_identity({:ok, %State{} = state} = result, identity),

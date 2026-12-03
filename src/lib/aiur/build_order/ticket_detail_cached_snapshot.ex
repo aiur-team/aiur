@@ -1,4 +1,4 @@
-defmodule AiurWeb.Build.TicketDocSnapshot do
+defmodule Aiur.BuildOrder.TicketDetail.CachedSnapshot do
   @moduledoc false
 
   alias Aiur.BuildOrder.{Settings, TicketDetail}
@@ -6,7 +6,7 @@ defmodule AiurWeb.Build.TicketDocSnapshot do
   alias Aiur.GitHub.Access
   alias Aiur.TrackerIdentity
 
-  @spec key(TrackerIdentity.t()) :: Aiur.GitHub.ResourceStore.key() | nil
+  @spec key(TrackerIdentity.t()) :: Access.key() | nil
   def key(%TrackerIdentity{} = identity), do: Access.key(:issue, identity.owner, identity.repository, identity.identifier)
 
   @spec read(TrackerIdentity.t(), keyword()) :: {:ok, State.t()} | {:error, Failure.t()}

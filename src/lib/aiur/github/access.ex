@@ -128,6 +128,7 @@ defmodule Aiur.GitHub.Access do
   defdelegate pull_request_commits(repo, number, head_sha, fetch), to: Aiur.GitHub.ReadCache
   defdelegate cache_snapshot(), to: Aiur.GitHub.ReadCache, as: :snapshot
   defdelegate carry(origin, fun), to: Aiur.GitHub.RequestOrigin
+  defdelegate set_dashboard_page(page), to: Aiur.GitHub.RequestOrigin
   defdelegate origin(), to: Aiur.GitHub.RequestOrigin
   defdelegate view_originated?(), to: Aiur.GitHub.RequestOrigin
   defdelegate subscribe_repo(type, full_name), to: Aiur.GitHub.ResourceEvents, as: :subscribe
@@ -167,6 +168,7 @@ defmodule Aiur.GitHub.Access do
   defdelegate revalidate(key, confirmed_data, etag), to: Aiur.GitHub.ResourceStore
   defdelegate running?(), to: Aiur.GitHub.ResourceStore
   defdelegate subscribe(key_or_type), to: Aiur.GitHub.ResourceStore
+  defdelegate unsubscribe(key_or_type), to: Aiur.GitHub.ResourceStore
   defdelegate subscribe_type(type), to: Aiur.GitHub.ResourceStore
   defdelegate update_resource(key, fun, opts \\ []), to: Aiur.GitHub.ResourceStore
   defdelegate print_status(), to: Aiur.GitHub.ResourceStore.Memory

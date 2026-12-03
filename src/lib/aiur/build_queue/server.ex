@@ -31,7 +31,6 @@ defmodule Aiur.BuildQueue.Server do
 
   alias Aiur.BuildQueue.Sources.BuildOrder, as: BuildOrderSource
   alias Aiur.Events, as: EventBus
-  alias Aiur.GitHub.Access
 
   @patterns ["ticket.*.pr.merged", "ticket.*.issue.label.added.agent.*", "ticket.*.agent.attention.#", "ticket.*.dependency.merged_blocker_reconciled"]
   @debounce_ms 2_000
@@ -162,8 +161,8 @@ defmodule Aiur.BuildQueue.Server do
 
   def handle_call({:write, _, _}, _from, state), do: {:reply, {:error, state.status}, state}
 
-  def handle_call({:mutate, command, page}, from, state) do
-    Access.carry(page, fn -> handle_call({:mutate, command}, from, state) end)
+  def handle_call({:mutate, command, context}, from, state) when is_function(context, 1) do
+    context.(fn -> handle_call({:mutate, command}, from, state) end)
   end
 
   def handle_call({:mutate, {:order, name, at}}, _from, %{status: status} = state) when status in [:running, :writes_paused] do
