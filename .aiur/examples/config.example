@@ -1,3 +1,6 @@
+# Seconds a private conversation can stay held before release expires (default: 3600).
+# held_conversation_ttl_seconds: 3600
+
 # Optional GitHub worker conversations (Node.js 22.18+ on the daemon host).
 # agent_triggers:
 #   - name: weekly-maintenance-review
@@ -35,6 +38,7 @@ tracker:
   # Under GitHub App auth, github_app.account names the daemon's distinct App bot login,
   # `<app-slug>[bot]`; keep bot_account set to the agents' publishing login.
   # Under tracker.github (not tracker):
+    # peer_prefixes: [nuc]    # default: []; recognize peer lifecycle prefixes for orphan alerts
     # Whole intake list; omit for .github/ALLOWED-CONTRIBUTORS fallback.
     # Explicit {} or null admits nobody. Ids are numeric; logins are API addresses only.
     # allowed_contributors:
@@ -47,6 +51,7 @@ tracker:
 # Merge policy defaults; currently validated and shown in status/capabilities.
 # Set the same AIUR_LEASE_DATABASE_URL on every daemon for shared ticket leases, leader failover, and instance heartbeats.
 # For gateway placement, set gateway.capabilities: [assets:games] in ~/.aiur/machine on the machine with the assets.
+# Set gateway.protected_instances in ~/.aiur/machine to protect daemon keys from gateway enrolment and writes (default: [5c1b32aea9]).
 # Label a ticket requires:assets:games. Cross-gateway placement uses instance.ownership: github and shared instance heartbeats.
 instance:
   mode: local                        # local | hosted; hosted requires safe boundaries and API-key auth/fallback
@@ -66,10 +71,19 @@ instance:
 #   full_ci_labels: [main-fix]
 #   full_ci_paths: []               # changed-path globs forcing full CI
 #   premerge_checks: []             # commands on the merge result
+#   local_queue:                    # opt in with ci: external
+#     runner: /opt/aiur/local-ci-runner
+#     gates:
+#       build:
+#         command: ./ci/build
+#     lanes: {}                     # optional PR label -> additional gates
+#     publish: /opt/aiur/publish     # optional, runs after merge
 #   attribution_scan: false
 #   review_policy:                 # omit to keep legacy review behavior
 #     mode: required               # required | off
 #     basis: creative
+#     exempt_classes: []          # opt in to docs, tests or quarantine
+#     exempt_reviewer: review-bot # machine user holding AIUR_REVIEW_POLICY_TOKEN
 #     tickets:
 #       "42": {mode: off, basis: engineering, pull_request: 57}
 #   main_watch:
@@ -87,7 +101,7 @@ agent:
   # ci_recovery_max_per_head: 2           # automatic retry rounds on the same PR head
   # flake_repair_passes: 3                # consecutive test passes on the repair head
   # ci_recovery_max_per_hour: 20
-  # non_closing_merge_marker: needs-triage # label applied to an own-PR reference without closing keywords
+  # non_closing_merge_marker: needs-triage # accepted for older configs
   # relay: true                         # detached transport for local Codex / headless Claude
   # relay_orphan_timeout_seconds: 1800  # positive; stop provider after no controller
   # Ordered dispatch preference (replaces `kind` + `switch_model_on_ratelimit` +
@@ -130,6 +144,7 @@ agent:
   # backend_configs:                      # optional overrides keyed by registry instance
   #   deepseek: {balance_baseline: 100}   # prepaid-balance seed; enablement now comes from `priority` presence
   #   openrouter: {model: moonshotai/kimi-k2.7-code} # explicit underlying model required
+  # OpenRouter Broadcast identity defaults on; disable with quirks: {openrouter_trace: false}.
 {{BACKEND_CONFIGS}}
   claude:
     command: aiur-claude
@@ -170,6 +185,16 @@ agent:
   # remote_control: false                # always attach Claude remote control to RC-capable agents
 
 # === Workspace & per-repo agent prompt ===
+# Recommended retention for long-running fleets (opt-in, dry-run by default).
+# retention:
+#   enabled: true
+#   mode: apply                   # move eligible data into shared workspace trash
+#   interval_hours: 24            # 0 disables scheduled runs
+#   log_days: 90
+#   prewarm_days: 14
+#   low_disk_percent: 90          # 0 disables the disk-pressure trigger
+#   hook: ./.aiur/retention        # optional project-specific extension
+
 workspace:
   root: {{WORKSPACE_ROOT}}               # where agents clone and work
   # retention_days: 7                      # maximum age of closed workspaces in trash
@@ -271,7 +296,11 @@ alerts:
 #       preference: [elevenlabs_agents, openai_live, gemini_live, cascade]
 #       mode: voice                      # voice | text
 #       on_missing_credential: text_only  # next | text_only | refuse
-#       openai: {live_model: null, realtime_model: null}  # null = adapter default
+#       openai:
+#         live_model: null          # null = adapter default
+#         realtime_model: null      # null = adapter default
+#         live_backend_model: gpt-6-luna
+#         live_silence_ms: 700
 #       gemini: {live_model: null}
 #       cascade:
 #         stt: [browser_stt]
@@ -440,3 +469,11 @@ alerts:
 #   windows: [0, 12]                  # one-hour UTC windows, at most two
 #   proof_timeout_seconds: 300         # wait for a new dispatch before rollback
 #   busy_hook: /path/to/check-busy      # optional, exit zero when safe to swap
+
+# Optional shared GitHub webhook ingress. The targets are registered gateway names.
+# webhooks:
+#   repos: [owner/repo]
+#   relay_allowed_hosts: []  # exact additional HTTPS hostnames or IP addresses
+#   relay_targets:
+#     owner/repo: [peer-gateway]
+#   secrets_file: ~/.aiur/webhook-secrets.json  # mode 0600, keys are lowercase owner/repo

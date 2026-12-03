@@ -31,6 +31,19 @@ defmodule Aiur.Executor.HarnessSessionTest do
     assert %{"harness" => "codex", "session_id" => ^other, "harness_pid" => nil} = HarnessSession.detect(Map.put(@claude_env, "CODEX_THREAD_ID", other))
   end
 
+  test "executor-wait sends the Codex profile with its thread id" do
+    script = Path.expand("../../../../packaging/npm/aiur-cli/libexec/aiur-executor-session.sh", __DIR__)
+    env = [{"CODEX_THREAD_ID", @uuid}, {"CODEX_HOME", "/profile with spaces"}]
+
+    assert {argument, 0} =
+             System.cmd("bash", ["-c", ~s(source "$1"; executor_session_argument), "bash", script],
+               env: env ++ [{"CLAUDE_CODE_CHILD_SESSION", nil}, {"EXECUTOR_SESSION_ID", nil}, {"EXECUTOR_SESSION_HARNESS", nil}]
+             )
+
+    assert {:ok, %{args: [opts]}} = Aiur.ControlCall.parse("Aiur.AgentControlCLI.executor_wait(timeout_ms: 1000#{argument})")
+    assert %{"harness" => "codex", "session_id" => @uuid, "config_dir" => "/profile with spaces"} = HarnessSession.resolve(opts)
+  end
+
   test "a child session detects nothing" do
     assert HarnessSession.detect(Map.put(@claude_env, "CLAUDE_CODE_CHILD_SESSION", "1")) == nil
   end

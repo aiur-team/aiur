@@ -5,7 +5,22 @@ defmodule Aiur.AgentRunner.TurnCompletion do
 
   require Logger
   alias Aiur.AgentCompaction.Handoff
-  alias Aiur.AgentRunner.{MergedNoop, NoopWait, ReworkFindings, ReworkHandoff, ReworkHandoffGuard, SessionIdentity, TurnAlerts, TurnLoop, TurnProgress}
+
+  alias Aiur.AgentRunner.{
+    AgentReviewHandoff,
+    DependencyHold,
+    GitHubRefreshOutage,
+    MergedNoop,
+    NoopWait,
+    ReworkFindings,
+    ReworkHandoff,
+    ReworkHandoffGuard,
+    SessionIdentity,
+    TurnAlerts,
+    TurnLoop,
+    TurnProgress
+  }
+
   alias Aiur.CodingAgent.CapacityGate
   alias Aiur.{Commands, Config, Issue}
   alias Aiur.Commands.OptionalDefaults
@@ -47,8 +62,8 @@ defmodule Aiur.AgentRunner.TurnCompletion do
         Handoff.run(turn_context, app_session, refreshed_issue)
         TurnLoop.return_completed(turn_context, refreshed_issue)
 
-      {:error, reason} ->
-        {:error, reason}
+      {:error, {:issue_state_refresh_failed, reason}} = error ->
+        GitHubRefreshOutage.retry(turn_context, app_session, issue, reason, error)
     end
   end
 
@@ -151,16 +166,20 @@ defmodule Aiur.AgentRunner.TurnCompletion do
       "aiur_autonomous_loop phase=noop_bound_reached elapsed_ms=#{Aiur.Boot.elapsed_ms()} identifier=#{refreshed_issue.identifier} turn=#{turn_number}/#{TurnLoop.max_turns_display(max_turns)} noop_turns=#{progress.consecutive_noops} cap=#{cap}"
     )
 
-    case noop_handoff(turn_context, refreshed_issue) do
-      {:handoff, result} ->
-        result
+    if DependencyHold.held?(refreshed_issue, turn_context.opts, :refreshed) do
+      TurnLoop.return_completed(turn_context, refreshed_issue)
+    else
+      case noop_handoff(turn_context, refreshed_issue) do
+        {:handoff, result} ->
+          result
 
-      :none ->
-        complete_noop_bound_without_handoff(turn_context, refreshed_issue, progress, witness, cap)
+        :none ->
+          complete_noop_bound_without_handoff(turn_context, refreshed_issue, progress, witness, cap)
 
-      {:error, reason} ->
-        log_refused_handoff(refreshed_issue, reason)
-        complete_noop_bound_without_handoff(turn_context, refreshed_issue, progress, witness, cap)
+        {:error, reason} ->
+          log_refused_handoff(refreshed_issue, reason)
+          complete_noop_bound_without_handoff(turn_context, refreshed_issue, progress, witness, cap)
+      end
     end
   end
 
@@ -184,10 +203,10 @@ defmodule Aiur.AgentRunner.TurnCompletion do
     case noop_bound_disposition(issue, turn_context.opts) do
       :handoff ->
         # A no-op park must not reach review past a PR body the handback guard refuses.
-        case ReworkHandoffGuard.evidence_blockers(issue, "human-review", workspace, turn_context.opts) do
-          :allow ->
-            handoff_noop_without_state(turn_context, issue, workspace, worker_host, progress, witness, cap, turn_number)
-
+        with :allow <- ReworkHandoffGuard.evidence_blockers(issue, "human-review", workspace, turn_context.opts),
+             {:ok, decision} <- AgentReviewHandoff.check(issue, "human-review", turn_context.opts) do
+          handoff_noop_without_state(turn_context, issue, progress, witness, cap, decision)
+        else
           # Left active, the stopped ticket is redispatched within a minute and
           # loops through the same no-op turns, holding a slot for hours.
           {:refused, _reason, _message} ->
@@ -220,19 +239,34 @@ defmodule Aiur.AgentRunner.TurnCompletion do
   # A no-op stop with no open PR has nothing to review: record the stop and keep
   # the label instead of raising a false review item (#7797). An unreadable PR
   # lookup keeps the earlier handoff.
-  defp handoff_noop_without_state(turn_context, issue, workspace, worker_host, progress, witness, cap, turn_number) do
+  defp handoff_noop_without_state(turn_context, issue, progress, witness, cap, decision) do
+    %{workspace: workspace, worker_host: worker_host, turn_number: turn_number} = turn_context
     reason = "Agent reached the no-op turn limit without making progress."
-    no_pr? = match?({:skip, :no_open_pr}, ReworkGate.open_pr(issue.identifier, open_pr_fetcher: Keyword.get(turn_context.opts, :open_pr_fetcher, &Aiur.CodeHost.fetch_open_pull_request_for_branch/1)))
+    fetcher = Keyword.get(turn_context.opts, :open_pr_fetcher, &Aiur.CodeHost.fetch_open_pull_request_for_branch/1)
+    lookup = ReworkGate.open_pr(issue.identifier, open_pr_fetcher: fetcher)
 
-    with :ok <- TicketTransition.write_comment(issue.identifier, reason, writer: :turn_loop),
-         {:ok, review_issue} <- maybe_write_review_state(issue, no_pr?) do
+    with {:ok, pr} <- verify_noop_review_snapshot(decision, lookup),
+         {:ok, _ready_pr} <- AgentReviewHandoff.prepare(decision, pr, issue.identifier, turn_context.opts),
+         :ok <- TicketTransition.write_comment(issue.identifier, reason, writer: :turn_loop),
+         {:ok, review_issue} <- maybe_write_review_state(issue, match?({:skip, :no_open_pr}, lookup)) do
+      AgentReviewHandoff.arm(decision, issue, turn_context.opts)
       emit_noop_bound_alert(review_issue, workspace, worker_host, progress, witness, cap, turn_number)
       TurnLoop.return_completed(turn_context, review_issue)
     else
+      {:error, {:agent_review_evidence_missing, _} = refusal} -> {:error, refusal}
+      {:error, {:agent_review_mark_ready_failed, _} = refusal} -> {:error, refusal}
       {:error, {:state, write_reason}} -> {:error, {:noop_bound_state_write_failed, write_reason}}
       {:error, comment_reason} -> {:error, {:noop_bound_comment_write_failed, comment_reason}}
     end
   end
+
+  defp verify_noop_review_snapshot(decision, {:ok, pr}) do
+    with :ok <- AgentReviewHandoff.verify_snapshot(decision, pr), do: {:ok, pr}
+  end
+
+  defp verify_noop_review_snapshot(decision, {:skip, :no_open_pr}), do: verify_noop_review_snapshot(decision, {:ok, nil})
+  defp verify_noop_review_snapshot(:skip, {:error, _reason}), do: {:ok, nil}
+  defp verify_noop_review_snapshot(_decision, {:error, _reason} = error), do: error
 
   defp maybe_write_review_state(issue, true), do: {:ok, issue}
 
@@ -297,19 +331,16 @@ defmodule Aiur.AgentRunner.TurnCompletion do
   end
 
   defp handoff_after_evidence_check(turn_context, issue, state, workspace, worker_host, opts) do
-    case ReworkHandoffGuard.evidence_blockers(issue, state, workspace, opts) do
-      :allow ->
-        case TicketTransition.write_state(issue.identifier, state, writer: :turn_loop) do
-          :ok ->
-            TurnAlerts.emit_rework_handoff_alert(issue, workspace, worker_host, state)
-            {:handoff, TurnLoop.return_completed(turn_context, %{issue | state: state})}
-
-          {:error, reason} ->
-            {:error, {:rework_handoff_state_write_failed, reason}}
-        end
-
-      {:refused, reason, message} ->
-        {:error, {:rework_handoff_evidence_refused, reason, message}}
+    with :allow <- ReworkHandoffGuard.evidence_blockers(issue, state, workspace, opts),
+         {:ok, decision} <- AgentReviewHandoff.check(issue, state, opts),
+         {:ok, _pr} <- AgentReviewHandoff.prepare(decision, issue.identifier, opts),
+         :ok <- TicketTransition.write_state(issue.identifier, state, writer: :turn_loop) do
+      AgentReviewHandoff.arm(decision, issue, opts)
+      TurnAlerts.emit_rework_handoff_alert(issue, workspace, worker_host, state)
+      {:handoff, TurnLoop.return_completed(turn_context, %{issue | state: state})}
+    else
+      {:refused, reason, message} -> {:error, {:rework_handoff_evidence_refused, reason, message}}
+      {:error, reason} -> {:error, {:rework_handoff_state_write_failed, reason}}
     end
   end
 
@@ -335,10 +366,12 @@ defmodule Aiur.AgentRunner.TurnCompletion do
 
   defp noop_bound_disposition(issue, opts) do
     case DispatchPolicy.normalize_issue_state(issue.state) do
-      "rework" -> if open_review_findings(issue, opts) == [], do: {:fail, "error"}, else: :keep_rework
+      "rework" -> if open_review_findings(issue, opts) == [] and not draft_pr?(issue, opts), do: {:fail, "error"}, else: :keep_rework
       _ -> :handoff
     end
   end
+
+  defp draft_pr?(issue, opts), do: match?({:ok, %{"draft" => true}}, ReworkGate.open_pr(issue.identifier, opts))
 
   # nil / 0 disables the bound, matching how `agent.max_turns` reads "uncapped".
   @doc false

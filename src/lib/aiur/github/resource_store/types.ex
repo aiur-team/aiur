@@ -26,8 +26,12 @@ defmodule Aiur.GitHub.ResourceStore.Types do
     :commit_ci_status,
     :landing_merge_group_runs,
     :ci_failure_digest,
+    :completed_ci_jobs,
+    :ci_rerun_observation,
+    :completed_ci_job_test_paths,
     :main_watch,
     :flake_issues,
+    :flake_issue_comments,
     :issue_comments,
     :issue_timeline,
     :pr_issue_comments,
@@ -39,12 +43,18 @@ defmodule Aiur.GitHub.ResourceStore.Types do
     :repo_issue_comment_stream,
     :repo_review_comment_stream,
     :pull_request,
+    :pull_request_files,
+    # Ticket detail API: the bot-authored workpad body of one ticket, and one
+    # media file at an immutable commit keyed "sha:path".
+    :ticket_workpad,
+    :repository_media,
     :pull_request_reviews,
     :labelled_pull_requests,
     # The open pull request belonging to a ticket's head branch. Keyed by the
     # ticket number rather than the PR number, because that is the only identity
     # the caller holds before the lookup answers.
     :branch_pull_request,
+    :poll_branch_pull_request,
     # Build Order graph edges (#2313). One entry per edge, keyed by the two
     # issue numbers it connects (`"parent:sub"` / `"blocked:blocker"`). The body
     # carries the edge facts plus `present`, the last operation observed: a

@@ -140,24 +140,191 @@ defmodule Aiur.AgentRunner.CiWaitTransitionTest do
       assert response["success"] == true
     end
 
+    test "both handoffs require Tested head to match the final PR read", %{workspace: workspace, head: head} do
+      previous = String.duplicate("a", 40)
+
+      body = fn tested ->
+        "## Local tests\n\nPolicy: partial\nTested head: #{tested}\nBase: main @ #{String.duplicate("b", 40)}\nSelection: focused\n- `mix test` -> passed\n"
+      end
+
+      parent = self()
+
+      writer = fn id, state ->
+        send(parent, {:state_write, id, state})
+        :ok
+      end
+
+      # The preflight read saw a valid body. The transition sees the new head.
+      preflight = Map.put(pr(previous), "body", body.(previous))
+
+      opts = [
+        open_pr_fetcher: fn "8102" -> {:ok, preflight} end,
+        reviews_fetcher: fn 8102 -> {:ok, []} end,
+        pull_request_approval_fetcher: fn 8102 -> {:ok, {previous, nil}} end
+      ]
+
+      stale = executor(workspace, {:ok, Map.put(pr(head), "body", body.(previous))}, writer, opts)
+      matching = executor(workspace, {:ok, Map.put(pr(head), "body", body.(head))}, writer, opts)
+
+      for state <- ["ci-wait", "human-review"] do
+        response = stale.("aiur_set_ticket_state", %{"state" => state})
+        error = Jason.decode!(response["output"])["error"]
+        refute response["success"]
+        assert error["reason"] == "stale_pr_body_evidence"
+        assert error["message"] =~ "Tested head #{previous} does not match PR head #{head}"
+        assert error["message"] =~ "run `aiur pre-pr`, then hand off without pushing"
+        refute_received {:state_write, _, _}
+
+        assert matching.("aiur_set_ticket_state", %{"state" => state})["success"]
+        assert_received {:state_write, "8102", ^state}
+      end
+    end
+
+    test "human-review refuses a new PR head even when its local test evidence is current", %{workspace: workspace, head: head} do
+      previous = String.duplicate("a", 40)
+
+      body = fn tested ->
+        "## Local tests\n\nPolicy: partial\nTested head: #{tested}\nBase: main @ #{String.duplicate("b", 40)}\nSelection: focused\n- `mix test` -> passed\n\n" <>
+          "## Agent review\n\nReviewed head: #{previous}\n"
+      end
+
+      preflight = Map.merge(pr(previous), %{"body" => body.(previous), "user" => %{"login" => "worker"}})
+      current = Map.merge(pr(head), %{"body" => body.(head), "user" => %{"login" => "worker"}})
+      review = %{"commit_id" => previous, "state" => "COMMENTED", "body" => "Agent review at #{previous}", "user" => %{"login" => "worker"}}
+
+      opts = [
+        agent_review: %{always_human_paths: []},
+        open_pr_fetcher: fn "8102" -> {:ok, preflight} end,
+        changed_paths_fetcher: fn 8102 -> {:ok, ["lib/test.ex"]} end,
+        reviews_fetcher: fn 8102 -> {:ok, [review]} end,
+        pull_request_approval_fetcher: fn 8102 -> {:ok, {previous, nil}} end,
+        arm_auto_merge: fn _, _, _ -> flunk("must not arm after a refused handoff") end
+      ]
+
+      executor = executor(workspace, {:ok, current}, fn _, _ -> flunk("must not write after head changed") end, opts)
+      response = executor.("aiur_set_ticket_state", %{"state" => "human-review"})
+
+      refute response["success"]
+      assert %{"reason" => "agent_review_evidence_missing", "message" => message} = Jason.decode!(response["output"])["error"]
+      assert message =~ "PR head or body changed"
+    end
+
     test "still allows human-review with no PR", %{workspace: workspace} do
       response = executor(workspace, {:ok, nil}, fn _id, "human-review" -> :ok end).("aiur_set_ticket_state", %{"state" => "human-review"})
       assert response["success"] == true
     end
+
+    test "agent-reviewed drafts become ready before the handoff and auto-merge", %{workspace: workspace, head: head} do
+      for state <- ["ci-wait", "human-review"] do
+        executor = agent_reviewed_draft(workspace, head, %{"isDraft" => false, "headRefOid" => head})
+        assert executor.("aiur_set_ticket_state", %{"state" => state})["success"]
+
+        for expected <- [:marked_ready, {:state_write, state}, {:armed, head}] do
+          assert_received {:handoff_event, event}
+          assert event == expected
+        end
+      end
+    end
+
+    test "a failed ready write returns a retry reason without handing off or arming", %{workspace: workspace, head: head} do
+      executor = agent_reviewed_draft(workspace, head, %{"isDraft" => true, "headRefOid" => head})
+      response = executor.("aiur_set_ticket_state", %{"state" => "ci-wait"})
+
+      refute response["success"]
+      assert %{"reason" => "agent_review_mark_ready_failed", "message" => message} = Jason.decode!(response["output"])["error"]
+      assert message =~ "Retry the handoff"
+      assert_received {:handoff_event, :marked_ready}
+      refute_received {:handoff_event, _}
+    end
+
+    test "a draft handed to a human for an outside blocker stays unarmed even with agent review", %{workspace: workspace, head: head} do
+      executor = agent_reviewed_draft(workspace, head, %{"isDraft" => false, "headRefOid" => head})
+      response = executor.("aiur_set_ticket_state", %{"state" => "human-review", "outside_blocker" => "An upstream PR must land first"})
+
+      assert response["success"]
+      assert_received {:handoff_event, {:state_write, "human-review"}}
+      refute_received {:handoff_event, _}
+    end
+
+    test "a draft handoff without a confirmed ownership claim leaves the PR untouched", %{workspace: workspace, head: head} do
+      fence = start_supervised!({Aiur.Ownership.Fence, name: nil})
+
+      executor =
+        agent_reviewed_draft(workspace, head, %{"isDraft" => false, "headRefOid" => head},
+          ownership_enabled: true,
+          ownership_fence_opts: [server: fence]
+        )
+
+      response = executor.("aiur_set_ticket_state", %{"state" => "ci-wait"})
+
+      refute response["success"]
+      assert %{"reason" => "agent_review_mark_ready_failed", "message" => message} = Jason.decode!(response["output"])["error"]
+      assert message =~ "no_registration"
+      assert message =~ "Retry the handoff"
+      refute_received {:handoff_event, _}
+    end
   end
+
+  defp agent_reviewed_draft(workspace, head, ready_response, opts \\ []) do
+    pr =
+      Map.merge(pr(head), %{
+        "body" => "## Agent review\n\nReviewed head: #{head}\n",
+        "draft" => true,
+        "node_id" => "PR_8102",
+        "user" => %{"login" => "worker"}
+      })
+
+    review = %{"commit_id" => head, "state" => "COMMENTED", "body" => "Agent review at #{head}", "user" => %{"login" => "worker"}}
+
+    request = fn %{method: :post, body: %{"query" => query, "variables" => variables}} ->
+      case variables do
+        %{"id" => "PR_8102", "head" => ^head} ->
+          assert query =~ "enablePullRequestAutoMerge"
+          send(self(), {:handoff_event, {:armed, head}})
+          graphql_response("enablePullRequestAutoMerge", %{"number" => 8102})
+
+        %{"id" => "PR_8102"} ->
+          assert query =~ "markPullRequestReadyForReview"
+          send(self(), {:handoff_event, :marked_ready})
+          graphql_response("markPullRequestReadyForReview", ready_response)
+      end
+    end
+
+    writer = fn "8102", state ->
+      send(self(), {:handoff_event, {:state_write, state}})
+      :ok
+    end
+
+    defaults = [
+      agent_review: %{always_human_paths: []},
+      open_pr_fetcher: fn "8102" -> {:ok, pr} end,
+      pull_request_fetcher: fn 8102 -> {:ok, pr} end,
+      changed_paths_fetcher: fn 8102 -> {:ok, ["lib/test.ex"]} end,
+      reviews_fetcher: fn 8102 -> {:ok, [review]} end,
+      pull_request_approval_fetcher: fn 8102 -> {:ok, {head, nil}} end,
+      request_fun: request,
+      token: "test-token"
+    ]
+
+    executor(workspace, {:ok, pr}, writer, Keyword.merge(defaults, opts))
+  end
+
+  defp graphql_response(mutation, pr), do: {:ok, %{status: 200, body: %{"data" => %{mutation => %{"pullRequest" => pr}}}}}
 
   defp pr(head), do: %{"number" => 8102, "draft" => false, "head" => %{"sha" => head}}
 
   defp set_ci_wait(workspace, fetched, writer \\ fn _id, _state -> flunk("unpublished work must not enter ci-wait") end),
     do: executor(workspace, fetched, writer).("aiur_set_ticket_state", %{"state" => "ci-wait"})
 
-  defp executor(workspace, fetched, writer) do
-    ToolExecutor.build(%Issue{id: "8102", identifier: "8102"}, workspace, nil, %{},
+  defp executor(workspace, fetched, writer, opts \\ []) do
+    defaults = [
       coordination_runner: fn _key, operation, _opts -> operation.() end,
       ci_wait_pr_fetcher: fn "8102" -> fetched end,
       ticket_state_writer: writer,
       override_handoff_recorder: fn _, _, _, _, _, _ -> :ok end
-    )
+    ]
+
+    ToolExecutor.build(%Issue{id: "8102", identifier: "8102"}, workspace, nil, %{}, Keyword.merge(defaults, opts))
   end
 
   defp assert_unpublished(response, why) do

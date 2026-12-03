@@ -298,17 +298,11 @@ moved), and say plainly when one is `stalled` or `expired`. Recommend; do not
 revoke a live peer's claim yourself. `aiur executor-revoke <id>` is the
 operator's decision.
 
-**Arm the wake monitor before dispatch.** The daemon holds the real event-bus
-subscription (28 bindings); **the Executor does not.** Events are projected to a file —
-`~/.aiur/repo/<owner>/<repo>/executor/<repo>.executor.wakes.ndjson`, with the read
-position in `<repo>.executor.wakes.cursor.json`. `<repo>` is the sanitized final
-segment of the tracker project identity (`Paths.repo_name/0`; for example,
-`khala`, producing `khala.executor.wakes.ndjson`), not always `aiur`. Nothing
-pushes. Without a
-monitor you see events only when you happen to run a command, and on the
-2026-08 run that meant 2,832 unconsumed records — 402 of them
-`ticket.branch.push` — with the cursor still at `wake_id: 1` and the oldest
-record five days old.
+**Arm the wake monitor before dispatch.** The daemon holds the event-bus
+bindings and writes judgment wakes to
+`~/.aiur/repo/<owner>/<repo>/executor/<repo>.executor.wakes.ndjson`. The
+read position is in `<repo>.executor.wakes.cursor.json`. Use the sanitized final segment of
+the tracker project identity (`Paths.repo_name/0`), for example `khala.executor.wakes.ndjson`.
 
 The requirement is: convert that file into a push signal by whatever mechanism
 your harness has, persistent for the session lifetime. In Claude Code that is
@@ -322,7 +316,7 @@ if [ ! -f "$wake_path" ]; then
 fi
 last="$(tail -n1 "$wake_path" | jq -s 'last.wake_id // 0')"
 tail -F -n0 "$wake_path" \
-  | jq -rcn --unbuffered --argjson last "${last:-0}" 'foreach inputs as $w ({last: $last}; {last: ([.last, $w.wake_id] | max), new: ($w.wake_id > .last)}; select(.new) | $w) | select((.topic_class // "") | test("allowed_contributor|branch\\.push|pr\\.ready_for_review|pr\\.opened|agent\\.handoff\\.human_review|ci\\.failed|agent\\.attention|retry_exhausted|tokens_exhausted|connectivity_lost")) | "\(.topic_class) ticket=\(.ticket // "-") pr=\(.pr_number // "-") observation=\(.observation // "-")"'
+  | jq -rcn --unbuffered --argjson last "${last:-0}" 'foreach inputs as $w ({last: $last}; {last: ([.last, $w.wake_id] | max), new: ($w.wake_id > .last)}; select(.new) | $w) | if .topic_class == "system.executor.wakes_expired" then .message else "\(.topic_class) ticket=\(.ticket // "-") pr=\(.pr_number // "-")" end'
 ```
 
 Each detail is a trap someone already hit: `tail -F` (follow by name), not
@@ -333,27 +327,27 @@ arm time: past its 10,000-record cap the daemon trims the journal to 8,000 by
 renaming a new file into place, and `tail -F` re-emits a renamed file from the
 top. Unseeded, a trim right after arming still replays all of it (#4166). The
 existence check makes a wrong repository or uninitialized state node fail
-visibly. The filter must cover **failure** signals (`ci.failed`,
-`agent.attention`, `retry_exhausted`, `tokens_exhausted`, `connectivity_lost`).
+visibly. The feed includes Commands, handoffs, and attentions.
 
-The tail is notification-only. It does **not** advance the durable cursor and
-cannot substitute for `executor-wait`: `-n0` skips the existing prefix, the
-filter intentionally omits many wake classes, and a follower has no Executor
-identity or owner lease. Ordinary `aiur status` prints `WAKES CURSOR <id>
-PENDING <count>`; a growing `PENDING` value means the authoritative consumer is
-not draining even when tail notifications are arriving.
+The tail displays notifications without advancing the durable cursor. Use
+`executor-wait` to read the backlog under the owner lease. Check `WAKES CURSOR
+<id> PENDING <count>` in `aiur status` to confirm the inbox is draining.
 
-`ticket.branch.push` is the **rework signal**: it names the PR and means "a
-blocking review has probably been addressed; re-review now". Agents also post
-an explicit PR comment on rework naming the head SHA and the findings they
-addressed, so an Executor that misses a rework has ignored two independent
-notifications. And an undrained wake inbox is itself a reportable finding —
-check its depth during the periodic audit, because a growing backlog means the
-monitor is not armed or its filter does not match.
+Re-review when a human-review handoff or the agent's PR reply identifies a
+head that addresses the findings. The daemon handles ordinary branch pushes
+and CI transitions. Check inbox depth during the periodic audit. When an expiry
+summary appears, check current Commands and attentions for unresolved work.
+
+Every periodic audit also runs `aiur ledger`. Treat every stalled row as an
+open finding: name the ticket, reason and age, then record the action taken
+(wake/retry, blocker follow-up, merge review, or explicit operator handoff).
+An audit is incomplete while any ledger row has no recorded action. The
+`TICKET LEDGER` line in `aiur status` is a quick signal; the command lists the
+rows and their age limits.
 
 **Say so to the human.** At the first status report after launch, state one
 line confirming the subscription, for example: "Listening for Executor events
-on all 28 reviewed bindings." This is a deliberate spoken confirmation, not a silent
+on the reviewed wake bindings." This is a deliberate spoken confirmation, not a silent
 internal step: a run that subscribes says so, so a run that says nothing is
 legible as broken immediately. If the listener is later confirmed dead or
 restarted, pair the same statement with that loss, so the operator learns about
@@ -369,7 +363,7 @@ builds; reduce concurrency before that fan-out.
 
 Read now: [Arm monitoring immediately](references/monitoring.md) after launch, including the [Command decision loop](references/command-decisions.md) and [Hourly meta-analysis](references/meta-analysis.md).
 
-Command triage: [deadlines, acknowledgement, and asking the human](references/command-decisions.md).
+Command triage: [deadlines, acknowledgement, and asking the human](references/command-decisions.md); the whole Command interface for workers and Executors is [aiur-command](../aiur-command/SKILL.md).
 
 Read now: [Drive the run](references/driving.md) on every observation, and [Review and merge](references/review-and-merge.md) before review, merge, or closure.
 

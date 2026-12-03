@@ -260,6 +260,7 @@ defmodule Aiur.RunTelemetry.Sampler do
       Map.merge(fields, admission.fields)
       |> Map.merge(%{
         fleet_capacity_status: "current",
+        fleet_globally_paused: Map.get(snapshot, :globally_paused),
         fleet_capacity_age_ms: integer_value(freshness, :age_ms),
         fleet_capacity_observed_at_ms: freshness_observed_at_ms(freshness),
         fleet_partial_fields: admission.partial_fields

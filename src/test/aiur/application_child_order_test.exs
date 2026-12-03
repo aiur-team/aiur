@@ -144,12 +144,15 @@ defmodule Aiur.ApplicationChildOrderTest do
     Aiur.Capacity.LedgerStore => "Hold capacity reservations before Orchestrator adopts agents or dispatches",
     Aiur.BuildOrder.History.Feeder => "Subscribe to History before Backfill starts so completion triggers catch-up",
     Aiur.AgentPubSub.FleetRefresh => "Create the subscriber table after PubSub and before channels can register",
+    Aiur.Signal.StoreOutage => "Create the outage timer table before the first dispatch and outcome gate reads",
+    Aiur.DecisionStore.ReadModel => "Retain readable Command data before DecisionStore boots and across its restarts",
     Aiur.Orchestrator.SnapshotCache => "Create the snapshot table before SnapshotStore or SnapshotPublisher can write",
     Aiur.GitHub.HoldPressure => "Record local holds before any GitHub request can arrive",
     Aiur.Usage.Alerts => "Subscribe before ProviderMeterRefresh emits baseline observations",
     # The first CI poll and queue reconcile need the seeded progress table before they run.
     Aiur.StartTrigger.ProgressStore => "Seed the ETS table before Orchestrator and BuildQueue start observing PR progress",
     Aiur.ControlCall.ReplayStore => "Open the replay ledger before HttpServer accepts remote control calls",
+    Aiur.Webhooks.Relay => "Queue verified deliveries before HttpServer accepts GitHub webhooks",
     Aiur.Orchestrator.SpendCap.Store => "Seed fail-closed admission before Orchestrator starts its initial dispatch",
     Aiur.PostDeployChecklist => "Subscribe before Orchestrator's initial poll so merged PR checklist events are not missed",
     Aiur.ProjectRegistry => "Resolve project-scoped names before Orchestrator registers under one",
@@ -170,6 +173,11 @@ defmodule Aiur.ApplicationChildOrderTest do
   test "the fully enabled tree retains every existing child in its pinned order" do
     children = child_ids(Keyword.put(Enum.map(@flags, &{&1, true}), :headless?, false))
     assert_order(children, @existing_children)
+  end
+
+  test "the ticket ledger monitor starts with the application" do
+    children = child_ids(Enum.map(@flags, &{&1, false}))
+    assert Aiur.TicketLedger.Monitor in children
   end
 
   test "all startup flag combinations append new children after the existing children" do

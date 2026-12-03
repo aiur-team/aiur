@@ -4,6 +4,8 @@ defmodule Aiur.OverlapReviewer.Live do
   use GenServer
   @behaviour Aiur.PeriodicWorker
 
+  require Logger
+
   alias Aiur.AgentRunner.OverlapPrompt
   alias Aiur.OverlapReviewer.{Coordination, LiveCapture, LiveIndex}
   alias Aiur.{PeriodicWorker, Project}
@@ -38,6 +40,11 @@ defmodule Aiur.OverlapReviewer.Live do
   def handle_info(:tick, %{table: table} = state) when not is_nil(table) do
     state = PeriodicWorker.run_tick(__MODULE__, state)
     PeriodicWorker.schedule_tick(@interval_ms)
+    {:noreply, state}
+  end
+
+  def handle_info(_message, state) do
+    Logger.debug("Overlap reviewer ignored an unexpected message")
     {:noreply, state}
   end
 

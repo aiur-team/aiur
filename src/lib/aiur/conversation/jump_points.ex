@@ -112,6 +112,7 @@ defmodule Aiur.Conversation.JumpPoints do
   defp suffix(topic), do: topic
 
   @spec kind_for(String.t()) :: String.t() | nil
+  def kind_for("executor.thread.message"), do: nil
   def kind_for("executor." <> _), do: "executor_progress"
 
   def kind_for("ticket." <> rest) do

@@ -60,6 +60,9 @@ class TrackingGitHub:
     def phase_labels(self):
         return []
 
+    def open_issues(self):
+        return []
+
     def search(self, _expression, _fields, _kind):
         return []
 

@@ -5,10 +5,13 @@ pageClass: cli-reference
 
 ## Find, create, or update a ticket
 
-Run `aiur ticket find proposal.json` on the target project. The JSON request
-requires `title` and accepts `body`, `paths`, and `labels`. Omitted labels
-default to `needs-triage` and the instance's parked label. Pass `-` to read
-the JSON from standard input. The CLI accepts at most 45,000 bytes.
+Run `aiur ticket find proposal.json` on the target project. Requests require
+`title` and accept `body`, `paths`, and `labels`. Pass `-` to read up to 45,000
+bytes of JSON from standard input.
+
+Without an explicit disposition, proposals with acceptance criteria and a
+feature or epic link get the instance's `todo` label. Other proposals get
+`needs-triage` and the instance's parked label. See [native intake](/apis/github-agent-cache#agent-issue-intake) for link formats.
 
 On a multi-project gateway, use `--project owner/repo` to select the target
 repository for the proposal. Matching still searches across gateway projects.
@@ -104,6 +107,11 @@ Reopen posts the reason on the issue and raises a `ticket.<id>.agent.attention.r
 | `aiur executor-moot DECISION-ID --rationale "Why"` | Optional. Records why the Executor retired the Command in the moot event. | `aiur executor-moot dec_123 --expected-version 1 --reason-class ticket_closed --rationale "Shipped in #2073"` |
 | `aiur executor-moot DECISION-ID --executor-id exec-1` | Optional attribution for the Executor retiring the Command. It must not be empty when present. | `aiur executor-moot dec_123 --expected-version 1 --reason-class ticket_closed --executor-id exec-1` |
 
+With a read-only Command journal, `aiur commands --filter open --json` lists
+recoverable open Commands. The list and count sources report `partial: true` and
+include `retained_store_partial` and `run_aiur_commands_repair` in `reasons`.
+After five minutes, Aiur raises one attention directing the operator to repair.
+
 `aiur ask` creates `dec_`-prefixed Command IDs instead of `ask_` IDs.
 It keeps the old non-blocking default; add `--blocking` to hold dispatch.
 New requests never fall back to the legacy file store when the daemon is down.
@@ -111,7 +119,7 @@ New requests never fall back to the legacy file store when the daemon is down.
 `aiur ask --list` is an alias for `aiur asks`; JSON output contains only legacy
 rows, while plain output points to `aiur commands`. Legacy `ask_` history remains
 readable and is not migrated. Prefer `aiur command request` for new scripts;
-its default is blocking.
+its default is blocking. Pass `--non-blocking` to open the Command without holding dispatch.
 
 Successful Executor answers, escalations, moots, and supersedes also record an acknowledgement. A failed acknowledgement write is logged without changing the action’s result. Reading a Command or receiving an Executor wake does not acknowledge it. Acknowledging after escalation remains audit evidence and does not change routing.
 
@@ -185,6 +193,7 @@ A stopped daemon is reported separately with the command needed to start it; a l
 | `aiur executor-release` | Gives up this consumer's claim so a successor can take over immediately. | `aiur executor-release --as agent-a` |
 | `aiur executor-revoke <consumer-id>` | Operator-only revoke of the named live owner. Requires the owner's id, read from the roster first. | `aiur executor-revoke agent-a` |
 | `aiur executor-emit executor.note --payload '{"text":"ready"}'` | Publishes JSON on a nonempty `executor.` topic or the exact `system.newsletter.ready` topic. Empty segments and other topics are rejected. | `aiur executor-emit executor.note --payload '{"text":"ready"}'` |
+| `aiur executor say "The screenshot is ready" --attach ./screen.png` | Adds an explicit Executor reply to the operator↔Executor thread. The optional local image, audio or video file is copied into Aiur's safe media store; the durable thread entry carries an opaque media ID. | `aiur executor say "The screenshot is ready" --attach ./screen.png` |
 | `aiur notify <review_ready\|live\|stalled\|info> <text> [--ticket <N>] [--url <URL>]` | Publishes `operator.notify.<kind>` with `{title, body, ticket, url, created_at}` for a host app to push to the operator's devices. The text is the body; the title names the kind and ticket. With [`events.export.enabled`](/reference/configuration-daemon#events) it reaches events-feed subscribers and outbound webhooks. `POST /api/v1/operator/notify` with a write client token and `{kind, text, ticket?, url?}` does the same and answers 202 with the event id. Aiur sends `stalled` itself when a ticket's agent or the dispatch cycle starts stalling, once per stall. | `aiur notify review_ready "PR is green" --ticket 645 --url https://github.com/o/r/pull/1` |
 | `aiur executor-subscribe 'executor.#'` | Adds a persistent Executor event binding. Bindings accept `executor.*` and reviewed ticket/system patterns only; broader wildcards are rejected. | `aiur executor-subscribe 'executor.#'` |
 | `aiur executor-unsubscribe 'executor.#'` | Removes that exact persistent binding. | `aiur executor-unsubscribe 'executor.#'` |
@@ -199,6 +208,10 @@ A stopped daemon is reported separately with the command needed to start it; a l
 The [Executor hook generator](/concepts/executor#generated-hook-settings) includes
 delivery hooks and preserves user handlers; Claude installs locally and Codex
 prints configuration for an explicit merge and trust review.
+
+| Syntax | Behavior | Runnable example |
+| --- | --- | --- |
+| `aiur command request <question> --non-blocking` | Opens a human-directed Command while dispatch continues. | `aiur command request "Capture the gateway card" --non-blocking` |
 
 ### Pending Commands (`--after`)
 
@@ -228,6 +241,14 @@ tickets, and `aiur command cancel <pending-id>` removes one. Media is checked
 again at publication.
 
 ### `executor-wait` outcomes
+
+A new non-blocking agent Command produces one `ticket.<N>.agent.command.requested`
+wake with `blocking: false` and a `decision_id` for `aiur commands <decision_id> --json`.
+Plain mode shows `decision=<id> blocking=false`.
+
+Each Command has its own wake, including when the same ticket has a blocking Command.
+The escalation ladder only revisits blocking Commands. Non-blocking Commands
+raised by the Executor do not generate request wakes.
 
 Executor-originated Command answers produce `executor.decision.answered` wakes
 with `topic_class: "executor.decision"`, `action: "answered"` and `decision_id`. Each also carries:
@@ -351,6 +372,10 @@ retains the hook-derived binding and age and reports `transcript_rejection: "unk
 the top-level binding fields and recording diagnostics. The snapshot includes
 `attached`, `binding`, `harness_state`, `read_capability`, `background_agents`,
 `blockers`, `wakes`, `roster`, and `observed_at`.
+
+The wake-stream `harness_session.config_dir` records the profile in use when
+`executor-wait` registers the session. It comes from `CLAUDE_CONFIG_DIR` for
+Claude Code or `CODEX_HOME` for Codex, and is null when the profile is unset.
 
 The binding and harness state report their own hook age and freshness. Failed
 or timed-out snapshot reads return `"unavailable"` for the affected field.

@@ -72,8 +72,8 @@ defmodule Aiur.Orchestrator.EventTopics do
   defp route_classified(state, {:ci_failed, identifier}, _event, _opts),
     do: CiLifecycle.maybe_resume_for_ci_terminal(state, identifier, :failed)
 
-  defp route_classified(state, {:ci_passed, identifier}, _event, _opts),
-    do: CiLifecycle.maybe_resume_for_ci_terminal(state, identifier, :passed)
+  defp route_classified(state, {:ci_passed, identifier}, _event, opts),
+    do: CiLifecycle.maybe_resume_for_ci_terminal(state, identifier, :passed, opts)
 
   defp route_classified(state, {:pause_request, identifier}, event, _opts),
     do: PushRouting.maybe_pause_on_request(state, identifier, event)
@@ -151,9 +151,11 @@ defmodule Aiur.Orchestrator.EventTopics do
     opts = [
       merged_by_login: get_in(pr, ["merged_by", "login"]),
       pr_body: Map.get(pr, "body"),
+      post_deploy_checks: Map.get(event, :post_deploy_checks),
       commit_messages: Map.get(pr, "commit_messages", []),
       pr_url: Map.get(pr, "html_url"),
       repository: Map.get(event, :repository) || get_in(pr, ["base", "repo", "full_name"]),
+      base_ref: get_in(pr, ["base", "ref"]),
       head_ref: get_in(pr, ["head", "ref"]),
       head_sha: get_in(pr, ["head", "sha"])
     ]

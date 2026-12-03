@@ -13,6 +13,7 @@ defmodule Aiur.Config.MergePolicyTest do
     assert policy.premerge_checks == []
     assert policy.attribution_scan == false
     assert policy.review_policy == nil
+    assert policy.local_queue == nil
     assert policy.main_watch.enabled == false
     assert policy.main_watch.workflows == []
     assert policy.main_watch.on_red == "alert"
@@ -30,6 +31,7 @@ defmodule Aiur.Config.MergePolicyTest do
       premerge_checks: ["python3 scripts/check-components.py"],
       attribution_scan: true,
       review_policy: %{"mode" => "required", "basis" => "creative"},
+      local_queue: nil,
       main_watch: %{enabled: true, workflows: ["ci"], on_red: "dispatch_fixer", fixer_label: "hotfix", canary_minutes: 0, red_fallback_minutes: 60}
     }
 
@@ -133,6 +135,56 @@ defmodule Aiur.Config.MergePolicyTest do
   test "an invalid override cannot leave the repository default in effect" do
     review = %{"mode" => "off", "basis" => "engineering", "tickets" => %{"42" => %{"mode" => "require", "basis" => "creative"}}}
     assert error(%{review_policy: review}) =~ "merge_policy.review_policy"
+  end
+
+  test "change exemptions accept only supported classes and require a reviewer login" do
+    review = %{"mode" => "required", "basis" => "engineering", "reviewer" => "human", "exempt_reviewer" => "review-bot", "exempt_classes" => ["docs", "tests", "quarantine"]}
+    assert {:ok, %{merge_policy: %{review_policy: ^review}}} = Schema.parse(%{merge_policy: %{review_policy: review}})
+
+    for invalid <- [Map.delete(review, "exempt_reviewer"), %{review | "exempt_classes" => ["code"]}, %{review | "exempt_classes" => "docs"}] do
+      assert error(%{review_policy: invalid}) =~ "merge_policy.review_policy"
+    end
+  end
+
+  describe "agent review keys (#8555)" do
+    test "reviewer defaults to human and agent mode defaults to fixing the top two priority levels" do
+      assert {:ok, settings} = Schema.parse(%{})
+      assert Aiur.ReviewPolicy.agent_review(settings.merge_policy) == nil
+
+      assert {:ok, settings} = Schema.parse(%{merge_policy: %{review_policy: %{"reviewer" => "human"}}})
+      assert Aiur.ReviewPolicy.agent_review(settings.merge_policy) == nil
+
+      assert {:ok, settings} = Schema.parse(%{merge_policy: %{review_policy: %{"reviewer" => "agent"}}})
+      assert %{fix_up_to_priority: 2, always_human_paths: [".github/**" | _]} = Aiur.ReviewPolicy.agent_review(settings.merge_policy)
+      # Agent keys alone do not engage the managed landing gate.
+      refute Aiur.ReviewPolicy.configured?(settings.merge_policy)
+      assert Aiur.ReviewPolicy.effective(settings.merge_policy).mode == "legacy"
+    end
+
+    test "agent keys combine with a gate mode and override the defaults" do
+      review = %{"mode" => "required", "basis" => "engineering", "reviewer" => "agent", "agent_review_fix_up_to_priority" => 1, "always_human_paths" => ["docs/**"]}
+      assert {:ok, settings} = Schema.parse(%{merge_policy: %{review_policy: review}})
+      assert Aiur.ReviewPolicy.configured?(settings.merge_policy)
+      assert Aiur.ReviewPolicy.agent_review(settings.merge_policy) == %{fix_up_to_priority: 1, always_human_paths: ["docs/**"]}
+    end
+
+    test "rejects invalid agent keys" do
+      assert error(%{review_policy: %{"reviewer" => "bot"}}) =~ "reviewer must be human or agent"
+
+      for bad <- [0, -1, "2", 1.5] do
+        assert error(%{review_policy: %{"reviewer" => "agent", "agent_review_fix_up_to_priority" => bad}}) =~ "integer of 1 or more"
+      end
+
+      assert error(%{review_policy: %{"always_human_paths" => [""]}}) =~ "always_human_paths"
+      assert error(%{review_policy: %{"reviewer" => "agent", "basis" => "x"}}) =~ "expected mode"
+    end
+
+    test "reads the reviewed head from the Agent review block only" do
+      sha = String.duplicate("c", 40)
+      assert Aiur.ReviewPolicy.reviewed_head("## Local tests\n\nTested head: #{sha}\n\n## Agent review\n\nReviewed head: `#{sha}`\nSkill: ce-code-review\n") == sha
+      assert Aiur.ReviewPolicy.reviewed_head("## Agent review\n\n## Local tests\nReviewed head: #{sha}\n") == nil
+      assert Aiur.ReviewPolicy.reviewed_head(nil) == nil
+    end
   end
 
   defp error(policy) do

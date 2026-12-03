@@ -86,6 +86,13 @@ defmodule Aiur.Tracker do
     end
   end
 
+  @doc "Returns the optional tracker reads used to reconcile operator hold labels."
+  @spec operator_hold_reader() :: {:ok, Aiur.Tracker.IssueTracker.operator_hold_reader()} | :unsupported
+  def operator_hold_reader do
+    tracker = adapter()
+    if Code.ensure_loaded?(tracker) and function_exported?(tracker, :operator_hold_reader, 0), do: {:ok, tracker.operator_hold_reader()}, else: :unsupported
+  end
+
   @type unlabelled_open_issues_result :: {:ok, [String.t()]} | :none
 
   @doc "Reads unlabelled ticket numbers from the latest completed supply projection."

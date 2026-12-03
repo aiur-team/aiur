@@ -40,6 +40,8 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     {"ticket.*.agent.paused.resolved", "orchestration"},
     # aiur/agent_runner/turn_alerts.ex
     {"ticket.*.agent.draft_handoff", "agent-runner"},
+    # aiur/agent_runner/github_outage.ex
+    {"ticket.*.agent.github_outage", "agent-runner"},
     # aiur/orchestrator/operator_messages/calls.ex
     {"ticket.*.agent.provider_delivery_failed", "orchestration"},
     # aiur/orchestrator/rate_limit_fallback_transition.ex
@@ -100,6 +102,8 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     {"ticket.*.pr.ci_recovery.rerun_limit", "orchestration"},
     # aiur/landing_watch.ex
     {"ticket.*.pr.ci_recovery.rerun_skipped", "orchestration"},
+    # aiur/events/github_ci_poller/interrupted_run.ex
+    {"ticket.*.pr.ci_recovery.workflow_run_missing", "github-listeners"},
     # aiur/orchestrator/draft_alert_lifecycle.ex
     {"ticket.*.pr.draft_approved_green", "orchestration"},
     # aiur/orchestrator/draft_alert_lifecycle.ex
@@ -136,6 +140,8 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     {"ticket.*.workspace.*", "workspace"},
     # aiur/workspace/dirty_guard.ex
     {"ticket.*.workspace.dirty_kept", "workspace"},
+    # aiur/workspace/hook_activity.ex
+    {"ticket.*.workspace.hook_slow", "workspace"},
     # aiur/agent_runner/workspace_guard.ex
     {"ticket.*.workspace.live_session", "agent-runner"},
     # aiur/agent_runner/workspace_guard.ex
@@ -190,6 +196,22 @@ defmodule Aiur.Events.Catalog.TicketEntries do
   ]
 
   @outbound [
+    %Entry{
+      pattern: "ticket.*.stalled",
+      class: :ledgered,
+      export?: false,
+      refs: [:ticket],
+      attrs: [reason: :text, age_ms: :integer, limit_ms: :integer, state: :text, url: :text, blockers: {:list, :id}, orphaned_label: :text, suggested_label: :text],
+      owner: "orchestration"
+    },
+    %Entry{
+      pattern: "ticket.*.stalled.resolved",
+      class: :live,
+      export?: false,
+      refs: [:ticket],
+      attrs: [reason: :text, age_ms: :integer, limit_ms: :integer, state: :text, url: :text, blockers: {:list, :id}, orphaned_label: :text, suggested_label: :text],
+      owner: "orchestration"
+    },
     %Entry{
       pattern: "ticket.*.lifecycle.changed",
       class: :live,

@@ -6,6 +6,7 @@ defmodule Aiur.AgentRunner.SessionLifecycle do
   alias Aiur.AgentRunner.ModelLabelRefresh
   alias Aiur.AgentRunner.PullToolInstallation
   alias Aiur.AgentRunner.ReleaseDispatchProof
+  alias Aiur.AgentRunner.Session
   alias Aiur.AgentRunner.SessionContainment
   alias Aiur.AgentRunner.SessionDisplay
   alias Aiur.AgentRunner.SessionIdentity
@@ -194,26 +195,17 @@ defmodule Aiur.AgentRunner.SessionLifecycle do
          session_context,
          start_fun
        ) do
-    case start_with_telemetry(
-           workspace,
-           issue,
-           worker_host,
-           ownership,
-           session_context.session_opts,
-           start_fun,
-           codex_update_recipient
-         ) do
-      {:ok, session} ->
-        run_contained_session(
-          session,
-          workspace,
-          issue,
-          codex_update_recipient,
-          opts,
-          worker_host,
-          ownership,
-          session_context
-        )
+    Session.run(
+      fn -> start_session(workspace, issue, worker_host, ownership, session_context, start_fun, codex_update_recipient) end,
+      fn session -> run_contained_session(session, workspace, issue, codex_update_recipient, opts, worker_host, ownership, session_context) end,
+      fn session -> stop_session_with_ownership(session, ownership) end
+    )
+  end
+
+  defp start_session(workspace, issue, worker_host, ownership, session_context, start_fun, recipient) do
+    case start_with_telemetry(workspace, issue, worker_host, ownership, session_context.session_opts, start_fun, recipient) do
+      {:ok, _session} = started ->
+        started
 
       {:error, reason} = error ->
         cancel_pre_spawn_provider_expectation(ownership, reason)
@@ -250,12 +242,10 @@ defmodule Aiur.AgentRunner.SessionLifecycle do
           codex_update_recipient,
           opts,
           worker_host,
-          ownership,
           session_context
         )
 
       {:error, _reason} = error ->
-        stop_session_with_ownership(session, ownership)
         error
     end
   end
@@ -267,7 +257,6 @@ defmodule Aiur.AgentRunner.SessionLifecycle do
          codex_update_recipient,
          opts,
          worker_host,
-         ownership,
          session_context
        ) do
     handle_opts = Keyword.get(opts, :session_handle_opts, [])
@@ -336,7 +325,6 @@ defmodule Aiur.AgentRunner.SessionLifecycle do
         :erlang.raise(kind, reason, __STACKTRACE__)
     after
       stop_display_tailer(display_tailer)
-      stop_session_with_ownership(session, ownership)
     end
   end
 

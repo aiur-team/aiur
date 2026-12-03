@@ -34,7 +34,7 @@ defmodule AiurWeb.Build.Payload do
   | status | done, failed, not_planned, closed, running, queued, open |
   | pct / est | 0..100 or nil / number of hours or nil |
   | agent | nil or nullable model, name, state and effort |
-  | agent.state | native_question, active, error, retrying, retries, command, paused, parked, merge-queued, ci-red, body-fix, paused-usage-limit, paused-decision, paused-agent, blocked, handed-off, or nil |
+  | agent.state | native_question, active, error, retrying, retries, command, paused, parked, merge-queued, ci-red, paused-usage-limit, paused-decision, paused-agent, blocked, handed-off, or nil |
   | agent.native_hold | optional decision_id and nullable since (milliseconds); nil after release |
   | agent.pause | usage_limit_exhausted, ci_wait, or nil |
   | agent.resume_at | usage limit reset milliseconds or nil |
@@ -46,6 +46,7 @@ defmodule AiurWeb.Build.Payload do
   | wave / qpos | integer or nil (positive on plan) / nonnegative integer or nil |
   | cue | plan-only held (string or nil), promoted (ms or nil), wait (int or nil) |
   | cue flags | waitAny and blockedChain booleans; optional unknown boolean |
+  | dispatch_wait | optional dispatch hold kind, owner, since and release text (at most 400 characters) |
   | cue.capacity | optional capacity policy waiting text (at most 400 characters) or nil |
   | cue.failed | nil or positive integer by and positive integer blocks list |
   | pr | nil or positive integer num, open/merged/closed state and optional nullable ci stage |

@@ -86,6 +86,16 @@ live directory-scoped session; detaching leaves the run healthy.
 | `aiur --todo <id…> [--only]` | Queue tickets; `--only` dequeues the rest |
 | `aiur stop` / `aiur restart` | Stop the session, or refresh the release and restart |
 
+## Testing the launcher
+
+From this package directory, run `npm test` with Bun on PATH. To run selected
+files, use `npm test -- test/launcher-control.test.mjs`.
+
+The runner starts one Bun process per file. Each process and its children
+inherit a 3 GiB address-space limit. An external watchdog kills the test
+process group after 120 seconds, even if a synchronous launcher call blocks
+Bun's test timer.
+
 ## License
 
 > [!WARNING]

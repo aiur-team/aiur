@@ -15,6 +15,8 @@ defmodule Aiur.Orchestrator.StatusCLI do
   alias Aiur.Orchestrator.IssueSync.AttentionSnapshot
   alias Aiur.Orchestrator.StatusObservation
   alias Aiur.SystemLoad
+  alias Aiur.TicketLedger.StatusLine
+  alias Aiur.Webhooks
   alias Aiur.WorkflowStore.ReloadRejection
   import Aiur.ControlCLI.Protocol, only: [control_query_timeout: 3, exit_marker: 1, guarded: 2, print_wake_hint: 1, print_wake_hint: 2, report_control_query_failure: 3]
   alias Aiur.Orchestrator.StatusCLI.AgentsTable
@@ -119,6 +121,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
     footer = Sections.start(footer_sections(opts))
     header_outcomes = Sections.await(header, deadline_ms, bound_ms)
     IO.puts(Aiur.Instance.status_line())
+    StatusLine.print()
     print_instance_roster(opts)
     tracker_states = StatusTable.tracker_state_sets()
     # Count printed rows so hidden releases cannot inflate the headline (#1475).
@@ -130,6 +133,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
       Enum.count(visible_statuses, &match?(%{reason: {:claim_released, _, retry_in_ms}} when is_integer(retry_in_ms), &1))
 
     StatusTable.print_status_table(visible_statuses)
+    Enum.each(Map.get(snapshot, :queued_ticket_checks, []), fn row -> IO.puts("QUEUE ##{row.identifier} #{terminal_text(row.reason)}") end)
     print_stalled_lists(snapshot)
     CiWait.print(snapshot)
 
@@ -241,6 +245,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
       comment_trust: &Diagnostics.print_codeowners_trust/0,
       reload: &ReloadRejection.print_status/0,
       handoff: &Aiur.Handoff.CLI.print_latest/0,
+      webhooks: &Webhooks.print_status/0,
       merge_policy: fn -> Aiur.MergePolicyCLI.print(Keyword.get(opts, :landing_watch_server, Aiur.LandingWatch)) end
     ]
   end

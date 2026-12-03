@@ -1,3 +1,6 @@
+# Seconds a private conversation can stay held before release expires (default: 3600).
+# held_conversation_ttl_seconds: 3600
+
 # Optional native workflow optimizer. Enable to receive recommendations in Aiur Commands.
 # optimizer:
 #   enabled: false
@@ -22,6 +25,7 @@ tracker:
   github:
     repo: your-org/your-repo
     label_prefix: agent
+    # peer_prefixes: [nuc]  # default: []; recognize peer lifecycle prefixes for orphan alerts
     # Required for server-side dispatch authorization. When omitted, Aiur uses
     # the currently resolved CODEOWNERS set and denies dispatch if unavailable.
     allowed_users:
@@ -63,6 +67,7 @@ tracker:
     agent_graphql_limit_per_hour: 600
     agent_search_limit_per_hour: 600
 # For gateway placement, set gateway.capabilities: [assets:games] in ~/.aiur/machine on the machine with the assets.
+# Set gateway.protected_instances in ~/.aiur/machine to protect daemon keys from gateway enrolment and writes (default: [5c1b32aea9]).
 # Label a ticket requires:assets:games. Cross-gateway placement uses instance.ownership: github and shared instance heartbeats.
 instance:
   mode: local                        # local | hosted; hosted requires safe boundaries and API-key auth/fallback
@@ -84,10 +89,19 @@ instance:
 #   full_ci_labels: [main-fix]
 #   full_ci_paths: []               # changed-path globs forcing full CI
 #   premerge_checks: []             # commands on the merge result
+#   local_queue:                    # opt in with ci: external
+#     runner: /opt/aiur/local-ci-runner
+#     gates:
+#       build:
+#         command: ./ci/build
+#     lanes: {}                     # optional PR label -> additional gates
+#     publish: /opt/aiur/publish     # optional, runs after merge
 #   attribution_scan: false
 #   review_policy:                 # omit to keep legacy review behavior
 #     mode: required               # required | off
 #     basis: creative
+#     exempt_classes: []          # opt in to docs, tests or quarantine
+#     exempt_reviewer: review-bot # machine user holding AIUR_REVIEW_POLICY_TOKEN
 #     tickets:
 #       "42": {mode: off, basis: engineering, pull_request: 57}
 #   main_watch:
@@ -154,6 +168,16 @@ polling:
     dispatch: 120
     review: 300
     planning: 0        # on-demand: no timer
+# Recommended retention for long-running fleets (opt-in, dry-run by default).
+# retention:
+#   enabled: true
+#   mode: apply                   # move eligible data into shared workspace trash
+#   interval_hours: 24            # 0 disables scheduled runs
+#   log_days: 90
+#   prewarm_days: 14
+#   low_disk_percent: 90          # 0 disables the disk-pressure trigger
+#   hook: ./.aiur/retention        # optional project-specific extension
+
 workspace:
   root: ~/code/aiur-workspaces
   # retention_days: 7                      # maximum age of closed workspaces in trash
@@ -161,6 +185,7 @@ workspace:
   # output_warning_bytes: 104857600        # report paths of at least this size (100 MiB)
   # persistent_paths: {assets-local: /srv/aiur-assets}   # existing absolute host directory
 hooks:
+  # slow_alert_ms: 300000 # alert once per running agent hook after five minutes
   after_create: |
     # Aiur runs this in an empty atomic staging directory.
     git clone "$THIS_REPOSITORY_URL" .
@@ -172,7 +197,7 @@ agent:
   # ci_recovery_max_per_head: 2           # automatic retry rounds on the same PR head
   # flake_repair_passes: 3                # consecutive test passes on the repair head
   # ci_recovery_max_per_hour: 20
-  # non_closing_merge_marker: needs-triage # label applied to an own-PR reference without closing keywords
+  # non_closing_merge_marker: needs-triage # accepted for older configs
   # relay: true                         # detached transport for local Codex / headless Claude
   # relay_orphan_timeout_seconds: 1800  # positive; stop provider after no controller
   # build_nice: 10 # CPU nice adjustment for admitted builds (0-19); 0 preserves priority
@@ -277,3 +302,12 @@ netlify:
 #   windows: [0, 12]                  # one-hour UTC windows, at most two
 #   proof_timeout_seconds: 300         # wait for a new dispatch before rollback
 #   busy_hook: /path/to/check-busy      # optional, exit zero when safe to swap
+
+
+# Optional shared GitHub webhook ingress. The targets are registered gateway names.
+# webhooks:
+#   repos: [owner/repo]
+#   relay_allowed_hosts: []  # exact additional HTTPS hostnames or IP addresses
+#   relay_targets:
+#     owner/repo: [peer-gateway]
+#   secrets_file: ~/.aiur/webhook-secrets.json  # mode 0600, keys are lowercase owner/repo

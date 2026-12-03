@@ -1,5 +1,6 @@
 defmodule Aiur.GitHub.TimelineRestartTest do
   use Aiur.TestSupport
+  import ExUnit.CaptureLog
   alias Aiur.GitHub.{DispatchAuthorization, ResourceStore, TimelineCache}
   alias Aiur.Issue
 
@@ -28,6 +29,40 @@ defmodule Aiur.GitHub.TimelineRestartTest do
            end).dispatch_authorized?
 
     refute authorize(fn _ -> flunk("decision already revalidated") end, ["someone-else"]).dispatch_authorized?
+  end
+
+  test "large nested timeline metadata is trimmed while restart retains provenance and the validator" do
+    {:ok, %{body: [event]} = reply} = response("trusted")
+    large = String.duplicate("x", 270_000)
+    oversized = event |> put_in(["actor", "avatar_url"], large) |> put_in(["label", "description"], "unused")
+    assert byte_size(Jason.encode!(oversized)) > 256 * 1024
+
+    assert %{dispatch_authorized?: true, dispatch_authorization_actor: "trusted", dispatch_authorization_label_event_id: "10"} =
+             authorize(fn _ -> {:ok, %{reply | body: [oversized]}} end)
+
+    key = ResourceStore.key(:issue_timeline, "owner", "repo", 42)
+    assert {:ok, %{data: %{"events" => [^event]}, etag: "timeline-v1"}} = ResourceStore.fetch(key)
+    reboot()
+
+    assert %{dispatch_authorized?: true, dispatch_authorization_actor: "trusted", dispatch_authorization_label_event_id: "10"} =
+             authorize(fn request ->
+               assert request.etag == "timeline-v1"
+               {:ok, %{status: 304}}
+             end)
+  end
+
+  test "a refused timeline logs the caller and defers the next authorization without fetching" do
+    {:ok, %{body: [event]} = reply} = response("trusted")
+    oversized = Map.put(event, "type", String.duplicate("x", 270_000))
+
+    log = capture_log(fn -> assert authorize(fn _ -> {:ok, %{reply | body: [oversized]}} end).dispatch_authorized? end)
+    assert log =~ "refused an oversized body"
+    assert log =~ ~s(caller="dispatch_authorization")
+
+    DispatchAuthorization.clear_cache()
+
+    assert %{dispatch_authorization: :deferred, dispatch_authorized?: false} =
+             authorize(fn _ -> flunk("refused timeline fetched during its cooldown") end)
   end
 
   test "changed provenance replaces persisted evidence" do

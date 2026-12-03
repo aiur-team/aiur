@@ -44,6 +44,7 @@ defmodule Aiur.Config.Schema do
     PrHealth,
     PrWatch,
     Release,
+    Retention,
     Server,
     Toolchain,
     Tracker,
@@ -105,6 +106,9 @@ defmodule Aiur.Config.Schema do
     # @config-reference config-configuration-00 agent_triggers
     # @config-detail agent_triggers | array | `[]` | Starts worker conversations from a UTC schedule or an event topic. |
     embeds_many(:agent_triggers, AgentTrigger, on_replace: :delete)
+    # @config-reference config-configuration-00 held_conversation_ttl_seconds
+    # @config-detail held_conversation_ttl_seconds | integer | 3600 | Seconds a private conversation can stay held before release expires. |
+    field(:held_conversation_ttl_seconds, :integer, default: 3600)
     # @config-reference config-optimizer optimizer
     # @config-detail optimizer | object | built-in defaults | Schedules a read-only optimization analysis. |
     embeds_one(:optimizer, Optimizer, on_replace: :update, defaults_to_struct: true)
@@ -113,6 +117,7 @@ defmodule Aiur.Config.Schema do
     embeds_one(:hooks, Hooks, on_replace: :update, defaults_to_struct: true)
     embeds_one(:merge_policy, MergePolicy, on_replace: :update, defaults_to_struct: true)
     embeds_one(:monitoring, Monitoring, on_replace: :update, defaults_to_struct: true)
+    embeds_one(:retention, Retention, on_replace: :update, defaults_to_struct: true)
     embeds_one(:observability, Observability, on_replace: :update, defaults_to_struct: true)
     embeds_one(:server, Server, on_replace: :update, defaults_to_struct: true)
     embeds_one(:dashboard, Dashboard, on_replace: :update, defaults_to_struct: true)
@@ -238,10 +243,13 @@ defmodule Aiur.Config.Schema do
         :prompt_file,
         :debug,
         :executor_takeover_first_alert_hours,
-        :executor_takeover_continuous_alert_hours
+        :executor_takeover_continuous_alert_hours,
+        :held_conversation_ttl_seconds
       ],
       empty_values: []
     )
+    |> validate_required(:held_conversation_ttl_seconds)
+    |> validate_number(:held_conversation_ttl_seconds, greater_than: 0)
     |> validate_number(:max_vertical_panes, greater_than: 0)
     |> validate_number(:pre_warmed_sessions, greater_than_or_equal_to: 0)
     |> validate_number(:max_log_history_mb, greater_than: 0)
@@ -264,6 +272,7 @@ defmodule Aiur.Config.Schema do
     |> cast_embed(:hooks, with: &Hooks.changeset/2)
     |> cast_embed(:merge_policy, with: &MergePolicy.changeset/2)
     |> cast_embed(:monitoring, with: &Monitoring.changeset/2)
+    |> cast_embed(:retention, with: &Retention.changeset/2)
     |> cast_embed(:observability, with: &Observability.changeset/2)
     |> cast_embed(:server, with: &Server.changeset/2)
     |> cast_embed(:dashboard, with: &Dashboard.changeset/2)

@@ -137,7 +137,7 @@ defmodule Aiur.OrchestratorStatusCliAgentsTest do
       refute default_output =~ "#3"
       assert Enum.all?(503..507, &(default_output =~ "##{&1}"))
       assert default_output =~ "#508"
-      assert default_output =~ "dispatch_authorization=denied actor=its-applekid reason=label_applier_not_allowed"
+      assert default_output =~ "dispatch_authorization=denied source=unknown actor=its-applekid label_event_id=unknown reason=label_applier_not_allowed"
       assert default_output =~ "(500 idle tickets hidden; use --all to show)"
 
       all_output = capture_io(fn -> AgentControlCLI.agents(all: true, fleet_view: view) end)

@@ -4,7 +4,7 @@ defmodule Aiur.GitHub.PullRequests do
   """
 
   alias Aiur.Codeowners
-  alias Aiur.GitHub.{Access, ChangedPaths, Comments}
+  alias Aiur.GitHub.{Access, Comments}
   alias Aiur.GitHub.PullRequests.{BaseBranch, OpenPullRequests}
   alias Aiur.GitHub.PullRequests.CommitCiStatus
 
@@ -55,21 +55,7 @@ defmodule Aiur.GitHub.PullRequests do
 
   @spec fetch_pull_request_changed_paths(String.t() | integer(), keyword()) ::
           {:ok, [String.t()]} | {:error, term()}
-  def fetch_pull_request_changed_paths(pr_number, opts \\ []) do
-    with {:ok, {owner, repo}} <- Access.parse_repo(),
-         {:ok, token} <- Access.require_token(opts) do
-      request_fun = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
-      url = "#{Access.base_url()}/repos/#{owner}/#{repo}/pulls/#{pr_number}/files?per_page=100"
-
-      case Comments.fetch_repo_comment_stream(request_fun, token, url, [], caller: "pull_request_changed_paths") do
-        {:ok, files} ->
-          ChangedPaths.decode(files)
-
-        {:error, _reason} = error ->
-          error
-      end
-    end
-  end
+  defdelegate fetch_pull_request_changed_paths(pr_number, opts \\ []), to: Aiur.GitHub.PullRequests.ChangedPaths
 
   @doc """
   The fingerprint of a pull request's own contribution at a given head.
@@ -187,10 +173,6 @@ defmodule Aiur.GitHub.PullRequests do
   @spec fetch_open_pull_request_for_branch_conditional(String.t() | integer(), keyword()) ::
           {:ok, map() | nil, String.t() | nil} | {:not_modified, String.t() | nil} | {:error, term()}
   defdelegate fetch_open_pull_request_for_branch_conditional(issue_number, opts \\ []), to: OpenPullRequests
-
-  @spec fetch_open_pull_requests_conditional(keyword()) ::
-          {:ok, [map()], String.t() | nil} | {:not_modified, String.t() | nil} | {:error, term()}
-  defdelegate fetch_open_pull_requests_conditional(opts \\ []), to: OpenPullRequests
 
   @doc """
   Fetches the GitHub check runs and legacy combined commit status for `sha`.

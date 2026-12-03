@@ -11,6 +11,18 @@ defmodule VoiceConverse.EventFramesTest do
       %Events.AgentText{turn_id: "turn-1", text: "hi", final?: true},
       %Events.AgentAudio{turn_id: "turn-1", format: :pcm_16000, data_b64: "AA=="},
       %Events.Interruption{turn_id: "turn-1"},
+      %Events.Usage{
+        snapshot: %{
+          session_id: "voice-123",
+          input_tokens: 12,
+          output_tokens: 8,
+          total_tokens: 20,
+          input_audio_seconds: 1.0,
+          output_audio_seconds: 0.5,
+          estimated_cost_usd: 0.002
+        },
+        boundary: :turn_end
+      },
       {:error, :provider_error, "Provider error."},
       {:ended, :user_end}
     ]

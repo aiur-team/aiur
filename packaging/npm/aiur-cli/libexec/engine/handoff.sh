@@ -14,11 +14,15 @@ end'
 
 prepare_restart_handoff() {
   local output
-  output="$(AIUR_CONTROL_RPC_TIMEOUT_SECONDS=120 run_control_rpc "$AIUR_HANDOFF_PREPARE_EXPRESSION")" || {
-    [ -z "$output" ] || printf '%s\n' "$output" >&2
+  output="$(AIUR_CONTROL_RPC_TIMEOUT_SECONDS=120 run_control_rpc "$AIUR_HANDOFF_PREPARE_EXPRESSION" 2>&1)" || {
     aiur_restart_phase="preflight_failed"
     aiur_restart_reason="handoff_preflight_rpc_failed"
     aiur_write_restart_diagnostic
+    if [ "${1:-}" = defer_diagnostic ]; then
+      aiur_restart_preflight_output="$output"
+    elif [ -n "$output" ]; then
+      printf '%s\n' "$output" >&2
+    fi
     return 1
   }
   printf '%s\n' "$output" | sed '/^__AIUR_HANDOFF__:/d; /^__AIUR_CONTROL_EXIT__:/d' >&2
@@ -41,7 +45,7 @@ report_restart_handoff() {
   if [ "$status" -ne 0 ]; then
     echo "aiur: daemon started; handoff outcome unavailable. Run 'aiur status --handoff --json'." >&2
     [ -z "$output" ] || printf '%s\n' "$output" >&2
-    return 0
+    return "$status"
   fi
 
   fallback_count="$(printf '%s\n' "$output" | sed -n 's/.*fallback=\([0-9][0-9]*\).*/\1/p' | head -n 1)"

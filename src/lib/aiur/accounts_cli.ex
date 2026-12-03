@@ -83,18 +83,43 @@ defmodule Aiur.AccountsCLI do
   defp login_profile(harness, name) do
     case login_decision(harness, name) do
       {:ok, _profile_dir, false} -> print_registered_identity(harness, name)
-      {:ok, _profile_dir, true} -> launch_profile_login(harness, name)
+      {:ok, profile_dir, true} -> launch_profile_login(harness, name, profile_dir)
       {:error, reason} -> {:error, reason}
     end
   end
 
-  defp launch_profile_login(harness, name) do
+  defp launch_profile_login(harness, name, profile_dir) do
     if stdin_tty?() do
-      launch_login(Accounts.login_command(harness, name))
+      before = credentials_snapshot(harness, profile_dir)
+
+      with :ok <- launch_login(Accounts.login_command(harness, name)) do
+        verify_credentials_changed(harness, profile_dir, before)
+      end
     else
       {:error, "profile is not signed in; run `aiur login #{harness} #{name}` in an interactive terminal"}
     end
   end
+
+  # An interrupted login can exit 0 and leave the credentials untouched.
+  @doc false
+  @spec verify_credentials_changed(String.t(), Path.t() | nil, binary() | nil) :: :ok | {:error, String.t()}
+  def verify_credentials_changed("claude", profile_dir, before) do
+    # nil means no credentials file (e.g. keychain storage): nothing to compare.
+    if before != nil and credentials_snapshot("claude", profile_dir) == before, do: {:error, "login did not update the credentials file; run `aiur login claude <name>` again"}, else: :ok
+  end
+
+  def verify_credentials_changed(_harness, _profile_dir, _before), do: :ok
+
+  defp credentials_snapshot("claude", profile_dir) do
+    dir = profile_dir || Path.join(System.get_env("HOME") || "~", ".claude")
+
+    case File.read(Path.join(dir, ".credentials.json")) do
+      {:ok, contents} -> contents
+      _ -> nil
+    end
+  end
+
+  defp credentials_snapshot(_harness, _profile_dir), do: nil
 
   defp print_registered_identity(harness, name) do
     identity =

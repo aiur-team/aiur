@@ -54,6 +54,7 @@ defmodule Aiur.Events.Catalog.PlannedEntries do
       owner: "build-orders"
     },
     %Entry{pattern: "system.queue.attention.#", class: :ledgered, export?: true, attrs: [cause: {:enum, @queue_causes}], owner: "build-queue"},
+    %Entry{pattern: "system.queue.attention.outcomes_quarantined", class: :ledgered, export?: true, attrs: [cause: {:enum, @queue_causes}], owner: "build-queue"},
     %Entry{
       pattern: "system.build_order.*.progress",
       class: :ledgered,

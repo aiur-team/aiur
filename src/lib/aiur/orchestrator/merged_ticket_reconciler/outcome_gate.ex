@@ -2,9 +2,9 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.OutcomeGate do
   @moduledoc "Owns merge handoff and closed-ticket repair because both share outcome and epic gate targets."
 
   alias Aiur.Commands.OutcomeGate
+  alias Aiur.Orchestrator.CommentWake
   alias Aiur.Orchestrator.{Lifecycle, MergeStateWriter, Reconciler, TrackerTasks}
   alias Aiur.Orchestrator.MergedTicketReconciler.ClosedRepair
-  alias Aiur.PostDeployChecklist
 
   @spec hold_open(map(), map(), map(), keyword(), list(), function()) :: {map(), list()}
   def hold_open(state, issue, merge, opts, retained, failed_fun) do
@@ -33,16 +33,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.OutcomeGate do
     end
 
     ClosedRepair.reconcile(state, issues, merges, now, opts, callbacks.record, fn state, issue, merge, opts ->
-      repair_closed_issue(
-        state,
-        issue,
-        merge,
-        opts,
-        target_fun,
-        callbacks.failed,
-        callbacks.reconciled,
-        callbacks.record
-      )
+      repair_closed_issue(state, issue, merge, opts, target_fun, callbacks)
     end)
   end
 
@@ -76,34 +67,32 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.OutcomeGate do
   defp handoff_result(current, {:error, reason}, issue, merge, opts, failed_fun),
     do: failed_fun.(current, issue, merge, reason, opts)
 
-  @spec repair_closed_issue(
-          map(),
-          map(),
-          map(),
-          keyword(),
-          function(),
-          function(),
-          function(),
-          function()
-        ) :: map()
-  def repair_closed_issue(
-        state,
-        issue,
-        merge,
-        opts,
-        target_fun,
-        failed_fun,
-        reconciled_fun,
-        record_fun
-      ) do
+  defp repair_closed_issue(state, issue, merge, opts, target_fun, callbacks) do
+    input = Reconciler.issue_input(state, issue.id)
+
+    TrackerTasks.run(
+      state,
+      {:merged_closed_repair, merge.ticket_id},
+      fn -> target_fun.(issue, opts) end,
+      fn current, target ->
+        cond do
+          MapSet.member?(current.merged_ticket_reconciliations, {merge.ticket_id, merge.id}) -> current
+          Reconciler.issue_input(current, issue.id) != input -> Lifecycle.wake_tick(current)
+          true -> apply_closed_target(current, issue, merge, opts, target, callbacks)
+        end
+      end
+    )
+  end
+
+  defp apply_closed_target(state, issue, merge, opts, target_result, callbacks) do
     update =
       Keyword.get(opts, :update_issue_state_fun, fn identifier, target, expected ->
         MergeStateWriter.write_reconciler_transition(identifier, target, expected, opts)
       end)
 
-    case target_fun.(issue, opts) do
+    case target_result do
       {:ok, {:outcome_gate, "human-review"}} ->
-        update_closed_issue(state, issue, merge, opts, update, "human-review", failed_fun)
+        update_closed_issue(state, issue, merge, opts, update, "human-review", callbacks.failed)
 
       {:ok, target} when is_binary(target) ->
         stale_labels? = issue.state_labels not in [nil, []] and ClosedRepair.needs_terminal_label_repair?(issue)
@@ -111,18 +100,33 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.OutcomeGate do
 
         case update.(issue.identifier, target, expected) do
           :ok when target == "done" ->
-            reconciled_fun.(issue, merge, 0, 0, opts)
-            record_fun.(state, issue, merge)
+            state =
+              CommentWake.mark_pr_merged_issue_done(
+                state,
+                issue.identifier,
+                opts
+                |> Keyword.merge(
+                  target_state: "done",
+                  completed_issue: issue,
+                  recent_merge: merge,
+                  pr_number: merge.number,
+                  update_issue_state_fun: fn _, _ -> :ok end,
+                  merger_allowed_fun: fn _ -> true end
+                )
+              )
+
+            callbacks.reconciled.(issue, merge, 0, 0, opts)
+            callbacks.record.(state, issue, merge)
 
           :ok ->
             state
 
           {:error, reason} ->
-            failed_fun.(state, issue, merge, reason, opts)
+            callbacks.failed.(state, issue, merge, reason, opts)
         end
 
       {:error, reason} ->
-        failed_fun.(state, issue, merge, reason, opts)
+        callbacks.failed.(state, issue, merge, reason, opts)
     end
   end
 
@@ -145,23 +149,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.OutcomeGate do
 
   @spec closed_gate_required?(map()) :: boolean()
   def closed_gate_required?(issue) do
-    labels = issue.labels || []
-
-    if Enum.any?(labels, &(&1 in ["creator-facing", "epic"])) do
-      true
-    else
-      case {PostDeployChecklist.status(), PostDeployChecklist.list()} do
-        {:ok, checks} when is_list(checks) ->
-          Enum.any?(checks, &(&1["ticket"] == issue.identifier and is_nil(&1["done_at"])))
-
-        _unavailable ->
-          true
-      end
-    end
-  rescue
-    _error -> true
-  catch
-    :exit, _reason -> true
+    "epic" in (issue.labels || [])
   end
 
   defp update_closed_issue(state, issue, merge, opts, update, target, failed_fun) do
@@ -179,7 +167,9 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.OutcomeGate do
       else: {:ok, OutcomeGate.merge_target(labels, issue.identifier, [], [])}
   end
 
-  defp epic_target(issue, opts) do
+  @doc false
+  @spec epic_target(map(), keyword()) :: {:ok, String.t() | {:outcome_gate, String.t()}} | {:error, term()}
+  def epic_target(issue, opts) do
     fetch =
       Keyword.get(opts, :related_issue_fetcher, fn ids ->
         Aiur.Tracker.fetch_issue_states_by_ids_conditional(ids, %{})
@@ -211,12 +201,15 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.OutcomeGate do
   defp rows(issues) do
     Enum.map(issues, fn issue ->
       labels = issue.labels || []
-      %{state: issue.state, triaged?: not Enum.any?(labels, &triage_label?/1)}
+      %{state: related_issue_state(issue), triaged?: not Enum.any?(labels, &triage_label?/1)}
     end)
   end
 
+  defp related_issue_state(%{state: "cancelled", closed_at: %DateTime{}}), do: "Closed"
+  defp related_issue_state(%{state: state}), do: state
+
   defp triage_label?(label) when is_binary(label) do
-    String.downcase(label) in ["needs-triage", "agent:needs-triage", "nuc:needs-triage"]
+    String.downcase(label) == "needs-triage"
   end
 
   defp triage_label?(_label), do: false

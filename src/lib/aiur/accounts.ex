@@ -1,7 +1,7 @@
 defmodule Aiur.Accounts do
   @moduledoc "Machine-local harness accounts and pure account selection."
 
-  alias Aiur.Accounts.{EnvKey, SessionMove}
+  alias Aiur.Accounts.{Availability, EnvKey, SessionMove}
   alias Aiur.Machine.Yaml, as: MachineYaml
 
   @registry "machine"
@@ -96,7 +96,9 @@ defmodule Aiur.Accounts do
   end
 
   @spec select(String.t(), [String.t()], String.t(), map()) :: {:ok, String.t()} | {:error, term()}
-  def select(_harness, candidates, mode, usage) when mode in ["balance", "priority", "headroom"] do
+  def select(harness, candidates, mode, usage) when mode in ["balance", "priority", "headroom"] do
+    candidates = Availability.skip_unavailable(harness, candidates)
+
     case mode do
       "priority" -> select_priority(candidates, usage)
       _balance_or_headroom -> select_balance(candidates, usage)

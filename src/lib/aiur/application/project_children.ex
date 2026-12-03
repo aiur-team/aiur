@@ -13,14 +13,22 @@ defmodule Aiur.Application.ProjectChildren do
   @spec pollers() :: [module()]
   def pollers,
     do: [
+      Aiur.LocalMergeQueue,
       Aiur.WorkflowEngine,
       Aiur.GitHub.Listeners,
+      Aiur.Orchestrator.OperatorHoldSweep,
       Aiur.OverlapReviewer,
       Aiur.OverlapReviewer.Live,
       Aiur.Orchestrator,
       Aiur.AgentTriggers,
+      Aiur.Retention.Runner,
       Aiur.Workspace.Trash.Sweeper | List.wrap(Aiur.BuildQueue.child(true))
     ]
+
+  @doc false
+  @spec local_merge_queue_child(boolean()) :: module() | nil
+  def local_merge_queue_child(true), do: Aiur.LocalMergeQueue
+  def local_merge_queue_child(false), do: nil
 
   @doc false
   @spec agent_triggers_child() :: {module(), keyword()} | nil
@@ -62,14 +70,17 @@ defmodule Aiur.Application.ProjectChildren do
       # Seed the fail-closed admission table before the Orchestrator's first dispatch.
       Aiur.Orchestrator.SpendCap.Store,
       Aiur.GitHub.Listeners,
+      Aiur.Orchestrator.OperatorHoldSweep,
       Aiur.OverlapReviewer,
       Aiur.OverlapReviewer.Live,
       {Aiur.Orchestrator, name: Aiur.Project.name(Aiur.Orchestrator, id), initial_poll?: Application.get_env(:aiur, :orchestrator_initial_poll?, true)},
+      Aiur.LocalMergeQueue,
       Aiur.BuildQueue.child(Keyword.get(opts, :recording?, true)),
       agent_triggers_child(),
       Aiur.Workspace.Trash.Sweeper,
       # Keep index restarts from cascading through the rest of the project.
-      AiurWeb.Build.IndexSupervisor
+      AiurWeb.Build.IndexSupervisor,
+      Aiur.Retention.Runner
     ]
     |> List.flatten()
     |> Enum.reject(&is_nil/1)

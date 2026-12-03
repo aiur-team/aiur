@@ -1,6 +1,8 @@
 defmodule Aiur.PrMerge.Rules do
   @moduledoc false
 
+  alias Aiur.PrMerge.Client
+
   @spec read(function(), String.t(), String.t(), map()) :: {:ok, map()} | {:error, String.t()}
   def read(api, repo, base, _user) do
     path = "repos/#{repo}/rules/branches/#{URI.encode(base, &URI.char_unreserved?/1)}"
@@ -10,18 +12,50 @@ defmodule Aiur.PrMerge.Rules do
          true <- not Enum.any?(rules, &(&1["type"] == "workflows")) or {:error, "required workflow rules are not supported; wait for GitHub CI"},
          {:ok, protection} when is_map(protection) <- protection(api, repo, base),
          {:ok, legacy} <- legacy_checks(protection["required_status_checks"]) do
-      required = for %{"type" => "required_status_checks", "parameters" => %{"required_status_checks" => checks}} <- rules, check <- checks, do: check_name(check)
-
-      {:ok,
-       %{
-         required: Enum.uniq(required ++ legacy),
-         merge_queue: Enum.any?(rules, &(&1["type"] == "merge_queue")),
-         native_review_required: native_review_required?(rules, protection)
-       }}
+      {:ok, merge_rules(rules, protection, legacy)}
     else
       {:error, _reason} = error -> error
       _ -> {:error, "invalid branch rules observation"}
     end
+  end
+
+  @doc "Reads rules for a local merge using Contents and Metadata access."
+  @spec read_for_local(function(), String.t(), String.t()) :: {:ok, map()} | {:error, term()}
+  def read_for_local(api, repo, base) do
+    encoded = URI.encode(base, &URI.char_unreserved?/1)
+
+    with {:ok, %{"protected" => protected?, "commit" => %{"sha" => sha}} = branch} when is_boolean(protected?) and is_binary(sha) <-
+           api.("get", "repos/#{repo}/branches/#{encoded}", nil),
+         {:ok, protection} <- branch_protection(branch),
+         {:ok, legacy} <- legacy_checks(protection["required_status_checks"]),
+         {:ok, rules} <- local_rules(api, "repos/#{repo}/rules/branches/#{encoded}", protected?),
+         true <- Enum.all?(rules, &valid_rule?/1) and not Enum.any?(rules, &(&1["type"] == "workflows")) do
+      {:ok, Map.put(merge_rules(rules, protection, legacy), :base_sha, sha)}
+    else
+      {:error, _} = error -> error
+      _ -> {:error, :local_queue_branch_rules_unconfirmed}
+    end
+  end
+
+  defp branch_protection(%{"protected" => false}), do: {:ok, %{}}
+  defp branch_protection(%{"protection" => %{"required_status_checks" => %{} = _checks} = protection}), do: {:ok, protection}
+  defp branch_protection(_), do: {:error, :local_queue_branch_protection_unconfirmed}
+
+  defp local_rules(api, path, protected?) do
+    case Client.pages(api, path) do
+      {:error, {:ci_readiness_plan_limit, _}} when not protected? -> {:ok, []}
+      result -> result
+    end
+  end
+
+  defp merge_rules(rules, protection, legacy) do
+    required = for %{"type" => "required_status_checks", "parameters" => %{"required_status_checks" => checks}} <- rules, check <- checks, do: check_name(check)
+
+    %{
+      required: Enum.uniq(required ++ legacy),
+      merge_queue: Enum.any?(rules, &(&1["type"] == "merge_queue")),
+      native_review_required: native_review_required?(rules, protection)
+    }
   end
 
   defp native_review_required?(rules, protection) do

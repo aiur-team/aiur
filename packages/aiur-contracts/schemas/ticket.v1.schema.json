@@ -75,6 +75,14 @@
         "turn_count": { "type": "integer", "minimum": 0 },
         "queue_depth": { "type": "integer", "minimum": 0 },
         "workspace_path": { "type": ["string", "null"] },
+        "workspace_hook": {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string" },
+            "started_at": { "type": "string" }
+          },
+          "required": ["name", "started_at"]
+        },
         "worker_host": { "type": ["string", "null"] },
         "adopted_from": { "type": ["string", "null"] },
         "live_conversation": { "type": ["object", "null"], "additionalProperties": true },

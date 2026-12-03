@@ -4,7 +4,11 @@ defmodule Aiur.LandingWatch.ApprovedLandingFailureTest do
   alias Aiur.LandingWatch
 
   test "failed CI on an approved auto-merging PR does not route rework" do
-    observation = %{approved_observation() | auto_merge_request: %{"enabledAt" => "2026-10-16T07:54:08Z"}}
+    observation = %{
+      approved_observation()
+      | auto_merge_request: %{"enabledAt" => "2026-10-16T07:54:08Z"}
+    }
+
     assert :ok = process(observation)
     refute_received :rework
   end
@@ -33,8 +37,19 @@ defmodule Aiur.LandingWatch.ApprovedLandingFailureTest do
     LandingWatch.process(observation,
       approved_fun: fn _, _ -> {:ok, true} end,
       required_checks_fun: fn _ -> {:ok, [%{name: "ci gate", app_id: nil}]} end,
-      ci_status_fun: fn _, _ -> {:ok, %{check_runs: [failed_gate()], commit_status: %{"state" => "success", "statuses" => []}}} end,
-      jobs_fun: fn 99, _ -> {:ok, [%{"name" => "ci gate", "conclusion" => "failure", "steps" => [%{"conclusion" => "failure"}]}]} end,
+      ci_status_fun: fn _, _ ->
+        {:ok, %{check_runs: [failed_gate()], commit_status: %{"state" => "success", "statuses" => []}}}
+      end,
+      jobs_fun: fn 99, _ ->
+        {:ok,
+         [
+           %{
+             "name" => "ci gate",
+             "conclusion" => "failure",
+             "steps" => [%{"conclusion" => "failure"}]
+           }
+         ]}
+      end,
       alert_emitter: fn topic, _details ->
         send(parent, {:alert, topic})
         :ok
@@ -58,17 +73,34 @@ defmodule Aiur.LandingWatch.ApprovedLandingFailureTest do
       merge_queue_entry: nil,
       auto_merge_request: nil,
       rest: %{"head" => %{"ref" => "aiur/17-work"}},
-      raw: %{"reviewDecision" => "APPROVED", "headRefOid" => "head-sha", "isDraft" => false, "reviews" => %{"nodes" => [%{"commit" => %{"oid" => "head-sha"}}]}}
+      raw: %{
+        "reviewDecision" => "APPROVED",
+        "headRefOid" => "head-sha",
+        "isDraft" => false,
+        "reviews" => %{"nodes" => [%{"commit" => %{"oid" => "head-sha"}}]}
+      }
     }
   end
 
   defp journal_path do
-    path = Path.join(System.tmp_dir!(), "landing-approved-failure-#{System.unique_integer([:positive])}.json")
+    path =
+      Path.join(
+        System.tmp_dir!(),
+        "landing-approved-failure-#{System.unique_integer([:positive])}.json"
+      )
+
     ExUnit.Callbacks.on_exit(fn -> Aiur.TestCleanup.rm_rf!(path) end)
     path
   end
 
   defp failed_gate do
-    %{"id" => 50, "run_id" => 99, "name" => "ci gate", "status" => "completed", "conclusion" => "failure", "check_suite" => %{"id" => 100}}
+    %{
+      "id" => 50,
+      "run_id" => 99,
+      "name" => "ci gate",
+      "status" => "completed",
+      "conclusion" => "failure",
+      "check_suite" => %{"id" => 100}
+    }
   end
 end

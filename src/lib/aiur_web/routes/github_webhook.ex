@@ -16,6 +16,11 @@ defmodule AiurWeb.Routes.GithubWebhook do
         # otherwise write the entire decoded webhook payload into the debug log.
         post("/api/v1/github/webhook", AiurWeb.GithubWebhookController, :create, log: false)
       end
+
+      scope "/" do
+        pipe_through(:gateway_webhook_relay)
+        post("/api/v1/gateway/github-webhook", AiurWeb.GithubWebhookController, :receive_relay, log: false)
+      end
     end
   end
 end

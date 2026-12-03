@@ -5,6 +5,7 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
 
   import ExUnit.CaptureIO
 
+  alias Aiur.DecisionStore
   alias Aiur.Orchestrator.{Dispatcher, DispatchPolicy}
 
   alias Aiur.Orchestrator.ControlCLI.TestFixture
@@ -12,7 +13,12 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
   import TestFixture, except: [setup: 1]
 
   setup context do
-    TestFixture.setup(context)
+    {:ok, [orchestrator: pid]} = fixture = TestFixture.setup(context)
+
+    # Polling is frozen in this fixture. An inherited watchdog must not
+    # override the capacity constraint under test.
+    :sys.replace_state(pid, &%{&1 | dispatch_cycle_stalled?: false, dispatch_cycle_watchdog_token: nil})
+    fixture
   end
 
   alias Aiur.Orchestrator.StatusCLI, as: AgentControlCLI
@@ -101,7 +107,7 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
             detail: "backends=codex=stale observed_at=2026-10-06T10:00:00Z next_probe=unknown",
             threshold: :all_usage_limited,
             held_since_ms: System.monotonic_time(:millisecond),
-            measured_at: DateTime.utc_now()
+            measured_at: DateTime.add(DateTime.utc_now(), -2, :second)
           }
         }),
       polling: %{}
@@ -115,10 +121,19 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
       end)
 
     assert output =~
-             "AGENTS 0/2 (binding: provider, backends=codex=stale observed_at=2026-10-06T10:00:00Z next_probe=unknown sampled=0s ago)"
+             ~r/AGENTS 0\/2 \(binding: provider, backends=codex=stale observed_at=2026-10-06T10:00:00Z next_probe=unknown sampled=[1-9]\d*s ago\)/
   end
 
-  test "status reports only the daemon's own admission hold as the binding constraint", %{orchestrator: pid} do
+  @tag :tmp_dir
+  test "status reports only the daemon's own admission hold as the binding constraint", %{orchestrator: pid, tmp_dir: dir} do
+    issue = queued_issue("daemon-admission-hold")
+    store = start_supervised!({DecisionStore, name: nil, state_dir: dir})
+
+    write_workflow_file!(Aiur.Workflow.workflow_file_path(),
+      tracker_kind: "memory",
+      tracker_active_states: [issue.state]
+    )
+
     local_schedulers = System.schedulers_online()
     local_load = local_schedulers * 2.0
     previous_loadavg = Application.get_env(:aiur, :loadavg_source_override)
@@ -162,14 +177,16 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
 
     sampled =
       :sys.get_state(pid)
+      # The shared Orchestrator can retain a decision snapshot from another test.
+      |> Dispatcher.refresh_blocked_ticket_ids(store)
       |> Map.merge(%{
         max_concurrent_agents: 10,
         effective_concurrent_agents: 10,
-        last_polled_issues: %{"queued" => queued_issue()},
+        last_polled_issues: %{issue.id => issue},
         load_envelope_state: %{last_decrease_ms: nil, cpu_snapshot: baseline_cpu, bootstrap_complete?: true}
       })
       |> Dispatcher.maybe_choose_under_load(
-        [queued_issue()],
+        [issue],
         fn state, _issues ->
           send(self(), :dispatched)
           state
@@ -181,6 +198,8 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
 
     assert %{signal: :load, measured: ^local_load, threshold: ^threshold, reclaimable_cpu_percent: 5.0} =
              sampled.capacity_hold
+
+    assert :dispatch == DispatchPolicy.dispatch_candidate_decision(issue, sampled)
 
     # A persisted hold without corroboration fields still has to render (an older
     # daemon's state, or a signal that carries none).

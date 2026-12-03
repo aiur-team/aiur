@@ -4,7 +4,7 @@ defmodule Aiur.GitHub.Issues do
   """
 
   alias Aiur.{Config, GitHub, Issue, TestTicketScope}
-  alias Aiur.GitHub.{Access, OpenIssueListing, StateLabels, StatePolicy}
+  alias Aiur.GitHub.{Access, OpenIssueListing, StateLabels, StatePolicy, TodoCandidates}
   alias Aiur.GitHub.Issues.{IdList, LabelPages, Normalize, RawIssue, Request}
   import Aiur.GitHub.Issues.DispatchAuthorization, only: [authorize_dispatches: 6]
 
@@ -13,6 +13,10 @@ defmodule Aiur.GitHub.Issues do
 
   @spec max_issue_response_bytes() :: pos_integer()
   defdelegate max_issue_response_bytes(), to: Request
+
+  @doc "Lists issues with the given GitHub state and open PR associations for workspace retention."
+  @spec retention_snapshot(String.t(), (String.t() | nil, String.t() -> [String.t()]), keyword()) :: {:ok, MapSet.t(), MapSet.t()} | {:error, term()}
+  defdelegate retention_snapshot(state, body_refs, opts), to: Aiur.GitHub.Issues.Retention, as: :snapshot
 
   @spec fetch_candidate_issues(keyword()) :: {:ok, [Issue.t()]} | {:error, term()}
   # #2298 item 3: the open-issue candidate/list reads are deliberately NOT
@@ -33,6 +37,9 @@ defmodule Aiur.GitHub.Issues do
       do_fetch_candidate_issues_conditional(cache, opts)
     end
   end
+
+  @spec supplement_todo_candidates({String.t(), String.t()}, [Issue.t()], map(), keyword()) :: {[Issue.t()], TodoCandidates.observation()}
+  defdelegate supplement_todo_candidates(repository, issues, cache, opts), to: TodoCandidates, as: :supplement
 
   @spec fetch_issues_by_states([String.t()], keyword()) :: {:ok, [Issue.t()]} | {:error, term()}
   def fetch_issues_by_states(state_names, opts \\ []) when is_list(state_names) do

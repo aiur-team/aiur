@@ -3,10 +3,12 @@ defmodule Aiur.Orchestrator.StatusCLI.StatusTable do
   alias Aiur.Config
   alias Aiur.ControlCLI.DispatchAccount
   alias Aiur.GitHub.Config, as: GitHubConfig
-  alias Aiur.Orchestrator.StatusObservation
+  alias Aiur.Orchestrator.{AuthorizationDecline, StatusObservation}
   alias Aiur.Orchestrator.StatusReason
   alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Orchestrator.WaitingReason
+  alias Aiur.Orchestrator.WaitingReason.Dispatch
+  alias Aiur.Workspace.HookActivity
   import Aiur.Orchestrator.ControlCLI.Output, only: [display_identifier: 1]
 
   @doc false
@@ -36,9 +38,10 @@ defmodule Aiur.Orchestrator.StatusCLI.StatusTable do
 
     details =
       [
+        Dispatch.render(Map.get(status, :dispatch_wait)),
         waiting_reason_detail(status),
         dispatch_decline_detail(status),
-        dispatch_authorization_detail(status),
+        AuthorizationDecline.status_detail(status),
         pause_reason_detail(status),
         executor_owner_detail(status),
         blocked_by_detail(status),
@@ -51,6 +54,7 @@ defmodule Aiur.Orchestrator.StatusCLI.StatusTable do
     reason_suffix <> details_suffix <> WaitingReason.render_wait(status) <> StatusObservation.row_label(status) <> DispatchAccount.suffix(status)
   end
 
+  defp status_reason_detail(%{workspace_hook: %{name: _name} = hook}), do: HookActivity.text(hook)
   defp status_reason_detail(%{reason: reason}) when not is_nil(reason), do: StatusReason.render(reason)
   defp status_reason_detail(_status), do: nil
 
@@ -74,21 +78,15 @@ defmodule Aiur.Orchestrator.StatusCLI.StatusTable do
 
   defp waiting_reason_detail(_status), do: nil
 
+  defp dispatch_decline_detail(%{dispatch_decline_reason: {reason, _detail}}) when reason in [:unauthorized, :authorization_deferred], do: nil
+
   defp dispatch_decline_detail(%{dispatch_decline_reason: reason}) when is_atom(reason) and not is_nil(reason),
     do: "dispatch_decline=#{reason}"
 
   defp dispatch_decline_detail(%{dispatch_decline_reason: reason}) when not is_nil(reason),
-    do: "dispatch_decline=#{inspect(reason)}"
+    do: "dispatch_decline=#{AuthorizationDecline.render(reason)}"
 
   defp dispatch_decline_detail(_status), do: nil
-
-  defp dispatch_authorization_detail(%{dispatch_authorization: :denied} = status) do
-    actor = Map.get(status, :dispatch_authorization_actor) || "unknown"
-    reason = Map.get(status, :dispatch_authorization_reason) || :not_authorized
-    "dispatch_authorization=denied actor=#{actor} reason=#{reason}"
-  end
-
-  defp dispatch_authorization_detail(_status), do: nil
 
   defp pause_reason_detail(%{pause_reason: reason}) when not is_nil(reason),
     do: "pause_reason=#{reason}"

@@ -55,8 +55,34 @@ defmodule Aiur.GitHub.Tracker do
   @spec blocked_by(String.t()) :: {:ok, [String.t()]} | {:error, term()}
   def blocked_by(issue_id) do
     with {:ok, {owner, repo}} <- Access.parse_repo(),
-         {:ok, blockers} <- BoundedBlockedBy.fetch(issue_id, caller: "build_queue_blocked_by") do
+         {:ok, blockers} <- read_blocked_by(issue_id, owner, repo) do
       native_ids(blockers, owner, repo)
+    end
+  end
+
+  # A closed issue's edges never gate dispatch, so it is never polled: held
+  # edges of any age answer, and a miss means no known prerequisites. "Closed"
+  # is the issue state of the current poll (a record no older than the
+  # blocked_by max age), so a reopened issue is read again.
+  defp read_blocked_by(issue_id, owner, repo) do
+    key = Access.key(:issue, owner, repo, to_string(issue_id))
+
+    closed? =
+      case key && Access.fetch_resource(key) do
+        {:ok, %{data: %{"state" => "closed"}, fetched_at_ms: at}} when is_integer(at) ->
+          System.system_time(:millisecond) - at <= BoundedBlockedBy.max_age_ms()
+
+        _other ->
+          false
+      end
+
+    if closed? do
+      case BoundedBlockedBy.fetch(issue_id, cache_only: true, record_max_age_ms: :infinity) do
+        {:error, :cache_miss} -> {:ok, []}
+        other -> other
+      end
+    else
+      BoundedBlockedBy.fetch(issue_id, caller: "build_queue_blocked_by")
     end
   end
 
@@ -80,6 +106,10 @@ defmodule Aiur.GitHub.Tracker do
   @impl Aiur.Tracker.IssueTracker
   @spec ticket_pull_request(String.t()) :: Aiur.Tracker.ticket_pull_request_result()
   def ticket_pull_request(issue_id), do: TicketPullRequest.read(issue_id)
+
+  @doc "Checks cached terminal evidence for a locally confirmed blocker without a GitHub request."
+  @spec confirmed_blocker_resolved?(String.t(), integer(), map() | nil) :: boolean()
+  defdelegate confirmed_blocker_resolved?(id, confirmed_at, progress), to: Aiur.GitHub.BlockerProgress, as: :confirmed_resolved?
 
   @impl Aiur.Tracker.IssueTracker
   @spec resolve_ticket_pull_request(String.t(), keyword()) :: Aiur.Tracker.ticket_pull_request_result()
@@ -115,6 +145,9 @@ defmodule Aiur.GitHub.Tracker do
       {:error, _reason} -> :none
     end
   end
+
+  @impl Aiur.Tracker.IssueTracker
+  defdelegate operator_hold_reader(), to: Aiur.GitHub.OperatorHolds, as: :reader
 
   @spec unlabelled_open_issues(pos_integer()) :: Aiur.Tracker.unlabelled_open_issues_result()
   def unlabelled_open_issues(max_age_ms) do
@@ -256,7 +289,7 @@ defmodule Aiur.GitHub.Tracker do
   @spec foreign_state_label?([String.t()]) :: boolean()
   def foreign_state_label?(labels) do
     active_states = Aiur.Config.active_states() |> MapSet.new()
-    StateLabels.foreign_candidate_state_label?(labels, Config.label_prefix(), active_states)
+    StateLabels.foreign_only_state_label?(labels, Config.label_prefix(), active_states)
   end
 
   @doc """

@@ -7,18 +7,56 @@ defmodule Aiur.Events.GithubCIPoller.RetryEvidence do
   alias Aiur.Events.GithubCIPoller.RetryEvidenceOutbox
   alias Aiur.GitHub.{CIRecovery, CIRecoveryStore}
 
-  @spec journal_attempt(map(), map(), [map()], [term()], integer()) :: map()
-  def journal_attempt(entry, result, runs, checks, now) do
-    key = ["heads", result.head_sha]
-    previous = get_in(entry, key)
-    runs = Enum.map(runs, &Map.put(&1, "tests", tests_for_run(result.ci_failure_digest.checks, &1["id"])))
-    attempt = %{"runs" => runs, "checks" => checks, "requested_at" => now, "count" => if(previous, do: (previous["count"] || 1) + 1, else: 1)}
-    put_in(entry, key, attempt)
+  @spec persist_attempt(map(), map(), [map()], [term()], integer(), keyword()) :: {:ok, [map()]} | {:error, term()}
+  def persist_attempt(issue, result, runs, checks, now, opts) do
+    target = to_string(issue.identifier || issue.id)
+    bucket = attempt_bucket(result)
+    journal = &claim_attempt(&1, result, bucket, runs, checks, now)
+
+    with {:ok, entry} <- CIRecoveryStore.update(target, result.pr_number, journal, opts) do
+      claimed = get_in(entry, [bucket, result.head_sha, "runs"])
+      {:ok, claimed}
+    end
   end
 
-  @spec mark_submission_error(map(), String.t(), term(), [integer()]) :: map()
-  def mark_submission_error(entry, sha, reason, submitted) do
-    update_in(entry, ["heads", sha], &Map.merge(&1, %{"error" => inspect(reason), "submitted" => submitted}))
+  defp claim_attempt(entry, result, "interrupted_heads", runs, checks, now) do
+    landing_runs = get_in(entry, ["landing_reruns", result.head_sha]) || []
+    unclaimed = Enum.reject(runs, &(&1["id"] in landing_runs))
+
+    if unclaimed == [] or match?(%{"runs" => [_ | _]}, get_in(entry, ["interrupted_heads", result.head_sha])) do
+      {:error, :interrupted_attempt_already_claimed}
+    else
+      journal_attempt(entry, result, unclaimed, checks, now)
+    end
+  end
+
+  defp claim_attempt(entry, result, _bucket, runs, checks, now), do: journal_attempt(entry, result, runs, checks, now)
+
+  @spec journal_attempt(map(), map(), [map()], [term()], integer()) :: map()
+  def journal_attempt(entry, result, runs, checks, now) do
+    bucket = attempt_bucket(result)
+    key = [bucket, result.head_sha]
+    previous = get_in(entry, key)
+    runs = Enum.map(runs, &journal_run(&1, result.ci_failure_digest.checks, bucket))
+    attempt = %{"runs" => runs, "checks" => checks, "requested_at" => now, "count" => next_attempt(previous)}
+    put_in(Map.put_new(entry, bucket, %{}), key, attempt)
+  end
+
+  defp next_attempt(%{"runs" => [_ | _]} = previous), do: (previous["count"] || 1) + 1
+  defp next_attempt(_previous), do: 1
+
+  defp journal_run(run, checks, bucket) do
+    run = if bucket == "heads", do: Map.delete(run, "name"), else: run
+    Map.put(run, "tests", tests_for_run(checks, run["id"]))
+  end
+
+  @spec attempt_bucket(map()) :: String.t()
+  def attempt_bucket(%{pending_reason: reason}) when reason in [:ci_cancelled, :ci_not_observed], do: "interrupted_heads"
+  def attempt_bucket(_result), do: "heads"
+
+  @spec mark_submission_error(map(), map(), term(), [integer()]) :: map()
+  def mark_submission_error(entry, result, reason, submitted) do
+    update_in(entry, [attempt_bucket(result), result.head_sha], &Map.merge(&1, %{"error" => inspect(reason), "submitted" => submitted}))
   end
 
   @spec clear_submission_error(map(), String.t()) :: map()

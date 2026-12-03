@@ -11,16 +11,30 @@ defmodule Aiur.LandingWatch.PrRefreshSafetyTest do
     observation = observation("REVIEW_REQUIRED")
     parent = self()
 
-    assert :ok =
+    assert :submitted =
              PrRerun.recover_main_ci(
                observation,
-               [%{"run_id" => 170, "status" => "completed", "conclusion" => "failure", "started_at" => @started, "name" => "ci gate"}],
+               [
+                 %{
+                   "run_id" => 170,
+                   "status" => "completed",
+                   "conclusion" => "failure",
+                   "started_at" => @started,
+                   "name" => "ci gate"
+                 }
+               ],
                {@started_ms - 60_000, @started_ms + 60_000},
                stale_merge_ref_fun: fn _, _ -> true end,
                main_history_fun: fn ->
                  [
-                   %{completed_at: @started_ms - 10_000, checks: [%{name: "ci gate", conclusion: "failure"}]},
-                   %{completed_at: @started_ms + 30_000, checks: [%{name: "ci gate", conclusion: "success"}]}
+                   %{
+                     completed_at: @started_ms - 10_000,
+                     checks: [%{name: "ci gate", conclusion: "failure"}]
+                   },
+                   %{
+                     completed_at: @started_ms + 30_000,
+                     checks: [%{name: "ci gate", conclusion: "success"}]
+                   }
                  ]
                end,
                refresh_observation_fun: fn _, _ -> {:ok, live_pr("REVIEW_REQUIRED")} end,
@@ -47,7 +61,11 @@ defmodule Aiur.LandingWatch.PrRefreshSafetyTest do
       draft?: false,
       review_decision: "REVIEW_REQUIRED",
       reviews: [],
-      raw: %{"reviewDecision" => "REVIEW_REQUIRED", "headRefOid" => "unapproved-head", "isDraft" => false},
+      raw: %{
+        "reviewDecision" => "REVIEW_REQUIRED",
+        "headRefOid" => "unapproved-head",
+        "isDraft" => false
+      },
       mergeable: "MERGEABLE",
       merge_state_status: "UNSTABLE",
       merge_queue_entry: nil,
@@ -56,7 +74,14 @@ defmodule Aiur.LandingWatch.PrRefreshSafetyTest do
     }
 
     recovery_window = {@started_ms - 60_000, @started_ms + 60_000}
-    run = %{"run_id" => 171, "status" => "completed", "conclusion" => "failure", "started_at" => @started, "name" => "ci gate"}
+
+    run = %{
+      "run_id" => 171,
+      "status" => "completed",
+      "conclusion" => "failure",
+      "started_at" => @started,
+      "name" => "ci gate"
+    }
 
     assert :ok =
              Aiur.LandingWatch.process(observation,
@@ -65,12 +90,21 @@ defmodule Aiur.LandingWatch.PrRefreshSafetyTest do
                recovery_runs_fun: fn _, _ -> {:ok, [run]} end,
                stale_merge_ref_fun: fn _, _ -> true end,
                refresh_observation_fun: fn 71, _ ->
-                 {:ok, %{"state" => "OPEN", "headRefOid" => "unapproved-head", "isDraft" => false, "reviewDecision" => "REVIEW_REQUIRED", "mergeQueueEntry" => nil}}
+                 {:ok,
+                  %{
+                    "state" => "OPEN",
+                    "headRefOid" => "unapproved-head",
+                    "isDraft" => false,
+                    "reviewDecision" => "REVIEW_REQUIRED",
+                    "mergeQueueEntry" => nil
+                  }}
                end,
                base_branch: "main",
                base_changes_fun: fn _, _, _ -> {:ok, ["README.md"]} end,
                changed_paths_fun: fn _, _ -> {:ok, ["src/lib/feature.ex"]} end,
-               update_branch_fun: fn 71, "unapproved-head", _ -> send(parent, :updated) && {:ok, %{}} end,
+               update_branch_fun: fn 71, "unapproved-head", _ ->
+                 send(parent, :updated) && {:ok, %{}}
+               end,
                observe_refresh_fun: fn _, _ -> {:ok, %{"headRefOid" => "refreshed-head"}} end,
                comment_fun: fn _, _, _ -> {:ok, %{}} end,
                journal_path: journal_path(),
@@ -79,7 +113,14 @@ defmodule Aiur.LandingWatch.PrRefreshSafetyTest do
 
     assert_received :updated
 
-    assert :ok = Aiur.LandingWatch.process(observation, retry_arm_fun: fn _, _ -> :ok end, recovery_runs_fun: fn _, _ -> flunk("ordinary polls must not read unapproved PR CI") end)
+    assert :ok =
+             Aiur.LandingWatch.process(observation,
+               retry_arm_fun: fn _, _ -> :ok end,
+               recovery_runs_fun: fn _, _ ->
+                 flunk("ordinary polls must not read unapproved PR CI")
+               end
+             )
+
     refute_received :updated
   end
 
@@ -94,7 +135,9 @@ defmodule Aiur.LandingWatch.PrRefreshSafetyTest do
              Aiur.LandingWatch.process(observation,
                main_ci_recovery_window: {@started_ms - 60_000, @started_ms + 60_000},
                retry_arm_fun: fn _, _ -> :ok end,
-               recovery_runs_fun: fn _, _ -> flunk("draft PRs must not trigger recovery reads") end
+               recovery_runs_fun: fn _, _ ->
+                 flunk("draft PRs must not trigger recovery reads")
+               end
              )
   end
 
@@ -108,7 +151,9 @@ defmodule Aiur.LandingWatch.PrRefreshSafetyTest do
              Aiur.LandingWatch.process(observation,
                main_ci_recovery_window: {@started_ms - 60_000, @started_ms + 60_000},
                retry_arm_fun: fn _, _ -> :ok end,
-               recovery_runs_fun: fn _, _ -> flunk("changes-requested PRs must not trigger recovery reads") end
+               recovery_runs_fun: fn _, _ ->
+                 flunk("changes-requested PRs must not trigger recovery reads")
+               end
              )
   end
 
@@ -121,7 +166,11 @@ defmodule Aiur.LandingWatch.PrRefreshSafetyTest do
       draft?: false,
       review_decision: "REVIEW_REQUIRED",
       reviews: [],
-      raw: %{"reviewDecision" => "REVIEW_REQUIRED", "headRefOid" => "conflicting-head", "isDraft" => false},
+      raw: %{
+        "reviewDecision" => "REVIEW_REQUIRED",
+        "headRefOid" => "conflicting-head",
+        "isDraft" => false
+      },
       mergeable: "CONFLICTING",
       merge_state_status: "DIRTY",
       merge_queue_entry: nil,
@@ -143,14 +192,32 @@ defmodule Aiur.LandingWatch.PrRefreshSafetyTest do
   test "a base overlap during main-fix recovery routes the unapproved PR to rework" do
     parent = self()
     observation = observation("REVIEW_REQUIRED")
-    runs = [%{"run_id" => 77, "status" => "completed", "conclusion" => "failure", "started_at" => @started, "name" => "ci gate"}]
 
-    assert :ok =
-             PrRerun.recover_main_ci(observation, runs, {@started_ms - 60_000, @started_ms + 60_000},
+    runs = [
+      %{
+        "run_id" => 77,
+        "status" => "completed",
+        "conclusion" => "failure",
+        "started_at" => @started,
+        "name" => "ci gate"
+      }
+    ]
+
+    assert :submitted =
+             PrRerun.recover_main_ci(
+               observation,
+               runs,
+               {@started_ms - 60_000, @started_ms + 60_000},
                main_history_fun: fn ->
                  [
-                   %{completed_at: @started_ms - 10_000, checks: [%{name: "ci gate", conclusion: "failure"}]},
-                   %{completed_at: @started_ms + 30_000, checks: [%{name: "ci gate", conclusion: "success"}]}
+                   %{
+                     completed_at: @started_ms - 10_000,
+                     checks: [%{name: "ci gate", conclusion: "failure"}]
+                   },
+                   %{
+                     completed_at: @started_ms + 30_000,
+                     checks: [%{name: "ci gate", conclusion: "success"}]
+                   }
                  ]
                end,
                stale_merge_ref_fun: fn _, _ -> true end,
@@ -171,7 +238,9 @@ defmodule Aiur.LandingWatch.PrRefreshSafetyTest do
     observation = observation("REVIEW_REQUIRED")
 
     assert {:error, {:pr_observation_unavailable, {:error, :unavailable}}} =
-             PrRefreshSafety.apply(observation, refresh_observation_fun: fn _, _ -> {:error, :unavailable} end)
+             PrRefreshSafety.apply(observation,
+               refresh_observation_fun: fn _, _ -> {:error, :unavailable} end
+             )
   end
 
   test "a refresh refuses when the base changed files in the PR" do
@@ -184,7 +253,8 @@ defmodule Aiur.LandingWatch.PrRefreshSafetyTest do
       changed_paths_fun: fn _, _ -> {:ok, ["src/lib/feature.ex"]} end
     ]
 
-    assert {:error, {:base_changed_pr_files, ["src/lib/feature.ex"]}} = PrRefreshSafety.apply(observation, opts)
+    assert {:error, {:base_changed_pr_files, ["src/lib/feature.ex"]}} =
+             PrRefreshSafety.apply(observation, opts)
   end
 
   test "a GitHub compare response that overlaps the PR files refuses refresh" do
@@ -194,7 +264,9 @@ defmodule Aiur.LandingWatch.PrRefreshSafetyTest do
              PrRefreshSafety.apply(observation,
                refresh_observation_fun: fn _, _ -> {:ok, live_pr("REVIEW_REQUIRED")} end,
                base_branch: "main",
-               base_changes_fun: fn _, _, _ -> {:ok, %{"files" => [%{"filename" => "src/lib/feature.ex"}]}} end,
+               base_changes_fun: fn _, _, _ ->
+                 {:ok, %{"files" => [%{"filename" => "src/lib/feature.ex"}]}}
+               end,
                changed_paths_fun: fn _, _ -> {:ok, ["src/lib/feature.ex"]} end
              )
   end
@@ -203,16 +275,30 @@ defmodule Aiur.LandingWatch.PrRefreshSafetyTest do
     observation = observation("REVIEW_REQUIRED")
     parent = self()
 
-    assert :ok =
+    assert :submitted =
              PrRerun.recover_main_ci(
                observation,
-               [%{"run_id" => 172, "status" => "completed", "conclusion" => "failure", "started_at" => @started, "name" => "ci gate"}],
+               [
+                 %{
+                   "run_id" => 172,
+                   "status" => "completed",
+                   "conclusion" => "failure",
+                   "started_at" => @started,
+                   "name" => "ci gate"
+                 }
+               ],
                {@started_ms - 60_000, @started_ms + 60_000},
                stale_merge_ref_fun: fn _, _ -> true end,
                main_history_fun: fn ->
                  [
-                   %{completed_at: @started_ms - 10_000, checks: [%{name: "ci gate", conclusion: "failure"}]},
-                   %{completed_at: @started_ms + 30_000, checks: [%{name: "ci gate", conclusion: "success"}]}
+                   %{
+                     completed_at: @started_ms - 10_000,
+                     checks: [%{name: "ci gate", conclusion: "failure"}]
+                   },
+                   %{
+                     completed_at: @started_ms + 30_000,
+                     checks: [%{name: "ci gate", conclusion: "success"}]
+                   }
                  ]
                end,
                refresh_observation_fun: fn _, _ -> {:ok, live_pr("REVIEW_REQUIRED")} end,
@@ -254,10 +340,20 @@ defmodule Aiur.LandingWatch.PrRefreshSafetyTest do
     parent = self()
     update_parent = self()
     observation = observation("REVIEW_REQUIRED")
-    run = %{"run_id" => 99, "status" => "completed", "conclusion" => "failure", "started_at" => @started, "name" => "ci gate"}
 
-    assert :ok =
-             PrRerun.recover_main_ci(observation, [run], {@started_ms - 60_000, @started_ms + 60_000},
+    run = %{
+      "run_id" => 99,
+      "status" => "completed",
+      "conclusion" => "failure",
+      "started_at" => @started,
+      "name" => "ci gate"
+    }
+
+    assert :submitted =
+             PrRerun.recover_main_ci(
+               observation,
+               [run],
+               {@started_ms - 60_000, @started_ms + 60_000},
                main_history_fun: fn -> [] end,
                rerun_classifier_fun: fn _, _, _, _ -> {:ok, {:rerun, "main CI recovered"}} end,
                rerun_fun: fn 99, _ -> send(parent, {:rerun, 99}) && {:ok, %{}} end,
@@ -272,15 +368,32 @@ defmodule Aiur.LandingWatch.PrRefreshSafetyTest do
   end
 
   defp observation(decision) do
-    %{number: 17, head: "head-sha", draft?: false, review_decision: decision, reviews: if(decision == "APPROVED", do: [%{"commit" => %{"oid" => "head-sha"}}], else: [])}
+    %{
+      number: 17,
+      head: "head-sha",
+      draft?: false,
+      review_decision: decision,
+      reviews: if(decision == "APPROVED", do: [%{"commit" => %{"oid" => "head-sha"}}], else: [])
+    }
   end
 
   defp live_pr(decision) do
-    %{"state" => "OPEN", "headRefOid" => "head-sha", "isDraft" => false, "reviewDecision" => decision, "mergeQueueEntry" => nil}
+    %{
+      "state" => "OPEN",
+      "headRefOid" => "head-sha",
+      "isDraft" => false,
+      "reviewDecision" => decision,
+      "mergeQueueEntry" => nil
+    }
   end
 
   defp journal_path do
-    path = Path.join(System.tmp_dir!(), "landing-pr-refresh-safety-#{System.unique_integer([:positive])}.json")
+    path =
+      Path.join(
+        System.tmp_dir!(),
+        "landing-pr-refresh-safety-#{System.unique_integer([:positive])}.json"
+      )
+
     ExUnit.Callbacks.on_exit(fn -> Aiur.TestCleanup.rm_rf!(path) end)
     path
   end

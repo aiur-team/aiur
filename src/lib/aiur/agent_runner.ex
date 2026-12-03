@@ -68,10 +68,11 @@ defmodule Aiur.AgentRunner do
     end
   end
 
-  # A local budget hold exits with its structured reason so AgentDown can defer
-  # the retry without consuming attempts (#4679).
   @doc false
   @spec handle_run_error(Issue.t(), term()) :: :ok | no_return()
+  def handle_run_error(_issue, {:workspace_ownership_unavailable, {:store_unavailable, {:timeout, {GenServer, :call, _}}}} = reason),
+    do: exit({:workspace_ownership_store_timeout, reason})
+
   def handle_run_error(issue, reason) do
     McpSocketFailure.exit_if_launch_failure(reason)
 
@@ -85,11 +86,15 @@ defmodule Aiur.AgentRunner do
         Logger.warning("Agent run interrupted by transient condition for #{issue_context(issue)}: #{inspect(reason)}; exiting cleanly to re-dispatch with a fresh session")
         :ok
 
-      match?({:workspace_hook_timeout, "before_run", _timeout_ms}, reason) ->
-        Logger.error("Agent run exhausted automatic before_run timeout retries for #{issue_context(issue)}: #{inspect(reason)}")
+      match?({kind, _, _} when kind in [:workspace_ambiguous, :workspace_quarantine_failed, :workspace_set_aside_failed], reason) ->
+        exit({:terminal_policy_failure, reason})
+
+      match?({:workspace_hook_timeout, "before_run", _}, reason) ->
+        Logger.error("Before-run retries exhausted for #{issue_context(issue)}: #{inspect(reason)}")
         exit(reason)
 
       is_map(Aiur.LocalBudgetHold.reason(reason)) ->
+        # Preserve the reset deadline and failure attempt count in AgentDown (#4679).
         Logger.warning("Agent run deferred by local GitHub budget hold for #{issue_context(issue)}: #{inspect(reason)}; retrying after the hold resets")
         exit(reason)
 
@@ -100,12 +105,7 @@ defmodule Aiur.AgentRunner do
     end
   end
 
-  # `:missing_tracker_identity` means the daemon could not decide which
-  # repository an issue belongs to. Reported bare, it names no file, so the
-  # reader guesses — and in #2518 guessed a config that had never been touched,
-  # because the daemon was reading a different one. Name the file that was read
-  # and the paths that were searched, at the point the operator actually sees
-  # the failure.
+  # Name the repository configuration sources checked when identity is missing.
   defp failure_detail(:missing_tracker_identity), do: " (#{GitHubConfig.repository_resolution_diagnostic()})"
   defp failure_detail(_reason), do: ""
 

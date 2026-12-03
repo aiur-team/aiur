@@ -134,7 +134,7 @@ cmd_pause_resume() {
     run_control_rpc "Aiur.AgentControlCLI.${command}(:all)"
   else
     local action="$command"
-    [ "$clear_park" -eq 0 ] || action=resume
+    [ "$clear_park" -eq 0 ] || action=clear_park
     aiur_ticket_rpc "$action" "$(elixir_list_literal "${parsed_targets[@]}")"
   fi
 }
@@ -289,6 +289,12 @@ cmd_agents() {
     [ "$#" -eq 0 ] || die "agents accepts only --all or --json"
     executor_report_rpc "Aiur.AgentControlCLI.agents"
   fi
+}
+
+# `aiur ledger` — stale-ticket report from the daemon's event-backed snapshot.
+cmd_ledger() {
+  [ "$#" -eq 0 ] || die "ledger accepts no arguments"
+  run_control_rpc "Aiur.AgentControlCLI.ledger()"
 }
 
 # `aiur commands repair` — the one mutation under `commands`: quarantine journal

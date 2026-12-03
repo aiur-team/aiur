@@ -2,11 +2,11 @@ defmodule Aiur.LandingWatch.TicketLookup do
   @moduledoc false
 
   alias Aiur.GitHub.Client
-  alias Aiur.Instance
+  alias Aiur.{Instance, Orchestrator, ReviewPolicy}
   alias Aiur.LandingWatch.LocalRead
   alias Aiur.TicketBranch
 
-  @ticket_states ["rework", "in-progress", "todo", "human-review", "ci-wait", "merging"]
+  @ticket_states ["rework", "in-progress", "todo", "human-review", "ci-wait", "merging", "error"]
 
   @spec fetch(map(), keyword()) :: {:ok, String.t(), String.t(), boolean(), boolean()} | {:error, term()}
   def fetch(observation, opts) do
@@ -17,6 +17,19 @@ defmodule Aiur.LandingWatch.TicketLookup do
       issue ->
         if Instance.skip?(issue, nil, :landing_watch), do: {:ok, issue, "foreign", false, false}, else: lookup(issue, opts)
     end
+  end
+
+  @spec same_repo?(map()) :: boolean()
+  def same_repo?(%{state: "OPEN", rest: %{} = pr}),
+    do: is_binary(ReviewPolicy.ticket_ref(pr, get_in(pr, ["base", "repo", "full_name"])))
+
+  def same_repo?(observation), do: not Map.has_key?(observation, :state)
+
+  @spec live_worker?(String.t()) :: boolean() | :unknown
+  def live_worker?(issue) do
+    GenServer.call(Orchestrator.server(), {:landing_worker_live, issue}, 1_000)
+  catch
+    :exit, _ -> :unknown
   end
 
   # "foreign" matches no landing state, so callers neither enqueue, withdraw nor route rework for it.

@@ -92,7 +92,6 @@ defmodule Aiur.Commands do
 
   @spec default_api() :: module()
   defdelegate default_api(), to: Aiur.Commands.Defaults
-
   @spec default_attention() :: module()
   defdelegate default_attention(), to: Aiur.Commands.Defaults
   @spec default_metrics() :: module()
@@ -105,7 +104,6 @@ defmodule Aiur.Commands do
   defdelegate defer(decision_id), to: Aiur.DecisionStore
   @spec defer(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
   defdelegate defer(decision_id, opts), to: Aiur.DecisionStore
-
   @spec defer(String.t(), keyword(), GenServer.server()) :: {:ok, map()} | {:error, term()}
   defdelegate defer(decision_id, opts, server), to: Aiur.DecisionStore
 
@@ -197,6 +195,8 @@ defmodule Aiur.Commands do
   @spec history(keyword()) :: [map()]
   defdelegate history(opts), to: Aiur.DecisionHistory, as: :list
 
+  @spec dispatch_decisions(GenServer.server(), timeout()) :: [Aiur.Decision.t()] | :unavailable
+  defdelegate dispatch_decisions(server, timeout), to: Aiur.DecisionStore.Reads
   @spec list_decisions() :: [Aiur.Decision.t()]
   defdelegate list_decisions(), to: Aiur.DecisionStore, as: :list
   @spec list_decisions(GenServer.server()) :: [Aiur.Decision.t()]

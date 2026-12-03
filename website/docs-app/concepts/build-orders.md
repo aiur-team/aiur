@@ -34,15 +34,15 @@ fixtures and generated types live in `packages/aiur-contracts`.
 | Surface | Returns |
 | --- | --- |
 | `GET /api/v1/build-order` | The whole catalog as one `build-order.v1` document. |
-| `GET /api/v1/build-order?root=<number>` | One selected root's document. |
-| `aiur build-orders --json --contract build-order.v1 [<root>]` | The same document from the CLI. |
+| `GET /api/v1/build-order?root=<number>` | One selected root's held document or a partial graph from the stored membership and dependency observations. |
+| `aiur build-orders --json --contract build-order.v1 [<root>]` | The same document format from the CLI. A single-root CLI invocation can ask the daemon to refresh its graph. |
 
-The document is derived from the same projection the dashboard renders. The join, wave numbering,
-critical path and progress roll cannot drift between the endpoint, the CLI and the page.
+The endpoint and CLI use the same document rules for wave numbering, the critical path and progress.
+The CLI can request a newer graph while the browser shows the daemon’s held observations.
 
 The GitHub review the `aiur-build` skill publishes reads the same document: the daemon document when
 one is running, and otherwise a pack walk whose tracker and progress sources are `unknown`. A
-published review therefore cannot describe a graph the dashboard disagrees with.
+published review and the dashboard can reflect different observation times.
 
 Node `id`s are the planning-pack ids (`BO-001`) when the projection holds them and tracker identifiers
 otherwise. `number` carries the tracker number, or `null` for a draft.
@@ -350,7 +350,7 @@ Transient label failures retry after 1, 4 and 16 seconds through scheduled recon
 
 Membership commands report the first marker failure immediately, retain the pending marker and retry it in the background.
 
-Queue label requests use the daemon ledger callers `build_queue_label_post` and `build_queue_label_delete`. Promotion guard GETs use `build_queue_write_observe`. The daemon request ledger uses the same names. Shared open-list reads remain shared cost, and cached reads make no request.
+Queue label requests use the daemon ledger callers `build_queue_label_post` and `build_queue_label_delete`. Promotion guard GETs use `build_queue_write_observe`. Immediate dashboard queue actions appear under their page caller. Deferred retries keep the queue caller. Shared open-list reads remain shared cost, and cached reads make no request.
 
 The consolidated `aiur usage github` view reports quota windows. The deprecated `github-cost` alias keeps its caller rankings, budget selection and output formats.
 
@@ -453,9 +453,13 @@ Aiur compares a GitHub ticket's planned work with open tickets, open pull reques
 
 It reports **Build**, **Extend existing**, or **Fold into**, with the matching issue or PR number and any shared title terms, paths, or symbols found in the descriptions.
 
-The Executor receives a wake, and a changed verdict or new evidence appears in an overlap note on the GitHub ticket. Aiur leaves dispatch and work disposition to the existing workflow.
+When either item has scope labels, the pair must share a value at the most specific level present. The reviewer checks `game:` first, then `feature:`, then lane labels (`lane:`, `area:`, or `build-lane:`). Pull requests can inherit scope from linked open tickets.
 
-Every five minutes, Aiur also looks for overlapping open tickets and PRs within and across features. It uses owning and also-affects membership. A linked PR inherits the feature membership of its tickets. New or changed pairs wake the Executor with both work items and the matching evidence.
+A changed verdict or new evidence appears in an overlap note on the GitHub ticket. Verdicts that may need Executor judgment also produce a wake. Recommendations are advisory. If a suggested fold target covers different work, the worker continues with the original ticket.
+
+Every five minutes, Aiur also looks for overlapping open tickets and PRs within and across features. It uses owning and also-affects membership. A linked PR inherits the feature membership of its tickets.
+
+New or changed pairs wake the Executor with both work items and the matching evidence. Aiur remembers reported pairs and their evidence across daemon restarts.
 
 ### Live overlap between workers
 

@@ -3,6 +3,16 @@ defmodule Aiur.AppServer.RelayPortAckFailureTest do
 
   alias Aiur.AppServer.{RelayPort, Transport}
 
+  test "an already stopped relay shuts down the acknowledging worker with the call exit" do
+    {relay, relay_monitor} = spawn_monitor(fn -> :ok end)
+    assert_receive {:DOWN, ^relay_monitor, :process, ^relay, :normal}, 1_000
+
+    {worker, worker_monitor} = spawn_monitor(fn -> Transport.acknowledge(relay) end)
+
+    assert_receive {:DOWN, ^worker_monitor, :process, ^worker, {:shutdown, {:relay_send_failed, :ack, {:noproc, {GenServer, :call, [^relay, :acknowledge, _timeout]}}}}},
+                   1_000
+  end
+
   test "closed relay before acknowledgement stops cleanly with a named reason" do
     root = Path.join("/tmp", "r#{System.pid()}")
     directory = Path.join(root, "relay")

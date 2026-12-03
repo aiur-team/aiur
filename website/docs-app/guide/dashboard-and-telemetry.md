@@ -18,7 +18,7 @@ On `/build`, lane columns follow matching DAG tickets visible after filters and 
 
 Counts show server totals; `—` means the count is unavailable. Narrow flow layouts replace headers with “Colour = lane”. On touch, one finger inside the board scrolls the board and outside it scrolls the page; two fingers also pan the board, and a pinch sets the zoom percent.
 
-If individual Build rows fail validation, Aiur omits those rows and shows how many are unavailable; the remaining board is marked partial.
+If individual Build rows fail validation, Aiur omits those rows and shows how many are unavailable; the remaining board is marked partial. Held `todo` tickets show the kind, owner, first observed time, and release condition in their ticket cues.
 
 Planned and running estimates use complexity defaults of 1, 2, 4, 7 and 11 hours. A recorded override takes precedence and shows its reason. Unknown estimates display `—`.
 
@@ -165,7 +165,7 @@ GitHub-backed runs meter the shared credential's core and GraphQL budgets, with 
 
 At zero, daemon requests are rejected locally and agent-launched `gh` commands wait on the recorded reset instead of retrying into the exhausted budget. Quota state that has not yet been observed fails open so startup is not blocked by a meter.
 
-Aiur also coordinates request *shape* across all local instances that share a credential. A host-local SQLite broker at `~/.aiur/github-budget/` keys state by SHA-256 fingerprints, never the token or consumer identity itself. It enforces a shared requests-per-minute ceiling, total and endpoint-family in-flight ceilings, and jittered admission starts.
+The host-local SQLite broker at `~/.aiur/github-budget/` coordinates request pacing and in-flight limits across instances sharing a credential. It keys state by SHA-256 fingerprints. See the [GitHub API budget rules](/apis/github-budgets) for quota-based pacing and cooldowns.
 
 A primary exhaustion holds its resource globally. Secondary limits and `Retry-After` hold every consumer of that token, including separate daemons and agent `gh` commands. Without `python3`, the optional broker fails open; `claude-repl` still needs it for lifecycle-hook spooling.
 
@@ -183,7 +183,7 @@ tracker:
 When active consumers of the same token disagree, the broker uses the most
 restrictive ceilings and the widest stagger observed in the preceding two
 minutes. This prevents a permissive second instance from raising the shared
-limit above another instance's configured safety boundary.
+limit above another instance's configured safety boundary where pacing applies.
 
 At startup Aiur installs an optional Executor-shell wrapper at `~/.aiur/bin/gh`. Put that directory ahead of the system `gh` in an Executor shell's `PATH` to share the same budget for direct CLI calls.
 
@@ -212,10 +212,10 @@ See the [OCC-7 supervisor Decision API contract](https://github.com/aiur-team/ai
 
 ### Status API contracts
 
-The operational status responses have stable v1 envelopes. `GET /api/v1/state`
-returns `contract: "aiur.status"`; `GET /api/v1/<ticket>` returns
-`contract: "aiur.ticket"`; and `aiur agents --json` returns
-`contract: "aiur.agents"`. Each includes `contract_version: 1`.
+`GET /api/v1/state`, `GET /api/v1/<ticket>`, and `aiur agents --json` return
+`aiur.status`, `aiur.ticket`, and `aiur.agents` envelopes, respectively, with
+`contract_version: 1`. During a workspace hook, the two API responses include
+`workspace_hook` on the running entry with its `name` and ISO 8601 `started_at`.
 
 Their draft 2020-12 schemas and generated TypeScript types (`FleetStatus`,
 `TicketStatus`, and `AgentsStatus`) are in `@aiur/contracts`. Version 1 permits
@@ -307,9 +307,9 @@ Spend is the known USD API-equivalent amount from the same usage aggregate as th
 
 Unknown cost is never turned into zero, so the cap is not a guaranteed hard ceiling until coverage becomes complete.
 
-If the authoritative aggregate is unavailable, the cap reads as unavailable and dispatch stays closed until Aiur can enforce it again. Aiur does not stop an already-running agent for that, and there is no cap-specific grace timer: the configured turn, duration, and no-op limits remain the bounds until accounting recovers.
+If the authoritative aggregate is unavailable, the cap reads as unavailable. New dispatch waits up to ten minutes, then Aiur alerts and proceeds while evidence is unavailable. Running agents continue under the configured turn, duration and no-op limits.
 
-If the spend-cap store itself cannot load, persist, or subscribe, dispatch closes for every tracked ticket and Aiur raises `system.spend_cap.unavailable` with the cause. It retries with backoff and emits `system.spend_cap.unavailable.resolved` once the store is healthy again.
+If the spend-cap store cannot load, persist or subscribe, the ten-minute limit applies across the project. Aiur raises `system.spend_cap.unavailable` with the cause and retries with backoff. Recovery emits `system.spend_cap.unavailable.resolved` and restores normal cap checks.
 
 When known spend reaches the cap, Aiur persists `state` and `end_state` as `budget_exhausted` before stopping that ticket's agent. It then publishes `ticket.<id>.usage.spend_cap_reached` with contract `aiur.ticket_spend_cap_reached` version 1 and transitions the ticket to terminal state `agent:budget-exhausted`.
 
@@ -343,7 +343,7 @@ return `405`.
 
 ## Run telemetry
 
-Aiur records daemon-owned run telemetry by default. The daemon continuously records resource samples for itself, locally attributable ticket process trees, and the Executor process when it can be identified.
+Aiur records daemon-owned run telemetry by default. The daemon continuously records resource samples for itself, locally attributable ticket process trees, and the Executor process when it can be identified. OpenRouter agents can also send [Langfuse traces through Broadcast](./claude-accounts#langfuse-via-openrouter-broadcast).
 
 It also records sanitized ticket lifecycle boundaries such as dispatch, workspace setup, implementation, build/test, PR/review, pause/resume, and rework. Prompt text, command text, and output are never included.
 

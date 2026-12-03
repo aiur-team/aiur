@@ -6,7 +6,7 @@ defmodule AiurWeb.VoiceConverseChannel do
   alias AiurWeb.VoiceConverse.{Frames, Join}
   alias VoiceConverse.EventFrames
 
-  @tools ~w(get_status get_details list_open_commands propose_instruction ask_agent record_summary end_conversation)
+  @tools ~w(get_status get_details list_open_commands propose_instruction ask_agent request_briefing record_summary end_conversation)
 
   @impl true
   def join("voice:converse", payload, %{assigns: %{voice_authority: authority}} = socket) do

@@ -1,8 +1,21 @@
 # GitHub per-caller costs
 
+## Dashboard attribution
+
+The GitHub usage caller table groups requests made in the Units, Commands, Build,
+Features and Analytics page contexts under `dashboard:<page>`. Background
+polls keep their own caller names. Page reads use the daemon's shared projections
+and issue bodies.
+
+The open-ticket listing deposits those bodies under the same
+resource keys and is attributed to `open_ticket_listing`. Queue writes retain
+the page that initiated them. Daemon reconciliation has its own callers.
+
 ## Changes Aiur makes itself
 
 There is a third path, and it is the cheapest one: a change Aiur makes.
+
+For a draft with current [agent review](/reference/merge-policy#agent-review), Aiur marks it ready at handoff. The GraphQL write is attributed to `agent_review_mark_ready`.
 
 For a no-open-PR no-op or stalled `ci-wait` ticket, recovery checks the branch, then `RecentMergeStore`, then uncached GitHub Search. Stalled CI-wait recovery also looks for closed-unmerged PRs. Search errors trigger bounded retries before generic missing-PR recovery.
 
@@ -40,11 +53,15 @@ CI-wait recovery uses the [failure digest](/apis/ci-failure-evidence) and Action
 
 Landing-watch degraded-runner classification reads failed Actions job logs. When a job has a compile step, it also reads up to five recent successful main push runs and their steps to compare against that job's median. These bounded reads use `landing_watch_runner_degradation` and are memoized per poll; they claim no quota saving.
 
-Cancelled runs and drafts are not rerun; changes-requested PRs get one attention. An approved head whose runs Aiur itself cancelled for rework is the exception: recovery reruns those runs once so auto-merge can queue. Failed CI leaves queued or auto-merging approved heads in `ci-wait`. New heads wait with blocking attention until review.
+Drafts are ineligible for recovery. Changes-requested PRs get one attention. Cancellation-only checks and empty check lists use the [workflow recovery policy](/apis/ci-failure-evidence).
+
+The landing watcher uses `landing_watch_cancelled_ci` to check the latest `ci` run for red armed or approved PRs, revalidate the head, and request a whole-workflow rerun when job evidence confirms a timeout.
+
+Failed CI leaves queued or auto-merging approved heads in `ci-wait`. New heads wait with blocking attention until review.
 
 Reruns default on. The limits are `agent.ci_recovery_max_per_head` (2), `agent.ci_recovery_max_per_poll` (5) and `agent.ci_recovery_max_per_hour` (20). Disable with `agent.ci_recovery_enabled: false`. Hourly cap shared across tickets and restarts.
 
-Attempts are journaled before writes; queued PRs are left alone. Recovery does not update the base. A run GET returning 403/404 or a denied rerun POST raises one attention and permits the normal failed/rework handoff instead of holding CI wait.
+Attempts are journaled before writes; queued PRs are left alone. Recovery does not update the base. A run GET returning 403/404 or a denied rerun POST raises one attention. Failed checks may still route to rework. Cancellation and missing checks stay in CI wait.
 
 Three failed CI/rework handoffs per PR raise one attention naming tests and hold further rework/fallback wakes. The Executor fixes or reruns the current head until all required checks pass, releasing the hold and resetting the cycle count. Acknowledging the alert alone does not release it.
 
@@ -53,6 +70,10 @@ Rework handbacks also read classified PR conversation comments once to catch tru
 A rerun not observed within ten minutes raises attention. Journaled attention holds avoid repeated recovery reads; normal CI polling continues. No saving is claimed.
 
 Runner-queue reporting reuses the open-PR observations already fetched by the landing watcher and adds only the queued workflow-run listing. At the current queue depth this is one Actions REST page per poll. Caller: `landing_watch_runner_queue`; Actions read required. This makes queue pressure visible; it claims no saving.
+
+The landing watcher reads GitHub Actions check suites for the current queue head merge-group commit once per poll (`landing_watch_queue_head_suites`, Checks read). An overdue head is revalidated before recovery with a fresh PR observation and another suite read.
+
+Recovery mutations are attributed to `landing_watch_queue_head_dequeue` and `landing_watch_queue_head_auto_merge`.
 
 A rework handback with no commit since the blocking review reads the PR body's GraphQL `lastEditedAt` once, attributed to `rework_body_edit`, so a body-only fix can pass the [rework guard](/concepts/ticket-lifecycle).
 
@@ -86,7 +107,22 @@ A write that fails records nothing.
 
 Main watch debounces base Actions deliveries for two seconds. At the default 120-second cadence, commit lists use GitHub ETags (unchanged responses are free `304`s); push and merge_group run censuses continue. Run fingerprints reuse completed checks until changed, while run and commit dates bound pagination.
 
-Main-watch matches push or merge_group runs to the landed SHA and queue base. Cold 20-SHA census: 43 reads; one changed SHA: five; startup: one permission probe (test counts, not live measurements). Reconciliation caps transport calls at 64; incomplete reads retain known state and mark it unavailable.
+Landing-watch failure classification reuses completed base-run jobs for two
+minutes per head and attempt, then revalidates them with GitHub's ETag. A new
+attempt or updated run fetches its own evidence. The daemon keeps extracted
+test paths by completed job ID, so later polls can reuse them without another
+log download.
+
+Flake issue comments are read for open candidates with comments
+or an unknown comment count. The daemon revalidates those lists per issue.
+
+CI recovery reads an in-flight rerun only when fresh failure checks can affect
+the recovery outcome. Those reads back off for a minute per head and run and
+revalidate with the run's ETag. Rerun writes still check the current GitHub state.
+
+Main-watch matches push or merge_group runs to the landed SHA and queue base. In single-page listing fixtures, the cold 20-SHA census uses 43 reads, and one changed SHA uses five. Startup uses one permission probe. Reconciliation caps transport calls at 64, including [additional Actions pages](/apis/github-polling#poll-cadence).
+
+Incomplete reads retain the last known state and mark it unavailable.
 
 Failure events carry tests, flake classifications and suspects. Evidence uses existing CI callers. Associations use `main_watch_suspects`, App permission checks use `main_watch_permissions`, and canary reruns use `main_watch_canary`.
 
@@ -105,6 +141,28 @@ Each of five sources permits ten pages: at most 40 GraphQL page requests and 10 
 
 Measured on aiur-team/aiur, 2026-10-12, with a 48-hour merge/Actions range: eight GraphQL pages cost 12 points (176 merges, nine releases and 137 tags across repository history, zero incidents); four REST pages returned 311 runs. This read-only census used the shipped query shapes; no saving is claimed.
 
+Delivery-speed lifecycle metrics use the same caller. Three searches cover the creation cohort and older tickets that are open or closed since window start. Each search permits ten pages.
+
+Aiur reads issue timelines in batches of ten with at most four concurrent reads and a 60-second limit on starting detail reads. Failed or capped reads and timelines that disagree with current labels or issue state mark coverage partial.
+
+## Daemon local merge queue
+
+Opted-in repositories use open-PR observations and uncached merge facts before
+testing and again before landing. Decision requests use `local_merge_queue`.
+Native auto-merge withdrawal uses `local_merge_queue_withdrawal`.
+
+A tracked PR must pass a conditional ticket-state read before Aiur requests
+live merge facts. Each facts read permits up to 16 requests. A poll starts
+up to four candidates across free lanes. A held candidate waits five minutes
+before the queue reads it again.
+
+The daemon reads the base and legacy check summary with Contents permission
+and active rules with Metadata permission. It accepts the private-plan limit
+only after confirming an unprotected base. Gates use local CI report intake.
+
+The daemon fetches pinned Git refs and fast-forwards the tested base with an
+exact Git lease. See [local queue configuration](/reference/merge-policy#local-merge-queue).
+
 ## Operator PR merge command
 
 `aiur pr merge` uses the operator's stored `gh` credential in its standalone process; it never sends that credential to the daemon. Its direct GitHub reads are outside the agent guard ledger. No quota saving is claimed.
@@ -117,6 +175,17 @@ A merge-queue rule routes the pinned head through GraphQL enqueueing; it never a
 
 The daemon independently verifies the configured repository, PR head, base and merge SHA against GitHub before publishing `system.pr.merged`; caller-supplied actor data is replaced with GitHub's merge attribution. See [the command reference](/reference/cli#pr-merge).
 
+
+## Change-class approvals
+
+The landing watcher classifies the paginated PR file listing it already has.
+For an eligible class, it validates file modes and blob SHAs against the head
+tree and rechecks the base and head before approval. It verifies the
+reviewer identity and posts approval under `landing_watch_exempt_review`.
+
+The daemon credential reads merge facts and
+enqueues the expected head under `landing_watch_review_policy`.
+See [automatic approvals](/reference/merge-policy#automatic-approvals-by-change-class).
 
 ## Label catalogue
 
@@ -139,6 +208,8 @@ time and SHA. Incomplete or refused reads preserve state for retry. No saving is
 On-demand and triggered conversations look up their request marker as `agent_conversation_find` when the local start receipt is missing. Triggered lookups use a creation-time boundary from the schedule window or event receipt. If no ticket matches, they create one as `agent_conversation_create`.
 
 Start receipts supply the ticket identity on retries and let the normal dispatch authorization path verify daemon-created conversation tickets.
+
+[Private held starts](/concepts/conversations#private-held-starts) create a neutral issue as `agent_conversation_create`. Release uses the guarded state writer to apply `todo` after the local receipt records admission.
 
 ## Experiment analyst tickets
 

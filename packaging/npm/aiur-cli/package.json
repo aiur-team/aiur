@@ -14,7 +14,7 @@
   },
   "scripts": {
     "postinstall": "node scripts/postinstall.mjs",
-    "test": "bun test",
+    "test": "bun scripts/test-files.ts",
     "prepack": "sh scripts/build-gh-access.sh && node scripts/bundle-skills.cjs"
   },
   "files": [
@@ -22,6 +22,7 @@
     "libexec/aiur-engine.sh",
     "libexec/engine/*.sh",
     "libexec/engine/*.awk",
+    "libexec/proof/*.ts",
     "libexec/install-skills.cjs",
     "libexec/aiur-daemon-supervisor.sh",
     "libexec/aiur-queue.sh",

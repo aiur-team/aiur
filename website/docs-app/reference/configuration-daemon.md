@@ -20,7 +20,11 @@ Runtime overrides set with `aiur set` are operator-owned and stored per instance
 
 Live keys: `agent.max_concurrent_builds`, `agent.max_concurrent_agents_by_state`, `agent.priority`, `agent.routing`, `build_queue.max_active_sets`, `instance.ignore.tickets`, `instance.owns`, `instance.pool`, `capacity.sources.<backend>.reserve.percent` (may only raise the reserve).
 
-Precedence: session `set max-agents` (agent cap), runtime overrides, YAML, defaults. With resource-based concurrency enabled, the lower of the session and configured caps applies. `aiur set --list` shows provenance; `aiur set --unset <key>` restores YAML.
+The `set max-agents` cap takes precedence over runtime overrides, YAML, and defaults. With resource-based concurrency enabled, the lower of the override and configured caps applies.
+
+The override survives restarts and reloads that keep the configured cap. A live reload that changes `agent.max_concurrent_agents` clears the override.
+
+`aiur set --list` shows provenance. `aiur set --unset <key>` restores YAML.
 
 ## Environment variables
 Environment variables are declared once in the env schema (`Aiur.Env.Schema`), which validates them at startup and generates the checked-in `.env.example` (run `mix aiur.env.example` from `src/` to regenerate; a CI check fails when the example drifts from the schema).
@@ -44,6 +48,7 @@ Environment variables are declared once in the env schema (`Aiur.Env.Schema`), w
 | `debug` | boolean | false | Enables debug-level file logging without the CLI debug flag; background runs already retain normal-level logs. |
 | `executor_takeover_continuous_alert_hours` | integer | 1 | Repeated takeover advisory cadence in hours after the first; `0` disables repeats. |
 | `executor_takeover_first_alert_hours` | integer | 8 | First Executor takeover advisory threshold in hours; `0` disables. |
+| `held_conversation_ttl_seconds` | integer | 3600 | Seconds a private conversation can stay held before release expires. |
 | `hooks_file` | file pointer | none | Sibling YAML file merged as the `hooks:` block. |
 | `instance.deployment_kind` | string | `operator` | Selects credential owner. Hosted operators may use subscriptions; consumers use API keys only. |
 | `instance.id` | string | host and state directory | Stable id used by the shared multi-instance coordination store; read once at boot. Set `AIUR_LEASE_DATABASE_URL` to the same TLS PostgreSQL URL on each instance to enable shared ticket claims, repository leader election, and live-instance heartbeats. Remote certificates must chain to system CA roots; configured-store failures block new dispatch and live-instance reads, except under `instance.ownership: github`, where dispatch continues on the GitHub ownership claim. |
@@ -61,6 +66,9 @@ Environment variables are declared once in the env schema (`Aiur.Env.Schema`), w
 | `pre_warmed_sessions` | integer | 3 | Number of opencode sessions booted early; 0 disables pre-warm. |
 | `prompt_file` | string | nil | Per-repository Liquid prompt template. |
 
+Aiur adds the ticket URL or identifier, title, and description when those fields
+are available and the rendered `prompt_file` template omits them.
+
 With `instance.ownership: github`, ticket observers use the daemon's local
 view of durable ownership. They skip tickets owned by another gateway or
 daemon, even when the owner has no active run. An unloaded or stale view
@@ -74,7 +82,7 @@ See [scheduled and event-driven agent conversations](/concepts/conversations#sch
 ## executor
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `executor.sweep.unreviewed_pr_minutes` | integer | 10 | Minutes an open, non-draft PR may wait without a review on its current head before the Executor sweep reports it, whatever its ticket state; the finding names that state. Must be positive. |
+| `executor.sweep.unreviewed_pr_minutes` | integer | 10 | Minutes an open, non-draft PR may wait without a review on its current head before the Executor sweep reports it, whatever its ticket state; the finding names that state. The sweep omits PR cache entries older than one hour. Must be positive. |
 | `executor.relay_operator_answers` | boolean | true | Lets an Executor record your quoted answer via `operator-relay-answer`, including human-only Commands. Recording, and enabling on reload, raise info alerts; set `false` to opt out. When off, the refusal names the line to change. See [relay attribution and corrections](/concepts/commands#operator-answers-relayed-in-conversation). |
 | `executor.allow_reversible_human_required_answers` | boolean | false | Explicitly delegates reversible `human_required` engineering Commands to the Executor. The answer remains attributed to the Executor with its rationale in history. Spend, external publication, product direction, and security basis remain human-only. Enabling raises an info alert. |
 
@@ -104,7 +112,7 @@ A ticket that becomes terminal or leaves the run scope resolves its active advis
 | --- | --- | --- | --- |
 | `monitoring.daemon_heartbeat_stale_ms` | integer | 3,600,000 | Threshold in milliseconds for recording a retrospective daemon heartbeat gap on Executor startup. A durable `system.daemon.gap` informational event is emitted only when a stale heartbeat is corroborated by the lifecycle journal; its cause is `clean_shutdown` when a stop was recorded and `unknown` for an unclosed start. Missing heartbeat files are ignored. For live alerts while Aiur is stopped, configure the [host monitor](/guide/push-relay#monitor-the-daemon-from-the-host). Default is 1 hour (3,600,000 ms). |
 | `monitoring.daemon_memory_alert_fraction` | float | 0.5 | Share of host memory the daemon may use, by resident memory or `:erlang.memory(:total)`, before Aiur raises `system.daemon.memory_high` once and logs the largest processes (memory, queue length), any that do not answer, and the largest ETS tables. A `system.daemon.memory_high.resolved` alert follows when usage falls back below the line. Checked every 10 seconds. |
-| `monitoring.disk_alert_percent` | integer | 90 | Used-space percentage on the filesystem holding `workspace.root`, the run-log root or `~/.aiur` at which Aiur raises `system.disk.pressure` once, naming the filesystem, its use, free bytes and the largest workspace directories. `system.disk.pressure.resolved` follows when usage falls back below the line. Checked every minute. |
+| `monitoring.disk_alert_percent` | integer | 90 | Used-space percentage on the filesystem holding any active project’s `workspace.root`, the run-log root or `~/.aiur` at which Aiur raises `system.disk.pressure` once, naming the filesystem, its use, free bytes and the largest storage consumers (workspaces, logs, releases), plus the configured retention action. `system.disk.pressure.resolved` follows when usage falls back below the line. Checked every minute. |
 | `monitoring.disk_stop_dispatch_free_gb` | integer | 10 | Free space in GiB below which Aiur stops starting new agents on any watched filesystem, whatever its used percentage, because a percentage alone is too loose on a small disk and too strict on a large one. Dispatch stops when either this floor or `monitoring.disk_stop_dispatch_percent` is crossed. `0` disables the floor. |
 | `monitoring.disk_stop_dispatch_percent` | integer | 97 | Used-space percentage on any watched filesystem at which Aiur stops starting new agents, so a full disk does not crash the daemon. Running agents continue. `aiur status` shows the `DISK` line and a `disk` admission hold. Dispatch also stops below `monitoring.disk_stop_dispatch_free_gb` free. Dispatch resumes once usage is 2 points below the line and free space is 2% of the filesystem above the floor, so a disk hovering on the line does not start an agent every minute. A failed, timed-out or stale free-space sample shows as `unknown` or `stale` and does not stop dispatch. Must be at least `monitoring.disk_alert_percent`. |
 
@@ -143,6 +151,7 @@ The `wip_*` keys bound the save of uncommitted work described in [Saved uncommit
 | `hooks.after_run` | string or nil | nil | Command after each agent run. |
 | `hooks.before_remove` | string or nil | nil | Command before workspace removal. |
 | `hooks.before_run` | string or nil | nil | Command before each agent run. |
+| `hooks.slow_alert_ms` | integer | 300000 | Time before a running agent workspace hook raises one attention alert. |
 | `hooks.timeout_ms` | integer | 600000 | Per-hook timeout; 10 minutes by default. |
 
 ## prewarm
@@ -274,6 +283,38 @@ Running agents keep the binary they started with; only new spawns use the update
 | Key | Type | Default | Controls | <!-- generated-reference:config-configuration-23 -->
 | --- | --- | --- | --- |
 | `usage.alerts` | map | %{} | Per-provider low-usage alert thresholds; each threshold is remaining percent from 0 to 100. |
+
+## retention
+
+For long-running fleets, enable daily cleanup and trigger it at 90% disk usage, ahead of the default 97% dispatch stop.
+
+```yaml
+retention:
+  enabled: true
+  mode: apply
+  interval_hours: 24
+  low_disk_percent: 90
+```
+
+Retention is opt-in and defaults to `dry_run`.
+
+| Key | Type | Default | Controls | <!-- generated-reference:config-configuration-26 -->
+| --- | --- | --- | --- |
+| `retention.enabled` | boolean | false | Enables scheduled retention maintenance. |
+| `retention.hook` | string | nil | Optional project executable called with `report` or `apply` and a JSON policy document. |
+| `retention.interval_hours` | integer | 24 | Hours between maintenance passes; `0` disables the schedule. |
+| `retention.log_days` | integer | 90 | Maximum age of inactive session directories under `~/.aiur/logs`; `0` disables log cleanup. |
+| `retention.low_disk_percent` | integer | 0 | Also run maintenance at or above this disk-use percentage; `0` disables the trigger. |
+| `retention.mode` | string | dry_run | `dry_run` reports candidates; `apply` moves eligible data to shared workspace trash. |
+| `retention.prewarm_days` | integer | 14 | Maximum age of the warm-base checkout when `prewarm.enabled` is false; `0` disables cleanup. |
+
+Pressure-triggered passes run at most once per hour while usage remains high. A pressure pass also satisfies the scheduled interval.
+
+For GitHub workflows on Linux, retention checks daemon-local numeric ticket workspaces against batched closed-issue and open-PR listings. It keeps checkouts with an open ticket or associated open PR, a live process or lock, or a file modified in the last 24 hours. It skips workspace cleanup when GitHub state is unavailable.
+
+Apply mode moves eligible checkouts, inactive logs and stale warm bases into shared trash. `workspace.retention_days` and `workspace.retention_bytes` control when the sweeper permanently removes them.
+
+An executable project hook receives policy JSON on standard input with the `report` or `apply` action and must return a JSON object on standard output. It runs with a minimal environment without inherited credentials.
 
 ## compaction
 

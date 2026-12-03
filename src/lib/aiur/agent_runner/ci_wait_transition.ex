@@ -1,7 +1,8 @@
 defmodule Aiur.AgentRunner.CiWaitTransition do
   @moduledoc false
 
-  alias Aiur.{Commands, Orchestrator.ReworkGate, ReviewPolicy}
+  alias Aiur.AgentRunner.{AgentReviewHandoff, ReworkHandoffGuard}
+  alias Aiur.{Commands, Orchestrator.ReworkGate, PrePrEvidence, ReviewPolicy, Tracker}
 
   @spec write(map(), String.t(), String.t()) :: {:ok, map()} | {:error, term()}
   def write(coordination, issue_id, state_name) do
@@ -19,17 +20,11 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
     labels = Map.get(coordination, :outcome_gate_labels, [])
 
     if Enum.any?(labels, &(&1 in ["creator-facing", "engineering-only"])) and outcome_handoff?(coordination, state_name) do
-      decisions_fun = Map.get(coordination, :outcome_decisions_fun, &Commands.list_decisions/0)
+      opts = Map.get(coordination, :outcome_outage_opts, [])
 
-      try do
-        case Commands.validate_review_handoff(labels, Map.get(coordination, :outcome_gate_identifier), decisions_fun.()) do
-          :ok -> :ok
-          {:error, reason} -> {:error, {:creator_review_gate, reason}}
-        end
-      rescue
-        _error -> {:error, {:creator_review_gate, :outcome_evidence_unavailable}}
-      catch
-        :exit, _reason -> {:error, {:creator_review_gate, :outcome_evidence_unavailable}}
+      case Commands.validate_review_handoff(labels, coordination[:outcome_gate_identifier], {:current, coordination[:outcome_decisions_fun], opts}) do
+        :ok -> :ok
+        {:error, reason} -> {:error, {:creator_review_gate, reason}}
       end
     else
       :ok
@@ -50,25 +45,50 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
   defp verify_pr(coordination, issue_id, state_name) do
     if Aiur.CodeHost.available?() do
       case coordination.ci_wait_pr_fetcher.(issue_id) do
-        {:ok, %{"draft" => true, "number" => number} = pr} -> verify_draft(coordination, pr, number, state_name)
         # #8102: ci-wait only wakes on CI events, which never come without a PR carrying the local work.
         {:ok, nil} when state_name == "ci-wait" -> unpublished("there is no open pull request for this ticket")
-        {:ok, pr} when state_name == "ci-wait" -> published_receipt(coordination, pr)
-        {:ok, pr_or_missing} -> receipt(coordination, pr_or_missing, %{})
-        {:error, _reason} -> {:ok, %{}}
-        _other -> {:ok, %{}}
+        {:ok, pr} -> verify_fetched_pr(coordination, issue_id, state_name, pr)
+        _unavailable -> unreadable_pr(coordination, state_name)
       end
     else
-      receipt(coordination, nil, %{})
+      with :ok <- AgentReviewHandoff.verify_snapshot(Map.get(coordination, :agent_review_snapshot, :skip), nil), do: receipt(coordination, nil, %{})
     end
   end
 
-  defp published_receipt(coordination, pr) do
-    case verify_published(coordination, pr) do
-      :ok -> receipt(coordination, pr, %{})
-      refused -> refused
+  defp unreadable_pr(coordination, state_name) do
+    if Map.get(coordination, :agent_review_snapshot, :skip) != :skip or PrePrEvidence.required?(Tracker.project_identity()) do
+      {:error, {:pr_evidence_unavailable, "Cannot move this ticket to #{state_name}: the current PR head and handoff evidence could not be read. Retry the handoff."}}
+    else
+      {:ok, %{}}
     end
   end
+
+  defp verify_fetched_pr(coordination, issue_id, state_name, pr) do
+    identifier = Map.get(coordination, :outcome_gate_identifier, issue_id)
+    agent_review = Map.get(coordination, :agent_review_snapshot, :skip)
+
+    with :ok <- ReworkHandoffGuard.verify_tested_head(pr, identifier, state_name),
+         :ok <- AgentReviewHandoff.verify_snapshot(agent_review, pr) do
+      if match?(%{"draft" => true, "number" => _}, pr) and keep_draft?(agent_review, coordination) do
+        verify_draft(coordination, pr, pr["number"], state_name)
+      else
+        ready_receipt(coordination, pr, identifier, state_name, agent_review)
+      end
+    end
+  end
+
+  defp ready_receipt(coordination, pr, identifier, state_name, agent_review) do
+    with :ok <- verify_handoff_publication(coordination, pr, state_name),
+         {:ok, ready_pr} <- AgentReviewHandoff.prepare(agent_review, pr, identifier, Map.get(coordination, :agent_review_opts, [])) do
+      receipt(coordination, ready_pr, %{})
+    end
+  end
+
+  defp verify_handoff_publication(coordination, pr, "ci-wait"), do: verify_published(coordination, pr)
+  defp verify_handoff_publication(_coordination, _pr, _state_name), do: :ok
+
+  defp keep_draft?({:arm, _pr}, coordination), do: not is_nil(outside_blocker(coordination))
+  defp keep_draft?(_agent_review, _coordination), do: true
 
   # Only a local checkout root is inspected; a remote worker's path or an unreadable checkout fails open.
   defp verify_published(%{handoff_workspace: workspace}, pr) when is_binary(workspace) do

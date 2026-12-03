@@ -44,7 +44,7 @@ defmodule Aiur.GitHub.ResourceStore.Deposit do
 
   require Logger
   alias Aiur.GitHub.ResourceStore.{Cas, Types}
-  import Aiur.GitHub.ResourceStore.Body, only: [storable_data: 2]
+  import Aiur.GitHub.ResourceStore.Body, only: [storable_data: 3]
   import Aiur.GitHub.ResourceStore.Storage, only: [now_ms: 0]
   import Aiur.GitHub.ResourceStore.Retention, only: [expired?: 1]
   import Aiur.GitHub.ResourceStore.Marks, only: [normalize_version: 1]
@@ -61,7 +61,8 @@ defmodule Aiur.GitHub.ResourceStore.Deposit do
     update_resource(table, key, fn _held -> data end, opts)
   end
 
-  @spec deposit_unless_older(:ets.table(), key() | nil, term(), keyword()) :: :ok | {:ok, :superseded} | {:error, term()}
+  @spec deposit_unless_older(:ets.table(), key() | nil, term(), keyword()) ::
+          :ok | {:ok, :superseded | :refused} | {:error, term()}
   def deposit_unless_older(table, key, data, opts \\ [])
   def deposit_unless_older(_table, nil, _data, _opts), do: {:error, :invalid_key}
 
@@ -79,7 +80,7 @@ defmodule Aiur.GitHub.ResourceStore.Deposit do
   def regression?(held, version) when is_binary(held) and is_binary(version), do: version < held
   def regression?(_held, _version), do: false
 
-  @spec update_resource(:ets.table(), key() | nil, (term() -> term()) | (term(), map() -> term()), keyword()) :: :ok | :unchanged
+  @spec update_resource(:ets.table(), key() | nil, (term() -> term()) | (term(), map() -> term()), keyword()) :: :ok | :unchanged | {:ok, :refused}
   def update_resource(table, key, fun, opts \\ [])
 
   def update_resource(_table, nil, _fun, _opts), do: :ok
@@ -94,13 +95,19 @@ defmodule Aiur.GitHub.ResourceStore.Deposit do
           {:skip, :unchanged}
 
         merged ->
-          storable = storable_data(key, merged)
+          storable = storable_data(key, merged, opts[:caller])
           resolved = resolve_version(version, stored_body(storable))
           warn_unversioned(key, storable, resolved)
-          {deposit(existing, storable, source, resolved, opts), :ok}
+          {deposit(existing, storable, source, resolved, opts), deposit_reply(storable, opts)}
       end
     end)
   end
+
+  defp deposit_reply(:refused, opts) do
+    if opts[:refusal_ttl_ms], do: {:ok, :refused}, else: :ok
+  end
+
+  defp deposit_reply(_body, _opts), do: :ok
 
   defp merge(fun, existing) when is_function(fun, 1), do: fun.(held_body(existing))
 
@@ -170,12 +177,21 @@ defmodule Aiur.GitHub.ResourceStore.Deposit do
   # reader the held body is younger than it is.
   @spec deposit(map(), {:ok, term()} | :refused, atom(), String.t() | nil, keyword()) :: map()
   def deposit(entry, :refused, source, version, opts) do
-    apply_processed_mark(entry, source, version, opts)
+    entry = apply_processed_mark(entry, source, version, opts)
+
+    case opts[:refusal_ttl_ms] do
+      ttl when is_integer(ttl) and ttl > 0 ->
+        Map.put(entry, :refused_until_ms, System.monotonic_time(:millisecond) + ttl)
+
+      _ ->
+        entry
+    end
   end
 
   def deposit(entry, {:ok, data}, source, version, opts) do
     entry =
       entry
+      |> Map.delete(:refused_until_ms)
       |> Map.put(:data, data)
       |> Map.put(:data_version, version)
       |> Map.put(:fetched_at_ms, now_ms())

@@ -4,6 +4,12 @@
   "layer": 3,
   "kind": "in-app",
   "paths": [
+    ".github/workflows/run-consumer.yml",
+    "packages/elixir/orchestration/**",
+    "packages/elixir/run_consumer/**",
+    "scripts/check-run-consumer.sh",
+    "scripts/test-ticket-ledger.sh",
+    "scripts/ticket-ledger/**",
     "src/lib/aiur/agent_chat.ex",
     "src/lib/aiur/agent_queue.ex",
     "src/lib/aiur/agent_queue_item.ex",
@@ -32,6 +38,8 @@
     "src/lib/aiur/handoff/timings.ex",
     "src/lib/aiur/landing_watch.ex",
     "src/lib/aiur/landing_watch/**",
+    "src/lib/aiur/local_merge_queue.ex",
+    "src/lib/aiur/local_merge_queue/**",
     "src/lib/aiur/main_line_build.ex",
     "src/lib/aiur/main_line_build/**",
     "src/lib/aiur/orchestrator.ex",
@@ -51,13 +59,19 @@
     "src/lib/aiur/recent_merge.ex",
     "src/lib/aiur/recent_merge/**",
     "src/lib/aiur/recent_merge_store.ex",
+    "src/lib/aiur/retention.ex",
+    "src/lib/aiur/retention/**",
     "src/lib/aiur/review_policy_runtime.ex",
     "src/lib/aiur/test_quarantine.ex",
     "src/lib/aiur/test_quarantine/**",
+    "src/lib/aiur/ticket_ledger.ex",
+    "src/lib/aiur/ticket_ledger/**",
     "src/lib/aiur/ticket_markers.ex",
     "src/lib/aiur/toolchain.ex",
     "src/lib/aiur/toolchain/**",
-    "src/priv/agent_triggers/**"
+    "src/priv/agent_triggers/**",
+    "src/priv/held_agent_conversations/**",
+    "src/priv/ticket-ledger/**"
   ],
   "facades": [
     "*"
@@ -91,14 +105,17 @@
   "owns": {
     "config": [
       "agent_triggers",
+      "held_conversation_ttl_seconds",
       "polling",
       "pr_health",
       "pr_watch",
+      "retention",
       "toolchain",
       "worker"
     ],
     "env": [
-      "AIUR_LEASE_DATABASE_URL"
+      "AIUR_LEASE_DATABASE_URL",
+      "AIUR_REVIEW_POLICY_TOKEN"
     ],
     "state": [
       "current_run_membership_state_dir"
@@ -127,14 +144,17 @@
   ],
   "config": [
     "agent_triggers",
+    "held_conversation_ttl_seconds",
     "polling",
     "pr_health",
     "pr_watch",
+    "retention",
     "toolchain",
     "worker"
   ],
   "env": [
-    "AIUR_LEASE_DATABASE_URL"
+    "AIUR_LEASE_DATABASE_URL",
+    "AIUR_REVIEW_POLICY_TOKEN"
   ],
   "capabilities": [],
   "forbid": [

@@ -2,14 +2,14 @@ defmodule Aiur.LandingWatch.PolicyLanding do
   @moduledoc false
 
   alias Aiur.{Commands, ReviewPolicy, ReviewPolicyRuntime, TicketBranch}
-  alias Aiur.GitHub.{Access, LandingWithdrawal}
-  alias Aiur.LandingWatch.{Journal, TicketLookup, WorkerHandoff}
+  alias Aiur.GitHub.{Access, LandingWithdrawal, MergeTransport}
+  alias Aiur.LandingWatch.{CancelledCI, ExemptReview, Journal, TicketLookup, WorkerHandoff}
   alias Aiur.PrMerge.{Facts, Gate, Queue}
 
   @spec managed?(map(), keyword()) :: boolean()
   def managed?(_observation, opts) do
     case settings(opts) do
-      {:ok, settings} -> ReviewPolicy.configured?(settings.merge_policy)
+      {:ok, settings} -> Aiur.LocalMergeQueue.enabled?(settings) or ReviewPolicy.configured?(settings.merge_policy)
       {:error, _} -> true
     end
   end
@@ -18,9 +18,11 @@ defmodule Aiur.LandingWatch.PolicyLanding do
   def process(observation, opts) do
     case settings(opts) do
       {:ok, settings} ->
-        if ReviewPolicy.configured?(settings.merge_policy),
-          do: observe(observation, ReviewPolicy.resolve_repository(settings), opts),
-          else: :legacy
+        cond do
+          Aiur.LocalMergeQueue.enabled?(settings) -> :ok
+          ReviewPolicy.configured?(settings.merge_policy) -> observe(observation, ReviewPolicy.resolve_repository(settings), opts)
+          true -> :legacy
+        end
 
       {:error, reason} ->
         {:error, {:review_policy_unavailable, reason}}
@@ -54,18 +56,57 @@ defmodule Aiur.LandingWatch.PolicyLanding do
 
   defp observe_action("read", observation, settings, opts) do
     with {:ok, token} <- Access.require_token(opts),
-         api <- Keyword.get(opts, :policy_api, &request(token, opts, &1, &2, &3)),
-         {:ok, pr} <- Facts.read(api, settings, observation.number, %{}),
-         {:ok, decisions} <- blocking_commands(pr.command_tickets, opts),
-         handoff <- WorkerHandoff.verified?(pr, settings.tracker.github.repo, opts),
-         refusals <- Gate.refusals(pr, settings.merge_policy, %{reviewed_sha: observation.head, approve_body: nil, inherited: [], worker_handoff_verified?: handoff}),
-         signals <- delivery_facts(observation, pr, settings.merge_policy, refusals, decisions),
-         {:ok, action} <- ReviewPolicyRuntime.landing_action(signals) do
-      deliver(action, observation, pr, api, settings.tracker.github.repo, opts)
+         api <- Keyword.get(opts, :policy_api, &MergeTransport.request(token, Keyword.put(opts, :caller, "landing_watch_review_policy"), &1, &2, &3)),
+         {:ok, pr} <- Facts.read(api, settings, observation.number, %{}) do
+      decide_delivery(sync_landing(observation, pr.landing), pr, settings, api, opts)
     else
       {:error, _} = error -> hold_after_error(observation, opts, error)
     end
   end
+
+  defp decide_delivery(observation, pr, settings, api, opts) do
+    with {:ok, decisions} <- blocking_commands(pr.command_tickets, opts),
+         handoff <- WorkerHandoff.verified?(pr, settings.tracker.github.repo, opts),
+         refusals <- Gate.refusals(pr, settings.merge_policy, %{reviewed_sha: observation.head, approve_body: nil, inherited: [], worker_handoff_verified?: handoff}),
+         signals <- delivery_facts(observation, pr, settings.merge_policy, refusals, decisions),
+         {:ok, action} <- ReviewPolicyRuntime.landing_action(signals),
+         {:ok, action} <- ExemptReview.action(action, signals, pr, settings, api, fn -> reviewer_api(opts) end) do
+      with :ok <- deliver(action, observation, pr, api, settings.tracker.github.repo, opts) do
+        recover_cancelled_ci(action, observation, pr, opts)
+      end
+    else
+      {:error, _} = error -> hold_after_error(observation, opts, error)
+    end
+  end
+
+  defp recover_cancelled_ci("withdraw", %{head: head} = observation, %{head: head}, opts) do
+    # The managed policy withdraws native auto-merge before CI can go green.
+    case CancelledCI.process(%{observation | auto_merge_request: nil}, opts) do
+      :continue -> :ok
+      result -> result
+    end
+  end
+
+  defp recover_cancelled_ci(_action, _observation, _pr, _opts), do: :ok
+
+  defp reviewer_api(opts) do
+    case Keyword.fetch(opts, :policy_reviewer_api) do
+      {:ok, api} -> {:ok, api}
+      :error -> configured_reviewer_api(opts, System.get_env("AIUR_REVIEW_POLICY_TOKEN"))
+    end
+  end
+
+  defp configured_reviewer_api(opts, token) when is_binary(token) and token != "" do
+    opts = Keyword.merge(opts, caller: "landing_watch_exempt_review", credential_pinned?: true)
+    {:ok, &MergeTransport.request(token, opts, &1, &2, &3)}
+  end
+
+  defp configured_reviewer_api(_opts, _token), do: {:error, "automatic reviewer token unavailable"}
+
+  defp sync_landing(%{head: head} = observation, %{"headRefOid" => head, "autoMergeRequest" => armed, "mergeQueueEntry" => queued}),
+    do: Map.merge(observation, %{auto_merge_request: armed, merge_queue_entry: queued})
+
+  defp sync_landing(observation, _landing), do: observation
 
   defp delivery_facts(observation, pr, policy, refusals, decisions) do
     %{
@@ -130,22 +171,6 @@ defmodule Aiur.LandingWatch.PolicyLanding do
       :ok
     end
   end
-
-  defp request(token, opts, method, path, body) do
-    method = %{"get" => :get, "post" => :post, "put" => :put}[method]
-    url = if path == "graphql", do: Access.graphql_url(), else: "#{Access.base_url()}/#{path}"
-    request = %{method: method, url: url, token: token, body: body, caller: "landing_watch_review_policy", freshness: :decision}
-
-    case Keyword.get(opts, :request_fun, &Access.default_request_fun/1).(request) do
-      {:ok, %{status: status, body: body}} when status in 200..299 -> decode(body)
-      {:ok, %{status: 404}} -> {:error, "GitHub 404: not found"}
-      {:ok, %{status: status}} -> {:error, {:github_status, status}}
-      {:error, _} = error -> error
-    end
-  end
-
-  defp decode(body) when is_binary(body), do: Jason.decode(body)
-  defp decode(body), do: {:ok, body}
 
   defp ticket(observation, settings),
     do: observation |> Map.get(:rest) |> ReviewPolicy.ticket_ref(settings.tracker.github.repo) |> TicketBranch.ticket_id()

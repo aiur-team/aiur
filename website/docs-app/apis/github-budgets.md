@@ -8,6 +8,19 @@ With `AIUR_LEASE_DATABASE_URL`, local agents send governed `gh` budget commands 
 
 The request pacer may refuse a read as `:shared_budget` before GitHub. Dispatch retries these holds and escalates after `agent.dispatch_hold_attention_threshold` consecutive declines; `aiur status` reports their per-resource rate as `GITHUB HOLDS`.
 
+Daemon Core and GraphQL reads can exceed the host-local rolling minute cap when
+GitHub reports more than half of the same credential's quota remaining for
+that resource. The observation is valid for up to two minutes and expires at
+GitHub's reset if that comes first.
+
+Exempt reads still count toward billable usage and leave minute slots for
+paced requests. The daemon's free `/rate_limit` probe can also pass the minute
+cap to refresh its Core observation.
+
+Hourly ceilings, concurrency limits, shared-store admission and GitHub
+cooldowns still apply. A minute-cap decline logs the local admissions and cap
+alongside the observed GitHub remaining quota and reset.
+
 A broker admission waits up to five seconds (1.5 seconds on the Orchestrator process) for transient shared-lease saturation before returning a **local hold**: Aiur backs off, keeps the claim, and keeps attempt counters. The network request deadline starts after admission.
 
 Agent `gh` guards wait on broker contention up to the 120-second call deadline; timeout reports `GitHub budget broker busy`. Active quota holds return their reason immediately.
@@ -82,6 +95,7 @@ they cannot replace the primary Core window used by Units and dispatch.
 The REST `/rate_limit` refresh updates Core from its `resources.core` value.
 Dispatch expedites one asynchronous probe when a Core hold uses a sample older
 than two minutes. Dispatch resumes when the resulting observation clears the hold.
+If the quota server takes more than 250 ms to answer an admission probe, Aiur defers new dispatch until a later poll.
 
 The GraphQL window comes from GraphQL response headers or `rateLimit` data; the
 REST response's `resources.graphql` value does not update it.
@@ -125,6 +139,11 @@ use the first resource after `/repos/{owner}/{repo}`; a bare repository read is
 
 This makes those admissions visible by endpoint; it does not itself reduce
 quota. Use `aiur usage github` for code-caller attribution.
+
+The daemon checks Core callers once a minute using the same points-per-hour
+calculation as the caller ranking. A caller exceeding 20% of the observed
+Core limit raises one named attention per quota window. Worker wrapper calls
+and free `304` responses do not contribute to that alert.
 
 ### Ownership callers
 

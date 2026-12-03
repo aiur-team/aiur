@@ -33,6 +33,9 @@ defmodule Aiur.Config.Schema.Github do
     # @config-reference config-configuration-01 tracker.github.label_prefix
     # @config-detail tracker.github.label_prefix | string | `agent` | Prefixes lifecycle labels. |
     field(:label_prefix, :string, default: "agent")
+    # @config-reference config-configuration-01 tracker.github.peer_prefixes
+    # @config-detail tracker.github.peer_prefixes | array of strings | `[]` | Lifecycle prefixes owned by peers. Suppresses orphan alerts for these prefixes. |
+    field(:peer_prefixes, {:array, :string}, default: [])
     # The login **agents** publish as: the account that pushes branches and
     # opens pull requests. Separate from the daemon's App identity below — see
     # `Aiur.Config.Schema.GithubApp`.
@@ -87,7 +90,7 @@ defmodule Aiur.Config.Schema.Github do
     # @config-detail tracker.github.max_inflight_per_endpoint | integer | 2 | Cap on concurrent requests to any single tracker endpoint (1-100). Must not exceed `tracker.github.max_inflight`. |
     field(:max_inflight_per_endpoint, :integer, default: @default_max_inflight_per_endpoint)
     # @config-reference config-configuration-01 tracker.github.requests_per_minute
-    # @config-detail tracker.github.requests_per_minute | integer | 300 | Requests per minute shared by every consumer of one GitHub token (1-10000). Keep it above the hourly ceiling divided by 60 so sustained pacing never binds before the hourly ceiling; bursts above it still hold; lower it when GitHub answers with secondary rate limits. |
+    # @config-detail tracker.github.requests_per_minute | integer | 300 | Host-local requests per minute shared by consumers of one GitHub token (1-10000). Daemon reads with fresh quota headroom use the [GitHub API budget rules](/apis/github-budgets). |
     field(:requests_per_minute, :integer, default: @default_requests_per_minute)
     # @config-reference config-configuration-01 tracker.github.stagger_ms
     # @config-detail tracker.github.stagger_ms | integer | 75 | Delay inserted between tracker requests, in milliseconds (0-5000), so a poll cycle does not burst. |
@@ -145,6 +148,7 @@ defmodule Aiur.Config.Schema.Github do
       [
         :repo,
         :label_prefix,
+        :peer_prefixes,
         :bot_account,
         :identity_mode,
         :trusted_accounts,
@@ -167,6 +171,11 @@ defmodule Aiur.Config.Schema.Github do
       ],
       empty_values: []
     )
+    |> validate_change(:peer_prefixes, fn key, prefixes ->
+      if Enum.all?(prefixes, &(is_binary(&1) and Regex.match?(~r/\A[A-Za-z0-9._-]+\z/, &1))),
+        do: [],
+        else: [{key, "must contain lifecycle prefixes made of letters, digits, dots, underscores or hyphens"}]
+    end)
     |> validate_required([
       :planning_root_limit,
       :planning_page_budget,

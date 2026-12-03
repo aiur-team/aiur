@@ -7,14 +7,26 @@
 | Comment commands and review-driven rework | Accepted only from configured trusted/daemon/bot accounts, the repository owner, or CODEOWNERS logins verified in the current refresh. |
 | Unresolvable CODEOWNERS | Failed teams contribute no members, including previously trusted members. Status/dashboard show the cause and age; sanitized comments remain visible to the Executor but untrusted bodies never enter agent digests or commands. Incomplete path ownership is unknown. |
 | The agent bot identity | Cannot trigger its own work; its state labels need a prior trusted triage or daemon queue action. |
-| The daemon identity | A daemon label event authorizes dispatch only when it matches a successful `aiur --todo` queue write recorded in daemon-private local state. The daemon login alone does not authorize dispatch; an unrecorded daemon event is treated like any other non-allowlisted label event. |
+| The daemon identity | A daemon label event authorizes dispatch only when it matches a successful queue write recorded in daemon-private local state by `aiur --todo` or ready ticket intake. The daemon login alone does not authorize dispatch; an unrecorded daemon event is treated like any other non-allowlisted label event. |
 
+
+Dispatch alerts and idle rows in `aiur status` and `aiur agents` show the
+authorization source, actor, label event ID, and reason when available.
+
+`authorization_deferred` names a provenance check that could not complete, such as
+a budget hold or timeline request failure. Human-review, CI-wait, and error tickets
+carry a lifecycle wait.
+
+`provenance_unchecked` means the issue reached dispatch before a provenance
+check ran. Aiur logs these dispatch reasons when they change.
 
 A daemon-filed `experiment-analysis` ticket can dispatch after normal label authorization fails only when its body marker matches an **open local analysis request**, including a constant-time nonce check. The request must name that exact issue number and URL and record its daemon author login.
 
 The creator must also match the current daemon identity. Every actor adding or removing an `agent:*` label must be the daemon or configured agent bot; third-party or missing actors deny this fallback. Missing, unreadable, closed, or unattached local requests confer no trust.
 
 A corrective Command ticket uses the same creator and label-actor checks. Its exact issue number, URL and override marker must match a corrective-ticket link in the daemon’s durable Command journal. A copied marker or a ticket created before its link is persisted confers no trust.
+
+The [private held conversation flow](/concepts/conversations#private-held-starts) requires a local release receipt even when a trusted actor labels the backing issue. The receipt must match the issue number and URL.
 
 Registered local checks retain their owning process; a stopped owner cannot authorize dispatch.
 
@@ -118,7 +130,13 @@ See `docs/security/daemon-token-posture.md` in this repository for the full setu
 
 Governed `gh` calls run for at most 120 seconds. `AIUR_GH_CALL_TIMEOUT_SECONDS` may lower the cap. On timeout, the supervisor terminates child processes and exits 124; `gh run watch` and `gh pr checks --watch` share the limit. It sources its body from an anonymous pipe, so caller-writable `TMPDIR` cannot replace it.
 
-Before handoff, if the PR body has stale or invalid local-test evidence, the daemon checks `.aiur-runtime/tmp/pr.md` in the agent workspace. A regular file no larger than 1 MB is accepted only when it passes the PR body lint for the current PR head. Aiur applies it with the daemon credential and verifies the stored body before allowing handoff.
+If evidence is stale or an Aiur PR lacks a passing pre-PR receipt, the daemon checks `.aiur-runtime/tmp/pr.md` in the workspace. It accepts a regular file up to 1 MB that passes body lint for the current head. The daemon applies the staged body and verifies it on GitHub.
+
+For `ci-wait` and `human-review`, an observed `Tested head` must match the PR head. A base merge creates a new head, even when the contribution is identical. Run `aiur pre-pr` and record its passing output for that head on Aiur PRs. The `pr body` CI check reports formatting errors.
+
+Marking a draft ready in GitHub can start CI. Aiur withholds its ready-for-review notification when the observed PR body names a different tested head or an Aiur PR lacks passing pre-PR lint evidence for that head. Once the body is refreshed, polling can announce the same head without another push.
+
+The agent guards refuse local merges of the configured base and `gh pr update-branch` for approved PRs in the merge queue. The queue tests the merge with the current base, and pushing a base merge would remove the PR from the queue.
 
 Agent processes do **not** inherit `GITHUB_TOKEN` or `GH_TOKEN`. The daemon scrubs them from every agent environment and instead writes the bot PAT to a
 credential file (`~/.aiur/github-budget/agent-token`) that the `gh` guard
@@ -177,7 +195,7 @@ When GitHub caps the file list, Aiur fetches the pinned commits into a temporary
 
 A carried approval posts a PR comment and info alert. Other verdicts raise `stale_approved_pr_head`; unreadable comparisons count as changed.
 
-On a synchronize webhook, a changed approved contribution disarms auto-merge before the alert. Approve the new head to re-enable it.
+On a synchronize webhook, a changed contribution disarms auto-merge based on human approval before the alert. Approve the new head to re-enable it. [Agent review](/reference/merge-policy#agent-review) uses its own current-head evidence.
 
 If Aiur cannot read the approval state after two retries, it raises `landing_withdrawal_failed` for operator inspection. Trusted `CHANGES_REQUESTED` reviews also disarm auto-merge.
 
@@ -185,6 +203,8 @@ For the next 10 handoffs after rollout, record the tested PR head, observed base
 
 
 ## Cloudflare tunnel boundary
+
+For one tunnel serving several gateways, see [shared gateway ingress](/apis/github-webhooks#a-shared-gateway-ingress).
 
 Cloudflare is one example of webhook ingress — any HTTPS ingress that forwards only `/api/v1/github/webhook` works, and none is required: polling is the complete fallback; ingress is transport, not an API Aiur calls.
 

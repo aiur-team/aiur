@@ -6,6 +6,12 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
   alias Aiur.Events.Catalog.Entry
 
   @alerts [
+    # aiur/ticket_ledger/monitor.ex
+    {"ticket.*.agent.attention.orphaned_prefix", "orchestration"},
+    # aiur/ticket_ledger/monitor.ex
+    {"ticket.*.agent.attention.orphaned_prefix.resolved", "orchestration"},
+    # aiur/agent_runner/agent_review_handoff.ex
+    {"ticket.*.agent.attention.agent_review_unarmed", "agent-runner"},
     # aiur/landing_watch/held_approval.ex
     {"ticket.*.agent.attention.approved_pr_not_armed_for_merge", "orchestration"},
     # aiur/orchestrator/reconciler/reactivation.ex
@@ -52,12 +58,17 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
     {"ticket.*.agent.attention.error-state-write-failed", "orchestration"},
     # aiur/orchestrator/retry_engine/exhaustion.ex
     {"ticket.*.agent.attention.hosted-authentication-refused", "orchestration"},
+    {"ticket.*.agent.attention.error-workspace_bootstrap_failure", "orchestration"},
     # aiur/orchestrator/review_landing_withdrawal.ex
     {"ticket.*.agent.attention.landing_withdrawal_failed", "orchestration"},
     # aiur/orchestrator/dispatcher/budget_trip.ex
     {"ticket.*.agent.attention.lifetime_latch_write_failed", "orchestration"},
     # aiur/orchestrator/comment_wake/merged_pr.ex
     {"ticket.*.agent.attention.merge_closing_evidence_missing", "orchestration"},
+    # aiur/orchestrator/comment_wake/merge_follow_up.ex
+    {"ticket.*.agent.attention.merge_follow_up_unavailable", "orchestration"},
+    # aiur/orchestrator/comment_wake/merge_completion.ex
+    {"ticket.*.agent.attention.merge_lease_release_failed", "orchestration"},
     # aiur/orchestrator/comment_wake/reference_merge_bookkeeping.ex
     {"ticket.*.agent.attention.merge_reference_bookkeeping_failed", "orchestration"},
     # aiur/orchestrator/comment_wake/merged_pr.ex
@@ -74,6 +85,8 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
     {"ticket.*.agent.attention.operator-decision", "executor-attention"},
     # aiur/orchestrator/startup_claim_reconciler/release.ex
     {"ticket.*.agent.attention.orphan_release_comment_failed", "orchestration"},
+    # aiur/orchestrator/parking.ex
+    {"ticket.*.agent.attention.park_clear_failed", "orchestration"},
     # aiur/orchestrator/parking.ex
     {"ticket.*.agent.attention.park_failed", "orchestration"},
     # aiur/orchestrator/duration_cap_release.ex

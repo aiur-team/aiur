@@ -25,7 +25,7 @@ This table lists flags accepted by the release parser and shared launcher. See t
 | `aiur --interactive` | Requests the terminal UI, including from a background launch. | `aiur --bg --interactive` |
 | `aiur --json` | Prints supported command output as JSON. | `aiur --json` |
 | `aiur --logs-root /var/log/aiur` | Overrides the daemon log root for this launch. | `aiur --logs-root /var/log/aiur` |
-| `aiur --max-agents 6` | Launch-only session cap. It overrides `agent.max_concurrent_agents` in the default mode. Resource-based concurrency uses the lower cap. Aiur warns when the session value exceeds the configured cap. `status` identifies the active binding. With `projects:` set in `~/.aiur/machine` it also sets the machine-wide ceiling, overriding `capacity.max_agents`. | `aiur --max-agents 6` |
+| `aiur --max-agents 6` | Launch-only session cap. It overrides `agent.max_concurrent_agents` in the default mode until a live reload changes the configured cap. Resource-based concurrency uses the lower cap. Aiur warns when the session value exceeds the configured cap. `status` identifies the active binding. With `projects:` set in `~/.aiur/machine` it also sets the machine-wide ceiling, overriding `capacity.max_agents`. | `aiur --max-agents 6` |
 | `aiur --no-dashboard` | Suppresses the dashboard listener in foreground or background mode. It is rejected for Remote Control because its lifecycle hooks need the listener. | `aiur --bg --no-dashboard` |
 | `aiur --note TEXT` | Attaches a note to a supported command. | `aiur --note 'Follow up tomorrow'` |
 | `aiur --open` | Opens the selected result in the configured browser. | `aiur --open` |
@@ -54,6 +54,7 @@ This table lists flags accepted by the release parser and shared launcher. See t
 | `aiur command request <question> --after TICKET[,TICKET...]` | Holds the Command as pending until every listed ticket is closed as completed, then publishes it. Unknown tickets and trackers that cannot report closure are refused. Any other closure drops it and raises an Executor attention. `aiur command` lists pending Commands. | `aiur command request 'Which build feels better?' --option a=First --option b=Second --after 5,6` |
 | `aiur command request <question> --context-file PATH` | Reads up to 20,000 characters of local Markdown context before RPC; omitted by default. | `aiur command request 'Ship?' --context-file release.md` |
 | `aiur command request <question> --media FILE-OR-URL[,kind=K,alt=TEXT,caption=TEXT,option=ID]` | Attaches typed media to the prompt, or to one option with `option=ID`; repeatable. Local files must sit under a configured root and become attachments; HTTPS URLs must be allowlisted; expiring URLs are refused. MIME type and kind are inferred from the extension unless `mime=` or `kind=` is given. | `aiur command request 'Which sprite?' --option a=Left --option b=Right --media shots/a.png,option=a,alt='Left sprite'` |
+| `aiur command request <question> --non-blocking` | Opens a human Command without holding dispatch. | `aiur command request "Capture the gateway card" --non-blocking` |
 | `aiur command request <question> --recommend ID` | Moves the named supplied option first; omitted by default. | `aiur command request 'Ship?' --option yes=Ship --option no=Wait --recommend yes` |
 | `aiur command request <question> --short-summary TEXT` | Adds a concise Command title; omitted by default. | `aiur command request 'Ship?' --short-summary 'Beta release'` |
 | `aiur executor-attach --check [--json]` | Diagnose Executor attachment without changing it; exit 1 for fail or unknown. | `aiur executor-attach --check --json` |
@@ -61,9 +62,16 @@ This table lists flags accepted by the release parser and shared launcher. See t
 | `aiur executor-attach --harness claude --print-config` | Prints hooks instead of installing them; Codex always prints. | `aiur executor-attach --harness claude --print-config` |
 | `aiur executor-attach --harness claude --takeover` | Replaces a live binding; off by default. | `aiur executor-attach --harness claude --takeover` |
 | `aiur init --force` | Recreates generated configuration for the location you choose at the first prompt; picking repo-local leaves an existing `~/.aiur/config` untouched. `--force` explicitly re-runs setup choices, including recorded declines. Re-running without it preserves existing scaffold files and recorded declines. | `aiur init --force` |
+| `aiur ledger` | Reports open tickets beyond their state age limit from the daemon ticket snapshot. | `aiur ledger` |
 | `aiur operator-relay-answer ID --answer Q=ID --answer-text Q=TEXT --answers-file PATH` | Per-question answers for a multi-question Command, with the same rules as `executor-answer`. | `aiur operator-relay-answer dec_123 --expected-version 1 --answer scope=core --answer order=last --quote "core, last" --relayed-by exec-1 --idempotency-key relay-1` |
 | `aiur operator-relay-answer ID --quote TEXT --relayed-by EXECUTOR` | Both flags are required: preserve verbatim operator words and the recording Executor identity. Requires the relay config gate, version, choice and idempotency key. | `aiur operator-relay-answer dec_123 --expected-version 1 --option keep --quote 'keep them' --relayed-by attended-executor --idempotency-key palette-1` |
 | `aiur redispatch 142 --backend codex` | Selects a backend for a ticket redispatch. | `aiur redispatch 142 --backend codex` |
+
+When GitHub REST omits a todo ticket, the dispatcher can recover it through
+GraphQL on the next candidate poll. `aiur status` shows why a ticket
+requested through `--todo` is waiting on a `QUEUE #<id>` line.
+`aiur status --json` includes the observation and repository in
+`queued_ticket_checks` per project.
 
 ## Remote instances
 
@@ -102,6 +110,8 @@ Remote `executor-wait`, `executor-claim`, `executor-release`, and `executor-fast
 ### Pinning a gateway identity
 
 An entry may also carry `gateway_id` (26 lowercase base32 characters), `label` (display only), `tls_pin_sha256` and an `allows:` block (read by the inbound receiver; the CLI and Stream Deck skip it). Older launchers reject registries that use these keys.
+
+Set an entry’s optional `label_prefix` to the peer’s `tracker.github.label_prefix` to recognize its lifecycle labels even without a shared heartbeat store. Use letters, digits, dots, underscores or hyphens. Older launchers and Stream Deck sidecars reject registries that use this key.
 
 An entry with no `url` or token that carries `allows` or `gateway_id` is inbound-only: `--instance <name>` exits 64 and `--instance all` skips it.
 

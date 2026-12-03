@@ -8,8 +8,10 @@ defmodule Aiur.Orchestrator.StatusReport do
   alias Aiur.AgentPubSub
   alias Aiur.AgentQueueStore
   alias Aiur.Orchestrator.ControlLifecycle
+  alias Aiur.Orchestrator.Dispatcher.QueuedTickets
   alias Aiur.Orchestrator.IssueSync
   alias Aiur.Orchestrator.Slots
+  alias Aiur.Orchestrator.SnapshotCache
   alias Aiur.Orchestrator.SnapshotPublisher
   alias Aiur.Orchestrator.SnapshotStore
   alias Aiur.Orchestrator.State
@@ -166,6 +168,10 @@ defmodule Aiur.Orchestrator.StatusReport do
     # one — or instead of the clean "orchestrator is not running" error (#1814).
     if state.snapshot_ready? == true and state.candidate_snapshot_fresh? != false do
       :ok = publish_snapshot(state)
+      SnapshotCache.put_queue_checks(state.snapshot_key || self(), state.snapshot_generation, [])
+    else
+      # Keep accepted queue requests visible while retaining the last good fleet snapshot.
+      SnapshotCache.put_queue_checks(state.snapshot_key || self(), state.snapshot_generation, QueuedTickets.status_rows(state, []))
     end
 
     summaries = running_summaries(state)
@@ -221,6 +227,8 @@ defmodule Aiur.Orchestrator.StatusReport do
       :capacity_hold,
       :candidate_snapshot_fresh?,
       :dispatch_declines,
+      :dispatch_decline_since,
+      :prewarm_hold_since_ms,
       :dispatch_hold,
       :dispatch_selection_hold,
       :dispatch_selections,
@@ -228,7 +236,10 @@ defmodule Aiur.Orchestrator.StatusReport do
       :effective_concurrent_agents,
       :global_pause,
       :globally_paused,
+      :fleet_paused,
+      :gateway_paused,
       :last_polled_issues,
+      :explicit_queue_checks,
       :tracker_observations,
       :last_dispatch_poll_at_ms,
       :dispatch_cycle_started_at_ms,

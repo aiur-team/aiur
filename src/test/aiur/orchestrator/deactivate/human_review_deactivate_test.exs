@@ -152,7 +152,7 @@ defmodule Aiur.Orchestrator.Deactivate.HumanReviewDeactivateTest do
       end
     end
 
-    test "terminal label still terminates and cleans workspace (not intercepted by deactivate)" do
+    test "terminal label terminates but keeps workspace when Linear cannot check open PRs" do
       test_root = Aiur.TestSupport.tmp_root!("aiur-orch-deactivate-terminal")
 
       issue_id = "issue-deactivate-3"
@@ -212,9 +212,10 @@ defmodule Aiur.Orchestrator.Deactivate.HumanReviewDeactivateTest do
         refute Map.has_key?(updated_state.running, issue_id)
         refute MapSet.member?(updated_state.claimed, issue_id)
         refute Process.alive?(agent_pid)
-        # The save and delete of a closed ticket's workspace run in a task (#2743).
-        assert_receive {:workspace_cleanup_finished, ^issue_identifier, :ok}, 10_000
-        refute File.exists?(workspace)
+        # Linear has no configured code-host adapter, so deletion must fail
+        # closed when Aiur cannot determine whether an open PR uses the branch.
+        assert_receive {:workspace_cleanup_finished, ^issue_identifier, {:skipped, :pull_request_state_unavailable}}, 10_000
+        assert File.dir?(workspace)
         assert :none == SessionHandle.load(issue_identifier, "codex")
       after
         restore_application_env(:log_file, previous_log_file)

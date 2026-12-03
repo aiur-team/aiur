@@ -87,20 +87,29 @@ function installLinks(request) {
 
 /** Match du's allocated-block accounting and deduplicate hard links across entries.
  * @param {string} root @param {Set<string>} seen @param {bigint} [device]
+ * @param {number} [cutoff] @param {Map<string, number>} [links] @param {boolean} [reclaiming]
  */
-function allocated(root, seen, device = undefined) {
+function allocated(root, seen, device = undefined, cutoff = Infinity, links = undefined, reclaiming = false) {
   let bytes = 0n;
   const pending = [root];
   while (pending.length) {
     const file = /** @type {string} */ (pending.pop());
     const info = stat(file);
     if (!info) continue;
+    if (Number(info.mtimeMs) > cutoff) return -1n;
     device ??= info.dev;
     if (info.dev !== device) throw new Error(`Mounted filesystem in checkout: ${file}`);
-    if (info.nlink > 1n && !info.isDirectory()) {
+    if (!info.isDirectory()) {
       const key = `${info.dev}:${info.ino}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
+      if (reclaiming && links?.has(key)) {
+        const remaining = (links.get(key) ?? 1) - 1;
+        links.set(key, remaining);
+        if (remaining > 0) continue;
+      } else if (info.nlink > 1n) {
+        if (links) links.set(key, (links.get(key) ?? 0) + 1);
+        if (seen.has(key)) continue;
+        seen.add(key);
+      }
     }
     bytes += info.blocks * 512n;
     if (info.isDirectory()) {
@@ -111,7 +120,9 @@ function allocated(root, seen, device = undefined) {
 }
 
 /** @typedef {{workspace: string, parent: string, home?: string, test_scope?: boolean, repo: string[], days: number,
- * cap: string, threshold: number, paths: Record<string, string>, plan: Plan}} Request */
+ * cap: string, threshold: number, paths: Record<string, string>, plan: Plan, media_root?: string | null,
+ * allowed_root: string, require_no_git?: boolean, cutoff?: number,
+ * closed_candidate?: {cutoff: number, device: string, inode: string, deadline_ms: number}}} Request */
 /** @typedef {{root: string, entry: string, device: string, inode: string, expires: string,
  * outputs: Array<{path: string, bytes: number}>, omitted: number, inventoryError?: boolean}} Plan */
 const entryPattern = /^.+-([0-9]{13})-[0-9a-f-]{36}$/;
@@ -173,10 +184,33 @@ function inventory(workspace, threshold) {
 }
 
 /** @param {Request} request */
+function closedCandidate(request) {
+  const { parent, workspace, cutoff } = request;
+  const info = stat(workspace);
+  if (!info?.isDirectory() || cutoff === undefined || !stillEligible(request, info)) return null;
+  const root = fs.realpathSync(parent);
+  if (fs.realpathSync(workspace) !== path.join(root, path.basename(workspace))) return null;
+  if (requireDirectory(root).dev !== info.dev) return null;
+  const device = String(info.dev);
+  const inode = String(info.ino);
+  const bytes = allocated(workspace, new Set(), info.dev, cutoff);
+  return bytes < 0n ? null : { bytes: Number(bytes), device, inode };
+}
+
+/** @param {Request} request @param {import("node:fs").BigIntStats} info */
+function stillEligible(request, info) {
+  const candidate = request.closed_candidate;
+  if (!candidate) return true;
+  return String(info.dev) === candidate.device && String(info.ino) === candidate.inode &&
+    Number(info.mtimeMs) <= candidate.cutoff && Date.now() < candidate.deadline_ms;
+}
+
+/** @param {Request} request */
 function inspectWorkspace(request) {
   const source = stat(request.workspace);
   if (!source) return null;
   if (!source.isDirectory()) throw new Error("Workspace must be a real directory");
+  if (!stillEligible(request, source)) return null;
   const now = Date.now();
   const roots = trashRoots(request, true);
   const root = roots.find((directory) => requireDirectory(directory).dev === source.dev);
@@ -213,29 +247,55 @@ function moveWorkspace(request) {
   if (!privateDirectory(entry, false) || stat(path.join(entry, "workspace"))) {
     throw new Error("Trash destination was replaced");
   }
+  if (!stillEligible(request, info)) return null;
   fs.renameSync(workspace, path.join(entry, "workspace"));
   return entry;
 }
 
+/** Move a checked auxiliary directory into the shared workspace trash. @param {Request} request */
+function retainAuxiliary(request) {
+  const source = request.workspace;
+  const info = stat(source);
+  if (!info) return null;
+  if (!info.isDirectory()) throw new Error("Retention candidate must be a real directory");
+  const sourceRoot = fs.realpathSync(request.allowed_root);
+  const canonical = fs.realpathSync(source);
+  if (canonical === sourceRoot || !inside(sourceRoot, canonical)) throw new Error("Retention candidate is outside its allowed root");
+  const roots = trashRoots(request, true);
+  const root = roots.find((directory) => requireDirectory(directory).dev === info.dev);
+  if (!root) throw new Error("Retention trash needs a same-filesystem destination");
+  const entry = `${path.basename(canonical)}-${Date.now()}-${randomUUID()}`;
+  const directory = path.join(root, entry);
+  fs.mkdirSync(directory, { mode: 0o700 });
+  fs.writeFileSync(path.join(directory, "outputs.json"), "[]", { flag: "wx", mode: 0o600 });
+  if (request.require_no_git) {
+    const current = stat(source);
+    if (!current || current.dev !== info.dev || current.ino !== info.ino || stat(path.join(source, ".git"))) {
+      throw new Error("Workspace changed before quarantine");
+    }
+  }
+  fs.renameSync(canonical, path.join(directory, "workspace"));
+  return directory;
+}
+
 /** @param {string} root @param {number} now @param {number} days */
-function expire(root, now, days) {
+function sweepEntries(root, now, days) {
   return fs.readdirSync(root).sort().flatMap((name) => {
     const stamp = entryPattern.exec(name)?.[1];
     const entry = path.join(root, name);
     if (!stamp || !stat(entry)?.isDirectory()) return [];
     // The move may still be in progress on another instance.
     if (!stat(path.join(entry, "workspace")) && now - Number(stamp) < day) return [];
-    if (now - Number(stamp) < day * days) return [{ entry, stamp: Number(stamp) }];
-    purge(entry, "retention age");
-    return [];
+    return [{ entry, stamp: Number(stamp), expired: now - Number(stamp) >= day * days }];
   });
 }
 
+const ioWorkers = 4;
+
 /** @param {string} target @param {string} reason */
-function purge(target, reason) {
-  allocated(target, new Set());
+async function purge(target, reason) {
   console.error(`Purging workspace trash (${reason}): ${JSON.stringify(target)}`);
-  fs.rmSync(target, { recursive: true, force: true });
+  await fs.promises.rm(target, { recursive: true, force: true });
 }
 
 /** @param {string} entry */
@@ -257,36 +317,122 @@ function outputDirectories(entry) {
   });
 }
 
+/** @param {string[]} paths @param {bigint} usage @param {bigint} cap
+ * @param {Map<string, number>} links @param {string} reason */
+async function prune(paths, usage, cap, links, reason) {
+  let batch = [];
+  for (const target of paths) {
+    if (usage <= cap) break;
+    if (batch.some((other) => inside(other, target) || inside(target, other))) {
+      await Promise.all(batch.map((other) => purge(other, reason)));
+      batch = [];
+    }
+    usage -= allocated(target, new Set(), undefined, Infinity, links, true);
+    batch.push(target);
+    if (batch.length >= ioWorkers) {
+      await Promise.all(batch.map((target) => purge(target, reason)));
+      batch = [];
+    }
+  }
+  await Promise.all(batch.map((target) => purge(target, reason)));
+  return usage;
+}
+
 /** @param {Request} request */
-function sweep(request) {
-  const entries = trashRoots(request, false).flatMap((root) => expire(root, Date.now(), request.days));
+function sweepMedia(root, now, days, cap, request) {
+  if (!root || !privateDirectory(root, false)) return;
+  const canonical = fs.realpathSync(root);
+  const uploads = new Map();
+  for (const name of fs.readdirSync(canonical)) {
+    if (!name.endsWith(".json")) continue;
+    try {
+      const metadata = JSON.parse(fs.readFileSync(path.join(canonical, name), "utf8"));
+      if (!/^upl_[A-Za-z0-9_-]{24}$/.test(metadata.upload_id) || !/^med_[a-f0-9]{24}$/.test(metadata.attachment_id)) continue;
+      const file = fs.realpathSync(metadata.path);
+      if (!inside(canonical, file) || !stat(file)?.isFile()) continue;
+      uploads.set(metadata.upload_id, { ...metadata, path: file });
+    } catch { /* Ignore corrupt entries; never delete paths from invalid metadata. */ }
+  }
+  const ordered = [...uploads.values()].sort((a, b) => a.created_at - b.created_at);
+  for (const item of ordered) {
+    if (now - item.created_at >= days * day) moveMediaToTrash(item, canonical, request);
+  }
+  const active = ordered.filter((item) => now - item.created_at < days * day);
+  let bytes = active.reduce((total, item) => total + BigInt(item.byte_size), 0n);
+  for (const item of active) {
+    if (bytes <= BigInt(cap)) break;
+    moveMediaToTrash(item, canonical, request);
+    bytes -= BigInt(item.byte_size);
+  }
+}
+
+/** @param {Record<string, unknown>} item @param {string} root @param {Request} request */
+function moveMediaToTrash(item, root, request) {
+  const uploadId = /** @type {string} */ (item.upload_id);
+  const attachmentId = /** @type {string} */ (item.attachment_id);
+  const file = /** @type {string} */ (item.path);
+  if (!inside(root, file)) return;
+  const roots = trashRoots({ ...request, workspace: root }, true);
+  const device = stat(root)?.dev;
+  const destination = roots.find((candidate) => stat(candidate)?.dev === device);
+  if (!destination) throw new Error("Thread media trash needs a same-filesystem destination");
+  const entry = path.join(destination, `executor-thread-media-${Date.now()}-${randomUUID()}`);
+  const saved = path.join(entry, "workspace");
+  fs.mkdirSync(saved, { recursive: true, mode: 0o700 });
+  for (const source of [file, path.join(root, uploadId + ".json"), path.join(root, attachmentId + ".json")]) {
+    if (stat(source)) fs.renameSync(source, path.join(saved, path.basename(source)));
+  }
+}
+
+async function sweep(request) {
+  const now = Date.now();
+  sweepMedia(request.media_root, now, request.days, request.cap, request);
+  const entries = trashRoots(request, false).flatMap((root) => sweepEntries(root, now, request.days));
+  const expired = entries.filter(({ expired }) => expired);
+  for (let start = 0; start < expired.length; start += ioWorkers) {
+    const batch = expired.slice(start, start + ioWorkers);
+    for (const { entry } of batch) allocated(entry, new Set());
+    await Promise.all(batch.map(({ entry }) => purge(entry, "retention age")));
+  }
+
+  const kept = entries.filter(({ expired }) => !expired);
   const cap = BigInt(request.cap);
-  const usage = () => {
-    const inodes = new Set();
-    return entries.reduce((bytes, { entry }) => bytes + allocated(entry, inodes), 0n);
-  };
-  if (usage() <= cap) return null;
-  const directories = entries.flatMap(({ entry }) => outputDirectories(entry));
+  const inodes = new Set();
+  const links = new Map();
+  let usage = kept.reduce((bytes, { entry }) => bytes + allocated(entry, inodes, undefined, Infinity, links), 0n);
+  if (usage <= cap) return null;
+
+  const directories = kept.flatMap(({ entry }) => outputDirectories(entry));
   directories.sort((a, b) => a.bytes === b.bytes ? 0 : a.bytes > b.bytes ? -1 : 1);
-  for (const { target } of directories) {
-    purge(target, "size cap, untracked output");
-    if (usage() <= cap) return null;
-  }
-  for (const { entry } of entries.sort((a, b) => a.stamp - b.stamp)) {
-    purge(entry, "size cap");
-    if (usage() <= cap) break;
-  }
+  usage = await prune(directories.map(({ target }) => target), usage, cap, links, "size cap, untracked output");
+  await prune(kept.sort((a, b) => a.stamp - b.stamp).map(({ entry }) => entry), usage, cap, links, "size cap");
   return null;
 }
 
+/** @param {Request} request */
+function report(request) {
+  const entries = trashRoots(request, false).flatMap((root) => {
+    const now = Date.now();
+    return fs.readdirSync(root).flatMap((name) => {
+      const stamp = entryPattern.exec(name)?.[1];
+      const entry = path.join(root, name);
+      if (!stamp || now - Number(stamp) < day * request.days || !stat(path.join(entry, "workspace")) || !stat(entry)?.isDirectory()) return [];
+      return [{ entry, stamp: Number(stamp) }];
+    });
+  });
+  const candidates = entries.map(({ entry }) => ({ path: entry, bytes: Number(allocated(entry, new Set())), rule: "workspace_trash" }));
+  const reclaimableBytes = candidates.reduce((total, candidate) => total + candidate.bytes, 0);
+  return { reclaimable_bytes: reclaimableBytes, rules: { workspace_trash: reclaimableBytes }, candidates };
+}
+
 /** @type {Record<string, (request: Request) => unknown>} */
-const actions = { prepare: inspectWorkspace, move: moveWorkspace, sweep,
+const actions = { closed_candidate: closedCandidate, prepare: inspectWorkspace, move: moveWorkspace, sweep, report, retain_auxiliary: retainAuxiliary,
   links: (/** @type {Request} */ request) => { installLinks(request); return null; } };
 const [action, payload, workspace, parent] = process.argv.slice(1);
 const request = JSON.parse(payload);
-try {
-  console.log(JSON.stringify(actions[action]({ ...request, workspace, parent })));
-} catch (error) {
-  console.error(String(error));
-  process.exitCode = 1;
-}
+Promise.resolve().then(() => actions[action]({ ...request, workspace, parent }))
+  .then((result) => console.log(JSON.stringify(result)))
+  .catch((error) => {
+    console.error(String(error));
+    process.exitCode = 1;
+  });

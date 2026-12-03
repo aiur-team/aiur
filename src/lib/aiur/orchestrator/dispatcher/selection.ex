@@ -9,7 +9,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
   import Aiur.Orchestrator.PauseGuard, only: [effective_paused?: 1]
 
   alias Aiur.Issue
-  alias Aiur.Orchestrator.{DependencyGate, DispatchBatch, DispatchCandidates, DispatchPolicy, MachineGrant, Slots, State, StatusReport, TrackerTasks}
+  alias Aiur.Orchestrator.{AuthorizationDecline, DependencyGate, DispatchBatch, DispatchCandidates, DispatchPolicy, MachineGrant, Slots, State, StatusReport, TrackerTasks}
   alias Aiur.Orchestrator.Dispatcher.{Candidates, Launch}
 
   @recent_selections 10
@@ -31,12 +31,15 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
   @doc "Checks whether recovery would overtake a higher-priority dispatch attempt."
   @spec recovery_yields?(State.t(), Issue.t()) :: boolean()
   def recovery_yields?(state, issue) do
-    higher_pending_key(state, issue) != nil or
+    higher_attempt_pending?(state, issue) or
       (TrackerTasks.running?(state, :dispatch_poll) and
          Enum.any?(state.last_polled_issues, fn {_id, waiting} ->
            higher_priority?(waiting, issue) and DispatchPolicy.should_dispatch_issue?(DependencyGate.cached_issue(waiting), state)
          end))
   end
+
+  @spec higher_attempt_pending?(State.t(), Issue.t()) :: boolean()
+  def higher_attempt_pending?(state, issue), do: higher_pending_key(state, issue) != nil
 
   @doc "Applies a validated batch candidate after any higher-priority attempt that arrived during validation."
   @spec apply_in_priority_order(State.t(), Issue.t(), keyword(), (State.t(), keyword() -> State.t())) :: State.t()
@@ -53,7 +56,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
 
   defp higher_pending_key(state, issue) do
     Enum.find_value(state.tracker_tasks, fn
-      {_ref, %{key: {kind, id} = key}} when kind in [:dispatch, :rework_claim] ->
+      {_ref, %{key: {kind, id} = key}} when kind in [:dispatch, :dispatch_ownership, :rework_claim] ->
         pending = Map.get(state.last_polled_issues, id)
         if pending && higher_priority?(pending, issue), do: key
 
@@ -106,7 +109,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
 
       {:skip, reason} ->
         next = Candidates.maybe_emit_dispatch_decline(state, issue, reason)
-        choose_in_order(next, rest, opts, note_skip(batch, issue, reason))
+        choose_in_order(next, rest, opts, note_skip(batch, issue, AuthorizationDecline.attach(reason, issue)))
     end
   end
 
@@ -152,7 +155,17 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
   defp retry_next_slot?({kind, _reason}) when kind in [:capacity_denied, :capacity_held, :machine_grant], do: true
 
   defp retry_next_slot?(reason),
-    do: reason in [:github_budget_hold, :tracker_revalidation_failed, :dependency_hydration_failed, :shared_lease_unavailable, :shared_lease_held, :worker_capacity, :instance_ownership_unavailable]
+    do:
+      reason in [
+        :higher_priority_pending,
+        :github_budget_hold,
+        :tracker_revalidation_failed,
+        :dependency_hydration_failed,
+        :shared_lease_unavailable,
+        :shared_lease_held,
+        :worker_capacity,
+        :instance_ownership_unavailable
+      ]
 
   @doc "Obtains the machine grant and records the result of an automatic start."
   @spec start_with_grant(State.t(), Issue.t(), keyword(), (-> State.t())) :: State.t()
@@ -188,7 +201,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
   defp record_selection(state, chosen, skipped) do
     skipped =
       for {issue, reason} <- skipped, higher_priority?(issue, chosen), not Map.has_key?(state.running, issue.id) do
-        %{ticket: issue.identifier, reason: if(is_atom(reason), do: Atom.to_string(reason), else: inspect(reason))}
+        %{ticket: issue.identifier, reason: AuthorizationDecline.render(reason)}
       end
 
     entry = %{chosen: chosen.identifier, skipped: Enum.sort_by(skipped, & &1.ticket), at: state.running[chosen.id].started_at}

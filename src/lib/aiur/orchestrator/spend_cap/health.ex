@@ -1,12 +1,12 @@
 defmodule Aiur.Orchestrator.SpendCap.Health do
   @moduledoc false
-  # An unhealthy spend-cap store skips every tracked ticket, which empties the ready set and
-  # silences capacity-starvation alerts. So each cause raises its own alert and retries with
-  # backoff until the store recovers without a restart (#7755).
+  # Report unhealthy stores and retry with backoff until the store recovers (#7755).
 
   require Logger
 
   alias Aiur.Orchestrator.SpendCap.Persistence
+  alias Aiur.Project.Context, as: ProjectContext
+  alias Aiur.Signal.StoreOutage
 
   @topic "system.spend_cap.unavailable"
   # Reported cause when several faults overlap.
@@ -41,10 +41,28 @@ defmodule Aiur.Orchestrator.SpendCap.Health do
 
   @spec sync_table(map()) :: :ok
   def sync_table(state) do
-    :ets.delete_all_objects(state.table)
-    :ets.insert(state.table, {:health, state.health})
-    Enum.each(state.records, fn {key, record} -> :ets.insert(state.table, {key, record.state}) end)
+    rows = Enum.map(state.records, fn {key, record} -> {key, record.state} end)
+    # Publish the new health and retained exhaustion records together.
+    :ets.insert(state.table, [{:health, state.health} | rows])
+    project = ProjectContext.current_id()
+    remove_deleted_records(state, project)
+    if state.health == :healthy, do: recover_readable_records(project, rows)
     :ok
+  end
+
+  defp remove_deleted_records(state, project) do
+    for {key, _value} <- :ets.tab2list(state.table), key != :health, not Map.has_key?(state.records, key) do
+      :ets.delete(state.table, key)
+      StoreOutage.release?({:spend_cap, {project, key}}, false)
+    end
+  end
+
+  defp recover_readable_records(project, rows) do
+    StoreOutage.release?({:spend_cap, {project, :store}}, false)
+
+    for {key, status} <- rows, status != :unavailable do
+      StoreOutage.release?({:spend_cap, {project, key}}, false)
+    end
   end
 
   defp repair(state, :load) do
@@ -100,10 +118,10 @@ defmodule Aiur.Orchestrator.SpendCap.Health do
   defp sync_alert(%{health: {:unavailable, reason}, health_alerted?: false} = state) do
     if configured?(state) do
       emit(state, @topic, true,
-        message: "Spend-cap store is unavailable (cause: #{reason}); dispatch admits no tracked ticket.",
+        message: "Spend-cap store is unavailable (cause: #{reason}).",
         reason:
-          "The spend-cap store reports #{reason}. Every ticket with a tracker identity leaves the ready set, " <>
-            "which also silences capacity-starvation alerts. Aiur retries with backoff and resolves this alert on recovery.",
+          "The spend-cap store reports #{reason}. Dispatch holds for up to ten minutes from the first failed read. " <>
+            "Aiur retries with backoff and resolves this alert on recovery.",
         severity: "warning",
         needs_attention: true
       )

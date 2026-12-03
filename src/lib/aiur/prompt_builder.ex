@@ -30,6 +30,8 @@ defmodule Aiur.PromptBuilder do
   """
   @spec build_prompt_with_skills(Aiur.Issue.t(), keyword()) :: {String.t(), Aiur.AgentSkills.Preload.t() | nil}
   def build_prompt_with_skills(issue, opts \\ []) do
+    template_issue = solid_issue(issue)
+
     template =
       Workflow.current()
       |> prompt_template!()
@@ -40,7 +42,7 @@ defmodule Aiur.PromptBuilder do
       |> Solid.render!(
         %{
           "attempt" => Keyword.get(opts, :attempt),
-          "issue" => solid_issue(issue)
+          "issue" => template_issue
         },
         @render_opts
       )
@@ -54,7 +56,11 @@ defmodule Aiur.PromptBuilder do
         skills_block(preload) <>
         integration_branch_prompt(issue) <>
         OptimisticPrompt.render(issue.optimistic_start) <>
-        merge_policy_prompt() <> MergePolicyPrompt.review_instructions(issue.identifier) <> rendered_prompt <> complexity_suffix(issue)
+        merge_policy_prompt() <>
+        MergePolicyPrompt.review_instructions(issue.identifier) <>
+        missing_ticket_context(rendered_prompt, template_issue) <>
+        rendered_prompt <>
+        complexity_suffix(issue)
 
     {prompt, preload}
   end
@@ -86,7 +92,9 @@ defmodule Aiur.PromptBuilder do
   end
 
   @doc false
-  @spec answered_decisions_prompt([map()]) :: String.t()
+  @spec answered_decisions_prompt([map()] | :unavailable) :: String.t()
+  def answered_decisions_prompt(:unavailable), do: "## Answered decisions\n\nPreviously answered Commands could not be loaded for this session.\n"
+
   def answered_decisions_prompt(decisions) when is_list(decisions) and decisions != [] do
     entries =
       Enum.map_join(decisions, "\n\n", fn decision ->
@@ -125,6 +133,20 @@ defmodule Aiur.PromptBuilder do
     |> Map.update!(:title, &ExternalContent.wrap(&1, :issue_title, author))
     |> Map.update!(:description, &ExternalContent.wrap(&1, :issue_body, author))
     |> to_solid_map()
+  end
+
+  # An instructions-only template can render successfully without telling the worker what to do.
+  defp missing_ticket_context(prompt, issue) do
+    fields = [
+      {"Issue", issue["url"] || issue["identifier"]},
+      {"Title", issue["title"]},
+      {"Description", issue["description"]}
+    ]
+
+    case Enum.reject(fields, fn {_label, value} -> value in [nil, ""] or String.contains?(prompt, value) end) do
+      [] -> ""
+      missing -> "\n\n## Ticket context\n\n" <> Enum.map_join(missing, "\n\n", fn {label, value} -> "#{label}: #{value}" end) <> "\n\n"
+    end
   end
 
   defp integration_branch_prompt(issue) do

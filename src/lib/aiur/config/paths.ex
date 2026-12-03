@@ -458,8 +458,7 @@ defmodule Aiur.Config.Paths do
     with {:ok, instance_key} <- decision_instance_key(),
          {:ok, project_leaf} <- decision_project_leaf() do
       root = decision_state_root()
-      candidate = Path.join([root, instance_key, project_leaf])
-      contain_within_root(root, candidate)
+      contain_within_root(root, Path.join([root, instance_key, project_leaf]))
     end
   end
 
@@ -486,7 +485,8 @@ defmodule Aiur.Config.Paths do
   end
 
   defp decision_state_root do
-    Aiur.TestRunState.decision_state_root(Path.join(File.cwd!(), ".aiur-state"))
+    {:ok, cwd} = :prim_file.get_cwd()
+    Aiur.TestRunState.decision_state_root(Path.join(List.to_string(cwd), ".aiur-state"))
   end
 
   defp contain_within_root(root, candidate) do

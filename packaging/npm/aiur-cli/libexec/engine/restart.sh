@@ -75,7 +75,7 @@ aiur_restart_report_state() {
 }
 
 cmd_restart() {
-  local skip_build=0 keep_agents=0 arg
+  local skip_build=0 keep_agents=0 arg aiur_restart_preflight_output=""
   aiur_restart_prepare_seconds="" aiur_restart_stop_seconds="" aiur_restart_boot_seconds="" aiur_restart_report_line=""
   AIUR_RESTART_HANDOFF_ID="" aiur_restart_start_attempted=0
   local run_args=()
@@ -138,11 +138,11 @@ cmd_restart() {
     rm -f "$(aiur_restart_crash_evidence_path)" 2>/dev/null || true
     aiur_write_restart_diagnostic
     local prepare_started="$SECONDS" prepare_status=0
-    prepare_restart_handoff || prepare_status=$?
+    prepare_restart_handoff defer_diagnostic || prepare_status=$?
     aiur_restart_prepare_seconds=$((SECONDS - prepare_started))
     if [ "$prepare_status" -ne 0 ]; then
       aiur_write_restart_diagnostic
-      die "restart --keep-agents aborted before stop: handoff preflight failed"
+      die "restart --keep-agents aborted before stop: handoff preflight failed${aiur_restart_preflight_output:+$'\n'$aiur_restart_preflight_output}"
     fi
     aiur_restart_phase="preflight_complete"
     aiur_restart_reason="handoff_prepared"
@@ -214,7 +214,7 @@ cmd_restart() {
   AIUR_RESTART_STARTUP_CAPTURE="$aiur_restart_startup_capture_file"
   AIUR_RESTART_ALERT_PATH_CAPTURE="$aiur_restart_alert_path_capture_file"
   export AIUR_RESTART_STARTUP_CAPTURE AIUR_RESTART_ALERT_PATH_CAPTURE
-  local boot_status=0 start_status=0 failure_phase=startup
+  local boot_status=0 start_status=0 report_status=0 failure_phase=startup
   aiur_restart_start_with_retry || boot_status=$?
   if [ "$aiur_release_keeper" -eq 1 ]; then
     local proof_status=0
@@ -225,13 +225,14 @@ cmd_restart() {
       aiur_restart_daemon_state="running"
       aiur_restart_phase="validation_deferred"
       aiur_restart_reason="dispatch_opportunity_unavailable"
-      report_restart_handoff
+      report_restart_handoff || report_status=$?
+      if [ "$report_status" -ne 0 ]; then aiur_restart_reason="handoff_outcome_unavailable"; fi
       aiur_write_restart_diagnostic
       keeper_defer_validation || return 1
       aiur_restart_snapshot_dir=""
       aiur_restart_cleanup_artifacts
       aiur_restart_exit_if_signalled
-      return 0
+      return "$report_status"
     elif [ "$proof_status" -ne 0 ]; then
       aiur_restart_daemon_state="running"
       failure_phase="dispatch proof"
@@ -245,7 +246,7 @@ cmd_restart() {
     fi
     aiur_keeper_proof=""
   fi
-  restart_after_start_attempt "$boot_status" "$aiur_restart_startup_capture_file" "$previous_sha" "$snapshot_dir" "$keep_agents" "$failure_phase" || start_status=$?
+  restart_after_start_attempt "$boot_status" "$aiur_restart_startup_capture_file" "$previous_sha" "$snapshot_dir" "$failure_phase" || start_status=$?
   if [ "$start_status" -ne 0 ]; then
     aiur_restart_phase="startup_failed"
     aiur_restart_reason="startup_failed_exit_${start_status}"
@@ -256,7 +257,11 @@ cmd_restart() {
   fi
 
   aiur_restart_daemon_state="running"
-  if [ "$boot_status" -ne 0 ]; then
+  [ "$keep_agents" -eq 0 ] || report_restart_handoff || report_status=$?
+  if [ "$report_status" -ne 0 ]; then
+    aiur_restart_phase="handoff_unconfirmed"
+    aiur_restart_reason="handoff_outcome_unavailable"
+  elif [ "$boot_status" -ne 0 ]; then
     aiur_restart_phase="rollback_complete"
     aiur_restart_reason="new_release_failed_rolled_back"
   else
@@ -264,7 +269,7 @@ cmd_restart() {
     aiur_restart_reason="restart_succeeded"
   fi
   aiur_write_restart_diagnostic
-  local keeper_result=0
+  local keeper_result="$report_status"
   if [ "$aiur_release_keeper" -eq 1 ] && [ "$boot_status" -ne 0 ]; then
     keeper_result="$boot_status"
     keeper_flush_decision || true

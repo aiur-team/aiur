@@ -74,8 +74,10 @@ defmodule Aiur.DecisionStore.Audit do
   def schedule_executor_request_retry(decision, state, attempt) do
     case Enum.at(state.retry_delays_ms, attempt) do
       delay when is_integer(delay) and delay >= 0 ->
+        owner = Map.get(state, :notification_owner, self())
+
         state.dispatch_scheduler.(
-          self(),
+          owner,
           {:retry_executor_request_notification, decision.decision_id, decision.version, attempt + 1},
           delay
         )

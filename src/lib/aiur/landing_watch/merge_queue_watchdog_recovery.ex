@@ -185,8 +185,15 @@ defmodule Aiur.LandingWatch.MergeQueueWatchdogRecovery do
       get_in(pr, ["mergeQueueEntry", "id"]) == get_in(observation, [:merge_queue_entry, "id"]) and
         get_in(pr, ["mergeQueueEntry", "state"]) == "UNMERGEABLE"
 
-  defp dequeue(node_id, opts) do
-    api = graphql_api(opts, "landing_watch_unmergeable_dequeue")
+  @doc false
+  @spec dequeue_for_missing_checks(String.t(), keyword()) :: :ok | :held | {:error, term()}
+  def dequeue_for_missing_checks(node_id, opts) do
+    result = dequeue(node_id, opts, "landing_watch_queue_head_dequeue")
+    if Access.outcome(result) == :held, do: :held, else: result
+  end
+
+  defp dequeue(node_id, opts, caller \\ "landing_watch_unmergeable_dequeue") do
+    api = graphql_api(opts, caller)
 
     query =
       "mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { mergeQueueEntry { id } } }"

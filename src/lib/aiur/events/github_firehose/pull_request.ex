@@ -2,7 +2,7 @@ defmodule Aiur.Events.GithubFirehose.PullRequest do
   @moduledoc false
 
   alias Aiur.Events.GithubKeys
-  alias Aiur.Events.PostDeployChecks
+  alias Aiur.PrePrEvidence
   alias Aiur.RecentMerge
 
   @spec translate(map(), keyword()) :: {String.t(), map(), keyword()} | nil
@@ -35,7 +35,7 @@ defmodule Aiur.Events.GithubFirehose.PullRequest do
         ]
 
         payload = %{action: action, pr: pr, timestamp: Map.get(event, "created_at"), repository: repo_name}
-        payload = if merged?, do: Map.put(payload, :post_deploy_checks, PostDeployChecks.from_pr_body(Map.get(pr, "body"))), else: payload
+        payload = if merged?, do: Map.put(payload, :post_deploy_checks, RecentMerge.post_deploy_checks(Map.get(pr, "body"))), else: payload
         {topic, payload, publish_opts}
 
       nil ->
@@ -73,12 +73,16 @@ defmodule Aiur.Events.GithubFirehose.PullRequest do
 
     with id when is_binary(id) <-
            if(merged?, do: List.first(closing_ids) || branch_id || List.first(linked_ids), else: branch_id || List.first(closing_ids)),
-         topic when is_binary(topic) <- pr_topic(id, action, Map.get(pr, "merged")) do
+         topic when is_binary(topic) <- pr_topic(id, action, Map.get(pr, "merged")),
+         :ok <- verify_ready_evidence(action, repo_name, pr["body"], get_in(pr, ["head", "sha"])) do
       {id, topic}
     else
       _ -> nil
     end
   end
+
+  defp verify_ready_evidence("ready_for_review", repo, body, head), do: PrePrEvidence.verify_ready(repo, body, head)
+  defp verify_ready_evidence(_action, _repo, _body, _head), do: :ok
 
   defp pr_topic(id, "opened", _merged), do: "ticket.#{id}.pr.opened"
   defp pr_topic(id, "ready_for_review", _merged), do: "ticket.#{id}.pr.ready_for_review"

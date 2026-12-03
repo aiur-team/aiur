@@ -32,16 +32,28 @@ defmodule Aiur.MainWatchTest do
     refute_received {:emitted, _, _}
   end
 
-  test "pending publication replays after restart even when the poll is unavailable" do
+  test "pending publication replays, then a persistent watcher outage alerts once after 15 minutes" do
     observation = observation("red", 1)
     {state, pending} = State.observe(State.new(), observation, 1)
-    server = launch(%{Persistence.empty() | state: state, pending: pending})
+    clock = start_supervised!({Agent, fn -> 0 end})
+    opts = [now_fun: fn -> Agent.get(clock, & &1) end]
+    server = launch(%{Persistence.empty() | state: state, pending: pending}, opts)
     persisted = finish_poll(server, {:error, :github_offline})
     assert persisted.pending == []
     assert persisted.unavailable
     assert_received {:emitted, "system.main.ci.failed", %{sha: "red"}}
-    assert_received {:emitted, "system.main.ci.unavailable", %{reason: ":github_offline"}}
     refute_received {:emitted, _, _}
+    stop_supervised!(MainWatch)
+    Agent.update(clock, fn _ -> :timer.minutes(15) end)
+    server = launch(persisted, opts)
+    finish_poll(server, {:error, :github_offline})
+    assert_received {:emitted, "system.main.ci.unavailable", %{reason: ":github_offline", unavailable_since_ms: 0}}
+    send(server, :poll)
+    finish_poll(server, {:error, :github_offline})
+    refute_received {:emitted, _, _}
+    send(server, :poll)
+    finish_poll(server, {:ok, result([])})
+    assert %{watcher: :running, last_error: nil} = MainWatch.state(server)
   end
 
   test "two consecutive release failures alert once and a later success resolves" do
@@ -373,8 +385,7 @@ defmodule Aiur.MainWatchTest do
     receive_barrier({:saved, data})
     assert data.unavailable
     assert %{status: :green, sha: "green", completed_at: 1, unavailable: true} = MainWatch.state(server)
-    assert_received {:emitted, "system.main.ci.unavailable", %{reason: reason}}
-    assert reason =~ "poll_crashed"
+    assert MainWatch.state(server).last_error == "poll worker crashed"
   end
 
   test "webhook burst is debounced into one reconciliation" do
@@ -412,7 +423,7 @@ defmodule Aiur.MainWatchTest do
     assert :atomics.get(requests, 1) == 64
     assert data.unavailable
     assert %{status: :unknown, unavailable: true} = MainWatch.state(server)
-    assert_received {:emitted, "system.main.ci.unavailable", %{reason: ":main_watch_request_limit"}}
+    assert MainWatch.state(server).last_error == "main_watch_request_limit"
   end
 
   defp launch(initial, overrides \\ []) do

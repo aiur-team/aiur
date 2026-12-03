@@ -5,8 +5,9 @@ defmodule Aiur.GitHub.Client do
 
   alias Aiur.{Issue, TestTicketScope, TicketBranch}
 
-  alias Aiur.GitHub.{Access, Comments, CompareStatus, DependenciesApi, HumanReviewGate, Issues, IssueState, PullRequests, RepoEvents, ReviewThreads, Teams}
+  alias Aiur.GitHub.{Access, Comments, CompareStatus, DependenciesApi, HumanReviewGate, Issues, IssueState, LandingWithdrawal, PullRequests, RepoEvents, ReviewThreads, Teams}
 
+  alias Aiur.GitHub.Access.OpenPullRequestListing
   alias Aiur.GitHub.CiReadiness
 
   @spec preflight_auth(keyword()) :: :ok | {:error, term()}
@@ -133,6 +134,18 @@ defmodule Aiur.GitHub.Client do
   def fetch_pull_request_changed_paths(pr_number, opts \\ []),
     do: PullRequests.fetch_pull_request_changed_paths(pr_number, opts)
 
+  @doc "Strictly fresh formal reviews of a PR."
+  @spec fetch_pull_request_reviews(String.t() | integer(), keyword()) :: {:ok, [map()], String.t() | nil} | {:not_modified, String.t() | nil} | {:error, term()}
+  def fetch_pull_request_reviews(pr_number, opts \\ []), do: PullRequests.fetch_pull_request_reviews_conditional(pr_number, opts)
+
+  @doc "Arms auto-merge on a PR, pinned to `head`."
+  @spec enable_auto_merge(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
+  def enable_auto_merge(node_id, head, opts \\ []), do: LandingWithdrawal.enable_auto_merge(node_id, head, opts)
+
+  @doc false
+  @spec mark_pull_request_ready(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
+  defdelegate mark_pull_request_ready(node_id, head, opts), to: LandingWithdrawal
+
   @spec fetch_pull_request_review_comments(String.t() | integer(), keyword()) ::
           {:ok, [map()]} | {:error, term()}
   def fetch_pull_request_review_comments(pr_number, opts \\ []),
@@ -149,12 +162,16 @@ defmodule Aiur.GitHub.Client do
   @spec fetch_open_pull_request_for_branch(String.t() | integer(), keyword()) ::
           {:ok, map() | nil} | {:error, term()}
   def fetch_open_pull_request_for_branch(issue_number, opts \\ []) do
-    Access.cycle_fetch({:open_pull_request_for_branch, to_string(issue_number)}, fn ->
-      Access.cycle_fetch({:open_pull_request_listing, repo_full_name(opts)}, fn ->
-        fetch_open_pull_request_listing_stored(opts)
+    freshness = listing_freshness(opts)
+    repo = repo_full_name(opts)
+
+    Access.cycle_fetch({:open_pull_request_for_branch, repo, freshness, to_string(issue_number)}, fn ->
+      Access.cycle_fetch({:open_pull_request_listing, repo, freshness}, fn ->
+        fetch_open_pull_request_listing_stored(opts, freshness)
       end)
       |> case do
         {:ok, pull_requests} -> {:ok, Enum.find(pull_requests, &ticket_pull_request?(&1, issue_number))}
+        {:error, :resource_refused} when freshness != :strict -> poll_branch_fallback(repo, issue_number, opts, freshness)
         {:error, _reason} = error -> error
       end
     end)
@@ -163,13 +180,30 @@ defmodule Aiur.GitHub.Client do
   @spec fetch_open_pull_requests_for_branches([String.t() | integer()], keyword()) ::
           {:ok, %{optional(String.t()) => map() | nil}} | {:error, term()}
   def fetch_open_pull_requests_for_branches(issue_numbers, opts \\ []) when is_list(issue_numbers) do
-    case fetch_open_pull_request_listing_stored(opts) do
+    case fetch_open_pull_request_listing_stored(opts, listing_freshness(opts)) do
       {:ok, pull_requests} ->
         {:ok, Map.new(issue_numbers, &{to_string(&1), Enum.find(pull_requests, fn pr -> ticket_pull_request?(pr, &1) end)})}
 
       {:error, _reason} = error ->
         error
     end
+  end
+
+  # Polling discovers candidates. Callers that make decisions about a PR's
+  # identity or state continue to request a strict read.
+  defp listing_freshness(opts) do
+    if opts[:poll_open_pull_requests], do: {:max_age_ms, 30_000}, else: Access.resource_decision()
+  end
+
+  defp poll_branch_fallback(repo, issue_number, opts, freshness) do
+    key = Access.key_for_repo(:poll_branch_pull_request, repo, issue_number)
+
+    fetch = fn _ ->
+      with {:ok, pr} <- PullRequests.fetch_open_pull_request_for_branch(issue_number, opts), do: {:ok, %{"pull" => pr}}
+    end
+
+    with {:ok, %{"pull" => pr}, _meta} <- Access.resource_need(key, fetch, freshness: freshness, reason: "poll branch fallback"),
+         do: {:ok, pr}
   end
 
   @spec fetch_merged_pull_request_for_branch(String.t(), keyword()) :: {:ok, map() | nil} | {:error, term()}
@@ -190,54 +224,16 @@ defmodule Aiur.GitHub.Client do
     end)
   end
 
-  # Every target asks the same repository-wide listing. Keep a conditional,
-  # repo-scoped response across cycles and share the freshly checked result
-  # across targets in the current cycle. This keeps the listing validator
-  # separate from `:branch_pull_request`, whose validator describes one PR body.
   @doc "Reads the shared repository-wide open pull request listing."
   @spec fetch_open_pull_request_listing_stored(keyword(), Access.freshness(), String.t()) :: {:ok, [map()]} | {:error, term()}
   def fetch_open_pull_request_listing_stored(opts, freshness \\ Access.resource_decision(), caller \\ "open_pull_request_for_branch") do
-    key = Access.key_for_repo(:branch_pull_request_listing_all, repo_full_name(opts), "open")
-
-    fetcher = fn fetch_opts ->
-      request_opts = Keyword.merge(opts, etag: Keyword.get(fetch_opts, :etag), caller: caller)
-
-      case PullRequests.fetch_open_pull_requests_conditional(request_opts) do
-        {:ok, pull_requests, etag} -> {:ok, Enum.map(pull_requests, &without_api_links/1), etag}
-        other -> other
-      end
-    end
-
-    case Access.resource_need(key, fetcher, freshness: freshness, reason: "open pull request listing") do
-      {:ok, pull_requests, _meta} ->
-        {:ok, pull_requests}
-
-      {:error, reason} ->
-        {:error, reason}
-    end
+    OpenPullRequestListing.fetch(repo_full_name(opts), opts, freshness, caller)
   end
 
   defp ticket_pull_request?(%{"head" => %{"ref" => branch}}, issue_number) when is_binary(branch),
     do: TicketBranch.ticket_branch?(branch, issue_number)
 
   defp ticket_pull_request?(_pull_request, _issue_number), do: false
-
-  # A listed pull request is ~18 KiB, two thirds of it REST URL templates
-  # (`_links` and every `*_url` except `html_url`, mostly inside the embedded
-  # head and base repositories). Fourteen open PRs cross the store's body cap,
-  # so the listing would never be held and every lookup would pay for a full
-  # `200` instead of a free `304`. Nothing reads those templates.
-  defp without_api_links(map) when is_map(map) do
-    for {key, value} <- map, not api_link_key?(key), into: %{}, do: {key, without_api_links(value)}
-  end
-
-  defp without_api_links(list) when is_list(list), do: Enum.map(list, &without_api_links/1)
-  defp without_api_links(value), do: value
-
-  defp api_link_key?("_links"), do: true
-  defp api_link_key?("html_url"), do: false
-  defp api_link_key?(key) when is_binary(key), do: String.ends_with?(key, "_url")
-  defp api_link_key?(_key), do: false
 
   defp repo_full_name(opts) do
     case Keyword.get(opts, :repo) do

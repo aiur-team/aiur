@@ -11,9 +11,10 @@ defmodule Aiur.Events.GithubWebhook.Triples do
   `Aiur.Events.GithubWebhook.Normalizer` for why one shape has two producers.
   """
 
-  alias Aiur.Events.{AgentWorkpadProgress, GithubKeys, GithubReviewThreadIdentity, PostDeployChecks}
+  alias Aiur.Events.{AgentWorkpadProgress, GithubKeys, GithubReviewThreadIdentity}
   alias Aiur.Events.GithubWebhook.Identity
   alias Aiur.GitHub.{Access, PullRequests}
+  alias Aiur.PrePrEvidence
   alias Aiur.RecentMerge
 
   @type triple :: {String.t(), map(), keyword()}
@@ -76,7 +77,7 @@ defmodule Aiur.Events.GithubWebhook.Triples do
              "ticket.#{target}.issue.commented",
              target,
              poller_comment_shape(comment),
-             GithubKeys.comment_dedup_key(repo, "issue_comment", String.to_integer(number), Map.get(comment, "id")),
+             GithubKeys.versioned_comment_dedup_key(repo, "issue_comment", String.to_integer(number), comment),
              if(pull_request?, do: review_context(Map.get(issue, "pull_request"))),
              Access.key_for_repo(:issue_comment, repo, Map.get(comment, "id"))
            )
@@ -94,7 +95,7 @@ defmodule Aiur.Events.GithubWebhook.Triples do
     case {target, AgentWorkpadProgress.parse(Map.get(comment, "body"))} do
       {target, progress} when is_binary(target) and is_map(progress) ->
         payload = Map.merge(progress, %{message: progress.step, label: progress.step})
-        id = GithubKeys.comment_dedup_key(repo, "issue_comment", String.to_integer(number), Map.get(comment, "id"))
+        id = GithubKeys.versioned_comment_dedup_key(repo, "issue_comment", String.to_integer(number), comment)
         resource = Access.key_for_repo(:issue_comment, repo, Map.get(comment, "id"))
         actor = get_in(comment, ["user", "login"])
 
@@ -159,7 +160,8 @@ defmodule Aiur.Events.GithubWebhook.Triples do
   @spec review_comment_triple(map(), map(), String.t()) :: result()
   def review_comment_triple(payload, comment, repo) do
     with {:ok, target, pr_number} <- Identity.pull_request_identity(payload) do
-      {dedup_key, resource, version} = review_comment_keys(repo, pr_number, comment)
+      identity_comment = if payload["action"] == "edited", do: Map.delete(comment, "review_thread_id"), else: comment
+      {dedup_key, resource, version} = review_comment_keys(repo, pr_number, identity_comment)
 
       {:publish,
        [
@@ -190,7 +192,7 @@ defmodule Aiur.Events.GithubWebhook.Triples do
 
   defp review_comment_keys(repo, pr_number, comment) when is_map(comment) do
     {
-      GithubKeys.comment_dedup_key(repo, "pr_review_comment", pr_number, Map.get(comment, "id")),
+      GithubKeys.versioned_comment_dedup_key(repo, "pr_review_comment", pr_number, comment),
       Access.key_for_repo(:pr_review_comment, repo, Map.get(comment, "id")),
       nil
     }
@@ -380,7 +382,8 @@ defmodule Aiur.Events.GithubWebhook.Triples do
       end
 
     with {:ok, target, _pr_number} <- Identity.pull_request_identity(payload, allow_commit_messages: merged?),
-         topic when is_binary(topic) <- pr_topic(target, action, merged?) do
+         topic when is_binary(topic) <- pr_topic(target, action, merged?),
+         :ok <- verify_ready_evidence(action, pr, head_sha) do
       publish_opts = [
         actor: actor,
         bypass_contamination: merged?
@@ -393,7 +396,7 @@ defmodule Aiur.Events.GithubWebhook.Triples do
         repository: get_in(payload, ["repository", "full_name"])
       }
 
-      event = if merged?, do: Map.put(event, :post_deploy_checks, PostDeployChecks.from_pr_body(Map.get(pr, "body"))), else: event
+      event = if merged?, do: Map.put(event, :post_deploy_checks, RecentMerge.post_deploy_checks(Map.get(pr, "body"))), else: event
 
       triples =
         Enum.map(targets, fn ticket ->
@@ -418,6 +421,19 @@ defmodule Aiur.Events.GithubWebhook.Triples do
       nil -> {:drop, {:uninteresting_action, "pull_request", action}}
     end
   end
+
+  defp verify_ready_evidence("ready_for_review", pr, head) do
+    case PrePrEvidence.verify_ready(repo_from_pr(pr), pr["body"], head) do
+      :ok ->
+        :ok
+
+      {:error, reason} ->
+        Logger.warning("PR ready notification refused: pr=#{pr["number"]} head=#{head} evidence=#{reason}. #{PrePrEvidence.repair_instructions()}")
+        {:drop, if(reason == :missing_passing_pre_pr, do: reason, else: :stale_pr_body_evidence)}
+    end
+  end
+
+  defp verify_ready_evidence(_action, _pr, _head), do: :ok
 
   defp pr_topic(target, "opened", _merged), do: "ticket.#{target}.pr.opened"
   defp pr_topic(target, "ready_for_review", _merged), do: "ticket.#{target}.pr.ready_for_review"

@@ -39,7 +39,7 @@ defmodule Aiur.DecisionStore.Calls do
 
   def handle_call(:await_failure_attention_reprojection, _from, state), do: {:reply, :ok, state}
 
-  def handle_call(:repair_journal, _from, state), do: JournalRepair.handle_call(state)
+  def handle_call(:repair_journal, from, state), do: JournalRepair.handle_call(from, state)
 
   def handle_call({:request, _payload, _opts}, _from, %{writable?: false} = state) do
     {:reply, {:error, {:store_unavailable, state.health}}, state}
@@ -116,6 +116,11 @@ defmodule Aiur.DecisionStore.Calls do
 
   def handle_call({:answer, decision_id, payload, opts}, _from, state) do
     Answers.handle_answer(decision_id, payload, opts, state)
+  end
+
+  def handle_call({:consume_pending_for_session, _, _, _} = message, _from, %{journal_repair: _job} = state) do
+    {:noreply, state} = JournalRepair.handle_cast(message, state)
+    {:reply, :ok, state}
   end
 
   def handle_call({:consume_pending_for_session, ticket_identifier, session_id, action_ids}, _from, state) do

@@ -83,7 +83,7 @@ defmodule Aiur.FsTest do
     IO.puts("quarantined=" <> Path.basename(path))
     """
 
-    System.cmd(timeout, ["20", executable, "-pa", Application.app_dir(:aiur, "ebin"), "-e", code],
+    System.cmd(timeout, ["20", executable, "-pa", Application.app_dir(:aiur_backends, "ebin"), "-e", code],
       env: [{"QUARANTINE_PATH", path}, {"ERL_FLAGS", "+S 1:1"}],
       stderr_to_stdout: true
     )
@@ -102,7 +102,7 @@ defmodule Aiur.FsTest do
     test "creates a missing directory, so a recreated workspace still logs", %{tmp_dir: tmp_dir} do
       path = Path.join([tmp_dir, "ws", "logs", "agent.ndjson"])
       assert :ok = Fs.append_raw(path, "first\n")
-      File.rm_rf!(Path.join(tmp_dir, "ws"))
+      Aiur.TestCleanup.rm_rf!(Path.join(tmp_dir, "ws"))
       assert :ok = Fs.append_raw(path, "again\n")
       assert File.read!(path) == "again\n"
     end
