@@ -159,9 +159,9 @@ If the base changed the PR's own files, that refresh routes to rework instead. O
 
 Agent pushes and `gh pr update-branch` check ticket labels via REST and refuse in `agent:ci-wait` or `agent:human-review`. Detached pushes use destination refs; `--repo` does not change the ticket. Rework is allowed. Current-branch pushes check queue status via GraphQL and refuse unless the PR conflicts or changes are requested. Failed lookups pass.
 
-Draft PRs remain pending even with green checks. Mark completed work ready before CI wait; `ci gate` requires fast checks on PRs and full checks in the merge queue, or on policy-forced PRs. Main has no `ci` push run.
+Draft PRs remain pending even with green checks. CI wait requires a ready PR. `ci gate` requires fast checks on PRs and full checks in the merge queue, or on policy-forced PRs. Main has no `ci` push run.
 
-`ci-wait` and `human-review` hand-offs check drafts against a conditional repo-wide open-PR listing shared per poll cycle. Pull-request webhooks retire it. Pending drafts stay in human review. `aiur status` shows `draft_pr`.
+`ci-wait` and `human-review` handoffs check drafts against a conditional repo-wide open-PR listing shared per poll cycle. Aiur marks eligible [agent-reviewed drafts](/reference/merge-policy#agent-review) ready at handoff. Pull-request webhooks retire the listing. Pending drafts stay in human review. `aiur status` shows `draft_pr`.
 
 After `agent.ci_wait_rewake_minutes`, a draft or a ticket with no open PR raises `ticket.<id>.pr.draft_ci_wait` and can move to `rework` after an hour. Aiur uses the terminal PR handoff for closed PRs. A merged `Refs #N` PR returns a waiting ticket to `todo` when no other open PR remains.
 
