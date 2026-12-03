@@ -24,7 +24,7 @@ function verifyCommit(request) {
     const branch = git(request.workspace, ["branch", "--show-current"], {}).trim();
     if (branch !== request.branch) throw new Error("workspace_branch_mismatch");
     const current = git(request.workspace, ["rev-parse", "HEAD"], {}).trim();
-    if (current !== request.commit_sha) throw new Error("workspace_commit_mismatch");
+    if (current !== request.commit_sha.toLowerCase()) throw new Error("workspace_commit_mismatch");
     const bundle = join(request.staging, "worker.bundle");
     git(request.workspace, ["bundle", "create", bundle, "HEAD"], {});
     git(request.staging, ["fetch", "--no-tags", bundle, current], {});
@@ -54,7 +54,7 @@ function publish(request) {
   git(request.staging, ["remote", "add", "origin", request.repo_url], {});
   git(request.staging, ["fetch", "--no-tags", "origin", request.base_ref], auth);
   const fetchedBase = git(request.staging, ["rev-parse", "FETCH_HEAD"], {}).trim();
-  if (fetchedBase !== request.base_sha) {
+  if (fetchedBase !== request.base_sha.toLowerCase()) {
     throw new Error("base_commit_changed");
   }
   try {

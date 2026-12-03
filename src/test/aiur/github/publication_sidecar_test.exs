@@ -24,6 +24,21 @@ defmodule Aiur.GitHub.PublicationSidecarTest do
            |> String.trim() == fixture.commit_sha
   end
 
+  test "accepts uppercase hexadecimal case for the tested base and commit", %{tmp_dir: root} do
+    fixture = publication_fixture(root)
+    staging = Path.join(root, "staging")
+    File.mkdir!(staging)
+
+    request =
+      fixture
+      |> Map.put(:base_sha, String.upcase(fixture.base_sha))
+      |> Map.put(:commit_sha, String.upcase(fixture.commit_sha))
+      |> Map.put(:staging, staging)
+
+    assert {:ok, head_sha} = Sidecar.run(request)
+    assert head_sha == fixture.commit_sha
+  end
+
   test "accepts a push whose remote update succeeded before the client reported failure", %{
     tmp_dir: root
   } do
