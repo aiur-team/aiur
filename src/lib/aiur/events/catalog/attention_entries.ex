@@ -10,6 +10,8 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
     {"ticket.*.agent.attention.orphaned_prefix", "orchestration"},
     # aiur/ticket_ledger/monitor.ex
     {"ticket.*.agent.attention.orphaned_prefix.resolved", "orchestration"},
+    # aiur/agent_runner/agent_review_handoff.ex
+    {"ticket.*.agent.attention.agent_review_unarmed", "agent-runner"},
     # aiur/landing_watch/held_approval.ex
     {"ticket.*.agent.attention.approved_pr_not_armed_for_merge", "orchestration"},
     # aiur/orchestrator/reconciler/reactivation.ex

@@ -62,7 +62,7 @@ die() {
 engine_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 engine_source="${BASH_SOURCE[0]}"
 # Missing siblings fail here by path, not later as "command not found".
-AIUR_ENGINE_MODULES="identity oneshot dotenv run crash-evidence container processes reap instance session remote remote_request_id remote_all project fleet_pause gateway gateway_enroll node_name control control_reply_bounds workflows commands command_request question_answers executor_commands executor_thread notify report_commands test-private-state lifecycle restart restart_build restart_rollback release_keeper handoff upgrade pre_pr history ticket usage capacity voice"
+AIUR_ENGINE_MODULES="identity oneshot webhook_doctor dotenv run crash-evidence container processes reap instance session remote remote_request_id remote_all project fleet_pause gateway gateway_enroll node_name control control_reply_bounds workflows commands command_request question_answers executor_commands executor_thread notify report_commands test-private-state lifecycle restart restart_build restart_rollback release_keeper handoff upgrade pre_pr history ticket usage capacity voice"
 for __aiur_engine_module in $AIUR_ENGINE_MODULES; do
   [ -f "$engine_dir/engine/$__aiur_engine_module.sh" ] ||
     die "missing engine module: $engine_dir/engine/$__aiur_engine_module.sh"
@@ -139,6 +139,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur experiments list [--status <status>] [--kind before_after|ab] [--json]
        aiur experiments abandon <id> --reason <text> --confirm [--json]
        aiur experiments show <id> [--json] | freeze <id> [--window before|after|observation] [--reason <text>] [--json]
+       aiur experiments amend <id> --change-at <timestamp> [--json]
        aiur experiments import-baseline <id> --source <file> --sha256 <hex> --metric <pack/metric> [--summary-path <a.b.c>] [--json]
        aiur experiments events <id> [--json] [--refresh]
        aiur experiments create --from <file|-> | --title <title> --line <type>:<ref>[@time] --metric <pack>/<metric>[:direction] [--draft] [--no-freeze] [--json]
@@ -186,7 +187,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur ask <title> [--body <text>|--body-file <path>] [--urgency low|normal|high] [--blocking]
        aiur ask --done <id> [--note <text>]  create or resolve an operator request
        aiur asks [--open|--all] [--json]  inspect current-repository operator requests
-       aiur doctor [--repair]         check distribution and mise shims; repair only with consent
+       aiur doctor [--repair]         check distribution, mise shims and gateway reachability
        aiur cleanup-stale [--dry-run]  list/reap stale manual-smoke leftovers
        aiur pre-pr           snapshot the base and run cheap PR gates without merging it
        aiur --version
@@ -286,7 +287,7 @@ aiur_engine_main() {
       shift
       dispatch_run "$@"
       ;;
-    doctor) shift; exec bash "$engine_dir/aiur-mise-doctor" "$@" ;;
+    doctor) shift; run_doctor "$@" ;;
     status)
       shift
       cmd_status "$@"

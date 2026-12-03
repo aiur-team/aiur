@@ -75,7 +75,13 @@ defmodule Aiur.Orchestrator.CiLifecycle.ReviewHandoff do
   end
 
   defp verify_tested_head(issue, result) do
-    pr = %{"number" => result.pr_number, "head" => %{"sha" => result.head_sha}, "body" => result[:pr_body]}
+    pr = %{
+      "number" => result.pr_number,
+      "head" => %{"sha" => result.head_sha},
+      "body" => result[:pr_body],
+      "base" => %{"repo" => %{"full_name" => result[:repository]}}
+    }
+
     ReworkHandoffGuard.verify_tested_head(pr, issue.identifier, @human_review_state)
   end
 
@@ -83,7 +89,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.ReviewHandoff do
     review_issue = %{issue | state: @human_review_state}
 
     current
-    |> ReadyForReviewTransitions.announce_ci_ready(to_string(issue.identifier || issue.id), result.pr_number, result.head_sha, pr_body: result[:pr_body])
+    |> ReadyForReviewTransitions.announce_ci_ready(to_string(issue.identifier || issue.id), result.pr_number, result.head_sha, pr_body: result[:pr_body], repository: result[:repository])
     |> Reconciler.refresh_running_issue_state(review_issue)
     |> TerminalEvent.ensure_ci_terminal_subscription(issue)
     |> TerminalEvent.publish_ci_terminal_event(issue, result, :passed)

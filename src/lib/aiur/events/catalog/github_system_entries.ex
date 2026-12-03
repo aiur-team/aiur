@@ -26,6 +26,8 @@ defmodule Aiur.Events.Catalog.GithubSystemEntries do
     {"system.github.budget_broker_retry", "github-access"},
     # aiur/github/credential_headroom.ex
     {"system.github.budget_meter_disagreement", "github-access"},
+    {"system.github.todo_listing_disagreement", "github-access"},
+    {"system.github.todo_listing_disagreement.resolved", "github-access"},
     # aiur/github/quota/windows.ex
     {"system.github.quota.*.*", "github-access"},
     # aiur/github/quota/windows.ex
@@ -36,6 +38,8 @@ defmodule Aiur.Events.Catalog.GithubSystemEntries do
     {"system.github.quota.sample_stale", "github-access"},
     # aiur/github/quota.ex
     {"system.github.quota.sample_stale.resolved", "github-access"},
+    # aiur/github/quota/caller_ceiling.ex
+    {"system.github.quota.core.caller_ceiling.*", "github-access"},
     # aiur/github/resource_store/memory.ex
     {"system.github.resource_store.cap", "github-access"},
     # aiur/github/app_token_refresher.ex

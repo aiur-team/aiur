@@ -364,6 +364,17 @@ defmodule Aiur.Listener.ListenerDeliveryTest do
     assert next.running[id].resume_input_id == request
   end
 
+  test "a briefing refresh queues at the checkpoint without lifting a cooperative self-pause", %{id: id, state: state} do
+    state = state |> put_in([Access.key(:running), id, :control, :status], :paused) |> put_in([Access.key(:running), id, :paused_reason], :agent_pause_request)
+    payload = %{kind: :text, body: "status.refresh", delivery_policy: :listener, delivery_mode: :non_interrupting, defer_parked_wake: true, origin: :voice_assistant}
+
+    assert {:reply, {:ok, request}, next} = OperatorMessages.send_operator_message_call(state, id, payload)
+    assert next.running[id].control.status == :paused
+    assert next.running[id].paused_reason == :agent_pause_request
+    assert [%{id: ^request, delivery: %{consume_at: :safe_checkpoint, interrupt_requested: false}}] = AgentQueueStore.list_pending(next.queue_store, id)
+    assert_receive {:agent_queue_updated, ^id, ^request, false}, 1_000
+  end
+
   test "listener input leaves a pending operator Decision pause intact", %{id: id, state: state} do
     identity = %TrackerIdentity{status: :joinable, kind: :github, owner: "org", repository: "repo", provider_id: id, identifier: "42", reason: nil}
     attrs = %{request_id: "pause-decision", issue_id: id, tracker_identity: identity, action: :pause, generation: "listener", expected_status: :working, expected_version: 0, requester: :automatic}

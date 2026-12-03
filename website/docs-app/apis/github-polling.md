@@ -169,7 +169,17 @@ A durable per-PR ledger records what they saw:
 - The CI poll re-raises a ready PR in `human-review` after `agent.unreviewed_pr_age_limit_minutes` (default 120) when the current head is green and has no review on that head. Any review counts, whatever its state or author, so a bot comment on the head silences it; a `CHANGES_REQUESTED` decision from an older head does not. It repeats with the same interval until the head changes or receives a review; the attention names the PR, ticket, head SHA and age. Its ready timestamp and retry deadline survive daemon restarts.
 - Wake records carry `head_sha` and, when cached review submissions provide it, `last_review_sha`; the Executor drops a ready wake when both match.
 
-Where a webhook is proven, the comment sweep becomes a reconciliation pass rather than a second source. It still reads everything, but a comment a delivery already handled is not published twice, so an agent wakes once per comment rather than once per path. See [Comments arriving twice](/apis/github-webhooks#comments-arriving-twice).
+The daemon reconciles missed webhook comments using the repository's issue-comment
+and inline review-comment endpoints. Each stream starts at most once per minute.
+It requests updates in ascending order and follows the next link after a full
+page, up to five pages per sweep. The next sweep starts from the newest update
+observed, with two minutes of overlap.
+
+An ETag is sent only for the same cursor query and a partial first page. Webhooks
+and the sweep deduplicate each comment version, so an edit can wake a worker
+while an already processed version cannot. See [Comments arriving twice](/apis/github-webhooks#comments-arriving-twice).
+
+Comment discovery reuses open-PR listing pages for 30 seconds. A complete listing can answer that a ticket has no open PR. When the store refuses a listing page, discovery can fall back to a ticket lookup cached for 30 seconds. Merge and CI decision reads still revalidate the listing.
 
 The CI poll drops from its batch a target a `check_run` delivery already answered since the last read — the read is not bought again. Displacement is per target: a ticket with no delivery keeps its cadence, and only the read is skipped; no verdict is served from the held body. An unmatched check-run id keeps the target polled; polling stays the fallback.
 
@@ -226,6 +236,8 @@ Poll spend still scales inversely with a class's interval, so `polling.interval_
 
 The GitHub auth check runs once per credential, not once per sweep. It is re-run when the token or repository changes, and when a GitHub call answers `401` with the credential it proved — so a revoked token still produces the usual auth diagnostic rather than a raw failure downstream.
 
+An agent retry looks up its own ticket in a background task. If the lookup exceeds 15 seconds, Aiur keeps the claim and schedules another lookup without consuming an agent or tracker retry attempt.
+
 A CI poll failing with a GitHub broker timeout gets one immediate retry. If that also times out, it returns to the configured cadence. Shared-budget holds and other errors keep the normal cadence. Retries check all in-flight targets, adding at most 30 full-target polls per hour at a 120-second cadence.
 
 Comments, reviews, watch-target discovery, strict commit CI reads, and merge-group run lists use conditional REST with `If-None-Match`. Unchanged answers return `304` and reuse only the matching held body; strict reads still contact GitHub on every poll. These requests do not count against the primary REST limit, and validators survive restarts.
@@ -252,7 +264,7 @@ Dispatch authorization keeps one validator per timeline page and revalidates eve
 
 Landing keeps up to five pages per merge-group run status and stores the identifying fields, queue branch and head, timestamps, and result used by its readers. If either listing still exceeds the per-entry cap, Aiur logs the caller and defers requests for that key for 60 seconds. Strict reads report the page as unavailable during that window.
 
-Issue comments and PR changed files drain every page; single-list readers refuse a next page with `pagination_unexpected` rather than return a partial list.
+Issue comments and PR changed files drain every page. An oldest-first issue comment list keeps an ETag only when its first page has room for another comment. Single-list readers report `pagination_unexpected` when GitHub returns a next page.
 
 **Incomplete label provenance is retried.** A new issue can carry `agent:todo`
 before GitHub has indexed its `labeled` timeline event. Aiur does not cache a missing or malformed event as a final authorization decision. For a `todo`
@@ -338,6 +350,16 @@ The ticket backlog, Ad Hoc overlay and Build Order catalog reach the page the mo
 | First startup sweep | Always immediate, and the first scheduling decision after a restart stays at the base interval (no idleness has been observed yet). |
 | Verified label webhook, dashboard refresh | Wakes reconciliation at once. |
 | `aiur --todo`, `aiur set max-agents`, global resume | Admission-changing actions request a fresh sweep, so a ticket is refreshed — and dispatched — before the backed-off timer can hold it up. `aiur --todo` also records the queued identifiers as known demand: the woken poll and one follow-up stay at the base interval even if GitHub has not yet indexed the label, and the command warns on stderr when the daemon did not accept the refresh. |
+
+The asynchronous dispatch poll supplements a successful GitHub REST candidate
+listing with one GraphQL todo listing (`dispatch_todo_candidates`). It reads
+up to three pages of 50 open issues carrying the configured todo label.
+Recovered candidates go through the same authorization and priority order.
+
+The REST snapshot remains usable when GraphQL is unavailable. A partial
+GraphQL listing can recover candidates it returned, but cannot prove absence.
+Aiur emits one alert per repository when the listings disagree and clears
+it when a complete poll agrees again.
 
 Aiur's poll is state-based, so a longer interval delays a wake without losing one; the exception is a comment posted and answered between two polls.
 

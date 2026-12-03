@@ -49,11 +49,11 @@ defmodule Aiur.VoiceConverse.Host.LiveContextTest do
   test "status notes push a portable briefing and phase milestones remain scoped", ctx do
     assert :ok = BriefingSource.subscribe(ctx.target, self(), exchange: ctx.exchange, orchestrator: :absent_test_orchestrator)
     publish(ctx.exchange, "ticket.42.agent.progress.status", %{payload: %{doing: "Run tests", why: "Check context", asks: "Choose?"}})
-    assert_receive {:briefing, briefing}, 1_000
+    assert_receive {:briefing, briefing, :status_note}, 1_000
     assert briefing.current_task.value == "Run tests"
     assert briefing.questions.value == ["Choose?"]
     publish(ctx.exchange, "ticket.42.agent.progress.status", %{payload: %{unexpected: "ignore"}})
-    refute_receive {:briefing, _}, 100
+    refute_receive {:briefing, _, :status_note}, 100
     publish(ctx.exchange, "ticket.42.agent.phase.work.end", %{})
     assert_receive {:briefing, %VoiceConverse.Briefing{}}, 1_000
     refute_receive {:context_update, "Phase: work.end", []}, 100
