@@ -54,7 +54,8 @@ defmodule Aiur.GitHub.PullRequests.ReadyTest do
                      %{
                        method: :get,
                        caller: "publication_verify_ready_pull_request",
-                       token: "daemon-token"
+                       token: "daemon-token",
+                       freshness: :decision
                      }}
 
     assert_received {:ready_request,
@@ -71,9 +72,42 @@ defmodule Aiur.GitHub.PullRequests.ReadyTest do
     assert_received {:ready_request, %{method: :get, caller: "publication_verify_ready_pull_request"}}
   end
 
-  test "does not mark a pull request ready when its base has moved" do
+  test "marks a pull request ready when the tested base is an ancestor of the moved base" do
     moved_base = String.duplicate("c", 40)
-    request_fun = fn _request -> {:ok, %{status: 200, body: pull_request(true, moved_base)}} end
+
+    request_fun = fn request ->
+      if String.contains?(request.url, "/compare/") do
+        assert request.caller == "publication_verify_base_ancestry"
+        assert request.freshness == :decision
+        {:ok, %{status: 200, body: %{"status" => "ahead"}}}
+      else
+        {:ok, %{status: 200, body: Map.put(pull_request(not Process.get(:ready_transitioned?, false), moved_base), "body", "body")}}
+      end
+    end
+
+    graphql_fun = fn _request_fun, _token, _query, _variables, _opts ->
+      Process.put(:ready_transitioned?, true)
+      {:ok, %{"data" => %{"markPullRequestReadyForReview" => %{"pullRequest" => %{"isDraft" => false, "number" => 17, "url" => "https://github.com/owner/repo/pull/17"}}}}}
+    end
+
+    assert {:ok, _pr} =
+             Ready.mark_ready(17, "aiur/17-task", "main", @base_sha, @sha, "body",
+               token: "daemon-token",
+               request_fun: request_fun,
+               graphql_fun: graphql_fun
+             )
+  end
+
+  test "refuses ready when the tested base is not in the current base history" do
+    moved_base = String.duplicate("c", 40)
+
+    request_fun = fn request ->
+      if String.contains?(request.url, "/compare/") do
+        {:ok, %{status: 200, body: %{"status" => "diverged"}}}
+      else
+        {:ok, %{status: 200, body: pull_request(true, moved_base)}}
+      end
+    end
 
     assert {:error, :pull_request_base_changed} =
              Ready.mark_ready(17, "aiur/17-task", "main", @base_sha, @sha, "body",

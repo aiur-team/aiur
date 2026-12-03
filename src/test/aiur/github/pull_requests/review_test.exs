@@ -19,6 +19,9 @@ defmodule Aiur.GitHub.PullRequests.ReviewTest do
         {:get, "publication_verify_review_pull_request"} ->
           {:ok, %{status: 200, body: pull_request(final_body)}}
 
+        {:get, "publication_find_agent_review"} ->
+          {:ok, %{status: 200, body: []}}
+
         {:post, "publication_submit_agent_review"} ->
           assert request.body == %{"body" => review_body, "event" => "COMMENT", "commit_id" => @head}
           {:ok, %{status: 200, body: review(review_body, review_url)}}
@@ -36,8 +39,44 @@ defmodule Aiur.GitHub.PullRequests.ReviewTest do
              )
 
     assert_received {:review_request, %{caller: "publication_verify_review_pull_request"}}
+    assert_received {:review_request, %{caller: "publication_find_agent_review", freshness: :decision}}
     assert_received {:review_request, %{caller: "publication_submit_agent_review"}}
     assert_received {:review_request, %{caller: "publication_attach_agent_review"}}
+  end
+
+  test "retry reuses the matching review after body attachment failed" do
+    review_body = "Agent review at #{@head}\n\nNo findings."
+    pr_body = "## Agent review\n\nReviewed head: #{@head}\nSkill: ce-code-review\nReview: pending\n"
+    review_url = "https://github.com/owner/repo/pull/17#pullrequestreview-7"
+    final_body = String.replace(pr_body, "Review: pending", "Review: #{review_url}")
+    owner = self()
+
+    request_fun = fn request ->
+      send(owner, {:retry_request, request})
+
+      case {request.method, request.caller} do
+        {:get, "publication_verify_review_pull_request"} ->
+          {:ok, %{status: 200, body: pull_request(final_body)}}
+
+        {:get, "publication_find_agent_review"} ->
+          {:ok, %{status: 200, body: [review(review_body, review_url)]}}
+
+        {:patch, "publication_attach_agent_review"} ->
+          {:ok, %{status: 200, body: %{"body" => final_body}}}
+
+        {:post, "publication_submit_agent_review"} ->
+          flunk("retry must reuse the current-head review")
+      end
+    end
+
+    assert {:ok, %{"html_url" => ^review_url, "updated_body" => ^final_body}} =
+             Review.submit(17, "aiur/17-ticket", "main", @head, review_body, pr_body,
+               token: "daemon-token",
+               request_fun: request_fun
+             )
+
+    assert_received {:retry_request, %{caller: "publication_find_agent_review"}}
+    refute_received {:retry_request, %{caller: "publication_submit_agent_review"}}
   end
 
   test "does not submit a review for a moved PR head" do

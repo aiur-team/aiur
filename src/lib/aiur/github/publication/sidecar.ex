@@ -5,7 +5,7 @@ defmodule Aiur.GitHub.Publication.Sidecar do
   @max_wait_ms 600_000
 
   @errors Map.new(
-            ~w(base_commit_unavailable base_commit_changed commit_not_based_on_authorized_base publication_commit_unavailable publication_git_failed publication_git_timeout source_unavailable workspace_branch_mismatch workspace_commit_mismatch)a,
+            ~w(base_commit_unavailable base_commit_changed commit_not_based_on_authorized_base publication_commit_unavailable publication_would_rewind_branch publication_git_failed publication_git_timeout source_unavailable workspace_branch_mismatch workspace_commit_mismatch)a,
             &{Atom.to_string(&1), &1}
           )
 

@@ -83,13 +83,16 @@ In the Aiur repository, before opening or updating a PR, run `aiur pre-pr` (or
 `aiurdev pre-pr`) from the branch checkout. Paste its complete result block
 into the PR body; it records the configured base SHA and each gate result,
 without merging the base into the PR branch.
-The command never pushes and refuses a dirty checkout. Once a PR exists, it
-waits for GitHub to report the pushed head, then rewrites the body's
-`Tested head:` and `Base:` lines as plain SHAs; it fails if `gh` cannot read
-the PR. Before the PR exists it skips that step, so the order at handoff is:
-push, `gh pr create`, run `aiur pre-pr` again to refresh the body, then hand
-off. Handoff checks the current-head pre-PR receipt and any observed
-`Tested head`. The `pr body` CI check reports other body lint failures.
+The command never pushes and refuses a dirty checkout. Hand the tested commit
+to the daemon with `aiur_publish` action `publish`; it pushes the ticket branch,
+creates or updates the draft PR, and writes the published `Tested head:` and
+`Base:` SHAs into the body. Do not run `git push`, `gh pr create`, or
+`gh pr ready`. After publication, include the complete passing result block
+and current evidence in the body passed to `aiur_publish` action `ready`.
+Use `aiur_publish` action `comment` to create or update the ticket's persistent
+`## Agent Workpad` comment; pass its comment id when updating it.
+Handoff checks the current-head pre-PR receipt and any observed `Tested head`.
+The `pr body` CI check reports other body lint failures.
 
 Every PR body must follow `.github/pull_request_template.md`, including its
 `## Local tests` evidence. Before each handoff, run
@@ -227,8 +230,8 @@ source of the broker, hold, or deadline reason; do not replace it with a generic
   (WIP committed, no test run in flight). Integrate only direct blockers listed
   in that block; never merge a grand-blocker's push or a newer integration
   branch into your still-stacked branch. Updates cascade level by level through
-  direct blocker pushes. Rebase on rewritten history and push
-  with `--force-with-lease`. Keep the PR draft and stacked as the block directs;
+  direct blocker pushes. Rebase on rewritten history and publish the resulting
+  commit through `aiur_publish`. Keep the PR draft and stacked as the block directs;
   never call `aiur_publish` action `ready` while any blocker PR is unmerged. Load `aiur-agent`
   [Optimistic start](.claude/skills/aiur-agent/stub-then-fetch.md#optimistic-start-started-on-an-unmerged-blocker)
   for the canonical loop and park/merge handling.

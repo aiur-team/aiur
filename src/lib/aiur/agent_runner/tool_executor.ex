@@ -190,6 +190,9 @@ defmodule Aiur.AgentRunner.ToolExecutor do
         end,
         review_publisher: fn request ->
           Publication.submit_review(issue, request, opts)
+        end,
+        comment_publisher: fn request ->
+          Publication.write_comment(issue, request, opts)
         end
       )
     end

@@ -1,10 +1,10 @@
 defmodule Aiur.AgentTools.Publish do
-  @moduledoc "Worker handback for daemon-owned branch publication, pull-request creation, and ready transitions."
+  @moduledoc "Worker handback for daemon-owned GitHub publication, review, ready transitions, and ticket comments."
   @behaviour Aiur.AgentTools.Handler
 
   alias Aiur.AgentTools.{Errors, Response}
 
-  @description "Use action publish to hand a commit or format-patch to Aiur for daemon-side push and draft PR creation. Use action review to submit the current-head agent review through the daemon credential. Use action ready to mark that ticket PR ready after checks pass."
+  @description "Use action publish to hand a commit or format-patch to Aiur for daemon-side push and draft PR creation. Use action review to submit the current-head agent review through the daemon credential. Use action ready to mark that ticket PR ready after checks pass. Use action comment to create or update a comment on this ticket, including the persistent Agent Workpad."
   @input_schema %{
     "type" => "object",
     "additionalProperties" => false,
@@ -22,10 +22,14 @@ defmodule Aiur.AgentTools.Publish do
       %{
         "properties" => %{"action" => %{"const" => "review"}},
         "required" => ["action", "branch", "base_sha", "head_sha", "pull_request_number", "review_body", "body"]
+      },
+      %{
+        "properties" => %{"action" => %{"const" => "comment"}},
+        "required" => ["action", "body"]
       }
     ],
     "properties" => %{
-      "action" => %{"type" => "string", "enum" => ["publish", "review", "ready"]},
+      "action" => %{"type" => "string", "enum" => ["publish", "review", "ready", "comment"]},
       "commit_sha" => %{
         "type" => "string",
         "description" => "Full commit SHA already in this ticket workspace."
@@ -60,6 +64,11 @@ defmodule Aiur.AgentTools.Publish do
         "description" => "Current-head agent review with first line Agent review at <head SHA>.",
         "maxLength" => 100_000
       },
+      "comment_id" => %{
+        "type" => "integer",
+        "minimum" => 1,
+        "description" => "Existing comment id to update on this ticket; omit to create a comment."
+      },
       "title" => %{"type" => "string"}
     }
   }
@@ -90,6 +99,7 @@ defmodule Aiur.AgentTools.Publish do
       "publish" -> validate_publish(arguments)
       "review" -> validate_review(arguments)
       "ready" -> validate_ready(arguments)
+      "comment" -> validate_comment(arguments)
       _ -> {:error, :invalid_action}
     end
   end
@@ -164,6 +174,22 @@ defmodule Aiur.AgentTools.Publish do
     end
   end
 
+  defp validate_comment(arguments) do
+    body = value(arguments, "body")
+    comment_id = value(arguments, "comment_id")
+
+    cond do
+      not is_binary(body) or byte_size(body) not in 1..1_000_000 ->
+        {:error, :invalid_issue_comment}
+
+      not is_nil(comment_id) and (not is_integer(comment_id) or comment_id < 1) ->
+        {:error, :invalid_issue_comment_id}
+
+      true ->
+        {:ok, Map.take(arguments, ["action", "body", "comment_id"])}
+    end
+  end
+
   defp validate_review_identity(arguments, head) do
     cond do
       not nonempty?(value(arguments, "branch")) ->
@@ -220,6 +246,7 @@ defmodule Aiur.AgentTools.Publish do
   defp publisher("publish", opts), do: Keyword.get(opts, :publisher)
   defp publisher("review", opts), do: Keyword.get(opts, :review_publisher)
   defp publisher("ready", opts), do: Keyword.get(opts, :ready_publisher)
+  defp publisher("comment", opts), do: Keyword.get(opts, :comment_publisher)
 
   defp valid_sha?(sha), do: is_binary(sha) and Regex.match?(~r/\A[0-9a-f]{40}\z/i, sha)
   defp nonempty?(value), do: is_binary(value) and String.trim(value) != ""

@@ -29,6 +29,7 @@ defmodule Aiur.GitHub.PullRequests.CreateTest do
 
     assert_received {:request, %{method: :get, caller: "publication_find_pull_request", token: "machine-user", url: url}}
     assert url =~ "head=test-org%3Aaiur%2F17-task"
+    refute url =~ "base="
     assert_received {:request, %{method: :post, caller: "publication_create_pull_request", body: body}}
     assert body == %{"title" => "Publish", "head" => "aiur/17-task", "base" => "main", "body" => "Closes #17", "draft" => true}
     assert_received {:request, %{method: :get, caller: "publication_find_pull_request"}}

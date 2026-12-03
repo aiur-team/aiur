@@ -13,7 +13,6 @@ defmodule Aiur.GitHub.PullRequests.Create do
         URI.encode_query(%{
           "state" => "open",
           "head" => "#{owner}:#{head}",
-          "base" => base,
           "per_page" => "100"
         })
 
@@ -71,7 +70,7 @@ defmodule Aiur.GitHub.PullRequests.Create do
     do: if(seen_pull_request?, do: {:error, :pull_request_head_mismatch}, else: {:ok, nil})
 
   defp find_open(request_fun, token, url, head_sha, seen_pull_request?) do
-    case request_fun.(%{method: :get, url: url, token: token, caller: "publication_find_pull_request"}) do
+    case request_fun.(%{method: :get, url: url, token: token, caller: "publication_find_pull_request", freshness: :decision}) do
       {:ok, %{status: 200, body: pulls} = response} when is_list(pulls) ->
         case Enum.find(pulls, &(get_in(&1, ["head", "sha"]) == head_sha)) do
           nil ->
@@ -139,7 +138,7 @@ defmodule Aiur.GitHub.PullRequests.Create do
   defp refetch(request_fun, token, owner, repo, number, head_sha) do
     url = "#{Access.base_url()}/repos/#{owner}/#{repo}/pulls/#{number}"
 
-    case request_fun.(%{method: :get, url: url, token: token, caller: "publication_verify_pull_request"}) do
+    case request_fun.(%{method: :get, url: url, token: token, caller: "publication_verify_pull_request", freshness: :decision}) do
       {:ok, %{status: 200, body: pr}} when is_map(pr) -> valid_result(pr, head_sha)
       {:ok, response} -> {:error, Access.github_status_error(response)}
       {:error, reason} -> {:error, Access.classify_error({:error, reason})}

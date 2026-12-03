@@ -161,4 +161,33 @@ defmodule Aiur.AgentTools.PublishTest do
     assert result["success"]
     assert result["output"] =~ "pullrequestreview-1"
   end
+
+  test "comment action creates or updates a comment on the current ticket" do
+    comment_publisher = fn request ->
+      assert request == %{"action" => "comment", "body" => "## Agent Workpad", "comment_id" => 12}
+      {:ok, %{id: 12, html_url: "https://github.com/owner/repo/issues/9#issuecomment-12"}}
+    end
+
+    result =
+      Publish.execute(
+        "aiur_publish",
+        %{"action" => "comment", "body" => "## Agent Workpad", "comment_id" => 12},
+        comment_publisher: comment_publisher
+      )
+
+    assert result["success"]
+    assert result["output"] =~ "issuecomment-12"
+  end
+
+  test "comment action rejects an invalid comment id before reaching the daemon" do
+    result =
+      Publish.execute(
+        "aiur_publish",
+        %{"action" => "comment", "body" => "workpad", "comment_id" => 0},
+        comment_publisher: fn _ -> flunk("invalid comment id must not reach the publisher") end
+      )
+
+    refute result["success"]
+    assert result["output"] =~ "invalid_issue_comment_id"
+  end
 end

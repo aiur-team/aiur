@@ -23,7 +23,7 @@ defmodule Aiur.OptimisticStartPromptContractTest do
           "never merge a grand-blocker's push or a newer integration branch into your still-stacked branch",
           "Updates cascade level by level through direct blocker pushes",
           "Rebase on rewritten history",
-          "--force-with-lease",
+          "publish the resulting commit through `aiur_publish`",
           "Keep the PR draft and stacked",
           "never call `aiur_publish` action `ready` while any blocker PR is unmerged",
           "stub-then-fetch.md#optimistic-start-started-on-an-unmerged-blocker"

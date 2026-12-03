@@ -48,10 +48,11 @@ fi
 
 On conflict, inspect the paths, preserve a pushed rescue ref, then use
 `git -C "$workspace" rebase --onto "$base" "$merge_base"`. Resolve each hunk
-preserving both contracts. Record the expected remote head before the rebase
-and push with an explicit `--force-with-lease=refs/heads/<branch>:<expected SHA>`.
-The push must reject competing work. Report that you rebased, request fresh
-review, and let the branch event pipeline publish any force-push observation.
+preserving both contracts. Record the expected remote head before the rebase.
+After tests pass, hand the resulting commit to the daemon with
+`aiur_publish` action `publish`; workers do not push ticket branches directly.
+Report that you rebased, request fresh review, and let the branch event
+pipeline publish any force-push observation.
 
 If you receive `ticket.<D>.restack.conflict`, the daemon pushed nothing.
 Fetch its blocker PR and main refs and follow the same conflict recipe.

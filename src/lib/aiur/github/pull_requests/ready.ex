@@ -2,6 +2,7 @@ defmodule Aiur.GitHub.PullRequests.Ready do
   @moduledoc "Marks a validated, daemon-published draft pull request ready for review."
 
   alias Aiur.GitHub.Access
+  alias Aiur.GitHub.PullRequests.BodyUpdater
 
   @spec mark_ready(
           pos_integer(),
@@ -24,12 +25,15 @@ defmodule Aiur.GitHub.PullRequests.Ready do
 
       with {:ok, pr} <- fetch(request_fun, token, owner, repo, number),
            :ok <- validate_target(pr, branch, base, base_sha, head_sha),
-           {:ok, updated} <- update_body(request_fun, token, owner, repo, number, pr, body),
+           :ok <- validate_base_ancestry(request_fun, token, owner, repo, base_sha, get_in(pr, ["base", "sha"])),
+           {:ok, _updated} <- update_body(request_fun, token, owner, repo, number, pr, body),
            {:ok, verified_body} <- fetch(request_fun, token, owner, repo, number),
            :ok <- validate_body_update(verified_body, branch, base, base_sha, head_sha, body),
-           {:ok, ready} <- transition(request_fun, token, updated, opts),
+           :ok <- validate_base_ancestry(request_fun, token, owner, repo, base_sha, get_in(verified_body, ["base", "sha"])),
+           {:ok, ready} <- transition(request_fun, token, verified_body, opts),
            {:ok, verified} <- fetch(request_fun, token, owner, repo, number),
-           :ok <- validate_ready(verified, branch, base, base_sha, head_sha, body) do
+           :ok <- validate_ready(verified, branch, base, base_sha, head_sha, body),
+           :ok <- validate_base_ancestry(request_fun, token, owner, repo, base_sha, get_in(verified, ["base", "sha"])) do
         {:ok, Map.merge(ready, Map.take(verified, ["html_url", "number"]))}
       end
     end
@@ -45,7 +49,8 @@ defmodule Aiur.GitHub.PullRequests.Ready do
            method: :get,
            url: url,
            token: token,
-           caller: "publication_verify_ready_pull_request"
+           caller: "publication_verify_ready_pull_request",
+           freshness: :decision
          }) do
       {:ok, %{status: 200, body: pr}} when is_map(pr) -> {:ok, pr}
       {:ok, response} -> {:error, Access.github_status_error(response)}
@@ -53,28 +58,48 @@ defmodule Aiur.GitHub.PullRequests.Ready do
     end
   end
 
-  defp update_body(request_fun, token, owner, repo, number, %{"body" => body} = pr, body) do
-    if body == Map.get(pr, "body"),
-      do: {:ok, pr},
-      else: patch_body(request_fun, token, owner, repo, number, body)
+  defp validate_base_ancestry(request_fun, token, owner, repo, tested_base, current_base)
+       when is_binary(tested_base) and is_binary(current_base) do
+    if String.downcase(tested_base) == String.downcase(current_base) do
+      :ok
+    else
+      url = "#{Access.base_url()}/repos/#{owner}/#{repo}/compare/#{tested_base}...#{current_base}"
+
+      case request_fun.(%{
+             method: :get,
+             url: url,
+             token: token,
+             caller: "publication_verify_base_ancestry",
+             freshness: :decision
+           }) do
+        {:ok, %{status: 200, body: %{"status" => status}}} when status in ["ahead", "identical"] -> :ok
+        {:ok, %{status: 200, body: _comparison}} -> {:error, :pull_request_base_changed}
+        {:ok, response} -> {:error, Access.github_status_error(response)}
+        {:error, reason} -> {:error, Access.classify_error({:error, reason})}
+      end
+    end
   end
 
-  defp update_body(request_fun, token, owner, repo, number, _pr, body),
-    do: patch_body(request_fun, token, owner, repo, number, body)
+  defp validate_base_ancestry(_request_fun, _token, _owner, _repo, _tested_base, _current_base),
+    do: {:error, :pull_request_base_changed}
 
-  defp patch_body(request_fun, token, owner, repo, number, body) do
-    url = "#{Access.base_url()}/repos/#{owner}/#{repo}/pulls/#{number}"
+  defp update_body(request_fun, token, _owner, _repo, number, %{"body" => body} = pr, body) do
+    if body == Map.get(pr, "body"),
+      do: {:ok, pr},
+      else: patch_body(request_fun, token, number, body)
+  end
 
-    case request_fun.(%{
-           method: :patch,
-           url: url,
+  defp update_body(request_fun, token, _owner, _repo, number, _pr, body),
+    do: patch_body(request_fun, token, number, body)
+
+  defp patch_body(request_fun, token, number, body) do
+    case BodyUpdater.update_body(number, body,
            token: token,
-           caller: "publication_update_ready_pull_request",
-           body: %{"body" => body}
-         }) do
-      {:ok, %{status: 200, body: pr}} when is_map(pr) -> {:ok, pr}
-      {:ok, response} -> {:error, Access.github_status_error(response)}
-      {:error, reason} -> {:error, Access.classify_error({:error, reason})}
+           request_fun: request_fun,
+           caller: "publication_update_ready_pull_request"
+         ) do
+      {:ok, pr} -> {:ok, pr}
+      {:error, _reason} = error -> error
     end
   end
 
@@ -88,13 +113,12 @@ defmodule Aiur.GitHub.PullRequests.Ready do
     end
   end
 
-  defp validate_target(pr, branch, base, base_sha, head_sha) do
+  defp validate_target(pr, branch, base, _base_sha, head_sha) do
     cond do
       Map.get(pr, "state") != "open" -> {:error, :pull_request_not_open}
       get_in(pr, ["head", "ref"]) != branch -> {:error, :pull_request_branch_mismatch}
       get_in(pr, ["head", "sha"]) != head_sha -> {:error, :pull_request_head_mismatch}
       get_in(pr, ["base", "ref"]) != base -> {:error, :pull_request_base_mismatch}
-      get_in(pr, ["base", "sha"]) != base_sha -> {:error, :pull_request_base_changed}
       Map.get(pr, "draft") not in [true, false] -> {:error, :invalid_pull_request_response}
       true -> :ok
     end

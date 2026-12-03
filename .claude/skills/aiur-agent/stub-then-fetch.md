@@ -52,8 +52,8 @@ every blocker push is an integration signal.
    plus your own touched tests. In Aiur, use `mix aiur.affected_tests` with
    the old SHA as its base; include tests identified by the incoming diff and
    run the selected tests with
-   `--max-cases 4`. After a rewrite, verify the PR is still draft and push
-   your existing branch with `--force-with-lease`; otherwise push normally.
+   `--max-cases 4`. After a rewrite, verify the PR is still draft and hand the
+   resulting commit to the daemon with `aiur_publish` action `publish`.
    Publish only after tests pass and mark validation passed in the workpad.
    If tests fail, retain the new integrated SHA and record validation failed.
    If a merge or rebase conflict cannot be resolved while preserving both
@@ -92,7 +92,7 @@ every blocker push is an integration signal.
    using step 1 and reintegrate any missing heads: a plain rebase drops merge
    commits and can remove another blocker. Refresh the workpad boundaries before
    validation. Inspect the resulting diff to ensure your changes remain, rerun
-   affected tests and push the draft with `--force-with-lease`. If another blocker is
+   affected tests and publish the updated commit through `aiur_publish`. If another blocker is
    unmerged, keep the PR draft and follow steps 2–5; only after all blockers
    merge may you use the normal ready/CI handoff.
 

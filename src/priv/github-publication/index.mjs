@@ -58,14 +58,11 @@ function publish(request) {
   git(request.staging, ["config", "core.hooksPath", "/dev/null"], {});
   git(request.staging, ["remote", "add", "origin", request.repo_url], {});
   git(request.staging, ["fetch", "--no-tags", "origin", request.base_ref], auth);
-  const fetchedBase = git(request.staging, ["rev-parse", "FETCH_HEAD"], {}).trim();
-  if (fetchedBase !== request.base_sha.toLowerCase()) {
-    throw new Error("base_commit_changed");
-  }
   try {
-    git(request.staging, ["merge-base", "--is-ancestor", request.authorized_base_sha ?? request.base_sha, "FETCH_HEAD"], {});
+    git(request.staging, ["merge-base", "--is-ancestor", request.authorized_base_sha ?? request.base_sha, request.base_sha], {});
+    git(request.staging, ["merge-base", "--is-ancestor", request.base_sha, "FETCH_HEAD"], {});
   } catch {
-    throw new Error("base_commit_unavailable");
+    throw new Error("base_commit_changed");
   }
   git(request.staging, ["checkout", "-b", request.branch, request.base_sha], {});
   const head = verifyCommit(request);
@@ -78,6 +75,15 @@ function publish(request) {
   const targetRef = `refs/heads/${request.branch}`;
   const [remoteHead] = git(request.staging, ["ls-remote", "origin", targetRef], auth).trim().split(/\s+/);
   if (remoteHead === head) return head;
+  if (remoteHead) {
+    try {
+      git(request.staging, ["merge-base", "--is-ancestor", remoteHead, head], {});
+    } catch {
+      git(request.staging, ["fetch", "--no-tags", "origin", targetRef], auth);
+      const priorChanges = git(request.staging, ["cherry", head, remoteHead, request.authorized_base_sha ?? request.base_sha], {});
+      if (/^\+/m.test(priorChanges)) throw new Error("publication_would_rewind_branch");
+    }
+  }
   const push = ["push", "--no-verify"];
   if (remoteHead) push.push(`--force-with-lease=${targetRef}:${remoteHead}`);
   push.push("origin", `${head}:${targetRef}`);
@@ -107,7 +113,7 @@ for await (const line of input) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "publication_git_failed";
     const allowed = new Set([
-      "base_commit_unavailable", "base_commit_changed", "commit_not_based_on_authorized_base", "publication_commit_unavailable",
+      "base_commit_unavailable", "base_commit_changed", "commit_not_based_on_authorized_base", "publication_commit_unavailable", "publication_would_rewind_branch",
       "publication_git_failed", "publication_git_timeout", "source_unavailable", "workspace_branch_mismatch",
       "workspace_commit_mismatch",
     ]);

@@ -147,7 +147,7 @@ defmodule Aiur.GitHub.PublicationSidecarTest do
     assert second_head == first_head
   end
 
-  test "rejects publication after the tested base ref advances", %{tmp_dir: root} do
+  test "publishes a tested head when the base advances without rewriting the ticket branch", %{tmp_dir: root} do
     fixture = publication_fixture(root)
     base_mover = Path.join(root, "base-mover")
     git!(root, ["clone", "--branch", "main", fixture.repo_url, base_mover])
@@ -160,10 +160,40 @@ defmodule Aiur.GitHub.PublicationSidecarTest do
     staging = Path.join(root, "staging")
     File.mkdir!(staging)
 
-    assert {:error, :base_commit_changed} = Sidecar.run(Map.put(fixture, :staging, staging))
+    assert {:ok, head} = Sidecar.run(Map.put(fixture, :staging, staging))
 
-    assert git!(root, ["--git-dir", fixture.repo_url, "branch", "--list", "aiur/17-ticket"])
-           |> String.trim() == ""
+    assert git!(root, ["--git-dir", fixture.repo_url, "rev-parse", "refs/heads/aiur/17-ticket"])
+           |> String.trim() == head
+  end
+
+  test "refuses to rewind a ticket branch when a stale publication is retried", %{tmp_dir: root} do
+    fixture = publication_fixture(root)
+    initial_staging = Path.join(root, "initial-staging")
+    File.mkdir!(initial_staging)
+    assert {:ok, first_head} = Sidecar.run(Map.put(fixture, :staging, initial_staging))
+
+    stale_workspace = Path.join(root, "stale-workspace")
+    git!(root, ["clone", "--no-checkout", fixture.repo_url, stale_workspace])
+    git!(stale_workspace, ["checkout", "-b", "aiur/17-ticket", fixture.base_sha])
+    git!(stale_workspace, ["config", "user.email", "agent@example.test"])
+    git!(stale_workspace, ["config", "user.name", "Agent"])
+    File.write!(Path.join(stale_workspace, "stale.txt"), "stale\n")
+    git!(stale_workspace, ["add", "stale.txt"])
+    git!(stale_workspace, ["commit", "-m", "stale publication"])
+    stale_head = git!(stale_workspace, ["rev-parse", "HEAD"]) |> String.trim()
+
+    staging = Path.join(root, "stale-staging")
+    File.mkdir!(staging)
+
+    assert {:error, :publication_would_rewind_branch} =
+             fixture
+             |> Map.put(:workspace, stale_workspace)
+             |> Map.put(:commit_sha, stale_head)
+             |> Map.put(:staging, staging)
+             |> Sidecar.run()
+
+    assert git!(root, ["--git-dir", fixture.repo_url, "rev-parse", "refs/heads/aiur/17-ticket"])
+           |> String.trim() == first_head
   end
 
   test "publishes a worker rebased onto a moved descendant base", %{tmp_dir: root} do
@@ -233,7 +263,7 @@ defmodule Aiur.GitHub.PublicationSidecarTest do
       |> Map.put(:commit_sha, current_head)
       |> Map.put(:staging, staging)
 
-    assert {:error, :base_commit_unavailable} = Sidecar.run(request)
+    assert {:error, :base_commit_changed} = Sidecar.run(request)
 
     {_output, status} =
       System.cmd("git", ["--git-dir", fixture.repo_url, "show-ref", "--quiet", "--verify", "refs/heads/aiur/17-ticket"])
@@ -271,7 +301,7 @@ defmodule Aiur.GitHub.PublicationSidecarTest do
   end
 
   defp git!(path, args) do
-    {output, 0} = System.cmd("git", ["-C", path | args], stderr_to_stdout: true)
+    {output, 0} = Aiur.TestGit.cmd(["-C", path | args])
     output
   end
 

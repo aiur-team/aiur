@@ -142,7 +142,7 @@ Agent workers have no GitHub credential.
 
 Public GitHub endpoints can be read anonymously over HTTP, but the `gh` CLI itself may require authentication even for public repositories; an unauthenticated `gh` read failure does not mean that public data is missing.
 
-`aiur_publish` has the daemon perform branch pushes, draft creation, current-head COMMENT reviews, and validated ready-for-review transitions.
+`aiur_publish` has the daemon perform ticket-branch pushes, draft PR creation or updates, current-head COMMENT reviews, validated ready-for-review transitions, and ticket issue-comment creation or updates. Workers use its `comment` action to keep the persistent Agent Workpad current.
 
 For an agent review, the daemon verifies the PR branch and head, submits the review with its own credential, attaches the verified review URL to the PR body, and confirms both writes before reporting success.
 

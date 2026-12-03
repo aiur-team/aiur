@@ -3,6 +3,7 @@ defmodule Aiur.GitHub.Publication do
 
   alias Aiur.{Config, OptimisticStart, RepoBase, TicketBranch}
   alias Aiur.GitHub.Access.Token
+  alias Aiur.GitHub.Publication.Comment
   alias Aiur.GitHub.Publication.Sidecar
   alias Aiur.GitHub.PullRequests
   alias Aiur.Ownership.Fence
@@ -100,6 +101,23 @@ defmodule Aiur.GitHub.Publication do
       {:error, reason} -> {:error, reason}
       false -> {:error, :invalid_agent_review}
       _missing -> {:error, :invalid_agent_review_request}
+    end
+  end
+
+  @spec write_comment(map(), map(), keyword()) :: {:ok, map()} | {:error, term()}
+  def write_comment(issue, request, opts \\ []) do
+    with {:ok, identifier} <- github_issue_number(issue),
+         :ok <- ownership_fence(identifier, opts),
+         body when is_binary(body) <- request["body"],
+         {:ok, comment} <-
+           Comment.write(identifier, body, request["comment_id"],
+             token: Keyword.get_lazy(opts, :daemon_token, &Token.token/0),
+             request_fun: Keyword.get(opts, :request_fun)
+           ) do
+      {:ok, comment}
+    else
+      {:error, reason} -> {:error, reason}
+      _missing -> {:error, :invalid_issue_comment}
     end
   end
 
