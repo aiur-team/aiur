@@ -12,7 +12,7 @@ defmodule Aiur.GitHub.Publication.Sidecar do
   @spec run(map()) :: {:ok, String.t()} | {:error, atom()}
   def run(request) do
     with node when is_binary(node) <- System.find_executable("node"),
-         script <- Path.join(:code.priv_dir(:aiur), "github-publication/index.mts"),
+         script <- Path.join(:code.priv_dir(:aiur), "github-publication/index.mjs"),
          result <- invoke(node, script, Jason.encode!(request)) do
       case result do
         {:ok, output} -> decode(output)

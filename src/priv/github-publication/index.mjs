@@ -3,24 +3,10 @@ import { unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
-type PublishRequest = {
-  workspace: string;
-  staging: string;
-  branch: string;
-  base_sha: string;
-  authorized_base_sha?: string;
-  base_ref: string;
-  repo_url: string;
-  git_env: [string, string][];
-  git_path?: string;
-  commit_sha?: string;
-  format_patch?: string;
-};
-
-const shaPattern: RegExp = /^[0-9a-f]{40}$/i;
+const shaPattern = /^[0-9a-f]{40}$/i;
 let gitExecutable = "git";
 
-function git(directory: string, args: string[], env: Record<string, string | undefined>): string {
+function git(directory, args, env) {
   try {
     return execFileSync(gitExecutable, ["-C", directory, ...args], {
       encoding: "utf8", timeout: 120_000, maxBuffer: 8_000_000,
@@ -33,7 +19,7 @@ function git(directory: string, args: string[], env: Record<string, string | und
   }
 }
 
-function verifyCommit(request: PublishRequest): string {
+function verifyCommit(request) {
   if (request.commit_sha) {
     const branch = git(request.workspace, ["branch", "--show-current"], {}).trim();
     if (branch !== request.branch) throw new Error("workspace_branch_mismatch");
@@ -63,7 +49,7 @@ function verifyCommit(request: PublishRequest): string {
   throw new Error("source_unavailable");
 }
 
-function publish(request: PublishRequest): string {
+function publish(request) {
   gitExecutable = request.git_path ?? "git";
   if (!shaPattern.test(request.base_sha)) throw new Error("base_commit_unavailable");
   if (Boolean(request.commit_sha) === (typeof request.format_patch === "string")) throw new Error("source_unavailable");
@@ -117,7 +103,7 @@ const input = createInterface({ input: process.stdin });
 for await (const line of input) {
   input.close();
   try {
-    process.stdout.write(JSON.stringify({ head_sha: publish(JSON.parse(line) as PublishRequest) }));
+    process.stdout.write(JSON.stringify({ head_sha: publish(JSON.parse(line)) }));
   } catch (error) {
     const message = error instanceof Error ? error.message : "publication_git_failed";
     const allowed = new Set([
