@@ -111,7 +111,7 @@ defmodule Aiur.Orchestrator.Status.PollCountdownTest do
   # full cycle completes (finding nothing to do) does the idle backoff apply.
   test "the first poll cycle schedules the base interval and only later cycles back off" do
     write_workflow_file!(Workflow.workflow_file_path(),
-      tracker_api_token: nil,
+      tracker_kind: "memory",
       poll_interval_seconds: 5
     )
 
@@ -183,12 +183,12 @@ defmodule Aiur.Orchestrator.Status.PollCountdownTest do
 
   test "orchestrator poll cycle resets next refresh countdown after a check" do
     write_workflow_file!(Workflow.workflow_file_path(),
-      tracker_api_token: nil,
+      tracker_kind: "memory",
       poll_interval_seconds: 1
     )
 
     orchestrator_name = Module.concat(__MODULE__, :PollCycleOrchestrator)
-    {:ok, pid} = Orchestrator.start_link(name: orchestrator_name)
+    {:ok, pid} = Orchestrator.start_link(name: orchestrator_name, initial_poll?: false)
 
     on_exit(fn ->
       if Process.alive?(pid) do
