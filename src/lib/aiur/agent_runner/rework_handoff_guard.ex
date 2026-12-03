@@ -123,7 +123,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   end
 
   defp lint_evidence_error(body, head, workspace) do
-    case pr_template(workspace) do
+    case File.read(Path.join(workspace, ".github/pull_request_template.md")) do
       {:ok, template} ->
         case PrBodyLint.errors(template, body, head: head) do
           [] -> :ok
@@ -165,10 +165,6 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
     fetcher = Keyword.get(opts, :pull_request_refetcher, fn _identifier -> default_pull_request(number) end)
     fetcher.(identifier)
   end
-
-  # A remote worker's checkout is not on this host, so the read fails and only the evidence is checked.
-  defp pr_template(workspace) when is_binary(workspace), do: File.read(Path.join(workspace, ".github/pull_request_template.md"))
-  defp pr_template(_workspace), do: :error
 
   # #4654: PRs were handed back while GitHub reported them CONFLICTING. The list read carries no mergeability,
   # so this reads the PR itself; an unreadable or still-computing state fails open.
