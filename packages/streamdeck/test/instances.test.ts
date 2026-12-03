@@ -33,7 +33,7 @@ describe("instance registry", () => {
     expect(() => parseInstances(registry() + "  bare:\n    label: Nook\n")).toThrow();
     expect(parseInstances(registry() + `    label: ${"n".repeat(64)}\n`)[0]!.label).toBe("n".repeat(64));
     expect(() => parseInstances(registry() + `    label: ${"n".repeat(65)}\n`)).toThrow();
-    for (const bad of ["    label_prefix: pc:todo\n", "    gateway_id: short\n", "    tls_pin_sha256: ABCD\n", `    gateway_id: ${id}\n    gateway_id: ${id}\n`, "    allows:\n    allows:\n", "      categories: [read]\n"]) {
+    for (const bad of ["    label_prefix: pc:todo\n", "    instance_key: bad.key\n", "    gateway_id: short\n", "    tls_pin_sha256: ABCD\n", `    gateway_id: ${id}\n    gateway_id: ${id}\n`, "    allows:\n    allows:\n", "      categories: [read]\n"]) {
       expect(() => parseInstances(registry() + bad)).toThrow();
     }
   });
