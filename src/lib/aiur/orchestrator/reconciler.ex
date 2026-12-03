@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.Reconciler do
   require Logger
 
   alias Aiur.{CurrentRunMembership, Issue, Tracker, TrackerIdentity}
+  alias Aiur.Orchestrator.PauseResume.QueuedResumes
   alias Aiur.Orchestrator.Reconciler.{Divergence, Nonterminal, Reactivation}
 
   alias Aiur.Orchestrator.{LifecycleFenceExpiry, PushRouting, RuntimeWatchdog}
@@ -81,7 +82,7 @@ defmodule Aiur.Orchestrator.Reconciler do
     visible_running_ids = MapSet.new(visible_running_issues, & &1.id)
     missing_ids = Enum.reject(running_ids, &MapSet.member?(visible_running_ids, &1))
 
-    state = reconcile_running_issue_states(visible_running_issues, state)
+    state = visible_running_issues |> reconcile_running_issue_states(state) |> QueuedResumes.drain(visible_running_issues)
     refresh_running_issue_ids(state, missing_ids, "missing running", fetch_fun)
   end
 
@@ -119,6 +120,7 @@ defmodule Aiur.Orchestrator.Reconciler do
         |> merge_running_issue_cache(cache, issue_ids)
         |> reconcile_refreshed_running_issues(issues)
         |> reconcile_missing_running_issue_ids(issue_ids, issues)
+        |> QueuedResumes.drain(issues)
         |> prune_running_issue_cache()
 
       # Conditional fetchers surface the cache even on failure: ETags learned
