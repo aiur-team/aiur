@@ -6,9 +6,13 @@ pageClass: cli-reference
 ## Find, create, or update a ticket
 
 Run `aiur ticket find proposal.json` on the target project. The JSON request
-requires `title` and accepts `body`, `paths`, and `labels`. Omitted labels
-default to `needs-triage` and the instance's parked label. Pass `-` to read
-the JSON from standard input. The CLI accepts at most 45,000 bytes.
+requires `title` and accepts `body`, `paths`, and `labels`. Without an explicit
+disposition, a proposal with acceptance criteria and a feature or epic link
+gets the instance's `todo` label. Other proposals get `needs-triage` and the
+instance's parked label. See [native intake](/apis/github-agent-cache#agent-issue-intake)
+for accepted link formats.
+
+Pass `-` to read JSON from standard input. The CLI accepts at most 45,000 bytes.
 
 On a multi-project gateway, use `--project owner/repo` to select the target
 repository for the proposal. Matching still searches across gateway projects.
