@@ -127,7 +127,7 @@ defmodule Aiur.GitHub.IssueState do
   def apply_issue_state_update(context, issue_body, state_name, new_label) do
     with :ok <- ObservedState.validate_expected_state(context, issue_body),
          :ok <- HumanReviewGate.verify_human_review_review_threads_clear(context, state_name),
-         {:ok, current_issue_body} <- reObservedState.validate_expected_state(context, issue_body) do
+         {:ok, current_issue_body} <- revalidate_expected_state(context, issue_body) do
       apply_confirmed_state_update(context, current_issue_body, state_name, new_label)
     end
   end
@@ -164,7 +164,7 @@ defmodule Aiur.GitHub.IssueState do
     ClosedIssue.apply(context, current_issue_body)
   end
 
-  defp reObservedState.validate_expected_state(%{opts: opts} = context, issue_body) do
+  defp revalidate_expected_state(%{opts: opts} = context, issue_body) do
     if Keyword.has_key?(opts, :expected_state) do
       # The point of this second read is to be *sure* the state has not moved
       # since the first, so it must always contact GitHub — `revalidate: true`
