@@ -172,8 +172,8 @@ the worker and keeps the ticket eligible to dispatch automatically after the
 dependency clears.
 
 At the no-op bound, verified rework with no new PR head becomes `error`, and so
-does a ticket whose open PR fails the PR body check, such as a draft. Kept
-active, it would be redispatched into the same no-op turns. Other no-op-bound
+does a ticket whose open PR fails the handoff freshness check. Kept active,
+it would be redispatched into the same no-op turns. Other no-op-bound
 tickets keep their state and receive an alert. A normal turn limit
 leaves the state unchanged when no PR head moved.
 
@@ -191,9 +191,7 @@ A repository whose CI runs outside hosted Actions sets `agent.ci_failed_rework: 
 
 When the poll sees a GitHub ticket enter `rework`, whoever applied the label, the
 daemon cancels the PR head's queued and running `ci` and `pr body` runs, so
-merge-queue runs get those runners. The agent's next
-push starts fresh checks. A ticket marked `body-fix` keeps its current checks running
-because updating the PR body can finish rework without a push.
+merge-queue runs get those runners. The agent's next push starts fresh checks.
 
 A rework handback without a push leaves those runs cancelled: an approved head's
 runs are rerun once so auto-merge can queue, and otherwise CI recovery raises an

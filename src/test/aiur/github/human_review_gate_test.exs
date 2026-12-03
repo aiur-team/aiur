@@ -1,7 +1,7 @@
 defmodule Aiur.GitHub.HumanReviewGateTest do
   use Aiur.TestSupport
 
-  alias Aiur.GitHub.{Client, HumanReviewGate, ResourceStore}
+  alias Aiur.GitHub.{Client, HumanReviewEvidence, HumanReviewGate, ResourceStore}
 
   @token_cache_key {Aiur.GitHub.Access.Token, :resolved_token}
   @tested_head String.duplicate("a", 40)
@@ -77,6 +77,14 @@ defmodule Aiur.GitHub.HumanReviewGateTest do
                  request_fun: request_fun,
                  bot_account: "aiur-bot"
                )
+    end
+
+    test "leaves invalid Local tests formatting to CI when the tested head matches" do
+      malformed_body = String.replace(local_tests_body(@tested_head), "Policy: partial", "Policy: invalid")
+      pr = Map.put(pr(@tested_head, @tested_head), "body", malformed_body)
+
+      assert {:error, "Local tests Policy must be all, partial or none"} = Aiur.LocalTestEvidence.parse(malformed_body)
+      assert :ok = HumanReviewEvidence.verify(pr)
     end
 
     test "returns unverified_review_threads error when open PR has unaddressed comments" do
