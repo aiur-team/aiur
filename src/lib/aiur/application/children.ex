@@ -274,7 +274,7 @@ defmodule Aiur.Application.Children do
       BuildOrders.child_specs(:history, opts),
       Aiur.TicketContext.child_specs(:late, opts),
       BuildOrders.child_specs(:late, opts),
-      {Aiur.OpenTicketSource, poll_on_start: Application.get_env(:aiur, :open_ticket_poll?, dashboard?)},
+      open_ticket_source_child(dashboard?, github_tracker?),
       # View-state cadence reconciles the pack-status writer; starts after its timerless sources so its first tick never races boot fill.
       BuildOrders.child_specs(:view_state_sweep, opts),
       # Seed the fail-closed admission table before the Orchestrator can perform
@@ -437,6 +437,10 @@ defmodule Aiur.Application.Children do
 
   defp maybe_service(children, true, service), do: children ++ [service]
   defp maybe_service(children, false, _service), do: children
+
+  defp open_ticket_source_child(dashboard?, github_tracker?) do
+    {Aiur.OpenTicketSource, poll_on_start: Application.get_env(:aiur, :open_ticket_poll?, dashboard? or github_tracker?)}
+  end
 
   defp executor_sweep_children do
     if AiurConfig.tracker_kind() == "github", do: [Aiur.ExecutorSweep], else: []
