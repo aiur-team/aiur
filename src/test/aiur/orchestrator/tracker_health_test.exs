@@ -40,6 +40,27 @@ defmodule Aiur.Orchestrator.TrackerHealthTest do
     assert TrackerHealth.next_poll_delay_ms(state, idle_widen_factor: 5.0) == 600_000
   end
 
+  test "an unreadable decision store shortens idle polling without bypassing a GitHub floor" do
+    project = Aiur.Project.from_machine_entry(%{repo: "fixture/outage-polling", config: "unused.yml"}, "unused")
+    store = Aiur.Commands.default_store()
+    key = {:decision, {project.id, store}}
+    refute Aiur.Signal.StoreOutage.release?(key, true, now_ms: 1_000)
+    on_exit(fn -> Aiur.Signal.StoreOutage.release?(key, false) end)
+
+    state = %State{
+      poll_interval_ms: 120_000,
+      dispatch_declines: %{"issue" => :blocked_on_decision},
+      blocked_ticket_ids: :unavailable,
+      poll_cycles_completed: 1
+    }
+
+    Aiur.Project.Context.with_project(project, fn ->
+      opts = [now_ms: 591_000, idle_widen_factor: 5.0]
+      assert %{delay_ms: 10_000, idle_backoff?: false} = TrackerHealth.poll_schedule(state, opts)
+      assert TrackerHealth.next_poll_delay_ms(%{state | github_poll_delays: %{candidates: 15_000}}, opts) == 15_000
+    end)
+  end
+
   test "reads the idle widen factor from configured settings" do
     state = %State{
       poll_interval_ms: 30_000,

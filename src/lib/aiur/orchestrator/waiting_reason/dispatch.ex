@@ -96,8 +96,9 @@ defmodule Aiur.Orchestrator.WaitingReason.Dispatch do
 
   def for_row(_row, _state, _now), do: nil
 
-  defp reason_code({reason, _detail}), do: reason
-  defp reason_code(reason), do: reason
+  defp reason_code(reason) when is_tuple(reason) and tuple_size(reason) > 0, do: reason_code(elem(reason, 0))
+  defp reason_code(reason) when is_atom(reason), do: reason
+  defp reason_code(_reason), do: :unknown
 
   defp classification(reason) do
     case classify(reason) do

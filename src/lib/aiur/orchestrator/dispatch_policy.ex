@@ -407,7 +407,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
 
   defp in_flight_decline(state, id) do
     cond do
-      TrackerTasks.running?(state, {:retry_poll, id}) -> {:skip, :retry_backoff}
+      TrackerTasks.running?(state, {:retry_poll, id}) -> {:skip, :dispatch_pending}
       TrackerTasks.running?(state, {:startup_release, id}) -> {:skip, :dispatch_pending}
       TrackerTasks.running?(state, {:dispatch_ownership, id}) -> {:skip, :dispatch_pending}
       true -> nil

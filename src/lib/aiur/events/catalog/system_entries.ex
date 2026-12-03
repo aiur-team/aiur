@@ -104,10 +104,16 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.dispatch.decision_store_unavailable", "orchestration"},
     {"system.dispatch.decision_store_timeout", "orchestration"},
     {"system.dispatch.decision_store_timeout.resolved", "orchestration"},
+    {"system.dispatch.decision_store_timeout.*", "orchestration"},
+    {"system.dispatch.decision_store_timeout.*.resolved", "orchestration"},
     {"system.dispatch.spend_cap_store_timeout", "orchestration"},
     {"system.dispatch.spend_cap_store_timeout.resolved", "orchestration"},
+    {"system.dispatch.spend_cap_store_timeout.*", "orchestration"},
+    {"system.dispatch.spend_cap_store_timeout.*.resolved", "orchestration"},
     {"system.dispatch.outcome_store_timeout", "orchestration"},
     {"system.dispatch.outcome_store_timeout.resolved", "orchestration"},
+    {"system.dispatch.outcome_store_timeout.*", "orchestration"},
+    {"system.dispatch.outcome_store_timeout.*.resolved", "orchestration"},
     # aiur/orchestrator/issue_sync/decision_store_outage.ex
     {"system.dispatch.decision_store_unavailable.resolved", "orchestration"},
     # aiur/orchestrator/pr_anchored.ex

@@ -56,7 +56,7 @@ defmodule Aiur.Orchestrator.BoundedStoreHoldsTest do
       assert admission.(0) == {:skip, :spend_cap_unavailable}
       assert admission.(@hold_ms - 1) == {:skip, :spend_cap_unavailable}
       assert admission.(@hold_ms) == :allow
-      assert_receive {:outage_alert, "system.dispatch.spend_cap_store_timeout", true}, 100
+      assert_receive {:outage_alert, "system.dispatch.spend_cap_store_timeout." <> _ = timeout_topic, true}, 100
 
       record_key = Aiur.Orchestrator.SpendCap.Record.key(identity)
       :ets.insert(table, {record_key, :budget_exhausted})
@@ -64,7 +64,8 @@ defmodule Aiur.Orchestrator.BoundedStoreHoldsTest do
 
       :ets.insert(table, {:health, :healthy})
       assert admission.(@hold_ms + 2) == {:skip, :spend_cap_exhausted}
-      assert_receive {:outage_alert, "system.dispatch.spend_cap_store_timeout.resolved", false}, 100
+      resolved_topic = timeout_topic <> ".resolved"
+      assert_receive {:outage_alert, ^resolved_topic, false}, 100
 
       :ets.delete(table, record_key)
       :ets.delete(table, :health)

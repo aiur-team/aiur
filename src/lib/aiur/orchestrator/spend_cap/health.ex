@@ -5,6 +5,7 @@ defmodule Aiur.Orchestrator.SpendCap.Health do
   require Logger
 
   alias Aiur.Orchestrator.SpendCap.Persistence
+  alias Aiur.Signal.StoreOutage
 
   @topic "system.spend_cap.unavailable"
   # Reported cause when several faults overlap.
@@ -39,10 +40,28 @@ defmodule Aiur.Orchestrator.SpendCap.Health do
 
   @spec sync_table(map()) :: :ok
   def sync_table(state) do
-    :ets.delete_all_objects(state.table)
-    :ets.insert(state.table, {:health, state.health})
-    Enum.each(state.records, fn {key, record} -> :ets.insert(state.table, {key, record.state}) end)
+    rows = Enum.map(state.records, fn {key, record} -> {key, record.state} end)
+    # Publish the new health and retained exhaustion records together.
+    :ets.insert(state.table, [{:health, state.health} | rows])
+    project = Aiur.Project.Context.current_id()
+    remove_deleted_records(state, project)
+    if state.health == :healthy, do: recover_readable_records(project, rows)
     :ok
+  end
+
+  defp remove_deleted_records(state, project) do
+    for {key, _value} <- :ets.tab2list(state.table), key != :health, not Map.has_key?(state.records, key) do
+      :ets.delete(state.table, key)
+      StoreOutage.release?({:spend_cap, {project, key}}, false)
+    end
+  end
+
+  defp recover_readable_records(project, rows) do
+    StoreOutage.release?({:spend_cap, {project, :store}}, false)
+
+    for {key, status} <- rows, status != :unavailable do
+      StoreOutage.release?({:spend_cap, {project, key}}, false)
+    end
   end
 
   defp repair(state, :load) do

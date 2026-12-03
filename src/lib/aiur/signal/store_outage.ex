@@ -24,14 +24,14 @@ defmodule Aiur.Signal.StoreOutage do
   end
 
   @doc "Milliseconds until a pending dispatch-store timeout should be rechecked."
-  @spec dispatch_retry_in_ms(term(), integer()) :: non_neg_integer() | nil
-  def dispatch_retry_in_ms(project, now_ms) do
-    decision = :ets.match_object(__MODULE__, {{:decision, {project, :_}}, :_, false})
-    spend = :ets.match_object(__MODULE__, {{:spend_cap, {project, :_}}, :_, false})
-
-    case Enum.min_by(decision ++ spend, fn {_key, since, false} -> since end, fn -> nil end) do
-      {_key, since, false} -> max(0, since + @timeout_ms - now_ms)
-      nil -> nil
+  @spec dispatch_retry_in_ms([tuple()], integer()) :: non_neg_integer() | nil
+  def dispatch_retry_in_ms(keys, now_ms) do
+    for key <- Enum.uniq(keys),
+        {^key, since, false} <- :ets.lookup(__MODULE__, key),
+        reduce: nil do
+      earliest ->
+        remaining = max(0, since + @timeout_ms - now_ms)
+        if is_integer(earliest), do: min(earliest, remaining), else: remaining
     end
   rescue
     ArgumentError -> nil
@@ -59,7 +59,7 @@ defmodule Aiur.Signal.StoreOutage do
       [{^key, since, _alerted}] when now - since < @timeout_ms ->
         false
 
-      [{^key, _since, true}] ->
+      [{^key, _since, state}] when state in [:publishing, true] ->
         true
 
       [{^key, since, false}] ->
@@ -71,18 +71,23 @@ defmodule Aiur.Signal.StoreOutage do
     end
   end
 
-  defp mark_and_alert(table, {source, _scope} = key, since, alert) do
-    if change_alert_state(table, key, since, false, true) do
-      {topic, reason} = Map.fetch!(@notices, source)
+  defp mark_and_alert(table, key, since, alert) do
+    if change_alert_state(table, key, since, false, :publishing) do
+      {topic, reason} = notice(key)
       Logger.warning(reason)
 
-      if alert.(topic, message: reason, reason: reason, needs_attention: true, severity: "warning") != :ok do
-        change_alert_state(table, key, since, true, false)
+      case alert.(topic, message: reason, reason: reason, needs_attention: true, severity: "warning") do
+        :ok ->
+          # Recovery can clear the episode while the alert is in flight.
+          if not change_alert_state(table, key, since, :publishing, true), do: resolve_alert(key, alert)
+
+        _error ->
+          change_alert_state(table, key, since, :publishing, false)
       end
 
       true
     else
-      match?([{^key, ^since, true}], :ets.lookup(table, key))
+      match?([{^key, ^since, state}] when state in [:publishing, true], :ets.lookup(table, key))
     end
   end
 
@@ -91,13 +96,27 @@ defmodule Aiur.Signal.StoreOutage do
     :ets.select_replace(table, match) == 1
   end
 
-  defp recover(table, {source, _scope} = key, alert) do
+  defp recover(table, key, alert) do
     if :ets.member(table, key) and match?([{^key, _since, true}], :ets.take(table, key)) do
-      {topic, _reason} = Map.fetch!(@notices, source)
-      reason = "The store is readable again and Aiur is checking its evidence."
-      alert.(topic <> ".resolved", message: reason, reason: reason, needs_attention: false, severity: "info")
+      resolve_alert(key, alert)
     end
 
     false
+  end
+
+  defp resolve_alert(key, alert) do
+    {topic, _reason} = notice(key)
+    reason = "The store is readable again and Aiur is checking its evidence."
+    alert.(topic <> ".resolved", message: reason, reason: reason, needs_attention: false, severity: "info")
+  end
+
+  defp notice({:decision, {nil, _store}}), do: Map.fetch!(@notices, :decision)
+  defp notice({:spend_cap, {nil, :store}}), do: Map.fetch!(@notices, :spend_cap)
+  defp notice({:outcome, nil}), do: Map.fetch!(@notices, :outcome)
+
+  defp notice({source, scope}) do
+    {topic, reason} = Map.fetch!(@notices, source)
+    suffix = :crypto.hash(:sha256, :erlang.term_to_binary(scope)) |> Base.encode16(case: :lower)
+    {topic <> "." <> suffix, reason}
   end
 end

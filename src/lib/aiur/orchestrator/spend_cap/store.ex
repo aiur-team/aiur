@@ -3,13 +3,11 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
   use GenServer
   require Logger
 
-  alias Aiur.{AgentPubSub, Events, Signal}
+  alias Aiur.{AgentPubSub, Events, Signal, TrackerIdentity, UsageAggregate}
   alias Aiur.Orchestrator.SpendCap.{Evaluation, Health, OutboundEvents, Persistence, Record, Runtime, Stop}
   alias Aiur.Orchestrator.TicketTransition
-  alias Aiur.Signal.StoreOutage
   alias Aiur.Project.Table
-  alias Aiur.TrackerIdentity
-  alias Aiur.UsageAggregate
+  alias Aiur.Signal.StoreOutage
 
   @dispatch_table Aiur.Orchestrator.SpendCap.DispatchTable
   @refresh_debounce_ms 100
@@ -51,10 +49,18 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
     if healthy?, do: StoreOutage.release?(key, false, outage_opts)
 
     case {safe_lookup(table, record_key), healthy?} do
-      {[{^record_key, :budget_exhausted}], _} -> {:skip, :spend_cap_exhausted}
-      {_, false} -> outage_admission(key, outage_opts)
-      {[{^record_key, :unavailable}], true} -> outage_admission(record_outage, outage_opts)
-      {_, true} -> admit_record(record_outage, outage_opts)
+      {[{^record_key, :budget_exhausted}], _} ->
+        StoreOutage.release?(record_outage, false, outage_opts)
+        {:skip, :spend_cap_exhausted}
+
+      {_, false} ->
+        outage_admission(key, outage_opts)
+
+      {[{^record_key, :unavailable}], true} ->
+        outage_admission(record_outage, outage_opts)
+
+      {_, true} ->
+        admit_record(record_outage, outage_opts)
     end
   end
 
