@@ -4,6 +4,10 @@ defmodule Aiur.Orchestrator.MergedTicketOutcomeGateTest do
   alias Aiur.{Issue, RecentMerge}
   alias Aiur.Orchestrator.{DispatchPolicy, MergedTicketReconciler, MergeStateWriter, State, TrackerTasks}
 
+  defmodule TerminalTracker do
+    def update_issue_state(_id, _target, _opts), do: :ok
+  end
+
   @merged_at ~U[2026-08-10 00:00:00Z]
   @now ~U[2026-08-10 01:00:00Z]
 
@@ -114,6 +118,7 @@ defmodule Aiur.Orchestrator.MergedTicketOutcomeGateTest do
 
     assert :skipped =
              MergeStateWriter.write_if_current("8130", "done",
+               tracker: TerminalTracker,
                fetch_issue_states_fun: fn ["8130"] -> {:ok, [issue]} end,
                related_issue_fetcher: fn ["8131"] -> {:ok, [%Issue{identifier: "8131", state: "in-progress"}], %{}} end
              )

@@ -2,8 +2,9 @@ defmodule Aiur.Orchestrator.FinalMergeCompletionTest do
   use Aiur.TestSupport
 
   alias Aiur.{DecisionStore, Issue, RecentMerge}
-  alias Aiur.GitHub.{IssueState, ResourceStore}
+  alias Aiur.GitHub.IssueState
   alias Aiur.GitHub.Issues.Normalize
+  alias Aiur.GitHub.ResourceStore
   alias Aiur.Orchestrator.{MergedTicketReconciler, RetryEngine, State}
 
   defmodule GitHubTracker do
@@ -47,7 +48,8 @@ defmodule Aiur.Orchestrator.FinalMergeCompletionTest do
   test "creator outcome and post-deploy checks share one durable Command after closure" do
     dir = Aiur.TestSupport.tmp_root!("merge-follow-up")
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(dir) end)
-    store = start_supervised!({DecisionStore, name: nil, state_dir: dir, filesystem_sync_fun: fn -> :ok end, dispatch_delay_ms: 60_000})
+    store_opts = [name: nil, state_dir: dir, filesystem_sync_fun: fn -> :ok end, dispatch_delay_ms: 60_000, reconcile_delay_ms: 60_000]
+    store = start_supervised!(Supervisor.child_spec({DecisionStore, store_opts}, restart: :temporary))
     issue = %Issue{id: "issue-8129", identifier: "8129", state: "human-review", labels: ["creator-facing"]}
 
     body =
@@ -165,10 +167,10 @@ defmodule Aiur.Orchestrator.FinalMergeCompletionTest do
 
       assert {state, []} = MergedTicketReconciler.reconcile(initial, [issue], opts)
       assert state.running == %{}
-      assert_received :released_lease
       refute MapSet.member?(state.claimed, id)
       refute Map.has_key?(state.retry_attempts, id)
       refute Map.has_key?(state.auto_resume, id)
+      assert_received :released_lease
       assert Process.read_timer(timer) == false
       assert {:noreply, ^state} = RetryEngine.handle_retry_message(state, id, token)
       if monitor, do: assert_receive({:DOWN, ^monitor, :process, _, _}, 1000)

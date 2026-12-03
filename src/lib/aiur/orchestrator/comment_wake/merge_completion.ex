@@ -59,23 +59,31 @@ defmodule Aiur.Orchestrator.CommentWake.MergeCompletion do
     release = Keyword.get(opts, :release_merge_lease_fun)
 
     if release || LeaseStore.configured?() do
-      TrackerTasks.run(state, {:release_merge_lease, issue.id}, fn -> (release || (&LeaseStore.release/1)).(issue) end, fn current, result ->
-        if match?({:error, _}, result) do
-          emit = Keyword.get(opts, :emit_alert_fun, &Signal.alert/2)
-
-          emit.("ticket.#{issue.identifier}.agent.attention.merge_lease_release_failed",
-            issue: issue,
-            message: "Ticket ##{issue.identifier} completed, but its shared lease could not be released.",
-            reason: "The lease store reported #{inspect(result, limit: 4, printable_limit: 200)}. The lease can expire after teardown.",
-            needs_attention: true,
-            severity: "warning"
-          )
+      TrackerTasks.run(
+        state,
+        {:release_merge_lease, issue.id},
+        fn -> (release || (&LeaseStore.release/1)).(issue) end,
+        fn current, result ->
+          report_lease_result(result, issue, opts)
+          current
         end
-
-        current
-      end)
+      )
     else
       state
     end
   end
+
+  defp report_lease_result({:error, _} = result, issue, opts) do
+    emit = Keyword.get(opts, :emit_alert_fun, &Signal.alert/2)
+
+    emit.("ticket.#{issue.identifier}.agent.attention.merge_lease_release_failed",
+      issue: issue,
+      message: "Ticket ##{issue.identifier} completed, but its shared lease could not be released.",
+      reason: "The lease store reported #{inspect(result, limit: 4, printable_limit: 200)}. The lease can expire after teardown.",
+      needs_attention: true,
+      severity: "warning"
+    )
+  end
+
+  defp report_lease_result(_result, _issue, _opts), do: :ok
 end
