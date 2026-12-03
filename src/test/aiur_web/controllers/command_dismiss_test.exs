@@ -96,8 +96,8 @@ defmodule AiurWeb.CommandDismissTest do
     foreign_project = project("repo-b")
     assert {:ok, _} = Project.Registry.register_root(project)
     assert {:ok, _} = Project.Registry.register_root(foreign_project)
-    decision = request_for_project(ctx.store, "repo-a")
-    foreign = request_for_project(ctx.store, "repo-b")
+    decision = request_for_project(ctx.store, "repo-a", "Is the build ready?")
+    foreign = request_for_project(ctx.store, "repo-b", "Approve the new artwork?")
     path = "/api/v1/commands/#{decision.decision_id}/dismiss"
     foreign_path = "/api/v1/commands/#{foreign.decision_id}/dismiss"
     payload = %{"expected_version" => 1, "idempotency_key" => "dismiss-1"}
@@ -116,8 +116,8 @@ defmodule AiurWeb.CommandDismissTest do
 
   defp project(repo), do: Project.from_machine_entry(%{repo: "owner/#{repo}", config: "/unused/config"}, "/unused/state")
 
-  defp request_for_project(store, repo) do
-    payload = %{@payload | "source_id" => repo, "question" => "Review the build for #{repo}?"}
+  defp request_for_project(store, repo, question) do
+    payload = Map.merge(@payload, %{"source_id" => repo, "question" => question, "tags" => ["group:review"]})
     assert {:ok, %{status: :accepted, decision: decision}} = DecisionStore.request(payload, [ticket: ticket_for_project(repo), source: @source], store)
     decision
   end

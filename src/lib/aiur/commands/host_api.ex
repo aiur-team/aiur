@@ -28,8 +28,8 @@ defmodule Aiur.Commands.HostApi do
   alias Aiur.DecisionApi.PublicProjection
   alias Aiur.DecisionQuery
   alias Aiur.DecisionStore
+  alias Aiur.DecisionTicketKey
   alias Aiur.JSONSafe
-  alias Aiur.TrackerIdentity
 
   @default_limit 25
   @maximum_limit 100
@@ -183,13 +183,16 @@ defmodule Aiur.Commands.HostApi do
     :exit, _reason -> {:error, :store_unavailable}
   end
 
-  defp authorize_dismissal(%{project: project}, %{ticket: %{tracker_identity: %TrackerIdentity{status: :joinable, owner: owner, repository: repo}}})
-       when is_binary(project) do
-    if project == String.downcase("#{owner}/#{repo}"), do: :ok, else: {:error, :not_found}
-  end
-
   defp authorize_dismissal(%{project: nil}, _decision), do: :ok
-  defp authorize_dismissal(_scope, _decision), do: {:error, :not_found}
+
+  defp authorize_dismissal(%{project: project}, %{ticket: ticket}) do
+    with {:github, owner, repo, _identifier} <- DecisionTicketKey.from_ticket(ticket),
+         true <- project == "#{owner}/#{repo}" do
+      :ok
+    else
+      _out_of_scope -> {:error, :not_found}
+    end
+  end
 
   defp submit(%{subject: subject} = scope, decision_id, payload, opts, keys, operation_fun) do
     with {:ok, decision} <- scoped_decision(authorized_tickets(scope, opts), decision_id, opts),
