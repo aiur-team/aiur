@@ -24,6 +24,26 @@ defmodule Aiur.GitHub.PublicationSidecarTest do
            |> String.trim() == fixture.commit_sha
   end
 
+  test "accepts a push whose remote update succeeded before the client reported failure", %{
+    tmp_dir: root
+  } do
+    fixture = publication_fixture(root)
+    git_wrapper = Path.join(root, "git-wrapper")
+    File.write!(git_wrapper, git_push_failure_wrapper())
+    File.chmod!(git_wrapper, 0o700)
+    staging = Path.join(root, "staging")
+    File.mkdir!(staging)
+
+    assert {:ok, head_sha} =
+             fixture
+             |> Map.put(:git_path, git_wrapper)
+             |> Map.put(:staging, staging)
+             |> Sidecar.run()
+
+    assert git!(root, ["--git-dir", fixture.repo_url, "rev-parse", "refs/heads/aiur/17-ticket"])
+           |> String.trim() == head_sha
+  end
+
   test "imports a format patch into staging and pushes the resulting commit", %{tmp_dir: root} do
     fixture = publication_fixture(root)
 
@@ -104,5 +124,19 @@ defmodule Aiur.GitHub.PublicationSidecarTest do
   defp git!(path, args) do
     {output, 0} = System.cmd("git", ["-C", path | args], stderr_to_stdout: true)
     output
+  end
+
+  defp git_push_failure_wrapper do
+    """
+    #!/bin/sh
+    push=0
+    for arg in "$@"; do
+      if [ "$arg" = "push" ]; then push=1; fi
+    done
+    /usr/bin/git "$@"
+    status=$?
+    if [ "$push" -eq 1 ] && [ "$status" -eq 0 ]; then exit 1; fi
+    exit "$status"
+    """
   end
 end

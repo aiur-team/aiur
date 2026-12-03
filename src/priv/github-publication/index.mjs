@@ -70,7 +70,21 @@ function publish(request) {
   } catch {
     throw new Error("commit_not_based_on_authorized_base");
   }
-  git(request.staging, ["push", "--no-verify", "origin", `${head}:refs/heads/${request.branch}`], auth);
+  try {
+    git(request.staging, ["push", "--no-verify", "origin", `${head}:refs/heads/${request.branch}`], auth);
+  } catch (pushError) {
+    try {
+      const [remoteHead] = git(request.staging, ["ls-remote", "origin", `refs/heads/${request.branch}`], auth)
+        .trim()
+        .split(/\s+/);
+      if (remoteHead === head) return head;
+    } catch {
+      // Preserve the push failure when the remote state cannot be confirmed.
+    }
+
+    throw pushError;
+  }
+
   return head;
 }
 
