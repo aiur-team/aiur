@@ -4,9 +4,9 @@ defmodule Aiur.Orchestrator.OperatorHoldSweep do
   use GenServer
   require Logger
 
-  alias Aiur.GitHub.{Config, OpenIssueSnapshot, OperatorHolds}
   alias Aiur.Instance.LeaderFence
   alias Aiur.{Issue, Project, TestTicketScope, Tracker}
+  alias Aiur.Orchestrator.OperatorHolds
 
   @interval_ms :timer.minutes(5)
   @max_snapshot_age_ms :timer.minutes(20)
@@ -34,13 +34,12 @@ defmodule Aiur.Orchestrator.OperatorHoldSweep do
   defp schedule, do: Process.send_after(self(), :sweep, @interval_ms)
 
   defp sweep(cursor) do
-    with Aiur.GitHub.Tracker <- Tracker.adapter(),
+    with {:ok, %{prefix: prefix} = reader} <- Tracker.operator_hold_reader(),
          true <- LeaderFence.allowed?(),
-         {:ok, {owner, repo}} <- Config.configured_repo(),
-         {:ok, rows, _observed_at} <- OpenIssueSnapshot.fetch_issue_rows(owner, repo, @max_snapshot_age_ms) do
-      prefix = Config.label_prefix()
+         {:ok, rows, _observed_at} <- Tracker.open_issue_labels(@max_snapshot_age_ms) do
+      opts = Map.to_list(reader)
       batch = batch(rows, prefix, cursor)
-      Enum.each(batch, &reconcile(&1, prefix))
+      Enum.each(batch, &reconcile(&1, prefix, opts))
       List.last(batch, %{id: nil}).id
     else
       _unavailable -> cursor
@@ -48,19 +47,21 @@ defmodule Aiur.Orchestrator.OperatorHoldSweep do
   end
 
   defp batch(rows, prefix, cursor) do
-    eligible =
-      rows
-      |> Enum.filter(&(OperatorHolds.labels(&1.labels, prefix) != [] and TestTicketScope.allowed_identifier?(&1.id)))
-      |> Enum.sort_by(& &1.id)
+    issues =
+      for {id, %{labels: labels}} <- rows,
+          OperatorHolds.labels(labels, prefix) != [],
+          TestTicketScope.allowed_identifier?(id),
+          do: %Issue{id: id, identifier: id, labels: labels}
 
+    eligible = Enum.sort_by(issues, & &1.id)
     {processed, pending} = Enum.split_while(eligible, &(cursor != nil and &1.id <= cursor))
     Enum.take(pending ++ processed, @batch_size)
   end
 
-  defp reconcile(row, prefix) do
-    case OperatorHolds.reconcile(struct(Issue, row), prefix) do
+  defp reconcile(issue, prefix, opts) do
+    case OperatorHolds.reconcile(issue, prefix, opts) do
       :ok -> :ok
-      {:error, reason} -> Logger.warning("Operator hold sweep deferred issue=#{row.id} reason=#{inspect(reason)}")
+      {:error, reason} -> Logger.warning("Operator hold sweep deferred issue=#{issue.id} reason=#{inspect(reason)}")
     end
   end
 end

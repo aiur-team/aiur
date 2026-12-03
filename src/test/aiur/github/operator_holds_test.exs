@@ -1,8 +1,8 @@
-defmodule Aiur.GitHub.OperatorHoldsTest do
+defmodule Aiur.Orchestrator.OperatorHoldsTest do
   use ExUnit.Case, async: true
 
-  alias Aiur.GitHub.OperatorHolds
   alias Aiur.{Issue, WorkflowEngine}
+  alias Aiur.Orchestrator.OperatorHolds
 
   @applied ~U[2026-10-12 12:00:00Z]
 
@@ -12,7 +12,7 @@ defmodule Aiur.GitHub.OperatorHoldsTest do
     opts = [
       policy: &WorkflowEngine.operator_holds(&1, policy),
       leader: fn -> true end,
-      daemon_account: "aiur[bot]",
+      author: fn -> {:ok, "aiur[bot]"} end,
       bot_account: "aiur-worker",
       pause_writer: fn _ -> {:ok, nil} end,
       current_issue: &{:ok, &1}
@@ -75,7 +75,7 @@ defmodule Aiur.GitHub.OperatorHoldsTest do
 
     for login <- ["aiur-worker", "other-gateway[bot]", "operator-shared-pat"] do
       events = [event("agent:paused", 10, @applied, login)]
-      opts = opts |> Keyword.put(:daemon_account, "operator-shared-pat") |> tracker_callbacks(tracker, events)
+      opts = opts |> Keyword.put(:author, fn -> {:ok, "operator-shared-pat"} end) |> tracker_callbacks(tracker, events)
       assert :ok = run(issue, opts, 24 * 60)
     end
 

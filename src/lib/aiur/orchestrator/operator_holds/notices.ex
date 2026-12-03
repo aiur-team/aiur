@@ -1,19 +1,16 @@
-defmodule Aiur.GitHub.OperatorHolds.Notices do
+defmodule Aiur.Orchestrator.OperatorHolds.Notices do
   @moduledoc false
 
-  alias Aiur.GitHub.{Access, AgentMarker, Comments, Config}
   alias Aiur.Instance.LeaderFence
   alias Aiur.Orchestrator.TicketTransition
-
-  @caller "operator_hold_expiry"
 
   # The notice precedes deletion so a failed or indeterminate comment never
   # silently releases a hold. Each marker belongs to a single label generation.
   @spec reconcile(String.t(), map(), keyword()) :: {:ok, :wait | :release} | {:error, term()}
   def reconcile(id, hold, opts) do
-    comments = Keyword.get(opts, :comments, &read_comments/1)
+    comments = Keyword.fetch!(opts, :comments)
 
-    with {:ok, author} <- author(opts),
+    with {:ok, author} <- Keyword.fetch!(opts, :author).(),
          {:ok, comments} <- comments.(id) do
       reminder = notice(comments, hold, "remind", author)
       act(id, hold, reminder, comments, author, opts)
@@ -73,52 +70,8 @@ defmodule Aiur.GitHub.OperatorHolds.Notices do
   end
 
   defp posted_notice?(%{"user" => %{"login" => login}, "body" => body}, suffix, author) when is_binary(login) and is_binary(body) do
-    body = body |> String.trim_trailing() |> String.replace_suffix("\n\n" <> AgentMarker.marker(), "")
     String.downcase(login) == String.downcase(author) and String.ends_with?(body, suffix)
   end
 
   defp posted_notice?(_comment, _suffix, _author), do: false
-
-  @spec author(keyword()) :: {:ok, String.t()} | {:error, term()}
-  def author(opts) do
-    case Keyword.get_lazy(opts, :daemon_account, &Config.daemon_account/0) do
-      account when is_binary(account) -> {:ok, account}
-      nil -> authenticated_pat_user()
-    end
-  end
-
-  # PAT-only installations can omit github.bot_account. /user establishes
-  # the write identity with the same primary credential used for issue comments.
-  defp authenticated_pat_user do
-    with {:ok, token} <- Access.require_token() do
-      key = {__MODULE__, :pat_user}
-      digest = :crypto.hash(:sha256, token)
-
-      case Process.get(key) do
-        {^digest, login} -> {:ok, login}
-        _uncached -> fetch_pat_user(key, digest, token)
-      end
-    end
-  end
-
-  defp fetch_pat_user(key, digest, token) do
-    request = fn req -> Access.default_request_fun(Map.put(req, :github_intent, :label_applier)) end
-
-    case Access.fetch_json_map(request, token, Access.base_url() <> "/user", caller: @caller) do
-      {:ok, %{"login" => login}} when is_binary(login) and login != "" ->
-        Process.put(key, {digest, login})
-        {:ok, login}
-
-      _unavailable ->
-        {:error, :operator_hold_notice_author_unavailable}
-    end
-  end
-
-  defp read_comments(id) do
-    request = fn req -> Access.default_request_fun(Map.put(req, :caller, @caller)) end
-
-    with {:ok, comments, _etag} <- Comments.fetch_issue_comments_conditional(id, request_fun: request) do
-      {:ok, comments}
-    end
-  end
 end
