@@ -62,6 +62,6 @@ defmodule Aiur.Tracker.StateTransitions do
   def allowed?(from, to, writer), do: MapSet.member?(@transitions, {from, to, writer})
 
   @doc false
-  @spec transitions() :: MapSet.t()
-  def transitions, do: @transitions
+  @spec transitions() :: [{term(), term(), atom()}]
+  def transitions, do: MapSet.to_list(@transitions)
 end

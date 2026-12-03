@@ -114,6 +114,7 @@ defmodule Aiur.AgentRunner.MergedNoopTest do
   defp issue(ctx, state), do: %Aiur.Issue{id: "gid-#{ctx.identifier}", identifier: ctx.identifier, state: state, labels: ["agent:#{state}"]}
 
   defp run_loop(ctx, issue, opts) do
+    Application.put_env(:aiur, :memory_tracker_issues, [issue])
     for _ <- 1..10, do: send(self(), {:resume_agent, 1})
 
     opts =

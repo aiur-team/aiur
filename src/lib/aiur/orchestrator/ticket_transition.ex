@@ -10,7 +10,7 @@ defmodule Aiur.Orchestrator.TicketTransition do
   """
 
   require Logger
-  alias Aiur.{Alerts, Issue, Orchestrator, Tracker}
+  alias Aiur.{Issue, Orchestrator, Signal, Tracker}
   alias Aiur.GitHub.{Config, Labels, StatePolicy}
   alias Aiur.LandingWatch.{AgentReviewArmRetry, Journal, WorkerHandoff}
   alias Aiur.Orchestrator.{AgentTeardown, CiLifecycle, Effect, HumanReview, PauseResume, RetryEngine, State}
@@ -94,7 +94,7 @@ defmodule Aiur.Orchestrator.TicketTransition do
 
   defp emit_refusal(opts, message) do
     issue = opts[:identifier] || opts[:issue_id]
-    emit = Keyword.get(opts, :emit_state_label_alert_fun, &Alerts.emit_system/2)
+    emit = Keyword.get(opts, :emit_state_label_alert_fun, &Signal.alert/2)
 
     emit.("ticket.#{issue}.state_transition_refused",
       message: "#{message} on ticket #{issue}.",
@@ -231,9 +231,15 @@ defmodule Aiur.Orchestrator.TicketTransition do
   defp write_tracker_marker(tracker, issue_id, :remove, label), do: tracker.remove_label(issue_id, label)
 
   defp lifecycle_label?(label, opts) do
-    prefix = Keyword.get_lazy(opts, :label_prefix, &Config.label_prefix/0)
     normalized = String.downcase(label)
-    Enum.any?(Config.lifecycle_label_prefixes(prefix), &(normalized in Labels.state_labels(&1)))
+
+    with [label_prefix, _state] <- String.split(normalized, ":", parts: 2),
+         true <- normalized in Labels.state_labels(label_prefix) do
+      prefix = Keyword.get_lazy(opts, :label_prefix, &Config.label_prefix/0)
+      label_prefix in Config.lifecycle_label_prefixes(prefix)
+    else
+      _ -> false
+    end
   end
 
   defp maybe_record_pause_writer(issue_id, action, label, :approval_pause, :ok, opts)
