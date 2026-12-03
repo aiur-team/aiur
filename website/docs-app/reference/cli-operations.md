@@ -487,7 +487,7 @@ A merge-queue rule reports `ENQUEUED`, never a direct merge; rerun after GitHub 
 |---------|----------|---------|
 | `aiur ownership migrate --map <prefix>=<gateway> [--map ...] [--apply] [--json]` | Plan or apply ownership claims for open tickets with exactly one mapped state prefix. | `aiur ownership migrate --map "pc=$PC_ID" --map "agent=$NUC_ID"` |
 
-See the [migration and rollback guide](/guide/quick-start#migrate-split-label-prefixes-to-durable-ownership) for peer prerequisites and dry-run output.
+Use each daemon's configured state-label prefix as the map key. The command warns on stderr for each prefix that matches no open ticket state label. See the [migration and rollback guide](/guide/quick-start#migrate-split-label-prefixes-to-durable-ownership) for peer prerequisites and dry-run output.
 
 ## Submit local CI evidence
 
