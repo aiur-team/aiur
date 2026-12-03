@@ -16,7 +16,7 @@ defmodule Aiur.Orchestrator.Dispatcher.HoldsAndAlerts do
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.IssueSync.AttentionSnapshot
   alias Aiur.Orchestrator.MachineGrant
-  alias Aiur.Orchestrator.State
+  alias Aiur.Orchestrator.{State, StatusReport}
   alias Aiur.Orchestrator.TrackerHealth
   alias Aiur.Signal
   alias Aiur.Tracker
@@ -79,7 +79,7 @@ defmodule Aiur.Orchestrator.Dispatcher.HoldsAndAlerts do
 
         # The candidate chain is asynchronous: judge its outcome when it ends
         # (#3683). An admission hold never starts it; `capacity_hold` names that.
-        chain_done = fn current, stop_reason -> DispatchOutcome.record(state, current, issues, log_fun, stop_reason) end
+        chain_done = fn current, stop_reason -> record_outcome(state, current, issues, log_fun, stop_reason) end
         choose_opts = Keyword.put(opts, :dispatch_chain_done_fun, chain_done)
 
         state
@@ -96,6 +96,17 @@ defmodule Aiur.Orchestrator.Dispatcher.HoldsAndAlerts do
 
         DispatchOutcome.record(state, next, issues, log_fun)
     end
+  end
+
+  defp record_outcome(before, current, issues, log_fun, stop_reason) do
+    next = DispatchOutcome.record(before, current, issues, log_fun, stop_reason)
+
+    if next.poll_check_in_progress != true and next.snapshot_ready? and next.candidate_snapshot_fresh? and
+         before.dispatch_decline_since != next.dispatch_decline_since do
+      StatusReport.publish_snapshot(next)
+    end
+
+    next
   end
 
   # Raises `system.dispatch.prewarm_blocked` only once a prewarm hold has

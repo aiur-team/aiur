@@ -17,10 +17,10 @@ signal trustworthy.
 
 ### State labels
 
-There are exactly **eleven** state suffixes (`src/lib/aiur/github/labels.ex:23-25`):
+There are **ten** workflow state suffixes:
 
 ```text
-todo  in-progress  ci-wait  human-review  rework  merging  done  error  cancelled  canceled  budget-exhausted
+todo  in-progress  ci-wait  human-review  rework  merging  done  error  cancelled  budget-exhausted
 ```
 | Label | Meaning |
 | --- | --- |
@@ -33,10 +33,10 @@ todo  in-progress  ci-wait  human-review  rework  merging  done  error  cancelle
 | `agent:done` | Work complete. Terminal. |
 | `agent:error` | The agent hit an execution failure. In neither the active nor the terminal set, so it is never auto-redispatched — an operator (or bounded auto-resume on transient causes) must clear it. A passing CI rerun moves an unpaused error ticket with a linked PR to `agent:rework`; with `pr_health.enabled`, a blocking `CHANGES_REQUESTED` review at the current head also moves it to rework once per review. |
 | `agent:budget-exhausted` | The ticket reached its configured USD spend cap. Aiur persisted the exhaustion fence, stopped its agent, and closed the ticket. This is terminal and distinct from failure or cancellation. |
-| `agent:cancelled` / `agent:canceled` | Terminal cancellation. **Both spellings exist**; both are real labels. |
+| `agent:cancelled` | Terminal cancellation. Historical `agent:canceled` labels read as `cancelled`. |
 
-The built-in terminal states are `done | cancelled | canceled | budget-exhausted`
-(`src/lib/aiur/github/state_policy.ex:23,31`). The two `@no_agent_work_states`
+The built-in terminal states are `done | cancelled | budget-exhausted`
+(`Aiur.GitHub.StatePolicy`). The two `@no_agent_work_states`
 — `merging` and `ci-wait` — stay active for polling and fence purposes but are
 never dispatchable (`Aiur.Orchestrator.DispatchPolicy.IssueStates`).
 
@@ -114,16 +114,23 @@ retry a latched ticket, first run `aiur reset-budget <ticket>`.
 
 ## Review and outcome gates
 
-Use `creator-facing` when a ticket needs creator review. Before `human-review`,
-an open Command routed to the creator must exist. A missing card or unavailable
-Command store refuses handoff so the agent can retry after recording it.
+Use `creator-facing` when a ticket needs creator review. When the store is
+readable, a `human-review` handoff requires an open Command routed to the
+creator. If outcome evidence stays unreadable for ten minutes, Aiur alerts
+and allows the next handoff attempt to continue through the remaining PR checks.
+
+New dispatch holds for up to ten minutes when the blocking Command store or
+spend-cap evidence is unreadable. The next dispatch check after the deadline
+alerts and proceeds without the unreadable evidence. Tracker backoff still
+applies. A successful store read restores normal enforcement.
 
 A worker in `rework` can hand the ticket to `human-review` after its latest
-round PR merges. The ticket must have an open creator Command, and any open
-replacement PR goes through the normal PR handoff checks.
+round PR merges. The same creator Command check and outage deadline apply.
+Any open replacement PR goes through the normal PR handoff checks.
 
-Use `engineering-only` for engineering review; handoff requires an open Command
-with `audience: executor`.
+Use `engineering-only` for engineering review. With readable evidence, handoff
+requires an open Command with `audience: executor`. The same outage deadline
+applies.
 
 After merge, the ticket reaches `done` without a creator verdict. Its open
 Command remains available to creator and Executor; answers retain actor,
@@ -147,6 +154,11 @@ idempotently.
 When the no-op turn bound or normal turn limit stops an agent, a newly opened or
 moved PR goes to `ci-wait` while checks are pending or unavailable. Once CI
 finishes, the ticket goes to `human-review`.
+
+Fresh dispatch, rework, resume, and retry use the same native dependency gate.
+When a prerequisite still holds the ticket at the no-op bound, Aiur releases
+the worker and keeps the ticket eligible to dispatch automatically after the
+dependency clears.
 
 At the no-op bound, verified rework with no new PR head becomes `error`, and so
 does a ticket whose open PR fails the PR body check, such as a draft. Kept

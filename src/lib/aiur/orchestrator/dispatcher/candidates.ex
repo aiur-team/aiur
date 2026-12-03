@@ -15,28 +15,28 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   alias Aiur.Orchestrator.{AdoptedBoot, AuthorizationDecline}
   alias Aiur.Orchestrator.Dispatcher.{DependencyObservation, Launch, Selection, SharedLeaseDispatch}
   alias Aiur.Orchestrator.DispatchPolicy
-  alias Aiur.Orchestrator.HoldDecline
-  alias Aiur.Orchestrator.OptimisticSlots
+  alias Aiur.Orchestrator.{HoldDecline, OptimisticSlots}
   alias Aiur.Orchestrator.PauseGuard
   alias Aiur.Orchestrator.QueueSetSlots
   alias Aiur.Orchestrator.Slots
-  alias Aiur.Orchestrator.State
-  alias Aiur.Orchestrator.TrackerHealth
-  alias Aiur.Orchestrator.TrackerTasks
+  alias Aiur.Orchestrator.{State, TrackerHealth, TrackerTasks}
+  alias Aiur.Project.Context, as: ProjectContext
   alias Aiur.Signal
+  alias Aiur.Signal.StoreOutage
   alias Aiur.Tracker
 
-  # Refreshes the open-blocking-Command ticket set in State from the local store.
-  # The dispatch gate is fail-closed: `:unavailable` (the decision store could
-  # not be read) holds every new dispatch, because an open blocking Command is
-  # indistinguishable from an empty store when the store cannot be read. The
-  # Reconciler reads the same value but fails OPEN (it never stops healthy
-  # running agents on a store outage).
-  @spec refresh_blocked_ticket_ids(State.t(), GenServer.server()) :: State.t()
-  def refresh_blocked_ticket_ids(%State{} = state, store \\ Commands.default_store()) do
+  @spec refresh_blocked_ticket_ids(State.t(), GenServer.server(), keyword()) :: State.t()
+  def refresh_blocked_ticket_ids(%State{} = state, store \\ Commands.default_store(), outage_opts \\ []) do
+    key = {:decision, {ProjectContext.current_id(), store}}
+
     case Commands.blocked_ticket_ids(store) do
-      {:ok, %MapSet{} = ids} -> %{state | blocked_ticket_ids: ids}
-      {:error, :store_unavailable} -> %{state | blocked_ticket_ids: :unavailable}
+      {:ok, %MapSet{} = ids} ->
+        StoreOutage.release?(key, false, outage_opts)
+        %{state | blocked_ticket_ids: ids}
+
+      {:error, :store_unavailable} ->
+        released? = StoreOutage.release?(key, true, outage_opts)
+        %{state | blocked_ticket_ids: if(released?, do: :unavailable_released, else: :unavailable)}
     end
   end
 
@@ -136,15 +136,15 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
         reason == :claimed_without_runtime
       )
     else
-      state
+      record_dispatch_decline(state, issue, reason, nil, false)
     end
   end
 
   def maybe_emit_dispatch_decline(%State{} = state, %Issue{} = issue, {:waiting_state, _} = reason),
     do: record_dispatch_decline(state, issue, reason, nil, false)
 
-  def maybe_emit_dispatch_decline(%State{} = state, %Issue{} = issue, _reason),
-    do: clear_dispatch_decline(state, issue)
+  def maybe_emit_dispatch_decline(%State{} = state, %Issue{} = issue, reason),
+    do: record_dispatch_decline(state, issue, reason, nil, false)
 
   @doc false
   @spec hold_cached_dependencies(State.t(), [Issue.t()], term(), term()) :: State.t()
@@ -271,13 +271,11 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
     do: emit_dispatch_attempt_decline(state, issue, :missing_after_revalidation, false)
 
   defp apply_dispatch_validation(state, _issue, _attempt, _host, _opts, {:skip, %Issue{} = refreshed}) do
-    reason =
-      case DispatchPolicy.dispatch_decision(refreshed, state) do
-        {:skip, reason} -> {:stale_after_revalidation, reason}
-        :dispatch -> :stale_after_revalidation
-      end
-
-    emit_dispatch_attempt_decline(state, refreshed, reason, false)
+    case DispatchPolicy.dispatch_decision(refreshed, state) do
+      {:skip, :dependency} -> maybe_emit_dispatch_decline(state, refreshed, :dependency)
+      {:skip, reason} -> emit_dispatch_attempt_decline(state, refreshed, {:stale_after_revalidation, reason}, false)
+      :dispatch -> emit_dispatch_attempt_decline(state, refreshed, :stale_after_revalidation, false)
+    end
   end
 
   defp apply_dispatch_validation(state, issue, _attempt, _host, _opts, result) do
@@ -292,7 +290,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
      Map.get(state.auto_resume, id), Map.get(state.retry_attempts, id)}
   end
 
-  # A todo or rework ticket held by an open dependency cannot dispatch whatever its
+  # An active ticket held by an open dependency cannot dispatch whatever its
   # refreshed state says, so the dependency gate runs first and a held ticket
   # spends no `issue_by_id` refresh and no `dispatch_authorization` read. Before
   # #2714 every held dependent paid both on every pass, which was a third of a
@@ -301,9 +299,8 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   # Only a definite hold short-circuits. A failed or odd hydration, an issue
   # with no dependency hold, and an issue also held on a blocking Command
   # (whose decline reason takes precedence) all take the ordinary path, which
-  # refreshes the issue and runs every gate again, fail-closed as before. The
-  # gate needs the candidate to be `todo` or `rework`, and the candidate's state is the
-  # latest tracker poll's.
+  # refreshes the issue and runs every gate again. The candidate state comes
+  # from the latest tracker poll.
   defp held_by_dependency_before_refresh(blocked_ids, %Issue{} = issue, opts) do
     hydrator = Keyword.get(opts, :blocked_by_hydrator, &default_blocked_by_hydrator/1)
 

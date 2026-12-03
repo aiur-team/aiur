@@ -5,7 +5,7 @@ defmodule Aiur.AgentRunner.TurnCompletion do
 
   require Logger
   alias Aiur.AgentCompaction.Handoff
-  alias Aiur.AgentRunner.{GitHubRefreshOutage, MergedNoop, NoopWait, ReworkFindings, ReworkHandoff, ReworkHandoffGuard, SessionIdentity, TurnAlerts, TurnLoop, TurnProgress}
+  alias Aiur.AgentRunner.{DependencyHold, GitHubRefreshOutage, MergedNoop, NoopWait, ReworkFindings, ReworkHandoff, ReworkHandoffGuard, SessionIdentity, TurnAlerts, TurnLoop, TurnProgress}
   alias Aiur.CodingAgent.CapacityGate
   alias Aiur.{Commands, Config, Issue}
   alias Aiur.Commands.OptionalDefaults
@@ -151,16 +151,20 @@ defmodule Aiur.AgentRunner.TurnCompletion do
       "aiur_autonomous_loop phase=noop_bound_reached elapsed_ms=#{Aiur.Boot.elapsed_ms()} identifier=#{refreshed_issue.identifier} turn=#{turn_number}/#{TurnLoop.max_turns_display(max_turns)} noop_turns=#{progress.consecutive_noops} cap=#{cap}"
     )
 
-    case noop_handoff(turn_context, refreshed_issue) do
-      {:handoff, result} ->
-        result
+    if DependencyHold.held?(refreshed_issue, turn_context.opts, :refreshed) do
+      TurnLoop.return_completed(turn_context, refreshed_issue)
+    else
+      case noop_handoff(turn_context, refreshed_issue) do
+        {:handoff, result} ->
+          result
 
-      :none ->
-        complete_noop_bound_without_handoff(turn_context, refreshed_issue, progress, witness, cap)
+        :none ->
+          complete_noop_bound_without_handoff(turn_context, refreshed_issue, progress, witness, cap)
 
-      {:error, reason} ->
-        log_refused_handoff(refreshed_issue, reason)
-        complete_noop_bound_without_handoff(turn_context, refreshed_issue, progress, witness, cap)
+        {:error, reason} ->
+          log_refused_handoff(refreshed_issue, reason)
+          complete_noop_bound_without_handoff(turn_context, refreshed_issue, progress, witness, cap)
+      end
     end
   end
 

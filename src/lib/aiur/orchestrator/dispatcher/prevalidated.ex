@@ -9,20 +9,21 @@ defmodule Aiur.Orchestrator.Dispatcher.Prevalidated do
 
   alias Aiur.Issue
   alias Aiur.Orchestrator.ConfirmedBlockers
+  alias Aiur.Orchestrator.Dispatcher.Candidates
   alias Aiur.Orchestrator.Dispatcher.Launch
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.State
   alias Aiur.Tracker
 
   @doc false
-  @spec check(term(), keyword()) :: {:ok, term()} | {:error, :waiting_for_dependencies | {:dependency_hydration_failed, term()}}
+  @spec check(term(), keyword()) :: {:ok, term()} | {:held, Issue.t()} | {:error, {:dependency_hydration_failed, term()}}
   def check(%Issue{} = issue, opts) do
     cond do
-      ConfirmedBlockers.holding(issue) != [] ->
-        {:error, :waiting_for_dependencies}
-
       Keyword.get(opts, :dependency_checked, false) ->
-        {:ok, issue}
+        gate({:ok, issue})
+
+      ConfirmedBlockers.holding(issue) != [] ->
+        {:held, issue}
 
       true ->
         hydrator = Keyword.get(opts, :blocked_by_hydrator, &Tracker.hydrate_blocked_by/1)
@@ -34,7 +35,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Prevalidated do
 
   defp gate({:ok, %Issue{} = hydrated}) do
     if DispatchPolicy.issue_held_by_dependency?(hydrated, DispatchPolicy.terminal_state_set()),
-      do: {:error, :waiting_for_dependencies},
+      do: {:held, hydrated},
       else: {:ok, hydrated}
   end
 
@@ -47,8 +48,8 @@ defmodule Aiur.Orchestrator.Dispatcher.Prevalidated do
   def dispatch_prevalidated_issue(%State{} = state, %Issue{} = issue, opts \\ []) do
     case check(issue, opts) do
       {:ok, hydrated} -> Launch.dispatch_prevalidated_issue(state, hydrated, opts)
+      {:held, hydrated} -> {{:error, :waiting_for_dependencies}, Candidates.maybe_emit_dispatch_decline(state, hydrated, :dependency)}
       {:error, {:dependency_hydration_failed, _}} -> {{:error, :dependency_hydration_failed}, state}
-      {:error, reason} -> {{:error, reason}, state}
     end
   end
 end

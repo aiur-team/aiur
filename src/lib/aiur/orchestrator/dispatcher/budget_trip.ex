@@ -7,7 +7,7 @@ defmodule Aiur.Orchestrator.Dispatcher.BudgetTrip do
   require Logger
 
   alias Aiur.{CodeHost, Config, Issue, Tracker}
-  alias Aiur.GitHub.{Issues, StatePolicy}
+  alias Aiur.GitHub.Issues
   alias Aiur.Orchestrator.Dispatcher.Budgets
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.StalledRootDecisions
@@ -49,19 +49,7 @@ defmodule Aiur.Orchestrator.Dispatcher.BudgetTrip do
   end
 
   defp write_lifetime_latch_state(issue, identifier, target) do
-    result =
-      if Tracker.adapter() == Aiur.GitHub.Tracker do
-        prefix = Aiur.GitHub.Config.label_prefix()
-
-        with :ok <- TicketTransition.write_marker(identifier, :add, "needs-triage", writer: :dispatcher),
-             :ok <- TicketTransition.write_state(identifier, target, writer: :dispatcher, expected_state: issue.state) do
-          TicketTransition.write_marker(identifier, :remove, StatePolicy.state_label(prefix, target), writer: :dispatcher)
-        end
-      else
-        TicketTransition.write_state(identifier, target, writer: :dispatcher, expected_state: issue.state)
-      end
-
-    case result do
+    case TicketTransition.write_state(identifier, target, writer: :dispatcher, expected_state: issue.state) do
       {:error, {:stale_issue_state, _expected, _actual}} = error ->
         confirm_lifetime_latch_state(error, identifier, target)
 
