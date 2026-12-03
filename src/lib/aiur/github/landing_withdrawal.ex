@@ -95,7 +95,7 @@ defmodule Aiur.GitHub.LandingWithdrawal do
     with {:ok, token} <- Access.require_token(opts) do
       request_fun = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
 
-      case Access.github_graphql(request_fun, token, @auto_merge, %{"id" => node_id, "head" => head}, caller: "agent_review_auto_merge") do
+      case Access.github_graphql(request_fun, token, @auto_merge, %{"id" => node_id, "head" => head}, caller: Keyword.get(opts, :caller, "agent_review_auto_merge")) do
         {:ok, %{"data" => %{"enablePullRequestAutoMerge" => %{}}}} -> :ok
         {:ok, _} -> {:error, :auto_merge_unconfirmed}
         {:error, _} = error -> error

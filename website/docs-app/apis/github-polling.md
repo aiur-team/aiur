@@ -87,6 +87,10 @@ Only required checks decide a failure: a red check that nothing requires does no
 
 Canceled runs get one exact-head rerun through the recovery journal. Landing watcher requeues approved PRs for infrastructure, inherited-base, or known non-PR failures. It requeues tests linked to an open flake issue or base failure in 24h; other failures route to rework with job details. It checks attribution and cancels stale groups.
 
+For the configured base, the landing watcher also checks the first queue entry. After 20 minutes of observing the same merge-group commit in `AWAITING_CHECKS` with zero GitHub Actions suites, it verifies the entry and suites again, then tries one dequeue and re-arm of auto-merge per PR head. This uses the shared cap of four automatic requeues per 15 minutes.
+
+Any Actions suite or an unavailable suites response prevents the dequeue. If the head again reaches the threshold, Aiur raises one attention with the PR, entry and merge-group SHA.
+
 Immediately before first enqueue, the watcher rechecks the approved head and requires GitHub to report `MERGEABLE` with a `CLEAN` or `UNSTABLE` merge state. A conflict is handled by the existing rebase-only rework path; an unavailable or unknown verdict holds for the next poll.
 
 Before rework, the watcher tries GitHub's `update-branch` itself for a conflicting PR. This covers a conflict seen by the poll, by the pre-enqueue read, or after GitHub drops the PR from the queue for `merge_conflict`.

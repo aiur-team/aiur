@@ -7,7 +7,7 @@ defmodule Aiur.LandingWatch do
   alias Aiur.Events
   alias Aiur.GitHub.{Access, CiReadiness, CIRecovery, Client, HumanReviewGate}
   alias Aiur.LandingWatch.{Classifier, ConflictRouting, ConflictUpdate, DisjointFailureCache, Journal, LandingReconciliation, LocalRead, Observer, PrRerun}
-  alias Aiur.LandingWatch.{PolicyLanding, RecoveryRuntime, RunnerQueue, TicketRouting, UnapprovedRecovery}
+  alias Aiur.LandingWatch.{MergeQueueHead, PolicyLanding, RecoveryRuntime, RunnerQueue, TicketRouting, UnapprovedRecovery}
   alias Aiur.PrMerge.Queue
 
   @default_interval_ms 60_000
@@ -36,7 +36,8 @@ defmodule Aiur.LandingWatch do
 
   @impl true
   def handle_call(:state, _from, state) do
-    extra = %{merge_group_requeues_by_hour: Journal.merge_group_requeues_by_hour(state.opts), rerun_backlog: Journal.rerun_backlog(state.opts)}
+    queue_head = with {:ok, journal} <- Journal.state(state.opts), do: MergeQueueHead.snapshot(journal)
+    extra = %{merge_group_requeues_by_hour: Journal.merge_group_requeues_by_hour(state.opts), rerun_backlog: Journal.rerun_backlog(state.opts), queue_head: queue_head}
     {:reply, Map.merge(Map.take(state, [:watcher, :last_poll_at_ms, :last_error]), extra), state}
   end
 
