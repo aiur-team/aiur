@@ -13,6 +13,15 @@ review work that touches the areas below.
 Entries are newest first. Each one has a date, the decision, the reason, and the
 tickets that carry it out.
 
+## 2026-12-03
+
+### Final merges finish tickets
+
+Kevin confirmed that the final merge closes the ticket and releases its worker
+slot immediately. Creator outcomes and post-deploy checks go into one follow-up
+Command so they can be recorded after completion. This reverses #8052 and is
+implemented by #8616. Epics still require completed child work.
+
 ## 2026-12-02
 
 ### Gateways: independent machines with one reconciled view

@@ -4,7 +4,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.OutcomeGate do
   alias Aiur.Commands.OutcomeGate
   alias Aiur.Orchestrator.{Lifecycle, MergeStateWriter, Reconciler, TrackerTasks}
   alias Aiur.Orchestrator.MergedTicketReconciler.ClosedRepair
-  alias Aiur.PostDeployChecklist
+  alias Aiur.Orchestrator.CommentWake
 
   @spec hold_open(map(), map(), map(), keyword(), list(), function()) :: {map(), list()}
   def hold_open(state, issue, merge, opts, retained, failed_fun) do
@@ -100,6 +100,21 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.OutcomeGate do
 
         case update.(issue.identifier, target, expected) do
           :ok when target == "done" ->
+            state =
+              CommentWake.mark_pr_merged_issue_done(
+                state,
+                issue.identifier,
+                opts
+                |> Keyword.merge(
+                  target_state: "done",
+                  completed_issue: issue,
+                  recent_merge: merge,
+                  pr_number: merge.number,
+                  update_issue_state_fun: fn _, _ -> :ok end,
+                  merger_allowed_fun: fn _ -> true end
+                )
+              )
+
             callbacks.reconciled.(issue, merge, 0, 0, opts)
             callbacks.record.(state, issue, merge)
 
@@ -134,23 +149,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.OutcomeGate do
 
   @spec closed_gate_required?(map()) :: boolean()
   def closed_gate_required?(issue) do
-    labels = issue.labels || []
-
-    if Enum.any?(labels, &(&1 in ["creator-facing", "epic"])) do
-      true
-    else
-      case {PostDeployChecklist.status(), PostDeployChecklist.list()} do
-        {:ok, checks} when is_list(checks) ->
-          Enum.any?(checks, &(&1["ticket"] == issue.identifier and is_nil(&1["done_at"])))
-
-        _unavailable ->
-          true
-      end
-    end
-  rescue
-    _error -> true
-  catch
-    :exit, _reason -> true
+    "epic" in (issue.labels || [])
   end
 
   defp update_closed_issue(state, issue, merge, opts, update, target, failed_fun) do

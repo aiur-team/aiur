@@ -18,13 +18,16 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.StrandedWork do
   alias Aiur.{Config, Signal, Tracker}
   alias Aiur.GitHub.Access
   alias Aiur.GitHub.Config, as: GitHubConfig
-  alias Aiur.Orchestrator.{CommentWake, State, TicketTransition, TrackerTasks}
+  alias Aiur.Orchestrator.{CommentWake, MergeClosingEvidence, State, TicketTransition, TrackerTasks}
   alias Aiur.Orchestrator.CommentWake.MergedPr
   alias Aiur.Orchestrator.OperatorMessages.Enqueue
 
   @spec mark_merged(State.t(), String.t() | integer(), keyword()) :: State.t()
   def mark_merged(%State{} = state, identifier, opts \\ []) do
-    identifier = to_string(identifier)
+    if MergeClosingEvidence.integration_merge?(opts[:base_ref]), do: route_merge(state, to_string(identifier), opts), else: state
+  end
+
+  defp route_merge(state, identifier, opts) do
     entry = State.find_running_by_identifier(state.running, identifier)
     workspace = if is_map(entry), do: Map.get(entry, :workspace_path)
     head_sha = Keyword.get(opts, :head_sha)

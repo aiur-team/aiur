@@ -63,6 +63,26 @@ defmodule Aiur.Orchestrator.AgentTeardown do
     terminate_running_issue(state, issue_id, true, terminate_reason(true), :supervised)
   end
 
+  @doc false
+  @spec clear_terminal_retries(State.t(), String.t(), String.t()) :: State.t()
+  def clear_terminal_retries(state, issue_id, identifier) do
+    {retry, retries} = Map.pop(state.retry_attempts, issue_id)
+    if is_reference((retry || %{})[:timer_ref]), do: Process.cancel_timer(retry.timer_ref)
+
+    state = %{
+      state
+      | retry_attempts: retries,
+        auto_resume: Map.delete(state.auto_resume, issue_id),
+        fallback_backoff: Map.delete(state.fallback_backoff, issue_id),
+        released_claims: Map.delete(state.released_claims, issue_id)
+    }
+
+    state
+    |> TrackerTasks.cancel({:retry_poll, issue_id})
+    |> Aiur.Orchestrator.CommentWake.ReworkRetries.cancel_ticket_retries(identifier)
+    |> RetryEngine.complete_issue(issue_id)
+  end
+
   defp terminate_running_issue(%State{} = state, issue_id, cleanup_workspace, stop_reason, repl_cleanup) do
     state = CiLifecycle.cancel_ci_wait_rewake(state, issue_id)
     state = clear_transient_reason_labels(state, issue_id)

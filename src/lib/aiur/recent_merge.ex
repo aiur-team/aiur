@@ -34,6 +34,7 @@ defmodule Aiur.RecentMerge do
           summary: String.t() | nil,
           commit_messages: [String.t()],
           url: String.t(),
+          base_ref: String.t() | nil,
           head_ref: String.t() | nil,
           head_sha: String.t() | nil,
           merge_commit_sha: String.t() | nil,
@@ -72,6 +73,7 @@ defmodule Aiur.RecentMerge do
                 title: nil,
                 summary: nil,
                 commit_messages: [],
+                base_ref: nil,
                 head_ref: nil,
                 head_sha: nil,
                 merge_commit_sha: nil,
@@ -129,20 +131,7 @@ defmodule Aiur.RecentMerge do
   @spec closing_issue_identifiers(t()) :: [String.t()]
   def closing_issue_identifiers(%__MODULE__{} = merge), do: merge |> IssueReferences.get() |> elem(0)
 
-  @doc """
-  `closing_issue_identifiers/1` against a raw pull request body.
-
-  The live `ticket.<id>.pr.merged` route resolves its ticket from the
-  `aiur/<id>-<slug>` head branch, so it needs to ask this question of the body
-  itself rather than of a stored merge record: a body saying `Refs #176` names
-  the ticket without closing it, and closing it anyway destroys an operator's
-  open checklist (#2609). Same parser, same deliberate narrowness — see
-  `closing_issue_identifiers/1`.
-
-  `repository` scopes `owner/repo#123` references; pass `nil` when the
-  repository is unknown, which keeps bare `#123` references and drops every
-  qualified one rather than guessing that a qualified reference is local.
-  """
+  @doc "Extracts same-repository closing references from a raw pull request body."
   @spec closing_issue_identifiers_in_body(String.t() | nil, String.t() | nil) :: [String.t()]
   def closing_issue_identifiers_in_body(body, repository \\ nil) do
     ClosingReferences.identifiers_in_body(body, repository)
@@ -169,6 +158,7 @@ defmodule Aiur.RecentMerge do
          {:ok, title} <- optional_text(Map.get(pull, "title"), @title_max, :title),
          {:ok, summary} <- normalized_summary(Map.get(pull, "body"), repository),
          {:ok, commit_messages} <- normalized_commit_messages(Map.get(pull, "commit_messages", [])),
+         {:ok, base_ref} <- optional_text(get_in(pull, ["base", "ref"]), @ref_max, :base_ref),
          {:ok, head_ref} <- optional_text(get_in(pull, ["head", "ref"]), @ref_max, :head_ref),
          {:ok, head_sha} <- optional_text(get_in(pull, ["head", "sha"]), @identity_max, :head_sha),
          {:ok, merge_sha} <-
@@ -188,6 +178,7 @@ defmodule Aiur.RecentMerge do
         summary: summary,
         commit_messages: commit_messages,
         url: url,
+        base_ref: base_ref,
         head_ref: head_ref,
         head_sha: head_sha,
         merge_commit_sha: merge_sha,
@@ -220,6 +211,7 @@ defmodule Aiur.RecentMerge do
         | title: prefer(incoming.title, existing.title),
           summary: prefer(incoming.summary, existing.summary),
           commit_messages: if(incoming.commit_messages == [], do: existing.commit_messages, else: incoming.commit_messages),
+          base_ref: prefer(incoming.base_ref, existing.base_ref),
           head_ref: prefer(incoming.head_ref, existing.head_ref),
           head_sha: prefer(incoming.head_sha, existing.head_sha),
           merge_commit_sha: prefer(incoming.merge_commit_sha, existing.merge_commit_sha),
@@ -253,6 +245,7 @@ defmodule Aiur.RecentMerge do
       "summary" => merge.summary,
       "commit_messages" => merge.commit_messages,
       "url" => merge.url,
+      "base_ref" => merge.base_ref,
       "head_ref" => merge.head_ref,
       "head_sha" => merge.head_sha,
       "merge_commit_sha" => merge.merge_commit_sha,
@@ -282,6 +275,7 @@ defmodule Aiur.RecentMerge do
          {:ok, title} <- optional_text(Map.get(raw, "title"), @title_max, :title),
          {:ok, summary} <- optional_text(Map.get(raw, "summary"), @summary_max, :summary),
          {:ok, commit_messages} <- normalized_commit_messages(Map.get(raw, "commit_messages", [])),
+         {:ok, base_ref} <- optional_text(Map.get(raw, "base_ref"), @ref_max, :base_ref),
          {:ok, head_ref} <- optional_text(Map.get(raw, "head_ref"), @ref_max, :head_ref),
          {:ok, head_sha} <- optional_text(Map.get(raw, "head_sha"), @identity_max, :head_sha),
          {:ok, merge_sha} <-
@@ -311,6 +305,7 @@ defmodule Aiur.RecentMerge do
         summary: summary,
         commit_messages: commit_messages,
         url: url,
+        base_ref: base_ref,
         head_ref: head_ref,
         head_sha: head_sha,
         merge_commit_sha: merge_sha,
@@ -340,6 +335,7 @@ defmodule Aiur.RecentMerge do
 
   defp with_content_hash(merge) do
     hash_fields = [:content_hash, :reconciled_ticket_ids, :issue_references, :closing_issue_ids]
+    hash_fields = if is_nil(merge.base_ref), do: [:base_ref | hash_fields], else: hash_fields
     hash_fields = if merge.commit_messages == [], do: [:commit_messages | hash_fields], else: hash_fields
 
     hash =

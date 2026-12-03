@@ -5,13 +5,14 @@ defmodule Aiur.Orchestrator.CommentWake.ReferenceMergeBookkeeping do
 
   alias Aiur.GitHub.Config
   alias Aiur.Orchestrator.MergeStateWriter
-  alias Aiur.Orchestrator.MergeTransition
+  alias Aiur.Orchestrator.{MergeTransition, TicketTransition}
   alias Aiur.RecentMergeStore
 
   @spec write(String.t() | integer(), keyword(), function()) :: :ok
   def write(identifier, opts, emit_alert_fun) do
     [
       {:merge_queued_label_cleanup, fn -> MergeStateWriter.clear_nonterminal_merge_queued(identifier, opts) end},
+      {:reference_comment, fn -> comment(identifier, opts) end},
       {:reconciliation_marker, fn -> mark_ticket_reconciled(identifier, opts) end}
     ]
     |> Enum.each(fn {step, write} ->
@@ -29,6 +30,11 @@ defmodule Aiur.Orchestrator.CommentWake.ReferenceMergeBookkeeping do
     end)
 
     :ok
+  end
+
+  defp comment(identifier, opts) do
+    write = Keyword.get(opts, :create_comment_fun, &TicketTransition.write_comment(&1, &2, writer: :merged_ticket_reconciler))
+    write.(identifier, "PR #{opts[:pr_number] || "?"} referencing this ticket merged (#{opts[:pr_url] || "unknown PR"}).")
   end
 
   defp mark_ticket_reconciled(identifier, opts) do
@@ -49,7 +55,7 @@ defmodule Aiur.Orchestrator.CommentWake.ReferenceMergeBookkeeping do
   end
 
   defp merge_repository(opts) do
-    Keyword.get(opts, :repo_fun, &Config.repo/0).()
+    opts[:repository] || Keyword.get(opts, :repo_fun, &Config.repo/0).()
   rescue
     _error -> nil
   end

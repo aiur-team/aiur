@@ -138,8 +138,9 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
                 send(parent, {:label_removed, identifier, label})
                 :ok
               end,
-              update_issue_state_fun: fn _identifier, _state_name ->
-                flunk("a Refs merge must not write a ticket state")
+              update_issue_state_fun: fn identifier, target ->
+                send(parent, {:transition, identifier, target})
+                :ok
               end,
               create_comment_fun: fn identifier, body ->
                 send(parent, {:triage_comment, identifier, body})
@@ -147,9 +148,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
               end,
               emit_alert_fun: fn name, _opts -> send(parent, {:alert, name}) end,
               merger_allowed_fun: fn _login -> true end,
-              open_pull_requests_fun: fn _identifier ->
-                flunk("a non-closing merge must not even enumerate the ticket's open PRs")
-              end
+              open_pull_requests_fun: fn _identifier -> {:ok, []} end
             )
 
           assert result == state
@@ -164,7 +163,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
       assert_receive {:triage_comment, "176", body}, 1000
       assert body =~ "PR 901 referencing this ticket merged"
       refute_received {:alert, "ticket.176.agent.attention.merge_terminal_write_failed"}
-      refute_received {:transition, "176", _state}
+      assert_received {:transition, "176", "todo"}
       refute_receive :membership_recorded, 100
       refute_receive :session_cleared, 100
       refute_receive :blockees_resumed, 100
@@ -291,7 +290,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
       refute_received {"ticket.176.agent.attention.merge_closing_evidence_missing", _}
     end
 
-    test "a Refs marker on its ticket branch keeps the ticket open" do
+    test "a Refs marker on its ticket branch requeues the ticket" do
       parent = self()
 
       CommentWake.mark_pr_merged_issue_done(base_state(), "176",
@@ -306,6 +305,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
         open_pull_requests_fun: fn _identifier -> {:ok, []} end
       )
 
+      assert_received {:transition, "176", "todo"}
       refute_receive {:transition, "176", "done"}, 1000
     end
 

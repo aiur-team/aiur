@@ -133,11 +133,12 @@ defmodule Aiur.Orchestrator.MergedTicketOutcomeGateTest do
           :ok
         end,
         outcome_decisions_fun: fn -> [] end,
+        request_follow_up_fun: fn _, _ -> {:ok, :noop} end,
         post_deploy_checklist_status_fun: fn -> :ok end,
         post_deploy_checks_fun: fn -> [] end
       )
 
-    assert_receive {:transition, "8133", "done", :none}, 1000
+    refute_received {:transition, "8133", _, _}
     assert MapSet.member?(state.merged_ticket_reconciliations, {"8133", merge.id})
   end
 

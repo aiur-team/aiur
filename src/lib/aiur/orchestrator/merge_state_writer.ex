@@ -4,6 +4,7 @@ defmodule Aiur.Orchestrator.MergeStateWriter do
   alias Aiur.GitHub.{Config, Labels, StatePolicy}
   alias Aiur.Issue
   alias Aiur.Orchestrator.TicketTransition
+  alias Aiur.Orchestrator.MergedTicketReconciler.NonClosingMerge
   alias Aiur.Tracker
 
   @spec write_if_current(String.t(), String.t()) :: :ok | :skipped | {:error, term()}
@@ -17,6 +18,7 @@ defmodule Aiur.Orchestrator.MergeStateWriter do
       {:ok, [%Issue{state: state, labels: labels}]} ->
         cond do
           foreign_state_label_fun.(labels || []) -> :skipped
+          opts[:cross_branch_reference] == true and not NonClosingMerge.awaiting_pr?(state) -> :skipped
           is_binary(state) -> write_merge_state(identifier, target, state, tracker)
           true -> {:error, :merge_issue_state_unavailable}
         end
@@ -32,7 +34,6 @@ defmodule Aiur.Orchestrator.MergeStateWriter do
   defp write_merge_state(identifier, target, state, tracker) do
     prefix = Config.label_prefix()
     terminal? = StatePolicy.terminal_state_name?(target)
-    terminal_labels = if terminal?, do: clear_terminal_labels(prefix, target) ++ ["#{prefix}:merge-queued", "#{prefix}:body-fix"], else: []
 
     TicketTransition.write_state(identifier, target,
       writer: :comment_wake,
@@ -40,7 +41,7 @@ defmodule Aiur.Orchestrator.MergeStateWriter do
       expected_state: state,
       refuse_labels: if(terminal?, do: [], else: operator_hold_labels()),
       clear_terminal_state_overrides: terminal?,
-      clear_terminal_state_labels: terminal_labels,
+      clear_terminal_state_labels: merge_labels_to_clear(prefix, target),
       tracker: tracker
     )
   end
@@ -106,14 +107,20 @@ defmodule Aiur.Orchestrator.MergeStateWriter do
       writer: :merged_ticket_reconciler,
       write_caller: :merge_reconciliation,
       expected_state: expected_state,
-      refuse_labels: operator_hold_labels(),
-      clear_terminal_state_labels: if(terminal?, do: clear_terminal_labels(prefix, target), else: []),
+      refuse_labels: if(terminal?, do: [], else: operator_hold_labels()),
+      clear_terminal_state_overrides: terminal?,
+      clear_terminal_state_labels: merge_labels_to_clear(prefix, target),
       tracker: Keyword.get(opts, :tracker, Tracker)
     )
   end
 
-  defp clear_terminal_labels(prefix, target),
-    do: Labels.state_labels(prefix) -- [StatePolicy.state_label(prefix, target)]
+  defp merge_labels_to_clear(prefix, "done") do
+    (Labels.state_labels(prefix) -- [StatePolicy.state_label(prefix, "done")]) ++
+      Enum.map(Aiur.GitHub.LabelNames.reason_modifier_suffixes() ++ ~w(queued rate-limit-fallback), &"#{prefix}:#{&1}")
+  end
+
+  defp merge_labels_to_clear(prefix, "todo"), do: ["#{prefix}:merge-queued"]
+  defp merge_labels_to_clear(_prefix, _target), do: []
 
   @doc false
   @spec operator_hold_labels() :: [String.t()]

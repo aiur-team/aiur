@@ -8,13 +8,13 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
   alias Aiur.CurrentRunMembership
   alias Aiur.GitHub.{Access, Config}
   alias Aiur.GitHub.Issues, as: GitHubIssues
-  alias Aiur.Issue
-  alias Aiur.Orchestrator.CommentWake.MergeAudit
+  alias Aiur.Orchestrator.CommentWake.{MergeAudit, MergeCompletion, MergeFollowUp}
   alias Aiur.Orchestrator.CommentWake.ReferenceMergeBookkeeping
   alias Aiur.Orchestrator.Dispatcher
   alias Aiur.Orchestrator.MembershipLifecycle
   alias Aiur.Orchestrator.MergeClosingEvidence
   alias Aiur.Orchestrator.MergedTicketReconciler
+  alias Aiur.Orchestrator.MergedTicketReconciler.NonClosingMerge
   alias Aiur.Orchestrator.MergeStateWriter
   alias Aiur.Orchestrator.MergeTransition
   alias Aiur.Orchestrator.OptimisticLedger
@@ -27,7 +27,6 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
   alias Aiur.Signal
   alias Aiur.TicketBranch
 
-  @non_closing_merge_state "needs-triage"
   @max_closing_refreshes 10
 
   @spec mark_pr_merged_issue_done(State.t(), String.t() | integer(), keyword()) :: State.t()
@@ -38,7 +37,8 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
   defp mark_done(state, identifier, opts) do
     Commands.notify_override_merge(identifier)
 
-    update_issue_state_fun = Keyword.get(opts, :update_issue_state_fun, &MergeStateWriter.write_if_current(&1, &2, Keyword.take(opts, [:tracker, :fetch_issue_states_fun])))
+    write_opts = Keyword.take(opts, [:tracker, :fetch_issue_states_fun])
+    update_issue_state_fun = Keyword.get(opts, :update_issue_state_fun, &MergeStateWriter.write_if_current(&1, &2, &3))
 
     clear_session_handle_fun =
       Keyword.get(opts, :clear_session_handle_fun, &WorkspaceCleanup.clear_session_handle/1)
@@ -78,17 +78,25 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
       state,
       {:merged_comment, identifier},
       fn ->
-        write_merged_issue_target({emit_alert_fun, identifier, merged_by_login, merger_allowed_fun, opts, update_issue_state_fun})
+        write = fn id, target ->
+          cross_branch = target != "done" and reference_merge?(identifier, opts) and not own_ticket_branch?(identifier, opts)
+          write_with_options(update_issue_state_fun, id, target, Keyword.put(write_opts, :cross_branch_reference, cross_branch))
+        end
+
+        write_merged_issue_target({emit_alert_fun, identifier, merged_by_login, merger_allowed_fun, opts, write})
       end,
       fn arg1, arg2 ->
         apply_merged_issue_target(
           arg1,
           arg2,
-          {clear_session_handle_fun, entry, identifier, mark_reconciled_fun, observe_membership_fun, resume_blockees_fun, set_terminal_verification_pending_fun, terminate_running_issue_fun}
+          {clear_session_handle_fun, entry, identifier, mark_reconciled_fun, observe_membership_fun, resume_blockees_fun, set_terminal_verification_pending_fun, terminate_running_issue_fun, opts}
         )
       end
     )
   end
+
+  defp write_with_options(fun, id, target, opts) when is_function(fun, 3), do: fun.(id, target, opts)
+  defp write_with_options(fun, id, target, _opts), do: fun.(id, target)
 
   # A PR can close more tickets than the one its branch names. GitHub closes
   # each of them, but only the branch ticket gets a store write from this path,
@@ -151,7 +159,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
   @spec merged_issue_target_state(String.t() | integer(), keyword()) :: String.t() | :unchanged | {:error, term()}
   def merged_issue_target_state(identifier, opts) do
     case Keyword.get(opts, :target_state) do
-      target when target in ["done", "rework", "ci-wait", "human-review", :unchanged] ->
+      target when target in ["done", "todo", "rework", "ci-wait", "human-review", :unchanged] ->
         target
 
       _other ->
@@ -167,10 +175,17 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
       end
     else
       cond do
-        to_string(identifier) in merge_linked_identifiers(opts) -> @non_closing_merge_state
+        to_string(identifier) in merge_linked_identifiers(opts) -> reference_target(identifier, opts)
         own_ticket_branch?(identifier, opts) -> :unchanged
         true -> "human-review"
       end
+    end
+  end
+
+  defp reference_target(identifier, opts) do
+    case NonClosingMerge.target(identifier, opts) do
+      {:ok, target} -> target
+      error -> error
     end
   end
 
@@ -269,128 +284,6 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
     )
   end
 
-  defp complete_merged_issue(
-         state,
-         identifier,
-         clear_session_handle_fun,
-         observe_membership_fun,
-         terminate_running_issue_fun,
-         mark_reconciled_fun,
-         set_terminal_verification_pending_fun
-       ) do
-    case State.find_running_by_identifier(state.running, identifier) do
-      %{issue: %Issue{} = issue} ->
-        record_merged_issue_terminal(
-          state,
-          identifier,
-          issue,
-          clear_session_handle_fun,
-          observe_membership_fun,
-          terminate_running_issue_fun,
-          mark_reconciled_fun,
-          set_terminal_verification_pending_fun
-        )
-
-      _ ->
-        state
-    end
-  end
-
-  defp record_merged_issue_terminal(
-         state,
-         identifier,
-         issue,
-         clear_session_handle_fun,
-         observe_membership_fun,
-         terminate_running_issue_fun,
-         mark_reconciled_fun,
-         set_terminal_verification_pending_fun
-       ) do
-    case MembershipLifecycle.record(issue, :completed, observe_membership_fun) do
-      :ok ->
-        finalize_merged_issue_terminal(
-          state,
-          identifier,
-          issue,
-          clear_session_handle_fun,
-          terminate_running_issue_fun,
-          mark_reconciled_fun,
-          set_terminal_verification_pending_fun
-        )
-
-      {:error, :membership_observation_failed} ->
-        retain_merged_issue_for_terminal_verification(
-          state,
-          issue,
-          mark_reconciled_fun,
-          set_terminal_verification_pending_fun
-        )
-    end
-  end
-
-  defp finalize_merged_issue_terminal(
-         state,
-         identifier,
-         issue,
-         clear_session_handle_fun,
-         terminate_running_issue_fun,
-         mark_reconciled_fun,
-         set_terminal_verification_pending_fun
-       ) do
-    case CurrentRunMembership.set_terminal_verification_pending(
-           set_terminal_verification_pending_fun,
-           issue.tracker_identity,
-           false
-         ) do
-      result when result in [:ok, :skipped] ->
-        clear_session_handle_fun.(identifier)
-        terminate_running_issue_fun.(state, issue.id, true)
-
-      :error ->
-        retain_merged_issue_for_terminal_verification(
-          state,
-          issue,
-          mark_reconciled_fun,
-          set_terminal_verification_pending_fun
-        )
-    end
-  end
-
-  defp retain_merged_issue_for_terminal_verification(
-         state,
-         issue,
-         mark_reconciled_fun,
-         set_terminal_verification_pending_fun
-       ) do
-    safely_mark_membership_unavailable(
-      mark_reconciled_fun,
-      set_terminal_verification_pending_fun,
-      issue.tracker_identity
-    )
-
-    state
-  end
-
-  defp safely_mark_membership_unavailable(
-         mark_reconciled_fun,
-         set_terminal_verification_pending_fun,
-         identity
-       ) do
-    _ =
-      CurrentRunMembership.set_terminal_verification_pending(
-        set_terminal_verification_pending_fun,
-        identity,
-        true
-      )
-
-    _ = mark_reconciled_fun.(:unavailable)
-    :ok
-  rescue
-    _error -> :ok
-  catch
-    _kind, _reason -> :ok
-  end
-
   defp write_merged_issue_target({emit_alert_fun, identifier, merged_by_login, merger_allowed_fun, opts, update_issue_state_fun}) do
     opts = resolve_closing_evidence(identifier, opts)
 
@@ -420,31 +313,28 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
 
           {:unchanged, :ok}
 
-        @non_closing_merge_state ->
-          comment = "PR #{Keyword.get(opts, :pr_number, "?")} referencing this ticket merged (#{Keyword.get(opts, :pr_url, "unknown PR")})."
-
-          write_comment =
-            Keyword.get(opts, :create_comment_fun, fn id, body ->
-              TicketTransition.write_comment(id, body, writer: :merged_ticket_reconciler, tracker: Keyword.get(opts, :tracker, Aiur.Tracker))
-            end)
-
-          result = write_comment.(identifier, comment)
-          if result == :ok, do: ReferenceMergeBookkeeping.write(identifier, opts, emit_alert_fun)
-          {target, result}
-
         target ->
           target
           |> then(&MergeTransition.write_terminal_target(&1, identifier, update_issue_state_fun, opts))
           |> then(&MergeTransition.normalize({target, &1}))
       end
 
+    if result == :ok and target in ["todo", "rework", "ci-wait", "human-review"] and reference_merge?(identifier, opts),
+      do: ReferenceMergeBookkeeping.write(identifier, opts, emit_alert_fun)
+
     result = if target == "done", do: Alerts.StaleNotClosed.resolve_on_ok(result, identifier), else: result
 
-    MergeAudit.audit_merge_transition(result, identifier, merged_by_login, opts, merger_allowed_fun, emit_alert_fun)
+    unless opts[:recent_merge] && is_nil(merged_by_login) do
+      MergeAudit.audit_merge_transition(result, identifier, merged_by_login, opts, merger_allowed_fun, emit_alert_fun)
+    end
+
     refresh_other_closed_issues(identifier, opts)
 
     {target, result}
   end
+
+  defp reference_merge?(identifier, opts),
+    do: not merged_pr_closes_ticket?(identifier, opts) and to_string(identifier) in merge_linked_identifiers(opts)
 
   defp fallback_merge_target(identifier, opts) do
     if merged_pr_closes_ticket?(identifier, opts), do: "done", else: "unavailable"
@@ -453,36 +343,35 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
   defp apply_merged_issue_target(
          current,
          outcome,
-         {clear_session_handle_fun, entry, identifier, mark_reconciled_fun, observe_membership_fun, resume_blockees_fun, set_terminal_verification_pending_fun, terminate_running_issue_fun}
+         {clear_session_handle_fun, entry, identifier, mark_reconciled_fun, observe_membership_fun, resume_blockees_fun, set_terminal_verification_pending_fun, terminate_running_issue_fun, opts}
        ) do
     case MergeTransition.normalize(outcome) do
       {"done", :ok} ->
+        current = MergeFollowUp.schedule(current, identifier, entry, opts)
+
         if TrackerTasks.same_runner?(
              State.find_running_by_identifier(current.running, identifier),
              entry
            ) do
           current
-          |> complete_merged_issue(
+          |> MergeCompletion.apply(
             identifier,
             clear_session_handle_fun,
             observe_membership_fun,
             terminate_running_issue_fun,
             mark_reconciled_fun,
-            set_terminal_verification_pending_fun
+            set_terminal_verification_pending_fun,
+            opts[:completed_issue]
           )
           |> resume_blockees_fun.(to_string(identifier))
         else
           current
         end
 
-      {target, :ok} when target in [:unchanged, "rework", "ci-wait", "human-review", "needs-triage"] ->
+      {target, :ok} when target in [:unchanged, "todo", "rework", "ci-wait", "human-review"] ->
         current
 
       {_target, :skipped} ->
-        current
-
-      {@non_closing_merge_state, {:error, reason}} ->
-        Logger.warning("PR reference merge write deferred: issue_identifier=#{identifier} reason=#{MergeTransition.reason_name(reason)}")
         current
 
       {target, {:error, reason}} ->
