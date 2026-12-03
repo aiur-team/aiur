@@ -93,7 +93,7 @@ Every SHA below is an ancestor of the tested main.
 | MP-R1-C10-T02 | #3322 | [#4403](https://github.com/aiur-team/aiur/pull/4403) | `1fe9e5cf5b3fd766054f176091c1cf041c06d19c` |
 | MP-R1-C10-T03 | #3323 | [#6354](https://github.com/aiur-team/aiur/pull/6354) | `4512dbeda9d543912c10a581d0272ca4f2900819` |
 | MP-R1-C10-T04 | #3324 | [#4404](https://github.com/aiur-team/aiur/pull/4404) | `99553f4a92a24e694fd637b6b464bc0bb3f05705` |
-| MP-R1-C10-T05 | #3341 | [#6365](https://github.com/aiur-team/aiur/pull/6365) | `889212aa39a2fb992da7942c6e4236f7b70be376` |
+| MP-R1-C10-T05 | #3341 | [#6365](https://github.com/aiur-team/aiur/pull/6365) | `8e799271993ac8b3037886312d1df4bd40f7e382` |
 | MP-R1-C11-T01 | #3338 | [#3447](https://github.com/aiur-team/aiur/pull/3447) | `3fe8a11daa7991100abfe67c48c25d37c179dd88` |
 | MP-R1-C11-T02 | #3339 | Disposition below | — |
 | MP-R1-C11-T03 | #3340 | [#6312](https://github.com/aiur-team/aiur/pull/6312) | `190237c877b277ff7e0790ffa2b293a57d02c0ac` |
@@ -122,7 +122,8 @@ Executor build containing both #8127 and #6365.
 ## October receipt verification output
 
 Command: `git merge-base --is-ancestor <merge-sha> 889212aa39a2fb992da7942c6e4236f7b70be376`,
-for the 72 merge SHAs in the two tables through GHA-5. GHA-6 is verified below.
+for the 72 entries through GHA-5. The original run used the October baseline
+SHA in the #6365 row. The corrected merge SHA is verified separately below.
 
 ```text
 SHA: 889212aa39a2fb992da7942c6e4236f7b70be376
@@ -143,4 +144,16 @@ UTC start: 2026-12-03T04:19:24.101649+00:00
 UTC end: 2026-12-03T04:19:24.143972+00:00
 #8127: exit 0
 #6365: exit 0
+```
+
+## Corrected #6365 receipt
+
+GitHub reports `8e799271993ac8b3037886312d1df4bd40f7e382` as the merge SHA.
+`git merge-base --is-ancestor <merge-sha> <tested-main>` returned:
+
+```text
+UTC start: 2026-12-03T04:43:31.686302+00:00
+UTC end: 2026-12-03T04:43:31.754558+00:00
+SHA: 889212aa39a2fb992da7942c6e4236f7b70be376; exit 0
+SHA: 0fcf098eaebcd51f253c3ff432ff5aa659d2758b; exit 0
 ```
