@@ -226,6 +226,11 @@ defmodule Aiur.ControlCall.ProjectTest do
         send(parent, {:parked, tag, id})
         {:reply, {:ok, :pending}, state}
       end
+
+      def handle_call({:clear_park, ids}, _from, {tag, parent} = state) do
+        send(parent, {:park_clear_accepted, tag, ids})
+        {:reply, {:ok, :pending}, state}
+      end
     end
 
     setup do
@@ -256,6 +261,15 @@ defmodule Aiur.ControlCall.ProjectTest do
 
       assert capture_io(fn -> Project.run_local(~s|Aiur.AgentControlCLI.park(["12"])|) end) =~ "pick a project: t311/a, t311/b"
       refute_received {:parked, _, _}
+
+      assert {:ok, clear_call} = ControlCall.parse(~s|Aiur.AgentControlCLI.clear_park(["12"], project: "t311/b")|, remote: true)
+      assert {:ok, clear_output} = ControlCall.run(clear_call, 5_000, "token:t")
+      assert clear_output =~ "__AIUR_CONTROL_EXIT__:0"
+      assert_received {:park_clear_accepted, "t311/b", ["12"]}
+      refute_received {:park_clear_accepted, "t311/a", _}
+
+      assert capture_io(fn -> Project.run_local(~s|Aiur.AgentControlCLI.clear_park(["12"])|) end) =~ "pick a project: t311/a, t311/b"
+      refute_received {:park_clear_accepted, _, _}
     end
 
     test "pause fallback arms only the selected project when ticket IDs overlap" do
