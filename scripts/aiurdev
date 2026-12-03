@@ -41,6 +41,7 @@ release_stamp="$release_dir/AIUR_BUILD_STAMP"
 final_release_dir="$release_dir"
 release_launcher="$elixir_dir/bin/aiur"
 build_lock_dir="$elixir_dir/_build/.aiurdev-build.lock"
+build_lock_stale_seconds=5
 engine="$repo_root/packaging/npm/aiur-cli/libexec/aiur-engine.sh"
 mise_bin="${AIUR_MISE_BIN:-$(command -v mise 2>/dev/null || true)}"
 
@@ -305,11 +306,16 @@ read_stamp_field() {
 build_lock_held=0
 
 acquire_build_lock() {
-  local owner_pid waited=0
+  local owner_pid waited=0 lock_tmp now modified
 
   build_lock_held=0
   mkdir -p "$elixir_dir/_build"
-  until mkdir "$build_lock_dir" 2>/dev/null; do
+  mkdir -p "$(dirname "$build_lock_dir")"
+  lock_tmp="${build_lock_dir}.tmp.$$"
+  rm -rf "$lock_tmp"
+  mkdir "$lock_tmp"
+  printf '%s %s\n' "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$lock_tmp/owner"
+  until mv -T "$lock_tmp" "$build_lock_dir" 2>/dev/null; do
     if [ "$waited" -eq 0 ]; then
       echo "⏳ waiting for aiurdev rebuild lock" >&2
       waited=1
@@ -321,12 +327,18 @@ acquire_build_lock() {
         rm -rf "$build_lock_dir"
         continue
       fi
+    else
+      now="$(date +%s)"
+      modified="$(stat -c %Y "$build_lock_dir" 2>/dev/null || printf '%s' "$now")"
+      if [ "$((now - modified))" -ge "$build_lock_stale_seconds" ]; then
+        rmdir "$build_lock_dir" 2>/dev/null || true
+        continue
+      fi
     fi
 
     sleep 0.2
   done
 
-  printf '%s %s\n' "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$build_lock_dir/owner" 2>/dev/null || true
   build_lock_held=1
 }
 

@@ -336,6 +336,26 @@ defmodule ScriptsAiurdevReleaseTest do
            "lock should still be released after the second run"
   end
 
+  test "an old ownerless rebuild lock is reclaimed" do
+    root = fake_repo()
+    mise = fake_mise()
+    lock = Path.join([root, "src", "_build", ".aiurdev-build.lock"])
+
+    seed_ready_release(root)
+    File.mkdir_p!(lock)
+    File.touch!(lock, {{2000, 1, 1}, {0, 0, 0}})
+
+    {out, 0} =
+      run_shim(["--bg"], [
+        {"AIUR_REPO_ROOT", root},
+        {"AIUR_MISE_BIN", mise},
+        {"TMUX", nil}
+      ])
+
+    assert out =~ "ENGINE_ARGS: --bg"
+    refute File.exists?(lock)
+  end
+
   test "a successful locked rebuild releases the lock before exec'ing the engine" do
     root = fake_repo()
     mise = fake_mise()
