@@ -94,7 +94,7 @@ defmodule AiurWeb.ExecutorThreadControllerTest do
 
     failed = request(:post, "/api/v1/executor/thread/messages", grant(), %{text: "wake me", client_request_id: "host-wake-retry"})
     assert failed.status == 503
-    assert %{"error" => "wake_unavailable"} = Jason.decode!(failed.resp_body)
+    assert %{"error" => %{"code" => "wake_unavailable"}} = Jason.decode!(failed.resp_body)
 
     EndpointStubs.put(executor_thread_opts: Keyword.put(opts, :wake_fun, fn _record -> :ok end))
     retried = request(:post, "/api/v1/executor/thread/messages", grant(), %{text: "wake me", client_request_id: "host-wake-retry"})
@@ -172,7 +172,7 @@ defmodule AiurWeb.ExecutorThreadControllerTest do
     conn = request(:post, "/api/v1/executor/thread/messages", grant(), %{text: "hello", client_request_id: "host-3"})
 
     assert conn.status == 409
-    assert %{"error" => "executor_unavailable", "reason" => "read_only"} = Jason.decode!(conn.resp_body)
+    assert %{"error" => %{"code" => "executor_unavailable", "reason" => "read_only"}} = Jason.decode!(conn.resp_body)
     refute_received {:listener_send, _ref, _text, _opts}
   end
 

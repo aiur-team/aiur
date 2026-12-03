@@ -37,16 +37,37 @@ defmodule AiurWeb.ExecutorThreadController do
          {:ok, message} <- Thread.send(text, request_id, opts) do
       conn |> put_status(202) |> json(%{message: message})
     else
-      {:error, :invalid_text} -> error(conn, 422, "invalid_text", "text must be 1-#{@maximum_text_bytes} bytes")
-      {:error, :invalid_request_id} -> error(conn, 422, "invalid_client_request_id", "client_request_id must be 1-#{@maximum_request_id_bytes} bytes")
-      {:error, {:message_id_conflict, _id}} -> error(conn, 409, "client_request_id_conflict", "client_request_id was already used for different text")
-      {:error, {:executor_unavailable, reason}} -> conn |> put_status(409) |> json(%{error: "executor_unavailable", reason: Atom.to_string(reason)})
-      {:error, {:wake_unavailable, _request_id}} -> conn |> put_status(503) |> json(%{error: "wake_unavailable"})
-      {:error, {:queue_full, _capacity}} -> error(conn, 503, "queue_full", "The Executor message queue is full")
-      {:error, :too_many_attachments} -> error(conn, 422, "invalid_attachments", "A message may include at most 8 attachments")
-      {:error, :invalid_attachments} -> error(conn, 422, "invalid_attachments", "attachments must reference uploaded files")
-      {:error, :attachment_unknown} -> error(conn, 422, "attachment_unknown", "An upload is missing or invalid")
-      {:error, _reason} -> error(conn, 503, "send_failed", "The message was not queued; retry with the same client_request_id")
+      {:error, :invalid_text} ->
+        error(conn, 422, "invalid_text", "text must be 1-#{@maximum_text_bytes} bytes")
+
+      {:error, :invalid_request_id} ->
+        error(conn, 422, "invalid_client_request_id", "client_request_id must be 1-#{@maximum_request_id_bytes} bytes")
+
+      {:error, {:message_id_conflict, _id}} ->
+        error(conn, 409, "client_request_id_conflict", "client_request_id was already used for different text")
+
+      {:error, {:executor_unavailable, reason}} ->
+        conn
+        |> put_status(409)
+        |> json(%{error: %{code: "executor_unavailable", message: "The Executor cannot accept the message", reason: Atom.to_string(reason)}})
+
+      {:error, {:wake_unavailable, _request_id}} ->
+        error(conn, 503, "wake_unavailable", "Retry with the same client_request_id to record the Executor wake")
+
+      {:error, {:queue_full, _capacity}} ->
+        error(conn, 503, "queue_full", "The Executor message queue is full")
+
+      {:error, :too_many_attachments} ->
+        error(conn, 422, "invalid_attachments", "A message may include at most 8 attachments")
+
+      {:error, :invalid_attachments} ->
+        error(conn, 422, "invalid_attachments", "attachments must reference uploaded files")
+
+      {:error, :attachment_unknown} ->
+        error(conn, 422, "attachment_unknown", "An upload is missing or invalid")
+
+      {:error, _reason} ->
+        error(conn, 503, "send_failed", "The message was not queued; retry with the same client_request_id")
     end
   end
 

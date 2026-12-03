@@ -92,7 +92,7 @@ dashboard session.
 | `GET` | `/api/v1/executor/thread` | `{conversation_id, executor: {attached, live}, can_send}`; `can_send` is `true` or `{reason}` |
 | `GET` | `/api/v1/executor/thread/messages?after=POS&limit=N` | `{messages, next_after, queued}`, oldest first; `limit` is 1–200, default 50 |
 | `POST` | `/api/v1/executor/thread/uploads` | Multipart `file`; returns 201 `{upload_id, kind, mime_type, byte_size}` |
-| `POST` | `/api/v1/executor/thread/messages` | `{text, client_request_id, attachments?}` returns 202 `{message}`. A queued send whose durable wake could not be recorded returns 503 `wake_unavailable`; retry with the same `client_request_id`. |
+| `POST` | `/api/v1/executor/thread/messages` | `{text, client_request_id, attachments?}` returns 202 `{message}`. Send errors use `{error: {code, message}}`; `executor_unavailable` also includes `reason`. A queued send whose durable wake could not be recorded returns 503 `wake_unavailable`, so retry with the same `client_request_id`. |
 | `GET` | `/api/v1/executor/thread/attachments/:attachment_id` | Serves a thread attachment using the same safe-root and response headers as Command media |
 | `POST` | `/api/v1/executor/thread/grants` | Supervisor only. `{subject, ttl_s}` returns 201 `{token, expires_at}` |
 
