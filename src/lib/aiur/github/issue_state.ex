@@ -102,7 +102,11 @@ defmodule Aiur.GitHub.IssueState do
 
   @spec do_update_issue_state(map(), String.t()) :: :ok | {:error, term()}
   def do_update_issue_state(update_context, state_name) do
-    new_label = StatePolicy.state_label(update_context.prefix, state_name)
+    new_label =
+      case StatePolicy.normalize_state(state_name) do
+        "needs-triage" -> "needs-triage"
+        state -> StatePolicy.state_label(update_context.prefix, state)
+      end
 
     case Issues.fetch_issue_raw_conditional(
            update_context.issue_number,
@@ -222,17 +226,32 @@ defmodule Aiur.GitHub.IssueState do
   end
 
   @spec swap_labels(map(), map(), String.t(), String.t()) :: :ok | {:error, term()}
-  def swap_labels(context, _issue_body, state_name, new_label) do
+  def swap_labels(context, issue_body, state_name, new_label) do
     # Add-first prevents a zero-label window; failures after add are rolled back.
     case add_state_label(context, state_name, new_label) do
       :ok ->
         case complete_label_swap(context, new_label) do
-          :ok -> :ok
-          {:error, {:state_label_restore_failed, _label, _reason}} = error -> error
-          {:error, {:state_label_verification_failed, _reason}} = error -> error
-          {:error, {:state_label_replaced_after_swap, _label}} = error -> error
-          {:error, {:contradictory_state_labels_after_swap, _labels}} = error -> error
-          {:error, _reason} = error -> compensate_added_state_label(context, new_label, error)
+          :ok ->
+            :ok
+
+          {:error, {:state_label_restore_failed, _label, _reason}} = error ->
+            error
+
+          {:error, {:state_label_verification_failed, _reason}} = error ->
+            error
+
+          {:error, {:state_label_replaced_after_swap, _label}} = error ->
+            error
+
+          {:error, {:contradictory_state_labels_after_swap, _labels}} = error ->
+            error
+
+          {:error, _reason} = error ->
+            if Enum.any?(issue_body["labels"] || [], &(normalize_label_name(&1["name"]) == new_label)) do
+              error
+            else
+              compensate_added_state_label(context, new_label, error)
+            end
         end
 
       {:error, _reason} = error ->
@@ -423,7 +442,7 @@ defmodule Aiur.GitHub.IssueState do
   @spec maybe_close_issue(function(), String.t(), String.t(), String.t()) ::
           :ok | {:error, term()}
   def maybe_close_issue(request_fun, token, issue_url, state_name) do
-    if StatePolicy.normalize_state(state_name) in ["done", "cancelled", "canceled", "budget-exhausted"] do
+    if StatePolicy.terminal_state_name?(state_name) do
       case request_fun.(%{
              method: :patch,
              url: issue_url,

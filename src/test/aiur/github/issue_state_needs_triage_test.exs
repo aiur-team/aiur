@@ -45,14 +45,15 @@ defmodule Aiur.GitHub.IssueStateNeedsTriageTest do
           {:ok, %{status: 200, body: %{"state" => "open", "labels" => Enum.map(labels, &%{"name" => &1})}}}
 
         :post ->
-          assert req.body == %{"labels" => ["sym:needs-triage"]}
+          assert req.body == %{"labels" => ["needs-triage"]}
           Agent.update(state_labels, &Enum.uniq(req.body["labels"] ++ &1))
           {:ok, %{status: 200}}
 
         :delete ->
           label = req.url |> String.split("/") |> List.last() |> URI.decode()
           Agent.update(state_labels, &List.delete(&1, label))
-          {:ok, %{status: 200}}
+          labels = Agent.get(state_labels, &Enum.map(&1, fn label -> %{"name" => label} end))
+          {:ok, %{status: 200, body: labels}}
 
         _other ->
           flunk("unexpected request: #{inspect(req)}")
@@ -62,11 +63,13 @@ defmodule Aiur.GitHub.IssueStateNeedsTriageTest do
     assert :ok = IssueState.update_issue_state("42", "needs-triage", request_fun: request_fun)
 
     requests = collect_state_requests([])
-    add_index = Enum.find_index(requests, &(&1.method == :post and &1.body == %{"labels" => ["sym:needs-triage"]}))
+    add_index = Enum.find_index(requests, &(&1.method == :post and &1.body == %{"labels" => ["needs-triage"]}))
     remove_indexes = Enum.with_index(requests) |> Enum.filter(fn {req, _index} -> req.method == :delete end) |> Enum.map(&elem(&1, 1))
 
     removed_labels = Enum.map(remove_indexes, &Enum.at(requests, &1).url) |> Enum.map(&URI.decode/1)
 
+    assert Agent.get(state_labels, & &1) |> Enum.sort() == ["needs-triage", "other"]
+    assert Enum.count(requests, &(&1.method == :post)) == 1
     assert is_integer(add_index)
     assert length(remove_indexes) == 2
     assert Enum.all?(remove_indexes, &(&1 > add_index))

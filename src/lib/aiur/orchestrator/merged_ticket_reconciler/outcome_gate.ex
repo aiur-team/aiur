@@ -205,7 +205,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.OutcomeGate do
   end
 
   defp triage_label?(label) when is_binary(label) do
-    String.downcase(label) in ["needs-triage", "agent:needs-triage", "nuc:needs-triage"]
+    String.downcase(label) == "needs-triage"
   end
 
   defp triage_label?(_label), do: false

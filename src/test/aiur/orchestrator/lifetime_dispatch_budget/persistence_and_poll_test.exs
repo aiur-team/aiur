@@ -18,22 +18,10 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.PersistenceAndPollTest do
   alias Aiur.Orchestrator.TrackerTasks
 
   defmodule LifetimeLatchGitHubClient do
-    def add_label(identifier, label) do
-      send(Process.get(:lifetime_latch_test_parent), {:add_label, identifier, label})
-      Process.put(:lifetime_latch_test_labels, Enum.uniq([label | Process.get(:lifetime_latch_test_labels, [])]))
-      :ok
-    end
-
-    def remove_label(identifier, label) do
-      send(Process.get(:lifetime_latch_test_parent), {:remove_label, identifier, label})
-      Process.put(:lifetime_latch_test_labels, List.delete(Process.get(:lifetime_latch_test_labels, []), label))
-      :ok
-    end
-
     def update_issue_state(identifier, "needs-triage", _opts) do
       send(Process.get(:lifetime_latch_test_parent), {:state_transition, identifier, "needs-triage"})
       labels = Process.get(:lifetime_latch_test_labels, [])
-      labels = ["agent:needs-triage" | Enum.reject(labels, &String.starts_with?(&1, "agent:"))]
+      labels = ["needs-triage" | Enum.reject(labels, &String.starts_with?(&1, "agent:"))]
       Process.put(:lifetime_latch_test_labels, Enum.uniq(labels))
       :ok
     end
@@ -144,9 +132,7 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.PersistenceAndPollTest do
 
     BudgetTrip.trip_thrash_breaker(state, issue)
 
-    assert_receive {:add_label, "repo#lifetime-labels", "needs-triage"}, 1000
     assert_receive {:state_transition, "repo#lifetime-labels", "needs-triage"}, 1000
-    assert_receive {:remove_label, "repo#lifetime-labels", "agent:needs-triage"}, 1000
 
     labels = Process.get(:lifetime_latch_test_labels)
     assert labels == ["needs-triage"]

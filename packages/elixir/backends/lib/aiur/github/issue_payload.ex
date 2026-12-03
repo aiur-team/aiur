@@ -87,7 +87,10 @@ defmodule Aiur.GitHub.IssuePayload do
   # list (`degenerate_state_labels?/1`), not on atoms that never escape this
   # module (#2420). A multi-label (`[_, _ | _]`) ticket is itself resolved
   # deterministically by the clause below (#2384).
-  defp extract_state(%{"state" => "closed"}, _state_labels, _resolve), do: "Closed"
+  defp extract_state(%{"state" => "closed"}, state_labels, _resolve) do
+    if "cancelled" in state_labels, do: "cancelled", else: "Closed"
+  end
+
   defp extract_state(_gh_issue, [state], _resolve), do: state
 
   # A ticket carrying two `agent:*` state labels is a broken lifecycle state.
@@ -150,6 +153,8 @@ defmodule Aiur.GitHub.IssuePayload do
       |> state_suffix_unless_preserved()
     end
   end
+
+  defp state_suffix_unless_preserved("canceled"), do: "cancelled"
 
   defp state_suffix_unless_preserved(suffix),
     do: unless(LabelNames.marker_suffix?(suffix), do: suffix)
