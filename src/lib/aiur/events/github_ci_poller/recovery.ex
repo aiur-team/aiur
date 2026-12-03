@@ -3,7 +3,7 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
   require Logger
   alias Aiur.{AlertFeed, Config, Signal}
   alias Aiur.CI.{FailureDigest, FlakePolicy, TransientNetworkFailure}
-  alias Aiur.Events.GithubCIPoller.{ApprovedLandingFailure, BaseCause, Evaluation, FailureObservation, InterruptedRun, RepoWideFailure, RetryEvidence}
+  alias Aiur.Events.GithubCIPoller.{ApprovedLandingFailure, BaseCause, Evaluation, FailureObservation, InterruptedRun, RepoWideFailure, RetryEvidence, StaleBase}
   alias Aiur.Events.GithubCIPoller.RecoverySafety, as: Safety
   alias Aiur.GitHub.CIRecovery
   alias Aiur.GitHub.CIRecoveryStore, as: Store
@@ -96,9 +96,9 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
     end
   end
 
-  # Confirm approved failures live because batch snapshots can miss auto-merge changes (#4672).
   defp recover_current(issue, %{head_sha: sha} = result, entry, opts) do
     cond do
+      StaleBase.hold_for_watcher?(result, opts) -> held(result, "approved_stale_base")
       not unconfirmed_approved_failure?(result) -> recover_entry(issue, result, entry, opts)
       entry["landing_hold"] == sha -> approved_landing_failure(issue, result, opts)
       failed_hold?(entry, sha) -> recover_entry(issue, result, entry, opts)

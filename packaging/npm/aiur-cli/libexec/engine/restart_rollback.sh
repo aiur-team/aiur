@@ -103,13 +103,12 @@ rollback_restart_release() {
 }
 
 restart_after_start_attempt() {
-  local status="$1" capture="$2" previous_sha="$3" snapshot_dir="$4" keep_agents="$5" failure_phase="${6:-startup}" first_error
+  local status="$1" capture="$2" previous_sha="$3" snapshot_dir="$4" failure_phase="$5" first_error
   if [ "$status" -eq 0 ]; then
     aiur_restart_daemon_state="running"
     if [ "${aiur_keeper_swap_open:-0}" -eq 1 ]; then
       keeper_end_swap || return 78
     fi
-    [ "$keep_agents" -eq 0 ] || report_restart_handoff
     aiur_restart_cleanup_artifacts
     trap - EXIT
     return 0
@@ -136,7 +135,6 @@ restart_after_start_attempt() {
   if ! record_restart_rollback_alert "rolled back to $previous_sha: new release failed with $first_error" "$failed_ledger_path" "$failure_phase"; then
     echo "aiur: critical rollback alert could not be recorded because the alert ledger path is unavailable or unwritable" >&2
   fi
-  [ "$keep_agents" -eq 0 ] || report_restart_handoff
   aiur_restart_cleanup_artifacts
   trap - EXIT
 }

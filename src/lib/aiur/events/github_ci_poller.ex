@@ -51,6 +51,9 @@ defmodule Aiur.Events.GithubCIPoller do
   defdelegate attention_hold?(result), to: Recovery
   @spec classify_approval_carry(String.t(), String.t(), integer(), keyword()) :: ApprovalCarry.verdict()
   defdelegate classify_approval_carry(approved_head, head, pr_number, opts), to: ApprovalCarry, as: :classify
+  @spec stale_base?(map(), [map()], keyword()) :: boolean()
+  defdelegate stale_base?(observation, failures, opts), to: __MODULE__.StaleBase, as: :proven?
+
   @spec classify_contribution(String.t(), String.t(), integer(), keyword()) :: :identical | {:changed, map()}
   defdelegate classify_contribution(approved_head, head, pr_number, opts), to: ApprovalCarry
 

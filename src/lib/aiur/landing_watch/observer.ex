@@ -125,15 +125,18 @@ defmodule Aiur.LandingWatch.Observer do
   end
 
   defp normalize(rest, %{} = pr) do
+    commit = pr |> get_in(["commits", "nodes"]) |> List.wrap() |> List.last() || %{}
+
     %{
       node_id: Map.get(pr, "id"),
       number: Map.get(rest, "number"),
       rest: rest,
       raw: pr,
       head: Map.get(pr, "headRefOid"),
-      head_committed_at: get_in(pr, ["commits", "nodes"]) |> List.wrap() |> List.last() |> then(&get_in(&1 || %{}, ["commit", "committedDate"])),
-      head_parents: get_in(pr, ["commits", "nodes"]) |> List.wrap() |> List.last() |> then(&(get_in(&1 || %{}, ["commit", "parents", "nodes"]) || [])) |> Enum.map(& &1["oid"]),
+      head_committed_at: get_in(commit, ["commit", "committedDate"]),
+      head_parents: (get_in(commit, ["commit", "parents", "nodes"]) || []) |> Enum.map(& &1["oid"]),
       state: Map.get(pr, "state"),
+      ci_rollup: get_in(commit, ["commit", "statusCheckRollup", "state"]),
       base: Map.get(pr, "baseRefName"),
       base_oid: Map.get(pr, "baseRefOid"),
       draft?: Map.get(pr, "isDraft"),
@@ -186,6 +189,6 @@ defmodule Aiur.LandingWatch.Observer do
     "number id state headRefOid baseRefName baseRefOid isDraft reviewDecision mergeable " <>
       "mergeStateStatus autoMergeRequest { enabledAt } mergeQueueEntry { id state position enqueuedAt headCommit { oid committedDate } pullRequest { id number headRefOid } } " <>
       "reviews(states: APPROVED, last: 1) { nodes { commit { oid } } } " <>
-      "commits(last: 1) { nodes { commit { committedDate parents(first: 2) { nodes { oid } } } } }"
+      "commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } parents(first: 2) { nodes { oid } } } } }"
   end
 end
