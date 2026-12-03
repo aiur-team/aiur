@@ -24,10 +24,6 @@ consumers lose the closed union and must handle unknown modes when switching on 
 Harness patterns accept one lowercase `[a-z0-9_]+` segment.
 Run `npm run build` before importing runtime constants from this local package.
 `CommandV2` describes the additive Command read projection (including legacy defaults).
-Use `dismissCommand(baseUrl, decisionId, scopeToken, request)` with the same
-ticket-scoped bearer grant as answer. Its `CommandDismissRequest` requires
-`idempotency_key` and `expected_version`. The helper resolves after a successful
-HTTP response and rejects on an HTTP or transport error.
 Schemas are also available through `@aiur/contracts/schemas/*`.
 
 | Schema and fixture stem | Live producer | Contract |
