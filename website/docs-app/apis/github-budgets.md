@@ -95,6 +95,7 @@ they cannot replace the primary Core window used by Units and dispatch.
 The REST `/rate_limit` refresh updates Core from its `resources.core` value.
 Dispatch expedites one asynchronous probe when a Core hold uses a sample older
 than two minutes. Dispatch resumes when the resulting observation clears the hold.
+If the quota server takes more than 250 ms to answer an admission probe, Aiur defers new dispatch until a later poll.
 
 The GraphQL window comes from GraphQL response headers or `rateLimit` data; the
 REST response's `resources.graphql` value does not update it.

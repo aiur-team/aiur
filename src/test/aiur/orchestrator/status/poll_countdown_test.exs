@@ -111,7 +111,7 @@ defmodule Aiur.Orchestrator.Status.PollCountdownTest do
   # full cycle completes (finding nothing to do) does the idle backoff apply.
   test "the first poll cycle schedules the base interval and only later cycles back off" do
     write_workflow_file!(Workflow.workflow_file_path(),
-      tracker_api_token: nil,
+      tracker_kind: "memory",
       poll_interval_seconds: 5
     )
 
@@ -183,12 +183,12 @@ defmodule Aiur.Orchestrator.Status.PollCountdownTest do
 
   test "orchestrator poll cycle resets next refresh countdown after a check" do
     write_workflow_file!(Workflow.workflow_file_path(),
-      tracker_api_token: nil,
+      tracker_kind: "memory",
       poll_interval_seconds: 1
     )
 
     orchestrator_name = Module.concat(__MODULE__, :PollCycleOrchestrator)
-    {:ok, pid} = Orchestrator.start_link(name: orchestrator_name)
+    {:ok, pid} = Orchestrator.start_link(name: orchestrator_name, initial_poll?: false)
 
     on_exit(fn ->
       if Process.alive?(pid) do
@@ -209,25 +209,14 @@ defmodule Aiur.Orchestrator.Status.PollCountdownTest do
       }
     end)
 
+    handler = make_ref()
+    event = [:aiur, :orchestrator, :dispatch_cycle, :stop]
+    :ok = :telemetry.attach(handler, event, &__MODULE__.notify_poll_completed/4, {pid, self()})
+    on_exit(fn -> :telemetry.detach(handler) end)
+
     send(pid, :run_poll_cycle)
-
-    snapshot =
-      wait_for_snapshot(pid, fn
-        %{
-          polling: %{
-            checking?: false,
-            poll_interval_ms: 1_000,
-            effective_interval_ms: 5_000,
-            idle_backoff: %{active?: true, factor: 5.0},
-            next_poll_in_ms: next_poll_in_ms
-          }
-        }
-        when is_integer(next_poll_in_ms) and next_poll_in_ms <= 5_000 ->
-          true
-
-        _ ->
-          false
-      end)
+    assert_receive :poll_completed, 5_000
+    snapshot = GenServer.call(pid, :snapshot)
 
     assert %{
              polling: %{
@@ -243,4 +232,10 @@ defmodule Aiur.Orchestrator.Status.PollCountdownTest do
     assert next_poll_in_ms >= 0
     assert next_poll_in_ms <= 5_000
   end
+
+  def notify_poll_completed(_event, _measurements, _metadata, {pid, test}) when pid == self() do
+    send(test, :poll_completed)
+  end
+
+  def notify_poll_completed(_event, _measurements, _metadata, _config), do: :ok
 end

@@ -84,6 +84,7 @@ defmodule Aiur.BuildQueue.Server do
       intent_reconciles: %{},
       inputs_unknown_since_ms: nil,
       store_attention?: false,
+      store_retry: nil,
       planned_edges: [],
       reconciles: 0
     }
@@ -97,8 +98,8 @@ defmodule Aiur.BuildQueue.Server do
     task = Task.Supervisor.async_nolink(Aiur.TaskSupervisor, fn -> state.tracker.open_issue_labels(1) end)
 
     case Task.yield(task, 500) do
-      {:ok, probe} -> state |> initialize(probe) |> AttentionHealth.store()
-      {:exit, reason} -> state |> initialize({:error, {:probe_exit, reason}}) |> AttentionHealth.store()
+      {:ok, probe} -> initialize(state, probe)
+      {:exit, reason} -> initialize(state, {:error, {:probe_exit, reason}})
       nil -> AttentionHealth.store(%{state | status: :initializing, probe: task.ref})
     end
   end
@@ -150,15 +151,9 @@ defmodule Aiur.BuildQueue.Server do
   def handle_call(:recover, _from, %{status: status} = state) when status in [:disabled, :unsupported_tracker, :initializing], do: {:reply, {:error, status}, state}
 
   def handle_call(:recover, from, %{status: :store_unavailable} = state) do
-    case state.store.load() do
-      {:ok, document} ->
-        Phoenix.PubSub.subscribe(Aiur.PubSub, state.open_issues_topic)
-        schedule_tick(state)
-        state = %{state | document: document, status: :running, phase: :awaiting_first_observation, pending: nil, writer: Writer.new()}
-        {:reply, :ok, state |> AttentionHealth.store() |> subscribe() |> request()}
-
-      {:error, _} ->
-        rebuild(from, state)
+    case Boot.reload(state, &start_queue/1, :manual) do
+      %{status: :running} = state -> {:reply, :ok, state}
+      state -> rebuild(from, state)
     end
   end
 
@@ -262,7 +257,7 @@ defmodule Aiur.BuildQueue.Server do
   @impl true
   def handle_info({ref, probe}, %{probe: ref} = state) when is_reference(ref) do
     Process.demonitor(ref, [:flush])
-    {:noreply, %{state | probe: nil} |> initialize(probe) |> AttentionHealth.store()}
+    {:noreply, initialize(%{state | probe: nil}, probe)}
   end
 
   def handle_info({:open_issues_recorded, _}, state), do: {:noreply, state |> BuildOrderCommands.hint() |> request()}
@@ -294,11 +289,14 @@ defmodule Aiur.BuildQueue.Server do
     {:noreply, reconcile(%{state | pending: nil})}
   end
 
+  def handle_info({:retry_store, token}, %{status: :store_unavailable, store_retry: %{token: token}} = state),
+    do: {:noreply, Boot.reload(state, &start_queue/1, :timer)}
+
   def handle_info(:retry_writes, %{status: status} = state) when status in [:running, :writes_paused], do: {:noreply, reconcile(state)}
   def handle_info({:DOWN, _ref, :process, pid, _reason}, %{exchange_pid: pid} = state), do: {:noreply, %{state | exchange_pid: nil}}
 
   def handle_info({:DOWN, ref, :process, _pid, reason}, %{probe: ref} = state) when is_reference(ref) do
-    {:noreply, %{state | probe: nil} |> initialize({:error, {:probe_exit, reason}}) |> AttentionHealth.store()}
+    {:noreply, initialize(%{state | probe: nil}, {:error, {:probe_exit, reason}})}
   end
 
   def handle_info(message, state), do: NativeBlockerRefresh.handle_info(message, state, &request/1)
@@ -311,7 +309,7 @@ defmodule Aiur.BuildQueue.Server do
           schedule_tick(state)
         end
 
-        state = %{state | document: document, status: :running, phase: :ready, freshness: :fresh, writer: Writer.new(), holds: MapSet.new(), sources: %{}, source_verdicts: %{}}
+        state = %{state | document: document, status: :running, phase: :ready, freshness: :fresh, writer: Writer.new(), store_retry: nil, holds: MapSet.new(), sources: %{}, source_verdicts: %{}}
         {projections, _, _, _, _, published, _edges} = Reconcile.plan(state)
         state = %{state | published_pr_versions: published}
         Reconcile.write_hints(projections, state.holds, document, state.settings, state.observations)
@@ -359,7 +357,12 @@ defmodule Aiur.BuildQueue.Server do
   end
 
   defp initialize(state, probe) do
-    Boot.initialize(state, probe, &schedule_tick/1, &subscribe/1, &request/1)
+    Boot.initialize(state, probe, &start_queue/1)
+  end
+
+  defp start_queue(state) do
+    schedule_tick(state)
+    state |> subscribe() |> request()
   end
 
   defp schedule_tick(state), do: state.schedule.(self(), :tick, state.settings.build_queue.reconcile_interval_seconds * 1000)

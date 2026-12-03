@@ -168,6 +168,10 @@ Queue latches survive restarts; the attention API retains failed durable
 emissions for retry by reconciliation. Queue bus payloads carry
 allowlisted references and attributes; human-readable copy stays in the local alert feed.
 
+After archiving unreadable legacy write outcomes, the store emits
+`system.queue.attention.outcomes_quarantined`. A failed publication is logged and
+queue recovery continues.
+
 ## Dependencies
 
 | Step | Contract |

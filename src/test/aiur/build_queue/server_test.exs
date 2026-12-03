@@ -183,7 +183,7 @@ defmodule Aiur.BuildQueue.ServerTest do
     refute_received {:scheduled, ^pid, _, _}
   end
 
-  test "store failure leaves neutral protected hints and no timers" do
+  test "store failure leaves neutral protected hints and only schedules the store retry" do
     update(:document, {:error, :corrupt})
     pid = server()
     assert GenServer.call(pid, :status) == :store_unavailable
@@ -191,6 +191,7 @@ defmodule Aiur.BuildQueue.ServerTest do
     assert :ets.info(Hints.table_name(), :protection) == :protected
     assert Hints.sort_key("1") == {0, 0}
     refute Hints.held?("1")
+    assert_received {:scheduled, ^pid, {:retry_store, _}, 1_000}
     refute_received {:scheduled, ^pid, _, _}
   end
 

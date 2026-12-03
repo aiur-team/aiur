@@ -3,9 +3,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   Candidate fetch, per-issue dispatch validation and the blocked-by dependency gate.
   """
 
-  # Cohesion: This module owns the candidate-to-dispatch validation path because it has both
-  # the current candidate snapshot and dispatch state; cache fallback must use that same issue
-  # and dependency gate rather than creating a second, inconsistent dispatch decision.
+  # Cohesion: Live and cached candidates use the same issue and dependency gates.
 
   require Logger
 
@@ -49,9 +47,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   def fetch_candidate_issues(%State{} = state, _opts) when effective_paused?(state), do: {:paused, state}
 
   def fetch_candidate_issues(%State{} = state, opts) when is_list(opts) do
-    # Dispatch labels are mutable authority. Keep this cache separate from the
-    # lifecycle label caches and revalidate its all-open representation on
-    # every poll.
+    # Revalidate the separate candidate cache every poll because dispatch labels are mutable authority.
     fetch_fun = Keyword.get(opts, :fetch_fun, &default_candidate_fetch/1)
     cache = candidate_list_cache(state)
 
@@ -87,9 +83,13 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   end
 
   @doc false
+  @spec invalidate_candidate_snapshot(State.t()) :: State.t()
+  def invalidate_candidate_snapshot(state), do: %{state | candidate_snapshot_fresh?: false}
+
+  @doc false
   @spec mark_candidate_snapshot_unavailable(State.t(), term()) :: State.t()
   def mark_candidate_snapshot_unavailable(%State{} = state, reason) do
-    state = %{state | candidate_snapshot_fresh?: false, snapshot_ready?: true}
+    state = invalidate_candidate_snapshot(%{state | snapshot_ready?: true})
 
     if Config.tracker_kind() == "github" do
       TrackerHealth.note_github_connectivity_failure(state, :candidates, reason)
