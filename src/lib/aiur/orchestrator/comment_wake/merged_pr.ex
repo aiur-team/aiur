@@ -13,7 +13,6 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
   alias Aiur.Orchestrator.CommentWake.ReferenceMergeBookkeeping
   alias Aiur.Orchestrator.Dispatcher
   alias Aiur.Orchestrator.MembershipLifecycle
-  alias Aiur.Orchestrator.MergeAttribution
   alias Aiur.Orchestrator.MergeClosingEvidence
   alias Aiur.Orchestrator.MergedTicketReconciler
   alias Aiur.Orchestrator.MergeStateWriter
@@ -33,7 +32,6 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
 
   @spec mark_pr_merged_issue_done(State.t(), String.t() | integer(), keyword()) :: State.t()
   def mark_pr_merged_issue_done(%State{} = state, identifier, opts \\ []) when is_list(opts) do
-    # Another instance owns the ticket and closes it itself (#5803).
     if Aiur.Instance.skip?(identifier, nil, :merge_transition), do: state, else: mark_done(state, identifier, opts)
   end
 
@@ -442,8 +440,9 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
 
     result = if target == "done", do: Alerts.StaleNotClosed.resolve_on_ok(result, identifier), else: result
 
-    MergeAudit.audit_merge_attribution(identifier, MergeAttribution.resolve(merged_by_login, opts), merger_allowed_fun, emit_alert_fun)
+    MergeAudit.audit_merge_transition(result, identifier, merged_by_login, opts, merger_allowed_fun, emit_alert_fun)
     refresh_other_closed_issues(identifier, opts)
+
     {target, result}
   end
 
@@ -479,7 +478,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
       {target, :ok} when target in [:unchanged, "rework", "ci-wait", "human-review", "needs-triage"] ->
         current
 
-      {"done", :skipped} ->
+      {_target, :skipped} ->
         current
 
       {@non_closing_merge_state, {:error, reason}} ->

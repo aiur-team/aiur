@@ -26,6 +26,8 @@ defmodule Aiur.Events.Catalog.GithubSystemEntries do
     {"system.github.budget_broker_retry", "github-access"},
     # aiur/github/credential_headroom.ex
     {"system.github.budget_meter_disagreement", "github-access"},
+    {"system.github.todo_listing_disagreement", "github-access"},
+    {"system.github.todo_listing_disagreement.resolved", "github-access"},
     # aiur/github/quota/windows.ex
     {"system.github.quota.*.*", "github-access"},
     # aiur/github/quota/windows.ex
