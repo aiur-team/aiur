@@ -248,7 +248,7 @@ defmodule Aiur.Regression.EngineControlTest do
         ])
 
       assert out =~ "CODE=1"
-      assert out =~ "was still booting"
+      assert out =~ "did not become ready within"
       assert out =~ "KILL_BEAM:-name aiur-"
     end
   end
