@@ -88,6 +88,36 @@ defmodule Aiur.GitHub.PublicationSidecarTest do
     assert remote_sha == head_sha
   end
 
+  test "imports a format patch without ambient git identity", %{tmp_dir: root} do
+    fixture = publication_fixture(root)
+
+    {patch, 0} =
+      System.cmd("git", [
+        "-C",
+        fixture.workspace,
+        "format-patch",
+        "--stdout",
+        "#{fixture.base_sha}..#{fixture.commit_sha}"
+      ])
+
+    git_wrapper = Path.join(root, "git-without-identity")
+    File.write!(git_wrapper, git_without_identity_wrapper())
+    File.chmod!(git_wrapper, 0o700)
+    staging = Path.join(root, "staging")
+    File.mkdir!(staging)
+
+    assert {:ok, head_sha} =
+             fixture
+             |> Map.delete(:commit_sha)
+             |> Map.put(:format_patch, patch)
+             |> Map.put(:git_path, git_wrapper)
+             |> Map.put(:staging, staging)
+             |> Sidecar.run()
+
+    assert git!(root, ["--git-dir", fixture.repo_url, "rev-parse", "refs/heads/aiur/17-ticket"])
+           |> String.trim() == head_sha
+  end
+
   test "retrying the same format patch preserves its commit identity", %{tmp_dir: root} do
     fixture = publication_fixture(root)
 
@@ -263,6 +293,15 @@ defmodule Aiur.GitHub.PublicationSidecarTest do
     """
     #!/bin/sh
     export GIT_COMMITTER_DATE='#{date}'
+    exec /usr/bin/git "$@"
+    """
+  end
+
+  defp git_without_identity_wrapper do
+    """
+    #!/bin/sh
+    unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+    export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
     exec /usr/bin/git "$@"
     """
   end

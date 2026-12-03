@@ -48,6 +48,11 @@ function verifyCommit(request: PublishRequest): string {
   if (typeof request.format_patch === "string") {
     const path = join(request.staging, "worker.patch");
     try {
+      // A fresh staging repository has no user config. Give `git am` Aiur's
+      // documented fallback identity when the daemon has no explicit git
+      // committer settings in its environment.
+      git(request.staging, ["config", "user.name", "Aiur Agent"], {});
+      git(request.staging, ["config", "user.email", "aiur-agent@users.noreply.github.com"], {});
       writeFileSync(path, request.format_patch, { mode: 0o600, flag: "wx" });
       git(request.staging, ["am", "--3way", "--committer-date-is-author-date", path], {});
       return git(request.staging, ["rev-parse", "HEAD"], {}).trim();
