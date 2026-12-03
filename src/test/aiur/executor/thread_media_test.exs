@@ -38,6 +38,15 @@ defmodule Aiur.Executor.ThreadMediaTest do
              ThreadMedia.prepare([%{"upload_id" => "upl_aaaaaaaaaaaaaaaaaaaaaaaa"}], root: Path.join(root, "stored"))
   end
 
+  test "bounds media-store commands and reports a timeout" do
+    root = Aiur.TestSupport.tmp_root!("executor-thread-media-timeout")
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
+    runner = fn _command, _args, _opts -> {:error, {:command_timeout, "node", [], 1}} end
+
+    assert {:error, :media_store_timeout} =
+             ThreadMedia.prepare([], root: root, timeout_ms: 1, command_fun: runner)
+  end
+
   test "attachment lookup reads the index directly without scanning the upload directory" do
     path = Application.app_dir(:aiur, "priv/executor_thread/media_storage.test.mjs")
     {output, status} = System.cmd("node", ["--test", path], stderr_to_stdout: true)

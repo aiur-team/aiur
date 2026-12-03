@@ -61,11 +61,16 @@ export class ThreadController extends EventTarget {
   async send(text, attachments = []) {
     const message = String(text ?? '').trim();
     if (!message && attachments.length === 0) return false;
+    if (this.#state.sending) return false;
     this.#receiptGeneration++;
     this.#patch({ sending: true, error: null });
+    const signature = JSON.stringify({ text: message, attachments });
+    if (this.#pendingSend?.signature !== signature) {
+      this.#pendingSend = { signature, clientRequestId: crypto.randomUUID() };
+    }
     try {
-      const clientRequestId = crypto.randomUUID();
-      const result = await this.#adapters.send({ client_request_id: clientRequestId, text: message, attachments });
+      const result = await this.#adapters.send({ client_request_id: this.#pendingSend.clientRequestId, text: message, attachments });
+      if (result?.delivery !== 'outcome_unknown' && result?.status !== 'outcome_unknown') this.#pendingSend = null;
       this.#requestId = result?.request_id ?? result?.receipt?.request_id ?? null;
       this.#patch({ receipt: result?.receipt ?? result ?? null });
       await this.load();
@@ -75,6 +80,8 @@ export class ThreadController extends EventTarget {
       return false;
     } finally { this.#patch({ sending: false }); }
   }
+
+  #pendingSend = null;
 
   async refreshReceipt() {
     const requestId = this.#requestId ?? this.#state.receipt?.request_id ?? this.#state.receipt?.id;

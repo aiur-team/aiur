@@ -41,6 +41,7 @@ defmodule AiurWeb.ExecutorThreadController do
       {:error, :invalid_request_id} -> error(conn, 422, "invalid_client_request_id", "client_request_id must be 1-#{@maximum_request_id_bytes} bytes")
       {:error, {:message_id_conflict, _id}} -> error(conn, 409, "client_request_id_conflict", "client_request_id was already used for different text")
       {:error, {:executor_unavailable, reason}} -> conn |> put_status(409) |> json(%{error: "executor_unavailable", reason: Atom.to_string(reason)})
+      {:error, {:wake_unavailable, _request_id}} -> conn |> put_status(503) |> json(%{error: "wake_unavailable"})
       {:error, {:queue_full, _capacity}} -> error(conn, 503, "queue_full", "The Executor message queue is full")
       {:error, :too_many_attachments} -> error(conn, 422, "invalid_attachments", "A message may include at most 8 attachments")
       {:error, :invalid_attachments} -> error(conn, 422, "invalid_attachments", "attachments must reference uploaded files")
@@ -54,7 +55,7 @@ defmodule AiurWeb.ExecutorThreadController do
     case ThreadMedia.upload(file, media_opts()) do
       {:ok, upload} -> conn |> put_status(201) |> json(upload)
       {:error, :unsupported_attachment_type} -> error(conn, 415, "unsupported_attachment_type", "Only supported image, audio and video files can be uploaded")
-      {:error, :attachment_too_large} -> error(conn, 413, "attachment_too_large", "The attachment is empty or exceeds its media size limit")
+      {:error, :upload_too_large} -> error(conn, 413, "attachment_too_large", "The attachment is empty or exceeds its media size limit")
       {:error, _reason} -> error(conn, 422, "invalid_upload", "The upload could not be stored")
     end
   end

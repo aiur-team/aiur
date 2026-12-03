@@ -125,8 +125,22 @@ function find(request) {
   return readMetadata(ensureRoot(request.root), request.attachment_id, attachmentPattern);
 }
 
+/** @param {Request} request */
+function findMany(request) {
+  if (!Array.isArray(request.attachment_ids) || request.attachment_ids.length > 800) throw new Error("attachment_unknown");
+  const root = ensureRoot(request.root);
+  return request.attachment_ids.map((attachmentId) => {
+    try {
+      return readMetadata(root, attachmentId, attachmentPattern);
+    } catch (error) {
+      if (error.message === "attachment_unknown") return null;
+      throw error;
+    }
+  });
+}
+
 /** @type {Record<string, (request: Request) => unknown>} */
-const actions = { upload, import: importPath, prepare, resolve, find };
+const actions = { upload, import: importPath, prepare, resolve, find, find_many: findMany };
 if (require.main === module || actions[process.argv[1]]) {
   const [action, json] = process.argv.slice(1);
   try {
@@ -138,8 +152,8 @@ if (require.main === module || actions[process.argv[1]]) {
     console.log(JSON.stringify({ error: known.has(reason) ? reason : "upload_storage_unavailable" }));
   }
 } else {
-  module.exports = { find: actions.find };
+  module.exports = { find: actions.find, find_many: actions.find_many };
 }
 
 /** @typedef {{mime_types: string[], max_bytes: number}} Rule */
-/** @typedef {{root: string, source: string, mime_type: string, filename: string, attachment?: Record<string, string>, attachment_id?: string, attachments?: Array<Record<string, string>>, rules: Record<string, Rule>}} Request */
+/** @typedef {{root: string, source: string, mime_type: string, filename: string, attachment?: Record<string, string>, attachment_id?: string, attachment_ids?: string[], attachments?: Array<Record<string, string>>, rules: Record<string, Rule>}} Request */

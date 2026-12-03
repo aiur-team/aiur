@@ -122,6 +122,22 @@ defmodule Aiur.Workspace.TrashTest do
     File.write!(Path.join(media_root, upload_id <> ".json"), Jason.encode!(metadata))
     File.write!(Path.join(media_root, attachment_id <> ".json"), Jason.encode!(metadata))
 
+    fresh_upload_id = "upl_bbbbbbbbbbbbbbbbbbbbbbbb"
+    fresh_attachment_id = "med_fedcba9876543210fedcba98"
+    fresh_path = Path.join(media_root, fresh_upload_id <> ".bin")
+
+    fresh_metadata = %{
+      metadata
+      | "upload_id" => fresh_upload_id,
+        "attachment_id" => fresh_attachment_id,
+        "path" => fresh_path,
+        "created_at" => System.system_time(:millisecond) - :timer.hours(24)
+    }
+
+    File.write!(fresh_path, "fresh")
+    File.write!(Path.join(media_root, fresh_upload_id <> ".json"), Jason.encode!(fresh_metadata))
+    File.write!(Path.join(media_root, fresh_attachment_id <> ".json"), Jason.encode!(fresh_metadata))
+
     assert :ok = Trash.sweep(nil)
     refute File.exists?(media_path)
     refute File.exists?(Path.join(media_root, upload_id <> ".json"))
@@ -129,6 +145,9 @@ defmodule Aiur.Workspace.TrashTest do
     [entry] = trash_entries(state)
     assert Path.basename(entry) =~ "executor-thread-media-"
     assert File.exists?(Path.join(entry, "workspace/" <> Path.basename(media_path)))
+    assert File.read!(fresh_path) == "fresh"
+    assert File.exists?(Path.join(media_root, fresh_upload_id <> ".json"))
+    assert File.exists?(Path.join(media_root, fresh_attachment_id <> ".json"))
   end
 
   test "auxiliary retention moves data into the shared workspace trash hold", %{test_root: root, state_dir: state} do

@@ -3,9 +3,11 @@ defmodule Aiur.Executor.ThreadMedia do
 
   alias Aiur.Commands.Media
   alias Aiur.{Config, DecisionValidation, PathSafety}
+  alias Aiur.Workspace.WipPreservation.Command
 
   @source_path "priv/executor_thread/media.cts"
   @max_attachments 8
+  @command_timeout_ms 15_000
   @attachment_marker ~r/\n?<!--aiur-thread-media:([A-Za-z0-9_-]+)-->\n?/u
 
   @spec upload(Plug.Upload.t() | map(), keyword()) :: {:ok, map()} | {:error, term()}
@@ -61,6 +63,26 @@ defmodule Aiur.Executor.ThreadMedia do
 
   def find(_attachment_id, _opts), do: :error
 
+  @doc "Finds multiple items with one bounded media-store invocation."
+  @spec find_many([String.t()], keyword()) :: [{String.t(), Media.item()}]
+  def find_many(attachment_ids, opts \\ [])
+
+  def find_many([], _opts), do: []
+
+  def find_many(attachment_ids, opts) when is_list(attachment_ids) do
+    with {:ok, result} <- invoke("find_many", %{attachment_ids: attachment_ids}, opts) do
+      available = attachment_ids |> Enum.zip(result) |> Enum.reject(fn {_id, item} -> is_nil(item) end)
+
+      with {:ok, items} <- normalize_all(Enum.map(available, fn {_id, item} -> item end), opts) do
+        Enum.zip(Enum.map(available, fn {id, _item} -> id end), items)
+      else
+        _unavailable -> []
+      end
+    else
+      _unavailable -> []
+    end
+  end
+
   @doc "Removes private attachment markers from a message body."
   @spec strip_markers(String.t()) :: {String.t(), [String.t()]}
   def strip_markers(body) when is_binary(body) do
@@ -97,18 +119,30 @@ defmodule Aiur.Executor.ThreadMedia do
   defp invoke(action, fields, opts) do
     with {:ok, root} <- root(opts),
          {:ok, source} <- File.read(Application.app_dir(:aiur, @source_path)),
-         {output, 0} <- System.cmd("node", ["-e", source, "--", action, Jason.encode!(Map.merge(fields, %{root: root, rules: rules()}))], stderr_to_stdout: true) do
+         {:ok, {output, 0}} <- run_media_store(source, action, fields, root, opts) do
       case output |> String.split("\n", trim: true) |> List.last() |> Jason.decode() do
         {:ok, %{"ok" => result}} -> {:ok, result}
         {:ok, %{"error" => reason}} -> {:error, error_atom(reason)}
         _invalid -> {:error, :invalid_media_response}
       end
     else
+      {:error, {:media_store_command, {:command_timeout, _command, _args, _timeout}}} -> {:error, :media_store_timeout}
+      {:error, {:media_store_command, _reason}} -> {:error, :media_store_failed}
       {:error, _reason} = error -> error
-      {_output, _status} -> {:error, :media_store_failed}
+      {:ok, {_output, _status}} -> {:error, :media_store_failed}
     end
   rescue
     _error -> {:error, :media_store_unavailable}
+  end
+
+  defp run_media_store(source, action, fields, root, opts) do
+    args = ["-e", source, "--", action, Jason.encode!(Map.merge(fields, %{root: root, rules: rules()}))]
+    runner = Keyword.get(opts, :command_fun, &Command.run/3)
+
+    case runner.(System.find_executable("node") || "node", args, timeout_ms: Keyword.get(opts, :timeout_ms, @command_timeout_ms), stderr_to_stdout: true) do
+      {:error, reason} -> {:error, {:media_store_command, reason}}
+      result -> result
+    end
   end
 
   defp rules do

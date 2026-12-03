@@ -25,6 +25,34 @@ test('keeps the loaded thread and reports a send failure', async () => {
   assert.equal(controller.state.error.code, 'send_failed');
 });
 
+test('reuses the request id after a failed send and serializes concurrent sends', async () => {
+  const requests = [];
+  let finish;
+  let failFirst = true;
+  const controller = new ThreadController({
+    read: async () => ({ entries: [], next_after: 0 }),
+    send: async (request) => {
+      requests.push(request);
+      if (failFirst) {
+        failFirst = false;
+        throw new Error('response lost');
+      }
+      await new Promise((resolve) => { finish = resolve; });
+      return { request_id: 42, status: 'queued' };
+    },
+  });
+
+  assert.equal(await controller.send('retry me'), false);
+  const retry = controller.send('retry me');
+  assert.equal(await controller.send('another message'), false);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].client_request_id, requests[1].client_request_id);
+  finish();
+  assert.equal(await retry, true);
+  assert.equal(controller.state.sending, false);
+  assert.equal(controller.state.receipt.request_id, 42);
+});
+
 test('overlapping pages do not duplicate a thread entry', async () => {
   let page = 0;
   const controller = new ThreadController({

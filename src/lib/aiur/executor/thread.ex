@@ -9,13 +9,11 @@ defmodule Aiur.Executor.Thread do
   session and records a wake, so `aiur executor-wait` sees it.
   """
 
-  alias Aiur.Commands.Media
-  alias Aiur.Conversation.{History, Ingest, Ref}
+  alias Aiur.Conversation.{Ingest, Ref}
   alias Aiur.Executor.{Send, Session}
-  alias Aiur.Executor.ThreadMedia
+  alias Aiur.Executor.{Thread.History, ThreadMedia}
   alias Aiur.Listener
 
-  @kinds ["message", "operator_message"]
   @queueable [:not_attached, :executor_unreachable]
 
   @type message :: %{
@@ -50,22 +48,7 @@ defmodule Aiur.Executor.Thread do
   @spec messages(non_neg_integer(), pos_integer(), term(), keyword()) ::
           {:ok, %{messages: [message()], next_after: non_neg_integer(), queued: [message()]}} | {:error, atom()}
   def messages(after_pos, limit, principal, opts \\ []) do
-    with {:ok, page} <- journal_page(after_pos, limit, principal),
-         {:ok, queued} <- Keyword.get(opts, :queued_fun, fn -> {:ok, []} end).() do
-      {:ok, %{messages: Enum.flat_map(page.entries, &message(&1, opts)), next_after: next_after(page, after_pos), queued: Enum.map(queued, &queued(&1, opts))}}
-    end
-  end
-
-  defp journal_page(after_pos, limit, principal) do
-    case History.list_entries(Ref.executor(), after: after_pos, limit: limit, kinds: @kinds, principal: principal) do
-      {:error, :not_found} -> {:ok, %{entries: []}}
-      result -> result
-    end
-  end
-
-  defp queued(item, opts) do
-    {text, attachments} = rendered_content(item.body.text, opts)
-    %{sent(item.id, text, "queued") | created_at: timestamp(item.inserted_at), attachments: attachments}
+    History.messages(after_pos, limit, principal, opts)
   end
 
   @doc """
@@ -100,8 +83,10 @@ defmodule Aiur.Executor.Thread do
 
     case send_fun.(Ref.executor(), delivery_text, origin: :http, client_request_id: client_request_id) do
       {:ok, request_id} ->
-        if wake?, do: record_wake(request_id, opts)
-        {:ok, %{sent(request_id, text, "queued") | attachments: prepared.attachments}}
+        case if(wake?, do: record_wake(request_id, opts), else: :ok) do
+          :ok -> {:ok, %{sent(request_id, text, "queued") | attachments: prepared.attachments}}
+          {:error, _reason} -> {:error, {:wake_unavailable, request_id}}
+        end
 
       {:error, {:outcome_unknown, _detail}} ->
         {:ok, %{sent(nil, text, "outcome_unknown") | attachments: prepared.attachments}}
@@ -126,9 +111,12 @@ defmodule Aiur.Executor.Thread do
       "last_seen_at" => now
     }
 
-    Keyword.get(opts, :wake_fun, &Aiur.ExecutorWakeInbox.enqueue/1).(record)
+    case Keyword.get(opts, :wake_fun, &Aiur.ExecutorWakeInbox.enqueue/1).(record) do
+      :ok -> :ok
+      _other -> {:error, :wake_unavailable}
+    end
   catch
-    :exit, _reason -> :ok
+    :exit, _reason -> {:error, :wake_unavailable}
   end
 
   defp sent(request_id, text, delivery) do
@@ -144,39 +132,9 @@ defmodule Aiur.Executor.Thread do
     }
   end
 
-  defp message(%{kind: kind, role: role, pos: pos} = entry, opts) when kind in @kinds do
-    case thread_role(kind, role) do
-      nil ->
-        []
-
-      thread_role ->
-        {text, attachments} = rendered_content(Map.get(entry, :body) || "", opts)
-
-        [
-          %{
-            id: "pos_#{pos}",
-            pos: pos,
-            request_id: delivery_id(entry),
-            role: thread_role,
-            text: text,
-            attachments: attachments,
-            created_at: timestamp(Map.get(entry, :occurred_at) || Map.get(entry, :observed_at)),
-            delivery: if(thread_role == "operator", do: "delivered")
-          }
-        ]
-    end
-  end
-
-  defp message(_entry, _opts), do: []
-
   @doc false
   @spec project_entry(map()) :: message() | nil
-  def project_entry(entry) do
-    case message(entry, []) do
-      [projected] -> projected
-      [] -> nil
-    end
-  end
+  def project_entry(entry), do: History.project_entry(entry)
 
   @doc "Appends an explicit Executor reply, optionally carrying local media files."
   @spec say(String.t(), [Path.t()], keyword()) :: {:ok, map()} | {:error, atom()}
@@ -220,48 +178,6 @@ defmodule Aiur.Executor.Thread do
   end
 
   defp random_id, do: :crypto.strong_rand_bytes(18) |> Base.url_encode64(padding: false)
-
-  defp rendered_content(body, opts) do
-    {text, ids} = ThreadMedia.strip_markers(body)
-
-    attachments =
-      Enum.flat_map(ids, fn id ->
-        case ThreadMedia.find(id, Keyword.get(opts, :media_opts, [])) do
-          {:ok, item} -> Media.public([item])
-          :error -> []
-        end
-      end)
-
-    {text, attachments}
-  end
-
-  defp thread_role("message", "agent"), do: "executor"
-  defp thread_role("operator_message", role) when role in ["executor_operator", "operator"], do: "operator"
-  defp thread_role(_kind, _role), do: nil
-
-  defp delivery_id(entry) do
-    refs = Map.get(entry, :refs, %{})
-
-    case Map.get(refs, :delivery_id) || Map.get(refs, "delivery_id") do
-      id when is_integer(id) -> id
-      id when is_binary(id) -> parse_int(id)
-      _ -> nil
-    end
-  end
-
-  defp parse_int(text) do
-    case Integer.parse(text) do
-      {id, ""} -> id
-      _ -> nil
-    end
-  end
-
-  defp timestamp(%DateTime{} = at), do: DateTime.to_iso8601(at)
-  defp timestamp(at) when is_binary(at), do: at
-  defp timestamp(_at), do: nil
-
-  defp next_after(%{entries: []}, after_pos), do: after_pos
-  defp next_after(%{entries: entries}, after_pos), do: max(after_pos, entries |> Enum.map(& &1.pos) |> Enum.max())
 
   defp conversation_id, do: Ref.conversation_id(Ref.executor())
 
