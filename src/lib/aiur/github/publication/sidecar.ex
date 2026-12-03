@@ -5,14 +5,14 @@ defmodule Aiur.GitHub.Publication.Sidecar do
   @max_wait_ms 600_000
 
   @errors Map.new(
-            ~w(base_commit_unavailable commit_not_based_on_authorized_base publication_commit_unavailable publication_git_failed publication_git_timeout source_unavailable workspace_branch_mismatch workspace_commit_mismatch)a,
+            ~w(base_commit_unavailable base_commit_changed commit_not_based_on_authorized_base publication_commit_unavailable publication_git_failed publication_git_timeout source_unavailable workspace_branch_mismatch workspace_commit_mismatch)a,
             &{Atom.to_string(&1), &1}
           )
 
   @spec run(map()) :: {:ok, String.t()} | {:error, atom()}
   def run(request) do
     with node when is_binary(node) <- System.find_executable("node"),
-         script <- Path.join(:code.priv_dir(:aiur), "github-publication/index.mts"),
+         script <- Path.join(:code.priv_dir(:aiur), "github-publication/index.mjs"),
          result <- invoke(node, script, Jason.encode!(request)) do
       case result do
         {:ok, output} -> decode(output)
@@ -33,7 +33,7 @@ defmodule Aiur.GitHub.Publication.Sidecar do
         :exit_status,
         :use_stdio,
         :hide,
-        args: ["--experimental-strip-types", script],
+        args: [script],
         env: [{~c"NODE_OPTIONS", false}, {~c"GITHUB_TOKEN", false}, {~c"GH_TOKEN", false}]
       ])
 

@@ -74,9 +74,12 @@ in the workpad rather than falling back to raw label edits.
    File overlap and base movement alone do not require a push. Record required conflict resolution in the workpad;
    unavailable assessments block handoff rather than imply safety.
 11. When implementation and draft-PR self-review are complete and only CI
-    remains, mark the PR ready (`gh pr ready`) and verify it is no longer a
-    draft, then move the issue to `agent:ci-wait` (`aiur_set_ticket_state`) and
-    end the turn. The daemon owns continuous CI polling. Do not loop on `gh pr checks` in a live agent turn.
+    remains, mark the PR ready through `aiur_publish` action `ready`, supplying
+    the PR number, published head, ticket branch, tested base SHA, and complete
+    refreshed PR body. Verify the tool reports the PR is no longer a draft,
+    then move the issue to `agent:ci-wait` (`aiur_set_ticket_state`) and end the
+    turn. The daemon owns continuous CI polling. Do not loop on `gh pr checks`
+    in a live agent turn.
     A stub standing where an acceptance criterion should be means the work is
     not complete — declare the missing dependency with `aiur_declare_blocker`
     instead of advancing the label.

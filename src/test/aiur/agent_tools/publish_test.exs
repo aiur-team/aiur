@@ -11,6 +11,7 @@ defmodule Aiur.AgentTools.PublishTest do
 
   test "valid publication handback reaches the daemon publisher" do
     publisher = fn request ->
+      assert request["action"] == "publish"
       assert request["commit_sha"] == @sha
       assert request["base_sha"] == String.duplicate("b", 40)
       {:ok, %{pull_request: "https://github.com/owner/repo/pull/9", number: 9}}
@@ -20,6 +21,7 @@ defmodule Aiur.AgentTools.PublishTest do
       Publish.execute(
         "aiur_publish",
         %{
+          "action" => "publish",
           "commit_sha" => @sha,
           "base_sha" => String.duplicate("b", 40),
           "branch" => "aiur/9-test",
@@ -35,7 +37,17 @@ defmodule Aiur.AgentTools.PublishTest do
 
   test "rejects a handback without one usable source before calling the publisher" do
     result =
-      Publish.execute("aiur_publish", %{"base_sha" => @sha, "branch" => "aiur/9-test", "title" => "title", "body" => "body"}, publisher: fn _ -> flunk("invalid source must not reach publication") end)
+      Publish.execute(
+        "aiur_publish",
+        %{
+          "action" => "publish",
+          "base_sha" => @sha,
+          "branch" => "aiur/9-test",
+          "title" => "title",
+          "body" => "body"
+        },
+        publisher: fn _ -> flunk("invalid source must not reach publication") end
+      )
 
     refute result["success"]
     assert result["output"] =~ "missing_or_invalid_source"
@@ -46,6 +58,7 @@ defmodule Aiur.AgentTools.PublishTest do
       Publish.execute(
         "aiur_publish",
         %{
+          "action" => "publish",
           "commit_sha" => @sha,
           "format_patch" => "patch contents",
           "base_sha" => @sha,
@@ -58,5 +71,55 @@ defmodule Aiur.AgentTools.PublishTest do
 
     refute result["success"]
     assert result["output"] =~ "missing_or_invalid_source"
+  end
+
+  test "ready action reaches the daemon ready publisher without requiring publish fields" do
+    ready_publisher = fn request ->
+      assert request == %{
+               "action" => "ready",
+               "base_sha" => String.duplicate("b", 40),
+               "branch" => "aiur/9-test",
+               "head_sha" => @sha,
+               "pull_request_number" => 9,
+               "body" => "Ready body"
+             }
+
+      {:ok, %{pull_request: "https://github.com/owner/repo/pull/9", number: 9, ready: true}}
+    end
+
+    result =
+      Publish.execute(
+        "aiur_publish",
+        %{
+          "action" => "ready",
+          "base_sha" => String.duplicate("b", 40),
+          "branch" => "aiur/9-test",
+          "head_sha" => @sha,
+          "pull_request_number" => 9,
+          "body" => "Ready body"
+        },
+        ready_publisher: ready_publisher
+      )
+
+    assert result["success"]
+    assert result["output"] =~ "ready"
+  end
+
+  test "ready action requires the published head and a positive PR number" do
+    result =
+      Publish.execute(
+        "aiur_publish",
+        %{
+          "action" => "ready",
+          "base_sha" => @sha,
+          "branch" => "aiur/9-test",
+          "head_sha" => @sha,
+          "pull_request_number" => 0
+        },
+        ready_publisher: fn _ -> flunk("invalid PR number must not reach ready publisher") end
+      )
+
+    refute result["success"]
+    assert result["output"] =~ "invalid_pull_request_number"
   end
 end

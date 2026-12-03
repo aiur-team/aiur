@@ -1,21 +1,57 @@
 defmodule Aiur.AgentTools.Publish do
-  @moduledoc "Worker handback for daemon-owned branch publication and pull-request creation."
+  @moduledoc "Worker handback for daemon-owned branch publication, pull-request creation, and ready transitions."
   @behaviour Aiur.AgentTools.Handler
 
   alias Aiur.AgentTools.{Errors, Response}
 
-  @description "Hand a commit or format-patch to Aiur. The daemon validates the ticket branch, pushes it with its configured GitHub credential, and opens a draft pull request against the ticket's authorized base."
+  @description "Use action publish to hand a commit or format-patch to Aiur for daemon-side push and draft PR creation. Use action ready to mark that ticket PR ready after checks pass. Both actions use the daemon credential."
   @input_schema %{
     "type" => "object",
     "additionalProperties" => false,
-    "required" => ["branch", "base_sha", "title", "body"],
+    "required" => ["action", "branch", "base_sha"],
+    "oneOf" => [
+      %{
+        "properties" => %{"action" => %{"const" => "publish"}},
+        "required" => ["action", "branch", "base_sha", "title", "body"],
+        "anyOf" => [%{"required" => ["commit_sha"]}, %{"required" => ["format_patch"]}]
+      },
+      %{
+        "properties" => %{"action" => %{"const" => "ready"}},
+        "required" => ["action", "branch", "base_sha", "head_sha", "pull_request_number", "body"]
+      }
+    ],
     "properties" => %{
-      "commit_sha" => %{"type" => "string", "description" => "Full commit SHA already in this ticket workspace."},
-      "base_sha" => %{"type" => "string", "description" => "Full SHA of the base commit used by this work."},
-      "format_patch" => %{"type" => "string", "description" => "Output of git format-patch --stdout for a remote worker handback."},
-      "branch" => %{"type" => "string", "description" => "The ticket workspace branch, validated by Aiur before publication."},
-      "title" => %{"type" => "string"},
-      "body" => %{"type" => "string"}
+      "action" => %{"type" => "string", "enum" => ["publish", "ready"]},
+      "commit_sha" => %{
+        "type" => "string",
+        "description" => "Full commit SHA already in this ticket workspace."
+      },
+      "base_sha" => %{
+        "type" => "string",
+        "description" => "Full SHA of the base commit used by this work."
+      },
+      "format_patch" => %{
+        "type" => "string",
+        "description" => "Output of git format-patch --stdout for a remote worker handback."
+      },
+      "branch" => %{
+        "type" => "string",
+        "description" => "The ticket workspace branch, validated by Aiur before publication."
+      },
+      "head_sha" => %{
+        "type" => "string",
+        "description" => "Full published PR head SHA returned by action publish."
+      },
+      "pull_request_number" => %{
+        "type" => "integer",
+        "minimum" => 1,
+        "description" => "PR number returned by action publish."
+      },
+      "body" => %{
+        "type" => "string",
+        "description" => "Complete PR body with refreshed tested-head, base, local-test, and pre-pr evidence."
+      },
+      "title" => %{"type" => "string"}
     }
   }
 
@@ -23,13 +59,16 @@ defmodule Aiur.AgentTools.Publish do
   def tools, do: ["aiur_publish"]
 
   @impl true
-  def specs, do: [%{"name" => "aiur_publish", "description" => @description, "inputSchema" => @input_schema}]
+  def specs,
+    do: [
+      %{"name" => "aiur_publish", "description" => @description, "inputSchema" => @input_schema}
+    ]
 
   @impl true
   def execute("aiur_publish", arguments, opts) do
     with {:ok, request} <- validate(arguments),
-         publish when is_function(publish, 1) <- Keyword.get(opts, :publisher),
-         {:ok, result} <- publish.(request) do
+         publisher when is_function(publisher, 1) <- publisher(request["action"], opts),
+         {:ok, result} <- publisher.(request) do
       Response.build(true, Jason.encode!(Response.jsonable(result), pretty: true))
     else
       {:error, reason} -> Response.failure(Errors.payload({:publication, reason}))
@@ -38,26 +77,75 @@ defmodule Aiur.AgentTools.Publish do
   end
 
   defp validate(arguments) when is_map(arguments) do
-    commit = value(arguments, "commit_sha")
-    patch = value(arguments, "format_patch")
-
-    with :ok <- validate_source(commit, patch),
-         :ok <- validate_fields(arguments) do
-      {:ok, Map.take(arguments, ["commit_sha", "base_sha", "format_patch", "branch", "title", "body"])}
+    case value(arguments, "action") do
+      "publish" -> validate_publish(arguments)
+      "ready" -> validate_ready(arguments)
+      _ -> {:error, :invalid_action}
     end
   end
 
   defp validate(_arguments), do: {:error, :invalid_arguments}
 
+  defp validate_publish(arguments) do
+    commit = value(arguments, "commit_sha")
+    patch = value(arguments, "format_patch")
+
+    with :ok <- validate_source(commit, patch),
+         :ok <- validate_publish_fields(arguments) do
+      {:ok,
+       Map.take(arguments, [
+         "action",
+         "commit_sha",
+         "base_sha",
+         "format_patch",
+         "branch",
+         "title",
+         "body"
+       ])}
+    end
+  end
+
+  defp validate_ready(arguments) do
+    cond do
+      not valid_sha?(value(arguments, "base_sha")) ->
+        {:error, :invalid_base_sha}
+
+      not valid_sha?(value(arguments, "head_sha")) ->
+        {:error, :invalid_head_sha}
+
+      not is_integer(value(arguments, "pull_request_number")) or
+          value(arguments, "pull_request_number") < 1 ->
+        {:error, :invalid_pull_request_number}
+
+      not is_binary(value(arguments, "body")) or
+          byte_size(value(arguments, "body")) not in 1..1_000_000 ->
+        {:error, :invalid_pull_request_body}
+
+      not nonempty?(value(arguments, "branch")) ->
+        {:error, :missing_branch}
+
+      true ->
+        {:ok,
+         Map.take(arguments, [
+           "action",
+           "base_sha",
+           "branch",
+           "head_sha",
+           "pull_request_number",
+           "body"
+         ])}
+    end
+  end
+
   defp validate_source(commit, patch) do
     cond do
-      not is_nil(commit) and is_nil(patch) and valid_sha?(commit) -> :ok
+      is_binary(commit) and is_nil(patch) and valid_sha?(commit) -> :ok
       is_nil(commit) and is_binary(patch) and byte_size(patch) in 1..200_000 -> :ok
       true -> {:error, :missing_or_invalid_source}
     end
   end
 
-  defp validate_fields(arguments) do
+  defp validate_publish_fields(arguments) do
     cond do
       not valid_sha?(value(arguments, "base_sha")) -> {:error, :invalid_base_sha}
       not nonempty?(value(arguments, "branch")) -> {:error, :missing_branch}
@@ -66,6 +154,9 @@ defmodule Aiur.AgentTools.Publish do
       true -> :ok
     end
   end
+
+  defp publisher("publish", opts), do: Keyword.get(opts, :publisher)
+  defp publisher("ready", opts), do: Keyword.get(opts, :ready_publisher)
 
   defp valid_sha?(sha), do: is_binary(sha) and Regex.match?(~r/\A[0-9a-f]{40}\z/i, sha)
   defp nonempty?(value), do: is_binary(value) and String.trim(value) != ""

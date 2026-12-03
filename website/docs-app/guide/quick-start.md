@@ -20,7 +20,7 @@ skills are missing from the current session's skill list.
 | Tool | Why you need it |
 | --- | --- |
 | Node.js | Runs the `aiur-cli` npm package. |
-| `gh` (GitHub CLI) | Provides git push/PR credentials. Local daemon auth can also use the keyring after `gh auth login`; hosted/container daemon auth requires a GitHub App unless `AIUR_GITHUB_ALLOW_PAT=1` opts into a PAT. |
+| `gh` (GitHub CLI) | Lets the operator inspect GitHub and can provide local daemon auth through the keyring after `gh auth login`. The daemon publishes agent branches and PRs with its configured credential; hosted/container daemon auth requires a GitHub App unless `AIUR_GITHUB_ALLOW_PAT=1` opts into a PAT. |
 | `tmux` | The launcher runs each Aiur daemon in its own detached tmux session. |
 | A tracker repository | The repository `aiur init` is pointed at, with issues carrying `agent:todo`. |
 

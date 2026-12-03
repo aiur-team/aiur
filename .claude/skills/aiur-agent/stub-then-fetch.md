@@ -69,7 +69,8 @@ every blocker push is an integration signal.
    conflict, not a dependency-readiness pause.
 4. **Keep the PR draft and stacked.** With one unmerged blocker, use its branch
    as the PR base; with several, use `$AIUR_BASE_BRANCH`, as the prompt block
-   directs. While any blocker PR is unmerged, never run `gh pr ready` or move
+   directs. While any blocker PR is unmerged, never call `aiur_publish` action
+   `ready` or move
    to `agent:ci-wait` or `agent:human-review`, even if your own work and
    draft checks are complete.
 5. **Own work done, blocker unmerged: park.** Leave the published PR draft,

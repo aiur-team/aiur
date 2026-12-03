@@ -1,5 +1,5 @@
 defmodule Aiur.GitHub.Publication do
-  @moduledoc "Imports a ticket's commit or patch into daemon-owned staging, pushes its ticket branch, and opens a draft PR."
+  @moduledoc "Imports a ticket's commit or patch into daemon-owned staging, pushes its ticket branch, opens a draft PR, and marks that PR ready through the daemon."
 
   alias Aiur.{Config, OptimisticStart, RepoBase, TicketBranch}
   alias Aiur.GitHub.Access.Token
@@ -11,7 +11,8 @@ defmodule Aiur.GitHub.Publication do
   @external_resource @template_path
   @template File.read!(@template_path)
 
-  @spec publish(map(), Path.t() | nil, String.t() | nil, map(), keyword()) :: {:ok, map()} | {:error, term()}
+  @spec publish(map(), Path.t() | nil, String.t() | nil, map(), keyword()) ::
+          {:ok, map()} | {:error, term()}
   def publish(issue, workspace, _worker_host, request, opts \\ []) do
     with {:ok, identifier} <- github_issue_number(issue),
          {:ok, repo} <- configured_repo(opts),
@@ -19,16 +20,79 @@ defmodule Aiur.GitHub.Publication do
          {:ok, branch} <- ticket_branch(request, identifier),
          {:ok, base} <- authorized_base(issue, request, repo, opts),
          {:ok, staging} <- make_staging(repo, opts),
-         {:ok, head_sha} <- stage_and_push(staging, workspace, request, branch, base, repo, token, opts),
+         {:ok, head_sha} <-
+           stage_and_push(staging, workspace, request, branch, base, repo, token, opts),
          {:ok, body} <- finalize_body(close_issue(request["body"], identifier), head_sha, base),
          create_fun <- Keyword.get(opts, :create_fun, &PullRequests.Create.create/6),
-         {:ok, pr} <- create_fun.(head_sha, branch, base.branch, request["title"], body, token: token, request_fun: Keyword.get(opts, :request_fun)) do
-      {:ok, %{pull_request: pr["html_url"], number: pr["number"], head: head_sha, branch: branch, base: base.branch}}
+         {:ok, pr} <-
+           create_fun.(head_sha, branch, base.branch, request["title"], body,
+             token: token,
+             request_fun: Keyword.get(opts, :request_fun)
+           ) do
+      {:ok,
+       %{
+         pull_request: pr["html_url"],
+         number: pr["number"],
+         head: head_sha,
+         branch: branch,
+         base: base.branch
+       }}
     end
   end
 
+  @spec mark_ready(map(), Path.t() | nil, String.t() | nil, map(), keyword()) ::
+          {:ok, map()} | {:error, term()}
+  def mark_ready(issue, _workspace, _worker_host, request, opts \\ []) do
+    with {:ok, identifier} <- github_issue_number(issue),
+         {:ok, repo} <- configured_repo(opts),
+         {:ok, token} <- daemon_token(opts),
+         {:ok, branch} <- ticket_branch(request, identifier),
+         {:ok, base} <- authorized_base(issue, request, repo, opts),
+         head when is_binary(head) <- request["head_sha"],
+         true <- Regex.match?(@sha, head),
+         number when is_integer(number) and number > 0 <- request["pull_request_number"],
+         {:ok, body} <- ready_body(request["body"], head, repo.slug),
+         ready_fun <- Keyword.get(opts, :ready_fun, &PullRequests.Ready.mark_ready/7),
+         {:ok, pr} <-
+           ready_fun.(number, branch, base.branch, base.sha, head, body,
+             token: token,
+             request_fun: Keyword.get(opts, :request_fun)
+           ) do
+      {:ok,
+       %{
+         pull_request: pr["html_url"],
+         number: pr["number"],
+         head: head,
+         branch: branch,
+         base: base.branch,
+         ready: true
+       }}
+    else
+      {:error, reason} -> {:error, reason}
+      false -> {:error, :invalid_head_sha}
+      _missing -> {:error, :invalid_ready_request}
+    end
+  end
+
+  defp ready_body(body, head, repo) when is_binary(body) do
+    with true <- byte_size(body) in 1..1_000_000,
+         {:ok, policy} <- local_test_policy(),
+         [] <- Aiur.PrBodyLint.errors(@template, body, policy: policy, head: head),
+         :ok <- Aiur.PrePrEvidence.verify_ready(repo, body, head) do
+      {:ok, body}
+    else
+      false -> {:error, :invalid_pull_request_body}
+      {:error, reason} -> {:error, reason}
+      errors when is_list(errors) -> {:error, {:invalid_pull_request_body, errors}}
+    end
+  end
+
+  defp ready_body(_body, _head, _repo), do: {:error, :invalid_pull_request_body}
+
   defp github_issue_number(%{identifier: identifier}) do
-    if is_binary(identifier) and Regex.match?(~r/\A[0-9]+\z/, identifier), do: {:ok, identifier}, else: {:error, :github_issue_required}
+    if is_binary(identifier) and Regex.match?(~r/\A[0-9]+\z/, identifier),
+      do: {:ok, identifier},
+      else: {:error, :github_issue_required}
   end
 
   defp github_issue_number(_issue), do: {:error, :github_issue_required}
@@ -37,8 +101,11 @@ defmodule Aiur.GitHub.Publication do
     case Keyword.get(opts, :repo, Aiur.GitHub.Config.repo()) do
       repo when is_binary(repo) ->
         case String.split(repo, "/") do
-          [owner, name] when owner != "" and name != "" -> {:ok, %{slug: repo, owner: owner, name: name, url: "https://github.com/#{repo}.git"}}
-          _ -> {:error, :invalid_repository}
+          [owner, name] when owner != "" and name != "" ->
+            {:ok, %{slug: repo, owner: owner, name: name, url: "https://github.com/#{repo}.git"}}
+
+          _ ->
+            {:error, :invalid_repository}
         end
 
       _ ->
@@ -55,7 +122,10 @@ defmodule Aiur.GitHub.Publication do
 
   defp ticket_branch(request, identifier) do
     branch = request["branch"]
-    if is_binary(branch) and TicketBranch.ticket_branch?(branch, identifier), do: {:ok, branch}, else: {:error, :invalid_ticket_branch}
+
+    if is_binary(branch) and TicketBranch.ticket_branch?(branch, identifier),
+      do: {:ok, branch},
+      else: {:error, :invalid_ticket_branch}
   end
 
   defp authorized_base(issue, request, repo, opts) do
@@ -67,16 +137,27 @@ defmodule Aiur.GitHub.Publication do
 
       start = OptimisticStart.start_point(Map.get(issue, :optimistic_start)) ->
         branch = start.ref |> String.replace_prefix("refs/heads/", "")
-        if String.downcase(start.sha) == String.downcase(base_sha), do: {:ok, %{branch: branch, sha: base_sha, ref: start.ref}}, else: {:error, :unauthorized_base}
+
+        if String.downcase(start.sha) == String.downcase(base_sha),
+          do: {:ok, %{branch: branch, sha: base_sha, ref: start.ref}},
+          else: {:error, :unauthorized_base}
 
       true ->
         branch = Keyword.get(opts, :base_branch, Config.base_branch())
-        if is_binary(branch) and branch != "", do: {:ok, %{branch: branch, sha: base_sha, ref: "refs/heads/#{branch}", repo: repo}}, else: {:error, :base_branch_unavailable}
+
+        if is_binary(branch) and branch != "",
+          do: {:ok, %{branch: branch, sha: base_sha, ref: "refs/heads/#{branch}", repo: repo}},
+          else: {:error, :base_branch_unavailable}
     end
   end
 
   defp make_staging(repo, opts) do
-    root = Keyword.get(opts, :staging_root, Path.join(RepoBase.repo_path(repo.url), "publication-staging"))
+    root =
+      Keyword.get(
+        opts,
+        :staging_root,
+        Path.join(RepoBase.repo_path(repo.url), "publication-staging")
+      )
 
     with :ok <- File.mkdir_p(root),
          {:ok, %File.Stat{type: :directory}} <- File.lstat(root),
@@ -113,7 +194,9 @@ defmodule Aiur.GitHub.Publication do
 
       {:error, reason, path} ->
         require Logger
+
         Logger.error("github_publication staging_cleanup_failed path=#{inspect(path)} reason=#{inspect(reason)}")
+
         result
     end
   end
@@ -126,12 +209,18 @@ defmodule Aiur.GitHub.Publication do
   end
 
   defp close_issue(body, identifier) do
-    if String.contains?(body, "Closes ##{identifier}"), do: body, else: "Closes ##{identifier}\n\n" <> body
+    if String.contains?(body, "Closes ##{identifier}"),
+      do: body,
+      else: "Closes ##{identifier}\n\n" <> body
   end
 
   defp finalize_body(body, head_sha, base) do
     with {:ok, policy} <- local_test_policy() do
-      body = body |> set_evidence_line("Tested head", head_sha) |> set_evidence_line("Base", "#{base.branch} @ #{base.sha}")
+      body =
+        body
+        |> set_evidence_line("Tested head", head_sha)
+        |> set_evidence_line("Base", "#{base.branch} @ #{base.sha}")
+
       errors = Aiur.PrBodyLint.errors(@template, body, policy: policy, head: head_sha)
 
       case errors do

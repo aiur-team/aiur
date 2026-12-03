@@ -165,7 +165,12 @@ publication, rerun `aiur pre-pr` to refresh the `Tested head:` and `Base:` lines
 for the pushed head. Replace the result block in the PR body with the complete
 passing output before marking the PR ready. After a rework push, rerun the
 command and replace the block for the new head. Agents do not run `git push`,
-`gh pr create`, or use a credential file.
+`gh pr create`, `gh pr ready`, or use a credential file. After checks and review
+are complete, call `aiur_publish` with `action: "ready"`, the PR number and head
+returned by publication, the ticket branch, and the tested base SHA. The daemon
+accepts the complete refreshed PR body, validates its local-test and pre-PR
+evidence, updates the body, checks that the open PR still matches those values,
+marks it ready, and verifies the resulting PR state.
 
 During a turn, Aiur watches transcript events for prolonged waiting on or
 polling local test/gate commands. If the daemon's recent CI cache says the
@@ -330,14 +335,15 @@ The Elixir examples below apply only to Aiur's Elixir core.
 10. **Self-review the draft PR with `ce-code-review`** against the diff you just
     pushed. A missing doc that the threshold above required is a review finding —
     fix it here, not in a follow-up ticket.
-11. Implement any issues `ce-code-review` surfaces (commit + push the fixes).
+11. Implement any issues `ce-code-review` surfaces (commit the fixes, then
+    hand the commit to the daemon with `aiur_publish`).
     When your prompt has an `## Agent review` section (`reviewer: agent`), follow
     it instead: fix only the top priority levels it names, post the findings as
     an `Agent review at <head>` PR review comment, and add the `## Agent review`
     body block. Aiur arms auto-merge at handoff; never run `gh pr merge`.
 12. Re-run the scoped local pre-PR verification gate after review fixes if any
     code, tests, prompt, skill, or config files changed.
-13. **Integration checklist (before `gh pr ready` or `human-review`):**
+13. **Integration checklist (before `aiur_publish` action `ready` or `human-review`):**
     verify the PR's `baseRefName` equals `AIUR_BASE_BRANCH` and its
     `headRefOid` equals your local `HEAD`. For a `human-review` or `ci-wait`
     handoff, integrate the configured base only when GitHub reports the exact
@@ -366,7 +372,7 @@ The Elixir examples below apply only to Aiur's Elixir core.
     failing required check, first move the ticket to `agent:in-progress`
     with `aiur_set_ticket_state`, then integrate and push.
 14. If you still believe the work is complete and correct and only CI remains,
-    mark the PR ready (`gh pr ready`) and verify it is no longer a draft, then
+    mark the PR ready with `aiur_publish` action `ready` and verify it is no longer a draft, then
     move the ticket with `aiur_set_ticket_state({ "state": "ci-wait" })`, and end the turn. Do
     not loop on `gh pr checks` + sleep: the daemon polls CI centrally and
     returns the dispatch slot while this runner is paused.

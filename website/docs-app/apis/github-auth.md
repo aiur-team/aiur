@@ -138,8 +138,14 @@ Marking a draft ready in GitHub can start CI. Aiur withholds its ready-for-revie
 
 The agent guards refuse local merges of the configured base and `gh pr update-branch` for approved PRs in the merge queue. The queue tests the merge with the current base, and pushing a base merge would remove the PR from the queue.
 
-Agent workers have anonymous GitHub reads; `aiur_publish` keeps branch pushes
-and PR creation in the daemon.
+Agent workers have anonymous GitHub reads and no GitHub credential. The
+`aiur_publish` tool keeps branch pushes, draft PR creation, and the later
+ready-for-review transition in the daemon. For that transition, the worker
+supplies the PR number, published head, ticket branch, tested base SHA, and
+complete refreshed PR body. The daemon validates the body's local-test and
+pre-PR evidence, updates the body, checks that the open PR still matches those
+values, marks it ready, and verifies the updated state. Workers do not run
+`git push`, `gh pr create`, or `gh pr ready`.
 
 | Path | Governed by the guard |
 | --- | --- |
@@ -153,9 +159,9 @@ The daemon removes the legacy agent token file at startup and refuses guarded
 `gh auth token`. These controls do not provide OS isolation; the backend
 sandbox must keep operator config and keyrings outside agent-readable paths.
 
-The daemon validates the ticket branch and base, imports the commit or patch
-into private staging, pushes with its configured credential, and opens a draft
-PR. Direct HTTP clients remain unauthenticated.
+The daemon validates the ticket branch and current base SHA, imports the commit
+or patch into private staging, pushes with its configured credential, and opens
+a draft PR. Direct HTTP clients remain unauthenticated.
 
 ## Development restart repair issues
 

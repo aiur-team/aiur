@@ -1,0 +1,135 @@
+defmodule Aiur.GitHub.PullRequests.Ready do
+  @moduledoc "Marks a validated, daemon-published draft pull request ready for review."
+
+  alias Aiur.GitHub.Access
+
+  @spec mark_ready(
+          pos_integer(),
+          String.t(),
+          String.t(),
+          String.t(),
+          String.t(),
+          String.t(),
+          keyword()
+        ) ::
+          {:ok, map()} | {:error, term()}
+  def mark_ready(number, branch, base, base_sha, head_sha, body, opts \\ [])
+
+  def mark_ready(number, branch, base, base_sha, head_sha, body, opts)
+      when is_integer(number) and number > 0 and is_binary(branch) and is_binary(base) and
+             is_binary(base_sha) and is_binary(head_sha) and is_binary(body) do
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token(opts) do
+      request_fun = Keyword.get(opts, :request_fun) || (&Access.default_request_fun/1)
+
+      with {:ok, pr} <- fetch(request_fun, token, owner, repo, number),
+           :ok <- validate_target(pr, branch, base, base_sha, head_sha),
+           {:ok, updated} <- update_body(request_fun, token, owner, repo, number, pr, body),
+           {:ok, verified_body} <- fetch(request_fun, token, owner, repo, number),
+           :ok <- validate_body_update(verified_body, branch, base, base_sha, head_sha, body),
+           {:ok, ready} <- transition(request_fun, token, owner, repo, number, updated),
+           {:ok, verified} <- fetch(request_fun, token, owner, repo, number),
+           :ok <- validate_ready(verified, branch, base, base_sha, head_sha, body) do
+        {:ok, Map.merge(ready, Map.take(verified, ["html_url", "number"]))}
+      end
+    end
+  end
+
+  def mark_ready(_number, _branch, _base, _base_sha, _head_sha, _body, _opts),
+    do: {:error, :invalid_ready_request}
+
+  defp fetch(request_fun, token, owner, repo, number) do
+    url = "#{Access.base_url()}/repos/#{owner}/#{repo}/pulls/#{number}"
+
+    case request_fun.(%{
+           method: :get,
+           url: url,
+           token: token,
+           caller: "publication_verify_ready_pull_request"
+         }) do
+      {:ok, %{status: 200, body: pr}} when is_map(pr) -> {:ok, pr}
+      {:ok, response} -> {:error, Access.github_status_error(response)}
+      {:error, reason} -> {:error, Access.classify_error({:error, reason})}
+    end
+  end
+
+  defp update_body(request_fun, token, owner, repo, number, %{"body" => body} = pr, body) do
+    if body == Map.get(pr, "body"),
+      do: {:ok, pr},
+      else: patch_body(request_fun, token, owner, repo, number, body)
+  end
+
+  defp update_body(request_fun, token, owner, repo, number, _pr, body),
+    do: patch_body(request_fun, token, owner, repo, number, body)
+
+  defp patch_body(request_fun, token, owner, repo, number, body) do
+    url = "#{Access.base_url()}/repos/#{owner}/#{repo}/pulls/#{number}"
+
+    case request_fun.(%{
+           method: :patch,
+           url: url,
+           token: token,
+           caller: "publication_update_ready_pull_request",
+           body: %{"body" => body}
+         }) do
+      {:ok, %{status: 200, body: pr}} when is_map(pr) -> {:ok, pr}
+      {:ok, response} -> {:error, Access.github_status_error(response)}
+      {:error, reason} -> {:error, Access.classify_error({:error, reason})}
+    end
+  end
+
+  defp validate_body_update(pr, branch, base, base_sha, head_sha, body) do
+    with :ok <- validate_target(pr, branch, base, base_sha, head_sha),
+         true <- Map.get(pr, "body") == body do
+      :ok
+    else
+      false -> {:error, :pull_request_body_mismatch}
+      error -> error
+    end
+  end
+
+  defp validate_target(pr, branch, base, base_sha, head_sha) do
+    cond do
+      Map.get(pr, "state") != "open" -> {:error, :pull_request_not_open}
+      get_in(pr, ["head", "ref"]) != branch -> {:error, :pull_request_branch_mismatch}
+      get_in(pr, ["head", "sha"]) != head_sha -> {:error, :pull_request_head_mismatch}
+      get_in(pr, ["base", "ref"]) != base -> {:error, :pull_request_base_mismatch}
+      get_in(pr, ["base", "sha"]) != base_sha -> {:error, :pull_request_base_changed}
+      Map.get(pr, "draft") not in [true, false] -> {:error, :invalid_pull_request_response}
+      true -> :ok
+    end
+  end
+
+  defp transition(_request_fun, _token, _owner, _repo, _number, %{"draft" => false} = pr),
+    do: {:ok, pr}
+
+  defp transition(request_fun, token, owner, repo, number, _pr) do
+    url = "#{Access.base_url()}/repos/#{owner}/#{repo}/pulls/#{number}/ready_for_review"
+
+    case request_fun.(%{
+           method: :post,
+           url: url,
+           token: token,
+           caller: "publication_mark_pr_ready",
+           body: %{}
+         }) do
+      {:ok, %{status: status, body: pr}} when status in [200, 201] and is_map(pr) -> {:ok, pr}
+      {:ok, response} -> {:error, Access.github_status_error(response)}
+      {:error, reason} -> {:error, Access.classify_error({:error, reason})}
+    end
+  end
+
+  defp validate_ready(pr, branch, base, base_sha, head_sha, body) do
+    case validate_target(pr, branch, base, base_sha, head_sha) do
+      :ok ->
+        cond do
+          Map.get(pr, "draft") != false -> {:error, :pull_request_still_draft}
+          Map.get(pr, "body") != body -> {:error, :pull_request_body_mismatch}
+          true -> :ok
+        end
+
+      error ->
+        error
+    end
+  end
+end

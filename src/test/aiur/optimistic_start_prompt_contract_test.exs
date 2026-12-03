@@ -25,7 +25,7 @@ defmodule Aiur.OptimisticStartPromptContractTest do
           "Rebase on rewritten history",
           "--force-with-lease",
           "Keep the PR draft and stacked",
-          "never mark ready while any blocker PR is unmerged",
+          "never call `aiur_publish` action `ready` while any blocker PR is unmerged",
           "stub-then-fetch.md#optimistic-start-started-on-an-unmerged-blocker"
         ] do
       assert optimistic =~ phrase

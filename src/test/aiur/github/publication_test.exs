@@ -13,7 +13,9 @@ defmodule Aiur.GitHub.PublicationTest do
     %{tmp_dir: root}
   end
 
-  test "imports the current commit, pushes its ticket branch, and creates a draft PR", %{tmp_dir: root} do
+  test "imports the current commit, pushes its ticket branch, and creates a draft PR", %{
+    tmp_dir: root
+  } do
     head_sha = String.duplicate("c", 40)
     staging_root = Path.join(root, "staging")
     owner = self()
@@ -28,7 +30,13 @@ defmodule Aiur.GitHub.PublicationTest do
       {:ok, %{"number" => 17, "html_url" => "https://github.com/owner/repo/pull/17"}}
     end
 
-    assert {:ok, %{pull_request: "https://github.com/owner/repo/pull/17", head: ^head_sha, branch: "aiur/17-ticket", base: "main"}} =
+    assert {:ok,
+            %{
+              pull_request: "https://github.com/owner/repo/pull/17",
+              head: ^head_sha,
+              branch: "aiur/17-ticket",
+              base: "main"
+            }} =
              Publication.publish(
                %{identifier: "17"},
                "/workspace",
@@ -45,6 +53,7 @@ defmodule Aiur.GitHub.PublicationTest do
     assert_received {:publication_request, %{branch: "aiur/17-ticket", base_sha: @base_sha, commit_sha: ^head_sha}}
 
     assert_received {:create_pr, ^head_sha, "aiur/17-ticket", "main", "Publish ticket", body, opts}
+
     assert opts[:token] == "daemon-credential"
     assert body =~ "Closes #17"
     assert body =~ "Tested head: #{head_sha}"
@@ -60,7 +69,9 @@ defmodule Aiur.GitHub.PublicationTest do
              Publication.publish(issue, "/workspace", nil, request(branch: "aiur/18-other"),
                repo: "owner/repo",
                daemon_token: "machine-user",
-               git_command: fn _git, _args, _opts -> flunk("invalid branch must not reach git") end
+               git_command: fn _git, _args, _opts ->
+                 flunk("invalid branch must not reach git")
+               end
              )
   end
 
@@ -74,10 +85,16 @@ defmodule Aiur.GitHub.PublicationTest do
     }
 
     assert {:error, :unauthorized_base} =
-             Publication.publish(issue, "/workspace", nil, request(base_sha: String.duplicate("b", 40)),
+             Publication.publish(
+               issue,
+               "/workspace",
+               nil,
+               request(base_sha: String.duplicate("b", 40)),
                repo: "owner/repo",
                daemon_token: "machine-user",
-               git_command: fn _git, _args, _opts -> flunk("unauthorized base must not reach git") end
+               git_command: fn _git, _args, _opts ->
+                 flunk("unauthorized base must not reach git")
+               end
              )
   end
 
@@ -86,13 +103,89 @@ defmodule Aiur.GitHub.PublicationTest do
     current_sha = String.duplicate("b", 40)
 
     assert {:error, :workspace_commit_mismatch} =
-             Publication.publish(%{identifier: "17"}, "/workspace", nil, request(commit_sha: older_sha),
+             Publication.publish(
+               %{identifier: "17"},
+               "/workspace",
+               nil,
+               request(commit_sha: older_sha),
                repo: "owner/repo",
                daemon_token: "machine-user",
                sidecar_runner: fn _request -> {:error, :workspace_commit_mismatch} end
              )
 
     assert current_sha != older_sha
+  end
+
+  test "marks only the open ticket PR with the authorized base and published head ready" do
+    owner = self()
+    head_sha = String.duplicate("c", 40)
+
+    body = ready_body(head_sha)
+
+    ready_fun = fn number, branch, base, base_sha, requested_head, request_body, opts ->
+      send(owner, {:ready_pr, number, branch, base, base_sha, requested_head, request_body, opts})
+      {:ok, %{"number" => number, "html_url" => "https://github.com/owner/repo/pull/#{number}"}}
+    end
+
+    assert {:ok, %{ready: true, number: 17, head: ^head_sha}} =
+             Publication.mark_ready(
+               %{identifier: "17"},
+               "/workspace",
+               nil,
+               %{
+                 "branch" => "aiur/17-ticket",
+                 "base_sha" => @base_sha,
+                 "head_sha" => head_sha,
+                 "pull_request_number" => 17,
+                 "body" => body
+               },
+               repo: "owner/repo",
+               base_branch: "main",
+               daemon_token: "daemon-credential",
+               ready_fun: ready_fun
+             )
+
+    assert_received {:ready_pr, 17, "aiur/17-ticket", "main", @base_sha, ^head_sha, ^body, opts}
+    assert opts[:token] == "daemon-credential"
+  end
+
+  test "removes private staging after a sidecar timeout", %{tmp_dir: root} do
+    staging_root = Path.join(root, "staging")
+
+    assert {:error, :publication_git_timeout} =
+             Publication.publish(
+               %{identifier: "17"},
+               "/workspace",
+               nil,
+               request([]),
+               repo: "owner/repo",
+               base_branch: "main",
+               daemon_token: "daemon-credential",
+               staging_root: staging_root,
+               sidecar_runner: fn _request -> {:error, :publication_git_timeout} end
+             )
+
+    assert File.ls!(staging_root) == []
+  end
+
+  test "refuses to mark a PR ready when its branch belongs to another issue" do
+    assert {:error, :invalid_ticket_branch} =
+             Publication.mark_ready(
+               %{identifier: "17"},
+               "/workspace",
+               nil,
+               %{
+                 "branch" => "aiur/18-other",
+                 "base_sha" => @base_sha,
+                 "head_sha" => @sha,
+                 "pull_request_number" => 18
+               },
+               repo: "owner/repo",
+               daemon_token: "machine-user",
+               ready_fun: fn _number, _branch, _base, _base_sha, _head_sha, _body, _opts ->
+                 flunk("wrong ticket branch must not reach GitHub")
+               end
+             )
   end
 
   defp request(overrides) do
@@ -142,6 +235,16 @@ defmodule Aiur.GitHub.PublicationTest do
         """
       },
       Map.new(overrides, fn {key, value} -> {to_string(key), value} end)
+    )
+  end
+
+  defp ready_body(head_sha) do
+    request(base_sha: @base_sha, commit_sha: head_sha)["body"]
+    |> String.replace("Tested head: pending", "Tested head: #{head_sha}")
+    |> String.replace("Base: pending", "Base: main @ #{@base_sha}")
+    |> String.replace(
+      "## Local tests\n\n",
+      "## Local tests\n\n--- aiur pre-pr result ---\nHead SHA: #{head_sha}\nResult: PASS\nPASS lint-guards\n--- end aiur pre-pr result ---\n\n"
     )
   end
 end

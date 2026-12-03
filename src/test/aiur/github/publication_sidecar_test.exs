@@ -10,7 +10,9 @@ defmodule Aiur.GitHub.PublicationSidecarTest do
     %{tmp_dir: root}
   end
 
-  test "imports the submitted commit and pushes it only after the authorized base", %{tmp_dir: root} do
+  test "imports the submitted commit and pushes it only after the authorized base", %{
+    tmp_dir: root
+  } do
     fixture = publication_fixture(root)
     staging = Path.join(root, "staging")
     File.mkdir!(staging)
@@ -18,7 +20,52 @@ defmodule Aiur.GitHub.PublicationSidecarTest do
 
     assert {:ok, ^head_sha} = Sidecar.run(Map.put(fixture, :staging, staging))
 
-    assert git!(root, ["--git-dir", fixture.repo_url, "rev-parse", "refs/heads/aiur/17-ticket"]) |> String.trim() == fixture.commit_sha
+    assert git!(root, ["--git-dir", fixture.repo_url, "rev-parse", "refs/heads/aiur/17-ticket"])
+           |> String.trim() == fixture.commit_sha
+  end
+
+  test "imports a format patch into staging and pushes the resulting commit", %{tmp_dir: root} do
+    fixture = publication_fixture(root)
+
+    {patch, 0} =
+      System.cmd("git", [
+        "-C",
+        fixture.workspace,
+        "format-patch",
+        "--stdout",
+        "#{fixture.base_sha}..#{fixture.commit_sha}"
+      ])
+
+    staging = Path.join(root, "staging")
+    File.mkdir!(staging)
+
+    assert {:ok, head_sha} =
+             fixture
+             |> Map.delete(:commit_sha)
+             |> Map.put(:format_patch, patch)
+             |> Map.put(:staging, staging)
+             |> Sidecar.run()
+
+    remote_sha =
+      git!(root, ["--git-dir", fixture.repo_url, "rev-parse", "refs/heads/aiur/17-ticket"])
+      |> String.trim()
+
+    assert remote_sha == head_sha
+  end
+
+  test "rejects publication after the tested base ref advances", %{tmp_dir: root} do
+    fixture = publication_fixture(root)
+    File.write!(Path.join(fixture.workspace, "base-update.txt"), "advanced\n")
+    git!(fixture.workspace, ["add", "base-update.txt"])
+    git!(fixture.workspace, ["commit", "-m", "advance base"])
+    git!(fixture.workspace, ["push", "origin", "HEAD:refs/heads/main"])
+    staging = Path.join(root, "staging")
+    File.mkdir!(staging)
+
+    assert {:error, :base_commit_changed} = Sidecar.run(Map.put(fixture, :staging, staging))
+
+    assert git!(root, ["--git-dir", fixture.repo_url, "branch", "--list", "aiur/17-ticket"])
+           |> String.trim() == ""
   end
 
   defp publication_fixture(root) do
