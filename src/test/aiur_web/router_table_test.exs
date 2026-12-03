@@ -23,6 +23,7 @@ defmodule AiurWeb.RouterTableTest do
   # Characterization of the router table, including the public health endpoints.
   @expected [
     {:post, "/api/v1/github/webhook", AiurWeb.GithubWebhookController, :create, [:github_webhook], false},
+    {:post, "/api/v1/gateway/github-webhook", AiurWeb.GithubWebhookController, :receive_relay, [:gateway_webhook_relay], false},
     {:get, "/api/v1/gateway/hello", AiurWeb.GatewayHelloController, :show, [], :debug},
     {:*, "/api/v1/gateway/hello", AiurWeb.GatewayHelloController, :method_not_allowed, [], :debug},
     {:post, "/api/v1/gateway/enroll", AiurWeb.GatewayEnrollController, :create, [], false},

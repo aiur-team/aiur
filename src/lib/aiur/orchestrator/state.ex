@@ -29,6 +29,8 @@ defmodule Aiur.Orchestrator.State do
           dispatch_cycle_stalled?: boolean(),
           dispatch_cycle_stage: String.t() | nil,
           queued_demand_hints: %{String.t() => non_neg_integer()},
+          todo_listing_disagreement: Aiur.Orchestrator.Dispatcher.QueuedTickets.repository() | nil,
+          explicit_queue_checks: Aiur.Orchestrator.Dispatcher.QueuedTickets.checks(),
           max_concurrent_agents: integer() | nil,
           session_max_concurrent_agents: integer() | nil,
           effective_concurrent_agents: integer() | nil,
@@ -247,7 +249,6 @@ defmodule Aiur.Orchestrator.State do
           # a genuine block still is (see Dispatcher.maybe_emit_prewarm_blocked_alert/3).
           prewarm_hold_since_ms: non_neg_integer() | nil
         }
-
   # Keeping the correlated control lifecycle here preserves one process/state authority.
   # credo:disable-for-next-line Credo.Check.Warning.StructFieldAmount
   defstruct [
@@ -383,11 +384,10 @@ defmodule Aiur.Orchestrator.State do
     # Idle backoff requires a completed cycle; a fresh daemon first polls at the base interval (#2138).
     poll_cycles_completed: 0,
     last_dispatch_poll_at_ms: nil,
-    # Tickets queued locally (`aiur --todo`) that the tracker poll has not yet
-    # shown, keyed by identifier to the poll-cycle count until which each one
-    # still counts as dispatchable demand. The idle backoff must not widen on
-    # a snapshot that predates a ticket the operator just told us about (#2640).
+    # Keep base cadence briefly when a locally queued ticket is not yet listed (#2640).
     queued_demand_hints: %{},
+    explicit_queue_checks: %{},
+    todo_listing_disagreement: nil,
     orphaned_agent_reap_count: 0,
     control_lifecycle: %ControlLifecycle{},
     prewarm_hold_ticks: 0,

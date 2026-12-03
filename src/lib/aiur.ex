@@ -36,7 +36,7 @@ defmodule Aiur.Application do
     # Before any child starts, so a runaway process is killed and named, not the whole BEAM (#7882).
     :ok = Aiur.MemoryWatchdog.cap_process_heap()
     # The gateway summary (identity layer) reads this; it cannot name Children, which sits above it.
-    Application.put_env(:aiur, :gateway_summary_metadata, &Children.heartbeat_metadata/0)
+    Application.put_env(:aiur, :gateway_summary_metadata, &Children.gateway_summary_metadata/0)
     # Absolute times render in the viewer's timezone via `DateTime.shift_zone!`,
     # which needs a timezone database installed. `:tz` ships one.
     :ok = Calendar.put_time_zone_database(Tz.TimeZoneDatabase)

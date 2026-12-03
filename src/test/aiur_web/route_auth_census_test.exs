@@ -25,6 +25,7 @@ defmodule AiurWeb.RouteAuthCensusTest do
     :executor_thread_read,
     :executor_thread_write,
     :github_webhook,
+    :gateway_webhook_relay,
     :gateway_summary,
     :gateway_write,
     :ticket_detail_auth,

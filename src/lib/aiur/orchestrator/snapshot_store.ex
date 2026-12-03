@@ -185,6 +185,7 @@ defmodule Aiur.Orchestrator.SnapshotStore do
 
       %{snapshot: snapshot, observed_at: observed_at, observed_at_ms: observed_at_ms} = cached ->
         snapshot = orchestrator |> overlay_global_pause(snapshot) |> maybe_put_fleet_rows(cached, opts)
+        snapshot = if rows = queue_checks(orchestrator), do: Map.put(snapshot, :queued_ticket_checks, rows), else: snapshot
         metadata = metadata(orchestrator, cached, observed_at, observed_at_ms, timeout)
         snapshot = advance_dispatch_poll_age(snapshot, metadata.age_ms) |> StatusObservation.refresh()
 
@@ -198,6 +199,10 @@ defmodule Aiur.Orchestrator.SnapshotStore do
         end
     end
   end
+
+  @doc false
+  @spec queue_checks(GenServer.server()) :: [map()] | nil
+  def queue_checks(orchestrator), do: SnapshotCache.queue_checks(orchestrator, active_generation(orchestrator))
 
   defp advance_dispatch_poll_age(%{polling: %{last_dispatch_poll_age_ms: age}} = snapshot, elapsed_ms)
        when is_integer(age) and age >= 0 do

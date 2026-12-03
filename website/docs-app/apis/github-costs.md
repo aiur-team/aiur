@@ -101,7 +101,9 @@ CI recovery reads an in-flight rerun only when fresh failure checks can affect
 the recovery outcome. Those reads back off for a minute per head and run and
 revalidate with the run's ETag. Rerun writes still check the current GitHub state.
 
-Main-watch matches push or merge_group runs to the landed SHA and queue base. Cold 20-SHA census: 43 reads; one changed SHA: five; startup: one permission probe (test counts, not live measurements). Reconciliation caps transport calls at 64; incomplete reads retain known state and mark it unavailable.
+Main-watch matches push or merge_group runs to the landed SHA and queue base. In single-page listing fixtures, the cold 20-SHA census uses 43 reads, and one changed SHA uses five. Startup uses one permission probe. Reconciliation caps transport calls at 64, including [additional Actions pages](/apis/github-polling#poll-cadence).
+
+Incomplete reads retain the last known state and mark it unavailable.
 
 Failure events carry tests, flake classifications and suspects. Evidence uses existing CI callers. Associations use `main_watch_suspects`, App permission checks use `main_watch_permissions`, and canary reruns use `main_watch_canary`.
 

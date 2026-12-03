@@ -116,3 +116,6 @@ src/priv/static/vendor/elk/0.11.1/aiur-layout-client.js
 /src/priv/local-merge-policy
 /src/priv/local-merge-policy.sha256
 /src/priv/local-merge-policy.*.tmp
+/src/priv/webhook-replay
+/src/priv/webhook-replay.sha256
+/src/priv/webhook-replay.*.tmp

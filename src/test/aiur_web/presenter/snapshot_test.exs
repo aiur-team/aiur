@@ -162,7 +162,7 @@ defmodule AiurWeb.PresenterSnapshotTest do
 
   test "open decision count is available without an attached SubscriptionStore" do
     orchestrator_name = Module.concat(__MODULE__, :UnavailableDecisionCountOrchestrator)
-    {:ok, pid} = Orchestrator.start_link(name: orchestrator_name)
+    {:ok, pid} = Orchestrator.start_link(name: orchestrator_name, initial_poll?: false)
 
     identifier = "MT-unavailable-#{System.unique_integer([:positive])}"
 

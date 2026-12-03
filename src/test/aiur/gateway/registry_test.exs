@@ -1,7 +1,7 @@
 defmodule Aiur.Gateway.RegistryTest do
   use ExUnit.Case, async: false
 
-  alias Aiur.Gateway.Registry
+  alias Aiur.Gateway.{Liveness, Registry}
 
   @id "aaaaaaaaaaaaaaaaaaaaaaaaaa"
   @other "bbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -60,6 +60,29 @@ defmodule Aiur.Gateway.RegistryTest do
     assert {:ok, %{peers: %{"nook" => %{categories: ["read", "agents"]}}}} = Registry.get()
 
     assert [%{"event" => "file_edit_detected", "actor" => "unknown_local_editor", "peer" => @id}] = records(audit)
+  end
+
+  test "hello polling reads a hand-edited peer without recording a grant audit", %{path: path, audit: audit} do
+    File.write!(path, entry("nook", @id, ""))
+    assert {:ok, %{peers: %{"nook" => %{categories: ["read"]}}}} = Registry.get()
+    File.write!(path, entry("nook", @id, "    allows:\n      categories: [read, agents]\n"))
+    File.write!(audit, "")
+    test = self()
+
+    opts = [
+      source: :hello,
+      task_supervisor: start_supervised!(Task.Supervisor),
+      identity_fun: fn -> %{gateway_id: "local"} end,
+      condition_state_fun: fn _ -> :unknown end,
+      hello_fun: fn url ->
+        send(test, {:polled, url})
+        {:ok, %{"gateway_id" => @id}}
+      end
+    ]
+
+    Liveness.tick(%{alerted: nil, opts: opts, last_seen: %{}})
+    assert_received {:polled, "https://nook.example"}
+    assert records(audit) == []
   end
 
   test "an inline token is rejected naming the key and the last good registry stays in force", %{path: path} do
