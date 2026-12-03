@@ -347,18 +347,19 @@ A version and tag with the same base semver within
 attached as evidence. These receipts and seen tags survive daemon restarts.
 
 `version_line: false` or `release_line: false` disables the corresponding source.
-Release lines also select consumer packs with top-level `"auto": true` in their
-pack JSON, alongside the configured metric packs.
+Release lines also select consumer packs with top-level `"auto": true` alongside the configured metric packs.
 
 ## Delivery-speed metrics
-
-The pack exposes these delivery metrics.
 
 | Group | Metric | Kind | Definition |
 | --- | --- | --- | --- |
 | flow | `start_to_pr_open` | duration | First dispatch to first source-timed PR open, in ms. |
 | flow | `pr_open_to_merge` | duration | First source-timed PR open to merge, in ms. |
 | flow | `start_to_merge` | duration | First dispatch to merge, in ms. |
+| flow | `creation_to_final_merge` | duration | Issue creation to the closing PR merge, in ms. Open issues are right-censored. |
+| flow | `hung_tickets` | binary | At window end, open work tickets with at least 48 quiet hours. |
+| flow | `no_progress_hours` | duration | Ticket-hours of inactivity beyond 48 hours and ticket-hours of deliberate wait. |
+| flow | `post_merge_open_hours` | duration | Closing PR merge until both issue close and lifecycle label cleanup. |
 | flow | `blocker_merge_to_dependent_start` | duration | Last blocker merge to first dependent dispatch, in ms. |
 | flow | `gap_between_prs` | duration | Previous merge in the same epic to this ticket's merge, in ms. |
 | review | `pr_ready_to_first_review` | duration | Source-timed PR open to first trusted review-thread comment, in ms. |
@@ -385,16 +386,15 @@ The pack exposes these delivery metrics.
 | ci_stability | `flaky_failure_rate` | rate | Failed test-jobs with known flaky or base-failing evidence. |
 | ci_stability | `flake_issues_filed` | bucketed | Daily issues filed with `flake` or `main-fix` labels. |
 
-Durations, counts and spend prefer lower values; throughput and utilization prefer higher values. `binding_gate` has no preferred direction. Every metric reference begins with `delivery-speed/`.
+Durations, counts and spend prefer lower values; throughput and utilization prefer higher values. `binding_gate` has no preferred direction. Use the `delivery-speed/` prefix for these metrics.
 
-Ticket units are `ticket:<number>`, assigned at first dispatch, with complexity
-and dispatch-time cohort attributes. Redispatch and restarts create no second
-unit. Merge, review-round and cost metrics exclude unmerged tickets (`filtered`).
+Dispatch-based ticket units are `ticket:<number>` with first-dispatch cohort attributes. Redispatch and restarts create no second unit. Dispatch-based merge, review-round and cost metrics exclude unmerged tickets (`filtered`).
 
-Dispatch cohorts also capture `tags.work_kind` (`feature`, `test_ci`, `tooling`,
-or `other`), using issue labels first and title rules as fallback.
+Dispatch cohorts capture `tags.work_kind` (`feature`, `test_ci`, `tooling`, or `other`) using issue labels first and title rules as fallback.
 
-`finished_at` and `censored` are observation attributes. Open PR/review durations are censored at window end. Missing PR-open evidence on merged tickets is excluded and reports partial capture, never a censored open ticket.
+Issue-history metrics use GitHub lifecycle labels, close and reopen events, linked PR activity, and retained daemon lifecycle events. Creation percentiles (p50, p90 and max) cover completed tickets created in the window and display censored lower bounds separately. Missing telemetry or truncated histories give partial coverage.
+
+Hung counts exclude backlog and terminal tickets. `progress_class` separates inactivity from parked, untriaged, unlabelled, or held time. PR and review durations and pending post-merge cleanup are right-censored at the cutoff. Missing PR-open evidence on a merged ticket gives partial coverage.
 
 `not_captured` means a required capture fact is absent, with no observations. It never means zero. Legacy data may lack source PR times, dispatch blockers/epic or review-thread evidence. CI wait, ready-queue depth, gate reason, main-red and revert facts remain uncaptured; lifecycle labels are not substitutes.
 
