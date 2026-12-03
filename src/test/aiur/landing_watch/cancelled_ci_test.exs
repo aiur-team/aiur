@@ -78,6 +78,12 @@ defmodule Aiur.LandingWatch.CancelledCITest do
 
     assert %{recovery: "approved_landing_pr"} = Recovery.recover(issue, result, Keyword.put(opts, :ci_recovery_enabled, true))
     refute_received {:rerun, _}
+
+    # A poller that already read its snapshot before the watcher claimed this run
+    # still cannot reserve it when persisting its attempt.
+    result = Map.put(result, :ci_failure_digest, %{checks: []})
+    runs = [%{"id" => 81, "attempt" => 2, "name" => "ci"}]
+    assert {:error, :interrupted_attempt_already_claimed} = RetryEvidence.persist_attempt(issue, result, runs, [], div(@now, 1000), opts)
   end
 
   test "a poller rerun already in the journal blocks the landing watcher without spending a slot", %{path: path} do
