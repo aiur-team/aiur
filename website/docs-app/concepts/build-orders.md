@@ -455,9 +455,11 @@ It reports **Build**, **Extend existing**, or **Fold into**, with the matching i
 
 When either item has scope labels, the pair must share a value at the most specific level present. The reviewer checks `game:` first, then `feature:`, then lane labels (`lane:`, `area:`, or `build-lane:`). Pull requests can inherit scope from linked open tickets.
 
-The Executor receives a wake, and a changed verdict or new evidence appears in an overlap note on the GitHub ticket. Recommendations are advisory. If a suggested fold target covers different work, the worker continues with the original ticket.
+A changed verdict or new evidence appears in an overlap note on the GitHub ticket. Verdicts that may need Executor judgment also produce a wake. Recommendations are advisory. If a suggested fold target covers different work, the worker continues with the original ticket.
 
-Every five minutes, Aiur also looks for overlapping open tickets and PRs within and across features. It uses owning and also-affects membership. A linked PR inherits the feature membership of its tickets. New or changed pairs wake the Executor with both work items and the matching evidence.
+Every five minutes, Aiur also looks for overlapping open tickets and PRs within and across features. It uses owning and also-affects membership. A linked PR inherits the feature membership of its tickets.
+
+New or changed pairs wake the Executor with both work items and the matching evidence. Aiur remembers reported pairs and their evidence across daemon restarts.
 
 ### Live overlap between workers
 

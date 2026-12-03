@@ -51,6 +51,19 @@ When a designated Executor takes a Command, it records
 receiving a wake does not acknowledge it. Repeated acknowledgements are safe.
 Acknowledgement means “seen”, not “answered” or “resolved”.
 
+The durable inbox carries Commands, review handoffs, escalations, and other
+events that may need Executor judgment. The event bus still carries routine
+branch pushes, PR lifecycle events, and ticket CI results for the daemon and
+other subscribers.
+
+At startup and hourly, Aiur advances the cursor through the consecutive unread
+wakes that are at least 24 hours old. A fresh or undated record stops the
+advance.
+
+One `system.executor.wakes_expired` attention names the count and
+journal ID range, and the expired records remain in the journal until normal
+trimming. Open Commands and active attentions still appear in their own views.
+
 Every wake record carries `gateway_id` and `gateway_label`, naming the gateway
 whose daemon observed the event, so `executor-wait --json` shows
 which machine a wake came from. Both are `null` when that identity is unavailable.

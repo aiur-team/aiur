@@ -5,7 +5,7 @@ defmodule Aiur.ExecutorWakeInbox do
 
   alias Aiur.Executor.Claims
   alias Aiur.Executor.StatePaths
-  alias Aiur.ExecutorWakeInbox.{FastForward, HostAlerts, Recovery, Spool, StaleHumanReview, Storage, VoiceReceipt}
+  alias Aiur.ExecutorWakeInbox.{Expiry, FastForward, HostAlerts, Recovery, Spool, StaleHumanReview, Storage, VoiceReceipt}
   alias Aiur.Journal
 
   @default_debounce_ms 2_000
@@ -172,6 +172,7 @@ defmodule Aiur.ExecutorWakeInbox do
       :ok = Spool.register(Keyword.get(opts, :name, __MODULE__), state.spool_dir)
       GenServer.cast(self(), :drain_spool)
       if state.host_alert_dir, do: send(self(), :host_alerts)
+      send(self(), :expire_wakes)
       {:ok, state}
     else
       {:error, reason} -> {:stop, reason}
@@ -270,6 +271,18 @@ defmodule Aiur.ExecutorWakeInbox do
     :ok = HostAlerts.schedule(state.host_alert_dir)
     state = Enum.reduce(HostAlerts.read(state.host_alert_dir), state, &take_host_alert/2)
     {:noreply, if(map_size(state.host_alert_paths) > 0, do: ensure_flush_timer(state), else: state)}
+  end
+
+  def handle_info(:expire_wakes, state) do
+    Expiry.schedule()
+    state = flush_now(state)
+
+    # An unflushed lower wake id must not fall behind the cursor.
+    if map_size(state.pending) == 0 do
+      {:noreply, state |> Expiry.run(DateTime.utc_now()) |> serve_waiters()}
+    else
+      {:noreply, state}
+    end
   end
 
   def handle_info(:flush, state), do: {:noreply, flush_pending(%{state | timer: nil})}
