@@ -4,6 +4,7 @@ defmodule Aiur.Retention.ClosedTicketsTest do
   import Aiur.WipPreservationFixtures, only: [runtime_state_dir!: 1]
 
   alias Aiur.{Config, Retention, Workflow}
+  alias Aiur.TestSupport.WorkflowYaml
   alias Aiur.Workspace.{HostLock, Layout}
 
   @moduletag :real_proc
@@ -92,11 +93,10 @@ defmodule Aiur.Retention.ClosedTicketsTest do
   defp closed_issue(number), do: %{"number" => number, "state" => "closed"}
 
   defp configure!(root) do
-    file = Workflow.workflow_file_path()
-    write_workflow_file!(file, tracker_kind: "github", tracker_repo: @repo, workspace_root: Path.join(root, "workspaces"))
+    {workflow, _prompt} = WorkflowYaml.workflow_content(tracker_kind: "github", tracker_repo: @repo, workspace_root: Path.join(root, "workspaces"))
 
     config =
-      File.read!(file) <>
+      workflow <>
         """
         retention:
           enabled: true
@@ -104,7 +104,7 @@ defmodule Aiur.Retention.ClosedTicketsTest do
           log_days: 0
         """
 
-    write_workflow_file_atomic!(file, config)
+    write_workflow_file_atomic!(Workflow.workflow_file_path(), config)
     assert :ok = Aiur.WorkflowStore.force_reload()
     Config.settings!()
   end

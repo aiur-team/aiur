@@ -19,7 +19,9 @@ defmodule Aiur.DiskWatchdogTest do
         [
           thresholds_fun: fn -> {90, 97, 10 * @gib} end,
           sample_fun: fn -> sample end,
+          df_timeout_ms: :infinity,
           largest_fun: fn -> [{"workspaces", 3 * @gib}, {"logs", @gib}, {"releases", nil}] end,
+          du_timeout_ms: :infinity,
           retention_fun: fn -> %{enabled: true, mode: "apply", low_disk_percent: 90} end,
           publish_fun: fn status -> send(test_pid, {:published, status}) end,
           alert_fun: fn topic, opts -> send(test_pid, {:alert, topic, opts}) end
@@ -31,12 +33,22 @@ defmodule Aiur.DiskWatchdogTest do
 
   test "a du that never returns cannot delay the stop status, and the alert says it timed out" do
     test_pid = self()
-    blocking_du = fn -> send(test_pid, :du_started) && receive(do: (:never -> :ok)) end
 
-    {:stop, _status} = check(:ok, [fs(98)], largest_fun: blocking_du, du_timeout_ms: 50)
+    fast_du = fn ->
+      send(test_pid, :du_started)
+      []
+    end
 
-    # The hold is published before du starts, not after it gives up.
-    assert {:messages, [{:published, %{level: :stop}}, :du_started | _]} = Process.info(self(), :messages)
+    assert {:stop, _status} = check(:ok, [fs(98)], largest_fun: fast_du)
+    {:messages, messages} = Process.info(self(), :messages)
+    probe_messages = Enum.filter(messages, &(match?({:published, _status}, &1) or &1 == :du_started))
+    assert [{:published, %{level: :stop}}, :du_started] = probe_messages
+    assert_received {:alert, "system.disk.pressure", _opts}
+
+    # Prove timeout handling separately so the blocking worker need not be
+    # scheduled before the caller's timeout.
+    blocking_du = fn -> receive(do: (:never -> :ok)) end
+    assert {:stop, _status} = check(:ok, [fs(98)], largest_fun: blocking_du, du_timeout_ms: 0)
     assert_received {:alert, "system.disk.pressure", opts}
     assert opts[:reason] =~ "Top disk consumers: unavailable (timed out)"
   end
