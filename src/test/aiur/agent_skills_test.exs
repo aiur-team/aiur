@@ -31,6 +31,13 @@ defmodule Aiur.AgentSkillsTest do
     assert installed_dev_loop =~ "This is a cross-skill override"
   end
 
+  test "installs aiur-command for issue workers", %{workspace: ws} do
+    assert :ok = AgentSkills.install(ws)
+
+    assert "aiur-command" in AgentSkills.issue_worker_skills()
+    assert File.regular?(Path.join([ws, ".claude", "skills", "aiur-command", "SKILL.md"]))
+  end
+
   test "exposes installed skills at every registered backend path", %{workspace: ws} do
     assert :ok = AgentSkills.install(ws)
 
