@@ -103,7 +103,8 @@ defmodule Aiur.ExecutorSweep.CacheAges do
     end)
   end
 
-  # The branch row supplies the PR and landing facts that SnapshotCache overlays.
+  # Watched PRs may also be cached under their PR number. The older age keeps
+  # a fresh watched row from lending freshness to the issue-keyed overlay.
   defp branch_pr_ages(entries, now_ms) do
     for {_key, %{data: %{"number" => number}} = entry} <- entries,
         number = integer_value(number),
@@ -111,7 +112,7 @@ defmodule Aiur.ExecutorSweep.CacheAges do
         age = entry_age(entry, now_ms),
         is_integer(age),
         reduce: %{} do
-      ages -> Map.update(ages, number, age, &min(age, &1))
+      ages -> Map.update(ages, number, age, &max(age, &1))
     end
   end
 

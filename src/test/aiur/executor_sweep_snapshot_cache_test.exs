@@ -46,6 +46,10 @@ defmodule Aiur.ExecutorSweep.SnapshotCacheTest do
     aged = %{held | fetched_at_ms: DateTime.to_unix(DateTime.add(now, -61, :minute), :millisecond)}
     :ets.insert(Aiur.GitHub.ResourceStore.Table, {key, aged})
 
+    # Comment polling can also keep a fresh copy under the watched PR number.
+    watched_key = ResourceStore.key(:branch_pull_request, owner, repo, 12)
+    assert :ok = ResourceStore.put_resource(watched_key, branch, source: :poll)
+
     snapshot =
       SnapshotCache.read(fn ->
         merged = Map.merge(branch, %{"state" => "closed", "merged_at" => DateTime.to_iso8601(now)})
