@@ -108,7 +108,7 @@ defmodule Aiur.AgentEnvironment.WorkspaceEnvTest do
       assert {String.to_charlist(name), false} in env, "#{name} is not unset for the agent process"
     end)
 
-    refute Enum.any?(env, fn {name, _value} -> name == ~c"AIUR_GITHUB_CREDENTIAL_FILE" end)
+    assert {~c"AIUR_GITHUB_CREDENTIAL_FILE", false} in env
 
     # 2. Shell scrub path: run it and confirm nothing matches the acceptance grep.
     command = AgentEnvironment.scrub_shell_command("env | grep -i -E 'GITHUB_TOKEN|GH_TOKEN' | sort")
@@ -120,7 +120,8 @@ defmodule Aiur.AgentEnvironment.WorkspaceEnvTest do
     # 3. SSH launch also leaves the retired path unavailable.
     prefix = AgentEnvironment.workspace_env_export_prefix("/work/aiur/2356", base_branch: "main")
 
-    refute prefix =~ "AIUR_GITHUB_CREDENTIAL_FILE"
+    assert prefix =~ "AIUR_GITHUB_CREDENTIAL_FILE"
+    refute prefix =~ "export AIUR_GITHUB_CREDENTIAL_FILE="
     refute prefix =~ "export GITHUB_TOKEN"
 
     {remote_output, 0} =
