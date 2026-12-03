@@ -4,6 +4,7 @@ defmodule Aiur.AgentRunner.AgentReviewHandoff do
 
   A ci-wait or human-review handoff needs the PR body's `## Agent review` block and the
   worker's `Agent review at <head>` PR review comment, both naming the current head.
+  Aiur PRs also need a passing pre-PR lint receipt on the snapshot being armed.
   Once the handoff is written, Aiur (not the worker) arms auto-merge pinned to that head.
   A PR that touches an `always_human_paths` glob, or carries a current-head
   CHANGES_REQUESTED review, keeps the human gate.
@@ -15,6 +16,7 @@ defmodule Aiur.AgentRunner.AgentReviewHandoff do
   alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.MergePolicy
   alias Aiur.Orchestrator.ReworkGate
+  alias Aiur.PrePrEvidence
   alias Aiur.ReviewPolicy
 
   @type decision :: :skip | {:arm, map()}
@@ -27,9 +29,10 @@ defmodule Aiur.AgentRunner.AgentReviewHandoff do
          {:ok, paths} <- changed_paths(pr, opts),
          false <- MergePolicy.any_path_matches?(review.always_human_paths, paths),
          {:ok, reviews} <- reviews(pr, opts) do
-      case evidence_error(pr, head, reviews) do
-        nil -> {:ok, if(changes_requested_at?(reviews, head), do: :skip, else: {:arm, pr})}
-        reason -> {:refused, :agent_review_evidence_missing, refusal(issue.identifier, state, pr, head, reason)}
+      case {evidence_error(pr, head, reviews), changes_requested_at?(reviews, head)} do
+        {nil, true} -> {:ok, :skip}
+        {nil, false} -> arm_decision(pr, head)
+        {reason, _} -> {:refused, :agent_review_evidence_missing, refusal(issue.identifier, state, pr, head, reason)}
       end
     else
       # No agent mode, no PR, an always-human path, or an unreadable PR: the human gate stays.
@@ -38,6 +41,14 @@ defmodule Aiur.AgentRunner.AgentReviewHandoff do
   end
 
   def check(_issue, _state, _opts), do: {:ok, :skip}
+
+  # Use the same PR snapshot for this receipt and GitHub's expectedHeadOid.
+  defp arm_decision(pr, head) do
+    case PrePrEvidence.verify(get_in(pr, ["base", "repo", "full_name"]), pr["body"], head) do
+      :ok -> {:ok, {:arm, pr}}
+      {:error, reason} -> {:refused, reason, "Cannot arm auto-merge for PR ##{pr["number"]} at #{head}. #{PrePrEvidence.repair_instructions()}"}
+    end
+  end
 
   @spec arm(decision(), Aiur.Issue.t(), keyword()) :: :ok
   def arm(:skip, _issue, _opts), do: :ok
