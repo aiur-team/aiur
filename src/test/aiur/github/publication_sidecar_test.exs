@@ -103,6 +103,7 @@ defmodule Aiur.GitHub.PublicationSidecarTest do
     request = fixture |> Map.delete(:commit_sha) |> Map.put(:format_patch, patch)
 
     assert {:ok, first_head} = request |> Map.put(:staging, first_stage) |> Sidecar.run()
+    Process.sleep(1_100)
     assert {:ok, second_head} = request |> Map.put(:staging, second_stage) |> Sidecar.run()
     assert second_head == first_head
   end
