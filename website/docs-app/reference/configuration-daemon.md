@@ -112,7 +112,7 @@ A ticket that becomes terminal or leaves the run scope resolves its active advis
 | --- | --- | --- | --- |
 | `monitoring.daemon_heartbeat_stale_ms` | integer | 3,600,000 | Threshold in milliseconds for recording a retrospective daemon heartbeat gap on Executor startup. A durable `system.daemon.gap` informational event is emitted only when a stale heartbeat is corroborated by the lifecycle journal; its cause is `clean_shutdown` when a stop was recorded and `unknown` for an unclosed start. Missing heartbeat files are ignored. For live alerts while Aiur is stopped, configure the [host monitor](/guide/push-relay#monitor-the-daemon-from-the-host). Default is 1 hour (3,600,000 ms). |
 | `monitoring.daemon_memory_alert_fraction` | float | 0.5 | Share of host memory the daemon may use, by resident memory or `:erlang.memory(:total)`, before Aiur raises `system.daemon.memory_high` once and logs the largest processes (memory, queue length), any that do not answer, and the largest ETS tables. A `system.daemon.memory_high.resolved` alert follows when usage falls back below the line. Checked every 10 seconds. |
-| `monitoring.disk_alert_percent` | integer | 90 | Used-space percentage on the filesystem holding `workspace.root`, the run-log root or `~/.aiur` at which Aiur raises `system.disk.pressure` once, naming the filesystem, its use, free bytes and the largest workspace directories. `system.disk.pressure.resolved` follows when usage falls back below the line. Checked every minute. |
+| `monitoring.disk_alert_percent` | integer | 90 | Used-space percentage on the filesystem holding any active project’s `workspace.root`, the run-log root or `~/.aiur` at which Aiur raises `system.disk.pressure` once, naming the filesystem, its use, free bytes and the largest storage consumers (workspaces, logs, releases), plus the configured retention action. `system.disk.pressure.resolved` follows when usage falls back below the line. Checked every minute. |
 | `monitoring.disk_stop_dispatch_free_gb` | integer | 10 | Free space in GiB below which Aiur stops starting new agents on any watched filesystem, whatever its used percentage, because a percentage alone is too loose on a small disk and too strict on a large one. Dispatch stops when either this floor or `monitoring.disk_stop_dispatch_percent` is crossed. `0` disables the floor. |
 | `monitoring.disk_stop_dispatch_percent` | integer | 97 | Used-space percentage on any watched filesystem at which Aiur stops starting new agents, so a full disk does not crash the daemon. Running agents continue. `aiur status` shows the `DISK` line and a `disk` admission hold. Dispatch also stops below `monitoring.disk_stop_dispatch_free_gb` free. Dispatch resumes once usage is 2 points below the line and free space is 2% of the filesystem above the floor, so a disk hovering on the line does not start an agent every minute. A failed, timed-out or stale free-space sample shows as `unknown` or `stale` and does not stop dispatch. Must be at least `monitoring.disk_alert_percent`. |
 
@@ -286,7 +286,17 @@ Running agents keep the binary they started with; only new spawns use the update
 
 ## retention
 
-Retention is opt-in; scheduled runs and `retention apply` require `enabled: true`, with cleanup requiring `mode: apply` as well.
+For long-running fleets, enable daily cleanup and trigger it at 90% disk usage, ahead of the default 97% dispatch stop.
+
+```yaml
+retention:
+  enabled: true
+  mode: apply
+  interval_hours: 24
+  low_disk_percent: 90
+```
+
+Retention is opt-in and defaults to `dry_run`.
 
 | Key | Type | Default | Controls | <!-- generated-reference:config-configuration-26 -->
 | --- | --- | --- | --- |
@@ -297,7 +307,14 @@ Retention is opt-in; scheduled runs and `retention apply` require `enabled: true
 | `retention.low_disk_percent` | integer | 0 | Also run maintenance at or above this disk-use percentage; `0` disables the trigger. |
 | `retention.mode` | string | dry_run | `dry_run` reports candidates; `apply` moves eligible data to shared workspace trash. |
 | `retention.prewarm_days` | integer | 14 | Maximum age of the warm-base checkout when `prewarm.enabled` is false; `0` disables cleanup. |
-Closed workspaces use the shared workspace trash policy: `workspace.retention_days` sets their hold. An executable project hook receives policy JSON on standard input with the `report` or `apply` action and must return a JSON object on standard output. It runs with a minimal environment without inherited credentials. Applying retention moves inactive logs and stale prewarm copies into the shared workspace trash; the same `workspace.retention_days` hold applies before the shared sweeper removes expired entries.
+
+Pressure-triggered passes run at most once per hour while usage remains high. A pressure pass also satisfies the scheduled interval.
+
+For GitHub workflows on Linux, retention checks daemon-local numeric ticket workspaces against batched closed-issue and open-PR listings. It keeps checkouts with an open ticket or associated open PR, a live process or lock, or a file modified in the last 24 hours. It skips workspace cleanup when GitHub state is unavailable.
+
+Apply mode moves eligible checkouts, inactive logs and stale warm bases into shared trash. `workspace.retention_days` and `workspace.retention_bytes` control when the sweeper permanently removes them.
+
+An executable project hook receives policy JSON on standard input with the `report` or `apply` action and must return a JSON object on standard output. It runs with a minimal environment without inherited credentials.
 
 ## compaction
 
