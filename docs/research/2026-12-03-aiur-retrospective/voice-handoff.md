@@ -104,8 +104,42 @@ Gaps: no token totals, the knot was last measured in September, and the dashboar
 
 ## Sources
 
-- aiur retrospective, this folder: README and files 01 to 11, plus methods.
-- The written synthesis, this folder: synthesis.md.
-- Game Maker retrospective, research branch of the open-game-maker repo: the 2026-12-03 OGM retrospective folder (README, ops, core, games).
-- Yegge factory research, yegge-factory-research worktree: the 2026-12-03 yegge-factory folder (README, gastown, gascity, beads, wasteland, otel, essays-and-talks, aiur-mapping).
-- Kevin's recorded decisions on aiur main: docs/research/product-decisions.md and docs/research/multi-gateway/intent.md.
+These links point to the review branches (pull requests #8605 and #8604). After they merge, the same paths are on main.
+
+### Synthesis
+- [synthesis.md](https://github.com/aiur-team/aiur/blob/docs/aiur-retrospective/docs/research/2026-12-03-aiur-retrospective/synthesis.md): the written version of this handoff
+
+### aiur retrospective (PR #8605)
+- [README.md](https://github.com/aiur-team/aiur/blob/docs/aiur-retrospective/docs/research/2026-12-03-aiur-retrospective/README.md)
+- [01-growth-and-structure.md](https://github.com/aiur-team/aiur/blob/docs/aiur-retrospective/docs/research/2026-12-03-aiur-retrospective/01-growth-and-structure.md)
+- [02-defects-and-fix-chains.md](https://github.com/aiur-team/aiur/blob/docs/aiur-retrospective/docs/research/2026-12-03-aiur-retrospective/02-defects-and-fix-chains.md)
+- [03-daemon-stability.md](https://github.com/aiur-team/aiur/blob/docs/aiur-retrospective/docs/research/2026-12-03-aiur-retrospective/03-daemon-stability.md)
+- [04-merge-queue-and-ci.md](https://github.com/aiur-team/aiur/blob/docs/aiur-retrospective/docs/research/2026-12-03-aiur-retrospective/04-merge-queue-and-ci.md)
+- [05-gates-labels-and-state.md](https://github.com/aiur-team/aiur/blob/docs/aiur-retrospective/docs/research/2026-12-03-aiur-retrospective/05-gates-labels-and-state.md)
+- [06-config-skill-and-instruction-bloat.md](https://github.com/aiur-team/aiur/blob/docs/aiur-retrospective/docs/research/2026-12-03-aiur-retrospective/06-config-skill-and-instruction-bloat.md)
+- [07-github-budget.md](https://github.com/aiur-team/aiur/blob/docs/aiur-retrospective/docs/research/2026-12-03-aiur-retrospective/07-github-budget.md)
+- [08-executor-interventions.md](https://github.com/aiur-team/aiur/blob/docs/aiur-retrospective/docs/research/2026-12-03-aiur-retrospective/08-executor-interventions.md)
+- [09-multi-machine.md](https://github.com/aiur-team/aiur/blob/docs/aiur-retrospective/docs/research/2026-12-03-aiur-retrospective/09-multi-machine.md)
+- [10-what-worked.md](https://github.com/aiur-team/aiur/blob/docs/aiur-retrospective/docs/research/2026-12-03-aiur-retrospective/10-what-worked.md)
+- [11-keep-and-drop.md](https://github.com/aiur-team/aiur/blob/docs/aiur-retrospective/docs/research/2026-12-03-aiur-retrospective/11-keep-and-drop.md)
+- [methods.md](https://github.com/aiur-team/aiur/blob/docs/aiur-retrospective/docs/research/2026-12-03-aiur-retrospective/methods.md)
+
+### Open Game Maker and Open Games retrospective (open-game-maker, research branch)
+- [README.md](https://github.com/its-everdred/open-game-maker/blob/research/docs/research/2026-12-03-ogm-retrospective/README.md)
+- [ops.md](https://github.com/its-everdred/open-game-maker/blob/research/docs/research/2026-12-03-ogm-retrospective/ops.md)
+- [core.md](https://github.com/its-everdred/open-game-maker/blob/research/docs/research/2026-12-03-ogm-retrospective/core.md)
+- [games.md](https://github.com/its-everdred/open-game-maker/blob/research/docs/research/2026-12-03-ogm-retrospective/games.md)
+
+### Yegge factory research (PR #8604)
+- [README.md](https://github.com/aiur-team/aiur/blob/docs/yegge-factory-research/docs/research/2026-12-03-yegge-factory/README.md)
+- [gastown.md](https://github.com/aiur-team/aiur/blob/docs/yegge-factory-research/docs/research/2026-12-03-yegge-factory/gastown.md)
+- [gascity.md](https://github.com/aiur-team/aiur/blob/docs/yegge-factory-research/docs/research/2026-12-03-yegge-factory/gascity.md)
+- [beads.md](https://github.com/aiur-team/aiur/blob/docs/yegge-factory-research/docs/research/2026-12-03-yegge-factory/beads.md)
+- [wasteland.md](https://github.com/aiur-team/aiur/blob/docs/yegge-factory-research/docs/research/2026-12-03-yegge-factory/wasteland.md)
+- [otel.md](https://github.com/aiur-team/aiur/blob/docs/yegge-factory-research/docs/research/2026-12-03-yegge-factory/otel.md)
+- [essays-and-talks.md](https://github.com/aiur-team/aiur/blob/docs/yegge-factory-research/docs/research/2026-12-03-yegge-factory/essays-and-talks.md)
+- [aiur-mapping.md](https://github.com/aiur-team/aiur/blob/docs/yegge-factory-research/docs/research/2026-12-03-yegge-factory/aiur-mapping.md)
+
+### Recorded decisions
+- [product-decisions.md](https://github.com/aiur-team/aiur/blob/docs/aiur-retrospective/docs/research/product-decisions.md) (the 2026-12-03 entry is on this branch)
+- [multi-gateway/intent.md](https://github.com/aiur-team/aiur/blob/main/docs/research/multi-gateway/intent.md)
