@@ -56,6 +56,10 @@ A rerun not observed within ten minutes raises attention. Journaled attention ho
 
 Runner-queue reporting reuses the open-PR observations already fetched by the landing watcher and adds only the queued workflow-run listing. At the current queue depth this is one Actions REST page per poll. Caller: `landing_watch_runner_queue`; Actions read required. This makes queue pressure visible; it claims no saving.
 
+The landing watcher reads GitHub Actions check suites for the current queue head merge-group commit once per poll (`landing_watch_queue_head_suites`, Checks read). An overdue head is revalidated before recovery with a fresh PR observation and another suite read.
+
+Recovery mutations are attributed to `landing_watch_queue_head_dequeue` and `landing_watch_queue_head_auto_merge`.
+
 A rework handback with no commit since the blocking review reads the PR body's GraphQL `lastEditedAt` once, attributed to `rework_body_edit`, so a body-only fix can pass the [rework guard](/concepts/ticket-lifecycle).
 
 The read costs one GraphQL point per handback attempt and never runs on a poll. Handbacks with a new commit skip it; a failed read counts as no edit.

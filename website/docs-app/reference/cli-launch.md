@@ -19,7 +19,7 @@ Global launches require Issues write access; conflicting repos fail. Omit `track
 | Inspect live state | `status`, `agents`, `watch`, `alerts`, `usage` | Read-only reports from the running daemon. |
 | Operate the fleet | `set`, `pause`, `resume`, `park`, `take`, `release`, `message`, `listen-mode`, `reset-budget`, `workspace-recover`, `stop`, `restart` | Steers a live run, manages persistent runtime settings, assigns Executor-owned tickets, recovers identified workspace holds, and manages paused reservations. |
 | Mirror a dashboard page | `units`, `command`, `commands`, `build-orders`, `queue show`, `analytics` | Read-only terminal forms of dashboard data; `command` is the canonical Command list/detail surface. |
-| Act on durable records | `ask`, `asks`, `command`, `executor-ack`, `executor-answer`, `operator-relay-answer`, `executor-escalate`, `executor-reclassify`, `executor-moot`, `executor-emit`, `notify`, `listen`, `findings`, `feature`, `epic`, `ticket estimate` | Decision inbox, operator answers, Executor actions, and findings ledger. |
+| Act on durable records | `ask`, `asks`, `command`, `executor-ack`, `executor-answer`, `operator-relay-answer`, `executor-escalate`, `executor-reclassify`, `executor-moot`, `executor say`, `executor-emit`, `notify`, `listen`, `findings`, `feature`, `epic`, `ticket estimate` | Decision inbox, operator answers, Executor actions, and findings ledger. |
 
 Background mode is the shape that matters for an agent Executor. `aiur --bg` starts the daemon with no board and no panes, the dashboard stays up, and every command below reads and writes the same live state through that detached daemon.
 
@@ -47,6 +47,8 @@ See [global launch options](/reference/cli-options) for parser flags and launche
 Background and container runs persist Logger output at `<logs-root>/log/aiur.log`; `--debug` enables debug messages. By default, `<logs-root>` is `~/.aiur/logs/<launch-id>/`; stdout/stderr is saved to `log/boot.out.log`, and container mode streams it to the platform collector.
 
 `aiur status` shows `optimistic n/cap`, `MERGE POLICY`, watcher state (`running`, `unavailable`, `not_running`), CI SHA/age/red start date, degraded CODEOWNERS trust, empty-cycle causes/ages, and prewarm holds.
+
+The `MERGE QUEUE` line shows the configured base’s first entry, time since enqueue, and observed GitHub Actions suite states. `actions=none` means GitHub returned zero Actions suites. `actions=unknown` means suite data is unavailable.
 
 When a lease store is configured, it also shows the shared instance roster, with `executor=` and `projects=`; an unpublished value shows `unknown`. Daemon-read sections share a 1.5s bound: slow sections show last good output with `STALE` age, or `unavailable` and exit 1 without a saved result.
 

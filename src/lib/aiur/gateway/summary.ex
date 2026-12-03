@@ -26,8 +26,8 @@ defmodule Aiur.Gateway.Summary do
       connectivity: "online",
       workload: workload(running, max),
       capacity: %{max: max, running: running},
-      agents: signal(data, "agents", observed_at),
-      local_queue: local_queue(data["local_queue"], now, observed_at),
+      agents: observed_signal(data["agents"], data["agents_observed_at"], now, observed_at),
+      local_queue: queue_signal(data["local_queue"], now, observed_at),
       projects: Enum.map(List.wrap(data["projects"]), &project(&1, observed_at)),
       executor_present: data["executor_present"]
     }
@@ -69,11 +69,14 @@ defmodule Aiur.Gateway.Summary do
     end
   end
 
-  defp local_queue(%{queues: queues, captured_at: at}, now, _) do
-    %{state: "known", value: queues, observed_at: DateTime.to_iso8601(at), age_ms: max(DateTime.diff(now, at, :millisecond), 0)}
+  defp observed_signal(value, %DateTime{} = at, now, _) when not is_nil(value) do
+    %{state: "known", value: value, observed_at: DateTime.to_iso8601(at), age_ms: max(DateTime.diff(now, at, :millisecond), 0)}
   end
 
-  defp local_queue(_, _, observed_at), do: signal(%{}, "local_queue", observed_at)
+  defp observed_signal(value, _, _, observed_at), do: signal(%{value: value}, :value, observed_at)
+
+  defp queue_signal(%{queues: queues, captured_at: at}, now, observed_at), do: observed_signal(queues, at, now, observed_at)
+  defp queue_signal(_, now, observed_at), do: observed_signal(nil, nil, now, observed_at)
 
   defp workload(running, max) when is_integer(running) and is_integer(max) do
     cond do

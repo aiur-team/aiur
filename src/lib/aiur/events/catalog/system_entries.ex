@@ -16,6 +16,8 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.executor.wakes_stalled.resolved", "executor-attention"},
     {"system.queue.stalled_list", "orchestration"},
     {"system.queue.stalled_list.resolved", "orchestration"},
+    {"system.ticket_ledger.orphaned_prefix.*", "orchestration"},
+    {"system.ticket_ledger.orphaned_prefix.*.resolved", "orchestration"},
     {"system.gateway.*.offline", "executor-attention"},
     {"system.gateway.*.offline.resolved", "executor-attention"},
     {"system.claude_account.*.usage_probe_failing", "executor-attention"},

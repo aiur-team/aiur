@@ -88,6 +88,10 @@ Only required checks decide a failure: a red check that nothing requires does no
 
 Canceled runs get one exact-head rerun through the recovery journal. Landing watcher requeues approved PRs for infrastructure, inherited-base, or known non-PR failures. It requeues tests linked to an open flake issue or base failure in 24h; other failures route to rework with job details. It checks attribution and cancels stale groups.
 
+For the configured base, the landing watcher also checks the first queue entry. After 20 minutes of observing the same merge-group commit in `AWAITING_CHECKS` with zero GitHub Actions suites, it verifies the entry and suites again, then tries one dequeue and re-arm of auto-merge per PR head. This uses the shared cap of four automatic requeues per 15 minutes.
+
+Any Actions suite or an unavailable suites response prevents the dequeue. If the head again reaches the threshold, Aiur raises one attention with the PR, entry and merge-group SHA.
+
 Immediately before first enqueue, the watcher rechecks the approved head and requires GitHub to report `MERGEABLE` with a `CLEAN` or `UNSTABLE` merge state. A conflict is handled by the existing rebase-only rework path; an unavailable or unknown verdict holds for the next poll.
 
 Before rework, the watcher tries GitHub's `update-branch` itself for a conflicting PR. This covers a conflict seen by the poll, by the pre-enqueue read, or after GitHub drops the PR from the queue for `merge_conflict`.
@@ -263,6 +267,8 @@ A page-1 `304` on a churned ticket cannot self-heal: the change that would refre
 Only trust a `304` for a paginated read when the read was single-page (then page 1 *is* the list), or when the validator kept is the last page's rather than the first's. If neither is practical, do not make the read conditional: an unconditional read that is correct beats a conditional one that is quietly wrong.
 
 The shared open PR listing keeps one validator per 30-row page. Each page stores the fields used for branch lookup, CI, ticket links, and overlap review, including the full PR descriptions. A full terminal page is read unconditionally so a new successor page can be discovered.
+
+The listing keeps GitHub's PR node ID for agent-review auto-merge and the base repository name for the pre-PR lint gate. If the handoff row lacks a node ID, Aiur uses the existing conditional single-PR read and still pins the mutation to the reviewed head.
 
 Dispatch authorization keeps one validator per timeline page and revalidates every page. A full last page is always read unconditionally, because a new event opens the next page without changing it. An unchanged timeline then costs no billable request, and a changed one costs one per changed page.
 

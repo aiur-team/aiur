@@ -1,6 +1,6 @@
 defmodule Aiur.Experiments.Snapshot do
   @moduledoc false
-  alias Aiur.Experiments.{Catalog, Evidence, Journal, Paths, Persistence, Reader, Schema, SnapshotPersistence, WindowData}
+  alias Aiur.Experiments.{Catalog, Evaluation, Evidence, Journal, Paths, Persistence, Reader, Schema, SnapshotPersistence, WindowData}
 
   @spec freeze(String.t(), String.t() | nil, keyword()) :: {:ok, map()} | {:error, term()}
   def freeze(id, name \\ nil, opts \\ []) do
@@ -9,13 +9,17 @@ defmodule Aiur.Experiments.Snapshot do
 
   @spec prepare(String.t(), String.t() | nil, keyword()) :: {:ok, map()} | {:error, term()}
   def prepare(id, name, opts) do
+    ctx = context(opts)
+
     with :ok <- Persistence.writable(id),
          {:ok, spec, false} <- Reader.spec(id),
          name = name || default_window(spec),
          {:ok, snapshots} <- all(id),
          old = latest_window(snapshots, name),
          :new <- disposition(snapshots, old, opts),
-         {:ok, data} <- WindowData.evaluate(spec, name, context(opts)),
+         :ok <- Evaluation.report_progress(ctx, %{stage: :evaluating_metrics}),
+         {:ok, data} <- WindowData.evaluate(spec, name, ctx),
+         :ok <- Evaluation.report_progress(ctx, %{stage: :building_snapshot}),
          {:ok, snapshot} <- prepare_spec(spec, name, old, data, opts) do
       {:ok, %{id: id, spec: spec, name: name, old: old, snapshot: snapshot, opts: opts}}
     end

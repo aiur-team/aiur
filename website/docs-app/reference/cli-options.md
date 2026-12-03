@@ -111,6 +111,8 @@ Remote `executor-wait`, `executor-claim`, `executor-release`, and `executor-fast
 
 An entry may also carry `gateway_id` (26 lowercase base32 characters), `label` (display only), `tls_pin_sha256` and an `allows:` block (read by the inbound receiver; the CLI and Stream Deck skip it). Older launchers reject registries that use these keys.
 
+Set an entry’s optional `label_prefix` to the peer’s `tracker.github.label_prefix` to recognize its lifecycle labels even without a shared heartbeat store. Use letters, digits, dots, underscores or hyphens. Older launchers and Stream Deck sidecars reject registries that use this key.
+
 An entry with no `url` or token that carries `allows` or `gateway_id` is inbound-only: `--instance <name>` exits 64 and `--instance all` skips it.
 
 `tls_pin_sha256` is the lowercase hex SHA-256 of the server's public key (SPKI). The CLI then trusts that key alone, which allows a self-signed certificate; the Stream Deck sidecar does not enforce it. Derive it with `openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | xxd -p -c 64`.
