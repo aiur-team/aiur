@@ -3,7 +3,7 @@ defmodule Aiur.LandingWatch.TicketRouting do
   require Logger
 
   alias Aiur.Alerts
-  alias Aiur.LandingWatch.{Classifier, HeldApproval, Journal, QueueAdmission, TicketLookup}
+  alias Aiur.LandingWatch.{Classifier, ConflictRouting, HeldApproval, Journal, QueueAdmission, TicketLookup}
   alias Aiur.Orchestrator.TicketTransition
   alias Aiur.TicketBranch
 
@@ -53,6 +53,34 @@ defmodule Aiur.LandingWatch.TicketRouting do
     marker = "person-cancelled-#{run["run_id"] || run["id"]}"
     topic = "ticket.#{issue}.pr.ci_recovery.rerun_skipped"
     Aiur.LandingWatch.emit_once(observation, marker, topic, message, "cancelled_run", true, opts)
+  end
+
+  @spec request_agent_review(map(), String.t(), keyword()) :: :ok | {:error, term()}
+  def request_agent_review(observation, issue, opts) do
+    comment = Keyword.get(opts, :comment_fun, &Aiur.Tracker.create_comment/2)
+    body = "Run a fresh agent review and hand off PR ##{observation.number} at head `#{observation.head}`. The automatic base update could not carry its previous review."
+
+    with {:ok, ^issue, state, paused?, false} when state not in ["foreign", "other"] <- TicketLookup.fetch(observation, opts),
+         :ok <- request_agent_review_state(issue, state, opts),
+         :ok <- comment.(issue, body) do
+      pause_opts = Keyword.merge(opts, conflict_ticket_paused?: paused?, paused_attention_fun: &held_agent_review/3)
+      ConflictRouting.lift_approval_pause(observation, issue, pause_opts)
+    else
+      {:error, _} = error -> error
+      _ -> {:error, :agent_review_ticket_unavailable}
+    end
+  end
+
+  defp held_agent_review(observation, issue, opts) do
+    message = "PR ##{observation.number} needs a fresh agent review, but ticket ##{issue} is paused."
+    Aiur.LandingWatch.emit_once(observation, "held-agent-review", "system.pr.landing.conflict_update_unarmed", message, message, true, opts)
+  end
+
+  defp request_agent_review_state(_issue, "rework", _opts), do: :ok
+
+  defp request_agent_review_state(issue, state, opts) do
+    transition = Keyword.get(opts, :transition_fun, &TicketTransition.write_state/3)
+    transition.(issue, "rework", writer: :landing_watch, expected_state: state)
   end
 
   @spec eligibility(map(), keyword()) :: term()
