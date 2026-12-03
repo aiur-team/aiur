@@ -146,9 +146,9 @@ JSON observations report group ages. `per_ticket.oldest_ticket_id` and `oldest_a
 
 The status JSON payload adds `waiting: {reason, owner, cause, since, age_ms}` to running, retry and idle rows. Unknown causes use `unknown`; unknown timestamps and ages are `null`. Ages describe the snapshot's observation.
 
-Existing `waiting_reason` atoms remain unchanged. A pending lifecycle fence changes the owner, cause and since, and adds sorted `pending_item_ids` to JSON and text output. Review events queued for a completed worker start its replacement at once, so a new turn can acknowledge delivery; live workers keep their provider-delivery fences during long turns.
+The lifecycle fence changes the waiting owner, cause and since, and adds sorted `pending_item_ids` to JSON and text. The `waiting_reason` atoms stay unchanged. Review events immediately start a replacement for a completed worker. Handoff refusals name each ID, kind and delivery path. `aiur_read_messages` acknowledges held messages.
 
-For completed or exited providers, a fence expires on the first dispatch poll two minutes after its first pending input, so lifecycle reconciliation continues without claiming delivery succeeded; the `lifecycle_fence_expired` alert names the stuck IDs. Unacknowledged failed or claimed items return to pending for rework; acknowledged items are not replayed.
+Inactive providers' fences expire on a poll two minutes after the first input. For live workers, a poll or handoff drops fence protection for missing or undeliverable items. Other unreadable items leave the fence after two minutes. The `lifecycle_fence_expired` attention names released IDs. Expiry preserves queued input.
 
 Per-ticket `aiur resume` and `aiur reset-budget` perform tracker reads and label writes outside the orchestrator process, so slow tracker requests do not hold up its control calls. Budget changes and resume eligibility checks remain serialized in the orchestrator.
 
