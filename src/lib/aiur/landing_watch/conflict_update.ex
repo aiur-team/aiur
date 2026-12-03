@@ -3,7 +3,6 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
 
   alias Aiur.GitHub.{Access, CIRecovery, LandingWithdrawal}
   alias Aiur.LandingWatch.{AgentReviewRecovery, Classifier, Journal, PolicyLanding, TicketLookup}
-  alias Aiur.Orchestrator.TrackedSet
 
   @caller "landing_watch_conflict_update"
   @arm_attempts 5
@@ -39,11 +38,13 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
   end
 
   defp idle_ticket(observation, opts) do
-    live? = Keyword.get(opts, :worker_live_fun, &TrackedSet.member?/1)
+    if TicketLookup.same_repo?(observation), do: lookup_idle_ticket(observation, opts), else: :skip
+  end
 
+  defp lookup_idle_ticket(observation, opts) do
     case TicketLookup.fetch(observation, opts) do
       {:ok, issue, state, _paused?, false} when state not in ["foreign", "other"] ->
-        if live?.(issue) == false, do: {:ok, issue}, else: :held
+        if worker_idle?(issue, opts), do: {:ok, issue}, else: :held
 
       {:ok, _issue, _state, _paused?, _held?} ->
         :skip
@@ -56,10 +57,13 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
     end
   end
 
+  defp worker_idle?(issue, opts),
+    do: Keyword.get(opts, :worker_live_fun, &TicketLookup.live_worker?/1).(issue) == false
+
   defp attempt_eligible(observation, opts) do
     with {:ok, state} <- Journal.state(opts) do
       case get_in(state, [key(observation), "update_branch"]) do
-        %{"base" => base, "result" => "accepted"} when base == observation.base_oid -> :held
+        %{"base" => base, "result" => result} when base == observation.base_oid and result in ["accepted", "attempted"] -> :held
         %{"base" => base, "result" => "refused", "files" => files} when base == observation.base_oid -> {:refused, files}
         _ -> reserve_and_update(observation, opts)
       end
@@ -69,12 +73,15 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
   defp reserve_and_update(observation, opts) do
     with {:ok, review} <- review_mode(observation, opts),
          :ok <- verify_live(observation, review, opts),
-         {:ok, _issue} <- idle_ticket(observation, opts),
+         {:ok, issue} <- idle_ticket(observation, opts),
          :ok <- Journal.reserve_merge_group_requeue(Keyword.get(opts, :now_ms, System.system_time(:millisecond)), opts),
-         :ok <- prepare_review_update(observation, review, opts) do
+         :ok <- prepare_review_update(observation, review, opts),
+         true <- worker_idle?(issue, opts),
+         :ok <- record_stale_attempt(observation, opts) do
       update(observation, review, opts)
     else
       {:error, :merge_group_requeue_limit_reached} -> :held
+      false -> :held
       {:error, _} = error -> error
       skipped -> skipped
     end
@@ -106,6 +113,10 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
       {:ok, mode} -> {:ok, mode}
       :error -> AgentReviewRecovery.mode(observation, opts)
     end
+  end
+
+  defp record_stale_attempt(observation, opts) do
+    if opts[:stale_base_update], do: record(observation, %{"result" => "attempted"}, opts), else: :ok
   end
 
   defp update(observation, review, opts) do
@@ -151,13 +162,13 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
 
   def retry_arm(_observation, _opts), do: :ok
 
-  defp retry_arm_row(observation, %{"from" => from, "base" => base} = row, opts) do
+  defp retry_arm_row(observation, %{"from" => from} = row, opts) do
     cond do
-      observation[:head_parents] != [from, base] -> drop_arm(observation, opts)
+      not match?([^from, _], observation[:head_parents]) -> drop_arm(observation, opts)
       observation[:draft?] != false or is_map(observation[:merge_queue_entry]) -> drop_arm(observation, opts)
       observation[:review_decision] == "CHANGES_REQUESTED" -> drop_arm(observation, opts)
       Map.get(row, "attempts", 0) >= @arm_attempts -> :ok
-      true -> restore_if_idle(observation, row, opts)
+      true -> restore_if_idle(observation, Map.put_new(row, "agent_review", "human"), opts)
     end
   end
 
@@ -172,15 +183,40 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
     end
   end
 
-  defp restore_arm(observation, %{"agent_review" => "human"} = row, _issue, opts) do
-    if PolicyLanding.managed?(observation, opts), do: drop_arm(observation, opts), else: arm(observation, row, opts)
-  end
-
   defp restore_arm(observation, row, issue, opts) do
-    case AgentReviewRecovery.restore(observation, row, issue, opts, fn -> arm(observation, row, opts) end) do
+    managed? = PolicyLanding.managed?(observation, opts)
+    base_verified? = not managed? and verify_merge_base(observation, row, opts)
+
+    result =
+      case row["agent_review"] do
+        "human" when base_verified? -> arm(observation, opts)
+        "human" -> :ok
+        _ when base_verified? -> AgentReviewRecovery.restore(observation, row, issue, opts, fn -> arm(observation, opts) end)
+        _ -> AgentReviewRecovery.request_review(observation, issue, opts)
+      end
+
+    case result do
       :ok -> drop_arm(observation, opts)
       {:error, reason} -> count_failed_arm(observation, row, reason, opts)
     end
+  end
+
+  defp verify_merge_base(%{head_parents: [_, base]}, %{"base" => base}, _opts), do: true
+
+  defp verify_merge_base(%{head_parents: [_, base], base_oid: base}, row, opts) do
+    case row["base"] do
+      nil -> true
+      previous -> forward_base?(previous, base, opts)
+    end
+  end
+
+  defp verify_merge_base(_observation, _row, _opts), do: false
+
+  defp forward_base?(previous, base, opts) do
+    read = Keyword.get(opts, :update_compare_fun, &CIRecovery.read/2)
+
+    is_binary(previous) and is_binary(base) and String.match?(previous, ~r/\A[0-9a-f]{40}\z/) and String.match?(base, ~r/\A[0-9a-f]{40}\z/) and
+      match?({:ok, %{"status" => "ahead"}}, read.("/compare/#{previous}...#{base}?per_page=1", opts))
   end
 
   defp record_accepted(observation, review, opts) do
@@ -193,20 +229,11 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
     end)
   end
 
-  defp arm(observation, row, opts) do
-    result =
-      cond do
-        is_map(observation[:auto_merge_request]) -> :ok
-        is_binary(observation[:node_id]) -> Keyword.get(opts, :auto_merge_fun, &LandingWithdrawal.enable_auto_merge/3).(observation.node_id, observation.head, opts)
-        true -> {:error, :missing_pull_request_node_id}
-      end
-
-    human? = row["agent_review"] == "human"
-
-    case result do
-      :ok -> drop_arm(observation, opts)
-      {:error, reason} when human? -> count_failed_arm(observation, row, reason, opts)
-      {:error, _} = error -> error
+  defp arm(observation, opts) do
+    cond do
+      is_map(observation[:auto_merge_request]) -> :ok
+      is_binary(observation[:node_id]) -> Keyword.get(opts, :auto_merge_fun, &LandingWithdrawal.enable_auto_merge/3).(observation.node_id, observation.head, opts)
+      true -> {:error, :missing_pull_request_node_id}
     end
   end
 

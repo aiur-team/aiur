@@ -53,7 +53,8 @@ defmodule Aiur.LandingWatch.AgentReviewRecovery do
     end
   end
 
-  defp request_review(observation, issue, opts) do
+  @spec request_review(map(), String.t(), keyword()) :: :ok | {:error, term()}
+  def request_review(observation, issue, opts) do
     with :ok <- disarm(observation, opts) do
       TicketRouting.request_agent_review(observation, issue, opts)
     end

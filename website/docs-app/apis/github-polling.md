@@ -95,9 +95,13 @@ It updates only an approved, non-draft PR outside the merge queue. The linked ti
 
 The call is `PUT /pulls/{n}/update-branch` with `expected_head_sha`, on the agent credential. Each PR head gets at most one call per base SHA (`baseRefOid`). Each call takes a slot of the shared automatic-requeue cap (four per 15 minutes); a full cap holds the PR.
 
-The watcher waits for the merge commit containing the original head and the observed base before restoring auto-merge. In agent-review mode it verifies the prior review and compares the PR contribution across both heads. If the evidence carries, it re-arms at the exact new head. Otherwise it requests a fresh worker review. After five failed arm attempts, the watcher raises an attention.
+The watcher waits for the merge commit containing the original head and the observed base before restoring auto-merge. In agent-review mode it verifies the prior review and compares the PR contribution across both heads. If the evidence carries, it re-arms at the exact new head. Otherwise it requests a fresh worker review.
 
-A refused update (HTTP 422) routes to rebase-only rework, and the comment says so. It names the conflicting files from a local `git merge-tree` in `~/.aiur/repo/<owner>/<repo>/conflict-files.git`. That is a git fetch with per-PR refs. Update candidates get a live PR read before writing. Stale-CI candidates use the Actions run’s recorded base, a commit comparison, and passing checks on the exact current base. See [CI failure evidence](/apis/ci-failure-evidence).
+Repositories with a managed landing policy keep their configured review and delivery gates. After five failed arm attempts, the watcher raises an attention.
+
+A refused conflict update (HTTP 422) routes to rebase-only rework. A refused stale-CI update stays held. It names the conflicting files from a local `git merge-tree` in `~/.aiur/repo/<owner>/<repo>/conflict-files.git`. That is a git fetch with per-PR refs.
+
+Update candidates get a live PR read before writing. Stale-CI candidates use the Actions run’s recorded base, a commit comparison, and passing checks on the exact current base. See [CI failure evidence](/apis/ci-failure-evidence).
 
 The watcher raises one attention per approved head after 30 minutes of observed `CONFLICTING` or `BLOCKED` state.
 

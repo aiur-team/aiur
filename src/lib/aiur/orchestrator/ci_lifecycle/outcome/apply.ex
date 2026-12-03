@@ -196,7 +196,6 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
     result = Map.put(result, :ci_recovery_opts, opts)
     state = PrLessReview.reconcile(state, issue, result, opts)
 
-    # Changes-requested belongs to HeadVerdictRouter; approved conflicts belong to primary LandingWatch.
     if Transition.effective_ci_state(issue) in [@ci_wait_state, @human_review_state] and
          result[:mergeable] == "CONFLICTING" and result[:conflict_confirmed?] == true and
          not ApprovedHeadConflict.primary_owns?(result) do
@@ -245,10 +244,11 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
   end
 
   defp ci_failure_or_hold?(state, issue, result) do
-    CiLifecycle.ci_wait_state?(Transition.effective_ci_state(issue)) and
-      (result[:decision] == :failed or result[:pending_reason] in [:ci_cancelled, :ci_not_observed] or
-         (result[:decision] == :pending and
-            GithubCIPoller.attention_hold?(state.ci_lifecycle.poll_cache[CiLifecycle.ci_target_for_issue(issue)])))
+    (CiLifecycle.ci_wait_state?(Transition.effective_ci_state(issue)) and
+       (result[:decision] == :failed or result[:pending_reason] in [:ci_cancelled, :ci_not_observed] or
+          (result[:decision] == :pending and
+             GithubCIPoller.attention_hold?(state.ci_lifecycle.poll_cache[CiLifecycle.ci_target_for_issue(issue)])))) or
+      (HumanReview.human_review_state?(Transition.effective_ci_state(issue)) and result[:decision] == :failed and ApprovedHeadConflict.primary_owns?(result))
   end
 
   defp run_ci_recovery(state, issue, result, opts) do

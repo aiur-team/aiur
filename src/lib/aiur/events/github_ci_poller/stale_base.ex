@@ -1,24 +1,27 @@
 defmodule Aiur.Events.GithubCIPoller.StaleBase do
   @moduledoc false
 
+  alias Aiur.Events.GithubCIPoller.RecoverySafety
   alias Aiur.GitHub.{CIRecovery, Client}
   alias Aiur.{MainWatch, MergePolicy, ReviewPolicy}
-  alias Aiur.Events.GithubCIPoller.RecoverySafety
 
   @spec hold_for_watcher?(map(), keyword()) :: boolean()
   def hold_for_watcher?(%{decision: :failed, draft?: false, merge_queue_entry: nil, head_sha: head} = result, opts)
       when is_binary(head) do
-    observation = %{head: head, number: result.pr_number, base: Aiur.Config.base_branch(opts), base_oid: result[:base_sha]}
-
-    Aiur.Config.booted_instance_role() == "primary" and approval_candidate?(result, opts) and
-      proven?(observation, result.failures, opts) and approval_confirmed?(result, opts)
+    approval_candidate?(result, opts) and Aiur.Config.booted_instance_role() == "primary" and
+      result_proven?(result, opts) and approval_confirmed?(result, opts)
   end
 
   def hold_for_watcher?(_result, _opts), do: false
 
+  defp result_proven?(result, opts) do
+    observation = %{head: result.head_sha, number: result.pr_number, base: Aiur.Config.base_branch(opts), base_oid: result[:base_sha]}
+    proven?(observation, Map.get(result, :required_failures, result.failures), opts)
+  end
+
   defp approval_candidate?(%{review_decision: "APPROVED", approved_review_head_sha: head, head_sha: head}, _opts), do: true
 
-  defp approval_candidate?(%{review_decision: decision, head_sha: head} = result, opts) when decision in [nil, "", "REVIEW_REQUIRED"] do
+  defp approval_candidate?(%{review_decision: decision, head_sha: head, auto_merge_request: %{}} = result, opts) when decision in [nil, "", "REVIEW_REQUIRED"] do
     ReviewPolicy.reviewed_head(result[:pr_body]) == head and is_map(agent_review(opts))
   end
 
@@ -29,6 +32,7 @@ defmodule Aiur.Events.GithubCIPoller.StaleBase do
   defp approval_confirmed?(%{pr_number: number, head_sha: head}, opts) do
     with %{always_human_paths: protected} <- agent_review(opts),
          {:ok, %{"state" => "open", "draft" => false, "head" => %{"sha" => ^head}} = pr} <- CIRecovery.read("/pulls/#{number}", opts),
+         ref when is_binary(ref) <- ReviewPolicy.ticket_ref(pr, get_in(pr, ["base", "repo", "full_name"])),
          {:ok, paths} <- Client.fetch_pull_request_changed_paths(number, Keyword.put(opts, :freshness, :strict)),
          false <- MergePolicy.any_path_matches?(protected, paths),
          {:ok, reviews, _etag} <- Client.fetch_pull_request_reviews(number, opts) do
@@ -73,15 +77,17 @@ defmodule Aiur.Events.GithubCIPoller.StaleBase do
   end
 
   defp run_base(read, run_id, %{number: number, head: head, base: branch}, opts) do
-    with {:ok, %{"event" => "pull_request", "head_sha" => ^head, "pull_requests" => prs}} when is_list(prs) <- read.("/actions/runs/#{run_id}", opts) do
-      Enum.find_value(prs, fn
-        %{"number" => ^number, "base" => %{"ref" => ^branch, "sha" => sha}} -> sha
-        _ -> nil
-      end)
-    else
-      _ -> nil
+    case read.("/actions/runs/#{run_id}", opts) do
+      {:ok, %{"event" => "pull_request", "head_sha" => ^head, "pull_requests" => prs}} when is_list(prs) ->
+        Enum.find_value(prs, &matching_base(&1, number, branch))
+
+      _ ->
+        nil
     end
   end
+
+  defp matching_base(%{"number" => number, "base" => %{"ref" => branch, "sha" => sha}}, number, branch), do: sha
+  defp matching_base(_pr, _number, _branch), do: nil
 
   defp older_base?(read, old, base, opts) do
     old != base and valid_sha?(old) and valid_sha?(base) and

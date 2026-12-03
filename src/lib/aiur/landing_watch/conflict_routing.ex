@@ -15,7 +15,7 @@ defmodule Aiur.LandingWatch.ConflictRouting do
   """
 
   alias Aiur.{CodeHost, Config, Tracker}
-  alias Aiur.LandingWatch.{ConflictUpdate, Journal}
+  alias Aiur.LandingWatch.{ConflictUpdate, Journal, TicketLookup}
   alias Aiur.LandingWatch.Observer
   alias Aiur.Orchestrator.TicketTransition
 
@@ -79,7 +79,9 @@ defmodule Aiur.LandingWatch.ConflictRouting do
     ticket = Aiur.TicketBranch.ticket_id(get_in(observation[:rest] || %{}, ["head", "ref"]))
 
     # Another instance's conflicting PR is that instance's to withdraw (#5803).
-    if ticket != nil and Aiur.Instance.skip?(ticket, nil, :landing_conflict), do: :ok, else: route_owned(observation, rework, opts)
+    if TicketLookup.same_repo?(observation) and not (ticket != nil and Aiur.Instance.skip?(ticket, nil, :landing_conflict)),
+      do: route_owned(observation, rework, opts),
+      else: :ok
   end
 
   defp route_owned(observation, rework, opts) do
@@ -169,14 +171,14 @@ defmodule Aiur.LandingWatch.ConflictRouting do
 
   defp follow_up(observation, issue, opts) do
     comment = Keyword.get(opts, :comment_fun, &Tracker.create_comment/2)
-    write_marker = Keyword.get(opts, :write_marker_fun, &TicketTransition.write_marker/4)
-
-    with :ok <- comment.(issue, comment_body(observation)) do
-      maybe_lift_approval_pause(observation, issue, opts, write_marker)
-    end
+    with :ok <- comment.(issue, comment_body(observation)), do: lift_approval_pause(observation, issue, opts)
   end
 
-  defp maybe_lift_approval_pause(observation, issue, opts, write_marker) do
+  @doc false
+  @spec lift_approval_pause(map(), String.t(), keyword()) :: :ok | {:error, term()}
+  def lift_approval_pause(observation, issue, opts) do
+    write_marker = Keyword.get(opts, :write_marker_fun, &TicketTransition.write_marker/4)
+
     cond do
       not Keyword.get(opts, :conflict_ticket_paused?, false) ->
         :ok
@@ -185,7 +187,7 @@ defmodule Aiur.LandingWatch.ConflictRouting do
         write_marker.(issue, :remove, Keyword.get_lazy(opts, :pause_label, &pause_label/0), writer: :landing_watch)
 
       true ->
-        emit_held_conflict_attention(observation, issue, opts)
+        Keyword.get(opts, :paused_attention_fun, &emit_held_conflict_attention/3).(observation, issue, opts)
     end
   end
 

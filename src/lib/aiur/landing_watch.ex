@@ -6,8 +6,25 @@ defmodule Aiur.LandingWatch do
   alias Aiur.Alerts
   alias Aiur.Events
   alias Aiur.GitHub.{Access, CiReadiness, CIRecovery, Client, HumanReviewGate}
-  alias Aiur.LandingWatch.{Classifier, ConflictRouting, ConflictUpdate, DisjointFailureCache, Journal, LandingReconciliation, LocalRead, Observer, PrRerun}
-  alias Aiur.LandingWatch.{ApprovedRecovery, PolicyLanding, RecoveryRuntime, RunnerQueue, TicketRouting, UnapprovedRecovery}
+
+  alias Aiur.LandingWatch.{
+    ApprovedRecovery,
+    Classifier,
+    ConflictRouting,
+    ConflictUpdate,
+    DisjointFailureCache,
+    Journal,
+    LandingReconciliation,
+    LocalRead,
+    Observer,
+    PolicyLanding,
+    PrRerun,
+    RecoveryRuntime,
+    RunnerQueue,
+    TicketRouting,
+    UnapprovedRecovery
+  }
+
   alias Aiur.PrMerge.Queue
 
   @default_interval_ms 60_000

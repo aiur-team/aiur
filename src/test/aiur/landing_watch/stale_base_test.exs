@@ -38,6 +38,18 @@ defmodule Aiur.LandingWatch.StaleBaseTest do
     assert length(state["merge_group_requeues"]) == 1
   end
 
+  test "an ambiguous update response spends one slot and holds the same head and base", %{opts: opts} do
+    opts =
+      recovery_opts(opts)
+      |> Keyword.put(:update_branch_fun, fn _, _, _ -> send(self(), :attempted) && {:error, :timeout} end)
+
+    assert {:error, :timeout} = LandingWatch.process(observation(), opts)
+    assert_received :attempted
+    assert :ok = LandingWatch.process(observation(), opts)
+    refute_received :attempted
+    refute_received :rework
+  end
+
   test "the CI poller leaves a proven stale approved failure to landing watch", %{opts: opts} do
     issue = %{id: "17", identifier: "17"}
     opts = recovery_opts(opts)
@@ -82,7 +94,8 @@ defmodule Aiur.LandingWatch.StaleBaseTest do
       required_checks_snapshot: {:ok, [%{name: "ci gate", app_id: nil}]},
       ci_status_fun: fn @head, _ ->
         run = %{"name" => "ci gate", "status" => "completed", "conclusion" => "failure", "details_url" => @run_url}
-        {:ok, %{check_runs: [run], commit_status: %{"state" => "success", "statuses" => []}}}
+        optional = %{"name" => "pr body", "status" => "completed", "conclusion" => "failure"}
+        {:ok, %{check_runs: [run, optional], commit_status: %{"state" => "success", "statuses" => []}}}
       end,
       agent_review: nil,
       now_ms: @now,
@@ -112,7 +125,7 @@ defmodule Aiur.LandingWatch.StaleBaseTest do
       merge_queue_entry: nil,
       auto_merge_request: %{},
       raw: %{"reviewDecision" => "APPROVED", "headRefOid" => @head, "reviews" => %{"nodes" => [%{"commit" => %{"oid" => @head}}]}},
-      rest: %{"head" => %{"ref" => "aiur/17-work"}}
+      rest: %{"head" => %{"ref" => "aiur/17-work", "repo" => %{"full_name" => "owner/repo"}}, "base" => %{"repo" => %{"full_name" => "owner/repo"}}}
     }
   end
 end
