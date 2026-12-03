@@ -41,7 +41,7 @@ defmodule Aiur.Orchestrator.TrackerHealthTest do
   end
 
   test "an unreadable decision store shortens idle polling without bypassing a GitHub floor" do
-    project = Aiur.Project.from_machine_entry(%{repo: "fixture/outage-polling", config: "unused.yml"}, "unused")
+    project = Aiur.Project.from_machine_entry(%{repo: "fixture/outage-polling", config: Aiur.Workflow.workflow_file_path()}, "unused")
     store = Aiur.Commands.default_store()
     key = {:decision, {project.id, store}}
     refute Aiur.Signal.StoreOutage.release?(key, true, now_ms: 1_000)
@@ -55,7 +55,7 @@ defmodule Aiur.Orchestrator.TrackerHealthTest do
     }
 
     Aiur.Project.Context.with_project(project, fn ->
-      opts = [now_ms: 591_000, idle_widen_factor: 5.0]
+      opts = [now_ms: 591_000, idle_widen_factor: 5.0, repo: nil]
       assert %{delay_ms: 10_000, idle_backoff?: false} = TrackerHealth.poll_schedule(state, opts)
       assert TrackerHealth.next_poll_delay_ms(%{state | github_poll_delays: %{candidates: 15_000}}, opts) == 15_000
     end)
