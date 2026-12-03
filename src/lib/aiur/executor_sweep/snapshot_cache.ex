@@ -355,8 +355,13 @@ defmodule Aiur.ExecutorSweep.SnapshotCache do
 
       normalized ->
         case Map.get(branch_prs, normalized.issue_number) do
-          nil -> normalized
-          branch_pr -> attach_branch_metadata(normalized, branch_pr, Map.get(timelines, number))
+          nil ->
+            normalized
+
+          branch_pr ->
+            if positive_number(value(branch_pr, "number", nil)) in [nil, number],
+              do: attach_branch_metadata(normalized, branch_pr, Map.get(timelines, number)),
+              else: normalized
         end
     end
   end

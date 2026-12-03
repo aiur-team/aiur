@@ -98,6 +98,15 @@ defmodule Aiur.ExecutorSweep.SnapshotCacheTest do
     assert [%{number: 3, mergeable: nil}] = SnapshotCache.build([{3, pr}], [], [], %{}, %{}, [{9, branch_pr}]).merge_queue
   end
 
+  test "cached approval for another PR on the same ticket cannot transfer to a fresh PR" do
+    direct = %{"number" => 12, "state" => "open", "head" => %{"ref" => "aiur/9-fix", "sha" => "shared"}}
+    old_branch_pr = Map.merge(direct, %{"number" => 13, "review_decision" => "APPROVED", "approved_head_sha" => "shared", "autoMergeRequest" => nil})
+
+    snapshot = SnapshotCache.build([{12, direct}], [], [], %{}, %{}, [{9, old_branch_pr}])
+    assert %{review_decision: "", landing_state_known?: false} = Enum.find(snapshot.pull_requests, &(&1.number == 12))
+    assert %{review_decision: "APPROVED", landing_state_known?: true} = Enum.find(snapshot.pull_requests, &(&1.number == 13))
+  end
+
   test "a webhook-shaped branch row without GraphQL landing facts does not claim the PR is not landing" do
     direct = %{
       "number" => 3,
