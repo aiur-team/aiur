@@ -146,10 +146,7 @@ JSON observations report group ages. `per_ticket.oldest_ticket_id` and `oldest_a
 
 The status JSON payload adds `waiting: {reason, owner, cause, since, age_ms}` to running, retry and idle rows. Unknown causes use `unknown`; unknown timestamps and ages are `null`. Ages describe the snapshot's observation.
 
-For a held `todo` ticket, the row also shows the dispatch hold kind, who can
-release it, when Aiur first observed it, and the release condition. A
-`bookkeeping` row describes dispatch already in progress or waiting for
-reconciliation.
+For a held `todo` ticket, the row also shows the dispatch hold kind, owner, first observed time, and release condition. A `bookkeeping` row describes dispatch in progress or waiting for reconciliation.
 
 The lifecycle fence changes the waiting owner, cause and since, and adds sorted `pending_item_ids` to JSON and text. The `waiting_reason` atoms stay unchanged. Review events immediately start a replacement for a completed worker. Handoff refusals name each ID, kind and delivery path. `aiur_read_messages` acknowledges held messages.
 

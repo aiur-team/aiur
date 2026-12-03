@@ -14,14 +14,11 @@ When `server.port` (or CLI `--port`) is set, Aiur exposes:
 
 The endpoint serves packaged dashboard hooks, styles, fonts, logos, and provider icons from `priv/static` before router dispatch. Explicit allowlists keep the dashboard Basic Auth boundary intact: runtime assets revalidate, stable logo and font files use long-lived caching, and provider icons derive from the coding-agent registry.
 
-A held `todo` ticket on `/build` shows its dispatch hold kind, owner, first
-observed time, and release condition in the ticket cue.
-
 On `/build`, lane columns follow matching DAG tickets visible after filters and span/zoom selection. History groups whole visible days; planned and not-queued tickets share columns while their section is in view. Live-agent cards keep their lane colour without keeping an empty lane column. Feature focus follows its visible tickets.
 
 Counts show server totals; `—` means the count is unavailable. Narrow flow layouts replace headers with “Colour = lane”. On touch, one finger inside the board scrolls the board and outside it scrolls the page; two fingers also pan the board, and a pinch sets the zoom percent.
 
-If individual Build rows fail validation, Aiur omits those rows and shows how many are unavailable; the remaining board is marked partial.
+If individual Build rows fail validation, Aiur omits those rows and shows how many are unavailable; the remaining board is marked partial. Held `todo` tickets show the kind, owner, first observed time, and release condition in their ticket cues.
 
 Planned and running estimates use complexity defaults of 1, 2, 4, 7 and 11 hours. A recorded override takes precedence and shows its reason. Unknown estimates display `—`.
 
@@ -310,16 +307,9 @@ Spend is the known USD API-equivalent amount from the same usage aggregate as th
 
 Unknown cost is never turned into zero, so the cap is not a guaranteed hard ceiling until coverage becomes complete.
 
-If the authoritative aggregate is unavailable, the cap reads as unavailable.
-New dispatch waits up to ten minutes for that evidence, then Aiur alerts and
-allows dispatch while the cap is unreadable. Running agents continue under
-the configured turn, duration and no-op limits.
+If the authoritative aggregate is unavailable, the cap reads as unavailable. New dispatch waits up to ten minutes, then Aiur alerts and proceeds while evidence is unavailable. Running agents continue under the configured turn, duration and no-op limits.
 
-If the spend-cap store cannot load, persist, or subscribe, the same ten-minute
-limit applies to new dispatch across the project. Aiur raises
-`system.spend_cap.unavailable` with the cause and retries with backoff. When
-the store recovers, Aiur emits `system.spend_cap.unavailable.resolved` and
-resumes checking caps.
+If the spend-cap store cannot load, persist or subscribe, the ten-minute limit applies across the project. Aiur raises `system.spend_cap.unavailable` with the cause and retries with backoff. Recovery emits `system.spend_cap.unavailable.resolved` and restores normal cap checks.
 
 When known spend reaches the cap, Aiur persists `state` and `end_state` as `budget_exhausted` before stopping that ticket's agent. It then publishes `ticket.<id>.usage.spend_cap_reached` with contract `aiur.ticket_spend_cap_reached` version 1 and transitions the ticket to terminal state `agent:budget-exhausted`.
 
