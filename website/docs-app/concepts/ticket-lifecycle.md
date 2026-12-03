@@ -184,7 +184,7 @@ CI recovery would rerun as a flake still waits for the run to finish.
 
 Some failures are not about the code and never send a ticket to `rework`:
 
-- A gate job such as `required` that failed only because its upstream jobs were cancelled counts as a cancelled run. Aiur reruns it once and raises an attention if the rerun is cancelled too.
+- A gate job such as `required` that failed only because its upstream jobs were cancelled counts as a cancelled run. Aiur retries once when a job timeout is confirmed. It raises an attention if the retry is cancelled.
 - A check GitHub never started, for billing, a spending limit or a `startup_failure`, leaves the verdict pending.
 
 A repository whose CI runs outside hosted Actions sets `agent.ci_failed_rework: false`, and no CI failure reworks its tickets.

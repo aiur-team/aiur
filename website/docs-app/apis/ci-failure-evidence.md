@@ -32,11 +32,11 @@ Each request spends a slot from the shared cap of four automatic requeues per 15
 
 For linked tickets, the CI poller and landing watcher share a claim on the workflow run so they cannot both retry it. If the attempt number has not advanced ten minutes after the watcher reserves a rerun, it raises one attention for the unconfirmed submission.
 
-The CI poller keeps cancellation-only required checks in CI wait, including an aggregate gate that reports failure because its inputs were cancelled. It reruns the whole workflow once, using the current PR head and skipping superseded runs.
+The CI poller keeps cancellation-only required checks in CI wait, including an aggregate gate that reports failure because its inputs were cancelled. It reruns the whole workflow once after confirming a job timeout on the current attempt.
 
 A second cancellation raises one attention naming the workflow. The journal counts these retries separately from failed CI/rework handoffs.
 
-When a head has no checks, Aiur looks for the latest PR Actions run for each workflow on that head and branch. It can retry a completed unsuccessful run. The recovery journal limits these lookups to one per ten minutes per head, including across daemon restarts.
+When a head has no checks, Aiur looks for the latest PR Actions run for each workflow on that head and branch. It can retry a completed unsuccessful run. A cancelled run needs job timeout evidence. The recovery journal limits these lookups to one per ten minutes per head, including across daemon restarts.
 
 If a follow-up lookup still finds no matching run after ten minutes, Aiur raises one attention for that head and keeps checking at the same cadence. Ordinary CI polling continues. Infrastructure and test failures use the failed-job recovery policy above.
 

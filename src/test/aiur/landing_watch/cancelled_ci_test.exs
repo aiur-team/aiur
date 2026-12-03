@@ -95,6 +95,7 @@ defmodule Aiur.LandingWatch.CancelledCITest do
 
     assert :ok = LandingWatch.process(observation(), Keyword.put(opts, :request_fun, late_run))
     assert_received :pr_revalidated
+    refute_received :annotations_read
     refute_received {:rerun, _}
   end
 

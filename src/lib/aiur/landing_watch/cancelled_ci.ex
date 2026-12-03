@@ -88,8 +88,8 @@ defmodule Aiur.LandingWatch.CancelledCI do
     with {:ok, true} <- eligible_ticket?(observation, opts),
          {:ok, pr} <- LocalRead.run(&CIRecovery.observe/2, [observation.number, opts], opts),
          true <- still_eligible?(pr, observation),
-         true <- CIRecovery.job_timed_out?(id, attempt, opts),
          {:ok, %{"id" => ^id, "run_attempt" => ^attempt, "status" => "completed", "conclusion" => "cancelled"}} <- latest_run(observation, opts),
+         true <- CIRecovery.job_timed_out?(id, attempt, opts),
          :ok <- reserve(observation, key, id, attempt, opts) do
       rerun(observation, id, attempt, opts)
     else

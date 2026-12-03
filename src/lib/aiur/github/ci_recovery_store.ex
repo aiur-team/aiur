@@ -18,7 +18,7 @@ defmodule Aiur.GitHub.CIRecoveryStore do
   end
 
   defp normalize(%{"pr" => pr, "cycles" => cycles, "heads" => heads} = entry, pr) when is_integer(cycles) and cycles >= 0 and is_map(heads) do
-    if valid_attempts?(heads, entry) and valid_cancelled_runs?(entry["cancelled_runs"]) and valid_hold?(entry["hold"]) and
+    if valid_attempts?(heads, entry) and valid_hold?(entry["hold"]) and
          valid_limit_hold?(entry["limit_hold"]) and valid_landing_reruns?(Map.get(entry, "landing_reruns", %{})) and is_list(Map.get(entry, "attentions", [])),
        do: {:ok, entry},
        else: {:error, :invalid_ci_recovery_entry}
@@ -66,12 +66,6 @@ defmodule Aiur.GitHub.CIRecoveryStore do
   defp valid_time?(_), do: false
   defp valid_run?(%{"id" => id, "attempt" => attempt}), do: is_integer(id) and id > 0 and is_integer(attempt) and attempt > 0
   defp valid_run?(_), do: false
-
-  defp valid_cancelled_runs?(nil), do: true
-  defp valid_cancelled_runs?(runs) when is_list(runs), do: Enum.all?(runs, &valid_cancelled_run?/1)
-  defp valid_cancelled_runs?(_), do: false
-  defp valid_cancelled_run?(%{"id" => id, "sha" => sha}) when is_integer(id) and id > 0 and is_binary(sha), do: true
-  defp valid_cancelled_run?(_), do: false
 
   @spec claim_landing_rerun(String.t(), integer(), String.t(), pos_integer(), keyword()) :: {:ok, map()} | {:error, term()}
   def claim_landing_rerun(target, pr, head, run_id, opts) do
