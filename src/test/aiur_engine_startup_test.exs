@@ -150,7 +150,11 @@ defmodule AiurEngineStartupTest do
     tmux =
       fake_tmux_script("""
       case " $* " in
-        *" new-session "*) touch "#{tmux_state}"; exit 0 ;;
+        *" new-session "*)
+          touch "#{tmux_state}"
+          printf '%s\n' "#{ledger}" > "$AIUR_ALERT_LEDGER_PATH_FILE"
+          printf '=erl_crash_dump:0.5\nSlogan: startup exploded\n=end\n' > "$ERL_CRASH_DUMP"
+          exit 0 ;;
         *" has-session "*) [ -f "#{tmux_state}" ]; exit $? ;;
         *" kill-session "*) echo "KILL_SESSION:$*" >> "#{events}"; rm -f "#{tmux_state}"; exit 0 ;;
         *) exit 0 ;;
@@ -178,11 +182,7 @@ defmodule AiurEngineStartupTest do
       printf '%s\\n' "$path"
     }
     sleep() { :; }
-    probe_control_liveness() {
-      printf '%s\n' "$LEDGER" > "$AIUR_ALERT_LEDGER_PATH_FILE"
-      printf '=erl_crash_dump:0.5\nSlogan: startup exploded\n=end\n' > "$ERL_CRASH_DUMP"
-      printf down
-    }
+    probe_control_liveness() { printf down; }
     reap_aiur_agents() { echo "REAP:$*" >> "$EVENTS"; }
     kill_beams_matching() { echo "KILL_BEAM:$*" >> "$EVENTS"; }
     expected_session="$TMP_ROOT/aiur-$$-sessions"
@@ -210,7 +210,6 @@ defmodule AiurEngineStartupTest do
         {"AIUR_NODE_GRACE_TICKS", "2"},
         {"EVENTS", events},
         {"ERL_CRASH_DUMP", dump},
-        {"LEDGER", ledger},
         {"PATH", path},
         {"TMP_ROOT", tmp}
       ])
