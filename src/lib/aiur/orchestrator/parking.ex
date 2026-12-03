@@ -38,12 +38,11 @@ defmodule Aiur.Orchestrator.Parking do
   defp clear_tracker_park(issue_id) do
     case Tracker.fetch_issue_states_by_ids([issue_id]) do
       {:ok, [%Issue{parked: true} = issue]} ->
-        # Keep the park fence up until todo is durable. A failed removal can
-        # then be retried without another state write.
-        with :ok <- write_todo(issue),
-             :ok <- TicketTransition.write_marker(issue.identifier, :remove, park_label(), writer: :parking) do
-          {:ok, :cleared}
-        end
+        clear_parked_ticket(issue)
+
+      {:ok, [%Issue{state: "todo"}]} ->
+        # A previous clear can land even when its tracker response is lost.
+        {:ok, :queued}
 
       {:ok, [%Issue{}]} ->
         {:ok, :already_clear}
@@ -56,15 +55,35 @@ defmodule Aiur.Orchestrator.Parking do
     end
   end
 
+  defp clear_parked_ticket(issue) do
+    # GitHub's issue-by-number endpoint also returns pull requests.
+    if pull_request_url?(issue) do
+      {:error, :tracker_issue_not_found}
+    else
+      # Keep the park fence up until todo is durable. A failed removal can
+      # then be retried without another state write.
+      with :ok <- write_todo(issue),
+           :ok <- TicketTransition.write_marker(issue.identifier, :remove, park_label(), writer: :parking) do
+        {:ok, :cleared}
+      end
+    end
+  end
+
+  defp pull_request_url?(%Issue{url: url, identifier: id}) when is_binary(url) do
+    String.ends_with?(URI.parse(url).path || "", "/pull/#{id}")
+  end
+
+  defp pull_request_url?(_issue), do: false
+
   defp write_todo(%Issue{state: "todo"}), do: :ok
 
   defp write_todo(issue) do
     TicketTransition.write_state(issue.identifier, "todo", writer: :parking, expected_state: issue.state || :none)
   end
 
-  defp apply_clear_result(state, issue_id, _identifier, {:ok, :cleared}) do
+  defp apply_clear_result(state, issue_id, _identifier, {:ok, outcome}) when outcome in [:cleared, :queued] do
     case state.running[issue_id] do
-      %{control: %{status: :deactivated}, operator_parked: true} ->
+      %{control: %{status: :deactivated}} = entry when outcome == :cleared or :erlang.map_get(:operator_parked, entry) == true ->
         # Release the old parked entry so the queued issue goes through normal
         # dispatch admission on the next poll.
         AgentTeardown.terminate_running_issue(state, issue_id, false)

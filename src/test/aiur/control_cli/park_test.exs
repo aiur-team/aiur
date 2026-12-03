@@ -84,7 +84,8 @@ defmodule Aiur.ControlCLI.ParkTest do
     state =
       :sys.replace_state(orchestrator, fn state ->
         state = put_in(state.running["2952"].control.status, :working)
-        %{state | max_concurrent_agents: 1, session_max_concurrent_agents: nil, effective_concurrent_agents: 1}
+        parked_entry = %{issue: ticket, identifier: ticket.identifier, pid: nil, ref: nil, control: %{status: :deactivated}}
+        %{state | max_concurrent_agents: 1, session_max_concurrent_agents: nil, effective_concurrent_agents: 1, running: Map.put(state.running, ticket.id, parked_entry)}
       end)
 
     refute Slots.manual_active_slot_available?(state)
@@ -98,7 +99,7 @@ defmodule Aiur.ControlCLI.ParkTest do
 
     settled = await_orchestrator_state(orchestrator, &(&1.tracker_tasks == %{}))
     assert {:ok, [%Issue{state: "todo", parked: false, labels: []}]} = MemoryTracker.fetch_issue_states_by_ids([ticket.id])
-    assert settled.running == state.running
+    assert settled.running == Map.delete(state.running, ticket.id)
     assert settled.claimed == state.claimed
   end
 
@@ -117,6 +118,38 @@ defmodule Aiur.ControlCLI.ParkTest do
     assert capture_io(fn -> AgentControlCLI.clear_park([ticket.id]) end) =~ "__AIUR_CONTROL_EXIT__:0"
     assert await_orchestrator_state(orchestrator, &(&1.tracker_tasks == %{}))
     assert {:ok, [^advanced]} = MemoryTracker.fetch_issue_states_by_ids([ticket.id])
+    refute_received {:memory_tracker_state_update, "2953", _}
+    refute_received {:memory_tracker_remove_label, "2953", _}
+  end
+
+  test "park clear retry releases a local fence after the tracker already accepted the clear" do
+    orchestrator = Process.whereis(Orchestrator)
+    ticket = %Issue{id: "2952", identifier: "2952", state: "todo"}
+    Application.put_env(:aiur, :memory_tracker_issues, [ticket])
+
+    :sys.replace_state(orchestrator, fn state ->
+      update_in(state.running[ticket.id], fn entry ->
+        %{entry | control: %{status: :deactivated}, issue: %{entry.issue | parked: true}}
+        |> Map.put(:operator_parked, true)
+      end)
+    end)
+
+    assert capture_io(fn -> AgentControlCLI.clear_park([ticket.id]) end) =~ "__AIUR_CONTROL_EXIT__:0"
+    settled = await_orchestrator_state(orchestrator, &(&1.tracker_tasks == %{}))
+    refute Map.has_key?(settled.running, ticket.id)
+    assert {:ok, [^ticket]} = MemoryTracker.fetch_issue_states_by_ids([ticket.id])
+    refute_received {:memory_tracker_state_update, "2952", _}
+    refute_received {:memory_tracker_remove_label, "2952", _}
+  end
+
+  test "park clear leaves a parked pull request alone" do
+    orchestrator = Process.whereis(Orchestrator)
+    pr = %Issue{id: "2953", identifier: "2953", state: "in-progress", parked: true, labels: ["agent:parked"], url: "https://github.com/owner/repo/pull/2953"}
+    Application.put_env(:aiur, :memory_tracker_issues, [pr])
+
+    assert capture_io(fn -> AgentControlCLI.clear_park([pr.id]) end) =~ "__AIUR_CONTROL_EXIT__:0"
+    assert await_orchestrator_state(orchestrator, &(&1.tracker_tasks == %{}))
+    assert {:ok, [^pr]} = MemoryTracker.fetch_issue_states_by_ids([pr.id])
     refute_received {:memory_tracker_state_update, "2953", _}
     refute_received {:memory_tracker_remove_label, "2953", _}
   end

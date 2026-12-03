@@ -131,7 +131,7 @@ defmodule Aiur.Memory.Tracker do
         update_issue_state(issue_id, state_name)
 
       {:ok, expected_state} when is_binary(expected_state) or expected_state == :none ->
-        update_issue_state_if_current(issue_id, state_name, expected_state)
+        :global.trans({{__MODULE__, :issues}, self()}, fn -> update_issue_state_if_current(issue_id, state_name, expected_state) end, [node()])
 
       {:ok, _invalid} ->
         {:error, :invalid_expected_state}
@@ -152,7 +152,7 @@ defmodule Aiur.Memory.Tracker do
 
   @spec remove_label(String.t(), String.t()) :: :ok | {:error, term()}
   def remove_label(issue_id, label) do
-    remove_configured_label(issue_id, label)
+    :global.trans({{__MODULE__, :issues}, self()}, fn -> remove_configured_label(issue_id, label) end, [node()])
     send_event({:memory_tracker_remove_label, issue_id, label})
     :ok
   end
