@@ -4,6 +4,10 @@ defmodule Aiur.Orchestrator.MergeClosingEvidence do
   alias Aiur.GitHub.Client
   alias Aiur.RecentMerge
 
+  @spec integration_merge?(String.t() | nil) :: boolean()
+  def integration_merge?(nil), do: true
+  def integration_merge?(ref), do: ref == Aiur.Config.base_branch()
+
   @spec closes?(RecentMerge.t(), String.t()) :: boolean()
   def closes?(%RecentMerge{ticket_id: id} = merge, id) do
     id in merge.closing_issue_ids or id in RecentMerge.closing_issue_identifiers_in_body(merge.summary, merge.repository)

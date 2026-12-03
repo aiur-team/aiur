@@ -1,7 +1,7 @@
 defmodule Aiur.Events.PostDeployChecksTest do
   use ExUnit.Case, async: true
 
-  alias Aiur.Events.PostDeployChecks
+  alias Aiur.RecentMerge
 
   test "extracts only standalone gates from the Local tests section" do
     body = """
@@ -31,14 +31,14 @@ defmodule Aiur.Events.PostDeployChecksTest do
     Post-deploy check: this is outside Local tests
     """
 
-    assert PostDeployChecks.from_pr_body(body) == [
+    assert RecentMerge.post_deploy_checks(body) == [
              "run the real TUI smoke (operator: terminal)",
              "confirm the physical Stream Deck input (operator: physical Stream Deck)"
            ]
   end
 
   test "ignores a gate-shaped line outside Local tests" do
-    assert PostDeployChecks.from_pr_body("Post-deploy check: ignore me\n## Summary\ntext") == []
-    assert PostDeployChecks.from_pr_body(nil) == []
+    assert RecentMerge.post_deploy_checks("Post-deploy check: ignore me\n## Summary\ntext") == []
+    assert RecentMerge.post_deploy_checks(nil) == []
   end
 end

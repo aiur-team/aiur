@@ -11,6 +11,7 @@ defmodule Aiur.Orchestrator.AgentTeardown do
   alias Aiur.AgentPubSub
   alias Aiur.Opencode.ActiveTurns
   alias Aiur.Orchestrator.{CiLifecycle, DockerCleanup, LifecycleFenceExpiry, RetryEngine, State, TicketTransition, TokenAccounting, TrackedSet, TrackerTasks, WorkspaceCleanup}
+  alias Aiur.Orchestrator.CommentWake.ReworkRetries
   alias Aiur.Ownership.Fence
   alias Aiur.ProcessTree
   alias Aiur.Tmux.Socket
@@ -61,6 +62,26 @@ defmodule Aiur.Orchestrator.AgentTeardown do
   @spec terminate_cancelled_issue(State.t(), String.t()) :: State.t()
   def terminate_cancelled_issue(%State{} = state, issue_id) do
     terminate_running_issue(state, issue_id, true, terminate_reason(true), :supervised)
+  end
+
+  @doc false
+  @spec clear_terminal_retries(State.t(), String.t(), String.t()) :: State.t()
+  def clear_terminal_retries(state, issue_id, identifier) do
+    {retry, retries} = Map.pop(state.retry_attempts, issue_id)
+    if is_reference((retry || %{})[:timer_ref]), do: Process.cancel_timer(retry.timer_ref)
+
+    state = %{
+      state
+      | retry_attempts: retries,
+        auto_resume: Map.delete(state.auto_resume, issue_id),
+        fallback_backoff: Map.delete(state.fallback_backoff, issue_id),
+        released_claims: Map.delete(state.released_claims, issue_id)
+    }
+
+    state
+    |> TrackerTasks.cancel({:retry_poll, issue_id})
+    |> ReworkRetries.cancel_ticket_retries(identifier)
+    |> RetryEngine.complete_issue(issue_id)
   end
 
   defp terminate_running_issue(%State{} = state, issue_id, cleanup_workspace, stop_reason, repl_cleanup) do

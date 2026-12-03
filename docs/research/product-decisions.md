@@ -15,6 +15,13 @@ tickets that carry it out.
 
 ## 2026-12-03
 
+### Final merges finish tickets
+
+Kevin confirmed that the final merge closes the ticket and releases its worker
+slot immediately. Creator outcomes and post-deploy checks go into one follow-up
+Command so they can be recorded after completion. This reverses #8052 and is
+implemented by #8616. Epics still require completed child work.
+
 ### Ready tickets and backlog triage
 
 - File tickets with acceptance criteria and a feature or epic link as ready so

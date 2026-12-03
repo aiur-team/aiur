@@ -1,10 +1,9 @@
 defmodule Aiur.Orchestrator.MergedTicketReconciler.NonClosingMerge do
   @moduledoc false
 
-  alias Aiur.{Issue, RecentMerge, RecentMergeStore, Tracker}
-  alias Aiur.Orchestrator.MergeClosingEvidence
-  alias Aiur.Orchestrator.MergeStateWriter
-  alias Aiur.Orchestrator.TicketTransition
+  alias Aiur.{Issue, RecentMerge, RecentMergeStore}
+  alias Aiur.Orchestrator.{MergeClosingEvidence, MergedTicketReconciler, MergeStateWriter, TicketTransition}
+  alias Aiur.RecentMerge.ClosingReferences
 
   @spec reference_only?(Issue.t(), RecentMerge.t(), keyword()) :: boolean()
   def reference_only?(%Issue{identifier: identifier}, %RecentMerge{} = merge, _opts \\ []) do
@@ -28,22 +27,52 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.NonClosingMerge do
     end
   end
 
+  @spec target(String.t() | integer(), keyword()) :: {:ok, String.t()} | {:error, term()}
+  def target(identifier, opts) do
+    case MergedTicketReconciler.merged_ticket_target(identifier, opts) do
+      {:ok, "done"} -> {:ok, "todo"}
+      result -> result
+    end
+  end
+
   @spec write_target(Issue.t(), RecentMerge.t(), term(), keyword(), function()) :: :ok | {:error, term()}
   def write_target(issue, merge, expected, opts, update) do
     comment = Keyword.get(opts, :create_comment_fun, fn id, body -> TicketTransition.write_comment(id, body, writer: :merged_ticket_reconciler) end)
-    _ = {expected, update}
-    comment.(issue.identifier, "PR #{merge.number} referencing this ticket merged (#{merge.url}).")
+
+    with :ok <- requeue(issue, merge, expected, opts, update) do
+      comment.(issue.identifier, "PR #{merge.number} referencing this ticket merged (#{merge.url}).")
+    end
   end
+
+  defp requeue(issue, merge, expected, opts, update) do
+    if expected != "Closed" and explicit_reference?(issue.identifier, [merge.summary | merge.commit_messages], merge.repository) and
+         (issue.identifier == merge.ticket_id or awaiting_pr?(expected)) do
+      case target(issue.identifier, opts) do
+        {:ok, target} when target == "todo" or issue.identifier == merge.ticket_id ->
+          update.(issue.identifier, target, expected)
+
+        {:ok, _sibling_target} ->
+          :ok
+
+        {:error, _} = error ->
+          error
+      end
+    else
+      :ok
+    end
+  end
+
+  @spec explicit_reference?(String.t(), [String.t() | nil], String.t() | nil) :: boolean()
+  def explicit_reference?(identifier, texts, repo),
+    do: Enum.any?(texts, &(identifier in ClosingReferences.ref_keyword_identifiers(&1, repo)))
+
+  @spec awaiting_pr?(term()) :: boolean()
+  def awaiting_pr?(state), do: state in ~w(ci-wait human-review rework merging merge-queued)
 
   @spec update_issue_state_fun(keyword()) :: function()
   def update_issue_state_fun(opts) do
     Keyword.get(opts, :update_issue_state_fun, fn identifier, target, expected ->
-      TicketTransition.write_state(identifier, target,
-        writer: :merged_ticket_reconciler,
-        expected_state: expected,
-        refuse_labels: MergeStateWriter.operator_hold_labels(),
-        tracker: Keyword.get(opts, :tracker, Tracker)
-      )
+      MergeStateWriter.write_reconciler_transition(identifier, target, expected, opts)
     end)
   end
 

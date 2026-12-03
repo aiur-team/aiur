@@ -163,7 +163,7 @@ Draft PRs remain pending even with green checks. Mark completed work ready befor
 
 `ci-wait` and `human-review` hand-offs check drafts against a conditional repo-wide open-PR listing shared per poll cycle. Pull-request webhooks retire it. Pending drafts stay in human review. `aiur status` shows `draft_pr`.
 
-After `agent.ci_wait_rewake_minutes`, a draft or a ticket with no open PR raises `ticket.<id>.pr.draft_ci_wait` and can move to `rework` after an hour. If Aiur finds a merged or closed PR, including through a `Refs #N` link from another branch, it uses the terminal PR handoff.
+After `agent.ci_wait_rewake_minutes`, a draft or a ticket with no open PR raises `ticket.<id>.pr.draft_ci_wait` and can move to `rework` after an hour. Aiur uses the terminal PR handoff for closed PRs. A merged `Refs #N` PR returns a waiting ticket to `todo` when no other open PR remains.
 
 A worker's own `ci-wait` hand-off requires an open PR whose head is its clean, committed local `HEAD`.
 
