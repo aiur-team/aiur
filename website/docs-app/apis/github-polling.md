@@ -176,6 +176,8 @@ Closed issues disappear from the open-ticket poll. Terminal verification re-fetc
 
 On `pull_request:synchronize`, Aiur compares the old and new contributions for auto-merge based on human approval. A changed or unreadable diff disarms auto-merge and raises `stale_approved_pr_head`. An identical diff leaves it armed. See [agent review](/reference/merge-policy#agent-review) for the Aiur repository's current-head rule.
 
+The landing watcher revalidates the PR before routing a stale agent review back to the worker. It also revalidates agent-reviewed PRs before a scheduled retry after a shared budget hold. See [agent review](/reference/merge-policy#agent-review) for the handoff and per-head notification rules.
+
 Aiur retries a failed approval-state read twice, then raises `landing_withdrawal_failed` so an operator can inspect the PR and disable auto-merge if needed.
 
 Trusted `CHANGES_REQUESTED` reviews also disarm auto-merge.

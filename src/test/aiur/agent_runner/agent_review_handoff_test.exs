@@ -2,7 +2,8 @@ defmodule Aiur.AgentRunner.AgentReviewHandoffTest do
   use ExUnit.Case, async: true
 
   alias Aiur.AgentRunner.{AgentReviewHandoff, MergePolicyPrompt, ReworkHandoffGuard}
-  alias Aiur.Issue
+  alias Aiur.{Issue, LandingWatch}
+  alias Aiur.LandingWatch.Journal
 
   @head String.duplicate("c", 40)
   @old String.duplicate("a", 40)
@@ -57,10 +58,10 @@ defmodule Aiur.AgentRunner.AgentReviewHandoffTest do
 
   defp issue, do: %Issue{id: "gid-8555", identifier: "8555", state: "in-progress"}
 
-  defp write(opts) do
+  defp write(opts, target \\ "ci-wait") do
     test_pid = self()
 
-    ReworkHandoffGuard.write(issue(), "gid-8555", "ci-wait", nil, nil, opts, fn _id, state ->
+    ReworkHandoffGuard.write(issue(), "gid-8555", target, nil, nil, opts, fn _id, state, _review ->
       send(test_pid, {:written, state})
       :ok
     end)
@@ -109,12 +110,38 @@ defmodule Aiur.AgentRunner.AgentReviewHandoffTest do
     refute_received {:armed, _, _}
   end
 
+  test "human-review requires a submitted review comment with the exact first line" do
+    for invalid <- [
+          review(@head, "worker", "PENDING"),
+          Map.put(review(@head), "body", "Agent review at #{@head}extra")
+        ] do
+      assert {:error, {:agent_review_evidence_missing, _}} = write(opts(pr(@head), [invalid]), "human-review")
+      refute_received {:written, _}
+      refute_received {:armed, _, _}
+    end
+  end
+
+  test "human-review refuses an unreadable PR, changed-file list, or review list" do
+    for unavailable <- [
+          open_pr_fetcher: fn _ -> {:error, :timeout} end,
+          changed_paths_fetcher: fn _ -> {:error, :timeout} end,
+          reviews_fetcher: fn _ -> {:error, :timeout} end
+        ] do
+      options = opts(pr(@head), [review(@head)], [unavailable])
+
+      assert {:error, {:pr_evidence_unavailable, message}} = write(options, "human-review")
+      assert message =~ "Retry the handoff"
+      refute_received {:written, _}
+      refute_received {:armed, _, _}
+    end
+  end
+
   test "an always-human path keeps the human gate: no evidence needed and nothing is armed" do
-    assert {:ok, :skip} = AgentReviewHandoff.check(issue(), "ci-wait", opts(pr(@old), [], changed_paths_fetcher: fn 91 -> {:ok, [".github/workflows/ci.yml"]} end))
+    assert {:ok, {:human, _pr}} = AgentReviewHandoff.check(issue(), "ci-wait", opts(pr(@old), [], changed_paths_fetcher: fn 91 -> {:ok, [".github/workflows/ci.yml"]} end))
   end
 
   test "a current-head CHANGES_REQUESTED review is never armed over" do
-    assert {:ok, :skip} = AgentReviewHandoff.check(issue(), "human-review", opts(pr(@head), [review(@head), review(@head, "human", "CHANGES_REQUESTED")]))
+    assert {:ok, {:human, _pr}} = AgentReviewHandoff.check(issue(), "human-review", opts(pr(@head), [review(@head), review(@head, "human", "CHANGES_REQUESTED")]))
   end
 
   test "a failed arm keeps the handoff and raises one attention" do
@@ -131,6 +158,67 @@ defmodule Aiur.AgentRunner.AgentReviewHandoffTest do
     assert_received {:alert, "ticket.8555.agent.attention.agent_review_unarmed", message}
     assert message =~ ":forbidden"
     refute_received {:alert, _, _}
+  end
+
+  test "a budget-held arm gets one landing retry per head after the reset" do
+    now = DateTime.utc_now()
+    reset_at = DateTime.add(now, 10, :second)
+    reset_ms = DateTime.to_unix(reset_at, :millisecond)
+    hold = {:aiur, :locally_held, %{reason: :shared_budget, resource: "graphql", reset_at: reset_at}}
+    journal_dir = Path.join(System.tmp_dir!(), "agent-arm-#{System.unique_integer([:positive, :monotonic])}")
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(journal_dir) end)
+
+    pr =
+      aiur_pr(@head, @head, passing_receipt(@head))
+      |> Map.merge(%{"draft" => false, "auto_merge" => nil})
+      |> put_in(["base", "ref"], "main")
+      |> put_in(["head", "repo"], %{"full_name" => "aiur-team/aiur"})
+      |> put_in(["head", "ref"], "aiur/8555-example")
+
+    observation = %{number: 91, state: "OPEN", base: "main", draft?: false, head: @head, rest: pr, raw: %{}, merge_queue_entry: nil, auto_merge_request: nil}
+    options = opts(pr, [review(@head)], budget_retry_opts(journal_dir, hold))
+
+    assert {:ok, _} = write(options)
+    assert {:ok, _} = write(options)
+    assert_received {:held_arm, "PR_91", @head}
+    assert_received {:held_arm, "PR_91", @head}
+    refute_received {:alert, _, _}
+    assert :ok = Journal.retain_current_heads([%{number: 91, head: @old}], options)
+
+    assert :ok = LandingWatch.process(observation, Keyword.put(options, :now_ms, reset_ms - 1))
+    refute_received {:retried_arm, _, _}
+
+    retargeted = put_in(pr, ["base", "ref"], "other-base")
+    retargeted_opts = Keyword.merge(options, now_ms: reset_ms, open_pr_fetcher: fn _ -> {:ok, retargeted} end)
+    assert :ok = LandingWatch.process(observation, retargeted_opts)
+    refute_received {:retried_arm, _, _}
+
+    for _ <- 1..2, do: assert(:ok = LandingWatch.process(observation, Keyword.put(options, :now_ms, reset_ms)))
+    assert_received {:retried_arm, "PR_91", @head}
+    refute_received {:retried_arm, _, _}
+  end
+
+  defp budget_retry_opts(journal_dir, hold) do
+    [
+      journal_path: Path.join(journal_dir, "landing.json"),
+      base_branch: "main",
+      policy_settings: fn -> {:ok, %{merge_policy: %{}}} end,
+      ticket_state_fun: fn "8555", _ -> {:ok, "ci-wait"} end,
+      agent_arm_observe_fun: fn 91, _ ->
+        {:ok, %{"state" => "OPEN", "headRefOid" => @head, "baseRefName" => "main", "isDraft" => false, "mergeQueueEntry" => nil, "autoMergeRequest" => nil}}
+      end,
+      review_paths_fun: fn 91, _ -> {:ok, [".github/workflows/ci.yml"]} end,
+      alert_fun: fn topic, message, _ -> send(self(), {:alert, topic, message}) && :ok end,
+      arm_auto_merge: fn id, sha, options ->
+        if options[:agent_review_retry?] do
+          send(self(), {:retried_arm, id, sha})
+          :ok
+        else
+          send(self(), {:held_arm, id, sha})
+          {:error, hold}
+        end
+      end
+    ]
   end
 
   test "human reviewer mode checks nothing" do
