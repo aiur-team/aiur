@@ -14,6 +14,10 @@ defmodule Aiur.GitHub.Issues do
   @spec max_issue_response_bytes() :: pos_integer()
   defdelegate max_issue_response_bytes(), to: Request
 
+  @doc "Lists issues with the given GitHub state and open PR associations for workspace retention."
+  @spec retention_snapshot(String.t(), (String.t() | nil, String.t() -> [String.t()]), keyword()) :: {:ok, MapSet.t(), MapSet.t()} | {:error, term()}
+  defdelegate retention_snapshot(state, body_refs, opts), to: Aiur.GitHub.Issues.Retention, as: :snapshot
+
   @spec fetch_candidate_issues(keyword()) :: {:ok, [Issue.t()]} | {:error, term()}
   # #2298 item 3: the open-issue candidate/list reads are deliberately NOT
   # `ResourceStore`-backed — a repo collection has no single resource identity

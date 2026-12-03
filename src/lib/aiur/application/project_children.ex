@@ -20,6 +20,7 @@ defmodule Aiur.Application.ProjectChildren do
       Aiur.OverlapReviewer.Live,
       Aiur.Orchestrator,
       Aiur.AgentTriggers,
+      Aiur.Retention.Runner,
       Aiur.Workspace.Trash.Sweeper | List.wrap(Aiur.BuildQueue.child(true))
     ]
 
@@ -76,7 +77,8 @@ defmodule Aiur.Application.ProjectChildren do
       agent_triggers_child(),
       Aiur.Workspace.Trash.Sweeper,
       # Keep index restarts from cascading through the rest of the project.
-      AiurWeb.Build.IndexSupervisor
+      AiurWeb.Build.IndexSupervisor,
+      Aiur.Retention.Runner
     ]
     |> List.flatten()
     |> Enum.reject(&is_nil/1)

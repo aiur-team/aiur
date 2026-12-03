@@ -4,18 +4,22 @@ defmodule Aiur.Workspace.Trash do
   require Logger
 
   alias Aiur.{Config, Shell, TestRunState, Tracker}
-  alias Aiur.Workspace.{Layout, Remote}
+  alias Aiur.Workspace.{HostLock, Layout, Remote}
   alias Aiur.Workspace.WipPreservation.Command
 
   @source_path "priv/workspace_retention/storage.cts"
   @timeout_ms 120_000
 
-  @spec retain(Path.t(), String.t() | nil, String.t(), (-> term())) :: {:ok, [Path.t()]} | {:error, term(), String.t()} | {:skipped, term()}
-  def retain(workspace, host, ticket, guard) do
-    with {:ok, plan} when not is_nil(plan) <- run("prepare", workspace, host),
+  @spec retain(Path.t(), String.t() | nil, String.t(), (-> term()), keyword()) :: {:ok, [Path.t()]} | {:error, term(), String.t()} | {:skipped, term()}
+  def retain(workspace, host, ticket, guard, opts \\ []) do
+    fields = %{closed_candidate: opts[:closed_candidate]}
+
+    with {:ok, plan} when not is_nil(plan) <- run("prepare", workspace, host, fields),
          :ok <- warn(ticket, plan, host),
+         :ok <- recheck_closed_candidate(workspace, opts[:closed_candidate]),
          :ok <- guard.(),
-         {:ok, _destination} <- run("move", workspace, host, %{plan: Map.take(plan, ~w(root entry device inode))}) do
+         fields <- Map.put(fields, :plan, Map.take(plan, ~w(root entry device inode))),
+         {:ok, destination} when is_binary(destination) <- run("move", workspace, host, fields) do
       {:ok, [workspace]}
     else
       {:ok, nil} ->
@@ -30,6 +34,31 @@ defmodule Aiur.Workspace.Trash do
     end
   end
 
+  @doc "Serializes closed-ticket retention against local workspace ownership."
+  @spec retain_closed(Path.t(), String.t(), (-> term()), map()) :: {:ok, [Path.t()]} | {:error, term(), String.t()} | {:error, term()} | {:skipped, term()}
+  def retain_closed(workspace, ticket, guard, candidate) do
+    with {:ok, lock} <- HostLock.acquire(workspace, ticket) do
+      try do
+        with :ok <- guard.(), do: retain(workspace, nil, ticket, guard, closed_candidate: candidate)
+      after
+        HostLock.release(lock)
+      end
+    end
+  end
+
+  @spec closed_candidate(Path.t(), integer()) :: {:ok, map() | nil} | {:error, term()}
+  def closed_candidate(workspace, cutoff), do: run("closed_candidate", workspace, nil, %{cutoff: cutoff})
+
+  defp recheck_closed_candidate(_workspace, nil), do: :ok
+
+  defp recheck_closed_candidate(workspace, candidate) do
+    case run("closed_candidate", workspace, nil, %{cutoff: candidate.cutoff, closed_candidate: candidate}) do
+      {:ok, %{"bytes" => _bytes}} -> :ok
+      {:ok, nil} -> {:skipped, :workspace_changed}
+      {:error, _reason} = error -> error
+    end
+  end
+
   @spec install_links(Path.t(), String.t() | nil) :: :ok | {:error, term()}
   def install_links(workspace, host) do
     case Config.settings!().workspace.persistent_paths do
@@ -41,18 +70,22 @@ defmodule Aiur.Workspace.Trash do
     end
   end
 
-  @spec sweep(String.t() | nil) :: :ok
-  def sweep(host) do
+  @spec sweep(String.t() | nil, (-> boolean())) :: :ok
+  def sweep(host, permitted? \\ fn -> true end) do
     :global.trans({{__MODULE__, :sweep, host}, self()}, fn ->
-      case run("sweep", "", host) do
-        {:ok, nil} ->
-          :ok
-
-        {:error, reason} ->
-          Logger.warning("Workspace trash sweep failed host=#{host || "local"} reason=#{inspect(reason, limit: 10, printable_limit: 500)}")
-          :ok
-      end
+      if permitted?.(), do: sweep_host(host), else: :ok
     end)
+  end
+
+  defp sweep_host(host) do
+    case run("sweep", "", host) do
+      {:ok, nil} ->
+        :ok
+
+      {:error, reason} ->
+        Logger.warning("Workspace trash sweep failed host=#{host || "local"} reason=#{inspect(reason, limit: 10, printable_limit: 500)}")
+        :ok
+    end
   end
 
   @spec report(String.t() | nil) :: {:ok, map()} | {:error, term()}
@@ -161,7 +194,7 @@ defmodule Aiur.Workspace.Trash do
   end
 
   defp execute(source, action, payload, workspace, parent, nil) do
-    Command.run("node", ["-e", source, "--", action, Jason.encode!(payload), workspace, parent], timeout_ms: @timeout_ms, stderr_to_stdout: true)
+    Command.run("node", ["-e", source, "--", action, Jason.encode!(payload), workspace, parent], timeout_ms: timeout(action), stderr_to_stdout: true)
   end
 
   defp execute(source, action, payload, workspace, parent, host) do
@@ -174,8 +207,11 @@ defmodule Aiur.Workspace.Trash do
         "\n" <>
         prefix <> " \"$workspace\" \"$parent\""
 
-    Remote.run_remote_command(host, script, @timeout_ms)
+    Remote.run_remote_command(host, script, timeout(action))
   end
+
+  defp timeout("sweep"), do: :timer.minutes(30)
+  defp timeout(_action), do: @timeout_ms
 
   defp local_state_home do
     Application.get_env(:aiur, :runtime_state_dir) ||

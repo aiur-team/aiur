@@ -19,7 +19,8 @@ defmodule Aiur.DiskWatchdogTest do
         [
           thresholds_fun: fn -> {90, 97, 10 * @gib} end,
           sample_fun: fn -> sample end,
-          largest_fun: fn -> [{"aiur/7880", 3 * @gib}] end,
+          largest_fun: fn -> [{"workspaces", 3 * @gib}, {"logs", @gib}, {"releases", nil}] end,
+          retention_fun: fn -> %{enabled: true, mode: "apply", low_disk_percent: 90} end,
           publish_fun: fn status -> send(test_pid, {:published, status}) end,
           alert_fun: fn topic, opts -> send(test_pid, {:alert, topic, opts}) end
         ],
@@ -37,7 +38,14 @@ defmodule Aiur.DiskWatchdogTest do
     # The hold is published before du starts, not after it gives up.
     assert {:messages, [{:published, %{level: :stop}}, :du_started | _]} = Process.info(self(), :messages)
     assert_received {:alert, "system.disk.pressure", opts}
-    assert opts[:reason] =~ "Largest workspace directories: unavailable (timed out)"
+    assert opts[:reason] =~ "Top disk consumers: unavailable (timed out)"
+  end
+
+  test "warning reports storage consumers and the configured retention action" do
+    assert {:warn, %{level: :warn}} = check(:ok, [fs(90)])
+    assert_received {:alert, "system.disk.pressure", opts}
+    assert opts[:reason] =~ "workspaces 3.0 GiB, logs 1.0 GiB, releases unavailable"
+    assert opts[:reason] =~ "Retention will move eligible data to workspace trash and sweep"
   end
 
   test "a df that hangs is an unknown sample, not a frozen watchdog" do
@@ -91,7 +99,7 @@ defmodule Aiur.DiskWatchdogTest do
     assert_received {:alert, "system.disk.pressure", opts}
     assert opts[:needs_attention]
     assert opts[:message] =~ "/srv (/dev/nvme0n1p2) is 91% used, 40.0 GiB free"
-    assert opts[:reason] =~ "aiur/7880 3.0 GiB"
+    assert opts[:reason] =~ "workspaces 3.0 GiB"
 
     {alerted, _status} = check(alerted, [fs(92)])
     {alerted, _status} = check(alerted, [fs(91)])
