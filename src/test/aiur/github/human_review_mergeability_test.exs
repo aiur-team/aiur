@@ -1,8 +1,8 @@
 defmodule Aiur.GitHub.HumanReviewMergeabilityTest do
   use Aiur.TestSupport
 
-  alias Aiur.GitHub.HumanReviewGate
   alias Aiur.GitHub.Access
+  alias Aiur.GitHub.HumanReviewGate
 
   @head String.duplicate("a", 40)
 
