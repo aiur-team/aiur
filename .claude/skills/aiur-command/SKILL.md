@@ -46,7 +46,7 @@ Payload, field rules and a before/after example:
 - Classify the action, not the topic: routine reversible choices are `supervisor_allowed` + `reversible`, and
   omitting both means exactly that. Typed kinds `rework_review` and `sequencing` are Executor-answerable.
 - A native multi-question ask records every answer in one submission; a partial answer leaves the Command open.
-  [Native questions](../../../website/docs-app/concepts/commands.md#native-questions).
+  [Native questions](https://aiur.team/docs/concepts/commands#native-questions).
 
 ## Receive the answer (worker)
 
@@ -58,23 +58,25 @@ A dismissed Command means "use your best judgement": proceed, then resolve it.
 ## Handle one (Executor)
 
 The full loop (ack, answer, relay, escalate, deadlines, sweeps) is
-[the Command decision loop](../aiur-run/references/command-decisions.md). The verbs:
+[the Command decision loop](https://github.com/aiur-team/aiur/blob/main/.claude/skills/aiur-run/references/command-decisions.md). The verbs:
 
 | Need | Command |
 | --- | --- |
 | List | `aiur commands --filter open\|blocking\|needs-you\|with-executor --json` (never through `head`; check the count against `status` `DECISIONS open N`) |
 | Read one | `aiur commands <decision-id> [--json]` (lifecycle, delivery, version, options) |
 | Start handling | `aiur executor-ack <decision-id>` |
-| Answer within your authority | `aiur executor-answer <id> --expected-version <n> (--option <id>\|--custom-response <text>) --rationale <text> --idempotency-key <key>` |
-| Record the human's words from this conversation | `aiur operator-relay-answer <id> --expected-version <n> (--option <id>\|--custom-response <text>) --quote <verbatim> --relayed-by <executor-id> --idempotency-key <key>` |
+| Answer within your authority | `aiur executor-answer <id> --expected-version <n> (--option <id>\|--custom-response <text>\|--answer QUESTION=OPTION\|--answer-text QUESTION=TEXT\|--answers-file PATH) --rationale <text> --idempotency-key <key>` |
+| Record the human's words from this conversation | `aiur operator-relay-answer <id> --expected-version <n> (--option <id>\|--custom-response <text>\|--answer QUESTION=OPTION\|--answer-text QUESTION=TEXT\|--answers-file PATH) --quote <verbatim> --relayed-by <executor-id> --idempotency-key <key>` |
 | Hand it to the human | `aiur executor-escalate <id> --expected-version <n> --reason <text>` |
 | Fix a wrong classification | `aiur executor-reclassify <id> --expected-version <n> --rationale <text>` |
 | Retire a moot one | `aiur executor-moot <id> --expected-version <n> --reason-class <class> [--reason <text>]` |
-| Ask the human yourself | `aiur command request <question> --option id=label … [--media …] --recommend <id> [--blocking]` |
+| Ask the human yourself | `aiur command request <question> --option id=label … [--media …] --recommend <id> [--non-blocking]` |
+
+`aiur command request` blocks dispatch by default. Add `--non-blocking` when the answer can arrive while the ticket keeps moving.
 
 Never run `aiur answer` (human-only). You cannot answer your own request or replace a direct operator answer; an
 answer of equal or lower precedence can be superseded (`--supersede`), and a correction after a merge becomes a
-corrective ticket: [Overriding an answer](../../../website/docs-app/concepts/commands.md#overriding-an-answer).
+corrective ticket: [Overriding an answer](https://aiur.team/docs/concepts/commands#overriding-an-answer).
 
 ## Keep answers moving
 
@@ -83,10 +85,12 @@ corrective ticket: [Overriding an answer](../../../website/docs-app/concepts/com
   unread; requeue or rework the ticket so the worker wakes and reads it.
 - **Before mooting a duplicate,** confirm the other copy is still open: a worker re-raise replaces an expired
   Command and moots the old one.
-- **A multi-question Command the CLI cannot complete** (`question_answers` incomplete): post the answers on the
-  ticket, message the worker, then moot the Command with `resolved_elsewhere`.
+- **For native multi-question Commands,** answer every question with repeated `--answer` / `--answer-text` flags or
+  `--answers-file`; a partial answer is refused and leaves the Command open. Use the dashboard when those flags are
+  unavailable. If no supported path can submit the full set, post the answers on the ticket, message the worker,
+  then moot the Command with `resolved_elsewhere`.
 - **Hosts that embed Commands** (an app's own review screen) mint grants and answer through the HTTP API:
-  [Embedded Commands](../../../website/docs-app/guide/embedded-commands.md).
+  [Embedded Commands](https://aiur.team/docs/guide/embedded-commands).
 
-Reference: [Commands concept](../../../website/docs-app/concepts/commands.md),
-[CLI decisions](../../../website/docs-app/reference/cli-decisions.md).
+Reference: [Commands concept](https://aiur.team/docs/concepts/commands),
+[CLI decisions](https://aiur.team/docs/reference/cli-decisions).
