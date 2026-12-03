@@ -43,7 +43,8 @@ shared [dictated-input note](dictated-input.md).
   watcher applies the repository policy after its current-head review, required
   checks, and command gates pass. After all required checks pass, verify the
   full required-check set on the current head SHA before moving to
-  `agent:human-review`. Do **not** self-merge.
+  `agent:human-review`. Aiur repository handoffs require a passing `aiur pre-pr`
+  block with `PASS lint-guards` for the pushed head. Do **not** self-merge.
   Aiur PRs run fast checks; the merge queue runs the full suite.
 - **Every state move is `aiur_set_ticket_state({ "state": "<state>" })`, never
   `gh issue edit --add-label` / `--remove-label`.** The daemon relabels your
@@ -104,19 +105,10 @@ shared [dictated-input note](dictated-input.md).
   readiness signals. A manual `aiur_subscribe` pattern must begin with
   `ticket.<literal-id>.` — `executor.*`, `system.*`, bare wildcards, and
   wildcard ticket ids are refused before the binding is created.
-- **Ask a bounded operator question with a Decision:** emit `decision.requested`
-  with structured `options` and a recommendation before any attention or pause.
-  A question phrased as “A or B?” must produce clickable A/B options;
-  `attention.*` and `pause.request` are not substitutes.
-- **Write a Command for a cold reader:** assume the operator has zero ticket
-  context. Lead with the question, explain each option's consequence, name every
-  referent, and state what happens without an answer.
-- **Non-blocking questions keep work moving.** Set `blocking: false` when an
-  answer is optional, record the question and raise its attention, then keep
-  working. Never emit `pause.request` or stop your turn for that question.
-  Explicit `operator_decision` pauses remain valid, including the legacy
-  `attention.operator-decision` path. Expired or moot
-  Commands cannot hold the worker waiting for human input.
+- **Questions are Commands:** a choice you cannot settle yourself becomes a `decision.requested`
+  with bounded options, a recommendation and `blocking: false` unless no safe provisional choice
+  exists; `attention.*` and `pause.request` are not substitutes. When to ask, the payload, media,
+  answers and acknowledgement: [aiur-command](../aiur-command/SKILL.md).
 
 ## Default policy: keep the ticket moving
 

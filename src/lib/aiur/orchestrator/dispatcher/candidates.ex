@@ -3,9 +3,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   Candidate fetch, per-issue dispatch validation and the blocked-by dependency gate.
   """
 
-  # Cohesion: This module owns the candidate-to-dispatch validation path because it has both
-  # the current candidate snapshot and dispatch state; cache fallback must use that same issue
-  # and dependency gate rather than creating a second, inconsistent dispatch decision.
+  # Cohesion: Live and cached candidates use the same issue and dependency gates.
 
   require Logger
 
@@ -15,30 +13,30 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   alias Aiur.Config
   alias Aiur.Issue
   alias Aiur.Orchestrator.{AdoptedBoot, AuthorizationDecline}
-  alias Aiur.Orchestrator.Dispatcher.{DependencyObservation, Launch, Selection}
+  alias Aiur.Orchestrator.Dispatcher.{DependencyObservation, Launch, Selection, SharedLeaseDispatch}
   alias Aiur.Orchestrator.DispatchPolicy
-  alias Aiur.Orchestrator.HoldDecline
-  alias Aiur.Orchestrator.OptimisticSlots
+  alias Aiur.Orchestrator.{HoldDecline, OptimisticSlots}
   alias Aiur.Orchestrator.PauseGuard
   alias Aiur.Orchestrator.QueueSetSlots
   alias Aiur.Orchestrator.Slots
-  alias Aiur.Orchestrator.State
-  alias Aiur.Orchestrator.TrackerHealth
-  alias Aiur.Orchestrator.TrackerTasks
+  alias Aiur.Orchestrator.{State, TrackerHealth, TrackerTasks}
+  alias Aiur.Project.Context, as: ProjectContext
   alias Aiur.Signal
+  alias Aiur.Signal.StoreOutage
   alias Aiur.Tracker
 
-  # Refreshes the open-blocking-Command ticket set in State from the local store.
-  # The dispatch gate is fail-closed: `:unavailable` (the decision store could
-  # not be read) holds every new dispatch, because an open blocking Command is
-  # indistinguishable from an empty store when the store cannot be read. The
-  # Reconciler reads the same value but fails OPEN (it never stops healthy
-  # running agents on a store outage).
-  @spec refresh_blocked_ticket_ids(State.t(), GenServer.server()) :: State.t()
-  def refresh_blocked_ticket_ids(%State{} = state, store \\ Commands.default_store()) do
+  @spec refresh_blocked_ticket_ids(State.t(), GenServer.server(), keyword()) :: State.t()
+  def refresh_blocked_ticket_ids(%State{} = state, store \\ Commands.default_store(), outage_opts \\ []) do
+    key = {:decision, {ProjectContext.current_id(), store}}
+
     case Commands.blocked_ticket_ids(store) do
-      {:ok, %MapSet{} = ids} -> %{state | blocked_ticket_ids: ids}
-      {:error, :store_unavailable} -> %{state | blocked_ticket_ids: :unavailable}
+      {:ok, %MapSet{} = ids} ->
+        StoreOutage.release?(key, false, outage_opts)
+        %{state | blocked_ticket_ids: ids}
+
+      {:error, :store_unavailable} ->
+        released? = StoreOutage.release?(key, true, outage_opts)
+        %{state | blocked_ticket_ids: if(released?, do: :unavailable_released, else: :unavailable)}
     end
   end
 
@@ -49,9 +47,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   def fetch_candidate_issues(%State{} = state, _opts) when effective_paused?(state), do: {:paused, state}
 
   def fetch_candidate_issues(%State{} = state, opts) when is_list(opts) do
-    # Dispatch labels are mutable authority. Keep this cache separate from the
-    # lifecycle label caches and revalidate its all-open representation on
-    # every poll.
+    # Revalidate the separate candidate cache every poll because dispatch labels are mutable authority.
     fetch_fun = Keyword.get(opts, :fetch_fun, &default_candidate_fetch/1)
     cache = candidate_list_cache(state)
 
@@ -87,9 +83,13 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   end
 
   @doc false
+  @spec invalidate_candidate_snapshot(State.t()) :: State.t()
+  def invalidate_candidate_snapshot(state), do: %{state | candidate_snapshot_fresh?: false}
+
+  @doc false
   @spec mark_candidate_snapshot_unavailable(State.t(), term()) :: State.t()
   def mark_candidate_snapshot_unavailable(%State{} = state, reason) do
-    state = %{state | candidate_snapshot_fresh?: false, snapshot_ready?: true}
+    state = invalidate_candidate_snapshot(%{state | snapshot_ready?: true})
 
     if Config.tracker_kind() == "github" do
       TrackerHealth.note_github_connectivity_failure(state, :candidates, reason)
@@ -136,15 +136,15 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
         reason == :claimed_without_runtime
       )
     else
-      state
+      record_dispatch_decline(state, issue, reason, nil, false)
     end
   end
 
   def maybe_emit_dispatch_decline(%State{} = state, %Issue{} = issue, {:waiting_state, _} = reason),
     do: record_dispatch_decline(state, issue, reason, nil, false)
 
-  def maybe_emit_dispatch_decline(%State{} = state, %Issue{} = issue, _reason),
-    do: clear_dispatch_decline(state, issue)
+  def maybe_emit_dispatch_decline(%State{} = state, %Issue{} = issue, reason),
+    do: record_dispatch_decline(state, issue, reason, nil, false)
 
   @doc false
   @spec hold_cached_dependencies(State.t(), [Issue.t()], term(), term()) :: State.t()
@@ -172,10 +172,16 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
       fn current, result ->
         Selection.apply_in_priority_order(current, issue, opts, fn ready, dispatch_opts ->
           next = apply_current_dispatch_validation(ready, expected, issue, attempt, preferred_worker_host, dispatch_opts, result)
-          Keyword.get(dispatch_opts, :dispatch_result_fun, &Function.identity/1).(next)
+
+          SharedLeaseDispatch.after_admission(next, issue.id, &finish_validation(&1, issue.id, dispatch_opts))
         end)
       end
     )
+  end
+
+  defp finish_validation(state, id, opts) do
+    state = clear_finished_priority_reservation(state, id)
+    Keyword.get(opts, :dispatch_result_fun, &Function.identity/1).(state)
   end
 
   defp fetch_dispatch_validation(blocked_ids, issue, opts) do
@@ -226,15 +232,12 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   defp broker_timeout?(_reason), do: false
 
   defp apply_current_dispatch_validation(current, expected, issue, attempt, host, opts, result) do
-    next =
-      cond do
-        dispatch_input(current, issue.id) != expected -> emit_dispatch_attempt_decline(current, issue, :dispatch_input_changed, false)
-        PauseGuard.paused?(current) -> emit_dispatch_attempt_decline(current, issue, :globally_paused, false)
-        opts[:automatic_recovery] == true and Selection.recovery_yields?(current, issue) -> emit_dispatch_attempt_decline(current, issue, :higher_priority_pending, false)
-        true -> apply_dispatch_validation(current, issue, attempt, host, opts, result)
-      end
-
-    clear_finished_priority_reservation(next, issue.id)
+    cond do
+      dispatch_input(current, issue.id) != expected -> emit_dispatch_attempt_decline(current, issue, :dispatch_input_changed, false)
+      PauseGuard.paused?(current) -> emit_dispatch_attempt_decline(current, issue, :globally_paused, false)
+      opts[:automatic_recovery] == true and Selection.recovery_yields?(current, issue) -> emit_dispatch_attempt_decline(current, issue, :higher_priority_pending, false)
+      true -> apply_dispatch_validation(current, issue, attempt, host, opts, result)
+    end
   end
 
   defp clear_finished_priority_reservation(state, issue_id) do
@@ -250,8 +253,12 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
     policy_state = %{state | claimed: MapSet.delete(state.claimed, refreshed.id), auto_resume: Map.delete(state.auto_resume, refreshed.id)}
 
     case DispatchPolicy.dispatch_decision(refreshed, policy_state) do
-      :dispatch -> state |> clear_dispatch_decline(refreshed) |> dispatch_with_dependency_gate(refreshed, attempt, host, Keyword.put(opts, :blocked_by_hydrator, fn _ -> hydration end))
-      {:skip, reason} -> emit_dispatch_attempt_decline(state, refreshed, reason, false)
+      :dispatch ->
+        opts = Keyword.merge(opts, blocked_by_hydrator: fn _ -> hydration end, async_ownership?: true)
+        state |> clear_dispatch_decline(refreshed) |> dispatch_with_dependency_gate(refreshed, attempt, host, opts)
+
+      {:skip, reason} ->
+        emit_dispatch_attempt_decline(state, refreshed, reason, false)
     end
   end
 
@@ -264,13 +271,11 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
     do: emit_dispatch_attempt_decline(state, issue, :missing_after_revalidation, false)
 
   defp apply_dispatch_validation(state, _issue, _attempt, _host, _opts, {:skip, %Issue{} = refreshed}) do
-    reason =
-      case DispatchPolicy.dispatch_decision(refreshed, state) do
-        {:skip, reason} -> {:stale_after_revalidation, reason}
-        :dispatch -> :stale_after_revalidation
-      end
-
-    emit_dispatch_attempt_decline(state, refreshed, reason, false)
+    case DispatchPolicy.dispatch_decision(refreshed, state) do
+      {:skip, :dependency} -> maybe_emit_dispatch_decline(state, refreshed, :dependency)
+      {:skip, reason} -> emit_dispatch_attempt_decline(state, refreshed, {:stale_after_revalidation, reason}, false)
+      :dispatch -> emit_dispatch_attempt_decline(state, refreshed, :stale_after_revalidation, false)
+    end
   end
 
   defp apply_dispatch_validation(state, issue, _attempt, _host, _opts, result) do
@@ -285,7 +290,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
      Map.get(state.auto_resume, id), Map.get(state.retry_attempts, id)}
   end
 
-  # A todo or rework ticket held by an open dependency cannot dispatch whatever its
+  # An active ticket held by an open dependency cannot dispatch whatever its
   # refreshed state says, so the dependency gate runs first and a held ticket
   # spends no `issue_by_id` refresh and no `dispatch_authorization` read. Before
   # #2714 every held dependent paid both on every pass, which was a third of a
@@ -294,9 +299,8 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   # Only a definite hold short-circuits. A failed or odd hydration, an issue
   # with no dependency hold, and an issue also held on a blocking Command
   # (whose decline reason takes precedence) all take the ordinary path, which
-  # refreshes the issue and runs every gate again, fail-closed as before. The
-  # gate needs the candidate to be `todo` or `rework`, and the candidate's state is the
-  # latest tracker poll's.
+  # refreshes the issue and runs every gate again. The candidate state comes
+  # from the latest tracker poll.
   defp held_by_dependency_before_refresh(blocked_ids, %Issue{} = issue, opts) do
     hydrator = Keyword.get(opts, :blocked_by_hydrator, &default_blocked_by_hydrator/1)
 

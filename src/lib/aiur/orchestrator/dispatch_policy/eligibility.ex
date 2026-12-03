@@ -7,7 +7,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
 
   alias Aiur.BuildQueue.Hints
   alias Aiur.{Commands, Config, Issue}
-  alias Aiur.Orchestrator.{ConfirmedBlockers, DependencyGate, DispatchPolicy.DesignGate, DispatchPolicy.Epic, DispatchPolicy.IssueStates, DispatchPolicy.SpendCap, Slots, State}
+  alias Aiur.Orchestrator.{ConfirmedBlockers, DependencyGate, DispatchPolicy, DispatchPolicy.DesignGate, DispatchPolicy.Epic, DispatchPolicy.IssueStates, DispatchPolicy.SpendCap, Slots, State}
 
   require Logger
 
@@ -67,13 +67,18 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
   end
 
   @spec state_slots_available?(term(), term()) :: boolean()
-  def state_slots_available?(%Issue{state: issue_state}, %State{} = state) do
+  def state_slots_available?(%Issue{id: id, state: issue_state}, %State{} = state) do
     limit = effective_state_limit(issue_state, state)
     used = running_issue_count_for_state(state.running, issue_state)
-    limit > used
+    normalized = normalize_issue_state(issue_state)
+    pending = Slots.pending_resume_count(state, id, &same_issue_state?(&1, normalized))
+    limit > used + pending
   end
 
   def state_slots_available?(_issue, _state), do: false
+
+  defp same_issue_state?(%{issue: %Issue{state: state}}, normalized), do: normalize_issue_state(state) == normalized
+  defp same_issue_state?(_entry, _normalized), do: false
 
   # Per-state cap honors explicit overrides in
   # `agent.max_concurrent_agents_by_state` first, then falls back to the
@@ -137,15 +142,14 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
   def issue_dispatch_authorization_deferred?(%Issue{dispatch_authorization: :deferred}), do: true
   def issue_dispatch_authorization_deferred?(_issue), do: false
 
-  # Rework waits too: a dependent PR stacked on an open blocker's PR cannot progress,
-  # so dispatching it only burns no-op rework turns (#4898).
   @spec issue_held_by_dependency?(term(), MapSet.t()) :: boolean()
-  def issue_held_by_dependency?(%Issue{state: state} = issue, terminal_states) when is_binary(state) do
-    if normalize_issue_state(state) in ["todo", "rework"],
+  def issue_held_by_dependency?(%Issue{state: state, blocked_by: [_ | _]} = issue, terminal_states) when is_binary(state) do
+    if normalize_issue_state(state) in ["todo", "in-progress", "rework"] or IssueStates.dispatch_decision(state, DispatchPolicy.active_state_set(), terminal_states) == :dispatch,
       do: holding_blockers(issue, terminal_states) != [],
       else: ConfirmedBlockers.holding(issue) != []
   end
 
+  def issue_held_by_dependency?(%Issue{state: state} = issue, _terminal_states) when is_binary(state), do: ConfirmedBlockers.holding(issue) != []
   def issue_held_by_dependency?(_issue, _terminal_states), do: false
 
   @doc "The hydrated blockers whose effective start-trigger verdict still holds dispatch."
@@ -156,7 +160,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
 
   @spec optimistic_blockers(Issue.t()) :: [String.t()]
   def optimistic_blockers(issue) do
-    for {%{id: id}, {:satisfied, :optimistic}} <- DependencyGate.verdicts(issue, terminal_state_set()), do: id
+    for {%{id: id}, {:satisfied, :optimistic}} <- DependencyGate.verdicts(issue, DispatchPolicy.terminal_state_set()), do: id
   end
 
   @doc """
@@ -225,15 +229,15 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
   qualified keys with open blocking Commands. The gate is fail-closed: `:unavailable` (the decision store could
   not be read) returns true, because an open blocking Command is
   indistinguishable from an empty store when the store cannot be read.
-  `nil` (no cycle computed the set) returns false, preserving compatibility
-  before the dispatcher has refreshed the store snapshot.
+  `:unavailable_released` admits dispatch after the ten-minute outage limit.
+  `nil` means the dispatcher has yet to refresh the store snapshot.
 
   The Reconciler must NOT call this directly for its running-agent guard: it
   deliberately fails OPEN there (stopping healthy running agents on a store
   outage would be worse than letting a blocked agent run one more cycle), so
   it checks `MapSet` membership explicitly.
   """
-  @spec blocked_on_decision?(Issue.t(), MapSet.t() | :unavailable | nil) :: boolean()
+  @spec blocked_on_decision?(Issue.t(), MapSet.t() | :unavailable | :unavailable_released | nil) :: boolean()
   def blocked_on_decision?(%Issue{} = issue, %MapSet{} = blocked) do
     MapSet.member?(blocked, Commands.decision_ticket_key(issue))
   end

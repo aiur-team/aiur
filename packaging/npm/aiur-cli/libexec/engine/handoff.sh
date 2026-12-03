@@ -45,7 +45,7 @@ report_restart_handoff() {
   if [ "$status" -ne 0 ]; then
     echo "aiur: daemon started; handoff outcome unavailable. Run 'aiur status --handoff --json'." >&2
     [ -z "$output" ] || printf '%s\n' "$output" >&2
-    return 0
+    return "$status"
   fi
 
   fallback_count="$(printf '%s\n' "$output" | sed -n 's/.*fallback=\([0-9][0-9]*\).*/\1/p' | head -n 1)"

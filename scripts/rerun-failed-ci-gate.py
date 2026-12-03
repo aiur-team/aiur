@@ -48,6 +48,11 @@ def main():
         # queued or absent gate reads it later. Waiting longer squats a runner (#4814).
         for attempt in range(18):
             job = gate_job(run)
+            if job and job['status'] == 'completed' and job['conclusion'] == 'failure':
+                current = api(f'repos/{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{run["id"]}')
+                if current['conclusion'] == 'cancelled':
+                    print('CI workflow was cancelled and needs whole-workflow recovery.')
+                    return 0
             if job is None or job['status'] != 'in_progress':
                 rerun_if_failed(job)
                 return 0

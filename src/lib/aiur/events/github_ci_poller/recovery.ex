@@ -3,7 +3,7 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
   require Logger
   alias Aiur.{AlertFeed, Config, Signal}
   alias Aiur.CI.{FailureDigest, FlakePolicy, TransientNetworkFailure}
-  alias Aiur.Events.GithubCIPoller.{ApprovedLandingFailure, BaseCause, Evaluation, FailureObservation, InterruptedRun, RepoWideFailure, RetryEvidence}
+  alias Aiur.Events.GithubCIPoller.{ApprovedLandingFailure, BaseCause, Evaluation, FailureObservation, InterruptedRun, RepoWideFailure, RetryEvidence, StaleBase}
   alias Aiur.Events.GithubCIPoller.RecoverySafety, as: Safety
   alias Aiur.GitHub.CIRecovery
   alias Aiur.GitHub.CIRecoveryStore, as: Store
@@ -26,7 +26,7 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
 
   def recover(issue, %{pending_reason: reason, pr_number: number, head_sha: sha} = result, opts)
       when reason in [:ci_cancelled, :ci_not_observed] and is_integer(number) and is_binary(sha) do
-    if recovery_enabled?(opts), do: recover_interrupted(issue, result, number, sha, opts), else: result
+    if Keyword.get_lazy(opts, :ci_recovery_enabled, &Config.ci_recovery_enabled?/0), do: recover_interrupted(issue, result, number, sha, opts), else: result
   end
 
   def recover(issue, %{pr_number: number, head_sha: sha} = result, opts) when is_integer(number) and is_binary(sha) do
@@ -42,7 +42,6 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
   end
 
   def recover(_issue, result, _opts), do: result
-  defp recovery_enabled?(opts), do: Keyword.get_lazy(opts, :ci_recovery_enabled, &Config.ci_recovery_enabled?/0)
 
   defp recover_interrupted(issue, result, number, sha, opts) do
     case Store.read(to_string(issue.identifier || issue.id), number, opts) do
@@ -85,20 +84,21 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
   defp start_interrupted(issue, result, entry, opts) do
     with {:ok, opts} <- InterruptedRun.prepare(issue, result, entry, opts, &observation/2),
          {:ok, digest} <- InterruptedRun.evidence(issue, result, opts, &digest/2),
-         [_ | _] = checks <- Safety.rerun_checks(result, digest, entry),
+         [_ | _] = checks <- InterruptedRun.available_checks(Safety.rerun_checks(result, digest, entry), entry, result.head_sha),
          {:ok, pr} <- observation(result, opts) do
-      choose_recovery(issue, Map.merge(result, %{ci_failure_digest: digest, failures: checks}), entry, pr, opts)
+      choose_recovery(issue, Map.merge(result, %{ci_failure_digest: %{digest | checks: checks}, failures: checks}), entry, pr, opts)
     else
       {:error, reason} -> attention(issue, result, "evidence_unavailable", reason, opts, "transient")
       wait when wait == :awaiting_workflow_run or (wait == [] and result.pending_reason == :ci_not_observed) -> held(result, "awaiting_workflow_run")
+      :landing_watch -> held(result, "approved_landing_pr")
       [] -> attention(issue, result, "rerun_skipped", "cancelled_run", opts)
       :rerun_needs_finished_run -> result
     end
   end
 
-  # Confirm approved failures live because batch snapshots can miss auto-merge changes (#4672).
   defp recover_current(issue, %{head_sha: sha} = result, entry, opts) do
     cond do
+      StaleBase.hold_for_watcher?(result, opts) -> held(result, "approved_stale_base")
       not unconfirmed_approved_failure?(result) -> recover_entry(issue, result, entry, opts)
       entry["landing_hold"] == sha -> approved_landing_failure(issue, result, opts)
       failed_hold?(entry, sha) -> recover_entry(issue, result, entry, opts)
@@ -316,8 +316,9 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
   end
 
   defp persist_and_request(issue, result, runs, opts) do
-    case update(issue, result, &RetryEvidence.journal_attempt(&1, result, runs, check_ids(result), now(opts)), opts) do
-      {:ok, _} -> request_reruns(issue, result, runs, opts)
+    case RetryEvidence.persist_attempt(issue, result, runs, check_ids(result), now(opts), opts) do
+      {:ok, claimed_runs} -> request_reruns(issue, result, claimed_runs, opts)
+      {:error, :interrupted_attempt_already_claimed} -> held(result, "rerun_pending")
       {:error, reason} -> rerun_error(issue, result, "rerun_unavailable", reason, opts)
     end
   end
@@ -342,14 +343,15 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
   end
 
   defp observe_rerun(issue, result, runs, attempt, opts) do
-    observations = Enum.map(runs, &CIRecovery.read("/actions/runs/#{&1["id"]}", opts))
+    fresh? = fresh_failures?(result, attempt)
+    observations = if fresh?, do: Enum.map(runs, &CIRecovery.poll_rerun(&1, result.head_sha, opts)), else: []
 
     case Enum.find(observations, fn observation -> actions_denied?(observation) end) do
       {:error, reason} ->
         rerun_error(issue, result, "rerun_unavailable", reason, opts)
 
       nil ->
-        if fresh_failures?(result, attempt) and Enum.zip(runs, observations) |> Enum.all?(&rerun_completed?(&1, result.head_sha)) do
+        if fresh? and Enum.zip(runs, observations) |> Enum.all?(&rerun_completed?(&1, result.head_sha)) do
           RetryEvidence.enqueue(result.head_sha, attempt, opts)
           maybe_retry_again(issue, result, attempt, opts)
         else
@@ -473,7 +475,6 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
     end
   end
 
-  # A cancelled push or expired history can hide the base, so unknown holds one main CI run.
   defp unknown_base(result, hold, opts),
     do: if(now(opts) >= Map.get(hold, "since", 0) + @base_unknown_s, do: result, else: held(result, "base_unknown"))
 

@@ -7,7 +7,7 @@ defmodule Aiur.IdleBurstWorkTest do
   alias Aiur.CurrentRunProjections.CheckpointPersistence
   alias Aiur.GitHub.Transport
   alias Aiur.Issue
-  alias Aiur.Orchestrator.DispatchPolicy.IssueStates
+  alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.StatusReport.AgentStatuses
   alias Aiur.Orchestrator.StatusReport.SnapshotPayload
@@ -24,7 +24,7 @@ defmodule Aiur.IdleBurstWorkTest do
   defp assert_batched_terminal_states(build, expected \\ 1) do
     issues = Map.new(1..50, fn n -> {"#{n}", %Issue{id: "#{n}", identifier: "#{n}", state: "todo"}} end)
     state = %State{last_polled_issues: issues, candidate_snapshot_fresh?: true}
-    {result, calls} = measured_calls({IssueStates, :terminal_state_set, 0}, fn -> build.(state) end)
+    {result, calls} = measured_calls({DispatchPolicy, :terminal_state_set, 0}, fn -> build.(state) end)
     rows = if is_map(result), do: result.idle, else: result
     assert length(rows) == 50
     assert calls == expected

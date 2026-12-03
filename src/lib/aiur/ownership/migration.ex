@@ -11,25 +11,33 @@ defmodule Aiur.Ownership.Migration do
 
   alias Aiur.GitHub.StatePolicy
 
-  @type owner :: %{state: String.t(), gateway_id: String.t(), gateway_label: String.t()} | nil
+  @type target :: %{gateway_id: String.t(), gateway_label: String.t(), daemon_key: String.t()}
+  @type owner :: Aiur.Ownership.Record.t() | {:unknown, term()} | nil
   @type ticket :: %{ticket: String.t(), labels: [String.t()], owner: owner()}
   @type action ::
-          {:claim, String.t(), String.t()}
+          {:claim, String.t(), target()}
           | {:already, String.t(), String.t()}
           | {:conflict, String.t(), [labelled: String.t(), owner: String.t()]}
           | {:unknown, String.t(), term()}
           | {:ambiguous, String.t(), [String.t()]}
           | {:skip, String.t(), :no_state_label}
 
-  @doc "One action per input ticket, in order. `map` is `%{prefix => gateway}`."
-  @spec plan([ticket()], %{String.t() => String.t()}) :: [action()]
+  @doc "One action per input ticket, in order. The map assigns prefixes to resolved owners."
+  @spec plan([ticket()], %{String.t() => target()}) :: [action()]
   def plan(tickets, map) do
     map = Map.new(map, fn {prefix, gateway} -> {norm(prefix), gateway} end)
     Enum.map(tickets, &plan_one(&1, map))
   end
 
-  defp plan_one(%{ticket: t, labels: labels} = ticket, map) do
-    prefixes = labels |> Enum.flat_map(&state_prefix/1) |> Enum.filter(&Map.has_key?(map, &1)) |> Enum.uniq() |> Enum.sort()
+  @doc "Mapped prefixes that occur in no open ticket state label."
+  @spec unmatched_prefixes([%{labels: [String.t()]}], [String.t()]) :: [String.t()]
+  def unmatched_prefixes(tickets, prefixes) do
+    seen = tickets |> Enum.flat_map(&ticket_prefixes/1) |> MapSet.new()
+    prefixes |> Enum.map(&norm/1) |> Enum.uniq() |> Enum.reject(&MapSet.member?(seen, &1)) |> Enum.sort()
+  end
+
+  defp plan_one(%{ticket: t} = ticket, map) do
+    prefixes = ticket |> ticket_prefixes() |> Enum.filter(&Map.has_key?(map, &1)) |> Enum.uniq() |> Enum.sort()
 
     case prefixes do
       [] -> {:skip, t, :no_state_label}
@@ -43,9 +51,12 @@ defmodule Aiur.Ownership.Migration do
   defp decide(t, gateway, nil), do: {:claim, t, gateway}
   defp decide(t, gateway, %{state: "released"}), do: {:claim, t, gateway}
 
-  defp decide(t, gateway, %{gateway_id: id, gateway_label: label}) do
-    if norm(gateway) in [norm(id), norm(label)], do: {:already, t, gateway}, else: {:conflict, t, labelled: gateway, owner: label}
-  end
+  defp decide(t, %{gateway_id: id, daemon_key: key}, %{gateway_id: id, daemon_key: key}), do: {:already, t, id}
+
+  defp decide(t, target, owner),
+    do: {:conflict, t, labelled: "#{target.gateway_id}/#{target.daemon_key}", owner: "#{owner.gateway_id}/#{owner.daemon_key}"}
+
+  defp ticket_prefixes(%{labels: labels}), do: Enum.flat_map(labels, &state_prefix/1)
 
   defp state_prefix(label) do
     case label |> norm() |> String.split(":", parts: 2) do

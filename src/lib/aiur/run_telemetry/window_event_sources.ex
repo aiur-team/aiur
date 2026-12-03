@@ -1,7 +1,7 @@
 defmodule Aiur.RunTelemetry.WindowEventSources do
   @moduledoc false
-  alias Aiur.GitHub.Access
-  alias Aiur.RunTelemetry.WindowEventSources.CiRuns
+  alias Aiur.GitHub.{Access, Labels}
+  alias Aiur.RunTelemetry.WindowEventSources.{CiRuns, TicketHistory}
 
   @pulls """
   query ExperimentWindowPulls($query: String!, $cursor: String) {
@@ -14,7 +14,10 @@ defmodule Aiur.RunTelemetry.WindowEventSources do
           pageInfo { hasNextPage }
           nodes { __typename ... on RemovedFromMergeQueueEvent { createdAt reason beforeCommit { oid } } }
         }
-        closingIssuesReferences(first: 5) { nodes { number title labels(first: 20) { nodes { name } } parent { number } } pageInfo { hasNextPage } }
+        closingIssuesReferences(first: 5) {
+          nodes { number title repository { nameWithOwner } labels(first: 20) { nodes { name } } parent { number } }
+          pageInfo { hasNextPage }
+        }
       } }
     }
   }
@@ -47,6 +50,9 @@ defmodule Aiur.RunTelemetry.WindowEventSources do
   }
   """
 
+  @spec ticket_label_suffixes() :: {[String.t()], [String.t()]}
+  def ticket_label_suffixes, do: {Labels.state_suffixes(), Labels.reason_modifier_suffixes()}
+
   @spec fetch(String.t(), map(), map(), keyword()) :: {map(), [String.t()]}
   def fetch(repo, sources, range, opts) do
     with [owner, name] <- String.split(repo, "/"), {:ok, token} <- Access.require_token(opts) do
@@ -59,6 +65,7 @@ defmodule Aiur.RunTelemetry.WindowEventSources do
 
       reads = [
         {"pulls", fn -> pulls(request, token, repo, sources["base_branch"], range) end},
+        {"ticket_history", fn -> TicketHistory.fetch(repo, range, &pages(request, token, &1, &2, ["search"]), &graph(request, token, &1, &2)) end},
         {"releases", fn -> pages(request, token, @releases, variables, ["repository", "releases"]) end},
         {"tags", fn -> pages(request, token, @tags, variables, ["repository", "refs"]) end},
         {"incidents", fn -> if sources["incident_labels"] == [], do: {:ok, []}, else: pages(request, token, @incidents, %{"query" => incidents}, ["search"]) end},
@@ -145,7 +152,7 @@ defmodule Aiur.RunTelemetry.WindowEventSources do
   end
 
   defp pages(request, token, query, variables, path, rows \\ [], seen \\ []) do
-    with {:ok, body, _response} <- Access.github_graphql_response(request, token, query, variables, caller: "experiment_window_events"),
+    with {:ok, body, _response} <- graph(request, token, query, variables),
          %{"nodes" => nodes, "pageInfo" => info} when is_list(nodes) <- get_in(body, ["data" | path]) do
       rows = rows ++ nodes
       count = get_in(body, ["data" | path])["issueCount"] || 0
@@ -154,6 +161,8 @@ defmodule Aiur.RunTelemetry.WindowEventSources do
       _error -> if rows == [], do: {:error, :github_unavailable}, else: {:partial, rows}
     end
   end
+
+  defp graph(request, token, query, variables), do: Access.github_graphql_response(request, token, query, variables, caller: "experiment_window_events")
 
   defp next_page(request, token, query, variables, path, rows, seen, info) do
     cursor = info["endCursor"]

@@ -1,7 +1,7 @@
 defmodule Aiur.GitHub.TicketIntake do
   @moduledoc "Checks a ticket proposal against overlap findings before the host writes to GitHub."
 
-  alias Aiur.GitHub.{Access, Config, IssueCreation, TicketIntakeRequest, TicketIntakeUpdate}
+  alias Aiur.GitHub.{Access, Config, IssueCreation, TicketIntakeDisposition, TicketIntakeRequest, TicketIntakeUpdate}
 
   @policy_path Path.expand("../../../priv/ticket_intake_policy.json", __DIR__)
   @external_resource Path.relative_to(@policy_path, File.cwd!(), force: true)
@@ -22,8 +22,7 @@ defmodule Aiur.GitHub.TicketIntake do
   @spec submit(map(), keyword()) :: {:ok, map()} | {:error, term()}
   def submit(params, opts) do
     with {:ok, {owner, repo}} <- Access.parse_repo() do
-      params = Map.update(params, "labels", parked_labels(), &ensure_disposition/1)
-      run_request(params, "#{owner}/#{repo}", host_options(opts))
+      run_request(params, "#{owner}/#{repo}", host_options(Keyword.put(opts, :intake_prefix, Config.label_prefix())))
     end
   end
 
@@ -32,21 +31,12 @@ defmodule Aiur.GitHub.TicketIntake do
   def follow_up(params, %Aiur.Issue{url: source}, opts) when is_map(params) and is_binary(source) do
     with {:ok, {owner, repo}} <- Access.parse_repo() do
       opts = Keyword.merge(opts, actor: "worker:" <> source, source_url: source)
-      params = Map.put(params, "labels", parked_labels())
+      params = Map.put(params, "labels", TicketIntakeDisposition.parked(Config.label_prefix()))
       run_request(params, "#{owner}/#{repo}", host_options(opts))
     end
   end
 
   def follow_up(_params, _issue, _opts), do: {:error, {:invalid_field, "request_or_source"}}
-
-  defp parked_labels, do: ["needs-triage", "#{Config.label_prefix()}:parked"]
-
-  defp ensure_disposition(labels) when is_list(labels) do
-    dispositions = ["human:todo", "needs-triage", "build-order", "epic"] ++ Enum.map(~w(todo queued parked), &"#{Config.label_prefix()}:#{&1}")
-    if Enum.any?(labels, &(&1 in dispositions)), do: labels, else: labels ++ parked_labels()
-  end
-
-  defp ensure_disposition(labels), do: labels
 
   @doc false
   @spec lookup(proposal(), keyword()) :: {:ok, [candidate()]} | {:error, term()}
@@ -104,6 +94,7 @@ defmodule Aiur.GitHub.TicketIntake do
   @spec run_request(map(), String.t(), keyword()) :: {:ok, map()} | {:error, term()}
   def run_request(params, repository, opts) do
     with {:ok, operation, proposal, selection} <- TicketIntakeRequest.decode(params, repository) do
+      {proposal, opts} = TicketIntakeDisposition.prepare(proposal, opts)
       run(operation, proposal, Keyword.merge(opts, selection))
     end
   end

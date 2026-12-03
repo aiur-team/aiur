@@ -31,6 +31,38 @@ defmodule Aiur.ExecutorSweep.SnapshotCacheTest do
              SnapshotCache.read(fn -> %Snapshot{status: :available, tickets: [%{identifier: "3788", labels: []}]} end)
   end
 
+  test "expires approved PR findings using the age of the branch cache that supplied the facts", ctx do
+    owner = ctx.resource_owner
+    repo = ctx.resource_repo
+    pr = %{"number" => 12, "state" => "open", "head" => %{"ref" => "aiur/9-fix", "sha" => "head"}}
+    branch = Map.merge(pr, %{"review_decision" => "APPROVED", "approved_head_sha" => "head", "mergeQueueEntry" => nil, "autoMergeRequest" => nil})
+    key = ResourceStore.key(:branch_pull_request, owner, repo, 9)
+    assert :ok = ResourceStore.put_resource(key, branch, source: :poll)
+    snapshot = SnapshotCache.read(fn -> %Snapshot{status: :available} end)
+    now = DateTime.utc_now()
+    assert [%{kind: "approved_pr_not_landing", pull_request: 12, verification: "verified"}] = Enum.filter(Checks.all(snapshot, now), &(&1.kind == "approved_pr_not_landing"))
+
+    [{^key, held}] = :ets.lookup(Aiur.GitHub.ResourceStore.Table, key)
+    aged = %{held | fetched_at_ms: DateTime.to_unix(DateTime.add(now, -61, :minute), :millisecond)}
+    :ets.insert(Aiur.GitHub.ResourceStore.Table, {key, aged})
+
+    # Comment polling can also keep a fresh copy under the watched PR number.
+    watched_key = ResourceStore.key(:branch_pull_request, owner, repo, 12)
+    assert :ok = ResourceStore.put_resource(watched_key, branch, source: :poll)
+
+    snapshot =
+      SnapshotCache.read(fn ->
+        merged = Map.merge(branch, %{"state" => "closed", "merged_at" => DateTime.to_iso8601(now)})
+        assert :ok = ResourceStore.put_resource(key, merged, source: :mutation)
+        %Snapshot{status: :available}
+      end)
+
+    # The terminal deposit can race the snapshot, but cannot make its stale body fresh.
+    assert [%{state: "open", review_decision: "APPROVED"}] = snapshot.pull_requests
+    assert snapshot.github_cache_ages.pull_requests[12] >= :timer.hours(1)
+    refute Enum.any?(Checks.all(snapshot, now), &(&1.kind == "approved_pr_not_landing"))
+  end
+
   test "joins cached PR bodies, current-head reviews, and ticket labels without a fetch" do
     snapshot =
       SnapshotCache.build(
@@ -68,6 +100,15 @@ defmodule Aiur.ExecutorSweep.SnapshotCacheTest do
              SnapshotCache.build([{3, pr}], [], [], %{}, %{}, [{9, branch_pr}]).pull_requests
 
     assert [%{number: 3, mergeable: nil}] = SnapshotCache.build([{3, pr}], [], [], %{}, %{}, [{9, branch_pr}]).merge_queue
+  end
+
+  test "cached approval for another PR on the same ticket cannot transfer to a fresh PR" do
+    direct = %{"number" => 12, "state" => "open", "head" => %{"ref" => "aiur/9-fix", "sha" => "shared"}}
+    old_branch_pr = Map.merge(direct, %{"number" => 13, "review_decision" => "APPROVED", "approved_head_sha" => "shared", "autoMergeRequest" => nil})
+
+    snapshot = SnapshotCache.build([{12, direct}], [], [], %{}, %{}, [{9, old_branch_pr}])
+    assert %{review_decision: "", landing_state_known?: false} = Enum.find(snapshot.pull_requests, &(&1.number == 12))
+    assert %{review_decision: "APPROVED", landing_state_known?: true} = Enum.find(snapshot.pull_requests, &(&1.number == 13))
   end
 
   test "a webhook-shaped branch row without GraphQL landing facts does not claim the PR is not landing" do

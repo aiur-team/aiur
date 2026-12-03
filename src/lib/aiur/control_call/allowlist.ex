@@ -127,9 +127,9 @@ defmodule Aiur.ControlCall.Allowlist do
     {:github_cost, 0, :read, [], %{}},
     {:github_cost, 1, :read, [:keyword], %{budget: {:enum, ["graphql", "core", "all"]}, format: {:enum, [:auto, :table, :records]}, json: :boolean}},
     {:experiments, 0, &__MODULE__.experiment_category/1, [],
-     %{argv: :string_list, verb: {:enum, [:list, :show, :create, :metrics, :freeze, :import_baseline, :abandon, :events, :preregister, :report_submit, :stats, :analyze]}, json: :boolean}},
+     %{argv: :string_list, verb: {:enum, [:list, :show, :create, :metrics, :freeze, :amend, :import_baseline, :abandon, :events, :preregister, :report_submit, :stats, :analyze]}, json: :boolean}},
     {:experiments, 1, &__MODULE__.experiment_category/1, [:keyword],
-     %{argv: :string_list, verb: {:enum, [:list, :show, :create, :metrics, :freeze, :import_baseline, :abandon, :events, :preregister, :report_submit, :stats, :analyze]}, json: :boolean}},
+     %{argv: :string_list, verb: {:enum, [:list, :show, :create, :metrics, :freeze, :amend, :import_baseline, :abandon, :events, :preregister, :report_submit, :stats, :analyze]}, json: :boolean}},
     {:capabilities, 1, :read, [:keyword], %{json: :boolean}},
     {:capabilities, 0, :read, [], %{}},
     {:github_usage, 0, :read, [], %{}},
@@ -229,6 +229,7 @@ defmodule Aiur.ControlCall.Allowlist do
     {:executor_revoke, 1, :executor, [{:regex, ~r/^[A-Za-z0-9._-]+$/}], %{}},
     {:executor_revoke, 2, :executor, [{:regex, ~r/^[A-Za-z0-9._-]+$/}, :keyword], %{now: :integer}},
     {:executor_emit, 2, :executor, [:string, :string], %{}},
+    {:executor_say, 2, :executor, [:string, :string_list], %{}},
     {:notify, 4, :executor, [:string, :string, :string, :string], %{}},
     {:executor_subscribe, 1, :executor, [:string], %{}},
     {:executor_unsubscribe, 1, :executor, [:string], %{}},
@@ -322,7 +323,7 @@ defmodule Aiur.ControlCall.Allowlist do
             {{@pr_merge, :publish, 1}, %{class: :deny, positional: [:string], options: %{}}}
           ] ++ @test_rows
   @table Map.new(@rows)
-  @categories Enum.map(Aiur.ClientTokens.categories(), &String.to_atom/1)
+  @categories Enum.map(Aiur.ClientTokens.control_categories(), &String.to_atom/1)
 
   @doc "Permission categories a remote call can need. `:trust` is deliberately absent: nothing remote maps to it."
   @spec categories() :: [atom()]

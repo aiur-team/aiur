@@ -195,6 +195,7 @@ defmodule Aiur.Orchestrator.RetryEngine.Scheduling do
     Map.get(metadata, :delay_type) not in [
       :continuation,
       :capacity_wait,
+      :dependency_wait,
       :workspace_ownership_store_timeout,
       :model_limit_wait,
       :local_budget_hold,
@@ -250,7 +251,7 @@ defmodule Aiur.Orchestrator.RetryEngine.Scheduling do
     @continuation_retry_delay_ms
   end
 
-  def retry_delay(_attempt, %{delay_type: :workspace_ownership_store_timeout}),
+  def retry_delay(_attempt, %{delay_type: type}) when type in [:dependency_wait, :workspace_ownership_store_timeout],
     do: PollCadence.base_interval_ms(class: :dispatch)
 
   def retry_delay(_attempt, %{delay_type: :model_limit_wait}) do
@@ -320,6 +321,9 @@ defmodule Aiur.Orchestrator.RetryEngine.Scheduling do
 
       :capacity_wait ->
         Logger.warning("Retrying capacity precondition issue_id=#{issue_id} issue_identifier=#{identifier} in #{delay_ms}ms (agent_attempt #{attempt})#{error_suffix}")
+
+      :dependency_wait ->
+        Logger.info("Waiting for dependencies issue_id=#{issue_id} issue_identifier=#{identifier} recheck_in_ms=#{delay_ms}")
 
       :workspace_ownership_store_timeout ->
         Logger.warning("Deferring dispatch after workspace ownership store timeout issue_id=#{issue_id} issue_identifier=#{identifier} retry_in_ms=#{delay_ms} agent_attempt=#{attempt}")

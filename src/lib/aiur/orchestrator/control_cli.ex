@@ -395,7 +395,7 @@ defmodule Aiur.Orchestrator.ControlCLI do
       # The Orchestrator accepted the resume and its tracker write is still in
       # flight; the worker resumes when that write lands.
       {:ok, :pending} ->
-        IO.puts("aiur: resuming #{display_identifier(status)}; tracker write pending")
+        IO.puts("aiur: resume pending for #{display_identifier(status)}")
         :ok
 
       {:ok, result} when result in [:started, :resumed, :reactivated] ->

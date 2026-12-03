@@ -66,7 +66,9 @@ defmodule Aiur.VoiceConverse.Host.LiveContext do
   defp dispatch("agent.progress.status", event, %{kind: :briefing} = state) do
     payload = value(event, :payload) || event
 
-    if is_map(payload) and is_binary(value(payload, :doing)), do: notify(state, {:briefing, status_card(payload)})
+    if is_map(payload) and is_binary(value(payload, :doing)) do
+      notify(state, {:briefing, status_card(payload), :status_note})
+    end
   end
 
   defp dispatch("agent.decision." <> action, event, %{kind: :commands} = state), do: command(action, event, state)
@@ -115,7 +117,14 @@ defmodule Aiur.VoiceConverse.Host.LiveContext do
   defp status_card(payload) do
     now = DateTime.utc_now()
     fields = [current_task: :doing, summary: :why, next_steps: :next, waiting_on: :waiting_on, questions: :asks]
-    Enum.reduce(fields, %Briefing{}, fn {key, source}, card -> put_field(card, key, value(payload, source), now) end)
+
+    extra =
+      for {title, key} <- [{"Why", :why}, {"Risks", :risks}, {"PR", :pr}],
+          text = value(payload, key),
+          is_binary(text),
+          do: %{title: title, text: if(text == "", do: "not reported", else: text), observed_at: now}
+
+    Enum.reduce(fields, %Briefing{note_observed_at: now, extra: extra}, fn {key, source}, card -> put_field(card, key, value(payload, source), now) end)
   end
 
   defp put_field(card, key, text, now) when is_binary(text) do

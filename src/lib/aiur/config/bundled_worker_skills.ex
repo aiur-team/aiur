@@ -6,7 +6,7 @@ defmodule Aiur.Config.BundledWorkerSkills do
   @compound_engineering @manifest |> File.read!() |> String.split(~r/\s+/, trim: true)
 
   # Executor-only skills are left out of the bundle installed into issue workspaces.
-  @aiur ~w(aiur-agent aiur-debug aiur-experiment design-import)
+  @aiur ~w(aiur-agent aiur-command aiur-debug aiur-experiment design-import)
 
   @spec names() :: [String.t()]
   def names, do: @aiur ++ @compound_engineering

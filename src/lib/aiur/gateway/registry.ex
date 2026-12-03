@@ -12,16 +12,17 @@ defmodule Aiur.Gateway.Registry do
   are not preserved. The file is written in the block style the launcher's awk parser reads.
   """
 
+  alias Aiur.Config.InstanceKey
   alias Aiur.ControlCall.Audit
 
   require Logger
 
   @categories Aiur.ClientTokens.categories()
   @secret_keys ~w(token secret password)
-  @fields ~w(url token_file token_env gateway_id label tls_pin_sha256 allows)
+  @fields ~w(url token_file token_env gateway_id label label_prefix tls_pin_sha256 instance_key allows)
   @name ~r/^[A-Za-z0-9._-]+$/
 
-  @type peer :: %{name: String.t(), gateway_id: String.t() | nil, label: String.t() | nil, categories: [String.t()], credentials: [String.t()]}
+  @type peer :: %{name: String.t(), gateway_id: String.t() | nil, label: String.t() | nil, instance_key: String.t() | nil, categories: [String.t()], credentials: [String.t()]}
   @type view :: %{peers: %{String.t() => peer()}, instances: map(), last_error: term() | nil}
   @type error :: {:invalid, String.t(), String.t()} | {:unreadable, term()}
 
@@ -120,7 +121,7 @@ defmodule Aiur.Gateway.Registry do
     with :ok <- check(Regex.match?(@name, name) and name != "all", "instances.#{name}", "invalid instance name"),
          :ok <- fields(name, entry),
          {:ok, allows} <- allows(name, Map.get(entry, "allows")) do
-      {:ok, %{name: name, gateway_id: entry["gateway_id"], label: entry["label"], categories: allows.categories, credentials: allows.credentials}}
+      {:ok, %{name: name, gateway_id: entry["gateway_id"], label: entry["label"], instance_key: entry["instance_key"], categories: allows.categories, credentials: allows.credentials}}
     end
   end
 
@@ -133,10 +134,23 @@ defmodule Aiur.Gateway.Registry do
       cond do
         key in @secret_keys -> {:error, {:invalid, key, "inline secrets are not allowed in #{name}; use token_file or token_env"}}
         key not in @fields -> {:error, {:invalid, key, "unsupported field in #{name}"}}
-        key != "allows" and not plain?(value) -> {:error, {:invalid, key, "expected a plain string in #{name}"}}
-        true -> nil
+        true -> field_error(key, value, name)
       end
     end)
+  end
+
+  defp field_error("allows", _value, _name), do: nil
+
+  defp field_error("instance_key" = key, value, name) do
+    unless InstanceKey.valid?(value), do: {:error, {:invalid, key, "invalid daemon instance key in #{name}"}}
+  end
+
+  defp field_error(key, value, name) do
+    cond do
+      not plain?(value) -> {:error, {:invalid, key, "expected a plain string in #{name}"}}
+      key == "label_prefix" and not Regex.match?(@name, value) -> {:error, {:invalid, key, "invalid lifecycle prefix in #{name}"}}
+      true -> nil
+    end
   end
 
   # The launcher's awk parser rejects escapes, so the file may not carry them.

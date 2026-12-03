@@ -4,6 +4,7 @@ set -euo pipefail
 docs_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 repo_root="$(cd "$docs_dir/../.." && pwd)"
 engine="$repo_root/packaging/npm/aiur-cli/libexec/aiur-engine.sh"
+executor_thread="$repo_root/packaging/npm/aiur-cli/libexec/engine/executor_thread.sh"
 parser="$repo_root/src/lib/aiur/cli.ex"
 dev_shim="$repo_root/scripts/aiurdev"
 dev_harness="$repo_root/scripts/lib/aiurdev-harness.sh"
@@ -120,6 +121,13 @@ prose_flags="$(cat "${cli_reference_pages[@]}" | grep -oE -- '--[a-z][a-z0-9-]*'
 prose_commands="$(cat "${cli_reference_pages[@]}" | grep -oE -- 'aiur[[:space:]]+[a-z][a-z-]*' | sed 's/^aiur[[:space:]]*//' | sort -u)"
 prose_dev_commands="$(cat "${cli_reference_pages[@]}" | grep -oE -- 'scripts/aiurdev[[:space:]]+[a-z][a-z-]*' | sed 's|^scripts/aiurdev[[:space:]]*||' | sort -u)"
 
+# `executor say` is nested under the executor command handler. Its short token
+# must not be treated as a top-level `aiur say` command by the generic census.
+if grep -q '^    say) cmd_executor_say ' "$executor_thread"; then
+  source_word_commands="$(printf '%s\n' "$source_word_commands" | sed '/^say$/d')"
+  source_prose_commands="$source_word_commands"
+fi
+
 compare_source_to_docs() {
   local kind="$1" source="$2" documented="$3" missing stale
 
@@ -161,6 +169,20 @@ compare_dev_commands_to_docs rendered-dev-command "$source_dev_commands" "$sourc
 compare_source_to_docs prose-flag "$source_flag_tokens" "$prose_flags"
 compare_source_to_docs prose-command "$source_prose_commands" "$prose_commands"
 compare_dev_commands_to_docs prose-dev-command "$source_dev_commands" "$source_word_commands" "$prose_dev_commands"
+
+# `executor say` is a nested command, so it cannot be compared to the
+# top-level `aiur <command>` table census above. Keep its full public syntax
+# tied to both the launcher parser and the visible CLI reference.
+if grep -q '^    say) cmd_executor_say ' "$executor_thread"; then
+  if ! grep -Eq 'aiur executor say[[:space:]]+[^|`[:space:]]' "${cli_reference_pages[@]}"; then
+    echo 'missing CLI rendered-command marker: executor say' >&2
+    fail=1
+  fi
+  if ! grep -Eq 'aiur executor say[[:space:]]+[^`[:space:]]' "${cli_reference_pages[@]}"; then
+    echo 'missing CLI prose-command marker: executor say' >&2
+    fail=1
+  fi
+fi
 
 while IFS= read -r command; do
   [ -n "$command" ] || continue

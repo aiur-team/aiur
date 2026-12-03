@@ -12,6 +12,10 @@ Failed-job recovery requires Actions read/write. Test failures get up to `agent.
 
 For an approved PR with auto-merge or a merge-queue entry, current-head failures route to rework only when every failed check is PR-caused. Aiur first disables auto-merge or removes the queue entry, then names the failed jobs in the handoff. Inherited or unknown failures stay held. Cancelled and infrastructure failures keep their bounded rerun path.
 
+Before routing an approved red PR outside the queue, Aiur checks whether each failed required check ran against an older ancestor of the current base and passed on the exact current base. It reads the original base SHA from the Actions run, so a delayed or rerun job keeps its original attribution.
+
+With that evidence, the landing watcher requests one head-pinned branch update under the shared requeue cap and holds the failure out of rework.
+
 Any other recovery stop raises its attention and routes a red head to rework. A rerun in flight, or an approved head with an unreadable landing state, holds instead. A transient GitHub error holds ten minutes, then retries once before routing; an Actions 403 or 404 routes at once. A hold recorded before the head went red does not mask a later failure.
 
 With `merge_policy.main_watch.enabled`, a red head routes only when the PR caused it: a failing check passed on the base commit in MainWatch history, or never ran there. If the base is unrecorded, a check absent from all history still routes.
@@ -20,7 +24,11 @@ Executor sweep names failed checks and their cause: PR-caused, inherited, infra,
 
 Otherwise it holds with one `base_inherited` or `base_unknown` attention, re-checked every poll. A `base_unknown` hold routes the red after one hour, because MainWatch may never record that base.
 
-The [cancelled-run policy](https://github.com/aiur-team/aiur/pull/4212) handles the separate landing-watcher trigger.
+The landing watcher checks the latest PR workflow named `ci` for a ready PR with red CI and either auto-merge armed or approval at the current head. Outside the merge queue, it revalidates the head and requests one whole-workflow rerun of a cancelled run. A newer run or a changed head supersedes the old cancellation.
+
+Each request spends a slot from the shared cap of four automatic requeues per 15 minutes. A full cap defers the request to a later poll. If the rerun is also cancelled, the watcher raises one attention for that run. The PR-body workflow leaves cancelled runs for this recovery.
+
+For linked tickets, the CI poller and landing watcher share a claim on the workflow run so they cannot both retry it. If the attempt number has not advanced ten minutes after the watcher reserves a rerun, it raises one attention for the unconfirmed submission.
 
 The CI poller keeps cancellation-only required checks in CI wait, including an aggregate gate that reports failure because its inputs were cancelled. It reruns the whole workflow once, using the current PR head and skipping superseded runs.
 

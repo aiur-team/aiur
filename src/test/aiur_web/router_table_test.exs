@@ -23,6 +23,7 @@ defmodule AiurWeb.RouterTableTest do
   # Characterization of the router table, including the public health endpoints.
   @expected [
     {:post, "/api/v1/github/webhook", AiurWeb.GithubWebhookController, :create, [:github_webhook], false},
+    {:post, "/api/v1/gateway/github-webhook", AiurWeb.GithubWebhookController, :receive_relay, [:gateway_webhook_relay], false},
     {:get, "/api/v1/gateway/hello", AiurWeb.GatewayHelloController, :show, [], :debug},
     {:*, "/api/v1/gateway/hello", AiurWeb.GatewayHelloController, :method_not_allowed, [], :debug},
     {:post, "/api/v1/gateway/enroll", AiurWeb.GatewayEnrollController, :create, [], false},
@@ -206,7 +207,11 @@ defmodule AiurWeb.RouterTableTest do
     {:*, "/api/v1/conversations/*path", AiurWeb.ConversationApiController, :method_not_allowed_or_not_found, [:client_token_read], :debug},
     {:get, "/api/v1/executor/thread", AiurWeb.ExecutorThreadController, :show, [:executor_thread_read], :debug},
     {:get, "/api/v1/executor/thread/messages", AiurWeb.ExecutorThreadController, :index, [:executor_thread_read], :debug},
+    {:get, "/api/v1/executor/thread/attachments/:attachment_id", AiurWeb.ExecutorThreadController, :attachment, [:executor_thread_read], :debug},
+    {:*, "/api/v1/executor/thread/attachments/:attachment_id", AiurWeb.ExecutorThreadController, :method_not_allowed, [:executor_thread_read], :debug},
     {:post, "/api/v1/executor/thread/messages", AiurWeb.ExecutorThreadController, :create, [:executor_thread_write, :require_writable], :debug},
+    {:post, "/api/v1/executor/thread/uploads", AiurWeb.ExecutorThreadController, :upload, [:executor_thread_write, :require_writable], :debug},
+    {:*, "/api/v1/executor/thread/uploads", AiurWeb.ExecutorThreadController, :method_not_allowed, [:executor_thread_write, :require_writable], :debug},
     {:post, "/api/v1/executor/thread/grants", AiurWeb.ExecutorThreadController, :mint_grant, [:supervisor_auth, :require_writable], :debug},
     {:get, "/api/v1/workflows/types", AiurWeb.WorkflowEngineController, :types, [:client_token_read], :debug},
     {:get, "/api/v1/workflows/instances/:ticket", AiurWeb.WorkflowEngineController, :show, [:client_token_read], :debug},

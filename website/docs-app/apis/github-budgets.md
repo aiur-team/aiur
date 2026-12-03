@@ -95,6 +95,7 @@ they cannot replace the primary Core window used by Units and dispatch.
 The REST `/rate_limit` refresh updates Core from its `resources.core` value.
 Dispatch expedites one asynchronous probe when a Core hold uses a sample older
 than two minutes. Dispatch resumes when the resulting observation clears the hold.
+If the quota server takes more than 250 ms to answer an admission probe, Aiur defers new dispatch until a later poll.
 
 The GraphQL window comes from GraphQL response headers or `rateLimit` data; the
 REST response's `resources.graphql` value does not update it.
@@ -138,6 +139,11 @@ use the first resource after `/repos/{owner}/{repo}`; a bare repository read is
 
 This makes those admissions visible by endpoint; it does not itself reduce
 quota. Use `aiur usage github` for code-caller attribution.
+
+The daemon checks Core callers once a minute using the same points-per-hour
+calculation as the caller ranking. A caller exceeding 20% of the observed
+Core limit raises one named attention per quota window. Worker wrapper calls
+and free `304` responses do not contribute to that alert.
 
 ### Ownership callers
 

@@ -403,3 +403,81 @@ lock_restart_build
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+const readinessRestart = String.raw`
+source "$1"
+AIUR_RELEASE_DIR="$TMPDIR/release"
+AIUR_BG_STATE_DIR="$TMPDIR/state"
+AIUR_RESTART_START_ATTEMPTS=1
+AIUR_NODE_GRACE_TICKS=10
+export TEST_RESTART_PID="$$"
+prepare_restart_handoff() { export AIUR_RESTART_HANDOFF_ID=handoff-test; }
+cmd_stop() { :; }
+tmux() { return 0; }
+dispatch_run() {
+  local release_bin="$TMPDIR/rpc"
+  wait_for_session_startup tmux socket conf session /dev/null 1
+}
+run_control_rpc() {
+  if [ "$TEST_MODE" = missing-report ]; then
+    echo 'handoff report timed out' >&2
+    return 124
+  fi
+  echo 'HANDOFF handoff-test adopted=1 fallback=0'
+}
+cmd_restart --keep-agents --no-build
+`;
+
+function restartWithReadiness(mode, releaseRpc) {
+  const root = mkdtempSync(path.join(tmpdir(), "aiur-restart-readiness-"));
+  try {
+    writeFileSync(path.join(root, "rpc"), "#!/bin/bash\n" + releaseRpc + "\n", { mode: 0o755 });
+    const bashArgs = ["bash", "-c", readinessRestart, "restart-test", engine];
+    const command = mode === "signal" ? ["setsid", ...bashArgs] : bashArgs;
+    const result = spawnSync(command[0], command.slice(1), {
+      encoding: "utf8",
+      env: { HOME: root, TMPDIR: root, PATH: process.env.PATH, TEST_MODE: mode, AIUR_CONTROL_RPC_TIMEOUT_SECONDS: "10" },
+      timeout: 3500,
+    });
+    const rpcScratch = readdirSync(root).filter((name) => name.startsWith("aiur-control-rpc-"));
+    return { ...result, rpcScratch };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("keep-agents restart returns after readiness even if an RPC descendant retains stdout", () => {
+  const result = restartWithReadiness("healthy", "sleep 5 &\necho __AIUR_CONTROL_READY__");
+  expect(result.error).toBeUndefined();
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout).toContain("HANDOFF handoff-test adopted=1");
+});
+
+test("keep-agents restart exits nonzero when the readiness RPC exceeds the boot budget", () => {
+  const result = restartWithReadiness("stalled", "exec sleep 5");
+  expect(result.error).toBeUndefined();
+  expect(result.status, result.stderr).toBe(1);
+  expect(result.stderr).toContain("control plane at unknown did not become ready within 1s");
+});
+
+test("keep-agents restart reports a missing handoff confirmation without reporting the daemon stopped", () => {
+  const result = restartWithReadiness("missing-report", "echo __AIUR_CONTROL_READY__");
+  expect(result.error).toBeUndefined();
+  expect(result.status, result.stderr).toBe(124);
+  expect(result.stderr).toContain("daemon started; handoff outcome unavailable");
+  expect(result.stderr).not.toContain("daemon is STOPPED");
+});
+
+test.skipIf(process.platform !== "linux")("keep-agents restart finishes readiness after a deferred group signal", () => {
+  const result = restartWithReadiness("signal", String.raw`
+if [ ! -f "$TMPDIR/interrupted" ]; then
+  touch "$TMPDIR/interrupted"
+  kill -TERM -- "-$TEST_RESTART_PID"
+fi
+echo __AIUR_CONTROL_READY__
+`);
+  expect(result.error).toBeUndefined();
+  expect(result.status, result.stderr).toBe(143);
+  expect(result.stdout).toContain("HANDOFF handoff-test adopted=1");
+  expect(result.rpcScratch).toEqual([]);
+});

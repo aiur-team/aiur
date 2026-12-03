@@ -102,7 +102,7 @@ defmodule Aiur.Alerts do
 
     with {:ok, message} <- Config.present_string(message, :missing_message) do
       settings = Config.settings()
-      selected_sound = Sound.select_sound(topic, config, settings)
+      selected_sound = if Keyword.get(opts, :sound, true), do: Sound.select_sound(topic, config, settings)
 
       payload = %{
         "event" => "alert",

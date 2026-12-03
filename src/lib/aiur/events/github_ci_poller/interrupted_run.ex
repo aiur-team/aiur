@@ -9,6 +9,18 @@ defmodule Aiur.Events.GithubCIPoller.InterruptedRun do
 
   @lookup_interval 600
 
+  @spec available_checks([map()], map(), String.t()) :: [map()] | :landing_watch
+  def available_checks([], _entry, _head), do: []
+
+  def available_checks(checks, entry, head) do
+    claimed = get_in(entry, ["landing_reruns", head]) || []
+
+    case Enum.reject(checks, &(RecoverySafety.run_id(&1.url) in claimed)) do
+      [] -> :landing_watch
+      available -> available
+    end
+  end
+
   @spec attempt(map(), String.t()) :: map() | nil
   def attempt(entry, sha) do
     case get_in(entry, ["interrupted_heads", sha]) do

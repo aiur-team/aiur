@@ -40,7 +40,7 @@ defmodule Aiur.GitHub.Quota do
   alias Aiur.GitHub.CredentialRegistry
   alias Aiur.GitHub.{HoldSweep, RequestLog, RequestOrigin, Transport}
 
-  alias Aiur.GitHub.Quota.{Attribution, Coverage, ShellObservations, SnapshotCache, Windows}
+  alias Aiur.GitHub.Quota.{Attribution, CallerCeiling, Coverage, ShellObservations, SnapshotCache, Windows}
   alias Aiur.Instance.LeaseStore
 
   @empty_coverage %{resources: %{}, estimated?: false}
@@ -66,6 +66,7 @@ defmodule Aiur.GitHub.Quota do
 
   @refresh_interval_ms 60_000
   @stale_sample_ms 10 * 60_000
+  @dispatch_status_timeout_ms 250
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
@@ -124,10 +125,11 @@ defmodule Aiur.GitHub.Quota do
     :exit, _reason -> :ok
   end
 
-  @spec dispatch_status(GenServer.server()) :: :available | {:hold, hold()}
+  @spec dispatch_status(GenServer.server()) :: :available | :unavailable | {:hold, hold()}
   def dispatch_status(server \\ __MODULE__) do
-    GenServer.call(server, :dispatch_status)
+    GenServer.call(server, :dispatch_status, @dispatch_status_timeout_ms)
   catch
+    :exit, {:timeout, _call} -> :unavailable
     :exit, _reason -> :available
   end
 
@@ -167,6 +169,7 @@ defmodule Aiur.GitHub.Quota do
       shell_observations: [],
       shell_refreshed_at: nil,
       alerts: MapSet.new(),
+      caller_ceiling_alerts: {nil, MapSet.new()},
       # GitHub's window can predate this process and its in-memory attribution.
       started_at: Keyword.get_lazy(opts, :started_at, fn -> Keyword.get(opts, :clock, &DateTime.utc_now/0).() end),
       clock: Keyword.get(opts, :clock, &DateTime.utc_now/0),
@@ -334,7 +337,7 @@ defmodule Aiur.GitHub.Quota do
   def handle_info(:check_sample_freshness, state) do
     state = maybe_alert_stale_sample(state, state.clock.())
     Process.send_after(self(), :check_sample_freshness, @refresh_interval_ms)
-    {:noreply, state}
+    {:noreply, CallerCeiling.check(state, state.clock.())}
   end
 
   def handle_info({:dispatch_recovery, token}, %{recovery_timer_token: token} = state) do

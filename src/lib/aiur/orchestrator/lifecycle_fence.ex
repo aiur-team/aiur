@@ -18,6 +18,7 @@ defmodule Aiur.Orchestrator.LifecycleFence do
   @pr_anchored_state "pr-watch"
 
   @type t :: %{
+          optional(:pending_item_details) => %{integer() => %{kind: atom(), opened_at: DateTime.t()}},
           generation: pos_integer(),
           authoritative_state: String.t() | nil,
           pending_item_ids: MapSet.t(integer()),
@@ -69,7 +70,20 @@ defmodule Aiur.Orchestrator.LifecycleFence do
         state
 
       issue_id ->
-        update_fence(state, issue_id, &remove_pending_item(&1, item.id))
+        clear_pending_item(state, issue_id, item.id)
+    end
+  end
+
+  @doc false
+  @spec clear_pending_item(State.t(), String.t(), integer()) :: State.t()
+  def clear_pending_item(state, issue_id, item_id), do: update_fence(state, issue_id, &remove_pending_item(&1, item_id))
+
+  @doc false
+  @spec record_held_read_status(State.t(), String.t(), :readable | :cursor_unavailable) :: State.t()
+  def record_held_read_status(state, identifier, status) do
+    case State.find_running_key_by_identifier(state.running, identifier) do
+      nil -> state
+      id -> put_in(state.running[id][:held_read_status], status)
     end
   end
 
@@ -169,33 +183,19 @@ defmodule Aiur.Orchestrator.LifecycleFence do
     end
   end
 
-  # Same rule as `reconcile_observed_state/3` above, applied to the CI
-  # lifecycle's handoffs: a fence on a DEACTIVATED entry has no provider left
-  # to acknowledge its pending item, so it can never close.
-  #
-  # `ci-wait` is the state where that latch is fatal. It is in
-  # `DispatchPolicy.@no_agent_work_states`, so neither the dispatch poll nor
-  # `aiur resume` can ever select the ticket (both answer
-  # `:no_agent_work_state`). Its only two exits are `transition_ci_pass/3` on a
-  # green CI poll and `transition_ci_wait_fallback/2` on the `ci_wait_rewake`
-  # timer — and both are gated on this predicate and merely log when they
-  # refuse. So a trusted comment landing in the seconds after an agent parked
-  # its ticket in `ci-wait` and exited stranded that ticket permanently: CI went
-  # green, nothing moved, no alert fired, and the ticket was absent from the
-  # status board. Only the terminal-observation path has a grace window
-  # (`terminal_fence_expired?/1`); a non-terminal park has none (#2800).
-  #
-  # Admitting the handoff is also what the fence wanted: the item stays queued
-  # and the dispatcher carries the fence forward, so the redispatched agent is
-  # handed it before it does any work.
+  # A deactivated worker cannot acknowledge delivery. Admitting CI handoff
+  # lets the replacement handle the queued input (#2800).
   @spec handoff_blocked?(State.t(), Issue.t()) :: boolean()
-  def handoff_blocked?(%State{} = state, %Issue{} = issue) do
-    case running_fence(state, issue) do
-      {issue_id, _fence} ->
-        not State.deactivated_running_entry?(Map.get(state.running, issue_id))
+  def handoff_blocked?(%State{} = state, %Issue{} = issue), do: handoff_fence(state, issue) != nil
 
-      _none ->
-        false
+  @doc false
+  @spec handoff_fence(State.t(), Issue.t()) :: {String.t(), t()} | nil
+  def handoff_fence(state, issue) do
+    with {issue_id, _fence} = result <- running_fence(state, issue),
+         false <- State.deactivated_running_entry?(Map.get(state.running, issue_id)) do
+      result
+    else
+      _ -> nil
     end
   end
 
@@ -210,12 +210,15 @@ defmodule Aiur.Orchestrator.LifecycleFence do
     entry = Map.fetch!(state.running, issue_id)
     existing_fence = fence_for_entry(entry)
     comment_rework? = trusted_comment_item?(item) and not pr_anchored_entry?(entry)
+    now = DateTime.utc_now()
+    details = get_in(existing_fence, [:pending_item_details]) || %{}
 
     fence = %{
       generation: next_generation(existing_fence),
       authoritative_state: derive_authoritative_state(existing_fence, entry, comment_rework?),
       pending_item_ids: put_pending_item(existing_fence, item.id),
-      opened_at: if(existing_fence, do: existing_fence.opened_at, else: DateTime.utc_now())
+      pending_item_details: Map.put(details, item.id, %{kind: item.category, opened_at: now}),
+      opened_at: if(existing_fence, do: existing_fence.opened_at, else: now)
     }
 
     updated_entry =
@@ -247,7 +250,11 @@ defmodule Aiur.Orchestrator.LifecycleFence do
   defp remove_pending_item(fence, item_id) do
     remaining = MapSet.delete(fence.pending_item_ids, item_id)
 
-    if MapSet.size(remaining) == 0, do: nil, else: %{fence | pending_item_ids: remaining}
+    if MapSet.size(remaining) > 0 do
+      fence
+      |> Map.put(:pending_item_ids, remaining)
+      |> Map.replace_lazy(:pending_item_details, &Map.delete(&1, item_id))
+    end
   end
 
   defp authoritative_item?(%AgentQueueItem{category: :operator_message}), do: true
