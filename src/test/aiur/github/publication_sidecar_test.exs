@@ -55,10 +55,14 @@ defmodule Aiur.GitHub.PublicationSidecarTest do
 
   test "rejects publication after the tested base ref advances", %{tmp_dir: root} do
     fixture = publication_fixture(root)
-    File.write!(Path.join(fixture.workspace, "base-update.txt"), "advanced\n")
-    git!(fixture.workspace, ["add", "base-update.txt"])
-    git!(fixture.workspace, ["commit", "-m", "advance base"])
-    git!(fixture.workspace, ["push", "origin", "HEAD:refs/heads/main"])
+    base_mover = Path.join(root, "base-mover")
+    git!(root, ["clone", "--branch", "main", fixture.repo_url, base_mover])
+    git!(base_mover, ["config", "user.email", "agent@example.test"])
+    git!(base_mover, ["config", "user.name", "Agent"])
+    File.write!(Path.join(base_mover, "base-update.txt"), "advanced\n")
+    git!(base_mover, ["add", "base-update.txt"])
+    git!(base_mover, ["commit", "-m", "advance base"])
+    git!(base_mover, ["push", "origin", "HEAD:refs/heads/main"])
     staging = Path.join(root, "staging")
     File.mkdir!(staging)
 
