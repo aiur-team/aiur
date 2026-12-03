@@ -2,7 +2,7 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed do
   @moduledoc "Built-in ticket delivery metrics, with explicit capture and source coverage."
   @behaviour Aiur.Experiments.MetricPack
   alias Aiur.Experiments.{Coverage, Metric}
-  alias Aiur.Experiments.Packs.DeliverySpeed.{Periods, TelemetrySource, Tickets}
+  alias Aiur.Experiments.Packs.DeliverySpeed.{Periods, TelemetrySource, TicketFlow, Tickets}
   alias Aiur.Experiments.Sources.Common
 
   @definitions [
@@ -10,6 +10,10 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed do
     {"flow", "pr_open_to_merge", "duration", "ms", ["pr_opened_source_time"]},
     {"flow", "start_to_merge", "duration", "ms", []},
     {"flow", "blocker_merge_to_dependent_start", "duration", "ms", ["blocked_by"]},
+    {"flow", "creation_to_final_merge", "duration", "ms", ["ticket_history", "pulls"]},
+    {"flow", "hung_tickets", "binary", "tickets", ["ticket_history", "pulls"]},
+    {"flow", "no_progress_hours", "duration", "hours", ["ticket_history", "pulls"]},
+    {"flow", "post_merge_open_hours", "duration", "hours", ["ticket_history", "pulls"]},
     {"flow", "gap_between_prs", "duration", "ms", ["epic"]},
     {"review", "pr_ready_to_first_review", "duration", "ms", ["pr_opened_source_time", "review_source"]},
     {"review", "review_rounds", "count", "rounds", []},
@@ -57,7 +61,8 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed do
       unit_of_analysis: unit_of_analysis(group, name),
       better: better,
       default_direction: direction(name, better),
-      requires: requires
+      requires: requires,
+      strata_metadata: strata_metadata(name)
     }
   end
 
@@ -69,25 +74,44 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed do
   defp unit_of_analysis(_group, name) when name in ["main_red_events", "reverts", "feature_merge_share", "flaky_failure_rate", "flake_issues_filed"], do: "day"
   defp unit_of_analysis(_group, _name), do: "ticket"
 
+  defp strata_metadata("no_progress_hours"), do: %{"progress_class" => %{"post_treatment" => true}}
+  defp strata_metadata(_name), do: %{}
+
   defp direction("binding_gate", _better), do: "none"
   defp direction(_name, "higher"), do: "increase"
   defp direction(_name, _better), do: "decrease"
 
   @impl true
   def observations(ids, window, ctx) do
-    context =
-      ctx
-      |> Map.put(:include_accounting, Enum.any?(ids, &(&1 in ["spend_per_merged_ticket", "tokens_per_merged_ticket"])))
-      |> Map.put(:metric_ids, ids)
-
-    results =
-      case TelemetrySource.load(window, context) do
-        {:error, reason} -> Map.new(ids, &{&1, Common.unavailable(reason)})
-        {:ok, data} -> Map.new(Enum.filter(metrics(), &(&1.id in ids)), &{&1.id, evaluate(&1, data, window)})
-      end
-
+    {history, delivery} = Enum.split_with(ids, &TicketFlow.metric?/1)
+    ctx = prepare_history(history, ids, window, ctx)
+    telemetry = telemetry(delivery, history, window, ctx)
+    results = Map.merge(TicketFlow.observations(history, window, ctx, telemetry), delivery_observations(delivery, window, telemetry))
     Map.new(results, fn {id, result} -> {id, {result.coverage, result.observations}} end)
   end
+
+  defp prepare_history([], _ids, _window, ctx), do: ctx
+
+  defp prepare_history(_history, ids, window, ctx) do
+    data = TelemetrySource.github_window(window, Map.put(ctx, :metric_ids, ids))
+    Map.put(ctx, :github_window, data)
+  end
+
+  defp telemetry(delivery, history, window, ctx) do
+    if delivery != [] or Enum.any?(history, &TicketFlow.activity_metric?/1) do
+      ctx
+      |> Map.put(:include_accounting, Enum.any?(delivery, &(&1 in ["spend_per_merged_ticket", "tokens_per_merged_ticket"])))
+      |> Map.put(:metric_ids, delivery)
+      |> then(&TelemetrySource.load(window, &1))
+    else
+      {:error, :telemetry_not_required}
+    end
+  end
+
+  defp delivery_observations(ids, _window, {:error, reason}), do: Map.new(ids, &{&1, Common.unavailable(reason)})
+
+  defp delivery_observations(ids, window, {:ok, data}),
+    do: Map.new(Enum.filter(metrics(), &(&1.id in ids)), &{&1.id, evaluate(&1, data, window)})
 
   defp evaluate(%{requires: ["accounting"]} = metric, data, window) do
     case data.accounting do
