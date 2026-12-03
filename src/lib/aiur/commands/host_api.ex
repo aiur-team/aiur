@@ -163,6 +163,24 @@ defmodule Aiur.Commands.HostApi do
 
   def reject(_scope, _decision_id, _payload, _opts), do: {:error, {:invalid_answer, :payload}}
 
+  @doc "Dismisses a scoped Command without an answer using its expected version and an idempotency key."
+  @spec dismiss(scope(), String.t(), map(), keyword()) :: {:ok, map()} | {:error, answer_error()}
+  def dismiss(%{subject: subject} = scope, decision_id, payload, opts) do
+    with {:ok, decision} <- scoped_decision(authorized_tickets(scope, opts), decision_id, opts),
+         {:ok, key} <- required_binary(payload, "idempotency_key", :idempotency_key),
+         {:ok, version} <- expected_version(payload),
+         {:ok, %{decision: dismissed}} <-
+           DecisionStore.dismiss(
+             decision.decision_id,
+             [actor: %{kind: :operator, id: subject}, actor_source: :host_api, expected_version: version, idempotency_key: key],
+             store(opts)
+           ) do
+      {:ok, %{"command" => component(dismissed), "scope" => Scope.to_public(scope)}}
+    end
+  catch
+    :exit, _reason -> {:error, :store_unavailable}
+  end
+
   defp submit(%{subject: subject} = scope, decision_id, payload, opts, keys, operation_fun) do
     with {:ok, decision} <- scoped_decision(authorized_tickets(scope, opts), decision_id, opts),
          {:ok, answer_payload} <- normalize_answer(payload, keys),

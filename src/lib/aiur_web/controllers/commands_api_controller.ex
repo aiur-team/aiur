@@ -2,7 +2,7 @@ defmodule AiurWeb.CommandsApiController do
   @moduledoc """
   End-user Commands API for an embedding host application.
 
-  Reads and answers are scoped by the bearer grant resolved in
+  Reads and mutations are scoped by the bearer grant resolved in
   `AiurWeb.CommandsScopeAuth`; the controller never accepts a ticket set from
   request content. It owns only the HTTP vocabulary: the domain decisions live
   in `Aiur.Commands.HostApi` and the component contract in
@@ -36,12 +36,10 @@ defmodule AiurWeb.CommandsApiController do
   end
 
   @spec answer(Conn.t(), map()) :: Conn.t()
-  def answer(conn, %{"decision_id" => decision_id} = params) do
-    case scope(conn) do
-      {:ok, scope} -> answer_with_scope(conn, scope, decision_id, Map.delete(params, "decision_id"))
-      :error -> unauthorized(conn)
-    end
-  end
+  def answer(conn, params), do: act(conn, :answer, params)
+
+  @spec dismiss(Conn.t(), map()) :: Conn.t()
+  def dismiss(conn, params), do: act(conn, :dismiss, params)
 
   @spec reject(Conn.t(), map()) :: Conn.t()
   def reject(conn, params), do: act(conn, :reject, params)
@@ -54,7 +52,7 @@ defmodule AiurWeb.CommandsApiController do
       {:ok, scope} ->
         case invoke(conn, action, [scope, decision_id, Map.delete(params, "decision_id"), api_opts(conn)]) do
           {:ok, body} -> json(conn, body)
-          {:error, reason} -> render_answer_error(conn, reason)
+          {:error, reason} -> render_action_error(conn, action, reason)
         end
 
       :error ->
@@ -79,13 +77,6 @@ defmodule AiurWeb.CommandsApiController do
 
       :error ->
         unauthorized(conn)
-    end
-  end
-
-  defp answer_with_scope(conn, scope, decision_id, payload) do
-    case invoke(conn, :answer, [scope, decision_id, payload, api_opts(conn)]) do
-      {:ok, body} -> json(conn, body)
-      {:error, reason} -> render_answer_error(conn, reason)
     end
   end
 
@@ -138,19 +129,21 @@ defmodule AiurWeb.CommandsApiController do
 
   defp render_read({:error, _reason}, conn), do: unavailable(conn)
 
-  defp render_answer_error(conn, :not_found), do: error(conn, 404, "command_not_found", "Command not found")
-  defp render_answer_error(conn, :store_unavailable), do: unavailable(conn)
+  defp render_action_error(conn, _action, :not_found), do: error(conn, 404, "command_not_found", "Command not found")
+  defp render_action_error(conn, _action, :store_unavailable), do: unavailable(conn)
 
-  defp render_answer_error(conn, {:invalid_answer, detail}) do
+  defp render_action_error(conn, action, {:invalid_answer, detail}) do
+    label = if action == :dismiss, do: "Dismissal", else: "Answer"
+
     conn
     |> put_status(422)
     |> json(%{
-      "error" => %{"code" => "invalid_request", "message" => "Command answer is invalid"},
-      "command" => ComponentState.error(:validation_failed, "Answer failed validation", reason: detail)
+      "error" => %{"code" => "invalid_request", "message" => "Command #{String.downcase(label)} is invalid"},
+      "command" => ComponentState.error(:validation_failed, "#{label} failed validation", reason: detail)
     })
   end
 
-  defp render_answer_error(conn, {:conflict, detail}) do
+  defp render_action_error(conn, _action, {:conflict, detail}) do
     conn
     |> put_status(409)
     |> json(%{
@@ -159,7 +152,7 @@ defmodule AiurWeb.CommandsApiController do
     })
   end
 
-  defp render_answer_error(conn, _reason), do: unavailable(conn)
+  defp render_action_error(conn, _action, _reason), do: unavailable(conn)
 
   defp unavailable(conn), do: error(conn, 503, "commands_unavailable", "Command service is unavailable")
 
