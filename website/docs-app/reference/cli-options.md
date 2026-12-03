@@ -67,6 +67,12 @@ This table lists flags accepted by the release parser and shared launcher. See t
 | `aiur operator-relay-answer ID --quote TEXT --relayed-by EXECUTOR` | Both flags are required: preserve verbatim operator words and the recording Executor identity. Requires the relay config gate, version, choice and idempotency key. | `aiur operator-relay-answer dec_123 --expected-version 1 --option keep --quote 'keep them' --relayed-by attended-executor --idempotency-key palette-1` |
 | `aiur redispatch 142 --backend codex` | Selects a backend for a ticket redispatch. | `aiur redispatch 142 --backend codex` |
 
+When GitHub REST omits a todo ticket, the dispatcher can recover it through
+GraphQL on the next candidate poll. `aiur status` shows why a ticket
+requested through `--todo` is waiting on a `QUEUE #<id>` line.
+`aiur status --json` includes the observation and repository in
+`queued_ticket_checks` per project.
+
 ## Remote instances
 
 `--instance <name>` selects a daemon from `~/.aiur/remote-instances.yaml` and must lead the arguments (optionally followed by `--request-id`). Commands without it keep using the local daemon. Each registry entry has a URL and exactly one token reference:
@@ -104,6 +110,8 @@ Remote `executor-wait`, `executor-claim`, `executor-release`, and `executor-fast
 ### Pinning a gateway identity
 
 An entry may also carry `gateway_id` (26 lowercase base32 characters), `label` (display only), `tls_pin_sha256` and an `allows:` block (read by the inbound receiver; the CLI and Stream Deck skip it). Older launchers reject registries that use these keys.
+
+Set an entry’s optional `label_prefix` to the peer’s `tracker.github.label_prefix` to recognize its lifecycle labels even without a shared heartbeat store. Use letters, digits, dots, underscores or hyphens. Older launchers and Stream Deck sidecars reject registries that use this key.
 
 An entry with no `url` or token that carries `allows` or `gateway_id` is inbound-only: `--instance <name>` exits 64 and `--instance all` skips it.
 

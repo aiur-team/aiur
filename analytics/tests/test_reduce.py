@@ -79,6 +79,7 @@ class ReduceFilesTest(unittest.TestCase):
             "fleet_capacity_status": "current",
             "fleet_capacity_age_ms": 41,
             "fleet_capacity_observed_at_ms": 1787306400001,
+            "fleet_globally_paused": True,
             "build_gate_enabled": True,
             "build_gate_status": "measured",
             "build_gate_observed_at_ms": 1787306400002,
@@ -109,6 +110,7 @@ class ReduceFilesTest(unittest.TestCase):
         self.assertEqual(sample["fleet_capacity_status"], "current")
         self.assertEqual(sample["fleet_capacity_age_ms"], 41)
         self.assertEqual(sample["fleet_capacity_observed_at_ms"], 1787306400001)
+        self.assertIs(sample["fleet_globally_paused"], True)
         self.assertIs(sample["build_gate_enabled"], True)
         self.assertEqual(sample["build_gate_status"], "measured")
         self.assertEqual(sample["build_gate_observed_at_ms"], 1787306400002)
@@ -228,6 +230,35 @@ class ReduceFilesTest(unittest.TestCase):
 
 
 class BootSummaryTest(unittest.TestCase):
+    def test_run_summary_preserves_fleet_pause_and_resume(self):
+        transitions = [("2026-07-11T01:00:01Z", True), ("2026-07-11T01:00:04Z", False)]
+        records = [
+            {
+                "schema_version": 3,
+                "kind": "fleet_pause",
+                "timestamp": timestamp,
+                "boot_id": "boot-a",
+                "sequence": sequence,
+                "record_id": f"boot-a:{sequence}",
+                "attributes": {"paused": paused},
+            }
+            for sequence, (timestamp, paused) in enumerate(transitions, start=1)
+        ]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "telemetry.ndjson"
+            path.write_text("".join(json.dumps(record) + "\n" for record in records), encoding="utf-8")
+            dataset = reducer.reduce_files([path])
+            summary_path = reducer.write_run_summary(Path(tmp), dataset, "boot-a")
+            summary = json.loads(Path(summary_path).read_text(encoding="utf-8"))
+
+        actual = [
+            (row["timestamp"], row["attributes"]["paused"])
+            for row in summary["records"]
+            if row["kind"] == "fleet_pause"
+        ]
+        self.assertEqual(actual, transitions)
+
     def test_boot_summary_rescopes_actors_and_tickets(self):
         dataset = reducer.reduce_files([SESSION_A, SESSION_B])
         summary = reducer.boot_summary(dataset, "boot-b")

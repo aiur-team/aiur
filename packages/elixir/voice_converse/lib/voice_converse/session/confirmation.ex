@@ -89,6 +89,8 @@ defmodule VoiceConverse.Session.Confirmation do
     end
   end
 
+  defp edit(state, %{kind: :pause}, _opts), do: {:ok, state}
+
   defp edit(state, draft, opts) do
     if Keyword.has_key?(opts, :edited_text) do
       with {:ok, edited, drafts} <-
@@ -124,6 +126,14 @@ defmodule VoiceConverse.Session.Confirmation do
       {:ok, draft, state} -> {:ok, draft, state}
       {:error, :outcome_unknown, state} -> {:error, :outcome_unknown, state}
       {:error, reason, state} -> VoiceConverse.Session.Consult.delivery_failed(state, draft, reason)
+    end
+  end
+
+  defp deliver(state, %{kind: :pause} = draft) do
+    case VoiceConverse.Session.BriefingRequest.confirm(state) do
+      :ok -> {:ok, draft, state}
+      {:ok, _ref} -> {:ok, draft, state}
+      {:error, reason} -> fail_delivery(state, draft, reason)
     end
   end
 

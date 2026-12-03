@@ -71,13 +71,18 @@ defmodule Aiur.Orchestrator.TicketTransition do
     server = Keyword.get_lazy(opts, :handoff_server, &Orchestrator.server/0)
     issue = %Issue{id: issue_id, identifier: opts[:identifier] || issue_id}
 
-    if GenServer.call(server, {:handoff_blocked?, issue}) do
-      {:error, {:executor_message_pending, "An Executor message is waiting. Read and act on it before handing off this ticket."}}
-    else
-      :ok
+    case GenServer.call(server, {:check_handoff_input, issue}) do
+      [] ->
+        :ok
+
+      pending ->
+        {:error,
+         {:executor_message_pending,
+          "Awaiting input delivery for #{Enum.join(pending, ", ")}. " <>
+            "Read pull items with aiur_read_messages and act on them before handoff. Provider items arrive through the normal delivery path."}}
     end
   catch
-    :exit, _reason -> {:error, {:handoff_fence_unavailable, "Aiur could not check for a waiting Executor message. Retry the handoff."}}
+    :exit, _reason -> {:error, {:handoff_fence_unavailable, "Aiur could not check for pending input. Retry the handoff."}}
   end
 
   defp admit_state_write(_issue_id, _target, _writer, _opts), do: :ok

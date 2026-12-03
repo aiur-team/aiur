@@ -58,6 +58,8 @@ defmodule Aiur.Intent.SyncTest do
             table: table,
             store: store,
             interval_ms: 3_600_000,
+            # Keep pulled rows from persisting observations to the application's shared clock.
+            observe_fun: fn _ -> :ok end,
             publish_fun: &Fake.publish(fake, &1),
             pull_fun: &Fake.since(fake, &1, &2, &3)
           ]

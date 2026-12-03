@@ -120,6 +120,7 @@ defmodule AiurWeb.Presenter.Entries do
       queue_depth: Map.get(entry, :queue_depth, 0),
       waiting_reason: Map.get(entry, :waiting_reason, :active),
       waiting: WaitingReason.public_wait(entry),
+      dispatch_wait: Map.get(entry, :dispatch_wait),
       capacity_reason: Map.get(entry, :capacity_reason),
       open_decision_count: Map.get(entry, :open_decision_count, 0),
       open_decision_count_health: Map.get(entry, :open_decision_count_health, :unknown),

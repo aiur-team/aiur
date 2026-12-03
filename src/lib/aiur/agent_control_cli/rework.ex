@@ -119,6 +119,11 @@ defmodule Aiur.AgentControlCLI.Rework do
     0
   end
 
+  defp report_turn(issue, {:ok, :pending}) do
+    IO.puts("aiur: resume pending for #{issue}; the rework label and reason are recorded")
+    0
+  end
+
   defp report_turn(issue, {:ok, _resumed}) do
     IO.puts("aiur: resumed worker for #{issue}")
     0

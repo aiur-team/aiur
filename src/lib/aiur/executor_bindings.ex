@@ -13,6 +13,8 @@ defmodule Aiur.ExecutorBindings do
     {"system.dispatch.unlabelled_supply.resolved", "dispatch:auto"},
     {"system.executor.wakes_stalled", "attention:auto"},
     {"system.executor.wakes_stalled.resolved", "attention:auto"},
+    {"system.ticket_ledger.orphaned_prefix.*", "attention:auto"},
+    {"system.ticket_ledger.orphaned_prefix.*.resolved", "attention:auto"},
     {"system.decision_store.corrupted", "attention:auto"},
     {"system.decision_store.corrupted.resolved", "attention:auto"},
     {"system.dispatch.capacity_starved", "dispatch:auto"},

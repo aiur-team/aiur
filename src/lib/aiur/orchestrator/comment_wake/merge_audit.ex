@@ -3,6 +3,15 @@ defmodule Aiur.Orchestrator.CommentWake.MergeAudit do
 
   require Logger
 
+  alias Aiur.Orchestrator.MergeAttribution
+
+  @doc false
+  @spec audit_merge_transition(term(), String.t() | integer(), String.t() | nil, keyword(), function(), function()) :: term()
+  def audit_merge_transition(:skipped, _identifier, _login, _opts, _allowed, _alert), do: :ok
+
+  def audit_merge_transition(_result, identifier, login, opts, allowed, alert),
+    do: audit_merge_attribution(identifier, MergeAttribution.resolve(login, opts), allowed, alert)
+
   @doc false
   @spec audit_merge_attribution(String.t() | integer(), String.t() | nil, function(), function()) :: term()
   def audit_merge_attribution(

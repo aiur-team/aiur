@@ -1,9 +1,7 @@
 defmodule Aiur.Orchestrator.DispatchPolicy.IssueStates do
   @moduledoc """
-  Issue-state normalization, classification, and contradictory-label resolution. Public API stays on `Aiur.Orchestrator.DispatchPolicy`.
+  Dispatch eligibility and label resolution from caller-supplied ticket states.
   """
-
-  alias Aiur.Config
 
   # States in which, by definition, there is no agent work: the PR is sitting in
   # GitHub's merge queue (`merging`), CI is in flight (`ci-wait`), or the work
@@ -37,8 +35,9 @@ defmodule Aiur.Orchestrator.DispatchPolicy.IssueStates do
   # this, a `blocked_by` blocker that is CLOSED on GitHub reads as non-terminal
   # and holds its blockee undispatchable forever (#2545) — a closed issue cannot
   # be blocking anything.
-  @always_terminal_states ~w(closed budget-exhausted)
-  @known_state_labels ~w(todo in-progress rework ci-wait human-review error done cancelled canceled budget-exhausted merging)
+  # Closed GitHub cancellations retain their cancellation state.
+  @always_terminal_states ~w(closed cancelled budget-exhausted)
+  @known_state_labels ~w(todo in-progress rework ci-wait human-review error done cancelled budget-exhausted merging)
 
   @doc """
   True when the state is terminal: either configured in `tracker.terminal_states`
@@ -105,7 +104,13 @@ defmodule Aiur.Orchestrator.DispatchPolicy.IssueStates do
     end)
   end
 
-  defp foreign_active_label(other_prefix, state, normalized_prefix, active_states, terminal_states) do
+  defp foreign_active_label(
+         other_prefix,
+         state,
+         normalized_prefix,
+         active_states,
+         terminal_states
+       ) do
     normalized_state = normalize_issue_state(state)
 
     case {
@@ -119,7 +124,8 @@ defmodule Aiur.Orchestrator.DispatchPolicy.IssueStates do
   end
 
   defp foreign_terminal_state?(state, terminal_states) do
-    MapSet.member?(terminal_states, state) or state in ~w(done closed cancelled canceled budget-exhausted)
+    MapSet.member?(terminal_states, state) or
+      state in ~w(done closed cancelled canceled budget-exhausted)
   end
 
   @spec normalize_issue_state(term()) :: String.t()
@@ -249,19 +255,15 @@ defmodule Aiur.Orchestrator.DispatchPolicy.IssueStates do
 
   def normalize_state_label(_label), do: ""
 
-  @spec terminal_state_set() :: MapSet.t()
-  def terminal_state_set do
-    Config.settings!().tracker.terminal_states
-    |> Enum.map(&normalize_issue_state/1)
-    |> Enum.filter(&(&1 != ""))
-    |> MapSet.new()
-  end
-
-  @spec active_state_set() :: MapSet.t()
-  def active_state_set do
-    Config.settings!().tracker.active_states
-    |> Enum.map(&normalize_issue_state/1)
-    |> Enum.filter(&(&1 != ""))
-    |> MapSet.new()
+  @doc "Checks the ticket state against normalized active and terminal state sets."
+  @spec dispatch_decision(term(), MapSet.t(), MapSet.t()) ::
+          :dispatch | {:skip, :terminal_state | :no_agent_work_state | :inactive_state}
+  def dispatch_decision(state, active_states, terminal_states) do
+    cond do
+      terminal_issue_state?(state, terminal_states) -> {:skip, :terminal_state}
+      no_agent_work_state?(state) -> {:skip, :no_agent_work_state}
+      not active_issue_state?(state, active_states) -> {:skip, :inactive_state}
+      true -> :dispatch
+    end
   end
 end

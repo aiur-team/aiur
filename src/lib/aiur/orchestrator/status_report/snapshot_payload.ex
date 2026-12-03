@@ -18,6 +18,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
   alias Aiur.Orchestrator.AuthorizationDecline
   alias Aiur.Orchestrator.CapacityBinding
   alias Aiur.Orchestrator.Dispatcher
+  alias Aiur.Orchestrator.Dispatcher.QueuedTickets
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.OperatorMessages, as: OM
   alias Aiur.Orchestrator.PausedReservationAttention
@@ -84,6 +85,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       running: running,
       retrying: retrying,
       idle: idle,
+      queued_ticket_checks: QueuedTickets.status_rows(state, idle),
       # Build CLI rows on demand on the reader, not on every publish (#1837).
       agent_totals: state.agent_totals,
       capacity: capacity,
@@ -211,6 +213,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
         workspace_retained?: not is_nil(Retention.for_ticket(metadata.identifier)),
         pause_reason: pause_reason,
         work_state: work_state,
+        dispatch_decline_reason: state.dispatch_declines[issue_id],
         open_decision_count: open_decision_count,
         stale_for_seconds: stale_for_seconds,
         stall_timeout_seconds: stall_timeout_seconds
@@ -305,15 +308,17 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       identifier: identifier,
       tracker_identity: tracker_identity,
       state: issue && issue.state,
+      tracker_state: issue && issue.state,
       tag: issue && State.issue_tag(issue),
       title: issue && issue.title,
       url: issue && issue.url,
       error: Map.get(retry, :error),
       last_failure_at: Map.get(retry, :last_failure_at),
       work_state: :retrying,
+      tracker_paused: issue && Issue.paused?(issue),
       worker_host: Map.get(retry, :worker_host),
       workspace_path: Map.get(retry, :workspace_path),
-      waiting_reason: WaitingReason.for_retry(),
+      waiting_reason: WaitingReason.for_retry(retry),
       blocked_by: known_blocked_by(issue),
       open_decision_count: open_decision_count,
       open_decision_count_health: open_decision_count_health,
@@ -381,6 +386,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       identifier: identifier,
       tracker_identity: Issue.tracker_identity(issue),
       state: issue.state,
+      tracker_state: issue.state,
       work_state: idle_issue_work_state(issue),
       pause_reason: idle_issue_pause_reason(issue),
       tag: State.issue_tag(issue),

@@ -56,6 +56,10 @@ A rerun not observed within ten minutes raises attention. Journaled attention ho
 
 Runner-queue reporting reuses the open-PR observations already fetched by the landing watcher and adds only the queued workflow-run listing. At the current queue depth this is one Actions REST page per poll. Caller: `landing_watch_runner_queue`; Actions read required. This makes queue pressure visible; it claims no saving.
 
+The landing watcher reads GitHub Actions check suites for the current queue head merge-group commit once per poll (`landing_watch_queue_head_suites`, Checks read). An overdue head is revalidated before recovery with a fresh PR observation and another suite read.
+
+Recovery mutations are attributed to `landing_watch_queue_head_dequeue` and `landing_watch_queue_head_auto_merge`.
+
 A rework handback with no commit since the blocking review reads the PR body's GraphQL `lastEditedAt` once, attributed to `rework_body_edit`, so a body-only fix can pass the [rework guard](/concepts/ticket-lifecycle).
 
 The read costs one GraphQL point per handback attempt and never runs on a poll. Handbacks with a new commit skip it; a failed read counts as no edit.
@@ -88,7 +92,22 @@ A write that fails records nothing.
 
 Main watch debounces base Actions deliveries for two seconds. At the default 120-second cadence, commit lists use GitHub ETags (unchanged responses are free `304`s); push and merge_group run censuses continue. Run fingerprints reuse completed checks until changed, while run and commit dates bound pagination.
 
-Main-watch matches push or merge_group runs to the landed SHA and queue base. Cold 20-SHA census: 43 reads; one changed SHA: five; startup: one permission probe (test counts, not live measurements). Reconciliation caps transport calls at 64; incomplete reads retain known state and mark it unavailable.
+Landing-watch failure classification reuses completed base-run jobs for two
+minutes per head and attempt, then revalidates them with GitHub's ETag. A new
+attempt or updated run fetches its own evidence. The daemon keeps extracted
+test paths by completed job ID, so later polls can reuse them without another
+log download.
+
+Flake issue comments are read for open candidates with comments
+or an unknown comment count. The daemon revalidates those lists per issue.
+
+CI recovery reads an in-flight rerun only when fresh failure checks can affect
+the recovery outcome. Those reads back off for a minute per head and run and
+revalidate with the run's ETag. Rerun writes still check the current GitHub state.
+
+Main-watch matches push or merge_group runs to the landed SHA and queue base. In single-page listing fixtures, the cold 20-SHA census uses 43 reads, and one changed SHA uses five. Startup uses one permission probe. Reconciliation caps transport calls at 64, including [additional Actions pages](/apis/github-polling#poll-cadence).
+
+Incomplete reads retain the last known state and mark it unavailable.
 
 Failure events carry tests, flake classifications and suspects. Evidence uses existing CI callers. Associations use `main_watch_suspects`, App permission checks use `main_watch_permissions`, and canary reruns use `main_watch_canary`.
 
@@ -106,6 +125,10 @@ An idle completed head or any active watched run suppresses canaries; an eligibl
 Each of five sources permits ten pages: at most 40 GraphQL page requests and 10 REST page requests, before transport retries. GraphQL points depend on the query; `rateLimit.cost` supplies the actual charge.
 
 Measured on aiur-team/aiur, 2026-10-12, with a 48-hour merge/Actions range: eight GraphQL pages cost 12 points (176 merges, nine releases and 137 tags across repository history, zero incidents); four REST pages returned 311 runs. This read-only census used the shipped query shapes; no saving is claimed.
+
+Delivery-speed lifecycle metrics use the same caller. Three searches cover the creation cohort and older tickets that are open or closed since window start. Each search permits ten pages.
+
+Aiur reads issue timelines in batches of ten with at most four concurrent reads and a 60-second limit on starting detail reads. Failed or capped reads and timelines that disagree with current labels or issue state mark coverage partial.
 
 ## Daemon local merge queue
 

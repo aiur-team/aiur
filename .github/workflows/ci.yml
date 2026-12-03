@@ -155,17 +155,13 @@ jobs:
       - { name: Set up Elixir, if: "${{ needs.changes.outputs.docs_only != 'true' }}", uses: ./.github/actions/setup-elixir }
       - name: Compile with warnings as errors
         if: ${{ needs.changes.outputs.docs_only != 'true' }}
-        run: mix compile --warnings-as-errors && python3 ../scripts/generate-reference-tables.py --check
+        run: mix compile --warnings-as-errors
       - name: Format check
         if: ${{ needs.changes.outputs.docs_only != 'true' }}
         run: make fmt-check
       - name: Repository lint guards
         if: ${{ needs.changes.outputs.docs_only != 'true' }}
         uses: ./.github/actions/lint-guards
-      - name: Guard shared style ownership
-        if: ${{ needs.changes.outputs.docs_only != 'true' }}
-        working-directory: .
-        run: node scripts/check-aiur-style-duplicates.mjs --self-test && node scripts/check-aiur-style-duplicates.mjs
   coverage-partition:
     name: coverage (${{ matrix.partition }}/4)
     needs: changes

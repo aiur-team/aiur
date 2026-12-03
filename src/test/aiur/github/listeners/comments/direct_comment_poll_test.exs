@@ -304,18 +304,12 @@ defmodule Aiur.GitHub.Listeners.Comments.DirectCommentPollTest do
       receive_barrier({:issue_comments_requested, "11"})
       # poll_github_comments/2 synchronously completes the bounded target scan.
       refute_received {:issue_comments_requested, _}
-      # One pull-request lookup per bounded target, and one request each: the
-      # `head=<owner>:aiur/<n>` probe that used to precede the listing is gone,
-      # so each target issues only the open-pull-request listing read.
-      receive_barrier({:pulls_requested, pulls_13})
-      receive_barrier({:pulls_requested, pulls_11})
+      # Both bounded targets share the complete repository listing.
+      assert_received {:pulls_requested, url}
       refute_received {:pulls_requested, _}
-
-      for url <- [pulls_13, pulls_11] do
-        refute String.contains?(url, "head=")
-        assert String.contains?(url, "state=open")
-        assert URI.decode_query(URI.parse(url).query)["per_page"] == "30"
-      end
+      refute String.contains?(url, "head=")
+      assert String.contains?(url, "state=open")
+      assert URI.decode_query(URI.parse(url).query)["per_page"] == "30"
 
       assert next.since == %{
                "10" => "2026-06-24T12:00:00Z",

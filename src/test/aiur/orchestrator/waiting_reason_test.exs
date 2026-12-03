@@ -254,7 +254,7 @@ defmodule Aiur.Orchestrator.WaitingReasonTest do
 
   describe "for_retry/0" do
     test "every retry-queue row is backing off" do
-      assert WaitingReason.for_retry() == :backing_off
+      assert WaitingReason.for_retry(%{delay_type: :capacity_wait}) == :backing_off
     end
   end
 

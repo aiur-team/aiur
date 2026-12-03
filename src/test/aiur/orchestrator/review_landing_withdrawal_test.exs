@@ -41,10 +41,22 @@ defmodule Aiur.Orchestrator.ReviewLandingWithdrawalTest do
   end
 
   test "an untrusted CHANGES_REQUESTED review does not touch the queue" do
-    event = Map.put(review_event("CHANGES_REQUESTED"), :author_trusted?, false)
+    event = review_event("CHANGES_REQUESTED") |> Map.put(:author_trusted?, false) |> Map.put(:human_merger_allowed_fun, fn _login -> false end)
     ReviewLandingWithdrawal.changes_requested(%State{}, "42", event, opts())
 
     refute_received {:graphql, _operation, _variables}
+  end
+
+  # #8555: agent review has no approval round trip, so a human merger's request-changes must disarm.
+  test "a human merger's CHANGES_REQUESTED review withdraws the landing even from an untrusted account" do
+    event = review_event("CHANGES_REQUESTED") |> Map.put(:author_trusted?, false)
+
+    ReviewLandingWithdrawal.changes_requested(%State{}, "42", Map.put(event, :human_merger_allowed_fun, fn _login -> false end), opts())
+    refute_received {:graphql, _operation, _variables}
+
+    ReviewLandingWithdrawal.changes_requested(%State{}, "42", Map.put(event, :human_merger_allowed_fun, &(&1 == "reviewer")), opts())
+    assert_received {:graphql, "AiurDequeuePullRequest", %{"id" => "PR_77"}}
+    assert_received {:graphql, "AiurDisableAutoMerge", %{"id" => "PR_77"}}
   end
 
   test "a CHANGES_REQUESTED review on a since-approved or newer head does not touch the queue" do

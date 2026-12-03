@@ -3,7 +3,7 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
   require Logger
   alias Aiur.{AlertFeed, Config, Signal}
   alias Aiur.CI.{FailureDigest, FlakePolicy, TransientNetworkFailure}
-  alias Aiur.Events.GithubCIPoller.{ApprovedLandingFailure, BaseCause, Evaluation, FailureObservation, InterruptedRun, RepoWideFailure, RetryEvidence}
+  alias Aiur.Events.GithubCIPoller.{ApprovedLandingFailure, BaseCause, Evaluation, FailureObservation, InterruptedRun, RepoWideFailure, RetryEvidence, StaleBase}
   alias Aiur.Events.GithubCIPoller.RecoverySafety, as: Safety
   alias Aiur.GitHub.CIRecovery
   alias Aiur.GitHub.CIRecoveryStore, as: Store
@@ -96,9 +96,9 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
     end
   end
 
-  # Confirm approved failures live because batch snapshots can miss auto-merge changes (#4672).
   defp recover_current(issue, %{head_sha: sha} = result, entry, opts) do
     cond do
+      StaleBase.hold_for_watcher?(result, opts) -> held(result, "approved_stale_base")
       not unconfirmed_approved_failure?(result) -> recover_entry(issue, result, entry, opts)
       entry["landing_hold"] == sha -> approved_landing_failure(issue, result, opts)
       failed_hold?(entry, sha) -> recover_entry(issue, result, entry, opts)
@@ -342,14 +342,15 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
   end
 
   defp observe_rerun(issue, result, runs, attempt, opts) do
-    observations = Enum.map(runs, &CIRecovery.read("/actions/runs/#{&1["id"]}", opts))
+    fresh? = fresh_failures?(result, attempt)
+    observations = if fresh?, do: Enum.map(runs, &CIRecovery.poll_rerun(&1, result.head_sha, opts)), else: []
 
     case Enum.find(observations, fn observation -> actions_denied?(observation) end) do
       {:error, reason} ->
         rerun_error(issue, result, "rerun_unavailable", reason, opts)
 
       nil ->
-        if fresh_failures?(result, attempt) and Enum.zip(runs, observations) |> Enum.all?(&rerun_completed?(&1, result.head_sha)) do
+        if fresh? and Enum.zip(runs, observations) |> Enum.all?(&rerun_completed?(&1, result.head_sha)) do
           RetryEvidence.enqueue(result.head_sha, attempt, opts)
           maybe_retry_again(issue, result, attempt, opts)
         else

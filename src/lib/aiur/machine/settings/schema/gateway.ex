@@ -2,6 +2,7 @@ defmodule Aiur.Machine.Settings.Schema.Gateway do
   @moduledoc false
   use Ecto.Schema
   import Ecto.Changeset
+  alias Aiur.Config.InstanceKey
   alias Aiur.Gateway.Capabilities
   alias Aiur.Machine.Settings.Validation
 
@@ -11,6 +12,7 @@ defmodule Aiur.Machine.Settings.Schema.Gateway do
     field(:port, :integer, default: 4710)
     field(:endpoints, {:array, :string}, default: [])
     field(:capabilities, {:array, :string}, default: [])
+    field(:protected_instances, {:array, :string}, default: ["5c1b32aea9"])
   end
 
   @spec changeset(struct(), map()) :: Ecto.Changeset.t()
@@ -23,5 +25,8 @@ defmodule Aiur.Machine.Settings.Schema.Gateway do
       Validation.check(key, Capabilities.valid?(list), "must contain at most 32 assets:<slug> or capability:<slug> entries")
     end)
     |> validate_change(:endpoints, fn key, urls -> Validation.check(key, Enum.all?(urls, &Validation.endpoint?/1), "must contain absolute HTTP(S) URLs without path, query or fragment") end)
+    |> validate_change(:protected_instances, fn key, keys ->
+      Validation.check(key, Enum.all?(keys, &InstanceKey.valid?/1), "must contain daemon instance keys (1..64 letters, digits, underscores or hyphens)")
+    end)
   end
 end
