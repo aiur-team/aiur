@@ -18,7 +18,7 @@ defmodule AiurWeb.GithubWebhook.RelayAuth do
          %{gateway_id: ^gateway_id} <- Identity.current(),
          ["Bearer " <> token] <- get_req_header(conn, "authorization"),
          {:ok, %{peer: peer, name: name, categories: categories}} when is_binary(peer) <- Aiur.ClientTokens.authenticate_full(token),
-         true <- "read" in categories and enrolled_relay?(peer, name),
+         true <- "relay" in categories and enrolled_relay?(peer, name),
          [received] <- get_req_header(conn, "x-aiur-received-at"),
          {milliseconds, ""} <- Integer.parse(received),
          true <- fresh?(milliseconds),
@@ -32,7 +32,7 @@ defmodule AiurWeb.GithubWebhook.RelayAuth do
   defp enrolled_relay?(peer, token_name) do
     case Registry.get() do
       {:ok, %{peers: peers, last_error: nil}} ->
-        Enum.any?(peers, fn {_name, entry} -> entry.gateway_id == peer and "read" in entry.categories and token_name in entry.credentials end)
+        Enum.any?(peers, fn {_name, entry} -> entry.gateway_id == peer and "relay" in entry.categories and token_name in entry.credentials end)
 
       _unavailable ->
         false

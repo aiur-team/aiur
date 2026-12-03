@@ -11,6 +11,9 @@ defmodule Aiur.Config.Schema.Webhooks do
     # @config-reference config-configuration-04 webhooks.repos
     # @config-detail webhooks.repos | list of `owner/name` | `[]` | Repos expected to deliver webhooks. A hint only. A listed repo keeps polling at full rate until it actually delivers. |
     field(:repos, {:array, :string}, default: [])
+    # @config-reference config-configuration-04 webhooks.relay_allowed_hosts
+    # @config-detail webhooks.relay_allowed_hosts | list of hostnames or IPs | `[]` | Exact additional HTTPS hosts allowed as webhook relay destinations. |
+    field(:relay_allowed_hosts, {:array, :string}, default: [])
     # @config-reference config-configuration-04 webhooks.relay_targets
     # @config-detail webhooks.relay_targets | map of owner/name to peer names | `%{}` | Registered gateway names serving each repo. Set only on the public ingress. |
     field(:relay_targets, :map, default: %{})
@@ -44,8 +47,9 @@ defmodule Aiur.Config.Schema.Webhooks do
   @spec changeset(%__MODULE__{}, map()) :: Ecto.Changeset.t()
   def changeset(schema, attrs) do
     schema
-    |> cast(attrs, [:repos, :relay_targets, :secrets_file, :silence_threshold_seconds, :sweep_interval_seconds, :poll_widen_factor], empty_values: [])
+    |> cast(attrs, [:repos, :relay_allowed_hosts, :relay_targets, :secrets_file, :silence_threshold_seconds, :sweep_interval_seconds, :poll_widen_factor], empty_values: [])
     |> validate_format(:secrets_file, ~r/\A(~)?\//, message: "must be absolute or start with ~/")
+    |> validate_change(:relay_allowed_hosts, &validate_relay_allowed_hosts/2)
     |> validate_change(:relay_targets, &validate_relay_targets/2)
     |> validate_number(:silence_threshold_seconds, greater_than: 0)
     |> validate_number(:sweep_interval_seconds, greater_than: 0)
@@ -54,6 +58,17 @@ defmodule Aiur.Config.Schema.Webhooks do
       message: "must be at least 1.0; webhook mode may only widen the poll interval, never shorten it"
     )
   end
+
+  defp validate_relay_allowed_hosts(key, hosts) do
+    if Enum.all?(hosts, &valid_relay_host?/1), do: [], else: [{key, "must contain exact hostnames or IP addresses"}]
+  end
+
+  defp valid_relay_host?(host) when is_binary(host) do
+    Regex.match?(~r/\A[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\z/, host) or
+      match?({:ok, _address}, :inet.parse_ipv6strict_address(String.to_charlist(host)))
+  end
+
+  defp valid_relay_host?(_host), do: false
 
   defp validate_relay_targets(key, targets) do
     if Enum.all?(targets, fn {repo, peers} ->
