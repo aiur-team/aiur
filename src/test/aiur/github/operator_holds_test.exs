@@ -1,8 +1,8 @@
 defmodule Aiur.GitHub.OperatorHoldsTest do
   use ExUnit.Case, async: true
 
-  alias Aiur.{Issue, WorkflowEngine}
   alias Aiur.GitHub.OperatorHolds
+  alias Aiur.{Issue, WorkflowEngine}
 
   @applied ~U[2026-10-12 12:00:00Z]
 

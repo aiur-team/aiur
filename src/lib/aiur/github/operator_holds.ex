@@ -1,11 +1,11 @@
 defmodule Aiur.GitHub.OperatorHolds do
   @moduledoc false
 
-  alias Aiur.{Issue, WorkflowEngine}
   alias Aiur.GitHub.{Access, Config, Issues, Labels, TimelineCache}
   alias Aiur.GitHub.DispatchAuthorization.Timeline
   alias Aiur.GitHub.OperatorHolds.Notices
   alias Aiur.Instance.LeaderFence
+  alias Aiur.{Issue, WorkflowEngine}
   alias Aiur.LandingWatch.Journal
   alias Aiur.Orchestrator.TicketTransition
 
@@ -29,13 +29,13 @@ defmodule Aiur.GitHub.OperatorHolds do
 
     with {:ok, decisions} <- evaluate(issue, markers, opts) do
       Enum.reduce_while(decisions, :ok, fn decision, :ok ->
-        case reconcile_hold(issue, decision, prefix, opts) do
-          :ok -> {:cont, :ok}
-          {:error, _reason} = error -> {:halt, error}
-        end
+        issue |> reconcile_hold(decision, prefix, opts) |> continue_reconcile()
       end)
     end
   end
+
+  defp continue_reconcile(:ok), do: {:cont, :ok}
+  defp continue_reconcile({:error, _reason} = error), do: {:halt, error}
 
   defp evaluate(_issue, [], _opts), do: {:ok, []}
 
@@ -74,12 +74,12 @@ defmodule Aiur.GitHub.OperatorHolds do
   defp reconcile_hold(_issue, %{"action" => "wait"}, _prefix, _opts), do: :ok
 
   defp reconcile_hold(issue, %{"label" => label, "action" => action} = hold, prefix, opts) when action in ["remind", "expire"] do
-    if operator_owned?(issue, hold, prefix, opts) do
-      with {:ok, action} <- Notices.reconcile(issue.id, hold, opts) do
-        if action == :release, do: release(issue, label, hold, prefix, opts), else: :ok
-      end
+    with true <- operator_owned?(issue, hold, prefix, opts),
+         {:ok, :release} <- Notices.reconcile(issue.id, hold, opts) do
+      release(issue, label, hold, prefix, opts)
     else
-      :ok
+      {:error, _reason} = error -> error
+      _waiting -> :ok
     end
   end
 

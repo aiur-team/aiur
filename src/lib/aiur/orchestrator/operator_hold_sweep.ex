@@ -4,9 +4,9 @@ defmodule Aiur.Orchestrator.OperatorHoldSweep do
   use GenServer
   require Logger
 
-  alias Aiur.{Issue, Project, TestTicketScope, Tracker}
   alias Aiur.GitHub.{Config, OpenIssueSnapshot, OperatorHolds}
   alias Aiur.Instance.LeaderFence
+  alias Aiur.{Issue, Project, TestTicketScope, Tracker}
 
   @interval_ms :timer.minutes(5)
   @max_snapshot_age_ms :timer.minutes(20)
