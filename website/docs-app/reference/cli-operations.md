@@ -38,15 +38,13 @@ A `workspace_ownership_waiting` row reports the held generation and provider-exi
 
 If a runner exits without recording its local provider and exit remains unproven, the hold stays in place. Run `aiur workspace-recover` to check whether the workspace is idle in the same daemon session. Release after reboot or same-daemon recovery requires an audit record.
 
-Same-daemon recovery requires the recorded local boot ID and the matching on-disk lock. The daemon checks for a live runner, a running entry, and local processes or worker ports using the workspace or its reconstruction stage. If it cannot verify the workspace is idle, it keeps the hold.
+Same-daemon recovery applies to local providers and requires a recorded local boot ID and the matching on-disk lock. The daemon checks for a live runner, a running entry, and local processes or worker ports using the workspace or its reconstruction stage. If it cannot verify the workspace is idle, it keeps the hold.
 
 A stale generation or missing hold triggers reconciliation of the dispatch wait without releasing a replacement generation.
 
 Before release, the daemon appends and fsyncs an audit record with actor, ticket, generation, proof, and timestamp to `workspace-ownership/workspace-recovery-audit.ndjson` in its state directory. Automatic releases identify the guardian; operator retries identify the daemon's OS account.
 
-If writing fails, the lease stays held and status names `aiur workspace-recover <ticket-identifier> <generation>` as the retry command. Same-daemon idle proof requires a recorded boot ID, and remote providers are ineligible.
-
-`aiur status` reports the count and oldest age of current reservations.
+If writing fails, the lease stays held and status names `aiur workspace-recover <ticket-identifier> <generation>` as the retry command.
 
 | Syntax | Default or important interaction | Runnable example |
 | --- | --- | --- |
