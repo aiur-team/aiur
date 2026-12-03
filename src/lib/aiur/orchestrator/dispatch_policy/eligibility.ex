@@ -7,7 +7,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
 
   alias Aiur.BuildQueue.Hints
   alias Aiur.{Commands, Config, Issue}
-  alias Aiur.Orchestrator.{ConfirmedBlockers, DependencyGate, DispatchPolicy.DesignGate, DispatchPolicy.Epic, DispatchPolicy.IssueStates, DispatchPolicy.SpendCap, Slots, State}
+  alias Aiur.Orchestrator.{ConfirmedBlockers, DependencyGate, DispatchPolicy, DispatchPolicy.DesignGate, DispatchPolicy.Epic, DispatchPolicy.IssueStates, DispatchPolicy.SpendCap, Slots, State}
 
   require Logger
 
@@ -156,7 +156,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
 
   @spec optimistic_blockers(Issue.t()) :: [String.t()]
   def optimistic_blockers(issue) do
-    for {%{id: id}, {:satisfied, :optimistic}} <- DependencyGate.verdicts(issue, terminal_state_set()), do: id
+    for {%{id: id}, {:satisfied, :optimistic}} <- DependencyGate.verdicts(issue, DispatchPolicy.terminal_state_set()), do: id
   end
 
   @doc """

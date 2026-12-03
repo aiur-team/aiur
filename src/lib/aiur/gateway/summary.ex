@@ -6,12 +6,13 @@ defmodule Aiur.Gateway.Summary do
   A value that cannot be read is `nil` (JSON `null`), never zero. `ready`, `focus_features` and `paused`
   have no producer yet and are always `nil`. `agents`, `next_queue` and `pending_decisions` are
   `%{state, value, observed_at, age_ms}`: `state` is `"unknown"` with a `nil` value when the store behind them could not be read.
+  At the gateway level, `agents` holds the active agent rows and `local_queue` holds the ordered queue groups.
   """
 
   @spec build(keyword()) :: map()
   def build(opts \\ []) do
-    now = Keyword.get(opts, :now_fun, &DateTime.utc_now/0).()
     data = metadata(Keyword.get(opts, :metadata_fun, metadata_source()))
+    now = Keyword.get(opts, :now_fun, &DateTime.utc_now/0).()
     running = data["agent_count"]
     max = data["agent_capacity"]
     observed_at = now |> DateTime.truncate(:second) |> DateTime.to_iso8601()
@@ -25,6 +26,8 @@ defmodule Aiur.Gateway.Summary do
       connectivity: "online",
       workload: workload(running, max),
       capacity: %{max: max, running: running},
+      agents: signal(data, "agents", observed_at),
+      local_queue: local_queue(data["local_queue"], now, observed_at),
       projects: Enum.map(List.wrap(data["projects"]), &project(&1, observed_at)),
       executor_present: data["executor_present"]
     }
@@ -65,6 +68,12 @@ defmodule Aiur.Gateway.Summary do
       value -> %{state: "known", value: value, observed_at: observed_at, age_ms: 0}
     end
   end
+
+  defp local_queue(%{queues: queues, captured_at: at}, now, _) do
+    %{state: "known", value: queues, observed_at: DateTime.to_iso8601(at), age_ms: max(DateTime.diff(now, at, :millisecond), 0)}
+  end
+
+  defp local_queue(_, _, observed_at), do: signal(%{}, "local_queue", observed_at)
 
   defp workload(running, max) when is_integer(running) and is_integer(max) do
     cond do

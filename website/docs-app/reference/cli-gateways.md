@@ -10,7 +10,7 @@ Each peer's `allows` block in `~/.aiur/remote-instances.yaml` sets what it may d
 | `aiur gateway permissions [<peer>] [--json]` | Lists every peer with its categories, credential count and any open grant Decision. With a peer, adds its last five audit lines. `--json` carries `observed_at`, `age_ms` and `freshness` (the registry file's modified time). `<peer>` is a registry name, label or gateway id. | `aiur gateway permissions nook` |
 | `aiur gateway grant <peer> <categories>` | `read` is written at once. Any other category raises a human-required Decision and is written only after you confirm it on this gateway's dashboard. The peer needs a `gateway_id` in the registry. | `aiur gateway grant nook read,agents` |
 | `aiur gateway revoke <peer> [<categories>]` | With categories, removes just those from the peer; tokens stay but are refused for them. With none, sets `categories: []` and deletes every client token bound to the peer and every name in `allows.credentials`. An unknown peer exits 66. | `aiur gateway revoke nook agents` |
-| `aiur gateway trust <peer> --full` | Same as granting `read,message,executor,agents,tickets,config`, with one Decision. `--full` never includes `trust`. Mutual trust is one command on each gateway. | `aiur gateway trust nook --full` |
+| `aiur gateway trust <peer> --full` | Same as granting `read,message,executor,agents,tickets,config,relay`, with one Decision. `--full` never includes `trust`. Mutual trust is one command on each gateway. | `aiur gateway trust nook --full` |
 | `aiur gateway discover [--port N] [--json]` | Read-only. Probes each registry entry's `url` and every online `tag:gateway` tailnet peer (from `tailscale status --json`, on `--port`, default this daemon's port) with the anonymous `GET /api/v1/gateway/hello`, sending no credential. Rows: `enrolled`, `discovered (not enrolled)`, `identity mismatch` (hello id differs from the pinned `gateway_id`), `answered, unrecognised` (invalid hello fields) and `unreachable` (registry entries only; silent tailnet peers are omitted). Without the `tailscale` binary it lists registry entries and says `Tailscale not found; showing registered gateways only`. `--json` rows carry `observed_at`, `age_ms`, `freshness` and `capabilities`. A peer with no advertisement reports an empty list. An unrecognised, mismatched or unreachable peer reports null. | `aiur gateway discover` |
 | `aiur gateway list [--json]` | Read-only. One row per registry entry: `registered`, connectivity, workload, last seen, gateway id, agents and grants. Each entry is read in parallel (5 s each, `AIUR_GATEWAY_TIMEOUT_SECONDS`) with `agents --json` and the anonymous hello. The last line totals agents: `15 (3 cached)` when some counts come from an offline gateway's cache, `12 + unknown` when an entry has never answered. `--json` emits `{gateways, totals}`; `totals` is `{agents, unknown}` (the sum of known counts, cached included, and the number of rows with no count). Each row carries `gateway`, `registered`, `connectivity`, `reason`, `workload`, `last_workload`, `last_seen_at`, `age_ms`, `freshness`, `gateway_id`, `agents`, `projects`, `owned_tickets`, `executor`, `grants_to_peer` and `grants_from_peer`. `agents`, `last_seen_at` and `age_ms` are null when never reached; `projects`, `owned_tickets`, `executor` and `grants_from_peer` are null until gateways report them. | `aiur gateway list` |
 | `aiur gateway status <gateway> [--json]` | The same fields for one registry entry, one per line. Exits 66 for a name not in the registry. Both commands cache each answering pinned entry's `daemon_key` and repos for `aiur ticket assign --to`, keyed by its pinned `gateway_id`. Assign also fetches the target's current facts with a five-second timeout. An entry whose pin leaves the registry is dropped on the next cache write. | `aiur gateway status nook` |
@@ -34,7 +34,7 @@ Each online answer is cached in `~/.aiur/remote-state/<name>.json`. An offline g
 
 Workload is `active` (running agents), `idle`, or `unknown` unless the gateway is `online`. `saturated`, `paused`, projects, owned tickets and Executor presence are `unknown` until gateways report them.
 
-The hello answer contains `gateway_id`, `gateway_label`, `build`, `tls_fingerprint_sha256` and `enrollment`. When configured, it also contains `capabilities`, a public list of names. [`server.gateway_hello`](./configuration-daemon) turns the endpoint off.
+The hello answer contains `gateway_id`, `gateway_label`, `instance_key`, `build`, `tls_fingerprint_sha256` and `enrollment`. When configured, it also contains `capabilities`, a public list of names. [`server.gateway_hello`](./configuration-daemon) turns the endpoint off.
 
 ## Scripted gateway proofs
 
@@ -131,6 +131,14 @@ On B, a valid enrolment burns the invite, creates a token bound to A's gateway i
 
 Any invited write category becomes a Decision you must confirm signed in (see below), and `join` prints `pending on <n>: …`. Mutual trust needs an invite in each direction.
 
+Join once, then repeat with a new invite from the original joiner. The reverse join fills in the callable URL and token on the existing inbound-only entry for the same gateway ID, preserving its grants. On the issuing side, redemption adds inbound read credentials to the existing callable entry.
+
+Before `gateway join` or `gateway register` replaces the local registry, it saves a mode 0600 copy as `remote-instances.yaml.bak.<UTC-timestamp>`. A failed backup stops the replacement.
+
+Set `gateway.protected_instances` in `~/.aiur/machine` to list protected daemon instance keys. Invite, join, enrolment and grant changes refuse protected instances with `protected_instance`. The receiving daemon also uses its own list to refuse incoming remote control writes.
+
+Join requires an upgraded target that reports its daemon key before the client sends the invite secret. It stores that key as `instance_key` in the registry. For manual entries, set the verified daemon key in that field so the client limits protected targets to read-only control calls, even when the receiving daemon is older.
+
 The enrol route allows 5 attempts a minute per remote IP, then answers 429 even for a correct secret. Behind a proxy or tunnel not listed in `server.trusted_proxies`, every caller shares one address, so five bad attempts pause all enrolment for a minute.
 
 Unknown id and wrong secret return the same 401. A peer's token never exceeds its registry entry: an invited write category works only after you confirm it.
@@ -143,9 +151,11 @@ Hello reports `enrollment: open` while an unused, unexpired invite exists, and `
 
 ## Categories
 
-`read`, `message`, `executor`, `agents`, `tickets` and `config`; `trust` is rejected anywhere in the file.
+`read`, `message`, `executor`, `agents`, `tickets`, `config` and `relay`; `trust` is rejected anywhere in the file.
 
-A call needs its category in **both** the token and the peer's `allows.categories`, or the receiver answers 403 `category_not_granted: <category>`.
+A control call needs its category in **both** the token and the peer's `allows.categories`, or the receiver answers 403 `category_not_granted: <category>`.
+
+The webhook relay endpoint requires `relay` on the enrolled ingress token and its registry entry. See [shared gateway ingress](/apis/github-webhooks#a-shared-gateway-ingress).
 
 Grant changes arriving on `/api/v1/control` get 403 `grants_are_local` and are audited.
 

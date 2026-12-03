@@ -8,7 +8,7 @@ defmodule Aiur.Gateway.Hello do
 
   import Bitwise
 
-  alias Aiur.Gateway.{Capabilities, Identity, Invites}
+  alias Aiur.Gateway.{Capabilities, Identity, Invites, Protection}
 
   @keys ~w(gateway_id gateway_label build tls_fingerprint_sha256 enrollment)a
 
@@ -22,6 +22,7 @@ defmodule Aiur.Gateway.Hello do
     %{
       gateway_id: identity.gateway_id,
       gateway_label: identity.gateway_label,
+      instance_key: Protection.instance_key(),
       build: to_string(Application.spec(:aiur, :vsn) || "unknown"),
       # The daemon never terminates TLS itself, so the pin is the operator-supplied SPKI hash or nil.
       tls_fingerprint_sha256: tls_pin(),

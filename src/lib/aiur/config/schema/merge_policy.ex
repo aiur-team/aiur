@@ -81,7 +81,8 @@ defmodule Aiur.Config.Schema.MergePolicy do
     # @config-detail merge_policy.attribution_scan | boolean | false | Enables the premerge AI-attribution scan of the PR title and body. |
     field(:attribution_scan, :boolean, default: false)
     # @config-reference config-merge-policy-00 merge_policy.review_policy
-    # @config-detail merge_policy.review_policy | map | unset | Repository review mode, basis, and per-ticket overrides keyed by issue number. |
+    # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
+    # @config-detail merge_policy.review_policy | map | unset | Repository review mode, basis, and per-ticket overrides keyed by issue number; `reviewer` (`human` or `agent`), `agent_review_fix_up_to_priority` (default 2) and `always_human_paths` select agent review. |
     field(:review_policy, :map)
     # @config-reference config-merge-policy-00 merge_policy.local_queue
     # @config-detail merge_policy.local_queue | map | unset | Enables daemon-managed local merge gates, optional PR label lanes, and an optional post-merge publish command. Requires ci: external. |

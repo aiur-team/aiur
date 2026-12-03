@@ -388,7 +388,10 @@ ensure_built_locked() {
   fi
 
   if layout_assets_stale "$repo_root" "$elixir_dir/bin/aiur" || [ -n "$(find "$elixir_dir/lib" "$elixir_dir/native" "$elixir_dir/mix.exs" "$elixir_dir/mix.lock" \
-    "$repo_root/packages/elixir/backends/lib" "$repo_root/packages/elixir/backends/mix.exs" -newer "$elixir_dir/bin/aiur" -print -quit 2>/dev/null)" ]; then
+    "$repo_root/packages/elixir/backends/lib" "$repo_root/packages/elixir/backends/mix.exs" \
+    "$repo_root/packages/elixir/agent_runner/lib" "$repo_root/packages/elixir/agent_runner/mix.exs" \
+    "$repo_root/packages/elixir/orchestration/lib" "$repo_root/packages/elixir/orchestration/mix.exs" \
+    -newer "$elixir_dir/bin/aiur" -print -quit 2>/dev/null)" ]; then
     build_aiur
   fi
 }
