@@ -190,6 +190,7 @@ defmodule Aiur.Env.Schema do
     {"AIUR_SUPERVISOR_TOKEN",
      type: :secret, group: :decision_api, purpose: "Bearer-safe token (at least 32 bytes) for the Supervisor Decision API; generate one with `openssl rand -base64 32`; unset or empty disables it."},
     {"AIUR_CI_READINESS_TOKEN", type: :secret, group: :decision_api, purpose: "Operator token for startup CI readiness inspection and `aiur init`."},
+    {"AIUR_REVIEW_POLICY_TOKEN", type: :secret, group: :decision_api, purpose: "Daemon-only GitHub machine-user token for change-class approvals."},
 
     # --- Provider API keys ---
     {"DEEPSEEK_API_KEY", type: :secret, group: :provider_keys, purpose: "DeepSeek backend key; used when a backend config names this env var.", fetch: "platform.deepseek.com -> API Keys"},

@@ -8,6 +8,7 @@ defmodule Aiur.Orchestrator.StatusCLI.AgentsTable do
   alias Aiur.Orchestrator.StatusObservation
   alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Orchestrator.WaitingReason
+  alias Aiur.Workspace.HookActivity
   import Aiur.Orchestrator.ControlCLI.Output, only: [display_identifier: 1]
   import Aiur.EventHumanizerHelpers, only: [map_value: 2]
 
@@ -127,6 +128,9 @@ defmodule Aiur.Orchestrator.StatusCLI.AgentsTable do
 
   @doc false
   @spec agent_activity(term()) :: term()
+  def agent_activity(%{workspace_hook: %{name: _name} = hook}),
+    do: "(#{HookActivity.text(hook)})"
+
   def agent_activity(agent) do
     case Map.get(agent, :work_state, :working) do
       :retrying ->

@@ -105,6 +105,8 @@ instance:
 #   review_policy:                 # omit to keep legacy review behavior
 #     mode: required               # required | off
 #     basis: creative
+#     exempt_classes: []          # opt in to docs, tests or quarantine
+#     exempt_reviewer: review-bot # machine user holding AIUR_REVIEW_POLICY_TOKEN
 #     tickets:
 #       "42": {mode: off, basis: engineering, pull_request: 57}
 #   main_watch:
@@ -191,6 +193,7 @@ workspace:
   # output_warning_bytes: 104857600        # report paths of at least this size (100 MiB)
   # persistent_paths: {assets-local: /srv/aiur-assets}   # existing absolute host directory
 hooks:
+  # slow_alert_ms: 300000 # alert once per running agent hook after five minutes
   after_create: |
     # Aiur runs this in an empty atomic staging directory.
     git clone "$THIS_REPOSITORY_URL" .

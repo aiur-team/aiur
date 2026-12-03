@@ -21,6 +21,7 @@ import collect
 from classification import classify, main_fix
 from github import GitHub
 from local_sources import iso
+from metrics import compute
 
 NOW = datetime.now(timezone.utc).replace(microsecond=0)
 STAMP = iso(NOW)
@@ -48,6 +49,9 @@ class FakeGitHub:
     def issues(self, numbers):
         return {n: issue(n, ("feature:watch", "agent:parked")) if n == 99 else issue(n) for n in numbers}
 
+    def open_issues(self):
+        return []
+
 
 def daemon(args):
     return json.dumps({"sources": {"units_catalog": {"state": "available", "observed_at": STAMP}},
@@ -60,6 +64,41 @@ def daemon(args):
 
 
 class CollectorTest(unittest.TestCase):
+    def test_daily_report_lists_worker_follow_up_with_filer_and_age(self):
+        class OpenBacklog(FakeGitHub):
+            def open_issues(self):
+                return [{
+                    **issue(42, ("needs-triage", "nuc:parked")),
+                    "state": "OPEN", "url": "https://github.com/owner/repo/issues/42",
+                    "author": {"login": "aiur-app"}, "body": (
+                        "Archive receipt failed.\n\n[Originating ticket](https://github.com/owner/repo/issues/7)"
+                        "\n\n## Creation review\n\nno match"),
+                }]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            snapshot = collect.collect("owner/repo", Path(tmp), NOW, OpenBacklog(), daemon)
+        backlog = compute(snapshot)["backlog_to_accept"]
+        self.assertEqual(backlog["unlabelled_count"], 0)
+        [row] = backlog["tickets"]
+        self.assertEqual((row["number"], row["filer"], row["age_hours"]), (42, "aiur-app", 48))
+        self.assertEqual(row["originating_ticket"], "https://github.com/owner/repo/issues/7")
+
+    def test_daily_report_lists_unlabelled_open_issues_but_excludes_queued_ones(self):
+        class OpenBacklog(FakeGitHub):
+            def open_issues(self):
+                return [
+                    {**issue(n, labels), "state": "OPEN", "body": "", "author": None,
+                     "url": f"https://github.com/owner/repo/issues/{n}"}
+                    for n, labels in [(18, ("bug", "agent:paused")), (19, ("agent:queued",)), (20, ("nuc:todo",))]
+                ]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            snapshot = collect.collect("owner/repo", Path(tmp), NOW, OpenBacklog(), daemon)
+        self.assertEqual(snapshot["sources"]["github_backlog"]["state"], "available")
+        backlog = snapshot["backlog_to_accept"]
+        self.assertEqual(backlog["unlabelled_count"], 2)
+        self.assertEqual([row["number"] for row in backlog["tickets"]], [18, 19])
+
     def test_schema_real_sources_and_cross_machine_deduplication(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -259,7 +298,10 @@ class CollectorTest(unittest.TestCase):
         oversized = False
         def run(args):
             expression = next((v[2:] for v in args if v.startswith("q=")), None)
-            if expression is None:
+            if any("issues(states:OPEN" in arg for arg in args):
+                data = {"repository": {"issues": {
+                    "nodes": [], "pageInfo": {"hasNextPage": False}}}}
+            elif expression is None:
                 data = {"repository": {"labels": {
                     "nodes": [{"name": "phase:1"}, {"name": "phase:2"}],
                     "pageInfo": {"hasNextPage": False}}}}
@@ -292,7 +334,7 @@ class CollectorTest(unittest.TestCase):
             for phase in (1, 2):
                 self.assertEqual([c for q, c in requests if q.endswith(f'label:"phase:{phase}"')],
                                  ["null", "100", "200", "300", "400", "500", "600"])
-            self.assertEqual(result["github_cost"]["graphql_points"], 16)
+            self.assertEqual(result["github_cost"]["graphql_points"], 17)
             self.assertEqual(result["github_cost"]["request_ceiling"], 40)
             oversized = True
             result = collect.collect("owner/repo", Path(tmp), NOW, GitHub("owner/repo", run), empty_daemon)
