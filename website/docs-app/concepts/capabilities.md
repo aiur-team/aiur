@@ -153,7 +153,12 @@ At the gateway level, `agents` contains running and paused agents with their tic
 `local_queue` contains local queue groups in rank order, with the ticket number and state of each open item.
 
 Both fields use the same observation envelope. A known empty list is `[]`.
-The queue's age is measured from the queue snapshot so a carried read retains its original age.
+Agent and queue ages follow their source snapshots, including carried reads.
+
+On a gateway with registered projects, both lists cover those projects regardless of the dashboard's project selection.
+Each agent and queue group includes its `repo`, and each list's age is measured from its oldest included snapshot.
+
+If a project's source is unreadable, the corresponding gateway-wide list is unknown. Projects without a configured queue contribute no queue groups.
 
 An unreadable or damaged identity is never silently replaced. To reset deliberately,
 stop all instances using this store, back up and remove its `identity.json`, then
