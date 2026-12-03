@@ -1,6 +1,8 @@
 defmodule Aiur.Orchestrator.TrackerTasks do
   @moduledoc false
 
+  require Logger
+
   alias Aiur.Orchestrator.State
 
   @timeout_ms 120_000
@@ -81,13 +83,7 @@ defmodule Aiur.Orchestrator.TrackerTasks do
         state
 
       job ->
-        outcome =
-          case Task.shutdown(job.task, :brutal_kill) do
-            {:ok, value} -> value
-            _ -> {:error, :tracker_task_timeout}
-          end
-
-        {:handled, state} = result(state, ref, outcome)
+        {:handled, state} = result(state, ref, timeout_outcome(job))
         state
     end
   end
@@ -126,8 +122,39 @@ defmodule Aiur.Orchestrator.TrackerTasks do
     %{state | tracker_tasks: jobs}
   end
 
-  # A paginated poll has transport deadlines per request, not an arbitrary batch deadline.
-  defp task_timer(:dispatch_poll, _ref), do: nil
+  @doc false
+  @spec log_stack(map(), String.t()) :: :ok
+  def log_stack(%{task: %{pid: pid}, key: key}, reason) do
+    case Process.info(pid, :current_stacktrace) do
+      {:current_stacktrace, frames} ->
+        stack = Exception.format_stacktrace(Enum.take(frames, 15))
+        Logger.warning("aiur_dispatch_watchdog #{reason} stage=#{inspect(key)} task=#{inspect(pid)}\n#{stack}")
+
+      nil ->
+        :ok
+    end
+  end
+
+  defp timeout_outcome(%{key: key, task: task} = job) when key in [:ci_poll, :dispatch_poll] do
+    case Task.yield(task, 0) do
+      {:ok, value} ->
+        value
+
+      _ ->
+        log_stack(job, "tracker task timed out")
+        # A task in I/O can take time to die. Retire the result immediately.
+        Process.exit(task.pid, :kill)
+        {:error, :tracker_task_timeout}
+    end
+  end
+
+  defp timeout_outcome(job) do
+    case Task.shutdown(job.task, :brutal_kill) do
+      {:ok, value} -> value
+      _ -> {:error, :tracker_task_timeout}
+    end
+  end
+
   defp task_timer({:retry_poll, _id}, ref), do: Process.send_after(self(), {:tracker_task_timeout, ref}, @retry_poll_timeout_ms)
   # Terminal state writes, and the stranded-work reopen, may be waiting for a
   # one-hour GitHub Core budget reset. Their bounded LocalHold retry is the
