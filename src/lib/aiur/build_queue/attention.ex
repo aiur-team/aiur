@@ -109,8 +109,8 @@ defmodule Aiur.BuildQueue.Attention do
     end
   end
 
-  @spec transient_store(boolean()) :: :ok | {:error, term()}
-  def transient_store(resolved?), do: emit(:store_unavailable, nil, %{}, resolved?)
+  @spec transient_store(boolean(), term()) :: :ok | {:error, term()}
+  def transient_store(resolved?, reason), do: emit(:store_unavailable, nil, %{reason: reason}, resolved?)
 
   @spec transient(atom() | tuple(), String.t() | nil, map(), boolean()) :: :ok | {:error, term()}
   def transient(cause, subject, payload, resolved? \\ false) do
@@ -152,7 +152,7 @@ defmodule Aiur.BuildQueue.Attention do
       durable: true,
       refs_only: true,
       bypass_contamination: true,
-      exchange_payload: payload
+      exchange_payload: if(cause == :store_unavailable, do: %{}, else: payload)
     )
   end
 
@@ -285,8 +285,10 @@ defmodule Aiur.BuildQueue.Attention do
   defp message(:inputs_unavailable, _, _),
     do: "Queue readiness unknown: inputs unavailable. Wait; do not promote by hand."
 
-  defp message(:store_unavailable, _, _),
-    do: "Queue store unavailable; promotion paused. Report it; do not edit labels by hand."
+  defp message(:store_unavailable, _, payload) do
+    detail = if reason = payload[:reason], do: " (#{inspect(reason)})", else: ""
+    "Queue store unavailable#{detail}. Promotion paused."
+  end
 
   defp message(:focus_starved, _, payload),
     do: "Focus queue has startable members #{Enum.map_join(Map.get(payload, :members, []), ", ", &"##{&1}")} while lower-ranked sets hold slots."

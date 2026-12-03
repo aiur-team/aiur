@@ -86,6 +86,25 @@ defmodule Aiur.Ownership.MigrationTest do
     assert out =~ "writes: 0"
   end
 
+  test "unmatched maps use the CLI diagnostic channel while stdout stays JSON in dry run and apply" do
+    for apply? <- [false, true] do
+      opts =
+        cli_opts(
+          maps: [" PC =PC", "nuc=PC", "zz=PC"],
+          list_fun: fn -> {:ok, [t(1, [" Pc:Todo ", "nuc:parked"])]} end,
+          json: true,
+          apply: apply?
+        )
+
+      out = capture_io(fn -> assert MigrateCLI.run(opts) == 0 end)
+      writes = if apply?, do: 1, else: 0
+      assert %{"claim" => 1, "writes" => ^writes} = Jason.decode!(out)
+      assert_received {:error, ~s(aiur: warning: --map prefix "nuc" matched no open ticket state labels)}
+      assert_received {:error, ~s(aiur: warning: --map prefix "zz" matched no open ticket state labels)}
+      refute_received {:error, _}
+    end
+  end
+
   test "--apply claims only unowned tickets and reports the write count; a re-run writes nothing" do
     out = capture_io(fn -> assert MigrateCLI.run(cli_opts(apply: true)) == 0 end)
     assert_received {:claim, "1", @pc}

@@ -137,15 +137,14 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
   def issue_dispatch_authorization_deferred?(%Issue{dispatch_authorization: :deferred}), do: true
   def issue_dispatch_authorization_deferred?(_issue), do: false
 
-  # Rework waits too: a dependent PR stacked on an open blocker's PR cannot progress,
-  # so dispatching it only burns no-op rework turns (#4898).
   @spec issue_held_by_dependency?(term(), MapSet.t()) :: boolean()
-  def issue_held_by_dependency?(%Issue{state: state} = issue, terminal_states) when is_binary(state) do
-    if normalize_issue_state(state) in ["todo", "rework"],
+  def issue_held_by_dependency?(%Issue{state: state, blocked_by: [_ | _]} = issue, terminal_states) when is_binary(state) do
+    if normalize_issue_state(state) in ["todo", "in-progress", "rework"] or IssueStates.dispatch_decision(state, DispatchPolicy.active_state_set(), terminal_states) == :dispatch,
       do: holding_blockers(issue, terminal_states) != [],
       else: ConfirmedBlockers.holding(issue) != []
   end
 
+  def issue_held_by_dependency?(%Issue{state: state} = issue, _terminal_states) when is_binary(state), do: ConfirmedBlockers.holding(issue) != []
   def issue_held_by_dependency?(_issue, _terminal_states), do: false
 
   @doc "The hydrated blockers whose effective start-trigger verdict still holds dispatch."
@@ -225,15 +224,15 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
   qualified keys with open blocking Commands. The gate is fail-closed: `:unavailable` (the decision store could
   not be read) returns true, because an open blocking Command is
   indistinguishable from an empty store when the store cannot be read.
-  `nil` (no cycle computed the set) returns false, preserving compatibility
-  before the dispatcher has refreshed the store snapshot.
+  `:unavailable_released` admits dispatch after the ten-minute outage limit.
+  `nil` means the dispatcher has yet to refresh the store snapshot.
 
   The Reconciler must NOT call this directly for its running-agent guard: it
   deliberately fails OPEN there (stopping healthy running agents on a store
   outage would be worse than letting a blocked agent run one more cycle), so
   it checks `MapSet` membership explicitly.
   """
-  @spec blocked_on_decision?(Issue.t(), MapSet.t() | :unavailable | nil) :: boolean()
+  @spec blocked_on_decision?(Issue.t(), MapSet.t() | :unavailable | :unavailable_released | nil) :: boolean()
   def blocked_on_decision?(%Issue{} = issue, %MapSet{} = blocked) do
     MapSet.member?(blocked, Commands.decision_ticket_key(issue))
   end

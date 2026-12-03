@@ -190,8 +190,15 @@ defmodule Aiur.Orchestrator.Dispatcher do
         {:noreply,
          TrackerTasks.start(state, :dispatch_poll, &TrackerHealth.tracker_preflight/0, fn current, result ->
            case result do
-             :ok -> current |> HoldsAndAlerts.clear_tracker_preflight_alert() |> start_ownership_refresh() |> start_poll_reads()
-             {:error, reason} -> current |> FeatureSupply.unavailable() |> HoldsAndAlerts.emit_tracker_preflight_alert(reason) |> finish_poll_cycle()
+             :ok ->
+               current |> HoldsAndAlerts.clear_tracker_preflight_alert() |> start_ownership_refresh() |> start_poll_reads()
+
+             {:error, reason} ->
+               current
+               |> Candidates.invalidate_candidate_snapshot()
+               |> FeatureSupply.unavailable()
+               |> HoldsAndAlerts.emit_tracker_preflight_alert(reason)
+               |> finish_poll_cycle()
            end
          end)}
     end
@@ -256,9 +263,8 @@ defmodule Aiur.Orchestrator.Dispatcher do
 
   def start_candidate_poll(%State{} = state, fetch_fun) do
     cache = Candidates.candidate_list_cache(state)
-    checks = state.explicit_queue_checks
 
-    TrackerTasks.start(state, :dispatch_poll, fn -> QueuedTickets.fetch_poll(checks, fn -> fetch_fun.(cache) end) end, fn current, result ->
+    QueuedTickets.start_poll(state, fn -> fetch_fun.(cache) end, fn current, result ->
       current
       |> dispatch_candidate_poll(fetch_candidate_issues_fun: &QueuedTickets.apply_poll(&1, result))
       |> PollTiming.complete(QueuedTickets.listing_result(result))
@@ -448,6 +454,6 @@ defmodule Aiur.Orchestrator.Dispatcher do
   @doc false
   @spec maybe_choose(State.t(), [Issue.t()], keyword()) :: State.t()
   def maybe_choose(state, issues, opts) do
-    if Slots.available_slots(state) > 0, do: choose_issues(state, issues, opts), else: DispatchBatch.finish(state, opts, nil)
+    if Slots.available_slots(state) > 0, do: choose_issues(state, issues, opts), else: DispatchBatch.finish(state, opts, :no_slots)
   end
 end

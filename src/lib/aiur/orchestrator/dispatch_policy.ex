@@ -25,7 +25,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
   defdelegate read_file_descriptors(), to: Gates
   @spec read_provider_backends() :: [String.t()]
   defdelegate read_provider_backends(), to: Gates
-  @spec read_github_quota() :: :available | {:hold, map()}
+  @spec read_github_quota() :: :available | :unavailable | {:hold, map()}
   defdelegate read_github_quota(), to: Gates
   @spec prewarm_gate(boolean(), atom() | {:error, term()}) :: :dispatch | :hold
   defdelegate prewarm_gate(eager?, phase), to: Gates
@@ -90,7 +90,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
   defdelegate optimistic_blockers(issue), to: Eligibility
   @spec describe_dependency_hold(term(), MapSet.t()) :: String.t()
   defdelegate describe_dependency_hold(issue, terminal_states), to: Eligibility
-  @spec blocked_on_decision?(Issue.t(), MapSet.t() | :unavailable | nil) :: boolean()
+  @spec blocked_on_decision?(Issue.t(), MapSet.t() | :unavailable | :unavailable_released | nil) :: boolean()
   defdelegate blocked_on_decision?(issue, blocked), to: Eligibility
 
   @spec terminal_issue_state?(term(), MapSet.t()) :: boolean()
@@ -272,7 +272,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     dispatch_decision(issue, state, active_states, terminal_states, state.blocked_ticket_ids)
   end
 
-  @spec dispatch_decision(term(), State.t(), MapSet.t(), MapSet.t(), MapSet.t() | :unavailable | nil) ::
+  @spec dispatch_decision(term(), State.t(), MapSet.t(), MapSet.t(), MapSet.t() | :unavailable | :unavailable_released | nil) ::
           :dispatch | {:skip, dispatch_decline_reason()}
   def dispatch_decision(issue, %State{} = state, active_states, terminal_states, blocked_ticket_ids) do
     case dispatch_candidate_decision(issue, state, active_states, terminal_states, blocked_ticket_ids) do
@@ -332,7 +332,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     dispatch_candidate_decision(issue, state, active_states, terminal_states, state.blocked_ticket_ids) == :dispatch
   end
 
-  @spec dispatch_candidate?(Issue.t(), State.t(), MapSet.t(), MapSet.t(), MapSet.t() | :unavailable | nil) ::
+  @spec dispatch_candidate?(Issue.t(), State.t(), MapSet.t(), MapSet.t(), MapSet.t() | :unavailable | :unavailable_released | nil) ::
           boolean()
   def dispatch_candidate?(
         %Issue{} = issue,
@@ -407,7 +407,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
 
   defp in_flight_decline(state, id) do
     cond do
-      TrackerTasks.running?(state, {:retry_poll, id}) -> {:skip, :retry_backoff}
+      TrackerTasks.running?(state, {:retry_poll, id}) -> {:skip, :dispatch_pending}
       TrackerTasks.running?(state, {:startup_release, id}) -> {:skip, :dispatch_pending}
       TrackerTasks.running?(state, {:dispatch_ownership, id}) -> {:skip, :dispatch_pending}
       true -> nil

@@ -209,7 +209,7 @@ defmodule Aiur.BuildQueue.Codec do
   defp decode_value("ok", :outcome), do: {:ok, :ok}
 
   defp decode_value(%{"error" => value}, :outcome) do
-    with {:ok, reason} <- decode_term(value), do: {:ok, {:error, reason}}
+    with {:ok, reason} <- decode_error_reason(value), do: {:ok, {:error, reason}}
   end
 
   defp decode_value(value, :key) do
@@ -221,11 +221,16 @@ defmodule Aiur.BuildQueue.Codec do
 
   defp decode_value(_, _), do: :error
 
+  @spec decode_error_reason(term()) :: {:ok, term()} | :error
+  def decode_error_reason(value), do: decode_term(value)
+
   defp decode_term(value) when is_binary(value) do
     with {:ok, binary} <- Base.decode64(value),
          {term, used} <- :erlang.binary_to_term(binary, [:safe, :used]),
          true <- used == byte_size(binary) do
       {:ok, term}
+    else
+      _ -> :error
     end
   rescue
     ArgumentError -> :error

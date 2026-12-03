@@ -125,6 +125,18 @@ export type VoiceConverseFrame =
       type?: "ended";
       reason: string;
       [k: string]: unknown;
+    })
+  | (Base & {
+      type?: "usage";
+      session_id: string;
+      input_tokens: number | null;
+      output_tokens: number | null;
+      total_tokens: number | null;
+      input_audio_seconds: number;
+      output_audio_seconds: number;
+      estimated_cost_usd: number | null;
+      boundary: "turn_end" | "session_end";
+      [k: string]: unknown;
     });
 
 export interface Base {

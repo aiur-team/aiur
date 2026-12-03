@@ -341,7 +341,7 @@ defmodule Aiur.Orchestrator.TodoCLI do
   end
 
   defp terminal_todo_issue?(issue, labels, config) do
-    normalized_label(Map.get(issue, :state)) == "closed" or
+    normalized_label(Map.get(issue, :state)) in ["closed", "cancelled"] or
       Enum.any?(config.terminal_labels, &MapSet.member?(labels, &1))
   end
 

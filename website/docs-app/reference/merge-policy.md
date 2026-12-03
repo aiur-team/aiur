@@ -130,12 +130,15 @@ merge_policy:
 - The worker posts the findings as a PR review comment whose first line is
   `Agent review at <full-head-SHA>`. The PR body carries an `## Agent review`
   block with `Reviewed head: <full-head-SHA>`.
-- `aiur_set_ticket_state` refuses the handoff until both name the PR head.
-  Then Aiur arms auto-merge pinned to that head. Workers still cannot merge.
-- A push to an armed PR disarms auto-merge unless the contribution is
-  unchanged since the commit of the latest `Agent review at <head>` review,
-  as for an approval. Editing the body's `Reviewed head:` does not count. The worker's next reviewed handoff re-arms it
-  with no Executor approval.
+- `aiur_set_ticket_state` requires both review records to name the PR head.
+  In the Aiur repository, it also requires a passing [`aiur pre-pr` result](/reference/cli-development)
+  with `PASS lint-guards` for that head. Aiur pins auto-merge to the checked head.
+  GitHub's required CI gate still runs lint on the merge group.
+- In the Aiur repository, pushing past the reviewed head disarms auto-merge.
+  Run `aiur pre-pr` and post a fresh agent review for the new head before
+  handing off again. Other repositories carry the review forward when the
+  contribution remains identical. An edit to `Reviewed head:` alone never
+  substitutes for a review comment.
 - Aiur does not arm a PR that changes a path matching `always_human_paths`.
   It also does not arm a PR with a CHANGES_REQUESTED review at the current head.
   A later CHANGES_REQUESTED review from a trusted account or a

@@ -16,6 +16,7 @@ defmodule AiurWeb.Experiments.Metrics do
     guarded? = result["status"] == "insufficient_data"
 
     base = %{
+      ref: metric["ref"],
       label: Map.get(definition, :label, metric["ref"]),
       unit: Map.get(definition, :unit, "Unknown unit"),
       groups: groups,
@@ -29,6 +30,44 @@ defmodule AiurWeb.Experiments.Metrics do
 
     Map.merge(base, inference(result, count, minimum))
   end
+
+  @spec frozen_evidence(String.t(), [map()]) :: [String.t()]
+  def frozen_evidence("delivery-speed/" <> metric, snapshots) do
+    snapshots
+    |> Enum.filter(&is_map/1)
+    |> Enum.group_by(& &1["window_name"])
+    |> Enum.sort_by(fn {name, _} -> name end, :desc)
+    |> Enum.flat_map(fn {name, revisions} ->
+      snapshot = Enum.max_by(revisions, & &1["revision"])
+      evidence = get_in(snapshot, ["metrics", "delivery-speed/" <> metric])
+      frozen_line(name, metric, evidence)
+    end)
+  end
+
+  def frozen_evidence(_ref, _snapshots), do: []
+
+  defp frozen_line(name, metric, %{"coverage" => %{"state" => state}, "summary" => summary}) when is_binary(name) and state in ["captured", "partial"] do
+    case history_summary(metric, summary) do
+      nil -> []
+      text -> ["#{String.capitalize(name)}: #{text}" <> if(state == "partial", do: " (partial coverage)", else: "")]
+    end
+  end
+
+  defp frozen_line(_name, _metric, _evidence), do: []
+
+  defp history_summary("creation_to_final_merge", %{"p50" => p50, "p90" => p90, "max" => max, "censored_n" => censored, "censored_max" => bound}) do
+    "p50 #{number(p50)} ms · p90 #{number(p90)} ms · max #{number(max)} ms · #{censored} censored" <>
+      if(is_number(bound), do: " (oldest ≥ #{number(bound)} ms)", else: "")
+  end
+
+  defp history_summary("hung_tickets", %{"total" => total, "n" => n}), do: "#{total} of #{n} eligible tickets"
+  defp history_summary("no_progress_hours", %{"inactive" => inactive, "deliberate_wait" => wait}), do: "#{number(inactive)} inactive hours · #{number(wait)} deliberate wait hours"
+
+  defp history_summary("post_merge_open_hours", %{"median" => median, "censored_n" => censored, "censored_total" => total}) do
+    "median #{number(median)} hours · #{censored} pending (#{number(total)} hours observed)"
+  end
+
+  defp history_summary(_metric, _summary), do: nil
 
   defp inference(%{"status" => "insufficient_data"}, count, minimum) do
     guard = "not enough data (n #{count} of #{minimum})"

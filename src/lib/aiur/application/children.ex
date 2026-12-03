@@ -10,6 +10,7 @@ defmodule Aiur.Application.Children do
   alias Aiur.Config, as: AiurConfig
   alias Aiur.Executor.Roster
   alias Aiur.Experiments.Auto
+  alias Aiur.Gateway.Discovery
   alias Aiur.GitHub.{Access, BlockerProgress, Config}
   alias Aiur.Instance.{Heartbeat, LeaseStore, RepositoryLeader}
   alias Aiur.Orchestrator.{InstanceHeartbeatMetadata, PremiseChanges}
@@ -234,6 +235,7 @@ defmodule Aiur.Application.Children do
       # over it.
       Aiur.UsageCompaction.Coordinator,
       Aiur.UsageAggregate.Store,
+      Aiur.Signal.StoreOutage,
       Aiur.DecisionStore.ReadModel,
       {Aiur.DecisionStore, name: Aiur.DecisionStore, premise_notifier: &__MODULE__.premise_notifier/1},
       {Aiur.DecisionMetrics.Writer, path: Aiur.DecisionMetrics.metrics_file()},
@@ -273,7 +275,7 @@ defmodule Aiur.Application.Children do
       BuildOrders.child_specs(:history, opts),
       Aiur.TicketContext.child_specs(:late, opts),
       BuildOrders.child_specs(:late, opts),
-      {Aiur.OpenTicketSource, poll_on_start: Application.get_env(:aiur, :open_ticket_poll?, dashboard?)},
+      open_ticket_source_child(dashboard?, github_tracker?),
       # View-state cadence reconciles the pack-status writer; starts after its timerless sources so its first tick never races boot fill.
       BuildOrders.child_specs(:view_state_sweep, opts),
       # Seed the fail-closed admission table before the Orchestrator can perform
@@ -413,23 +415,33 @@ defmodule Aiur.Application.Children do
   end
 
   defp coordination_children(role, github_tracker?, main_watch_enabled?) do
-    store_children = if(LeaseStore.configured?(), do: [Aiur.Gateway.Liveness], else: [])
-
     services =
       []
       |> maybe_service(github_tracker?, Aiur.LandingWatch)
       |> maybe_service(github_tracker?, Aiur.LandingWatch.QuarantineLifter)
       |> maybe_service(github_tracker? and main_watch_enabled?, Aiur.MainWatch)
 
-    store_children ++
-      [
-        {DynamicSupervisor, strategy: :one_for_one, name: Aiur.Instance.GlobalServices},
-        {RepositoryLeader, role: role, services: services, supervisor: Aiur.Instance.GlobalServices}
-      ]
+    [
+      {Aiur.Gateway.Liveness, gateway_liveness_opts()},
+      {DynamicSupervisor, strategy: :one_for_one, name: Aiur.Instance.GlobalServices},
+      {RepositoryLeader, role: role, services: services, supervisor: Aiur.Instance.GlobalServices}
+    ]
+  end
+
+  defp gateway_liveness_opts do
+    if LeaseStore.configured?() do
+      [source: :store]
+    else
+      [source: :hello, hello_fun: &Discovery.fetch_hello/1]
+    end
   end
 
   defp maybe_service(children, true, service), do: children ++ [service]
   defp maybe_service(children, false, _service), do: children
+
+  defp open_ticket_source_child(dashboard?, github_tracker?) do
+    {Aiur.OpenTicketSource, poll_on_start: Application.get_env(:aiur, :open_ticket_poll?, dashboard? or github_tracker?)}
+  end
 
   defp executor_sweep_children do
     if AiurConfig.tracker_kind() == "github", do: [Aiur.ExecutorSweep], else: []
@@ -446,6 +458,10 @@ defmodule Aiur.Application.Children do
   @doc false
   @spec heartbeat_metadata() :: map()
   def heartbeat_metadata, do: InstanceHeartbeatMetadata.metadata(executor_fun: &executor_present/0)
+
+  @doc false
+  @spec gateway_summary_metadata() :: map()
+  def gateway_summary_metadata, do: InstanceHeartbeatMetadata.metadata(executor_fun: &executor_present/0, summary?: true)
 
   # Wired here because orchestration may not depend on the optional executor-attention component.
   # record?: false — a heartbeat must not move the roster's stall evidence.

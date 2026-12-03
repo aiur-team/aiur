@@ -38,6 +38,7 @@ tracker:
   # Under GitHub App auth, github_app.account names the daemon's distinct App bot login,
   # `<app-slug>[bot]`; keep bot_account set to the agents' publishing login.
   # Under tracker.github (not tracker):
+    # peer_prefixes: [nuc]    # default: []; recognize peer lifecycle prefixes for orphan alerts
     # Whole intake list; omit for .github/ALLOWED-CONTRIBUTORS fallback.
     # Explicit {} or null admits nobody. Ids are numeric; logins are API addresses only.
     # allowed_contributors:
@@ -472,6 +473,7 @@ alerts:
 # Optional shared GitHub webhook ingress. The targets are registered gateway names.
 # webhooks:
 #   repos: [owner/repo]
+#   relay_allowed_hosts: []  # exact additional HTTPS hostnames or IP addresses
 #   relay_targets:
 #     owner/repo: [peer-gateway]
 #   secrets_file: ~/.aiur/webhook-secrets.json  # mode 0600, keys are lowercase owner/repo

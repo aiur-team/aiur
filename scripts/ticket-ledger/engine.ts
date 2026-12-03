@@ -52,7 +52,9 @@ function classifyTicket(ticket: Ticket, request: Request): Row[] {
     const state = label.slice(separator + 1);
     return states.has(state) ? [{ prefix, state }] : [];
   });
-  const selected = candidates.find(({ prefix }) => isOwned(prefix, request.owned_prefixes)) ?? candidates[0];
+  const selected = candidates.find(({ prefix }) => prefix === request.owned_prefixes[0])
+    ?? candidates.find(({ prefix }) => isOwned(prefix, request.owned_prefixes))
+    ?? candidates[0];
   if (!selected) return [];
 
   const observed = ticket.updated_at ?? ticket.created_at;

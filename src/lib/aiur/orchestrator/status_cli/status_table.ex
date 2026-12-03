@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.StatusCLI.StatusTable do
   alias Aiur.Orchestrator.StatusReason
   alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Orchestrator.WaitingReason
+  alias Aiur.Orchestrator.WaitingReason.Dispatch
   import Aiur.Orchestrator.ControlCLI.Output, only: [display_identifier: 1]
 
   @doc false
@@ -36,6 +37,7 @@ defmodule Aiur.Orchestrator.StatusCLI.StatusTable do
 
     details =
       [
+        Dispatch.render(Map.get(status, :dispatch_wait)),
         waiting_reason_detail(status),
         dispatch_decline_detail(status),
         AuthorizationDecline.status_detail(status),

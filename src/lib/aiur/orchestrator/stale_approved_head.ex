@@ -1,5 +1,5 @@
 defmodule Aiur.Orchestrator.StaleApprovedHead do
-  @moduledoc "Disarms auto-merge when a pushed PR head changes its approved contribution."
+  @moduledoc "Disarms auto-merge when a push invalidates the evidence used to arm it."
 
   alias Aiur.Events.GithubCIPoller
   alias Aiur.GitHub.LandingWithdrawal
@@ -18,7 +18,7 @@ defmodule Aiur.Orchestrator.StaleApprovedHead do
 
     case read_approved_head(pr_number, opts, @read_retries) do
       {:ok, %{head_sha: head, approved_head_sha: approved} = heads} ->
-        case classify(approved, head, pr_number, opts) do
+        case classify(heads, pr_number, opts) do
           {:changed, %{reason: reason, hunks: hunks}} -> withdraw(ticket, pr_number, approved, head, {reason, hunks, Map.has_key?(heads, :agent_review)}, opts)
           :identical -> :ok
         end
@@ -61,7 +61,9 @@ defmodule Aiur.Orchestrator.StaleApprovedHead do
     :ok
   end
 
-  defp classify(approved, head, pr_number, opts) do
+  defp classify(%{agent_review: :at_arm}, _pr_number, _opts), do: {:changed, %{reason: :agent_review_head_changed, hunks: []}}
+
+  defp classify(%{approved_head_sha: approved, head_sha: head}, pr_number, opts) do
     classifier = Keyword.get(opts, :contribution_classifier, &GithubCIPoller.classify_contribution/4)
     classifier.(approved, head, pr_number, opts)
   end

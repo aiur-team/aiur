@@ -35,8 +35,9 @@ defmodule Aiur.Orchestrator.DispatchPolicy.IssueStates do
   # this, a `blocked_by` blocker that is CLOSED on GitHub reads as non-terminal
   # and holds its blockee undispatchable forever (#2545) — a closed issue cannot
   # be blocking anything.
-  @always_terminal_states ~w(closed budget-exhausted)
-  @known_state_labels ~w(todo in-progress rework ci-wait human-review error done cancelled canceled budget-exhausted merging)
+  # Closed GitHub cancellations retain their cancellation state.
+  @always_terminal_states ~w(closed cancelled budget-exhausted)
+  @known_state_labels ~w(todo in-progress rework ci-wait human-review error done cancelled budget-exhausted merging)
 
   @doc """
   True when the state is terminal: either configured in `tracker.terminal_states`

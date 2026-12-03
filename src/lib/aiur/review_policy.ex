@@ -87,6 +87,31 @@ defmodule Aiur.ReviewPolicy do
 
   def reviewed_head(_body), do: nil
 
+  @doc "Reports missing evidence for an agent review tied to a particular PR head."
+  @spec evidence_error(map(), String.t(), [map()]) :: String.t() | nil
+  def evidence_error(pr, head, reviews) do
+    case reviewed_head(pr["body"]) do
+      sha when is_binary(sha) ->
+        if String.downcase(sha) == String.downcase(head), do: missing_review(pr, head, reviews), else: stale_review_body()
+
+      _ ->
+        stale_review_body()
+    end
+  end
+
+  defp stale_review_body, do: "the `## Agent review` block's `Reviewed head:` is missing or stale"
+
+  defp missing_review(pr, head, reviews) do
+    author = get_in(pr, ["user", "login"])
+
+    if not Enum.any?(reviews, &worker_review_at?(&1, head, author)), do: "no `Agent review at #{head}` PR review comment from the PR author"
+  end
+
+  defp worker_review_at?(review, head, author) do
+    is_binary(author) and review["commit_id"] == head and get_in(review, ["user", "login"]) == author and
+      String.starts_with?(review["body"] || "", "Agent review at #{head}")
+  end
+
   @spec current_agent_review() :: map() | nil
   def current_agent_review do
     case Aiur.Config.settings() do

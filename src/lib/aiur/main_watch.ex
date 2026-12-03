@@ -10,6 +10,7 @@ defmodule Aiur.MainWatch do
   alias Aiur.MergePolicy
 
   @request_limit 64
+  @outage_alert_ms :timer.minutes(15)
 
   @spec enabled?() :: boolean()
   def enabled?, do: MergePolicy.current().main_watch.enabled
@@ -68,7 +69,7 @@ defmodule Aiur.MainWatch do
   end
 
   def handle_call({:inherited, check, base}, _from, server) do
-    now = Keyword.get(server.opts, :now_fun, fn -> System.system_time(:millisecond) end).()
+    now = now_ms(server)
     state = State.record_history(server.data.state, %{checks: [], completed_at: nil}, now)
     {:reply, State.inherited?(state, check, base, server.data.commits), server}
   end
@@ -331,17 +332,14 @@ defmodule Aiur.MainWatch do
   end
 
   defp consume({:ok, result}, server) do
-    now = Keyword.get(server.opts, :now_fun, fn -> System.system_time(:millisecond) end).()
+    now = now_ms(server)
 
     data =
       server.data
       |> Map.put(:commits, commit_order(result.commits, server.data.commits))
-      |> Map.put(:commit_window, result.commits)
-      |> Map.put(:commit_dates, Map.get(result, :commit_dates, []))
-      |> Map.put(:commit_etag, Map.get(result, :commit_etag))
-      |> Map.put(:merge_groups, Map.get(result, :merge_groups, []))
-      |> Map.put(:unavailable, false)
-      |> Map.put(:last_error, nil)
+      |> Map.merge(%{commit_window: result.commits, commit_dates: Map.get(result, :commit_dates, [])})
+      |> Map.merge(%{commit_etag: Map.get(result, :commit_etag), merge_groups: Map.get(result, :merge_groups, [])})
+      |> Map.merge(%{unavailable: false, last_error: nil, unavailable_since_ms: nil, outage_alerted?: false})
 
     data = observe(data, result.observations, now)
     {release_runs, release_events} = observe_release_runs(Map.get(result, :release_runs, []), data.release_runs)
@@ -355,15 +353,20 @@ defmodule Aiur.MainWatch do
 
   defp consume({:error, reason}, server) do
     Logger.warning("main-watch reconcile unavailable: #{inspect(reason)}")
-    pending = server.data.pending
-    event = {"system.main.ci.unavailable", %{reason: inspect(reason)}}
+    now = now_ms(server)
+    since = Map.get(server.data, :unavailable_since_ms) || now
+    alerted? = Map.get(server.data, :outage_alerted?, false)
+    alert? = not alerted? and now - since >= @outage_alert_ms
+    event = {"system.main.ci.unavailable", %{reason: inspect(reason), unavailable_since_ms: since}}
 
     data =
-      if server.data.unavailable do
-        Map.put(server.data, :last_error, status_error(reason))
-      else
-        server.data |> Map.put(:unavailable, true) |> Map.put(:last_error, status_error(reason)) |> Map.put(:pending, pending ++ [event])
-      end
+      Map.merge(server.data, %{
+        unavailable: true,
+        last_error: status_error(reason),
+        unavailable_since_ms: since,
+        outage_alerted?: alerted? or alert?,
+        pending: server.data.pending ++ if(alert?, do: [event], else: [])
+      })
 
     save(%{server | data: data})
   end

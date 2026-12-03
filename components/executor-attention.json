@@ -32,11 +32,13 @@
     "commands",
     "config",
     "event-bus",
+    "gateway-registry",
     "harness-adapters",
     "identity",
     "kernel",
     "listener-modes",
-    "signal"
+    "signal",
+    "workspace"
   ],
   "optional": [
     "accounting",

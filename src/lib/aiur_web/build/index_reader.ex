@@ -1,6 +1,7 @@
 defmodule AiurWeb.Build.IndexReader do
   @moduledoc false
   alias Aiur.BuildOrder.{Index, Metadata}
+  alias Aiur.Orchestrator.WaitingReason.Dispatch
   alias AiurWeb.Build.{Freshness, NowRows, PackRead, PlannedRows, ProgressPRFacts}
   alias AiurWeb.BuildOrder.PlanningSource.PackLoader
   alias AiurWeb.OperatorControlCenter.PayloadLoader
@@ -23,6 +24,7 @@ defmodule AiurWeb.Build.IndexReader do
     now =
       read_part(:now, dirty, parts, fn -> read_now(repo, todo_ids, opts) end)
 
+    now = attach_now_waits(now)
     parts = Map.put(parts, :now, now)
     active = MapSet.new(producer_rows(now), & &1.num)
     context = Index.planning_context(parts, active)
@@ -30,9 +32,10 @@ defmodule AiurWeb.Build.IndexReader do
     planned =
       read_part(:planned, dirty, parts, fn ->
         PlannedRows.build(parts[:queue], context.history_snapshot, active: active, todo_label: context.todo_label, capacity: capacity_reasons(now))
+        |> attach_dispatch_waits(now)
       end)
 
-    nq = read_part(:not_queued, dirty, parts, fn -> context.not_queued end)
+    nq = read_part(:not_queued, dirty, parts, fn -> attach_dispatch_waits(context.not_queued, now) end)
     parts = parts |> Map.put(:planned, planned) |> Map.put(:not_queued, nq)
     Map.put(parts, :packs, fn index -> PackRead.read(index, opts) end)
   end
@@ -48,29 +51,31 @@ defmodule AiurWeb.Build.IndexReader do
     catalog = units_fun.()
     pr_facts = ProgressPRFacts.read(catalog, lookup: Keyword.get(opts, :pr_lookup))
     unit_rows = unit_rows(catalog, repo)
+    units_now = NowRows.build(catalog, repository: repo, todo_ids: todo_ids, pr_facts: pr_facts)
 
-    units_now = NowRows.build(catalog, repository: repo, todo_ids: todo_ids, pr_facts: pr_facts) |> Map.put(:unit_rows, unit_rows)
+    if map_size(units_now.rows) > 0 do
+      Map.put(units_now, :unit_rows, unit_rows)
+    else
+      read_fleet_rows(repo, unit_rows, opts)
+    end
+  end
 
-    result =
-      if map_size(units_now.rows) > 0 do
-        units_now
-      else
-        snapshot_fun = Keyword.get(opts, :running_rows_fun, &Freshness.read_running_rows/1)
+  defp read_fleet_rows(repo, unit_rows, opts) do
+    snapshot_fun = Keyword.get(opts, :running_rows_fun, &Freshness.read_running_rows/1)
 
-        case snapshot_fun.(opts) do
-          {:ok, %{statuses: statuses, running: running}} when is_list(statuses) and is_list(running) ->
-            rows = fleet_rows(statuses, running)
-            NowRows.build(%{status: :ready, snapshot: %{rows: rows}}, repository: repo, pr_facts: ProgressPRFacts.read(rows, lookup: Keyword.get(opts, :pr_lookup)))
+    case snapshot_fun.(opts) do
+      {:ok, %{statuses: statuses, running: running}} when is_list(statuses) and is_list(running) ->
+        rows = fleet_rows(statuses, running)
 
-          {:error, :timeout} ->
-            {:error, :running_snapshot_timeout}
+        NowRows.build(%{status: :ready, snapshot: %{rows: rows}}, repository: repo, pr_facts: ProgressPRFacts.read(rows, lookup: Keyword.get(opts, :pr_lookup)))
+        |> Map.put(:unit_rows, merge_dispatch_waits(unit_rows, statuses, repo))
 
-          {:error, _unavailable} ->
-            {:error, :running_snapshot_unavailable}
-        end
-      end
+      {:error, :timeout} ->
+        {:error, :running_snapshot_timeout}
 
-    if is_map(result), do: Map.put(result, :unit_rows, units_now.unit_rows), else: result
+      {:error, _unavailable} ->
+        {:error, :running_snapshot_unavailable}
+    end
   end
 
   defp open_todo_ids(%{status: :available, tickets: tickets}, settings) when is_list(tickets) do
@@ -102,6 +107,18 @@ defmodule AiurWeb.Build.IndexReader do
 
   defp unit_rows(_catalog, _repo), do: %{}
 
+  defp merge_dispatch_waits(units, statuses, {owner, repo}) do
+    Enum.reduce(statuses, units, fn
+      %{tracker_identity: %{owner: ^owner, repository: ^repo, identifier: id}, dispatch_wait: wait}, rows ->
+        Map.update(rows, id, %{dispatch_wait: wait}, &Map.put(&1, :dispatch_wait, wait))
+
+      _status, rows ->
+        rows
+    end)
+  end
+
+  defp merge_dispatch_waits(units, _fleet, _repo), do: units
+
   defp fleet_rows(statuses, running) do
     running_by_identifier = Map.new(running, &{Map.get(&1, :identifier), &1})
 
@@ -118,6 +135,27 @@ defmodule AiurWeb.Build.IndexReader do
     do: for({id, %{capacity_reason: text}} when is_binary(text) <- rows, {num, ""} <- [Integer.parse(id)], into: %{}, do: {num, String.slice(text, 0, 400)})
 
   defp capacity_reasons(_now), do: %{}
+
+  defp attach_now_waits(%{rows: rows, unit_rows: unit_rows} = now) do
+    %{now | rows: Map.new(rows, fn {id, row} -> {id, put_dispatch_wait(row, unit_rows)} end)}
+  end
+
+  defp attach_now_waits(now), do: now
+
+  defp attach_dispatch_waits(%{rows: rows} = part, %{unit_rows: unit_rows}) do
+    %{part | rows: Enum.map(rows, &put_dispatch_wait(&1, unit_rows))}
+  end
+
+  defp attach_dispatch_waits(part, _now), do: part
+
+  defp put_dispatch_wait(row, unit_rows) do
+    with %{dispatch_wait: %{} = wait} <- unit_rows[to_string(row.num)],
+         text when is_binary(text) <- Dispatch.render(wait) do
+      Map.put(row, :dispatch_wait, String.slice(text, 0, 400))
+    else
+      _ -> row
+    end
+  end
 
   defp producer_rows(%{rows: rows}) when is_map(rows), do: Map.values(rows)
   defp producer_rows(_), do: []

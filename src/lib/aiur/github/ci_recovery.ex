@@ -10,9 +10,9 @@ defmodule Aiur.GitHub.CIRecovery do
            Access.github_graphql(
              Keyword.get(opts, :request_fun, &Access.default_request_fun/1),
              token,
-             "query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){headRefOid headRefName headRepository{nameWithOwner} isDraft state reviewDecision autoMergeRequest{enabledAt} mergeQueueEntry{id}}}}",
+             "query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){headRefOid headRefName baseRefName baseRefOid headRepository{nameWithOwner} isDraft state reviewDecision mergeable autoMergeRequest{enabledAt} mergeQueueEntry{id} reviews(states:APPROVED,last:1){nodes{commit{oid}}}}}}",
              %{owner: owner, repo: repo, number: number},
-             caller: "ci_recovery"
+             caller: Keyword.get(opts, :caller, "ci_recovery")
            ),
          %{} = pr <- get_in(body, ["data", "repository", "pullRequest"]) do
       {:ok, pr}
@@ -65,6 +65,10 @@ defmodule Aiur.GitHub.CIRecovery do
 
   @spec rerun_workflow(integer(), keyword()) :: {:ok, map()} | {:error, term()}
   def rerun_workflow(run, opts), do: request(:post, "/actions/runs/#{run}/rerun", %{}, opts)
+
+  @doc false
+  @spec claim_landing_rerun(String.t(), integer(), String.t(), pos_integer(), keyword()) :: {:ok, map()} | {:error, term()}
+  defdelegate claim_landing_rerun(issue, pr, head, id, opts), to: Aiur.GitHub.CIRecoveryStore
 
   @doc "Merges the base into a PR branch for a fresh merge ref, only while its head is still `head`."
   @spec update_branch(integer(), String.t(), keyword()) :: {:ok, map()} | {:error, term()}

@@ -40,7 +40,7 @@ CI-wait recovery uses the [failure digest](/apis/ci-failure-evidence) and Action
 
 Landing-watch degraded-runner classification reads failed Actions job logs. When a job has a compile step, it also reads up to five recent successful main push runs and their steps to compare against that job's median. These bounded reads use `landing_watch_runner_degradation` and are memoized per poll; they claim no quota saving.
 
-Drafts are ineligible for recovery. Changes-requested PRs get one attention. Cancellation-only checks and empty check lists use the [workflow recovery policy](/apis/ci-failure-evidence). An approved head whose runs Aiur itself cancelled for rework can rerun once so auto-merge can queue.
+Drafts are ineligible for recovery. Changes-requested PRs get one attention. Cancellation-only checks and empty check lists use the [workflow recovery policy](/apis/ci-failure-evidence). The landing watcher uses `landing_watch_cancelled_ci` to check the latest `ci` run for red armed or approved PRs, revalidate the head, and request a whole-workflow rerun.
 
 Failed CI leaves queued or auto-merging approved heads in `ci-wait`. New heads wait with blocking attention until review.
 
@@ -55,6 +55,10 @@ Rework handbacks also read classified PR conversation comments once to catch tru
 A rerun not observed within ten minutes raises attention. Journaled attention holds avoid repeated recovery reads; normal CI polling continues. No saving is claimed.
 
 Runner-queue reporting reuses the open-PR observations already fetched by the landing watcher and adds only the queued workflow-run listing. At the current queue depth this is one Actions REST page per poll. Caller: `landing_watch_runner_queue`; Actions read required. This makes queue pressure visible; it claims no saving.
+
+The landing watcher reads GitHub Actions check suites for the current queue head merge-group commit once per poll (`landing_watch_queue_head_suites`, Checks read). An overdue head is revalidated before recovery with a fresh PR observation and another suite read.
+
+Recovery mutations are attributed to `landing_watch_queue_head_dequeue` and `landing_watch_queue_head_auto_merge`.
 
 A rework handback with no commit since the blocking review reads the PR body's GraphQL `lastEditedAt` once, attributed to `rework_body_edit`, so a body-only fix can pass the [rework guard](/concepts/ticket-lifecycle).
 
@@ -101,7 +105,9 @@ CI recovery reads an in-flight rerun only when fresh failure checks can affect
 the recovery outcome. Those reads back off for a minute per head and run and
 revalidate with the run's ETag. Rerun writes still check the current GitHub state.
 
-Main-watch matches push or merge_group runs to the landed SHA and queue base. Cold 20-SHA census: 43 reads; one changed SHA: five; startup: one permission probe (test counts, not live measurements). Reconciliation caps transport calls at 64; incomplete reads retain known state and mark it unavailable.
+Main-watch matches push or merge_group runs to the landed SHA and queue base. In single-page listing fixtures, the cold 20-SHA census uses 43 reads, and one changed SHA uses five. Startup uses one permission probe. Reconciliation caps transport calls at 64, including [additional Actions pages](/apis/github-polling#poll-cadence).
+
+Incomplete reads retain the last known state and mark it unavailable.
 
 Failure events carry tests, flake classifications and suspects. Evidence uses existing CI callers. Associations use `main_watch_suspects`, App permission checks use `main_watch_permissions`, and canary reruns use `main_watch_canary`.
 
@@ -119,6 +125,10 @@ An idle completed head or any active watched run suppresses canaries; an eligibl
 Each of five sources permits ten pages: at most 40 GraphQL page requests and 10 REST page requests, before transport retries. GraphQL points depend on the query; `rateLimit.cost` supplies the actual charge.
 
 Measured on aiur-team/aiur, 2026-10-12, with a 48-hour merge/Actions range: eight GraphQL pages cost 12 points (176 merges, nine releases and 137 tags across repository history, zero incidents); four REST pages returned 311 runs. This read-only census used the shipped query shapes; no saving is claimed.
+
+Delivery-speed lifecycle metrics use the same caller. Three searches cover the creation cohort and older tickets that are open or closed since window start. Each search permits ten pages.
+
+Aiur reads issue timelines in batches of ten with at most four concurrent reads and a 60-second limit on starting detail reads. Failed or capped reads and timelines that disagree with current labels or issue state mark coverage partial.
 
 ## Daemon local merge queue
 

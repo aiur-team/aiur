@@ -1,7 +1,7 @@
 defmodule Aiur.Orchestrator.MergedTicketPrefixTest do
   use Aiur.TestSupport
 
-  alias Aiur.{Issue, RecentMerge}
+  alias Aiur.{Instance, Issue, RecentMerge}
   alias Aiur.Orchestrator.{CommentWake, MergedTicketReconciler, State}
 
   defmodule Tracker do
@@ -39,7 +39,11 @@ defmodule Aiur.Orchestrator.MergedTicketPrefixTest do
     end
   end
 
-  test "poll reconciliation leaves a foreign issue alone before and after GitHub closes it" do
+  test "poll reconciliation skips a foreign issue quietly before and after GitHub closes it" do
+    path = Workflow.workflow_file_path()
+    write_workflow_file_atomic!(path, File.read!(path) <> "\ninstance:\n  ignore:\n    label_prefixes: [nuc]\n")
+    :ok = Aiur.WorkflowStore.force_reload()
+
     now = DateTime.utc_now()
     issue = %Issue{id: "42", identifier: "42", state: "ci-wait", labels: ["nuc:ci-wait"]}
     closed = %{issue | state: "Closed", state_labels: []}
@@ -71,8 +75,12 @@ defmodule Aiur.Orchestrator.MergedTicketPrefixTest do
       emit_alert_fun: fn _, _ -> flunk("foreign merge raised an attention") end
     ]
 
+    assert Instance.foreign?(issue, issue.labels)
+    before = Instance.ignored_count()
+
     assert {%State{}, [^issue]} = MergedTicketReconciler.reconcile(%State{}, [issue], opts)
     assert {%State{merged_ticket_reconciliations: completed}, []} = MergedTicketReconciler.reconcile(%State{}, [], opts)
     assert MapSet.size(completed) == 0
+    assert Instance.ignored_count() == before
   end
 end

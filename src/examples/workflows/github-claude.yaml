@@ -25,6 +25,7 @@ tracker:
   github:
     repo: your-org/your-repo
     label_prefix: agent
+    # peer_prefixes: [nuc]  # default: []; recognize peer lifecycle prefixes for orphan alerts
     # Required for server-side dispatch authorization. When omitted, Aiur uses
     # the currently resolved CODEOWNERS set and denies dispatch if unavailable.
     allowed_users:
@@ -305,6 +306,7 @@ netlify:
 # Optional shared GitHub webhook ingress. The targets are registered gateway names.
 # webhooks:
 #   repos: [owner/repo]
+#   relay_allowed_hosts: []  # exact additional HTTPS hostnames or IP addresses
 #   relay_targets:
 #     owner/repo: [peer-gateway]
 #   secrets_file: ~/.aiur/webhook-secrets.json  # mode 0600, keys are lowercase owner/repo

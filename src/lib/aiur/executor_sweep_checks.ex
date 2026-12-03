@@ -13,7 +13,7 @@ defmodule Aiur.ExecutorSweep.Checks do
     stale_minutes = Keyword.get(opts, :merge_group_stale_minutes, 15)
     github_freshness_ms = Keyword.get(opts, :github_freshness_ms, 5 * 60_000)
     label_prefix = Keyword.get(opts, :label_prefix, "agent")
-    snapshot = SweepFilter.own(snapshot)
+    snapshot = snapshot |> SweepFilter.own() |> CacheFreshness.drop_expired_prs()
 
     [
       {"unreviewed_prs", [:pull_requests, :tickets], fn -> unreviewed_prs(snapshot, now, unreviewed_minutes) end},

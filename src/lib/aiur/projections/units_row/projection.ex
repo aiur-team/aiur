@@ -70,6 +70,7 @@ defmodule Aiur.Projections.UnitsRow.Projection do
       effort: values.effort,
       account: values.account,
       capacity_reason: status_row && Map.get(status_row, :capacity_reason),
+      dispatch_wait: status_row && Map.get(status_row, :dispatch_wait),
       complexity: values.complexity,
       priority: values.priority,
       build_lane: values.build_lane,
