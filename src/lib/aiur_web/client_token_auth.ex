@@ -73,7 +73,7 @@ defmodule AiurWeb.ClientTokenAuth do
   defp rest_write_allowed?(%Plug.Conn{path_info: ["api", "v1", _, "messages"]}, cats), do: "message" in cats or full?(cats)
   defp rest_write_allowed?(_conn, cats), do: full?(cats)
 
-  defp full?(cats), do: Enum.all?(Aiur.ClientTokens.categories(), &(&1 in cats))
+  defp full?(cats), do: Enum.all?(Aiur.ClientTokens.control_categories(), &(&1 in cats))
 
   # On REST write routes a peer-bound token never exceeds its registry entry: a category the peer's `allows` has not
   # (yet) confirmed is dropped. Reads and the control endpoint skip this; the control endpoint reports the real refusal.

@@ -30,6 +30,10 @@ defmodule Aiur.Orchestrator.InstanceHeartbeatMetadata.ProjectSignals do
     end)
   end
 
+  @doc "Reads the local queue model used by both gateway queue projections."
+  @spec queue_snapshot(keyword()) :: map() | nil
+  def queue_snapshot(opts), do: contained(Keyword.get(opts, :queue_fun, &Aiur.BuildQueue.show/0))
+
   @doc """
   The first startable queue item, per repo. The build queue serves the single configured tracker repo,
   so only that repo is readable; its value is `nil` when the queue is readable but nothing is ready.
@@ -37,7 +41,7 @@ defmodule Aiur.Orchestrator.InstanceHeartbeatMetadata.ProjectSignals do
   @spec next_queue(keyword()) :: %{String.t() => pos_integer() | nil} | nil
   def next_queue(opts \\ []) do
     repo = Keyword.get(opts, :repo_fun, &GitHubConfig.repo/0) |> contained()
-    model = contained(Keyword.get(opts, :queue_fun, &Aiur.BuildQueue.show/0))
+    model = queue_snapshot(opts)
 
     with repo when is_binary(repo) <- repo,
          %{queues: queues, status: :running} <- model do
@@ -50,6 +54,28 @@ defmodule Aiur.Orchestrator.InstanceHeartbeatMetadata.ProjectSignals do
     else
       _ -> nil
     end
+  end
+
+  @doc "Open items in local queue rank order, with the queue read model's capture time."
+  @spec local_queue(keyword()) :: %{queues: [map()], captured_at: DateTime.t()} | nil
+  def local_queue(opts) do
+    case queue_snapshot(opts) do
+      %{status: status, snapshot: %{captured_at: %DateTime{} = at}, queues: queues} when status in [:running, :writes_paused] ->
+        queues = queues |> Enum.sort_by(&{&1.set_rank, &1.queue_id}) |> Enum.map(&queue_summary/1)
+        %{captured_at: at, queues: queues}
+
+      _ ->
+        nil
+    end
+  end
+
+  defp queue_summary(queue) do
+    items =
+      for item <- queue.items, item.state not in [:removed, :completed, :cancelled] do
+        %{number: item.number, state: to_string(item.state)}
+      end
+
+    %{id: queue.queue_id, name: queue.name, items: items}
   end
 
   defp repo_of(ticket) do

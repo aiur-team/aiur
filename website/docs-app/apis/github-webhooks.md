@@ -106,31 +106,31 @@ The webhook shortens reaction time for repository events while polling continues
 | --- | --- |
 | Payload URL | `https://<your-host>/api/v1/github/webhook` |
 | Content type | `application/json` |
-| Secret | The same strong value exported as `AIUR_GITHUB_WEBHOOK_SECRET` to Aiur. |
+| Secret | The signing secret Aiur reads from `webhooks.secrets_file` or `AIUR_GITHUB_WEBHOOK_SECRET`. |
 | Signature | GitHub `X-Hub-Signature-256`, HMAC-SHA256 over the raw request body. |
 | Events | `issues`, `issue_comment`, `pull_request`, `pull_request_review`, `pull_request_review_comment`, `pull_request_review_thread`, `check_run`, `check_suite`, `push`, `branch_protection_rule`, `repository_ruleset`, and `repository`. |
 
 The hostname is yours to choose — `hooks.aiur.dev` is this operator's setup, not a requirement. Hosted instances can receive deliveries directly at their HTTPS `server.public_url`; they do not need a tunnel. Home instances can use a Cloudflare tunnel (`cloudflared tunnel --url`) when they have no public ingress.
 
-Each instance needs its own deliveries. Configure one repository webhook per instance, using its `server.public_url` and `AIUR_GITHUB_WEBHOOK_SECRET`. A home instance may use its tunnel URL alongside hosted URLs.
+Each instance needs direct or relayed deliveries. For direct delivery, create a repository webhook for each receiver. A gateway fleet can instead point each repository's webhook at a shared ingress.
 
 This setup uses repository webhooks because a GitHub App has one webhook URL per App and cannot fan deliveries out to several instances.
 
-`POST /api/v1/github/webhook` has no configuration keys and no bearer credential, authenticates every delivery by its `X-Hub-Signature-256` digest, and fails closed.
+`POST /api/v1/github/webhook` authenticates by the `X-Hub-Signature-256` digest over GitHub's original request body. With `webhooks.secrets_file` set, Aiur looks up the signing secret by the lowercase repository name in the payload. An unlisted repository or unreadable file fails closed. Without that setting, Aiur uses `AIUR_GITHUB_WEBHOOK_SECRET`.
 
 Select every event listed above so `pull_request_review_thread` deliveries reconcile immediately while the scheduled comment sweep remains the loss-recovery path.
 
 | Delivery | Result |
 | --- | --- |
 | Signature header absent, malformed, or mismatched | Rejected with `401`. |
-| `AIUR_GITHUB_WEBHOOK_SECRET` unset or blank | Rejected with `401` and a needs-attention `system.github_webhook.secret_missing` alert; an unset secret never enables unsigned access. |
+| No signing secret configured | Rejected with `401` and a needs-attention `system.github_webhook.secret_missing` alert. Repositories omitted from a configured secrets file receive `401`. |
 | Legacy SHA-1 `X-Hub-Signature` header | Ignored; never accepted as a fallback. |
 | Body larger than 25 MB | Refused, matching GitHub's own delivery ceiling. |
 
 | Webhook state | Polling behavior |
 | --- | --- |
 | Not configured | Polls at `polling.interval_seconds`. |
-| Configured but never delivered | Polls at the full interval until a verified delivery proves the path works. |
+| Configured but never delivered | Polls at the full interval. Raises an attention if polling observes activity and no delivery arrives within the silence threshold after startup. |
 | Delivering | Uses the configured `webhooks.poll_widen_factor` for slower reconciliation polls. |
 | Silent past the threshold | Returns to full polling and raises an attention; a later delivery restores webhook mode. |
 
@@ -145,3 +145,41 @@ A repo that is not proven (or degraded back to full polling) keeps 30-second TTL
 Repository-configuration reads (`:repo_config`) keep a five-minute TTL until Aiur observes both `branch_protection_rule` and `repository_ruleset` deliveries. Push, repository, issue, pull-request, and check-run events do not establish that both rule-change families are covered. If the webhook mode degrades to polling, the recorded event coverage is cleared.
 
 See [Configuration](/reference/configuration#webhooks) for the repository list, silence threshold, sweep interval, and widen factor.
+
+## A shared gateway ingress
+
+1. Choose an always-on gateway. Publish only `POST /api/v1/github/webhook` through its GitHub-facing tunnel. Route all other paths to a 404. Keep the dashboard and `/api/v1/gateway/github-webhook` on the tailnet.
+2. Enroll the ingress with each receiving gateway so the ingress registry has the receiver's HTTPS tailnet URL, pinned gateway ID, and token reference. On each receiver, the ingress registry entry must explicitly list the peer-bound token name under `allows.credentials` and grant it `relay`. To enroll a new ingress, use `aiur gateway invite --grant relay` on the receiving gateway and confirm the relay grant there after enrollment. For an existing ingress, use `aiur token create <name> --peer <ingress-id> --categories relay` on the receiver, list the new name in the ingress peer's `allows.credentials`, and point the ingress's receiver entry at the new token. Confirm `aiur gateway grant <ingress-peer> relay` on the receiving gateway.
+3. On the ingress set `webhooks.repos` to the repositories expected to deliver, and set `webhooks.relay_targets` to the registry names of the gateways serving each repository. On each receiver list the repositories it polls in `webhooks.repos`. Configure the same per-repository signing secret on the ingress and each gateway receiving that repo. Use a mode-0600 JSON file and lowercase repo names with `webhooks.secrets_file`.
+4. In each repository's webhook settings, point the active JSON hook at the ingress URL, supply its signing secret, and subscribe to the events in the table above. After GitHub shows a successful delivery to the new ingress, retire any old hook that should no longer receive traffic.
+
+For example, a Cloudflare named tunnel forwarding to the NUC's local receiver on port 4000 can use these ingress rules:
+
+```yaml
+ingress:
+  - hostname: hooks-nuc.aiur.dev
+    path: ^/api/v1/github/webhook$
+    service: http://127.0.0.1:4000
+  - service: http_status:404
+```
+
+For the NUC rollout, check all four repositories using the repository administrator's `gh` credential and the deployed ingress URL:
+
+```bash
+aiur doctor --webhooks https://hooks-nuc.aiur.dev/api/v1/github/webhook \
+  aiur-team/aiur aiur-team/khala its-everdred/open-game-maker its-everdred/open-games
+```
+
+The check uses GitHub's [repository webhooks API](https://docs.github.com/en/rest/repos/webhooks) with Webhooks read permission. It reports missing subscriptions and the latest delivery's HTTP status. A failed API read is reported as unavailable. The check makes no changes to GitHub.
+
+The ingress accepts HTTPS relay destinations in `100.64.0.0/10` or `fd7a:115c:a1e0::/48`. For a `.ts.net` hostname, every returned address must be in those ranges. The relay connects to a checked address and uses the configured hostname for TLS.
+
+For an additional private HTTPS destination, add its exact hostname or IP to `webhooks.relay_allowed_hosts` on the ingress. A refused peer gets a warning and an attention once per daemon run.
+
+The ingress forwards the original body, signature, event and delivery ID to each configured peer. Receivers authenticate both the enrolled ingress and GitHub's signature, then admit the delivery through their normal deduplication path. A successful admission or duplicate returns a gateway-specific acknowledgment.
+
+Each peer has independent send capacity. The ingress retries unacknowledged sends for up to five minutes using a bounded in-memory queue, so a restart or overflow can drop queued relays. If `webhook-replay` is missing, the ingress raises one attention and expires queued deliveries at the same five-minute limit.
+
+Every receiver continues reconciling with GitHub by polling and returns to the full interval when polling corroborates a delivery gap.
+
+`aiur status` reports the last delivery age for each known repository in the `WEBHOOKS` line. Delivery ages begin when the daemon starts. A replay keeps its original ingress timestamp so a recovered connection cannot make an old delivery look new.

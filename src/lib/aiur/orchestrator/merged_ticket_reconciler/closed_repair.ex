@@ -3,7 +3,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.ClosedRepair do
 
   alias Aiur.GitHub.StatePolicy
   alias Aiur.{Issue, RecentMerge}
-  alias Aiur.Orchestrator.{MergeClosingEvidence, State, TrackerTasks}
+  alias Aiur.Orchestrator.{MergeClosingEvidence, MergeStateWriter, State, TrackerTasks}
 
   @max_repairs_per_poll 5
   @stale_merge_after_seconds 24 * 60 * 60
@@ -33,12 +33,11 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.ClosedRepair do
 
   defp apply_result(state, merge, {:ok, [issue], cache}, opts, record_fun, repair_fun) do
     state = cache_result(state, merge.ticket_id, cache)
-    outcome_gate? = Keyword.get(opts, :repair_outcome_gate_issue_fun, fn _issue -> false end).(issue)
 
     cond do
       checked?(state, merge) -> state
-      not closed?(issue) -> state
-      outcome_gate? -> repair_fun.(state, issue, merge, opts)
+      not closed?(issue) or MergeStateWriter.foreign_issue?(issue) -> state
+      Keyword.get(opts, :repair_outcome_gate_issue_fun, fn _issue -> false end).(issue) -> repair_fun.(state, issue, merge, opts)
       needs_terminal_label_repair?(issue) -> repair_fun.(state, issue, merge, opts)
       true -> record_fun.(state, issue, merge)
     end

@@ -2,6 +2,7 @@ defmodule Aiur.Gateway.SummaryTest do
   use ExUnit.Case, async: true
 
   alias Aiur.Gateway.Summary
+  alias Aiur.Orchestrator.InstanceHeartbeatMetadata
 
   defp build(data, now \\ ~U[2026-11-06 12:00:05Z]), do: Summary.build(now_fun: fn -> now end, metadata_fun: fn -> data end)
 
@@ -36,6 +37,70 @@ defmodule Aiur.Gateway.SummaryTest do
 
   test "a failing reader degrades to nulls" do
     assert Summary.build(metadata_fun: fn -> raise "boom" end).capacity == %{max: nil, running: nil}
+  end
+
+  test "gateway summary includes active agents and open local queue groups with observation ages" do
+    captured_at = ~U[2026-11-06 12:00:00Z]
+
+    queue = %{
+      status: :running,
+      snapshot: %{captured_at: captured_at},
+      queues: [
+        %{queue_id: "later", name: "Later", set_rank: 2, items: [%{number: 42, state: :held, verdict: :waiting}]},
+        %{
+          queue_id: "first",
+          name: "First",
+          set_rank: 1,
+          items: [%{number: 40, state: :completed, verdict: :ready}, %{number: 41, state: :ready, verdict: :ready}]
+        }
+      ]
+    }
+
+    summary = build_workload([%{identifier: "acme/api#12", title: "Adjust indexing", state: :running}], queue)
+
+    assert summary.agents == %{
+             state: "known",
+             value: [%{"identifier" => "acme/api#12", "title" => "Adjust indexing", "state" => "running"}],
+             observed_at: "2026-11-06T12:00:05Z",
+             age_ms: 0
+           }
+
+    assert summary.local_queue == %{
+             state: "known",
+             value: [
+               %{id: "first", name: "First", items: [%{number: 41, state: "ready"}]},
+               %{id: "later", name: "Later", items: [%{number: 42, state: "held"}]}
+             ],
+             observed_at: "2026-11-06T12:00:00Z",
+             age_ms: 5_000
+           }
+  end
+
+  test "gateway summary distinguishes unreadable workload lists from known empty lists" do
+    unknown = build_workload(nil, %{status: :store_unavailable, queues: []})
+    assert %{state: "unknown", value: nil} = unknown.agents
+    assert %{state: "unknown", value: nil} = unknown.local_queue
+
+    empty = build_workload([], %{status: :running, queues: [], snapshot: %{captured_at: ~U[2026-11-06 12:00:05Z]}})
+    assert %{state: "known", value: []} = empty.agents
+    assert %{state: "known", value: []} = empty.local_queue
+  end
+
+  defp build_workload(statuses, queue) do
+    InstanceHeartbeatMetadata.metadata(
+      summary?: true,
+      max_bytes: 1,
+      statuses_fun: fn -> statuses end,
+      queue_fun: fn -> queue end,
+      held_tickets_fun: fn -> [] end,
+      ownership_metadata_fun: fn -> %{} end,
+      gateway_identity_fun: fn -> %{gateway_id: "gateway", gateway_label: "Gateway", gateway_identity: "available"} end,
+      host_kind_fun: fn -> "home" end,
+      public_url_fun: fn -> nil end,
+      capacity_fun: fn -> 4 end,
+      pending_decisions_fun: fn -> %{} end
+    )
+    |> build()
   end
 
   test "workload rules" do

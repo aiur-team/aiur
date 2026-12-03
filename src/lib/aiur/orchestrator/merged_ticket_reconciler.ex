@@ -322,7 +322,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
         not stale_merge?(merge, now) and
           hold_retry_due?(state, identifier, now) and
           (MergeClosingEvidence.closes?(merge, identifier) or NonClosingMerge.triage_due?(issue, merge, opts)) and
-          not already_reconciled?(state, issue, merge)
+          not already_reconciled?(state, issue, merge) and not MergeStateWriter.foreign_issue?(issue)
 
       _ ->
         false

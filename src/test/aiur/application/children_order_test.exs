@@ -62,13 +62,19 @@ defmodule Aiur.Application.ChildrenOrderTest do
       assert heartbeat < liveness, "Gateway.Liveness reads the roster, so it must follow the heartbeat publisher"
     end
 
-    test "gateway liveness is not supervised without a lease store" do
+    test "gateway hello liveness is supervised without a lease store" do
       previous_url = Application.get_env(:aiur, :lease_database_url)
-      Application.delete_env(:aiur, :lease_database_url)
-      on_exit(fn -> if previous_url, do: Application.put_env(:aiur, :lease_database_url, previous_url) end)
+      Application.put_env(:aiur, :lease_database_url, "")
 
-      mods = modules(AiurApp.child_specs(interactive_cli?: false, headless?: true, dashboard?: false))
-      refute Aiur.Gateway.Liveness in mods
+      on_exit(fn ->
+        if previous_url,
+          do: Application.put_env(:aiur, :lease_database_url, previous_url),
+          else: Application.delete_env(:aiur, :lease_database_url)
+      end)
+
+      specs = AiurApp.child_specs(interactive_cli?: false, headless?: true, dashboard?: false)
+      assert {Aiur.Gateway.Liveness, [source: :hello, hello_fun: hello]} = Enum.find(specs, &match?({Aiur.Gateway.Liveness, _opts}, &1))
+      assert is_function(hello, 1)
     end
 
     test "intent children: Hlc and Store always start; Sync starts after the lease store and heartbeat only when configured" do

@@ -10,12 +10,15 @@ defmodule Aiur.Orchestrator.ReviewLandingWithdrawal do
   require Logger
 
   alias Aiur.{CodeHost, Signal, Tracker}
+  alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.Orchestrator.{CommentWake, ReviewFreshness, ReworkGate, State, TrackerTasks}
 
   @spec changes_requested(State.t(), String.t(), map(), keyword()) :: State.t()
   def changes_requested(%State{} = state, identifier, event, opts \\ []) do
     # A stale or since-approved review must not pull an approved PR back out of the queue.
-    if changes_requested_review?(event) and CommentWake.trusted_comment_event?(event) and is_nil(ReviewFreshness.rework_skip_reason(event)) and
+    # #8555: under agent review no approval round trip re-checks a PR, so a human merger's
+    # request-changes must pull an armed PR even when the login is not a trusted account.
+    if changes_requested_review?(event) and (CommentWake.trusted_comment_event?(event) or human_merger?(event)) and is_nil(ReviewFreshness.rework_skip_reason(event)) and
          not Aiur.Instance.skip?(identifier, nil, :landing_withdrawal) do
       TrackerTasks.run(state, {:landing_withdrawal, identifier, make_ref()}, fn -> withdraw(to_string(identifier), opts) end, fn current, _result -> current end)
     else
@@ -60,6 +63,12 @@ defmodule Aiur.Orchestrator.ReviewLandingWithdrawal do
 
   defp action_text(:dequeued), do: "removed it from the merge queue"
   defp action_text(:auto_merge_disabled), do: "turned auto-merge off"
+
+  defp human_merger?(event) do
+    comment = Map.get(event, :comment) || Map.get(event, "comment") || %{}
+    login = get_in(comment, ["user", "login"]) || get_in(comment, [:user, :login])
+    is_binary(login) and Map.get(event, :human_merger_allowed_fun, &GitHubConfig.human_merger_allowed?/1).(login)
+  end
 
   # Both publishers put the review under `comment` with an upper-cased `state`;
   # atom keys come from an in-process publish, string keys after a JSON round trip.

@@ -30,7 +30,7 @@ defmodule Aiur.GitHub.DispatchAuthorization do
   #
   # Who *filed* a ticket says nothing about whether anyone decided it should
   # run. Requiring the verified label applier costs one timeline fetch per
-  # issue — verified decisions are cached per `{id, label, updated_at}` — and makes "an actor
+  # issue — verified decisions are cached per repository, issue, label and update time — and makes "an actor
   # in `allowed_users` moved this into a dispatch state" the single, auditable
   # precondition; agent-authored markers never confer authority.
   def authorize(%Issue{} = issue, owner, repo, prefix, opts) do
@@ -88,7 +88,9 @@ defmodule Aiur.GitHub.DispatchAuthorization do
   defp trigger_label(_issue, _prefix), do: :error
 
   defp label_applier_decision(issue, label, prefix, owner, repo, opts) do
-    cached_decision(issue, label) || cached_deferred_authorization(issue, label, opts) || fetch_decision(issue, label, prefix, owner, repo, opts)
+    identity = {String.downcase(owner), String.downcase(repo), issue.id}
+    key = {identity, label, issue.updated_at}
+    cached_decision(key) || cached_deferred_authorization(key, opts) || fetch_decision(issue, label, prefix, owner, repo, Keyword.put(opts, :authorization_cache_key, key))
   end
 
   # The latest state-label applier is often Aiur itself. A verified daemon
@@ -207,29 +209,29 @@ defmodule Aiur.GitHub.DispatchAuthorization do
         # `timeline_decision` over a fetched timeline, which this branch never
         # reaches (#2409).
         {:error, reason} ->
-          deferred_fetch_result(issue, label, reason, opts)
+          deferred_fetch_result(reason, opts)
       end
     else
       {:ambiguous, :missing_github_token}
     end
   end
 
-  defp deferred_fetch_result(issue, label, :timeline_page_limit_exceeded = reason, opts) do
-    cache_deferred_authorization(issue, label, reason, opts, :until_issue_update)
+  defp deferred_fetch_result(:timeline_page_limit_exceeded = reason, opts) do
+    cache_deferred_authorization(opts[:authorization_cache_key], reason, opts, :until_issue_update)
     {:deferred, reason}
   end
 
-  defp deferred_fetch_result(_issue, _label, reason, _opts), do: {:deferred, reason}
+  defp deferred_fetch_result(reason, _opts), do: {:deferred, reason}
 
   defp decide_fetched_timeline(issue, label, prefix, events, owner, repo, opts) do
     decision = Timeline.decision(issue, label, prefix, events)
 
     case decision do
       {:verified, _actor, event_id, _prefix_appliers, _label_actors, _label, _created_at, _prefix_events} ->
-        cache_decision(issue, label, event_id, decision)
+        cache_decision(opts[:authorization_cache_key], event_id, decision)
 
       {:deferred, reason} ->
-        cache_deferred_authorization(issue, label, reason, opts)
+        cache_deferred_authorization(opts[:authorization_cache_key], reason, opts)
 
       _other ->
         :ok
@@ -259,31 +261,23 @@ defmodule Aiur.GitHub.DispatchAuthorization do
 
   defp invalidate_incomplete_timeline(_id, _owner, _repo), do: :ok
 
-  defp cached_decision(%Issue{id: id, updated_at: updated_at}, label) when is_binary(id) do
+  defp cached_decision({{_, _, id} = identity, label, _} = fingerprint) when is_binary(id) do
     cache = cache()
-    fingerprint = {id, label, updated_at}
 
     with event_id when is_binary(event_id) <- Map.get(cache.fingerprints, fingerprint),
-         decision when not is_nil(decision) <- Map.get(cache.decisions, {id, label, event_id}) do
+         decision when not is_nil(decision) <- Map.get(cache.decisions, {identity, label, event_id}) do
       decision
     end
   end
 
-  defp cached_decision(_issue, _label), do: nil
+  defp cached_decision(_fingerprint), do: nil
 
-  defp cache_decision(
-         %Issue{id: id, updated_at: updated_at},
-         label,
-         event_id,
-         decision
-       )
-       when is_binary(id) do
+  defp cache_decision({{_, _, id} = identity, label, _} = fingerprint, event_id, decision) when is_binary(id) do
     cache = cache()
-    fingerprint = {id, label, updated_at}
 
     updated = %{
       fingerprints: Map.put(cache.fingerprints, fingerprint, event_id),
-      decisions: Map.put(cache.decisions, {id, label, event_id}, decision),
+      decisions: Map.put(cache.decisions, {identity, label, event_id}, decision),
       alerted: cache.alerted,
       deferrals: cache.deferrals,
       deferred_authorizations: cache.deferred_authorizations
@@ -298,7 +292,7 @@ defmodule Aiur.GitHub.DispatchAuthorization do
     )
   end
 
-  defp cache_decision(_issue, _label, _event_id, _decision), do: :ok
+  defp cache_decision(_fingerprint, _event_id, _decision), do: :ok
 
   defp allowed_users(opts) do
     opts
@@ -360,8 +354,7 @@ defmodule Aiur.GitHub.DispatchAuthorization do
     Map.merge(defaults, :persistent_term.get(@cache_key, %{}))
   end
 
-  defp cached_deferred_authorization(%Issue{id: id, updated_at: updated_at}, label, opts) when is_binary(id) do
-    key = {id, label, updated_at}
+  defp cached_deferred_authorization({{_, _, id}, _, _} = key, opts) when is_binary(id) do
     now = authorization_now_ms(opts)
 
     case Map.get(cache().deferred_authorizations, key) do
@@ -371,13 +364,12 @@ defmodule Aiur.GitHub.DispatchAuthorization do
     end
   end
 
-  defp cached_deferred_authorization(_issue, _label, _opts), do: nil
+  defp cached_deferred_authorization(_fingerprint, _opts), do: nil
 
-  defp cache_deferred_authorization(issue, label, reason, opts, expiry \\ :cooldown)
+  defp cache_deferred_authorization(fingerprint, reason, opts, expiry \\ :cooldown)
 
-  defp cache_deferred_authorization(%Issue{id: id, updated_at: updated_at}, label, reason, opts, expiry) when is_binary(id) do
+  defp cache_deferred_authorization({{_, _, id}, _, _} = key, reason, opts, expiry) when is_binary(id) do
     cache = cache()
-    key = {id, label, updated_at}
 
     expires_at_ms =
       case expiry do
@@ -395,7 +387,7 @@ defmodule Aiur.GitHub.DispatchAuthorization do
     :persistent_term.put(@cache_key, %{cache | deferred_authorizations: deferred_authorizations})
   end
 
-  defp cache_deferred_authorization(_issue, _label, _reason, _opts, _expiry), do: :ok
+  defp cache_deferred_authorization(_fingerprint, _reason, _opts, _expiry), do: :ok
 
   defp authorization_now_ms(opts), do: Keyword.get(opts, :authorization_now_ms, System.monotonic_time(:millisecond))
 

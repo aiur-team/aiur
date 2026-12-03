@@ -4,6 +4,7 @@ defmodule Aiur.MainWatch.GitHub do
   alias Aiur.Events.GithubCIPoller.Evaluation
   alias Aiur.GitHub.{Access, Config, PullRequests}
 
+  @max_run_pages 10
   @active_statuses ["queued", "in_progress", "waiting", "requested", "pending"]
 
   @spec poll(String.t(), [String.t()], keyword()) :: {:ok, map()} | {:error, term()}
@@ -247,13 +248,15 @@ defmodule Aiur.MainWatch.GitHub do
     end
   end
 
-  defp runs_page(url, token, dates, opts) do
+  defp runs_page(url, token, dates, opts, page \\ 1, previous \\ []) do
     caller = Keyword.get(opts, :request_caller, "main_watch_runs")
 
-    case request_fun(opts).(github_request(token, caller, opts) |> Map.put(:url, url)) do
+    page_url = if page == 1, do: url, else: url <> "&page=#{page}"
+
+    case request_fun(opts).(github_request(token, caller, opts) |> Map.put(:url, page_url)) do
       {:ok, %{status: 200, body: %{"workflow_runs" => runs}} = response} when is_list(runs) ->
-        incomplete = Access.parse_next_page_url(Map.get(response, :headers, [])) && not window_covered?(runs, dates)
-        if incomplete, do: {:error, :main_runs_incomplete}, else: {:ok, runs}
+        next = Access.parse_next_page_url(Map.get(response, :headers, []))
+        collect_runs(next, runs, previous, page, {url, token, dates, opts})
 
       {:ok, %{status: 200}} ->
         {:error, :invalid_main_runs}
@@ -266,12 +269,23 @@ defmodule Aiur.MainWatch.GitHub do
     end
   end
 
-  # Merge-queue commits may have no push run; older pages are safe to omit only once their time window is covered.
-  defp window_covered?(runs, dates) do
+  # A merge-queue commit may have no push run. Follow the listing until it
+  # covers the commit window or ends, with a cap to preserve the poll budget.
+  defp collect_runs(next, runs, previous, page, {url, token, dates, opts}) do
     created_at = Enum.map(runs, &timestamp(&1["created_at"]))
 
-    dates != [] and created_at != [] and Enum.all?(dates ++ created_at, &is_integer/1) and Enum.min(created_at) <= Enum.min(dates)
+    cond do
+      is_nil(next) -> {:ok, finish_runs(runs, previous)}
+      not valid_window?(dates, created_at) -> {:error, :main_runs_incomplete}
+      Enum.min(created_at) <= Enum.min(dates) -> {:ok, finish_runs(runs, previous)}
+      page == @max_run_pages -> {:error, :main_runs_incomplete}
+      true -> runs_page(url, token, dates, opts, page + 1, [runs | previous])
+    end
   end
+
+  defp valid_window?(dates, created_at), do: dates != [] and created_at != [] and Enum.all?(dates ++ created_at, &is_integer/1)
+
+  defp finish_runs(runs, previous), do: [runs | previous] |> Enum.reverse() |> Enum.concat() |> Enum.uniq_by(& &1["id"])
 
   defp watched?(run, commits, branch, workflows) do
     branch_event? = run["event"] == "push" and run["head_branch"] == branch

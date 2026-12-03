@@ -91,7 +91,7 @@ defmodule Aiur.EnvFilesTest do
       joined = Enum.join(disabled, " ")
 
       assert disabled != []
-      assert joined =~ "webhooks off"
+      assert Enum.count(disabled, &String.contains?(&1, "webhooks off")) == 1
       assert joined =~ "voice off"
       assert joined =~ "dashboard credentials off"
       assert joined =~ "Supervisor Decision API off"
@@ -128,6 +128,9 @@ defmodule Aiur.EnvFilesTest do
       }
 
       assert Env.disabled_integrations(env) == []
+
+      env = Map.delete(env, "AIUR_GITHUB_WEBHOOK_SECRET")
+      assert Env.disabled_integrations(env, %{webhooks: %{secrets_file: "/path/to/webhook-secrets.json"}}) == []
     end
 
     test "GitHub App auth without GITHUB_TOKEN is reported as the active auth" do
