@@ -324,7 +324,8 @@ defmodule Aiur.GitHub.IssueState do
   end
 
   defp validate_local_state_labels(context, issue) do
-    labels = Enum.filter(ObservedState.label_names(issue), &String.starts_with?(String.downcase(&1), ["agent:", "nuc:"]))
+    prefixes = Enum.map(Config.lifecycle_label_prefixes(context.prefix), &"#{String.downcase(&1)}:")
+    labels = Enum.filter(ObservedState.label_names(issue), &String.starts_with?(String.downcase(&1), prefixes))
 
     if StateLabels.foreign_candidate_state_label?(labels, context.prefix, MapSet.new()),
       do: {:error, :foreign_lifecycle_state},

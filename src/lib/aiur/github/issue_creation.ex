@@ -91,7 +91,7 @@ defmodule Aiur.GitHub.IssueCreation do
   end
 
   defp admit_initial_labels(labels, opts) do
-    prefixes = Enum.uniq([opts[:intake_prefix] || Config.label_prefix(), "agent", "nuc"])
+    prefixes = Config.lifecycle_label_prefixes(opts[:intake_prefix] || Config.label_prefix())
 
     states = for label <- labels, prefix <- prefixes, state <- Issues.extract_state_labels([label], prefix), do: state
 

@@ -230,7 +230,7 @@ defmodule Aiur.Orchestrator.TicketTransition do
   defp lifecycle_label?(label, opts) do
     prefix = Keyword.get_lazy(opts, :label_prefix, &Config.label_prefix/0)
     normalized = String.downcase(label)
-    Enum.any?([prefix, "agent", "nuc"], &(normalized in Labels.state_labels(&1)))
+    Enum.any?(Config.lifecycle_label_prefixes(prefix), &(normalized in Labels.state_labels(&1)))
   end
 
   defp maybe_record_pause_writer(issue_id, action, label, :approval_pause, :ok, opts)
