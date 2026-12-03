@@ -23,13 +23,13 @@ defmodule Aiur.Commands.HostApi do
   safe-root and header checks as the dashboard route.
   """
 
-  alias Aiur.Commands.{Answering, ComponentState, Dismissal, Media, Scope}
+  alias Aiur.Commands.{Answering, ComponentState, Media, Scope}
   alias Aiur.Commands.Routing.Policy
   alias Aiur.DecisionApi.PublicProjection
   alias Aiur.DecisionQuery
   alias Aiur.DecisionStore
   alias Aiur.JSONSafe
-  alias Aiur.{Orchestrator, Project, TrackerIdentity}
+  alias Aiur.TrackerIdentity
 
   @default_limit 25
   @maximum_limit 100
@@ -165,10 +165,10 @@ defmodule Aiur.Commands.HostApi do
   def reject(_scope, _decision_id, _payload, _opts), do: {:error, {:invalid_answer, :payload}}
 
   @doc "Dismisses a scoped Command without an answer using its expected version and an idempotency key."
-  @spec dismiss(scope(), String.t(), map(), keyword()) :: {:ok, map()} | {:error, answer_error()}
+  @spec dismiss(scope(), String.t(), map(), keyword()) :: {:ok, map(), map()} | {:error, answer_error()}
   def dismiss(%{subject: subject} = scope, decision_id, payload, opts) do
     with {:ok, decision} <- scoped_decision(authorized_tickets(scope, opts), decision_id, opts),
-         {:ok, opts} <- dismissal_opts(scope, decision, opts),
+         :ok <- authorize_dismissal(scope, decision),
          {:ok, key} <- required_binary(payload, "idempotency_key", :idempotency_key),
          {:ok, version} <- expected_version(payload),
          {:ok, %{decision: dismissed} = result} <-
@@ -177,26 +177,19 @@ defmodule Aiur.Commands.HostApi do
              [actor: %{kind: :operator, id: subject}, actor_source: :host_api, expected_version: version, idempotency_key: key],
              store(opts)
            ) do
-      Dismissal.notify(result, opts)
-      {:ok, %{"command" => component(dismissed), "scope" => Scope.to_public(scope)}}
+      {:ok, %{"command" => component(dismissed), "scope" => Scope.to_public(scope)}, result}
     end
   catch
     :exit, _reason -> {:error, :store_unavailable}
   end
 
-  defp dismissal_opts(%{project: project}, %{ticket: %{tracker_identity: %TrackerIdentity{status: :joinable, owner: owner, repository: repo}}}, opts)
+  defp authorize_dismissal(%{project: project}, %{ticket: %{tracker_identity: %TrackerIdentity{status: :joinable, owner: owner, repository: repo}}})
        when is_binary(project) do
-    if project == Project.Context.current_id() and project == String.downcase("#{owner}/#{repo}"),
-      do: {:ok, Keyword.put_new(opts, :orchestrator, Project.name(Orchestrator, project))},
-      else: {:error, :not_found}
+    if project == String.downcase("#{owner}/#{repo}"), do: :ok, else: {:error, :not_found}
   end
 
-  defp dismissal_opts(scope, _decision, opts) do
-    if is_nil(Map.get(scope, :project)) and is_nil(Project.Context.current_id()) and
-         is_nil(Process.whereis(Project.Supervisors)) and Project.Registry.project_ids() == [],
-       do: {:ok, Keyword.put_new(opts, :attention, Aiur.Commands.default_attention())},
-       else: {:error, :not_found}
-  end
+  defp authorize_dismissal(%{project: nil}, _decision), do: :ok
+  defp authorize_dismissal(_scope, _decision), do: {:error, :not_found}
 
   defp submit(%{subject: subject} = scope, decision_id, payload, opts, keys, operation_fun) do
     with {:ok, decision} <- scoped_decision(authorized_tickets(scope, opts), decision_id, opts),

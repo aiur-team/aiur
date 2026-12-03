@@ -14,7 +14,7 @@ defmodule AiurWeb.CommandsApiController do
 
   alias Aiur.Commands.{ComponentState, HostApi, Scope}
   alias Aiur.Project.Context
-  alias AiurWeb.CommandMediaResponse
+  alias AiurWeb.{CommandDismissal, CommandMediaResponse}
   alias AiurWeb.CommandsScopeAuth
   alias Plug.Conn
 
@@ -40,7 +40,19 @@ defmodule AiurWeb.CommandsApiController do
   def answer(conn, params), do: act(conn, :answer, params)
 
   @spec dismiss(Conn.t(), map()) :: Conn.t()
-  def dismiss(conn, params), do: act(conn, :dismiss, params)
+  def dismiss(conn, %{"decision_id" => decision_id} = params) do
+    opts = api_opts(conn)
+
+    with {:ok, scope} <- scope(conn),
+         :ok <- CommandDismissal.authorize_scope(scope),
+         {:ok, body, result} <- invoke(conn, :dismiss, [scope, decision_id, Map.delete(params, "decision_id"), opts]) do
+      CommandDismissal.notify_scoped(result, scope, opts)
+      json(conn, body)
+    else
+      :error -> unauthorized(conn)
+      {:error, reason} -> render_action_error(conn, :dismiss, reason)
+    end
+  end
 
   @spec reject(Conn.t(), map()) :: Conn.t()
   def reject(conn, params), do: act(conn, :reject, params)

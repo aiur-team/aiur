@@ -1,7 +1,26 @@
-defmodule Aiur.Commands.Dismissal do
+defmodule AiurWeb.CommandDismissal do
   @moduledoc "Runs operator notifications after a durable Command dismissal."
 
-  alias Aiur.{Commands, Decision, Issue, Orchestrator}
+  alias Aiur.{Commands, Decision, Issue, Orchestrator, Project}
+
+  @doc "Requires a repository-bound grant when the HTTP request runs in projects mode."
+  @spec authorize_scope(map()) :: :ok | {:error, :not_found}
+  def authorize_scope(%{project: project}) when is_binary(project) do
+    if project == Project.Context.current_id(), do: :ok, else: {:error, :not_found}
+  end
+
+  def authorize_scope(_unbound_scope) do
+    if is_nil(Project.Context.current_id()) and is_nil(Process.whereis(Project.Supervisors)) and Project.Registry.project_ids() == [],
+      do: :ok,
+      else: {:error, :not_found}
+  end
+
+  @spec notify_scoped(map(), map(), keyword()) :: :ok
+  def notify_scoped(result, scope, opts) do
+    # The legacy attention registry keys by bare ticket number.
+    attention = if is_nil(scope[:project]), do: Commands.default_attention()
+    notify(result, attention: attention, orchestrator: opts[:orchestrator])
+  end
 
   @spec notify(map(), keyword()) :: :ok
   def notify(%{status: :accepted, decision: decision}, opts) do

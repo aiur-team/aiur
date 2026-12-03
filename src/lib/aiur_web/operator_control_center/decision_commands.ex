@@ -7,8 +7,7 @@ defmodule AiurWeb.OperatorControlCenter.DecisionCommands do
   import Phoenix.Component, only: [assign: 3]
 
   alias Aiur.{Commands, ExecutorEvents}
-  alias Aiur.Commands.Dismissal
-  alias AiurWeb.EndpointConfig
+  alias AiurWeb.{CommandDismissal, EndpointConfig}
   alias AiurWeb.OperatorControlCenter.{DecisionAnswerCommands, DecisionProvider}
   alias Phoenix.LiveView.Socket
 
@@ -173,7 +172,7 @@ defmodule AiurWeb.OperatorControlCenter.DecisionCommands do
 
     case result do
       {:ok, accepted} ->
-        Dismissal.notify(accepted, attention: decision_attention(), orchestrator: EndpointConfig.get(:orchestrator))
+        CommandDismissal.notify(accepted, attention: decision_attention(), orchestrator: EndpointConfig.get(:orchestrator))
         put_notice(socket, decision_id, dismiss_notice(accepted))
 
       {:error, reason} ->
@@ -199,7 +198,7 @@ defmodule AiurWeb.OperatorControlCenter.DecisionCommands do
   defp defer_result(socket, decision_id, decision, {:ok, %{decision: deferred} = accepted}, renotify?) do
     case ExecutorEvents.publish_deferred(deferred, renotify: renotify?) do
       {:ok, _event_id, _subscribers} ->
-        Dismissal.resolve_attention(decision, decision_attention())
+        CommandDismissal.resolve_attention(decision, decision_attention())
         put_notice(socket, decision_id, defer_notice(accepted))
 
       {:error, _reason} ->
