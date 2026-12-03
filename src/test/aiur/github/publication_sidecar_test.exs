@@ -98,13 +98,22 @@ defmodule Aiur.GitHub.PublicationSidecarTest do
 
     first_stage = Path.join(root, "first-stage")
     second_stage = Path.join(root, "second-stage")
+    first_git = Path.join(root, "first-git")
+    second_git = Path.join(root, "second-git")
     File.mkdir!(first_stage)
     File.mkdir!(second_stage)
+    File.write!(first_git, git_committer_date_wrapper("2001-01-01T00:00:00Z"))
+    File.write!(second_git, git_committer_date_wrapper("2002-01-01T00:00:00Z"))
+    File.chmod!(first_git, 0o700)
+    File.chmod!(second_git, 0o700)
     request = fixture |> Map.delete(:commit_sha) |> Map.put(:format_patch, patch)
 
-    assert {:ok, first_head} = request |> Map.put(:staging, first_stage) |> Sidecar.run()
-    Process.sleep(1_100)
-    assert {:ok, second_head} = request |> Map.put(:staging, second_stage) |> Sidecar.run()
+    assert {:ok, first_head} =
+             request |> Map.put(:git_path, first_git) |> Map.put(:staging, first_stage) |> Sidecar.run()
+
+    assert {:ok, second_head} =
+             request |> Map.put(:git_path, second_git) |> Map.put(:staging, second_stage) |> Sidecar.run()
+
     assert second_head == first_head
   end
 
@@ -247,6 +256,14 @@ defmodule Aiur.GitHub.PublicationSidecarTest do
     status=$?
     if [ "$push" -eq 1 ] && [ "$status" -eq 0 ]; then exit 1; fi
     exit "$status"
+    """
+  end
+
+  defp git_committer_date_wrapper(date) do
+    """
+    #!/bin/sh
+    export GIT_COMMITTER_DATE='#{date}'
+    exec /usr/bin/git "$@"
     """
   end
 end
