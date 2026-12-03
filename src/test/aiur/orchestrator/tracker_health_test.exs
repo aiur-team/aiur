@@ -8,8 +8,8 @@ defmodule Aiur.Orchestrator.TrackerHealthTest do
   alias Aiur.Orchestrator.{Lifecycle, State, TrackerHealth}
   alias Aiur.Project.Context, as: ProjectContext
   alias Aiur.Signal.StoreOutage
-  alias Aiur.Workflow
   alias Aiur.Webhooks.ModeRegistry
+  alias Aiur.Workflow
 
   test "a broker timeout becomes local health backoff rather than connectivity loss" do
     {:github, classification, detail} = reason = Errors.classify_error({:error, :github_budget_broker_timeout})

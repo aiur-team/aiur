@@ -122,8 +122,8 @@ through the remaining PR checks.
 
 New dispatch holds for up to ten minutes when the blocking Command store or
 spend-cap evidence is unreadable. The next dispatch check after the deadline
-alerts and proceeds without the unreadable evidence. A successful store read
-restores normal enforcement.
+alerts and proceeds without the unreadable evidence. Tracker backoff still
+applies. A successful store read restores normal enforcement.
 
 A worker in `rework` can hand the ticket to `human-review` after its latest
 round PR merges. The ticket must have an open creator Command, and any open
