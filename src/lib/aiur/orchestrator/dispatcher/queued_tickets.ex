@@ -6,7 +6,7 @@ defmodule Aiur.Orchestrator.Dispatcher.QueuedTickets do
   alias Aiur.{Config, Issue, Signal}
   alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.GitHub.Issues
-  alias Aiur.Orchestrator.{AuthorizationDecline, DispatchPolicy, PauseGuard, State, WaitingReason}
+  alias Aiur.Orchestrator.{AuthorizationDecline, DispatchPolicy, PauseGuard, State, TrackerTasks, WaitingReason}
   alias Aiur.Orchestrator.Dispatcher.Candidates
 
   @mismatch_topic "system.github.todo_listing_disagreement"
@@ -14,7 +14,7 @@ defmodule Aiur.Orchestrator.Dispatcher.QueuedTickets do
   @type repository :: {String.t(), String.t()}
   @type checks :: %{{String.t(), String.t(), String.t()} => {reference(), atom()}}
   @type listing_result :: {:ok, [Issue.t()], map()} | {:error, term()}
-  @type poll_result :: {listing_result(), {repository(), checks(), map()} | nil}
+  @type poll_result :: {listing_result(), {repository(), checks(), map()}}
 
   @spec record(State.t(), [String.t()]) :: State.t()
   def record(state, identifiers) do
@@ -35,21 +35,30 @@ defmodule Aiur.Orchestrator.Dispatcher.QueuedTickets do
     end
   end
 
-  # Called only by the asynchronous candidate-poll task. The state owner applies
-  # the result without performing additional tracker reads.
-  @spec fetch_poll(checks(), (-> listing_result()), keyword()) :: poll_result()
-  def fetch_poll(checks, fetch, opts \\ []) do
-    scope = repository()
+  @spec start_poll(State.t(), (-> listing_result()), (State.t(), poll_result() | listing_result() -> State.t()), keyword()) :: State.t()
+  def start_poll(state, fetch, apply_result, opts \\ []) do
+    checks = state.explicit_queue_checks
 
-    case {scope, fetch.()} do
-      {{:ok, scope}, {:ok, issues, cache}} ->
-        {issues, observation} = supplement_active_todo(scope, issues, cache, opts)
-        {{:ok, issues, cache}, {scope, scoped_checks(checks, scope), observation}}
-
-      {_scope, result} ->
-        {result, nil}
-    end
+    TrackerTasks.start(state, :dispatch_poll, fn -> {repository(), fetch.()} end, fn
+      current, {{:ok, scope}, {:ok, _issues, _cache} = listing} -> start_supplement(current, scope, checks, listing, apply_result, opts)
+      current, {:error, _reason} = error -> apply_result.(current, error)
+      current, {_scope, listing} -> apply_result.(current, listing)
+    end)
   end
+
+  # A failed optional read must still admit candidates from the completed REST listing.
+  defp start_supplement(state, scope, checks, {:ok, issues, cache}, apply_result, opts) do
+    fetch = fn -> supplement_active_todo(scope, issues, cache, opts) end
+    checks = scoped_checks(checks, scope)
+
+    TrackerTasks.start(state, :dispatch_poll, fetch, fn current, result ->
+      {candidates, observation} = supplement_result(issues, result)
+      apply_result.(current, {{:ok, candidates, cache}, {scope, checks, observation}})
+    end)
+  end
+
+  defp supplement_result(issues, {:error, _reason}), do: {issues, %{status: :unavailable, recovered: MapSet.new(), disagree?: false}}
+  defp supplement_result(_issues, result), do: result
 
   defp supplement_active_todo(scope, issues, cache, opts) do
     if MapSet.member?(DispatchPolicy.active_state_set(), "todo") do

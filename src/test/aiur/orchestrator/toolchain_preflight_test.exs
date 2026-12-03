@@ -41,6 +41,30 @@ defmodule Aiur.Orchestrator.ToolchainPreflightTest do
     assert alert["reason"] =~ "erlang 28.5 (requested 28.5) is missing"
   end
 
+  test "an expired preflight retries without reporting the previous candidate snapshot as fresh" do
+    owner = self()
+
+    opts =
+      Keyword.put(mise_reporting(@present), :runner, fn _mise, _args, _opts ->
+        send(owner, {:preflight_started, self()})
+        receive do: (:release -> {@present, 0})
+      end)
+
+    Application.put_env(:aiur, :toolchain_preflight_opts, opts)
+    state = %State{snapshot_key: self(), candidate_snapshot_fresh?: true, poll_cycles_completed: 1}
+
+    assert {:noreply, pending} = Dispatcher.run_poll_cycle(state)
+    receive_barrier({:preflight_started, worker})
+    on_exit(fn -> Process.exit(worker, :kill) end)
+    [{ref, %{key: :dispatch_poll}}] = Map.to_list(pending.tracker_tasks)
+
+    assert {:noreply, completed} = Aiur.Orchestrator.handle_info({:tracker_task_timeout, ref}, pending)
+    assert completed.poll_cycles_completed == 2
+    assert %{reason: :tracker_preflight, detail: :tracker_task_timeout} = completed.dispatch_hold
+    refute completed.candidate_snapshot_fresh?
+    refute completed.idle_poll_backoff.active?
+  end
+
   test "a restored install resolves the attention" do
     assert {:error, {:toolchain_missing, _detail}} = ToolchainPreflight.check(mise_reporting(@missing))
     assert [_alert] = attentions()
