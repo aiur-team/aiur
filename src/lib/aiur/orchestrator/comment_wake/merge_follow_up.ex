@@ -50,13 +50,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergeFollowUp do
   defp checks(identifier, opts) do
     status = Keyword.get(opts, :post_deploy_checklist_status_fun, &PostDeployChecklist.status/0)
     list = Keyword.get(opts, :post_deploy_checks_fun, &PostDeployChecklist.list/0)
-    merge = opts[:recent_merge] || %{}
-
-    body_checks =
-      Enum.uniq(
-        Map.get(merge, :post_deploy_checks, []) ++
-          RecentMerge.post_deploy_checks(opts[:pr_body] || Map.get(merge, :summary))
-      )
+    body_checks = Enum.uniq(checks_from_merge(opts))
 
     case safe_read(fn -> read_checklist(status, list) end) do
       rows when is_list(rows) ->
@@ -67,6 +61,16 @@ defmodule Aiur.Orchestrator.CommentWake.MergeFollowUp do
 
       _ ->
         {body_checks, {:error, :post_deploy_checklist_unavailable}}
+    end
+  end
+
+  defp checks_from_merge(opts) do
+    merge = opts[:recent_merge] || %{}
+
+    cond do
+      is_binary(opts[:pr_body]) -> RecentMerge.post_deploy_checks(opts[:pr_body])
+      Map.get(merge, :post_deploy_checks, []) != [] -> merge.post_deploy_checks
+      true -> RecentMerge.post_deploy_checks(Map.get(merge, :summary))
     end
   end
 
