@@ -101,6 +101,11 @@ defmodule Aiur.BuildQueueCLI do
 
   defp print_model(envelope) do
     IO.puts("build queue  #{envelope["status"]}  captured #{envelope["snapshot"]["captured_at"]}")
+
+    if retry = get_in(envelope, ["build_queue", "store_retry"]) do
+      IO.puts("  store error #{retry["last_error"]}  next retry #{retry["next_retry_at"]}")
+    end
+
     print_order(envelope["order"])
 
     envelope["sources"]

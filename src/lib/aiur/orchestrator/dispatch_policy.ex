@@ -25,7 +25,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
   defdelegate read_file_descriptors(), to: Gates
   @spec read_provider_backends() :: [String.t()]
   defdelegate read_provider_backends(), to: Gates
-  @spec read_github_quota() :: :available | {:hold, map()}
+  @spec read_github_quota() :: :available | :unavailable | {:hold, map()}
   defdelegate read_github_quota(), to: Gates
   @spec prewarm_gate(boolean(), atom() | {:error, term()}) :: :dispatch | :hold
   defdelegate prewarm_gate(eager?, phase), to: Gates

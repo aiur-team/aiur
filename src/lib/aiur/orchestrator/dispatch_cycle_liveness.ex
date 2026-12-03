@@ -1,7 +1,7 @@
 defmodule Aiur.Orchestrator.DispatchCycleLiveness do
   @moduledoc false
 
-  alias Aiur.Orchestrator.{State, StatusReport}
+  alias Aiur.Orchestrator.{State, StatusReport, TrackerTasks}
   alias Aiur.Signal
 
   @retry_ms 1_000
@@ -73,10 +73,13 @@ defmodule Aiur.Orchestrator.DispatchCycleLiveness do
   defp emit_stalled(%State{dispatch_cycle_stalled?: true} = state, _elapsed_ms, _token), do: state
 
   defp emit_stalled(state, elapsed_ms, token) do
-    stage = stage(state)
+    jobs = stage_jobs(state)
+    stage = stage(state, jobs)
     seconds = div(elapsed_ms, 1_000)
     reason = "Dispatch cycle has not completed for #{seconds}s (stage: #{stage})."
     started_at_ms = state.dispatch_cycle_started_at_ms || idle_stall_started_at(state)
+
+    for %{task: _task} = job <- jobs, do: TrackerTasks.log_stack(job, "dispatch cycle stalled")
 
     case Signal.alert("system.dispatch.cycle_stalled", message: reason, reason: reason, needs_attention: true, severity: "warning") do
       :ok ->
@@ -124,12 +127,8 @@ defmodule Aiur.Orchestrator.DispatchCycleLiveness do
 
   defp overdue_ms(state), do: interval(state) * 2
 
-  defp stage(state) do
-    keys = for {_ref, %{key: key}} <- state.tracker_tasks, not match?({:retry_poll, _}, key), do: key
+  defp stage_jobs(state), do: for({_ref, job} <- state.tracker_tasks, not match?({:retry_poll, _}, job.key), do: job)
 
-    case keys do
-      [] -> if(state.poll_check_in_progress, do: "polling", else: "waiting for dispatch cycle")
-      keys -> Enum.map_join(keys, ", ", &inspect/1)
-    end
-  end
+  defp stage(state, []), do: if(state.poll_check_in_progress, do: "polling", else: "waiting for dispatch cycle")
+  defp stage(_state, jobs), do: Enum.map_join(jobs, ", ", &inspect(&1.key))
 end

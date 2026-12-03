@@ -66,7 +66,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Gates do
   end
 
   @doc false
-  @spec read_github_quota() :: :available | {:hold, map()}
+  @spec read_github_quota() :: :available | :unavailable | {:hold, map()}
   def read_github_quota do
     case Application.get_env(:aiur, :github_quota_status_override) do
       :available -> :available
@@ -206,6 +206,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Gates do
 
   @doc false
   @spec github_quota_gate(:available | {:hold, map()} | term()) :: :dispatch | :hold
+  def github_quota_gate(:unavailable), do: :hold
   def github_quota_gate({:hold, %{resource: resource}}) when resource in ["core", "graphql"], do: :hold
   def github_quota_gate(_status), do: :dispatch
 
@@ -257,6 +258,9 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Gates do
 
       fd_gate(fd_sample) == :hold ->
         {:hold, %{signal: :file_descriptors, measured: fd_sample, threshold: fd_headroom_threshold(fd_sample)}}
+
+      github_quota == :unavailable ->
+        {:hold, %{signal: :github_quota, measured: :unavailable, threshold: :ten_percent_remaining}}
 
       github_quota_gate(github_quota) == :hold ->
         {:hold, %{signal: :github_quota, measured: elem(github_quota, 1), threshold: :ten_percent_remaining}}
