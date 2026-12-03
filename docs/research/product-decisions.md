@@ -15,6 +15,17 @@ tickets that carry it out.
 
 ## 2026-12-02
 
+### Defer to Gas City and Beads designs (2026-12-03)
+
+- When Aiur redesigns a mechanism that Gas City or Beads also has, copy their
+  design: their state model, readiness rule, dependency types, claim and lease
+  semantics, and naming. Do not invent an Aiur variant.
+- Lifecycle states use the Beads statuses and categories (`open`, `in_progress`,
+  `blocked`, `deferred`, `closed`, mapped to `active`, `wip`, `done`, `frozen`),
+  with readiness as a materialized `is_blocked` flag.
+- Deviate only where GitHub stays the authority (handoff §10) or a verified
+  defect makes their design unsafe for us; record each deviation with its reason.
+
 ### Simplify and stabilize first; Gas City/Beads spike; one-third Aiur capacity (2026-12-03)
 
 - Full direction: [execution-handoff.md](2026-12-03-aiur-retrospective/execution-handoff.md).
