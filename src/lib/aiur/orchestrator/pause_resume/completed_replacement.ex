@@ -111,9 +111,10 @@ defmodule Aiur.Orchestrator.PauseResume.CompletedReplacement do
   end
 
   defp redispatch_start_failure_reason(state, issue) do
-    case Map.fetch(state.retry_attempts, issue.id) do
-      {:ok, reason} -> {:worker_start_failed, reason}
-      :error -> :cause_unknown
+    case {Map.fetch(state.retry_attempts, issue.id), state.dispatch_declines[issue.id]} do
+      {{:ok, reason}, _decline} -> {:worker_start_failed, reason}
+      {:error, :dependency} -> :waiting_for_dependencies
+      {:error, _decline} -> :cause_unknown
     end
   end
 

@@ -212,6 +212,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
         workspace_retained?: not is_nil(Retention.for_ticket(metadata.identifier)),
         pause_reason: pause_reason,
         work_state: work_state,
+        dispatch_decline_reason: state.dispatch_declines[issue_id],
         open_decision_count: open_decision_count,
         stale_for_seconds: stale_for_seconds,
         stall_timeout_seconds: stall_timeout_seconds
@@ -313,7 +314,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       work_state: :retrying,
       worker_host: Map.get(retry, :worker_host),
       workspace_path: Map.get(retry, :workspace_path),
-      waiting_reason: WaitingReason.for_retry(),
+      waiting_reason: WaitingReason.for_retry(retry),
       blocked_by: known_blocked_by(issue),
       open_decision_count: open_decision_count,
       open_decision_count_health: open_decision_count_health,

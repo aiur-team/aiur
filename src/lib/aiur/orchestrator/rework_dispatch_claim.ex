@@ -4,7 +4,7 @@ defmodule Aiur.Orchestrator.ReworkDispatchClaim do
   require Logger
 
   alias Aiur.{Issue, Orchestrator.State}
-  alias Aiur.Orchestrator.{ConfirmedBlockers, DispatchPolicy, RetryEngine, TicketTransition, TrackerTasks}
+  alias Aiur.Orchestrator.{DispatchPolicy, RetryEngine, TicketTransition, TrackerTasks}
   alias Aiur.Orchestrator.RetryEngine.PollFailure
 
   @spec dispatch(
@@ -80,11 +80,11 @@ defmodule Aiur.Orchestrator.ReworkDispatchClaim do
   end
 
   defp dispatch_claimed(state, issue, dispatch_fun, decline_fun) do
-    if ConfirmedBlockers.holding(issue) == [] do
-      dispatch_fun.(state)
-    else
+    if DispatchPolicy.issue_held_by_dependency?(issue, DispatchPolicy.terminal_state_set()) do
       Logger.info("Skipping rework dispatch after claim; #{State.issue_context(issue)} " <> DispatchPolicy.describe_dependency_hold(issue, DispatchPolicy.terminal_state_set()))
       state |> Map.update!(:claimed, &MapSet.delete(&1, issue.id)) |> decline_fun.(:dependency)
+    else
+      dispatch_fun.(state)
     end
   end
 
