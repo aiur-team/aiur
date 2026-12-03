@@ -31,7 +31,7 @@ defmodule Aiur.OpenTicketSourceTest do
     end
 
     test "the listing keeps the full issue body for shared dashboard reads" do
-      number = 98591
+      number = 98_591
       body = String.duplicate("body ", 300)
       issue = gh_issue(number, "Unlabelled", [], body) |> Map.put("node_id", "NODE-#{number}")
       key = ResourceStore.key(:issue, @owner, @repo, number)

@@ -86,10 +86,7 @@ defmodule Aiur.OpenTicketSource.Fetch do
 
     Access.update_resource(
       key,
-      fn held, meta ->
-        has_body? = is_map(held) and (is_binary(held["body"]) or (Map.has_key?(held, "body") and is_nil(issue["body"])))
-        if Access.regression?(meta.version, version) or (meta.version == version and has_body?), do: :unchanged, else: issue
-      end,
+      fn held, meta -> if keep_body?(held, meta.version, issue, version), do: :unchanged, else: issue end,
       source: :open_ticket_listing,
       version: version
     )
@@ -98,6 +95,11 @@ defmodule Aiur.OpenTicketSource.Fetch do
   end
 
   defp cache_issue(issue, _owner, _repo), do: issue
+
+  defp keep_body?(held, version, issue, version) when is_map(held),
+    do: is_binary(held["body"]) or (Map.has_key?(held, "body") and is_nil(issue["body"]))
+
+  defp keep_body?(_held, held_version, _issue, version), do: Access.regression?(held_version, version)
 
   defp flatten(pages), do: pages |> Enum.reverse() |> Enum.concat()
 
