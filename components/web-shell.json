@@ -75,6 +75,7 @@
     "accounting",
     "build-orders",
     "commands",
+    "control-cli",
     "conversations",
     "dashboard-ui",
     "executor-attention",
