@@ -5,6 +5,7 @@ defmodule Aiur.BuildQueue.StoreTest do
 
   alias Aiur.BuildQueue.{Model, Store}
   alias Aiur.BuildQueue.Model.{Edge, Intent, Item, Latch, Queue}
+  alias Aiur.Events.Exchange
 
   @empty %{queues: [], items: [], edges: [], intents: [], latches: []}
 
@@ -114,17 +115,20 @@ defmodule Aiur.BuildQueue.StoreTest do
     first = %Intent{id: "legacy", issue_id: "13", action: :promote, target_labels: ["agent:todo"], recorded_at_ms: 123, outcome: {:error, :denied}}
     second = %{first | id: "complete", outcome: :ok}
     third = %{first | id: "pending", outcome: nil}
-    original = Model.encode(%{@empty | intents: [first, second, third]})
+    queue = %Queue{id: "q-ab12", name: "Release", kind: :list, root: nil, held: true, generation: 0, created_at: DateTime.from_unix!(0)}
+    original = Model.encode(%{@empty | queues: [queue], intents: [first, second, third]})
     original = put_in(original, ["intents", Access.at(0), "outcome"], %{"error" => legacy})
     encoded = Jason.encode!(original)
     write_file(path, encoded)
     topic = "system.queue.attention.outcomes_quarantined"
-    Aiur.Events.Exchange.subscribe(topic)
+    Exchange.subscribe(topic)
 
     assert {:ok, document} = Store.load()
+    assert document.queues == [queue]
     assert document.intents == [%{first | outcome: {:error, "quarantined outcome"}}, second, third]
     assert [archive] = Path.wildcard(path <> ".outcomes-*.json")
     assert Jason.decode!(File.read!(archive)) == [hd(original["intents"])]
+    assert Bitwise.band(File.stat!(archive).mode, 0o777) == 0o600
     assert File.read!(path) == encoded
     assert_received {:event, %{topic: ^topic}}
 
@@ -141,13 +145,26 @@ defmodule Aiur.BuildQueue.StoreTest do
     bytes = "broken queue"
     write_file(path, bytes)
 
-    capture_log(fn ->
-      assert {:error, {:write_failed, KeyError, _}} = Store.rebuild(Map.delete(@empty, :queues))
+    previous = Application.fetch_env(:aiur, :atomic_write_fault_fun)
+
+    Application.put_env(:aiur, :atomic_write_fault_fun, fn
+      ^path -> {:error, :enospc}
+      _ -> :ok
     end)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, fault} -> Application.put_env(:aiur, :atomic_write_fault_fun, fault)
+        :error -> Application.delete_env(:aiur, :atomic_write_fault_fun)
+      end
+    end)
+
+    capture_log(fn -> assert {:error, {:write_failed, File.Error, _}} = Store.rebuild(@empty) end)
 
     assert File.read!(path) == bytes
     assert [backup] = Path.wildcard(path <> ".corrupt-*")
     assert File.read!(backup) == bytes
+    assert Bitwise.band(File.stat!(backup).mode, 0o777) == 0o600
     capture_log(fn -> assert {:error, {:read_failed, %Jason.DecodeError{}}} = Store.load() end)
   end
 

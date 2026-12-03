@@ -4,6 +4,7 @@ defmodule Aiur.BuildQueue.RecoveryTest do
   import ExUnit.CaptureIO
   alias Aiur.BuildQueue.{Hints, Model, Server, Store}
   alias Aiur.Config.{Paths, Schema}
+  alias Aiur.Events.Exchange
 
   defmodule Boundary do
     def blocked_by(_id), do: {:ok, []}
@@ -69,7 +70,7 @@ defmodule Aiur.BuildQueue.RecoveryTest do
   test "failed boot loads retry with a bounded delay and recover the same server", %{path: path} do
     File.mkdir_p!(path)
     topic = "system.queue.attention.store_unavailable"
-    Aiur.Events.Exchange.subscribe(topic <> ".#")
+    Exchange.subscribe(topic <> ".#")
     pid = server()
     assert_received {:event, %{topic: ^topic}}
 

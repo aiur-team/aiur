@@ -62,7 +62,11 @@ defmodule Aiur.BuildQueue.Store do
   end
 
   # A retry must still see the corrupt file if writing the replacement fails.
-  defp backup(path, body), do: Fs.atomic_write(path <> ".corrupt-#{System.system_time(:nanosecond)}", body, fsync: true)
+  defp backup(path, body) do
+    with :ok <- Fs.atomic_write(path <> ".corrupt-#{System.system_time(:nanosecond)}", body, fsync: true, mode: 0o600) do
+      Fs.sync_directory(Path.dirname(path))
+    end
+  end
 
   defp persist(path, document) do
     JsonStore.write!(path, Model.encode(document))
