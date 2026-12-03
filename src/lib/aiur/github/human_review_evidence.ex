@@ -4,17 +4,12 @@ defmodule Aiur.GitHub.HumanReviewEvidence do
   alias Aiur.{LocalTestEvidence, PrePrEvidence}
 
   @spec verify(map()) :: :ok | {:error, term()}
-  def verify(%{"head" => %{"sha" => head}, "body" => body} = pr)
-      when is_binary(head) and is_binary(body) do
-    case LocalTestEvidence.parse(body) do
-      {:ok, evidence} ->
-        with :ok <- compare_head(pr, evidence.tested_head, head), do: verify_pre_pr(pr, body, head)
+  def verify(%{"head" => %{"sha" => head}} = pr) when is_binary(head) do
+    body = pr["body"]
 
-      :missing ->
-        stale(pr, head, nil, "Local tests section is missing")
-
-      {:error, reason} ->
-        stale(pr, head, nil, reason)
+    case LocalTestEvidence.verify_tested_head(body, head) do
+      :ok -> verify_pre_pr(pr, body, head)
+      {:error, tested_head} -> stale(pr, head, tested_head, "Local tests Tested head does not match PR head")
     end
   end
 
@@ -26,12 +21,6 @@ defmodule Aiur.GitHub.HumanReviewEvidence do
       :ok -> :ok
       {:error, reason} -> {:error, {reason, PrePrEvidence.repair_instructions()}}
     end
-  end
-
-  defp compare_head(pr, tested_head, head) do
-    if String.downcase(tested_head) == String.downcase(head),
-      do: :ok,
-      else: stale(pr, head, tested_head, "Local tests Tested head does not match PR head")
   end
 
   defp stale(pr, head, tested_head, reason) do

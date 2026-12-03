@@ -184,7 +184,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuardTest do
     refute_received :unexpected_alert
   end
 
-  test "ci-wait and human-review handoffs fail until the PR body names the live head" do
+  test "ci-wait and human-review handoffs reject evidence for an older commit" do
     head = String.duplicate("c", 40)
     base = String.duplicate("d", 40)
     issue = %Issue{id: "gid-evidence", identifier: "4611", state: "in-progress"}
@@ -217,9 +217,6 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuardTest do
       assert error["message"] =~ "run `aiur pre-pr`, then hand off without pushing"
       refute_received {:state_write, _, _}
     end
-
-    backticked = String.replace(fresh, "Tested head: " <> head, "Tested head: `#{head}`")
-    refute executor.(backticked).("aiur_set_ticket_state", %{"state" => "ci-wait"})["success"]
 
     assert executor.(fresh).("aiur_set_ticket_state", %{"state" => "ci-wait"})["success"]
     assert_receive {:state_write, "gid-evidence", "ci-wait"}, 100
@@ -339,13 +336,14 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuardTest do
   end
 
   @tag :tmp_dir
-  test "with the worker's checkout, handoffs run the full PR body check against the live head", %{tmp_dir: workspace} do
+  test "handoff accepts a lint-only body failure and still checks the tested head", %{tmp_dir: workspace} do
     head = String.duplicate("c", 40)
     issue = %Issue{id: "gid-body", identifier: "4937", state: "in-progress"}
     test_pid = self()
 
     File.mkdir_p!(Path.join(workspace, ".github"))
-    File.write!(Path.join(workspace, ".github/pull_request_template.md"), "#### Summary\n\n- <!-- what changed -->\n\n## Local tests\n\nPolicy: <!-- mode -->\n")
+    template = "#### Summary\n\n- <!-- what changed -->\n\n## Local tests\n\nPolicy: <!-- mode -->\n"
+    File.write!(Path.join(workspace, ".github/pull_request_template.md"), template)
 
     evidence = fn tested ->
       "## Local tests\n\nPolicy: partial\nTested head: #{tested}\nBase: main @ #{String.duplicate("d", 40)}\nSelection: focused\n- `mix test` -> pass\n"
@@ -363,10 +361,10 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuardTest do
       ).("aiur_set_ticket_state", %{"state" => "human-review"})
     end
 
-    # Evidence alone names the live head, but CI's body check also requires the template's headings.
-    response = handoff.(evidence.(head))
-    refute response["success"]
-    assert Jason.decode!(response["output"])["error"]["message"] =~ "Missing required heading: #### Summary"
+    invalid_body = evidence.(head)
+    assert "Missing required heading: #### Summary" in Aiur.PrBodyLint.errors(template, invalid_body, head: head)
+    assert handoff.(invalid_body)["success"]
+    assert_receive {:state_write, "gid-body", "human-review"}, 100
 
     stale = handoff.("#### Summary\n\n- Fix.\n\n" <> evidence.(String.duplicate("a", 40)))
     refute stale["success"]

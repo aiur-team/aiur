@@ -83,6 +83,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrCompletionTest do
       assert MapSet.subset?(MapSet.new(Labels.state_labels("agent") -- ["agent:done"]), MapSet.new(cleared))
       assert "agent:merge-queued" in cleared
       assert "agent:retrying" in cleared
+      refute "agent:done" in cleared
       refute_received {:alert, "ticket.42.agent.attention.merge_terminal_write_failed"}
     end
 

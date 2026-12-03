@@ -133,7 +133,7 @@ defmodule Aiur.Orchestrator.MergeStateWriter do
 
   defp merge_labels_to_clear(prefix, "done") do
     (Labels.state_labels(prefix) -- [StatePolicy.state_label(prefix, "done")]) ++
-      Labels.reason_modifier_labels(prefix) ++ ["#{prefix}:queued", "#{prefix}:rate-limit-fallback"]
+      Labels.reason_modifier_labels(prefix) ++ ["#{prefix}:queued", "#{prefix}:rate-limit-fallback", "#{prefix}:body-fix"]
   end
 
   defp merge_labels_to_clear(prefix, "todo"), do: ["#{prefix}:merge-queued"]

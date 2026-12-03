@@ -7,7 +7,6 @@ defmodule Aiur.Orchestrator.IssueSync do
   alias Aiur.AgentRunner.DeclaredBlockers
   alias Aiur.Commands
   alias Aiur.CurrentRunMembership
-  alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.Issue
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.IssueSync.CapacityStarvation
@@ -208,12 +207,11 @@ defmodule Aiur.Orchestrator.IssueSync do
   end
 
   # The poll diff sees every writer's rework move (daemon or Executor label
-  # edit). Body-fix rework can finish without a push, so its current CI must keep running.
+  # edit).
   defp cancel_rework_ci(state, %Issue{state: previous}, %Issue{state: current} = issue) do
     with "rework" <- DispatchPolicy.state_slug(current),
          false <- DispatchPolicy.state_slug(previous) == "rework",
-         {module, function} <- Application.get_env(:aiur, :github_rework_ci_canceller),
-         false <- "#{GitHubConfig.label_prefix()}:body-fix" in Issue.label_names(issue) do
+         {module, function} <- Application.get_env(:aiur, :github_rework_ci_canceller) do
       apply(module, function, [issue.id])
     end
 
