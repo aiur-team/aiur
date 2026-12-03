@@ -370,6 +370,7 @@ defmodule Aiur.Application.Children do
         List.wrap(ProjectChildren.agent_triggers_child()) ++
         [
           {Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2},
+          Aiur.Orchestrator.OperatorHoldSweep,
           Aiur.Gateway.PlacementCache
         ] ++
         List.wrap(ProjectChildren.local_merge_queue_child(github_tracker?)) ++

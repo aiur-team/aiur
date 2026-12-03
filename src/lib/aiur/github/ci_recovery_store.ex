@@ -18,8 +18,8 @@ defmodule Aiur.GitHub.CIRecoveryStore do
   end
 
   defp normalize(%{"pr" => pr, "cycles" => cycles, "heads" => heads} = entry, pr) when is_integer(cycles) and cycles >= 0 and is_map(heads) do
-    if valid_heads?(heads) and valid_interrupted_heads?(Map.get(entry, "interrupted_heads", %{})) and valid_cancelled_runs?(entry["cancelled_runs"]) and valid_hold?(entry["hold"]) and
-         valid_limit_hold?(entry["limit_hold"]) and is_list(Map.get(entry, "attentions", [])),
+    if valid_attempts?(heads, entry) and valid_cancelled_runs?(entry["cancelled_runs"]) and valid_hold?(entry["hold"]) and
+         valid_limit_hold?(entry["limit_hold"]) and valid_landing_reruns?(Map.get(entry, "landing_reruns", %{})) and is_list(Map.get(entry, "attentions", [])),
        do: {:ok, entry},
        else: {:error, :invalid_ci_recovery_entry}
   end
@@ -28,6 +28,8 @@ defmodule Aiur.GitHub.CIRecoveryStore do
   defp normalize(entry, pr) when is_map(entry), do: {:ok, %{"pr" => pr, "cycles" => 0, "heads" => %{}}}
   defp normalize(_, _), do: {:error, :invalid_ci_recovery_entry}
 
+  defp valid_attempts?(heads, entry), do: valid_heads?(heads) and valid_interrupted_heads?(Map.get(entry, "interrupted_heads", %{}))
+
   defp valid_heads?(heads) when is_map(heads), do: Enum.all?(heads, fn {sha, attempt} -> is_binary(sha) and valid_attempt?(attempt) end)
 
   defp valid_interrupted_heads?(heads) when is_map(heads) do
@@ -35,6 +37,12 @@ defmodule Aiur.GitHub.CIRecoveryStore do
   end
 
   defp valid_interrupted_heads?(_), do: false
+
+  defp valid_landing_reruns?(claims) when is_map(claims) do
+    Enum.all?(claims, fn {head, ids} -> is_binary(head) and is_list(ids) and Enum.all?(ids, &(is_integer(&1) and &1 > 0)) end)
+  end
+
+  defp valid_landing_reruns?(_), do: false
 
   defp valid_lookup?(%{"lookup_at" => time} = lookup) when is_integer(time) do
     Enum.all?(Map.keys(lookup), &(&1 in ["lookup_at", "missing_since", "missing_alerted"])) and
@@ -98,14 +106,35 @@ defmodule Aiur.GitHub.CIRecoveryStore do
     end
   end
 
-  @spec update(String.t(), integer(), (map() -> map()), keyword()) :: {:ok, map()} | {:error, term()}
+  @spec claim_landing_rerun(String.t(), integer(), String.t(), pos_integer(), keyword()) :: {:ok, map()} | {:error, term()}
+  def claim_landing_rerun(target, pr, head, run_id, opts) do
+    update(
+      target,
+      pr,
+      fn entry ->
+        runs = get_in(entry, ["interrupted_heads", head, "runs"]) || []
+        claims = Map.get(entry, "landing_reruns", %{})
+
+        if Enum.any?(runs, &(&1["id"] == run_id)) do
+          {:error, :interrupted_attempt_already_claimed}
+        else
+          # The landing journal owns submission. Its write can fail after this claim is saved.
+          updated = Map.update(claims, head, [run_id], &Enum.uniq([run_id | &1]))
+          Map.put(entry, "landing_reruns", updated)
+        end
+      end,
+      opts
+    )
+  end
+
+  @spec update(String.t(), integer(), (map() -> map() | {:error, term()}), keyword()) :: {:ok, map()} | {:error, term()}
   def update(target, pr, fun, opts) do
     journal = path(opts)
 
     :global.trans({{__MODULE__, journal}, self()}, fn ->
       with {:ok, entries} when is_map(entries) <- JsonStore.read(journal, %{}),
-           {:ok, entry} <- read(target, pr, opts) do
-        entry = fun.(entry)
+           {:ok, prior} <- read(target, pr, opts),
+           %{} = entry <- fun.(prior) do
         JsonStore.write!(journal, Map.put(entries, target, entry))
         {:ok, entry}
       else

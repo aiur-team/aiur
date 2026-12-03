@@ -146,6 +146,9 @@ defmodule Aiur.GitHub.Tracker do
     end
   end
 
+  @impl Aiur.Tracker.IssueTracker
+  defdelegate operator_hold_reader(), to: Aiur.GitHub.OperatorHolds, as: :reader
+
   @spec unlabelled_open_issues(pos_integer()) :: Aiur.Tracker.unlabelled_open_issues_result()
   def unlabelled_open_issues(max_age_ms) do
     case Access.parse_repo() do

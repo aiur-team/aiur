@@ -40,6 +40,10 @@ defmodule Aiur.WorkflowEngine do
   def review_policy(request, server \\ Project.via(__MODULE__)), do: call(server, request)
 
   @doc false
+  @spec operator_holds(map(), GenServer.server()) :: {:ok, term()} | {:error, term()}
+  def operator_holds(request, server \\ Project.via(__MODULE__)), do: call(server, Map.put(request, :op, "operator_hold.evaluate"))
+
+  @doc false
   @spec start_policy_session() :: GenServer.on_start()
   def start_policy_session, do: GenServer.start_link(__MODULE__, :policy_session)
 

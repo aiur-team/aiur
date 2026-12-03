@@ -253,6 +253,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
           Aiur.Orchestrator.UnresponsiveWatchdog,
           Aiur.Executor.WakeHealth,
           {Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2},
+          Aiur.Orchestrator.OperatorHoldSweep,
           Aiur.Gateway.PlacementCache,
           Aiur.LocalMergeQueue,
           Aiur.TicketLedger.Monitor
