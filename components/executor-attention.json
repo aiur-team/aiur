@@ -36,7 +36,8 @@
     "identity",
     "kernel",
     "listener-modes",
-    "signal"
+    "signal",
+    "workspace"
   ],
   "optional": [
     "accounting",

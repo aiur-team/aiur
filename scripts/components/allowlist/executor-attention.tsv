@@ -6,9 +6,6 @@ R-declared	Aiur.ControlCLI.Reasons	MP-R1-C9-T11 control-cli protocol shared with
 R-declared	Aiur.Init.Templates	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
 R-declared	Aiur.LaunchStateAdoption	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
 R-declared	Aiur.Metrics	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
-R-declared	Aiur.RepoBase	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
-R-declared	Aiur.Workspace	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
-R-declared	Aiur.Workspace.Layout	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
 R-down	Aiur.AlertsCLI	MP-R1-C9-T14 moved CLI adapter retains the existing reference; behavior and dependency cleanup are outside this extraction
 R-down	Aiur.ControlCLI.Protocol	MP-R1-C9-T11 control-cli protocol shared with moved executor verbs
 R-down	Aiur.ControlCLI.Reasons	MP-R1-C9-T11 control-cli protocol shared with moved executor verbs
