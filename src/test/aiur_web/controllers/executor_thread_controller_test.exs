@@ -5,8 +5,8 @@ defmodule AiurWeb.ExecutorThreadControllerTest do
   import Plug.Conn
   import Plug.Test
   import Aiur.Conversation.TestSupport
-  alias Aiur.Conversation.{Ingest, TestSupport}
   alias Aiur.Commands.Media
+  alias Aiur.Conversation.{Ingest, TestSupport}
   alias Aiur.Executor.ThreadGrant
   alias Aiur.TestSupport.EndpointStubs
   alias AiurWeb.Router
