@@ -96,27 +96,19 @@ defmodule Aiur.Orchestrator.PauseResume.ControlRequest do
           {{:error, :no_worker_capacity}, state}
 
         true ->
-          QueuedResumes.resume_with_grant(state, running_entry, fn ->
-            submit_control_request(
-              state,
-              running_entry,
-              Map.get(running_entry, :identifier),
-              :resume,
-              requester,
-              request_id
-            )
-          end)
+          submit_resume_with_grant(state, running_entry, requester, request_id)
       end
     else
-      submit_control_request(
-        state,
-        running_entry,
-        Map.get(running_entry, :identifier),
-        :resume,
-        requester,
-        request_id
-      )
+      submit_resume(state, running_entry, requester, request_id)
     end
+  end
+
+  defp submit_resume_with_grant(state, entry, requester, request_id) do
+    QueuedResumes.resume_with_grant(state, entry, fn -> submit_resume(state, entry, requester, request_id) end)
+  end
+
+  defp submit_resume(state, entry, requester, request_id) do
+    submit_control_request(state, entry, Map.get(entry, :identifier), :resume, requester, request_id)
   end
 
   # Operators get the counter that refused; automatic callers match the bare atom.
