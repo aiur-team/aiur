@@ -8,6 +8,7 @@ defmodule Aiur.LandingWatch.CancelledCI do
   alias Aiur.TicketBranch
 
   @caller "landing_watch_cancelled_ci"
+  @observation_timeout_ms 10 * 60_000
 
   @spec process(map(), keyword()) :: :continue | :ok | {:error, term()}
   def process(%{state: "OPEN", draft?: false, merge_queue_entry: nil, ci_rollup: rollup} = observation, opts) when rollup in ["ERROR", "FAILURE"] do
@@ -62,16 +63,25 @@ defmodule Aiur.LandingWatch.CancelledCI do
 
     with {:ok, state} <- Journal.state(opts) do
       case get_in(state, [key, "cancelled_ci_reruns", run_key]) do
-        previous when is_integer(previous) and attempt > previous ->
+        %{"attempt" => previous} when is_integer(previous) and attempt > previous ->
           alert_cancelled_again(observation, id, opts)
 
         nil ->
           revalidate_and_rerun(observation, key, id, attempt, opts)
 
+        %{"reserved_at" => reserved_at} when is_integer(reserved_at) ->
+          observe_submission(observation, id, reserved_at, opts)
+
         _ ->
-          :ok
+          {:error, :invalid_cancelled_ci_reservation}
       end
     end
+  end
+
+  defp observe_submission(observation, id, reserved_at, opts) do
+    if PrRerun.now(opts) - reserved_at >= @observation_timeout_ms,
+      do: alert(observation, id, "rerun_unconfirmed", "has no replacement attempt ten minutes after recovery was reserved", opts),
+      else: :ok
   end
 
   defp revalidate_and_rerun(observation, key, id, attempt, opts) do
@@ -121,7 +131,8 @@ defmodule Aiur.LandingWatch.CancelledCI do
 
     with false <- Map.has_key?(reruns, run_key),
          {:ok, state, :ok} <- MergeGroupJournal.take_requeue_slot(state, now) do
-      entry = Map.put(entry, "cancelled_ci_reruns", Map.put(reruns, run_key, attempt))
+      reservation = %{"attempt" => attempt, "reserved_at" => now}
+      entry = Map.put(entry, "cancelled_ci_reruns", Map.put(reruns, run_key, reservation))
       {:ok, Map.put(state, key, entry)}
     else
       true -> {:error, :cancelled_ci_already_claimed}
@@ -146,7 +157,7 @@ defmodule Aiur.LandingWatch.CancelledCI do
         :ok
 
       {:error, reason} ->
-        alert(observation, id, "rerun_failed", "could not be rerun (#{inspect(reason)})", opts)
+        alert(observation, id, "rerun_unconfirmed", "could not be rerun (#{inspect(reason)})", opts)
     end
   end
 

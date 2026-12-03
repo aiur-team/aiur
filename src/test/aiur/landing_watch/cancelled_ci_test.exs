@@ -46,6 +46,20 @@ defmodule Aiur.LandingWatch.CancelledCITest do
     refute_received {:rerun, _}
   end
 
+  test "an unconfirmed submission raises one attention when the attempt never advances", %{path: path} do
+    opts = opts(path, [run(81, 1)])
+    assert :ok = LandingWatch.process(observation(), opts)
+    assert_received {:rerun, 81}
+
+    opts = Keyword.put(opts, :now_ms, @now + 600_000)
+    assert :ok = LandingWatch.process(observation(), opts)
+    assert :ok = LandingWatch.process(observation(), opts)
+    assert_received {:attention, "system.pr_42.pr.ci_recovery.rerun_unconfirmed", message}
+    assert message =~ "no replacement attempt"
+    refute_received {:attention, _, _}
+    refute_received {:rerun, _}
+  end
+
   test "a newer workflow run supersedes the cancelled one even if the newer run is pending", %{path: path} do
     newer = %{run(82, 1) | "status" => "queued", "conclusion" => nil}
     assert :ok = LandingWatch.process(observation(), opts(path, [run(81, 1), newer]))
