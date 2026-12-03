@@ -33,8 +33,8 @@ defmodule Aiur.LandingWatch.ApprovedRecovery do
     end
   end
 
-  defp candidate_review(%{auto_merge_request: %{}, head: head, rest: pr} = observation, opts, true) do
-    if observation[:review_decision] != "CHANGES_REQUESTED" and ReviewPolicy.reviewed_head(pr["body"]) == head,
+  defp candidate_review(%{head: head, rest: pr} = observation, opts, true) do
+    if observation[:review_decision] != "CHANGES_REQUESTED" and ReviewPolicy.reviewed_head(pr["body"]) == head and AgentReviewRecovery.authorized?(observation, opts),
       do: AgentReviewRecovery.mode(observation, opts),
       else: {:ok, nil}
   end
@@ -61,14 +61,19 @@ defmodule Aiur.LandingWatch.ApprovedRecovery do
   defp recover_candidate(_observation, _opts, _candidate, _managed?), do: :continue
 
   defp protect_managed(observation, true, opts) do
-    with :ok <- AgentReviewRecovery.disarm(observation, opts), do: {:ok, Map.put(observation, :auto_merge_request, nil)}
+    with :ok <- AgentReviewRecovery.preserve_authorization(observation, opts[:recovery_review], opts),
+         :ok <- AgentReviewRecovery.disarm(observation, opts) do
+      {:ok, Map.put(observation, :auto_merge_request, nil)}
+    end
   end
 
   defp protect_managed(observation, false, _opts), do: {:ok, observation}
 
   defp recover(observation, opts, %{conflict?: true} = candidate, managed?) do
+    opts = review_opts(opts, candidate)
+
     with {:ok, protected} <- protect_managed(observation, managed?, opts) do
-      ConflictRouting.route(protected, &TicketRouting.rework/3, review_opts(opts, candidate))
+      ConflictRouting.route(protected, &TicketRouting.rework/3, opts)
     end
   end
 

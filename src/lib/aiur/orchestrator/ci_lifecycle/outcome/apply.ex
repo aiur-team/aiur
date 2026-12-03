@@ -193,7 +193,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
   @doc false
   @spec recover_ci_poll_result(State.t(), term(), term(), term()) :: term()
   def recover_ci_poll_result(state, issue, result, opts) do
-    result = Map.put(result, :ci_recovery_opts, opts)
+    result = result |> Map.put(:ci_recovery_opts, opts) |> ApprovedHeadConflict.note_agent_recovery(opts)
     state = PrLessReview.reconcile(state, issue, result, opts)
 
     if Transition.effective_ci_state(issue) in [@ci_wait_state, @human_review_state] and

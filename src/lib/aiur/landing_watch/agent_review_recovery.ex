@@ -3,7 +3,7 @@ defmodule Aiur.LandingWatch.AgentReviewRecovery do
 
   alias Aiur.Events.GithubCIPoller
   alias Aiur.GitHub.{Client, LandingWithdrawal}
-  alias Aiur.LandingWatch.TicketRouting
+  alias Aiur.LandingWatch.{Journal, TicketRouting}
   alias Aiur.{MergePolicy, PrePrEvidence, ReviewPolicy}
 
   @spec mode(map(), keyword()) :: {:ok, :human | :verified | :missing} | {:error, term()}
@@ -62,6 +62,28 @@ defmodule Aiur.LandingWatch.AgentReviewRecovery do
       TicketRouting.request_agent_review(observation, issue, opts)
     end
   end
+
+  @spec authorized?(map(), keyword()) :: boolean()
+  def authorized?(%{auto_merge_request: %{}}, _opts), do: true
+
+  def authorized?(%{number: number, head: head}, opts) do
+    case Journal.state(opts) do
+      {:ok, state} -> get_in(state, ["#{number}:#{head}", "recovery_agent_review"]) == true
+      _ -> false
+    end
+  end
+
+  def authorized?(_, _opts), do: false
+
+  @spec preserve_authorization(map(), atom(), keyword()) :: :ok | {:error, term()}
+  def preserve_authorization(%{number: number, head: head, auto_merge_request: %{}}, :verified, opts) do
+    Journal.update(opts, fn state ->
+      key = "#{number}:#{head}"
+      {:ok, Map.update(state, key, %{"recovery_agent_review" => true}, &Map.put(&1, "recovery_agent_review", true))}
+    end)
+  end
+
+  def preserve_authorization(_, _, _), do: :ok
 
   @spec disarm(map(), keyword()) :: :ok | {:error, term()}
   def disarm(%{number: number, auto_merge_request: %{}}, opts) do

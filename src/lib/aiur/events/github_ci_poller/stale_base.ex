@@ -21,8 +21,9 @@ defmodule Aiur.Events.GithubCIPoller.StaleBase do
 
   defp approval_candidate?(%{review_decision: "APPROVED", approved_review_head_sha: head, head_sha: head}, _opts), do: true
 
-  defp approval_candidate?(%{review_decision: decision, head_sha: head, auto_merge_request: %{}} = result, opts) when decision in [nil, "", "REVIEW_REQUIRED"] do
-    ReviewPolicy.reviewed_head(result[:pr_body]) == head and is_map(agent_review(opts))
+  defp approval_candidate?(%{review_decision: decision, head_sha: head} = result, opts) when decision in [nil, "", "REVIEW_REQUIRED"] do
+    (is_map(result[:auto_merge_request]) or result[:agent_recovery_authorized?] == true) and
+      ReviewPolicy.reviewed_head(result[:pr_body]) == head and is_map(agent_review(opts))
   end
 
   defp approval_candidate?(_result, _opts), do: false

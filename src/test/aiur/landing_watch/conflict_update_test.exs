@@ -179,10 +179,19 @@ defmodule Aiur.LandingWatch.ConflictUpdateTest do
       |> Keyword.put(:ticket_state_fun, fn "17", _ -> {:ok, "rework"} end)
       |> Keyword.put(:comment_fun, fn id, body -> send(self(), {:comment, id, body}) && :ok end)
 
+    now = 1_000_000
+    opts = Keyword.put(opts, :now_ms, now)
+    for _ <- 1..4, do: assert(:ok = Journal.reserve_merge_group_requeue(now, opts))
+
     assert :ok = LandingWatch.poll(opts)
     assert_received {:disable_auto_merge, 17}
+    refute_received {:update_branch, _, _}
+
+    {:ok, [armed]} = opts[:observe_fun].(opts)
+    later = Keyword.put(opts, :now_ms, now + 15 * 60_000)
+    assert :ok = LandingWatch.process(%{armed | auto_merge_request: nil}, later)
     assert_received {:update_branch, 17, _}
-    assert :ok = ConflictUpdate.retry_arm(daemon_merge(), opts)
+    assert :ok = ConflictUpdate.retry_arm(daemon_merge(), later)
     assert_received {:comment, "17", _}
     refute_received {:auto_merge, _, _}
   end

@@ -46,6 +46,9 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
       {:ok, issue, state, _paused?, false} when state not in ["foreign", "other"] ->
         if worker_idle?(issue, opts), do: {:ok, issue}, else: :held
 
+      {:ok, _issue, state, _paused?, true} when state not in ["foreign", "other"] ->
+        :held
+
       {:ok, _issue, _state, _paused?, _held?} ->
         :skip
 
@@ -77,7 +80,7 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
          :ok <- Journal.reserve_merge_group_requeue(Keyword.get(opts, :now_ms, System.system_time(:millisecond)), opts),
          :ok <- prepare_review_update(observation, review, opts),
          true <- worker_idle?(issue, opts),
-         :ok <- record_stale_attempt(observation, opts) do
+         :ok <- record_stale_attempt(observation, review, opts) do
       update(observation, review, opts)
     else
       {:error, :merge_group_requeue_limit_reached} -> :held
@@ -106,7 +109,12 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
   defp verify_live(_observation, _review, _opts), do: :ok
 
   defp prepare_review_update(_observation, :human, _opts), do: :ok
-  defp prepare_review_update(observation, _review, opts), do: AgentReviewRecovery.disarm(observation, opts)
+
+  defp prepare_review_update(observation, review, opts) do
+    with :ok <- AgentReviewRecovery.preserve_authorization(observation, review, opts) do
+      AgentReviewRecovery.disarm(observation, opts)
+    end
+  end
 
   defp review_mode(observation, opts) do
     case Keyword.fetch(opts, :recovery_review) do
@@ -115,8 +123,8 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
     end
   end
 
-  defp record_stale_attempt(observation, opts) do
-    if opts[:stale_base_update], do: record(observation, %{"result" => "attempted"}, opts), else: :ok
+  defp record_stale_attempt(observation, review, opts) do
+    if opts[:stale_base_update], do: record_update(observation, review, "attempted", opts), else: :ok
   end
 
   defp update(observation, review, opts) do
@@ -124,7 +132,7 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
 
     case Keyword.get(opts, :update_branch_fun, &CIRecovery.update_branch/3).(observation.number, observation.head, github_opts) do
       {:ok, _} ->
-        with :ok <- record_accepted(observation, review, opts), do: :updated
+        with :ok <- record_update(observation, review, "accepted", opts), do: :updated
 
       {:error, {:github, :http, %{status: 422}}} ->
         refused(observation, opts)
@@ -145,7 +153,9 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
         end
       end
 
-    with :ok <- record(observation, %{"result" => "refused", "files" => files}, opts), do: {:refused, files}
+    with :ok <- record(observation, %{"result" => "refused", "files" => files}, opts),
+         :ok <- drop_arm(observation, opts),
+         do: {:refused, files}
   end
 
   @doc "Reconciles auto-merge only after the accepted base merge becomes the observed head."
@@ -219,11 +229,11 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
       match?({:ok, %{"status" => "ahead"}}, read.("/compare/#{previous}...#{base}?per_page=1", opts))
   end
 
-  defp record_accepted(observation, review, opts) do
+  defp record_update(observation, review, result, opts) do
     row = %{"from" => observation.head, "base" => observation.base_oid, "agent_review" => Atom.to_string(review), "attempts" => 0}
 
     Journal.update(opts, fn state ->
-      updated = put_result(state, observation, %{"result" => "accepted"})
+      updated = put_result(state, observation, %{"result" => result})
       arms = Map.get(updated, "conflict_update_arms", %{})
       {:ok, Map.put(updated, "conflict_update_arms", Map.put(arms, to_string(observation.number), row))}
     end)
