@@ -2,6 +2,7 @@ defmodule Aiur.LandingWatch.CancelledCITest do
   use Aiur.TestSupport
 
   alias Aiur.Events.GithubCIPoller.{Recovery, RetryEvidence}
+  alias Aiur.GitHub.CIRecoveryStore
   alias Aiur.{Issue, LandingWatch}
   alias Aiur.LandingWatch.Journal
 
@@ -110,6 +111,16 @@ defmodule Aiur.LandingWatch.CancelledCITest do
     assert :ok = LandingWatch.process(observation, opts)
     assert_received :withdrawn
     refute_received :runs_listed
+    refute_received {:rerun, _}
+  end
+
+  test "retries an interrupted landing reservation before the rerun was sent", %{path: path} do
+    {observation, opts} = linked(path)
+    assert {:ok, _} = CIRecoveryStore.claim_landing_rerun("42", 42, @head, 81, opts)
+
+    assert :ok = LandingWatch.process(observation, opts)
+    assert_received {:rerun, 81}
+    assert :ok = LandingWatch.process(observation, opts)
     refute_received {:rerun, _}
   end
 

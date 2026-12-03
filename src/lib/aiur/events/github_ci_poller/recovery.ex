@@ -86,7 +86,7 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
          {:ok, digest} <- InterruptedRun.evidence(issue, result, opts, &digest/2),
          [_ | _] = checks <- InterruptedRun.available_checks(Safety.rerun_checks(result, digest, entry), entry, result.head_sha),
          {:ok, pr} <- observation(result, opts) do
-      choose_recovery(issue, Map.merge(result, %{ci_failure_digest: digest, failures: checks}), entry, pr, opts)
+      choose_recovery(issue, Map.merge(result, %{ci_failure_digest: %{digest | checks: checks}, failures: checks}), entry, pr, opts)
     else
       {:error, reason} -> attention(issue, result, "evidence_unavailable", reason, opts, "transient")
       wait when wait == :awaiting_workflow_run or (wait == [] and result.pending_reason == :ci_not_observed) -> held(result, "awaiting_workflow_run")

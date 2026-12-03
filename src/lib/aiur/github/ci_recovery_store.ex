@@ -19,7 +19,7 @@ defmodule Aiur.GitHub.CIRecoveryStore do
 
   defp normalize(%{"pr" => pr, "cycles" => cycles, "heads" => heads} = entry, pr) when is_integer(cycles) and cycles >= 0 and is_map(heads) do
     if valid_heads?(heads) and valid_interrupted_heads?(Map.get(entry, "interrupted_heads", %{})) and valid_cancelled_runs?(entry["cancelled_runs"]) and valid_hold?(entry["hold"]) and
-         valid_limit_hold?(entry["limit_hold"]) and is_list(Map.get(entry, "attentions", [])),
+         valid_limit_hold?(entry["limit_hold"]) and valid_landing_reruns?(Map.get(entry, "landing_reruns", %{})) and is_list(Map.get(entry, "attentions", [])),
        do: {:ok, entry},
        else: {:error, :invalid_ci_recovery_entry}
   end
@@ -35,6 +35,12 @@ defmodule Aiur.GitHub.CIRecoveryStore do
   end
 
   defp valid_interrupted_heads?(_), do: false
+
+  defp valid_landing_reruns?(claims) when is_map(claims) do
+    Enum.all?(claims, fn {head, ids} -> is_binary(head) and is_list(ids) and Enum.all?(ids, &(is_integer(&1) and &1 > 0)) end)
+  end
+
+  defp valid_landing_reruns?(_), do: false
 
   defp valid_lookup?(%{"lookup_at" => time} = lookup) when is_integer(time) do
     Enum.all?(Map.keys(lookup), &(&1 in ["lookup_at", "missing_since", "missing_alerted"])) and
@@ -107,10 +113,11 @@ defmodule Aiur.GitHub.CIRecoveryStore do
         runs = get_in(entry, ["interrupted_heads", head, "runs"]) || []
         claims = Map.get(entry, "landing_reruns", %{})
 
-        if Enum.any?(runs, &(&1["id"] == run_id)) or run_id in Map.get(claims, head, []) do
+        if Enum.any?(runs, &(&1["id"] == run_id)) do
           {:error, :interrupted_attempt_already_claimed}
         else
-          updated = Map.update(claims, head, [run_id], &[run_id | &1])
+          # The landing journal owns submission. Its write can fail after this claim is saved.
+          updated = Map.update(claims, head, [run_id], &Enum.uniq([run_id | &1]))
           Map.put(entry, "landing_reruns", updated)
         end
       end,
