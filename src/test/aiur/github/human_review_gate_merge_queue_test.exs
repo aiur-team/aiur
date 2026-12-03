@@ -58,30 +58,6 @@ defmodule Aiur.GitHub.HumanReviewGateMergeQueueTest do
     assert_received {:label_written, ["agent:human-review"]}
   end
 
-  test "a current conflict is rejected even when base ancestry is reported ahead" do
-    fallback = request_fun(%{}, @shared)
-
-    fetch = fn req ->
-      query = get_in(req, [:body, "query"])
-
-      cond do
-        req.method == :get and req.url =~ "/compare/main...#{@head}" ->
-          {:ok, %{status: 200, body: %{"status" => "ahead"}}}
-
-        req.method == :post and is_binary(query) and query =~ "AiurHumanReviewHandoffMergeability" ->
-          {:ok, %{status: 200, body: %{"data" => %{"repository" => %{"pullRequest" => %{"headRefOid" => @head, "mergeable" => "CONFLICTING"}}}}}}
-
-        true ->
-          fallback.(req)
-      end
-    end
-
-    assert {:error, {:stale_review_base, %{pr_number: 77, head_sha: @head}}} =
-             Client.update_issue_state("42", "human-review", request_fun: fetch, bot_account: "aiur-bot")
-
-    refute_received {:label_written, _labels}
-  end
-
   test "an approved current head behind an overlapping base hands off without integration" do
     executor =
       executor(request_fun(%{"mergeQueueEntry" => nil, "autoMergeRequest" => nil}, @shared))

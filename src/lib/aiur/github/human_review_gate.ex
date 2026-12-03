@@ -10,7 +10,7 @@ defmodule Aiur.GitHub.HumanReviewGate do
   alias Aiur.Config
   alias Aiur.GitHub.HumanReviewEvidence
 
-  alias Aiur.GitHub.{Access, BotIdentity, PullRequests, ReviewThreads, StatePolicy}
+  alias Aiur.GitHub.{Access, BotIdentity, HumanReviewMergeability, PullRequests, ReviewThreads, StatePolicy}
 
   @approval_fields "headRefOid reviewDecision mergeQueueEntry { id } reviews(states: APPROVED, last: 1) { nodes { commit { oid } } }"
 
@@ -157,39 +157,15 @@ defmodule Aiur.GitHub.HumanReviewGate do
     end
   end
 
-  # The issue's handoff gate must inspect mergeability on the exact PR head
-  # immediately before accepting human-review. The open-PR listing is a
-  # cached/resource-backed read and cannot safely supply this verdict.
   defp verify_current_mergeability(_context, _pr, false), do: :ok
 
   defp verify_current_mergeability(context, %{"number" => pr_number, "head" => %{"sha" => head}}, true)
        when is_integer(pr_number) and is_binary(head) and head != "" do
-    query = """
-    query AiurHumanReviewHandoffMergeability($owner: String!, $name: String!, $number: Int!) {
-      repository(owner: $owner, name: $name) {
-        pullRequest(number: $number) { headRefOid mergeable }
-      }
-    }
-    """
-
-    with {:ok, {owner, name}} <- Access.parse_repo(),
-         {:ok, body} <-
-           Access.github_graphql(context.request_fun, context.token, query, %{"owner" => owner, "name" => name, "number" => pr_number}, caller: "human_review_handoff_mergeability"),
-         %{"data" => %{"repository" => %{"pullRequest" => %{"headRefOid" => ^head, "mergeable" => status}}}} <- body do
-      case status do
-        "CONFLICTING" ->
-          {:error, {:stale_review_base, %{pr_number: pr_number, base_branch: Config.base_branch(context.opts), head_sha: head}}}
-
-        status when status in ["MERGEABLE", "UNKNOWN"] ->
-          :ok
-
-        _ ->
-          {:error, :review_base_ancestry_unavailable}
-      end
-    else
-      {:error, _reason} = error -> error
-      _invalid -> {:error, :review_base_ancestry_unavailable}
-    end
+    HumanReviewMergeability.verify_handoff(pr_number, head,
+      request_fun: context.request_fun,
+      token: context.token,
+      config: Keyword.get(context.opts, :config)
+    )
   end
 
   defp verify_current_mergeability(_context, _pr, true), do: {:error, :review_base_ancestry_unavailable}
