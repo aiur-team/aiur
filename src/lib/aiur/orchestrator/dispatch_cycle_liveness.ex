@@ -79,9 +79,10 @@ defmodule Aiur.Orchestrator.DispatchCycleLiveness do
     reason = "Dispatch cycle has not completed for #{seconds}s (stage: #{stage})."
     started_at_ms = state.dispatch_cycle_started_at_ms || idle_stall_started_at(state)
 
+    for %{task: _task} = job <- jobs, do: TrackerTasks.log_stack(job, "dispatch cycle stalled")
+
     case Signal.alert("system.dispatch.cycle_stalled", message: reason, reason: reason, needs_attention: true, severity: "warning") do
       :ok ->
-        for %{task: _task} = job <- jobs, do: TrackerTasks.log_stack(job, "dispatch cycle stalled")
         %{state | dispatch_cycle_stalled?: true, dispatch_cycle_stage: stage, dispatch_cycle_started_at_ms: started_at_ms, dispatch_cycle_watchdog_timer_ref: nil}
 
       {:error, _} ->
