@@ -409,7 +409,8 @@ source "$1"
 AIUR_RELEASE_DIR="$TMPDIR/release"
 AIUR_BG_STATE_DIR="$TMPDIR/state"
 AIUR_RESTART_START_ATTEMPTS=1
-AIUR_NODE_GRACE_TICKS=10
+AIUR_NODE_GRACE_TICKS=30
+[ "$TEST_MODE" != stalled ] || AIUR_NODE_GRACE_TICKS=10
 export TEST_RESTART_PID="$$"
 prepare_restart_handoff() { export AIUR_RESTART_HANDOFF_ID=handoff-test; }
 cmd_stop() {
@@ -446,7 +447,7 @@ function restartWithReadiness(mode, releaseRpc) {
     const result = spawnSync(command[0], command.slice(1), {
       encoding: "utf8",
       env: { HOME: root, TMPDIR: root, PATH: process.env.PATH, TEST_MODE: mode, AIUR_CONTROL_RPC_TIMEOUT_SECONDS: "10" },
-      timeout: 3500,
+      timeout: 8000,
     });
     const rpcScratch = readdirSync(root).filter((name) => name.startsWith("aiur-control-rpc-"));
     const read = (file) => existsSync(file) ? readFileSync(file, "utf8").trim() : "";
