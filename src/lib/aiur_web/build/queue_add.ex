@@ -34,7 +34,7 @@ defmodule AiurWeb.Build.QueueAdd do
       if MapSet.member?(pending, id) do
         socket
       else
-        add = EndpointConfig.get(:build_queue_add_fun) || (&add_with_origin/2)
+        add = EndpointConfig.get(:build_queue_add_fun) || queue_add_fun()
 
         socket
         |> assign(:queue_add_pending, MapSet.put(pending, id))
@@ -44,9 +44,12 @@ defmodule AiurWeb.Build.QueueAdd do
     {:reply, Payload.scrub(%{v: 1, kind: "queue-add", id: id, state: "pending"}), socket}
   end
 
-  defp add_with_origin(ids, queue) do
+  defp queue_add_fun do
     origin = Access.origin()
-    BuildQueue.add(ids, queue, request_context: fn mutate -> Access.carry(origin, mutate) end)
+
+    fn ids, queue ->
+      BuildQueue.add(ids, queue, request_context: fn mutate -> Access.carry(origin, mutate) end)
+    end
   end
 
   @spec result(Phoenix.LiveView.Socket.t(), String.t(), term()) :: Phoenix.LiveView.Socket.t()
