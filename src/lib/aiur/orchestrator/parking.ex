@@ -10,7 +10,7 @@ defmodule Aiur.Orchestrator.Parking do
     case Enum.split_with(Enum.map(targets, &Integer.parse/1), &match?({id, ""} when id > 0, &1)) do
       {ids, []} ->
         PauseResume.guard_control_call(state, :clear_park, targets, fn ->
-          next = ids |> Enum.uniq() |> Enum.reduce(state, fn {id, ""}, current -> queue_clear(Integer.to_string(id), current) end)
+          next = ids |> Enum.uniq() |> Enum.reduce(state, &queue_clear/2)
           {:reply, {:ok, :pending}, next}
         end)
 
@@ -21,7 +21,9 @@ defmodule Aiur.Orchestrator.Parking do
 
   def clear_park_call(state, _targets), do: {:reply, {:error, :invalid_identifier}, state}
 
-  defp queue_clear(identifier, state) do
+  defp queue_clear({id, ""}, state) do
+    identifier = Integer.to_string(id)
+
     issue_id =
       case State.find_running_by_identifier(state.running, identifier) do
         %{issue: %Issue{id: id}} -> id
