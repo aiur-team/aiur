@@ -10,8 +10,8 @@ defmodule Aiur.Orchestrator.TicketTransition do
   """
 
   require Logger
-  alias Aiur.{Issue, Orchestrator, Signal, Tracker}
   alias Aiur.GitHub.{Config, Labels, StatePolicy}
+  alias Aiur.{Issue, Orchestrator, Signal, Tracker}
   alias Aiur.LandingWatch.{AgentReviewArmRetry, Journal, WorkerHandoff}
   alias Aiur.Orchestrator.{AgentTeardown, CiLifecycle, Effect, HumanReview, PauseResume, RetryEngine, State}
   alias Aiur.Tracker.{StateAdmission, StateTransitions}
