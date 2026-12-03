@@ -25,7 +25,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
       {:allow, findings, inherited?, agent_review} ->
         target = if inherited?, do: state, else: ApprovedHandoff.target_state(issue, state, opts)
 
-        case writer.(issue_id, target) do
+        case writer.(issue_id, target, agent_review) do
           :ok -> {:ok, armed(report_checklist(issue, findings, opts, handoff_result(%{state: target, issue: issue_id}, state, target)), issue, agent_review, opts)}
           {:ok, result} -> {:ok, armed(report_checklist(issue, findings, opts, handoff_result(result, state, target)), issue, agent_review, opts)}
           {:error, reason} -> {:error, reason}
@@ -71,9 +71,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   defp handoff_phrase("ci-wait"), do: "to ci-wait"
   defp handoff_phrase(_state), do: "back to human review"
 
-  # #4611: a PR created after the first `aiur pre-pr` keeps stale Local tests evidence; refuse the handoff until it is refreshed.
-  # #4937: with the worker's checkout at hand it runs the full `mix pr_body.check` lint (`Aiur.PrBodyLint`), so a body CI would reject is refused too.
-  # An unreadable PR fails open here; the `pr body` CI check and the push backstop alert still cover it.
+  # CI lints the body. Handoff checks that the test evidence applies to the current head.
   @doc false
   @spec evidence_blockers(Issue.t(), String.t(), Path.t() | nil, keyword()) :: :allow | {:refused, atom(), String.t()}
   def evidence_blockers(issue, state, workspace, opts) when state in ["ci-wait", "human-review"] do
@@ -85,25 +83,21 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   defp pr_body_blockers(issue, state, workspace, opts) do
     with {:ok, pr} <- ReworkGate.open_pr(issue.identifier, opts),
          head when is_binary(head) <- ReworkGate.head_sha(pr),
-         {:error, reason} <- evidence_error(pr["body"] || "", head, workspace, pr) do
+         {:error, {reason, message}} <- verify_tested_head(pr, issue.identifier, state) do
       case apply_staged_body(issue, workspace, pr, head, opts) do
         :ok ->
           :allow
 
         {:error, _fallback_reason} ->
-          message = evidence_refusal(issue.identifier, state, pr, head, reason)
           Logger.warning(message)
-          {:refused, evidence_reason(reason), message}
+          {:refused, reason, message}
       end
     else
       _ -> :allow
     end
   end
 
-  defp evidence_reason(:missing_passing_pre_pr), do: :missing_passing_pre_pr
-  defp evidence_reason(_reason), do: :stale_pr_body_evidence
-
-  # Recheck the PR snapshot used by the transition. It can have advanced since the full body lint ran.
+  # Recheck the PR snapshot used by the transition. It can have advanced since the initial evidence check.
   @spec verify_tested_head(map() | nil, String.t(), String.t()) :: :ok | {:error, term()}
   def verify_tested_head(%{} = pr, identifier, state) do
     head = ReworkGate.head_sha(pr)
@@ -128,20 +122,8 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
       PrePrEvidence.repair_instructions()
   end
 
-  defp evidence_refusal(identifier, state, pr, head, reason) do
-    "Cannot hand ticket #{identifier} to #{state}: PR ##{pr["number"]} body fails the PR body check (#{reason}). Fix the body. Run `aiur pre-pr` again after `gh pr create` so it writes `Tested head: #{head}` and `Base:`, then hand off."
-  end
-
-  defp evidence_error(body, head, workspace, pr) do
-    case PrePrEvidence.verify_ready(get_in(pr, ["base", "repo", "full_name"]), body, head) do
-      :ok -> lint_evidence_error(body, head, workspace)
-      {:error, :missing_passing_pre_pr} = error -> error
-      {:error, tested_head} -> {:error, {:stale_tested_head, tested_head}}
-    end
-  end
-
   defp lint_evidence_error(body, head, workspace) do
-    case pr_template(workspace) do
+    case File.read(Path.join(workspace, ".github/pull_request_template.md")) do
       {:ok, template} ->
         case PrBodyLint.errors(template, body, head: head) do
           [] -> :ok
@@ -159,7 +141,8 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
     with {:ok, %{type: :regular, size: size}} when size <= 1_000_000 <- File.lstat(path),
          {:ok, raw_body} <- File.read(path),
          staged_body = LocalTestEvidence.Bullets.normalize(raw_body),
-         :ok <- evidence_error(staged_body, head, workspace, pr),
+         :ok <- PrePrEvidence.verify_ready(get_in(pr, ["base", "repo", "full_name"]), staged_body, head),
+         :ok <- lint_evidence_error(staged_body, head, workspace),
          number when is_integer(number) and number > 0 <- pr["number"],
          {:ok, _updated} <- update_body(number, staged_body, opts),
          {:ok, refreshed} <- refetch_pull_request(issue.identifier, number, opts),
@@ -182,10 +165,6 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
     fetcher = Keyword.get(opts, :pull_request_refetcher, fn _identifier -> default_pull_request(number) end)
     fetcher.(identifier)
   end
-
-  # A remote worker's checkout is not on this host, so the read fails and only the evidence is checked.
-  defp pr_template(workspace) when is_binary(workspace), do: File.read(Path.join(workspace, ".github/pull_request_template.md"))
-  defp pr_template(_workspace), do: :error
 
   # #4654: PRs were handed back while GitHub reported them CONFLICTING. The list read carries no mergeability,
   # so this reads the PR itself; an unreadable or still-computing state fails open.

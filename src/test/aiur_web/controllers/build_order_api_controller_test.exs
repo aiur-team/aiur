@@ -9,6 +9,18 @@ defmodule AiurWeb.BuildOrderApiControllerTest do
   alias Aiur.Commands.Scope
   alias AiurWeb.BuildOrderApiController
 
+  defmodule CachedSource do
+    @moduledoc false
+    def catalog, do: PublishedReference.catalog_snapshot()
+    def selected(_identity), do: {:ok, PublishedReference.selected_snapshot()}
+  end
+
+  defmodule UnavailableSource do
+    @moduledoc false
+    defdelegate catalog(), to: CachedSource
+    def selected(_identity), do: {:error, :unavailable}
+  end
+
   test "returns the whole catalog document without a root selector" do
     conn = BuildOrderApiController.show(api_conn(:get), %{})
 
@@ -48,7 +60,7 @@ defmodule AiurWeb.BuildOrderApiControllerTest do
 
   test "an unavailable projection is a 503 with the typed envelope" do
     conn =
-      BuildOrderApiController.show(api_conn(:get, PublishedReference.unavailable_source()), %{"root" => "7490"})
+      BuildOrderApiController.show(api_conn(:get, UnavailableSource), %{"root" => "7490"})
 
     assert conn.status == 503
 
@@ -149,7 +161,7 @@ defmodule AiurWeb.BuildOrderApiControllerTest do
     assert conn.status == 404
   end
 
-  defp api_conn(method, source \\ PublishedReference.source()) do
+  defp api_conn(method, source \\ CachedSource) do
     method
     |> conn("/api/v1/build-order")
     |> put_private(:build_order_data_source, source)

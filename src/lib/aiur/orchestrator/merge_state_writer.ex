@@ -32,7 +32,7 @@ defmodule Aiur.Orchestrator.MergeStateWriter do
   defp write_merge_state(identifier, target, state, tracker) do
     prefix = Config.label_prefix()
     terminal? = StatePolicy.terminal_state_name?(target)
-    terminal_labels = if terminal?, do: clear_terminal_labels(prefix, target) ++ ["#{prefix}:merge-queued", "#{prefix}:body-fix"], else: []
+    terminal_labels = if terminal?, do: clear_terminal_labels(prefix, target) ++ ["#{prefix}:merge-queued"], else: []
 
     TicketTransition.write_state(identifier, target,
       writer: :comment_wake,

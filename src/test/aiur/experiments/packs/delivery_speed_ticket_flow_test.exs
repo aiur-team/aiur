@@ -69,10 +69,10 @@ defmodule Aiur.Experiments.Packs.DeliverySpeedTicketFlowTest do
     row =
       issue(6, 0, [
         label("LabeledEvent", 1, "agent:ci-wait"),
-        label("LabeledEvent", 11, "agent:body-fix"),
+        label("LabeledEvent", 11, "agent:ci-red"),
         event("ClosedEvent", 14, %{"closer" => final}),
         label("UnlabeledEvent", 16, "agent:ci-wait"),
-        label("UnlabeledEvent", 18, "agent:body-fix")
+        label("UnlabeledEvent", 18, "agent:ci-red")
       ])
 
     assert %{observations: [%{value: 6, finished_at: cleaned, censored: false}]} = result("post_merge_open_hours", [row])

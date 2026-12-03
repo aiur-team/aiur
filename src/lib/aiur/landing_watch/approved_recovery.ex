@@ -3,14 +3,16 @@ defmodule Aiur.LandingWatch.ApprovedRecovery do
 
   alias Aiur.Events.GithubCIPoller
   alias Aiur.GitHub.{CiReadiness, Client}
-  alias Aiur.LandingWatch.{AgentReviewRecovery, Classifier, ConflictRouting, ConflictUpdate, LocalRead, PolicyLanding, StuckApproval, TicketLookup, TicketRouting}
+  alias Aiur.LandingWatch.{AgentReviewArmRetry, AgentReviewRecovery, Classifier, ConflictRouting, ConflictUpdate, LocalRead, PolicyLanding, StuckApproval, TicketLookup, TicketRouting}
 
   alias Aiur.ReviewPolicy
 
   @spec process(map(), keyword()) :: :continue | :ok | {:error, term()}
   def process(%{state: "OPEN", base: base} = observation, opts) do
     if observation[:draft?] == false and base == Aiur.Config.base_branch(opts) and TicketLookup.same_repo?(observation) do
-      observe(observation, opts)
+      with :continue <- AgentReviewArmRetry.process(observation, opts),
+           :continue <- AgentReviewRecovery.check_stale(observation, opts),
+           do: observe(observation, opts)
     else
       with :ok <- StuckApproval.observe(observation, false, opts), do: :continue
     end

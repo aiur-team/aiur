@@ -44,8 +44,8 @@ defmodule Aiur.ExecutorAttention.DeferredWait do
       observation = if record["observation"] == "initial_sync", do: " observation=initial_sync", else: ""
 
       decision = decision_detail(record)
-      host_alert = host_alert_detail(record)
-      IO.puts("WAKE #{record["topic"]}#{ticket} count=#{record["count"]} role=#{role}#{observation}#{decision}#{host_alert}")
+      detail = host_alert_detail(record) <> expiry_detail(record)
+      IO.puts("WAKE #{record["topic"]}#{ticket} count=#{record["count"]} role=#{role}#{observation}#{decision}#{detail}")
     end)
   end
 
@@ -59,4 +59,9 @@ defmodule Aiur.ExecutorAttention.DeferredWait do
     do: " host=#{source}/#{id} message=#{inspect(message)}"
 
   defp host_alert_detail(_record), do: ""
+
+  defp expiry_detail(%{"topic" => "system.executor.wakes_expired", "expired_count" => count, "expired_from" => first, "expired_through" => last}),
+    do: " expired=#{count} ids=#{first}-#{last}"
+
+  defp expiry_detail(_record), do: ""
 end

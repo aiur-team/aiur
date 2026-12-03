@@ -161,8 +161,7 @@ logged without retry.
 ## Queue attentions
 
 Queue attentions add two default Executor bindings: `ticket.*.queue.attention.#`
-(`attention:auto`) and `system.queue.attention.#` (`dispatch:auto`). Both include
-the `.resolved` events that clear an attention.
+(`attention:auto`) and `system.queue.attention.#` (`dispatch:auto`). Both match `.resolved` events on the bus. A resolution clears the attention without adding a wake.
 
 Queue latches survive restarts; the attention API retains failed durable
 emissions for retry by reconciliation. Queue bus payloads carry

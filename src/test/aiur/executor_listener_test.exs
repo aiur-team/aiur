@@ -228,13 +228,14 @@ defmodule Aiur.ExecutorListenerTest do
     start_supervised!({ExecutorWakeInbox, name: @inbox_name, debounce_ms: 10})
     id = System.unique_integer([:positive])
     ticket = Integer.to_string(System.unique_integer([:positive]))
-    topic = "ticket.#{ticket}.pr.opened"
+    topic = "ticket.#{ticket}.pr.parked_ready"
     start_listener(inbox: @inbox_name, patterns: [topic], reconcile?: false)
 
     Exchange.publish(topic, %{
       id: id,
       topic: topic,
-      action: "opened",
+      action: "parked_ready",
+      needs_attention: true,
       pr: %{"number" => 2030, "draft" => false, "head" => %{"sha" => String.duplicate("a", 40)}}
     })
 
@@ -244,8 +245,8 @@ defmodule Aiur.ExecutorListenerTest do
   end
 
   test "system dispatch transitions become identifier-only wakes" do
-    start_supervised!({ExecutorWakeInbox, name: @inbox_name, debounce_ms: 10})
-    start_listener(inbox: @inbox_name, patterns: ["system.dispatch.capacity_starved"], reconcile?: false)
+    inbox = start_supervised!({ExecutorWakeInbox, name: @inbox_name, debounce_ms: 10})
+    listener = start_listener(inbox: @inbox_name, patterns: ["system.dispatch.capacity_starved"], reconcile?: false)
 
     Exchange.publish("system.dispatch.capacity_starved", %{
       id: System.unique_integer([:positive]),
@@ -254,16 +255,19 @@ defmodule Aiur.ExecutorListenerTest do
       needs_attention: true
     })
 
-    assert {:ok,
-            [
-              %{
-                "topic" => "system.dispatch.capacity_starved",
-                "topic_class" => "system.dispatch.capacity_starved",
-                "ticket" => nil,
-                "needs_attention" => true
-              }
-            ]} = ExecutorWakeInbox.wait(500, @inbox_name)
+    :sys.get_state(listener)
+    send(inbox, :flush)
 
+    assert [
+             %{
+               "topic" => "system.dispatch.capacity_starved",
+               "topic_class" => "system.dispatch.capacity_starved",
+               "ticket" => nil,
+               "needs_attention" => true
+             } = wake
+           ] = ExecutorWakeInbox.pending(@inbox_name)
+
+    refute Map.has_key?(wake, "message")
     assert watermark() == nil
   end
 

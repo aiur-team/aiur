@@ -161,6 +161,10 @@ defmodule Aiur.BuildQueue.Server do
 
   def handle_call({:write, _, _}, _from, state), do: {:reply, {:error, state.status}, state}
 
+  def handle_call({:mutate, command, context}, from, state) when is_function(context, 1) do
+    context.(fn -> handle_call({:mutate, command}, from, state) end)
+  end
+
   def handle_call({:mutate, {:order, name, at}}, _from, %{status: status} = state) when status in [:running, :writes_paused] do
     {reply, state} = QueueRanks.commit(state, name, at)
     {:reply, reply, state}
