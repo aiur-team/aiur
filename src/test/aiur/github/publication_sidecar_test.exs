@@ -195,8 +195,9 @@ defmodule Aiur.GitHub.PublicationSidecarTest do
       |> Map.put(:staging, staging)
 
     assert {:error, :base_commit_unavailable} = Sidecar.run(request)
+
     {_output, status} =
-      System.cmd("git", ["--git-dir", fixture.repo_url, "show-ref", "--verify", "refs/heads/aiur/17-ticket"])
+      System.cmd("git", ["--git-dir", fixture.repo_url, "show-ref", "--quiet", "--verify", "refs/heads/aiur/17-ticket"])
 
     assert status != 0
   end
