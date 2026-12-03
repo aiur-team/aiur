@@ -34,7 +34,7 @@ defmodule Aiur.Orchestrator.PollDeadlineTest do
     refute TrackerTasks.running?(resumed, :ci_poll)
 
     [{ref, _job}] = Map.to_list(resumed.tracker_tasks)
-    assert_receive {^ref, {:ok, [], %{}}}, 1_000
+    receive_barrier({^ref, {:ok, [], %{}}})
     assert {:noreply, completed} = Orchestrator.handle_info({ref, {:ok, [], %{}}}, resumed)
     assert completed.poll_cycles_completed == 1
     assert completed.tracker_tasks == %{}
@@ -58,7 +58,7 @@ defmodule Aiur.Orchestrator.PollDeadlineTest do
   defp expire_poll(state, stage) do
     [{ref, %{key: ^stage, task: task, timer: timer}}] = Map.to_list(state.tracker_tasks)
     worker = task.pid
-    assert_receive {:fetch_started, ^worker}, 1_000
+    receive_barrier({:fetch_started, ^worker})
     on_exit(fn -> Process.exit(worker, :kill) end)
     assert is_reference(timer)
     assert is_integer(Process.read_timer(timer))
@@ -66,8 +66,9 @@ defmodule Aiur.Orchestrator.PollDeadlineTest do
 
     log =
       capture_log(fn ->
-        assert_receive {:dispatch_cycle_liveness_check, token}, 1_000
-        assert {:noreply, stalled} = Orchestrator.handle_info({:dispatch_cycle_liveness_check, token}, state)
+        Process.cancel_timer(state.dispatch_cycle_watchdog_timer_ref)
+        overdue = update_in(state.dispatch_cycle_started_monotonic_ms, &(&1 - 2 * state.effective_poll_interval_ms))
+        assert {:noreply, stalled} = Orchestrator.handle_info({:dispatch_cycle_liveness_check, state.dispatch_cycle_watchdog_token}, overdue)
         assert stalled.dispatch_cycle_stage == inspect(stage)
         assert {:noreply, resumed} = Orchestrator.handle_info({:tracker_task_timeout, ref}, stalled)
         send(self(), {:resumed_poll, resumed})
@@ -76,7 +77,7 @@ defmodule Aiur.Orchestrator.PollDeadlineTest do
     assert log =~ "dispatch cycle stalled stage=#{inspect(stage)}"
     assert log =~ "tracker task timed out stage=#{inspect(stage)}"
     assert log =~ "PollDeadlineTest.await_release/1"
-    assert_receive {:DOWN, ^monitor, :process, ^worker, :killed}, 1_000
+    receive_barrier({:DOWN, ^monitor, :process, ^worker, :killed})
     assert_received {:resumed_poll, resumed}
     resumed
   end
