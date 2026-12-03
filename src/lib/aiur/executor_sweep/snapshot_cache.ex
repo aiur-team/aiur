@@ -36,7 +36,7 @@ defmodule Aiur.ExecutorSweep.SnapshotCache do
 
   @doc false
   @spec github_cache_ages(String.t(), String.t(), integer()) :: map()
-  def github_cache_ages(owner, repo, now_ms \\ System.system_time(:millisecond)), do: CacheAges.for_repo(owner, repo, now_ms, CacheAges.pr_entries(owner, repo))
+  def github_cache_ages(owner, repo, now_ms \\ System.system_time(:millisecond)), do: CacheAges.for_repo(owner, repo, now_ms)
 
   # The store keeps label rows for closed issues and merged PRs, so ticket checks
   # read the open-ticket projection, which excludes both. Before a full listing

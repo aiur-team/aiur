@@ -7,6 +7,9 @@ defmodule Aiur.ExecutorSweep.CacheAges do
     Map.new([:pull_request, :pull_request_reviews, :branch_pull_request], &{&1, Access.list(&1, owner, repo)})
   end
 
+  @spec for_repo(String.t(), String.t(), integer()) :: map()
+  def for_repo(owner, repo, now_ms \\ System.system_time(:millisecond)), do: for_repo(owner, repo, now_ms, pr_entries(owner, repo))
+
   @spec for_repo(String.t(), String.t(), integer(), map()) :: map()
   def for_repo(owner, repo, now_ms, entries) do
     pull_requests = subject_ages(entries.pull_request, now_ms)
