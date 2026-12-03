@@ -168,6 +168,7 @@ defmodule Aiur.Experiments.Store do
   end
 
   @impl true
+  def handle_info({:freeze_progress, pid, key, progress}, state), do: {:noreply, FreezeJobs.progress(state, pid, key, progress)}
   def handle_info(message, state), do: Evaluation.handle(message, state)
 
   @impl true

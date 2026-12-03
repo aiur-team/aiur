@@ -21,6 +21,7 @@ defmodule Aiur.Events.GithubCIPoller.RequiredVerdict do
 
   defp settle_known(%{decision: decision, failures: failures} = result, all_runs, _head_sha, opts) when decision in [:pending, :failed] do
     required = Enum.filter(failures, &required_failure?([&1], opts))
+    result = Map.put(result, :required_failures, required)
     runs = Map.get(result, :check_runs, all_runs)
     cancelled = cancelled_checks(all_runs, runs, required)
 

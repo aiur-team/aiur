@@ -160,6 +160,9 @@ defmodule Aiur.GitHub.Config do
   @spec label_prefix() :: String.t()
   def label_prefix, do: label_prefix(section_value("label_prefix"))
 
+  @spec peer_prefixes() :: [String.t()]
+  def peer_prefixes, do: section_value("peer_prefixes") || []
+
   @doc false
   @spec label_prefix(term()) :: String.t()
   def label_prefix(configured) do

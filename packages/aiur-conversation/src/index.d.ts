@@ -4,7 +4,7 @@ export type ThreadReceipt = { request_id?: string | number; id?: string | number
 export declare class ThreadController extends EventTarget {
   constructor(adapters: {
     read(options: { after: number | null; limit: number }): Promise<{ entries: ThreadEntry[]; next_after?: number; head_pos?: number }>;
-    send(message: { message_id: string; text: string; attachments: unknown[] }): Promise<unknown>;
+    send(message: { client_request_id: string; text: string; attachments: unknown[] }): Promise<unknown>;
     receipt?(requestId: string): Promise<unknown>;
     answer?(command: { command_id: string; answer: string }): Promise<unknown>;
     subscribe?(onChanged: () => void): (() => void) | void;

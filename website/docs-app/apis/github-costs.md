@@ -56,6 +56,10 @@ A rerun not observed within ten minutes raises attention. Journaled attention ho
 
 Runner-queue reporting reuses the open-PR observations already fetched by the landing watcher and adds only the queued workflow-run listing. At the current queue depth this is one Actions REST page per poll. Caller: `landing_watch_runner_queue`; Actions read required. This makes queue pressure visible; it claims no saving.
 
+The landing watcher reads GitHub Actions check suites for the current queue head merge-group commit once per poll (`landing_watch_queue_head_suites`, Checks read). An overdue head is revalidated before recovery with a fresh PR observation and another suite read.
+
+Recovery mutations are attributed to `landing_watch_queue_head_dequeue` and `landing_watch_queue_head_auto_merge`.
+
 A rework handback with no commit since the blocking review reads the PR body's GraphQL `lastEditedAt` once, attributed to `rework_body_edit`, so a body-only fix can pass the [rework guard](/concepts/ticket-lifecycle).
 
 The read costs one GraphQL point per handback attempt and never runs on a poll. Handbacks with a new commit skip it; a failed read counts as no edit.
@@ -101,7 +105,9 @@ CI recovery reads an in-flight rerun only when fresh failure checks can affect
 the recovery outcome. Those reads back off for a minute per head and run and
 revalidate with the run's ETag. Rerun writes still check the current GitHub state.
 
-Main-watch matches push or merge_group runs to the landed SHA and queue base. Cold 20-SHA census: 43 reads; one changed SHA: five; startup: one permission probe (test counts, not live measurements). Reconciliation caps transport calls at 64; incomplete reads retain known state and mark it unavailable.
+Main-watch matches push or merge_group runs to the landed SHA and queue base. In single-page listing fixtures, the cold 20-SHA census uses 43 reads, and one changed SHA uses five. Startup uses one permission probe. Reconciliation caps transport calls at 64, including [additional Actions pages](/apis/github-polling#poll-cadence).
+
+Incomplete reads retain the last known state and mark it unavailable.
 
 Failure events carry tests, flake classifications and suspects. Evidence uses existing CI callers. Associations use `main_watch_suspects`, App permission checks use `main_watch_permissions`, and canary reruns use `main_watch_canary`.
 

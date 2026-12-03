@@ -23,6 +23,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
   alias Aiur.Orchestrator.Dispatcher.HoldsAndAlerts
   alias Aiur.Orchestrator.Dispatcher.Launch
   alias Aiur.Orchestrator.Dispatcher.Prevalidated
+  alias Aiur.Orchestrator.Dispatcher.QueuedTickets
   alias Aiur.Orchestrator.Dispatcher.Selection
   alias Aiur.Orchestrator.FeatureSupply
   alias Aiur.Orchestrator.FirehosePolling
@@ -255,11 +256,12 @@ defmodule Aiur.Orchestrator.Dispatcher do
 
   def start_candidate_poll(%State{} = state, fetch_fun) do
     cache = Candidates.candidate_list_cache(state)
+    checks = state.explicit_queue_checks
 
-    TrackerTasks.start(state, :dispatch_poll, fn -> fetch_fun.(cache) end, fn current, result ->
+    TrackerTasks.start(state, :dispatch_poll, fn -> QueuedTickets.fetch_poll(checks, fn -> fetch_fun.(cache) end) end, fn current, result ->
       current
-      |> dispatch_candidate_poll(fetch_candidate_issues_fun: &Candidates.apply_candidate_result(&1, result))
-      |> PollTiming.complete(result)
+      |> dispatch_candidate_poll(fetch_candidate_issues_fun: &QueuedTickets.apply_poll(&1, result))
+      |> PollTiming.complete(QueuedTickets.listing_result(result))
       |> finish_poll_cycle()
     end)
   end

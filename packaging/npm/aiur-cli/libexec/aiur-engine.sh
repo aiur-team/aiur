@@ -61,9 +61,8 @@ die() {
 }
 engine_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 engine_source="${BASH_SOURCE[0]}"
-# Every other function lives in a sibling module. A missing one fails here, by
-# path, instead of as "command not found" halfway through a run.
-AIUR_ENGINE_MODULES="identity oneshot dotenv run crash-evidence container processes reap instance session remote remote_request_id remote_all project fleet_pause gateway gateway_enroll node_name control workflows commands command_request question_answers executor_commands notify report_commands test-private-state lifecycle restart restart_build restart_rollback release_keeper handoff upgrade pre_pr history ticket usage capacity voice"
+# Missing siblings fail here by path, not later as "command not found".
+AIUR_ENGINE_MODULES="identity oneshot webhook_doctor dotenv run crash-evidence container processes reap instance session remote remote_request_id remote_all project fleet_pause gateway gateway_enroll node_name control control_reply_bounds workflows commands command_request question_answers executor_commands executor_thread notify report_commands test-private-state lifecycle restart restart_build restart_rollback release_keeper handoff upgrade pre_pr history ticket usage capacity voice"
 for __aiur_engine_module in $AIUR_ENGINE_MODULES; do
   [ -f "$engine_dir/engine/$__aiur_engine_module.sh" ] ||
     die "missing engine module: $engine_dir/engine/$__aiur_engine_module.sh"
@@ -155,6 +154,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur executor-wait [--timeout <seconds>] [--session-id <uuid> [--harness codex]] [--json]  block until Executor work arrives
        aiur executor-fast-forward <wake-id> [--as <id>]  acknowledge an externally covered wake prefix
        aiur executor-emit <topic> --payload <json>  publish an Executor event
+       aiur executor say <text> [--attach <file>]  add an Executor reply to the thread
        aiur notify <review_ready|live|stalled|info> <text> [--ticket <N>] [--url <URL>]  notify the operator's devices
        aiur executor-subscribe|executor-unsubscribe <pattern>
        aiur executor-subscriptions  list persistent Executor bindings
@@ -219,8 +219,7 @@ dispatch_run() {
   run_session "$mode" "${args[@]+"${args[@]}"}"
 }
 aiur_engine_main() {
-  # Only explicit leading flags may select a remote target (an inherited value is
-  # cleared first) or name a request id; see engine/remote_request_id.sh.
+  # Only leading flags select remote targets/request ids; inherited state is cleared. See remote_request_id.sh.
   aiur_parse_remote_flags "$@" || return $?
   aiur_project_args "$@" || return $? && set -- "${AIUR_ARGS[@]+"${AIUR_ARGS[@]}"}"
   local cmd="${1:-}"
@@ -288,7 +287,7 @@ aiur_engine_main() {
       shift
       dispatch_run "$@"
       ;;
-    doctor) shift; cmd_doctor "$@" ;;
+    doctor) shift; run_doctor "$@" ;;
     status)
       shift
       cmd_status "$@"
@@ -397,6 +396,7 @@ aiur_engine_main() {
       fi
       cmd_executor_wait "$@"
       ;;
+    executor) shift; cmd_executor_thread "$@" ;;
     notify) shift; cmd_notify "$@" ;;
     executor-emit)
       shift

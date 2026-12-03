@@ -66,6 +66,9 @@ Environment variables are declared once in the env schema (`Aiur.Env.Schema`), w
 | `pre_warmed_sessions` | integer | 3 | Number of opencode sessions booted early; 0 disables pre-warm. |
 | `prompt_file` | string | nil | Per-repository Liquid prompt template. |
 
+Aiur adds the ticket URL or identifier, title, and description when those fields
+are available and the rendered `prompt_file` template omits them.
+
 With `instance.ownership: github`, ticket observers use the daemon's local
 view of durable ownership. They skip tickets owned by another gateway or
 daemon, even when the owner has no active run. An unloaded or stale view
@@ -79,7 +82,7 @@ See [scheduled and event-driven agent conversations](/concepts/conversations#sch
 ## executor
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `executor.sweep.unreviewed_pr_minutes` | integer | 10 | Minutes an open, non-draft PR may wait without a review on its current head before the Executor sweep reports it, whatever its ticket state; the finding names that state. Must be positive. |
+| `executor.sweep.unreviewed_pr_minutes` | integer | 10 | Minutes an open, non-draft PR may wait without a review on its current head before the Executor sweep reports it, whatever its ticket state; the finding names that state. The sweep omits PR cache entries older than one hour. Must be positive. |
 | `executor.relay_operator_answers` | boolean | true | Lets an Executor record your quoted answer via `operator-relay-answer`, including human-only Commands. Recording, and enabling on reload, raise info alerts; set `false` to opt out. When off, the refusal names the line to change. See [relay attribution and corrections](/concepts/commands#operator-answers-relayed-in-conversation). |
 | `executor.allow_reversible_human_required_answers` | boolean | false | Explicitly delegates reversible `human_required` engineering Commands to the Executor. The answer remains attributed to the Executor with its rationale in history. Spend, external publication, product direction, and security basis remain human-only. Enabling raises an info alert. |
 

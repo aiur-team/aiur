@@ -194,6 +194,8 @@ defmodule Aiur.MixProject do
       {:exqlite, "~> 0.27"},
       {:owl, "~> 0.13"},
       {:aiur_backends, path: "../packages/elixir/backends"},
+      {:aiur_agent_runner, path: "../packages/elixir/agent_runner"},
+      {:aiur_orchestration, path: "../packages/elixir/orchestration"},
       {:voice_converse, path: "../packages/elixir/voice_converse"},
       {:voice_transcribe, path: "../packages/elixir/voice_transcribe"},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
