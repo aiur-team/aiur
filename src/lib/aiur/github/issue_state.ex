@@ -236,7 +236,6 @@ defmodule Aiur.GitHub.IssueState do
           {:error, {:state_label_verification_failed, _reason}} = error -> error
           {:error, {:state_label_replaced_after_swap, _label}} = error -> error
           {:error, {:contradictory_state_labels_after_swap, _labels}} = error -> error
-          {:error, _reason} = error when new_label == "needs-triage" -> error
           {:error, _reason} = error -> compensate_added_state_label(context, new_label, error)
         end
 
@@ -266,6 +265,8 @@ defmodule Aiur.GitHub.IssueState do
       )
     end
   end
+
+  defp compensate_added_state_label(_context, "needs-triage", original_error), do: original_error
 
   defp compensate_added_state_label(context, new_label, original_error) do
     case remove_label(context.issue_number, new_label, request_fun: context.request_fun) do
