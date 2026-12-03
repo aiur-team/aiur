@@ -134,7 +134,7 @@ cmd_pause_resume() {
     run_control_rpc "Aiur.AgentControlCLI.${command}(:all)"
   else
     local action="$command"
-    [ "$clear_park" -eq 0 ] || action=resume
+    [ "$clear_park" -eq 0 ] || action=clear_park
     aiur_ticket_rpc "$action" "$(elixir_list_literal "${parsed_targets[@]}")"
   fi
 }

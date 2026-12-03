@@ -206,7 +206,7 @@ defmodule Aiur.Memory.Tracker do
   defp remove_issue_label(issue, issue_id, label) do
     if Issue.identifier_matches?(issue.id, issue.identifier, issue_id) do
       labels = Enum.reject(issue.labels, &(&1 == label))
-      %{issue | labels: labels, paused: issue.paused and not String.ends_with?(label, ":paused")}
+      %{issue | labels: labels, paused: issue.paused and not String.ends_with?(label, ":paused"), parked: issue.parked and not String.ends_with?(label, ":parked")}
     else
       issue
     end

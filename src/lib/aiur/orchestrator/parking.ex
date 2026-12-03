@@ -1,9 +1,92 @@
 defmodule Aiur.Orchestrator.Parking do
   @moduledoc false
 
-  alias Aiur.{Config, Issue, Signal}
+  alias Aiur.{Config, Issue, Signal, Tracker}
   alias Aiur.Orchestrator.{AgentTeardown, ControlLifecycle, PauseResume, State, TicketTransition, TrackerTasks}
   require Logger
+
+  @spec clear_park_call(State.t(), [String.t()]) :: term()
+  def clear_park_call(state, targets) when is_list(targets) and targets != [] do
+    case Enum.split_with(Enum.map(targets, &Integer.parse/1), &match?({id, ""} when id > 0, &1)) do
+      {ids, []} ->
+        PauseResume.guard_control_call(state, :clear_park, targets, fn ->
+          next = ids |> Enum.uniq() |> Enum.reduce(state, fn {id, ""}, current -> queue_clear(Integer.to_string(id), current) end)
+          {:reply, {:ok, :pending}, next}
+        end)
+
+      _invalid ->
+        {:reply, {:error, :invalid_identifier}, state}
+    end
+  end
+
+  def clear_park_call(state, _targets), do: {:reply, {:error, :invalid_identifier}, state}
+
+  defp queue_clear(identifier, state) do
+    issue_id =
+      case State.find_running_by_identifier(state.running, identifier) do
+        %{issue: %Issue{id: id}} -> id
+        _ -> identifier
+      end
+
+    TrackerTasks.chain(state, {:park_issue, issue_id}, fn -> clear_tracker_park(issue_id) end, fn current, result ->
+      apply_clear_result(current, issue_id, identifier, result)
+    end)
+  end
+
+  defp clear_tracker_park(issue_id) do
+    case Tracker.fetch_issue_states_by_ids([issue_id]) do
+      {:ok, [%Issue{parked: true} = issue]} ->
+        # Keep the park fence up until todo is durable. A failed removal can
+        # then be retried without another state write.
+        with :ok <- write_todo(issue),
+             :ok <- TicketTransition.write_marker(issue.identifier, :remove, park_label(), writer: :parking) do
+          {:ok, :cleared}
+        end
+
+      {:ok, [%Issue{}]} ->
+        {:ok, :already_clear}
+
+      {:ok, []} ->
+        {:error, :tracker_issue_not_found}
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  defp write_todo(%Issue{state: "todo"}), do: :ok
+
+  defp write_todo(issue) do
+    TicketTransition.write_state(issue.identifier, "todo", writer: :parking, expected_state: issue.state || :none)
+  end
+
+  defp apply_clear_result(state, issue_id, _identifier, {:ok, :cleared}) do
+    case state.running[issue_id] do
+      %{control: %{status: :deactivated}, operator_parked: true} ->
+        # Release the old parked entry so the queued issue goes through normal
+        # dispatch admission on the next poll.
+        AgentTeardown.terminate_running_issue(state, issue_id, false)
+
+      _entry ->
+        state
+    end
+  end
+
+  defp apply_clear_result(state, _issue_id, _identifier, {:ok, :already_clear}), do: state
+
+  defp apply_clear_result(state, _issue_id, identifier, {:error, reason}) do
+    Logger.warning("Could not clear park marker for #{identifier}: #{inspect(reason)}")
+
+    Signal.agent_alert("ticket.#{identifier}.agent.attention.park_clear_failed", "Could not clear park marker for #{identifier}.",
+      issue: identifier,
+      reason: inspect(reason),
+      needs_attention: true,
+      severity: "warning",
+      event_source: :system
+    )
+
+    state
+  end
 
   @spec park_agent_call(State.t(), String.t()) :: term()
   def park_agent_call(%State{} = state, issue_identifier) do
@@ -90,6 +173,9 @@ defmodule Aiur.Orchestrator.Parking do
       Issue.parked?(issue) ->
         refresh.(state, issue, confirm_operator_park_label(entry))
 
+      TrackerTasks.running?(state, {:park_issue, issue.id}) ->
+        refresh.(state, issue, entry)
+
       Map.get(entry, :operator_parked) == true and Map.get(entry, :operator_parked_label_confirmed) != true ->
         # The park write is asynchronous. A poll can still return an older issue
         # snapshot before the label lands, so keep the local fence until a poll
@@ -147,7 +233,7 @@ defmodule Aiur.Orchestrator.Parking do
 
   defp queue_park(state, entry, issue) do
     state =
-      TrackerTasks.run(state, {:park_issue, issue.id}, fn -> TicketTransition.write_marker(issue.identifier, :add, park_label(), writer: :parking) end, fn current, result ->
+      TrackerTasks.chain(state, {:park_issue, issue.id}, fn -> TicketTransition.write_marker(issue.identifier, :add, park_label(), writer: :parking) end, fn current, result ->
         apply_park_result(current, entry, issue, result)
       end)
 
