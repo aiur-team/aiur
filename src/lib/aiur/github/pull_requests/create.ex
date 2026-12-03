@@ -55,6 +55,7 @@ defmodule Aiur.GitHub.PullRequests.Create do
   defp create_and_verify(params) do
     with {:ok, _created} <- create_new(params),
          {:ok, created} <- find_open(params.request_fun, params.token, params.url, params.head_sha),
+         :ok <- validate_base(created, params.base),
          {:ok, body} <- matching_body(created, params.body) do
       {:ok, Map.put(created, "body", body)}
     else
@@ -99,10 +100,11 @@ defmodule Aiur.GitHub.PullRequests.Create do
 
     with {:ok, pr} <- valid_result(params.existing, params.head_sha),
          :ok <- validate_base(pr, params.base),
-         {:ok, updated} <- update_body(params.request_fun, params.token, params.owner, params.repo, pr, params.title, params.body),
+         {:ok, _updated} <- update_body(params.request_fun, params.token, params.owner, params.repo, pr, params.title, params.body),
          {:ok, verified} <- refetch(params.request_fun, params.token, params.owner, params.repo, pr["number"], params.head_sha),
+         :ok <- validate_base(verified, params.base),
          {:ok, ^body} <- matching_body(verified, body) do
-      {:ok, updated}
+      {:ok, verified}
     else
       {:ok, _other_body} -> {:error, :pull_request_body_mismatch}
       error -> error

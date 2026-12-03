@@ -112,7 +112,7 @@ every blocker push is an integration signal.
 
 ## When the real implementation arrives
 
-The blocker must commit and push the dependency before emitting readiness. Its
+The blocker must commit and publish the dependency through `aiur_publish` before emitting readiness. Its
 final `unblocked` payload must carry the same validated `ref` and `sha` as that
 push. Aiur accepts it as readiness only after a matching validated branch-push
 event has been observed, so readiness and the exact code to consume agree.
@@ -127,7 +127,7 @@ cue; never infer readiness from the push alone. Then:
 3. **If the branch contains usable code, stack on it.** Commit your WIP if needed, then rebase or merge onto the fetched blocker ref instead of waiting for main. If the blocker PR is still open, open your PR against the blocker branch.
 4. **Replace the stub.** Delete your temporary stub and import/use the real function. Do not push a branch that replaces blocker-owned files with local placeholders.
 5. **Summarize what you adopted.** In your workpad or PR notes, say which blocker diff/export you found and which helper/API you integrated.
-6. **Run your tests, commit, and push.** They were green against the stub; verify they're still green against the real implementation, then publish the integrated commit before announcing readiness.
+6. **Run your tests, commit, and publish.** They were green against the stub; verify they're still green against the real implementation, then publish the integrated commit through `aiur_publish` before announcing readiness.
 7. **Required: emit `unblocked` again** without `temporary_stub`, carrying the
    exact ref and SHA you just pushed. This is also a
    single-attempt fire-and-forget call: enqueue it and continue without waiting,

@@ -7,9 +7,9 @@ from the blocker ticket number. Use `AIUR_BASE_BRANCH` as the integration branch
 Do not substitute a plain merge: squash history can conflict on blocker-introduced
 lines the dependent edited.
 
-Commit any local work first. Record the dependent HEAD and push a unique rescue
-ref before resolving conflicts. Require git 2.40+; older git cannot use the custom
-merge base. Use the existing fail-closed agent credential push recipe in dev-loop.
+Commit any local work first. Record the dependent HEAD and preserve it with a
+local rescue ref before resolving conflicts. Require git 2.40+; older git cannot
+use the custom merge base.
 
 1. Fetch the integration branch and `refs/pull/<B>/head` into private refs.
    The PR head ref survives deletion of the blocker's branch.
@@ -18,9 +18,10 @@ merge base. Use the existing fail-closed agent credential push recipe in dev-loo
 3. Compute T = `merge-tree --write-tree --merge-base=L base HEAD`.
    On success create C = `commit-tree T -p HEAD -p base`, with the trailer
    `Aiur-Restack: blocker=#<B> blocker-head=<F> base=<base SHA>`.
-4. Plain-push C to the dependent's actual branch, then fast-forward the local
-   checkout to C. A rejected push means the remote moved: fetch and inspect
-   that work before retrying. Never force a plumbing restack.
+4. Fast-forward the local checkout to C. After validation, hand C to the daemon
+   with `aiur_publish` action `publish`; the daemon pushes the ticket branch. A
+   rejected publish means the remote moved: fetch and inspect that work before
+   retrying. Never force a plumbing restack.
 
 Example after substituting the verified blocker PR number:
 
@@ -41,7 +42,6 @@ if tree="$(git -C "$workspace" merge-tree --write-tree --merge-base="$merge_base
 
 Aiur-Restack: blocker=#$blocker_pr blocker-head=$blocker base=$base"
   restack="$(git -C "$workspace" commit-tree "$tree" -p "$dependent" -p "$base" -m "$message")" || exit
-  git -C "$workspace" push origin "$restack:refs/heads/$branch" || exit
   git -C "$workspace" merge --ff-only "$restack"
 fi
 ```

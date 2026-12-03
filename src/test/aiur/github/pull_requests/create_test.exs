@@ -127,6 +127,46 @@ defmodule Aiur.GitHub.PullRequests.CreateTest do
              )
   end
 
+  test "verifies the base again after creating a PR" do
+    owner = self()
+    wrong_base = Map.put(pr(), "base", %{"ref" => "release"})
+    get_count = :atomics.new(1, [])
+
+    request_fun = fn request ->
+      send(owner, {:request, request})
+
+      case request.method do
+        :get ->
+          if :atomics.add_get(get_count, 1, 1) == 1,
+            do: {:ok, %{status: 200, body: []}},
+            else: {:ok, %{status: 200, body: [wrong_base]}}
+
+        :post ->
+          {:ok, %{status: 201, body: pr()}}
+      end
+    end
+
+    assert {:error, :pull_request_base_mismatch} =
+             Create.create(@sha, "aiur/17-task", "main", "Publish", "body", token: "machine-user", request_fun: request_fun)
+  end
+
+  test "verifies the base again after updating an existing PR" do
+    old_pr = Map.merge(pr(), %{"title" => "Old title", "body" => "old body"})
+    updated_pr = Map.merge(pr(), %{"title" => "Publish", "body" => "new body"})
+    wrong_base = Map.put(updated_pr, "base", %{"ref" => "release"})
+
+    request_fun = fn request ->
+      case request.caller do
+        "publication_find_pull_request" -> {:ok, %{status: 200, body: [old_pr]}}
+        "publication_update_pull_request" -> {:ok, %{status: 200, body: updated_pr}}
+        "publication_verify_pull_request" -> {:ok, %{status: 200, body: wrong_base}}
+      end
+    end
+
+    assert {:error, :pull_request_base_mismatch} =
+             Create.create(@sha, "aiur/17-task", "main", "Publish", "new body", token: "machine-user", request_fun: request_fun)
+  end
+
   defp pr do
     %{"number" => 17, "html_url" => "https://github.com/owner/repo/pull/17", "head" => %{"sha" => @sha}, "base" => %{"ref" => "main"}}
   end

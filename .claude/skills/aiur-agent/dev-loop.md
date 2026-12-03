@@ -161,9 +161,12 @@ CI lint guards and selected or matching reader tests against the current
 commit; CI owns the full coverage partitions. Include its complete result block
 in the `aiur_publish` body. The command never pushes and refuses a dirty
 checkout. The daemon imports the commit or patch, pushes it, opens the draft PR,
-and writes the exact pushed head and authorized base SHA into the PR body. After
-publication, rerun `aiur pre-pr` to refresh the `Tested head:` and `Base:` lines
-for the pushed head. Replace the result block in the PR body with the complete
+and writes the exact pushed head and tested base SHA into the PR body. `Base
+SHA` in the result block is the merge base included in the tested head;
+`Integration SHA` is the fetched tip of the configured base branch. Use the
+tested `Base SHA` when calling `aiur_publish`, so ordinary base movement after
+the branch was tested remains valid. After publication, rerun `aiur pre-pr` to
+refresh the `Tested head:` and `Base:` lines for the pushed head. Replace the result block in the PR body with the complete
 passing output before marking the PR ready. After a rework push, rerun the
 command and replace the block for the new head. Agents do not run `git push`,
 `gh pr create`, `gh pr ready`, or use a credential file. After checks and review

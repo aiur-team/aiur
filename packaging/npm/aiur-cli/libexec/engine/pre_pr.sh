@@ -65,7 +65,7 @@ cmd_pre_pr() {
       active_gate_pid=
     fi
     results+=("INTERRUPTED pre-pr command received $signal")
-    pre_pr_report "${base_sha:-unknown}" INTERRUPTED
+    pre_pr_report "${validation_base_sha:-${base_sha:-unknown}}" INTERRUPTED
     trap - INT TERM HUP
     exit $((128 + $(kill -l "$signal")))
   }
@@ -86,6 +86,7 @@ cmd_pre_pr() {
     return 1
   fi
   results+=("PASS PR merge base ($(git rev-parse --short "$validation_base_sha"))")
+  pre_pr_persist "$validation_base_sha" INCOMPLETE
 
   run_gate() {
     name="$1"; shift
@@ -105,7 +106,7 @@ cmd_pre_pr() {
       result=1
       printf 'aiur pre-pr gate complete: FAIL %s (exit %s)\n' "$name" "$status"
     fi
-    pre_pr_persist "$base_sha" INCOMPLETE
+    pre_pr_persist "$validation_base_sha" INCOMPLETE
   }
 
   if [ -f "$root/scripts/lib/layout-assets.sh" ]; then
@@ -198,7 +199,7 @@ cmd_pre_pr() {
 
   if [ "$(git rev-parse HEAD)" != "$tested_head" ] || [ -n "$(git status --porcelain)" ]; then
     results+=("FAIL checkout changed during validation; rerun aiur pre-pr")
-    pre_pr_report "$base_sha" FAIL
+    pre_pr_report "$validation_base_sha" FAIL
     return 1
   fi
   if [ "$agent_workspace" -eq 1 ]; then
@@ -224,7 +225,7 @@ cmd_pre_pr() {
     result=1
   fi
 
-  pre_pr_report "$base_sha" "$result"
+  pre_pr_report "$validation_base_sha" "$result"
   return "$result"
 }
 
@@ -298,7 +299,7 @@ pre_pr_persist() {
 }
 
 pre_pr_render() {
-  local base_sha="$1" result="$2" line log status=FAIL
+  local tested_base_sha="$1" result="$2" line log status=FAIL
   case "$result" in
     PASS | 0) status=PASS ;;
     INTERRUPTED) status=INTERRUPTED ;;
@@ -306,7 +307,8 @@ pre_pr_render() {
   esac
   printf '%s\n' '--- aiur pre-pr result (paste into the PR body) ---'
   printf 'Head SHA: %s\n' "${tested_head:-unknown}"
-  printf 'Base SHA: %s\n' "$base_sha"
+  printf 'Base SHA: %s\n' "$tested_base_sha"
+  printf 'Integration SHA: %s\n' "${base_sha:-unknown}"
   if [ "$status" = PASS ] && [ "${full_suite_recommended:-0}" -eq 1 ]; then
     printf '%s\n' 'Result: PASS (full CI suite not run)'
   else

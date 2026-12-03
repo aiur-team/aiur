@@ -67,10 +67,15 @@ defmodule AiurEnginePrePrTest do
 
     git!(repo, ["switch", "feature"])
     head = git_output!(repo, ["rev-parse", "HEAD"])
+    main_tip = git_output!(repo, ["rev-parse", "main"])
+    tested_base = git_output!(repo, ["merge-base", "HEAD", "main"])
     commit_count = git_output!(repo, ["rev-list", "--count", "HEAD"])
     tree = git_output!(repo, ["rev-parse", "HEAD^{tree}"])
 
-    {_output, _status} = run_pre_pr(fixture, repo)
+    {output, _status} = run_pre_pr(fixture, repo)
+
+    assert output =~ "Base SHA: #{tested_base}\n"
+    assert output =~ "Integration SHA: #{main_tip}\n"
 
     assert git_output!(repo, ["rev-parse", "HEAD"]) == head
     assert git_output!(repo, ["rev-list", "--count", "HEAD"]) == commit_count

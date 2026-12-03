@@ -81,8 +81,10 @@ and local-test evidence), then wait for the full required checks on that head.
 
 In the Aiur repository, before opening or updating a PR, run `aiur pre-pr` (or
 `aiurdev pre-pr`) from the branch checkout. Paste its complete result block
-into the PR body; it records the configured base SHA and each gate result,
-without merging the base into the PR branch.
+into the PR body. `Base SHA` is the merge base included in the tested head;
+`Integration SHA` is the current tip of the configured base branch. Use the
+tested `Base SHA` in `aiur_publish`, so ordinary base advancement remains valid
+without claiming that unmerged integration commits were tested.
 The command never pushes and refuses a dirty checkout. Hand the tested commit
 to the daemon with `aiur_publish` action `publish`; it pushes the ticket branch,
 creates or updates the draft PR, and writes the published `Tested head:` and
