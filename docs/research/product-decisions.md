@@ -15,6 +15,25 @@ tickets that carry it out.
 
 ## 2026-12-02
 
+### aiur evolves in small steps; game development comes first (2026-12-03)
+
+- Top priority: build Open Game Maker and Open Games fast, and make new games
+  and game features quick to add. aiur work serves that.
+- No full rewrite of aiur: it costs too many tokens and would repeat the same
+  problems. Keep what works (ticket workflows, Commands, the dashboard, voice).
+- The ticket lifecycle thrashes most. The dashboard's GitHub token use is a
+  problem. The CLI is mainly for agents; the TUI should support any harness.
+- Goal: keep optimizing aiur for speed, with fewer hangs, pauses and failed CI
+  or lint. Improve the QA process so that agent-written code stays clean.
+- Modularity: decompose one small component at a time from the monolith. New
+  or rewritten components use Rust, or TypeScript for front ends.
+- Gas City, Beads and other open-source factory parts may be adopted, alone or
+  as a hybrid with the aiur pieces they lack (Go is acceptable for adopted parts).
+- No big cutover. Change little by little toward a target design. In-flight and
+  planned features continue, built with the new design in mind.
+- Research: docs/research/2026-12-03-aiur-retrospective/ (synthesis.md and
+  voice-handoff.md), and docs/research/2026-12-03-yegge-factory/.
+
 ### Gateways: independent machines with one reconciled view
 
 Full intent: [multi-gateway/intent.md](multi-gateway/intent.md).
