@@ -2,8 +2,8 @@ defmodule Aiur.Orchestrator.FinalMergeCompletionTest do
   use Aiur.TestSupport
 
   alias Aiur.{DecisionStore, Issue, RecentMerge}
-  alias Aiur.GitHub.IssueState
   alias Aiur.GitHub.Issues.Normalize
+  alias Aiur.GitHub.IssueState
   alias Aiur.GitHub.ResourceStore
   alias Aiur.Orchestrator.{MergedTicketReconciler, RetryEngine, State}
 
