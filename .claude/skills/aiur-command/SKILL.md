@@ -13,7 +13,7 @@ in the files it links, so read the linked section before you act on it.
 
 1. **Decide first.** Try the options, measure them against the ticket and keep the best. If your Command would carry a
    low-risk recommendation, act on it and note it in the workpad instead of asking.
-2. **Engineering and operations questions go to the Executor** (`audience: "executor"`), never to a creator inbox.
+2. **Executor-answerable engineering and operations questions go to the Executor** (`audience: "executor"`), never to a creator inbox. Omit `audience: "executor"` when the action is `human_required`; the two cannot be combined.
 3. **Product, spend, external publication and irreversible actions** go to a human
    (`authority: human_required` with `context.authority_basis`). Classify security by the action: a
    reversible operational security change (such as granting or removing a sandbox permission) stays
@@ -64,7 +64,7 @@ The full loop (ack, answer, relay, escalate, deadlines, sweeps) is
 
 | Need | Command |
 | --- | --- |
-| List | `aiur commands --filter open\|blocking\|needs-you\|with-executor --json` (never through `head`; check the count against `status` `DECISIONS open N`) |
+| List | `aiur commands --filter open\|blocking\|needs-you\|with-executor --json` (never through `head`; when using `--filter open`, compare its count against `status` `DECISIONS open N`) |
 | Read one | `aiur commands <decision-id> [--json]` (lifecycle, delivery, version, options) |
 | Start handling | `aiur executor-ack <decision-id>` |
 | Answer within your authority | `aiur executor-answer <id> --expected-version <n> (--option <id>\|--custom-response <text>\|--answer QUESTION=OPTION\|--answer-text QUESTION=TEXT\|--answers-file PATH) --rationale <text> --idempotency-key <key>` |
