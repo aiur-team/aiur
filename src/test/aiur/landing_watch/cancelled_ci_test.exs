@@ -65,6 +65,26 @@ defmodule Aiur.LandingWatch.CancelledCITest do
     assert :ok = LandingWatch.process(observation(), opts(path, [run(81, 1), newer]))
     assert_received :runs_listed
     refute_received {:rerun, _}
+
+    # A same-head run may also start while the watcher revalidates the PR.
+    opts = opts(path, [run(81, 1)])
+    request = opts[:request_fun]
+
+    late_run = fn
+      %{method: :get, url: @runs_path} = call ->
+        if Process.get(:checked_head), do: {:ok, %{status: 200, body: %{"workflow_runs" => [run(81, 1), newer], "total_count" => 2}}}, else: request.(call)
+
+      %{method: :post, url: "https://api.github.com/graphql"} = call ->
+        Process.put(:checked_head, true)
+        request.(call)
+
+      call ->
+        request.(call)
+    end
+
+    assert :ok = LandingWatch.process(observation(), Keyword.put(opts, :request_fun, late_run))
+    assert_received :pr_revalidated
+    refute_received {:rerun, _}
   end
 
   test "an approved unarmed PR waits for an available shared requeue slot", %{path: path} do

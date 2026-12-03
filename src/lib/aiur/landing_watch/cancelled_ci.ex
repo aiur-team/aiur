@@ -88,11 +88,12 @@ defmodule Aiur.LandingWatch.CancelledCI do
     with {:ok, true} <- eligible_ticket?(observation, opts),
          {:ok, pr} <- LocalRead.run(&CIRecovery.observe/2, [observation.number, opts], opts),
          true <- still_eligible?(pr, observation),
+         {:ok, %{"id" => ^id, "run_attempt" => ^attempt, "status" => "completed", "conclusion" => "cancelled"}} <- latest_run(observation, opts),
          :ok <- reserve(observation, key, id, attempt, opts) do
       rerun(observation, id, attempt, opts)
     else
       false -> :ok
-      {:ok, false} -> :ok
+      {:ok, _changed} -> :ok
       {:error, reason} when reason in [:merge_group_requeue_limit_reached, :cancelled_ci_already_claimed, :interrupted_attempt_already_claimed] -> :ok
       {:error, _} = error -> error
     end
