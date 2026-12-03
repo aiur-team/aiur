@@ -143,19 +143,22 @@ defmodule Aiur.OpenAICompat.CommandRunnerBudgetTest do
         File.chmod!(fake_gh, 0o755)
         old_path = System.get_env("PATH")
         System.put_env("PATH", fake_bin <> ":" <> old_path)
+        token = "sandbox-absolute-token"
+        legacy_credential_file = Path.join(budget, "agent-token")
 
         on_exit(fn ->
           System.put_env("PATH", old_path)
         end)
 
         :ok = AgentGitHubGuard.install(workspace)
-        :no_credential = AgentGitHubGuard.ensure_agent_token_file(token: "sandbox-absolute-token")
+        :no_credential = AgentGitHubGuard.ensure_agent_token_file(token: token, path: legacy_credential_file)
+        refute File.exists?(legacy_credential_file)
 
         assert %{"success" => true, "output" => "guarded\n"} =
                  CommandRunner.run(workspace, "#{fake_gh} api repos/owner/repo/issues/1477", sandbox_executable: bwrap)
 
         assert File.read!(calls) == "api repos/owner/repo/issues/1477 --include\n"
-        assert [_admission] = Budget.snapshot("sandbox-absolute-token", state_dir: budget, enabled?: true).admissions
+        assert [] = Budget.snapshot(token, state_dir: budget, enabled?: true).admissions
 
       _unavailable ->
         :ok
