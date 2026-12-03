@@ -198,8 +198,9 @@ CI reads the current PR body and head; stale `Tested head` values fail. Editing
 the body reruns `pr body`, and `ci gate` requires its newest run, so a body fix
 needs no push.
 
-The worker handback gate also refuses stale evidence and reports both the SHA
-in the body and the live PR head. Rerun the touched tests at that head before
+The worker handback gate checks freshness and reports both SHAs when the
+observed `Tested head` differs from the live PR head. Other body lint failures
+are reported by CI. Rerun the touched tests at that head before
 updating the evidence and handing the ticket back.
 
 An older `Tested head` still passes when it is an ancestor of the head and the

@@ -213,7 +213,7 @@ defmodule Aiur.GitHub.IssueState.ClosedTransitionsTest do
     test "merged closing PR terminal write attributes label writes while clearing merge-owned labels from a closed ticket" do
       test_pid = self()
       labels = :ets.new(:closed_issue_labels, [:set, :public])
-      :ets.insert(labels, {:names, ["sym:merge-queued", "sym:body-fix", "sym:human-review"]})
+      :ets.insert(labels, {:names, ["sym:merge-queued", "sym:human-review"]})
 
       request_fun = fn req ->
         send(test_pid, {:request, req})
@@ -230,7 +230,7 @@ defmodule Aiur.GitHub.IssueState.ClosedTransitionsTest do
              }}
 
           :post ->
-            :ets.update_element(labels, :names, {2, ["sym:done", "sym:merge-queued", "sym:body-fix", "sym:human-review"]})
+            :ets.update_element(labels, :names, {2, ["sym:done", "sym:merge-queued", "sym:human-review"]})
             {:ok, %{status: 200}}
 
           :delete ->
@@ -250,7 +250,7 @@ defmodule Aiur.GitHub.IssueState.ClosedTransitionsTest do
                IssueState.update_issue_state("42", "done",
                  request_fun: request_fun,
                  write_caller: :merge_reconciliation,
-                 clear_terminal_state_labels: ["sym:merge-queued", "sym:body-fix"]
+                 clear_terminal_state_labels: ["sym:merge-queued"]
                )
 
       assert_received {:request, %{method: :get}}

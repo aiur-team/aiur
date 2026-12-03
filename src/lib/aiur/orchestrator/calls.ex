@@ -125,6 +125,9 @@ defmodule Aiur.Orchestrator.Calls do
   def handle_call({:pause_agent, %Aiur.TrackerIdentity{} = identity}, _from, state),
     do: PauseResume.pause_agent_call(state, identity)
 
+  def handle_call({:clear_park, targets}, _from, state),
+    do: Parking.clear_park_call(state, targets)
+
   def handle_call({:pause_agent, _issue_identifier}, _from, state) do
     {:reply, {:error, :invalid_identifier}, state}
   end

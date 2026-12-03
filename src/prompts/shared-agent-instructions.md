@@ -83,8 +83,8 @@ waits for GitHub to report the pushed head, then rewrites the body's
 `Tested head:` and `Base:` lines as plain SHAs; it fails if `gh` cannot read
 the PR. Before the PR exists it skips that step, so the order at handoff is:
 push, `gh pr create`, run `aiur pre-pr` again to refresh the body, then hand
-off. `aiur_set_ticket_state` refuses `ci-wait` and `human-review` while the
-body fails `mix pr_body.check` at the PR head, a stale `Tested head` included.
+off. Handoff checks the current-head pre-PR receipt and any observed
+`Tested head`. The `pr body` CI check reports other body lint failures.
 
 Every PR body must follow `.github/pull_request_template.md`, including its
 `## Local tests` evidence. Before each handoff, run

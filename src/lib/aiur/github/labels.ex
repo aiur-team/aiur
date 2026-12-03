@@ -36,7 +36,6 @@ defmodule Aiur.GitHub.Labels do
     backing_off: "retrying",
     merge_queue: "merge-queued",
     ci_red: "ci-red",
-    body_fix: "body-fix",
     handed_off: "handed-off",
     workspace_ownership_waiting: "handed-off",
     workspace_retained: "handed-off"
@@ -228,7 +227,6 @@ defmodule Aiur.GitHub.Labels do
   defp state_description("rate-limit-fallback"), do: "tracks automatic usage-limit fallback"
   defp state_description("merge-queued"), do: "approved pull request is waiting in the merge queue"
   defp state_description("ci-red"), do: "required CI checks failed"
-  defp state_description("body-fix"), do: "pull request body needs a documentation or evidence fix"
   defp state_description("paused-usage-limit"), do: "paused because the provider usage limit is exhausted"
   defp state_description("paused-decision"), do: "paused while waiting for an operator decision"
   defp state_description("paused-agent"), do: "paused at the agent's request"

@@ -20,7 +20,7 @@ defmodule Aiur.Orchestrator.MergedTicketPrefixTest do
     parent = self()
     :ok = Aiur.AgentPubSub.subscribe_agent("42")
 
-    for {labels, write?} <- [{["nuc:ci-wait", "pc:body-fix"], false}, {["pc:ci-wait", "nuc:ci-wait"], true}] do
+    for {labels, write?} <- [{["nuc:ci-wait", "pc:ci-red"], false}, {["pc:ci-wait", "nuc:ci-wait"], true}] do
       issue = %Issue{id: "42", identifier: "42", state: "Closed", labels: labels}
 
       CommentWake.mark_pr_merged_issue_done(%State{}, "42",
