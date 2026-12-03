@@ -161,6 +161,17 @@ A merge-queue rule routes the pinned head through GraphQL enqueueing; it never a
 The daemon independently verifies the configured repository, PR head, base and merge SHA against GitHub before publishing `system.pr.merged`; caller-supplied actor data is replaced with GitHub's merge attribution. See [the command reference](/reference/cli#pr-merge).
 
 
+## Change-class approvals
+
+The landing watcher classifies the paginated PR file listing it already has.
+For an eligible class, it validates file modes and blob SHAs against the head
+tree and rechecks the base and head before approval. It verifies the
+reviewer identity and posts approval under `landing_watch_exempt_review`.
+
+The daemon credential reads merge facts and
+enqueues the expected head under `landing_watch_review_policy`.
+See [automatic approvals](/reference/merge-policy#automatic-approvals-by-change-class).
+
 ## Label catalogue
 
 `label_catalogue_refresh` lists the repository's labels (`GET /repos/{owner}/{repo}/labels`, 100 per page) once at boot and hourly after that. Features rows take their names from these descriptions, including features whose tickets have all closed. That costs about one Core point an hour for repositories with up to 100 labels.

@@ -61,11 +61,11 @@ jobs:
         run: bash scripts/report-ci-run-attempt.sh "${{ github.run_attempt }}" "$GITHUB_STEP_SUMMARY"
       - uses: ./.github/actions/workflow-security
       - run: bash scripts/test-workflow-security.sh && bash scripts/test-retry-mix-deps-get.sh && python3 scripts/test-rerun-failed-ci-gate.py && python3 scripts/measure-merge-throughput.py --self-test && python3 scripts/test-hot-list-format.py && python3 scripts/test-shared-list-merges.py && node scripts/test-check-browser-smoke-shards.mjs && bash scripts/test-run-pre-handoff-code-checks.sh && bash scripts/test-pre-handoff-ci-routing.sh && python3 scripts/test-run-quarantined-tests.py && bash -n scripts/run-coverage-partition.sh scripts/prepare-coverage-retry.sh scripts/retry-coverage-tests.sh scripts/retry-mix-deps-get.sh
-      - name: Test newsletter snapshots
-        run: python3 scripts/test-newsletter-collect.py && python3 scripts/test-newsletter-metrics.py && python3 scripts/test-newsletter-allocation.py && python3 scripts/test-newsletter-collector-allocation.py && python3 scripts/test-newsletter-render.py && python3 scripts/test-newsletter-skill.py && bash scripts/test-newsletter-run-daily.sh && bash .claude/skills/aiur-meta/scripts/feature-share.sh --self-test
-      - name: Set up Node for host alert tests
+      - name: Set up Node
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with: { node-version: "22" }
+      - name: Test newsletter snapshots
+        run: python3 scripts/test-newsletter-collect.py && python3 scripts/test-newsletter-metrics.py && python3 scripts/test-newsletter-allocation.py && python3 scripts/test-newsletter-collector-allocation.py && python3 scripts/test-newsletter-render.py && python3 scripts/test-newsletter-skill.py && bash scripts/test-newsletter-run-daily.sh && bash .claude/skills/aiur-meta/scripts/feature-share.sh --self-test
       - name: Test host alert delivery
         run: node --test scripts/host-alerts/host-alerts.test.mjs scripts/review-policy/review-policy.test.mts
       - name: Test legacy Stream Deck nightly cleanup

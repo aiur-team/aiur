@@ -82,6 +82,8 @@ instance:
 #   review_policy:                 # omit to keep legacy review behavior
 #     mode: required               # required | off
 #     basis: creative
+#     exempt_classes: []          # opt in to docs, tests or quarantine
+#     exempt_reviewer: review-bot # machine user holding AIUR_REVIEW_POLICY_TOKEN
 #     tickets:
 #       "42": {mode: off, basis: engineering, pull_request: 57}
 #   main_watch:

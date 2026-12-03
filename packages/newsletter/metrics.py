@@ -110,4 +110,4 @@ def compute(today, yesterday_or_none=None):
     return {"repo": today["repo"], "captured_at": today["captured_at"],
             "window_start": today["window_start"], "window_end": today["window_end"],
             "outcomes": merges(today, yesterday), "allocation": allocation(today, yesterday),
-            "program": program(today, yesterday), **evidence(today)}
+            "program": program(today, yesterday), "backlog_to_accept": today.get("backlog_to_accept"), **evidence(today)}

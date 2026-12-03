@@ -114,7 +114,8 @@
       "worker"
     ],
     "env": [
-      "AIUR_LEASE_DATABASE_URL"
+      "AIUR_LEASE_DATABASE_URL",
+      "AIUR_REVIEW_POLICY_TOKEN"
     ],
     "state": [
       "current_run_membership_state_dir"
@@ -152,7 +153,8 @@
     "worker"
   ],
   "env": [
-    "AIUR_LEASE_DATABASE_URL"
+    "AIUR_LEASE_DATABASE_URL",
+    "AIUR_REVIEW_POLICY_TOKEN"
   ],
   "capabilities": [],
   "forbid": [

@@ -3,7 +3,6 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
   # Builds the `status`/`watch` rows for running, retrying and idle tickets.
 
   import Aiur.Orchestrator.StatusReport.RowFacts
-
   import Aiur.Orchestrator.PauseGuard, only: [effective_paused?: 1]
 
   alias Aiur.Config
@@ -19,7 +18,7 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
   alias Aiur.Orchestrator.StatusReport.UsagePauseBackends
   alias Aiur.Orchestrator.WaitingReason
   alias Aiur.RepoBase
-  alias Aiur.Workspace.Ownership.{HoldStatus, Retention}
+  alias Aiur.Workspace.{HookActivity, Ownership.HoldStatus, Ownership.Retention}
 
   @repo_base_status_timeout_ms 100
 
@@ -99,6 +98,7 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
       tracker_identity: Issue.tracker_identity(issue),
       state: if(work_state == :paused, do: :paused, else: :running),
       work_state: work_state,
+      workspace_hook: HookActivity.public(entry),
       tracker_state: Map.get(issue, :state),
       labels: Map.get(issue, :labels, []),
       tracker_paused: Issue.paused?(issue),

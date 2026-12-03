@@ -236,8 +236,8 @@ environment so they cannot overwrite daemon evidence or inherit its dump
 policy.
 `AIUR_RESTART_HANDOFF_SLOW_SECONDS` sets the launcher's slow handoff attention threshold (default 90 seconds).
 
-Use `gh auth setup-git` for git pushes/PRs, and verify with `gh auth status` in
-the same shell that will run the agent.
+Use `gh auth setup-git` for git pushes/PRs, and verify with `gh auth status` in the same shell that will run the agent.
+`AIUR_REVIEW_POLICY_TOKEN` supplies the daemon-only machine-user credential for [change-class approvals](website/docs-app/reference/merge-policy.md#automatic-approvals-by-change-class).
 
 Agent processes do **not** inherit or read `GITHUB_TOKEN`/`GH_TOKEN`. The
 daemon scrubs them, brokers anonymous reads, and refuses guarded `gh auth
