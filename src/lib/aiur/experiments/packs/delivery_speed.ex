@@ -2,7 +2,7 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed do
   @moduledoc "Built-in ticket delivery metrics, with explicit capture and source coverage."
   @behaviour Aiur.Experiments.MetricPack
   alias Aiur.Experiments.{Coverage, Metric}
-  alias Aiur.Experiments.Packs.DeliverySpeed.{Periods, TelemetrySource, Tickets}
+  alias Aiur.Experiments.Packs.DeliverySpeed.{Availability, Periods, TelemetrySource, Tickets}
   alias Aiur.Experiments.Sources.Common
 
   @definitions [
@@ -17,6 +17,8 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed do
     {"review", "ci_wait", "duration", "ms", ["ci_wait"]},
     {"throughput", "merged_per_hour", "bucketed", "tickets/hour", ["fleet_activity"]},
     {"throughput", "agents_vs_cap", "bucketed", "ratio", ["fleet_capacity"]},
+    {"throughput", "daemon_down_minutes", "bucketed", "minutes", ["daemon_heartbeats", "daemon_lifecycle", "cycle_stalled_alerts", "orchestrator_unresponsive_alerts"]},
+    {"throughput", "fleet_pause_events", "bucketed", "events/hour", ["global_pause_resume", "fleet_admission_samples"]},
     {"throughput", "idle_slot_hours", "bucketed", "slot-hours", ["ready_queue_depth"]},
     {"throughput", "binding_gate", "rate", "share", ["gate_reason"]},
     {"cost_quality", "spend_per_merged_ticket", "count", "USD", ["accounting"]},
@@ -75,18 +77,23 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed do
 
   @impl true
   def observations(ids, window, ctx) do
+    {availability, delivery} = Enum.split_with(ids, &Availability.metric?/1)
+    results = Map.merge(Availability.observations(availability, window, ctx), delivery_observations(delivery, window, ctx))
+    Map.new(results, fn {id, result} -> {id, {result.coverage, result.observations}} end)
+  end
+
+  defp delivery_observations([], _window, _ctx), do: %{}
+
+  defp delivery_observations(ids, window, ctx) do
     context =
       ctx
       |> Map.put(:include_accounting, Enum.any?(ids, &(&1 in ["spend_per_merged_ticket", "tokens_per_merged_ticket"])))
       |> Map.put(:metric_ids, ids)
 
-    results =
-      case TelemetrySource.load(window, context) do
-        {:error, reason} -> Map.new(ids, &{&1, Common.unavailable(reason)})
-        {:ok, data} -> Map.new(Enum.filter(metrics(), &(&1.id in ids)), &{&1.id, evaluate(&1, data, window)})
-      end
-
-    Map.new(results, fn {id, result} -> {id, {result.coverage, result.observations}} end)
+    case TelemetrySource.load(window, context) do
+      {:error, reason} -> Map.new(ids, &{&1, Common.unavailable(reason)})
+      {:ok, data} -> Map.new(Enum.filter(metrics(), &(&1.id in ids)), &{&1.id, evaluate(&1, data, window)})
+    end
   end
 
   defp evaluate(%{requires: ["accounting"]} = metric, data, window) do

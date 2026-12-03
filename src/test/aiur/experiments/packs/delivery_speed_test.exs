@@ -34,7 +34,7 @@ defmodule Aiur.Experiments.Packs.DeliverySpeedTest do
   test "default catalog exposes delivery metrics with kinds and groups, and disabling removes them" do
     ctx = %{repo_path: @fixtures, pack_dirs: []}
     metrics = Catalog.load(ctx).metrics
-    assert map_size(metrics) == 26
+    assert map_size(metrics) == 28
     assert MapSet.new(metrics, fn {_ref, metric} -> metric.group end) == MapSet.new(~w(flow review throughput cost_quality ci_stability))
     assert metrics["delivery-speed/start_to_merge"].kind == "duration"
     assert metrics["delivery-speed/review_rounds"].kind == "count"
