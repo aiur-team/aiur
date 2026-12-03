@@ -5,7 +5,14 @@ defmodule AiurWeb.AnalyticsLiveTest do
   import AiurWeb.AnalyticsLiveFixtures
   alias Aiur.RunTelemetry
   alias Aiur.TestSupport.LiveViewAsync
-  alias AiurWeb.AnalyticsLiveFixtures.{BuildOrderSourceStub, UsageAggregateSourceStub}
+  alias AiurWeb.AnalyticsLiveFixtures.UsageAggregateSourceStub
+
+  defmodule CachedBuildOrderSource do
+    @moduledoc false
+    def catalog(context), do: context.catalog
+    def selected(context, identity), do: Map.fetch(context.selected, identity.identifier)
+  end
+
   alias AiurWeb.Endpoint
   @endpoint Endpoint
   @fixtures Path.expand("../../fixtures/run_telemetry", __DIR__)
@@ -150,7 +157,7 @@ defmodule AiurWeb.AnalyticsLiveTest do
     Application.put_env(:aiur, :repo_base_root, root)
     Application.put_env(:aiur, :analytics_repo, "aiur-team/aiur")
     Application.put_env(:aiur, :analytics_telemetry_file, route_fixture!(current_boot))
-    Application.put_env(:aiur, :build_order_data_source, {BuildOrderSourceStub, build_order_context(build_root, member)})
+    Application.put_env(:aiur, :build_order_data_source, {CachedBuildOrderSource, build_order_context(build_root, member)})
 
     on_exit(fn ->
       Aiur.TestSupport.restore_app_env(previous_app_env)
@@ -320,7 +327,7 @@ defmodule AiurWeb.AnalyticsLiveTest do
     Application.put_env(:aiur, :analytics_telemetry_file, build_order_route_fixture!(RunTelemetry.boot_id()))
     Application.put_env(:aiur, :analytics_usage_aggregate_source, UsageAggregateSourceStub)
     Application.put_env(:aiur, :analytics_usage_aggregate_source_snapshot, provider_spend_snapshot(member, non_member, member))
-    Application.put_env(:aiur, :build_order_data_source, {BuildOrderSourceStub, build_order_context(root, member)})
+    Application.put_env(:aiur, :build_order_data_source, {CachedBuildOrderSource, build_order_context(root, member)})
 
     on_exit(fn ->
       restore_env("AIUR_DASHBOARD_USERNAME", previous_username)

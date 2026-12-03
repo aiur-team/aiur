@@ -3,19 +3,35 @@ defmodule Aiur.GitHub.RequestOrigin do
 
   @view_origin_key :aiur_github_view_origin
 
-  @spec view_originated?() :: boolean()
-  def view_originated? do
+  @type origin :: boolean() | String.t()
+
+  @spec set_dashboard_page(atom()) :: :ok
+  def set_dashboard_page(page) do
+    Process.put(@view_origin_key, "dashboard:" <> Atom.to_string(page))
+    :ok
+  end
+
+  @spec origin() :: origin()
+  def origin do
     case Process.get(@view_origin_key, :unset) do
-      origin when is_boolean(origin) -> origin
-      :unset -> live_view_process?(self()) or Enum.any?(List.wrap(Process.get(:"$callers")), &live_view_process?/1)
+      :unset -> inherited_origin([self() | List.wrap(Process.get(:"$callers"))])
+      origin -> origin
     end
   end
 
-  @spec mark(map()) :: map()
-  def mark(request), do: Map.put(request, :view_originated?, view_originated?())
+  @spec view_originated?() :: boolean()
+  def view_originated?, do: origin() != false
 
-  @spec carry(boolean(), (-> result)) :: result when result: term()
-  def carry(origin, fun) when is_boolean(origin) and is_function(fun, 0) do
+  @spec mark(map()) :: map()
+  def mark(request) do
+    case origin() do
+      caller when is_binary(caller) -> Map.merge(request, %{caller: caller, view_originated?: true})
+      originated? -> Map.put(request, :view_originated?, originated?)
+    end
+  end
+
+  @spec carry(origin(), (-> result)) :: result when result: term()
+  def carry(origin, fun) when is_function(fun, 0) do
     previous = Process.put(@view_origin_key, origin)
 
     try do
@@ -25,17 +41,30 @@ defmodule Aiur.GitHub.RequestOrigin do
     end
   end
 
-  defp live_view_process?(pid) when is_pid(pid) do
-    case Process.info(pid, :label) do
-      {:label, label} -> live_view_label?(label)
-      _not_running -> false
+  defp inherited_origin(pids) do
+    origins = Enum.map(pids, &process_origin/1)
+
+    case Enum.find(origins, :unset, &(&1 != :unset and &1 != true)) do
+      :unset -> true in origins
+      origin -> origin
     end
   end
 
-  defp live_view_process?(_other), do: false
+  defp process_origin(pid) when is_pid(pid) do
+    case Process.info(pid, :dictionary) do
+      {:dictionary, dictionary} -> Keyword.get_lazy(dictionary, @view_origin_key, fn -> live_view_flag(pid) end)
+      nil -> :unset
+    end
+  end
 
-  defp live_view_label?({Phoenix.LiveView, _view, _topic}), do: true
-  defp live_view_label?(_other), do: false
+  defp process_origin(_other), do: :unset
+
+  defp live_view_flag(pid) do
+    case Process.info(pid, :label) do
+      {:label, {Phoenix.LiveView, _, _}} -> true
+      _other -> :unset
+    end
+  end
 
   defp restore(nil), do: Process.delete(@view_origin_key)
   defp restore(previous), do: Process.put(@view_origin_key, previous)
