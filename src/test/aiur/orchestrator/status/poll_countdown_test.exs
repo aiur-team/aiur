@@ -209,25 +209,14 @@ defmodule Aiur.Orchestrator.Status.PollCountdownTest do
       }
     end)
 
+    handler = make_ref()
+    event = [:aiur, :orchestrator, :dispatch_cycle, :stop]
+    :ok = :telemetry.attach(handler, event, &__MODULE__.notify_poll_completed/4, {pid, self()})
+    on_exit(fn -> :telemetry.detach(handler) end)
+
     send(pid, :run_poll_cycle)
-
-    snapshot =
-      wait_for_snapshot(pid, fn
-        %{
-          polling: %{
-            checking?: false,
-            poll_interval_ms: 1_000,
-            effective_interval_ms: 5_000,
-            idle_backoff: %{active?: true, factor: 5.0},
-            next_poll_in_ms: next_poll_in_ms
-          }
-        }
-        when is_integer(next_poll_in_ms) and next_poll_in_ms <= 5_000 ->
-          true
-
-        _ ->
-          false
-      end)
+    assert_receive :poll_completed, 5_000
+    snapshot = GenServer.call(pid, :snapshot)
 
     assert %{
              polling: %{
@@ -243,4 +232,10 @@ defmodule Aiur.Orchestrator.Status.PollCountdownTest do
     assert next_poll_in_ms >= 0
     assert next_poll_in_ms <= 5_000
   end
+
+  def notify_poll_completed(_event, _measurements, _metadata, {pid, test}) when pid == self() do
+    send(test, :poll_completed)
+  end
+
+  def notify_poll_completed(_event, _measurements, _metadata, _config), do: :ok
 end
