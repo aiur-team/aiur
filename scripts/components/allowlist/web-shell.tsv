@@ -1,11 +1,9 @@
 # rule	target_module	reason
-R-declared	Aiur.AgentControlCLI	#5970 control API invokes the shared control CLI facade
 R-declared	Aiur.BuildOrder.TicketDetail	#8043 reuses the dashboard ticket snapshot for the JSON detail projection
 R-declared	Aiur.BuildOrder.TicketDetail.Snapshot	#8043 projects the shared ticket snapshot into the host API response
 R-declared	Aiur.BuildOrder.TicketDetailCoordinator	#8043 reuses the shared coordinator for open and closed ticket details
 R-declared	Aiur.BuildOrder.TicketHistoryProvider	#8043 builds timeline entries from the shared ticket history provider
 R-declared	Aiur.Claude.HookEvents	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
-R-declared	Aiur.ControlCall	#5970 control API parses and runs allowlisted calls
 R-declared	Aiur.GitHub.Access	#8043 uses the configured shared GitHub resource access for closed merge files
 R-declared	Aiur.GitHub.ResourceFetch	#8043 ticket detail reads the workpad and commit media through the shared resource store
 R-declared	Aiur.PaneManager	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
