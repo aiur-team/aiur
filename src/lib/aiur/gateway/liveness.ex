@@ -6,7 +6,7 @@ defmodule Aiur.Gateway.Liveness do
   Without a store, each daemon checks its registered peers' hello endpoints directly and
   addresses attentions by registry name.
   The offline threshold is `coordination.offline_after_seconds`. Recovery closes the
-  attention silently (`.resolved`, no push).
+  attention without a push. Hello-based recovery also suppresses alert sounds.
   """
   use GenServer
 
@@ -172,8 +172,14 @@ defmodule Aiur.Gateway.Liveness do
     end
   end
 
-  defp apply_action({:resolve, peer}, alerted, _source, opts) do
-    case emit(opts).(topic(peer) <> ".resolved", message: "Gateway #{peer_name(peer)} is back", needs_attention: false, severity: "info", durable: true) do
+  defp apply_action({:resolve, peer}, alerted, source, opts) do
+    case emit(opts).(topic(peer) <> ".resolved",
+           message: "Gateway #{peer_name(peer)} is back",
+           needs_attention: false,
+           severity: "info",
+           durable: true,
+           sound: source == :store
+         ) do
       :ok -> MapSet.delete(alerted, peer)
       _ -> alerted
     end
