@@ -1,7 +1,7 @@
 # Snapshot the integration branch, then report every cheap gate without moving the PR branch.
 cmd_pre_pr() {
   [ "$#" -eq 0 ] || { echo "aiur: pre-pr does not accept arguments" >&2; exit 64; }
-  local root tested_head base_ref base_sha validation_base_sha result=0 name gate_log temp_dir test_home test_config test_path cleanup_command affected selection pr_json full_suite_recommended=0 required interrupted=0 active_gate_pid= result_file
+  local root tested_head base_ref base_sha validation_base_sha result=0 name gate_log temp_dir test_home test_config test_path cleanup_command affected selection pr_json full_suite_recommended=0 required interrupted=0 active_gate_pid= result_file agent_workspace=0
   local -a results=() failures=() test_files=() test_command=()
   root="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "aiur pre-pr is for Aiur source checkouts; run it inside an Aiur repository." >&2; exit 64; }
   if [ ! -f "$root/src/mix.exs" ] || [ ! -f "$root/scripts/check-pr-structure.py" ]; then
@@ -9,6 +9,7 @@ cmd_pre_pr() {
     exit 64
   fi
   cd "$root"
+  [ "${AIUR_AGENT_WORKSPACE:-}" = "$root" ] && agent_workspace=1
   [ -z "$(git status --porcelain)" ] || { echo "pre-pr requires a clean working tree (commit or stash changes first)" >&2; exit 1; }
   tested_head="$(git rev-parse HEAD)" || return 1
   # The terminal can vanish with the session; this file keeps the last known result.
@@ -200,7 +201,11 @@ cmd_pre_pr() {
     pre_pr_report "$base_sha" FAIL
     return 1
   fi
-  if command -v gh >/dev/null && pr_json="$(gh pr view --json number,createdAt,body,headRefOid --jq '{number: .number, created_at: .createdAt, body: .body, head: {sha: .headRefOid}}' 2>"$temp_dir/gh-pr.log")"; then
+  if [ "$agent_workspace" -eq 1 ]; then
+    # Workers have no GitHub credential. The daemon validates and attaches this
+    # local receipt after publication, when the pushed head is known.
+    results+=("PASS local pre-pr evidence (daemon attaches it after publication)")
+  elif command -v gh >/dev/null && pr_json="$(gh pr view --json number,createdAt,body,headRefOid --jq '{number: .number, created_at: .createdAt, body: .body, head: {sha: .headRefOid}}' 2>"$temp_dir/gh-pr.log")"; then
     printf '%s\n' "$pr_json" >"$temp_dir/pr.json"
     if ! refresh_pr_body_evidence "$temp_dir/pr.json" "$base_ref" "$base_sha" >"$temp_dir/refresh.log" 2>&1; then
       results+=("FAIL refresh-pr-body-evidence")

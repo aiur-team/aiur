@@ -114,7 +114,19 @@ defmodule Aiur.GitHub.PullRequests.CreateTest do
     assert_received {:request, %{method: :get, caller: "publication_verify_pull_request"}}
   end
 
+  test "refuses to reuse a ticket branch PR whose base differs from the authorized base" do
+    other_base = Map.put(pr(), "base", %{"ref" => "release"})
+
+    request_fun = fn _request -> {:ok, %{status: 200, body: [other_base]}} end
+
+    assert {:error, :pull_request_base_mismatch} =
+             Create.create(@sha, "aiur/17-task", "main", "Publish", "body",
+               token: "machine-user",
+               request_fun: request_fun
+             )
+  end
+
   defp pr do
-    %{"number" => 17, "html_url" => "https://github.com/owner/repo/pull/17", "head" => %{"sha" => @sha}}
+    %{"number" => 17, "html_url" => "https://github.com/owner/repo/pull/17", "head" => %{"sha" => @sha}, "base" => %{"ref" => "main"}}
   end
 end

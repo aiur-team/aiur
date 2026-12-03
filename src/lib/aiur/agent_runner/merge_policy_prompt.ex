@@ -38,9 +38,11 @@ defmodule Aiur.AgentRunner.MergePolicyPrompt do
     2. Fix real findings in the top #{n} priority levels, counted from the most severe level the review reports.
        List lower-priority findings and nits without fixing them; prefer simple code over churn. Decline a finding you judge not real, with a one-line reason.
     3. Push the fixes and rerun `aiur pre-pr` (or the repository's tests) at the new head.
-    4. Post the findings as a PR review comment: `gh pr review <N> --comment --body-file <file>`. First line `Agent review at <full-head-SHA>`,
+    4. Submit the findings through `aiur_publish` action `review`, with `branch`, `base_sha`, `head_sha`, `pull_request_number`,
+       `review_body`, and the complete current PR `body`. Start `review_body` with `Agent review at <full-head-SHA>`,
        then one entry per finding: priority, `file:line`, and `fixed` or `declined: <reason>`; write `No findings.` when there are none.
-    5. Add `## Agent review` to the PR body with `Reviewed head: <full-head-SHA>`, `Skill: ce-code-review` and `Review: <review comment URL>`.
+       In the PR body include `## Agent review` with `Reviewed head: <full-head-SHA>`, `Skill: ce-code-review`, and `Review: pending`.
+       Aiur submits the review with its daemon credential, replaces the pending review link, and verifies the updated body.
     6. Hand off without pushing. `aiur_set_ticket_state` refuses the handoff until both name the PR head. Never run `gh pr merge`; Aiur arms auto-merge.
     A later push disarms auto-merge; repeat steps 1-6 for the new head.
 
@@ -55,7 +57,10 @@ defmodule Aiur.AgentRunner.MergePolicyPrompt do
 
         Effective policy is #{Aiur.ReviewPolicy.describe(policy)}. Before handoff, complete worker code review on the pushed head.
         Submit a COMMENT review as the PR author with first line `Aiur self-review at <full-head-SHA>: <what you checked and the outcome>`.
-        Use `gh pr review <N> --comment --body-file <file>`, then confirm GitHub recorded the review at that same SHA.
+        Submit the review through `aiur_publish` action `review`, with `branch`, `base_sha`, `head_sha`, `pull_request_number`,
+        `review_body`, and the complete PR `body`. Start `review_body` with `Aiur self-review at <full-head-SHA>:` and
+        include the review result. In the PR body, include `## Agent review`, `Reviewed head: <full-head-SHA>`, and `Review: pending`.
+        Aiur submits the comment review with its daemon credential and replaces the pending review link.
         Repeat after any push. The landing watcher uses this evidence and required CI. Existing blocking Commands and functional QA still apply.
 
         """

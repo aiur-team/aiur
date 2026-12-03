@@ -75,6 +75,34 @@ defmodule Aiur.GitHub.PublicationTest do
              )
   end
 
+  test "refuses publication after ownership moved before running git" do
+    assert {:error, :ownership_moved} =
+             Publication.publish(
+               %{identifier: "17"},
+               "/workspace",
+               nil,
+               request([]),
+               repo: "owner/repo",
+               daemon_token: "machine-user",
+               ownership_enabled?: true,
+               ownership_fence: fn "17" -> {:moved, %{state: "owned"}} end,
+               sidecar_runner: fn _ -> flunk("moved ownership must stop publication") end
+             )
+  end
+
+  test "rejects an invalid PR body before pushing the branch" do
+    assert {:error, {:invalid_pull_request_body, _errors}} =
+             Publication.publish(
+               %{identifier: "17"},
+               "/workspace",
+               nil,
+               request(body: "not a PR template"),
+               repo: "owner/repo",
+               daemon_token: "machine-user",
+               sidecar_runner: fn _ -> flunk("invalid body must be rejected before push") end
+             )
+  end
+
   test "rejects a handback based on a different optimistic blocker commit" do
     issue = %{
       identifier: "17",
@@ -84,7 +112,7 @@ defmodule Aiur.GitHub.PublicationTest do
       }
     }
 
-    assert {:error, :unauthorized_base} =
+    assert {:error, :base_commit_changed} =
              Publication.publish(
                issue,
                "/workspace",
@@ -92,8 +120,10 @@ defmodule Aiur.GitHub.PublicationTest do
                request(base_sha: String.duplicate("b", 40)),
                repo: "owner/repo",
                daemon_token: "machine-user",
-               git_command: fn _git, _args, _opts ->
-                 flunk("unauthorized base must not reach git")
+               sidecar_runner: fn request ->
+                 assert request.base_sha == String.duplicate("b", 40)
+                 assert request.authorized_base_sha == @sha
+                 {:error, :base_commit_changed}
                end
              )
   end
@@ -147,6 +177,42 @@ defmodule Aiur.GitHub.PublicationTest do
 
     assert_received {:ready_pr, 17, "aiur/17-ticket", "main", @base_sha, ^head_sha, ^body, opts}
     assert opts[:token] == "daemon-credential"
+  end
+
+  test "submits a current-head review through the daemon publisher and validates its PR receipt" do
+    head_sha = String.duplicate("c", 40)
+    review_body = "Agent review at #{head_sha}\n\nNo findings."
+
+    body =
+      ready_body(head_sha)
+      |> String.replace("## Local tests\n\n", "## Agent review\n\nReviewed head: #{head_sha}\nSkill: ce-code-review\nReview: pending\n\n## Local tests\n\n")
+
+    review_fun = fn number, branch, base, requested_head, requested_review, requested_body, opts ->
+      assert {number, branch, base, requested_head, requested_review, requested_body} ==
+               {17, "aiur/17-ticket", "main", head_sha, review_body, body}
+
+      assert opts[:token] == "daemon-credential"
+      {:ok, %{"html_url" => "https://github.com/owner/repo/pull/17#pullrequestreview-1"}}
+    end
+
+    assert {:ok, result} =
+             Publication.submit_review(
+               %{identifier: "17"},
+               %{
+                 "branch" => "aiur/17-ticket",
+                 "base_sha" => @base_sha,
+                 "head_sha" => head_sha,
+                 "pull_request_number" => 17,
+                 "review_body" => review_body,
+                 "body" => body
+               },
+               repo: "owner/repo",
+               base_branch: "main",
+               daemon_token: "daemon-credential",
+               review_fun: review_fun
+             )
+
+    assert result.review == "https://github.com/owner/repo/pull/17#pullrequestreview-1"
   end
 
   test "refuses to mark a PR ready without passing pre-pr evidence" do

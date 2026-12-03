@@ -98,7 +98,7 @@ defmodule Aiur.AgentRunner.AgentReviewHandoff do
 
   defp refusal(identifier, state, pr, head, reason) do
     "Cannot hand ticket #{identifier} to #{state}: agent review is required and #{reason} for PR ##{pr["number"]} head #{head}. " <>
-      "Run `ce-code-review` on this head, post the findings with `gh pr review #{pr["number"]} --comment` starting `Agent review at #{head}`, " <>
+      "Run `ce-code-review` on this head, submit the findings with `aiur_publish` action `review` starting `Agent review at #{head}`, " <>
       "set `Reviewed head: #{head}` under `## Agent review` in the PR body, then hand off without pushing."
   end
 

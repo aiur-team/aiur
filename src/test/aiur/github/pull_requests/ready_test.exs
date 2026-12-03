@@ -30,14 +30,24 @@ defmodule Aiur.GitHub.PullRequests.ReadyTest do
           {:ok, %{status: 200, body: Map.put(pull_request(true), "body", body)}}
 
         :post ->
-          {:ok, %{status: 200, body: Map.put(pull_request(false), "body", body)}}
+          flunk("ready transition must use GraphQL")
       end
+    end
+
+    graphql_fun = fn _request_fun, token, query, variables, opts ->
+      assert token == "daemon-token"
+      assert query =~ "markPullRequestReadyForReview"
+      assert variables == %{"id" => "PR_node"}
+      assert opts[:caller] == "publication_mark_pr_ready"
+      send(owner, :ready_graphql)
+      {:ok, %{"data" => %{"markPullRequestReadyForReview" => %{"pullRequest" => %{"id" => "PR_node", "number" => 17, "url" => "https://github.com/owner/repo/pull/17", "isDraft" => false}}}}}
     end
 
     assert {:ok, %{"number" => 17, "html_url" => "https://github.com/owner/repo/pull/17"}} =
              Ready.mark_ready(17, "aiur/17-task", "main", @base_sha, @sha, body,
                token: "daemon-token",
-               request_fun: request_fun
+               request_fun: request_fun,
+               graphql_fun: graphql_fun
              )
 
     assert_received {:ready_request,
@@ -54,7 +64,7 @@ defmodule Aiur.GitHub.PullRequests.ReadyTest do
                        body: %{"body" => ^body}
                      }}
 
-    assert_received {:ready_request, %{method: :post, caller: "publication_mark_pr_ready", body: %{}}}
+    assert_received :ready_graphql
 
     assert_received {:ready_request, %{method: :get, caller: "publication_verify_ready_pull_request"}}
 
@@ -88,6 +98,7 @@ defmodule Aiur.GitHub.PullRequests.ReadyTest do
   defp pull_request(draft, base_sha \\ @base_sha) do
     %{
       "number" => 17,
+      "node_id" => "PR_node",
       "html_url" => "https://github.com/owner/repo/pull/17",
       "state" => "open",
       "draft" => draft,

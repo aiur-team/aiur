@@ -138,8 +138,16 @@ Marking a draft ready in GitHub can start CI. Aiur withholds its ready-for-revie
 
 The agent guards refuse local merges of the configured base and `gh pr update-branch` for approved PRs in the merge queue. The queue tests the merge with the current base, and pushing a base merge would remove the PR from the queue.
 
-Agent workers have anonymous GitHub reads and no credential; `aiur_publish`
-has the daemon perform branch pushes, draft creation, and validated ready-for-review handoff.
+Agent workers have no GitHub credential. Public GitHub endpoints can be read
+anonymously over HTTP, but the `gh` CLI itself may require an authentication
+source even for public repositories; workers must not treat an unauthenticated
+`gh` read failure as missing public data. `aiur_publish` has the daemon perform
+branch pushes, draft creation, current-head COMMENT
+reviews, and validated ready-for-review transitions. For an agent review, the
+daemon verifies the PR branch and head, submits the review with its own
+credential, attaches the verified review URL to the PR body, and confirms both
+writes before reporting success. `aiur pre-pr` runs local gates without GitHub
+access in agent workspaces; the daemon attaches that receipt after publication.
 
 | Path | Governed by the guard |
 | --- | --- |
@@ -153,9 +161,10 @@ The daemon removes the legacy agent token file at startup and refuses guarded
 `gh auth token`. These controls do not provide OS isolation; the backend
 sandbox must keep operator config and keyrings outside agent-readable paths.
 
-The daemon validates the ticket branch and current base SHA, imports the commit
-or patch into private staging, pushes with its configured credential, and opens
-a draft PR. Direct HTTP clients remain unauthenticated.
+The daemon validates the ticket branch, base, and PR body before importing the
+commit or patch into private staging, then pushes with its configured credential
+and opens or reuses the matching draft PR. Direct HTTP clients remain
+unauthenticated.
 
 ## Development restart repair issues
 

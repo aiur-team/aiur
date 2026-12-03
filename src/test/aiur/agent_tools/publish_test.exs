@@ -134,4 +134,31 @@ defmodule Aiur.AgentTools.PublishTest do
     refute result["success"]
     assert result["output"] =~ "invalid_pull_request_number"
   end
+
+  test "review action routes a daemon-authenticated current-head review" do
+    review_publisher = fn request ->
+      assert request["action"] == "review"
+      assert request["head_sha"] == @sha
+      assert request["review_body"] =~ "Agent review at #{@sha}"
+      {:ok, %{review: "https://github.com/owner/repo/pull/9#pullrequestreview-1"}}
+    end
+
+    result =
+      Publish.execute(
+        "aiur_publish",
+        %{
+          "action" => "review",
+          "branch" => "aiur/9-test",
+          "base_sha" => String.duplicate("b", 40),
+          "head_sha" => @sha,
+          "pull_request_number" => 9,
+          "review_body" => "Agent review at #{@sha}\n\nNo findings.",
+          "body" => "## Agent review\n\nReviewed head: #{@sha}\nSkill: ce-code-review\nReview: pending\n"
+        },
+        review_publisher: review_publisher
+      )
+
+    assert result["success"]
+    assert result["output"] =~ "pullrequestreview-1"
+  end
 end

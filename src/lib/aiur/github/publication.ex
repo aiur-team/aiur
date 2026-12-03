@@ -5,6 +5,7 @@ defmodule Aiur.GitHub.Publication do
   alias Aiur.GitHub.Access.Token
   alias Aiur.GitHub.Publication.Sidecar
   alias Aiur.GitHub.PullRequests
+  alias Aiur.Ownership.Fence
 
   @sha ~r/\A[0-9a-f]{40}\z/i
   @template_path Path.expand("../../../../.github/pull_request_template.md", __DIR__)
@@ -15,10 +16,12 @@ defmodule Aiur.GitHub.Publication do
           {:ok, map()} | {:error, term()}
   def publish(issue, workspace, _worker_host, request, opts \\ []) do
     with {:ok, identifier} <- github_issue_number(issue),
+         :ok <- ownership_fence(identifier, opts),
          {:ok, repo} <- configured_repo(opts),
          {:ok, token} <- daemon_token(opts),
          {:ok, branch} <- ticket_branch(request, identifier),
          {:ok, base} <- authorized_base(issue, request, repo, opts),
+         :ok <- validate_body_before_push(close_issue(request["body"], identifier), base),
          {:ok, staging} <- make_staging(repo, opts),
          {:ok, head_sha} <-
            stage_and_push(staging, workspace, request, branch, base, repo, token, opts),
@@ -44,6 +47,7 @@ defmodule Aiur.GitHub.Publication do
           {:ok, map()} | {:error, term()}
   def mark_ready(issue, _workspace, _worker_host, request, opts \\ []) do
     with {:ok, identifier} <- github_issue_number(issue),
+         :ok <- ownership_fence(identifier, opts),
          {:ok, repo} <- configured_repo(opts),
          {:ok, token} <- daemon_token(opts),
          {:ok, branch} <- ticket_branch(request, identifier),
@@ -71,6 +75,46 @@ defmodule Aiur.GitHub.Publication do
       {:error, reason} -> {:error, reason}
       false -> {:error, :invalid_head_sha}
       _missing -> {:error, :invalid_ready_request}
+    end
+  end
+
+  @spec submit_review(map(), map(), keyword()) :: {:ok, map()} | {:error, term()}
+  def submit_review(issue, request, opts \\ []) do
+    with {:ok, identifier} <- github_issue_number(issue),
+         :ok <- ownership_fence(identifier, opts),
+         {:ok, repo} <- configured_repo(opts),
+         {:ok, token} <- daemon_token(opts),
+         {:ok, branch} <- ticket_branch(request, identifier),
+         {:ok, base} <- authorized_base(issue, request, repo, opts),
+         head when is_binary(head) <- request["head_sha"],
+         true <- Regex.match?(@sha, head),
+         number when is_integer(number) and number > 0 <- request["pull_request_number"],
+         body when is_binary(body) <- request["review_body"],
+         true <- String.starts_with?(body, "Agent review at #{head}") or String.starts_with?(body, "Aiur self-review at #{head}:"),
+         pr_body when is_binary(pr_body) <- request["body"],
+         :ok <- validate_review_body(repo.slug, pr_body, head, request["base_sha"]),
+         review_fun <- Keyword.get(opts, :review_fun, &PullRequests.Review.submit/7),
+         {:ok, review} <- review_fun.(number, branch, base.branch, head, body, pr_body, token: token) do
+      {:ok, %{pull_request_number: number, head_sha: head, review: review["html_url"], repo: repo.slug}}
+    else
+      {:error, reason} -> {:error, reason}
+      false -> {:error, :invalid_agent_review}
+      _missing -> {:error, :invalid_agent_review_request}
+    end
+  end
+
+  defp validate_review_body(repo, body, head, base_sha) do
+    with true <- Aiur.ReviewPolicy.reviewed_head(body) == head,
+         true <- Regex.match?(@sha, base_sha || ""),
+         true <- Regex.match?(~r/(?m)^Review: pending$/, body),
+         {:ok, policy} <- local_test_policy(),
+         [] <- Aiur.PrBodyLint.errors(@template, body, policy: policy, head: head),
+         :ok <- Aiur.PrePrEvidence.verify_ready(repo, body, head) do
+      :ok
+    else
+      false -> {:error, :invalid_agent_review_body}
+      {:error, reason} -> {:error, reason}
+      errors when is_list(errors) -> {:error, {:invalid_pull_request_body, errors}}
     end
   end
 
@@ -120,6 +164,34 @@ defmodule Aiur.GitHub.Publication do
     end
   end
 
+  defp ownership_fence(identifier, opts) do
+    if Keyword.get_lazy(opts, :ownership_enabled?, &Aiur.Ownership.enabled?/0) do
+      case Keyword.get(opts, :ownership_fence, &Fence.check/1).(identifier) do
+        {:ok, _claim} -> :ok
+        {:moved, _claim} -> {:error, :ownership_moved}
+        {:unknown, reason} -> {:error, {:ownership_unknown, reason}}
+      end
+    else
+      :ok
+    end
+  end
+
+  defp validate_body_before_push(body, base) when is_binary(body) and byte_size(body) in 1..1_000_000 do
+    with {:ok, policy} <- local_test_policy(),
+         body <-
+           body
+           |> set_evidence_line("Tested head", String.duplicate("0", 40))
+           |> set_evidence_line("Base", "#{base.branch} @ #{base.sha}"),
+         [] <- Aiur.PrBodyLint.errors(@template, body, policy: policy) do
+      :ok
+    else
+      {:error, reason} -> {:error, reason}
+      errors when is_list(errors) -> {:error, {:invalid_pull_request_body, errors}}
+    end
+  end
+
+  defp validate_body_before_push(_body, _base), do: {:error, :invalid_pull_request_body}
+
   defp ticket_branch(request, identifier) do
     branch = request["branch"]
 
@@ -137,16 +209,13 @@ defmodule Aiur.GitHub.Publication do
 
       start = OptimisticStart.start_point(Map.get(issue, :optimistic_start)) ->
         branch = start.ref |> String.replace_prefix("refs/heads/", "")
-
-        if String.downcase(start.sha) == String.downcase(base_sha),
-          do: {:ok, %{branch: branch, sha: base_sha, ref: start.ref}},
-          else: {:error, :unauthorized_base}
+        {:ok, %{branch: branch, sha: base_sha, ref: start.ref, authorized_sha: start.sha}}
 
       true ->
         branch = Keyword.get(opts, :base_branch, Config.base_branch())
 
         if is_binary(branch) and branch != "",
-          do: {:ok, %{branch: branch, sha: base_sha, ref: "refs/heads/#{branch}", repo: repo}},
+          do: {:ok, %{branch: branch, sha: base_sha, ref: "refs/heads/#{branch}", repo: repo, authorized_sha: base_sha}},
           else: {:error, :base_branch_unavailable}
     end
   end
@@ -179,6 +248,7 @@ defmodule Aiur.GitHub.Publication do
       staging: staging,
       branch: branch,
       base_sha: base.sha,
+      authorized_base_sha: base.authorized_sha,
       base_ref: base.ref,
       repo_url: repo.url,
       git_env: RepoBase.git_auth_env(token),

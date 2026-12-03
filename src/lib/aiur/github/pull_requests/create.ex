@@ -35,7 +35,17 @@ defmodule Aiur.GitHub.PullRequests.Create do
           })
 
         {:ok, existing} ->
-          update_existing(request_fun, token, owner, repo, existing, head_sha, title, body)
+          update_existing(%{
+            request_fun: request_fun,
+            token: token,
+            owner: owner,
+            repo: repo,
+            existing: existing,
+            head_sha: head_sha,
+            base: base,
+            title: title,
+            body: body
+          })
 
         error ->
           error
@@ -86,16 +96,25 @@ defmodule Aiur.GitHub.PullRequests.Create do
     end
   end
 
-  defp update_existing(request_fun, token, owner, repo, existing, head_sha, title, body) do
-    with {:ok, pr} <- valid_result(existing, head_sha),
-         {:ok, updated} <- update_body(request_fun, token, owner, repo, pr, title, body),
-         {:ok, verified} <- refetch(request_fun, token, owner, repo, pr["number"], head_sha),
+  defp update_existing(params) do
+    body = params.body
+
+    with {:ok, pr} <- valid_result(params.existing, params.head_sha),
+         :ok <- validate_base(pr, params.base),
+         {:ok, updated} <- update_body(params.request_fun, params.token, params.owner, params.repo, pr, params.title, params.body),
+         {:ok, verified} <- refetch(params.request_fun, params.token, params.owner, params.repo, pr["number"], params.head_sha),
          {:ok, ^body} <- matching_body(verified, body) do
       {:ok, updated}
     else
       {:ok, _other_body} -> {:error, :pull_request_body_mismatch}
       error -> error
     end
+  end
+
+  defp validate_base(pr, base) do
+    if get_in(pr, ["base", "ref"]) == base,
+      do: :ok,
+      else: {:error, :pull_request_base_mismatch}
   end
 
   defp update_body(request_fun, token, owner, repo, %{"number" => number} = pr, title, body) do

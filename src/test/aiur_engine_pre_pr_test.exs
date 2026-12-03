@@ -33,6 +33,23 @@ defmodule AiurEnginePrePrTest do
     refute Enum.any?(File.ls!(fixture), &String.starts_with?(&1, "aiur-pre-pr."))
   end
 
+  test "agent pre-pr records local gates without calling gh" do
+    fixture = fixture("agent-local-evidence")
+    repo = Path.join(fixture, "repo")
+    git!(repo, ["switch", "-c", "feature"])
+    gh_marker = Path.join(fixture, "gh-called")
+    gh = Path.join(fixture, "bin/gh")
+    File.write!(gh, "#!/usr/bin/env bash\ntouch '#{gh_marker}'\nexit 90\n")
+    File.chmod!(gh, 0o755)
+
+    {output, status} = run_pre_pr(fixture, repo, gate_mode: "pass", selector_mode: "scoped")
+
+    assert status == 0
+    assert output =~ "PASS lint-guards"
+    assert output =~ "PASS local pre-pr evidence (daemon attaches it after publication)"
+    refute File.exists?(gh_marker)
+  end
+
   test "pre-pr does not merge main after two non-conflicting base moves" do
     fixture = fixture("two-base-moves")
     repo = Path.join(fixture, "repo")

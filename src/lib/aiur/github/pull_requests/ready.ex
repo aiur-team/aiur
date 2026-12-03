@@ -27,7 +27,7 @@ defmodule Aiur.GitHub.PullRequests.Ready do
            {:ok, updated} <- update_body(request_fun, token, owner, repo, number, pr, body),
            {:ok, verified_body} <- fetch(request_fun, token, owner, repo, number),
            :ok <- validate_body_update(verified_body, branch, base, base_sha, head_sha, body),
-           {:ok, ready} <- transition(request_fun, token, owner, repo, number, updated),
+           {:ok, ready} <- transition(request_fun, token, updated, opts),
            {:ok, verified} <- fetch(request_fun, token, owner, repo, number),
            :ok <- validate_ready(verified, branch, base, base_sha, head_sha, body) do
         {:ok, Map.merge(ready, Map.take(verified, ["html_url", "number"]))}
@@ -100,24 +100,27 @@ defmodule Aiur.GitHub.PullRequests.Ready do
     end
   end
 
-  defp transition(_request_fun, _token, _owner, _repo, _number, %{"draft" => false} = pr),
+  defp transition(_request_fun, _token, %{"draft" => false} = pr, _opts),
     do: {:ok, pr}
 
-  defp transition(request_fun, token, owner, repo, number, _pr) do
-    url = "#{Access.base_url()}/repos/#{owner}/#{repo}/pulls/#{number}/ready_for_review"
+  defp transition(request_fun, token, %{"node_id" => id}, opts) when is_binary(id) and id != "" do
+    mutation = "mutation AiurMarkPullRequestReady($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { pullRequest { id number url isDraft } } }"
 
-    case request_fun.(%{
-           method: :post,
-           url: url,
-           token: token,
-           caller: "publication_mark_pr_ready",
-           body: %{}
-         }) do
-      {:ok, %{status: status, body: pr}} when status in [200, 201] and is_map(pr) -> {:ok, pr}
-      {:ok, response} -> {:error, Access.github_status_error(response)}
-      {:error, reason} -> {:error, Access.classify_error({:error, reason})}
+    graphql = Keyword.get(opts, :graphql_fun, &Access.github_graphql/5)
+
+    case graphql.(request_fun, token, mutation, %{"id" => id}, caller: "publication_mark_pr_ready") do
+      {:ok, %{"data" => %{"markPullRequestReadyForReview" => %{"pullRequest" => %{"isDraft" => false} = pr}}}} ->
+        {:ok, %{"number" => pr["number"], "html_url" => pr["url"], "draft" => false}}
+
+      {:ok, _response} ->
+        {:error, :pull_request_still_draft}
+
+      {:error, _reason} = error ->
+        error
     end
   end
+
+  defp transition(_request_fun, _token, _pr, _opts), do: {:error, :pull_request_node_id_missing}
 
   defp validate_ready(pr, branch, base, base_sha, head_sha, body) do
     case validate_target(pr, branch, base, base_sha, head_sha) do

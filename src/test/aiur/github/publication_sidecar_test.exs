@@ -88,6 +88,23 @@ defmodule Aiur.GitHub.PublicationSidecarTest do
     assert remote_sha == head_sha
   end
 
+  test "retrying the same format patch preserves its commit identity", %{tmp_dir: root} do
+    fixture = publication_fixture(root)
+
+    {patch, 0} =
+      System.cmd("git", ["-C", fixture.workspace, "format-patch", "--stdout", "#{fixture.base_sha}..#{fixture.commit_sha}"])
+
+    first_stage = Path.join(root, "first-stage")
+    second_stage = Path.join(root, "second-stage")
+    File.mkdir!(first_stage)
+    File.mkdir!(second_stage)
+    request = fixture |> Map.delete(:commit_sha) |> Map.put(:format_patch, patch)
+
+    assert {:ok, first_head} = request |> Map.put(:staging, first_stage) |> Sidecar.run()
+    assert {:ok, second_head} = request |> Map.put(:staging, second_stage) |> Sidecar.run()
+    assert second_head == first_head
+  end
+
   test "rejects publication after the tested base ref advances", %{tmp_dir: root} do
     fixture = publication_fixture(root)
     base_mover = Path.join(root, "base-mover")
@@ -105,6 +122,39 @@ defmodule Aiur.GitHub.PublicationSidecarTest do
 
     assert git!(root, ["--git-dir", fixture.repo_url, "branch", "--list", "aiur/17-ticket"])
            |> String.trim() == ""
+  end
+
+  test "publishes a worker rebased onto a moved descendant base", %{tmp_dir: root} do
+    fixture = publication_fixture(root)
+    initial_staging = Path.join(root, "initial-staging")
+    File.mkdir!(initial_staging)
+    assert {:ok, _initial_head} = Sidecar.run(Map.put(fixture, :staging, initial_staging))
+
+    mover = Path.join(root, "base-mover")
+    git!(root, ["clone", "--branch", "main", fixture.repo_url, mover])
+    git!(mover, ["config", "user.email", "agent@example.test"])
+    git!(mover, ["config", "user.name", "Agent"])
+    File.write!(Path.join(mover, "base-update.txt"), "advanced\n")
+    git!(mover, ["add", "base-update.txt"])
+    git!(mover, ["commit", "-m", "advance base"])
+    git!(mover, ["push", "origin", "HEAD:refs/heads/main"])
+    git!(fixture.workspace, ["fetch", "origin", "main"])
+    git!(fixture.workspace, ["rebase", "origin/main"])
+
+    staging = Path.join(root, "staging")
+    File.mkdir!(staging)
+    current_base = git!(mover, ["rev-parse", "HEAD"]) |> String.trim()
+    current_head = git!(fixture.workspace, ["rev-parse", "HEAD"]) |> String.trim()
+
+    request =
+      fixture
+      |> Map.put(:authorized_base_sha, fixture.base_sha)
+      |> Map.put(:base_sha, current_base)
+      |> Map.put(:commit_sha, current_head)
+      |> Map.put(:staging, staging)
+
+    assert {:ok, head} = Sidecar.run(request)
+    assert git!(root, ["--git-dir", fixture.repo_url, "rev-parse", "refs/heads/aiur/17-ticket"]) |> String.trim() == head
   end
 
   defp publication_fixture(root) do

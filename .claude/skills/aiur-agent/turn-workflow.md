@@ -5,7 +5,8 @@ entering `agent:ci-wait`. Drafts never permit handoff, even with green checks,
 except a draft blocked from outside the ticket, which may go to
 `agent:human-review` with an `outside_blocker` reason (SKILL.md, "Never idle").
 All required checks passing on the current head SHA permit
-`agent:human-review`. A green or skipped `gh pr checks` aggregate is not proof.
+`agent:human-review`. The daemon reads the full required-check set and rejects
+an early handoff; worker `gh pr checks` output is not the gate.
 Aiur PRs run fast checks; the full suite runs in the merge queue or on forced-full PRs.
 
 ## Label lifecycle

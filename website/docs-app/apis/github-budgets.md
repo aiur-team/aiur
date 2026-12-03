@@ -293,8 +293,10 @@ person: their name on the comment, their account in the audit trail.
 Aiur's merge policy also depends on agent pull requests and the reviewing human
 being different identities. Pooling writes would break that at random.
 
-Pool the reads, which is where the budget actually goes. Leave comments, labels,
-merges and pull request creation where they belong.
+Pool the reads, which is where the budget actually goes. Leave human comments,
+labels, merges and pull request creation with the identity that owns those
+writes. Ticket workers may submit their agent-review COMMENT through the daemon
+publication boundary; the review remains attributed to the daemon credential.
 
 #### What pooling is worth
 
