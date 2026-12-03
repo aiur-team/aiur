@@ -55,7 +55,7 @@ defmodule Aiur.Experiments.FreezeJobs do
   @spec progress(map(), pid(), {String.t(), String.t()}, map()) :: map()
   def progress(%{evaluation: %{pid: pid}} = state, pid, key, progress) do
     case state.freeze_jobs[key] do
-      %{status: :pending} -> put_in(state.freeze_jobs[key].progress, progress)
+      %{status: :pending} = job -> put_in(state.freeze_jobs[key], Map.replace!(job, :progress, progress))
       _other -> state
     end
   end
