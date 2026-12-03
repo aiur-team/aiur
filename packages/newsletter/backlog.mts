@@ -12,7 +12,7 @@ type Issue = {
 
 const lifecycle = new Set([
   "todo", "in-progress", "ci-wait", "human-review", "rework", "merging", "done",
-  "error", "cancelled", "canceled", "budget-exhausted", "queued", "paused", "parked",
+  "error", "cancelled", "canceled", "budget-exhausted", "parked",
 ]);
 const origin = /^\[Originating ticket\]\((https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/[1-9]\d*)\)\r?\n\r?\n## Creation review$/m;
 

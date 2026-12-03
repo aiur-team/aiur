@@ -89,15 +89,15 @@ class CollectorTest(unittest.TestCase):
                 return [
                     {**issue(n, labels), "state": "OPEN", "body": "", "author": None,
                      "url": f"https://github.com/owner/repo/issues/{n}"}
-                    for n, labels in [(18, ("bug", "agent:retrying")), (20, ("nuc:todo",))]
+                    for n, labels in [(18, ("bug", "agent:paused")), (19, ("agent:queued",)), (20, ("nuc:todo",))]
                 ]
 
         with tempfile.TemporaryDirectory() as tmp:
             snapshot = collect.collect("owner/repo", Path(tmp), NOW, OpenBacklog(), daemon)
         self.assertEqual(snapshot["sources"]["github_backlog"]["state"], "available")
         backlog = snapshot["backlog_to_accept"]
-        self.assertEqual(backlog["unlabelled_count"], 1)
-        self.assertEqual([row["number"] for row in backlog["tickets"]], [18])
+        self.assertEqual(backlog["unlabelled_count"], 2)
+        self.assertEqual([row["number"] for row in backlog["tickets"]], [18, 19])
 
     def test_schema_real_sources_and_cross_machine_deduplication(self):
         with tempfile.TemporaryDirectory() as tmp:
