@@ -29,7 +29,17 @@ dispatch_run() {
   if [ -f "$AIUR_RELEASE_DIR/candidate" ]; then
     if [ "$AIUR_RESTART_HANDOFF_ID" = handoff-test ]; then
       echo candidate >"$TMPDIR/running"
+      (
+        while [ -e "$TMPDIR/running" ]; do sleep 0.05; done
+        sleep 0.3
+        touch "$TMPDIR/watchdog-finished"
+      ) >/dev/null 2>&1 &
+      record_restart_watchdog "$!"
       return 0
+    fi
+    if [ ! -f "$TMPDIR/watchdog-finished" ]; then
+      echo 'plain boot raced the old watchdog' >"$AIUR_RESTART_STARTUP_CAPTURE"
+      return 1
     fi
     echo 'plain boot failed' >"$AIUR_RESTART_STARTUP_CAPTURE"
     return 1

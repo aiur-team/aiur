@@ -231,6 +231,7 @@ cmd_restart() {
     if [ -n "$fallback_reason" ]; then
       restart_without_handoff "$fallback_reason"
       restart_stop_for_boot
+      wait_for_restart_watchdog || die "plain restart aborted: the previous boot watchdog is still cleaning up"
       : >"$aiur_restart_startup_capture_file"
       boot_status=0 start_status=0 report_status=0
       aiur_restart_start_with_retry || boot_status=$?

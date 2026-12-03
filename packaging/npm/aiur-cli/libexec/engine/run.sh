@@ -5,8 +5,6 @@
 # mode=foreground attaches the UI and tears down on exit; mode=background leaves
 # the detached tmux session running and returns.
 
-# Dotenv precedence: shell exports win, then ./.env, then ~/.aiur/.env. Each
-
 run_argv=()
 # Default dashboard bind host. Remote access is an explicit operator choice.
 # The BEAM applies this below `server.host`; `--host` has highest precedence.
@@ -467,6 +465,7 @@ run_session_arm_background_watchdog() {
     "$AIUR_RELEASE_NODE" "${AIUR_LOGS_ROOT:-}" \
     "$(aiur_stop_sentinel_path)" "$(aiur_crash_marker_path)" "$AIUR_WORKSPACE_ROOT_FILE" \
     "$AIUR_ALERT_LEDGER_PATH_FILE" "$crash_dump_baseline_file" "$supervisor_file")"
+  record_restart_watchdog "$background_watchdog_pid"
   disown "$background_watchdog_pid" 2>/dev/null || true
   echo "aiur started in the background (tmux socket ${socket}, session ${session}). Attach with: aiur" >&2
   # The supervisor retains argv for recovery; stop/watchdog cleanup owns it.

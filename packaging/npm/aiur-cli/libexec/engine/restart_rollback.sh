@@ -18,13 +18,33 @@ preserve_restart_failure_artifacts() {
 aiur_restart_cleanup_artifacts() {
   [ -z "$aiur_restart_snapshot_dir" ] || rm -rf "$aiur_restart_snapshot_dir"
   [ -z "$aiur_restart_failed_release_backup" ] || rm -rf "$aiur_restart_failed_release_backup"
-  [ -z "$aiur_restart_startup_capture_file" ] || rm -f "$aiur_restart_startup_capture_file"
+  [ -z "$aiur_restart_startup_capture_file" ] || rm -f "$aiur_restart_startup_capture_file" "$aiur_restart_startup_capture_file.watchdog"
   [ -z "$aiur_restart_alert_path_capture_file" ] || rm -f "$aiur_restart_alert_path_capture_file"
   aiur_restart_snapshot_dir=""
   aiur_restart_failed_release_backup=""
   aiur_restart_startup_capture_file=""
   aiur_restart_alert_path_capture_file=""
   unset AIUR_RESTART_STARTUP_CAPTURE AIUR_RESTART_ALERT_PATH_CAPTURE
+}
+
+record_restart_watchdog() {
+  local pid="$1" token
+  [ -n "${AIUR_RESTART_STARTUP_CAPTURE:-}" ] || return 0
+  token="$(agent_pidfile_token "$pid")" || return 0
+  printf '%s %s\n' "$pid" "$token" >"$AIUR_RESTART_STARTUP_CAPTURE.watchdog" || true
+}
+
+wait_for_restart_watchdog() {
+  local pid token state deadline=$((SECONDS + 30))
+  [ -r "$aiur_restart_startup_capture_file.watchdog" ] || return 0
+  read -r pid token <"$aiur_restart_startup_capture_file.watchdog" || return 0
+  # Its cleanup still owns the tmux socket and launcher files until it exits.
+  while agent_pid_matches "$pid" "$token" ""; do
+    state="$(ps -p "$pid" -o stat= 2>/dev/null)" || return 0
+    [[ "$state" != *Z* ]] || return 0
+    [ "$SECONDS" -lt "$deadline" ] || return 1
+    sleep 0.1
+  done
 }
 
 restart_first_error_line() {
