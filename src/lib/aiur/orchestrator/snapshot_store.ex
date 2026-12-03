@@ -10,8 +10,9 @@ defmodule Aiur.Orchestrator.SnapshotStore do
   use GenServer
   require Logger
 
-  alias Aiur.Orchestrator.{SnapshotCache, SnapshotPublisher, StatusObservation, StatusReport}
+  alias Aiur.Orchestrator.{SnapshotCache, SnapshotProjection, SnapshotPublisher, StatusObservation, StatusReport}
   alias Aiur.Orchestrator.SnapshotStore.Staleness
+  alias Aiur.Project.Context
   alias Aiur.Signal
 
   @cache_key __MODULE__
@@ -249,7 +250,12 @@ defmodule Aiur.Orchestrator.SnapshotStore do
   end
 
   def handle_info({:DOWN, ref, :process, _pid, reason}, %{monitor_ref: ref} = store) do
-    if reason != :normal, do: Logger.debug("Dashboard snapshot projection exited: #{inspect(reason)}")
+    case reason do
+      :normal -> :ok
+      :snapshot_timeout -> Logger.warning("Dashboard snapshot projection exceeded its deadline; retaining the previous snapshot")
+      reason -> Logger.debug("Dashboard snapshot projection exited: #{inspect(reason)}")
+    end
+
     {:noreply, store |> clear_task() |> schedule_projection()}
   end
 
@@ -262,15 +268,18 @@ defmodule Aiur.Orchestrator.SnapshotStore do
     task_ref = make_ref()
     issues = Map.values(snapshot_input.last_polled_issues) ++ Enum.map(snapshot_input.running, fn {_id, entry} -> entry.issue end)
     classifications = Aiur.CodingAgent.snapshot_classifications(issues)
+    project = Context.current()
 
-    pid =
-      spawn(fn ->
+    {_pid, monitor_ref} =
+      spawn_monitor(fn ->
         result =
           try do
             # The projected state travels with its payload so a later control
             # query can build the `status`/`watch` rows from it without paying
             # for them on every projection.
-            {:ok, Aiur.CodingAgent.with_classification_cache(classifications, fn -> StatusReport.snapshot_payload(snapshot_input) end), snapshot_input}
+            SnapshotProjection.run(project, fn ->
+              {:ok, Aiur.CodingAgent.with_classification_cache(classifications, fn -> StatusReport.snapshot_payload(snapshot_input) end), snapshot_input}
+            end)
           rescue
             error -> {:error, error}
           end
@@ -278,7 +287,7 @@ defmodule Aiur.Orchestrator.SnapshotStore do
         send(store_pid, {:snapshot_built, task_ref, orchestrator, generation, result})
       end)
 
-    %{store | pending: pending, task_ref: task_ref, monitor_ref: Process.monitor(pid)}
+    %{store | pending: pending, task_ref: task_ref, monitor_ref: monitor_ref}
   end
 
   defp start_projection(store), do: store

@@ -10,7 +10,8 @@ defmodule Aiur.Orchestrator.DispatchCycleLivenessTest do
     completed =
       DispatchCycleLiveness.complete(%State{
         poll_interval_ms: 10,
-        effective_poll_interval_ms: 10
+        effective_poll_interval_ms: 10,
+        tracker_tasks: %{make_ref() => %{key: :human_wait_projection}, make_ref() => %{key: {:status_projection, make_ref()}}}
       })
 
     assert is_integer(completed.last_dispatch_cycle_completed_at_ms)

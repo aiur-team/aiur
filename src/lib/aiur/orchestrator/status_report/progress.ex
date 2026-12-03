@@ -11,13 +11,7 @@ defmodule Aiur.Orchestrator.StatusReport.Progress do
   # ordinary VM pause, the call timed out and the whole fleet's progress
   # collapsed to a single failure value at once.
   #
-  # 500 ms is bounded from both sides. Below, it is five times the budget that
-  # was observed to fail, which puts it far outside normal mailbox queueing for
-  # a projection this small. Above, this call blocks the Orchestrator process
-  # while it runs and snapshots are rebuilt on every state change, so it must
-  # stay comfortably inside the smallest caller budget in the tree (1 s, e.g.
-  # `Orchestrator.snapshot/2`) and leave room for the rest of the payload. Half
-  # of that is the largest value that still does.
+  # Leave time for the rest of the projection within a 1 s control read.
   @activity_snapshot_timeout_ms 500
 
   # An unreachable, unstarted or too-slow TicketActivity yields an empty join,

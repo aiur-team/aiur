@@ -15,6 +15,7 @@ defmodule Aiur.Orchestrator.Calls do
     PauseResume,
     PriorityControl,
     Slots,
+    SnapshotProjection,
     SpendCap,
     StatusReport
   }
@@ -76,13 +77,10 @@ defmodule Aiur.Orchestrator.Calls do
 
   def handle_call(:build_queue_next_set, _from, state), do: {:reply, BuildQueueClaimProbe.next_set(state), state}
 
-  def handle_call(:status, _from, state), do: StatusReport.status(state)
-
-  def handle_call(:status_with_capacity, _from, state), do: StatusReport.status_with_capacity(state)
-
-  def handle_call(:snapshot, _from, state), do: StatusReport.snapshot(state)
-
-  def handle_call(:fleet_view, _from, state), do: StatusReport.fleet_view_call(state)
+  def handle_call(:status, from, state), do: SnapshotProjection.reply_async(from, state, &StatusReport.status/1)
+  def handle_call(:status_with_capacity, from, state), do: SnapshotProjection.reply_async(from, state, &StatusReport.status_with_capacity/1)
+  def handle_call(:snapshot, from, state), do: SnapshotProjection.reply_async(from, state, &StatusReport.snapshot/1)
+  def handle_call(:fleet_view, from, state), do: SnapshotProjection.reply_async(from, state, &StatusReport.fleet_view_call/1)
 
   def handle_call(:request_refresh, _from, state) do
     state |> Lifecycle.request_refresh() |> publish_collapsed_poll()
