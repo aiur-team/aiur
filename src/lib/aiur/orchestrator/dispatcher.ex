@@ -195,7 +195,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
 
              {:error, reason} ->
                current
-               |> Map.put(:candidate_snapshot_fresh?, false)
+               |> Candidates.invalidate_candidate_snapshot()
                |> FeatureSupply.unavailable()
                |> HoldsAndAlerts.emit_tracker_preflight_alert(reason)
                |> finish_poll_cycle()
