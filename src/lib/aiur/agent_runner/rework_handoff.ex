@@ -1,7 +1,7 @@
 defmodule Aiur.AgentRunner.ReworkHandoff do
   @moduledoc false
 
-  alias Aiur.AgentRunner.{OverrideHandoff, ReworkFindings, ReworkHandoffGuard, TurnAlerts, TurnLoop}
+  alias Aiur.AgentRunner.{AgentReviewHandoff, OverrideHandoff, ReworkFindings, ReworkHandoffGuard, TurnAlerts, TurnLoop}
   alias Aiur.CodeHost
   alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.Orchestrator.{DispatchPolicy, ReworkGate, TicketTransition}
@@ -43,24 +43,26 @@ defmodule Aiur.AgentRunner.ReworkHandoff do
   end
 
   defp write_handoff(issue, turn_context, state, pr) do
-    case ReworkHandoffGuard.evidence_blockers(issue, state, turn_context[:workspace], turn_context.opts) do
-      {:refused, reason, message} ->
-        {:error, {:rework_handoff_evidence_refused, reason, message}}
+    opts = turn_context.opts
 
-      :allow ->
-        case ReworkHandoffGuard.findings_blockers(issue, state, turn_context[:workspace], turn_context.opts) do
-          {:refused, reason, message} -> {:error, {:rework_handoff_evidence_refused, reason, message}}
-          {:allow, _findings} -> write_state(issue, turn_context, state, pr)
-        end
+    with :allow <- ReworkHandoffGuard.evidence_blockers(issue, state, turn_context[:workspace], opts),
+         {:allow, _findings} <- ReworkHandoffGuard.findings_blockers(issue, state, turn_context[:workspace], opts),
+         {:ok, decision} <- AgentReviewHandoff.check(issue, state, opts),
+         :ok <- AgentReviewHandoff.verify_snapshot(decision, pr) do
+      write_state(issue, turn_context, state, pr, decision)
+    else
+      {:refused, reason, message} -> {:error, {:rework_handoff_evidence_refused, reason, message}}
+      {:error, reason} -> {:error, reason}
     end
   end
 
-  defp write_state(issue, turn_context, state, pr) do
+  defp write_state(issue, turn_context, state, pr, decision) do
     recorder = Keyword.get(turn_context.opts, :override_handoff_recorder, &OverrideHandoff.record/6)
 
     with :ok <- ReworkGate.check_expedite_pr(issue.id || issue.identifier, pr, turn_context.workspace, turn_context.worker_host, turn_context.opts),
          :ok <- recorder.(issue.identifier, state, pr, turn_context.workspace, turn_context.worker_host, turn_context.opts),
          :ok <- TicketTransition.write_state(issue.identifier, state, writer: :turn_loop) do
+      AgentReviewHandoff.arm(decision, issue, turn_context.opts)
       TurnAlerts.emit_rework_handoff_alert(issue, turn_context.workspace, turn_context.worker_host, state)
       TurnLoop.return_completed(turn_context, %{issue | state: state})
     else

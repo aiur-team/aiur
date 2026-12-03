@@ -133,12 +133,20 @@ merge_policy:
 - `aiur_set_ticket_state` requires both review records to name the PR head.
   In the Aiur repository, it also requires a passing [`aiur pre-pr` result](/reference/cli-development)
   with `PASS lint-guards` for that head. Aiur pins auto-merge to the checked head.
-  GitHub's required CI gate still runs lint on the merge group.
+  If Aiur cannot verify the PR head, changed paths, or reviews, the handoff
+  returns a retry message before changing the ticket state. GitHub's required
+  CI gate still runs lint on the merge group. If GitHub's shared budget holds
+  a native auto-merge arm, Aiur schedules one retry for that head after the reset. The landing
+  watcher checks the current review and lint evidence again before retrying.
 - In the Aiur repository, pushing past the reviewed head disarms auto-merge.
   Run `aiur pre-pr` and post a fresh agent review for the new head before
   handing off again. Other repositories carry the review forward when the
   contribution remains identical. An edit to `Reviewed head:` alone never
-  substitutes for a review comment.
+  substitutes for a review comment. The landing watcher returns a waiting
+  ticket to rework and posts one delta-review request per pushed head when
+  it finds stale agent review evidence on a disarmed PR. It leaves queued
+  PRs and current human approvals alone. If GitHub leaves comment delivery
+  uncertain, the ticket stays in rework and the watcher avoids reposting.
 - Aiur does not arm a PR that changes a path matching `always_human_paths`.
   It also does not arm a PR with a CHANGES_REQUESTED review at the current head.
   A later CHANGES_REQUESTED review from a trusted account or a

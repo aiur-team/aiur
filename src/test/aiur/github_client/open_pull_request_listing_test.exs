@@ -164,7 +164,7 @@ defmodule Aiur.GitHub.Client.OpenPullRequestListingTest do
     assert {:ok, projected} = Client.fetch_open_pull_request_for_branch(35, opts)
 
     issue = %Aiur.Issue{identifier: "35"}
-    review = %{"commit_id" => head, "body" => "Agent review at #{head}", "user" => %{"login" => "worker"}}
+    review = %{"commit_id" => head, "state" => "COMMENTED", "body" => "Agent review at #{head}", "user" => %{"login" => "worker"}}
 
     handoff_opts = [
       agent_review: %{always_human_paths: []},

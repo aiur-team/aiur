@@ -15,43 +15,84 @@ defmodule Aiur.AgentRunner.AgentReviewHandoff do
   alias Aiur.Alerts
   alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.MergePolicy
-  alias Aiur.Orchestrator.ReworkGate
+  alias Aiur.Orchestrator.{ReworkGate, TicketTransition}
   alias Aiur.PrePrEvidence
   alias Aiur.ReviewPolicy
 
-  @type decision :: :skip | {:arm, map()}
+  @type decision :: :skip | :no_pr | {:human, map()} | {:arm, map()}
 
   @spec check(Aiur.Issue.t(), String.t(), keyword()) :: {:ok, decision()} | {:refused, atom(), String.t()}
   def check(issue, state, opts) when state in ["ci-wait", "human-review"] do
-    with %{} = review <- Keyword.get_lazy(opts, :agent_review, &ReviewPolicy.current_agent_review/0),
-         {:ok, pr} <- ReworkGate.open_pr(issue.identifier, opts),
-         head when is_binary(head) <- ReworkGate.head_sha(pr),
-         {:ok, paths} <- changed_paths(pr, opts),
-         false <- MergePolicy.any_path_matches?(review.always_human_paths, paths),
-         {:ok, reviews} <- reviews(pr, opts) do
-      case {evidence_error(pr, head, reviews), changes_requested_at?(reviews, head)} do
-        {nil, true} -> {:ok, :skip}
-        {nil, false} -> arm_decision(pr, head)
-        {reason, _} -> {:refused, :agent_review_evidence_missing, refusal(issue.identifier, state, pr, head, reason)}
-      end
-    else
-      # No agent mode, no PR, an always-human path, or an unreadable PR: the human gate stays.
-      _ -> {:ok, :skip}
+    case Keyword.get_lazy(opts, :agent_review, &ReviewPolicy.current_agent_review/0) do
+      nil -> {:ok, :skip}
+      policy -> check_agent_review(issue, state, policy, opts)
     end
   end
 
   def check(_issue, _state, _opts), do: {:ok, :skip}
 
+  defp check_agent_review(issue, state, policy, opts) do
+    with {:ok, pr} <- ReworkGate.open_pr(issue.identifier, opts),
+         {:ok, number, head} <- pr_identity(pr),
+         {:ok, paths} when is_list(paths) <- changed_paths(number, opts) do
+      if MergePolicy.any_path_matches?(policy.always_human_paths, paths),
+        do: {:ok, {:human, pr}},
+        else: review_evidence(issue.identifier, state, pr, head, opts)
+    else
+      {:skip, :no_open_pr} -> {:ok, :no_pr}
+      _ -> unavailable(issue.identifier, state)
+    end
+  end
+
+  defp review_evidence(identifier, state, pr, head, opts) do
+    with {:ok, reviews} when is_list(reviews) <- reviews(pr["number"], opts),
+         nil <- evidence_error(pr, head, reviews) do
+      arm_decision(pr, head, reviews)
+    else
+      reason when is_binary(reason) -> {:refused, :agent_review_evidence_missing, refusal(identifier, state, pr, head, reason)}
+      _ -> unavailable(identifier, state)
+    end
+  end
+
+  defp unavailable(identifier, state) do
+    {:refused, :pr_evidence_unavailable, "Cannot hand ticket #{identifier} to #{state}: the current PR head, changed paths, or reviews could not be read. Retry the handoff."}
+  end
+
+  @doc false
+  @spec verify_snapshot(decision(), map() | nil) :: :ok | {:error, term()}
+  def verify_snapshot(:skip, _current), do: :ok
+  def verify_snapshot(:no_pr, nil), do: :ok
+
+  def verify_snapshot({_decision, checked}, current) do
+    if pr_identity(checked) == pr_identity(current) and checked["body"] == current["body"], do: :ok, else: snapshot_changed()
+  end
+
+  def verify_snapshot(:no_pr, _current), do: snapshot_changed()
+
+  defp snapshot_changed do
+    {:error, {:agent_review_evidence_missing, "The PR head or body changed while checking agent review evidence. Retry the handoff on the current head."}}
+  end
+
+  defp pr_identity(%{"number" => number} = pr) when is_integer(number) and number > 0 do
+    case ReworkGate.head_sha(pr) do
+      head when is_binary(head) and head != "" -> {:ok, number, head}
+      _ -> :missing
+    end
+  end
+
+  defp pr_identity(_pr), do: :missing
+
   # Use the same PR snapshot for this receipt and GitHub's expectedHeadOid.
-  defp arm_decision(pr, head) do
+  defp arm_decision(pr, head, reviews) do
     case PrePrEvidence.verify(get_in(pr, ["base", "repo", "full_name"]), pr["body"], head) do
-      :ok -> {:ok, {:arm, pr}}
+      :ok -> if changes_requested_at?(reviews, head), do: {:ok, {:human, pr}}, else: {:ok, {:arm, pr}}
       {:error, reason} -> {:refused, reason, "Cannot arm auto-merge for PR ##{pr["number"]} at #{head}. #{PrePrEvidence.repair_instructions()}"}
     end
   end
 
   @spec arm(decision(), Aiur.Issue.t(), keyword()) :: :ok
-  def arm(:skip, _issue, _opts), do: :ok
+  def arm(decision, _issue, _opts) when decision in [:skip, :no_pr], do: :ok
+  def arm({:human, _pr}, _issue, _opts), do: :ok
 
   def arm({:arm, pr}, issue, opts) do
     with {:ok, id} <- node_id(pr, opts),
@@ -59,9 +100,24 @@ defmodule Aiur.AgentRunner.AgentReviewHandoff do
       :ok
     else
       :missing -> unarmed(issue, pr, "PR node id missing", opts)
-      {:error, reason} -> unarmed(issue, pr, inspect(reason), opts)
+      {:error, reason} -> maybe_retry_arm(issue, pr, reason, opts)
     end
   end
+
+  defp maybe_retry_arm(issue, pr, {:aiur, :locally_held, %{reset_at: %DateTime{} = reset_at}} = hold, opts) do
+    with false <- Keyword.get(opts, :agent_review_retry?, false),
+         :ok <- TicketTransition.schedule_agent_review_arm_retry(pr["number"], ReworkGate.head_sha(pr), reset_at, opts) do
+      :ok
+    else
+      true -> unarmed(issue, pr, inspect(hold), opts)
+      {:error, reason} -> unarmed(issue, pr, inspect({hold, :retry_schedule_failed, reason}), opts)
+    end
+  end
+
+  defp maybe_retry_arm(issue, pr, {:github, :local_hold, %{hold: %{reset_at: %DateTime{}} = hold}}, opts),
+    do: maybe_retry_arm(issue, pr, {:aiur, :locally_held, hold}, opts)
+
+  defp maybe_retry_arm(issue, pr, reason, opts), do: unarmed(issue, pr, inspect(reason), opts)
 
   defp node_id(%{"node_id" => id}, _opts) when is_binary(id) and id != "", do: {:ok, id}
 
@@ -103,10 +159,10 @@ defmodule Aiur.AgentRunner.AgentReviewHandoff do
   end
 
   # Strict: the file cache is keyed by PR, not head, and a rework push can add an always-human path.
-  defp changed_paths(%{"number" => number}, opts),
+  defp changed_paths(number, opts),
     do: Keyword.get(opts, :changed_paths_fetcher, &GitHubClient.fetch_pull_request_changed_paths(&1, freshness: :strict)).(number)
 
-  defp reviews(%{"number" => number}, opts) do
+  defp reviews(number, opts) do
     case Keyword.get(opts, :reviews_fetcher, &GitHubClient.fetch_pull_request_reviews/1).(number) do
       {:ok, reviews, _etag} -> {:ok, reviews}
       {:ok, reviews} -> {:ok, reviews}

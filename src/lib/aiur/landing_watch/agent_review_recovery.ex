@@ -3,43 +3,92 @@ defmodule Aiur.LandingWatch.AgentReviewRecovery do
 
   alias Aiur.Events.GithubCIPoller
   alias Aiur.GitHub.{Client, LandingWithdrawal}
-  alias Aiur.LandingWatch.{Journal, TicketRouting}
-  alias Aiur.{MergePolicy, PrePrEvidence, ReviewPolicy}
+  alias Aiur.LandingWatch.{Classifier, Journal, TicketLookup, TicketRouting}
+  alias Aiur.{MergePolicy, PrePrEvidence, ReviewPolicy, TicketBranch}
 
-  @spec mode(map(), keyword()) :: {:ok, :human | :verified | :missing} | {:error, term()}
-  def mode(observation, opts) do
-    case Keyword.get_lazy(opts, :agent_review, &ReviewPolicy.current_agent_review/0) do
-      nil -> {:ok, :human}
-      %{} = policy -> agent_review(observation, policy, opts)
+  @spec check_stale(map(), keyword()) :: :continue | :ok | {:error, term()}
+  def check_stale(%{merge_queue_entry: nil, auto_merge_request: nil, head: head, rest: rest} = observation, opts) do
+    with ^head <- get_in(rest, ["head", "sha"]),
+         false <- Classifier.approved_at_head?(observation.raw),
+         %{} = policy <- agent_policy(opts),
+         {:ok, issue, state, _paused?, false} when state in ["human-review", "ci-wait", "merging", "rework"] <- TicketLookup.fetch(observation, opts),
+         true <- newest_ticket_pr?(observation.number, issue, opts),
+         {:ok, :agent} <- reviewer_for_paths(observation, policy, opts),
+         {:ok, reviewed} when is_binary(reviewed) <- previous_reviewed_head(observation, opts) do
+      TicketRouting.request_agent_review(observation, issue, Keyword.put(opts, :stale_review_head, reviewed))
+    else
+      {:error, :pull_request_not_linked_to_ticket_branch} -> :continue
+      {:error, _} = error -> error
+      _ -> :continue
     end
   end
 
-  defp agent_review(observation, policy, opts) do
+  def check_stale(_observation, _opts), do: :continue
+
+  defp newest_ticket_pr?(number, issue, opts) do
+    not Enum.any?(Keyword.get(opts, :all_observations, []), fn candidate ->
+      candidate[:number] > number and candidate[:state] == "OPEN" and TicketLookup.same_repo?(candidate) and
+        TicketBranch.ticket_id(get_in(candidate, [:rest, "head", "ref"])) == issue
+    end)
+  end
+
+  @spec mode(map(), keyword()) :: {:ok, :human | :verified | :missing} | {:error, term()}
+  def mode(observation, opts) do
+    case reviewer(observation, opts) do
+      {:ok, :agent} -> check_evidence(observation, opts)
+      result -> result
+    end
+  end
+
+  defp reviewer(observation, opts) do
+    case agent_policy(opts) do
+      nil -> {:ok, :human}
+      policy -> reviewer_for_paths(observation, policy, opts)
+    end
+  end
+
+  defp agent_policy(opts), do: Keyword.get_lazy(opts, :agent_review, &ReviewPolicy.current_agent_review/0)
+
+  defp previous_reviewed_head(observation, opts) do
+    %{head: head, rest: rest, number: number} = observation
+    reviewed = ReviewPolicy.reviewed_head(rest["body"])
+    stale_body = if is_binary(reviewed) and String.downcase(reviewed) != head, do: reviewed
+
+    if stale_body && observation[:review_decision] != "CHANGES_REQUESTED" do
+      {:ok, stale_body}
+    else
+      with {:ok, reviews} <- fetch_reviews(number, opts),
+           do: {:ok, previous_review_from_comments(rest, head, stale_body, reviews)}
+    end
+  end
+
+  defp previous_review_from_comments(pr, head, stale_body, reviews) do
+    unless Enum.any?(reviews, &(&1["state"] == "CHANGES_REQUESTED" and &1["commit_id"] == head)),
+      do: stale_body || ReviewPolicy.previous_reviewed_head(pr, head, reviews)
+  end
+
+  defp reviewer_for_paths(observation, policy, opts) do
     paths = Keyword.get(opts, :review_paths_fun, &Client.fetch_pull_request_changed_paths/2)
 
-    with {:ok, paths} when is_list(paths) <- paths.(observation.number, Keyword.put(opts, :freshness, :strict)),
-         false <- MergePolicy.any_path_matches?(policy.always_human_paths, paths) do
-      check_evidence(observation, opts)
-    else
-      true -> {:ok, :human}
+    case paths.(observation.number, Keyword.put(opts, :freshness, :strict)) do
+      {:ok, paths} when is_list(paths) -> {:ok, if(MergePolicy.any_path_matches?(policy.always_human_paths, paths), do: :human, else: :agent)}
       {:error, _} = error -> error
       _ -> {:error, :agent_review_paths_unavailable}
     end
   end
 
   defp check_evidence(%{rest: rest, head: head, number: number}, opts) do
+    with {:ok, reviews} <- fetch_reviews(number, opts),
+         do: {:ok, if(ReviewPolicy.evidence_error(rest, head, reviews), do: :missing, else: :verified)}
+  end
+
+  defp fetch_reviews(number, opts) do
     reviews = Keyword.get(opts, :review_comments_fun, &Client.fetch_pull_request_reviews/2)
 
     case reviews.(number, opts) do
-      {:ok, rows, _etag} when is_list(rows) ->
-        comments = Enum.filter(rows, &(&1["state"] == "COMMENTED"))
-        {:ok, if(ReviewPolicy.evidence_error(rest, head, comments), do: :missing, else: :verified)}
-
-      {:error, _} = error ->
-        error
-
-      _ ->
-        {:error, :agent_review_comments_unavailable}
+      {:ok, rows, _etag} when is_list(rows) -> {:ok, rows}
+      {:error, _} = error -> error
+      _ -> {:error, :agent_review_comments_unavailable}
     end
   end
 

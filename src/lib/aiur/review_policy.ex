@@ -108,9 +108,35 @@ defmodule Aiur.ReviewPolicy do
   end
 
   defp worker_review_at?(review, head, author) do
-    is_binary(author) and review["commit_id"] == head and get_in(review, ["user", "login"]) == author and
-      String.starts_with?(review["body"] || "", "Agent review at #{head}")
+    is_binary(author) and review["state"] == "COMMENTED" and review["commit_id"] == head and get_in(review, ["user", "login"]) == author and
+      review_body_at?(review["body"], head)
   end
+
+  @doc false
+  @spec previous_reviewed_head(map(), String.t(), [map()]) :: String.t() | nil
+  def previous_reviewed_head(pr, head, reviews) do
+    author = get_in(pr, ["user", "login"])
+
+    reviews
+    |> Enum.reverse()
+    |> Enum.find_value(fn review ->
+      oid = review["commit_id"]
+      if is_binary(oid) and worker_review_at?(review, oid, author), do: oid
+    end)
+    |> case do
+      ^head -> nil
+      previous -> previous
+    end
+  end
+
+  @doc false
+  @spec review_body_at?(term(), String.t()) :: boolean()
+  def review_body_at?(body, head) when is_binary(body) do
+    [first_line | _] = String.split(body, ["\r\n", "\n"], parts: 2)
+    first_line == "Agent review at #{head}"
+  end
+
+  def review_body_at?(_body, _head), do: false
 
   @spec current_agent_review() :: map() | nil
   def current_agent_review do
