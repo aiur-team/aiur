@@ -30,9 +30,13 @@ dispatch_run() {
     if [ "$AIUR_RESTART_HANDOFF_ID" = handoff-test ]; then
       echo candidate >"$TMPDIR/running"
       (
-        while [ -e "$TMPDIR/running" ]; do sleep 0.05; done
-        sleep 0.3
-        touch "$TMPDIR/watchdog-finished"
+        for ignored in 1 2 3 4 5 6 7 8 9 10; do
+          if [ -e "$AIUR_RESTART_STARTUP_CAPTURE.retire-watchdog" ]; then
+            touch "$TMPDIR/watchdog-finished"
+            break
+          fi
+          sleep 0.05
+        done
       ) >/dev/null 2>&1 &
       record_restart_watchdog "$!"
       return 0
