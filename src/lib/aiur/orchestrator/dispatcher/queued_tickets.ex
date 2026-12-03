@@ -60,6 +60,7 @@ defmodule Aiur.Orchestrator.Dispatcher.QueuedTickets do
   end
 
   @spec listing_result(poll_result() | listing_result()) :: listing_result()
+  def listing_result({:error, _reason} = result), do: result
   def listing_result({result, _observation}), do: result
   def listing_result(result), do: result
 

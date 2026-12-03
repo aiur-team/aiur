@@ -12,6 +12,18 @@ defmodule Aiur.GitHub.Quota.WindowsAndAlertsTest do
     assert catch_exit(Quota.snapshot!(:aiur_github_quota_not_running))
   end
 
+  test "a stalled quota server does not hold dispatch admission for the standard call timeout" do
+    quota = start_quota()
+    :ok = :sys.suspend(quota)
+
+    try do
+      probe = Task.async(fn -> Quota.dispatch_status(quota) end)
+      assert Task.yield(probe, 2_000) == {:ok, :available}
+    after
+      :ok = :sys.resume(quota)
+    end
+  end
+
   test "meter alerts once when its last quota sample is older than ten minutes and rearms on a new sample" do
     parent = self()
     clock = start_supervised!({Agent, fn -> @now end})

@@ -246,6 +246,8 @@ The GitHub auth check runs once per credential, not once per sweep. It is re-run
 
 An agent retry looks up its own ticket in a background task. If the lookup exceeds 15 seconds, Aiur keeps the claim and schedules another lookup without consuming an agent or tracker retry attempt.
 
+Tracker preflight, the event poll, CI polling, and candidate listing each have a two-minute background task deadline. A timeout defers that read to a later poll. A timed-out CI read still lets the current cycle proceed to candidate listing. The daemon logs the current task stack on a stall alert and when a poll task times out.
+
 A CI poll failing with a GitHub broker timeout gets one immediate retry. If that also times out, it returns to the configured cadence. Shared-budget holds and other errors keep the normal cadence. Retries check all in-flight targets, adding at most 30 full-target polls per hour at a 120-second cadence.
 
 Comments, reviews, watch-target discovery, strict commit CI reads, and merge-group run lists use conditional REST with `If-None-Match`. Unchanged answers return `304` and reuse only the matching held body; strict reads still contact GitHub on every poll. These requests do not count against the primary REST limit, and validators survive restarts.

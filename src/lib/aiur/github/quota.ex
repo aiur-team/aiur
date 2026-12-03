@@ -66,6 +66,7 @@ defmodule Aiur.GitHub.Quota do
 
   @refresh_interval_ms 60_000
   @stale_sample_ms 10 * 60_000
+  @dispatch_status_timeout_ms 250
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
@@ -126,7 +127,9 @@ defmodule Aiur.GitHub.Quota do
 
   @spec dispatch_status(GenServer.server()) :: :available | {:hold, hold()}
   def dispatch_status(server \\ __MODULE__) do
-    GenServer.call(server, :dispatch_status)
+    # Admission runs on the orchestrator. The transport still enforces quota
+    # for requests when this advisory probe cannot get a prompt answer.
+    GenServer.call(server, :dispatch_status, @dispatch_status_timeout_ms)
   catch
     :exit, _reason -> :available
   end
