@@ -392,6 +392,10 @@ Closing, allocation, and observed telemetry ticket issues are hydrated in
 batches by number to attach labels and titles, without timelines. These reads
 share the same 40-query ceiling and are included in the snapshot cost.
 
+The daily Backlog to accept list pages through the repository's open issue
+connection. It shares the newsletter's query and point limits. A failed read
+or incomplete label listing marks the backlog unavailable.
+
 Individual phase or merge searches above GitHub's 1,000-result cap are reported unavailable,
 never presented as a complete program.
 

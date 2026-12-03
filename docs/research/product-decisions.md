@@ -13,6 +13,18 @@ review work that touches the areas below.
 Entries are newest first. Each one has a date, the decision, the reason, and the
 tickets that carry it out.
 
+## 2026-12-03
+
+### Ready tickets and backlog triage
+
+- File tickets with acceptance criteria and a feature or epic link as ready so
+  they can dispatch immediately. The operator still places new feature scope in
+  the build order. Worker follow-ups stay parked for daily triage.
+- Run one pass over parked and unlabelled issues. Accept ready work, record a
+  reason for each hold, and close obsolete work. Check the acceptance list
+  before closing a finished program's acceptance ticket. Preserve issue history.
+- Ticket and approval [#8619](https://github.com/aiur-team/aiur/issues/8619#issuecomment-7380966411).
+
 ## 2026-12-02
 
 ### Gateways: independent machines with one reconciled view
