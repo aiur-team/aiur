@@ -465,6 +465,9 @@ defmodule Aiur.Orchestrator.Dispatcher.Capacity do
     Logger.info("aiur_perf provider_hold surface=dispatch backends=#{inspect(backends)} status=all_usage_limited")
   end
 
+  defp log_admission_hold(%{signal: :github_quota, measured: :unavailable}),
+    do: Logger.info("aiur_perf github_quota_hold surface=dispatch status=unavailable")
+
   defp log_admission_hold(%{signal: :github_quota, measured: quota, threshold: _}) do
     Logger.info(
       "aiur_perf github_quota_hold surface=dispatch resource=#{quota.resource} " <>
