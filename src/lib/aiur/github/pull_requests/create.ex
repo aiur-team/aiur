@@ -8,7 +8,15 @@ defmodule Aiur.GitHub.PullRequests.Create do
     with {:ok, {owner, repo}} <- Access.parse_repo(),
          {:ok, token} <- token(opts) do
       request_fun = Keyword.get(opts, :request_fun) || (&Access.default_request_fun/1)
-      params = URI.encode_query(%{"state" => "open", "head" => "#{owner}:#{head}", "base" => base})
+
+      params =
+        URI.encode_query(%{
+          "state" => "open",
+          "head" => "#{owner}:#{head}",
+          "base" => base,
+          "per_page" => "100"
+        })
+
       url = "#{Access.base_url()}/repos/#{owner}/#{repo}/pulls?#{params}"
 
       case find_open(request_fun, token, url, head_sha) do
@@ -47,12 +55,27 @@ defmodule Aiur.GitHub.PullRequests.Create do
   end
 
   defp find_open(request_fun, token, url, head_sha) do
+    find_open(request_fun, token, url, head_sha, false)
+  end
+
+  defp find_open(_request_fun, _token, nil, _head_sha, seen_pull_request?),
+    do: if(seen_pull_request?, do: {:error, :pull_request_head_mismatch}, else: {:ok, nil})
+
+  defp find_open(request_fun, token, url, head_sha, seen_pull_request?) do
     case request_fun.(%{method: :get, url: url, token: token, caller: "publication_find_pull_request"}) do
-      {:ok, %{status: 200, body: pulls}} when is_list(pulls) ->
+      {:ok, %{status: 200, body: pulls} = response} when is_list(pulls) ->
         case Enum.find(pulls, &(get_in(&1, ["head", "sha"]) == head_sha)) do
-          nil when pulls == [] -> {:ok, nil}
-          nil -> {:error, :pull_request_head_mismatch}
-          pr -> {:ok, pr}
+          nil ->
+            find_open(
+              request_fun,
+              token,
+              Access.parse_next_page_url(Map.get(response, :headers, [])),
+              head_sha,
+              seen_pull_request? or pulls != []
+            )
+
+          pr ->
+            {:ok, pr}
         end
 
       {:ok, response} ->

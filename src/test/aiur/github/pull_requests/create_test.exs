@@ -48,6 +48,39 @@ defmodule Aiur.GitHub.PullRequests.CreateTest do
     assert {:error, :pull_request_head_mismatch} = Create.create(@sha, "aiur/17-task", "main", "Publish", "body", token: "machine-user", request_fun: mismatch_fun)
   end
 
+  test "finds an existing PR on a later page" do
+    owner = self()
+    existing_pr = Map.merge(pr(), %{"title" => "Publish", "body" => "body"})
+    next_url = "https://api.github.com/repos/test-org/test-repo/pulls?page=2"
+
+    request_fun = fn request ->
+      send(owner, {:request, request})
+
+      case {request.caller, request.url} do
+        {"publication_find_pull_request", ^next_url} ->
+          {:ok, %{status: 200, body: [existing_pr]}}
+
+        {"publication_find_pull_request", _url} ->
+          {:ok, %{status: 200, body: [], headers: [{"link", "<#{next_url}>; rel=\"next\""}]}}
+
+        {"publication_verify_pull_request", _url} ->
+          {:ok, %{status: 200, body: existing_pr}}
+      end
+    end
+
+    assert {:ok, ^existing_pr} =
+             Create.create(@sha, "aiur/17-task", "main", "Publish", "body",
+               token: "machine-user",
+               request_fun: request_fun
+             )
+
+    assert_received {:request, %{method: :get, caller: "publication_find_pull_request", url: url}}
+    assert url =~ "per_page=100"
+    assert_received {:request, %{method: :get, url: ^next_url, caller: "publication_find_pull_request"}}
+    assert_received {:request, %{method: :get, caller: "publication_verify_pull_request"}}
+    refute_received {:request, %{method: :post, caller: "publication_create_pull_request"}}
+  end
+
   test "updates an existing PR body and verifies the stored body after patch" do
     owner = self()
     old_pr = Map.merge(pr(), %{"title" => "Old title", "body" => "old body"})
