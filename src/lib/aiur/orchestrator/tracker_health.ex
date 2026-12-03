@@ -16,6 +16,7 @@ defmodule Aiur.Orchestrator.TrackerHealth do
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.ToolchainPreflight
   alias Aiur.PollCadence
+  alias Aiur.Project.Context, as: ProjectContext
   alias Aiur.Signal.StoreOutage
   alias Aiur.Webhooks
   alias Aiur.Webhooks.IntervalPolicy
@@ -160,7 +161,7 @@ defmodule Aiur.Orchestrator.TrackerHealth do
     if PauseGuard.paused?(state) do
       interval_ms
     else
-      project = Aiur.Project.Context.current_id()
+      project = ProjectContext.current_id()
       keys = Enum.flat_map(state.dispatch_declines, &outage_keys(&1, state, project))
       now = Keyword.get_lazy(opts, :now_ms, fn -> System.monotonic_time(:millisecond) end)
       remaining = StoreOutage.dispatch_retry_in_ms(keys, now)

@@ -2,8 +2,7 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
   @moduledoc false
 
   alias Aiur.AgentRunner.ReworkHandoffGuard
-  alias Aiur.Commands.OutcomeGate
-  alias Aiur.{Orchestrator.ReworkGate, PrePrEvidence, ReviewPolicy, Tracker}
+  alias Aiur.{Commands, Orchestrator.ReworkGate, PrePrEvidence, ReviewPolicy, Tracker}
 
   @spec write(map(), String.t(), String.t()) :: {:ok, map()} | {:error, term()}
   def write(coordination, issue_id, state_name) do
@@ -23,7 +22,7 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
     if Enum.any?(labels, &(&1 in ["creator-facing", "engineering-only"])) and outcome_handoff?(coordination, state_name) do
       opts = Map.get(coordination, :outcome_outage_opts, [])
 
-      case OutcomeGate.validate_current_handoff(labels, coordination[:outcome_gate_identifier], coordination[:outcome_decisions_fun], opts) do
+      case Commands.validate_review_handoff(labels, coordination[:outcome_gate_identifier], coordination[:outcome_decisions_fun], opts) do
         :ok -> :ok
         {:error, reason} -> {:error, {:creator_review_gate, reason}}
       end

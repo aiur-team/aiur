@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
   alias Aiur.Orchestrator.SpendCap.{Evaluation, Health, OutboundEvents, Persistence, Record, Runtime, Stop}
   alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Project.Table
+  alias Aiur.Project.Context, as: ProjectContext
   alias Aiur.Signal.StoreOutage
 
   @dispatch_table Aiur.Orchestrator.SpendCap.DispatchTable
@@ -41,7 +42,7 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
 
   def dispatch_admission(%TrackerIdentity{} = identity, outage_opts) do
     table = Table.ref(@dispatch_table)
-    project = Aiur.Project.Context.current_id()
+    project = ProjectContext.current_id()
     key = {:spend_cap, {project, :store}}
     record_key = Record.key(identity)
     record_outage = {:spend_cap, {project, record_key}}

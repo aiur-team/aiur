@@ -3,9 +3,10 @@ defmodule Aiur.Orchestrator.BoundedStoreHoldsTest do
 
   alias Aiur.AgentRunner.CiWaitTransition
   alias Aiur.Issue
-  alias Aiur.Orchestrator.{DispatchPolicy, State}
   alias Aiur.Orchestrator.Dispatcher.Candidates
-  alias Aiur.Orchestrator.SpendCap.Store
+  alias Aiur.Orchestrator.DispatchPolicy
+  alias Aiur.Orchestrator.SpendCap.{Record, Store}
+  alias Aiur.Orchestrator.State
   alias Aiur.Project.{Context, Table}
   alias Aiur.TrackerIdentity
 
@@ -58,7 +59,7 @@ defmodule Aiur.Orchestrator.BoundedStoreHoldsTest do
       assert admission.(@hold_ms) == :allow
       assert_receive {:outage_alert, "system.dispatch.spend_cap_store_timeout." <> _ = timeout_topic, true}, 100
 
-      record_key = Aiur.Orchestrator.SpendCap.Record.key(identity)
+      record_key = Record.key(identity)
       :ets.insert(table, {record_key, :budget_exhausted})
       assert admission.(@hold_ms + 1) == {:skip, :spend_cap_exhausted}
 

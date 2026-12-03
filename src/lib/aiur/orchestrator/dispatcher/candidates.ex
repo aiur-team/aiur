@@ -23,12 +23,13 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   alias Aiur.Orchestrator.Slots
   alias Aiur.Orchestrator.{State, TrackerHealth, TrackerTasks}
   alias Aiur.Signal
+  alias Aiur.Project.Context, as: ProjectContext
   alias Aiur.Signal.StoreOutage
   alias Aiur.Tracker
 
   @spec refresh_blocked_ticket_ids(State.t(), GenServer.server(), keyword()) :: State.t()
   def refresh_blocked_ticket_ids(%State{} = state, store \\ Commands.default_store(), outage_opts \\ []) do
-    key = {:decision, {Aiur.Project.Context.current_id(), store}}
+    key = {:decision, {ProjectContext.current_id(), store}}
 
     case Commands.blocked_ticket_ids(store) do
       {:ok, %MapSet{} = ids} ->

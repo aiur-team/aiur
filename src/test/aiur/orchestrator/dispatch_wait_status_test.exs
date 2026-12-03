@@ -5,8 +5,8 @@ defmodule Aiur.Orchestrator.DispatchWaitStatusTest do
 
   alias Aiur.Issue
   alias Aiur.Orchestrator.{DispatchOutcome, DispatchPolicy, State}
-  alias Aiur.Orchestrator.StatusReport.AgentStatuses
   alias Aiur.Orchestrator.StatusCLI.StatusTable
+  alias Aiur.Orchestrator.StatusReport.AgentStatuses
   alias Aiur.Orchestrator.WaitingReason.Dispatch
 
   test "every policy decline has an owner and release in the lifecycle taxonomy" do

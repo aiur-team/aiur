@@ -73,21 +73,24 @@ defmodule Aiur.Signal.StoreOutage do
 
   defp mark_and_alert(table, key, since, alert) do
     if change_alert_state(table, key, since, false, :publishing) do
-      {topic, reason} = notice(key)
-      Logger.warning(reason)
-
-      case alert.(topic, message: reason, reason: reason, needs_attention: true, severity: "warning") do
-        :ok ->
-          # Recovery can clear the episode while the alert is in flight.
-          if not change_alert_state(table, key, since, :publishing, true), do: resolve_alert(key, alert)
-
-        _error ->
-          change_alert_state(table, key, since, :publishing, false)
-      end
-
+      publish_outage(table, key, since, alert)
       true
     else
       match?([{^key, ^since, state}] when state in [:publishing, true], :ets.lookup(table, key))
+    end
+  end
+
+  defp publish_outage(table, key, since, alert) do
+    {topic, reason} = notice(key)
+    Logger.warning(reason)
+
+    case alert.(topic, message: reason, reason: reason, needs_attention: true, severity: "warning") do
+      :ok ->
+        # Recovery can clear the episode while the alert is in flight.
+        if not change_alert_state(table, key, since, :publishing, true), do: resolve_alert(key, alert)
+
+      _error ->
+        change_alert_state(table, key, since, :publishing, false)
     end
   end
 

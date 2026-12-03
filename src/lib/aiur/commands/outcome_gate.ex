@@ -17,6 +17,7 @@ defmodule Aiur.Commands.OutcomeGate do
 
   alias Aiur.Commands.Routing.Policy
   alias Aiur.DecisionStore.ReadModel
+  alias Aiur.Project.Context, as: ProjectContext
   alias Aiur.Signal.StoreOutage
 
   @creator_label "creator-facing"
@@ -51,7 +52,7 @@ defmodule Aiur.Commands.OutcomeGate do
   def validate_current_handoff(labels, identifier, read, opts) do
     result = validate_handoff(labels, identifier, read_current(read || (&ReadModel.current_decisions/0)))
     unavailable? = result == {:error, :outcome_evidence_unavailable}
-    key = {:outcome, Aiur.Project.Context.current_id()}
+    key = {:outcome, ProjectContext.current_id()}
 
     if Keyword.get(opts, :release_unavailable?, true) and StoreOutage.release?(key, unavailable?, opts), do: :ok, else: result
   end

@@ -6,6 +6,9 @@ defmodule Aiur.Orchestrator.TrackerHealthTest do
   alias Aiur.GitHub.Connectivity, as: GitHubConnectivity
   alias Aiur.GitHub.Errors
   alias Aiur.Orchestrator.{Lifecycle, State, TrackerHealth}
+  alias Aiur.Project.Context, as: ProjectContext
+  alias Aiur.Signal.StoreOutage
+  alias Aiur.Workflow
   alias Aiur.Webhooks.ModeRegistry
 
   test "a broker timeout becomes local health backoff rather than connectivity loss" do
@@ -41,11 +44,11 @@ defmodule Aiur.Orchestrator.TrackerHealthTest do
   end
 
   test "an unreadable decision store shortens idle polling without bypassing a GitHub floor" do
-    project = Aiur.Project.from_machine_entry(%{repo: "fixture/outage-polling", config: Aiur.Workflow.workflow_file_path()}, "unused")
+    project = Aiur.Project.from_machine_entry(%{repo: "fixture/outage-polling", config: Workflow.workflow_file_path()}, "unused")
     store = Aiur.Commands.default_store()
     key = {:decision, {project.id, store}}
-    refute Aiur.Signal.StoreOutage.release?(key, true, now_ms: 1_000)
-    on_exit(fn -> Aiur.Signal.StoreOutage.release?(key, false) end)
+    refute StoreOutage.release?(key, true, now_ms: 1_000)
+    on_exit(fn -> StoreOutage.release?(key, false) end)
 
     state = %State{
       poll_interval_ms: 120_000,
@@ -54,7 +57,7 @@ defmodule Aiur.Orchestrator.TrackerHealthTest do
       poll_cycles_completed: 1
     }
 
-    Aiur.Project.Context.with_project(project, fn ->
+    ProjectContext.with_project(project, fn ->
       opts = [now_ms: 591_000, idle_widen_factor: 5.0, repo: nil]
       assert %{delay_ms: 10_000, idle_backoff?: false} = TrackerHealth.poll_schedule(state, opts)
       assert TrackerHealth.next_poll_delay_ms(%{state | github_poll_delays: %{candidates: 15_000}}, opts) == 15_000

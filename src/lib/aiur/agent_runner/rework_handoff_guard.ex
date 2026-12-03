@@ -2,8 +2,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   @moduledoc false
 
   alias Aiur.AgentRunner.{AgentReviewHandoff, ApprovedHandoff, ReworkFindings}
-  alias Aiur.{Alerts, Issue, LocalTestEvidence, PrBodyLint, PrePrEvidence, Tracker}
-  alias Aiur.Commands.OutcomeGate
+  alias Aiur.{Alerts, Commands, Issue, LocalTestEvidence, PrBodyLint, PrePrEvidence, Tracker}
   alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.Orchestrator.{MergedPullRequestFinder, ReworkGate}
   alias Aiur.Workspace.Checkout
@@ -246,7 +245,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
 
   defp creator_review_allowed?(issue, opts) do
     outage_opts = Keyword.put(opts[:outcome_outage_opts] || [], :release_unavailable?, "creator-facing" in (issue.labels || []))
-    OutcomeGate.validate_current_handoff(["creator-facing"], issue.identifier, opts[:outcome_decisions_fun], outage_opts) == :ok
+    Commands.validate_review_handoff(["creator-facing"], issue.identifier, opts[:outcome_decisions_fun], outage_opts) == :ok
   end
 
   defp review_blockers(fetched, issue, state, workspace, opts) do

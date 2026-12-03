@@ -38,6 +38,9 @@ defmodule Aiur.Commands do
   @spec needs_you?(map()) :: boolean()
   defdelegate needs_you?(decision), to: Aiur.Commands.Routing.Policy
   defdelegate validate_review_handoff(labels, identifier, decisions), to: Aiur.Commands.OutcomeGate, as: :validate_handoff
+
+  @spec validate_review_handoff([String.t()], String.t() | nil, function() | nil, keyword()) :: :ok | {:error, atom()}
+  defdelegate validate_review_handoff(labels, identifier, read, opts), to: Aiur.Commands.OutcomeGate, as: :validate_current_handoff
   @spec matches_route?(map(), atom() | nil) :: boolean()
   defdelegate matches_route?(decision, route), to: Aiur.Commands.Routing.Policy
   defdelegate override_rows(decision), to: Aiur.Commands.OverridePresentation, as: :rows

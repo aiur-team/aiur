@@ -5,6 +5,7 @@ defmodule Aiur.Orchestrator.SpendCap.Health do
   require Logger
 
   alias Aiur.Orchestrator.SpendCap.Persistence
+  alias Aiur.Project.Context, as: ProjectContext
   alias Aiur.Signal.StoreOutage
 
   @topic "system.spend_cap.unavailable"
@@ -43,7 +44,7 @@ defmodule Aiur.Orchestrator.SpendCap.Health do
     rows = Enum.map(state.records, fn {key, record} -> {key, record.state} end)
     # Publish the new health and retained exhaustion records together.
     :ets.insert(state.table, [{:health, state.health} | rows])
-    project = Aiur.Project.Context.current_id()
+    project = ProjectContext.current_id()
     remove_deleted_records(state, project)
     if state.health == :healthy, do: recover_readable_records(project, rows)
     :ok
