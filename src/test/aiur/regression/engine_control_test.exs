@@ -410,7 +410,6 @@ defmodule Aiur.Regression.EngineControlTest do
           {"AIUR_BG_STATE_DIR", state},
           {"XDG_RUNTIME_DIR", state},
           {"AIUR_LOGS_ROOT", Path.join(tmp, "logs")},
-          {"AIUR_NODE_GRACE_TICKS", "2"},
           {"EVENTS", events},
           {"HOME", tmp},
           {"REAPED", reaped},
