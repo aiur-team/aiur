@@ -16,6 +16,24 @@ defmodule Aiur.AgentRunner.AgentReviewHandoffTest do
 
   defp pr(reviewed), do: %{"number" => 91, "node_id" => "PR_91", "user" => %{"login" => "worker"}, "body" => body(reviewed), "head" => %{"sha" => @head}}
 
+  defp aiur_pr(head, reviewed, receipt) do
+    pr(reviewed)
+    |> Map.put("base", %{"repo" => %{"full_name" => "aiur-team/aiur"}})
+    |> put_in(["head", "sha"], head)
+    |> update_in(["body"], &String.replace(&1, "Tested head: #{@head}", "Tested head: #{head}"))
+    |> update_in(["body"], &(&1 <> "\n" <> receipt))
+  end
+
+  defp passing_receipt(head) do
+    """
+    --- aiur pre-pr result ---
+    Head SHA: #{head}
+    PASS lint-guards
+    Result: PASS (full CI suite not run)
+    --- end aiur pre-pr result ---
+    """
+  end
+
   defp review(sha, login \\ "worker", state \\ "COMMENTED"),
     do: %{"commit_id" => sha, "state" => state, "user" => %{"login" => login}, "body" => "Agent review at #{sha}\n\n1. P2 lib/a.ex:3 fixed"}
 
@@ -49,8 +67,31 @@ defmodule Aiur.AgentRunner.AgentReviewHandoffTest do
   end
 
   test "a handoff with current-head evidence is written and Aiur arms auto-merge at that head" do
-    assert {:ok, _} = write(opts(pr(@head), [review(@head)]))
+    assert {:ok, _} = write(opts(aiur_pr(@head, @head, passing_receipt(@head)), [review(@head)]))
     assert_received {:written, "ci-wait"}
+    assert_received {:armed, "PR_91", @head}
+  end
+
+  test "after a push, re-arming requires both a passing lint receipt and review for the new head" do
+    old_receipt = passing_receipt(@old)
+    old_opts = opts(aiur_pr(@old, @old, old_receipt), [review(@old)])
+    assert {:ok, _} = write(old_opts)
+    assert_received {:armed, "PR_91", @old}
+
+    # Check the arming snapshot directly so the earlier, independent handoff check cannot mask a regression.
+    new_receipt = passing_receipt(@head)
+
+    for receipt <- ["", old_receipt, String.replace(new_receipt, "PASS lint-guards", "FAIL lint-guards"), String.replace(new_receipt, "Result: PASS", "Result: FAIL")] do
+      assert {:refused, :missing_passing_pre_pr, message} = AgentReviewHandoff.check(issue(), "ci-wait", opts(aiur_pr(@head, @head, receipt), [review(@head)]))
+      assert message =~ "aiur pre-pr"
+      assert message =~ @head
+    end
+
+    new_pr = aiur_pr(@head, @head, new_receipt)
+    assert {:refused, :agent_review_evidence_missing, _} = AgentReviewHandoff.check(issue(), "ci-wait", opts(new_pr, [review(@old)]))
+    refute_received {:armed, _, _}
+
+    assert {:ok, _} = write(opts(new_pr, [review(@old), review(@head)]))
     assert_received {:armed, "PR_91", @head}
   end
 

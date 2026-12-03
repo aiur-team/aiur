@@ -148,7 +148,7 @@ A single-account operator can submit a blocking `COMMENTED` review, and it route
 
 Closed issues disappear from the open-ticket poll. Terminal verification re-fetches them and replaces stale lifecycle labels with `agent:done`, or `agent:cancelled` when GitHub reports `not_planned` or `duplicate`.
 
-On `pull_request:synchronize`, Aiur compares an approved PR's old and new contributions. A changed or unreadable diff disarms auto-merge and raises `stale_approved_pr_head`; an identical diff leaves it armed.
+On `pull_request:synchronize`, Aiur compares the old and new contributions for auto-merge based on human approval. A changed or unreadable diff disarms auto-merge and raises `stale_approved_pr_head`. An identical diff leaves it armed. See [agent review](/reference/merge-policy#agent-review) for the Aiur repository's current-head rule.
 
 Aiur retries a failed approval-state read twice, then raises `landing_withdrawal_failed` so an operator can inspect the PR and disable auto-merge if needed.
 
