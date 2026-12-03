@@ -59,7 +59,6 @@ defmodule Aiur.GitHub.PullRequests.Create do
          {:ok, body} <- matching_body(created, params.body) do
       {:ok, Map.put(created, "body", body)}
     else
-      {:ok, _other_body} -> {:error, :pull_request_body_mismatch}
       error -> error
     end
   end
