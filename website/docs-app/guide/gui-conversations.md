@@ -121,7 +121,7 @@ the message waits for the next attached session and records an
 Repeating a `client_request_id` with the same text returns the same message;
 with different text it returns 409 `client_request_id_conflict`. A read-only
 instance, or one without Executor delivery, returns 409
-`{"error": "executor_unavailable", "reason": ...}`.
+`{"error": {"code": "executor_unavailable", "message": "The Executor cannot accept the message", "reason": ...}}`.
 
 A thread grant is minted by the instance supervisor (`AIUR_SUPERVISOR_TOKEN`)
 for one host user. It lasts `ttl_s` seconds, 900 by default and at most 86400.
