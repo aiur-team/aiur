@@ -1,5 +1,5 @@
 defmodule Aiur.GitHub.CIRecovery do
-  alias Aiur.GitHub.Access
+  alias Aiur.GitHub.{Access, FailureEvidence}
   @moduledoc "Exact-head GitHub operations for bounded CI recovery."
 
   @spec observe(integer(), keyword()) :: {:ok, map()} | {:error, term()}
@@ -133,6 +133,33 @@ defmodule Aiur.GitHub.CIRecovery do
   def jobs_for_attempt(run, attempt, opts) when is_integer(run) and run > 0 and is_integer(attempt) and attempt > 0 do
     job_pages("/actions/runs/#{run}/attempts/#{attempt}/jobs", opts)
   end
+
+  @doc "Checks the named workflow attempt for a confirmed job timeout."
+  @spec job_timed_out?(pos_integer(), pos_integer(), keyword()) :: boolean()
+  def job_timed_out?(id, attempt, opts) do
+    case jobs_for_attempt(id, attempt, opts) do
+      {:ok, jobs, true} -> Enum.any?(jobs, &timeout_job?(&1, opts))
+      _ -> false
+    end
+  end
+
+  defp timeout_job?(%{"conclusion" => "timed_out"}, _opts), do: true
+
+  # GitHub also reports jobs that exceed timeout-minutes as cancelled.
+  defp timeout_job?(%{"conclusion" => "cancelled", "id" => id}, opts)
+       when is_integer(id) and id > 0 do
+    case FailureEvidence.annotations(id, opts) do
+      {:ok, annotations} -> Enum.any?(annotations, &timeout_annotation?/1)
+      {:error, _} -> false
+    end
+  end
+
+  defp timeout_job?(_job, _opts), do: false
+
+  defp timeout_annotation?(%{"path" => ".github", "annotation_level" => "failure", "message" => message}) when is_binary(message),
+    do: String.starts_with?(message, "The job has exceeded the maximum execution time of ")
+
+  defp timeout_annotation?(_annotation), do: false
 
   defp job_pages(path, opts) do
     with {:ok, {owner, repo}} <- Access.parse_repo(),

@@ -84,7 +84,7 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
   defp start_interrupted(issue, result, entry, opts) do
     with {:ok, opts} <- InterruptedRun.prepare(issue, result, entry, opts, &observation/2),
          {:ok, digest} <- InterruptedRun.evidence(issue, result, opts, &digest/2),
-         [_ | _] = checks <- InterruptedRun.available_checks(Safety.rerun_checks(result, digest, entry), entry, result.head_sha),
+         [_ | _] = checks <- InterruptedRun.available_checks(digest.checks, entry, result.head_sha),
          {:ok, pr} <- observation(result, opts) do
       choose_recovery(issue, Map.merge(result, %{ci_failure_digest: %{digest | checks: checks}, failures: checks}), entry, pr, opts)
     else
@@ -230,7 +230,7 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
   end
 
   defp choose_recovery(issue, result, entry, pr, opts) do
-    case Safety.recovery_gate(result, pr, entry) do
+    case Safety.recovery_gate(result, pr) do
       {:held, reason} -> held(result, reason)
       {:skipped, reason} -> attention(issue, result, "rerun_skipped", reason, opts)
       :ready -> rerun(issue, result, entry, opts)
@@ -257,19 +257,17 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
     case get_in(entry, [RetryEvidence.attempt_bucket(result), result.head_sha]) do
       %{"error" => error} -> attention(issue, result, "rerun_failed", error, opts)
       %{"runs" => runs} = attempt -> observe_rerun(issue, result, runs, attempt, opts)
-      _ -> start_rerun(issue, result, entry, opts)
+      _ -> start_rerun(issue, result, opts)
     end
   end
 
-  defp start_rerun(issue, result, entry, opts) do
-    checks = Safety.rerun_checks(result, result.ci_failure_digest, entry)
+  defp start_rerun(issue, result, opts) do
+    checks = result.ci_failure_digest.checks
     actions_checks = Safety.actions_checks(checks)
 
-    cond do
-      checks == [] and result.ci_failure_digest.checks != [] -> attention(issue, result, "rerun_skipped", "cancelled_run", opts)
-      actions_checks == [] and checks != [] -> attention(issue, result, "rerun_skipped", "no_retryable_actions_run", opts)
-      true -> start_actions_reruns(issue, result, actions_checks, opts)
-    end
+    if actions_checks == [] and checks != [],
+      do: attention(issue, result, "rerun_skipped", "no_retryable_actions_run", opts),
+      else: start_actions_reruns(issue, result, actions_checks, opts)
   end
 
   defp start_actions_reruns(issue, result, checks, opts) do
@@ -282,11 +280,12 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
     end
   end
 
+  defp prepare_reruns(_issue, result, [], _opts), do: result
+
   defp prepare_reruns(issue, result, runs, opts) do
-    if runs == [] do
-      result
-    else
-      reserve_and_request(issue, result, runs, opts)
+    case Enum.filter(runs, &Safety.retryable_run?(&1, result, opts)) do
+      [] -> attention(issue, result, "rerun_skipped", "cancelled_run", opts)
+      retryable -> reserve_and_request(issue, result, retryable, opts)
     end
   end
 
@@ -326,7 +325,6 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
   defp request_reruns(issue, result, runs, opts) do
     case Enum.reduce_while(runs, {:ok, []}, &rerun_request(&1, &2, result, opts)) do
       {:ok, _submitted} ->
-        Safety.record_rerun(issue, result, runs, opts)
         held(result, "rerun_requested")
 
       {:error, reason, submitted} ->
@@ -365,7 +363,7 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
 
     if retryable?(result, opts) and FlakePolicy.retry?(attempt["count"] || 1, limit) do
       case Store.read(to_string(issue.identifier || issue.id), result.pr_number, opts) do
-        {:ok, entry} -> start_rerun(issue, result, entry, opts)
+        {:ok, _entry} -> start_rerun(issue, result, opts)
         {:error, reason} -> rerun_error(issue, result, "rerun_unavailable", reason, opts)
       end
     else

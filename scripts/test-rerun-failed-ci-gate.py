@@ -109,18 +109,22 @@ class RerunFailedCiGateTest(unittest.TestCase):
         ])
         sleep.assert_called_once_with(10)
 
-    def test_cancelled_workflow_is_left_for_whole_workflow_recovery(self):
+    def test_cancelled_workflow_skips_gate_rerun(self):
         run = {'id': 45, 'head_sha': 'current-head'}
         failed = {'jobs': [{'id': 99, 'name': 'ci gate', 'head_sha': 'current-head',
                             'status': 'completed', 'conclusion': 'failure'}]}
         with patch.object(MODULE, 'current_ci_run', return_value=run):
             with patch.dict(os.environ, {'GITHUB_REPOSITORY': 'aiur-team/aiur'}):
                 with patch.object(MODULE, 'api', side_effect=[failed, {'conclusion': 'cancelled'}]) as api:
-                    self.assertEqual(MODULE.main(), 0)
+                    with patch('builtins.print') as report:
+                        self.assertEqual(MODULE.main(), 0)
         self.assertEqual(api.call_args_list, [
             unittest.mock.call('repos/aiur-team/aiur/actions/runs/45/jobs?per_page=100'),
             unittest.mock.call('repos/aiur-team/aiur/actions/runs/45'),
         ])
+        report.assert_called_once_with(
+            'Skipping gate rerun for cancelled CI. The daemon requires job timeout evidence for a whole-workflow rerun.'
+        )
 
     def test_main_does_not_wait_for_a_gate_that_has_not_started(self):
         run = {'id': 47, 'head_sha': 'current-head'}

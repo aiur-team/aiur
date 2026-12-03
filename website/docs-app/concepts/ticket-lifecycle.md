@@ -184,18 +184,14 @@ CI recovery would rerun as a flake still waits for the run to finish.
 
 Some failures are not about the code and never send a ticket to `rework`:
 
-- A gate job such as `required` that failed only because its upstream jobs were cancelled counts as a cancelled run. Aiur reruns it once and raises an attention if the rerun is cancelled too.
+- A gate job such as `required` that failed only because its upstream jobs were cancelled counts as a cancelled run. Aiur retries once when a job timeout is confirmed. It raises an attention if the retry is cancelled.
 - A check GitHub never started, for billing, a spending limit or a `startup_failure`, leaves the verdict pending.
 
 A repository whose CI runs outside hosted Actions sets `agent.ci_failed_rework: false`, and no CI failure reworks its tickets.
 
-When the poll sees a GitHub ticket enter `rework`, whoever applied the label, the
-daemon cancels the PR head's queued and running `ci` and `pr body` runs, so
-merge-queue runs get those runners. The agent's next push starts fresh checks.
-
-A rework handback without a push leaves those runs cancelled: an approved head's
-runs are rerun once so auto-merge can queue, and otherwise CI recovery raises an
-attention for that head.
+Entering rework keeps the current PR checks running. A body edit or review reply
+can complete rework on the same head and keep its results. In Aiur's repository,
+a new push starts fresh checks and supersedes the previous CI run.
 
 State writes are optimistic-concurrency guarded: they carry an `expected_state:`
 that returns `{:error, {:stale_issue_state, ...}}` when the issue has moved
