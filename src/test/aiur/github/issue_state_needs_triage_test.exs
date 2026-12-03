@@ -77,6 +77,25 @@ defmodule Aiur.GitHub.IssueStateNeedsTriageTest do
     assert Enum.any?(removed_labels, &String.ends_with?(&1, "sym:rework"))
   end
 
+  test "retains the triage hold when workflow-label cleanup fails" do
+    request_fun = fn req ->
+      case req.method do
+        :get ->
+          {:ok, %{status: 200, body: %{"state" => "open", "labels" => [%{"name" => "sym:in-progress"}]}}}
+
+        :post ->
+          assert req.body == %{"labels" => ["needs-triage"]}
+          {:ok, %{status: 200}}
+
+        :delete ->
+          assert String.ends_with?(req.url, "sym:in-progress")
+          {:ok, %{status: 422}}
+      end
+    end
+
+    assert {:error, _reason} = IssueState.update_issue_state("42", "needs-triage", request_fun: request_fun)
+  end
+
   defp collect_state_requests(requests) do
     receive do
       {:triage_state_request, req} -> collect_state_requests([req | requests])

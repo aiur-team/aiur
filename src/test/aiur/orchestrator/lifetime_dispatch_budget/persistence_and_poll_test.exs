@@ -18,6 +18,16 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.PersistenceAndPollTest do
   alias Aiur.Orchestrator.TrackerTasks
 
   defmodule LifetimeLatchGitHubClient do
+    def add_label(identifier, label) do
+      send(Process.get(:lifetime_latch_test_parent), {:extra_label_write, identifier, :add, label})
+      :ok
+    end
+
+    def remove_label(identifier, label) do
+      send(Process.get(:lifetime_latch_test_parent), {:extra_label_write, identifier, :remove, label})
+      :ok
+    end
+
     def update_issue_state(identifier, "needs-triage", _opts) do
       send(Process.get(:lifetime_latch_test_parent), {:state_transition, identifier, "needs-triage"})
       labels = Process.get(:lifetime_latch_test_labels, [])
@@ -133,6 +143,7 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.PersistenceAndPollTest do
     BudgetTrip.trip_thrash_breaker(state, issue)
 
     assert_receive {:state_transition, "repo#lifetime-labels", "needs-triage"}, 1000
+    refute_received {:extra_label_write, "repo#lifetime-labels", _, _}
 
     labels = Process.get(:lifetime_latch_test_labels)
     assert labels == ["needs-triage"]
