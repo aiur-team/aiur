@@ -54,6 +54,26 @@ defmodule Aiur.LandingWatch.Observer do
   def prs_ahead(_, _), do: {:error, :invalid_merge_queue_position}
 
   @doc false
+  @spec current_queue_prs(keyword()) :: {:ok, [pos_integer()]} | {:error, term()}
+  def current_queue_prs(opts) do
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token(opts),
+         {:ok, %{"data" => %{"repository" => %{"mergeQueue" => %{"entries" => %{"nodes" => nodes}}}}}} <-
+           Access.github_graphql(
+             Keyword.get(opts, :request_fun, &Access.default_request_fun/1),
+             token,
+             "query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){mergeQueue{entries(first:100){nodes{position pullRequest{number}}}}}}",
+             %{owner: owner, repo: repo},
+             caller: "landing_watch_conflict_queue_snapshot"
+           ) do
+      {:ok, nodes |> Enum.sort_by(& &1["position"]) |> Enum.map(&get_in(&1, ["pullRequest", "number"])) |> Enum.filter(&is_integer/1)}
+    else
+      {:error, _} = error -> error
+      _ -> {:error, :invalid_merge_queue_entries}
+    end
+  end
+
+  @doc false
   @spec revalidate_approved_head(pos_integer(), String.t(), keyword()) :: :ok | {:hold, term()} | {:error, term()}
   def revalidate_approved_head(number, expected_head, opts) when is_integer(number) and number > 0 and is_binary(expected_head) do
     with {:ok, {owner, repo}} <- Access.parse_repo(),
