@@ -264,6 +264,8 @@ Only trust a `304` for a paginated read when the read was single-page (then page
 
 The shared open PR listing keeps one validator per 30-row page. Each page stores the fields used for branch lookup, CI, ticket links, and overlap review, including the full PR descriptions. A full terminal page is read unconditionally so a new successor page can be discovered.
 
+The listing keeps GitHub's PR node ID for agent-review auto-merge and the base repository name for the pre-PR lint gate. If the handoff row lacks a node ID, Aiur uses the existing conditional single-PR read and still pins the mutation to the reviewed head.
+
 Dispatch authorization keeps one validator per timeline page and revalidates every page. A full last page is always read unconditionally, because a new event opens the next page without changing it. An unchanged timeline then costs no billable request, and a changed one costs one per changed page.
 
 Landing keeps up to five pages per merge-group run status and stores the identifying fields, queue branch and head, timestamps, and result used by its readers. If either listing still exceeds the per-entry cap, Aiur logs the caller and defers requests for that key for 60 seconds. Strict reads report the page as unavailable during that window.
