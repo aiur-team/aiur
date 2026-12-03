@@ -6,7 +6,8 @@ defmodule AiurWeb.OperatorControlCenter.DecisionCommands do
 
   import Phoenix.Component, only: [assign: 3]
 
-  alias Aiur.{Commands, ExecutorEvents, Issue}
+  alias Aiur.{Commands, ExecutorEvents}
+  alias Aiur.Commands.Dismissal
   alias AiurWeb.EndpointConfig
   alias AiurWeb.OperatorControlCenter.{DecisionAnswerCommands, DecisionProvider}
   alias Phoenix.LiveView.Socket
@@ -46,8 +47,8 @@ defmodule AiurWeb.OperatorControlCenter.DecisionCommands do
   @spec dismiss(Socket.t(), String.t(), reload_fun()) :: Socket.t()
   def dismiss(socket, decision_id, reload_fun) when is_function(reload_fun, 1) do
     case selected_open_decision(socket, decision_id) do
-      {:ok, decision} ->
-        dismiss_selected(socket, decision_id, decision, reload_fun)
+      {:ok, _decision} ->
+        dismiss_selected(socket, decision_id, reload_fun)
 
       :error ->
         put_error(reload_fun.(socket), decision_id, "This Command is not loaded on this page; return to the Commands list.")
@@ -166,34 +167,18 @@ defmodule AiurWeb.OperatorControlCenter.DecisionCommands do
     :exit, _reason -> {:error, :store_unavailable}
   end
 
-  defp dismiss_selected(socket, decision_id, decision, reload_fun) do
+  defp dismiss_selected(socket, decision_id, reload_fun) do
     result = safe_dismiss(decision_id)
     socket = reload_fun.(socket)
 
     case result do
       {:ok, accepted} ->
-        resolve_legacy_attention(decision)
-        notify_dismissed_agent(decision)
+        Dismissal.notify(accepted, attention: decision_attention(), orchestrator: EndpointConfig.get(:orchestrator))
         put_notice(socket, decision_id, dismiss_notice(accepted))
 
       {:error, reason} ->
         put_error(socket, decision_id, command_error(reason))
     end
-  end
-
-  # A live agent is told the operator closed its Command so it can keep going
-  # under its own judgement; an agent that is gone is simply not notified. The
-  # orchestrator's operator-message path already no-ops on a missing running
-  # agent, so a single attempt covers both cases.
-  defp notify_dismissed_agent(%{ticket: %{identifier: identifier}}) when is_binary(identifier) do
-    _ = Aiur.Orchestrator.send_operator_message(EndpointConfig.get(:orchestrator) || Aiur.Orchestrator.server(), identifier, %{kind: :text, body: dismissal_text()})
-    :ok
-  end
-
-  defp notify_dismissed_agent(_decision), do: :ok
-
-  defp dismissal_text do
-    "Your Command was dismissed by the operator. Use your judgement and proceed with the best-supported option."
   end
 
   defp safe_defer(decision_id) do
@@ -214,7 +199,7 @@ defmodule AiurWeb.OperatorControlCenter.DecisionCommands do
   defp defer_result(socket, decision_id, decision, {:ok, %{decision: deferred} = accepted}, renotify?) do
     case ExecutorEvents.publish_deferred(deferred, renotify: renotify?) do
       {:ok, _event_id, _subscribers} ->
-        resolve_legacy_attention(decision)
+        Dismissal.resolve_attention(decision, decision_attention())
         put_notice(socket, decision_id, defer_notice(accepted))
 
       {:error, _reason} ->
@@ -225,15 +210,6 @@ defmodule AiurWeb.OperatorControlCenter.DecisionCommands do
   defp defer_result(socket, decision_id, _decision, {:error, reason}, _renotify?) do
     put_error(socket, decision_id, command_error(reason))
   end
-
-  defp resolve_legacy_attention(%{legacy_attention: %{slug: slug}, ticket: ticket}) when is_binary(slug) do
-    issue = %Issue{identifier: ticket.identifier, title: ticket.title, url: ticket.url}
-    Commands.resolve_attention(decision_attention(), issue, slug)
-  catch
-    :exit, _reason -> {:error, :attention_registry_unavailable}
-  end
-
-  defp resolve_legacy_attention(_decision), do: :ok
 
   defp safe_retry_dispatch(decision_id, action_id) do
     Commands.retry_dispatch(decision_id, action_id, decision_store())

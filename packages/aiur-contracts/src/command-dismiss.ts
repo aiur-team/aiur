@@ -9,9 +9,12 @@ export async function dismissCommand(
   decisionId: string,
   scopeToken: string,
   request: CommandDismissRequest,
-  options: { fetch?: typeof fetch; signal?: AbortSignal } = {},
+  options: { fetch?: typeof fetch; signal?: AbortSignal; project?: string } = {},
 ): Promise<void> {
   const url = new URL(`/api/v1/commands/${encodeURIComponent(decisionId)}/dismiss`, baseUrl);
+  if (options.project) {
+    url.searchParams.set("project", options.project);
+  }
   const requestFetch = options.fetch ?? globalThis.fetch;
   const response = await requestFetch(url, {
     method: "POST",

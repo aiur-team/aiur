@@ -128,10 +128,17 @@ principal. The response carries `command.reason: "dismissed"`. The Command
 drops out of open lists and remains available by ID and through
 `GET /api/v1/commands?lifecycle=history`.
 
+In projects mode, pass the same `?project=owner/repo` when minting the grant
+and dismissing. Aiur checks the repository on the grant and the Command. The
+TypeScript helper accepts `{project: "owner/repo"}` as its last argument.
+
 Retry with the same principal, key, and version. A successful replay returns the
 same dismissal without a second audit event, including after a daemon restart.
 Missing or invalid request fields return 422. A stale version or a conflicting
-dismissal returns 409. An unchanged re-raise leaves the Command dismissed.
+dismissal returns 409.
+
+Aiur attempts to send the worker a dismissal message on the first successful
+request. An unchanged re-raise leaves the Command dismissed.
 Materially changed evidence can reopen it at a new version.
 
 For a voice review, pass its linked Command's ID and version. The voice session

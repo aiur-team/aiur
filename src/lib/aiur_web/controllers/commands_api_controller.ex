@@ -13,6 +13,7 @@ defmodule AiurWeb.CommandsApiController do
   use Phoenix.Controller, formats: [:json]
 
   alias Aiur.Commands.{ComponentState, HostApi, Scope}
+  alias Aiur.Project.Context
   alias AiurWeb.CommandMediaResponse
   alias AiurWeb.CommandsScopeAuth
   alias Plug.Conn
@@ -95,7 +96,7 @@ defmodule AiurWeb.CommandsApiController do
          {:ok, tickets} <- optional_tickets(params),
          {:ok, labels} <- optional_labels(params),
          {:ok, expires_in} <- expires_in(params),
-         {:ok, minted} <- Scope.mint(principal, tickets, secret: secret, expires_in: expires_in, labels: labels) do
+         {:ok, minted} <- Scope.mint(principal, tickets, secret: secret, expires_in: expires_in, labels: labels, project: Context.current_id()) do
       conn
       |> put_status(201)
       |> json(%{
