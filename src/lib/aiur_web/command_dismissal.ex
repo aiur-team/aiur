@@ -3,6 +3,8 @@ defmodule AiurWeb.CommandDismissal do
 
   alias Aiur.{Commands, Decision, Issue, Orchestrator, Project}
 
+  require Logger
+
   @doc "Requires a repository-bound grant when the HTTP request runs in projects mode."
   @spec authorize_scope(map()) :: :ok | {:error, :not_found}
   def authorize_scope(%{project: project}) when is_binary(project) do
@@ -24,7 +26,10 @@ defmodule AiurWeb.CommandDismissal do
 
   @spec notify(map(), keyword()) :: :ok
   def notify(%{status: :accepted, decision: decision}, opts) do
-    if attention = opts[:attention], do: resolve_attention(decision, attention)
+    if attention = opts[:attention] do
+      log_failure(resolve_attention(decision, attention), decision, :attention_resolution)
+    end
+
     notify_worker(decision, opts[:orchestrator] || Orchestrator.server())
   end
 
@@ -40,8 +45,8 @@ defmodule AiurWeb.CommandDismissal do
 
   def resolve_attention(_decision, _server), do: :ok
 
-  defp notify_worker(%{ticket: %{identifier: identifier}, decision_id: id, version: version}, server) when is_binary(identifier) do
-    _ =
+  defp notify_worker(%{ticket: %{identifier: identifier}, decision_id: id, version: version} = decision, server) when is_binary(identifier) do
+    result =
       Orchestrator.send_operator_message(server, identifier, %{
         kind: :text,
         body:
@@ -49,8 +54,15 @@ defmodule AiurWeb.CommandDismissal do
             "Use your judgement and proceed with the best-supported option if you are still waiting on that version."
       })
 
-    :ok
+    log_failure(result, decision, :worker_notification)
   end
 
   defp notify_worker(_decision, _server), do: :ok
+
+  defp log_failure({:error, reason}, decision, effect) do
+    code = if is_atom(reason), do: reason, else: :unknown
+    Logger.warning("aiur_command_dismissal failed=#{effect} ticket=#{decision.ticket.identifier} decision_id=#{decision.decision_id} version=#{decision.version} reason=#{code}")
+  end
+
+  defp log_failure(_success, _decision, _effect), do: :ok
 end
