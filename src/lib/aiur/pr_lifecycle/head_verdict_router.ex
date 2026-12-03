@@ -86,10 +86,8 @@ defmodule Aiur.PRLifecycle.HeadVerdictRouter do
       enabled?: Keyword.get(opts, :enabled?, &default_enabled?/0),
       # Review ids already routed (or observed on a rework ticket). Error routes
       # use a ticket-scoped key so a prior waiting/rework observation cannot
-      # suppress the error-state recovery route. In memory: a
-      # restart can route a disputed same-head review once more, or re-route a
-      # body-fix approval after CI moved that ticket back to rework (one wasted
-      # landing cycle until the next failure returns it).
+      # suppress the error-state recovery route. This set lives in memory, so a
+      # restart can route a disputed same-head review once more.
       routed: MapSet.new(),
       # PR number => {head sha, updated_at, deciding review or nil}. The reviews
       # read is skipped while both are unchanged.
