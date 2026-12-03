@@ -333,7 +333,7 @@ The lane write verbs replace the deprecated `aiur epic set|clear|confirm` spelli
 | `aiur queue order [<queue> --to POS]` | Prints set ranks, startable counts and critical blockers, warning when ranks conflict with Build Order root dependencies; moves a set locally to a zero-based rank with no GitHub writes. Creation accepts `--queue NAME --rank POS`. | `aiur queue order paseo --to 0` |
 | `aiur queue reorder <id> --to POS` | Moves one ticket within its list to a zero-based position. | `aiur queue reorder 143 --to 0` |
 | `aiur queue hold <id\|--queue NAME>` | Persists an item or whole-queue hold, stopping promotion. | `aiur queue hold --queue paseo` |
-| `aiur queue recover [--force]` | Rebuilds missing/corrupt state from open queued markers as an ordered, held list; force discards healthy saved order and edges. | `aiur queue recover` |
+| `aiur queue recover [--force]` | Retries an unavailable store immediately or rebuilds missing or corrupt state as a held list from open queued markers. Force discards healthy saved order and edges. | `aiur queue recover` |
 | `aiur queue clear --remove-markers --yes` | Dequeues all items and removes queued markers from every open issue, keeping todo. | `aiur queue clear --remove-markers --yes` |
 | `aiur queue release <id\|--queue NAME>` | Clears holds and overrides on the selected item or every member of the named queue. | `aiur queue release 142` |
 | `aiur build-orders [root]` | Build Order catalog without a root; one root adds graph, execution, and activity detail. | `aiur build-orders 1567 --json` |
@@ -432,7 +432,7 @@ A feature or epic set has no declared order of its own, so the command warns on 
 
 Clear persists unmark intents before paced writes; crashes resume on restart. A budget hold reports `writes_paused`; rerun after it lifts. Wait for successful clear before downgrading; `agent:todo` remains dispatchable. The build queue uses the `agent:queued` membership marker; `aiur units --condition queued` still means tickets carrying `agent:todo`.
 
-`queue show` exits 0 for `running` or `writes_paused`; 1 for `initializing`, `disabled`, `unsupported_tracker`, `store_unavailable`, `read_timeout` or a refused selection; 64 for invalid arguments; 124 for RPC timeout. On timeout, it returns the last read with stale sources, or `read_timeout` if none exists. Refusals still print their read model.
+`queue show` exits 0 for `running` or `writes_paused`; 1 for `initializing`, `disabled`, `unsupported_tracker`, `store_unavailable`, `read_timeout` or a refused selection; 64 for invalid arguments; 124 for RPC timeout. On timeout, it returns the last read with stale sources, or `read_timeout` if none exists. Refusals still print their read model. After a boot load failure, retries start at 1 second and double up to 60 seconds until the store loads. Human output shows the last error and next retry. JSON reports them as `build_queue.store_retry.last_error` and `build_queue.store_retry.next_retry_at`.
 
 ## Ticket ownership
 
