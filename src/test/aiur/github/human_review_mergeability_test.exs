@@ -15,7 +15,28 @@ defmodule Aiur.GitHub.HumanReviewMergeabilityTest do
   end
 
   test "a current conflict is rejected even when base ancestry is reported ahead" do
-    fallback = fn req ->
+    assert {:error, {:stale_review_base, %{pr_number: 77, head_sha: @head}}} = verify_handoff(request_fun({:ok, @head, "CONFLICTING"}))
+  end
+
+  test "a mismatched current head fails closed" do
+    assert {:error, :review_base_ancestry_unavailable} = verify_handoff(request_fun({:ok, String.duplicate("b", 40), "CONFLICTING"}))
+  end
+
+  test "a failed current mergeability read fails closed" do
+    assert {:error, {:github, :timeout, %{reason: :timeout}}} = verify_handoff(request_fun({:error, :timeout}))
+  end
+
+  defp verify_handoff(request_fun) do
+    assert {:ok, token} = Access.require_token()
+
+    HumanReviewGate.verify_human_review_review_threads_clear(
+      %{issue_number: "42", request_fun: request_fun, token: token, opts: [bot_account: "aiur-bot"]},
+      "human-review"
+    )
+  end
+
+  defp request_fun(mergeability_result) do
+    fn req ->
       body = Map.get(req, :body) || %{}
       query = body["query"]
 
@@ -38,7 +59,13 @@ defmodule Aiur.GitHub.HumanReviewMergeabilityTest do
           {:ok, %{status: 200, body: %{"status" => "ahead"}}}
 
         req.method == :post and is_binary(query) and query =~ "AiurHumanReviewHandoffMergeability" ->
-          {:ok, %{status: 200, body: %{"data" => %{"repository" => %{"pullRequest" => %{"headRefOid" => @head, "mergeable" => "CONFLICTING"}}}}}}
+          case mergeability_result do
+            {:ok, head, status} ->
+              {:ok, %{status: 200, body: %{"data" => %{"repository" => %{"pullRequest" => %{"headRefOid" => head, "mergeable" => status}}}}}}
+
+            {:error, reason} ->
+              {:error, reason}
+          end
 
         req.method == :post and is_binary(query) and query =~ "AiurViewerLogin" ->
           {:ok, %{status: 200, body: %{"data" => %{"viewer" => %{"login" => "aiur-bot"}}}}}
@@ -50,14 +77,6 @@ defmodule Aiur.GitHub.HumanReviewMergeabilityTest do
           flunk("unexpected request #{req.method} #{req.url}")
       end
     end
-
-    assert {:ok, token} = Access.require_token()
-
-    assert {:error, {:stale_review_base, %{pr_number: 77, head_sha: @head}}} =
-             HumanReviewGate.verify_human_review_review_threads_clear(
-               %{issue_number: "42", request_fun: fallback, token: token, opts: [bot_account: "aiur-bot"]},
-               "human-review"
-             )
   end
 
   defp local_tests_body do
