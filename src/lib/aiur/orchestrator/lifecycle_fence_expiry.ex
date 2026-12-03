@@ -67,7 +67,7 @@ defmodule Aiur.Orchestrator.LifecycleFenceExpiry do
     {next, pending}
   end
 
-  defp legacy_item_details(%AgentQueueItem{} = item, opened_at), do: %{kind: item.category, opened_at: item.inserted_at || opened_at}
+  defp legacy_item_details(%AgentQueueItem{} = item, _opened_at), do: %{kind: item.category, opened_at: item.inserted_at}
   defp legacy_item_details(nil, opened_at), do: %{kind: :unknown, opened_at: opened_at}
 
   defp delivery_status(%{target_issue_identifier: identifier} = item, %{identifier: identifier} = entry, indexed?, expired?) do
