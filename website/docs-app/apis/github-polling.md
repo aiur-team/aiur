@@ -44,6 +44,9 @@ If the merge event cannot confirm closing evidence for its own branch ticket
 and finds no explicit reference to it, Aiur raises an attention and leaves the
 ticket open.
 
+Merge reconciliation and closed-ticket label repair leave tickets with only
+foreign workflow state labels to the daemon that owns that prefix.
+
 If an operator hold refuses a reconciliation write, the ticket waits five
 minutes before the poller tries again.
 
@@ -145,7 +148,7 @@ A single-account operator can submit a blocking `COMMENTED` review, and it route
 
 Closed issues disappear from the open-ticket poll. Terminal verification re-fetches them and replaces stale lifecycle labels with `agent:done`, or `agent:cancelled` when GitHub reports `not_planned` or `duplicate`.
 
-On `pull_request:synchronize`, Aiur compares an approved PR's old and new contributions. A changed or unreadable diff disarms auto-merge and raises `stale_approved_pr_head`; an identical diff leaves it armed.
+On `pull_request:synchronize`, Aiur compares the old and new contributions for auto-merge based on human approval. A changed or unreadable diff disarms auto-merge and raises `stale_approved_pr_head`. An identical diff leaves it armed. See [agent review](/reference/merge-policy#agent-review) for the Aiur repository's current-head rule.
 
 Aiur retries a failed approval-state read twice, then raises `landing_withdrawal_failed` so an operator can inspect the PR and disable auto-merge if needed.
 
@@ -350,6 +353,16 @@ The ticket backlog, Ad Hoc overlay and Build Order catalog reach the page the mo
 | First startup sweep | Always immediate, and the first scheduling decision after a restart stays at the base interval (no idleness has been observed yet). |
 | Verified label webhook, dashboard refresh | Wakes reconciliation at once. |
 | `aiur --todo`, `aiur set max-agents`, global resume | Admission-changing actions request a fresh sweep, so a ticket is refreshed — and dispatched — before the backed-off timer can hold it up. `aiur --todo` also records the queued identifiers as known demand: the woken poll and one follow-up stay at the base interval even if GitHub has not yet indexed the label, and the command warns on stderr when the daemon did not accept the refresh. |
+
+The asynchronous dispatch poll supplements a successful GitHub REST candidate
+listing with one GraphQL todo listing (`dispatch_todo_candidates`). It reads
+up to three pages of 50 open issues carrying the configured todo label.
+Recovered candidates go through the same authorization and priority order.
+
+The REST snapshot remains usable when GraphQL is unavailable. A partial
+GraphQL listing can recover candidates it returned, but cannot prove absence.
+Aiur emits one alert per repository when the listings disagree and clears
+it when a complete poll agrees again.
 
 Aiur's poll is state-based, so a longer interval delays a wake without losing one; the exception is a comment posted and answered between two polls.
 

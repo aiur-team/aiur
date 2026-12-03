@@ -18,6 +18,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
   alias Aiur.Orchestrator.AuthorizationDecline
   alias Aiur.Orchestrator.CapacityBinding
   alias Aiur.Orchestrator.Dispatcher
+  alias Aiur.Orchestrator.Dispatcher.QueuedTickets
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.OperatorMessages, as: OM
   alias Aiur.Orchestrator.PausedReservationAttention
@@ -83,6 +84,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       running: running,
       retrying: retrying,
       idle: idle,
+      queued_ticket_checks: QueuedTickets.status_rows(state, idle),
       # Build CLI rows on demand on the reader, not on every publish (#1837).
       agent_totals: state.agent_totals,
       capacity: capacity,

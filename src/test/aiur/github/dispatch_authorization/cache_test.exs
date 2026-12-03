@@ -43,6 +43,21 @@ defmodule Aiur.GitHub.DispatchAuthorization.CacheTest do
     assert Agent.get(counter, & &1) == 1
   end
 
+  test "identical labels, numbers and timestamps in two repositories use separate timeline decisions" do
+    opts = [
+      allowed_users: ["trusted"],
+      token: "test-token",
+      request_fun: fn %{url: url} ->
+        actor = if url =~ "/repos/owner/first/", do: "trusted", else: "untrusted"
+        {:ok, %{status: 200, body: [labeled_event(10, "agent:todo", actor, "2026-01-01T00:00:00Z")]}}
+      end
+    ]
+
+    issue = issue()
+    assert DispatchAuthorization.authorize(issue, "owner", "first", "agent", opts).dispatch_authorized?
+    refute DispatchAuthorization.authorize(issue, "owner", "second", "agent", opts).dispatch_authorized?
+  end
+
   test "a missing label event is retried after a one-minute deferral cooldown without an issue update" do
     ReadCache.reset()
     on_exit(&ReadCache.reset/0)

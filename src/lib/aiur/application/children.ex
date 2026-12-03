@@ -210,7 +210,8 @@ defmodule Aiur.Application.Children do
       # records, so a repo can hold the long TTL until the next sweep
       # republishes. Bounded (the TTL is a backstop, never a freshness claim)
       # and corrected automatically, so it is a note, not a fix.
-      Aiur.Webhooks.ModeRegistry,
+      {Aiur.Webhooks.ModeRegistry, projects: projects},
+      Aiur.Webhooks.Relay,
       Aiur.ProviderAccountGeneration,
       Aiur.ProviderMeters.Store,
       # Reads the store's observations and serves them to consumer surfaces
