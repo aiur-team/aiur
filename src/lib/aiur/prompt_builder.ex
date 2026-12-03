@@ -58,8 +58,8 @@ defmodule Aiur.PromptBuilder do
         OptimisticPrompt.render(issue.optimistic_start) <>
         merge_policy_prompt() <>
         MergePolicyPrompt.review_instructions(issue.identifier) <>
-        rendered_prompt <>
         missing_ticket_context(rendered_prompt, template_issue) <>
+        rendered_prompt <>
         complexity_suffix(issue)
 
     {prompt, preload}
@@ -145,7 +145,7 @@ defmodule Aiur.PromptBuilder do
 
     case Enum.reject(fields, fn {_label, value} -> value in [nil, ""] or String.contains?(prompt, value) end) do
       [] -> ""
-      missing -> "\n\n## Ticket context\n\n" <> Enum.map_join(missing, "\n\n", fn {label, value} -> "#{label}: #{value}" end) <> "\n"
+      missing -> "\n\n## Ticket context\n\n" <> Enum.map_join(missing, "\n\n", fn {label, value} -> "#{label}: #{value}" end) <> "\n\n"
     end
   end
 
