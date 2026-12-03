@@ -231,8 +231,10 @@ cmd_restart() {
     if [ -n "$fallback_reason" ]; then
       restart_without_handoff "$fallback_reason"
       restart_stop_for_boot
-      start_status=0 report_status=0
-      aiur_restart_start_with_retry || start_status=$?
+      : >"$aiur_restart_startup_capture_file"
+      boot_status=0 start_status=0 report_status=0
+      aiur_restart_start_with_retry || boot_status=$?
+      restart_after_start_attempt "$boot_status" "$aiur_restart_startup_capture_file" "$previous_sha" "$aiur_restart_snapshot_dir" "plain restart startup" || start_status=$?
     fi
   fi
   if [ -n "$fallback_reason" ]; then
@@ -285,9 +287,9 @@ restart_stop_for_boot() {
   # Restarting something that is already down is a start, not an error: the
   # operator asked for a running daemon on current code, and that is what they
   # get. Any other stop failure leaves the candidate uninstalled.
-  local stop_status=0 stop_started="$SECONDS"
+  local stop_status=0 stop_started="$SECONDS" previous_stop_seconds="${aiur_restart_stop_seconds:-0}"
   cmd_stop || stop_status=$?
-  aiur_restart_stop_seconds=$((SECONDS - stop_started))
+  aiur_restart_stop_seconds=$((previous_stop_seconds + SECONDS - stop_started))
   if [ "$stop_status" -ne 0 ]; then
     if [ "${AIUR_STOP_FOUND_NOTHING:-0}" -eq 1 ]; then
       echo "aiur: nothing was running; restart will start a fresh session" >&2
@@ -315,7 +317,7 @@ restart_stop_for_boot() {
     aiur_restart_reason="old_node_name_not_released"
     die "restart aborted: node name ${AIUR_RELEASE_NODE} is still registered; the staged release was not installed"
   fi
-  aiur_restart_stop_seconds=$((SECONDS - stop_started))
+  aiur_restart_stop_seconds=$((previous_stop_seconds + SECONDS - stop_started))
 }
 
 restart_daemon_confirmed_down() {
