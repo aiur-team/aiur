@@ -33,6 +33,8 @@ jobs:
           node-version: '24'
       - name: Test the package publish eligibility guard
         run: node --test packaging/scripts/release-npm/check-consumables.test.mjs
+      - name: Test package publish selection
+        run: node --test packaging/scripts/release-npm/publish-consumables.test.mjs
       - name: Build, test, pack and smoke the packages
         env:
           GITHUB_WORKSPACE: ${{ github.workspace }}
@@ -47,7 +49,6 @@ jobs:
           PUBLISH: 'false'
           PUBLISH_CONTRACTS: ${{ steps.versions.outputs.contracts }}
           PUBLISH_CONVERSATION: ${{ steps.versions.outputs.conversation }}
-          ASSERT_OIDC: 'false'
         run: bash packaging/scripts/release-npm/publish-consumables.sh
       - name: State that the schedule never publishes
         if: github.event_name == 'schedule'

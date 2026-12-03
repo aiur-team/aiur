@@ -45,13 +45,18 @@ const gitStub = `#!/bin/sh
 case "$1" in
   rev-parse) exit 0 ;;
   diff)
-    if [ "$PACKAGE_UNCHANGED" = true ]; then exit 0; else exit 1; fi
+    case "$*" in
+      *packages/aiur-contracts) unchanged="$CONTRACTS_UNCHANGED" ;;
+      *packages/aiur-conversation) unchanged="$CONVERSATION_UNCHANGED" ;;
+      *) exit 2 ;;
+    esac
+    if [ "$unchanged" = true ]; then exit 0; else exit 1; fi
     ;;
   *) exit 2 ;;
 esac
 `;
 
-function runCheck({ contractsPublished, contractsLastPublished, conversationLastPublished, packageUnchanged = false, emptyGitHead = false }) {
+function runCheck({ contractsPublished, contractsLastPublished, conversationLastPublished, contractsUnchanged = false, conversationUnchanged = false, emptyGitHead = false }) {
   const temp = mkdtempSync(join(tmpdir(), "aiur-consumables-check-"));
   try {
     const bin = join(temp, "bin");
@@ -79,7 +84,8 @@ function runCheck({ contractsPublished, contractsLastPublished, conversationLast
         PUBLISHED_CONTRACTS: String(contractsPublished),
         HAS_PUBLISHED_CONTRACTS: String(contractsLastPublished !== ""),
         HAS_PUBLISHED_CONVERSATION: String(conversationLastPublished !== ""),
-        PACKAGE_UNCHANGED: String(packageUnchanged),
+        CONTRACTS_UNCHANGED: String(contractsUnchanged),
+        CONVERSATION_UNCHANGED: String(conversationUnchanged),
         EMPTY_GIT_HEAD: String(emptyGitHead),
         LAST_PUBLISHED_CONTRACTS: contractsLastPublished,
         LAST_PUBLISHED_CONVERSATION: conversationLastPublished
@@ -126,19 +132,21 @@ test("allows an unpublished version after the per-package 24-hour cooldown", () 
   assert.equal((summary.match(/outside the 24-hour cooldown/g) ?? []).length, 2);
 });
 
-test("skips an unpublished version when its package directory matches the published gitHead", () => {
+test("compares each package directory independently with its published gitHead", () => {
   const stale = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
   const { result, output, summary } = runCheck({
     contractsPublished: false,
     contractsLastPublished: stale,
     conversationLastPublished: stale,
-    packageUnchanged: true
+    contractsUnchanged: true,
+    conversationUnchanged: false
   });
 
   assert.equal(result.status, 0, result.stderr);
   assert.match(output, /^contracts=false$/m);
-  assert.match(output, /^conversation=false$/m);
-  assert.equal((summary.match(/no changes since its published gitHead/g) ?? []).length, 2);
+  assert.match(output, /^conversation=true$/m);
+  assert.equal((summary.match(/no changes since its published gitHead/g) ?? []).length, 1);
+  assert.equal((summary.match(/has package changes since its published gitHead/g) ?? []).length, 1);
 });
 
 test("fails closed when npm cannot provide the published gitHead", () => {

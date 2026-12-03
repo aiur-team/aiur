@@ -24,6 +24,8 @@ jobs:
           node-version: '24'
       - name: Test package publish eligibility
         run: node --test packaging/scripts/release-npm/check-consumables.test.mjs
+      - name: Test package publish selection
+        run: node --test packaging/scripts/release-npm/publish-consumables.test.mjs
       - name: Build, test, pack and smoke the published packages
         env:
           GITHUB_WORKSPACE: ${{ github.workspace }}
@@ -33,7 +35,6 @@ jobs:
           GITHUB_WORKSPACE: ${{ github.workspace }}
           DIST_TAG: dev
           PUBLISH: 'false'
-          PUBLISH_CONTRACTS: 'false'
-          PUBLISH_CONVERSATION: 'false'
-          ASSERT_OIDC: 'false'
+          PUBLISH_CONTRACTS: 'true'
+          PUBLISH_CONVERSATION: 'true'
         run: bash packaging/scripts/release-npm/publish-consumables.sh
