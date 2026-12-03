@@ -3,7 +3,7 @@ defmodule Aiur.ExecutorListenerWakeTest do
 
   alias Aiur.Alerts
   alias Aiur.BuildQueue.Attention, as: BuildQueueAttention
-  alias Aiur.Events.Publisher
+  alias Aiur.Events.{Exchange, Publisher}
   alias Aiur.ExecutorBindings
   alias Aiur.ExecutorEvents
   alias Aiur.ExecutorListener
@@ -41,6 +41,33 @@ defmodule Aiur.ExecutorListenerWakeTest do
 
     assert {:ok, records} = ExecutorWakeInbox.wait(0, @inbox_name)
     assert [%{"topic" => "executor.agent_conversation.started", "action" => "started"}] = records
+  end
+
+  test "routine events remain on the bus without entering the wake inbox" do
+    ticket = Integer.to_string(System.unique_integer([:positive]))
+    inbox = start_supervised!({ExecutorWakeInbox, name: @inbox_name})
+    listener = start_listener(inbox: @inbox_name, patterns: ["ticket.#{ticket}.#"], reconcile?: false)
+    attention = "ticket.#{ticket}.agent.attention.waiting_for_human"
+
+    for {suffix, needs_attention} <- [
+          {"pr.opened", nil},
+          {"branch.push", nil},
+          {"ci.passed", nil},
+          {"ci.failed", nil},
+          {"pr.merged", nil},
+          {"pr.ready_for_review", nil},
+          {"agent.attention.orphan_claim_released", false},
+          {"agent.handoff.human_review", false},
+          {"queue.attention.prerequisite_failed.resolved", nil},
+          {"agent.attention.waiting_for_human", true}
+        ] do
+      topic = "ticket.#{ticket}.#{suffix}"
+      assert Exchange.publish(topic, %{id: System.unique_integer([:positive]), topic: topic, needs_attention: needs_attention}) > 0
+    end
+
+    :sys.get_state(listener)
+    send(inbox, :flush)
+    assert own_topics(ExecutorWakeInbox.pending(@inbox_name), ticket) == [attention]
   end
 
   test "attention alerts wake the Executor when their ticket has no running agent" do
@@ -88,7 +115,7 @@ defmodule Aiur.ExecutorListenerWakeTest do
     assert [%{"topic" => ^topic}] = own_records(ExecutorWakeInbox.pending(@inbox_name), ticket_identifier)
   end
 
-  test "every ticket attention binding wakes the Executor when its ticket is untracked" do
+  test "ticket attentions wake the Executor when untracked and resolutions stay quiet" do
     patterns =
       ExecutorBindings.defaults()
       |> Enum.filter(fn {pattern, class} -> class == "attention:auto" and String.starts_with?(pattern, "ticket.") end)
@@ -133,11 +160,12 @@ defmodule Aiur.ExecutorListenerWakeTest do
     send(inbox, :flush)
     assert is_map(:sys.get_state(inbox))
 
-    assert own_topics(ExecutorWakeInbox.pending(@inbox_name), ticket_identifier) == Enum.sort(topics)
+    expected = topics |> Enum.reject(&String.ends_with?(&1, ".resolved")) |> Enum.sort()
+    assert own_topics(ExecutorWakeInbox.pending(@inbox_name), ticket_identifier) == expected
     assert {:ok, records} = ExecutorWakeInbox.wait(0, @inbox_name)
-    assert own_topics(records, ticket_identifier) == Enum.sort(topics)
+    assert own_topics(records, ticket_identifier) == expected
     assert Enum.all?(own_records(records, ticket_identifier), &(&1["count"] == 1))
-    assert own_topics(ExecutorWakeInbox.pending(@inbox_name), ticket_identifier) == Enum.sort(topics)
+    assert own_topics(ExecutorWakeInbox.pending(@inbox_name), ticket_identifier) == expected
   end
 
   # The listener subscribes to the shared bus, so attention alerts from other

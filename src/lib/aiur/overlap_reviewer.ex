@@ -5,7 +5,8 @@ defmodule Aiur.OverlapReviewer do
   @behaviour Aiur.PeriodicWorker
   require Logger
 
-  alias Aiur.{DecisionPubSub, Events, Instance, Issue, PeriodicWorker, Project, Tracker}
+  alias Aiur.{DecisionPubSub, Events, Instance, Issue, JsonStore, PeriodicWorker, Project, Tracker}
+  alias Aiur.Executor.StatePaths
   alias Aiur.GitHub.{Access, AgentMarker, Config}
   alias Aiur.OverlapReviewer.{Corpus, Matcher, Report}
   alias Aiur.Project.Table
@@ -46,6 +47,7 @@ defmodule Aiur.OverlapReviewer do
     if enabled?, do: DecisionPubSub.subscribe_creator_overlap()
     if enabled? and Keyword.get(opts, :subscribe?, true), do: subscribe()
     if enabled? and Keyword.get(opts, :start_immediately?, true), do: send(self(), :tick)
+    reports_path = Keyword.get_lazy(opts, :feature_reports_path, &feature_reports_path/0)
 
     {:ok,
      %{
@@ -58,7 +60,8 @@ defmodule Aiur.OverlapReviewer do
        comment: Keyword.get(opts, :comment, &publish_comment/2),
        reports: %{},
        pending_comments: %{},
-       feature_reports: MapSet.new()
+       feature_reports_path: reports_path,
+       feature_reports: load_feature_reports(reports_path)
      }}
   end
 
@@ -191,18 +194,18 @@ defmodule Aiur.OverlapReviewer do
 
   defp report_verdict(state, phase, ticket, review) do
     finding = Report.verdict(ticket, phase, review)
-    report_once(state, {phase, ticket}, finding, review.action != :unavailable)
+    report_once(state, {phase, ticket}, finding, review.action != :unavailable, review.action != :build)
   end
 
   # Emit on a changed recommendation or changed evidence. Retries and repeated
   # review submissions with the same result leave one ticket note and wake.
-  defp report_once(state, key, finding, comment?) do
+  defp report_once(state, key, finding, comment?, wake? \\ true) do
     case state.reports[key] do
       {same, _} when same == finding.message ->
         state
 
       _ ->
-        publish_wake(state, finding)
+        if wake?, do: publish_wake(state, finding)
         state = %{state | reports: Map.put(state.reports, key, {finding.message, System.monotonic_time(:millisecond)})}
 
         if comment?, do: save_comment(state, key, finding.ticket, Report.comment(finding)), else: state
@@ -232,12 +235,53 @@ defmodule Aiur.OverlapReviewer do
   defp scan_features(state, corpus) do
     case state.memberships.() do
       {:ok, memberships} ->
-        findings = corpus.documents |> Matcher.feature_scan(memberships) |> Enum.map(&Report.feature/1) |> MapSet.new()
-        findings |> MapSet.difference(state.feature_reports) |> Enum.each(&publish_wake(state, &1))
-        %{state | feature_reports: findings}
+        findings = corpus.documents |> Matcher.feature_scan(memberships) |> Enum.map(&Report.feature/1)
+        reports = Map.new(findings, &{feature_fingerprint(corpus.repo, &1.message), &1})
+        remember_feature_reports(state, reports)
 
       :unavailable ->
         state
+    end
+  end
+
+  defp remember_feature_reports(state, reports) do
+    seen = MapSet.intersection(MapSet.new(Map.keys(reports)), state.feature_reports)
+
+    published =
+      Enum.reduce(reports, seen, fn {fingerprint, finding}, acc ->
+        with false <- MapSet.member?(acc, fingerprint),
+             :ok <- publish_wake(state, finding) do
+          MapSet.put(acc, fingerprint)
+        else
+          _ -> acc
+        end
+      end)
+
+    if published != state.feature_reports and state.feature_reports_path do
+      :ok = JsonStore.write_or_drop(state.feature_reports_path, Enum.sort(published), mode: 0o600)
+    end
+
+    %{state | feature_reports: published}
+  end
+
+  defp feature_reports_path do
+    root =
+      case Project.Context.current() do
+        %Project{state_root: root} -> root
+        nil -> StatePaths.dir()
+      end
+
+    Path.join(root, "overlap-feature-reports.json")
+  end
+
+  defp feature_fingerprint(repo, message), do: :sha256 |> :crypto.hash(Jason.encode!([repo, message])) |> Base.encode16(case: :lower)
+
+  defp load_feature_reports(nil), do: MapSet.new()
+
+  defp load_feature_reports(path) do
+    case JsonStore.read(path, []) do
+      {:ok, fingerprints} when is_list(fingerprints) -> MapSet.new(fingerprints)
+      _ -> MapSet.new()
     end
   end
 
