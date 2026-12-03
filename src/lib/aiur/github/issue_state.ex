@@ -11,7 +11,7 @@ defmodule Aiur.GitHub.IssueState do
 
   alias Aiur.GitHub.Config
 
-  alias Aiur.GitHub.IssueState.{ClosedIssue, LabelAdd, LabelDelete}
+  alias Aiur.GitHub.IssueState.{ClosedIssue, LabelAdd, LabelDelete, ObservedState}
   alias Aiur.GitHub.StateWriteCoordinator
 
   alias Aiur.GitHub.{Access, HumanReviewGate, Issues, Labels, StateLabels, StatePolicy, WriteThrough}
@@ -125,15 +125,15 @@ defmodule Aiur.GitHub.IssueState do
 
   @spec apply_issue_state_update(map(), map(), String.t(), String.t()) :: :ok | {:error, term()}
   def apply_issue_state_update(context, issue_body, state_name, new_label) do
-    with :ok <- validate_expected_state(context, issue_body),
+    with :ok <- ObservedState.validate_expected_state(context, issue_body),
          :ok <- HumanReviewGate.verify_human_review_review_threads_clear(context, state_name),
-         {:ok, current_issue_body} <- revalidate_expected_state(context, issue_body) do
+         {:ok, current_issue_body} <- reObservedState.validate_expected_state(context, issue_body) do
       apply_confirmed_state_update(context, current_issue_body, state_name, new_label)
     end
   end
 
   defp apply_confirmed_state_update(context, issue, state_name, new_label) do
-    from = current_state(Map.delete(issue, "state"), context.prefix)
+    from = ObservedState.current_state(Map.delete(issue, "state"), context.prefix)
 
     if closed_issue?(issue) and StatePolicy.active_target_state?(state_name) do
       handle_closed_active_target(context, issue)
@@ -144,7 +144,7 @@ defmodule Aiur.GitHub.IssueState do
 
   defp write_admitted_state(context, issue, from, "unlabelled", nil) do
     with :ok <- StateAdmission.check(from, :none) do
-      case Issues.extract_state_labels(label_names(issue), context.prefix) do
+      case Issues.extract_state_labels(ObservedState.label_names(issue), context.prefix) do
         ["todo"] -> remove_label(context.issue_number, StatePolicy.state_label(context.prefix, "todo"), request_fun: context.request_fun)
         states -> {:error, {:unsafe_todo_withdrawal, states}}
       end
@@ -164,7 +164,7 @@ defmodule Aiur.GitHub.IssueState do
     ClosedIssue.apply(context, current_issue_body)
   end
 
-  defp revalidate_expected_state(%{opts: opts} = context, issue_body) do
+  defp reObservedState.validate_expected_state(%{opts: opts} = context, issue_body) do
     if Keyword.has_key?(opts, :expected_state) do
       # The point of this second read is to be *sure* the state has not moved
       # since the first, so it must always contact GitHub — `revalidate: true`
@@ -186,71 +186,9 @@ defmodule Aiur.GitHub.IssueState do
   end
 
   defp validate_revalidated_state(context, current_issue_body) do
-    case validate_expected_state(context, current_issue_body) do
+    case ObservedState.validate_expected_state(context, current_issue_body) do
       :ok -> {:ok, current_issue_body}
       {:error, _reason} = error -> error
-    end
-  end
-
-  defp validate_expected_state(%{opts: opts, prefix: prefix}, issue_body) do
-    case reject_held_labels(opts, issue_body) do
-      :ok -> validate_state_precondition(opts, issue_body, prefix)
-      {:error, _reason} = error -> error
-    end
-  end
-
-  defp reject_held_labels(opts, issue_body) do
-    held = Keyword.get(opts, :refuse_labels, []) |> Enum.map(&normalize_label_name/1)
-
-    labels =
-      issue_body
-      |> Map.get("labels", [])
-      |> Enum.map(&normalize_label_name(Map.get(&1, "name", "")))
-
-    case Enum.find(held, &(&1 in labels)) do
-      nil -> :ok
-      label -> {:error, {:operator_hold, label}}
-    end
-  end
-
-  defp validate_state_precondition(opts, issue_body, prefix) do
-    case Keyword.fetch(opts, :expected_state) do
-      :error ->
-        :ok
-
-      {:ok, :none} ->
-        # This precondition concerns labels; closed issues still reach the closed-write guard.
-        actual = current_state(Map.delete(issue_body, "state"), prefix)
-
-        if actual == nil do
-          :ok
-        else
-          {:error, {:stale_issue_state, :none, actual}}
-        end
-
-      {:ok, expected_state} when is_binary(expected_state) ->
-        expected = StatePolicy.normalize_state(expected_state)
-        actual = current_state(issue_body, prefix)
-
-        if actual == expected do
-          :ok
-        else
-          {:error, {:stale_issue_state, expected, actual}}
-        end
-
-      {:ok, _invalid} ->
-        {:error, :invalid_expected_state}
-    end
-  end
-
-  defp label_names(issue), do: Enum.map(Map.get(issue, "labels", []), &Map.get(&1, "name", ""))
-
-  defp current_state(issue_body, prefix) do
-    labels = label_names(issue_body)
-
-    case Issues.extract_state(issue_body, labels, prefix) do
-      state when is_binary(state) -> StatePolicy.normalize_state(state)
-      nil -> nil
     end
   end
 
@@ -368,7 +306,7 @@ defmodule Aiur.GitHub.IssueState do
   end
 
   defp admit_and_add_label(context, issue, label) do
-    from = current_state(issue, context.prefix)
+    from = ObservedState.current_state(issue, context.prefix)
     to = String.replace_prefix(label, "#{context.prefix}:", "")
 
     with :ok <- check_active_write(context, issue, from, to),
@@ -377,7 +315,7 @@ defmodule Aiur.GitHub.IssueState do
 
   defp check_active_write(context, issue, from, to) do
     if StateAdmission.active?() do
-      with :ok <- validate_expected_state(context, issue),
+      with :ok <- ObservedState.validate_expected_state(context, issue),
            :ok <- validate_local_state_labels(context, issue),
            do: StateAdmission.check(from, to)
     else
@@ -386,7 +324,7 @@ defmodule Aiur.GitHub.IssueState do
   end
 
   defp validate_local_state_labels(context, issue) do
-    labels = Enum.filter(label_names(issue), &String.starts_with?(String.downcase(&1), ["agent:", "nuc:"]))
+    labels = Enum.filter(ObservedState.label_names(issue), &String.starts_with?(String.downcase(&1), ["agent:", "nuc:"]))
 
     if StateLabels.foreign_candidate_state_label?(labels, context.prefix, MapSet.new()),
       do: {:error, :foreign_lifecycle_state},
