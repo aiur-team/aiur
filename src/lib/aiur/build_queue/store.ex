@@ -3,14 +3,15 @@ defmodule Aiur.BuildQueue.Store do
   Crash-safe persistence for the versioned build queue document.
 
   Only a missing file starts empty. Unreadable or invalid state returns an
-  error without modifying the file; the caller must stop writes until recovery.
+  error without modifying the file. Undecodable legacy error outcomes are
+  archived while their intent records retain the failed state.
   """
 
   require Logger
 
-  alias Aiur.BuildQueue.Model
+  alias Aiur.BuildQueue.{Model, OutcomeQuarantine}
   alias Aiur.Config.Paths
-  alias Aiur.JsonStore
+  alias Aiur.{Fs, JsonStore}
 
   @empty %{queues: [], items: [], edges: [], intents: [], latches: []}
 
@@ -18,11 +19,11 @@ defmodule Aiur.BuildQueue.Store do
   def load do
     with {:ok, path} <- resolve_path(),
          {:ok, persisted} <- JsonStore.read(path, :missing),
-         {:ok, document} <- decode(persisted) do
+         {:ok, document, rejected} <- decode(persisted),
+         :ok <- OutcomeQuarantine.archive(path, rejected) do
       {:ok, document}
     else
       {:error, reason} ->
-        Logger.error("Build queue state could not be recovered: #{inspect(reason)}; queue writes must remain disabled")
         {:error, {:read_failed, reason}}
     end
   end
@@ -52,17 +53,16 @@ defmodule Aiur.BuildQueue.Store do
         {:error, {:read_failed, reason}}
 
       {:ok, body} ->
-        quarantine_body(path, Jason.decode(body))
+        if match?({:ok, _, _}, decode_body(body)), do: {:error, :store_present}, else: backup(path, body)
     end
   end
 
-  defp quarantine_body(path, {:ok, data}) do
-    if match?({:ok, _}, Model.decode(data)), do: {:error, :store_present}, else: backup(path)
+  defp decode_body(body) do
+    with {:ok, data} <- Jason.decode(body), do: decode(data)
   end
 
-  defp quarantine_body(path, {:error, _}), do: backup(path)
-
-  defp backup(path), do: File.rename(path, path <> ".corrupt-#{System.system_time(:nanosecond)}")
+  # A retry must still see the corrupt file if writing the replacement fails.
+  defp backup(path, body), do: Fs.atomic_write(path <> ".corrupt-#{System.system_time(:nanosecond)}", body, fsync: true)
 
   defp persist(path, document) do
     JsonStore.write!(path, Model.encode(document))
@@ -78,6 +78,13 @@ defmodule Aiur.BuildQueue.Store do
     end
   end
 
-  defp decode(:missing), do: {:ok, @empty}
-  defp decode(persisted), do: Model.decode(persisted)
+  defp decode(:missing), do: {:ok, @empty, []}
+
+  defp decode(persisted) do
+    case Model.decode(persisted) do
+      {:ok, document} -> {:ok, document, []}
+      {:error, {:invalid, ["intents", _, "outcome"]}} -> OutcomeQuarantine.recover(persisted)
+      error -> error
+    end
+  end
 end

@@ -23,11 +23,16 @@ defmodule Aiur.BuildQueue.Boot do
         start.(%{state | status: :running, document: document, phase: :awaiting_first_observation, pending: nil, writer: Writer.new(), store_retry: nil})
 
       {:error, reason} ->
+        reason = diagnostic(reason)
         if trigger == :boot, do: Logger.error("Build queue store unavailable: #{inspect(reason)}")
         %{state | status: :store_unavailable, store_retry: retry(state, reason, trigger)}
     end
     |> AttentionHealth.store()
   end
+
+  # A JSON decode error carries the complete queue file in its data field.
+  defp diagnostic({:read_failed, %Jason.DecodeError{position: position}}), do: {:read_failed, {:invalid_json, position}}
+  defp diagnostic(reason), do: reason
 
   defp retry(%{store_retry: nil}, _reason, :manual), do: nil
   defp retry(state, reason, :manual), do: %{state.store_retry | reason: reason}

@@ -107,6 +107,50 @@ defmodule Aiur.BuildQueue.StoreTest do
     refute File.exists?(path)
   end
 
+  test "archives undecodable failure outcomes without discarding the intent or the queue", %{path: path} do
+    atom_name = "unloaded_queue_outcome_#{System.unique_integer([:positive])}"
+    legacy = Base.encode64(<<131, 119, byte_size(atom_name), atom_name::binary>>)
+
+    first = %Intent{id: "legacy", issue_id: "13", action: :promote, target_labels: ["agent:todo"], recorded_at_ms: 123, outcome: {:error, :denied}}
+    second = %{first | id: "complete", outcome: :ok}
+    third = %{first | id: "pending", outcome: nil}
+    original = Model.encode(%{@empty | intents: [first, second, third]})
+    original = put_in(original, ["intents", Access.at(0), "outcome"], %{"error" => legacy})
+    encoded = Jason.encode!(original)
+    write_file(path, encoded)
+    topic = "system.queue.attention.outcomes_quarantined"
+    Aiur.Events.Exchange.subscribe(topic)
+
+    assert {:ok, document} = Store.load()
+    assert document.intents == [%{first | outcome: {:error, "quarantined outcome"}}, second, third]
+    assert [archive] = Path.wildcard(path <> ".outcomes-*.json")
+    assert Jason.decode!(File.read!(archive)) == [hd(original["intents"])]
+    assert File.read!(path) == encoded
+    assert_received {:event, %{topic: ^topic}}
+
+    assert Store.load() == {:ok, document}
+    assert [^archive] = Path.wildcard(path <> ".outcomes-*.json")
+    refute_received {:event, %{topic: ^topic}}
+    assert Store.rebuild(@empty) == {:error, :store_present}
+    assert Store.save(document) == :ok
+    assert Store.load() == {:ok, document}
+    assert_raise ArgumentError, fn -> String.to_existing_atom(atom_name) end
+  end
+
+  test "failed rebuild keeps the corrupt store at the active path", %{path: path} do
+    bytes = "broken queue"
+    write_file(path, bytes)
+
+    capture_log(fn ->
+      assert {:error, {:write_failed, KeyError, _}} = Store.rebuild(Map.delete(@empty, :queues))
+    end)
+
+    assert File.read!(path) == bytes
+    assert [backup] = Path.wildcard(path <> ".corrupt-*")
+    assert File.read!(backup) == bytes
+    capture_log(fn -> assert {:error, {:read_failed, %Jason.DecodeError{}}} = Store.load() end)
+  end
+
   defp write_file(path, bytes) do
     File.mkdir_p!(Path.dirname(path))
     File.write!(path, bytes)

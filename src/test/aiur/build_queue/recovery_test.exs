@@ -90,10 +90,17 @@ defmodule Aiur.BuildQueue.RecoveryTest do
     end
 
     retry = scheduled_retry(pid, 60_000)
-    output = capture_io(fn -> assert Aiur.BuildQueueCLI.run(server: pid) == 1 end)
-    assert output =~ "store error {:read_failed, :eisdir}  next retry 1970-01-01T00:01:01.000Z"
-
     File.rmdir!(path)
+    File.write!(path, "corrupt queue contents")
+    send(pid, retry)
+    assert GenServer.call(pid, :status) == :store_unavailable
+
+    output = capture_io(fn -> assert Aiur.BuildQueueCLI.run(server: pid) == 1 end)
+    assert output =~ "store error {:read_failed, {:invalid_json, 0}}  next retry 1970-01-01T00:01:01.000Z"
+    refute output =~ "corrupt queue contents"
+    refute_received {:event, %{topic: ^topic}}
+
+    retry = scheduled_retry(pid, 60_000)
     :ok = Store.save(document())
     send(pid, retry)
     assert %{status: :running, queues: [%{name: "Q"}], build_queue: metadata} = Aiur.BuildQueue.show(pid)
