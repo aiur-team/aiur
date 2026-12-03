@@ -8,6 +8,8 @@ All required checks passing on the current head SHA permit
 `agent:human-review`. The daemon reads the full required-check set and rejects
 an early handoff; worker `gh pr checks` output is not the gate.
 Aiur PRs run fast checks; the full suite runs in the merge queue or on forced-full PRs.
+A green or skipped `gh pr checks` aggregate alone is not a full pass; the
+daemon's full required-check-set observation controls the handoff.
 
 ## Label lifecycle
 

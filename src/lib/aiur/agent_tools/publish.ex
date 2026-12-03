@@ -166,12 +166,20 @@ defmodule Aiur.AgentTools.Publish do
 
   defp validate_review_identity(arguments, head) do
     cond do
-      not nonempty?(value(arguments, "branch")) -> {:error, :missing_branch}
-      not valid_sha?(value(arguments, "base_sha")) -> {:error, :invalid_base_sha}
-      not valid_sha?(head) -> {:error, :invalid_head_sha}
+      not nonempty?(value(arguments, "branch")) ->
+        {:error, :missing_branch}
+
+      not valid_sha?(value(arguments, "base_sha")) ->
+        {:error, :invalid_base_sha}
+
+      not valid_sha?(head) ->
+        {:error, :invalid_head_sha}
+
       not is_integer(value(arguments, "pull_request_number")) or value(arguments, "pull_request_number") < 1 ->
         {:error, :invalid_pull_request_number}
-      true -> nil
+
+      true ->
+        nil
     end
   end
 
@@ -186,7 +194,8 @@ defmodule Aiur.AgentTools.Publish do
       not is_binary(body) or byte_size(body) not in 1..1_000_000 ->
         {:error, :invalid_pull_request_body}
 
-      true -> nil
+      true ->
+        nil
     end
   end
 

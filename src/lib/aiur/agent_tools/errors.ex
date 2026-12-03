@@ -3,7 +3,7 @@ defmodule Aiur.AgentTools.Errors do
   Error payload catalog for dynamic tool failures.
   """
 
-  alias Aiur.AgentTools.{AgentEventErrors, AgentLifecycleErrors, HistoryExportErrors}
+  alias Aiur.AgentTools.{AgentEventErrors, AgentLifecycleErrors, HistoryExportErrors, PublicationErrors}
   alias Aiur.AgentTools.Response
 
   @spec payload(term()) :: map()
@@ -12,28 +12,7 @@ defmodule Aiur.AgentTools.Errors do
   def payload({:no_change, reason}),
     do: %{"error" => %{"reason" => "no_change_#{reason_code(reason)}", "message" => no_change_message(reason)}}
 
-  def payload({:publication, :base_commit_changed}),
-    do: %{
-      "error" => %{
-        "reason" => "publication_base_commit_changed",
-        "message" =>
-          "The authorized base branch moved. Fetch the same authorized base ref, rebase your ticket branch onto its current head, rerun the required local checks and `aiur pre-pr`, then retry with the new full base SHA."
-      }
-    }
-
-  def payload({:publication, :pull_request_base_changed}),
-    do: %{
-      "error" => %{
-        "reason" => "publication_pull_request_base_changed",
-        "message" => "The PR base moved after your checks. Refresh the base SHA, rebase your ticket branch if needed, rerun local checks and `aiur pre-pr`, refresh the PR body, and retry the handoff."
-      }
-    }
-
-  def payload({:publication, :review_url_placeholder_missing}),
-    do: %{"error" => %{"reason" => "publication_review_url_placeholder_missing", "message" => "Add `Review: pending` under `## Agent review` in the complete PR body, then retry the review handoff."}}
-
-  def payload({:publication, reason}),
-    do: %{"error" => %{"reason" => "publication_#{inspect(reason)}", "message" => "Daemon publication failed; the branch was not handed off as a ready pull request."}}
+  def payload({:publication, reason}), do: PublicationErrors.payload(reason)
 
   def payload(:invalid_epic_arguments),
     do: %{

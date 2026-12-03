@@ -65,7 +65,9 @@ is no longer a draft
 before moving the issue to `agent:ci-wait`.** Drafts never pass CI in any
 repository. Move to `agent:human-review` only after the full required-check set
 passes on the current head SHA; the daemon observes the full required-check set
-and refuses an early handoff. A draft cannot auto-merge, and an approved, green PR
+and refuses an early handoff. A green or skipped `gh pr checks` aggregate alone
+is not a full pass; the daemon's full required-check-set observation controls
+the handoff. A draft cannot auto-merge, and an approved, green PR
 that is still a draft stalls the merge queue silently (#1974). The daemon now
 surfaces `DRAFT` in the Executor's queue and alerts on approved + green +
 draft, but that is a safety net for the failure, not a substitute for you
