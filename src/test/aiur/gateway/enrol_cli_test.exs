@@ -100,14 +100,21 @@ defmodule Aiur.Gateway.EnrolCliTest do
 
   test "rotate mints a new token, keeps the old one for 10 minutes, then drops it" do
     old = enrol_peer()
+    started_at = DateTime.utc_now()
     out = run(:rotate, peer: "nook")
+    finished_at = DateTime.utc_now()
     assert exit_code(out) == 0
     [new] = Regex.run(~r/^aiur_\S+$/m, out)
 
-    now = DateTime.utc_now()
-    assert {:ok, %{name: "peer-nook-2", peer: @peer}} = ClientTokens.authenticate_full(new, now)
-    assert {:ok, %{name: "peer-nook-1"}} = ClientTokens.authenticate_full(old, DateTime.add(now, 599))
-    assert :error = ClientTokens.authenticate_full(old, DateTime.add(now, 601))
+    assert {:ok, tokens} = ClientTokens.list()
+    assert %{"expires_at" => expiry} = Enum.find(tokens, &(&1["name"] == "peer-nook-1"))
+    assert {:ok, expires_at, 0} = DateTime.from_iso8601(expiry)
+    assert DateTime.compare(expires_at, DateTime.add(started_at, 600)) in [:eq, :gt]
+    assert DateTime.compare(expires_at, DateTime.add(finished_at, 600)) in [:eq, :lt]
+
+    assert {:ok, %{name: "peer-nook-2", peer: @peer}} = ClientTokens.authenticate_full(new, expires_at)
+    assert {:ok, %{name: "peer-nook-1"}} = ClientTokens.authenticate_full(old, DateTime.add(expires_at, -1))
+    assert :error = ClientTokens.authenticate_full(old, expires_at)
     assert credentials() == ["peer-nook-1", "peer-nook-2"]
 
     assert :ok = Cli.finish_rotation(@peer, "peer-nook-1")

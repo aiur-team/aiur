@@ -149,7 +149,7 @@ See [Configuration](/reference/configuration#webhooks) for the repository list, 
 ## A shared gateway ingress
 
 1. Choose an always-on gateway. Publish only `POST /api/v1/github/webhook` through its GitHub-facing tunnel. Route all other paths to a 404. Keep the dashboard and `/api/v1/gateway/github-webhook` on the tailnet.
-2. Enroll the ingress with each receiving gateway so the ingress registry has the receiver's HTTPS tailnet URL, pinned gateway ID, and token reference. On each receiver, the ingress registry entry must explicitly list the peer-bound token name under `allows.credentials` and grant it `read`.
+2. Enroll the ingress with each receiving gateway so the ingress registry has the receiver's HTTPS tailnet URL, pinned gateway ID, and token reference. On each receiver, the ingress registry entry must explicitly list the peer-bound token name under `allows.credentials` and grant it `relay`. To enroll a new ingress, use `aiur gateway invite --grant relay` on the receiving gateway and confirm the relay grant there after enrollment. For an existing ingress, use `aiur token create <name> --peer <ingress-id> --categories relay` on the receiver, list the new name in the ingress peer's `allows.credentials`, and point the ingress's receiver entry at the new token. Confirm `aiur gateway grant <ingress-peer> relay` on the receiving gateway.
 3. On the ingress set `webhooks.repos` to the repositories expected to deliver, and set `webhooks.relay_targets` to the registry names of the gateways serving each repository. On each receiver list the repositories it polls in `webhooks.repos`. Configure the same per-repository signing secret on the ingress and each gateway receiving that repo. Use a mode-0600 JSON file and lowercase repo names with `webhooks.secrets_file`.
 4. In each repository's webhook settings, point the active JSON hook at the ingress URL, supply its signing secret, and subscribe to the events in the table above. After GitHub shows a successful delivery to the new ingress, retire any old hook that should no longer receive traffic.
 
@@ -172,9 +172,13 @@ aiur doctor --webhooks https://hooks-nuc.aiur.dev/api/v1/github/webhook \
 
 The check uses GitHub's [repository webhooks API](https://docs.github.com/en/rest/repos/webhooks) with Webhooks read permission. It reports missing subscriptions and the latest delivery's HTTP status. A failed API read is reported as unavailable. The check makes no changes to GitHub.
 
+The ingress accepts HTTPS relay destinations in `100.64.0.0/10` or `fd7a:115c:a1e0::/48`. For a `.ts.net` hostname, every returned address must be in those ranges. The relay connects to a checked address and uses the configured hostname for TLS.
+
+For an additional private HTTPS destination, add its exact hostname or IP to `webhooks.relay_allowed_hosts` on the ingress. A refused peer gets a warning and an attention once per daemon run.
+
 The ingress forwards the original body, signature, event and delivery ID to each configured peer. Receivers authenticate both the enrolled ingress and GitHub's signature, then admit the delivery through their normal deduplication path. A successful admission or duplicate returns a gateway-specific acknowledgment.
 
-Each peer has independent send capacity. The ingress retries unacknowledged sends for up to five minutes using a bounded in-memory queue, so a restart or overflow can drop queued relays.
+Each peer has independent send capacity. The ingress retries unacknowledged sends for up to five minutes using a bounded in-memory queue, so a restart or overflow can drop queued relays. If `webhook-replay` is missing, the ingress raises one attention and expires queued deliveries at the same five-minute limit.
 
 Every receiver continues reconciling with GitHub by polling and returns to the full interval when polling corroborates a delivery gap.
 

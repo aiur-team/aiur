@@ -29,8 +29,15 @@ defmodule Aiur.Ownership.Migration do
     Enum.map(tickets, &plan_one(&1, map))
   end
 
-  defp plan_one(%{ticket: t, labels: labels} = ticket, map) do
-    prefixes = labels |> Enum.flat_map(&state_prefix/1) |> Enum.filter(&Map.has_key?(map, &1)) |> Enum.uniq() |> Enum.sort()
+  @doc "Mapped prefixes that occur in no open ticket state label."
+  @spec unmatched_prefixes([%{labels: [String.t()]}], [String.t()]) :: [String.t()]
+  def unmatched_prefixes(tickets, prefixes) do
+    seen = tickets |> Enum.flat_map(&ticket_prefixes/1) |> MapSet.new()
+    prefixes |> Enum.map(&norm/1) |> Enum.uniq() |> Enum.reject(&MapSet.member?(seen, &1)) |> Enum.sort()
+  end
+
+  defp plan_one(%{ticket: t} = ticket, map) do
+    prefixes = ticket |> ticket_prefixes() |> Enum.filter(&Map.has_key?(map, &1)) |> Enum.uniq() |> Enum.sort()
 
     case prefixes do
       [] -> {:skip, t, :no_state_label}
@@ -48,6 +55,8 @@ defmodule Aiur.Ownership.Migration do
 
   defp decide(t, target, owner),
     do: {:conflict, t, labelled: "#{target.gateway_id}/#{target.daemon_key}", owner: "#{owner.gateway_id}/#{owner.daemon_key}"}
+
+  defp ticket_prefixes(%{labels: labels}), do: Enum.flat_map(labels, &state_prefix/1)
 
   defp state_prefix(label) do
     case label |> norm() |> String.split(":", parts: 2) do

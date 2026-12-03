@@ -52,6 +52,10 @@ defmodule Aiur.Gateway.Discovery do
   @spec hello_url(String.t()) :: String.t()
   def hello_url(url), do: String.trim_trailing(url, "/") <> @hello_path
 
+  @doc false
+  @spec fetch_hello(String.t()) :: {:ok, map()} | {:error, term()}
+  def fetch_hello(url), do: url |> hello_url() |> http_get()
+
   defp tailnet_targets(opts) do
     case Aiur.TailscaleFunnel.command(["status", "--json"], Keyword.take(opts, [:tailscale_executable, :tailscale_runner])) do
       {:ok, json} -> {true, peers(json, Keyword.get(opts, :port) || local_port())}

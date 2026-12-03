@@ -19,6 +19,7 @@ defmodule Aiur.Ownership.MigrateCLI do
          {:ok, tickets} <- list(opts),
          {:ok, owners} <- owners(opts) do
       actions = tickets |> Enum.map(&Map.put(&1, :owner, Map.get(owners, &1.ticket))) |> Migration.plan(targets)
+      warn_unmatched_prefixes(tickets, Map.keys(map), opts)
       report(actions, opts)
     else
       {:error, message} -> fail(opts, message, 64)
@@ -169,8 +170,16 @@ defmodule Aiur.Ownership.MigrateCLI do
 
   defp repo(opts), do: Keyword.get_lazy(opts, :repo, &Config.repo/0)
 
+  defp warn_unmatched_prefixes(tickets, prefixes, opts) do
+    for prefix <- Migration.unmatched_prefixes(tickets, prefixes) do
+      diagnostic(opts, "warning: --map prefix #{inspect(prefix)} matched no open ticket state labels")
+    end
+  end
+
   defp fail(opts, message, code) do
-    Keyword.get(opts, :error_fun, &IO.puts(:stderr, &1)).("aiur: #{message}")
+    diagnostic(opts, message)
     code
   end
+
+  defp diagnostic(opts, message), do: Keyword.get(opts, :error_fun, &IO.puts(:stderr, &1)).("aiur: #{message}")
 end

@@ -143,6 +143,11 @@ defmodule Aiur.Application.ChildrenTest do
       for child <- @always, do: assert(child in mods, "headless still needs #{inspect(child)}")
     end
 
+    test "a headless GitHub run bootstraps the sweep's ticket source" do
+      specs = AiurApp.child_specs(interactive_cli?: false, headless?: true, dashboard?: false, github_tracker?: true, repository_services?: true)
+      assert {Aiur.OpenTicketSource, [poll_on_start: true]} in specs
+    end
+
     test "agent budget socket is supervised only with a shared lease store" do
       previous_config = Application.fetch_env(:aiur, :lease_database_url)
       previous_env = System.get_env("AIUR_LEASE_DATABASE_URL")

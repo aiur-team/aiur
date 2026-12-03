@@ -48,7 +48,7 @@ defmodule Aiur.Orchestrator.MergeStateWriter do
   @doc false
   @spec foreign_issue?(Issue.t()) :: boolean()
   def foreign_issue?(%Issue{} = issue) do
-    Aiur.Instance.skip?(issue, issue.labels, :merge_reconciliation) or Tracker.foreign_state_label?(issue.labels || [])
+    Aiur.Instance.foreign?(issue, issue.labels) or Tracker.foreign_state_label?(issue.labels || [])
   end
 
   @doc false

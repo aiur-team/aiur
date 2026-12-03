@@ -40,7 +40,7 @@
       if (inbound_only) {
         if (current == target) { print "inbound_only\t1"; found = 1 }
         if (target == "@doctor") print current "\tinbound-only"
-        current = ""; current_gateway_id = current_label = current_tls_pin = current_instance_key = ""; in_allows = seen_allows = 0
+        current = ""; current_gateway_id = current_label = current_tls_pin = current_instance_key = current_label_prefix = ""; in_allows = seen_allows = 0
         return
       }
       if (current_url == "") invalid("instance " current " is missing url")
@@ -59,7 +59,7 @@
         found = 1
       }
       current = current_url = current_token_file = current_token_env = ""
-      current_gateway_id = current_label = current_tls_pin = current_instance_key = ""
+      current_gateway_id = current_label = current_tls_pin = current_instance_key = current_label_prefix = ""
       in_allows = seen_allows = 0
     }
     {
@@ -108,7 +108,7 @@
           seen_allows = in_allows = 1
           next
         }
-        if (text !~ /^(url|token_file|token_env|gateway_id|label|tls_pin_sha256|instance_key):[[:space:]]*/) invalid("unsupported instance field")
+        if (text !~ /^(url|token_file|token_env|gateway_id|label|label_prefix|tls_pin_sha256|instance_key):[[:space:]]*/) invalid("unsupported instance field")
         key = text
         sub(/:.*/, "", key)
         value = text
@@ -125,6 +125,10 @@
           if (current_label != "") invalid("duplicate label")
           if (length(value) > 64) invalid("label must be 1-64 characters")
           current_label = value
+        } else if (key == "label_prefix") {
+          if (current_label_prefix != "") invalid("duplicate label_prefix")
+          if (value !~ /^[A-Za-z0-9._-]+$/) invalid("invalid lifecycle prefix")
+          current_label_prefix = value
         } else if (key == "instance_key") {
           if (current_instance_key != "" || length(value) > 64 || value !~ /^[A-Za-z0-9_-]+$/) invalid("invalid or duplicate instance_key")
           current_instance_key = value

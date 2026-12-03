@@ -3,6 +3,7 @@ defmodule Aiur.GitHub.Client.OpenPullRequestListingTest do
 
   import Aiur.GitHub.ClientTestSupport
 
+  alias Aiur.AgentRunner.AgentReviewHandoff
   alias Aiur.GitHub.{Access, Client, CycleFetchCache, ResourceStore}
 
   setup do
@@ -12,7 +13,8 @@ defmodule Aiur.GitHub.Client.OpenPullRequestListingTest do
       ResourceStore.key_for_repo(:branch_pull_request_listing_all, "owner/repo", "open:1"),
       ResourceStore.key_for_repo(:branch_pull_request_listing_all, "owner/repo", "open:2"),
       ResourceStore.key_for_repo(:poll_branch_pull_request, "owner/repo", "35"),
-      ResourceStore.key_for_repo(:branch_pull_request, "owner/repo", "35")
+      ResourceStore.key_for_repo(:branch_pull_request, "owner/repo", "35"),
+      ResourceStore.key_for_repo(:pull_request, "owner/repo", 49)
     ]
 
     Enum.each(keys, &ResourceStore.forget/1)
@@ -122,7 +124,7 @@ defmodule Aiur.GitHub.Client.OpenPullRequestListingTest do
 
   test "strict listing refreshes an old projection before trusting its validator" do
     key = ResourceStore.key_for_repo(:branch_pull_request_listing_all, "owner/repo", "open:1")
-    :ok = ResourceStore.put_resource(key, %{"pulls" => [], "next" => nil}, etag: "old-projection")
+    :ok = ResourceStore.put_resource(key, %{"pulls" => [], "next" => nil, "projection" => 2}, etag: "old-projection")
     parent = self()
 
     request = fn call ->
@@ -133,6 +135,109 @@ defmodule Aiur.GitHub.Client.OpenPullRequestListingTest do
 
     assert {:ok, %{"labels" => [%{"name" => "agent:watch"}]}} = Client.fetch_open_pull_request_for_branch(35, request_fun: request)
     assert_received {:projection_request, nil}
+  end
+
+  test "a revalidated listing row preserves the lint gate and arms auto-merge at the reviewed head" do
+    head = String.duplicate("a", 40)
+    body = "## Agent review\n\nReviewed head: #{head}\n"
+
+    pr = %{
+      "number" => 49,
+      "node_id" => "PR_49",
+      "head" => %{"ref" => "aiur/35-readable", "sha" => head},
+      "base" => %{"ref" => "main", "repo" => %{"full_name" => "aiur-team/aiur"}},
+      "body" => body,
+      "user" => %{"login" => "worker"}
+    }
+
+    request_fun = fn
+      %{method: :get, etag: "open-list"} ->
+        {:ok, %{status: 304}}
+
+      %{method: :get, url: "https://api.github.com/repos/owner/repo/pulls?per_page=30&state=open"} ->
+        {:ok, %{status: 200, body: [pr], headers: [{"etag", "open-list"}]}}
+    end
+
+    opts = [request_fun: request_fun]
+    assert {:ok, _pr} = Client.fetch_open_pull_request_for_branch(35, opts)
+    CycleFetchCache.end_cycle()
+    assert {:ok, projected} = Client.fetch_open_pull_request_for_branch(35, opts)
+
+    issue = %Aiur.Issue{identifier: "35"}
+    review = %{"commit_id" => head, "body" => "Agent review at #{head}", "user" => %{"login" => "worker"}}
+
+    handoff_opts = [
+      agent_review: %{always_human_paths: []},
+      open_pr_fetcher: fn "35" -> {:ok, projected} end,
+      changed_paths_fetcher: fn 49 -> {:ok, ["lib/a.ex"]} end,
+      reviews_fetcher: fn 49 -> {:ok, [review]} end
+    ]
+
+    assert {:refused, :missing_passing_pre_pr, _} = AgentReviewHandoff.check(issue, "ci-wait", handoff_opts)
+
+    receipt = """
+
+    --- aiur pre-pr result ---
+    Head SHA: #{head}
+    Result: PASS
+    PASS lint-guards
+    --- end aiur pre-pr result ---
+    """
+
+    handoff_opts = Keyword.put(handoff_opts, :open_pr_fetcher, fn "35" -> {:ok, %{projected | "body" => body <> receipt}} end)
+    assert {:ok, {:arm, _pr} = decision} = AgentReviewHandoff.check(issue, "ci-wait", handoff_opts)
+
+    parent = self()
+
+    arm = fn id, sha, _opts ->
+      send(parent, {:armed, id, sha})
+      :ok
+    end
+
+    assert :ok = AgentReviewHandoff.arm(decision, issue, request_fun: request_fun, arm_auto_merge: arm, alert_fun: fn _, _, _ -> :ok end)
+    assert_received {:armed, "PR_49", ^head}
+  end
+
+  test "a listing row without a node ID looks it up and arms at the original reviewed head" do
+    head = String.duplicate("a", 40)
+    current_head = String.duplicate("b", 40)
+    pr = %{"number" => 49, "head" => %{"sha" => head}}
+    parent = self()
+
+    request_fun = fn
+      %{method: :get, url: "https://api.github.com/repos/owner/repo/pulls/49"} ->
+        send(parent, :lookup)
+        body = %{"number" => 49, "state" => "open", "node_id" => "PR_49", "head" => %{"sha" => current_head}}
+        {:ok, %{status: 200, body: body}}
+
+      %{method: :post, body: %{"variables" => variables}} ->
+        send(parent, {:mutation, variables})
+        {:ok, %{status: 200, body: %{"data" => %{"enablePullRequestAutoMerge" => %{"pullRequest" => %{"number" => 49}}}}}}
+    end
+
+    assert :ok = AgentReviewHandoff.arm({:arm, pr}, %Aiur.Issue{identifier: "35"}, request_fun: request_fun, alert_fun: fn _, message, _ -> flunk(message) end)
+    assert_received :lookup
+    assert_received {:mutation, %{"id" => "PR_49", "head" => ^head}}
+  end
+
+  test "a failed node ID lookup raises the unarmed attention without sending a mutation" do
+    head = String.duplicate("a", 40)
+    pr = %{"number" => 49, "head" => %{"sha" => head}}
+    parent = self()
+
+    request_fun = fn %{method: :get, url: "https://api.github.com/repos/owner/repo/pulls/49"} ->
+      send(parent, :lookup)
+      {:ok, %{status: 404}}
+    end
+
+    alert = fn topic, message, _opts -> send(parent, {:alert, topic, message}) end
+
+    assert :ok = AgentReviewHandoff.arm({:arm, pr}, %Aiur.Issue{identifier: "35"}, request_fun: request_fun, alert_fun: alert)
+    assert_received :lookup
+    assert_received {:alert, "ticket.35.agent.attention.agent_review_unarmed", message}
+    assert message =~ "PR #49 at #{head}"
+    assert message =~ "PR node id missing"
+    refute_received {:alert, _, _}
   end
 
   # Fourteen open pull requests on its-everdred/open-games listed at 262 KiB,
