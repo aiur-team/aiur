@@ -65,6 +65,8 @@ defmodule Aiur.Orchestrator.Dispatcher.CapacityConstraints do
 
   defp maybe_record_provider_constraint(state, _gate, _backends), do: state
 
+  defp maybe_record_github_quota_constraint(state, :unavailable), do: record_capacity_constraint(state, :github_quota, "measurement unavailable")
+
   defp maybe_record_github_quota_constraint(state, {:hold, quota}) do
     record_capacity_constraint(
       state,

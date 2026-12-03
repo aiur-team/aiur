@@ -4,6 +4,7 @@ defmodule Aiur.GitHub.Quota.WindowsAndAlertsTest do
   import Aiur.GitHub.QuotaTestSupport
 
   alias Aiur.GitHub.{Budget, Quota}
+  alias Aiur.Orchestrator.DispatchPolicy
 
   @now ~U[2026-08-09 21:00:00Z]
   @reset ~U[2026-08-09 22:00:00Z]
@@ -12,13 +13,15 @@ defmodule Aiur.GitHub.Quota.WindowsAndAlertsTest do
     assert catch_exit(Quota.snapshot!(:aiur_github_quota_not_running))
   end
 
-  test "a stalled quota server does not hold dispatch admission for the standard call timeout" do
+  test "a stalled quota server defers dispatch without waiting for the standard call timeout" do
     quota = start_quota()
     :ok = :sys.suspend(quota)
 
     try do
       probe = Task.async(fn -> Quota.dispatch_status(quota) end)
-      assert Task.yield(probe, 2_000) == {:ok, :available}
+      assert {:ok, status} = Task.yield(probe, 2_000)
+      probes = %{github_quota: status, memory_mb: :unavailable, memory_threshold_mb: nil, fd_sample: :unavailable}
+      assert {:hold, %{signal: :github_quota, measured: :unavailable}} = DispatchPolicy.admission_gate(probes)
     after
       :ok = :sys.resume(quota)
     end

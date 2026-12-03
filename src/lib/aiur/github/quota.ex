@@ -125,12 +125,11 @@ defmodule Aiur.GitHub.Quota do
     :exit, _reason -> :ok
   end
 
-  @spec dispatch_status(GenServer.server()) :: :available | {:hold, hold()}
+  @spec dispatch_status(GenServer.server()) :: :available | :unavailable | {:hold, hold()}
   def dispatch_status(server \\ __MODULE__) do
-    # Admission runs on the orchestrator. The transport still enforces quota
-    # for requests when this advisory probe cannot get a prompt answer.
     GenServer.call(server, :dispatch_status, @dispatch_status_timeout_ms)
   catch
+    :exit, {:timeout, _call} -> :unavailable
     :exit, _reason -> :available
   end
 
