@@ -24,6 +24,48 @@ defmodule AiurEngineOneshotTest do
     assert out2 =~ "TOK=shell|"
   end
 
+  test "env-only mode does not read cwd or home dotenv files" do
+    dir = Aiur.TestSupport.tmp_root!("aiur-env-only")
+    home = Path.join(dir, "home")
+    repo = Path.join(dir, "repo")
+    File.mkdir_p!(Path.join(home, ".aiur"))
+    File.mkdir_p!(repo)
+    File.write!(Path.join(repo, ".env"), "FROM_REPO=leaked\n")
+    File.write!(Path.join(home, ".aiur/.env"), "FROM_HOME=leaked\n")
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(dir) end)
+
+    src = "cd #{repo}; source #{engine()}; load_dotenv; printf '%s|%s' \"${FROM_REPO-unset}\" \"${FROM_HOME-unset}\""
+    {out, 0} = System.cmd("bash", ["-c", src], env: [{"AIUR_SECRETS_FROM_ENV", "1"}, {"FROM_REPO", nil}, {"FROM_HOME", nil}, {"HOME", home}])
+
+    assert out == "unset|unset"
+  end
+
+  # Launcher-contract guard (passes on main): the hosted preflight runs inside
+  # AgentControlCLI.status/0, so the engine expression must stay unchanged.
+  test "status still calls AgentControlCLI.status() over RPC" do
+    {out, 0} =
+      run_sourced_engine(
+        ~s|run_control_rpc() { printf 'RPC:%s\\n' "$1"; }; cmd_status|,
+        [{"AIUR_AGENT_WORKSPACE", nil}, {"AIUR_EXECUTOR_ID", nil}]
+      )
+
+    assert out =~ "RPC:Aiur.AgentControlCLI.status()"
+    refute out =~ "IO.puts(:stderr"
+  end
+
+  # Launcher-contract guard: agent workspaces carry an explicit empty local
+  # caller hint when invoking the status RPC.
+  test "status carries its local caller hint over RPC" do
+    {out, 0} =
+      run_sourced_engine(
+        ~s|run_control_rpc() { printf 'RPC:%s\\n' "$1"; }; cmd_status|,
+        [{"AIUR_AGENT_WORKSPACE", "test-workspace"}]
+      )
+
+    assert out =~ ~s|RPC:Aiur.AgentControlCLI.status(as: "")|
+    refute out =~ "IO.puts(:stderr"
+  end
+
   # #2638: `./.env` is the more specific scope, so it loads before
   # `~/.aiur/.env`, and GitHub credentials resolve as one group from the first
   # file that declares any member. A global GITHUB_APP_* triple must never
@@ -260,7 +302,7 @@ defmodule AiurEngineOneshotTest do
       )
 
     assert out =~
-             "RPC:Aiur.AgentControlCLI.todo([\"11\", \"12\", \"13\"], only: true, budget_ms: 104000, emit_exit_marker: true)"
+             "RPC:Aiur.AgentControlCLI.todo([\"11\", \"12\", \"13\"], only: true, budget_ms: 104000, emit_exit_marker: true"
   end
 
   # #2519: the shared 10s control budget killed `--todo … --only` every time,

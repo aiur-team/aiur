@@ -139,7 +139,18 @@ defmodule Aiur.DecisionAttentionTest do
     {pid, name} =
       start_attention(
         decision_store: store,
-        decision_projector: fn payload, opts -> DecisionStore.project_attention(payload, opts, store) end,
+        decision_projector: fn payload, opts ->
+          DecisionStore.project_attention(
+            Map.merge(payload, %{
+              "audience" => :creator,
+              "authority" => "human_required",
+              "reversibility" => "irreversible",
+              "context" => %{"authority_basis" => "product"}
+            }),
+            opts,
+            store
+          )
+        end,
         alert_emitter: fn attention -> send(test_pid, {:decision_alert, attention}) end,
         resolution_emitter: fn attention -> send(test_pid, {:decision_resolved, attention}) end
       )
@@ -149,12 +160,10 @@ defmodule Aiur.DecisionAttentionTest do
 
     receive_barrier({:decision_alert, %{slug: "operator-decision"}})
 
-    # Both open and deferred decisions still need an answer.
+    # An unanswered attention keeps re-asking.
     send(pid, {:reask, {identifier, "operator-decision"}})
     :sys.get_state(pid)
     receive_barrier({:decision_alert, %{slug: "operator-decision"}})
-    assert {:ok, %{decision: deferred}} = DecisionStore.defer(decision.decision_id, [actor: %{kind: :operator, id: "test"}], store)
-    assert deferred.decision_status == :deferred
     send(pid, {:reask, {identifier, "operator-decision"}})
     :sys.get_state(pid)
     receive_barrier({:decision_alert, %{slug: "operator-decision"}})
@@ -169,7 +178,7 @@ defmodule Aiur.DecisionAttentionTest do
     assert {:ok, %{status: :accepted}} =
              DecisionStore.answer(
                decision.decision_id,
-               %{"idempotency_key" => "answer", "expected_version" => deferred.version, "custom_response" => "Use the current scope."},
+               %{"idempotency_key" => "answer", "expected_version" => decision.version, "custom_response" => "Use the current scope."},
                [actor: %{kind: :operator, id: "test"}],
                store
              )

@@ -55,6 +55,31 @@ defmodule Aiur.Memory.Tracker do
     {:ok, issue_entries()}
   end
 
+  @doc "Adds a development-seeded issue to the configured in-memory tracker."
+  @spec add_issue(Issue.t()) :: :ok | {:error, :duplicate_id | :duplicate_identifier}
+  def add_issue(%Issue{} = issue) do
+    issues = configured_issues()
+
+    cond do
+      Enum.any?(issues, fn
+        %Issue{id: id} -> id == issue.id
+        _ -> false
+      end) ->
+        {:error, :duplicate_id}
+
+      Enum.any?(issues, fn
+        %Issue{identifier: identifier} -> identifier == issue.identifier
+        _ -> false
+      end) ->
+        {:error, :duplicate_identifier}
+
+      true ->
+        Application.put_env(:aiur, :memory_tracker_issues, issues ++ [issue])
+        send_event({:memory_tracker_issue_added, issue})
+        :ok
+    end
+  end
+
   @spec fetch_issues_by_states([String.t()]) :: {:ok, [Issue.t()]} | {:error, term()}
   def fetch_issues_by_states(state_names) do
     fetch_issues_by_states(state_names, [])
@@ -106,7 +131,7 @@ defmodule Aiur.Memory.Tracker do
         update_issue_state(issue_id, state_name)
 
       {:ok, expected_state} when is_binary(expected_state) or expected_state == :none ->
-        update_issue_state_if_current(issue_id, state_name, expected_state)
+        :global.trans({{__MODULE__, :issues}, self()}, fn -> update_issue_state_if_current(issue_id, state_name, expected_state) end, [node()])
 
       {:ok, _invalid} ->
         {:error, :invalid_expected_state}
@@ -127,7 +152,7 @@ defmodule Aiur.Memory.Tracker do
 
   @spec remove_label(String.t(), String.t()) :: :ok | {:error, term()}
   def remove_label(issue_id, label) do
-    remove_configured_label(issue_id, label)
+    :global.trans({{__MODULE__, :issues}, self()}, fn -> remove_configured_label(issue_id, label) end, [node()])
     send_event({:memory_tracker_remove_label, issue_id, label})
     :ok
   end
@@ -181,7 +206,7 @@ defmodule Aiur.Memory.Tracker do
   defp remove_issue_label(issue, issue_id, label) do
     if Issue.identifier_matches?(issue.id, issue.identifier, issue_id) do
       labels = Enum.reject(issue.labels, &(&1 == label))
-      %{issue | labels: labels, paused: issue.paused and not String.ends_with?(label, ":paused")}
+      %{issue | labels: labels, paused: issue.paused and not String.ends_with?(label, ":paused"), parked: issue.parked and not String.ends_with?(label, ":parked")}
     else
       issue
     end
@@ -196,7 +221,9 @@ defmodule Aiur.Memory.Tracker do
   end
 
   defp send_event(message) do
-    case Application.get_env(:aiur, :memory_tracker_recipient) do
+    recipient = Process.get(:memory_tracker_recipient) || Application.get_env(:aiur, :memory_tracker_recipient)
+
+    case recipient do
       pid when is_pid(pid) -> send(pid, message)
       _ -> :ok
     end

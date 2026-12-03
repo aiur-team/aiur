@@ -37,13 +37,13 @@ defmodule Aiur.GitHub.LabelsTest do
     end
 
     test "seeds the complete runtime states and keeps modifiers orthogonal" do
-      expected_modifiers = ~w(merge-queued ci-red body-fix paused-usage-limit paused-decision paused-agent retrying blocked handed-off)
+      expected_modifiers = ~w(merge-queued ci-red paused-usage-limit paused-decision paused-agent retrying blocked handed-off)
       labels = Labels.label_set("agent", ["codex"])
 
       assert Labels.state_suffixes() ==
-               ~w(todo in-progress ci-wait human-review rework merging done error cancelled canceled)
+               ~w(todo in-progress ci-wait human-review rework merging done error cancelled budget-exhausted)
 
-      assert Enum.all?(expected_modifiers, &(("agent:" <> &1) in Labels.reason_modifier_labels("agent")))
+      assert Labels.reason_modifier_labels("agent") == Enum.map(expected_modifiers, &("agent:" <> &1))
       assert Enum.all?(expected_modifiers, &(("agent:" <> &1) in labels))
       assert Enum.all?(expected_modifiers, &Labels.reason_modifier_suffix?/1)
       assert Enum.all?(expected_modifiers, &Labels.marker_suffix?/1)
@@ -58,7 +58,6 @@ defmodule Aiur.GitHub.LabelsTest do
       assert Labels.runtime_reason_modifier(:waiting_for_dependency) == "blocked"
       assert Labels.runtime_reason_modifier(:merge_queue) == "merge-queued"
       assert Labels.runtime_reason_modifier(:ci_red) == "ci-red"
-      assert Labels.runtime_reason_modifier(:body_fix) == "body-fix"
       assert Labels.runtime_reason_modifier(:handed_off) == "handed-off"
       assert Labels.runtime_reason_modifier(:workspace_ownership_waiting) == "handed-off"
     end

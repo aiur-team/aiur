@@ -51,6 +51,20 @@ defmodule VoiceConverse.Events do
     @type t :: %__MODULE__{id: String.t()}
   end
 
+  defmodule Usage do
+    @moduledoc "Cumulative session usage at a completed turn or session boundary."
+    @enforce_keys [:snapshot, :boundary]
+    defstruct [:snapshot, :boundary]
+    @type t :: %__MODULE__{snapshot: map(), boundary: :turn_end | :session_end}
+  end
+
+  defmodule ModelUsage do
+    @moduledoc "A provider-reported model usage delta for one completed response."
+    @enforce_keys [:delta]
+    defstruct [:delta]
+    @type t :: %__MODULE__{delta: map()}
+  end
+
   defmodule Closed do
     @moduledoc "The provider conversation ended."
     @enforce_keys [:reason]
@@ -103,10 +117,13 @@ defmodule VoiceConverse.Events do
   @all [
     UserTranscript,
     AgentText,
+    VoiceConverse.Events.AgentTextTiming,
     AgentAudio,
     Interruption,
     ToolCall,
     ProviderConversationId,
+    Usage,
+    ModelUsage,
     Closed,
     Error
   ]
@@ -114,10 +131,13 @@ defmodule VoiceConverse.Events do
   @type t ::
           UserTranscript.t()
           | AgentText.t()
+          | VoiceConverse.Events.AgentTextTiming.t()
           | AgentAudio.t()
           | Interruption.t()
           | ToolCall.t()
           | ProviderConversationId.t()
+          | Usage.t()
+          | ModelUsage.t()
           | Closed.t()
           | Error.t()
 

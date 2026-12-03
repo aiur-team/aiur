@@ -291,12 +291,12 @@ defmodule Aiur.Codex.TurnLoopTest do
 
       payload = %{
         "method" => "thread/status/changed",
-        "params" => %{"status" => %{"type" => "idle"}}
+        "params" => %{"threadId" => "thread-1", "status" => %{"type" => "idle"}}
       }
 
       assert {:continue, _state} =
                TurnLoop.handle_method(
-                 %{port: port},
+                 %{port: port, thread_id: "thread-1"},
                  base_state(),
                  payload,
                  Jason.encode!(payload),
@@ -305,7 +305,7 @@ defmodule Aiur.Codex.TurnLoopTest do
 
       assert {:ok, :turn_completed} =
                TurnLoop.handle_method(
-                 %{port: port},
+                 %{port: port, thread_id: "thread-1"},
                  %{
                    base_state()
                    | turn_started?: true,
@@ -322,7 +322,7 @@ defmodule Aiur.Codex.TurnLoopTest do
 
     test "idle waits for paired interrupted completion while pause is pending" do
       port = open_cat_port()
-      idle = %{"method" => "thread/status/changed", "params" => %{"status" => %{"type" => "idle"}}}
+      idle = %{"method" => "thread/status/changed", "params" => %{"threadId" => "thread-1", "status" => %{"type" => "idle"}}}
 
       control = %{request_id: 7, generation: 3}
 
@@ -335,7 +335,7 @@ defmodule Aiur.Codex.TurnLoopTest do
       }
 
       assert {:continue, idle_state} =
-               TurnLoop.handle_method(%{port: port}, state, idle, Jason.encode!(idle), idle["method"])
+               TurnLoop.handle_method(%{port: port, thread_id: "thread-1"}, state, idle, Jason.encode!(idle), idle["method"])
 
       assert Map.drop(idle_state, [:interrupt_idle_seen?, :interrupt_idle_payload]) ==
                Map.drop(state, [:interrupt_idle_seen?, :interrupt_idle_payload])
@@ -346,7 +346,7 @@ defmodule Aiur.Codex.TurnLoopTest do
 
       assert {:paused, %{control: ^control, turn_id: "turn-1", details: ^interrupted}} =
                TurnLoop.handle_method(
-                 %{port: port},
+                 %{port: port, thread_id: "thread-1"},
                  idle_state,
                  interrupted,
                  Jason.encode!(interrupted),
@@ -358,7 +358,7 @@ defmodule Aiur.Codex.TurnLoopTest do
 
     test "idle waits for paired interrupted completion for operator delivery" do
       port = open_cat_port()
-      idle = %{"method" => "thread/status/changed", "params" => %{"status" => %{"type" => "idle"}}}
+      idle = %{"method" => "thread/status/changed", "params" => %{"threadId" => "thread-1", "status" => %{"type" => "idle"}}}
 
       state = %{
         base_state()
@@ -368,7 +368,7 @@ defmodule Aiur.Codex.TurnLoopTest do
       }
 
       assert {:continue, idle_state} =
-               TurnLoop.handle_method(%{port: port}, state, idle, Jason.encode!(idle), idle["method"])
+               TurnLoop.handle_method(%{port: port, thread_id: "thread-1"}, state, idle, Jason.encode!(idle), idle["method"])
 
       assert Map.drop(idle_state, [:interrupt_idle_seen?, :interrupt_idle_payload]) ==
                Map.drop(state, [:interrupt_idle_seen?, :interrupt_idle_payload])
@@ -379,7 +379,7 @@ defmodule Aiur.Codex.TurnLoopTest do
 
       assert {:ok, :turn_interrupted_for_operator_message} =
                TurnLoop.handle_method(
-                 %{port: port},
+                 %{port: port, thread_id: "thread-1"},
                  idle_state,
                  interrupted,
                  Jason.encode!(interrupted),

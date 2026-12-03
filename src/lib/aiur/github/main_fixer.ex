@@ -1,6 +1,6 @@
 defmodule Aiur.GitHub.MainFixer do
   @moduledoc false
-  alias Aiur.GitHub.{Config, Errors, Labels, Transport, WriteThrough}
+  alias Aiur.GitHub.{Access, Config, IssueCreation, Labels, WriteThrough}
   alias Aiur.{Issue, MergePolicy}
 
   @marker ~r/<!-- aiur:main-watch signature=([a-f0-9]{64}) sha=([a-f0-9]{40}) -->/
@@ -34,20 +34,16 @@ defmodule Aiur.GitHub.MainFixer do
 
   @spec create(map(), keyword()) :: {:ok, map()} | {:error, term()}
   def create(body, opts) do
-    with {:ok, {owner, repo}} <- Transport.parse_repo(), {:ok, token} <- Transport.require_token(opts), :ok <- Labels.ensure(owner, repo, token, body["labels"], opts) do
-      case Keyword.get(opts, :request_fun, &Transport.default_request_fun/1).(%{
-             method: :post,
-             url: "#{Transport.base_url()}/repos/#{owner}/#{repo}/issues",
-             token: token,
-             body: body,
-             caller: "main_fixer_create"
-           }) do
+    with {:ok, {owner, repo}} <- Access.parse_repo(), {:ok, token} <- Access.require_token(opts), :ok <- Labels.ensure(owner, repo, token, body["labels"], opts) do
+      opts = Keyword.merge(opts, caller: "main_fixer_create", reason: "No repair ticket for this exact integration-branch failure signature and commit.")
+
+      case IssueCreation.post({owner, repo}, token, body, opts) do
         {:ok, %{status: 201, body: %{"number" => _} = issue}} ->
           WriteThrough.issue(issue)
           {:ok, issue}
 
         {:ok, response} ->
-          {:error, Errors.github_status_error(response)}
+          {:error, Access.github_status_error(response)}
 
         {:error, reason} ->
           {:error, reason}

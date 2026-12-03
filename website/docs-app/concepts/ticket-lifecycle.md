@@ -1,5 +1,7 @@
 # How a ticket flows
 
+For a visual happy-path timeline, see [Ticket lifecycle timeline](/concepts/lifecycle). This page remains the label and lifecycle reference.
+
 A ticket moves from being filed, to a labelled queue, to an isolated agent run,
 to a draft PR, through CI and review, and finally to a merge that closes the
 issue. This page is the full end-to-end lifecycle: what the operator does at
@@ -15,36 +17,40 @@ signal trustworthy.
 
 ### State labels
 
-There are exactly **ten** state suffixes (`src/lib/aiur/github/labels.ex:23-25`):
+There are **ten** workflow state suffixes:
 
 ```text
-todo  in-progress  ci-wait  human-review  rework  merging  done  error  cancelled  canceled
+todo  in-progress  ci-wait  human-review  rework  merging  done  error  cancelled  budget-exhausted
 ```
 | Label | Meaning |
 | --- | --- |
 | `agent:todo` | Queued and dispatchable. |
 | `agent:in-progress` | An agent run is active. |
 | `agent:ci-wait` | Code complete; waiting for terminal CI. Active for polling but **never dispatchable**. |
-| `agent:human-review` | CI passed; the PR is ready for human review. |
+| `agent:human-review` | CI passed; the PR is ready for human review. The landing watcher applies the configured `merge_policy.review_policy` after its current-head review, required-check, and command gates pass; ticket state alone does not decide the landing action. |
 | `agent:rework` | CI or review requires another run. |
 | `agent:merging` | An accepted PR entering merge. Active for polling but **never dispatchable**. |
 | `agent:done` | Work complete. Terminal. |
-| `agent:error` | The agent hit an execution failure. In neither the active nor the terminal set, so it is never auto-redispatched — an operator (or bounded auto-resume on transient causes) must clear it. With `pr_health.enabled`, an error ticket whose open, non-draft PR has a blocking `CHANGES_REQUESTED` review at its head moves to `agent:rework` once per review. |
-| `agent:cancelled` / `agent:canceled` | Terminal cancellation. **Both spellings exist**; both are real labels. |
+| `agent:error` | The agent hit an execution failure. In neither the active nor the terminal set, so it is never auto-redispatched — an operator (or bounded auto-resume on transient causes) must clear it. A passing CI rerun moves an unpaused error ticket with a linked PR to `agent:rework`; with `pr_health.enabled`, a blocking `CHANGES_REQUESTED` review at the current head also moves it to rework once per review. |
+| `agent:budget-exhausted` | The ticket reached its configured USD spend cap. Aiur persisted the exhaustion fence, stopped its agent, and closed the ticket. This is terminal and distinct from failure or cancellation. |
+| `agent:cancelled` | Terminal cancellation. Historical `agent:canceled` labels read as `cancelled`. |
 
-The terminal states are exactly `done | cancelled | canceled`
-(`src/lib/aiur/github/state_policy.ex:23,31`). The two `@no_agent_work_states`
+The built-in terminal states are `done | cancelled | budget-exhausted`
+(`Aiur.GitHub.StatePolicy`). The two `@no_agent_work_states`
 — `merging` and `ci-wait` — stay active for polling and fence purposes but are
-never dispatchable (`src/lib/aiur/orchestrator/dispatch_policy/issue_states.ex:27,63`).
+never dispatchable (`Aiur.Orchestrator.DispatchPolicy.IssueStates`).
+
+The [standalone Mix example](https://github.com/aiur-team/aiur/tree/main/packages/elixir/run_consumer)
+uses this state gate and runs a backend session without booting the daemon.
 
 ### Markers are not states
 
-**`agent:paused` is not a state label.** Five suffixes are **markers**,
+**`agent:paused` is not a state label.** Six suffixes are **markers**,
 deliberately kept out of the state machine so the orchestrator never treats
-them as dispatch states (`src/lib/aiur/github/labels.ex:31-35`):
+them as dispatch states (`src/lib/aiur/github/labels.ex`):
 
 ```text
-watch  paused  parked  queued  rate-limit-fallback
+watch  paused  parked  queued  rate-limit-fallback  premise-changed
 ```
 | Marker | Meaning |
 | --- | --- |
@@ -53,9 +59,29 @@ watch  paused  parked  queued  rate-limit-fallback
 | `agent:parked` | Operator-held: no dispatch and no comment-driven rework. |
 | `agent:queued` | Build queue membership; does not authorize or trigger dispatch. Before downgrading to a release without this marker, run `aiur queue clear --remove-markers --yes` and wait for success. It keeps `agent:todo`; budget-held writes resume on retry. Older releases can misread the marker as a conflicting state. |
 | `agent:rate-limit-fallback` | Records automatic ownership of a usage-limit fallback. |
+| `agent:premise-changed` | A decision listed on the ticket's `Premises:` line was revised, superseded or mooted. Aiur sets it on open tickets and wakes the Executor with the old and new answer; the Executor removes it after reviewing the ticket. |
+
+**UI tickets wait for an approved design.** A `todo` ticket labelled `area:ui`
+or `role:ui` is not dispatched until its body has a `Design:` line naming the
+Claude Design export in the repo and a human has added `design:approved`.
+
+`aiur resume` reports `ticket_design_required` for such a ticket. Tickets past
+`todo` are not held. See
+[UI work starts from Claude Design](https://github.com/aiur-team/aiur/blob/main/docs/design/README.md).
 
 Markers **survive state swaps** (`GitHub.IssueState`): they overlay a state
 rather than replacing it.
+
+Operator-applied `agent:paused`, `agent:executor:<owner>`, and
+`agent:conversation` holds expire 24 hours after the label was applied.
+Aiur posts a reminder about one hour before expiry. When it first finds an
+already expired hold, it gives the operator an hour from the reminder before
+removing the label.
+
+Remove and reapply the label to renew it for another 24 hours. If Aiur and
+an operator share the same PAT account, apply
+`agent:paused` from a distinct operator account to enable expiry. See
+[GitHub polling](/apis/github-polling#poll-cadence).
 
 ### Who writes each transition
 
@@ -70,22 +96,102 @@ through the review half of the lifecycle. (`shared-agent-instructions.md` is
 | `rework` | orchestrator: CI failure, comment-driven wake, human-review rejection; a merged PR whose remaining open PR carries unresolved review findings | `ci_lifecycle/outcome.ex:294-301`; `comment_wake.ex:950`; `human_review.ex:144-147`; `merged_ticket_reconciler.ex:130-202` |
 | `todo` | orchestrator: human-review revert with no open PR; error-latch reset | `human_review.ex:149-152`; `pause_resume/tracker_control.ex:307` |
 | `human-review`, `merging` | **the agent itself**, via the `aiur_set_ticket_state` tool; the orchestrator on merge when a remaining open PR merely awaits review | `shared-agent-instructions.md:44,49,120`; `merged_ticket_reconciler.ex:130-202` |
-| `done` | orchestrator on merge — only when the merged PR's body carries a closing keyword for the ticket *and* no blocking open PR remains | `merged_ticket_reconciler.ex:92-129`; `comment_wake.ex:46` |
-| `error` | orchestrator: lifetime-thrash latch, retry exhaustion | `dispatcher.ex:2165,2208`; `retry_engine.ex:762` |
+| `done` | orchestrator on merge when the PR carries closing evidence and no blocking open PR remains; pending outcomes do not hold dependents | `merged_ticket_reconciler.ex`; `comment_wake.ex:46` |
+
+| `error` | orchestrator: retry exhaustion | `retry_engine.ex` |
+
+A workspace ownership receipt store timeout defers dispatch by one configured
+dispatch interval and preserves the ticket's current retry attempt.
+
+## Stalled prerequisites
+
+Commands shows one recovery decision per stalled prerequisite, along with the
+number of tickets it holds. A confirmed error, triage park, lifetime dispatch
+latch, cross-repository prerequisite, or stalled draft handoff can raise a
+Command even when all worker slots are occupied.
+
+The sweep also handles optimistic dependents stranded after their prerequisite
+merged.
+
+Healthy prerequisites and manual holds do not trigger reminders. An unattended
+run shows the Command in Needs you. The sweep runs while dispatch is unpaused.
+Confirmed recovery withdraws the Command. A later stall opens a fresh Command.
+
+The lifetime dispatch latch parks the ticket for triage and uses the same
+recovery Command. Choose retry, re-plan, split, remove an edge, or close to
+record the plan. Apply it through the existing tracker or Aiur controls. To
+retry a latched ticket, first run `aiur reset-budget <ticket>`.
+
+
+## Review and outcome gates
+
+Use `creator-facing` when a ticket needs creator review. When the store is
+readable, a `human-review` handoff requires an open Command routed to the
+creator. If outcome evidence stays unreadable for ten minutes, Aiur alerts
+and allows the next handoff attempt to continue through the remaining PR checks.
+
+New dispatch holds for up to ten minutes when the blocking Command store or
+spend-cap evidence is unreadable. The next dispatch check after the deadline
+alerts and proceeds without the unreadable evidence. Tracker backoff still
+applies. A successful store read restores normal enforcement.
+
+A worker in `rework` can hand the ticket to `human-review` after its latest
+round PR merges. The same creator Command check and outage deadline apply.
+Any open replacement PR goes through the normal PR handoff checks.
+
+Use `engineering-only` for engineering review. With readable evidence, handoff
+requires an open Command with `audience: executor`. The same outage deadline
+applies.
+
+After merge, the ticket reaches `done` without a creator verdict. Its open
+Command remains available to creator and Executor; answers retain actor,
+reason, and time. Pending outcomes use no worker slots or turns and hold no
+dependents or queue work. “Needs changes” creates a separate epic follow-up;
+it never reopens the blocker.
+
+A pending PR `Post-deploy check:` remains recorded for completion on
+`/post-deploy`, but does not hold the merged ticket or its dependents open. For
+an epic, add `epic` and list `Children: #123, #124` plus optional
+`Follow-ups: #125` in its body. The epic itself stays open while any listed
+issue is open or has `needs-triage`.
+
+These labels and fields are the OGM contract. Opt in with `creator-facing`,
+`engineering-only`, `epic`, or a post-deploy record. Use Command APIs for cards
+and outcomes; retry through durable projections. Missing outcomes do not hold
+merged work; missing epic relationships keep it open. Create follow-ups
+idempotently.
+
 
 When the no-op turn bound or normal turn limit stops an agent, a newly opened or
 moved PR goes to `ci-wait` while checks are pending or unavailable. Once CI
 finishes, the ticket goes to `human-review`.
 
-At the no-op bound, verified rework with no new PR head becomes `error`. Other
-no-op-bound tickets keep their state and receive an alert. A normal turn limit
+Fresh dispatch, rework, resume, and retry use the same native dependency gate.
+When a prerequisite still holds the ticket at the no-op bound, Aiur releases
+the worker and keeps the ticket eligible to dispatch automatically after the
+dependency clears.
+
+At the no-op bound, verified rework with no new PR head becomes `error`, and so
+does a ticket whose open PR fails the handoff freshness check. Kept active,
+it would be redispatched into the same no-op turns. Other no-op-bound
+tickets keep their state and receive an alert. A normal turn limit
 leaves the state unchanged when no PR head moved.
 
-When the poll sees a GitHub ticket enter `rework`, whoever applied the label, the
-daemon cancels the PR head's queued and running `ci` and `pr body` runs, so
-merge-queue runs get those runners. The agent's next
-push starts fresh checks. A rework handback without a push leaves those runs
-cancelled, and CI recovery raises an attention for that head.
+A `ci-wait` ticket whose ready PR has a required check that already failed goes
+to `rework` without waiting for the checks still running on that head. The rework
+comment lists the failed checks with each one's first error lines. A failure the
+CI recovery would rerun as a flake still waits for the run to finish.
+
+Some failures are not about the code and never send a ticket to `rework`:
+
+- A gate job such as `required` that failed only because its upstream jobs were cancelled counts as a cancelled run. Aiur retries once when a job timeout is confirmed. It raises an attention if the retry is cancelled.
+- A check GitHub never started, for billing, a spending limit or a `startup_failure`, leaves the verdict pending.
+
+A repository whose CI runs outside hosted Actions sets `agent.ci_failed_rework: false`, and no CI failure reworks its tickets.
+
+Entering rework keeps the current PR checks running. A body edit or review reply
+can complete rework on the same head and keep its results. In Aiur's repository,
+a new push starts fresh checks and supersedes the previous CI run.
 
 State writes are optimistic-concurrency guarded: they carry an `expected_state:`
 that returns `{:error, {:stale_issue_state, ...}}` when the issue has moved
@@ -110,19 +216,41 @@ goes to `ci-wait` instead when the PR is approved and that approval carries to
 the head: approved at the head, or only merge drift since. A rework handback
 keeps `human-review`.
 
+While an Executor message such as an `aiur rework --reason` is waiting for
+delivery, the state tool refuses writes to `ci-wait` and `human-review` and
+tells the worker to read and act on the message. Delivery releases that hold.
+
+A draft PR cannot enter `ci-wait` or `human-review`. The one exception is a
+draft blocked from outside the ticket, such as a stop rule or a gate the ticket
+cannot pass.
+
+The worker passes the cause as `outside_blocker`, the ticket goes to
+`human-review` with its PR still a draft, and the reviewer gets a
+`ticket.<id>.agent.draft_handoff` alert naming the PR and the cause.
+
 The state tool reports the applied `state` and the
 `requested_state` separately. An approval redirect includes
 `result.reason: "approval_carries_to_pr_head"`; it does not mean CI is pending
 or that the worker must update its branch.
 
-A rework handback to `ci-wait` or `human-review` must answer the latest
-blocking review. Its numbered `file:line` items form the rework prompt's
-checklist. The agent passes one `review_findings` answer per item: `fixed`
-with a commit, or `disputed` with evidence.
+A handback to `ci-wait` or `human-review` must answer the latest blocking
+review. This applies while that review has numbered items, even if the worker
+moved the ticket to `in-progress` first. Every numbered item in the review becomes an
+entry in the rework prompt's checklist, whether or not it names a `file:line`.
 
-The write is refused if an item has no answer. It is refused if a `fixed`
-commit is not a branch commit since the review, or if no such commit changed
-the item's file. Merge commits do not count.
+The agent passes one `review_findings` answer per item: `fixed` with a commit,
+or `disputed` with evidence. An item that names no file may instead be `fixed`
+by a PR body edit made after the review.
+
+The write is refused if an item has no answer, and the refusal names each
+unanswered item. It is refused if a `fixed` commit is not a branch commit since
+the review, or if no such commit changed the item's file. Merge commits do not
+count.
+
+A run that stops at `agent.max_turns` or the no-op bound is not handed back
+automatically while the review still has findings. The ticket stays in
+`rework`. A `ticket.<id>.agent.rework_findings_open` alert lists the items that
+remain.
 
 The write is also refused with no commit since the review, unless every item
 is disputed or the PR body was edited after the review. A body edit covers a
@@ -146,9 +274,12 @@ state, or `todo` if only a released claim survives. Parked or untriaged tickets
 without it are alerted and left alone. An open workflow ticket with no live
 agent or scheduled claim is re-queued and alerted.
 
-Agents use `aiur_set_epic` for local general-epic overrides, up to 200 ids.
+Agents use `aiur_set_lane` for local lane overrides, up to 200 ids.
 These preserve GitHub labels and record the acting ticket; `backfill: true`
-marks an unconfirmed guess. See [epic commands](../reference/cli.md#build-history-epic-commands).
+marks an unconfirmed guess.
+
+`aiur_history_export` gives only `history-backfill`
+tickets capped, resumable pages from local History; see [History backfill](./build-history#history-backfill). See [lane commands](../reference/build-history-commands#lanes).
 
 ### Model labels
 
@@ -182,6 +313,14 @@ could not be read — and which model ran instead.
 `model:<family>` for each family your CLIs report. It creates no version-specific labels
 and never deletes ones a repository already has; those keep working as exact pins.
 
+Codex applies the selected model and reasoning effort when it resumes a saved
+thread. To change a running Codex ticket, update its `model:codex-<model>` and
+`model:<effort>` labels, such as `model:codex-gpt-5.5` and `model:low`.
+
+Aiur reads the labels and Codex routing again before the next continuation turn
+and keeps the same thread. Other backends pick up a label change at their next
+session start.
+
 ## Build queue
 
 **Stacked pull requests.** A dependent PR may target an open, unmerged direct `blocked_by` blocker's head branch. CI uses held edges and delivered PR facts (valid for 24 hours), independent of dispatch freshness. Missing facts or a merged/closed blocker restore `tracker.base_branch`. Retarget to integration before merge.
@@ -192,7 +331,7 @@ and never deletes ones a repository already has; those keep working as exact pin
 rebase rewritten history, and keep its PR draft until every blocker merges. When its own work is done,
 it parks for blocker merge, then restacks onto the integration branch before CI handoff.
 
-Promotion and dispatch follow the same ladder: `pr_opened` → `pr_ci_green` → `pr_approved` → `pr_merged` (default) → `issue_closed`. Later stages satisfy earlier triggers; missing or stale evidence holds dispatch. `agent:queued` marks membership; `agent:todo` requests dispatch. See [Start trigger](/concepts/build-orders#start-trigger).
+Promotion and dispatch follow the same ladder: `pr_opened` (default) → `pr_ci_green` → `pr_approved` → `pr_merged` → `issue_closed`. Later stages satisfy earlier triggers; missing or stale evidence holds dispatch. `agent:queued` marks membership; `agent:todo` requests dispatch. See [Start trigger](/concepts/build-orders#start-trigger).
 
 Item states are projections, not tracker labels:
 
@@ -243,11 +382,14 @@ stateDiagram-v2
     done --> [*]
 
     inprogress --> error: retry exhausted
+    inprogress --> budgetexhausted: ticket spend cap reached
     rework --> error: retry exhausted
     error --> todo: latch reset
+    budgetexhausted --> [*]
 
     todo: agent:todo
     inprogress: agent:in-progress
+    budgetexhausted: agent:budget-exhausted
     ciwait: agent:ci-wait
     humanreview: agent:human-review
     rework: agent:rework

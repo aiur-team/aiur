@@ -18,6 +18,10 @@ defmodule Aiur.GitHub.Listeners.Comments.Poll do
   # state it was handed, so its result can be folded into a newer one.
   @spec run(Cursor.t(), Input.t(), keyword()) :: term()
   def run(%Cursor{} = state, %Input{} = input, opts) do
+    if opts[:repo_stream_only], do: {:ok, state.issue_list_cache, [], poll_prepared_targets([], opts)}, else: run_target_poll(state, input, opts)
+  end
+
+  defp run_target_poll(state, input, opts) do
     case run_comment_poll_setup(state, input, opts) do
       {:ok, cache, human_review_targets, targets, poll_opts} ->
         {:ok, cache, human_review_targets, poll_prepared_targets(targets, poll_opts)}
@@ -126,10 +130,8 @@ defmodule Aiur.GitHub.Listeners.Comments.Poll do
     {cursor, %{connectivity: [connectivity], pr_review_seen_at: seen, pr_draft_observations: Map.get(polled, :pr_draft_observations, [])}}
   end
 
-  defp poll_prepared_targets([], _poll_opts), do: :no_targets
-
   defp poll_prepared_targets(targets, poll_opts) when is_list(targets) do
-    {targets, GithubCommentsPoller.poll(targets, poll_opts)}
+    if targets == [] and not Keyword.get(poll_opts, :repo_comment_stream, false), do: :no_targets, else: {targets, GithubCommentsPoller.poll(targets, poll_opts)}
   end
 
   defp prepare_comment_poll_opts(%Cursor{}, _input, [], _human_review_targets, _watch_targets, opts), do: opts
@@ -200,8 +202,6 @@ defmodule Aiur.GitHub.Listeners.Comments.Poll do
       |> Enum.map(fn {target, _reason} -> target end)
       |> MapSet.new()
 
-    targets
-    |> MapSet.new()
-    |> MapSet.subset?(failed_targets)
+    MapSet.member?(failed_targets, :repo) or MapSet.subset?(MapSet.new(targets), failed_targets)
   end
 end

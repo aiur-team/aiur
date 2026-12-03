@@ -1,7 +1,8 @@
 defmodule Aiur.BuildQueue.ReadModel do
-  @moduledoc "Version 1 queue view from held reconciliation evidence; never performs tracker reads."
+  @moduledoc "Version 1 queue view from held reconciliation evidence and cached native blocker facts."
   alias Aiur.BuildQueue.Model.Edge
   alias Aiur.BuildQueue.{Progress, Readiness, SetSummary, Settings}
+  alias Aiur.BuildQueue.ReadModel.{Eligibility, NativeBlockers, SetSources}
   alias Aiur.BuildQueue.Sources.{BuildOrder, ProjectionRead}
 
   @spec build(map()) :: map()
@@ -29,8 +30,7 @@ defmodule Aiur.BuildQueue.ReadModel do
 
     unavailable =
       for q <- document.queues,
-          context.tracker_source.freshness != :current or
-            (q.kind == :build_order and build_orders[q.root].source.freshness != :current),
+          context.tracker_source.freshness != :current or SetSources.unavailable?(q, build_orders, state),
           do: q.id
 
     native_blockers = Map.get(state, :native_blockers, %{})
@@ -53,6 +53,7 @@ defmodule Aiur.BuildQueue.ReadModel do
         document.queues |> Enum.filter(&(&1.kind == :build_order)),
         &{"build_order:#{&1.root}", build_orders[&1.root].source}
       )
+      |> Map.merge(SetSources.feature(document, state, now))
 
     %{
       schema_version: 1,
@@ -60,12 +61,17 @@ defmodule Aiur.BuildQueue.ReadModel do
       instance: System.get_env("AIUR_INSTANCE_KEY"),
       snapshot: %{captured_at: DateTime.from_unix!(now, :millisecond)},
       status: state.status,
-      build_queue: %{build_order_source: BuildOrder.available?(projection)},
+      build_queue: store_details(state, BuildOrder.available?(projection)),
       sources: Map.put(sources, "tracker_observation", context.tracker_source),
       queues: queues,
       order: order_summary(queues, state)
     }
   end
+
+  defp store_details(%{status: :store_unavailable, store_retry: %{reason: reason, at: at}}, available?),
+    do: %{build_order_source: available?, store_retry: %{last_error: inspect(reason), next_retry_at: at}}
+
+  defp store_details(_state, available?), do: %{build_order_source: available?}
 
   @doc "Returns startable focus members only while lower-ranked work holds a claim."
   @spec focus_starvation([map()]) :: {:starved, [pos_integer()]} | :clear
@@ -100,12 +106,11 @@ defmodule Aiur.BuildQueue.ReadModel do
     projection_by_id = Map.new(projections, &{&1.issue_id, &1})
     focus = List.first(queues)
     focus_members = if focus, do: queue_projections(document.items, focus.id, projection_by_id), else: []
+    members = Map.new(document.items, &{&1.issue_id, &1})
+    observations = Map.get(state, :observations, %{})
+    settings = Map.get(state, :settings)
 
-    startable =
-      Enum.filter(focus_members, fn projection ->
-        projection.state in [:ready, :promoted, :overridden] and projection.verdict == :ready and
-          not blocked_by_github?(Map.get(state, :native_blockers) || %{}, projection.issue_id)
-      end)
+    startable = Enum.filter(focus_members, &Eligibility.focus_startable?(&1, members, observations, settings, state))
 
     lower_claimed? =
       queues
@@ -126,14 +131,6 @@ defmodule Aiur.BuildQueue.ReadModel do
         projection = projection_by_id[id],
         not is_nil(projection),
         do: projection
-  end
-
-  defp blocked_by_github?(native_blockers, id) do
-    case Map.get(native_blockers, id) do
-      {:ok, blockers} -> Enum.any?(blockers, & &1.open?)
-      {:unknown, _reason} -> true
-      _ -> false
-    end
   end
 
   defp order_summary(queues, state) do
@@ -190,49 +187,9 @@ defmodule Aiur.BuildQueue.ReadModel do
     end
   end
 
-  @doc "Returns cached-only blocker facts for queue members, with explicit misses."
+  @doc "Returns blocker facts for queue members, refreshing cache misses and preserving unresolved misses."
   @spec cached_native_blockers(map(), map(), module() | nil, MapSet.t(String.t())) :: map()
-  def cached_native_blockers(document, observations, tracker, terminal_states) do
-    build_order_ids =
-      for item <- document.items,
-          queue = Enum.find(document.queues, &(&1.id == item.queue_id)),
-          queue && queue.kind == :build_order,
-          do: item.issue_id
-
-    ids = document.items |> Enum.map(& &1.issue_id) |> Enum.uniq() |> Enum.reject(&(&1 in build_order_ids))
-
-    Map.new(ids, &{&1, cached_blocker_result(&1, observations, tracker, terminal_states)})
-    |> Map.reject(fn {_id, result} -> result == :skip end)
-  end
-
-  defp cached_blocker_result(id, observations, tracker, terminal_states) do
-    issue = %Aiur.Issue{id: id, identifier: id, title: "", state: "todo"}
-
-    case cached_blocker_fetch(issue, tracker) do
-      {:ok, hydrated} -> {:ok, Enum.map(hydrated.blocked_by, &cached_blocker(&1, observations, terminal_states))}
-      {:error, reason} when reason in [:cache_miss, :unsupported] -> :skip
-      {:error, reason} -> {:unknown, reason}
-      :skip -> :skip
-    end
-  end
-
-  defp cached_blocker_fetch(issue, tracker) do
-    if tracker && Code.ensure_loaded?(tracker) && function_exported?(tracker, :cached_blocked_by, 1),
-      do: tracker.cached_blocked_by(issue),
-      else: :skip
-  end
-
-  defp cached_blocker(%{identifier: number, state: state}, observations, terminal_states) do
-    terminal? = is_binary(state) and MapSet.member?(terminal_states, String.downcase(String.trim(state)))
-    open? = not match?(%{open?: false}, Map.get(observations, to_string(number))) and not terminal?
-
-    %{number: String.to_integer(to_string(number)), state: state, open?: open?}
-  end
-
-  defp cached_blocker(%{identifier: number}, _observations, _terminal_states),
-    do: %{number: String.to_integer(to_string(number)), state: nil, open?: true}
-
-  defp cached_blocker(_blocker, _observations, _terminal_states), do: %{number: nil, state: nil, open?: true}
+  def cached_native_blockers(document, observations, tracker, terminal_states), do: NativeBlockers.read(document, observations, tracker, terminal_states)
 
   defp build_order_blockers(document, observations) do
     document.edges
@@ -348,7 +305,10 @@ defmodule Aiur.BuildQueue.ReadModel do
       set_rank: queue.rank,
       kind: queue.kind,
       root: queue.root,
+      feature: queue.feature,
+      epic: queue.epic,
       name: queue.name,
+      created_at: queue.created_at,
       start_trigger: context.trigger,
       start_trigger_override: queue.start_trigger,
       start_trigger_source: if(is_nil(queue.start_trigger), do: :config, else: :queue),
@@ -356,7 +316,8 @@ defmodule Aiur.BuildQueue.ReadModel do
       progress: progress,
       progress_reasons: Progress.reasons(queue, items, progress, context.build_orders[queue.root]),
       edges: context.summary_edges,
-      items: items
+      items: items,
+      elsewhere: SetSources.elsewhere(queue, context.state)
     }
   end
 
@@ -367,7 +328,14 @@ defmodule Aiur.BuildQueue.ReadModel do
     projection = fresh_projection(projection, context)
 
     prerequisites = prerequisites(member.issue_id, context) ++ native_prerequisites(member.issue_id, context)
-    {state, verdict, reason} = native_readiness(projection, prerequisites)
+
+    {state, verdict, reason} =
+      if projection.state != :unknown and
+           Eligibility.stale_manual_override?(member, context.observations[member.issue_id], context.state.settings) do
+        {:held, verdict(projection.verdict), :parked_marker}
+      else
+        native_readiness(projection, prerequisites)
+      end
 
     %{
       number: String.to_integer(member.issue_id),
@@ -383,13 +351,16 @@ defmodule Aiur.BuildQueue.ReadModel do
     }
   end
 
-  defp native_readiness(projection, prerequisites) do
+  # GitHub blockers only decide a member about to start; any other member keeps the planner's own reason.
+  defp native_readiness(%{state: state} = projection, prerequisites) when state in [:ready, :waiting] do
     case Enum.find(prerequisites, &(&1.source == :github and &1.verdict in [:pending, :unknown])) do
       nil -> {projection.state, verdict(projection.verdict), Map.get(projection, :reason)}
       %{verdict: :unknown, description: description} -> {waiting_state(projection.state), :unknown, description}
       %{description: description} -> {waiting_state(projection.state), :waiting, description}
     end
   end
+
+  defp native_readiness(projection, _prerequisites), do: {projection.state, verdict(projection.verdict), Map.get(projection, :reason)}
 
   defp waiting_state(:ready), do: :waiting
   defp waiting_state(state), do: state

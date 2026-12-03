@@ -6,12 +6,14 @@
   "paths": [
     "src/lib/aiur/log_file.ex",
     "src/lib/aiur/perf.ex",
-    "src/lib/aiur/signal.ex"
+    "src/lib/aiur/signal.ex",
+    "src/lib/aiur/signal/store_outage.ex"
   ],
   "facades": [
     "Aiur.LogFile",
     "Aiur.Perf",
-    "Aiur.Signal"
+    "Aiur.Signal",
+    "Aiur.Signal.StoreOutage"
   ],
   "facade_pending": null,
   "requires": [
@@ -35,5 +37,6 @@
   "docs": [],
   "config": [],
   "env": [],
-  "capabilities": []
+  "capabilities": [],
+  "goal": "notify"
 }

@@ -93,6 +93,14 @@
         "turn_count": { "type": "integer", "minimum": 0 },
         "queue_depth": { "type": "integer", "minimum": 0 },
         "workspace_path": { "type": ["string", "null"] },
+        "workspace_hook": {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string" },
+            "started_at": { "type": "string" }
+          },
+          "required": ["name", "started_at"]
+        },
         "worker_host": { "type": ["string", "null"] },
         "tag": { "type": ["string", "null"] },
         "title": { "type": ["string", "null"] },
@@ -112,9 +120,11 @@
         "review": { "type": "string" },
         "ci": { "oneOf": [{ "$ref": "#/$defs/ci" }, { "type": "null" }] },
         "waiting_reason": { "type": ["string", "null"] },
-        "work_state": { "type": ["string", "null"] }
+        "capacity_reason": { "type": ["string", "null"], "description": "Why the capacity policy chose this ticket's source, with the reading taken at dispatch." },
+        "work_state": { "type": ["string", "null"] },
+        "progress": { "$ref": "#/$defs/ticketWorkProgress" }
       },
-      "required": ["issue_id", "issue_identifier", "state", "turn_count", "queue_depth"]
+      "required": ["issue_id", "issue_identifier", "state", "turn_count", "queue_depth", "progress"]
     },
     "retryingAgent": {
       "title": "FleetRetryingAgent",
@@ -176,6 +186,7 @@
         "tracker_paused": { "type": "boolean" },
         "queue_depth": { "type": "integer", "minimum": 0 },
         "waiting_reason": { "type": "string" },
+        "capacity_reason": { "type": ["string", "null"], "description": "Why no capacity source is authorized for this queued ticket: one clause per source." },
         "waiting": { "type": ["object", "null"], "additionalProperties": true },
         "open_decision_count": { "type": "integer", "minimum": 0 },
         "open_decision_count_health": { "type": "string" },
@@ -224,6 +235,25 @@
         "draft?": { "type": "boolean" }
       },
       "required": ["decision", "pr_number", "head_sha", "draft?"]
+    },
+    "ticketWorkProgress": {
+      "title": "TicketWorkProgress",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "percent": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "step": { "type": "string", "maxLength": 120 },
+        "phase": { "enum": ["plan", "work", "review", "pr", "ci", "merge"] },
+        "source": { "enum": ["worker", "checklist", "phase"] },
+        "checklist": {
+          "oneOf": [
+            { "type": "object", "additionalProperties": false, "properties": { "done": { "type": "integer", "minimum": 0 }, "total": { "type": "integer", "minimum": 0 } }, "required": ["done", "total"] },
+            { "type": "null" }
+          ]
+        },
+        "updated_at": { "type": ["string", "null"] }
+      },
+      "required": ["percent", "step", "phase", "source", "checklist", "updated_at"]
     },
     "error": {
       "title": "FleetStatusError",

@@ -1,7 +1,7 @@
 defmodule Aiur.LandingWatch.MergeGroupFailureEvidence do
   @moduledoc false
 
-  alias Aiur.GitHub.{CIRecovery, Client, Errors, FailureEvidence, Transport}
+  alias Aiur.GitHub.{Access, CIRecovery, Client, FailureEvidence}
 
   require Logger
 
@@ -9,19 +9,81 @@ defmodule Aiur.LandingWatch.MergeGroupFailureEvidence do
 
   @spec test_paths(binary()) :: [String.t()]
   def test_paths(log) when is_binary(log) do
-    Regex.scan(
-      ~r/^\s*\d+\)\s+test .+\([^)]+\)\r?\n\s+((?:src\/)?test\/[\w.\/-]+_test\.exs):\d+(?::\d+)?/m,
-      log,
-      capture: :all_but_first
-    )
-    |> List.flatten()
-    |> Enum.map(&normalize_test_path/1)
-    |> Enum.uniq()
+    log = strip_actions_timestamps(log)
+
+    exunit_paths =
+      Regex.scan(
+        ~r/^\s*\d+\)\s+test .+\([^)]+\)\r?\n\s+((?:src\/)?test\/[\w.\/-]+_test\.exs):\d+(?::\d+)?/m,
+        log,
+        capture: :all_but_first
+      )
+      |> List.flatten()
+      |> Enum.map(&normalize_test_path/1)
+
+    browser_paths = browser_spec_paths(log)
+
+    Enum.uniq(exunit_paths ++ browser_paths)
+  end
+
+  @spec test_identities(binary()) :: [String.t()]
+  def test_identities(log) when is_binary(log) do
+    log = strip_actions_timestamps(log)
+
+    exunit_identities =
+      Regex.scan(
+        ~r/^\s*\d+\)\s+(test .+\([^)]+\))\r?\n\s+((?:src\/)?test\/[\w.\/-]+_test\.exs):\d+(?::\d+)?/m,
+        log,
+        capture: :all_but_first
+      )
+      |> Enum.map(fn [name, path] -> "#{name} :: #{normalize_test_path(path)}" end)
+
+    browser_identities = merge_browser_identities(browser_spec_paths(log), browser_test_identities(log))
+
+    Enum.uniq(exunit_identities ++ browser_identities)
   end
 
   @spec normalize_test_path(String.t()) :: String.t()
   def normalize_test_path("test/" <> _ = path), do: "src/" <> path
   def normalize_test_path(path), do: path
+
+  defp browser_spec_paths(log) do
+    annotations =
+      Regex.scan(~r/BrowserSpec\s*::\s*((?:src\/)?browser\/tests\/[^\r\n]+?\.spec\.mjs)(?=\s*(?:::|\s|$))/, log, capture: :all_but_first)
+      |> Enum.map(fn [path] -> normalize_browser_path(path) end)
+
+    playwright =
+      Regex.scan(
+        ~r/^\s*\d+\)\s+(?:\[[^\]\r\n]+\]\s*›\s*)?tests\/(.+?\.spec\.mjs):\d+:\d+\s+›/m,
+        log,
+        capture: :all_but_first
+      )
+      |> List.flatten()
+      |> Enum.map(&"src/browser/tests/#{&1}")
+
+    Enum.uniq(annotations ++ playwright)
+  end
+
+  defp browser_test_identities(log) do
+    Regex.scan(
+      ~r/BrowserSpec\s*::\s*((?:src\/)?browser\/tests\/[^\r\n]+?\.spec\.mjs)\s*::\s*(.*?)\s*::\s*(\d+)(?=\s|$)/,
+      log,
+      capture: :all_but_first
+    )
+    |> Enum.map(fn [path, title, line] -> "BrowserSpec :: #{normalize_browser_path(path)} :: #{String.trim(title)} :: #{line}" end)
+  end
+
+  defp merge_browser_identities(paths, tests) do
+    detailed_paths = Enum.map(tests, &browser_identity_path/1)
+    fallbacks = paths |> Enum.reject(&(&1 in detailed_paths)) |> Enum.map(&"BrowserSpec :: #{&1}")
+    fallbacks ++ tests
+  end
+
+  defp browser_identity_path("BrowserSpec :: " <> rest), do: rest |> String.split(" :: ") |> hd()
+
+  defp strip_actions_timestamps(log), do: Regex.replace(~r/^\d{4}-\d{2}-\d{2}T[\d:.]+Z /m, log, "")
+
+  defp normalize_browser_path("browser/tests/" <> _ = path), do: "src/" <> path
+  defp normalize_browser_path(path), do: path
 
   @spec recent_main_paths(binary(), keyword()) :: {:ok, [String.t()]} | {:error, term()}
   def recent_main_paths(base, opts) do
@@ -36,13 +98,13 @@ defmodule Aiur.LandingWatch.MergeGroupFailureEvidence do
   end
 
   defp fetch_recent_main_failure_paths(base, opts) do
-    with {:ok, {owner, repo}} <- Transport.parse_repo(),
-         {:ok, token} <- Transport.require_token(opts) do
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token(opts) do
       since = Keyword.get(opts, :now_ms, System.system_time(:millisecond)) - 24 * 60 * 60_000
       created = DateTime.from_unix!(since, :millisecond) |> DateTime.to_iso8601()
 
       url =
-        "#{Transport.base_url()}/repos/#{owner}/#{repo}/actions/runs?" <>
+        "#{Access.base_url()}/repos/#{owner}/#{repo}/actions/runs?" <>
           URI.encode_query(%{
             branch: base,
             event: "push",
@@ -51,7 +113,7 @@ defmodule Aiur.LandingWatch.MergeGroupFailureEvidence do
             per_page: 100
           })
 
-      request = Keyword.get(opts, :request_fun, &Transport.default_request_fun/1)
+      request = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
 
       with {:ok, runs} <- read_pages(request, token, url, [], 0) do
         {:ok, Enum.flat_map(runs, &failed_main_run_paths(&1, opts)) |> Enum.uniq()}
@@ -59,9 +121,11 @@ defmodule Aiur.LandingWatch.MergeGroupFailureEvidence do
     end
   end
 
-  defp failed_main_run_paths(%{"conclusion" => conclusion, "id" => id}, opts)
+  defp failed_main_run_paths(%{"conclusion" => conclusion, "id" => id} = run, opts)
        when conclusion in ["failure", "timed_out", "startup_failure"] and is_integer(id) do
-    case Keyword.get(opts, :jobs_fun, &CIRecovery.jobs/2).(id, opts) do
+    jobs = if opts[:jobs_fun], do: opts[:jobs_fun].(id, opts), else: CIRecovery.completed_jobs(run, opts)
+
+    case jobs do
       {:ok, jobs} ->
         Enum.filter(jobs, &(&1["conclusion"] in ["failure", "timed_out", "startup_failure"]))
         |> Enum.flat_map(&main_failure_job_paths(&1, opts))
@@ -73,10 +137,33 @@ defmodule Aiur.LandingWatch.MergeGroupFailureEvidence do
 
   defp failed_main_run_paths(_, _opts), do: []
 
+  defp main_failure_job_paths(%{"id" => id, "status" => "completed", "completed_at" => at} = job, opts) when is_integer(id) and is_binary(at) do
+    key =
+      case Access.parse_repo() do
+        {:ok, {owner, repo}} -> Access.key(:completed_ci_job_test_paths, owner, repo, id)
+        _ -> nil
+      end
+
+    fetch = fn _ -> fetch_test_paths(job, opts) end
+
+    case Access.resource_need(key, fetch, freshness: :any, reason: "completed CI job test paths") do
+      {:ok, paths, _meta} -> paths
+      {:error, _reason} -> []
+    end
+  end
+
   defp main_failure_job_paths(job, opts) do
-    case Keyword.get(opts, :job_log_fun, &job_log/2).(job, opts) do
-      {:ok, log} when is_binary(log) -> extract_test_paths(log)
+    case fetch_test_paths(job, opts) do
+      {:ok, paths} -> paths
       _ -> []
+    end
+  end
+
+  defp fetch_test_paths(job, opts) do
+    case Keyword.get(opts, :job_log_fun, &job_log/2).(job, opts) do
+      {:ok, log} when is_binary(log) -> {:ok, test_paths(log)}
+      {:error, _} = error -> error
+      _ -> {:error, :invalid_actions_job_log}
     end
   end
 
@@ -94,10 +181,6 @@ defmodule Aiur.LandingWatch.MergeGroupFailureEvidence do
       _ ->
         {:error, :missing_actions_job_id}
     end
-  end
-
-  defp extract_test_paths(log) do
-    test_paths(log)
   end
 
   @spec known_patterns(keyword()) :: list()
@@ -155,8 +238,10 @@ defmodule Aiur.LandingWatch.MergeGroupFailureEvidence do
     end
   end
 
+  defp failure_issue_patterns(%{"state" => "closed"}, _opts), do: []
+
   defp failure_issue_patterns(issue, opts) do
-    [issue["title"] || "", issue["body"] || "" | issue_comments(issue["number"], opts)]
+    [issue["title"] || "", issue["body"] || "" | issue_comments(issue, opts)]
     |> Enum.flat_map(&failure_signature_patterns/1)
   end
 
@@ -180,14 +265,34 @@ defmodule Aiur.LandingWatch.MergeGroupFailureEvidence do
 
   defp failure_signature_patterns(_), do: []
 
-  defp issue_comments(number, opts) when is_integer(number) do
-    case Client.fetch_issue_comments_conditional(number, opts) do
-      {:ok, comments, _etag} -> Enum.map(comments, &(&1["body"] || ""))
-      _ -> []
+  defp issue_comments(%{"comments" => 0}, _opts), do: []
+
+  defp issue_comments(%{"number" => number}, opts) when is_integer(number) do
+    case Access.parse_repo() do
+      {:ok, {owner, repo}} ->
+        key = Access.key(:flake_issue_comments, owner, repo, number)
+        fetch = fn fetch_opts -> issue_comment_bodies(number, fetch_opts[:etag], opts) end
+
+        case Access.resource_need(key, fetch, freshness: {:max_age_ms, 30_000}, reason: "active flake issue comments") do
+          {:ok, bodies, _meta} -> bodies
+          {:error, _reason} -> []
+        end
+
+      _ ->
+        []
     end
   end
 
-  defp issue_comments(_number, _opts), do: []
+  defp issue_comments(_issue, _opts), do: []
+
+  defp issue_comment_bodies(number, etag, opts) do
+    request_opts = opts |> Keyword.drop([:since, :per_page, :page]) |> Keyword.put(:etag, etag)
+
+    case Client.fetch_issue_comments_conditional(number, request_opts) do
+      {:ok, comments, next_etag} -> {:ok, Enum.map(comments, &(&1["body"] || "")), next_etag}
+      other -> other
+    end
+  end
 
   # GitHub lists runs newest first; past the cap keep what was read, as the run fetcher does (#4556).
   defp read_pages(_request, _token, _url, acc, @page_limit) do
@@ -203,16 +308,16 @@ defmodule Aiur.LandingWatch.MergeGroupFailureEvidence do
            caller: "landing_watch_merge_group_runs"
          }) do
       {:ok, %{status: 200, body: %{"workflow_runs" => runs}} = response} when is_list(runs) ->
-        case Transport.parse_next_page_url(Map.get(response, :headers, [])) do
+        case Access.parse_next_page_url(Map.get(response, :headers, [])) do
           nil -> {:ok, acc ++ runs}
           next -> read_pages(request, token, next, acc ++ runs, page + 1)
         end
 
       {:ok, %{status: _} = response} ->
-        {:error, Errors.github_status_error(response)}
+        {:error, Access.github_status_error(response)}
 
       {:error, reason} ->
-        {:error, Errors.classify_error({:error, reason})}
+        {:error, Access.classify_error({:error, reason})}
     end
   end
 end

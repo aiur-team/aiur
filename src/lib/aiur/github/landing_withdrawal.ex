@@ -1,4 +1,7 @@
 defmodule Aiur.GitHub.LandingWithdrawal do
+  alias Aiur.GitHub.Access
+  alias Aiur.{PrePrEvidence, ReviewPolicy}
+
   @moduledoc """
   Takes a pull request out of the merge queue and turns its auto-merge off.
 
@@ -7,48 +10,124 @@ defmodule Aiur.GitHub.LandingWithdrawal do
   approval later lands the PR through the normal merge path.
   """
 
-  alias Aiur.GitHub.Transport
-
   @type action :: :dequeued | :auto_merge_disabled
 
+  @doc """
+  The armed PR's head and the head its approval names. With `agent_review?: true`,
+  Aiur PRs prefer the PR author's agent review in effect when auto-merge was armed.
+  Other repositories use the latest agent review when the PR has no approval.
+  """
   @spec approved_auto_merge_head(integer(), keyword()) ::
-          {:ok, %{head_sha: String.t(), approved_head_sha: String.t()}} | :not_applicable | {:error, term()}
+          {:ok, %{required(:head_sha) => String.t(), required(:approved_head_sha) => String.t(), optional(:agent_review) => :at_arm | :latest}}
+          | :not_applicable
+          | {:error, term()}
   def approved_auto_merge_head(pr_number, opts \\ []) when is_integer(pr_number) do
     query =
-      "query AiurStaleApprovedHead($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { state headRefOid reviewDecision autoMergeRequest { enabledAt } reviews(states: APPROVED, last: 1) { nodes { commit { oid } } } } } }"
+      "query AiurStaleApprovedHead($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { state headRefOid reviewDecision author { login } autoMergeRequest { enabledAt } reviews(states: APPROVED, last: 1) { nodes { commit { oid } } } agentReviews: reviews(states: COMMENTED, last: 50) { nodes { body author { login } commit { oid } submittedAt } } } } }"
 
-    with {:ok, token} <- Transport.require_token(opts),
-         {:ok, {owner, name}} <- Transport.parse_repo(),
+    with {:ok, token} <- Access.require_token(opts),
+         {:ok, {owner, name}} <- Access.parse_repo(),
          {:ok, body} <-
-           Transport.github_graphql(Keyword.get(opts, :request_fun, &Transport.default_request_fun/1), token, query, %{"owner" => owner, "name" => name, "number" => pr_number},
+           Access.github_graphql(Keyword.get(opts, :request_fun, &Access.default_request_fun/1), token, query, %{"owner" => owner, "name" => name, "number" => pr_number},
              caller: "stale_approved_head"
            ) do
-      approved_auto_merge_heads(get_in(body, ["data", "repository", "pullRequest"]))
+      agent_review = agent_review_mode(Keyword.get(opts, :agent_review?, false), owner, name)
+      body |> get_in(["data", "repository", "pullRequest"]) |> approved_auto_merge_heads(agent_review)
     else
       {:error, _reason} = error -> error
     end
   end
 
-  defp approved_auto_merge_heads(nil), do: :not_applicable
+  defp agent_review_mode(false, _owner, _name), do: :disabled
+  defp agent_review_mode(true, owner, name), do: if(PrePrEvidence.required?("#{owner}/#{name}"), do: :at_arm, else: :latest)
 
-  defp approved_auto_merge_heads(%{"state" => state}) when state != "OPEN", do: :not_applicable
-  defp approved_auto_merge_heads(%{"state" => "OPEN", "autoMergeRequest" => nil}), do: :not_applicable
+  defp approved_auto_merge_heads(nil, _agent_review?), do: :not_applicable
 
-  defp approved_auto_merge_heads(%{"state" => "OPEN", "reviewDecision" => decision}) when decision != "APPROVED",
+  defp approved_auto_merge_heads(%{"state" => state}, _agent_review?) when state != "OPEN", do: :not_applicable
+  defp approved_auto_merge_heads(%{"state" => "OPEN", "autoMergeRequest" => nil}, _agent_review?), do: :not_applicable
+
+  defp approved_auto_merge_heads(%{"state" => "OPEN", "headRefOid" => head} = pr, :at_arm) when is_binary(head) do
+    case agent_reviewed_head(pr, :at_arm) do
+      nil -> approved_auto_merge_heads(pr, :disabled)
+      reviewed -> agent_review_heads(head, reviewed, :at_arm)
+    end
+  end
+
+  defp approved_auto_merge_heads(%{"state" => "OPEN", "reviewDecision" => decision, "headRefOid" => head} = pr, :latest)
+       when decision != "APPROVED" and is_binary(head),
+       do: agent_review_heads(head, agent_reviewed_head(pr, :latest), :latest)
+
+  defp approved_auto_merge_heads(%{"state" => "OPEN", "reviewDecision" => decision}, _agent_review?) when decision != "APPROVED",
     do: :not_applicable
 
-  defp approved_auto_merge_heads(%{
-         "state" => "OPEN",
-         "headRefOid" => head,
-         "reviewDecision" => "APPROVED",
-         "autoMergeRequest" => %{},
-         "reviews" => %{"nodes" => [%{"commit" => %{"oid" => approved}}]}
-       })
+  defp approved_auto_merge_heads(
+         %{
+           "state" => "OPEN",
+           "headRefOid" => head,
+           "reviewDecision" => "APPROVED",
+           "autoMergeRequest" => %{},
+           "reviews" => %{"nodes" => [%{"commit" => %{"oid" => approved}}]}
+         },
+         _agent_review?
+       )
        when is_binary(head) and is_binary(approved) do
     if head == approved, do: :not_applicable, else: {:ok, %{head_sha: head, approved_head_sha: approved}}
   end
 
-  defp approved_auto_merge_heads(_incomplete), do: {:error, :approval_or_auto_merge_unconfirmed}
+  defp approved_auto_merge_heads(_incomplete, _agent_review?), do: {:error, :approval_or_auto_merge_unconfirmed}
+
+  defp agent_review_heads(head, reviewed, mode) when is_binary(reviewed) and reviewed != head,
+    do: {:ok, %{head_sha: head, approved_head_sha: reviewed, agent_review: mode}}
+
+  defp agent_review_heads(_head, _reviewed, _mode), do: :not_applicable
+
+  defp agent_reviewed_head(pr, mode) do
+    author = get_in(pr, ["author", "login"])
+    enabled_at = get_in(pr, ["autoMergeRequest", "enabledAt"])
+
+    (get_in(pr, ["agentReviews", "nodes"]) || [])
+    |> Enum.filter(&(agent_review_by?(&1, author) and review_eligible?(&1, enabled_at, mode)))
+    |> List.last()
+    |> case do
+      %{"commit" => %{"oid" => oid}} -> oid
+      nil -> nil
+    end
+  end
+
+  defp review_eligible?(_review, _enabled_at, :latest), do: true
+
+  defp review_eligible?(%{"submittedAt" => submitted_at}, enabled_at, :at_arm) when is_binary(submitted_at) and is_binary(enabled_at) do
+    with {:ok, submitted, _} <- DateTime.from_iso8601(submitted_at),
+         {:ok, enabled, _} <- DateTime.from_iso8601(enabled_at) do
+      DateTime.compare(submitted, enabled) != :gt
+    else
+      _ -> false
+    end
+  end
+
+  defp review_eligible?(_review, _enabled_at, :at_arm), do: false
+
+  defp agent_review_by?(%{"author" => %{"login" => login}, "commit" => %{"oid" => oid}, "body" => body}, author)
+       when is_binary(author) and login == author and is_binary(oid) and is_binary(body),
+       do: ReviewPolicy.review_body_at?(body, oid)
+
+  defp agent_review_by?(_review, _author), do: false
+
+  @auto_merge "mutation AiurAgentReviewAutoMerge($id: ID!, $head: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, expectedHeadOid: $head}) { pullRequest { number } } }"
+
+  @doc "Arms auto-merge pinned to `head`; GitHub refuses it if the PR has moved on."
+  @spec enable_auto_merge(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
+  def enable_auto_merge(node_id, head, opts \\ []) do
+    with {:ok, token} <- Access.require_token(opts) do
+      request_fun = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
+
+      case Access.github_graphql(request_fun, token, @auto_merge, %{"id" => node_id, "head" => head}, caller: Keyword.get(opts, :caller, "agent_review_auto_merge")) do
+        {:ok, %{"data" => %{"enablePullRequestAutoMerge" => %{}}}} -> :ok
+        {:ok, _} -> {:error, :auto_merge_unconfirmed}
+        {:error, _} = error -> error
+      end
+    end
+  end
 
   @spec withdraw(integer(), keyword()) :: {:ok, [action()]} | {:error, term(), [action()]}
   def withdraw(pr_number, opts \\ []) when is_integer(pr_number) do
@@ -61,11 +140,11 @@ defmodule Aiur.GitHub.LandingWithdrawal do
   end
 
   defp withdraw(pr_number, opts, mode) do
-    with {:ok, token} <- Transport.require_token(opts),
-         {:ok, {owner, name}} <- Transport.parse_repo() do
-      request_fun = Keyword.get(opts, :request_fun, &Transport.default_request_fun/1)
+    with {:ok, token} <- Access.require_token(opts),
+         {:ok, {owner, name}} <- Access.parse_repo() do
+      request_fun = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
       caller = Keyword.get(opts, :caller, "landing_withdrawal")
-      graphql = fn query, variables -> Transport.github_graphql(request_fun, token, query, variables, caller: caller) end
+      graphql = fn query, variables -> Access.github_graphql(request_fun, token, query, variables, caller: caller) end
       withdraw_read(graphql, fn -> read(graphql, owner, name, pr_number) end, mode)
     else
       {:error, reason} -> {:error, reason, []}

@@ -1,21 +1,22 @@
 defmodule Aiur.BuildQueue.Server do
-  @moduledoc "Owns dispatch hints and coalesces tracker signals into queue plans and executes paced label writes."
+  @moduledoc "Owns dispatch hints and coalesces tracker signals into queue plans and executes paced label writes; its boot tracker probe is bounded so a blocked read cannot stall boot (#8264)."
   use GenServer
-  require Logger
 
   alias Aiur.BuildQueue.{
     Attention,
     AttentionActions,
     AttentionHealth,
     Bookkeeping,
+    Boot,
     BuildOrderCommands,
     ClaimProbe,
     Clear,
     Events,
-    Hints,
+    EventSubscriptions,
     LastRead,
     ListCommands,
     Measurement,
+    NativeBlockerRefresh,
     Progress,
     QueueRanks,
     ReadModel,
@@ -36,11 +37,12 @@ defmodule Aiur.BuildQueue.Server do
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
-    GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
+    GenServer.start_link(__MODULE__, Aiur.Project.carry(opts), name: Keyword.get(opts, :name, Aiur.Project.via(__MODULE__)))
   end
 
   @impl true
   def init(opts) do
+    Aiur.Project.adopt(opts)
     {:ok, settings} = Keyword.get_lazy(opts, :settings, &Aiur.Config.settings/0)
 
     state = %{
@@ -56,11 +58,13 @@ defmodule Aiur.BuildQueue.Server do
       open_issues_topic: Keyword.get(opts, :open_issues_topic, "tracker:open_issues"),
       exchange_pid: nil,
       pending: nil,
+      probe: nil,
       status: :disabled,
       phase: :awaiting_first_observation,
       freshness: :unknown,
       document: nil,
       native_blockers: %{},
+      blocker_refreshes: %{in_flight: MapSet.new(), failures: %{}},
       projections: [],
       observations: %{},
       observed_at_ms: nil,
@@ -69,6 +73,7 @@ defmodule Aiur.BuildQueue.Server do
       actions: [],
       holds: MapSet.new(),
       build_order_projection: Keyword.get(opts, :build_order_projection, BuildOrderSource.projection()),
+      feature_registry: Keyword.get(opts, :feature_registry, Aiur.BuildOrder.Features),
       sources: %{},
       source_verdicts: %{},
       source_refreshes: %{},
@@ -79,11 +84,24 @@ defmodule Aiur.BuildQueue.Server do
       intent_reconciles: %{},
       inputs_unknown_since_ms: nil,
       store_attention?: false,
+      store_retry: nil,
       planned_edges: [],
       reconciles: 0
     }
 
-    {:ok, state |> initialize() |> AttentionHealth.store()}
+    {:ok, probe(state)}
+  end
+
+  defp probe(%{settings: %{build_queue: %{enabled: false}}} = state), do: AttentionHealth.store(state)
+
+  defp probe(state) do
+    task = Task.Supervisor.async_nolink(Aiur.TaskSupervisor, fn -> state.tracker.open_issue_labels(1) end)
+
+    case Task.yield(task, 500) do
+      {:ok, probe} -> initialize(state, probe)
+      {:exit, reason} -> initialize(state, {:error, {:probe_exit, reason}})
+      nil -> AttentionHealth.store(%{state | status: :initializing, probe: task.ref})
+    end
   end
 
   @impl true
@@ -126,28 +144,26 @@ defmodule Aiur.BuildQueue.Server do
 
   def handle_call({:write, _, _}, _from, %{phase: :awaiting_first_observation, status: :running} = state), do: {:reply, {:error, :awaiting_first_observation}, state}
 
-  def handle_call({:recover, _force}, _from, %{status: status} = state) when status in [:disabled, :unsupported_tracker], do: {:reply, {:error, status}, state}
+  def handle_call({:recover, _force}, _from, %{status: status} = state) when status in [:disabled, :unsupported_tracker, :initializing], do: {:reply, {:error, status}, state}
   def handle_call({:recover, true}, from, state), do: rebuild(from, state, true)
   def handle_call({:recover, false}, from, state), do: handle_call(:recover, from, state)
 
-  def handle_call(:recover, _from, %{status: status} = state) when status in [:disabled, :unsupported_tracker], do: {:reply, {:error, status}, state}
+  def handle_call(:recover, _from, %{status: status} = state) when status in [:disabled, :unsupported_tracker, :initializing], do: {:reply, {:error, status}, state}
 
   def handle_call(:recover, from, %{status: :store_unavailable} = state) do
-    case state.store.load() do
-      {:ok, document} ->
-        Phoenix.PubSub.subscribe(Aiur.PubSub, state.open_issues_topic)
-        schedule_tick(state)
-        state = %{state | document: document, status: :running, phase: :awaiting_first_observation, pending: nil, writer: Writer.new()}
-        {:reply, :ok, state |> AttentionHealth.store() |> subscribe() |> request()}
-
-      {:error, _} ->
-        rebuild(from, state)
+    case Boot.reload(state, &start_queue/1, :manual) do
+      %{status: :running} = state -> {:reply, :ok, state}
+      state -> rebuild(from, state)
     end
   end
 
   def handle_call(:recover, from, state), do: rebuild(from, state)
 
   def handle_call({:write, _, _}, _from, state), do: {:reply, {:error, state.status}, state}
+
+  def handle_call({:mutate, command, context}, from, state) when is_function(context, 1) do
+    context.(fn -> handle_call({:mutate, command}, from, state) end)
+  end
 
   def handle_call({:mutate, {:order, name, at}}, _from, %{status: status} = state) when status in [:running, :writes_paused] do
     {reply, state} = QueueRanks.commit(state, name, at)
@@ -169,16 +185,16 @@ defmodule Aiur.BuildQueue.Server do
 
   def handle_call({:mutate, _}, _from, %{phase: :awaiting_first_observation, status: :running} = state), do: {:reply, {:error, :awaiting_first_observation}, state}
 
-  def handle_call({:mutate, command}, _from, %{status: :running} = state) when elem(command, 0) in [:adopt, :unadopt] do
+  def handle_call({:mutate, command}, _from, %{status: :running} = state) when elem(command, 0) in [:adopt, :unadopt, :adopt_feature, :unadopt_feature, :adopt_epic, :unadopt_epic] do
     verb = elem(command, 0)
-    root = elem(command, 1)
+    target = elem(command, 1)
 
     case BuildOrderCommands.prepare(state, command) do
       {:ok, document, actions, observations, updates} ->
         {reply, state} = commit_mutation(state, document, actions, observations)
-        if state.status != :store_unavailable and verb == :unadopt, do: BuildOrderCommands.release(root, state)
-        state = if state.status != :store_unavailable, do: Map.merge(state, Map.delete(updates, :refusals)), else: state
-        state = if verb == :adopt, do: BuildOrderCommands.refresh_unavailable(state), else: state
+        if state.status != :store_unavailable, do: BuildOrderCommands.release_after(state, verb, target, updates)
+        state = if state.status != :store_unavailable, do: Map.merge(state, Map.drop(updates, [:refusals, :release_root])), else: state
+        state = if verb in [:adopt, :adopt_feature, :adopt_epic], do: BuildOrderCommands.refresh_unavailable(state), else: state
         reply = if reply == :ok, do: {:ok, updates.refusals}, else: reply
         {:reply, reply, request(state)}
 
@@ -243,8 +259,13 @@ defmodule Aiur.BuildQueue.Server do
   end
 
   @impl true
+  def handle_info({ref, probe}, %{probe: ref} = state) when is_reference(ref) do
+    Process.demonitor(ref, [:flush])
+    {:noreply, initialize(%{state | probe: nil}, probe)}
+  end
+
   def handle_info({:open_issues_recorded, _}, state), do: {:noreply, state |> BuildOrderCommands.hint() |> request()}
-  def handle_info({:graph_projection_reset, _}, state), do: {:noreply, request(state)}
+  def handle_info({kind, _}, state) when kind in [:graph_projection_reset, :build_order_features_changed, :build_order_epics_changed], do: {:noreply, request(state)}
 
   def handle_info({:event, %{topic: "ticket." <> topic}}, state) do
     state =
@@ -272,10 +293,17 @@ defmodule Aiur.BuildQueue.Server do
     {:noreply, reconcile(%{state | pending: nil})}
   end
 
-  def handle_info(:retry_writes, %{status: status} = state) when status in [:running, :writes_paused], do: {:noreply, reconcile(state)}
+  def handle_info({:retry_store, token}, %{status: :store_unavailable, store_retry: %{token: token}} = state),
+    do: {:noreply, Boot.reload(state, &start_queue/1, :timer)}
 
+  def handle_info(:retry_writes, %{status: status} = state) when status in [:running, :writes_paused], do: {:noreply, reconcile(state)}
   def handle_info({:DOWN, _ref, :process, pid, _reason}, %{exchange_pid: pid} = state), do: {:noreply, %{state | exchange_pid: nil}}
-  def handle_info(_message, state), do: {:noreply, state}
+
+  def handle_info({:DOWN, ref, :process, _pid, reason}, %{probe: ref} = state) when is_reference(ref) do
+    {:noreply, initialize(%{state | probe: nil}, {:error, {:probe_exit, reason}})}
+  end
+
+  def handle_info(message, state), do: NativeBlockerRefresh.handle_info(message, state, &request/1)
 
   defp rebuild(_from, state, force \\ false) do
     case Recovery.rebuild(state, force) do
@@ -285,7 +313,7 @@ defmodule Aiur.BuildQueue.Server do
           schedule_tick(state)
         end
 
-        state = %{state | document: document, status: :running, phase: :ready, freshness: :fresh, writer: Writer.new(), holds: MapSet.new(), sources: %{}, source_verdicts: %{}}
+        state = %{state | document: document, status: :running, phase: :ready, freshness: :fresh, writer: Writer.new(), store_retry: nil, holds: MapSet.new(), sources: %{}, source_verdicts: %{}}
         {projections, _, _, _, _, published, _edges} = Reconcile.plan(state)
         state = %{state | published_pr_versions: published}
         Reconcile.write_hints(projections, state.holds, document, state.settings, state.observations)
@@ -312,8 +340,19 @@ defmodule Aiur.BuildQueue.Server do
           |> Enum.reject(&(elem(&1, 2) == :ok))
           |> Enum.reverse()
 
-        reply = if failures == [], do: :ok, else: {:error, {:marker_write_failed, failures}}
-        reply = if state.status == :store_unavailable and failures == [], do: {:error, :store_unavailable}, else: reply
+        reply =
+          cond do
+            failures == [] ->
+              :ok
+
+            ListCommands.only_deferred_or_satisfied_marks?(failures, observations, "#{state.settings.tracker.github.label_prefix}:queued") ->
+              {:ok, {:marker_deferred, Enum.map(failures, &elem(&1, 1))}}
+
+            true ->
+              {:error, {:marker_write_failed, failures}}
+          end
+
+        reply = if state.status == :store_unavailable, do: {:error, :store_unavailable}, else: reply
         {reply, state}
 
       {:error, _} ->
@@ -321,32 +360,13 @@ defmodule Aiur.BuildQueue.Server do
     end
   end
 
-  defp initialize(%{settings: %{build_queue: %{enabled: false}}} = state), do: state
-
-  defp initialize(state) do
-    if state.tracker.open_issue_labels(1) == {:error, :unsupported} do
-      %{state | status: :unsupported_tracker}
-    else
-      :ets.new(Hints.table_name(), [:named_table, :set, :protected, read_concurrency: true])
-      recover(state)
-    end
+  defp initialize(state, probe) do
+    Boot.initialize(state, probe, &start_queue/1)
   end
 
-  defp recover(state) do
-    # Safe ETF decoding needs the producer atoms present before store recovery.
-    Enum.each([Aiur.BuildQueue.Planner, Aiur.BuildQueue.PlannerPolicy, Aiur.BuildQueue.Readiness, Aiur.BuildQueue.Attention, Recovery], &Code.ensure_loaded!/1)
-
-    case state.store.load() do
-      {:ok, document} ->
-        Phoenix.PubSub.subscribe(Aiur.PubSub, state.open_issues_topic)
-        state = %{state | status: :running, document: document}
-        schedule_tick(state)
-        state |> subscribe() |> request()
-
-      {:error, reason} ->
-        Logger.error("Build queue store unavailable: #{inspect(reason)}")
-        AttentionHealth.store(%{state | status: :store_unavailable})
-    end
+  defp start_queue(state) do
+    schedule_tick(state)
+    state |> subscribe() |> request()
   end
 
   defp schedule_tick(state), do: state.schedule.(self(), :tick, state.settings.build_queue.reconcile_interval_seconds * 1000)
@@ -367,7 +387,7 @@ defmodule Aiur.BuildQueue.Server do
   end
 
   defp sync_sources(%{phase: :ready, status: status} = state, observations) when status in [:running, :writes_paused] do
-    {document, actions, sources, verdicts} = BuildOrderCommands.sync(state)
+    {document, actions, sources, verdicts} = BuildOrderCommands.sync(state, observations)
     state = %{state | sources: sources, source_verdicts: verdicts} |> BuildOrderCommands.refresh_unavailable()
 
     if document == state.document do
@@ -381,8 +401,8 @@ defmodule Aiur.BuildQueue.Server do
 
   defp sync_sources(state, _observations), do: state
 
-  # Marker requests survive pacing and restarts; replay them only once recovery has resolved the store.
   defp replay_list_markers(%{phase: :ready, status: status} = state, observations) when status in [:running, :writes_paused] do
+    # Marker requests survive pacing and restarts; replay them only once recovery has resolved the store.
     case ListCommands.pending(state.document) do
       [] ->
         state
@@ -397,6 +417,7 @@ defmodule Aiur.BuildQueue.Server do
   defp plan(state, observations) do
     {projections, actions, observations, cache, holds, published, edges} = Reconcile.plan(state, observations)
     native_blockers = ReadModel.cached_native_blockers(state.document, observations, state.tracker, Settings.terminal_states(state.settings))
+    state = NativeBlockerRefresh.request(state, native_blockers, self())
     Measurement.record(state, projections)
     {state, health_actions} = AttentionHealth.plan(state, projections)
     actions = health_actions ++ actions
@@ -465,22 +486,5 @@ defmodule Aiur.BuildQueue.Server do
     })
   end
 
-  defp subscribe(%{exchange_pid: pid} = state) when is_pid(pid), do: state
-
-  defp subscribe(state) do
-    case GenServer.whereis(state.exchange) do
-      nil -> state
-      pid -> bind(state, pid)
-    end
-  end
-
-  defp bind(state, pid) do
-    Enum.each(@patterns, &Aiur.Events.subscribe(&1, state.exchange))
-    Process.monitor(pid)
-    %{state | exchange_pid: pid}
-  catch
-    :exit, reason ->
-      Logger.warning("Build queue Exchange subscription unavailable: #{inspect(reason)}")
-      state
-  end
+  defp subscribe(state), do: EventSubscriptions.subscribe(state, @patterns)
 end

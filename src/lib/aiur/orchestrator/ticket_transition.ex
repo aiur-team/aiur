@@ -11,9 +11,17 @@ defmodule Aiur.Orchestrator.TicketTransition do
 
   require Logger
   alias Aiur.GitHub.{Config, Labels}
-  alias Aiur.LandingWatch.Journal
+  alias Aiur.{Issue, Orchestrator, Tracker}
+  alias Aiur.LandingWatch.{AgentReviewArmRetry, Journal, WorkerHandoff}
   alias Aiur.Orchestrator.{AgentTeardown, CiLifecycle, Effect, HumanReview, PauseResume, RetryEngine, State}
-  alias Aiur.Tracker
+
+  @doc false
+  @spec record_worker_review(String.t(), term(), Path.t() | nil, String.t() | nil, keyword()) :: :ok | {:error, term()}
+  defdelegate record_worker_review(identifier, pr, workspace, host, opts), to: WorkerHandoff, as: :record
+
+  @doc false
+  @spec schedule_agent_review_arm_retry(pos_integer(), String.t(), DateTime.t(), keyword()) :: :ok | {:error, term()}
+  defdelegate schedule_agent_review_arm_retry(number, head, reset_at, opts), to: AgentReviewArmRetry, as: :schedule
 
   @doc "Apply requests in order, before the caller reads transition output."
   @spec apply_effects(State.t(), [Effect.t()]) :: State.t()
@@ -43,10 +51,8 @@ defmodule Aiur.Orchestrator.TicketTransition do
     tracker = Keyword.get(opts, :tracker, Tracker)
 
     result =
-      if to_state == "done" and writer in [:agent_tool, :turn_loop] do
-        {:error, :worker_cannot_mark_ticket_done}
-      else
-        adapter_opts = Keyword.drop(opts, [:writer, :identifier, :tracker, :reason_modifiers, :label_prefix, :current_labels])
+      with :ok <- admit_state_write(issue_id, to_state, writer, opts) do
+        adapter_opts = Keyword.drop(opts, [:writer, :identifier, :tracker, :reason_modifiers, :label_prefix, :current_labels, :handoff_server])
         with_writer(writer, fn -> tracker.update_issue_state(issue_id, to_state, adapter_opts) end)
       end
 
@@ -61,6 +67,29 @@ defmodule Aiur.Orchestrator.TicketTransition do
 
     result
   end
+
+  defp admit_state_write(_issue_id, "done", writer, _opts) when writer in [:agent_tool, :turn_loop],
+    do: {:error, :worker_cannot_mark_ticket_done}
+
+  defp admit_state_write(issue_id, target, :agent_tool, opts) when target in ["human-review", "ci-wait"] do
+    server = Keyword.get_lazy(opts, :handoff_server, &Orchestrator.server/0)
+    issue = %Issue{id: issue_id, identifier: opts[:identifier] || issue_id}
+
+    case GenServer.call(server, {:check_handoff_input, issue}) do
+      [] ->
+        :ok
+
+      pending ->
+        {:error,
+         {:executor_message_pending,
+          "Awaiting input delivery for #{Enum.join(pending, ", ")}. " <>
+            "Read pull items with aiur_read_messages and act on them before handoff. Provider items arrive through the normal delivery path."}}
+    end
+  catch
+    :exit, _reason -> {:error, {:handoff_fence_unavailable, "Aiur could not check for pending input. Retry the handoff."}}
+  end
+
+  defp admit_state_write(_issue_id, _target, _writer, _opts), do: :ok
 
   @ci_reason_modifiers ~w(merge-queued ci-red)
 
@@ -115,11 +144,10 @@ defmodule Aiur.Orchestrator.TicketTransition do
   @spec runtime_labels(term(), [term()], String.t()) :: [String.t()]
   def runtime_labels(labels, causes, prefix), do: Labels.runtime_labels(labels, causes, prefix)
 
-  @doc "Removes transient runtime reasons, preserving the dependency blocker marker."
+  @doc "Removes transient runtime reasons while preserving the blocker marker."
   @spec clear_transient_reason_modifiers(String.t(), keyword()) :: :ok | {:error, term()}
   def clear_transient_reason_modifiers(issue_id, opts) do
-    retained = ["blocked", "body-fix"]
-    removals = Labels.reason_modifier_suffixes() -- retained
+    removals = Labels.reason_modifier_suffixes() -- ["blocked"]
     prefix = Keyword.get(opts, :label_prefix, Config.label_prefix())
     labels = Enum.map(removals, &"#{prefix}:#{&1}")
     present = Keyword.get(opts, :current_labels)
@@ -193,7 +221,9 @@ defmodule Aiur.Orchestrator.TicketTransition do
     result
   end
 
-  defp with_writer(writer, fun) do
+  @doc "Attributes a tracker operation to its owning writer, restoring the previous scope afterward."
+  @spec with_writer(atom(), (-> result)) :: result when result: term()
+  def with_writer(writer, fun) do
     previous = Process.get(:aiur_ticket_writer)
     Process.put(:aiur_ticket_writer, writer)
 

@@ -9,12 +9,13 @@ defmodule Aiur.Events.GithubCIPoller.ApprovalCarry do
   changed by the base are ignored.
   Any other difference, conflict resolution included, does not carry.
 
-  A carried approval also needs the PR body `Tested head` to name the new head.
-  Anything unreadable or truncated fails closed to `:changed`.
+  When the REST comparison is incomplete, exact Git tree deltas can prove
+  equivalence. A carried approval also needs the PR body `Tested head` to name
+  the new head. Insufficient evidence fails closed to `:changed`.
   """
 
   alias Aiur.Config
-  alias Aiur.GitHub.Transport
+  alias Aiur.GitHub.{Access, ContributionGitDiff}
 
   @type hunk :: %{file: String.t(), side: :approved | :current, header: String.t(), lines: [String.t()]}
   @type verdict :: :carried | {:changed, %{reason: term(), hunks: [hunk()]}}
@@ -22,50 +23,48 @@ defmodule Aiur.Events.GithubCIPoller.ApprovalCarry do
   @spec classify(String.t(), String.t(), integer(), keyword()) :: verdict()
   def classify(approved_head, head, pr_number, opts \\ []) do
     case contribution_comparison(approved_head, head, pr_number, opts) do
-      {:ok, approved, current, main, body} ->
-        classify_approved_contribution(approved, current, main, body, head)
+      {:ok, verdict, body} ->
+        require_tested_head(verdict, body, head)
 
       {:error, reason} ->
         {:changed, %{reason: {:unavailable, reason}, hunks: []}}
     end
   end
 
-  defp classify_approved_contribution(approved, current, main, body, head) do
-    case classify_contribution_diffs(approved, current, main) do
-      :identical ->
-        if Regex.match?(~r/(?m)^Tested head: #{Regex.escape(head)}\s*$/, body), do: :carried, else: {:changed, %{reason: :tested_head_stale, hunks: []}}
-
-      {:changed, _} = changed ->
-        changed
-    end
+  defp require_tested_head(:identical, body, head) do
+    if Regex.match?(~r/(?m)^Tested head: #{Regex.escape(head)}\s*$/, body), do: :carried, else: {:changed, %{reason: :tested_head_stale, hunks: []}}
   end
+
+  defp require_tested_head({:changed, _} = changed, _body, _head), do: changed
 
   @doc "Classifies whether the PR contribution stayed identical between two heads, without checking body evidence."
   @spec classify_contribution(String.t(), String.t(), integer(), keyword()) :: :identical | {:changed, map()}
   def classify_contribution(approved_head, head, pr_number, opts \\ []) do
     case contribution_comparison(approved_head, head, pr_number, opts) do
-      {:ok, approved, current, main, _body} -> classify_contribution_diffs(approved, current, main)
+      {:ok, verdict, _body} -> verdict
       {:error, reason} -> {:changed, %{reason: {:unavailable, reason}, hunks: []}}
     end
   end
 
   defp contribution_comparison(approved_head, head, pr_number, opts) do
-    with {:ok, token} <- Transport.require_token(opts),
-         {:ok, {owner, repo}} <- Transport.parse_repo() do
-      request_fun = Keyword.get(opts, :request_fun, &Transport.default_request_fun/1)
+    with {:ok, token} <- Access.require_token(opts),
+         {:ok, {owner, repo}} <- Access.parse_repo() do
+      request_fun = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
       base = URI.encode(Config.base_branch(opts), &URI.char_unreserved?/1)
 
       fetch = fn path ->
-        Transport.fetch_json_map(request_fun, token, "#{Transport.base_url()}/repos/#{owner}/#{repo}/#{path}", caller: "approval_carry")
+        Access.fetch_json_map(request_fun, token, "#{Access.base_url()}/repos/#{owner}/#{repo}/#{path}", caller: "approval_carry")
       end
 
       with {:ok, pr} <- fetch.("pulls/#{pr_number}"),
            {:ok, approved} <- fetch.("compare/#{base}...#{approved_head}"),
            {:ok, current} <- fetch.("compare/#{base}...#{head}"),
            {:ok, approved_base} <- merge_base(approved),
-           {:ok, current_base} <- merge_base(current),
-           {:ok, main} <- base_changes(fetch, approved_base, current_base) do
-        {:ok, approved, current, main, Map.get(pr, "body") || ""}
+           {:ok, current_base} <- merge_base(current) do
+        verdict = compare_with_base(fetch, approved, current, approved_base, current_base)
+        remote = Keyword.get(opts, :approval_carry_git_remote, "https://github.com/#{owner}/#{repo}.git")
+        verdict = exact_diff_fallback(verdict, remote, token, {approved_base, approved_head}, {current_base, head})
+        {:ok, verdict, Map.get(pr, "body") || ""}
       else
         {:error, reason} -> {:error, reason}
       end
@@ -73,6 +72,21 @@ defmodule Aiur.Events.GithubCIPoller.ApprovalCarry do
       {:error, reason} -> {:error, reason}
     end
   end
+
+  defp compare_with_base(fetch, approved, current, approved_base, current_base) do
+    case base_changes(fetch, approved_base, current_base) do
+      {:ok, main} -> classify_contribution_diffs(approved, current, main)
+      {:error, reason} -> {:changed, %{reason: {:unavailable, reason}, hunks: []}}
+    end
+  end
+
+  # Rebasing across a large base advance can hit GitHub's file cap even
+  # though the PR's own tree delta is unchanged.
+  defp exact_diff_fallback({:changed, %{reason: {:unavailable, :comparison_incomplete}}} = verdict, remote, token, approved, current) do
+    if ContributionGitDiff.identical?(remote, token, approved, current), do: :identical, else: verdict
+  end
+
+  defp exact_diff_fallback(verdict, _remote, _token, _approved, _current), do: verdict
 
   defp base_changes(_fetch, same, same), do: {:ok, %{"files" => []}}
 
@@ -94,13 +108,7 @@ defmodule Aiur.Events.GithubCIPoller.ApprovalCarry do
   """
   @spec classify_diffs(map(), map(), map(), String.t(), String.t()) :: verdict()
   def classify_diffs(approved, current, main, body, head) do
-    case classify_contribution_diffs(approved, current, main) do
-      :identical ->
-        if Regex.match?(~r/(?m)^Tested head: #{Regex.escape(head)}\s*$/, body), do: :carried, else: {:changed, %{reason: :tested_head_stale, hunks: []}}
-
-      {:changed, _} = changed ->
-        changed
-    end
+    approved |> classify_contribution_diffs(current, main) |> require_tested_head(body, head)
   end
 
   @doc "Pure comparison of the PR contribution changes at the approved and current heads."

@@ -16,18 +16,36 @@ defmodule Aiur.Orchestrator.EventTopics do
     PushRouting,
     RestackScheduler,
     ReviewLandingWithdrawal,
-    State
+    State,
+    TicketInput
   }
 
   alias Aiur.AlertFeed
-  alias Aiur.Alerts
   alias Aiur.Commands
+  alias Aiur.Signal
 
   @spec route(State.t(), map(), keyword()) :: State.t()
   def route(state, event, opts \\ [])
 
+  def route(%State{} = state, %{topic: "ticket." <> rest, source: :github, ticket_input: kind} = event, opts)
+      when kind in [:comment, :description] do
+    case String.split(rest, ".", parts: 2) do
+      [identifier, "issue.commented"] when kind == :comment -> route_ticket_comment(state, identifier, event, opts)
+      [identifier, "issue.body_edited"] when kind == :description -> TicketInput.route(state, identifier, event, opts)
+      _ -> state
+    end
+  end
+
   def route(%State{} = state, %{topic: topic} = event, opts) when is_binary(topic),
     do: route_classified(state, classify_event_topic(topic), event, opts)
+
+  defp route_ticket_comment(state, identifier, event, opts) do
+    # Keep one owner of the transition. CommentWake hands the parked-input case
+    # back to TicketInput when its review gate finds no outstanding findings.
+    state
+    |> TicketInput.route(identifier, event, Keyword.put(opts, :ticket_input_delivery_only, true))
+    |> CommentWake.maybe_reactivate_on_comment(identifier, "issue comment", event)
+  end
 
   defp route_classified(state, :nomatch, _event, _opts), do: state
 
@@ -54,8 +72,8 @@ defmodule Aiur.Orchestrator.EventTopics do
   defp route_classified(state, {:ci_failed, identifier}, _event, _opts),
     do: CiLifecycle.maybe_resume_for_ci_terminal(state, identifier, :failed)
 
-  defp route_classified(state, {:ci_passed, identifier}, _event, _opts),
-    do: CiLifecycle.maybe_resume_for_ci_terminal(state, identifier, :passed)
+  defp route_classified(state, {:ci_passed, identifier}, _event, opts),
+    do: CiLifecycle.maybe_resume_for_ci_terminal(state, identifier, :passed, opts)
 
   defp route_classified(state, {:pause_request, identifier}, event, _opts),
     do: PushRouting.maybe_pause_on_request(state, identifier, event)
@@ -123,8 +141,7 @@ defmodule Aiur.Orchestrator.EventTopics do
 
   The topic's identifier comes from the `aiur/<id>-<slug>` head branch, which
   says the PR belongs to the ticket but not that it completes it — so the PR
-  body travels with it. Only the body can distinguish `Closes #N` from `Refs
-  #N`, and closing a ticket the PR never claimed to close retires an operator's
+  body travels with it. Closing a ticket the PR never claimed to close retires an operator's
   open acceptance checklist (#2609).
   """
   @spec pr_merged_opts(map()) :: keyword()
@@ -134,7 +151,10 @@ defmodule Aiur.Orchestrator.EventTopics do
     opts = [
       merged_by_login: get_in(pr, ["merged_by", "login"]),
       pr_body: Map.get(pr, "body"),
+      commit_messages: Map.get(pr, "commit_messages", []),
       pr_url: Map.get(pr, "html_url"),
+      repository: Map.get(event, :repository) || get_in(pr, ["base", "repo", "full_name"]),
+      head_ref: get_in(pr, ["head", "ref"]),
       head_sha: get_in(pr, ["head", "sha"])
     ]
 
@@ -276,7 +296,7 @@ defmodule Aiur.Orchestrator.EventTopics do
   end
 
   defp emit_stalled_resolution(state, identifier, issue_id, running_entry, event, opts) do
-    emitter = Keyword.get(opts, :alert_emitter, &Alerts.emit_system/2)
+    emitter = Keyword.get(opts, :alert_emitter, &Signal.alert/2)
 
     result =
       emitter.("ticket.#{identifier}.agent.stalled.resolved",

@@ -20,12 +20,16 @@ defmodule Aiur.Config.Schema.Hooks do
     # @config-reference config-configuration-07 hooks.timeout_ms
     # @config-detail hooks.timeout_ms | integer | 600000 | Per-hook timeout; 10 minutes by default. |
     field(:timeout_ms, :integer, default: 600_000)
+    # @config-reference config-configuration-07 hooks.slow_alert_ms
+    # @config-detail hooks.slow_alert_ms | integer | 300000 | Time before a running agent workspace hook raises one attention alert. |
+    field(:slow_alert_ms, :integer, default: 300_000)
   end
 
   @spec changeset(%__MODULE__{}, map()) :: Ecto.Changeset.t()
   def changeset(schema, attrs) do
     schema
-    |> cast(attrs, [:after_create, :before_run, :after_run, :before_remove, :timeout_ms], empty_values: [])
+    |> cast(attrs, [:after_create, :before_run, :after_run, :before_remove, :timeout_ms, :slow_alert_ms], empty_values: [])
     |> validate_number(:timeout_ms, greater_than: 0)
+    |> validate_number(:slow_alert_ms, greater_than: 0)
   end
 end

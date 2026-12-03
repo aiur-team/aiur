@@ -128,11 +128,11 @@ defmodule Aiur.Env do
   or `[]` when nothing is off. The strings are written (once) to the boot log
   by `warn_disabled_integrations/1`.
   """
-  @spec disabled_integrations(map()) :: [String.t()]
-  def disabled_integrations(env \\ System.get_env()) do
+  @spec disabled_integrations(map(), term()) :: [String.t()]
+  def disabled_integrations(env \\ System.get_env(), settings \\ nil) do
     [
       disabled_github_app(env),
-      disabled_webhook(env),
+      disabled_webhook(env, settings),
       disabled_linear(env),
       disabled_voice(env),
       disabled_dashboard(env),
@@ -146,9 +146,9 @@ defmodule Aiur.Env do
   Logs a single startup line naming the optional integrations that are off and
   why, or nothing when all are configured. Not a per-variable warning.
   """
-  @spec warn_disabled_integrations(map()) :: :ok
-  def warn_disabled_integrations(env \\ System.get_env()) do
-    case disabled_integrations(env) do
+  @spec warn_disabled_integrations(map(), term()) :: :ok
+  def warn_disabled_integrations(env \\ System.get_env(), settings \\ nil) do
+    case disabled_integrations(env, settings) do
       [] -> :ok
       disabled -> Logger.info("aiur_boot phase=env disabled_integrations=#{Enum.join(disabled, ", ")}")
     end
@@ -226,13 +226,11 @@ defmodule Aiur.Env do
   shadowing, it never aborts the boot.
   """
   @spec warn_precedence_conflicts() :: :ok
-  def warn_precedence_conflicts do
-    home = Path.join(System.user_home!(), ".aiur/.env")
-    repo = Path.join(File.cwd!(), ".env")
+  def warn_precedence_conflicts, do: Aiur.Secrets.warn_precedence_conflicts()
 
-    Enum.each(precedence_warnings(precedence_conflicts(home, repo)), &Logger.warning/1)
-    :ok
-  end
+  @doc false
+  @spec warn_precedence_conflicts(map(), Path.t(), Path.t()) :: :ok
+  def warn_precedence_conflicts(env, home, repo), do: Aiur.Secrets.warn_precedence_conflicts(env, home, repo)
 
   # --- validation ------------------------------------------------------------
 
@@ -373,8 +371,10 @@ defmodule Aiur.Env do
     end
   end
 
-  defp disabled_webhook(env) do
-    unless set?(env, "AIUR_GITHUB_WEBHOOK_SECRET"), do: "webhooks off (no secret; polling only)"
+  defp disabled_webhook(_env, %{webhooks: %{secrets_file: path}}) when is_binary(path) and path != "", do: nil
+
+  defp disabled_webhook(env, _settings) do
+    unless set?(env, "AIUR_GITHUB_WEBHOOK_SECRET"), do: "GitHub webhooks off (no signing secret configured)"
   end
 
   defp disabled_linear(env) do

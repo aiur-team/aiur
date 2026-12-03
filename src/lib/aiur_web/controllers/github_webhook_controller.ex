@@ -1,44 +1,8 @@
 defmodule AiurWeb.GithubWebhookController do
   @moduledoc """
-  Receives GitHub webhook deliveries that have already been proven authentic by
-  `AiurWeb.GithubWebhook.Auth`, and hands them to
-  `Aiur.Events.GithubWebhook.handle_delivery/3` so they normalize onto the same
-  topics and payload shapes the polling path produces.
-
-  GitHub abandons a delivery after 10 seconds and retries it, so the action
-  acknowledges with 202 *before* the delivery is consumed. Normalizing and
-  publishing runs on `Aiur.TaskSupervisor`: the publish tail talks to
-  `Aiur.Events.Publisher` and can nudge the orchestrator, neither of which
-  belongs inside GitHub's delivery timeout.
-
-  What does run inline, before anything is dispatched, is `Aiur.Webhooks.Ingest`
-  — it claims the `X-GitHub-Delivery` id and the payload-derived event key, and
-  applies the label-ordering watermark. Admission has to happen here rather than
-  in the consumer: the claim is what makes GitHub's at-least-once retries
-  harmless, and it must be recorded on the request that actually arrived. A
-  dropped delivery is never dispatched, so the normalizer never sees it.
-
-  These are complementary layers, not competing ones. `Publisher`'s replay dedup
-  collapses a webhook against the poller that saw the same GitHub event; it is
-  in-memory and short. Admission is delivery-level and event-key-level, durable
-  across restarts, and bounded by `Aiur.Webhooks.DeliveryLog`'s retention window.
-
-  The admission decision is stashed on the conn under
-  `AiurWeb.GithubWebhook.admission_key/0`.
-
-  Every outcome answers 202. A duplicate is a delivery Aiur has already handled,
-  so answering anything else would only make GitHub retry it again — and a retry
-  is the one thing this subsystem exists to stop producing more of. Nothing here
-  may take down the endpoint either: a missing event header, an unparseable
-  body, and a delivery task that dies are each logged and answered with the same
-  202.
-
-  For the same reason admission runs under its own deadline. The store is a
-  single-writer process and its own call timeout is far longer than GitHub's, so
-  a wedged store would otherwise hold the response past 10 seconds and turn one
-  stalled delivery into an endless retry stream. Past the deadline the receiver
-  fails open — admit, dispatch and acknowledge — because a duplicate is
-  recoverable and a retry storm is not.
+  Admits signature-verified GitHub and gateway deliveries through the same
+  durable delivery-ID, semantic-event and label-ordering checks. Consumption
+  runs asynchronously. Ingress never waits on a gateway's acknowledgment.
   """
 
   use Phoenix.Controller, formats: [:json]
@@ -46,7 +10,9 @@ defmodule AiurWeb.GithubWebhookController do
   require Logger
 
   alias Aiur.Events.GithubWebhook, as: Delivery
-  alias Aiur.Webhooks.{DeliveryLog, Ingest}
+  alias Aiur.Events.GithubWebhook.Normalizer
+  alias Aiur.Project.{Context, Registry}
+  alias Aiur.Webhooks.{DeliveryLog, Ingest, Relay}
   alias AiurWeb.GithubWebhook
   alias Plug.Conn
 
@@ -58,7 +24,11 @@ defmodule AiurWeb.GithubWebhookController do
 
   @spec create(Conn.t(), map()) :: Conn.t()
   def create(conn, _params) do
-    admission = dispatch(conn)
+    admission =
+      case parsed_delivery(conn) do
+        {:ok, event_type, payload} -> dispatch(conn, event_type, payload, project_for_payload(payload))
+        {:error, reason} -> drop_unusable(reason)
+      end
 
     conn
     |> Conn.put_private(GithubWebhook.admission_key(), admission)
@@ -66,29 +36,81 @@ defmodule AiurWeb.GithubWebhookController do
     |> Conn.send_resp(202, @accepted_body)
   end
 
-  # Admission first, delivery second: a duplicate has to be dropped *before* the
-  # normalizer runs, or the retry GitHub is guaranteed to send would publish the
-  # event a second time.
-  defp dispatch(conn) do
-    case {event_type(conn), payload(conn)} do
-      {{:ok, event_type}, {:ok, payload}} ->
-        admission = admit(delivery_id(conn), event_type, payload)
-        log_admission(admission)
+  @spec receive_relay(Conn.t(), map()) :: Conn.t()
+  def receive_relay(conn, _params) do
+    with id when is_binary(id) and id != "" <- delivery_id(conn),
+         {:ok, event_type, payload} <- parsed_delivery(conn),
+         {:ok, project} <- local_project(payload),
+         admission <- dispatch(conn, event_type, payload, project),
+         true <- acknowledged?(admission) do
+      gateway_id = conn.assigns.webhook_gateway_id
+      conn |> Conn.put_status(202) |> json(%{status: "accepted", gateway_id: gateway_id})
+    else
+      _unaccepted -> Conn.send_resp(conn, 422, "Unaccepted relay")
+    end
+  end
 
-        case admission do
-          {:process, decision} -> deliver(event_type, payload, decision.delivery_id)
-          {:drop, _reason, _meta} -> :ok
-        end
+  defp acknowledged?({:process, _}), do: true
+  defp acknowledged?({:drop, reason, _}), do: reason in [:duplicate_delivery, :duplicate_event, :stale_state]
 
-        admission
+  defp parsed_delivery(conn) do
+    with {:ok, event_type} <- event_type(conn), {:ok, payload} <- GithubWebhook.payload(conn), do: {:ok, event_type, payload}
+  end
 
-      {{:error, :missing_event_type}, _payload} ->
-        Logger.warning("[github-webhook] delivery carried no x-github-event header; ignoring")
-        {:drop, :missing_event_type, %{}}
+  defp drop_unusable(reason) do
+    Logger.warning("[github-webhook] unusable delivery reason=#{inspect(reason)}")
+    {:drop, reason, %{}}
+  end
 
-      {_event_type, {:error, reason}} ->
-        Logger.warning("[github-webhook] delivery body unusable reason=#{inspect(reason)}; ignoring")
-        {:drop, :unusable_payload, %{reason: reason}}
+  defp dispatch(conn, event_type, payload, project) do
+    admission = admit(delivery_id(conn), event_type, payload)
+    log_admission(admission)
+    process(admission, conn, event_type, payload, project)
+  end
+
+  defp process({:process, decision} = admission, conn, event_type, payload, project) do
+    at = conn.assigns[:webhook_relay_at] || DateTime.utc_now()
+    unless conn.assigns[:webhook_relay_at], do: offer_relay(conn, payload, at)
+
+    case deliver(event_type, payload, decision.delivery_id, at, project) do
+      :error -> {:drop, :consumer_unavailable, %{}}
+      _started -> admission
+    end
+  end
+
+  defp process(admission, _conn, _event_type, _payload, _project), do: admission
+
+  defp local_project(payload) do
+    case project_for_payload(payload) do
+      %Aiur.Project{} = project -> {:ok, project}
+      nil -> local_single_project(payload)
+    end
+  end
+
+  defp local_single_project(payload) do
+    with [] <- Registry.project_ids(),
+         {:ok, _repo} <- Context.without(fn -> Normalizer.tracked_repo(payload) end) do
+      {:ok, nil}
+    else
+      _not_local -> :untracked
+    end
+  end
+
+  defp project_for_payload(payload) do
+    case GithubWebhook.repository(payload) do
+      nil -> nil
+      repo -> Registry.project(repo)
+    end
+  end
+
+  defp offer_relay(conn, payload, at) do
+    with repo when is_binary(repo) <- GithubWebhook.repository(payload),
+         id when is_binary(id) and id != "" <- delivery_id(conn),
+         body when is_binary(body) <- conn.private[GithubWebhook.raw_body_key()] do
+      keys = ~w(content-type x-github-event x-github-delivery x-hub-signature-256)
+      headers = Enum.filter(conn.req_headers, fn {key, _value} -> key in keys end)
+      server = Application.get_env(:aiur, :webhook_relay_server, Relay)
+      Relay.offer(%{repo: repo, body: body, headers: headers, received_at: DateTime.to_unix(at, :millisecond)}, server)
     end
   end
 
@@ -121,11 +143,11 @@ defmodule AiurWeb.GithubWebhookController do
 
   defp admission_timeout_ms, do: Application.get_env(:aiur, :webhook_admission_timeout_ms, @admission_timeout_ms)
 
-  defp deliver(event_type, payload, delivery_id) do
+  defp deliver(event_type, payload, delivery_id, at, project) do
     case Application.get_env(:aiur, :github_webhook_deliver_fun) do
       fun when is_function(fun, 3) -> fun.(event_type, payload, delivery_id)
       fun when is_function(fun, 2) -> fun.(event_type, payload)
-      _unset -> deliver_async(event_type, payload, delivery_id)
+      _unset -> deliver_async(event_type, payload, delivery_id, at, project)
     end
   end
 
@@ -133,10 +155,10 @@ defmodule AiurWeb.GithubWebhookController do
   # nobody here, and an unawaited task must not leave a stray reply message in
   # the request process. `handle_delivery/3` already contains its own failures,
   # so a crash here means the supervisor itself is unavailable.
-  defp deliver_async(event_type, payload, delivery_id) do
-    case Task.Supervisor.start_child(Aiur.TaskSupervisor, fn ->
-           Delivery.handle_delivery(event_type, payload, delivery_id: delivery_id)
-         end) do
+  defp deliver_async(event_type, payload, delivery_id, at, project) do
+    run = fn -> Context.with_project(project, fn -> Delivery.handle_delivery(event_type, payload, delivery_id: delivery_id, at: at) end) end
+
+    case Task.Supervisor.start_child(Aiur.TaskSupervisor, run) do
       {:ok, _pid} ->
         :ok
 
@@ -157,38 +179,6 @@ defmodule AiurWeb.GithubWebhookController do
     case Conn.get_req_header(conn, "x-github-event") do
       [event_type | _rest] when is_binary(event_type) and event_type != "" -> {:ok, event_type}
       _missing -> {:error, :missing_event_type}
-    end
-  end
-
-  # GitHub sends either `application/json` — the parsed map is the payload — or
-  # `application/x-www-form-urlencoded`, where the JSON body arrives as a single
-  # `payload` field. Both content types are configured on the endpoint's parser,
-  # so both reach here and both must resolve to the same map.
-  #
-  # The form branch is gated on the content type rather than on the presence of
-  # a `payload` key: a JSON delivery whose body happened to carry a top-level
-  # `payload` string would otherwise be decoded as a form and thrown away.
-  defp payload(conn) do
-    case {form_encoded?(conn), conn.body_params} do
-      {true, %{"payload" => encoded}} when is_binary(encoded) -> decode_form_payload(encoded)
-      {true, _params} -> {:error, :form_payload_missing}
-      {false, %Conn.Unfetched{}} -> {:error, :body_not_parsed}
-      {false, params} when is_map(params) -> {:ok, params}
-    end
-  end
-
-  defp form_encoded?(conn) do
-    case Conn.get_req_header(conn, "content-type") do
-      [content_type | _rest] -> String.contains?(content_type, "application/x-www-form-urlencoded")
-      [] -> false
-    end
-  end
-
-  defp decode_form_payload(encoded) do
-    case Jason.decode(encoded) do
-      {:ok, payload} when is_map(payload) -> {:ok, payload}
-      {:ok, _other} -> {:error, :form_payload_not_an_object}
-      {:error, _reason} -> {:error, :form_payload_not_json}
     end
   end
 end

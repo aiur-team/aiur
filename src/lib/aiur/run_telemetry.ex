@@ -28,6 +28,10 @@ defmodule Aiur.RunTelemetry do
   @spec window_event_sources(String.t(), map(), map(), keyword()) :: {map(), [String.t()]}
   def window_event_sources(repo, sources, range, opts), do: WindowEventSources.fetch(repo, sources, range, opts)
 
+  @doc "Lifecycle state and reason label suffixes used by GitHub issue history."
+  @spec ticket_label_suffixes() :: {[String.t()], [String.t()]}
+  defdelegate ticket_label_suffixes(), to: WindowEventSources
+
   @doc false
   @spec work_kind([String.t()], String.t() | nil) :: String.t()
   def work_kind(labels, title), do: Cohort.work_kind(labels, title)

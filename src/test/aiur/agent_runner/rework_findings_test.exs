@@ -16,15 +16,21 @@ defmodule Aiur.AgentRunner.ReworkFindingsTest do
   """
 
   describe "parse/1" do
-    test "keeps the reviewer's numbers and skips items without file:line" do
+    test "keeps the reviewer's numbers, including items without file:line" do
       assert [
                %{id: "1", file: "src/lib/aiur/agent_runner/rework_handoff.ex", line: "44", ask: "src/lib/aiur/agent_runner/rework_handoff.ex:44-45" <> _},
+               %{id: "2", file: nil, line: nil, ask: "The re-review does not receive the worker's answers."},
                %{id: "3", file: "src/lib/aiur/agent_runner/rework_checklist.ex", line: "70"},
                %{id: "4", file: "dedup.ex", line: "118"}
              ] = ReworkFindings.parse(@review_body)
 
       assert ReworkFindings.parse("Please fix the tests.") == []
       assert ReworkFindings.parse(nil) == []
+    end
+
+    test "skips numbered lines inside code fences" do
+      body = "1. **Body:** Tested head is stale.\n\n```\n  1) test something (FooTest)\n```\n2. Add the revert-check lines.\n"
+      assert [%{id: "1", file: nil}, %{id: "2", file: nil}] = ReworkFindings.parse(body)
     end
   end
 
@@ -81,6 +87,15 @@ defmodule Aiur.AgentRunner.ReworkFindingsTest do
       assert ReworkFindings.validate([], nil, [], :unknown) == {:blocked, ["no new commits or PR body edit since the review"]}
       assert ReworkFindings.validate([], nil, [@commit], []) == :allow
       assert ReworkFindings.validate([], nil, :unknown, :unknown) == :allow
+    end
+
+    test "a finding with no file is fixed by a commit since the review or a PR body edit" do
+      findings = [%{id: "6", file: nil, line: nil, ask: "Body: Tested head is stale."}]
+      by_body = [%{"id" => "6", "status" => "fixed"}]
+
+      assert ReworkFindings.validate(findings, by_body, [@commit], [], true) == :allow
+      assert ReworkFindings.validate(findings, [%{"id" => "6", "status" => "fixed", "commit" => "aaaaaaa"}], [@commit], []) == :allow
+      assert {:blocked, ["finding 6 is marked fixed by nil, which is not a commit since the review"]} = ReworkFindings.validate(findings, by_body, [@commit], [])
     end
 
     test "a PR body edit stands in for a commit, but not for a code finding's fix" do
@@ -166,6 +181,66 @@ defmodule Aiur.AgentRunner.ReworkFindingsTest do
   describe "aiur_set_ticket_state rework handback" do
     @describetag :tmp_dir
 
+    test "hands a merged round to creator review only with an open creator Command on the ticket" do
+      issue = %Issue{id: "8037", identifier: "8037", state: "rework", branch_name: "aiur/8037-round", labels: ["creator-facing"]}
+      command = %{ticket: %{identifier: "8037"}, decision_status: :open, audience: :creator, route_state: :with_human}
+      merged = %{"number" => 8040, "merged_at" => "2026-11-18T23:00:00Z"}
+      test_pid = self()
+
+      handoff = fn target, overrides ->
+        opts = [
+          coordination_runner: fn _key, operation, _opts -> operation.() end,
+          ticket_state_writer: fn id, state -> send(test_pid, {:state_write, id, state}) && :ok end,
+          ci_wait_pr_fetcher: fn "8037" -> {:ok, nil} end,
+          open_pr_fetcher: fn "8037" -> {:ok, nil} end,
+          terminal_open_pr_fetcher: fn _opts -> {:ok, []} end,
+          merged_pr_fetcher: fn "aiur/8037-round" -> {:ok, merged} end,
+          merged_pr_searcher: fn 8037 -> {:ok, []} end,
+          outcome_decisions_fun: fn -> [command] end
+        ]
+
+        executor = ToolExecutor.build(issue, nil, nil, %{}, Keyword.merge(opts, overrides))
+        executor.("aiur_set_ticket_state", %{"state" => target})
+      end
+
+      assert handoff.("human-review", [])["success"]
+      assert_receive {:state_write, "8037", "human-review"}, 100
+
+      for {target, overrides} <- [
+            {"ci-wait", []},
+            {"human-review", [outcome_decisions_fun: fn -> [] end]},
+            {"human-review", [outcome_decisions_fun: fn -> [%{command | audience: :executor}] end]},
+            {"human-review", [outcome_decisions_fun: fn -> [%{command | decision_status: :resolved}] end]},
+            {"human-review", [outcome_decisions_fun: fn -> [%{command | ticket: %{identifier: "other"}}] end]},
+            {"human-review", [merged_pr_fetcher: fn _ -> {:ok, nil} end]},
+            {"human-review", [merged_pr_fetcher: fn _ -> {:error, :unavailable} end]},
+            {"human-review", [merged_pr_searcher: fn _ -> {:ok, [%{"number" => 8041, "body" => "Refs #8037", "pull_request" => %{"merged_at" => nil}}]} end]},
+            {"human-review", [terminal_open_pr_fetcher: fn _ -> {:ok, [%{"number" => 8041, "body" => "Refs #8037"}]} end]}
+          ] do
+        response = handoff.(target, overrides)
+        assert Jason.decode!(response["output"])["error"]["reason"] == "rework_findings_unaddressed"
+      end
+
+      refute_received {:state_write, _, _}
+
+      table = :ets.new(:creator_handoff_outages, [:set])
+
+      alert = fn topic, _opts ->
+        send(test_pid, {:outage_alert, topic})
+        :ok
+      end
+
+      unavailable = fn now ->
+        handoff.("human-review", outcome_decisions_fun: fn -> :unavailable end, outcome_outage_opts: [table: table, now_ms: now, alert: alert])
+      end
+
+      refute unavailable.(0)["success"]
+      refute_received {:state_write, _, _}
+      assert unavailable.(600_000)["success"]
+      assert_receive {:outage_alert, "system.dispatch.outcome_store_timeout"}, 100
+      assert_receive {:state_write, "8037", "human-review"}, 100
+    end
+
     test "refuses unaddressed or untouched findings, then posts the verified checklist", %{tmp_dir: repo} do
       git(repo, ["init", "-q", "-b", "main"])
       review = commit(repo, "lib/a.ex")
@@ -203,6 +278,36 @@ defmodule Aiur.AgentRunner.ReworkFindingsTest do
       assert_receive {:comment, "4654", comment}, 100
       assert comment =~ "- [x] 2. `lib/b.ex:7`"
       assert comment =~ "**disputed**: b.ex has no nil key"
+    end
+
+    # #5746: the worker moved itself to in-progress and fixed only the first of three findings.
+    test "a review with 3 findings and a rework that fixes 1 is refused with the 2 remaining named", %{tmp_dir: repo} do
+      git(repo, ["init", "-q", "-b", "main"])
+      review = commit(repo, "lib/a.ex")
+      fix = commit(repo, "lib/a.ex")
+      body = "Two problems remain:\n\n1. lib/a.ex:3 rename the helper\n2. lib/b.ex:7 drop the nil key\n3. **Body:** Tested head is stale.\n"
+      test_pid = self()
+
+      executor =
+        ToolExecutor.build(%Issue{id: "5746", identifier: "5746", state: "in-progress"}, repo, nil, %{},
+          coordination_runner: fn _key, operation, _opts -> operation.() end,
+          ticket_state_writer: fn issue_id, state -> send(test_pid, {:state_write, issue_id, state}) && :ok end,
+          open_pr_fetcher: fn "5746" -> {:ok, %{"number" => 5747, "head" => %{"sha" => fix}}} end,
+          reviews_fetcher: fn 5747 ->
+            {:ok, [%{"state" => "CHANGES_REQUESTED", "body" => body, "commit_id" => review, "submitted_at" => "2026-10-22T05:46:21Z", "id" => 1, "user" => %{"login" => "r"}, authoritative: true}]}
+          end,
+          pr_issue_comments_fetcher: fn _ -> {:ok, []} end,
+          body_edit_fetcher: fn 5747 -> {:ok, nil} end,
+          pull_request_fetcher: fn 5747 -> {:ok, %{"mergeable_state" => "clean"}} end
+        )
+
+      response = executor.("aiur_set_ticket_state", %{"state" => "human-review", "review_findings" => [%{"id" => "1", "status" => "fixed", "commit" => fix}]})
+      message = Jason.decode!(response["output"])["error"]["message"]
+
+      assert message =~ "finding 2 (lib/b.ex:7) is unchecked: lib/b.ex:7 drop the nil key"
+      assert message =~ "finding 3 is unchecked: **Body:** Tested head is stale."
+      refute message =~ "finding 1"
+      refute_received {:state_write, _, _}
     end
 
     test "refuses a handback with no commits since the review and a conflicting PR" do

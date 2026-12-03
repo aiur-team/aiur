@@ -3,7 +3,8 @@ defmodule Aiur.Workspace.Hooks do
 
   require Logger
   alias Aiur.{AgentBuildGuard, BuildGate, Config, RepoBase, Signal}
-  alias Aiur.Workspace.{Context, Preflight, Reconstruction, Remote}
+  alias Aiur.AgentEnvironment.GitIdentity
+  alias Aiur.Workspace.{Context, HookActivity, Preflight, Reconstruction, Remote}
 
   @spec run_after_create(Path.t(), map(), boolean() | :materialized, String.t() | nil) ::
           :ok | {:error, term()}
@@ -53,11 +54,16 @@ defmodule Aiur.Workspace.Hooks do
     do: run_local_hook(command, workspace, issue_context, hook_name, workspace)
 
   def run_hook(command, workspace, issue_context, hook_name, worker_host) when is_binary(worker_host) do
-    timeout_ms = Config.settings!().hooks.timeout_ms
+    hooks = Config.settings!().hooks
 
     Logger.info("Running workspace hook hook=#{hook_name} #{Context.log_context(issue_context)} workspace=#{workspace} worker_host=#{worker_host}")
 
-    case Remote.run_remote_command(worker_host, remote_hook_command(command, workspace, issue_context), timeout_ms) do
+    result =
+      HookActivity.observe(issue_context, hook_name, hooks.slow_alert_ms, fn ->
+        Remote.run_remote_command(worker_host, remote_hook_command(command, workspace, issue_context), hooks.timeout_ms)
+      end)
+
+    case result do
       {:ok, cmd_result} ->
         handle_hook_command_result(cmd_result, workspace, issue_context, hook_name)
 
@@ -87,7 +93,8 @@ defmodule Aiur.Workspace.Hooks do
   end
 
   defp run_local_hook(command, workspace, issue_context, hook_name, build_guard_root) do
-    timeout_ms = Config.settings!().hooks.timeout_ms
+    hooks = Config.settings!().hooks
+    timeout_ms = hooks.timeout_ms
     started_at = System.monotonic_time(:millisecond)
 
     Logger.info("Running workspace hook hook=#{hook_name} #{Context.log_context(issue_context)} workspace=#{workspace} worker_host=local")
@@ -119,9 +126,14 @@ defmodule Aiur.Workspace.Hooks do
         |> Enum.reject(fn {name, _value} -> name == "BASH_ENV" and build_gate_env != [] end)
 
       hook_env =
-        startup_env ++ build_gate_env ++ hook_env(issue_context, runner_pid: self())
+        startup_env ++ build_gate_env ++ hook_env(issue_context, runner_pid: self()) ++ [{"AIUR_AGENT_WORKSPACE", workspace}]
 
-      case run_local_hook_command(shell, scrubbed_command, workspace, hook_env, timeout_ms) do
+      result =
+        HookActivity.observe(issue_context, hook_name, hooks.slow_alert_ms, fn ->
+          run_local_hook_port(shell, scrubbed_command, workspace, hook_env, timeout_ms)
+        end)
+
+      case result do
         {:ok, cmd_result} ->
           elapsed_ms = System.monotonic_time(:millisecond) - started_at
 
@@ -138,11 +150,6 @@ defmodule Aiur.Workspace.Hooks do
           error
       end
     end
-  end
-
-  defp run_local_hook_command(shell, command, workspace, environment, timeout_ms) do
-    task = Task.async(fn -> run_local_hook_port(shell, command, workspace, environment, timeout_ms) end)
-    Task.await(task, :infinity)
   end
 
   defp run_local_hook_port(shell, command, workspace, environment, timeout_ms) do
@@ -358,7 +365,13 @@ defmodule Aiur.Workspace.Hooks do
     remote? = Keyword.get(opts, :remote?, false)
     runner_pid = Keyword.get(opts, :runner_pid, self())
 
+    {git_name, git_email} = GitIdentity.identity()
+
+    # Hooks write these into the workspace's local git config so merges they
+    # make are not authored by the host's global identity.
     hook_context_env = [
+      {"AIUR_GIT_NAME", git_name},
+      {"AIUR_GIT_EMAIL", git_email},
       {"AIUR_HOOK_TICKET_ID", to_string(issue_context.issue_id || "")},
       {"AIUR_HOOK_TICKET_IDENTIFIER", to_string(issue_context.issue_identifier || "")},
       {"AIUR_HOOK_RUNNER_PID", inspect(runner_pid)}

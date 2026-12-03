@@ -9,6 +9,7 @@ defmodule Aiur.Orchestrator.PushRouting do
 
   require Logger
 
+  alias Aiur.AgentRunner.DeclaredBlockers
   alias Aiur.{Commands, Config, Issue}
   alias Aiur.Events.BranchRefStore
   alias Aiur.Events.GithubKeys
@@ -57,7 +58,7 @@ defmodule Aiur.Orchestrator.PushRouting do
               to: ClearedDependency
 
   @spec mark_sleeping(String.t()) :: :ok
-  def mark_sleeping(issue_identifier), do: mark_sleeping(Aiur.Orchestrator, issue_identifier)
+  def mark_sleeping(issue_identifier), do: mark_sleeping(Aiur.Project.whereis(Aiur.Orchestrator), issue_identifier)
 
   @spec mark_sleeping(GenServer.server(), String.t()) :: :ok
   def mark_sleeping(server, issue_identifier) when is_binary(issue_identifier) do
@@ -105,20 +106,27 @@ defmodule Aiur.Orchestrator.PushRouting do
   defp request_agent_pause(state, running_entry, identifier, event) do
     {running_entry, pause_reason} = prepare_agent_pause(running_entry, event)
 
-    if nonblocking_question_pause?(identifier, pause_reason, event) do
-      state
-    else
-      {_reply, state} =
-        PauseResume.request_pause(
-          state,
-          running_entry,
-          Map.get(running_entry, :issue),
-          pause_reason
-        )
+    cond do
+      advisory_dependency_pause?(identifier, running_entry, pause_reason) ->
+        state
 
-      state
+      nonblocking_question_pause?(identifier, pause_reason, event) ->
+        state
+
+      true ->
+        {_reply, state} = PauseResume.request_pause(state, running_entry, Map.get(running_entry, :issue), pause_reason)
+        state
     end
   end
+
+  # A worker-declared blocker never pauses its worker until the Executor confirms it.
+  defp advisory_dependency_pause?(identifier, %{blocker_pause: %{blocker_identifier: blocker}}, :blocker_dependency) do
+    status = DeclaredBlockers.status(identifier, blocker)
+    if status == "declared", do: DeclaredBlockers.alert(identifier, blocker)
+    status in ["declared", "dismissed"]
+  end
+
+  defp advisory_dependency_pause?(_identifier, _entry, _pause_reason), do: false
 
   defp nonblocking_question_pause?(identifier, :agent_pause_request, event) do
     payload = event_payload(event)
@@ -288,6 +296,14 @@ defmodule Aiur.Orchestrator.PushRouting do
     reason = Map.get(payload, :reason) || Map.get(payload, "reason")
 
     cond do
+      reason in ["operator_decision", :operator_decision] ->
+        prepared =
+          entry
+          |> Map.delete(:blocker_pause)
+          |> clear_budget_pause_context()
+
+        {prepared, :input_required}
+
       reason == "dependency" and (is_binary(blocker_identifier) or is_integer(blocker_identifier)) ->
         generation = Map.get(entry, :blocker_pause_generation, 0) + 1
 

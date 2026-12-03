@@ -4,10 +4,11 @@ defmodule AiurEngineRestartTest do
   import Aiur.TestSupport.EngineCase
 
   # `restart` is the one command whose whole value is an ordering: the release
-  # must be refreshed while the daemon is down. These stub the stop, the build,
+  # must be staged before the stop and installed before the start. These stub the stop, the build,
   # and the start so the sequence is asserted without touching a real daemon.
   defp run_restart(args, opts) do
     stop = Keyword.get(opts, :stop, "echo STOP")
+    start = Keyword.get(opts, :start, ~s(echo "RUN: $*"))
     env = Keyword.get(opts, :env, [])
 
     # The dev shim declares AIUR_RESTART_BUILD_VERIFIES whenever it wires in a
@@ -24,7 +25,7 @@ defmodule AiurEngineRestartTest do
     run_sourced_engine(
       """
       cmd_stop() { #{stop}; }
-      dispatch_run() { echo "RUN: $*"; }
+      dispatch_run() { #{start}; }
       cmd_restart #{args}
       """,
       env
@@ -35,31 +36,36 @@ defmodule AiurEngineRestartTest do
   # receipt the engine checks, which is what makes an "it built" claim provable
   # rather than assumed. Tests that want the unverifiable cases distort exactly
   # one of the three facts.
-  defp fake_build_cmd(release_dir, opts \\ []) do
+  defp fake_build_cmd(opts \\ []) do
     sha = Keyword.get(opts, :sha, "cafebabe")
     stamped_sha = Keyword.get(opts, :stamped_sha, sha)
-    receipt_dir = Keyword.get(opts, :receipt_dir, release_dir)
+    receipt_dir = Keyword.get(opts, :receipt_dir, "$AIUR_RELEASE_DIR")
     stamp = Keyword.get(opts, :stamp, true)
     dirty = Keyword.get(opts, :dirty, "no")
 
     stamp_step =
       if stamp do
-        ~s|printf 'repo_root=/fake\\nsource_sha=#{stamped_sha}\\ndirty=#{dirty}\\n' > "#{release_dir}/AIUR_BUILD_STAMP"; |
+        ~s|printf 'repo_root=/fake\\nsource_sha=#{stamped_sha}\\ndirty=#{dirty}\\n' > "$AIUR_RELEASE_DIR/AIUR_BUILD_STAMP"; |
       else
         ""
       end
 
     "echo BUILD; " <>
       stamp_step <>
-      ~s|printf 'release_dir=#{receipt_dir}\\nrepo_root=/fake\\nsource_sha=#{sha}\\n' > "$AIUR_RESTART_BUILD_RECEIPT"|
+      ~s|printf 'release_dir=%s\\nrepo_root=/fake\\nsource_sha=#{sha}\\n' "#{receipt_dir}" > "$AIUR_RESTART_BUILD_RECEIPT"|
   end
 
-  test "restart stops, refreshes the release, then starts detached — in that order" do
+  test "restart stages the build, stops on the old release, then starts the new one" do
     rel = fake_release()
+
+    stamp = Path.join(rel, "AIUR_BUILD_STAMP")
+    File.write!(stamp, "source_sha=working\n")
 
     {out, 0} =
       run_restart("",
-        env: [{"AIUR_RESTART_BUILD_CMD", fake_build_cmd(rel)}, {"AIUR_RELEASE_DIR", rel}]
+        stop: ~s(grep -qx source_sha=working "$LIVE_STAMP" && echo STOP),
+        start: ~s(grep -qx source_sha=cafebabe "$LIVE_STAMP" && echo "RUN: $*"),
+        env: [{"AIUR_RESTART_BUILD_CMD", fake_build_cmd()}, {"AIUR_RELEASE_DIR", rel}, {"LIVE_STAMP", stamp}]
       )
 
     markers =
@@ -67,7 +73,7 @@ defmodule AiurEngineRestartTest do
       |> Regex.scan(out)
       |> Enum.map(&List.last/1)
 
-    assert markers == ["STOP", "BUILD", "RUN: --bg"]
+    assert markers == ["BUILD", "STOP", "RUN: --bg"]
   end
 
   test "restart refuses a legacy config before stopping or rebuilding" do
@@ -101,12 +107,13 @@ defmodule AiurEngineRestartTest do
     {out, 0} =
       run_restart("",
         env: [
-          {"AIUR_RESTART_BUILD_CMD", fake_build_cmd(rel, sha: "abc123")},
+          {"AIUR_RESTART_BUILD_CMD", fake_build_cmd(sha: "abc123")},
           {"AIUR_RELEASE_DIR", rel}
         ]
       )
 
-    assert out =~ "verified release #{rel} built from abc123"
+    assert out =~ ~r/verified release .* built from abc123/
+    assert File.read!(Path.join(rel, "AIUR_BUILD_STAMP")) =~ "source_sha=abc123"
     assert out =~ "RUN: --bg"
   end
 
@@ -122,7 +129,8 @@ defmodule AiurEngineRestartTest do
     refute out =~ "RUN:"
     assert out =~ "left no build receipt"
     assert out =~ "could not be verified"
-    assert out =~ "STOPPED and was NOT restarted"
+    refute out =~ "STOP\n"
+    assert out =~ "daemon and live release left untouched"
   end
 
   test "restart refuses to start when the rebuild targeted a different release" do
@@ -134,7 +142,7 @@ defmodule AiurEngineRestartTest do
     {out, code} =
       run_restart("",
         env: [
-          {"AIUR_RESTART_BUILD_CMD", fake_build_cmd(rel, receipt_dir: other)},
+          {"AIUR_RESTART_BUILD_CMD", fake_build_cmd(receipt_dir: other)},
           {"AIUR_RELEASE_DIR", rel}
         ]
       )
@@ -143,7 +151,8 @@ defmodule AiurEngineRestartTest do
     refute out =~ "RUN:"
     assert out =~ "targeted a different release"
     assert out =~ "rebuilt : #{other}"
-    assert out =~ "booting : #{rel}"
+    assert out =~ "booting : "
+    refute out =~ "STOP\n"
   end
 
   test "restart refuses to start when the release carries no build stamp" do
@@ -152,7 +161,7 @@ defmodule AiurEngineRestartTest do
     {out, code} =
       run_restart("",
         env: [
-          {"AIUR_RESTART_BUILD_CMD", fake_build_cmd(rel, stamp: false)},
+          {"AIUR_RESTART_BUILD_CMD", fake_build_cmd(stamp: false)},
           {"AIUR_RELEASE_DIR", rel}
         ]
       )
@@ -170,7 +179,7 @@ defmodule AiurEngineRestartTest do
     {out, code} =
       run_restart("",
         env: [
-          {"AIUR_RESTART_BUILD_CMD", fake_build_cmd(rel, sha: "abc123", stamped_sha: "def456")},
+          {"AIUR_RESTART_BUILD_CMD", fake_build_cmd(sha: "abc123", stamped_sha: "def456")},
           {"AIUR_RELEASE_DIR", rel}
         ]
       )
@@ -180,6 +189,8 @@ defmodule AiurEngineRestartTest do
     assert out =~ "not built from the commit the rebuild reported"
     assert out =~ "rebuild reported : abc123"
     assert out =~ "release stamped  : def456"
+    refute out =~ "STOP\n"
+    refute File.exists?(Path.join(rel, "AIUR_BUILD_STAMP"))
   end
 
   test "a builder that promises no receipt is reported unverified, not stopped" do
@@ -241,7 +252,7 @@ defmodule AiurEngineRestartTest do
     {out, 0} =
       run_restart("",
         env: [
-          {"AIUR_RESTART_BUILD_CMD", fake_build_cmd(rel, sha: "unknown")},
+          {"AIUR_RESTART_BUILD_CMD", fake_build_cmd(sha: "unknown")},
           {"AIUR_RELEASE_DIR", rel}
         ]
       )
@@ -258,7 +269,7 @@ defmodule AiurEngineRestartTest do
     {out, 0} =
       run_restart("",
         env: [
-          {"AIUR_RESTART_BUILD_CMD", fake_build_cmd(rel, sha: "abc123", dirty: "yes")},
+          {"AIUR_RESTART_BUILD_CMD", fake_build_cmd(sha: "abc123", dirty: "yes")},
           {"AIUR_RELEASE_DIR", rel}
         ]
       )
@@ -279,42 +290,22 @@ defmodule AiurEngineRestartTest do
     assert out =~ "RUN: --bg --interactive --port 4099"
   end
 
-  test "a failed refresh aborts before the start, keeps the builder's exit code, and names the state" do
-    # The failure mode this command exists to prevent is a silent one: never
-    # start on a stale release, and never leave the operator thinking a daemon
-    # they can no longer see is still up.
+  test "a failed refresh leaves the current release and daemon untouched" do
     rel = fake_release()
 
     {out, code} =
       run_restart("",
         env: [
-          {"AIUR_RESTART_BUILD_CMD", "echo BOOM >&2; exit 3"},
+          {"AIUR_RESTART_BUILD_CMD", ~s(rm -rf "$AIUR_RELEASE_DIR"; echo BOOM >&2; exit 3)},
           {"AIUR_RELEASE_DIR", rel}
         ]
       )
 
     assert code == 3
+    assert out =~ "BOOM"
+    refute out =~ "STOP"
     refute out =~ "RUN:"
-    assert out =~ "STOPPED and was NOT restarted"
-    # The release survived this build, so the fast-bounce escape hatch is real.
-    assert out =~ "aiur restart --no-build"
-  end
-
-  test "a failed refresh that destroyed the release does not advertise --no-build" do
-    # The dev builder deletes an incomplete release. Offering `--no-build` then
-    # would send the operator into a second failed cycle with the fleet down.
-    {out, code} =
-      run_restart("",
-        env: [
-          {"AIUR_RESTART_BUILD_CMD", "exit 9"},
-          {"AIUR_RELEASE_DIR", Path.join(System.tmp_dir!(), "aiur-engine-no-such-release")}
-        ]
-      )
-
-    assert code == 9
-    assert out =~ "STOPPED and was NOT restarted"
-    assert out =~ "no complete release is left on disk"
-    refute out =~ "restart --no-build"
+    assert File.exists?(Path.join(rel, "bin/aiur"))
   end
 
   test "a start that fails after the stop still reports the stopped fleet" do
@@ -339,26 +330,26 @@ defmodule AiurEngineRestartTest do
 
     {out, 0} =
       run_restart("",
-        env: [{"AIUR_RESTART_BUILD_CMD", fake_build_cmd(rel)}, {"AIUR_RELEASE_DIR", rel}]
+        env: [{"AIUR_RESTART_BUILD_CMD", fake_build_cmd()}, {"AIUR_RELEASE_DIR", rel}]
       )
 
     refute out =~ "STOPPED"
   end
 
-  test "restart refuses to build or start when the stop itself failed" do
-    # Only "nothing was running" is tolerable. Any other stop failure may have
-    # left the BEAM alive, and rebuilding under it is the hazard the ordering
-    # exists to avoid.
+  test "restart discards the staged build when the stop itself failed" do
+    rel = fake_release()
+
     {out, code} =
       run_restart("",
         stop: "echo 'stop exploded' >&2; return 7",
-        env: [{"AIUR_RESTART_BUILD_CMD", "echo BUILD"}]
+        env: [{"AIUR_RELEASE_DIR", rel}, {"AIUR_RESTART_BUILD_CMD", fake_build_cmd()}]
       )
 
     assert code == 1
-    refute out =~ "BUILD"
+    assert out =~ "BUILD"
     refute out =~ "RUN:"
     assert out =~ "stop failed (exit 7)"
+    refute File.exists?(Path.join(rel, "AIUR_BUILD_STAMP"))
   end
 
   test "restart with no build command wired in is a plain bounce" do
@@ -370,24 +361,26 @@ defmodule AiurEngineRestartTest do
     assert out =~ "RUN: --bg"
   end
 
-  test "restart starts a fresh session when nothing was running" do
+  test "restart can start a fresh session when the old release is incomplete" do
     rel = fake_release()
+    elixir = "releases/0.1.1/elixir"
+    File.rm!(Path.join(rel, elixir))
+    builder = ~s(printf '#!/bin/sh\\n' > "$AIUR_RELEASE_DIR/#{elixir}"; chmod +x "$AIUR_RELEASE_DIR/#{elixir}"; ) <> fake_build_cmd()
 
     {out, 0} =
       run_restart("",
-        stop: "AIUR_STOP_FOUND_NOTHING=1; return 1",
-        env: [{"AIUR_RESTART_BUILD_CMD", fake_build_cmd(rel)}, {"AIUR_RELEASE_DIR", rel}]
+        stop: "resolve_release; release_bin=''; AIUR_STOP_FOUND_NOTHING=1; return 1",
+        env: [{"AIUR_RESTART_BUILD_CMD", builder}, {"AIUR_RELEASE_DIR", rel}]
       )
 
     assert out =~ "nothing was running"
-    assert out =~ "BUILD"
     assert out =~ "RUN: --bg"
+    assert File.exists?(Path.join(rel, elixir))
   end
 
-  test "restart refuses to rebuild or start when the stopped session still answers" do
-    # cmd_stop's tmux teardown is best-effort, so a "successful" stop can leave
-    # the daemon alive. Rebuilding then would rewrite the release under a live
-    # BEAM, and the start would no-op into "already running" with exit 0.
+  test "restart refuses to install the staged release when the stopped session still answers" do
+    rel = fake_release()
+
     {out, code} =
       run_sourced_engine(
         """
@@ -396,13 +389,14 @@ defmodule AiurEngineRestartTest do
         dispatch_run() { echo "RUN: $*"; }
         cmd_restart
         """,
-        [{"AIUR_RESTART_BUILD_CMD", "echo BUILD"}]
+        [{"AIUR_RELEASE_DIR", rel}, {"AIUR_RESTART_BUILD_CMD", fake_build_cmd()}, {"AIUR_RESTART_BUILD_VERIFIES", "1"}]
       )
 
     assert code == 1
-    refute out =~ "BUILD"
+    assert out =~ "BUILD"
     refute out =~ "RUN:"
     assert out =~ "still answers after the stop"
+    refute File.exists?(Path.join(rel, "AIUR_BUILD_STAMP"))
   end
 
   test "the restart dispatch arm drops the subcommand and forwards the rest" do

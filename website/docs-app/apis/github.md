@@ -8,6 +8,9 @@ Aiur reads GitHub to find work, follow each ticket, and return completed changes
 - [Webhooks and resource reconciliation](/apis/github-webhooks)
 - [Credentials, trust, and tunnel security](/apis/github-auth)
 - [Shared agent reads](/apis/github-agent-cache)
+- [Standalone gh-access](/apis/gh-access)
+
+Elixir consumers can use the [standalone tracker backend](https://github.com/aiur-team/aiur/tree/main/packages/elixir/backends) to read and normalize GitHub issues with their own transport and repository settings.
 
 ## Legacy topic links
 

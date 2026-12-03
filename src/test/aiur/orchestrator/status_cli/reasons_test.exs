@@ -5,6 +5,8 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
 
   import ExUnit.CaptureIO
 
+  alias Aiur.Orchestrator.StatusCLI.PausedReservations
+
   alias Aiur.{Config, DispatchBudgetStore, Issue}
   alias Aiur.GitHub.CiReadiness
   alias Aiur.Orchestrator.State
@@ -112,6 +114,28 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
     assert output =~ "dispatch_decline=blocked_on_decision"
   end
 
+  test "status shows the denied dispatch label actor and reason", %{orchestrator: pid} do
+    issue = %Issue{
+      id: "issue-auth-denied",
+      identifier: "repo#auth-denied",
+      state: "todo",
+      title: "Denied label",
+      dispatch_authorized?: false,
+      dispatch_authorization: :denied,
+      dispatch_authorization_actor: "its-applekid",
+      dispatch_authorization_source: "label_applier",
+      dispatch_authorization_label_event_id: "123",
+      dispatch_authorization_reason: :label_applier_not_allowed
+    }
+
+    :sys.replace_state(pid, fn state -> %{state | last_polled_issues: %{issue.id => issue}, dispatch_declines: %{issue.id => :unauthorized}} end)
+
+    output = capture_io(fn -> AgentControlCLI.status() end)
+
+    assert output =~ "dispatch_decline=unauthorized"
+    assert output =~ "dispatch_authorization=denied source=label_applier actor=its-applekid label_event_id=123 reason=label_applier_not_allowed"
+  end
+
   test "status renders a stale revalidation dispatch decline without failing", %{orchestrator: pid} do
     issue = %Issue{id: "issue-2832", identifier: "repo#2832", state: "todo", title: "Stale dispatch"}
 
@@ -143,6 +167,21 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
     assert output =~ "SUPERVISION 1/2 — Aiur.Events.IdGenerator DOWN (last termination: :killed)"
     refute output =~ "SUPERVISION 2/2 healthy"
     assert output =~ "__AIUR_CONTROL_EXIT__:1"
+  end
+
+  test "status prints paused reservation summary without emitting attention" do
+    output =
+      capture_io(fn ->
+        PausedReservations.print(%{
+          count: 2,
+          oldest_age_seconds: nil,
+          oldest_dated_age_seconds: 3_601,
+          unknown_age_count: 1
+        })
+      end)
+
+    assert output =~ "PAUSED RESERVATIONS 2 oldest_age=unknown (1 unknown age; oldest dated 3601s)"
+    refute_received {:alert, _}
   end
 
   test "status prints healthy and unavailable supervision states" do

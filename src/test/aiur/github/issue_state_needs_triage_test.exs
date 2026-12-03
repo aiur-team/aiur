@@ -34,21 +34,26 @@ defmodule Aiur.GitHub.IssueStateNeedsTriageTest do
 
   test "needs-triage is added before every agent state label is removed" do
     test_pid = self()
-    state_labels = ["sym:in-progress", "sym:rework", "other"]
+    {:ok, state_labels} = Agent.start_link(fn -> ["sym:in-progress", "sym:rework", "other"] end)
 
     request_fun = fn req ->
       send(test_pid, {:triage_state_request, req})
 
       case req.method do
         :get ->
-          {:ok, %{status: 200, body: %{"state" => "open", "labels" => Enum.map(state_labels, &%{"name" => &1})}}}
+          labels = Agent.get(state_labels, & &1)
+          {:ok, %{status: 200, body: %{"state" => "open", "labels" => Enum.map(labels, &%{"name" => &1})}}}
 
         :post ->
-          assert req.body == %{"labels" => ["sym:needs-triage"]}
+          assert req.body == %{"labels" => ["needs-triage"]}
+          Agent.update(state_labels, &Enum.uniq(req.body["labels"] ++ &1))
           {:ok, %{status: 200}}
 
         :delete ->
-          {:ok, %{status: 200}}
+          label = req.url |> String.split("/") |> List.last() |> URI.decode()
+          Agent.update(state_labels, &List.delete(&1, label))
+          labels = Agent.get(state_labels, &Enum.map(&1, fn label -> %{"name" => label} end))
+          {:ok, %{status: 200, body: labels}}
 
         _other ->
           flunk("unexpected request: #{inspect(req)}")
@@ -58,16 +63,37 @@ defmodule Aiur.GitHub.IssueStateNeedsTriageTest do
     assert :ok = IssueState.update_issue_state("42", "needs-triage", request_fun: request_fun)
 
     requests = collect_state_requests([])
-    add_index = Enum.find_index(requests, &(&1.method == :post and &1.body == %{"labels" => ["sym:needs-triage"]}))
+    add_index = Enum.find_index(requests, &(&1.method == :post and &1.body == %{"labels" => ["needs-triage"]}))
     remove_indexes = Enum.with_index(requests) |> Enum.filter(fn {req, _index} -> req.method == :delete end) |> Enum.map(&elem(&1, 1))
 
     removed_labels = Enum.map(remove_indexes, &Enum.at(requests, &1).url) |> Enum.map(&URI.decode/1)
 
+    assert Agent.get(state_labels, & &1) |> Enum.sort() == ["needs-triage", "other"]
+    assert Enum.count(requests, &(&1.method == :post)) == 1
     assert is_integer(add_index)
     assert length(remove_indexes) == 2
     assert Enum.all?(remove_indexes, &(&1 > add_index))
     assert Enum.any?(removed_labels, &String.ends_with?(&1, "sym:in-progress"))
     assert Enum.any?(removed_labels, &String.ends_with?(&1, "sym:rework"))
+  end
+
+  test "retains the triage hold when workflow-label cleanup fails" do
+    request_fun = fn req ->
+      case req.method do
+        :get ->
+          {:ok, %{status: 200, body: %{"state" => "open", "labels" => [%{"name" => "sym:in-progress"}]}}}
+
+        :post ->
+          assert req.body == %{"labels" => ["needs-triage"]}
+          {:ok, %{status: 200}}
+
+        :delete ->
+          assert String.ends_with?(req.url, "sym:in-progress")
+          {:ok, %{status: 422}}
+      end
+    end
+
+    assert {:error, _reason} = IssueState.update_issue_state("42", "needs-triage", request_fun: request_fun)
   end
 
   defp collect_state_requests(requests) do

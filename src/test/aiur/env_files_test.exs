@@ -1,6 +1,8 @@
 defmodule Aiur.EnvFilesTest do
   use ExUnit.Case, async: false
 
+  import ExUnit.CaptureLog
+
   alias Aiur.Env
   alias Aiur.Env.Schema
 
@@ -89,7 +91,7 @@ defmodule Aiur.EnvFilesTest do
       joined = Enum.join(disabled, " ")
 
       assert disabled != []
-      assert joined =~ "webhooks off"
+      assert Enum.count(disabled, &String.contains?(&1, "webhooks off")) == 1
       assert joined =~ "voice off"
       assert joined =~ "dashboard credentials off"
       assert joined =~ "Supervisor Decision API off"
@@ -126,6 +128,9 @@ defmodule Aiur.EnvFilesTest do
       }
 
       assert Env.disabled_integrations(env) == []
+
+      env = Map.delete(env, "AIUR_GITHUB_WEBHOOK_SECRET")
+      assert Env.disabled_integrations(env, %{webhooks: %{secrets_file: "/path/to/webhook-secrets.json"}}) == []
     end
 
     test "GitHub App auth without GITHUB_TOKEN is reported as the active auth" do
@@ -230,6 +235,18 @@ defmodule Aiur.EnvFilesTest do
       File.write!(repo_env, "AIUR_BASE_BRANCH=main\n")
 
       assert Env.precedence_conflicts(home_env, repo_env) == []
+    end
+
+    test "environment-only startup skips dotenv precedence reads", %{home_env: home_env, repo_env: repo_env} do
+      File.write!(home_env, "AIUR_DASHBOARD_PASSWORD=home-value\n")
+      File.write!(repo_env, "AIUR_DASHBOARD_PASSWORD=repo-value\n")
+
+      log =
+        capture_log(fn ->
+          assert :ok = Env.warn_precedence_conflicts(%{"AIUR_SECRETS_FROM_ENV" => "1"}, home_env, repo_env)
+        end)
+
+      refute log =~ "environment precedence conflict"
     end
   end
 

@@ -50,7 +50,7 @@ defmodule Aiur.Events.OutOfOrderIdWitnessTest do
   test "ExecutorListener wake path delivers both ids regardless of order (witness)", %{identifier: ticket} do
     inbox = start_supervised!({ExecutorWakeInbox, name: Aiur.ExecutorWakeInbox.OutOfOrderWitness, debounce_ms: 10})
     consumer = start_listener(inbox: inbox)
-    topic = "ticket.#{ticket}.pr.opened"
+    topic = "ticket.#{ticket}.agent.attention.waiting_for_human"
 
     # Flush each delivery to keep the inbox's per-ticket debounce from merging ids.
     observe = fn id ->
@@ -59,7 +59,7 @@ defmodule Aiur.Events.OutOfOrderIdWitnessTest do
       :ok = WakeInboxAck.ack_as_owner([record], inbox)
     end
 
-    interleave(fn id -> %{"id" => id, "topic" => topic} end, consumer, observe)
+    interleave(fn id -> %{"id" => id, "topic" => topic, "needs_attention" => true} end, consumer, observe)
     assert :sys.get_state(consumer).watermark == 0
   end
 
@@ -67,7 +67,7 @@ defmodule Aiur.Events.OutOfOrderIdWitnessTest do
     start_supervised!(
       {ExecutorListener,
        Keyword.merge(
-         [name: Aiur.ExecutorListener.OutOfOrderWitness, patterns: ["executor.#", "ticket.*.pr.opened"], reconcile?: false, resubscribe_interval_ms: :infinity],
+         [name: Aiur.ExecutorListener.OutOfOrderWitness, patterns: ["executor.#", "ticket.*.agent.attention.waiting_for_human"], reconcile?: false, resubscribe_interval_ms: :infinity],
          opts
        )}
     )

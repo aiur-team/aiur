@@ -9,6 +9,7 @@ defmodule Aiur.Codex.Frames do
   @turn_start_id 3
   @rate_limits_read_id 4
   @account_read_id 5
+  @liveness_rate_limits_read_id 6
 
   @spec thread_start_id() :: 2
   def thread_start_id, do: @thread_start_id
@@ -21,6 +22,16 @@ defmodule Aiur.Codex.Frames do
 
   @spec account_read_id() :: 5
   def account_read_id, do: @account_read_id
+
+  @doc false
+  @spec liveness_rate_limits_read_id() :: 6
+  def liveness_rate_limits_read_id, do: @liveness_rate_limits_read_id
+
+  @doc false
+  @spec liveness_rate_limits_read_frame() :: map()
+  def liveness_rate_limits_read_frame do
+    %{"method" => "account/rateLimits/read", "id" => liveness_rate_limits_read_id(), "params" => nil}
+  end
 
   @spec rate_limits_read_frame() :: map()
   def rate_limits_read_frame do
@@ -54,37 +65,62 @@ defmodule Aiur.Codex.Frames do
     }
   end
 
-  def thread_init_frame(resume_thread_id, workspace, %{approval_policy: approval_policy, thread_sandbox: thread_sandbox})
+  def thread_init_frame(resume_thread_id, workspace, %{approval_policy: approval_policy, thread_sandbox: thread_sandbox} = settings)
       when is_binary(resume_thread_id) do
     %{
       "method" => "thread/resume",
       "id" => thread_start_id(),
-      "params" => %{
-        "threadId" => resume_thread_id,
-        "approvalPolicy" => approval_policy,
-        "sandbox" => thread_sandbox,
-        "cwd" => workspace
-      }
+      "params" =>
+        %{
+          "threadId" => resume_thread_id,
+          "approvalPolicy" => approval_policy,
+          "sandbox" => thread_sandbox,
+          "cwd" => workspace
+        }
+        |> Map.merge(resume_overrides(settings))
     }
   end
 
-  @spec turn_start_frame(String.t(), String.t(), map(), Path.t(), String.t() | map(), map()) :: map()
-  def turn_start_frame(thread_id, prompt, issue, workspace, approval_policy, turn_sandbox_policy) do
+  defp resume_overrides(settings) do
+    # thread/resume accepts reasoning effort through config. The direct effort field is on turn/start.
+    config = if effort = Map.get(settings, :effort), do: %{"model_reasoning_effort" => effort}
+    Map.reject(%{"model" => Map.get(settings, :model), "config" => config}, fn {_key, value} -> is_nil(value) end)
+  end
+
+  @spec turn_start_frame(String.t(), String.t(), map(), Path.t(), String.t() | map(), map(), map()) :: map()
+  def turn_start_frame(thread_id, prompt, issue, workspace, approval_policy, turn_sandbox_policy, overrides \\ %{}) do
     %{
       "method" => "turn/start",
       "id" => turn_start_id(),
-      "params" => %{
-        "threadId" => thread_id,
-        "input" => [
+      "params" =>
+        Map.merge(
           %{
-            "type" => "text",
-            "text" => prompt
-          }
-        ],
-        "cwd" => workspace,
-        "title" => "#{issue.identifier}: #{issue.title}",
-        "approvalPolicy" => approval_policy,
-        "sandboxPolicy" => turn_sandbox_policy
+            "threadId" => thread_id,
+            "input" => [
+              %{
+                "type" => "text",
+                "text" => prompt
+              }
+            ],
+            "cwd" => workspace,
+            "title" => "#{issue.identifier}: #{issue.title}",
+            "approvalPolicy" => approval_policy,
+            "sandboxPolicy" => turn_sandbox_policy
+          },
+          overrides
+        )
+    }
+  end
+
+  @spec turn_steer_frame(map(), integer(), String.t(), String.t()) :: map()
+  def turn_steer_frame(session, request_id, text, expected_turn_id) do
+    %{
+      "method" => "turn/steer",
+      "id" => request_id,
+      "params" => %{
+        "threadId" => session.thread_id,
+        "input" => [%{"type" => "text", "text" => text}],
+        "expectedTurnId" => expected_turn_id
       }
     }
   end

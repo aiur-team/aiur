@@ -1,9 +1,9 @@
 defmodule Aiur.Orchestrator.StaleApprovedHead do
-  @moduledoc "Disarms auto-merge when a pushed PR head changes its approved contribution."
+  @moduledoc "Disarms auto-merge when a push invalidates the evidence used to arm it."
 
-  alias Aiur.Alerts
   alias Aiur.Events.GithubCIPoller
   alias Aiur.GitHub.LandingWithdrawal
+  alias Aiur.Signal
 
   @read_retries 2
   @read_retry_delay_ms 200
@@ -14,10 +14,12 @@ defmodule Aiur.Orchestrator.StaleApprovedHead do
   end
 
   defp check(ticket, pr_number, opts) do
+    opts = Keyword.put_new_lazy(opts, :agent_review?, fn -> Aiur.ReviewPolicy.current_agent_review() != nil end)
+
     case read_approved_head(pr_number, opts, @read_retries) do
-      {:ok, %{head_sha: head, approved_head_sha: approved}} ->
-        case classify(approved, head, pr_number, opts) do
-          {:changed, %{reason: reason, hunks: hunks}} -> withdraw(ticket, pr_number, approved, head, reason, hunks, opts)
+      {:ok, %{head_sha: head, approved_head_sha: approved} = heads} ->
+        case classify(heads, pr_number, opts) do
+          {:changed, %{reason: reason, hunks: hunks}} -> withdraw(ticket, pr_number, approved, head, {reason, hunks, Map.has_key?(heads, :agent_review)}, opts)
           :identical -> :ok
         end
 
@@ -45,8 +47,10 @@ defmodule Aiur.Orchestrator.StaleApprovedHead do
     end
   end
 
-  defp withdraw(ticket, pr_number, approved, head, reason, hunks, opts) do
+  defp withdraw(ticket, pr_number, approved, head, {reason, hunks, agent_review?}, opts) do
     case LandingWithdrawal.disable_auto_merge(pr_number, Keyword.put(opts, :caller, "stale_approved_head")) do
+      # An agent-reviewed head needs no Executor: the worker's next reviewed handoff re-arms it (#8555).
+      {:ok, _actions} when agent_review? -> :ok
       {:ok, actions} -> notify_if_disabled(ticket, pr_number, approved, head, reason, hunks, actions)
       {:error, withdrawal_reason, _actions} -> emit_withdrawal_failure(ticket, pr_number, withdrawal_reason)
     end
@@ -57,7 +61,9 @@ defmodule Aiur.Orchestrator.StaleApprovedHead do
     :ok
   end
 
-  defp classify(approved, head, pr_number, opts) do
+  defp classify(%{agent_review: :at_arm}, _pr_number, _opts), do: {:changed, %{reason: :agent_review_head_changed, hunks: []}}
+
+  defp classify(%{approved_head_sha: approved, head_sha: head}, pr_number, opts) do
     classifier = Keyword.get(opts, :contribution_classifier, &GithubCIPoller.classify_contribution/4)
     classifier.(approved, head, pr_number, opts)
   end
@@ -66,7 +72,7 @@ defmodule Aiur.Orchestrator.StaleApprovedHead do
     files = Enum.map_join(hunks, ", ", & &1.file)
     details = if files == "", do: "Comparison reason: #{inspect(reason)}", else: "Changed files: #{files}"
 
-    Alerts.emit_system("ticket.#{ticket}.agent.attention.stale_approved_pr_head",
+    Signal.alert("ticket.#{ticket}.agent.attention.stale_approved_pr_head",
       issue: ticket,
       message: "Auto-merge was disabled on PR ##{pr_number} after a push changed its approved contribution.",
       reason: "Approved commit `#{approved}` was replaced by `#{head}`. Review the new head and approve it again to re-enable auto-merge. #{details}",
@@ -78,7 +84,7 @@ defmodule Aiur.Orchestrator.StaleApprovedHead do
   end
 
   defp emit_withdrawal_failure(ticket, pr_number, reason) do
-    Alerts.emit_system("ticket.#{ticket}.agent.attention.landing_withdrawal_failed",
+    Signal.alert("ticket.#{ticket}.agent.attention.landing_withdrawal_failed",
       issue: ticket,
       message: "Could not disable auto-merge on PR ##{pr_number} after its approved contribution changed",
       reason: "Disable auto-merge before the new head can merge (#{inspect(reason)}).",
@@ -89,7 +95,7 @@ defmodule Aiur.Orchestrator.StaleApprovedHead do
   end
 
   defp emit_check_failure(ticket, pr_number, reason) do
-    Alerts.emit_system("ticket.#{ticket}.agent.attention.landing_withdrawal_failed",
+    Signal.alert("ticket.#{ticket}.agent.attention.landing_withdrawal_failed",
       issue: ticket,
       message: "Could not verify or protect auto-merge on PR ##{pr_number} after a synchronize event",
       reason: "Review the PR's current head and disable auto-merge if it has not been approved (#{inspect(reason)}).",

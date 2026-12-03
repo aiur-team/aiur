@@ -1,7 +1,7 @@
 defmodule Aiur.Experiments.CheckpointerTest do
   use ExUnit.Case, async: false
   import ExUnit.CaptureLog
-  alias Aiur.Experiments.{Checkpoint, Checkpointer, Journal, Paths, Persistence, Reader, Snapshot, Spec}
+  alias Aiur.Experiments.{Checkpoint, Checkpointer, Journal, Paths, Persistence, Reader, Snapshot, Spec, WindowData}
 
   setup do
     root = Path.join(System.tmp_dir!(), "experiment-checkpoint-#{System.unique_integer([:positive])}")
@@ -67,6 +67,34 @@ defmodule Aiur.Experiments.CheckpointerTest do
     assert metadata["last_checkpoint_at"] == "2026-10-01T14:00:00Z"
   end
 
+  test "window-state metrics replace earlier samples as the cutoff advances", %{id: id} do
+    ref = "delivery-speed/hung_tickets"
+    {:ok, spec, false} = Reader.spec(id)
+    spec = spec |> Map.put("metrics", [%{"ref" => ref}]) |> put_in(["windows", "after", "end"], "2026-10-04T12:00:00Z")
+    :ok = Persistence.write_json(Paths.file(id, "spec.json"), spec)
+
+    early = ~U[2026-10-01 13:00:00Z]
+    late = ~U[2026-10-04 12:00:00Z]
+
+    ctx = %{
+      catalog: %{packs: %{}, metrics: %{}},
+      evaluate: fn _, window, _ ->
+        value = if window["end"] == DateTime.to_iso8601(early), do: 0, else: 1
+        sample = row("ticket:4", window["end"], %{"value" => value})
+        %{ref => %{"coverage" => %{"state" => "captured"}, "observations" => [sample]}}
+      end
+    }
+
+    assert {:ok, %{appended: 0}} = Checkpoint.run(id, early, ctx)
+    assert {:ok, []} = Checkpoint.partial(id, "after")
+
+    assert {:ok, %{"revision" => 1}} = Snapshot.freeze(id, "after", now: early, context: ctx)
+    assert {:ok, %{metrics: %{^ref => %{"observations" => [%{"value" => 1}]}}}} = WindowData.read(spec, "after", Map.put(ctx, :clock, late))
+
+    assert {:ok, %{"revision" => 2, "metrics" => %{^ref => %{"observations" => [%{"value" => 1}]}}}} =
+             Snapshot.freeze(id, "after", now: late, context: ctx, reason: "new cutoff")
+  end
+
   test "at timestamps finalize count rows but explicit nil finishes and censored rows do not", %{id: id} do
     rows = [Map.delete(row("count", nil, %{"censored" => false}), "finished_at"), row("open", nil, %{"censored" => false}), row("censored", "2026-10-01T12:15:00Z", %{"censored" => true})]
     assert {:ok, %{appended: 1}} = Checkpoint.run(id, ~U[2026-10-01 13:00:00Z], context(rows))
@@ -74,8 +102,7 @@ defmodule Aiur.Experiments.CheckpointerTest do
   end
 
   test "at change time the bounded before snapshot is revised only until it covers the final baseline", %{id: id} do
-    {:ok, revisions} = Agent.start_link(fn -> %{"window" => %{"end" => "2026-10-01T11:00:00Z"}} end)
-    on_exit(fn -> if Process.alive?(revisions), do: Agent.stop(revisions) end)
+    revisions = start_supervised!({Agent, fn -> %{"window" => %{"end" => "2026-10-01T11:00:00Z"}} end}, id: make_ref())
 
     ctx = context([])
 

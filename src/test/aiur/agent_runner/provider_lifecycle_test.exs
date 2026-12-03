@@ -3,6 +3,34 @@ defmodule Aiur.AgentRunner.ProviderLifecycleTest do
 
   alias Aiur.Orchestrator.OperatorMessages
 
+  test "GitHub ownership starts the runner through a lease-watch outage and still stops on lease loss" do
+    paths = prepare_case("lease-watch-outage", late_start_script())
+    issue = issue("MT-LEASE-WATCH")
+    unavailable = {:store_unavailable, :noproc}
+    watch_outage = fn _issue -> {:error, unavailable} end
+
+    assert catch_exit(AgentRunner.run(issue, nil, lease_watch_fun: watch_outage)) ==
+             {:shared_ticket_lease_unavailable, unavailable}
+
+    path = Workflow.workflow_file_path()
+    write_workflow_file_atomic!(path, File.read!(path) <> "\ninstance:\n  ownership: github\n")
+    :ok = Aiur.WorkflowStore.force_reload()
+
+    assert catch_exit(AgentRunner.run(issue, nil, lease_watch_fun: fn _issue -> :not_owned end)) ==
+             :shared_ticket_lease_not_owned
+
+    assert catch_exit(AgentRunner.run(issue, nil, lease_watch_fun: fn _issue -> {:error, :lease_lost} end)) ==
+             {:shared_ticket_lease_unavailable, :lease_lost}
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        assert :ok = AgentRunner.run(issue, nil, [lease_watch_fun: watch_outage] ++ two_turn_opts(issue))
+      end)
+
+    assert log =~ "Shared ticket lease watch unavailable for issue_id=issue-MT-LEASE-WATCH"
+    assert_turn_starts(paths.trace, 2)
+  end
+
   test "response-only terminal operator success completes the real runner" do
     paths = prepare_case("terminal-response", terminal_response_script())
     orchestrator_name = Module.concat(__MODULE__, :TerminalResponseOrchestrator)
@@ -248,7 +276,7 @@ defmodule Aiur.AgentRunner.ProviderLifecycleTest do
             if [ "$turn_start_count" -eq 1 ]; then
               printf '{"id":%s,"result":{"turn":{"id":"turn-old","status":"inProgress"}}}\n' "$request_id"
               printf '%s\n' '{"method":"turn/started","params":{"turn":{"id":"turn-old","status":"inProgress"}}}'
-              printf '%s\n' '{"method":"thread/status/changed","params":{"status":{"type":"idle"}}}'
+              printf '%s\n' '{"method":"thread/status/changed","params":{"threadId":"thread-lifecycle","status":{"type":"idle"}}}'
             else
               printf '{"id":%s,"result":{"turn":{"id":"turn-new","status":"inProgress"}}}\n' "$request_id"
               printf '%s\n' '{"method":"turn/completed","params":{"turn":{"status":"completed"}}}'

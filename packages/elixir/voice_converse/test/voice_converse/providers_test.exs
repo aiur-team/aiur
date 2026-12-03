@@ -43,12 +43,16 @@ defmodule VoiceConverse.ProvidersTest do
   end
 
   test "text_only policy falls back to text_only" do
-    config = config(%{anthropic: "anthropic-secret"}, preference: [:openai_live], on_missing_credential: :text_only)
+    config =
+      config(%{anthropic: "anthropic-secret"},
+        preference: [:openai_live, :text_only],
+        on_missing_credential: :text_only
+      )
 
     assert {:ok, %{id: :text_only}, skipped: [{:openai_live, {:missing_credential, :openai}}]} =
              Providers.resolve(config)
 
-    missing_key_config = config(%{}, preference: [:openai_live], on_missing_credential: :text_only)
+    missing_key_config = config(%{}, preference: [:openai_live, :text_only], on_missing_credential: :text_only)
 
     assert {:error, :no_usable_option, skipped} = Providers.resolve(missing_key_config)
     assert {:text_only, {:missing_credential, :anthropic}} in skipped
@@ -84,9 +88,10 @@ defmodule VoiceConverse.ProvidersTest do
   end
 
   test "loaded adapters cannot change their registered identity or credentials" do
-    [openai_live] = Enum.filter(Providers.options(config(%{}, preference: [:openai_live])), &(&1.id == :openai_live))
+    {id, _, fallback} = Providers.Registry.entry(:openai_live)
+    descriptor = Providers.Registry.descriptor(id, VoiceConverse.Testing.MismatchedProvider, fallback)
 
-    assert %{family: :speech_to_speech, needs: [:openai], status: :needs_credential} = openai_live
+    assert %{id: :openai_live, family: :speech_to_speech, needs: [:openai], price_hint: "provider-priced"} = descriptor
   end
 
   test "options list every registered option with an unavailable reason" do

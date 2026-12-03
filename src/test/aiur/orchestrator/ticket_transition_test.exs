@@ -1,10 +1,12 @@
 defmodule Aiur.Orchestrator.TicketTransitionTest do
   use Aiur.TestSupport
   import ExUnit.CaptureLog
+  alias Aiur.{AgentPubSub, AgentQueue, AgentQueueStore, Issue, TicketMarkers, Tracker, Workflow}
+  alias Aiur.AgentTools.Errors
   alias Aiur.GitHub.Labels
-  alias Aiur.{Issue, TicketMarkers, Tracker, Workflow}
   alias Aiur.LandingWatch.Journal
-  alias Aiur.Orchestrator.{PauseResume, TicketTransition}
+  alias Aiur.Orchestrator.{Calls, LifecycleFence, PauseResume, State, TicketTransition}
+  alias Aiur.Orchestrator.OperatorMessages.HeldReads
   alias Aiur.PRLifecycle.ReworkRequeue
 
   defmodule ControlServer do
@@ -13,6 +15,7 @@ defmodule Aiur.Orchestrator.TicketTransitionTest do
     def init(state), do: {:ok, state}
     def handle_call({:reset_dispatch_budget, id}, _from, state), do: {:reply, {:tracker_io, {:reset_budget, id, :fetched}, :fetch_issue_states_by_ids, [[id]]}, state}
     def handle_call({:tracker_control_result, :reset_budget, _id, :fetched, result}, _from, state), do: {:reply, result, state}
+    def handle_call(request, from, %State{} = state), do: Calls.handle_call(request, from, state)
   end
 
   defmodule Client do
@@ -78,6 +81,57 @@ defmodule Aiur.Orchestrator.TicketTransitionTest do
     end
   end
 
+  test "agent handoffs preserve pinned rework until the Executor message is delivered" do
+    issue = %Issue{id: "7", identifier: "T-7", state: "in-progress"}
+    {store, item} = AgentQueueStore.enqueue(AgentQueueStore.new(), AgentQueue.operator_message(issue.identifier, "Fix this"))
+    {store, _} = AgentQueueStore.claim_next_deliverable(store, issue.identifier)
+
+    state =
+      %State{queue_store: store, running: %{issue.id => %{issue: issue, identifier: issue.identifier}}}
+      |> LifecycleFence.pin_rework(issue.identifier)
+      |> LifecycleFence.protect_queued_item(issue.identifier, item)
+
+    server = start_supervised!({ControlServer, state})
+    opts = [writer: :agent_tool, tracker: Client, handoff_server: server, identifier: issue.identifier]
+    targets = ["human-review", "ci-wait"]
+
+    for target <- targets do
+      assert {:error, {:executor_message_pending, _} = reason} = TicketTransition.write_state(issue.id, target, opts)
+      assert Errors.payload(reason)["error"]["message"] =~ "#{item.id} (operator_message, provider)"
+      refute_received {:adapter_state, "7", ^target, _}
+    end
+
+    assert :ok = GenServer.call(server, {:acknowledge_queue_item_delivery, item.id, %{turn_id: "turn"}})
+
+    for target <- targets do
+      assert :ok = TicketTransition.write_state(issue.id, target, opts)
+      assert_received {:adapter_state, "7", ^target, []}
+    end
+  end
+
+  test "an orphaned fence permits agent handoff after an empty read" do
+    issue = %Issue{id: "8", identifier: "T-8", state: "in-progress"}
+    {store, item} = AgentQueueStore.enqueue(AgentQueueStore.new(), AgentQueue.operator_message(issue.identifier, "Fix this", listener_mode: :async))
+    {store, second} = AgentQueueStore.enqueue(store, AgentQueue.operator_message(issue.identifier, "Fix this too"))
+    state = %State{queue_store: store, running: %{issue.id => %{issue: issue, identifier: issue.identifier, pid: self()}}}
+    state = Enum.reduce([item, second], state, &LifecycleFence.protect_queued_item(&2, issue.identifier, &1))
+    server = start_supervised!({ControlServer, %{state | queue_store: AgentQueueStore.new()}})
+    opts = [writer: :agent_tool, tracker: Client, handoff_server: server, identifier: issue.identifier]
+    assert :ok = AgentPubSub.subscribe_agent(issue.identifier)
+
+    assert {:ok, %{messages: [], remaining: 0}} = HeldReads.read(server, issue.identifier, 50)
+    assert LifecycleFence.handoff_blocked?(:sys.get_state(server), issue)
+    assert :ok = TicketTransition.write_state(issue.id, "ci-wait", opts)
+    assert_received {:adapter_state, "8", "ci-wait", []}
+    refute LifecycleFence.handoff_blocked?(:sys.get_state(server), issue)
+
+    assert :ok = TicketTransition.write_state(issue.id, "ci-wait", opts)
+    assert_received {:alert, %{name: "ticket.T-8.agent.lifecycle_fence_expired", reason: reason, needs_attention: true}}
+    assert reason =~ "#{item.id} (operator_message, missing)"
+    assert reason =~ "#{second.id} (operator_message, missing)"
+    refute_received {:alert, %{name: "ticket.T-8.agent.lifecycle_fence_expired"}}
+  end
+
   test "write_state adds the CI reason label before removing the previous CI reason" do
     Application.put_env(:aiur, :memory_tracker_issues, [%Issue{id: "7", identifier: "7", state: "todo", labels: ["agent:ci-red", "agent:paused", "agent:blocked"]}])
 
@@ -117,14 +171,14 @@ defmodule Aiur.Orchestrator.TicketTransitionTest do
     refute_received {:adapter_marker, _action, "7", _label}
   end
 
-  test "clearing transient runtime reasons preserves dependency blocker and stale body marker" do
+  test "clearing transient runtime reasons preserves dependency blocker" do
     labels = Labels.reason_modifier_labels("agent")
     Application.put_env(:aiur, :memory_tracker_issues, [%Issue{id: "7", identifier: "7", state: "done", labels: labels}])
 
     assert :ok = TicketTransition.clear_transient_reason_modifiers("7", writer: :agent_teardown)
 
     assert {:ok, [%Issue{labels: labels}]} = Tracker.fetch_issue_states_by_ids(["7"])
-    assert Enum.sort(labels) == ["agent:blocked", "agent:body-fix"]
+    assert Enum.sort(labels) == ["agent:blocked"]
   end
 
   test "every canonical reason modifier can be added and cleared without changing the workflow state" do

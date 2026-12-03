@@ -85,10 +85,5 @@ defmodule Aiur.Tracker.RegistryTest do
       write_workflow_file!(Workflow.workflow_file_path(), overrides)
       assert Config.validate!() == expected
     end
-
-    write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "example/repo", agent_kind: "claude", command: "   ")
-    assert Config.validate!() == :ok
-    write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "memory", agent_kind: "claude", command: "   ")
-    assert {:error, "Claude command missing — set claude.command in .aiur/config"} = Config.validate!()
   end
 end

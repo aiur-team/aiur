@@ -1,0 +1,9 @@
+{
+  "from": "agent-runner",
+  "to_module": "Aiur.GitHub.TicketIntake",
+  "kind": "reference",
+  "reason": "#8314: bind the GitHub follow-up tool to the daemon-owned source ticket",
+  "only_paths": [
+    "src/lib/aiur/agent_runner/tool_executor.ex"
+  ]
+}

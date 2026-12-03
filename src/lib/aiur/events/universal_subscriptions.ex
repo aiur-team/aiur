@@ -30,6 +30,7 @@ defmodule Aiur.Events.UniversalSubscriptions do
     [
       {"system." <> base_branch <> ".branch.push", "base_branch:auto"},
       {"system.config.base_branch.changed", "config_change:auto"},
+      {"ticket." <> identifier <> ".issue.body_edited", "own_description:auto"},
       {"ticket." <> identifier <> ".issue.commented", "own_comments:auto"},
       {"ticket." <> identifier <> ".pr.review_comment", "own_comments:auto"},
       {"ticket." <> identifier <> ".ci.passed", "ci_status:auto"},

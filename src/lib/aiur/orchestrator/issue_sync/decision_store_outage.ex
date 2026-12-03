@@ -3,10 +3,10 @@ defmodule Aiur.Orchestrator.IssueSync.DecisionStoreOutage do
   Keeps decision-store outage alerts separate from capacity holds.
   """
 
-  alias Aiur.AlertFeed
-  alias Aiur.Alerts
+  alias Aiur.Orchestrator.IssueSync.AttentionSnapshot
   alias Aiur.Orchestrator.IssueSync.CapacityConstraints
   alias Aiur.Orchestrator.State
+  alias Aiur.Signal
 
   @spec sync_decision_store_unavailable_alert(State.t(), list()) :: State.t()
   def sync_decision_store_unavailable_alert(%State{} = state, issues) when is_list(issues),
@@ -35,8 +35,9 @@ defmodule Aiur.Orchestrator.IssueSync.DecisionStoreOutage do
   # the open-Command gate so queued dispatchable work is still visible here
   # while `blocked_ticket_ids` is `:unavailable`.
   defp decision_store_unavailable_with_ready_work?(%State{} = state, issues) do
-    state.blocked_ticket_ids == :unavailable and
-      CapacityConstraints.ready_dispatch_issues_without_decision_gate(state, issues) != []
+    state.blocked_ticket_ids == :unavailable_released or
+      (state.blocked_ticket_ids == :unavailable and
+         CapacityConstraints.ready_dispatch_issues_without_decision_gate(state, issues) != [])
   end
 
   defp hold_decision_store_unavailable_alert(%State{} = state, now_ms) do
@@ -52,10 +53,10 @@ defmodule Aiur.Orchestrator.IssueSync.DecisionStoreOutage do
   end
 
   defp emit_decision_store_unavailable_alert(%State{} = state) do
-    case Alerts.emit_system("system.dispatch.decision_store_unavailable",
+    case Signal.alert("system.dispatch.decision_store_unavailable",
            reason:
-             "The DecisionStore could not be read; dispatch is admitting nothing and capacity-starvation " <>
-               "alerting is suppressed while this holds. Recovery restores dispatch and normal capacity alerting.",
+             "The DecisionStore could not be read. Dispatch holds for up to ten minutes from the first failed read, " <>
+               "then proceeds without blocking Command evidence until recovery.",
            needs_attention: true,
            severity: "warning"
          ) do
@@ -82,10 +83,10 @@ defmodule Aiur.Orchestrator.IssueSync.DecisionStoreOutage do
   defp clear_decision_store_unavailable_alert(%State{} = state) do
     active? =
       state.decision_store_unavailable_alert_active or
-        AlertFeed.active_system_attention?("system.dispatch.decision_store_unavailable")
+        AttentionSnapshot.active_system_attention?("system.dispatch.decision_store_unavailable")
 
     if active? do
-      case Alerts.emit_system("system.dispatch.decision_store_unavailable.resolved",
+      case Signal.alert("system.dispatch.decision_store_unavailable.resolved",
              reason: "The DecisionStore is reachable again; dispatch and normal capacity alerting have resumed.",
              needs_attention: false,
              severity: "info"

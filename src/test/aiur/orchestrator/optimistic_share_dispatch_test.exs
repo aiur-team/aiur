@@ -142,11 +142,12 @@ defmodule Aiur.Orchestrator.OptimisticShareDispatchTest do
     assert OptimisticSlots.status(state).running == 0
   end
 
-  test "reserved pauses count, CI pauses release, and missing snapshots preserve start mode" do
+  test "reserved pauses count, decision and CI pauses release, and missing snapshots preserve start mode" do
     candidate = optimistic("opt")
-    entry = %{issue: candidate, start_mode: :optimistic, control: %{status: :paused}, paused_reason: :input_required}
+    entry = %{issue: candidate, start_mode: :optimistic, control: %{status: :paused}, paused_reason: :manual}
     state = %State{max_concurrent_agents: 4, running: %{candidate.id => entry}}
     assert OptimisticSlots.status(state).running == 1
+    assert OptimisticSlots.status(%{state | running: %{candidate.id => %{entry | paused_reason: :input_required}}}).running == 0
     assert OptimisticSlots.status(%{state | running: %{candidate.id => %{entry | paused_reason: :ci_wait}}}).running == 0
     assert OptimisticSlots.status(%{state | running: %{candidate.id => %{entry | control: %{status: :completed}}}}).running == 0
   end

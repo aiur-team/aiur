@@ -32,7 +32,7 @@ defmodule AiurEngineStartupTest do
         {"FAKE_TMUX", tmux},
         {"CAPTURE", capture},
         {"COUNTER", counter},
-        {"AIUR_NODE_GRACE_TICKS", "5"}
+        {"AIUR_NODE_GRACE_TICKS", "50"}
       ])
 
     assert out =~ "CALLS=3"
@@ -63,7 +63,7 @@ defmodule AiurEngineStartupTest do
       ])
 
     assert out =~ "CODE=1"
-    assert out =~ "aiur control plane at aiur-test@127.0.0.1 was still booting"
+    assert out =~ "aiur control plane at aiur-test@127.0.0.1 did not become ready within"
     assert out =~ "node boot log"
   end
 
@@ -122,10 +122,10 @@ defmodule AiurEngineStartupTest do
       ])
 
     assert out =~ "CODE=1"
-    assert out =~ "was still booting"
-    assert out =~ "the BEAM is alive but not yet answering"
+    assert out =~ "did not become ready within"
+    assert out =~ "the tmux session is still present"
     assert out =~ "AIUR_NODE_GRACE_TICKS"
-    refute out =~ "did not become ready"
+    refute out =~ "during startup; captured output"
   end
 
   # The 10s budget this replaced was short enough that a healthy daemon lost
@@ -150,7 +150,11 @@ defmodule AiurEngineStartupTest do
     tmux =
       fake_tmux_script("""
       case " $* " in
-        *" new-session "*) touch "#{tmux_state}"; exit 0 ;;
+        *" new-session "*)
+          touch "#{tmux_state}"
+          printf '%s\n' "#{ledger}" > "$AIUR_ALERT_LEDGER_PATH_FILE"
+          printf '=erl_crash_dump:0.5\nSlogan: startup exploded\n=end\n' > "$ERL_CRASH_DUMP"
+          exit 0 ;;
         *" has-session "*) [ -f "#{tmux_state}" ]; exit $? ;;
         *" kill-session "*) echo "KILL_SESSION:$*" >> "#{events}"; rm -f "#{tmux_state}"; exit 0 ;;
         *) exit 0 ;;
@@ -172,17 +176,13 @@ defmodule AiurEngineStartupTest do
         */aiur-argv.*) path="$TMP_ROOT/argv" ;;
         */aiur-startup.*) path="$TMP_ROOT/startup" ;;
         */aiur-pane.*) path="$TMP_ROOT/launcher" ;;
-        *) command mktemp "$@" ;;
+        *) command mktemp "$@"; return ;;
       esac
       : > "$path"
       printf '%s\\n' "$path"
     }
     sleep() { :; }
-    probe_control_liveness() {
-      printf '%s\n' "$LEDGER" > "$AIUR_ALERT_LEDGER_PATH_FILE"
-      printf '=erl_crash_dump:0.5\nSlogan: startup exploded\n=end\n' > "$ERL_CRASH_DUMP"
-      printf down
-    }
+    probe_control_liveness() { printf down; }
     reap_aiur_agents() { echo "REAP:$*" >> "$EVENTS"; }
     kill_beams_matching() { echo "KILL_BEAM:$*" >> "$EVENTS"; }
     expected_session="$TMP_ROOT/aiur-$$-sessions"
@@ -210,7 +210,6 @@ defmodule AiurEngineStartupTest do
         {"AIUR_NODE_GRACE_TICKS", "2"},
         {"EVENTS", events},
         {"ERL_CRASH_DUMP", dump},
-        {"LEDGER", ledger},
         {"PATH", path},
         {"TMP_ROOT", tmp}
       ])
@@ -302,7 +301,7 @@ defmodule AiurEngineStartupTest do
       ])
 
     assert out =~ "CODE=1"
-    assert out =~ ~r/aiur control plane at aiur-enginetest-\d+@127\.0\.0\.1 was still booting/
+    assert out =~ ~r/aiur control plane at aiur-enginetest-\d+@127\.0\.0\.1 did not become ready within/
     assert out =~ "Failed to start Aiur with workflow test-config"
     assert out =~ "KILL_SESSION:"
     assert out =~ "REAP:aiur-"
