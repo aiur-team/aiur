@@ -33,6 +33,7 @@ defmodule Aiur.Commands.Scope do
           labels: [String.t()],
           label_set: MapSet.t(String.t()),
           build_order: %{kind: :feature | :epic, key: String.t()} | nil,
+          project: String.t() | nil,
           expires_at: DateTime.t()
         }
 
@@ -69,12 +70,14 @@ defmodule Aiur.Commands.Scope do
         "exp" => DateTime.to_unix(expires_at)
       }
 
-      body = encode_payload(payload)
+      project = Keyword.get(opts, :project)
+      body = payload |> maybe_put("project", project) |> encode_payload()
+      scope = scope(subject, tickets, labels, expires_at) |> Map.put(:build_order, build_order) |> maybe_put(:project, project)
 
       {:ok,
        %{
          token: Enum.join([@prefix, body, sign(body, secret)], "."),
-         scope: Map.put(scope(subject, tickets, labels, expires_at), :build_order, build_order)
+         scope: scope
        }}
     end
   end
@@ -234,6 +237,7 @@ defmodule Aiur.Commands.Scope do
       labels: labels,
       label_set: MapSet.new(labels),
       build_order: nil,
+      project: nil,
       expires_at: expires_at
     }
   end
@@ -289,7 +293,8 @@ defmodule Aiur.Commands.Scope do
          {:ok, iat} <- unix_seconds(Map.get(payload, "iat")),
          {:ok, exp} <- unix_seconds(Map.get(payload, "exp")),
          true <- exp > iat do
-      {:ok, Map.put(scope(subject, tickets, labels, DateTime.from_unix!(exp)), :build_order, build_order)}
+      scope = scope(subject, tickets, labels, DateTime.from_unix!(exp)) |> Map.put(:build_order, build_order)
+      {:ok, maybe_put(scope, :project, Map.get(payload, "project"))}
     else
       _invalid -> {:error, :invalid_ticket_scope}
     end
