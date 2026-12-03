@@ -206,13 +206,17 @@ defmodule Aiur.LandingWatch do
     with :ok <- Keyword.get(opts, :retry_arm_fun, &ConflictUpdate.retry_arm/2).(observation, opts),
          :continue <- ApprovedRecovery.process(observation, opts) do
       case PolicyLanding.process(observation, opts) do
-        :legacy -> with :continue <- CancelledCI.process(observation, opts), do: process_legacy(observation, opts)
+        :legacy -> recover_legacy(observation, opts)
         result -> result
       end
     end
   end
 
   def process(_observation, _opts), do: :ok
+
+  defp recover_legacy(observation, opts) do
+    with :continue <- CancelledCI.process(observation, opts), do: process_legacy(observation, opts)
+  end
 
   defp process_legacy(observation, opts) do
     if Classifier.approved_at_head?(Map.get(observation, :raw, %{})) do

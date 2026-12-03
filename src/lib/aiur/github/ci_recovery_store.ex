@@ -18,7 +18,7 @@ defmodule Aiur.GitHub.CIRecoveryStore do
   end
 
   defp normalize(%{"pr" => pr, "cycles" => cycles, "heads" => heads} = entry, pr) when is_integer(cycles) and cycles >= 0 and is_map(heads) do
-    if valid_heads?(heads) and valid_interrupted_heads?(Map.get(entry, "interrupted_heads", %{})) and valid_cancelled_runs?(entry["cancelled_runs"]) and valid_hold?(entry["hold"]) and
+    if valid_attempts?(heads, entry) and valid_cancelled_runs?(entry["cancelled_runs"]) and valid_hold?(entry["hold"]) and
          valid_limit_hold?(entry["limit_hold"]) and valid_landing_reruns?(Map.get(entry, "landing_reruns", %{})) and is_list(Map.get(entry, "attentions", [])),
        do: {:ok, entry},
        else: {:error, :invalid_ci_recovery_entry}
@@ -27,6 +27,8 @@ defmodule Aiur.GitHub.CIRecoveryStore do
   defp normalize(%{"pr" => pr}, pr), do: {:error, :invalid_ci_recovery_entry}
   defp normalize(entry, pr) when is_map(entry), do: {:ok, %{"pr" => pr, "cycles" => 0, "heads" => %{}}}
   defp normalize(_, _), do: {:error, :invalid_ci_recovery_entry}
+
+  defp valid_attempts?(heads, entry), do: valid_heads?(heads) and valid_interrupted_heads?(Map.get(entry, "interrupted_heads", %{}))
 
   defp valid_heads?(heads) when is_map(heads), do: Enum.all?(heads, fn {sha, attempt} -> is_binary(sha) and valid_attempt?(attempt) end)
 
