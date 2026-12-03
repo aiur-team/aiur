@@ -8,6 +8,7 @@ defmodule Aiur.Orchestrator.StatusCLI.StatusTable do
   alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Orchestrator.WaitingReason
   alias Aiur.Orchestrator.WaitingReason.Dispatch
+  alias Aiur.Workspace.HookActivity
   import Aiur.Orchestrator.ControlCLI.Output, only: [display_identifier: 1]
 
   @doc false
@@ -53,6 +54,7 @@ defmodule Aiur.Orchestrator.StatusCLI.StatusTable do
     reason_suffix <> details_suffix <> WaitingReason.render_wait(status) <> StatusObservation.row_label(status) <> DispatchAccount.suffix(status)
   end
 
+  defp status_reason_detail(%{workspace_hook: %{name: _name} = hook}), do: HookActivity.text(hook)
   defp status_reason_detail(%{reason: reason}) when not is_nil(reason), do: StatusReason.render(reason)
   defp status_reason_detail(_status), do: nil
 

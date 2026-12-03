@@ -43,6 +43,7 @@ defmodule Aiur.ExecutorBindings do
     {"ticket.*.branch.push", "rework:auto"},
     {"ticket.*.pr.merged", "pr:auto"},
     {"ticket.*.agent.attention.*", "attention:auto"},
+    {"ticket.*.workspace.hook_slow", "attention:auto"},
     {"ticket.*.queue.attention.#", "attention:auto"},
     {"system.queue.attention.#", "dispatch:auto"},
     {"ticket.*.agent.paused", "attention:auto"},
