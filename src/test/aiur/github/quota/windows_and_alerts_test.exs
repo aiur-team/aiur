@@ -4,12 +4,48 @@ defmodule Aiur.GitHub.Quota.WindowsAndAlertsTest do
   import Aiur.GitHub.QuotaTestSupport
 
   alias Aiur.GitHub.{Budget, Quota}
+  alias Aiur.Issue
+  alias Aiur.Orchestrator.{Dispatcher, State}
 
   @now ~U[2026-08-09 21:00:00Z]
   @reset ~U[2026-08-09 22:00:00Z]
 
   test "strict snapshots surface an unavailable meter" do
     assert catch_exit(Quota.snapshot!(:aiur_github_quota_not_running))
+  end
+
+  test "a stalled quota server defers dispatch without waiting for the standard call timeout" do
+    quota = start_quota()
+    :ok = :sys.suspend(quota)
+
+    try do
+      probe = Task.async(fn -> Quota.dispatch_status(quota) end)
+      assert {:ok, status} = Task.yield(probe, 2_000)
+      choose = fn _state, _issues -> flunk("dispatch must defer while quota is unavailable") end
+      issue = %Issue{id: "queued", identifier: "queued", state: "todo"}
+      held = Dispatcher.maybe_choose_under_load(%State{}, [issue], choose, admission_probes_fun: fn -> quota_probe(status) end)
+      assert %{signal: :github_quota, measured: :unavailable} = held.capacity_hold
+      assert %{kind: :github_quota, detail: "measurement unavailable"} in held.dispatch_capacity_constraints
+    after
+      :ok = :sys.resume(quota)
+    end
+  end
+
+  defp quota_probe(status) do
+    %{
+      github_quota: status,
+      memory_mb: :unavailable,
+      memory_threshold_mb: nil,
+      fd_sample: :unavailable,
+      load: :unavailable,
+      load_threshold: nil,
+      runnable: :unavailable,
+      run_queue_threshold: nil,
+      cpu_snapshot: :unavailable,
+      schedulers: 1,
+      target: nil,
+      provider_backends: []
+    }
   end
 
   test "meter alerts once when its last quota sample is older than ten minutes and rearms on a new sample" do

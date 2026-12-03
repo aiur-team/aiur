@@ -82,7 +82,7 @@ defmodule Aiur.Config.Schema.MergePolicy do
     field(:attribution_scan, :boolean, default: false)
     # @config-reference config-merge-policy-00 merge_policy.review_policy
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
-    # @config-detail merge_policy.review_policy | map | unset | Repository review mode, basis, and per-ticket overrides keyed by issue number; `reviewer` (`human` or `agent`), `agent_review_fix_up_to_priority` (default 2) and `always_human_paths` select agent review. |
+    # @config-detail merge_policy.review_policy | map | unset | Repository review mode, basis, automatic approval classes, and ticket overrides; `reviewer` (`human` or `agent`), `agent_review_fix_up_to_priority` (default 2) and `always_human_paths` select agent review. |
     field(:review_policy, :map)
     # @config-reference config-merge-policy-00 merge_policy.local_queue
     # @config-detail merge_policy.local_queue | map | unset | Enables daemon-managed local merge gates, optional PR label lanes, and an optional post-merge publish command. Requires ci: external. |

@@ -110,7 +110,6 @@ defmodule Aiur.Orchestrator.State do
           fleet_capacity_starvation_resolution_emitted: boolean(),
           observed_error_alerts: MapSet.t(),
           active_attention_topics: MapSet.t(),
-          paused_reservations_alert_active?: boolean(),
           waiting_for_human_episodes: %{
             optional(String.t()) => %{since: DateTime.t(), alerted?: boolean()}
           },
@@ -119,6 +118,7 @@ defmodule Aiur.Orchestrator.State do
           dispatch_selection_hold: map() | nil,
           dispatch_selections: [map()],
           dispatch_declines: %{optional(String.t()) => term()},
+          dispatch_decline_since: map(),
           feature_supply: map(),
           dispatch_capacity_sample: %{
             optional(
@@ -185,7 +185,6 @@ defmodule Aiur.Orchestrator.State do
           },
           auto_resume: %{String.t() => map()},
           budget_hold_streaks: %{String.t() => map()},
-          # Claims released after retry exhaustion until dispatch re-establishes ownership.
           released_claims: %{String.t() => map()},
           fallback_backoff: %{String.t() => {pos_integer(), integer()}},
           model_fallback_waiting: MapSet.t(),
@@ -193,8 +192,7 @@ defmodule Aiur.Orchestrator.State do
           agent_rate_limits: map() | nil,
           codex_totals: map() | nil,
           codex_rate_limits: map() | nil,
-          # Monotonic time the CI poll last ran, used to throttle it to the
-          # `:ci` class cadence (#2309). `nil` until the first run.
+          # Monotonic observation throttles the CI poll cadence (#2309).
           last_ci_poll_started_at_ms: integer() | nil,
           pr_review_seen_at: map(),
           # What the polls know about each ticket PR's draft state, loaded from
@@ -211,9 +209,9 @@ defmodule Aiur.Orchestrator.State do
           # `DecisionStore.blocked_ticket_ids/1`. `nil`
           # means "never computed this cycle" (treated as no gate); a `MapSet`
           # holds exactly those tickets; `:unavailable` means the decision
-          # store could not be read, which the dispatch gate treats as
-          # fail-closed (unknown blocks hold new work).
-          blocked_ticket_ids: MapSet.t(term()) | :unavailable | nil,
+          # read failed and holds dispatch until the outage deadline.
+          # `:unavailable_released` admits work while the outage continues.
+          blocked_ticket_ids: MapSet.t(term()) | :unavailable | :unavailable_released | nil,
           ci_readiness_checked: boolean() | nil,
           ci_readiness_unavailable_alerted: boolean() | nil,
           ci_readiness_check_pid: pid() | nil,
@@ -311,13 +309,13 @@ defmodule Aiur.Orchestrator.State do
     fleet_capacity_starvation_resolution_emitted: false,
     observed_error_alerts: MapSet.new(),
     active_attention_topics: MapSet.new(),
-    paused_reservations_alert_active?: false,
     waiting_for_human_episodes: %{},
     observed_error_alert_causes: %{},
     dispatch_capacity_constraints: [],
     dispatch_selection_hold: nil,
     dispatch_selections: [],
     dispatch_declines: %{},
+    dispatch_decline_since: %{},
     feature_supply: %{},
     dispatch_capacity_sample: %{
       load: :unavailable,

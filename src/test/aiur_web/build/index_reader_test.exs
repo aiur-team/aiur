@@ -185,7 +185,8 @@ defmodule AiurWeb.Build.IndexReaderTest do
                   runtime: %{bucket: :running, work_state: :starting},
                   reasons: %{},
                   open_command_count: 0,
-                  capacity_reason: "waiting: no authorized source: codex limited (exhausted, age unknown)"
+                  capacity_reason: "waiting: no authorized source: codex limited (exhausted, age unknown)",
+                  dispatch_wait: %{kind: :dependency, owner: "Blocker ticket", since: nil, release: "The blocker merges"}
                 }
               ]
             }
@@ -202,6 +203,33 @@ defmodule AiurWeb.Build.IndexReaderTest do
     assert {:ok, index} = assemble(read)
     assert index.all["20"].sec == "plan"
     assert index.all["20"].status == "queued"
+    assert index.all["20"].dispatch_wait == "dependency · Blocker ticket · since unknown · release: The blocker merges"
+  end
+
+  test "a cold Units projection uses the fleet hold on the planned todo row" do
+    repo = {"aiur-team", "aiur"}
+    {:ok, identity} = Aiur.TrackerIdentity.from_github(%{"node_id" => "I_cold_units", "number" => 22}, repo, repo)
+
+    open = %Aiur.OpenTicketSource.Snapshot{
+      status: :available,
+      observed_at: DateTime.utc_now(),
+      tickets: [%{identifier: "22", title: "Held ticket", labels: ["agent:todo"], created_at: DateTime.utc_now()}]
+    }
+
+    open_server = start_supervised!({OpenTicketServer, open})
+    wait = %{kind: :operator_hold, owner: "Executor", since: nil, release: "Release the ticket"}
+    status = %{identifier: "22", tracker_identity: identity, state: :idle, dispatch_wait: wait}
+
+    read =
+      IndexReader.read(:all, parts(),
+        repository_fun: fn -> {:ok, repo} end,
+        units_fun: fn -> %{status: :unavailable} end,
+        running_rows_fun: fn _opts -> {:ok, %{statuses: [status], running: []}} end,
+        open_server: open_server
+      )
+
+    assert {:ok, index} = assemble(read)
+    assert index.all["22"].dispatch_wait == "operator_hold · Executor · since unknown · release: Release the ticket"
   end
 
   test "retry status without an allocated running record stays out of the running band" do

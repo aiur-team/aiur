@@ -21,7 +21,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
   alias Aiur.Orchestrator.Dispatcher.QueuedTickets
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.OperatorMessages, as: OM
-  alias Aiur.Orchestrator.PausedReservationAttention
+  alias Aiur.Orchestrator.PausedReservations
   alias Aiur.Orchestrator.PauseGuard
   alias Aiur.Orchestrator.Slots
   alias Aiur.Orchestrator.State
@@ -29,6 +29,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
   alias Aiur.Orchestrator.WaitingReason
   alias Aiur.PollCadence
   alias Aiur.Tmux.Socket
+  alias Aiur.Workspace.HookActivity
   alias Aiur.Workspace.Ownership.Retention
 
   @doc false
@@ -123,8 +124,8 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
 
   defp paused_reservations(state, now) do
     state.running
-    |> State.reserved_paused_entries()
-    |> PausedReservationAttention.summary(now)
+    |> State.RunningEntries.reserved_paused_entries(now)
+    |> PausedReservations.summary(now)
   end
 
   defp dispatch_poll_age_ms(last_ms, now_ms) when is_integer(last_ms),
@@ -247,6 +248,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       last_codex_message: Map.get(metadata, :last_codex_message),
       last_codex_event: Map.get(metadata, :last_codex_event),
       native_hold: Map.get(metadata, :native_hold),
+      workspace_hook: HookActivity.public(metadata),
       work_state: work_state,
       pause_reason: pause_reason,
       tracker_paused: Issue.paused?(metadata.issue),
@@ -306,12 +308,14 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       identifier: identifier,
       tracker_identity: tracker_identity,
       state: issue && issue.state,
+      tracker_state: issue && issue.state,
       tag: issue && State.issue_tag(issue),
       title: issue && issue.title,
       url: issue && issue.url,
       error: Map.get(retry, :error),
       last_failure_at: Map.get(retry, :last_failure_at),
       work_state: :retrying,
+      tracker_paused: issue && Issue.paused?(issue),
       worker_host: Map.get(retry, :worker_host),
       workspace_path: Map.get(retry, :workspace_path),
       waiting_reason: WaitingReason.for_retry(retry),
@@ -382,6 +386,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       identifier: identifier,
       tracker_identity: Issue.tracker_identity(issue),
       state: issue.state,
+      tracker_state: issue.state,
       work_state: idle_issue_work_state(issue),
       pause_reason: idle_issue_pause_reason(issue),
       tag: State.issue_tag(issue),

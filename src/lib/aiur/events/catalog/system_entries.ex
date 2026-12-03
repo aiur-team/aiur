@@ -92,16 +92,24 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.dispatch.capacity_starved", "orchestration"},
     # aiur/orchestrator/issue_sync/capacity_starvation.ex
     {"system.dispatch.capacity_starved.resolved", "orchestration"},
-    # aiur/orchestrator/paused_reservation_attention.ex
-    {"system.dispatch.paused_reservations", "orchestration"},
-    # aiur/orchestrator/paused_reservation_attention.ex
-    {"system.dispatch.paused_reservations.resolved", "orchestration"},
     # aiur/orchestrator/dispatch_cycle_liveness.ex
     {"system.dispatch.cycle_stalled", "orchestration"},
     # aiur/orchestrator/dispatch_cycle_liveness.ex
     {"system.dispatch.cycle_stalled.resolved", "orchestration"},
     # aiur/orchestrator/issue_sync/decision_store_outage.ex
     {"system.dispatch.decision_store_unavailable", "orchestration"},
+    {"system.dispatch.decision_store_timeout", "orchestration"},
+    {"system.dispatch.decision_store_timeout.resolved", "orchestration"},
+    {"system.dispatch.decision_store_timeout.*", "orchestration"},
+    {"system.dispatch.decision_store_timeout.*.resolved", "orchestration"},
+    {"system.dispatch.spend_cap_store_timeout", "orchestration"},
+    {"system.dispatch.spend_cap_store_timeout.resolved", "orchestration"},
+    {"system.dispatch.spend_cap_store_timeout.*", "orchestration"},
+    {"system.dispatch.spend_cap_store_timeout.*.resolved", "orchestration"},
+    {"system.dispatch.outcome_store_timeout", "orchestration"},
+    {"system.dispatch.outcome_store_timeout.resolved", "orchestration"},
+    {"system.dispatch.outcome_store_timeout.*", "orchestration"},
+    {"system.dispatch.outcome_store_timeout.*.resolved", "orchestration"},
     # aiur/orchestrator/issue_sync/decision_store_outage.ex
     {"system.dispatch.decision_store_unavailable.resolved", "orchestration"},
     # aiur/orchestrator/pr_anchored.ex

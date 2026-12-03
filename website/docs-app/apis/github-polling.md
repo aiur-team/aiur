@@ -51,6 +51,21 @@ These checks leave `instance.ignored` and the ignored count untouched.
 If an operator hold refuses a reconciliation write, the ticket waits five
 minutes before the poller tries again.
 
+Every five minutes, the operator-hold sweep takes up to 20 tickets from
+the existing open-issue listing. It checks each label's application event
+in GitHub's conditional issue timeline. It reads comments when a notice
+is due, then rechecks the issue and label event before expiry removal.
+
+Reads and writes use the `operator_hold_expiry` caller. An unavailable
+listing or timeline defers the action. On a PAT installation with no
+configured bot login, the sweep reads GitHub's authenticated user once
+per credential to recognize its own notices.
+
+Pause labels applied by a bot or the daemon account are held for explicit
+release, even when the local approval journal contains no record. This
+also covers operator-applied pause labels under a shared PAT login, where
+GitHub records the same actor for the operator and daemon.
+
 At an expedite ticket's PR handoff, Aiur refreshes the ticket labels once
 through the tracker. It uses the existing PR observation and computes the
 diff of its base and head locally on the worker.
@@ -252,6 +267,8 @@ The GitHub auth check runs once per credential, not once per sweep. It is re-run
 
 An agent retry looks up its own ticket in a background task. If the lookup exceeds 15 seconds, Aiur keeps the claim and schedules another lookup without consuming an agent or tracker retry attempt.
 
+Tracker preflight, the event poll, CI polling, REST candidate listing, and the optional GraphQL supplement each have a two-minute task deadline. A timeout defers that read to a later poll. CI timeout still lets candidate listing run. If the supplement times out, dispatch can use the completed REST listing. The daemon logs the task stack on stall and timeout.
+
 A CI poll failing with a GitHub broker timeout gets one immediate retry. If that also times out, it returns to the configured cadence. Shared-budget holds and other errors keep the normal cadence. Retries check all in-flight targets, adding at most 30 full-target polls per hour at a 120-second cadence.
 
 Comments, reviews, watch-target discovery, strict commit CI reads, and merge-group run lists use conditional REST with `If-None-Match`. Unchanged answers return `304` and reuse only the matching held body; strict reads still contact GitHub on every poll. These requests do not count against the primary REST limit, and validators survive restarts.
@@ -347,6 +364,8 @@ GitHub also sends a 60-second `X-Poll-Interval` floor on the repo-events endpoin
 | Both active | Compose to `120s × 2 × 5 = 1,200s`; a wider GitHub rate-limit or connectivity floor still wins. |
 | `aiur status` | Prints `POLL idle backoff active` with the base, effective interval, factor, and next sweep countdown. |
 
+A queued ticket held by an unreadable decision or spend-cap store can shorten the next dispatch poll to the pending ten-minute outage deadline. GitHub rate-limit and connectivity floors still apply.
+
 Dashboard state derives its staleness from the `dispatch` class (the cadence of the orchestrator snapshot it renders), and the Build Order catalog is event-sourced — its staleness and refresh bounds follow the `planning` class.
 
 ExecutorList promotion candidates reuse the dispatch gate’s bounded `blocked_by` read (15-minute freshness, with early refresh on stale blocker evidence); unavailable or cross-repository edges hold promotion.
@@ -389,6 +408,10 @@ Program and 48-hour merge searches use explicit cursors (100 results per page).
 Closing, allocation, and observed telemetry ticket issues are hydrated in
 batches by number to attach labels and titles, without timelines. These reads
 share the same 40-query ceiling and are included in the snapshot cost.
+
+The daily Backlog to accept list pages through the repository's open issue
+connection. It shares the newsletter's query and point limits. A failed read
+or incomplete label listing marks the backlog unavailable.
 
 Individual phase or merge searches above GitHub's 1,000-result cap are reported unavailable,
 never presented as a complete program.

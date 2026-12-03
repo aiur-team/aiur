@@ -57,7 +57,7 @@ defmodule Aiur.Orchestrator.StatusReadModelTest do
 
   test "status snapshot counts only paused entries that still reserve capacity" do
     now = DateTime.utc_now()
-    old = DateTime.add(now, -3_601, :second)
+    recent = DateTime.add(now, -60, :second)
 
     state = %State{
       running: %{
@@ -71,7 +71,7 @@ defmodule Aiur.Orchestrator.StatusReadModelTest do
         "operator" => %{
           identifier: "operator",
           issue: %Issue{id: "operator", identifier: "operator", state: "in-progress"},
-          paused_at: old,
+          paused_at: recent,
           paused_reason: :operator_pause,
           control: %{status: :paused}
         }
@@ -79,7 +79,7 @@ defmodule Aiur.Orchestrator.StatusReadModelTest do
     }
 
     assert %{count: 1, oldest_age_seconds: age} = StatusReport.snapshot_payload(state).paused_reservations
-    assert age >= 3_600
+    assert age in 60..120
   end
 
   test "snapshot retains same-head rework attempt counts for the Executor sweep" do

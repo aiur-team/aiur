@@ -224,11 +224,11 @@ The parallel `supervisor` path additionally requires the answer's declared `poli
   never closes a live agent-filed blocker.
 - **The pause is a dispatch gate, not an in-process block.** `blocked_ticket_ids`
   collects tickets with an open blocking Command (`decision_store/calls.ex`,
-  `decision_store/withdrawals.ex`); the dispatcher refreshes it each poll and **fails closed** on
-  store outage (`dispatcher.ex:453-459`, `dispatch_policy/eligibility.ex:181-185` →
-  `{:skip, :blocked_on_decision}` at `dispatch_policy.ex:393`). A ticket that opens a blocking
-  Command while already running has its agent stopped by the reconciler, which
-  deliberately fails **open** on store outage (`reconciler.ex:540-560`).
+  `decision_store/withdrawals.ex`). The dispatcher refreshes the set each poll
+  and holds new dispatch for up to ten minutes during a store outage. Aiur then
+  alerts and proceeds as described in [Review and outcome gates](./ticket-lifecycle#review-and-outcome-gates).
+  When a running agent opens a blocking Command, the reconciler stops it.
+  During a store outage the reconciler continues to run agents.
   Answering removes the ticket from that set, so the next poll dispatches it
   again. The answer is delivered with `delivery_policy: :interrupt,
   fallback: :queue_next` (`src/lib/aiur/decision_dispatch.ex:29-56`), and the

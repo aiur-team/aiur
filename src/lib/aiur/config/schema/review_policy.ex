@@ -1,5 +1,6 @@
 defmodule Aiur.Config.Schema.ReviewPolicy do
   @moduledoc false
+  @classes ~w(docs tests quarantine)
 
   @agent_keys ["reviewer", "agent_review_fix_up_to_priority", "always_human_paths"]
 
@@ -14,10 +15,23 @@ defmodule Aiur.Config.Schema.ReviewPolicy do
   defp gate_errors(_field, gate) when map_size(gate) == 0, do: []
 
   defp gate_errors(field, gate) do
-    if valid_setting?(Map.delete(gate, "tickets")) and valid_tickets?(Map.get(gate, "tickets", %{}), gate["mode"]),
-      do: [],
-      else: [{field, "expected mode (required or off), a nonempty basis, and optional tickets; an off override under required needs a pull_request number"}]
+    if valid_setting?(Map.drop(gate, ["tickets", "exempt_classes", "exempt_reviewer"])) and
+         valid_exemptions?(Map.get(gate, "exempt_classes", []), gate["exempt_reviewer"]) and
+         valid_tickets?(Map.get(gate, "tickets", %{}), gate["mode"]),
+       do: [],
+       else: [
+         {field,
+          "expected mode (required or off), a nonempty basis, optional tickets, and an exempt_reviewer login when exempt_classes are enabled; an off override under required needs a pull_request number"}
+       ]
   end
+
+  defp valid_exemptions?([], nil), do: true
+
+  defp valid_exemptions?(classes, reviewer) when is_list(classes) and is_binary(reviewer) do
+    Enum.all?(classes, &(&1 in @classes)) and Enum.uniq(classes) == classes and Regex.match?(~r/\A[A-Za-z0-9][A-Za-z0-9-]{0,38}\z/, reviewer)
+  end
+
+  defp valid_exemptions?(_, _), do: false
 
   defp agent_errors(field, agent) do
     [

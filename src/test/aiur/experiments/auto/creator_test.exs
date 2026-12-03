@@ -3,6 +3,7 @@ defmodule Aiur.Experiments.Auto.CreatorTest do
   alias Aiur.Config.Schema.Experiments.Auto, as: AutoConfig
   alias Aiur.Experiments
   alias Aiur.Experiments.Auto.{Creator, Line}
+  alias Aiur.Experiments.Packs.DeliverySpeed
   alias Aiur.Experiments.{Paths, Store}
   alias Aiur.RunTelemetry.Dataset
 
@@ -58,10 +59,17 @@ defmodule Aiur.Experiments.Auto.CreatorTest do
     fixtures = Path.expand("../../../fixtures/experiments/telemetry", __DIR__)
     assert {:ok, prior} = Dataset.build(Path.join(fixtures, "boot-a.ndjson"))
 
+    repo = "owner/repo"
+    closing_pr = %{"number" => 41, "repository" => %{"nameWithOwner" => repo}, "mergedAt" => "2026-10-09T12:00:00Z"}
+    closed = %{"__typename" => "ClosedEvent", "createdAt" => "2026-10-09T12:01:00Z", "closer" => closing_pr}
+    issue = %{"number" => 101, "createdAt" => "2026-10-09T08:00:00Z", "timelineItems" => %{"nodes" => [closed], "pageInfo" => %{"hasNextPage" => false}}}
+
     ctx =
       Map.merge(ctx, %{
         telemetry_enabled: true,
         boot_id: "boot-b",
+        repo: repo,
+        github_window: %{"ticket_history" => [issue], "pulls" => []},
         telemetry_path: Path.join(fixtures, "boot-b.ndjson"),
         prior_loader: fn "boot-b" -> {[prior], false} end,
         summary_boot_ids: fn -> [] end,
@@ -74,7 +82,7 @@ defmodule Aiur.Experiments.Auto.CreatorTest do
     start_supervised!({Store, catalog_context: ctx})
     creator = start_supervised!({Creator, opts |> Keyword.delete(:path) |> Keyword.put(:config, %AutoConfig{}) |> Keyword.put(:catalog_context, ctx)})
     assert {:ok, spec} = Creator.create(line(), creator)
-    assert length(spec.metrics) == 28
+    assert length(spec.metrics) == length(DeliverySpeed.metrics())
     assert Enum.all?(spec.metrics, &String.starts_with?(&1["ref"], "delivery-speed/"))
     assert {:ok, :exists} = Creator.create(line(), creator)
     assert File.exists?(Path.join(Paths.root(), "auto-creator.json"))
@@ -84,7 +92,8 @@ defmodule Aiur.Experiments.Auto.CreatorTest do
 
     assert %{
              "delivery-speed/daemon_down_minutes" => %{"observations" => _},
-             "delivery-speed/fleet_pause_events" => %{"observations" => _}
+             "delivery-speed/fleet_pause_events" => %{"observations" => _},
+             "delivery-speed/creation_to_final_merge" => %{"observations" => [%{"unit_id" => "ticket:101", "value" => 14_400_000, "censored" => false}]}
            } = snapshot["metrics"]
 
     observation = Enum.find(snapshot["metrics"]["delivery-speed/start_to_merge"]["observations"], &(&1["unit_id"] == "ticket:101"))

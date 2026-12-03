@@ -235,6 +235,7 @@ defmodule Aiur.Application.Children do
       # over it.
       Aiur.UsageCompaction.Coordinator,
       Aiur.UsageAggregate.Store,
+      Aiur.Signal.StoreOutage,
       Aiur.DecisionStore.ReadModel,
       {Aiur.DecisionStore, name: Aiur.DecisionStore, premise_notifier: &__MODULE__.premise_notifier/1},
       {Aiur.DecisionMetrics.Writer, path: Aiur.DecisionMetrics.metrics_file()},
@@ -369,6 +370,7 @@ defmodule Aiur.Application.Children do
         List.wrap(ProjectChildren.agent_triggers_child()) ++
         [
           {Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2},
+          Aiur.Orchestrator.OperatorHoldSweep,
           Aiur.Gateway.PlacementCache
         ] ++
         List.wrap(ProjectChildren.local_merge_queue_child(github_tracker?)) ++

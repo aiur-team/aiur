@@ -58,7 +58,8 @@ defmodule Aiur.Orchestrator.StatusCLI.Watch do
       doing: watch_activity(status),
       waiting: WaitingReason.render_wait(status),
       signature:
-        {state, Map.get(status, :complexity), Map.get(status, :work_state, run_state), watch_reason_signature(reason), Map.take(status[:waiting] || %{}, [:reason, :owner, :cause]), stuck?, pr_ready?}
+        {state, Map.get(status, :complexity), Map.get(status, :work_state, run_state), watch_reason_signature(reason), status[:workspace_hook],
+         Map.take(status[:waiting] || %{}, [:reason, :owner, :cause]), stuck?, pr_ready?}
     }
   end
 

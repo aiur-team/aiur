@@ -28,6 +28,17 @@ defmodule Aiur.OverlapReviewer.LiveTest do
     %{left_project: left, right_project: right}
   end
 
+  test "ignores late Git port output without restarting", %{left_project: project} do
+    pid = start_supervised!(%{id: Live, start: {GenServer, :start_link, [Live, [project: project]]}, restart: :temporary})
+    state = :sys.get_state(pid)
+    port = Port.open({:spawn_executable, System.find_executable("cat")}, [:binary])
+    Port.close(port)
+
+    send(pid, {port, {:data, "error: git-remote-https died of signal 15\n"}})
+
+    assert :sys.get_state(pid) == state
+  end
+
   test "running workers in separate repositories each see the peer PR and its changed paths", %{left_project: left_project, right_project: right_project} do
     left = work(left_project, 11, 4, [@left_file], ["cache", "warmup"])
     right = work(right_project, 22, 4, [@right_file], ["publish", "report"])

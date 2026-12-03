@@ -212,15 +212,30 @@ defmodule VoiceConverse.Provider.OpenAIRealtime do
   defp frame(%{"type" => "response.done", "response" => %{"status" => "failed"}}, state),
     do: fail(state, :provider_error)
 
-  defp frame(%{"type" => "response.done", "response" => %{"status" => "completed"}}, state) do
+  defp frame(%{"type" => "response.done", "response" => %{"status" => "completed"} = response}, state) do
     case completed_tools(state) do
       {:ok, state} ->
+        case Protocol.decode(%{"type" => "response.done", "response" => response}) do
+          %Events.ModelUsage{} = usage -> emit(state, usage)
+          _ -> :ok
+        end
+
         {state, frames} = continuation(%{state | responding?: false, cancelling?: false, tool_buffer: []})
         transmit(state, frames)
 
       :invalid ->
         fail(state, :provider_error)
     end
+  end
+
+  defp frame(%{"type" => "response.done", "response" => response}, state) when is_map(response) do
+    case Protocol.decode(%{"type" => "response.done", "response" => response}) do
+      %Events.Interruption{} = event -> emit(state, event)
+      _ -> :ok
+    end
+
+    {state, frames} = continuation(%{state | responding?: false, cancelling?: false, tool_buffer: []})
+    transmit(state, frames)
   end
 
   defp frame(%{"type" => "response.done"}, state) do

@@ -72,6 +72,17 @@ Claude Design export in the repo and a human has added `design:approved`.
 Markers **survive state swaps** (`GitHub.IssueState`): they overlay a state
 rather than replacing it.
 
+Operator-applied `agent:paused`, `agent:executor:<owner>`, and
+`agent:conversation` holds expire 24 hours after the label was applied.
+Aiur posts a reminder about one hour before expiry. When it first finds an
+already expired hold, it gives the operator an hour from the reminder before
+removing the label.
+
+Remove and reapply the label to renew it for another 24 hours. If Aiur and
+an operator share the same PAT account, apply
+`agent:paused` from a distinct operator account to enable expiry. See
+[GitHub polling](/apis/github-polling#poll-cadence).
+
 ### Who writes each transition
 
 Not every transition comes from the orchestrator — the agent moves itself
@@ -114,16 +125,23 @@ retry a latched ticket, first run `aiur reset-budget <ticket>`.
 
 ## Review and outcome gates
 
-Use `creator-facing` when a ticket needs creator review. Before `human-review`,
-an open Command routed to the creator must exist. A missing card or unavailable
-Command store refuses handoff so the agent can retry after recording it.
+Use `creator-facing` when a ticket needs creator review. When the store is
+readable, a `human-review` handoff requires an open Command routed to the
+creator. If outcome evidence stays unreadable for ten minutes, Aiur alerts
+and allows the next handoff attempt to continue through the remaining PR checks.
+
+New dispatch holds for up to ten minutes when the blocking Command store or
+spend-cap evidence is unreadable. The next dispatch check after the deadline
+alerts and proceeds without the unreadable evidence. Tracker backoff still
+applies. A successful store read restores normal enforcement.
 
 A worker in `rework` can hand the ticket to `human-review` after its latest
-round PR merges. The ticket must have an open creator Command, and any open
-replacement PR goes through the normal PR handoff checks.
+round PR merges. The same creator Command check and outage deadline apply.
+Any open replacement PR goes through the normal PR handoff checks.
 
-Use `engineering-only` for engineering review; handoff requires an open Command
-with `audience: executor`.
+Use `engineering-only` for engineering review. With readable evidence, handoff
+requires an open Command with `audience: executor`. The same outage deadline
+applies.
 
 After merge, the ticket reaches `done` without a creator verdict. Its open
 Command remains available to creator and Executor; answers retain actor,
@@ -174,7 +192,8 @@ A repository whose CI runs outside hosted Actions sets `agent.ci_failed_rework: 
 When the poll sees a GitHub ticket enter `rework`, whoever applied the label, the
 daemon cancels the PR head's queued and running `ci` and `pr body` runs, so
 merge-queue runs get those runners. The agent's next
-push starts fresh checks.
+push starts fresh checks. A ticket marked `body-fix` keeps its current checks running
+because updating the PR body can finish rework without a push.
 
 A rework handback without a push leaves those runs cancelled: an approved head's
 runs are rerun once so auto-merge can queue, and otherwise CI recovery raises an
