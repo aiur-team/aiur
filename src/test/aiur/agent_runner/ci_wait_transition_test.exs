@@ -180,6 +180,35 @@ defmodule Aiur.AgentRunner.CiWaitTransitionTest do
       end
     end
 
+    test "human-review refuses a new PR head even when its local test evidence is current", %{workspace: workspace, head: head} do
+      previous = String.duplicate("a", 40)
+
+      body = fn tested ->
+        "## Local tests\n\nPolicy: partial\nTested head: #{tested}\nBase: main @ #{String.duplicate("b", 40)}\nSelection: focused\n- `mix test` -> passed\n\n" <>
+          "## Agent review\n\nReviewed head: #{previous}\n"
+      end
+
+      preflight = Map.merge(pr(previous), %{"body" => body.(previous), "user" => %{"login" => "worker"}})
+      current = Map.merge(pr(head), %{"body" => body.(head), "user" => %{"login" => "worker"}})
+      review = %{"commit_id" => previous, "state" => "COMMENTED", "body" => "Agent review at #{previous}", "user" => %{"login" => "worker"}}
+
+      opts = [
+        agent_review: %{always_human_paths: []},
+        open_pr_fetcher: fn "8102" -> {:ok, preflight} end,
+        changed_paths_fetcher: fn 8102 -> {:ok, ["lib/test.ex"]} end,
+        reviews_fetcher: fn 8102 -> {:ok, [review]} end,
+        pull_request_approval_fetcher: fn 8102 -> {:ok, {previous, nil}} end,
+        arm_auto_merge: fn _, _, _ -> flunk("must not arm after a refused handoff") end
+      ]
+
+      executor = executor(workspace, {:ok, current}, fn _, _ -> flunk("must not write after head changed") end, opts)
+      response = executor.("aiur_set_ticket_state", %{"state" => "human-review"})
+
+      refute response["success"]
+      assert %{"reason" => "agent_review_evidence_missing", "message" => message} = Jason.decode!(response["output"])["error"]
+      assert message =~ "PR head or body changed"
+    end
+
     test "still allows human-review with no PR", %{workspace: workspace} do
       response = executor(workspace, {:ok, nil}, fn _id, "human-review" -> :ok end).("aiur_set_ticket_state", %{"state" => "human-review"})
       assert response["success"] == true

@@ -1,6 +1,6 @@
 defmodule Aiur.GitHub.LandingWithdrawal do
   alias Aiur.GitHub.Access
-  alias Aiur.PrePrEvidence
+  alias Aiur.{PrePrEvidence, ReviewPolicy}
 
   @moduledoc """
   Takes a pull request out of the merge queue and turns its auto-merge off.
@@ -109,7 +109,7 @@ defmodule Aiur.GitHub.LandingWithdrawal do
 
   defp agent_review_by?(%{"author" => %{"login" => login}, "commit" => %{"oid" => oid}, "body" => body}, author)
        when is_binary(author) and login == author and is_binary(oid) and is_binary(body),
-       do: String.starts_with?(body, "Agent review at #{oid}")
+       do: ReviewPolicy.review_body_at?(body, oid)
 
   defp agent_review_by?(_review, _author), do: false
 

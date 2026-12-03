@@ -1,7 +1,7 @@
 defmodule Aiur.AgentRunner.CiWaitTransition do
   @moduledoc false
 
-  alias Aiur.AgentRunner.ReworkHandoffGuard
+  alias Aiur.AgentRunner.{AgentReviewHandoff, ReworkHandoffGuard}
   alias Aiur.{Commands, Orchestrator.ReworkGate, PrePrEvidence, ReviewPolicy, Tracker}
 
   @spec write(map(), String.t(), String.t()) :: {:ok, map()} | {:error, term()}
@@ -48,16 +48,16 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
         # #8102: ci-wait only wakes on CI events, which never come without a PR carrying the local work.
         {:ok, nil} when state_name == "ci-wait" -> unpublished("there is no open pull request for this ticket")
         {:ok, pr} -> verify_fetched_pr(coordination, issue_id, state_name, pr)
-        _unavailable -> unreadable_pr(state_name)
+        _unavailable -> unreadable_pr(coordination, state_name)
       end
     else
-      receipt(coordination, nil, %{})
+      with :ok <- AgentReviewHandoff.verify_snapshot(Map.get(coordination, :agent_review_snapshot, :skip), nil), do: receipt(coordination, nil, %{})
     end
   end
 
-  defp unreadable_pr(state_name) do
-    if PrePrEvidence.required?(Tracker.project_identity()) do
-      {:error, {:pr_evidence_unavailable, "Cannot move this ticket to #{state_name}: the current PR head and pre-pr evidence could not be read. Retry the handoff."}}
+  defp unreadable_pr(coordination, state_name) do
+    if Map.get(coordination, :agent_review_snapshot, :skip) != :skip or PrePrEvidence.required?(Tracker.project_identity()) do
+      {:error, {:pr_evidence_unavailable, "Cannot move this ticket to #{state_name}: the current PR head and handoff evidence could not be read. Retry the handoff."}}
     else
       {:ok, %{}}
     end
@@ -66,7 +66,8 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
   defp verify_fetched_pr(coordination, issue_id, state_name, pr) do
     identifier = Map.get(coordination, :outcome_gate_identifier, issue_id)
 
-    with :ok <- ReworkHandoffGuard.verify_tested_head(pr, identifier, state_name) do
+    with :ok <- ReworkHandoffGuard.verify_tested_head(pr, identifier, state_name),
+         :ok <- AgentReviewHandoff.verify_snapshot(Map.get(coordination, :agent_review_snapshot, :skip), pr) do
       case pr do
         %{"draft" => true, "number" => number} -> verify_draft(coordination, pr, number, state_name)
         _ when state_name == "ci-wait" -> published_receipt(coordination, pr)

@@ -15,6 +15,7 @@ defmodule Aiur.BuildOrder.TicketDetail.Failure do
           | :configuration
           | :capacity
           | :evicted
+          | :cache_miss
 
   @type t :: %__MODULE__{kind: kind(), retry_after: pos_integer() | nil}
 

@@ -34,8 +34,8 @@ defmodule Aiur.OverlapReviewer.Report do
     }
   end
 
-  @spec wake(map()) :: :ok
-  def wake(finding), do: Wake.publish(finding)
+  @spec wake(map()) :: :ok | {:error, term()}
+  def wake(finding), do: Wake.publish_result(finding)
 
   @spec comment(map()) :: String.t()
   def comment(finding), do: "**Overlap review**\n\n" <> finding.message
