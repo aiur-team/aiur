@@ -94,6 +94,8 @@ defmodule Aiur.GitHub.PublicationSidecarTest do
     {patch, 0} =
       System.cmd("git", ["-C", fixture.workspace, "format-patch", "--stdout", "#{fixture.base_sha}..#{fixture.commit_sha}"])
 
+    patch = String.replace(patch, ~r/^Date: .*$/m, "Date: Thu, 1 Jan 1970 00:00:00 +0000")
+
     first_stage = Path.join(root, "first-stage")
     second_stage = Path.join(root, "second-stage")
     File.mkdir!(first_stage)
