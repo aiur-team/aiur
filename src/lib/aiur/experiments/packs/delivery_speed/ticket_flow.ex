@@ -4,7 +4,8 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed.TicketFlow do
   alias Aiur.Experiments.{Coverage, Observation, Paths}
   alias Aiur.Experiments.Sources.Common
   alias Aiur.GitHub.Labels
-  alias Aiur.{Config, NodeJSON}
+  alias Aiur.Config
+  alias Aiur.Protocol.NodeJSON
 
   @ids ~w(creation_to_final_merge hung_tickets no_progress_hours post_merge_open_hours)
   @threshold_hours 48

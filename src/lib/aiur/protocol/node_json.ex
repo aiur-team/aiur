@@ -1,4 +1,4 @@
-defmodule Aiur.NodeJSON do
+defmodule Aiur.Protocol.NodeJSON do
   @moduledoc "A bounded one-request JSON exchange with a bundled Node module."
 
   @max_output_bytes 8_000_000
