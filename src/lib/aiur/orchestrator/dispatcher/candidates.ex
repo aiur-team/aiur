@@ -22,8 +22,8 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   alias Aiur.Orchestrator.QueueSetSlots
   alias Aiur.Orchestrator.Slots
   alias Aiur.Orchestrator.{State, TrackerHealth, TrackerTasks}
-  alias Aiur.Signal
   alias Aiur.Project.Context, as: ProjectContext
+  alias Aiur.Signal
   alias Aiur.Signal.StoreOutage
   alias Aiur.Tracker
 

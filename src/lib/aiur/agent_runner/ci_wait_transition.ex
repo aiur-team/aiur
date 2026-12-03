@@ -22,7 +22,7 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
     if Enum.any?(labels, &(&1 in ["creator-facing", "engineering-only"])) and outcome_handoff?(coordination, state_name) do
       opts = Map.get(coordination, :outcome_outage_opts, [])
 
-      case Commands.validate_review_handoff(labels, coordination[:outcome_gate_identifier], coordination[:outcome_decisions_fun], opts) do
+      case Commands.validate_review_handoff(labels, coordination[:outcome_gate_identifier], {:current, coordination[:outcome_decisions_fun], opts}) do
         :ok -> :ok
         {:error, reason} -> {:error, {:creator_review_gate, reason}}
       end

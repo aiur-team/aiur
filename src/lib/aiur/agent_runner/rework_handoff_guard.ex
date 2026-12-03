@@ -245,7 +245,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
 
   defp creator_review_allowed?(issue, opts) do
     outage_opts = Keyword.put(opts[:outcome_outage_opts] || [], :release_unavailable?, "creator-facing" in (issue.labels || []))
-    Commands.validate_review_handoff(["creator-facing"], issue.identifier, opts[:outcome_decisions_fun], outage_opts) == :ok
+    Commands.validate_review_handoff(["creator-facing"], issue.identifier, {:current, opts[:outcome_decisions_fun], outage_opts}) == :ok
   end
 
   defp review_blockers(fetched, issue, state, workspace, opts) do

@@ -29,7 +29,9 @@ defmodule Aiur.Commands.OutcomeGate do
   @type related_issue :: %{required(:state) => String.t(), optional(:triaged?) => boolean()}
 
   @doc "Validates the requested review audience against an actionable Command for this ticket."
-  @spec validate_handoff(Enumerable.t(), String.t() | nil, [map()]) :: :ok | {:error, atom()}
+  @spec validate_handoff(Enumerable.t(), String.t() | nil, [map()] | {:current, function() | nil, keyword()}) :: :ok | {:error, atom()}
+  def validate_handoff(labels, identifier, {:current, read, opts}), do: validate_current_handoff(labels, identifier, read, opts)
+
   def validate_handoff(labels, identifier, decisions)
       when is_list(labels) and is_list(decisions) do
     cond do
@@ -47,9 +49,7 @@ defmodule Aiur.Commands.OutcomeGate do
   def validate_handoff(_labels, _identifier, _decisions),
     do: {:error, :outcome_evidence_unavailable}
 
-  @doc "Checks outcome evidence, allowing review handoff after a sustained read outage."
-  @spec validate_current_handoff([String.t()], String.t() | nil, function() | nil, keyword()) :: :ok | {:error, atom()}
-  def validate_current_handoff(labels, identifier, read, opts) do
+  defp validate_current_handoff(labels, identifier, read, opts) do
     result = validate_handoff(labels, identifier, read_current(read || (&ReadModel.current_decisions/0)))
     unavailable? = result == {:error, :outcome_evidence_unavailable}
     key = {:outcome, ProjectContext.current_id()}

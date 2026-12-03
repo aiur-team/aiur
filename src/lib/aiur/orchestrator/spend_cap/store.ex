@@ -6,8 +6,8 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
   alias Aiur.{AgentPubSub, Events, Signal, TrackerIdentity, UsageAggregate}
   alias Aiur.Orchestrator.SpendCap.{Evaluation, Health, OutboundEvents, Persistence, Record, Runtime, Stop}
   alias Aiur.Orchestrator.TicketTransition
-  alias Aiur.Project.Table
   alias Aiur.Project.Context, as: ProjectContext
+  alias Aiur.Project.Table
   alias Aiur.Signal.StoreOutage
 
   @dispatch_table Aiur.Orchestrator.SpendCap.DispatchTable
