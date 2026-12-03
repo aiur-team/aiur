@@ -1,8 +1,9 @@
 defmodule Aiur.BuildOrder.CachedRoot do
   @moduledoc "Build Order fallback from issue, membership, and dependency observations already held by the daemon."
 
-  alias Aiur.{Bounded, TrackerIdentity}
-  alias Aiur.BuildOrder.{Catalog, CatalogStore, Dependency, Member, ProviderHealth, RootSummary, SelectedRoot}
+  alias Aiur.TrackerIdentity
+  alias Aiur.BuildOrder.{Catalog, Member, ProviderHealth, RootSummary, SelectedRoot}
+  alias Aiur.BuildOrder.CachedRoot.Dependencies
   alias Aiur.BuildOrder.GraphProjection.Snapshot
   alias Aiur.GitHub.Access
 
@@ -12,8 +13,8 @@ defmodule Aiur.BuildOrder.CachedRoot do
         %Snapshot{data: %Catalog{} = catalog, repository: repository, authority_epoch: epoch} = snapshot
       ) do
     with %RootSummary{member_count: count} = root when is_integer(count) and count > 0 <- catalog_root(catalog, identity),
-         numbers when length(numbers) == count <- Map.get(CatalogStore.member_numbers(repository), String.to_integer(identity.identifier), []),
-         members when length(members) == count <- Enum.flat_map(numbers, &member(&1, root, repository)) do
+         numbers when length(numbers) == count <- member_numbers(repository, String.to_integer(identity.identifier)),
+         members when length(members) == count <- members(numbers, root, repository) do
       health = ProviderHealth.new(snapshot.generation, :stale, false, observed_at: snapshot.health.observed_at, failure: :partial_graph_observations)
       %{selected | generation: snapshot.generation, data: SelectedRoot.new(root, members, health), health: health}
     else
@@ -30,11 +31,33 @@ defmodule Aiur.BuildOrder.CachedRoot do
     end
   end
 
-  defp member(number, root, {owner, repo} = repository) do
+  defp member_numbers({owner, repo}, root) do
+    case Access.membership_snapshot(owner, repo) do
+      {:ok, entries} ->
+        for {_key, %{data: %{"present" => true, "parent_issue_number" => ^root, "sub_issue_number" => number} = edge}} <- entries,
+            local_membership?(edge, owner <> "/" <> repo),
+            do: number
+
+      _unavailable ->
+        []
+    end
+  end
+
+  defp local_membership?(%{"parent_issue_repo" => parent, "sub_issue_repo" => member}, repository) when is_binary(parent) and is_binary(member),
+    do: String.downcase(parent) == String.downcase(repository) and String.downcase(member) == String.downcase(repository)
+
+  defp local_membership?(_edge, _repository), do: false
+
+  defp members(numbers, root, repository) do
+    changes = Dependencies.changes(repository)
+    numbers |> Enum.sort() |> Enum.flat_map(&member(&1, root, repository, Map.get(changes, &1, [])))
+  end
+
+  defp member(number, root, {owner, repo} = repository, changes) do
     with %{} = issue <- Access.data(Access.key(:issue, owner, repo, number)),
          {:ok, identity} <- TrackerIdentity.from_github(issue, repository, repository) do
       labels = Access.data(Access.key(:issue_labels, owner, repo, number)) || issue["labels"] || []
-      dependencies = edges(identity, repository)
+      dependencies = Dependencies.for_issue(identity, repository, changes)
 
       [
         Member.new(%{
@@ -55,24 +78,6 @@ defmodule Aiur.BuildOrder.CachedRoot do
       _missing -> []
     end
   end
-
-  defp edges(identity, {owner, repo}) do
-    case Access.data(Access.key(:issue_blocked_by, owner, repo, identity.identifier)) do
-      rows when is_list(rows) -> Enum.flat_map(rows, &dependency(&1, identity))
-      _missing -> []
-    end
-  end
-
-  defp dependency(%{"html_url" => url} = row, identity) do
-    with {:ok, %{owner: owner, repository: repo}} <- Bounded.github_issue_repository(url),
-         {:ok, target} <- TrackerIdentity.from_github(row, {owner, repo}, {owner, repo}) do
-      [Dependency.new(identity, target, url)]
-    else
-      _unresolved -> []
-    end
-  end
-
-  defp dependency(_row, _identity), do: []
 
   defp timestamp(value) when is_binary(value) do
     case DateTime.from_iso8601(value) do

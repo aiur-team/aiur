@@ -17,13 +17,15 @@ defmodule Aiur.BuildOrder.CachedRootTest do
     catalog = %Snapshot{scope: :catalog, repository: @repository, generation: 1, data: Catalog.new([root], healthy), health: healthy}
     selected = %Snapshot{scope: {:selected, root_identity}, repository: @repository, generation: :unknown, health: %ProviderHealth{}}
 
-    record(:sub_issue, "94201:94202", %{"present" => true, "parent_issue_number" => 94201, "sub_issue_number" => 94202})
-    record(:sub_issue, "94201:94203", %{"present" => true, "parent_issue_number" => 94201, "sub_issue_number" => 94203})
+    membership = %{"present" => true, "parent_issue_number" => 94201, "parent_issue_repo" => "owner/repo", "sub_issue_repo" => "owner/repo"}
+    record(:sub_issue, "94201:94202", Map.put(membership, "sub_issue_number", 94202))
+    record(:sub_issue, "94201:94203", Map.put(membership, "sub_issue_number", 94203))
     record(:issue, 94202, first)
     assert CachedRoot.project(selected, catalog) == selected
 
     record(:issue, 94203, second)
-    record(:issue_blocked_by, 94203, [first])
+    edge = %{"present" => true, "blocked_issue_number" => 94203, "blocking_issue_number" => 94202, "blocked_issue_repo" => "owner/repo", "blocking_issue_repo" => "owner/repo"}
+    record(:issue_dependency, "94203:94202", edge)
 
     assert %Snapshot{
              health: %ProviderHealth{state: :stale, complete?: false},
@@ -34,6 +36,10 @@ defmodule Aiur.BuildOrder.CachedRootTest do
                ]
              }
            } = CachedRoot.project(selected, catalog)
+
+    record(:issue_blocked_by, 94203, [first])
+    record(:issue_dependency, "94203:94202", Map.put(edge, "present", false))
+    assert %Snapshot{data: %SelectedRoot{members: [_, %{dependencies: []}]}} = CachedRoot.project(selected, catalog)
   end
 
   defp issue(number) do

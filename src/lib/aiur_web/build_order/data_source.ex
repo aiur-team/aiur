@@ -13,7 +13,7 @@ defmodule AiurWeb.BuildOrder.DataSource do
   """
 
   alias Aiur.AgentPubSub
-  alias Aiur.BuildOrder.{AdHocSource, CachedRoot, GraphProjection, PackStatus, ProviderHealth, TicketDetailCoordinator, TicketHistoryProvider}
+  alias Aiur.BuildOrder.{AdHocSource, CachedRoot, GraphProjection, PackStatus, SelectedRoot, TicketDetailCoordinator, TicketHistoryProvider}
   alias Aiur.BuildOrder.GraphProjection.Snapshot
   alias Aiur.CurrentRunMembership
   alias Aiur.Orchestrator.StatusReport
@@ -68,7 +68,7 @@ defmodule AiurWeb.BuildOrder.DataSource do
     PackOverlay.selected(identity, cached_root(live, projection))
   end
 
-  defp cached_root({:ok, %Snapshot{health: %ProviderHealth{state: :healthy, complete?: true}}} = live, _projection), do: live
+  defp cached_root({:ok, %Snapshot{data: %SelectedRoot{}}} = live, _projection), do: live
 
   defp cached_root({:ok, %Snapshot{} = snapshot}, projection),
     do: {:ok, CachedRoot.project(snapshot, call(projection, :catalog, []))}
