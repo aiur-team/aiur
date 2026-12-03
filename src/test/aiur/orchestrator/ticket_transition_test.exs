@@ -1,11 +1,12 @@
 defmodule Aiur.Orchestrator.TicketTransitionTest do
   use Aiur.TestSupport
   import ExUnit.CaptureLog
-  alias Aiur.{AgentQueueItem, Issue, TicketMarkers, Tracker, Workflow}
+  alias Aiur.{AgentPubSub, AgentQueue, AgentQueueStore, Issue, TicketMarkers, Tracker, Workflow}
   alias Aiur.AgentTools.Errors
   alias Aiur.GitHub.Labels
   alias Aiur.LandingWatch.Journal
   alias Aiur.Orchestrator.{Calls, LifecycleFence, PauseResume, State, TicketTransition}
+  alias Aiur.Orchestrator.OperatorMessages.HeldReads
   alias Aiur.PRLifecycle.ReworkRequeue
 
   defmodule ControlServer do
@@ -82,10 +83,11 @@ defmodule Aiur.Orchestrator.TicketTransitionTest do
 
   test "agent handoffs preserve pinned rework until the Executor message is delivered" do
     issue = %Issue{id: "7", identifier: "T-7", state: "in-progress"}
-    item = %AgentQueueItem{id: 89, target_issue_identifier: issue.identifier, category: :operator_message}
+    {store, item} = AgentQueueStore.enqueue(AgentQueueStore.new(), AgentQueue.operator_message(issue.identifier, "Fix this"))
+    {store, _} = AgentQueueStore.claim_next_deliverable(store, issue.identifier)
 
     state =
-      %State{running: %{issue.id => %{issue: issue, identifier: issue.identifier}}}
+      %State{queue_store: store, running: %{issue.id => %{issue: issue, identifier: issue.identifier}}}
       |> LifecycleFence.pin_rework(issue.identifier)
       |> LifecycleFence.protect_queued_item(issue.identifier, item)
 
@@ -95,16 +97,39 @@ defmodule Aiur.Orchestrator.TicketTransitionTest do
 
     for target <- targets do
       assert {:error, {:executor_message_pending, _} = reason} = TicketTransition.write_state(issue.id, target, opts)
-      assert Errors.payload(reason)["error"]["message"] =~ "An Executor message is waiting"
+      assert Errors.payload(reason)["error"]["message"] =~ "#{item.id} (operator_message, provider)"
       refute_received {:adapter_state, "7", ^target, _}
     end
 
-    :sys.replace_state(server, &LifecycleFence.acknowledge_provider_delivery(&1, item))
+    assert :ok = GenServer.call(server, {:acknowledge_queue_item_delivery, item.id, %{turn_id: "turn"}})
 
     for target <- targets do
       assert :ok = TicketTransition.write_state(issue.id, target, opts)
       assert_received {:adapter_state, "7", ^target, []}
     end
+  end
+
+  test "an orphaned fence permits agent handoff after an empty read" do
+    issue = %Issue{id: "8", identifier: "T-8", state: "in-progress"}
+    {store, item} = AgentQueueStore.enqueue(AgentQueueStore.new(), AgentQueue.operator_message(issue.identifier, "Fix this", listener_mode: :async))
+    {store, second} = AgentQueueStore.enqueue(store, AgentQueue.operator_message(issue.identifier, "Fix this too"))
+    state = %State{queue_store: store, running: %{issue.id => %{issue: issue, identifier: issue.identifier, pid: self()}}}
+    state = Enum.reduce([item, second], state, &LifecycleFence.protect_queued_item(&2, issue.identifier, &1))
+    server = start_supervised!({ControlServer, %{state | queue_store: AgentQueueStore.new()}})
+    opts = [writer: :agent_tool, tracker: Client, handoff_server: server, identifier: issue.identifier]
+    assert :ok = AgentPubSub.subscribe_agent(issue.identifier)
+
+    assert {:ok, %{messages: [], remaining: 0}} = HeldReads.read(server, issue.identifier, 50)
+    assert LifecycleFence.handoff_blocked?(:sys.get_state(server), issue)
+    assert :ok = TicketTransition.write_state(issue.id, "ci-wait", opts)
+    assert_received {:adapter_state, "8", "ci-wait", []}
+    refute LifecycleFence.handoff_blocked?(:sys.get_state(server), issue)
+
+    assert :ok = TicketTransition.write_state(issue.id, "ci-wait", opts)
+    assert_received {:alert, %{name: "ticket.T-8.agent.lifecycle_fence_expired", reason: reason, needs_attention: true}}
+    assert reason =~ "#{item.id} (operator_message, missing)"
+    assert reason =~ "#{second.id} (operator_message, missing)"
+    refute_received {:alert, %{name: "ticket.T-8.agent.lifecycle_fence_expired"}}
   end
 
   test "write_state adds the CI reason label before removing the previous CI reason" do
