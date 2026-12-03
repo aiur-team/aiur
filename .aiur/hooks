@@ -87,6 +87,7 @@ before_run: |
     fi
   fi
   workspace_root="$(pwd -P)"
+  git_workspace() { git -C "$workspace_root" "$@"; }
   git_toplevel="$(git rev-parse --show-toplevel 2>/dev/null || true)"
   if [ -n "$git_toplevel" ]; then
     git_toplevel="$(CDPATH= cd "$git_toplevel" && pwd -P)"
@@ -127,6 +128,24 @@ before_run: |
       echo "Refusing to refresh workspace from origin/$base_branch because tracked source changes are present." >&2
       echo "Leaving uncommitted work in place; skipping the origin/$base_branch refresh for this run." >&2
       exit 65
+    fi
+    if git -C "$workspace_root" rev-parse --verify -q MERGE_HEAD >/dev/null; then
+      # A prior before_run may have been interrupted during its base refresh.
+      # Only discard Git's merge state after confirming tracked work is clean;
+      # merge --abort restores the pre-merge index and worktree without moving
+      # or deleting committed history.
+      if ! git -C "$workspace_root" merge --abort; then
+        echo "Could not abort the interrupted workspace merge; refusing to start the agent." >&2
+        exit 1
+      fi
+      mkdir -p logs
+      {
+        echo "## Recovery record"
+        echo
+        echo "before_run found and aborted an interrupted Git merge ($(date -u '+%Y-%m-%dT%H:%M:%SZ'))."
+        echo "The workspace had no tracked changes before recovery; committed history was preserved."
+      } >> logs/agent.md
+      echo "Aborted an interrupted workspace merge; recorded recovery in logs/agent.md."
     fi
     rm -f logs/before-run-merge-conflict.md
     current_branch="$(git branch --show-current)"

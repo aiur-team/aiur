@@ -72,6 +72,8 @@ before_run: |
       git checkout -B "$AIUR_TICKET_BRANCH" "origin/$base_branch"
     fi
   else
+    workspace_root="$(pwd -P)"
+    git_workspace() { git -C "$workspace_root" "$@"; }
     git fetch origin "$base_branch"
     if git ls-remote --exit-code --heads origin "$AIUR_TICKET_BRANCH" >/dev/null; then
       git fetch origin "$AIUR_TICKET_BRANCH"
@@ -86,6 +88,24 @@ before_run: |
       echo "Refusing to refresh workspace from origin/$base_branch because tracked changes are present." >&2
       echo "Commit or resolve the workspace changes before resuming this agent." >&2
       exit 65
+    fi
+    if git -C "$workspace_root" rev-parse --verify -q MERGE_HEAD >/dev/null; then
+      # A prior before_run may have been interrupted during its base refresh.
+      # Only discard Git's merge state after confirming tracked work is clean;
+      # merge --abort restores the pre-merge index and worktree without moving
+      # or deleting committed history.
+      if ! git -C "$workspace_root" merge --abort; then
+        echo "Could not abort the interrupted workspace merge; refusing to start the agent." >&2
+        exit 1
+      fi
+      mkdir -p logs
+      {
+        echo "## Recovery record"
+        echo
+        echo "before_run found and aborted an interrupted Git merge ($(date -u '+%Y-%m-%dT%H:%M:%SZ'))."
+        echo "The workspace had no tracked changes before recovery; committed history was preserved."
+      } >> logs/agent.md
+      echo "Aborted an interrupted workspace merge; recorded recovery in logs/agent.md."
     fi
     rm -f logs/before-run-merge-conflict.md
     # Local identity keeps this merge off the host's global git identity.
