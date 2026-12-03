@@ -129,7 +129,7 @@ defmodule Aiur.Memory.Tracker do
       when is_binary(issue_id) and is_binary(state_name) and is_list(opts) do
     case Keyword.get(opts, :expected_state, :any) do
       expected when is_binary(expected) or expected in [:none, :any] ->
-        update_issue_state_if_current(issue_id, state_name, expected)
+        :global.trans({{__MODULE__, :issues}, self()}, fn -> update_issue_state_if_current(issue_id, state_name, expected) end, [node()])
 
       _invalid ->
         {:error, :invalid_expected_state}
@@ -150,7 +150,7 @@ defmodule Aiur.Memory.Tracker do
 
   @spec remove_label(String.t(), String.t()) :: :ok | {:error, term()}
   def remove_label(issue_id, label) do
-    remove_configured_label(issue_id, label)
+    :global.trans({{__MODULE__, :issues}, self()}, fn -> remove_configured_label(issue_id, label) end, [node()])
     send_event({:memory_tracker_remove_label, issue_id, label})
     :ok
   end
@@ -202,7 +202,7 @@ defmodule Aiur.Memory.Tracker do
   defp remove_issue_label(issue, issue_id, label) do
     if Issue.identifier_matches?(issue.id, issue.identifier, issue_id) do
       labels = Enum.reject(issue.labels, &(&1 == label))
-      %{issue | labels: labels, paused: issue.paused and not String.ends_with?(label, ":paused")}
+      %{issue | labels: labels, paused: issue.paused and not String.ends_with?(label, ":paused"), parked: issue.parked and not String.ends_with?(label, ":parked")}
     else
       issue
     end

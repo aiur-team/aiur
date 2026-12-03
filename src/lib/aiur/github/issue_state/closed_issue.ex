@@ -1,7 +1,7 @@
 defmodule Aiur.GitHub.IssueState.ClosedIssue do
   @moduledoc false
 
-  alias Aiur.GitHub.{IssueState, Issues, StatePolicy}
+  alias Aiur.GitHub.{Issues, IssueState, StatePolicy}
   alias Aiur.Tracker.StateAdmission
 
   @spec apply(map(), map()) :: {:error, term()}

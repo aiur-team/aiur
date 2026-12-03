@@ -359,16 +359,20 @@ defmodule Aiur.GitHub.IssueState do
           # (#2420).
           handle_closed_active_target(context, issue_body)
         else
-          from = current_state(issue_body, context.prefix)
-          to = String.replace_prefix(new_label, "#{context.prefix}:", "")
-
-          with :ok <- check_active_write(context, issue_body, from, to),
-               do: add_issue_label(context.request_fun, context.token, context.owner, context.repo, context.issue_number, new_label)
+          admit_and_add_label(context, issue_body, new_label)
         end
 
       {:error, _reason} = error ->
         error
     end
+  end
+
+  defp admit_and_add_label(context, issue, label) do
+    from = current_state(issue, context.prefix)
+    to = String.replace_prefix(label, "#{context.prefix}:", "")
+
+    with :ok <- check_active_write(context, issue, from, to),
+         do: add_issue_label(context.request_fun, context.token, context.owner, context.repo, context.issue_number, label)
   end
 
   defp check_active_write(context, issue, from, to) do
@@ -382,7 +386,9 @@ defmodule Aiur.GitHub.IssueState do
   end
 
   defp validate_local_state_labels(context, issue) do
-    if StateLabels.foreign_candidate_state_label?(label_names(issue), context.prefix, MapSet.new()),
+    labels = Enum.filter(label_names(issue), &String.starts_with?(String.downcase(&1), ["agent:", "nuc:"]))
+
+    if StateLabels.foreign_candidate_state_label?(labels, context.prefix, MapSet.new()),
       do: {:error, :foreign_lifecycle_state},
       else: :ok
   end
