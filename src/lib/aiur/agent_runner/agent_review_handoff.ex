@@ -53,14 +53,27 @@ defmodule Aiur.AgentRunner.AgentReviewHandoff do
   @spec arm(decision(), Aiur.Issue.t(), keyword()) :: :ok
   def arm(:skip, _issue, _opts), do: :ok
 
-  def arm({:arm, %{"node_id" => id} = pr}, issue, opts) when is_binary(id) do
-    case Keyword.get(opts, :arm_auto_merge, &GitHubClient.enable_auto_merge/3).(id, ReworkGate.head_sha(pr), opts) do
-      :ok -> :ok
+  def arm({:arm, pr}, issue, opts) do
+    with {:ok, id} <- node_id(pr, opts),
+         :ok <- Keyword.get(opts, :arm_auto_merge, &GitHubClient.enable_auto_merge/3).(id, ReworkGate.head_sha(pr), opts) do
+      :ok
+    else
+      :missing -> unarmed(issue, pr, "PR node id missing", opts)
       {:error, reason} -> unarmed(issue, pr, inspect(reason), opts)
     end
   end
 
-  def arm({:arm, pr}, issue, opts), do: unarmed(issue, pr, "PR node id missing", opts)
+  defp node_id(%{"node_id" => id}, _opts) when is_binary(id) and id != "", do: {:ok, id}
+
+  defp node_id(%{"number" => number}, opts) when is_integer(number) and number > 0 do
+    case GitHubClient.fetch_open_pull_request(number, opts) do
+      {:ok, %{"node_id" => id}} when is_binary(id) and id != "" -> {:ok, id}
+      {:ok, _pr} -> :missing
+      {:error, reason} -> {:error, {:pr_node_id_lookup, reason}}
+    end
+  end
+
+  defp node_id(_pr, _opts), do: :missing
 
   # The handoff stands; an unarmed agent-reviewed PR would otherwise sit unseen in human-review.
   defp unarmed(issue, pr, reason, opts) do
