@@ -21,7 +21,7 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
   alias Aiur.Orchestrator.Dispatcher.QueuedTickets
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.OperatorMessages, as: OM
-  alias Aiur.Orchestrator.PausedReservationAttention
+  alias Aiur.Orchestrator.PausedReservations
   alias Aiur.Orchestrator.PauseGuard
   alias Aiur.Orchestrator.Slots
   alias Aiur.Orchestrator.State
@@ -123,8 +123,8 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
 
   defp paused_reservations(state, now) do
     state.running
-    |> State.reserved_paused_entries()
-    |> PausedReservationAttention.summary(now)
+    |> State.RunningEntries.reserved_paused_entries(now)
+    |> PausedReservations.summary(now)
   end
 
   defp dispatch_poll_age_ms(last_ms, now_ms) when is_integer(last_ms),

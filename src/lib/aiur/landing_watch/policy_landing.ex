@@ -3,7 +3,7 @@ defmodule Aiur.LandingWatch.PolicyLanding do
 
   alias Aiur.{Commands, ReviewPolicy, ReviewPolicyRuntime, TicketBranch}
   alias Aiur.GitHub.{Access, LandingWithdrawal, MergeTransport}
-  alias Aiur.LandingWatch.{Journal, TicketLookup, WorkerHandoff}
+  alias Aiur.LandingWatch.{CancelledCI, Journal, TicketLookup, WorkerHandoff}
   alias Aiur.PrMerge.{Facts, Gate, Queue}
 
   @spec managed?(map(), keyword()) :: boolean()
@@ -63,11 +63,23 @@ defmodule Aiur.LandingWatch.PolicyLanding do
          refusals <- Gate.refusals(pr, settings.merge_policy, %{reviewed_sha: observation.head, approve_body: nil, inherited: [], worker_handoff_verified?: handoff}),
          signals <- delivery_facts(observation, pr, settings.merge_policy, refusals, decisions),
          {:ok, action} <- ReviewPolicyRuntime.landing_action(signals) do
-      deliver(action, observation, pr, api, settings.tracker.github.repo, opts)
+      with :ok <- deliver(action, observation, pr, api, settings.tracker.github.repo, opts) do
+        recover_cancelled_ci(action, observation, pr, opts)
+      end
     else
       {:error, _} = error -> hold_after_error(observation, opts, error)
     end
   end
+
+  defp recover_cancelled_ci("withdraw", %{head: head} = observation, %{head: head}, opts) do
+    # The managed policy withdraws native auto-merge before CI can go green.
+    case CancelledCI.process(%{observation | auto_merge_request: nil}, opts) do
+      :continue -> :ok
+      result -> result
+    end
+  end
+
+  defp recover_cancelled_ci(_action, _observation, _pr, _opts), do: :ok
 
   defp delivery_facts(observation, pr, policy, refusals, decisions) do
     %{

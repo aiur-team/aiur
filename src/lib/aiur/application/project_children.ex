@@ -16,6 +16,7 @@ defmodule Aiur.Application.ProjectChildren do
       Aiur.LocalMergeQueue,
       Aiur.WorkflowEngine,
       Aiur.GitHub.Listeners,
+      Aiur.Orchestrator.OperatorHoldSweep,
       Aiur.OverlapReviewer,
       Aiur.OverlapReviewer.Live,
       Aiur.Orchestrator,
@@ -68,6 +69,7 @@ defmodule Aiur.Application.ProjectChildren do
       # Seed the fail-closed admission table before the Orchestrator's first dispatch.
       Aiur.Orchestrator.SpendCap.Store,
       Aiur.GitHub.Listeners,
+      Aiur.Orchestrator.OperatorHoldSweep,
       Aiur.OverlapReviewer,
       Aiur.OverlapReviewer.Live,
       {Aiur.Orchestrator, name: Aiur.Project.name(Aiur.Orchestrator, id), initial_poll?: Application.get_env(:aiur, :orchestrator_initial_poll?, true)},

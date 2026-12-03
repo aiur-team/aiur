@@ -92,10 +92,6 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.dispatch.capacity_starved", "orchestration"},
     # aiur/orchestrator/issue_sync/capacity_starvation.ex
     {"system.dispatch.capacity_starved.resolved", "orchestration"},
-    # aiur/orchestrator/paused_reservation_attention.ex
-    {"system.dispatch.paused_reservations", "orchestration"},
-    # aiur/orchestrator/paused_reservation_attention.ex
-    {"system.dispatch.paused_reservations.resolved", "orchestration"},
     # aiur/orchestrator/dispatch_cycle_liveness.ex
     {"system.dispatch.cycle_stalled", "orchestration"},
     # aiur/orchestrator/dispatch_cycle_liveness.ex

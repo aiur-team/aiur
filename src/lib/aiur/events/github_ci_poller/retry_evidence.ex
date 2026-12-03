@@ -7,6 +7,31 @@ defmodule Aiur.Events.GithubCIPoller.RetryEvidence do
   alias Aiur.Events.GithubCIPoller.RetryEvidenceOutbox
   alias Aiur.GitHub.{CIRecovery, CIRecoveryStore}
 
+  @spec persist_attempt(map(), map(), [map()], [term()], integer(), keyword()) :: {:ok, [map()]} | {:error, term()}
+  def persist_attempt(issue, result, runs, checks, now, opts) do
+    target = to_string(issue.identifier || issue.id)
+    bucket = attempt_bucket(result)
+    journal = &claim_attempt(&1, result, bucket, runs, checks, now)
+
+    with {:ok, entry} <- CIRecoveryStore.update(target, result.pr_number, journal, opts) do
+      claimed = get_in(entry, [bucket, result.head_sha, "runs"])
+      {:ok, claimed}
+    end
+  end
+
+  defp claim_attempt(entry, result, "interrupted_heads", runs, checks, now) do
+    landing_runs = get_in(entry, ["landing_reruns", result.head_sha]) || []
+    unclaimed = Enum.reject(runs, &(&1["id"] in landing_runs))
+
+    if unclaimed == [] or match?(%{"runs" => [_ | _]}, get_in(entry, ["interrupted_heads", result.head_sha])) do
+      {:error, :interrupted_attempt_already_claimed}
+    else
+      journal_attempt(entry, result, unclaimed, checks, now)
+    end
+  end
+
+  defp claim_attempt(entry, result, _bucket, runs, checks, now), do: journal_attempt(entry, result, runs, checks, now)
+
   @spec journal_attempt(map(), map(), [map()], [term()], integer()) :: map()
   def journal_attempt(entry, result, runs, checks, now) do
     bucket = attempt_bucket(result)

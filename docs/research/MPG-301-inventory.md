@@ -170,3 +170,4 @@ classification is by module role, not a line-by-line audit; the follow-up ticket
 | 154 | `Aiur.LocalMergeQueue` | per-project | Runs one repository’s local merge lanes and publish worker on eligible gateways. | #8313 |
 | 155 | `Aiur.DecisionStore.ReadModel` | machine | Owns the daemon-wide ETS projection, with snapshot rows keyed by DecisionStore. | #8441 |
 | 156 | `Aiur.Signal.StoreOutage` | machine | Owns the daemon-wide outage timer table, with entries scoped by project and store. | #8620 |
+| 157 | `Aiur.Orchestrator.OperatorHoldSweep` | per-project | Reads and expires operator holds for one tracker repository. | #8621 |

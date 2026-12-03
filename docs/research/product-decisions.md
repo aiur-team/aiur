@@ -13,6 +13,16 @@ review work that touches the areas below.
 Entries are newest first. Each one has a date, the decision, the reason, and the
 tickets that carry it out.
 
+## 2026-12-03
+
+### Operator hold expiry
+
+Operator holds expire after 24 hours by default. Operators can renew a hold,
+and Aiur reminds them before it expires. A deadline lets unattended holds
+clear without requiring the operator to revisit each ticket.
+
+- Ticket and decision [#8621](https://github.com/aiur-team/aiur/issues/8621#issuecomment-7380966941).
+
 ## 2026-12-02
 
 ### Gateways: independent machines with one reconciled view
