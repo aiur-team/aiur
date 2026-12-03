@@ -25,11 +25,11 @@ defmodule Aiur.Workspace.Ownership.LocalExitProof do
 
   def for_hold(_state, _orchestrator_idle?), do: nil
 
-  @spec idle?(Path.t()) :: boolean()
-  def idle?(workspace) do
+  @spec idle?(Path.t(), (-> {:ok, [String.t()]} | {:error, term()})) :: boolean()
+  def idle?(workspace, list_processes \\ &list_processes/0) do
     with {:ok, root} <- PathSafety.canonicalize(workspace),
          {:ok, %File.Stat{uid: uid}} <- File.stat("/proc/self"),
-         {:ok, entries} <- File.ls("/proc") do
+         {:ok, entries} <- list_processes.() do
       stage_prefix = Path.join(Path.dirname(root), ".#{Path.basename(root)}.aiur-stage-")
       ports = live_port_pids()
 
@@ -38,6 +38,10 @@ defmodule Aiur.Workspace.Ownership.LocalExitProof do
       _ -> false
     end
   end
+
+  @doc false
+  @spec list_processes() :: {:ok, [String.t()]} | {:error, term()}
+  def list_processes, do: File.ls("/proc")
 
   defp proc_entry_clear?(entry, root, stage_prefix, uid, ports) do
     case Integer.parse(entry) do

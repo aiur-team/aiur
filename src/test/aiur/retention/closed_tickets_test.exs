@@ -22,11 +22,14 @@ defmodule Aiur.Retention.ClosedTicketsTest do
     port = Port.open({:spawn_executable, System.find_executable("cat")}, [:binary, cd: String.to_charlist(workspaces[3])])
     Port.command(port, "busy\n")
     assert_receive {^port, {:data, "busy\n"}}, 1_000
+    {:os_pid, busy_pid} = Port.info(port, :os_pid)
     {:ok, lock} = HostLock.acquire(workspaces[6], "6")
 
     opts = [
       settings: settings,
       now: now,
+      # Keep the real CWD/port checks isolated from unrelated host processes.
+      list_processes: fn -> {:ok, [Integer.to_string(busy_pid)]} end,
       logs_root: Path.join(root, "logs"),
       prewarm_root: Path.join(root, "repo-state"),
       github_opts: [token: "test-token", request_fun: &github_response(&1, parent)]

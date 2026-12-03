@@ -32,13 +32,12 @@ defmodule Aiur.Retention.ClosedTickets do
   @spec apply([map()], keyword()) :: :ok
   def apply(candidates, opts) do
     permitted? = Keyword.get(opts, :apply_allowed?, fn -> true end)
-    github_opts = Keyword.get(opts, :github_opts, [])
 
     _last_veto =
       candidates
       |> Enum.filter(&match?(%{rule: :closed_ticket_workspace}, &1))
       |> Enum.chunk_every(@io_workers)
-      |> Enum.reduce_while(nil, &apply_batch(&1, &2, permitted?, github_opts))
+      |> Enum.reduce_while(nil, &apply_batch(&1, &2, permitted?, opts))
 
     :ok
   end
@@ -48,11 +47,11 @@ defmodule Aiur.Retention.ClosedTickets do
   end
 
   defp retain_batch(batch, veto, permitted?, opts) do
-    case fresh_veto(veto, opts) do
+    case fresh_veto(veto, Keyword.get(opts, :github_opts, [])) do
       {:ok, {protected, deadline} = veto} ->
         batch
         |> Enum.reject(&MapSet.member?(protected, &1.ticket))
-        |> bounded_stream(&retain(&1, deadline, permitted?))
+        |> bounded_stream(&retain(&1, deadline, permitted?, opts))
         |> Stream.run()
 
         {:cont, veto}
@@ -82,7 +81,7 @@ defmodule Aiur.Retention.ClosedTickets do
       {:ok, closed, protected} ->
         tickets
         |> Enum.filter(&(MapSet.member?(closed, &1) and not MapSet.member?(protected, &1)))
-        |> bounded_stream(&candidate(parent, &1, cutoff))
+        |> bounded_stream(&candidate(parent, &1, cutoff, opts))
         |> Enum.flat_map(fn
           {:ok, %{rule: :closed_ticket_workspace} = candidate} -> [candidate]
           _ -> []
@@ -94,33 +93,34 @@ defmodule Aiur.Retention.ClosedTickets do
     end
   end
 
-  defp candidate(parent, ticket, cutoff) do
+  defp candidate(parent, ticket, cutoff, opts) do
     path = Path.join(parent, ticket)
 
     with :ok <- Layout.validate_workspace_path(path, nil),
          {:ok, %{"bytes" => bytes, "device" => device, "inode" => inode}} <- Trash.closed_candidate(path, cutoff),
-         true <- idle?(ticket, path) do
+         true <- idle?(ticket, path, opts) do
       %{rule: :closed_ticket_workspace, path: path, bytes: bytes, ticket: ticket, cutoff: cutoff, device: device, inode: inode}
     end
   end
 
-  defp retain(%{path: path, ticket: ticket} = candidate, deadline, permitted?) do
-    guard = fn -> move_guard(ticket, path, deadline, permitted?) end
+  defp retain(%{path: path, ticket: ticket} = candidate, deadline, permitted?, opts) do
+    guard = fn -> move_guard(ticket, path, deadline, permitted?, opts) end
     deadline_ms = System.system_time(:millisecond) + (deadline - System.monotonic_time(:millisecond))
     Trash.retain_closed(path, ticket, guard, Map.put(candidate, :deadline_ms, deadline_ms))
   end
 
-  defp move_guard(ticket, path, deadline, permitted?) do
+  defp move_guard(ticket, path, deadline, permitted?, opts) do
     cond do
       not permitted?.() -> {:skipped, :retention_stopped}
       System.monotonic_time(:millisecond) >= deadline -> {:skipped, :github_snapshot_expired}
-      idle?(ticket, path) -> :ok
+      idle?(ticket, path, opts) -> :ok
       true -> {:skipped, :busy_workspace}
     end
   end
 
-  defp idle?(ticket, path) do
-    not (Protection.protected_anywhere?(ticket) or Ownership.protected?(ticket)) and LocalExitProof.idle?(path)
+  defp idle?(ticket, path, opts) do
+    not (Protection.protected_anywhere?(ticket) or Ownership.protected?(ticket)) and
+      LocalExitProof.idle?(path, Keyword.get(opts, :list_processes, &LocalExitProof.list_processes/0))
   end
 
   defp bounded_stream(items, fun) do
