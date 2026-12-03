@@ -6,9 +6,10 @@ Use `aiur units` to inspect the fleet. The former dashboard Units board has
 been retired; `/units` redirects permanently to `/`, preserving its query.
 The [Build page](/concepts/build-history) is the dashboard home.
 
-Paused agents remain listed. Only pauses that reserve capacity count as occupied
-slots; operator-decision and provider usage-limit waits release their slots while
-they wait. Other paused workers release their reservations after 30 minutes.
+Paused agents remain listed. Operator-decision and provider usage-limit
+waits release their slots immediately. Other paused workers release their
+reservations after 30 minutes.
+
 A resume that waits for capacity takes priority over new work.
 `aiur status` reports the count and age of current reservations.
 

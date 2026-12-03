@@ -289,7 +289,7 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
   @spec resume_paused_issue(State.t(), map(), boolean()) :: {{:ok, :resumed} | {:error, term()}, State.t()}
   def resume_paused_issue(%State{} = state, running_entry, operator? \\ true) do
     case resume_paused_issue_preflight(state, running_entry) do
-      :ok -> QueuedResumes.resume_with_grant(state, running_entry, fn -> ControlRequest.send_resume_control_message(state, running_entry, operator?) end)
+      :ok -> ControlRequest.send_resume_control_message(state, running_entry, operator?)
       {:error, reason} -> {{:error, reason}, state}
     end
   end
@@ -311,7 +311,7 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
       not DispatchPolicy.state_slots_available?(Map.get(running_entry, :issue), state) ->
         {:error, {:state_concurrency_limit_reached, DispatchPolicy.normalize_issue_state(get_in(running_entry, [:issue, Access.key(:state)]))}}
 
-      not Slots.resume_worker_slot_available?(state, Map.get(running_entry, :worker_host)) ->
+      not Slots.resume_worker_slot_available?(state, Map.get(running_entry, :worker_host), get_in(running_entry, [:issue, Access.key(:id)])) ->
         {:error, :no_worker_capacity}
 
       true ->

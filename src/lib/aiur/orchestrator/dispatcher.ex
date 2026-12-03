@@ -6,7 +6,6 @@ defmodule Aiur.Orchestrator.Dispatcher do
 
   import Aiur.Orchestrator.PauseGuard, only: [effective_paused?: 1]
 
-  alias Aiur.Orchestrator.PauseResume.QueuedResumes
   alias Aiur.Config.SettingsSnapshot
   alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.Issue
@@ -366,7 +365,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
         # Re-dispatch tickets parked on a transient pause/error whose backoff
         # has elapsed (#1453). Runs before normal dispatch so a restored ticket
         # is claimed and won't double-dispatch below.
-        state = state |> QueuedResumes.drain() |> AutoResume.maybe_resume(System.monotonic_time(:millisecond))
+        state = AutoResume.maybe_resume(state, System.monotonic_time(:millisecond))
 
         state =
           state

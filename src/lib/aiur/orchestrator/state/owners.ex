@@ -152,7 +152,6 @@ defmodule Aiur.Orchestrator.State.Owners do
       Aiur.Orchestrator.EnvelopeResume,
       Aiur.Orchestrator.CapacityBinding,
       Aiur.Orchestrator.Slots,
-      Aiur.Orchestrator.PauseResume.QueuedResumes,
       Aiur.Orchestrator.FeatureSupply
     ],
     lifecycle: [

@@ -46,10 +46,10 @@ Before release, the daemon appends and fsyncs an audit record with actor, ticket
 
 If writing fails, the lease stays held and status names `aiur workspace-recover <ticket-identifier> <generation>` as the retry command. Same-daemon idle proof requires a recorded boot ID, and remote providers are ineligible.
 
-When paused agents reserve worker slots, `aiur status` reports their count and
-oldest reservation age. A paused worker releases its reservation after 30
-minutes. If capacity is full when you request a resume, Aiur queues the
-worker ahead of new work and resumes it when capacity is available.
+A paused worker releases its reservation after 30 minutes. If capacity is
+full when you request a resume, Aiur queues the worker ahead of new work.
+
+`aiur status` reports the count and oldest age of current reservations.
 
 | Syntax | Default or important interaction | Runnable example |
 | --- | --- | --- |

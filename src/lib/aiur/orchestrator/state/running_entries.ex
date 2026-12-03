@@ -194,7 +194,7 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
   # consumer of `running_seconds/2`) stops advancing while paused.
   @spec apply_pause_runtime_clock(map(), atom(), atom(), term()) :: map()
   def apply_pause_runtime_clock(entry, previous, :paused, now) when is_map(entry) and previous != :paused do
-    entry |> Map.delete(:slot_resume_queued_at) |> Map.put(:paused_at, now)
+    entry |> Map.delete(:slot_resume) |> Map.put(:paused_at, now)
   end
 
   def apply_pause_runtime_clock(entry, :paused, :working, now) when is_map(entry) do

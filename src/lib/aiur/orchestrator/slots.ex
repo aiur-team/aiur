@@ -5,9 +5,9 @@ defmodule Aiur.Orchestrator.Slots do
 
   import Aiur.Orchestrator.PauseGuard, only: [effective_paused?: 1]
 
-  alias Aiur.Orchestrator.PauseResume.QueuedResumes
   alias Aiur.{CodingAgent, Config, Issue}
   alias Aiur.Orchestrator.{ControlLifecycle, ControlLifecycleStore, DispatchPolicy, EnvelopeResume, Lifecycle, MachineGrant, OptimisticSlots, PressureAdmission, ResourceEnvelope, State, StatusReport}
+  alias Aiur.Orchestrator.PauseResume.QueuedResumes
 
   @spec max_concurrent_agents() :: map() | :unavailable
   def max_concurrent_agents, do: max_concurrent_agents(Aiur.Project.whereis(Aiur.Orchestrator))
@@ -160,7 +160,7 @@ defmodule Aiur.Orchestrator.Slots do
     hosts
     |> Enum.with_index()
     |> Enum.min_by(fn {host, index} ->
-      {running_worker_host_count(state.running, host), index}
+      {worker_host_load(state, host, nil), index}
     end)
     |> elem(0)
   end
@@ -184,15 +184,17 @@ defmodule Aiur.Orchestrator.Slots do
     select_worker_host(state, preferred_worker_host) != :no_worker_capacity
   end
 
-  @spec worker_host_slots_available?(State.t(), String.t()) :: boolean()
-  def worker_host_slots_available?(%State{} = state, worker_host) when is_binary(worker_host) do
+  @spec worker_host_slots_available?(State.t(), String.t(), term()) :: boolean()
+  def worker_host_slots_available?(%State{} = state, worker_host, except_id \\ nil) when is_binary(worker_host) do
     case Config.settings!().worker.max_concurrent_agents_per_host do
-      limit when is_integer(limit) and limit > 0 ->
-        running_worker_host_count(state.running, worker_host) < limit
-
-      _ ->
-        true
+      limit when is_integer(limit) and limit > 0 -> worker_host_load(state, worker_host, except_id) < limit
+      _ -> true
     end
+  end
+
+  defp worker_host_load(state, host, except_id) do
+    running_worker_host_count(state.running, host) +
+      pending_resume_count(state, except_id, &(Map.get(&1, :worker_host) == host))
   end
 
   # `--max-agents N` at launch lands in `:max_concurrent_agents_override`
@@ -343,10 +345,19 @@ defmodule Aiur.Orchestrator.Slots do
   # Reserve admission capacity without counting the still-paused worker as active.
   defp pending_resume_slots(state, running) do
     Enum.count(running, fn {id, entry} ->
-      State.paused_running_entry?(entry) and
-        match?(%{action: :resume}, ControlLifecycle.current_pending(state.control_lifecycle, id)) and
+      pending_resume?(state, id, entry) and
         State.reserved_paused_running_count(%{id => entry}) == 0
     end)
+  end
+
+  @spec pending_resume_count(State.t(), term(), (map() -> boolean())) :: non_neg_integer()
+  def pending_resume_count(state, except_id, predicate) do
+    Enum.count(state.running, fn {id, entry} -> id != except_id and pending_resume?(state, id, entry) and predicate.(entry) end)
+  end
+
+  defp pending_resume?(state, id, entry) do
+    State.paused_running_entry?(entry) and
+      match?(%{action: :resume}, ControlLifecycle.current_pending(state.control_lifecycle, id))
   end
 
   defp pending_rework_claims(%State{tracker_tasks: tasks}) when is_map(tasks),
@@ -393,12 +404,13 @@ defmodule Aiur.Orchestrator.Slots do
     active_slots(state) < limit
   end
 
-  @spec resume_worker_slot_available?(State.t(), term()) :: boolean()
-  def resume_worker_slot_available?(%State{} = state, worker_host) when is_binary(worker_host) do
-    worker_host_slots_available?(state, worker_host)
-  end
+  @spec resume_worker_slot_available?(State.t(), term(), term()) :: boolean()
+  def resume_worker_slot_available?(state, worker_host, except_id \\ nil)
 
-  def resume_worker_slot_available?(%State{}, _worker_host), do: true
+  def resume_worker_slot_available?(%State{} = state, worker_host, except_id) when is_binary(worker_host),
+    do: worker_host_slots_available?(state, worker_host, except_id)
+
+  def resume_worker_slot_available?(%State{}, _worker_host, _except_id), do: true
 
   @spec dispatch_slots_available?(Issue.t(), State.t()) :: boolean()
   def dispatch_slots_available?(%Issue{} = issue, %State{} = state), do: dispatch_slots_decline(issue, state) == nil
