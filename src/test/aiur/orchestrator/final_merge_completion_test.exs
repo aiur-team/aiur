@@ -205,8 +205,13 @@ defmodule Aiur.Orchestrator.FinalMergeCompletionTest do
   end
 
   defp worker(issue) do
-    pid = spawn(fn -> Process.sleep(:infinity) end)
-    on_exit(fn -> Process.exit(pid, :kill) end)
+    wait_for_stop = fn ->
+      receive do
+        :stop -> :ok
+      end
+    end
+
+    pid = start_supervised!(Supervisor.child_spec({Task, wait_for_stop}, id: make_ref()))
     {%{issue.id => %{identifier: issue.identifier, issue: issue, pid: pid, ref: nil}}, Process.monitor(pid)}
   end
 
