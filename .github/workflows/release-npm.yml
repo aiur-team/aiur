@@ -1,18 +1,17 @@
 name: release-npm
 
 # Builds a native, self-contained OTP release per OS/arch and uploads each as a
-# packed npm tarball, then publishes all of them to npm in lockstep.
+# packed npm tarball, then publishes the CLI packages to npm in lockstep.
 #
-# Publishing uses npm OIDC trusted publishing, not an npm token. npm matches the
-# trusted publisher on this workflow's filename, so every channel — stable,
-# nightly, dry run — is triggered on THIS file. A separate publishing workflow,
-# or a reusable-workflow indirection, presents a different `workflow_ref` claim
-# and is rejected (npm/documentation#1755).
+# CLI publishing uses npm OIDC trusted publishing, not an npm token. npm matches
+# the trusted publisher on this workflow's filename, so every CLI channel —
+# stable, nightly, dry run — is triggered on THIS file. Independent packages
+# use their own trusted publisher in `publish-packages.yml`.
 #
 # Channels:
 #   stable   push of a v* tag, or workflow_dispatch with channel=stable.
 #            Version comes from src/mix.exs; a tag must agree with it.
-#            Publishes under `latest`.
+#            Publishes CLI packages under `latest`.
 #   nightly  workflow_dispatch with channel=nightly. nightly-release.yml
 #            dispatches it on a `nightly/aiur/<date>` tag once main is green
 #            after Los Angeles midnight; this file has no schedule of its own.
@@ -34,7 +33,6 @@ on:
           - nightly
           - stable
         default: dry-run
-
 permissions:
   contents: read
 
@@ -54,8 +52,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          # The nightly gate diffs HEAD against the last published nightly's
-          # commit, which needs that commit in the local history.
+          # Nightly gating compares against the last published nightly.
           fetch-depth: 0
 
       - name: Set up Node
@@ -75,6 +72,15 @@ jobs:
             echo "version drift: run \`node packaging/scripts/stamp-versions.mjs $base\` and commit" >&2
             exit 1
           fi
+
+      - name: Verify stable tag matches mix.exs
+        if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+        run: |
+          base=$(node packaging/scripts/resolve-version.mjs --channel stable --format plain)
+          test "${GITHUB_REF_NAME#v}" = "$base" || {
+            echo "tag $GITHUB_REF_NAME disagrees with mix.exs version $base" >&2
+            exit 1
+          }
 
       # mix.exs must always name an UNRELEASED version. A nightly is a
       # prerelease of it, and a prerelease sorts below its base, so a base that
@@ -351,7 +357,7 @@ jobs:
           bun add -g "$GITHUB_WORKSPACE"/launcher/*.tgz "$GITHUB_WORKSPACE"/artifacts/*.tgz
           "$HOME/.bun/bin/aiur" --version
 
-  # Publish every package in lockstep. Authentication is npm OIDC trusted
+  # Publish CLI packages in lockstep. Authentication is npm OIDC trusted
   # publishing: no NPM_TOKEN anywhere in this job.
   publish:
     name: publish (${{ needs.setup.outputs.channel }})
@@ -375,7 +381,6 @@ jobs:
         with:
           node-version: "24"
 
-      # Trusted publishing needs npm >= 11.5.1; the script asserts it.
       - name: Ensure npm supports trusted publishing
         run: bash packaging/scripts/release-npm/ensure-npm.sh
 
@@ -410,12 +415,8 @@ jobs:
           DIST_TAG: ${{ needs.setup.outputs.dist_tag }}
         run: bash packaging/scripts/release-npm/dry-run-publish.sh
 
-      # No dist-tag step. An OIDC-exchanged credential authorizes `npm publish`
-      # only, so `npm dist-tag add` cannot run here (npm/cli#8547) — and it is
-      # what failed the last three release runs under a token, too. The lockstep
-      # guarantee is preserved by ordering instead: platform packages go first,
-      # and only `aiur-cli` is installed directly by users, so its dist-tag
-      # cannot advance until every platform package it pins is already live.
+      # OIDC authorizes publishing but not dist-tag writes (npm/cli#8547), so
+      # publish platform packages before the directly-installed launcher.
       - name: Publish platform packages
         if: needs.setup.outputs.publish == 'true'
         env:

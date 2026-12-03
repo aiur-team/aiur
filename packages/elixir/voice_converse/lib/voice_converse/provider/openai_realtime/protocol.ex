@@ -69,8 +69,31 @@ defmodule VoiceConverse.Provider.OpenAIRealtime.Protocol do
   def decode(%{"type" => "response.done", "response" => %{"status" => "failed"}}),
     do: Events.Error.new(:provider_error, "OpenAI Realtime response failed.")
 
+  def decode(%{"type" => "response.done", "response" => %{"status" => status} = response})
+      when status in ["cancelled", "incomplete"] do
+    %Events.Interruption{turn_id: Map.get(response, "id") || "cancelled"}
+  end
+
+  def decode(%{"type" => "response.done", "response" => %{"status" => "completed"} = response}) do
+    model_usage(Map.get(response, "usage", %{}))
+  end
+
   def decode(%{"type" => "conversation.item.input_audio_transcription.failed"}),
     do: Events.Error.new(:provider_error, "OpenAI Realtime transcription failed.")
 
   def decode(_), do: :ignore
+
+  defp model_usage(usage) do
+    %Events.ModelUsage{
+      delta:
+        %{
+          input_tokens: usage["input_tokens"],
+          output_tokens: usage["output_tokens"],
+          total_tokens: usage["total_tokens"],
+          estimated_cost_usd: usage["estimated_cost_usd"]
+        }
+        |> Enum.reject(fn {_key, value} -> is_nil(value) end)
+        |> Map.new()
+    }
+  end
 end

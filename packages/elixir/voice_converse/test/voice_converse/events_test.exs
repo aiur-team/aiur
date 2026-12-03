@@ -13,6 +13,8 @@ defmodule VoiceConverse.EventsTest do
              Events.Interruption,
              Events.ToolCall,
              Events.ProviderConversationId,
+             Events.Usage,
+             Events.ModelUsage,
              Events.Closed,
              Events.Error
            ]

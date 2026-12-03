@@ -146,6 +146,14 @@ is echo-cancelled and resampled to 16 kHz PCM. The client and the socket exchang
 frames defined by `VoiceConverse.Wire` and the JSON Schema in
 `packages/aiur-contracts/schemas/voice-converse.v1.schema.json`.
 
+The server sends an additive `usage` frame at completed assistant turns and
+again immediately before `ended`. Each snapshot includes the opaque voice
+session id, cumulative input/output/total model tokens, input/output PCM
+seconds, estimated USD cost, and a `boundary` of `turn_end` or `session_end`.
+Measurements a provider does not report remain `null`; audio duration is
+derived from PCM sample counts. `@aiur/contracts` exports the generated
+`VoiceConverseFrame` union from this same schema.
+
 ### OpenAI voice providers
 
 Set `provider: VoiceConverse.Provider.OpenAILive` to use GPT-Live or
