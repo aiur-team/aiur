@@ -305,14 +305,32 @@ read_stamp_field() {
 # deleted out from under it.
 build_lock_held=0
 
+ownerless_lock_is_stale() {
+  local now modified
+
+  now="$(date +%s)"
+  modified="$(stat -c %Y "$build_lock_dir" 2>/dev/null || stat -f %m "$build_lock_dir" 2>/dev/null || printf '%s' "$now")"
+  [ "$((now - modified))" -ge "$build_lock_stale_seconds" ]
+}
+
 acquire_build_lock() {
-  local owner_pid waited=0 owner_tmp now modified
+  local owner_pid waited=0 owner_tmp
 
   build_lock_held=0
+  trap 'release_build_lock' EXIT INT TERM
   mkdir -p "$elixir_dir/_build"
   owner_tmp="${build_lock_dir}.owner.$$"
   printf '%s %s\n' "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$owner_tmp"
-  until mkdir "$build_lock_dir" 2>/dev/null; do
+  while :; do
+    if mkdir "$build_lock_dir" 2>/dev/null; then
+      build_lock_held=1
+      if ln "$owner_tmp" "$build_lock_dir/owner" 2>/dev/null; then
+        rm -f "$owner_tmp"
+        return 0
+      fi
+      rmdir "$build_lock_dir" 2>/dev/null || true
+    fi
+
     if [ "$waited" -eq 0 ]; then
       echo "⏳ waiting for aiurdev rebuild lock" >&2
       waited=1
@@ -325,9 +343,7 @@ acquire_build_lock() {
         continue
       fi
     else
-      now="$(date +%s)"
-      modified="$(stat -c %Y "$build_lock_dir" 2>/dev/null || stat -f %m "$build_lock_dir" 2>/dev/null || printf '%s' "$now")"
-      if [ "$((now - modified))" -ge "$build_lock_stale_seconds" ]; then
+      if ownerless_lock_is_stale; then
         rmdir "$build_lock_dir" 2>/dev/null || true
         continue
       fi
@@ -335,9 +351,6 @@ acquire_build_lock() {
 
     sleep 0.2
   done
-
-  mv "$owner_tmp" "$build_lock_dir/owner"
-  build_lock_held=1
 }
 
 release_build_lock() {
