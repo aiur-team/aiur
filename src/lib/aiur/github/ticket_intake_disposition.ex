@@ -2,11 +2,11 @@ defmodule Aiur.GitHub.TicketIntakeDisposition do
   @moduledoc false
 
   alias Aiur.GitHub.Labels
-  alias Aiur.IssueBody
 
   @heading ~r/^ {0,3}[#]{1,6}[ \t]+/
   @acceptance ~r/^ {0,3}[#]{1,6}[ \t]+acceptance(?: criteria| checks| tests)?[ \t]*#*[ \t]*$/i
   @feature ~r/\Afeature:[a-z0-9][a-z0-9-]{0,41}\z/i
+  @example ~r/<!--.*?(?:-->|\z)|^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[ \t]*\r?$|\z)/ms
   @reference ~r/^\s*(?:Feature|Epic):\s*(?:#([1-9]\d*)|(?:\[[^\]]+\]\()?https:\/\/github\.com\/([^\/]+\/[^\/]+)\/issues\/[1-9]\d*\)?)\s*$/i
 
   @spec parked(String.t()) :: [String.t()]
@@ -47,7 +47,7 @@ defmodule Aiur.GitHub.TicketIntakeDisposition do
   end
 
   defp ready?(proposal) do
-    lines = proposal.body |> String.replace(~r/<!--.*?(?:-->|\z)/s, "") |> IssueBody.lines()
+    lines = proposal.body |> String.replace(@example, "") |> String.split(~r/\r?\n/)
 
     acceptance?(lines) and
       (Enum.any?(proposal.labels, &Regex.match?(@feature, &1)) or Enum.any?(lines, &references?(&1, proposal.repository)))
