@@ -117,7 +117,8 @@ defmodule AiurWeb.CommandDismissTest do
   defp project(repo), do: Project.from_machine_entry(%{repo: "owner/#{repo}", config: "/unused/config"}, "/unused/state")
 
   defp request_for_project(store, repo) do
-    assert {:ok, %{decision: decision}} = DecisionStore.request(%{@payload | "source_id" => repo}, [ticket: ticket_for_project(repo), source: @source], store)
+    payload = %{@payload | "source_id" => repo, "question" => "Review the build for #{repo}?"}
+    assert {:ok, %{status: :accepted, decision: decision}} = DecisionStore.request(payload, [ticket: ticket_for_project(repo), source: @source], store)
     decision
   end
 

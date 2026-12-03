@@ -137,8 +137,8 @@ same dismissal without a second audit event, including after a daemon restart.
 Missing or invalid request fields return 422. A stale version or a conflicting
 dismissal returns 409.
 
-Aiur attempts to send the worker a dismissal message on the first successful
-request. An unchanged re-raise leaves the Command dismissed.
+Aiur makes one best-effort attempt to message the worker after recording the
+dismissal. A replay skips messaging. An unchanged re-raise leaves the Command dismissed.
 Materially changed evidence can reopen it at a new version.
 
 For a voice review, pass its linked Command's ID and version. The voice session
