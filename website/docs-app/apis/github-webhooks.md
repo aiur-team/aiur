@@ -172,7 +172,9 @@ aiur doctor --webhooks https://hooks-nuc.aiur.dev/api/v1/github/webhook \
 
 The check uses GitHub's [repository webhooks API](https://docs.github.com/en/rest/repos/webhooks) with Webhooks read permission. It reports missing subscriptions and the latest delivery's HTTP status. A failed API read is reported as unavailable. The check makes no changes to GitHub.
 
-The ingress accepts HTTPS relay destinations at IPv4 addresses in `100.64.0.0/10` or IPv6 addresses in `fd7a:115c:a1e0::/48`. For a `.ts.net` hostname, every DNS answer must be in those ranges. The relay connects to a checked address and uses the configured hostname for TLS. For an additional private HTTPS destination, add its exact hostname or IP to `webhooks.relay_allowed_hosts` on the ingress. A refused peer gets a warning and an attention once per daemon run.
+The ingress accepts HTTPS relay destinations in `100.64.0.0/10` or `fd7a:115c:a1e0::/48`. For a `.ts.net` hostname, every returned address must be in those ranges. The relay connects to a checked address and uses the configured hostname for TLS.
+
+For an additional private HTTPS destination, add its exact hostname or IP to `webhooks.relay_allowed_hosts` on the ingress. A refused peer gets a warning and an attention once per daemon run.
 
 The ingress forwards the original body, signature, event and delivery ID to each configured peer. Receivers authenticate both the enrolled ingress and GitHub's signature, then admit the delivery through their normal deduplication path. A successful admission or duplicate returns a gateway-specific acknowledgment.
 
