@@ -28,7 +28,7 @@ defmodule Aiur.Orchestrator.DispatchBatch do
   @yield_ms 200
   @max_yields 25
 
-  @type stop_reason :: :orchestrator_backlog | :stale_load_sample | nil
+  @type stop_reason :: :orchestrator_backlog | :stale_load_sample | :no_slots | nil
 
   @doc """
   Runs `ready_fun` when the batch may take the next candidate. Otherwise yields

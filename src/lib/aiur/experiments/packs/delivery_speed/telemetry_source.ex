@@ -2,7 +2,7 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed.TelemetrySource do
   @moduledoc "The pack's only reader of live telemetry, retained boots and usage accounting."
   alias Aiur.Claude.Telemetry.UsageAdapter.Relationship
   alias Aiur.Experiments.{Evaluation, TelemetryHistory, TelemetryReader}
-  alias Aiur.Experiments.Packs.DeliverySpeed.Tokens
+  alias Aiur.Experiments.Packs.DeliverySpeed.{TicketFlow, Tokens}
   alias Aiur.Experiments.Paths
   alias Aiur.Experiments.Sources.Common
   alias Aiur.LandingWatch.Journal
@@ -169,7 +169,8 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed.TelemetrySource do
     :exit, _reason -> nil
   end
 
-  defp github_window(window, ctx) do
+  @spec github_window(map(), map()) :: map() | nil
+  def github_window(window, ctx) do
     Evaluation.report_progress(ctx, %{stage: :loading_github_evidence})
 
     case Map.fetch(ctx, :github_window) do
@@ -201,11 +202,13 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed.TelemetrySource do
 
     ci? = Enum.any?(ids, &(&1 in ~w(ci_run_failure_rate ci_rerun_rate merge_group_failure_rate pr_ci_wall_time ci_queue_wait flaky_failure_rate)))
     jobs? = Enum.any?(ids, &(&1 in ["ci_queue_wait", "flaky_failure_rate"]))
-    pulls? = Enum.any?(ids, &(&1 in ["feature_merge_share", "innocent_dequeues"]))
+    history? = Enum.any?(ids, &TicketFlow.metric?/1)
+    pulls? = history? or Enum.any?(ids, &(&1 in ["feature_merge_share", "innocent_dequeues"]))
     incidents? = "flake_issues_filed" in ids
 
     include =
       []
+      |> maybe_include(history?, "ticket_history")
       |> maybe_include(pulls?, "pulls")
       |> maybe_include(ci?, "ci_runs")
       |> maybe_include(jobs?, "jobs")
@@ -213,7 +216,7 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed.TelemetrySource do
       |> maybe_include(incidents?, "flake_issues")
 
     %{
-      "base_branch" => Aiur.Config.base_branch(),
+      "base_branch" => Map.get_lazy(ctx, :base_branch, &Aiur.Config.base_branch/0),
       "required_workflows" => configured_workflows(),
       "incident_labels" => [],
       "flake_issue_labels" => if(incidents?, do: ["flake", Aiur.Config.base_branch() <> "-fix"], else: []),

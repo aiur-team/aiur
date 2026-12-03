@@ -448,6 +448,6 @@ defmodule Aiur.Orchestrator.Dispatcher do
   @doc false
   @spec maybe_choose(State.t(), [Issue.t()], keyword()) :: State.t()
   def maybe_choose(state, issues, opts) do
-    if Slots.available_slots(state) > 0, do: choose_issues(state, issues, opts), else: DispatchBatch.finish(state, opts, nil)
+    if Slots.available_slots(state) > 0, do: choose_issues(state, issues, opts), else: DispatchBatch.finish(state, opts, :no_slots)
   end
 end

@@ -114,16 +114,23 @@ retry a latched ticket, first run `aiur reset-budget <ticket>`.
 
 ## Review and outcome gates
 
-Use `creator-facing` when a ticket needs creator review. Before `human-review`,
-an open Command routed to the creator must exist. A missing card or unavailable
-Command store refuses handoff so the agent can retry after recording it.
+Use `creator-facing` when a ticket needs creator review. When the store is
+readable, a `human-review` handoff requires an open Command routed to the
+creator. If outcome evidence stays unreadable for ten minutes, Aiur alerts
+and allows the next handoff attempt to continue through the remaining PR checks.
+
+New dispatch holds for up to ten minutes when the blocking Command store or
+spend-cap evidence is unreadable. The next dispatch check after the deadline
+alerts and proceeds without the unreadable evidence. Tracker backoff still
+applies. A successful store read restores normal enforcement.
 
 A worker in `rework` can hand the ticket to `human-review` after its latest
-round PR merges. The ticket must have an open creator Command, and any open
-replacement PR goes through the normal PR handoff checks.
+round PR merges. The same creator Command check and outage deadline apply.
+Any open replacement PR goes through the normal PR handoff checks.
 
-Use `engineering-only` for engineering review; handoff requires an open Command
-with `audience: executor`.
+Use `engineering-only` for engineering review. With readable evidence, handoff
+requires an open Command with `audience: executor`. The same outage deadline
+applies.
 
 After merge, the ticket reaches `done` without a creator verdict. Its open
 Command remains available to creator and Executor; answers retain actor,

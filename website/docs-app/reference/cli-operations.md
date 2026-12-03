@@ -146,6 +146,8 @@ JSON observations report group ages. `per_ticket.oldest_ticket_id` and `oldest_a
 
 The status JSON payload adds `waiting: {reason, owner, cause, since, age_ms}` to running, retry and idle rows. Unknown causes use `unknown`; unknown timestamps and ages are `null`. Ages describe the snapshot's observation.
 
+For a held `todo` ticket, the row also shows the dispatch hold kind, owner, first observed time, and release condition. A `bookkeeping` row describes dispatch in progress or waiting for reconciliation.
+
 The lifecycle fence changes the waiting owner, cause and since, and adds sorted `pending_item_ids` to JSON and text. The `waiting_reason` atoms stay unchanged. Review events immediately start a replacement for a completed worker. Handoff refusals name each ID, kind and delivery path. `aiur_read_messages` acknowledges held messages.
 
 Inactive providers' fences expire on a poll two minutes after the first input. For live workers, a poll or handoff drops fence protection for missing or undeliverable items. Other unreadable items leave the fence after two minutes. The `lifecycle_fence_expired` attention names released IDs. Expiry preserves queued input.
