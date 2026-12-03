@@ -114,6 +114,21 @@ defmodule Aiur.GitHub.LandingWithdrawal do
   defp agent_review_by?(_review, _author), do: false
 
   @auto_merge "mutation AiurAgentReviewAutoMerge($id: ID!, $head: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, expectedHeadOid: $head}) { pullRequest { number } } }"
+  @mark_ready "mutation AiurAgentReviewMarkReady($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { pullRequest { isDraft headRefOid } } }"
+
+  @doc "Marks a draft ready and confirms GitHub still reports the reviewed head."
+  @spec mark_pull_request_ready(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
+  def mark_pull_request_ready(node_id, head, opts) do
+    with {:ok, token} <- Access.require_token(opts) do
+      request_fun = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
+
+      case Access.github_graphql(request_fun, token, @mark_ready, %{"id" => node_id}, caller: "agent_review_mark_ready") do
+        {:ok, %{"data" => %{"markPullRequestReadyForReview" => %{"pullRequest" => %{"isDraft" => false, "headRefOid" => ^head}}}}} -> :ok
+        {:ok, _} -> {:error, :ready_or_reviewed_head_unconfirmed}
+        {:error, _} = error -> error
+      end
+    end
+  end
 
   @doc "Arms auto-merge pinned to `head`; GitHub refuses it if the PR has moved on."
   @spec enable_auto_merge(String.t(), String.t(), keyword()) :: :ok | {:error, term()}

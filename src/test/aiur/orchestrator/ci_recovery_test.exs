@@ -272,13 +272,12 @@ defmodule Aiur.Orchestrator.CiRecoveryTest do
 
   test "a cancelled verdict stays pending and raises one neutral skip attention", ctx do
     setup_lifecycle(ctx)
-    assert :ok = CiRecoveryStore.record_cancelled_run("3864", 42, "head-1", 99, ctx.opts)
     cancelled = Map.merge(ctx.result, %{decision: :pending, pending_reason: :ci_cancelled, failures: []})
     state = lifecycle_poll(empty_orchestrator_state(), %{ctx | result: cancelled}, ctx.issue)
     assert state.ci_lifecycle.poll_cache["3864"].recovery == "rerun_skipped"
     assert_received {:attention, "ticket.3864.pr.ci_recovery.rerun_skipped", details}
     assert details[:message] =~ "cancelled_run"
-    refute Enum.any?(requests(ctx), &(&1.method == :post))
+    assert writes(ctx) == []
 
     state = lifecycle_poll(state, %{ctx | result: cancelled}, ctx.issue)
     assert state.ci_lifecycle.poll_cache["3864"].recovery == "rerun_skipped"
@@ -435,10 +434,15 @@ defmodule Aiur.Orchestrator.CiRecoveryTest do
   end
 
   defp response(%{url: url}, state, _, _) do
-    if String.contains?(url, "/actions/runs?head_sha=") do
-      ok(%{"workflow_runs" => [%{"id" => 99, "name" => "CI", "head_sha" => state.head, "run_attempt" => state.attempt}]})
-    else
-      response_without_workflow_runs(url, state)
+    cond do
+      String.contains?(url, "/actions/runs?head_sha=") ->
+        ok(%{"workflow_runs" => [%{"id" => 99, "name" => "CI", "head_sha" => state.head, "run_attempt" => state.attempt}]})
+
+      String.contains?(url, "/actions/runs/99/attempts/#{state.attempt}/jobs?") ->
+        ok(%{"jobs" => [%{"id" => 1, "conclusion" => "cancelled"}], "total_count" => 1})
+
+      true ->
+        response_without_workflow_runs(url, state)
     end
   end
 

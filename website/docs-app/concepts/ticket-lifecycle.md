@@ -143,17 +143,20 @@ Use `engineering-only` for engineering review. With readable evidence, handoff
 requires an open Command with `audience: executor`. The same outage deadline
 applies.
 
-After merge, the ticket reaches `done` without a creator verdict. Its open
-Command remains available to creator and Executor; answers retain actor,
-reason, and time. Pending outcomes use no worker slots or turns and hold no
-dependents or queue work. “Needs changes” creates a separate epic follow-up;
-it never reopens the blocker.
+The final closing merge marks the ticket `done`, frees its worker slot, and
+cancels scheduled retries and resumes. A `Refs #N` merge returns a ticket
+awaiting that PR to `todo` when no other open PR remains. It keeps the review
+round unchanged.
 
-A pending PR `Post-deploy check:` remains recorded for completion on
-`/post-deploy`, but does not hold the merged ticket or its dependents open. For
-an epic, add `epic` and list `Children: #123, #124` plus optional
-`Follow-ups: #125` in its body. The epic itself stays open while any listed
-issue is open or has `needs-triage`.
+Aiur records a pending creator outcome and any post-deploy checks together in
+one non-blocking follow-up Command per final PR. Checks also remain available
+on `/post-deploy`. If outcome or checklist evidence is unreadable, Aiur alerts
+the Executor and still completes the ticket. “Needs changes” becomes follow-up
+work.
+
+For an epic, add `epic` and list `Children: #123, #124` plus optional
+`Follow-ups: #125` in its body. The epic stays open while any listed issue is
+open or has `needs-triage`.
 
 These labels and fields are the OGM contract. Opt in with `creator-facing`,
 `engineering-only`, `epic`, or a post-deploy record. Use Command APIs for cards
@@ -184,18 +187,14 @@ CI recovery would rerun as a flake still waits for the run to finish.
 
 Some failures are not about the code and never send a ticket to `rework`:
 
-- A gate job such as `required` that failed only because its upstream jobs were cancelled counts as a cancelled run. Aiur reruns it once and raises an attention if the rerun is cancelled too.
+- A gate job such as `required` that failed only because its upstream jobs were cancelled counts as a cancelled run. Aiur retries once when a job timeout is confirmed. It raises an attention if the retry is cancelled.
 - A check GitHub never started, for billing, a spending limit or a `startup_failure`, leaves the verdict pending.
 
 A repository whose CI runs outside hosted Actions sets `agent.ci_failed_rework: false`, and no CI failure reworks its tickets.
 
-When the poll sees a GitHub ticket enter `rework`, whoever applied the label, the
-daemon cancels the PR head's queued and running `ci` and `pr body` runs, so
-merge-queue runs get those runners. The agent's next push starts fresh checks.
-
-A rework handback without a push leaves those runs cancelled: an approved head's
-runs are rerun once so auto-merge can queue, and otherwise CI recovery raises an
-attention for that head.
+Entering rework keeps the current PR checks running. A body edit or review reply
+can complete rework on the same head and keep its results. In Aiur's repository,
+a new push starts fresh checks and supersedes the previous CI run.
 
 State writes are optimistic-concurrency guarded: they carry an `expected_state:`
 that returns `{:error, {:stale_issue_state, ...}}` when the issue has moved
@@ -224,9 +223,9 @@ While an Executor message such as an `aiur rework --reason` is waiting for
 delivery, the state tool refuses writes to `ci-wait` and `human-review` and
 tells the worker to read and act on the message. Delivery releases that hold.
 
-A draft PR cannot enter `ci-wait` or `human-review`. The one exception is a
-draft blocked from outside the ticket, such as a stop rule or a gate the ticket
-cannot pass.
+Aiur marks eligible [agent-reviewed drafts](/reference/merge-policy#agent-review)
+ready during handoff to `ci-wait` or `human-review`. Other PRs require readiness
+before handoff, with an exception for a draft blocked from outside the ticket.
 
 The worker passes the cause as `outside_blocker`, the ticket goes to
 `human-review` with its PR still a draft, and the reviewer gets a

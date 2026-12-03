@@ -178,3 +178,22 @@ this example.
 
 Cloud sessions require explicit acceptance. Forks are optional;
 CommandSource is absent and stated as unavailable in context.
+
+# Consuming the voice conversation core
+
+Hosts can depend on `voice_converse` directly from the Aiur repository. Pin a
+release tag so upgrades are deliberate:
+
+```elixir
+{:voice_converse, git: "https://github.com/aiur-team/aiur", sparse: "packages/elixir/voice_converse", tag: "voice_converse-v0.1.0"}
+```
+
+The package has no Aiur app dependency. For unreleased work, replace `tag` with
+a commit `ref`. Install wire types from `@aiur/contracts` and the TypeScript
+client from `@aiur/conversation`, both published through the npm release flow.
+Building the Mix package requires Elixir `~> 1.19` and a Rust compiler on `PATH`
+(or an explicit `RUSTC` path).
+
+```sh
+npm install @aiur/contracts @aiur/conversation
+```
