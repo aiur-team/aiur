@@ -2,6 +2,8 @@ defmodule Aiur.BaseBranchLiteralGuardTest do
   use ExUnit.Case, async: true
 
   @allowed_main_literals %{
+    # LiveView's root marker is a framework selector, not a branch default.
+    "aiur_web/components/layouts.ex" => [~s|document.querySelector("[data-phx-main]")|],
     "aiur_web/live/streamdeck_live.ex" => [~s(class="sd-key-main")],
     # Policy labels are identifiers, independent of the configured integration branch.
     "aiur/config/schema/merge_policy.ex" => [~s|field(:fixer_label, :string, default: "main-fix")|, ~s|field(:full_ci_labels, {:array, :string}, default: ["main-fix"])|],
@@ -35,13 +37,14 @@ defmodule Aiur.BaseBranchLiteralGuardTest do
     "aiur/main_watch.ex" => [
       ~S|Logger.warning("main-watch poll failed: #{inspect(reason)}")|,
       ~S|if Enum.any?(events, &(elem(&1, 0) == "system.main.ci.flaked")) do|,
-      ~S|[{"system.main.ci.flake_rerun", %{sha: observation.sha, signature: observation.digest.signature, outcome: outcome_payload(outcome), run_urls: observation.run_urls}}]|,
+      ~S|[{"system.main.ci.flake_rerun", %{sha: observation.sha, signature: observation.digest.signature, outcome: outcome, run_urls: observation.run_urls}}]|,
       ~S|Logger.warning("main-watch reconcile unavailable: #{inspect(reason)}")|,
-      ~S|event = {"system.main.ci.unavailable", %{reason: inspect(reason)}}|,
+      ~S|event = {"system.main.ci.unavailable", %{reason: inspect(reason), unavailable_since_ms: since}}|,
       ~S|event = {"system.main.ci.canary", payload}|,
       ~S|Logger.warning("main-watch persistence failed: #{inspect(reason)}")|,
       ~S|defp attention?("system.main.ci.flake_rerun", %{outcome: outcome}) when is_list(outcome), do: Enum.any?(outcome, &(&1.result.status != "ok"))|,
-      ~S|defp attention?(topic, _payload), do: topic in ["system.main.ci.failed", "system.main.ci.canary", "system.main.ci.unavailable", "system.main.ci.flake_rerun"]|
+      ~S|defp attention?(topic, _payload), do: topic in ["system.main.ci.failed", "system.main.ci.canary", "system.main.ci.unavailable", "system.main.ci.flake_rerun"]|,
+      ~S|do: topic in ["system.main.ci.failed", "system.main.ci.canary", "system.main.ci.unavailable", "system.main.ci.flake_rerun", "system.release.failed"]|
     ],
     "aiur/main_watch/state.ex" => [
       ~S|events = if state.status == :red, do: [{"system.main.ci.failed.resolved", recovery}], else: []|,
@@ -89,7 +92,7 @@ defmodule Aiur.BaseBranchLiteralGuardTest do
       |> Path.wildcard()
       |> Enum.flat_map(fn path ->
         relative_path = Path.relative_to(path, lib_root)
-        source = File.read!(path)
+        source = read_source!(path)
         lines = String.split(source, "\n")
 
         source
@@ -120,5 +123,12 @@ defmodule Aiur.BaseBranchLiteralGuardTest do
 
   defp allowed_main_literal?(path, line) do
     Enum.any?(Map.get(@allowed_main_literals, path, []), &String.contains?(line, &1))
+  end
+
+  # `File.read!/1` queues on the VM-wide file server, which async source scans
+  # saturate in CI; `:prim_file` reads in the calling process instead.
+  defp read_source!(path) do
+    {:ok, source} = :prim_file.read_file(path)
+    source
   end
 end

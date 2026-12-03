@@ -4,7 +4,8 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
   import ExUnit.CaptureLog
 
   alias Aiur.{Issue, TrackerIdentity}
-  alias Aiur.Orchestrator.{CommentWake, MergeStateWriter, State}
+  alias Aiur.Orchestrator.{CommentWake, EventTopics, MergeStateWriter, State}
+  alias Aiur.Orchestrator.MergedTicketReconciler.StrandedWork
 
   defp base_state do
     %State{
@@ -208,6 +209,104 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
 
       assert_receive {:transition, "176", "human-review"}, 1000
       refute_receive {:transition, "176", "done"}, 100
+    end
+
+    test "only the final own-branch PR with Closes #176 completes the ticket" do
+      parent = self()
+
+      opts = [
+        head_ref: "aiur/176-accepted-work",
+        merged_by_login: "its-everdred",
+        emit_alert_fun: fn _, _ -> :ok end,
+        update_issue_state_fun: fn identifier, target ->
+          send(parent, {:transition, identifier, target})
+          :ok
+        end,
+        merger_allowed_fun: fn _login -> true end,
+        open_pull_requests_fun: fn _identifier -> {:ok, []} end
+      ]
+
+      CommentWake.mark_pr_merged_issue_done(base_state(), "176", Keyword.put(opts, :pr_body, "Round 2 review feedback. Acceptance checks are pending."))
+      refute_received {:transition, _, _}
+
+      CommentWake.mark_pr_merged_issue_done(base_state(), "176", Keyword.put(opts, :pr_body, "Closes #176"))
+      assert_received {:transition, "176", "done"}
+    end
+
+    test "an empty-body own-branch merge completes the ticket when GitHub supplies the closing body" do
+      parent = self()
+
+      CommentWake.mark_pr_merged_issue_done(base_state(), "176",
+        pr_body: "",
+        head_ref: "aiur/176-accepted-work",
+        pr_number: 250,
+        repository: "owner/repo",
+        fetch_merge_closing_evidence_fun: fn "owner/repo", 250, _opts ->
+          send(parent, :looked_up_closing_evidence)
+          {:ok, "Closes #176", []}
+        end,
+        merged_by_login: "its-everdred",
+        update_issue_state_fun: fn identifier, state_name ->
+          send(parent, {:transition, identifier, state_name})
+          :ok
+        end,
+        clear_session_handle_fun: fn _identifier -> :ok end,
+        merger_allowed_fun: fn _login -> true end,
+        open_pull_requests_fun: fn _identifier -> {:ok, []} end
+      )
+
+      assert_receive :looked_up_closing_evidence, 1000
+      assert_receive {:transition, "176", "done"}, 1000
+    end
+
+    test "a webhook merge with unavailable closing evidence leaves its ticket open and raises one attention" do
+      parent = self()
+
+      event = %{
+        topic: "ticket.176.pr.merged",
+        repository: "owner/repo",
+        pr: %{"number" => 250, "head" => %{"ref" => "aiur/176-accepted-work"}, "merged_by" => %{"login" => "its-everdred"}}
+      }
+
+      opts =
+        event
+        |> EventTopics.pr_merged_opts()
+        |> Keyword.merge(
+          fetch_merge_closing_evidence_fun: fn "owner/repo", 250, _opts ->
+            send(parent, :closing_evidence_unavailable)
+            {:error, :timeout}
+          end,
+          update_issue_state_fun: fn _, target -> flunk("unexpected transition to #{target}") end,
+          open_pull_requests_fun: fn _ -> flunk("unexpected open PR lookup") end,
+          merger_allowed_fun: fn _ -> true end,
+          emit_alert_fun: fn topic, opts -> send(parent, {topic, opts}) end
+        )
+
+      state = base_state()
+      assert StrandedWork.mark_merged(state, "176", opts) == state
+      assert_received :closing_evidence_unavailable
+      assert_received {"ticket.176.agent.attention.merge_closing_evidence_missing", alert}
+      assert alert[:needs_attention]
+      assert alert[:message] =~ "PR #250"
+      refute_received {"ticket.176.agent.attention.merge_closing_evidence_missing", _}
+    end
+
+    test "a Refs marker on its ticket branch keeps the ticket open" do
+      parent = self()
+
+      CommentWake.mark_pr_merged_issue_done(base_state(), "176",
+        pr_body: "Refs #176\n(merge does not close the ticket)",
+        head_ref: "aiur/176-accepted-work",
+        merged_by_login: "its-everdred",
+        update_issue_state_fun: fn identifier, state_name ->
+          send(parent, {:transition, identifier, state_name})
+          :ok
+        end,
+        merger_allowed_fun: fn _login -> true end,
+        open_pull_requests_fun: fn _identifier -> {:ok, []} end
+      )
+
+      refute_receive {:transition, "176", "done"}, 1000
     end
 
     # A body naming the ticket mid-prose is not a closing keyword either — the

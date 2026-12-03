@@ -34,6 +34,29 @@ defmodule Aiur.OrchestratorStatusCliAgentsTest do
       assert output =~ "agent:ci-wait,agent:ci-red"
     end
 
+    test "prints the skills a worker loaded first and why", %{orchestrator: pid} do
+      agent =
+        "issue-skills"
+        |> running_entry("repo#sk", :working)
+        |> Map.put(:session_execution, %{skills: "skills: pixel-art (lane:art), palette (lane:art)"})
+
+      :sys.replace_state(pid, fn state -> %{state | running: %{"issue-skills" => agent}} end)
+
+      output = capture_io(fn -> AgentControlCLI.agents() end)
+
+      assert output =~ "skills: pixel-art (lane:art), palette (lane:art)"
+    end
+
+    test "prints no skills suffix for a worker that reported none", %{orchestrator: pid} do
+      agent = "issue-noskills" |> running_entry("repo#ns", :working) |> Map.put(:session_execution, %{backend: "claude"})
+
+      :sys.replace_state(pid, fn state -> %{state | running: %{"issue-noskills" => agent}} end)
+
+      output = capture_io(fn -> AgentControlCLI.agents() end)
+
+      refute output =~ "skills:"
+    end
+
     test "prints empty table when no agents are running" do
       output = capture_io(fn -> AgentControlCLI.agents() end)
 
@@ -91,7 +114,13 @@ defmodule Aiur.OrchestratorStatusCliAgentsTest do
         idle.(504) |> Map.put(:waiting_reason, :waiting_for_human),
         idle.(505) |> Map.put(:queue_depth, 1),
         idle.(506) |> Map.put(:claim_released?, true),
-        idle.(507) |> Map.put(:waiting_reason, :waiting_for_dependency)
+        idle.(507) |> Map.put(:waiting_reason, :waiting_for_dependency),
+        idle.(508)
+        |> Map.merge(%{
+          dispatch_authorization: :denied,
+          dispatch_authorization_actor: "its-applekid",
+          dispatch_authorization_reason: :label_applier_not_allowed
+        })
       ]
 
       running = [
@@ -104,13 +133,15 @@ defmodule Aiur.OrchestratorStatusCliAgentsTest do
       view = {:ok, snapshot, freshness}
 
       default_output = capture_io(fn -> AgentControlCLI.agents(fleet_view: view) end)
-      assert length(Regex.scan(~r/^#\d+\s/m, default_output)) == 7
+      assert length(Regex.scan(~r/^#\d+\s/m, default_output)) == 8
       refute default_output =~ "#3"
       assert Enum.all?(503..507, &(default_output =~ "##{&1}"))
+      assert default_output =~ "#508"
+      assert default_output =~ "dispatch_authorization=denied source=unknown actor=its-applekid label_event_id=unknown reason=label_applier_not_allowed"
       assert default_output =~ "(500 idle tickets hidden; use --all to show)"
 
       all_output = capture_io(fn -> AgentControlCLI.agents(all: true, fleet_view: view) end)
-      assert length(Regex.scan(~r/^#\d+\s/m, all_output)) == 507
+      assert length(Regex.scan(~r/^#\d+\s/m, all_output)) == 508
       assert all_output =~ "#507"
       refute all_output =~ "idle tickets hidden"
     end
@@ -250,6 +281,25 @@ defmodule Aiur.OrchestratorStatusCliAgentsTest do
       assert output =~ "#46"
       assert output =~ "(paused: label override)"
       assert output =~ "__AIUR_CONTROL_EXIT__:0"
+    end
+
+    test "renders pending item ids as numbers when every id is a printable byte (#7530)", %{orchestrator: pid} do
+      # `[10]` and `[13, 62]` are all printable bytes, so a bare `inspect/1`
+      # reads them as charlists (`~c"\n"`, `~c"\r>"`) instead of ids.
+      for {ids, rendered} <- [{[10], "[10]"}, {[13, 62], "[13, 62]"}] do
+        fenced =
+          "issue-7530"
+          |> running_entry("repo#7530", :working)
+          |> Map.put(:lifecycle_fence, %{pending_item_ids: MapSet.new(ids), opened_at: DateTime.utc_now()})
+
+        :sys.replace_state(pid, fn state -> %{state | running: %{"issue-7530" => fenced}} end)
+
+        output = capture_io(fn -> AgentControlCLI.agents() end)
+
+        assert output =~ " · active · LifecycleFence"
+        assert output =~ "pending_item_ids=#{rendered}"
+        refute output =~ "pending_item_ids=~c"
+      end
     end
 
     test "falls back to last_codex_message, then to a placeholder, and collapses long activity", %{orchestrator: pid} do
@@ -425,7 +475,9 @@ defmodule Aiur.OrchestratorStatusCliAgentsTest do
       try do
         output = capture_io(fn -> AgentControlCLI.agents(snapshot_timeout_ms: 1) end)
 
-        assert output =~ "__AIUR_CONTROL_ERROR__:aiur: agents query timed out after 1ms; outcome is unknown"
+        assert output =~
+                 "__AIUR_CONTROL_ERROR__:aiur: agents query timed out after 1ms. Outcome is unknown."
+
         assert output =~ "__AIUR_CONTROL_EXIT__:124"
       after
         :sys.resume(pid)

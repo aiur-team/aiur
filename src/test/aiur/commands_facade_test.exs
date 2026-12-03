@@ -4,6 +4,9 @@ defmodule Aiur.CommandsFacadeTest do
   alias Aiur.Commands
 
   @renamed %{
+    validate_review_handoff: {Aiur.Commands.OutcomeGate, :validate_handoff},
+    override_rows: {Aiur.Commands.OverridePresentation, :rows},
+    pending_override_status: {Aiur.Commands.OverridePresentation, :pending},
     notify_override_merge: {Aiur.DecisionStore.OverrideMerges, :notify},
     override_successor: {Aiur.Commands.CorrectiveTicket, :successor},
     override_target_ticket: {Aiur.Commands.Overrides, :target_ticket},
@@ -21,6 +24,7 @@ defmodule Aiur.CommandsFacadeTest do
     capabilities: {Aiur.DecisionStore.CapabilityProvider, :capabilities},
     query_list: {Aiur.DecisionQuery, :list},
     list_decisions: {Aiur.DecisionStore, :list},
+    dispatch_decisions: {Aiur.DecisionStore.Reads, :dispatch_decisions},
     decision_stale_topic: {Aiur.DecisionAttentionSignals, :stale_topic},
     query_get: {Aiur.DecisionQuery, :get},
     query_counts: {Aiur.DecisionQuery, :counts},
@@ -38,6 +42,7 @@ defmodule Aiur.CommandsFacadeTest do
     open_attention_with_decision: {Aiur.DecisionAttention, :open_with_decision},
     resolve_attention: {Aiur.DecisionAttention, :resolve},
     classify_supervisor_token: {Aiur.SupervisorToken, :classify},
+    decision_ticket_key: {Aiur.DecisionTicketKey, :from_ticket},
     errors: {Aiur.SupervisorToken.EnvCheck, :errors},
     open?: {Aiur.DecisionStore.RetainedIndex, :open?},
     print_projection_status: {Aiur.DecisionStore.ProjectionRecovery, :print_status},

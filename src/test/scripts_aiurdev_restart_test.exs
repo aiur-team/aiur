@@ -7,10 +7,7 @@ defmodule ScriptsAiurdevRestartTest do
   @script Aiur.TestSupport.AiurdevCase.script()
 
   test "restart hands the engine a rebuild command instead of rebuilding first" do
-    # The engine runs this command between its stop and its start. Rebuilding
-    # here instead would rewrite the release under the still-live BEAM — the
-    # exact ordering `restart` exists to avoid — so a stale tree must reach the
-    # engine unbuilt, with only a complete-enough release to issue the stop.
+    # The engine owns staging and installation, so the shim hands it the build command.
     root = fake_repo()
     mise = fake_mise()
     log = Path.join(root, "release.log")
@@ -38,7 +35,7 @@ defmodule ScriptsAiurdevRestartTest do
     assert out =~ ~r/RESTART_BUILD_CMD: AIUR_REPO_ROOT=\S*\s+\S*aiurdev __ensure-build/
     assert out =~ "AIUR_REPO_ROOT=#{root}"
     refute out =~ "rebuilding"
-    refute File.exists?(log), "restart must not rebuild before the engine stops the daemon"
+    refute File.exists?(log), "restart must let the engine choose its staging directory"
 
     # The flag has to survive the shim's own passthrough parsing to reach the
     # engine, and it must not change which pre-dispatch path restart takes.
@@ -90,19 +87,24 @@ defmodule ScriptsAiurdevRestartTest do
     [_, build_cmd] = Regex.run(~r/RESTART_BUILD_CMD: (.+)/, out)
     assert build_cmd =~ "__ensure-build"
 
-    # Exactly how the engine invokes it, receipt and all.
     receipt = Path.join(root, "receipt")
+    live_stamp = Path.join(root, "src/_build/dev/rel/aiur/AIUR_BUILD_STAMP")
+    original_stamp = File.read!(live_stamp)
+    staged = Path.join(root, "staging/release")
+    File.mkdir_p!(staged)
 
     {build_out, 0} =
       System.cmd("bash", ["-c", build_cmd],
-        env: [{"AIUR_RESTART_BUILD_RECEIPT", receipt} | env],
+        env: [{"AIUR_RESTART_BUILD_RECEIPT", receipt}, {"AIUR_RESTART_STAGE", staged} | env],
         stderr_to_stdout: true
       )
 
-    assert build_out =~ "the daemon is stopped until this finishes"
+    assert build_out =~ "preparing the release before stopping the daemon"
     assert build_out =~ "rebuilding"
     assert File.exists?(log)
-    assert File.read!(receipt) =~ "release_dir=#{root}/src/_build/dev/rel/aiur"
+    assert File.read!(receipt) =~ "release_dir=#{staged}"
+    assert File.exists?(Path.join(staged, "AIUR_BUILD_STAMP"))
+    assert File.read!(live_stamp) == original_stamp
   end
 
   test "the rebuild command is exported only for restart" do
@@ -273,6 +275,8 @@ defmodule ScriptsAiurdevRestartTest do
     assert out =~ "mix aiur.test.reset"
     assert out =~ "--single"
     assert out =~ "AIUR_DEV_TEST_TICKET_IDS: 99"
+    # --test must stay on a cwd key, never the live gateway daemon (MPG-309).
+    assert out =~ "AIUR_GATEWAY_MODE: 0\n"
     # --test is consumed by the shim, never handed to the engine/release.
     refute out =~ "ENGINE_ARGS: --test"
     assert File.exists?(Path.join([home, ".aiur", "logs", "old-session"]))

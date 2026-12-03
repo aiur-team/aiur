@@ -8,9 +8,9 @@ PRs, and lets you watch and chat with each agent in real time.
 
 ## Who operates a run
 
-Every run has an **Executor**: the operator of the run. That is either **you**, driving the
-CLI directly, or **your coding agent**, operating Aiur on your behalf while you stay in
-conversation with it. Both are first-class.
+When someone steers a run, they act as its **Executor**. That can be **you** at the CLI
+or **your coding agent**, operating Aiur on your behalf while you stay in conversation.
+Aiur can dispatch work without a dedicated Executor session.
 
 The control surface below — `message`, `pause`, `resume`, `watch --changes --interval`, the
 machine-token Supervisor Decision API — is usable by a human at a terminal or by a
@@ -18,8 +18,8 @@ programmatic operator. Nothing here assumes a human is the one typing.
 
 If you want your agent to be the Executor, ask it to "run aiur"; the repository bundles
 [`aiur-run`](../.claude/skills/aiur-run/SKILL.md) and
-[`aiur-monitor`](../.claude/skills/aiur-monitor/SKILL.md) for exactly that, and
-[`aiur-intro`](../.claude/skills/aiur-intro/SKILL.md) to help you choose.
+[`aiur-monitor`](../.claude/skills/aiur-monitor/SKILL.md) for exactly that. See [`aiur-init`](../.claude/skills/aiur-init/SKILL.md) for
+first-time setup and [`aiur-about`](../.claude/skills/aiur-about/SKILL.md) for an overview.
 
 ## How it works
 
@@ -80,7 +80,7 @@ aiur build-orders 1363 --json
 ```bash
 git clone https://github.com/aiur-team/aiur
 cd aiur
-npm run setup                    # installs the toolchain (mise + erlang/elixir) and symlinks aiurdev
+npm run setup                    # installs the pinned toolchain and symlinks aiurdev
 #   (or, if you already have mise:  mise run setup)
 cd src && aiurdev init           # scaffolds .aiur/ (config, hooks, prompt.md) in the current repo
 # Or copy a starter pair (the config's prompt_file: points at the sibling template):
@@ -101,8 +101,11 @@ identity, run one at a time, not side by side.
 contributor environment: it installs [mise](https://mise.jdx.dev/) if missing, runs
 `mise install` for the pinned toolchain (`mise.toml`), and symlinks `aiurdev` onto
 your `PATH`. On first run, the `aiurdev` shim then fetches Hex dependencies,
-compiles the Elixir app, and builds the local release; later runs only rebuild when
-sources change.
+compiles the Elixir app, and builds the local release. Later runs rebuild when
+sources change. Mise installs the pinned Rust compiler for the Executor health,
+Command delivery, and CI recovery policies, and for the VoiceConverse native
+executable. Prebuilt releases bundle these executables. Run source builds through `mise exec`. Set `RUSTC` if the build
+needs an explicit compiler path.
 
 Install [opencode](https://opencode.ai) separately for CLI chat panes. Aiur starts
 `opencode serve` lazily per pane and routes its OpenAI-compatible provider calls

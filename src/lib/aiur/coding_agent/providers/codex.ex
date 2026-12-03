@@ -3,7 +3,7 @@ defmodule Aiur.CodingAgent.Providers.Codex do
 
   alias Aiur.Codex.SessionRecovery
   alias Aiur.ModelCatalog
-  alias Aiur.ProviderMeterProbe
+  alias Aiur.ProviderMeters
   alias Aiur.Signal
 
   @spec entry() :: Aiur.CodingAgent.Backend.capabilities()
@@ -27,6 +27,9 @@ defmodule Aiur.CodingAgent.Providers.Codex do
       can_interrupt: true,
       safe_checkpoints: [:notification, :tool_result],
       control_application_confirmation: :confirmed,
+      # A daemon restart hands this app-server's live provider process to the
+      # successor daemon over its relay port. See `Aiur.CodingAgent.handoff_kind/1`.
+      handoff: :relay,
       remote_control: false,
       # The codex app-server can rejoin a prior thread across an aiur restart
       # via `thread/resume` against its on-disk rollout, so a respawned
@@ -72,8 +75,8 @@ defmodule Aiur.CodingAgent.Providers.Codex do
           default: %{context_tier: [:short_context, :long_context], cache_write_duration: [:not_applicable]}
         }
       },
-      usage: %{adapters: [Aiur.Usage.Headless.Codex.ThreadUsage, Aiur.Usage.Headless.Codex.TurnUsage]},
-      meter_probe: &ProviderMeterProbe.probe_session/3,
+      usage: %{provider: :codex},
+      meter_probe: &ProviderMeters.probe_session/3,
       run_telemetry: &Signal.decode_codex_operation/1,
       account_generation: %{
         backends: [:app_server],

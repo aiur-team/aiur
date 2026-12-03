@@ -25,6 +25,7 @@ defmodule Aiur.RecentMerge do
 
   @type t :: %__MODULE__{
           issue_references: term(),
+          closing_issue_ids: [String.t()],
           schema_version: pos_integer(),
           id: String.t(),
           repository: String.t(),
@@ -67,6 +68,7 @@ defmodule Aiur.RecentMerge do
               [
                 schema_version: @schema_version,
                 issue_references: nil,
+                closing_issue_ids: [],
                 title: nil,
                 summary: nil,
                 commit_messages: [],
@@ -337,7 +339,7 @@ defmodule Aiur.RecentMerge do
   def decode_record(_raw), do: {:error, :not_a_map}
 
   defp with_content_hash(merge) do
-    hash_fields = [:content_hash, :reconciled_ticket_ids, :issue_references]
+    hash_fields = [:content_hash, :reconciled_ticket_ids, :issue_references, :closing_issue_ids]
     hash_fields = if merge.commit_messages == [], do: [:commit_messages | hash_fields], else: hash_fields
 
     hash =
@@ -354,7 +356,7 @@ defmodule Aiur.RecentMerge do
   defp comparable(merge) do
     merge
     |> Map.from_struct()
-    |> Map.drop([:last_observed_at, :content_hash, :reconciled_ticket_ids, :issue_references])
+    |> Map.drop([:last_observed_at, :content_hash, :reconciled_ticket_ids, :issue_references, :closing_issue_ids])
   end
 
   defp optional_ticket_ids(ids) when is_list(ids) do

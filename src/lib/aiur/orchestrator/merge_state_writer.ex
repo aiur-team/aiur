@@ -14,26 +14,11 @@ defmodule Aiur.Orchestrator.MergeStateWriter do
     tracker = Keyword.get(opts, :tracker, Tracker)
 
     case fetch_issue_states_fun.([to_string(identifier)]) do
-      {:ok, [%Issue{state: state}]} when is_binary(state) ->
-        refuse_labels = if StatePolicy.terminal_state_name?(target), do: [], else: operator_hold_labels()
-
-        prefix = Config.label_prefix()
-        terminal_labels = if StatePolicy.terminal_state_name?(target), do: ["#{prefix}:merge-queued", "#{prefix}:body-fix"], else: []
-
-        TicketTransition.write_state(identifier, target,
-          writer: :comment_wake,
-          expected_state: state,
-          refuse_labels: refuse_labels,
-          clear_terminal_state_overrides: StatePolicy.terminal_state_name?(target),
-          clear_terminal_state_labels: terminal_labels,
-          tracker: tracker
-        )
-
-      {:ok, [%Issue{labels: labels}]} ->
-        if StatePolicy.terminal_state_name?(target) and foreign_state_label_fun.(labels) do
-          :skipped
-        else
-          {:error, :merge_issue_state_unavailable}
+      {:ok, [%Issue{state: state, labels: labels}]} ->
+        cond do
+          foreign_state_label_fun.(labels || []) -> :skipped
+          is_binary(state) -> write_merge_state(identifier, target, state, tracker)
+          true -> {:error, :merge_issue_state_unavailable}
         end
 
       {:ok, _} ->
@@ -42,6 +27,28 @@ defmodule Aiur.Orchestrator.MergeStateWriter do
       {:error, reason} ->
         {:error, reason}
     end
+  end
+
+  defp write_merge_state(identifier, target, state, tracker) do
+    prefix = Config.label_prefix()
+    terminal? = StatePolicy.terminal_state_name?(target)
+    terminal_labels = if terminal?, do: clear_terminal_labels(prefix, target) ++ ["#{prefix}:merge-queued"], else: []
+
+    TicketTransition.write_state(identifier, target,
+      writer: :comment_wake,
+      write_caller: :merge_reconciliation,
+      expected_state: state,
+      refuse_labels: if(terminal?, do: [], else: operator_hold_labels()),
+      clear_terminal_state_overrides: terminal?,
+      clear_terminal_state_labels: terminal_labels,
+      tracker: tracker
+    )
+  end
+
+  @doc false
+  @spec foreign_issue?(Issue.t()) :: boolean()
+  def foreign_issue?(%Issue{} = issue) do
+    Aiur.Instance.foreign?(issue, issue.labels) or Tracker.foreign_state_label?(issue.labels || [])
   end
 
   @doc false
@@ -92,13 +99,21 @@ defmodule Aiur.Orchestrator.MergeStateWriter do
   @spec write_reconciler_transition(String.t(), String.t(), term(), keyword()) ::
           :ok | {:error, term()}
   def write_reconciler_transition(identifier, target, expected_state, opts) do
+    prefix = Config.label_prefix()
+    terminal? = StatePolicy.terminal_state_name?(target)
+
     TicketTransition.write_state(identifier, target,
       writer: :merged_ticket_reconciler,
+      write_caller: :merge_reconciliation,
       expected_state: expected_state,
       refuse_labels: operator_hold_labels(),
+      clear_terminal_state_labels: if(terminal?, do: clear_terminal_labels(prefix, target), else: []),
       tracker: Keyword.get(opts, :tracker, Tracker)
     )
   end
+
+  defp clear_terminal_labels(prefix, target),
+    do: Labels.state_labels(prefix) -- [StatePolicy.state_label(prefix, target)]
 
   @doc false
   @spec operator_hold_labels() :: [String.t()]

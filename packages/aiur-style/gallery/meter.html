@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meter — aiur-style</title>
+  <script src="../dist/init/theme-init.js" data-default="dark"></script>
+  <link rel="stylesheet" href="../dist/fonts.css"><link rel="stylesheet" href="../dist/aiur-style.css"><link rel="stylesheet" href="component.css">
+  <script type="module" src="component.js"></script>
+</head>
+<body><a href="components.html">Components</a><main id="meters"><h1>Meter</h1>
+<div class="grid">
+  <div class="aiur-meter" style="--aiur-meter-value: .42"><div class="aiur-meter__label"><span>Build progress</span><span>42%</span></div><div class="aiur-meter__track" role="meter" aria-valuemin="0" aria-valuemax="1" aria-valuenow=".42" aria-valuetext="42%"><div class="aiur-meter__bar"></div></div></div>
+  <div class="aiur-meter aiur-meter--good" style="--aiur-meter-value: 1"><div class="aiur-meter__label"><span>Checks</span><span>12 / 12</span></div><div class="aiur-meter__track" role="meter" aria-valuemin="0" aria-valuemax="1" aria-valuenow="1" aria-valuetext="12 of 12"><div class="aiur-meter__bar"></div></div></div>
+  <div class="aiur-meter aiur-meter--attention" style="--aiur-meter-value: .82"><div class="aiur-meter__label"><span>Claude weekly</span><span>82%</span></div><div class="aiur-meter__track" role="meter" aria-valuemin="0" aria-valuemax="1" aria-valuenow=".82" aria-valuetext="82%"><div class="aiur-meter__bar"></div></div></div>
+  <div class="aiur-meter aiur-meter--blocking" style="--aiur-meter-value: .97"><div class="aiur-meter__label"><span>GitHub Core</span><span>97%</span></div><div class="aiur-meter__track" role="meter" aria-valuemin="0" aria-valuemax="1" aria-valuenow=".97" aria-valuetext="97%"><div class="aiur-meter__bar"></div></div></div>
+  <div class="aiur-meter aiur-meter--unknown" id="unknown"><div class="aiur-meter__label"><span>Codex usage</span><span>Unknown</span></div><div class="aiur-meter__track" role="meter" aria-valuemin="0" aria-valuemax="1" aria-valuetext="Unknown"><div class="aiur-meter__bar"></div></div></div>
+</div>
+</main></body>
+</html>

@@ -1,6 +1,7 @@
 defmodule Aiur.BuildOrder.ComponentTest do
   use ExUnit.Case, async: false
 
+  alias Aiur.Application.WorkflowRequest
   alias Aiur.BuildOrder.Component
 
   @config_keys [
@@ -20,7 +21,8 @@ defmodule Aiur.BuildOrder.ComponentTest do
     recording?: true,
     executor_mode?: false,
     ls_remote_ticker?: true,
-    build_index?: true
+    build_index?: true,
+    repository_services?: true
   ]
 
   # Conversation journals now precede producers, with the resolver bound immediately after Exchange.
@@ -32,6 +34,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     {Aiur.PubSub.Boot, [name: Aiur.PubSub]},
     Aiur.AgentPubSub.FleetRefresh,
     {Registry, [keys: :unique, name: Aiur.IssueLog.Registry]},
+    {Registry, [keys: :unique, name: Aiur.ProjectRegistry]},
     {Registry, [keys: :unique, name: Aiur.Opencode.PaneRegistry]},
     {Registry, [keys: :duplicate, name: Aiur.Opencode.SessionWriterRegistry.Registry]},
     {Registry, [keys: :unique, name: Aiur.Opencode.SlotRegistry.Registry]},
@@ -81,7 +84,8 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.RunTelemetry.Supervisor,
     Aiur.Events.Publisher,
     Aiur.Capabilities.Monitor,
-    Aiur.Webhooks.ModeRegistry,
+    {Aiur.Webhooks.ModeRegistry, projects: []},
+    Aiur.Webhooks.Relay,
     Aiur.ProviderAccountGeneration,
     Aiur.ProviderMeters.Store,
     Aiur.ProviderMeters.HostObservations,
@@ -91,7 +95,9 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.UsageLedger,
     Aiur.UsageCompaction.Coordinator,
     Aiur.UsageAggregate.Store,
-    {Aiur.DecisionStore, [name: Aiur.DecisionStore]},
+    Aiur.Signal.StoreOutage,
+    Aiur.DecisionStore.ReadModel,
+    {Aiur.DecisionStore, [name: Aiur.DecisionStore, premise_notifier: &Aiur.Application.Children.premise_notifier/1]},
     {Aiur.DecisionMetrics.Writer, [path: @metrics_path]},
     Aiur.DecisionMetrics,
     Aiur.RecentMergeStore,
@@ -104,11 +110,13 @@ defmodule Aiur.BuildOrder.ComponentTest do
      ]},
     Aiur.Webhooks.DeliveryLog,
     Aiur.GitHub.CodeOwners,
+    Aiur.GitHub.LabelCatalogue,
     {Registry, [keys: :unique, name: Aiur.Events.SubscriptionStoreRegistry]},
-    Aiur.Events.SubscriptionStoreSupervisor,
+    {Aiur.Events.SubscriptionStoreSupervisor, [name: Aiur.Events.subscription_store_supervisor()]},
     {Aiur.DecisionAttention, owner_lookup: &Aiur.Orchestrator.has_live_owner?/1},
     Aiur.OperatorWaitLog,
     Aiur.Orchestrator.OptimisticLedger,
+    Aiur.Capacity.LedgerStore,
     Aiur.Orchestrator.TrackedSet,
     Aiur.Orchestrator.SnapshotCache,
     Aiur.Orchestrator.SnapshotStore,
@@ -116,6 +124,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.CurrentRunMembership.Store,
     Aiur.LiveConversation,
     Aiur.ProgressRetention,
+    Aiur.ControlCall.ReplayStore,
     Aiur.TicketActivity,
     Aiur.Claude.Telemetry,
     Aiur.BuildOrder.History,
@@ -128,7 +137,11 @@ defmodule Aiur.BuildOrder.ComponentTest do
     {Aiur.OpenTicketSource, [poll_on_start: true]},
     {Aiur.GitHub.ViewStateSweep, [sources: [Aiur.BuildOrder.PackStatus]]},
     Aiur.Orchestrator.SpendCap.Store,
+    Aiur.Intent.Hlc,
+    Aiur.Intent.Store,
     Aiur.GitHub.Listeners,
+    Aiur.OverlapReviewer,
+    Aiur.OverlapReviewer.Live,
     {Aiur.Orchestrator, [name: Aiur.Orchestrator, initial_poll?: true]},
     Aiur.BuildQueue.Server,
     Aiur.Commands.Routing,
@@ -145,7 +158,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.Logs.Retention,
     Aiur.Executor.Claims,
     Aiur.ExecutorWakeInbox,
-    Aiur.ExecutorListener,
+    {Aiur.ExecutorListener, feature_lookup: &Component.feature_and_epic/1},
     AiurWeb.ControlCenterCache,
     AiurWeb.FinancialData.Supervisor,
     {Aiur.HttpServer, dashboard_pages?: true},
@@ -166,6 +179,9 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.LauncherWatchdog,
     Aiur.BackgroundCpu,
     Aiur.PRLifecycle.HeadVerdictRouter,
+    Aiur.MemoryWatchdog,
+    Aiur.DiskWatchdog,
+    Aiur.Retention.Runner,
     Aiur.Experiments.Store,
     Aiur.Experiments.Capture,
     Aiur.Experiments.Checkpointer,
@@ -178,11 +194,14 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.Experiments.Analyst,
     Aiur.Experiments.AnalystTrigger,
     Aiur.RunTelemetry.RetainedCache,
+    Aiur.MainLineBuild.Cache,
     {AiurWeb.OperatorControlCenter.Analytics.Prewarmer, prewarm_on_start: true},
     Aiur.BuildOrder.TicketTimelineCache,
+    {Aiur.Gateway.Liveness, source: :hello, hello_fun: &Aiur.Gateway.Discovery.fetch_hello/1},
     {DynamicSupervisor, [strategy: :one_for_one, name: Aiur.Instance.GlobalServices]},
     {Aiur.Instance.RepositoryLeader, [role: "primary", services: [Aiur.LandingWatch, Aiur.LandingWatch.QuarantineLifter], supervisor: Aiur.Instance.GlobalServices]},
     Aiur.Netlify.Usage,
+    Aiur.Usage.GasLedger,
     AiurWeb.DashboardAuth.ChallengeStore,
     AiurWeb.DashboardAuthRateLimit.Store,
     Aiur.BuildOrder.Estimates,
@@ -208,10 +227,37 @@ defmodule Aiur.BuildOrder.ComponentTest do
     {early, final} = Enum.split_while(@foreground, &(&1 != AiurWeb.DashboardAuth.ChallengeStore))
     assert {:ok, voice_config} = Aiur.VoiceConversation.config()
 
+    # Start this independent observer before the dashboard and optional
+    # backfill/Executor tails, whose final child positions are pinned.
     expected =
       early ++
-        [{Registry, keys: :unique, name: Aiur.VoiceConverse.Host.AgentChannel.Registry}, Aiur.VoiceConverse.Host.Telemetry, {VoiceConverse, voice_config}] ++
-        final ++ [Aiur.BuildOrder.History.LabelBackfill, Aiur.Executor.Session, Aiur.Executor.SessionIngest]
+        [
+          {Registry, keys: :unique, name: Aiur.VoiceConverse.Host.AgentChannel.Registry},
+          Aiur.VoiceConverse.Host.Telemetry,
+          {VoiceConverse, voice_config}
+        ] ++
+        [
+          {Aiur.Toolchain, probe_on_start: Application.get_env(:aiur, :orchestrator_initial_poll?, true)},
+          Aiur.Workspace.Trash.Sweeper
+        ] ++
+        final ++
+        [
+          Aiur.BuildOrder.History.LabelBackfill,
+          Aiur.Executor.Session,
+          Aiur.Executor.SessionIngest,
+          Aiur.Executor.BackgroundAgents,
+          {DynamicSupervisor, name: Aiur.Executor.TranscriptSupervisor, strategy: :one_for_one},
+          Aiur.Executor.TranscriptIngest,
+          Aiur.Executor.HarnessState,
+          Aiur.ControlCLI.PendingCommands,
+          Aiur.Orchestrator.UnresponsiveWatchdog,
+          Aiur.Executor.WakeHealth,
+          {Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2},
+          Aiur.Orchestrator.OperatorHoldSweep,
+          Aiur.Gateway.PlacementCache,
+          Aiur.LocalMergeQueue,
+          Aiur.TicketLedger.Monitor
+        ]
 
     assert Aiur.Application.child_specs(@opts) == expected
 
@@ -221,6 +267,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
         &(&1 in [
             AiurWeb.ControlCenterCache,
             Aiur.RunTelemetry.RetainedCache,
+            Aiur.MainLineBuild.Cache,
             {AiurWeb.OperatorControlCenter.Analytics.Prewarmer, prewarm_on_start: true},
             Aiur.BuildOrder.TicketTimelineCache,
             AiurWeb.FinancialData.Supervisor,
@@ -230,10 +277,6 @@ defmodule Aiur.BuildOrder.ComponentTest do
             {Aiur.HttpServer, dashboard_pages?: true}
           ])
       )
-      |> Enum.map(fn
-        {Aiur.OpenTicketSource, _} -> {Aiur.OpenTicketSource, poll_on_start: false}
-        spec -> spec
-      end)
 
     assert Aiur.Application.child_specs(Keyword.put(@opts, :dashboard?, false)) ==
              without_dashboard

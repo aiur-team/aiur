@@ -129,6 +129,7 @@ defmodule Aiur.Orchestrator.TokenAccounting do
         completed_turn_count: completed_turn_count_for_update(completed_turn_count, update)
       })
       |> record_runtime_terminal_evidence(update)
+      |> put_turn_effort(update)
       |> NativeHold.integrate(update)
 
     {updated_running_entry, token_delta}
@@ -147,6 +148,14 @@ defmodule Aiur.Orchestrator.TokenAccounting do
   end
 
   defp reset_usage_epoch(entry, _update), do: entry
+
+  # Effort can change between turns of one thread, so the running entry shows
+  # the effort the latest turn started at, not only the launch effort.
+  defp put_turn_effort(%{session_execution: %{} = execution} = entry, %{event: :session_started, effort: effort})
+       when is_binary(effort),
+       do: %{entry | session_execution: Map.put(execution, :effort, effort)}
+
+  defp put_turn_effort(entry, _update), do: entry
 
   defp native_session_id_for_update(_entry, %{event: :session_started, thread_id: id})
        when is_binary(id), do: id
@@ -269,12 +278,14 @@ defmodule Aiur.Orchestrator.TokenAccounting do
     }
   end
 
-  @spec record_session_completion_totals(State.t(), map()) :: State.t()
-  def record_session_completion_totals(state, %{completion_totals_recorded: true}), do: state
+  @spec record_session_completion_totals(State.t(), map(), DateTime.t()) :: State.t()
+  def record_session_completion_totals(state, running_entry, now \\ DateTime.utc_now())
 
-  def record_session_completion_totals(state, running_entry) when is_map(running_entry) do
+  def record_session_completion_totals(state, %{completion_totals_recorded: true}, _now), do: state
+
+  def record_session_completion_totals(state, running_entry, now) when is_map(running_entry) do
     runtime_seconds =
-      State.running_seconds(Map.get(running_entry, :started_at), DateTime.utc_now())
+      State.running_seconds(Map.get(running_entry, :started_at), now)
 
     agent_totals =
       apply_token_delta(
@@ -290,7 +301,7 @@ defmodule Aiur.Orchestrator.TokenAccounting do
     %{state | agent_totals: agent_totals}
   end
 
-  def record_session_completion_totals(state, _running_entry), do: state
+  def record_session_completion_totals(state, _running_entry, _now), do: state
 
   @spec apply_agent_token_delta(State.t(), map()) :: State.t()
   def apply_agent_token_delta(

@@ -12,12 +12,15 @@ defmodule Aiur.Opencode.ChatCompletions.OperatorDispatch do
   alias Aiur.AgentChat
   alias Aiur.Opencode.ChatCompletions.{Caller, Sse, TurnRequest}
   alias Aiur.Opencode.OperatorText
+  alias Aiur.Project.Context, as: ProjectContext
 
   @spec dispatch_user_text(map(), Plug.Conn.t(), String.t(), String.t()) :: Plug.Conn.t()
   def dispatch_user_text(body, conn, identifier, raw_text) do
     with {:ok, sanitized} <- TurnRequest.validate_body(raw_text),
          {:ok, conn} <- Caller.authorize(conn, identifier) do
-      route_turn(conn, identifier, sanitized, Map.get(body, "stream", true), TurnRequest.last_user_message_id(body))
+      ProjectContext.with_project(conn.private.aiur_bridge_project, fn ->
+        route_turn(conn, identifier, sanitized, Map.get(body, "stream", true), TurnRequest.last_user_message_id(body))
+      end)
     else
       {:error, :forbidden} -> Sse.json(conn, 403, Caller.forbidden_body())
       {:error, :unauthorized} -> Sse.json(conn, 401, Caller.auth_failed_body())

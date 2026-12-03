@@ -86,7 +86,7 @@ defmodule Aiur.Workspace.Provisioner do
           {:ok, Path.t(), boolean() | :materialized} | {:error, term()}
   def ensure_workspace(workspace, nil, pr_head_ref, branch_name, lifecycle, start_point)
       when is_binary(branch_name) do
-    with :ok <- Bootstrap.set_aside_runtime_scratch(workspace) do
+    with :ok <- Bootstrap.clear_bootstrap_leftovers(workspace) do
       ensure_local_workspace(workspace, pr_head_ref, branch_name, lifecycle, start_point)
     end
   end
@@ -129,7 +129,7 @@ defmodule Aiur.Workspace.Provisioner do
   @spec ensure_workspace(Path.t(), worker_host()) ::
           {:ok, Path.t(), boolean() | :materialized} | {:error, term()}
   def ensure_workspace(workspace, nil) do
-    with :ok <- Bootstrap.set_aside_runtime_scratch(workspace) do
+    with :ok <- Bootstrap.clear_bootstrap_leftovers(workspace) do
       ensure_local_workspace(workspace)
     end
   end

@@ -23,6 +23,7 @@ async function display(page, patch = {}, options = {}) {
     ctx.push = (event, payload) => {
       window.docCalls.push({ event, payload })
       if (['ticket-doc', 'queue-add'].includes(event)) return new Promise(resolve => { window[event + 'Reply'] = resolve })
+      if (event === 'conversation-page' && options.conversation) return Promise.resolve({ v: 1, kind: 'conversation', id: payload.id, state: 'known_empty', entries: [], more: false, composer: 'ready' })
       return push(event, payload)
     }
     ctx.snap.writable = options.writable ?? true
@@ -73,7 +74,8 @@ test('timeline tabs expose keyboard semantics and reflow from phone to ultrawide
   await expect(tabs.getByRole('tab', { name: 'Timeline' })).toBeFocused()
   await expect(page.getByRole('tabpanel')).toContainText('test-linux failed')
   await expect(page.getByRole('link', { name: 'Open CI run' })).toHaveAttribute('href', 'https://github.com/aiur-team/aiur/actions/runs/123')
-  await expect(page.locator('.bm-timegaps')).toContainText('30 min')
+  await expect(page.locator('.bm-timegap').first()).toHaveAttribute('title', 'Quiet period · 30 min')
+  await expect(page.getByRole('tabpanel')).not.toContainText('No recorded activity')
   await expect(page.locator('.bm-timeprogress li')).toHaveCount(2)
   for (const colorScheme of ['light', 'dark']) {
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, colorScheme)
@@ -84,7 +86,6 @@ test('timeline tabs expose keyboard semantics and reflow from phone to ultrawide
       await expect(page.locator('.bm-timeitem').last()).toBeVisible()
       const boxes = await page.locator('.bm-timeitem').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()))
       for (let i = 1; i < boxes.length; i++) expect(boxes[i].top).toBeGreaterThanOrEqual(boxes[i - 1].bottom - 1)
-      if (width === 390) expect(parseFloat(await page.locator('.bm-timegaps').evaluate(node => getComputedStyle(node).fontSize))).toBeLessThanOrEqual(10)
     }
   }
 })
@@ -219,10 +220,14 @@ test('mounted hook reconnect re-reads doc and turns pending adds into unknown ou
 })
 
 test('conversation opens skip body reads; doc close unsubscribes and pack ids never request GitHub', async ({ page }) => {
-  await display(page, { agent: { model: 'codex', state: 'active' }, start: 1 })
+  await display(page, { agent: { model: 'codex', state: 'active' }, start: 1 }, { conversation: true })
   expect(await page.evaluate(() => window.docCalls.filter(c => c.event === 'ticket-doc'))).toEqual([])
+  await expect(page.locator('#cv-tab-conversation')).toBeVisible()
+  await page.locator('#cv-tab-conversation').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(() => page.evaluate(() => window.docCalls.filter(c => c.event === 'ticket-doc').length)).toBe(1)
   await page.keyboard.press('Escape')
-  expect(await page.evaluate(() => window.docCalls.filter(c => c.event === 'ticket-doc-close'))).toEqual([])
+  expect(await page.evaluate(() => window.docCalls.filter(c => c.event === 'ticket-doc-close').length)).toBe(1)
   await display(page)
   await page.keyboard.press('Escape')
   expect(await page.evaluate(() => window.docCalls.filter(c => c.event === 'ticket-doc-close').length)).toBe(1)

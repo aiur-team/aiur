@@ -187,6 +187,24 @@ defmodule Aiur.AgentGitHubGuard.InstallAndTokenTest do
     refute File.exists?(context.calls)
   end
 
+  test "refuses a raw handoff-state label write from an agent workspace", context do
+    for args <- [
+          ["issue", "edit", "7822", "--add-label", "agent:ci-wait"],
+          ["issue", "edit", "7822", "--add-label=agent:human-review"],
+          ["api", "repos/o/r/issues/7822/labels", "-f", "labels[]=agent:ci-wait"]
+        ] do
+      assert {output, 77} = run_guard(context, args)
+      assert output =~ "aiur_set_ticket_state"
+    end
+
+    refute File.exists?(context.calls)
+  end
+
+  test "an unrelated or removing label edit is not refused as a handoff write", context do
+    {output, _} = run_guard(context, ["issue", "edit", "7822", "--remove-label", "agent:ci-wait", "--add-label", "bug"])
+    refute output =~ "aiur_set_ticket_state"
+  end
+
   test "refuses an approval even when the agent strips both token variables", context do
     assert {output, 77} =
              run_agent_guard(
@@ -220,6 +238,13 @@ defmodule Aiur.AgentGitHubGuard.InstallAndTokenTest do
     assert {_output, 77} =
              run_guard(context, ["api", "graphql", "-f", "query=mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }"])
 
+    refute File.exists?(context.calls)
+  end
+
+  test "refuses agent submissions to the GitHub merge queue", context do
+    query = "mutation { enqueuePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }"
+    assert {output, 77} = run_guard(context, ["api", "graphql", "-f", "query=#{query}"])
+    assert output =~ "agents cannot approve or merge pull requests"
     refute File.exists?(context.calls)
   end
 
@@ -327,6 +352,25 @@ defmodule Aiur.AgentGitHubGuard.InstallAndTokenTest do
                FAKE_GH_FORMAT_OUTPUT: "priority:2 agent:in-progress\\n",
                FAKE_GH_FORMAT_ARGS: context.calls
              )
+  end
+
+  test "refuses gh pr update-branch for an approved PR in the merge queue", context do
+    File.write!(context.fake_gh, """
+    #!/bin/sh
+    case "$*" in
+      *issues/1670*) echo agent:in-progress ;;
+      *'pr view 42 --repo owner/other'*) echo https://github.com/owner/other/pull/42 ;;
+      *'api graphql'*'r=other'*'n=42'*) echo "${FAKE_APPROVED_AND_QUEUED:-true}" ;;
+      *) echo UPDATED ;;
+    esac
+    """)
+
+    args = ["pr", "update-branch", "42", "--repo", "owner/other", "--rebase"]
+    assert {output, 77} = run_guard(context, args)
+    assert output =~ "approved PR #42 is in the merge queue"
+    refute output =~ "UPDATED"
+
+    assert {"UPDATED\n", 0} = run_guard(context, args, FAKE_APPROVED_AND_QUEUED: "false")
   end
 
   # Disarming the gate is as good as passing it: an agent that can delete branch

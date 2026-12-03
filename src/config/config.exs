@@ -3,6 +3,7 @@ import Config
 config :aiur, :listener_delivery_target, Aiur.Orchestrator.ListenerDeliveryTarget
 
 config :aiur, :github_access_settings_provider, Aiur.GitHub.AccessSettings
+config :aiur, :ticket_intake_corpus, Aiur.OverlapReviewer.TicketCorpus
 
 # OTP terminate reports inspect the last message and server state while they
 # are translated into Logger events. Bound inspection here so a malformed or
@@ -25,13 +26,13 @@ config :aiur, Aiur.Events.InstanceId, Aiur.Identity
 
 config :aiur, :signal,
   alert_sink: Aiur.Alerts,
+  wake_status: {Aiur.Executor.WakeHealth, :hint},
   lifecycle_sink: Aiur.RunTelemetry.Lifecycle
 
 config :aiur, :github_poll_owner, Aiur.Orchestrator
 config :aiur, :github_quota_recovery_target, Aiur.Orchestrator
 config :aiur, :github_activity_recorder, {Aiur.Webhooks, :record_activity}
 config :aiur, :github_state_start_recorder, {Aiur.BuildOrder.History, :note_start}
-config :aiur, :github_rework_ci_canceller, {Aiur.GitHub.ReworkCICancel, :cancel_async}
 
 # Sources are named here so the sweep's complete set is readable in one place.
 config :aiur, :view_state_sources, [Aiur.BuildOrder.PackStatus]
@@ -69,6 +70,7 @@ config :aiur, :env_startup_checks, [Aiur.Commands]
 config :aiur, :keyring_token_fun_module, Aiur.GitHub.Config
 
 config :aiur, :experiment_metric_packs, [Aiur.Experiments.Packs.DeliverySpeed]
+config :aiur, :experiment_daemon_events, {Aiur.DaemonLifecycle, :daemon_events, []}
 
 config :aiur, :init_contributions, [Aiur.Voice]
 
@@ -98,9 +100,9 @@ config :aiur, :project_identity_source, Aiur.Tracker
 
 config :aiur, :build_queue_claim_probe, Aiur.Orchestrator.BuildQueueClaimProbe
 
-# Exclusive order preserves the legacy cond, including GitHub taking precedence over Claude.
 config :aiur, :backend_catalog, Aiur.CodingAgent.ConfigCatalog
 
+# Tracker errors take precedence. Successful tracker checks continue to the harness check.
 config :aiur, :config_semantic_checks,
   exclusive: [
     Aiur.Tracker.SemanticCheck.MissingKind,
@@ -112,7 +114,8 @@ config :aiur, :config_semantic_checks,
   always: [
     Aiur.Orchestrator.HostedModeCheck,
     Aiur.Config.Schema.TurnSandboxPolicyCheck,
-    Aiur.Opencode.Config.SemanticCheck
+    Aiur.Opencode.Config.SemanticCheck,
+    Aiur.Config.CapacityPolicy.TightenCheck
   ]
 
 config :phoenix, :json_library, Jason
@@ -170,7 +173,6 @@ if config_env() == :test do
   # Tests manage GITHUB_TOKEN themselves; a boot resolution would cache a nil
   # (no valid token in CI) and shadow the per-test env tokens.
   config :aiur, :resolve_github_token_on_boot, false
-  config :aiur, :github_rework_ci_canceller, nil
   config :aiur, :workspace_github_preflight_enabled, false
   # Webhook tests publish comments on the shared bus; the supervised orchestrator
   # must not turn them into tracker-less comment-rework attempts (#4845).
@@ -181,6 +183,12 @@ if config_env() == :test do
   # Tests run with a per-test mise data dir, where the host's Erlang looks missing.
   config :aiur, :toolchain_preflight_opts, mise: nil
   config :aiur, :github_quota_refresh?, false
+  # The label catalogue refreshes hourly against GitHub. The shared test app starts the
+  # process so its table exists, but no test may dial for it; cases drive `refresh/1`
+  # with an injected request function.
+  config :aiur, :label_catalogue_refresh?, false
+  # The capacity ledger is machine-wide state; tests that reach it start their own (`:ledger_store`).
+  config :aiur, :capacity_ledger_store, nil
   config :aiur, :elevenlabs_quota_refresh?, false
   config :aiur, :github_budget_enabled?, false
   config :aiur, :github_quota_status_override, :available
@@ -189,6 +197,8 @@ if config_env() == :test do
   # tests drive `Aiur.ModelDiscovery.refresh/2` with an injected fetcher; the
   # lazy background refresh every other test could trip is off entirely.
   config :aiur, :model_discovery_refresh?, false
+  # Nor may a usage read poll OpenRouter's key endpoint; tests inject the request.
+  config :aiur, :openrouter_key_poll?, false
 
   # The shared app process exists only as infrastructure for unit tests. Named
   # Orchestrators that exercise polling start themselves with the production
@@ -244,6 +254,15 @@ if config_env() == :test do
   # Likewise the pack status projection: it reads GitHub and writes status.json
   # beside every discovered pack, so the shared app must stay idle.
   config :aiur, :build_order_pack_status_poll?, false
+
+  # The shared app's LandingWatch, QuarantineLifter and MainWatch read GitHub on a
+  # timer and on bus events. With no token they log `landing watcher poll
+  # unavailable: :missing_github_token` into unrelated async capture_log calls
+  # (#6474). Tests that exercise them start their own named instances.
+  config :aiur, :repository_services?, false
+
+  # The shared app never reads the developer's ~/.aiur/machine `projects:`; project-tree tests start their own.
+  config :aiur, :projects_enabled?, false
 
   # Suite-global :log_file isolation. The :aiur app boots BEFORE
   # test/test_helper.exs runs (mix test starts apps first), and

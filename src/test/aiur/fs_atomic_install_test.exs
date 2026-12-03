@@ -14,6 +14,7 @@ defmodule Aiur.FsAtomicInstallTest do
   defp temporary_path(target) do
     code = """
     [target] = System.argv()
+    Code.ensure_loaded!(File)
     :erlang.trace_pattern({File, :rename, 2}, true, [])
     parent = self()
     worker = spawn_link(fn -> receive do :write -> :ok = Aiur.Fs.atomic_write(target, "broker bytes"); send(parent, :written) end end)
@@ -31,8 +32,8 @@ defmodule Aiur.FsAtomicInstallTest do
     end
     """
 
-    source = Path.expand("../../lib/aiur/fs.ex", __DIR__)
-    {output, 0} = System.cmd("elixir", ["-r", source, "-e", code, target], env: [{"ERL_FLAGS", "+S 1:1 +A 1"}], stderr_to_stdout: true)
+    ebin = Application.app_dir(:aiur_backends, "ebin")
+    {output, 0} = System.cmd("elixir", ["-pa", ebin, "-e", code, target], env: [{"ERL_FLAGS", "+S 1:1 +A 1"}], stderr_to_stdout: true)
     String.trim(output)
   end
 end

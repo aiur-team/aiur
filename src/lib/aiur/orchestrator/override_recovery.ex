@@ -2,7 +2,7 @@ defmodule Aiur.Orchestrator.OverrideRecovery do
   @moduledoc "Recovers queued overrides without starting a competing worker."
 
   alias Aiur.{Commands, Config, Issue, Workspace}
-  alias Aiur.Orchestrator.{AgentTeardown, AutoResume, Dispatcher, RetryEngine, State}
+  alias Aiur.Orchestrator.{AgentTeardown, AutoResume, Dispatcher, OverrideStore, RetryEngine, State}
   alias Aiur.Orchestrator.PauseResume.QueuedDispatch
 
   @spec reason(map(), map() | nil, map() | nil, keyword()) :: atom() | nil
@@ -31,10 +31,20 @@ defmodule Aiur.Orchestrator.OverrideRecovery do
   @spec capacity?(term()) :: boolean()
   def capacity?(:max_concurrent_agents_reached), do: true
   def capacity?(:no_worker_capacity), do: true
+  def capacity?(:machine_capacity_reached), do: true
   def capacity?({:state_concurrency_limit_reached, _}), do: true
   def capacity?({:max_concurrent_agents_reached, _}), do: true
   def capacity?({:redispatch_deferred, reason}), do: capacity?(reason)
   def capacity?(_), do: false
+
+  @doc """
+  `aiur rework` must record its reason even when no slot is free: the input
+  stays queued on the parked entry, and the turn that reads it starts when the
+  reconciler finds a slot (Open-Games #468, #475).
+  """
+  @spec queue_when_full?(map(), term()) :: boolean()
+  def queue_when_full?(%{queue_when_full: true}, reason), do: capacity?(reason)
+  def queue_when_full?(_request, _reason), do: false
 
   @spec admission_hold(term()) :: :capacity | :claim_pending | nil
   def admission_hold(:already_claimed), do: :claim_pending
@@ -43,12 +53,8 @@ defmodule Aiur.Orchestrator.OverrideRecovery do
 
   @spec persist(map(), atom(), atom(), non_neg_integer(), keyword()) :: :ok | {:error, term()}
   def persist(decision, route, reason, attempts, opts) do
-    case Commands.record_command_fact(decision.decision_id, :override_resume_state, %{action_id: decision.active_action_id, route: route, reason: reason, attempts: attempts},
-           server: Keyword.get(opts, :decision_store, Commands.default_store())
-         ) do
-      {:ok, _} -> :ok
-      {:error, _} = error -> error
-    end
+    data = %{action_id: decision.active_action_id, route: route, reason: reason, attempts: attempts}
+    OverrideStore.record_fact(decision.decision_id, :override_resume_state, data, Keyword.get(opts, :decision_store, Commands.default_store()))
   end
 
   @spec replace(State.t(), Issue.t(), map() | nil, map() | nil, keyword()) :: {term(), State.t()}

@@ -7,6 +7,7 @@ defmodule Aiur.RunTelemetry.Dataset.Source do
   @telemetry_filename "telemetry.ndjson"
   @supported_kinds ~w(
     feature_supply
+    fleet_pause
     restart
     run_context
     lifecycle

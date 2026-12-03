@@ -2,12 +2,13 @@ defmodule Aiur.DecisionQuery.StoreReader do
   @moduledoc false
 
   alias Aiur.{Decision, DecisionStore}
-  alias Aiur.DecisionStore.ProjectionRecovery
+  alias Aiur.DecisionStore.{ProjectionRecovery, ReadModel}
 
   @type health :: %{
+          optional(:stale) => boolean(),
           status: :available | :partial | :unavailable,
           partial?: boolean(),
-          reason: nil | :retained_store_partial | :retained_store_unavailable,
+          reason: nil | :retained_store_partial | :retained_store_unavailable | :retained_store_stale,
           label: String.t()
         }
 
@@ -23,30 +24,37 @@ defmodule Aiur.DecisionQuery.StoreReader do
 
   @spec read_query(map(), GenServer.server()) :: {:ok, map(), health()} | {:error, :store_unavailable}
   def read_query(query, store) do
-    case safe_store_call(fn -> DecisionStore.retained_query(query, store) end) do
-      {:ok, %{decisions: decisions, counts: counts, health: store_health} = snapshot}
-      when is_list(decisions) and is_map(counts) ->
-        {:ok, Map.drop(snapshot, [:health]), health(store_health)}
-
-      _unavailable ->
-        {:error, :store_unavailable}
+    case read_page(store, {:retained_query, query}) do
+      {:error, :invalid_query} -> {:error, :store_unavailable}
+      result -> result
     end
   end
 
   @spec read_legacy_page(map(), non_neg_integer(), pos_integer(), GenServer.server()) ::
           {:ok, map(), health()} | {:error, :invalid_query | :store_unavailable}
   def read_legacy_page(query, offset, limit, store) do
-    case safe_store_call(fn -> DecisionStore.retained_legacy_page(query, offset, limit, store) end) do
+    read_page(store, {:retained_legacy_page, query, offset, limit})
+  end
+
+  defp read_page(store, request) do
+    case safe_store_call(fn -> GenServer.call(store, request, 1_000) end) do
       {:ok, %{decisions: decisions, counts: counts, health: store_health} = snapshot}
       when is_list(decisions) and is_map(counts) ->
-        {:ok, Map.drop(snapshot, [:health]), health(store_health)}
+        {:ok, Map.delete(snapshot, :health), health(store_health)}
 
-      {:error, :invalid_query} ->
-        {:error, :invalid_query}
+      {:error, :invalid_query} = error ->
+        error
 
       _unavailable ->
-        {:error, :store_unavailable}
+        case ReadModel.retained_page(store, request) do
+          {:ok, snapshot} -> {:ok, Map.delete(snapshot, :health), stale_health()}
+          error -> error
+        end
     end
+  end
+
+  defp stale_health do
+    %{status: :partial, partial?: true, stale: true, reason: :retained_store_stale, label: "DecisionStore did not return a current page. Showing its last readable snapshot."}
   end
 
   @spec read_counts(GenServer.server()) :: {:ok, map(), health()} | {:error, :store_unavailable}

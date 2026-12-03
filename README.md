@@ -22,10 +22,16 @@ token, and the `agent:*` lifecycle labels. Re-running resumes from your saved
 answers. When setup finishes, label the issues you want worked `agent:todo` and
 run `aiur`.
 
-To have a coding agent operate the run as its Executor, install the repository's
-[`aiur-intro`, `aiur-run`, and `aiur-monitor` skills](https://aiur.team/docs/skills#executor-skills)
-through the agent's supported skill mechanism, then ask it to "run aiur." The npm
-package installs the CLI, not those skills. [Learn about the Executor role](https://aiur.team/docs/concepts/executor).
+To have a coding agent operate the run as its Executor, run
+`aiur skills install` to link the bundled skills for Claude and Codex. Load
+`aiur-init` for setup. When you ask the agent to "run aiur," it should load
+`aiur-run` at the start of each operating session.
+[See the Executor skills](https://aiur.team/docs/skills#executor-skills).
+
+`aiur init` adds a one-line reminder
+to the repository's Claude SessionStart hook and `AGENTS.md`. The npm installer
+adds it in Git checkouts whose project manifest already declares `aiur-cli`.
+[Learn about the Executor role](https://aiur.team/docs/concepts/executor).
 
 ## Features
 
@@ -79,6 +85,16 @@ live directory-scoped session; detaching leaves the run healthy.
 | `aiur set max-agents <n>` | Change the concurrency cap without restarting |
 | `aiur --todo <id…> [--only]` | Queue tickets; `--only` dequeues the rest |
 | `aiur stop` / `aiur restart` | Stop the session, or refresh the release and restart |
+
+## Testing the launcher
+
+From this package directory, run `npm test` with Bun on PATH. To run selected
+files, use `npm test -- test/launcher-control.test.mjs`.
+
+The runner starts one Bun process per file. Each process and its children
+inherit a 3 GiB address-space limit. An external watchdog kills the test
+process group after 120 seconds, even if a synchronous launcher call blocks
+Bun's test timer.
 
 ## License
 

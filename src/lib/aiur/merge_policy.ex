@@ -8,6 +8,10 @@ defmodule Aiur.MergePolicy do
     policy |> Map.from_struct() |> Map.put(:main_watch, Map.from_struct(policy.main_watch))
   end
 
+  @doc "Whether an external gate decides merge readiness, so GitHub checks never drive ticket state or wakes."
+  @spec external_ci?() :: boolean()
+  def external_ci?, do: Aiur.Config.settings!().merge_policy.ci == "external"
+
   @doc "Whether the configured base-CI policy gives a ticket fixer priority."
   @spec fixer_ticket?(term(), map()) :: boolean()
   def fixer_ticket?(issue, watch \\ current().main_watch)
@@ -25,11 +29,16 @@ defmodule Aiur.MergePolicy do
   def requires_full_ci?(labels, changed_paths, policy) do
     full_labels = Enum.map(policy.full_ci_labels, &String.downcase/1)
 
-    Enum.any?(labels, &(String.downcase(&1) in full_labels)) or
-      Enum.any?(policy.full_ci_paths, fn glob ->
-        pattern = Regex.compile!("\\A" <> glob_pattern(glob) <> "\\z", "s")
-        Enum.any?(changed_paths, &Regex.match?(pattern, &1))
-      end)
+    Enum.any?(labels, &(String.downcase(&1) in full_labels)) or any_path_matches?(policy.full_ci_paths, changed_paths)
+  end
+
+  @doc "Whether any changed path matches any glob (`*`, `**`, `?`)."
+  @spec any_path_matches?([String.t()], [String.t()]) :: boolean()
+  def any_path_matches?(globs, changed_paths) do
+    Enum.any?(globs, fn glob ->
+      pattern = Regex.compile!("\\A" <> glob_pattern(glob) <> "\\z", "s")
+      Enum.any?(changed_paths, &Regex.match?(pattern, &1))
+    end)
   end
 
   # Match paths from the diff, including deleted files, without filesystem reads.

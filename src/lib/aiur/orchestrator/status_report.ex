@@ -8,8 +8,10 @@ defmodule Aiur.Orchestrator.StatusReport do
   alias Aiur.AgentPubSub
   alias Aiur.AgentQueueStore
   alias Aiur.Orchestrator.ControlLifecycle
+  alias Aiur.Orchestrator.Dispatcher.QueuedTickets
   alias Aiur.Orchestrator.IssueSync
   alias Aiur.Orchestrator.Slots
+  alias Aiur.Orchestrator.SnapshotCache
   alias Aiur.Orchestrator.SnapshotPublisher
   alias Aiur.Orchestrator.SnapshotStore
   alias Aiur.Orchestrator.State
@@ -40,7 +42,7 @@ defmodule Aiur.Orchestrator.StatusReport do
   that does not render them (`agents`) does not pay for them.
   """
   @spec fleet_view(GenServer.server(), timeout(), keyword()) :: {:ok, map(), map()} | {:error, :timeout | :unavailable}
-  def fleet_view(server \\ Aiur.Orchestrator, timeout, opts \\ []) do
+  def fleet_view(server \\ Aiur.Project.whereis(Aiur.Orchestrator), timeout, opts \\ []) do
     case SnapshotStore.read(server, timeout, opts) do
       {:current, snapshot, freshness} -> {:ok, snapshot, freshness}
       {:stale, snapshot, freshness} -> {:ok, snapshot, freshness}
@@ -77,22 +79,39 @@ defmodule Aiur.Orchestrator.StatusReport do
   end
 
   @spec snapshot_api() :: map() | :timeout | :unavailable
-  def snapshot_api, do: snapshot_api(Aiur.Orchestrator, 15_000)
+  def snapshot_api, do: snapshot_api(Aiur.Project.whereis(Aiur.Orchestrator), 15_000)
 
   @spec snapshot_api(GenServer.server(), timeout()) :: map() | :timeout | :unavailable
-  def snapshot_api(server, timeout), do: status_api_call(server, :snapshot, timeout, true)
+  def snapshot_api(server, timeout) do
+    case SnapshotStore.read(server, timeout) do
+      {:current, snapshot, _freshness} -> snapshot
+      {:stale, snapshot, _freshness} -> snapshot
+      :snapshot_unpublished -> status_api_call(server, :snapshot, timeout, true)
+      :orchestrator_unavailable -> :unavailable
+    end
+  end
+
+  # Handoff needs the exact provider pids now; a retained snapshot can lag a publish interval.
+  @spec live_snapshot_api(GenServer.server(), timeout()) :: map() | :timeout | :unavailable
+  def live_snapshot_api(server, timeout), do: status_api_call(server, :snapshot, timeout, true)
 
   @spec status_api() :: [map()] | :timeout | :unavailable
-  def status_api, do: status_api(Aiur.Orchestrator, 5_000)
+  def status_api, do: status_api(Aiur.Project.whereis(Aiur.Orchestrator), 5_000)
 
   @spec status_api(GenServer.server(), timeout()) :: [map()] | :timeout | :unavailable
-  def status_api(server, timeout), do: status_api_call(server, :status, timeout, true)
+  def status_api(server, timeout) do
+    case fleet_view(server, timeout, fleet_rows?: true) do
+      {:ok, %{statuses: statuses}, _freshness} -> statuses
+      {:error, :timeout} -> :timeout
+      {:error, :unavailable} -> :unavailable
+    end
+  end
 
   @spec status_with_capacity_api(GenServer.server(), timeout()) :: {[map()], map()} | :timeout | :unavailable
   def status_with_capacity_api(server, timeout), do: status_api_call(server, :status_with_capacity, timeout, true)
 
   @spec poll_status_api() :: map() | :unavailable
-  def poll_status_api, do: poll_status_api(Aiur.Orchestrator, 1_000)
+  def poll_status_api, do: poll_status_api(Aiur.Project.whereis(Aiur.Orchestrator), 1_000)
 
   @spec poll_status_api(GenServer.server(), timeout()) :: map() | :unavailable
   def poll_status_api(server, timeout),
@@ -149,6 +168,10 @@ defmodule Aiur.Orchestrator.StatusReport do
     # one — or instead of the clean "orchestrator is not running" error (#1814).
     if state.snapshot_ready? == true and state.candidate_snapshot_fresh? != false do
       :ok = publish_snapshot(state)
+      SnapshotCache.put_queue_checks(state.snapshot_key || self(), state.snapshot_generation, [])
+    else
+      # Keep accepted queue requests visible while retaining the last good fleet snapshot.
+      SnapshotCache.put_queue_checks(state.snapshot_key || self(), state.snapshot_generation, QueuedTickets.status_rows(state, []))
     end
 
     summaries = running_summaries(state)
@@ -204,13 +227,19 @@ defmodule Aiur.Orchestrator.StatusReport do
       :capacity_hold,
       :candidate_snapshot_fresh?,
       :dispatch_declines,
+      :dispatch_decline_since,
+      :prewarm_hold_since_ms,
       :dispatch_hold,
       :dispatch_selection_hold,
+      :dispatch_selections,
       :dispatch_recovery,
       :effective_concurrent_agents,
       :global_pause,
       :globally_paused,
+      :fleet_paused,
+      :gateway_paused,
       :last_polled_issues,
+      :explicit_queue_checks,
       :tracker_observations,
       :last_dispatch_poll_at_ms,
       :dispatch_cycle_started_at_ms,

@@ -1,7 +1,7 @@
 defmodule Aiur.Accounts do
   @moduledoc "Machine-local harness accounts and pure account selection."
 
-  alias Aiur.Accounts.{EnvKey, SessionMove}
+  alias Aiur.Accounts.{Availability, EnvKey, SessionMove}
   alias Aiur.Machine.Yaml, as: MachineYaml
 
   @registry "machine"
@@ -96,7 +96,9 @@ defmodule Aiur.Accounts do
   end
 
   @spec select(String.t(), [String.t()], String.t(), map()) :: {:ok, String.t()} | {:error, term()}
-  def select(_harness, candidates, mode, usage) when mode in ["balance", "priority", "headroom"] do
+  def select(harness, candidates, mode, usage) when mode in ["balance", "priority", "headroom"] do
+    candidates = Availability.skip_unavailable(harness, candidates)
+
     case mode do
       "priority" -> select_priority(candidates, usage)
       _balance_or_headroom -> select_balance(candidates, usage)
@@ -407,17 +409,15 @@ defmodule Aiur.Accounts do
   defp maybe_purge(_entry, _purge), do: :ok
 
   defp write_entry({harness, name}, entry) do
-    entries = normalize_registry(registry())
-
-    entries = preserve_legacy_entry(entries, harness, name)
+    entries = registry() |> delete_legacy_entry(harness, name) |> normalize_registry()
 
     write_registry(Map.put(entries, registry_key(harness, name), entry))
   end
 
-  defp preserve_legacy_entry(entries, harness, name) do
-    case Map.pop(entries, registry_key(harness, name)) do
-      {nil, _entries} -> entries
-      {old, rest} -> Map.put(rest, name, Map.put(old, "harness", harness))
+  defp delete_legacy_entry(entries, harness, name) do
+    case Map.get(entries, name) do
+      %{"harness" => ^harness} -> Map.delete(entries, name)
+      _entry -> entries
     end
   end
 

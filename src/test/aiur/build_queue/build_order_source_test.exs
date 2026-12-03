@@ -131,12 +131,12 @@ defmodule Aiur.BuildQueue.BuildOrderSourceTest do
     assert hd(get(:document).queues).start_trigger == :pr_opened
     assert {:error, :invalid_start_trigger} = GenServer.call(pid, {:mutate, {:adopt, 100, nil, :soon}})
     assert hd(Aiur.BuildQueue.show(pid).queues).start_trigger == :pr_opened
-    assert {:ok, [{"optimistic", :ok}]} = MutationCLI.execute(verb: :set, queue: "optimistic", start_on: "default", server: pid)
+    assert {:ok, [{"optimistic", {:ok, {:trigger_applied, :pr_opened, :config}}}]} = MutationCLI.execute(verb: :set, queue: "optimistic", start_on: "default", server: pid)
     assert hd(get(:document).queues).start_trigger == nil
     generation = hd(get(:document).queues).generation
     reconcile(pid)
     assert hd(get(:document).queues).generation == generation
-    assert hd(Aiur.BuildQueue.show(pid).queues).start_trigger == :pr_merged
+    assert hd(Aiur.BuildQueue.show(pid).queues).start_trigger == :pr_opened
   end
 
   test "generated Build Order queue names cannot collide with an existing list" do
@@ -341,11 +341,10 @@ defmodule Aiur.BuildQueue.BuildOrderSourceTest do
     assert get(:calls) == []
   end
 
-  test "paced adoption markers retain membership until a later reconciliation writes them" do
+  test "paced adoption markers defer without losing membership and retry on reconciliation" do
     projection = start_supervised!({Projection, snapshot([member(1), member(2)])})
     pid = server(projection, 1)
-    assert {:error, {:marker_write_failed, failures}} = Aiur.BuildQueue.adopt(99)
-    assert failures != []
+    assert {:ok, {:marker_deferred, ["1"]}} = Aiur.BuildQueue.adopt(99)
 
     for _ <- 1..5 do
       reconcile(pid)

@@ -19,39 +19,54 @@ defmodule Aiur.Events.GithubCIPoller.RequiredVerdict do
       else: settle_known(result, runs, head_sha, opts)
   end
 
-  defp settle_known(%{decision: :failed, failures: failures} = result, runs, _head_sha, opts) do
+  defp settle_known(%{decision: decision, failures: failures} = result, all_runs, _head_sha, opts) when decision in [:pending, :failed] do
+    required = Enum.filter(failures, &required_failure?([&1], opts))
+    result = Map.put(result, :required_failures, required)
+    runs = Map.get(result, :check_runs, all_runs)
+    cancelled = cancelled_checks(all_runs, runs, required)
+
     cond do
-      CancelledRun.cancelled?(%{"event" => "pull_request"}, runs) ->
-        Map.merge(result, %{decision: :pending, pending_reason: :ci_cancelled, failures: []})
+      cancelled != [] ->
+        Map.merge(result, %{decision: :pending, pending_reason: :ci_cancelled, failures: [], cancelled_checks: cancelled})
 
-      required_failure?(failures, opts) ->
-        result
-
-      true ->
-        %{result | decision: :passed, failures: []}
-    end
-  end
-
-  defp settle_known(
-         %{decision: :pending, pending_reason: :check_runs_incomplete, failures: failures} =
-           result,
-         runs,
-         _head_sha,
-         opts
-       ) do
-    cond do
-      cancelled_only?(runs) and required_failure?(failures, opts) ->
+      terminal_incomplete_failure?(result, runs, required) ->
         result |> Map.put(:decision, :failed) |> Map.delete(:pending_reason)
 
-      cancelled_only?(runs) ->
-        %{result | pending_reason: :ci_cancelled, failures: []}
+      decision == :failed and required == [] ->
+        %{result | decision: :passed, failures: []}
 
       true ->
         result
     end
   end
 
-  defp settle_known(result, _runs, _head_sha, _opts), do: result
+  defp settle_known(result, _all_runs, _head_sha, _opts), do: result
+
+  defp terminal_incomplete_failure?(%{decision: :pending, pending_reason: :check_runs_incomplete}, runs, [_ | _]), do: cancelled_only?(runs)
+  defp terminal_incomplete_failure?(_result, _runs, _required), do: false
+
+  defp cancelled_checks(_all_runs, runs, []) do
+    if cancelled_only?(runs), do: Enum.filter(runs, &(&1["conclusion"] == "cancelled")), else: []
+  end
+
+  defp cancelled_checks(all_runs, _runs, failures) do
+    groups =
+      all_runs
+      |> Enum.group_by(&CancelledRun.run_key/1)
+      |> Map.values()
+      |> Enum.filter(&CancelledRun.cancelled?(%{"event" => "pull_request"}, &1))
+
+    if Enum.all?(failures, fn failure -> Enum.any?(groups, &contains_failure?(&1, failure)) end) do
+      for group <- groups, Enum.any?(failures, &contains_failure?(group, &1)), check <- group, check["conclusion"] == "cancelled", do: check
+    else
+      []
+    end
+  end
+
+  defp contains_failure?(group, failure) do
+    failure[:kind] != "commit_status" and
+      Enum.any?(group, &(&1["conclusion"] == "failure" and &1["name"] == failure.name and &1["id"] == failure[:id]))
+  end
 
   defp required_checks_unavailable?(opts),
     do: match?({:error, _}, Keyword.fetch!(opts, :required_checks))
@@ -83,7 +98,9 @@ defmodule Aiur.Events.GithubCIPoller.RequiredVerdict do
 
   # With no required checks configured, every failure decides. A failed read
   # is quarantined before this fallback can classify any failure.
-  defp required_failure?(failures, opts) do
+  @doc false
+  @spec required_failure?([map()], keyword()) :: boolean()
+  def required_failure?(failures, opts) do
     case Keyword.fetch!(opts, :required_checks) do
       {:ok, [_ | _] = required} ->
         names = MapSet.new(required, & &1.name)

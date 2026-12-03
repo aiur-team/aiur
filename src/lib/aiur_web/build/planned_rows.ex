@@ -4,11 +4,14 @@ defmodule AiurWeb.Build.PlannedRows do
 
   `read/1` reads History only for planned queue numbers. Pass outside-queue
   candidates as `:todo_rows` with `:todo_label`; queue lifecycle facts take precedence.
+  `:capacity` maps a ticket number to its capacity waiting text for `cue.capacity`.
   """
+  alias Aiur.BuildOrder.SourceFreshness
   alias AiurWeb.Build.{PlannedGraph, PlannedSource}
   @planned ~w(waiting ready promoted overridden promoted_unauthorized held failed_prerequisite unknown)a
   @terminal ~w(completed cancelled removed)a
   @type cue :: %{
+          optional(:capacity) => String.t(),
           held: String.t() | nil,
           promoted: integer() | nil,
           wait: pos_integer() | nil,
@@ -52,6 +55,10 @@ defmodule AiurWeb.Build.PlannedRows do
     active = Keyword.get(opts, :active, MapSet.new())
     rows = Enum.map(planned, fn {item, queue} -> row(item, queue, graph, active) end)
     rows = rows ++ todo_rows(history, live, active, Keyword.get(opts, :todo_label))
+    # Why the capacity policy holds a queued ticket, keyed by number (#7892).
+    capacity = Keyword.get(opts, :capacity, %{})
+    # Set only when held: the key is optional and the payload has a byte budget.
+    rows = Enum.map(rows, &if(text = capacity[&1.num], do: put_in(&1, [:cue, :capacity], text), else: &1))
     rows = rows |> Enum.with_index() |> Enum.map(fn {row, ord} -> %{row | ord: ord, qpos: if(row.qpos, do: ord + 1)} end)
     %{rows: rows, source: PlannedSource.build(show)}
   end
@@ -95,7 +102,7 @@ defmodule AiurWeb.Build.PlannedRows do
 
     cue = %{
       held: held(item, queue),
-      promoted: if(item.state == :promoted, do: milliseconds(item.promoted_at)),
+      promoted: if(item.state == :promoted, do: SourceFreshness.ms(item.promoted_at)),
       wait: if(is_nil(failed), do: waiting(item.prerequisites, active)),
       waitAny: Enum.any?(item.prerequisites, &(&1.verdict != :satisfied)),
       failed: failed,
@@ -112,7 +119,8 @@ defmodule AiurWeb.Build.PlannedRows do
       ord: 0,
       qpos: 1,
       wave: graph.waves[item.number],
-      deps: Enum.map(item.prerequisites, &to_string(&1.number)),
+      # An unobserved GitHub blocker (number: nil) has no id; its :unknown verdict already nulls dependency_ready.
+      deps: for(%{number: number} when is_integer(number) <- item.prerequisites, do: to_string(number)),
       cue: cue
     }
   end
@@ -145,9 +153,6 @@ defmodule AiurWeb.Build.PlannedRows do
     end
   end
 
-  defp milliseconds(%DateTime{} = time), do: DateTime.to_unix(time, :millisecond)
-  defp milliseconds(_time), do: nil
-
   defp todo_rows(_history, _live, _active, nil), do: []
 
   defp todo_rows(history, live, active, label) do
@@ -156,7 +161,7 @@ defmodule AiurWeb.Build.PlannedRows do
     history
     |> Map.values()
     |> Enum.filter(&todo?(&1, label, members, active))
-    |> Enum.sort_by(&{milliseconds(&1.created_at) || :unknown, &1.number})
+    |> Enum.sort_by(&{SourceFreshness.ms(&1.created_at) || :unknown, &1.number})
     |> Enum.map(&todo_row/1)
   end
 

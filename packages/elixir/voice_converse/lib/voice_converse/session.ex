@@ -2,19 +2,16 @@ defmodule VoiceConverse.Session do
   use GenServer, restart: :temporary
 
   alias VoiceConverse.{
-    ClientErrors,
     Events,
-    ProviderCleanup,
+    Session.LimitTimers,
     Session.Runtime,
+    Session.TextTiming,
     Session.Start,
     SessionLimits,
     SessionRegistry,
-    Tools,
     TranscriptStore
   }
 
-  @transport_grace_ms 10_000
-  @max_queued_audio 8
   def start_link(opts),
     do:
       GenServer.start_link(__MODULE__, opts,
@@ -40,7 +37,11 @@ defmodule VoiceConverse.Session do
 
     case Start.state(config, target, id, opts) do
       {:ok, state} ->
-        state = if client = Keyword.get(opts, :client), do: add_subscriber(state, client), else: state
+        state = state |> VoiceConverse.LiveContext.attach() |> VoiceConverse.Session.BriefingRequest.on_start()
+
+        state =
+          if client = Keyword.get(opts, :client), do: VoiceConverse.Session.Subscribers.add(state, client), else: state
+
         {:ok, state, {:continue, :open_provider}}
 
       {:error, code} ->
@@ -51,31 +52,46 @@ defmodule VoiceConverse.Session do
   @impl true
   def handle_continue(:open_provider, state), do: {:noreply, open_provider_async(state, :initial)}
   def handle_continue(:consult_failed, state), do: stop_unknown(state)
-
   @impl true
-  def handle_cast({:audio, audio_b64}, state) when is_binary(audio_b64) do
-    {:noreply, Runtime.enqueue_audio(self(), state, audio_b64, @max_queued_audio)}
-  end
+  def handle_cast({:audio, audio_b64}, state), do: VoiceConverse.Session.UsageLifecycle.audio(self(), audio_b64, state)
 
-  def handle_cast({:audio, _audio_b64}, state), do: {:noreply, state}
+  def handle_cast(message, state),
+    do: VoiceConverse.Session.ClientInput.handle_cast(message, state, &handle_provider_event/2)
+
   @impl true
   def handle_call({:subscribe, subscriber}, _from, state) when is_pid(subscriber) do
-    state = add_subscriber(state, subscriber)
+    state = VoiceConverse.Session.Subscribers.add(state, subscriber)
     send(subscriber, {:voice_conversation_state, state.id, state.state})
     {:reply, :ok, state}
   end
 
   def handle_call({:unsubscribe, subscriber}, _from, state) when is_pid(subscriber),
-    do: {:reply, :ok, remove_subscriber(state, subscriber)}
+    do: {:reply, :ok, VoiceConverse.Session.Subscribers.remove(state, subscriber)}
+
+  def handle_call(:refresh_briefing, from, state),
+    do: VoiceConverse.LiveContext.refresh_briefing(state, self(), from)
 
   def handle_call({action, draft_id, opts}, from, state) when action in [:confirm_draft, :discard_draft],
     do: VoiceConverse.Session.Confirmation.handle_call(action, from, state, draft_id, opts)
 
+  def handle_call({:request_briefing, mode}, _from, state),
+    do: VoiceConverse.Session.BriefingRequest.client(state, mode)
+
   def handle_call(:await_started, _from, %{start_status: :started} = state), do: {:reply, :ok, state}
   def handle_call(:await_started, from, state), do: {:noreply, update_in(state.start_waiters, &[from | &1])}
 
+  def handle_call({:playback_state, frame}, _from, state) do
+    case TextTiming.playback(state, frame) do
+      {:ok, state} ->
+        {:reply, :ok, Map.put(state, :playback_state, frame["state"])}
+
+      {:error, state} ->
+        {:stop, :normal, {:error, :unknown}, finish_after_close(close_current_provider(state), :unknown)}
+    end
+  end
+
   def handle_call({:end, reason}, _from, state) do
-    case begin_finish(state, valid_end_reason(reason)) do
+    case begin_finish(state, Runtime.end_reason(reason)) do
       {:done, state} -> {:stop, :normal, :ok, state}
       {:pending, state} -> {:reply, :ok, state}
     end
@@ -83,7 +99,9 @@ defmodule VoiceConverse.Session do
 
   @impl true
   def handle_info(:provider_ready, state),
-    do: {:noreply, state |> Runtime.flush_consult_context() |> transition(:listening)}
+    do:
+      {:noreply,
+       state |> Runtime.flush_consult_context() |> transition(:listening) |> VoiceConverse.LiveContext.ready()}
 
   def handle_info({:provider_opened, phase, result}, state), do: handle_provider_opened(phase, result, state)
 
@@ -113,6 +131,17 @@ defmodule VoiceConverse.Session do
 
   def handle_info({:transport_grace, _token}, state), do: {:noreply, state}
 
+  def handle_info({:text_timing_grace, id, token}, state) do
+    case TextTiming.timeout(state, id, token) do
+      {:ok, state} -> {:noreply, state}
+      {:error, state} -> stop_unknown(state)
+    end
+  end
+
+  def handle_info({:voice_conversation, ref, _event} = message, %{provider_ref: ref, interrupted_turn: pending} = state)
+      when not is_nil(pending),
+      do: {:noreply, update_in(state.timing_deferred, &[message | &1])}
+
   def handle_info({:voice_conversation, ref, event}, %{provider_ref: ref} = state) do
     handle_provider_event(event, state)
   end
@@ -133,12 +162,13 @@ defmodule VoiceConverse.Session do
 
   def handle_info({:DOWN, monitor, :process, pid, _reason}, state) do
     case Map.fetch(state.subscribers, pid) do
-      {:ok, ^monitor} -> {:noreply, remove_subscriber(state, pid)}
+      {:ok, ^monitor} -> {:noreply, VoiceConverse.Session.Subscribers.remove(state, pid)}
       _ -> {:noreply, state}
     end
   end
 
-  def handle_info(message, state), do: VoiceConverse.Session.Consult.handle_info(message, state)
+  def handle_info({:live_target_gone, reason}, state), do: stop_on_timeout(state, reason)
+  def handle_info(message, state), do: VoiceConverse.LiveContext.handle_info(message, state)
   @impl true
   def terminate(reason, %{finished?: false} = state) when reason not in [:normal, :shutdown] do
     state = close_current_provider(state)
@@ -157,7 +187,9 @@ defmodule VoiceConverse.Session do
     state = %{state | provider_ref: ref, opening: nil}
 
     state =
-      if phase == :initial, do: state |> schedule_limits() |> announce_connecting() |> complete_start(:ok), else: state
+      if phase == :initial,
+        do: state |> LimitTimers.schedule() |> announce_connecting() |> complete_start(:ok),
+        else: state
 
     Enum.each(Enum.reverse(state.deferred_events), fn
       {^ref, event} -> send(self(), {:voice_conversation, ref, event})
@@ -178,11 +210,6 @@ defmodule VoiceConverse.Session do
   end
 
   defp handle_provider_opened(:reconnect, _result, state), do: stop_provider_error(state)
-
-  defp schedule_limits(state) do
-    max_timer = state.schedule_after.(state.config.limits.max_session_seconds * 1_000, :max_duration)
-    state |> Map.put(:max_timer, max_timer) |> reset_idle_timer()
-  end
 
   defp announce_connecting(state), do: tap(state, &broadcast_state(&1, :connecting))
 
@@ -215,45 +242,62 @@ defmodule VoiceConverse.Session do
     end
   end
 
+  defp handle_provider_event(%Events.ModelUsage{delta: delta}, state) do
+    case VoiceConverse.Session.UsageLifecycle.add_model(state, delta) do
+      {:ok, usage} ->
+        check_daily_cap(usage)
+
+      {:error, _} ->
+        stop_unknown(state)
+    end
+  end
+
   defp handle_provider_event(%Events.UserTranscript{final?: true, text: text} = event, state) do
     state = %{state | last_user_at: state.clock.()}
 
-    persist_and_broadcast(
-      state,
-      %{type: "user_turn", turn_id: "user", text: redact(state, text), at: now(state)},
-      event,
-      :thinking
-    )
+    with {:ok, state} <- state |> VoiceConverse.Session.StreamText.flush_all() |> TextTiming.flush_before_user() do
+      persist_and_broadcast(
+        state,
+        %{type: "user_turn", turn_id: "user", text: redact(state, text), at: now(state)},
+        event,
+        :thinking
+      )
+    else
+      {:error, state} -> stop_unknown(state)
+    end
   end
 
   defp handle_provider_event(%Events.UserTranscript{} = event, state) do
     state = %{state | last_user_at: state.clock.()}
     broadcast(state, event)
-    {:noreply, reset_idle_timer(state)}
+    {:noreply, LimitTimers.reset_idle(state)}
   end
 
-  defp handle_provider_event(%Events.AgentText{final?: true, turn_id: turn_id, text: text} = event, state) do
-    record = %{type: "assistant_turn", turn_id: to_string(turn_id), text: redact(state, text), at: now(state)}
-    persist_and_broadcast(state, record, event, :listening)
-  end
+  defp handle_provider_event(%kind{} = event, state)
+       when kind in [Events.AgentText, Events.AgentTextTiming, Events.AgentAudio, Events.Interruption] do
+    case VoiceConverse.Session.StreamText.handle_and_broadcast(state, event) do
+      {:ok, state} ->
+        next =
+          if match?(%Events.Interruption{}, event) or match?(%Events.AgentText{final?: true}, event),
+            do: :listening,
+            else: :speaking
 
-  defp handle_provider_event(%Events.AgentText{} = event, state) do
-    broadcast(state, event)
-    {:noreply, state |> reset_idle_timer() |> transition(:speaking)}
-  end
+        state = state |> LimitTimers.reset_idle() |> transition(next)
 
-  defp handle_provider_event(%Events.AgentAudio{} = event, state) do
-    broadcast(state, event)
-    {:noreply, state |> reset_idle_timer() |> transition(:speaking)}
-  end
+        if match?(%Events.AgentText{final?: true}, event) or match?(%Events.Interruption{}, event) do
+          VoiceConverse.Session.UsageLifecycle.broadcast(state, :turn_end)
+          check_daily_cap(state)
+        else
+          {:noreply, state}
+        end
 
-  defp handle_provider_event(%Events.Interruption{} = event, state) do
-    broadcast(state, event)
-    {:noreply, state |> reset_idle_timer() |> transition(:listening)}
+      {:error, state} ->
+        stop_unknown(state)
+    end
   end
 
   defp handle_provider_event(%Events.ToolCall{} = event, state) do
-    broadcast_event = redact_tool_call(state, event)
+    broadcast_event = VoiceConverse.Session.ToolEvents.redact_tool_call(state, event)
 
     record = %{
       type: "tool_call",
@@ -266,7 +310,13 @@ defmodule VoiceConverse.Session do
     case persist(state, record) do
       {:ok, state} ->
         broadcast(state, broadcast_event)
-        {result, state} = Tools.dispatch(state, event, &handle_tool/2)
+
+        {result, state} =
+          VoiceConverse.Tools.dispatch(
+            VoiceConverse.LiveContext.refresh(state),
+            event,
+            &VoiceConverse.Session.ToolEvents.handle/2
+          )
 
         result_record = %{
           type: "tool_result",
@@ -303,6 +353,9 @@ defmodule VoiceConverse.Session do
     end
   end
 
+  defp handle_provider_event(%Events.Closed{reason: :provider_session_limit}, state),
+    do: stop_on_timeout(state, :max_duration)
+
   defp handle_provider_event(%Events.Closed{}, %{reconnects: 0} = state) do
     state = transition(state, :reconnecting)
     {:noreply, close_provider(%{state | reconnects: 1}, :reconnect)}
@@ -314,41 +367,25 @@ defmodule VoiceConverse.Session do
     case persist(state, record) do
       {:ok, state} ->
         broadcast(state, event)
-        state = if reset_idle?, do: reset_idle_timer(state), else: state
+        state = if reset_idle?, do: LimitTimers.reset_idle(state), else: state
 
-        case SessionLimits.under_daily_cap?(state.config,
-               now: state.clock.(),
-               open_sessions: fn -> [%{started_at: state.started_at}] end
-             ) do
-          :ok -> {:noreply, transition(state, next_state)}
-          {:error, :cost_cap} -> stop_on_timeout(state, :cost_cap)
-          {:error, _code} -> stop_unknown(state)
-        end
+        check_daily_cap(transition(state, next_state))
 
       {:error, state} ->
         stop_unknown(state)
     end
   end
 
-  defp handle_tool(state, %Events.ToolCall{name: "propose_instruction", params: params}),
-    do: VoiceConverse.Session.DraftTool.instruction(state, params)
-
-  defp handle_tool(state, %Events.ToolCall{name: "ask_agent", params: params}),
-    do: VoiceConverse.Session.Consult.tool(state, params)
-
-  defp handle_tool(state, event), do: {Tools.handle(state, event), state}
-
-  defp redact_tool_call(state, %Events.ToolCall{name: "propose_instruction", params: params} = event) do
-    %{event | params: Map.update(params, "text", "", &redact_text(state, &1))}
+  defp check_daily_cap(state) do
+    case SessionLimits.under_daily_cap?(state.config,
+           now: state.clock.(),
+           open_sessions: fn -> [%{started_at: state.started_at}] end
+         ) do
+      :ok -> {:noreply, state}
+      {:error, :cost_cap} -> stop_on_timeout(state, :cost_cap)
+      {:error, _code} -> stop_unknown(state)
+    end
   end
-
-  defp redact_tool_call(state, %Events.ToolCall{name: "ask_agent", params: params} = event),
-    do: %{event | params: VoiceConverse.Session.Consult.redact_question(state, params)}
-
-  defp redact_tool_call(state, event), do: VoiceConverse.SummaryTool.redact_event(state.config, event)
-
-  defp redact_text(state, text) when is_binary(text), do: redact(state, text)
-  defp redact_text(_state, text), do: text
 
   defp persist(state, record) do
     case TranscriptStore.append(state.store, record) do
@@ -372,10 +409,12 @@ defmodule VoiceConverse.Session do
     Runtime.cancel_timer(state.transport_timer)
     duration_s = max(DateTime.diff(state.clock.(), state.started_at), 0)
 
-    with {:ok, state} <- VoiceConverse.Session.Consult.note_session_end(state),
+    with {:ok, state} <- VoiceConverse.Session.StreamText.finish(state),
+         {:ok, state} <- VoiceConverse.Session.Consult.note_session_end(state),
          {:ok, state} <-
            persist(state, %{type: "session_ended", reason: to_string(reason), at: now(state), duration_s: duration_s}),
-         {:ok, state} <- enqueue_cleanup(state) do
+         {:ok, state} <- VoiceConverse.Session.Cleanup.enqueue(state) do
+      VoiceConverse.Session.UsageLifecycle.broadcast(state, :session_end)
       broadcast(state, {:ended, reason})
       broadcast_state(state, :ended)
       TranscriptStore.close(state.store)
@@ -383,19 +422,6 @@ defmodule VoiceConverse.Session do
     else
       {:error, state} -> %{state | finished?: true, finishing?: false, provider_ref: nil}
     end
-  end
-
-  defp enqueue_cleanup(state) do
-    cleanup = Module.concat(state.config.name, ProviderCleanup)
-
-    Enum.reduce_while(state.provider_ids, {:ok, state}, fn provider_id, {:ok, state} ->
-      with :ok <- ProviderCleanup.enqueue(cleanup, provider_id, state.id),
-           {:ok, state} <- persist(state, %{type: "cleanup_enqueued", provider_id: provider_id, at: now(state)}) do
-        {:cont, {:ok, state}}
-      else
-        _ -> {:halt, {:error, state}}
-      end
-    end)
   end
 
   defp close_after_start_failure(%{store: store} = state, code) do
@@ -432,45 +458,6 @@ defmodule VoiceConverse.Session do
     %{session | state: state}
   end
 
-  defp add_subscriber(state, subscriber) do
-    state = remove_subscriber(state, subscriber)
-    Runtime.cancel_timer(state.transport_timer)
-
-    %{
-      state
-      | subscribers: Map.put(state.subscribers, subscriber, Process.monitor(subscriber)),
-        transport_token: nil,
-        transport_timer: nil
-    }
-  end
-
-  defp remove_subscriber(state, subscriber) do
-    case Map.pop(state.subscribers, subscriber) do
-      {nil, _} ->
-        state
-
-      {monitor, subscribers} ->
-        Process.demonitor(monitor, [:flush])
-        state = %{state | subscribers: subscribers}
-
-        if map_size(subscribers) == 0 do
-          token = make_ref()
-          timer = state.schedule_after.(@transport_grace_ms, {:transport_grace, token})
-          %{state | transport_token: token, transport_timer: timer}
-        else
-          state
-        end
-    end
-  end
-
-  defp reset_idle_timer(state) do
-    Runtime.cancel_timer(state.idle_timer)
-    token = make_ref()
-    timeout = state.config.limits.idle_timeout_seconds * 1_000
-    timer = state.schedule_after.(timeout, {:idle_timeout, token})
-    %{state | idle_token: token, idle_timer: timer}
-  end
-
   defp close_provider(state, action) do
     if ref = state.provider_ref, do: Runtime.close(self(), state.provider, ref, action)
     %{state | provider_ref: nil, audio_queue: :queue.new(), audio_task?: false}
@@ -493,8 +480,4 @@ defmodule VoiceConverse.Session do
   defp provider_code(:provider_quota), do: :provider_quota
   defp provider_code(code) when code in [:provider_auth, :provider_unavailable, :privacy_preflight_failed], do: code
   defp provider_code(_), do: :provider_error
-
-  defp valid_end_reason(reason) do
-    if Enum.any?(ClientErrors.table(), &(&1.code == reason and :end_reason in &1.kinds)), do: reason, else: :unknown
-  end
 end

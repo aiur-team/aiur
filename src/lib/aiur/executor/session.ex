@@ -4,8 +4,11 @@ defmodule Aiur.Executor.Session do
 
   `current/0` is daemon-internal; transport callers must use `public/1`.
   Journal sessions open on the first transcript append; `start_reason` is
-  carried for that producer. Rebinding requires the same nonempty `pid`
-  supplied by the first authenticated hook.
+  carried for that producer. Claude clear/compact rebinding is limited to the
+  attached Claude harness and rejects a supplied pid that differs from the
+  original process. A clear rebind requires a matching SessionEnd hook and is
+  available for 30 seconds; if that hook is lost, the binding recovers after
+  its normal session TTL.
   """
   use GenServer
   alias Aiur.Conversation.{Ingest, Ref}
@@ -27,10 +30,15 @@ defmodule Aiur.Executor.Session do
   def rebind_on_session_start(id, hook), do: GenServer.call(__MODULE__, {:bind, id, hook, true})
   @spec touch(String.t(), DateTime.t()) :: result()
   def touch(id, at), do: GenServer.call(__MODULE__, {:touch, id, at})
+  @spec prepare_clear_rebind(String.t(), map()) :: result()
+  def prepare_clear_rebind(id, hook), do: GenServer.call(__MODULE__, {:prepare_clear_rebind, id, hook})
   @spec detach(String.t(), atom() | String.t()) :: result()
   def detach(id, reason), do: GenServer.call(__MODULE__, {:detach, id, reason})
-  @spec record_offset(String.t(), non_neg_integer()) :: result()
-  def record_offset(id, offset), do: GenServer.call(__MODULE__, {:offset, id, offset})
+  @spec record_offset(String.t() | binding(), non_neg_integer()) :: result()
+  def record_offset(%{binding_id: id} = binding, offset), do: GenServer.call(__MODULE__, {:offset, id, offset, cursor_identity(binding)})
+  def record_offset(id, offset), do: GenServer.call(__MODULE__, {:offset, id, offset, nil})
+  @spec record_checkpoint(binding(), non_neg_integer(), map()) :: result()
+  def record_checkpoint(binding, offset, format), do: GenServer.call(__MODULE__, {:checkpoint, binding, offset, format})
   @spec public(binding()) :: map()
   def public(binding), do: Map.drop(binding, [:transcript_path, :cwd, :pid])
   @spec rejected_counts() :: map()
@@ -72,7 +80,7 @@ defmodule Aiur.Executor.Session do
     with :ok <- attached(state.binding, id),
          :ok <- valid_hook(hook),
          :ok <- accept_session(state.binding, hook, rebind?, state.clock.()) do
-      bind(state, hook, rebind?)
+      bind(state, hook, rebind?, state.clock.())
     else
       {:error, reason} -> reject(state, reason)
     end
@@ -100,10 +108,37 @@ defmodule Aiur.Executor.Session do
     end
   end
 
-  def handle_call({:offset, id, offset}, _from, state) when is_integer(offset) and offset >= 0 do
-    case attached(state.binding, id) do
+  def handle_call({:prepare_clear_rebind, id, hook}, _from, state) do
+    with :ok <- attached(state.binding, id),
+         :ok <- valid_hook(hook),
+         true <-
+           hook.event == "SessionEnd" and hook.reason == "clear" and hook.harness == "claude" and hook.session_id == state.binding.provider_session_id and is_binary(state.binding.pid) and
+             hook.pid == state.binding.pid do
+      end_binding(state.binding, "clear")
+      binding = Map.merge(state.binding, %{clear_rebind_pid: hook.pid, clear_rebind_until: DateTime.to_iso8601(DateTime.add(state.clock.(), 30, :second)), takeover_armed: false})
+      reply_saved(%{state | binding: binding})
+    else
+      false -> reject(state, :foreign_session)
+      {:error, reason} -> reject(state, reason)
+    end
+  end
+
+  def handle_call({:offset, id, offset, expected}, _from, state) when is_integer(offset) and offset >= 0 do
+    case offset_binding(state.binding, id, expected) do
       :ok ->
         reply_saved(%{state | binding: Map.put(state.binding, :transcript_offset, offset)})
+
+      {:error, reason} ->
+        reject(state, reason)
+    end
+  end
+
+  def handle_call({:checkpoint, binding, offset, format}, _from, state) when is_integer(offset) and offset >= 0 do
+    case offset_binding(state.binding, binding.binding_id, cursor_identity(binding)) do
+      :ok ->
+        updated = %{state.binding | transcript_offset: offset, transcript_format: format}
+        updated = if is_binary(Map.get(format, :codex_cli_version)), do: Map.put(updated, :codex_cli_version, format.codex_cli_version), else: updated
+        reply_saved(%{state | binding: updated})
 
       {:error, reason} ->
         reject(state, reason)
@@ -116,15 +151,18 @@ defmodule Aiur.Executor.Session do
   def handle_info({:persist_touch, token}, %{timer: {_timer, token}} = state), do: {:noreply, save(%{state | timer: nil})}
   def handle_info({:persist_touch, _token}, state), do: {:noreply, state}
 
-  defp bind(state, hook, rebind?) do
+  defp bind(state, hook, rebind?, now) do
     binding = state.binding
     changed? = binding.provider_session_id != hook.session_id
-    stale? = not live?(binding, state.clock.())
+    stale? = not live?(binding, now)
     reason = if rebind?, do: hook.source, else: "start"
-    if changed?, do: end_binding(binding, if(stale?, do: "detached", else: reason))
+    clear_already_ended? = clear_rebind_live?(binding, now)
+    if changed? and not clear_already_ended?, do: end_binding(binding, if(stale?, do: "detached", else: reason))
 
-    updated = provider_fields(binding, hook, state.clock.())
+    updated = provider_fields(binding, hook, now)
+    updated = if updated.transcript_path != binding.transcript_path, do: Map.put(updated, :transcript_offset, 0), else: updated
     updated = if changed?, do: Map.merge(updated, %{start_reason: reason, transcript_offset: 0}), else: updated
+    updated = if changed?, do: Map.drop(updated, [:clear_rebind_pid, :clear_rebind_until]), else: updated
 
     if Map.drop(updated, [:last_hook_at]) == Map.drop(binding, [:last_hook_at]), do: reply_touched(%{state | binding: updated}), else: reply_saved(%{state | binding: updated})
   end
@@ -144,11 +182,19 @@ defmodule Aiur.Executor.Session do
     })
   end
 
+  defp cursor_identity(binding), do: Map.take(binding, [:binding_id, :generation, :provider_session_id, :transcript_path, :locator_hash])
+
+  defp offset_binding(binding, id, expected) do
+    with :ok <- attached(binding, id) do
+      if is_nil(expected) or cursor_identity(binding) == expected, do: :ok, else: {:error, :binding_changed}
+    end
+  end
+
   defp valid_consumer?(opts), do: is_nil(Map.get(opts, :consumer_id)) or is_binary(Map.get(opts, :consumer_id))
 
   defp accept_session(binding, hook, rebind?, now) do
     cond do
-      rebind? -> validate_rebind(binding, hook)
+      rebind? -> validate_rebind(binding, hook, now)
       binding.takeover_armed or not live?(binding, now) -> :ok
       binding.provider_session_id in [nil, hook.session_id] -> same_process(binding, hook)
       true -> {:error, :foreign_session}
@@ -159,11 +205,26 @@ defmodule Aiur.Executor.Session do
     if binding.pid && Map.get(hook, :pid) not in [nil, binding.pid], do: {:error, :foreign_session}, else: :ok
   end
 
-  defp validate_rebind(binding, hook) do
-    if binding.harness == "claude" and binding.state == "attached" and
-         Map.get(hook, :source) in ["clear", "compact", "resume", "fork"] and
-         is_binary(binding.pid) and binding.pid != "" and Map.get(hook, :pid) == binding.pid, do: :ok, else: {:error, :foreign_session}
+  defp validate_rebind(binding, %{source: "clear"} = hook, now) do
+    pending? = Map.get(binding, :clear_rebind_pid) == hook.pid and is_binary(hook.pid) and clear_rebind_live?(binding, now)
+    if binding.harness == "claude" and binding.state == "attached" and pending? and hook.session_id != binding.provider_session_id, do: :ok, else: {:error, :foreign_session}
   end
+
+  defp validate_rebind(binding, hook, _now) do
+    if binding.harness == "claude" and binding.state == "attached" and
+         hook.session_id == binding.provider_session_id and
+         Map.get(hook, :source) in ["compact", "resume", "fork"] and
+         Map.get(hook, :pid) in [nil, binding.pid], do: :ok, else: {:error, :foreign_session}
+  end
+
+  defp clear_rebind_live?(%{clear_rebind_until: until}, now) when is_binary(until) do
+    case DateTime.from_iso8601(until) do
+      {:ok, at, _} -> DateTime.compare(now, at) != :gt
+      _ -> false
+    end
+  end
+
+  defp clear_rebind_live?(_, _), do: false
 
   defp valid_hook(%{session_id: id} = hook) when is_binary(id) and id != "" do
     if Enum.all?([:transcript_path, :cwd, :pid], &(is_nil(Map.get(hook, &1)) or is_binary(Map.get(hook, &1)))), do: :ok, else: {:error, :invalid_hook}
@@ -183,8 +244,12 @@ defmodule Aiur.Executor.Session do
   defp projection(%{binding: nil}), do: :none
   defp projection(state), do: {:ok, Map.put(state.binding, :live?, live?(state.binding, state.clock.()))}
 
-  defp end_binding(%{provider_session_id: id, state: state}, reason) when is_binary(id) and state != "detached",
-    do: Ingest.end_session(Ref.executor(), id, reason)
+  defp end_binding(%{provider_session_id: id, state: state} = binding, reason) when is_binary(id) and state != "detached" do
+    case {binding.harness, Process.whereis(Aiur.Executor.TranscriptIngest)} do
+      {harness, pid} when harness in ["claude", "codex"] and is_pid(pid) -> send(pid, {:end_binding, id, reason})
+      _ -> Ingest.end_session(Ref.executor(), id, reason)
+    end
+  end
 
   defp end_binding(_binding, _reason), do: :ok
   defp locator_hash(nil), do: nil
@@ -215,7 +280,7 @@ defmodule Aiur.Executor.Session do
 
   defp save(state) do
     if state.timer, do: Process.cancel_timer(elem(state.timer, 0))
-    JsonStore.write!(state.path, state.binding, mode: 0o600)
+    JsonStore.write_or_drop(state.path, state.binding, mode: 0o600)
     %{state | written_at: System.monotonic_time(:millisecond), timer: nil}
   end
 end

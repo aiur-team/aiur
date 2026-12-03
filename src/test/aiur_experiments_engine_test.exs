@@ -71,9 +71,19 @@ defmodule AiurExperimentsEngineTest do
     refute output =~ "$(touch unwanted)"
   end
 
+  test "amend transports the intervention timestamp through RPC" do
+    args = ["baseline", "--change-at", "2026-12-16T18:00:00Z", "--json"]
+    assert {output, 0} = run_engine(["experiments", "amend" | args])
+    assert output =~ "verb: :amend"
+    for arg <- args, do: assert(output =~ Base.encode64(arg))
+  end
+
   test "rejects absent verbs and a line lacking its reference before invoking RPC" do
     assert {output, 64} = run_engine(["experiments"])
-    assert output =~ "expects list, show, events, metrics, create or freeze"
+
+    assert output =~
+             "expects list, show, events, metrics, create, freeze, amend or import-baseline"
+
     assert {output, 64} = run_engine(["experiments", "create", "--line", "release"])
     assert output =~ "requires type:ref"
     refute output =~ "RPC:"

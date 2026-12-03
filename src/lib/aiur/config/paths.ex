@@ -74,7 +74,7 @@ defmodule Aiur.Config.Paths do
   @doc "Resolves the build queue directory beneath the instance- and project-qualified state root."
   @spec build_queue_dir() :: {:ok, Path.t()} | {:error, atom()}
   def build_queue_dir do
-    with {:ok, root} <- decision_state_dir() do
+    with {:ok, root} <- Aiur.Project.state_dir() do
       {:ok, Path.join(root, "build-queue")}
     end
   end
@@ -106,6 +106,15 @@ defmodule Aiur.Config.Paths do
     case Application.get_env(:aiur, :outbound_events_state_dir) do
       path when is_binary(path) and path != "" -> {:ok, path}
       _ -> with {:ok, root} <- decision_state_dir(), do: {:ok, Path.join(root, "outbound-events")}
+    end
+  end
+
+  @doc "Resolves the daemon-private remote-write replay store directory."
+  @spec control_replay_state_dir() :: {:ok, Path.t()} | {:error, atom()}
+  def control_replay_state_dir do
+    case Application.get_env(:aiur, :control_replay_state_dir) do
+      path when is_binary(path) and path != "" -> {:ok, path}
+      _ -> with {:ok, root} <- decision_state_dir(), do: {:ok, Path.join(root, "control-replay")}
     end
   end
 
@@ -145,7 +154,7 @@ defmodule Aiur.Config.Paths do
   def build_features_state_dir do
     case Application.get_env(:aiur, :build_features_state_dir) do
       path when is_binary(path) and path != "" -> {:ok, path}
-      _ -> with {:ok, root} <- decision_state_dir(), do: {:ok, Path.join(root, "build-features")}
+      _ -> with {:ok, root} <- Aiur.Project.state_dir(), do: {:ok, Path.join(root, "build-features")}
     end
   end
 
@@ -154,7 +163,7 @@ defmodule Aiur.Config.Paths do
   def epic_overrides_state_dir do
     case Application.get_env(:aiur, :epic_overrides_state_dir) do
       path when is_binary(path) and path != "" -> {:ok, path}
-      _ -> with {:ok, root} <- decision_state_dir(), do: {:ok, Path.join(root, "epic-overrides")}
+      _ -> with {:ok, root} <- Aiur.Project.state_dir(), do: {:ok, Path.join(root, "epic-overrides")}
     end
   end
 
@@ -449,8 +458,7 @@ defmodule Aiur.Config.Paths do
     with {:ok, instance_key} <- decision_instance_key(),
          {:ok, project_leaf} <- decision_project_leaf() do
       root = decision_state_root()
-      candidate = Path.join([root, instance_key, project_leaf])
-      contain_within_root(root, candidate)
+      contain_within_root(root, Path.join([root, instance_key, project_leaf]))
     end
   end
 
@@ -477,7 +485,8 @@ defmodule Aiur.Config.Paths do
   end
 
   defp decision_state_root do
-    Aiur.TestRunState.decision_state_root(Path.join(File.cwd!(), ".aiur-state"))
+    {:ok, cwd} = :prim_file.get_cwd()
+    Aiur.TestRunState.decision_state_root(Path.join(List.to_string(cwd), ".aiur-state"))
   end
 
   defp contain_within_root(root, candidate) do

@@ -33,6 +33,65 @@ update_branch_handoff() {
       return 0
       ;;
   esac
-  return 1
+  shift 2
+  queued_update_branch "$@"
 }
 
+# Resolve the same PR selector that update-branch will use, including --repo.
+# A live queue read is needed only for an approved PR.
+queued_update_branch() {
+  argc=$#
+  while [ "$argc" -gt 0 ]; do
+    arg=$1
+    shift
+    case "$arg" in --rebase|--rebase=*) ;; *) set -- "$@" "$arg" ;; esac
+    argc=$((argc - 1))
+  done
+
+  approved_url=$("$0" pr view "$@" --json url,reviewDecision --jq 'select(.reviewDecision == "APPROVED") | .url' 2>/dev/null || true)
+  case "$approved_url" in
+    https://github.com/*/*/pull/*) ;;
+    *) return 1 ;;
+  esac
+
+  pr_path=${approved_url#https://github.com/}
+  pr_repo=${pr_path%/pull/*}
+  pr_number=${pr_path##*/}
+  case "$pr_number" in *[!0-9]*|'') return 1 ;; esac
+
+  queued=$("$0" api graphql \
+    -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){isInMergeQueue reviewDecision}}}' \
+    -f o="${pr_repo%%/*}" -f r="${pr_repo#*/}" -F n="$pr_number" \
+    --jq '.data.repository.pullRequest | .isInMergeQueue and .reviewDecision == "APPROVED"' 2>/dev/null || true)
+
+  [ "$queued" = true ] || return 1
+  printf '%s\n' "aiur: refusing gh pr update-branch: approved PR #$pr_number is in the merge queue and updating its base would remove it" >&2
+  return 0
+}
+
+
+# An agent hands off through aiur_set_ticket_state, which gates the PR body; a raw
+# label write to a handoff state skips that gate.
+state_label_write() {
+  label_next_adds=0
+  case "${1:-} ${2:-}" in
+    "issue edit"|"pr edit") label_command=edit ;;
+    *)
+      label_command=
+      [ "${1:-}" = api ] && [ "$direction" = write ] && label_command=api
+      ;;
+  esac
+  [ -n "$label_command" ] || return 1
+
+  for label_arg in "$@"; do
+    case "$label_command:$label_next_adds:$label_arg" in
+      edit:1:*agent:ci-wait*|edit:1:*agent:human-review*|edit:*:--add-label=*agent:ci-wait*|edit:*:--add-label=*agent:human-review*|api:*:*agent:ci-wait*|api:*:*agent:human-review*)
+        unset label_command label_next_adds label_arg
+        return 0
+        ;;
+    esac
+    case "$label_arg" in --add-label|-l) label_next_adds=1 ;; *) label_next_adds=0 ;; esac
+  done
+  unset label_command label_next_adds label_arg
+  return 1
+}

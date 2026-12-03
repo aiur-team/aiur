@@ -1,7 +1,7 @@
 defmodule Aiur.GitHub.HumanReviewGateTest do
   use Aiur.TestSupport
 
-  alias Aiur.GitHub.{Client, HumanReviewGate, ResourceStore}
+  alias Aiur.GitHub.{Client, HumanReviewEvidence, HumanReviewGate, ResourceStore}
 
   @token_cache_key {Aiur.GitHub.Access.Token, :resolved_token}
   @tested_head String.duplicate("a", 40)
@@ -79,6 +79,14 @@ defmodule Aiur.GitHub.HumanReviewGateTest do
                )
     end
 
+    test "leaves invalid Local tests formatting to CI when the tested head matches" do
+      malformed_body = String.replace(local_tests_body(@tested_head), "Policy: partial", "Policy: invalid")
+      pr = Map.put(pr(@tested_head, @tested_head), "body", malformed_body)
+
+      assert {:error, "Local tests Policy must be all, partial or none"} = Aiur.LocalTestEvidence.parse(malformed_body)
+      assert :ok = HumanReviewEvidence.verify(pr)
+    end
+
     test "returns unverified_review_threads error when open PR has unaddressed comments" do
       assert {:error, {:unverified_review_threads, detail}} =
                HumanReviewGate.verify_human_review_ready("42",
@@ -115,7 +123,7 @@ defmodule Aiur.GitHub.HumanReviewGateTest do
       assert detail.reason == "Local tests Tested head does not match PR head"
     end
 
-    test "carries stale evidence only across merge-only commits with identical PR contribution" do
+    test "requires fresh test evidence after a merge that leaves the PR contribution identical" do
       request_fun = fn req ->
         cond do
           req.method == :get and req.url =~ "/pulls?" ->
@@ -144,39 +152,8 @@ defmodule Aiur.GitHub.HumanReviewGateTest do
         end
       end
 
-      assert :ok = HumanReviewGate.verify_human_review_ready("42", request_fun: request_fun, bot_account: "aiur-bot")
-    end
-
-    test "rejects stale evidence when a merge-only commit changes the PR contribution" do
-      request_fun = fn req ->
-        cond do
-          req.method == :get and req.url =~ "/pulls?" ->
-            {:ok, %{status: 200, body: [pr(@tested_head, @current_head)]}}
-
-          req.method == :get and req.url =~ "/pulls/77" ->
-            {:ok, %{status: 200, body: pr(@tested_head, @current_head)}}
-
-          req.method == :get and req.url =~ "/compare/#{@tested_head}...#{@current_head}" ->
-            {:ok, %{status: 200, body: %{"status" => "ahead", "total_commits" => 1, "commits" => [%{"parents" => [%{}, %{}]}]}}}
-
-          req.method == :get and req.url =~ "/compare/main...#{@tested_head}" ->
-            {:ok, %{status: 200, body: comparison("old-base")}}
-
-          req.method == :get and req.url =~ "/compare/main...#{@current_head}" ->
-            {:ok, %{status: 200, body: comparison("new-base", [{"src/lib/a.ex", "current", "@@ -1,1 +1,1 @@\n-old\n+new"}])}}
-
-          req.method == :get and req.url =~ "/compare/old-base...new-base" ->
-            {:ok, %{status: 200, body: %{"status" => "ahead", "files" => []}}}
-
-          true ->
-            blocking_thread_request_fun([]).(req)
-        end
-      end
-
-      assert {:error, {:stale_pr_body_evidence, detail}} =
+      assert {:error, {:stale_pr_body_evidence, %{tested_head: @tested_head, head_sha: @current_head}}} =
                HumanReviewGate.verify_human_review_ready("42", request_fun: request_fun, bot_account: "aiur-bot")
-
-      assert detail.body_update_line == "Tested head: #{@current_head}"
     end
 
     # #1756: reverting an approved PR to rework deadlocks the ticket — the

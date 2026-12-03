@@ -1,11 +1,13 @@
 defmodule Aiur.Orchestrator.DispatchCycleCompletion do
   @moduledoc false
 
+  alias Aiur.Handoff.Timings
   alias Aiur.Orchestrator.DispatchCycleLiveness
   alias Aiur.Orchestrator.{Lifecycle, State, StatusReport, TrackerHealth}
 
   @spec finish(State.t()) :: State.t()
   def finish(state) do
+    if state.poll_cycles_completed == 0, do: Timings.complete_cold_poll()
     schedule = TrackerHealth.poll_schedule(state)
 
     state =
@@ -19,6 +21,8 @@ defmodule Aiur.Orchestrator.DispatchCycleCompletion do
       |> Map.put(:last_dispatch_poll_at_ms, System.monotonic_time(:millisecond))
       # Hints whose budget this cycle exhausted are pruned after they are counted.
       |> TrackerHealth.prune_queued_demand_hints()
+
+    :telemetry.execute([:aiur, :orchestrator, :dispatch_cycle, :stop], %{poll_cycles_completed: state.poll_cycles_completed}, %{})
 
     # Publish the effective cadence after composing idle widening and GitHub floors.
     :ok = TrackerHealth.publish_poll_cadence(state, schedule)

@@ -3,9 +3,9 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 python3 - "$repo_root" <<'PY'
+import json
 from pathlib import Path
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -49,8 +49,8 @@ def write(repo, files):
             path.write_bytes(data)
 
 
-def run(repo, expected, snippet='', *args):
-    result = subprocess.run(['python3', str(checker), *args], cwd=repo, capture_output=True, text=True)
+def run(repo, expected, snippet='', *args, env=None):
+    result = subprocess.run(['python3', str(checker), *args], cwd=repo, capture_output=True, text=True, env=env)
     assert result.returncode == expected, (args, result.returncode, result.stdout, result.stderr)
     assert snippet in result.stdout + result.stderr, (snippet, result.stdout, result.stderr)
     return result.stdout
@@ -169,42 +169,77 @@ with tempfile.TemporaryDirectory(prefix='file-size-', dir=os.environ.get('TMPDIR
     head = commit(repo)
     assert git(repo, 'diff', '--name-only', base, head) == 'website/docs-app/oversized.md'
 
-    # Lockfile class: a fake npm "regenerates" whatever FAKE_LOCK holds, so each case controls the tool's output.
-    tools = root / 'tools'
+    # The tool fixture produces known bytes independently of the committed candidate.
+    tools = root / 'package-manager-bin'
     tools.mkdir()
-    (tools / 'npm').write_text('#!/bin/sh\ncp "$FAKE_LOCK" package-lock.json\n')
-    (tools / 'npm').chmod(0o755)
-    generated = lines(3028)
-    (root / 'generated').write_bytes(generated)
-    lock_env = dict(os.environ, FAKE_LOCK=str(root / 'generated'))
+    for tool, target, args in (
+        ('npm', 'package-lock.json', 'install --package-lock-only --ignore-scripts --no-audit --no-fund'),
+        ('bun', 'bun.lock', 'install --lockfile-only --ignore-scripts'),
+    ):
+        executable = tools / tool
+        executable.write_text(
+            '#!/bin/sh\nset -eu\n'
+            f'test "$*" = "{args}"\n'
+            'test -f package.json\n'
+            f'cp "$LOCKFILE_FIXTURE" {target}\n'
+        )
+        executable.chmod(0o755)
+    known = root / 'expected-lockfile'
+    known.write_bytes(lines(502))
+    tool_env = dict(os.environ, PATH=f'{tools}{os.pathsep}{os.environ["PATH"]}', LOCKFILE_FIXTURE=str(known))
+    unavailable = dict(tool_env, LOCKFILE_FIXTURE=str(root / 'missing-lockfile'))
 
-    def lock_case(title, files, expected, snippet, env):
-        write(repo, {'pkg/package.json': b'{}\n', 'pkg/package-lock.json': None, 'pkg/data.json': None})
-        base = commit(repo)
-        write(repo, files)
-        head = commit(repo)
-        result = subprocess.run(['python3', str(checker), '--base', base, '--head', head], cwd=repo,
-                                env=env, capture_output=True, text=True)
-        assert result.returncode == expected and snippet in result.stdout, (title, result)
-        print(f'PASS: {title}')
+    lockfile = 'packages/streamdeck/package-lock.json'
+    bun_lockfile = 'website/bun.lock'
+    write(repo, {lockfile: lines(501), 'packages/streamdeck/package.json': b'{}\n',
+                 'website/package.json': b'{}\n'})
+    base = commit(repo)
+    write(repo, {lockfile: lines(502), bun_lockfile: lines(502)})
+    generated = commit(repo)
+    output = run(repo, 0, f'{lockfile}: lockfile regenerates identically',
+                 '--base', base, '--head', generated, env=tool_env)
+    assert f'{bun_lockfile}: lockfile regenerates identically' in output, output
+    print('PASS: regenerated npm and Bun lockfiles can exceed 500 lines')
 
-    with_tools = dict(lock_env, PATH=f'{tools}:{os.environ["PATH"]}')
-    offline = root / 'offline'
-    offline.mkdir()
-    (offline / 'npm').write_text('#!/bin/sh\nexit 1\n')
-    (offline / 'npm').chmod(0o755)
-    no_tools = dict(lock_env, PATH=f'{offline}:{os.environ["PATH"]}')
-    lock_case('generated lockfile above 500 lines is exempt', {'pkg/package-lock.json': generated}, 0,
-              'pkg/package-lock.json: 3028 lines; exempt', with_tools)
-    lock_case('hand-edited lockfile fails', {'pkg/package-lock.json': generated.replace(b'x', b'y', 1)}, 1,
-              'pkg/package-lock.json: base 0 -> head 3028', with_tools)
-    lock_case('lockfile fails closed when the registry is unreachable', {'pkg/package-lock.json': generated}, 1,
-              'lockfile unverified', no_tools)
-    lock_case('501-line non-lockfile JSON still fails', {'pkg/data.json': lines(501)}, 1,
-              'pkg/data.json: base 0 -> head 501', with_tools)
+    write(repo, {lockfile: lines(501) + b'y\n'})
+    edited_lockfile = commit(repo)
+    run(repo, 1, f'{lockfile}: regeneration did not reproduce', '--base', generated,
+        '--head', edited_lockfile, env=tool_env)
+    print('PASS: same-size lockfile edit fails byte comparison')
+
+    write(repo, {lockfile: lines(499)})
+    smaller = commit(repo)
+    run(repo, 1, f'{lockfile}: regeneration did not reproduce', '--base', generated,
+        '--head', smaller, env=tool_env)
+    print('PASS: edited lockfile below 500 lines fails byte comparison')
+
+    run(repo, 1, f'{lockfile}: could not regenerate lockfile', '--base', base, '--head', generated, env=unavailable)
+    run(repo, 0, '', '--base', generated, '--head', generated, env=unavailable)
+    print('PASS: generator failure is rejected for changed lockfiles and unchanged lockfiles are skipped')
+
+    for replacement in (b'\0binary', ('symlink', 'package.json')):
+        write(repo, {lockfile: None})
+        write(repo, {lockfile: replacement})
+        replacement_head = commit(repo)
+        run(repo, 1, f'{lockfile}: generated lockfile must be a regular text file',
+            '--base', generated, '--head', replacement_head, env=tool_env)
+    print('PASS: binary and symlink lockfile replacements are rejected')
+
+    lookalike = 'pkg/package-lock.json'
+    write(repo, {lockfile: None})
+    write(repo, {lockfile: lines(502)})
+    write(repo, {lookalike: lines(502)})
+    head = commit(repo)
+    run(repo, 1, f'{lookalike}: base 0 -> head 502', '--base', generated, '--head', head, env=tool_env)
+    print('PASS: unlisted lockfile path remains gated')
+
+    # The fixture already contains one ordinary oversized docs path at both revisions.
+    report = json.loads(run(repo, 0, '', '--census', base, head, '--json'))
+    assert report['ordinary_oversized_files'] == {'base': 1, 'head': 2}, report
+    run(repo, 0, 'Ordinary oversized files: 1 (base), 2 (head).', '--census', base, head)
+    print('PASS: census counts ordinary oversized paths and excludes allowlisted lockfiles')
 
     # Census fixtures use unique lines so rename similarity and edit churn are real.
-    import json
     content = b''.join(f'line {i}\n'.encode() for i in range(100))
     edited = content.replace(b'line ', b'edit ', 10)
     census_cases = [

@@ -1,48 +1,13 @@
 defmodule AiurWeb.ConversationLive do
   @moduledoc "Paged durable conversation with a bounded live chronology and listener-mode composer."
   use Phoenix.LiveView, layout: {AiurWeb.Layouts, :app}
-  alias AiurWeb.Conversation.{CommandCards, Commands, Components, Composer, ComposerEvents, EventComponents, Navigation, Paging, Presenter}
+  alias AiurWeb.Conversation.{CommandCards, Commands, Components, Composer, ComposerEvents, EventComponents, Navigation, Paging, Session}
 
   @decision_events AiurWeb.OperatorControlCenter.DecisionEvents.events()
 
   @impl true
   def mount(%{"conversation_id" => id}, session, socket) do
-    principal = AiurWeb.Conversation.Access.principal(session, socket)
-
-    socket =
-      socket
-      |> assign(
-        id: id,
-        principal: principal,
-        can_reveal: AiurWeb.Conversation.Access.can_reveal?(principal),
-        state: :loading,
-        page: nil,
-        positions: [],
-        revealed_positions: MapSet.new(),
-        live_head: 0,
-        sessions: [],
-        last_entry: nil,
-        read_error: nil,
-        degraded: false,
-        at_bottom: true,
-        new_below: 0,
-        reason: nil,
-        mode: :tail,
-        highlight_pos: nil,
-        age: Presenter.age(nil, DateTime.utc_now())
-      )
-      |> stream_configure(:entries, dom_id: &"entry-#{&1.pos}")
-      |> stream(:entries, [])
-      |> ComposerEvents.init()
-      |> Navigation.init()
-      |> Commands.init()
-
-    if connected?(socket) do
-      Process.send_after(self(), :age_tick, 30_000)
-      {:ok, socket |> Paging.subscribe() |> Navigation.load() |> Commands.subscribe()}
-    else
-      {:ok, socket}
-    end
+    Session.mount(id, session, socket)
   end
 
   @impl true
@@ -142,7 +107,8 @@ defmodule AiurWeb.ConversationLive do
               class={@highlight_pos == entry.pos && Navigation.highlight?(@anchors, entry.pos, @jump_placement) && "conversation-highlight"}
               aria-current={if @highlight_pos == entry.pos && Navigation.highlight?(@anchors, entry.pos, @jump_placement), do: "location"}
               data-jump-target={to_string(@highlight_pos == entry.pos && Navigation.highlight?(@anchors, entry.pos, @jump_placement))} >
-              <Components.entry entry={entry} sessions={@sessions} can_reveal={@can_reveal} />
+              <Components.session_divider :for={session <- @sessions} :if={@executor? && entry.kind == "reasoning" && session.first_pos == entry.pos} session={session} />
+              <Components.entry :if={not @executor? or entry.kind != "reasoning"} entry={entry} sessions={@sessions} can_reveal={@can_reveal} />
               <CommandCards.cards rows={@decision_page.decisions} slots={@command_slots} actions={@decision_actions} writable={@writable} slot={{:at_pos, entry.pos}} />
               <EventComponents.entry_marker anchors={@anchors} pos={entry.pos} highlight_pos={if Navigation.highlight?(@anchors, entry.pos, @jump_placement), do: nil, else: @highlight_pos} />
             </div>
@@ -150,7 +116,7 @@ defmodule AiurWeb.ConversationLive do
         </div>
       </div>
       <button :if={@new_below > 0} id="conversation-new" phx-click="jump_latest">{@new_below} new entries below</button>
-      <Composer.composer writable={@writable} target={@composer_target} draft={@draft} overlay={@delivery_overlay} listener={@composer_listener} />
+      <Composer.composer writable={@writable} target={@composer_target} draft={@draft} overlay={@delivery_overlay} listener={@composer_listener} capability={@composer_capability} />
     </section>
     """
   end

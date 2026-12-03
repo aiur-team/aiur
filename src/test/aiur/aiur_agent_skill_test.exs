@@ -211,10 +211,10 @@ defmodule Aiur.AiurAgentSkillTest do
   end
 
   test "bounded operator questions require clickable Decision options" do
-    skill = File.read!(Path.join(@claude_skill, "SKILL.md"))
+    command_skill = File.read!(Path.join(@claude_skill, "../aiur-command/SKILL.md"))
     relay = File.read!(Path.join(@claude_skill, "emit-and-subscribe.md"))
 
-    assert skill =~ "A question phrased as “A or B?” must produce clickable A/B options"
+    assert command_skill =~ "A question phrased as “A or B?” must produce clickable A/B options"
     assert relay =~ "**2–3 suggested responses**"
     assert relay =~ "putting the recommended option first"
     assert relay =~ "`recommendation.option_id` at its `id`"
@@ -326,8 +326,9 @@ defmodule Aiur.AiurAgentSkillTest do
     assert stub_doc =~ "commit and push the dependency before emitting readiness"
     assert stub_doc =~ "same validated `ref` and `sha`"
     assert stub_doc =~ "matching validated branch-push"
-    assert stub_doc =~ "local pause generation"
-    assert stub_doc =~ ~s|reason: "dependency", blocker_identifier: "N"|
+    assert stub_doc =~ "Don't emit a dependency `pause.request`"
+    assert stub_doc =~ "only an Executor-confirmed link pauses you"
+    assert shared_prompt =~ "Never emit a dependency `pause.request` for a blocker you declared"
     assert stub_doc =~ "publish the integrated commit before announcing readiness"
     assert stub_doc =~ "When you produce a dependency"
     assert stub_doc =~ "responsible for the readiness signal"

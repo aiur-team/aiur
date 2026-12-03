@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.Reconciler do
   require Logger
 
   alias Aiur.{CurrentRunMembership, Issue, Tracker, TrackerIdentity}
+  alias Aiur.Orchestrator.PauseResume.QueuedResumes
   alias Aiur.Orchestrator.Reconciler.{Divergence, Nonterminal, Reactivation}
 
   alias Aiur.Orchestrator.{LifecycleFenceExpiry, PushRouting, RuntimeWatchdog}
@@ -81,7 +82,7 @@ defmodule Aiur.Orchestrator.Reconciler do
     visible_running_ids = MapSet.new(visible_running_issues, & &1.id)
     missing_ids = Enum.reject(running_ids, &MapSet.member?(visible_running_ids, &1))
 
-    state = reconcile_running_issue_states(visible_running_issues, state)
+    state = visible_running_issues |> reconcile_running_issue_states(state) |> QueuedResumes.drain(visible_running_issues)
     refresh_running_issue_ids(state, missing_ids, "missing running", fetch_fun)
   end
 
@@ -119,6 +120,7 @@ defmodule Aiur.Orchestrator.Reconciler do
         |> merge_running_issue_cache(cache, issue_ids)
         |> reconcile_refreshed_running_issues(issues)
         |> reconcile_missing_running_issue_ids(issue_ids, issues)
+        |> QueuedResumes.drain(issues)
         |> prune_running_issue_cache()
 
       # Conditional fetchers surface the cache even on failure: ETags learned
@@ -197,9 +199,23 @@ defmodule Aiur.Orchestrator.Reconciler do
   def reconcile_running_issue_states([], state, _active_states, _terminal_states), do: state
 
   def reconcile_running_issue_states([issue | rest], state, active_states, terminal_states) do
+    project_running_ownership(issue, state)
     {next, effects} = reconcile_issue_effects(issue, state, active_states, terminal_states, &MembershipLifecycle.observe/2, &CurrentRunMembership.mark_reconciled/1)
     reconcile_running_issue_states(rest, TicketTransition.apply_effects(next, effects), active_states, terminal_states)
   end
+
+  # Per-poll ownership projection for tickets this daemon is running: polled labels only, no extra
+  # GitHub read. Off the orchestrator process so a label write never stalls reconciliation.
+  defp project_running_ownership(%Issue{id: id} = issue, %State{running: running}) do
+    if Map.has_key?(running, id) do
+      poll = Application.get_env(:aiur, :ownership_poll_fun, &Aiur.Ownership.poll_reconcile/1)
+      Task.start(fn -> poll.(issue) end)
+    end
+
+    :ok
+  end
+
+  defp project_running_ownership(_issue, _state), do: :ok
 
   @spec reconcile_issue_state(Issue.t() | term(), State.t(), MapSet.t(), MapSet.t()) :: State.t()
   def reconcile_issue_state(issue, state, active_states, terminal_states) do

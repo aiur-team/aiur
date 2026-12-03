@@ -30,11 +30,13 @@ defmodule Aiur.GitHub.Listeners.Comments.TargetSelection do
   @doc false
   @spec reconcile_targets_for_poll(Cursor.t(), Input.t(), keyword()) :: MapSet.t(String.t())
   def reconcile_targets_for_poll(%Cursor{reconcile_targets: targets}, %Input{} = _input, opts) do
+    limit = if opts[:repo_stream_only], do: 0, else: reconcile_target_limit(opts)
+
     targets
     |> MapSet.to_list()
     |> normalize_comment_targets()
     |> Enum.sort()
-    |> Enum.take(reconcile_target_limit(opts))
+    |> Enum.take(limit)
     |> MapSet.new()
   end
 

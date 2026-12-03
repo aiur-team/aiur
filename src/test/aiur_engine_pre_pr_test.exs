@@ -68,9 +68,12 @@ defmodule AiurEnginePrePrTest do
     pr_json = Path.join(fixture, "pr.json")
 
     body =
-      "## Local tests\n\nPolicy: partial\nTested head: " <>
+      "## Summary\n\n- `kept` as written -> here\n\n## Local tests\n\nPolicy: partial\nTested head: " <>
         String.duplicate("a", 40) <>
-        "\nBase: `main` @ `" <> sha <> "`\nSelection: focused\n- `mix test` -> pass\n"
+        "\nBase: `main` @ `" <>
+        sha <>
+        "`\nSelection: focused\n- `mix test` -> pass\n" <>
+        "- `mix credo --strict` (changed files) -> no issues\n- `mix lint` on src -> pass\n"
 
     # Each refresh rewrites pr.json, so every run starts again from this seed.
     File.write!(
@@ -135,6 +138,11 @@ defmodule AiurEnginePrePrTest do
     assert refreshed =~ "Base: main @ #{sha}\n"
     refute refreshed =~ "Tested head: `"
     refute refreshed =~ "Base: `"
+    # #6143: the refresh moves a note out from between the closing backtick and ->, inside Local tests only.
+    assert refreshed =~ "- `mix credo --strict` -> no issues (changed files)\n"
+    assert refreshed =~ "- `mix lint` -> pass (on src)\n"
+    assert refreshed =~ "- `mix test` -> pass\n"
+    assert refreshed =~ "- `kept` as written -> here\n"
 
     {output, failed_refresh} = run_refresh(fixture, repo, [{"FAIL_EDIT", "1"}])
 
@@ -282,6 +290,40 @@ defmodule AiurEnginePrePrTest do
     assert File.read!(Path.join(fixture, "nice-command")) =~ "-n 10"
   end
 
+  test "pre-pr activates mise before isolating the scoped test environment" do
+    fixture = fixture("mise-before-isolation")
+    repo = Path.join(fixture, "repo")
+    git!(repo, ["switch", "-c", "feature"])
+    File.cp!(Path.expand("../../scripts/with-test-environment.sh", __DIR__), Path.join(repo, "scripts/with-test-environment.sh"))
+    git!(repo, ["add", "."])
+    git!(repo, ["commit", "-m", "add shared test runner"])
+
+    mise = Path.join(fixture, "bin/mise")
+    mix = Path.join(fixture, "bin/mix")
+    File.rename!(mise, mise <> "-original")
+
+    File.write!(mise, """
+    #!/usr/bin/env bash
+    if [[ "$*" == *"mix test"* ]]; then
+      [[ "$HOME" == "#{fixture}/home" ]] || exit 79
+      shift 2
+      exec "$@"
+    fi
+    exec "#{mise}-original" "$@"
+    """)
+
+    File.write!(mix, """
+    #!/usr/bin/env bash
+    [[ "$HOME" != "#{fixture}/home" && -d "$HOME" ]] || exit 80
+    echo "$*" > "#{fixture}/shared-test-command"
+    """)
+
+    Enum.each([mise, mix], &File.chmod!(&1, 0o755))
+    {output, 0} = run_pre_pr(fixture, repo, selector_mode: "scoped", gate_mode: "pass")
+    assert output =~ "PASS affected tests"
+    assert File.read!(Path.join(fixture, "shared-test-command")) == "test --max-cases 4 test/scoped_test.exs\n"
+  end
+
   test "shared support that selects no tests refuses pre-pr" do
     fixture = fixture("empty-support-selection")
     repo = Path.join(fixture, "repo")
@@ -351,7 +393,11 @@ defmodule AiurEnginePrePrTest do
     assert File.read!(Path.join(fixture, "npm-command")) =~ "ci --ignore-scripts"
     assert File.read!(Path.join(fixture, "npm-command")) =~ "run vendor:elk -- --check"
     assert output =~ "Result: PASS (full CI suite not run)"
-    assert output =~ "Not run: Credo and specs (make lint), dialyzer, full CI suite"
+    assert output =~ "Head SHA: #{git_output!(repo, ["rev-parse", "HEAD"])}"
+    assert output =~ "PASS lint-guards"
+    assert output =~ "Not run: test-check-cli-reference.sh"
+    assert output =~ "test-check-components.sh"
+    assert output =~ "dialyzer, full CI suite"
   end
 
   test "missing Node and npm reports an actionable pinned-layout prerequisite" do
@@ -405,6 +451,8 @@ defmodule AiurEnginePrePrTest do
       env:
         [
           {"PATH", Path.join(fixture, "bin") <> ":" <> System.get_env("PATH")},
+          # An agent shell hook would put the real gh guard back ahead of the fake gh.
+          {"BASH_ENV", nil},
           {"AIUR_PRE_PR_REFRESH_INTERVAL", "0"}
         ] ++ env,
       stderr_to_stdout: true

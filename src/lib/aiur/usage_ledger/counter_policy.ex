@@ -67,11 +67,9 @@ defmodule Aiur.UsageLedger.CounterPolicy do
   end
 
   @doc false
-  @spec checkpoint_dump(state(), keyword()) :: map()
-  def checkpoint_dump(%__MODULE__{} = state, opts \\ []) do
-    limit = Keyword.get(opts, :idempotency_limit, @checkpoint_idempotency_limit)
-    idempotency = state.idempotency |> MapSet.to_list() |> Enum.sort()
-    idempotency = if is_integer(limit), do: Enum.take(idempotency, limit), else: idempotency
+  @spec checkpoint_dump(state()) :: map()
+  def checkpoint_dump(%__MODULE__{} = state) do
+    idempotency = state.idempotency |> MapSet.to_list() |> Enum.sort() |> Enum.take(@checkpoint_idempotency_limit)
     state |> dump() |> Map.put("idempotency", idempotency)
   end
 
@@ -106,8 +104,8 @@ defmodule Aiur.UsageLedger.CounterPolicy do
       envelope.source,
       envelope.idempotency_key
     }
-    |> :erlang.term_to_binary()
-    |> Base.url_encode64(padding: false)
+    |> scope_project(envelope.project)
+    |> encode_key()
   end
 
   defp entries(envelope) do
@@ -166,6 +164,7 @@ defmodule Aiur.UsageLedger.CounterPolicy do
       envelope.resolved_model,
       source
     }
+    |> scope_project(envelope.project)
   end
 
   defp source(envelope, nil), do: {envelope.source, envelope.source_version, envelope.counter_scope}
@@ -177,6 +176,9 @@ defmodule Aiur.UsageLedger.CounterPolicy do
   # trusted declaration required to prove absolute and delta streams independent.
   defp stream_source(envelope, nil), do: {envelope.source, envelope.counter_scope}
   defp stream_source(_envelope, money), do: {money.source, money.counter_scope}
+
+  defp scope_project(identity, nil), do: identity
+  defp scope_project(identity, project), do: {project, identity}
 
   defp encode_key(identity), do: identity |> :erlang.term_to_binary() |> Base.url_encode64(padding: false)
 

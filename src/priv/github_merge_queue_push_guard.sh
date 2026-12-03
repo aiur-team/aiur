@@ -8,6 +8,39 @@
 queue_install=false
 case "$(dirname "$0")" in */.aiur-runtime/bin) queue_install=true ;; esac
 
+merge_queue_state() {
+  "$(dirname "$0")/gh" api graphql \
+      -f query='query($o:String!,$r:String!,$b:String!){repository(owner:$o,name:$r){pullRequests(headRefName:$b,states:OPEN,first:1){nodes{isInMergeQueue mergeable reviewDecision}}}}' \
+      -f o="${queue_slug%%/*}" -f r="${queue_slug#*/}" -f b="$queue_branch" \
+      --jq '.data.repository.pullRequests.nodes[0] | "\(.isInMergeQueue) \(.mergeable) \(.reviewDecision)"' 2>/dev/null || true
+}
+
+if [ "$queue_install" = true ] && [ "$resolved_git_command" = merge ] && [ -x "$(dirname "$0")/gh" ]; then
+  base_ref="origin/${AIUR_BASE_BRANCH:-main}"
+  queue_origin=$(git_in_context remote get-url origin 2>/dev/null || true)
+  queue_branch=$(git_in_context symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+  case "$queue_origin" in
+    https://github.com/*)
+      queue_slug=${queue_origin#https://github.com/}
+      queue_slug=${queue_slug%.git}
+      for merge_arg in "$@"; do
+        case "$merge_arg" in
+          "$base_ref"|"refs/remotes/$base_ref"|"${AIUR_BASE_BRANCH:-main}"|"refs/heads/${AIUR_BASE_BRANCH:-main}")
+            [ -n "$queue_branch" ] || break
+            case "$(merge_queue_state)" in
+              'true '*' APPROVED')
+                printf '%s\n' "aiur: refusing git merge: the approved pull request for $queue_branch is in the merge queue and pushing a base merge would remove it" >&2
+                exit 64
+                ;;
+            esac
+            break
+            ;;
+        esac
+      done
+      ;;
+  esac
+fi
+
 if [ "$push_command" = true ] && [ "$queue_install" = true ] && [ -x "$(dirname "$0")/gh" ]; then
   queue_branch=$(git_in_context symbolic-ref --quiet --short HEAD 2>/dev/null || true)
   queue_slug=${push_url#https://github.com/}
@@ -82,10 +115,7 @@ if [ "$push_command" = true ] && [ "$queue_install" = true ] && [ -x "$(dirname 
   fi
 
   if [ -n "$queue_branch" ] && [ "$queue_hits_branch" = true ] && [ "$queue_github_remote" = true ]; then
-    queue_state=$("$(dirname "$0")/gh" api graphql \
-      -f query='query($o:String!,$r:String!,$b:String!){repository(owner:$o,name:$r){pullRequests(headRefName:$b,states:OPEN,first:1){nodes{isInMergeQueue mergeable reviewDecision}}}}' \
-      -f o="${queue_slug%%/*}" -f r="${queue_slug#*/}" -f b="$queue_branch" \
-      --jq '.data.repository.pullRequests.nodes[0] | "\(.isInMergeQueue) \(.mergeable) \(.reviewDecision)"' 2>/dev/null || true)
+    queue_state=$(merge_queue_state)
     case "$queue_state" in
       'true CONFLICTING '* | 'true '*' CHANGES_REQUESTED') ;;
       'true '*)

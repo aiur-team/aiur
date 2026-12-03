@@ -18,8 +18,13 @@ defmodule Aiur.ExperimentsCLI do
     metric: :keep,
     hypothesis: :string,
     window: :string,
+    change_at: :string,
     reason: :string,
-    confirm: :boolean
+    confirm: :boolean,
+    source: :string,
+    source_base64: :string,
+    sha256: :string,
+    summary_path: :string
   ]
   @allowed %{
     analyze: [:mode, :local, :json],
@@ -27,7 +32,9 @@ defmodule Aiur.ExperimentsCLI do
     report_submit: [:contract_json, :json],
     stats: [:json],
     events: [:json, :refresh],
+    amend: [:change_at, :json],
     freeze: [:window, :reason, :json],
+    import_baseline: [:source, :source_base64, :sha256, :metric, :summary_path, :window, :reason, :json],
     abandon: [:reason, :confirm, :json],
     metrics: [:json],
     list: [:status, :kind, :json],
@@ -82,16 +89,42 @@ defmodule Aiur.ExperimentsCLI do
   end
 
   defp dispatch(:show, flags, [id]) do
-    case Experiments.fetch(id) do
+    case Experiments.freeze_detail(id) do
       {:ok, data} -> result({:ok, Map.put(data, :pack_problems, Experiments.metric_catalog().problems)}, flags, {:show, id})
       error -> result(error, flags, {:show, id})
     end
   end
 
   defp dispatch(:freeze, flags, [id]) do
-    case Experiments.freeze(id, flags[:window], Keyword.take(flags, [:reason])) do
+    case Experiments.enqueue_freeze(id, flags[:window], flags[:reason]) do
       {:error, :invalid_window} -> usage(flags)
       response -> result(response, flags, :freeze)
+    end
+  end
+
+  defp dispatch(:amend, flags, [id]) do
+    case flags[:change_at] do
+      nil -> usage(flags)
+      at -> result(Experiments.amend_change_at(id, at), flags, :amend)
+    end
+  end
+
+  defp dispatch(:import_baseline, flags, [id]) do
+    with true <- is_binary(flags[:sha256]),
+         {:ok, bytes} <- source_bytes(flags),
+         [metric_ref] <- Keyword.get_values(flags, :metric),
+         {:ok, snapshot} <-
+           Experiments.import_baseline(id, bytes, flags[:sha256],
+             metric_ref: metric_ref,
+             summary_path: String.split(flags[:summary_path] || "primary.blocker_merge_to_dependent_start.all", "."),
+             window: flags[:window] || "before",
+             reason: flags[:reason],
+             source_path: if(is_binary(flags[:source]), do: Path.basename(flags[:source]))
+           ) do
+      result({:ok, snapshot}, flags, :import_baseline)
+    else
+      {:error, reason} -> result({:error, reason}, flags, :import_baseline)
+      _ -> usage(flags)
     end
   end
 
@@ -118,6 +151,13 @@ defmodule Aiur.ExperimentsCLI do
   end
 
   defp dispatch(_verb, flags, _positional), do: usage(flags)
+
+  defp source_bytes(flags) do
+    case Keyword.get(flags, :source_base64) do
+      encoded when is_binary(encoded) -> Base.decode64(encoded)
+      _ -> if(is_binary(flags[:source]), do: File.read(flags[:source]), else: {:error, :source_required})
+    end
+  end
 
   defp submit(:preregister, id, attrs), do: Experiments.put_preregistration(id, attrs)
   defp submit(:report_submit, id, attrs), do: Experiments.put_report(id, attrs)
@@ -221,6 +261,10 @@ defmodule Aiur.ExperimentsCLI do
   end
 
   defp print_error(%{path: path, message: message}, error_fun), do: error_fun.("#{path}: #{message}")
+
+  defp print_error(:after_evidence_exists, error_fun),
+    do: error_fun.("cannot reschedule an experiment with checkpointed or frozen after-window evidence")
+
   defp print_error({:reason_required, revision}, error_fun), do: error_fun.("snapshot revision r#{revision} already exists; --reason is required to re-freeze")
   defp print_error({path, message}, error_fun) when is_binary(path) and is_binary(message), do: error_fun.("#{path}: #{message}")
   defp print_error(reason, error_fun), do: error_fun.("aiur: experiments #{inspect(reason)}")
@@ -241,7 +285,10 @@ defmodule Aiur.ExperimentsCLI do
 
   defp print_human(_data, :preregister), do: IO.puts("pre-registration stored")
 
-  defp print_human(data, :freeze), do: print_snapshot(data)
+  defp print_human(data, :freeze),
+    do: IO.puts("freeze job #{data["job_id"]} (#{data["window"]}): #{data["status"]}")
+
+  defp print_human(data, :import_baseline), do: print_snapshot(data)
 
   defp print_human(data, :analyze) do
     if data["ticket"], do: IO.puts(data["ticket"]["url"])
@@ -268,7 +315,7 @@ defmodule Aiur.ExperimentsCLI do
     error_fun = Keyword.get(opts, :error_fun, &IO.puts(:stderr, &1))
 
     error_fun.(
-      "aiur: experiments expects list [--status s] [--kind before_after|ab], show <id>, events <id> [--json] [--refresh], freeze <id> [--window before|after|observation] [--reason r] [--json], abandon <id> --reason <text> --confirm [--json], metrics [--json], or create --from <file|-> | --title <title> --line type:ref[@time] --metric pack/metric[:direction]; analyze <id> [--mode spec|report] [--local] [--json]; preregister <id> --file <file|->; report submit <id> --file <file|->; stats <id> [--json]"
+      "aiur: experiments expects list [--status s] [--kind before_after|ab], show <id>, events <id> [--json] [--refresh], freeze <id> [--window before|after|observation] [--reason r] [--json], amend <id> --change-at <timestamp> [--json], abandon <id> --reason <text> --confirm [--json], metrics [--json], or create --from <file|-> | --title <title> --line type:ref[@time] --metric pack/metric[:direction]; analyze <id> [--mode spec|report] [--local] [--json]; preregister <id> --file <file|->; report submit <id> --file <file|->; stats <id> [--json]"
     )
 
     64

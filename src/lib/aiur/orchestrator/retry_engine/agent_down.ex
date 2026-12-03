@@ -1,10 +1,13 @@
 defmodule Aiur.Orchestrator.RetryEngine.AgentDown do
+  # Cohesion: this module owns terminal and retry decisions at agent exit,
+  # including deterministic MCP bridge startup failures.
   @moduledoc "Retry agent exit handling and orphan reaping."
 
   require Logger
 
   alias Aiur.AgentPubSub
   alias Aiur.AgentQueueStore
+  alias Aiur.CodingAgent.RouteFailure
   alias Aiur.Config
   alias Aiur.Issue
   alias Aiur.Orchestrator.AgentTeardown
@@ -18,6 +21,7 @@ defmodule Aiur.Orchestrator.RetryEngine.AgentDown do
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.StatusReport
   alias Aiur.Orchestrator.TokenAccounting
+  alias Aiur.Ownership.Fence
   alias Aiur.Signal
 
   @spec handle_agent_down(State.t(), reference(), term()) :: {:noreply, State.t()}
@@ -35,7 +39,13 @@ defmodule Aiur.Orchestrator.RetryEngine.AgentDown do
       issue_id ->
         running_entry = running |> Map.fetch!(issue_id) |> clear_completed_fallback_replacement()
         state = expire_pending_control(state, running_entry, issue_id)
-        state = TokenAccounting.record_session_completion_totals(state, running_entry)
+
+        state =
+          TokenAccounting.record_session_completion_totals(
+            state,
+            running_entry,
+            Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)
+          )
 
         state =
           state
@@ -71,22 +81,24 @@ defmodule Aiur.Orchestrator.RetryEngine.AgentDown do
          state,
          issue_id,
          running_entry,
-         {:terminal_policy_failure, {:unsafe_hosted_authentication, provider, auth_class} = failure},
+         {:terminal_policy_failure, {kind, _, _} = failure},
          session_id
-       ) do
+       )
+       when kind in [:unsafe_hosted_authentication, :workspace_ambiguous, :workspace_quarantine_failed, :workspace_set_aside_failed] do
     identifier = Map.get(running_entry, :identifier, issue_id)
 
     Logger.warning(
-      "Agent stopped on terminal hosted authentication policy for issue_id=#{issue_id} session_id=#{session_id} " <>
+      "Agent stopped on terminal policy for issue_id=#{issue_id} session_id=#{session_id} " <>
         "reason=#{inspect(failure)}; refusing automatic retry"
     )
 
     {_entry, state} = State.pop_running_entry(state, issue_id)
+    Fence.unregister(identifier)
 
     state =
       state
       |> RetryEngine.release_issue_claim(issue_id)
-      |> put_terminal_policy_release(issue_id, provider, auth_class)
+      |> put_terminal_policy_release(issue_id, running_entry, failure)
       |> then(fn next -> %{next | retry_attempts: Map.delete(next.retry_attempts, issue_id)} end)
 
     opts =
@@ -98,6 +110,19 @@ defmodule Aiur.Orchestrator.RetryEngine.AgentDown do
     Exhaustion.start_terminal_policy_state_write(state, issue_id, identifier, failure, opts)
   end
 
+  defp handle_running_agent_down(state, issue_id, running_entry, {:workspace_ownership_store_timeout, _} = reason, _session_id) do
+    attempt = Scheduling.normalize_retry_attempt(Map.get(running_entry, :retry_attempt))
+
+    metadata =
+      running_entry
+      |> failure_retry_metadata(reason)
+      |> Map.merge(%{delay_type: :workspace_ownership_store_timeout, error: "workspace ownership store timeout"})
+
+    state
+    |> remove_stopped_running_entry(issue_id, running_entry)
+    |> Scheduling.schedule_issue_retry(issue_id, attempt, metadata)
+  end
+
   defp handle_running_agent_down(
          state,
          issue_id,
@@ -107,15 +132,15 @@ defmodule Aiur.Orchestrator.RetryEngine.AgentDown do
        ) do
     reason = Map.get(failure, :reason)
 
-    Logger.warning("Agent startup failed for issue_id=#{issue_id} session_id=#{session_id} reason=#{inspect(reason)}; scheduling failure retry")
+    if is_map(reason) and RouteFailure.mcp_socket_path_error?(reason) do
+      fail_mcp_socket_launch(state, issue_id, running_entry, reason)
+    else
+      handle_startup_failure(state, issue_id, running_entry, reason, session_id)
+    end
+  end
 
-    state
-    |> remove_stopped_running_entry(issue_id, running_entry)
-    |> Scheduling.schedule_issue_retry(
-      issue_id,
-      Scheduling.next_retry_attempt_from_running(running_entry),
-      runtime_terminal_failure_retry_metadata(running_entry, reason)
-    )
+  defp handle_running_agent_down(state, issue_id, running_entry, {:mcp_socket_launch_failed, details}, _session_id) do
+    fail_mcp_socket_launch(state, issue_id, running_entry, details)
   end
 
   defp handle_running_agent_down(state, issue_id, running_entry, :normal, session_id) do
@@ -143,6 +168,49 @@ defmodule Aiur.Orchestrator.RetryEngine.AgentDown do
       |> remove_stopped_running_entry(issue_id, running_entry)
       |> Scheduling.schedule_issue_retry(issue_id, exit_retry_attempt(running_entry, reason), exit_retry_metadata(running_entry, reason))
     end
+  end
+
+  defp fail_mcp_socket_launch(state, issue_id, running_entry, reason) do
+    identifier = Map.get(running_entry, :identifier, issue_id)
+    message = Map.get(reason, "error") || Map.get(reason, "message") || inspect(reason)
+
+    Aiur.Signal.alert("ticket.#{identifier}.agent.launch_failed",
+      issue: identifier,
+      workspace: Map.get(running_entry, :workspace_path),
+      worker_host: Map.get(running_entry, :worker_host),
+      reason: "Claude MCP socket launch failed: #{message}",
+      needs_attention: true,
+      severity: "critical"
+    )
+
+    failure = {:mcp_socket_launch_failed, message}
+
+    state
+    |> remove_stopped_running_entry(issue_id, running_entry)
+    |> RetryEngine.release_issue_claim(issue_id)
+    |> put_mcp_socket_failure_release(issue_id)
+    |> then(fn next -> %{next | retry_attempts: Map.delete(next.retry_attempts, issue_id)} end)
+    |> then(fn next ->
+      opts =
+        case Map.get(running_entry, :terminal_policy_state_writer) do
+          writer when is_function(writer, 3) -> [state_writer: writer]
+          _other -> []
+        end
+
+      Exhaustion.start_mcp_socket_failure_state_write(next, issue_id, identifier, failure, opts)
+    end)
+  end
+
+  defp handle_startup_failure(state, issue_id, running_entry, reason, session_id) do
+    Logger.warning("Agent startup failed for issue_id=#{issue_id} session_id=#{session_id} reason=#{inspect(reason)}; scheduling failure retry")
+
+    state
+    |> remove_stopped_running_entry(issue_id, running_entry)
+    |> Scheduling.schedule_issue_retry(
+      issue_id,
+      Scheduling.next_retry_attempt_from_running(running_entry),
+      runtime_terminal_failure_retry_metadata(running_entry, reason)
+    )
   end
 
   # A local GitHub budget hold in an agent exit reason is definitionally
@@ -194,6 +262,7 @@ defmodule Aiur.Orchestrator.RetryEngine.AgentDown do
       park_failed_fallback_replacement(state, issue_id, running_entry)
     else
       {_running_entry, popped_state} = State.pop_running_entry(state, issue_id)
+      Fence.unregister(Map.get(running_entry, :identifier, issue_id))
       popped_state
     end
   end
@@ -243,10 +312,30 @@ defmodule Aiur.Orchestrator.RetryEngine.AgentDown do
     |> Map.put(:last_failure_at, get_in(running_entry, [:runtime_terminal_failure, :observed_at]))
   end
 
-  defp put_terminal_policy_release(state, issue_id, provider, auth_class) do
+  defp put_terminal_policy_release(state, issue_id, _running_entry, {:unsafe_hosted_authentication, provider, auth_class}) do
+    put_terminal_policy_release(state, issue_id, :terminal_policy_failure, %{provider: provider, auth_class: auth_class})
+  end
+
+  defp put_terminal_policy_release(state, issue_id, running_entry, {_kind, path, _reason}) do
+    issue = Map.get(state.last_polled_issues, issue_id) || Map.get(running_entry, :issue)
+    issue_state = if issue, do: issue.state
+    put_terminal_policy_release(state, issue_id, :workspace_bootstrap_failure, %{path: path, issue_state: issue_state})
+  end
+
+  defp put_terminal_policy_release(state, issue_id, cause, details) do
     release = %{
-      cause: :terminal_policy_failure,
-      details: %{provider: provider, auth_class: auth_class},
+      cause: cause,
+      details: details,
+      released_at_ms: System.monotonic_time(:millisecond)
+    }
+
+    %{state | released_claims: Map.put(state.released_claims, issue_id, release)}
+  end
+
+  defp put_mcp_socket_failure_release(state, issue_id) do
+    release = %{
+      cause: :mcp_socket_launch_failure,
+      details: %{provider: :claude},
       released_at_ms: System.monotonic_time(:millisecond)
     }
 

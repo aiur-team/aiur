@@ -29,6 +29,8 @@ defmodule Aiur.Config.Schema.VoiceConversationProvidersTest do
     assert providers.on_missing_credential == :text_only
     assert providers.openai.live_model == nil
     assert providers.openai.realtime_model == nil
+    assert providers.openai.live_backend_model == "gpt-6-luna"
+    assert providers.openai.live_silence_ms == 700
     assert providers.gemini.live_model == nil
   end
 
@@ -39,7 +41,9 @@ defmodule Aiur.Config.Schema.VoiceConversationProvidersTest do
           {%{"on_missing_credential" => "ignore"}, "on_missing_credential"},
           {%{"cascade" => %{"stt" => ["invented"]}}, "cascade.stt"},
           {%{"cascade" => %{"tts" => ["invented"]}}, "cascade.tts"},
-          {%{"cascade" => %{"llm" => "missing-vendor"}}, "cascade.llm"}
+          {%{"cascade" => %{"llm" => "missing-vendor"}}, "cascade.llm"},
+          {%{"openai" => %{"store" => true}}, "openai.store"},
+          {%{"openai" => %{"live_silence_ms" => 0}}, "openai.live_silence_ms"}
         ] do
       assert {:error, {:invalid_workflow_config, message}} = Schema.parse(%{"voice" => %{"conversation" => %{"providers" => attrs}}})
       assert message =~ "voice.conversation.providers.#{path}"
@@ -54,7 +58,7 @@ defmodule Aiur.Config.Schema.VoiceConversationProvidersTest do
           preference: [openai_live, elevenlabs_agents, gemini_live, cascade]
           mode: text
           on_missing_credential: text_only
-          openai: {live_model: chosen-live, realtime_model: chosen-realtime}
+          openai: {live_model: chosen-live, realtime_model: chosen-realtime, live_backend_model: chosen-backend, live_silence_ms: 900}
           gemini: {live_model: chosen-gemini}
           cascade:
             stt: [elevenlabs_stt, browser_stt]
@@ -68,7 +72,7 @@ defmodule Aiur.Config.Schema.VoiceConversationProvidersTest do
     assert config.providers.preference == [:openai_live, :elevenlabs_agents, :gemini_live, :cascade]
     assert config.providers.mode == :text
     assert config.providers.on_missing_credential == :text_only
-    assert config.providers.openai == %{live_model: "chosen-live", realtime_model: "chosen-realtime"}
+    assert config.providers.openai == %{live_model: "chosen-live", realtime_model: "chosen-realtime", live_backend_model: "chosen-backend", live_silence_ms: 900}
     assert config.providers.gemini == %{live_model: "chosen-gemini"}
     assert config.providers.cascade == %{stt: [:elevenlabs_stt, :browser_stt], llm: "anthropic:chosen-model", tts: [:elevenlabs_tts, :browser_tts]}
   end

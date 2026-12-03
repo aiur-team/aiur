@@ -73,17 +73,59 @@ defmodule Aiur.ExecutorWakeInbox.Storage do
   @doc false
   @spec pending_key(map()) :: {String.t(), String.t() | nil}
   def pending_key(%{"topic" => "executor.decision.answered"} = record), do: {record["topic_class"], record["decision_id"]}
+  def pending_key(%{"action" => "requested", "blocking" => false, "decision_id" => id} = record), do: {record["topic_class"], id}
+
+  # One pending wake per changed premise, so two decisions on one ticket keep both answers.
+  def pending_key(%{"premise_change" => change, "decision_id" => id} = record) when is_binary(change) and is_binary(id),
+    do: {record["topic_class"], "#{record["ticket"]}:#{id}"}
 
   def pending_key(%{"topic" => "executor.voice.session_ended", "event_id" => id} = record),
     do: {record["topic_class"], "event:#{id}"}
 
+  def pending_key(%{"kind" => kind, "finding_key" => key} = record) when kind in ["work_overlap", "creator_question_overlap"] and is_binary(key),
+    do: {record["topic_class"], "#{record["repository"]}:#{record["ticket"]}:#{key}"}
+
+  def pending_key(%{"host_alert_key" => key} = record), do: {record["topic_class"], key}
+
   def pending_key(record), do: {record["topic_class"], record["ticket"]}
+
+  @doc "Adds a wake to the pending set, merging it into an earlier wake with the same key."
+  @spec put_pending(map(), map()) :: map()
+  def put_pending(state, %{"action" => "requested", "blocking" => false, "decision_id" => id, "topic_class" => topic_class} = record) do
+    # The listener can replay a request if it stopped after enqueue and before
+    # saving its watermark. Keep the existing wake in either inbox stage.
+    key = pending_key(record)
+
+    if Map.has_key?(state.pending, key) or Enum.any?(state.records, &match?(%{"topic_class" => ^topic_class, "decision_id" => ^id}, &1)) do
+      state
+    else
+      merge_pending(state, record)
+    end
+  end
+
+  def put_pending(state, record), do: merge_pending(state, record)
+
+  defp merge_pending(state, record) do
+    key = pending_key(record)
+
+    case Map.fetch(state.pending, key) do
+      {:ok, previous} -> %{state | pending: Map.put(state.pending, key, merge_record(previous, record))}
+      :error -> %{state | pending: Map.put(state.pending, key, Map.put(record, "wake_id", state.next_wake_id)), next_wake_id: state.next_wake_id + 1}
+    end
+  end
+
+  defp merge_record(previous, latest) do
+    latest
+    |> Map.put("wake_id", previous["wake_id"])
+    |> Map.put("count", (previous["count"] || 1) + 1)
+    |> Map.put("first_seen_at", previous["first_seen_at"])
+  end
 
   @doc false
   @spec persist_pending(Path.t(), map()) :: :ok
   def persist_pending(path, pending) do
     encoded = Map.new(pending, fn {{topic_class, ticket}, record} -> {Jason.encode!([topic_class, ticket]), record} end)
-    JsonStore.write!(path, encoded)
+    JsonStore.write_or_drop(path, encoded)
   end
 
   @doc false
@@ -202,7 +244,7 @@ defmodule Aiur.ExecutorWakeInbox.Storage do
   @spec advance_cursor(map(), [map()]) :: map()
   def advance_cursor(state, records) do
     cursor = Enum.max([current_cursor(state) | Enum.map(records, & &1["wake_id"])])
-    :ok = JsonStore.write!(state.cursor_path, %{"last_seen_wake_id" => cursor})
+    :ok = JsonStore.write_or_drop(state.cursor_path, %{"last_seen_wake_id" => cursor})
     %{state | cursor: cursor}
   end
 
@@ -251,7 +293,7 @@ defmodule Aiur.ExecutorWakeInbox.Storage do
   defp report_dropped_unread(state, dropped) do
     ids = Enum.map(dropped, & &1["wake_id"])
     cursor = Enum.max(ids)
-    :ok = JsonStore.write!(state.cursor_path, %{"last_seen_wake_id" => cursor})
+    :ok = JsonStore.write_or_drop(state.cursor_path, %{"last_seen_wake_id" => cursor})
 
     message =
       "Executor wake ledger overflowed its #{state.max_records}-record bound; " <>

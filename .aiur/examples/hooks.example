@@ -15,6 +15,8 @@
 #
 # Tune these for your repo's toolchain (mix, pnpm, cargo, go, …).
 
+# slow_alert_ms: 300000 # alert once per running agent hook after five minutes
+
 # Prepare a fresh per-issue workspace from the configured base branch. Aiur
 # runs initial provisioning in an atomic staging directory, so this hook must
 # never remove or clone into a nonempty live workspace itself.
@@ -86,6 +88,9 @@ before_run: |
       exit 65
     fi
     rm -f logs/before-run-merge-conflict.md
+    # Local identity keeps this merge off the host's global git identity.
+    git config user.name "${AIUR_GIT_NAME:?AIUR_GIT_NAME is required}"
+    git config user.email "${AIUR_GIT_EMAIL:?AIUR_GIT_EMAIL is required}"
     if ! git merge --no-edit "origin/$base_branch"; then
       conflicted_files="$(git diff --name-only --diff-filter=U)"
       if [ -z "$conflicted_files" ]; then

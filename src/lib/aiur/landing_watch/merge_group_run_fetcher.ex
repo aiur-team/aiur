@@ -3,6 +3,8 @@ defmodule Aiur.LandingWatch.MergeGroupRunFetcher do
   alias Aiur.Config.TrackerSettings
   alias Aiur.GitHub.Access
   @page_limit 5
+  @caller "landing_watch_merge_group_runs"
+  @run_fields ~w(id event status conclusion head_branch head_sha html_url created_at run_started_at pull_request_numbers)
 
   @spec active_runs(String.t(), String.t(), String.t(), String.t(), keyword()) :: {:ok, [map()]} | {:error, term()}
   def active_runs(owner, repo, base, token, opts) do
@@ -77,9 +79,9 @@ defmodule Aiur.LandingWatch.MergeGroupRunFetcher do
     key = Access.key(:landing_merge_group_runs, context.owner, context.repo, "#{context.base}:#{context.status}:#{page}")
     fetcher = fn fetch_opts -> fetch_run_page(context.request, context.token, url, fetch_opts) end
 
-    with {:ok, %{"workflow_runs" => runs, "next" => next}, meta} <-
-           Access.resource_need(key, fetcher, freshness: Access.resource_decision(), reason: "landing merge-group runs") do
-      persist_age_index(key, runs, meta)
+    with {:ok, %{"workflow_runs" => runs, "next" => next}, _meta} <-
+           Access.resource_need(key, fetcher, freshness: Access.resource_decision(), reason: "landing merge-group runs", caller: @caller, refusal_ttl_ms: 60_000) do
+      persist_age_index(key, runs)
 
       case next do
         nil -> {:ok, acc ++ runs}
@@ -88,9 +90,9 @@ defmodule Aiur.LandingWatch.MergeGroupRunFetcher do
     end
   end
 
-  defp persist_age_index(page_key, runs, meta) do
+  defp persist_age_index(page_key, runs) do
     case Access.fetch_resource(page_key) do
-      {:ok, %{fetched_at_ms: fetched_at_ms}} when fetched_at_ms == meta.fetched_at_ms -> :ok
+      {:ok, %{data: %{"workflow_runs" => ^runs}}} -> :ok
       _ -> persist_uncached_page_age_index(page_key, runs)
     end
   end
@@ -115,13 +117,13 @@ defmodule Aiur.LandingWatch.MergeGroupRunFetcher do
   end
 
   defp fetch_run_page(request, token, url, fetch_opts) do
-    call = %{method: :get, url: url, token: token, caller: "landing_watch_merge_group_runs"}
+    call = %{method: :get, url: url, token: token, caller: @caller}
     call = if is_binary(fetch_opts[:etag]), do: Map.put(call, :etag, fetch_opts[:etag]), else: call
 
     case request.(call) do
       {:ok, %{status: 200, body: %{"workflow_runs" => runs}} = response} when is_list(runs) ->
         headers = Map.get(response, :headers, [])
-        {:ok, %{"workflow_runs" => runs, "next" => Access.parse_next_page_url(headers)}, Access.header(headers, "etag")}
+        {:ok, %{"workflow_runs" => Enum.map(runs, &Map.take(&1, @run_fields)), "next" => Access.parse_next_page_url(headers)}, Access.header(headers, "etag")}
 
       {:ok, %{status: 200}} ->
         {:error, :invalid_merge_group_run_list}

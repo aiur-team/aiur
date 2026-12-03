@@ -25,7 +25,8 @@ executor_session_argument() {
   [ -z "${EXECUTOR_SESSION_ID:-}" ] || out=", session_id: \"$EXECUTOR_SESSION_ID\""
   [ -z "${EXECUTOR_SESSION_HARNESS:-}" ] || out="$out, harness: \"$EXECUTOR_SESSION_HARNESS\""
   out="$out, env: ["
-  for name in CLAUDE_CODE_SESSION_ID CLAUDE_CONFIG_DIR CLAUDE_PID CLAUDE_CODE_CHILD_SESSION CODEX_THREAD_ID PWD; do
+  for name in CLAUDE_CODE_SESSION_ID CLAUDE_CONFIG_DIR CLAUDE_PID CLAUDE_CODE_CHILD_SESSION CODEX_THREAD_ID CODEX_HOME PWD; do
+    [ "$name" != CODEX_HOME ] || [ "${EXECUTOR_SESSION_HARNESS:-${CODEX_THREAD_ID:+codex}}" = codex ] || continue
     [ -z "${!name:-}" ] || out="$out{\"$name\", \"$(printf %s "${!name}" | base64 | tr -d '\n')\"},"
   done
   printf '%s]' "$out"
@@ -43,7 +44,7 @@ executor_project_root() {
 }
 
 cmd_executor_attach() {
-  local harness="" takeover=false print_config=false
+  local harness="" takeover=false print_config=false check=false json=false
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --harness)
@@ -52,10 +53,18 @@ cmd_executor_attach() {
       --harness=*) harness="${1#*=}" ;;
       --takeover) takeover=true ;;
       --print-config) print_config=true ;;
+      --check) check=true ;;
+      --json) json=true ;;
       *) echo "aiur: executor-attach: unknown argument $1" >&2; exit 64 ;;
     esac
     shift
   done
+  if [ "$check" = true ]; then
+    [ -z "$harness" ] && [ "$takeover" = false ] && [ "$print_config" = false ] || { echo "aiur: --check cannot be combined with attach options" >&2; exit 64; }
+    run_control_rpc "Aiur.AgentControlCLI.executor_check(json: $json, repo_root: \"$(encode_control_value "$(executor_project_root)")\" |> Base.decode64!())"
+    return
+  fi
+  [ "$json" = false ] || { echo "aiur: --json requires --check" >&2; exit 64; }
   case "$harness" in claude|codex) ;; *) echo "aiur: executor-attach requires --harness claude or codex" >&2; exit 64 ;; esac
   run_control_rpc "Aiur.AgentControlCLI.executor_attach(harness: \"$harness\", takeover?: $takeover, print_config: $print_config, repo_root: \"$(encode_control_value "$(executor_project_root)")\" |> Base.decode64!())"
 }

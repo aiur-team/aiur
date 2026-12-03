@@ -89,6 +89,14 @@ defmodule Aiur.Events.GithubKeys do
 
   def pr_dedup_key(_repo, _pr_number, _action, _head_sha, _ticket), do: nil
 
+  @doc "Returns a source-independent Publisher dedup key for one merged PR target."
+  @spec merged_pr_dedup_key(term(), term(), term()) :: {String.t(), String.t(), String.t()} | nil
+  def merged_pr_dedup_key(repo, pr_number, ticket)
+      when is_binary(repo) and is_integer(pr_number) and pr_number > 0 and is_binary(ticket),
+      do: {repo, "pr:merged:#{pr_number}:#{ticket}", "merged"}
+
+  def merged_pr_dedup_key(_repo, _pr_number, _ticket), do: nil
+
   @doc """
   Returns the Publisher dedup key for issue and PR comment events.
   """
@@ -100,6 +108,23 @@ defmodule Aiur.Events.GithubKeys do
       do: {repo, "#{kind}:#{parent_number}", Integer.to_string(comment_id)}
 
   def comment_dedup_key(_repo, _kind, _parent_number, _comment_id), do: nil
+
+  @doc "Gives an edited comment its own volatile dedup key."
+  @spec versioned_comment_dedup_key(term(), term(), term(), map()) :: {String.t(), String.t(), String.t()} | nil
+  def versioned_comment_dedup_key(repo, kind, parent_number, comment) do
+    case {comment_dedup_key(repo, kind, parent_number, comment["id"]), comment["created_at"], comment["updated_at"]} do
+      {{repo, kind, id}, created, updated} when is_binary(updated) and updated != created -> {repo, kind, "#{id}:#{updated}"}
+      {key, _, _} -> key
+    end
+  end
+
+  @doc "Coalesces new inline replies by thread while giving an edit a comment identity."
+  @spec review_comment_identity(map()) :: map()
+  def review_comment_identity(%{"created_at" => created, "updated_at" => updated} = comment)
+      when is_binary(created) and is_binary(updated) and created != updated,
+      do: Map.delete(comment, "review_thread_id")
+
+  def review_comment_identity(comment), do: comment
 
   @doc """
   Returns the Publisher dedup key for unresolved PR review thread wakeups.

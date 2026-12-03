@@ -1,5 +1,9 @@
 {
   "agent": {
+    "native_question": {
+      "label": "Waiting for your answer",
+      "cls": "stuck"
+    },
     "active": {
       "label": "Running",
       "cls": "active"
@@ -34,10 +38,6 @@
     },
     "ci-red": {
       "label": "agent:ci-red",
-      "cls": "stuck"
-    },
-    "body-fix": {
-      "label": "agent:body-fix",
       "cls": "stuck"
     },
     "paused-usage-limit": {

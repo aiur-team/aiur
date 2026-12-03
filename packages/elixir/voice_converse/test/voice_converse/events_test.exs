@@ -8,10 +8,13 @@ defmodule VoiceConverse.EventsTest do
     assert Events.all() == [
              Events.UserTranscript,
              Events.AgentText,
+             Events.AgentTextTiming,
              Events.AgentAudio,
              Events.Interruption,
              Events.ToolCall,
              Events.ProviderConversationId,
+             Events.Usage,
+             Events.ModelUsage,
              Events.Closed,
              Events.Error
            ]

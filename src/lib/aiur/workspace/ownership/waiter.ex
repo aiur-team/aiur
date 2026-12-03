@@ -69,7 +69,9 @@ defmodule Aiur.Workspace.Ownership.Waiter do
 
       {:DOWN, monitor, :process, guardian, _reason}
       when monitor == subscription.monitor and guardian == subscription.guardian ->
-        subscribe(subscription.ticket, subscription.recipient, subscription.registry, self(), false)
+        # The dispatch wait is bound to this guardian. A replacement's
+        # release would carry a different identity and leave it parked.
+        send(subscription.recipient, {:workspace_ownership_available, subscription.ticket, subscription.guardian, subscription.generation})
     end
   end
 

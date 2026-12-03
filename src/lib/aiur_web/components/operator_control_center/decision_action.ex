@@ -5,7 +5,7 @@ defmodule AiurWeb.OperatorControlCenter.DecisionAction do
   import AiurWeb.Components.VoiceInput
 
   alias Aiur.Commands.Answering
-  alias AiurWeb.Components.VoiceDelivery
+  alias AiurWeb.Components.{CommandMedia, VoiceDelivery}
   alias AiurWeb.OperatorControlCenter.{DecisionOutcomes, DecisionQuestionsForm, DecisionReplacement}
 
   attr(:decision, :map, required: true)
@@ -14,10 +14,16 @@ defmodule AiurWeb.OperatorControlCenter.DecisionAction do
   attr(:compact, :boolean, default: false)
   attr(:voice_capabilities, :map, default: %{})
   attr(:live_connected, :boolean, default: true)
+  attr(:id_prefix, :string, default: "")
+  attr(:question_heading_id, :string, default: nil)
 
   @spec decision_action(map()) :: Phoenix.LiveView.Rendered.t()
   def decision_action(assigns) do
-    assigns = assign(assigns, :voice_delivery, VoiceDelivery.command(assigns.decision, assigns.state))
+    assigns =
+      assigns
+      |> assign(:voice_delivery, VoiceDelivery.command(assigns.decision, assigns.state))
+      |> assign_new(:question_heading_id, fn -> nil end)
+
     form = Map.get(assigns.state, :form, %{})
     choice = Map.get(form, "choice") || default_choice(assigns.decision)
 
@@ -33,9 +39,7 @@ defmodule AiurWeb.OperatorControlCenter.DecisionAction do
 
     # Dismiss closes a Command outright: the operator waves it off and, when the
     # agent is live, the agent is told to proceed under its own judgement. Any
-    # open or deferred Command can be dismissed. The store still refuses to
-    # dismiss an agent-filed blocking Command with no legacy attention, because
-    # nothing would release the block.
+    # open or deferred Command can be dismissed, blocking ones included.
     dismissible? = status in [:open, :deferred]
 
     acknowledgeable? = decision.options == [] and status == :open and not blocking? and not dismissible?
@@ -67,11 +71,9 @@ defmodule AiurWeb.OperatorControlCenter.DecisionAction do
 
       <DecisionReplacement.decision_replacement decision={@decision} state={@state} writable={@writable} live_connected={@live_connected} />
 
-      <.delivery_status :if={!@answerable?} delivery={@voice_delivery} />
-
       <form
         :if={@writable and @answerable?}
-        id={"decision-answer-form-#{@decision.decision_id}"}
+        id={"#{@id_prefix}decision-answer-form-#{@decision.decision_id}"}
         class="decision-answer-form"
         phx-hook="VoiceInput"
         data-voice-select-custom={if @questions == [], do: "answer[choice]"}
@@ -81,7 +83,13 @@ defmodule AiurWeb.OperatorControlCenter.DecisionAction do
       >
         <input type="hidden" name="decision_id" value={@decision.decision_id} />
 
-        <DecisionQuestionsForm.decision_questions_form questions={@questions} form={@form} disabled={@disabled? or not @live_connected} />
+        <DecisionQuestionsForm.decision_questions_form
+          questions={@questions}
+          form={@form}
+          disabled={@disabled? or not @live_connected}
+          heading={Map.get(@decision, :question)}
+          heading_id={@question_heading_id}
+        />
 
         <fieldset :if={@questions == [] and @decision.options != []} class="decision-choice-list" disabled={@disabled? or not @live_connected}>
           <legend class="sr-only">Choose an answer</legend>
@@ -132,7 +140,7 @@ defmodule AiurWeb.OperatorControlCenter.DecisionAction do
 
         <.voice_input delivery={@voice_delivery}
           :if={@questions == [] and answerable?(@decision) and not @disabled? and @live_connected}
-          id={"decision-answer-voice-#{@decision.decision_id}"}
+          id={"#{@id_prefix}decision-answer-voice-#{@decision.decision_id}"}
           capabilities={Map.put(@voice_capabilities, "voice.conversation", %{state: :unavailable, reason: :command_response})}
           legacy_conversation={false} converse={false}
           surface="command_response"
@@ -186,6 +194,13 @@ defmodule AiurWeb.OperatorControlCenter.DecisionAction do
           <span class="decision-answer-label">{if Map.get(@decision, :revision_sequence, 0) > 0, do: "Current revised answer", else: "Recorded answer"}</span>
           <strong>{answer_label(@decision)}</strong>
           <p :if={present?(@decision.answer.rationale)}>{@decision.answer.rationale}</p>
+          <CommandMedia.command_media
+            :if={Map.get(@decision.answer, :media, []) != []}
+            items={Map.get(@decision.answer, :media, [])}
+            decision_id={@decision.decision_id}
+            label="Answer media"
+            path_prefix="/commands"
+          />
         </div>
         <dl>
           <div><dt>Action</dt><dd class="mono">{@decision.answer.action_id}</dd></div>

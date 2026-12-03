@@ -33,11 +33,15 @@ Legacy `attention.<slug>` events use the same pending admission. If the
 attention needs an answer, immediately follow it with
 `decision.requested` carrying that `attention_slug`; Aiur serializes the
 structured request behind the projection and returns its terminal
-`decision_id`, `version`, and status. An attention by itself projects a
-`human_required` legacy Command, so `executor-answer` cannot answer it. For a
-redacted factual observation, set `kind: "factual_observation"`,
-`authority: "supervisor_allowed"`, and `reversibility: "reversible"` on the
-structured request. Reserve `human_required` for an actual human policy choice.
+`decision_id`, `version`, and status. Use `decision.requested` for new
+questions that need an answer; an attention is only a visibility signal. For a
+structured question, declare `authority: "supervisor_allowed"` and
+`reversibility: "reversible"` for routine engineering choices. Existing
+attention-only projections remain Executor-answerable by default for
+compatibility. For a human policy choice, use `decision.requested` with
+`authority: "human_required"`, matching reversibility and
+`context.authority_basis` (`product`, `spend`, `external_publication`, or
+`security`).
 
 ### Requesting an operator decision
 
@@ -110,6 +114,19 @@ publication, or changes product direction **must** explicitly declare
 rejected. Keep `context.short_summary` or `context.long_context_markdown` clear
 about the specific boundary; the category alone is not a rationale. Legacy
 attention projections remain human-required without this worker-supplied field.
+
+**Name the audience when you know it.** The app's creator answers product
+questions; engineering and operations questions belong to the Executor.
+
+- `audience: "executor"`: an engineering or operations question the creator
+  cannot answer (an index choice, a flaky check, a rebase target). It never
+  appears in a creator inbox (app, phone, watch) and never escalates to the
+  creator on a deadline. With no live Executor it waits and alerts the operator;
+  the Executor dashboard and CLI still show it. It cannot be combined with
+  `authority: human_required`.
+- `audience: "creator"`: a question only the creator can answer. It appears in
+  creator inboxes at once, even when the Executor could also answer it.
+- Omit it to keep routing by `authority`.
 
 An Executor may reclassify an open historical Command only when it has no
 human-only basis. Product, spend, publication, or security decisions and legacy
@@ -257,6 +274,33 @@ Or, on failure:
 { "error": { "message": "`emit_event.name` must match the agent vocabulary: ...", "examples": [...] } }
 ```
 
+#### Attaching media (images, clips)
+
+Put typed media on the prompt (`media`) or on an option (`options[].media`) in
+the same `decision.requested` payload. Every harness, including the
+OpenAI-compatible (OpenRouter, DeepSeek) worker, calls it as the `emit_event`
+tool:
+
+```jsonc
+emit_event({
+  "name": "decision.requested",
+  "message": "Which prototype should ship?",
+  "payload": {
+    "blocking": false,
+    "media": [{"kind": "image", "mime_type": "image/png", "locator": "/abs/path/in/workspace/shot.png", "alt_text": "Prototype A title screen"}],
+    "options": [
+      {"id": "a", "label": "Keep A"},
+      {"id": "b", "label": "Use B", "media": [{"kind": "video", "mime_type": "video/mp4", "locator": "https://github.com/…/b.mp4", "caption": "B gameplay"}]}
+    ]
+  }
+})
+```
+
+Use an absolute local path under the workspace, or an allowlisted `https` URL;
+expiring (signed) URLs are refused. Images need `alt_text`. Do not shell out to
+`aiur command request`: that is the Executor's CLI and a worker sandbox cannot
+reach the daemon. See [Media on a Command](../../../website/docs-app/concepts/commands.md#media-on-a-command).
+
 ### Acknowledging a delivered Decision answer
 
 A durable answer message includes a Decision ID, the request version it
@@ -368,6 +412,10 @@ fetch and inspect its validated ref (never a guessed `origin/aiur/N`; use
 readiness from `branch.push` alone. Record the concrete inspected reason if the
 explicitly-unblocked dependency is still unusable; otherwise remove any
 temporary stub and stack on the blocker branch.
+
+A declared blocker is advisory: it never pauses you or holds re-dispatch
+unless the Executor confirms it. Keep working against N's branch and don't emit
+a dependency `pause.request`.
 
 `aiur_declare_blocker(N)` returns `pending` after the ordered declaration is
 admitted, not after GitHub confirms the dependency. Background failures are

@@ -15,11 +15,14 @@ defmodule Aiur.CodingAgent do
 
   alias Aiur.AppServer.Rpc.StreamDiagnostics
   alias Aiur.CodingAgent.Backend
+  alias Aiur.CodingAgent.CapacityGate
   alias Aiur.CodingAgent.ModelGrammar
   alias Aiur.CodingAgent.ProvidersView
+  alias Aiur.CodingAgent.RouteCredentials
   alias Aiur.CodingAgent.Routing
   alias Aiur.Config
   alias Aiur.Harness.Capabilities
+  alias Aiur.OpenAICompat.Handoff, as: InDaemonHandoff
 
   @type backend :: String.t()
   @type provider_descriptor :: ProvidersView.provider_descriptor()
@@ -52,6 +55,7 @@ defmodule Aiur.CodingAgent do
   defdelegate backends(), to: ProvidersView
   defdelegate child_specs(), to: ProvidersView
   defdelegate known_backends(), to: ProvidersView
+  defdelegate handoff_kind(backend), to: ProvidersView
   defdelegate model_required?(backend), to: ProvidersView
   defdelegate dispatchable_backends(backend_configs \\ %{}), to: ProvidersView
   defdelegate rate_limit_fallback_targets(), to: ProvidersView
@@ -72,6 +76,15 @@ defmodule Aiur.CodingAgent do
   defdelegate provider_account_generation(provider), to: ProvidersView
   defdelegate provider_meter_backend(provider), to: ProvidersView
   defdelegate provider_meter_probe(provider), to: ProvidersView
+  @doc "Read-only capacity verdicts for configured routes."
+  @spec capacity_record([String.t()]) :: map()
+  defdelegate capacity_record(routes), to: CapacityGate, as: :record
+  @doc "Whether a route currently has its required credentials."
+  @spec route_usable?(String.t()) :: boolean()
+  defdelegate route_usable?(route), to: RouteCredentials, as: :usable?
+  @doc "The environment variable missing for a route, or nil when its credentials are usable."
+  @spec route_missing_key_env(String.t()) :: String.t() | nil
+  defdelegate route_missing_key_env(route), to: RouteCredentials, as: :missing_key_env
   defdelegate stream_diagnostics(port), to: StreamDiagnostics, as: :recent_text
 
   # Model and label grammar.
@@ -90,7 +103,9 @@ defmodule Aiur.CodingAgent do
   # Per-issue selection and routing.
   defdelegate backend_for(issue, opts \\ []), to: Routing
   defdelegate select_for_dispatch(issue, opts \\ []), to: Routing
-  defdelegate peak_priced_route?(route, now), to: Routing
+  @doc "Checks whether a route is peak-priced using caller-supplied schedule and classification functions."
+  @spec peak_priced_route?(String.t(), DateTime.t(), (atom() -> term()), (DateTime.t(), term() -> atom())) :: boolean()
+  defdelegate peak_priced_route?(route, now, window_schedule_for, window_classifier), to: Routing
   defdelegate route_price_identity(route), to: Routing
   defdelegate model_for(issue, opts \\ []), to: Routing
   defdelegate effort_for(issue), to: Routing
@@ -290,6 +305,21 @@ defmodule Aiur.CodingAgent do
   @doc "Optional display source module, including its daemon handoff callbacks."
   @spec display_tailer(backend()) :: module() | nil
   def display_tailer(backend), do: get_in(backends(), [backend, :display_tailer])
+
+  @doc """
+  Whether a daemon handoff record's transport decodes cleanly.
+
+  An in-daemon provider serializes its conversation into the record instead of
+  handing over a live process, so a damaged snapshot must fall back rather than
+  start a session from partial history. Transports that carry a live handle are
+  validated by their own probe.
+  """
+  @spec valid_handoff_transport?(map()) :: boolean()
+  def valid_handoff_transport?(%{"kind" => "in_daemon"} = transport) do
+    match?({:ok, _state}, InDaemonHandoff.provider_state(%{"transport" => transport}))
+  end
+
+  def valid_handoff_transport?(_transport), do: true
 
   @doc """
   How a live session's OS-level runtime is reported to the orchestrator

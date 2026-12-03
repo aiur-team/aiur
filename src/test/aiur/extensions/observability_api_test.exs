@@ -71,6 +71,7 @@ defmodule Aiur.Extensions.ObservabilityApiTest do
                  "workspace_path" => nil,
                  "session_id" => "thread-http",
                  "adopted_from" => nil,
+                 "capacity_reason" => nil,
                  "repl_attach_command" => nil,
                  "turn_count" => 7,
                  "runtime_seconds" => 0,
@@ -95,6 +96,14 @@ defmodule Aiur.Extensions.ObservabilityApiTest do
                  "waiting" => nil,
                  "open_decision_count" => 0,
                  "open_decision_count_health" => "unknown",
+                 "progress" => %{
+                   "percent" => 15,
+                   "step" => "Working through the plan",
+                   "phase" => "work",
+                   "source" => "phase",
+                   "checklist" => nil,
+                   "updated_at" => nil
+                 },
                  "ci" => nil,
                  "review" => "not_started"
                }
@@ -175,6 +184,14 @@ defmodule Aiur.Extensions.ObservabilityApiTest do
                "waiting_reason" => "active",
                "open_decision_count" => 0,
                "open_decision_count_health" => "unknown",
+               "progress" => %{
+                 "percent" => 15,
+                 "step" => "Working through the plan",
+                 "phase" => "work",
+                 "source" => "phase",
+                 "checklist" => nil,
+                 "updated_at" => nil
+               },
                "ci" => nil,
                "review" => "not_started"
              },

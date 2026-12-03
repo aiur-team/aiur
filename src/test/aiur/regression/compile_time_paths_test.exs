@@ -42,6 +42,11 @@ defmodule Aiur.Regression.CompileTimePathsTest do
       "@queue_guard_path Path.expand(\"../../../priv/github_merge_queue_push_guard.sh\", __DIR__)",
       "@external_resource @queue_guard_path"
     ],
+    # Embed the worker skill names so config validation and workspace installation share the same bundle in a release.
+    "aiur/config/bundled_worker_skills.ex" => [
+      "@manifest Path.expand(\"../../../../.claude/skills/compound-engineering.skills\", __DIR__)",
+      "@external_resource Path.relative_to(@manifest, File.cwd!(), force: true)"
+    ],
     # Ticket status JSON is embedded during compilation; runtime reads the compiled map.
     "aiur/build_order/ticket_status.ex" => [
       "@taxonomy_path Path.expand(\"../../../priv/static/build-home/ticket-status.json\", __DIR__)",
@@ -77,6 +82,10 @@ defmodule Aiur.Regression.CompileTimePathsTest do
       "@external_resource Path.relative_to(@compound_engineering_license_file, File.cwd!(), force: true)",
       "for path <- bundled_paths, do: @external_resource(Path.relative_to(path, File.cwd!(), force: true))"
     ],
+    "aiur/init/executor_reminder.ex" => [
+      "@fragment_path Path.expand(\"../../../../packaging/npm/aiur-cli/share/executor-reminder.json\", __DIR__)",
+      "@external_resource Path.relative_to(@fragment_path, File.cwd!(), force: true)"
+    ],
     "aiur/init/templates.ex" => [
       "@prompt_example_path Path.expand(\"../../../../.aiur/examples/prompt.md.example\", __DIR__)",
       "@external_resource Path.relative_to(@prompt_example_path, File.cwd!(), force: true)",
@@ -90,6 +99,25 @@ defmodule Aiur.Regression.CompileTimePathsTest do
       "@external_resource Path.relative_to(@alerts_linux_example_path, File.cwd!(), force: true)",
       "@executor_handoff_example_path Path.expand(\"../../../../.aiur/examples/executor-handoff.md.example\", __DIR__)",
       "@external_resource Path.relative_to(@executor_handoff_example_path, File.cwd!(), force: true)"
+    ],
+    # Glossary bytes are embedded at compilation; runtime never reads the skill path.
+    "aiur/voice_converse/host/roles.ex" => [
+      "@glossary_path Path.expand(\"../../../../../.claude/skills/aiur-agent/dictated-input.md\", __DIR__)",
+      "@external_resource @glossary_path"
+    ],
+    # The TypeScript-generated policy is embedded as a map. Runtime delivery never reads the path.
+    "aiur/orchestrator/ticket_input.ex" => [
+      ~S|@policy_path Path.expand("../../../priv/ticket_input_policy.json", __DIR__)|,
+      "@external_resource Path.relative_to(@policy_path, File.cwd!(), force: true)"
+    ],
+    # Intake uses the generated TypeScript policy at compilation only.
+    "aiur/github/ticket_intake.ex" => [
+      ~S|@policy_path Path.expand("../../../priv/ticket_intake_policy.json", __DIR__)|,
+      "@external_resource Path.relative_to(@policy_path, File.cwd!(), force: true)"
+    ],
+    "aiur/overlap_reviewer/matcher.ex" => [
+      ~S|@intake_policy Path.expand("../../../priv/ticket_intake_policy.json", __DIR__)|,
+      "@external_resource Path.relative_to(@intake_policy, File.cwd!(), force: true)"
     ],
     "aiur/prompt_builder.ex" => [
       "@shared_prompt_path Path.expand(\"../../prompts/shared-agent-instructions.md\", __DIR__)",
@@ -128,7 +156,7 @@ defmodule Aiur.Regression.CompileTimePathsTest do
       "do: @external_resource(Path.relative_to(Path.join(__DIR__, source), File.cwd!(), force: true))"
     ],
     "aiur/config/schema/build_order.ex" => [
-      "@external_resource Path.relative_to(Path.join(__DIR__, \"general_epic.ex\"), File.cwd!(), force: true)"
+      "@external_resource Path.relative_to(Path.join(__DIR__, \"lane.ex\"), File.cwd!(), force: true)"
     ],
     "aiur/config/schema/decisions.ex" => [
       "@external_resource Path.relative_to(Path.join(__DIR__, \"decisions_escalation.ex\"), File.cwd!(), force: true)",
@@ -146,7 +174,8 @@ defmodule Aiur.Regression.CompileTimePathsTest do
       "@external_resource Path.relative_to(Path.join(__DIR__, \"github_credential.ex\"), File.cwd!(), force: true)"
     ],
     "aiur/config/schema/voice.ex" => [
-      "@external_resource Path.relative_to(Path.join(__DIR__, \"voice_conversation.ex\"), File.cwd!(), force: true)"
+      "for source <- Path.wildcard(Path.join(__DIR__, \"voice_conversation*.ex\")),",
+      "do: @external_resource(Path.relative_to(source, File.cwd!(), force: true))"
     ],
     "aiur/config/schema/voice_conversation.ex" => [
       "@external_resource Path.relative_to(Path.join(__DIR__, \"voice_conversation_providers.ex\"), File.cwd!(), force: true)"
@@ -204,7 +233,7 @@ defmodule Aiur.Regression.CompileTimePathsTest do
       relative = Path.relative_to(path, @lib_root)
 
       path
-      |> File.read!()
+      |> read_source!()
       |> String.split("\n")
       |> Enum.with_index(1)
       |> Enum.filter(fn {line, _number} ->
@@ -212,5 +241,12 @@ defmodule Aiur.Regression.CompileTimePathsTest do
       end)
       |> Enum.map(fn {line, number} -> {relative, number, String.trim(line)} end)
     end)
+  end
+
+  # `File.read!/1` queues on the VM-wide file server, which async source scans
+  # saturate in CI; `:prim_file` reads in the calling process instead.
+  defp read_source!(path) do
+    {:ok, source} = :prim_file.read_file(path)
+    source
   end
 end

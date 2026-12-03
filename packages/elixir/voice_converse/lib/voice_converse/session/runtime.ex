@@ -3,6 +3,12 @@ defmodule VoiceConverse.Session.Runtime do
 
   alias VoiceConverse.{Events, Tools, TranscriptStore}
 
+  def end_reason(reason) do
+    if Enum.any?(VoiceConverse.ClientErrors.table(), &(&1.code == reason and :end_reason in &1.kinds)),
+      do: reason,
+      else: :unknown
+  end
+
   def open(session, state, phase) do
     provider = state.provider
     spec = provider_spec(state, session)
@@ -32,14 +38,17 @@ defmodule VoiceConverse.Session.Runtime do
   end
 
   def flush_consult_context(%{provider_ref: nil} = state), do: state
-  def flush_consult_context(state), do: flush_context(state, state.pending_consult_context)
 
-  defp flush_context(state, []), do: %{state | pending_consult_context: []}
+  def flush_consult_context(state) do
+    flush_context(state, state.pending_consult_context, :pending_consult_context)
+  end
 
-  defp flush_context(state, [text | rest] = pending) do
+  defp flush_context(state, [], key), do: Map.put(state, key, [])
+
+  defp flush_context(state, [text | rest] = pending, key) do
     case safely(fn -> state.provider.send_context(state.provider_ref, text) end) do
-      :ok -> flush_context(state, rest)
-      _ -> %{state | pending_consult_context: pending}
+      :ok -> flush_context(state, rest, key)
+      _ -> Map.put(state, key, pending)
     end
   end
 
@@ -81,7 +90,7 @@ defmodule VoiceConverse.Session.Runtime do
 
     %{
       owner: self(),
-      credentials: {config.credentials, provider_id},
+      credentials: {config.credentials, credential_id(provider_id)},
       system_prompt: "",
       first_message: nil,
       context: "",
@@ -89,6 +98,8 @@ defmodule VoiceConverse.Session.Runtime do
       audio_in: :pcm_16000,
       audio_out: :pcm_16000,
       llm: config.llm,
+      openai_model: openai_model(config, provider_id),
+      agent_id: config.agent_id,
       target: target,
       fake: provider_opts
     }
@@ -114,18 +125,33 @@ defmodule VoiceConverse.Session.Runtime do
 
     %{
       owner: owner,
-      credentials: {config.credentials, provider_id},
-      system_prompt: "",
+      credentials: {config.credentials, credential_id(provider_id)},
+      system_prompt: if(state.role, do: state.role.prompt, else: ""),
       first_message: nil,
       context: context(state),
-      tools: Tools.specs(config, state.target),
+      tools: Tools.specs(config, state.target, state.host_tool_specs),
       audio_in: :pcm_16000,
       audio_out: :pcm_16000,
       llm: config.llm,
+      openai_model: openai_model(config, provider_id),
+      agent_id: config.agent_id,
       target: state.target,
       fake: state.provider_opts
     }
+    |> with_live_options(config.providers.openai, provider_id)
   end
+
+  defp with_live_options(spec, options, :openai_live),
+    do: Map.merge(spec, %{backend_model: options.live_backend_model, silence_ms: options.live_silence_ms})
+
+  defp with_live_options(spec, _options, _provider), do: spec
+
+  defp credential_id(id) when id in [:openai_live, :openai_realtime], do: :openai
+  defp credential_id(id), do: id
+
+  defp openai_model(config, :openai_live), do: config.providers.openai.live_model
+  defp openai_model(config, :openai_realtime), do: config.providers.openai.realtime_model
+  defp openai_model(_config, _provider), do: nil
 
   defp transcript_tail(%{store: :none}), do: ""
 
@@ -140,6 +166,10 @@ defmodule VoiceConverse.Session.Runtime do
   end
 
   defp context(%{reconnects: 0, context: context}), do: context
+
+  defp context(%{live_context: %{events: events}} = state),
+    do: transcript_tail(state) <> "\nRecent milestones:\n" <> Enum.join(events, "\n")
+
   defp context(state), do: transcript_tail(state)
 
   defp provider_code(:provider_quota), do: :provider_quota

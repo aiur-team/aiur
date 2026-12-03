@@ -14,3 +14,8 @@
 {"message":"Context is stale.","source":"briefing","type":"context_gap","v":1}
 {"code":"provider_error","message":"Provider error.","type":"error","v":1}
 {"reason":"user_end","type":"ended","v":1}
+{"audio_offset_ms":0,"chars":[{"length":1,"offset_ms":0},{"length":1,"offset_ms":50}],"estimated":false,"text":"é👋","turn_id":"turn-1","type":"agent_text_timing","v":1}
+{"audio_offset_ms":0,"estimated":true,"text":"x","turn_id":"turn-1","type":"agent_text_timing","v":1}
+{"state":"stopped","type":"playback_state","v":1}
+{"played_until_ms":50,"state":"stopped","turn_id":"turn-1","type":"playback_state","v":1}
+{"boundary":"turn_end","estimated_cost_usd":0.002,"input_audio_seconds":1.0,"input_tokens":12,"output_audio_seconds":0.5,"output_tokens":8,"session_id":"voice-123","total_tokens":20,"type":"usage","v":1}

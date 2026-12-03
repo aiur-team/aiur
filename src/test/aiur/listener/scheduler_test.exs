@@ -53,6 +53,25 @@ defmodule Aiur.Listener.SchedulerTest do
     assert Scheduler.restamp_fun(%{effective: :sync}).(delivery).consume_at == :safe_checkpoint
   end
 
+  test "non-interrupting Listener traffic keeps its checkpoint or pull contract from steer" do
+    steer = %{effective: :steer, support: %{steer: %{carrier: :emulated_interrupt}}}
+    view = Effective.for_message(steer, :non_interrupting)
+    assert {:ok, opts} = Scheduler.resolve(:voice_assistant, view, %{}, nil, spec_status: :ok)
+
+    assert opts == [delivery_policy: :checkpoint, listener_mode: :sync]
+    item = Aiur.AgentQueue.operator_message("42", "refresh", Keyword.put(opts, :delivery_mode, :non_interrupting))
+    restamped = Scheduler.restamp_fun(steer).(item.delivery)
+    assert restamped.consume_at == :safe_checkpoint
+    assert restamped.interrupt_requested == false
+    refute restamped[:steer_requested]
+
+    for mode <- [:async, :mute] do
+      view = Effective.for_message(%{effective: mode}, :non_interrupting)
+      assert {:ok, [listener_mode: ^mode]} = Scheduler.resolve(:voice_assistant, view, %{}, nil, spec_status: :ok)
+      assert Scheduler.restamp_fun(view).(restamped).consume_at == :pull
+    end
+  end
+
   test "emulated steer requires explicit effective support acceptance" do
     harness = %{source: :session, harness_id: "codex", callbacks: %{steer: :none}, primitives: %{turn_boundary_start: true, hard_interrupt: :in_band, pull_tool: false}}
     record = %{requested: :steer, version: 0, actor: :human}

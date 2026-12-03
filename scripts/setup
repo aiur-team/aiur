@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # Bootstrap the aiur contributor dev environment:
 #   1. install mise if it isn't already on PATH
-#   2. install the pinned toolchain (erlang, elixir, opencode, ripgrep) via mise
+#   2. install the pinned toolchain (erlang, elixir, rust, opencode, ripgrep) via mise
 #   3. symlink the aiurdev dev wrapper onto PATH (~/.local/bin/aiurdev)
 # Shared by `mise run setup` and `npm run setup` so the two stay in sync.
 # Safe to re-run: every step is idempotent.
