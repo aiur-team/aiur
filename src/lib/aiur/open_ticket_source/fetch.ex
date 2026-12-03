@@ -86,7 +86,7 @@ defmodule Aiur.OpenTicketSource.Fetch do
 
     Access.update_resource(
       key,
-      fn held, meta -> if keep_body?(held, meta.version, issue, version), do: :unchanged, else: issue end,
+      fn held, meta -> observed_body(held, meta.version, issue, version) end,
       source: :open_ticket_listing,
       version: version
     )
@@ -96,10 +96,16 @@ defmodule Aiur.OpenTicketSource.Fetch do
 
   defp cache_issue(issue, _owner, _repo), do: issue
 
-  defp keep_body?(held, version, issue, version) when is_map(held),
-    do: is_binary(held["body"]) or (Map.has_key?(held, "body") and is_nil(issue["body"]))
+  defp observed_body(held, version, issue, version) when is_map(held) do
+    # The list and single-issue endpoints describe the same version but expose
+    # different fields. Renew the observation without replacing the richer body.
+    if is_binary(held["body"]) or (Map.has_key?(held, "body") and is_nil(issue["body"])),
+      do: held,
+      else: Map.put(Map.merge(issue, held), "body", issue["body"])
+  end
 
-  defp keep_body?(_held, held_version, _issue, version), do: Access.regression?(held_version, version)
+  defp observed_body(_held, held_version, issue, version),
+    do: if(Access.regression?(held_version, version), do: :unchanged, else: issue)
 
   defp flatten(pages), do: pages |> Enum.reverse() |> Enum.concat()
 

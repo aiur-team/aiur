@@ -14,7 +14,7 @@ defmodule Aiur.BuildOrder.CachedRoot do
       ) do
     with %RootSummary{member_count: count} = root when is_integer(count) and count > 0 <- catalog_root(catalog, identity),
          numbers when length(numbers) == count <- member_numbers(repository, String.to_integer(identity.identifier)),
-         members when length(members) == count <- members(numbers, root, repository) do
+         members when length(members) == count <- members(numbers, root, repository, selected) do
       health = ProviderHealth.new(snapshot.generation, :stale, false, observed_at: snapshot.health.observed_at, failure: :partial_graph_observations)
       %{selected | generation: snapshot.generation, data: SelectedRoot.new(root, members, health), health: health}
     else
@@ -48,16 +48,27 @@ defmodule Aiur.BuildOrder.CachedRoot do
 
   defp local_membership?(_edge, _repository), do: false
 
-  defp members(numbers, root, repository) do
+  defp members(numbers, root, repository, selected) do
     changes = Dependencies.changes(repository)
-    numbers |> Enum.sort() |> Enum.flat_map(&member(&1, root, repository, Map.get(changes, &1, [])))
+    {retained, observed_at} = retained_members(selected)
+
+    numbers
+    |> Enum.sort()
+    |> Enum.flat_map(&member(&1, root, repository, Map.get(changes, &1, []), {retained, observed_at}))
   end
 
-  defp member(number, root, {owner, repo} = repository, changes) do
+  defp retained_members(%Snapshot{data: %SelectedRoot{members: members}, health: %{observed_at: %DateTime{} = at}}) do
+    {Map.new(members, &{TrackerIdentity.github_key(&1.identity), &1.dependencies}), DateTime.to_unix(at, :millisecond)}
+  end
+
+  defp retained_members(_snapshot), do: {%{}, -1}
+
+  defp member(number, root, {owner, repo} = repository, changes, {retained, observed_at}) do
     with %{} = issue <- Access.data(Access.key(:issue, owner, repo, number)),
          {:ok, identity} <- TrackerIdentity.from_github(issue, repository, repository) do
       labels = Access.data(Access.key(:issue_labels, owner, repo, number)) || issue["labels"] || []
-      dependencies = Dependencies.for_issue(identity, repository, changes)
+      held = Map.get(retained, TrackerIdentity.github_key(identity), [])
+      dependencies = Dependencies.for_issue(identity, repository, changes, {held, observed_at})
 
       [
         Member.new(%{

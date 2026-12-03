@@ -37,9 +37,21 @@ defmodule Aiur.BuildOrder.CachedRootTest do
              }
            } = CachedRoot.project(selected, catalog)
 
-    record(:issue_blocked_by, 94_203, [first])
+    blocked_by_key = ResourceStore.key(:issue_dependency, "owner", "repo", "94203:94202")
+    ResourceStore.forget(blocked_by_key)
+    record(:issue_blocked_by, 94_203, [Map.delete(first, "node_id")])
+
+    assert %Snapshot{data: %SelectedRoot{members: [_, %{dependencies: [%{blocker_identity: ^first_identity}]}]}} =
+             retained = CachedRoot.project(selected, catalog)
+
+    retained = put_in(retained.health.observed_at, DateTime.add(DateTime.utc_now(), -10, :second))
+    ResourceStore.forget(ResourceStore.key(:issue_blocked_by, "owner", "repo", 94_203))
+
+    assert %Snapshot{data: %SelectedRoot{members: [_, %{dependencies: [%{blocker_identity: ^first_identity}]}]}} =
+             CachedRoot.project(retained, catalog)
+
     record(:issue_dependency, "94203:94202", Map.put(edge, "present", false))
-    assert %Snapshot{data: %SelectedRoot{members: [_, %{dependencies: []}]}} = CachedRoot.project(selected, catalog)
+    assert %Snapshot{data: %SelectedRoot{members: [_, %{dependencies: []}]}} = CachedRoot.project(retained, catalog)
   end
 
   defp issue(number) do

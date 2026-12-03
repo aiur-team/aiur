@@ -42,6 +42,11 @@ defmodule Aiur.OpenTicketSourceTest do
 
       assert String.length(excerpt) < String.length(body)
       assert {:ok, %{data: %{"body" => ^body}}} = ResourceStore.fetch(key)
+
+      richer = Map.put(issue, "reactions", %{"total_count" => 3})
+      :ok = ResourceStore.put_resource(key, richer, source: :webhook, version: richer["updated_at"])
+      assert %Snapshot{status: :available} = OpenTicketSource.refresh_sync(start_source(request_fun: one_page([issue])))
+      assert {:ok, %{source: :open_ticket_listing, data: ^richer}} = ResourceStore.fetch(key)
     end
 
     test "a hydrated blocker keeps the open-ticket snapshot available for the sweep" do
