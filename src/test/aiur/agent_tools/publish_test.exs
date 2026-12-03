@@ -14,7 +14,15 @@ defmodule Aiur.AgentTools.PublishTest do
       assert request["action"] == "publish"
       assert request["commit_sha"] == @sha
       assert request["base_sha"] == String.duplicate("b", 40)
-      {:ok, %{pull_request: "https://github.com/owner/repo/pull/9", number: 9}}
+
+      {:ok,
+       %{
+         pull_request: "https://github.com/owner/repo/pull/9",
+         number: 9,
+         head_sha: @sha,
+         branch: "aiur/9-test",
+         base: "main"
+       }}
     end
 
     result =
@@ -32,7 +40,11 @@ defmodule Aiur.AgentTools.PublishTest do
       )
 
     assert result["success"]
-    assert result["output"] =~ "https://github.com/owner/repo/pull/9"
+    assert {:ok, output} = Jason.decode(result["output"])
+    assert output["pull_request"] == "https://github.com/owner/repo/pull/9"
+    assert output["head_sha"] == @sha
+    assert output["branch"] == "aiur/9-test"
+    assert output["base"] == "main"
   end
 
   test "rejects a handback without one usable source before calling the publisher" do

@@ -33,7 +33,7 @@ defmodule Aiur.GitHub.PublicationTest do
     assert {:ok,
             %{
               pull_request: "https://github.com/owner/repo/pull/17",
-              head: ^head_sha,
+              head_sha: ^head_sha,
               branch: "aiur/17-ticket",
               base: "main"
             }} =

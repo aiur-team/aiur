@@ -33,7 +33,7 @@ defmodule Aiur.GitHub.Publication do
        %{
          pull_request: pr["html_url"],
          number: pr["number"],
-         head: head_sha,
+         head_sha: head_sha,
          branch: branch,
          base: base.branch
        }}
