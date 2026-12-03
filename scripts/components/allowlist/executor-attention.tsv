@@ -6,9 +6,6 @@ R-declared	Aiur.ControlCLI.Reasons	MP-R1-C9-T11 control-cli protocol shared with
 R-declared	Aiur.Init.Templates	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
 R-declared	Aiur.LaunchStateAdoption	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
 R-declared	Aiur.Metrics	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
-R-declared	Aiur.RepoBase	#5701 daemon publication uses the configured repository and daemon-owned Git authentication
-R-declared	Aiur.Workspace	#5701 publication validates the ticket workspace branch before importing commits
-R-declared	Aiur.Workspace.Layout	#5701 publication uses workspace layout to resolve the configured repository path
 R-down	Aiur.AlertsCLI	MP-R1-C9-T14 moved CLI adapter retains the existing reference; behavior and dependency cleanup are outside this extraction
 R-down	Aiur.ControlCLI.Protocol	MP-R1-C9-T11 control-cli protocol shared with moved executor verbs
 R-down	Aiur.ControlCLI.Reasons	MP-R1-C9-T11 control-cli protocol shared with moved executor verbs
