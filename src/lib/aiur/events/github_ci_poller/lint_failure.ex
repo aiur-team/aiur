@@ -2,13 +2,14 @@ defmodule Aiur.Events.GithubCIPoller.LintFailure do
   @moduledoc false
 
   alias Aiur.CI.FailureDigest
+  alias Aiur.Events.GithubCIPoller.StaleBase
   alias Aiur.PrePrEvidence
   require Logger
 
   @doc false
   @spec recover_lint_failure(map(), map(), keyword()) :: map()
   def recover_lint_failure(_issue, result, opts) do
-    if Aiur.Events.GithubCIPoller.StaleBase.hold_for_watcher?(result, opts) do
+    if StaleBase.hold_for_watcher?(result, opts) do
       Map.merge(result, %{decision: :pending, pending_reason: :ci_recovery, recovery: "approved_stale_base"})
     else
       with_lint_digest(Map.put(result, :pr_lint_rework?, true), opts)

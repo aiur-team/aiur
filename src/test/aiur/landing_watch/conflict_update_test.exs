@@ -3,6 +3,7 @@ defmodule Aiur.LandingWatch.ConflictUpdateTest do
 
   alias Aiur.LandingWatch
   alias Aiur.LandingWatch.{ConflictUpdate, Journal}
+  alias Aiur.Orchestrator.{Calls, State}
 
   @green %{"id" => 60, "name" => "ci gate", "status" => "completed", "conclusion" => "success", "check_suite" => %{"id" => 101}}
   @repo "owner/repo"
@@ -101,10 +102,10 @@ defmodule Aiur.LandingWatch.ConflictUpdateTest do
 
     for state <- ["rework", "in-progress"] do
       opts = Keyword.merge(opts, journal_path: Path.join(tmp_dir(), "journal.json"), ticket_state_fun: fn "17", _ -> {:ok, state} end)
-      state_with_worker = %Aiur.Orchestrator.State{running: %{"17" => %{identifier: "17", pid: self()}}}
+      state_with_worker = %State{running: %{"17" => %{identifier: "17", pid: self()}}}
 
       live_worker = fn identifier ->
-        {:reply, live?, ^state_with_worker} = Aiur.Orchestrator.Calls.handle_call({:landing_worker_live, identifier}, nil, state_with_worker)
+        {:reply, live?, ^state_with_worker} = Calls.handle_call({:landing_worker_live, identifier}, nil, state_with_worker)
         live?
       end
 
