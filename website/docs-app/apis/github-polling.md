@@ -51,14 +51,16 @@ These checks leave `instance.ignored` and the ignored count untouched.
 If an operator hold refuses a reconciliation write, the ticket waits five
 minutes before the poller tries again.
 
-The operator-hold sweep takes up to 20 open held tickets from the existing
-listing every five minutes. It checks each label's application event in
-GitHub's conditional issue timeline and reads issue comments when a notice
-is due. The daemon rechecks the issue and label event before expiry removal.
+Every five minutes, the operator-hold sweep takes up to 20 tickets from
+the existing open-issue listing. It checks each label's application event
+in GitHub's conditional issue timeline. It reads comments when a notice
+is due, then rechecks the issue and label event before expiry removal.
+
 Reads and writes use the `operator_hold_expiry` caller. An unavailable
-listing or timeline defers the action. A PAT installation with no configured
-bot login reads GitHub's authenticated user once per credential so the
-sweep can recognize its own notices.
+listing or timeline defers the action. On a PAT installation with no
+configured bot login, the sweep reads GitHub's authenticated user once
+per credential to recognize its own notices.
+
 Pause labels applied by a bot or the daemon account are held for explicit
 release, even when the local approval journal contains no record. This
 also covers operator-applied pause labels under a shared PAT login, where
