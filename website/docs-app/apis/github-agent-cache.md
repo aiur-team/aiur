@@ -118,6 +118,16 @@ Executors can use the CLI, or post the same proposal
 to `POST /api/v1/ticket-intake` with `operation` set to `find`, `create`, or
 `update`. HTTP intake refusals return 409 with the match review. See the [CLI examples](/reference/cli-decisions#find-create-or-update-a-ticket).
 
+When a proposal has no explicit disposition, native intake adds the instance's
+`todo` label if the body has an `Acceptance` or `Acceptance criteria` heading
+with criteria and the proposal has a `feature:<slug>` label. It also accepts a
+same-repository issue reference such as `Epic: #123`, or a Markdown issue link
+on a `Feature:` or `Epic:` line.
+
+Operators still place new feature scope in the build order. Other proposals
+default to parked.
+An `epic:<slug>` label remains a hold marker.
+
 When an older integration uses governed `gh issue create`, the guard records
 the missing native receipt and the caller in `ticket-intake-bypass.tsv` under
 its quota state directory. The guard refuses the command if it cannot record
