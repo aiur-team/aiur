@@ -38,7 +38,10 @@ defmodule VoiceConverse.Session do
     case Start.state(config, target, id, opts) do
       {:ok, state} ->
         state = state |> VoiceConverse.LiveContext.attach() |> VoiceConverse.Session.BriefingRequest.on_start()
-        state = if client = Keyword.get(opts, :client), do: VoiceConverse.Session.Subscribers.add(state, client), else: state
+
+        state =
+          if client = Keyword.get(opts, :client), do: VoiceConverse.Session.Subscribers.add(state, client), else: state
+
         {:ok, state, {:continue, :open_provider}}
 
       {:error, code} ->
