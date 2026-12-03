@@ -30,6 +30,20 @@ defmodule Aiur.OpenTicketSourceTest do
       assert Enum.find(snapshot.tickets, &(&1.identifier == "10")).labels == ["agent:todo", "complexity:3"]
     end
 
+    test "the listing keeps the full issue body for shared dashboard reads" do
+      number = 98591
+      body = String.duplicate("body ", 300)
+      issue = gh_issue(number, "Unlabelled", [], body) |> Map.put("node_id", "NODE-#{number}")
+      key = ResourceStore.key(:issue, @owner, @repo, number)
+      on_exit(fn -> ResourceStore.forget(key) end)
+
+      assert %Snapshot{tickets: [%{body_excerpt: excerpt}]} =
+               OpenTicketSource.refresh_sync(start_source(request_fun: one_page([issue])))
+
+      assert String.length(excerpt) < String.length(body)
+      assert {:ok, %{data: %{"body" => ^body}}} = ResourceStore.fetch(key)
+    end
+
     test "a hydrated blocker keeps the open-ticket snapshot available for the sweep" do
       write_workflow_file!(Aiur.Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "#{@owner}/#{@repo}")
       now = DateTime.utc_now()

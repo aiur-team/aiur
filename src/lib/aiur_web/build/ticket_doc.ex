@@ -2,8 +2,8 @@ defmodule AiurWeb.Build.TicketDoc do
   @moduledoc "Issue body presentation and subscriptions for the build home modal."
   import Phoenix.Component, only: [assign: 2]
   alias Aiur.BuildOrder.TicketDetail.{Failure, Snapshot, State}
-  alias Aiur.GitHub.ResourceEvents
   alias Aiur.BuildOrder.{TicketHistoryProvider, TicketTimelineProvider}
+  alias Aiur.GitHub.ResourceEvents
   alias Aiur.TrackerIdentity
   alias AiurWeb.Build.{DataSource, Payload, Read, TicketDocIdentity, TicketDocSnapshot, Timeline}
   alias AiurWeb.{EndpointConfig, Markdown}

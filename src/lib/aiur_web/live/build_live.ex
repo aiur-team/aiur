@@ -5,6 +5,7 @@ defmodule AiurWeb.BuildLive do
 
   require Logger
 
+  alias Aiur.GitHub.RequestOrigin
   alias AiurWeb.Build.{CommandCard, Composer, Controls, Conversation, DataSource, Freshness, OverrideSummary, Protocol, QueueAdd, Read, Ticket, TicketDoc, URLState, UsageUpdates}
   alias AiurWeb.BuildOrder.Runtime
   alias AiurWeb.EndpointConfig
@@ -18,7 +19,7 @@ defmodule AiurWeb.BuildLive do
   @impl true
   def mount(params, session, socket) do
     connected = connected?(socket)
-    if connected, do: Aiur.GitHub.RequestOrigin.set_dashboard_page(dashboard_page("/", URLState.parse(params)))
+    if connected, do: RequestOrigin.set_dashboard_page(dashboard_page("/", URLState.parse(params)))
 
     socket =
       socket
@@ -55,7 +56,7 @@ defmodule AiurWeb.BuildLive do
     state = URLState.parse(home)
     previous = socket.assigns[:url_state]
     location = URI.parse(uri)
-    if connected?(socket), do: Aiur.GitHub.RequestOrigin.set_dashboard_page(dashboard_page(location.path, state))
+    if connected?(socket), do: RequestOrigin.set_dashboard_page(dashboard_page(location.path, state))
     socket = assign(socket, url_path: location.path, url_state: state)
     socket = if previous != nil and previous != state and connected?(socket), do: push_event(socket, "build:url", %{state: state}), else: socket
     query = state |> URLState.to_query() |> keep_project(params["project"])

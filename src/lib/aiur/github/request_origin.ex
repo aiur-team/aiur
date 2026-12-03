@@ -52,18 +52,19 @@ defmodule Aiur.GitHub.RequestOrigin do
 
   defp process_origin(pid) when is_pid(pid) do
     case Process.info(pid, :dictionary) do
-      {:dictionary, dictionary} ->
-        case Keyword.fetch(dictionary, @view_origin_key) do
-          {:ok, origin} -> origin
-          :error -> if(match?({:label, {Phoenix.LiveView, _, _}}, Process.info(pid, :label)), do: true, else: :unset)
-        end
-
-      nil ->
-        :unset
+      {:dictionary, dictionary} -> Keyword.get_lazy(dictionary, @view_origin_key, fn -> live_view_flag(pid) end)
+      nil -> :unset
     end
   end
 
   defp process_origin(_other), do: :unset
+
+  defp live_view_flag(pid) do
+    case Process.info(pid, :label) do
+      {:label, {Phoenix.LiveView, _, _}} -> true
+      _other -> :unset
+    end
+  end
 
   defp restore(nil), do: Process.delete(@view_origin_key)
   defp restore(previous), do: Process.put(@view_origin_key, previous)

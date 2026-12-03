@@ -5,7 +5,9 @@
 The GitHub usage caller table groups requests made in the Units, Commands, Build,
 Features and Analytics page contexts under `dashboard:<page>`. Background
 polls keep their own caller names. Page reads use the daemon's shared projections
-and issue bodies. Actions that write to GitHub can still spend points.
+and issue bodies. The open-ticket listing deposits those bodies under the same
+resource keys and is attributed to `open_ticket_listing`. Queue writes retain
+the page that initiated them. Daemon reconciliation has its own callers.
 
 ## Changes Aiur makes itself
 

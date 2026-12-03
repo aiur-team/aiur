@@ -202,6 +202,9 @@ defmodule Aiur.OpenTicketSource do
   # deposits the issue body before publishing, and Aiur's own mutations write
   # through the same store, so the current body is already in local memory when
   # this runs — reconcile exactly that ticket, no listing.
+  # The listing result already contains these issues and its hydrated blocker facts.
+  def handle_info({:github_resource_changed, %{source: :open_ticket_listing}}, state), do: {:noreply, state}
+
   def handle_info({:github_resource_changed, %{key: {type, owner, repo, id}} = change}, state)
       when type in [:issue, :issue_labels] do
     if state.fetch_task do
@@ -228,11 +231,8 @@ defmodule Aiur.OpenTicketSource do
 
       _change ->
         case Access.data(Access.key(:issue, owner, repo, id)) do
-          # A labels-only mutation on an issue the store never held (no webhook
-          # has deposited it and the boot listing does not write through). The
-          # projection still holds the ticket, so keep it and refresh its labels
-          # rather than dropping an open ticket because the store lacks a body
-          # it may never have had.
+          # A labels-only mutation can still name an issue whose body expired
+          # or exceeded the shared store's bound.
           nil -> update_held_labels(state, id)
           _gh_issue -> apply_issue_change(state, id)
         end

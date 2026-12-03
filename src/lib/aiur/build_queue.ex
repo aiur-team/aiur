@@ -5,6 +5,8 @@ defmodule Aiur.BuildQueue do
 
   @type status :: :running | :initializing | :disabled | :unsupported_tracker | :store_unavailable | :writes_paused | :read_timeout
 
+  alias Aiur.GitHub.Access
+
   @spec child(boolean()) :: module() | nil
   def child(false), do: nil
   # Only the enabled flag: the server answers the tracker capability itself, off the boot path (#8264).
@@ -83,7 +85,13 @@ defmodule Aiur.BuildQueue do
   def add_edge(prerequisite, dependent), do: mutate({:add_edge, prerequisite, dependent})
 
   defp mutate(command) do
-    GenServer.call(Aiur.Project.via(Server), {:mutate, command}, 30_000)
+    message =
+      case Access.origin() do
+        page when is_binary(page) -> {:mutate, command, page}
+        _origin -> {:mutate, command}
+      end
+
+    GenServer.call(Aiur.Project.via(Server), message, 30_000)
   catch
     :exit, {:noproc, _} -> {:error, :disabled}
     :exit, {:timeout, _} -> {:error, :outcome_unknown}

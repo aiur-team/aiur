@@ -1,12 +1,12 @@
 defmodule AiurWeb.BuildLiveDocTest do
   use Aiur.TestSupport.BuildHome.ProtocolCase
 
-  alias Aiur.GitHub.ResourceEvents
-  alias AiurWeb.Build.TicketDocSnapshot
   alias Aiur.BuildOrder.TicketTimelineCache
+  alias Aiur.GitHub.{ResourceEvents, ResourceStore}
   alias Aiur.IssueLog.Paths
   alias Aiur.TestSupport.BuildHome.{FixtureSource, TicketDocs}
   alias Aiur.TestSupport.{EndpointStubs, LiveViewAsync}
+  alias AiurWeb.Build.TicketDocSnapshot
 
   defmodule Source do
     defdelegate subscribe(opts), to: FixtureSource
@@ -125,9 +125,9 @@ defmodule AiurWeb.BuildLiveDocTest do
 
     id = row()["id"]
     identity = identity(id)
-    key = Aiur.GitHub.ResourceStore.key(:issue, identity.owner, identity.repository, id)
-    Aiur.GitHub.ResourceStore.forget(key)
-    on_exit(fn -> Aiur.GitHub.ResourceStore.forget(key) end)
+    key = ResourceStore.key(:issue, identity.owner, identity.repository, id)
+    ResourceStore.forget(key)
+    on_exit(fn -> ResourceStore.forget(key) end)
 
     view = open_view()
     render_hook(view, "ticket-doc", %{id: id})
@@ -147,7 +147,7 @@ defmodule AiurWeb.BuildLiveDocTest do
       "updated_at" => now
     }
 
-    Aiur.GitHub.ResourceStore.put_resource(key, issue, source: :webhook)
+    ResourceStore.put_resource(key, issue, source: :webhook)
     assert_push_event(view, "build-ticket-doc", %{"state" => "available", "body_html" => "<p>Read from the <strong>shared</strong> issue</p>"})
   end
 

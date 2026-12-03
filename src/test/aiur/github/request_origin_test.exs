@@ -1,7 +1,7 @@
 defmodule Aiur.GitHub.RequestOriginTest do
   use ExUnit.Case, async: true
 
-  alias Aiur.GitHub.RequestOrigin
+  alias Aiur.GitHub.{Quota, RequestOrigin}
 
   test "identifies Phoenix LiveView processes without relying on a caller name" do
     {:label, previous_label} = Process.info(self(), :label)
@@ -20,17 +20,17 @@ defmodule Aiur.GitHub.RequestOriginTest do
   test "attributes the paid request to its dashboard page through an async boundary" do
     request = %{method: :get, url: "https://api.github.com/repos/owner/repo/issues/7", caller: :issue_detail}
     response = {:ok, %{status: 200, headers: [], body: %{}}}
-    quota = start_supervised!({Aiur.GitHub.Quota, name: nil, refresh?: false, hold_dir: nil, request_log_path: nil, shell_log_path: nil, stale_broker_path: nil})
+    quota = start_supervised!({Quota, name: nil, refresh?: false, hold_dir: nil, request_log_path: nil, shell_log_path: nil, stale_broker_path: nil})
 
     Task.async(fn ->
       RequestOrigin.set_dashboard_page(:features)
-      Task.async(fn -> Aiur.GitHub.Quota.observe(quota, request, response) end) |> Task.await()
+      Task.async(fn -> Quota.observe(quota, request, response) end) |> Task.await()
     end)
     |> Task.await()
 
-    Aiur.GitHub.Quota.observe(quota, request, response)
+    Quota.observe(quota, request, response)
 
-    rows = Aiur.GitHub.Quota.snapshot!(quota).callers
+    rows = Quota.snapshot!(quota).callers
     assert %{calls: 1, points: 1, view_calls: 1} = Enum.find(rows, &(&1.caller == "dashboard:features"))
     assert %{calls: 1, points: 1, view_calls: 0} = Enum.find(rows, &(&1.caller == "issue_detail"))
   end

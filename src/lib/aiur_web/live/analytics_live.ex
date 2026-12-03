@@ -9,6 +9,7 @@ defmodule AiurWeb.AnalyticsLive do
   use Phoenix.LiveView, layout: {AiurWeb.Layouts, :app}
   require Logger
 
+  alias Aiur.GitHub.RequestOrigin
   alias AiurWeb.AnalyticsLive.Panels
 
   alias AiurWeb.OperatorControlCenter.{
@@ -23,7 +24,7 @@ defmodule AiurWeb.AnalyticsLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    if connected?(socket), do: Aiur.GitHub.RequestOrigin.set_dashboard_page(:analytics)
+    if connected?(socket), do: RequestOrigin.set_dashboard_page(:analytics)
 
     {:ok,
      socket
