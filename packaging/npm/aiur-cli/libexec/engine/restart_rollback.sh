@@ -34,16 +34,23 @@ restart_first_error_line() {
   printf '%s' "$line"
 }
 
-record_restart_rollback_alert() {
-  local message="$1" ledger_path="${2:-}" failure_phase="${3:-startup}" timestamp
-  if [ -z "$ledger_path" ] && [ -n "${AIUR_ALERT_LEDGER_PATH_FILE:-}" ] && [ -r "$AIUR_ALERT_LEDGER_PATH_FILE" ]; then
-    IFS= read -r ledger_path <"$AIUR_ALERT_LEDGER_PATH_FILE" || true
+record_restart_alert() {
+  local name="$1" severity="$2" message="$3" reason="$4" ledger_path="" timestamp
+  if [ -r "$aiur_restart_alert_path_capture_file" ]; then
+    IFS= read -r ledger_path <"$aiur_restart_alert_path_capture_file" || true
   fi
   [ -n "$ledger_path" ] || return 1
   timestamp="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || printf unknown)"
   mkdir -p "$(dirname "$ledger_path")" 2>/dev/null || return 1
-  printf '{"event":"alert","agent":"system","timestamp":"%s","name":"system.restart.rollback","topic":"system.restart.rollback","message":"%s","reason":"The refreshed release failed during %s; the previous release was restored","severity":"critical","needs_attention":true}\n' \
-    "$timestamp" "$(json_escape_alert_field "$message")" "$failure_phase" >>"$ledger_path" 2>/dev/null
+  printf '{"event":"alert","agent":"system","timestamp":"%s","name":"%s","topic":"%s","message":"%s","reason":"%s","severity":"%s","needs_attention":true}\n' \
+    "$timestamp" "$name" "$name" "$(json_escape_alert_field "$message")" "$(json_escape_alert_field "$reason")" "$severity" >>"$ledger_path" 2>/dev/null
+}
+
+record_restart_handoff_fallback_alert() {
+  if ! record_restart_alert system.restart.handoff_fallback warning \
+    "Keep-agents handoff could not be confirmed; falling back to a plain restart" "$1"; then
+    echo "aiur: handoff fallback alert could not be recorded because the alert ledger path is unavailable or unwritable" >&2
+  fi
 }
 
 restore_restart_release_snapshot() {
@@ -109,8 +116,6 @@ restart_after_start_attempt() {
     if [ "${aiur_keeper_swap_open:-0}" -eq 1 ]; then
       keeper_end_swap || return 78
     fi
-    aiur_restart_cleanup_artifacts
-    trap - EXIT
     return 0
   fi
 
@@ -128,13 +133,9 @@ restart_after_start_attempt() {
   if [ "${aiur_keeper_swap_open:-0}" -eq 1 ]; then
     keeper_end_swap "$aiur_keeper_sha" || return 78
   fi
-  local failed_ledger_path=""
-  if [ -r "$aiur_restart_alert_path_capture_file" ]; then
-    IFS= read -r failed_ledger_path <"$aiur_restart_alert_path_capture_file" || true
-  fi
-  if ! record_restart_rollback_alert "rolled back to $previous_sha: new release failed with $first_error" "$failed_ledger_path" "$failure_phase"; then
+  if ! record_restart_alert system.restart.rollback critical \
+    "rolled back to $previous_sha: new release failed with $first_error" \
+    "The refreshed release failed during $failure_phase; the previous release was restored"; then
     echo "aiur: critical rollback alert could not be recorded because the alert ledger path is unavailable or unwritable" >&2
   fi
-  aiur_restart_cleanup_artifacts
-  trap - EXIT
 }

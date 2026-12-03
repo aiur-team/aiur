@@ -116,13 +116,13 @@ aiur_restart_attempt_boot() {
 report_restart_handoff_failure() {
   # Called only after every startup attempt failed. The report has per-session
   # fallback reasons, so make the loss visible in the command's own output too.
-  [ -n "${AIUR_RESTART_HANDOFF_ID:-}" ] || return 0
-  local output status=0
+  local handoff_id="${AIUR_RESTART_HANDOFF_ID:-${aiur_restart_fallback_handoff_id:-}}" output status=0
+  [ -n "$handoff_id" ] || return 0
   output="$(AIUR_CONTROL_RPC_TIMEOUT_SECONDS=130 run_control_rpc \
-    "Aiur.Handoff.CLI.report(expected_id: \"$AIUR_RESTART_HANDOFF_ID\", wait_ms: 120_000)" 2>&1)" || status=$?
+    "Aiur.Handoff.CLI.report(expected_id: \"$handoff_id\", wait_ms: 120_000)" 2>&1)" || status=$?
 
   if [ "$status" -ne 0 ]; then
-    echo "aiur: restart handoff $AIUR_RESTART_HANDOFF_ID outcome unavailable; sessions may be lost. Run 'aiur status --handoff --json' after recovery." >&2
+    echo "aiur: restart handoff $handoff_id outcome unavailable; sessions may be lost. Run 'aiur status --handoff --json' after recovery." >&2
     [ -z "$output" ] || printf '%s\n' "$output" >&2
     return 0
   fi

@@ -77,7 +77,7 @@ wait_for_session_startup() {
     # plane's real boot time, so a healthy daemon was killed mid-startup and
     # reported as a failure. Boot time grows with the module count; keep the
     # headroom generous, since the loop exits as soon as the probe says "up".
-    max_ticks="${AIUR_NODE_GRACE_TICKS:-1200}"
+    max_ticks="${AIUR_NODE_GRACE_TICKS:-3000}"
     deadline=$((SECONDS + (max_ticks + 9) / 10))
     probe_timeout="$(control_rpc_timeout_seconds)"
   fi

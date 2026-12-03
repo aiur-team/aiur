@@ -128,12 +128,23 @@ defmodule AiurEngineStartupTest do
     refute out =~ "during startup; captured output"
   end
 
-  # The 10s budget this replaced was short enough that a healthy daemon lost
-  # the race on a cold boot, so guard the floor rather than the exact value.
-  test "startup wait keeps a generous default control-plane budget" do
-    source = Aiur.EngineSource.text()
-    [_, ticks] = Regex.run(~r/AIUR_NODE_GRACE_TICKS:-(\d+)/, source)
-    assert String.to_integer(ticks) >= 600
+  test "default readiness budget accepts a daemon that answers after 120 seconds" do
+    {out, 0} =
+      run_sourced_engine(
+        """
+        SECONDS=0
+        tmux() { return 0; }
+        sleep() { SECONDS=$((SECONDS + 121)); }
+        probe_control_liveness() {
+          if [ "$SECONDS" -ge 121 ]; then printf up; else printf down; fi
+        }
+        wait_for_session_startup tmux socket conf session /dev/null 1
+        echo READY
+        """,
+        [{"AIUR_NODE_GRACE_TICKS", nil}]
+      )
+
+    assert out =~ "READY"
   end
 
   test "background startup failure cleans generated tempfiles and reaps session" do

@@ -94,6 +94,28 @@ defmodule Aiur.Handoff.AdopterTest do
     assert %{count: 1, lifetime: 5} = admitted.dispatch_recovery.codex_thrash_budget["one"]
   end
 
+  test "plain restart consumes the leftover handoff and falls back without adopting", %{dir: dir} do
+    System.put_env("AIUR_RESTART_WITHOUT_HANDOFF", "1")
+    on_exit(fn -> System.delete_env("AIUR_RESTART_WITHOUT_HANDOFF") end)
+    assert :ok = Record.write(record([agent(dir, "one")]), dir: dir)
+    parent = self()
+
+    opts =
+      options(dir,
+        stop_agent: fn agent -> send(parent, {:stopped, agent["identifier"]}) end,
+        issue_state_fetcher: fn ["one"] -> {:ok, [%Aiur.Issue{id: "one", identifier: "one", title: "existing", state: "in-progress"}]} end,
+        emit_alert: fn topic, _ -> send(parent, {:alert, topic}) end
+      )
+
+    state = Adopter.adopt(%State{}, opts)
+    assert state.running == %{}
+    assert Map.has_key?(state.retry_attempts, "one")
+    assert_received {:stopped, "one"}
+    refute_received {:alert, _}
+    assert :none = Record.read(dir: dir)
+    assert {:ok, %{adopted: [], fallback: [%{"identifier" => "one", "reason" => ":plain_restart"}]}} = Report.latest(dir: dir)
+  end
+
   test "unknown schema stops every listed agent and consumes one fallback outcome each", %{dir: dir} do
     agents = [agent(dir, "one"), agent(dir, "two")]
     Aiur.JsonStore.write!(Record.path(dir: dir), %{record(agents) | "handoff_schema" => 99})
