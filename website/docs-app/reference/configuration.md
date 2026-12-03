@@ -251,7 +251,7 @@ the machine, independently of repository workflows.
 | `machine:capacity.limits.monthly_usd` | number | `null` | See `machine:capacity.limits.daily_usd`. |
 | `machine:capacity.default_burn_percent_per_hour` | number | `null` | Greater than 0, at most 100; burn assumed for a running agent before one is learned. |
 | `machine:coordination.database_url_env` | string | `AIUR_LEASE_DATABASE_URL` | Name of an environment variable, never a URL. |
-| `machine:coordination.offline_after_seconds` | integer | `180` | A gateway whose newest instance heartbeat is older than this raises one `system.gateway.<id>.offline` attention per outage, from the repository leader only; return closes it silently. Needs the shared store (`AIUR_LEASE_DATABASE_URL`); 30–86400 seconds. |
+| `machine:coordination.offline_after_seconds` | integer | `180` | Silence threshold for `system.gateway.<peer>.offline`, in seconds (30–86400). Liveness checks run every 30 seconds. With a shared store, the repository leader checks the newest heartbeat and identifies the peer by gateway ID. Without a store, each daemon checks for a matching hello from peers registered with a URL and gateway ID and uses the registry name in the topic. Each observer opens one attention per outage and closes it on recovery. Hello-based recovery sends no push or alert sound. |
 | `machine:push.enabled` | boolean | `false` | Master switch for push relay delivery. |
 | `machine:push.send_timeout_ms` | integer | `5000` | Per-relay request timeout; 500–30000 ms. |
 | `machine:push.outbox.max_age_seconds` | integer | `86400` | Maximum outbox age; 600–604800 seconds. |

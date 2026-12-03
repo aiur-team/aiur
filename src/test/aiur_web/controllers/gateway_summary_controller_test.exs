@@ -66,7 +66,7 @@ defmodule AiurWeb.GatewaySummaryControllerTest do
     body = build_conn() |> put_req_header("authorization", "Bearer " <> token) |> get(@path) |> json_response(200)
 
     assert Map.keys(body) |> Enum.sort() ==
-             ~w(age_ms capacity connectivity executor_present gateway_id gateway_identity gateway_label observed_at projects workload)
+             ~w(age_ms agents capacity connectivity executor_present gateway_id gateway_identity gateway_label local_queue observed_at projects workload)
   end
 
   test "other write routes stay same-origin: a listed Origin does not unlock them" do

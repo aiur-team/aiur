@@ -99,13 +99,18 @@ defmodule Aiur.OpenTicketSource.Fetch do
       url: issue.url,
       state: issue.state,
       labels: List.wrap(issue.labels),
-      blocked_by: Enum.map(List.wrap(issue.blocked_by), &to_string/1),
+      blocked_by: Enum.flat_map(List.wrap(issue.blocked_by), &blocker_identifier/1),
       blockers_known?: blockers_known?,
       assignee: issue.assignee_id,
       created_at: issue.created_at,
       updated_at: issue.updated_at
     }
   end
+
+  defp blocker_identifier(%{identifier: identifier}), do: blocker_identifier(identifier)
+  defp blocker_identifier(identifier) when is_binary(identifier) and identifier != "", do: [identifier]
+  defp blocker_identifier(identifier) when is_integer(identifier), do: [Integer.to_string(identifier)]
+  defp blocker_identifier(_), do: []
 
   defp hydrate_stale_todo_blockers(issues, state) do
     now = state.now_fun.()

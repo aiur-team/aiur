@@ -196,6 +196,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.MainLineBuild.Cache,
     {AiurWeb.OperatorControlCenter.Analytics.Prewarmer, prewarm_on_start: true},
     Aiur.BuildOrder.TicketTimelineCache,
+    {Aiur.Gateway.Liveness, source: :hello, hello_fun: &Aiur.Gateway.Discovery.fetch_hello/1},
     {DynamicSupervisor, [strategy: :one_for_one, name: Aiur.Instance.GlobalServices]},
     {Aiur.Instance.RepositoryLeader, [role: "primary", services: [Aiur.LandingWatch, Aiur.LandingWatch.QuarantineLifter], supervisor: Aiur.Instance.GlobalServices]},
     Aiur.Netlify.Usage,
@@ -274,10 +275,6 @@ defmodule Aiur.BuildOrder.ComponentTest do
             {Aiur.HttpServer, dashboard_pages?: true}
           ])
       )
-      |> Enum.map(fn
-        {Aiur.OpenTicketSource, _} -> {Aiur.OpenTicketSource, poll_on_start: false}
-        spec -> spec
-      end)
 
     assert Aiur.Application.child_specs(Keyword.put(@opts, :dashboard?, false)) ==
              without_dashboard

@@ -16,6 +16,7 @@ defmodule Aiur.LandingWatch do
     Journal,
     LandingReconciliation,
     LocalRead,
+    MergeQueueHead,
     Observer,
     PolicyLanding,
     PrRerun,
@@ -53,7 +54,8 @@ defmodule Aiur.LandingWatch do
 
   @impl true
   def handle_call(:state, _from, state) do
-    extra = %{merge_group_requeues_by_hour: Journal.merge_group_requeues_by_hour(state.opts), rerun_backlog: Journal.rerun_backlog(state.opts)}
+    queue_head = with {:ok, journal} <- Journal.state(state.opts), do: MergeQueueHead.snapshot(journal)
+    extra = %{merge_group_requeues_by_hour: Journal.merge_group_requeues_by_hour(state.opts), rerun_backlog: Journal.rerun_backlog(state.opts), queue_head: queue_head}
     {:reply, Map.merge(Map.take(state, [:watcher, :last_poll_at_ms, :last_error]), extra), state}
   end
 

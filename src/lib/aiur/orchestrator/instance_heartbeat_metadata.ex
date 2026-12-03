@@ -23,6 +23,7 @@ defmodule Aiur.Orchestrator.InstanceHeartbeatMetadata do
       })
 
     held = contained(Keyword.get(opts, :held_tickets_fun, &held_tickets/0))
+    signals = signals(opts)
 
     # A field this gateway cannot read is omitted, never zero-filled: readers render a missing key as unknown.
     workload =
@@ -34,12 +35,21 @@ defmodule Aiur.Orchestrator.InstanceHeartbeatMetadata do
         "held_tickets" => held,
         "placement" => contained(&PlacementFacts.advertise/0),
         "executor_present" => contained(Keyword.get(opts, :executor_fun, fn -> nil end)),
-        "projects" => projects(statuses, held, signals(opts)),
+        "projects" => projects(statuses, held, signals),
         "agents" => agent_rows(statuses),
         "work_overlap" => work_overlap()
       })
 
-    %{"version" => 1, "data" => SizeBudget.fit(Map.merge(data, workload), Keyword.get(opts, :max_bytes, SizeBudget.max_bytes()))}
+    data = Map.merge(data, workload)
+
+    data =
+      if opts[:summary?] do
+        Map.put(data, "local_queue", signals.local_queue)
+      else
+        SizeBudget.fit(data, Keyword.get(opts, :max_bytes, SizeBudget.max_bytes()))
+      end
+
+    %{"version" => 1, "data" => data}
   end
 
   # A slow or dead dependency must not crash the Heartbeat process: its field is simply omitted.
@@ -61,9 +71,18 @@ defmodule Aiur.Orchestrator.InstanceHeartbeatMetadata do
   end
 
   defp signals(opts) do
+    queue_opts =
+      if opts[:summary?] do
+        model = ProjectSignals.queue_snapshot(opts)
+        [queue_fun: fn -> model end]
+      else
+        []
+      end
+
     %{
-      next_queue: contained(Keyword.get(opts, :next_queue_fun, &ProjectSignals.next_queue/0)),
-      pending_decisions: contained(Keyword.get(opts, :pending_decisions_fun, &ProjectSignals.pending_decisions/0))
+      next_queue: contained(Keyword.get(opts, :next_queue_fun, fn -> ProjectSignals.next_queue(queue_opts) end)),
+      pending_decisions: contained(Keyword.get(opts, :pending_decisions_fun, &ProjectSignals.pending_decisions/0)),
+      local_queue: if(opts[:summary?], do: contained(fn -> ProjectSignals.local_queue(queue_opts) end))
     }
   end
 

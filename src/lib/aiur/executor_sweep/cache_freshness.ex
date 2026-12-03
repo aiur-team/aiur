@@ -1,7 +1,25 @@
 defmodule Aiur.ExecutorSweep.CacheFreshness do
   @moduledoc false
   alias Aiur.GitHub.MergeQueue
-  alias Aiur.GitHub.MergeQueue
+
+  @pr_max_age_ms :timer.hours(1)
+
+  @spec drop_expired_prs(map()) :: map()
+  def drop_expired_prs(snapshot) do
+    ages = get_in(snapshot, [:github_cache_ages, :pull_requests]) || %{}
+
+    Enum.reduce([:pull_requests, :merge_queue], snapshot, fn key, acc ->
+      case Map.get(acc, key) do
+        rows when is_list(rows) -> Map.put(acc, key, Enum.reject(rows, &expired_pr?(&1, ages)))
+        _ -> acc
+      end
+    end)
+  end
+
+  defp expired_pr?(pr, ages) do
+    age = Map.get(ages, value(pr, :number, nil))
+    is_integer(age) and age > @pr_max_age_ms
+  end
 
   @spec stale_merge_groups(map(), DateTime.t(), pos_integer(), pos_integer()) :: [map()]
   def stale_merge_groups(snapshot, now, stale_minutes, max_age_ms) do
