@@ -28,6 +28,8 @@ The landing watcher checks the latest PR workflow named `ci` for a ready PR with
 
 Each request spends a slot from the shared cap of four automatic requeues per 15 minutes. A full cap defers the request to a later poll. If the rerun is also cancelled, the watcher raises one attention for that run. The PR-body workflow leaves cancelled runs for this recovery.
 
+For linked tickets, the CI poller and landing watcher share a claim on the workflow run so they cannot both retry it.
+
 The CI poller keeps cancellation-only required checks in CI wait, including an aggregate gate that reports failure because its inputs were cancelled. It reruns the whole workflow once, using the current PR head and skipping superseded runs.
 
 A second cancellation raises one attention naming the workflow. The journal counts these retries separately from failed CI/rework handoffs.

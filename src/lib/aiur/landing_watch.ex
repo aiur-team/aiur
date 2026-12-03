@@ -204,10 +204,9 @@ defmodule Aiur.LandingWatch do
   @spec process(map(), keyword()) :: :ok | {:error, term()}
   def process(%{number: number, head: head} = observation, opts) when is_integer(number) and is_binary(head) do
     with :ok <- Keyword.get(opts, :retry_arm_fun, &ConflictUpdate.retry_arm/2).(observation, opts),
-         :continue <- CancelledCI.process(observation, opts),
          :continue <- ApprovedRecovery.process(observation, opts) do
       case PolicyLanding.process(observation, opts) do
-        :legacy -> process_legacy(observation, opts)
+        :legacy -> with :continue <- CancelledCI.process(observation, opts), do: process_legacy(observation, opts)
         result -> result
       end
     end

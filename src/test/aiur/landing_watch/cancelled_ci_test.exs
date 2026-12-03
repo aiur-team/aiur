@@ -1,7 +1,8 @@
 defmodule Aiur.LandingWatch.CancelledCITest do
   use Aiur.TestSupport
 
-  alias Aiur.LandingWatch
+  alias Aiur.Events.GithubCIPoller.{Recovery, RetryEvidence}
+  alias Aiur.{Issue, LandingWatch}
   alias Aiur.LandingWatch.Journal
 
   @head String.duplicate("a", 40)
@@ -29,7 +30,7 @@ defmodule Aiur.LandingWatch.CancelledCITest do
       assert :ok = LandingWatch.process(observation(), opts(path, [run(81, 3)]))
     end
 
-    assert_received {:attention, "system.pr.ci_recovery.interrupted_rerun_exhausted", message}
+    assert_received {:attention, "system.pr_42.pr.ci_recovery.interrupted_rerun_exhausted", message}
     assert message =~ "81"
     assert message =~ @head
     refute_received {:attention, _, _}
@@ -65,6 +66,60 @@ defmodule Aiur.LandingWatch.CancelledCITest do
     assert_received {:rerun, 81}
   end
 
+  test "a landing watcher rerun and a CI poller rerun share the same claim", %{path: path} do
+    {observation, opts} = linked(path)
+    assert :ok = LandingWatch.process(observation, opts)
+    assert_received {:rerun, 81}
+
+    issue = %Issue{id: "42", identifier: "42"}
+    run_url = "https://github.com/#{@repo}/actions/runs/81/job/1"
+    result = %{pr_number: 42, head_sha: @head, decision: :pending, pending_reason: :ci_cancelled, cancelled_checks: [%{"conclusion" => "cancelled", "details_url" => run_url}]}
+
+    assert %{recovery: "approved_landing_pr"} = Recovery.recover(issue, result, Keyword.put(opts, :ci_recovery_enabled, true))
+    refute_received {:rerun, _}
+  end
+
+  test "a poller rerun already in the journal blocks the landing watcher without spending a slot", %{path: path} do
+    {observation, opts} = linked(path)
+    issue = %Issue{id: "42", identifier: "42"}
+    result = %{pr_number: 42, head_sha: @head, pending_reason: :ci_cancelled, ci_failure_digest: %{checks: []}}
+    runs = [%{"id" => 81, "attempt" => 1, "name" => "ci"}]
+
+    assert {:ok, [%{"id" => 81}]} = RetryEvidence.persist_attempt(issue, result, runs, [], div(@now, 1000), opts)
+    assert :ok = LandingWatch.process(observation, opts)
+    refute_received {:rerun, _}
+    assert {:ok, state} = Journal.state(opts)
+    refute Map.has_key?(state, "merge_group_requeues")
+  end
+
+  test "a paused ticket remains subject to managed policy withdrawal", %{path: path} do
+    {observation, opts} = linked(path)
+    {:ok, settings} = Aiur.Config.settings()
+    settings = put_in(settings.merge_policy.review_policy, %{"mode" => "required", "basis" => "engineering"})
+
+    opts =
+      Keyword.merge(opts,
+        policy_settings: fn -> {:ok, settings} end,
+        ticket_state_fun: fn "42", _ -> {:ok, %{state: "human-review", paused?: true}} end,
+        policy_withdraw_fun: fn 42, _ ->
+          send(self(), :withdrawn)
+          {:ok, []}
+        end
+      )
+
+    assert :ok = LandingWatch.process(observation, opts)
+    assert_received :withdrawn
+    refute_received :runs_listed
+    refute_received {:rerun, _}
+  end
+
+  defp linked(path) do
+    branch = "aiur/42-topic"
+    observation = put_in(observation().rest["head"]["ref"], branch)
+    opts = opts(path, [%{run(81, 1) | "head_branch" => branch}], %{fresh_pr() | "headRefName" => branch})
+    {observation, Keyword.put(opts, :ticket_state_fun, fn "42", _ -> {:ok, "ci-wait"} end)}
+  end
+
   defp opts(path, runs, pr \\ fresh_pr()) do
     test = self()
 
@@ -74,7 +129,7 @@ defmodule Aiur.LandingWatch.CancelledCITest do
       base_branch: "main",
       token: "test-gh-token",
       retry_arm_fun: fn _, _ -> :ok end,
-      policy_settings: fn -> flunk("the interrupted CI should be handled before landing policy") end,
+      ci_recovery_path: path <> ".ci",
       request_fun: fn
         %{method: :get, url: @runs_path} ->
           send(test, :runs_listed)

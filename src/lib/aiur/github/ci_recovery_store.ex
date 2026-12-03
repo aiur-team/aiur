@@ -98,14 +98,34 @@ defmodule Aiur.GitHub.CIRecoveryStore do
     end
   end
 
-  @spec update(String.t(), integer(), (map() -> map()), keyword()) :: {:ok, map()} | {:error, term()}
+  @spec claim_landing_rerun(String.t(), integer(), String.t(), pos_integer(), keyword()) :: {:ok, map()} | {:error, term()}
+  def claim_landing_rerun(target, pr, head, run_id, opts) do
+    update(
+      target,
+      pr,
+      fn entry ->
+        runs = get_in(entry, ["interrupted_heads", head, "runs"]) || []
+        claims = Map.get(entry, "landing_reruns", %{})
+
+        if Enum.any?(runs, &(&1["id"] == run_id)) or run_id in Map.get(claims, head, []) do
+          {:error, :interrupted_attempt_already_claimed}
+        else
+          updated = Map.update(claims, head, [run_id], &[run_id | &1])
+          Map.put(entry, "landing_reruns", updated)
+        end
+      end,
+      opts
+    )
+  end
+
+  @spec update(String.t(), integer(), (map() -> map() | {:error, term()}), keyword()) :: {:ok, map()} | {:error, term()}
   def update(target, pr, fun, opts) do
     journal = path(opts)
 
     :global.trans({{__MODULE__, journal}, self()}, fn ->
       with {:ok, entries} when is_map(entries) <- JsonStore.read(journal, %{}),
-           {:ok, entry} <- read(target, pr, opts) do
-        entry = fun.(entry)
+           {:ok, prior} <- read(target, pr, opts),
+           %{} = entry <- fun.(prior) do
         JsonStore.write!(journal, Map.put(entries, target, entry))
         {:ok, entry}
       else

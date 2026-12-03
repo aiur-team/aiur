@@ -66,6 +66,10 @@ defmodule Aiur.GitHub.CIRecovery do
   @spec rerun_workflow(integer(), keyword()) :: {:ok, map()} | {:error, term()}
   def rerun_workflow(run, opts), do: request(:post, "/actions/runs/#{run}/rerun", %{}, opts)
 
+  @doc false
+  @spec claim_landing_rerun(String.t(), integer(), String.t(), pos_integer(), keyword()) :: {:ok, map()} | {:error, term()}
+  defdelegate claim_landing_rerun(issue, pr, head, id, opts), to: Aiur.GitHub.CIRecoveryStore
+
   @doc "Merges the base into a PR branch for a fresh merge ref, only while its head is still `head`."
   @spec update_branch(integer(), String.t(), keyword()) :: {:ok, map()} | {:error, term()}
   def update_branch(number, head, opts), do: request(:put, "/pulls/#{number}/update-branch", %{expected_head_sha: head}, opts)

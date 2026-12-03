@@ -1,8 +1,7 @@
 defmodule Aiur.GitHub.ReworkCICancelTest do
   use ExUnit.Case, async: false
 
-  alias Aiur.GitHub.CIRecoveryStore
-  alias Aiur.GitHub.ReworkCICancel
+  alias Aiur.GitHub.{CIRecoveryStore, Config, ReworkCICancel}
   alias Aiur.Issue
   alias Aiur.Orchestrator.{IssueSync, State}
 
@@ -89,7 +88,7 @@ defmodule Aiur.GitHub.ReworkCICancelTest do
 
     issue = %Issue{id: "11", identifier: "11", state: "in-progress"}
     state = sync(%State{}, [issue])
-    label = "#{Aiur.GitHub.Config.label_prefix()}:body-fix"
+    label = "#{Config.label_prefix()}:body-fix"
     _state = sync(state, [%{issue | state: "rework", labels: [label]}])
     refute_received {:cancel, _}
   end

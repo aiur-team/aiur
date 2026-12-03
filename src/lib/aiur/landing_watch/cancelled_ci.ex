@@ -5,6 +5,7 @@ defmodule Aiur.LandingWatch.CancelledCI do
   alias Aiur.GitHub.CIRecovery
   alias Aiur.LandingWatch
   alias Aiur.LandingWatch.{Classifier, Journal, LocalRead, MergeGroupJournal, PrRerun, TicketLookup}
+  alias Aiur.TicketBranch
 
   @caller "landing_watch_cancelled_ci"
 
@@ -65,9 +66,7 @@ defmodule Aiur.LandingWatch.CancelledCI do
           alert_cancelled_again(observation, id, opts)
 
         nil ->
-          if MergeGroupJournal.requeue_refusal(state, PrRerun.now(opts)),
-            do: :ok,
-            else: revalidate_and_rerun(observation, key, id, attempt, opts)
+          revalidate_and_rerun(observation, key, id, attempt, opts)
 
         _ ->
           :ok
@@ -76,13 +75,15 @@ defmodule Aiur.LandingWatch.CancelledCI do
   end
 
   defp revalidate_and_rerun(observation, key, id, attempt, opts) do
-    with {:ok, pr} <- LocalRead.run(&CIRecovery.observe/2, [observation.number, opts], opts),
+    with {:ok, true} <- eligible_ticket?(observation, opts),
+         {:ok, pr} <- LocalRead.run(&CIRecovery.observe/2, [observation.number, opts], opts),
          true <- still_eligible?(pr, observation),
-         :ok <- reserve(key, id, attempt, opts) do
+         :ok <- reserve(observation, key, id, attempt, opts) do
       rerun(observation, id, attempt, opts)
     else
       false -> :ok
-      {:error, reason} when reason in [:merge_group_requeue_limit_reached, :cancelled_ci_already_claimed] -> :ok
+      {:ok, false} -> :ok
+      {:error, reason} when reason in [:merge_group_requeue_limit_reached, :cancelled_ci_already_claimed, :interrupted_attempt_already_claimed] -> :ok
       {:error, _} = error -> error
     end
   end
@@ -97,20 +98,45 @@ defmodule Aiur.LandingWatch.CancelledCI do
 
   defp still_eligible?(_pr, _observation), do: false
 
-  defp reserve(key, id, attempt, opts) do
-    Journal.update(opts, fn state ->
-      entry = Map.get(state, key, %{})
-      reruns = Map.get(entry, "cancelled_ci_reruns", %{})
+  defp eligible_ticket?(observation, opts) do
+    case TicketLookup.fetch(observation, opts) do
+      {:ok, _issue, state, false, false} -> {:ok, state in ~w(ci-wait human-review merging)}
+      {:ok, _issue, _state, _paused, _held} -> {:ok, false}
+      {:error, :pull_request_not_linked_to_ticket_branch} -> {:ok, true}
+      {:error, _} = error -> error
+    end
+  end
 
-      if Map.has_key?(reruns, to_string(id)) do
-        {:error, :cancelled_ci_already_claimed}
-      else
-        with {:ok, state, :ok} <- MergeGroupJournal.take_requeue_slot(state, PrRerun.now(opts)) do
-          entry = Map.put(entry, "cancelled_ci_reruns", Map.put(reruns, to_string(id), attempt))
-          {:ok, Map.put(state, key, entry)}
-        end
-      end
+  defp reserve(observation, key, id, attempt, opts) do
+    Journal.update(opts, fn state ->
+      with {:ok, reserved} <- reserve_slot(state, key, to_string(id), attempt, PrRerun.now(opts)),
+           :ok <- claim_interrupted(observation, id, opts),
+           do: {:ok, reserved}
     end)
+  end
+
+  defp reserve_slot(state, key, run_key, attempt, now) do
+    entry = Map.get(state, key, %{})
+    reruns = Map.get(entry, "cancelled_ci_reruns", %{})
+
+    with false <- Map.has_key?(reruns, run_key),
+         {:ok, state, :ok} <- MergeGroupJournal.take_requeue_slot(state, now) do
+      entry = Map.put(entry, "cancelled_ci_reruns", Map.put(reruns, run_key, attempt))
+      {:ok, Map.put(state, key, entry)}
+    else
+      true -> {:error, :cancelled_ci_already_claimed}
+      {:error, _} = error -> error
+    end
+  end
+
+  defp claim_interrupted(observation, id, opts) do
+    case ticket(observation) do
+      nil ->
+        :ok
+
+      issue ->
+        with {:ok, _} <- CIRecovery.claim_landing_rerun(issue, observation.number, observation.head, id, opts), do: :ok
+    end
   end
 
   defp rerun(observation, id, attempt, opts) do
@@ -129,6 +155,9 @@ defmodule Aiur.LandingWatch.CancelledCI do
 
   defp alert(observation, id, reason, details, opts) do
     message = "PR ##{observation.number} ci run #{id} at head #{observation.head} #{details}."
-    LandingWatch.emit_once(observation, "#{reason}-#{id}", "system.pr.ci_recovery.#{reason}", message, reason, true, opts)
+    prefix = if issue = ticket(observation), do: "ticket.#{issue}", else: "system.pr_#{observation.number}"
+    LandingWatch.emit_once(observation, "#{reason}-#{id}", "#{prefix}.pr.ci_recovery.#{reason}", message, reason, true, opts)
   end
+
+  defp ticket(observation), do: TicketBranch.ticket_id(get_in(observation.rest, ["head", "ref"]))
 end
