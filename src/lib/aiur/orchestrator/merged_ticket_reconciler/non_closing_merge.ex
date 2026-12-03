@@ -3,6 +3,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.NonClosingMerge do
 
   alias Aiur.{Issue, RecentMerge, RecentMergeStore}
   alias Aiur.Orchestrator.MergeClosingEvidence
+  alias Aiur.RecentMerge.ClosingReferences
   alias Aiur.Orchestrator.{MergeStateWriter, MergedTicketReconciler}
   alias Aiur.Orchestrator.TicketTransition
 
@@ -46,13 +47,18 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.NonClosingMerge do
   end
 
   defp requeue(issue, merge, expected, opts, update) do
-    if expected != "Closed" and (issue.identifier == merge.ticket_id or awaiting_pr?(expected)) do
+    if expected != "Closed" and explicit_reference?(issue.identifier, [merge.summary | merge.commit_messages], merge.repository) and
+         (issue.identifier == merge.ticket_id or awaiting_pr?(expected)) do
       with {:ok, target} <- target(issue.identifier, opts),
            do: update.(issue.identifier, target, expected)
     else
       :ok
     end
   end
+
+  @spec explicit_reference?(String.t(), [String.t() | nil], String.t() | nil) :: boolean()
+  def explicit_reference?(identifier, texts, repo),
+    do: Enum.any?(texts, &(identifier in ClosingReferences.ref_keyword_identifiers(&1, repo)))
 
   @spec awaiting_pr?(term()) :: boolean()
   def awaiting_pr?(state), do: state in ~w(ci-wait human-review rework merging merge-queued)

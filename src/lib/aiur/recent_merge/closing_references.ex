@@ -113,8 +113,10 @@ defmodule Aiur.RecentMerge.ClosingReferences do
   @refs_only_regex ~r{#{@reference_prefix}refs?#{@reference_target}}im
 
   @doc "Returns local issue numbers explicitly linked with a Ref or Refs keyword."
-  @spec ref_keyword_identifiers(String.t()) :: [String.t()]
-  def ref_keyword_identifiers(body), do: body |> quotable_text() |> nonclosing_references(@refs_only_regex) |> local_identifiers(nil)
+  @spec ref_keyword_identifiers(term(), String.t() | nil) :: [String.t()]
+  def ref_keyword_identifiers(body, repo \\ nil)
+  def ref_keyword_identifiers(body, repo) when is_binary(body), do: body |> quotable_text() |> nonclosing_references(@refs_only_regex) |> local_identifiers(repo)
+  def ref_keyword_identifiers(_body, _repo), do: []
 
   @doc "Returns same-repository identifiers named by a reference or closing keyword in arbitrary text."
   @spec linked_identifiers_in_text(term(), String.t() | nil) :: [String.t()]

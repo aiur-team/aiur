@@ -12,6 +12,7 @@ defmodule Aiur.AgentRunner.MergedNoop do
   """
 
   alias Aiur.RecentMerge
+  alias Aiur.RecentMerge.ClosingReferences
   alias Aiur.AgentRunner.{StoppedSessionPrompt, TurnLoop}
   alias Aiur.Orchestrator.{MergedPullRequestFinder, ReworkGate, TicketTransition}
 
@@ -50,7 +51,7 @@ defmodule Aiur.AgentRunner.MergedNoop do
     repo = Aiur.GitHub.Config.repo()
 
     reference_only? =
-      identifier in RecentMerge.referenced_issue_identifiers_in_body(body, repo) and
+      identifier in ClosingReferences.ref_keyword_identifiers(body, repo) and
         identifier not in RecentMerge.closing_issue_identifiers_in_body(body, repo)
 
     if reference_only? do

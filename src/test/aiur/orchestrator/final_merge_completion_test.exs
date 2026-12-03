@@ -128,9 +128,20 @@ defmodule Aiur.Orchestrator.FinalMergeCompletionTest do
         retry_attempts: %{id => %{attempt: 1, timer_ref: timer, retry_token: token, identifier: issue.identifier}}
       }
 
-      opts = opts(merge(1806, "Closes #8129"), update_issue_state_fun: fn "8129", "done", "in-progress" -> :ok end)
+      parent = self()
+
+      opts =
+        opts(merge(1806, "Closes #8129"),
+          update_issue_state_fun: fn "8129", "done", "in-progress" -> :ok end,
+          release_merge_lease_fun: fn ^issue ->
+            send(parent, :released_lease)
+            :ok
+          end
+        )
+
       assert {state, []} = MergedTicketReconciler.reconcile(initial, [issue], opts)
       assert state.running == %{}
+      assert_received :released_lease
       refute MapSet.member?(state.claimed, id)
       refute Map.has_key?(state.retry_attempts, id)
       refute Map.has_key?(state.auto_resume, id)

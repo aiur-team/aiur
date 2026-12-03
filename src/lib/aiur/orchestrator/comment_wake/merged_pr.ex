@@ -5,13 +5,11 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
 
   alias Aiur.Alerts
   alias Aiur.Commands
-  alias Aiur.CurrentRunMembership
   alias Aiur.GitHub.{Access, Config}
   alias Aiur.GitHub.Issues, as: GitHubIssues
   alias Aiur.Orchestrator.CommentWake.{MergeAudit, MergeCompletion, MergeFollowUp}
   alias Aiur.Orchestrator.CommentWake.ReferenceMergeBookkeeping
   alias Aiur.Orchestrator.Dispatcher
-  alias Aiur.Orchestrator.MembershipLifecycle
   alias Aiur.Orchestrator.MergeClosingEvidence
   alias Aiur.Orchestrator.MergedTicketReconciler
   alias Aiur.Orchestrator.MergedTicketReconciler.NonClosingMerge
@@ -20,9 +18,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
   alias Aiur.Orchestrator.OptimisticLedger
   alias Aiur.Orchestrator.PushRouting
   alias Aiur.Orchestrator.State
-  alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Orchestrator.TrackerTasks
-  alias Aiur.Orchestrator.WorkspaceCleanup
   alias Aiur.RecentMerge
   alias Aiur.Signal
   alias Aiur.TicketBranch
@@ -39,25 +35,6 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
 
     write_opts = Keyword.take(opts, [:tracker, :fetch_issue_states_fun])
     update_issue_state_fun = Keyword.get(opts, :update_issue_state_fun, &MergeStateWriter.write_if_current(&1, &2, &3))
-
-    clear_session_handle_fun =
-      Keyword.get(opts, :clear_session_handle_fun, &WorkspaceCleanup.clear_session_handle/1)
-
-    observe_membership_fun =
-      Keyword.get(opts, :observe_membership_fun, &MembershipLifecycle.observe/2)
-
-    terminate_running_issue_fun =
-      Keyword.get(opts, :terminate_running_issue_fun, &TicketTransition.apply_effect(&1, {:terminate, &2, &3}))
-
-    mark_reconciled_fun =
-      Keyword.get(opts, :mark_reconciled_fun, &CurrentRunMembership.mark_reconciled/1)
-
-    set_terminal_verification_pending_fun =
-      Keyword.get(
-        opts,
-        :set_terminal_verification_pending_fun,
-        &CurrentRunMembership.set_terminal_verification_pending/2
-      )
 
     merger_allowed_fun =
       Keyword.get(opts, :merger_allowed_fun, &Config.human_merger_allowed?/1)
@@ -85,13 +62,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
 
         write_merged_issue_target({emit_alert_fun, identifier, merged_by_login, merger_allowed_fun, opts, write})
       end,
-      fn arg1, arg2 ->
-        apply_merged_issue_target(
-          arg1,
-          arg2,
-          {clear_session_handle_fun, entry, identifier, mark_reconciled_fun, observe_membership_fun, resume_blockees_fun, set_terminal_verification_pending_fun, terminate_running_issue_fun, opts}
-        )
-      end
+      fn current, result -> apply_merged_issue_target(current, result, entry, identifier, resume_blockees_fun, opts) end
     )
   end
 
@@ -156,7 +127,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
 
   # Reuse the reconciler's target when available; the webhook computes one only
   # after checking the closing keyword and remaining open PRs.
-  @spec merged_issue_target_state(String.t() | integer(), keyword()) :: String.t() | :unchanged | {:error, term()}
+  @spec merged_issue_target_state(String.t() | integer(), keyword()) :: String.t() | :unchanged | :related_reference | {:error, term()}
   def merged_issue_target_state(identifier, opts) do
     case Keyword.get(opts, :target_state) do
       target when target in ["done", "todo", "rework", "ci-wait", "human-review", :unchanged] ->
@@ -175,9 +146,17 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
       end
     else
       cond do
-        to_string(identifier) in merge_linked_identifiers(opts) -> reference_target(identifier, opts)
-        own_ticket_branch?(identifier, opts) -> :unchanged
-        true -> "human-review"
+        NonClosingMerge.explicit_reference?(to_string(identifier), [opts[:pr_body] | opts[:commit_messages] || []], merge_repository(opts)) ->
+          reference_target(identifier, opts)
+
+        to_string(identifier) in merge_linked_identifiers(opts) ->
+          :related_reference
+
+        own_ticket_branch?(identifier, opts) ->
+          :unchanged
+
+        true ->
+          "human-review"
       end
     end
   end
@@ -301,6 +280,9 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
         {:error, _reason} = error ->
           {fallback_merge_target(identifier, opts), error}
 
+        :related_reference ->
+          {:related_reference, ReferenceMergeBookkeeping.write(identifier, opts, emit_alert_fun)}
+
         :unchanged ->
           # The merge event is deduplicated across webhook and firehose delivery.
           emit_alert_fun.("ticket.#{identifier}.agent.attention.merge_closing_evidence_missing",
@@ -340,11 +322,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
     if merged_pr_closes_ticket?(identifier, opts), do: "done", else: "unavailable"
   end
 
-  defp apply_merged_issue_target(
-         current,
-         outcome,
-         {clear_session_handle_fun, entry, identifier, mark_reconciled_fun, observe_membership_fun, resume_blockees_fun, set_terminal_verification_pending_fun, terminate_running_issue_fun, opts}
-       ) do
+  defp apply_merged_issue_target(current, outcome, entry, identifier, resume_blockees_fun, opts) do
     case MergeTransition.normalize(outcome) do
       {"done", :ok} ->
         current = MergeFollowUp.schedule(current, identifier, entry, opts)
@@ -354,21 +332,13 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
              entry
            ) do
           current
-          |> MergeCompletion.apply(
-            identifier,
-            clear_session_handle_fun,
-            observe_membership_fun,
-            terminate_running_issue_fun,
-            mark_reconciled_fun,
-            set_terminal_verification_pending_fun,
-            opts[:completed_issue]
-          )
+          |> MergeCompletion.apply(identifier, opts)
           |> resume_blockees_fun.(to_string(identifier))
         else
           current
         end
 
-      {target, :ok} when target in [:unchanged, "todo", "rework", "ci-wait", "human-review"] ->
+      {target, :ok} when target in [:unchanged, :related_reference, "todo", "rework", "ci-wait", "human-review"] ->
         current
 
       {_target, :skipped} ->
