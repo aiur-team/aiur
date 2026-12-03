@@ -122,7 +122,7 @@ Executor build containing both #8127 and #6365.
 ## October receipt verification output
 
 Command: `git merge-base --is-ancestor <merge-sha> 889212aa39a2fb992da7942c6e4236f7b70be376`,
-for every SHA in the two tables above.
+for the 72 merge SHAs in the two tables through GHA-5. GHA-6 is verified below.
 
 ```text
 SHA: 889212aa39a2fb992da7942c6e4236f7b70be376
