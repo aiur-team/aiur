@@ -2,7 +2,7 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
   @moduledoc false
 
   alias Aiur.AgentRunner.ReworkHandoffGuard
-  alias Aiur.Orchestrator.StoreOutage
+  alias Aiur.Signal.StoreOutage
   alias Aiur.{Commands, Orchestrator.ReworkGate, PrePrEvidence, ReviewPolicy, Tracker}
 
   @spec write(map(), String.t(), String.t()) :: {:ok, map()} | {:error, term()}

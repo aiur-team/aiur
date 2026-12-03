@@ -38,4 +38,24 @@ defmodule Aiur.Orchestrator.DispatchWaitStatusTest do
     assert output =~ "#142"
     assert output =~ "operator_hold · Operator · since #{stamp} · release: Remove the pause override"
   end
+
+  test "a full fleet replaces a cleared dependency with its current admission reason" do
+    issue = %Issue{id: "1", identifier: "1", state: "todo", title: "Dependency cleared", dispatch_authorized?: true}
+    state = %State{dispatch_declines: %{issue.id => :dependency}, effective_concurrent_agents: 1, max_concurrent_agents: 1}
+    original = DispatchOutcome.record(state, state, [issue], fn _ -> :ok end)
+    full = %{original | running: %{"2" => %{issue: %{issue | id: "2"}, work_state: :working}}}
+
+    updated = DispatchOutcome.record(original, full, [issue], fn _ -> :ok end, :no_slots)
+    assert {reason, %DateTime{}} = updated.dispatch_decline_since[issue.id]
+    assert {:ok, {:fleet, "Dispatcher", _release}} = Dispatch.classify(reason)
+  end
+
+  test "mixed-case tracker states and tuple declines keep their public wait serializable" do
+    row = %{issue_id: "142", tracker_state: "Todo", dispatch_decline_reason: {:authorization_deferred, {:upstream, :held}}}
+    wait = Dispatch.for_row(row, %State{}, DateTime.utc_now())
+
+    assert %{kind: :retry_backoff, reason: :authorization_deferred} = wait
+    assert {:ok, encoded} = Jason.encode(wait)
+    assert Jason.decode!(encoded)["reason"] == "authorization_deferred"
+  end
 end

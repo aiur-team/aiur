@@ -21,10 +21,9 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   alias Aiur.Orchestrator.PauseGuard
   alias Aiur.Orchestrator.QueueSetSlots
   alias Aiur.Orchestrator.Slots
-  alias Aiur.Orchestrator.{State, StoreOutage}
-  alias Aiur.Orchestrator.TrackerHealth
-  alias Aiur.Orchestrator.TrackerTasks
+  alias Aiur.Orchestrator.{State, TrackerHealth, TrackerTasks}
   alias Aiur.Signal
+  alias Aiur.Signal.StoreOutage
   alias Aiur.Tracker
 
   @spec refresh_blocked_ticket_ids(State.t(), GenServer.server(), keyword()) :: State.t()

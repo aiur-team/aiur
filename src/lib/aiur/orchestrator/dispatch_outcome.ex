@@ -65,6 +65,7 @@ defmodule Aiur.Orchestrator.DispatchOutcome do
     if MapSet.member?(state.model_fallback_waiting, issue.id), do: :model_fallback_waiting, else: :unknown
   end
 
+  defp selection_stop_reason(_issue, _state, :no_slots), do: :fleet_capacity
   defp selection_stop_reason(_issue, _state, stop_reason), do: stop_reason
 
   defp reasons(state, ready, stop_reason) do
@@ -78,9 +79,14 @@ defmodule Aiur.Orchestrator.DispatchOutcome do
     issues
     |> Enum.reject(&Map.has_key?(state.running, &1.id))
     |> Map.new(fn issue ->
-      reason = Map.get_lazy(state.dispatch_declines, issue.id, fn -> selection_reason(issue, state, stop_reason) end)
-      if not Map.has_key?(state.dispatch_declines, issue.id), do: AuthorizationDecline.log(reason, issue)
+      prior = Map.get(state.dispatch_declines, issue.id)
+      reason = decline_for_cycle(issue, state, stop_reason, prior)
+      if prior != reason, do: AuthorizationDecline.log(reason, issue)
       {issue.id, reason}
     end)
   end
+
+  defp decline_for_cycle(issue, state, :no_slots, _prior), do: selection_reason(issue, state, :no_slots)
+  defp decline_for_cycle(issue, state, stop_reason, nil), do: selection_reason(issue, state, stop_reason)
+  defp decline_for_cycle(_issue, _state, _stop_reason, prior), do: prior
 end

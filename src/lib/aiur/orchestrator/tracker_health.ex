@@ -6,6 +6,7 @@ defmodule Aiur.Orchestrator.TrackerHealth do
 
   require Logger
 
+  alias Aiur.Signal.StoreOutage
   alias Aiur.{Config, Signal}
   alias Aiur.GitHub.{Access, Listeners}
   alias Aiur.GitHub.Client, as: GitHubClient
@@ -141,7 +142,8 @@ defmodule Aiur.Orchestrator.TrackerHealth do
     webhook_ms = webhook_adjusted_interval_ms(state, opts)
     idle_factor = idle_widen_factor(opts)
     idle_backoff? = idle_fleet?(state) and idle_factor > 1.0
-    base_ms = if idle_backoff?, do: IntervalPolicy.widen(webhook_ms, idle_factor), else: webhook_ms
+    interval_ms = if idle_backoff?, do: IntervalPolicy.widen(webhook_ms, idle_factor), else: webhook_ms
+    base_ms = min(interval_ms, store_outage_poll_limit(state, interval_ms))
 
     delay_ms =
       case github_next_poll_delay_ms(state) do
@@ -150,7 +152,25 @@ defmodule Aiur.Orchestrator.TrackerHealth do
         _none -> base_ms
       end
 
-    %{delay_ms: delay_ms, idle_backoff?: idle_backoff?, idle_widen_factor: idle_factor}
+    %{delay_ms: delay_ms, idle_backoff?: idle_backoff? and base_ms == interval_ms, idle_widen_factor: idle_factor}
+  end
+
+  defp store_outage_poll_limit(state, interval_ms) do
+    if not PauseGuard.paused?(state) and store_outage_holds_todo?(state) do
+      now = System.monotonic_time(:millisecond)
+      remaining = StoreOutage.dispatch_retry_in_ms(Aiur.Project.Context.current_id(), now)
+      if is_integer(remaining), do: max(1_000, remaining), else: interval_ms
+    else
+      interval_ms
+    end
+  end
+
+  defp store_outage_holds_todo?(state) do
+    Enum.any?(state.dispatch_declines, fn
+      {_id, :spend_cap_unavailable} -> true
+      {_id, :blocked_on_decision} -> state.blocked_ticket_ids == :unavailable
+      _other -> false
+    end)
   end
 
   @doc false

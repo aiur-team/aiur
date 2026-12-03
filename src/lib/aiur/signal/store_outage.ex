@@ -1,4 +1,4 @@
-defmodule Aiur.Orchestrator.StoreOutage do
+defmodule Aiur.Signal.StoreOutage do
   @moduledoc "Bounds unreadable admission evidence independently of the stores that supply it."
   use GenServer
 
@@ -21,6 +21,20 @@ defmodule Aiur.Orchestrator.StoreOutage do
   def init(:ok) do
     :ets.new(__MODULE__, [:named_table, :public, :set, read_concurrency: true, write_concurrency: true])
     {:ok, nil}
+  end
+
+  @doc "Milliseconds until a pending dispatch-store timeout should be rechecked."
+  @spec dispatch_retry_in_ms(term(), integer()) :: non_neg_integer() | nil
+  def dispatch_retry_in_ms(project, now_ms) do
+    decision = :ets.match_object(__MODULE__, {{:decision, {project, :_}}, :_, false})
+    spend = :ets.match_object(__MODULE__, {{:spend_cap, {project, :_}}, :_, false})
+
+    case Enum.min_by(decision ++ spend, fn {_key, since, false} -> since end, fn -> nil end) do
+      {_key, since, false} -> max(0, since + @timeout_ms - now_ms)
+      nil -> nil
+    end
+  rescue
+    ArgumentError -> nil
   end
 
   @doc "Returns true once the same observed outage has lasted ten minutes. A successful read ends the episode."
@@ -58,16 +72,23 @@ defmodule Aiur.Orchestrator.StoreOutage do
   end
 
   defp mark_and_alert(table, {source, _scope} = key, since, alert) do
-    match = [{{:"$1", since, false}, [{:"=:=", :"$1", {:const, key}}], [{{:"$1", since, true}}]}]
-
-    if :ets.select_replace(table, match) == 1 do
+    if change_alert_state(table, key, since, false, true) do
       {topic, reason} = Map.fetch!(@notices, source)
       Logger.warning(reason)
-      alert.(topic, message: reason, reason: reason, needs_attention: true, severity: "warning")
+
+      if alert.(topic, message: reason, reason: reason, needs_attention: true, severity: "warning") != :ok do
+        change_alert_state(table, key, since, true, false)
+      end
+
       true
     else
       match?([{^key, ^since, true}], :ets.lookup(table, key))
     end
+  end
+
+  defp change_alert_state(table, key, since, old, new) do
+    match = [{{:"$1", since, old}, [{:"=:=", :"$1", {:const, key}}], [{{:"$1", since, new}}]}]
+    :ets.select_replace(table, match) == 1
   end
 
   defp recover(table, {source, _scope} = key, alert) do

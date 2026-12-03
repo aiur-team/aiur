@@ -1,7 +1,7 @@
 defmodule Aiur.Orchestrator.WaitingReason.Dispatch do
   @moduledoc "Operator-facing descriptions of the dispatch verdict already observed by the daemon."
 
-  alias Aiur.Orchestrator.{PauseGuard, State}
+  alias Aiur.Orchestrator.{DispatchPolicy, PauseGuard, State}
 
   @store_release "Store recovers or the ten-minute outage limit expires"
 
@@ -86,13 +86,18 @@ defmodule Aiur.Orchestrator.WaitingReason.Dispatch do
   def classify(reason), do: Map.fetch(@reasons, reason)
 
   @spec for_row(map(), State.t(), DateTime.t()) :: map() | nil
-  def for_row(%{tracker_state: "todo", issue_id: id} = row, state, now) do
-    {reason, since} = observed(row, state, id, now)
-    {kind, owner, release} = classification(reason)
-    %{kind: kind, owner: owner(row, reason, owner), since: since, release: release, reason: reason, gate?: kind != :bookkeeping}
+  def for_row(%{tracker_state: tracker_state, issue_id: id} = row, state, now) do
+    if DispatchPolicy.normalize_issue_state(tracker_state) == "todo" do
+      {reason, since} = observed(row, state, id, now)
+      {kind, owner, release} = classification(reason)
+      %{kind: kind, owner: owner(row, reason, owner), since: since, release: release, reason: reason_code(reason), gate?: kind != :bookkeeping}
+    end
   end
 
   def for_row(_row, _state, _now), do: nil
+
+  defp reason_code({reason, _detail}), do: reason
+  defp reason_code(reason), do: reason
 
   defp classification(reason) do
     case classify(reason) do
