@@ -15,6 +15,15 @@ tickets that carry it out.
 
 ## 2026-12-03
 
+### Lifecycle design
+
+Follow Gas City and Beads where they provide the same mechanism. Their single
+status per ticket guides lifecycle writes in Aiur. GitHub remains the authority
+for ticket state, and Aiur keeps separate CI, review, and merge-queue states
+because those phases have different owners and separate timing measures.
+
+- Decision [#8623](https://github.com/aiur-team/aiur/issues/8623#issuecomment-7381053636).
+
 ### Ready tickets and backlog triage
 
 - File tickets with acceptance criteria and a feature or epic link as ready so

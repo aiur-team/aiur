@@ -14,7 +14,8 @@ defmodule Aiur.GitHub.IssueState do
   alias Aiur.GitHub.IssueState.{ClosedIssue, LabelAdd, LabelDelete}
   alias Aiur.GitHub.StateWriteCoordinator
 
-  alias Aiur.GitHub.{Access, HumanReviewGate, Issues, Labels, StatePolicy, WriteThrough}
+  alias Aiur.GitHub.{Access, HumanReviewGate, Issues, Labels, StateLabels, StatePolicy, WriteThrough}
+  alias Aiur.Tracker.StateAdmission
 
   require Logger
 
@@ -104,6 +105,7 @@ defmodule Aiur.GitHub.IssueState do
   def do_update_issue_state(update_context, state_name) do
     new_label =
       case StatePolicy.normalize_state(state_name) do
+        "unlabelled" -> nil
         "needs-triage" -> "needs-triage"
         "canceled" -> StatePolicy.state_label(update_context.prefix, "cancelled")
         state -> StatePolicy.state_label(update_context.prefix, state)
@@ -111,7 +113,7 @@ defmodule Aiur.GitHub.IssueState do
 
     case Issues.fetch_issue_raw_conditional(
            update_context.issue_number,
-           issue_read_opts(update_context)
+           state_admission_read_opts(update_context)
          ) do
       {:ok, issue_body, _outcome} ->
         apply_issue_state_update(update_context, issue_body, state_name, new_label)
@@ -126,11 +128,35 @@ defmodule Aiur.GitHub.IssueState do
     with :ok <- validate_expected_state(context, issue_body),
          :ok <- HumanReviewGate.verify_human_review_review_threads_clear(context, state_name),
          {:ok, current_issue_body} <- revalidate_expected_state(context, issue_body) do
-      if closed_issue?(current_issue_body) and StatePolicy.active_target_state?(state_name) do
-        handle_closed_active_target(context, current_issue_body)
-      else
-        swap_and_maybe_close_issue(context, current_issue_body, state_name, new_label)
+      apply_confirmed_state_update(context, current_issue_body, state_name, new_label)
+    end
+  end
+
+  defp apply_confirmed_state_update(context, issue, state_name, new_label) do
+    from = current_state(Map.delete(issue, "state"), context.prefix)
+
+    if closed_issue?(issue) and StatePolicy.active_target_state?(state_name) do
+      handle_closed_active_target(context, issue)
+    else
+      write_admitted_state(context, issue, from, state_name, new_label)
+    end
+  end
+
+  defp write_admitted_state(context, issue, from, "unlabelled", nil) do
+    with :ok <- StateAdmission.check(from, :none) do
+      case Issues.extract_state_labels(label_names(issue), context.prefix) do
+        ["todo"] -> remove_label(context.issue_number, StatePolicy.state_label(context.prefix, "todo"), request_fun: context.request_fun)
+        states -> {:error, {:unsafe_todo_withdrawal, states}}
       end
+    end
+  end
+
+  defp write_admitted_state(context, issue, from, state_name, new_label) do
+    if StatePolicy.active_target_state?(state_name) do
+      swap_and_maybe_close_issue(context, issue, state_name, new_label)
+    else
+      with :ok <- StateAdmission.check(from, state_name),
+           do: swap_and_maybe_close_issue(context, issue, state_name, new_label)
     end
   end
 
@@ -217,8 +243,10 @@ defmodule Aiur.GitHub.IssueState do
     end
   end
 
+  defp label_names(issue), do: Enum.map(Map.get(issue, "labels", []), &Map.get(&1, "name", ""))
+
   defp current_state(issue_body, prefix) do
-    labels = issue_body |> Map.get("labels", []) |> Enum.map(&Map.get(&1, "name", ""))
+    labels = label_names(issue_body)
 
     case Issues.extract_state(issue_body, labels, prefix) do
       state when is_binary(state) -> StatePolicy.normalize_state(state)
@@ -322,7 +350,7 @@ defmodule Aiur.GitHub.IssueState do
 
   @spec add_active_issue_label(map(), String.t()) :: :ok | {:error, term()}
   def add_active_issue_label(context, new_label) do
-    case Issues.fetch_issue_raw_conditional(context.issue_number, issue_read_opts(context)) do
+    case Issues.fetch_issue_raw_conditional(context.issue_number, state_admission_read_opts(context)) do
       {:ok, issue_body, _outcome} ->
         if closed_issue?(issue_body) do
           # Same honesty rule as `apply_issue_state_update/4`: an active label
@@ -331,19 +359,36 @@ defmodule Aiur.GitHub.IssueState do
           # (#2420).
           handle_closed_active_target(context, issue_body)
         else
-          add_issue_label(
-            context.request_fun,
-            context.token,
-            context.owner,
-            context.repo,
-            context.issue_number,
-            new_label
-          )
+          from = current_state(issue_body, context.prefix)
+          to = String.replace_prefix(new_label, "#{context.prefix}:", "")
+
+          with :ok <- check_active_write(context, issue_body, from, to),
+               do: add_issue_label(context.request_fun, context.token, context.owner, context.repo, context.issue_number, new_label)
         end
 
       {:error, _reason} = error ->
         error
     end
+  end
+
+  defp check_active_write(context, issue, from, to) do
+    if StateAdmission.active?() do
+      with :ok <- validate_expected_state(context, issue),
+           :ok <- validate_local_state_labels(context, issue),
+           do: StateAdmission.check(from, to)
+    else
+      :ok
+    end
+  end
+
+  defp validate_local_state_labels(context, issue) do
+    if StateLabels.foreign_candidate_state_label?(label_names(issue), context.prefix, MapSet.new()),
+      do: {:error, :foreign_lifecycle_state},
+      else: :ok
+  end
+
+  defp state_admission_read_opts(context) do
+    if StateAdmission.active?(), do: guarded_issue_read_opts(context), else: issue_read_opts(context)
   end
 
   defp issue_read_opts(%{request_fun: request_fun, token: token}),

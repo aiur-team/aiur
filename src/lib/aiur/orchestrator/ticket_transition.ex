@@ -10,10 +10,11 @@ defmodule Aiur.Orchestrator.TicketTransition do
   """
 
   require Logger
-  alias Aiur.GitHub.{Config, Labels}
-  alias Aiur.{Issue, Orchestrator, Tracker}
+  alias Aiur.GitHub.{Config, Labels, StatePolicy}
+  alias Aiur.{Alerts, Issue, Orchestrator, Tracker}
   alias Aiur.LandingWatch.{Journal, WorkerHandoff}
   alias Aiur.Orchestrator.{AgentTeardown, CiLifecycle, Effect, HumanReview, PauseResume, RetryEngine, State}
+  alias Aiur.Tracker.{StateAdmission, StateTransitions}
 
   @doc false
   @spec record_worker_review(String.t(), term(), Path.t() | nil, String.t() | nil, keyword()) :: :ok | {:error, term()}
@@ -44,12 +45,10 @@ defmodule Aiur.Orchestrator.TicketTransition do
   def write_state(issue_id, to_state, opts) do
     writer = Keyword.fetch!(opts, :writer)
     true = is_atom(writer) and not is_nil(writer)
-    tracker = Keyword.get(opts, :tracker, Tracker)
 
     result =
-      with :ok <- admit_state_write(issue_id, to_state, writer, opts) do
-        adapter_opts = Keyword.drop(opts, [:writer, :identifier, :tracker, :reason_modifiers, :label_prefix, :current_labels, :handoff_server])
-        with_writer(writer, fn -> tracker.update_issue_state(issue_id, to_state, adapter_opts) end)
+      with :ok <- check_handoff_input(issue_id, state_slug(to_state), writer, opts) do
+        write_tracker_state(issue_id, to_state, writer, opts)
       end
 
     record(issue_id, :state, to_state, writer, opts, result)
@@ -64,10 +63,58 @@ defmodule Aiur.Orchestrator.TicketTransition do
     result
   end
 
-  defp admit_state_write(_issue_id, "done", writer, _opts) when writer in [:agent_tool, :turn_loop],
-    do: {:error, :worker_cannot_mark_ticket_done}
+  defp write_tracker_state(issue_id, state, writer, opts) do
+    tracker = Keyword.get(opts, :tracker, Tracker)
+    adapter_opts = Keyword.drop(opts, [:writer, :identifier, :tracker, :reason_modifiers, :label_prefix, :current_labels, :handoff_server, :emit_state_label_alert_fun])
+    admit = fn from, to -> admit_state_write(from, to, writer, Keyword.put(opts, :issue_id, issue_id)) end
+    update = fn -> tracker.update_issue_state(issue_id, state, adapter_opts) end
 
-  defp admit_state_write(issue_id, target, :agent_tool, opts) when target in ["human-review", "ci-wait"] do
+    StateAdmission.with_check(admit, fn -> with_writer(writer, update) end)
+  end
+
+  defp admit_state_write({:closed, from}, to, _writer, opts),
+    do: admit_state_write(from, to, :closed_issue_repair, opts)
+
+  defp admit_state_write(from, to, writer, opts) do
+    from = state_slug(from)
+    to = state_slug(to)
+    transition = {from, to, writer}
+
+    if StateTransitions.allowed?(from, to, writer) do
+      :ok
+    else
+      emit_refusal(opts, "Refused lifecycle transition #{inspect(transition)}")
+      refusal(transition)
+    end
+  end
+
+  defp emit_refusal(opts, message) do
+    issue = opts[:identifier] || opts[:issue_id]
+    emit = Keyword.get(opts, :emit_state_label_alert_fun, &Alerts.emit_system/2)
+
+    emit.("ticket.#{issue}.state_transition_refused",
+      message: "#{message} on ticket #{issue}.",
+      reason: "Transition absent from the lifecycle table",
+      needs_attention: true,
+      severity: "warning"
+    )
+  end
+
+  defp refusal({_from, "done", writer}) when writer in [:agent_tool, :turn_loop], do: {:error, :worker_cannot_mark_ticket_done}
+  defp refusal(transition), do: {:error, {:illegal_ticket_transition, transition}}
+
+  defp state_slug(from) when from in [nil, :none, "", "unlabelled"], do: :none
+
+  defp state_slug(value) when is_binary(value) do
+    case StatePolicy.normalize_state(value) do
+      "canceled" -> "cancelled"
+      state -> state
+    end
+  end
+
+  defp state_slug(value), do: value
+
+  defp check_handoff_input(issue_id, target, :agent_tool, opts) when target in ["human-review", "ci-wait"] do
     server = Keyword.get_lazy(opts, :handoff_server, &Orchestrator.server/0)
     issue = %Issue{id: issue_id, identifier: opts[:identifier] || issue_id}
 
@@ -85,7 +132,7 @@ defmodule Aiur.Orchestrator.TicketTransition do
     :exit, _reason -> {:error, {:handoff_fence_unavailable, "Aiur could not check for pending input. Retry the handoff."}}
   end
 
-  defp admit_state_write(_issue_id, _target, _writer, _opts), do: :ok
+  defp check_handoff_input(_issue_id, _target, _writer, _opts), do: :ok
 
   @ci_reason_modifiers ~w(merge-queued ci-red)
 
@@ -163,10 +210,27 @@ defmodule Aiur.Orchestrator.TicketTransition do
     writer = Keyword.fetch!(opts, :writer)
     true = is_atom(writer) and not is_nil(writer)
     tracker = Keyword.get(opts, :tracker, Tracker)
-    result = with_writer(writer, fn -> if action == :add, do: tracker.add_label(issue_id, label), else: tracker.remove_label(issue_id, label) end)
+
+    result =
+      if lifecycle_label?(label, opts) do
+        emit_refusal(Keyword.put(opts, :issue_id, issue_id), "Refused direct lifecycle label #{action} for #{label}")
+        {:error, {:state_label_requires_transition, label}}
+      else
+        with_writer(writer, fn -> write_tracker_marker(tracker, issue_id, action, label) end)
+      end
+
     maybe_record_pause_writer(issue_id, action, label, writer, result, opts)
     record(issue_id, action, label, writer, opts, result)
     result
+  end
+
+  defp write_tracker_marker(tracker, issue_id, :add, label), do: tracker.add_label(issue_id, label)
+  defp write_tracker_marker(tracker, issue_id, :remove, label), do: tracker.remove_label(issue_id, label)
+
+  defp lifecycle_label?(label, opts) do
+    prefix = Keyword.get_lazy(opts, :label_prefix, &Config.label_prefix/0)
+    normalized = String.downcase(label)
+    Enum.any?([prefix, "agent", "nuc"], &(normalized in Labels.state_labels(&1)))
   end
 
   defp maybe_record_pause_writer(issue_id, action, label, :approval_pause, :ok, opts)

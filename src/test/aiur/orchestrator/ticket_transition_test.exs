@@ -74,7 +74,7 @@ defmodule Aiur.Orchestrator.TicketTransitionTest do
   test "worker writers cannot close a ticket without merge provenance" do
     for writer <- [:agent_tool, :turn_loop] do
       assert {:error, :worker_cannot_mark_ticket_done} =
-               TicketTransition.write_state("7", "done", writer: writer, tracker: Client)
+               TicketTransition.write_state("7", "done", writer: writer, emit_state_label_alert_fun: fn _, _ -> :ok end)
 
       refute_received {:memory_tracker_state_update, "7", "done"}
       refute_received {:adapter_state, "7", "done", _}
@@ -202,6 +202,7 @@ defmodule Aiur.Orchestrator.TicketTransitionTest do
   end
 
   test "bound default retains two-arity injection and attributes real writes" do
+    Application.put_env(:aiur, :memory_tracker_issues, [%Issue{id: "7", identifier: "7", state: "rework"}])
     assert {:ok, state} = ReworkRequeue.init(start_paused?: true)
     assert :ok = state.state_writer.("7", "human-review")
     assert_received {[:aiur, :ticket_transition], _, %{writer: :rework_requeue, to: "human-review"}}
