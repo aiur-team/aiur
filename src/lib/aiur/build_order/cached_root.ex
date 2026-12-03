@@ -1,11 +1,11 @@
 defmodule Aiur.BuildOrder.CachedRoot do
   @moduledoc "Build Order fallback from issue, membership, and dependency observations already held by the daemon."
 
-  alias Aiur.TrackerIdentity
   alias Aiur.BuildOrder.{Catalog, Member, ProviderHealth, RootSummary, SelectedRoot}
   alias Aiur.BuildOrder.CachedRoot.Dependencies
   alias Aiur.BuildOrder.GraphProjection.Snapshot
   alias Aiur.GitHub.Access
+  alias Aiur.TrackerIdentity
 
   @spec project(Snapshot.t(), Snapshot.t()) :: Snapshot.t()
   def project(
