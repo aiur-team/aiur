@@ -271,13 +271,11 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
     do: emit_dispatch_attempt_decline(state, issue, :missing_after_revalidation, false)
 
   defp apply_dispatch_validation(state, _issue, _attempt, _host, _opts, {:skip, %Issue{} = refreshed}) do
-    reason =
-      case DispatchPolicy.dispatch_decision(refreshed, state) do
-        {:skip, reason} -> {:stale_after_revalidation, reason}
-        :dispatch -> :stale_after_revalidation
-      end
-
-    emit_dispatch_attempt_decline(state, refreshed, reason, false)
+    case DispatchPolicy.dispatch_decision(refreshed, state) do
+      {:skip, :dependency} -> maybe_emit_dispatch_decline(state, refreshed, :dependency)
+      {:skip, reason} -> emit_dispatch_attempt_decline(state, refreshed, {:stale_after_revalidation, reason}, false)
+      :dispatch -> emit_dispatch_attempt_decline(state, refreshed, :stale_after_revalidation, false)
+    end
   end
 
   defp apply_dispatch_validation(state, issue, _attempt, _host, _opts, result) do
@@ -292,7 +290,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
      Map.get(state.auto_resume, id), Map.get(state.retry_attempts, id)}
   end
 
-  # A todo or rework ticket held by an open dependency cannot dispatch whatever its
+  # An active ticket held by an open dependency cannot dispatch whatever its
   # refreshed state says, so the dependency gate runs first and a held ticket
   # spends no `issue_by_id` refresh and no `dispatch_authorization` read. Before
   # #2714 every held dependent paid both on every pass, which was a third of a
@@ -301,9 +299,8 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   # Only a definite hold short-circuits. A failed or odd hydration, an issue
   # with no dependency hold, and an issue also held on a blocking Command
   # (whose decline reason takes precedence) all take the ordinary path, which
-  # refreshes the issue and runs every gate again, fail-closed as before. The
-  # gate needs the candidate to be `todo` or `rework`, and the candidate's state is the
-  # latest tracker poll's.
+  # refreshes the issue and runs every gate again. The candidate state comes
+  # from the latest tracker poll.
   defp held_by_dependency_before_refresh(blocked_ids, %Issue{} = issue, opts) do
     hydrator = Keyword.get(opts, :blocked_by_hydrator, &default_blocked_by_hydrator/1)
 

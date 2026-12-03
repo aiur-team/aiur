@@ -369,6 +369,8 @@ Release lines also select consumer packs with top-level `"auto": true` alongside
 | throughput | `merged_per_hour` | bucketed | Merges in each hour with measured active agents, including zero merges. |
 | throughput | `agents_vs_cap` | bucketed | Time-weighted running agents / configured cap in those hours. |
 | throughput | `idle_slot_hours` | bucketed | Idle slots × hours while ready work exists; not captured yet. |
+| throughput | `daemon_down_minutes` | bucketed | Daemon downtime and dispatch stalls in minutes per UTC hour. |
+| throughput | `fleet_pause_events` | bucketed | Fleet pause starts per UTC hour, with `paused_minutes` in observation attributes. |
 | throughput | `binding_gate` | rate | Dispatch-held share by gate; not captured yet. |
 | cost_quality | `spend_per_merged_ticket` | count | Ticket-attributed provider-reported estimate in USD. |
 | cost_quality | `tokens_per_merged_ticket` | count | Ticket-attributed input and output tokens, including cache/reasoning. |
@@ -396,7 +398,7 @@ Hung counts exclude backlog and terminal tickets. `progress_class` separates ina
 
 `not_captured` means a required capture fact is absent, with no observations. It never means zero. Legacy data may lack source PR times, dispatch blockers/epic or review-thread evidence. CI wait, ready-queue depth, gate reason, main-red and revert facts remain uncaptured; lifecycle labels are not substitutes.
 
-Disabled telemetry reports `unavailable/telemetry_disabled`; missing telemetry reports `unavailable/telemetry_missing`. Corrupt summaries and fleet sample gaps report `partial`.
+Delivery and utilization report `unavailable/telemetry_disabled` or `unavailable/telemetry_missing` when telemetry is disabled or missing. Availability also reads daemon lifecycle and alerts, and reports `not_captured/availability_history_missing` when evidence is absent. Corrupt summaries and fleet sample gaps report `partial`.
 
 Experiment telemetry uses one streaming reader for JSON summaries and live NDJSON.
 Callers that supply known boot intervals can skip non-overlapping sources before
@@ -406,19 +408,17 @@ The delivery pack has no boot-range index and does not claim this optimization: 
 
 Earlier lifecycle and fleet evidence preserves first dispatch and prerequisite merges. A large or incomplete boot cannot exhaust another boot's read budget. Truncated boot prefixes remain usable within the memory bound and report `partial`; complete summaries and live observations remain available.
 
-Each retained summary has its own limits: 100,000 record envelopes, 32 MiB input
-and a 4 MiB projection, plus 1 MiB tokens and 16 nesting levels. Derived actor/ticket maps are discarded after fleet samples are extracted.
+Each retained summary has its own limits: 100,000 record envelopes, 32 MiB input and a 4 MiB projection, plus 1 MiB tokens and 16 nesting levels. Derived actor and ticket maps are discarded after fleet samples are extracted.
 
-The merged retained projection is also capped at 4 MiB; complete boot projections take precedence over truncated prefixes if the
-memory bound is reached. Overflow omits excess data and marks coverage partial. The cache holds at most 64 entries and 24 MiB.
+The merged retained projection is also capped at 4 MiB. Complete boots take precedence over truncated prefixes. Overflow marks coverage partial. The cache holds at most 64 entries and 24 MiB.
 
-A truncated live read reports `unavailable/truncated` with no observations.
-Bounds never turn an incomplete population into a measured zero.
+A truncated live read reports `unavailable/truncated` for delivery and utilization metrics. Availability can use a retained prefix and marks that coverage partial.
 
-Live and retained actor samples hold for at most five seconds. Only measured
-hours with active agents produce period observations; `observed_ms` records
-the measured portion of each hour. Thinned summary samples are not stretched
-over gaps.
+For merge throughput and utilization, agent samples hold for up to five seconds and only active hours emit observations. Availability includes measured zeroes and reports `observed_ms` per hour.
+
+Live heartbeat gaps over ten seconds count from the first missed five-second tick. After a crash, downtime runs from the last tick (or boot start) to the next boot. Clean stops, dispatch stalls, and unresponsive-orchestrator alerts also measure downtime. Overlapping intervals count once.
+
+Fleet pauses use recorded global transitions and fleet admission samples, including GitHub quota holds that stop dispatch. An episode counts in its starting hour and its duration is split across hours. Legacy pause history and thinned samples report partial coverage.
 
 Cost evaluation resolves merged-ticket identities through the tracker and
 queries the usage aggregate. Missing accounting, identities or measures report

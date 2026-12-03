@@ -19,8 +19,8 @@ defmodule Aiur.BuildQueue.SettingsTest do
     assert Settings.observation_max_age_ms(settings) == 30_000
   end
 
-  test "budget exhaustion is terminal independently of tracker configuration" do
+  test "cancellation and budget exhaustion are terminal independently of tracker configuration" do
     assert {:ok, settings} = Schema.parse(%{"tracker" => %{"terminal_states" => ["done"]}})
-    assert MapSet.member?(Settings.terminal_states(settings), "budget-exhausted")
+    assert Settings.terminal_states(settings) == MapSet.new(["done", "closed", "cancelled", "budget-exhausted"])
   end
 end

@@ -2,7 +2,7 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed do
   @moduledoc "Built-in ticket delivery metrics, with explicit capture and source coverage."
   @behaviour Aiur.Experiments.MetricPack
   alias Aiur.Experiments.{Coverage, Metric}
-  alias Aiur.Experiments.Packs.DeliverySpeed.{Periods, TelemetrySource, TicketFlow, Tickets}
+  alias Aiur.Experiments.Packs.DeliverySpeed.{Availability, Periods, TelemetrySource, TicketFlow, Tickets}
   alias Aiur.Experiments.Sources.Common
 
   @definitions [
@@ -21,6 +21,8 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed do
     {"review", "ci_wait", "duration", "ms", ["ci_wait"]},
     {"throughput", "merged_per_hour", "bucketed", "tickets/hour", ["fleet_activity"]},
     {"throughput", "agents_vs_cap", "bucketed", "ratio", ["fleet_capacity"]},
+    {"throughput", "daemon_down_minutes", "bucketed", "minutes", ["daemon_heartbeats", "daemon_lifecycle", "cycle_stalled_alerts", "orchestrator_unresponsive_alerts"]},
+    {"throughput", "fleet_pause_events", "bucketed", "events/hour", ["global_pause_resume", "fleet_admission_samples"]},
     {"throughput", "idle_slot_hours", "bucketed", "slot-hours", ["ready_queue_depth"]},
     {"throughput", "binding_gate", "rate", "share", ["gate_reason"]},
     {"cost_quality", "spend_per_merged_ticket", "count", "USD", ["accounting"]},
@@ -83,10 +85,17 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed do
 
   @impl true
   def observations(ids, window, ctx) do
-    {history, delivery} = Enum.split_with(ids, &TicketFlow.metric?/1)
-    ctx = prepare_history(history, ids, window, ctx)
-    telemetry = telemetry(delivery, history, window, ctx)
-    results = Map.merge(TicketFlow.observations(history, window, ctx, telemetry), delivery_observations(delivery, window, telemetry))
+    {availability, remaining} = Enum.split_with(ids, &Availability.metric?/1)
+    {history, delivery} = Enum.split_with(remaining, &TicketFlow.metric?/1)
+    history_ctx = prepare_history(history, remaining, window, ctx)
+    telemetry = telemetry(delivery, history, window, history_ctx)
+
+    results =
+      availability
+      |> Availability.observations(window, ctx)
+      |> Map.merge(TicketFlow.observations(history, window, history_ctx, telemetry))
+      |> Map.merge(delivery_observations(delivery, window, telemetry))
+
     Map.new(results, fn {id, result} -> {id, {result.coverage, result.observations}} end)
   end
 

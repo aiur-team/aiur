@@ -58,7 +58,25 @@ defmodule Aiur.Experiments.Auto.CreatorTest do
   test "default delivery alias creates and freezes the registered built-in metrics", %{opts: opts, ctx: ctx} do
     fixtures = Path.expand("../../../fixtures/experiments/telemetry", __DIR__)
     assert {:ok, prior} = Dataset.build(Path.join(fixtures, "boot-a.ndjson"))
-    ctx = Map.merge(ctx, %{telemetry_enabled: true, boot_id: "boot-b", github_window: %{}, telemetry_path: Path.join(fixtures, "boot-b.ndjson"), prior_loader: fn "boot-b" -> {[prior], false} end})
+
+    repo = "owner/repo"
+    closing_pr = %{"number" => 41, "repository" => %{"nameWithOwner" => repo}, "mergedAt" => "2026-10-09T12:00:00Z"}
+    closed = %{"__typename" => "ClosedEvent", "createdAt" => "2026-10-09T12:01:00Z", "closer" => closing_pr}
+    issue = %{"number" => 101, "createdAt" => "2026-10-09T08:00:00Z", "timelineItems" => %{"nodes" => [closed], "pageInfo" => %{"hasNextPage" => false}}}
+
+    ctx =
+      Map.merge(ctx, %{
+        telemetry_enabled: true,
+        boot_id: "boot-b",
+        repo: repo,
+        github_window: %{"ticket_history" => [issue], "pulls" => []},
+        telemetry_path: Path.join(fixtures, "boot-b.ndjson"),
+        prior_loader: fn "boot-b" -> {[prior], false} end,
+        summary_boot_ids: fn -> [] end,
+        availability_alert_files: [],
+        daemon_events_fun: fn -> [] end
+      })
+
     stop_supervised!(Creator)
     stop_supervised!(Store)
     start_supervised!({Store, catalog_context: ctx})
@@ -71,6 +89,13 @@ defmodule Aiur.Experiments.Auto.CreatorTest do
     assert {:ok, [%{id: id}]} = Experiments.list()
     assert id == spec.id
     assert {:ok, %{snapshots: [snapshot]}} = Experiments.fetch(spec.id)
+
+    assert %{
+             "delivery-speed/daemon_down_minutes" => %{"observations" => _},
+             "delivery-speed/fleet_pause_events" => %{"observations" => _},
+             "delivery-speed/creation_to_final_merge" => %{"observations" => [%{"unit_id" => "ticket:101", "value" => 14_400_000, "censored" => false}]}
+           } = snapshot["metrics"]
+
     observation = Enum.find(snapshot["metrics"]["delivery-speed/start_to_merge"]["observations"], &(&1["unit_id"] == "ticket:101"))
     assert observation["value"] == 9_000_000
   end
