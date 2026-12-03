@@ -149,6 +149,34 @@ defmodule Aiur.GitHub.PublicationTest do
     assert opts[:token] == "daemon-credential"
   end
 
+  test "refuses to mark a PR ready without passing pre-pr evidence" do
+    head_sha = String.duplicate("c", 40)
+    body = ready_body(head_sha) |> String.replace(~r/--- aiur pre-pr result ---.*?--- end aiur pre-pr result ---\n\n/s, "")
+
+    assert {:error, :missing_passing_pre_pr} =
+             Aiur.PrePrEvidence.verify_ready("aiur-team/aiur", body, head_sha)
+
+    assert {:error, :missing_passing_pre_pr} =
+             Publication.mark_ready(
+               %{identifier: "17"},
+               "/workspace",
+               nil,
+               %{
+                 "branch" => "aiur/17-ticket",
+                 "base_sha" => @base_sha,
+                 "head_sha" => head_sha,
+                 "pull_request_number" => 17,
+                 "body" => body
+               },
+               repo: "aiur-team/aiur",
+               base_branch: "main",
+               daemon_token: "daemon-credential",
+               ready_fun: fn _number, _branch, _base, _base_sha, _head_sha, _body, _opts ->
+                 flunk("missing pre-pr evidence must not reach GitHub")
+               end
+             )
+  end
+
   test "removes private staging after a sidecar timeout", %{tmp_dir: root} do
     staging_root = Path.join(root, "staging")
 
