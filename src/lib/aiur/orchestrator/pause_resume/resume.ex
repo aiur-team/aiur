@@ -14,6 +14,7 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
   alias Aiur.Orchestrator.PauseResume.ControlRequest
   alias Aiur.Orchestrator.PauseResume.PauseRequest
   alias Aiur.Orchestrator.PauseResume.QueuedDispatch
+  alias Aiur.Orchestrator.PauseResume.QueuedResumes
   alias Aiur.Orchestrator.PauseResume.TrackerControl
   alias Aiur.Orchestrator.RemoteControlMode
   alias Aiur.Orchestrator.Slots
@@ -118,7 +119,7 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
         resume_pending_pause(state, running_entry)
 
       State.paused_running_entry?(running_entry) ->
-        state |> resume_paused_issue(running_entry) |> explain_fleet_refusal(running_entry)
+        state |> QueuedResumes.request(running_entry) |> explain_fleet_refusal(running_entry)
 
       true ->
         resume_unpaused_running_issue(state, running_entry)
@@ -288,7 +289,7 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
   @spec resume_paused_issue(State.t(), map(), boolean()) :: {{:ok, :resumed} | {:error, term()}, State.t()}
   def resume_paused_issue(%State{} = state, running_entry, operator? \\ true) do
     case resume_paused_issue_preflight(state, running_entry) do
-      :ok -> ControlRequest.send_resume_control_message(state, running_entry, operator?)
+      :ok -> QueuedResumes.resume_with_grant(state, running_entry, fn -> ControlRequest.send_resume_control_message(state, running_entry, operator?) end)
       {:error, reason} -> {{:error, reason}, state}
     end
   end
@@ -303,10 +304,7 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
       pending_input_pause?(state, running_entry) ->
         :ok
 
-      # A CI-wait pause releases its reservation; other pauses retain one.
-      # In both cases, resume must wait if active workers plus other reserved
-      # pauses already fill the cap (for example, after CI-wait capacity was
-      # filled by other work).
+      # If this pause released its reservation, resume needs a free fleet slot.
       not Slots.resume_fleet_slot_available?(state, running_entry) ->
         {:error, :max_concurrent_agents_reached}
 

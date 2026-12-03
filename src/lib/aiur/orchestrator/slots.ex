@@ -5,6 +5,7 @@ defmodule Aiur.Orchestrator.Slots do
 
   import Aiur.Orchestrator.PauseGuard, only: [effective_paused?: 1]
 
+  alias Aiur.Orchestrator.PauseResume.QueuedResumes
   alias Aiur.{CodingAgent, Config, Issue}
   alias Aiur.Orchestrator.{ControlLifecycle, ControlLifecycleStore, DispatchPolicy, EnvelopeResume, Lifecycle, MachineGrant, OptimisticSlots, PressureAdmission, ResourceEnvelope, State, StatusReport}
 
@@ -321,11 +322,8 @@ defmodule Aiur.Orchestrator.Slots do
     DispatchPolicy.queued_dispatch_demand?(Map.values(state.last_polled_issues), state)
   end
 
-  # Deliberate/Executor pauses keep their slot reserved so the polling loop
-  # cannot auto-claim replacement work. CI-wait, dependency-blocked, and
-  # duration-capped pauses are the exception: the daemon owns those waits (or
-  # the agent has simply hit its time cap and is parked for review), so the
-  # parked runner releases normal dispatch capacity (#2329).
+  # Previously reserved slots become available after 30 minutes. A submitted
+  # resume retains its new admission slot until the worker acknowledges it.
   @spec used_slots(State.t()) :: non_neg_integer()
   def used_slots(%State{} = state), do: used_slots(state, state.running)
 
@@ -425,13 +423,16 @@ defmodule Aiur.Orchestrator.Slots do
   defp local_available_slots(%State{} = s) when effective_paused?(s), do: 0
   defp local_available_slots(%State{} = state), do: effective_concurrent_agent_limit(state) - used_slots(state)
 
-  # A usage-limit pause releases its slot, but once it is ready to reroute or
-  # resume it gets the next free one ahead of new work (#5788).
+  # Ready resumes get the next free slots ahead of normal dispatch (#5788).
   defp slot_waiters(state, issue_id) do
     Enum.count(state.running, fn {id, entry} ->
-      id != issue_id and Map.get(entry, :awaiting_fleet_slot) == true and State.paused_running_entry?(entry) and
-        Map.get(entry, :paused_reason) == :usage_limit_exhausted
+      id != issue_id and (usage_limit_waiter?(entry) or QueuedResumes.ready?(state, entry))
     end)
+  end
+
+  defp usage_limit_waiter?(entry) do
+    Map.get(entry, :awaiting_fleet_slot) == true and State.paused_running_entry?(entry) and
+      Map.get(entry, :paused_reason) == :usage_limit_exhausted
   end
 
   # Names the counter that refused a resume, for the operator-facing reason.

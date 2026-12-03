@@ -72,6 +72,11 @@ Claude Design export in the repo and a human has added `design:approved`.
 Markers **survive state swaps** (`GitHub.IssueState`): they overlay a state
 rather than replacing it.
 
+Operator-applied `agent:paused`, `agent:executor:<owner>`, and
+`agent:conversation` holds expire 24 hours after the label was applied.
+Aiur posts a reminder on the ticket before removing an expired hold.
+Remove and reapply the label to renew it for another 24 hours.
+
 ### Who writes each transition
 
 Not every transition comes from the orchestrator — the agent moves itself
