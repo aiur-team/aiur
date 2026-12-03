@@ -66,6 +66,9 @@ Environment variables are declared once in the env schema (`Aiur.Env.Schema`), w
 | `pre_warmed_sessions` | integer | 3 | Number of opencode sessions booted early; 0 disables pre-warm. |
 | `prompt_file` | string | nil | Per-repository Liquid prompt template. |
 
+Aiur adds the ticket URL or identifier, title, and description when those fields
+are available and the rendered `prompt_file` template omits them.
+
 With `instance.ownership: github`, ticket observers use the daemon's local
 view of durable ownership. They skip tickets owned by another gateway or
 daemon, even when the owner has no active run. An unloaded or stale view
