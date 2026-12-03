@@ -116,7 +116,7 @@ the test fails on main") as an SD-304 acceptance criterion.
   closed_unmerged?, head_sha, observed_at_ms, source}`. Fed by webhooks, the CI poller
   (`ci_identity/2`) and `BuildQueue.PRObserver`. This is the best open-PR + CI-green source.
 - CI-red / CI-wait / merge-queued come through the agent state: `NowRows.agent_state/1`
-  (`now_rows.ex:115-155`) returns the reason-label suffix (`ci-red`, `merge-queued`, `body-fix`,
+  (`now_rows.ex:115-155`) returns the reason-label suffix (`ci-red`, `merge-queued`, the now-retired PR-body repair label,
   ...) or `ci_wait` / `usage_limited` / `parked` / `paused`; `agent.pause` = `ci_wait`.
   Labels are defined in `github/labels.ex:37-38, 248-249`.
 - Recommendation: add the open PR to the shared Build row (Rows/NowRows `pr` from

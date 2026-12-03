@@ -13,7 +13,6 @@ defmodule Aiur.BuildOrder.TicketStatusTest do
           {"parked", "Parked", "idle"},
           {"merge-queued", "agent:merge-queued", "queued"},
           {"ci-red", "agent:ci-red", "stuck"},
-          {"body-fix", "agent:body-fix", "stuck"},
           {"paused-usage-limit", "agent:paused-usage-limit", "idle"},
           {"paused-decision", "agent:paused-decision", "idle"},
           {"paused-agent", "agent:paused-agent", "idle"},

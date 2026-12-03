@@ -31,7 +31,7 @@ Researched at `6a7d6b445`. Paths are relative to the repo root.
 - The `agent.state` precedence (`now_rows.ex:8-20`, `:115-157`) gives 9 states:
   `error`, `retrying`, `command`, `usage_limited`, `ci_wait`, `parked`, `paused`, `active`,
   and `nil` (unknown). A reason label suffix wins over all of them (`runtime_reason_state/1`,
-  `:168-175`). That adds the pass-through states `merge-queued`, `ci-red`, `body-fix`,
+  `:168-175`). That adds the pass-through states `merge-queued`, `ci-red`, the now-retired PR-body repair label,
   `paused-usage-limit`, `paused-decision`, `paused-agent`, `blocked`, `handed-off`, `retries`.
   The wire enum is `AiurWeb.Build.PayloadSchema` line 33.
 - The page reads it through `AiurWeb.Build.IndexReader.read_now/2`
