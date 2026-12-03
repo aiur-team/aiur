@@ -52,6 +52,11 @@ defmodule Aiur.BuildOrder.CachedRootTest do
 
     record(:issue_dependency, "94203:94202", Map.put(edge, "present", false))
     assert %Snapshot{data: %SelectedRoot{members: [_, %{dependencies: []}]}} = CachedRoot.project(retained, catalog)
+
+    record(:sub_issue, "94201:94202", Map.merge(membership, %{"sub_issue_number" => 94_202, "present" => false}))
+    record(:sub_issue, "94201:94203", Map.merge(membership, %{"sub_issue_number" => 94_203, "present" => false}))
+    empty_catalog = %{catalog | data: Catalog.new([%{root | member_count: 0}], healthy)}
+    assert %Snapshot{data: %SelectedRoot{members: []}, health: %ProviderHealth{complete?: false}} = CachedRoot.project(retained, empty_catalog)
   end
 
   defp issue(number) do

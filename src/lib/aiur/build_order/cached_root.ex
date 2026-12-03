@@ -12,8 +12,8 @@ defmodule Aiur.BuildOrder.CachedRoot do
         %Snapshot{scope: {:selected, identity}, repository: repository, authority_epoch: epoch} = selected,
         %Snapshot{data: %Catalog{} = catalog, repository: repository, authority_epoch: epoch} = snapshot
       ) do
-    with %RootSummary{member_count: count} = root when is_integer(count) and count > 0 <- catalog_root(catalog, identity),
-         numbers when length(numbers) == count <- member_numbers(repository, String.to_integer(identity.identifier)),
+    with %RootSummary{member_count: count} = root when is_integer(count) and count >= 0 <- catalog_root(catalog, identity),
+         {:ok, numbers} when length(numbers) == count <- member_numbers(repository, String.to_integer(identity.identifier)),
          members when length(members) == count <- members(numbers, root, repository, selected) do
       health = ProviderHealth.new(snapshot.generation, :stale, false, observed_at: snapshot.health.observed_at, failure: :partial_graph_observations)
       %{selected | generation: snapshot.generation, data: SelectedRoot.new(root, members, health), health: health}
@@ -32,14 +32,13 @@ defmodule Aiur.BuildOrder.CachedRoot do
   end
 
   defp member_numbers({owner, repo}, root) do
-    case Access.membership_snapshot(owner, repo) do
-      {:ok, entries} ->
+    with {:ok, entries} <- Access.membership_snapshot(owner, repo) do
+      numbers =
         for {_key, %{data: %{"present" => true, "parent_issue_number" => ^root, "sub_issue_number" => number} = edge}} <- entries,
             local_membership?(edge, owner <> "/" <> repo),
             do: number
 
-      _unavailable ->
-        []
+      {:ok, numbers}
     end
   end
 
