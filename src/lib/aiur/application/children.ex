@@ -458,6 +458,10 @@ defmodule Aiur.Application.Children do
   @spec heartbeat_metadata() :: map()
   def heartbeat_metadata, do: InstanceHeartbeatMetadata.metadata(executor_fun: &executor_present/0)
 
+  @doc false
+  @spec gateway_summary_metadata() :: map()
+  def gateway_summary_metadata, do: InstanceHeartbeatMetadata.metadata(executor_fun: &executor_present/0, summary?: true)
+
   # Wired here because orchestration may not depend on the optional executor-attention component.
   # record?: false — a heartbeat must not move the roster's stall evidence.
   defp executor_present do

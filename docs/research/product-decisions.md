@@ -33,6 +33,14 @@ Full intent: [multi-gateway/intent.md](multi-gateway/intent.md).
 - In the short term, one Claude Executor per machine is acceptable.
 - Tickets: epic #8484, reconciled view #8529, ownership on OGM core #8487.
 
+### Dashboard gateway card
+
+- Show the gateway's remote agents and local queue on the card. When the gateway
+  becomes unreachable, keep the last-known rows visible with their age.
+- The Executor will add the card to the dashboard's Claude Design canvas for
+  Kevin's approval. The API and CLI can proceed while the card design is pending.
+- Ticket and decision: [#8490](https://github.com/aiur-team/aiur/issues/8490#issuecomment-7354722791).
+
 ### Package publishing is the Executor's daily job
 
 - Public packages (`@aiur/contracts`, `@aiur/conversation`, later ones) publish
