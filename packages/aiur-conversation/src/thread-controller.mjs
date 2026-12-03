@@ -51,9 +51,13 @@ export class ThreadController extends EventTarget {
 
   set adapters(adapters) {
     this.#generation++;
+    this.#requestId = null;
+    this.#pendingSend = null;
+    this.#receiptGeneration++;
     this.#unsubscribe?.();
     this.#unsubscribe = null;
     this.#adapters = adapters;
+    this.#patch({ sending: false, receipt: null, error: null });
   }
 
   get adapters() { return this.#adapters; }
@@ -62,6 +66,8 @@ export class ThreadController extends EventTarget {
     const message = String(text ?? '').trim();
     if (!message && attachments.length === 0) return false;
     if (this.#state.sending) return false;
+    const generation = this.#generation;
+    const adapters = this.#adapters;
     this.#receiptGeneration++;
     this.#patch({ sending: true, error: null });
     const signature = JSON.stringify({ text: message, attachments });
@@ -69,16 +75,18 @@ export class ThreadController extends EventTarget {
       this.#pendingSend = { signature, clientRequestId: crypto.randomUUID() };
     }
     try {
-      const result = await this.#adapters.send({ client_request_id: this.#pendingSend.clientRequestId, text: message, attachments });
+      const result = await adapters.send({ client_request_id: this.#pendingSend.clientRequestId, text: message, attachments });
+      if (generation !== this.#generation) return false;
       if (result?.delivery !== 'outcome_unknown' && result?.status !== 'outcome_unknown') this.#pendingSend = null;
       this.#requestId = result?.request_id ?? result?.receipt?.request_id ?? null;
       this.#patch({ receipt: result?.receipt ?? result ?? null });
       await this.load();
       return true;
     } catch (error) {
+      if (generation !== this.#generation) return false;
       this.#patch({ error: conversationError('send', error) });
       return false;
-    } finally { this.#patch({ sending: false }); }
+    } finally { if (generation === this.#generation) this.#patch({ sending: false }); }
   }
 
   #pendingSend = null;

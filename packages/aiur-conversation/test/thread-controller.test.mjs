@@ -87,3 +87,27 @@ test('an adapter replacement ignores a late result from the previous ticket', as
   await pending;
   assert.deepEqual(old.state.entries, []);
 });
+
+test('an adapter replacement ignores a late send receipt from the previous ticket', async () => {
+  let finishOld;
+  const controller = new ThreadController({
+    read: async () => ({ entries: [], next_after: 0 }),
+    send: () => new Promise((resolve) => { finishOld = resolve; }),
+  });
+
+  const oldSend = controller.send('old ticket');
+  assert.equal(controller.state.sending, true);
+  controller.adapters = {
+    read: async () => ({ entries: [], next_after: 0 }),
+    send: async () => ({ request_id: 99, status: 'queued' }),
+  };
+  assert.equal(controller.state.sending, false);
+  assert.equal(controller.state.receipt, null);
+  assert.equal(await controller.send('new ticket'), true);
+  assert.equal(controller.state.receipt.request_id, 99);
+
+  finishOld({ request_id: 41, status: 'queued' });
+  assert.equal(await oldSend, false);
+  assert.equal(controller.state.receipt.request_id, 99);
+  assert.equal(controller.state.sending, false);
+});
