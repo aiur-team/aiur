@@ -183,4 +183,32 @@ defmodule AiurWeb.PresenterSnapshotTest do
     assert running_row.open_decision_count == 0
     assert running_row.open_decision_count_health == :available
   end
+
+  test "fleet and ticket status expose the active workspace hook" do
+    orchestrator_name = Module.concat(__MODULE__, :WorkspaceHookOrchestrator)
+    {:ok, pid} = Orchestrator.start_link(name: orchestrator_name, initial_poll?: false)
+    started_at = DateTime.utc_now() |> DateTime.truncate(:second)
+    entry = running_entry("issue-hook", "MT-951", :working)
+
+    on_exit(fn ->
+      if Process.alive?(pid), do: Process.exit(pid, :normal)
+    end)
+
+    hook = %{name: "after_create", started_at: started_at, token: make_ref()}
+
+    :sys.replace_state(pid, fn state ->
+      %{state | running: %{"issue-hook" => Map.put(entry, :workspace_hook, hook), "issue-other" => running_entry("issue-other", "MT-952", :working)}}
+    end)
+
+    publish_dashboard_snapshot(pid)
+
+    expected = %{name: "after_create", started_at: DateTime.to_iso8601(started_at)}
+    %{running: rows} = Presenter.state_payload(orchestrator_name, 1_000)
+
+    assert Enum.find(rows, &(&1.issue_identifier == "MT-951")).workspace_hook == expected
+    assert {:ok, %{running: %{workspace_hook: ^expected}}} = Presenter.issue_payload("MT-951", orchestrator_name, 1_000)
+    refute Map.has_key?(Enum.find(rows, &(&1.issue_identifier == "MT-952")), :workspace_hook)
+    assert {:ok, %{running: other}} = Presenter.issue_payload("MT-952", orchestrator_name, 1_000)
+    refute Map.has_key?(other, :workspace_hook)
+  end
 end

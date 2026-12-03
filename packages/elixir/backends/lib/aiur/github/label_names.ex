@@ -21,7 +21,7 @@ defmodule Aiur.GitHub.LabelNames do
     "conversation"
   ]
 
-  @reason_modifier_suffixes ~w(merge-queued ci-red body-fix paused-usage-limit paused-decision paused-agent retrying blocked handed-off)
+  @reason_modifier_suffixes ~w(merge-queued ci-red paused-usage-limit paused-decision paused-agent retrying blocked handed-off)
 
   @spec reason_modifier_suffixes() :: [String.t()]
   def reason_modifier_suffixes, do: @reason_modifier_suffixes
@@ -70,5 +70,7 @@ defmodule Aiur.GitHub.LabelNames do
 
   defp marker_name?("executor:" <> _owner), do: true
   defp marker_name?("executor"), do: true
+  # Existing tickets can retain this retired label. It must not shadow their workflow state.
+  defp marker_name?("body-fix"), do: true
   defp marker_name?(suffix), do: suffix in @marker_suffixes
 end

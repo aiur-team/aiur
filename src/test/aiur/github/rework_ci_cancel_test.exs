@@ -1,8 +1,7 @@
 defmodule Aiur.GitHub.ReworkCICancelTest do
   use ExUnit.Case, async: false
 
-  alias Aiur.GitHub.CIRecoveryStore
-  alias Aiur.GitHub.ReworkCICancel
+  alias Aiur.GitHub.{CIRecoveryStore, ReworkCICancel}
   alias Aiur.Issue
   alias Aiur.Orchestrator.{IssueSync, State}
 

@@ -231,11 +231,14 @@ defmodule Aiur.ExecutorListener do
       journaled_topic?(event) ->
         deliver_executor_event(event, inbox, state)
 
-      true ->
+      ExecutorBindings.judgment_wake?(event_topic(event), value(event, :needs_attention)) ->
         case ExecutorWakeProjection.project(event) do
           {:ok, record} -> enqueue_wake(record, inbox)
           :ignore -> :ok
         end
+
+      true ->
+        :ok
     end
   end
 

@@ -207,7 +207,7 @@ defmodule Aiur.Orchestrator.IssueSync do
   end
 
   # The poll diff sees every writer's rework move (daemon or Executor label
-  # edit), and fires once per entry, so a ticket parked in rework is not re-cancelled (#4814).
+  # edit).
   defp cancel_rework_ci(state, %Issue{state: previous}, %Issue{state: current} = issue) do
     with "rework" <- DispatchPolicy.state_slug(current),
          false <- DispatchPolicy.state_slug(previous) == "rework",

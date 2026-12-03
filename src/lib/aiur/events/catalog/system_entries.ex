@@ -92,16 +92,24 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.dispatch.capacity_starved", "orchestration"},
     # aiur/orchestrator/issue_sync/capacity_starvation.ex
     {"system.dispatch.capacity_starved.resolved", "orchestration"},
-    # aiur/orchestrator/paused_reservation_attention.ex
-    {"system.dispatch.paused_reservations", "orchestration"},
-    # aiur/orchestrator/paused_reservation_attention.ex
-    {"system.dispatch.paused_reservations.resolved", "orchestration"},
     # aiur/orchestrator/dispatch_cycle_liveness.ex
     {"system.dispatch.cycle_stalled", "orchestration"},
     # aiur/orchestrator/dispatch_cycle_liveness.ex
     {"system.dispatch.cycle_stalled.resolved", "orchestration"},
     # aiur/orchestrator/issue_sync/decision_store_outage.ex
     {"system.dispatch.decision_store_unavailable", "orchestration"},
+    {"system.dispatch.decision_store_timeout", "orchestration"},
+    {"system.dispatch.decision_store_timeout.resolved", "orchestration"},
+    {"system.dispatch.decision_store_timeout.*", "orchestration"},
+    {"system.dispatch.decision_store_timeout.*.resolved", "orchestration"},
+    {"system.dispatch.spend_cap_store_timeout", "orchestration"},
+    {"system.dispatch.spend_cap_store_timeout.resolved", "orchestration"},
+    {"system.dispatch.spend_cap_store_timeout.*", "orchestration"},
+    {"system.dispatch.spend_cap_store_timeout.*.resolved", "orchestration"},
+    {"system.dispatch.outcome_store_timeout", "orchestration"},
+    {"system.dispatch.outcome_store_timeout.resolved", "orchestration"},
+    {"system.dispatch.outcome_store_timeout.*", "orchestration"},
+    {"system.dispatch.outcome_store_timeout.*.resolved", "orchestration"},
     # aiur/orchestrator/issue_sync/decision_store_outage.ex
     {"system.dispatch.decision_store_unavailable.resolved", "orchestration"},
     # aiur/orchestrator/pr_anchored.ex
@@ -280,7 +288,8 @@ defmodule Aiur.Events.Catalog.SystemEntries do
   ]
 
   @entries Enum.map(@alerts, fn {pattern, owner} -> Entry.alert(pattern, owner, export?: true) end) ++
-             Enum.map(@live, fn {pattern, owner} -> %Entry{pattern: pattern, class: :live, owner: owner} end)
+             Enum.map(@live, fn {pattern, owner} -> %Entry{pattern: pattern, class: :live, owner: owner} end) ++
+             [Entry.alert("system.executor.wakes_expired", "executor-attention", export?: false)]
 
   @spec entries() :: [Entry.t()]
   def entries, do: @entries

@@ -15,7 +15,7 @@ const reasons = {
   auth: 'authentication required', permission: 'permission denied', rate_limited: 'rate limited',
   timeout: 'timed out', transport: 'connection failed', not_found: 'issue not found',
   schema: 'could not be read', validation: 'could not be read', not_fresh: 'not refreshed',
-  evicted: 'no longer cached', configuration: 'configuration unavailable', capacity: 'reader at capacity',
+  evicted: 'no longer cached', cache_miss: 'waiting for the shared GitHub snapshot', configuration: 'configuration unavailable', capacity: 'reader at capacity',
   provider_identity_mismatch: 'identity mismatch', nonfetchable_repository: 'repository unavailable',
 };
 const reasonText = reason => Object.hasOwn(reasons, reason) ? reasons[reason] : 'unknown';

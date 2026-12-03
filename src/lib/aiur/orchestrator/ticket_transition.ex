@@ -12,12 +12,16 @@ defmodule Aiur.Orchestrator.TicketTransition do
   require Logger
   alias Aiur.GitHub.{Config, Labels}
   alias Aiur.{Issue, Orchestrator, Tracker}
-  alias Aiur.LandingWatch.{Journal, WorkerHandoff}
+  alias Aiur.LandingWatch.{AgentReviewArmRetry, Journal, WorkerHandoff}
   alias Aiur.Orchestrator.{AgentTeardown, CiLifecycle, Effect, HumanReview, PauseResume, RetryEngine, State}
 
   @doc false
   @spec record_worker_review(String.t(), term(), Path.t() | nil, String.t() | nil, keyword()) :: :ok | {:error, term()}
   defdelegate record_worker_review(identifier, pr, workspace, host, opts), to: WorkerHandoff, as: :record
+
+  @doc false
+  @spec schedule_agent_review_arm_retry(pos_integer(), String.t(), DateTime.t(), keyword()) :: :ok | {:error, term()}
+  defdelegate schedule_agent_review_arm_retry(number, head, reset_at, opts), to: AgentReviewArmRetry, as: :schedule
 
   @doc "Apply requests in order, before the caller reads transition output."
   @spec apply_effects(State.t(), [Effect.t()]) :: State.t()
@@ -140,11 +144,10 @@ defmodule Aiur.Orchestrator.TicketTransition do
   @spec runtime_labels(term(), [term()], String.t()) :: [String.t()]
   def runtime_labels(labels, causes, prefix), do: Labels.runtime_labels(labels, causes, prefix)
 
-  @doc "Removes transient runtime reasons while preserving blocker and body-fix markers."
+  @doc "Removes transient runtime reasons while preserving the blocker marker."
   @spec clear_transient_reason_modifiers(String.t(), keyword()) :: :ok | {:error, term()}
   def clear_transient_reason_modifiers(issue_id, opts) do
-    retained = ["blocked", "body-fix"]
-    removals = Labels.reason_modifier_suffixes() -- retained
+    removals = Labels.reason_modifier_suffixes() -- ["blocked"]
     prefix = Keyword.get(opts, :label_prefix, Config.label_prefix())
     labels = Enum.map(removals, &"#{prefix}:#{&1}")
     present = Keyword.get(opts, :current_labels)

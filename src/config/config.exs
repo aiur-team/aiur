@@ -71,6 +71,7 @@ config :aiur, :env_startup_checks, [Aiur.Commands]
 config :aiur, :keyring_token_fun_module, Aiur.GitHub.Config
 
 config :aiur, :experiment_metric_packs, [Aiur.Experiments.Packs.DeliverySpeed]
+config :aiur, :experiment_daemon_events, {Aiur.DaemonLifecycle, :daemon_events, []}
 
 config :aiur, :init_contributions, [Aiur.Voice]
 

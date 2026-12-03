@@ -2,30 +2,46 @@ defmodule Aiur.BuildQueue.Boot do
   @moduledoc false
   require Logger
 
-  alias Aiur.BuildQueue.{AttentionHealth, Hints, Recovery}
+  alias Aiur.BuildQueue.{Attention, AttentionHealth, Hints, Planner, PlannerPolicy, Readiness, Recovery, WriteProtocol, Writer}
 
-  @spec initialize(map(), term(), (map() -> term()), (map() -> map()), (map() -> map())) :: map()
-  def initialize(state, {:error, :unsupported}, _schedule_tick, _subscribe, _request), do: %{state | status: :unsupported_tracker}
+  @spec initialize(map(), term(), (map() -> map())) :: map()
+  def initialize(state, {:error, :unsupported}, _start), do: %{state | status: :unsupported_tracker}
 
-  def initialize(state, _probe, schedule_tick, subscribe, request) do
+  def initialize(state, _probe, start) do
     Hints.create_table()
-    recover(state, schedule_tick, subscribe, request)
+
+    # Safe ETF decoding needs the producer atoms present before store recovery.
+    Enum.each([Planner, PlannerPolicy, Readiness, Attention, Recovery, WriteProtocol], &Code.ensure_loaded!/1)
+    reload(state, start, :boot)
   end
 
-  defp recover(state, schedule_tick, subscribe, request) do
-    # Safe ETF decoding needs the producer atoms present before store recovery.
-    Enum.each([Aiur.BuildQueue.Planner, Aiur.BuildQueue.PlannerPolicy, Aiur.BuildQueue.Readiness, Aiur.BuildQueue.Attention, Recovery], &Code.ensure_loaded!/1)
-
+  @spec reload(map(), (map() -> map()), :boot | :timer | :manual) :: map()
+  def reload(state, start, trigger) do
     case state.store.load() do
       {:ok, document} ->
         Phoenix.PubSub.subscribe(Aiur.PubSub, state.open_issues_topic)
-        state = %{state | status: :running, document: document}
-        schedule_tick.(state)
-        state |> subscribe.() |> request.()
+        start.(%{state | status: :running, document: document, phase: :awaiting_first_observation, pending: nil, writer: Writer.new(), store_retry: nil})
 
       {:error, reason} ->
-        Logger.error("Build queue store unavailable: #{inspect(reason)}")
-        AttentionHealth.store(%{state | status: :store_unavailable})
+        reason = diagnostic(reason)
+        if trigger == :boot, do: Logger.error("Build queue store unavailable: #{inspect(reason)}")
+        %{state | status: :store_unavailable, store_retry: retry(state, reason, trigger)}
     end
+    |> AttentionHealth.store()
+  end
+
+  # A JSON decode error carries the complete queue file in its data field.
+  defp diagnostic({:read_failed, %Jason.DecodeError{position: position}}), do: {:read_failed, {:invalid_json, position}}
+  defp diagnostic(reason), do: reason
+
+  defp retry(%{store_retry: nil}, _reason, :manual), do: nil
+  defp retry(state, reason, :manual), do: %{state.store_retry | reason: reason}
+
+  defp retry(state, reason, _trigger) do
+    delay = if state.store_retry, do: min(2 * state.store_retry.delay, 60_000), else: 1_000
+    token = make_ref()
+    at = DateTime.from_unix!(state.clock.() + delay, :millisecond)
+    state.schedule.(self(), {:retry_store, token}, delay)
+    %{token: token, delay: delay, at: at, reason: reason}
   end
 end

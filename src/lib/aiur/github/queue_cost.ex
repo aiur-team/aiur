@@ -25,5 +25,7 @@ defmodule Aiur.GitHub.QueueCost do
     end
   end
 
+  defp caller(:operator_hold_expiry, _method, _path), do: "operator_hold_expiry"
+
   defp caller(_, _, _), do: nil
 end

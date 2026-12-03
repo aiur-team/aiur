@@ -35,11 +35,11 @@ defmodule Aiur.AgentRunner.ToolExecutor.TicketStateSetter do
   defp state_writer(identifier, coordination, workspace, worker_host, opts) do
     recorder = Keyword.get(opts, :override_handoff_recorder, &OverrideHandoff.record/6)
 
-    fn id, target ->
+    fn id, target, agent_review ->
       receipt = fn pr -> record_handoff(id, identifier, target, pr, workspace, worker_host, opts, recorder) end
 
       coordination
-      |> Map.merge(%{worker_handoff_receipt: receipt, handoff_workspace: workspace, outside_blocker: Keyword.get(opts, :outside_blocker)})
+      |> Map.merge(%{worker_handoff_receipt: receipt, handoff_workspace: workspace, outside_blocker: Keyword.get(opts, :outside_blocker), agent_review_snapshot: agent_review})
       |> CiWaitTransition.write(id, target)
       |> tap(&alert_draft_handoff(&1, identifier, workspace, worker_host))
     end

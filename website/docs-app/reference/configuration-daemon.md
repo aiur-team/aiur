@@ -151,6 +151,7 @@ The `wip_*` keys bound the save of uncommitted work described in [Saved uncommit
 | `hooks.after_run` | string or nil | nil | Command after each agent run. |
 | `hooks.before_remove` | string or nil | nil | Command before workspace removal. |
 | `hooks.before_run` | string or nil | nil | Command before each agent run. |
+| `hooks.slow_alert_ms` | integer | 300000 | Time before a running agent workspace hook raises one attention alert. |
 | `hooks.timeout_ms` | integer | 600000 | Per-hook timeout; 10 minutes by default. |
 
 ## prewarm

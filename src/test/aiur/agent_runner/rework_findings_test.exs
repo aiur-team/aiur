@@ -222,6 +222,23 @@ defmodule Aiur.AgentRunner.ReworkFindingsTest do
       end
 
       refute_received {:state_write, _, _}
+
+      table = :ets.new(:creator_handoff_outages, [:set])
+
+      alert = fn topic, _opts ->
+        send(test_pid, {:outage_alert, topic})
+        :ok
+      end
+
+      unavailable = fn now ->
+        handoff.("human-review", outcome_decisions_fun: fn -> :unavailable end, outcome_outage_opts: [table: table, now_ms: now, alert: alert])
+      end
+
+      refute unavailable.(0)["success"]
+      refute_received {:state_write, _, _}
+      assert unavailable.(600_000)["success"]
+      assert_receive {:outage_alert, "system.dispatch.outcome_store_timeout"}, 100
+      assert_receive {:state_write, "8037", "human-review"}, 100
     end
 
     test "refuses unaddressed or untouched findings, then posts the verified checklist", %{tmp_dir: repo} do

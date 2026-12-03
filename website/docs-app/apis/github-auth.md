@@ -7,7 +7,7 @@
 | Comment commands and review-driven rework | Accepted only from configured trusted/daemon/bot accounts, the repository owner, or CODEOWNERS logins verified in the current refresh. |
 | Unresolvable CODEOWNERS | Failed teams contribute no members, including previously trusted members. Status/dashboard show the cause and age; sanitized comments remain visible to the Executor but untrusted bodies never enter agent digests or commands. Incomplete path ownership is unknown. |
 | The agent bot identity | Cannot trigger its own work; its state labels need a prior trusted triage or daemon queue action. |
-| The daemon identity | A daemon label event authorizes dispatch only when it matches a successful `aiur --todo` queue write recorded in daemon-private local state. The daemon login alone does not authorize dispatch; an unrecorded daemon event is treated like any other non-allowlisted label event. |
+| The daemon identity | A daemon label event authorizes dispatch only when it matches a successful queue write recorded in daemon-private local state by `aiur --todo` or ready ticket intake. The daemon login alone does not authorize dispatch; an unrecorded daemon event is treated like any other non-allowlisted label event. |
 
 
 Dispatch alerts and idle rows in `aiur status` and `aiur agents` show the
@@ -130,9 +130,9 @@ See `docs/security/daemon-token-posture.md` in this repository for the full setu
 
 Governed `gh` calls run for at most 120 seconds. `AIUR_GH_CALL_TIMEOUT_SECONDS` may lower the cap. On timeout, the supervisor terminates child processes and exits 124; `gh run watch` and `gh pr checks --watch` share the limit. It sources its body from an anonymous pipe, so caller-writable `TMPDIR` cannot replace it.
 
-Before handoff, if the PR body has stale or invalid local-test evidence, the daemon checks `.aiur-runtime/tmp/pr.md` in the agent workspace. A regular file no larger than 1 MB is accepted only when it passes the PR body lint for the current PR head. Aiur applies it with the daemon credential and verifies the stored body before allowing handoff.
+If evidence is stale or an Aiur PR lacks a passing pre-PR receipt, the daemon checks `.aiur-runtime/tmp/pr.md` in the workspace. It accepts a regular file up to 1 MB that passes body lint for the current head. The daemon applies the staged body and verifies it on GitHub.
 
-For both `ci-wait` and `human-review`, `Tested head` must match the PR head exactly. A merge of the configured base creates a new head and requires fresh evidence even when the PR contribution is unchanged. In the Aiur repository, run `aiur pre-pr` and replace the PR body result block with the complete passing output for that head before handing off.
+For `ci-wait` and `human-review`, an observed `Tested head` must match the PR head. A base merge creates a new head, even when the contribution is identical. Run `aiur pre-pr` and record its passing output for that head on Aiur PRs. The `pr body` CI check reports formatting errors.
 
 Marking a draft ready in GitHub can start CI. Aiur withholds its ready-for-review notification when the observed PR body names a different tested head or an Aiur PR lacks passing pre-PR lint evidence for that head. Once the body is refreshed, polling can announce the same head without another push.
 

@@ -4,6 +4,13 @@ defmodule Aiur.ExecutorSweep.Wake do
 
   @spec publish(map(), GenServer.server()) :: :ok
   def publish(finding, inbox \\ Aiur.ExecutorWakeInbox) do
+    _ = publish_result(finding, inbox)
+    :ok
+  end
+
+  @doc false
+  @spec publish_result(map(), GenServer.server()) :: :ok | {:error, term()}
+  def publish_result(finding, inbox \\ Aiur.ExecutorWakeInbox) do
     ticket = Map.get(finding, :ticket) || Map.get(finding, :issue_number)
     ticket = if is_integer(ticket), do: ticket, else: "executor-sweep-#{fingerprint(finding)}"
     topic = "ticket.#{ticket}.agent.executor-sweep.finding"
@@ -20,7 +27,7 @@ defmodule Aiur.ExecutorSweep.Wake do
 
   defp dropped(finding, kind, reason) do
     Logger.warning("Executor sweep wake dropped for #{inspect(Map.get(finding, :kind))}: " <> Exception.format_banner(kind, reason))
-    :ok
+    {:error, {kind, reason}}
   end
 
   defp wake_finding(finding) do

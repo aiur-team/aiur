@@ -80,12 +80,38 @@ defmodule Aiur.Orchestrator.Dispatcher.QueuedTicketsTest do
     assert {:ok, [^routine, %Issue{id: "101"}], _} = poll(held, [routine], graph_request([100, 101]))
   end
 
+  test "an expired GraphQL supplement preserves the completed REST candidates and cache" do
+    owner = self()
+    routine = ticket("100", 2)
+    state = queue(%State{}, "101")
+    cache = %{pages: %{1 => %{etag: "rest-v1"}}}
+
+    fetch = fn %{caller: "dispatch_todo_candidates"} ->
+      send(owner, {:supplement_started, self()})
+      receive do: (:release -> graph_page([100, 101], %{"hasNextPage" => false}))
+    end
+
+    supplement = state |> start_poll([routine], cache, fetch) |> apply_task_result()
+    receive_barrier({:supplement_started, worker})
+    on_exit(fn -> Process.exit(worker, :kill) end)
+    [{ref, %{key: :dispatch_poll, timer: timer}}] = Map.to_list(supplement.tracker_tasks)
+    assert is_reference(timer)
+
+    assert {:noreply, completed} = Aiur.Orchestrator.handle_info({:tracker_task_timeout, ref}, supplement)
+    assert completed.tracker_tasks == %{}
+    assert_received {:poll_result, {:ok, [^routine], observed}}
+    assert observed.candidate_snapshot_fresh?
+    assert observed.ci_lifecycle.poll_cache.candidate_list_cache == cache
+    assert [%{identifier: "101", observation: :todo_listing_unavailable}] = QueuedTickets.status_rows(observed, [])
+  end
+
   test "a capped GraphQL listing leaves absent explicit checks visible as partial" do
+    owner = self()
     routine = ticket("100", 2)
     state = queue(%State{}, "101")
 
     fetch = fn %{caller: "dispatch_todo_candidates", body: %{"variables" => %{"cursor" => cursor}}} ->
-      send(self(), {:listing_page, cursor})
+      send(owner, {:listing_page, cursor})
 
       next =
         case cursor do
@@ -165,8 +191,31 @@ defmodule Aiur.Orchestrator.Dispatcher.QueuedTicketsTest do
   end
 
   defp poll(state, listed, fetch) do
-    result = QueuedTickets.fetch_poll(state.explicit_queue_checks, fn -> {:ok, listed, %{}} end, request_fun: fetch, token: "test-token")
-    QueuedTickets.apply_poll(state, result)
+    state |> start_poll(listed, %{}, fetch) |> apply_task_result() |> apply_task_result()
+    assert_received {:poll_result, result}
+    result
+  end
+
+  defp start_poll(state, listed, cache, fetch) do
+    owner = self()
+
+    QueuedTickets.start_poll(
+      state,
+      fn -> {:ok, listed, cache} end,
+      fn current, result ->
+        send(owner, {:poll_result, QueuedTickets.apply_poll(current, result)})
+        current
+      end,
+      request_fun: fetch,
+      token: "test-token"
+    )
+  end
+
+  defp apply_task_result(state) do
+    [{ref, _job}] = Map.to_list(state.tracker_tasks)
+    receive_barrier({^ref, result})
+    assert {:handled, next} = TrackerTasks.result(state, ref, result)
+    next
   end
 
   defp ticket(number, priority) do

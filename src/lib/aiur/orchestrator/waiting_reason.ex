@@ -8,7 +8,7 @@ defmodule Aiur.Orchestrator.WaitingReason do
   alias Aiur.BuildQueue.Hints
   alias Aiur.Issue
   alias Aiur.Orchestrator.{CiLifecycle, DispatchPolicy, QueueSetSlots, State}
-  alias Aiur.Orchestrator.WaitingReason.Owners
+  alias Aiur.Orchestrator.WaitingReason.{Dispatch, Owners}
   alias Aiur.Workspace.Ownership.Retention
 
   @type t ::
@@ -94,7 +94,10 @@ defmodule Aiur.Orchestrator.WaitingReason do
     facts = Map.merge(entry, row) |> Map.merge(wait_facts(row, state, now))
     waiting = row.waiting_reason |> describe(facts) |> fence_wait(entry)
     waiting = Map.put(waiting, :age_ms, age_ms(waiting.since, now))
-    Map.put(row, :waiting, waiting)
+
+    row
+    |> Map.put(:waiting, waiting)
+    |> Map.put(:dispatch_wait, Dispatch.for_row(row, state, now))
   end
 
   defp wait_facts(row, state, now) do
@@ -233,7 +236,7 @@ defmodule Aiur.Orchestrator.WaitingReason do
       open_decision?(Map.get(attrs, :open_decision_count)) -> :waiting_for_human
       Map.get(attrs, :workspace_retained?) -> :workspace_retained
       # A completed runner parked in a tracker wait is not owed another dispatch (#4174).
-      Map.get(attrs, :work_state) == :completed -> if tracker_reason == :active, do: :awaiting_dispatch, else: tracker_reason
+      Map.get(attrs, :work_state) == :completed -> completed_reason(tracker_reason, attrs[:dispatch_decline_reason])
       unresponsive?(attrs) -> :unresponsive
       # A duration-capped pause is one consistent state, never re-labelled by
       # whatever the tracker state happens to be. #2310 and #2311 paused for
@@ -245,6 +248,10 @@ defmodule Aiur.Orchestrator.WaitingReason do
       true -> running_reason(attrs, tracker_reason)
     end
   end
+
+  defp completed_reason(:active, :dependency), do: :waiting_for_dependency
+  defp completed_reason(:active, _decline), do: :awaiting_dispatch
+  defp completed_reason(tracker_reason, _decline), do: tracker_reason
 
   # The residual classification once the overrides (open decision, completed,
   # unresponsive, duration cap) are ruled out: tracker state first, then the
@@ -263,8 +270,9 @@ defmodule Aiur.Orchestrator.WaitingReason do
   defp duration_capped_pause?(_attrs), do: false
 
   @doc "Every retry-queue row is backing off by definition."
-  @spec for_retry() :: t()
-  def for_retry, do: :backing_off
+  @spec for_retry(map()) :: t()
+  def for_retry(%{delay_type: :dependency_wait}), do: :waiting_for_dependency
+  def for_retry(_retry), do: :backing_off
 
   @spec render(t()) :: String.t()
   def render(:waiting_for_human), do: "waiting_for_human"
@@ -293,9 +301,8 @@ defmodule Aiur.Orchestrator.WaitingReason do
 
   @doc """
   Classifies a tracker-active row with no live running process.
-  An open decision takes precedence, followed by `blocked_by_open?`, which is
-  only ever true for a `todo` or `rework` issue with an unresolved dependency (see
-  `DispatchPolicy.issue_held_by_dependency?/2`).
+  An open decision takes precedence, followed by an unresolved dependency
+  (see `DispatchPolicy.issue_held_by_dependency?/2`).
 
   The fourth argument is a keyword list of idle-reason evidence so #1457 can
   render *why* a row is idle rather than a bare "idle":

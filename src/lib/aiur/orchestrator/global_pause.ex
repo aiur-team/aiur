@@ -116,6 +116,8 @@ defmodule Aiur.Orchestrator.GlobalPause do
 
     case GlobalPauseStore.save(global_pause_status_for_state(next_state)) do
       :ok ->
+        record_pause_change(state, next_state)
+
         state =
           next_state
           |> maybe_refresh_after_global_pause_change(current, on?, opts)
@@ -183,6 +185,14 @@ defmodule Aiur.Orchestrator.GlobalPause do
     if Map.has_key?(next.running, issue_id), do: next, else: state
   end
 
+  defp record_pause_change(previous, next) do
+    paused = PauseGuard.paused?(next)
+
+    if paused != PauseGuard.paused?(previous) do
+      Aiur.RunTelemetry.record(:fleet_pause, %{paused: paused})
+    end
+  end
+
   defp publish_global_pause(%State{} = state) do
     SnapshotStore.publish_global_pause(
       state.snapshot_key || self(),
@@ -242,25 +252,27 @@ defmodule Aiur.Orchestrator.GlobalPause do
   def gateway_pause_info(%State{gateway_paused: on?} = state, on?), do: {:noreply, state}
 
   def gateway_pause_info(%State{} = state, on?) do
-    state = %{state | gateway_paused: on?}
-    put_effective_env(state)
-    publish_global_pause(state)
-    StatusReport.notify_dashboard(state)
-    {:noreply, if(on?, do: state, else: state |> Lifecycle.request_refresh_state() |> elem(0))}
+    next = %{state | gateway_paused: on?}
+    record_pause_change(state, next)
+    put_effective_env(next)
+    publish_global_pause(next)
+    StatusReport.notify_dashboard(next)
+    {:noreply, if(on?, do: next, else: next |> Lifecycle.request_refresh_state() |> elem(0))}
   end
 
   defp refresh_fleet_pause(%State{fleet_paused: before} = state, opts \\ []) do
     fleet? = match?({:paused, _, _, _}, Registers.fleet_pause(opts))
-    state = %{state | fleet_paused: fleet?}
 
     if fleet? == before do
       state
     else
-      put_effective_env(state)
-      publish_global_pause(state)
-      StatusReport.notify_dashboard(state)
+      next = %{state | fleet_paused: fleet?}
+      record_pause_change(state, next)
+      put_effective_env(next)
+      publish_global_pause(next)
+      StatusReport.notify_dashboard(next)
       # Like a local resume: an idle fleet may have a widened timer, so reconcile before any ticket dispatches.
-      if fleet?, do: state, else: state |> Lifecycle.request_refresh_state() |> elem(0)
+      if fleet?, do: next, else: next |> Lifecycle.request_refresh_state() |> elem(0)
     end
   end
 
