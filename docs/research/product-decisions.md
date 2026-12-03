@@ -15,6 +15,25 @@ tickets that carry it out.
 
 ## 2026-12-02
 
+### Simplify and stabilize first; Gas City/Beads spike; one-third Aiur capacity (2026-12-03)
+
+- Full direction: [execution-handoff.md](2026-12-03-aiur-retrospective/execution-handoff.md).
+  It supersedes the voice handoff where they differ.
+- Capacity: about one third Aiur improvement, two thirds OGM and Open Games.
+- P0 restores a blocked repo with the smallest repair; P1 is the simplification
+  and stabilization initiative; below that, delivery-speed work before features.
+- Radically reduce ticket states and gates; completion follows merge evidence.
+- Success = shorter creation-to-merge time, fewer hung tickets, less no-progress
+  time, measured with the existing Experiments feature before and after.
+- A durable optimization loop that turns findings into measured fixes, without
+  needing an Executor conversation alive.
+- GitHub stays authoritative; new Aiur builds prove out on Aiur's own fleet
+  before promotion to the game fleets.
+- OGM removes core update churn urgently (shared, versioned core).
+- Both Executors run a bounded Gas City/Beads integration spike; a temporary
+  wholesale switch for OGM is acceptable if it is faster.
+- Leave the TUI alone; keep the ability to enter agent conversations.
+
 ### aiur evolves in small steps; game development comes first (2026-12-03)
 
 - Top priority: build Open Game Maker and Open Games fast, and make new games
