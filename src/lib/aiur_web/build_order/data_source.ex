@@ -15,7 +15,6 @@ defmodule AiurWeb.BuildOrder.DataSource do
   alias Aiur.AgentPubSub
   alias Aiur.BuildOrder.{AdHocSource, CachedRoot, GraphProjection, PackStatus, SelectedRoot, TicketDetailCoordinator, TicketHistoryProvider}
   alias Aiur.BuildOrder.GraphProjection.Snapshot
-  alias Aiur.BuildOrder.TicketDetail.CachedSnapshot
   alias Aiur.CurrentRunMembership
   alias Aiur.Orchestrator.StatusReport
   alias Aiur.TicketActivity
@@ -140,12 +139,6 @@ defmodule AiurWeb.BuildOrder.DataSource do
     ]
     |> first_error()
   end
-
-  @spec cached_ticket_detail(TrackerIdentity.t()) :: term()
-  defdelegate cached_ticket_detail(identity), to: CachedSnapshot, as: :read
-
-  @spec ticket_resource_key(TrackerIdentity.t()) :: Aiur.GitHub.Access.key() | nil
-  defdelegate ticket_resource_key(identity), to: CachedSnapshot, as: :key
 
   @spec load_context(TrackerIdentity.t(), keyword()) :: %{detail: term(), history: term()}
   def load_context(identity, opts \\ []) do

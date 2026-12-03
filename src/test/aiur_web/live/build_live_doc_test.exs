@@ -1,12 +1,11 @@
 defmodule AiurWeb.BuildLiveDocTest do
   use Aiur.TestSupport.BuildHome.ProtocolCase
 
-  alias Aiur.BuildOrder.TicketTimelineCache
+  alias Aiur.BuildOrder.{TicketDetail, TicketTimelineCache}
   alias Aiur.GitHub.{ResourceEvents, ResourceStore}
   alias Aiur.IssueLog.Paths
   alias Aiur.TestSupport.BuildHome.{FixtureSource, TicketDocs}
   alias Aiur.TestSupport.{EndpointStubs, LiveViewAsync}
-  alias AiurWeb.BuildOrder.DataSource, as: BuildOrderData
 
   defmodule Source do
     defdelegate subscribe(opts), to: FixtureSource
@@ -30,11 +29,11 @@ defmodule AiurWeb.BuildLiveDocTest do
     EndpointStubs.put(
       ticket_detail_subscribe_fun: fn identity ->
         send(owner, {:doc_action, :subscribe, identity})
-        ResourceEvents.subscribe(BuildOrderData.ticket_resource_key(identity))
+        ResourceEvents.subscribe(TicketDetail.resource_key(identity))
       end,
       ticket_detail_unsubscribe_fun: fn identity ->
         send(owner, {:doc_action, :unsubscribe, identity})
-        ResourceEvents.unsubscribe(BuildOrderData.ticket_resource_key(identity))
+        ResourceEvents.unsubscribe(TicketDetail.resource_key(identity))
       end,
       ticket_detail_request_fun: fn identity ->
         send(owner, {:doc_action, :request, identity})
@@ -95,7 +94,7 @@ defmodule AiurWeb.BuildLiveDocTest do
     assert_received {:doc_action, :unsubscribe, ^second}
     assert :sys.get_state(view.pid).socket.assigns.doc_identity == nil
     assert :sys.get_state(view.pid).socket.assigns.doc_id == nil
-    send(view.pid, {:github_resource_changed, %{key: BuildOrderData.ticket_resource_key(second)}})
+    send(view.pid, {:github_resource_changed, %{key: TicketDetail.resource_key(second)}})
     render(view)
     refute_push_event(view, "build-ticket-doc", _)
   end
@@ -104,12 +103,12 @@ defmodule AiurWeb.BuildLiveDocTest do
     view = open_view()
     id = row()["id"]
     selected = open_doc(view, id)
-    other_key = row(1)["id"] |> identity() |> BuildOrderData.ticket_resource_key()
+    other_key = row(1)["id"] |> identity() |> TicketDetail.resource_key()
     send(view.pid, {:github_resource_changed, %{key: other_key}})
     render(view)
     refute_push_event(view, "build-ticket-doc", _)
 
-    key = BuildOrderData.ticket_resource_key(selected)
+    key = TicketDetail.resource_key(selected)
     Phoenix.PubSub.broadcast(Aiur.PubSub, ResourceEvents.topic(key), {:github_resource_changed, %{key: key}})
     assert_push_event(view, "build-ticket-doc", %{"id" => ^id, "state" => "available"})
     assert_received {:doc_action, :request, ^selected}
