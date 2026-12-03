@@ -4,7 +4,7 @@ defmodule Aiur.GitHub.Access.OpenPullRequestListing do
   alias Aiur.GitHub.Access
 
   @page_size 30
-  @projection_version 2
+  @projection_version 3
   @resource :branch_pull_request_listing_all
 
   @spec fetch(String.t() | nil, keyword(), Access.freshness(), String.t()) :: {:ok, [map()]} | {:error, term()}
@@ -101,7 +101,7 @@ defmodule Aiur.GitHub.Access.OpenPullRequestListing do
 
   defp project(pull) do
     pull
-    |> Map.take(~w(number title body state draft html_url updated_at mergeable review_decision head_committed_at head base user labels))
+    |> Map.take(~w(number node_id title body state draft html_url updated_at mergeable review_decision head_committed_at head base user labels))
     |> Map.replace_lazy("head", &project_head/1)
     |> Map.replace_lazy("base", &take_fields(&1, ~w(ref sha)))
     |> Map.replace_lazy("user", &take_fields(&1, ~w(login)))

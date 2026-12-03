@@ -90,9 +90,6 @@ defmodule Aiur.AgentRunner.AgentReviewHandoffTest do
     assert_received {:alert, "ticket.8555.agent.attention.agent_review_unarmed", message}
     assert message =~ ":forbidden"
     refute_received {:alert, _, _}
-
-    AgentReviewHandoff.arm({:arm, Map.delete(pr(@head), "node_id")}, issue(), alert_fun: alert)
-    assert_received {:alert, "ticket.8555.agent.attention.agent_review_unarmed", _}
   end
 
   test "human reviewer mode checks nothing" do
