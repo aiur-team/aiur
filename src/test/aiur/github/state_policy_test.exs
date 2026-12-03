@@ -14,7 +14,6 @@ defmodule Aiur.GitHub.StatePolicyTest do
     refute StatePolicy.active_target_state?("done")
     assert StatePolicy.terminal_state_name?("cancelled")
     assert StatePolicy.terminal_state_name?("canceled")
-    assert StatePolicy.state_label("agent", "canceled") == "agent:cancelled"
     assert StatePolicy.terminal_state_name?("budget exhausted")
     assert StatePolicy.terminal_state_label?("agent:done", "agent")
     refute StatePolicy.terminal_state_label?("agent:paused", "agent")

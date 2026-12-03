@@ -9,10 +9,6 @@ defmodule Aiur.GitHub.StatePolicy do
     |> String.trim()
     |> String.downcase()
     |> String.replace(" ", "-")
-    |> case do
-      "canceled" -> "cancelled"
-      slug -> slug
-    end
   end
 
   @doc "Every state slug a `<prefix>:<state>` label can carry."
@@ -36,7 +32,7 @@ defmodule Aiur.GitHub.StatePolicy do
 
   @spec terminal_state_name?(String.t()) :: boolean()
   def terminal_state_name?(state_name) do
-    normalize_state(state_name) in ["done", "cancelled", "budget-exhausted"]
+    normalize_state(state_name) in ["done", "cancelled", "canceled", "budget-exhausted"]
   end
 
   @spec state_label(String.t(), String.t()) :: String.t()

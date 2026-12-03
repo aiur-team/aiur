@@ -105,6 +105,7 @@ defmodule Aiur.GitHub.IssueState do
     new_label =
       case StatePolicy.normalize_state(state_name) do
         "needs-triage" -> "needs-triage"
+        "canceled" -> StatePolicy.state_label(update_context.prefix, "cancelled")
         state -> StatePolicy.state_label(update_context.prefix, state)
       end
 
