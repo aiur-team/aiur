@@ -82,6 +82,8 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
     # aiur/orchestrator/startup_claim_reconciler/release.ex
     {"ticket.*.agent.attention.orphan_release_comment_failed", "orchestration"},
     # aiur/orchestrator/parking.ex
+    {"ticket.*.agent.attention.park_clear_failed", "orchestration"},
+    # aiur/orchestrator/parking.ex
     {"ticket.*.agent.attention.park_failed", "orchestration"},
     # aiur/orchestrator/duration_cap_release.ex
     {"ticket.*.agent.attention.paused-max_agent_duration", "orchestration"},
