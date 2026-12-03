@@ -5,7 +5,8 @@ defmodule Aiur.Orchestrator.FinalMergeCompletionTest do
   alias Aiur.GitHub.Issues.Normalize
   alias Aiur.GitHub.IssueState
   alias Aiur.GitHub.ResourceStore
-  alias Aiur.Orchestrator.{CommentWake, EventTopics, MergedTicketReconciler, RetryEngine, State}
+  alias Aiur.Orchestrator.{CommentWake, EventTopics, MergedTicketReconciler, RetryEngine, State, TrackerTasks}
+  alias Aiur.Orchestrator.PauseResume.WorkerControl
 
   defmodule GitHubTracker do
     def update_issue_state(id, target, opts) do
@@ -202,6 +203,45 @@ defmodule Aiur.Orchestrator.FinalMergeCompletionTest do
       assert {:noreply, ^state} = RetryEngine.handle_retry_message(state, id, token)
       if monitor, do: assert_receive({:DOWN, ^monitor, :process, _, _}, 1000)
     end
+  end
+
+  test "a worker resumed during the final tracker write still stops on completion" do
+    issue = %Issue{id: "issue-8129", identifier: "8129", state: "in-progress"}
+    {running, monitor} = worker(issue)
+    paused = Map.update!(running, issue.id, &Map.put(&1, :control, %{status: :paused}))
+    initial = %State{snapshot_key: self(), running: paused, claimed: MapSet.new([issue.id])}
+    parent = self()
+    merge = merge(1808, "Closes #8129")
+
+    opts =
+      opts(merge,
+        pr_body: merge.summary,
+        target_state: "done",
+        completed_issue: issue,
+        update_issue_state_fun: fn "8129", "done" ->
+          send(parent, {:final_write_started, self()})
+
+          receive do
+            :finish_final_write -> :ok
+          after
+            3_000 -> {:error, :test_timeout}
+          end
+        end
+      )
+
+    state = CommentWake.mark_pr_merged_issue_done(initial, issue.identifier, opts)
+    assert_receive {:final_write_started, writer}, 1000
+    assert {:noreply, state} = WorkerControl.handle_worker_control_state(state, issue.id, :working, %{})
+    assert get_in(state.running, [issue.id, :control, :status]) == :working
+    state = put_in(state.running[issue.id][:session_id], "resumed-session")
+    assert {ref, _} = Enum.find(state.tracker_tasks, fn {_ref, job} -> job.key == {:merged_comment, issue.identifier} end)
+    send(writer, :finish_final_write)
+    assert_receive {^ref, result}, 1000
+
+    assert {:handled, completed} = TrackerTasks.result(state, ref, result)
+    refute Map.has_key?(completed.running, issue.id)
+    refute MapSet.member?(completed.claimed, issue.id)
+    assert_receive {:DOWN, ^monitor, :process, _, _}, 1000
   end
 
   defp worker(issue) do

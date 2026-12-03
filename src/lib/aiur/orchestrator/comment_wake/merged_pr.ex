@@ -337,10 +337,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
       {"done", :ok} ->
         current = MergeFollowUp.schedule(current, identifier, entry, opts)
 
-        if TrackerTasks.same_runner?(
-             State.find_running_by_identifier(current.running, identifier),
-             entry
-           ) do
+        if same_merge_attempt?(State.find_running_by_identifier(current.running, identifier), entry) do
           current
           |> MergeCompletion.apply(identifier, opts)
           |> resume_blockees_fun.(to_string(identifier))
@@ -365,4 +362,13 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
         current
     end
   end
+
+  # A resume acknowledgement or tracker refresh can update the same worker
+  # while the final write is in flight. Only a replacement fences off teardown.
+  defp same_merge_attempt?(current, expected) when is_map(current) and is_map(expected) do
+    fields = [:pid, :ref, :telemetry_attempt_id]
+    Map.take(current, fields) == Map.take(expected, fields)
+  end
+
+  defp same_merge_attempt?(current, expected), do: is_nil(current) and is_nil(expected)
 end
