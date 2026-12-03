@@ -2,10 +2,8 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.NonClosingMerge do
   @moduledoc false
 
   alias Aiur.{Issue, RecentMerge, RecentMergeStore}
-  alias Aiur.Orchestrator.MergeClosingEvidence
+  alias Aiur.Orchestrator.{MergeClosingEvidence, MergedTicketReconciler, MergeStateWriter, TicketTransition}
   alias Aiur.RecentMerge.ClosingReferences
-  alias Aiur.Orchestrator.{MergeStateWriter, MergedTicketReconciler}
-  alias Aiur.Orchestrator.TicketTransition
 
   @spec reference_only?(Issue.t(), RecentMerge.t(), keyword()) :: boolean()
   def reference_only?(%Issue{identifier: identifier}, %RecentMerge{} = merge, _opts \\ []) do
@@ -49,8 +47,16 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.NonClosingMerge do
   defp requeue(issue, merge, expected, opts, update) do
     if expected != "Closed" and explicit_reference?(issue.identifier, [merge.summary | merge.commit_messages], merge.repository) and
          (issue.identifier == merge.ticket_id or awaiting_pr?(expected)) do
-      with {:ok, target} <- target(issue.identifier, opts),
-           do: update.(issue.identifier, target, expected)
+      case target(issue.identifier, opts) do
+        {:ok, target} when target == "todo" or issue.identifier == merge.ticket_id ->
+          update.(issue.identifier, target, expected)
+
+        {:ok, _sibling_target} ->
+          :ok
+
+        {:error, _} = error ->
+          error
+      end
     else
       :ok
     end

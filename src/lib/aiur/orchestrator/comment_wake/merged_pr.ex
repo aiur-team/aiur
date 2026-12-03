@@ -33,7 +33,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
   defp mark_done(state, identifier, opts) do
     Commands.notify_override_merge(identifier)
 
-    write_opts = Keyword.take(opts, [:tracker, :fetch_issue_states_fun])
+    write_opts = Keyword.take(opts, [:tracker, :fetch_issue_states_fun, :related_issue_fetcher])
     update_issue_state_fun = Keyword.get(opts, :update_issue_state_fun, &MergeStateWriter.write_if_current(&1, &2, &3))
 
     merger_allowed_fun =
@@ -51,7 +51,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
 
     entry = State.find_running_by_identifier(state.running, identifier)
 
-    TrackerTasks.run(
+    TrackerTasks.chain(
       state,
       {:merged_comment, identifier},
       fn ->
@@ -163,7 +163,8 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
 
   defp reference_target(identifier, opts) do
     case NonClosingMerge.target(identifier, opts) do
-      {:ok, target} -> target
+      {:ok, "todo"} -> "todo"
+      {:ok, sibling_target} -> if own_ticket_branch?(identifier, opts), do: sibling_target, else: :related_reference
       error -> error
     end
   end
@@ -275,36 +276,8 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
         Access.transient_retry_opts(opts)
       )
 
-    {target, result} =
-      case target do
-        {:error, _reason} = error ->
-          {fallback_merge_target(identifier, opts), error}
-
-        :related_reference ->
-          {:related_reference, ReferenceMergeBookkeeping.write(identifier, opts, emit_alert_fun)}
-
-        :unchanged ->
-          # The merge event is deduplicated across webhook and firehose delivery.
-          emit_alert_fun.("ticket.#{identifier}.agent.attention.merge_closing_evidence_missing",
-            message: "PR ##{opts[:pr_number] || "?"} merged without confirmed closing evidence for ticket ##{identifier}.",
-            issue: to_string(identifier),
-            reason: "Check the merged PR and decide whether this ticket is complete.",
-            needs_attention: true,
-            central: true
-          )
-
-          {:unchanged, :ok}
-
-        target ->
-          target
-          |> then(&MergeTransition.write_terminal_target(&1, identifier, update_issue_state_fun, opts))
-          |> then(&MergeTransition.normalize({target, &1}))
-      end
-
-    if result == :ok and target in ["todo", "rework", "ci-wait", "human-review"] and reference_merge?(identifier, opts),
-      do: ReferenceMergeBookkeeping.write(identifier, opts, emit_alert_fun)
-
-    result = if target == "done", do: Alerts.StaleNotClosed.resolve_on_ok(result, identifier), else: result
+    {target, result} = write_target(target, identifier, opts, update_issue_state_fun, emit_alert_fun)
+    result = finish_target_write(target, result, identifier, opts, emit_alert_fun)
 
     unless opts[:recent_merge] && is_nil(merged_by_login) do
       MergeAudit.audit_merge_transition(result, identifier, merged_by_login, opts, merger_allowed_fun, emit_alert_fun)
@@ -314,6 +287,43 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPr do
 
     {target, result}
   end
+
+  defp write_target(target, identifier, opts, update_issue_state_fun, emit_alert_fun) do
+    case target do
+      {:error, _reason} = error ->
+        {fallback_merge_target(identifier, opts), error}
+
+      :related_reference ->
+        {:related_reference, ReferenceMergeBookkeeping.write(identifier, Keyword.put(opts, :clear_reference_queue_label, false), emit_alert_fun)}
+
+      :unchanged ->
+        # The merge event is deduplicated across webhook and firehose delivery.
+        emit_alert_fun.("ticket.#{identifier}.agent.attention.merge_closing_evidence_missing",
+          message: "PR ##{opts[:pr_number] || "?"} merged without confirmed closing evidence for ticket ##{identifier}.",
+          issue: to_string(identifier),
+          reason: "Check the merged PR and decide whether this ticket is complete.",
+          needs_attention: true,
+          central: true
+        )
+
+        {:unchanged, :ok}
+
+      target ->
+        target
+        |> then(&MergeTransition.write_terminal_target(&1, identifier, update_issue_state_fun, opts))
+        |> then(&MergeTransition.normalize({target, &1}))
+    end
+  end
+
+  defp finish_target_write("done", result, identifier, _opts, _emit_alert_fun),
+    do: Alerts.StaleNotClosed.resolve_on_ok(result, identifier)
+
+  defp finish_target_write(target, :ok, identifier, opts, emit_alert_fun) when target in ["todo", "rework", "ci-wait", "human-review"] do
+    if reference_merge?(identifier, opts), do: ReferenceMergeBookkeeping.write(identifier, opts, emit_alert_fun)
+    :ok
+  end
+
+  defp finish_target_write(_target, result, _identifier, _opts, _emit_alert_fun), do: result
 
   defp reference_merge?(identifier, opts),
     do: not merged_pr_closes_ticket?(identifier, opts) and to_string(identifier) in merge_linked_identifiers(opts)

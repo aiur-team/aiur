@@ -2,7 +2,7 @@ defmodule Aiur.Orchestrator.MergedTicketOutcomeGateTest do
   use Aiur.TestSupport
 
   alias Aiur.{Issue, RecentMerge}
-  alias Aiur.Orchestrator.{DispatchPolicy, MergedTicketReconciler, State, TrackerTasks}
+  alias Aiur.Orchestrator.{DispatchPolicy, MergedTicketReconciler, MergeStateWriter, State, TrackerTasks}
 
   @merged_at ~U[2026-08-10 00:00:00Z]
   @now ~U[2026-08-10 01:00:00Z]
@@ -107,6 +107,16 @@ defmodule Aiur.Orchestrator.MergedTicketOutcomeGateTest do
       )
 
     assert_receive {:transition, "8130", "human-review"}, 1000
+  end
+
+  test "live merge state writer preserves an epic whose child is still active" do
+    issue = %Issue{id: "8130", identifier: "8130", state: "in-progress", labels: ["epic"], description: "Children: #8131"}
+
+    assert :skipped =
+             MergeStateWriter.write_if_current("8130", "done",
+               fetch_issue_states_fun: fn ["8130"] -> {:ok, [issue]} end,
+               related_issue_fetcher: fn ["8131"] -> {:ok, [%Issue{identifier: "8131", state: "in-progress"}], %{}} end
+             )
   end
 
   test "closed creator ticket remains done when the outcome is pending" do

@@ -2,9 +2,9 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.OutcomeGate do
   @moduledoc "Owns merge handoff and closed-ticket repair because both share outcome and epic gate targets."
 
   alias Aiur.Commands.OutcomeGate
+  alias Aiur.Orchestrator.CommentWake
   alias Aiur.Orchestrator.{Lifecycle, MergeStateWriter, Reconciler, TrackerTasks}
   alias Aiur.Orchestrator.MergedTicketReconciler.ClosedRepair
-  alias Aiur.Orchestrator.CommentWake
 
   @spec hold_open(map(), map(), map(), keyword(), list(), function()) :: {map(), list()}
   def hold_open(state, issue, merge, opts, retained, failed_fun) do
@@ -167,7 +167,9 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.OutcomeGate do
       else: {:ok, OutcomeGate.merge_target(labels, issue.identifier, [], [])}
   end
 
-  defp epic_target(issue, opts) do
+  @doc false
+  @spec epic_target(map(), keyword()) :: {:ok, String.t() | {:outcome_gate, String.t()}} | {:error, term()}
+  def epic_target(issue, opts) do
     fetch =
       Keyword.get(opts, :related_issue_fetcher, fn ids ->
         Aiur.Tracker.fetch_issue_states_by_ids_conditional(ids, %{})

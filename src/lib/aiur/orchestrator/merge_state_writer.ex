@@ -3,31 +3,48 @@ defmodule Aiur.Orchestrator.MergeStateWriter do
 
   alias Aiur.GitHub.{Config, Labels, StatePolicy}
   alias Aiur.Issue
+  alias Aiur.Orchestrator.MergedTicketReconciler.{NonClosingMerge, OutcomeGate}
   alias Aiur.Orchestrator.TicketTransition
-  alias Aiur.Orchestrator.MergedTicketReconciler.NonClosingMerge
   alias Aiur.Tracker
 
   @spec write_if_current(String.t(), String.t()) :: :ok | :skipped | {:error, term()}
   @spec write_if_current(String.t(), String.t(), keyword()) :: :ok | :skipped | {:error, term()}
   def write_if_current(identifier, target, opts \\ []) do
     fetch_issue_states_fun = Keyword.get(opts, :fetch_issue_states_fun, &Tracker.fetch_issue_states_by_ids/1)
-    foreign_state_label_fun = Keyword.get(opts, :foreign_state_label_fun, &Tracker.foreign_state_label?/1)
-    tracker = Keyword.get(opts, :tracker, Tracker)
 
     case fetch_issue_states_fun.([to_string(identifier)]) do
-      {:ok, [%Issue{state: state, labels: labels}]} ->
-        cond do
-          foreign_state_label_fun.(labels || []) -> :skipped
-          opts[:cross_branch_reference] == true and not NonClosingMerge.awaiting_pr?(state) -> :skipped
-          is_binary(state) -> write_merge_state(identifier, target, state, tracker)
-          true -> {:error, :merge_issue_state_unavailable}
-        end
+      {:ok, [%Issue{} = issue]} ->
+        write_fetched_issue(identifier, target, issue, opts)
 
       {:ok, _} ->
         {:error, :merge_issue_state_unavailable}
 
       {:error, reason} ->
         {:error, reason}
+    end
+  end
+
+  defp write_fetched_issue(identifier, target, issue, opts) do
+    foreign? = Keyword.get(opts, :foreign_state_label_fun, &Tracker.foreign_state_label?/1)
+    tracker = Keyword.get(opts, :tracker, Tracker)
+
+    cond do
+      foreign?.(issue.labels || []) -> :skipped
+      opts[:cross_branch_reference] == true and not NonClosingMerge.awaiting_pr?(issue.state) -> :skipped
+      is_binary(issue.state) -> write_live_target(identifier, target, issue, tracker, opts)
+      true -> {:error, :merge_issue_state_unavailable}
+    end
+  end
+
+  defp write_live_target(identifier, target, issue, tracker, opts) do
+    if target == "done" and "epic" in (issue.labels || []) do
+      case OutcomeGate.epic_target(issue, opts) do
+        {:ok, "done"} -> write_merge_state(identifier, target, issue.state, tracker)
+        {:ok, {:outcome_gate, "human-review"}} -> :skipped
+        {:error, _} = error -> error
+      end
+    else
+      write_merge_state(identifier, target, issue.state, tracker)
     end
   end
 
@@ -116,7 +133,7 @@ defmodule Aiur.Orchestrator.MergeStateWriter do
 
   defp merge_labels_to_clear(prefix, "done") do
     (Labels.state_labels(prefix) -- [StatePolicy.state_label(prefix, "done")]) ++
-      Enum.map(Aiur.GitHub.LabelNames.reason_modifier_suffixes() ++ ~w(queued rate-limit-fallback), &"#{prefix}:#{&1}")
+      Labels.reason_modifier_labels(prefix) ++ ["#{prefix}:queued", "#{prefix}:rate-limit-fallback"]
   end
 
   defp merge_labels_to_clear(prefix, "todo"), do: ["#{prefix}:merge-queued"]

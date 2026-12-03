@@ -11,8 +11,6 @@ defmodule Aiur.AgentRunner.MergedNoop do
   last message instead of taking more turns.
   """
 
-  alias Aiur.RecentMerge
-  alias Aiur.RecentMerge.ClosingReferences
   alias Aiur.AgentRunner.{StoppedSessionPrompt, TurnLoop}
   alias Aiur.Orchestrator.{MergedPullRequestFinder, ReworkGate, TicketTransition}
 
@@ -46,15 +44,9 @@ defmodule Aiur.AgentRunner.MergedNoop do
   defp workspace_branch(_workspace), do: nil
 
   defp write_handoff(turn_context, issue, %{"number" => number} = pr, progress) do
-    body = pr["body"]
     identifier = issue.identifier
-    repo = Aiur.GitHub.Config.repo()
 
-    reference_only? =
-      identifier in ClosingReferences.ref_keyword_identifiers(body, repo) and
-        identifier not in RecentMerge.closing_issue_identifiers_in_body(body, repo)
-
-    if reference_only? do
+    if MergedPullRequestFinder.reference_only?(identifier, pr) do
       case TicketTransition.write_state(identifier, "todo", writer: :turn_loop, expected_state: issue.state) do
         :ok -> TurnLoop.return_completed(turn_context, %{issue | state: "todo"})
         {:error, reason} -> {:error, {:merged_noop_handoff_failed, reason}}

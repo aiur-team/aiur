@@ -11,7 +11,7 @@ defmodule Aiur.Orchestrator.CommentWake.ReferenceMergeBookkeeping do
   @spec write(String.t() | integer(), keyword(), function()) :: :ok
   def write(identifier, opts, emit_alert_fun) do
     [
-      {:merge_queued_label_cleanup, fn -> MergeStateWriter.clear_nonterminal_merge_queued(identifier, opts) end},
+      {:merge_queued_label_cleanup, fn -> clear_queue_label(identifier, opts) end},
       {:reference_comment, fn -> comment(identifier, opts) end},
       {:reconciliation_marker, fn -> mark_ticket_reconciled(identifier, opts) end}
     ]
@@ -30,6 +30,10 @@ defmodule Aiur.Orchestrator.CommentWake.ReferenceMergeBookkeeping do
     end)
 
     :ok
+  end
+
+  defp clear_queue_label(identifier, opts) do
+    if Keyword.get(opts, :clear_reference_queue_label, true), do: MergeStateWriter.clear_nonterminal_merge_queued(identifier, opts), else: :ok
   end
 
   defp comment(identifier, opts) do

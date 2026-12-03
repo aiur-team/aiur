@@ -3,8 +3,8 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.ClosedRepair do
 
   alias Aiur.GitHub.StatePolicy
   alias Aiur.{Issue, RecentMerge}
-  alias Aiur.Orchestrator.{MergeClosingEvidence, MergeStateWriter, State, TrackerTasks}
   alias Aiur.Orchestrator.CommentWake
+  alias Aiur.Orchestrator.{MergeClosingEvidence, MergeStateWriter, State, TrackerTasks}
 
   @max_repairs_per_poll 5
   @stale_merge_after_seconds 24 * 60 * 60

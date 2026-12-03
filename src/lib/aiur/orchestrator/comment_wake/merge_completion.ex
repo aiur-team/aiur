@@ -1,7 +1,7 @@
 defmodule Aiur.Orchestrator.CommentWake.MergeCompletion do
   @moduledoc false
 
-  alias Aiur.{CurrentRunMembership, Issue}
+  alias Aiur.{CurrentRunMembership, Issue, Signal}
   alias Aiur.Instance.LeaseStore
   alias Aiur.Orchestrator.{AgentTeardown, IssueSync, MembershipLifecycle, State, TicketTransition, TrackerTasks, WorkspaceCleanup}
 
@@ -61,7 +61,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergeCompletion do
     if release || LeaseStore.configured?() do
       TrackerTasks.run(state, {:release_merge_lease, issue.id}, fn -> (release || (&LeaseStore.release/1)).(issue) end, fn current, result ->
         if match?({:error, _}, result) do
-          emit = Keyword.get(opts, :emit_alert_fun, &Aiur.Signal.alert/2)
+          emit = Keyword.get(opts, :emit_alert_fun, &Signal.alert/2)
 
           emit.("ticket.#{issue.identifier}.agent.attention.merge_lease_release_failed",
             issue: issue,

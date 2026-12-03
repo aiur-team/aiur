@@ -3,6 +3,7 @@ defmodule Aiur.Orchestrator.FinalMergeCompletionTest do
 
   alias Aiur.{DecisionStore, Issue, RecentMerge}
   alias Aiur.GitHub.{IssueState, ResourceStore}
+  alias Aiur.GitHub.Issues.Normalize
   alias Aiur.Orchestrator.{MergedTicketReconciler, RetryEngine, State}
 
   defmodule GitHubTracker do
@@ -24,7 +25,7 @@ defmodule Aiur.Orchestrator.FinalMergeCompletionTest do
     end)
 
     labels = ~w(agent:merging agent:human-review agent:paused agent:parked agent:queued agent:merge-queued agent:retrying agent:body-fix area:daemon)
-    state_name = Aiur.GitHub.Issues.Normalize.extract_state(%{"state" => "open"}, labels, "agent")
+    state_name = Normalize.extract_state(%{"state" => "open"}, labels, "agent")
     issue = %Issue{id: "issue-8129", identifier: "8129", state: state_name, labels: labels}
     {:ok, tracker} = Agent.start_link(fn -> %{"state" => "open", "labels" => Enum.map(labels, &%{"name" => &1})} end)
     Process.put(:final_merge_request, &respond(tracker, &1))
@@ -48,7 +49,30 @@ defmodule Aiur.Orchestrator.FinalMergeCompletionTest do
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(dir) end)
     store = start_supervised!({DecisionStore, name: nil, state_dir: dir, filesystem_sync_fun: fn -> :ok end, dispatch_delay_ms: 60_000})
     issue = %Issue{id: "issue-8129", identifier: "8129", state: "human-review", labels: ["creator-facing"]}
-    merge = merge(1802, "Closes #8129\n\n## Local tests\n\nPost-deploy check: Verify the deployed artwork (operator: creator).")
+
+    body =
+      "Closes #8129\n\n" <>
+        String.duplicate("Detailed PR context. ", 40) <>
+        "\n\n## Local tests\n\nPost-deploy check: Verify the deployed artwork (operator: creator)."
+
+    assert {:ok, event_merge} =
+             RecentMerge.from_github_event(%{
+               "type" => "PullRequestEvent",
+               "repo" => %{"name" => "owner/repo"},
+               "payload" => %{
+                 "action" => "merged",
+                 "pull_request" => %{
+                   "number" => 1802,
+                   "body" => body,
+                   "head" => %{"ref" => "aiur/8129-artwork"},
+                   "base" => %{"ref" => Aiur.Config.base_branch()},
+                   "merged_at" => DateTime.to_iso8601(DateTime.utc_now())
+                 }
+               }
+             })
+
+    assert {:ok, merge} = event_merge |> RecentMerge.to_record() |> RecentMerge.decode_record()
+    refute merge.summary =~ "Verify the deployed artwork"
 
     opts =
       opts(merge,

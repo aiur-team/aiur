@@ -34,7 +34,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.StrandedWork do
 
     # The SHA becomes a git argument, so only a hex object id is accepted.
     if is_binary(workspace) and is_binary(head_sha) and head_sha =~ ~r/\A[0-9a-f]{7,64}\z/ do
-      TrackerTasks.run(
+      TrackerTasks.chain(
         state,
         {:stranded_work, identifier},
         fn -> check(identifier, workspace, head_sha, opts) end,

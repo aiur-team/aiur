@@ -11,6 +11,7 @@ defmodule Aiur.Orchestrator.AgentTeardown do
   alias Aiur.AgentPubSub
   alias Aiur.Opencode.ActiveTurns
   alias Aiur.Orchestrator.{CiLifecycle, DockerCleanup, LifecycleFenceExpiry, RetryEngine, State, TicketTransition, TokenAccounting, TrackedSet, TrackerTasks, WorkspaceCleanup}
+  alias Aiur.Orchestrator.CommentWake.ReworkRetries
   alias Aiur.Ownership.Fence
   alias Aiur.ProcessTree
   alias Aiur.Tmux.Socket
@@ -79,7 +80,7 @@ defmodule Aiur.Orchestrator.AgentTeardown do
 
     state
     |> TrackerTasks.cancel({:retry_poll, issue_id})
-    |> Aiur.Orchestrator.CommentWake.ReworkRetries.cancel_ticket_retries(identifier)
+    |> ReworkRetries.cancel_ticket_retries(identifier)
     |> RetryEngine.complete_issue(issue_id)
   end
 

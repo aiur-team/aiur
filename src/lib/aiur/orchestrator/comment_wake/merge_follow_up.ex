@@ -1,10 +1,8 @@
 defmodule Aiur.Orchestrator.CommentWake.MergeFollowUp do
   @moduledoc false
 
-  alias Aiur.{Commands, Issue, PostDeployChecklist, Signal, Tracker}
+  alias Aiur.{Commands, Issue, PostDeployChecklist, RecentMerge, Signal, Tracker}
   alias Aiur.Commands.OutcomeGate
-  alias Aiur.DecisionStore.ReadModel
-  alias Aiur.Events.PostDeployChecks
   alias Aiur.Orchestrator.{State, TrackerTasks}
 
   @spec schedule(State.t(), String.t() | integer(), map() | nil, keyword()) :: State.t()
@@ -52,10 +50,15 @@ defmodule Aiur.Orchestrator.CommentWake.MergeFollowUp do
   defp checks(identifier, opts) do
     status = Keyword.get(opts, :post_deploy_checklist_status_fun, &PostDeployChecklist.status/0)
     list = Keyword.get(opts, :post_deploy_checks_fun, &PostDeployChecklist.list/0)
-    body = opts[:pr_body] || Map.get(opts[:recent_merge] || %{}, :summary)
-    body_checks = PostDeployChecks.from_pr_body(body)
+    merge = opts[:recent_merge] || %{}
 
-    case safe_read(fn -> if status.() == :ok, do: list.(), else: :unavailable end) do
+    body_checks =
+      Enum.uniq(
+        Map.get(merge, :post_deploy_checks, []) ++
+          RecentMerge.post_deploy_checks(opts[:pr_body] || Map.get(merge, :summary))
+      )
+
+    case safe_read(fn -> read_checklist(status, list) end) do
       rows when is_list(rows) ->
         rows = Enum.filter(rows, &(&1["ticket"] == identifier))
         pending = for row <- rows, is_nil(row["done_at"]), do: check_text(row)
@@ -67,6 +70,10 @@ defmodule Aiur.Orchestrator.CommentWake.MergeFollowUp do
     end
   end
 
+  defp read_checklist(status, list) do
+    with :ok <- status.(), do: list.()
+  end
+
   defp check_text(%{"text" => text, "operator" => operator}) when is_binary(operator),
     do: "#{text} (operator: #{operator})"
 
@@ -74,7 +81,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergeFollowUp do
 
   defp outcome(issue, opts) do
     if "creator-facing" in (issue.labels || []) do
-      read = Keyword.get(opts, :outcome_decisions_fun, &ReadModel.current_decisions/0)
+      read = Keyword.get(opts, :outcome_decisions_fun, fn -> Commands.dispatch_decisions(Commands.default_store(), 1_000) end)
 
       case safe_read(read) do
         decisions when is_list(decisions) ->
