@@ -8,6 +8,7 @@ defmodule Aiur.Orchestrator.PauseResume.PauseRequest do
   alias Aiur.Orchestrator.OperatorMessages
   alias Aiur.Orchestrator.PauseResume
   alias Aiur.Orchestrator.PauseResume.ControlRequest
+  alias Aiur.Orchestrator.PauseResume.QueuedResumes
   alias Aiur.Orchestrator.PauseResume.Resume
   alias Aiur.Orchestrator.PauseResume.WorkerControl
   alias Aiur.Orchestrator.State
@@ -144,7 +145,8 @@ defmodule Aiur.Orchestrator.PauseResume.PauseRequest do
     identifier = Map.get(running_entry, :identifier) || issue_identifier(issue)
     running_entry = replace_running_issue(running_entry, issue)
     state = Resume.put_running_entry(state, issue_id, running_entry)
-    {state, running_entry, issue_id, identifier}
+    state = QueuedResumes.clear(state, issue_id)
+    {state, Map.get(state.running, issue_id, running_entry), issue_id, identifier}
   end
 
   defp replace_running_issue(running_entry, %Issue{} = issue), do: Map.put(running_entry, :issue, issue)

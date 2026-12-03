@@ -67,13 +67,18 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
   end
 
   @spec state_slots_available?(term(), term()) :: boolean()
-  def state_slots_available?(%Issue{state: issue_state}, %State{} = state) do
+  def state_slots_available?(%Issue{id: id, state: issue_state}, %State{} = state) do
     limit = effective_state_limit(issue_state, state)
     used = running_issue_count_for_state(state.running, issue_state)
-    limit > used
+    normalized = normalize_issue_state(issue_state)
+    pending = Slots.pending_resume_count(state, id, &same_issue_state?(&1, normalized))
+    limit > used + pending
   end
 
   def state_slots_available?(_issue, _state), do: false
+
+  defp same_issue_state?(%{issue: %Issue{state: state}}, normalized), do: normalize_issue_state(state) == normalized
+  defp same_issue_state?(_entry, _normalized), do: false
 
   # Per-state cap honors explicit overrides in
   # `agent.max_concurrent_agents_by_state` first, then falls back to the

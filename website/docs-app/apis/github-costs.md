@@ -40,7 +40,7 @@ CI-wait recovery uses the [failure digest](/apis/ci-failure-evidence) and Action
 
 Landing-watch degraded-runner classification reads failed Actions job logs. When a job has a compile step, it also reads up to five recent successful main push runs and their steps to compare against that job's median. These bounded reads use `landing_watch_runner_degradation` and are memoized per poll; they claim no quota saving.
 
-Drafts are ineligible for recovery. Changes-requested PRs get one attention. Cancellation-only checks and empty check lists use the [workflow recovery policy](/apis/ci-failure-evidence). An approved head whose runs Aiur itself cancelled for rework can rerun once so auto-merge can queue.
+Drafts are ineligible for recovery. Changes-requested PRs get one attention. Cancellation-only checks and empty check lists use the [workflow recovery policy](/apis/ci-failure-evidence). The landing watcher uses `landing_watch_cancelled_ci` to check the latest `ci` run for red armed or approved PRs, revalidate the head, and request a whole-workflow rerun.
 
 Failed CI leaves queued or auto-merging approved heads in `ci-wait`. New heads wait with blocking attention until review.
 
@@ -160,6 +160,17 @@ A merge-queue rule routes the pinned head through GraphQL enqueueing; it never a
 
 The daemon independently verifies the configured repository, PR head, base and merge SHA against GitHub before publishing `system.pr.merged`; caller-supplied actor data is replaced with GitHub's merge attribution. See [the command reference](/reference/cli#pr-merge).
 
+
+## Change-class approvals
+
+The landing watcher classifies the paginated PR file listing it already has.
+For an eligible class, it validates file modes and blob SHAs against the head
+tree and rechecks the base and head before approval. It verifies the
+reviewer identity and posts approval under `landing_watch_exempt_review`.
+
+The daemon credential reads merge facts and
+enqueues the expected head under `landing_watch_review_policy`.
+See [automatic approvals](/reference/merge-policy#automatic-approvals-by-change-class).
 
 ## Label catalogue
 
