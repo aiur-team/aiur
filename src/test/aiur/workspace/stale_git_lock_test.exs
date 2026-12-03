@@ -98,29 +98,14 @@ defmodule Aiur.Workspace.StaleGitLockTest do
     on_exit(fn ->
       pid = Integer.to_string(os_pid)
       System.cmd("kill", ["-TERM", pid], stderr_to_stdout: true)
-      assert process_exited?(pid, 20)
+      {_output, status} = System.cmd("kill", ["-0", pid], stderr_to_stdout: true)
+      assert status != 0
     end)
 
     assert {:error, {:git_metadata_lock_held, ^lock, age, 6, ^os_pid}} =
              StaleGitLock.recover(workspace, nil)
 
     assert age >= 120
-  end
-
-  defp process_exited?(pid, attempts) do
-    {_output, status} = System.cmd("kill", ["-0", pid], stderr_to_stdout: true)
-
-    cond do
-      status != 0 ->
-        true
-
-      attempts == 0 ->
-        false
-
-      true ->
-        Process.sleep(10)
-        process_exited?(pid, attempts - 1)
-    end
   end
 
   defp init_repo!(workspace) do
