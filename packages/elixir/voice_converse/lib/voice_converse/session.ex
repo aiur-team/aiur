@@ -12,8 +12,6 @@ defmodule VoiceConverse.Session do
     TranscriptStore
   }
 
-  @transport_grace_ms 10_000
-
   def start_link(opts),
     do:
       GenServer.start_link(__MODULE__, opts,
@@ -40,7 +38,12 @@ defmodule VoiceConverse.Session do
     case Start.state(config, target, id, opts) do
       {:ok, state} ->
         state = state |> VoiceConverse.LiveContext.attach() |> VoiceConverse.Session.BriefingRequest.on_start()
-        state = if client = Keyword.get(opts, :client), do: add_subscriber(state, client), else: state
+
+        state =
+          if client = Keyword.get(opts, :client),
+            do: VoiceConverse.Session.Subscribers.add(state, client),
+            else: state
+
         {:ok, state, {:continue, :open_provider}}
 
       {:error, code} ->
@@ -455,37 +458,6 @@ defmodule VoiceConverse.Session do
     broadcast(session, {:state, state})
     broadcast_state(session, state)
     %{session | state: state}
-  end
-
-  defp add_subscriber(state, subscriber) do
-    state = remove_subscriber(state, subscriber)
-    Runtime.cancel_timer(state.transport_timer)
-
-    %{
-      state
-      | subscribers: Map.put(state.subscribers, subscriber, Process.monitor(subscriber)),
-        transport_token: nil,
-        transport_timer: nil
-    }
-  end
-
-  defp remove_subscriber(state, subscriber) do
-    case Map.pop(state.subscribers, subscriber) do
-      {nil, _} ->
-        state
-
-      {monitor, subscribers} ->
-        Process.demonitor(monitor, [:flush])
-        state = %{state | subscribers: subscribers}
-
-        if map_size(subscribers) == 0 do
-          token = make_ref()
-          timer = state.schedule_after.(@transport_grace_ms, {:transport_grace, token})
-          %{state | transport_token: token, transport_timer: timer}
-        else
-          state
-        end
-    end
   end
 
   defp close_provider(state, action) do
