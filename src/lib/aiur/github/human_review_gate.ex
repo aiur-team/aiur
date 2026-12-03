@@ -141,8 +141,7 @@ defmodule Aiur.GitHub.HumanReviewGate do
         with :ok <- HumanReviewEvidence.verify(pr),
              {:ok, agent_login} <-
                BotIdentity.bot_account(context.opts, context.request_fun, context.token),
-             :ok <- verify_pr_review_threads_clear(context, pr_number, agent_login),
-             :ok <- verify_current_mergeability(context, pr, check_base?) do
+             :ok <- verify_pr_review_threads_clear(context, pr_number, agent_login) do
           verify_base_ancestry(context, pr, check_base?)
         end
 
@@ -157,19 +156,6 @@ defmodule Aiur.GitHub.HumanReviewGate do
     end
   end
 
-  defp verify_current_mergeability(_context, _pr, false), do: :ok
-
-  defp verify_current_mergeability(context, %{"number" => pr_number, "head" => %{"sha" => head}}, true)
-       when is_integer(pr_number) and is_binary(head) and head != "" do
-    HumanReviewMergeability.verify_handoff(pr_number, head,
-      request_fun: context.request_fun,
-      token: context.token,
-      config: Keyword.get(context.opts, :config)
-    )
-  end
-
-  defp verify_current_mergeability(_context, _pr, true), do: {:error, :review_base_ancestry_unavailable}
-
   defp verify_base_ancestry(_context, _pr, false), do: :ok
 
   defp verify_base_ancestry(
@@ -180,18 +166,21 @@ defmodule Aiur.GitHub.HumanReviewGate do
        when is_binary(head_sha) and head_sha != "" do
     base = Config.base_branch(context.opts)
 
-    case compare(context, base, head_sha) do
-      {:ok, %{"status" => status}} when status in ["ahead", "identical"] ->
-        :ok
+    with :ok <- HumanReviewMergeability.verify_handoff(pr_number, head_sha, request_fun: context.request_fun, token: context.token, config: Keyword.get(context.opts, :config)),
+         result <- compare(context, base, head_sha) do
+      case result do
+        {:ok, %{"status" => status}} when status in ["ahead", "identical"] ->
+          :ok
 
-      {:ok, %{"status" => status}} when status in ["behind", "diverged"] ->
-        verify_stale_base(context, pr_number, base, head_sha)
+        {:ok, %{"status" => status}} when status in ["behind", "diverged"] ->
+          verify_stale_base(context, pr_number, base, head_sha)
 
-      {:ok, _body} ->
-        {:error, :review_base_ancestry_unavailable}
+        {:ok, _body} ->
+          {:error, :review_base_ancestry_unavailable}
 
-      {:error, _reason} = error ->
-        error
+        {:error, _reason} = error ->
+          error
+      end
     end
   end
 
