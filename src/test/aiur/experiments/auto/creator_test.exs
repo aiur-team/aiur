@@ -3,6 +3,7 @@ defmodule Aiur.Experiments.Auto.CreatorTest do
   alias Aiur.Config.Schema.Experiments.Auto, as: AutoConfig
   alias Aiur.Experiments
   alias Aiur.Experiments.Auto.{Creator, Line}
+  alias Aiur.Experiments.Packs.DeliverySpeed
   alias Aiur.Experiments.{Paths, Store}
   alias Aiur.RunTelemetry.Dataset
 
@@ -63,7 +64,7 @@ defmodule Aiur.Experiments.Auto.CreatorTest do
     start_supervised!({Store, catalog_context: ctx})
     creator = start_supervised!({Creator, opts |> Keyword.delete(:path) |> Keyword.put(:config, %AutoConfig{}) |> Keyword.put(:catalog_context, ctx)})
     assert {:ok, spec} = Creator.create(line(), creator)
-    assert length(spec.metrics) == length(Aiur.Experiments.Packs.DeliverySpeed.metrics())
+    assert length(spec.metrics) == length(DeliverySpeed.metrics())
     assert Enum.all?(spec.metrics, &String.starts_with?(&1["ref"], "delivery-speed/"))
     assert {:ok, :exists} = Creator.create(line(), creator)
     assert File.exists?(Path.join(Paths.root(), "auto-creator.json"))
