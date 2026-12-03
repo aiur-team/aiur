@@ -180,6 +180,7 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.pr.ci_recovery.rerun_limit", "orchestration"},
     # aiur/landing_watch/conflict_update.ex
     {"system.pr.landing.conflict_update_unarmed", "orchestration"},
+    {"system.pr.landing.approved_stuck", "orchestration"},
     # aiur/landing_watch/flake_recorder.ex
     {"system.pr.landing.flake_recorded", "orchestration"},
     # aiur/landing_watch/merge_group_failure_processor.ex
