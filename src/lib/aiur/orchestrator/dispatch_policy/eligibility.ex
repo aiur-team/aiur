@@ -137,15 +137,14 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
   def issue_dispatch_authorization_deferred?(%Issue{dispatch_authorization: :deferred}), do: true
   def issue_dispatch_authorization_deferred?(_issue), do: false
 
-  # Rework waits too: a dependent PR stacked on an open blocker's PR cannot progress,
-  # so dispatching it only burns no-op rework turns (#4898).
   @spec issue_held_by_dependency?(term(), MapSet.t()) :: boolean()
-  def issue_held_by_dependency?(%Issue{state: state} = issue, terminal_states) when is_binary(state) do
-    if normalize_issue_state(state) in ["todo", "rework"],
+  def issue_held_by_dependency?(%Issue{state: state, blocked_by: [_ | _]} = issue, terminal_states) when is_binary(state) do
+    if normalize_issue_state(state) in ["todo", "in-progress", "rework"] or IssueStates.dispatch_decision(state, DispatchPolicy.active_state_set(), terminal_states) == :dispatch,
       do: holding_blockers(issue, terminal_states) != [],
       else: ConfirmedBlockers.holding(issue) != []
   end
 
+  def issue_held_by_dependency?(%Issue{state: state} = issue, _terminal_states) when is_binary(state), do: ConfirmedBlockers.holding(issue) != []
   def issue_held_by_dependency?(_issue, _terminal_states), do: false
 
   @doc "The hydrated blockers whose effective start-trigger verdict still holds dispatch."

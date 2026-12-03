@@ -148,6 +148,11 @@ When the no-op turn bound or normal turn limit stops an agent, a newly opened or
 moved PR goes to `ci-wait` while checks are pending or unavailable. Once CI
 finishes, the ticket goes to `human-review`.
 
+Fresh dispatch, rework, resume, and retry use the same native dependency gate.
+When a prerequisite still holds the ticket at the no-op bound, Aiur releases
+the worker and keeps the ticket eligible to dispatch automatically after the
+dependency clears.
+
 At the no-op bound, verified rework with no new PR head becomes `error`, and so
 does a ticket whose open PR fails the PR body check, such as a draft. Kept
 active, it would be redispatched into the same no-op turns. Other no-op-bound
