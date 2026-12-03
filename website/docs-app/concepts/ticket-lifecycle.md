@@ -224,9 +224,9 @@ While an Executor message such as an `aiur rework --reason` is waiting for
 delivery, the state tool refuses writes to `ci-wait` and `human-review` and
 tells the worker to read and act on the message. Delivery releases that hold.
 
-A draft PR cannot enter `ci-wait` or `human-review`. The one exception is a
-draft blocked from outside the ticket, such as a stop rule or a gate the ticket
-cannot pass.
+Aiur marks eligible [agent-reviewed drafts](/reference/merge-policy#agent-review)
+ready during handoff to `ci-wait` or `human-review`. Other PRs require readiness
+before handoff, with an exception for a draft blocked from outside the ticket.
 
 The worker passes the cause as `outside_blocker`, the ticket goes to
 `human-review` with its PR still a draft, and the reviewer gets a

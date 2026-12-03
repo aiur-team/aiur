@@ -14,6 +14,21 @@ defmodule Aiur.Orchestrator.TicketTransition do
   alias Aiur.{Issue, Orchestrator, Tracker}
   alias Aiur.LandingWatch.{AgentReviewArmRetry, Journal, WorkerHandoff}
   alias Aiur.Orchestrator.{AgentTeardown, CiLifecycle, Effect, HumanReview, PauseResume, RetryEngine, State}
+  alias Aiur.Ownership
+  alias Aiur.Ownership.Fence
+
+  @doc "Checks the worker's durable claim before a daemon-side PR write on its behalf."
+  @spec check_worker_ownership(String.t(), keyword()) :: :ok | {:error, Fence.verdict()}
+  def check_worker_ownership(identifier, opts) do
+    if Keyword.get_lazy(opts, :ownership_enabled, &Ownership.enabled?/0) do
+      case Fence.check(identifier, Keyword.get(opts, :ownership_fence_opts, [])) do
+        {:ok, _claim} -> :ok
+        refusal -> {:error, refusal}
+      end
+    else
+      :ok
+    end
+  end
 
   @doc false
   @spec record_worker_review(String.t(), term(), Path.t() | nil, String.t() | nil, keyword()) :: :ok | {:error, term()}

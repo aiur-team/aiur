@@ -132,7 +132,11 @@ merge_policy:
   block with `Reviewed head: <full-head-SHA>`.
 - `aiur_set_ticket_state` requires both review records to name the PR head.
   In the Aiur repository, it also requires a passing [`aiur pre-pr` result](/reference/cli-development)
-  with `PASS lint-guards` for that head. Aiur pins auto-merge to the checked head.
+  with `PASS lint-guards` for that head. Aiur marks eligible draft PRs ready
+  before changing the ticket state and pins auto-merge to the checked head.
+  If GitHub cannot confirm that the draft is ready on that head, the handoff
+  returns a retry message. A handoff to human review with an outside blocker
+  keeps the PR in draft.
   If Aiur cannot verify the PR head, changed paths, or reviews, the handoff
   returns a retry message before changing the ticket state. GitHub's required
   CI gate still runs lint on the merge group. If GitHub's shared budget holds

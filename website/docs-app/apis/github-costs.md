@@ -15,6 +15,8 @@ the page that initiated them. Daemon reconciliation has its own callers.
 
 There is a third path, and it is the cheapest one: a change Aiur makes.
 
+For a draft with current [agent review](/reference/merge-policy#agent-review), Aiur marks it ready at handoff. The GraphQL write is attributed to `agent_review_mark_ready`.
+
 For a no-open-PR no-op or stalled `ci-wait` ticket, recovery checks the branch, then `RecentMergeStore`, then uncached GitHub Search. Stalled CI-wait recovery also looks for closed-unmerged PRs. Search errors trigger bounded retries before generic missing-PR recovery.
 
 Terminal CI-wait handoff uses the shared open-PR listing to check for a replacement. When the worker account is configured, it reads issue comments to find the latest worker workpad. A stalled-ticket recovery caches the destination with its terminal PR evidence for retries.
