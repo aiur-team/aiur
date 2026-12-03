@@ -11,7 +11,7 @@ defmodule Aiur.BuildQueue.Boot do
     Hints.create_table()
 
     # Safe ETF decoding needs the producer atoms present before store recovery.
-    Enum.each([Planner, PlannerPolicy, Readiness, Attention, Recovery, WriteProtocol, Aiur.GitHub.IssueState], &Code.ensure_loaded!/1)
+    Enum.each([Planner, PlannerPolicy, Readiness, Attention, Recovery, WriteProtocol], &Code.ensure_loaded!/1)
     reload(state, start, :boot)
   end
 
