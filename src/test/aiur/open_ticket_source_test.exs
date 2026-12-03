@@ -1,6 +1,7 @@
 defmodule Aiur.OpenTicketSourceTest do
   use Aiur.TestSupport
 
+  alias Aiur.ExecutorSweep.SnapshotCache
   alias Aiur.GitHub.{RequestOrigin, ResourceStore}
   alias Aiur.OpenTicketSource
   alias Aiur.OpenTicketSource.Snapshot
@@ -48,7 +49,7 @@ defmodule Aiur.OpenTicketSourceTest do
       server = start_source(request_fun: one_page([dependent]), now_fun: fn -> now end)
       snapshot = OpenTicketSource.refresh_sync(server)
       assert %Snapshot{status: :available, tickets: [%{identifier: "8587", blocked_by: ["8586"], blockers_known?: true}]} = snapshot
-      assert Aiur.ExecutorSweep.SnapshotCache.open_tickets(fn -> snapshot end) == [{8587, ["aiur:todo"]}]
+      assert SnapshotCache.open_tickets(fn -> snapshot end) == [{8587, ["aiur:todo"]}]
     end
 
     # GitHub serves pull requests from the issues endpoint, so a PR would

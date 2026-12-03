@@ -3,6 +3,7 @@ defmodule Aiur.ExecutorSweepTest do
   import ExUnit.CaptureLog
 
   alias Aiur.ExecutorSweep
+  alias Aiur.ExecutorSweep.Checks
   alias Aiur.ExecutorSweep.Wake
 
   test "timer publishes each new finding once" do
@@ -235,7 +236,7 @@ defmodule Aiur.ExecutorSweepTest do
 
   test "the first sweep wakes once for all checks skipped because tickets are unavailable" do
     parent = self()
-    {:ok, findings} = Agent.start_link(fn -> Aiur.ExecutorSweep.Checks.all(%{tickets: nil}, DateTime.utc_now()) end)
+    {:ok, findings} = Agent.start_link(fn -> Checks.all(%{tickets: nil}, DateTime.utc_now()) end)
 
     assert {:ok, pid} =
              ExecutorSweep.start_link(name: nil, seen_path: fresh_seen_path(), interval_ms: 60_000, sweep_fun: fn -> Agent.get(findings, & &1) end, publish_fun: &send(parent, {:finding, &1}))
