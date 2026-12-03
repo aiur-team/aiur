@@ -17,10 +17,10 @@ signal trustworthy.
 
 ### State labels
 
-There are exactly **eleven** state suffixes (`src/lib/aiur/github/labels.ex:23-25`):
+There are **ten** workflow state suffixes:
 
 ```text
-todo  in-progress  ci-wait  human-review  rework  merging  done  error  cancelled  canceled  budget-exhausted
+todo  in-progress  ci-wait  human-review  rework  merging  done  error  cancelled  budget-exhausted
 ```
 | Label | Meaning |
 | --- | --- |
@@ -33,10 +33,10 @@ todo  in-progress  ci-wait  human-review  rework  merging  done  error  cancelle
 | `agent:done` | Work complete. Terminal. |
 | `agent:error` | The agent hit an execution failure. In neither the active nor the terminal set, so it is never auto-redispatched — an operator (or bounded auto-resume on transient causes) must clear it. A passing CI rerun moves an unpaused error ticket with a linked PR to `agent:rework`; with `pr_health.enabled`, a blocking `CHANGES_REQUESTED` review at the current head also moves it to rework once per review. |
 | `agent:budget-exhausted` | The ticket reached its configured USD spend cap. Aiur persisted the exhaustion fence, stopped its agent, and closed the ticket. This is terminal and distinct from failure or cancellation. |
-| `agent:cancelled` / `agent:canceled` | Terminal cancellation. **Both spellings exist**; both are real labels. |
+| `agent:cancelled` | Terminal cancellation. Historical `agent:canceled` labels read as `cancelled`. |
 
-The built-in terminal states are `done | cancelled | canceled | budget-exhausted`
-(`src/lib/aiur/github/state_policy.ex:23,31`). The two `@no_agent_work_states`
+The built-in terminal states are `done | cancelled | budget-exhausted`
+(`Aiur.GitHub.StatePolicy`). The two `@no_agent_work_states`
 — `merging` and `ci-wait` — stay active for polling and fence purposes but are
 never dispatchable (`Aiur.Orchestrator.DispatchPolicy.IssueStates`).
 
@@ -147,6 +147,11 @@ idempotently.
 When the no-op turn bound or normal turn limit stops an agent, a newly opened or
 moved PR goes to `ci-wait` while checks are pending or unavailable. Once CI
 finishes, the ticket goes to `human-review`.
+
+Fresh dispatch, rework, resume, and retry use the same native dependency gate.
+When a prerequisite still holds the ticket at the no-op bound, Aiur releases
+the worker and keeps the ticket eligible to dispatch automatically after the
+dependency clears.
 
 At the no-op bound, verified rework with no new PR head becomes `error`, and so
 does a ticket whose open PR fails the handoff freshness check. Kept active,

@@ -141,7 +141,7 @@ defmodule Aiur.Orchestrator.MergedTicketOutcomeGateTest do
     assert MapSet.member?(state.merged_ticket_reconciliations, {"8133", merge.id})
   end
 
-  test "poll-time closed epic repair parses a large body and fetches its children in a tracker task" do
+  test "poll-time closed epic repair accepts a closed cancelled child fetched in a tracker task" do
     now = DateTime.utc_now()
     parent = self()
     merge = %{merged_pr("Closes #8134") | ticket_id: "8134", merged_by: "its-everdred", merged_at: now}
@@ -161,7 +161,7 @@ defmodule Aiur.Orchestrator.MergedTicketOutcomeGateTest do
         fetch_issue_states_fun: fn ["8134"], cache -> {:ok, [issue], cache} end,
         related_issue_fetcher: fn ["8135"] ->
           send(parent, {:children_fetched, self()})
-          {:ok, [%Issue{identifier: "8135", state: "done"}], %{}}
+          {:ok, [%Issue{identifier: "8135", state: "cancelled", closed_at: now}], %{}}
         end,
         update_issue_state_fun: fn id, target, expected ->
           send(parent, {:transition, id, target, expected})
