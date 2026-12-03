@@ -159,3 +159,37 @@ Register each daemon in `~/.aiur/remote-instances.yaml` as described under
 [Remote instances](/reference/cli-options#remote-instances). From the Executor
 machine, use `aiur --instance nuc status` (or another control command) to
 operate the named daemon without starting a second local Aiur run.
+
+### Migrate split label prefixes to durable ownership
+
+Use a maintenance window. Run `aiur pause` on both daemons and wait for active workers to finish. Keep
+a copy of both workflow configs, including any `instance.ignore` entries.
+Keep the configured `tracker.github.label_prefix` values in place. On OGM core, these are `pc` on the PC and `agent` on the NUC.
+
+Migration matches state labels. It leaves the labels intact and applies ownership claims using budget-paced compare-and-set writes. The JSON plan lists tickets with multiple mapped prefixes as ambiguous and tickets with a different owner gateway ID or daemon key as conflicts.
+
+Peer targets must be pinned and have reported their daemon key and the current repository within ten minutes. Refresh that information with [`aiur gateway status <peer>`](/reference/cli-gateways) before migrating.
+
+1. From the PC's checkout of the shared repository, run `aiur status` to
+   confirm the local daemon and run `aiur gateway status nuc` to observe the
+   peer daemon that serves the same repository. Set `PC_ID` and `NUC_ID` to
+   the two gateway IDs.
+2. On OGM core, run `aiur ownership migrate --map "pc=$PC_ID" --map "agent=$NUC_ID" --json`.
+   Confirm zero writes. Resolve any ambiguous state labels, owner conflicts,
+   or unreadable ownership records before proceeding. Check for open tickets
+   that have only prefix markers such as `pc:parked`. Give each a state label
+   under its intended owner prefix while dispatch is paused. Keep its hold marker.
+3. Repeat the command with `--apply`. Verify there were no lost or unknown
+   outcomes. Run the dry run again and confirm that all tickets with mapped
+   state labels are already owned. Use `aiur ticket owner <number>` to check
+   the gateway and daemon key for individual tickets.
+4. Set `instance.ownership: github` on both daemons. Set `instance.role: primary`
+   on the NUC and `instance.role: secondary` on the PC. Remove ignore entries
+   that only duplicated the migrated ownership split. Restart both daemons,
+   run `aiur resume` on both, then use a controlled ticket eligible under the local prefix with a foreign
+   durable owner to confirm dispatch declines it with `ownership_not_owner`.
+
+To roll back, drain and pause dispatch, set `instance.ownership: off` on both
+daemons, and restore the previous roles and ignore entries. Restart both
+daemons before resuming dispatch. Existing ownership refs remain in GitHub
+and can be checked with a dry run before enabling ownership again.

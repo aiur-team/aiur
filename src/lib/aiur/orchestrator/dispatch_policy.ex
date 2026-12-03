@@ -3,7 +3,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
   Dispatch and load policy; dependency holds follow the effective start trigger.
   """
 
-  alias Aiur.{BuildQueue.Hints, Issue, MergePolicy, RunTelemetry, SystemCpu, SystemFileDescriptors}
+  alias Aiur.{BuildQueue.Hints, Config, Issue, MergePolicy, RunTelemetry, SystemCpu, SystemFileDescriptors}
   alias Aiur.Orchestrator.DispatchPolicy.{Eligibility, Gates, IssueStates}
   alias Aiur.Orchestrator.{OptimisticSlots, QueueSetSlots, Slots, State, TrackerTasks}
 
@@ -108,9 +108,16 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
   @spec normalize_state_label(term()) :: String.t()
   defdelegate normalize_state_label(label), to: IssueStates
   @spec terminal_state_set() :: MapSet.t()
-  defdelegate terminal_state_set(), to: IssueStates
+  def terminal_state_set, do: state_set(Config.settings!().tracker.terminal_states)
   @spec active_state_set() :: MapSet.t()
-  defdelegate active_state_set(), to: IssueStates
+  def active_state_set, do: state_set(Config.settings!().tracker.active_states)
+
+  defp state_set(states) do
+    states
+    |> Enum.map(&normalize_issue_state/1)
+    |> Enum.reject(&(&1 == ""))
+    |> MapSet.new()
+  end
 
   @spec initial_load_envelope_limit(map()) :: pos_integer() | nil
   def initial_load_envelope_limit(%{target_load_average: nil, target_cpu_pressure: nil}), do: nil
@@ -369,17 +376,8 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
 
   defp issue_eligibility_decision(%Issue{} = issue, active_states, terminal_states) do
     case Eligibility.identity_decision(issue, active_states, terminal_states) do
-      :dispatch -> issue_state_decision(issue, active_states, terminal_states)
+      :dispatch -> IssueStates.dispatch_decision(issue.state, active_states, terminal_states)
       {:skip, _reason} = declined -> declined
-    end
-  end
-
-  defp issue_state_decision(%Issue{} = issue, active_states, terminal_states) do
-    cond do
-      terminal_issue_state?(issue.state, terminal_states) -> {:skip, :terminal_state}
-      no_agent_work_state?(issue.state) -> {:skip, :no_agent_work_state}
-      not active_issue_state?(issue.state, active_states) -> {:skip, :inactive_state}
-      true -> :dispatch
     end
   end
 

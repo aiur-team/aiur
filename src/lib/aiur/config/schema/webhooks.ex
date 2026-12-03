@@ -11,6 +11,12 @@ defmodule Aiur.Config.Schema.Webhooks do
     # @config-reference config-configuration-04 webhooks.repos
     # @config-detail webhooks.repos | list of `owner/name` | `[]` | Repos expected to deliver webhooks. A hint only. A listed repo keeps polling at full rate until it actually delivers. |
     field(:repos, {:array, :string}, default: [])
+    # @config-reference config-configuration-04 webhooks.relay_targets
+    # @config-detail webhooks.relay_targets | map of owner/name to peer names | `%{}` | Registered gateway names serving each repo. Set only on the public ingress. |
+    field(:relay_targets, :map, default: %{})
+    # @config-reference config-configuration-04 webhooks.secrets_file
+    # @config-detail webhooks.secrets_file | string | nil | Mode-0600 JSON file mapping lowercase repository names to signing secrets. Unlisted repositories are refused. |
+    field(:secrets_file, :string)
     # How long a proven repo may stay silent before it degrades back to full
     # polling and raises a needs-attention alert naming the repo.
     # @config-reference config-configuration-04 webhooks.silence_threshold_seconds
@@ -38,12 +44,23 @@ defmodule Aiur.Config.Schema.Webhooks do
   @spec changeset(%__MODULE__{}, map()) :: Ecto.Changeset.t()
   def changeset(schema, attrs) do
     schema
-    |> cast(attrs, [:repos, :silence_threshold_seconds, :sweep_interval_seconds, :poll_widen_factor], empty_values: [])
+    |> cast(attrs, [:repos, :relay_targets, :secrets_file, :silence_threshold_seconds, :sweep_interval_seconds, :poll_widen_factor], empty_values: [])
+    |> validate_format(:secrets_file, ~r/\A(~)?\//, message: "must be absolute or start with ~/")
+    |> validate_change(:relay_targets, &validate_relay_targets/2)
     |> validate_number(:silence_threshold_seconds, greater_than: 0)
     |> validate_number(:sweep_interval_seconds, greater_than: 0)
     |> validate_number(:poll_widen_factor,
       greater_than_or_equal_to: 1.0,
       message: "must be at least 1.0; webhook mode may only widen the poll interval, never shorten it"
     )
+  end
+
+  defp validate_relay_targets(key, targets) do
+    if Enum.all?(targets, fn {repo, peers} ->
+         is_binary(repo) and Regex.match?(~r/\A[\w.-]+\/[\w.-]+\z/, repo) and is_list(peers) and
+           Enum.all?(peers, &(is_binary(&1) and Regex.match?(~r/\A[\w.-]+\z/, &1)))
+       end),
+       do: [],
+       else: [{key, "must map owner/name to a list of registered gateway names"}]
   end
 end
