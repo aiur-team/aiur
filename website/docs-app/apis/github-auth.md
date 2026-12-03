@@ -204,6 +204,8 @@ For the next 10 handoffs after rollout, record the tested PR head, observed base
 
 ## Cloudflare tunnel boundary
 
+For one tunnel serving several gateways, see [shared gateway ingress](/apis/github-webhooks#a-shared-gateway-ingress).
+
 Cloudflare is one example of webhook ingress — any HTTPS ingress that forwards only `/api/v1/github/webhook` works, and none is required: polling is the complete fallback; ingress is transport, not an API Aiur calls.
 
 | Boundary | Operator requirement |

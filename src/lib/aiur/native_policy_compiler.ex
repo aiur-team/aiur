@@ -10,7 +10,8 @@ defmodule Mix.Tasks.Compile.NativePolicies do
     {"native/executor_health.rs", "executor-health"},
     {"native/flake_policy.rs", "flake-policy"},
     {"native/local_merge_queue.rs", "local-merge-queue"},
-    {"native/local_merge_policy.rs", "local-merge-policy"}
+    {"native/local_merge_policy.rs", "local-merge-policy"},
+    {"native/webhook_replay.rs", "webhook-replay"}
   ]
 
   @impl Mix.Task.Compiler

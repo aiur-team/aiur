@@ -255,7 +255,7 @@ defmodule Aiur.Orchestrator.ControlCLITest do
 
     output = capture_io(fn -> AgentControlCLI.resume(["44"]) end)
 
-    assert output =~ "aiur: resuming #44; tracker write pending"
+    assert output =~ "aiur: resume pending for #44"
     refute output =~ "query failed"
     assert output =~ "__AIUR_CONTROL_EXIT__:0"
   end

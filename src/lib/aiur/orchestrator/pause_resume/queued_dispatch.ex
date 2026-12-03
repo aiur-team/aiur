@@ -124,7 +124,7 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedDispatch do
 
     case DispatchPolicy.manual_resume_decision(tracker_issue, state) do
       :dispatch ->
-        Dispatcher.dispatch_prevalidated_issue(state, tracker_issue)
+        Dispatcher.dispatch_prevalidated_issue(state, tracker_issue, async_ownership?: :manual_resume)
 
       {:skip, reason} ->
         reason = DeclineReason.resume_decline_reason(reason, tracker_issue, state)

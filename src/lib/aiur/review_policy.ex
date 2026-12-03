@@ -46,6 +46,52 @@ defmodule Aiur.ReviewPolicy do
 
   def resolve_repository(settings), do: settings
 
+  # Only a gate mode engages managed landing; agent-review keys alone keep the legacy gate.
   @spec configured?(map()) :: boolean()
-  def configured?(policy), do: is_map(Map.get(policy, :review_policy))
+  def configured?(policy), do: match?(%{"mode" => _}, Map.get(policy, :review_policy))
+
+  @default_fix_up_to_priority 2
+  @default_always_human_paths [
+    ".github/**",
+    ".claude/**",
+    ".codex/**",
+    "**/.env*",
+    "**/AGENTS.md",
+    "**/CLAUDE.md",
+    "**/skills/**",
+    "scripts/*merge*",
+    "src/priv/github_guard/**",
+    "src/lib/aiur/agent_runner/*prompt*",
+    "src/lib/aiur/prompt_builder*"
+  ]
+
+  @doc "The agent-review settings when `reviewer: agent` is configured, else `nil` (a human reviews)."
+  @spec agent_review(map()) :: %{fix_up_to_priority: pos_integer(), always_human_paths: [String.t()]} | nil
+  def agent_review(%{review_policy: %{"reviewer" => "agent"} = policy}) do
+    %{
+      fix_up_to_priority: Map.get(policy, "agent_review_fix_up_to_priority", @default_fix_up_to_priority),
+      always_human_paths: Map.get(policy, "always_human_paths", @default_always_human_paths)
+    }
+  end
+
+  def agent_review(_policy), do: nil
+
+  @doc "The `Reviewed head:` SHA under the PR body's `## Agent review` heading, or nil."
+  @spec reviewed_head(String.t() | nil) :: String.t() | nil
+  def reviewed_head(body) when is_binary(body) do
+    with [_, section] <- Regex.run(~r/^\#{2,6}\s+Agent review\s*$(.*?)(?=^\#{1,6}\s|\z)/msi, body),
+         [_, sha] <- Regex.run(~r/^\s*Reviewed head:\s*`?([0-9a-fA-F]{40})`?\s*$/m, section),
+         do: sha,
+         else: (_ -> nil)
+  end
+
+  def reviewed_head(_body), do: nil
+
+  @spec current_agent_review() :: map() | nil
+  def current_agent_review do
+    case Aiur.Config.settings() do
+      {:ok, settings} -> agent_review(settings.merge_policy)
+      {:error, _} -> nil
+    end
+  end
 end

@@ -240,6 +240,8 @@ Poll spend still scales inversely with a class's interval, so `polling.interval_
 
 The GitHub auth check runs once per credential, not once per sweep. It is re-run when the token or repository changes, and when a GitHub call answers `401` with the credential it proved — so a revoked token still produces the usual auth diagnostic rather than a raw failure downstream.
 
+An agent retry looks up its own ticket in a background task. If the lookup exceeds 15 seconds, Aiur keeps the claim and schedules another lookup without consuming an agent or tracker retry attempt.
+
 A CI poll failing with a GitHub broker timeout gets one immediate retry. If that also times out, it returns to the configured cadence. Shared-budget holds and other errors keep the normal cadence. Retries check all in-flight targets, adding at most 30 full-target polls per hour at a 120-second cadence.
 
 Comments, reviews, watch-target discovery, strict commit CI reads, and merge-group run lists use conditional REST with `If-None-Match`. Unchanged answers return `304` and reuse only the matching held body; strict reads still contact GitHub on every poll. These requests do not count against the primary REST limit, and validators survive restarts.
@@ -352,6 +354,16 @@ The ticket backlog, Ad Hoc overlay and Build Order catalog reach the page the mo
 | First startup sweep | Always immediate, and the first scheduling decision after a restart stays at the base interval (no idleness has been observed yet). |
 | Verified label webhook, dashboard refresh | Wakes reconciliation at once. |
 | `aiur --todo`, `aiur set max-agents`, global resume | Admission-changing actions request a fresh sweep, so a ticket is refreshed — and dispatched — before the backed-off timer can hold it up. `aiur --todo` also records the queued identifiers as known demand: the woken poll and one follow-up stay at the base interval even if GitHub has not yet indexed the label, and the command warns on stderr when the daemon did not accept the refresh. |
+
+The asynchronous dispatch poll supplements a successful GitHub REST candidate
+listing with one GraphQL todo listing (`dispatch_todo_candidates`). It reads
+up to three pages of 50 open issues carrying the configured todo label.
+Recovered candidates go through the same authorization and priority order.
+
+The REST snapshot remains usable when GraphQL is unavailable. A partial
+GraphQL listing can recover candidates it returned, but cannot prove absence.
+Aiur emits one alert per repository when the listings disagree and clears
+it when a complete poll agrees again.
 
 Aiur's poll is state-based, so a longer interval delays a wake without losing one; the exception is a comment posted and answered between two polls.
 

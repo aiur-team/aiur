@@ -43,21 +43,20 @@ defmodule Aiur.Orchestrator.RetryEngine.Lookup do
   end
 
   defp fetch_retry_poll(issue_id, metadata, opts) do
-    candidates = Keyword.get(opts, :fetch_candidate_issues_fun, &Tracker.fetch_candidate_issues/0)
+    candidates = opts[:fetch_candidate_issues_fun]
     fetch_by_id = Keyword.get(opts, :fetch_issue_states_by_ids_fun, &Tracker.fetch_issue_states_by_ids/1)
 
-    fetch_retry_issue_poll(issue_id, metadata, opts, candidates, fetch_by_id)
+    with :ok <- retry_tracker_preflight(opts) do
+      fetch_retry_issue_poll(issue_id, candidates, fetch_by_id, metadata[:handoff_fallback] == true)
+    end
   end
 
-  defp fetch_retry_issue_poll(issue_id, %{handoff_fallback: true}, opts, _candidates, fetch_by_id) do
-    with :ok <- retry_tracker_preflight(opts), do: fetch_retry_issue_by_id(issue_id, fetch_by_id)
+  defp fetch_retry_issue_poll(issue_id, candidates, fetch_by_id, false) when is_function(candidates, 0) do
+    with {:ok, issues} <- candidates.(), do: fetch_retry_issue(issues, issue_id, fetch_by_id)
   end
 
-  defp fetch_retry_issue_poll(issue_id, _metadata, opts, candidates, fetch_by_id) do
-    with :ok <- retry_tracker_preflight(opts),
-         {:ok, issues} <- candidates.(),
-         do: fetch_retry_issue(issues, issue_id, fetch_by_id)
-  end
+  defp fetch_retry_issue_poll(issue_id, _candidates, fetch_by_id, _handoff?),
+    do: fetch_retry_issue_by_id(issue_id, fetch_by_id)
 
   defp retry_tracker_preflight(opts) do
     case Keyword.fetch(opts, :ensure_tracker_preflight_fun) do
