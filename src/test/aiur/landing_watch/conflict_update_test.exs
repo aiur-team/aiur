@@ -13,7 +13,7 @@ defmodule Aiur.LandingWatch.ConflictUpdateTest do
 
     assert :ok = LandingWatch.poll(opts)
     assert_received {:update_branch, 17, "head-sha"}
-    assert_received {:auto_merge, "PR_node"}
+    refute_received {:auto_merge, _, _}
     refute_received {:transition, _, _, _}
     refute_received {:comment, _, _}
     refute_received {:withdraw, _}
@@ -48,7 +48,7 @@ defmodule Aiur.LandingWatch.ConflictUpdateTest do
     assert :ok = LandingWatch.poll(opts)
 
     refute_received {:update_branch, _, _}
-    refute_received {:auto_merge, _}
+    refute_received {:auto_merge, _, _}
     refute_received {:transition, _, _, _}
   end
 
@@ -63,7 +63,7 @@ defmodule Aiur.LandingWatch.ConflictUpdateTest do
     assert body =~ "Rebase only"
     assert body =~ "GitHub refused to update the branch."
     assert body =~ "Conflicting files: `lib/a.ex`, `docs/b.md`."
-    refute_received {:auto_merge, _}
+    refute_received {:auto_merge, _, _}
 
     assert :ok = LandingWatch.poll(Keyword.put(opts, :ticket_state_fun, fn "17", _ -> {:ok, %{state: "rework", paused?: false}} end))
     refute_received {:update_branch, _, _}
@@ -82,8 +82,6 @@ defmodule Aiur.LandingWatch.ConflictUpdateTest do
   for {label, state} <- [
         {"another instance's prefix (looks up as other)", %{state: "other", paused?: false}},
         {"a foreign ticket", %{state: "foreign", paused?: false}},
-        {"a rework ticket with a live agent", %{state: "rework", paused?: false}},
-        {"an in-progress ticket", %{state: "in-progress", paused?: false}},
         {"an Executor-held review ticket", %{state: "human-review", paused?: false, held?: true}}
       ] do
     @state state
@@ -92,6 +90,98 @@ defmodule Aiur.LandingWatch.ConflictUpdateTest do
       assert :skip = ConflictUpdate.attempt(conflicting(), opts)
       refute_received {:update_branch, _, _}
     end
+  end
+
+  test "the hosted review policy recovers an idle transitional ticket and waits when its worker is live" do
+    observation = Map.put(conflicting(), :state, "OPEN")
+    settings = %{tracker: %{base_branch: "main"}, merge_policy: %{review_policy: %{"mode" => "required"}}}
+    opts = cycle_opts(self(), observation, {:ok, %{}}) |> Keyword.put(:policy_settings, fn -> {:ok, settings} end)
+
+    for state <- ["rework", "in-progress"] do
+      opts = Keyword.merge(opts, journal_path: Path.join(tmp_dir(), "journal.json"), ticket_state_fun: fn "17", _ -> {:ok, state} end)
+      assert :ok = LandingWatch.poll(Keyword.put(opts, :worker_live_fun, fn "17" -> true end))
+      refute_received {:update_branch, _, _}
+      refute_received {:transition, _, _, _}
+
+      assert :ok = LandingWatch.poll(opts)
+      assert_received {:update_branch, 17, "head-sha"}
+      refute_received {:transition, _, _, _}
+    end
+  end
+
+  test "an agent-reviewed PR re-arms on the exact daemon merge head when its contribution is identical" do
+    opts = agent_update_opts(self(), :identical)
+
+    assert :ok = LandingWatch.poll(opts)
+    assert_received {:disable_auto_merge, 17}
+    assert_received {:update_branch, 17, _}
+    refute_received {:auto_merge, _, _}
+
+    assert :ok = LandingWatch.process(daemon_merge(), opts)
+    assert_received {:auto_merge, "PR_node", "merge-sha"}
+    refute_received {:transition, _, _, _}
+  end
+
+  test "a changed daemon merge head asks the worker for a fresh review" do
+    opts = agent_update_opts(self(), {:changed, %{reason: :contribution_changed, hunks: []}})
+
+    assert :ok = LandingWatch.poll(opts)
+    assert_received {:update_branch, 17, _}
+    assert :ok = LandingWatch.process(daemon_merge(), opts)
+    assert_received {:transition, "17", "rework", _}
+    assert_received {:comment, "17", message}
+    assert message =~ "fresh agent review"
+    assert message =~ "`merge-sha`"
+    refute_received {:auto_merge, _, _}
+  end
+
+  test "a conflicting or blocked approved head raises one attention after 30 uninterrupted minutes" do
+    observation = Map.put(conflicting(), :state, "OPEN")
+    emitter = fn topic, evidence -> send(self(), {:attention, topic, evidence}) && :ok end
+
+    for stuck <- [observation, %{observation | mergeable: "MERGEABLE", merge_state_status: "BLOCKED", auto_merge_request: %{}}] do
+      opts = cycle_opts(self(), stuck, {:ok, %{}}) |> Keyword.merge(worker_live_fun: fn "17" -> true end, alert_emitter: emitter)
+      clean = %{stuck | mergeable: "MERGEABLE", merge_state_status: "CLEAN", auto_merge_request: %{}}
+      now = 1_000_000
+      assert :ok = LandingWatch.process(stuck, Keyword.put(opts, :now_ms, now))
+      assert :ok = LandingWatch.process(clean, Keyword.put(opts, :now_ms, now + 60_000))
+      assert :ok = LandingWatch.process(stuck, Keyword.put(opts, :now_ms, now + 120_000))
+      assert :ok = LandingWatch.process(stuck, Keyword.put(opts, :now_ms, now + 31 * 60_000))
+      refute_received {:attention, "system.pr.landing.approved_stuck", _}
+
+      assert :ok = LandingWatch.process(stuck, Keyword.put(opts, :now_ms, now + 32 * 60_000))
+      assert_received {:attention, "system.pr.landing.approved_stuck", evidence}
+      assert evidence[:needs_attention]
+      assert evidence[:message] =~ "PR #17"
+      assert evidence[:reason] =~ if(stuck.mergeable == "CONFLICTING", do: "CONFLICTING", else: "BLOCKED")
+
+      assert :ok = LandingWatch.process(stuck, Keyword.put(opts, :now_ms, now + 33 * 60_000))
+      refute_received {:attention, "system.pr.landing.approved_stuck", _}
+    end
+  end
+
+  defp agent_update_opts(parent, verdict) do
+    head = String.duplicate("a", 40)
+    body = "## Agent review\n\nReviewed head: #{head}\n"
+    rest = Map.merge(conflicting().rest, %{"body" => body, "user" => %{"login" => "worker"}})
+    raw = %{"reviewDecision" => "REVIEW_REQUIRED", "headRefOid" => head, "isDraft" => false}
+    observation = %{conflicting() | head: head, rest: rest, raw: raw, review_decision: "REVIEW_REQUIRED", auto_merge_request: %{}} |> Map.put(:state, "OPEN")
+    review = %{"state" => "COMMENTED", "user" => %{"login" => "worker"}, "commit_id" => head, "body" => "Agent review at #{head}\nNo findings."}
+
+    Keyword.merge(cycle_opts(parent, observation, {:ok, %{}}),
+      agent_review: %{always_human_paths: [".github/**"]},
+      review_paths_fun: fn 17, _ -> {:ok, ["src/feature.ex"]} end,
+      review_comments_fun: fn 17, _ -> {:ok, [review], nil} end,
+      disable_auto_merge_fun: fn 17, _ -> send(parent, {:disable_auto_merge, 17}) && {:ok, [:auto_merge_disabled]} end,
+      approval_carry_classifier: fn ^head, "merge-sha", 17, _ -> verdict end
+    )
+  end
+
+  defp daemon_merge do
+    head = String.duplicate("a", 40)
+
+    %{conflicting() | head: "merge-sha", head_parents: [head, "main-1"], mergeable: "MERGEABLE", merge_state_status: "CLEAN", raw: %{}, review_decision: "REVIEW_REQUIRED"}
+    |> Map.put(:state, "OPEN")
   end
 
   test "a PR with no ticket branch is never updated" do
@@ -104,41 +194,44 @@ defmodule Aiur.LandingWatch.ConflictUpdateTest do
     parent = self()
     arms = :atomics.new(1, [])
 
-    auto_merge = fn id, _ ->
-      send(parent, {:auto_merge, id})
+    auto_merge = fn id, head, _ ->
+      send(parent, {:auto_merge, id, head})
       if :atomics.add_get(arms, 1, 1) == 1, do: {:error, :not_ready}, else: :ok
     end
 
     opts = cycle_opts(parent, conflicting(), {:ok, %{}}) |> Keyword.put(:auto_merge_fun, auto_merge)
     assert :ok = LandingWatch.poll(opts)
     assert_received {:update_branch, 17, "head-sha"}
-    assert_received {:auto_merge, "PR_node"}
+    refute_received {:auto_merge, _, _}
 
     # GitHub still shows the old head: nothing to arm yet.
     assert :ok = LandingWatch.poll(opts)
-    refute_received {:auto_merge, _}
+    refute_received {:auto_merge, _, _}
 
     # The merge head carries no approval; only the arm row lets it through.
     merge_head = %{conflicting() | head: "merge-sha", head_parents: ["head-sha", "main-1"], mergeable: "MERGEABLE", raw: %{conflicting().raw | "headRefOid" => "merge-sha"}}
     merge_opts = Keyword.put(opts, :observe_fun, fn _ -> {:ok, [merge_head]} end)
     assert :ok = LandingWatch.poll(merge_opts)
-    assert_received {:auto_merge, "PR_node"}
+    assert_received {:auto_merge, "PR_node", "merge-sha"}
 
     assert :ok = LandingWatch.poll(merge_opts)
-    refute_received {:auto_merge, _}
+    assert_received {:auto_merge, "PR_node", "merge-sha"}
+
+    assert :ok = LandingWatch.poll(merge_opts)
+    refute_received {:auto_merge, _, _}
     refute_received {:update_branch, _, _}
     refute_received {:transition, _, _, _}
   end
 
   test "an arm row never arms a head that does not descend from the updated head" do
     parent = self()
-    opts = cycle_opts(parent, conflicting(), {:ok, %{}}) |> Keyword.put(:auto_merge_fun, fn _, _ -> {:error, :not_ready} end)
+    opts = cycle_opts(parent, conflicting(), {:ok, %{}}) |> Keyword.put(:auto_merge_fun, fn _, _, _ -> {:error, :not_ready} end)
     assert :ok = LandingWatch.poll(opts)
 
     other_push = %{conflicting() | head: "agent-sha", head_parents: ["some-other-sha"], mergeable: "MERGEABLE", raw: %{conflicting().raw | "headRefOid" => "agent-sha"}}
-    armed = Keyword.put(opts, :auto_merge_fun, fn id, _ -> send(parent, {:auto_merge, id}) && :ok end)
+    armed = Keyword.put(opts, :auto_merge_fun, fn id, head, _ -> send(parent, {:auto_merge, id, head}) && :ok end)
     assert :ok = LandingWatch.poll(Keyword.put(armed, :observe_fun, fn _ -> {:ok, [other_push]} end))
-    refute_received {:auto_merge, _}
+    refute_received {:auto_merge, _, _}
   end
 
   test "a queued conflicting PR is never updated; it is withdrawn and routed as before" do
@@ -179,7 +272,11 @@ defmodule Aiur.LandingWatch.ConflictUpdateTest do
   test "conflict_files lists the paths a local merge-tree finds in conflict" do
     root = tmp_dir()
     origin = Path.join(root, "origin")
-    git = fn args -> {_, 0} = System.cmd("git", ["-C", origin, "-c", "user.name=t", "-c", "user.email=t@t" | args], stderr_to_stdout: true) end
+
+    git = fn args ->
+      {output, 0} = System.cmd("git", ["-C", origin, "-c", "user.name=t", "-c", "user.email=t@t" | args], stderr_to_stdout: true)
+      String.trim(output)
+    end
 
     File.mkdir_p!(origin)
     git.(["init", "--quiet", "--initial-branch=main"])
@@ -187,11 +284,11 @@ defmodule Aiur.LandingWatch.ConflictUpdateTest do
     File.write!(Path.join(origin, "clean.txt"), "base\n")
     git.(["add", "."])
     git.(["commit", "--quiet", "-m", "base"])
-    git.(["checkout", "--quiet", "-b", "pr"])
     File.write!(Path.join(origin, "a.txt"), "pr\n")
-    git.(["commit", "--quiet", "-am", "pr"])
-    git.(["update-ref", "refs/pull/9/head", "pr"])
-    git.(["checkout", "--quiet", "main"])
+    git.(["add", "a.txt"])
+    pr_tree = git.(["write-tree"])
+    pr_commit = git.(["commit-tree", pr_tree, "-p", "HEAD", "-m", "pr"])
+    git.(["update-ref", "refs/pull/9/head", pr_commit])
     File.write!(Path.join(origin, "a.txt"), "main\n")
     File.write!(Path.join(origin, "clean.txt"), "main\n")
     git.(["commit", "--quiet", "-am", "main"])
@@ -211,6 +308,20 @@ defmodule Aiur.LandingWatch.ConflictUpdateTest do
       journal_prune_fun: fn _, _ -> :ok end,
       queue_reconcile_fun: fn _, _ -> :ok end,
       approved_fun: fn _, _ -> {:ok, true} end,
+      worker_live_fun: fn "17" -> false end,
+      agent_review: nil,
+      update_observe_fun: fn 17, _ ->
+        {:ok,
+         %{
+           "state" => "OPEN",
+           "headRefOid" => observation.head,
+           "baseRefName" => observation.base,
+           "baseRefOid" => observation.base_oid,
+           "isDraft" => false,
+           "mergeQueueEntry" => nil,
+           "reviewDecision" => observation.review_decision
+         }}
+      end,
       required_checks_fun: fn _ -> {:ok, [%{name: "ci gate", app_id: nil}]} end,
       ci_status_fun: fn _, _ -> {:ok, %{check_runs: [@green], commit_status: %{"state" => "success", "statuses" => []}}} end,
       revalidate_fun: fn _, _, _ -> :ok end,
@@ -223,8 +334,8 @@ defmodule Aiur.LandingWatch.ConflictUpdateTest do
         send(parent, {:update_branch, number, head})
         update_result
       end,
-      auto_merge_fun: fn id, _ ->
-        send(parent, {:auto_merge, id})
+      auto_merge_fun: fn id, head, _ ->
+        send(parent, {:auto_merge, id, head})
         :ok
       end,
       conflict_files_fun: fn %{number: 17}, _ -> {:ok, ["lib/a.ex", "docs/b.md"]} end,

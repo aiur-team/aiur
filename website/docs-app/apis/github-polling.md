@@ -91,13 +91,15 @@ Immediately before first enqueue, the watcher rechecks the approved head and req
 
 Before rework, the watcher tries GitHub's `update-branch` itself for a conflicting PR. This covers a conflict seen by the poll, by the pre-enqueue read, or after GitHub drops the PR from the queue for `merge_conflict`.
 
-It updates only an approved, non-draft PR outside the merge queue. Its ticket must belong to this instance and sit in `human-review`, `ci-wait` or `merging` with no Executor hold. Other PRs keep the rework path. A queued PR is never updated, because a dequeue resets the merge groups.
+It updates only an approved, non-draft PR outside the merge queue. The linked ticket must belong to this instance, have no live worker, and carry no Executor hold. Transitional ticket labels do not prevent recovery. Queued PRs keep the existing queue recovery path.
 
 The call is `PUT /pulls/{n}/update-branch` with `expected_head_sha`, on the agent credential. Each PR head gets at most one call per base SHA (`baseRefOid`). Each call takes a slot of the shared automatic-requeue cap (four per 15 minutes); a full cap holds the PR.
 
-An accepted update re-arms auto-merge with one GraphQL mutation, so the PR re-enters the queue after CI. A failed arm is retried on later polls, only on a head whose parent is the updated head; after five failures the watcher raises an attention.
+The watcher waits for the merge commit containing the original head and the observed base before restoring auto-merge. In agent-review mode it verifies the prior review and compares the PR contribution across both heads. If the evidence carries, it re-arms at the exact new head. Otherwise it requests a fresh worker review. After five failed arm attempts, the watcher raises an attention.
 
-A refused update (HTTP 422) routes to rebase-only rework, and the comment says so. It names the conflicting files from a local `git merge-tree` in `~/.aiur/repo/<owner>/<repo>/conflict-files.git`. That is a git fetch with per-PR refs, not a REST read. The update adds no per-poll reads.
+A refused update (HTTP 422) routes to rebase-only rework, and the comment says so. It names the conflicting files from a local `git merge-tree` in `~/.aiur/repo/<owner>/<repo>/conflict-files.git`. That is a git fetch with per-PR refs. Update candidates get a live PR read before writing. Stale-CI candidates use the Actions run’s recorded base, a commit comparison, and passing checks on the exact current base. See [CI failure evidence](/apis/ci-failure-evidence).
+
+The watcher raises one attention per approved head after 30 minutes of observed `CONFLICTING` or `BLOCKED` state.
 
 GitHub's merge-group checks remain authoritative for the base and queued PRs. A later base or queue change can still make a candidate unmergeable after admission.
 

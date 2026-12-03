@@ -7,7 +7,7 @@ defmodule Aiur.LandingWatch do
   alias Aiur.Events
   alias Aiur.GitHub.{Access, CiReadiness, CIRecovery, Client, HumanReviewGate}
   alias Aiur.LandingWatch.{Classifier, ConflictRouting, ConflictUpdate, DisjointFailureCache, Journal, LandingReconciliation, LocalRead, Observer, PrRerun}
-  alias Aiur.LandingWatch.{PolicyLanding, RecoveryRuntime, RunnerQueue, TicketRouting, UnapprovedRecovery}
+  alias Aiur.LandingWatch.{ApprovedRecovery, PolicyLanding, RecoveryRuntime, RunnerQueue, TicketRouting, UnapprovedRecovery}
   alias Aiur.PrMerge.Queue
 
   @default_interval_ms 60_000
@@ -183,21 +183,22 @@ defmodule Aiur.LandingWatch do
 
   @spec process(map(), keyword()) :: :ok | {:error, term()}
   def process(%{number: number, head: head} = observation, opts) when is_integer(number) and is_binary(head) do
-    case PolicyLanding.process(observation, opts) do
-      :legacy -> process_legacy(observation, opts)
-      result -> result
+    with :ok <- Keyword.get(opts, :retry_arm_fun, &ConflictUpdate.retry_arm/2).(observation, opts),
+         :continue <- ApprovedRecovery.process(observation, opts) do
+      case PolicyLanding.process(observation, opts) do
+        :legacy -> process_legacy(observation, opts)
+        result -> result
+      end
     end
   end
 
   def process(_observation, _opts), do: :ok
 
   defp process_legacy(observation, opts) do
-    with :ok <- Keyword.get(opts, :retry_arm_fun, &ConflictUpdate.retry_arm/2).(observation, opts) do
-      if Classifier.approved_at_head?(Map.get(observation, :raw, %{})) do
-        process_approved(observation, opts)
-      else
-        UnapprovedRecovery.process(observation, opts)
-      end
+    if Classifier.approved_at_head?(Map.get(observation, :raw, %{})) do
+      process_approved(observation, opts)
+    else
+      UnapprovedRecovery.process(observation, opts)
     end
   end
 
@@ -220,7 +221,8 @@ defmodule Aiur.LandingWatch do
          {:ok, %{check_runs: runs, commit_status: commit_status}} <- LocalRead.run(ci_status, [head, opts], opts) do
       result = Classifier.ci_verdict(runs, commit_status, %{"head" => %{"sha" => head}, "draft" => Map.get(raw, "isDraft")}, required_checks: {:ok, required})
 
-      with {:ok, runs} <- hydrate_failed_jobs(runs, opts) do
+      with :continue <- ApprovedRecovery.refresh(observation, result, opts),
+           {:ok, runs} <- hydrate_failed_jobs(runs, opts) do
         handle_verdict(observation, result, runs, opts)
       end
     else

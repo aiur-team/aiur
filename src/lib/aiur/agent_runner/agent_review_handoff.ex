@@ -68,23 +68,9 @@ defmodule Aiur.AgentRunner.AgentReviewHandoff do
 
   @doc "Missing-evidence reason for the PR head, or nil when the body block and review comment both name it."
   @spec evidence_error(map(), String.t(), [map()]) :: String.t() | nil
-  def evidence_error(pr, head, reviews) do
-    cond do
-      not same_sha?(ReviewPolicy.reviewed_head(pr["body"]), head) -> "the `## Agent review` block's `Reviewed head:` is missing or stale"
-      not Enum.any?(reviews, &worker_review_at?(&1, head, get_in(pr, ["user", "login"]))) -> "no `Agent review at #{head}` PR review comment from the PR author"
-      true -> nil
-    end
-  end
-
-  defp worker_review_at?(review, head, author) do
-    is_binary(author) and review["commit_id"] == head and get_in(review, ["user", "login"]) == author and
-      String.starts_with?(review["body"] || "", "Agent review at #{head}")
-  end
+  defdelegate evidence_error(pr, head, reviews), to: ReviewPolicy
 
   defp changes_requested_at?(reviews, head), do: Enum.any?(reviews, &(&1["state"] == "CHANGES_REQUESTED" and &1["commit_id"] == head))
-
-  defp same_sha?(sha, head) when is_binary(sha), do: String.downcase(sha) == String.downcase(head)
-  defp same_sha?(_sha, _head), do: false
 
   defp refusal(identifier, state, pr, head, reason) do
     "Cannot hand ticket #{identifier} to #{state}: agent review is required and #{reason} for PR ##{pr["number"]} head #{head}. " <>

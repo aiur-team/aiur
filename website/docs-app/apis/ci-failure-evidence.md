@@ -12,6 +12,8 @@ Failed-job recovery requires Actions read/write. Test failures get up to `agent.
 
 For an approved PR with auto-merge or a merge-queue entry, current-head failures route to rework only when every failed check is PR-caused. Aiur first disables auto-merge or removes the queue entry, then names the failed jobs in the handoff. Inherited or unknown failures stay held. Cancelled and infrastructure failures keep their bounded rerun path.
 
+Before routing an approved red PR outside the queue, Aiur checks whether each failed required check ran against an older ancestor of the current base and passed on the exact current base. It reads the original base SHA from the Actions run, so a delayed or rerun job keeps its original attribution. With that evidence, the landing watcher requests one head-pinned branch update under the shared requeue cap and holds the failure out of rework.
+
 Any other recovery stop raises its attention and routes a red head to rework. A rerun in flight, or an approved head with an unreadable landing state, holds instead. A transient GitHub error holds ten minutes, then retries once before routing; an Actions 403 or 404 routes at once. A hold recorded before the head went red does not mask a later failure.
 
 With `merge_policy.main_watch.enabled`, a red head routes only when the PR caused it: a failing check passed on the base commit in MainWatch history, or never ran there. If the base is unrecorded, a check absent from all history still routes.

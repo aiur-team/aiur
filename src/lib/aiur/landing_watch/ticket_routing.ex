@@ -55,6 +55,25 @@ defmodule Aiur.LandingWatch.TicketRouting do
     Aiur.LandingWatch.emit_once(observation, marker, topic, message, "cancelled_run", true, opts)
   end
 
+  @spec request_agent_review(map(), String.t(), keyword()) :: :ok | {:error, term()}
+  def request_agent_review(observation, issue, opts) do
+    with {:ok, ^issue, state, _, false} when state not in ["foreign", "other"] <- TicketLookup.fetch(observation, opts),
+         :ok <- request_agent_review_state(issue, state, opts) do
+      comment = Keyword.get(opts, :comment_fun, &Aiur.Tracker.create_comment/2)
+      comment.(issue, "Run a fresh agent review and hand off PR ##{observation.number} at head `#{observation.head}`. The automatic base update could not carry its previous review.")
+    else
+      {:error, _} = error -> error
+      _ -> {:error, :agent_review_ticket_unavailable}
+    end
+  end
+
+  defp request_agent_review_state(_issue, "rework", _opts), do: :ok
+
+  defp request_agent_review_state(issue, state, opts) do
+    transition = Keyword.get(opts, :transition_fun, &TicketTransition.write_state/3)
+    transition.(issue, "rework", writer: :landing_watch, expected_state: state)
+  end
+
   @spec eligibility(map(), keyword()) :: term()
   def eligibility(observation, opts) do
     cond do
