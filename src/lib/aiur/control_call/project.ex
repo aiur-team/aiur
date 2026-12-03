@@ -27,6 +27,7 @@ defmodule Aiur.ControlCall.Project do
     {[:Aiur, :AgentControlCLI], :take},
     {[:Aiur, :AgentControlCLI], :release},
     {[:Aiur, :AgentControlCLI], :park},
+    {[:Aiur, :AgentControlCLI], :clear_park},
     {[:Aiur, :AgentControlCLI], :pause},
     {[:Aiur, :AgentControlCLI], :resume},
     {[:Aiur, :AgentControlCLI], :redispatch},

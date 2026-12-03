@@ -10,13 +10,13 @@ function projectCall(capture) {
   return Buffer.from(encoded, "base64").toString();
 }
 
-test("park --clear routes through resume and requires explicit IDs", () => {
+test("park --clear calls the tracker-only control and requires explicit IDs", () => {
   const { launcher, releaseDir } = setupControlRpc();
   const env = { AIUR_FAKE_RPC_MODE: "ok", AIUR_FAKE_EPMD_REGISTERED: "1" };
 
   const cleared = runControl(launcher, releaseDir, env, ["park", "--clear", "45,46"]);
   expect(cleared.status).toBe(0);
-  expect(projectCall(readFileSync(captureFile, "utf8"))).toContain('Aiur.AgentControlCLI.resume(["45", "46"]');
+  expect(projectCall(readFileSync(captureFile, "utf8"))).toContain('Aiur.AgentControlCLI.clear_park(["45", "46"]');
 
   rmSync(captureFile, { force: true });
   const invalid = runControl(launcher, releaseDir, env, ["park", "--clear"]);
