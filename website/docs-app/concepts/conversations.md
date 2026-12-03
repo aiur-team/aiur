@@ -236,6 +236,12 @@ The response (201, or 200 for a retry) names `conversation_id`, `ticket`, `threa
 
 Each start wakes the Executor with `executor.agent_conversation.started` and publishes `operator.notify.info` for host feeds. To promote a conversation to an ordinary ticket, remove its `conversation` label: its history is that ticket's.
 
+The `conversation` label also expires 24 hours after application. Aiur posts
+a reminder in the final hour and a comment when it releases the label.
+If Aiur first sees the hold after expiry, it gives one hour's notice before release.
+Remove and reapply it before expiry to start a new 24-hour period. Private
+held starts still require their own release receipt and spend-cap check.
+
 ### Private held starts
 
 Host apps can send `POST /api/v1/agent-conversations/held` with

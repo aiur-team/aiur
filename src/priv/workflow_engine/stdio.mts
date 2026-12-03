@@ -5,6 +5,8 @@ import type {Settings} from "./service.mts";
 import {missing, Unavailable} from "./store.mts";
 import {evaluateReviewPolicy} from "./review_policy.mts";
 import type {ReviewPolicyRequest} from "./review_policy.mts";
+import {evaluateOperatorHolds} from "./operator_hold.mts";
+import type {OperatorHoldRequest} from "./operator_hold.mts";
 
 const settings: Settings = JSON.parse(process.argv[2]);
 const lines = createInterface({input: process.stdin, crlfDelay: Infinity});
@@ -45,6 +47,12 @@ lines.on("line", line => {
     callback = undefined;
     if (message.error) current?.reject(new Unavailable(message.error));
     else current?.resolve(message.host_reply);
+  } else if (message.request?.op === "operator_hold.evaluate") {
+    try {
+      send({id: message.id, ok: evaluateOperatorHolds(message.request as OperatorHoldRequest)});
+    } catch {
+      send({id: message.id, error: "operator_hold_policy_unavailable"});
+    }
   } else if (typeof message.request?.op === "string" && message.request.op.startsWith("review_policy.")) {
     // These pure decisions never use the workflow lock or call the daemon back.
     try {
