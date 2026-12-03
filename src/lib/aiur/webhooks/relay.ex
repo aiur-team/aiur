@@ -3,11 +3,15 @@ defmodule Aiur.Webhooks.Relay do
 
   use GenServer
 
+  require Logger
+
   alias Aiur.Gateway.Registry
   alias Aiur.Project.Context
+  alias Aiur.Signal
   alias Aiur.Webhooks.{ModeRegistry, RelayTransport}
 
   @tick_ms 250
+  @replay_window_ms :timer.minutes(5)
   @max_jobs 512
   @max_bytes 64 * 1024 * 1024
   @max_peer_bytes 32 * 1024 * 1024
@@ -30,6 +34,10 @@ defmodule Aiur.Webhooks.Relay do
        next: 1,
        bytes: 0,
        bytes_by_peer: %{},
+       refused_peers: MapSet.new(),
+       replay_missing_reported: false,
+       replay_path: Keyword.get_lazy(opts, :replay_path, fn -> Application.app_dir(:aiur, "priv/webhook-replay") end),
+       alert: Keyword.get(opts, :alert, &Signal.alert/2),
        targets: Keyword.get(opts, :targets, &targets/1),
        record: Keyword.get(opts, :record, &record_ingress_delivery/1),
        send: Keyword.get(opts, :send, &RelayTransport.send_delivery/2),
@@ -51,9 +59,9 @@ defmodule Aiur.Webhooks.Relay do
     {:noreply, dispatch(state)}
   end
 
-  def handle_info({ref, {id, acknowledged?}}, state) when is_reference(ref) do
+  def handle_info({ref, {id, result}}, state) when is_reference(ref) do
     Process.demonitor(ref, [:flush])
-    {:noreply, if(acknowledged?, do: remove(state, id), else: release(state, id))}
+    {:noreply, handle_result(state, id, result)}
   end
 
   def handle_info({:DOWN, ref, :process, _pid, _reason}, state) do
@@ -61,6 +69,23 @@ defmodule Aiur.Webhooks.Relay do
       {id, _job} -> {:noreply, release(state, id)}
       nil -> {:noreply, state}
     end
+  end
+
+  defp handle_result(state, id, :ok), do: remove(state, id)
+  defp handle_result(state, id, :retry), do: release(state, id)
+
+  defp handle_result(state, id, {:refused, reason}) do
+    peer = state.jobs[id].peer
+
+    unless MapSet.member?(state.refused_peers, peer) do
+      message = "GitHub webhook relay refused peer #{peer} (#{reason}). Check its HTTPS tailnet URL or webhooks.relay_allowed_hosts."
+      Logger.warning(message)
+      peer_key = Base.url_encode64(peer, padding: false)
+      state.alert.("system.github_webhook.relay_peer_refused.#{peer_key}", message: message, needs_attention: true)
+    end
+
+    state = %{state | refused_peers: MapSet.put(state.refused_peers, peer)}
+    remove(state, id)
   end
 
   defp enqueue(state, peers, delivery, size) do
@@ -83,10 +108,14 @@ defmodule Aiur.Webhooks.Relay do
 
   defp dispatch(state) do
     now = state.clock.()
-    Enum.reduce(actions(state.jobs, now), state, &apply_action(&2, &1, now))
+
+    case actions(state.replay_path, state.jobs, now) do
+      {:ok, actions} -> Enum.reduce(actions, state, &apply_action(&2, &1, now))
+      {:error, reason} -> state |> report_missing_replay(reason) |> expire_waiting(now)
+    end
   end
 
-  defp actions(jobs, now) do
+  defp actions(path, jobs, now) do
     args =
       jobs
       |> Enum.sort()
@@ -94,12 +123,27 @@ defmodule Aiur.Webhooks.Relay do
         "#{id}:#{job.peer}:#{job.delivery.received_at}:#{job.attempted}:#{if(job.ref, do: 1, else: 0)}"
       end)
 
-    case System.cmd(Application.app_dir(:aiur, "priv/webhook-replay"), [Integer.to_string(now) | args]) do
-      {output, 0} -> String.split(output, "\n", trim: true)
-      _failure -> []
+    case System.cmd(path, [Integer.to_string(now) | args]) do
+      {output, 0} -> {:ok, String.split(output, "\n", trim: true)}
+      {_output, status} -> {:error, {:exit_status, status}}
     end
   rescue
-    ErlangError -> []
+    error in ErlangError -> {:error, error.original}
+  end
+
+  defp report_missing_replay(%{replay_missing_reported: false} = state, :enoent) do
+    message = "GitHub webhook relay cannot schedule deliveries because webhook-replay is missing at #{state.replay_path}."
+    Logger.error(message)
+    state.alert.("system.github_webhook.replay_binary_missing", message: message, needs_attention: true)
+    %{state | replay_missing_reported: true}
+  end
+
+  defp report_missing_replay(state, _reason), do: state
+
+  defp expire_waiting(state, now) do
+    Enum.reduce(state.jobs, state, fn {id, job}, acc ->
+      if is_nil(job.ref) and now - job.delivery.received_at >= @replay_window_ms, do: remove(acc, id), else: acc
+    end)
   end
 
   defp apply_action(state, "expire " <> id, _now), do: remove(state, String.to_integer(id))
@@ -108,7 +152,14 @@ defmodule Aiur.Webhooks.Relay do
     id = String.to_integer(raw_id)
     job = Map.fetch!(state.jobs, id)
     send = state.send
-    task = Task.Supervisor.async_nolink(Aiur.TaskSupervisor, fn -> {id, approved_target?(state.targets, job) and send.(job.peer, job.delivery) == :ok} end)
+    targets = state.targets
+
+    task =
+      Task.Supervisor.async_nolink(Aiur.TaskSupervisor, fn ->
+        result = if approved_target?(targets, job), do: send.(job.peer, job.delivery), else: :retry
+        {id, result}
+      end)
+
     put_in(state.jobs[id], %{job | attempted: now, ref: task.ref})
   end
 
