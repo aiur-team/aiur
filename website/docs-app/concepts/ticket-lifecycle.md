@@ -189,15 +189,9 @@ Some failures are not about the code and never send a ticket to `rework`:
 
 A repository whose CI runs outside hosted Actions sets `agent.ci_failed_rework: false`, and no CI failure reworks its tickets.
 
-When the poll sees a GitHub ticket enter `rework`, whoever applied the label, the
-daemon cancels the PR head's queued and running `ci` and `pr body` runs, so
-merge-queue runs get those runners. The agent's next
-push starts fresh checks. A ticket marked `body-fix` keeps its current checks running
-because updating the PR body can finish rework without a push.
-
-A rework handback without a push leaves those runs cancelled: an approved head's
-runs are rerun once so auto-merge can queue, and otherwise CI recovery raises an
-attention for that head.
+Entering rework keeps the current PR checks running. A body edit or review reply
+can complete rework on the same head and keep its results. In Aiur's repository,
+a new push starts fresh checks and supersedes the previous CI run.
 
 State writes are optimistic-concurrency guarded: they carry an `expected_state:`
 that returns `{:error, {:stale_issue_state, ...}}` when the issue has moved

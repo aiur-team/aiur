@@ -272,7 +272,7 @@ defmodule Aiur.Orchestrator.CiRecoveryTest do
 
   test "a cancelled verdict stays pending and raises one neutral skip attention", ctx do
     setup_lifecycle(ctx)
-    assert :ok = CiRecoveryStore.record_cancelled_run("3864", 42, "head-1", 99, ctx.opts)
+    assert {:ok, _} = CiRecoveryStore.update("3864", 42, &Map.put(&1, "cancelled_runs", [%{"id" => 99, "sha" => "head-1"}]), ctx.opts)
     cancelled = Map.merge(ctx.result, %{decision: :pending, pending_reason: :ci_cancelled, failures: []})
     state = lifecycle_poll(empty_orchestrator_state(), %{ctx | result: cancelled}, ctx.issue)
     assert state.ci_lifecycle.poll_cache["3864"].recovery == "rerun_skipped"

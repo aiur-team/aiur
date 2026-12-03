@@ -54,7 +54,7 @@ defmodule Aiur.Orchestrator.CiRecoveryPolicyTest do
 
   test "cancelled runs are skipped with one neutral attention", ctx do
     Agent.update(ctx.state, &%{&1 | conclusion: "cancelled"})
-    assert :ok = CIRecoveryStore.record_cancelled_run("1", 42, "head", 99, ctx.opts)
+    assert {:ok, _} = CIRecoveryStore.update("1", 42, &Map.put(&1, "cancelled_runs", [%{"id" => 99, "sha" => "head"}]), ctx.opts)
     assert %{decision: :failed, recovery: nil} = recover(ctx)
     assert Agent.get(ctx.state, & &1.posts) == []
     assert_received {:attention, "ticket.1.pr.ci_recovery.rerun_skipped", details}

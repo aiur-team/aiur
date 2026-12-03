@@ -73,39 +73,6 @@ defmodule Aiur.GitHub.CIRecoveryStore do
   defp valid_cancelled_run?(%{"id" => id, "sha" => sha}) when is_integer(id) and id > 0 and is_binary(sha), do: true
   defp valid_cancelled_run?(_), do: false
 
-  @doc "Records Actions runs cancelled by Aiur so CI recovery will not restart them."
-  @spec record_cancelled_run(String.t(), integer(), String.t(), integer(), keyword()) :: :ok | {:error, term()}
-  def record_cancelled_run(target, pr, sha, run_id, opts) do
-    case update(
-           target,
-           pr,
-           fn entry ->
-             runs = Enum.reject(entry["cancelled_runs"] || [], &(&1["id"] == run_id))
-             Map.put(entry, "cancelled_runs", [%{"id" => run_id, "sha" => sha} | runs] |> Enum.take(100))
-           end,
-           opts
-         ) do
-      {:ok, _} -> :ok
-      {:error, _} = error -> error
-    end
-  end
-
-  @spec forget_cancelled_run(String.t(), integer(), integer(), keyword()) :: :ok | {:error, term()}
-  def forget_cancelled_run(target, pr, run_id, opts) do
-    case update(
-           target,
-           pr,
-           fn entry ->
-             runs = Enum.reject(entry["cancelled_runs"] || [], &(&1["id"] == run_id))
-             Map.put(entry, "cancelled_runs", runs)
-           end,
-           opts
-         ) do
-      {:ok, _} -> :ok
-      {:error, _} = error -> error
-    end
-  end
-
   @spec claim_landing_rerun(String.t(), integer(), String.t(), pos_integer(), keyword()) :: {:ok, map()} | {:error, term()}
   def claim_landing_rerun(target, pr, head, run_id, opts) do
     update(

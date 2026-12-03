@@ -189,7 +189,7 @@ defmodule Aiur.Events.GithubCIPoller.RecoveryBaseGateTest do
 
   test "an Aiur-initiated cancellation is skipped", ctx do
     result = Map.merge(ctx.result, %{decision: :pending, pending_reason: :ci_cancelled, failures: []})
-    assert :ok = CIRecoveryStore.record_cancelled_run("3864", 42, "head", 99, ctx.opts)
+    assert {:ok, _} = CIRecoveryStore.update("3864", 42, &Map.put(&1, "cancelled_runs", [%{"id" => 99, "sha" => "head"}]), ctx.opts)
 
     assert %{decision: :pending} = Recovery.recover(ctx.issue, result, ctx.opts)
     refute_received {:rerun, _}

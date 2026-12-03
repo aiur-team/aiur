@@ -40,7 +40,9 @@ CI-wait recovery uses the [failure digest](/apis/ci-failure-evidence) and Action
 
 Landing-watch degraded-runner classification reads failed Actions job logs. When a job has a compile step, it also reads up to five recent successful main push runs and their steps to compare against that job's median. These bounded reads use `landing_watch_runner_degradation` and are memoized per poll; they claim no quota saving.
 
-Drafts are ineligible for recovery. Changes-requested PRs get one attention. Cancellation-only checks and empty check lists use the [workflow recovery policy](/apis/ci-failure-evidence). The landing watcher uses `landing_watch_cancelled_ci` to check the latest `ci` run for red armed or approved PRs, revalidate the head, and request a whole-workflow rerun.
+Drafts are ineligible for recovery. Changes-requested PRs get one attention. Cancellation-only checks and empty check lists use the [workflow recovery policy](/apis/ci-failure-evidence).
+
+The landing watcher uses `landing_watch_cancelled_ci` to check the latest `ci` run for red armed or approved PRs, revalidate the head, and request a whole-workflow rerun when job evidence confirms a timeout.
 
 Failed CI leaves queued or auto-merging approved heads in `ci-wait`. New heads wait with blocking attention until review.
 

@@ -24,9 +24,11 @@ Executor sweep names failed checks and their cause: PR-caused, inherited, infra,
 
 Otherwise it holds with one `base_inherited` or `base_unknown` attention, re-checked every poll. A `base_unknown` hold routes the red after one hour, because MainWatch may never record that base.
 
-The landing watcher checks the latest PR workflow named `ci` for a ready PR with red CI and either auto-merge armed or approval at the current head. Outside the merge queue, it revalidates the head and requests one whole-workflow rerun of a cancelled run. A newer run or a changed head supersedes the old cancellation.
+The landing watcher checks the latest PR workflow named `ci` for a ready PR with red CI and either auto-merge armed or approval at the current head. Outside the merge queue, it revalidates the head and requests one whole-workflow rerun if an attempt's job timed out.
 
-Each request spends a slot from the shared cap of four automatic requeues per 15 minutes. A full cap defers the request to a later poll. If the rerun is also cancelled, the watcher raises one attention for that run. The PR-body workflow leaves cancelled runs for this recovery.
+A job with a cancelled conclusion needs a GitHub timeout annotation. A newer run or a changed head supersedes the old cancellation.
+
+Each request spends a slot from the shared cap of four automatic requeues per 15 minutes. A full cap defers the request to a later poll. If the rerun is also cancelled, the watcher raises one attention for that run. The PR-body workflow leaves cancelled runs untouched.
 
 For linked tickets, the CI poller and landing watcher share a claim on the workflow run so they cannot both retry it. If the attempt number has not advanced ten minutes after the watcher reserves a rerun, it raises one attention for the unconfirmed submission.
 
