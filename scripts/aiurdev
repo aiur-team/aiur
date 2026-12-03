@@ -313,11 +313,21 @@ ownerless_lock_is_stale() {
   [ "$((now - modified))" -ge "$build_lock_stale_seconds" ]
 }
 
+exit_on_build_lock_signal() {
+  local exit_code="$1"
+
+  release_build_lock
+  trap - EXIT
+  exit "$exit_code"
+}
+
 acquire_build_lock() {
   local owner_pid waited=0 owner_tmp
 
   build_lock_held=0
-  trap 'release_build_lock' EXIT INT TERM
+  trap 'release_build_lock' EXIT
+  trap 'exit_on_build_lock_signal 130' INT
+  trap 'exit_on_build_lock_signal 143' TERM
   mkdir -p "$elixir_dir/_build"
   owner_tmp="${build_lock_dir}.owner.$$"
   printf '%s %s\n' "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$owner_tmp"
@@ -425,7 +435,6 @@ ensure_built() {
   [ "${AIUR_SKIP_BUILD:-0}" = "1" ] && return 0
 
   acquire_build_lock
-  trap 'release_build_lock' EXIT INT TERM
   ensure_built_locked || status=$?
   release_build_lock
   trap - EXIT INT TERM
@@ -475,7 +484,6 @@ ensure_control_surface() {
   release_ready && return 0
 
   acquire_build_lock
-  trap 'release_build_lock' EXIT INT TERM
   if ! release_ready; then
     ensure_built_locked || status=$?
   fi

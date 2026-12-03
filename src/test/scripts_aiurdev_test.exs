@@ -226,6 +226,8 @@ defmodule ScriptsAiurdevTest do
     File.mkdir_p!(lock)
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(lock) end)
 
+    # executor-wait already bypasses the lock on the integration branch; keep
+    # this explicit guard so a future classification change cannot regress it.
     for command <- ["status", "executor-wait"] do
       {out, 0} =
         run_shim([command], [
