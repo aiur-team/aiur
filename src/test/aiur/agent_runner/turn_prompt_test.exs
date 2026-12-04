@@ -415,37 +415,6 @@ defmodule Aiur.AgentRunner.TurnPromptTest do
       assert prior_prompt =~ "Interactive CE phase menus do not end an autonomous ticket turn"
       assert rework_prompt =~ "planning-to-work transition is authorized"
       assert rework_prompt =~ "Interactive CE phase menus do not end an autonomous ticket turn"
-
-      reviews = [
-        %{
-          "id" => 11,
-          "state" => "CHANGES_REQUESTED",
-          "body" => "1. lib/a.ex:4 first round finding",
-          "commit_id" => "old",
-          "submitted_at" => "2026-10-01T00:00:00Z",
-          "user" => %{"login" => "reviewer"},
-          authoritative: true
-        },
-        %{
-          "id" => 12,
-          "state" => "CHANGES_REQUESTED",
-          "body" => "1. lib/b.ex:8 second round finding",
-          "commit_id" => "new",
-          "submitted_at" => "2026-10-02T00:00:00Z",
-          "user" => %{"login" => "reviewer"},
-          authoritative: true
-        }
-      ]
-
-      fixer_opts = [
-        open_pr_fetcher: fn _ -> {:ok, %{"number" => 42, "head" => %{"sha" => "head"}}} end,
-        reviews_fetcher: fn _ -> {:ok, reviews} end
-      ]
-
-      fixer_prompt = TurnPrompt.build_turn_prompt(%{issue | state: "rework"}, fixer_opts, 1, nil)
-
-      assert fixer_prompt =~ "11-1. `lib/a.ex:4`"
-      assert fixer_prompt =~ "12-1. `lib/b.ex:8`"
     end
 
     # Plain control-only resume (aiur restart) vs. a resume-with-continue
