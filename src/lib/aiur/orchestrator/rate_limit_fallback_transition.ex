@@ -37,10 +37,7 @@ defmodule Aiur.Orchestrator.RateLimitFallbackTransition do
     # Prove the ledger is writable before changing routing. Only confirmed
     # writes grant ownership, since an operator can add the same model label.
     with :ok <- Reasons.record_fallback(id, false, opts) do
-      case context.add_label.(id, "model:#{backend}") do
-        :ok -> confirm_ownership(id, backend, opts)
-        {:error, reason} = error -> if(definite_failure?(reason), do: error, else: {:unknown_route, reason})
-      end
+      confirm_engage(context.add_label.(id, "model:#{backend}"), id, backend, opts)
     end
   end
 
@@ -54,6 +51,11 @@ defmodule Aiur.Orchestrator.RateLimitFallbackTransition do
       retain_on_rejection(context.remove_label.(id, "model:#{backend}"), id, backend, opts)
     end
   end
+
+  defp confirm_engage(:ok, id, backend, opts), do: confirm_ownership(id, backend, opts)
+
+  defp confirm_engage({:error, reason} = error, _id, _backend, _opts),
+    do: if(definite_failure?(reason), do: error, else: {:unknown_route, reason})
 
   defp confirm_ownership(id, backend, opts) do
     case Reasons.record_fallback(id, backend, opts) do

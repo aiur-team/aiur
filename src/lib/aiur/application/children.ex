@@ -15,6 +15,7 @@ defmodule Aiur.Application.Children do
   alias Aiur.Instance.{Heartbeat, LeaseStore, RepositoryLeader}
   alias Aiur.Orchestrator.{InstanceHeartbeatMetadata, PremiseChanges}
   alias Aiur.Project.Supervisors, as: ProjectSupervisors
+  alias Aiur.TicketLedger.ReasonLabelRetirement
 
   @doc """
   Build the supervision children for the given run shape.
@@ -445,11 +446,8 @@ defmodule Aiur.Application.Children do
     {Aiur.OpenTicketSource, poll_on_start: Application.get_env(:aiur, :open_ticket_poll?, dashboard? or github_tracker?)}
   end
 
-  defp reason_label_retirement_child(true, []) do
-    if Application.get_env(:aiur, :open_ticket_poll?, true) do
-      Aiur.TicketLedger.ReasonLabelRetirement.primary_child(&Aiur.OpenTicketSource.subscribe/0, &Aiur.OpenTicketSource.snapshot/0)
-    end
-  end
+  defp reason_label_retirement_child(true, []),
+    do: ReasonLabelRetirement.primary_child(&Aiur.OpenTicketSource.subscribe/0, &Aiur.OpenTicketSource.snapshot/0)
 
   defp reason_label_retirement_child(_github?, _projects), do: nil
 
