@@ -267,6 +267,7 @@ defmodule Aiur.Orchestrator.PressureAdmission do
        do: "CPU pressure #{pressure}% is in the target band; hold expired, envelope increased to #{next}"
 
   defp envelope_reason(next, previous, _pressure, _target, _count, _fresh?, _limit) when next > previous, do: "CPU pressure below ramp threshold; envelope increased to #{next}"
+
   defp envelope_reason(_next, _previous, pressure, target, _count, _fresh?, _limit) when is_number(target) and pressure >= target,
     do: "holding: CPU pressure #{pressure}% is at or above target #{target}%"
 
