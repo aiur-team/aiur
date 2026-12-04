@@ -109,21 +109,19 @@ defmodule Aiur.BuildQueue.ListCommands do
   defp open_members(state, {:add, ids, _}) do
     max_age = Settings.observation_max_age_ms(state.settings)
 
-    case state.tracker.open_issue_labels(max_age) do
-      {:ok, labels, observed_at} ->
-        now = state.clock.()
-        missing = Enum.reject(ids, &Map.has_key?(labels, &1))
+    # A stale or unavailable observation treats every ID as not yet observed: queue it pending unless a closure read shows it closed.
+    {labels, missing} =
+      case state.tracker.open_issue_labels(max_age) do
+        {:ok, labels, observed_at} ->
+          now = state.clock.()
+          if observed_at > now or now - observed_at > max_age, do: {%{}, ids}, else: {labels, Enum.reject(ids, &Map.has_key?(labels, &1))}
 
-        cond do
-          observed_at > now or now - observed_at > max_age -> {:error, :inputs_unavailable}
-          # The listing holds only open issues, so only a closure read tells a closed issue from one not yet polled.
-          Enum.any?(missing, &match?({:ok, %{open?: false}}, Observer.closure(state, &1))) -> {:error, :closed}
-          true -> {:ok, labels, missing}
-        end
+        _ ->
+          {%{}, ids}
+      end
 
-      _ ->
-        {:error, :inputs_unavailable}
-    end
+    # The listing holds only open issues, so only a closure read tells a closed issue from one not yet polled.
+    if Enum.any?(missing, &match?({:ok, %{open?: false}}, Observer.closure(state, &1))), do: {:error, :closed}, else: {:ok, labels, missing}
   end
 
   defp open_members(_state, _command), do: {:ok, %{}, []}
