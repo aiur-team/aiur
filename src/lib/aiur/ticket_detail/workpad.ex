@@ -15,17 +15,21 @@ defmodule Aiur.TicketDetail.Workpad do
   end
 
   defp fetch(identifier) do
-    with bot when is_binary(bot) <- Config.bot_account(),
+    authors = [Config.bot_account(), Config.daemon_account()] |> Enum.reject(&is_nil/1) |> Enum.uniq_by(&String.downcase/1)
+
+    with [_ | _] <- authors,
          {:ok, comments, _etag} <- Client.fetch_issue_comments_conditional(identifier, []) do
-      {:ok, comments |> Enum.filter(&bot_workpad?(&1, bot)) |> Enum.max_by(&(&1["updated_at"] || ""), fn -> %{} end) |> Map.get("body")}
+      {:ok, comments |> Enum.filter(&trusted_workpad_author?(&1, authors)) |> Enum.max_by(&(&1["updated_at"] || ""), fn -> %{} end) |> Map.get("body")}
     else
       {:error, _reason} = error -> error
       _unavailable -> {:ok, nil}
     end
   end
 
-  defp bot_workpad?(comment, bot) do
+  @doc false
+  @spec trusted_workpad_author?(map(), [String.t()]) :: boolean()
+  def trusted_workpad_author?(comment, authors) do
     login = get_in(comment, ["user", "login"])
-    is_binary(login) and String.downcase(login) == String.downcase(bot) and AgentWorkpad.workpad?(comment["body"])
+    is_binary(login) and String.downcase(login) in authors and AgentWorkpad.workpad?(comment["body"])
   end
 end

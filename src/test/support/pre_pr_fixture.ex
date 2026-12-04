@@ -110,6 +110,8 @@ defmodule Aiur.PrePrFixture do
     env = [
       {"AIUR_ENGINE", @engine},
       {"AIUR_AGENT_WORKSPACE", repo},
+      # Empty unless a case opts into agent publication (#5701).
+      {"AIUR_GITHUB_CREDENTIAL_FILE", Keyword.get(opts, :credential_file, "")},
       {"AIUR_BASE_BRANCH", "main"},
       {"HOME", Path.join(fixture, "home")},
       {"TMPDIR", fixture},

@@ -33,6 +33,35 @@ defmodule AiurEnginePrePrTest do
     refute Enum.any?(File.ls!(fixture), &String.starts_with?(&1, "aiur-pre-pr."))
   end
 
+  test "agent pre-pr records local gates without calling gh" do
+    fixture = fixture("agent-local-evidence")
+    repo = Path.join(fixture, "repo")
+    git!(repo, ["switch", "-c", "feature"])
+    gh_marker = Path.join(fixture, "gh-called")
+    gh = Path.join(fixture, "bin/gh")
+    File.write!(gh, "#!/usr/bin/env bash\ntouch '#{gh_marker}'\nexit 90\n")
+    File.chmod!(gh, 0o755)
+
+    {output, status} = run_pre_pr(fixture, repo, gate_mode: "pass", selector_mode: "scoped")
+
+    assert status == 0
+    assert output =~ "PASS lint-guards"
+    assert output =~ "PASS local pre-pr evidence (daemon attaches it after publication)"
+    refute File.exists?(gh_marker)
+  end
+
+  test "agent publication pre-pr still refreshes the PR body through gh" do
+    fixture = fixture("agent-publication-refresh")
+    repo = Path.join(fixture, "repo")
+    git!(repo, ["switch", "-c", "feature"])
+
+    {output, _status} =
+      run_pre_pr(fixture, repo, gate_mode: "pass", selector_mode: "scoped", credential_file: Path.join(fixture, "agent-token"))
+
+    refute output =~ "daemon attaches it after publication"
+    assert output =~ "refresh-pr-body-evidence"
+  end
+
   test "pre-pr does not merge main after two non-conflicting base moves" do
     fixture = fixture("two-base-moves")
     repo = Path.join(fixture, "repo")
@@ -50,10 +79,15 @@ defmodule AiurEnginePrePrTest do
 
     git!(repo, ["switch", "feature"])
     head = git_output!(repo, ["rev-parse", "HEAD"])
+    main_tip = git_output!(repo, ["rev-parse", "main"])
+    tested_base = git_output!(repo, ["merge-base", "HEAD", "main"])
     commit_count = git_output!(repo, ["rev-list", "--count", "HEAD"])
     tree = git_output!(repo, ["rev-parse", "HEAD^{tree}"])
 
-    {_output, _status} = run_pre_pr(fixture, repo)
+    {output, _status} = run_pre_pr(fixture, repo)
+
+    assert output =~ "Base SHA: #{tested_base}\n"
+    assert output =~ "Integration SHA: #{main_tip}\n"
 
     assert git_output!(repo, ["rev-parse", "HEAD"]) == head
     assert git_output!(repo, ["rev-list", "--count", "HEAD"]) == commit_count

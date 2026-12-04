@@ -1,7 +1,8 @@
 defmodule Aiur.AgentRunner.AgentReviewHandoffTest do
-  use ExUnit.Case, async: true
+  use Aiur.TestSupport
 
   alias Aiur.AgentRunner.{AgentReviewHandoff, MergePolicyPrompt, ReworkHandoffGuard}
+  alias Aiur.GitHub.Config
   alias Aiur.{Issue, LandingWatch}
   alias Aiur.LandingWatch.Journal
 
@@ -69,6 +70,25 @@ defmodule Aiur.AgentRunner.AgentReviewHandoffTest do
 
   test "a handoff with current-head evidence is written and Aiur arms auto-merge at that head" do
     assert {:ok, _} = write(opts(aiur_pr(@head, @head, passing_receipt(@head)), [review(@head)]))
+    assert_received {:written, "ci-wait"}
+    assert_received {:armed, "PR_91", @head}
+  end
+
+  test "a current-head agent review posted under the configured daemon actor is trusted" do
+    write_workflow_file!(Workflow.workflow_file_path(),
+      tracker_kind: "github",
+      tracker_repo: "owner/repo",
+      tracker_bot_account: "worker",
+      tracker_github_app_account: "aiur-publication[bot]"
+    )
+
+    daemon_actor = Config.daemon_account()
+    assert daemon_actor == "aiur-publication[bot]"
+
+    daemon_review =
+      review(@head, daemon_actor)
+
+    assert {:ok, _} = write(opts(aiur_pr(@head, @head, passing_receipt(@head)), [daemon_review]))
     assert_received {:written, "ci-wait"}
     assert_received {:armed, "PR_91", @head}
   end
