@@ -39,7 +39,10 @@ defmodule Aiur.Orchestrator.StaleVerdictInput do
 
   defp comment_created_at(event) do
     comment = Map.get(event, :comment) || Map.get(event, "comment") || %{}
-    value = Map.get(comment, :created_at) || Map.get(comment, "created_at")
+
+    value =
+      Map.get(comment, :updated_at) || Map.get(comment, "updated_at") || Map.get(comment, :created_at) ||
+        Map.get(comment, "created_at")
 
     case value do
       %DateTime{} = datetime ->

@@ -24,6 +24,19 @@ defmodule Aiur.Orchestrator.StaleVerdictInputTest do
     refute StaleVerdictInput.stale?(queue, "MT-8065", comment)
   end
 
+  test "keeps an older comment that was edited after the verdict" do
+    queue = verdict_queue()
+
+    edited_comment = %{
+      comment: %{
+        "created_at" => DateTime.add(DateTime.utc_now(), -2, :second) |> DateTime.to_iso8601(),
+        "updated_at" => DateTime.add(DateTime.utc_now(), 2, :second) |> DateTime.to_iso8601()
+      }
+    }
+
+    refute StaleVerdictInput.stale?(queue, "MT-8065", edited_comment)
+  end
+
   defp verdict_queue do
     AgentQueue.operator_message("MT-8065", "creator verdict",
       action_id: "action-1",
