@@ -45,4 +45,21 @@ defmodule Aiur.TestSupport.CIPollerFixture do
   def poll(targets, opts) do
     GithubCIPoller.poll(targets, Keyword.put_new(opts, :required_check_fetcher, fn _ -> {:ok, []} end))
   end
+
+  defmodule BlockingRequest do
+    @moduledoc false
+
+    use GenServer
+
+    def start_link(owner), do: GenServer.start_link(__MODULE__, owner)
+
+    @impl GenServer
+    def init(owner), do: {:ok, owner}
+
+    @impl GenServer
+    def handle_call(:block, _from, owner) do
+      send(owner, :request_blocked)
+      {:noreply, owner}
+    end
+  end
 end
