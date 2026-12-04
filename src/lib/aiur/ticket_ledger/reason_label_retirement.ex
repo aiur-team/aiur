@@ -3,7 +3,7 @@ defmodule Aiur.TicketLedger.ReasonLabelRetirement do
 
   require Logger
 
-  alias Aiur.{CodingAgent, Config, Project}
+  alias Aiur.{CodingAgent, Config, Project, TestRunState}
   alias Aiur.GitHub.Client
   alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.OpenTicketSource.Snapshot
@@ -20,7 +20,7 @@ defmodule Aiur.TicketLedger.ReasonLabelRetirement do
   end
 
   defp run_project do
-    if Application.get_env(:aiur, :open_ticket_poll?, true) and Config.tracker_kind() == "github" do
+    if enabled?() and Config.tracker_kind() == "github" do
       %Snapshot{status: :available, truncated?: true}
       |> run(GitHubConfig.label_prefix())
       |> finish()
@@ -36,10 +36,12 @@ defmodule Aiur.TicketLedger.ReasonLabelRetirement do
   defp watch_listing(subscribe, snapshot) do
     prefix = GitHubConfig.label_prefix()
 
-    if not Reasons.retirement_complete?(prefix, []) and subscribe.() == :ok do
+    if enabled?() and not Reasons.retirement_complete?(prefix, []) and subscribe.() == :ok do
       sweep_listing(snapshot, prefix)
     end
   end
+
+  defp enabled?, do: Application.get_env(:aiur, :open_ticket_poll?, true) and not TestRunState.active?()
 
   defp sweep_listing(snapshot, prefix) do
     with %Snapshot{status: :available} = held <- snapshot.() do
