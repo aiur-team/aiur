@@ -179,7 +179,7 @@ sys.exit(result.returncode)
                                  '--deny-merge', '--output', str(aiur)], capture_output=True)
         self.assertNotEqual(result.returncode, 0)
 
-    def test_standalone_wrapper_does_not_read_credential_file(self):
+    def test_tokens_only_reach_real_gh_from_credential_file(self):
         # dirname is a sibling helper invoked before real gh, including by bootstrap.
         helpers = self.root / 'helpers'
         helpers.mkdir()
@@ -205,7 +205,7 @@ print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())
         credential.write_text('file-secret\n')
         result = self.run_gh('api', 'repos/o/r/issues/4', env=env | {'AIUR_GITHUB_CREDENTIAL_FILE': str(credential), 'AIUR_GITHUB_BUDGET_KEY': ''})
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.requests()[-1]['token'], '')
+        self.assertEqual(self.requests()[-1]['token'], 'file-secret')
         self.assertFalse('secret' in (self.root / 'sibling').read_text(), 'a sibling inherited a synthetic credential')
 
     def test_budget_identity_and_disabled_budget(self):

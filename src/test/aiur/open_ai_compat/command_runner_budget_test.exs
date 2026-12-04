@@ -90,7 +90,7 @@ defmodule Aiur.OpenAICompat.CommandRunnerBudgetTest do
     refute "host-github-token-sentinel" in args
     refute "host-gh-token-sentinel" in args
 
-    refute "AIUR_GITHUB_CREDENTIAL_FILE" in args
+    assert ["--setenv", "AIUR_GITHUB_CREDENTIAL_FILE", AgentGitHubGuard.agent_token_path()] in Enum.chunk_every(args, 3, 1, :discard)
   end
 
   # Future regression guard for the already-merged environment repair (#2845).
@@ -107,7 +107,7 @@ defmodule Aiur.OpenAICompat.CommandRunnerBudgetTest do
     child_env = output |> String.split("\n", trim: true) |> Map.new(&List.to_tuple(String.split(&1, "=", parts: 2)))
 
     for name <- names, do: refute(Map.has_key?(child_env, name))
-    refute Map.has_key?(child_env, "AIUR_GITHUB_CREDENTIAL_FILE")
+    assert child_env["AIUR_GITHUB_CREDENTIAL_FILE"] == AgentGitHubGuard.agent_token_path()
   end
 
   test "a real sandbox writes to the host-shared budget database", %{workspace: workspace, budget: budget} do
@@ -143,22 +143,19 @@ defmodule Aiur.OpenAICompat.CommandRunnerBudgetTest do
         File.chmod!(fake_gh, 0o755)
         old_path = System.get_env("PATH")
         System.put_env("PATH", fake_bin <> ":" <> old_path)
-        token = "sandbox-absolute-token"
-        legacy_credential_file = Path.join(budget, "agent-token")
 
         on_exit(fn ->
           System.put_env("PATH", old_path)
         end)
 
         :ok = AgentGitHubGuard.install(workspace)
-        :no_credential = AgentGitHubGuard.ensure_agent_token_file(token: token, path: legacy_credential_file)
-        refute File.exists?(legacy_credential_file)
+        :ok = AgentGitHubGuard.ensure_agent_token_file(token: "sandbox-absolute-token")
 
         assert %{"success" => true, "output" => "guarded\n"} =
                  CommandRunner.run(workspace, "#{fake_gh} api repos/owner/repo/issues/1477", sandbox_executable: bwrap)
 
         assert File.read!(calls) == "api repos/owner/repo/issues/1477 --include\n"
-        assert [] = Budget.snapshot(token, state_dir: budget, enabled?: true).admissions
+        assert [_admission] = Budget.snapshot("sandbox-absolute-token", state_dir: budget, enabled?: true).admissions
 
       _unavailable ->
         :ok
