@@ -297,15 +297,12 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
   end
 
   defp reconcile_ci_wait_reason(state, issue, result) do
-    merge_queued_label = "#{Aiur.GitHub.Config.label_prefix()}:merge-queued"
-    desired? = is_map(result[:merge_queue_entry])
-    current? = merge_queued_label in List.wrap(issue.labels)
-
-    if desired? == current? do
-      state
-    else
-      Transition.transition_ci_ticket(state, issue, @ci_wait_state, & &1, ci_wait_reason_modifiers(result))
+    case Aiur.TicketLedger.Reasons.replace_ci(issue.identifier, ci_wait_reason_modifiers(result)) do
+      :ok -> :ok
+      {:error, reason} -> Logger.warning("CI waiting reason could not be recorded: #{inspect(reason)}")
     end
+
+    state
   end
 
   defp human_review_ci_replay?(%State{} = state, %Issue{} = issue, result) do

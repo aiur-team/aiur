@@ -98,6 +98,7 @@ defmodule Aiur.Orchestrator.WaitingReason do
     row
     |> Map.put(:waiting, waiting)
     |> Map.put(:dispatch_wait, Dispatch.for_row(row, state, now))
+    |> Aiur.TicketLedger.Reasons.project(Aiur.GitHub.Config.label_prefix())
   end
 
   defp wait_facts(row, state, now) do

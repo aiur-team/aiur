@@ -77,7 +77,8 @@
   `switch_model_on_ratelimit` above (opt-in, new claims only), this is
   default-on and acts on a running agent. Set it to `""` to disable. After
   upgrading an existing GitHub workflow, run `aiur init` once to provision the
-  marker and `model:claude` labels used by the automatic switch. Headless Claude
+  `model:claude` label used by the automatic switch. Aiur records ownership of
+  the switch in the local ticket ledger. Headless Claude
   currently runs on the orchestrator host, so Aiur leaves Codex agents on SSH
   worker workspaces parked instead of moving them to an unrunnable backend.
   An agent paused on a usage limit for ten minutes also moves to its

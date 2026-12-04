@@ -32,6 +32,10 @@
       "label": "Parked",
       "cls": "idle"
     },
+    "rate-limit-fallback": {
+      "label": "agent:rate-limit-fallback",
+      "cls": "active"
+    },
     "merge-queued": {
       "label": "agent:merge-queued",
       "cls": "queued"

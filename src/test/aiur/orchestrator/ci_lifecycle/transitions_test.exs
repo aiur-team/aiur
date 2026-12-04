@@ -214,6 +214,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.TransitionsTest do
       recorder = start_recorder(topic)
 
       issue = issue(identifier, "ci-wait")
+      assert :ok = Aiur.TicketLedger.Reasons.replace_ci(identifier, ["merge-queued"])
 
       state =
         issue
@@ -231,10 +232,9 @@ defmodule Aiur.Orchestrator.CiLifecycle.TransitionsTest do
 
       assert_received {:recorded, 1, {:tracker_update, ^identifier, "in-progress", [expected_state: "ci-wait"]}}
 
-      assert_received {:recorded, 2, {:label_removed, ^identifier, "agent:merge-queued"}}
-      assert_received {:recorded, 3, {:label_removed, ^identifier, "agent:ci-red"}}
+      assert Aiur.TicketLedger.Reasons.present(identifier) == []
 
-      assert_received {:recorded, 4,
+      assert_received {:recorded, 2,
                        {:event,
                         %{
                           topic: ^topic,
@@ -244,8 +244,8 @@ defmodule Aiur.Orchestrator.CiLifecycle.TransitionsTest do
                           message: "CI passed for the current PR head"
                         }}}
 
-      assert_received {:recorded, 5, {:agent_queue_updated, ^identifier, _item_id, false}}
-      assert_received {:recorded, 6, {:resume_agent, _request_id, 101}}
+      assert_received {:recorded, 3, {:agent_queue_updated, ^identifier, _item_id, false}}
+      assert_received {:recorded, 4, {:resume_agent, _request_id, 101}}
 
       assert next.running[identifier].issue.state == "in-progress"
       assert next.running[identifier].control.status == :paused

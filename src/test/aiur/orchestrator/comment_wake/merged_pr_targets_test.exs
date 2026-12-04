@@ -4,7 +4,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
   import ExUnit.CaptureLog
 
   alias Aiur.{Issue, TrackerIdentity}
-  alias Aiur.Orchestrator.{CommentWake, EventTopics, MergeStateWriter, State, TrackerTasks}
+  alias Aiur.Orchestrator.{CommentWake, EventTopics, State, TrackerTasks}
   alias Aiur.Orchestrator.MergedTicketReconciler.StrandedWork
 
   defp base_state do
@@ -118,6 +118,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
       }
 
       parent = self()
+      assert :ok = Aiur.TicketLedger.Reasons.replace_ci(issue.identifier, ["merge-queued"])
 
       log =
         capture_log(fn ->
@@ -158,7 +159,8 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
       assert log =~ "store_unavailable"
       refute log =~ "merge_terminal_write_failed"
       assert_received :reconciliation_marker_attempted
-      assert_received {:label_removed, "176", "agent:merge-queued"}
+      assert Aiur.TicketLedger.Reasons.present("176") == []
+      refute_received {:label_removed, "176", _}
       refute_received {:alert, "ticket.176.agent.attention.merge_reference_bookkeeping_failed"}
       assert_receive {:triage_comment, "176", body}, 1000
       assert body =~ "PR 901 referencing this ticket merged"
@@ -243,23 +245,6 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
       assert_receive {^ref, result}, 1000
       assert {:handled, next} = TrackerTasks.result(state, ref, result)
       assert next.last_polled_issues["176"].state == "done"
-    end
-
-    test "a refs-only merge keeps merge-queued if removing it would leave no agent state label" do
-      parent = self()
-      issue = %Issue{id: "176", identifier: "176", labels: ["agent:merge-queued"]}
-
-      assert :ok =
-               MergeStateWriter.clear_nonterminal_merge_queued("176",
-                 label_prefix: "agent",
-                 fetch_issue_states_fun: fn ["176"] -> {:ok, [issue]} end,
-                 remove_merge_queued_label_fun: fn identifier, label ->
-                   send(parent, {:label_removed, identifier, label})
-                   :ok
-                 end
-               )
-
-      refute_received {:label_removed, "176", "agent:merge-queued"}
     end
 
     # #2609 fail-safe direction: no body is no closing evidence. The poll-cycle

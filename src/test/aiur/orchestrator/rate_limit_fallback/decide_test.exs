@@ -1,7 +1,7 @@
 Code.require_file("fixture.ex", __DIR__)
 
 defmodule Aiur.Orchestrator.RateLimitFallback.DecideTest do
-  use ExUnit.Case, async: true
+  use Aiur.TestSupport
   import Aiur.RateLimitFallbackFixture, only: [fallback_entry: 1, recovered_state: 0]
 
   alias Aiur.Issue
@@ -315,9 +315,9 @@ defmodule Aiur.Orchestrator.RateLimitFallback.DecideTest do
 
   describe "fallback_engaged?/1" do
     test "true only when the durable marker label is present" do
-      refute RateLimitFallback.fallback_engaged?(%Issue{labels: ["model:claude"]})
-      assert RateLimitFallback.fallback_engaged?(%Issue{labels: ["model:claude", @marker_label]})
-      assert RateLimitFallback.fallback_engaged?(%Issue{labels: [@marker_label]}, " Agent:Rate-Limit-Fallback ")
+      refute RateLimitFallback.fallback_engaged?(%Issue{identifier: "repo#1", labels: ["model:claude"]})
+      assert RateLimitFallback.fallback_engaged?(%Issue{identifier: "repo#1", labels: ["model:claude", @marker_label]})
+      assert RateLimitFallback.fallback_engaged?(%Issue{identifier: "repo#1", labels: [@marker_label]}, marker_label: "Agent:Rate-Limit-Fallback")
     end
   end
 end

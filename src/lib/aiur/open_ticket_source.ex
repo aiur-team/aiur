@@ -52,6 +52,7 @@ defmodule Aiur.OpenTicketSource do
   alias Aiur.GitHub.{Access, Config, Issues, ViewStateSweep}
   alias Aiur.Issue
   alias Aiur.OpenTicketSource.{Fetch, Snapshot}
+  alias Aiur.TicketLedger.ReasonLabelRetirement
   alias Aiur.Webhooks.ModeRegistry
 
   @topic "open_tickets:changed"
@@ -139,7 +140,8 @@ defmodule Aiur.OpenTicketSource do
       fetch_started_at: nil,
       fetch_events: :queue.new(),
       fetch_again?: false,
-      fetch_waiters: []
+      fetch_waiters: [],
+      retirement: if(Keyword.get(opts, :retire_reason_labels?, false), do: :pending)
     }
 
     state = %{state | repo: resolve_repo(state.repo_fun)}
@@ -173,6 +175,14 @@ defmodule Aiur.OpenTicketSource do
   # The one boot listing establishes the baseline; it must not hold snapshot
   # callers behind the broker's multi-page REST read.
   def handle_info(:poll, state), do: {:noreply, start_fetch(state, false)}
+
+  def handle_info({ref, result}, %{retirement: %{ref: ref}} = state) do
+    Process.demonitor(ref, [:flush])
+    {:noreply, %{state | retirement: ReasonLabelRetirement.finish(result)}}
+  end
+
+  def handle_info({:DOWN, ref, :process, _pid, reason}, %{retirement: %{ref: ref}} = state),
+    do: {:noreply, %{state | retirement: ReasonLabelRetirement.finish({:error, reason})}}
 
   def handle_info({ref, result}, %{fetch_task: %{ref: ref}} = state) do
     Process.demonitor(ref, [:flush])
@@ -215,8 +225,6 @@ defmodule Aiur.OpenTicketSource do
   end
 
   def handle_info(_message, state), do: {:noreply, state}
-
-  # -- event-stream projection ---------------------------------------------
 
   # The `:issue` and `:issue_labels` type subscriptions are repo-wide, so a
   # multi-repo fleet delivers other repos' issues here; only the source's own
@@ -436,6 +444,8 @@ defmodule Aiur.OpenTicketSource do
     events = :queue.to_list(state.fetch_events)
     state = %{state | fetch_events: :queue.new()}
     state = Enum.reduce(events, state, fn {owner, repo, id, change}, acc -> reconcile_issue(acc, owner, repo, id, change) end)
+
+    state = %{state | retirement: ReasonLabelRetirement.maybe_start(state.retirement, state.snapshot, state.label_prefix)}
 
     if state.fetch_again? do
       start_fetch(%{state | fetch_again?: false}, false)

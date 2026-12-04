@@ -1,8 +1,7 @@
 Code.require_file("fixture.ex", __DIR__)
 
 defmodule Aiur.Orchestrator.RateLimitFallback.EngagementAndHandoffTest do
-  use ExUnit.Case, async: true
-  import Aiur.TestSupport, only: [receive_barrier: 1]
+  use Aiur.TestSupport
 
   import Aiur.RateLimitFallbackFixture,
     only: [fallback_state: 1, fallback_state: 2, fallback_entry: 1, record_started_dispatch: 2, reconcile_opts: 0, reconcile_opts: 1, assert_label_ops: 1]
@@ -91,12 +90,11 @@ defmodule Aiur.Orchestrator.RateLimitFallback.EngagementAndHandoffTest do
       assert result.completed == MapSet.new(["1"])
 
       assert_label_ops([
-        {:add, "repo#1", @marker_label},
         {:add, "repo#1", "model:claude"}
       ])
 
       assert_received {:teardown, "repo#1", :rate_limit_fallback}
-      assert_received {:dispatch, %Issue{labels: ["model:claude", @marker_label], selected_backend: "claude"}, nil, "worker-2"}
+      assert_received {:dispatch, %Issue{labels: ["model:claude"], selected_backend: "claude"}, nil, "worker-2"}
       refute_received {:label_op, _}
     end
 
@@ -133,7 +131,7 @@ defmodule Aiur.Orchestrator.RateLimitFallback.EngagementAndHandoffTest do
       assert result.claimed == MapSet.new(["1"])
     end
 
-    test "removes the inert marker when adding the routing label fails" do
+    test "does not treat incomplete fallback routing as engaged" do
       state = fallback_state([])
       test_pid = self()
 
@@ -162,13 +160,11 @@ defmodule Aiur.Orchestrator.RateLimitFallback.EngagementAndHandoffTest do
       assert {1, _deadline} = result.fallback_backoff["1"]
 
       assert_label_ops([
-        {:add, "repo#1", @marker_label},
-        {:add, "repo#1", "model:claude"},
-        {:remove, "repo#1", @marker_label}
+        {:add, "repo#1", "model:claude"}
       ])
     end
 
-    test "restores routing when removing the marker fails" do
+    test "keeps the fallback engaged when removing its route fails" do
       state = fallback_state(["model:claude", @marker_label])
       test_pid = self()
 
@@ -183,8 +179,8 @@ defmodule Aiur.Orchestrator.RateLimitFallback.EngagementAndHandoffTest do
             remove_label_fun: fn identifier, label ->
               send(test_pid, {:label_op, {:remove, identifier, label}})
 
-              if label == @marker_label,
-                do: {:error, :marker_remove_failed},
+              if label == "model:claude",
+                do: {:error, :route_remove_failed},
                 else: :ok
             end,
             teardown_fun: fn _, _, _ -> flunk("must not tear down after a label-write failure") end,
@@ -196,9 +192,7 @@ defmodule Aiur.Orchestrator.RateLimitFallback.EngagementAndHandoffTest do
       assert {1, _deadline} = result.fallback_backoff["1"]
 
       assert_label_ops([
-        {:remove, "repo#1", "model:claude"},
-        {:remove, "repo#1", @marker_label},
-        {:add, "repo#1", "model:claude"}
+        {:remove, "repo#1", "model:claude"}
       ])
     end
 
@@ -346,7 +340,6 @@ defmodule Aiur.Orchestrator.RateLimitFallback.EngagementAndHandoffTest do
       assert map_size(result.running) == 3
       assert_receive {:teardown, _identifier}, 1000
       refute_receive {:teardown, _identifier}, 100
-      assert_receive {:label_op, {:add, _, @marker_label}}, 1000
       assert_receive {:label_op, {:add, _, "model:claude"}}, 1000
       refute_receive {:label_op, _}, 100
     end
@@ -372,7 +365,7 @@ defmodule Aiur.Orchestrator.RateLimitFallback.EngagementAndHandoffTest do
         reconcile_opts(
           state: %{"backends" => %{}},
           add_label_fun: fn _, label ->
-            if label == @marker_label do
+            if label == "model:claude" do
               send(parent, {:fallback_writer, self()})
 
               receive do

@@ -441,7 +441,7 @@ defmodule Aiur.Application.Children do
   defp maybe_service(children, false, _service), do: children
 
   defp open_ticket_source_child(dashboard?, github_tracker?) do
-    {Aiur.OpenTicketSource, poll_on_start: Application.get_env(:aiur, :open_ticket_poll?, dashboard? or github_tracker?)}
+    {Aiur.OpenTicketSource, poll_on_start: Application.get_env(:aiur, :open_ticket_poll?, dashboard? or github_tracker?), retire_reason_labels?: github_tracker?}
   end
 
   defp executor_sweep_children do

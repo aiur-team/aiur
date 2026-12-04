@@ -133,8 +133,8 @@ or bottom edge instead of leaving view.
 visible (`live=min`), and a state preset expands it. The clock shows cached
 observation time when stale and `—` when unknown.
 
-Agents in failure back-off carry `agent:retrying` and are counted separately
-from running agents. Labels such as `agent:ci-red` and
+Agents in failure back-off show `agent:retrying` and are counted separately
+from running agents. Waiting reasons such as `agent:ci-red` and
 `agent:paused-usage-limit` appear on cards and in agent-state filters. Tickets
 with spent retry latches have no live agent and are left out of Now.
 

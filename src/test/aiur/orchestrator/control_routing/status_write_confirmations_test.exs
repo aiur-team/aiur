@@ -231,7 +231,8 @@ defmodule Aiur.Orchestrator.ControlRouting.StatusWriteConfirmationsTest do
              }
 
       assert paused.paused_reason == :usage_limit_exhausted
-      assert_receive {:runtime_label, ^issue_id, :add, "agent:paused-usage-limit"}, 1000
+      assert Aiur.TicketLedger.Reasons.present(issue_id) == ["paused-usage-limit"]
+      refute_received {:runtime_label, ^issue_id, _, _}
       assert %DateTime{} = paused.paused_at
       assert paused.started_at == started_at
     end

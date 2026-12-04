@@ -6,7 +6,6 @@ defmodule Aiur.Orchestrator.StatusCLI.AgentsTable do
   alias Aiur.Orchestrator.AuthorizationDecline
   alias Aiur.Orchestrator.StatusCLI.AgentActivityText
   alias Aiur.Orchestrator.StatusObservation
-  alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Orchestrator.WaitingReason
   alias Aiur.Workspace.HookActivity
   import Aiur.Orchestrator.ControlCLI.Output, only: [display_identifier: 1]
@@ -104,12 +103,12 @@ defmodule Aiur.Orchestrator.StatusCLI.AgentsTable do
 
   defp persisted_state_label(agent) do
     prefix = Config.label_prefix()
-    labels = TicketTransition.present_runtime_labels(List.wrap(Map.get(agent, :labels)), prefix)
+    labels = Aiur.GitHub.Labels.present_runtime_labels(List.wrap(Map.get(agent, :labels)), prefix)
     Enum.find(labels, &String.starts_with?(&1, prefix <> ":"))
   end
 
   defp reason_label(agent) do
-    case TicketTransition.runtime_labels(Map.get(agent, :labels), [Map.get(agent, :pause_reason), Map.get(agent, :waiting_reason)], Config.label_prefix()) do
+    case Aiur.GitHub.Labels.display_runtime_labels(agent, [Map.get(agent, :pause_reason), Map.get(agent, :waiting_reason)], Config.label_prefix()) do
       [] -> nil
       labels -> Enum.join(labels, ",")
     end

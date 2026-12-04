@@ -205,6 +205,7 @@ defmodule Aiur.TestReset.Tickets do
         Labels.reason_modifier_labels("agent") ++
         Labels.paused_labels("agent") ++
         Labels.queued_labels("agent") ++
+        Labels.rate_limit_fallback_marker_labels("agent") ++
         Labels.required_rate_limit_fallback_labels("agent")
 
     [

@@ -18,7 +18,6 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
   alias Aiur.Orchestrator.PushRouting
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.StatusReport
-  alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Orchestrator.TrackerTasks
   require Logger
 
@@ -455,7 +454,7 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
       TrackerTasks.chain(
         state,
         {:runtime_reason_labels, identifier},
-        fn -> write_pause_reason_labels(identifier, previous_modifier, current_modifier, Map.get(running_entry, :tracker_label_writer)) end,
+        fn -> Aiur.TicketLedger.Reasons.update(identifier, List.wrap(previous_modifier), List.wrap(current_modifier)) end,
         &log_pause_reason_label_result/2
       )
     else
@@ -463,27 +462,12 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
     end
   end
 
-  defp write_pause_reason_labels(identifier, previous_modifier, current_modifier, writer) do
-    case maybe_write_pause_reason_label(identifier, :add, current_modifier, writer) do
-      :ok -> maybe_write_pause_reason_label(identifier, :remove, previous_modifier, writer)
-      error -> error
-    end
-  end
-
-  defp maybe_write_pause_reason_label(_identifier, _action, nil, _writer), do: :ok
-
-  defp maybe_write_pause_reason_label(identifier, action, modifier, writer) when is_function(writer, 3),
-    do: writer.(identifier, action, TicketTransition.reason_modifier_label(modifier))
-
-  defp maybe_write_pause_reason_label(identifier, action, modifier, _writer),
-    do: TicketTransition.write_reason_modifier(identifier, action, modifier, writer: :worker_control)
-
   defp log_pause_reason_label_result(state, :ok), do: state
 
   defp log_pause_reason_label_result(state, {:error, reason}) do
-    Logger.warning("runtime pause reason label update failed: reason=#{inspect(reason)}")
+    Logger.warning("runtime pause reason ledger update failed: reason=#{inspect(reason)}")
     state
   end
 
-  defp pause_reason_modifier(reason), do: TicketTransition.runtime_reason_modifier(reason)
+  defp pause_reason_modifier(reason), do: Aiur.GitHub.Labels.runtime_reason_modifier(reason)
 end

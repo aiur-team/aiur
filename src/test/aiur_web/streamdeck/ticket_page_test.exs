@@ -13,7 +13,7 @@ defmodule AiurWeb.Streamdeck.TicketPageTest do
     def unit_row(id, _opts) do
       {:ok,
        %{
-         identity: %TrackerIdentity{status: :joinable, kind: :github, owner: "acme", repository: "aiur", provider_id: "NODE-77", database_id: 77, identifier: id},
+         identity: %TrackerIdentity{status: :joinable, kind: :github, owner: "acme", repository: "aiur", provider_id: "NODE-77", database_id: 77, identifier: id, reason: nil},
          lifecycle: :active,
          terminal?: false,
          replacement_boundary?: false,
@@ -47,6 +47,34 @@ defmodule AiurWeb.Streamdeck.TicketPageTest do
     Index.broadcast(%{})
     :sys.get_state(socket.channel_pid)
     refute_push("ticket", _, 50)
+  end
+
+  @tag :tmp_dir
+  test "reads the CI reason from the ledger on the shared Build projection", %{fixture: fixture, source: source, tmp_dir: directory} do
+    opts = [directory: {:ok, directory}]
+    assert :ok = Aiur.TicketLedger.Reasons.replace_ci("77", ["ci-red"], opts)
+
+    {:ok, unit} = Source.unit_row("77", [])
+    prefix = Aiur.GitHub.Config.label_prefix()
+    fleet = Aiur.TicketLedger.Reasons.project(%{identifier: "77", state: "rework", labels: ["#{prefix}:rework"]}, prefix, opts)
+
+    {:ok, status} =
+      Aiur.CurrentRunProjections.SourceAdapter.read(:status, fn ->
+        %{health: :available, freshness: :fresh, running: [Map.put(fleet, :tracker_identity, unit.identity)], retrying: [], idle: []}
+      end)
+
+    [held] = status.running
+    refute Map.has_key?(held, :labels)
+    assert held.reason_labels == ["#{prefix}:ci-red"]
+
+    unit = Map.put(unit, :reason_labels, held.reason_labels)
+    catalog = %{status: :ready, snapshot: %{rows: [unit]}}
+    build = AiurWeb.Build.NowRows.build(catalog, repository: {"acme", "aiur"})
+    assert get_in(build.rows, ["77", :agent, :state]) == "ci-red"
+    Agent.update(fixture, fn _ -> build.rows end)
+
+    assert TicketPage.read("77", build_source: source)["status"] ==
+             %{"label" => "agent:ci-red", "tone" => "stuck", "agent_state" => "ci-red"}
   end
 
   test "DTO preserves missing PR and agent facts, read-only control and observation time", %{fixture: fixture, source: source} do

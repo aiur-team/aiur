@@ -3,6 +3,7 @@ defmodule Aiur.Orchestrator.RateLimitFallbackTransition do
 
   require Logger
   alias Aiur.Orchestrator.{State, TrackerTasks}
+  alias Aiur.TicketLedger.Reasons
 
   @spec prune(State.t()) :: State.t()
   def prune(state), do: %{state | fallback_backoff: Map.take(state.fallback_backoff, Map.keys(state.running))}
@@ -13,14 +14,14 @@ defmodule Aiur.Orchestrator.RateLimitFallbackTransition do
     next_at > now_ms(opts) or TrackerTasks.running?(state, {:fallback_labels, id})
   end
 
-  @spec run(map(), :engage | :revert, String.t(), String.t(), function()) :: {State.t(), boolean()}
-  def run(context, transition, backend, marker, redispatch) do
+  @spec run(map(), :engage | :revert, String.t(), function()) :: {State.t(), boolean()}
+  def run(context, transition, backend, redispatch) do
     next =
       TrackerTasks.run(
         context.state,
         {:fallback_labels, context.issue.id},
         fn ->
-          write(context, transition, "model:#{backend}", marker)
+          write(context, transition, backend)
         end,
         fn current, result -> apply_result(current, result, context, transition, redispatch) end
       )
@@ -29,22 +30,23 @@ defmodule Aiur.Orchestrator.RateLimitFallbackTransition do
     {next, TrackerTasks.owner?(context.state) or not Map.has_key?(next.fallback_backoff, context.issue.id)}
   end
 
-  defp write(context, :engage, routing, marker), do: write_pair(context, :add, marker, routing)
-  defp write(context, :revert, routing, marker), do: write_pair(context, :remove, routing, marker)
+  defp write(context, :engage, backend) do
+    id = context.identifier
+    opts = Keyword.get(context.opts, :reason_ledger, [])
 
-  defp write_pair(context, action, first, second) do
-    write = if action == :add, do: context.add_label, else: context.remove_label
-    undo = if action == :add, do: context.remove_label, else: context.add_label
+    # Record intent before writing the route. Readers require the model label
+    # as corroboration, so a crash before the GitHub write cannot select it.
+    with :ok <- Reasons.record_fallback(id, backend, opts) do
+      context.add_label.(id, "model:#{backend}")
+    end
+  end
 
-    case write.(context.identifier, first) do
-      :ok ->
-        case write.(context.identifier, second) do
-          :ok -> :ok
-          {:error, reason} -> {:error, reason, undo.(context.identifier, first)}
-        end
+  defp write(context, :revert, backend) do
+    id = context.identifier
+    opts = Keyword.get(context.opts, :reason_ledger, [])
 
-      {:error, reason} ->
-        {:error, reason, :not_needed}
+    with :ok <- context.remove_label.(id, "model:#{backend}") do
+      Reasons.record_fallback(id, false, opts)
     end
   end
 
@@ -59,14 +61,14 @@ defmodule Aiur.Orchestrator.RateLimitFallbackTransition do
   end
 
   defp finish(current, :ok, context, transition, redispatch) do
-    Logger.info("Rate-limit fallback #{transition} labels persisted; re-dispatching: #{log_context(context)}")
+    Logger.info("Rate-limit fallback #{transition} routing persisted; re-dispatching: #{log_context(context)}")
     current = %{current | fallback_backoff: Map.delete(current.fallback_backoff, context.issue.id)}
     redispatch.(current, Map.fetch!(current.running, context.issue.id), context.relabeled, context.opts)
   end
 
   defp finish(current, result, context, transition, _redispatch) do
-    {reason, rollback} = failure_details(result)
-    Logger.error("Rate-limit fallback #{transition} failed: #{log_context(context)} reason=#{inspect(reason)} rollback=#{inspect(rollback)}")
+    reason = failure_reason(result)
+    Logger.error("Rate-limit fallback #{transition} failed: #{log_context(context)} reason=#{inspect(reason)}")
     {attempts, _deadline} = Map.get(current.fallback_backoff, context.issue.id, {0, 0})
     attempts = attempts + 1
     delay = min((current.poll_interval_ms || Aiur.PollCadence.base_interval_ms(class: :dispatch)) * Integer.pow(2, min(attempts - 1, 20)), 600_000)
@@ -75,16 +77,15 @@ defmodule Aiur.Orchestrator.RateLimitFallbackTransition do
     %{current | fallback_backoff: backoff}
   end
 
-  defp failure_details({:error, reason, rollback}), do: {reason, rollback}
-  defp failure_details({:error, reason}), do: {reason, :unknown}
-  defp failure_details(result), do: {{:unexpected_outcome, result}, :unknown}
+  defp failure_reason({:error, reason}), do: reason
+  defp failure_reason(result), do: {:unexpected_outcome, result}
 
   defp alert(context, reason) do
     emit = Keyword.get(context.opts, :emit_alert_fun, &Aiur.Signal.alert/2)
 
     emit.("ticket.#{context.issue.identifier}.agent.rate_limit_fallback_write_failed",
       issue: context.issue,
-      reason: "Fallback label writes failed three times: #{inspect(reason)}",
+      reason: "Fallback routing writes failed three times: #{inspect(reason)}",
       needs_attention: true,
       severity: "warning"
     )

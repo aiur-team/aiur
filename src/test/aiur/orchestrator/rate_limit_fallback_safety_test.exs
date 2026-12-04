@@ -1,5 +1,5 @@
 defmodule Aiur.Orchestrator.RateLimitFallbackSafetyTest do
-  use ExUnit.Case, async: true
+  use Aiur.TestSupport
   import Aiur.TestSupport, only: [receive_barrier: 1]
   alias Aiur.Issue
   alias Aiur.Orchestrator.{AgentTeardown, RateLimitFallback, RetryEngine, State, TokenAccounting, TrackerTasks}
@@ -115,7 +115,8 @@ defmodule Aiur.Orchestrator.RateLimitFallbackSafetyTest do
     {_, deadline} = capped.fallback_backoff["1"]
     succeeded = RateLimitFallback.reconcile(capped, opts(now_ms: deadline))
     assert succeeded.fallback_backoff == %{}
-    assert "agent:rate-limit-fallback" in succeeded.running["1"].issue.labels
+    assert Aiur.Orchestrator.RateLimitFallback.fallback_engaged?(succeeded.running["1"].issue, opts())
+    refute "agent:rate-limit-fallback" in succeeded.running["1"].issue.labels
   end
 
   test "backoff is pruned when a ticket leaves running" do

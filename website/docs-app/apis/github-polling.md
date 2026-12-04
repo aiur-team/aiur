@@ -239,6 +239,16 @@ state and uses the guarded state-write path to move eligible tickets to
 `rework`. A successful transition requests a dispatch poll. See
 [Command durability](/concepts/commands#durability) for the delivery rules.
 
+## Open issue reason label retirement
+
+On startup, Aiur uses its open-ticket listing to remove retired waiting-reason
+labels for the configured prefix. If the listing was truncated, it queries
+only the retired labels. The pass checkpoints existing reasons before removal,
+paces deletions at 30 seconds apart, and uses the GitHub budget broker. A
+failed request leaves the pass eligible to retry on the next successful listing.
+If an old fallback marker accompanies several backend model labels, Aiur keeps
+the marker until it can determine which route it owns.
+
 ## Closed issue lifecycle labels
 
 Issue sync alerts when it observes stale or conflicting lifecycle labels on a
