@@ -2,7 +2,7 @@ defmodule Aiur.AgentRunner.ToolExecutor.DecisionRequestsTest do
   use ExUnit.Case, async: false
 
   alias Aiur.AgentRunner.{SessionLifecycle, ToolExecutor}
-  alias Aiur.{AgentTools.Errors, DecisionAttention, DecisionStore, Issue}
+  alias Aiur.{DecisionAttention, DecisionStore, Issue}
   alias Aiur.Events.Exchange
 
   describe "decision.requested routes through Aiur.DecisionStore" do
@@ -397,15 +397,6 @@ defmodule Aiur.AgentRunner.ToolExecutor.DecisionRequestsTest do
       assert error["message"] == "Decision request was rejected by the durable DecisionStore."
       assert error["reason"] =~ "blocking"
       refute_receive {:event, _}, 200
-    end
-
-    test "session provenance validation errors identify the runtime field and source" do
-      error =
-        Errors.payload({:decision_rejected, {:decision_invalid, {:provenance, {:requested_model, :invalid_format}}}})["error"]
-
-      assert error["message"] =~ "session runtime provenance field `requested_model`"
-      assert error["message"] =~ "not the decision payload"
-      assert error["reason"] =~ "requested_model"
     end
 
     test "only an oversized media list gets guidance for fitting the Command limits" do

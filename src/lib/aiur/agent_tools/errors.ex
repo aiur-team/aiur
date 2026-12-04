@@ -4,6 +4,7 @@ defmodule Aiur.AgentTools.Errors do
   """
 
   alias Aiur.AgentTools.{AgentEventErrors, AgentLifecycleErrors, HistoryExportErrors}
+  alias Aiur.AgentTools.DecisionRejectionHint
   alias Aiur.AgentTools.Response
 
   @spec payload(term()) :: map()
@@ -466,27 +467,7 @@ defmodule Aiur.AgentTools.Errors do
     Map.put(error, "hint", hint)
   end
 
-  defp decision_rejection_hint(error, {:decision_invalid, {:provenance, {field, reason}}}) do
-    runtime_provenance_hint(error, field, reason)
-  end
-
-  defp decision_rejection_hint(error, {:provenance, {field, reason}}) do
-    runtime_provenance_hint(error, field, reason)
-  end
-
-  defp decision_rejection_hint(error, _reason), do: error
-
-  defp runtime_provenance_hint(error, field, reason)
-       when field in [:agent_family, :backend, :requested_model, :resolved_model, :session_id, :attempt_id] do
-    message =
-      "Decision request was rejected because session runtime provenance field `#{field}` " <>
-        "failed validation (#{reason}). This value is captured from the agent session, " <>
-        "not the decision payload; retrying the same request will not fix it."
-
-    Map.put(error, "message", message)
-  end
-
-  defp runtime_provenance_hint(error, _field, _reason), do: error
+  defp decision_rejection_hint(error, reason), do: DecisionRejectionHint.apply(error, reason)
 
   defp coordination_payload(message, reason, detail \\ nil) do
     error = %{"message" => message, "reason" => Atom.to_string(reason)}
