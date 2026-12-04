@@ -3,20 +3,31 @@ defmodule Aiur.Workspace.RestackCredentialsBoundaryTest do
 
   alias Aiur.Workspace.RestackGit
 
-  test "restack git uses daemon auth in its child env without exporting a credential path" do
+  def credential_path, do: "/registered/agent-token"
+
+  test "git receives the registered credential path and clears inherited paths without a provider" do
     workspace = Aiur.TestSupport.tmp_root!("restack-credential-boundary")
     File.mkdir_p!(workspace)
-    previous_token = System.get_env("GITHUB_TOKEN")
-    System.put_env("GITHUB_TOKEN", "daemon-publication-token")
+    previous = Application.fetch_env(:aiur, :workspace_git_credential_file)
+    inherited = System.get_env("AIUR_GITHUB_CREDENTIAL_FILE")
 
     on_exit(fn ->
       Aiur.TestCleanup.rm_rf!(workspace)
 
-      if previous_token, do: System.put_env("GITHUB_TOKEN", previous_token), else: System.delete_env("GITHUB_TOKEN")
+      case previous do
+        {:ok, value} -> Application.put_env(:aiur, :workspace_git_credential_file, value)
+        :error -> Application.delete_env(:aiur, :workspace_git_credential_file)
+      end
+
+      if inherited, do: System.put_env("AIUR_GITHUB_CREDENTIAL_FILE", inherited), else: System.delete_env("AIUR_GITHUB_CREDENTIAL_FILE")
     end)
 
-    args = ["config", "--get", "http.https://github.com/.extraheader"]
-    {header, 0} = RestackGit.run(workspace, args)
-    assert String.trim(header) == "AUTHORIZATION: basic " <> Base.encode64("x-access-token:daemon-publication-token")
+    System.put_env("AIUR_GITHUB_CREDENTIAL_FILE", "/inherited/agent-token")
+    Application.put_env(:aiur, :workspace_git_credential_file, {__MODULE__, :credential_path, []})
+    args = ["-c", ~s(alias.credentialpath=!printf '%s' "${AIUR_GITHUB_CREDENTIAL_FILE-unset}"), "credentialpath"]
+    assert {"/registered/agent-token", 0} = RestackGit.run(workspace, args)
+
+    Application.delete_env(:aiur, :workspace_git_credential_file)
+    assert {"unset", 0} = RestackGit.run(workspace, args)
   end
 end

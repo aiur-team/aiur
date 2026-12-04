@@ -187,7 +187,7 @@ limit above another instance's configured safety boundary where pacing applies.
 
 At startup Aiur installs an optional Executor-shell wrapper at `~/.aiur/bin/gh`. Put that directory ahead of the system `gh` in an Executor shell's `PATH` to share the same budget for direct CLI calls.
 
-The Executor-shell wrapper fingerprints the `GH_TOKEN`, `GITHUB_TOKEN`, or `gh auth` credential it actually uses, so distinct daemon and Executor credentials never share a budget. Agent workspaces receive a credential-free wrapper; its governed requests are metered separately against GitHub's anonymous allowance.
+The wrapper fingerprints the `GH_TOKEN`, `GITHUB_TOKEN`, or `gh auth` credential it actually uses, so distinct daemon and Executor credentials never share a budget. Agent workspaces receive the wrapper automatically.
 
 ### Supervisor Decision API
 

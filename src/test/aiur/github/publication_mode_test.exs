@@ -138,6 +138,36 @@ defmodule Aiur.GitHub.PublicationModeTest do
     assert Identity.daemon_token([]) == {:ok, "machine-user-pat"}
   end
 
+  # Under App auth `daemon_account/0` is the App bot, but publication writes
+  # with the machine-user PAT, so GitHub records `bot_account` as the author.
+  test "comment writes accept the machine-user author under App auth" do
+    write_workflow_file!(Workflow.workflow_file_path(),
+      tracker_kind: "github",
+      tracker_repo: "test-org/test-repo",
+      tracker_bot_account: "aiur-bot",
+      tracker_github_app_account: "aiur-app[bot]",
+      tracker_publication: "daemon"
+    )
+
+    issue_url = "https://api.github.com/repos/test-org/test-repo/issues/17"
+    body = "## Agent Workpad\n\nNext step."
+
+    comment = %{
+      "id" => 42,
+      "body" => body,
+      "issue_url" => issue_url,
+      "html_url" => "https://github.com/test-org/test-repo/issues/17#issuecomment-42",
+      "user" => %{"login" => "aiur-bot"}
+    }
+
+    request_fun = fn
+      %{method: :patch} -> {:ok, %{status: 200, body: comment}}
+      %{method: :get} -> {:ok, %{status: 200, body: comment}}
+    end
+
+    assert {:ok, %{"id" => 42}} = Aiur.GitHub.Publication.Comment.write("17", body, 42, token: "machine-user-pat", request_fun: request_fun)
+  end
+
   defp workpad_issue do
     identity = %Aiur.TrackerIdentity{status: :joinable, kind: :github, owner: "test-org", repository: "test-repo", identifier: "1091"}
     %Issue{id: "1091", identifier: "1091", tracker_identity: identity, title: "Fetch graph", state: "rework"}

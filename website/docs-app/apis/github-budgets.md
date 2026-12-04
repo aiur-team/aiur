@@ -190,18 +190,17 @@ local to each daemon.
 
 A monitoring loop sampling the API on the same credential *is itself* unattributed spend, so an investigation can widen the gap it is measuring. Baseline with the fleet quiet and your own tooling stopped.
 
-**Worker `gh` calls are unauthenticated.**
+**Agent `gh` calls do not bill the daemon's credential.**
 
-Agent workspaces do not receive a PAT or token file, and `gh auth token` is
-refused there. Governed worker commands use the daemon broker for admission and
-accounting, but the worker's GitHub HTTP request is anonymous. Its spend appears
-in the anonymous Core window when observed; it does not spend the daemon's
-authenticated credential window.
+Agents hold the bot PAT; the daemon under App auth holds an installation token.
+Those credentials have separate GitHub windows. Agent calls from local instances
+sharing the bot PAT now share that credential's budget through the daemon broker;
+the daemon's App pool remains separate.
 
-Caller rows prefixed with `agent-shell:gh` are worker commands. The broker's
-per-workspace ceilings govern these calls, while GitHub meters their HTTP usage
-against the anonymous allowance. Read those rows alongside the anonymous Core
-window, not as spend in an authenticated credential window.
+Under `tracker.github.publication: daemon` agents hold no PAT. Their governed
+`gh` reads are anonymous and meter against GitHub's anonymous Core allowance.
+
+Caller rows prefixed with `agent-shell:gh` are worker commands. With App auth, their spend belongs to the bot PAT's window. The resource ranking groups observed callers across credentials, so read those rows alongside the credential windows.
 
 GitHub's window is credential-wide, while daemon attribution covers only calls
 observed since that daemon process started. A restart can therefore leave spend
@@ -210,8 +209,9 @@ in the GitHub window that has no matching daemon-side attribution.
 Calls from other tools using the same credential are also outside this process's
 attribution; they are not evidence of duplicate accounting by themselves.
 
-Agent `gh` calls use anonymous HTTP access, so their activity can explain spend
-in the anonymous Core window but not in the daemon's authenticated window.
+Agent `gh` calls use the bot PAT while the daemon may use an installation
+token. Those credentials have separate budgets and windows, so agent activity
+does not explain spend in the daemon's App pool.
 
 Related: a low read-cache hit rate is not automatically a defect. See
 [Shared agent reads](/apis/github-agent-cache#shared-agent-reads) for what the cache refuses on purpose
@@ -294,10 +294,8 @@ person: their name on the comment, their account in the audit trail.
 Aiur's merge policy also depends on agent pull requests and the reviewing human
 being different identities. Pooling writes would break that at random.
 
-Pool the reads, which is where the budget actually goes. Leave human comments,
-labels, merges and pull request creation with the identity that owns those
-writes. Ticket workers may submit their agent-review COMMENT through the daemon
-publication boundary; the review remains attributed to the daemon credential.
+Pool the reads, which is where the budget actually goes. Leave comments, labels,
+merges and pull request creation where they belong.
 
 #### What pooling is worth
 

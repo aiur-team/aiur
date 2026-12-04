@@ -14,6 +14,10 @@ defmodule Aiur.PromptBuilder do
   @shared_prompt_path Path.expand("../../prompts/shared-agent-instructions.md", __DIR__)
   @external_resource @shared_prompt_path
   @shared_prompt File.read!(@shared_prompt_path)
+  @section ~r/<!-- publication:(\d+) -->\n(.*?)<!-- \/publication -->\n/s
+  @daemon_prompt_path Path.expand("../../prompts/shared-agent-instructions-daemon.md", __DIR__)
+  @external_resource @daemon_prompt_path
+  @daemon_sections @section |> Regex.scan(File.read!(@daemon_prompt_path)) |> Map.new(fn [_all, id, body] -> {id, body} end)
 
   @spec build_prompt(Aiur.Issue.t(), keyword()) :: String.t()
   def build_prompt(issue, opts \\ []) do
@@ -257,15 +261,14 @@ defmodule Aiur.PromptBuilder do
   end
 
   @doc """
-  Keeps the shared-prompt sections for the active `tracker.github.publication`
-  mode (#5701) and drops the other mode's sections and every marker line.
+  Renders the numbered `<!-- publication:N -->` sections of the shared prompt
+  for the active `tracker.github.publication` mode (#5701): the agent-mode text
+  in place, or its replacement from `shared-agent-instructions-daemon.md`.
   """
   @spec shared_prompt_for(String.t(), boolean()) :: String.t()
   def shared_prompt_for(prompt, daemon_publication?) do
-    keep = if daemon_publication?, do: "daemon", else: "agent"
-
-    Regex.replace(~r/<!-- publication:(agent|daemon) -->\n(.*?)<!-- \/publication -->\n/s, prompt, fn _all, mode, body ->
-      if mode == keep, do: body, else: ""
+    Regex.replace(@section, prompt, fn _all, id, agent_text ->
+      if daemon_publication?, do: Map.fetch!(@daemon_sections, id), else: agent_text
     end)
   end
 

@@ -276,6 +276,13 @@ defmodule Aiur.GitHub.Config do
   @spec daemon_account() :: String.t() | nil
   defdelegate daemon_account(), to: Aiur.GitHub.Access.Token
 
+  @doc """
+  The login daemon publication writes as (#5701): the machine-user `bot_account`
+  whose `GITHUB_TOKEN` publication uses, never the App bot.
+  """
+  @spec publication_account() :: String.t() | nil
+  def publication_account, do: bot_account()
+
   defp normalize_account(value) when is_binary(value) do
     case String.trim(value) do
       "" -> nil

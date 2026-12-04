@@ -247,8 +247,10 @@ defmodule Aiur.Workspace.RefreshTest do
 
     fake_gh = Path.join(test_root, "system-bin/gh")
     observed = Path.join(test_root, "governed-gh-observed")
+    credential_file = Path.join(test_root, "private-agent-token")
     expected_config_dir = AgentGitHubGuard.gh_config_dir(workspace)
 
+    File.write!(credential_file, "private-fixture-token\n")
     File.mkdir_p!(Path.dirname(fake_gh))
 
     File.write!(fake_gh, """
@@ -289,7 +291,7 @@ defmodule Aiur.Workspace.RefreshTest do
                  {"AIUR_REAL_GH", fake_gh},
                  {"AIUR_AGENT_BIN", AgentGitHubGuard.bin_dir(workspace)},
                  {"AIUR_AGENT_WORKSPACE", workspace},
-                 {"AIUR_GITHUB_CREDENTIAL_FILE", nil},
+                 {"AIUR_GITHUB_CREDENTIAL_FILE", credential_file},
                  {"AIUR_REPO_STATE_PATH", test_root},
                  {"AIUR_AGENT_QUOTA_STATE_PATH", Path.join(test_root, "quota")},
                  {"AIUR_GITHUB_BUDGET_ENABLED", "0"},
@@ -307,7 +309,7 @@ defmodule Aiur.Workspace.RefreshTest do
              )
 
     assert File.read!(observed) ==
-             "GH_TOKEN=\nGITHUB_TOKEN=\nGH_CONFIG_DIR=#{expected_config_dir}\n"
+             "GH_TOKEN=private-fixture-token\nGITHUB_TOKEN=\nGH_CONFIG_DIR=#{expected_config_dir}\n"
   end
 
   test "run/3 on a remote ready workspace installs only the governed GitHub guard", %{test_root: test_root} do

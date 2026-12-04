@@ -142,9 +142,19 @@ Agent processes do **not** inherit `GITHUB_TOKEN` or `GH_TOKEN`. The daemon scru
 
 `tracker.github.publication` decides who writes branches, pull requests, reviews and ticket comments. See [the configuration reference](/reference/configuration-tracker#tracker-github-publication).
 
-**`agent` (default).** The daemon writes the bot PAT to a credential file (`~/.aiur/github-budget/agent-token`). The `gh` and `git` guards inject it only into the real process they spawn for a governed call, for the duration of that call. This is a **policy boundary, not a capability boundary**: agents run as the same OS user as the daemon, so an agent that goes looking can read the file.
+**`agent` (default).** The daemon writes the bot PAT to `~/.aiur/github-budget/agent-token`. The `gh` and `git` guards inject it only into the real process they spawn for one governed call.
 
-**`daemon`.** Agents hold no GitHub credential and get no credential path; startup deletes the credential file and refuses to boot if it cannot. The `aiur_publish` tool lets the daemon push ticket branches, create or update draft PRs, read the ticket PR's status, submit current-head COMMENT reviews, mark reviewed PRs ready, and create or update issue comments. The daemon writes with its own `GITHUB_TOKEN` machine-user PAT, never the GitHub App installation token, because the App is a ruleset bypass actor. Without a PAT, publication refuses. The daemon validates the ticket branch, base and PR body before importing the commit or patch into private staging, then pushes and opens or reuses the matching draft PR. For an agent review it verifies the PR branch and head, submits the review, attaches the review URL to the PR body, and confirms both writes before reporting success. `aiur pre-pr` runs local gates without GitHub access; the daemon attaches that receipt after publication.
+This is a **policy boundary, not a capability boundary**: agents run as the same OS user as the daemon, so an agent that goes looking can read the file.
+
+**`daemon`.** Agents get no credential and no credential path. Startup deletes the credential file and refuses to boot if it cannot.
+
+Agents call the `aiur_publish` tool instead. It pushes ticket branches, creates or updates draft PRs, reads the ticket PR's status, submits current-head COMMENT reviews, marks reviewed PRs ready, and writes issue comments.
+
+The daemon writes with its own `GITHUB_TOKEN` machine-user PAT, never the GitHub App installation token, because the App is a ruleset bypass actor. Without a PAT, publication refuses.
+
+Before pushing, the daemon validates the ticket branch, base and PR body, and imports the commit or patch into private staging. For a review it checks the PR head, submits the review and attaches its URL to the PR body.
+
+`aiur pre-pr` runs local gates without GitHub access; the daemon attaches that receipt after publication. Idle restacks have no agent credential file in this mode and do not push.
 
 Switching modes changes how every worker publishes. Pause dispatch, let active workers finish or stop them, change the key, restart Aiur, then resume. Workers started under one mode expect that mode.
 

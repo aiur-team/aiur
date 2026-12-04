@@ -126,7 +126,9 @@ defmodule Aiur.Regression.CompileTimePathsTest do
     ],
     "aiur/prompt_builder.ex" => [
       "@shared_prompt_path Path.expand(\"../../prompts/shared-agent-instructions.md\", __DIR__)",
-      "@external_resource @shared_prompt_path"
+      "@external_resource @shared_prompt_path",
+      "@daemon_prompt_path Path.expand(\"../../prompts/shared-agent-instructions-daemon.md\", __DIR__)",
+      "@external_resource @daemon_prompt_path"
     ],
     "aiur_web/static_assets.ex" => [
       "@dashboard_css_glob Path.relative_to(Path.expand(\"../../priv/static/css/*.css\", __DIR__), File.cwd!(), force: true)",

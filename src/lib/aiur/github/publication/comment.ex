@@ -93,7 +93,7 @@ defmodule Aiur.GitHub.Publication.Comment do
   end
 
   defp matching_comment?(comment, issue_url, body, opts) do
-    daemon_account = Keyword.get_lazy(opts, :daemon_account, &Config.daemon_account/0)
+    daemon_account = Keyword.get_lazy(opts, :daemon_account, &Config.publication_account/0)
 
     is_binary(daemon_account) and is_map(comment) and comment["body"] == body and
       comment["issue_url"] == issue_url and get_in(comment, ["user", "login"]) == daemon_account and
@@ -101,7 +101,7 @@ defmodule Aiur.GitHub.Publication.Comment do
   end
 
   defp matching_workpad?(comment, issue_url, body, opts) do
-    daemon_account = Keyword.get_lazy(opts, :daemon_account, &Config.daemon_account/0)
+    daemon_account = Keyword.get_lazy(opts, :daemon_account, &Config.publication_account/0)
 
     has_workpad_content?(comment, body) and trusted_workpad_identity?(comment, issue_url, daemon_account) and
       (not Config.single_account?() or AgentMarker.marked?(comment["body"]))
@@ -134,7 +134,7 @@ defmodule Aiur.GitHub.Publication.Comment do
   end
 
   defp validate_author(comment, opts) do
-    case Keyword.get_lazy(opts, :daemon_account, &Config.daemon_account/0) do
+    case Keyword.get_lazy(opts, :daemon_account, &Config.publication_account/0) do
       author when is_binary(author) ->
         if get_in(comment, ["user", "login"]) == author,
           do: :ok,

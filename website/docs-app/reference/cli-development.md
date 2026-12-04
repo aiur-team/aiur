@@ -90,8 +90,8 @@ Git directory. The file shows `INCOMPLETE` during the run and `INTERRUPTED`
 after INT, TERM or HUP. CI runs the checker self-tests, Build Order script
 suite and full coverage partitions.
 
-After `aiur pre-pr`, use `aiur_publish` action `publish` to hand the commit to
-the daemon. It records the published head and tested base SHA in the PR body.
+Under `tracker.github.publication: daemon`, after `aiur pre-pr` use
+`aiur_publish` action `publish` to hand the commit to the daemon. It records the published head and tested base SHA in the PR body.
 Use action `ready` with the passing receipt and refreshed local-test evidence;
 the daemon verifies the body before marking the PR ready.
 

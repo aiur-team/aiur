@@ -185,8 +185,8 @@ tested `Base SHA` when calling `aiur_publish`, so ordinary base movement after
 the branch was tested remains valid. After publication, rerun `aiur pre-pr` to
 refresh the `Tested head:` and `Base:` lines for the pushed head. Replace the result block in the PR body with the complete
 passing output before marking the PR ready. After a rework push, rerun the
-command and replace the block for the new head. Agents do not run `git push`,
-`gh pr create`, `gh pr ready`, or use a credential file. After checks and review
+command and replace the block for the new head. In daemon mode agents do not run
+`git push`, `gh pr create`, `gh pr ready`, or use a credential file. After checks and review
 are complete, call `aiur_publish` with `action: "ready"`, the PR number and head
 returned by publication, the ticket branch, and the tested base SHA. The daemon
 accepts the complete refreshed PR body, validates its local-test and pre-PR
@@ -307,8 +307,10 @@ The Elixir examples below apply only to Aiur's Elixir core.
    `its-everdred` already carry that credit and need no trailer. **Never** mention
    Claude, Codex, AI, models, or "generated with" in commit messages or PR
    descriptions — keep them plain and human.
-7. **Hand publication to the daemon.** Agents receive no GitHub credential or
-   authenticated `gh`/`git` proxy. Use `aiur_publish` for publication.
+7. **Hand publication to the daemon** (daemon mode; in agent mode use the
+   [Publication mode](#publication-mode) mapping instead).
+   Agents receive no GitHub credential or authenticated `gh`/`git` proxy.
+   Use `aiur_publish` for publication.
    Do not run `git push` or `gh pr create`.
    After committing, call the `aiur_publish` tool with the exact workspace
    branch, authorized base SHA, title, body, and either the full `commit_sha`
