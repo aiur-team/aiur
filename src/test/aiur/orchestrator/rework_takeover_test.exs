@@ -56,4 +56,34 @@ defmodule Aiur.Orchestrator.ReworkTakeoverTest do
     assert result.rework_attempt_alerted == MapSet.new([{"6121", "head-a"}])
     assert_receive {:alert, "ticket.6121.agent.attention.rework_attempt_limit"}, 1000
   end
+
+  test "does not dispatch when the durable fixer claim cannot be written" do
+    root = Aiur.TestSupport.tmp_root!("rework_takeover_claim_failure")
+    File.mkdir_p!(root)
+    blocked_dir = Path.join(root, "not-a-directory")
+    File.write!(blocked_dir, "blocked")
+    name = Module.concat(__MODULE__, :ClaimFailureStore)
+    {:ok, _pid} = Store.start_link(name: name, state_dir: blocked_dir)
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
+
+    parent = self()
+    state = %State{rework_attempts: %{{"6121", "head-a"} => State.rework_attempt_limit()}}
+    issue = %Issue{id: "6121", identifier: "repo#6121", state: "human-review"}
+
+    result =
+      ReworkTakeover.dispatch(state, issue, nil, %{"head" => %{"ref" => "aiur/6121-fix"}}, "head-a",
+        store: name,
+        admission_fun: fn _, _, _ -> :ok end,
+        replace_fun: fn current, _, _, _, _ ->
+          send(parent, :unexpected_dispatch)
+          {{:ok, :started}, current}
+        end,
+        emit_alert_fun: fn alert, _opts -> send(parent, {:alert, alert}) end
+      )
+
+    assert result.rework_attempt_alerted == MapSet.new([{"6121", "head-a"}])
+    assert_receive {:alert, "ticket.6121.agent.attention.rework_attempt_limit"}, 1000
+    refute_receive :unexpected_dispatch, 100
+    assert Store.record("repo#6121", name) == nil
+  end
 end

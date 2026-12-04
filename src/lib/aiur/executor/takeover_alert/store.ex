@@ -101,7 +101,8 @@ defmodule Aiur.Executor.TakeoverAlert.Store do
   end
 
   @doc "Claims the one automatic fixer dispatch allowed for a PR head."
-  @spec claim_fixer_takeover(String.t(), String.t(), GenServer.server()) :: :claimed | :already_claimed
+  @spec claim_fixer_takeover(String.t(), String.t(), GenServer.server()) ::
+          :claimed | :already_claimed | {:error, term()}
   def claim_fixer_takeover(identifier, head_sha, server \\ __MODULE__) do
     GenServer.call(server, {:claim_fixer_takeover, identifier, head_sha}, @default_timeout)
   end
@@ -177,7 +178,12 @@ defmodule Aiur.Executor.TakeoverAlert.Store do
     if head_sha in record.fixer_head_shas do
       {:reply, :already_claimed, state}
     else
-      {:reply, :claimed, put_record(state, identifier, %{record | fixer_head_shas: [head_sha | record.fixer_head_shas]})}
+      next = %{state | records: Map.put(state.records, identifier, %{record | fixer_head_shas: [head_sha | record.fixer_head_shas]})}
+
+      case persist(next) do
+        :ok -> {:reply, :claimed, next}
+        {:error, reason} -> {:reply, {:error, reason}, state}
+      end
     end
   end
 
@@ -316,12 +322,12 @@ defmodule Aiur.Executor.TakeoverAlert.Store do
         else
           {:error, reason} ->
             Logger.warning("executor_takeover_alert_state write_failed path=#{state.path} reason=#{inspect(reason)}")
-            :ok
+            {:error, reason}
         end
 
       {:error, reason} ->
         Logger.warning("executor_takeover_alert_state mkdir_failed path=#{state.path} reason=#{inspect(reason)}")
-        :ok
+        {:error, reason}
     end
   end
 

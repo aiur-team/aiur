@@ -33,6 +33,7 @@ defmodule Aiur.Orchestrator.ReworkTakeover do
     case Store.claim_fixer_takeover(to_string(issue.identifier), head_sha, store) do
       :claimed -> replace_ticket(state, issue, entry, pr, head_ref, head_sha, opts)
       :already_claimed -> already_dispatched(state, issue, head_sha)
+      {:error, reason} -> alert_and_log(state, issue, head_sha, {:claim_persist, reason}, opts)
     end
   end
 

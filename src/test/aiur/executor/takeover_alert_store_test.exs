@@ -160,6 +160,17 @@ defmodule Aiur.Executor.TakeoverAlert.StoreTest do
       assert Store.claim_fixer_takeover("101", "head-b", name) == :already_claimed
     end
 
+    test "failed fixer claim persistence leaves the head unclaimed" do
+      root = tmp_state_dir()
+      blocked_dir = Path.join(root, "not-a-directory")
+      File.write!(blocked_dir, "blocked")
+      name = unique_name()
+      start_store(blocked_dir, name)
+
+      assert {:error, _reason} = Store.claim_fixer_takeover("101", "head-a", name)
+      assert Store.record("101", name) == nil
+    end
+
     test "forgetting advisory state retains the one-time fixer head receipt" do
       {dir, name} = {tmp_state_dir(), unique_name()}
       start_store(dir, name)
