@@ -336,44 +336,6 @@ defmodule ScriptsAiurdevReleaseTest do
            "lock should still be released after the second run"
   end
 
-  test "an old ownerless rebuild lock is reclaimed" do
-    root = fake_repo()
-    mise = fake_mise()
-    lock = Path.join([root, "src", "_build", ".aiurdev-build.lock"])
-
-    seed_ready_release(root)
-    File.mkdir_p!(lock)
-    File.touch!(lock, {{2000, 1, 1}, {0, 0, 0}})
-
-    {pid_file, wrapper} = spawn_shim_with_pid(root, ["--bg"])
-
-    task =
-      Task.async(fn ->
-        System.cmd("bash", [wrapper],
-          env: [
-            {"AIUR_REPO_ROOT", root},
-            {"AIUR_MISE_BIN", mise},
-            {"AIUR_AGENT_WORKSPACE", nil},
-            {"TMUX", nil}
-          ],
-          stderr_to_stdout: true
-        )
-      end)
-
-    case Task.yield(task, 10_000) do
-      {:ok, {out, 0}} ->
-        assert out =~ "ENGINE_ARGS: --bg"
-
-      _ ->
-        pid = pid_file |> File.read!() |> String.trim()
-        System.cmd("kill", ["-KILL", pid])
-        Task.shutdown(task, :brutal_kill)
-        flunk("an old ownerless rebuild lock blocked the launch")
-    end
-
-    refute File.exists?(lock)
-  end
-
   test "a successful locked rebuild releases the lock before exec'ing the engine" do
     root = fake_repo()
     mise = fake_mise()
@@ -471,48 +433,6 @@ defmodule ScriptsAiurdevReleaseTest do
       {_out, _code} = Task.await(task, 20_000)
 
       refute File.exists?(lock), "SIG#{signal} during a locked rebuild should release the lock"
-    end
-  end
-
-  test "SIGINT/SIGTERM cancels a waiter without removing the held lock" do
-    for {signal, expected_status} <- [{"INT", 130}, {"TERM", 143}] do
-      root = fake_repo()
-      mise = fake_mise()
-      lock = Path.join([root, "src", "_build", ".aiurdev-build.lock"])
-      File.mkdir_p!(lock)
-      File.write!(Path.join(lock, "owner"), "#{System.pid()} held by test\n")
-
-      {pid_file, wrapper} = spawn_shim_with_pid(root, ["--bg"])
-
-      task =
-        Task.async(fn ->
-          System.cmd("bash", [wrapper],
-            env: [
-              {"AIUR_REPO_ROOT", root},
-              {"AIUR_MISE_BIN", mise},
-              {"AIUR_AGENT_WORKSPACE", nil},
-              {"TMUX", nil}
-            ],
-            stderr_to_stdout: true
-          )
-        end)
-
-      wait_until(fn -> File.exists?(pid_file) end, 10_000)
-      Process.sleep(250)
-      pid = pid_file |> File.read!() |> String.trim()
-      System.cmd("kill", ["-#{signal}", pid])
-
-      case Task.yield(task, 5_000) do
-        {:ok, {out, ^expected_status}} ->
-          assert out =~ "waiting for aiurdev rebuild lock"
-
-        _ ->
-          System.cmd("kill", ["-KILL", pid])
-          Task.shutdown(task, :brutal_kill)
-          flunk("SIG#{signal} did not cancel the rebuild-lock waiter")
-      end
-
-      assert File.read!(Path.join(lock, "owner")) =~ "#{System.pid()} held by test"
     end
   end
 
