@@ -37,17 +37,6 @@ defmodule Aiur.AgentTools.AgentLifecycleErrors do
       }
     }
 
-  def payload({:no_pull_request_for_review, issue}),
-    do: %{
-      "error" => %{
-        "message" =>
-          "Human-review refused: ticket ##{issue} has no open pull request and no open Command. " <>
-            "If the cause is a transient hold (for example a GitHub budget hold with a reset time), retry after it ends. " <>
-            "Otherwise open the PR, or raise a Command if an operator decision is the real blocker.",
-        "reason" => "no_pull_request_for_review"
-      }
-    }
-
   def payload(:ticket_state_setter_unavailable),
     do: %{
       "error" => %{

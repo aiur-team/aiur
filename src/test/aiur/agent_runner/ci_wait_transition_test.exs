@@ -39,6 +39,27 @@ defmodule Aiur.AgentRunner.CiWaitTransitionTest do
     end
   end
 
+  test "human-review with no open PR is refused unless a Command is open (#8691)" do
+    refused = executor(nil, {:ok, nil}, fn _id, _state -> flunk("no-PR handoff must not write") end, open_commands_fun: fn ["8102"] -> {:ok, []} end)
+    response = refused.("aiur_set_ticket_state", %{"state" => "human-review"})
+    error = Jason.decode!(response["output"])["error"]
+
+    assert response["success"] == false
+    assert error["reason"] == "no_pr_for_human_review"
+    assert error["message"] =~ "raise a Command"
+
+    unavailable = executor(nil, {:ok, nil}, fn _id, _state -> flunk("no-PR handoff must not write") end, open_commands_fun: fn _ -> {:error, :store_unavailable} end)
+    assert unavailable.("aiur_set_ticket_state", %{"state" => "human-review"})["success"] == false
+
+    parent = self()
+
+    allowed =
+      executor(nil, {:ok, nil}, fn id, state -> send(parent, {:written, id, state}) && :ok end, open_commands_fun: fn ["8102"] -> {:ok, ["cmd-1"]} end)
+
+    assert allowed.("aiur_set_ticket_state", %{"state" => "human-review"})["success"] == true
+    assert_received {:written, "8102", "human-review"}
+  end
+
   test "creator review handoff requires a creator Command for the current issue" do
     issue = %Issue{id: "gid-outcome-gate", identifier: "8129", labels: ["creator-facing"]}
     parent = self()
@@ -209,9 +230,9 @@ defmodule Aiur.AgentRunner.CiWaitTransitionTest do
       assert message =~ "PR head or body changed"
     end
 
-    test "still allows human-review with no PR", %{workspace: workspace} do
-      response = executor(workspace, {:ok, nil}, fn _id, "human-review" -> :ok end).("aiur_set_ticket_state", %{"state" => "human-review"})
-      assert response["success"] == true
+    test "refuses human-review with no PR and no Command (#8691)", %{workspace: workspace} do
+      response = executor(workspace, {:ok, nil}, fn _id, _state -> flunk("must not write") end, open_commands_fun: fn _ -> {:ok, []} end).("aiur_set_ticket_state", %{"state" => "human-review"})
+      refute response["success"]
     end
 
     test "agent-reviewed drafts become ready before the handoff and auto-merge", %{workspace: workspace, head: head} do

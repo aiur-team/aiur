@@ -291,9 +291,6 @@ defmodule Aiur.AgentTools.Errors do
   def payload({:stale_review_base, detail}),
     do: AgentLifecycleErrors.payload({:stale_review_base, detail})
 
-  def payload({:no_pull_request_for_review, issue}),
-    do: AgentLifecycleErrors.payload({:no_pull_request_for_review, issue})
-
   def payload(:ticket_state_setter_unavailable),
     do: AgentLifecycleErrors.payload(:ticket_state_setter_unavailable)
 
@@ -447,6 +444,7 @@ defmodule Aiur.AgentTools.Errors do
              :override_handoff_unconfirmed,
              :status_note_invalid,
              :ci_wait_work_unpublished,
+             :no_pr_for_human_review,
              :executor_message_pending,
              :handoff_fence_unavailable
            ] and is_binary(message) do

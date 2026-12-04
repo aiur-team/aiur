@@ -8,7 +8,7 @@ defmodule Aiur.GitHub.HumanReviewGate do
   """
 
   alias Aiur.Config
-  alias Aiur.GitHub.{HumanReviewEvidence, HumanReviewNoPr}
+  alias Aiur.GitHub.HumanReviewEvidence
 
   alias Aiur.GitHub.{Access, BotIdentity, HumanReviewMergeability, PullRequests, ReviewThreads, StatePolicy}
 
@@ -146,7 +146,7 @@ defmodule Aiur.GitHub.HumanReviewGate do
         end
 
       {:ok, nil} ->
-        HumanReviewNoPr.verify(context, check_base?)
+        :ok
 
       {:ok, _pr} ->
         :ok

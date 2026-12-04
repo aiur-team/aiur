@@ -47,12 +47,32 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
       case coordination.ci_wait_pr_fetcher.(issue_id) do
         # #8102: ci-wait only wakes on CI events, which never come without a PR carrying the local work.
         {:ok, nil} when state_name == "ci-wait" -> unpublished("there is no open pull request for this ticket")
+        {:ok, nil} when state_name == "human-review" -> verify_command_raised(coordination, issue_id)
         {:ok, pr} -> verify_fetched_pr(coordination, issue_id, state_name, pr)
         _unavailable -> unreadable_pr(coordination, state_name)
       end
     else
       with :ok <- AgentReviewHandoff.verify_snapshot(Map.get(coordination, :agent_review_snapshot, :skip), nil), do: receipt(coordination, nil, %{})
     end
+  end
+
+  # #8691: with no PR, human-review is only for a real operator decision, which is a raised Command.
+  defp verify_command_raised(coordination, issue_id) do
+    identifier = Map.get(coordination, :outcome_gate_identifier, issue_id)
+    open_commands = Map.get(coordination, :open_commands_fun) || (&Commands.open_blocking_decision_ids/1)
+
+    case open_commands.([identifier]) do
+      {:ok, [_ | _]} -> receipt(coordination, nil, %{})
+      _none_or_unavailable -> no_pr_review()
+    end
+  end
+
+  defp no_pr_review do
+    {:error,
+     {:no_pr_for_human_review,
+      "Cannot move this ticket to human-review: it has no open pull request and no open Command. " <>
+        "If a transient hold (such as a GitHub budget hold with a reset time) stopped you, retry after it ends. " <>
+        "Otherwise open the PR, or raise a Command if an operator decision is the real blocker."}}
   end
 
   defp unreadable_pr(coordination, state_name) do
