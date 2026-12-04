@@ -187,6 +187,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffTest do
     {:ok, turns} = Agent.start_link(fn -> 0 end)
     identifier = "614309"
     issue = %Aiur.Issue{id: "gid-#{identifier}", identifier: identifier, state: "rework", labels: ["agent:rework"]}
+    Application.put_env(:aiur, :memory_tracker_issues, [issue])
 
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
 
@@ -241,6 +242,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffTest do
     assert :ok = Provisioner.maybe_install_agent_support(workspace, nil)
     {:ok, orchestrator} = FakeOrchestrator.start_link()
     issue = %Aiur.Issue{identifier: "rework-idle", state: "rework", labels: ["agent:rework"]}
+    Application.put_env(:aiur, :memory_tracker_issues, [issue])
     {:ok, session} = CodexAgent.start_session(workspace)
     session = Map.put(session, :backend, "codex")
 
