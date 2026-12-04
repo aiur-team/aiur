@@ -5,6 +5,18 @@ defmodule Aiur.Events.GithubCIPoller.CurrentPullRequestRecheck do
 
   @default_max_concurrency 4
 
+  @spec reset_deadlines([term()], pos_integer()) :: [term()]
+  def reset_deadlines(results, timeout_ms) when is_list(results) and is_integer(timeout_ms) and timeout_ms > 0 do
+    Enum.map(results, fn
+      {:current_pr_recheck, target, pr_number, observed_head_sha, check_runs, commit_status, target_opts} ->
+        target_opts = Keyword.put(target_opts, :target_deadline_ms, System.monotonic_time(:millisecond) + timeout_ms)
+        {:current_pr_recheck, target, pr_number, observed_head_sha, check_runs, commit_status, target_opts}
+
+      result ->
+        result
+    end)
+  end
+
   @spec resolve([term()], keyword(), function(), function()) :: [map()]
   def resolve(results, opts, complete, fail)
       when is_list(results) and is_list(opts) and is_function(complete, 7) and is_function(fail, 2) do
