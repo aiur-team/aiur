@@ -42,7 +42,7 @@ defmodule Aiur.Events.GithubCIPoller.CurrentPullRequestRecheck do
     replacements =
       pending
       |> Enum.chunk_every(Keyword.get(opts, :max_concurrency, @default_max_concurrency))
-      |> Enum.flat_map(&complete_batch(&1, current_by_target, complete, fail))
+      |> Enum.flat_map(&complete_batch(&1, current_by_target, opts, complete, fail))
       |> Map.new()
 
     Enum.map(results, fn
@@ -51,16 +51,19 @@ defmodule Aiur.Events.GithubCIPoller.CurrentPullRequestRecheck do
     end)
   end
 
-  defp complete_batch(items, current_by_target, complete, fail) do
+  defp complete_batch(items, current_by_target, opts, complete, fail) do
     {expired, active} = Enum.split_with(items, &(remaining(deadline(&1)) == 0))
 
     tasks =
       Enum.map(active, fn item ->
         task =
-          start_task(fn ->
-            result = complete_one(item, current_by_target, complete)
-            {System.monotonic_time(:millisecond), result}
-          end)
+          start_completion_task(
+            fn ->
+              result = complete_one(item, current_by_target, complete)
+              {System.monotonic_time(:millisecond), result}
+            end,
+            opts
+          )
 
         {item, task}
       end)
@@ -79,6 +82,13 @@ defmodule Aiur.Events.GithubCIPoller.CurrentPullRequestRecheck do
 
     timed_out = Enum.map(expired, &{to_string(target(&1)), fail.(target(&1), {:target, {:exit, :timeout}})})
     completed ++ timed_out
+  end
+
+  defp start_completion_task(fun, opts) do
+    case Keyword.get(opts, :completion_task_starter) do
+      starter when is_function(starter, 1) -> starter.(fun)
+      _ -> start_task(fun)
+    end
   end
 
   defp complete_one({:current_pr_recheck, target, pr_number, observed_head_sha, check_runs, commit_status, opts}, current_by_target, complete) do

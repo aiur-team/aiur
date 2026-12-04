@@ -236,7 +236,16 @@ defmodule Aiur.Events.GithubCIPollerRecheckTimeoutTest do
     end
 
     deadline = System.monotonic_time(:millisecond) + 500
-    opts = [repo: "owner/repo", request_fun: request_fun, max_concurrency: 1]
+
+    opts = [
+      repo: "owner/repo",
+      request_fun: request_fun,
+      max_concurrency: 1,
+      completion_task_starter: fn fun ->
+        send(parent, :completion_task_started)
+        Task.async(fun)
+      end
+    ]
 
     pending =
       Enum.map(targets, fn target ->
@@ -255,6 +264,7 @@ defmodule Aiur.Events.GithubCIPollerRecheckTimeoutTest do
         end)
       end)
 
+    assert :completion_task_started = receive_barrier(:completion_task_started)
     assert {:completion_started, "42", _pid} = receive_barrier({:completion_started, _target, _pid})
     timer = Task.async(fn -> receive do: (:stop -> :stopped) end)
     assert nil == Task.yield(timer, max(0, deadline - System.monotonic_time(:millisecond) + 50))
@@ -268,5 +278,6 @@ defmodule Aiur.Events.GithubCIPollerRecheckTimeoutTest do
 
     refute_receive {:completion_started, "43", _pid}, 0
     refute_receive {:completion_started, "44", _pid}, 0
+    refute_receive :completion_task_started, 0
   end
 end
