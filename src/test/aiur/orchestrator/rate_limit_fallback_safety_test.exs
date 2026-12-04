@@ -115,7 +115,7 @@ defmodule Aiur.Orchestrator.RateLimitFallbackSafetyTest do
     {_, deadline} = capped.fallback_backoff["1"]
     succeeded = RateLimitFallback.reconcile(capped, opts(now_ms: deadline))
     assert succeeded.fallback_backoff == %{}
-    assert Aiur.Orchestrator.RateLimitFallback.fallback_engaged?(succeeded.running["1"].issue, opts())
+    assert RateLimitFallback.fallback_engaged?(succeeded.running["1"].issue, opts())
     refute "agent:rate-limit-fallback" in succeeded.running["1"].issue.labels
   end
 

@@ -34,10 +34,11 @@ defmodule Aiur.Orchestrator.RateLimitFallbackTransition do
     id = context.identifier
     opts = Keyword.get(context.opts, :reason_ledger, [])
 
-    # Record intent before writing the route. Readers require the model label
-    # as corroboration, so a crash before the GitHub write cannot select it.
-    with :ok <- Reasons.record_fallback(id, backend, opts) do
-      context.add_label.(id, "model:#{backend}")
+    # Prove the ledger is writable before changing routing. Only confirmed
+    # writes grant ownership, since an operator can add the same model label.
+    with :ok <- Reasons.record_fallback(id, false, opts),
+         :ok <- context.add_label.(id, "model:#{backend}") do
+      Reasons.record_fallback(id, backend, opts)
     end
   end
 
@@ -45,10 +46,23 @@ defmodule Aiur.Orchestrator.RateLimitFallbackTransition do
     id = context.identifier
     opts = Keyword.get(context.opts, :reason_ledger, [])
 
-    with :ok <- context.remove_label.(id, "model:#{backend}") do
-      Reasons.record_fallback(id, false, opts)
+    # A crash after deleting the route must not leave authority to delete an
+    # identical route the operator adds later. Only a known rejection restores it.
+    with :ok <- Reasons.record_fallback(id, false, opts) do
+      retain_on_rejection(context.remove_label.(id, "model:#{backend}"), id, backend, opts)
     end
   end
+
+  defp retain_on_rejection({:error, reason} = error, id, backend, opts) do
+    if definite_failure?(reason), do: Reasons.record_fallback(id, backend, opts)
+    error
+  end
+
+  defp retain_on_rejection(result, _id, _backend, _opts), do: result
+
+  defp definite_failure?({:github, kind, _}) when kind in [:timeout, :transport, :dns, :tls], do: false
+  defp definite_failure?({:github, :http, %{status: status}}) when status >= 500, do: false
+  defp definite_failure?(reason), do: reason not in [:timeout, :deadline_exceeded]
 
   defp apply_result(current, result, context, transition, redispatch) do
     entry = Map.get(current.running, context.issue.id)

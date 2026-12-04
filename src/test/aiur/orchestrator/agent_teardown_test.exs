@@ -1,9 +1,9 @@
 defmodule Aiur.Orchestrator.AgentTeardownTest do
   use Aiur.TestSupport
 
-  alias Aiur.TicketLedger.Reasons
   alias Aiur.{Issue, Tracker, Workflow}
   alias Aiur.Orchestrator.{AgentTeardown, State}
+  alias Aiur.TicketLedger.Reasons
 
   test "teardown helpers tolerate absent process identifiers" do
     assert AgentTeardown.terminate_task(nil) == :ok

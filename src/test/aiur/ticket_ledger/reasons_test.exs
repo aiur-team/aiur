@@ -23,8 +23,8 @@ defmodule Aiur.TicketLedger.ReasonsTest do
     assert :ok = Reasons.replace_ci("11", ["ci-red"], opts)
     assert :ok = Reasons.record_fallback("12", "claude", opts)
     rolling = %{identifier: "12", labels: ["model:claude"]}
-    assert fresh_project(%{identifier: "10", state: "ci-wait"}, opts).reason_labels == ["nuc:merge-queued"]
-    assert fresh_project(%{identifier: "11", state: "rework"}, opts).reason_labels == ["nuc:ci-red"]
+    assert fresh_project(%{identifier: "10", state: :paused, tracker_state: "ci-wait"}, opts).reason_labels == ["nuc:merge-queued"]
+    assert fresh_project(%{identifier: "11", state: :idle, tracker_state: "rework"}, opts).reason_labels == ["nuc:ci-red"]
     assert fresh_project(rolling, opts).reason_labels == ["nuc:rate-limit-fallback"]
     assert fresh_project(%{rolling | labels: []}, opts).reason_labels == []
 
@@ -35,7 +35,7 @@ defmodule Aiur.TicketLedger.ReasonsTest do
 
   test "migration paces writes and records fallback provenance before deleting the marker", %{tmp_dir: directory} do
     opts = [directory: {:ok, directory}, known_backends: ["claude"]]
-    labels = ["agent:rate-limit-fallback", "agent:paused-agent", "model:claude", "nuc:retrying", "agent:in-progress"]
+    labels = ["agent:rate-limit-fallback", "Agent:Paused-Agent", "model:claude", "nuc:retrying", "agent:in-progress"]
     snapshot = %Snapshot{status: :available, tickets: [%{identifier: "42", labels: labels}]}
 
     remove = fn id, label ->
@@ -44,16 +44,20 @@ defmodule Aiur.TicketLedger.ReasonsTest do
       :ok
     end
 
-    assert :ok = ReasonLabelRetirement.sweep(snapshot, "agent", opts ++ [remove: remove, sleep: &send(self(), {:pace, &1})])
+    assert :ok = ReasonLabelRetirement.run(snapshot, "agent", opts ++ [remove: remove, sleep: &send(self(), {:pace, &1})])
+
     events =
       Enum.map(1..3, fn _ ->
         assert_receive event, 0
         event
       end)
 
-    assert events == [{:remove, "42", "agent:paused-agent"}, {:pace, 30_000}, {:remove, "42", "agent:rate-limit-fallback"}]
+    assert events == [{:remove, "42", "Agent:Paused-Agent"}, {:pace, 30_000}, {:remove, "42", "agent:rate-limit-fallback"}]
     refute_received {:remove, _, _}
     refute_received {:pace, _}
+
+    reboot = %{snapshot | truncated?: true}
+    assert :ok = ReasonLabelRetirement.run(reboot, "agent", opts ++ [list_labeled: fn _ -> flunk("migration already completed") end])
   end
 
   defp fresh_project(row, opts),

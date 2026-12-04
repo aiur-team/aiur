@@ -3,21 +3,36 @@ defmodule Aiur.TicketLedger.ReasonLabelRetirement do
 
   require Logger
 
-  alias Aiur.CodingAgent
+  alias Aiur.{CodingAgent, Config, Project}
   alias Aiur.GitHub.{Access, Client, LocalHold}
+  alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.GitHub.Issues.LabelPages
-  alias Aiur.Orchestrator.TicketTransition
   alias Aiur.OpenTicketSource.Snapshot
+  alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Project.Context
   alias Aiur.TicketLedger.Reasons
 
   @interval_ms 30_000
 
   @doc false
+  @spec project_child(Project.t()) :: Supervisor.child_spec()
+  def project_child(project) do
+    Supervisor.child_spec({Task, fn -> Context.with_project(project, &run_project/0) end}, id: __MODULE__, restart: :temporary)
+  end
+
+  defp run_project do
+    if Application.get_env(:aiur, :open_ticket_poll?, true) and Config.tracker_kind() == "github" do
+      %Snapshot{status: :available, truncated?: true}
+      |> run(GitHubConfig.label_prefix())
+      |> finish()
+    end
+  end
+
+  @doc false
   @spec maybe_start(term(), Snapshot.t(), String.t()) :: term()
   def maybe_start(:pending, %Snapshot{status: :available} = snapshot, prefix) do
     project = Context.current()
-    Task.Supervisor.async_nolink(Aiur.TaskSupervisor, fn -> Context.with_project(project, fn -> sweep(snapshot, prefix) end) end)
+    Task.Supervisor.async_nolink(Aiur.TaskSupervisor, fn -> Context.with_project(project, fn -> run(snapshot, prefix) end) end)
   end
 
   def maybe_start(state, _snapshot, _prefix), do: state
@@ -31,28 +46,32 @@ defmodule Aiur.TicketLedger.ReasonLabelRetirement do
     :pending
   end
 
-  @spec sweep(Snapshot.t(), String.t(), keyword()) :: :ok | {:error, term()}
-  def sweep(snapshot, prefix, opts \\ [])
+  @doc "Runs an idempotent migration pass and records completion in the project ledger."
+  @spec run(Snapshot.t(), String.t(), keyword()) :: :ok | {:error, term()}
+  def run(snapshot, prefix, opts \\ [])
 
-  def sweep(%Snapshot{status: :available, truncated?: true} = snapshot, prefix, opts) do
+  def run(%Snapshot{status: :available} = snapshot, prefix, opts) do
+    if Reasons.retirement_complete?(prefix, opts) do
+      :ok
+    else
+      with :ok <- sweep(snapshot, prefix, opts), do: Reasons.mark_retirement_complete(prefix, opts)
+    end
+  end
+
+  def run(_snapshot, _prefix, _opts), do: {:error, :open_ticket_listing_unavailable}
+
+  defp sweep(%Snapshot{status: :available, truncated?: true} = snapshot, prefix, opts) do
     listing = Keyword.get(opts, :list_labeled, &list_labeled/1)
 
-    with {:ok, tickets} <- listing.(prefix) do
+    with {:ok, tickets} <- LocalHold.run(fn -> listing.(prefix) end, wait_for_hold_reset: true) do
       sweep(%{snapshot | tickets: tickets, truncated?: false}, prefix, opts)
     end
   end
 
-  def sweep(%Snapshot{status: :available, tickets: tickets}, prefix, opts) do
-    plan =
-      Enum.flat_map(tickets, fn ticket ->
-        retiring = Enum.filter(Reasons.suffixes(), &("#{prefix}:#{&1}" in ticket.labels))
-        if retiring == [], do: [], else: [{ticket, retiring}]
-      end)
-
-    sweep_plan(plan, prefix, opts)
+  defp sweep(%Snapshot{status: :available, tickets: tickets}, prefix, opts) do
+    plan = Enum.flat_map(tickets, &plan_ticket(&1, String.downcase(prefix)))
+    sweep_plan(plan, opts)
   end
-
-  def sweep(_snapshot, _prefix, _opts), do: :ok
 
   defp list_labeled(prefix) do
     labels = Enum.map(Reasons.suffixes(), &"#{prefix}:#{&1}")
@@ -63,9 +82,20 @@ defmodule Aiur.TicketLedger.ReasonLabelRetirement do
     end
   end
 
-  defp sweep_plan(plan, prefix, opts) do
+  defp plan_ticket(ticket, prefix) do
+    labels = Map.new(ticket.labels, &{String.downcase(&1), &1})
+
+    retiring =
+      for suffix <- Reasons.suffixes(),
+          label = labels["#{prefix}:#{suffix}"],
+          do: {suffix, label}
+
+    if retiring == [], do: [], else: [{ticket, retiring}]
+  end
+
+  defp sweep_plan(plan, opts) do
     Enum.reduce_while(plan, {:ok, false}, fn {ticket, retiring}, {:ok, wrote?} ->
-      case migrate(ticket, retiring, prefix, wrote?, opts) do
+      case migrate(ticket, retiring, wrote?, opts) do
         {:ok, _} = result -> {:cont, result}
         {:error, _} = error -> {:halt, error}
       end
@@ -76,51 +106,52 @@ defmodule Aiur.TicketLedger.ReasonLabelRetirement do
     end
   end
 
-  defp migrate(ticket, retiring, prefix, wrote?, opts) do
-    {backend, removable} = fallback_provenance(ticket, retiring, opts)
-    checkpoint = removable -- ["blocked", "rate-limit-fallback"]
+  defp migrate(ticket, retiring, wrote?, opts) do
+    checkpoint = Enum.map(retiring, &elem(&1, 0)) -- ["blocked", "rate-limit-fallback"]
+    labels = Enum.map(retiring, &elem(&1, 1))
 
-    with :ok <- Reasons.import_legacy(ticket.identifier, checkpoint, backend, opts) do
-      remove(ticket.identifier, removable, prefix, wrote?, opts)
+    with {:ok, backend} <- fallback_provenance(ticket, retiring, opts),
+         :ok <- Reasons.import_legacy(ticket.identifier, checkpoint, backend, opts) do
+      remove(ticket.identifier, labels, wrote?, opts)
     end
   end
 
   defp fallback_provenance(ticket, retiring, opts) do
-    if "rate-limit-fallback" in retiring do
+    if List.keymember?(retiring, "rate-limit-fallback", 0) do
       case Reasons.fallback(ticket.identifier, opts) do
-        {:ok, nil} -> legacy_fallback(ticket, retiring, opts)
-        {:ok, _} -> {nil, retiring}
-        {:error, _} -> {nil, retiring -- ["rate-limit-fallback"]}
+        {:ok, nil} -> {:ok, legacy_fallback(ticket, opts)}
+        {:ok, _} -> {:ok, nil}
+        {:error, _} = error -> error
       end
     else
-      {nil, retiring}
+      {:ok, nil}
     end
   end
 
-  defp legacy_fallback(ticket, retiring, opts) do
+  defp legacy_fallback(ticket, opts) do
     known = Keyword.get_lazy(opts, :known_backends, &CodingAgent.known_backends/0)
 
-    case for("model:" <> backend <- ticket.labels, backend in known, do: backend) do
-      [backend] ->
-        {backend, retiring}
+    case Reasons.legacy_fallback(ticket.labels, known) do
+      backend when is_binary(backend) ->
+        backend
 
-      [] ->
-        {false, retiring}
+      nil ->
+        false
 
-      _multiple ->
-        Logger.warning("Retained legacy fallback marker for ticket #{ticket.identifier}: multiple model routes")
-        {nil, retiring -- ["rate-limit-fallback"]}
+      :ambiguous ->
+        Logger.warning("Ticket #{ticket.identifier} has multiple model routes. Preserving them without assigning fallback ownership.")
+        false
     end
   end
 
-  defp remove(identifier, suffixes, prefix, wrote?, opts) do
+  defp remove(identifier, labels, wrote?, opts) do
     sleep = Keyword.get(opts, :sleep, &Process.sleep/1)
     remove = Keyword.get(opts, :remove, &remove_label/2)
 
-    Enum.reduce_while(suffixes, {:ok, wrote?}, fn suffix, {:ok, previous?} ->
+    Enum.reduce_while(labels, {:ok, wrote?}, fn label, {:ok, previous?} ->
       if previous?, do: sleep.(@interval_ms)
 
-      case remove.(identifier, "#{prefix}:#{suffix}") do
+      case remove.(identifier, label) do
         :ok -> {:cont, {:ok, true}}
         {:error, _} = error -> {:halt, error}
       end
@@ -129,7 +160,7 @@ defmodule Aiur.TicketLedger.ReasonLabelRetirement do
 
   defp remove_label(identifier, label) do
     TicketTransition.with_writer(:reason_label_retirement, fn ->
-      LocalHold.run(fn -> Client.remove_label(identifier, label) end)
+      LocalHold.run(fn -> Client.remove_label(identifier, label) end, wait_for_hold_reset: true)
     end)
   end
 end

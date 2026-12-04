@@ -6,6 +6,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
   alias Aiur.{Issue, TrackerIdentity}
   alias Aiur.Orchestrator.{CommentWake, EventTopics, State, TrackerTasks}
   alias Aiur.Orchestrator.MergedTicketReconciler.StrandedWork
+  alias Aiur.TicketLedger.Reasons
 
   defp base_state do
     %State{
@@ -118,7 +119,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
       }
 
       parent = self()
-      assert :ok = Aiur.TicketLedger.Reasons.replace_ci(issue.identifier, ["merge-queued"])
+      assert :ok = Reasons.replace_ci(issue.identifier, ["merge-queued"])
 
       log =
         capture_log(fn ->
@@ -159,7 +160,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
       assert log =~ "store_unavailable"
       refute log =~ "merge_terminal_write_failed"
       assert_received :reconciliation_marker_attempted
-      assert Aiur.TicketLedger.Reasons.present("176") == []
+      assert Reasons.present("176") == []
       refute_received {:label_removed, "176", _}
       refute_received {:alert, "ticket.176.agent.attention.merge_reference_bookkeeping_failed"}
       assert_receive {:triage_comment, "176", body}, 1000

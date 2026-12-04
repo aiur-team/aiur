@@ -4,6 +4,7 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
   """
 
   alias Aiur.{AlertFeed, Signal}
+  alias Aiur.GitHub.Labels
   alias Aiur.Orchestrator.ControlLifecycle
   alias Aiur.Orchestrator.Dispatcher
   alias Aiur.Orchestrator.DurationCapRelease
@@ -19,6 +20,7 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.StatusReport
   alias Aiur.Orchestrator.TrackerTasks
+  alias Aiur.TicketLedger.Reasons
   require Logger
 
   @doc false
@@ -454,7 +456,7 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
       TrackerTasks.chain(
         state,
         {:runtime_reason_labels, identifier},
-        fn -> Aiur.TicketLedger.Reasons.update(identifier, List.wrap(previous_modifier), List.wrap(current_modifier)) end,
+        fn -> Reasons.update(identifier, List.wrap(previous_modifier), List.wrap(current_modifier)) end,
         &log_pause_reason_label_result/2
       )
     else
@@ -469,5 +471,5 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
     state
   end
 
-  defp pause_reason_modifier(reason), do: Aiur.GitHub.Labels.runtime_reason_modifier(reason)
+  defp pause_reason_modifier(reason), do: Labels.runtime_reason_modifier(reason)
 end

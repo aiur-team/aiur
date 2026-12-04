@@ -5,6 +5,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.ApprovedLandingFailureTest do
 
   alias Aiur.Events.GithubCIPoller.Recovery
   alias Aiur.Orchestrator.CiLifecycle
+  alias Aiur.TicketLedger.Reasons
 
   setup :ci_lifecycle_setup
 
@@ -52,7 +53,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.ApprovedLandingFailureTest do
     sync_recorder(recorder)
 
     assert_received {:recorded, 1, {:tracker_update, ^identifier, "rework", [expected_state: "ci-wait"]}}
-    assert Aiur.TicketLedger.Reasons.present(identifier) == ["ci-red"]
+    assert Reasons.present(identifier) == ["ci-red"]
     assert_received {:recorded, 2, {:event, %{topic: ^topic}}}
     assert_received {:recorded, 3, {:agent_queue_updated, ^identifier, 1, false}}
     assert_received {:failure_comment, comment}

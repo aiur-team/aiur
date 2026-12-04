@@ -4,9 +4,9 @@ defmodule Aiur.Orchestrator.CommentWake.ReferenceMergeBookkeeping do
   require Logger
 
   alias Aiur.GitHub.Config
-  alias Aiur.TicketLedger.Reasons
   alias Aiur.Orchestrator.{MergeTransition, TicketTransition}
   alias Aiur.RecentMergeStore
+  alias Aiur.TicketLedger.Reasons
 
   @spec write(String.t() | integer(), keyword(), function()) :: :ok
   def write(identifier, opts, emit_alert_fun) do

@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.RetryEngine.CapacityAndScheduleTest do
   alias Aiur.Orchestrator.RetryEngine
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.TrackerTasks
+  alias Aiur.TicketLedger.Reasons
   import Aiur.RetryEngineFixture, only: [tracker_identity: 1]
 
   test "slow retry poll runs outside owner and a released claim rejects its late result" do
@@ -235,12 +236,12 @@ defmodule Aiur.Orchestrator.RetryEngine.CapacityAndScheduleTest do
 
       failed = RetryEngine.schedule_issue_retry(%State{}, "r-1", 1, %{identifier: "r-1", error: "agent exited: boom"})
       Process.cancel_timer(failed.retry_attempts["r-1"].timer_ref)
-      assert Aiur.TicketLedger.Reasons.present("r-1") == ["retrying"]
+      assert Reasons.present("r-1") == ["retrying"]
       refute_received {:memory_tracker_add_label, "r-1", _}
 
       {:ok, attempt, metadata, _popped} = RetryEngine.pop_retry_attempt_state(failed, "r-1", failed.retry_attempts["r-1"].retry_token)
       RetryEngine.handle_retry_issue(%State{}, "r-1", attempt, metadata, ensure_tracker_preflight_fun: fn s -> {:error, :skip, s} end)
-      assert Aiur.TicketLedger.Reasons.present("r-1") == []
+      assert Reasons.present("r-1") == []
       refute_received {:memory_tracker_remove_label, "r-1", _}
     end
   end

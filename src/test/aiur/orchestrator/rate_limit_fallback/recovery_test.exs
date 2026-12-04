@@ -9,6 +9,7 @@ defmodule Aiur.Orchestrator.RateLimitFallback.RecoveryTest do
   alias Aiur.Issue
   alias Aiur.Orchestrator.RateLimitFallback
   alias Aiur.Orchestrator.State
+  alias Aiur.TicketLedger.Reasons
 
   @marker_label "agent:rate-limit-fallback"
 
@@ -107,7 +108,8 @@ defmodule Aiur.Orchestrator.RateLimitFallback.RecoveryTest do
     end
 
     test "revert removes only the fallback-owned model label" do
-      state = fallback_state(["model:codex", "model:claude", @marker_label], "claude")
+      assert :ok = Reasons.record_fallback("repo#1", "claude")
+      state = fallback_state(["model:codex", "model:claude"], "codex")
       test_pid = self()
 
       _result =

@@ -3,6 +3,7 @@ defmodule Aiur.Orchestrator.StatusCLI.StatusTable do
   alias Aiur.Config
   alias Aiur.ControlCLI.DispatchAccount
   alias Aiur.GitHub.Config, as: GitHubConfig
+  alias Aiur.GitHub.Labels
   alias Aiur.Orchestrator.{AuthorizationDecline, StatusObservation}
   alias Aiur.Orchestrator.StatusReason
   alias Aiur.Orchestrator.WaitingReason
@@ -59,7 +60,7 @@ defmodule Aiur.Orchestrator.StatusCLI.StatusTable do
 
   defp status_state_label(status) do
     prefix = GitHubConfig.label_prefix()
-    labels = Aiur.GitHub.Labels.display_runtime_labels(status, [Map.get(status, :pause_reason), Map.get(status, :waiting_reason)], prefix)
+    labels = Labels.display_runtime_labels(status, [Map.get(status, :pause_reason), Map.get(status, :waiting_reason)], prefix)
 
     cond do
       labels != [] -> Enum.join(labels, ",")

@@ -3,9 +3,9 @@ defmodule Aiur.TicketLedger.Reasons do
 
   alias Aiur.Config.Paths
   alias Aiur.GitHub.{LabelNames, Labels}
+  alias Aiur.JsonStore
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Project
-  alias Aiur.JsonStore
 
   @ci ~w(merge-queued ci-red)
   @fallback "rate-limit-fallback"
@@ -48,6 +48,32 @@ defmodule Aiur.TicketLedger.Reasons do
     change(identifier, opts, &Map.put(&1, "fallback", backend))
   end
 
+  @doc "A legacy marker identifies its route only when the tracker has a single backend label."
+  @spec legacy_fallback([String.t()], [String.t()]) :: String.t() | :ambiguous | nil
+  def legacy_fallback(labels, known_backends) do
+    names = Enum.map(labels, &String.downcase/1)
+
+    case for("model:" <> backend <- Enum.uniq(names), backend in known_backends, do: backend) do
+      [backend] -> backend
+      [] -> nil
+      _multiple -> :ambiguous
+    end
+  end
+
+  @doc false
+  @spec retirement_complete?(String.t(), keyword()) :: boolean()
+  def retirement_complete?(prefix, opts) do
+    read(retirement_key(prefix), opts) == {:ok, %{"complete" => true}}
+  end
+
+  @doc false
+  @spec mark_retirement_complete(String.t(), keyword()) :: :ok | {:error, term()}
+  def mark_retirement_complete(prefix, opts) do
+    change(retirement_key(prefix), opts, fn _ -> %{"complete" => true} end)
+  end
+
+  defp retirement_key(prefix), do: "retired-reasons/" <> String.downcase(prefix)
+
   @doc "Seeds the local checkpoint before removing a retired label from GitHub."
   @spec import_legacy(String.t(), [String.t()], String.t() | false | nil, keyword()) :: :ok | {:error, term()}
   def import_legacy(identifier, reasons, backend, opts \\ []) do
@@ -81,7 +107,7 @@ defmodule Aiur.TicketLedger.Reasons do
   defp fallback_reason(_backend, _labels), do: []
 
   defp ci_reasons(row, evidence) do
-    case row[:state] || row[:tracker_state] do
+    case row[:tracker_state] || row[:state] do
       state when state in ["ci-wait", :ci_wait] ->
         case row[:ci_result] do
           %{merge_queue_entry: entry} when is_map(entry) -> ["merge-queued"]
@@ -98,7 +124,7 @@ defmodule Aiur.TicketLedger.Reasons do
   end
 
   defp local_reasons(row, evidence) do
-    if (row[:state] || row[:tracker_state]) in ["done", "cancelled", "canceled"] do
+    if (row[:tracker_state] || row[:state]) in ["done", "cancelled", "canceled"] do
       []
     else
       evidence -- (@ci ++ ["blocked"])
@@ -131,12 +157,14 @@ defmodule Aiur.TicketLedger.Reasons do
 
   defp change(identifier, opts, fun) do
     with {:ok, path} <- path(identifier, opts) do
-      :global.trans({{__MODULE__, path}, self()}, fn ->
-        with {:ok, previous} <- read_path(path) do
-          next = fun.(previous)
-          if next == previous, do: :ok, else: JsonStore.write(path, next, mode: 0o600)
-        end
-      end)
+      :global.trans({{__MODULE__, path}, self()}, fn -> update_path(path, fun) end)
+    end
+  end
+
+  defp update_path(path, fun) do
+    with {:ok, previous} <- read_path(path) do
+      next = fun.(previous)
+      if next == previous, do: :ok, else: JsonStore.write(path, next, mode: 0o600)
     end
   end
 

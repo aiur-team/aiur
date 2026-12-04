@@ -1,8 +1,13 @@
 defmodule AiurWeb.Streamdeck.TicketPageTest do
   use AiurWeb.StreamdeckChannelCase
   alias Aiur.BuildOrder.Index
+  alias Aiur.CurrentRunProjections.SourceAdapter
+  alias Aiur.GitHub.Config, as: GitHubConfig
+  alias Aiur.Projections.UnitsRow
   alias Aiur.TestSupport.EndpointStubs
-  alias AiurWeb.Streamdeck.Deck.TicketPage
+  alias Aiur.TicketLedger.Reasons
+  alias AiurWeb.Build.NowRows
+  alias AiurWeb.Streamdeck.Deck.{Counts, TicketPage, Tickets}
 
   defmodule Source do
     alias Aiur.BuildOrder.Index
@@ -52,14 +57,14 @@ defmodule AiurWeb.Streamdeck.TicketPageTest do
   @tag :tmp_dir
   test "reads the CI reason from the ledger on the shared Build projection", %{fixture: fixture, source: source, tmp_dir: directory} do
     opts = [directory: {:ok, directory}]
-    assert :ok = Aiur.TicketLedger.Reasons.replace_ci("77", ["ci-red"], opts)
+    assert :ok = Reasons.replace_ci("77", ["ci-red"], opts)
 
     {:ok, unit} = Source.unit_row("77", [])
-    prefix = Aiur.GitHub.Config.label_prefix()
-    fleet = Aiur.TicketLedger.Reasons.project(%{identifier: "77", state: "rework", labels: ["#{prefix}:rework"]}, prefix, opts)
+    prefix = GitHubConfig.label_prefix()
+    fleet = Reasons.project(%{identifier: "77", state: "rework", labels: ["#{prefix}:rework"]}, prefix, opts)
 
     {:ok, status} =
-      Aiur.CurrentRunProjections.SourceAdapter.read(:status, fn ->
+      SourceAdapter.read(:status, fn ->
         %{health: :available, freshness: :fresh, running: [Map.put(fleet, :tracker_identity, unit.identity)], retrying: [], idle: []}
       end)
 
@@ -67,11 +72,13 @@ defmodule AiurWeb.Streamdeck.TicketPageTest do
     refute Map.has_key?(held, :labels)
     assert held.reason_labels == ["#{prefix}:ci-red"]
 
-    unit = Map.put(unit, :reason_labels, held.reason_labels)
-    catalog = %{status: :ready, snapshot: %{rows: [unit]}}
-    build = AiurWeb.Build.NowRows.build(catalog, repository: {"acme", "aiur"})
+    catalog = %{status: :ready, snapshot: UnitsRow.snapshot(%{status: status})}
+    build = NowRows.build(catalog, repository: {"acme", "aiur"})
     assert get_in(build.rows, ["77", :agent, :state]) == "ci-red"
     Agent.update(fixture, fn _ -> build.rows end)
+
+    assert [%{id: "77", label: "agent:ci-red"}] = Tickets.keys(%{now: Map.values(build.rows)}, {:state, "error"})
+    assert %{error: 1, unknown: 0} = Counts.categories(%{agents: 1, queued: 0, by_state: %{"ci-red" => 1}})
 
     assert TicketPage.read("77", build_source: source)["status"] ==
              %{"label" => "agent:ci-red", "tone" => "stuck", "agent_state" => "ci-red"}

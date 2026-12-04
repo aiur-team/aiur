@@ -9,6 +9,15 @@ defmodule Aiur.BuildOrder.TicketStatus do
   @spec agent_states() :: [String.t()]
   def agent_states, do: Map.keys(@taxonomy["agent"])
 
+  @doc "Maps a waiting reason to the existing Stream Deck fleet filter."
+  @spec category(String.t() | nil) :: String.t() | nil
+  def category("rate-limit-fallback"), do: "active"
+  def category("merge-queued"), do: "ci_wait"
+  def category("ci-red"), do: "error"
+  def category("paused-usage-limit"), do: "usage_limited"
+  def category(state) when state in ~w(paused-agent paused-decision blocked handed-off), do: "paused"
+  def category(state), do: state
+
   @spec encode(map() | nil) :: %{label: String.t(), tone: String.t(), agent_state: String.t() | nil}
   def encode(row) do
     state = if row && row[:sec] == "now", do: get_in(row, [:agent, :state])

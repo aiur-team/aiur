@@ -6,9 +6,11 @@ defmodule Aiur.Orchestrator.WaitingReason do
   require Logger
 
   alias Aiur.BuildQueue.Hints
+  alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.Issue
   alias Aiur.Orchestrator.{CiLifecycle, DispatchPolicy, QueueSetSlots, State}
   alias Aiur.Orchestrator.WaitingReason.{Dispatch, Owners}
+  alias Aiur.TicketLedger.Reasons
   alias Aiur.Workspace.Ownership.Retention
 
   @type t ::
@@ -98,7 +100,7 @@ defmodule Aiur.Orchestrator.WaitingReason do
     row
     |> Map.put(:waiting, waiting)
     |> Map.put(:dispatch_wait, Dispatch.for_row(row, state, now))
-    |> Aiur.TicketLedger.Reasons.project(Aiur.GitHub.Config.label_prefix())
+    |> Reasons.project(GitHubConfig.label_prefix())
   end
 
   defp wait_facts(row, state, now) do

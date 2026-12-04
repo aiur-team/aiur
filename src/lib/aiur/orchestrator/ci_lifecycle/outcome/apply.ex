@@ -24,6 +24,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.TicketTransition
   alias Aiur.StartTrigger.ProgressStore
+  alias Aiur.TicketLedger.Reasons
   require Logger
 
   @ci_wait_state "ci-wait"
@@ -297,7 +298,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
   end
 
   defp reconcile_ci_wait_reason(state, issue, result) do
-    case Aiur.TicketLedger.Reasons.replace_ci(issue.identifier, ci_wait_reason_modifiers(result)) do
+    case Reasons.replace_ci(issue.identifier, ci_wait_reason_modifiers(result)) do
       :ok -> :ok
       {:error, reason} -> Logger.warning("CI waiting reason could not be recorded: #{inspect(reason)}")
     end

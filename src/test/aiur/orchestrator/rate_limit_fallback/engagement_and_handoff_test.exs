@@ -158,13 +158,15 @@ defmodule Aiur.Orchestrator.RateLimitFallback.EngagementAndHandoffTest do
 
       assert result.running == state.running
       assert {1, _deadline} = result.fallback_backoff["1"]
+      operator_route = %{state.running["1"].issue | labels: ["model:claude"]}
+      refute RateLimitFallback.fallback_engaged?(operator_route, reconcile_opts())
 
       assert_label_ops([
         {:add, "repo#1", "model:claude"}
       ])
     end
 
-    test "keeps the fallback engaged when removing its route fails" do
+    test "retains fallback ownership only if the routing removal was rejected" do
       state = fallback_state(["model:claude", @marker_label])
       test_pid = self()
 
@@ -194,6 +196,19 @@ defmodule Aiur.Orchestrator.RateLimitFallback.EngagementAndHandoffTest do
       assert_label_ops([
         {:remove, "repo#1", "model:claude"}
       ])
+
+      issue = state.running["1"].issue
+      assert RateLimitFallback.fallback_engaged?(issue, reconcile_opts())
+
+      RateLimitFallback.reconcile(
+        state,
+        reconcile_opts(
+          remove_label_fun: fn _, "model:claude" -> {:error, {:github, :http, %{status: 502}}} end,
+          teardown_fun: fn _, _, _ -> flunk("must not tear down after an uncertain deletion") end
+        )
+      )
+
+      refute RateLimitFallback.fallback_engaged?(issue, reconcile_opts())
     end
 
     test "defers before label writes when redispatch cannot start" do

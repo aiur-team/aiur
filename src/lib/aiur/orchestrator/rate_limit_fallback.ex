@@ -35,7 +35,6 @@ defmodule Aiur.Orchestrator.RateLimitFallback do
     State
   }
 
-  @marker_label_suffix "rate-limit-fallback"
   @minimum_fallback_dwell_seconds 60
   @max_transitions_per_tick 1
   @recovery_pause_reason :rate_limit_fallback_recovery
@@ -51,7 +50,6 @@ defmodule Aiur.Orchestrator.RateLimitFallback do
       opts
       |> Keyword.put_new_lazy(:fallback_backend, &Config.rate_limit_fallback_backend/0)
       |> Keyword.put_new_lazy(:primary_backend, &Config.rate_limit_primary_backend/0)
-      |> Keyword.put_new_lazy(:marker_label, &marker_label/0)
       |> Keyword.put_new_lazy(:state, &ModelAvailability.load/0)
 
     state = RateLimitFallbackTransition.prune(state)
@@ -88,8 +86,7 @@ defmodule Aiur.Orchestrator.RateLimitFallback do
         model_label(backend) in Issue.label_names(issue)
 
       {:ok, nil} ->
-        marker = Keyword.get_lazy(opts, :marker_label, &marker_label/0)
-        String.downcase(String.trim(marker)) in Enum.map(Issue.label_names(issue), &String.downcase/1)
+        is_binary(legacy_fallback(issue, opts))
 
       _ ->
         false
@@ -450,8 +447,14 @@ defmodule Aiur.Orchestrator.RateLimitFallback do
   defp engaged_fallback(issue, opts) do
     case Reasons.fallback(issue.identifier, Keyword.get(opts, :reason_ledger, [])) do
       {:ok, backend} when is_binary(backend) -> backend
-      _ -> issue.selected_backend || fallback_backend(opts)
+      _ -> legacy_fallback(issue, opts)
     end
+  end
+
+  defp legacy_fallback(issue, opts) do
+    marker = opts |> Keyword.get_lazy(:marker_label, &marker_label/0) |> String.trim() |> String.downcase()
+    labels = Enum.map(Issue.label_names(issue), &String.downcase/1)
+    if marker in labels, do: Reasons.legacy_fallback(labels, CodingAgent.known_backends())
   end
 
   defp fallback_backend(opts),
@@ -490,7 +493,7 @@ defmodule Aiur.Orchestrator.RateLimitFallback do
 
   defp model_label(backend), do: "model:#{backend}"
 
-  defp marker_label, do: "#{Config.settings!().tracker.github.label_prefix}:#{@marker_label_suffix}"
+  defp marker_label, do: "#{Config.settings!().tracker.github.label_prefix}:rate-limit-fallback"
 
   defp log_context(running_entry, issue),
     do: "#{State.issue_context(issue)} session_id=#{State.running_entry_session_id(running_entry)}"

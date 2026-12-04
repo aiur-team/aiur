@@ -314,10 +314,11 @@ defmodule Aiur.Orchestrator.RateLimitFallback.DecideTest do
   end
 
   describe "fallback_engaged?/1" do
-    test "true only when the durable marker label is present" do
+    test "legacy ownership requires an unambiguous model route" do
       refute RateLimitFallback.fallback_engaged?(%Issue{identifier: "repo#1", labels: ["model:claude"]})
       assert RateLimitFallback.fallback_engaged?(%Issue{identifier: "repo#1", labels: ["model:claude", @marker_label]})
-      assert RateLimitFallback.fallback_engaged?(%Issue{identifier: "repo#1", labels: [@marker_label]}, marker_label: "Agent:Rate-Limit-Fallback")
+      refute RateLimitFallback.fallback_engaged?(%Issue{identifier: "repo#1", labels: [@marker_label]})
+      refute RateLimitFallback.fallback_engaged?(%Issue{identifier: "repo#1", labels: [@marker_label, "model:codex", "model:claude"]})
     end
   end
 end

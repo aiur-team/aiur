@@ -473,8 +473,8 @@ GitHub holds one workflow state label per ticket, plus any applicable operator o
 | `agent:queued` | Ticket is waiting in an explicit build queue | Build queue adds or removes the queue marker |
 
 The dashboard, `aiur status` and Stream Deck show waiting reasons from the ticket
-ledger. The ledger restores local transition evidence after restart and uses
-current CI and dependency facts already held by Aiur.
+ledger, which restores local transition evidence after restart and uses held CI
+and dependency facts.
 
 | Display name | Meaning | Source |
 | --- | --- | --- |

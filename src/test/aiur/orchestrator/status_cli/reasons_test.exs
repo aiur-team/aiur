@@ -10,6 +10,7 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
   alias Aiur.{Config, DispatchBudgetStore, Issue}
   alias Aiur.GitHub.CiReadiness
   alias Aiur.Orchestrator.State
+  alias Aiur.TicketLedger.Reasons
 
   alias Aiur.Orchestrator.ControlCLI.TestFixture
 
@@ -47,6 +48,15 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
     absent = capture_io(fn -> AgentControlCLI.status() end)
     assert absent =~ "LISTENER absent (FAULT:"
     assert absent =~ "are not being recorded"
+  end
+
+  test "status shows a paused CI worker's queue reason after rebuilding fleet rows", %{orchestrator: pid} do
+    issue = %Issue{id: "issue-32", identifier: "repo#32", state: "ci-wait", title: "Waiting in the merge queue", labels: ["agent:ci-wait"]}
+    assert :ok = Reasons.replace_ci(issue.identifier, ["merge-queued"])
+    paused = running_entry(issue.id, issue.identifier, :paused) |> Map.put(:issue, issue)
+    :sys.replace_state(pid, fn state -> %{state | running: %{issue.id => paused}} end)
+
+    assert capture_io(fn -> AgentControlCLI.status() end) =~ "agent:ci-wait,agent:merge-queued"
   end
 
   test "status distinguishes paused reasons and names dependency blockers", %{orchestrator: pid} do

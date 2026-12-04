@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.TransitionsTest do
   alias Aiur.CIApprovalStore
   alias Aiur.CiLifecycleTestSupport.RecordingGitHubClient
   alias Aiur.Orchestrator.CiLifecycle
+  alias Aiur.TicketLedger.Reasons
 
   setup :ci_lifecycle_setup
 
@@ -214,7 +215,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.TransitionsTest do
       recorder = start_recorder(topic)
 
       issue = issue(identifier, "ci-wait")
-      assert :ok = Aiur.TicketLedger.Reasons.replace_ci(identifier, ["merge-queued"])
+      assert :ok = Reasons.replace_ci(identifier, ["merge-queued"])
 
       state =
         issue
@@ -232,7 +233,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.TransitionsTest do
 
       assert_received {:recorded, 1, {:tracker_update, ^identifier, "in-progress", [expected_state: "ci-wait"]}}
 
-      assert Aiur.TicketLedger.Reasons.present(identifier) == []
+      assert Reasons.present(identifier) == []
 
       assert_received {:recorded, 2,
                        {:event,

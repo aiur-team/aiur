@@ -3,6 +3,7 @@ defmodule Aiur.Orchestrator.StatusCLI.Watch do
   alias Aiur.AlertFeed
   alias Aiur.Commands
   alias Aiur.GitHub.Config, as: GitHubConfig
+  alias Aiur.GitHub.Labels
   alias Aiur.Orchestrator.StatusReason
   alias Aiur.Orchestrator.WaitingReason
   import Aiur.Orchestrator.ControlCLI.Output, only: [display_identifier: 1]
@@ -64,7 +65,7 @@ defmodule Aiur.Orchestrator.StatusCLI.Watch do
 
   defp watch_state(status) do
     prefix = GitHubConfig.label_prefix()
-    labels = Aiur.GitHub.Labels.display_runtime_labels(status, [Map.get(status, :pause_reason), Map.get(status, :waiting_reason)], prefix)
+    labels = Labels.display_runtime_labels(status, [Map.get(status, :pause_reason), Map.get(status, :waiting_reason)], prefix)
 
     cond do
       labels != [] -> Enum.join(labels, ",")

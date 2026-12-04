@@ -3,11 +3,11 @@ defmodule Aiur.Orchestrator.TicketTransitionTest do
   import ExUnit.CaptureLog
   alias Aiur.{AgentPubSub, AgentQueue, AgentQueueStore, Issue, TicketMarkers, Tracker, Workflow}
   alias Aiur.AgentTools.Errors
-  alias Aiur.TicketLedger.Reasons
   alias Aiur.LandingWatch.Journal
   alias Aiur.Orchestrator.{Calls, LifecycleFence, PauseResume, State, TicketTransition}
   alias Aiur.Orchestrator.OperatorMessages.HeldReads
   alias Aiur.PRLifecycle.ReworkRequeue
+  alias Aiur.TicketLedger.Reasons
 
   defmodule ControlServer do
     use GenServer
