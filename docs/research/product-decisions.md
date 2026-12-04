@@ -15,6 +15,16 @@ tickets that carry it out.
 
 ## 2026-12-03
 
+### DecisionStore-down worker handoffs stay fail-closed
+
+When DecisionStore availability prevents confirming whether a ticket has a
+delivered override, refuse the worker handoff with a clear retry reason. Do not
+count that refusal as a failed worker turn. Retry the handoff automatically
+with bounded backoff after the store recovers; do not add a second storage
+contract to classify override presence.
+
+- Decision and implementation: [#7263](https://github.com/aiur-team/aiur/issues/7263#issuecomment-7394676120).
+
 ### Lifecycle design
 
 Follow Gas City and Beads where they provide the same mechanism. Their single

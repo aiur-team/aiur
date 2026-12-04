@@ -76,6 +76,9 @@ defmodule Aiur.DecisionStore.Calls do
     end
   end
 
+  def handle_call({:override_handoff_candidates, _identifier}, _from, %{writable?: false} = state),
+    do: {:reply, {:error, {:store_unavailable, state.health}}, state}
+
   def handle_call({:override_handoff_candidates, identifier}, _from, state),
     do: {:reply, {:ok, WorkerHandoffs.snapshots(state, identifier)}, state}
 

@@ -48,7 +48,8 @@ defmodule Aiur.AgentRunner.ReworkHandoff do
     with :allow <- ReworkHandoffGuard.evidence_blockers(issue, state, turn_context[:workspace], opts),
          {:allow, _findings} <- ReworkHandoffGuard.findings_blockers(issue, state, turn_context[:workspace], opts),
          {:ok, decision} <- AgentReviewHandoff.check(issue, state, opts),
-         :ok <- AgentReviewHandoff.verify_snapshot(decision, pr) do
+         :ok <- AgentReviewHandoff.verify_snapshot(decision, pr),
+         :ok <- OverrideHandoff.await_store(issue.identifier, opts) do
       write_state(issue, turn_context, state, pr, decision)
     else
       {:refused, reason, message} -> {:error, {:rework_handoff_evidence_refused, reason, message}}
