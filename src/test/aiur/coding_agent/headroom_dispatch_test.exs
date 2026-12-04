@@ -132,6 +132,39 @@ defmodule Aiur.CodingAgent.HeadroomDispatchTest do
                CodingAgent.select_for_dispatch(ticket(), Keyword.merge(preferred, state: rejected, usage_snapshot: meters(%{"default" => {0, 0}, "everdred" => {80, 80}})))
     end
 
+    test "backend@account entries interleave accounts and backends in one order" do
+      interleaved =
+        opts(
+          priority: ["claude@everdred", "codex", "claude@default"],
+          priority_backends: ["claude", "codex"],
+          routing_candidates: %{3 => ["claude@everdred", "codex", "claude@default"]}
+        )
+
+      pick = fn overrides -> CodingAgent.select_for_dispatch(ticket(), Keyword.merge(interleaved, overrides)) end
+
+      # everdred has less headroom than default, yet its entry comes first.
+      assert {:ok, %Issue{selected_backend: "claude", selected_account: "everdred"}} = pick.([])
+
+      assert {:ok, %Issue{selected_backend: "codex"}} = pick.(usage_snapshot: meters(%{"default" => {0, 0}, "everdred" => {12, 100}}))
+
+      rejected = %{"backends" => %{"codex" => %{"auth_rejected" => true}}}
+
+      assert {:ok, %Issue{selected_backend: "claude", selected_account: "default"}} =
+               pick.(state: rejected, usage_snapshot: meters(%{"default" => {0, 0}, "everdred" => {12, 100}}))
+    end
+
+    test "adjacent account entries of one backend are not merged into one headroom block" do
+      adjacent = opts(priority: ["claude@everdred", "claude@default", "codex"], routing_candidates: %{3 => ["claude", "codex"]})
+
+      assert {:ok, %Issue{selected_backend: "claude", selected_account: "everdred"}} =
+               CodingAgent.select_for_dispatch(ticket(), adjacent)
+    end
+
+    test "a bare-backend priority still picks the Claude account with the most headroom" do
+      assert {:ok, %Issue{selected_backend: "claude", selected_account: "default"}} =
+               CodingAgent.select_for_dispatch(ticket(), opts(priority: ["claude", "codex"]))
+    end
+
     test "with a model:codex label it picks Codex regardless of headroom" do
       assert {:ok, issue} = select(ticket(["complexity:3", "model:codex"]))
 

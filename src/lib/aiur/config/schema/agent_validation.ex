@@ -134,11 +134,15 @@ defmodule Aiur.Config.Schema.AgentValidation do
   """
   @spec validate_agent_priority(Ecto.Changeset.t(), atom()) :: Ecto.Changeset.t()
   def validate_agent_priority(changeset, field) do
+    accounts = get_field(changeset, :accounts) || %{}
+
     validate_change(changeset, field, fn ^field, routes ->
       known = BackendCatalog.known_backends()
 
       if routes == Enum.uniq(routes) do
-        routes |> Enum.find_value(&priority_route_error(field, known, &1)) |> List.wrap()
+        routes
+        |> Enum.find_value(&(priority_route_error(field, known, &1) || priority_account_error(field, accounts, &1)))
+        |> List.wrap()
       else
         [{field, "must not contain duplicate routes"}]
       end
@@ -161,6 +165,24 @@ defmodule Aiur.Config.Schema.AgentValidation do
       true ->
         priority_model_error(field, backend, route)
     end
+  end
+
+  # `backend@account` must name an account listed in `agent.accounts[<backend>]`.
+  defp priority_account_error(field, accounts, route) do
+    account = RoutingValue.routing_account(route)
+    backend = RoutingValue.routing_backend(route)
+    harness = if backend == "claude-repl", do: "claude", else: backend
+    listed = (accounts[harness] || accounts[safe_atom(harness)] || []) |> Enum.map(&to_string/1)
+
+    if account && account not in listed do
+      {field, "#{inspect(route)} names account #{inspect(account)}, which is not listed in agent.accounts.#{harness} (#{inspect(listed)})"}
+    end
+  end
+
+  defp safe_atom(name) do
+    String.to_existing_atom(name)
+  rescue
+    ArgumentError -> nil
   end
 
   defp priority_model_error(field, backend, route) do

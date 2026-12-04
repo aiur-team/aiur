@@ -64,6 +64,17 @@ defmodule Aiur.Config.PriorityRoutesTest do
                priority_errors(["openrouter:anthropic/claude-opus-5", "openrouter:anthropic/claude-opus-5"])
     end
 
+    test "backend@account is accepted when listed in agent.accounts, rejected otherwise" do
+      accounts = %{"claude" => ["default", "everdred"]}
+      errors = fn priority -> changeset(%{"priority" => priority, "accounts" => accounts}).errors end
+
+      assert errors.(["claude@everdred", "codex", "claude@default"]) == []
+      assert [{:priority, {message, _}}] = errors.(["claude@nobody", "codex"])
+      assert message =~ "claude@nobody" and message =~ "not listed in agent.accounts.claude"
+      assert Enum.map(["claude@everdred", "claude:sonnet@x+remote"], &RoutingValue.routing_backend/1) == ["claude", "claude"]
+      assert RoutingValue.routing_account("claude:sonnet@x+remote") == "x"
+    end
+
     test "an unknown backend is still rejected" do
       assert [message] = priority_errors(["not-a-backend"])
       assert message =~ "unknown backend"
