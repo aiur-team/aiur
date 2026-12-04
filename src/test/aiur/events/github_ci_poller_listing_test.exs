@@ -116,14 +116,22 @@ defmodule Aiur.Events.GithubCIPollerListingTest do
       end
     end
 
-    assert {:ok, %{errors: [{"42", {:target, {:exit, :timeout}}}], results: results}} =
-             poll(["42", "43"], request_fun: request_fun, base_branch: "main", timeout: 500)
-
+    poll_task = Task.async(fn -> poll(["42", "43"], request_fun: request_fun, base_branch: "main", timeout: 500) end)
     assert_receive :slow_base_repair_started, 1_000
 
-    assert [
-             %{target: "42", error: {:target, {:exit, :timeout}}, pending_reason: :ci_lookup_unavailable},
-             %{target: "43", decision: :passed}
-           ] = results
+    case Task.yield(poll_task, 750) do
+      {:ok, {:ok, %{errors: [{"42", {:target, {:exit, :timeout}}}], results: results}}} ->
+        assert [
+                 %{target: "42", error: {:target, {:exit, :timeout}}, pending_reason: :ci_lookup_unavailable},
+                 %{target: "43", decision: :passed}
+               ] = results
+
+      nil ->
+        Task.shutdown(poll_task, :brutal_kill)
+        flunk("poll did not preserve per-target timeout isolation")
+
+      other ->
+        flunk("unexpected poll result: #{inspect(other)}")
+    end
   end
 end
