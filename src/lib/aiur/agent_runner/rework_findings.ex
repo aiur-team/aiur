@@ -102,7 +102,11 @@ defmodule Aiur.AgentRunner.ReworkFindings do
   defp active_review_rounds(reviews) do
     latest_clear =
       reviews
-      |> Enum.filter(&(&1[:authoritative] == true and &1["state"] in ["APPROVED", "DISMISSED"]))
+      |> Enum.filter(fn review ->
+        review[:authoritative] == true and
+          (review["state"] in ["APPROVED", "DISMISSED"] or
+             (review["state"] == "COMMENTED" and not ReviewFindings.blocking_body?(review["body"])))
+      end)
       |> Enum.map(&{&1["submitted_at"], &1["id"]})
       |> Enum.max(fn -> nil end)
 
