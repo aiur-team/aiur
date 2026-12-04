@@ -1,6 +1,7 @@
 defmodule Aiur.GitHub.Publication do
   @moduledoc "Imports a ticket's commit or patch into daemon-owned staging, pushes its ticket branch, opens a draft PR, and marks that PR ready through the daemon."
 
+  alias Aiur.GitHub.Access
   alias Aiur.GitHub.Publication.Body
   alias Aiur.GitHub.Publication.Comment
   alias Aiur.GitHub.Publication.Identity
@@ -29,7 +30,7 @@ defmodule Aiur.GitHub.Publication do
          {:ok, pr} <-
            create_fun.(head_sha, branch, base.branch, request["title"], body,
              token: token,
-             request_fun: Keyword.get(opts, :request_fun)
+             request_fun: pinned_request_fun(opts)
            ) do
       {:ok,
        %{
@@ -59,7 +60,7 @@ defmodule Aiur.GitHub.Publication do
          {:ok, pr} <-
            ready_fun.(number, branch, base.branch, base.sha, head, body,
              token: token,
-             request_fun: Keyword.get(opts, :request_fun)
+             request_fun: pinned_request_fun(opts)
            ) do
       {:ok,
        %{
@@ -93,7 +94,7 @@ defmodule Aiur.GitHub.Publication do
          pr_body when is_binary(pr_body) <- request["body"],
          :ok <- Body.validate_review(repo.slug, pr_body, head, request["base_sha"]),
          review_fun <- Keyword.get(opts, :review_fun, &PullRequests.Review.submit/7),
-         {:ok, review} <- review_fun.(number, branch, base.branch, head, body, pr_body, token: token) do
+         {:ok, review} <- review_fun.(number, branch, base.branch, head, body, pr_body, token: token, request_fun: pinned_request_fun(opts)) do
       {:ok, %{pull_request_number: number, head_sha: head, review: review["html_url"], repo: repo.slug}}
     else
       {:error, reason} -> {:error, reason}
@@ -111,7 +112,7 @@ defmodule Aiur.GitHub.Publication do
          {:ok, comment} <-
            Comment.write(identifier, body, request["comment_id"],
              token: token,
-             request_fun: Keyword.get(opts, :request_fun)
+             request_fun: pinned_request_fun(opts)
            ) do
       {:ok, comment}
     else
@@ -122,7 +123,14 @@ defmodule Aiur.GitHub.Publication do
 
   @spec pull_request_status(map(), map(), keyword()) :: {:ok, map()} | {:error, term()}
   def pull_request_status(issue, request, opts \\ []) do
-    Status.read(issue, request, opts)
+    Status.read(issue, request, Keyword.put(opts, :request_fun, pinned_request_fun(opts)))
+  end
+
+  # Pinning keeps the machine-user PAT: an unpinned request lets the credential
+  # pool re-sign it with the App installation token, a ruleset bypass actor.
+  defp pinned_request_fun(opts) do
+    request_fun = Keyword.get(opts, :request_fun) || (&Access.default_request_fun/1)
+    &request_fun.(Map.put(&1, :credential_pinned?, true))
   end
 
   defp make_staging(repo, opts) do

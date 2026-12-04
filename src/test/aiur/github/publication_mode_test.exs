@@ -165,6 +165,27 @@ defmodule Aiur.GitHub.PublicationModeTest do
     refute_received {:github_request, _token}
   end
 
+  # A multi-credential pool re-signs unpinned requests with its top-ranked
+  # credential, the App installation token. Publication must pin the PAT.
+  test "comment publication pins the machine-user PAT against pool re-signing" do
+    write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "test-org/test-repo", tracker_bot_account: "aiur-bot")
+    comment = %{"id" => 1, "body" => "## Agent Workpad", "issue_url" => "https://api.github.com/repos/test-org/test-repo/issues/17", "user" => %{"login" => "aiur-bot"}}
+
+    request_fun = fn request ->
+      send(self(), {:github_request, request[:credential_pinned?], request.token})
+      {:ok, %{status: if(request.method == :get, do: 200, else: 201), body: if(request.method == :get, do: [], else: comment)}}
+    end
+
+    Publication.write_comment(%{identifier: "17"}, %{"body" => "## Agent Workpad"},
+      ownership_enabled?: false,
+      daemon_token: "machine-user-pat",
+      request_fun: request_fun
+    )
+
+    assert_received {:github_request, true, "machine-user-pat"}
+    refute_received {:github_request, nil, _token}
+  end
+
   # Under App auth `daemon_account/0` is the App bot, but publication writes
   # with the machine-user PAT, so GitHub records `bot_account` as the author.
   test "comment writes accept the machine-user author under App auth" do

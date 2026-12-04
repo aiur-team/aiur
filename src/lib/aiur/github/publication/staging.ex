@@ -15,7 +15,7 @@ defmodule Aiur.GitHub.Publication.Staging do
       authorized_base_sha: base.authorized_sha,
       base_ref: base.ref,
       repo_url: repo.url,
-      git_env: RepoBase.git_auth_env(token),
+      git_env: push_env(token),
       commit_sha: request["commit_sha"],
       format_patch: request["format_patch"]
     }
@@ -31,6 +31,14 @@ defmodule Aiur.GitHub.Publication.Staging do
         Logger.error("github_publication staging_cleanup_failed path=#{inspect(path)} reason=#{inspect(reason)}")
         result
     end
+  end
+
+  # Only the supplied PAT may authenticate the push: a rejected token must fail,
+  # not fall through to a configured helper such as the operator's `gh` login.
+  @doc false
+  @spec push_env(String.t()) :: [{String.t(), String.t()}]
+  def push_env(token) do
+    RepoBase.git_auth_env(token) ++ [{"GIT_CONFIG_NOSYSTEM", "1"}, {"GIT_CONFIG_GLOBAL", "/dev/null"}]
   end
 
   defp run_sidecar(request, opts) do
