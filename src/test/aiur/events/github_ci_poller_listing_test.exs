@@ -6,7 +6,7 @@ defmodule Aiur.Events.GithubCIPollerListingTest do
 
   setup :ci_poller_env
 
-  test "prefetches one shared branch listing before parallel REST fallbacks" do
+  test "uses one shared listing before and after parallel check reads" do
     key = ResourceStore.key_for_repo(:branch_pull_request_listing_all, "owner/repo", "open:1")
     ResourceStore.drop_data(key)
     on_exit(fn -> ResourceStore.drop_data(key) end)
@@ -36,9 +36,11 @@ defmodule Aiur.Events.GithubCIPollerListingTest do
           end
 
         String.contains?(url, "/check-runs?") ->
+          send(parent, :check_runs)
           {:ok, %{status: 200, body: %{"check_runs" => []}}}
 
         String.ends_with?(url, "/status") ->
+          send(parent, :commit_status)
           {:ok, %{status: 200, body: %{"state" => "success", "statuses" => []}}}
       end
     end
@@ -47,7 +49,8 @@ defmodule Aiur.Events.GithubCIPollerListingTest do
     assert length(results) == 2
     assert_receive {:pull_listing, nil}, 1000
     assert_receive {:pull_listing, ^etag}, 1000
-    assert_receive {:pull_listing, ^etag}, 1000
+    assert_receive :check_runs, 1000
+    assert_receive :commit_status, 1000
     refute_receive {:pull_listing, _etag}, 100
   end
 end

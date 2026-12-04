@@ -10,7 +10,7 @@ defmodule Aiur.Events.GithubCIPoller do
 
   require Logger
 
-  alias Aiur.Events.GithubCIPoller.{ApprovalCarry, BaseRepair, Evaluation, LintFailure, Recovery, RetryEvidence, RetryEvidenceOutbox, UnavailableCI}
+  alias Aiur.Events.GithubCIPoller.{ApprovalCarry, BaseRepair, CurrentPullRequestRecheck, Evaluation, LintFailure, Recovery, RetryEvidence, RetryEvidenceOutbox, UnavailableCI}
   alias Aiur.GitHub.{Access, CiReadiness, Client}
   alias Aiur.Stacking.StackBaseEvidence
 
@@ -74,6 +74,7 @@ defmodule Aiur.Events.GithubCIPoller do
         {{:ok, result}, _target} -> result
         {{:exit, reason}, target} -> poll_error(target, {:target, {:exit, reason}})
       end)
+      |> recheck_current_pull_requests(opts)
 
     errors =
       results
@@ -342,25 +343,21 @@ defmodule Aiur.Events.GithubCIPoller do
     end
   end
 
-  defp poll_current_head_result(target, pr_number, observed_head_sha, check_runs, commit_status, opts) do
-    case Client.fetch_open_pull_request_for_branch(target, opts) do
-      {:ok, current_pr} when is_map(current_pr) ->
-        poll_current_pull_request_result(
-          target,
-          pr_number,
-          current_pr,
-          observed_head_sha,
-          check_runs,
-          commit_status,
-          opts
-        )
+  defp poll_current_head_result(target, pr_number, observed_head_sha, check_runs, commit_status, _opts) do
+    {:current_pr_recheck, target, pr_number, observed_head_sha, check_runs, commit_status}
+  end
 
-      {:ok, nil} ->
-        %{target: target, decision: :pending, pending_reason: :open_pr_no_longer_visible}
-
-      {:error, reason} ->
-        poll_error(target, {:pr_recheck, reason})
+  # All target tasks have now finished reading checks for their observed heads.
+  # Re-read the repo listing once in the parent process, then compare each
+  # target against that same fresh snapshot. Running one strict lookup per task
+  # made identical repository listings race independently because cycle-fetch
+  # memoization is process-local.
+  defp recheck_current_pull_requests(results, opts) do
+    complete = fn target, pr_number, current_pr, observed_head_sha, check_runs, commit_status ->
+      poll_current_pull_request_result(target, pr_number, current_pr, observed_head_sha, check_runs, commit_status, opts)
     end
+
+    CurrentPullRequestRecheck.resolve(results, opts, complete, &poll_error/2)
   end
 
   defp poll_current_pull_request_result(
