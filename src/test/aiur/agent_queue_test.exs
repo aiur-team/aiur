@@ -354,6 +354,23 @@ defmodule Aiur.AgentQueueTest do
     assert Enum.all?(consumed, &(&1.status == :consumed))
   end
 
+  test "restore delivered leaves provider-acknowledged items consumed" do
+    store = AgentQueueStore.new()
+
+    {store, item} =
+      AgentQueue.operator_message("MT-883", "verdict", persist_across_restart?: true)
+      |> then(&AgentQueueStore.enqueue(store, &1))
+
+    {store, _claimed} = AgentQueueStore.claim_next_deliverable(store, "MT-883")
+    {store, _delivered} = AgentQueueStore.mark_provider_delivered(store, item.id, %{turn_id: "turn-1"})
+    {store, [consumed]} = AgentQueueStore.consume_delivered(store, "MT-883")
+
+    {restored_store, restored} = AgentQueueStore.restore_delivered(store, "MT-883")
+
+    assert restored == []
+    assert AgentQueueStore.get(restored_store, item.id) == consumed
+  end
+
   test "fail delivered marks in-flight items failed for a target" do
     store = AgentQueueStore.new()
     {store, item} = AgentQueue.operator_message("MT-885", "abc") |> then(&AgentQueueStore.enqueue(store, &1))

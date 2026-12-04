@@ -11,7 +11,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
   alias Aiur.AgentQueueStore.TargetIndex
   alias Aiur.Listener.{Effective, Scheduler}
   alias Aiur.Orchestrator.{AutoSubscriptions, CommentWake, LifecycleFence, ListenerModes, OverrideRecovery, PauseGuard, PauseResume, State, TicketTransition}
-  alias Aiur.Orchestrator.OperatorMessages.{Capabilities, CommandWake, DeliveryPolicy, EnqueueNextWorker, Unread}
+  alias Aiur.Orchestrator.OperatorMessages.{Capabilities, CommandWake, DeliveryPolicy, EnqueueNextWorker, PendingStore, Unread}
 
   @doc false
   @spec payload_key(map(), term()) :: String.t() | nil
@@ -100,6 +100,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
       turn_id: Map.get(payload, :turn_id),
       action_id: if(mode == :correlated, do: Map.get(payload, :action_id)),
       correlation: message_correlation(payload, mode),
+      persist_across_restart?: Map.get(payload, :persist_across_restart?, mode == :correlated),
       retry_failed: mode == :correlated and Map.get(payload, :retry_failed, false) == true,
       message_id: if(mode == :plain, do: payload_key(payload, :message_id)),
       delivery_mode: Map.get(payload, :delivery_mode),
@@ -359,6 +360,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
             |> Keyword.put(:turn_id, request.turn_id)
             |> Keyword.put(:action_id, request.action_id)
             |> Keyword.put(:correlation, request.correlation)
+            |> Keyword.put(:persist_across_restart?, request.persist_across_restart?)
           )
 
         finish_operator_enqueue(state, running_entry, attrs, request)
@@ -405,25 +407,39 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
   defp finish_operator_enqueue(state, running_entry, attrs, %{mode: :correlated} = request) do
     case AgentQueueStore.enqueue_correlated(state.queue_store, attrs, retry_failed: request.retry_failed) do
       {:ok, queue_store, item, status} ->
-        queue_store =
-          if status in [:accepted, :retried] do
-            Unread.broadcast_change(state.queue_store, queue_store, item.target_issue_identifier)
-            record_operator_queued_evidence(item)
-            Scheduler.notify_enqueued(%{state | queue_store: queue_store}, running_entry, item)
-          else
-            queue_store
-          end
-
-        next_state =
-          %{state | queue_store: queue_store}
-          |> maybe_replace_completed_runner(running_entry, item.delivery)
-          |> maybe_protect_correlated_item(item, status)
-
-        {{:ok, %{status: status, item: item}}, next_state}
+        persist_correlated_enqueue(state, running_entry, queue_store, item, status)
 
       {:error, _reason} = error ->
         {error, state}
     end
+  end
+
+  defp persist_correlated_enqueue(state, running_entry, queue_store, item, status) do
+    case persist_correlated_queue(queue_store, item) do
+      :ok -> accept_correlated_enqueue(state, running_entry, queue_store, item, status)
+      {:error, reason} -> {{:error, {:persistence_failed, reason}}, state}
+    end
+  end
+
+  defp persist_correlated_queue(queue_store, %{persist_across_restart?: true}), do: PendingStore.save(queue_store)
+  defp persist_correlated_queue(_queue_store, _item), do: :ok
+
+  defp accept_correlated_enqueue(state, running_entry, queue_store, item, status) do
+    queue_store =
+      if status in [:accepted, :retried] do
+        Unread.broadcast_change(state.queue_store, queue_store, item.target_issue_identifier)
+        record_operator_queued_evidence(item)
+        Scheduler.notify_enqueued(%{state | queue_store: queue_store}, running_entry, item)
+      else
+        queue_store
+      end
+
+    next_state =
+      %{state | queue_store: queue_store}
+      |> maybe_replace_completed_runner(running_entry, item.delivery)
+      |> maybe_protect_correlated_item(item, status)
+
+    {{:ok, %{status: status, item: item}}, next_state}
   end
 
   defp enqueue_plain(queue_store, attrs, %{mode: :correlated, retry_failed: retry_failed}),
