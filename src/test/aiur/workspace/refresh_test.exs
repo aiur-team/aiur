@@ -116,6 +116,7 @@ defmodule Aiur.Workspace.RefreshTest do
     assert {_, 1} = System.cmd("git", ["-C", workspace, "merge", "--no-commit", "origin/main"], stderr_to_stdout: true)
     assert git!(workspace, ["diff", "--name-only", "--diff-filter=U"]) == "README.md\n"
     original_head = git!(workspace, ["rev-parse", "HEAD"]) |> String.trim()
+    File.write!(Path.join([workspace, ".git", "aiur-before-run-merge"]), "origin/main\nfeature\n")
     log_path = Path.join([workspace, "logs", "agent.md"])
     File.mkdir_p!(Path.dirname(log_path))
     File.write!(log_path, "existing workpad transcript\n")
