@@ -4,7 +4,12 @@ defmodule Aiur.LandingWatch.QueuePreflightTest do
   alias Aiur.LandingWatch.{ConflictUpdate, QueueAdmission}
 
   test "preflight replays the queue before attributing a candidate conflict" do
-    cache = Path.join(System.tmp_dir!(), "landing-queue-order-#{System.unique_integer([:positive])}.git")
+    cache =
+      Path.join(
+        System.tmp_dir!(),
+        "landing-queue-order-#{System.unique_integer([:positive])}.git"
+      )
+
     work = cache <> ".work"
 
     on_exit(fn ->
@@ -39,7 +44,22 @@ defmodule Aiur.LandingWatch.QueuePreflightTest do
     {_, 0} = git.(["add", "."])
     {tree, 0} = git.(["write-tree"])
     {second, 0} = git.(["commit-tree", String.trim(tree), "-p", base, "-m", "second ahead"])
-    {_, 0} = git.(["push", "origin", "#{base}:refs/heads/main", "#{String.trim(candidate)}:refs/pull/17/head", "#{String.trim(first)}:refs/pull/500/head", "#{String.trim(second)}:refs/pull/501/head"])
+
+    {_, 0} =
+      git.([
+        "push",
+        "origin",
+        "#{base}:refs/heads/main",
+        "#{String.trim(candidate)}:refs/pull/17/head",
+        "#{String.trim(first)}:refs/pull/500/head",
+        "#{String.trim(second)}:refs/pull/501/head"
+      ])
+
+    assert {:ok, [501]} =
+             ConflictUpdate.conflicts_with_queue(%{number: 17, base: "main"}, [500, 501],
+               conflict_remote: cache,
+               conflict_cache: cache <> ".git-check"
+             )
 
     parent = self()
 
@@ -47,15 +67,30 @@ defmodule Aiur.LandingWatch.QueuePreflightTest do
       send(parent, {:merge, left, right})
 
       case {left, right} do
-        {"refs/aiur/conflict/17/base", "refs/aiur/conflict/17/candidate"} -> {:ok, "base-candidate"}
-        {"refs/aiur/conflict/17/base", "refs/aiur/conflict/17/ahead/500"} -> {:ok, "queue-500"}
-        {"queue-500", "refs/aiur/conflict/17/candidate"} -> {:ok, "candidate-after-500"}
-        {"queue-500", "refs/aiur/conflict/17/ahead/501"} -> {:ok, "queue-501"}
-        {"queue-501", "refs/aiur/conflict/17/candidate"} -> {:error, :merge_conflict}
+        {"refs/aiur/conflict/17/base", "refs/aiur/conflict/17/candidate"} ->
+          {:ok, "base-candidate"}
+
+        {"refs/aiur/conflict/17/base", "refs/aiur/conflict/17/ahead/500"} ->
+          {:ok, "queue-500"}
+
+        {"queue-500", "refs/aiur/conflict/17/candidate"} ->
+          {:ok, "candidate-after-500"}
+
+        {"queue-500", "refs/aiur/conflict/17/ahead/501"} ->
+          {:ok, "queue-501"}
+
+        {"queue-501", "refs/aiur/conflict/17/candidate"} ->
+          {:error, :merge_conflict}
       end
     end
 
-    assert {:ok, [501]} = ConflictUpdate.conflicts_with_queue(%{number: 17, base: "main"}, [500, 501], conflict_remote: cache, conflict_cache: cache <> ".check", merge_commit_fun: merge)
+    assert {:ok, [501]} =
+             ConflictUpdate.conflicts_with_queue(%{number: 17, base: "main"}, [500, 501],
+               conflict_remote: cache,
+               conflict_cache: cache <> ".check",
+               merge_commit_fun: merge
+             )
+
     assert_received {:merge, "queue-500", "refs/aiur/conflict/17/ahead/501"}
     assert_received {:merge, "queue-501", "refs/aiur/conflict/17/candidate"}
   end
@@ -63,9 +98,19 @@ defmodule Aiur.LandingWatch.QueuePreflightTest do
   test "conflicting admission routes to rework without enqueueing" do
     parent = self()
     observation = %{number: 17, head: "head-sha", merge_queue_entry: nil, auto_merge_request: nil}
-    journal = Path.join(System.tmp_dir!(), "queue-admission-#{System.unique_integer([:positive])}.json")
+
+    journal =
+      Path.join(System.tmp_dir!(), "queue-admission-#{System.unique_integer([:positive])}.json")
+
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(journal) end)
-    opts = [journal_path: journal, revalidate_fun: fn _, _, _ -> :ok end, attribution_fun: fn _ -> {:ok, :clean} end, queue_preflight_fun: fn _, _ -> {:ok, {:conflict, [501]}} end]
+
+    opts = [
+      journal_path: journal,
+      revalidate_fun: fn _, _, _ -> :ok end,
+      attribution_fun: fn _ -> {:ok, :clean} end,
+      queue_preflight_fun: fn _, _ -> {:ok, {:conflict, [501]}} end
+    ]
+
     enqueue = fn _observation, _opts -> send(parent, :enqueued) end
 
     rework = fn observed, failures, _opts ->
@@ -74,7 +119,9 @@ defmodule Aiur.LandingWatch.QueuePreflightTest do
     end
 
     assert :ok = QueueAdmission.run(observation, opts, enqueue, rework)
+
     assert_received {:rework, %{conflicting_queue_prs: [501]}, [%{name: "Merge conflict with base"}]}
+
     refute_received :enqueued
   end
 end
