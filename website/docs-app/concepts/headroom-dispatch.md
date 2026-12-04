@@ -33,6 +33,8 @@ At each dispatch Aiur:
    explored unknown and known usage with 10% or less left. Exhausted candidates
    are never picked. Ties keep configured account order.
 
+To interleave accounts and backends, write `backend@account` entries, as in `priority: [claude@everdred, codex, claude@default]`. A candidate takes the position of the first entry naming its `backend@account`, else its bare backend. Headroom ranks only candidates sharing a position.
+
 If Codex is first in `agent.priority`, Claude's higher headroom does not make
 Claude win while Codex has an available route. When Codex is unavailable or
 all its candidates are exhausted, dispatch falls through to Claude and chooses
