@@ -136,12 +136,16 @@ defmodule Aiur.Workspace.AttributionGuard do
       if [ -e "$backup" ]; then echo "aiur: existing hook backup present: $backup" >&2; exit 1; fi
       mv "$path" "$backup"
     fi
-    cat > "$path" <<'AIUR_HOOK_#{String.replace(name, "-", "_")}'
+    tmp=$(mktemp "$hooks/.aiur-attribution-hook.XXXXXX")
+    trap 'rm -f "$tmp"' EXIT HUP INT TERM
+    cat > "$tmp" <<'AIUR_HOOK_#{String.replace(name, "-", "_")}'
     """
 
     suffix = """
     AIUR_HOOK_#{String.replace(name, "-", "_")}
-    chmod 755 "$path"
+    chmod 755 "$tmp"
+    mv -f "$tmp" "$path"
+    trap - EXIT HUP INT TERM
     """
 
     prefix <> String.trim(contents) <> "\n" <> suffix

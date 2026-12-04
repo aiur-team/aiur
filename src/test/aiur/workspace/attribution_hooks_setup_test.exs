@@ -209,6 +209,27 @@ defmodule Aiur.Workspace.AttributionHooksSetupTest do
     end
   end
 
+  test "remote support replaces a hard-linked managed hook without changing its other link" do
+    root = Aiur.TestSupport.tmp_root!("remote-attribution-hardlinked-hook")
+    workspace = Path.join(root, "workspace")
+    external_hook = Path.join(root, "external-hook")
+    File.mkdir_p!(Path.join(workspace, ".git/hooks"))
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
+    git!(workspace, ["init", "--quiet"])
+
+    File.write!(external_hook, "#!/bin/sh\n# aiur-attribution-guard\nold\n")
+    File.ln!(external_hook, Path.join(workspace, ".git/hooks/commit-msg"))
+
+    script = AttributionGuard.remote_install_script(workspace)
+    {output, status} = System.cmd("sh", ["-c", script], stderr_to_stdout: true)
+
+    assert status == 0, output
+    assert File.read!(external_hook) == "#!/bin/sh\n# aiur-attribution-guard\nold\n"
+    installed_hook = Path.join(workspace, ".git/hooks/commit-msg")
+    assert File.read!(installed_hook) =~ "strip generated AI attribution"
+    refute File.stat!(installed_hook).inode == File.stat!(external_hook).inode
+  end
+
   # #4623: the pre-push guard scans only the commits a push introduces, never history inherited from main.
   @ai_message "subject\n\nCo-authored-by: Claude <noreply@anthropic.com>"
 
