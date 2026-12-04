@@ -60,6 +60,24 @@ defmodule Aiur.TicketLedger.ReasonsTest do
     assert :ok = ReasonLabelRetirement.run(reboot, "agent", opts ++ [list_labeled: fn _ -> flunk("migration already completed") end])
   end
 
+  test "a resumed worker overrides a persisted pause while ledger cleanup is pending", %{tmp_dir: directory} do
+    opts = [directory: {:ok, directory}]
+    assert :ok = Reasons.update("42", [], ~w(paused-agent paused-decision paused-usage-limit), opts)
+    assert :ok = Reasons.record_fallback("42", "claude", opts)
+
+    row = %{identifier: "42", state: "in-progress", labels: ["model:claude"]}
+    resumed = Map.merge(row, %{work_state: :working, pause_reason: nil, waiting_reason: :active})
+
+    for state <- ["in-progress", :running] do
+      assert fresh_project(%{resumed | state: state}, opts).reason_labels == ["nuc:rate-limit-fallback"]
+    end
+
+    saved = ~w(nuc:paused-agent nuc:paused-decision nuc:paused-usage-limit nuc:rate-limit-fallback)
+    assert fresh_project(row, opts).reason_labels == saved
+    paused = %{resumed | work_state: :paused}
+    assert fresh_project(paused, opts).reason_labels == saved
+  end
+
   defp fresh_project(row, opts),
     do: Task.async(fn -> Reasons.project(row, "nuc", opts) end) |> Task.await()
 end

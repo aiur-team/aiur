@@ -8,6 +8,7 @@ defmodule Aiur.TicketLedger.Reasons do
   alias Aiur.Project
 
   @ci ~w(merge-queued ci-red)
+  @runtime_pauses ~w(paused-agent paused-decision paused-usage-limit)
   @fallback "rate-limit-fallback"
 
   @spec suffixes() :: [String.t()]
@@ -127,9 +128,13 @@ defmodule Aiur.TicketLedger.Reasons do
     if (row[:tracker_state] || row[:state]) in ["done", "cancelled", "canceled"] do
       []
     else
-      evidence -- (@ci ++ ["blocked"])
+      evidence -- (@ci ++ ["blocked"] ++ stale_pause_reasons(row))
     end
   end
+
+  # A live worker can report its resume before asynchronous ledger cleanup finishes.
+  defp stale_pause_reasons(%{work_state: :working, pause_reason: nil}), do: @runtime_pauses
+  defp stale_pause_reasons(_row), do: []
 
   defp live_reasons(row) do
     blockers = row[:blocked_by]
