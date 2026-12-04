@@ -39,7 +39,7 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   alias Aiur.Accounts.Availability
   alias Aiur.Accounts.{Headroom, UsageReadings}
   alias Aiur.{CodexProber, CodingAgent, Config, Issue, ModelAvailability}
-  alias Aiur.CodingAgent.{CapacityGate, UsageFloorGate}
+  alias Aiur.CodingAgent.{CapacityGate, PriorityOrder, UsageFloorGate}
   alias Aiur.Config.RoutingValue
 
   @policy "headroom"
@@ -157,7 +157,14 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
         routes -> routes
       end
 
-    candidates = routes |> order_by_priority(opts) |> Enum.flat_map(&expand(&1, &1, opts))
+    candidates =
+      routes
+      |> Enum.map(&RoutingValue.strip_account/1)
+      |> Enum.uniq()
+      |> order_by_priority(opts)
+      |> Enum.flat_map(&expand(&1, &1, opts))
+      |> PriorityOrder.order(opts)
+
     readings = readings(candidates, opts)
     # The capacity policy holds or defers a candidate; the rest keep their score (#7504, #7889).
     %{allowed: allowed, floor_held: held, entries: entries} = CapacityGate.evaluate(candidates, readings, opts)
@@ -208,7 +215,7 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   defp select_by_backend(candidates, readings) do
     ranked =
       candidates
-      |> Enum.chunk_by(& &1.backend)
+      |> Enum.chunk_by(&{&1.priority_index, &1.backend})
       |> Enum.flat_map(&Headroom.rank(&1, readings))
       |> Enum.with_index()
       |> Enum.map(fn {candidate, index} -> %{candidate | index: index} end)
