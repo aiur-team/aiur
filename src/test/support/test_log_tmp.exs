@@ -3,7 +3,12 @@ defmodule Aiur.TestLogTmp do
 
   @spec test_root(Path.t(), integer(), String.t()) :: Path.t()
   def test_root(base, timestamp, pid) do
-    namespace = pid_namespace_id() || "unknown"
+    test_root_with_namespace(base, timestamp, pid, pid_namespace_id())
+  end
+
+  @spec test_root_with_namespace(Path.t(), integer(), String.t(), String.t() | nil) :: Path.t()
+  def test_root_with_namespace(base, timestamp, pid, namespace_id) do
+    namespace = namespace_id || "unknown"
     Path.join(base, "aiur-test-logs-#{timestamp}-#{pid}-ns-#{namespace}-#{System.unique_integer([:positive])}")
   end
 

@@ -62,7 +62,7 @@ defmodule Aiur.TestLogTmpTest do
   end
 
   test "keeps unknown namespace roots and safely recognizes legacy roots", %{base: base, owner: owner} do
-    unknown = Path.join(base, "aiur-test-logs-1-12345-ns-unknown-1")
+    unknown = Aiur.TestLogTmp.test_root_with_namespace(base, 1, "12345", nil)
     legacy = Path.join(base, "aiur-test-logs-1-#{System.pid()}")
     File.mkdir!(unknown)
     File.mkdir!(legacy)
