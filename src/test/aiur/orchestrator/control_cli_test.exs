@@ -306,11 +306,11 @@ defmodule Aiur.Orchestrator.ControlCLITest do
   end
 
   test "capacity decline reasons preserve machine and state causes" do
-    machine = Reasons.format_reason({:redispatch_deferred, {:capacity_declined, :machine_capacity}})
-    state = Reasons.format_reason({:redispatch_deferred, {:capacity_declined, :state_capacity}})
+    machine = Reasons.format_reason({:redispatch_deferred, :machine_capacity_reached})
+    state = Reasons.format_reason({:redispatch_deferred, {:state_concurrency_limit_reached, "rework"}})
 
     assert machine =~ "the machine-wide agent grant has no headroom"
-    assert state =~ "the ticket state is at its concurrency limit"
+    assert state =~ "ticket state rework is at its concurrency limit"
     refute machine =~ "effective ceiling="
     refute state =~ "effective ceiling="
   end

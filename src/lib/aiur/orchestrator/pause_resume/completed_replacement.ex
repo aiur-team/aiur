@@ -87,8 +87,11 @@ defmodule Aiur.Orchestrator.PauseResume.CompletedReplacement do
       :fleet_capacity ->
         {{:error, {:redispatch_deferred, {:max_concurrent_agents_reached, redispatch_capacity_detail(state)}}}, state}
 
-      reason ->
-        {{:error, {:redispatch_deferred, {:capacity_declined, reason}}}, state}
+      :machine_capacity ->
+        {{:error, {:redispatch_deferred, :machine_capacity_reached}}, state}
+
+      :state_capacity ->
+        {{:error, {:redispatch_deferred, {:state_concurrency_limit_reached, DispatchPolicy.normalize_issue_state(issue.state)}}}, state}
     end
   end
 
@@ -99,7 +102,7 @@ defmodule Aiur.Orchestrator.PauseResume.CompletedReplacement do
       occupied: capacity.occupied,
       effective: capacity.effective,
       configured: capacity.configured,
-      session_max: capacity.max,
+      session_max: capacity.session_max,
       measured_at: get_in(state.dispatch_capacity_sample, [:observed_at])
     }
   end

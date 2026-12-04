@@ -115,11 +115,11 @@ defmodule Aiur.ControlCLI.Reasons do
   def format_reason({:redispatch_deferred, :max_concurrent_agents_reached}),
     do: "redispatch deferred by max concurrent agent capacity; it clears when an agent slot is free"
 
-  def format_reason({:redispatch_deferred, {:capacity_declined, :machine_capacity}}),
+  def format_reason({:redispatch_deferred, :machine_capacity_reached}),
     do: "redispatch deferred because the machine-wide agent grant has no headroom; it clears when another project on this machine frees a slot"
 
-  def format_reason({:redispatch_deferred, {:capacity_declined, :state_capacity}}),
-    do: "redispatch deferred because the ticket state is at its concurrency limit; it clears when an agent in the same state finishes"
+  def format_reason({:redispatch_deferred, {:state_concurrency_limit_reached, issue_state}}),
+    do: "redispatch deferred because ticket state #{issue_state} is at its concurrency limit; it clears when an agent in the same state finishes"
 
   def format_reason({:redispatch_deferred, :no_worker_capacity}),
     do: "redispatch deferred because no worker capacity is available; it clears when a worker slot is free"

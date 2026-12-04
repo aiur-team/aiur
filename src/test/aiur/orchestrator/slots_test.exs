@@ -11,6 +11,18 @@ defmodule Aiur.Orchestrator.SlotsTest do
       assert Slots.max_concurrent_agent_limit(state) == 3
     end
 
+    test "status reports the raw session maximum when resource mode clips it" do
+      state =
+        %State{max_concurrent_agents: 16, session_max_concurrent_agents: 20}
+        |> Aiur.Orchestrator.ResourceEnvelope.configure(%{resource_concurrency: true})
+
+      capacity = Slots.max_concurrent_agent_status(state)
+      assert %{max: 16, session_max: 20, configured: 16} = capacity
+
+      output = ExUnit.CaptureIO.capture_io(fn -> Aiur.Orchestrator.StatusCLI.Capacity.print_capacity_status(capacity, %{}) end)
+      assert output =~ "(session max=20; configured max=16;"
+    end
+
     test "uses state field when session override is absent" do
       state = %State{session_max_concurrent_agents: nil, max_concurrent_agents: 7}
 
