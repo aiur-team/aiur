@@ -291,6 +291,9 @@ defmodule Aiur.AgentTools.Errors do
   def payload({:stale_review_base, detail}),
     do: AgentLifecycleErrors.payload({:stale_review_base, detail})
 
+  def payload({:no_pull_request_for_review, issue}),
+    do: AgentLifecycleErrors.payload({:no_pull_request_for_review, issue})
+
   def payload(:ticket_state_setter_unavailable),
     do: AgentLifecycleErrors.payload(:ticket_state_setter_unavailable)
 
