@@ -34,6 +34,94 @@ defmodule Aiur.AgentRunner.ReworkFindingsTest do
     end
   end
 
+  test "rework prompt data carries findings from every authoritative blocking review round" do
+    reviews = [
+      %{
+        "id" => 11,
+        "state" => "CHANGES_REQUESTED",
+        "body" => "1. lib/a.ex:4 first round finding",
+        "commit_id" => "old",
+        "submitted_at" => "2026-10-01T00:00:00Z",
+        "user" => %{"login" => "reviewer"},
+        authoritative: true
+      },
+      %{
+        "id" => 12,
+        "state" => "CHANGES_REQUESTED",
+        "body" => "1. lib/b.ex:8 second round finding",
+        "commit_id" => "new",
+        "submitted_at" => "2026-10-02T00:00:00Z",
+        "user" => %{"login" => "reviewer"},
+        authoritative: true
+      }
+    ]
+
+    assert {:ok, %{findings: findings, review_head: "old", review_at: "2026-10-01T00:00:00Z"}} =
+             ReworkFindings.fetch("6121",
+               open_pr_fetcher: fn _ -> {:ok, %{"number" => 42, "head" => %{"sha" => "head"}}} end,
+               reviews_fetcher: fn _ -> {:ok, reviews} end
+             )
+
+    assert Enum.map(findings, & &1.ask) == ["lib/a.ex:4 first round finding", "lib/b.ex:8 second round finding"]
+    assert Enum.map(findings, & &1.id) == ["11-1", "12-1"]
+    prompt = ReworkFindings.prompt_section(findings)
+    assert prompt =~ "11-1. `lib/a.ex:4`"
+    assert prompt =~ "12-1. `lib/b.ex:8`"
+  end
+
+  test "rework prompt omits rounds cleared by a later reviewer verdict" do
+    reviews = [
+      %{
+        "id" => 21,
+        "state" => "CHANGES_REQUESTED",
+        "body" => "1. lib/cleared.ex:2 no longer blocking",
+        "commit_id" => "cleared-head",
+        "submitted_at" => "2026-10-01T00:00:00Z",
+        "user" => %{"login" => "reviewer-a"},
+        authoritative: true
+      },
+      %{
+        "id" => 22,
+        "state" => "APPROVED",
+        "body" => "Looks good now",
+        "commit_id" => "approved-head",
+        "submitted_at" => "2026-10-02T00:00:00Z",
+        "user" => %{"login" => "reviewer-a"},
+        authoritative: true
+      },
+      %{
+        "id" => 23,
+        "state" => "CHANGES_REQUESTED",
+        "body" => "1. lib/current.ex:6 new round after approval",
+        "commit_id" => "current-head",
+        "submitted_at" => "2026-10-03T00:00:00Z",
+        "user" => %{"login" => "reviewer-a"},
+        authoritative: true
+      },
+      %{
+        "id" => 24,
+        "state" => "CHANGES_REQUESTED",
+        "body" => "1. lib/still-blocking.ex:8 current round",
+        "commit_id" => "blocking-head",
+        "submitted_at" => "2026-10-04T00:00:00Z",
+        "user" => %{"login" => "reviewer-b"},
+        authoritative: true
+      }
+    ]
+
+    assert {:ok,
+            %{
+              findings: [
+                %{id: "23-1", ask: "lib/current.ex:6 new round after approval"},
+                %{id: "24-1", ask: "lib/still-blocking.ex:8 current round"}
+              ]
+            }} =
+             ReworkFindings.fetch("6121",
+               open_pr_fetcher: fn _ -> {:ok, %{"number" => 42, "head" => %{"sha" => "head"}}} end,
+               reviews_fetcher: fn _ -> {:ok, reviews} end
+             )
+  end
+
   describe "validate/4" do
     @findings [%{id: "1", file: "lib/a.ex", line: "4", ask: "fix a"}, %{id: "2", file: "lib/b.ex", line: "9", ask: "fix b"}]
     @commit String.duplicate("a", 40)
