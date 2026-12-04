@@ -103,7 +103,7 @@ defmodule Aiur.Orchestrator.CommentWake do
   @spec mark_pr_merged_issue_done(State.t(), String.t() | integer(), keyword()) :: State.t()
   defdelegate mark_pr_merged_issue_done(state, identifier, opts \\ []), to: MergedPr
 
-  @spec merged_issue_target_state(String.t() | integer(), keyword()) :: String.t() | :unchanged | {:error, term()}
+  @spec merged_issue_target_state(String.t() | integer(), keyword()) :: String.t() | :unchanged | :related_reference | {:error, term()}
   defdelegate merged_issue_target_state(identifier, opts), to: MergedPr
 
   @spec maybe_transition_idle_issue_to_rework(

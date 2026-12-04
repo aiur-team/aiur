@@ -6,6 +6,7 @@ defmodule Aiur.Orchestrator.MergedPullRequestFinder do
   """
 
   alias Aiur.GitHub.Client, as: GitHubClient
+  alias Aiur.GitHub.Config
   alias Aiur.{RecentMerge, RecentMergeStore, TicketBranch}
   alias Aiur.RecentMerge.ClosingReferences
 
@@ -95,6 +96,16 @@ defmodule Aiur.Orchestrator.MergedPullRequestFinder do
         Regex.match?(~r/\bpart\s+of\s+#\s*#{number}\b/i, body)
 
   def links?(_pull, _number), do: false
+
+  @doc "Whether a merged PR is an explicit partial round for this ticket."
+  @spec reference_only?(String.t(), map()) :: boolean()
+  def reference_only?(identifier, pr) do
+    body = pr["body"]
+    repo = Config.repo()
+
+    identifier in ClosingReferences.ref_keyword_identifiers(body, repo) and
+      identifier not in RecentMerge.closing_issue_identifiers_in_body(body, repo)
+  end
 
   defp terminal_link?(%{"body" => body} = pull, number) when is_binary(body) do
     links?(pull, number) or Integer.to_string(number) in ClosingReferences.ref_keyword_identifiers(body)

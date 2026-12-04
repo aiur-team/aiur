@@ -4,7 +4,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
   import ExUnit.CaptureLog
 
   alias Aiur.{Issue, TrackerIdentity}
-  alias Aiur.Orchestrator.{CommentWake, EventTopics, MergeStateWriter, State}
+  alias Aiur.Orchestrator.{CommentWake, EventTopics, MergeStateWriter, State, TrackerTasks}
   alias Aiur.Orchestrator.MergedTicketReconciler.StrandedWork
 
   defp base_state do
@@ -138,8 +138,9 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
                 send(parent, {:label_removed, identifier, label})
                 :ok
               end,
-              update_issue_state_fun: fn _identifier, _state_name ->
-                flunk("a Refs merge must not write a ticket state")
+              update_issue_state_fun: fn identifier, target ->
+                send(parent, {:transition, identifier, target})
+                :ok
               end,
               create_comment_fun: fn identifier, body ->
                 send(parent, {:triage_comment, identifier, body})
@@ -147,9 +148,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
               end,
               emit_alert_fun: fn name, _opts -> send(parent, {:alert, name}) end,
               merger_allowed_fun: fn _login -> true end,
-              open_pull_requests_fun: fn _identifier ->
-                flunk("a non-closing merge must not even enumerate the ticket's open PRs")
-              end
+              open_pull_requests_fun: fn _identifier -> {:ok, []} end
             )
 
           assert result == state
@@ -164,12 +163,86 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
       assert_receive {:triage_comment, "176", body}, 1000
       assert body =~ "PR 901 referencing this ticket merged"
       refute_received {:alert, "ticket.176.agent.attention.merge_terminal_write_failed"}
-      refute_received {:transition, "176", _state}
+      assert_received {:transition, "176", "todo"}
       refute_receive :membership_recorded, 100
       refute_receive :session_cleared, 100
       refute_receive :blockees_resumed, 100
       assert Map.has_key?(state.running, issue.id)
       assert MapSet.member?(state.claimed, issue.id)
+    end
+
+    test "a cross-branch reference leaves a surviving PR and its queue marker alone" do
+      parent = self()
+
+      CommentWake.mark_pr_merged_issue_done(base_state(), "176",
+        pr_body: "Refs #176",
+        head_ref: "aiur/177-other-ticket",
+        pr_number: 902,
+        repository: "owner/repo",
+        merged_by_login: "its-everdred",
+        open_pull_requests_fun: fn "176" ->
+          send(parent, :checked_for_surviving_pr)
+          {:ok, [%{"number" => 901, "review_decision" => "APPROVED"}]}
+        end,
+        reviews_fetcher: fn _ -> {:ok, []} end,
+        update_issue_state_fun: fn _, _ -> flunk("a reference from another branch must not reroute the active PR") end,
+        fetch_issue_states_fun: fn _ -> flunk("the related PR must not clear queue labels") end,
+        mark_ticket_reconciled_fun: fn _, _ -> :ok end,
+        create_comment_fun: fn "176", _ -> :ok end,
+        merger_allowed_fun: fn _ -> true end
+      )
+
+      assert_received :checked_for_surviving_pr
+    end
+
+    test "concurrent reference and final merge events use their own transition results" do
+      parent = self()
+      issue = %Issue{id: "176", identifier: "176", state: "human-review"}
+      state = %{base_state() | snapshot_key: self()}
+
+      common = [
+        head_ref: "aiur/176-one-ticket",
+        repository: "owner/repo",
+        completed_issue: issue,
+        merged_by_login: "its-everdred",
+        merger_allowed_fun: fn _ -> true end,
+        fetch_issue_states_fun: fn _ -> {:ok, [issue]} end,
+        mark_ticket_reconciled_fun: fn _, _ -> :ok end,
+        create_comment_fun: fn _, _ -> :ok end,
+        open_pull_requests_fun: fn _ -> {:ok, []} end,
+        post_deploy_checklist_status_fun: fn -> :ok end,
+        post_deploy_checks_fun: fn -> [] end,
+        resume_blockees_fun: fn current, _ -> current end,
+        update_issue_state_fun: fn "176", target ->
+          send(parent, {:merge_write, target, self()})
+
+          if target == "todo" do
+            receive do
+              :continue_reference -> :ok
+            after
+              3_000 -> {:error, :test_timeout}
+            end
+          else
+            :ok
+          end
+        end
+      ]
+
+      state = CommentWake.mark_pr_merged_issue_done(state, "176", Keyword.merge(common, pr_body: "Refs #176", pr_number: 903))
+      assert_receive {:merge_write, "todo", first}, 1000
+      state = CommentWake.mark_pr_merged_issue_done(state, "176", Keyword.merge(common, pr_body: "Closes #176", pr_number: 904))
+      refute_received {:merge_write, "done", _}
+
+      send(first, :continue_reference)
+      assert {ref, _} = Enum.find(state.tracker_tasks, fn {_ref, job} -> job.key == {:merged_comment, "176"} end)
+      assert_receive {^ref, result}, 1000
+      assert {:handled, state} = TrackerTasks.result(state, ref, result)
+
+      assert_receive {:merge_write, "done", _}, 1000
+      assert {ref, _} = Enum.find(state.tracker_tasks, fn {_ref, job} -> job.key == {:merged_comment, "176"} end)
+      assert_receive {^ref, result}, 1000
+      assert {:handled, next} = TrackerTasks.result(state, ref, result)
+      assert next.last_polled_issues["176"].state == "done"
     end
 
     test "a refs-only merge keeps merge-queued if removing it would leave no agent state label" do
@@ -291,7 +364,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
       refute_received {"ticket.176.agent.attention.merge_closing_evidence_missing", _}
     end
 
-    test "a Refs marker on its ticket branch keeps the ticket open" do
+    test "a Refs marker on its ticket branch requeues the ticket" do
       parent = self()
 
       CommentWake.mark_pr_merged_issue_done(base_state(), "176",
@@ -306,6 +379,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrTargetsTest do
         open_pull_requests_fun: fn _identifier -> {:ok, []} end
       )
 
+      assert_received {:transition, "176", "todo"}
       refute_receive {:transition, "176", "done"}, 1000
     end
 

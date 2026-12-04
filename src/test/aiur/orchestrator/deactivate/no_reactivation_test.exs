@@ -3,7 +3,11 @@ defmodule Aiur.Orchestrator.Deactivate.NoReactivationTest do
 
   alias Aiur.Issue
   alias Aiur.Orchestrator
-  alias Aiur.OrchestratorDeactivateSupport.ErrorLinearClient
+
+  defmodule UnavailableLinearClient do
+    def graphql(_query, _variables), do: {:error, :tracker_down}
+    def fetch_issue_states_by_ids(_ids), do: {:error, :tracker_down}
+  end
 
   describe "issue.commented firehose reactivation (subscriber wiring)" do
     test "does not reactivate a human-review entry on ticket.<N>.issue.commented" do
@@ -236,7 +240,7 @@ defmodule Aiur.Orchestrator.Deactivate.NoReactivationTest do
         assert get_in(entry, [:control, :status]) == :deactivated
         assert entry.pid == nil
         assert log =~ "issue_id=#{issue_id} issue_identifier=#{issue_identifier}"
-        assert log =~ "reason=:missing"
+        assert log =~ "outcome={:error, :issue_not_found}"
       after
         if previous_memory_issues do
           Application.put_env(:aiur, :memory_tracker_issues, previous_memory_issues)
@@ -263,7 +267,7 @@ defmodule Aiur.Orchestrator.Deactivate.NoReactivationTest do
           tracker_terminal_states: ["done", "cancelled", "canceled"]
         )
 
-        Application.put_env(:aiur, :linear_client_module, ErrorLinearClient)
+        Application.put_env(:aiur, :linear_client_module, UnavailableLinearClient)
         File.mkdir_p!(test_root)
 
         state = %Orchestrator.State{
@@ -301,7 +305,7 @@ defmodule Aiur.Orchestrator.Deactivate.NoReactivationTest do
         assert get_in(entry, [:control, :status]) == :deactivated
         assert entry.pid == nil
         assert log =~ "issue_id=#{issue_id} issue_identifier=#{issue_identifier}"
-        assert log =~ "reason=:tracker_down"
+        assert log =~ "outcome={:error, :tracker_down}"
       after
         if previous_linear_client do
           Application.put_env(:aiur, :linear_client_module, previous_linear_client)

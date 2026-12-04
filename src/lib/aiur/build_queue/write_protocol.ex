@@ -51,17 +51,14 @@ defmodule Aiur.BuildQueue.WriteProtocol do
     end
   end
 
-  defp execute(context, %{action: :promote, issue_id: id} = intent, runtime) do
+  defp execute(context, %{action: action, issue_id: id} = intent, runtime) when action in [:promote, :withdraw] do
     if WriteEvidence.fresh?(context, id), do: call(context.tracker, intent.action, id, context.marker, runtime), else: {:error, :stale_observation}
-  end
-
-  defp execute(context, %{action: :withdraw, issue_id: id}, _runtime) do
-    if WriteEvidence.fresh?(context, id), do: marker(context.tracker, :remove, id, context.todo), else: {:error, :stale_observation}
   end
 
   defp execute(context, intent, runtime), do: call(context.tracker, intent.action, intent.issue_id, context.marker, runtime)
 
   defp call(tracker, :promote, id, _marker, _runtime), do: TicketTransition.write_state(id, "todo", writer: :build_queue, tracker: tracker, expected_state: :none)
+  defp call(tracker, :withdraw, id, _marker, _runtime), do: TicketTransition.write_state(id, "unlabelled", writer: :build_queue, tracker: tracker, expected_state: "todo")
   defp call(tracker, :mark, id, marker, %{ensured?: true}), do: marker(tracker, :add, id, marker)
   defp call(tracker, :unmark, id, marker, _runtime), do: marker(tracker, :remove, id, marker)
 
@@ -91,7 +88,7 @@ defmodule Aiur.BuildQueue.WriteProtocol do
   @spec classify(:ok | {:error, term()}) :: :ok | :reobserve | :paused | :retry
   def classify(:ok), do: :ok
   def classify({:error, :stale_observation}), do: :reobserve
-  def classify({:error, {:stale_issue_state, :none, _}}), do: :reobserve
+  def classify({:error, {:stale_issue_state, _, _}}), do: :reobserve
   def classify({:error, {:no_state_label_written, _}}), do: :reobserve
   def classify({:error, {:github, kind, _}}) when kind in [:rate_limited, :local_hold], do: :paused
   def classify({:error, {:aiur, :locally_held, _}}), do: :paused

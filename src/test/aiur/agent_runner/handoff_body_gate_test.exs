@@ -80,6 +80,7 @@ defmodule Aiur.AgentRunner.HandoffBodyGateTest do
     identifier = "7822-noop-#{System.unique_integer([:positive])}"
     use_memory_tracker!(self())
     issue = %Aiur.Issue{id: "gid-#{identifier}", identifier: identifier, state: "in-progress", labels: ["agent:in-progress"]}
+    Application.put_env(:aiur, :memory_tracker_issues, [issue])
     progress = %{consecutive_noops: 3}
 
     context = %{
@@ -102,6 +103,7 @@ defmodule Aiur.AgentRunner.HandoffBodyGateTest do
     identifier = "7822-bound-#{System.unique_integer([:positive])}"
     use_memory_tracker!(self())
     issue = %Aiur.Issue{id: "gid-#{identifier}", identifier: identifier, state: "in-progress", labels: ["agent:in-progress"]}
+    Application.put_env(:aiur, :memory_tracker_issues, [issue])
     pr = %{"number" => 7902, "body" => body(@stale_head, "- `mix test` -> passed"), "head" => %{"sha" => @head}}
 
     context = %{

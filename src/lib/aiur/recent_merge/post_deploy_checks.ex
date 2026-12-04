@@ -1,4 +1,4 @@
-defmodule Aiur.Events.PostDeployChecks do
+defmodule Aiur.RecentMerge.PostDeployChecks do
   @moduledoc "Extract post-deploy checklist lines from a PR's Local tests section."
 
   @spec from_pr_body(term()) :: [String.t()]

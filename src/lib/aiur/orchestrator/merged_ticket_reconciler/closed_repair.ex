@@ -3,6 +3,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.ClosedRepair do
 
   alias Aiur.GitHub.StatePolicy
   alias Aiur.{Issue, RecentMerge}
+  alias Aiur.Orchestrator.CommentWake
   alias Aiur.Orchestrator.{MergeClosingEvidence, MergeStateWriter, State, TrackerTasks}
 
   @max_repairs_per_poll 5
@@ -35,11 +36,29 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.ClosedRepair do
     state = cache_result(state, merge.ticket_id, cache)
 
     cond do
-      checked?(state, merge) -> state
-      not closed?(issue) or MergeStateWriter.foreign_issue?(issue) -> state
-      Keyword.get(opts, :repair_outcome_gate_issue_fun, fn _issue -> false end).(issue) -> repair_fun.(state, issue, merge, opts)
-      needs_terminal_label_repair?(issue) -> repair_fun.(state, issue, merge, opts)
-      true -> record_fun.(state, issue, merge)
+      checked?(state, merge) ->
+        state
+
+      not closed?(issue) or MergeStateWriter.foreign_issue?(issue) ->
+        state
+
+      Keyword.get(opts, :repair_outcome_gate_issue_fun, fn _issue -> false end).(issue) ->
+        repair_fun.(state, issue, merge, opts)
+
+      needs_terminal_label_repair?(issue) ->
+        repair_fun.(state, issue, merge, opts)
+
+      "done" in Enum.map(issue.state_labels || [], &(String.split(&1, ":") |> List.last())) ->
+        state
+        |> CommentWake.mark_pr_merged_issue_done(
+          issue.identifier,
+          opts
+          |> Keyword.merge(target_state: "done", completed_issue: issue, recent_merge: merge, pr_number: merge.number, update_issue_state_fun: fn _, _ -> :ok end, merger_allowed_fun: fn _ -> true end)
+        )
+        |> record_fun.(issue, merge)
+
+      true ->
+        record_fun.(state, issue, merge)
     end
   end
 

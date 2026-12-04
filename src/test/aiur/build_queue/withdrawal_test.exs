@@ -37,7 +37,7 @@ defmodule Aiur.BuildQueue.WithdrawalTest do
     end
 
     def notify_demand(_ids), do: raise("withdrawal must not notify demand")
-    def update_issue_state(_id, _state, _opts), do: raise("withdrawal must not promote")
+    def update_issue_state(id, "unlabelled", expected_state: "todo"), do: remove_label(id, "agent:todo")
   end
 
   setup do

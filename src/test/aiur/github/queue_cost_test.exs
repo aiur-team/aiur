@@ -11,7 +11,7 @@ defmodule Aiur.GitHub.QueueCostTest do
     end
 
     def add_label(id, _label), do: write(:post, id, "/labels")
-    def remove_label(id, _label), do: write(:delete, id, "/labels/agent%3Atodo")
+    def remove_label(id, _label), do: write(:delete, id, "/labels/agent%3Aqueued")
 
     defp write(method, id, suffix) do
       {:ok, %{status: 200}} = request(method, id, suffix)
@@ -51,7 +51,7 @@ defmodule Aiur.GitHub.QueueCostTest do
   test "real transition transport bills queue reads and label methods separately without leaking writer", %{quota: quota, path: path} do
     assert :ok = TicketTransition.write_state("3083", "todo", writer: :build_queue, tracker: Tracker, expected_state: :none)
     assert :ok = TicketTransition.write_marker("3083", :add, "agent:queued", writer: :build_queue, tracker: Tracker)
-    assert :ok = TicketTransition.write_marker("3083", :remove, "agent:todo", writer: :build_queue, tracker: Tracker)
+    assert :ok = TicketTransition.write_marker("3083", :remove, "agent:queued", writer: :build_queue, tracker: Tracker)
     assert Process.get(:aiur_ticket_writer) == nil
     assert {:ok, %{status: 200}} = Tracker.request(:post, "3083", "/labels")
 

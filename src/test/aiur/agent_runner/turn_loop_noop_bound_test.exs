@@ -475,6 +475,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopBoundTest do
   end
 
   defp run_loop(ctx, opts) do
+    Application.put_env(:aiur, :memory_tracker_issues, [ctx.issue])
     {max_turns, opts} = Keyword.pop!(opts, :max_turns)
     # `resumed: true` keeps turn 1 on the inline resumed prompt instead of
     # rebuilding the full cold-start prompt, exactly as the sibling
