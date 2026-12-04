@@ -62,5 +62,8 @@ defmodule Aiur.GitHub.IssueState.ClosedIssue do
     Map.put(issue, "labels", Enum.map(Enum.uniq([terminal | labels]), &%{"name" => &1}))
   end
 
+  @spec has_label?(map(), String.t()) :: boolean()
+  def has_label?(issue, label), do: Enum.any?(names(issue), &(String.downcase(&1) == String.downcase(label)))
+
   defp names(issue), do: Enum.map(Map.get(issue, "labels", []), &Map.get(&1, "name", ""))
 end

@@ -133,12 +133,22 @@ defmodule Aiur.GitHub.IssueState do
   end
 
   defp apply_confirmed_state_update(context, issue, state_name, new_label) do
-    from = ObservedState.current_state(Map.delete(issue, "state"), context.prefix)
+    from = admission_source(context, issue)
 
     if closed_issue?(issue) and StatePolicy.active_target_state?(state_name) do
       handle_closed_active_target(context, issue)
     else
       write_admitted_state(context, issue, from, state_name, new_label)
+    end
+  end
+
+  defp admission_source(%{opts: opts, prefix: prefix}, issue) do
+    observed = Map.delete(issue, "state")
+
+    if closed_issue?(issue) and opts[:closed_lifecycle_only] == true do
+      ObservedState.current_lifecycle_state(observed, prefix)
+    else
+      ObservedState.current_state(observed, prefix)
     end
   end
 
@@ -193,7 +203,11 @@ defmodule Aiur.GitHub.IssueState do
   end
 
   @spec swap_labels(map(), map(), String.t(), String.t()) :: :ok | {:error, term()}
-  def swap_labels(context, _issue_body, state_name, new_label) do
+  def swap_labels(context, issue_body, state_name, new_label) do
+    if closed_precondition?(context) and ClosedIssue.has_label?(issue_body, new_label), do: complete_label_swap(context, new_label), else: add_then_swap(context, state_name, new_label)
+  end
+
+  defp add_then_swap(context, state_name, new_label) do
     # Add-first prevents a zero-label window. Keep the triage hold if cleanup fails.
     case add_state_label(context, state_name, new_label) do
       :ok ->
@@ -212,7 +226,8 @@ defmodule Aiur.GitHub.IssueState do
   end
 
   defp complete_label_swap(context, new_label) do
-    with {:ok, current_issue_body} <- fetch_current_issue_body(context) do
+    with {:ok, current_issue_body} <- fetch_current_issue_body(context),
+         :ok <- revalidate_closed_expectation(context, current_issue_body) do
       remove_state_labels(
         context.request_fun,
         context.token,
@@ -223,6 +238,7 @@ defmodule Aiur.GitHub.IssueState do
         context.prefix,
         exclude: [new_label],
         force_remove: Keyword.get(context.opts, :clear_terminal_state_labels, []),
+        forced_only: Keyword.get(context.opts, :closed_lifecycle_only, false),
         clear_terminal_state_overrides: Keyword.get(context.opts, :clear_terminal_state_overrides, false),
         on_labels: fn labels ->
           StateWriteCoordinator.verify_state_labels(context, new_label, labels, fn label ->
@@ -232,6 +248,10 @@ defmodule Aiur.GitHub.IssueState do
       )
     end
   end
+
+  defp revalidate_closed_expectation(context, issue), do: if(closed_precondition?(context), do: ObservedState.validate_expected_state(context, issue), else: :ok)
+
+  defp closed_precondition?(%{opts: opts}), do: normalize_label_name(opts[:expected_state]) == "closed"
 
   defp compensate_added_state_label(_context, "needs-triage", original_error), do: original_error
 
@@ -266,7 +286,7 @@ defmodule Aiur.GitHub.IssueState do
              state_name,
              new_label
            ) do
-      maybe_close_issue(context.request_fun, context.token, context.issue_url, state_name)
+      if closed_precondition?(context), do: :ok, else: maybe_close_issue(context.request_fun, context.token, context.issue_url, state_name)
     end
   end
 

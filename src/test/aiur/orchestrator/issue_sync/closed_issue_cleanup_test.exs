@@ -8,6 +8,7 @@ defmodule Aiur.Orchestrator.IssueSync.ClosedIssueCleanupTest do
 
   defmodule ClosedIssueTracker do
     def issue_closure("7388", 1), do: {:ok, %{open?: false, state_reason: "completed"}}
+    def fetch_issue_states_by_ids(["7388"]), do: {:ok, [Process.get({__MODULE__, :closed_issue})]}
 
     def update_issue_state("7388", target, opts) do
       clear = Keyword.fetch!(opts, :clear_terminal_state_labels)
@@ -70,6 +71,10 @@ defmodule Aiur.Orchestrator.IssueSync.ClosedIssueCleanupTest do
     )
 
     assert_receive {:labels_after_close, ["agent:done"]}, 1_000
+
+    Process.put({ClosedIssueTracker, :closed_issue}, closed_issue)
+    assert {:noreply, %State{}} = Aiur.Orchestrator.handle_info({:reconcile_closed_issue, "7388", 0}, %State{})
+    assert_received {:labels_after_close, ["agent:done"]}
   end
 
   test "closed issue poll clears stale lifecycle labels and retains only its terminal label" do
@@ -89,6 +94,28 @@ defmodule Aiur.Orchestrator.IssueSync.ClosedIssueCleanupTest do
              )
 
     assert_receive {:labels_after_close, ["agent:done"]}, 1_000
+  end
+
+  test "alerts and repairs marker-only residue even when the closed issue is already labelled cancelled" do
+    labels = ~w(agent:cancelled agent:paused agent:queued agent:body-fix agent:ci-red agent:watch priority:1)
+    issue = %Issue{identifier: "7386", state: "cancelled", state_labels: ["cancelled"], labels: labels, closed_at: DateTime.utc_now()}
+
+    assert :ok =
+             ClosedIssueCleanup.cleanup(issue,
+               label_prefix: "agent",
+               issue_closure_fun: fn "7386" -> {:ok, %{open?: false, state_reason: "completed"}} end,
+               alert_fun: fn topic, _opts -> send(self(), {:alert, topic}) end,
+               update_state_fun: fn "7386", "cancelled", opts ->
+                 assert_received {:alert, "ticket.7386.closed_lifecycle_labels"}
+                 assert opts[:expected_state] == "Closed"
+                 remaining = labels -- opts[:clear_terminal_state_labels]
+                 send(self(), {:remaining, remaining})
+                 :ok
+               end
+             )
+
+    assert_received {:remaining, ["agent:cancelled", "agent:watch", "priority:1"]}
+    assert :skipped = ClosedIssueCleanup.cleanup(%{issue | closed_at: nil}, label_prefix: "agent")
   end
 
   test "polling an open-to-closed issue with no blocker record does not write the store" do
