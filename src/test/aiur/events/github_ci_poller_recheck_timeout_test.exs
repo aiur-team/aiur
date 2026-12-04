@@ -266,7 +266,7 @@ defmodule Aiur.Events.GithubCIPollerRecheckTimeoutTest do
              %{target: "44", decision: :pending, error: {:target, {:exit, :timeout}}}
            ] = Task.await(resolver, 1_000)
 
-    refute_receive {:completion_started, "43", _pid}
-    refute_receive {:completion_started, "44", _pid}
+    refute_receive {:completion_started, "43", _pid}, 0
+    refute_receive {:completion_started, "44", _pid}, 0
   end
 end
