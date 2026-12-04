@@ -50,6 +50,7 @@ R-optional	Aiur.Events.GithubCIPoller.CancelledRun	#6050 share cancellation sema
 R-optional	Aiur.Events.GithubKeys	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-optional	Aiur.Events.Sanitizer	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-optional	Aiur.Executor.StatePaths	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
+R-optional	Aiur.Executor.TakeoverAlert.Store	#6121 Persist per-PR-head fixer takeover claims across the hourly advisory monitor's cleanup.
 R-optional	Aiur.ExecutorAttention.CLI	MP-R1-C9-T14 moved CLI adapter retains the existing reference; behavior and dependency cleanup are outside this extraction
 R-optional	Aiur.ExecutorBindings	MP-R1-C9-T14 moved CLI adapter retains the existing reference; behavior and dependency cleanup are outside this extraction
 R-optional	Aiur.ExecutorListener	MP-R1-C9-T14 moved CLI adapter retains the existing reference; behavior and dependency cleanup are outside this extraction
@@ -72,7 +73,6 @@ R-optional	Aiur.OpenTicketSource.Snapshot	#8394 the ledger reads the configured 
 R-optional	Aiur.Opencode.ActiveTurns	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-optional	Aiur.Opencode.SlotRegistry	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-optional	Aiur.OperatorWaitLog	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
-R-optional	Aiur.Executor.TakeoverAlert.Store	#6121 Persist per-PR-head fixer takeover claims across the hourly advisory monitor's cleanup.
 R-optional	Aiur.PRLifecycle.PostAgentRouting	#5063 Shared verdict routing is consumed by each orchestrator handoff path.
 R-optional	Aiur.PRLifecycle.ReviewFindings	#5063 Shared body-only review blocking predicate is owned by PR lifecycle.
 R-optional	Aiur.PollCadence	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
