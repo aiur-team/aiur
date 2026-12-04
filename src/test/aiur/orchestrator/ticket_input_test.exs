@@ -78,19 +78,25 @@ defmodule Aiur.Orchestrator.TicketInputTest do
       )
       |> then(&AgentQueueStore.enqueue(AgentQueueStore.new(), &1))
 
-    state = %{state(issue, :working) | queue_store: queue_store}
+    owner_key = String.to_atom("stale-pr-review-#{System.unique_integer([:positive])}")
+    Process.register(self(), owner_key)
+    state = %{state(issue, :working) | queue_store: queue_store, snapshot_key: owner_key}
 
     event = %{
       topic: "ticket.#{issue.identifier}.pr.review_comment",
       source: :github,
       author_trusted?: true,
-      review: %{"state" => "CHANGES_REQUESTED", "submitted_at" => DateTime.add(DateTime.utc_now(), -2, :second) |> DateTime.to_iso8601()},
-      comment: %{"created_at" => DateTime.add(DateTime.utc_now(), -2, :second) |> DateTime.to_iso8601()}
+      comment: %{
+        "state" => "CHANGES_REQUESTED",
+        "created_at" => DateTime.add(DateTime.utc_now(), -2, :second) |> DateTime.to_iso8601(),
+        "submitted_at" => DateTime.add(DateTime.utc_now(), -2, :second) |> DateTime.to_iso8601()
+      }
     }
 
     routed = EventTopics.route(state, event)
 
     assert routed.queue_store == queue_store
+    assert routed.tracker_tasks == %{}
     assert [%{action_id: ^action_id}] = AgentQueueStore.list_pending(routed.queue_store, issue.identifier)
     refute_received {:agent_queue_updated, _, _, _}
   end
