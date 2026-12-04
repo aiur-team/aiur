@@ -6,8 +6,6 @@ defmodule Aiur.AgentTools.DecisionRejectionHint do
   @runtime_fields [:agent_family, :backend, :requested_model, :resolved_model, :session_id, :attempt_id]
 
   @spec apply(map(), term()) :: map()
-  def apply(error, {:decision_rejected, reason}), do: apply(error, reason)
-
   def apply(error, {:decision_invalid, {:provenance, {field, reason}}}),
     do: runtime_hint(error, field, reason)
 

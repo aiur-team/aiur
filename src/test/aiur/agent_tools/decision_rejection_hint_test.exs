@@ -6,20 +6,16 @@ defmodule Aiur.AgentTools.DecisionRejectionHintTest do
   test "session provenance errors identify the runtime field and source" do
     error = %{"message" => "Decision request was rejected by the durable DecisionStore."}
 
-    assert %{"message" => message} =
-             DecisionRejectionHint.apply(
-               error,
-               {:decision_invalid, {:provenance, {:requested_model, :invalid_format}}}
-             )
+    message =
+      error
+      |> DecisionRejectionHint.apply({:decision_invalid, {:provenance, {:requested_model, :invalid_format}}})
+      |> Map.fetch!("message")
 
     assert message =~ "session runtime provenance field `requested_model`"
     assert message =~ "not the decision payload"
 
     assert %{"error" => %{"message" => formatted}} =
-             Errors.payload({
-               :decision_rejected,
-               {:decision_invalid, {:provenance, {:requested_model, :invalid_format}}}
-             })
+             Errors.payload({:decision_rejected, {:decision_invalid, {:provenance, {:requested_model, :invalid_format}}}})
 
     assert formatted == message
   end
