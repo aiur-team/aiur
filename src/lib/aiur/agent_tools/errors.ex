@@ -444,6 +444,7 @@ defmodule Aiur.AgentTools.Errors do
              :override_handoff_unconfirmed,
              :status_note_invalid,
              :ci_wait_work_unpublished,
+             :no_pr_for_human_review,
              :executor_message_pending,
              :handoff_fence_unavailable
            ] and is_binary(message) do
