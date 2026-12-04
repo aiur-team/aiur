@@ -85,6 +85,18 @@ defmodule Aiur.DecisionStore.CreatorSupersessionTest do
     assert {:ok, %{decision_status: :open, answer: nil}} = DecisionStore.get(replacement.decision_id, store)
     assert_receive {:creator_verdict_dispatched, id, "Original title", :decided}, 2_000
     assert id == prior.decision_id
+
+    unrelated = ask(store, "Use a blue background?", %{"audience" => "creator"})
+
+    assert {:ok, %{status: :accepted}} =
+             DecisionStore.moot(unrelated.decision_id, %{"reason_class" => "ticket_closed"}, [actor: %{kind: :operator, id: "dashboard"}], store)
+
+    assert {:error, {:conflict, :moot}} =
+             answer(store, unrelated.decision_id, %{
+               "expected_version" => unrelated.version,
+               "idempotency_key" => "answer-unrelated-moot",
+               "custom_response" => "Use orange"
+             })
   end
 
   # Future regression guard for treating a partial write as an ungrouped request.
