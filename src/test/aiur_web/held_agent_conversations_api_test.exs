@@ -97,10 +97,33 @@ defmodule AiurWeb.HeldAgentConversationsApiTest do
 
     assert_received {:queue, "1405", "todo", [writer: :held_conversation_release, expected_state: :none]}
     assert_received :refresh
+    assert_received {:published, "executor.agent_conversation.started", %{ticket: "1405", url: "https://github.com/owner/repo/issues/1405"}, [source: :internal]}
     refute_received {:queue, _, _, _}
     refute_received :refresh
+    refute_received {:published, _, _, _}
     assert release_with_cap(held, token).status == 200
     refute_received {:queue, _, _, _}
+    refute_received {:published, _, _, _}
+  end
+
+  test "a released conversation with an exhausted cap refuses messages", %{token: token} do
+    held = start_held(token)
+    assert release_with_cap(held, token).status == 200
+    sink = start_supervised!({MessageSink, self()})
+    EndpointStubs.put(orchestrator: sink, dashboard_writable: true)
+
+    Process.put(:cap, {:ok, %{"state" => "budget_exhausted"}})
+    response = request(:post, held["messages"], token, %{"text" => "keep going"})
+    assert response.status == 409
+    assert %{"error" => %{"code" => "spend_cap_exhausted"}} = Jason.decode!(response.resp_body)
+
+    Process.put(:cap, {:error, :spend_cap_not_found})
+    assert request(:post, held["messages"], token, %{"text" => "keep going"}).status == 409
+    refute_received {:worker_message, _, _}
+
+    Process.put(:cap, {:ok, %{"state" => "active"}})
+    assert request(:post, held["messages"], token, %{"text" => "keep going"}).status == 202
+    assert_received {:worker_message, "1405", %{body: "keep going"}}
   end
 
   test "an expired held conversation never queues", %{token: token} do
@@ -177,7 +200,11 @@ defmodule AiurWeb.HeldAgentConversationsApiTest do
         send(owner, {:queue, ticket, state, opts})
         Process.get(:queue_result, :ok)
       end,
-      refresh: fn -> send(owner, :refresh) end
+      refresh: fn -> send(owner, :refresh) end,
+      publish: fn topic, payload, opts ->
+        send(owner, {:published, topic, payload, opts})
+        {:ok, 1, 1}
+      end
     ]
   end
 
