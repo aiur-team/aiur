@@ -115,8 +115,6 @@ defmodule Aiur.Workspace.RefreshTest do
     create_bare_remote!(test_root, workspace)
     assert {_, 1} = System.cmd("git", ["-C", workspace, "merge", "--no-commit", "origin/main"], stderr_to_stdout: true)
     assert git!(workspace, ["diff", "--name-only", "--diff-filter=U"]) == "README.md\n"
-    original_head = git!(workspace, ["rev-parse", "HEAD"]) |> String.trim()
-    File.write!(Path.join([workspace, ".git", "aiur-before-run-merge"]), "origin/main\nfeature\n")
     log_path = Path.join([workspace, "logs", "agent.md"])
     File.mkdir_p!(Path.dirname(log_path))
     File.write!(log_path, "existing workpad transcript\n")
@@ -143,10 +141,17 @@ defmodule Aiur.Workspace.RefreshTest do
     script = Regex.replace(~r/(?m)(\s)git /, script, "\\1#{test_git} ")
 
     File.write!(script_path, script)
+    assert {unmarked_output, 65} = System.cmd("bash", [script_path], cd: workspace, env: env, stderr_to_stdout: true)
+    assert unmarked_output =~ "Refusing to refresh workspace"
+    assert {_, 0} = System.cmd("git", ["-C", workspace, "rev-parse", "--verify", "-q", "MERGE_HEAD"], stderr_to_stdout: true)
+
+    original_head = git!(workspace, ["rev-parse", "HEAD"]) |> String.trim()
+    File.write!(Path.join([workspace, ".git", "aiur-before-run-merge"]), "origin/main\nfeature\n")
     assert {output, 0} = System.cmd("bash", [script_path], cd: workspace, env: env, stderr_to_stdout: true)
     assert output =~ "Aborted an interrupted workspace merge"
     assert {_, 0} = System.cmd("git", ["-C", workspace, "merge-base", "--is-ancestor", original_head, "HEAD"], stderr_to_stdout: true)
     assert {_, 1} = System.cmd("git", ["-C", workspace, "rev-parse", "--verify", "-q", "MERGE_HEAD"], stderr_to_stdout: true)
+    refute File.exists?(Path.join([workspace, ".git", "aiur-before-run-merge"]))
     assert File.read!(log_path) =~ "Recovery record"
     assert File.read!(log_path) =~ "committed history was preserved"
   end
