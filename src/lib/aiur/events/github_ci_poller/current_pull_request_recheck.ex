@@ -39,7 +39,12 @@ defmodule Aiur.Events.GithubCIPoller.CurrentPullRequestRecheck do
   defp complete_results(results, pending, current_by_target, complete, fail) do
     tasks =
       Enum.map(pending, fn item ->
-        task = start_task(fn -> {System.monotonic_time(:millisecond), complete_one(item, current_by_target, complete)} end)
+        task =
+          start_task(fn ->
+            result = complete_one(item, current_by_target, complete)
+            {System.monotonic_time(:millisecond), result}
+          end)
+
         {item, task}
       end)
 
@@ -80,7 +85,11 @@ defmodule Aiur.Events.GithubCIPoller.CurrentPullRequestRecheck do
   end
 
   defp bounded_call(fun, deadline_ms) do
-    task = start_task(fn -> {System.monotonic_time(:millisecond), fun.()} end)
+    task =
+      start_task(fn ->
+        result = fun.()
+        {System.monotonic_time(:millisecond), result}
+      end)
 
     case Task.yield(task, remaining(deadline_ms)) do
       {:ok, {finished_at, result}} when finished_at <= deadline_ms ->
