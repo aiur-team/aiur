@@ -194,7 +194,7 @@ defmodule Aiur.Orchestrator.OptimisticShareDispatchTest do
   end
 
   defp apply_result(state) do
-    [ref] = Map.keys(state.tracker_tasks)
+    [ref] = for {ref, %{key: {:dispatch, _}}} <- state.tracker_tasks, do: ref
     receive_barrier({^ref, result})
     {:handled, next} = TrackerTasks.result(state, ref, result)
     next

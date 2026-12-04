@@ -277,7 +277,7 @@ defmodule Aiur.WorkflowEngineTest do
     Enum.reduce(ids, dispatch_state(), fn n, state ->
       assert Slots.available_slots(state) > 0
       pending = dispatch_candidate(state, issue_for.(n))
-      assert [{ref, _job}] = Map.to_list(pending.tracker_tasks)
+      assert [ref] = for({ref, %{key: {:dispatch, _}}} <- pending.tracker_tasks, do: ref)
       assert_receive {^ref, result}, 3_000
       assert {:handled, next} = TrackerTasks.result(pending, ref, result)
       next
