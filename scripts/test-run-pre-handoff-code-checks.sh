@@ -104,6 +104,7 @@ if [[ "$*" == "ci" ]]; then
   [[ "${FAIL_FULL_CI:-}" != true ]]
 elif [[ "$*" == "-C "*" coverage-partition" ]]; then
   [[ "$MIX_TEST_ARGS" == '--max-cases 4' ]] || exit 96
+  [[ "$*" == *"TEST_ENV=bash ../scripts/with-test-environment.sh"* ]] || exit 97
   printf 'makeargs:%s\n' "$MIX_TEST_ARGS" >> "$COMMAND_LOG"
   printf 'partition:%s/4\n' "$MIX_TEST_PARTITION" >> "$COMMAND_LOG"
   [[ "${FAIL_PARTITION:-}" != "$MIX_TEST_PARTITION" ]] || exit 23
