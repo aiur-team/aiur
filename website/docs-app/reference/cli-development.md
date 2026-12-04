@@ -90,12 +90,10 @@ Git directory. The file shows `INCOMPLETE` during the run and `INTERRUPTED`
 after INT, TERM or HUP. CI runs the checker self-tests, Build Order script
 suite and full coverage partitions.
 
-After running `aiur pre-pr`, hand the commit to the daemon with
-`aiur_publish` action `publish`. The daemon writes the published head and
-tested base SHA into the PR body. For the ready handoff, pass the complete
-passing result block and refreshed local-test evidence to `aiur_publish`
-action `ready`; the daemon updates and verifies the body before marking the PR
-ready.
+After `aiur pre-pr`, use `aiur_publish` action `publish` to hand the commit to
+the daemon. It records the published head and tested base SHA in the PR body.
+Use action `ready` with the passing receipt and refreshed local-test evidence;
+the daemon verifies the body before marking the PR ready.
 
 Aiur repository handoffs require the block to match the current PR head and
 show `Result: PASS` and `PASS lint-guards`. A PR-level lint failure sends the
