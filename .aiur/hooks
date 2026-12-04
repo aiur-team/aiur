@@ -87,7 +87,6 @@ before_run: |
     fi
   fi
   workspace_root="$(pwd -P)"
-  git_workspace() { git -C "$workspace_root" "$@"; }
   git_toplevel="$(git rev-parse --show-toplevel 2>/dev/null || true)"
   if [ -n "$git_toplevel" ]; then
     git_toplevel="$(CDPATH= cd "$git_toplevel" && pwd -P)"
@@ -117,23 +116,10 @@ before_run: |
         exit "$ticket_branch_status"
       fi
     fi
-    if ! git diff --quiet -- . ':(exclude)logs' ||
-       ! git diff --cached --quiet -- . ':(exclude)logs'; then
-      # Tracked changes are present. Signal the refusal with exit 65.
-      # The Elixir side keys on that status code: a fresh todo dispatch
-      # recreates the stale leftover clean; a live/resumed agent's uncommitted
-      # WIP is left untouched and the configured-base refresh is skipped
-      # non-fatally so the agent keeps working (#653). The text below is
-      # Executor-facing only. Do NOT treat this as a hard failure.
-      echo "Refusing to refresh workspace from origin/$base_branch because tracked source changes are present." >&2
-      echo "Leaving uncommitted work in place; skipping the origin/$base_branch refresh for this run." >&2
-      exit 65
-    fi
     if git -C "$workspace_root" rev-parse --verify -q MERGE_HEAD >/dev/null; then
       # A prior before_run may have been interrupted during its base refresh.
-      # Only discard Git's merge state after confirming tracked work is clean;
-      # merge --abort restores the pre-merge index and worktree without moving
-      # or deleting committed history.
+      # The hook only starts a base merge from a clean tracked tree; abort it
+      # before the dirty-worktree guard sees Git's conflict markers.
       if ! git -C "$workspace_root" merge --abort; then
         echo "Could not abort the interrupted workspace merge; refusing to start the agent." >&2
         exit 1
@@ -146,6 +132,18 @@ before_run: |
         echo "The workspace had no tracked changes before recovery; committed history was preserved."
       } >> logs/agent.md
       echo "Aborted an interrupted workspace merge; recorded recovery in logs/agent.md."
+    fi
+    if ! git diff --quiet -- . ':(exclude)logs' ||
+       ! git diff --cached --quiet -- . ':(exclude)logs'; then
+      # Tracked changes are present. Signal the refusal with exit 65.
+      # The Elixir side keys on that status code: a fresh todo dispatch
+      # recreates the stale leftover clean; a live/resumed agent's uncommitted
+      # WIP is left untouched and the configured-base refresh is skipped
+      # non-fatally so the agent keeps working (#653). The text below is
+      # Executor-facing only. Do NOT treat this as a hard failure.
+      echo "Refusing to refresh workspace from origin/$base_branch because tracked source changes are present." >&2
+      echo "Leaving uncommitted work in place; skipping the origin/$base_branch refresh for this run." >&2
+      exit 65
     fi
     rm -f logs/before-run-merge-conflict.md
     current_branch="$(git branch --show-current)"

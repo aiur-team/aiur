@@ -101,7 +101,7 @@ defmodule Aiur.Workspace.RefreshTest do
     refute File.exists?(before_run_marker)
   end
 
-  test "checked-in before_run hook aborts a stranded merge and records recovery without moving committed work", %{
+  test "checked-in before_run hook aborts a stranded conflicting merge and preserves committed history", %{
     workspace: workspace,
     test_root: test_root
   } do
@@ -113,9 +113,8 @@ defmodule Aiur.Workspace.RefreshTest do
 
     init_repo!(workspace)
     create_bare_remote!(test_root, workspace)
-    git!(workspace, ["update-ref", "ORIG_HEAD", "HEAD"])
-    File.write!(Path.join(workspace, ".git/MERGE_HEAD"), git!(workspace, ["rev-parse", "origin/main"]))
-    File.write!(Path.join(workspace, ".git/MERGE_MSG"), "Merge origin/main\n")
+    assert {_, 1} = System.cmd("git", ["-C", workspace, "merge", "--no-commit", "origin/main"], stderr_to_stdout: true)
+    assert git!(workspace, ["diff", "--name-only", "--diff-filter=U"]) == "README.md\n"
     original_head = git!(workspace, ["rev-parse", "HEAD"]) |> String.trim()
     log_path = Path.join([workspace, "logs", "agent.md"])
     File.mkdir_p!(Path.dirname(log_path))
