@@ -8,6 +8,7 @@ defmodule Aiur.AgentRunner.NoChangeHandoffTest do
 
   test "verified fix on base is documented and closes an ordinary ticket" do
     test_pid = self()
+    events = Agent.start_link(fn -> [] end) |> elem(1)
 
     opts = [
       base_branch: "main",
@@ -15,8 +16,12 @@ defmodule Aiur.AgentRunner.NoChangeHandoffTest do
         send(test_pid, {:verified, workspace, base, commit})
         :ok
       end,
-      no_change_comment_writer: fn _, _ -> :ok end,
+      no_change_comment_writer: fn _, body ->
+        Agent.update(events, &[{:comment, body} | &1])
+        :ok
+      end,
       no_change_state_writer: fn _, state ->
+        Agent.update(events, &[{:state, state} | &1])
         send(test_pid, {:state, state})
         :ok
       end
@@ -29,6 +34,8 @@ defmodule Aiur.AgentRunner.NoChangeHandoffTest do
 
     assert_received {:verified, "/workspace", "main", @commit}
     assert_received {:state, "done"}
+    assert Enum.map(Agent.get(events, & &1), &elem(&1, 0)) == [:comment, :state]
+    assert Agent.get(events, & &1) |> hd() |> elem(1) =~ "recorded disposition `done`"
   end
 
   test "creator-facing ticket goes to Executor review after evidence verification" do
@@ -69,6 +76,17 @@ defmodule Aiur.AgentRunner.NoChangeHandoffTest do
       )
 
     assert {:error, :commit_not_on_current_base} = NoChangeHandoff.finish(issue([]), evidence(), "/workspace", opts)
+  end
+
+  test "does not claim completion when the state transition is rejected" do
+    opts = [
+      base_branch: "main",
+      no_change_verifier: fn _, _, _ -> :ok end,
+      no_change_comment_writer: fn _, _ -> flunk("must not claim completion") end,
+      no_change_state_writer: fn _, _ -> {:error, :worker_cannot_mark_ticket_done} end
+    ]
+
+    assert {:error, :worker_cannot_mark_ticket_done} = NoChangeHandoff.finish(issue([]), evidence(), "/workspace", opts)
   end
 
   defp issue(labels), do: %Issue{id: 8205, identifier: "8205", labels: labels}

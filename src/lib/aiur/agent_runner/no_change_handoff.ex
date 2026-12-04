@@ -7,8 +7,8 @@ defmodule Aiur.AgentRunner.NoChangeHandoff do
   def finish(issue, evidence, workspace, opts) do
     with :ok <- verify_on_base(evidence["commit"], workspace, opts),
          state <- if("creator-facing" in (Map.get(issue, :labels, []) || []), do: "human-review", else: "done"),
-         :ok <- write_comment(issue.identifier, comment(evidence, state), opts),
-         :ok <- write_state(issue.identifier, state, opts) do
+         :ok <- write_state(issue.identifier, state, opts),
+         :ok <- write_comment(issue.identifier, comment(evidence, state), opts) do
       {:ok, %{state: state, evidence_recorded: true, no_op_limit_exempt: true}}
     end
   end
@@ -36,7 +36,7 @@ defmodule Aiur.AgentRunner.NoChangeHandoff do
   defp write_state(identifier, state, opts) do
     case Keyword.get(opts, :no_change_state_writer) do
       writer when is_function(writer, 2) -> writer.(identifier, state)
-      _ -> TicketTransition.write_state(identifier, state, writer: :turn_loop)
+      _ -> TicketTransition.write_state(identifier, state, writer: if(state == "done", do: :verified_no_change, else: :turn_loop))
     end
   end
 
@@ -64,7 +64,7 @@ defmodule Aiur.AgentRunner.NoChangeHandoff do
     #{evidence["output"]}
     ```
 
-    The ticket moved to `#{state}`. This verified no-change completion does not count toward the worker no-op limit.
+    The verified no-change handoff recorded disposition `#{state}`. This completion does not count toward the worker no-op limit.
     """
     |> String.trim()
   end

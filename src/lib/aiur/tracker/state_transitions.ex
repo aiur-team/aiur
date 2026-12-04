@@ -13,6 +13,8 @@ defmodule Aiur.Tracker.StateTransitions do
   @rows [
     {:agent_tool, @worker_sources, ~w(in-progress ci-wait human-review rework error)},
     {:turn_loop, @worker_sources, ~w(ci-wait human-review rework error)},
+    # Only the verified no-change handoff may use this writer to complete a worker ticket.
+    {:verified_no_change, @worker_sources, ["done"]},
     {:turn_loop, @open, ["todo"]},
     {:auto_resume, @working ++ ["error"], ["todo"]},
     {:build_queue, [:none], ["todo"]},
