@@ -3,6 +3,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
 
   alias Aiur.Application.WorkflowRequest
   alias Aiur.BuildOrder.Component
+  alias Aiur.TicketLedger.ReasonLabelRetirement
 
   @config_keys [
     :build_history_backfill_enabled?,
@@ -135,6 +136,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     {Aiur.BuildOrder.AdHocSource, [poll_on_start: true]},
     {Aiur.BuildOrder.PackStatus, [poll_on_start: true]},
     {Aiur.OpenTicketSource, [poll_on_start: true]},
+    ReasonLabelRetirement.primary_child(&Aiur.OpenTicketSource.subscribe/0, &Aiur.OpenTicketSource.snapshot/0),
     {Aiur.GitHub.ViewStateSweep, [sources: [Aiur.BuildOrder.PackStatus]]},
     Aiur.Orchestrator.SpendCap.Store,
     Aiur.Intent.Hlc,
