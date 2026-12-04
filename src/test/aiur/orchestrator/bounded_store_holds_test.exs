@@ -82,6 +82,7 @@ defmodule Aiur.Orchestrator.BoundedStoreHoldsTest do
       outcome_gate_identifier: "42",
       outcome_decisions_fun: fn -> exit(:unreadable) end,
       ci_wait_pr_fetcher: fn "42" -> {:ok, nil} end,
+      open_commands_fun: fn _ -> {:ok, ["c1"]} end,
       set_ticket_state: fn "42", "human-review" -> :ok end
     }
 

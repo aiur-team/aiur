@@ -96,12 +96,12 @@ defmodule Aiur.Accounts do
   end
 
   @spec select(String.t(), [String.t()], String.t(), map()) :: {:ok, String.t()} | {:error, term()}
-  def select(harness, candidates, mode, usage) when mode in ["balance", "priority", "headroom"] do
+  def select(harness, candidates, mode, usage) when mode in ["balance", "priority", "headroom", "smart"] do
     candidates = Availability.skip_unavailable(harness, candidates)
 
     case mode do
       "priority" -> select_priority(candidates, usage)
-      _balance_or_headroom -> select_balance(candidates, usage)
+      _balance_headroom_or_smart -> select_balance(candidates, usage)
     end
   end
 

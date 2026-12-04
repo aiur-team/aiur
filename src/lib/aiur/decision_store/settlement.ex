@@ -164,6 +164,7 @@ defmodule Aiur.DecisionStore.Settlement do
         next_state
         |> FailureAttention.maybe_project_delivery_attention(decision, updated, :restored, action_id)
         |> then(&%{&1 | retry_counts: Map.delete(&1.retry_counts, action_id)})
+        |> Retry.clear_delivery_retry_alert(action_id)
 
       {:error, reason} ->
         AppendRecovery.recover_background_append(state, decision, action_id, :restored, reason)
@@ -197,6 +198,7 @@ defmodule Aiur.DecisionStore.Settlement do
         next_state
         |> FailureAttention.maybe_project_delivery_attention(decision, updated, event_type, action_id)
         |> then(&%{&1 | retry_counts: Map.delete(&1.retry_counts, action_id)})
+        |> Retry.clear_delivery_retry_alert(action_id)
         |> reconcile_queue_snapshot(updated, item, data)
 
       {:error, reason} ->

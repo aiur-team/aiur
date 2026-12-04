@@ -50,6 +50,7 @@ R-optional	Aiur.Events.GithubCIPoller.CancelledRun	#6050 share cancellation sema
 R-optional	Aiur.Events.GithubKeys	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-optional	Aiur.Events.Sanitizer	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-optional	Aiur.Executor.StatePaths	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
+R-optional	Aiur.Executor.TakeoverAlert.Store	#6121 Persist per-PR-head fixer takeover claims across the hourly advisory monitor's cleanup.
 R-optional	Aiur.ExecutorAttention.CLI	MP-R1-C9-T14 moved CLI adapter retains the existing reference; behavior and dependency cleanup are outside this extraction
 R-optional	Aiur.ExecutorBindings	MP-R1-C9-T14 moved CLI adapter retains the existing reference; behavior and dependency cleanup are outside this extraction
 R-optional	Aiur.ExecutorListener	MP-R1-C9-T14 moved CLI adapter retains the existing reference; behavior and dependency cleanup are outside this extraction

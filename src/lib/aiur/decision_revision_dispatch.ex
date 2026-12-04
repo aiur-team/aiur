@@ -145,7 +145,8 @@ defmodule Aiur.DecisionRevisionDispatch do
       fallback: :queue_next,
       action_id: revision.action_id,
       correlation: NativeAnswer.correlate(decision, revision.answer, correlation),
-      retry_failed: retry_failed
+      retry_failed: retry_failed,
+      persist_across_restart?: true
     }
 
     with {:ok, identifier} <- target_identifier(target) do

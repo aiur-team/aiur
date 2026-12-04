@@ -33,6 +33,8 @@ At each dispatch Aiur:
    explored unknown and known usage with 10% or less left. Exhausted candidates
    are never picked. Ties keep configured account order.
 
+To interleave accounts and backends, write `backend@account` entries, as in `priority: [claude@everdred, codex, claude@default]`. A candidate takes the position of the first entry naming its `backend@account`, else its bare backend. Headroom ranks only candidates sharing a position.
+
 If Codex is first in `agent.priority`, Claude's higher headroom does not make
 Claude win while Codex has an available route. When Codex is unavailable or
 all its candidates are exhausted, dispatch falls through to Claude and chooses
@@ -203,6 +205,53 @@ If the project `capacity` block no longer fits the machine file (for example,
 you raised a reserve in `~/.aiur/machine` above the project value), dispatch
 applies the machine policy alone and logs a warning once, so a reserve never
 lapses. Only an unreadable machine file drops the policy.
+
+## Projection to the reset
+
+`aiur capacity --json` projects each account to its reset, using the longest
+window with a known reset (weekly, else five-hour).
+
+- `resets_at`, `hours_to_reset`: that window's reset.
+- `burn_percent_per_hour`: learned burn per agent-hour times running agents (at least one).
+- `projected_waste_percent`: remaining minus burn over the hours left, floored at 0.
+- `dry_in_hours`: remaining divided by burn.
+
+A figure is `null` when an input is unknown: a stale reading, no reset time, or
+no burn yet. Metered and prepaid sources have no reset, so they stay `null`.
+
+## Smart selection
+
+`agent.account_selection: smart` uses the same candidates, readings and
+capacity policy as `headroom`. It then orders every allowed account by its
+projection instead of backend by backend, so usage gets spent before it resets
+and no account runs dry early. Classes, best first:
+
+1. `expiring`: resets within `agent.smart.promote_within_hours` (48) and
+   `projected_waste_percent` is at least `promote_waste_percent` (15).
+   Soonest reset first.
+2. `healthy`: known projection, neither expiring nor at risk.
+3. `unknown`: a stale or missing reading, no reset time, or no burn yet. Never
+   promoted and never ahead of a healthy account.
+4. `metered`: a `billing: metered|prepaid` or `last_resort` source.
+5. `at_risk`: `dry_in_hours < hours_to_reset × (1 − risk_margin)` (margin 0.1).
+   `at_risk_before_metered: true` swaps this class with `metered`.
+6. `exhausted`: no usage left; never chosen.
+
+Within a class the `agent.priority` order holds, so with every account fresh
+and healthy the choice equals the static order. As under `headroom`, a recently
+explored unknown account and one with 10% or less left in any window go last
+within their class.
+
+A `model:` pin keeps its backend, and smart orders that backend's accounts. A
+turn handoff still picks the least-used account, as described above.
+
+To stop flapping, an account leaves `expiring` only when its waste falls below
+half the threshold, and leaves `at_risk` only when it would last to its reset.
+Classes are reused for `recompute_seconds` (300), but never to choose an
+account whose reading shows it exhausted.
+
+The selection reason in `aiur agents` names each account's class and why, for
+example `smart: claude/default=41% expiring (resets in 9h with 23% unused)`.
 
 ## Machine capacity across projects
 
