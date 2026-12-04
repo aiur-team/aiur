@@ -60,8 +60,8 @@ defmodule Aiur.OrchestratorStatusCliCapacityLimitsTest do
 
     output = capture_io(fn -> AgentControlCLI.status() end)
 
-    assert output =~ "AGENTS 0/2 (session max=2; binding: ticket supply; ceiling: config max_concurrent_agents)"
-    refute output =~ "AGENTS 0/2 (session max=2; binding: load"
+    assert output =~ "AGENTS 0/2 (session max=2; configured max=2; binding: ticket supply; ceiling: config max_concurrent_agents)"
+    refute output =~ "AGENTS 0/2 (session max=2; configured max=2; binding: load"
 
     # The local reading is still reported — just as a local host sample, not as
     # the fleet's decision.
@@ -89,7 +89,7 @@ defmodule Aiur.OrchestratorStatusCliCapacityLimitsTest do
 
     output = capture_io(fn -> AgentControlCLI.status() end)
 
-    assert output =~ "AGENTS 2/2 (session max=2; binding: paused reservations=2)"
+    assert output =~ "AGENTS 2/2 (session max=2; configured max=2; binding: paused reservations=2)"
     refute output =~ "binding: ticket supply"
   end
 
@@ -158,7 +158,7 @@ defmodule Aiur.OrchestratorStatusCliCapacityLimitsTest do
     end)
 
     output = capture_io(fn -> AgentControlCLI.status() end)
-    assert output =~ ~r/AGENTS 0\/10 \(session max=10; binding: awaiting dispatch; ceiling: AIMD envelope \d+\)/
+    assert output =~ ~r/AGENTS 0\/10 \(session max=10; configured max=10; binding: awaiting dispatch; ceiling: AIMD envelope \d+\)/
 
     :sys.replace_state(pid, fn state ->
       %{
@@ -170,7 +170,7 @@ defmodule Aiur.OrchestratorStatusCliCapacityLimitsTest do
     end)
 
     stale_output = capture_io(fn -> AgentControlCLI.status() end)
-    assert stale_output =~ ~r/AGENTS 0\/10 \(session max=10; binding: dispatch poll stale \(\d+s ago\)\)/
+    assert stale_output =~ ~r/AGENTS 0\/10 \(session max=10; configured max=10; binding: dispatch poll stale \(\d+s ago\)\)/
     refute stale_output =~ "binding: awaiting dispatch"
   end
 end
