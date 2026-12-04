@@ -23,6 +23,7 @@ defmodule Aiur.Orchestrator.Deactivate.IdleCommentDispatchTest do
         )
 
         Application.put_env(:aiur, :memory_tracker_recipient, self())
+        Application.put_env(:aiur, :memory_tracker_issues, [%Issue{id: issue_id, identifier: issue_identifier, state: "human-review"}])
 
         state = %Orchestrator.State{
           running: %{},

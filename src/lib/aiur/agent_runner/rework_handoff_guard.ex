@@ -34,6 +34,8 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
     end
   end
 
+  defp armed(%{draft_pull_request: _} = result, _issue, _agent_review, _opts), do: result
+
   defp armed(result, issue, agent_review, opts) do
     AgentReviewHandoff.arm(agent_review, issue, opts)
     result

@@ -1,7 +1,7 @@
 defmodule Aiur.AgentRunner.CiWaitTransition do
   @moduledoc false
 
-  alias Aiur.AgentRunner.{AgentReviewHandoff, ReworkHandoffGuard}
+  alias Aiur.AgentRunner.{AgentReviewHandoff, OverrideHandoff, ReworkHandoffGuard}
   alias Aiur.{Commands, Orchestrator.ReworkGate, PrePrEvidence, ReviewPolicy, Tracker}
 
   @spec write(map(), String.t(), String.t()) :: {:ok, map()} | {:error, term()}
@@ -47,12 +47,32 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
       case coordination.ci_wait_pr_fetcher.(issue_id) do
         # #8102: ci-wait only wakes on CI events, which never come without a PR carrying the local work.
         {:ok, nil} when state_name == "ci-wait" -> unpublished("there is no open pull request for this ticket")
+        {:ok, nil} when state_name == "human-review" -> verify_command_raised(coordination, issue_id)
         {:ok, pr} -> verify_fetched_pr(coordination, issue_id, state_name, pr)
         _unavailable -> unreadable_pr(coordination, state_name)
       end
     else
       with :ok <- AgentReviewHandoff.verify_snapshot(Map.get(coordination, :agent_review_snapshot, :skip), nil), do: receipt(coordination, nil, %{})
     end
+  end
+
+  # #8691: with no PR, human-review is only for a real operator decision, which is a raised Command.
+  defp verify_command_raised(coordination, issue_id) do
+    identifier = Map.get(coordination, :outcome_gate_identifier, issue_id)
+    open_commands = Map.get(coordination, :open_commands_fun) || (&Commands.open_blocking_decision_ids/1)
+
+    case open_commands.([identifier]) do
+      {:ok, [_ | _]} -> receipt(coordination, nil, %{})
+      _none_or_unavailable -> no_pr_review()
+    end
+  end
+
+  defp no_pr_review do
+    {:error,
+     {:no_pr_for_human_review,
+      "Cannot move this ticket to human-review: it has no open pull request and no open Command. " <>
+        "If a transient hold (such as a GitHub budget hold with a reset time) stopped you, retry after it ends. " <>
+        "Otherwise open the PR, or raise a Command if an operator decision is the real blocker."}}
   end
 
   defp unreadable_pr(coordination, state_name) do
@@ -65,23 +85,36 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
 
   defp verify_fetched_pr(coordination, issue_id, state_name, pr) do
     identifier = Map.get(coordination, :outcome_gate_identifier, issue_id)
+    agent_review = Map.get(coordination, :agent_review_snapshot, :skip)
 
     with :ok <- ReworkHandoffGuard.verify_tested_head(pr, identifier, state_name),
-         :ok <- AgentReviewHandoff.verify_snapshot(Map.get(coordination, :agent_review_snapshot, :skip), pr) do
-      case pr do
-        %{"draft" => true, "number" => number} -> verify_draft(coordination, pr, number, state_name)
-        _ when state_name == "ci-wait" -> published_receipt(coordination, pr)
-        _ -> receipt(coordination, pr, %{})
+         :ok <- AgentReviewHandoff.verify_snapshot(agent_review, pr) do
+      if match?(%{"draft" => true, "number" => _}, pr) and keep_draft?(agent_review, coordination) do
+        verify_draft(coordination, pr, pr["number"], state_name)
+      else
+        ready_receipt(coordination, pr, identifier, state_name, agent_review)
       end
     end
   end
 
-  defp published_receipt(coordination, pr) do
-    case verify_published(coordination, pr) do
-      :ok -> receipt(coordination, pr, %{})
-      refused -> refused
+  defp ready_receipt(coordination, pr, identifier, state_name, agent_review) do
+    with :ok <- verify_handoff_publication(coordination, pr, state_name),
+         :ok <- await_override_store(coordination, identifier),
+         {:ok, ready_pr} <- AgentReviewHandoff.prepare(agent_review, pr, identifier, Map.get(coordination, :agent_review_opts, [])) do
+      receipt(coordination, ready_pr, %{})
     end
   end
+
+  defp await_override_store(coordination, identifier) do
+    opts = Map.get(coordination, :override_handoff_opts, [])
+    OverrideHandoff.await_store(identifier, opts)
+  end
+
+  defp verify_handoff_publication(coordination, pr, "ci-wait"), do: verify_published(coordination, pr)
+  defp verify_handoff_publication(_coordination, _pr, _state_name), do: :ok
+
+  defp keep_draft?({:arm, _pr}, coordination), do: not is_nil(outside_blocker(coordination))
+  defp keep_draft?(_agent_review, _coordination), do: true
 
   # Only a local checkout root is inspected; a remote worker's path or an unreadable checkout fails open.
   defp verify_published(%{handoff_workspace: workspace}, pr) when is_binary(workspace) do

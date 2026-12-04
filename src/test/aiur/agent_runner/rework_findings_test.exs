@@ -280,6 +280,7 @@ defmodule Aiur.AgentRunner.ReworkFindingsTest do
           coordination_runner: fn _key, operation, _opts -> operation.() end,
           ticket_state_writer: fn id, state -> send(test_pid, {:state_write, id, state}) && :ok end,
           ci_wait_pr_fetcher: fn "8037" -> {:ok, nil} end,
+          open_commands_fun: fn _ -> {:ok, ["c1"]} end,
           open_pr_fetcher: fn "8037" -> {:ok, nil} end,
           terminal_open_pr_fetcher: fn _opts -> {:ok, []} end,
           merged_pr_fetcher: fn "aiur/8037-round" -> {:ok, merged} end,

@@ -4,6 +4,7 @@ defmodule Aiur.AgentTools.Errors do
   """
 
   alias Aiur.AgentTools.{AgentEventErrors, AgentLifecycleErrors, HistoryExportErrors}
+  alias Aiur.AgentTools.DecisionRejectionHint
   alias Aiur.AgentTools.Response
 
   @spec payload(term()) :: map()
@@ -435,6 +436,7 @@ defmodule Aiur.AgentTools.Errors do
              :no_op_rework,
              :stale_pr_body_evidence,
              :agent_review_evidence_missing,
+             :agent_review_mark_ready_failed,
              :missing_passing_pre_pr,
              :pr_evidence_unavailable,
              :rework_findings_unaddressed,
@@ -442,6 +444,7 @@ defmodule Aiur.AgentTools.Errors do
              :override_handoff_unconfirmed,
              :status_note_invalid,
              :ci_wait_work_unpublished,
+             :no_pr_for_human_review,
              :executor_message_pending,
              :handoff_fence_unavailable
            ] and is_binary(message) do
@@ -465,7 +468,7 @@ defmodule Aiur.AgentTools.Errors do
     Map.put(error, "hint", hint)
   end
 
-  defp decision_rejection_hint(error, _reason), do: error
+  defp decision_rejection_hint(error, reason), do: DecisionRejectionHint.apply(error, reason)
 
   defp coordination_payload(message, reason, detail \\ nil) do
     error = %{"message" => message, "reason" => Atom.to_string(reason)}

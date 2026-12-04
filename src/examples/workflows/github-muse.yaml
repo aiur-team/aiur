@@ -208,7 +208,7 @@ agent:
   # ci_recovery_max_per_head: 2           # automatic retry rounds on the same PR head
   # flake_repair_passes: 3                # consecutive test passes on the repair head
   # ci_recovery_max_per_hour: 20
-  # non_closing_merge_marker: needs-triage # label applied to an own-PR reference without closing keywords
+  # non_closing_merge_marker: needs-triage # accepted for older configs
   # relay: true                         # detached transport for local Codex / headless Claude
   # relay_orphan_timeout_seconds: 1800  # positive; stop provider after no controller
   # build_nice: 10 # CPU nice adjustment for admitted builds (0-19); 0 preserves priority

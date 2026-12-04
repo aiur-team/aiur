@@ -15,6 +15,32 @@ tickets that carry it out.
 
 ## 2026-12-03
 
+### DecisionStore-down worker handoffs stay fail-closed
+
+When DecisionStore availability prevents confirming whether a ticket has a
+delivered override, refuse the worker handoff with a clear retry reason. Do not
+count that refusal as a failed worker turn. Retry the handoff automatically
+with bounded backoff after the store recovers; do not add a second storage
+contract to classify override presence.
+
+- Decision and implementation: [#7263](https://github.com/aiur-team/aiur/issues/7263#issuecomment-7394676120).
+
+### Lifecycle design
+
+Follow Gas City and Beads where they provide the same mechanism. Their single
+status per ticket guides lifecycle writes in Aiur. GitHub remains the authority
+for ticket state, and Aiur keeps separate CI, review, and merge-queue states
+because those phases have different owners and separate timing measures.
+
+- Decision [#8623](https://github.com/aiur-team/aiur/issues/8623#issuecomment-7381053636).
+
+### Final merges finish tickets
+
+Kevin confirmed that the final merge closes the ticket and releases its worker
+slot immediately. Creator outcomes and post-deploy checks go into one follow-up
+Command so they can be recorded after completion. This reverses #8052 and is
+implemented by #8616. Epics still require completed child work.
+
 ### Ready tickets and backlog triage
 
 - File tickets with acceptance criteria and a feature or epic link as ready so

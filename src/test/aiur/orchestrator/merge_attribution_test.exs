@@ -1,6 +1,7 @@
 defmodule Aiur.Orchestrator.MergeAttributionTest do
   use Aiur.TestSupport
 
+  alias Aiur.Issue
   alias Aiur.Orchestrator.{CommentWake, EventTopics, State}
 
   setup do
@@ -65,6 +66,9 @@ defmodule Aiur.Orchestrator.MergeAttributionTest do
       request_fun: request,
       target_state: "done",
       update_issue_state_fun: fn "3122", "done" -> :ok end,
+      follow_up_issue_fun: fn ["3122"] -> {:ok, [%Issue{identifier: "3122", labels: []}]} end,
+      post_deploy_checklist_status_fun: fn -> :ok end,
+      post_deploy_checks_fun: fn -> [] end,
       resume_blockees_fun: fn state, _ -> state end,
       merger_allowed_fun: fn login ->
         send(parent, {:allowlist, login})
