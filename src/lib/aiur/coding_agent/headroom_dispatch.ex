@@ -39,7 +39,7 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   alias Aiur.Accounts.Availability
   alias Aiur.Accounts.{Headroom, UsageReadings}
   alias Aiur.{CodexProber, CodingAgent, Config, Issue, ModelAvailability}
-  alias Aiur.CodingAgent.{CapacityGate, UsageFloorGate}
+  alias Aiur.CodingAgent.{CapacityGate, PriorityOrder, UsageFloorGate}
   alias Aiur.Config.RoutingValue
 
   @policy "headroom"
@@ -163,7 +163,7 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
       |> Enum.uniq()
       |> order_by_priority(opts)
       |> Enum.flat_map(&expand(&1, &1, opts))
-      |> order_candidates(opts)
+      |> PriorityOrder.order(opts)
 
     readings = readings(candidates, opts)
     # The capacity policy holds or defers a candidate; the rest keep their score (#7504, #7889).
@@ -301,28 +301,6 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   defp order_by_priority(routes, opts) do
     priority = Keyword.get_lazy(opts, :priority_backends, &configured_priority_backends/0)
     Enum.sort_by(routes, fn route -> Enum.find_index(priority, &(&1 == RoutingValue.routing_backend(route))) || length(priority) end)
-  end
-
-  # Each candidate takes the index of the first `agent.priority` entry naming its
-  # `backend@account`, else its bare backend; the stable sort then interleaves accounts.
-  defp order_candidates(candidates, opts) do
-    entries = Keyword.get_lazy(opts, :priority, &configured_priority/0)
-
-    candidates
-    |> Enum.map(&Map.put(&1, :priority_index, priority_index(entries, &1)))
-    |> Enum.sort_by(& &1.priority_index)
-  end
-
-  defp priority_index(entries, candidate) do
-    Enum.find_index(entries, fn entry ->
-      RoutingValue.routing_backend(entry) == candidate.backend and RoutingValue.routing_account(entry) in [nil, candidate.account]
-    end) || length(entries)
-  end
-
-  defp configured_priority do
-    Config.agent_priority()
-  rescue
-    _ -> []
   end
 
   defp account_names(backend, opts) do

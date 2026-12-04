@@ -5,7 +5,7 @@ defmodule Aiur.Config.Schema.AgentValidation do
 
   alias Aiur.Config.BackendCatalog
   alias Aiur.Config.RoutingValue
-  alias Aiur.Config.Schema.CommandSandbox
+  alias Aiur.Config.Schema.{CommandSandbox, PriorityAccounts}
   alias Aiur.Config.SkillsMapping
 
   @doc false
@@ -141,7 +141,7 @@ defmodule Aiur.Config.Schema.AgentValidation do
 
       if routes == Enum.uniq(routes) do
         routes
-        |> Enum.find_value(&(priority_route_error(field, known, &1) || priority_account_error(field, accounts, &1)))
+        |> Enum.find_value(&(priority_route_error(field, known, &1) || PriorityAccounts.error(field, accounts, &1)))
         |> List.wrap()
       else
         [{field, "must not contain duplicate routes"}]
@@ -165,24 +165,6 @@ defmodule Aiur.Config.Schema.AgentValidation do
       true ->
         priority_model_error(field, backend, route)
     end
-  end
-
-  # `backend@account` must name an account listed in `agent.accounts[<backend>]`.
-  defp priority_account_error(field, accounts, route) do
-    account = RoutingValue.routing_account(route)
-    backend = RoutingValue.routing_backend(route)
-    harness = if backend == "claude-repl", do: "claude", else: backend
-    listed = (accounts[harness] || accounts[safe_atom(harness)] || []) |> Enum.map(&to_string/1)
-
-    if account && account not in listed do
-      {field, "#{inspect(route)} names account #{inspect(account)}, which is not listed in agent.accounts.#{harness} (#{inspect(listed)})"}
-    end
-  end
-
-  defp safe_atom(name) do
-    String.to_existing_atom(name)
-  rescue
-    ArgumentError -> nil
   end
 
   defp priority_model_error(field, backend, route) do
