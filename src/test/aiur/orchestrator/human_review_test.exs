@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.HumanReviewTest do
   import ExUnit.CaptureLog
 
   alias Aiur.{AgentQueueStore, Issue}
+  alias Aiur.AgentRunner.TurnPrompt
   alias Aiur.Executor.TakeoverAlert.Store
   alias Aiur.Orchestrator.{HumanReview, LifecycleFence, OperatorMessages, State, TrackerTasks}
   alias Aiur.TestSupport.Isolation
@@ -162,9 +163,12 @@ defmodule Aiur.Orchestrator.HumanReviewTest do
       store: store,
       admission_fun: fn _state, _ticket, _entry -> :ok end,
       replace_fun: fn current, ticket, _entry, _pr, opts ->
-        send(parent, {:fixer_dispatch, ticket, opts})
+        prompt = TurnPrompt.build_turn_prompt(ticket, opts, 1, nil)
+        send(parent, {:fixer_dispatch, ticket, opts, prompt})
         {{:ok, :started}, current}
-      end
+      end,
+      open_pr_fetcher: fn _identifier -> {:ok, %{"number" => 42, "head" => %{"sha" => "abc123"}}} end,
+      reviews_fetcher: fn _pr_number -> {:ok, takeover_reviews()} end
     ]
 
     rework_opts = [
@@ -180,13 +184,36 @@ defmodule Aiur.Orchestrator.HumanReviewTest do
     assert log =~ "starting automatic fixer takeover"
     assert log =~ ":rework_attempt_limit_reached"
     assert_receive {:memory_tracker_state_update, "2075", "rework"}, 1000
-    assert_receive {:fixer_dispatch, %{state: "rework"}, dispatch_opts}, 1000
+    assert_receive {:fixer_dispatch, %{state: "rework"}, dispatch_opts, prompt}, 1000
     assert dispatch_opts[:fresh_session]
     assert dispatch_opts[:prior_work]
     assert dispatch_opts[:rework_head_sha] == "abc123"
+    assert prompt =~ "11-1. `lib/a.ex:4`"
+    assert prompt =~ "12-1. `lib/b.ex:8`"
 
     HumanReview.maybe_deactivate_human_review_issue(state, issue, rework_opts: rework_opts)
-    refute_receive {:fixer_dispatch, _, _}, 100
+    refute_receive {:fixer_dispatch, _, _, _}, 100
+  end
+
+  defp takeover_reviews do
+    now = DateTime.utc_now()
+
+    [
+      review("11", "lib/a.ex:4 first-round finding", "first-head", now |> DateTime.add(-1, :day) |> DateTime.to_iso8601()),
+      review("12", "lib/b.ex:8 second-round finding", "second-head", DateTime.to_iso8601(now))
+    ]
+  end
+
+  defp review(id, finding, commit_id, submitted_at) do
+    %{
+      "id" => id,
+      "state" => "CHANGES_REQUESTED",
+      "body" => "1. #{finding}",
+      "commit_id" => commit_id,
+      "submitted_at" => submitted_at,
+      "user" => %{"login" => "reviewer"},
+      authoritative: true
+    }
   end
 
   # #2400: every error the gate can return other than `:unverified_review_threads`
