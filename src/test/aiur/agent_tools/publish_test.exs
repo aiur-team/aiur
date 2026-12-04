@@ -5,10 +5,6 @@ defmodule Aiur.AgentTools.PublishTest do
 
   @sha String.duplicate("a", 40)
 
-  test "catalog exposes a daemon publication tool" do
-    assert "aiur_publish" in Enum.map(Dispatch.tool_specs(), & &1["name"])
-  end
-
   test "valid publication handback reaches the daemon publisher" do
     publisher = fn request ->
       assert request["action"] == "publish"

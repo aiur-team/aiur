@@ -1,7 +1,7 @@
 defmodule Aiur.Workspace.RestackGit do
   @moduledoc false
   alias Aiur.{AgentEnvironment, ProcessTree, RepoBase}
-  alias Aiur.GitHub.Access.Token
+  alias Aiur.GitHub.Access.WrapperToken
   alias Aiur.Workspace.Ownership
 
   @spec run(Path.t(), [String.t()], Ownership.lease() | nil) :: {String.t(), non_neg_integer()}
@@ -35,7 +35,8 @@ defmodule Aiur.Workspace.RestackGit do
   end
 
   defp daemon_git_auth_env do
-    case Token.token() do
+    # Same machine-user PAT agents publish as; never the App bypass identity (#5701).
+    case WrapperToken.resolve_credential() do
       token when is_binary(token) and token != "" ->
         RepoBase.git_auth_env(token)
         |> Enum.map(fn {name, value} -> {String.to_charlist(name), String.to_charlist(value)} end)

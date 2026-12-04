@@ -2,7 +2,7 @@ defmodule Aiur.GitHub.Publication.Status do
   @moduledoc "Authenticated, ticket-scoped pull request facts for workers."
 
   alias Aiur.GitHub.{Access, Client, Config}
-  alias Aiur.GitHub.Access.Token
+  alias Aiur.GitHub.Access.WrapperToken
   alias Aiur.TicketBranch
 
   @spec read(map(), map(), keyword()) :: {:ok, map()} | {:error, term()}
@@ -97,7 +97,7 @@ defmodule Aiur.GitHub.Publication.Status do
   end
 
   defp daemon_token(opts) do
-    case Keyword.get_lazy(opts, :daemon_token, &Token.token/0) do
+    case Keyword.get_lazy(opts, :daemon_token, &WrapperToken.resolve_credential/0) do
       token when is_binary(token) and token != "" -> {:ok, token}
       _ -> {:error, :daemon_credential_unavailable}
     end

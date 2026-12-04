@@ -9,7 +9,8 @@ cmd_pre_pr() {
     exit 64
   fi
   cd "$root"
-  [ "${AIUR_AGENT_WORKSPACE:-}" = "$root" ] && agent_workspace=1
+  # Only daemon publication (#5701) leaves an agent workspace without a credential file.
+  [ "${AIUR_AGENT_WORKSPACE:-}" = "$root" ] && [ -z "${AIUR_GITHUB_CREDENTIAL_FILE:-}" ] && agent_workspace=1
   [ -z "$(git status --porcelain)" ] || { echo "pre-pr requires a clean working tree (commit or stash changes first)" >&2; exit 1; }
   tested_head="$(git rev-parse HEAD)" || return 1
   # The terminal can vanish with the session; this file keeps the last known result.

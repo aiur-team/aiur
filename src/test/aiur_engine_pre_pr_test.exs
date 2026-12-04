@@ -50,6 +50,18 @@ defmodule AiurEnginePrePrTest do
     refute File.exists?(gh_marker)
   end
 
+  test "agent publication pre-pr still refreshes the PR body through gh" do
+    fixture = fixture("agent-publication-refresh")
+    repo = Path.join(fixture, "repo")
+    git!(repo, ["switch", "-c", "feature"])
+
+    {output, _status} =
+      run_pre_pr(fixture, repo, gate_mode: "pass", selector_mode: "scoped", credential_file: Path.join(fixture, "agent-token"))
+
+    refute output =~ "daemon attaches it after publication"
+    assert output =~ "refresh-pr-body-evidence"
+  end
+
   test "pre-pr does not merge main after two non-conflicting base moves" do
     fixture = fixture("two-base-moves")
     repo = Path.join(fixture, "repo")

@@ -8,6 +8,7 @@ defmodule Aiur.PromptBuilder do
   alias Aiur.AgentRunner.{MergePolicyPrompt, OptimisticPrompt}
   alias Aiur.AgentSkills.Preload
   alias Aiur.{CodingAgent, Config, ExternalContent, MergePolicy, Workflow}
+  alias Aiur.GitHub.Config, as: GitHubConfig
 
   @render_opts [strict_filters: true, strict_variables: true]
   @shared_prompt_path Path.expand("../../prompts/shared-agent-instructions.md", __DIR__)
@@ -249,10 +250,23 @@ defmodule Aiur.PromptBuilder do
   end
 
   defp shared_prompt_prefix do
-    case String.trim(@shared_prompt) do
+    case @shared_prompt |> shared_prompt_for(GitHubConfig.daemon_publication?()) |> String.trim() do
       "" -> ""
       trimmed -> trimmed <> "\n\n"
     end
+  end
+
+  @doc """
+  Keeps the shared-prompt sections for the active `tracker.github.publication`
+  mode (#5701) and drops the other mode's sections and every marker line.
+  """
+  @spec shared_prompt_for(String.t(), boolean()) :: String.t()
+  def shared_prompt_for(prompt, daemon_publication?) do
+    keep = if daemon_publication?, do: "daemon", else: "agent"
+
+    Regex.replace(~r/<!-- publication:(agent|daemon) -->\n(.*?)<!-- \/publication -->\n/s, prompt, fn _all, mode, body ->
+      if mode == keep, do: body, else: ""
+    end)
   end
 
   defp prompt_template!({:ok, %{prompt_template: prompt}}), do: default_prompt(prompt)

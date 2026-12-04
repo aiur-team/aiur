@@ -9,6 +9,23 @@ All required checks passing on the current head SHA permit
 an early handoff; worker `gh pr checks` output is not the gate.
 Aiur PRs run fast checks; the full suite runs in the merge queue or on forced-full PRs.
 
+## Publication mode
+
+`tracker.github.publication` decides who writes to GitHub. Check your tool list:
+
+- **`aiur_publish` is present** (`daemon` mode): you hold no GitHub credential.
+  Follow this skill as written; every push, PR, review, ready transition and
+  workpad write goes through `aiur_publish`.
+- **`aiur_publish` is absent** (`agent` mode, the default): you publish with the
+  credential the `gh`/`git` guards inject. Wherever this skill or its siblings
+  say `aiur_publish` action:
+  - `publish` → `git -C "$workspace" push -u origin <branch>`, then `gh pr create --draft` (update an existing PR with `gh pr edit`);
+  - `status` → `gh pr view <N> --json mergeable,reviewDecision,isDraft,headRefOid`;
+  - `review` → `gh pr review <N> --comment --body-file <file>`, and put the review comment URL in `Review:`;
+  - `ready` → `gh pr ready <N>`, after refreshing the body with `gh pr edit <N> --body-file <file>`;
+  - `comment` → `gh issue comment <ticket>` or edit the workpad comment with `gh api`.
+  Rewritten history pushes with `--force-with-lease`.
+
 ## Branch
 
 The branch already exists when your workspace boots. Read it with `git -C "$workspace" branch --show-current` and push or open the PR against that exact ref. New tickets use the generated readable Aiur branch; existing legacy and PR-anchored heads remain unchanged. Do not rename it or reconstruct one from the issue number. The numeric `ticket.<N>.branch.push` event key remains stable even when the actual branch has a suffix.

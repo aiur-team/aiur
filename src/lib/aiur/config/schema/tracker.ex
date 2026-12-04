@@ -60,6 +60,13 @@ defmodule Aiur.Config.Schema.Github do
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
     # @config-detail tracker.github.identity_mode | string | `separate_account` | Whether agents post as a separate login (`separate_account`) or share the operator's login (`single_account`). Stated, never inferred. With legacy review rules under `separate_account`, PR merging requires an APPROVED review from a different identity. Under `single_account`, agents and the operator share GitHub permissions, so this mode provides no separate reviewer identity; `aiur pr merge` accepts the operator's `--reviewed-sha` as a self-review attestation because GitHub cannot accept self-approval. Every merge or enqueue posts a COMMENT review at the reviewed head, using the supplied body or a generated attestation naming the SHA; the ledger records the attestation too. A configured `merge_policy.review_policy` takes precedence. Single-account comments written by Aiur carry an invisible marker so they are not mistaken for human wake-ups. Any other value is rejected at config load. |
     field(:identity_mode, :string, default: "separate_account")
+    # #5701 rollout switch. `agent` keeps the credential-file path agents have
+    # always published through; `daemon` moves push, PR, review and comment
+    # writes behind `aiur_publish` and removes the agent credential file.
+    # @config-reference config-configuration-01 tracker.github.publication
+    # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
+    # @config-detail tracker.github.publication | string | `agent` | Who writes branches, pull requests, reviews and ticket comments. `agent` (default): agents push and run `gh` with the machine-user credential file the daemon writes. `daemon`: agents hold no GitHub credential; the daemon removes the credential file at startup and agents publish through the `aiur_publish` tool, which writes with the daemon-held `GITHUB_TOKEN` (never the App installation token). Restart the daemon after changing it. Any other value is rejected at config load. |
+    field(:publication, :string, default: "agent")
     # @config-reference config-configuration-01 tracker.github.trusted_accounts
     # @config-detail tracker.github.trusted_accounts | array | `[]` | Usernames allowed to direct agents. |
     field(:trusted_accounts, {:array, :string}, default: [])
@@ -151,6 +158,7 @@ defmodule Aiur.Config.Schema.Github do
         :peer_prefixes,
         :bot_account,
         :identity_mode,
+        :publication,
         :trusted_accounts,
         :allowed_users,
         :allowed_contributors,
@@ -195,6 +203,7 @@ defmodule Aiur.Config.Schema.Github do
     |> cast_embed(:github_app, with: &GithubApp.changeset/2)
     |> validate_unique_credential_ids()
     |> validate_inclusion(:identity_mode, ["separate_account", "single_account"], message: "must be \"separate_account\" or \"single_account\"")
+    |> validate_inclusion(:publication, ["agent", "daemon"], message: "must be \"agent\" or \"daemon\"")
     |> validate_allowed_contributors()
     |> validate_login_list(:allowed_users)
     |> validate_login_list(:human_mergers)

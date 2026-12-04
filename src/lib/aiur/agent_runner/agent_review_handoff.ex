@@ -14,6 +14,7 @@ defmodule Aiur.AgentRunner.AgentReviewHandoff do
 
   alias Aiur.Alerts
   alias Aiur.GitHub.Client, as: GitHubClient
+  alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.MergePolicy
   alias Aiur.Orchestrator.{ReworkGate, TicketTransition}
   alias Aiur.PrePrEvidence
@@ -172,9 +173,16 @@ defmodule Aiur.AgentRunner.AgentReviewHandoff do
 
   defp changes_requested_at?(reviews, head), do: Enum.any?(reviews, &(&1["state"] == "CHANGES_REQUESTED" and &1["commit_id"] == head))
 
+  # #5701: who submits the review follows `tracker.github.publication`.
+  defp review_submission(number) do
+    if GitHubConfig.daemon_publication?(),
+      do: "submit the findings with `aiur_publish` action `review`",
+      else: "post the findings with `gh pr review #{number} --comment`"
+  end
+
   defp refusal(identifier, state, pr, head, reason) do
     "Cannot hand ticket #{identifier} to #{state}: agent review is required and #{reason} for PR ##{pr["number"]} head #{head}. " <>
-      "Run `ce-code-review` on this head, submit the findings with `aiur_publish` action `review` starting `Agent review at #{head}`, " <>
+      "Run `ce-code-review` on this head, #{review_submission(pr["number"])} starting `Agent review at #{head}`, " <>
       "set `Reviewed head: #{head}` under `## Agent review` in the PR body, then hand off without pushing."
   end
 

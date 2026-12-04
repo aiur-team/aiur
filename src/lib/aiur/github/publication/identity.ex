@@ -2,7 +2,7 @@ defmodule Aiur.GitHub.Publication.Identity do
   @moduledoc false
 
   alias Aiur.{Config, OptimisticStart, TicketBranch}
-  alias Aiur.GitHub.Access.Token
+  alias Aiur.GitHub.Access.WrapperToken
   alias Aiur.Ownership.Fence
 
   @sha ~r/\A[0-9a-f]{40}\z/i
@@ -33,9 +33,12 @@ defmodule Aiur.GitHub.Publication.Identity do
     end
   end
 
+  # The daemon-held machine-user PAT (`GITHUB_TOKEN`), never the App
+  # installation token: the App is a ruleset bypass actor and publication must
+  # not write as one. No PAT means publication refuses rather than falling back.
   @spec daemon_token(keyword()) :: {:ok, String.t()} | {:error, atom()}
   def daemon_token(opts) do
-    case Keyword.get_lazy(opts, :daemon_token, &Token.token/0) do
+    case Keyword.get_lazy(opts, :daemon_token, &WrapperToken.resolve_credential/0) do
       token when is_binary(token) and token != "" -> {:ok, token}
       _ -> {:error, :daemon_credential_unavailable}
     end

@@ -35,7 +35,8 @@ defmodule Aiur.TestRunIsolationTest do
     prefix = AgentEnvironment.workspace_env_export_prefix("/work/aiur/4499", base_branch: "main")
 
     assert prefix =~ "AIUR_GITHUB_BUDGET_ROOT=\"$HOME/.aiur/test-sandboxes/aiur-test-budget.unique/github-budget\""
-    refute prefix =~ "AIUR_GITHUB_CREDENTIAL_FILE="
+    assert prefix =~ "AIUR_GITHUB_CREDENTIAL_FILE=\"$AIUR_GITHUB_BUDGET_ROOT/agent-token\""
+    refute prefix =~ "~/.aiur/github-budget/agent-token"
 
     install_script =
       AgentGitHubGuard.remote_install_script("/work/aiur/4499",
@@ -43,7 +44,7 @@ defmodule Aiur.TestRunIsolationTest do
         remote_host: "worker-1"
       )
 
-    assert install_script =~ "legacy agent GitHub credential could not be removed"
+    assert install_script =~ "test sandbox remote agents have no GitHub credential"
     refute install_script =~ "live-bot-token"
     refute install_script =~ "chmod 600 \"$HOME/.aiur/github-budget/agent-token\""
   end

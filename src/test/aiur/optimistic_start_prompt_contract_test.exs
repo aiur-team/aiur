@@ -8,6 +8,7 @@ defmodule Aiur.OptimisticStartPromptContractTest do
       @repo_root
       |> Path.join("src/prompts/shared-agent-instructions.md")
       |> File.read!()
+      |> Aiur.PromptBuilder.shared_prompt_for(true)
       |> String.replace(~r/\s+/, " ")
 
     [_, optimistic] = String.split(prompt, "- **Optimistic start.**", parts: 2)

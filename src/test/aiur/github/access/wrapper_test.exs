@@ -31,7 +31,7 @@ defmodule Aiur.GitHub.Access.WrapperTest do
     assert AgentGitHubGuard.missing_workspace_support(tmp_dir) == []
   end
 
-  test "host install and legacy credential cleanup are available through GitHub Access", %{tmp_dir: tmp_dir} do
+  test "host install and credential mechanics are available through GitHub Access", %{tmp_dir: tmp_dir} do
     previous = Application.get_env(:aiur, :host_guard_bin_dir)
 
     on_exit(fn ->
@@ -46,9 +46,9 @@ defmodule Aiur.GitHub.Access.WrapperTest do
     assert Wrapper.agent_token_path() == AgentGitHubGuard.agent_token_path()
 
     token = Path.join(tmp_dir, "credential")
-    File.write!(token, "legacy-credential\n")
-    assert Wrapper.ensure_agent_token_file(path: token, token: "test-credential") == :no_credential
-    refute File.exists?(token)
+    assert Wrapper.ensure_agent_token_file(path: token, token: "test-credential") == :ok
+    assert File.read!(token) == "test-credential\n"
+    assert Bitwise.band(File.stat!(token).mode, 0o777) == 0o600
     assert Wrapper.ensure_agent_token_file(path: token, token: :none) == :no_credential
     refute File.exists?(token)
   end

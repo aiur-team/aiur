@@ -65,10 +65,7 @@ defmodule Aiur.Application do
     install_signal_handlers()
     maybe_start_distribution()
     if Application.get_env(:aiur, :resolve_github_token_on_boot, true), do: resolve_github_token()
-    # #5701: remove the legacy agent-readable machine-user credential file.
-    # GitHub publication is daemon-owned; agents must not receive a path to,
-    # or an injection route from, a GitHub credential.
-    :no_credential = AgentGitHubGuard.ensure_agent_token_file(token: :none)
+    ensure_agent_token_file(Aiur.GitHub.Config.daemon_publication?())
     if Access.budget_enabled?(), do: AgentGitHubGuard.install_host()
     Access.warn_metering_unavailable()
     Aiur.RtkStartupCheck.run()
@@ -279,6 +276,13 @@ defmodule Aiur.Application do
   # GithubFirehose children that need GitHub auth start — preferring a valid
   # GITHUB_TOKEN env var but falling back to the gh keyring when the env token
   # is stale/invalid. Best-effort: a resolution error must not crash boot.
+  # #5701 `tracker.github.publication: daemon`: agents publish through the
+  # daemon, so the agent-readable credential file must not exist; failing to
+  # remove it stops boot. #2356 `agent` (default): keep the bot PAT out of
+  # every agent environment by writing it to the guard's credential file.
+  defp ensure_agent_token_file(true), do: :no_credential = AgentGitHubGuard.ensure_agent_token_file(token: :none)
+  defp ensure_agent_token_file(false), do: _ = AgentGitHubGuard.ensure_agent_token_file()
+
   defp resolve_github_token do
     Config.resolve_token()
     :ok

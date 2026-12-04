@@ -191,13 +191,18 @@ defmodule Aiur.AgentGitHubGuard.LedgerAndCredentialsTest do
     assert events =~ "\tread\tgraphql\tissue view\tfingerprint-abc\t"
   end
 
-  # #5701: the retired agent credential path must never authenticate a guarded call.
-  test "governed gh ignores the legacy credential file path", context do
+  # #2356: the agent environment carries no GITHUB_TOKEN/GH_TOKEN — the guard
+  # reads the credential from the file the daemon wrote and injects it ONLY
+  # into the real `gh` child of the governed call. A bare curl or a dependency
+  # build script never sees it.
+  test "governed gh injects the token-file credential only into the real gh child", context do
     token_file = Path.join(context.state_path, "agent-token")
     observed = Path.join(context.state_path, "observed-token-env")
     custom_gh = Path.join(context.state_path, "custom-gh")
     File.mkdir_p!(context.state_path)
-    File.write!(token_file, "legacy-credential\n")
+
+    File.write!(token_file, "file-credential\n")
+    File.mkdir_p!(Path.dirname(custom_gh))
 
     File.write!(custom_gh, """
     #!/bin/sh
@@ -210,11 +215,55 @@ defmodule Aiur.AgentGitHubGuard.LedgerAndCredentialsTest do
     env =
       Enum.map(guard_env(context), fn
         {"AIUR_REAL_GH", _} -> {"AIUR_REAL_GH", custom_gh}
+        {"AIUR_GITHUB_CREDENTIAL_FILE", _} -> {"AIUR_GITHUB_CREDENTIAL_FILE", token_file}
         entry -> entry
-      end) ++ [{"AIUR_GITHUB_CREDENTIAL_FILE", token_file}]
+      end)
 
-    assert {"ok\n", 0} = run_agent_guard(context, ["api", "repos/owner/repo/issues/5701"], env)
-    assert File.read!(observed) == "GH_TOKEN=\nGITHUB_TOKEN=\n"
+    assert {"ok\n", 0} = run_agent_guard(context, ["api", "repos/owner/repo/issues/2356"], env)
+    assert File.read!(observed) == "GH_TOKEN=file-credential\nGITHUB_TOKEN=\n"
+  end
+
+  # #2356 acceptance: a governed `gh` call with the credential supplied ONLY
+  # through the token file still succeeds AND records an admission under the
+  # credential's own budget key — no environment token involved.
+  test "a governed call with a token-file-only credential records an admission", context do
+    budget_root = Path.join(context.state_path, "token-budget")
+    broker = AgentGitHubGuard.budget_broker_path(context.workspace)
+    token_file = Path.join(context.state_path, "agent-token")
+    File.mkdir_p!(context.state_path)
+    File.write!(token_file, "file-credential\n")
+
+    identity_key = Budget.identity_key("machine_user:primary:aiur-bot")
+    key = Budget.token_key("file-credential")
+
+    assert {"ok\n", 0} =
+             run_guard(context, ["api", "repos/owner/repo/issues/2356"],
+               AIUR_GITHUB_CREDENTIAL_FILE: token_file,
+               AIUR_GITHUB_BUDGET_ROOT: budget_root,
+               AIUR_GITHUB_BUDGET_BROKER: broker,
+               AIUR_GITHUB_BUDGET_IDENTITY_KEY: identity_key,
+               AIUR_GITHUB_STAGGER_MS: "0"
+             )
+
+    assert {snapshot, 0} =
+             System.cmd("python3", [
+               broker,
+               "snapshot",
+               "--db",
+               Path.join(budget_root, "budget.sqlite3"),
+               "--token-key",
+               key,
+               "--identity-key",
+               identity_key
+             ])
+
+    assert length(Jason.decode!(snapshot)["admissions"]) == 1
+
+    # The agent request record carries the credential fingerprint (never the
+    # token), so the admission is attributable to the file-backed credential.
+    events = File.read!(Path.join(context.state_path, "github-quota/agent-requests.tsv"))
+    # The call site sits between the resource and the fingerprint (#2299).
+    assert events =~ "\tread\tcore\tapi\t#{key}\t"
   end
 
   # Retention (#2255): the agent request record keeps the previous two

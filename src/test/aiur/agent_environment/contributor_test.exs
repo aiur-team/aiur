@@ -8,7 +8,7 @@ defmodule Aiur.AgentEnvironment.ContributorTest do
 
   @credentials ~w(
                   AIUR_CLIENT_TOKEN AIUR_SECRET_KEY_BASE CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY OPENAI_API_KEY
-                  GITHUB_TOKEN GH_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN MISE_GITHUB_TOKEN AIUR_GITHUB_CREDENTIAL_FILE
+                  GITHUB_TOKEN GH_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN MISE_GITHUB_TOKEN
                   GITHUB_APP_ID GITHUB_APP_INSTALLATION_ID GITHUB_APP_PRIVATE_KEY GITHUB_APP_PRIVATE_KEY_PATH
                   GITHUB_APP_NEW_SECRET AIUR_TOKEN_NUC AIUR_GITHUB_BUDGET_KEY AIUR_LEASE_DATABASE_URL
                   FAL_KEY NETLIFY_AUTH_TOKEN AIUR_RELEASE_KEEPER_PROOF
@@ -88,7 +88,7 @@ defmodule Aiur.AgentEnvironment.ContributorTest do
     %{workflow_file: workflow_file, workflow_root: root, workspace: Path.join(root, "workspace"), home: Path.join(root, "home")}
   end
 
-  # Snapshots pin the agent env shape and credential scrub behavior.
+  # The snapshots preserve the original env shape and include the newly scrubbed provider credentials.
   for kind <- ["github", "linear"] do
     test "registered port environment equals pre-extraction snapshot for #{kind}", context do
       write_workflow_file!(context.workflow_file, tracker_kind: unquote(kind), tracker_repo: "owner/name")
@@ -188,7 +188,7 @@ defmodule Aiur.AgentEnvironment.ContributorTest do
 
     assert Contributor.hosted_credential_boundaries() == [
              {UnsafeContributor, :unknown},
-             {AgentEnvironmentContributor, :daemon},
+             {AgentEnvironmentContributor, :agent},
              {LaterContributor, :daemon}
            ]
   end

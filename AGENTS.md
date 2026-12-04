@@ -239,11 +239,14 @@ policy.
 Use `gh auth setup-git` for git pushes/PRs, and verify with `gh auth status` in the same shell that will run the agent.
 `AIUR_REVIEW_POLICY_TOKEN` supplies the daemon-only machine-user credential for [change-class approvals](website/docs-app/reference/merge-policy.md#automatic-approvals-by-change-class).
 
-Agent processes do **not** inherit or read `GITHUB_TOKEN`/`GH_TOKEN`. The
-daemon scrubs them, brokers anonymous reads, and refuses guarded `gh auth
-token`; branch pushes and PR creation use its `aiur_publish` tool. The guard
-does not provide OS isolation: the backend sandbox must keep operator GitHub
-config and keyrings outside agent-readable paths. Raw HTTP calls are anonymous.
+Agent processes do **not** inherit `GITHUB_TOKEN`/`GH_TOKEN`: the daemon
+scrubs them and refuses guarded `gh auth token`. `tracker.github.publication`
+picks who writes to GitHub. Under `agent` (the default) the `gh`/`git` guards
+inject the machine-user PAT from a daemon-written file for each governed call
+(#2356). Under `daemon` (#5701) agents hold no credential; branch pushes, PRs,
+reviews and workpad writes go through the daemon's `aiur_publish` tool, which
+uses the daemon-held `GITHUB_TOKEN`, never the App installation token. The guard
+does not provide OS isolation. Raw HTTP calls are anonymous.
 
 **Before changing anything that talks to GitHub — polling, budgets, the read
 cache, webhooks, credentials — read the GitHub API docs index and topic pages

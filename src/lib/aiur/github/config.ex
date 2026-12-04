@@ -229,6 +229,19 @@ defmodule Aiur.GitHub.Config do
   end
 
   @doc """
+  Whether the daemon, not the agent, publishes branches, pull requests,
+  reviews and ticket comments (`tracker.github.publication: daemon`, #5701).
+  Anything other than `daemon`, including an unloaded config, keeps the
+  agent-published default.
+  """
+  @spec daemon_publication?() :: boolean()
+  def daemon_publication? do
+    section_value("publication") == "daemon"
+  rescue
+    _unloaded -> false
+  end
+
+  @doc """
   Whether agents and the human operator share one GitHub login.
   """
   @spec single_account?() :: boolean()

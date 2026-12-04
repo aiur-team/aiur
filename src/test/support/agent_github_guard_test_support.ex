@@ -87,7 +87,10 @@ defmodule Aiur.AgentGitHubGuardTestSupport do
   end
 
   def run_git_credential(context, input, extra_env) do
-    base_env = [{"AIUR_REAL_GIT", real_git()}]
+    base_env = [
+      {"AIUR_REAL_GIT", real_git()},
+      {"AIUR_GITHUB_CREDENTIAL_FILE", Path.join(context.state_path, "no-agent-token")}
+    ]
 
     overrides = Enum.map(extra_env, fn {key, value} -> {Atom.to_string(key), value} end)
     env = Enum.reject(base_env, fn {name, _value} -> List.keymember?(overrides, name, 0) end) ++ overrides
@@ -236,6 +239,10 @@ defmodule Aiur.AgentGitHubGuardTestSupport do
       {"AIUR_AGENT_WORKSPACE", context.workspace},
       {"FAKE_GH_CALLS", context.calls},
       {"GITHUB_TOKEN", ""},
+      # #2356: the guard reads the credential from this file. Pointed at a
+      # path that never exists so the harness never picks up a real host token;
+      # tests that exercise the file supply their own.
+      {"AIUR_GITHUB_CREDENTIAL_FILE", Path.join(context.state_path, "no-agent-token")},
       {"AIUR_GITHUB_BUDGET_ENABLED", "0"},
       {"AIUR_GITHUB_BUDGET_ROOT", ""},
       {"AIUR_GITHUB_BUDGET_KEY", ""},

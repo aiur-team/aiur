@@ -1,0 +1,145 @@
+defmodule Aiur.GitHub.PublicationModeTest do
+  # `tracker.github.publication` (#5701): `agent` is the default rollout state
+  # and must keep agents publishing exactly as before; `daemon` switches every
+  # surface to daemon-owned publication.
+  use Aiur.TestSupport
+
+  alias Aiur.AgentEnvironment.TestRunIsolation
+  alias Aiur.{AgentGitHubGuard, Issue}
+  alias Aiur.AgentRunner.{MergePolicyPrompt, TurnPrompt}
+  alias Aiur.AgentTools.{Catalog, Dispatch}
+  alias Aiur.Config.Schema.Github
+  alias Aiur.GitHub.AgentEnvironmentContributor
+  alias Aiur.GitHub.Publication.Identity
+
+  @shared_prompt File.read!(Path.expand("../../../prompts/shared-agent-instructions.md", __DIR__))
+
+  defp configure!(publication) do
+    write_workflow_file!(Workflow.workflow_file_path(),
+      tracker_kind: "github",
+      tracker_repo: "owner/repo",
+      tracker_bot_account: "aiur-bot",
+      tracker_publication: publication
+    )
+  end
+
+  defp credential_file_env(workspace) do
+    workspace
+    |> AgentEnvironmentContributor.port_env([])
+    |> List.keyfind(~c"AIUR_GITHUB_CREDENTIAL_FILE", 0)
+  end
+
+  test "the schema defaults to agent publication and rejects unknown modes" do
+    assert %Github{}.publication == "agent"
+    assert Github.changeset(%Github{}, %{"publication" => "daemon"}).valid?
+    refute Github.changeset(%Github{}, %{"publication" => "orchestrator"}).valid?
+  end
+
+  describe "agent publication (default)" do
+    setup do
+      configure!(nil)
+      :ok
+    end
+
+    test "agents are not offered aiur_publish and cannot call it" do
+      refute "aiur_publish" in Catalog.names()
+
+      response = Dispatch.execute("aiur_publish", %{"action" => "status"}, status_publisher: fn _ -> flunk("reached") end)
+      assert response["success"] == false
+    end
+
+    test "agents get the credential file path the guards inject from" do
+      assert {_, path} = credential_file_env("/work/aiur/1")
+      assert List.to_string(path) == AgentGitHubGuard.agent_token_path()
+      assert AgentEnvironmentContributor.hosted_credential_boundary() == :agent
+      assert TestRunIsolation.remote_github_budget_exports() =~ "export AIUR_GITHUB_CREDENTIAL_FILE="
+    end
+
+    test "prompts keep the gh publication instructions" do
+      shared = Aiur.PromptBuilder.shared_prompt_for(@shared_prompt, false)
+      assert shared =~ "Your GitHub credential comes from `GITHUB_TOKEN`"
+      refute shared =~ "aiur_publish"
+      refute shared =~ "publication:"
+
+      review = MergePolicyPrompt.agent_review_instructions(%{fix_up_to_priority: 1, always_human_paths: []})
+      assert review =~ "gh pr review <N> --comment --body-file <file>"
+      refute review =~ "aiur_publish"
+    end
+
+    test "remote workers still receive the credential file" do
+      script = AgentGitHubGuard.remote_install_script("/work/aiur/remote", token: "remote-bot-pat", remote_host: "worker-1")
+      assert script =~ "remote-bot-pat"
+      assert script =~ "chmod 600"
+    end
+
+    test "continuation prompts do not inject the daemon-read workpad" do
+      prompt = TurnPrompt.build_turn_prompt(workpad_issue(), [workpad_reader: fn _ -> "## Agent Workpad\n\nResume this work." end], 1, nil)
+      refute prompt =~ "Existing Agent Workpad"
+    end
+  end
+
+  describe "daemon publication" do
+    setup do
+      configure!("daemon")
+      :ok
+    end
+
+    test "agents are offered aiur_publish" do
+      assert "aiur_publish" in Catalog.names()
+    end
+
+    test "agents get no credential path" do
+      assert {_, false} = credential_file_env("/work/aiur/1")
+      assert AgentEnvironmentContributor.hosted_credential_boundary() == :daemon
+      exports = TestRunIsolation.remote_github_budget_exports()
+      assert exports =~ "unset AIUR_GITHUB_CREDENTIAL_FILE"
+      refute exports =~ "export AIUR_GITHUB_CREDENTIAL_FILE"
+    end
+
+    test "prompts route publication through aiur_publish" do
+      shared = Aiur.PromptBuilder.shared_prompt_for(@shared_prompt, true)
+      assert shared =~ "Your workspace has no GitHub credential."
+      refute shared =~ "Your GitHub credential comes from `GITHUB_TOKEN`"
+      refute shared =~ "publication:"
+
+      review = MergePolicyPrompt.agent_review_instructions(%{fix_up_to_priority: 1, always_human_paths: []})
+      assert review =~ "`aiur_publish` action `review`"
+      refute review =~ "gh pr review"
+    end
+
+    test "remote installs remove the credential and never embed a token" do
+      script = AgentGitHubGuard.remote_install_script("/work/aiur/remote", token: "remote-bot-pat", remote_host: "worker-1")
+      refute script =~ "remote-bot-pat"
+      assert script =~ "legacy agent GitHub credential could not be removed"
+    end
+
+    test "continuation prompts include the daemon-read workpad" do
+      prompt = TurnPrompt.build_turn_prompt(workpad_issue(), [workpad_reader: fn _ -> "## Agent Workpad\n\nResume this work." end], 1, nil)
+      assert prompt =~ "Existing Agent Workpad"
+      assert prompt =~ "Resume this work."
+    end
+  end
+
+  # P2 on #8608: publication must not write as the App installation token,
+  # which is a ruleset bypass actor. `Token.token/0` prefers the resolved
+  # daemon token; publication must take the machine-user `GITHUB_TOKEN`.
+  test "publication writes with the machine-user PAT, not the resolved daemon token" do
+    key = {Aiur.GitHub.Access.Token, :resolved_token}
+    previous_term = :persistent_term.get(key, :unset)
+    previous_env = System.get_env("GITHUB_TOKEN")
+    :persistent_term.put(key, "daemon-installation-token")
+    System.put_env("GITHUB_TOKEN", "machine-user-pat")
+
+    on_exit(fn ->
+      if previous_term == :unset, do: :persistent_term.erase(key), else: :persistent_term.put(key, previous_term)
+      restore_env("GITHUB_TOKEN", previous_env)
+    end)
+
+    assert Identity.daemon_token([]) == {:ok, "machine-user-pat"}
+  end
+
+  defp workpad_issue do
+    identity = %Aiur.TrackerIdentity{status: :joinable, kind: :github, owner: "test-org", repository: "test-repo", identifier: "1091"}
+    %Issue{id: "1091", identifier: "1091", tracker_identity: identity, title: "Fetch graph", state: "rework"}
+  end
+end

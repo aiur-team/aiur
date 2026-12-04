@@ -388,23 +388,24 @@ defmodule Aiur.AgentGitHubGuard.IdentityAndGrantsTest do
     assert result == %{status: 0, username_matches: true, password_matches: true, password: :redacted}
   end
 
-  # #5701: the legacy file is no longer a Git credential provider.
-  test "git authentication ignores the retired credential file", context do
+  # #2356: agents carry no GITHUB_TOKEN/GH_TOKEN; under agent publication the
+  # git guard's credential helper reads the token from the same credential file
+  # the `gh` guard uses. Daemon publication (#5701) exports no file path.
+  test "git authentication reads the token file when the environment carries no token", context do
     token_file = Path.join(context.state_path, "agent-token")
     File.mkdir_p!(context.state_path)
-    File.write!(token_file, "legacy-file-token\n")
+    File.write!(token_file, "file-git-token\n")
 
     input = "protocol=https\nhost=github.com\n\n"
 
     result =
-      run_fixture_credential(context, input, nil, nil,
+      run_fixture_credential(context, input, "x-access-token", "file-git-token",
         AIUR_GITHUB_CREDENTIAL_FILE: token_file,
         GITHUB_TOKEN: nil,
         GH_TOKEN: nil
       )
 
-    assert result.status != 0
-    assert result.password == :absent
+    assert result == %{status: 0, username_matches: true, password_matches: true, password: :redacted}
   end
 
   test "credential assertions redact unexpected passwords and diagnostics" do

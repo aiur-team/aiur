@@ -66,10 +66,16 @@ case "$budget_requested" in
 esac
 unset budget_requested
 
-# #5701: the agent wrapper never reads a daemon credential from disk. The
-# environment fallback serves only host/Executor runs; agent launch scrubs
-# both names before this wrapper can run.
-guard_token=${GH_TOKEN:-${GITHUB_TOKEN:-}}
+# #2356: agents carry no GITHUB_TOKEN/GH_TOKEN (Aiur.AgentEnvironment scrubs
+# them). Under `tracker.github.publication: agent` the credential comes from the
+# file the daemon wrote and is injected only into the real `gh` child of THIS
+# governed call. Under `daemon` (#5701) the daemon exports no file path, so
+# agents reach no credential. The env fallback keeps host/Executor working.
+guard_token=
+if [ -n "${AIUR_GITHUB_CREDENTIAL_FILE:-}" ] && [ -f "$AIUR_GITHUB_CREDENTIAL_FILE" ]; then
+  guard_token=$(sed -n '1p' "$AIUR_GITHUB_CREDENTIAL_FILE" 2>/dev/null || true)
+fi
+[ -n "$guard_token" ] || guard_token=${GH_TOKEN:-${GITHUB_TOKEN:-}}
 run_gh() {
   if [ -n "${guard_token:-}" ]; then GH_TOKEN="$guard_token" GITHUB_TOKEN= "$real_gh" "$@"
   else GITHUB_TOKEN= GH_TOKEN= "$real_gh" "$@"; fi
@@ -239,9 +245,9 @@ if [ "$budget_required" -eq 1 ]; then
     budget_unavailable_reason='state directory is unavailable'
   else
     if [ -z "$budget_key" ]; then
-      # `guard_token` is the inherited host/Executor token. Agent environments
-      # supply a non-secret identity fingerprint and must never query gh's
-      # credential store for the raw token.
+      # `guard_token` is the file credential (agent publication) or the
+      # inherited host/Executor token. Agent environments supply a non-secret
+      # identity fingerprint and must never query gh's credential store.
       budget_token=$guard_token
       if [ -z "$budget_token" ] && [ -z "$budget_identity_key" ]; then
         budget_token=$(GITHUB_TOKEN= GH_TOKEN= "$real_gh" auth token --hostname github.com 2>/dev/null || true)

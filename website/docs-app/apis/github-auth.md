@@ -138,24 +138,17 @@ Marking a draft ready in GitHub can start CI. Aiur withholds its ready-for-revie
 
 The agent guards refuse local merges of the configured base and `gh pr update-branch` for approved PRs in the merge queue. The queue tests the merge with the current base, and pushing a base merge would remove the PR from the queue.
 
-Agent workers have no GitHub credential.
+Agent processes do **not** inherit `GITHUB_TOKEN` or `GH_TOKEN`. The daemon scrubs them from every agent environment, so `env | grep -i -E 'GITHUB_TOKEN|GH_TOKEN'` in an agent shell returns nothing and a bare `curl` to `api.github.com` from an agent workspace is unauthenticated. The guarded `gh auth token` is refused.
+
+`tracker.github.publication` decides who writes branches, pull requests, reviews and ticket comments. See [the configuration reference](/reference/configuration-tracker#tracker-github-publication).
+
+**`agent` (default).** The daemon writes the bot PAT to a credential file (`~/.aiur/github-budget/agent-token`). The `gh` and `git` guards inject it only into the real process they spawn for a governed call, for the duration of that call. This is a **policy boundary, not a capability boundary**: agents run as the same OS user as the daemon, so an agent that goes looking can read the file.
+
+**`daemon`.** Agents hold no GitHub credential and get no credential path; startup deletes the credential file and refuses to boot if it cannot. The `aiur_publish` tool lets the daemon push ticket branches, create or update draft PRs, read the ticket PR's status, submit current-head COMMENT reviews, mark reviewed PRs ready, and create or update issue comments. The daemon writes with its own `GITHUB_TOKEN` machine-user PAT, never the GitHub App installation token, because the App is a ruleset bypass actor. Without a PAT, publication refuses. The daemon validates the ticket branch, base and PR body before importing the commit or patch into private staging, then pushes and opens or reuses the matching draft PR. For an agent review it verifies the PR branch and head, submits the review, attaches the review URL to the PR body, and confirms both writes before reporting success. `aiur pre-pr` runs local gates without GitHub access; the daemon attaches that receipt after publication.
+
+Switching modes changes how every worker publishes. Pause dispatch, let active workers finish or stop them, change the key, restart Aiur, then resume. Workers started under one mode expect that mode.
 
 Public GitHub endpoints can be read anonymously over HTTP, but the `gh` CLI itself may require authentication even for public repositories; an unauthenticated `gh` read failure does not mean that public data is missing.
-
-`aiur_publish` lets the daemon push ticket branches, create or update draft PRs,
-read the ticket PR's status, submit current-head COMMENT reviews, mark reviewed
-PRs ready, and create or update issue comments. Workers use `status` for
-mergeability and review decisions, and `comment` to update the Agent Workpad.
-
-Deploy this credential handoff as one coordinated daemon-and-worker update.
-Pause new dispatch and let active workers finish or stop them before replacing a
-running release. Restart Aiur on a release with `aiur_publish`, then resume
-dispatch. Older workers still expect direct pushes, and the new daemon removes
-the legacy agent token file at startup.
-
-For an agent review, the daemon verifies the PR branch and head, submits the review with its own credential, attaches the verified review URL to the PR body, and confirms both writes before reporting success.
-
-`aiur pre-pr` runs local gates without GitHub access in agent workspaces; the daemon attaches that receipt after publication.
 
 | Path | Governed by the guard |
 | --- | --- |
@@ -165,14 +158,8 @@ For an agent review, the daemon verifies the PR branch and head, submits the rev
 | Any direct-HTTP client — `curl`, `Req`, a Python script, a Node fetch | No — unauthenticated from an agent workspace. |
 | The daemon's own GitHub traffic | No — it runs as the daemon's own credential (the App installation token under App auth), a separate budget pool. |
 
-The daemon removes the legacy agent token file at startup and refuses guarded
-`gh auth token`. These controls do not provide OS isolation; the backend
-sandbox must keep operator config and keyrings outside agent-readable paths.
-
-The daemon validates the ticket branch, base, and PR body before importing the
-commit or patch into private staging, then pushes with its configured credential
-and opens or reuses the matching draft PR. Direct HTTP clients remain
-unauthenticated.
+These controls do not provide OS isolation; the backend sandbox must keep
+operator config and keyrings outside agent-readable paths.
 
 ## Development restart repair issues
 

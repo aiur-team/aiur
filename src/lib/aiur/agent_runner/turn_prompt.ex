@@ -5,6 +5,7 @@ defmodule Aiur.AgentRunner.TurnPrompt do
   alias Aiur.AgentRunner.{AsyncMessagePrompt, OptimisticPrompt, OverlapPrompt, ReworkFindings, StoppedSessionPrompt}
   alias Aiur.AgentSkills.Preload
   alias Aiur.{ExternalContent, Issue, PromptBuilder, TicketDetail.Workpad}
+  alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.Tracker.ConversationReceipts
 
   defp turn_of(nil), do: ""
@@ -200,7 +201,9 @@ defmodule Aiur.AgentRunner.TurnPrompt do
   end
 
   defp existing_workpad(issue, opts) do
-    if first_turn_mode(issue, opts) == :continuation and not ConversationReceipts.private?(issue) do
+    # #5701: only daemon publication needs the daemon to hand the workpad over.
+    if GitHubConfig.daemon_publication?() and first_turn_mode(issue, opts) == :continuation and
+         not ConversationReceipts.private?(issue) do
       reader = Keyword.get(opts, :workpad_reader, &Workpad.latest/1)
 
       case Issue.tracker_identity(issue) do

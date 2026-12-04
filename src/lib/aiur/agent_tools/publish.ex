@@ -4,17 +4,21 @@ defmodule Aiur.AgentTools.Publish do
 
   alias Aiur.AgentTools.{Errors, Response}
   alias Aiur.AgentTools.Publish.{Request, Schema}
+  alias Aiur.GitHub.Config, as: GitHubConfig
 
   @description "Use action publish to hand a commit or format-patch to Aiur for daemon-side push and draft PR creation. Use action status to inspect the current ticket PR through daemon-authenticated GitHub reads. Use action review to submit the current-head agent review through the daemon credential. Use action ready to mark that ticket PR ready after checks pass. Use action comment to create or update a comment on this ticket, including the persistent Agent Workpad."
 
+  # Offered only under `tracker.github.publication: daemon` (#5701); under the
+  # default `agent` mode agents publish with their own credential file.
   @impl true
-  def tools, do: ["aiur_publish"]
+  def tools, do: if(GitHubConfig.daemon_publication?(), do: ["aiur_publish"], else: [])
 
   @impl true
-  def specs,
-    do: [
-      %{"name" => "aiur_publish", "description" => @description, "inputSchema" => Schema.schema()}
-    ]
+  def specs do
+    if GitHubConfig.daemon_publication?(),
+      do: [%{"name" => "aiur_publish", "description" => @description, "inputSchema" => Schema.schema()}],
+      else: []
+  end
 
   @impl true
   def execute("aiur_publish", arguments, opts) do

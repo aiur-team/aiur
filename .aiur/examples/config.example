@@ -28,13 +28,15 @@ tracker:
   terminal_states: [done, closed, cancelled, canceled]
   # terminal_fence_grace_seconds: 30   # how long a terminal tracker observation stays fenced for undelivered authoritative input before teardown; raise for longer provider turn-delivery latency
 {{TRACKER_PROVIDER}}
-  # provider block (filled above): github {repo, label_prefix, bot_account, identity_mode, github_app, trusted_accounts, human_mergers} | linear {api_key, project_slug, assignee}
+  # provider block (filled above): github {repo, label_prefix, bot_account, identity_mode, publication, github_app, trusted_accounts, human_mergers} | linear {api_key, project_slug, assignee}
   # GITHUB_TOKEN is the default daemon credential. A GitHub App installation token is
   # optional when agents are hitting rate limits; see docs/security/daemon-token-posture.md.
   # bot_account is an IDENTITY, not a credential: it names the login agents use to push,
   # open pull requests, and comment. Prefer a dedicated agent account when operators also
   # comment from a trusted CODEOWNER account. If agents and the operator share one login,
   # set identity_mode: single_account so Aiur uses in-body authorship markers.
+  # publication: agent (default) lets agents push and open PRs with the bot PAT; daemon
+  # keeps every GitHub credential away from agents and publishes through aiur_publish.
   # Under GitHub App auth, github_app.account names the daemon's distinct App bot login,
   # `<app-slug>[bot]`; keep bot_account set to the agents' publishing login.
   # Under tracker.github (not tracker):
