@@ -230,13 +230,18 @@ defmodule Aiur.Config.Schema.AgentValidation do
       else: [{field, "routing list for complexity #{inspect(level)} must not repeat a route: #{inspect(values)}"}]
   end
 
-  defp routing_errors(field, known, level, value) do
+  defp routing_errors(field, known, level, value) when is_binary(value) do
+    if String.contains?(value, "@"),
+      do: [{field, "#{inspect(value)} names an account; `backend@account` is valid only in agent.priority"}],
+      else: routing_value_errors(field, known, level, value)
+  end
+
+  defp routing_errors(field, known, level, value), do: routing_value_errors(field, known, level, value)
+
+  defp routing_value_errors(field, known, level, value) do
     cond do
       not is_integer(level) or level <= 0 ->
         [{field, "complexity levels must be positive integers"}]
-
-      is_binary(value) and String.contains?(value, "@") ->
-        [{field, "#{inspect(value)} names an account; `backend@account` is valid only in agent.priority"}]
 
       not is_binary(value) or RoutingValue.routing_backend(value) not in known ->
         [
