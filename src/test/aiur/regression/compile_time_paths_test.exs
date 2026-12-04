@@ -61,8 +61,8 @@ defmodule Aiur.Regression.CompileTimePathsTest do
       "@external_resource @socket_client_path"
     ],
     # The current PR-body template is embedded in the release at compile time.
-    "aiur/github/publication.ex" => [
-      "@template_path Path.expand(\"../../../../.github/pull_request_template.md\", __DIR__)",
+    "aiur/github/publication/body.ex" => [
+      "@template_path Path.expand(\"../../../../../.github/pull_request_template.md\", __DIR__)",
       "@external_resource @template_path"
     ],
     "aiur/github/access/wrapper_recursion.ex" => [
