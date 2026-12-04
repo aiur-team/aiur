@@ -1,3 +1,5 @@
+# Cohesion: these cases cover the shared CI recheck lifecycle, its deadline
+# boundaries, and the completion concurrency cap through one poll fixture.
 defmodule Aiur.Events.GithubCIPollerRecheckTimeoutTest do
   use Aiur.TestSupport
   import Aiur.TestSupport.CIPollerFixture
@@ -179,7 +181,17 @@ defmodule Aiur.Events.GithubCIPollerRecheckTimeoutTest do
 
     now = System.monotonic_time(:millisecond)
     deadline = now + 5_000
-    opts = [repo: "owner/repo", request_fun: request_fun, max_concurrency: 2]
+
+    opts = [
+      repo: "owner/repo",
+      request_fun: request_fun,
+      max_concurrency: 2,
+      completion_task_starter: fn target, fun ->
+        send(parent, {:completion_task_started, target})
+        Task.async(fun)
+      end,
+      completion_batch_started: fn -> send(parent, :completion_batch_started) end
+    ]
 
     pending =
       Enum.map(targets, fn target ->
@@ -200,15 +212,24 @@ defmodule Aiur.Events.GithubCIPollerRecheckTimeoutTest do
         end)
       end)
 
-    first_batch = for _ <- 1..2, do: receive_barrier({:completion_started, _target, _pid})
-    refute_receive {:completion_started, _, _}, 50
-    Enum.each(first_batch, fn {:completion_started, _, pid} -> send(pid, :release) end)
+    assert ["1", "2"] = for(_ <- 1..2, do: receive_barrier({:completion_task_started, _target}) |> elem(1))
+    receive_barrier(:completion_batch_started)
+    assert {:completion_started, "1", first_pid} = receive_barrier({:completion_started, _target, _pid})
+    assert {:completion_started, "2", second_pid} = receive_barrier({:completion_started, _target, _pid})
+    refute_received {:completion_task_started, _target}
+    Enum.each([first_pid, second_pid], &send(&1, :release))
 
-    second_batch = for _ <- 1..2, do: receive_barrier({:completion_started, _target, _pid})
-    refute_receive {:completion_started, _, _}, 50
-    Enum.each(second_batch, fn {:completion_started, _, pid} -> send(pid, :release) end)
+    assert ["3", "4"] = for(_ <- 1..2, do: receive_barrier({:completion_task_started, _target}) |> elem(1))
+    receive_barrier(:completion_batch_started)
+    assert {:completion_started, "3", third_pid} = receive_barrier({:completion_started, _target, _pid})
+    assert {:completion_started, "4", fourth_pid} = receive_barrier({:completion_started, _target, _pid})
+    refute_received {:completion_task_started, _target}
+    Enum.each([third_pid, fourth_pid], &send(&1, :release))
 
+    assert {:completion_task_started, "5"} = receive_barrier({:completion_task_started, _target})
+    receive_barrier(:completion_batch_started)
     {:completion_started, _, final_pid} = receive_barrier({:completion_started, _target, _pid})
+    refute_received {:completion_task_started, _target}
     send(final_pid, :release)
 
     assert Enum.map(Task.await(resolver, 1_000), & &1.decision) == List.duplicate(:passed, 5)
@@ -241,8 +262,8 @@ defmodule Aiur.Events.GithubCIPollerRecheckTimeoutTest do
       repo: "owner/repo",
       request_fun: request_fun,
       max_concurrency: 1,
-      completion_task_starter: fn fun ->
-        send(parent, :completion_task_started)
+      completion_task_starter: fn target, fun ->
+        send(parent, {:completion_task_started, target})
         Task.async(fun)
       end
     ]
@@ -264,7 +285,7 @@ defmodule Aiur.Events.GithubCIPollerRecheckTimeoutTest do
         end)
       end)
 
-    assert :completion_task_started = receive_barrier(:completion_task_started)
+    assert {:completion_task_started, "42"} = receive_barrier({:completion_task_started, _target})
     assert {:completion_started, "42", _pid} = receive_barrier({:completion_started, _target, _pid})
     timer = Task.async(fn -> receive do: (:stop -> :stopped) end)
     assert nil == Task.yield(timer, max(0, deadline - System.monotonic_time(:millisecond) + 50))
@@ -276,8 +297,8 @@ defmodule Aiur.Events.GithubCIPollerRecheckTimeoutTest do
              %{target: "44", decision: :pending, error: {:target, {:exit, :timeout}}}
            ] = Task.await(resolver, 1_000)
 
-    refute_receive {:completion_started, "43", _pid}, 0
-    refute_receive {:completion_started, "44", _pid}, 0
-    refute_receive :completion_task_started, 0
+    refute_received {:completion_started, "43", _pid}
+    refute_received {:completion_started, "44", _pid}
+    refute_received {:completion_task_started, _target}
   end
 end

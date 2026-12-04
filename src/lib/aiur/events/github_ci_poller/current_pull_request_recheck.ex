@@ -62,11 +62,17 @@ defmodule Aiur.Events.GithubCIPoller.CurrentPullRequestRecheck do
               result = complete_one(item, current_by_target, complete)
               {System.monotonic_time(:millisecond), result}
             end,
+            item,
             opts
           )
 
         {item, task}
       end)
+
+    case Keyword.get(opts, :completion_batch_started) do
+      callback when is_function(callback, 0) -> callback.()
+      _ -> :ok
+    end
 
     completed =
       Enum.map(tasks, fn {item, task} ->
@@ -84,9 +90,9 @@ defmodule Aiur.Events.GithubCIPoller.CurrentPullRequestRecheck do
     completed ++ timed_out
   end
 
-  defp start_completion_task(fun, opts) do
+  defp start_completion_task(fun, item, opts) do
     case Keyword.get(opts, :completion_task_starter) do
-      starter when is_function(starter, 1) -> starter.(fun)
+      starter when is_function(starter, 2) -> starter.(target(item), fun)
       _ -> start_task(fun)
     end
   end

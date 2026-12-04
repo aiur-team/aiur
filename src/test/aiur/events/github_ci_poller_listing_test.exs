@@ -14,12 +14,14 @@ defmodule Aiur.Events.GithubCIPollerListingTest do
 
     parent = self()
     {:ok, listing_reads} = Agent.start_link(fn -> [] end)
+    {:ok, request_events} = Agent.start_link(fn -> [] end)
     etag = ~s("open-prs-v1")
 
     request_fun = fn %{url: url} = request ->
       cond do
         String.contains?(url, "/pulls?") ->
           Agent.update(listing_reads, &[Map.get(request, :etag) | &1])
+          Agent.update(request_events, &[:pull_request_listing | &1])
 
           case Map.get(request, :etag) do
             nil ->
@@ -38,11 +40,15 @@ defmodule Aiur.Events.GithubCIPollerListingTest do
           end
 
         String.contains?(url, "/check-runs?") ->
-          send(parent, {:check_runs, String.split(url, "/") |> Enum.at(-2)})
+          sha = String.split(url, "/") |> Enum.at(-2)
+          Agent.update(request_events, &[{:check_runs, sha} | &1])
+          send(parent, {:check_runs, sha})
           {:ok, %{status: 200, body: %{"check_runs" => []}}}
 
         String.ends_with?(url, "/status") ->
-          send(parent, {:commit_status, String.split(url, "/") |> Enum.at(-2)})
+          sha = String.split(url, "/") |> Enum.at(-2)
+          Agent.update(request_events, &[{:commit_status, sha} | &1])
+          send(parent, {:commit_status, sha})
           {:ok, %{status: 200, body: %{"state" => "success", "statuses" => []}}}
       end
     end
@@ -50,6 +56,18 @@ defmodule Aiur.Events.GithubCIPollerListingTest do
     assert {:ok, %{errors: [], results: results}} = poll(["42", "43"], request_fun: request_fun, base_branch: "main")
     assert length(results) == 2
     assert [nil, ^etag] = Agent.get(listing_reads, &Enum.reverse/1)
+    [first_event | remaining_events] = Agent.get(request_events, &Enum.reverse/1)
+    [last_event] = Enum.take(remaining_events, -1)
+    assert first_event == :pull_request_listing
+    assert last_event == :pull_request_listing
+
+    assert MapSet.new(Enum.drop(remaining_events, -1)) ==
+             MapSet.new([
+               {:check_runs, "sha-42"},
+               {:commit_status, "sha-42"},
+               {:check_runs, "sha-43"},
+               {:commit_status, "sha-43"}
+             ])
 
     reads =
       for _ <- 1..4 do
