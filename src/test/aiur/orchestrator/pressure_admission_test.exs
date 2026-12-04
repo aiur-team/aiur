@@ -406,6 +406,32 @@ defmodule Aiur.Orchestrator.PressureAdmissionTest do
     assert event["reason"] =~ "binding constraint=adaptive envelope"
   end
 
+  defp stale_state do
+    %State{
+      max_concurrent_agents: 6,
+      effective_concurrent_agents: 1,
+      load_envelope_state: %{last_decrease_ms: 1_000, bootstrap_complete?: true, signal: :cpu_pressure, hold_since_ms: 0}
+    }
+  end
+
+  defp stale_update(state, now), do: PressureAdmission.update(state, probes(4.4), now, true, false)
+
+  test "a stale sample with work waiting stops holding the envelope after the cooldown (#8676)" do
+    held = stale_update(stale_state(), 30_000)
+    assert held.effective_concurrent_agents == 1
+
+    grown = stale_update(stale_state(), 60_000)
+    assert grown.effective_concurrent_agents == 2
+  end
+
+  test "a stale sample never reports the target band (#8676)" do
+    for now <- [30_000, 60_000] do
+      reason = stale_update(stale_state(), now).load_envelope_state.hold_reason
+      assert reason =~ "waiting for a fresh CPU pressure sample"
+      refute reason =~ "target band"
+    end
+  end
+
   defp update(state, pressure, now), do: PressureAdmission.update(state, probes(pressure), now, true, true)
 
   defp dispatch(state, probes, now) do
