@@ -13,7 +13,7 @@
 # or excessive values fall back to the 3s startup-reclaim default instead of
 # skipping the wait and jumping straight to SIGKILL.
 kill_beams_matching() {
-  local pattern="$1" grace_ticks="${2:-30}" pids pid waited=0
+  local pattern="$1" grace_ticks="${2:-30}" pids pid waited=0 grace_deadline
   case "$grace_ticks" in
     "" | *[!0-9]*) grace_ticks=30 ;;
     *)
@@ -28,7 +28,10 @@ kill_beams_matching() {
   pids="$(pgrep -f -- "$pattern" 2>/dev/null || true)"
   [ -n "$pids" ] || return 0
   for pid in $pids; do kill -TERM "$pid" 2>/dev/null || true; done
-  while [ "$waited" -lt "$grace_ticks" ]; do
+  # Round up for SECONDS' whole-second resolution. Tick counting alone also
+  # waits through the cost of every process scan and every delayed wakeup.
+  grace_deadline=$((SECONDS + (10#$grace_ticks + 9) / 10 + 1))
+  while [ "$waited" -lt "$grace_ticks" ] && [ "$SECONDS" -lt "$grace_deadline" ]; do
     pids="$(pgrep -f -- "$pattern" 2>/dev/null || true)"
     [ -z "$pids" ] && break
     sleep 0.1

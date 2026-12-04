@@ -32,9 +32,9 @@ defmodule Aiur.Workspace.SupportBoundaryTest do
 
   test "registered support keeps the current local and remote install order" do
     assert AgentSupport.support_modules(:local) == [Aiur.AgentSkills, Aiur.AgentGitHubGuard, Aiur.AgentBuildGuard, Aiur.AgentScratch, Aiur.Workspace.AttributionGuard]
-    assert AgentSupport.support_modules(:remote) == [Aiur.AgentSkills, Aiur.AgentGitHubGuard, Aiur.AgentScratch]
+    assert AgentSupport.support_modules(:remote) == [Aiur.AgentSkills, Aiur.AgentGitHubGuard, Aiur.AgentScratch, Aiur.Workspace.AttributionGuard]
     Application.put_env(:aiur, :agent_support_modules, [Support])
-    assert AgentSupport.support_modules(:remote) == [Aiur.AgentSkills, Support, Aiur.AgentScratch]
+    assert AgentSupport.support_modules(:remote) == [Aiur.AgentSkills, Support, Aiur.AgentScratch, Aiur.Workspace.AttributionGuard]
   end
 
   test "dispatch verification and guard repair use registered support" do
