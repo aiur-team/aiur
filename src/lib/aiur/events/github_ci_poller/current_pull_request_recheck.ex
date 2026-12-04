@@ -3,86 +3,105 @@ defmodule Aiur.Events.GithubCIPoller.CurrentPullRequestRecheck do
 
   alias Aiur.GitHub.{Access, Client}
 
-  @default_max_concurrency 4
-
-  @type pending_recheck ::
-          {:current_pr_recheck, String.t() | integer(), pos_integer(), String.t(), [map()], map()}
-
   @spec resolve([term()], keyword(), function(), function()) :: [map()]
   def resolve(results, opts, complete, fail)
-      when is_list(results) and is_list(opts) and is_function(complete, 6) and is_function(fail, 2) do
-    pending = Enum.filter(results, &match?({:current_pr_recheck, _, _, _, _, _}, &1))
+      when is_list(results) and is_list(opts) and is_function(complete, 7) and is_function(fail, 2) do
+    pending = Enum.filter(results, &match?({:current_pr_recheck, _, _, _, _, _, _}, &1))
 
     if pending == [] do
       results
     else
-      targets = Enum.map(pending, fn {:current_pr_recheck, target, _, _, _, _} -> target end)
-
-      case fetch_current_pull_requests(targets, opts) do
-        {:ok, current_by_target} -> complete_results(results, current_by_target, opts, complete, fail)
-        {:error, reason} -> failed_results(results, reason, fail)
-      end
+      resolve_pending(results, pending, opts, complete, fail)
     end
   end
 
-  defp complete_results(results, current_by_target, opts, complete, fail) do
-    pending = Enum.filter(results, &match?({:current_pr_recheck, _, _, _, _, _}, &1))
-    remaining_timeout = max(0, Keyword.fetch!(opts, :target_deadline_ms) - System.monotonic_time(:millisecond))
+  defp resolve_pending(results, pending, opts, complete, fail) do
+    targets = Enum.map(pending, fn {:current_pr_recheck, target, _, _, _, _, _} -> target end)
+    earliest_deadline = pending |> Enum.map(&deadline(&1)) |> Enum.min()
 
-    task_opts = [
-      max_concurrency: Keyword.get(opts, :max_concurrency, @default_max_concurrency),
-      timeout: remaining_timeout,
-      on_timeout: :kill_task
-    ]
+    case bounded_call(fn -> fetch_current_pull_requests(targets, opts) end, earliest_deadline) do
+      {:ok, {:ok, current_by_target}} ->
+        complete_results(results, pending, current_by_target, complete, fail)
 
-    task_results =
-      run_tasks(pending, task_opts, fn pending_recheck ->
-        complete_one(pending_recheck, current_by_target, complete)
+      {:ok, {:error, reason}} ->
+        replace(results, pending, &fail.(target(&1), {:pr_recheck, reason}))
+
+      {:timeout, _task} ->
+        {expired, remaining_pending} = Enum.split_with(pending, &(remaining(deadline(&1)) == 0))
+        results = replace(results, expired, &fail.(target(&1), {:target, {:exit, :timeout}}))
+        if remaining_pending == [], do: results, else: resolve_pending(results, remaining_pending, opts, complete, fail)
+
+      {:exit, reason} ->
+        replace(results, pending, &fail.(target(&1), {:pr_recheck, reason}))
+    end
+  end
+
+  defp complete_results(results, pending, current_by_target, complete, fail) do
+    tasks =
+      Enum.map(pending, fn item ->
+        task = start_task(fn -> {System.monotonic_time(:millisecond), complete_one(item, current_by_target, complete)} end)
+        {item, task}
       end)
 
     replacements =
-      task_results
-      |> Enum.zip(pending)
-      |> Enum.map(fn
-        {{:ok, result}, _pending} -> result
-        {{:exit, reason}, {:current_pr_recheck, target, _, _, _, _}} -> fail.(target, {:target, {:exit, reason}})
+      Map.new(tasks, fn {item, task} ->
+        item_deadline = deadline(item)
+
+        result =
+          case Task.yield(task, remaining(item_deadline)) do
+            {:ok, {finished_at, result}} when finished_at <= item_deadline ->
+              result
+
+            {:ok, _late_result} ->
+              fail.(target(item), {:target, {:exit, :timeout}})
+
+            {:exit, reason} ->
+              fail.(target(item), {:target, {:exit, reason}})
+
+            nil ->
+              Task.shutdown(task, :brutal_kill)
+              fail.(target(item), {:target, {:exit, :timeout}})
+          end
+
+        {to_string(target(item)), result}
       end)
-      |> Map.new(&{to_string(&1.target), &1})
 
     Enum.map(results, fn
-      {:current_pr_recheck, target, _, _, _, _} -> Map.fetch!(replacements, to_string(target))
+      {:current_pr_recheck, target, _, _, _, _, _} -> Map.fetch!(replacements, to_string(target))
       result -> result
     end)
   end
 
-  defp complete_one(
-         {:current_pr_recheck, target, pr_number, observed_head_sha, check_runs, commit_status},
-         current_by_target,
-         complete
-       ) do
+  defp complete_one({:current_pr_recheck, target, pr_number, observed_head_sha, check_runs, commit_status, opts}, current_by_target, complete) do
     case Map.get(current_by_target, to_string(target)) do
-      current_pr when is_map(current_pr) -> complete.(target, pr_number, current_pr, observed_head_sha, check_runs, commit_status)
+      current_pr when is_map(current_pr) -> complete.(target, pr_number, current_pr, observed_head_sha, check_runs, commit_status, opts)
       nil -> %{target: target, decision: :pending, pending_reason: :open_pr_no_longer_visible}
     end
   end
 
-  defp run_tasks(items, task_opts, run_item) do
-    case Process.whereis(Aiur.TaskSupervisor) do
-      pid when is_pid(pid) ->
-        pid
-        |> Task.Supervisor.async_stream_nolink(items, run_item, task_opts)
-        |> Enum.to_list()
+  defp bounded_call(fun, deadline_ms) do
+    task = start_task(fn -> {System.monotonic_time(:millisecond), fun.()} end)
+
+    case Task.yield(task, remaining(deadline_ms)) do
+      {:ok, {finished_at, result}} when finished_at <= deadline_ms ->
+        {:ok, result}
+
+      {:ok, _late_result} ->
+        {:timeout, task}
+
+      {:exit, reason} ->
+        {:exit, reason}
 
       nil ->
-        previous_trap_exit = Process.flag(:trap_exit, true)
+        Task.shutdown(task, :brutal_kill)
+        {:timeout, task}
+    end
+  end
 
-        try do
-          items
-          |> Task.async_stream(run_item, task_opts)
-          |> Enum.to_list()
-        after
-          Process.flag(:trap_exit, previous_trap_exit)
-        end
+  defp start_task(fun) do
+    case Process.whereis(Aiur.TaskSupervisor) do
+      pid when is_pid(pid) -> Task.Supervisor.async_nolink(pid, fun)
+      nil -> Task.async(fun)
     end
   end
 
@@ -93,13 +112,16 @@ defmodule Aiur.Events.GithubCIPoller.CurrentPullRequestRecheck do
     )
   end
 
-  defp failed_results(results, reason, fail) do
-    Enum.map(results, fn
-      {:current_pr_recheck, target, _pr_number, _observed_head_sha, _check_runs, _commit_status} ->
-        fail.(target, {:pr_recheck, reason})
+  defp replace(results, pending, fun) do
+    replacements = Map.new(pending, &{to_string(target(&1)), fun.(&1)})
 
-      result ->
-        result
+    Enum.map(results, fn
+      {:current_pr_recheck, target, _, _, _, _, _} -> Map.fetch!(replacements, to_string(target))
+      result -> result
     end)
   end
+
+  defp deadline({:current_pr_recheck, _, _, _, _, _, opts}), do: Keyword.fetch!(opts, :target_deadline_ms)
+  defp remaining(deadline_ms), do: max(0, deadline_ms - System.monotonic_time(:millisecond))
+  defp target({:current_pr_recheck, target, _, _, _, _, _}), do: target
 end

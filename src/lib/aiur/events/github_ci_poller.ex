@@ -65,8 +65,6 @@ defmodule Aiur.Events.GithubCIPoller do
     required_checks = if targets == [], do: {:ok, []}, else: required_check_fetcher.(opts)
     opts = Keyword.put(opts, :required_checks, required_checks)
     opts = prefetch_open_pull_requests(targets, opts)
-    timeout = Keyword.get(opts, :timeout, @default_target_timeout)
-    opts = Keyword.put(opts, :target_deadline_ms, System.monotonic_time(:millisecond) + timeout)
 
     results =
       targets
@@ -127,6 +125,9 @@ defmodule Aiur.Events.GithubCIPoller do
   end
 
   defp poll_target(target, opts) do
+    timeout = Keyword.get(opts, :timeout, @default_target_timeout)
+    opts = Keyword.put(opts, :target_deadline_ms, System.monotonic_time(:millisecond) + timeout)
+
     case ci_batch_value(opts, target) do
       {:ok, batch} -> poll_batched_target(target, batch, opts)
       :missing -> poll_target_from_rest(target, opts)
@@ -320,9 +321,7 @@ defmodule Aiur.Events.GithubCIPoller do
         {:ok, {:unchanged, recovered_invalidation}} ->
           opts = BaseRepair.put_base_repair_invalidation(opts, target, recovered_invalidation)
 
-          target
-          |> poll_open_pull_request_ci(pr_number, head_sha, opts)
-          |> Map.put(:base_repair_invalidation, recovered_invalidation)
+          poll_open_pull_request_ci(target, pr_number, head_sha, opts)
 
         {:ok, {:repaired, invalidation}} ->
           BaseRepair.base_branch_repaired(target, pr_number, invalidation, expected_base)
@@ -345,8 +344,8 @@ defmodule Aiur.Events.GithubCIPoller do
     end
   end
 
-  defp poll_current_head_result(target, pr_number, observed_head_sha, check_runs, commit_status, _opts) do
-    {:current_pr_recheck, target, pr_number, observed_head_sha, check_runs, commit_status}
+  defp poll_current_head_result(target, pr_number, observed_head_sha, check_runs, commit_status, opts) do
+    {:current_pr_recheck, target, pr_number, observed_head_sha, check_runs, commit_status, opts}
   end
 
   # All target tasks have now finished reading checks for their observed heads.
@@ -355,8 +354,8 @@ defmodule Aiur.Events.GithubCIPoller do
   # made identical repository listings race independently because cycle-fetch
   # memoization is process-local.
   defp recheck_current_pull_requests(results, opts) do
-    complete = fn target, pr_number, current_pr, observed_head_sha, check_runs, commit_status ->
-      poll_current_pull_request_result(target, pr_number, current_pr, observed_head_sha, check_runs, commit_status, opts)
+    complete = fn target, pr_number, current_pr, observed_head_sha, check_runs, commit_status, target_opts ->
+      poll_current_pull_request_result(target, pr_number, current_pr, observed_head_sha, check_runs, commit_status, target_opts)
     end
 
     CurrentPullRequestRecheck.resolve(results, opts, complete, &poll_error/2)
@@ -391,7 +390,6 @@ defmodule Aiur.Events.GithubCIPoller do
               commit_status,
               opts
             )
-            |> Map.put(:base_repair_invalidation, recovered_invalidation)
 
           {:ok, {:repaired, invalidation}} ->
             BaseRepair.base_branch_repaired(target, pr_number, invalidation, expected_base)

@@ -14,7 +14,7 @@ defmodule Aiur.Events.GithubCIPollerListingTest do
 
     @impl GenServer
     def handle_call(:block, _from, owner) do
-      send(owner, :slow_base_repair_started)
+      send(owner, :request_blocked)
       {:noreply, owner}
     end
   end
@@ -27,12 +27,13 @@ defmodule Aiur.Events.GithubCIPollerListingTest do
     on_exit(fn -> ResourceStore.drop_data(key) end)
 
     parent = self()
+    {:ok, listing_reads} = Agent.start_link(fn -> [] end)
     etag = ~s("open-prs-v1")
 
     request_fun = fn %{url: url} = request ->
       cond do
         String.contains?(url, "/pulls?") ->
-          send(parent, {:pull_listing, Map.get(request, :etag)})
+          Agent.update(listing_reads, &[Map.get(request, :etag) | &1])
 
           case Map.get(request, :etag) do
             nil ->
@@ -62,17 +63,24 @@ defmodule Aiur.Events.GithubCIPollerListingTest do
 
     assert {:ok, %{errors: [], results: results}} = poll(["42", "43"], request_fun: request_fun, base_branch: "main")
     assert length(results) == 2
-    assert_receive {:pull_listing, nil}, 1000
+    assert [nil, ^etag] = Agent.get(listing_reads, &Enum.reverse/1)
 
     reads =
       for _ <- 1..4 do
-        assert_receive event, 1000
-        event
+        receive_barrier({kind, target})
+        assert kind in [:check_runs, :commit_status]
+        {kind, target}
       end
 
-    assert MapSet.new(reads) == MapSet.new([{:check_runs, "sha-42"}, {:commit_status, "sha-42"}, {:check_runs, "sha-43"}, {:commit_status, "sha-43"}])
-    assert_receive {:pull_listing, ^etag}, 1000
-    refute_receive {:pull_listing, _etag}, 100
+    assert MapSet.new(reads) ==
+             MapSet.new([
+               {:check_runs, "sha-42"},
+               {:commit_status, "sha-42"},
+               {:check_runs, "sha-43"},
+               {:commit_status, "sha-43"}
+             ])
+
+    assert [nil, ^etag] = Agent.get(listing_reads, &Enum.reverse/1)
   end
 
   test "a slow base repair in one final recheck does not delay another target" do
@@ -117,7 +125,7 @@ defmodule Aiur.Events.GithubCIPollerListingTest do
     end
 
     poll_task = Task.async(fn -> poll(["42", "43"], request_fun: request_fun, base_branch: "main", timeout: 500) end)
-    assert_receive :slow_base_repair_started, 1_000
+    receive_barrier(:request_blocked)
 
     case Task.yield(poll_task, 750) do
       {:ok, {:ok, %{errors: [{"42", {:target, {:exit, :timeout}}}], results: results}}} ->
@@ -133,5 +141,92 @@ defmodule Aiur.Events.GithubCIPollerListingTest do
       other ->
         flunk("unexpected poll result: #{inspect(other)}")
     end
+  end
+
+  test "a stalled shared final listing is bounded by target deadlines" do
+    parent = self()
+    {:ok, blocking_request} = BlockingRequest.start_link(parent)
+
+    request_fun = fn %{url: url} = request ->
+      cond do
+        String.contains?(url, "/pulls?") and is_nil(Map.get(request, :etag)) ->
+          {:ok,
+           %{
+             status: 200,
+             headers: [{"etag", ~s("open-prs-v1")}],
+             body: [
+               %{"number" => 71, "head" => pr_head("aiur/42", "sha-42"), "base" => %{"ref" => "main"}},
+               %{"number" => 72, "head" => pr_head("aiur/43", "sha-43"), "base" => %{"ref" => "main"}}
+             ]
+           }}
+
+        String.contains?(url, "/pulls?") ->
+          GenServer.call(blocking_request, :block, :infinity)
+
+        String.contains?(url, "/check-runs?") ->
+          {:ok, %{status: 200, body: %{"check_runs" => []}}}
+
+        String.ends_with?(url, "/status") ->
+          {:ok, %{status: 200, body: %{"state" => "success", "statuses" => []}}}
+      end
+    end
+
+    poll_task = Task.async(fn -> poll(["42", "43"], request_fun: request_fun, base_branch: "main", timeout: 500) end)
+    receive_barrier(:request_blocked)
+
+    assert {:ok, %{errors: [{"42", {:target, {:exit, :timeout}}}, {"43", {:target, {:exit, :timeout}}}], results: results}} =
+             Task.await(poll_task, 1_000)
+
+    assert Enum.all?(results, &(&1.pending_reason == :ci_lookup_unavailable))
+  end
+
+  test "a queued target gets its own timeout after a prior target stalls" do
+    parent = self()
+    {:ok, blocking_request} = BlockingRequest.start_link(parent)
+
+    request_fun = fn %{url: url} ->
+      cond do
+        String.contains?(url, "/pulls?") ->
+          {:ok,
+           %{
+             status: 200,
+             headers: [{"etag", ~s("open-prs-v1")}],
+             body: [
+               %{"number" => 71, "head" => pr_head("aiur/42", "sha-42"), "base" => %{"ref" => "main"}},
+               %{"number" => 72, "head" => pr_head("aiur/43", "sha-43"), "base" => %{"ref" => "main"}}
+             ]
+           }}
+
+        String.contains?(url, "/check-runs?") and String.contains?(url, "/sha-42/") ->
+          GenServer.call(blocking_request, :block, :infinity)
+
+        String.contains?(url, "/check-runs?") ->
+          {:ok, %{status: 200, body: %{"check_runs" => []}}}
+
+        String.ends_with?(url, "/status") ->
+          {:ok, %{status: 200, body: %{"state" => "success", "statuses" => []}}}
+      end
+    end
+
+    poll_task =
+      Task.async(fn ->
+        poll(["42", "43"],
+          request_fun: request_fun,
+          base_branch: "main",
+          max_concurrency: 1,
+          timeout: 300
+        )
+      end)
+
+    receive_barrier(:request_blocked)
+
+    assert {:ok,
+            %{
+              errors: [{"42", {:target, {:exit, :timeout}}}],
+              results: [
+                %{target: "42", pending_reason: :ci_lookup_unavailable},
+                %{target: "43", decision: :passed}
+              ]
+            }} = Task.await(poll_task, 1_500)
   end
 end
