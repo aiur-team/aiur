@@ -305,6 +305,16 @@ defmodule Aiur.Orchestrator.ControlCLITest do
     assert output =~ "effective ceiling=4 (4 occupied; configured max=8; session max=8) sampled=8s ago"
   end
 
+  test "capacity decline reasons preserve machine and state causes" do
+    machine = Aiur.ControlCLI.Reasons.format_reason({:redispatch_deferred, {:capacity_declined, :machine_capacity}})
+    state = Aiur.ControlCLI.Reasons.format_reason({:redispatch_deferred, {:capacity_declined, :state_capacity}})
+
+    assert machine =~ "the machine-wide agent grant has no headroom"
+    assert state =~ "the ticket state is at its concurrency limit"
+    refute machine =~ "effective ceiling="
+    refute state =~ "effective ceiling="
+  end
+
   test "resume preserves the timeout versus unavailable exit-code split", %{orchestrator: pid} do
     :sys.replace_state(pid, fn state ->
       %{state | running: %{"issue-44" => running_entry("issue-44", "repo#44", :paused)}}

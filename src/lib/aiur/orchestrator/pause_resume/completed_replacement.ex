@@ -80,10 +80,15 @@ defmodule Aiur.Orchestrator.PauseResume.CompletedReplacement do
 
     worker_host = Map.get(running_entry, :worker_host)
 
-    if Slots.dispatch_slots_available?(issue, state) do
-      dispatch_admitted_completed_replacement(state, running_entry, issue, worker_host, opts)
-    else
-      {{:error, {:redispatch_deferred, {:max_concurrent_agents_reached, redispatch_capacity_detail(state)}}}, state}
+    case Slots.dispatch_slots_decline(issue, state) do
+      nil ->
+        dispatch_admitted_completed_replacement(state, running_entry, issue, worker_host, opts)
+
+      :fleet_capacity ->
+        {{:error, {:redispatch_deferred, {:max_concurrent_agents_reached, redispatch_capacity_detail(state)}}}, state}
+
+      reason ->
+        {{:error, {:redispatch_deferred, {:capacity_declined, reason}}}, state}
     end
   end
 
