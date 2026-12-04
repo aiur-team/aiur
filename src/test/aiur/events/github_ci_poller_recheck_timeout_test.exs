@@ -2,6 +2,9 @@ defmodule Aiur.Events.GithubCIPollerRecheckTimeoutTest do
   use Aiur.TestSupport
   import Aiur.TestSupport.CIPollerFixture
 
+  alias Aiur.Events.GithubCIPoller.CurrentPullRequestRecheck
+  alias Aiur.GitHub.ResourceStore
+
   defmodule BlockingRequest do
     use GenServer
 
@@ -104,5 +107,62 @@ defmodule Aiur.Events.GithubCIPollerRecheckTimeoutTest do
                 %{target: "43", decision: :passed}
               ]
             }} = Task.await(poll_task, 1_500)
+  end
+
+  test "a result completed after its deadline is rejected even while an earlier task is awaited" do
+    key = ResourceStore.key_for_repo(:branch_pull_request_listing_all, "owner/repo", "open:1")
+    ResourceStore.drop_data(key)
+    on_exit(fn -> ResourceStore.drop_data(key) end)
+
+    parent = self()
+    now = System.monotonic_time(:millisecond)
+    late_deadline = now + 500
+
+    request_fun = fn %{url: url} ->
+      assert String.contains?(url, "/pulls?")
+
+      {:ok,
+       %{
+         status: 200,
+         body: [
+           %{"number" => 71, "head" => pr_head("aiur/42", "sha-42"), "base" => %{"ref" => "main"}},
+           %{"number" => 72, "head" => pr_head("aiur/43", "sha-43"), "base" => %{"ref" => "main"}}
+         ]
+       }}
+    end
+
+    opts = [repo: "owner/repo", request_fun: request_fun]
+    long_opts = Keyword.put(opts, :target_deadline_ms, now + 2_000)
+    short_opts = Keyword.put(opts, :target_deadline_ms, late_deadline)
+
+    pending = [
+      {:current_pr_recheck, "42", 71, "sha-42", [], %{}, long_opts},
+      {:current_pr_recheck, "43", 72, "sha-43", [], %{}, short_opts}
+    ]
+
+    complete = fn target, _pr_number, _current_pr, _observed_sha, _check_runs, _status, _target_opts ->
+      send(parent, {:completion_started, target, self()})
+      receive do: (:release -> %{target: target, decision: :passed})
+    end
+
+    resolve_task = Task.async(fn -> CurrentPullRequestRecheck.resolve(pending, opts, complete, fn target, reason -> %{target: target, decision: :pending, error: reason} end) end)
+
+    completions =
+      for _ <- 1..2, into: %{} do
+        {:completion_started, target, pid} = receive_barrier({:completion_started, _target, _pid})
+        {target, pid}
+      end
+
+    timer = Task.async(fn -> receive do: (:stop -> :stopped) end)
+    assert nil == Task.yield(timer, max(0, late_deadline - System.monotonic_time(:millisecond) + 50))
+    Task.shutdown(timer, :brutal_kill)
+
+    send(Map.fetch!(completions, "42"), :release)
+    send(Map.fetch!(completions, "43"), :release)
+
+    assert [
+             %{target: "42", decision: :passed},
+             %{target: "43", decision: :pending, error: {:target, {:exit, :timeout}}}
+           ] = Task.await(resolve_task, 1_000)
   end
 end
