@@ -18,7 +18,7 @@ defmodule Aiur.Config.Schema.BuildQueue do
     field(:max_active_sets, :integer, default: nil)
     # @config-reference config-configuration-21 build_queue.spill_reserve_slots
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
-    # @config-detail build_queue.spill_reserve_slots | integer | 0 | Slots kept free for the earliest unfinished, unheld set before admitting later-set work; minimum 0. Reserve applies even while that set waits on review. Set-policy waits appear as `queue_set_order` in status and queue show. |
+    # @config-detail build_queue.spill_reserve_slots | integer | 0 | Slots kept free for the earliest unfinished, unheld set before admitting later-set work; minimum 0. Reserve applies even while that set waits on review, but not while every member of that set is blocked on prerequisites (idle slots go to later sets). Set-policy waits appear as `queue_set_order` in status and queue show. |
     field(:spill_reserve_slots, :integer, default: 0)
     # @config-reference config-configuration-21 build_queue.enabled
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength

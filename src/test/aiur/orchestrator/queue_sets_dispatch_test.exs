@@ -196,6 +196,16 @@ defmodule Aiur.Orchestrator.QueueSetsDispatchTest do
     assert reason =~ "spill reserve 1 slots"
   end
 
+  test "a reserve is not held for an earliest set whose members are all blocked on prerequisites" do
+    configure(spill_reserve_slots: 1)
+    {document, issues, projections} = fixture()
+    projections = Enum.map(projections, &if(&1.issue_id in ~w(1 2), do: %{&1 | state: :waiting, verdict: :waiting}, else: &1))
+    publish(document, projections)
+    final = dispatch(Enum.drop(issues, 2))
+    assert Enum.sort(Map.keys(final.running)) == ~w(3 4 5 6 7 8)
+    assert Slots.available_slots(final) == 0
+  end
+
   test "unknown earlier readiness blocks limited spill and says it may have ready work" do
     configure(max_active_sets: 1)
     {document, issues, projections} = fixture()
