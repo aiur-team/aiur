@@ -39,8 +39,8 @@ defmodule ScriptsAiurdevLockTest do
       {pid_file, wrapper} = spawn_shim_with_pid(root, ["--bg"])
       task = run_shim_task(wrapper, root, mise)
       wait_until(fn -> File.exists?(pid_file) end, 10_000)
-      Process.sleep(250)
       pid = pid_file |> File.read!() |> String.trim()
+      wait_until(fn -> match?({_, 0}, System.cmd("pgrep", ["-P", pid, "sleep"])) end, 5_000)
       System.cmd("kill", ["-#{signal}", pid])
 
       case Task.yield(task, 5_000) do
