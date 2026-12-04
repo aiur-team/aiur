@@ -54,6 +54,13 @@ defmodule AiurWeb.Streamdeck.TicketPageTest do
     refute_push("ticket", _, 50)
   end
 
+  test "focus shows the ticket lifecycle status with its CI phase", %{fixture: fixture} do
+    Agent.update(fixture, &Map.put(&1, "77", Map.put(row("ci_wait"), :lifecycle_status, "in_progress")))
+    socket = joined_socket()
+    assert_reply(push(socket, "focus", %{"identifier" => "77"}), :ok, %{"focused" => "77"})
+    assert_push("ticket", %{"status" => %{"label" => "in_progress · Waiting for CI", "agent_state" => "ci_wait"}}, 1_500)
+  end
+
   @tag :tmp_dir
   test "reads the CI reason from the ledger on the shared Build projection", %{fixture: fixture, source: source, tmp_dir: directory} do
     opts = [directory: {:ok, directory}]

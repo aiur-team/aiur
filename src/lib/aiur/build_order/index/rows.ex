@@ -3,7 +3,7 @@ defmodule Aiur.BuildOrder.Index.Rows do
   alias Aiur.BuildOrder.{Epic, FeatureStats, Metadata, ProviderHealth, SourceFreshness}
   alias Aiur.BuildOrder.History.{Edges, Row, Timing}
   alias Aiur.BuildOrder.Index.{Catalogue, Estimates}
-  alias Aiur.GitHub.Issues
+  alias Aiur.GitHub.{IssuePayload, Issues}
   alias Aiur.Lane
   alias Aiur.StartTrigger.ProgressStore
 
@@ -14,7 +14,7 @@ defmodule Aiur.BuildOrder.Index.Rows do
     hist = Enum.map(closed, fn row -> %{num: row.number, sec: "hist", status: closure(row.lifecycle.state_reason), ord: SourceFreshness.ms(row.start) || SourceFreshness.ms(row.end)} end)
     claimed = rows(parts[:now]) ++ hist ++ rows(parts[:planned]) ++ rows(parts[:not_queued]) ++ open_rows(parts)
     undated_ids = MapSet.new(undated, & &1.number)
-    context = %{general: general, features: feature_epics(parts)}
+    context = %{general: general, features: feature_epics(parts), prefix: label_prefix(parts[:settings])}
     edges = edges(parts)
     all = claimed |> Enum.reject(&(MapSet.member?(undated_ids, &1.num) and &1.sec != "now")) |> Enum.uniq_by(& &1.num)
 
@@ -73,6 +73,8 @@ defmodule Aiur.BuildOrder.Index.Rows do
   defp closure(:completed), do: "done"
   defp closure(:not_planned), do: "not_planned"
   defp closure(_), do: "closed"
+  defp label_prefix({:ok, settings}), do: settings.tracker.github.label_prefix
+  defp label_prefix(_settings), do: "agent"
   defp known(:unknown), do: nil
   defp known(value), do: value
 
@@ -115,6 +117,7 @@ defmodule Aiur.BuildOrder.Index.Rows do
       cx: known(cx),
       pts: known(FeatureStats.points(cx)),
       created: SourceFreshness.ms(row.created_at),
+      lifecycle_status: lifecycle_status(row, context.prefix),
       pct: if(producer.status == "done", do: 100, else: if(producer.sec in ["plan", "nq"], do: 0)),
       agent: agent(row, producer.sec),
       est: nil,
@@ -133,6 +136,15 @@ defmodule Aiur.BuildOrder.Index.Rows do
     |> align_dependencies()
     |> Estimates.row(parts[:estimates])
   end
+
+  defp lifecycle_status(%Row{lifecycle: %{state: :closed}}, _prefix), do: "closed"
+
+  defp lifecycle_status(%Row{lifecycle: %{state: state}, labels: labels, labels_complete: true}, prefix) when is_list(labels) do
+    {status, _category} = IssuePayload.lifecycle_status(to_string(state), labels, prefix)
+    status
+  end
+
+  defp lifecycle_status(_row, _prefix), do: nil
 
   defp align_dependencies(row) do
     %{row | dep_states: Map.new(row.deps, &{&1, Map.get(row.dep_states, &1, "unknown")})}

@@ -85,6 +85,7 @@ defmodule AiurWeb.Build.Payload do
   deeply; history_meta is translated to the socket's history block. Hist upserts
   before history.from are excluded. Earlier: envelope without now plus rows/history.
   Error: v/kind/reason (invalid_params/unavailable/read_only/not_found/throttled).
+  Ticket replies can carry the focused issue's lifecycle_status independently of the row.
 
   Epoch identifies a LiveView process; generation advances once per diff, twice
   for an index restart. Snapshots do not increment it. Source index_generation
@@ -119,7 +120,14 @@ defmodule AiurWeb.Build.Payload do
   @spec ticket(map() | nil, String.t(), non_neg_integer()) :: map()
   def ticket(row, epoch, generation) do
     message = envelope("ticket", epoch, generation)
-    if row == nil, do: message, else: Map.put(message, "row", scrub(row))
+
+    if row == nil do
+      message
+    else
+      message
+      |> Map.put("row", scrub(row))
+      |> Map.put("lifecycle_status", Map.get(row, :lifecycle_status, row["lifecycle_status"]))
+    end
   end
 
   @spec error(atom()) :: map()
@@ -143,7 +151,7 @@ defmodule AiurWeb.Build.Payload do
   @spec scrub(term()) :: term()
   # Shared presentation metadata stays internal to the index, outside schema v1.
   def scrub(%{num: _} = row),
-    do: row |> Map.drop([:general_epics, :priority, :lane, :dependency_ready]) |> Map.new(fn {key, child} -> {scrub_key(key), scrub(child)} end)
+    do: row |> Map.drop([:general_epics, :priority, :lane, :dependency_ready, :lifecycle_status]) |> Map.new(fn {key, child} -> {scrub_key(key), scrub(child)} end)
 
   def scrub(value) when is_binary(value), do: String.replace_invalid(value)
   def scrub(value) when is_list(value), do: Enum.map(value, &scrub/1)

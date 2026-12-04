@@ -15,6 +15,10 @@ daemon's full required-check-set observation controls the handoff.
 
 GitHub issue state is label-based:
 
+The CLI, Build ticket details, and focused Stream Deck ticket can display the
+Beads status `open`, `in_progress`, `blocked`, `deferred`, or `closed`.
+Use the workflow phase below for state-tool calls and handoff evidence.
+
 - `agent:todo`
 - `agent:in-progress`
 - `agent:ci-wait`

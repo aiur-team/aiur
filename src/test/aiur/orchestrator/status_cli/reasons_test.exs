@@ -56,7 +56,9 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
     paused = running_entry(issue.id, issue.identifier, :paused) |> Map.put(:issue, issue)
     :sys.replace_state(pid, fn state -> %{state | running: %{issue.id => paused}} end)
 
-    assert capture_io(fn -> AgentControlCLI.status() end) =~ "agent:ci-wait,agent:merge-queued"
+    output = capture_io(fn -> AgentControlCLI.status() end)
+    assert output =~ "agent:ci-wait,agent:merge-queued"
+    assert output =~ "status=in_progress"
   end
 
   test "status distinguishes paused reasons and names dependency blockers", %{orchestrator: pid} do

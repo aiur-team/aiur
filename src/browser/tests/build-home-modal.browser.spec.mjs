@@ -61,7 +61,7 @@ test('card open, header identity, notices, focus trap and all close paths', asyn
     expect(await page.evaluate(() => document.body.style.overflow)).toBe('')
   }
   expect(await calls(page)).toEqual(Array.from({ length: 3 }, () => [
-    { event: 'open-ticket', payload: { id: t.id, loaded: true } }, { event: 'close-ticket', payload: {} },
+    { event: 'open-ticket', payload: { id: t.id, loaded: true, lifecycle: true } }, { event: 'close-ticket', payload: {} },
   ]).flat())
 })
 
@@ -107,7 +107,7 @@ test('focused cards open once with Enter and Space through the mounted hook', as
     await expect(card).toBeFocused()
   }
   expect(await calls(page)).toEqual(Array.from({ length: 2 }, () => [
-    { event: 'open-ticket', payload: { id: t.id, loaded: true } }, { event: 'close-ticket', payload: {} },
+    { event: 'open-ticket', payload: { id: t.id, loaded: true, lifecycle: true } }, { event: 'close-ticket', payload: {} },
   ]).flat())
 })
 
@@ -128,11 +128,11 @@ test('mounted hook owns card click and restores its origin after close', async (
   const t = await row(page), card = page.locator('.bd-card[data-id="' + t.id + '"]').first()
   await card.scrollIntoViewIfNeeded(); await card.click()
   await expect(page.locator('#bm-title')).toHaveText('#' + t.num + t.title)
-  expect(await calls(page)).toEqual([{ event: 'open-ticket', payload: { id: t.id, loaded: true } }])
+  expect(await calls(page)).toEqual([{ event: 'open-ticket', payload: { id: t.id, loaded: true, lifecycle: true } }])
   await page.locator('#bd-tk-close').click()
   await expect(card).toBeFocused()
   expect(await calls(page)).toEqual([
-    { event: 'open-ticket', payload: { id: t.id, loaded: true } },
+    { event: 'open-ticket', payload: { id: t.id, loaded: true, lifecycle: true } },
     { event: 'close-ticket', payload: {} },
   ])
 })
@@ -143,7 +143,7 @@ test('mounted hook owns keyboard card open and close', async ({ page }) => {
   await card.focus(); await page.keyboard.press('Enter')
   await expect(page.locator('#bm-title')).toHaveText('#' + t.num + t.title)
   await expect(page.locator('#bm-title')).toBeFocused()
-  expect(await calls(page)).toEqual([{ event: 'open-ticket', payload: { id: t.id, loaded: true } }])
+  expect(await calls(page)).toEqual([{ event: 'open-ticket', payload: { id: t.id, loaded: true, lifecycle: true } }])
   await page.keyboard.press('Escape')
   await expect(page.locator('#tk-backdrop')).not.toHaveClass(/\bshow\b/)
   await expect(card).toBeFocused()
@@ -213,12 +213,38 @@ test('loaded opens never wait for replies; stale fetches cannot replace a newer 
     openById(ctx.D.now[0].id)
   })
   await expect(page.locator('#bm-title')).toHaveText('#' + t.num + t.title)
-  expect(await calls(page)).toEqual([{ event: 'open-ticket', payload: { id: t.id, loaded: true } }])
+  expect(await calls(page)).toEqual([{ event: 'open-ticket', payload: { id: t.id, loaded: true, lifecycle: true } }])
+  await page.evaluate(() => window.replyTicket({ kind: 'ticket', lifecycle_status: 'in_progress' }))
+  await expect(page.locator('#tk-head .bm-meta').getByText('in_progress', { exact: true })).toBeVisible()
   await page.evaluate(async () => { void (await import('/build-home/modal/frame.js')).openById('99999') })
   await page.evaluate(() => { window.lateTicketReply = window.replyTicket })
   await display(page, t)
   await page.evaluate(() => window.lateTicketReply({ kind: 'error', reason: 'not_found' }))
   await expect(page.locator('#bm-title')).toHaveText('#' + t.num + t.title)
+})
+
+test('a narrow ticket modal keeps its status visible during a live update', async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 850 })
+  await open(page); const t = await row(page)
+  await page.evaluate(async () => {
+    const { ctx } = await import('/build-home/state.js')
+    const push = ctx.push
+    ctx.push = (event, payload) => event === 'open-ticket'
+      ? new Promise(resolve => { window.lifecycleReply = resolve }) : push(event, payload)
+  })
+  await display(page, t)
+  await page.evaluate(() => window.lifecycleReply({ kind: 'ticket', lifecycle_status: 'in_progress' }))
+  const status = page.locator('#tk-head .bm-meta').getByText('in_progress', { exact: true })
+  await expect(status).toBeVisible()
+  await page.evaluate(async t => {
+    const { ctx } = await import('/build-home/state.js'), { receive } = await import('/build-home/hook.js')
+    receive({ v: 1, kind: 'diff', epoch: ctx.proto.epoch, generation: ctx.proto.generation + 1, now: ctx.snap.now,
+      upsert: [{ ...t, pct: 61 }], remove: [], set: {} })
+  }, t)
+  await expect(page.locator('#bm-pct')).toHaveText('61%')
+  await expect(status).toBeVisible()
+  await page.evaluate(() => window.lifecycleReply({ kind: 'ticket', lifecycle_status: null }))
+  await expect(status).toHaveCount(0)
 })
 
 test('unavailable, disconnected, lost replies and unknown causes never say not found', async ({ page }) => {

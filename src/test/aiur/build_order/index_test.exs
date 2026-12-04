@@ -147,6 +147,18 @@ defmodule Aiur.BuildOrder.IndexTest do
     assert t.cx == 3 and t.pts == 3 and t.title == "Fresher" and t.created == 123
   end
 
+  test "projects the lifecycle status and leaves unobserved disposition unknown" do
+    active = row(4, %{labels: ["agent:ci-wait"], lifecycle: %Lifecycle{state: :open}})
+    incomplete = row(5, %{labels: ["agent:todo"], labels_complete: false, lifecycle: %Lifecycle{state: :open}})
+    p = parts([active, incomplete]) |> put_in([:now, :rows], %{"4" => now_row(4), "5" => now_row(5)})
+
+    assert {:ok, %{all: %{"4" => projected, "5" => unknown}}} = assemble(p)
+    assert projected.lifecycle_status == "in_progress"
+    assert Payload.ticket(projected, "epoch", 1)["lifecycle_status"] == "in_progress"
+    refute Map.has_key?(Payload.scrub(projected), "lifecycle_status")
+    assert Map.fetch(unknown, :lifecycle_status) == {:ok, nil}
+  end
+
   test "history failure keeps other sections and unknown totals; incomplete history has no exact counts" do
     p = parts([row(1)]) |> put_in([:now, :rows], %{"2" => now_row(2)})
     bad = %{p | history: {:error, %ProviderHealth{state: :unavailable, failure: :history_corrupt}}}

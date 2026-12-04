@@ -167,7 +167,13 @@ defmodule AiurWeb.Build.PayloadSchema do
   def message("diff"), do: Map.merge(envelope(), %{"upsert" => list(:row), "remove" => list(:id), "set" => object(blocks(), Map.keys(blocks()))})
   def message("earlier"), do: Map.merge(Map.delete(envelope(), "now"), %{"rows" => list(:row), "history" => object(history())})
 
-  def message("ticket"), do: Map.merge(Map.put(Map.delete(envelope(), "now"), "row", :row), control_fields())
+  def message("ticket") do
+    envelope()
+    |> Map.delete("now")
+    |> Map.merge(%{"row" => :row, "lifecycle_status" => nullable(enum(~w(open in_progress blocked deferred closed)))})
+    |> Map.merge(control_fields())
+  end
+
   def message("control"), do: Map.merge(%{"v" => {:literal, 1}, "kind" => {:literal, "control"}, "id" => :id}, control_fields())
 
   def message("error"),

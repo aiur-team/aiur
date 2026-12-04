@@ -67,6 +67,7 @@ defmodule AiurWeb.Streamdeck.Deck.Tickets do
     queued = field(row, :sec) == "plan"
     state = if queued, do: :queued, else: state(row)
     status = TicketStatus.encode(%{sec: field(row, :sec), agent: %{state: state}})
+    label = if queued, do: "Queued ##{field(row, :qpos) || "?"}", else: status.label
     face = if queued, do: :queued, else: face(state, status.tone)
     pct = if queued, do: nil, else: percent(field(row, :pct))
 
@@ -74,7 +75,7 @@ defmodule AiurWeb.Streamdeck.Deck.Tickets do
       id: field(row, :id) || to_string(field(row, :num)),
       title: field(row, :title),
       state: state,
-      label: if(queued, do: "Queued ##{field(row, :qpos) || "?"}", else: status.label),
+      label: TicketStatus.with_lifecycle(label, field(row, :lifecycle_status)),
       face: face,
       native_hold: field(field(row, :agent), :native_hold),
       pct: pct,

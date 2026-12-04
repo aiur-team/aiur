@@ -38,6 +38,7 @@ defmodule Aiur.Orchestrator.StatusCLI.StatusTable do
 
     details =
       [
+        lifecycle_detail(status),
         Dispatch.render(Map.get(status, :dispatch_wait)),
         waiting_reason_detail(status),
         dispatch_decline_detail(status),
@@ -53,6 +54,13 @@ defmodule Aiur.Orchestrator.StatusCLI.StatusTable do
     details_suffix = if details == [], do: "", else: " [#{Enum.join(details, "; ")}]"
     reason_suffix <> details_suffix <> WaitingReason.render_wait(status) <> StatusObservation.row_label(status) <> DispatchAccount.suffix(status)
   end
+
+  defp lifecycle_detail(%{labels: labels}) when is_list(labels) do
+    status = Labels.lifecycle_status(labels, GitHubConfig.label_prefix())
+    if status, do: "status=#{status}"
+  end
+
+  defp lifecycle_detail(_row), do: nil
 
   defp status_reason_detail(%{workspace_hook: %{name: _name} = hook}), do: HookActivity.text(hook)
   defp status_reason_detail(%{reason: reason}) when not is_nil(reason), do: StatusReason.render(reason)
