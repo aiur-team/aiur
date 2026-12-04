@@ -323,22 +323,10 @@
         "resets_at": {
           "$ref": "#/$defs/observedAt"
         },
-        "hours_to_reset": {
-          "type": ["number", "null"],
-          "minimum": 0
-        },
-        "burn_percent_per_hour": {
-          "type": ["number", "null"],
-          "minimum": 0
-        },
-        "projected_waste_percent": {
-          "type": ["number", "null"],
-          "minimum": 0
-        },
-        "dry_in_hours": {
-          "type": ["number", "null"],
-          "minimum": 0
-        },
+        "hours_to_reset": {"type": ["number", "null"], "minimum": 0},
+        "burn_percent_per_hour": {"type": ["number", "null"], "minimum": 0},
+        "projected_waste_percent": {"type": ["number", "null"], "minimum": 0},
+        "dry_in_hours": {"type": ["number", "null"], "minimum": 0},
         "open_holds": {
           "type": "integer",
           "minimum": 0
