@@ -100,7 +100,7 @@ If writing fails, the lease stays held and status names `aiur workspace-recover 
 | `aiur message 142 --message-id ID "Check review"` | Names this send. A repeat with the same id, ticket and text returns the first copy and queues nothing new. The same id with other text is refused. Use it only to retry a send whose outcome was unknown. | `aiur message 142 --message-id cli-1a2b "Check the latest review"` |
 | `aiur stop` | Gracefully stops the BEAM and its tmux lifetime session, reaping agent process trees and workspace-rooted descendants before a final launcher backstop removes stragglers. A stopped daemon makes `stop` and `--todo` exit nonzero. | `aiur stop` |
 | `aiur restart` | Stops the running session, refreshes the release, and starts it again detached. See [Restart semantics](#restart-semantics). | `aiur restart` |
-| `aiur restart --keep-agents` | Hands compatible live providers to the new daemon. Paused agents are skipped; agents that time out or exit during snapshot are listed as ticket fallbacks and resumed by the new daemon. A failed preflight resumes captured workers before aborting; if the prepared daemon stays up without a stop, it releases the handoff after 10m. The preflight query waits up to 10s and prepare is bounded to 100s inside the 120s RPC; restart waits up to 120s for the old node name, retries one failed boot, and allows up to 130s for the handoff report after startup. The boot deadline includes readiness RPCs. If the handoff report is unavailable, restart exits nonzero and the started daemon stays running. See [Which backends keep their agents](#which-backends-keep-their-agents). | `aiurdev restart --keep-agents` |
+| `aiur restart --keep-agents` | Hands compatible live providers to the successor. If preparation, startup, or the adoption report cannot be confirmed, the launcher falls back to a plain restart and records an attention. See [Which backends keep their agents](#which-backends-keep-their-agents). | `aiurdev restart --keep-agents` |
 | `aiur status --handoff [--json]` | Last handoff id, timestamps, gap and `adopted[]`/`fallback[]` with before/after provider pids and session ids; text output also shows the durable launcher phase/reason from the latest keep-agents restart; JSON is `null` before any handoff; alerts record `system.restart.handoff.completed` / `.fallback`. | `aiur status --handoff --json` |
 | `aiur agents [--all]` | Prints running and retrying agents plus idle tickets that need attention; summarizes the remaining idle count. `--all` includes every idle ticket. | `aiurdev agents --all` |
 | `aiur agents --json` | Current running agents with issue, provider pid, session id and adopted handoff id. `skill_preload` lists the skills inlined into the worker's prompt with each one's reason (`mapped`), whether that inlined set exceeds the budget (`over_budget`; mapped skills are never truncated), the mapped names that are not installed (`missing`), the inlined `bytes` and the `max_bytes` budget. It is `null`, not empty, when the preload is unknown, as for an adopted session. The envelope is `aiur.agents` v1; its schema and generated `AgentsStatus` type are in `@aiur/contracts`. | `aiurdev agents --json` |
@@ -135,9 +135,9 @@ The bracketed suffix in `aiur agents` and `aiur status` also gives the capacity 
 - When the policy allows no source, a queued row reads `waiting: no authorized source:` with one clause per source, such as `codex limited; claude/default Executor reserve (reading 25% left, reserve 30%)`.
 - A reading with no value reads `usage unknown`, and a limited source reads `exhausted`; neither shows a percentage. A stale reading adds `stale`, and one with no observation time reads `age unknown`.
 
-An unrecorded start reads `since unknown`, never zero. Dependency and lifetime-latch waits always read `since unknown`: a blocker edge has no recorded start, and the latch stores only a dispatch count.
+An unrecorded start, dependency wait or lifetime-latch wait reads `since unknown`. Blocker edges have no recorded start, and lifetime latches store only a dispatch count. Retry rows read `since daemon start <UTC time>` because retry state resets on daemon restart.
 
-`status`, `agents` and `watch` always print the fleet snapshot age, including fresh snapshots, as in `FLEET SNAPSHOT 2s old` and `CAPACITY OBSERVATION 2s old`. Rows carry their own observation age. A missing observation renders `age unavailable`, never zero. Retry rows read `since daemon start <UTC time>`, because retry state resets on daemon restart.
+`status`, `agents` and `watch` print ages such as `FLEET SNAPSHOT 2s old` and `CAPACITY OBSERVATION 2s old`. A stale fleet view shows the last good snapshot with its age. Fleet projection runs independently of dispatch. Rows carry their own observation age. A missing observation renders `age unavailable`.
 
 JSON observations report group ages. `per_ticket.oldest_ticket_id` and `oldest_age_ms` identify the oldest retained ticket, which can predate the newest observation after a partial poll. Capacity slots use capture time; cached load uses `capacity.dispatch_observation`. Startup evidence is in `<repo>.<ticket>.startup-failures.ndjson` under run logs.
 
@@ -229,17 +229,17 @@ crosses the restart, so a new backend cannot be silently assumed compatible:
 | `openrouter`, `deepseek`, `kimi` (OpenAI-compatible) | in daemon | The conversation lives in the daemon, so it is snapshotted at a safe step boundary and restored into a fresh session in the new daemon. An agent whose chat-completions call is still in flight answers from the last completed step and the successor replays that request, so a busy worker is adopted instead of reported as a `snapshot_timeout` fallback. The successor resolves its own credentials; the API key is never written to the handoff record. The model the route resolved travels in the snapshot, so a model set only in `agent.priority` survives the restart instead of falling back with `:missing_model`. |
 | `muse` | none | The provider is a child of the daemon, so it cannot be handed over. Those tickets resume from their workspace after the restart. |
 
-The preflight refuses a fleet in which no running agent can be adopted, and names
-the blocking backends with their agent counts, for example:
+Paused agents are skipped. Incompatible agents and agents that time out or exit
+during snapshot resume from their tickets.
 
-```text
-no running agent supports handoff: muse (3 agents) cannot be adopted across a restart.
-Drain the fleet first (aiur pause --all, wait for those turns to end, then aiur stop
-and aiur run), or restart plainly without keep-agents: aiur restart
-```
+On fallback, the launcher stops any surviving successor and starts Aiur without
+handoff adoption. Use `aiur status --handoff` for the reason and `aiur alerts` for
+the attention. Release keeper upgrades retain their own rollback policy.
 
-When only some agents are affected, the restart proceeds and reports which ones
-resume from their workspace instead of being adopted.
+Local boot attempts allow ten minutes each, including readiness RPCs. The
+launcher retries one failed boot and waits up to 120 seconds for the old node
+name to clear. Handoff preparation and reporting allow 120 and 130 seconds
+respectively. A prepared daemon that stays up releases the handoff after ten minutes.
 
 A restart can make Aiur delete or recreate a ticket workspace that still has uncommitted changes or commits not held by a remote; Aiur saves local work first ([Saved uncommitted work](#saved-uncommitted-work)), and under `scripts/aiurdev`, `restart` verifies that the refreshed release came from the expected checkout and commit.
 

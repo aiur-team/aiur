@@ -127,7 +127,12 @@ defmodule Aiur.Orchestrator.DispatchCycleLiveness do
 
   defp overdue_ms(state), do: interval(state) * 2
 
-  defp stage_jobs(state), do: for({_ref, job} <- state.tracker_tasks, not match?({:retry_poll, _}, job.key), do: job)
+  defp stage_jobs(state) do
+    for {_ref, job} <- state.tracker_tasks,
+        not match?({kind, _} when kind in [:retry_poll, :status_projection], job.key),
+        job.key != :human_wait_projection,
+        do: job
+  end
 
   defp stage(state, []), do: if(state.poll_check_in_progress, do: "polling", else: "waiting for dispatch cycle")
   defp stage(_state, jobs), do: Enum.map_join(jobs, ", ", &inspect(&1.key))
