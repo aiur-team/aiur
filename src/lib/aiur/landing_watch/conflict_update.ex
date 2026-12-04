@@ -328,7 +328,7 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
       with :ok <- File.mkdir_p(cache),
            {_, 0} <- git.(["init", "--bare", "--quiet"]),
            {_, 0} <- git.(["fetch", "--no-tags", "--quiet", remote | refspecs]) do
-        check_queue_merges(git, refs, ahead)
+        check_queue_merges(git, refs, ahead, opts)
       else
         _ -> {:error, :conflict_fetch_failed}
       end
@@ -337,26 +337,36 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
 
   def conflicts_with_queue(_observation, _ahead, _opts), do: {:error, :invalid_conflict_observation}
 
-  defp check_queue_merges(git, refs, ahead) do
+  defp check_queue_merges(git, refs, ahead, opts) do
     candidate = "#{refs}/candidate"
     base = "#{refs}/base"
+    merge = Keyword.get(opts, :merge_commit_fun, fn left, right -> merge_commit(git, left, right) end)
 
-    with {:ok, candidate_merge} <- merge_commit(git, base, candidate) do
-      test_ahead_merges(ahead, candidate_merge, refs, git)
+    with {:ok, _base_candidate_merge} <- merge.(base, candidate) do
+      case test_candidate_after_each_ahead(ahead, base, candidate, refs, merge) do
+        {:conflict, prs} -> {:ok, prs}
+        result -> result
+      end
     end
   end
 
-  defp test_ahead_merges(ahead, candidate_merge, refs, git) do
-    Enum.reduce_while(ahead, {:ok, []}, fn number, {:ok, conflicts} ->
-      check_ahead_merge(number, candidate_merge, refs, git, conflicts)
-    end)
-  end
+  defp test_candidate_after_each_ahead(ahead, base, candidate, refs, merge) do
+    Enum.reduce_while(ahead, {:ok, base}, fn number, {:ok, queue_merge} ->
+      case merge.(queue_merge, "#{refs}/ahead/#{number}") do
+        {:ok, commit} ->
+          case merge.(commit, candidate) do
+            {:ok, _candidate_merge} -> {:cont, {:ok, commit}}
+            {:error, :merge_conflict} -> {:halt, {:conflict, [number]}}
+            {:error, reason} -> {:halt, {:error, reason}}
+          end
 
-  defp check_ahead_merge(number, candidate_merge, refs, git, conflicts) do
-    case merge_commit(git, candidate_merge, "#{refs}/ahead/#{number}") do
-      {:ok, _commit} -> {:cont, {:ok, conflicts}}
-      {:error, :merge_conflict} -> {:halt, {:ok, conflicts ++ [number]}}
-      {:error, reason} -> {:halt, {:error, reason}}
+        {:error, reason} ->
+          {:halt, {:error, reason}}
+      end
+    end)
+    |> case do
+      {:ok, _queue_merge} -> {:ok, []}
+      other -> other
     end
   end
 

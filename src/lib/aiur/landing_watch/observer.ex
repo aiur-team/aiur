@@ -58,11 +58,11 @@ defmodule Aiur.LandingWatch.Observer do
   def current_queue_prs(opts) do
     with {:ok, {owner, repo}} <- Access.parse_repo(),
          {:ok, token} <- Access.require_token(opts),
-         {:ok, %{"data" => %{"repository" => %{"mergeQueue" => %{"entries" => %{"nodes" => nodes}}}}}} <-
+         {:ok, %{"data" => %{"repository" => %{"mergeQueue" => %{"entries" => %{"nodes" => nodes, "pageInfo" => %{"hasNextPage" => false}}}}}}} <-
            Access.github_graphql(
              Keyword.get(opts, :request_fun, &Access.default_request_fun/1),
              token,
-             "query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){mergeQueue{entries(first:100){nodes{position pullRequest{number}}}}}}",
+             "query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){mergeQueue{entries(first:100){nodes{position pullRequest{number}} pageInfo{hasNextPage}}}}}",
              %{owner: owner, repo: repo},
              caller: "landing_watch_conflict_queue_snapshot"
            ) do
