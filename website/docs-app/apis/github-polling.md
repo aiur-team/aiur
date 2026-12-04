@@ -239,6 +239,23 @@ state and uses the guarded state-write path to move eligible tickets to
 `rework`. A successful transition requests a dispatch poll. See
 [Command durability](/concepts/commands#durability) for the delivery rules.
 
+## Closed issue lifecycle labels
+
+Issue sync alerts when it observes stale or conflicting lifecycle labels on a
+closed issue and repairs them in the same pass. It keeps one terminal label,
+`done` or `cancelled`, and preserves unrelated labels. A webhook reporting
+residue on an already closed issue triggers targeted reconciliation.
+
+For historical residue, preview from an operator checkout with
+`node scripts/sweep-closed-issue-labels.mts --dry-run OWNER/REPO`. Use
+`--apply` to remove the listed labels. Pass the label prefix after the
+repository when it differs from `agent`.
+
+The sweep includes the retired
+`body-fix` marker on open issues. It uses [gh-access](/apis/gh-access),
+spaces label writes at least 30 seconds apart, and stops on a budget hold.
+Rerun after the hold clears to pick up the remaining removals.
+
 ## Poll cadence
 
 The cadence is per-state-class since #2309: each poll loop resolves its interval by naming the class it serves, and `polling.intervals` overrides `polling.interval_seconds` for one class while every unlisted class falls back to the scalar.

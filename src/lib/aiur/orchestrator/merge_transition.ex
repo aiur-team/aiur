@@ -38,12 +38,14 @@ defmodule Aiur.Orchestrator.MergeTransition do
   # Rate limits already have retry/wait behavior at the GitHub request
   # boundary. Local holds are waited out to reset_at by LocalHold for terminal
   # writes, even when they exceed its ordinary wait ceiling.
-  defp retryable_terminal_write_error?({:github, :local_hold, _detail}, true), do: true
+  @doc false
+  @spec retryable_terminal_write_error?(term(), boolean()) :: boolean()
+  def retryable_terminal_write_error?({:github, :local_hold, _detail}, true), do: true
 
-  defp retryable_terminal_write_error?({:github, kind, _detail}, _retry_local_hold?)
-       when kind in [:local_hold, :rate_limited], do: false
+  def retryable_terminal_write_error?({:github, kind, _detail}, _retry_local_hold?)
+      when kind in [:local_hold, :rate_limited], do: false
 
-  defp retryable_terminal_write_error?(reason, _retry_local_hold?), do: Access.retryable_github_error?(reason)
+  def retryable_terminal_write_error?(reason, _retry_local_hold?), do: Access.retryable_github_error?(reason)
 
   @spec write_terminal_target(
           term(),
