@@ -21,9 +21,8 @@ defmodule Aiur.TicketLedger.ReasonLabelRetirement do
 
   defp run_project do
     if enabled?() and Config.tracker_kind() == "github" do
-      %Snapshot{status: :available, truncated?: true}
-      |> run(GitHubConfig.label_prefix())
-      |> finish()
+      snapshot = fn -> %Snapshot{status: :available, truncated?: true} end
+      run_with_retry(snapshot, GitHubConfig.label_prefix())
     end
   end
 
@@ -44,12 +43,13 @@ defmodule Aiur.TicketLedger.ReasonLabelRetirement do
   defp enabled?, do: Application.get_env(:aiur, :open_ticket_poll?, true) and not TestRunState.active?()
 
   defp sweep_listing(snapshot, prefix) do
-    with %Snapshot{status: :available} = held <- snapshot.() do
-      run(held, prefix) |> finish()
-    else
-      _ -> :pending
-    end
-    |> await_listing(snapshot, prefix)
+    result =
+      case snapshot.() do
+        %Snapshot{status: :available} -> run_with_retry(snapshot, prefix)
+        _ -> :pending
+      end
+
+    await_listing(result, snapshot, prefix)
   end
 
   defp await_listing(:complete, _snapshot, _prefix), do: :ok
@@ -57,6 +57,18 @@ defmodule Aiur.TicketLedger.ReasonLabelRetirement do
   defp await_listing(:pending, snapshot, prefix) do
     receive do
       {:open_tickets_updated, %{status: :available}} -> sweep_listing(snapshot, prefix)
+    end
+  end
+
+  defp run_with_retry(snapshot, prefix) do
+    case run(snapshot.(), prefix) do
+      :ok ->
+        :complete
+
+      {:error, reason} ->
+        Logger.warning("Legacy reason label retirement will retry in one minute: #{inspect(reason)}")
+        Process.sleep(60_000)
+        snapshot.() |> run(prefix) |> finish()
     end
   end
 

@@ -106,7 +106,7 @@ defmodule Aiur.Orchestrator.RateLimitFallbackTransition do
     %{current | fallback_backoff: backoff}
   end
 
-  defp report_failure({:unknown_route, _reason}, 1, context, reason) do
+  defp report_failure({:unknown_route, _reason}, _attempts, context, reason) do
     emit = Keyword.get(context.opts, :emit_alert_fun, &Aiur.Signal.alert/2)
 
     emit.("ticket.#{context.issue.identifier}.agent.rate_limit_fallback_outcome_unknown",

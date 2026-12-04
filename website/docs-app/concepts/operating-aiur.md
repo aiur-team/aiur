@@ -198,6 +198,9 @@ An idle ticket absent from the active poll is retained for at most five unresolv
 
 Automatic fallback routing writes back off per ticket from one dispatch poll, doubling up to ten minutes. Other tickets remain eligible. The third consecutive failure raises `rate_limit_fallback_write_failed` once; a successful write clears the backoff. Backoff is in memory and resets on restart.
 
+If a fallback route write has an unknown outcome, Aiur raises an attention and
+leaves the model label under operator control.
+
 ### Retrospective daemon heartbeat gaps
 
 At Executor startup, Aiur compares the last heartbeat with its lifecycle

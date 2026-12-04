@@ -246,7 +246,8 @@ labels for the configured prefix. If the listing was truncated, it queries
 only the retired labels. The pass checkpoints reasons before removal and paces
 brokered deletions 30 seconds apart. Each project records completion in its ledger.
 
-A failed request leaves the pass eligible to retry on the next successful listing.
+A failed pass retries after one minute. The primary instance can also retry
+when a fresh open-ticket listing arrives.
 If an old fallback marker accompanies several backend model labels, Aiur removes
 the marker and preserves the routes without claiming ownership of any of them.
 
