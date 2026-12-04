@@ -52,8 +52,10 @@ defmodule Aiur.Events.GithubCIPoller.CurrentPullRequestRecheck do
   end
 
   defp complete_batch(items, current_by_target, complete, fail) do
+    {expired, active} = Enum.split_with(items, &(remaining(deadline(&1)) == 0))
+
     tasks =
-      Enum.map(items, fn item ->
+      Enum.map(active, fn item ->
         task =
           start_task(fn ->
             result = complete_one(item, current_by_target, complete)
@@ -63,16 +65,20 @@ defmodule Aiur.Events.GithubCIPoller.CurrentPullRequestRecheck do
         {item, task}
       end)
 
-    Enum.map(tasks, fn {item, task} ->
-      result =
-        case await_until(task, deadline(item)) do
-          {:ok, result} -> result
-          {:timeout, _task} -> fail.(target(item), {:target, {:exit, :timeout}})
-          {:exit, reason} -> fail.(target(item), {:target, {:exit, reason}})
-        end
+    completed =
+      Enum.map(tasks, fn {item, task} ->
+        result =
+          case await_until(task, deadline(item)) do
+            {:ok, result} -> result
+            {:timeout, _task} -> fail.(target(item), {:target, {:exit, :timeout}})
+            {:exit, reason} -> fail.(target(item), {:target, {:exit, reason}})
+          end
 
-      {to_string(target(item)), result}
-    end)
+        {to_string(target(item)), result}
+      end)
+
+    timed_out = Enum.map(expired, &{to_string(target(&1)), fail.(target(&1), {:target, {:exit, :timeout}})})
+    completed ++ timed_out
   end
 
   defp complete_one({:current_pr_recheck, target, pr_number, observed_head_sha, check_runs, commit_status, opts}, current_by_target, complete) do

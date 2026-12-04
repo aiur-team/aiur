@@ -213,4 +213,60 @@ defmodule Aiur.Events.GithubCIPollerRecheckTimeoutTest do
 
     assert Enum.map(Task.await(resolver, 1_000), & &1.decision) == List.duplicate(:passed, 5)
   end
+
+  test "queued completion work does not start after its target deadline" do
+    key = ResourceStore.key_for_repo(:branch_pull_request_listing_all, "owner/repo", "open:1")
+    ResourceStore.drop_data(key)
+    on_exit(fn -> ResourceStore.drop_data(key) end)
+
+    parent = self()
+    targets = ["42", "43", "44"]
+
+    request_fun = fn %{url: url} ->
+      assert String.contains?(url, "/pulls?")
+
+      {:ok,
+       %{
+         status: 200,
+         body:
+           Enum.map(targets, fn target ->
+             %{"number" => 71, "head" => pr_head("aiur/#{target}", "sha-#{target}"), "base" => %{"ref" => "main"}}
+           end)
+       }}
+    end
+
+    deadline = System.monotonic_time(:millisecond) + 500
+    opts = [repo: "owner/repo", request_fun: request_fun, max_concurrency: 1]
+
+    pending =
+      Enum.map(targets, fn target ->
+        {:current_pr_recheck, target, 71, "sha-#{target}", [], %{}, Keyword.put(opts, :target_deadline_ms, deadline)}
+      end)
+
+    complete = fn target, _pr_number, _pr, _head, _runs, _status, _opts ->
+      send(parent, {:completion_started, target, self()})
+      receive do: (:release -> %{target: target, decision: :passed})
+    end
+
+    resolver =
+      Task.async(fn ->
+        CurrentPullRequestRecheck.resolve(pending, opts, complete, fn target, reason ->
+          %{target: target, decision: :pending, error: reason}
+        end)
+      end)
+
+    assert {:completion_started, "42", _pid} = receive_barrier({:completion_started, _target, _pid})
+    timer = Task.async(fn -> receive do: (:stop -> :stopped) end)
+    assert nil == Task.yield(timer, max(0, deadline - System.monotonic_time(:millisecond) + 50))
+    Task.shutdown(timer, :brutal_kill)
+
+    assert [
+             %{target: "42", decision: :pending, error: {:target, {:exit, :timeout}}},
+             %{target: "43", decision: :pending, error: {:target, {:exit, :timeout}}},
+             %{target: "44", decision: :pending, error: {:target, {:exit, :timeout}}}
+           ] = Task.await(resolver, 1_000)
+
+    refute_receive {:completion_started, "43", _pid}
+    refute_receive {:completion_started, "44", _pid}
+  end
 end
