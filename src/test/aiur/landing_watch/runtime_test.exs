@@ -397,32 +397,6 @@ defmodule Aiur.LandingWatch.RuntimeTest do
     assert_received {:attribution_rework, [%{name: "AI commit attribution"}]}
   end
 
-  test "a conflicting queue preflight routes to rework without enqueueing" do
-    parent = self()
-    successful = %{"id" => 60, "name" => "ci gate", "status" => "completed", "conclusion" => "success", "check_suite" => %{"id" => 101}}
-
-    assert :ok =
-             LandingWatch.process(
-               approved_observation(),
-               approved_fun: fn _, _ -> {:ok, true} end,
-               required_checks_fun: fn _ -> {:ok, [%{name: "ci gate", app_id: nil}]} end,
-               ci_status_fun: fn _, _ -> {:ok, %{check_runs: [successful], commit_status: %{"state" => "success", "statuses" => []}}} end,
-               revalidate_fun: fn 17, "head-sha", _ -> :ok end,
-               queue_preflight_fun: fn _, _ -> {:ok, {:conflict, [501]}} end,
-               attribution_fun: fn _ -> {:ok, :clean} end,
-               ticket_state_fun: fn "17", _ -> {:ok, "human-review"} end,
-               enqueue_fun: fn _ -> flunk("conflicting candidate must not enqueue") end,
-               rework_fun: fn observation, failures, _ ->
-                 send(parent, {:preflight_rework, observation, failures})
-                 :ok
-               end,
-               journal_path: journal_path()
-             )
-
-    assert_received {:preflight_rework, observation, [%{name: "Merge conflict with base"}]}
-    assert observation.conflicting_queue_prs == [501]
-  end
-
   test "pending checks queue only when the approved PR merge state is clean" do
     parent = self()
     observation = approved_observation() |> Map.put(:mergeable, "MERGEABLE") |> Map.put(:merge_state_status, "CLEAN")

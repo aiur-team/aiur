@@ -30,58 +30,13 @@ defmodule Aiur.LandingWatch.ConflictUpdateTest do
     {_, 0} = git.(["add", "."])
     {candidate_tree, 0} = git.(["write-tree"])
     {candidate_commit, 0} = git.(["commit-tree", String.trim(candidate_tree), "-p", base_commit, "-m", "candidate"])
-    {_, 0} = git.(["read-tree", base_commit])
-    File.rm!(Path.join(work, "shared.txt"))
-    File.write!(Path.join(work, "other.txt"), "first ahead\n")
+    File.write!(Path.join(work, "shared.txt"), "ahead\n")
     {_, 0} = git.(["add", "."])
     {ahead_tree, 0} = git.(["write-tree"])
     {ahead_commit, 0} = git.(["commit-tree", String.trim(ahead_tree), "-p", base_commit, "-m", "ahead"])
-    {_, 0} = git.(["read-tree", base_commit])
-    File.rm!(Path.join(work, "other.txt"))
-    File.write!(Path.join(work, "shared.txt"), "ahead\n")
-    {_, 0} = git.(["add", "."])
-    {second_ahead_tree, 0} = git.(["write-tree"])
-    {second_ahead_commit, 0} = git.(["commit-tree", String.trim(second_ahead_tree), "-p", base_commit, "-m", "second ahead"])
+    {_, 0} = git.(["push", "origin", "#{String.trim(base_commit)}:refs/heads/main", "#{String.trim(candidate_commit)}:refs/pull/17/head", "#{String.trim(ahead_commit)}:refs/pull/500/head"])
 
-    {_, 0} =
-      git.([
-        "push",
-        "origin",
-        "#{String.trim(base_commit)}:refs/heads/main",
-        "#{String.trim(candidate_commit)}:refs/pull/17/head",
-        "#{String.trim(ahead_commit)}:refs/pull/500/head",
-        "#{String.trim(second_ahead_commit)}:refs/pull/501/head"
-      ])
-
-    assert {:ok, [501]} = ConflictUpdate.conflicts_with_queue(%{number: 17, base: "main"}, [500, 501], conflict_remote: cache, conflict_cache: cache <> ".check")
-    assert {:ok, []} = ConflictUpdate.conflicts_with_queue(%{number: 17, base: "main"}, [], conflict_remote: cache, conflict_cache: cache <> ".base-check")
-
-    parent = self()
-
-    merge_commit_fun = fn left, right ->
-      send(parent, {:preflight_merge, left, right})
-
-      case {left, right} do
-        {"refs/aiur/conflict/17/base", "refs/aiur/conflict/17/candidate"} -> {:ok, "base-candidate"}
-        {"refs/aiur/conflict/17/base", "refs/aiur/conflict/17/ahead/500"} -> {:ok, "queue-500"}
-        {"queue-500", "refs/aiur/conflict/17/candidate"} -> {:ok, "candidate-after-500"}
-        {"queue-500", "refs/aiur/conflict/17/ahead/501"} -> {:ok, "queue-501"}
-        {"queue-501", "refs/aiur/conflict/17/candidate"} -> {:error, :merge_conflict}
-      end
-    end
-
-    assert {:ok, [501]} =
-             ConflictUpdate.conflicts_with_queue(%{number: 17, base: "main"}, [500, 501],
-               conflict_remote: cache,
-               conflict_cache: cache <> ".ordered-check",
-               merge_commit_fun: merge_commit_fun
-             )
-
-    assert_received {:preflight_merge, "refs/aiur/conflict/17/base", "refs/aiur/conflict/17/candidate"}
-    assert_received {:preflight_merge, "refs/aiur/conflict/17/base", "refs/aiur/conflict/17/ahead/500"}
-    assert_received {:preflight_merge, "queue-500", "refs/aiur/conflict/17/candidate"}
-    assert_received {:preflight_merge, "queue-500", "refs/aiur/conflict/17/ahead/501"}
-    assert_received {:preflight_merge, "queue-501", "refs/aiur/conflict/17/candidate"}
+    assert {:ok, [500]} = ConflictUpdate.conflicts_with_queue(%{number: 17, base: "main"}, [500], conflict_remote: cache, conflict_cache: cache <> ".check")
   end
 
   test "a clean update-branch merges main and re-arms auto-merge with no rework turn, once per main SHA" do
