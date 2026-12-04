@@ -4,9 +4,8 @@ defmodule Aiur.TicketLedger.ReasonLabelRetirement do
   require Logger
 
   alias Aiur.{CodingAgent, Config, Project}
-  alias Aiur.GitHub.{Access, Client, LocalHold}
+  alias Aiur.GitHub.Client
   alias Aiur.GitHub.Config, as: GitHubConfig
-  alias Aiur.GitHub.Issues.LabelPages
   alias Aiur.OpenTicketSource.Snapshot
   alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Project.Context
@@ -29,19 +28,39 @@ defmodule Aiur.TicketLedger.ReasonLabelRetirement do
   end
 
   @doc false
-  @spec maybe_start(term(), Snapshot.t(), String.t()) :: term()
-  def maybe_start(:pending, %Snapshot{status: :available} = snapshot, prefix) do
-    project = Context.current()
-    Task.Supervisor.async_nolink(Aiur.TaskSupervisor, fn -> Context.with_project(project, fn -> run(snapshot, prefix) end) end)
+  @spec primary_child((-> :ok | {:error, term()}), (-> Snapshot.t())) :: Supervisor.child_spec()
+  def primary_child(subscribe, snapshot) do
+    Supervisor.child_spec({Task, fn -> watch_listing(subscribe, snapshot) end}, id: __MODULE__, restart: :temporary)
   end
 
-  def maybe_start(state, _snapshot, _prefix), do: state
+  defp watch_listing(subscribe, snapshot) do
+    prefix = GitHubConfig.label_prefix()
 
-  @doc false
-  @spec finish(:ok | {:error, term()}) :: :complete | :pending
-  def finish(:ok), do: :complete
+    if not Reasons.retirement_complete?(prefix, []) and subscribe.() == :ok do
+      sweep_listing(snapshot, prefix)
+    end
+  end
 
-  def finish({:error, reason}) do
+  defp sweep_listing(snapshot, prefix) do
+    with %Snapshot{status: :available} = held <- snapshot.() do
+      run(held, prefix) |> finish()
+    else
+      _ -> :pending
+    end
+    |> await_listing(snapshot, prefix)
+  end
+
+  defp await_listing(:complete, _snapshot, _prefix), do: :ok
+
+  defp await_listing(:pending, snapshot, prefix) do
+    receive do
+      {:open_tickets_updated, %{status: :available}} -> sweep_listing(snapshot, prefix)
+    end
+  end
+
+  defp finish(:ok), do: :complete
+
+  defp finish({:error, reason}) do
     Logger.warning("Legacy reason label removal stopped: #{inspect(reason)}")
     :pending
   end
@@ -63,7 +82,7 @@ defmodule Aiur.TicketLedger.ReasonLabelRetirement do
   defp sweep(%Snapshot{status: :available, truncated?: true} = snapshot, prefix, opts) do
     listing = Keyword.get(opts, :list_labeled, &list_labeled/1)
 
-    with {:ok, tickets} <- LocalHold.run(fn -> listing.(prefix) end, wait_for_hold_reset: true) do
+    with {:ok, tickets} <- listing.(prefix) do
       sweep(%{snapshot | tickets: tickets, truncated?: false}, prefix, opts)
     end
   end
@@ -76,10 +95,7 @@ defmodule Aiur.TicketLedger.ReasonLabelRetirement do
   defp list_labeled(prefix) do
     labels = Enum.map(Reasons.suffixes(), &"#{prefix}:#{&1}")
 
-    with {:ok, {owner, repo}} <- Access.parse_repo(),
-         {:ok, token} <- Access.require_token() do
-      LabelPages.fetch_issues_for_each_label(labels, &Access.default_request_fun/1, token, owner, repo, prefix)
-    end
+    Client.list_open_issues_by_labels(labels, prefix)
   end
 
   defp plan_ticket(ticket, prefix) do
@@ -160,7 +176,7 @@ defmodule Aiur.TicketLedger.ReasonLabelRetirement do
 
   defp remove_label(identifier, label) do
     TicketTransition.with_writer(:reason_label_retirement, fn ->
-      LocalHold.run(fn -> Client.remove_label(identifier, label) end, wait_for_hold_reset: true)
+      Client.retire_issue_label(identifier, label)
     end)
   end
 end

@@ -2,7 +2,7 @@ defmodule Aiur.TicketLedger.Reasons do
   @moduledoc "Restart-persistent waiting evidence and the reason projection for fleet rows."
 
   alias Aiur.Config.Paths
-  alias Aiur.GitHub.{LabelNames, Labels}
+  alias Aiur.GitHub.Labels
   alias Aiur.JsonStore
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Project
@@ -11,7 +11,7 @@ defmodule Aiur.TicketLedger.Reasons do
   @fallback "rate-limit-fallback"
 
   @spec suffixes() :: [String.t()]
-  def suffixes, do: LabelNames.reason_modifier_suffixes() ++ [@fallback]
+  def suffixes, do: Labels.reason_modifier_suffixes() ++ [@fallback]
 
   @spec replace_ci(String.t(), [String.t()], keyword()) :: :ok | {:error, term()}
   def replace_ci(identifier, desired, opts \\ []) do
