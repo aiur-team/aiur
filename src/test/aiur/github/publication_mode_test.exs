@@ -10,7 +10,7 @@ defmodule Aiur.GitHub.PublicationModeTest do
   alias Aiur.AgentTools.{Catalog, Dispatch}
   alias Aiur.Config.Schema.Github
   alias Aiur.GitHub.AgentEnvironmentContributor
-  alias Aiur.GitHub.Publication.Identity
+  alias Aiur.GitHub.Publication.{Comment, Identity}
 
   @shared_prompt File.read!(Path.expand("../../../prompts/shared-agent-instructions.md", __DIR__))
 
@@ -165,7 +165,7 @@ defmodule Aiur.GitHub.PublicationModeTest do
       %{method: :get} -> {:ok, %{status: 200, body: comment}}
     end
 
-    assert {:ok, %{"id" => 42}} = Aiur.GitHub.Publication.Comment.write("17", body, 42, token: "machine-user-pat", request_fun: request_fun)
+    assert {:ok, %{"id" => 42}} = Comment.write("17", body, 42, token: "machine-user-pat", request_fun: request_fun)
   end
 
   defp workpad_issue do
