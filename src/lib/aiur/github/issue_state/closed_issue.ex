@@ -1,7 +1,8 @@
 defmodule Aiur.GitHub.IssueState.ClosedIssue do
   @moduledoc false
 
-  alias Aiur.GitHub.{IssueState, StatePolicy}
+  alias Aiur.GitHub.{Issues, IssueState, StatePolicy}
+  alias Aiur.Tracker.StateAdmission
 
   @spec apply(map(), map()) :: {:error, term()}
   def apply(context, issue) do
@@ -13,7 +14,13 @@ defmodule Aiur.GitHub.IssueState.ClosedIssue do
   end
 
   defp transition(context, issue) do
-    with :ok <- ensure_terminal_label(context, issue),
+    labels = names(issue)
+    from = Issues.extract_state(Map.delete(issue, "state"), labels, context.prefix)
+    terminal = Enum.find(labels, &StatePolicy.terminal_state_label?(&1, context.prefix))
+    to = if terminal, do: String.replace_prefix(terminal, "#{context.prefix}:", ""), else: "done"
+
+    with :ok <- StateAdmission.check({:closed, from}, to),
+         :ok <- ensure_terminal_label(context, issue),
          :ok <-
            IssueState.remove_active_state_labels(
              context.request_fun,

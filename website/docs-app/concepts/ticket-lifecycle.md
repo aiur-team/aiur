@@ -8,6 +8,11 @@ issue. This page is the full end-to-end lifecycle: what the operator does at
 each step, what the agent is given, and where tickets get stuck. The label
 lifecycle drives everything.
 
+Aiur checks each state change against the current tracker state, the requested state,
+and the part of Aiur making the request. A refused transition raises an attention.
+GitHub state changes preserve unrelated labels. Withdrawing a queued ticket returns
+it to the backlog by removing its sole `todo` label.
+
 ## The label lifecycle
 
 Aiur runs a label-based state machine on trackers that support labels. The
