@@ -24,7 +24,8 @@ defmodule Aiur.Executor.TakeoverAlert.Store do
           dispatches: non_neg_integer(),
           live_owner?: boolean(),
           pr: map() | nil,
-          pr_checked_at: DateTime.t() | nil
+          pr_checked_at: DateTime.t() | nil,
+          fixer_head_shas: [String.t()]
         }
 
   @spec start_link(keyword()) :: GenServer.on_start()
@@ -99,6 +100,12 @@ defmodule Aiur.Executor.TakeoverAlert.Store do
     GenServer.call(server, {:last_seen_at, identifier}, @default_timeout)
   end
 
+  @doc "Claims the one automatic fixer dispatch allowed for a PR head."
+  @spec claim_fixer_takeover(String.t(), String.t(), GenServer.server()) :: :claimed | :already_claimed
+  def claim_fixer_takeover(identifier, head_sha, server \\ __MODULE__) do
+    GenServer.call(server, {:claim_fixer_takeover, identifier, head_sha}, @default_timeout)
+  end
+
   @impl true
   def init(opts) do
     case path(opts) do
@@ -141,7 +148,14 @@ defmodule Aiur.Executor.TakeoverAlert.Store do
 
       record ->
         had_alert? = match?(%{last_alert_at: %DateTime{}}, record)
-        {:reply, {:ok, had_alert?}, put_record(state, identifier, nil)}
+
+        next_record =
+          case record.fixer_head_shas do
+            [_ | _] = heads -> %{new_record() | fixer_head_shas: heads}
+            _ -> nil
+          end
+
+        {:reply, {:ok, had_alert?}, put_record(state, identifier, next_record)}
     end
   end
 
@@ -155,6 +169,16 @@ defmodule Aiur.Executor.TakeoverAlert.Store do
 
   def handle_call({:last_seen_at, identifier}, _from, state) do
     {:reply, get_in(state.records, [identifier, :last_seen_at]), state}
+  end
+
+  def handle_call({:claim_fixer_takeover, identifier, head_sha}, _from, state) do
+    record = Map.get(state.records, identifier, new_record())
+
+    if head_sha in record.fixer_head_shas do
+      {:reply, :already_claimed, state}
+    else
+      {:reply, :claimed, put_record(state, identifier, %{record | fixer_head_shas: [head_sha | record.fixer_head_shas]})}
+    end
   end
 
   defp put_record(state, identifier, nil) do
@@ -177,7 +201,8 @@ defmodule Aiur.Executor.TakeoverAlert.Store do
       dispatches: 0,
       live_owner?: false,
       pr: nil,
-      pr_checked_at: nil
+      pr_checked_at: nil,
+      fixer_head_shas: []
     }
   end
 
@@ -245,7 +270,8 @@ defmodule Aiur.Executor.TakeoverAlert.Store do
       dispatches: Map.get(raw, "dispatches", 0) || 0,
       live_owner?: Map.get(raw, "live_owner", false) == true,
       pr: decode_pr(Map.get(raw, "pr")),
-      pr_checked_at: decode_datetime(Map.get(raw, "pr_checked_at"))
+      pr_checked_at: decode_datetime(Map.get(raw, "pr_checked_at")),
+      fixer_head_shas: Map.get(raw, "fixer_head_shas", [])
     }
   end
 
@@ -311,7 +337,8 @@ defmodule Aiur.Executor.TakeoverAlert.Store do
       "dispatches" => record.dispatches,
       "live_owner" => record.live_owner?,
       "pr" => encode_pr(record.pr),
-      "pr_checked_at" => encode_datetime(record.pr_checked_at)
+      "pr_checked_at" => encode_datetime(record.pr_checked_at),
+      "fixer_head_shas" => record.fixer_head_shas
     }
   end
 

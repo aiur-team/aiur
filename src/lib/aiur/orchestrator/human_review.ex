@@ -14,6 +14,7 @@ defmodule Aiur.Orchestrator.HumanReview do
     LifecycleFence,
     Reconciler,
     ReworkGate,
+    ReworkTakeover,
     State,
     TicketTransition,
     TrackerTasks
@@ -198,14 +199,19 @@ defmodule Aiur.Orchestrator.HumanReview do
       {:skip, bound_reason, state} ->
         Logger.warning("human-review rework revert stopped by rework-attempt bound: #{State.issue_context(issue)} reason=#{inspect(bound_reason)}")
 
-        state
+        if bound_reason == :rework_attempt_limit_reached do
+          takeover_opts = Keyword.merge(Keyword.get(rework_opts, :takeover_opts, []), Keyword.take(rework_opts, [:emit_alert_fun]))
+          revert_human_review_state(state, issue, issue_key, "rework", "starting automatic fixer takeover", {:fresh_takeover, pr, head_sha, takeover_opts})
+        else
+          state
+        end
     end
   end
 
   defp rework_attempt_alert_opts(rework_opts) do
     case Keyword.get(rework_opts, :emit_alert_fun) do
-      fun when is_function(fun, 2) -> [emit_alert_fun: fun]
-      _ -> []
+      fun when is_function(fun, 2) -> [defer_rework_attempt_attention: true, emit_alert_fun: fun]
+      _ -> [defer_rework_attempt_attention: true]
     end
   end
 
@@ -250,12 +256,10 @@ defmodule Aiur.Orchestrator.HumanReview do
        ) do
     if TrackerTasks.same_runner?(Map.get(current.running, issue.id), entry) and
          not LifecycleFence.handoff_blocked?(current, issue) do
-      current = Reconciler.maybe_reactivate_or_refresh(current, %{issue | state: target_state})
-
-      if is_function(on_success, 1) do
-        on_success.(current)
-      else
-        current
+      case on_success do
+        fun when is_function(fun, 1) -> fun.(current)
+        {:fresh_takeover, pr, head_sha, takeover_opts} -> ReworkTakeover.dispatch(current, %{issue | state: target_state}, entry, pr, head_sha, takeover_opts)
+        _ -> Reconciler.maybe_reactivate_or_refresh(current, %{issue | state: target_state})
       end
     else
       current

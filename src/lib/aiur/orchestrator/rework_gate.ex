@@ -277,7 +277,8 @@ defmodule Aiur.Orchestrator.ReworkGate do
   def verify_rework_attempt(%State{} = state, issue_id, head_sha, opts \\ [])
       when is_binary(issue_id) do
     if State.rework_attempt_limit_reached?(state, issue_id, head_sha) do
-      {:skip, :rework_attempt_limit_reached, raise_rework_attempt_attention(state, issue_id, head_sha, opts)}
+      next_state = if Keyword.get(opts, :defer_rework_attempt_attention, false), do: state, else: raise_rework_attempt_attention(state, issue_id, head_sha, opts)
+      {:skip, :rework_attempt_limit_reached, next_state}
     else
       {:ok, state}
     end

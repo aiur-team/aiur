@@ -184,7 +184,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
 
   defp default_pull_request(number), do: if(ReworkGate.available?(), do: GitHubClient.fetch_open_pull_request(number), else: {:ok, nil})
 
-  # #4654: a rework handback must answer every finding of the latest blocking review and carry commits made since it.
+  # #4654: a rework handback must answer findings across blocking review rounds and carry commits since the first round.
   @doc false
   @spec findings_blockers(Issue.t(), String.t(), Path.t() | nil, keyword()) :: {:allow, [ReworkFindings.finding()]} | {:refused, atom(), String.t()}
   def findings_blockers(%Issue{state: rework} = issue, state, workspace, opts)
@@ -252,7 +252,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
         })
 
       {:error, reason} ->
-        {:refused, :rework_findings_unaddressed, "Cannot hand ticket #{issue.identifier} back to #{state}: the latest review's findings could not be read (#{inspect(reason)}). Retry the handoff."}
+        {:refused, :rework_findings_unaddressed, "Cannot hand ticket #{issue.identifier} back to #{state}: the blocking review findings could not be read (#{inspect(reason)}). Retry the handoff."}
     end
   end
 
