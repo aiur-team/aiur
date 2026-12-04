@@ -16,7 +16,7 @@ defmodule Aiur.Capacity.View do
   """
 
   alias Aiur.Accounts.{Headroom, UsageFloor}
-  alias Aiur.Capacity.{LedgerStore, Policy}
+  alias Aiur.Capacity.{Ledger, LedgerStore, Policy, Projection}
   alias Aiur.CodingAgent.{CapacityGate, HeadroomDispatch, UsageFloorGate}
   import Aiur.ControlCLI.Protocol, only: [exit_marker: 1, guarded: 2]
 
@@ -35,7 +35,8 @@ defmodule Aiur.Capacity.View do
     holds = Keyword.get_lazy(opts, :capacity_holds, fn -> LedgerStore.policy_holds(candidates, readings, CapacityGate.store(opts)) end)
     %{entries: entries} = CapacityGate.evaluate(candidates, readings, Keyword.merge(opts, capacity_policy: policy, capacity_holds: holds))
 
-    rows = Enum.map(entries, &row(&1, Map.get(readings, Headroom.key(&1.candidate)), holds, policy, now))
+    ledger = ledger(opts)
+    rows = Enum.map(entries, &row(&1, Map.get(readings, Headroom.key(&1.candidate)), holds, policy, now, ledger))
     sources = rows |> Enum.group_by(& &1.backend) |> Enum.map(fn {backend, rows} -> source(backend, rows, policy) end) |> Enum.sort_by(& &1.backend)
 
     %{
@@ -96,8 +97,10 @@ defmodule Aiur.Capacity.View do
   defp ago(ms) when ms < 3_600_000, do: ", #{div(ms, 60_000)}m ago"
   defp ago(ms), do: ", #{div(ms, 3_600_000)}h ago"
 
-  defp row(%{candidate: candidate} = entry, reading, holds, policy, now) do
-    account = account_row(candidate, reading, holds, policy, now)
+  defp ledger(opts), do: Keyword.get_lazy(opts, :capacity_ledger, fn -> LedgerStore.ledger(CapacityGate.store(opts)) end)
+
+  defp row(%{candidate: candidate} = entry, reading, holds, policy, now, ledger) do
+    account = account_row(candidate, reading, holds, policy, now) |> Map.merge(projection(candidate, reading, ledger, policy, now))
 
     %{
       backend: candidate.backend,
@@ -129,6 +132,15 @@ defmodule Aiur.Capacity.View do
       age_ms: age_ms(observed_at, now),
       freshness: freshness(observed_at, reading)
     }
+  end
+
+  # Every figure is nil unless the reading is fresh and has a reset; burn figures also need a learned burn or the policy default.
+  defp projection(candidate, reading, ledger, policy, now) do
+    account = candidate.account || "default"
+    burn = (ledger && Ledger.learned_burn(ledger, candidate.backend, account)) || Map.get(policy, :default_burn_percent_per_hour)
+    running = if ledger, do: Enum.count(Map.values(ledger.holds), &(&1.kind == :window and is_nil(&1.folded_at) and &1.backend == candidate.backend and &1.account == account)), else: 0
+    projection = Projection.project(reading, burn, running, now)
+    %{projection | resets_at: iso(projection.resets_at)}
   end
 
   # `accounts: nil` covers every account, as the policy reads it.

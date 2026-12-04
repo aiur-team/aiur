@@ -238,7 +238,19 @@ defmodule Aiur.CodingAgent.HeadroomDispatchTest do
       assert HeadroomDispatch.backend_reading("codex", state: past, now: @now) == nil
 
       assert HeadroomDispatch.backend_reading("codex", state: @ledger, now: @now, max_reading_age_seconds: 1800) ==
-               %{windows: %{"weekly" => 94.0}, source: "ledger", age_seconds: 30, observed_at: ~U[2026-10-10 05:59:30Z]}
+               %{windows: %{"weekly" => 94.0}, resets: %{"weekly" => ~U[2999-01-01 00:00:00Z]}, source: "ledger", age_seconds: 30, observed_at: ~U[2026-10-10 05:59:30Z]}
+    end
+
+    test "a Claude meter reading keeps each window's reset time" do
+      reset = ~U[2026-10-10 15:00:00Z]
+
+      snapshot = fn "claude", ["default"] ->
+        %{"default" => %{reading: %{windows: [%{window: "seven_day", used_percent: 59, resets_at: reset}, %{window: "five_hour", used_percent: 10}]}, observed_at: @now, freshness: :fresh}}
+      end
+
+      candidate = %{backend: "claude", account: "default"}
+      reading = HeadroomDispatch.readings([candidate], usage_snapshot: snapshot, now: @now, state: %{"backends" => %{}}) |> Map.values() |> hd()
+      assert reading.resets == %{"seven_day" => reset}
     end
 
     test "preferred Codex remains unknown until its probe refreshes its score" do
