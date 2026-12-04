@@ -168,6 +168,26 @@ defmodule Aiur.Workspace.AttributionHooksSetupTest do
     refute File.exists?(Path.join(external, ".git/hooks/pre-push"))
   end
 
+  test "remote support script refuses a hooks symlink outside the workspace" do
+    root = Aiur.TestSupport.tmp_root!("remote-attribution-hooks-outside-hooks")
+    workspace = Path.join(root, "workspace")
+    external = Path.join(root, "external-hooks")
+    File.mkdir_p!(workspace)
+    File.mkdir_p!(external)
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
+    git!(workspace, ["init", "--quiet", "-b", "main"])
+    Aiur.TestCleanup.rm_rf!(Path.join(workspace, ".git/hooks"))
+    File.ln_s!(external, Path.join(workspace, ".git/hooks"))
+
+    script = AttributionGuard.remote_install_script(workspace)
+    {output, status} = System.cmd("sh", ["-c", script], stderr_to_stdout: true)
+
+    assert status == 31, output
+    assert output =~ "hook directory is a symlink"
+    refute File.exists?(Path.join(external, "commit-msg"))
+    refute File.exists?(Path.join(external, "pre-push"))
+  end
+
   # #4623: the pre-push guard scans only the commits a push introduces, never history inherited from main.
   @ai_message "subject\n\nCo-authored-by: Claude <noreply@anthropic.com>"
 

@@ -110,8 +110,17 @@ defmodule Aiur.Workspace.AttributionGuard do
       "$workspace_real"/*) ;;
       *) echo "aiur: git metadata outside workspace: $git_dir_real" >&2; exit 31 ;;
     esac
-    hooks="$git_dir/hooks"
+    hooks="$git_dir_real/hooks"
+    if [ -L "$hooks" ]; then
+      echo "aiur: hook directory is a symlink: $hooks" >&2
+      exit 31
+    fi
     mkdir -p "$hooks"
+    hooks_real=$(cd "$hooks" && pwd -P)
+    case "$hooks_real/" in
+      "$workspace_real"/*) ;;
+      *) echo "aiur: hooks outside workspace: $hooks_real" >&2; exit 31 ;;
+    esac
     """ <> remote_hook_install("commit-msg", @hook_marker, @hook) <> remote_hook_install("pre-push", @push_marker, @pre_push_hook)
   end
 
