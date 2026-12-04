@@ -10,7 +10,7 @@ defmodule Aiur.GitHub.HumanReviewGate do
   alias Aiur.Config
   alias Aiur.GitHub.HumanReviewEvidence
 
-  alias Aiur.GitHub.{Access, BotIdentity, PullRequests, ReviewThreads, StatePolicy}
+  alias Aiur.GitHub.{Access, BotIdentity, HumanReviewMergeability, PullRequests, ReviewThreads, StatePolicy}
 
   @approval_fields "headRefOid reviewDecision mergeQueueEntry { id } reviews(states: APPROVED, last: 1) { nodes { commit { oid } } }"
 
@@ -166,18 +166,21 @@ defmodule Aiur.GitHub.HumanReviewGate do
        when is_binary(head_sha) and head_sha != "" do
     base = Config.base_branch(context.opts)
 
-    case compare(context, base, head_sha) do
-      {:ok, %{"status" => status}} when status in ["ahead", "identical"] ->
-        :ok
+    with :ok <- HumanReviewMergeability.verify_handoff(pr_number, head_sha, request_fun: context.request_fun, token: context.token, config: Keyword.get(context.opts, :config)),
+         result <- compare(context, base, head_sha) do
+      case result do
+        {:ok, %{"status" => status}} when status in ["ahead", "identical"] ->
+          :ok
 
-      {:ok, %{"status" => status}} when status in ["behind", "diverged"] ->
-        verify_stale_base(context, pr_number, base, head_sha)
+        {:ok, %{"status" => status}} when status in ["behind", "diverged"] ->
+          verify_stale_base(context, pr_number, base, head_sha)
 
-      {:ok, _body} ->
-        {:error, :review_base_ancestry_unavailable}
+        {:ok, _body} ->
+          {:error, :review_base_ancestry_unavailable}
 
-      {:error, _reason} = error ->
-        error
+        {:error, _reason} = error ->
+          error
+      end
     end
   end
 

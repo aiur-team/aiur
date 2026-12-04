@@ -6,6 +6,8 @@ defmodule Aiur.Events.Catalog.TicketEntries do
   alias Aiur.Events.Catalog.Entry
 
   @alerts [
+    # aiur/orchestrator/ticket_transition.ex
+    {"ticket.*.state_transition_refused", "orchestration"},
     # aiur/orchestrator/rate_limit_fallback/redispatch.ex
     {"ticket.*.agent.account_handoff", "orchestration"},
     # aiur/orchestrator/push_routing/cleared_dependency.ex
