@@ -164,6 +164,10 @@ defmodule Aiur.GitHub.Config do
   def peer_prefixes, do: section_value("peer_prefixes") || []
 
   @doc false
+  @spec lifecycle_label_prefixes(String.t()) :: [String.t()]
+  def lifecycle_label_prefixes(prefix), do: Enum.uniq([prefix, "agent", "nuc" | peer_prefixes()])
+
+  @doc false
   @spec label_prefix(term()) :: String.t()
   def label_prefix(configured) do
     case configured do

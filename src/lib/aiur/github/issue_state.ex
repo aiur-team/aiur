@@ -11,10 +11,11 @@ defmodule Aiur.GitHub.IssueState do
 
   alias Aiur.GitHub.Config
 
-  alias Aiur.GitHub.IssueState.{ClosedIssue, LabelAdd, LabelDelete}
+  alias Aiur.GitHub.IssueState.{ClosedIssue, LabelAdd, LabelDelete, ObservedState}
   alias Aiur.GitHub.StateWriteCoordinator
 
-  alias Aiur.GitHub.{Access, HumanReviewGate, Issues, Labels, StatePolicy, WriteThrough}
+  alias Aiur.GitHub.{Access, HumanReviewGate, Issues, Labels, StateLabels, StatePolicy, WriteThrough}
+  alias Aiur.Tracker.StateAdmission
 
   require Logger
 
@@ -104,6 +105,7 @@ defmodule Aiur.GitHub.IssueState do
   def do_update_issue_state(update_context, state_name) do
     new_label =
       case StatePolicy.normalize_state(state_name) do
+        "unlabelled" -> nil
         "needs-triage" -> "needs-triage"
         "canceled" -> StatePolicy.state_label(update_context.prefix, "cancelled")
         state -> StatePolicy.state_label(update_context.prefix, state)
@@ -111,7 +113,7 @@ defmodule Aiur.GitHub.IssueState do
 
     case Issues.fetch_issue_raw_conditional(
            update_context.issue_number,
-           issue_read_opts(update_context)
+           state_admission_read_opts(update_context)
          ) do
       {:ok, issue_body, _outcome} ->
         apply_issue_state_update(update_context, issue_body, state_name, new_label)
@@ -123,14 +125,48 @@ defmodule Aiur.GitHub.IssueState do
 
   @spec apply_issue_state_update(map(), map(), String.t(), String.t()) :: :ok | {:error, term()}
   def apply_issue_state_update(context, issue_body, state_name, new_label) do
-    with :ok <- validate_expected_state(context, issue_body),
+    with :ok <- ObservedState.validate_expected_state(context, issue_body),
          :ok <- HumanReviewGate.verify_human_review_review_threads_clear(context, state_name),
          {:ok, current_issue_body} <- revalidate_expected_state(context, issue_body) do
-      if closed_issue?(current_issue_body) and StatePolicy.active_target_state?(state_name) do
-        handle_closed_active_target(context, current_issue_body)
-      else
-        swap_and_maybe_close_issue(context, current_issue_body, state_name, new_label)
+      apply_confirmed_state_update(context, current_issue_body, state_name, new_label)
+    end
+  end
+
+  defp apply_confirmed_state_update(context, issue, state_name, new_label) do
+    from = admission_source(context, issue)
+
+    if closed_issue?(issue) and StatePolicy.active_target_state?(state_name) do
+      handle_closed_active_target(context, issue)
+    else
+      write_admitted_state(context, issue, from, state_name, new_label)
+    end
+  end
+
+  defp admission_source(%{opts: opts, prefix: prefix}, issue) do
+    observed = Map.delete(issue, "state")
+
+    if closed_issue?(issue) and opts[:closed_lifecycle_only] == true do
+      ObservedState.current_lifecycle_state(observed, prefix)
+    else
+      ObservedState.current_state(observed, prefix)
+    end
+  end
+
+  defp write_admitted_state(context, issue, from, "unlabelled", nil) do
+    with :ok <- StateAdmission.check(from, :none) do
+      case Issues.extract_state_labels(ObservedState.label_names(issue), context.prefix) do
+        ["todo"] -> remove_label(context.issue_number, StatePolicy.state_label(context.prefix, "todo"), request_fun: context.request_fun)
+        states -> {:error, {:unsafe_todo_withdrawal, states}}
       end
+    end
+  end
+
+  defp write_admitted_state(context, issue, from, state_name, new_label) do
+    if StatePolicy.active_target_state?(state_name) do
+      swap_and_maybe_close_issue(context, issue, state_name, new_label)
+    else
+      with :ok <- StateAdmission.check(from, state_name),
+           do: swap_and_maybe_close_issue(context, issue, state_name, new_label)
     end
   end
 
@@ -160,72 +196,9 @@ defmodule Aiur.GitHub.IssueState do
   end
 
   defp validate_revalidated_state(context, current_issue_body) do
-    case validate_expected_state(context, current_issue_body) do
+    case ObservedState.validate_expected_state(context, current_issue_body) do
       :ok -> {:ok, current_issue_body}
       {:error, _reason} = error -> error
-    end
-  end
-
-  defp validate_expected_state(%{opts: opts, prefix: prefix}, issue_body) do
-    case reject_held_labels(opts, issue_body) do
-      :ok -> validate_state_precondition(opts, issue_body, prefix)
-      {:error, _reason} = error -> error
-    end
-  end
-
-  defp reject_held_labels(opts, issue_body) do
-    held = Keyword.get(opts, :refuse_labels, []) |> Enum.map(&normalize_label_name/1)
-
-    labels =
-      issue_body
-      |> Map.get("labels", [])
-      |> Enum.map(&normalize_label_name(Map.get(&1, "name", "")))
-
-    case Enum.find(held, &(&1 in labels)) do
-      nil -> :ok
-      label -> {:error, {:operator_hold, label}}
-    end
-  end
-
-  defp validate_state_precondition(opts, issue_body, prefix) do
-    case Keyword.fetch(opts, :expected_state) do
-      :error ->
-        :ok
-
-      {:ok, :none} ->
-        # This precondition concerns labels; closed issues still reach the closed-write guard.
-        actual = current_state(Map.delete(issue_body, "state"), prefix)
-
-        if actual == nil do
-          :ok
-        else
-          {:error, {:stale_issue_state, :none, actual}}
-        end
-
-      {:ok, expected_state} when is_binary(expected_state) ->
-        expected = StatePolicy.normalize_state(expected_state)
-        actual = expected_state_observation(issue_body, prefix, expected)
-
-        if actual == expected do
-          :ok
-        else
-          {:error, {:stale_issue_state, expected, actual}}
-        end
-
-      {:ok, _invalid} ->
-        {:error, :invalid_expected_state}
-    end
-  end
-
-  defp expected_state_observation(issue_body, _prefix, "closed"), do: Map.get(issue_body, "state")
-  defp expected_state_observation(issue_body, prefix, _expected), do: current_state(issue_body, prefix)
-
-  defp current_state(issue_body, prefix) do
-    labels = issue_body |> Map.get("labels", []) |> Enum.map(&Map.get(&1, "name", ""))
-
-    case Issues.extract_state(issue_body, labels, prefix) do
-      state when is_binary(state) -> StatePolicy.normalize_state(state)
-      nil -> nil
     end
   end
 
@@ -276,7 +249,7 @@ defmodule Aiur.GitHub.IssueState do
     end
   end
 
-  defp revalidate_closed_expectation(context, issue), do: if(closed_precondition?(context), do: validate_expected_state(context, issue), else: :ok)
+  defp revalidate_closed_expectation(context, issue), do: if(closed_precondition?(context), do: ObservedState.validate_expected_state(context, issue), else: :ok)
 
   defp closed_precondition?(%{opts: opts}), do: normalize_label_name(opts[:expected_state]) == "closed"
 
@@ -335,7 +308,7 @@ defmodule Aiur.GitHub.IssueState do
 
   @spec add_active_issue_label(map(), String.t()) :: :ok | {:error, term()}
   def add_active_issue_label(context, new_label) do
-    case Issues.fetch_issue_raw_conditional(context.issue_number, issue_read_opts(context)) do
+    case Issues.fetch_issue_raw_conditional(context.issue_number, state_admission_read_opts(context)) do
       {:ok, issue_body, _outcome} ->
         if closed_issue?(issue_body) do
           # Same honesty rule as `apply_issue_state_update/4`: an active label
@@ -344,19 +317,43 @@ defmodule Aiur.GitHub.IssueState do
           # (#2420).
           handle_closed_active_target(context, issue_body)
         else
-          add_issue_label(
-            context.request_fun,
-            context.token,
-            context.owner,
-            context.repo,
-            context.issue_number,
-            new_label
-          )
+          admit_and_add_label(context, issue_body, new_label)
         end
 
       {:error, _reason} = error ->
         error
     end
+  end
+
+  defp admit_and_add_label(context, issue, label) do
+    from = ObservedState.current_state(issue, context.prefix)
+    to = String.replace_prefix(label, "#{context.prefix}:", "")
+
+    with :ok <- check_active_write(context, issue, from, to),
+         do: add_issue_label(context.request_fun, context.token, context.owner, context.repo, context.issue_number, label)
+  end
+
+  defp check_active_write(context, issue, from, to) do
+    if StateAdmission.active?() do
+      with :ok <- ObservedState.validate_expected_state(context, issue),
+           :ok <- validate_local_state_labels(context, issue),
+           do: StateAdmission.check(from, to)
+    else
+      :ok
+    end
+  end
+
+  defp validate_local_state_labels(context, issue) do
+    prefixes = Enum.map(Config.lifecycle_label_prefixes(context.prefix), &"#{String.downcase(&1)}:")
+    labels = Enum.filter(ObservedState.label_names(issue), &String.starts_with?(String.downcase(&1), prefixes))
+
+    if StateLabels.foreign_candidate_state_label?(labels, context.prefix, MapSet.new()),
+      do: {:error, :foreign_lifecycle_state},
+      else: :ok
+  end
+
+  defp state_admission_read_opts(context) do
+    if StateAdmission.active?(), do: guarded_issue_read_opts(context), else: issue_read_opts(context)
   end
 
   defp issue_read_opts(%{request_fun: request_fun, token: token}),

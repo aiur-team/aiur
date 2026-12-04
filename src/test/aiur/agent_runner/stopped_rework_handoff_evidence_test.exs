@@ -102,6 +102,7 @@ defmodule Aiur.AgentRunner.StoppedReworkHandoffEvidenceTest do
   test "a stopped rework run with unanswered review findings is not handed back" do
     identifier = "5746-#{System.unique_integer([:positive])}"
     issue = %Aiur.Issue{id: "gid-#{identifier}", identifier: identifier, state: "rework", labels: ["agent:rework"]}
+    Application.put_env(:aiur, :memory_tracker_issues, [issue])
     review_head = "614fb4151899735ade168468555cef15eddc1919"
     head = "d76116f7b7902fd10a52bdb78e0f478000b7951c"
     review_body = "1. lib/a.ex:3 rename the helper\n2. **Body:** Tested head is stale.\n"

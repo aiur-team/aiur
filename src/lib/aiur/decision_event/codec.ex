@@ -56,8 +56,9 @@ defmodule Aiur.DecisionEvent.Codec do
     do: EventData.normalize(:default_applied, raw)
 
   def normalize_data(:decision_dismissed, raw, _decision_id, _version, _trusted_provenance) when is_map(raw) do
-    with {:ok, actor} <- normalize_actor(Validation.get(raw, :actor)) do
-      {:ok, %{actor: actor}}
+    with {:ok, actor} <- normalize_actor(Validation.get(raw, :actor)),
+         {:ok, id} <- Validation.bounded_optional(Validation.get(raw, :idempotency_id), @reason_max, :idempotency_id) do
+      {:ok, if(id, do: %{actor: actor, idempotency_id: id}, else: %{actor: actor})}
     end
   end
 
@@ -326,7 +327,7 @@ defmodule Aiur.DecisionEvent.Codec do
   def data_to_json_safe(:answer_recorded, %DecisionAnswer{} = answer), do: DecisionAnswer.to_event_json_safe(answer)
 
   def data_to_json_safe(:decision_dismissed, data) do
-    %{"actor" => ActorSource.to_json_safe(data.actor)}
+    put_present(%{"actor" => ActorSource.to_json_safe(data.actor)}, "idempotency_id", Map.get(data, :idempotency_id))
   end
 
   def data_to_json_safe(:decision_deferred, data) do

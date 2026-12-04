@@ -107,6 +107,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopWaitTest do
     Aiur.WorkflowStore.force_reload()
     Application.put_env(:aiur, :memory_tracker_recipient, self())
     issue = %{ctx.issue | state: "rework", labels: ["agent:rework"]}
+    Application.put_env(:aiur, :memory_tracker_issues, [issue])
     review = %{"state" => "CHANGES_REQUESTED", "commit_id" => "reviewed-head", "user" => %{"login" => "r"}, authoritative: true}
 
     task =
@@ -142,6 +143,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopWaitTest do
     write_workflow_file!(Aiur.Workflow.workflow_file_path(), tracker_kind: "memory", tracker_active_states: ["todo", "in-progress", "rework"])
     Aiur.WorkflowStore.force_reload()
     issue = %{ctx.issue | state: "in-progress", labels: ["agent:in-progress"]}
+    Application.put_env(:aiur, :memory_tracker_issues, [issue])
 
     review = %{
       "state" => "CHANGES_REQUESTED",
