@@ -128,15 +128,15 @@ defmodule AiurEngineStartupTest do
     refute out =~ "during startup; captured output"
   end
 
-  test "default readiness budget accepts a daemon that answers after 120 seconds" do
+  test "default readiness budget accepts a daemon that answers after five minutes" do
     {out, 0} =
       run_sourced_engine(
         """
         SECONDS=0
         tmux() { return 0; }
-        sleep() { SECONDS=$((SECONDS + 121)); }
+        sleep() { SECONDS=$((SECONDS + 301)); }
         probe_control_liveness() {
-          if [ "$SECONDS" -ge 121 ]; then printf up; else printf down; fi
+          if [ "$SECONDS" -ge 301 ]; then printf up; else printf down; fi
         }
         wait_for_session_startup tmux socket conf session /dev/null 1
         echo READY

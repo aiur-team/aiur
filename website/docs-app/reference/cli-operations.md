@@ -236,7 +236,7 @@ On fallback, the launcher stops any surviving successor and starts Aiur without
 handoff adoption. Use `aiur status --handoff` for the reason and `aiur alerts` for
 the attention. Release keeper upgrades retain their own rollback policy.
 
-Local boot attempts allow five minutes each, including readiness RPCs. The
+Local boot attempts allow ten minutes each, including readiness RPCs. The
 launcher retries one failed boot and waits up to 120 seconds for the old node
 name to clear. Handoff preparation and reporting allow 120 and 130 seconds
 respectively. A prepared daemon that stays up releases the handoff after ten minutes.
