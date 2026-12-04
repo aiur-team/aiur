@@ -1,8 +1,23 @@
 defmodule Aiur.AgentRunner.OverrideHandoff do
   @moduledoc "Attests the pushed checkout head at an actual worker handoff."
 
+  alias Aiur.AgentRunner.DecisionStoreHandoffRetry
   alias Aiur.{Commands, Shell}
   alias Aiur.Workspace.Remote
+
+  @spec await_store(String.t(), keyword()) :: :ok | {:error, term()}
+  def await_store(identifier, opts \\ []) do
+    store_opts = [server: Keyword.get(opts, :decision_store, Commands.default_store())]
+
+    case DecisionStoreHandoffRetry.run(
+           identifier,
+           fn -> Commands.override_handoff_candidates(identifier, store_opts) end,
+           Keyword.get(opts, :decision_store_handoff_retry_opts, [])
+         ) do
+      {:ok, _snapshots} -> :ok
+      {:error, reason} -> {:error, {:override_handoff_unconfirmed, "Cannot confirm the worker's Command override state: #{inspect(reason)}"}}
+    end
+  end
 
   @spec record(String.t(), String.t(), term(), Path.t() | nil, String.t() | nil, keyword()) :: :ok | {:error, term()}
   def record(identifier, state, pr, workspace, worker_host, opts \\ [])
@@ -19,21 +34,25 @@ defmodule Aiur.AgentRunner.OverrideHandoff do
   defp record_current(identifier, pr, workspace, worker_host, opts) do
     store_opts = [server: Keyword.get(opts, :decision_store, Commands.default_store())]
 
-    with {:ok, snapshots} <- Commands.override_handoff_candidates(identifier, store_opts),
-         :ok <- attest_if_needed(identifier, snapshots, pr, workspace, worker_host, store_opts, opts) do
-      :ok
-    else
+    result =
+      DecisionStoreHandoffRetry.run(
+        identifier,
+        fn -> record_once(identifier, pr, workspace, worker_host, store_opts, opts) end,
+        Keyword.get(opts, :decision_store_handoff_retry_opts, [])
+      )
+
+    case result do
+      :ok -> :ok
       {:error, reason} -> {:error, {:override_handoff_unconfirmed, "Cannot persist the worker's Command override receipt: #{inspect(reason)}"}}
     end
   end
 
-  # Empty candidates mean there is no override receipt to write. In that case
-  # the DecisionStore is irrelevant to this handoff and need not be available
-  # after the read has established the empty set.
-  defp attest_if_needed(_identifier, [], _pr, _workspace, _worker_host, _store_opts, _opts), do: :ok
+  defp record_once(identifier, pr, workspace, worker_host, store_opts, opts) do
+    with {:ok, snapshots} <- Commands.override_handoff_candidates(identifier, store_opts),
+         do: attest(identifier, snapshots, pr, workspace, worker_host, store_opts, opts)
+  end
 
-  defp attest_if_needed(identifier, snapshots, pr, workspace, worker_host, store_opts, opts),
-    do: attest(identifier, snapshots, pr, workspace, worker_host, store_opts, opts)
+  defp attest(_identifier, [], _pr, _workspace, _worker_host, _store_opts, _opts), do: :ok
 
   defp attest(identifier, snapshots, pr, workspace, worker_host, store_opts, opts) do
     reader = Keyword.get(opts, :override_handoff_head_reader, &read_head/2)
