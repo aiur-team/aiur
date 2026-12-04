@@ -39,6 +39,33 @@ defmodule Aiur.Orchestrator.TicketInputTest do
     assert_live_checkpoint(issue, legacy_clear_threads(await_event(topic), parked_opts(issue)))
   end
 
+  test "an issue comment older than a creator verdict is not queued for the live worker" do
+    issue = issue("in-progress")
+
+    action_id = "action-#{issue.identifier}"
+
+    {queue_store, _verdict} =
+      Aiur.AgentQueue.operator_message(issue.identifier, "new creator verdict",
+        action_id: action_id,
+        correlation: %{decision_id: "decision-#{issue.identifier}", action_id: action_id},
+        persist_across_restart?: true
+      )
+      |> then(&AgentQueueStore.enqueue(AgentQueueStore.new(), &1))
+
+    event = %{
+      topic: topic(issue, :comment),
+      source: :github,
+      ticket_input: :comment,
+      author_trusted?: true,
+      id: 123,
+      comment: %{"created_at" => DateTime.add(DateTime.utc_now(), -2, :second) |> DateTime.to_iso8601()}
+    }
+
+    routed = EventTopics.route(%{state(issue, :working) | queue_store: queue_store}, event)
+
+    assert [%{action_id: ^action_id}] = AgentQueueStore.list_pending(routed.queue_store, issue.identifier)
+  end
+
   test "an issue description edit queues its text and reopens CI-wait for a worker turn" do
     assert_parked_wake(issue("ci-wait"), :description, :paused)
   end
