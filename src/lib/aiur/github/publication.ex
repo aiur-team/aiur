@@ -1,7 +1,6 @@
 defmodule Aiur.GitHub.Publication do
   @moduledoc "Imports a ticket's commit or patch into daemon-owned staging, pushes its ticket branch, opens a draft PR, and marks that PR ready through the daemon."
 
-  alias Aiur.GitHub.Access.WrapperToken
   alias Aiur.GitHub.Publication.Body
   alias Aiur.GitHub.Publication.Comment
   alias Aiur.GitHub.Publication.Identity
@@ -108,9 +107,10 @@ defmodule Aiur.GitHub.Publication do
     with {:ok, identifier} <- Identity.github_issue_number(issue),
          :ok <- Identity.ownership_fence(identifier, opts),
          body when is_binary(body) <- request["body"],
+         {:ok, token} <- Identity.daemon_token(opts),
          {:ok, comment} <-
            Comment.write(identifier, body, request["comment_id"],
-             token: Keyword.get_lazy(opts, :daemon_token, &WrapperToken.resolve_credential/0),
+             token: token,
              request_fun: Keyword.get(opts, :request_fun)
            ) do
       {:ok, comment}

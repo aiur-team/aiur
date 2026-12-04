@@ -1,7 +1,7 @@
 defmodule Aiur.AgentTools.PublishTest do
   use ExUnit.Case, async: true
 
-  alias Aiur.AgentTools.{Dispatch, Publish}
+  alias Aiur.AgentTools.Publish
 
   @sha String.duplicate("a", 40)
 

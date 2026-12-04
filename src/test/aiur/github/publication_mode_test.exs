@@ -10,6 +10,7 @@ defmodule Aiur.GitHub.PublicationModeTest do
   alias Aiur.AgentTools.{Catalog, Dispatch}
   alias Aiur.Config.Schema.Github
   alias Aiur.GitHub.AgentEnvironmentContributor
+  alias Aiur.GitHub.Publication
   alias Aiur.GitHub.Publication.{Comment, Identity}
 
   @shared_prompt File.read!(Path.expand("../../../prompts/shared-agent-instructions.md", __DIR__))
@@ -136,6 +137,32 @@ defmodule Aiur.GitHub.PublicationModeTest do
     end)
 
     assert Identity.daemon_token([]) == {:ok, "machine-user-pat"}
+  end
+
+  # Operator decision 2026-12-04: publication never selects the bypass-actor
+  # App token. With no machine-user PAT, a comment write must refuse rather
+  # than let `Access.require_token/1` fall back to `Token.token/0`.
+  test "comment publication refuses instead of falling back to the App token" do
+    key = {Aiur.GitHub.Access.Token, :resolved_token}
+    previous_term = :persistent_term.get(key, :unset)
+    previous_env = Map.new(~w(GITHUB_TOKEN GH_TOKEN), &{&1, System.get_env(&1)})
+    :persistent_term.put(key, "app-installation-token")
+    System.delete_env("GITHUB_TOKEN")
+    System.delete_env("GH_TOKEN")
+
+    on_exit(fn ->
+      if previous_term == :unset, do: :persistent_term.erase(key), else: :persistent_term.put(key, previous_term)
+      Enum.each(previous_env, fn {name, value} -> restore_env(name, value) end)
+    end)
+
+    request_fun = fn request -> send(self(), {:github_request, request.token}) && {:ok, %{status: 500, body: %{}}} end
+
+    assert Publication.write_comment(%{identifier: "17"}, %{"body" => "## Agent Workpad"},
+             ownership_enabled?: false,
+             request_fun: request_fun
+           ) == {:error, :daemon_credential_unavailable}
+
+    refute_received {:github_request, _token}
   end
 
   # Under App auth `daemon_account/0` is the App bot, but publication writes
