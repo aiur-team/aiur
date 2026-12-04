@@ -6,6 +6,12 @@ defmodule Aiur.Handoff.TimingsTest do
   alias Aiur.Handoff.{CLI, Record, Timings}
   alias Aiur.Orchestrator.{DispatchCycleCompletion, State}
 
+  test "step names a slow adoption step and keeps fast ones quiet" do
+    slow = ExUnit.CaptureLog.capture_log(fn -> assert :ok = Timings.step("42", :runner, fn -> Process.sleep(1_050) && :ok end) end)
+    assert slow =~ "HANDOFF_STEP ticket=42 step=runner ms="
+    assert ExUnit.CaptureLog.capture_log(fn -> assert :ok = Timings.step("42", :runner, fn -> :ok end) end) == ""
+  end
+
   @tag :tmp_dir
   test "status shows a pending cold poll until it completes and restart reports one slow gap", %{tmp_dir: dir} do
     file = Record.path(dir: dir) <> ".consumed"

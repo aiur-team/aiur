@@ -70,10 +70,10 @@ defmodule Aiur.Handoff.Adopter do
 
   defp adopt_one(agent, {state, outcomes}, record, validation, opts) do
     with {:ok, _} <- validation,
-         :ok <- Compatibility.check(agent, record, opts),
+         :ok <- Timings.step(agent["identifier"], :compatibility, fn -> Compatibility.check(agent, record, opts) end),
          {:ok, saved, budget} <- restore_metadata(agent),
-         :ok <- adoption_slot(state, agent["issue_id"], saved),
-         {:ok, pid, session} <- start_runner(agent, opts) do
+         :ok <- Timings.step(agent["identifier"], :slot, fn -> adoption_slot(state, agent["issue_id"], saved) end),
+         {:ok, pid, session} <- Timings.step(agent["identifier"], :runner, fn -> start_runner(agent, opts) end) do
       entry = running_entry(saved, agent, record, pid, session)
       id = agent["issue_id"]
       state = %{state | running: Map.put(state.running, id, entry), claimed: MapSet.put(state.claimed, id)}

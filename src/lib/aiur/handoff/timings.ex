@@ -7,6 +7,16 @@ defmodule Aiur.Handoff.Timings do
   @spec now() :: integer()
   def now, do: System.monotonic_time(:millisecond)
 
+  # Names the step inside one worker's adoption that is slow; steps under a second stay quiet.
+  @spec step(String.t(), atom(), (-> result)) :: result when result: term()
+  def step(identifier, name, fun) do
+    started = now()
+    result = fun.()
+    elapsed = now() - started
+    if elapsed >= 1_000, do: Logger.info("HANDOFF_STEP ticket=#{identifier} step=#{name} ms=#{elapsed}")
+    result
+  end
+
   @spec arm_cold_poll(String.t(), keyword()) :: :ok
   def arm_cold_poll(id, opts) do
     Process.put({__MODULE__, :cold_poll}, {id, Record.path(opts), now()})
