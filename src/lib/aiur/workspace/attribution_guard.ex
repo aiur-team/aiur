@@ -104,6 +104,12 @@ defmodule Aiur.Workspace.AttributionGuard do
     workspace=#{workspace_q}
     git_dir=$(git -C "$workspace" rev-parse --git-dir)
     case "$git_dir" in /*) ;; *) git_dir="$workspace/$git_dir" ;; esac
+    workspace_real=$(cd "$workspace" && pwd -P)
+    git_dir_real=$(cd "$git_dir" && pwd -P)
+    case "$git_dir_real/" in
+      "$workspace_real"/*) ;;
+      *) echo "aiur: git metadata outside workspace: $git_dir_real" >&2; exit 31 ;;
+    esac
     hooks="$git_dir/hooks"
     mkdir -p "$hooks"
     """ <> remote_hook_install("commit-msg", @hook_marker, @hook) <> remote_hook_install("pre-push", @push_marker, @pre_push_hook)

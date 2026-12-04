@@ -144,6 +144,30 @@ defmodule Aiur.Workspace.AttributionHooksSetupTest do
     assert output =~ "AI attribution remains"
   end
 
+  test "remote support script refuses git metadata outside the workspace" do
+    root = Aiur.TestSupport.tmp_root!("remote-attribution-hooks-outside-gitdir")
+    workspace = Path.join(root, "workspace")
+    external = Path.join(root, "external")
+    File.mkdir_p!(workspace)
+    File.mkdir_p!(external)
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
+    git!(external, ["init", "--quiet", "-b", "main"])
+    git!(external, ["config", "user.name", "Test User"])
+    git!(external, ["config", "user.email", "test@example.com"])
+    File.write!(Path.join(external, "tracked"), "external\n")
+    git!(external, ["add", "tracked"])
+    git!(external, ["commit", "--quiet", "-m", "external base"])
+    File.write!(Path.join(workspace, ".git"), "gitdir: #{Path.join(external, ".git")}\n")
+
+    script = AttributionGuard.remote_install_script(workspace)
+    {output, status} = System.cmd("sh", ["-c", script], stderr_to_stdout: true)
+
+    assert status == 31, output
+    assert output =~ "git metadata outside workspace"
+    refute File.exists?(Path.join(external, ".git/hooks/commit-msg"))
+    refute File.exists?(Path.join(external, ".git/hooks/pre-push"))
+  end
+
   # #4623: the pre-push guard scans only the commits a push introduces, never history inherited from main.
   @ai_message "subject\n\nCo-authored-by: Claude <noreply@anthropic.com>"
 
