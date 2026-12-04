@@ -1,6 +1,6 @@
 defmodule Aiur.CodingAgent.HeadroomDispatch do
   @moduledoc """
-  Claim-time selection for `agent.account_selection: headroom` (#3960).
+  Claim-time selection for `agent.account_selection: headroom` (#3960) and `smart` (#8684).
 
   `Aiur.CodingAgent.select_for_dispatch/2` calls `select/3` when the policy is
   on. This module builds the candidate set, gathers one usage reading per
@@ -39,15 +39,15 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   alias Aiur.Accounts.Availability
   alias Aiur.Accounts.{Headroom, UsageReadings}
   alias Aiur.{CodexProber, CodingAgent, Config, Issue, ModelAvailability}
-  alias Aiur.CodingAgent.{CapacityGate, PriorityOrder, UsageFloorGate}
+  alias Aiur.CodingAgent.{CapacityGate, PriorityOrder, SmartDispatch, UsageFloorGate}
   alias Aiur.Config.RoutingValue
 
-  @policy "headroom"
+  @policies ~w(headroom smart)
   @ledger_windows [{"hourly", "short"}, {"weekly", "weekly"}, {"monthly", "monthly"}]
 
-  @doc "Whether `agent.account_selection` is `headroom`. Pass `account_selection:` to override."
+  @doc "Whether `agent.account_selection` is `headroom` or `smart`. Pass `account_selection:` to override."
   @spec enabled?(keyword()) :: boolean()
-  def enabled?(opts \\ []), do: Keyword.get_lazy(opts, :account_selection, &configured_selection/0) == @policy
+  def enabled?(opts \\ []), do: selection(opts) in @policies
 
   @doc """
   Chooses the backend, route and account for one claim.
@@ -173,7 +173,7 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
     %{allowed: allowed, floor_held: held, entries: entries} = CapacityGate.evaluate(candidates, readings, opts)
     UsageFloorGate.record(held, Enum.map(candidates, &UsageFloorGate.label/1), opts)
 
-    case select_by_backend(allowed, readings) do
+    case if(selection(opts) == "smart", do: SmartDispatch.select(allowed, readings, opts), else: select_by_backend(allowed, readings)) do
       {:ok, chosen, ranked} ->
         {:ok, apply_choice(issue, chosen, ranked, false, opts, entries)}
 
@@ -465,6 +465,8 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
 
   defp account_backend("claude-repl"), do: "claude"
   defp account_backend(backend), do: backend
+
+  defp selection(opts), do: Keyword.get_lazy(opts, :account_selection, &configured_selection/0)
 
   defp configured_selection do
     Config.settings!().agent.account_selection

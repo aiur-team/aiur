@@ -7,6 +7,8 @@ defmodule Aiur.Capacity.Projection do
   learned burn) — never `0`.
   """
 
+  alias Aiur.Capacity.Ledger
+
   @order ~w(monthly seven_day weekly five_hour short)
   @keys [:resets_at, :hours_to_reset, :burn_percent_per_hour, :projected_waste_percent, :dry_in_hours]
 
@@ -30,6 +32,18 @@ defmodule Aiur.Capacity.Projection do
   end
 
   def project(_reading, _burn, _running, _now), do: unknown()
+
+  @doc """
+  Project one dispatch candidate: its burn is the ledger's learned burn, else the policy's
+  `default_burn_percent_per_hour`; its running count is its open window holds in `ledger`.
+  """
+  @spec for_candidate(map(), map() | nil, Ledger.t() | nil, map(), DateTime.t()) :: t()
+  def for_candidate(candidate, reading, ledger, policy, now) do
+    account = candidate.account || "default"
+    burn = (ledger && Ledger.learned_burn(ledger, candidate.backend, account)) || Map.get(policy, :default_burn_percent_per_hour)
+    running = if ledger, do: Enum.count(Map.values(ledger.holds), &(&1.kind == :window and is_nil(&1.folded_at) and &1.backend == candidate.backend and &1.account == account)), else: 0
+    project(reading, burn, running, now)
+  end
 
   defp figures(remaining, resets_at, burn, running, now) do
     hours = max(DateTime.diff(resets_at, now, :second), 0) / 3600

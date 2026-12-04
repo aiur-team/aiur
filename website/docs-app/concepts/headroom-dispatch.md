@@ -219,6 +219,33 @@ window with a known reset (weekly, else five-hour).
 A figure is `null` when an input is unknown: a stale reading, no reset time, or
 no burn yet. Metered and prepaid sources have no reset, so they stay `null`.
 
+## Smart selection
+
+`agent.account_selection: smart` uses the same candidates, readings and
+capacity policy as `headroom`. It then orders every allowed account by its
+projection instead of backend by backend, so usage gets spent before it resets
+and no account runs dry early. Classes, best first:
+
+1. `expiring`: resets within `agent.smart.promote_within_hours` (48) and
+   `projected_waste_percent` is at least `promote_waste_percent` (15).
+   Soonest reset first.
+2. `healthy`: known projection, neither expiring nor at risk.
+3. `unknown`: a stale or missing reading, no reset time, or no burn yet. Never
+   promoted and never ahead of a healthy account.
+4. `metered`: a `billing: metered|prepaid` or `last_resort` source.
+5. `at_risk`: `dry_in_hours < hours_to_reset × (1 − risk_margin)` (margin 0.1).
+   `at_risk_before_metered: true` swaps this class with `metered`.
+6. `exhausted`: no usage left; never chosen.
+
+Within a class the `agent.priority` order holds, so with every account fresh
+and healthy the choice equals the static order. To stop accounts flapping
+between classes, an account leaves `expiring` only when its waste falls below
+half the threshold, and leaves `at_risk` only when it would last to its reset.
+The classes are reused for `recompute_seconds` (300); an account whose reading
+shows it exhausted is never chosen from the cache. The selection reason in
+`aiur agents` names each account's class and why, for example
+`smart: claude/default=41% expiring (resets in 9h with 23% unused)`.
+
 ## Machine capacity across projects
 
 With `projects:` set, one broker shares slots by priority. A project yields a slot to any

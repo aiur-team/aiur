@@ -165,6 +165,30 @@ defmodule Aiur.CodingAgent.HeadroomDispatchTest do
                CodingAgent.select_for_dispatch(ticket(), opts(priority: ["claude", "codex"]))
     end
 
+    test "account_selection smart promotes the expiring account that headroom's static order puts last (#8684)" do
+      now = DateTime.utc_now()
+
+      snapshot = fn
+        "claude", names ->
+          for {name, used, hours} <- [{"everdred", 0, 100}, {"default", 59, 9}], name in names, into: %{} do
+            window = %{window: "seven_day", used_percent: used, resets_at: DateTime.add(now, hours * 3600)}
+            {name, %{reading: %{windows: [window]}, observed_at: now, freshness: :fresh}}
+          end
+
+        _harness, _names ->
+          %{}
+      end
+
+      routes = ["claude@everdred", "codex", "claude@default"]
+      base = [priority: routes, routing_candidates: %{3 => routes}, usage_snapshot: snapshot, now: now, capacity_policy: %{default_burn_percent_per_hour: 0.5}]
+      on_exit(fn -> Aiur.CodingAgent.SmartDispatch.reset(smart_cache: :headroom_dispatch_test) end)
+
+      assert {:ok, %Issue{selected_account: "everdred"}} = select(ticket(), base)
+      assert {:ok, %Issue{selected_backend: "claude", selected_account: "default"} = issue} = select(ticket(), base ++ [account_selection: "smart", smart_cache: :headroom_dispatch_test])
+      assert issue.dispatch_selection.summary =~ "smart: claude/default=41% expiring (resets in 9h with 37% unused); alternatives claude/everdred=100% healthy"
+      assert issue.dispatch_selection.summary =~ ~r/codex=unknown .* unknown \(no fresh reading with a reset time\)$/
+    end
+
     test "with a model:codex label it picks Codex regardless of headroom" do
       assert {:ok, issue} = select(ticket(["complexity:3", "model:codex"]))
 
