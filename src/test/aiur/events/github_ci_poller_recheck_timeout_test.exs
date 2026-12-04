@@ -97,6 +97,47 @@ defmodule Aiur.Events.GithubCIPollerRecheckTimeoutTest do
             }} = Task.await(poll_task, 1_500)
   end
 
+  test "a stalled sibling's initial check read does not expire a ready final recheck" do
+    parent = self()
+    {:ok, blocking_request} = BlockingRequest.start_link(parent)
+
+    request_fun = fn %{url: url} ->
+      cond do
+        String.contains?(url, "/pulls?") ->
+          {:ok,
+           %{
+             status: 200,
+             headers: [{"etag", ~s("open-prs-v1")}],
+             body: [
+               %{"number" => 71, "head" => pr_head("aiur/42", "sha-42"), "base" => %{"ref" => "main"}},
+               %{"number" => 72, "head" => pr_head("aiur/43", "sha-43"), "base" => %{"ref" => "main"}}
+             ]
+           }}
+
+        String.contains?(url, "/check-runs?") and String.contains?(url, "/sha-42/") ->
+          GenServer.call(blocking_request, :block, :infinity)
+
+        String.contains?(url, "/check-runs?") ->
+          {:ok, %{status: 200, body: %{"check_runs" => []}}}
+
+        String.ends_with?(url, "/status") ->
+          {:ok, %{status: 200, body: %{"state" => "success", "statuses" => []}}}
+      end
+    end
+
+    poll_task = Task.async(fn -> poll(["42", "43"], request_fun: request_fun, base_branch: "main", timeout: 300) end)
+    receive_barrier(:request_blocked)
+
+    assert {:ok,
+            %{
+              errors: [{"42", {:target, {:exit, :timeout}}}],
+              results: [
+                %{target: "42", pending_reason: :ci_lookup_unavailable},
+                %{target: "43", decision: :passed}
+              ]
+            }} = Task.await(poll_task, 1_500)
+  end
+
   test "a result completed after its deadline is rejected even while an earlier task is awaited" do
     key = ResourceStore.key_for_repo(:branch_pull_request_listing_all, "owner/repo", "open:1")
     ResourceStore.drop_data(key)

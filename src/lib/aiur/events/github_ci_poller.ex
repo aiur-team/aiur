@@ -359,7 +359,21 @@ defmodule Aiur.Events.GithubCIPoller do
       poll_current_pull_request_result(target, pr_number, current_pr, observed_head_sha, check_runs, commit_status, target_opts)
     end
 
+    results = reset_recheck_deadlines(results, opts)
     CurrentPullRequestRecheck.resolve(results, opts, complete, &poll_error/2)
+  end
+
+  defp reset_recheck_deadlines(results, opts) do
+    timeout = Keyword.get(opts, :timeout, @default_target_timeout)
+
+    Enum.map(results, fn
+      {:current_pr_recheck, target, pr_number, observed_head_sha, check_runs, commit_status, target_opts} ->
+        target_opts = Keyword.put(target_opts, :target_deadline_ms, System.monotonic_time(:millisecond) + timeout)
+        {:current_pr_recheck, target, pr_number, observed_head_sha, check_runs, commit_status, target_opts}
+
+      result ->
+        result
+    end)
   end
 
   defp poll_current_pull_request_result(
