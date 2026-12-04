@@ -64,6 +64,7 @@ defmodule Aiur.Events.GithubCIPoller do
     required_check_fetcher = Keyword.get(opts, :required_check_fetcher, &CiReadiness.fetch_required_checks/1)
     required_checks = if targets == [], do: {:ok, []}, else: required_check_fetcher.(opts)
     opts = Keyword.put(opts, :required_checks, required_checks)
+    opts = Keyword.put_new(opts, :max_concurrency, @default_max_concurrency)
     opts = prefetch_open_pull_requests(targets, opts)
 
     results =
@@ -90,7 +91,7 @@ defmodule Aiur.Events.GithubCIPoller do
     run_target = &poll_target(&1, opts)
 
     task_opts = [
-      max_concurrency: Keyword.get(opts, :max_concurrency, @default_max_concurrency),
+      max_concurrency: Keyword.fetch!(opts, :max_concurrency),
       timeout: Keyword.get(opts, :timeout, @default_target_timeout),
       on_timeout: :kill_task
     ]

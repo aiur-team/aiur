@@ -3,21 +3,7 @@ defmodule Aiur.Events.GithubCIPollerListingTest do
   import Aiur.TestSupport.CIPollerFixture
 
   alias Aiur.GitHub.ResourceStore
-
-  defmodule BlockingRequest do
-    use GenServer
-
-    def start_link(owner), do: GenServer.start_link(__MODULE__, owner)
-
-    @impl GenServer
-    def init(owner), do: {:ok, owner}
-
-    @impl GenServer
-    def handle_call(:block, _from, owner) do
-      send(owner, :request_blocked)
-      {:noreply, owner}
-    end
-  end
+  alias Aiur.TestSupport.CIPollerFixture.BlockingRequest
 
   setup :ci_poller_env
 

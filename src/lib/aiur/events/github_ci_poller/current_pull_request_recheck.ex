@@ -3,6 +3,8 @@ defmodule Aiur.Events.GithubCIPoller.CurrentPullRequestRecheck do
 
   alias Aiur.GitHub.{Access, Client}
 
+  @default_max_concurrency 4
+
   @spec resolve([term()], keyword(), function(), function()) :: [map()]
   def resolve(results, opts, complete, fail)
       when is_list(results) and is_list(opts) and is_function(complete, 7) and is_function(fail, 2) do
@@ -21,7 +23,7 @@ defmodule Aiur.Events.GithubCIPoller.CurrentPullRequestRecheck do
 
     case bounded_call(fn -> fetch_current_pull_requests(targets, opts) end, earliest_deadline) do
       {:ok, {:ok, current_by_target}} ->
-        complete_results(results, pending, current_by_target, complete, fail)
+        complete_results(results, pending, current_by_target, opts, complete, fail)
 
       {:ok, {:error, reason}} ->
         replace(results, pending, &fail.(target(&1), {:pr_recheck, reason}))
@@ -36,9 +38,22 @@ defmodule Aiur.Events.GithubCIPoller.CurrentPullRequestRecheck do
     end
   end
 
-  defp complete_results(results, pending, current_by_target, complete, fail) do
+  defp complete_results(results, pending, current_by_target, opts, complete, fail) do
+    replacements =
+      pending
+      |> Enum.chunk_every(Keyword.get(opts, :max_concurrency, @default_max_concurrency))
+      |> Enum.flat_map(&complete_batch(&1, current_by_target, complete, fail))
+      |> Map.new()
+
+    Enum.map(results, fn
+      {:current_pr_recheck, target, _, _, _, _, _} -> Map.fetch!(replacements, to_string(target))
+      result -> result
+    end)
+  end
+
+  defp complete_batch(items, current_by_target, complete, fail) do
     tasks =
-      Enum.map(pending, fn item ->
+      Enum.map(items, fn item ->
         task =
           start_task(fn ->
             result = complete_one(item, current_by_target, complete)
@@ -48,32 +63,15 @@ defmodule Aiur.Events.GithubCIPoller.CurrentPullRequestRecheck do
         {item, task}
       end)
 
-    replacements =
-      Map.new(tasks, fn {item, task} ->
-        item_deadline = deadline(item)
+    Enum.map(tasks, fn {item, task} ->
+      result =
+        case await_until(task, deadline(item)) do
+          {:ok, result} -> result
+          {:timeout, _task} -> fail.(target(item), {:target, {:exit, :timeout}})
+          {:exit, reason} -> fail.(target(item), {:target, {:exit, reason}})
+        end
 
-        result =
-          case Task.yield(task, remaining(item_deadline)) do
-            {:ok, {finished_at, result}} when finished_at <= item_deadline ->
-              result
-
-            {:ok, _late_result} ->
-              fail.(target(item), {:target, {:exit, :timeout}})
-
-            {:exit, reason} ->
-              fail.(target(item), {:target, {:exit, reason}})
-
-            nil ->
-              Task.shutdown(task, :brutal_kill)
-              fail.(target(item), {:target, {:exit, :timeout}})
-          end
-
-        {to_string(target(item)), result}
-      end)
-
-    Enum.map(results, fn
-      {:current_pr_recheck, target, _, _, _, _, _} -> Map.fetch!(replacements, to_string(target))
-      result -> result
+      {to_string(target(item)), result}
     end)
   end
 
@@ -91,6 +89,10 @@ defmodule Aiur.Events.GithubCIPoller.CurrentPullRequestRecheck do
         {System.monotonic_time(:millisecond), result}
       end)
 
+    await_until(task, deadline_ms)
+  end
+
+  defp await_until(task, deadline_ms) do
     case Task.yield(task, remaining(deadline_ms)) do
       {:ok, {finished_at, result}} when finished_at <= deadline_ms ->
         {:ok, result}

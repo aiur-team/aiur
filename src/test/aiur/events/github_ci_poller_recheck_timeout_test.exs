@@ -4,21 +4,7 @@ defmodule Aiur.Events.GithubCIPollerRecheckTimeoutTest do
 
   alias Aiur.Events.GithubCIPoller.CurrentPullRequestRecheck
   alias Aiur.GitHub.ResourceStore
-
-  defmodule BlockingRequest do
-    use GenServer
-
-    def start_link(owner), do: GenServer.start_link(__MODULE__, owner)
-
-    @impl GenServer
-    def init(owner), do: {:ok, owner}
-
-    @impl GenServer
-    def handle_call(:block, _from, owner) do
-      send(owner, :request_blocked)
-      {:noreply, owner}
-    end
-  end
+  alias Aiur.TestSupport.CIPollerFixture.BlockingRequest
 
   setup :ci_poller_env
 
@@ -164,5 +150,67 @@ defmodule Aiur.Events.GithubCIPollerRecheckTimeoutTest do
              %{target: "42", decision: :passed},
              %{target: "43", decision: :pending, error: {:target, {:exit, :timeout}}}
            ] = Task.await(resolve_task, 1_000)
+  end
+
+  test "final completion work respects the poll concurrency cap" do
+    key = ResourceStore.key_for_repo(:branch_pull_request_listing_all, "owner/repo", "open:1")
+    ResourceStore.drop_data(key)
+    on_exit(fn -> ResourceStore.drop_data(key) end)
+
+    parent = self()
+    targets = Enum.map(1..5, &Integer.to_string/1)
+
+    request_fun = fn %{url: url} ->
+      assert String.contains?(url, "/pulls?")
+
+      {:ok,
+       %{
+         status: 200,
+         body:
+           Enum.map(targets, fn target ->
+             %{
+               "number" => String.to_integer(target),
+               "head" => pr_head("aiur/#{target}", "sha-#{target}"),
+               "base" => %{"ref" => "main"}
+             }
+           end)
+       }}
+    end
+
+    now = System.monotonic_time(:millisecond)
+    deadline = now + 5_000
+    opts = [repo: "owner/repo", request_fun: request_fun, max_concurrency: 2]
+
+    pending =
+      Enum.map(targets, fn target ->
+        pr_number = String.to_integer(target)
+        target_opts = Keyword.put(opts, :target_deadline_ms, deadline)
+        {:current_pr_recheck, target, pr_number, "sha-#{target}", [], %{}, target_opts}
+      end)
+
+    complete = fn target, _pr_number, _pr, _head, _runs, _status, _opts ->
+      send(parent, {:completion_started, target, self()})
+      receive do: (:release -> %{target: target, decision: :passed})
+    end
+
+    resolver =
+      Task.async(fn ->
+        CurrentPullRequestRecheck.resolve(pending, opts, complete, fn target, reason ->
+          %{target: target, decision: :pending, error: reason}
+        end)
+      end)
+
+    first_batch = for _ <- 1..2, do: receive_barrier({:completion_started, _target, _pid})
+    refute_receive {:completion_started, _, _}, 50
+    Enum.each(first_batch, fn {:completion_started, _, pid} -> send(pid, :release) end)
+
+    second_batch = for _ <- 1..2, do: receive_barrier({:completion_started, _target, _pid})
+    refute_receive {:completion_started, _, _}, 50
+    Enum.each(second_batch, fn {:completion_started, _, pid} -> send(pid, :release) end)
+
+    {:completion_started, _, final_pid} = receive_barrier({:completion_started, _target, _pid})
+    send(final_pid, :release)
+
+    assert Enum.map(Task.await(resolver, 1_000), & &1.decision) == List.duplicate(:passed, 5)
   end
 end
