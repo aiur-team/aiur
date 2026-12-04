@@ -5,7 +5,7 @@ defmodule Aiur.CodingAgent.HeadroomDispatchTest do
   alias Aiur.Accounts.UsageReadings
   alias Aiur.AgentRunner.{DispatchSelectionEvent, SessionLifecycle}
   alias Aiur.CodingAgent
-  alias Aiur.CodingAgent.HeadroomDispatch
+  alias Aiur.CodingAgent.{HeadroomDispatch, SmartDispatch}
   alias Aiur.Config.Schema
   alias Aiur.Issue
   alias Aiur.ModelAvailability
@@ -181,7 +181,7 @@ defmodule Aiur.CodingAgent.HeadroomDispatchTest do
 
       routes = ["claude@everdred", "codex", "claude@default"]
       base = [priority: routes, routing_candidates: %{3 => routes}, usage_snapshot: snapshot, now: now, capacity_policy: %{default_burn_percent_per_hour: 0.5}]
-      on_exit(fn -> Aiur.CodingAgent.SmartDispatch.reset(smart_cache: :headroom_dispatch_test) end)
+      on_exit(fn -> SmartDispatch.reset(smart_cache: :headroom_dispatch_test) end)
 
       assert {:ok, %Issue{selected_account: "everdred"}} = select(ticket(), base)
       assert {:ok, %Issue{selected_backend: "claude", selected_account: "default"} = issue} = select(ticket(), base ++ [account_selection: "smart", smart_cache: :headroom_dispatch_test])

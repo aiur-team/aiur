@@ -238,13 +238,15 @@ and no account runs dry early. Classes, best first:
 6. `exhausted`: no usage left; never chosen.
 
 Within a class the `agent.priority` order holds, so with every account fresh
-and healthy the choice equals the static order. To stop accounts flapping
-between classes, an account leaves `expiring` only when its waste falls below
+and healthy the choice equals the static order.
+
+To stop flapping, an account leaves `expiring` only when its waste falls below
 half the threshold, and leaves `at_risk` only when it would last to its reset.
-The classes are reused for `recompute_seconds` (300); an account whose reading
-shows it exhausted is never chosen from the cache. The selection reason in
-`aiur agents` names each account's class and why, for example
-`smart: claude/default=41% expiring (resets in 9h with 23% unused)`.
+Classes are reused for `recompute_seconds` (300), but never to choose an
+account whose reading shows it exhausted.
+
+The selection reason in `aiur agents` names each account's class and why, for
+example `smart: claude/default=41% expiring (resets in 9h with 23% unused)`.
 
 ## Machine capacity across projects
 
