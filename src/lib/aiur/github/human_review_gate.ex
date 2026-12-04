@@ -8,7 +8,7 @@ defmodule Aiur.GitHub.HumanReviewGate do
   """
 
   alias Aiur.Config
-  alias Aiur.GitHub.HumanReviewEvidence
+  alias Aiur.GitHub.{HumanReviewEvidence, HumanReviewNoPr}
 
   alias Aiur.GitHub.{Access, BotIdentity, HumanReviewMergeability, PullRequests, ReviewThreads, StatePolicy}
 
@@ -146,25 +146,13 @@ defmodule Aiur.GitHub.HumanReviewGate do
         end
 
       {:ok, nil} ->
-        verify_no_pr_handoff(context, check_base?)
+        HumanReviewNoPr.verify(context, check_base?)
 
       {:ok, _pr} ->
         :ok
 
       {:error, _reason} = error ->
         error
-    end
-  end
-
-  # A human-review handoff with no open PR is only legitimate when the worker raised a Command (#8691).
-  defp verify_no_pr_handoff(_context, false), do: :ok
-
-  defp verify_no_pr_handoff(context, true) do
-    open_commands = Keyword.get(context.opts, :open_blocking_commands_fun, &Aiur.Commands.open_blocking_decision_ids/1)
-
-    case open_commands.([context.issue_number]) do
-      {:ok, [_ | _]} -> :ok
-      _none_or_unavailable -> {:error, {:no_pull_request_for_review, context.issue_number}}
     end
   end
 
