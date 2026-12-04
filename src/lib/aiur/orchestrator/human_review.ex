@@ -257,9 +257,16 @@ defmodule Aiur.Orchestrator.HumanReview do
     if TrackerTasks.same_runner?(Map.get(current.running, issue.id), entry) and
          not LifecycleFence.handoff_blocked?(current, issue) do
       case on_success do
-        fun when is_function(fun, 1) -> fun.(current)
-        {:fresh_takeover, pr, head_sha, takeover_opts} -> ReworkTakeover.dispatch(current, %{issue | state: target_state}, entry, pr, head_sha, takeover_opts)
-        _ -> Reconciler.maybe_reactivate_or_refresh(current, %{issue | state: target_state})
+        fun when is_function(fun, 1) ->
+          current
+          |> Reconciler.maybe_reactivate_or_refresh(%{issue | state: target_state})
+          |> fun.()
+
+        {:fresh_takeover, pr, head_sha, takeover_opts} ->
+          ReworkTakeover.dispatch(current, %{issue | state: target_state}, entry, pr, head_sha, takeover_opts)
+
+        _ ->
+          Reconciler.maybe_reactivate_or_refresh(current, %{issue | state: target_state})
       end
     else
       current
