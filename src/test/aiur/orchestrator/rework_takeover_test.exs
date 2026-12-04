@@ -29,7 +29,7 @@ defmodule Aiur.Orchestrator.ReworkTakeoverTest do
     assert dispatch_opts[:fresh_session]
     assert dispatch_opts[:prior_work]
     assert dispatch_opts[:rework_head_sha] == "head-a"
-    refute_receive {:dispatch, _, _}, 100
+    refute_receive {:dispatch, _, _, _}, 100
 
     ReworkTakeover.dispatch(next, issue, nil, pr, "head-b", opts)
     assert_receive {:dispatch, %{state: "rework"}, %{head_ref: "aiur/6121-fix", number: 42}, next_opts}, 1000
