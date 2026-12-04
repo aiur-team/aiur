@@ -196,15 +196,11 @@ defmodule Aiur.Orchestrator.HumanReview do
           end
         )
 
-      {:skip, bound_reason, state} ->
+      {:skip, :rework_attempt_limit_reached = bound_reason, state} ->
         Logger.warning("human-review rework revert stopped by rework-attempt bound: #{State.issue_context(issue)} reason=#{inspect(bound_reason)}")
 
-        if bound_reason == :rework_attempt_limit_reached do
-          takeover_opts = Keyword.merge(Keyword.get(rework_opts, :takeover_opts, []), Keyword.take(rework_opts, [:emit_alert_fun]))
-          revert_human_review_state(state, issue, issue_key, "rework", "starting automatic fixer takeover", {:fresh_takeover, pr, head_sha, takeover_opts})
-        else
-          state
-        end
+        takeover_opts = Keyword.merge(Keyword.get(rework_opts, :takeover_opts, []), Keyword.take(rework_opts, [:emit_alert_fun]))
+        revert_human_review_state(state, issue, issue_key, "rework", "starting automatic fixer takeover", {:fresh_takeover, pr, head_sha, takeover_opts})
     end
   end
 
