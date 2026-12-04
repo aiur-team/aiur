@@ -52,6 +52,8 @@ defmodule Aiur.Accounts.Headroom do
   @type status :: :known | :low | :unknown | :exhausted
 
   @type scored :: %{
+          # Set by `Aiur.CodingAgent.SmartDispatch` (#8684).
+          optional(:smart) => %{class: atom(), reason: String.t()},
           candidate: candidate(),
           status: status(),
           remaining: float() | nil,
@@ -96,6 +98,7 @@ defmodule Aiur.Accounts.Headroom do
   `claude/everdred=64%`, `codex=unknown`, `claude/default=exhausted`.
   """
   @spec label(scored()) :: String.t()
+  def label(%{candidate: candidate, smart: %{class: class, reason: reason}} = scored), do: name(candidate) <> "=" <> value(scored) <> " #{class} (#{reason})"
   def label(%{candidate: candidate} = scored), do: name(candidate) <> "=" <> value(scored)
 
   @doc "One line that names the choice and every alternative's score."
@@ -104,7 +107,7 @@ defmodule Aiur.Accounts.Headroom do
 
   def summary(chosen, ranked) do
     alternatives = Enum.reject(ranked, &(&1.index == chosen.index))
-    base = "headroom: " <> label(chosen)
+    base = if(Map.has_key?(chosen, :smart), do: "smart: ", else: "headroom: ") <> label(chosen)
     if alternatives == [], do: base, else: base <> "; alternatives " <> Enum.map_join(alternatives, ", ", &label/1)
   end
 

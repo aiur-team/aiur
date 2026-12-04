@@ -1,6 +1,6 @@
 defmodule Aiur.CodingAgent.HeadroomDispatch do
   @moduledoc """
-  Claim-time selection for `agent.account_selection: headroom` (#3960).
+  Claim-time selection for `agent.account_selection: headroom` (#3960) and `smart` (#8684).
 
   `Aiur.CodingAgent.select_for_dispatch/2` calls `select/3` when the policy is
   on. This module builds the candidate set, gathers one usage reading per
@@ -39,15 +39,15 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   alias Aiur.Accounts.Availability
   alias Aiur.Accounts.{Headroom, UsageReadings}
   alias Aiur.{CodexProber, CodingAgent, Config, Issue, ModelAvailability}
-  alias Aiur.CodingAgent.{CapacityGate, UsageFloorGate}
+  alias Aiur.CodingAgent.{CapacityGate, PriorityOrder, SmartDispatch, UsageFloorGate}
   alias Aiur.Config.RoutingValue
 
-  @policy "headroom"
+  @policies ~w(headroom smart)
   @ledger_windows [{"hourly", "short"}, {"weekly", "weekly"}, {"monthly", "monthly"}]
 
-  @doc "Whether `agent.account_selection` is `headroom`. Pass `account_selection:` to override."
+  @doc "Whether `agent.account_selection` is `headroom` or `smart`. Pass `account_selection:` to override."
   @spec enabled?(keyword()) :: boolean()
-  def enabled?(opts \\ []), do: Keyword.get_lazy(opts, :account_selection, &configured_selection/0) == @policy
+  def enabled?(opts \\ []), do: selection(opts) in @policies
 
   @doc """
   Chooses the backend, route and account for one claim.
@@ -131,7 +131,10 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
     windows =
       for {key, label} <- @ledger_windows, used = window_used(Map.get(entry, key), now), into: %{}, do: {label, used}
 
-    if windows == %{}, do: nil, else: with_age(%{windows: windows, source: "ledger"}, parse_time(entry["observed_at"]), now, opts)
+    resets =
+      for {key, label} <- @ledger_windows, Map.has_key?(windows, label), reset = ledger_reset(Map.get(entry, key)), into: %{}, do: {label, reset}
+
+    if windows == %{}, do: nil, else: with_age(%{windows: windows, resets: resets, source: "ledger"}, parse_time(entry["observed_at"]), now, opts)
   end
 
   @doc "Readings older than this many seconds score as unknown. Pass `max_reading_age_seconds:` to override."
@@ -157,13 +160,20 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
         routes -> routes
       end
 
-    candidates = routes |> order_by_priority(opts) |> Enum.flat_map(&expand(&1, &1, opts))
+    candidates =
+      routes
+      |> Enum.map(&RoutingValue.strip_account/1)
+      |> Enum.uniq()
+      |> order_by_priority(opts)
+      |> Enum.flat_map(&expand(&1, &1, opts))
+      |> PriorityOrder.order(opts)
+
     readings = readings(candidates, opts)
     # The capacity policy holds or defers a candidate; the rest keep their score (#7504, #7889).
     %{allowed: allowed, floor_held: held, entries: entries} = CapacityGate.evaluate(candidates, readings, opts)
     UsageFloorGate.record(held, Enum.map(candidates, &UsageFloorGate.label/1), opts)
 
-    case select_by_backend(allowed, readings) do
+    case if(selection(opts) == "smart", do: SmartDispatch.select(allowed, readings, opts), else: select_by_backend(allowed, readings)) do
       {:ok, chosen, ranked} ->
         {:ok, apply_choice(issue, chosen, ranked, false, opts, entries)}
 
@@ -191,7 +201,7 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
     readings = readings(candidates, opts)
     %{allowed: allowed, entries: entries} = CapacityGate.evaluate(candidates, readings, Keyword.put(opts, :pinned, true))
 
-    case Headroom.select(allowed, readings) do
+    case if(selection(opts) == "smart", do: SmartDispatch.select(allowed, readings, opts), else: Headroom.select(allowed, readings)) do
       _held when allowed == [] ->
         {:all_limited, [backend]}
 
@@ -208,7 +218,7 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   defp select_by_backend(candidates, readings) do
     ranked =
       candidates
-      |> Enum.chunk_by(& &1.backend)
+      |> Enum.chunk_by(&{&1.priority_index, &1.backend})
       |> Enum.flat_map(&Headroom.rank(&1, readings))
       |> Enum.with_index()
       |> Enum.map(fn {candidate, index} -> %{candidate | index: index} end)
@@ -365,7 +375,8 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
 
   defp meter_reading(%{reading: %{windows: windows}} = entry, now, opts) when is_list(windows) do
     used = for %{window: window, used_percent: percent} when window in ["five_hour", "seven_day"] and is_number(percent) <- windows, into: %{}, do: {window, percent}
-    if used == %{}, do: nil, else: with_age(%{windows: used, source: "meter"}, parse_time(entry[:observed_at]), now, opts)
+    resets = for %{window: window, resets_at: %DateTime{} = at} <- windows, Map.has_key?(used, window), into: %{}, do: {window, at}
+    if used == %{}, do: nil, else: with_age(%{windows: used, resets: resets, source: "meter"}, parse_time(entry[:observed_at]), now, opts)
   end
 
   defp meter_reading(_entry, _now, _opts), do: nil
@@ -430,6 +441,10 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
 
   defp window_used(_window, _now), do: nil
 
+  defp ledger_reset(%{"reset_at" => value}) when is_integer(value), do: DateTime.from_unix!(value)
+  defp ledger_reset(%{"reset_at" => value}), do: parse_time(value)
+  defp ledger_reset(_window), do: nil
+
   defp reset_passed?(nil, _now), do: false
   defp reset_passed?(value, now) when is_integer(value), do: value <= DateTime.to_unix(now)
 
@@ -450,6 +465,8 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
 
   defp account_backend("claude-repl"), do: "claude"
   defp account_backend(backend), do: backend
+
+  defp selection(opts), do: Keyword.get_lazy(opts, :account_selection, &configured_selection/0)
 
   defp configured_selection do
     Config.settings!().agent.account_selection

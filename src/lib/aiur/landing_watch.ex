@@ -17,6 +17,7 @@ defmodule Aiur.LandingWatch do
     Journal,
     LandingReconciliation,
     LocalRead,
+    MainRedRearm,
     MergeQueueHead,
     Observer,
     PolicyLanding,
@@ -79,6 +80,7 @@ defmodule Aiur.LandingWatch do
   def handle_info({:event, %{topic: "system.main.ci.failed.resolved", red_since: red_since, recovered_at: recovered_at}}, state)
       when is_integer(red_since) and is_integer(recovered_at) and red_since <= recovered_at do
     window = {red_since, recovered_at}
+    _ = MainRedRearm.open_window(window, state.opts)
 
     case state.task do
       nil ->
