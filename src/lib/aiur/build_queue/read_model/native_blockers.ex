@@ -10,7 +10,12 @@ defmodule Aiur.BuildQueue.ReadModel.NativeBlockers do
           queue && queue.kind == :build_order,
           do: item.issue_id
 
-    ids = document.items |> Enum.map(& &1.issue_id) |> Enum.uniq() |> Enum.reject(&(&1 in build_order_ids))
+    # A closed member is never blocked (as in Beads): its blockers are not worth observing.
+    ids =
+      document.items
+      |> Enum.map(& &1.issue_id)
+      |> Enum.uniq()
+      |> Enum.reject(&(&1 in build_order_ids or match?(%{open?: false}, Map.get(observations, &1))))
 
     Map.new(ids, &{&1, blocker_result(&1, observations, tracker, terminal_states)})
     |> Map.reject(fn {_id, result} -> result == :skip end)
