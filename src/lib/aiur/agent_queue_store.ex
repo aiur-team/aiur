@@ -374,18 +374,20 @@ defmodule Aiur.AgentQueueStore do
 
   @spec restore_delivered(t(), String.t()) :: {t(), [AgentQueueItem.t()]}
   def restore_delivered(%__MODULE__{} = store, target_issue_identifier) when is_binary(target_issue_identifier) do
-    TargetIndex.update_delivered_items(store, target_issue_identifier, fn item ->
-      %{
-        item
-        | status: :pending,
-          delivered_at: nil,
-          provider_delivered_at: nil,
-          provider_turn_id: nil,
-          failed_at: nil,
-          failure_reason: nil
-      }
-    end)
+    TargetIndex.update_delivered_items(store, target_issue_identifier, &restore_if_unacknowledged/1)
   end
+
+  defp restore_if_unacknowledged(%AgentQueueItem{provider_delivered_at: nil} = item) do
+    %{
+      item
+      | status: :pending,
+        delivered_at: nil,
+        failed_at: nil,
+        failure_reason: nil
+    }
+  end
+
+  defp restore_if_unacknowledged(item), do: item
 
   @spec fail_delivered(t(), String.t(), term()) :: {t(), [AgentQueueItem.t()]}
   def fail_delivered(%__MODULE__{} = store, target_issue_identifier, reason) when is_binary(target_issue_identifier) do

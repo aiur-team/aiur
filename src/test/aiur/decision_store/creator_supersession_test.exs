@@ -59,6 +59,46 @@ defmodule Aiur.DecisionStore.CreatorSupersessionTest do
     assert {:ok, [%{type: :requested}]} = DecisionStore.audit_history(first_id, store)
   end
 
+  test "an answer to a superseded creator Command is accepted as its original verdict", %{dir: dir} do
+    parent = self()
+
+    dispatcher = fn decision, _opts ->
+      answer = Decision.active_answer(decision)
+      send(parent, {:creator_verdict_dispatched, decision.decision_id, answer.custom_response, decision.decision_status})
+      {:ok, %{status: :accepted, item: %{id: 812}}}
+    end
+
+    store = start_store!(dir, dispatcher: dispatcher, dispatch_delay_ms: 0)
+    prior = ask(store, "Which title should we use?", %{"audience" => "creator"})
+    replacement = ask(store, "Which subtitle should we use?", %{"audience" => "creator"})
+
+    assert {:ok, %{status: :accepted, decision: %{decision_status: :decided, answer: %{custom_response: "Original title"}}}} =
+             answer(store, prior.decision_id, %{
+               "expected_version" => prior.version,
+               "idempotency_key" => "late-title-verdict",
+               "custom_response" => "Original title"
+             })
+
+    assert {:ok, %{decision_status: :decided, answer: %{custom_response: "Original title"}}} =
+             DecisionStore.get(prior.decision_id, store)
+
+    assert {:ok, %{decision_status: :open, answer: nil}} = DecisionStore.get(replacement.decision_id, store)
+    assert_receive {:creator_verdict_dispatched, id, "Original title", :decided}, 2_000
+    assert id == prior.decision_id
+
+    unrelated = ask(store, "Use a blue background?", %{"audience" => "creator"})
+
+    assert {:ok, %{status: :accepted}} =
+             DecisionStore.moot(unrelated.decision_id, %{"reason_class" => "ticket_closed"}, [actor: %{kind: :operator, id: "dashboard"}], store)
+
+    assert {:error, {:conflict, :moot}} =
+             answer(store, unrelated.decision_id, %{
+               "expected_version" => unrelated.version,
+               "idempotency_key" => "answer-unrelated-moot",
+               "custom_response" => "Use orange"
+             })
+  end
+
   # Future regression guard for treating a partial write as an ungrouped request.
   test "failed attribution does not supersede a grouped Command", %{dir: dir} do
     reservations = :atomics.new(1, [])
