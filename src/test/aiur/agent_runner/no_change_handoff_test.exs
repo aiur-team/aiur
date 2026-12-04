@@ -34,8 +34,8 @@ defmodule Aiur.AgentRunner.NoChangeHandoffTest do
 
     assert_received {:verified, "/workspace", "main", @commit}
     assert_received {:state, "done"}
-    assert Enum.map(Agent.get(events, & &1), &elem(&1, 0)) == [:comment, :state]
-    assert Agent.get(events, & &1) |> hd() |> elem(1) =~ "recorded disposition `done`"
+    assert Enum.map(Agent.get(events, & &1), &elem(&1, 0)) == [:state, :comment]
+    assert Agent.get(events, & &1) |> Enum.find(&(elem(&1, 0) == :comment)) |> elem(1) =~ "requesting disposition `done`"
   end
 
   test "creator-facing ticket goes to Executor review after evidence verification" do
@@ -82,11 +82,17 @@ defmodule Aiur.AgentRunner.NoChangeHandoffTest do
     opts = [
       base_branch: "main",
       no_change_verifier: fn _, _, _ -> :ok end,
-      no_change_comment_writer: fn _, _ -> flunk("must not claim completion") end,
+      no_change_comment_writer: fn _, body ->
+        send(self(), {:comment, body})
+        :ok
+      end,
       no_change_state_writer: fn _, _ -> {:error, :worker_cannot_mark_ticket_done} end
     ]
 
     assert {:error, :worker_cannot_mark_ticket_done} = NoChangeHandoff.finish(issue([]), evidence(), "/workspace", opts)
+    assert_received {:comment, body}
+    assert body =~ "requesting disposition `done`"
+    refute body =~ "recorded disposition `done`"
   end
 
   defp issue(labels), do: %Issue{id: 8205, identifier: "8205", labels: labels}
