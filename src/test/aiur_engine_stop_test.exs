@@ -219,6 +219,19 @@ defmodule AiurEngineStopTest do
     assert out =~ "KILL:-KILL 4242"
   end
 
+  test "kill_beams_matching stops waiting when shutdown polling falls behind wall time" do
+    script = """
+    pgrep() { printf '4242\\n'; }
+    kill() { printf 'KILL:%s\\n' "$*"; }
+    sleep() { printf 'SLEEP:%s\\n' "$*"; SECONDS=$((SECONDS + 40)); }
+    kill_beams_matching 'aiur-grace' 300
+    """
+
+    {out, 0} = run_sourced_engine(script, [])
+
+    assert String.split(out, "\n", trim: true) == ["KILL:-TERM 4242", "SLEEP:0.1", "KILL:-KILL 4242"]
+  end
+
   test "kill_beams_matching falls back deterministically for invalid grace values" do
     events = Aiur.TestSupport.tmp_root!("aiur-invalid-grace")
     File.write!(events, "")

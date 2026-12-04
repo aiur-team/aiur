@@ -191,8 +191,9 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
 
   def handle_call({:delete, identifier}, _from, %{health: :healthy} = state) when is_binary(identifier) do
     case find_by_identifier(state.records, identifier) do
-      {:ok, _key, %Record{state: :budget_exhausted, effects: %{tracker_transition: transition}}} when transition != :completed ->
-        {:reply, {:error, :exhaustion_transition_pending}, state}
+      # The exhausted record is the durable fence admission reads; there is no top-up, so it stays.
+      {:ok, _key, %Record{state: :budget_exhausted, effects: effects}} ->
+        {:reply, {:error, if(effects.tracker_transition == :completed, do: :spend_cap_exhausted, else: :exhaustion_transition_pending)}, state}
 
       {:ok, key, _record} ->
         case persist_records(state, Map.delete(state.records, key)) do

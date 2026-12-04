@@ -7,7 +7,11 @@ defmodule Aiur.Workspace.Provisioner.AgentSupport do
 
   @spec support_modules(:local | :remote) :: [module()]
   def support_modules(scope) do
-    tail = if scope == :local, do: [Aiur.AgentBuildGuard, Aiur.AgentScratch, Aiur.Workspace.AttributionGuard], else: [Aiur.AgentScratch]
+    tail =
+      if scope == :local,
+        do: [Aiur.AgentBuildGuard, Aiur.AgentScratch, Aiur.Workspace.AttributionGuard],
+        else: [Aiur.AgentScratch, Aiur.Workspace.AttributionGuard]
+
     [Aiur.AgentSkills] ++ registered_modules() ++ tail
   end
 
