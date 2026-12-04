@@ -135,9 +135,9 @@ The bracketed suffix in `aiur agents` and `aiur status` also gives the capacity 
 - When the policy allows no source, a queued row reads `waiting: no authorized source:` with one clause per source, such as `codex limited; claude/default Executor reserve (reading 25% left, reserve 30%)`.
 - A reading with no value reads `usage unknown`, and a limited source reads `exhausted`; neither shows a percentage. A stale reading adds `stale`, and one with no observation time reads `age unknown`.
 
-An unrecorded start reads `since unknown`, never zero. Dependency and lifetime-latch waits always read `since unknown`: a blocker edge has no recorded start, and the latch stores only a dispatch count.
+An unrecorded start, dependency wait or lifetime-latch wait reads `since unknown`. Blocker edges have no recorded start, and lifetime latches store only a dispatch count. Retry rows read `since daemon start <UTC time>` because retry state resets on daemon restart.
 
-`status`, `agents` and `watch` always print the fleet snapshot age, including fresh snapshots, as in `FLEET SNAPSHOT 2s old` and `CAPACITY OBSERVATION 2s old`. Rows carry their own observation age. A missing observation renders `age unavailable`, never zero. Retry rows read `since daemon start <UTC time>`, because retry state resets on daemon restart.
+`status`, `agents` and `watch` print ages such as `FLEET SNAPSHOT 2s old` and `CAPACITY OBSERVATION 2s old`. A stale fleet view shows the last good snapshot with its age. Fleet projection runs independently of dispatch. Rows carry their own observation age. A missing observation renders `age unavailable`.
 
 JSON observations report group ages. `per_ticket.oldest_ticket_id` and `oldest_age_ms` identify the oldest retained ticket, which can predate the newest observation after a partial poll. Capacity slots use capture time; cached load uses `capacity.dispatch_observation`. Startup evidence is in `<repo>.<ticket>.startup-failures.ndjson` under run logs.
 
