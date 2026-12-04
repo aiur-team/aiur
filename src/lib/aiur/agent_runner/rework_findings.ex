@@ -9,7 +9,7 @@ defmodule Aiur.AgentRunner.ReworkFindings do
   lines inside code fences are not.
   """
 
-  alias Aiur.{Orchestrator.ReworkGate, PRLifecycle.PostAgentRouting, PRLifecycle.ReviewFindings, Tracker}
+  alias Aiur.{Orchestrator.ReworkGate, PRLifecycle.ReviewFindings, Tracker}
 
   @type finding :: %{id: String.t(), file: String.t() | nil, line: String.t() | nil, ask: String.t()}
 
@@ -84,16 +84,14 @@ defmodule Aiur.AgentRunner.ReworkFindings do
   end
 
   defp blocking_review_rounds(reviews) do
-    blocking_reviewers =
-      reviews
-      |> PostAgentRouting.blocking_reviews()
-      |> MapSet.new(&get_in(&1, ["user", "login"]))
-
     reviews
     |> Enum.group_by(&get_in(&1, ["user", "login"]))
-    |> Enum.flat_map(fn {reviewer, submissions} ->
-      if MapSet.member?(blocking_reviewers, reviewer) do
-        active_review_rounds(submissions)
+    |> Enum.flat_map(fn {_reviewer, submissions} ->
+      authoritative = Enum.filter(submissions, &(&1[:authoritative] == true))
+      latest = Enum.max_by(authoritative, &{&1["submitted_at"], &1["id"]}, fn -> %{} end)
+
+      if latest != %{} and blocking_review?(latest) do
+        active_review_rounds(authoritative)
       else
         []
       end
@@ -104,7 +102,7 @@ defmodule Aiur.AgentRunner.ReworkFindings do
   defp active_review_rounds(reviews) do
     latest_clear =
       reviews
-      |> Enum.filter(&(&1["state"] in ["APPROVED", "DISMISSED"]))
+      |> Enum.filter(&(&1[:authoritative] == true and &1["state"] in ["APPROVED", "DISMISSED"]))
       |> Enum.map(&{&1["submitted_at"], &1["id"]})
       |> Enum.max(fn -> nil end)
 

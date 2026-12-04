@@ -16,6 +16,7 @@ R-declared	Aiur.Orchestrator	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
 R-declared	Aiur.Orchestrator.DispatchPolicy	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
 R-declared	Aiur.Orchestrator.MergedPullRequestFinder	#8255 agent no-op handoff shares merged-ticket detection with ci-wait recovery
 R-declared	Aiur.Orchestrator.ReworkGate	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
+R-declared	Aiur.PRLifecycle.ReviewFindings	#6121 Rework findings reuse the PR lifecycle's authoritative blocking-review parser.
 R-declared	Aiur.Orchestrator.StatusReason	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
 R-declared	Aiur.Orchestrator.TicketTransition	#3306 sanctioned lifecycle owner; replaces direct tracker writes without moving caller decisions
 R-declared	Aiur.Orchestrator.TokenAccounting.Payloads	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
@@ -40,6 +41,7 @@ R-down	Aiur.Orchestrator	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-down	Aiur.Orchestrator.DispatchPolicy	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-down	Aiur.Orchestrator.MergedPullRequestFinder	#8255 agent no-op handoff shares merged-ticket detection with ci-wait recovery
 R-down	Aiur.Orchestrator.ReworkGate	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
+R-down	Aiur.PRLifecycle.ReviewFindings	#6121 Rework findings reuse the PR lifecycle's authoritative blocking-review parser.
 R-down	Aiur.Orchestrator.StatusReason	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-down	Aiur.Orchestrator.TicketTransition	#3306 sanctioned lifecycle owner; replaces direct tracker writes without moving caller decisions
 R-down	Aiur.Orchestrator.TokenAccounting.Payloads	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
@@ -59,6 +61,8 @@ R-optional	Aiur.Opencode.ActiveTurns	baseline 22b2fa407c5d4218d25d63b1aa17472aec
 R-optional	Aiur.Opencode.ApiClient	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-optional	Aiur.Opencode.SessionWriterRegistry	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-optional	Aiur.Opencode.TurnMarkers	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
+R-optional	Aiur.PRLifecycle.ReviewFindings	#6121 Rework findings reuse the PR lifecycle's authoritative blocking-review parser.
 R-optional	Aiur.Usage.Headless.Emitter	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
+R-private	Aiur.PRLifecycle.ReviewFindings	#6121 Rework findings reuse the PR lifecycle's authoritative blocking-review parser.
 R-private	Aiur.BuildOrder.EpicOverrides	MP-R1-C8-T08: existing cross-component reference at src/lib/aiur/agent_runner/epic_setter.ex:12 (Aiur.AgentRunner.EpicSetter); facade tightening preserves current callers
 R-private	Aiur.BuildOrder.EpicOverrides.Override	MP-R1-C8-T08: existing cross-component reference at src/lib/aiur/agent_runner/epic_setter.ex:17 (Aiur.AgentRunner.EpicSetter); facade tightening preserves current callers
