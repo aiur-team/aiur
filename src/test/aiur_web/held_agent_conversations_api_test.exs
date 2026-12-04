@@ -106,6 +106,19 @@ defmodule AiurWeb.HeldAgentConversationsApiTest do
     refute_received {:published, _, _, _}
   end
 
+  test "a release interrupted after admission still fences messages on an exhausted cap", %{token: token} do
+    held = start_held(token)
+    Process.put(:queue_result, {:error, :timeout})
+    assert release_with_cap(held, token).status == 503
+    assert %{"status" => "releasing"} = Jason.decode!(request(:get, held["status_url"], token).resp_body)
+    sink = start_supervised!({MessageSink, self()})
+    EndpointStubs.put(orchestrator: sink, dashboard_writable: true)
+
+    Process.put(:cap, {:ok, %{"state" => "budget_exhausted"}})
+    assert request(:post, held["messages"], token, %{"text" => "keep going"}).status == 409
+    refute_received {:worker_message, _, _}
+  end
+
   test "a released conversation with an exhausted cap refuses messages", %{token: token} do
     held = start_held(token)
     assert release_with_cap(held, token).status == 200

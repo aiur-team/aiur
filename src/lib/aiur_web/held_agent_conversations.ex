@@ -33,12 +33,12 @@ defmodule AiurWeb.HeldAgentConversations do
     end
   end
 
-  @doc "Status for a message: a released conversation reactivates its agent, so it needs a cap that is not exhausted."
+  @doc "Status for a message: a releasing or released conversation reactivates its agent, so it needs a cap that is not exhausted."
   @spec message_status(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
   def message_status(id, opts) do
     case status(id, opts) do
       {:ok, %{status: "expired"}} -> {:error, :expired}
-      {:ok, %{status: "released", ticket: ticket}} = ok -> with :ok <- require_live_cap(ticket, opts), do: ok
+      {:ok, %{status: status, ticket: ticket}} = ok when status in ~w(releasing released) -> with :ok <- require_live_cap(ticket, opts), do: ok
       result -> result
     end
   end
