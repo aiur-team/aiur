@@ -66,6 +66,35 @@ defmodule Aiur.Orchestrator.TicketInputTest do
     assert [%{action_id: ^action_id}] = AgentQueueStore.list_pending(routed.queue_store, issue.identifier)
   end
 
+  test "a PR review comment older than a creator verdict does not withdraw or wake the review" do
+    issue = issue("in-progress")
+    action_id = "action-#{issue.identifier}"
+
+    {queue_store, _verdict} =
+      Aiur.AgentQueue.operator_message(issue.identifier, "new creator verdict",
+        action_id: action_id,
+        correlation: %{decision_id: "decision-#{issue.identifier}", action_id: action_id},
+        persist_across_restart?: true
+      )
+      |> then(&AgentQueueStore.enqueue(AgentQueueStore.new(), &1))
+
+    state = %{state(issue, :working) | queue_store: queue_store}
+
+    event = %{
+      topic: "ticket.#{issue.identifier}.pr.review_comment",
+      source: :github,
+      author_trusted?: true,
+      review: %{"state" => "CHANGES_REQUESTED", "submitted_at" => DateTime.add(DateTime.utc_now(), -2, :second) |> DateTime.to_iso8601()},
+      comment: %{"created_at" => DateTime.add(DateTime.utc_now(), -2, :second) |> DateTime.to_iso8601()}
+    }
+
+    routed = EventTopics.route(state, event)
+
+    assert routed.queue_store == queue_store
+    assert [%{action_id: ^action_id}] = AgentQueueStore.list_pending(routed.queue_store, issue.identifier)
+    refute_received {:agent_queue_updated, _, _, _}
+  end
+
   test "an issue description edit queues its text and reopens CI-wait for a worker turn" do
     assert_parked_wake(issue("ci-wait"), :description, :paused)
   end
