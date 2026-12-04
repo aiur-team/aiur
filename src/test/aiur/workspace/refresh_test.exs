@@ -101,6 +101,61 @@ defmodule Aiur.Workspace.RefreshTest do
     refute File.exists?(before_run_marker)
   end
 
+  test "checked-in before_run hook aborts a stranded conflicting merge and preserves committed history", %{
+    workspace: workspace,
+    test_root: test_root
+  } do
+    repository = Path.expand("../../../..", __DIR__)
+    hook_file = Path.join(repository, ".aiur/hooks")
+    hook_contents = File.read!(hook_file)
+    [_, before_run] = Regex.run(~r/^before_run: \|\n((?:^ {2,}.*\n|^\n)*)/m, hook_contents)
+    script = before_run |> String.split("\n") |> Enum.map_join("\n", &String.replace_prefix(&1, "  ", ""))
+
+    init_repo!(workspace)
+    create_bare_remote!(test_root, workspace)
+    assert {_, 1} = System.cmd("git", ["-C", workspace, "merge", "--no-commit", "origin/main"], stderr_to_stdout: true)
+    assert git!(workspace, ["diff", "--name-only", "--diff-filter=U"]) == "README.md\n"
+    log_path = Path.join([workspace, "logs", "agent.md"])
+    File.mkdir_p!(Path.dirname(log_path))
+    File.write!(log_path, "existing workpad transcript\n")
+
+    script_path = Path.join(test_root, "before-run.sh")
+    File.write!(script_path, script)
+    File.chmod!(script_path, 0o755)
+
+    env = [
+      {"THIS_BASE_BRANCH", "main"},
+      {"AIUR_REPO_STATE_PATH", Path.join(test_root, "state")},
+      {"AIUR_TICKET_BRANCH", "feature"},
+      {"AIUR_GIT_NAME", "Test"},
+      {"AIUR_GIT_EMAIL", "test@example.com"},
+      {"THIS_REPOSITORY_URL", "unused"},
+      {"PATH", System.get_env("PATH")},
+      {"AIUR_AGENT_WORKSPACE", workspace},
+      {"AIUR_GIT_GUARD_DISABLED", "1"}
+    ]
+
+    test_git = Path.join(test_root, "git")
+    File.write!(test_git, "#!/bin/sh\nexec /usr/bin/git \"$@\"\n")
+    File.chmod!(test_git, 0o755)
+    script = Regex.replace(~r/(?m)(\s)git /, script, "\\1#{test_git} ")
+
+    File.write!(script_path, script)
+    assert {unmarked_output, 65} = System.cmd("bash", [script_path], cd: workspace, env: env, stderr_to_stdout: true)
+    assert unmarked_output =~ "Refusing to refresh workspace"
+    assert {_, 0} = System.cmd("git", ["-C", workspace, "rev-parse", "--verify", "-q", "MERGE_HEAD"], stderr_to_stdout: true)
+
+    original_head = git!(workspace, ["rev-parse", "HEAD"]) |> String.trim()
+    File.write!(Path.join([workspace, ".git", "aiur-before-run-merge"]), "origin/main\nfeature\n")
+    assert {output, 0} = System.cmd("bash", [script_path], cd: workspace, env: env, stderr_to_stdout: true)
+    assert output =~ "Aborted an interrupted workspace merge"
+    assert {_, 0} = System.cmd("git", ["-C", workspace, "merge-base", "--is-ancestor", original_head, "HEAD"], stderr_to_stdout: true)
+    assert {_, 1} = System.cmd("git", ["-C", workspace, "rev-parse", "--verify", "-q", "MERGE_HEAD"], stderr_to_stdout: true)
+    refute File.exists?(Path.join([workspace, ".git", "aiur-before-run-merge"]))
+    assert File.read!(log_path) =~ "Recovery record"
+    assert File.read!(log_path) =~ "committed history was preserved"
+  end
+
   test "run/3 exit-65 recreation restores the full agent support tree when checkout is clean", %{
     workspace: workspace,
     test_root: test_root
@@ -390,6 +445,26 @@ defmodule Aiur.Workspace.RefreshTest do
     File.write!(Path.join(repo, "README.md"), "initial\n")
     git!(["-C", repo, "add", "."])
     git!(["-C", repo, "commit", "--quiet", "-m", "initial"])
+  end
+
+  defp create_bare_remote!(test_root, workspace) do
+    remote = Path.join(test_root, "remote.git")
+    git!(["init", "--bare", "--quiet", "-b", "main", remote])
+    git!(workspace, ["remote", "add", "origin", remote])
+    git!(workspace, ["push", "--quiet", "-u", "origin", "HEAD:main"])
+    git!(workspace, ["fetch", "--quiet", "origin", "main"])
+    git!(workspace, ["checkout", "--quiet", "-b", "feature"])
+    File.write!(Path.join(workspace, "README.md"), "feature\n")
+    git!(workspace, ["commit", "--quiet", "-am", "feature"])
+
+    seed = Path.join(test_root, "remote-seed")
+    git!(["clone", "--quiet", remote, seed])
+    git!(seed, ["config", "user.email", "t@example.com"])
+    git!(seed, ["config", "user.name", "T"])
+    File.write!(Path.join(seed, "README.md"), "main changed\n")
+    git!(seed, ["commit", "--quiet", "-am", "main change"])
+    git!(seed, ["push", "--quiet", "origin", "main"])
+    git!(workspace, ["fetch", "--quiet", "origin", "main"])
   end
 
   defp git!(args) do
