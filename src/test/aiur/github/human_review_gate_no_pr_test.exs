@@ -1,7 +1,7 @@
 defmodule Aiur.GitHub.HumanReviewGateNoPrTest do
   use Aiur.TestSupport
 
-  alias Aiur.GitHub.HumanReviewGate
+  alias Aiur.GitHub.{HumanReviewGate, ResourceStore}
 
   @token_cache_key {Aiur.GitHub.Access.Token, :resolved_token}
 
@@ -21,8 +21,8 @@ defmodule Aiur.GitHub.HumanReviewGateNoPrTest do
     end)
 
     write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "owner/repo")
-    Aiur.GitHub.ResourceStore.reset()
-    on_exit(fn -> Aiur.GitHub.ResourceStore.reset() end)
+    ResourceStore.reset()
+    on_exit(fn -> ResourceStore.reset() end)
 
     request_fun = fn %{method: :get, url: url} = _req when is_binary(url) -> {:ok, %{status: 200, body: []}} end
     %{request_fun: request_fun}
