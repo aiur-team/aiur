@@ -15,6 +15,12 @@ defmodule Aiur.Capacity.ProjectionTest do
     assert p.resets_at == DateTime.add(@now, 9 * 3600)
   end
 
+  test "Codex ledger window labels project, and a passed reset does not" do
+    p = Projection.project(%{windows: %{"weekly" => 59}, resets: %{"weekly" => DateTime.add(@now, 9 * 3600)}}, 1.05, 2, @now)
+    assert_in_delta p.projected_waste_percent, 22.1, 1.0e-9
+    assert Projection.project(%{windows: %{"weekly" => 59}, resets: %{"weekly" => DateTime.add(@now, -60)}}, 1.0, 1, @now).resets_at == nil
+  end
+
   test "no running agents counts as one" do
     assert_in_delta Projection.project(reading(), 1.0, 0, @now).burn_percent_per_hour, 1.0, 1.0e-9
   end

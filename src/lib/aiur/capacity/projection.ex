@@ -7,7 +7,7 @@ defmodule Aiur.Capacity.Projection do
   learned burn) — never `0`.
   """
 
-  @order ~w(seven_day five_hour)
+  @order ~w(monthly seven_day weekly five_hour short)
   @keys [:resets_at, :hours_to_reset, :burn_percent_per_hour, :projected_waste_percent, :dry_in_hours]
 
   @type t :: %{
@@ -23,7 +23,7 @@ defmodule Aiur.Capacity.Projection do
   def project(%{stale: true}, _burn, _running, _now), do: unknown()
 
   def project(%{windows: windows, resets: %{} = resets}, burn, running, now) when is_map(windows) do
-    case Enum.find(@order, &(match?(%DateTime{}, resets[&1]) and is_number(windows[&1]))) do
+    case Enum.find(@order, &(match?(%DateTime{}, resets[&1]) and DateTime.compare(resets[&1], now) == :gt and is_number(windows[&1]))) do
       nil -> unknown()
       window -> figures(100.0 - min(max(windows[window], 0), 100), resets[window], burn, running, now)
     end
