@@ -13,7 +13,7 @@ else
 end'
 
 prepare_restart_handoff() {
-  local output
+  local output handoff_id
   output="$(AIUR_CONTROL_RPC_TIMEOUT_SECONDS=120 run_control_rpc "$AIUR_HANDOFF_PREPARE_EXPRESSION" 2>&1)" || {
     aiur_restart_phase="preflight_failed"
     aiur_restart_reason="handoff_preflight_rpc_failed"
@@ -26,14 +26,15 @@ prepare_restart_handoff() {
     return 1
   }
   printf '%s\n' "$output" | sed '/^__AIUR_HANDOFF__:/d; /^__AIUR_CONTROL_EXIT__:/d' >&2
-  AIUR_RESTART_HANDOFF_ID="$(printf '%s\n' "$output" | sed -n 's/^__AIUR_HANDOFF__://p')"
-  if ! [[ "$AIUR_RESTART_HANDOFF_ID" =~ ^[A-Za-z0-9_,-]+$ ]]; then
+  handoff_id="$(printf '%s\n' "$output" | sed -n 's/^__AIUR_HANDOFF__://p')"
+  if ! [[ "$handoff_id" =~ ^[A-Za-z0-9_,-]+$ ]]; then
     aiur_restart_phase="preflight_failed"
     aiur_restart_reason="handoff_preflight_missing_id"
     aiur_write_restart_diagnostic
     echo "aiur: handoff preflight returned no valid handoff id" >&2
     return 1
   fi
+  AIUR_RESTART_HANDOFF_ID="$handoff_id"
 }
 
 report_restart_handoff() {
@@ -116,13 +117,13 @@ aiur_restart_attempt_boot() {
 report_restart_handoff_failure() {
   # Called only after every startup attempt failed. The report has per-session
   # fallback reasons, so make the loss visible in the command's own output too.
-  [ -n "${AIUR_RESTART_HANDOFF_ID:-}" ] || return 0
-  local output status=0
+  local handoff_id="${AIUR_RESTART_HANDOFF_ID:-${aiur_restart_fallback_handoff_id:-}}" output status=0
+  [ -n "$handoff_id" ] || return 0
   output="$(AIUR_CONTROL_RPC_TIMEOUT_SECONDS=130 run_control_rpc \
-    "Aiur.Handoff.CLI.report(expected_id: \"$AIUR_RESTART_HANDOFF_ID\", wait_ms: 120_000)" 2>&1)" || status=$?
+    "Aiur.Handoff.CLI.report(expected_id: \"$handoff_id\", wait_ms: 120_000)" 2>&1)" || status=$?
 
   if [ "$status" -ne 0 ]; then
-    echo "aiur: restart handoff $AIUR_RESTART_HANDOFF_ID outcome unavailable; sessions may be lost. Run 'aiur status --handoff --json' after recovery." >&2
+    echo "aiur: restart handoff $handoff_id outcome unavailable; sessions may be lost. Run 'aiur status --handoff --json' after recovery." >&2
     [ -z "$output" ] || printf '%s\n' "$output" >&2
     return 0
   fi
