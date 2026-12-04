@@ -124,4 +124,26 @@ defmodule Aiur.Capacity.ViewTest do
     assert Enum.sort(view.energy.unknown_sources) == Enum.sort(@backends)
     assert View.render(view) =~ "Energy: unknown (unknown)"
   end
+
+  test "projection figures reach the account row, null when the reading is stale" do
+    reset = DateTime.add(@now, 9 * 3600)
+
+    meter = fn observed ->
+      fn
+        "claude", ["default"] -> %{"default" => %{reading: %{windows: [%{window: "seven_day", used_percent: 59, resets_at: reset}]}, observed_at: observed, freshness: :fresh}}
+        _harness, _names -> %{}
+      end
+    end
+
+    ledger = %Aiur.Capacity.Ledger{burn: %{{"claude", "default"} => 1.05}}
+
+    account = fn observed ->
+      opts(usage_snapshot: meter.(observed), capacity_ledger: ledger) |> View.build() |> valid!() |> source("claude") |> Map.fetch!(:accounts) |> hd()
+    end
+
+    fresh = account.(DateTime.add(@now, -40))
+    assert %{hours_to_reset: 9.0, resets_at: "2026-10-10T15:00:00Z", burn_percent_per_hour: 1.05} = fresh
+    assert is_float(fresh.dry_in_hours)
+    assert %{resets_at: nil, hours_to_reset: nil, dry_in_hours: nil} = account.(DateTime.add(@now, -86_400))
+  end
 end

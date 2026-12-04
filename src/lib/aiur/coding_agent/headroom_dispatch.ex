@@ -131,7 +131,10 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
     windows =
       for {key, label} <- @ledger_windows, used = window_used(Map.get(entry, key), now), into: %{}, do: {label, used}
 
-    if windows == %{}, do: nil, else: with_age(%{windows: windows, source: "ledger"}, parse_time(entry["observed_at"]), now, opts)
+    resets =
+      for {key, label} <- @ledger_windows, Map.has_key?(windows, label), reset = ledger_reset(Map.get(entry, key)), into: %{}, do: {label, reset}
+
+    if windows == %{}, do: nil, else: with_age(%{windows: windows, resets: resets, source: "ledger"}, parse_time(entry["observed_at"]), now, opts)
   end
 
   @doc "Readings older than this many seconds score as unknown. Pass `max_reading_age_seconds:` to override."
@@ -365,7 +368,8 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
 
   defp meter_reading(%{reading: %{windows: windows}} = entry, now, opts) when is_list(windows) do
     used = for %{window: window, used_percent: percent} when window in ["five_hour", "seven_day"] and is_number(percent) <- windows, into: %{}, do: {window, percent}
-    if used == %{}, do: nil, else: with_age(%{windows: used, source: "meter"}, parse_time(entry[:observed_at]), now, opts)
+    resets = for %{window: window, resets_at: %DateTime{} = at} <- windows, Map.has_key?(used, window), into: %{}, do: {window, at}
+    if used == %{}, do: nil, else: with_age(%{windows: used, resets: resets, source: "meter"}, parse_time(entry[:observed_at]), now, opts)
   end
 
   defp meter_reading(_entry, _now, _opts), do: nil
@@ -429,6 +433,10 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   end
 
   defp window_used(_window, _now), do: nil
+
+  defp ledger_reset(%{"reset_at" => value}) when is_integer(value), do: DateTime.from_unix!(value)
+  defp ledger_reset(%{"reset_at" => value}), do: parse_time(value)
+  defp ledger_reset(_window), do: nil
 
   defp reset_passed?(nil, _now), do: false
   defp reset_passed?(value, now) when is_integer(value), do: value <= DateTime.to_unix(now)
