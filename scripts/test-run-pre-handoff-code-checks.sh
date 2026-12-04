@@ -31,7 +31,11 @@ case "$*" in
       cp "$FAKE_GIT_DIR/aiur-pre-handoff/evidence.md" "$START_MARKER.snapshot"
       touch "$START_MARKER"
     fi
-    printf '%s\n' "$CHANGED_PATHS"
+    if [[ "${DIVERGED_FIXTURE:-false}" == true && "$*" == *"$BASE_SHA"* ]]; then
+      printf '%s\n' "$CHANGED_PATHS" src/lib/aiur/push/crypto/primitives.ex src/test/aiur/push/crypto/primitives_test.exs
+    else
+      printf '%s\n' "$CHANGED_PATHS"
+    fi
     ;;
   *"rev-parse HEAD"*) printf '%s\n' "$HEAD_SHA" ;;
   *"rev-parse --absolute-git-dir"*) printf '%s\n' "$FAKE_GIT_DIR" ;;
@@ -143,7 +147,7 @@ run_check() {
   local name="$1" changed="$2" fail_test="$3" fail_dialyzer="$4" pr_json="${5:-}" fail_full_ci="${6:-false}" timeout_exit="${7:-}" fail_partition="${8:-}"
   : > "$tmp/$name.commands"
   if env BASH_ENV=/dev/null PATH="$tmp/bin:$PATH" TMPDIR="$tmp" COMMAND_LOG="$tmp/$name.commands" FAKE_GIT_DIR="$tmp/$name.git" \
-      CHANGED_PATHS="$changed" HEAD_SHA="$head" BASE_SHA="$base" MERGE_BASE_SHA="${MERGE_BASE_SHA_OVERRIDE:-$base}" EXPECTED_DIFF_BASE="${EXPECTED_DIFF_BASE_OVERRIDE:-$base}" \
+      CHANGED_PATHS="$changed" HEAD_SHA="$head" BASE_SHA="$base" MERGE_BASE_SHA="${MERGE_BASE_SHA_OVERRIDE:-$base}" EXPECTED_DIFF_BASE="${EXPECTED_DIFF_BASE_OVERRIDE:-$base}" DIVERGED_FIXTURE="${DIVERGED_FIXTURE_OVERRIDE:-false}" \
       FAIL_TEST="$fail_test" FAIL_DIALYZER="$fail_dialyzer" FAIL_FULL_CI="$fail_full_ci" TIMEOUT_EXIT="$timeout_exit" FAIL_PARTITION="$fail_partition" \
       bash "$fixture/scripts/run-pre-handoff-code-checks.sh" "$base" ${pr_json:+"$pr_json"} > "$tmp/$name.log" 2>&1; then
     return 0
@@ -154,7 +158,7 @@ run_check() {
 
 # A diverged integration branch contributes unrelated paths; selection must
 # diff from the merge base and therefore see only the PR's own changes.
-MERGE_BASE_SHA_OVERRIDE="$merge_base" EXPECTED_DIFF_BASE_OVERRIDE="$merge_base" \
+MERGE_BASE_SHA_OVERRIDE="$merge_base" EXPECTED_DIFF_BASE_OVERRIDE="$merge_base" DIVERGED_FIXTURE_OVERRIDE=true \
   run_check diverged_base src/lib/aiur/github/foo.ex false false
 [[ "$(printf '%s' "$(grep '^selector:' "$tmp/diverged_base.commands" | cut -d: -f2-)" | base64 --decode)" == '["src/lib/aiur/github/foo.ex"]' ]]
 
