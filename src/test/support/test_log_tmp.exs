@@ -3,14 +3,15 @@ defmodule Aiur.TestLogTmp do
 
   @spec test_root(Path.t(), integer(), String.t()) :: Path.t()
   def test_root(base, timestamp, pid) do
-    namespace = pid_namespace_id!()
+    namespace = pid_namespace_id() || "unknown"
     Path.join(base, "aiur-test-logs-#{timestamp}-#{pid}-ns-#{namespace}-#{System.unique_integer([:positive])}")
   end
 
   # Config runs before compilation/app boot, so this cannot depend on app modules.
   def sweep!(base, owner, alive? \\ &alive?/1, namespace? \\ &same_pid_namespace?/1) do
     for name <- File.ls!(base),
-        [_, pid, namespace] <- [Regex.run(~r/^aiur-test-logs-\d+-(\d+)-ns-(\d+)-\d+$/, name)] do
+        {pid, recorded_namespace} <- [root_identity(name)],
+        namespace = recorded_namespace || pid_namespace_for(pid) do
       remove_dead_run!(Path.join(base, name), owner, pid, namespace, alive?, namespace?)
     end
   end
@@ -43,15 +44,40 @@ defmodule Aiur.TestLogTmp do
   end
 
   defp same_pid_namespace?(namespace) do
-    namespace == pid_namespace_id!()
-  rescue
-    _ -> false
+    not is_nil(namespace) and namespace == pid_namespace_id()
   end
 
-  defp pid_namespace_id! do
+  defp pid_namespace_id do
     case Regex.run(~r/^pid:\[(\d+)\]$/, File.read_link!("/proc/self/ns/pid")) do
       [_, inode] -> inode
-      _ -> raise "unexpected PID namespace link"
+      _ -> nil
+    end
+  rescue
+    _ -> nil
+  end
+
+  defp pid_namespace_for(pid) do
+    case Regex.run(~r/^pid:\[(\d+)\]$/, File.read_link!("/proc/#{pid}/ns/pid")) do
+      [_, inode] -> inode
+      _ -> nil
+    end
+  rescue
+    _ -> nil
+  end
+
+  defp root_identity(name) do
+    case Regex.run(~r/^aiur-test-logs-\d+-(\d+)-ns-(\d+|unknown)-\d+$/, name) do
+      [_, pid, "unknown"] ->
+        {pid, nil}
+
+      [_, pid, namespace] ->
+        {pid, namespace}
+
+      _ ->
+        case Regex.run(~r/^aiur-test-logs-\d+-(\d+)(?:-\d+)?$/, name) do
+          [_, pid] -> {pid, nil}
+          _ -> nil
+        end
     end
   end
 end

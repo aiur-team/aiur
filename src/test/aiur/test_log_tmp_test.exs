@@ -60,4 +60,16 @@ defmodule Aiur.TestLogTmpTest do
 
     assert File.read!(Path.join(root, "test.yaml")) == "live fixture"
   end
+
+  test "keeps unknown namespace roots and safely recognizes legacy roots", %{base: base, owner: owner} do
+    unknown = Path.join(base, "aiur-test-logs-1-12345-ns-unknown-1")
+    legacy = Path.join(base, "aiur-test-logs-1-#{System.pid()}")
+    File.mkdir!(unknown)
+    File.mkdir!(legacy)
+
+    Aiur.TestLogTmp.sweep!(base, owner)
+
+    assert File.dir?(unknown)
+    assert File.dir?(legacy)
+  end
 end
