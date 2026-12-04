@@ -209,6 +209,17 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
   @doc false
   @spec reactivate_issue(State.t(), map()) :: {{:ok, :reactivated} | {:error, term()}, State.t()}
   def reactivate_issue(%State{} = state, running_entry) do
+    # Reactivation dispatches directly, so it repeats the spend-cap admission normal dispatch applies.
+    case spend_cap_decision(Map.get(running_entry, :issue)) do
+      {:skip, reason} -> {{:error, reason}, state}
+      :dispatch -> reactivate_with_slot(state, running_entry)
+    end
+  end
+
+  defp spend_cap_decision(%Issue{} = issue), do: DispatchPolicy.SpendCap.decision(issue)
+  defp spend_cap_decision(_issue), do: :dispatch
+
+  defp reactivate_with_slot(state, running_entry) do
     if Slots.manual_active_slot_available?(state) do
       do_reactivate(state, running_entry)
     else

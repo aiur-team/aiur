@@ -131,6 +131,57 @@ defmodule Aiur.AgentRunner.OverrideHandoffTest do
              )
   end
 
+  test "a no-override handoff retries without writing until the store recovers" do
+    dir = Aiur.TestSupport.tmp_root!("unavailable-worker-handoff")
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(dir) end)
+    store = start_supervised!(Supervisor.child_spec({DecisionStore, name: nil, state_dir: dir, filesystem_sync_fun: fn -> :ok end}, id: :unavailable_worker_handoff_test_store))
+    healthy = :sys.get_state(store).health
+    :sys.replace_state(store, &%{&1 | writable?: false, health: {:unavailable, :test}})
+    owner = self()
+
+    assert :ok =
+             OverrideHandoff.record("50", "ci-wait", %{head_sha: @worker, number: 77}, "/worker", nil,
+               decision_store: store,
+               decision_store_handoff_retry_opts: [
+                 sleep_fun: fn delay ->
+                   send(owner, {:handoff_retry, delay})
+                   assert %{writable?: false, current: %{}} = :sys.get_state(store)
+                   :sys.replace_state(store, &%{&1 | writable?: true, health: healthy})
+                 end
+               ]
+             )
+
+    assert_received {:handoff_retry, 1_000}
+    assert %{writable?: true, current: %{}} = :sys.get_state(store)
+  end
+
+  test "a delivered override is recorded only after the unavailable store recovers", ctx do
+    healthy = :sys.get_state(ctx.store).health
+    :sys.replace_state(ctx.store, &%{&1 | writable?: false, health: {:unavailable, :test}})
+    owner = self()
+
+    assert :ok =
+             OverrideHandoff.record("50", "ci-wait", %{head_sha: @worker, number: 77}, "/worker", nil,
+               decision_store: ctx.store,
+               decision_store_handoff_retry_opts: [
+                 sleep_fun: fn delay ->
+                   send(owner, {:handoff_retry, delay})
+                   state = :sys.get_state(ctx.store)
+                   assert %{writable?: false} = state
+                   assert %{evidence: nil} = hd(Map.fetch!(state.current, ctx.id).overrides)
+                   :sys.replace_state(ctx.store, &%{&1 | writable?: true, health: healthy})
+                 end
+               ],
+               override_handoff_head_reader: fn _, _ ->
+                 {:ok, %{head_sha: @worker, upstream_sha: @worker, committed_at: DateTime.add(ctx.delivered, 1)}}
+               end
+             )
+
+    assert_received {:handoff_retry, 1_000}
+    assert %{writable?: true, health: ^healthy} = :sys.get_state(ctx.store)
+    assert {:ok, %{overrides: [%{evidence: %{worker_reported: true, head_sha: @worker}}]}} = DecisionStore.get(ctx.id, ctx.store)
+  end
+
   test "missing PR or workspace evidence skips store and checkout probing" do
     opts = [decision_store: :no_store_for_handoff_test, override_handoff_head_reader: fn _, _ -> flunk("missing evidence cannot probe") end]
     assert :ok = OverrideHandoff.record("50", "ci-wait", nil, "/worker", nil, opts)
