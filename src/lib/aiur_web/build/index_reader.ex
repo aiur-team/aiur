@@ -177,6 +177,7 @@ defmodule AiurWeb.Build.IndexReader do
     %{
       identity: identity,
       labels: Map.get(summary, :labels, []),
+      reason_labels: Map.get(summary, :reason_labels),
       runtime: %{
         bucket: bucket,
         work_state: Map.get(summary, :work_state, :working),

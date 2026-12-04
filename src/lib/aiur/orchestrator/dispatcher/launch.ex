@@ -1,7 +1,5 @@
 defmodule Aiur.Orchestrator.Dispatcher.Launch do
-  @moduledoc """
-  Dispatch commit: revalidation, worker selection, runner spawn and pending answers.
-  """
+  @moduledoc "Dispatch commit: revalidation, worker selection, runner spawn and pending answers."
 
   require Logger
 
@@ -11,6 +9,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
   alias Aiur.Commands
   alias Aiur.Issue
   alias Aiur.Orchestrator
+  alias Aiur.Orchestrator.AgentTeardown
   alias Aiur.Orchestrator.Dispatcher.AnsweredDecisions
   alias Aiur.Orchestrator.Dispatcher.Budgets
   alias Aiur.Orchestrator.Dispatcher.Candidates
@@ -317,6 +316,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
             released_claims: Map.delete(state.released_claims, issue.id),
             dispatch_declines: Map.delete(state.dispatch_declines, issue.id)
         }
+        |> AgentTeardown.clear_transient_reason_labels(issue.id)
         |> ListenerModes.on_session_execution(issue.id, nil)
 
       {:error, reason} ->

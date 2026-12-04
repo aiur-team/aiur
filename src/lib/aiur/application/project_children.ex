@@ -8,6 +8,7 @@ defmodule Aiur.Application.ProjectChildren do
   """
 
   alias Aiur.Application.WorkflowRequest
+  alias Aiur.TicketLedger.ReasonLabelRetirement
 
   @doc "Repository-scoped workers that projects mode starts in each project tree."
   @spec pollers() :: [module()]
@@ -50,7 +51,7 @@ defmodule Aiur.Application.ProjectChildren do
 
   @doc "Called from the project root's `init/1`, so name helpers already see its context."
   @spec specs(Aiur.Project.t(), keyword()) :: [Supervisor.child_spec() | {module(), term()} | module()]
-  def specs(%Aiur.Project{id: id}, opts) do
+  def specs(%Aiur.Project{id: id} = project, opts) do
     [
       Aiur.WorkflowStore,
       Aiur.AgentPubSub.FleetRefresh,
@@ -60,6 +61,7 @@ defmodule Aiur.Application.ProjectChildren do
       Aiur.Events.project_children(),
       {Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2},
       Aiur.GitHub.OpenIssueSnapshot,
+      ReasonLabelRetirement.project_child(project),
       Aiur.BuildOrder.Features,
       Aiur.Orchestrator.OptimisticLedger,
       Aiur.Orchestrator.TrackedSet,

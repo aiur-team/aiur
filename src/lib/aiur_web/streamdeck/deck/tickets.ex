@@ -45,9 +45,9 @@ defmodule AiurWeb.Streamdeck.Deck.Tickets do
   defp matches?(_row, :all, _sections), do: true
   defp matches?(row, {:state, :queued}, _sections), do: field(row, :sec) == "plan"
   defp matches?(row, {:state, states}, sections) when is_list(states), do: Enum.any?(states, &matches?(row, {:state, &1}, sections))
-  defp matches?(row, {:state, :unknown}, _sections), do: field(row, :sec) == "now" and state(row) not in ~w(active native_question command error retrying ci_wait usage_limited parked paused)
+  defp matches?(row, {:state, :unknown}, _sections), do: field(row, :sec) == "now" and TicketStatus.category(state(row)) not in @order
   defp matches?(row, {:state, :live}, _sections), do: field(row, :sec) == "now"
-  defp matches?(row, {:state, state}, _sections), do: field(row, :sec) == "now" and state(row) == state
+  defp matches?(row, {:state, state}, _sections), do: field(row, :sec) == "now" and state in [state(row), TicketStatus.category(state(row))]
 
   defp matches?(row, {:feature, slug}, sections) do
     case field(sections, :features) do

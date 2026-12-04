@@ -75,6 +75,7 @@ defmodule Aiur.Projections.UnitsRow.Projection do
       priority: values.priority,
       build_lane: values.build_lane,
       reasons: Fields.reasons(status_row, open_command_count),
+      reason_labels: Value.get(status_row, :reason_labels),
       runtime: Fields.runtime(status_row, member),
       turn_count: running_turn_count(status_row),
       context_usage: running_context_usage(status_row),

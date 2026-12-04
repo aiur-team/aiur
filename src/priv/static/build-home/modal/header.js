@@ -15,7 +15,7 @@ const lookup = (map, key) => map && Object.hasOwn(map, key) ? map[key] : null;
 function agent(t) {
   if (!t.agent) return '';
   const m = modelInfo(t.agent.model), name = t.agent.name || m.name;
-  const live = t.sec === 'now' && ['active', 'paused'].includes(t.agent.state), paused = t.agent.state === 'paused';
+  const live = t.sec === 'now' && ['active', 'rate-limit-fallback', 'paused'].includes(t.agent.state), paused = t.agent.state === 'paused';
   return '<div class="bm-agent" title="' + esc(name + (t.agent.effort == null ? '' : ' · ' + t.agent.effort + ' effort')) + '">' +
     (m.logo ? '<img src="' + esc(m.logo.src) + '" alt="">' : '<span class="ax-mono" aria-hidden="true">' + esc(m.mono) + '</span>') +
     '<span>' + esc(name) + '</span>' +

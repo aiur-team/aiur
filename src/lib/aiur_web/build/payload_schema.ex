@@ -35,7 +35,7 @@ defmodule AiurWeb.Build.PayloadSchema do
               "state" =>
                 nullable(
                   enum(
-                    ~w(native_question active error retrying retries command paused parked usage_limited ci_wait merge-queued ci-red paused-usage-limit paused-decision paused-agent blocked handed-off)
+                    ~w(native_question active error retrying retries command paused parked usage_limited ci_wait merge-queued ci-red paused-usage-limit paused-decision paused-agent blocked handed-off rate-limit-fallback)
                   )
                 ),
               "native_hold" => nullable(object(%{"decision_id" => :string, "since" => nullable(:integer)})),
