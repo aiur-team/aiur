@@ -5,7 +5,7 @@ defmodule Aiur.Orchestrator.ControlCLITest do
 
   import ExUnit.CaptureIO
 
-  alias Aiur.{DispatchBudgetStore, Issue}
+  alias Aiur.{ControlCLI.Reasons, DispatchBudgetStore, Issue}
   alias Aiur.Orchestrator.{ControlLifecycle, Dispatcher, SnapshotStore, StatusReport}
 
   alias Aiur.Orchestrator.ControlCLI, as: AgentControlCLI
@@ -306,8 +306,8 @@ defmodule Aiur.Orchestrator.ControlCLITest do
   end
 
   test "capacity decline reasons preserve machine and state causes" do
-    machine = Aiur.ControlCLI.Reasons.format_reason({:redispatch_deferred, {:capacity_declined, :machine_capacity}})
-    state = Aiur.ControlCLI.Reasons.format_reason({:redispatch_deferred, {:capacity_declined, :state_capacity}})
+    machine = Reasons.format_reason({:redispatch_deferred, {:capacity_declined, :machine_capacity}})
+    state = Reasons.format_reason({:redispatch_deferred, {:capacity_declined, :state_capacity}})
 
     assert machine =~ "the machine-wide agent grant has no headroom"
     assert state =~ "the ticket state is at its concurrency limit"
