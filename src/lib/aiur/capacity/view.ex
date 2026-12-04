@@ -16,7 +16,7 @@ defmodule Aiur.Capacity.View do
   """
 
   alias Aiur.Accounts.{Headroom, UsageFloor}
-  alias Aiur.Capacity.{Ledger, LedgerStore, Policy, Projection}
+  alias Aiur.Capacity.{LedgerStore, Policy, Projection}
   alias Aiur.CodingAgent.{CapacityGate, HeadroomDispatch, UsageFloorGate}
   import Aiur.ControlCLI.Protocol, only: [exit_marker: 1, guarded: 2]
 
@@ -136,10 +136,7 @@ defmodule Aiur.Capacity.View do
 
   # Every figure is nil unless the reading is fresh and has a reset; burn figures also need a learned burn or the policy default.
   defp projection(candidate, reading, ledger, policy, now) do
-    account = candidate.account || "default"
-    burn = (ledger && Ledger.learned_burn(ledger, candidate.backend, account)) || Map.get(policy, :default_burn_percent_per_hour)
-    running = if ledger, do: Enum.count(Map.values(ledger.holds), &(&1.kind == :window and is_nil(&1.folded_at) and &1.backend == candidate.backend and &1.account == account)), else: 0
-    projection = Projection.project(reading, burn, running, now)
+    projection = Projection.for_candidate(candidate, reading, ledger, policy, now)
     %{projection | resets_at: iso(projection.resets_at)}
   end
 
