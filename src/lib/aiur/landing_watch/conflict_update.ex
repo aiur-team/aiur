@@ -352,21 +352,23 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
 
   defp test_candidate_after_each_ahead(ahead, base, candidate, refs, merge) do
     Enum.reduce_while(ahead, {:ok, base}, fn number, {:ok, queue_merge} ->
-      case merge.(queue_merge, "#{refs}/ahead/#{number}") do
-        {:ok, commit} ->
-          case merge.(commit, candidate) do
-            {:ok, _candidate_merge} -> {:cont, {:ok, commit}}
-            {:error, :merge_conflict} -> {:halt, {:conflict, [number]}}
-            {:error, reason} -> {:halt, {:error, reason}}
-          end
-
-        {:error, reason} ->
-          {:halt, {:error, reason}}
-      end
+      check_candidate_after_ahead(number, queue_merge, candidate, refs, merge)
     end)
     |> case do
       {:ok, _queue_merge} -> {:ok, []}
       other -> other
+    end
+  end
+
+  defp check_candidate_after_ahead(number, queue_merge, candidate, refs, merge) do
+    with {:ok, commit} <- merge.(queue_merge, "#{refs}/ahead/#{number}") do
+      case merge.(commit, candidate) do
+        {:ok, _candidate_merge} -> {:cont, {:ok, commit}}
+        {:error, :merge_conflict} -> {:halt, {:conflict, [number]}}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    else
+      {:error, reason} -> {:halt, {:error, reason}}
     end
   end
 
