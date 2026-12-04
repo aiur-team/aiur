@@ -50,4 +50,14 @@ defmodule Aiur.TestLogTmpTest do
     Aiur.TestLogTmp.sweep!(base, owner, fn _ -> true end)
     assert File.dir?(root)
   end
+
+  test "preserves roots whose PID is outside the current namespace", %{base: base, owner: owner} do
+    root = Path.join(base, "aiur-test-logs-1-12345")
+    File.mkdir!(root)
+    File.write!(Path.join(root, "test.yaml"), "live fixture")
+
+    Aiur.TestLogTmp.sweep!(base, owner, fn _pid -> false end, fn _pid -> true end)
+
+    assert File.read!(Path.join(root, "test.yaml")) == "live fixture"
+  end
 end
