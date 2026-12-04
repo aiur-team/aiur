@@ -437,6 +437,7 @@ defmodule Aiur.AgentTools.Errors do
              :no_op_rework,
              :stale_pr_body_evidence,
              :agent_review_evidence_missing,
+             :agent_review_mark_ready_failed,
              :missing_passing_pre_pr,
              :pr_evidence_unavailable,
              :rework_findings_unaddressed,

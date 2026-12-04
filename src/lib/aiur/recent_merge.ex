@@ -14,6 +14,7 @@ defmodule Aiur.RecentMerge do
   alias Aiur.RecentMerge.ClosingReferences
   alias Aiur.RecentMerge.CommitMessages
   alias Aiur.RecentMerge.IssueReferences
+  alias Aiur.RecentMerge.PostDeployChecks
   alias Aiur.{SecretRedactor, TicketBranch}
 
   @schema_version 1
@@ -34,6 +35,8 @@ defmodule Aiur.RecentMerge do
           summary: String.t() | nil,
           commit_messages: [String.t()],
           url: String.t(),
+          post_deploy_checks: [String.t()],
+          base_ref: String.t() | nil,
           head_ref: String.t() | nil,
           head_sha: String.t() | nil,
           merge_commit_sha: String.t() | nil,
@@ -72,6 +75,8 @@ defmodule Aiur.RecentMerge do
                 title: nil,
                 summary: nil,
                 commit_messages: [],
+                post_deploy_checks: [],
+                base_ref: nil,
                 head_ref: nil,
                 head_sha: nil,
                 merge_commit_sha: nil,
@@ -101,48 +106,14 @@ defmodule Aiur.RecentMerge do
   def from_github_event(_event, _opts), do: :not_merge
 
   @doc """
-  Returns same-repository issue identifiers named by GitHub closing keywords in
-  a merged pull request body or its commit messages.
-
-  Detection is deliberately no wider than GitHub's documented rule, and in two
-  places it is deliberately narrower. A false positive here force-closes a
-  ticket the pull request never closed, so a missed reference (the ticket
-  simply stays open) is the cheaper error.
-
-  Recognised: a documented keyword — `close`/`closes`/`closed`,
-  `fix`/`fixes`/`fixed`, `resolve`/`resolves`/`resolved` — immediately
-  followed by its own reference, either `#123` or `owner/repo#123`. Each
-  reference needs its own keyword: `Closes #1, #2` names only `#1`, exactly as
-  GitHub treats it.
-
-  Ignored: references inside fenced code blocks, inline code spans and
-  blockquotes, which GitHub also ignores; and — narrower than GitHub —
-  keywords buried mid-sentence, so prose such as `See also closed #55 last
-  week` names nothing. A keyword is honoured only where it opens a line, a
-  list item, or a clause after `,`, `;` or `and`.
-
-  Cross-repository references are parsed but only same-repository ones are
-  returned, since this reconciles tickets in the merge's own repository.
-
-  Derived references are cached in memory and excluded from persisted audit hashes.
+  Returns same-repository tickets named by closing keywords in a PR body or its
+  commit messages. Each reference needs a keyword. Code spans, fenced blocks,
+  blockquotes and mid-sentence prose do not supply closing evidence.
   """
   @spec closing_issue_identifiers(t()) :: [String.t()]
   def closing_issue_identifiers(%__MODULE__{} = merge), do: merge |> IssueReferences.get() |> elem(0)
 
-  @doc """
-  `closing_issue_identifiers/1` against a raw pull request body.
-
-  The live `ticket.<id>.pr.merged` route resolves its ticket from the
-  `aiur/<id>-<slug>` head branch, so it needs to ask this question of the body
-  itself rather than of a stored merge record: a body saying `Refs #176` names
-  the ticket without closing it, and closing it anyway destroys an operator's
-  open checklist (#2609). Same parser, same deliberate narrowness — see
-  `closing_issue_identifiers/1`.
-
-  `repository` scopes `owner/repo#123` references; pass `nil` when the
-  repository is unknown, which keeps bare `#123` references and drops every
-  qualified one rather than guessing that a qualified reference is local.
-  """
+  @doc "Extracts same-repository closing references from a raw pull request body."
   @spec closing_issue_identifiers_in_body(String.t() | nil, String.t() | nil) :: [String.t()]
   def closing_issue_identifiers_in_body(body, repository \\ nil) do
     ClosingReferences.identifiers_in_body(body, repository)
@@ -158,6 +129,16 @@ defmodule Aiur.RecentMerge do
   @spec linked_issue_identifiers(t()) :: [String.t()]
   def linked_issue_identifiers(%__MODULE__{} = merge), do: merge |> IssueReferences.get() |> elem(1)
 
+  @doc "Extracts post-deploy steps from the Local tests section of a PR body."
+  @spec post_deploy_checks(term()) :: [String.t()]
+  def post_deploy_checks(body), do: Enum.map(PostDeployChecks.from_pr_body(body), &SecretRedactor.redact/1)
+
+  defp decode_checks(checks) when is_list(checks) do
+    if Enum.all?(checks, &is_binary/1), do: {:ok, checks}, else: {:error, :invalid_post_deploy_checks}
+  end
+
+  defp decode_checks(_checks), do: {:error, :invalid_post_deploy_checks}
+
   defp normalize_github_merge(event, pull, opts) do
     live? = Keyword.get(opts, :live?, false) == true
     now = Keyword.get(opts, :now, DateTime.utc_now())
@@ -169,6 +150,7 @@ defmodule Aiur.RecentMerge do
          {:ok, title} <- optional_text(Map.get(pull, "title"), @title_max, :title),
          {:ok, summary} <- normalized_summary(Map.get(pull, "body"), repository),
          {:ok, commit_messages} <- normalized_commit_messages(Map.get(pull, "commit_messages", [])),
+         {:ok, base_ref} <- optional_text(get_in(pull, ["base", "ref"]), @ref_max, :base_ref),
          {:ok, head_ref} <- optional_text(get_in(pull, ["head", "ref"]), @ref_max, :head_ref),
          {:ok, head_sha} <- optional_text(get_in(pull, ["head", "sha"]), @identity_max, :head_sha),
          {:ok, merge_sha} <-
@@ -188,6 +170,8 @@ defmodule Aiur.RecentMerge do
         summary: summary,
         commit_messages: commit_messages,
         url: url,
+        base_ref: base_ref,
+        post_deploy_checks: post_deploy_checks(Map.get(pull, "body")),
         head_ref: head_ref,
         head_sha: head_sha,
         merge_commit_sha: merge_sha,
@@ -220,6 +204,8 @@ defmodule Aiur.RecentMerge do
         | title: prefer(incoming.title, existing.title),
           summary: prefer(incoming.summary, existing.summary),
           commit_messages: if(incoming.commit_messages == [], do: existing.commit_messages, else: incoming.commit_messages),
+          base_ref: prefer(incoming.base_ref, existing.base_ref),
+          post_deploy_checks: if(incoming.post_deploy_checks == [], do: existing.post_deploy_checks, else: incoming.post_deploy_checks),
           head_ref: prefer(incoming.head_ref, existing.head_ref),
           head_sha: prefer(incoming.head_sha, existing.head_sha),
           merge_commit_sha: prefer(incoming.merge_commit_sha, existing.merge_commit_sha),
@@ -253,6 +239,8 @@ defmodule Aiur.RecentMerge do
       "summary" => merge.summary,
       "commit_messages" => merge.commit_messages,
       "url" => merge.url,
+      "base_ref" => merge.base_ref,
+      "post_deploy_checks" => merge.post_deploy_checks,
       "head_ref" => merge.head_ref,
       "head_sha" => merge.head_sha,
       "merge_commit_sha" => merge.merge_commit_sha,
@@ -282,6 +270,8 @@ defmodule Aiur.RecentMerge do
          {:ok, title} <- optional_text(Map.get(raw, "title"), @title_max, :title),
          {:ok, summary} <- optional_text(Map.get(raw, "summary"), @summary_max, :summary),
          {:ok, commit_messages} <- normalized_commit_messages(Map.get(raw, "commit_messages", [])),
+         {:ok, base_ref} <- optional_text(Map.get(raw, "base_ref"), @ref_max, :base_ref),
+         {:ok, checks} <- decode_checks(Map.get(raw, "post_deploy_checks", [])),
          {:ok, head_ref} <- optional_text(Map.get(raw, "head_ref"), @ref_max, :head_ref),
          {:ok, head_sha} <- optional_text(Map.get(raw, "head_sha"), @identity_max, :head_sha),
          {:ok, merge_sha} <-
@@ -311,6 +301,8 @@ defmodule Aiur.RecentMerge do
         summary: summary,
         commit_messages: commit_messages,
         url: url,
+        base_ref: base_ref,
+        post_deploy_checks: checks,
         head_ref: head_ref,
         head_sha: head_sha,
         merge_commit_sha: merge_sha,
@@ -340,6 +332,8 @@ defmodule Aiur.RecentMerge do
 
   defp with_content_hash(merge) do
     hash_fields = [:content_hash, :reconciled_ticket_ids, :issue_references, :closing_issue_ids]
+    hash_fields = if merge.post_deploy_checks == [], do: [:post_deploy_checks | hash_fields], else: hash_fields
+    hash_fields = if is_nil(merge.base_ref), do: [:base_ref | hash_fields], else: hash_fields
     hash_fields = if merge.commit_messages == [], do: [:commit_messages | hash_fields], else: hash_fields
 
     hash =

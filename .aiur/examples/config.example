@@ -101,7 +101,7 @@ agent:
   # ci_recovery_max_per_head: 2           # automatic retry rounds on the same PR head
   # flake_repair_passes: 3                # consecutive test passes on the repair head
   # ci_recovery_max_per_hour: 20
-  # non_closing_merge_marker: needs-triage # label applied to an own-PR reference without closing keywords
+  # non_closing_merge_marker: needs-triage # accepted for older configs
   # relay: true                         # detached transport for local Codex / headless Claude
   # relay_orphan_timeout_seconds: 1800  # positive; stop provider after no controller
   # Ordered dispatch preference (replaces `kind` + `switch_model_on_ratelimit` +
@@ -185,14 +185,14 @@ agent:
   # remote_control: false                # always attach Claude remote control to RC-capable agents
 
 # === Workspace & per-repo agent prompt ===
-# Optional retention; disabled and dry-run by default.
+# Recommended retention for long-running fleets (opt-in, dry-run by default).
 # retention:
 #   enabled: true
-#   mode: dry_run                 # change to apply to shared workspace trash
+#   mode: apply                   # move eligible data into shared workspace trash
 #   interval_hours: 24            # 0 disables scheduled runs
 #   log_days: 90
 #   prewarm_days: 14
-#   low_disk_percent: 0           # 0 disables the disk-pressure trigger
+#   low_disk_percent: 90          # 0 disables the disk-pressure trigger
 #   hook: ./.aiur/retention        # optional project-specific extension
 
 workspace:

@@ -3,7 +3,6 @@ defmodule Aiur.Events.GithubCIPoller.RecoveryBaseGateTest do
 
   alias Aiur.CI.FailureDigest
   alias Aiur.Events.GithubCIPoller.Recovery
-  alias Aiur.GitHub.CIRecoveryStore
   alias Aiur.Issue
 
   @run_url "https://github.com/owner/repo/actions/runs/99/job/1"
@@ -170,13 +169,12 @@ defmodule Aiur.Events.GithubCIPoller.RecoveryBaseGateTest do
     assert_received {:rerun, _}
   end
 
-  test "a cancelled required run gets one automatic rerun for the current head", ctx do
+  test "a cancelled job with a timeout annotation gets one whole-workflow rerun", ctx do
     result = Map.merge(ctx.result, %{decision: :pending, pending_reason: :ci_cancelled, failures: []})
 
     opts =
       Keyword.merge(ctx.opts,
-        main_watch_history: :disabled,
-        ci_recovery_observation: {:ok, %{"state" => "OPEN", "headRefOid" => "head", "isDraft" => false, "mergeQueueEntry" => nil, "autoMergeRequest" => nil}}
+        request_fun: github(202, "The job has exceeded the maximum execution time of 15m0s")
       )
 
     assert %{decision: :pending, recovery: "rerun_requested"} = Recovery.recover(ctx.issue, result, opts)
@@ -187,11 +185,12 @@ defmodule Aiur.Events.GithubCIPoller.RecoveryBaseGateTest do
     refute_received {:rerun, _}
   end
 
-  test "an Aiur-initiated cancellation is skipped", ctx do
+  test "a cancelled job without a timeout annotation keeps CI pending and does not rerun", ctx do
     result = Map.merge(ctx.result, %{decision: :pending, pending_reason: :ci_cancelled, failures: []})
-    assert :ok = CIRecoveryStore.record_cancelled_run("3864", 42, "head", 99, ctx.opts)
+    opts = Keyword.put(ctx.opts, :request_fun, github(202, "The operation was canceled."))
 
-    assert %{decision: :pending} = Recovery.recover(ctx.issue, result, ctx.opts)
+    assert %{decision: :pending, recovery: "rerun_skipped"} = Recovery.recover(ctx.issue, result, opts)
+    assert_received {:attention, "ticket.3864.pr.ci_recovery.rerun_skipped"}
     refute_received {:rerun, _}
   end
 
@@ -353,7 +352,7 @@ defmodule Aiur.Events.GithubCIPoller.RecoveryBaseGateTest do
   defp base(conclusion), do: %{sha: "base", checks: [%{name: "test", conclusion: conclusion}]}
 
   # An open, ready PR whose failed Actions run 99 answers rerun POSTs with `post_status`.
-  defp github(post_status) do
+  defp github(post_status, annotation \\ nil) do
     parent = self()
 
     fn
@@ -365,10 +364,18 @@ defmodule Aiur.Events.GithubCIPoller.RecoveryBaseGateTest do
         {:ok, %{status: post_status, body: %{}, headers: []}}
 
       %{method: :get, url: url} ->
-        if String.contains?(url, "/actions/runs?head_sha=") do
-          ok(%{"workflow_runs" => [%{"id" => 99, "head_sha" => "head", "name" => "ci"}]})
-        else
-          ok(%{"id" => 99, "head_sha" => "head", "name" => "ci", "run_attempt" => 1, "status" => "completed", "conclusion" => "failure"})
+        cond do
+          String.contains?(url, "/actions/runs?head_sha=") ->
+            ok(%{"workflow_runs" => [%{"id" => 99, "head_sha" => "head", "name" => "ci"}]})
+
+          String.contains?(url, "/actions/runs/99/attempts/1/jobs?") ->
+            ok(%{"jobs" => [%{"id" => 1, "conclusion" => "cancelled"}], "total_count" => 1})
+
+          String.contains?(url, "/check-runs/1/annotations?") ->
+            ok([%{"path" => ".github", "annotation_level" => "failure", "message" => annotation}])
+
+          true ->
+            ok(%{"id" => 99, "head_sha" => "head", "name" => "ci", "run_attempt" => 1, "status" => "completed", "conclusion" => if(annotation, do: "cancelled", else: "failure")})
         end
     end
   end

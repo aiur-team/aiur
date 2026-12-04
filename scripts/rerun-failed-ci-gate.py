@@ -51,7 +51,7 @@ def main():
             if job and job['status'] == 'completed' and job['conclusion'] == 'failure':
                 current = api(f'repos/{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{run["id"]}')
                 if current['conclusion'] == 'cancelled':
-                    print('CI workflow was cancelled and needs whole-workflow recovery.')
+                    print('Skipping gate rerun for cancelled CI. The daemon requires job timeout evidence for a whole-workflow rerun.')
                     return 0
             if job is None or job['status'] != 'in_progress':
                 rerun_if_failed(job)

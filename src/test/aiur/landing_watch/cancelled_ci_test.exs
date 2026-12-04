@@ -11,6 +11,7 @@ defmodule Aiur.LandingWatch.CancelledCITest do
   @branch "topic"
   @now 900_000
   @runs_path "https://api.github.com/repos/#{@repo}/actions/runs?head_sha=#{@head}&event=pull_request&per_page=100"
+  @annotations_path "https://api.github.com/repos/#{@repo}/check-runs/123/annotations?per_page=100"
   @rerun_path "https://api.github.com/repos/#{@repo}/actions/runs/81/rerun"
 
   setup do
@@ -37,6 +38,16 @@ defmodule Aiur.LandingWatch.CancelledCITest do
     refute_received {:attention, _, _}
     refute_received {:rerun, _}
     assert {:ok, %{"merge_group_requeues" => [@now]}} = Journal.state(journal_path: path)
+  end
+
+  test "a cancelled workflow without a timeout does not spend a slot or rerun", %{path: path} do
+    opts = opts(path, [run(81, 1)], fresh_pr(), "The operation was canceled.")
+
+    assert :ok = LandingWatch.process(observation(), opts)
+    assert_received :annotations_read
+    refute_received {:rerun, _}
+    assert {:ok, state} = Journal.state(opts)
+    refute Map.has_key?(state, "merge_group_requeues")
   end
 
   test "revalidates the PR head after finding a cancelled run and skips it after a push", %{path: path} do
@@ -84,6 +95,7 @@ defmodule Aiur.LandingWatch.CancelledCITest do
 
     assert :ok = LandingWatch.process(observation(), Keyword.put(opts, :request_fun, late_run))
     assert_received :pr_revalidated
+    refute_received :annotations_read
     refute_received {:rerun, _}
   end
 
@@ -171,7 +183,7 @@ defmodule Aiur.LandingWatch.CancelledCITest do
     {observation, Keyword.put(opts, :ticket_state_fun, fn "42", _ -> {:ok, "ci-wait"} end)}
   end
 
-  defp opts(path, runs, pr \\ fresh_pr()) do
+  defp opts(path, runs, pr \\ fresh_pr(), annotation \\ "The job has exceeded the maximum execution time of 15m0s") do
     test = self()
 
     [
@@ -190,6 +202,21 @@ defmodule Aiur.LandingWatch.CancelledCITest do
           assert variables[:number] == 42 or variables["number"] == 42
           send(test, :pr_revalidated)
           {:ok, %{status: 200, body: %{"data" => %{"repository" => %{"pullRequest" => pr}}}}}
+
+        %{method: :get, url: "https://api.github.com/repos/" <> path}
+        when path in [
+               "#{@repo}/actions/runs/81/attempts/1/jobs?per_page=100&page=1",
+               "#{@repo}/actions/runs/81/attempts/2/jobs?per_page=100&page=1"
+             ] ->
+          {:ok,
+           %{
+             status: 200,
+             body: %{"jobs" => [%{"id" => 123, "conclusion" => "cancelled"}], "total_count" => 1}
+           }}
+
+        %{method: :get, url: @annotations_path} ->
+          send(test, :annotations_read)
+          {:ok, %{status: 200, body: [%{"path" => ".github", "annotation_level" => "failure", "message" => annotation}]}}
 
         %{method: :post, url: @rerun_path} ->
           send(test, {:rerun, 81})
