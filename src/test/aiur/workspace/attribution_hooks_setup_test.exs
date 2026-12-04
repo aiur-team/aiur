@@ -108,6 +108,42 @@ defmodule Aiur.Workspace.AttributionHooksSetupTest do
     assert File.read!(Path.join(workspace, "pre-push-input")) == push_input
   end
 
+  test "remote support script installs commit stripping and push refusal" do
+    root = Aiur.TestSupport.tmp_root!("remote-attribution-hooks")
+    workspace = Path.join(root, "workspace")
+    File.mkdir_p!(workspace)
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
+    git!(workspace, ["init", "--quiet", "-b", "main"])
+    git!(workspace, ["config", "user.name", "Test User"])
+    git!(workspace, ["config", "user.email", "test@example.com"])
+    File.write!(Path.join(workspace, "base"), "base\n")
+    git!(workspace, ["add", "base"])
+    git!(workspace, ["commit", "--quiet", "-m", "base"])
+
+    script = AttributionGuard.remote_install_script(workspace)
+    assert {_output, 0} = System.cmd("sh", ["-c", script], stderr_to_stdout: true)
+    hook = Path.join(workspace, ".git/hooks/commit-msg")
+    pre_push = Path.join(workspace, ".git/hooks/pre-push")
+    assert File.regular?(hook)
+    assert File.regular?(pre_push)
+
+    message = Path.join(root, "message")
+    File.write!(message, "checkpoint\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n")
+    assert {_output, 0} = System.cmd(hook, [message], stderr_to_stdout: true)
+    refute File.read!(message) =~ "Claude"
+
+    File.write!(message, "checkpoint bypass\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n")
+    git!(workspace, ["-c", "core.hooksPath=/dev/null", "commit", "--allow-empty", "-F", message])
+    sha = String.trim(git!(workspace, ["rev-parse", "HEAD"]))
+    push_input = "refs/heads/feature #{sha} refs/heads/feature 0000000000000000000000000000000000000000\n"
+
+    {output, status} =
+      System.cmd("sh", ["-c", "cd \"$1\" && printf '%s' \"$2\" | .git/hooks/pre-push", "sh", workspace, push_input], stderr_to_stdout: true)
+
+    assert status == 1, output
+    assert output =~ "AI attribution remains"
+  end
+
   # #4623: the pre-push guard scans only the commits a push introduces, never history inherited from main.
   @ai_message "subject\n\nCo-authored-by: Claude <noreply@anthropic.com>"
 

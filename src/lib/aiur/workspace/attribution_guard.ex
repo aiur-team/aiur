@@ -8,7 +8,7 @@ defmodule Aiur.Workspace.AttributionGuard do
 
   require Logger
 
-  alias Aiur.Workspace.GitMetadata
+  alias Aiur.{Shell, Workspace.GitMetadata}
 
   @hook_marker "aiur-attribution-guard"
   @push_marker "aiur-attribution-pre-push"
@@ -93,6 +93,43 @@ defmodule Aiur.Workspace.AttributionGuard do
   end
 
   def install(_workspace), do: :ok
+
+  @doc "Builds a portable script that installs the attribution hooks on a worker host."
+  @spec remote_install_script(Path.t(), keyword()) :: String.t()
+  def remote_install_script(workspace, _opts \\ []) when is_binary(workspace) do
+    workspace_q = Shell.escape(workspace)
+
+    """
+    set -eu
+    workspace=#{workspace_q}
+    git_dir=$(git -C "$workspace" rev-parse --git-dir)
+    case "$git_dir" in /*) ;; *) git_dir="$workspace/$git_dir" ;; esac
+    hooks="$git_dir/hooks"
+    mkdir -p "$hooks"
+    """ <> remote_hook_install("commit-msg", @hook_marker, @hook) <> remote_hook_install("pre-push", @push_marker, @pre_push_hook)
+  end
+
+  defp remote_hook_install(name, marker, contents) do
+    path = "\"$hooks/#{name}\""
+    backup = "\"$hooks/#{name}.aiur-original\""
+
+    prefix = """
+    path=#{path}
+    backup=#{backup}
+    if [ -f "$path" ] && ! grep -q #{Shell.escape(marker)} "$path"; then
+      if [ -e "$backup" ]; then echo "aiur: existing hook backup present: $backup" >&2; exit 1; fi
+      mv "$path" "$backup"
+    fi
+    cat > "$path" <<'AIUR_HOOK_#{String.replace(name, "-", "_")}'
+    """
+
+    suffix = """
+    AIUR_HOOK_#{String.replace(name, "-", "_")}
+    chmod 755 "$path"
+    """
+
+    prefix <> String.trim(contents) <> "\n" <> suffix
+  end
 
   defp install_hook(workspace) do
     path = Path.join(workspace, ".git/hooks/commit-msg")
