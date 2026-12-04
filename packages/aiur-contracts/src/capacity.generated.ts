@@ -48,6 +48,10 @@ export type CapacityAccount = {
   projected_percent: number | null;
   reserve_percent: number;
   resets_at: string | null;
+  hours_to_reset?: number | null;
+  burn_percent_per_hour?: number | null;
+  projected_waste_percent?: number | null;
+  dry_in_hours?: number | null;
   open_holds: number;
   observed_at: string | null;
   age_ms: number | null;

@@ -206,6 +206,19 @@ you raised a reserve in `~/.aiur/machine` above the project value), dispatch
 applies the machine policy alone and logs a warning once, so a reserve never
 lapses. Only an unreadable machine file drops the policy.
 
+## Projection to the reset
+
+`aiur capacity --json` projects each account to its reset, using the longest
+window with a known reset (weekly, else five-hour).
+
+- `resets_at`, `hours_to_reset`: that window's reset.
+- `burn_percent_per_hour`: learned burn per agent-hour times running agents (at least one).
+- `projected_waste_percent`: remaining minus burn over the hours left, floored at 0.
+- `dry_in_hours`: remaining divided by burn.
+
+A figure is `null` when an input is unknown: a stale reading, no reset time, or
+no burn yet. Metered and prepaid sources have no reset, so they stay `null`.
+
 ## Machine capacity across projects
 
 With `projects:` set, one broker shares slots by priority. A project yields a slot to any
