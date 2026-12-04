@@ -95,6 +95,19 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
     assert envelope_output =~ "AIMD envelope=1 last_change=unknown reason=unchanged holding=waiting for first fresh pressure sample"
   end
 
+  test "status separates effective, session and configured agent ceilings" do
+    snapshot = %{
+      statuses: [],
+      global_pause: %{globally_paused: false, paused_at: nil, source: nil},
+      capacity: unconstrained_capacity(%{occupied: 4, max: 8, effective: 4, configured: 8, available: 0}),
+      polling: %{}
+    }
+
+    output = capture_io(fn -> AgentControlCLI.status(fleet_view: {:ok, snapshot, %{status: :current, reason: nil, age_seconds: 0}}) end)
+
+    assert output =~ "AGENTS 4/4 (session max=8; configured max=8; binding:"
+  end
+
   test "status shows provider freshness detail for a provider capacity hold" do
     snapshot = %{
       statuses: [],

@@ -102,6 +102,16 @@ defmodule Aiur.ControlCLI.Reasons do
   def format_reason({:dispatch_failed, reason}),
     do: "dispatch failed for #{inspect(reason)}, but the daemon could not determine what clears it; inspect `aiurdev alerts` and the daemon log before retrying"
 
+  def format_reason({:redispatch_deferred, {:max_concurrent_agents_reached, detail}}) when is_map(detail) do
+    sample_age =
+      case Map.get(detail, :measured_at) do
+        %DateTime{} = measured_at -> " sampled=#{max(DateTime.diff(DateTime.utc_now(), measured_at, :second), 0)}s ago"
+        _missing -> ""
+      end
+
+    "redispatch deferred at effective ceiling=#{detail.effective} (#{detail.occupied} occupied; configured max=#{detail.configured}; session max=#{detail.session_max})#{sample_age}; it clears when an agent slot is free"
+  end
+
   def format_reason({:redispatch_deferred, :max_concurrent_agents_reached}),
     do: "redispatch deferred by max concurrent agent capacity; it clears when an agent slot is free"
 

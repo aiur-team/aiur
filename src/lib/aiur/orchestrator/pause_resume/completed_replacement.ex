@@ -83,8 +83,20 @@ defmodule Aiur.Orchestrator.PauseResume.CompletedReplacement do
     if Slots.dispatch_slots_available?(issue, state) do
       dispatch_admitted_completed_replacement(state, running_entry, issue, worker_host, opts)
     else
-      {{:error, {:redispatch_deferred, :max_concurrent_agents_reached}}, state}
+      {{:error, {:redispatch_deferred, {:max_concurrent_agents_reached, redispatch_capacity_detail(state)}}}, state}
     end
+  end
+
+  defp redispatch_capacity_detail(state) do
+    capacity = Slots.max_concurrent_agent_status(state)
+
+    %{
+      occupied: capacity.occupied,
+      effective: capacity.effective,
+      configured: capacity.configured,
+      session_max: capacity.max,
+      measured_at: get_in(state.dispatch_capacity_sample, [:observed_at])
+    }
   end
 
   defp dispatch_admitted_completed_replacement(state, running_entry, issue, worker_host, opts) do
