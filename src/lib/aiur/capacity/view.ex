@@ -100,7 +100,7 @@ defmodule Aiur.Capacity.View do
   defp ledger(opts), do: Keyword.get_lazy(opts, :capacity_ledger, fn -> LedgerStore.ledger(CapacityGate.store(opts)) end)
 
   defp row(%{candidate: candidate} = entry, reading, holds, policy, now, ledger) do
-    account = account_row(candidate, reading, holds, policy, now) |> Map.merge(projection(candidate, reading, ledger, now))
+    account = account_row(candidate, reading, holds, policy, now) |> Map.merge(projection(candidate, reading, ledger, policy, now))
 
     %{
       backend: candidate.backend,
@@ -134,10 +134,11 @@ defmodule Aiur.Capacity.View do
     }
   end
 
+  # Every figure is nil unless the reading is fresh and has a reset; burn figures also need a learned burn or the policy default.
   # Every figure is nil unless the reading is fresh, has a reset and the account has a learned burn.
-  defp projection(candidate, reading, ledger, now) do
+  defp projection(candidate, reading, ledger, policy, now) do
     account = candidate.account || "default"
-    burn = ledger && Ledger.learned_burn(ledger, candidate.backend, account)
+    burn = (ledger && Ledger.learned_burn(ledger, candidate.backend, account)) || Map.get(policy, :default_burn_percent_per_hour)
     running = if ledger, do: Enum.count(Map.values(ledger.holds), &(&1.kind == :window and &1.backend == candidate.backend and &1.account == account)), else: 0
     projection = Projection.project(reading, burn, running, now)
     %{projection | resets_at: iso(projection.resets_at)}

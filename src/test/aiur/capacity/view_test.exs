@@ -145,5 +145,15 @@ defmodule Aiur.Capacity.ViewTest do
     assert %{hours_to_reset: 9.0, resets_at: "2026-10-10T15:00:00Z", burn_percent_per_hour: 1.05} = fresh
     assert is_float(fresh.dry_in_hours)
     assert %{resets_at: nil, hours_to_reset: nil, dry_in_hours: nil} = account.(DateTime.add(@now, -86_400))
+
+    # No learned burn: the policy default seeds it; with neither, burn figures are null.
+    seeded =
+      opts(usage_snapshot: meter.(DateTime.add(@now, -40)), capacity_ledger: %Aiur.Capacity.Ledger{}, capacity_policy: Map.put(@policy, :default_burn_percent_per_hour, 2.0))
+      |> View.build()
+      |> source("claude")
+
+    assert %{burn_percent_per_hour: 2.0, hours_to_reset: 9.0} = hd(seeded.accounts)
+    unseeded = opts(usage_snapshot: meter.(DateTime.add(@now, -40)), capacity_ledger: %Aiur.Capacity.Ledger{}) |> View.build() |> source("claude")
+    assert %{burn_percent_per_hour: nil, projected_waste_percent: nil, hours_to_reset: 9.0} = hd(unseeded.accounts)
   end
 end
