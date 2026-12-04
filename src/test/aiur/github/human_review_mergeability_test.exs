@@ -36,47 +36,57 @@ defmodule Aiur.GitHub.HumanReviewMergeabilityTest do
   end
 
   defp request_fun(mergeability_result) do
-    fn req ->
-      body = Map.get(req, :body) || %{}
-      query = body["query"]
+    fn req -> respond(req, mergeability_result) end
+  end
 
-      cond do
-        req.method == :get and req.url =~ "/pulls?" ->
-          {:ok,
-           %{
-             status: 200,
-             body: [
-               %{
-                 "number" => 77,
-                 "body" => local_tests_body(),
-                 "base" => %{"repo" => %{"full_name" => "owner/repo"}},
-                 "head" => %{"ref" => "aiur/42", "sha" => @head, "repo" => %{"full_name" => "owner/repo"}}
-               }
-             ]
-           }}
+  defp respond(%{method: :get} = req, result), do: respond_get(req.url, result)
+  defp respond(%{method: :post, body: body} = req, result), do: respond_post(req.url, body["query"], result)
+  defp respond(req, _result), do: flunk("unexpected request #{req.method} #{req.url}")
 
-        req.method == :get and req.url =~ "/compare/main...#{@head}" ->
-          {:ok, %{status: 200, body: %{"status" => "ahead"}}}
+  defp respond_get(url, _result) when is_binary(url) do
+    cond do
+      String.contains?(url, "/pulls?") ->
+        {:ok, %{status: 200, body: [open_pr()]}}
 
-        req.method == :post and is_binary(query) and query =~ "AiurHumanReviewHandoffMergeability" ->
-          case mergeability_result do
-            {:ok, head, status} ->
-              {:ok, %{status: 200, body: %{"data" => %{"repository" => %{"pullRequest" => %{"headRefOid" => head, "mergeable" => status}}}}}}
+      String.contains?(url, "/compare/main...#{@head}") ->
+        {:ok, %{status: 200, body: %{"status" => "ahead"}}}
 
-            {:error, reason} ->
-              {:error, reason}
-          end
-
-        req.method == :post and is_binary(query) and query =~ "AiurViewerLogin" ->
-          {:ok, %{status: 200, body: %{"data" => %{"viewer" => %{"login" => "aiur-bot"}}}}}
-
-        req.method == :post and is_binary(query) and query =~ "AiurUnaddressedReviewThreads" ->
-          {:ok, %{status: 200, body: %{"data" => %{"repository" => %{"pullRequest" => %{"reviewThreads" => %{"pageInfo" => %{"hasNextPage" => false}, "nodes" => []}}}}}}}
-
-        true ->
-          flunk("unexpected request #{req.method} #{req.url}")
-      end
+      true ->
+        flunk("unexpected GET #{url}")
     end
+  end
+
+  defp respond_post(url, query, result) when is_binary(query) do
+    cond do
+      query =~ "AiurHumanReviewHandoffMergeability" ->
+        mergeability_response(result)
+
+      query =~ "AiurViewerLogin" ->
+        {:ok, %{status: 200, body: %{"data" => %{"viewer" => %{"login" => "aiur-bot"}}}}}
+
+      query =~ "AiurUnaddressedReviewThreads" ->
+        {:ok, %{status: 200, body: %{"data" => %{"repository" => %{"pullRequest" => %{"reviewThreads" => %{"pageInfo" => %{"hasNextPage" => false}, "nodes" => []}}}}}}}
+
+      true ->
+        flunk("unexpected POST #{url}")
+    end
+  end
+
+  defp respond_post(url, _query, _result), do: flunk("unexpected POST #{url}")
+
+  defp mergeability_response({:ok, head, status}) do
+    {:ok, %{status: 200, body: %{"data" => %{"repository" => %{"pullRequest" => %{"headRefOid" => head, "mergeable" => status}}}}}}
+  end
+
+  defp mergeability_response({:error, reason}), do: {:error, reason}
+
+  defp open_pr do
+    %{
+      "number" => 77,
+      "body" => local_tests_body(),
+      "base" => %{"repo" => %{"full_name" => "owner/repo"}},
+      "head" => %{"ref" => "aiur/42", "sha" => @head, "repo" => %{"full_name" => "owner/repo"}}
+    }
   end
 
   defp local_tests_body do
