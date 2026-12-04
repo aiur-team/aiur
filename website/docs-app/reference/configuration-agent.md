@@ -100,7 +100,7 @@ Each entry is a **route**, not just a backend name. A route uses the same gramma
 
 A colon-free entry means what it has always meant, so **existing configs need no change**.
 
-An entry may end in `@account` (`claude@everdred`) to pin one account of that backend at that position. The account must appear in `agent.accounts.<backend>`, or the config is rejected. Under `account_selection: headroom` this lets one order interleave accounts and backends, for example `[claude@everdred, codex, claude@default]`; see [Headroom dispatch](/concepts/headroom-dispatch).
+An entry may end in `@account` (`claude@everdred`) to place one account at that position. The account must be listed in `agent.accounts.<backend>`. This interleaves accounts and backends, as in `[claude@everdred, codex, claude@default]`; see [Headroom dispatch](/concepts/headroom-dispatch).
 
 For reload timing, live and restart-only settings, and recovery from rejected changes, see [Changing config on a running daemon](/reference/configuration#changing-config-on-a-running-daemon).
 
