@@ -64,6 +64,25 @@ defmodule Aiur.AgentRunner.TurnPromptTest do
       refute prompt =~ "previous agent thread was abandoned"
     end
 
+    test "fresh continuation includes the daemon-read existing Workpad" do
+      identity = %Aiur.TrackerIdentity{
+        status: :joinable,
+        kind: :github,
+        owner: "test-org",
+        repository: "test-repo",
+        identifier: "1091"
+      }
+
+      issue = %Issue{id: "1091", identifier: "1091", tracker_identity: identity, title: "Fetch graph", state: "rework"}
+
+      prompt =
+        TurnPrompt.build_turn_prompt(issue, [workpad_reader: fn ^identity -> "## Agent Workpad\n\nResume this work." end], 1, nil)
+
+      assert prompt =~ "Existing Agent Workpad"
+      assert prompt =~ "Resume this work."
+      assert prompt =~ "aiur_publish"
+    end
+
     test "a fresh session that replaced an abandoned thread says so" do
       issue = %Issue{id: "4561", identifier: "4561", title: "Big thread", state: "in-progress"}
 

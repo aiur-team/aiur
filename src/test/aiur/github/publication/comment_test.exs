@@ -30,6 +30,36 @@ defmodule Aiur.GitHub.Publication.CommentTest do
     assert_received {:comment_request, %{caller: "publication_create_issue_comment"}}
   end
 
+  test "updates the daemon Workpad when a fresh continuation has no comment id" do
+    owner = self()
+    updated_body = @body <> "\n\nNext step."
+
+    request_fun = fn request ->
+      send(owner, {:workpad_request, request})
+
+      case request.method do
+        :get when request.url == "https://api.github.com/repos/test-org/test-repo/issues/17/comments?per_page=100&sort=created&direction=desc" ->
+          {:ok, %{status: 200, body: [comment(42, @body)]}}
+
+        :get ->
+          {:ok, %{status: 200, body: comment(42, updated_body)}}
+
+        :patch ->
+          {:ok, %{status: 200, body: comment(42, updated_body)}}
+      end
+    end
+
+    assert {:ok, %{"id" => 42, "body" => ^updated_body}} =
+             Comment.write("17", updated_body, nil,
+               token: "daemon-token",
+               request_fun: request_fun,
+               daemon_account: "aiur-daemon[bot]"
+             )
+
+    assert_received {:workpad_request, %{caller: "publication_update_issue_comment", body: %{"body" => ^updated_body}}}
+    refute_received {:workpad_request, %{caller: "publication_create_issue_comment"}}
+  end
+
   test "updates only a comment belonging to the ticket and verifies the saved body" do
     owner = self()
     updated_body = @body <> "\n\nUpdated."

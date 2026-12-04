@@ -2,6 +2,7 @@ defmodule Aiur.GitHub.Publication.Comment do
   @moduledoc "Creates or updates an issue comment through the daemon GitHub identity."
 
   alias Aiur.GitHub.{Access, AgentMarker, Config, WriteThrough}
+  alias Aiur.Tracker.AgentWorkpad
 
   @spec write(String.t(), String.t(), integer() | nil, keyword()) ::
           {:ok, map()} | {:error, term()}
@@ -55,18 +56,24 @@ defmodule Aiur.GitHub.Publication.Comment do
            freshness: :decision
          }) do
       {:ok, %{status: 200, body: comments}} when is_list(comments) ->
-        case Enum.find(comments, &matching_comment?(&1, expected_issue_url, body, opts)) do
-          %{"id" => id} when is_integer(id) ->
-            comment_url = "#{Access.base_url()}/repos/#{owner}/#{repo}/issues/comments/#{id}"
+        exact = Enum.find(comments, &matching_comment?(&1, expected_issue_url, body, opts))
 
-            with {:ok, comment} <- fetch(request_fun, token, comment_url),
-                 :ok <- validate_author(comment, opts),
-                 true <- Map.get(comment, "issue_url") == expected_issue_url or {:error, :issue_comment_mismatch},
-                 {:ok, verified} <- verify_comment(comment, expected_issue_url, body) do
-              {:ok, verified}
+        case exact || Enum.find(comments, &matching_workpad?(&1, expected_issue_url, body, opts)) do
+          %{"id" => id} when is_integer(id) ->
+            if is_nil(exact) do
+              update(request_fun, token, owner, repo, expected_issue_url, id, body, opts)
             else
-              false -> {:error, :issue_comment_mismatch}
-              {:error, _reason} = error -> error
+              comment_url = "#{Access.base_url()}/repos/#{owner}/#{repo}/issues/comments/#{id}"
+
+              with {:ok, comment} <- fetch(request_fun, token, comment_url),
+                   :ok <- validate_author(comment, opts),
+                   true <- Map.get(comment, "issue_url") == expected_issue_url or {:error, :issue_comment_mismatch},
+                   {:ok, verified} <- verify_comment(comment, expected_issue_url, body) do
+                {:ok, verified}
+              else
+                false -> {:error, :issue_comment_mismatch}
+                {:error, _reason} = error -> error
+              end
             end
 
           nil ->
@@ -85,6 +92,16 @@ defmodule Aiur.GitHub.Publication.Comment do
     daemon_account = Keyword.get_lazy(opts, :daemon_account, &Config.daemon_account/0)
 
     is_binary(daemon_account) and is_map(comment) and comment["body"] == body and
+      comment["issue_url"] == issue_url and get_in(comment, ["user", "login"]) == daemon_account and
+      is_integer(comment["id"])
+  end
+
+  defp matching_workpad?(comment, issue_url, body, opts) do
+    daemon_account = Keyword.get_lazy(opts, :daemon_account, &Config.daemon_account/0)
+
+    is_binary(daemon_account) and is_map(comment) and comment["body"] != body and
+      AgentWorkpad.workpad?(body) and AgentWorkpad.workpad?(comment["body"]) and
+      (not Config.single_account?() or AgentMarker.marked?(comment["body"])) and
       comment["issue_url"] == issue_url and get_in(comment, ["user", "login"]) == daemon_account and
       is_integer(comment["id"])
   end

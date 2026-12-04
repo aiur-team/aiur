@@ -6,6 +6,7 @@ defmodule Aiur.AgentRunner.TurnPrompt do
   alias Aiur.AgentSkills.Preload
   alias Aiur.{Issue, PromptBuilder}
   alias Aiur.Tracker.ConversationReceipts
+  alias Aiur.{ExternalContent, TicketDetail.Workpad}
 
   defp turn_of(nil), do: ""
   defp turn_of(max_turns), do: " of #{max_turns}"
@@ -40,6 +41,7 @@ defmodule Aiur.AgentRunner.TurnPrompt do
       conflict_guidance(workspace) <>
       stopped_session_guidance(issue, prompt_opts, workspace) <>
       AsyncMessagePrompt.build(issue.identifier, opts) <>
+      existing_workpad(issue, prompt_opts) <>
       OverlapPrompt.render(issue)
   end
 
@@ -196,6 +198,39 @@ defmodule Aiur.AgentRunner.TurnPrompt do
 
   defp continuation_reason(issue) do
     if rework_state?(issue.state), do: :rework, else: :prior_work
+  end
+
+  defp existing_workpad(issue, opts) do
+    if first_turn_mode(issue, opts) == :continuation and not ConversationReceipts.private?(issue) do
+      reader = Keyword.get(opts, :workpad_reader, &Workpad.latest/1)
+
+      case Issue.tracker_identity(issue) do
+        nil ->
+          ""
+
+        identity ->
+          render_workpad(reader.(identity))
+      end
+    else
+      ""
+    end
+  end
+
+  defp render_workpad(body) do
+    case body do
+      body when is_binary(body) and body != "" ->
+        """
+
+        ## Existing Agent Workpad
+
+        The daemon read this current workpad from the ticket. Continue it and update the same comment with `aiur_publish` action `comment`.
+
+        #{ExternalContent.wrap(body, :comment_body, nil)}
+        """
+
+      _unavailable ->
+        ""
+    end
   end
 
   # First-turn prompt for a session resumed after an aiur restart. The codex
