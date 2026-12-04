@@ -16,8 +16,8 @@ defmodule Aiur.Orchestrator.EventTopics do
     PushRouting,
     RestackScheduler,
     ReviewLandingWithdrawal,
-    State,
     StaleVerdictInput,
+    State,
     TicketInput
   }
 

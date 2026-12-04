@@ -37,25 +37,25 @@ defmodule Aiur.Orchestrator.StaleVerdictInput do
 
   defp correlated_verdict?(_item), do: false
 
-  defp comment_created_at(event) do
-    comment = Map.get(event, :comment) || Map.get(event, "comment") || %{}
+  defp comment_created_at(event), do: event |> event_comment() |> comment_timestamp()
 
-    value =
-      Map.get(comment, :updated_at) || Map.get(comment, "updated_at") || Map.get(comment, :created_at) ||
-        Map.get(comment, "created_at")
+  defp event_comment(event), do: Map.get(event, :comment) || Map.get(event, "comment") || %{}
 
-    case value do
-      %DateTime{} = datetime ->
-        {:ok, datetime}
+  defp comment_timestamp(comment) do
+    value = timestamp_value(comment, :updated_at) || timestamp_value(comment, :created_at)
+    parse_timestamp(value)
+  end
 
-      value when is_binary(value) ->
-        case DateTime.from_iso8601(value) do
-          {:ok, datetime, _offset} -> {:ok, datetime}
-          _ -> :error
-        end
+  defp timestamp_value(comment, key), do: Map.get(comment, key) || Map.get(comment, Atom.to_string(key))
 
-      _ ->
-        :error
+  defp parse_timestamp(%DateTime{} = datetime), do: {:ok, datetime}
+
+  defp parse_timestamp(value) when is_binary(value) do
+    case DateTime.from_iso8601(value) do
+      {:ok, datetime, _offset} -> {:ok, datetime}
+      _ -> :error
     end
   end
+
+  defp parse_timestamp(_value), do: :error
 end
