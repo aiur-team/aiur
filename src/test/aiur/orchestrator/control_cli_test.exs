@@ -315,6 +315,17 @@ defmodule Aiur.Orchestrator.ControlCLITest do
     refute state =~ "effective ceiling="
   end
 
+  test "sampled capacity deferral omits age when the daemon timestamp is unavailable" do
+    detail = %{occupied: 4, effective: 4, configured: 8, session_max: 8}
+
+    reason = Reasons.format_reason({:redispatch_deferred, {:max_concurrent_agents_reached, detail}})
+
+    assert reason ==
+             "redispatch deferred at effective ceiling=4 (4 occupied; configured max=8; session max=8); it clears when an agent slot is free"
+
+    refute reason =~ "sampled="
+  end
+
   test "resume preserves the timeout versus unavailable exit-code split", %{orchestrator: pid} do
     :sys.replace_state(pid, fn state ->
       %{state | running: %{"issue-44" => running_entry("issue-44", "repo#44", :paused)}}
