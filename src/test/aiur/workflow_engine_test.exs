@@ -278,10 +278,17 @@ defmodule Aiur.WorkflowEngineTest do
       assert Slots.available_slots(state) > 0
       pending = dispatch_candidate(state, issue_for.(n))
       assert [ref] = for({ref, %{key: {:dispatch, _}}} <- pending.tracker_tasks, do: ref)
-      assert_receive {^ref, result}, 3_000
-      assert {:handled, next} = TrackerTasks.result(pending, ref, result)
-      next
+      next = receive_result(pending, ref)
+
+      cleanups = for {cleanup, %{key: {:runtime_reason_labels, _}}} <- next.tracker_tasks, do: cleanup
+      Enum.reduce(cleanups, next, &receive_result(&2, &1))
     end)
+  end
+
+  defp receive_result(state, ref) do
+    assert_receive {^ref, result}, 3_000
+    assert {:handled, next} = TrackerTasks.result(state, ref, result)
+    next
   end
 
   defp dispatch_state, do: %State{max_concurrent_agents: 10, snapshot_key: self(), blocked_ticket_ids: MapSet.new()}
