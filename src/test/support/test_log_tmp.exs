@@ -3,22 +3,23 @@ defmodule Aiur.TestLogTmp do
 
   @spec test_root(Path.t(), integer(), String.t()) :: Path.t()
   def test_root(base, timestamp, pid) do
-    Path.join(base, "aiur-test-logs-#{timestamp}-#{pid}-#{System.unique_integer([:positive])}")
+    namespace = pid_namespace_id!()
+    Path.join(base, "aiur-test-logs-#{timestamp}-#{pid}-ns-#{namespace}-#{System.unique_integer([:positive])}")
   end
 
   # Config runs before compilation/app boot, so this cannot depend on app modules.
   def sweep!(base, owner, alive? \\ &alive?/1, namespace? \\ &same_pid_namespace?/1) do
     for name <- File.ls!(base),
-        [_, pid] <- [Regex.run(~r/^aiur-test-logs-\d+-(\d+)(?:-\d+)?$/, name)] do
-      remove_dead_run!(Path.join(base, name), owner, pid, alive?, namespace?)
+        [_, pid, namespace] <- [Regex.run(~r/^aiur-test-logs-\d+-(\d+)-ns-(\d+)-\d+$/, name)] do
+      remove_dead_run!(Path.join(base, name), owner, pid, namespace, alive?, namespace?)
     end
   end
 
-  defp remove_dead_run!(path, owner, pid, alive?, namespace?) do
+  defp remove_dead_run!(path, owner, pid, namespace, alive?, namespace?) do
     case File.lstat(path) do
       {:ok, %File.Stat{type: :directory, uid: ^owner}} ->
         # Build-gate hook snapshots under a run's tmp dir are read-only.
-        unless namespace?.(pid) or alive?.(pid),
+        if namespace?.(namespace) and not alive?.(pid),
           do: System.cmd("chmod", ["-R", "u+w", path], stderr_to_stdout: true) && File.rm_rf!(path)
 
       {:ok, _} ->
@@ -41,11 +42,16 @@ defmodule Aiur.TestLogTmp do
     _ -> true
   end
 
-  defp same_pid_namespace?(pid) do
-    current = File.read!("/proc/self/ns/pid") |> String.trim()
-    candidate = File.read!("/proc/#{pid}/ns/pid") |> String.trim()
-    current == candidate
+  defp same_pid_namespace?(namespace) do
+    namespace == pid_namespace_id!()
   rescue
     _ -> false
+  end
+
+  defp pid_namespace_id! do
+    case Regex.run(~r/^pid:\[(\d+)\]$/, File.read_link!("/proc/self/ns/pid")) do
+      [_, inode] -> inode
+      _ -> raise "unexpected PID namespace link"
+    end
   end
 end
