@@ -313,11 +313,10 @@ merged PR head must contain a worker-attested commit made after delivery.
 The worker attests its pushed checkout head at handoff; repository push notifications alone do not attest work.
 An update-branch, main merge or rebase without that worker receipt cannot mark it implemented.
 
-If the PR merges first,
-Aiur automatically routes the override to a corrective ticket and records
-“PR merged before the change; corrective ticket #M”. A late worker push cannot
-reverse this outcome. Overrides delivered while a PR is queued for merge follow
-the same rule; Aiur does not dequeue the PR.
+If the PR merges first, Aiur automatically routes the override to a corrective
+ticket and records “PR merged before the change; corrective ticket #M”. A late
+worker push cannot reverse this outcome. Overrides delivered while a PR is
+queued for merge follow the same rule; Aiur does not dequeue the PR.
 
 Push evidence needs a verified PR head-update timestamp later than
 delivery; unknown or same-second chronology stays unproven. Queue acceptance alone does not mean implementation.
