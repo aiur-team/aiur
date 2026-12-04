@@ -19,6 +19,8 @@ The operator merge command enforces this policy, status and capabilities display
 | `merge_policy.premerge_checks` | array | `[]` | Commands to run on the merge result before merging. |
 | `merge_policy.review_policy` | map | unset | Repository review mode, basis, automatic approval classes, and ticket overrides; `reviewer` (`human` or `agent`), `agent_review_fix_up_to_priority` (default 2) and `always_human_paths` select agent review. |
 
+After a red main returns to green, the landing watcher re-arms auto-merge for open agent-reviewed PRs that lost it, for six hours and at most four per 15 minutes. A head that moved only by a merge of main keeps its review; a head with new commits gets a review request instead.
+
 When using the operator merge command, premerge commands execute PR-authored code as the operator's Unix user. Token environment variables are removed, but that user can still read the stored `gh` credential. The default command list is empty; configure only checks for code you trust to execute.
 
 ## Human review

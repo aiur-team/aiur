@@ -24,12 +24,40 @@ defmodule Aiur.DecisionStore.Answers do
   @spec handle_answer(term(), term(), term(), term()) :: term()
   def handle_answer(decision_id, payload, opts, state) do
     with {:ok, decision} <- fetch_decision(state, decision_id),
+         :ok <- require_answerable_for_existing_answer(decision, state),
          {:ok, actor} <- fetch_actor(opts),
          :ok <- require_relay_enabled(actor, state),
          :ok <- Claims.check_actor(decision, actor, DateTime.utc_now()) do
       accept_or_replay_answer(decision, payload, actor, opts, state)
     else
       {:error, reason} -> {:reply, {:error, reason}, Persistence.journal_failure_state(state, reason)}
+    end
+  end
+
+  # Once the current same-ticket Command is answered, its answer remains
+  # actionable even if a newer Command mooted the request. The creator's
+  # verdict belongs to the originating round and is still delivered with its
+  # original decision/action correlation.
+  defp require_answerable_for_existing_answer(%Decision{answer: %DecisionAnswer{}}, _state), do: :ok
+
+  defp require_answerable_for_existing_answer(decision, state), do: require_answerable(decision, state)
+
+  defp require_answerable(%Decision{decision_status: :moot, decision_id: decision_id}, %{audit_history: history}) do
+    if superseded_creator_command?(Map.get(history, decision_id, [])), do: :ok, else: {:error, {:conflict, :moot}}
+  end
+
+  defp require_answerable(decision, _state), do: require_answerable(decision)
+
+  defp superseded_creator_command?(events) do
+    events
+    |> Enum.reverse()
+    |> Enum.find(&(&1.type in [:decision_mooted, :stalled_root_recovered]))
+    |> case do
+      %{type: :decision_mooted, data: %{reason_class: "superseded", actor: %{id: actor_id}}} when is_binary(actor_id) ->
+        String.starts_with?(actor_id, "superseded-by:")
+
+      _event ->
+        false
     end
   end
 
@@ -81,7 +109,7 @@ defmodule Aiur.DecisionStore.Answers do
   end
 
   defp accept_or_replay_answer(%Decision{answer: nil} = decision, payload, actor, opts, state) do
-    case require_answerable(decision) do
+    case require_answerable(decision, state) do
       :ok -> accept_answer(decision, payload, actor, opts, state)
       {:error, reason} -> {:reply, {:error, reason}, Persistence.journal_failure_state(state, reason)}
     end
@@ -263,6 +291,7 @@ defmodule Aiur.DecisionStore.Answers do
     cond do
       replayed.action_id == accepted.action_id and replayed.content_hash == accepted.content_hash ->
         next_state = Dispatch.maybe_schedule_after_answer(state, decision, false)
+
         schedule_ticket_comment(decision, state.answer_comment_publisher)
 
         {:reply,
