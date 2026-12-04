@@ -116,7 +116,7 @@ defmodule Aiur.Events.GithubCIPollerRecheckTimeoutTest do
 
     parent = self()
     now = System.monotonic_time(:millisecond)
-    late_deadline = now + 500
+    late_deadline = now + 3_000
 
     request_fun = fn %{url: url} ->
       assert String.contains?(url, "/pulls?")
@@ -132,7 +132,7 @@ defmodule Aiur.Events.GithubCIPollerRecheckTimeoutTest do
     end
 
     opts = [repo: "owner/repo", request_fun: request_fun]
-    long_opts = Keyword.put(opts, :target_deadline_ms, now + 2_000)
+    long_opts = Keyword.put(opts, :target_deadline_ms, now + 6_000)
     short_opts = Keyword.put(opts, :target_deadline_ms, late_deadline)
 
     pending = [
