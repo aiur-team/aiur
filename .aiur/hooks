@@ -116,9 +116,10 @@ before_run: |
         exit "$ticket_branch_status"
       fi
     fi
-    if git -C "$workspace_root" rev-parse --verify -q MERGE_HEAD >/dev/null; then
+    if git -C "$workspace_root" rev-parse --verify -q MERGE_HEAD >/dev/null &&
+       git -C "$workspace_root" merge-base --is-ancestor MERGE_HEAD "origin/$base_branch"; then
       # A prior before_run may have been interrupted during its base refresh.
-      # The hook only starts a base merge from a clean tracked tree; abort it
+      # Limit recovery to a merge head contained in the configured base. Abort
       # before the dirty-worktree guard sees Git's conflict markers.
       if ! git -C "$workspace_root" merge --abort; then
         echo "Could not abort the interrupted workspace merge; refusing to start the agent." >&2
