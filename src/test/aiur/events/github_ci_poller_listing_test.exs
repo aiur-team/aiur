@@ -4,6 +4,21 @@ defmodule Aiur.Events.GithubCIPollerListingTest do
 
   alias Aiur.GitHub.ResourceStore
 
+  defmodule BlockingRequest do
+    use GenServer
+
+    def start_link(owner), do: GenServer.start_link(__MODULE__, owner)
+
+    @impl GenServer
+    def init(owner), do: {:ok, owner}
+
+    @impl GenServer
+    def handle_call(:block, _from, owner) do
+      send(owner, :slow_base_repair_started)
+      {:noreply, owner}
+    end
+  end
+
   setup :ci_poller_env
 
   test "uses one shared listing before and after parallel check reads" do
@@ -62,6 +77,7 @@ defmodule Aiur.Events.GithubCIPollerListingTest do
 
   test "a slow base repair in one final recheck does not delay another target" do
     parent = self()
+    {:ok, blocking_request} = BlockingRequest.start_link(parent)
     etag = ~s("open-prs-v1")
 
     request_fun = fn %{url: url} = request ->
@@ -95,8 +111,7 @@ defmodule Aiur.Events.GithubCIPollerListingTest do
           {:ok, %{status: 200, body: %{"state" => "success", "statuses" => []}}}
 
         request.method == :patch and String.ends_with?(url, "/pulls/71") ->
-          send(parent, :slow_base_repair_started)
-          Process.sleep(1_000)
+          GenServer.call(blocking_request, :block, :infinity)
           {:ok, %{status: 200, body: %{"base" => %{"ref" => "main"}, "head" => %{"sha" => "sha-42"}}}}
       end
     end
