@@ -65,6 +65,8 @@ defmodule Aiur.Events.GithubCIPoller do
     required_checks = if targets == [], do: {:ok, []}, else: required_check_fetcher.(opts)
     opts = Keyword.put(opts, :required_checks, required_checks)
     opts = prefetch_open_pull_requests(targets, opts)
+    timeout = Keyword.get(opts, :timeout, @default_target_timeout)
+    opts = Keyword.put(opts, :target_deadline_ms, System.monotonic_time(:millisecond) + timeout)
 
     results =
       targets

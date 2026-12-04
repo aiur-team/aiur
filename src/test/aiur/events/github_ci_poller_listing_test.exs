@@ -36,11 +36,11 @@ defmodule Aiur.Events.GithubCIPollerListingTest do
           end
 
         String.contains?(url, "/check-runs?") ->
-          send(parent, :check_runs)
+          send(parent, {:check_runs, String.split(url, "/") |> Enum.at(-2)})
           {:ok, %{status: 200, body: %{"check_runs" => []}}}
 
         String.ends_with?(url, "/status") ->
-          send(parent, :commit_status)
+          send(parent, {:commit_status, String.split(url, "/") |> Enum.at(-2)})
           {:ok, %{status: 200, body: %{"state" => "success", "statuses" => []}}}
       end
     end
@@ -48,9 +48,67 @@ defmodule Aiur.Events.GithubCIPollerListingTest do
     assert {:ok, %{errors: [], results: results}} = poll(["42", "43"], request_fun: request_fun, base_branch: "main")
     assert length(results) == 2
     assert_receive {:pull_listing, nil}, 1000
+
+    reads =
+      for _ <- 1..4 do
+        assert_receive event, 1000
+        event
+      end
+
+    assert MapSet.new(reads) == MapSet.new([{:check_runs, "sha-42"}, {:commit_status, "sha-42"}, {:check_runs, "sha-43"}, {:commit_status, "sha-43"}])
     assert_receive {:pull_listing, ^etag}, 1000
-    assert_receive :check_runs, 1000
-    assert_receive :commit_status, 1000
     refute_receive {:pull_listing, _etag}, 100
+  end
+
+  test "a slow base repair in one final recheck does not delay another target" do
+    parent = self()
+    etag = ~s("open-prs-v1")
+
+    request_fun = fn %{url: url} = request ->
+      cond do
+        String.contains?(url, "/pulls?") and is_nil(Map.get(request, :etag)) ->
+          {:ok,
+           %{
+             status: 200,
+             headers: [{"etag", etag}],
+             body: [
+               %{"number" => 71, "head" => pr_head("aiur/42", "sha-42"), "base" => %{"ref" => "main"}},
+               %{"number" => 72, "head" => pr_head("aiur/43", "sha-43"), "base" => %{"ref" => "main"}}
+             ]
+           }}
+
+        String.contains?(url, "/pulls?") ->
+          {:ok,
+           %{
+             status: 200,
+             headers: [{"etag", ~s("open-prs-v2")}],
+             body: [
+               %{"number" => 71, "head" => pr_head("aiur/42", "sha-42"), "base" => %{"ref" => "wrong-base"}},
+               %{"number" => 72, "head" => pr_head("aiur/43", "sha-43"), "base" => %{"ref" => "main"}}
+             ]
+           }}
+
+        String.contains?(url, "/check-runs?") ->
+          {:ok, %{status: 200, body: %{"check_runs" => []}}}
+
+        String.ends_with?(url, "/status") ->
+          {:ok, %{status: 200, body: %{"state" => "success", "statuses" => []}}}
+
+        request.method == :patch and String.ends_with?(url, "/pulls/71") ->
+          send(parent, :slow_base_repair_started)
+          Process.sleep(1_000)
+          {:ok, %{status: 200, body: %{"base" => %{"ref" => "main"}, "head" => %{"sha" => "sha-42"}}}}
+      end
+    end
+
+    assert {:ok, %{errors: [{"42", {:target, {:exit, :timeout}}}], results: results}} =
+             poll(["42", "43"], request_fun: request_fun, base_branch: "main", timeout: 500)
+
+    assert_receive :slow_base_repair_started, 1_000
+
+    assert [
+             %{target: "42", error: {:target, {:exit, :timeout}}, pending_reason: :ci_lookup_unavailable},
+             %{target: "43", decision: :passed}
+           ] = results
   end
 end
