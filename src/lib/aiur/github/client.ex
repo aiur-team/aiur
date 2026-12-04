@@ -10,7 +10,6 @@ defmodule Aiur.GitHub.Client do
   alias Aiur.GitHub.Access.OpenPullRequestListing
   alias Aiur.GitHub.CiReadiness
   alias Aiur.GitHub.Issues.LabelPages
-  alias Aiur.GitHub.LocalHold
 
   @spec preflight_auth(keyword()) :: :ok | {:error, term()}
   def preflight_auth(opts \\ []), do: Access.preflight_auth(opts)
@@ -428,14 +427,14 @@ defmodule Aiur.GitHub.Client do
     with {:ok, {owner, repo}} <- Access.parse_repo(),
          {:ok, token} <- Access.require_token() do
       read = fn -> LabelPages.fetch_issues_for_each_label(labels, &Access.default_request_fun/1, token, owner, repo, prefix) end
-      LocalHold.run(read, wait_for_hold_reset: true) |> TestTicketScope.filter_result()
+      Access.with_transient_retry(read, wait_for_hold_reset: true) |> TestTicketScope.filter_result()
     end
   end
 
   @doc "Removes a retired issue marker after any short or scheduled local budget hold clears."
   @spec retire_issue_label(String.t(), String.t()) :: :ok | {:error, term()}
   def retire_issue_label(identifier, label),
-    do: LocalHold.run(fn -> remove_label(identifier, label) end, wait_for_hold_reset: true)
+    do: Access.with_transient_retry(fn -> remove_label(identifier, label) end, wait_for_hold_reset: true)
 
   @spec add_label(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
   def add_label(issue_number, label, opts \\ [])
