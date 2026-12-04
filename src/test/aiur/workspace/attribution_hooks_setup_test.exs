@@ -188,6 +188,27 @@ defmodule Aiur.Workspace.AttributionHooksSetupTest do
     refute File.exists?(Path.join(external, "pre-push"))
   end
 
+  for {hook_name, marker} <- [{"commit-msg", "aiur-attribution-guard"}, {"pre-push", "aiur-attribution-pre-push"}] do
+    test "remote support script refuses a symlinked #{hook_name} hook" do
+      root = Aiur.TestSupport.tmp_root!("remote-attribution-symlinked-#{unquote(hook_name)}")
+      workspace = Path.join(root, "workspace")
+      external_hook = Path.join(root, "external-hook")
+      File.mkdir_p!(workspace)
+      on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
+      git!(workspace, ["init", "--quiet", "-b", "main"])
+      git_hooks = Path.join(workspace, ".git/hooks")
+      File.write!(external_hook, "#!/bin/sh\n# #{unquote(marker)}\n")
+      File.ln_s!(external_hook, Path.join(git_hooks, unquote(hook_name)))
+
+      script = AttributionGuard.remote_install_script(workspace)
+      {output, status} = System.cmd("sh", ["-c", script], stderr_to_stdout: true)
+
+      assert status == 31, output
+      assert output =~ "refusing symlinked hook"
+      assert File.read!(external_hook) == "#!/bin/sh\n# #{unquote(marker)}\n"
+    end
+  end
+
   # #4623: the pre-push guard scans only the commits a push introduces, never history inherited from main.
   @ai_message "subject\n\nCo-authored-by: Claude <noreply@anthropic.com>"
 

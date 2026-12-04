@@ -131,6 +131,7 @@ defmodule Aiur.Workspace.AttributionGuard do
     prefix = """
     path=#{path}
     backup=#{backup}
+    if [ -L "$path" ]; then echo "aiur: refusing symlinked hook: $path" >&2; exit 31; fi
     if [ -f "$path" ] && ! grep -q #{Shell.escape(marker)} "$path"; then
       if [ -e "$backup" ]; then echo "aiur: existing hook backup present: $backup" >&2; exit 1; fi
       mv "$path" "$backup"
