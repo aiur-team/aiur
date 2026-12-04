@@ -1,7 +1,7 @@
 defmodule Aiur.AgentRunner.CiWaitTransition do
   @moduledoc false
 
-  alias Aiur.AgentRunner.{AgentReviewHandoff, ReworkHandoffGuard}
+  alias Aiur.AgentRunner.{AgentReviewHandoff, OverrideHandoff, ReworkHandoffGuard}
   alias Aiur.{Commands, Orchestrator.ReworkGate, PrePrEvidence, ReviewPolicy, Tracker}
 
   @spec write(map(), String.t(), String.t()) :: {:ok, map()} | {:error, term()}
@@ -79,9 +79,15 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
 
   defp ready_receipt(coordination, pr, identifier, state_name, agent_review) do
     with :ok <- verify_handoff_publication(coordination, pr, state_name),
+         :ok <- await_override_store(coordination, identifier),
          {:ok, ready_pr} <- AgentReviewHandoff.prepare(agent_review, pr, identifier, Map.get(coordination, :agent_review_opts, [])) do
       receipt(coordination, ready_pr, %{})
     end
+  end
+
+  defp await_override_store(coordination, identifier) do
+    opts = Map.get(coordination, :override_handoff_opts, [])
+    OverrideHandoff.await_store(identifier, opts)
   end
 
   defp verify_handoff_publication(coordination, pr, "ci-wait"), do: verify_published(coordination, pr)

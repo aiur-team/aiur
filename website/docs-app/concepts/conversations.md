@@ -267,12 +267,15 @@ The daemon needs Node.js 22.18 or later on its PATH.
    `{"amount":"1.00","currency":"USD"}`. This is the [ticket spend-cap API](/guide/dashboard-and-telemetry#per-ticket-spend-caps).
 3. Send the first worker message to the returned `messages` URL with `POST`
    and `{"text":"…","message_id":"host-message-id"}`. Aiur queues it in the worker
-   message store. It can be sent while held or after release. Use a stable
-   `message_id` when retrying.
+   message store. It can be sent while held or after release. Once the
+   conversation is `releasing` or `released`, a message needs a cap that is not
+   exhausted: an exhausted cap returns 409 `spend_cap_exhausted` and a missing
+   cap returns 409 `spend_cap_required`. Use a stable `message_id` when retrying.
 4. `POST` to the returned `release` URL. With a cap in place, Aiur makes the
    issue eligible for normal dispatch and returns 200. Repeated releases return
    the same `released` status without requeueing. The release reports 409
-   while the cap is missing.
+   while the cap is missing. A successful release wakes the Executor once with
+   `executor.agent_conversation.started`.
 
 `GET` the returned `status_url` for `held`, `releasing`, `released`, or `expired`.
 `releasing` means Aiur admitted the release and a client retry can finish an
