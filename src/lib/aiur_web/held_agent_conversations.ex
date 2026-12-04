@@ -63,14 +63,14 @@ defmodule AiurWeb.HeldAgentConversations do
   defp apply_release(%{"release" => "noop"}, _path, _receipt, _opts), do: {:ok, "released"}
 
   defp apply_release(%{"release" => "admit"}, path, receipt, opts) do
-    with {:ok, _cap} <- require_spend_cap(receipt["ticket"], opts),
+    with :ok <- require_live_cap(receipt["ticket"], opts),
          {:ok, plan} <- lifecycle(receipt, opts),
          :ok <- record_release(plan, path, receipt) do
       queue_and_confirm(path, receipt, opts)
     end
   end
 
-  defp apply_release(%{"release" => "retry"}, path, receipt, opts), do: queue_and_confirm(path, receipt, opts)
+  defp apply_release(%{"release" => "retry"}, path, receipt, opts), do: with(:ok <- require_live_cap(receipt["ticket"], opts), do: queue_and_confirm(path, receipt, opts))
 
   defp queue_and_confirm(path, receipt, opts) do
     with :ok <- queue(receipt["ticket"], opts),

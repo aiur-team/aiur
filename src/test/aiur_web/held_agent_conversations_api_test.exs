@@ -117,6 +117,11 @@ defmodule AiurWeb.HeldAgentConversationsApiTest do
     Process.put(:cap, {:ok, %{"state" => "budget_exhausted"}})
     assert request(:post, held["messages"], token, %{"text" => "keep going"}).status == 409
     refute_received {:worker_message, _, _}
+
+    Process.put(:queue_result, :ok)
+    assert request(:post, held["release"], token).status == 409
+    assert %{"status" => "releasing"} = Jason.decode!(request(:get, held["status_url"], token).resp_body)
+    refute_received {:published, _, _, _}
   end
 
   test "a released conversation with an exhausted cap refuses messages", %{token: token} do
