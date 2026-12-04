@@ -1,14 +1,14 @@
 defmodule Aiur.GitHub.Publication do
   @moduledoc "Imports a ticket's commit or patch into daemon-owned staging, pushes its ticket branch, opens a draft PR, and marks that PR ready through the daemon."
 
-  alias Aiur.RepoBase
   alias Aiur.GitHub.Access.Token
-  alias Aiur.GitHub.Publication.Identity
-  alias Aiur.GitHub.Publication.Comment
   alias Aiur.GitHub.Publication.Body
+  alias Aiur.GitHub.Publication.Comment
+  alias Aiur.GitHub.Publication.Identity
   alias Aiur.GitHub.Publication.Staging
   alias Aiur.GitHub.Publication.Status
   alias Aiur.GitHub.PullRequests
+  alias Aiur.RepoBase
 
   @sha ~r/\A[0-9a-f]{40}\z/i
 

@@ -1,6 +1,7 @@
 defmodule Aiur.GitHub.PullRequests.ReviewTest do
   use ExUnit.Case, async: true
 
+  alias Aiur.GitHub.Config
   alias Aiur.GitHub.PullRequests.Review
 
   @head String.duplicate("a", 40)
@@ -104,7 +105,7 @@ defmodule Aiur.GitHub.PullRequests.ReviewTest do
       "state" => "open",
       "body" => body,
       "user" => %{"login" => "aiur-app"},
-      "head" => %{"ref" => "aiur/17-ticket", "sha" => @head, "repo" => %{"full_name" => Aiur.GitHub.Config.repo()}},
+      "head" => %{"ref" => "aiur/17-ticket", "sha" => @head, "repo" => %{"full_name" => Config.repo()}},
       "base" => %{"ref" => "main"}
     }
   end

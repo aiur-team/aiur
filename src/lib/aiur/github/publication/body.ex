@@ -6,6 +6,7 @@ defmodule Aiur.GitHub.Publication.Body do
   @external_resource @template_path
   @template File.read!(@template_path)
 
+  @spec validate_review(String.t(), String.t(), String.t(), String.t() | nil) :: :ok | {:error, term()}
   def validate_review(repo, body, head, base_sha) do
     with true <- Aiur.ReviewPolicy.reviewed_head(body) == head,
          true <- Regex.match?(@sha, base_sha || ""),
@@ -21,6 +22,7 @@ defmodule Aiur.GitHub.Publication.Body do
     end
   end
 
+  @spec ready(String.t(), String.t(), String.t()) :: {:ok, String.t()} | {:error, term()}
   def ready(body, head, repo) when is_binary(body) do
     with true <- byte_size(body) in 1..1_000_000,
          {:ok, policy} <- local_test_policy(),
@@ -36,6 +38,7 @@ defmodule Aiur.GitHub.Publication.Body do
 
   def ready(_body, _head, _repo), do: {:error, :invalid_pull_request_body}
 
+  @spec validate_before_push(String.t(), map()) :: :ok | {:error, term()}
   def validate_before_push(body, base) when is_binary(body) and byte_size(body) in 1..1_000_000 do
     with {:ok, policy} <- local_test_policy(),
          body <-
@@ -52,12 +55,14 @@ defmodule Aiur.GitHub.Publication.Body do
 
   def validate_before_push(_body, _base), do: {:error, :invalid_pull_request_body}
 
+  @spec close_issue(String.t(), String.t()) :: String.t()
   def close_issue(body, identifier) do
     if String.contains?(body, "Closes ##{identifier}"),
       do: body,
       else: "Closes ##{identifier}\n\n" <> body
   end
 
+  @spec finalize(String.t(), String.t(), map()) :: {:ok, String.t()} | {:error, term()}
   def finalize(body, head_sha, base) do
     with {:ok, policy} <- local_test_policy() do
       body =

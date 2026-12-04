@@ -7,6 +7,7 @@ defmodule Aiur.GitHub.Publication.Identity do
 
   @sha ~r/\A[0-9a-f]{40}\z/i
 
+  @spec github_issue_number(map()) :: {:ok, String.t()} | {:error, atom()}
   def github_issue_number(%{identifier: identifier}) do
     if is_binary(identifier) and Regex.match?(~r/\A[0-9]+\z/, identifier),
       do: {:ok, identifier},
@@ -15,6 +16,7 @@ defmodule Aiur.GitHub.Publication.Identity do
 
   def github_issue_number(_issue), do: {:error, :github_issue_required}
 
+  @spec configured_repo(keyword()) :: {:ok, map()} | {:error, atom()}
   def configured_repo(opts) do
     case Keyword.get(opts, :repo, Aiur.GitHub.Config.repo()) do
       repo when is_binary(repo) ->
@@ -31,6 +33,7 @@ defmodule Aiur.GitHub.Publication.Identity do
     end
   end
 
+  @spec daemon_token(keyword()) :: {:ok, String.t()} | {:error, atom()}
   def daemon_token(opts) do
     case Keyword.get_lazy(opts, :daemon_token, &Token.token/0) do
       token when is_binary(token) and token != "" -> {:ok, token}
@@ -38,6 +41,7 @@ defmodule Aiur.GitHub.Publication.Identity do
     end
   end
 
+  @spec ownership_fence(String.t(), keyword()) :: :ok | {:error, term()}
   def ownership_fence(identifier, opts) do
     if Keyword.get_lazy(opts, :ownership_enabled?, &Aiur.Ownership.enabled?/0) do
       case Keyword.get(opts, :ownership_fence, &Fence.check/1).(identifier) do
@@ -50,6 +54,7 @@ defmodule Aiur.GitHub.Publication.Identity do
     end
   end
 
+  @spec ticket_branch(map(), String.t()) :: {:ok, String.t()} | {:error, atom()}
   def ticket_branch(request, identifier) do
     branch = request["branch"]
 
@@ -58,6 +63,7 @@ defmodule Aiur.GitHub.Publication.Identity do
       else: {:error, :invalid_ticket_branch}
   end
 
+  @spec authorized_base(map(), map(), map(), keyword()) :: {:ok, map()} | {:error, atom()}
   def authorized_base(issue, request, repo, opts) do
     base_sha = request["base_sha"]
 

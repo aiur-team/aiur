@@ -1,6 +1,7 @@
 defmodule Aiur.GitHub.PullRequests.ReadyTest do
   use ExUnit.Case, async: true
 
+  alias Aiur.GitHub.Config
   alias Aiur.GitHub.PullRequests.Ready
 
   @sha String.duplicate("a", 40)
@@ -145,7 +146,7 @@ defmodule Aiur.GitHub.PullRequests.ReadyTest do
       "html_url" => "https://github.com/owner/repo/pull/17",
       "state" => "open",
       "draft" => draft,
-      "head" => %{"ref" => "aiur/17-task", "sha" => @sha, "repo" => %{"full_name" => Aiur.GitHub.Config.repo()}},
+      "head" => %{"ref" => "aiur/17-task", "sha" => @sha, "repo" => %{"full_name" => Config.repo()}},
       "base" => %{"ref" => "main", "sha" => base_sha}
     }
   end

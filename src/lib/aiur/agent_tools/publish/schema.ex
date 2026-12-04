@@ -73,5 +73,6 @@ defmodule Aiur.AgentTools.Publish.Schema do
     }
   }
 
+  @spec schema() :: map()
   def schema, do: @schema
 end

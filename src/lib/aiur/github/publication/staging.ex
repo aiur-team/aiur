@@ -1,8 +1,8 @@
 defmodule Aiur.GitHub.Publication.Staging do
   @moduledoc false
 
-  alias Aiur.RepoBase
   alias Aiur.GitHub.Publication.Sidecar
+  alias Aiur.RepoBase
 
   @spec stage_and_push(Path.t(), Path.t() | nil, map(), String.t(), map(), map(), String.t(), keyword()) ::
           {:ok, String.t()} | {:error, term()}

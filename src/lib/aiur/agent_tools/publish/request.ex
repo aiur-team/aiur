@@ -1,6 +1,7 @@
 defmodule Aiur.AgentTools.Publish.Request do
   @moduledoc false
 
+  @spec validate(map()) :: {:ok, map()} | {:error, atom()}
   def validate(arguments) when is_map(arguments) do
     case value(arguments, "action") do
       "publish" -> validate_publish(arguments)

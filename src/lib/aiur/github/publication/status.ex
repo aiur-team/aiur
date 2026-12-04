@@ -1,9 +1,9 @@
 defmodule Aiur.GitHub.Publication.Status do
   @moduledoc "Authenticated, ticket-scoped pull request facts for workers."
 
-  alias Aiur.TicketBranch
   alias Aiur.GitHub.{Access, Client, Config}
   alias Aiur.GitHub.Access.Token
+  alias Aiur.TicketBranch
 
   @spec read(map(), map(), keyword()) :: {:ok, map()} | {:error, term()}
   def read(issue, request, opts \\ []) do

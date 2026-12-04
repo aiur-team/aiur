@@ -58,7 +58,8 @@ defmodule Aiur.GitHub.Publication.Comment do
       {:ok, %{status: 200, body: comments}} when is_list(comments) ->
         exact = Enum.find(comments, &matching_comment?(&1, expected_issue_url, body, opts))
         workpad = Enum.find(comments, &matching_workpad?(&1, expected_issue_url, body, opts))
-        reuse_or_create(request_fun, token, owner, repo, expected_issue_url, body, opts, exact, workpad)
+        context = %{owner: owner, repo: repo, issue_url: expected_issue_url, body: body, opts: opts}
+        reuse_or_create(request_fun, token, context, exact, workpad)
 
       {:ok, response} ->
         {:error, Access.github_status_error(response)}
@@ -68,16 +69,16 @@ defmodule Aiur.GitHub.Publication.Comment do
     end
   end
 
-  defp reuse_or_create(request_fun, token, owner, repo, issue_url, body, opts, exact, workpad) do
+  defp reuse_or_create(request_fun, token, context, exact, workpad) do
     case exact || workpad do
       %{"id" => id} when is_integer(id) and is_nil(exact) ->
-        update(request_fun, token, owner, repo, issue_url, id, body, opts)
+        update(request_fun, token, context.owner, context.repo, context.issue_url, id, context.body, context.opts)
 
       %{"id" => id} when is_integer(id) ->
-        verify_existing(request_fun, token, owner, repo, issue_url, id, body, opts)
+        verify_existing(request_fun, token, context.owner, context.repo, context.issue_url, id, context.body, context.opts)
 
       nil ->
-        create(request_fun, token, issue_url, body)
+        create(request_fun, token, context.issue_url, context.body)
     end
   end
 
@@ -106,11 +107,18 @@ defmodule Aiur.GitHub.Publication.Comment do
   defp matching_workpad?(comment, issue_url, body, opts) do
     daemon_account = Keyword.get_lazy(opts, :daemon_account, &Config.daemon_account/0)
 
-    is_binary(daemon_account) and is_map(comment) and comment["body"] != body and
-      AgentWorkpad.workpad?(body) and AgentWorkpad.workpad?(comment["body"]) and
-      (not Config.single_account?() or AgentMarker.marked?(comment["body"])) and
-      comment["issue_url"] == issue_url and get_in(comment, ["user", "login"]) == daemon_account and
-      is_integer(comment["id"])
+    has_workpad_content?(comment, body) and trusted_workpad_identity?(comment, issue_url, daemon_account) and
+      (not Config.single_account?() or AgentMarker.marked?(comment["body"]))
+  end
+
+  defp has_workpad_content?(comment, body) do
+    is_map(comment) and comment["body"] != body and AgentWorkpad.workpad?(body) and
+      AgentWorkpad.workpad?(comment["body"])
+  end
+
+  defp trusted_workpad_identity?(comment, issue_url, daemon_account) do
+    is_binary(daemon_account) and comment["issue_url"] == issue_url and
+      get_in(comment, ["user", "login"]) == daemon_account and is_integer(comment["id"])
   end
 
   defp update(request_fun, token, owner, repo, expected_issue_url, comment_id, body, opts) do
