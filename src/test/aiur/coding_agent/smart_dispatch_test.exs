@@ -54,6 +54,17 @@ defmodule Aiur.CodingAgent.SmartDispatchTest do
     assert List.last(order(ranked)) == {"default", :exhausted}
   end
 
+  test "within a class a recently explored unknown and a nearly spent short window go last, as under headroom" do
+    claude = [hd(@static), List.last(@static)]
+    explored = %{{"claude", "everdred"} => %{explored: true}}
+    assert {:ok, %{candidate: %{account: "default"}}, ranked} = SmartDispatch.select(claude, explored, opts())
+    assert order(ranked) == [{"default", :unknown}, {"everdred", :unknown}]
+
+    low = %{{"claude", "everdred"} => put_in(reading(0, 100).windows["five_hour"], 92), {"claude", "default"} => reading(0, 100)}
+    assert {:ok, %{candidate: %{account: "default"}}, ranked} = SmartDispatch.select(claude, low, opts())
+    assert order(ranked) == [{"default", :healthy}, {"everdred", :healthy}]
+  end
+
   test "every candidate exhausted is an error with the ranking" do
     readings = %{{"claude", "everdred"} => %{limited: true}}
     assert {:error, :all_exhausted, [_]} = SmartDispatch.select([hd(@static)], readings, opts())

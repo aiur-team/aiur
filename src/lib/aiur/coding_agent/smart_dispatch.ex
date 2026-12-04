@@ -33,7 +33,7 @@ defmodule Aiur.CodingAgent.SmartDispatch do
   def select(candidates, readings, opts \\ []) do
     now = Keyword.get(opts, :now, DateTime.utc_now())
     settings = Keyword.get_lazy(opts, :smart, &settings/0)
-    scored = Headroom.rank(candidates, readings) |> Enum.sort_by(& &1.index)
+    scored = Headroom.rank(candidates, readings) |> Enum.sort_by(&{deferred?(&1), &1.index})
     cached = :persistent_term.get(cache_key(opts), %{})
     stale = Enum.reject(scored, &fresh?(cached[Headroom.key(&1.candidate)], &1, settings, now))
     cached = if stale == [], do: cached, else: recompute(stale, readings, cached, settings, now, opts)
@@ -84,6 +84,9 @@ defmodule Aiur.CodingAgent.SmartDispatch do
     :persistent_term.put(cache_key(opts), cached)
     cached
   end
+
+  # Within a class, a recently explored unknown and a window at 10% or less go last, as headroom ranks them.
+  defp deferred?(%{status: status, explored: explored}), do: status == :low or (status == :unknown and explored)
 
   # A cached class still never chooses an account the current reading shows exhausted.
   defp verdict(%{status: :exhausted}, _cached), do: %{class: :exhausted, reason: "no usage left", reset: nil, computed_at: nil}

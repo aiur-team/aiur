@@ -187,6 +187,11 @@ defmodule Aiur.CodingAgent.HeadroomDispatchTest do
       assert {:ok, %Issue{selected_backend: "claude", selected_account: "default"} = issue} = select(ticket(), base ++ [account_selection: "smart", smart_cache: :headroom_dispatch_test])
       assert issue.dispatch_selection.summary =~ "smart: claude/default=41% expiring (resets in 9h with 37% unused); alternatives claude/everdred=100% healthy"
       assert issue.dispatch_selection.summary =~ ~r/codex=unknown .* unknown \(no fresh reading with a reset time\)$/
+
+      # A model:claude pin keeps the backend; smart still orders its accounts.
+      pinned = ticket(["complexity:3", "model:claude"])
+      assert {:ok, %Issue{selected_account: "everdred"}} = select(pinned, base)
+      assert {:ok, %Issue{selected_account: "default", dispatch_selection: %{pinned: true}}} = select(pinned, base ++ [account_selection: "smart", smart_cache: :headroom_dispatch_test])
     end
 
     test "with a model:codex label it picks Codex regardless of headroom" do

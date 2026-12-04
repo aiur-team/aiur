@@ -201,7 +201,7 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
     readings = readings(candidates, opts)
     %{allowed: allowed, entries: entries} = CapacityGate.evaluate(candidates, readings, Keyword.put(opts, :pinned, true))
 
-    case Headroom.select(allowed, readings) do
+    case if(selection(opts) == "smart", do: SmartDispatch.select(allowed, readings, opts), else: Headroom.select(allowed, readings)) do
       _held when allowed == [] ->
         {:all_limited, [backend]}
 

@@ -238,7 +238,12 @@ and no account runs dry early. Classes, best first:
 6. `exhausted`: no usage left; never chosen.
 
 Within a class the `agent.priority` order holds, so with every account fresh
-and healthy the choice equals the static order.
+and healthy the choice equals the static order. As under `headroom`, a recently
+explored unknown account and one with 10% or less left in any window go last
+within their class.
+
+A `model:` pin keeps its backend, and smart orders that backend's accounts. A
+turn handoff still picks the least-used account, as described above.
 
 To stop flapping, an account leaves `expiring` only when its waste falls below
 half the threshold, and leaves `at_risk` only when it would last to its reset.
