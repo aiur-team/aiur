@@ -3,7 +3,7 @@ defmodule Aiur.AgentTools.Errors do
   Error payload catalog for dynamic tool failures.
   """
 
-  alias Aiur.AgentTools.{AgentEventErrors, AgentLifecycleErrors, HistoryExportErrors}
+  alias Aiur.AgentTools.{AgentEventErrors, AgentLifecycleErrors, HistoryExportErrors, PublicationErrors}
   alias Aiur.AgentTools.DecisionRejectionHint
   alias Aiur.AgentTools.Response
 
@@ -12,6 +12,8 @@ defmodule Aiur.AgentTools.Errors do
 
   def payload({:no_change, reason}),
     do: %{"error" => %{"reason" => "no_change_#{reason_code(reason)}", "message" => no_change_message(reason)}}
+
+  def payload({:publication, reason}), do: PublicationErrors.payload(reason)
 
   def payload(:invalid_epic_arguments),
     do: %{

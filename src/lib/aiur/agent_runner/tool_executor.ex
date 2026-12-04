@@ -22,7 +22,7 @@ defmodule Aiur.AgentRunner.ToolExecutor do
   alias Aiur.AgentTools.Dispatch
   alias Aiur.BuildOrder.HistoryBackfill
   alias Aiur.Events
-  alias Aiur.GitHub.{IssueDependencies, TicketIntake}
+  alias Aiur.GitHub.{IssueDependencies, Publication, TicketIntake}
   alias Aiur.{Orchestrator, Orchestrator.TicketTransition}
 
   alias Aiur.CodingAgent.Backend.ToolInvocation
@@ -61,7 +61,11 @@ defmodule Aiur.AgentRunner.ToolExecutor do
         Keyword.get(
           opts,
           :ticket_state_writer,
-          &TicketTransition.write_state(&1, &2, writer: :agent_tool, identifier: issue.identifier, handoff_server: handoff_server)
+          &TicketTransition.write_state(&1, &2,
+            writer: :agent_tool,
+            identifier: issue.identifier,
+            handoff_server: handoff_server
+          )
         ),
       outcome_gate_labels: Map.get(issue, :labels, []) || [],
       outcome_gate_identifier: issue.identifier,
@@ -114,7 +118,10 @@ defmodule Aiur.AgentRunner.ToolExecutor do
         tool,
         arguments,
         ticket_follow_up: &TicketIntake.follow_up(&1, issue, Keyword.get(opts, :ticket_intake_opts, [])),
-        message_reader: Keyword.get(opts, :message_reader, fn max -> Orchestrator.read_held_messages(issue.identifier, max) end),
+        message_reader:
+          Keyword.get(opts, :message_reader, fn max ->
+            Orchestrator.read_held_messages(issue.identifier, max)
+          end),
         alert_emitter: fn name, message, reason, needs_attention, severity ->
           # Agent-emitted alerts are always per-ticket — namespace under
           # `ticket.<id>.agent.<name>` so subscribers can bind by ticket
@@ -152,7 +159,9 @@ defmodule Aiur.AgentRunner.ToolExecutor do
           |> ToolCoordination.unblock_for_issue(blocker_number, coordination)
           |> DeclaredBlockers.after_unblock(issue, blocker_number)
         end,
-        history_exporter: fn args -> HistoryBackfill.tool_call(issue, args, Keyword.get(opts, :history_export_opts, [])) end,
+        history_exporter: fn args ->
+          HistoryBackfill.tool_call(issue, args, Keyword.get(opts, :history_export_opts, []))
+        end,
         feature_writer: fn args ->
           FeatureWriter.write(issue, args, Keyword.get(opts, :feature_opts, []))
         end,
@@ -164,13 +173,30 @@ defmodule Aiur.AgentRunner.ToolExecutor do
             coordination,
             workspace,
             worker_host,
-            opts |> Keyword.put(:review_findings, review_findings) |> Keyword.put(:outside_blocker, outside_blocker),
+            opts
+            |> Keyword.put(:review_findings, review_findings)
+            |> Keyword.put(:outside_blocker, outside_blocker),
             &ToolCoordination.ticket_coordination_key/1,
             &ToolCoordination.coordination_operation_opts/1
           )
         end,
         no_change_finisher: fn evidence, _tool_opts ->
           NoChangeHandoff.finish(issue, evidence, workspace, opts)
+        end,
+        publisher: fn request ->
+          Publication.publish(issue, workspace, worker_host, request, opts)
+        end,
+        status_publisher: fn request ->
+          Publication.pull_request_status(issue, request, opts)
+        end,
+        ready_publisher: fn request ->
+          Publication.mark_ready(issue, workspace, worker_host, request, opts)
+        end,
+        review_publisher: fn request ->
+          Publication.submit_review(issue, request, opts)
+        end,
+        comment_publisher: fn request ->
+          Publication.write_comment(issue, request, opts)
         end
       )
     end

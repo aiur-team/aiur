@@ -9,6 +9,7 @@ defmodule Aiur.GitHub.HumanReviewGate do
 
   alias Aiur.Config
   alias Aiur.GitHub.HumanReviewEvidence
+  alias Aiur.GitHub.HumanReviewGate.PublicationStatus
 
   alias Aiur.GitHub.{Access, BotIdentity, HumanReviewMergeability, PullRequests, ReviewThreads, StatePolicy}
 
@@ -53,6 +54,10 @@ defmodule Aiur.GitHub.HumanReviewGate do
       _invalid -> {:error, :invalid_mergeability_observation}
     end
   end
+
+  @doc false
+  @spec publication_status(pos_integer(), keyword()) :: {:ok, map()} | {:error, term()}
+  def publication_status(pr_number, opts \\ []), do: PublicationStatus.read(pr_number, opts)
 
   @doc false
   @spec pull_request_approved_at_head?(integer(), keyword()) ::

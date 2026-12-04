@@ -138,22 +138,27 @@ Marking a draft ready in GitHub can start CI. Aiur withholds its ready-for-revie
 
 The agent guards refuse local merges of the configured base and `gh pr update-branch` for approved PRs in the merge queue. The queue tests the merge with the current base, and pushing a base merge would remove the PR from the queue.
 
-Agent processes do **not** inherit `GITHUB_TOKEN` or `GH_TOKEN`. The daemon scrubs them from every agent environment and instead writes the bot PAT to a
-credential file (`~/.aiur/github-budget/agent-token`) that the `gh` guard
-reads.
+Agent processes do **not** inherit `GITHUB_TOKEN` or `GH_TOKEN`. The daemon scrubs them from every agent environment, so `env | grep -i -E 'GITHUB_TOKEN|GH_TOKEN'` in an agent shell returns nothing and a bare `curl` to `api.github.com` from an agent workspace is unauthenticated. The guarded `gh auth token` is refused.
 
-The wrapper injects the credential only into the real `gh` process it spawns
-for a governed call, for the duration of that call — never into the agent's
-environment and never into the sibling processes the wrapper launches.
+`tracker.github.publication` decides who writes branches, pull requests, reviews and ticket comments. See [the configuration reference](/reference/configuration-tracker#tracker-github-publication).
 
-So `env | grep -i -E 'GITHUB_TOKEN|GH_TOKEN'` in an agent shell returns nothing, and a bare `curl` to `api.github.com` from an agent workspace is unauthenticated.
+**`agent` (default).** The daemon writes the bot PAT to `~/.aiur/github-budget/agent-token`. The `gh` and `git` guards inject it only into the real process they spawn for one governed call.
 
-This is a **policy boundary, not a capability boundary.** Agents run as the same OS user as the daemon, so an agent that deliberately goes looking can read the credential file, the shared budget database, or the operator keyring.
+This is a **policy boundary, not a capability boundary**: agents run as the same OS user as the daemon, so an agent that goes looking can read the file.
 
-What the file removes is the raw token from the *environment* of every agent
-process — where a dependency's build script, a `curl` one-liner, or a Node
-fetch would inherit it — and the broker ledger counts the governed calls, not
-every request a determined agent could make.
+**`daemon`.** Agents get no credential and no credential path. Startup deletes the credential file and refuses to boot if it cannot.
+
+Agents call the `aiur_publish` tool instead. It pushes ticket branches, creates or updates draft PRs, reads the ticket PR's status, submits current-head COMMENT reviews, marks reviewed PRs ready, and writes issue comments.
+
+The daemon writes with its own `GITHUB_TOKEN` machine-user PAT, never the GitHub App installation token, because the App is a ruleset bypass actor. Without a PAT, publication refuses.
+
+Before pushing, the daemon validates the ticket branch, base and PR body, and imports the commit or patch into private staging. For a review it checks the PR head, submits the review and attaches its URL to the PR body.
+
+`aiur pre-pr` runs local gates without GitHub access; the daemon attaches that receipt after publication. Idle restacks have no agent credential file in this mode and do not push.
+
+Switching modes changes how every worker publishes. Pause dispatch, let active workers finish or stop them, change the key, restart Aiur, then resume. Workers started under one mode expect that mode.
+
+Public GitHub endpoints can be read anonymously over HTTP, but the `gh` CLI itself may require authentication even for public repositories; an unauthenticated `gh` read failure does not mean that public data is missing.
 
 | Path | Governed by the guard |
 | --- | --- |
@@ -162,6 +167,9 @@ every request a determined agent could make.
 | `gh`/`git` invoked by absolute path (`/usr/bin/gh`), or after a `PATH` reset | No — but unauthenticated, because the environment carries no token and the agent's `GH_CONFIG_DIR` is empty. |
 | Any direct-HTTP client — `curl`, `Req`, a Python script, a Node fetch | No — unauthenticated from an agent workspace. |
 | The daemon's own GitHub traffic | No — it runs as the daemon's own credential (the App installation token under App auth), a separate budget pool. |
+
+These controls do not provide OS isolation; the backend sandbox must keep
+operator config and keyrings outside agent-readable paths.
 
 ## Development restart repair issues
 

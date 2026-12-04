@@ -16,7 +16,7 @@ Apart from the commands below, `aiurdev` executes the same launcher engine as `a
 | `aiur release-keeper` via `scripts/aiurdev release-keeper` | Runs one automatic upgrade check against the clean checkout's HEAD using staged restart, worker handoff and live dispatch proof. | `scripts/aiurdev release-keeper` |
 | `aiur release-keeper --urgent` via `scripts/aiurdev release-keeper --urgent` | Opens an urgent attempt outside the routine windows. The busy hook and live dispatch proof still apply. | `scripts/aiurdev release-keeper --urgent` |
 | `scripts/aiurdev upgrade` | Refuses because the development shim runs source from this checkout; install the npm CLI and use `aiur upgrade` instead. | `scripts/aiurdev upgrade` |
-| `scripts/aiurdev --test` | Resets the first pinned sandbox ticket, then runs the foreground harness scoped to that ticket for startup cleanup and polling. It first stops the keyed live daemon and is blocked from agent workspaces. Test runs reopen closed sandbox tickets, cap at the pinned ticket count, ignore host load and CPU PSI gates, and bind a free dashboard port when the configured one is taken. | `scripts/aiurdev --test --force` |
+| `scripts/aiurdev --test` | Resets and runs the first pinned sandbox ticket in the foreground. Stops the keyed daemon first; blocked in agent workspaces. Reopens closed sandbox tickets, limits runs to pinned tickets, ignores host-load and CPU PSI gates, and uses a free dashboard port if needed. | `scripts/aiurdev --test --force` |
 | `scripts/aiurdev --test3` | Resets the pinned blocker-chain tickets, then runs scoped to those tickets for startup cleanup and polling. It stops the keyed live daemon, permits the remote scenario only in local mode, preserves logs unless `--clear` is added, and is blocked from agent workspaces. | `scripts/aiurdev --test3` |
 | `scripts/aiurdev --allow-remote` | Permits the remote test scenario in local mode; hosted mode refuses this bypass. | `scripts/aiurdev --test3 --allow-remote` |
 | `scripts/aiurdev --clear` | Requires debug mode; deletes only this instance’s log roots with a recorded, dead owner PID. Live, foreign, and unmarked roots are preserved. | `scripts/aiurdev --debug --clear` |
@@ -90,9 +90,10 @@ Git directory. The file shows `INCOMPLETE` during the run and `INTERRUPTED`
 after INT, TERM or HUP. CI runs the checker self-tests, Build Order script
 suite and full coverage partitions.
 
-After creating the draft PR or pushing rework, rerun `aiur pre-pr`. It
-refreshes the PR body's `Tested head:` and `Base:` lines. Replace the body's
-result block with the complete passing output and mark the PR ready.
+Under `tracker.github.publication: daemon`, after `aiur pre-pr` use
+`aiur_publish` action `publish` to hand the commit to the daemon. It records the published head and tested base SHA in the PR body.
+Use action `ready` with the passing receipt and refreshed local-test evidence;
+the daemon verifies the body before marking the PR ready.
 
 Aiur repository handoffs require the block to match the current PR head and
 show `Result: PASS` and `PASS lint-guards`. A PR-level lint failure sends the

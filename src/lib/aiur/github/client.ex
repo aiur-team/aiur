@@ -9,6 +9,7 @@ defmodule Aiur.GitHub.Client do
 
   alias Aiur.GitHub.Access.OpenPullRequestListing
   alias Aiur.GitHub.CiReadiness
+  alias Aiur.GitHub.PullRequests.Create
 
   @spec preflight_auth(keyword()) :: :ok | {:error, term()}
   def preflight_auth(opts \\ []), do: Access.preflight_auth(opts)
@@ -135,12 +136,21 @@ defmodule Aiur.GitHub.Client do
     do: PullRequests.fetch_pull_request_changed_paths(pr_number, opts)
 
   @doc "Strictly fresh formal reviews of a PR."
-  @spec fetch_pull_request_reviews(String.t() | integer(), keyword()) :: {:ok, [map()], String.t() | nil} | {:not_modified, String.t() | nil} | {:error, term()}
-  def fetch_pull_request_reviews(pr_number, opts \\ []), do: PullRequests.fetch_pull_request_reviews_conditional(pr_number, opts)
+  @spec fetch_pull_request_reviews(String.t() | integer(), keyword()) ::
+          {:ok, [map()], String.t() | nil}
+          | {:not_modified, String.t() | nil}
+          | {:error, term()}
+  def fetch_pull_request_reviews(pr_number, opts \\ []),
+    do: PullRequests.fetch_pull_request_reviews_conditional(pr_number, opts)
 
   @doc "Arms auto-merge on a PR, pinned to `head`."
   @spec enable_auto_merge(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
   def enable_auto_merge(node_id, head, opts \\ []), do: LandingWithdrawal.enable_auto_merge(node_id, head, opts)
+
+  @spec create_pull_request(String.t(), String.t(), String.t(), String.t(), String.t(), keyword()) ::
+          {:ok, map()} | {:error, term()}
+  def create_pull_request(head_sha, head, base, title, body, opts \\ []),
+    do: Create.create(head_sha, head, base, title, body, opts)
 
   @doc false
   @spec mark_pull_request_ready(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
@@ -401,6 +411,9 @@ defmodule Aiur.GitHub.Client do
   @spec pull_request_mergeability(integer(), keyword()) :: {:ok, String.t()} | {:error, term()}
   def pull_request_mergeability(pr_number, opts \\ []),
     do: HumanReviewGate.pull_request_mergeability(pr_number, opts)
+
+  @spec publication_status(integer(), keyword()) :: {:ok, map()} | {:error, term()}
+  def publication_status(pr_number, opts \\ []), do: HumanReviewGate.publication_status(pr_number, opts)
 
   @spec pull_request_approved_at_head?(integer(), keyword()) :: {:ok, boolean()} | {:error, term()}
   def pull_request_approved_at_head?(pr_number, opts \\ []),

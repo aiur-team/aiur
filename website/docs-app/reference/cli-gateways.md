@@ -73,6 +73,43 @@ The MVP suite opens one nonblocking Command per missing browser step, using
 the capture's `runId` to deduplicate requests. Add the observations after the
 operator performs the step and rerun the suite.
 
+## Scripted gateway proofs
+
+| Syntax | What it checks | Runnable example |
+| --- | --- | --- |
+| `aiur gateway prove SUITE [--capture FILE] [--peer NAME]` | Runs proof probes and evaluates remaining observations. Use `--peer` for live gateway checks. | `aiur gateway prove gateways --capture gateways.json --peer nook` |
+| `aiur gateway prove gateways --peer NAME --grant-step STEP --instance LOCAL-KEY` | Requests native G4 or G10 confirmation from the explicitly selected local daemon. The reserved daemon is refused. | `aiur gateway prove gateways --peer pc --grant-step G4 --instance a1b2c3d4e5` |
+
+Use `ownership`, `gateways`, or `mvp` for `SUITE`. Bun must be on `PATH`.
+Run from within the Git checkout where you want the report. By default the
+runner reads `gateway-proof-<suite>.json` at the root of that checkout.
+
+The ownership suite can export transcripts directly from two workspace roots
+and read matching origin refs in a temporary Git repository. With `--peer`,
+the gateway and MVP suites run status, list, selector and wrong-pin checks.
+The unreachable pause uses a synthetic credential and a loopback address.
+
+The runner leaves live registry files and daemon processes unchanged.
+
+See the [capture format and runbooks](https://github.com/aiur-team/aiur/blob/main/docs/research/multi-gateway/proof-captures.md)
+for inputs for the soak, fault, and recovery phases.
+
+Each invocation writes a new file under `docs/research/multi-gateway/evidence/`
+at the repository root and prints its path. Exit 0 means every reported check
+passed. Exit 1 means a check failed, evidence was missing, a human step is
+pending, or the report could not be written.
+
+The runner completes without waiting for an Executor turn or a Command
+answer. Raw captures and CLI output stay out of the report.
+
+A grant-only invocation takes the local daemon's instance key, including its
+`gw-` prefix in projects mode, after `prove`. G10 requires an existing `read` grant. Confirm the Command
+while signed in to the selected daemon's dashboard.
+
+The MVP suite opens one nonblocking Command per missing browser step, using
+the capture's `runId` to deduplicate requests. Add the observations after the
+operator performs the step and rerun the suite.
+
 ## Place work by capability
 
 On each gateway, list the capabilities and asset libraries already present in
