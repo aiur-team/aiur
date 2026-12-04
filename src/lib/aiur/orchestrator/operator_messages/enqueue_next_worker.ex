@@ -17,9 +17,11 @@ defmodule Aiur.Orchestrator.OperatorMessages.EnqueueNextWorker do
   end
 
   defp enqueue_with_capacity(state, identifier, text, request, enqueue_plain, record_evidence, opts) do
+    delivery_policy = if request.mode == :correlated, do: request.delivery_policy, else: :checkpoint
+
     attrs =
       AgentQueue.operator_message(identifier, text,
-        delivery_policy: :checkpoint,
+        delivery_policy: delivery_policy,
         origin: request.origin,
         actor: request.actor,
         turn_id: request.turn_id,
