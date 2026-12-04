@@ -87,9 +87,8 @@ defmodule Aiur.GitHub.Publication.Comment do
 
     with {:ok, comment} <- fetch(request_fun, token, comment_url),
          :ok <- validate_author(comment, opts),
-         true <- Map.get(comment, "issue_url") == issue_url or {:error, :issue_comment_mismatch},
-         {:ok, verified} <- verify_comment(comment, issue_url, body) do
-      {:ok, verified}
+         true <- Map.get(comment, "issue_url") == issue_url or {:error, :issue_comment_mismatch} do
+      verify_comment(comment, issue_url, body)
     end
   end
 
