@@ -196,7 +196,7 @@ defmodule Aiur.Events.GithubCIPollerRecheckTimeoutTest do
     pending =
       Enum.map(targets, fn target ->
         pr_number = String.to_integer(target)
-        target_opts = Keyword.put(opts, :target_deadline_ms, deadline)
+        target_opts = Keyword.put(Keyword.drop(opts, [:completion_task_starter, :completion_batch_started]), :target_deadline_ms, deadline)
         {:current_pr_recheck, target, pr_number, "sha-#{target}", [], %{}, target_opts}
       end)
 
@@ -214,15 +214,29 @@ defmodule Aiur.Events.GithubCIPollerRecheckTimeoutTest do
 
     assert ["1", "2"] = for(_ <- 1..2, do: receive_barrier({:completion_task_started, _target}) |> elem(1))
     receive_barrier(:completion_batch_started)
-    assert {:completion_started, "1", first_pid} = receive_barrier({:completion_started, _target, _pid})
-    assert {:completion_started, "2", second_pid} = receive_barrier({:completion_started, _target, _pid})
+
+    completions =
+      for _ <- 1..2, into: %{} do
+        {:completion_started, target, pid} = receive_barrier({:completion_started, _target, _pid})
+        {target, pid}
+      end
+
+    first_pid = Map.fetch!(completions, "1")
+    second_pid = Map.fetch!(completions, "2")
     refute_received {:completion_task_started, _target}
     Enum.each([first_pid, second_pid], &send(&1, :release))
 
     assert ["3", "4"] = for(_ <- 1..2, do: receive_barrier({:completion_task_started, _target}) |> elem(1))
     receive_barrier(:completion_batch_started)
-    assert {:completion_started, "3", third_pid} = receive_barrier({:completion_started, _target, _pid})
-    assert {:completion_started, "4", fourth_pid} = receive_barrier({:completion_started, _target, _pid})
+
+    completions =
+      for _ <- 1..2, into: %{} do
+        {:completion_started, target, pid} = receive_barrier({:completion_started, _target, _pid})
+        {target, pid}
+      end
+
+    third_pid = Map.fetch!(completions, "3")
+    fourth_pid = Map.fetch!(completions, "4")
     refute_received {:completion_task_started, _target}
     Enum.each([third_pid, fourth_pid], &send(&1, :release))
 

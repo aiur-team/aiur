@@ -40,14 +40,23 @@ defmodule Aiur.Events.GithubCIPoller.CurrentPullRequestRecheck do
 
   defp complete_results(results, pending, current_by_target, opts, complete, fail) do
     replacements =
-      pending
-      |> Enum.chunk_every(Keyword.get(opts, :max_concurrency, @default_max_concurrency))
-      |> Enum.flat_map(&complete_batch(&1, current_by_target, opts, complete, fail))
-      |> Map.new()
+      complete_batches(
+        Enum.chunk_every(pending, Keyword.get(opts, :max_concurrency, @default_max_concurrency)),
+        current_by_target,
+        opts,
+        complete,
+        fail
+      )
 
     Enum.map(results, fn
       {:current_pr_recheck, target, _, _, _, _, _} -> Map.fetch!(replacements, to_string(target))
       result -> result
+    end)
+  end
+
+  defp complete_batches(batches, current_by_target, opts, complete, fail) do
+    Enum.reduce(batches, %{}, fn batch, completed ->
+      Map.merge(completed, Map.new(complete_batch(batch, current_by_target, opts, complete, fail)))
     end)
   end
 
