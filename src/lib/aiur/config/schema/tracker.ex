@@ -65,7 +65,7 @@ defmodule Aiur.Config.Schema.Github do
     # writes behind `aiur_publish` and removes the agent credential file.
     # @config-reference config-configuration-01 tracker.github.publication
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
-    # @config-detail tracker.github.publication | string | `agent` | Who writes branches, pull requests, reviews and ticket comments. `agent` (default): agents push and run `gh` with the machine-user credential file the daemon writes. `daemon`: agents hold no GitHub credential; the daemon removes the credential file at startup and agents publish through the `aiur_publish` tool, which writes with the daemon-held `GITHUB_TOKEN` (never the App installation token). Restart the daemon after changing it. Any other value is rejected at config load. |
+    # @config-detail tracker.github.publication | string | `agent` | Who writes branches, pull requests, reviews and ticket comments. `agent` (default): agents push and run `gh` with the machine-user credential file the daemon writes. `daemon`: agents hold no GitHub credential; the daemon removes the credential file at startup and agents publish through the `aiur_publish` tool, which writes with the daemon-held machine-user `GITHUB_TOKEN`, pinned so credential pooling never swaps in the App installation token (a ruleset bypass actor); without that token publication refuses. Restart the daemon after changing it. Any other value is rejected at config load. |
     field(:publication, :string, default: "agent")
     # @config-reference config-configuration-01 tracker.github.trusted_accounts
     # @config-detail tracker.github.trusted_accounts | array | `[]` | Usernames allowed to direct agents. |
