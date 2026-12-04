@@ -41,7 +41,7 @@ defmodule AiurWeb.Streamdeck.Deck.Tickets do
   defp project(_error), do: %{status: "unavailable", keys: []}
   defp filed?(row), do: is_integer(field(row, :num)) and field(row, :num) > 0
   defp state(row), do: row |> field(:agent) |> field(:state)
-  defp rank(state), do: Enum.find_index(@order, &(&1 == TicketStatus.category(state))) || if(state in @states, do: 8, else: 9)
+  defp rank(state), do: Enum.find_index(@order, &(&1 == state)) || if(state in @states, do: 8, else: 9)
   defp matches?(_row, :all, _sections), do: true
   defp matches?(row, {:state, :queued}, _sections), do: field(row, :sec) == "plan"
   defp matches?(row, {:state, states}, sections) when is_list(states), do: Enum.any?(states, &matches?(row, {:state, &1}, sections))
