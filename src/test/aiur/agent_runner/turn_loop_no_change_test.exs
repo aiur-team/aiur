@@ -56,6 +56,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoChangeTest do
     Aiur.Workflow.set_workflow_file_path(config_path)
     :ok = Aiur.WorkflowStore.force_reload()
     Process.put(:memory_tracker_recipient, self())
+    Application.put_env(:aiur, :memory_tracker_issues, [issue])
 
     setup_git_remote!(workspace, origin)
     on_base_commit = git!(workspace, ["rev-parse", "HEAD"])

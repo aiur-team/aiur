@@ -142,6 +142,10 @@ defmodule Aiur.GitHub.Client do
   @spec enable_auto_merge(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
   def enable_auto_merge(node_id, head, opts \\ []), do: LandingWithdrawal.enable_auto_merge(node_id, head, opts)
 
+  @doc false
+  @spec mark_pull_request_ready(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
+  defdelegate mark_pull_request_ready(node_id, head, opts), to: LandingWithdrawal
+
   @spec fetch_pull_request_review_comments(String.t() | integer(), keyword()) ::
           {:ok, [map()]} | {:error, term()}
   def fetch_pull_request_review_comments(pr_number, opts \\ []),

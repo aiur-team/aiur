@@ -154,6 +154,8 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.identity.uncreatable", "identity"},
     # aiur/identity/machine.ex
     {"system.identity.unreadable", "identity"},
+    # aiur/github/issue_creation.ex
+    {"system.initial_state_refused", "github"},
     # aiur/instance/lease_store.ex
     {"system.instance.ownership_unknown", "config"},
     # aiur/instance/lease_store.ex

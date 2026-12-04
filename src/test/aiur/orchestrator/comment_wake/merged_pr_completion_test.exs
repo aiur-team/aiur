@@ -79,7 +79,11 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrCompletionTest do
 
       assert result == base_state()
       assert_received {:terminal_write, "42", opts}
-      assert Keyword.fetch!(opts, :clear_terminal_state_labels) == (Labels.state_labels("agent") -- ["agent:done"]) ++ ["agent:merge-queued"]
+      cleared = Keyword.fetch!(opts, :clear_terminal_state_labels)
+      assert MapSet.subset?(MapSet.new(Labels.state_labels("agent") -- ["agent:done"]), MapSet.new(cleared))
+      assert "agent:merge-queued" in cleared
+      assert "agent:retrying" in cleared
+      refute "agent:done" in cleared
       refute_received {:alert, "ticket.42.agent.attention.merge_terminal_write_failed"}
     end
 

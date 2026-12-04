@@ -42,7 +42,7 @@ defmodule Aiur.Orchestrator.CommentRemoteTasksTest do
   test "late merged PR write cannot tear down a replacement runner", %{state: state} do
     parent = self()
     issue = %Issue{id: "42", identifier: "42", state: "in-progress"}
-    original = %{identifier: "42", issue: issue, session_id: "original"}
+    original = %{identifier: "42", issue: issue, ref: make_ref(), session_id: "original"}
     state = %{state | running: %{issue.id => original}}
 
     pending =
@@ -63,7 +63,7 @@ defmodule Aiur.Orchestrator.CommentRemoteTasksTest do
 
     receive_barrier({:writing, worker})
     refute worker == self()
-    replacement = %{original | session_id: "replacement"}
+    replacement = %{original | ref: make_ref(), session_id: "replacement"}
     current = %{pending | running: %{issue.id => replacement}, globally_paused: true}
     send(worker, :release)
     receive_barrier({ref, result})

@@ -70,7 +70,7 @@ defmodule Aiur.Orchestrator.MergedTicketCloseTest do
     assert state.merged_ticket_reconciliations == MapSet.new([{"7386", "owner/repo#1600"}])
   end
 
-  test "comments on a different ticket referenced by this PR without changing its state" do
+  test "requeues a review ticket referenced from another branch" do
     issue = %Issue{id: "issue-5162", identifier: "5162", state: "human-review"}
     parent = self()
     merge = %{merged_pr("Refs #5162") | ticket_id: "5254"}
@@ -81,6 +81,7 @@ defmodule Aiur.Orchestrator.MergedTicketCloseTest do
         reference_merge_reconciled_fun: fn _merge_id, _ticket_id -> false end,
         mark_reference_merge_reconciled_fun: fn _merge_id, _ticket_id -> :ok end,
         now_fun: fn -> @now end,
+        open_pull_requests_fun: fn _ -> {:ok, []} end,
         update_issue_state_fun: fn id, target, _expected ->
           send(parent, {:transition, id, target})
           :ok
@@ -96,13 +97,13 @@ defmodule Aiur.Orchestrator.MergedTicketCloseTest do
       )
 
     assert MapSet.member?(state.merged_ticket_reconciliations, {"5162", merge.id})
-    refute_receive {:transition, _, _}, 100
+    assert_received {:transition, "5162", "todo"}
     refute_receive {:label, _, _}, 100
     assert_receive {:comment, "5162", body}, 1000
     assert body =~ "PR 1600 referencing this ticket merged"
   end
 
-  test "a Refs comment does not change state" do
+  test "an own-branch Refs merge requeues the ticket" do
     issue = %Issue{id: "issue-1570", identifier: "1570", state: "in-progress"}
     parent = self()
 
@@ -112,6 +113,7 @@ defmodule Aiur.Orchestrator.MergedTicketCloseTest do
         reference_merge_reconciled_fun: fn _merge_id, _ticket_id -> false end,
         mark_reference_merge_reconciled_fun: fn _merge_id, _ticket_id -> :ok end,
         now_fun: fn -> @now end,
+        open_pull_requests_fun: fn _ -> {:ok, []} end,
         update_issue_state_fun: fn id, target, _expected ->
           send(parent, {:transition, id, target})
           :ok
@@ -129,7 +131,7 @@ defmodule Aiur.Orchestrator.MergedTicketCloseTest do
     assert_receive {:comment, "1570", body}, 1000
     assert body =~ "PR 1600 referencing this ticket merged"
     refute_receive {:label, _, _}, 100
-    refute_receive {:transition, _, _}, 100
+    assert_received {:transition, "1570", "todo"}
     assert MapSet.member?(state.merged_ticket_reconciliations, {"1570", "owner/repo#1600"})
   end
 

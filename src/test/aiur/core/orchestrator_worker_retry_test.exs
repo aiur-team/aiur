@@ -94,6 +94,7 @@ defmodule Aiur.Core.OrchestratorWorkerRetryTest do
     Application.put_env(:aiur, :memory_tracker_recipient, self())
 
     issue_id = "issue-exhausted"
+    Application.put_env(:aiur, :memory_tracker_issues, [%Issue{id: issue_id, identifier: "MT-EX", state: "in-progress"}])
     ref = make_ref()
     orchestrator_name = Module.concat(__MODULE__, :ExhaustedRetryOrchestrator)
     {:ok, pid} = Orchestrator.start_link(name: orchestrator_name, initial_poll?: false)
