@@ -89,13 +89,22 @@ defmodule Aiur.GitHub.PullRequests.ReviewTest do
              )
   end
 
+  test "refuses to review a fork PR even when its branch and head match" do
+    request_fun = fn _request ->
+      {:ok, %{status: 200, body: put_in(pull_request("body"), ["head", "repo", "full_name"], "attacker/repo")}}
+    end
+
+    assert {:error, :pull_request_head_repository_mismatch} =
+             Review.submit(17, "aiur/17-ticket", "main", @head, "review", "body", token: "daemon-token", request_fun: request_fun)
+  end
+
   defp pull_request(body) do
     %{
       "number" => 17,
       "state" => "open",
       "body" => body,
       "user" => %{"login" => "aiur-app"},
-      "head" => %{"ref" => "aiur/17-ticket", "sha" => @head},
+      "head" => %{"ref" => "aiur/17-ticket", "sha" => @head, "repo" => %{"full_name" => Aiur.GitHub.Config.repo()}},
       "base" => %{"ref" => "main"}
     }
   end

@@ -57,34 +57,41 @@ defmodule Aiur.GitHub.Publication.Comment do
          }) do
       {:ok, %{status: 200, body: comments}} when is_list(comments) ->
         exact = Enum.find(comments, &matching_comment?(&1, expected_issue_url, body, opts))
-
-        case exact || Enum.find(comments, &matching_workpad?(&1, expected_issue_url, body, opts)) do
-          %{"id" => id} when is_integer(id) ->
-            if is_nil(exact) do
-              update(request_fun, token, owner, repo, expected_issue_url, id, body, opts)
-            else
-              comment_url = "#{Access.base_url()}/repos/#{owner}/#{repo}/issues/comments/#{id}"
-
-              with {:ok, comment} <- fetch(request_fun, token, comment_url),
-                   :ok <- validate_author(comment, opts),
-                   true <- Map.get(comment, "issue_url") == expected_issue_url or {:error, :issue_comment_mismatch},
-                   {:ok, verified} <- verify_comment(comment, expected_issue_url, body) do
-                {:ok, verified}
-              else
-                false -> {:error, :issue_comment_mismatch}
-                {:error, _reason} = error -> error
-              end
-            end
-
-          nil ->
-            create(request_fun, token, expected_issue_url, body)
-        end
+        workpad = Enum.find(comments, &matching_workpad?(&1, expected_issue_url, body, opts))
+        reuse_or_create(request_fun, token, owner, repo, expected_issue_url, body, opts, exact, workpad)
 
       {:ok, response} ->
         {:error, Access.github_status_error(response)}
 
       {:error, reason} ->
         {:error, Access.classify_error({:error, reason})}
+    end
+  end
+
+  defp reuse_or_create(request_fun, token, owner, repo, issue_url, body, opts, exact, workpad) do
+    case exact || workpad do
+      %{"id" => id} when is_integer(id) and is_nil(exact) ->
+        update(request_fun, token, owner, repo, issue_url, id, body, opts)
+
+      %{"id" => id} when is_integer(id) ->
+        verify_existing(request_fun, token, owner, repo, issue_url, id, body, opts)
+
+      nil ->
+        create(request_fun, token, issue_url, body)
+    end
+  end
+
+  defp verify_existing(request_fun, token, owner, repo, issue_url, id, body, opts) do
+    comment_url = "#{Access.base_url()}/repos/#{owner}/#{repo}/issues/comments/#{id}"
+
+    with {:ok, comment} <- fetch(request_fun, token, comment_url),
+         :ok <- validate_author(comment, opts),
+         true <- Map.get(comment, "issue_url") == issue_url or {:error, :issue_comment_mismatch},
+         {:ok, verified} <- verify_comment(comment, issue_url, body) do
+      {:ok, verified}
+    else
+      false -> {:error, :issue_comment_mismatch}
+      {:error, _reason} = error -> error
     end
   end
 

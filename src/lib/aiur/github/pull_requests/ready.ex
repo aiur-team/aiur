@@ -24,15 +24,15 @@ defmodule Aiur.GitHub.PullRequests.Ready do
       request_fun = Keyword.get(opts, :request_fun) || (&Access.default_request_fun/1)
 
       with {:ok, pr} <- fetch(request_fun, token, owner, repo, number),
-           :ok <- validate_target(pr, branch, base, base_sha, head_sha),
+           :ok <- validate_target(pr, branch, base, base_sha, head_sha, "#{owner}/#{repo}"),
            :ok <- validate_base_ancestry(request_fun, token, owner, repo, base_sha, get_in(pr, ["base", "sha"])),
            {:ok, _updated} <- update_body(request_fun, token, owner, repo, number, pr, body),
            {:ok, verified_body} <- fetch(request_fun, token, owner, repo, number),
-           :ok <- validate_body_update(verified_body, branch, base, base_sha, head_sha, body),
+           :ok <- validate_body_update(verified_body, branch, base, base_sha, head_sha, body, "#{owner}/#{repo}"),
            :ok <- validate_base_ancestry(request_fun, token, owner, repo, base_sha, get_in(verified_body, ["base", "sha"])),
            {:ok, ready} <- transition(request_fun, token, verified_body, opts),
            {:ok, verified} <- fetch(request_fun, token, owner, repo, number),
-           :ok <- validate_ready(verified, branch, base, base_sha, head_sha, body),
+           :ok <- validate_ready(verified, branch, base, base_sha, head_sha, body, "#{owner}/#{repo}"),
            :ok <- validate_base_ancestry(request_fun, token, owner, repo, base_sha, get_in(verified, ["base", "sha"])) do
         {:ok, Map.merge(ready, Map.take(verified, ["html_url", "number"]))}
       end
@@ -103,8 +103,8 @@ defmodule Aiur.GitHub.PullRequests.Ready do
     end
   end
 
-  defp validate_body_update(pr, branch, base, base_sha, head_sha, body) do
-    with :ok <- validate_target(pr, branch, base, base_sha, head_sha),
+  defp validate_body_update(pr, branch, base, base_sha, head_sha, body, repository) do
+    with :ok <- validate_target(pr, branch, base, base_sha, head_sha, repository),
          true <- Map.get(pr, "body") == body do
       :ok
     else
@@ -113,9 +113,10 @@ defmodule Aiur.GitHub.PullRequests.Ready do
     end
   end
 
-  defp validate_target(pr, branch, base, _base_sha, head_sha) do
+  defp validate_target(pr, branch, base, _base_sha, head_sha, repository) do
     cond do
       Map.get(pr, "state") != "open" -> {:error, :pull_request_not_open}
+      get_in(pr, ["head", "repo", "full_name"]) != repository -> {:error, :pull_request_head_repository_mismatch}
       get_in(pr, ["head", "ref"]) != branch -> {:error, :pull_request_branch_mismatch}
       get_in(pr, ["head", "sha"]) != head_sha -> {:error, :pull_request_head_mismatch}
       get_in(pr, ["base", "ref"]) != base -> {:error, :pull_request_base_mismatch}
@@ -146,8 +147,8 @@ defmodule Aiur.GitHub.PullRequests.Ready do
 
   defp transition(_request_fun, _token, _pr, _opts), do: {:error, :pull_request_node_id_missing}
 
-  defp validate_ready(pr, branch, base, base_sha, head_sha, body) do
-    case validate_target(pr, branch, base, base_sha, head_sha) do
+  defp validate_ready(pr, branch, base, base_sha, head_sha, body, repository) do
+    case validate_target(pr, branch, base, base_sha, head_sha, repository) do
       :ok ->
         cond do
           Map.get(pr, "draft") != false -> {:error, :pull_request_still_draft}

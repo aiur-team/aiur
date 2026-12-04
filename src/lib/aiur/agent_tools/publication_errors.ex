@@ -8,6 +8,9 @@ defmodule Aiur.AgentTools.PublicationErrors do
   def payload(:pull_request_base_changed),
     do: error(:pull_request_base_changed, "PR base moved. Refresh the base SHA, rebase if needed, rerun checks and `aiur pre-pr`, refresh the body, and retry.")
 
+  def payload(:pull_request_head_repository_mismatch),
+    do: error(:pull_request_head_repository_mismatch, "PR head is not from the configured repository; choose the ticket branch PR created by Aiur.")
+
   def payload(:review_url_placeholder_missing),
     do: error(:review_url_placeholder_missing, "Add `Review: pending` under `## Agent review` in the full PR body, then retry.")
 

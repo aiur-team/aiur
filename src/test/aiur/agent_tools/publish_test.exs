@@ -117,6 +117,18 @@ defmodule Aiur.AgentTools.PublishTest do
     assert result["output"] =~ "ready"
   end
 
+  test "status action routes a ticket PR facts request through the daemon" do
+    status_publisher = fn request ->
+      assert request == %{"action" => "status", "branch" => "aiur/9-test", "pull_request_number" => 9}
+      {:ok, %{number: 9, head_sha: @sha, mergeable: "CONFLICTING", review_decision: "REVIEW_REQUIRED"}}
+    end
+
+    result = Publish.execute("aiur_publish", %{"action" => "status", "branch" => "aiur/9-test", "pull_request_number" => 9}, status_publisher: status_publisher)
+
+    assert result["success"]
+    assert result["output"] =~ "CONFLICTING"
+  end
+
   test "ready action requires the published head and a positive PR number" do
     result =
       Publish.execute(

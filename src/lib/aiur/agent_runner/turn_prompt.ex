@@ -4,9 +4,8 @@ defmodule Aiur.AgentRunner.TurnPrompt do
 
   alias Aiur.AgentRunner.{AsyncMessagePrompt, OptimisticPrompt, OverlapPrompt, ReworkFindings, StoppedSessionPrompt}
   alias Aiur.AgentSkills.Preload
-  alias Aiur.{Issue, PromptBuilder}
+  alias Aiur.{ExternalContent, Issue, PromptBuilder, TicketDetail.Workpad}
   alias Aiur.Tracker.ConversationReceipts
-  alias Aiur.{ExternalContent, TicketDetail.Workpad}
 
   defp turn_of(nil), do: ""
   defp turn_of(max_turns), do: " of #{max_turns}"

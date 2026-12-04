@@ -412,6 +412,8 @@ defmodule Aiur.GitHub.Client do
   def pull_request_mergeability(pr_number, opts \\ []),
     do: HumanReviewGate.pull_request_mergeability(pr_number, opts)
 
+  def publication_status(pr_number, opts \\ []), do: HumanReviewGate.publication_status(pr_number, opts)
+
   @spec pull_request_approved_at_head?(integer(), keyword()) :: {:ok, boolean()} | {:error, term()}
   def pull_request_approved_at_head?(pr_number, opts \\ []),
     do: HumanReviewGate.pull_request_approved_at_head?(pr_number, opts)

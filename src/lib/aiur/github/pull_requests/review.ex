@@ -17,11 +17,11 @@ defmodule Aiur.GitHub.PullRequests.Review do
       request_fun = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
 
       with {:ok, pr} <- fetch(request_fun, token, owner, repo, number),
-           :ok <- validate_target(pr, branch, base, head),
+           :ok <- validate_target(pr, branch, base, head, "#{owner}/#{repo}"),
            {:ok, review} <- find_or_create(request_fun, token, owner, repo, number, head, review_body),
            :ok <- validate_review(review, head, review_body, get_in(pr, ["user", "login"]), Config.daemon_account()),
            {:ok, current_pr} <- fetch(request_fun, token, owner, repo, number),
-           :ok <- validate_target(current_pr, branch, base, head),
+           :ok <- validate_target(current_pr, branch, base, head, "#{owner}/#{repo}"),
            {:ok, updated_body} <- update_body(request_fun, token, owner, repo, number, pr_body, review["html_url"]),
            :ok <- verify_body(request_fun, token, owner, repo, number, %{branch: branch, base: base, head: head}, updated_body) do
         {:ok, Map.put(review, "updated_body", updated_body)}
@@ -80,7 +80,7 @@ defmodule Aiur.GitHub.PullRequests.Review do
   defp verify_body(request_fun, token, owner, repo, number, target, expected) do
     case fetch(request_fun, token, owner, repo, number) do
       {:ok, pr} ->
-        with :ok <- validate_target(pr, target.branch, target.base, target.head),
+        with :ok <- validate_target(pr, target.branch, target.base, target.head, "#{owner}/#{repo}"),
              true <- pr["body"] == expected do
           :ok
         else
@@ -108,9 +108,10 @@ defmodule Aiur.GitHub.PullRequests.Review do
     end
   end
 
-  defp validate_target(pr, branch, base, head) do
+  defp validate_target(pr, branch, base, head, repository) do
     cond do
       pr["state"] != "open" -> {:error, :pull_request_not_open}
+      get_in(pr, ["head", "repo", "full_name"]) != repository -> {:error, :pull_request_head_repository_mismatch}
       get_in(pr, ["head", "ref"]) != branch -> {:error, :pull_request_branch_mismatch}
       get_in(pr, ["base", "ref"]) != base -> {:error, :pull_request_base_mismatch}
       get_in(pr, ["head", "sha"]) != head -> {:error, :pull_request_head_mismatch}

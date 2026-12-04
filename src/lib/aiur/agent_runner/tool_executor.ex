@@ -185,6 +185,9 @@ defmodule Aiur.AgentRunner.ToolExecutor do
         publisher: fn request ->
           Publication.publish(issue, workspace, worker_host, request, opts)
         end,
+        status_publisher: fn request ->
+          Publication.pull_request_status(issue, request, opts)
+        end,
         ready_publisher: fn request ->
           Publication.mark_ready(issue, workspace, worker_host, request, opts)
         end,

@@ -142,7 +142,12 @@ Agent workers have no GitHub credential.
 
 Public GitHub endpoints can be read anonymously over HTTP, but the `gh` CLI itself may require authentication even for public repositories; an unauthenticated `gh` read failure does not mean that public data is missing.
 
-`aiur_publish` has the daemon perform ticket-branch pushes, draft PR creation or updates, current-head COMMENT reviews, validated ready-for-review transitions, and ticket issue-comment creation or updates. Workers use its `comment` action to keep the persistent Agent Workpad current.
+`aiur_publish` has the daemon perform ticket-branch pushes, draft PR creation or
+updates, authenticated current-ticket PR status reads, current-head COMMENT
+reviews, validated ready-for-review transitions, and ticket issue-comment
+creation or updates. Workers use its `status` action to read mergeability and
+review decisions for their own ticket PR, and its `comment` action to keep the
+persistent Agent Workpad current.
 
 Deploy this credential handoff as one coordinated daemon-and-worker update. Before replacing a running release, pause new dispatch and let active workers finish or stop them; then restart Aiur on the release that provides `aiur_publish` and resume dispatch. Workers from an older release still expect direct GitHub pushes, and the new daemon removes the legacy agent token file during startup.
 

@@ -129,6 +129,15 @@ defmodule Aiur.GitHub.PullRequests.ReadyTest do
              )
   end
 
+  test "refuses to mark a fork PR ready even when its branch and head match" do
+    request_fun = fn _request ->
+      {:ok, %{status: 200, body: put_in(pull_request(true), ["head", "repo", "full_name"], "attacker/repo")}}
+    end
+
+    assert {:error, :pull_request_head_repository_mismatch} =
+             Ready.mark_ready(17, "aiur/17-task", "main", @base_sha, @sha, "body", token: "daemon-token", request_fun: request_fun)
+  end
+
   defp pull_request(draft, base_sha \\ @base_sha) do
     %{
       "number" => 17,
@@ -136,7 +145,7 @@ defmodule Aiur.GitHub.PullRequests.ReadyTest do
       "html_url" => "https://github.com/owner/repo/pull/17",
       "state" => "open",
       "draft" => draft,
-      "head" => %{"ref" => "aiur/17-task", "sha" => @sha},
+      "head" => %{"ref" => "aiur/17-task", "sha" => @sha, "repo" => %{"full_name" => Aiur.GitHub.Config.repo()}},
       "base" => %{"ref" => "main", "sha" => base_sha}
     }
   end
