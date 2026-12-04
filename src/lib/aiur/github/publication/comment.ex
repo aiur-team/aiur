@@ -90,9 +90,6 @@ defmodule Aiur.GitHub.Publication.Comment do
          true <- Map.get(comment, "issue_url") == issue_url or {:error, :issue_comment_mismatch},
          {:ok, verified} <- verify_comment(comment, issue_url, body) do
       {:ok, verified}
-    else
-      false -> {:error, :issue_comment_mismatch}
-      {:error, _reason} = error -> error
     end
   end
 
@@ -134,9 +131,6 @@ defmodule Aiur.GitHub.Publication.Comment do
          true <- Map.get(verified, "body") == body or {:error, :issue_comment_body_mismatch} do
       WriteThrough.issue_comment(verified)
       {:ok, Map.take(updated, ["id", "html_url", "body"])}
-    else
-      false -> {:error, :issue_comment_mismatch}
-      {:error, _reason} = error -> error
     end
   end
 

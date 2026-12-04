@@ -291,9 +291,8 @@ The Elixir examples below apply only to Aiur's Elixir core.
    Claude, Codex, AI, models, or "generated with" in commit messages or PR
    descriptions — keep them plain and human.
 7. **Hand publication to the daemon.** Agents receive no GitHub credential or
-   authenticated `gh`/`git` proxy. Use `aiur_publish` for publication; do not run
-   `git push` or `gh pr create` unless the Executor explicitly directs a recovery
-   workflow for a publication feature that is not yet available in the running daemon.
+   authenticated `gh`/`git` proxy. Use `aiur_publish` for publication.
+   Do not run `git push` or `gh pr create`.
    After committing, call the `aiur_publish` tool with the exact workspace
    branch, authorized base SHA, title, body, and either the full `commit_sha`
    from that workspace or a `format_patch` for a remote worker. The daemon
