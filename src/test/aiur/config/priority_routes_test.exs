@@ -66,11 +66,24 @@ defmodule Aiur.Config.PriorityRoutesTest do
 
     test "backend@account is accepted when listed in agent.accounts, rejected otherwise" do
       accounts = %{"claude" => ["default", "everdred"]}
-      errors = fn priority -> changeset(%{"priority" => priority, "accounts" => accounts}).errors end
 
-      assert errors.(["claude@everdred", "codex", "claude@default"]) == []
-      assert [{:priority, {message, _}}] = errors.(["claude@nobody", "codex"])
+      errors = fn priority, selection ->
+        changeset(%{"priority" => priority, "accounts" => accounts, "account_selection" => selection}).errors
+      end
+
+      assert errors.(["claude@everdred", "codex", "claude@default"], "headroom") == []
+      assert [{:priority, {message, _}}] = errors.(["claude@nobody", "codex"], "headroom")
       assert message =~ "claude@nobody" and message =~ "not listed in agent.accounts.claude"
+
+      # The account is read only by headroom selection, so any other policy would drop the order silently.
+      assert [{:priority, {message, _}}] = errors.(["claude@everdred", "codex"], "balance")
+      assert message =~ "account_selection: headroom"
+
+      assert [{:priority, {message, _}}] = errors.(["claude:sonnet@everdred"], "headroom")
+      assert message =~ "combines a model with an account"
+
+      assert [{:routing, {message, _}}] = changeset(%{"routing" => %{"3" => "claude@typo"}}).errors
+      assert message =~ "valid only in agent.priority"
       assert Enum.map(["claude@everdred", "claude:sonnet@x+remote"], &RoutingValue.routing_backend/1) == ["claude", "claude"]
       assert RoutingValue.routing_account("claude:sonnet@x+remote") == "x"
     end

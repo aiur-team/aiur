@@ -3,16 +3,31 @@ defmodule Aiur.Config.Schema.PriorityAccounts do
 
   alias Aiur.Config.RoutingValue
 
-  @doc "An error tuple when `backend@account` names an account missing from `agent.accounts[<backend>]`, else `nil`."
-  @spec error(atom(), map(), String.t()) :: {atom(), String.t()} | nil
-  def error(field, accounts, route) do
+  @doc """
+  An error tuple when a `backend@account` entry cannot be honoured, else `nil`. The account must be listed in
+  `agent.accounts[<backend>]`, the entry carries no model, and `agent.account_selection` is `headroom`, the only
+  policy that reads the account.
+  """
+  @spec error(atom(), {map(), String.t() | nil}, String.t()) :: {atom(), String.t()} | nil
+  def error(field, {accounts, selection}, route) do
     account = RoutingValue.routing_account(route)
     backend = RoutingValue.routing_backend(route)
     harness = if backend == "claude-repl", do: "claude", else: backend
-    listed = Enum.map(accounts[harness] || accounts[existing_atom(harness)] || [], &to_string/1)
+    listed = harness_accounts(accounts, harness)
 
-    if account && account not in listed do
-      {field, "#{inspect(route)} names account #{inspect(account)}, which is not listed in agent.accounts.#{harness} (#{inspect(listed)})"}
+    cond do
+      is_nil(account) -> nil
+      RoutingValue.routing_model(route) -> {field, "#{inspect(route)} combines a model with an account; write #{backend}@#{account}"}
+      selection != "headroom" -> {field, "#{inspect(route)} needs agent.account_selection: headroom, which is the policy that reads the account"}
+      account not in listed -> {field, "#{inspect(route)} names account #{inspect(account)}, which is not listed in agent.accounts.#{harness} (#{inspect(listed)})"}
+      true -> nil
+    end
+  end
+
+  defp harness_accounts(accounts, harness) do
+    case accounts[harness] || accounts[existing_atom(harness)] do
+      names when is_list(names) -> Enum.map(names, &to_string/1)
+      _ -> []
     end
   end
 

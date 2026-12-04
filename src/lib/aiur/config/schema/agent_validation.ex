@@ -134,14 +134,14 @@ defmodule Aiur.Config.Schema.AgentValidation do
   """
   @spec validate_agent_priority(Ecto.Changeset.t(), atom()) :: Ecto.Changeset.t()
   def validate_agent_priority(changeset, field) do
-    accounts = get_field(changeset, :accounts) || %{}
+    account_context = {get_field(changeset, :accounts) || %{}, get_field(changeset, :account_selection)}
 
     validate_change(changeset, field, fn ^field, routes ->
       known = BackendCatalog.known_backends()
 
       if routes == Enum.uniq(routes) do
         routes
-        |> Enum.find_value(&(priority_route_error(field, known, &1) || PriorityAccounts.error(field, accounts, &1)))
+        |> Enum.find_value(&(priority_route_error(field, known, &1) || PriorityAccounts.error(field, account_context, &1)))
         |> List.wrap()
       else
         [{field, "must not contain duplicate routes"}]
@@ -234,6 +234,9 @@ defmodule Aiur.Config.Schema.AgentValidation do
     cond do
       not is_integer(level) or level <= 0 ->
         [{field, "complexity levels must be positive integers"}]
+
+      is_binary(value) and String.contains?(value, "@") ->
+        [{field, "#{inspect(value)} names an account; `backend@account` is valid only in agent.priority"}]
 
       not is_binary(value) or RoutingValue.routing_backend(value) not in known ->
         [
