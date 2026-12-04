@@ -8,12 +8,12 @@ defmodule Aiur.Handoff.Timings do
   def now, do: System.monotonic_time(:millisecond)
 
   # Names the step inside one worker's adoption that is slow; steps under a second stay quiet.
-  @spec step(String.t(), atom(), (-> result)) :: result when result: term()
-  def step(identifier, name, fun) do
+  @spec step(String.t(), atom(), (-> result), non_neg_integer()) :: result when result: term()
+  def step(identifier, name, fun, threshold_ms \\ 1_000) do
     started = now()
     result = fun.()
     elapsed = now() - started
-    if elapsed >= 1_000, do: Logger.info("HANDOFF_STEP ticket=#{identifier} step=#{name} ms=#{elapsed}")
+    if elapsed >= threshold_ms, do: Logger.info("HANDOFF_STEP ticket=#{identifier} step=#{name} ms=#{elapsed}")
     result
   end
 
