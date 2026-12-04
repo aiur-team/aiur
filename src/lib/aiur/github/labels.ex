@@ -20,7 +20,7 @@ defmodule Aiur.GitHub.Labels do
 
   @base_url "https://api.github.com"
 
-  alias Aiur.GitHub.LabelNames
+  alias Aiur.GitHub.{IssuePayload, LabelNames}
 
   # Agent lifecycle state suffixes the orchestrator manages. Test-reset cleanup
   # consumes `state_labels/1` directly so this remains the single source.
@@ -66,6 +66,12 @@ defmodule Aiur.GitHub.Labels do
   @doc "The complete set of workflow state suffixes accepted by the GitHub tracker."
   @spec state_suffixes() :: [String.t()]
   def state_suffixes, do: @state_suffixes
+
+  @spec lifecycle_status([String.t()], String.t()) :: String.t() | nil
+  def lifecycle_status(labels, prefix) do
+    {status, _category} = IssuePayload.lifecycle_status(nil, labels, prefix)
+    status
+  end
 
   @doc "Reason labels that may accompany one workflow state label."
   @spec reason_modifier_suffixes() :: [String.t()]

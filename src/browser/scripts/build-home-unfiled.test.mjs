@@ -11,6 +11,13 @@ test('future regression guard: modal header renders the canonical CI-wait label'
   assert.match(html, /Waiting for CI/);
   assert.doesNotMatch(html, /Planned · not filed/);
 });
+test('the ticket header shows the lifecycle status alongside the CI phase', () => {
+  const ticket = { ...pack, num: 42, sec: 'now', agent: { state: 'ci_wait' } };
+  const observed = headerHTML({ ...ticket, lifecycle_status: 'in_progress' });
+  assert.match(observed, /<span>in_progress<\/span>/);
+  assert.match(observed, /Waiting for CI/);
+  assert.doesNotMatch(headerHTML(ticket), /<span>in_progress<\/span>/);
+});
 test('filed unknown references and invalid queues remain distinct from unfiled', () => {
   for (const num of [null, undefined, NaN, Infinity, '1<b>']) {
     assert.equal(refText({num}), '#—');

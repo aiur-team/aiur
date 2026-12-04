@@ -22,8 +22,11 @@ defmodule Aiur.BuildOrder.TicketStatus do
   def encode(row) do
     state = if row && row[:sec] == "now", do: get_in(row, [:agent, :state])
     {label, tone} = presentation(row)
-    %{label: label, tone: tone, agent_state: state}
+    %{label: with_lifecycle(label, row && row[:lifecycle_status]), tone: tone, agent_state: state}
   end
+
+  defp with_lifecycle(label, status) when is_binary(status), do: status <> " · " <> label
+  defp with_lifecycle(label, _status), do: label
 
   defp presentation(%{sec: "now"} = row) do
     case @taxonomy["agent"][get_in(row, [:agent, :state])] do

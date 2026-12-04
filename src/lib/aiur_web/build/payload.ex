@@ -32,6 +32,7 @@ defmodule AiurWeb.Build.Payload do
   | start / end / created | integer milliseconds or nil; hist end must be known |
   | start_src | label, dispatch, unknown; null start always has unknown source |
   | status | done, failed, not_planned, closed, running, queued, open |
+  | lifecycle_status | optional open, in_progress, blocked, deferred, closed, or nil |
   | pct / est | 0..100 or nil / number of hours or nil |
   | agent | nil or nullable model, name, state and effort |
   | agent.state | native_question, active, error, retrying, retries, command, paused, parked, merge-queued, ci-red, paused-usage-limit, paused-decision, paused-agent, blocked, handed-off, rate-limit-fallback, or nil |

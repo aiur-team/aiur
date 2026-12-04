@@ -15,6 +15,17 @@ it to the backlog by removing its sole `todo` label.
 
 ## The label lifecycle
 
+`aiur status`, the Build ticket details, and the focused Stream Deck ticket
+show the ticket's Beads status when the tracker observation supplies it.
+The statuses are `open` (active), `in_progress` and `blocked` (work in
+progress), `deferred` (frozen), and `closed` (done).
+
+An open ticket can still have unresolved dependencies. The readiness flag uses
+the most recent bounded GitHub dependency observation.
+
+The CI, review, and merge-queue phases retain their own names and timing.
+The following labels continue to drive dispatch and handoff.
+
 Aiur runs a label-based state machine on trackers that support labels. The
 **state label** is the single dispatch signal, and everything else — the
 markers, the provenance rules, the optimistic writes — exists to keep that one
