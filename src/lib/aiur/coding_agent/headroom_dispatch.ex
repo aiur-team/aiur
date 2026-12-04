@@ -466,6 +466,10 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   defp account_backend("claude-repl"), do: "claude"
   defp account_backend(backend), do: backend
 
+  @doc "The effective `agent.account_selection` (`:account_selection` overrides it)."
+  @spec selection_policy(keyword()) :: String.t() | nil
+  def selection_policy(opts \\ []), do: selection(opts)
+
   defp selection(opts), do: Keyword.get_lazy(opts, :account_selection, &configured_selection/0)
 
   defp configured_selection do

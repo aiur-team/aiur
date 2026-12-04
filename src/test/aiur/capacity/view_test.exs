@@ -156,4 +156,83 @@ defmodule Aiur.Capacity.ViewTest do
     unseeded = opts(usage_snapshot: meter.(DateTime.add(@now, -40)), capacity_ledger: %Aiur.Capacity.Ledger{}) |> View.build() |> source("claude")
     assert %{burn_percent_per_hour: nil, projected_waste_percent: nil, hours_to_reset: 9.0} = hd(unseeded.accounts)
   end
+
+  describe "selection" do
+    defp smart_opts(overrides) do
+      reset = DateTime.add(@now, 9 * 3600)
+
+      meter = fn
+        "claude", ["default"] -> %{"default" => %{reading: %{windows: [%{window: "seven_day", used_percent: 59, resets_at: reset}]}, observed_at: DateTime.add(@now, -40), freshness: :fresh}}
+        _harness, _names -> %{}
+      end
+
+      opts(
+        Keyword.merge(
+          [account_selection: "smart", smart_cache: make_ref(), usage_snapshot: meter, capacity_ledger: %Aiur.Capacity.Ledger{burn: %{{"claude", "default"} => 1.05}}, smart: %{}],
+          overrides
+        )
+      )
+    end
+
+    test "smart order carries each entry's class and figures; unknown figures are nil" do
+      view = smart_opts([]) |> View.build() |> valid!()
+      assert %{policy: "smart", computed_at: "2026-10-10T06:00:00Z", static_order: static, effective_order: [first | rest]} = view.selection
+      assert static == ["codex", "claude/default", "openrouter"]
+
+      assert %{class: "expiring", remaining_percent: 41.0, hours_to_reset: 9.0, burn_percent_per_hour: 1.05, age_seconds: 40, freshness: "fresh"} = first
+      assert is_float(first.dry_in_hours)
+      # codex has no reading: every figure is nil, not 0.
+      codex = Enum.find(rest, &(&1.entry == "codex"))
+      assert %{class: "unknown", remaining_percent: nil, hours_to_reset: nil, dry_in_hours: nil, projected_waste_percent: nil, freshness: "unknown"} = codex
+    end
+
+    test "the text line agrees with the JSON and renders unknown, never 0" do
+      view = smart_opts([]) |> View.build()
+      line = View.order_line(view.selection, DateTime.add(@now, 180))
+      assert line =~ ~r/^order\(smart, 3m ago\): claude\S* expiring \[41% left, resets 9h, 1\.1%\/h, waste \d+%, dry in \d+(\.\d)?[hd]\]/
+      assert line =~ "codex unknown [unknown]"
+      refute line =~ "0%"
+      assert View.render(view) =~ "claude/default expiring [41% left, resets 9h, 1.1%/h, waste 32%, dry in 39h] > codex unknown [unknown]; static: codex, claude/default, openrouter"
+    end
+
+    test "text line per class" do
+      entry = fn class, extra ->
+        Map.merge(
+          %{
+            entry: "a",
+            class: class,
+            reason: nil,
+            remaining_percent: nil,
+            hours_to_reset: nil,
+            burn_percent_per_hour: nil,
+            projected_waste_percent: nil,
+            dry_in_hours: nil,
+            age_seconds: nil,
+            freshness: "fresh"
+          },
+          extra
+        )
+      end
+
+      order = [
+        entry.("expiring", %{remaining_percent: 41.0, hours_to_reset: 9.0, burn_percent_per_hour: 2.1, projected_waste_percent: 22.0}),
+        entry.("healthy", %{remaining_percent: 63.0, hours_to_reset: 96.0}),
+        entry.("metered", %{}),
+        entry.("at_risk", %{remaining_percent: 18.0, hours_to_reset: 120.0, burn_percent_per_hour: 4.0, dry_in_hours: 4.5}),
+        entry.("unknown", %{freshness: "stale", age_seconds: 2820}),
+        entry.("exhausted", %{remaining_percent: 0.0, freshness: "fresh"})
+      ]
+
+      line = View.order_line(%{policy: "smart", computed_at: "2026-10-10T06:00:00Z", static_order: ["b", "a"], effective_order: order}, @now)
+
+      assert line ==
+               "order(smart, 0s ago): a expiring [41% left, resets 9h, 2.1%/h, waste 22%] > a healthy [63% left, resets 4d] > a metered > " <>
+                 "a at_risk [18% left, resets 5d, 4.0%/h, dry in 4.5h] > a unknown [stale 47m] > a exhausted [0% left]; static: b, a"
+    end
+
+    test "headroom reports the same surface with policy headroom" do
+      assert %{policy: "headroom", effective_order: order} = opts([]) |> View.build() |> valid!() |> Map.fetch!(:selection)
+      assert %{class: "known", remaining_percent: 90.0} = Enum.find(order, &(&1.entry == "claude/default"))
+    end
+  end
 end

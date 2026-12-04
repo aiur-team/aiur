@@ -146,12 +146,20 @@ defmodule Aiur.Orchestrator.StatusCLI do
     Capacity.print_capacity_status(Map.get(snapshot, :capacity), Map.get(snapshot, :polling))
     PausedReservations.print(Map.get(snapshot, :paused_reservations))
     DispatchSelections.print(Map.get(snapshot, :capacity))
+    print_dispatch_order()
     Enum.each(UsageReadings.failure_lines(), &IO.puts/1)
     print_usage_floor_holds()
     print_github_budget_scope()
     print_polling_status(Map.get(snapshot, :polling))
     footer_outcomes = Sections.await(footer, deadline_ms, bound_ms)
     exit_marker(status_exit_code(header_outcomes ++ footer_outcomes))
+  end
+
+  # The fleet-level account order; a failure to build it must not break `aiur status`.
+  defp print_dispatch_order do
+    IO.puts(Aiur.Capacity.View.order_line(Aiur.Capacity.View.build().selection))
+  rescue
+    _ -> :ok
   end
 
   defp print_stalled_lists(snapshot) do

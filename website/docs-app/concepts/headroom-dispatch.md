@@ -253,6 +253,16 @@ account whose reading shows it exhausted.
 The selection reason in `aiur agents` names each account's class and why, for
 example `smart: claude/default=41% expiring (resets in 9h with 23% unused)`.
 
+### Reading the order line
+
+`aiur capacity` and `aiur status` print the fleet-level order:
+
+```text
+order(smart, 3m ago): claude/default expiring [41% left, resets 9h, 2.1%/h, waste 22%] > codex at_risk [18% left, resets 5d, 4.0%/h, dry in 4.5h] > deepseek unknown [stale 47m]; static: codex, claude/default, deepseek
+```
+
+The first word is the policy (`smart` or `headroom`) and the age is when the order was computed. Entries run best first with their class and the figures behind it; `static` is the `agent.priority` order. A figure that is not known prints `unknown`, never `0`. The same data is `selection` in `aiur capacity --json`.
+
 ## Machine capacity across projects
 
 With `projects:` set, one broker shares slots by priority. A project yields a slot to any
