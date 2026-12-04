@@ -44,7 +44,7 @@ export function headerHTML(t) {
     (t.sec === 'plan' && t.num != null && !Number.isFinite(t.qpos) ? ' title="Queue position unknown"' : '') +
     (t.sec === 'now' && known ? ' style="--ph:' + Math.round(42 + t.pct * 1.03) + '"' : '') + '><i></i>' + (holdLinkHTML(t) || st.label) +
     (t.sec === 'now' ? ' · <b id="bm-pct"' + (known ? ' title="Progress · ' + esc(ageLabel) + '"' : ' data-unknown="pct" title="Progress unknown · ' + esc(ageLabel) + '"') + '>' + (known ? t.pct + '%' : '—') + '</b>' : '') + '</span>' +
-    (t.lifecycle_status ? '<span>' + esc(t.lifecycle_status) + '</span>' : '') + '<span>' + esc(e?.label || 'Unsorted') + '</span>' +
+    (t.lifecycle_status ? '<span class="bm-lifecycle">' + esc(t.lifecycle_status) + '</span>' : '') + '<span>' + esc(e?.label || 'Unsorted') + '</span>' +
     (t.feature ? '<span' + (f ? ' title="' + esc(f.summary || f.label) + '"' : ' title="Feature not in the loaded catalog"') + '>' + (ctx.D?.icons?.[f?.icon] || f?.svg || '◆ ') + esc(f?.label || t.feature) + '</span>' : '') +
     '<span' + (Number.isFinite(t.pts) ? '' : ' data-unknown="pts" title="Points unknown"') + '>' + (Number.isFinite(t.pts) ? t.pts + ' pts' : '—') + '</span></div></div>' +
     '<div class="bm-act">' + agent(t) + links(t) + close() + '</div></div>';

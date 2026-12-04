@@ -110,11 +110,11 @@ export function syncTicket(nextId) { if (nextId) return openById(nextId); closeM
 export function modalSync(msg) {
   if (!shown() || !id) return;
   if (msg.upsert?.some(t => t.id === id)) {
-    MS.t = ctx.D.byId[id]; MS.state = 'row'; renderHead(MS.t);
+    MS.t = { ...ctx.D.byId[id], lifecycle_status: MS.t?.lifecycle_status }; MS.state = 'row'; renderHead(MS.t);
     if (!isUnfiled(MS.t)) notice('open-ticket', { id, loaded: true, lifecycle: true });
   } else if (!ctx.D.byId[id] && (msg.remove?.includes(id) || msg.snapshot && isUnfiled(MS.t) || findWas(Object.values(ctx.D.byId), id))) {
     const replacement = findWas(Object.values(ctx.D.byId), id);
-    if (replacement) { begin(replacement.id); renderRow(replacement, {}); }
+    if (replacement) openModal(replacement);
     else if (isUnfiled(MS.t)) openById(id);
     else { cleanup(); error(id, 'not_found'); }
   }

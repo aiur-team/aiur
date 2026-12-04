@@ -223,6 +223,30 @@ test('loaded opens never wait for replies; stale fetches cannot replace a newer 
   await expect(page.locator('#bm-title')).toHaveText('#' + t.num + t.title)
 })
 
+test('a narrow ticket modal keeps its status visible during a live update', async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 850 })
+  await open(page); const t = await row(page)
+  await page.evaluate(async () => {
+    const { ctx } = await import('/build-home/state.js')
+    const push = ctx.push
+    ctx.push = (event, payload) => event === 'open-ticket'
+      ? new Promise(resolve => { window.lifecycleReply = resolve }) : push(event, payload)
+  })
+  await display(page, t)
+  await page.evaluate(() => window.lifecycleReply({ kind: 'ticket', lifecycle_status: 'in_progress' }))
+  const status = page.locator('#tk-head .bm-meta').getByText('in_progress', { exact: true })
+  await expect(status).toBeVisible()
+  await page.evaluate(async t => {
+    const { ctx } = await import('/build-home/state.js'), { receive } = await import('/build-home/hook.js')
+    receive({ v: 1, kind: 'diff', epoch: ctx.proto.epoch, generation: ctx.proto.generation + 1, now: ctx.snap.now,
+      upsert: [{ ...t, pct: 61 }], remove: [], set: {} })
+  }, t)
+  await expect(page.locator('#bm-pct')).toHaveText('61%')
+  await expect(status).toBeVisible()
+  await page.evaluate(() => window.lifecycleReply({ kind: 'ticket', lifecycle_status: null }))
+  await expect(status).toHaveCount(0)
+})
+
 test('unavailable, disconnected, lost replies and unknown causes never say not found', async ({ page }) => {
   await open(page)
   for (const [reason, text] of [['unavailable', 'source unavailable'], ['invalid_params', 'invalid ticket id'], ['odd', 'unknown cause']]) {

@@ -45,6 +45,16 @@ defmodule AiurWeb.Streamdeck.Deck.TicketsProjectionTest do
     receive_barrier(%Phoenix.Socket.Message{event: "fleet", payload: %{"grid" => %{agents: [%{label: "Awaiting command", progress_percent: 40}]}}})
   end
 
+  test "the device ticket key shows lifecycle disposition and workflow phase" do
+    row = %{num: 77, id: "77", title: "Shared CI ticket", sec: "now", agent: %{state: "ci_wait", model: "codex"}, lifecycle_status: "in_progress"}
+    window = %{sources: %{agents: %{state: "ok", observed_at: 123}}, sections: %{now: [row], plan: [], nq: []}}
+    EndpointStubs.put(streamdeck_build_window_fun: fn _, _, _ -> {:ok, window} end)
+
+    grid = StreamdeckFleet.grid(%{})
+    {_nav, _model, frame} = FrameUpdates.frame(%Nav{}, grid, %{})
+    assert hd(frame.keys).label =~ "in_progress · Waiting for CI"
+  end
+
   test "Build facts retain priority stars and stale progress without legacy snapshot metadata" do
     row = %{num: 77, id: "77", title: "Build title", sec: "now", agent: %{state: "retrying", model: "codex"}, pct: 40, priority: 1, progress_freshness: "stale"}
     window = %{sources: %{agents: %{state: "ok", observed_at: 123}}, sections: %{now: [row], plan: [], nq: []}}

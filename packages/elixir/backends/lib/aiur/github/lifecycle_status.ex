@@ -44,8 +44,17 @@ defmodule Aiur.GitHub.LifecycleStatus do
 
     case states do
       [state] -> if Enum.any?(holds, &(&1 in labels)), do: "deferred", else: @legacy[state]
-      [] -> if open? or Enum.any?(holds, &(&1 in labels)), do: "deferred"
+      [] -> if Enum.any?(holds, &(&1 in labels)) or (open? and not foreign_workflow?(labels, prefix)), do: "deferred"
       _conflict -> nil
     end
+  end
+
+  defp foreign_workflow?(labels, prefix) do
+    Enum.any?(labels, fn label ->
+      case String.split(label, ":", parts: 2) do
+        [owner, state] when owner != prefix -> is_map_key(@legacy, state) or state == "canceled"
+        _label -> false
+      end
+    end)
   end
 end

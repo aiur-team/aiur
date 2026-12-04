@@ -25,8 +25,9 @@ defmodule Aiur.BuildOrder.TicketStatus do
     %{label: with_lifecycle(label, row && row[:lifecycle_status]), tone: tone, agent_state: state}
   end
 
-  defp with_lifecycle(label, status) when is_binary(status), do: status <> " · " <> label
-  defp with_lifecycle(label, _status), do: label
+  @spec with_lifecycle(String.t(), String.t() | nil) :: String.t()
+  def with_lifecycle(label, status) when is_binary(status), do: status <> " · " <> label
+  def with_lifecycle(label, _status), do: label
 
   defp presentation(%{sec: "now"} = row) do
     case @taxonomy["agent"][get_in(row, [:agent, :state])] do

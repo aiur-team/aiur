@@ -45,6 +45,12 @@ defmodule Aiur.GitHub.LifecycleStatusTest do
     assert normalize("open", ["human:todo"]).lifecycle_status == "deferred"
   end
 
+  test "does not infer a backlog status from missing local workflow labels on a foreign ticket" do
+    foreign = normalize("open", ["nuc:human-review", "priority:1"])
+    assert {foreign.lifecycle_status, foreign.lifecycle_category, foreign.state} == {nil, nil, nil}
+    assert normalize("open", ["priority:1"]).lifecycle_status == "deferred"
+  end
+
   defp normalize(state, labels) do
     payload = %{"number" => 1, "state" => state, "labels" => Enum.map(labels, &%{"name" => &1})}
     Issues.normalize_issue(payload, "owner", "repo", "sym")
