@@ -154,7 +154,8 @@ defmodule Aiur.BuildOrder.IndexTest do
 
     assert {:ok, %{all: %{"4" => projected, "5" => unknown}}} = assemble(p)
     assert projected.lifecycle_status == "in_progress"
-    assert Payload.ticket(projected, "epoch", 1)["row"]["lifecycle_status"] == "in_progress"
+    assert Payload.ticket(projected, "epoch", 1)["lifecycle_status"] == "in_progress"
+    refute Map.has_key?(Payload.scrub(projected), "lifecycle_status")
     assert Map.fetch(unknown, :lifecycle_status) == {:ok, nil}
   end
 
