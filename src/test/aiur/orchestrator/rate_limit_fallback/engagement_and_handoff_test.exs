@@ -204,11 +204,14 @@ defmodule Aiur.Orchestrator.RateLimitFallback.EngagementAndHandoffTest do
         state,
         reconcile_opts(
           remove_label_fun: fn _, "model:claude" -> {:error, {:github, :http, %{status: 502}}} end,
+          emit_alert_fun: fn name, fields -> send(test_pid, {:fallback_attention, name, fields}) end,
           teardown_fun: fn _, _, _ -> flunk("must not tear down after an uncertain deletion") end
         )
       )
 
       refute RateLimitFallback.fallback_engaged?(issue, reconcile_opts())
+      assert_received {:fallback_attention, "ticket.repo#1.agent.rate_limit_fallback_outcome_unknown", fields}
+      assert fields[:reason] =~ "Confirm the ticket's model route on GitHub"
     end
 
     test "defers before label writes when redispatch cannot start" do

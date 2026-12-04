@@ -36,9 +36,11 @@ defmodule Aiur.Orchestrator.RateLimitFallbackTransition do
 
     # Prove the ledger is writable before changing routing. Only confirmed
     # writes grant ownership, since an operator can add the same model label.
-    with :ok <- Reasons.record_fallback(id, false, opts),
-         :ok <- context.add_label.(id, "model:#{backend}") do
-      Reasons.record_fallback(id, backend, opts)
+    with :ok <- Reasons.record_fallback(id, false, opts) do
+      case context.add_label.(id, "model:#{backend}") do
+        :ok -> confirm_ownership(id, backend, opts)
+        {:error, reason} = error -> if(definite_failure?(reason), do: error, else: {:unknown_route, reason})
+      end
     end
   end
 
@@ -53,9 +55,22 @@ defmodule Aiur.Orchestrator.RateLimitFallbackTransition do
     end
   end
 
+  defp confirm_ownership(id, backend, opts) do
+    case Reasons.record_fallback(id, backend, opts) do
+      :ok -> :ok
+      {:error, reason} -> {:unknown_route, reason}
+    end
+  end
+
   defp retain_on_rejection({:error, reason} = error, id, backend, opts) do
-    if definite_failure?(reason), do: Reasons.record_fallback(id, backend, opts)
-    error
+    if definite_failure?(reason) do
+      case confirm_ownership(id, backend, opts) do
+        :ok -> error
+        unknown -> unknown
+      end
+    else
+      {:unknown_route, reason}
+    end
   end
 
   defp retain_on_rejection(result, _id, _backend, _opts), do: result
@@ -87,10 +102,25 @@ defmodule Aiur.Orchestrator.RateLimitFallbackTransition do
     attempts = attempts + 1
     delay = min((current.poll_interval_ms || Aiur.PollCadence.base_interval_ms(class: :dispatch)) * Integer.pow(2, min(attempts - 1, 20)), 600_000)
     backoff = Map.put(current.fallback_backoff, context.issue.id, {attempts, now_ms(context.opts) + delay})
-    if attempts == 3, do: alert(context, reason)
+    report_failure(result, attempts, context, reason)
     %{current | fallback_backoff: backoff}
   end
 
+  defp report_failure({:unknown_route, _reason}, 1, context, reason) do
+    emit = Keyword.get(context.opts, :emit_alert_fun, &Aiur.Signal.alert/2)
+
+    emit.("ticket.#{context.issue.identifier}.agent.rate_limit_fallback_outcome_unknown",
+      issue: context.issue,
+      reason: "Confirm the ticket's model route on GitHub before editing it. Aiur relinquished fallback ownership after an unconfirmed write: #{inspect(reason)}",
+      needs_attention: true,
+      severity: "warning"
+    )
+  end
+
+  defp report_failure(_result, 3, context, reason), do: alert(context, reason)
+  defp report_failure(_result, _attempts, _context, _reason), do: :ok
+
+  defp failure_reason({:unknown_route, reason}), do: reason
   defp failure_reason({:error, reason}), do: reason
   defp failure_reason(result), do: {:unexpected_outcome, result}
 
