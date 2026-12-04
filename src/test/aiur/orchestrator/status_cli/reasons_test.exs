@@ -87,13 +87,15 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
     assert output =~ "blocked_by=repo#12"
   end
 
-  test "status prints a persisted CI reason label exactly", %{orchestrator: pid} do
+  test "status prints the ledger reason next to the rework label", %{orchestrator: pid} do
     issue = %Issue{
       id: "issue-ci",
       identifier: "repo#ci",
-      state: "ci-wait",
-      labels: ["agent:ci-wait", "agent:ci-red"]
+      state: "rework",
+      labels: ["agent:rework"]
     }
+
+    assert :ok = Reasons.replace_ci(issue.identifier, ["ci-red"])
 
     paused =
       running_entry("issue-ci", "repo#ci", :paused)
@@ -104,7 +106,7 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
     output = capture_io(fn -> AgentControlCLI.status() end)
 
     assert output =~ "repo#ci"
-    assert output =~ "agent:ci-wait,agent:ci-red"
+    assert output =~ "agent:rework,agent:ci-red"
   end
 
   test "status names a blocking Command dispatch decline", %{orchestrator: pid} do
