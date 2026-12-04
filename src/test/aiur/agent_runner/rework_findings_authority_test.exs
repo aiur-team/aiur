@@ -46,6 +46,20 @@ defmodule Aiur.AgentRunner.ReworkFindingsAuthorityTest do
              )
   end
 
+  test "an authoritative dismissal clears earlier findings before a later blocking round" do
+    reviews = [
+      review(51, "CHANGES_REQUESTED", "1. lib/dismissed.ex:4 dismissed blocker", "2026-10-01T00:00:00Z"),
+      review(52, "DISMISSED", "Dismissed as resolved", "2026-10-02T00:00:00Z"),
+      review(53, "CHANGES_REQUESTED", "1. lib/current.ex:8 current blocker", "2026-10-03T00:00:00Z")
+    ]
+
+    assert {:ok, %{findings: [%{id: "1", ask: "lib/current.ex:8 current blocker"}]}} =
+             ReworkFindings.fetch("6121",
+               open_pr_fetcher: fn _ -> {:ok, %{"number" => 42, "head" => %{"sha" => "head"}}} end,
+               reviews_fetcher: fn _ -> {:ok, reviews} end
+             )
+  end
+
   defp review(id, state, body, submitted_at) do
     %{
       "id" => id,
