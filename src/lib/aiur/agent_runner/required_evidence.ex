@@ -49,6 +49,9 @@ defmodule Aiur.AgentRunner.RequiredEvidence do
     end
   end
 
+  # Daemon-side callers (orphan release) have no workspace to read; a report is only checkable at an agent handoff.
+  defp problem(_name, nil, _head, _opts), do: nil
+
   defp problem(name, workspace, _head, _opts) do
     path = ".aiur/evidence/#{name}.json"
 

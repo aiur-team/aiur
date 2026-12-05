@@ -59,4 +59,10 @@ defmodule Aiur.AgentRunner.RequiredEvidenceTest do
     assert msg =~ "parity-report"
     assert :allow = ReworkHandoffGuard.evidence_blockers(issue, "ci-wait", dir, o)
   end
+
+  test "with no workspace the report is skipped but the PR check still gates" do
+    assert :ok = RequiredEvidence.check(["role:design"], nil, @head, opts())
+    assert {:missing, [msg]} = RequiredEvidence.check(["role:design"], nil, @head, opts(ci_status_fetcher: runs("failure")))
+    assert msg =~ "check:design-parity"
+  end
 end
