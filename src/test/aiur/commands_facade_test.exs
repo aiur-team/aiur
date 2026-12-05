@@ -5,6 +5,7 @@ defmodule Aiur.CommandsFacadeTest do
 
   @renamed %{
     validate_review_handoff: {Aiur.Commands.OutcomeGate, :validate_handoff},
+    handoff_commands: {Aiur.DecisionStore.Reads, :handoff_commands},
     override_rows: {Aiur.Commands.OverridePresentation, :rows},
     pending_override_status: {Aiur.Commands.OverridePresentation, :pending},
     notify_override_merge: {Aiur.DecisionStore.OverrideMerges, :notify},
