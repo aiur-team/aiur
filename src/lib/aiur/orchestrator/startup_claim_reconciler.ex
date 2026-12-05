@@ -202,7 +202,7 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler do
         if DispatchPolicy.state_slug(target) == "human-review", do: TransitionAlerts.publish_human_review_handoff(issue, opts)
         state = resolve_release_failure(state, issue, opts)
         state = %{state | claimed: MapSet.delete(state.claimed, issue.id), orphaned_claim_since: Map.delete(state.orphaned_claim_since, issue.identifier)}
-        {:ok, state, %{issue | state: target, state_labels: [target]}}
+        {:ok, state, Release.released_issue(issue, target)}
 
       {:defer, reason} ->
         entry = Map.get(state.startup_claim_reconciliation_failures, issue.identifier, %{})
