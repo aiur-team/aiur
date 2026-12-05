@@ -350,3 +350,24 @@ or `lanes` and move the publish-only step into `publish`.
 Install the launcher and advertise assets on their eligible hosts. Confirm a
 failing check holds a test PR and a passing check lands and publishes before
 retiring the old launch and batch jobs.
+
+## Required evidence at handoff
+
+A ticket with a configured label cannot enter `human-review` until each named
+item passes; the refusal says what is missing and where. A plain `name` is a
+report at `.aiur/evidence/<name>.json` with `"pass": true`. `check:<name>` is a
+PR check that concluded `success` at the PR head.
+
+Only an operator can waive an item, by labelling the ticket
+`evidence-waived:<item>`.
+
+```yaml
+gates:
+  handoff:
+    required_evidence:
+      role:design: ["parity-report", "check:design-parity"]
+```
+
+| Key | Type | Default | Controls | <!-- generated-reference:config-gates-00 -->
+| --- | --- | --- | --- |
+| `gates.handoff.required_evidence` | object | `{}` | Maps a ticket label to evidence items a ticket carrying it must show before human-review. `name` is a JSON report at `.aiur/evidence/<name>.json` in the workspace with `pass: true`; `check:<name>` is a PR check run that concluded `success` at the PR head. Only an `evidence-waived:<item>` label (applied by an operator) waives an item. |

@@ -1,7 +1,7 @@
 defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   @moduledoc false
 
-  alias Aiur.AgentRunner.{AgentReviewHandoff, ApprovedHandoff, ReworkFindings}
+  alias Aiur.AgentRunner.{AgentReviewHandoff, ApprovedHandoff, RequiredEvidence, ReworkFindings}
   alias Aiur.{Alerts, Commands, Issue, LocalTestEvidence, PrBodyLint, PrePrEvidence, Tracker}
   alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.Orchestrator.{MergedPullRequestFinder, ReworkGate}
@@ -77,10 +77,27 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   @doc false
   @spec evidence_blockers(Issue.t(), String.t(), Path.t() | nil, keyword()) :: :allow | {:refused, atom(), String.t()}
   def evidence_blockers(issue, state, workspace, opts) when state in ["ci-wait", "human-review"] do
-    with :allow <- ReworkGate.flake_repair_handoff(issue, state, opts), do: pr_body_blockers(issue, state, workspace, opts)
+    with :allow <- ReworkGate.flake_repair_handoff(issue, state, opts),
+         :allow <- pr_body_blockers(issue, state, workspace, opts),
+         do: required_evidence_blockers(issue, state, workspace, opts)
   end
 
   def evidence_blockers(_issue, _state, _workspace, _opts), do: :allow
+
+  # Labels configured under gates.handoff.required_evidence need each item before human-review; checks have not run at ci-wait.
+  defp required_evidence_blockers(issue, "human-review", workspace, opts) do
+    with {:ok, pr} <- ReworkGate.open_pr(issue.identifier, opts),
+         head when is_binary(head) <- ReworkGate.head_sha(pr),
+         {:missing, missing} <- RequiredEvidence.check(issue.labels, workspace, head, opts) do
+      {:refused, :required_evidence_missing,
+       "Cannot hand ticket #{issue.identifier} to human-review: required evidence is missing or failing: #{Enum.join(missing, "; ")}. " <>
+         "Produce it and retry. Only an operator can waive an item, by labelling the ticket `evidence-waived:<item>`."}
+    else
+      _ -> :allow
+    end
+  end
+
+  defp required_evidence_blockers(_issue, _state, _workspace, _opts), do: :allow
 
   defp pr_body_blockers(issue, state, workspace, opts) do
     with {:ok, pr} <- ReworkGate.open_pr(issue.identifier, opts),
