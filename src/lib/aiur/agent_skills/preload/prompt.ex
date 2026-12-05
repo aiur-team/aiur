@@ -45,6 +45,16 @@ defmodule Aiur.AgentSkills.Preload.Prompt do
       entries <> "\n\n"
   end
 
+  @doc "Full text of newly mapped skills for a running session, or `\"\"` when there are none."
+  @spec newly_mapped_block(Preload.t()) :: String.t()
+  def newly_mapped_block(%Preload{mapped: []}), do: ""
+
+  def newly_mapped_block(%Preload{} = preload) do
+    "## Newly mapped skills for this ticket\n\n" <>
+      "These skills were mapped after your session started. Their instructions are inlined once below.\n\n" <>
+      Enum.map_join(preload.mapped, "\n\n", &mapped_entry/1) <> "\n\n"
+  end
+
   defp heading do
     """
     ## Skills for this ticket

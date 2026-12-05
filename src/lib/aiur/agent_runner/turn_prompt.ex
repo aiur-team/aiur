@@ -3,7 +3,7 @@ defmodule Aiur.AgentRunner.TurnPrompt do
   @moduledoc false
 
   alias Aiur.AgentRunner.{AsyncMessagePrompt, OptimisticPrompt, OverlapPrompt, ReworkFindings, StoppedSessionPrompt}
-  alias Aiur.AgentSkills.Preload
+  alias Aiur.AgentSkills.{Delivered, Preload}
   alias Aiur.{ExternalContent, Issue, PromptBuilder, TicketDetail.Workpad}
   alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.Tracker.ConversationReceipts
@@ -24,12 +24,17 @@ defmodule Aiur.AgentRunner.TurnPrompt do
     prompt =
       case first_turn_mode(issue, prompt_opts) do
         :resumed ->
-          skills_pointer(skill_preload(issue, prompt_opts)) <> resumed_turn_prompt() <> OptimisticPrompt.render(issue.optimistic_start)
+          preload = skill_preload(issue, prompt_opts)
+          pointer = skills_pointer(preload)
+          pointer <> Delivered.newly_mapped_block(workspace, preload) <> resumed_turn_prompt() <> OptimisticPrompt.render(issue.optimistic_start)
 
         :continuation ->
-          PromptBuilder.skills_block(skill_preload(issue, prompt_opts)) <> continuation_turn_prompt(issue, prompt_opts, continuation_reason(issue))
+          preload = skill_preload(issue, prompt_opts)
+          Delivered.reset(workspace, preload)
+          PromptBuilder.skills_block(preload) <> continuation_turn_prompt(issue, prompt_opts, continuation_reason(issue))
 
         :cold ->
+          Delivered.reset(workspace, skill_preload(issue, prompt_opts))
           PromptBuilder.build_prompt(issue, prompt_opts)
       end
 
@@ -64,10 +69,18 @@ defmodule Aiur.AgentRunner.TurnPrompt do
 
     private_conversation_guidance(issue) <>
       Aiur.Commands.render_pending_overrides(opts) <>
+      newly_mapped_skills(issue, opts) <>
       prompt <>
       OptimisticPrompt.render(issue.optimistic_start) <>
       AsyncMessagePrompt.build(issue.identifier, opts) <>
       OverlapPrompt.render(issue)
+  end
+
+  defp newly_mapped_skills(issue, opts) do
+    case Keyword.get(opts, :workspace) do
+      workspace when is_binary(workspace) -> Delivered.newly_mapped_block(workspace, skill_preload(issue, opts))
+      _no_workspace -> ""
+    end
   end
 
   defp private_conversation_guidance(issue) do
