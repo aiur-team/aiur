@@ -451,10 +451,10 @@ loop ends naturally.** Do not keep polling `gh pr checks`, `gh pr view`, or
 `gh issue view` waiting for CI or review comments — that wastes turns. Aiur will
 resume you with a terminal CI result, a bounded CI fallback re-wake, or when the
 label flips back to `agent:in-progress` / `agent:rework` / `merging`. If you have
-nothing left to do on the current turn but the label is still
-`agent:in-progress` for a non-CI reason (for example, an upstream PR must merge),
-emit `pause.request` instead of looping; the Executor will see the ❗ and reply
-when ready.
+nothing left to do on the current turn because an external prerequisite must
+finish, declare the owning ticket as a native dependency. If only an Executor
+can confirm the condition, raise a blocking Command that states exactly what
+must happen before the worker can resume.
 
 ## Manual CLI verification before opening a PR
 

@@ -6,7 +6,7 @@ defmodule Aiur.AgentRunner.MergedNoopTest do
   # did the same. Drives the real `run_turns/10` recursion.
   use Aiur.TestSupport
 
-  alias Aiur.AgentRunner.TurnLoop
+  alias Aiur.AgentRunner.{MergedNoop, TurnLoop}
   alias Aiur.Workspace.Provisioner
 
   defmodule FakeOrchestrator do
@@ -99,30 +99,78 @@ defmodule Aiur.AgentRunner.MergedNoopTest do
     assert comment =~ "PR #517 is merged"
   end
 
-  test "a no-op turn after a linked Refs PR requeues the next round", ctx do
+  test "a no-op in the next round after a linked Refs PR stops for a verdict", ctx do
     issue = issue(ctx, "in-progress")
     identifier = issue.identifier
 
-    assert {:completed, %{state: "todo"}} =
+    assert {:completed, %{state: "human-review"}} =
              run_loop(ctx, issue,
                merged_pr_fetcher: fn _branch -> {:ok, nil} end,
                merged_pr_searcher: fn number -> {:ok, [%{"number" => 517, "body" => "Refs ##{number}"}]} end
              )
 
-    assert_received {:memory_tracker_state_update, ^identifier, "todo"}
-    refute_received {:memory_tracker_state_update, ^identifier, "human-review"}
+    assert_received {:memory_tracker_state_update, ^identifier, "human-review"}
+    refute_received {:memory_tracker_state_update, ^identifier, "todo"}
   end
 
-  test "a ticket whose branch has no merged PR keeps the earlier no-PR stop", ctx do
+  test "an open replacement on a different branch prevents the old merge handoff", ctx do
     issue = issue(ctx, "in-progress")
+    replacement = %{"number" => 518, "body" => "Closes ##{issue.identifier}", "head" => %{"ref" => "fix-resume"}}
 
-    assert {:completed, %{state: "in-progress"}} =
-             run_loop(ctx, issue, merged_pr_fetcher: fn _branch -> {:ok, nil} end, merged_pr_searcher: fn _number -> {:ok, []} end)
+    opts = [
+      open_pr_fetcher: fn _ -> {:ok, nil} end,
+      merged_pr_fetcher: fn @branch -> {:ok, %{"number" => 517, "body" => "Refs ##{issue.identifier}"}} end,
+      terminal_open_pr_fetcher: fn _ -> {:ok, [replacement]} end
+    ]
+
+    assert :none = MergedNoop.handoff(%{workspace: ctx.workspace, opts: opts}, issue, %{consecutive_noops: 1})
+    refute_received {:memory_tracker_state_update, _, _}
+  end
+
+  test "the configured two no-op turns stop a ticket with no PR even at the turn limit", ctx do
+    issue = issue(ctx, "in-progress")
+    parent = self()
+
+    assert {:completed, %{state: "error"}} =
+             run_loop(ctx, issue,
+               run_turn: fn _session, prompt, _issue, _opts ->
+                 send(parent, {:ran_turn, prompt})
+                 {:ok, %{session_id: "noop-without-pr"}}
+               end,
+               max_turns: 4,
+               max_consecutive_noop_turns: Aiur.Config.agent_max_consecutive_noop_turns(),
+               merged_pr_fetcher: fn _branch -> {:ok, nil} end,
+               merged_pr_searcher: fn _number -> {:ok, []} end
+             )
 
     identifier = issue.identifier
+    assert_received {:memory_tracker_state_update, ^identifier, "error"}
     refute_received {:memory_tracker_state_update, ^identifier, "human-review"}
     assert_received {:memory_tracker_comment, ^identifier, comment}
     assert comment =~ "no-op turn limit"
+    assert_received {:ran_turn, _initial}
+    assert_received {:ran_turn, _baseline}
+    assert_received {:ran_turn, _first_noop}
+    assert_received {:ran_turn, _second_noop}
+    refute_received {:ran_turn, _extra}
+  end
+
+  for max_turns <- [1, 2, 3] do
+    test "a no-op with a turn limit of #{max_turns} stops redispatch before meeting the no-op count", ctx do
+      issue = issue(ctx, "in-progress")
+
+      assert {:completed, %{state: "error"}} =
+               run_loop(ctx, issue,
+                 run_turn: fn _session, _prompt, _issue, _opts -> {:ok, %{session_id: "short-noop-run"}} end,
+                 max_turns: unquote(max_turns),
+                 max_consecutive_noop_turns: 2,
+                 merged_pr_fetcher: fn _branch -> {:ok, nil} end,
+                 merged_pr_searcher: fn _number -> {:ok, []} end
+               )
+
+      identifier = issue.identifier
+      assert_received {:memory_tracker_state_update, ^identifier, "error"}
+    end
   end
 
   defp issue(ctx, state), do: %Aiur.Issue{id: "gid-#{ctx.identifier}", identifier: ctx.identifier, state: state, labels: ["agent:#{state}"]}
@@ -141,6 +189,7 @@ defmodule Aiur.AgentRunner.MergedNoopTest do
           max_consecutive_noop_turns: 3,
           noop_backoff_ms: 0,
           open_pr_fetcher: fn _ -> {:ok, nil} end,
+          terminal_open_pr_fetcher: fn _ -> {:ok, []} end,
           resumed: true
         ],
         opts
@@ -156,7 +205,7 @@ defmodule Aiur.AgentRunner.MergedNoopTest do
       ctx.orchestrator,
       nil,
       1,
-      nil
+      opts[:max_turns]
     )
   end
 end

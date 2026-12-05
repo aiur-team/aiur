@@ -55,6 +55,8 @@ defmodule Aiur.Orchestrator.StatusCLI.StatusTable do
     reason_suffix <> details_suffix <> WaitingReason.render_wait(status) <> StatusObservation.row_label(status) <> DispatchAccount.suffix(status)
   end
 
+  defp lifecycle_detail(%{lifecycle_status: status}) when is_binary(status), do: "status=#{status}"
+
   defp lifecycle_detail(%{labels: labels}) when is_list(labels) do
     status = Labels.lifecycle_status(labels, GitHubConfig.label_prefix())
     if status, do: "status=#{status}"

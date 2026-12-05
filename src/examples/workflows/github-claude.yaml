@@ -207,6 +207,7 @@ agent:
   max_concurrent_agents: 5
   # resource_concurrency: false  # opt in to the measured dispatch ceiling
   max_turns: 20
+  # declared_wait_alert_after_seconds: 86400  # alert after a declared wait is observed for this long
   # max_turns_by_complexity: {1: 6, 2: 12, 3: 20}
   # max_repeated_identical_commands: 5
   # local_gate_wait_steer_minutes: 20

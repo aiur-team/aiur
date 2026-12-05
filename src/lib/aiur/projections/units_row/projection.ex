@@ -59,6 +59,7 @@ defmodule Aiur.Projections.UnitsRow.Projection do
       title: values.title,
       url: URL.normalize(values.url, identity),
       lifecycle: lifecycle,
+      lifecycle_status: Value.get(status_row, :lifecycle_status),
       terminal?: terminal?,
       replacement_boundary?: replacement_boundary?,
       tracker_state: values.tracker_state,

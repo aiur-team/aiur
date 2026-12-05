@@ -5,6 +5,7 @@ defmodule Aiur.BuildOrder.Index.Rows do
   alias Aiur.BuildOrder.Index.{Catalogue, Estimates}
   alias Aiur.GitHub.{IssuePayload, Issues, LabelNames, Labels}
   alias Aiur.Lane
+  alias Aiur.Orchestrator.WaitingReason.Dispatch
   alias Aiur.StartTrigger.ProgressStore
 
   @spec build(map(), list()) :: {map(), non_neg_integer()}
@@ -95,11 +96,12 @@ defmodule Aiur.BuildOrder.Index.Rows do
   defp edges(_), do: %{}
 
   defp project(producer, row, parts, context, edges) do
+    producer = apply_runtime_wait(producer, parts[:now])
     cx = Metadata.parse(row.labels).complexity
     resolution = Epic.resolve(resolver_context(parts, producer.num), context)
     {feature, also, added} = membership(parts, producer.num)
     timing = Timing.to_payload(row)
-    status = lifecycle_status(row, context.prefix)
+    status = effective_lifecycle_status(row, producer, context.prefix)
     dependencies = Edges.to_payload(edges, producer.num)
     remaining = remaining_work(producer, row.labels, status, context.prefix, dependencies.dep_states)
 
@@ -136,11 +138,33 @@ defmodule Aiur.BuildOrder.Index.Rows do
     base
     |> Map.merge(timing)
     |> Map.merge(dependencies)
-    |> Map.merge(Map.delete(producer, :queue_ready))
+    |> Map.merge(Map.drop(producer, [:queue_ready, :lifecycle_status]))
     |> Map.update!(:created, &SourceFreshness.ms/1)
     |> align_dependencies()
     |> Estimates.row(parts[:estimates])
   end
+
+  defp apply_runtime_wait(%{sec: "hist"} = producer, _now), do: producer
+
+  defp apply_runtime_wait(producer, %{unit_rows: rows}) do
+    runtime = rows[to_string(producer.num)] || %{}
+    producer = if confirmed_deferral?(runtime), do: Map.put(producer, :lifecycle_status, "deferred"), else: producer
+
+    case Dispatch.render(runtime[:dispatch_wait]) do
+      text when is_binary(text) -> Map.put(producer, :dispatch_wait, String.slice(text, 0, 400))
+      nil -> producer
+    end
+  end
+
+  defp apply_runtime_wait(producer, _now), do: producer
+
+  defp confirmed_deferral?(%{lifecycle_status: "deferred", dispatch_wait: %{reason: reason}}),
+    do: reason in [:dependency, :blocked_on_decision]
+
+  defp confirmed_deferral?(_runtime), do: false
+
+  defp effective_lifecycle_status(%Row{lifecycle: %{state: :open}}, %{lifecycle_status: "deferred"}, _prefix), do: "deferred"
+  defp effective_lifecycle_status(row, _producer, prefix), do: lifecycle_status(row, prefix)
 
   defp lifecycle_status(%Row{lifecycle: %{state: :closed}}, _prefix), do: "closed"
 
@@ -157,7 +181,7 @@ defmodule Aiur.BuildOrder.Index.Rows do
     prefix = String.downcase(prefix)
     labels = for label <- List.wrap(labels), is_binary(label), do: label |> String.trim() |> String.downcase()
     hold_labels = LabelNames.parked_labels(prefix) ++ LabelNames.paused_labels(prefix)
-    status = work_lifecycle(producer.sec, labels, status, prefix)
+    status = if producer[:lifecycle_status] == "deferred", do: status, else: work_lifecycle(producer.sec, labels, status, prefix)
 
     cond do
       status == "closed" -> "excluded"

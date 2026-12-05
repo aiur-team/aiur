@@ -134,8 +134,8 @@ defmodule Aiur.AgentRunner.ToolEvents do
     end
   end
 
-  # Only a confirmed or planned link queues the ticket; a worker-declared one is recorded as advisory
-  # before the edge exists, so the orchestrator alerts the Executor instead of pausing.
+  # Worker-declared links remain advisory until the Executor confirms them.
+  # A confirmed pause uses the declared edge as its wait condition.
   defp prepare_ticket_dependency(context, blocker_number, message, payload) do
     issue = context.issue
     current_number = ToolCoordination.issue_number_of(issue)
@@ -143,7 +143,7 @@ defmodule Aiur.AgentRunner.ToolEvents do
     recorded = if hold?, do: :known, else: DeclaredBlockers.record(issue, blocker_number)
 
     with {:ok, current_number} <- github_issue_number(current_number),
-         :ok <- declare_and_queue_dependency(context, current_number, blocker_number, hold?) do
+         :ok <- declare_dependency(context, current_number, blocker_number) do
       {:ok, {"Waiting for prerequisite ticket ##{blocker_number}: #{message}", payload}}
     else
       error ->
@@ -182,32 +182,19 @@ defmodule Aiur.AgentRunner.ToolEvents do
     end
   end
 
-  defp declare_and_queue_dependency(context, current_number, blocker_number, hold?) do
+  defp declare_dependency(context, current_number, blocker_number) do
     issue = context.issue
-    identifier = ToolCoordination.issue_identifier(issue)
-    issue_id = Map.get(issue, :id) || to_string(current_number)
+    identifier = ToolCoordination.issue_identifier(issue) || to_string(current_number)
 
     context.run.(
       ToolCoordination.ticket_coordination_key(issue),
       fn ->
-        declare_queue_dependency(context, {current_number, blocker_number}, identifier || to_string(current_number), issue_id, hold?)
+        with {:ok, _} <- context.dependency_declarer.(current_number, blocker_number) do
+          context.dependency_subscriber.(identifier, blocker_number)
+        end
       end,
       ToolCoordination.coordination_operation_opts(issue)
     )
-  end
-
-  defp declare_queue_dependency(context, {current_number, blocker_number}, identifier, issue_id, hold?) do
-    case context.dependency_declarer.(current_number, blocker_number) do
-      {:ok, _result} ->
-        case context.dependency_subscriber.(identifier, blocker_number) do
-          :ok when hold? -> context.ticket_state_writer.(to_string(issue_id), "todo")
-          :ok -> :ok
-          {:error, _reason} = error -> error
-        end
-
-      {:error, _reason} = error ->
-        error
-    end
   end
 
   defp github_issue_number(number) when is_integer(number) and number > 0, do: {:ok, Integer.to_string(number)}

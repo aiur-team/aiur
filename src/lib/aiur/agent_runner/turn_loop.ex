@@ -115,7 +115,7 @@ defmodule Aiur.AgentRunner.TurnLoop do
     # The prompt is a no-op witness: two consecutive
     # continuation prompts differ only in `#N`, so an unchanged prompt means the
     # agent was handed no new input for this turn.
-    turn_context = Map.put(turn_context, :prompt, prompt)
+    turn_context = turn_context |> Map.put(:prompt, prompt) |> TurnCompletion.capture_final_baseline()
     Process.put(:handoff_turn_context, turn_context)
 
     callbacks =
@@ -456,9 +456,9 @@ defmodule Aiur.AgentRunner.TurnLoop do
       {:ok, [%Issue{} = refreshed_issue | _]} ->
         refreshed_issue = %{refreshed_issue | optimistic_start: issue.optimistic_start}
         # The paused override parks a ticket even when its underlying state is active.
-        # An open blocker ends the run; dispatch resumes the ticket once it closes.
+        # A declared wait ends the run; dispatch resumes when its gate clears.
         if active_issue_state?(refreshed_issue.state) and not Issue.paused?(refreshed_issue) and
-             not DependencyHold.held?(refreshed_issue, opts) do
+             not DependencyHold.waiting?(refreshed_issue, opts) do
           {:continue, refreshed_issue}
         else
           {:done, refreshed_issue}

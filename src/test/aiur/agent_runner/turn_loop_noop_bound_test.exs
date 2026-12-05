@@ -124,7 +124,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopBoundTest do
       use_memory_tracker!(self())
       issue = %{ctx.issue | state: "in-progress", labels: ["agent:in-progress"]}
 
-      assert {:completed, %{state: "in-progress"}} =
+      assert {:completed, %{state: "error"}} =
                run_loop(%{ctx | issue: issue},
                  run_turn: fn _s, _p, _i, _o -> {:ok, %{session_id: "noop-no-pr"}} end,
                  max_turns: nil,
@@ -406,7 +406,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopBoundTest do
     test "records a no-PR no-op run without a review handoff", ctx do
       use_memory_tracker!(self())
 
-      assert {:completed, %{state: state}} =
+      assert {:completed, %{state: "error"}} =
                run_loop(ctx,
                  run_turn: fn _s, _p, _i, _o -> {:ok, %{session_id: "noop-turn"}} end,
                  max_turns: nil,
@@ -416,7 +416,6 @@ defmodule Aiur.AgentRunner.TurnLoopNoopBoundTest do
                  open_pr_fetcher: fn _ -> {:ok, nil} end
                )
 
-      refute state == "human-review"
       log = File.read!(Path.join([ctx.workspace, "logs", "agent.ndjson"]))
       assert log =~ "ticket.#{ctx.issue.identifier}.agent.noop_turns_bounded"
       assert log =~ "\"needs_attention\":true"

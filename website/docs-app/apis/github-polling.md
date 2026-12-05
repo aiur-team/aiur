@@ -401,7 +401,7 @@ A queued ticket held by an unreadable decision or spend-cap store can shorten th
 
 Dashboard state derives its staleness from the `dispatch` class (the cadence of the orchestrator snapshot it renders), and the Build Order catalog is event-sourced — its staleness and refresh bounds follow the `planning` class.
 
-ExecutorList promotion candidates reuse the dispatch gate’s bounded `blocked_by` read (15-minute freshness, with early refresh on stale blocker evidence); unavailable or cross-repository edges hold promotion.
+ExecutorList promotion uses the dispatch gate’s bounded `blocked_by` reader (15-minute freshness with early refresh on stale evidence). Unavailable or cross-repository edges hold promotion. Orphan recovery checks cached waits, then uses the same reader before releasing a claim. Confirmed waits and failed reads retain the claim.
 
 Executor-confirmed worker declarations hold dispatch independently of the native edge cache. The gate uses existing merge observations, cached issue state and complete open-issue listings with no additional GitHub requests. A PR merge or a listing can release the hold only when it is as recent as the confirmation.
 

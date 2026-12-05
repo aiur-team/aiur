@@ -81,7 +81,7 @@ defmodule Aiur.Orchestrator.IssueSync.StrandedTickets do
       owned_or_scheduled?(state, issue_id) or DispatchPolicy.workspace_bootstrap_held?(state, issue) ->
         false
 
-      legitimately_unowned?(issue) ->
+      legitimately_unowned?(state, issue) ->
         false
 
       # A ticket that has never entered the agent workflow (no running entry,
@@ -119,12 +119,13 @@ defmodule Aiur.Orchestrator.IssueSync.StrandedTickets do
   # wait (CI/review/error), or a `todo` ticket waiting for a free slot. A
   # ticket carrying `needs-triage`/`human:todo`/`Epic:` is deliberate parking,
   # never a strand, so it is covered here too (#2420).
-  defp legitimately_unowned?(%Issue{} = issue) do
+  defp legitimately_unowned?(state, %Issue{} = issue) do
     Issue.held?(issue) or
       Issue.paused?(issue) or
       Issue.parked?(issue) or
       Issue.queued?(issue) or
       MissingLabels.parked_marker?(issue) or
+      DispatchPolicy.blocked_on_decision?(issue, state.blocked_ticket_ids) or
       DispatchPolicy.issue_held_by_dependency?(issue, DispatchPolicy.terminal_state_set()) or
       external_wait_state?(issue) or
       DispatchPolicy.normalize_issue_state(issue.state) == "todo"

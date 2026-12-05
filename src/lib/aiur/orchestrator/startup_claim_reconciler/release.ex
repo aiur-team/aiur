@@ -2,7 +2,7 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler.Release do
   @moduledoc false
 
   alias Aiur.AgentRunner.ReworkHandoffGuard
-  alias Aiur.{Config, Issue, Signal, Tracker}
+  alias Aiur.{Commands, Config, Issue, Signal, Tracker}
   alias Aiur.GitHub.{Client, Labels}
   alias Aiur.Orchestrator.{DispatchPolicy, ReworkGate, TicketTransition}
   alias Aiur.Orchestrator.StartupClaimReconciler.Observation
@@ -39,11 +39,30 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler.Release do
   defp budget_hold?(_reason), do: false
 
   defp release(issue, opts) do
-    case target(issue, opts) do
-      {:ok, slug} -> write_release(issue, lifecycle_state_name(body_gated_slug(issue, slug, opts), opts), opts)
+    with :ok <- check_declared_wait(issue, Keyword.get(opts, :writer, :startup_claim_reconciler), opts),
+         {:ok, slug} <- target(issue, opts) do
+      write_release(issue, lifecycle_state_name(body_gated_slug(issue, slug, opts), opts), opts)
+    else
       {:error, reason} -> {:defer, reason}
     end
   end
+
+  defp check_declared_wait(%Issue{tracker_identity: %{kind: :github}} = issue, :startup_claim_reconciler, opts) do
+    read_commands = Keyword.get(opts, :blocked_ticket_ids_fun, &Commands.blocked_ticket_ids/0)
+    hydrate = Keyword.get(opts, :blocked_by_hydrator, &Tracker.hydrate_blocked_by/1)
+
+    with {:ok, blocked} <- read_commands.(),
+         false <- DispatchPolicy.blocked_on_decision?(issue, blocked),
+         {:ok, current} <- hydrate.(issue),
+         false <- DispatchPolicy.issue_held_by_dependency?(current, DispatchPolicy.terminal_state_set()) do
+      :ok
+    else
+      true -> {:error, :declared_wait}
+      {:error, reason} -> {:error, {:declared_wait_unavailable, reason}}
+    end
+  end
+
+  defp check_declared_wait(_issue, _writer, _opts), do: :ok
 
   defp write_release(issue, target, opts) do
     writer = Keyword.get(opts, :writer, :startup_claim_reconciler)
