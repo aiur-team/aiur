@@ -78,6 +78,8 @@ defmodule Aiur.GitHub.IssueState.AdmissionTest do
              Release.run(issue,
                active_states: ["todo"],
                forced_target: "todo",
+               blocked_ticket_ids_fun: fn -> {:ok, MapSet.new()} end,
+               blocked_by_hydrator: &{:ok, &1},
                request_fun: request,
                ownership_fun: fn _ -> :none end,
                record_queue_write: fn "42", "Agent:todo" ->
