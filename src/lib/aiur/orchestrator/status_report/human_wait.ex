@@ -29,7 +29,7 @@ defmodule Aiur.Orchestrator.StatusReport.HumanWait do
     TrackerTasks.start(
       state,
       :human_wait_projection,
-      fn -> SnapshotProjection.run(project, fn -> {:ok, waiting_identifiers(state), running_wait_inputs(state)} end) end,
+      fn -> SnapshotProjection.run(project, fn -> {:ok, waiting_identifiers(state), running_wait_inputs(state), checkpoint_io(state)} end) end,
       fn current, result -> apply_projection(current, result, cycle, now) end
     )
   end
@@ -37,7 +37,16 @@ defmodule Aiur.Orchestrator.StatusReport.HumanWait do
   @doc false
   @spec sync_waiting_for_human_episodes(State.t(), DateTime.t(), Path.t() | nil) :: State.t()
   def sync_waiting_for_human_episodes(%State{} = state, %DateTime{} = now, checkpoint \\ nil) do
-    track_waiting_for_human_episodes(state, waiting_identifiers(state), now, checkpoint)
+    stored = read_checkpoint(checkpoint)
+    next = track_waiting_for_human_episodes(state, waiting_identifiers(state), now, stored)
+    write_checkpoint(checkpoint, stored, declared_episodes(next))
+    next
+  end
+
+  # Checkpoint file I/O stays off the orchestrator process (#8061): the fetch fn reads, a task writes.
+  defp checkpoint_io(state) do
+    path = checkpoint_path(state)
+    %{stored: read_checkpoint(path), path: path, write: &write_checkpoint/3}
   end
 
   defp waiting_identifiers(state) do
@@ -67,12 +76,15 @@ defmodule Aiur.Orchestrator.StatusReport.HumanWait do
   end
 
   # A completed poll may have replaced the candidates while the read was in flight.
-  defp apply_projection(%State{poll_cycles_completed: current} = state, _result, cycle, _now) when current != cycle,
+  @doc false
+  @spec apply_projection(State.t(), term(), non_neg_integer(), DateTime.t()) :: State.t()
+  def apply_projection(%State{poll_cycles_completed: current} = state, _result, cycle, _now) when current != cycle,
     do: schedule(state, DateTime.utc_now())
 
-  defp apply_projection(state, {:ok, identifiers, running}, _cycle, now) do
+  def apply_projection(state, {:ok, identifiers, running, io}, _cycle, now) do
     if running == running_wait_inputs(state) do
-      next = track_waiting_for_human_episodes(state, identifiers, now, checkpoint_path(state))
+      next = track_waiting_for_human_episodes(state, identifiers, now, io.stored)
+      write_off_process(io, declared_episodes(next))
       if next.waiting_for_human_episodes != state.waiting_for_human_episodes, do: StatusReport.notify_dashboard(next)
       next
     else
@@ -80,7 +92,7 @@ defmodule Aiur.Orchestrator.StatusReport.HumanWait do
     end
   end
 
-  defp apply_projection(state, {:error, reason}, cycle, _now) do
+  def apply_projection(state, {:error, reason}, cycle, _now) do
     Logger.warning("Human-wait projection failed for project #{inspect(Context.current_id())} at poll #{cycle}: #{inspect(reason)}")
     state
   end
@@ -92,8 +104,19 @@ defmodule Aiur.Orchestrator.StatusReport.HumanWait do
     end)
   end
 
-  defp track_waiting_for_human_episodes(%State{} = state, current, now, checkpoint) do
-    stored = read_checkpoint(checkpoint)
+  defp write_off_process(%{path: nil}, _episodes), do: :ok
+  defp write_off_process(%{stored: episodes}, episodes), do: :ok
+
+  defp write_off_process(%{path: path, stored: stored, write: write}, episodes) do
+    _ = Task.Supervisor.start_child(Aiur.TaskSupervisor, fn -> write.(path, stored, episodes) end)
+    :ok
+  end
+
+  defp declared_episodes(%State{waiting_for_human_episodes: episodes}),
+    do: Map.reject(episodes, fn {_identifier, episode} -> episode.kind == :human end)
+
+  defp track_waiting_for_human_episodes(%State{} = state, current, now, stored) do
+    declared_after = declared_alert_after_seconds()
     previous = Map.merge(stored, state.waiting_for_human_episodes)
 
     Enum.each(previous, fn {identifier, episode} ->
@@ -113,7 +136,7 @@ defmodule Aiur.Orchestrator.StatusReport.HumanWait do
         elapsed = DateTime.diff(now, episode.since, :second)
 
         episode =
-          if not episode.alerted? and alert_due?(kind, episode.since, now) do
+          if not episode.alerted? and alert_due?(kind, episode.since, now, declared_after) do
             maybe_emit_waiting_for_human_alert(identifier, kind, elapsed)
             %{episode | alerted?: true}
           else
@@ -123,7 +146,6 @@ defmodule Aiur.Orchestrator.StatusReport.HumanWait do
         Map.put(acc, identifier, episode)
       end)
 
-    write_checkpoint(checkpoint, stored, Map.reject(episodes, fn {_identifier, episode} -> episode.kind == :human end))
     %{state | waiting_for_human_episodes: episodes}
   end
 
@@ -174,16 +196,14 @@ defmodule Aiur.Orchestrator.StatusReport.HumanWait do
     DateTime.diff(now, since, :second) >= @waiting_for_human_alert_after_seconds
   end
 
-  defp alert_due?(:human, since, now), do: waiting_for_human_alert_due?(since, now)
+  defp alert_due?(:human, since, now, _declared_after), do: waiting_for_human_alert_due?(since, now)
+  defp alert_due?(_declared_wait, since, now, declared_after), do: DateTime.diff(now, since, :second) >= declared_after
 
-  defp alert_due?(_declared_wait, since, now) do
-    seconds =
-      case Config.settings() do
-        {:ok, settings} -> settings.agent.declared_wait_alert_after_seconds
-        _unavailable -> 86_400
-      end
-
-    DateTime.diff(now, since, :second) >= seconds
+  defp declared_alert_after_seconds do
+    case Config.settings() do
+      {:ok, settings} -> settings.agent.declared_wait_alert_after_seconds
+      _unavailable -> 86_400
+    end
   end
 
   defp human_wait?(%{waiting_reason: :waiting_for_human} = status) do
