@@ -133,6 +133,7 @@ turn boundary and holds dispatch while the dependency or Command is open.
 Build and CLI status show a confirmed wait as `deferred`. The wait survives daemon
 restarts through its native dependency or Command record. Orphan recovery
 retains the claim while the wait is open and can requeue it once it clears.
+
 After 24 hours from the first observation of an open wait, Aiur raises a
 ticket attention naming the wait and its age. The age survives daemon restarts.
 Set `agent.declared_wait_alert_after_seconds` to change that threshold.
@@ -142,6 +143,7 @@ An explicit `Refs #N` merge queues the next round once. If the next worker finds
 no open PR and makes no progress, the merged PR is handed to human review for
 a verdict. For a final PR, use `Closes #N` and record deployment-only steps as
 `Post-deploy check:` lines for the follow-up Command.
+
 If the no-op bound is enabled, a no-op at the turn limit stops the run through
 the same handoff or error path as reaching the no-op count.
 

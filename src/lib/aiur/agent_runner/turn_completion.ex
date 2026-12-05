@@ -27,6 +27,20 @@ defmodule Aiur.AgentRunner.TurnCompletion do
   alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.Orchestrator.{DispatchPolicy, ReworkGate, TicketTransition}
 
+  @doc false
+  @spec capture_final_baseline(map()) :: map()
+  def capture_final_baseline(%{max_turns: limit, turn_number: limit} = context) when limit in [1, 2] do
+    %{prompt: prompt, workspace: workspace, worker_host: worker_host, issue: issue, opts: opts} = context
+
+    if is_integer(noop_turn_cap(opts)) do
+      Map.put(context, :before_turn_limit, TurnProgress.witness(prompt, workspace, worker_host, issue, opts))
+    else
+      context
+    end
+  end
+
+  def capture_final_baseline(context), do: context
+
   @spec finalize_turn_completion(map(), map(), map(), fun()) :: term()
   def finalize_turn_completion(turn_context, app_session, turn_session, message_handler) do
     %{

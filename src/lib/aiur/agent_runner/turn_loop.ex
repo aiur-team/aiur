@@ -14,7 +14,6 @@ defmodule Aiur.AgentRunner.TurnLoop do
     SessionLifecycle,
     TurnCallbacks,
     TurnCompletion,
-    TurnProgress,
     TurnSupport
   }
 
@@ -116,15 +115,7 @@ defmodule Aiur.AgentRunner.TurnLoop do
     # The prompt is a no-op witness: two consecutive
     # continuation prompts differ only in `#N`, so an unchanged prompt means the
     # agent was handed no new input for this turn.
-    turn_context = Map.put(turn_context, :prompt, prompt)
-
-    turn_context =
-      if max_turns in [1, 2] and turn_number == max_turns and is_integer(noop_turn_cap(opts)) do
-        Map.put(turn_context, :before_turn_limit, TurnProgress.witness(prompt, workspace, worker_host, issue, opts))
-      else
-        turn_context
-      end
-
+    turn_context = turn_context |> Map.put(:prompt, prompt) |> TurnCompletion.capture_final_baseline()
     Process.put(:handoff_turn_context, turn_context)
 
     callbacks =
