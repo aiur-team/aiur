@@ -3,7 +3,7 @@ defmodule Aiur.BuildOrder.Index.Rows do
   alias Aiur.BuildOrder.{Epic, FeatureStats, Metadata, ProviderHealth, SourceFreshness}
   alias Aiur.BuildOrder.History.{Edges, Row, Timing}
   alias Aiur.BuildOrder.Index.{Catalogue, Estimates}
-  alias Aiur.GitHub.{IssuePayload, Issues}
+  alias Aiur.GitHub.{IssuePayload, Issues, LabelNames, Labels}
   alias Aiur.Lane
   alias Aiur.StartTrigger.ProgressStore
 
@@ -99,6 +99,9 @@ defmodule Aiur.BuildOrder.Index.Rows do
     resolution = Epic.resolve(resolver_context(parts, producer.num), context)
     {feature, also, added} = membership(parts, producer.num)
     timing = Timing.to_payload(row)
+    status = lifecycle_status(row, context.prefix)
+    dependencies = Edges.to_payload(edges, producer.num)
+    remaining = remaining_work(producer, row.labels, status, context.prefix, dependencies.dep_states)
 
     base = %{
       id: to_string(producer.num),
@@ -117,7 +120,7 @@ defmodule Aiur.BuildOrder.Index.Rows do
       cx: known(cx),
       pts: known(FeatureStats.points(cx)),
       created: SourceFreshness.ms(row.created_at),
-      lifecycle_status: lifecycle_status(row, context.prefix),
+      lifecycle_status: status,
       pct: if(producer.status == "done", do: 100, else: if(producer.sec in ["plan", "nq"], do: 0)),
       agent: agent(row, producer.sec),
       est: nil,
@@ -128,10 +131,12 @@ defmodule Aiur.BuildOrder.Index.Rows do
       pr: pr(row, producer.sec)
     }
 
+    base = if remaining, do: Map.put(base, :remaining_work, remaining), else: base
+
     base
     |> Map.merge(timing)
-    |> Map.merge(Edges.to_payload(edges, producer.num))
-    |> Map.merge(producer)
+    |> Map.merge(dependencies)
+    |> Map.merge(Map.delete(producer, :queue_ready))
     |> Map.update!(:created, &SourceFreshness.ms/1)
     |> align_dependencies()
     |> Estimates.row(parts[:estimates])
@@ -145,6 +150,32 @@ defmodule Aiur.BuildOrder.Index.Rows do
   end
 
   defp lifecycle_status(_row, _prefix), do: nil
+
+  defp remaining_work(%{sec: "hist"}, _labels, _status, _prefix, _deps), do: nil
+
+  defp remaining_work(producer, labels, status, prefix, deps) do
+    prefix = String.downcase(prefix)
+    labels = for label <- List.wrap(labels), is_binary(label), do: label |> String.trim() |> String.downcase()
+    hold_labels = LabelNames.parked_labels(prefix) ++ LabelNames.paused_labels(prefix)
+    status = work_lifecycle(producer.sec, labels, status, prefix)
+
+    cond do
+      status == "closed" -> "excluded"
+      status == "deferred" or Enum.any?(hold_labels, &(&1 in labels)) -> "deferred"
+      status == "blocked" or work_blocked?(producer, deps) -> "excluded"
+      true -> nil
+    end
+  end
+
+  # A queue marker alone does not defer a ticket already in Live or Planned.
+  defp work_lifecycle(section, labels, "deferred", prefix) when section in ["now", "plan"],
+    do: Labels.lifecycle_status(labels -- LabelNames.queued_labels(prefix), prefix)
+
+  defp work_lifecycle(_section, _labels, status, _prefix), do: status
+
+  defp work_blocked?(%{queue_ready: ready}, _deps), do: not ready
+  defp work_blocked?(%{sec: "plan"}, deps), do: Enum.any?(deps, fn {_id, state} -> state in ["blocking", "terminal_unsatisfied"] end)
+  defp work_blocked?(_producer, _deps), do: false
 
   defp align_dependencies(row) do
     %{row | dep_states: Map.new(row.deps, &{&1, Map.get(row.dep_states, &1, "unknown")})}

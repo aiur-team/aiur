@@ -86,6 +86,7 @@ defmodule AiurWeb.Build.Payload do
   before history.from are excluded. Earlier: envelope without now plus rows/history.
   Error: v/kind/reason (invalid_params/unavailable/read_only/not_found/throttled).
   Ticket replies can carry the focused issue's lifecycle_status independently of the row.
+  The optional remaining_work block holds the deferred count and IDs excluded from the Build header.
 
   Epoch identifies a LiveView process; generation advances once per diff, twice
   for an index restart. Snapshots do not increment it. Source index_generation
@@ -151,7 +152,7 @@ defmodule AiurWeb.Build.Payload do
   @spec scrub(term()) :: term()
   # Shared presentation metadata stays internal to the index, outside schema v1.
   def scrub(%{num: _} = row),
-    do: row |> Map.drop([:general_epics, :priority, :lane, :dependency_ready, :lifecycle_status]) |> Map.new(fn {key, child} -> {scrub_key(key), scrub(child)} end)
+    do: row |> Map.drop([:general_epics, :priority, :lane, :dependency_ready, :lifecycle_status, :remaining_work]) |> Map.new(fn {key, child} -> {scrub_key(key), scrub(child)} end)
 
   def scrub(value) when is_binary(value), do: String.replace_invalid(value)
   def scrub(value) when is_list(value), do: Enum.map(value, &scrub/1)

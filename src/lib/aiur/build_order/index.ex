@@ -5,7 +5,7 @@ defmodule Aiur.BuildOrder.Index do
   alias Aiur.BuildOrder.Index.{Catalogue, EpicProgress, FeatureProgress, PackRows, Pages, Parts, Rows, Sources}
   alias Aiur.GitHub.LabelCatalogue
   @topic "build-home:index"
-  @blocks ~w(lanes lane_progress lane_progress_meta features order counts feature_progress sources history_meta repo capacity)a
+  @blocks ~w(lanes lane_progress lane_progress_meta features order counts feature_progress sources history_meta repo capacity remaining_work)a
 
   @spec assemble(map(), keyword()) :: {:ok, map()} | {:error, atom()}
   def assemble(parts, opts \\ []) do
@@ -40,9 +40,16 @@ defmodule Aiur.BuildOrder.Index do
          history_meta: %{total: if(available?, do: length(hist)), undated: if(available?, do: undated)},
          repo: repository(parts),
          capacity: Aiur.BuildOrder.Index.Estimates.capacity(parts[:capacity]),
+         remaining_work: remaining_work(all),
          now: now
        })}
     end
+  end
+
+  defp remaining_work(all) do
+    rows = Map.values(all)
+    excluded = for %{id: id, sec: section, remaining_work: _state} <- rows, section in ["plan", "now"], do: id
+    %{excluded: Enum.sort(excluded), deferred: Enum.count(rows, &(Map.get(&1, :remaining_work) == "deferred"))}
   end
 
   @doc "Epic resolver inputs for one ticket; failed inputs remain unknown."
