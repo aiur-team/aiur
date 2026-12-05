@@ -1,4 +1,4 @@
-defmodule Aiur.RequiredEvidence do
+defmodule Aiur.AgentRunner.RequiredEvidence do
   @moduledoc """
   Per-label evidence required before human-review (`gates.handoff.required_evidence`).
 

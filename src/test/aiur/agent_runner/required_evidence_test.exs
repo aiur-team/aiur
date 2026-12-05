@@ -1,8 +1,9 @@
-defmodule Aiur.RequiredEvidenceTest do
+defmodule Aiur.AgentRunner.RequiredEvidenceTest do
   use ExUnit.Case, async: true
 
   alias Aiur.AgentRunner.ReworkHandoffGuard
-  alias Aiur.{Issue, RequiredEvidence}
+  alias Aiur.Issue
+  alias Aiur.AgentRunner.RequiredEvidence
 
   @head String.duplicate("a", 40)
   @required %{"role:design" => ["parity-report", "check:design-parity"]}

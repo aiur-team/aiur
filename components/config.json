@@ -22,7 +22,6 @@
     "src/lib/aiur/merge_policy.ex",
     "src/lib/aiur/project.ex",
     "src/lib/aiur/project/**",
-    "src/lib/aiur/required_evidence.ex",
     "src/lib/aiur/review_policy.ex",
     "src/lib/aiur/workflow.ex",
     "src/lib/aiur/workflow_store.ex",

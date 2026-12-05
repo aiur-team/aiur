@@ -1,8 +1,8 @@
 defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   @moduledoc false
 
-  alias Aiur.AgentRunner.{AgentReviewHandoff, ApprovedHandoff, ReworkFindings}
-  alias Aiur.{Alerts, Commands, Issue, LocalTestEvidence, PrBodyLint, PrePrEvidence, RequiredEvidence, Tracker}
+  alias Aiur.AgentRunner.{AgentReviewHandoff, ApprovedHandoff, RequiredEvidence, ReworkFindings}
+  alias Aiur.{Alerts, Commands, Issue, LocalTestEvidence, PrBodyLint, PrePrEvidence, Tracker}
   alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.Orchestrator.{MergedPullRequestFinder, ReworkGate}
   alias Aiur.Workspace.Checkout
