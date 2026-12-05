@@ -45,7 +45,7 @@ defmodule Aiur.Claude.Repl.Command do
         |> Keyword.put(:local_claude_repl, true)
       )
 
-    ["cd #{shell_escape(workspace)}", environment, ProviderAuth.shell_prefix(Keyword.get(opts, :provider_auth_file)), "exec #{flags}"]
+    ["cd #{shell_escape(workspace)}", "ulimit -SHc 0", environment, ProviderAuth.shell_prefix(Keyword.get(opts, :provider_auth_file)), "exec #{flags}"]
     |> Enum.reject(&(&1 == ""))
     |> Enum.join(" && ")
   end

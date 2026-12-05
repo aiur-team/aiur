@@ -161,6 +161,25 @@ defmodule Aiur.AgentRunner.CiWaitTransitionTest do
       assert response["success"] == true
     end
 
+    test "ignores untracked core dumps during ci-wait and preserves them", %{workspace: workspace, head: head} do
+      nested = Path.join(workspace, "browser output")
+      File.mkdir!(nested)
+      dumps = [Path.join(workspace, "core.196"), Path.join(nested, "core")]
+      Enum.each(dumps, &File.write!(&1, "dump"))
+
+      response = set_ci_wait(workspace, {:ok, pr(head)}, fn _id, "ci-wait" -> :ok end)
+      assert response["success"] == true
+      assert Enum.all?(dumps, &File.exists?/1)
+
+      lookalike = Path.join(workspace, "core.196.ex")
+      File.write!(lookalike, "untracked source")
+      assert_unpublished(set_ci_wait(workspace, {:ok, pr(head)}), "uncommitted or untracked")
+
+      File.rm!(lookalike)
+      git!(workspace, ["add", "--", "core.196"])
+      assert_unpublished(set_ci_wait(workspace, {:ok, pr(head)}), "uncommitted or untracked")
+    end
+
     test "both handoffs require Tested head to match the final PR read", %{workspace: workspace, head: head} do
       previous = String.duplicate("a", 40)
 
