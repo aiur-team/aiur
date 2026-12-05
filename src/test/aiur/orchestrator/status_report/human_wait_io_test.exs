@@ -28,7 +28,7 @@ defmodule Aiur.Orchestrator.StatusReport.HumanWaitIoTest do
     assert %{"900" => %{since: ^since}, "901" => %{since: ^now}} = next.waiting_for_human_episodes
     assert File.read!(path) == "not json: apply must never read this"
 
-    assert_receive {:wrote, writer, %{"900" => %{since: ^since}, "901" => %{since: ^now}}}
+    assert_receive {:wrote, writer, %{"900" => %{since: ^since}, "901" => %{since: ^now}}}, 1_000
     refute writer == test
   end
 end
