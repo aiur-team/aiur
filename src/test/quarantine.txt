@@ -9,6 +9,7 @@ Aiur.Codex.StartupFailureTest	a process exiting before initialize persists its s
 Aiur.Commands.NativeCaptureTest	derived approval labels use the existing policy for every question	#6866	2026-11-10
 Aiur.Core.AgentRunnerPauseTest	agent runner interrupts an active turn and waits for the next operator message before resuming	#6070	2026-12-31
 Aiur.DaemonHeartbeatTest	*	#6054	2026-12-31
+Aiur.ExecutorAttention.CLITest	executor-wait renders initial sync only on backfilled wakes	#8280	2026-12-12
 Aiur.Gateway.DiscoveryHttpTest	http_get keeps a disabled hello (404) apart from a garbage or failing one	#7941	2026-11-23
 Aiur.GitHub.Budget.LedgerAndCeilingsTest	warn_metering_unavailable/0 stays silent when the broker can run	#7550	2026-11-20
 Aiur.GitHub.Quota.RefreshAndAnonymousTest	*	#8419	2026-12-15
