@@ -1,4 +1,5 @@
 # Stage and verify dev builds before stopping, then swap and start again.
+# @cli-reference aiur restart --keep-agents --allow-plain-fallback|Lets a keep-agents restart fall back to a plain restart (agents killed) when the handoff preflight fails after its retries. Without it the restart refuses and leaves the daemon running.|aiur restart --keep-agents --allow-plain-fallback
 aiur_restart_daemon_state="untouched"
 aiur_restart_phase="idle"
 aiur_restart_reason=""
@@ -75,7 +76,7 @@ aiur_restart_report_state() {
 }
 
 cmd_restart() {
-  local skip_build=0 keep_agents=0 arg aiur_restart_preflight_output="" fallback_reason=""
+  local skip_build=0 keep_agents=0 allow_plain=0 arg aiur_restart_preflight_output="" fallback_reason=""
   local AIUR_RESTART_WITHOUT_HANDOFF=""
   aiur_restart_prepare_seconds="" aiur_restart_stop_seconds="" aiur_restart_boot_seconds="" aiur_restart_report_line=""
   AIUR_RESTART_HANDOFF_ID="" aiur_restart_start_attempted=0 aiur_restart_fallback_handoff_id=""
@@ -90,6 +91,7 @@ cmd_restart() {
     case "$arg" in
       --no-build) skip_build=1 ;;
       --keep-agents) keep_agents=1 ;;
+      --allow-plain-fallback) allow_plain=1 ;;
       *) run_args+=("$arg") ;;
     esac
   done
@@ -145,6 +147,7 @@ cmd_restart() {
       [ -z "$aiur_restart_preflight_output" ] || printf '%s\n' "$aiur_restart_preflight_output" >&2
       [ "$aiur_release_keeper" -eq 0 ] || die "release upgrade aborted before stop: handoff preflight failed"
       fallback_reason="$aiur_restart_reason"
+      [ "$allow_plain" -eq 1 ] || die "restart --keep-agents refused ($fallback_reason): the handoff could not be prepared; the running daemon and its agents are untouched. Retry, or pass --allow-plain-fallback to accept a plain restart"
       restart_without_handoff "$fallback_reason"
       keep_agents=0
     else

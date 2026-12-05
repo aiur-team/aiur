@@ -71,3 +71,45 @@ cmd_restart --keep-agents
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+function runBlockedPreflight(extraArg) {
+  const root = mkdtempSync(path.join(tmpdir(), "aiur-preflight-"));
+  try {
+    const script = String.raw`
+source "$1"
+export AIUR_BG_STATE_DIR="$TMPDIR/state" AIUR_RESTART_PREFLIGHT_BACKOFF_SECONDS=0
+export AIUR_CONTROL_RPC_TIMEOUT_SECONDS=7
+restart_daemon_confirmed_down() { return 1; }
+run_control_rpc() { echo "rpc timeout=$AIUR_CONTROL_RPC_TIMEOUT_SECONDS" >>"$TMPDIR/rpc"; return 124; }
+cmd_stop() { touch "$TMPDIR/stopped"; }
+restart_without_handoff() { touch "$TMPDIR/fell-back"; exit 0; }
+cmd_restart --no-build --keep-agents $2
+`;
+    const result = spawnSync("bash", ["-c", script, "restart-test", engine, extraArg], {
+      encoding: "utf8",
+      timeout: 15000,
+      env: { HOME: root, TMPDIR: root, PATH: process.env.PATH },
+    });
+    const exists = (f) => spawnSync("test", ["-e", path.join(root, f)]).status === 0;
+    const rpc = exists("rpc") ? readFileSync(path.join(root, "rpc"), "utf8").trim().split("\n") : [];
+    return { result, rpc, stopped: exists("stopped"), fellBack: exists("fell-back") };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("keep-agents refuses after retries when the preflight RPC stays blocked", () => {
+  const { result, rpc, stopped, fellBack } = runBlockedPreflight("");
+  expect(result.status).not.toBe(0);
+  expect(rpc).toEqual(["rpc timeout=7", "rpc timeout=7", "rpc timeout=7"]);
+  expect(result.stderr).toContain("restart --keep-agents refused (handoff_preflight_rpc_failed)");
+  expect(stopped).toBe(false);
+  expect(fellBack).toBe(false);
+});
+
+test("--allow-plain-fallback keeps the plain restart after a blocked preflight", () => {
+  const { result, rpc, fellBack } = runBlockedPreflight("--allow-plain-fallback");
+  expect(result.status, result.stderr).toBe(0);
+  expect(rpc.length).toBe(3);
+  expect(fellBack).toBe(true);
+});
