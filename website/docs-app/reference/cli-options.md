@@ -7,6 +7,7 @@ This table lists flags accepted by the release parser and shared launcher. See t
 | Syntax | Default or important interaction | Runnable example | <!-- generated-reference:cli-run-options -->
 | --- | --- | --- |
 | `aiur --all` | Includes all matching results instead of the default subset. | `aiur --all` |
+| `aiur restart --keep-agents --allow-plain-fallback` | Lets a keep-agents restart fall back to a plain restart (agents killed) when the handoff preflight fails after its retries. Without it the restart refuses and leaves the daemon running. | `aiur restart --keep-agents --allow-plain-fallback` |
 | `aiur --bg` | Starts detached headless execution. Against an existing live session it exits successfully and names bare `aiur` as the attach command. A default headless session has no agent-list or chat panes; use the dashboard or control commands. | `aiur --bg` |
 | `aiur --blocking` | Marks a supported command as blocking. | `aiur --blocking` |
 | `aiur --body TEXT` | Uses the supplied text as a command body. | `aiur --body 'Investigate this issue'` |
