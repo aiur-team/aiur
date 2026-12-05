@@ -403,6 +403,11 @@ Dashboard state derives its staleness from the `dispatch` class (the cadence of 
 
 ExecutorList promotion candidates reuse the dispatch gate’s bounded `blocked_by` read (15-minute freshness, with early refresh on stale blocker evidence); unavailable or cross-repository edges hold promotion.
 
+Orphan claim recovery consults cached dependency evidence during its scan.
+Before releasing an eligible GitHub claim, it rechecks the wait through the
+same bounded dependency reader. A confirmed wait retains the claim and a
+failed read defers release.
+
 Executor-confirmed worker declarations hold dispatch independently of the native edge cache. The gate uses existing merge observations, cached issue state and complete open-issue listings with no additional GitHub requests. A PR merge or a listing can release the hold only when it is as recent as the confirmation.
 
 Cached open-blocker evidence may let a `todo` ticket skip validation. Declared links stay advisory until confirmed; planned and confirmed links still gate dispatch. Other candidates validate by priority, with stale evidence last. This path makes no GitHub reads.

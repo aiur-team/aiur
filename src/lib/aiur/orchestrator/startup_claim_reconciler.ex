@@ -88,7 +88,8 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler do
 
   defp do_run_pass(%State{} = state, issues, opts) do
     state = ClaimChurn.advance_clock(state, now_ms(opts))
-    state = Observation.observe(state, issues, opts)
+    {issues, held} = Observation.project_declared_waits(state, issues, opts)
+    state = Observation.observe(state, issues, Keyword.put(opts, :declared_wait_ids, held))
     live_identifiers = live_runtime_identifiers(state.running)
 
     {issues, {state, unsettled?}} =
@@ -215,6 +216,10 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler do
         state = %{state | claimed: MapSet.delete(state.claimed, issue.id), orphaned_claim_since: Map.delete(state.orphaned_claim_since, issue.identifier)}
         refreshed = Release.released_issue(issue, target)
         {:ok, ClaimChurn.observe(state, refreshed, now_ms(opts)), refreshed}
+
+      {:defer, :declared_wait} ->
+        issue = %{issue | lifecycle_status: "deferred", lifecycle_category: "frozen"}
+        {:ok, resolve_release_failure(state, issue, opts), issue}
 
       {:defer, reason} ->
         entry = Map.get(state.startup_claim_reconciliation_failures, issue.identifier, %{})

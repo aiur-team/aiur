@@ -129,6 +129,9 @@ Declare a native dependency when another ticket must finish first. When an
 external prerequisite needs confirmation before work can resume, raise a
 blocking Command that names the condition. Aiur ends the current run at the
 turn boundary and holds dispatch while the dependency or Command is open.
+Build and CLI status show a confirmed wait as `deferred`. The wait survives daemon
+restarts through its native dependency or Command record. Orphan recovery
+retains the claim while the wait is open and can requeue it once it clears.
 
 An explicit `Refs #N` merge queues the next round once. If the next worker finds
 no open PR and makes no progress, the merged PR is handed to human review for
