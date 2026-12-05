@@ -93,24 +93,25 @@ defmodule Aiur.AgentRunner.MessageHandler.SendersTest do
     end
   end
 
-  describe "send_dispatch_committed/2" do
-    test "sends dispatch_committed to a pid recipient (lifetime commit signal)" do
+  describe "send_worker_turn_attempted/2" do
+    test "identifies the runner that attempted the turn" do
       issue = %Issue{id: "gid-dc-01"}
+      runner = self()
 
-      assert :ok = MessageHandler.send_dispatch_committed(self(), issue)
-      assert_receive {:dispatch_committed, "gid-dc-01"}, 2_000
+      assert :ok = MessageHandler.send_worker_turn_attempted(self(), issue)
+      assert_receive {:worker_turn_attempted, "gid-dc-01", ^runner}, 2_000
     end
 
     test "no-ops for a nil recipient" do
       issue = %Issue{id: "gid-dc-02"}
-      assert :ok = MessageHandler.send_dispatch_committed(nil, issue)
-      refute_receive {:dispatch_committed, _}, 100
+      assert :ok = MessageHandler.send_worker_turn_attempted(nil, issue)
+      refute_receive {:worker_turn_attempted, _, _}, 100
     end
 
     test "no-ops for a non-binary issue id" do
       issue = %Issue{id: nil, identifier: "DC-03"}
-      assert :ok = MessageHandler.send_dispatch_committed(self(), issue)
-      refute_receive {:dispatch_committed, _}, 100
+      assert :ok = MessageHandler.send_worker_turn_attempted(self(), issue)
+      refute_receive {:worker_turn_attempted, _, _}, 100
     end
   end
 end

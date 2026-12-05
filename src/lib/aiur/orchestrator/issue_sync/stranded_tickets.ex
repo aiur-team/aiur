@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.IssueSync.StrandedTickets do
 
   alias Aiur.Issue
   alias Aiur.Orchestrator.CiLifecycle
+  alias Aiur.Orchestrator.Dispatcher.ClaimChurn
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.IssueSync.LabelWrites
   alias Aiur.Orchestrator.IssueSync.MissingLabels
@@ -67,6 +68,7 @@ defmodule Aiur.Orchestrator.IssueSync.StrandedTickets do
     cond do
       not stranded_ticket?(state, issue) -> state
       CiLifecycle.approved_and_armed?(state, issue) -> restore_ci_wait(state, issue, update_state_fun)
+      ClaimChurn.holding?(state, issue.id) -> state
       true -> requeue_stranded_ticket(state, issue, update_state_fun)
     end
   end

@@ -179,6 +179,7 @@ defmodule Aiur.ControlCLI.Reasons do
         workspace_ownership_waiting: "ticket is waiting for workspace ownership recovery",
         no_worker_capacity: "no worker capacity",
         dispatch_retry_scheduled: "dispatch failed and a retry was scheduled",
+        claim_churn_backoff: "dispatch is backing off after repeated claim releases",
         all_model_backends_limited: "all configured model backends are usage-limited",
         thrash_circuit_open: "dispatch restart circuit is open",
         dispatch_not_started: "dispatch did not start; inspect the ticket attention feed",
