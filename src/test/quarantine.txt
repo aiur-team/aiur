@@ -38,6 +38,5 @@ AiurWeb.CapabilityErrorTest	degraded dependency returns 409 with the typed envel
 AiurWeb.DashboardLive.RetainedActionsTest	a revision uses the rendered retained version when the overview has an older same-ID row	#8218	2026-12-12
 AiurWeb.DashboardLive.RetainedActionsTest	an answer uses the rendered retained version when the overview has an older same-ID row	#8408	2026-12-15
 AiurWeb.DashboardShellPauseStateTest	unpublished daemon snapshot renders a loading pause state	#5983	2026-12-31
-AiurWeb.PresenterSnapshotTest	open decision count is available without an attached SubscriptionStore	#8468	2026-12-16
 AiurWeb.StreamdeckChannelTurnsTest	real transcript turns appear on pushed keys, selection scrolls and LIVE restores the newest entry	#8232	2026-12-12
 AiurWeb.UsageAccountsApiControllerTest	*	#7217	2026-11-13
