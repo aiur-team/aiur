@@ -2,7 +2,7 @@ defmodule AiurWeb.Build.UsageAPIs do
   @moduledoc false
   alias Aiur.Accounts.EnvKey
   alias Aiur.BuildOrder.SourceFreshness
-  alias Aiur.Usage.Provider.{Fal, Netlify}
+  alias Aiur.Usage, as: ProviderUsage
   alias AiurWeb.Build.Usage
   alias AiurWeb.OperatorControlCenter.Money
   alias AiurWeb.RemainingMeter
@@ -19,7 +19,7 @@ defmodule AiurWeb.Build.UsageAPIs do
 
   @doc false
   @spec provider_usage_snapshot(keyword()) :: map()
-  def provider_usage_snapshot(opts), do: %{fal: Fal.read(opts), netlify: Netlify.read(opts)}
+  def provider_usage_snapshot(opts), do: ProviderUsage.provider_records([:fal, :netlify], opts)
 
   @spec rows(term(), map(), integer()) :: [map()]
   @spec rows(term(), map(), integer(), integer() | nil) :: [map()]
