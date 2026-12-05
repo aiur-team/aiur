@@ -88,7 +88,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   defp required_evidence_blockers(issue, "human-review", workspace, opts) do
     with {:ok, pr} <- ReworkGate.open_pr(issue.identifier, opts),
          head when is_binary(head) <- ReworkGate.head_sha(pr),
-         {:missing, missing} <- RequiredEvidence.check(issue.labels || [], workspace, head, opts) do
+         {:missing, missing} <- RequiredEvidence.check(issue.labels, workspace, head, opts) do
       {:refused, :required_evidence_missing,
        "Cannot hand ticket #{issue.identifier} to human-review: required evidence is missing or failing: #{Enum.join(missing, "; ")}. " <>
          "Produce it and retry. Only an operator can waive an item, by labelling the ticket `evidence-waived:<item>`."}
