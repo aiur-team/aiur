@@ -132,6 +132,44 @@ defmodule Aiur.Orchestrator.PauseResumeTest do
              )
   end
 
+  test "completed replacement deferral snapshots the effective ceiling and sample time" do
+    issue = %Aiur.Issue{id: "completed", identifier: "repo#completed", title: "Completed", state: "in-progress"}
+
+    completed_entry = %{
+      issue: issue,
+      identifier: issue.identifier,
+      completed_provenance: true,
+      control: %{status: :completed}
+    }
+
+    occupied =
+      Map.new(1..4, fn index ->
+        id = "occupied-#{index}"
+        {id, %{issue: %Aiur.Issue{id: id, identifier: "repo##{index}", state: "in-progress"}, control: %{status: :working}}}
+      end)
+
+    measured_at = DateTime.add(DateTime.utc_now(), -12, :second)
+
+    state = %State{
+      running: Map.put(occupied, issue.id, completed_entry),
+      max_concurrent_agents: 8,
+      session_max_concurrent_agents: 8,
+      effective_concurrent_agents: 4,
+      dispatch_capacity_sample: %{observed_at: measured_at}
+    }
+
+    assert {{:error, {:redispatch_deferred, {:max_concurrent_agents_reached, detail}}}, _state} =
+             PauseResume.dispatch_completed_replacement_result(state, completed_entry, issue)
+
+    assert detail == %{
+             occupied: 4,
+             effective: 4,
+             configured: 8,
+             session_max: 8,
+             measured_at: measured_at
+           }
+  end
+
   @tag :tmp_dir
   test "a blocking Command gates completed replacement even with an older dispatch snapshot", %{tmp_dir: dir} do
     store = start_supervised!({Aiur.DecisionStore, name: nil, state_dir: dir})
