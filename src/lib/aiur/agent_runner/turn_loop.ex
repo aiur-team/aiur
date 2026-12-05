@@ -69,7 +69,7 @@ defmodule Aiur.AgentRunner.TurnLoop do
       workspace: workspace,
       issue: issue,
       codex_update_recipient: codex_update_recipient,
-      opts: opts,
+      opts: Keyword.put_new_lazy(opts, :handoff_command_retry, fn -> :atomics.new(2, []) end),
       issue_state_fetcher: issue_state_fetcher,
       orchestrator: orchestrator,
       worker_host: worker_host,
@@ -173,11 +173,7 @@ defmodule Aiur.AgentRunner.TurnLoop do
           on_steer_claim: callbacks.on_steer_claim,
           on_operator_message: callbacks.on_operator_message,
           on_operator_response: callbacks.on_operator_response,
-          tool_executor:
-            ToolExecutor.build(issue, workspace, worker_host, app_session,
-              attempt_id: lifecycle_attempt_id,
-              rework_head_sha: Keyword.get(opts, :rework_head_sha)
-            )
+          tool_executor: ToolExecutor.build(issue, workspace, worker_host, app_session, Keyword.put(Keyword.take(opts, [:rework_head_sha, :handoff_command_retry]), :attempt_id, lifecycle_attempt_id))
         )
       catch
         :throw, {:repeated_identical_command, command, count} ->

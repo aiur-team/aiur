@@ -157,6 +157,11 @@ readable, a `human-review` handoff requires an open Command routed to the
 creator. If outcome evidence stays unreadable for ten minutes, Aiur alerts
 and allows the next handoff attempt to continue through the remaining PR checks.
 
+For a handoff without an open PR, an open Command on the ticket is required.
+Blocking and non-blocking Commands both qualify as soon as the DecisionStore
+accepts them. If the store cannot be read, the handoff tool permits one retry
+after 30 seconds in that worker attempt, even if the worker starts another turn.
+
 New dispatch holds for up to ten minutes when the blocking Command store or
 spend-cap evidence is unreadable. The next dispatch check after the deadline
 alerts and proceeds without the unreadable evidence. Tracker backoff still

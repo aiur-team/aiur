@@ -69,9 +69,10 @@ defmodule Aiur.AgentRunner.ToolExecutor do
         ),
       outcome_gate_labels: Map.get(issue, :labels, []) || [],
       outcome_gate_identifier: issue.identifier,
+      handoff_command_retry: Keyword.get_lazy(opts, :handoff_command_retry, fn -> :atomics.new(2, []) end),
       outcome_decisions_fun: opts[:outcome_decisions_fun],
       open_commands_fun: opts[:open_commands_fun],
-      outcome_outage_opts: Keyword.get(opts, :outcome_outage_opts, []),
+      outcome_outage_opts: Keyword.merge([decision_store: Keyword.get(opts, :decision_store, Commands.default_store()), ticket: issue], opts[:outcome_outage_opts] || []),
       ci_wait_pr_fetcher:
         Keyword.get(
           opts,
