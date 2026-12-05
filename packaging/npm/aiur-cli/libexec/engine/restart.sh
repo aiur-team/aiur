@@ -1,4 +1,5 @@
 # Stage and verify dev builds before stopping, then swap and start again.
+# @cli-reference aiur restart --keep-agents --allow-plain-fallback|Lets a keep-agents restart fall back to a plain restart (agents killed) when the handoff preflight fails after its retries. Without it the restart refuses and leaves the daemon running.|aiur restart --keep-agents --allow-plain-fallback
 aiur_restart_daemon_state="untouched"
 aiur_restart_phase="idle"
 aiur_restart_reason=""
