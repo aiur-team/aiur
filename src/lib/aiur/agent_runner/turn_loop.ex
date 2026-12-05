@@ -460,9 +460,9 @@ defmodule Aiur.AgentRunner.TurnLoop do
       {:ok, [%Issue{} = refreshed_issue | _]} ->
         refreshed_issue = %{refreshed_issue | optimistic_start: issue.optimistic_start}
         # The paused override parks a ticket even when its underlying state is active.
-        # An open blocker ends the run; dispatch resumes the ticket once it closes.
+        # A declared wait ends the run; dispatch resumes when its gate clears.
         if active_issue_state?(refreshed_issue.state) and not Issue.paused?(refreshed_issue) and
-             not DependencyHold.held?(refreshed_issue, opts) do
+             not DependencyHold.waiting?(refreshed_issue, opts) do
           {:continue, refreshed_issue}
         else
           {:done, refreshed_issue}

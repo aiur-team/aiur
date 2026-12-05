@@ -125,6 +125,16 @@ dispatch interval and preserves the ticket's current retry attempt.
 
 ## Stalled prerequisites
 
+Declare a native dependency when another ticket must finish first. When an
+external prerequisite needs confirmation before work can resume, raise a
+blocking Command that names the condition. Aiur ends the current run at the
+turn boundary and holds dispatch while the dependency or Command is open.
+
+An explicit `Refs #N` merge queues the next round once. If the next worker finds
+no open PR and makes no progress, the merged PR is handed to human review for
+a verdict. For a final PR, use `Closes #N` and record deployment-only steps as
+`Post-deploy check:` lines for the follow-up Command.
+
 Commands shows one recovery decision per stalled prerequisite, along with the
 number of tickets it holds. A confirmed error, triage park, lifetime dispatch
 latch, cross-repository prerequisite, or stalled draft handoff can raise a

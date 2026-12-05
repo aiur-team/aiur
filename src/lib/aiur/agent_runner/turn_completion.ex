@@ -166,7 +166,7 @@ defmodule Aiur.AgentRunner.TurnCompletion do
       "aiur_autonomous_loop phase=noop_bound_reached elapsed_ms=#{Aiur.Boot.elapsed_ms()} identifier=#{refreshed_issue.identifier} turn=#{turn_number}/#{TurnLoop.max_turns_display(max_turns)} noop_turns=#{progress.consecutive_noops} cap=#{cap}"
     )
 
-    if DependencyHold.held?(refreshed_issue, turn_context.opts, :refreshed) do
+    if DependencyHold.waiting?(refreshed_issue, turn_context.opts) do
       TurnLoop.return_completed(turn_context, refreshed_issue)
     else
       case noop_handoff(turn_context, refreshed_issue) do
@@ -236,9 +236,8 @@ defmodule Aiur.AgentRunner.TurnCompletion do
     end
   end
 
-  # A no-op stop with no open PR has nothing to review: record the stop and keep
-  # the label instead of raising a false review item (#7797). An unreadable PR
-  # lookup keeps the earlier handoff.
+  # A no-op stop with no open PR has nothing to review. Record the reason and
+  # leave dispatch with an inactive state. An unreadable PR keeps the review handoff.
   defp handoff_noop_without_state(turn_context, issue, progress, witness, cap, decision) do
     %{workspace: workspace, worker_host: worker_host, turn_number: turn_number} = turn_context
     reason = "Agent reached the no-op turn limit without making progress."
@@ -268,11 +267,11 @@ defmodule Aiur.AgentRunner.TurnCompletion do
   defp verify_noop_review_snapshot(:skip, {:error, _reason}), do: {:ok, nil}
   defp verify_noop_review_snapshot(_decision, {:error, _reason} = error), do: error
 
-  defp maybe_write_review_state(issue, true), do: {:ok, issue}
+  defp maybe_write_review_state(issue, no_open_pr?) do
+    state = if no_open_pr?, do: "error", else: "human-review"
 
-  defp maybe_write_review_state(issue, false) do
-    case TicketTransition.write_state(issue.identifier, "human-review", writer: :turn_loop) do
-      :ok -> {:ok, %{issue | state: "human-review"}}
+    case TicketTransition.write_state(issue.identifier, state, writer: :turn_loop, expected_state: issue.state) do
+      :ok -> {:ok, %{issue | state: state}}
       {:error, reason} -> {:error, {:state, reason}}
     end
   end
