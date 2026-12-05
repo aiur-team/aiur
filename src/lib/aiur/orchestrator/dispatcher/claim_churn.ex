@@ -24,7 +24,7 @@ defmodule Aiur.Orchestrator.Dispatcher.ClaimChurn do
       when is_binary(id) and is_binary(identifier) do
     label = DispatchPolicy.state_slug(label)
     history = history(state)
-    default = %{identifier: identifier, label: label, transitions: [], seen_at: now, turn_at: nil, until: nil}
+    default = %{identifier: identifier, label: label, transitions: [], flips: [], seen_at: now, until: nil}
     entry = history |> Map.get(id, default) |> record_transition(label, now)
     put_in(state.dispatch_recovery[:claim_churn], Map.put(history, id, entry))
   end
@@ -34,7 +34,7 @@ defmodule Aiur.Orchestrator.Dispatcher.ClaimChurn do
   @spec note_turn(State.t(), String.t()) :: State.t()
   def note_turn(state, id) do
     case Map.fetch(history(state), id) do
-      {:ok, entry} -> put_in(state.dispatch_recovery[:claim_churn][id], %{entry | turn_at: System.monotonic_time(:millisecond)})
+      {:ok, entry} -> put_in(state.dispatch_recovery[:claim_churn][id], %{entry | flips: []})
       :error -> state
     end
   end
@@ -63,27 +63,23 @@ defmodule Aiur.Orchestrator.Dispatcher.ClaimChurn do
   defp record_transition(entry, label, now) do
     transition = {now, entry.label || "unlabelled", label || "unlabelled"}
     entry = %{entry | label: label, seen_at: now, transitions: Enum.take([transition | entry.transitions], @history_limit)}
-    maybe_back_off(entry, now)
+    record_flip(entry, transition, now)
   end
 
-  defp maybe_back_off(%{until: until} = entry, _now) when is_integer(until), do: entry
+  defp record_flip(%{until: nil} = entry, {_at, from, to}, now) when from in @claim_states and to in @claim_states do
+    flips = [now | Enum.take_while(entry.flips, &(now - &1 < @window_ms))]
+    count = length(flips)
 
-  defp maybe_back_off(entry, now) do
-    cutoff = max(now - @window_ms, entry.turn_at || now - @window_ms)
-
-    flips =
-      Enum.count(entry.transitions, fn {at, from, to} ->
-        at > cutoff and from in @claim_states and to in @claim_states
-      end)
-
-    if flips > @flip_limit do
-      message = "Ticket #{entry.identifier} flipped between todo and in-progress #{flips} times in 30 minutes without a worker turn. Retrying after a 30-minute backoff."
+    if count > @flip_limit do
+      message = "Ticket #{entry.identifier} flipped between todo and in-progress #{count} times in 30 minutes without a worker turn. Retrying after a 30-minute backoff."
       Signal.agent_alert(topic(entry), message, issue: entry.identifier, needs_attention: true, central: true)
-      %{entry | until: now + @window_ms}
+      %{entry | flips: [], until: now + @window_ms}
     else
-      entry
+      %{entry | flips: flips}
     end
   end
+
+  defp record_flip(entry, _transition, _now), do: entry
 
   defp expire(%{until: until} = entry, now) when is_integer(until) and now >= until do
     Signal.agent_alert(topic(entry) <> ".resolved", "The claim churn backoff expired.", issue: entry.identifier, central: true)

@@ -73,6 +73,34 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.ClaimChurnTest do
     refute ClaimChurn.holding?(next, todo.id)
   end
 
+  test "intervening tracker states do not hide flips from the churn window" do
+    issue = %Issue{id: "issue-interleaved", identifier: "87203"}
+    now = System.monotonic_time(:millisecond)
+
+    states = List.duplicate(["todo", "in-progress", "ci-wait"], 6) |> List.flatten()
+
+    observed =
+      states
+      |> Enum.with_index(now - length(states))
+      |> Enum.reduce(%State{}, fn {label, at}, state -> ClaimChurn.observe(state, %{issue | state: label}, at) end)
+
+    assert ClaimChurn.holding?(observed, issue.id, now)
+  end
+
+  test "flips older than the observation window do not trigger a backoff" do
+    todo = %Issue{id: "issue-slow-flips", identifier: "87205", state: "todo"}
+    active = %{todo | state: "in-progress"}
+    now = System.monotonic_time(:millisecond)
+
+    observed =
+      [todo, active, todo, active, todo, active]
+      |> Enum.with_index(now - :timer.minutes(31))
+      |> Enum.reduce(%State{}, fn {issue, at}, state -> ClaimChurn.observe(state, issue, at) end)
+
+    next = ClaimChurn.observe(observed, todo, now)
+    refute ClaimChurn.holding?(next, todo.id, now)
+  end
+
   defp run_release_cycles(state, issue, now) do
     Enum.reduce([now - :timer.minutes(8), now - :timer.minutes(4), now], state, fn at, state ->
       {state, [%Issue{state: "todo"}]} = reconcile(state, issue, at)

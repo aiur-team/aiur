@@ -9,7 +9,6 @@ defmodule Aiur.Orchestrator.Dispatcher.BudgetTrip do
   alias Aiur.{CodeHost, Config, Issue, Tracker}
   alias Aiur.GitHub.Issues
   alias Aiur.Orchestrator.Dispatcher.Budgets
-  alias Aiur.Orchestrator.Dispatcher.ClaimChurn
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.IssueSync.TransitionAlerts
   alias Aiur.Orchestrator.StalledRootDecisions
@@ -120,9 +119,7 @@ defmodule Aiur.Orchestrator.Dispatcher.BudgetTrip do
 
   defp emit_lifetime_attention(state, issue, entry) do
     topic = "ticket.#{issue.identifier}.agent.attention.error-lifetime_latch"
-    count = "#{entry.lifetime}/#{Config.agent_max_dispatches_per_ticket()}"
-    transitions = ClaimChurn.describe_history(state, issue.id)
-    message = "Ticket #{issue.identifier} reached #{count} lifetime dispatches and is held for triage. Recent transitions: #{transitions}."
+    message = Budgets.lifetime_attention_message(state, issue)
 
     if TransitionAlerts.active_attention?(state, topic) or Signal.agent_alert(topic, message, issue: issue.identifier, needs_attention: true, central: true) == :ok do
       Budgets.put_thrash_budget(state, Map.put(Budgets.thrash_budget(state), issue.id, Map.put(entry, :latch_alert_emitted, true)))

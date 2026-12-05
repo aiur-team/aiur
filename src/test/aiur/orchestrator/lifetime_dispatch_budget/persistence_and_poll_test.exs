@@ -9,6 +9,7 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.PersistenceAndPollTest do
   alias Aiur.Config
   alias Aiur.DecisionStore
   alias Aiur.DispatchBudgetStore
+  alias Aiur.Events.Exchange
   alias Aiur.Issue
   alias Aiur.Orchestrator
   alias Aiur.Orchestrator.Dispatcher
@@ -16,6 +17,7 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.PersistenceAndPollTest do
   alias Aiur.Orchestrator.Dispatcher.ClaimChurn
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.FeatureSupply
+  alias Aiur.Orchestrator.IssueSync.TransitionAlerts
   alias Aiur.Orchestrator.TrackerTasks
 
   defmodule LifetimeLatchGitHubClient do
@@ -184,6 +186,8 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.PersistenceAndPollTest do
   @tag config: @enabled
   test "the lifetime latch raises one actionable attention with spend and transitions" do
     issue = %Issue{id: @issue_id, identifier: "repo#lifetime-central", state: "in-progress"}
+    topic = "ticket.repo#lifetime-central.agent.attention.error-lifetime_latch"
+    assert :ok = Exchange.subscribe(topic)
     state = dispatch_n(%Orchestrator.State{}, 10)
     assert {:trip, state} = run(state, 11 * (@window_ms + 1))
 
@@ -202,10 +206,11 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.PersistenceAndPollTest do
     # A failing write still holds dispatch. Retrying it must park the ticket
     # without raising a second attention.
     state = Dispatcher.persist_lifetime_trip(state, issue, fn _, _ -> {:error, :unavailable} end)
+    assert_receive {:event, %{:topic => ^topic, "needs_attention" => true}}, 1000
+
     state = Dispatcher.persist_lifetime_trip(state, issue, fn _, "needs-triage" -> :ok end)
     assert thrash_budget(state)[@issue_id].durable_latch_applied
-
-    topic = "ticket.repo#lifetime-central.agent.attention.error-lifetime_latch"
+    refute_received {:event, %{topic: ^topic}}
 
     assert [alert] = Enum.filter(AlertFeed.list(roots: []), &(&1["topic"] == topic))
     assert alert["needs_attention"]
@@ -223,6 +228,24 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.PersistenceAndPollTest do
     assert [updated] = Enum.filter(DecisionStore.list(), &(&1.ticket.identifier == issue.identifier and &1.kind == "stalled_root"))
     assert updated.decision_id == command.decision_id
     assert updated.context.short_summary =~ "Holds 1 dependent"
+  end
+
+  @tag config: @enabled
+  test "a tracker error at the persisted lifetime cap reports the same latch evidence" do
+    issue = %Issue{id: @issue_id, identifier: "87204", state: "error"}
+    assert :ok = DispatchBudgetStore.put_lifetime(issue.id, 10)
+
+    state =
+      %Orchestrator.State{}
+      |> ClaimChurn.observe(%{issue | state: "in-progress"}, 0)
+      |> ClaimChurn.observe(issue, 1)
+
+    observed = TransitionAlerts.emit_task_state_transition_alert(state, nil, issue)
+    assert observed.observed_error_alert_causes[issue.id] == :lifetime_latch
+    assert [alert] = Enum.filter(AlertFeed.list(roots: []), &(&1["topic"] == "ticket.87204.agent.attention.error-lifetime_latch"))
+    assert alert["needs_attention"]
+    assert alert["reason"] =~ "10/10 lifetime dispatches"
+    assert alert["reason"] =~ "in-progress → error"
   end
 
   # One poll cycle as the orchestrator runs it: consult dispatch eligibility, and

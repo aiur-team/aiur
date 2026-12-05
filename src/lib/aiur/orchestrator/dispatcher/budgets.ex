@@ -208,7 +208,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Budgets do
   end
 
   defp bill_lifetime_dispatch(%State{} = state, issue_id, entry, head_sha) do
-    lifetime = max(lifetime_of(Map.get(thrash_budget(state), issue_id)), persisted_lifetime(issue_id)) + 1
+    lifetime = lifetime_spent(state, issue_id) + 1
     entry = put_billed_head_sha(entry, head_sha)
 
     # The in-memory count is updated even when the durable write fails so
@@ -325,6 +325,18 @@ defmodule Aiur.Orchestrator.Dispatcher.Budgets do
 
   defp lifetime_of(_entry), do: 0
 
+  @doc false
+  @spec lifetime_attention_message(State.t(), Issue.t()) :: String.t()
+  def lifetime_attention_message(state, issue) do
+    lifetime = lifetime_spent(state, issue.id)
+    maximum = Config.agent_max_dispatches_per_ticket()
+    count = if maximum > 0, do: "#{lifetime}/#{maximum}", else: to_string(lifetime)
+    transitions = ClaimChurn.describe_history(state, issue.id)
+    "Ticket #{issue.identifier} reached #{count} lifetime dispatches and is held for triage. Recent transitions: #{transitions}."
+  end
+
+  defp lifetime_spent(state, issue_id), do: max(lifetime_of(Map.get(thrash_budget(state), issue_id)), persisted_lifetime(issue_id))
+
   # Fails open: an unreadable/corrupt budget store logs loudly but returns 0
   # so a single bad JSON file cannot latch every ticket in the repo at once
   # (the pre-#1453 behaviour). The window thrash guard still bounds rapid
@@ -414,7 +426,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Budgets do
   def dispatch_latch_status(%State{} = state, issue_id) when is_binary(issue_id) do
     case Config.agent_max_dispatches_per_ticket() do
       max when is_integer(max) and max > 0 ->
-        lifetime = max(lifetime_of(Map.get(thrash_budget(state), issue_id)), persisted_lifetime(issue_id))
+        lifetime = lifetime_spent(state, issue_id)
 
         if lifetime >= max do
           {:lifetime, lifetime, max}
