@@ -226,6 +226,45 @@ defmodule Aiur.AgentRunner.TurnCompletion do
   @doc false
   @spec complete_noop_bound_without_handoff(map(), Issue.t(), map(), map(), pos_integer()) :: term()
   def complete_noop_bound_without_handoff(turn_context, issue, progress, witness, cap) do
+    if DispatchPolicy.normalize_issue_state(issue.state) != "rework" and ci_pending_at_head?(issue, turn_context.opts) do
+      wait_for_ci_at_noop_bound(turn_context, issue, progress, witness, cap)
+    else
+      complete_noop_bound_without_ci_wait(turn_context, issue, progress, witness, cap)
+    end
+  end
+
+  # #8740: a worker that pushed and is only waiting on CI is not stuck; the CI
+  # lifecycle resumes it on the result. Unreadable CI or PR keeps the old stop;
+  # rework keeps it too, since a head's red checks wake the lifecycle only once.
+  defp ci_pending_at_head?(issue, opts) do
+    fetcher = Keyword.get(opts, :commit_ci_status_fetcher, &GitHubClient.fetch_commit_ci_status/1)
+
+    with {:ok, pr} <- ReworkGate.open_pr(issue.identifier, opts),
+         false <- Map.get(pr, "draft") == true,
+         head when is_binary(head) and head != "" <- ReworkGate.head_sha(pr),
+         {:ok, %{check_runs: runs, commit_status: status}} <- fetcher.(head) do
+      Enum.any?(runs, &(Map.get(&1, "status") in ~w(waiting requested pending in_progress queued))) or
+        get_in(status, ["state"]) == "pending"
+    else
+      _no_pending_ci -> false
+    end
+  end
+
+  defp wait_for_ci_at_noop_bound(turn_context, issue, progress, witness, cap) do
+    %{workspace: workspace, worker_host: worker_host, turn_number: turn_number} = turn_context
+
+    case TicketTransition.write_state(issue.identifier, "ci-wait", writer: :turn_loop, expected_state: issue.state) do
+      :ok ->
+        waiting = %{issue | state: "ci-wait"}
+        emit_noop_bound_alert(waiting, workspace, worker_host, progress, witness, cap, turn_number)
+        TurnLoop.return_completed(turn_context, waiting)
+
+      {:error, reason} ->
+        {:error, {:noop_bound_state_write_failed, reason}}
+    end
+  end
+
+  defp complete_noop_bound_without_ci_wait(turn_context, issue, progress, witness, cap) do
     %{workspace: workspace, worker_host: worker_host, turn_number: turn_number} = turn_context
 
     case noop_bound_disposition(issue, turn_context.opts) do
