@@ -76,7 +76,7 @@ defmodule Aiur.MainWatch.FixerTest do
     assert length(Agent.get(store, & &1.issues)) == 2
   end
 
-  test "PAT requires triage and failed writes can retry", %{store: store, opts: opts} do
+  test "PAT-mode fixer is dispatchable at once and failed writes can retry", %{store: store, opts: opts} do
     failing = Keyword.put(opts, :fixer_create, fn _, _ -> {:error, {:http, 422}} end)
     assert {:error, {:http, 422}} = Fixer.reconcile([observation()], @watch, failing)
     assert Agent.get(store, & &1.issues) == []
@@ -84,9 +84,8 @@ defmodule Aiur.MainWatch.FixerTest do
     assert reason =~ "422"
     assert :ok = Fixer.reconcile([observation()], @watch, Keyword.put(opts, :fixer_app?, false))
     [issue] = Agent.get(store, & &1.issues)
-    assert "needs-triage" in Enum.map(issue["labels"], & &1["name"])
-    refute "agent:todo" in Enum.map(issue["labels"], & &1["name"])
-    assert Enum.any?(Agent.get(store, & &1.alerts), fn {topic, payload} -> topic == "system.main.fixer.needs_triage" and payload.issue == 1 end)
+    assert "agent:todo" in Enum.map(issue["labels"], & &1["name"])
+    refute "needs-triage" in Enum.map(issue["labels"], & &1["name"])
   end
 
   test "shared budget hold retries on the next reconcile and files exactly once", %{store: store, opts: opts} do
