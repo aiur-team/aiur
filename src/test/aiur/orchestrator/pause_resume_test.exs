@@ -170,6 +170,26 @@ defmodule Aiur.Orchestrator.PauseResumeTest do
            }
   end
 
+  @tag :tmp_dir
+  test "a blocking Command gates completed replacement even with an older dispatch snapshot", %{tmp_dir: dir} do
+    store = start_supervised!({Aiur.DecisionStore, name: nil, state_dir: dir})
+    url = "https://github.com/aiur-team/aiur/issues/632"
+    issue = %Aiur.Issue{id: "632", identifier: "632", url: url, state: "in-progress"}
+    entry = %{issue: issue, completed_provenance: true, control: %{status: :completed}}
+    state = %State{running: %{issue.id => entry}, max_concurrent_agents: 1, blocked_ticket_ids: MapSet.new()}
+
+    assert {:ok, %{decision: %{blocking: true}}} =
+             Aiur.Commands.request(%{question: "Has the prerequisite deployed?", blocking: true}, [ticket: %{identifier: issue.identifier, url: url}], store)
+
+    assert {{:error, {:redispatch_deferred, :blocked_on_decision}}, waiting} =
+             PauseResume.dispatch_completed_replacement_result(state, entry, issue,
+               decision_store: store,
+               admit_fun: fn _, _, _ -> flunk("a blocked ticket reached redispatch admission") end
+             )
+
+    assert waiting.running[issue.id].control.status == :completed
+  end
+
   test "queued resume returns the recorded dispatch decline instead of a bare category" do
     issue = %Aiur.Issue{id: "known", identifier: "repo#known", title: "Known", state: "in-progress", labels: ["agent:in-progress"]}
     state = %State{last_polled_issues: %{issue.id => issue}}

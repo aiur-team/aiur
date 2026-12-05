@@ -3,7 +3,7 @@ defmodule Aiur.LandingWatch.ApprovedRecovery do
 
   alias Aiur.Events.GithubCIPoller
   alias Aiur.GitHub.{CiReadiness, Client}
-  alias Aiur.LandingWatch.{AgentReviewArmRetry, AgentReviewRecovery, Classifier, ConflictRouting, ConflictUpdate, LocalRead, PolicyLanding, StuckApproval, TicketLookup, TicketRouting}
+  alias Aiur.LandingWatch.{AgentReviewArmRetry, AgentReviewRecovery, Classifier, ConflictRouting, ConflictUpdate, LocalRead, MainRedRearm, PolicyLanding, StuckApproval, TicketLookup, TicketRouting}
 
   alias Aiur.ReviewPolicy
 
@@ -11,6 +11,7 @@ defmodule Aiur.LandingWatch.ApprovedRecovery do
   def process(%{state: "OPEN", base: base} = observation, opts) do
     if observation[:draft?] == false and base == Aiur.Config.base_branch(opts) and TicketLookup.same_repo?(observation) do
       with :continue <- AgentReviewArmRetry.process(observation, opts),
+           :continue <- MainRedRearm.process(observation, opts),
            :continue <- AgentReviewRecovery.check_stale(observation, opts),
            do: observe(observation, opts)
     else

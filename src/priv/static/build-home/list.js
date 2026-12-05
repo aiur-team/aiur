@@ -137,7 +137,7 @@ export function listHTML(D, state, history, P, now) {
   const labels = { now: '<i class="lh-live" aria-hidden="true"></i>Live', plan: 'Planned', nq: 'Not queued', hist: 'History' };
   const nowCounts = { running: 0, retrying: 0, stuck: 0, paused: 0, unknown: 0 };
   for (const ticket of rows.now) {
-    const key = ticket.agent?.state === 'active' ? 'running'
+    const key = ['active', 'rate-limit-fallback'].includes(ticket.agent?.state) ? 'running'
       : ticket.agent?.state === 'retrying' ? 'retrying'
         : ['error', 'retries', 'command', 'native_question'].includes(ticket.agent?.state) ? 'stuck'
           : ['paused', 'parked', 'usage_limited', 'paused-usage-limit', 'paused-decision', 'paused-agent', 'ci_wait', 'merge-queued', 'blocked', 'handed-off'].includes(ticket.agent?.state) ? 'paused'

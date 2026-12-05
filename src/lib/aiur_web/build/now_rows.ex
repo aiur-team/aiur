@@ -223,8 +223,8 @@ defmodule AiurWeb.Build.NowRows do
     state_labels = agent_state(row) |> to_string() |> String.split(",")
 
     cond do
-      retrying?(row) or "agent:retrying" in state_labels -> "queued"
-      error?(row) or "agent:error" in state_labels -> "failed"
+      retrying?(row) or "retrying" in state_labels -> "queued"
+      error?(row) or "error" in state_labels -> "failed"
       true -> "running"
     end
   end

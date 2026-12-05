@@ -81,7 +81,7 @@ The read costs one GraphQL point per handback attempt and never runs on a poll. 
 
 When handoff evidence is stale, the daemon may apply a validated workspace-staged PR body through `agent_handoff_body`, then re-reads the PR to confirm the stored body and head before allowing handoff.
 
-Orphan-claim recovery reads mergeability/reviews before guarded add-before-remove state writes. It posts a reason comment and wakes the Executor ([Operating Aiur](/concepts/operating-aiur#pause-and-capacity)). Successful writes retain GitHub's returned state.
+Orphan-claim recovery reads mergeability and reviews before revalidating the issue. One label-set write replaces the orphan phase and updates an explicit `status:in_progress` when returning the ticket to ready. Aiur verifies GitHub's returned labels before commenting or waking the Executor.
 
 Terminal cleanup uses the normal issue comment write to warn about large
 workspace outputs before retention. See [Closed workspace trash](/concepts/workspaces#closed-workspace-trash).

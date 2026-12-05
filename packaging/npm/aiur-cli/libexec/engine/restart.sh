@@ -12,7 +12,7 @@ aiur_write_restart_diagnostic() {
   tmp="$(mktemp "${path}.XXXXXX" 2>/dev/null)" || return 0
   {
     printf 'timestamp=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)"
-    printf 'handoff_id=%s\n' "${AIUR_RESTART_HANDOFF_ID:-unknown}"
+    printf 'handoff_id=%s\n' "${AIUR_RESTART_HANDOFF_ID:-${aiur_restart_fallback_handoff_id:-unknown}}"
     printf 'phase=%s\n' "$aiur_restart_phase"
     printf 'reason=%s\n' "${aiur_restart_reason:-none}"
     printf 'daemon_state=%s\n' "$aiur_restart_daemon_state"
@@ -75,9 +75,10 @@ aiur_restart_report_state() {
 }
 
 cmd_restart() {
-  local skip_build=0 keep_agents=0 arg aiur_restart_preflight_output=""
+  local skip_build=0 keep_agents=0 arg aiur_restart_preflight_output="" fallback_reason=""
+  local AIUR_RESTART_WITHOUT_HANDOFF=""
   aiur_restart_prepare_seconds="" aiur_restart_stop_seconds="" aiur_restart_boot_seconds="" aiur_restart_report_line=""
-  AIUR_RESTART_HANDOFF_ID="" aiur_restart_start_attempted=0
+  AIUR_RESTART_HANDOFF_ID="" aiur_restart_start_attempted=0 aiur_restart_fallback_handoff_id=""
   local run_args=()
 
   # Refuse a stale config before stopping a healthy daemon. dispatch_run also
@@ -141,12 +142,16 @@ cmd_restart() {
     prepare_restart_handoff defer_diagnostic || prepare_status=$?
     aiur_restart_prepare_seconds=$((SECONDS - prepare_started))
     if [ "$prepare_status" -ne 0 ]; then
+      [ -z "$aiur_restart_preflight_output" ] || printf '%s\n' "$aiur_restart_preflight_output" >&2
+      [ "$aiur_release_keeper" -eq 0 ] || die "release upgrade aborted before stop: handoff preflight failed"
+      fallback_reason="$aiur_restart_reason"
+      restart_without_handoff "$fallback_reason"
+      keep_agents=0
+    else
+      aiur_restart_phase="preflight_complete"
+      aiur_restart_reason="handoff_prepared"
       aiur_write_restart_diagnostic
-      die "restart --keep-agents aborted before stop: handoff preflight failed${aiur_restart_preflight_output:+$'\n'$aiur_restart_preflight_output}"
     fi
-    aiur_restart_phase="preflight_complete"
-    aiur_restart_reason="handoff_prepared"
-    aiur_write_restart_diagnostic
   fi
 
   if [ "$aiur_release_keeper" -eq 1 ]; then
@@ -159,40 +164,7 @@ cmd_restart() {
   trap 'aiur_restart_defer_signal INT' INT
   trap 'aiur_restart_defer_signal TERM' TERM
   trap 'aiur_restart_defer_signal HUP' HUP
-  # Restarting something that is already down is a start, not an error: the
-  # operator asked for a running daemon on current code, and that is what they
-  # get. Any other stop failure leaves the candidate uninstalled.
-  local stop_status=0 stop_started="$SECONDS"
-  cmd_stop || stop_status=$?
-  aiur_restart_stop_seconds=$((SECONDS - stop_started))
-  if [ "$stop_status" -ne 0 ]; then
-    if [ "${AIUR_STOP_FOUND_NOTHING:-0}" -eq 1 ]; then
-      echo "aiur: nothing was running; restart will start a fresh session" >&2
-    else
-      die "restart aborted: stop failed (exit $stop_status); the daemon may still be running"
-    fi
-  fi
-
-  # cmd_stop's tmux teardown is best-effort (`|| true`), so a stop can report
-  # success while the session survives. Refuse to replace its release.
-  # release_bin is unset only when the stop was stubbed out, i.e. in tests.
-  if [ -n "${release_bin:-}" ] && [ "$(probe_control_liveness)" = "up" ]; then
-    die "restart aborted: the previous session still answers after the stop; the staged release was not installed"
-  fi
-
-  aiur_restart_daemon_state="stopped"
-  aiur_restart_phase="daemon_stopped"
-  aiur_restart_reason="stop_completed"
-  aiur_write_restart_diagnostic
-
-  # TERM can end the BEAM process just before epmd releases its node name.
-  # Wait before installing the candidate or booting a new node.
-  if [ -n "${release_bin:-}" ] && ! wait_for_node_name_release "${AIUR_RELEASE_NODE}"; then
-    aiur_restart_phase="node_name_wait_failed"
-    aiur_restart_reason="old_node_name_not_released"
-    die "restart aborted: node name ${AIUR_RELEASE_NODE} is still registered; the staged release was not installed"
-  fi
-  aiur_restart_stop_seconds=$((SECONDS - stop_started))
+  restart_stop_for_boot
 
   AIUR_RELEASE_DIR="$canonical_release"
   release_dir="$canonical_release"
@@ -247,6 +219,28 @@ cmd_restart() {
     aiur_keeper_proof=""
   fi
   restart_after_start_attempt "$boot_status" "$aiur_restart_startup_capture_file" "$previous_sha" "$snapshot_dir" "$failure_phase" || start_status=$?
+  if [ "$start_status" -eq 0 ] && [ "$keep_agents" -eq 1 ]; then
+    report_restart_handoff || report_status=$?
+  fi
+  if [ "$keep_agents" -eq 1 ] && [ "$aiur_release_keeper" -eq 0 ]; then
+    if [ "$start_status" -ne 0 ]; then
+      fallback_reason="handoff_startup_failed"
+    elif [ "$report_status" -ne 0 ]; then
+      fallback_reason="handoff_outcome_unavailable"
+    fi
+    if [ -n "$fallback_reason" ]; then
+      restart_without_handoff "$fallback_reason"
+      retire_restart_watchdog || die "plain restart aborted before stop: the previous boot watchdog is still cleaning up"
+      restart_stop_for_boot
+      : >"$aiur_restart_startup_capture_file"
+      boot_status=0 start_status=0 report_status=0
+      aiur_restart_start_with_retry || boot_status=$?
+      restart_after_start_attempt "$boot_status" "$aiur_restart_startup_capture_file" "$previous_sha" "$aiur_restart_snapshot_dir" "plain restart startup" || start_status=$?
+    fi
+  fi
+  if [ -n "$fallback_reason" ]; then
+    record_restart_handoff_fallback_alert "$fallback_reason"
+  fi
   if [ "$start_status" -ne 0 ]; then
     aiur_restart_phase="startup_failed"
     aiur_restart_reason="startup_failed_exit_${start_status}"
@@ -257,8 +251,10 @@ cmd_restart() {
   fi
 
   aiur_restart_daemon_state="running"
-  [ "$keep_agents" -eq 0 ] || report_restart_handoff || report_status=$?
-  if [ "$report_status" -ne 0 ]; then
+  if [ -n "$fallback_reason" ]; then
+    aiur_restart_phase="plain_restart_complete"
+    aiur_restart_reason="$fallback_reason"
+  elif [ "$report_status" -ne 0 ]; then
     aiur_restart_phase="handoff_unconfirmed"
     aiur_restart_reason="handoff_outcome_unavailable"
   elif [ "$boot_status" -ne 0 ]; then
@@ -274,9 +270,55 @@ cmd_restart() {
     keeper_result="$boot_status"
     keeper_flush_decision || true
   fi
+  aiur_restart_cleanup_artifacts
+  trap - EXIT
   aiur_restart_cleanup_build
   aiur_restart_exit_if_signalled
   return "$keeper_result"
+}
+
+restart_without_handoff() {
+  echo "aiur: keep-agents handoff could not be confirmed ($1); falling back to a plain restart" >&2
+  aiur_restart_fallback_handoff_id="$AIUR_RESTART_HANDOFF_ID"
+  AIUR_RESTART_HANDOFF_ID=""
+  export AIUR_RESTART_WITHOUT_HANDOFF=1
+}
+
+restart_stop_for_boot() {
+  # Restarting something that is already down is a start, not an error: the
+  # operator asked for a running daemon on current code, and that is what they
+  # get. Any other stop failure leaves the candidate uninstalled.
+  local stop_status=0 stop_started="$SECONDS" previous_stop_seconds="${aiur_restart_stop_seconds:-0}"
+  cmd_stop || stop_status=$?
+  aiur_restart_stop_seconds=$((previous_stop_seconds + SECONDS - stop_started))
+  if [ "$stop_status" -ne 0 ]; then
+    if [ "${AIUR_STOP_FOUND_NOTHING:-0}" -eq 1 ]; then
+      echo "aiur: nothing was running; restart will start a fresh session" >&2
+    else
+      die "restart aborted: stop failed (exit $stop_status); the daemon may still be running"
+    fi
+  fi
+
+  # cmd_stop's tmux teardown is best-effort (`|| true`), so a stop can report
+  # success while the session survives. Refuse to replace its release.
+  # release_bin is unset only when the stop was stubbed out, i.e. in tests.
+  if [ -n "${release_bin:-}" ] && [ "$(probe_control_liveness)" = "up" ]; then
+    die "restart aborted: the previous session still answers after the stop; the staged release was not installed"
+  fi
+
+  aiur_restart_daemon_state="stopped"
+  aiur_restart_phase="daemon_stopped"
+  aiur_restart_reason="stop_completed"
+  aiur_write_restart_diagnostic
+
+  # TERM can end the BEAM process just before epmd releases its node name.
+  # Wait before installing the candidate or booting a new node.
+  if [ -n "${release_bin:-}" ] && ! wait_for_node_name_release "${AIUR_RELEASE_NODE}"; then
+    aiur_restart_phase="node_name_wait_failed"
+    aiur_restart_reason="old_node_name_not_released"
+    die "restart aborted: node name ${AIUR_RELEASE_NODE} is still registered; the staged release was not installed"
+  fi
+  aiur_restart_stop_seconds=$((previous_stop_seconds + SECONDS - stop_started))
 }
 
 restart_daemon_confirmed_down() {

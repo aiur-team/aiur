@@ -152,12 +152,13 @@ defmodule Aiur.AgentRunner.QueueTurn do
         rework_head_sha: Keyword.get(opts, :rework_head_sha),
         base_branch: Aiur.Config.base_branch()
       ]
-      |> Keyword.merge(Keyword.take(opts, [:no_change_verifier, :no_change_comment_writer, :no_change_state_writer]))
+      |> Keyword.merge(Keyword.take(opts, [:no_change_verifier, :no_change_comment_writer, :no_change_state_writer, :handoff_command_retry]))
 
     MessageHandler.send_control_state(codex_update_recipient, issue, :working)
     aiur_turn_id = TurnStreams.open(issue)
 
     :ok = Dispatch.reset_turn_quotas()
+    MessageHandler.send_worker_turn_attempted(codex_update_recipient, issue)
 
     result =
       coding_agent_run_turn(opts).(

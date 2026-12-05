@@ -3,10 +3,7 @@ defmodule Aiur.Orchestrator.State do
   alias Aiur.{AgentQueueStore, Issue, TrackerIdentity}
   alias Aiur.Orchestrator.ControlLifecycle
 
-  @default_dispatch_recovery %{
-    workspace_ownership: %{waits: %{}, ready: %{}},
-    codex_thrash_budget: %{}
-  }
+  @default_dispatch_recovery %{workspace_ownership: %{waits: %{}, ready: %{}}, codex_thrash_budget: %{}, claim_churn: %{}}
 
   @type t :: %__MODULE__{
           poll_interval_ms: integer() | nil,
@@ -111,13 +108,14 @@ defmodule Aiur.Orchestrator.State do
           observed_error_alerts: MapSet.t(),
           active_attention_topics: MapSet.t(),
           waiting_for_human_episodes: %{
-            optional(String.t()) => %{since: DateTime.t(), alerted?: boolean()}
+            optional(String.t()) => %{optional(:kind) => atom(), since: DateTime.t(), alerted?: boolean()}
           },
           observed_error_alert_causes: %{optional(String.t()) => atom()},
           dispatch_capacity_constraints: [map()],
           dispatch_selection_hold: map() | nil,
           dispatch_selections: [map()],
           dispatch_declines: %{optional(String.t()) => term()},
+          dispatch_selection_failures: map(),
           dispatch_decline_since: map(),
           feature_supply: map(),
           dispatch_capacity_sample: %{
@@ -177,7 +175,8 @@ defmodule Aiur.Orchestrator.State do
           claimed: MapSet.t(),
           dispatch_recovery: %{
             workspace_ownership: %{waits: map(), ready: map()},
-            codex_thrash_budget: map()
+            codex_thrash_budget: map(),
+            claim_churn: map()
           },
           retry_attempts: map(),
           comment_rework_retries: %{
@@ -315,6 +314,7 @@ defmodule Aiur.Orchestrator.State do
     dispatch_selection_hold: nil,
     dispatch_selections: [],
     dispatch_declines: %{},
+    dispatch_selection_failures: %{},
     dispatch_decline_since: %{},
     feature_supply: %{},
     dispatch_capacity_sample: %{

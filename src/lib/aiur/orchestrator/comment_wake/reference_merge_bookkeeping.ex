@@ -4,14 +4,14 @@ defmodule Aiur.Orchestrator.CommentWake.ReferenceMergeBookkeeping do
   require Logger
 
   alias Aiur.GitHub.Config
-  alias Aiur.Orchestrator.MergeStateWriter
   alias Aiur.Orchestrator.{MergeTransition, TicketTransition}
   alias Aiur.RecentMergeStore
+  alias Aiur.TicketLedger.Reasons
 
   @spec write(String.t() | integer(), keyword(), function()) :: :ok
   def write(identifier, opts, emit_alert_fun) do
     [
-      {:merge_queued_label_cleanup, fn -> clear_queue_label(identifier, opts) end},
+      {:merge_queue_reason_clear, fn -> clear_queue_reason(identifier, opts) end},
       {:reference_comment, fn -> comment(identifier, opts) end},
       {:reconciliation_marker, fn -> mark_ticket_reconciled(identifier, opts) end}
     ]
@@ -32,8 +32,10 @@ defmodule Aiur.Orchestrator.CommentWake.ReferenceMergeBookkeeping do
     :ok
   end
 
-  defp clear_queue_label(identifier, opts) do
-    if Keyword.get(opts, :clear_reference_queue_label, true), do: MergeStateWriter.clear_nonterminal_merge_queued(identifier, opts), else: :ok
+  defp clear_queue_reason(identifier, opts) do
+    if Keyword.get(opts, :clear_reference_queue_label, true),
+      do: Reasons.update(to_string(identifier), ["merge-queued"], []),
+      else: :ok
   end
 
   defp comment(identifier, opts) do

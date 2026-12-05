@@ -70,10 +70,14 @@ test('filing a row replaces the open modal and URL through its alias', async ({p
   await open(page); const t = await modules(page)
   await page.evaluate(async t => {
     const {ctx} = await import('/build-home/state.js'), {receive} = await import('/build-home/hook.js')
+    const push = ctx.push
+    ctx.push = (event, payload) => event === 'open-ticket' && payload.id === '57' && payload.lifecycle
+      ? Promise.resolve({kind: 'ticket', lifecycle_status: 'open'}) : push(event, payload)
     const filed = {...t,id:'57',num:57,qpos:3,src:null,was:t.id}
     receive({v:1,kind:'diff',epoch:ctx.proto.epoch,generation:ctx.proto.generation+1,now:ctx.snap.now,remove:[t.id],upsert:[filed],set:{}})
   },t)
   await expect(page.locator('.bm-num')).toHaveText('#57')
+  await expect(page.locator('.bm-lifecycle')).toHaveText('open')
   await expect.poll(() => new URL(page.url()).searchParams.get('ticket')).toBe('57')
 })
 test('board and dependency tree use the same unfiled identity', async ({page}) => {

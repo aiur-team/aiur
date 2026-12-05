@@ -52,10 +52,11 @@ These checks leave `instance.ignored` and the ignored count untouched.
 If an operator hold refuses a reconciliation write, the ticket waits five
 minutes before the poller tries again.
 
-Every five minutes, the operator-hold sweep takes up to 20 tickets from
-the existing open-issue listing. It checks each label's application event
-in GitHub's conditional issue timeline. It reads comments when a notice
-is due, then rechecks the issue and label event before expiry removal.
+Every five minutes, the sweep selects up to 20 tickets with new holds or due
+actions from the open-issue listing. It uses GitHub label application events
+to establish the schedule and saves the next action time in the ticket ledger.
+It reads comments when a notice is due and rechecks the issue and label event
+before removal.
 
 Reads and writes use the `operator_hold_expiry` caller. An unavailable
 listing or timeline defers the action. On a PAT installation with no
@@ -239,6 +240,18 @@ state and uses the guarded state-write path to move eligible tickets to
 `rework`. A successful transition requests a dispatch poll. See
 [Command durability](/concepts/commands#durability) for the delivery rules.
 
+## Open issue reason label retirement
+
+On startup, Aiur uses its open-ticket listing to remove retired waiting-reason
+labels for the configured prefix. If the listing was truncated, it queries
+only the retired labels. The pass checkpoints reasons before removal and paces
+brokered deletions 30 seconds apart. Each project records completion in its ledger.
+
+A failed pass retries after one minute. The primary instance can also retry
+when a fresh open-ticket listing arrives.
+If an old fallback marker accompanies several backend model labels, Aiur removes
+the marker and preserves the routes without claiming ownership of any of them.
+
 ## Closed issue lifecycle labels
 
 Issue sync alerts when it observes stale or conflicting lifecycle labels on a
@@ -388,7 +401,7 @@ A queued ticket held by an unreadable decision or spend-cap store can shorten th
 
 Dashboard state derives its staleness from the `dispatch` class (the cadence of the orchestrator snapshot it renders), and the Build Order catalog is event-sourced — its staleness and refresh bounds follow the `planning` class.
 
-ExecutorList promotion candidates reuse the dispatch gate’s bounded `blocked_by` read (15-minute freshness, with early refresh on stale blocker evidence); unavailable or cross-repository edges hold promotion.
+ExecutorList promotion uses the dispatch gate’s bounded `blocked_by` reader (15-minute freshness with early refresh on stale evidence). Unavailable or cross-repository edges hold promotion. Orphan recovery checks cached waits, then uses the same reader before releasing a claim. Confirmed waits and failed reads retain the claim.
 
 Executor-confirmed worker declarations hold dispatch independently of the native edge cache. The gate uses existing merge observations, cached issue state and complete open-issue listings with no additional GitHub requests. A PR merge or a listing can release the hold only when it is as recent as the confirmation.
 

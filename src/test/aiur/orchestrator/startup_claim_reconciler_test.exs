@@ -371,14 +371,16 @@ defmodule Aiur.Orchestrator.StartupClaimReconcilerTest do
 
     assert deferred_state.startup_claim_reconciliation_failures["2076"].attempts == 2
 
-    # The third failure reaches the per-ticket cap: the claim is latched and
-    # the pass completes instead of reaping forever.
+    # The third failure latches the claim and completes the pass.
+    now_ms = System.monotonic_time(:millisecond)
+
     final_log =
       capture_log(fn ->
         send(
           parent,
           {:final_result,
            reconcile(deferred_state, [issue],
+             now_ms: now_ms,
              update_issue_state_fun: fn _identifier, _state_name, _expected_state ->
                {:error, :tracker_unavailable}
              end,
@@ -401,11 +403,12 @@ defmodule Aiur.Orchestrator.StartupClaimReconcilerTest do
     assert {^final_state, [^issue]} =
              final_state
              |> Map.put(:startup_claim_reconciliation_complete?, false)
-             |> reconcile_latched(issue)
+             |> reconcile_latched(issue, now_ms)
   end
 
-  defp reconcile_latched(state, issue) do
+  defp reconcile_latched(state, issue, now_ms) do
     reconcile(state, [issue],
+      now_ms: now_ms,
       read_boot_marker_fun: fn -> {:ok, Aiur.Boot.run_id()} end,
       mark_boot_marker_fun: fn _id -> :ok end,
       update_issue_state_fun: fn _identifier, _state_name, _expected_state ->

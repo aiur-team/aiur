@@ -111,13 +111,22 @@ defmodule Aiur.Orchestrator.PauseResume.CompletedReplacement do
     admit = Keyword.get(opts, :admit_fun, &Dispatcher.admit_redispatch/3)
     replace = Keyword.get(opts, :replace_fun, &replace_completed_entry/4)
 
-    case admit.(state, issue, worker_host) do
+    case admit_ready_replacement(state, issue, worker_host, admit, opts) do
       {:ok, admitted_state} ->
         classify_completed_replacement(replace.(admitted_state, running_entry, issue, worker_host), issue)
 
       {:error, reason, rejected_state} ->
         {{:error, {:redispatch_deferred, reason}}, rejected_state}
     end
+  end
+
+  defp admit_ready_replacement(state, issue, worker_host, admit, opts) do
+    store = Keyword.get_lazy(opts, :decision_store, &Aiur.Commands.default_store/0)
+    state = Dispatcher.refresh_blocked_ticket_ids(state, store)
+
+    if DispatchPolicy.blocked_on_decision?(issue, state.blocked_ticket_ids),
+      do: {:error, :blocked_on_decision, state},
+      else: admit.(state, issue, worker_host)
   end
 
   defp classify_completed_replacement({result, %State{} = state}, _issue), do: {result, state}

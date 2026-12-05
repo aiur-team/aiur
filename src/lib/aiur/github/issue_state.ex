@@ -10,7 +10,6 @@ defmodule Aiur.GitHub.IssueState do
   """
 
   alias Aiur.GitHub.Config
-
   alias Aiur.GitHub.IssueState.{ClosedIssue, LabelAdd, LabelDelete, ObservedState}
   alias Aiur.GitHub.StateWriteCoordinator
 
@@ -162,11 +161,16 @@ defmodule Aiur.GitHub.IssueState do
   end
 
   defp write_admitted_state(context, issue, from, state_name, new_label) do
-    if StatePolicy.active_target_state?(state_name) do
-      swap_and_maybe_close_issue(context, issue, state_name, new_label)
-    else
-      with :ok <- StateAdmission.check(from, state_name),
-           do: swap_and_maybe_close_issue(context, issue, state_name, new_label)
+    cond do
+      context.opts[:replace_orphan_claim] == true ->
+        with :ok <- check_active_write(context, issue, from, StatePolicy.normalize_state(state_name)),
+             do: LabelAdd.replace_claim(context, issue, state_name)
+
+      StatePolicy.active_target_state?(state_name) ->
+        swap_and_maybe_close_issue(context, issue, state_name, new_label)
+
+      true ->
+        with :ok <- StateAdmission.check(from, state_name), do: swap_and_maybe_close_issue(context, issue, state_name, new_label)
     end
   end
 

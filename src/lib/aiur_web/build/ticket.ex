@@ -11,20 +11,34 @@ defmodule AiurWeb.Build.Ticket do
 
       id ->
         socket = assign(socket, :open_ticket, id)
-        reply = if params["loaded"] == true, do: envelope(socket, nil), else: read(socket, id)
+        reply = if params["loaded"] == true, do: loaded(socket, id, params["lifecycle"] == true), else: read(socket, id)
         {:reply, reply, socket}
     end
   end
 
   def open(socket, _params), do: {:reply, Payload.error(:invalid_params), socket}
 
+  defp loaded(socket, _id, false), do: envelope(socket, nil)
+
+  defp loaded(socket, id, true) do
+    status =
+      case read_row(socket, id) do
+        {:ok, row} -> Map.get(row, :lifecycle_status, row["lifecycle_status"])
+        {:error, _reason} -> nil
+      end
+
+    Map.put(envelope(socket, nil), "lifecycle_status", status)
+  end
+
   defp read(socket, id) do
-    case Read.safe_read(fn -> DataSource.call(socket.assigns.build_source, :ticket, [id, Read.source_opts(socket)]) end) do
+    case read_row(socket, id) do
       {:ok, row} -> validated(socket, row)
       {:error, :not_found} -> Payload.error(:not_found)
       {:error, _reason} -> Payload.error(:unavailable)
     end
   end
+
+  defp read_row(socket, id), do: Read.safe_read(fn -> DataSource.call(socket.assigns.build_source, :ticket, [id, Read.source_opts(socket)]) end)
 
   defp validated(socket, row) do
     message = envelope(socket, row)

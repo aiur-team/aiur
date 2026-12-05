@@ -4,40 +4,42 @@ defmodule Aiur.Orchestrator.OperatorHolds.Notices do
   alias Aiur.Instance.LeaderFence
   alias Aiur.Orchestrator.TicketTransition
 
+  @grace_seconds 60 * 60
+
   # The notice precedes deletion so a failed or indeterminate comment never
   # silently releases a hold. Each marker belongs to a single label generation.
-  @spec reconcile(String.t(), map(), keyword()) :: {:ok, :wait | :release} | {:error, term()}
+  @spec reconcile(String.t(), map(), keyword()) :: {:ok, DateTime.t() | :release} | {:error, term()}
   def reconcile(id, hold, opts) do
     comments = Keyword.fetch!(opts, :comments)
 
     with {:ok, author} <- Keyword.fetch!(opts, :author).(),
-         {:ok, comments} <- comments.(id) do
+         {:ok, comments} <- comments.(id),
+         {:ok, expires_at, _} <- DateTime.from_iso8601(hold["expires_at"]) do
       reminder = notice(comments, hold, "remind", author)
-      act(id, hold, reminder, comments, author, opts)
+      act(id, hold, reminder, expires_at, comments, author, opts)
     end
   end
 
-  defp act(_id, %{"action" => "remind"}, %{}, _comments, _author, _opts), do: {:ok, :wait}
+  defp act(_id, %{"action" => "remind"}, %{}, expires_at, _comments, _author, _opts), do: {:ok, expires_at}
 
-  defp act(id, hold, nil, _comments, _author, opts) do
-    write(id, hold, "remind", :wait, opts)
+  defp act(id, hold, nil, expires_at, _comments, _author, opts) do
+    next_at = if hold["action"] == "expire", do: DateTime.add(now(opts), @grace_seconds, :second), else: expires_at
+    write(id, hold, "remind", next_at, opts)
   end
 
-  defp act(id, hold, reminder, comments, author, opts) do
-    now = Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)
+  defp act(id, hold, reminder, expires_at, comments, author, opts) do
+    with {:ok, posted_at, _} <- DateTime.from_iso8601(reminder["created_at"] || "") do
+      release_at = if DateTime.before?(posted_at, expires_at), do: expires_at, else: DateTime.add(posted_at, @grace_seconds, :second)
 
-    with {:ok, posted_at, _} <- DateTime.from_iso8601(reminder["created_at"] || ""),
-         {:ok, expires_at, _} <- DateTime.from_iso8601(hold["expires_at"]),
-         true <- grace_elapsed?(posted_at, expires_at, now) do
-      if notice(comments, hold, "expire", author), do: {:ok, :release}, else: write(id, hold, "expire", :release, opts)
-    else
-      _wait -> {:ok, :wait}
+      cond do
+        DateTime.before?(now(opts), release_at) -> {:ok, release_at}
+        notice(comments, hold, "expire", author) -> {:ok, :release}
+        true -> write(id, hold, "expire", :release, opts)
+      end
     end
   end
 
-  defp grace_elapsed?(posted_at, expires_at, now) do
-    DateTime.before?(posted_at, expires_at) or DateTime.diff(now, posted_at, :second) >= 60 * 60
-  end
+  defp now(opts), do: Keyword.fetch!(opts, :now)
 
   defp write(id, hold, kind, result, opts) do
     write = Keyword.get(opts, :write_notice, &TicketTransition.write_comment(&1, &2, writer: :operator_hold_expiry))

@@ -2,7 +2,7 @@ defmodule Aiur.GitHub.IssuePayload do
   @moduledoc "Normalizes GitHub issue responses using explicit repository and lifecycle policy."
 
   alias Aiur.{Issue, TrackerIdentity}
-  alias Aiur.GitHub.{IssueExecutorOwner, LabelNames}
+  alias Aiur.GitHub.{IssueExecutorOwner, LabelNames, LifecycleStatus}
 
   # GitHub's issues collection includes pull requests in the shared number
   # space. Drop them while the raw discriminator is still available so they
@@ -30,6 +30,9 @@ defmodule Aiur.GitHub.IssuePayload do
     label_names = Enum.map(labels, &(&1["name"] || ""))
     state_labels = extract_state_labels(label_names, prefix)
 
+    {lifecycle_status, lifecycle_category} =
+      LifecycleStatus.read(gh_issue["state"], Enum.map(label_names, &normalize_label_name/1), state_labels, normalize_label_name(prefix))
+
     %Issue{
       id: to_string(number),
       identifier: to_string(number),
@@ -39,6 +42,8 @@ defmodule Aiur.GitHub.IssuePayload do
       priority: extract_priority(label_names),
       state: extract_state(gh_issue, state_labels, ctx.resolve_state_labels),
       state_labels: state_labels,
+      lifecycle_status: lifecycle_status,
+      lifecycle_category: lifecycle_category,
       branch_name: nil,
       url: gh_issue["html_url"],
       assignee_id: get_in(gh_issue, ["assignee", "login"]),
@@ -113,6 +118,12 @@ defmodule Aiur.GitHub.IssuePayload do
     |> Enum.reject(&is_nil/1)
     |> Enum.uniq()
     |> Enum.sort()
+  end
+
+  @doc "Reads lifecycle status for a previously observed GitHub issue."
+  @spec lifecycle_status(String.t() | nil, [String.t()], String.t()) :: {String.t() | nil, String.t() | nil}
+  def lifecycle_status(state, labels, prefix) do
+    LifecycleStatus.read(state, Enum.map(labels, &normalize_label_name/1), extract_state_labels(labels, prefix), normalize_label_name(prefix))
   end
 
   @spec extract_priority([String.t()]) :: integer() | nil

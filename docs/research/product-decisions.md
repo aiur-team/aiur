@@ -32,7 +32,13 @@ status per ticket guides lifecycle writes in Aiur. GitHub remains the authority
 for ticket state, and Aiur keeps separate CI, review, and merge-queue states
 because those phases have different owners and separate timing measures.
 
+Use the Beads statuses `open`, `in_progress`, `blocked`, `deferred`, and
+`closed` for ticket disposition. Use the Beads categories `active`, `wip`,
+`done`, and `frozen`, with a materialized `is_blocked` readiness flag based
+on dependency evidence.
+
 - Decision [#8623](https://github.com/aiur-team/aiur/issues/8623#issuecomment-7381053636).
+- Status and readiness decision [#8626](https://github.com/aiur-team/aiur/issues/8626#issuecomment-7381055884).
 
 ### Final merges finish tickets
 

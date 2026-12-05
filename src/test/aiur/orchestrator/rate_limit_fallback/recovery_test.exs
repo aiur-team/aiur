@@ -1,7 +1,7 @@
 Code.require_file("fixture.ex", __DIR__)
 
 defmodule Aiur.Orchestrator.RateLimitFallback.RecoveryTest do
-  use ExUnit.Case, async: true
+  use Aiur.TestSupport
 
   import Aiur.RateLimitFallbackFixture,
     only: [fallback_state: 2, fallback_state: 3, fallback_entry: 1, record_started_dispatch: 2, reconcile_opts: 1, assert_label_ops: 1]
@@ -9,6 +9,7 @@ defmodule Aiur.Orchestrator.RateLimitFallback.RecoveryTest do
   alias Aiur.Issue
   alias Aiur.Orchestrator.RateLimitFallback
   alias Aiur.Orchestrator.State
+  alias Aiur.TicketLedger.Reasons
 
   @marker_label "agent:rate-limit-fallback"
 
@@ -44,8 +45,7 @@ defmodule Aiur.Orchestrator.RateLimitFallback.RecoveryTest do
       assert result.completed == MapSet.new(["1"])
 
       assert_label_ops([
-        {:remove, "repo#1", "model:claude"},
-        {:remove, "repo#1", @marker_label}
+        {:remove, "repo#1", "model:claude"}
       ])
 
       assert_received {:teardown, "repo#1", :rate_limit_fallback}
@@ -108,7 +108,8 @@ defmodule Aiur.Orchestrator.RateLimitFallback.RecoveryTest do
     end
 
     test "revert removes only the fallback-owned model label" do
-      state = fallback_state(["model:codex", "model:claude", @marker_label], "claude")
+      assert :ok = Reasons.record_fallback("repo#1", "claude")
+      state = fallback_state(["model:codex", "model:claude"], "codex")
       test_pid = self()
 
       _result =
@@ -129,8 +130,7 @@ defmodule Aiur.Orchestrator.RateLimitFallback.RecoveryTest do
         )
 
       assert_label_ops([
-        {:remove, "repo#1", "model:claude"},
-        {:remove, "repo#1", @marker_label}
+        {:remove, "repo#1", "model:claude"}
       ])
 
       assert_received {:redispatched_issue, %Issue{labels: ["model:codex"], selected_backend: "codex"}}

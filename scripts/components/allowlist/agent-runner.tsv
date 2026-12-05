@@ -5,9 +5,6 @@ R-declared	Aiur.Alerts	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
 R-declared	Aiur.Events.DebugLog	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
 R-declared	Aiur.Events.Sanitizer	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
 R-declared	Aiur.ExternalContent	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
-R-declared	Aiur.GitHub.Client	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
-R-declared	Aiur.GitHub.Config	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
-R-declared	Aiur.GitHub.IssueDependencies	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
 R-declared	Aiur.Opencode.ActiveTurns	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
 R-declared	Aiur.Opencode.ApiClient	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
 R-declared	Aiur.Opencode.SessionWriterRegistry	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
@@ -19,6 +16,8 @@ R-declared	Aiur.Orchestrator.ReworkGate	baseline 4aba33f8aae03cdaec432d6614e70a5
 R-declared	Aiur.Orchestrator.StatusReason	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
 R-declared	Aiur.Orchestrator.TicketTransition	#3306 sanctioned lifecycle owner; replaces direct tracker writes without moving caller decisions
 R-declared	Aiur.Orchestrator.TokenAccounting.Payloads	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
+R-declared	Aiur.PRLifecycle.ReviewFindings	#6121 Rework findings reuse the PR lifecycle's authoritative blocking-review parser.
+R-declared	Aiur.TicketDetail.Workpad	#5701 the turn prompt renders the daemon-authored or worker-authored ticket Workpad from the ticket-detail boundary
 R-declared	Aiur.Usage.Headless.Emitter	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
 R-down	Aiur.Alerts	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-down	Aiur.BuildOrder.EpicOverrides	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
@@ -43,6 +42,8 @@ R-down	Aiur.Orchestrator.ReworkGate	baseline 22b2fa407c5d4218d25d63b1aa17472aeca
 R-down	Aiur.Orchestrator.StatusReason	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-down	Aiur.Orchestrator.TicketTransition	#3306 sanctioned lifecycle owner; replaces direct tracker writes without moving caller decisions
 R-down	Aiur.Orchestrator.TokenAccounting.Payloads	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
+R-down	Aiur.PRLifecycle.ReviewFindings	#6121 Rework findings reuse the PR lifecycle's authoritative blocking-review parser.
+R-down	Aiur.TicketDetail.Workpad	#5701 the turn prompt reads the persistent Workpad through the ticket-detail boundary
 R-optional	Aiur.Accounts	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-optional	Aiur.Accounts.UsageReadings	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-optional	Aiur.Alerts	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
@@ -55,10 +56,14 @@ R-optional	Aiur.Events.Sanitizer	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51f
 R-optional	Aiur.GitHub.Client	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-optional	Aiur.GitHub.Config	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-optional	Aiur.GitHub.IssueDependencies	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
+R-optional	Aiur.GitHub.Publication	#5701 worker publication is invoked by the agent-runner tool boundary only when GitHub is configured
 R-optional	Aiur.Opencode.ActiveTurns	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-optional	Aiur.Opencode.ApiClient	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-optional	Aiur.Opencode.SessionWriterRegistry	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-optional	Aiur.Opencode.TurnMarkers	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
+R-optional	Aiur.PRLifecycle.ReviewFindings	#6121 Rework findings reuse the PR lifecycle's authoritative blocking-review parser.
+R-optional	Aiur.TicketDetail.Workpad	#5701 Workpad prompt context is optional for tickets without an Agent Workpad
 R-optional	Aiur.Usage.Headless.Emitter	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-private	Aiur.BuildOrder.EpicOverrides	MP-R1-C8-T08: existing cross-component reference at src/lib/aiur/agent_runner/epic_setter.ex:12 (Aiur.AgentRunner.EpicSetter); facade tightening preserves current callers
 R-private	Aiur.BuildOrder.EpicOverrides.Override	MP-R1-C8-T08: existing cross-component reference at src/lib/aiur/agent_runner/epic_setter.ex:17 (Aiur.AgentRunner.EpicSetter); facade tightening preserves current callers
+R-private	Aiur.PRLifecycle.ReviewFindings	#6121 Rework findings reuse the PR lifecycle's authoritative blocking-review parser.

@@ -1,8 +1,13 @@
 defmodule AiurWeb.Streamdeck.TicketPageTest do
   use AiurWeb.StreamdeckChannelCase
   alias Aiur.BuildOrder.Index
+  alias Aiur.CurrentRunProjections.SourceAdapter
+  alias Aiur.GitHub.Config, as: GitHubConfig
+  alias Aiur.Projections.UnitsRow
   alias Aiur.TestSupport.EndpointStubs
-  alias AiurWeb.Streamdeck.Deck.TicketPage
+  alias Aiur.TicketLedger.Reasons
+  alias AiurWeb.Build.NowRows
+  alias AiurWeb.Streamdeck.Deck.{Counts, TicketPage, Tickets}
 
   defmodule Source do
     alias Aiur.BuildOrder.Index
@@ -13,7 +18,7 @@ defmodule AiurWeb.Streamdeck.TicketPageTest do
     def unit_row(id, _opts) do
       {:ok,
        %{
-         identity: %TrackerIdentity{status: :joinable, kind: :github, owner: "acme", repository: "aiur", provider_id: "NODE-77", database_id: 77, identifier: id},
+         identity: %TrackerIdentity{status: :joinable, kind: :github, owner: "acme", repository: "aiur", provider_id: "NODE-77", database_id: 77, identifier: id, reason: nil},
          lifecycle: :active,
          terminal?: false,
          replacement_boundary?: false,
@@ -47,6 +52,43 @@ defmodule AiurWeb.Streamdeck.TicketPageTest do
     Index.broadcast(%{})
     :sys.get_state(socket.channel_pid)
     refute_push("ticket", _, 50)
+  end
+
+  test "focus shows the ticket lifecycle status with its CI phase", %{fixture: fixture} do
+    Agent.update(fixture, &Map.put(&1, "77", Map.put(row("ci_wait"), :lifecycle_status, "in_progress")))
+    socket = joined_socket()
+    assert_reply(push(socket, "focus", %{"identifier" => "77"}), :ok, %{"focused" => "77"})
+    assert_push("ticket", %{"status" => %{"label" => "in_progress · Waiting for CI", "agent_state" => "ci_wait"}}, 1_500)
+  end
+
+  @tag :tmp_dir
+  test "reads the CI reason from the ledger on the shared Build projection", %{fixture: fixture, source: source, tmp_dir: directory} do
+    opts = [directory: {:ok, directory}]
+    assert :ok = Reasons.replace_ci("77", ["ci-red"], opts)
+
+    {:ok, unit} = Source.unit_row("77", [])
+    prefix = GitHubConfig.label_prefix()
+    fleet = Reasons.project(%{identifier: "77", state: "rework", labels: ["#{prefix}:rework"]}, prefix, opts)
+
+    {:ok, status} =
+      SourceAdapter.read(:status, fn ->
+        %{health: :available, freshness: :fresh, running: [Map.put(fleet, :tracker_identity, unit.identity)], retrying: [], idle: []}
+      end)
+
+    [held] = status.running
+    refute Map.has_key?(held, :labels)
+    assert held.reason_labels == ["#{prefix}:ci-red"]
+
+    catalog = %{status: :ready, snapshot: UnitsRow.snapshot(%{status: status})}
+    build = NowRows.build(catalog, repository: {"acme", "aiur"})
+    assert get_in(build.rows, ["77", :agent, :state]) == "ci-red"
+    Agent.update(fixture, fn _ -> build.rows end)
+
+    assert [%{id: "77", label: "agent:ci-red"}] = Tickets.keys(%{now: Map.values(build.rows)}, {:state, "error"})
+    assert %{error: 1, unknown: 0} = Counts.categories(%{agents: 1, queued: 0, by_state: %{"ci-red" => 1}})
+
+    assert TicketPage.read("77", build_source: source)["status"] ==
+             %{"label" => "agent:ci-red", "tone" => "stuck", "agent_state" => "ci-red"}
   end
 
   test "DTO preserves missing PR and agent facts, read-only control and observation time", %{fixture: fixture, source: source} do
