@@ -2,7 +2,7 @@ defmodule Aiur.AgentRunner.CiWaitTransitionTest do
   use ExUnit.Case, async: false
 
   alias Aiur.AgentRunner.ToolExecutor
-  alias Aiur.Issue
+  alias Aiur.{DecisionStore, Issue}
 
   defmodule AlertSink do
     def emit_system(topic, opts), do: send(Application.fetch_env!(:aiur, :draft_alert_test_pid), {:alert, topic, opts})
@@ -48,8 +48,43 @@ defmodule Aiur.AgentRunner.CiWaitTransitionTest do
     assert error["reason"] == "no_pr_for_human_review"
     assert error["message"] =~ "raise a Command"
 
-    unavailable = executor(nil, {:ok, nil}, fn _id, _state -> flunk("no-PR handoff must not write") end, open_commands_fun: fn _ -> {:error, :store_unavailable} end)
-    assert unavailable.("aiur_set_ticket_state", %{"state" => "human-review"})["success"] == false
+    Process.put(:handoff_clock, 100)
+
+    retry = :atomics.new(2, [])
+
+    new_executor = fn ->
+      executor(nil, {:ok, nil}, fn _id, _state -> flunk("no-PR handoff must not write") end,
+        handoff_command_retry: retry,
+        handoff_retry_clock: fn -> Process.get(:handoff_clock) end,
+        open_commands_fun: fn _ ->
+          send(self(), :store_read)
+          {:error, :store_unavailable}
+        end
+      )
+    end
+
+    unavailable = new_executor.()
+
+    response = unavailable.("aiur_set_ticket_state", %{"state" => "human-review"})
+    refute response["success"]
+    assert %{"reason" => "handoff_commands_unavailable", "retry_after" => 30, "message" => message} = Jason.decode!(response["output"])["error"]
+    assert message =~ "retry once"
+    assert_received :store_read
+
+    Process.put(:handoff_clock, 110)
+    unavailable = new_executor.()
+    response = unavailable.("aiur_set_ticket_state", %{"state" => "human-review"})
+    assert %{"retry_after" => 20} = Jason.decode!(response["output"])["error"]
+    refute_received :store_read
+
+    Process.put(:handoff_clock, 130)
+    response = unavailable.("aiur_set_ticket_state", %{"state" => "human-review"})
+    assert %{"reason" => "handoff_commands_retry_exhausted"} = Jason.decode!(response["output"])["error"]
+    assert_received :store_read
+
+    response = unavailable.("aiur_set_ticket_state", %{"state" => "human-review"})
+    assert %{"reason" => "handoff_commands_retry_exhausted"} = Jason.decode!(response["output"])["error"]
+    refute_received :store_read
 
     parent = self()
 
@@ -58,6 +93,49 @@ defmodule Aiur.AgentRunner.CiWaitTransitionTest do
 
     assert allowed.("aiur_set_ticket_state", %{"state" => "human-review"})["success"] == true
     assert_received {:written, "8102", "human-review"}
+  end
+
+  @tag :tmp_dir
+  test "an accepted optional Command immediately permits review without a PR while its projection is stale", %{tmp_dir: dir} do
+    store = start_supervised!({DecisionStore, name: nil, state_dir: dir, filesystem_sync_fun: fn -> :ok end})
+    projection = Path.join(dir, "decisions.json")
+    File.rm!(projection)
+    File.mkdir!(projection)
+
+    for {identifier, labels} <- [{"8730", []}, {"8731", ["creator-facing"]}] do
+      issue = %Issue{id: identifier, identifier: identifier, labels: labels, url: "https://github.com/fixture/right-repo/issues/#{identifier}"}
+
+      assert {:ok, %{status: :accepted, decision: %{blocking: false, decision_status: :open, audience: :creator, route_state: nil}}} =
+               DecisionStore.request(
+                 %{"question" => "Which review option?", "blocking" => false, "audience" => "creator", "options" => [%{"id" => "go", "label" => "Proceed"}]},
+                 [ticket: %{identifier: identifier, url: issue.url}, source: %{agent_id: "test-review-agent"}],
+                 store
+               )
+
+      assert {:projection_stale, _since} = DecisionStore.health(store)
+
+      handoff = fn issue ->
+        executor =
+          ToolExecutor.build(issue, nil, nil, %{},
+            decision_store: store,
+            coordination_runner: fn _key, operation, _opts -> operation.() end,
+            ci_wait_pr_fetcher: fn ^identifier -> {:ok, nil} end,
+            ticket_state_writer: fn ^identifier, "human-review" ->
+              send(self(), {:written, identifier})
+              :ok
+            end
+          )
+
+        executor.("aiur_set_ticket_state", %{"state" => "human-review"})
+      end
+
+      assert handoff.(%{issue | url: "https://github.com/fixture/wrong-repo/issues/#{identifier}"})["success"] == false
+      refute_received {:written, ^identifier}
+
+      response = handoff.(issue)
+      assert response["success"], response["output"]
+      assert_received {:written, ^identifier}
+    end
   end
 
   test "creator review handoff requires a creator Command for the current issue" do

@@ -59,11 +59,28 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
   # #8691: with no PR, human-review is only for a real operator decision, which is a raised Command.
   defp verify_command_raised(coordination, issue_id) do
     identifier = Map.get(coordination, :outcome_gate_identifier, issue_id)
-    open_commands = Map.get(coordination, :open_commands_fun) || (&Commands.open_blocking_decision_ids/1)
 
-    case open_commands.([identifier]) do
-      {:ok, [_ | _]} -> receipt(coordination, nil, %{})
-      _none_or_unavailable -> no_pr_review()
+    case handoff_commands(coordination, identifier) do
+      [_ | _] -> receipt(coordination, nil, %{})
+      [] -> no_pr_review()
+      :unavailable -> {:error, :handoff_commands_unavailable}
+    end
+  end
+
+  defp handoff_commands(%{open_commands_fun: read}, identifier) when is_function(read, 1) do
+    case read.([identifier]) do
+      {:ok, commands} -> commands
+      {:error, _reason} -> :unavailable
+    end
+  end
+
+  defp handoff_commands(coordination, identifier) do
+    opts = Map.get(coordination, :outcome_outage_opts, [])
+    ticket = Keyword.get(opts, :ticket, %{identifier: identifier})
+
+    case Commands.handoff_commands(ticket, Keyword.get(opts, :decision_store, Commands.default_store())) do
+      :unavailable -> :unavailable
+      commands -> Enum.filter(commands, &(&1.decision_status in [:open, :deferred]))
     end
   end
 
