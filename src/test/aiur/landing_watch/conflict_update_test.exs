@@ -10,6 +10,35 @@ defmodule Aiur.LandingWatch.ConflictUpdateTest do
   @agent_base String.duplicate("b", 40)
   @refused {:error, {:github, :http, %{status: 422}}}
 
+  test "queue preflight reports ahead PRs that conflict with the candidate integration" do
+    cache = Path.join(System.tmp_dir!(), "landing-conflict-queue-#{System.unique_integer([:positive])}.git")
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(cache) end)
+    {_, 0} = System.cmd("git", ["init", "--bare", "--quiet", cache])
+    work = cache <> ".work"
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(work) end)
+    {_, 0} = System.cmd("git", ["clone", "--quiet", cache, work])
+    git = fn args -> System.cmd("git", ["-C", work | args]) end
+    {_, 0} = git.(["config", "user.email", "test@example.invalid"])
+    {_, 0} = git.(["config", "user.name", "Test"])
+    File.write!(Path.join(work, "base.txt"), "base\n")
+    {_, 0} = git.(["add", "."])
+    {base, 0} = git.(["write-tree"])
+    {base_commit, 0} = git.(["commit-tree", String.trim(base), "-m", "base"])
+    base_commit = String.trim(base_commit)
+    {_, 0} = git.(["update-ref", "refs/heads/main", base_commit])
+    File.write!(Path.join(work, "shared.txt"), "candidate\n")
+    {_, 0} = git.(["add", "."])
+    {candidate_tree, 0} = git.(["write-tree"])
+    {candidate_commit, 0} = git.(["commit-tree", String.trim(candidate_tree), "-p", base_commit, "-m", "candidate"])
+    File.write!(Path.join(work, "shared.txt"), "ahead\n")
+    {_, 0} = git.(["add", "."])
+    {ahead_tree, 0} = git.(["write-tree"])
+    {ahead_commit, 0} = git.(["commit-tree", String.trim(ahead_tree), "-p", base_commit, "-m", "ahead"])
+    {_, 0} = git.(["push", "origin", "#{String.trim(base_commit)}:refs/heads/main", "#{String.trim(candidate_commit)}:refs/pull/17/head", "#{String.trim(ahead_commit)}:refs/pull/500/head"])
+
+    assert {:ok, [500]} = ConflictUpdate.conflicts_with_queue(%{number: 17, base: "main"}, [500], conflict_remote: cache, conflict_cache: cache <> ".check")
+  end
+
   test "a clean update-branch merges main and re-arms auto-merge with no rework turn, once per main SHA" do
     parent = self()
     opts = cycle_opts(parent, conflicting(), {:ok, %{}})
@@ -310,13 +339,13 @@ defmodule Aiur.LandingWatch.ConflictUpdateTest do
     refute_received {:auto_merge, _, _}
   end
 
-  test "a queued conflicting PR is never updated; it is withdrawn and routed as before" do
+  test "a queued conflicting PR is withdrawn before the daemon attempts its exact-head update" do
     parent = self()
 
     assert :ok = LandingWatch.poll(cycle_opts(parent, %{conflicting() | merge_queue_entry: %{"id" => "MQE_1"}}, {:ok, %{}}))
-    refute_received {:update_branch, _, _}
     assert_received {:withdraw, 17}
-    assert_received {:transition, "17", "rework", _}
+    assert_received {:update_branch, 17, "head-sha"}
+    refute_received {:transition, _, _, _}
   end
 
   test "a draft, an unapproved head, or a request-changes head is never updated" do

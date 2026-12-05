@@ -317,4 +317,39 @@ defmodule Aiur.LandingWatch.ObserverTest do
     observation = %{number: 4999, merge_queue_entry: %{"position" => 4}}
     assert {:ok, [5009, 5414, 5007]} = Observer.prs_ahead(observation, token: "test-gh-token", request_fun: request)
   end
+
+  test "queue snapshot sorts entries and rejects an incomplete page" do
+    for {has_next_page, expected} <- [
+          {false, {:ok, [5009, 5414]}},
+          {true, {:error, :invalid_merge_queue_entries}}
+        ] do
+      request = fn graphql_request ->
+        query = graphql_request[:body]["query"]
+        assert query =~ "entries(first:100)"
+        assert query =~ "pageInfo{hasNextPage}"
+
+        {:ok,
+         %{
+           status: 200,
+           body: %{
+             "data" => %{
+               "repository" => %{
+                 "mergeQueue" => %{
+                   "entries" => %{
+                     "nodes" => [
+                       %{"position" => 2, "pullRequest" => %{"number" => 5414}},
+                       %{"position" => 1, "pullRequest" => %{"number" => 5009}}
+                     ],
+                     "pageInfo" => %{"hasNextPage" => has_next_page}
+                   }
+                 }
+               }
+             }
+           }
+         }}
+      end
+
+      assert expected == Observer.current_queue_prs(token: "test-gh-token", request_fun: request)
+    end
+  end
 end
