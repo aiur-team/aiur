@@ -91,7 +91,9 @@ defmodule Aiur.AgentRunner.TurnCompletion do
     } = turn_context
 
     witness = TurnProgress.witness(prompt, workspace, worker_host, refreshed_issue, opts)
-    {verdict, progress} = TurnProgress.observe(TurnProgress.from_opts(opts), witness)
+    previous = TurnProgress.from_opts(opts)
+    previous = final_turn_baseline(previous, turn_context[:before_turn_limit], witness)
+    {verdict, progress} = TurnProgress.observe(previous, witness)
     cap = noop_turn_cap(opts)
     turn_limit? = is_integer(max_turns) and turn_number >= max_turns
 
@@ -112,6 +114,11 @@ defmodule Aiur.AgentRunner.TurnCompletion do
         {:error, {:optional_command_default_failed, reason}}
     end
   end
+
+  defp final_turn_baseline(progress, %{workspace: digest} = before, %{workspace: digest}) when is_binary(digest),
+    do: %{progress | witness: before}
+
+  defp final_turn_baseline(progress, _before, _after), do: progress
 
   defp apply_optional_command_default(issue) do
     case Commands.nonblocking_question_pause?(issue.identifier) do
@@ -149,7 +156,7 @@ defmodule Aiur.AgentRunner.TurnCompletion do
       {:handoff, result} ->
         result
 
-      :none when is_integer(cap) and progress.consecutive_noops >= cap ->
+      :none when is_integer(cap) and (turn_limit? or progress.consecutive_noops >= cap) ->
         stop_on_noop_bound(turn_context, issue, progress, witness, cap)
 
       :none when turn_limit? ->

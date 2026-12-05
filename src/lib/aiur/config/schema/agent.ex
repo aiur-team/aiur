@@ -101,6 +101,9 @@ defmodule Aiur.Config.Schema.Agent do
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
     # @config-reference config-configuration-agent-00 agent.max_consecutive_noop_turns | integer | 2 | Consecutive continuation turns that changed nothing observable (no commit, no push, no working-tree change, no label change, no new input) before the loop stops and raises a needs-attention alert. Aiur can hand off an open PR to CI wait or human review, including rework whose head is newer than every blocking review. Without an open PR, an idle ticket moves to `agent:error`. A merged PR with no replacement can be handed to human review for a verdict. A stale handoff also moves to `agent:error`. Rework with open findings or an existing draft keeps its review state. After the first no-op turn the worker parks and waits for a queued ticket event or operator message instead of re-prompting (a pushed rework PR is handed off right away); the count survives the wake, so the bound caps wakes that still change nothing. A productive turn resets the count; 0 disables the bound. The park lasts at most two minutes: on timeout the worker resumes with a normal turn and the surviving count still ends an idle ticket. |
     field(:max_consecutive_noop_turns, :integer, default: 2)
+
+    # @config-reference config-configuration-agent-00 agent.declared_wait_alert_after_seconds | integer | 86400 | Seconds a ticket can remain continuously observed in a declared wait before Aiur raises a ticket-scoped attention. The Command or prerequisite continues to gate dispatch. |
+    field(:declared_wait_alert_after_seconds, :integer, default: 86_400)
     # @config-reference config-configuration-agent-00 agent.max_retry_attempts | integer | 3 | Failed-turn retry count. |
     field(:max_retry_attempts, :integer, default: 3)
     # @config-reference config-configuration-agent-00 agent.max_retry_backoff_ms | integer | 300000 | Retry backoff ceiling in milliseconds. |
@@ -384,6 +387,7 @@ defmodule Aiur.Config.Schema.Agent do
         :mix_scheduler_cap,
         :saturation_log_enabled,
         :capacity_starvation_alert_after_seconds,
+        :declared_wait_alert_after_seconds,
         :budget_broker_rate_window_seconds,
         :budget_broker_degraded_retry_threshold,
         :budget_broker_degraded_alert_after_seconds,
@@ -430,6 +434,7 @@ defmodule Aiur.Config.Schema.Agent do
     |> validate_number(:synthetic_load_process_cap, greater_than_or_equal_to: 0)
     |> validate_number(:mix_scheduler_cap, greater_than: 0)
     |> validate_number(:capacity_starvation_alert_after_seconds, greater_than: 0)
+    |> validate_number(:declared_wait_alert_after_seconds, greater_than: 0)
     |> validate_number(:budget_broker_rate_window_seconds, greater_than: 0)
     |> validate_number(:budget_broker_degraded_retry_threshold, greater_than: 0)
     |> validate_number(:budget_broker_degraded_alert_after_seconds, greater_than: 0)

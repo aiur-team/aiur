@@ -108,7 +108,7 @@ defmodule Aiur.Orchestrator.State do
           observed_error_alerts: MapSet.t(),
           active_attention_topics: MapSet.t(),
           waiting_for_human_episodes: %{
-            optional(String.t()) => %{since: DateTime.t(), alerted?: boolean()}
+            optional(String.t()) => %{optional(:kind) => atom(), since: DateTime.t(), alerted?: boolean()}
           },
           observed_error_alert_causes: %{optional(String.t()) => atom()},
           dispatch_capacity_constraints: [map()],

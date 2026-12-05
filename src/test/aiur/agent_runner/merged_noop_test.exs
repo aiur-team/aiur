@@ -155,6 +155,24 @@ defmodule Aiur.AgentRunner.MergedNoopTest do
     refute_received {:ran_turn, _extra}
   end
 
+  for max_turns <- [1, 2, 3] do
+    test "a no-op with a turn limit of #{max_turns} stops redispatch before meeting the no-op count", ctx do
+      issue = issue(ctx, "in-progress")
+
+      assert {:completed, %{state: "error"}} =
+               run_loop(ctx, issue,
+                 run_turn: fn _session, _prompt, _issue, _opts -> {:ok, %{session_id: "short-noop-run"}} end,
+                 max_turns: unquote(max_turns),
+                 max_consecutive_noop_turns: 2,
+                 merged_pr_fetcher: fn _branch -> {:ok, nil} end,
+                 merged_pr_searcher: fn _number -> {:ok, []} end
+               )
+
+      identifier = issue.identifier
+      assert_received {:memory_tracker_state_update, ^identifier, "error"}
+    end
+  end
+
   defp issue(ctx, state), do: %Aiur.Issue{id: "gid-#{ctx.identifier}", identifier: ctx.identifier, state: state, labels: ["agent:#{state}"]}
 
   defp run_loop(ctx, issue, opts) do
