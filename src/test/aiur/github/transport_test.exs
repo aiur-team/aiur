@@ -3,7 +3,7 @@ defmodule Aiur.GitHub.TransportTest do
 
   import ExUnit.CaptureLog
 
-  alias Aiur.GitHub.{CIRecovery, Transport}
+  alias Aiur.GitHub.{CIRecovery, Errors, Transport}
 
   @token_cache_key {Aiur.GitHub.Access.Token, :resolved_token}
 
@@ -289,7 +289,7 @@ defmodule Aiur.GitHub.TransportTest do
              end)
 
     assert {:github, :transport, %{reason: {:finch_stray_response, :status}}} =
-             Aiur.GitHub.Errors.classify_transport_reason({:finch_stray_response, :status})
+             Errors.classify_transport_reason({:finch_stray_response, :status})
   end
 
   test "kills the request worker when its caller exits" do
