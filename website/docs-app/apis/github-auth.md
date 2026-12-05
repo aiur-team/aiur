@@ -7,7 +7,7 @@
 | Comment commands and review-driven rework | Accepted only from configured trusted/daemon/bot accounts, the repository owner, or CODEOWNERS logins verified in the current refresh. |
 | Unresolvable CODEOWNERS | Failed teams contribute no members, including previously trusted members. Status/dashboard show the cause and age; sanitized comments remain visible to the Executor but untrusted bodies never enter agent digests or commands. Incomplete path ownership is unknown. |
 | The agent bot identity | Cannot trigger its own work; its state labels need a prior trusted triage or daemon queue action. |
-| The daemon identity | A daemon label event authorizes dispatch only when it matches a successful queue write recorded in daemon-private local state by `aiur --todo` or ready ticket intake. The daemon login alone does not authorize dispatch; an unrecorded daemon event is treated like any other non-allowlisted label event. |
+| The daemon identity | A daemon label event authorizes dispatch when it matches a queue write recorded in daemon-private local state. `aiur --todo`, ready ticket intake, and orphan recovery of a previously authorized daemon claim can record that evidence. Without a receipt, the daemon login follows the rules for other non-allowlisted actors. |
 
 
 Dispatch alerts and idle rows in `aiur status` and `aiur agents` show the

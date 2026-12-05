@@ -118,6 +118,7 @@ defmodule Aiur.Orchestrator.State do
           dispatch_selection_hold: map() | nil,
           dispatch_selections: [map()],
           dispatch_declines: %{optional(String.t()) => term()},
+          dispatch_selection_failures: map(),
           dispatch_decline_since: map(),
           feature_supply: map(),
           dispatch_capacity_sample: %{
@@ -315,6 +316,7 @@ defmodule Aiur.Orchestrator.State do
     dispatch_selection_hold: nil,
     dispatch_selections: [],
     dispatch_declines: %{},
+    dispatch_selection_failures: %{},
     dispatch_decline_since: %{},
     feature_supply: %{},
     dispatch_capacity_sample: %{

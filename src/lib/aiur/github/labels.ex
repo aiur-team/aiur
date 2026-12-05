@@ -20,7 +20,7 @@ defmodule Aiur.GitHub.Labels do
 
   @base_url "https://api.github.com"
 
-  alias Aiur.GitHub.{IssuePayload, LabelNames}
+  alias Aiur.GitHub.{IssuePayload, LabelNames, LifecycleStatus, StatePolicy}
 
   # Agent lifecycle state suffixes the orchestrator manages. Test-reset cleanup
   # consumes `state_labels/1` directly so this remains the single source.
@@ -72,6 +72,28 @@ defmodule Aiur.GitHub.Labels do
     {status, _category} = IssuePayload.lifecycle_status(nil, labels, prefix)
     status
   end
+
+  @spec orphan_release_labels([String.t()], String.t(), String.t()) :: {[String.t()], String.t() | nil, String.t() | nil}
+  def orphan_release_labels(labels, prefix, target) do
+    slug = StatePolicy.normalize_state(target)
+    retained = Enum.reject(labels, &(IssuePayload.extract_state_labels([&1], prefix) != []))
+
+    retained =
+      case {lifecycle_status(labels, prefix), LifecycleStatus.read("open", [], [slug], prefix)} do
+        {"in_progress", {"open", _}} ->
+          Enum.map(retained, &ready_claim_status_label/1)
+
+        _ ->
+          retained
+      end
+
+    next = [StatePolicy.state_label(prefix, slug) | retained]
+    {status, category} = IssuePayload.lifecycle_status("open", next, prefix)
+    {next, status, category}
+  end
+
+  defp ready_claim_status_label(label), do: if(normalize_claim_label(label) == "status:in_progress", do: "status:open", else: label)
+  defp normalize_claim_label(label), do: label |> String.trim() |> String.downcase()
 
   @doc "Reason labels that may accompany one workflow state label."
   @spec reason_modifier_suffixes() :: [String.t()]
