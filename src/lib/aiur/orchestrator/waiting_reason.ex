@@ -437,6 +437,7 @@ defmodule Aiur.Orchestrator.WaitingReason do
       # human (#2737). The rate-limit fallback resumes it.
       provider_limited?(attrs) -> :provider_limited
       agent_requested_human?(Map.get(attrs, :pause_reason)) -> :waiting_for_human
+      Map.get(attrs, :pause_reason) == :blocker_dependency -> :waiting_for_dependency
       Map.get(attrs, :pause_reason) == :global_pause -> :run_paused
       Map.get(attrs, :work_state) in [:paused, :sleeping] -> :paused
       true -> :active

@@ -47,6 +47,9 @@ defmodule Aiur.Orchestrator.StartupClaimDeclaredWaitTest do
     assert deferred.state == "in-progress"
     assert deferred.lifecycle_status == "deferred"
     assert {:skip, :dependency} = DispatchPolicy.dispatch_candidate_decision(deferred, state)
+    assert :waiting_for_dependency =
+             WaitingReason.for_running(%{tracker_state: deferred.state, work_state: :paused, pause_reason: :blocker_dependency})
+
     refute_received {:release, _, _, _}
 
     cleared = Keyword.put(opts, :cached_blocked_by_fun, fn issue -> {:ok, %{issue | blocked_by: [%{@blocker | state: "done"}]}} end)
