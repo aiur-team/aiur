@@ -129,6 +129,9 @@ The Now band shows active agents between history and the plan, using the same
 card style as the other tickets. It scrolls with the board and pins to the top
 or bottom edge instead of leaving view.
 
+The header counts eligible live and planned tickets toward the remaining total.
+The ETA uses eligible planned tickets. Deferred tickets appear in a separate count.
+
 **Live** scrolls to its place. Minimize keeps state counts
 visible (`live=min`), and a state preset expands it. The clock shows cached
 observation time when stale and `—` when unknown.
