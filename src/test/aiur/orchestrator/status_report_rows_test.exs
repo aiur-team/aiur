@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.StatusReportRowsTest do
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.StatusReason
   alias Aiur.Orchestrator.StatusReport
+  alias Aiur.Orchestrator.StatusReport.HumanWait
   alias Aiur.Workspace.Ownership
   alias Aiur.Workspace.Ownership.Store
 
@@ -396,7 +397,7 @@ defmodule Aiur.Orchestrator.StatusReportRowsTest do
       now = ~U[2026-08-11 12:00:00Z]
       identifier = issue.identifier
       checkpoint = Path.join(tmp_dir, "declared-waits.json")
-      sync = &Aiur.Orchestrator.StatusReport.HumanWait.sync_waiting_for_human_episodes/3
+      sync = &HumanWait.sync_waiting_for_human_episodes/3
 
       assert %{waiting_for_human_episodes: %{^identifier => %{since: ^now, alerted?: false}}} =
                sync.(state, now, checkpoint)

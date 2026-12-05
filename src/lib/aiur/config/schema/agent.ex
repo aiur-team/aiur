@@ -102,7 +102,7 @@ defmodule Aiur.Config.Schema.Agent do
     # @config-reference config-configuration-agent-00 agent.max_consecutive_noop_turns | integer | 2 | Consecutive continuation turns that changed nothing observable (no commit, no push, no working-tree change, no label change, no new input) before the loop stops and raises a needs-attention alert. Aiur can hand off an open PR to CI wait or human review, including rework whose head is newer than every blocking review. Without an open PR, an idle ticket moves to `agent:error`. A merged PR with no replacement can be handed to human review for a verdict. A stale handoff also moves to `agent:error`. Rework with open findings or an existing draft keeps its review state. After the first no-op turn the worker parks and waits for a queued ticket event or operator message instead of re-prompting (a pushed rework PR is handed off right away); the count survives the wake, so the bound caps wakes that still change nothing. A productive turn resets the count; 0 disables the bound. The park lasts at most two minutes: on timeout the worker resumes with a normal turn and the surviving count still ends an idle ticket. |
     field(:max_consecutive_noop_turns, :integer, default: 2)
 
-    # @config-reference config-configuration-agent-00 agent.declared_wait_alert_after_seconds | integer | 86400 | Seconds a ticket can remain continuously observed in a declared wait before Aiur raises a ticket-scoped attention. The Command or prerequisite continues to gate dispatch. |
+    # @config-reference config-configuration-agent-00 agent.declared_wait_alert_after_seconds | integer | 86400 | Seconds from first observing a declared wait to raising a ticket attention. |
     field(:declared_wait_alert_after_seconds, :integer, default: 86_400)
     # @config-reference config-configuration-agent-00 agent.max_retry_attempts | integer | 3 | Failed-turn retry count. |
     field(:max_retry_attempts, :integer, default: 3)
@@ -403,7 +403,7 @@ defmodule Aiur.Config.Schema.Agent do
     |> validate_change(:accounts, &validate_accounts/2)
     |> validate_number(:run_queue_threshold, greater_than: 0)
     |> validate_number(:max_concurrent_builds, greater_than_or_equal_to: 0)
-    |> validate_required([:build_nice])
+    |> validate_required([:build_nice, :declared_wait_alert_after_seconds])
     |> validate_number(:build_nice, greater_than_or_equal_to: 0, less_than_or_equal_to: 19)
     |> validate_number(:build_start_stagger_seconds, greater_than_or_equal_to: 0)
     |> validate_number(:min_free_memory_mb, greater_than: 0)
