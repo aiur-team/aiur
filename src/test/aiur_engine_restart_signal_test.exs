@@ -148,7 +148,7 @@ defmodule AiurEngineRestartSignalTest do
         run_control_rpc() { echo 'handoff RPC unavailable' >&2; return 1; }
         cmd_stop() { echo "STOP:${AIUR_RESTART_HANDOFF_ID:-none}:${AIUR_RESTART_WITHOUT_HANDOFF:-0}" >>"$EVENTS"; }
         dispatch_run() { echo "START:${AIUR_RESTART_WITHOUT_HANDOFF:-0}" >>"$EVENTS"; }
-        cmd_restart --keep-agents --no-build
+        cmd_restart --keep-agents --allow-plain-fallback --no-build
         """,
         [{"EVENTS", events}, {"TMPDIR", tmp}]
       )
