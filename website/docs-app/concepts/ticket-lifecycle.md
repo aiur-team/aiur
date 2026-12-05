@@ -23,6 +23,11 @@ progress), `deferred` (frozen), and `closed` (done).
 An open ticket can still have unresolved dependencies. The readiness flag uses
 the most recent bounded GitHub dependency observation.
 
+When a ticket is selected three times without starting, Aiur raises an attention
+with the last dispatch decline and lets other tickets proceed. It skips the
+ticket for the next three candidate passes. A changed workflow state or label
+set allows immediate reconsideration.
+
 The CI, review, and merge-queue phases retain their own names and timing.
 The following labels continue to drive dispatch and handoff.
 

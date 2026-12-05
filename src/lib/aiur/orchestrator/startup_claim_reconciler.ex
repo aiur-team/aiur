@@ -213,7 +213,7 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler do
         if DispatchPolicy.state_slug(target) == "human-review", do: TransitionAlerts.publish_human_review_handoff(issue, opts)
         state = resolve_release_failure(state, issue, opts)
         state = %{state | claimed: MapSet.delete(state.claimed, issue.id), orphaned_claim_since: Map.delete(state.orphaned_claim_since, issue.identifier)}
-        refreshed = %{issue | state: target, state_labels: [target]}
+        refreshed = Release.released_issue(issue, target)
         {:ok, ClaimChurn.observe(state, refreshed, now_ms(opts)), refreshed}
 
       {:defer, reason} ->
