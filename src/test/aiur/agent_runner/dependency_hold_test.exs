@@ -6,6 +6,7 @@ defmodule Aiur.AgentRunner.DependencyHoldTest do
 
   alias Aiur.AgentRunner.{DependencyHold, QueueDrain, TurnCompletion, TurnLoop}
   alias Aiur.Issue
+  alias Aiur.Orchestrator.DispatchPolicy
 
   defmodule ClaimRecorder do
     use GenServer
@@ -72,12 +73,12 @@ defmodule Aiur.AgentRunner.DependencyHoldTest do
     blocked_opts = Keyword.put(opts(@closed_blocker, "in-progress"), :blocked_ticket_ids_fun, fn -> {:ok, blocked} end)
 
     assert {:done, ^ticket} = TurnLoop.continue_with_issue?(ticket, fetcher, blocked_opts)
-    assert Aiur.Orchestrator.DispatchPolicy.blocked_on_decision?(ticket, blocked)
+    assert DispatchPolicy.blocked_on_decision?(ticket, blocked)
 
     cleared = MapSet.new()
     cleared_opts = Keyword.put(blocked_opts, :blocked_ticket_ids_fun, fn -> {:ok, cleared} end)
     assert {:continue, ^ticket} = TurnLoop.continue_with_issue?(ticket, fetcher, cleared_opts)
-    refute Aiur.Orchestrator.DispatchPolicy.blocked_on_decision?(ticket, cleared)
+    refute DispatchPolicy.blocked_on_decision?(ticket, cleared)
   end
 
   test "an open blocker observed at the no-op bound leaves rework eligible for automatic dispatch" do

@@ -54,7 +54,7 @@ defmodule Aiur.AgentRunner.TurnCompletion do
 
         Logger.info("Reached agent.max_turns for #{Aiur.AgentRunner.issue_context(refreshed_issue)} with issue still active; returning control to orchestrator")
 
-        stop_on_turn_limit(turn_context, refreshed_issue)
+        continue_unless_noop_bound(turn_context, app_session, refreshed_issue, message_handler)
 
       {:done, refreshed_issue} ->
         Logger.info("aiur_autonomous_loop phase=done elapsed_ms=#{Aiur.Boot.elapsed_ms()} identifier=#{refreshed_issue.identifier} reason=issue_inactive")
@@ -93,13 +93,17 @@ defmodule Aiur.AgentRunner.TurnCompletion do
     witness = TurnProgress.witness(prompt, workspace, worker_host, refreshed_issue, opts)
     {verdict, progress} = TurnProgress.observe(TurnProgress.from_opts(opts), witness)
     cap = noop_turn_cap(opts)
+    turn_limit? = is_integer(max_turns) and turn_number >= max_turns
 
     case apply_optional_command_default(refreshed_issue) do
       {:ok, true} when verdict == :noop ->
         TurnLoop.return_completed(turn_context, refreshed_issue)
 
       {:ok, _optional?} when verdict == :noop ->
-        handle_noop_turn(turn_context, app_session, refreshed_issue, progress, witness, cap, message_handler)
+        handle_noop_turn(turn_context, app_session, refreshed_issue, progress, witness, cap, message_handler, turn_limit?)
+
+      {:ok, _optional?} when turn_limit? ->
+        stop_on_turn_limit(turn_context, refreshed_issue)
 
       {:ok, _optional?} ->
         continue_productive_turn(turn_context, app_session, refreshed_issue, progress, turn_number, max_turns, opts)
@@ -140,13 +144,16 @@ defmodule Aiur.AgentRunner.TurnCompletion do
     )
   end
 
-  defp handle_noop_turn(turn_context, app_session, issue, progress, witness, cap, message_handler) do
+  defp handle_noop_turn(turn_context, app_session, issue, progress, witness, cap, message_handler, turn_limit?) do
     case MergedNoop.handoff(turn_context, issue, progress) do
       {:handoff, result} ->
         result
 
       :none when is_integer(cap) and progress.consecutive_noops >= cap ->
         stop_on_noop_bound(turn_context, issue, progress, witness, cap)
+
+      :none when turn_limit? ->
+        stop_on_turn_limit(turn_context, issue)
 
       :none ->
         NoopWait.park(turn_context, app_session, message_handler, issue, progress)
@@ -205,7 +212,7 @@ defmodule Aiur.AgentRunner.TurnCompletion do
         # A no-op park must not reach review past a PR body the handback guard refuses.
         with :allow <- ReworkHandoffGuard.evidence_blockers(issue, "human-review", workspace, turn_context.opts),
              {:ok, decision} <- AgentReviewHandoff.check(issue, "human-review", turn_context.opts) do
-          handoff_noop_without_state(turn_context, issue, progress, witness, cap, decision)
+          finish_noop_handoff(turn_context, issue, progress, witness, cap, decision)
         else
           # Left active, the stopped ticket is redispatched within a minute and
           # loops through the same no-op turns, holding a slot for hours.
@@ -238,7 +245,7 @@ defmodule Aiur.AgentRunner.TurnCompletion do
 
   # A no-op stop with no open PR has nothing to review. Record the reason and
   # leave dispatch with an inactive state. An unreadable PR keeps the review handoff.
-  defp handoff_noop_without_state(turn_context, issue, progress, witness, cap, decision) do
+  defp finish_noop_handoff(turn_context, issue, progress, witness, cap, decision) do
     %{workspace: workspace, worker_host: worker_host, turn_number: turn_number} = turn_context
     reason = "Agent reached the no-op turn limit without making progress."
     fetcher = Keyword.get(turn_context.opts, :open_pr_fetcher, &Aiur.CodeHost.fetch_open_pull_request_for_branch/1)
@@ -247,10 +254,10 @@ defmodule Aiur.AgentRunner.TurnCompletion do
     with {:ok, pr} <- verify_noop_review_snapshot(decision, lookup),
          {:ok, _ready_pr} <- AgentReviewHandoff.prepare(decision, pr, issue.identifier, turn_context.opts),
          :ok <- TicketTransition.write_comment(issue.identifier, reason, writer: :turn_loop),
-         {:ok, review_issue} <- maybe_write_review_state(issue, match?({:skip, :no_open_pr}, lookup)) do
+         {:ok, stopped_issue} <- write_noop_disposition(issue, match?({:skip, :no_open_pr}, lookup)) do
       AgentReviewHandoff.arm(decision, issue, turn_context.opts)
-      emit_noop_bound_alert(review_issue, workspace, worker_host, progress, witness, cap, turn_number)
-      TurnLoop.return_completed(turn_context, review_issue)
+      emit_noop_bound_alert(stopped_issue, workspace, worker_host, progress, witness, cap, turn_number)
+      TurnLoop.return_completed(turn_context, stopped_issue)
     else
       {:error, {:agent_review_evidence_missing, _} = refusal} -> {:error, refusal}
       {:error, {:agent_review_mark_ready_failed, _} = refusal} -> {:error, refusal}
@@ -267,7 +274,7 @@ defmodule Aiur.AgentRunner.TurnCompletion do
   defp verify_noop_review_snapshot(:skip, {:error, _reason}), do: {:ok, nil}
   defp verify_noop_review_snapshot(_decision, {:error, _reason} = error), do: error
 
-  defp maybe_write_review_state(issue, no_open_pr?) do
+  defp write_noop_disposition(issue, no_open_pr?) do
     state = if no_open_pr?, do: "error", else: "human-review"
 
     case TicketTransition.write_state(issue.identifier, state, writer: :turn_loop, expected_state: issue.state) do

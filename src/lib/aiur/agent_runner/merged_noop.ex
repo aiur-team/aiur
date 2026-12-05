@@ -25,9 +25,14 @@ defmodule Aiur.AgentRunner.MergedNoop do
 
   defp merged_pull_request(issue, workspace, opts) do
     open_fetcher = Keyword.get(opts, :open_pr_fetcher, &Aiur.CodeHost.fetch_open_pull_request_for_branch/1)
+    identifier = issue.identifier
 
-    case ReworkGate.open_pr(issue.identifier, open_pr_fetcher: open_fetcher) do
-      {:skip, :no_open_pr} -> MergedPullRequestFinder.find(issue.identifier, workspace_branch(workspace), Keyword.put(opts, :terminal_pr_lookup, true))
+    with {:skip, :no_open_pr} <- ReworkGate.open_pr(identifier, open_pr_fetcher: open_fetcher),
+         branch = workspace_branch(workspace),
+         {:ok, %{} = pr} <- MergedPullRequestFinder.find(identifier, branch, Keyword.put(opts, :terminal_pr_lookup, true)),
+         {:ok, false} <- MergedPullRequestFinder.open_for_ticket(identifier, branch, opts) do
+      {:ok, pr}
+    else
       _open_or_unknown -> {:ok, nil}
     end
   end

@@ -6,7 +6,7 @@ defmodule Aiur.AgentRunner.MergedNoopTest do
   # did the same. Drives the real `run_turns/10` recursion.
   use Aiur.TestSupport
 
-  alias Aiur.AgentRunner.TurnLoop
+  alias Aiur.AgentRunner.{MergedNoop, TurnLoop}
   alias Aiur.Workspace.Provisioner
 
   defmodule FakeOrchestrator do
@@ -113,7 +113,21 @@ defmodule Aiur.AgentRunner.MergedNoopTest do
     refute_received {:memory_tracker_state_update, ^identifier, "todo"}
   end
 
-  test "the configured two no-op turns stop a ticket with no PR", ctx do
+  test "an open replacement on a different branch prevents the old merge handoff", ctx do
+    issue = issue(ctx, "in-progress")
+    replacement = %{"number" => 518, "body" => "Closes ##{issue.identifier}", "head" => %{"ref" => "fix-resume"}}
+
+    opts = [
+      open_pr_fetcher: fn _ -> {:ok, nil} end,
+      merged_pr_fetcher: fn @branch -> {:ok, %{"number" => 517, "body" => "Refs ##{issue.identifier}"}} end,
+      terminal_open_pr_fetcher: fn _ -> {:ok, [replacement]} end
+    ]
+
+    assert :none = MergedNoop.handoff(%{workspace: ctx.workspace, opts: opts}, issue, %{consecutive_noops: 1})
+    refute_received {:memory_tracker_state_update, _, _}
+  end
+
+  test "the configured two no-op turns stop a ticket with no PR even at the turn limit", ctx do
     issue = issue(ctx, "in-progress")
     parent = self()
 
@@ -123,6 +137,7 @@ defmodule Aiur.AgentRunner.MergedNoopTest do
                  send(parent, {:ran_turn, prompt})
                  {:ok, %{session_id: "noop-without-pr"}}
                end,
+               max_turns: 4,
                max_consecutive_noop_turns: Aiur.Config.agent_max_consecutive_noop_turns(),
                merged_pr_fetcher: fn _branch -> {:ok, nil} end,
                merged_pr_searcher: fn _number -> {:ok, []} end
@@ -156,6 +171,7 @@ defmodule Aiur.AgentRunner.MergedNoopTest do
           max_consecutive_noop_turns: 3,
           noop_backoff_ms: 0,
           open_pr_fetcher: fn _ -> {:ok, nil} end,
+          terminal_open_pr_fetcher: fn _ -> {:ok, []} end,
           resumed: true
         ],
         opts
@@ -171,7 +187,7 @@ defmodule Aiur.AgentRunner.MergedNoopTest do
       ctx.orchestrator,
       nil,
       1,
-      nil
+      opts[:max_turns]
     )
   end
 end
