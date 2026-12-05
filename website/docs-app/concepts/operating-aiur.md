@@ -221,9 +221,10 @@ dump path is writable before launch. Both variables are removed from agent and
 build children so only the daemon owns that evidence.
 
 A native crash such as a segmentation fault cannot write an Erlang crash dump.
-Aiur raises the daemon's soft core-file limit to its inherited hard limit
-before starting the BEAM; whether the OS retains a core still depends on its
-`core_pattern` and systemd-coredump policy.
+Fresh launches set both OS core-file limits to zero for tmux, the daemon, and
+workers. A plain restart replaces the running workers and tmux servers that
+`--keep-agents` preserves. Host `core_pattern` and systemd-coredump policies can
+still affect native crash capture.
 
 ## Usage and account meters
 
