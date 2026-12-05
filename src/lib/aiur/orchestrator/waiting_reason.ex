@@ -92,7 +92,8 @@ defmodule Aiur.Orchestrator.WaitingReason do
   @doc false
   @spec attach(map(), map(), map()) :: map()
   def attach(row, state, entry \\ %{}) do
-    row = attach_lifecycle_status(row, state)
+    issue = state.last_polled_issues[row.issue_id]
+    row = if match?(%Issue{}, issue) and issue.state == row[:tracker_state], do: Map.put(row, :lifecycle_status, issue.lifecycle_status), else: row
     now = DateTime.utc_now()
     facts = Map.merge(entry, row) |> Map.merge(wait_facts(row, state, now))
     waiting = row.waiting_reason |> describe(facts) |> fence_wait(entry)
@@ -103,15 +104,6 @@ defmodule Aiur.Orchestrator.WaitingReason do
     |> Map.put(:dispatch_wait, Dispatch.for_row(row, state, now))
     |> Reasons.project(GitHubConfig.label_prefix())
   end
-
-  defp attach_lifecycle_status(%{issue_id: id, tracker_state: tracker_state} = row, state) do
-    case state.last_polled_issues[id] do
-      %Issue{state: ^tracker_state, lifecycle_status: status} -> Map.put(row, :lifecycle_status, status)
-      _ -> row
-    end
-  end
-
-  defp attach_lifecycle_status(row, _state), do: row
 
   defp wait_facts(row, state, now) do
     release = Map.get(state.released_claims, row.issue_id) || %{}
