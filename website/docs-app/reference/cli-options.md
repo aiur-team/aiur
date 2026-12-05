@@ -7,7 +7,6 @@ This table lists flags accepted by the release parser and shared launcher. See t
 | Syntax | Default or important interaction | Runnable example | <!-- generated-reference:cli-run-options -->
 | --- | --- | --- |
 | `aiur --all` | Includes all matching results instead of the default subset. | `aiur --all` |
-| `aiur restart --keep-agents --allow-plain-fallback` | Lets a keep-agents restart fall back to a plain restart (agents killed) when the handoff preflight fails after its retries. Without it the restart refuses and leaves the daemon running. | `aiur restart --keep-agents --allow-plain-fallback` |
 | `aiur --bg` | Starts detached headless execution. Against an existing live session it exits successfully and names bare `aiur` as the attach command. A default headless session has no agent-list or chat panes; use the dashboard or control commands. | `aiur --bg` |
 | `aiur --blocking` | Marks a supported command as blocking. | `aiur --blocking` |
 | `aiur --body TEXT` | Uses the supplied text as a command body. | `aiur --body 'Investigate this issue'` |
@@ -67,6 +66,7 @@ This table lists flags accepted by the release parser and shared launcher. See t
 | `aiur operator-relay-answer ID --answer Q=ID --answer-text Q=TEXT --answers-file PATH` | Per-question answers for a multi-question Command, with the same rules as `executor-answer`. | `aiur operator-relay-answer dec_123 --expected-version 1 --answer scope=core --answer order=last --quote "core, last" --relayed-by exec-1 --idempotency-key relay-1` |
 | `aiur operator-relay-answer ID --quote TEXT --relayed-by EXECUTOR` | Both flags are required: preserve verbatim operator words and the recording Executor identity. Requires the relay config gate, version, choice and idempotency key. | `aiur operator-relay-answer dec_123 --expected-version 1 --option keep --quote 'keep them' --relayed-by attended-executor --idempotency-key palette-1` |
 | `aiur redispatch 142 --backend codex` | Selects a backend for a ticket redispatch. | `aiur redispatch 142 --backend codex` |
+| `aiur restart --keep-agents --allow-plain-fallback` | Lets a keep-agents restart fall back to a plain restart (agents killed) when the handoff preflight fails after its retries. Without it the restart refuses and leaves the daemon running. | `aiur restart --keep-agents --allow-plain-fallback` |
 
 When GitHub REST omits a todo ticket, the dispatcher can recover it through
 GraphQL on the next candidate poll. `aiur status` shows why a ticket

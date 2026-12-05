@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# @cli-reference aiur restart --keep-agents --allow-plain-fallback|Lets a keep-agents restart fall back to a plain restart (agents killed) when the handoff preflight fails after its retries. Without it the restart refuses and leaves the daemon running.|aiur restart --keep-agents --allow-plain-fallback
 # @cli-reference aiur executor-attach --check [--json]|Diagnose Executor attachment without changing it; exit 1 for fail or unknown.|aiur executor-attach --check --json
 # @cli-reference aiur executor-attach --harness claude|Required: explicitly select claude or codex.|aiur executor-attach --harness claude
 # @cli-reference aiur executor-attach --harness claude --print-config|Prints hooks instead of installing them; Codex always prints.|aiur executor-attach --harness claude --print-config
