@@ -226,7 +226,7 @@ defmodule Aiur.AgentRunner.TurnCompletion do
   @doc false
   @spec complete_noop_bound_without_handoff(map(), Issue.t(), map(), map(), pos_integer()) :: term()
   def complete_noop_bound_without_handoff(turn_context, issue, progress, witness, cap) do
-    if ci_pending_at_head?(issue, turn_context.opts) do
+    if DispatchPolicy.normalize_issue_state(issue.state) != "rework" and ci_pending_at_head?(issue, turn_context.opts) do
       wait_for_ci_at_noop_bound(turn_context, issue, progress, witness, cap)
     else
       complete_noop_bound_without_ci_wait(turn_context, issue, progress, witness, cap)
@@ -234,7 +234,8 @@ defmodule Aiur.AgentRunner.TurnCompletion do
   end
 
   # #8740: a worker that pushed and is only waiting on CI is not stuck; the CI
-  # lifecycle resumes it on the result. Unreadable CI or PR keeps the old stop.
+  # lifecycle resumes it on the result. Unreadable CI or PR keeps the old stop;
+  # rework keeps it too, since a head's red checks wake the lifecycle only once.
   defp ci_pending_at_head?(issue, opts) do
     fetcher = Keyword.get(opts, :commit_ci_status_fetcher, &GitHubClient.fetch_commit_ci_status/1)
 
