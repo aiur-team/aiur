@@ -13,6 +13,7 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.PersistenceAndPollTest do
   alias Aiur.Orchestrator
   alias Aiur.Orchestrator.Dispatcher
   alias Aiur.Orchestrator.Dispatcher.BudgetTrip
+  alias Aiur.Orchestrator.Dispatcher.ClaimChurn
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.FeatureSupply
   alias Aiur.Orchestrator.TrackerTasks
@@ -181,11 +182,15 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.PersistenceAndPollTest do
   end
 
   @tag config: @enabled
-  test "the lifetime latch attention reaches the central alert feed" do
-    # Keep the informational latch event durable and visible centrally.
-    issue = %Issue{id: @issue_id, identifier: "repo#lifetime-central"}
+  test "the lifetime latch raises one actionable attention with spend and transitions" do
+    issue = %Issue{id: @issue_id, identifier: "repo#lifetime-central", state: "in-progress"}
     state = dispatch_n(%Orchestrator.State{}, 10)
     assert {:trip, state} = run(state, 11 * (@window_ms + 1))
+
+    state =
+      state
+      |> ClaimChurn.observe(%{issue | state: "todo"}, 0)
+      |> ClaimChurn.observe(issue, 1)
 
     # Alerts only route to a workspace log when that workspace directory
     # exists, which is true for any ticket that has run. Create it so this
@@ -194,13 +199,20 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.PersistenceAndPollTest do
     File.mkdir_p!(workspace)
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(workspace) end)
 
-    Dispatcher.persist_lifetime_trip(state, issue, fn _identifier, _target_state -> :ok end)
+    # A failing write still holds dispatch. Retrying it must park the ticket
+    # without raising a second attention.
+    state = Dispatcher.persist_lifetime_trip(state, issue, fn _, _ -> {:error, :unavailable} end)
+    state = Dispatcher.persist_lifetime_trip(state, issue, fn _, "needs-triage" -> :ok end)
+    assert thrash_budget(state)[@issue_id].durable_latch_applied
 
     topic = "ticket.repo#lifetime-central.agent.attention.error-lifetime_latch"
 
-    alert = Enum.find(AlertFeed.list(roots: []), &(&1["topic"] == topic))
-    assert alert["needs_attention"] == false
-    assert alert["severity"] == "info"
+    assert [alert] = Enum.filter(AlertFeed.list(roots: []), &(&1["topic"] == topic))
+    assert alert["needs_attention"]
+    assert alert["severity"] == "warning"
+    assert alert["message"] =~ "repo#lifetime-central"
+    assert alert["message"] =~ "10/10 lifetime dispatches"
+    assert alert["message"] =~ "todo → in-progress"
 
     assert command = Enum.find(DecisionStore.list(), &(&1.ticket.identifier == issue.identifier and &1.kind == "stalled_root"))
     assert command.context.short_summary =~ "lifetime dispatch limit"

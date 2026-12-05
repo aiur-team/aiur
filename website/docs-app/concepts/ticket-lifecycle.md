@@ -132,11 +132,18 @@ Healthy prerequisites and manual holds do not trigger reminders. An unattended
 run shows the Command in Needs you. The sweep runs while dispatch is unpaused.
 Confirmed recovery withdraws the Command. A later stall opens a fresh Command.
 
-The lifetime dispatch latch parks the ticket for triage and uses the same
-recovery Command. Choose retry, re-plan, split, remove an edge, or close to
-record the plan. Apply it through the existing tracker or Aiur controls. To
-retry a latched ticket, first run `aiur reset-budget <ticket>`.
+The lifetime dispatch budget counts a dispatch when its worker first attempts a
+provider turn. Claim releases and startup failures before a turn leave the
+budget untouched. The lifetime latch raises an attention with the count and up
+to eight recent observed state transitions and parks the ticket for triage.
 
+The recovery Command records the plan to retry, re-plan, split, remove an edge,
+or close. Apply the plan through the tracker or Aiur controls. To retry a latched
+ticket, first run `aiur reset-budget <ticket>`.
+
+More than five observed flips between `todo` and `in-progress` in 30 minutes
+without a worker turn raise one attention and defer claim release and dispatch
+for 30 minutes. Aiur retries after the backoff.
 
 ## Review and outcome gates
 

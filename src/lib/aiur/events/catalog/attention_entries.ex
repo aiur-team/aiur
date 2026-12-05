@@ -18,6 +18,8 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
     {"ticket.*.agent.attention.before_run_resume_exhausted", "orchestration"},
     # aiur/orchestrator/retry_engine/hold_streak.ex
     {"ticket.*.agent.attention.budget-hold-persistent", "orchestration"},
+    {"ticket.*.agent.attention.claim_churn", "orchestration"},
+    {"ticket.*.agent.attention.claim_churn.resolved", "orchestration"},
     # aiur/control_cli/pending_commands.ex
     {"ticket.*.agent.attention.command_dropped", "control-cli"},
     # aiur/orchestrator/operator_messages/command_wake.ex

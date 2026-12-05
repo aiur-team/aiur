@@ -11,7 +11,9 @@ defmodule Aiur.Orchestrator.Dispatcher.Budgets do
   alias Aiur.Issue
   alias Aiur.Orchestrator.CiLifecycle
   alias Aiur.Orchestrator.Dispatcher.BudgetTrip
+  alias Aiur.Orchestrator.Dispatcher.ClaimChurn
   alias Aiur.Orchestrator.Dispatcher.Launch
+  alias Aiur.Orchestrator.RetryEngine
   alias Aiur.Orchestrator.Slots
   alias Aiur.Orchestrator.State
   alias Aiur.Toolchain
@@ -123,12 +125,8 @@ defmodule Aiur.Orchestrator.Dispatcher.Budgets do
   #
   # The window counter is the loop-frequency guard and counts every dispatch
   # attempt. The lifetime counter is the structural-stuck latch and counts
-  # only dispatches that actually survived provisioning (see
-  # `record_dispatch_committed/2`) — a preflight / prewarm / tracker-auth
-  # failure never reaches the runner's commit point, so it never bills the
-  # ticket a lifetime unit. The gate checks both but increments neither
-  # persistable lifetime: a latched ticket trips before paying workspace
-  # clone cost.
+  # only dispatches that attempt a provider turn. The gate checks lifetime
+  # before provisioning, and the worker commits spend at its first attempt.
   @spec check_thrash_budget(State.t(), String.t(), integer()) ::
           {:ok, State.t()} | {:trip, State.t()}
   def check_thrash_budget(%State{} = state, issue_id, now_ms) do
@@ -157,12 +155,25 @@ defmodule Aiur.Orchestrator.Dispatcher.Budgets do
   end
 
   @doc false
-  # Commits a lifetime dispatch unit for a ticket whose runner has survived
-  # provisioning (workspace created, session about to start). This is the
-  # ONLY place the lifetime counter grows: preflight, prewarm-gate, and
-  # tracker-auth failures never reach it, so infrastructure faults no longer
-  # walk a ticket to the latch without it ever doing agent work (#1453).
-  # Returns `state` unchanged when the latch is disabled (`0`).
+  @spec record_worker_turn(State.t(), String.t(), pid()) :: State.t()
+  def record_worker_turn(state, issue_id, pid) do
+    case Map.get(state.running, issue_id) do
+      %{pid: ^pid, worker_turn_attempted?: true} ->
+        ClaimChurn.note_turn(state, issue_id)
+
+      %{pid: ^pid} ->
+        state
+        |> put_in([Access.key(:running), issue_id, :worker_turn_attempted?], true)
+        |> ClaimChurn.note_turn(issue_id)
+        |> record_dispatch_committed(issue_id)
+        |> RetryEngine.clear_budget_hold_streak(issue_id)
+
+      _ ->
+        state
+    end
+  end
+
+  @doc false
   @spec record_dispatch_committed(State.t(), String.t()) :: State.t()
   def record_dispatch_committed(%State{} = state, issue_id) when is_binary(issue_id) do
     case Config.agent_max_dispatches_per_ticket() do
@@ -237,8 +248,8 @@ defmodule Aiur.Orchestrator.Dispatcher.Budgets do
 
   defp budget_trip_reason(entry) do
     cond do
-      entry.count > Config.codex_thrash_max_per_window() -> :window
       lifetime_exhausted?(entry) -> :lifetime
+      entry.count > Config.codex_thrash_max_per_window() -> :window
       true -> nil
     end
   end
@@ -266,6 +277,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Budgets do
         }
 
     spent
+    |> Map.put(:lifetime, candidate.lifetime)
     |> Map.put(:tripped, reason)
     |> Map.put(:alert_emitted, false)
   end

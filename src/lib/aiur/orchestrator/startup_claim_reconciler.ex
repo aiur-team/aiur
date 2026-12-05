@@ -10,6 +10,7 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler do
 
   alias Aiur.{Issue, Signal}
   alias Aiur.Orchestrator.{CiLifecycle, DispatchPolicy, Lifecycle, Reconciler, State, TrackerTasks}
+  alias Aiur.Orchestrator.Dispatcher.ClaimChurn
   alias Aiur.Orchestrator.IssueSync.TransitionAlerts
   alias Aiur.Orchestrator.StartupClaimReconciler.{BootMarker, Observation, Release}
   alias Aiur.Ownership
@@ -86,6 +87,7 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler do
   end
 
   defp do_run_pass(%State{} = state, issues, opts) do
+    state = ClaimChurn.advance_clock(state, now_ms(opts))
     state = Observation.observe(state, issues, opts)
     live_identifiers = live_runtime_identifiers(state.running)
 
@@ -108,9 +110,18 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler do
   defp reconcile_issue(%State{} = state, %Issue{identifier: identifier} = issue, live_identifiers, opts)
        when is_binary(identifier) do
     case Ownership.view_status(issue, opts) do
-      :unknown -> {:retry, state, issue}
-      :foreign -> {:ok, state, issue}
-      :allowed -> if Aiur.Instance.skip?(identifier, issue.labels, :orphan_claim), do: {:ok, state, issue}, else: reconcile_owned(state, issue, live_identifiers, opts)
+      :unknown ->
+        {:retry, state, issue}
+
+      :foreign ->
+        {:ok, state, issue}
+
+      :allowed ->
+        if Aiur.Instance.skip?(identifier, issue.labels, :orphan_claim) do
+          {:ok, state, issue}
+        else
+          state |> ClaimChurn.observe(issue, now_ms(opts)) |> reconcile_owned(issue, live_identifiers, opts)
+        end
     end
   end
 
@@ -202,7 +213,8 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler do
         if DispatchPolicy.state_slug(target) == "human-review", do: TransitionAlerts.publish_human_review_handoff(issue, opts)
         state = resolve_release_failure(state, issue, opts)
         state = %{state | claimed: MapSet.delete(state.claimed, issue.id), orphaned_claim_since: Map.delete(state.orphaned_claim_since, issue.identifier)}
-        {:ok, state, %{issue | state: target, state_labels: [target]}}
+        refreshed = %{issue | state: target, state_labels: [target]}
+        {:ok, ClaimChurn.observe(state, refreshed, now_ms(opts)), refreshed}
 
       {:defer, reason} ->
         entry = Map.get(state.startup_claim_reconciliation_failures, issue.identifier, %{})
@@ -409,11 +421,10 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler do
     end
   end
 
-  defp backing_off?(%State{} = state, %Issue{identifier: identifier}, opts) do
-    case Map.get(state.startup_claim_reconciliation_failures, identifier) do
-      %{retry_at: retry_at} -> now_ms(opts) < retry_at
-      _other -> false
-    end
+  defp backing_off?(%State{} = state, %Issue{id: id, identifier: identifier}, opts) do
+    now = now_ms(opts)
+    retry_at = get_in(state.startup_claim_reconciliation_failures, [identifier, :retry_at])
+    ClaimChurn.holding?(state, id, now) or (is_integer(retry_at) and now < retry_at)
   end
 
   defp now_ms(opts), do: Keyword.get(opts, :now_ms, System.monotonic_time(:millisecond))

@@ -61,8 +61,8 @@ defmodule Aiur.LifetimeDispatchBudgetCase do
 
   def with_thrash_budget(state, budget), do: put_in(state.dispatch_recovery.codex_thrash_budget, budget)
 
-  # A committed dispatch = the gate passes (window) + the runner survives
-  # provisioning (lifetime commit). Each sits in its own lapsed window, so the
+  # A committed dispatch = the gate passes (window) + the runner attempts
+  # a turn (lifetime commit). Each sits in its own lapsed window, so the
   # per-window breaker never trips — exactly the #1091 shape (85 cold
   # dispatches, none circuit-broken) that the lifetime latch exists to bound.
   def dispatch_n(state, n) do

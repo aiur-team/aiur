@@ -158,6 +158,7 @@ defmodule Aiur.AgentRunner.QueueTurn do
     aiur_turn_id = TurnStreams.open(issue)
 
     :ok = Dispatch.reset_turn_quotas()
+    MessageHandler.send_worker_turn_attempted(codex_update_recipient, issue)
 
     result =
       coding_agent_run_turn(opts).(

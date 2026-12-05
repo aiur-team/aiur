@@ -159,6 +159,8 @@ defmodule Aiur.AgentRunner.TurnLoop do
 
     result =
       try do
+        MessageHandler.send_worker_turn_attempted(codex_update_recipient, issue)
+
         coding_agent_run_turn(opts).(
           app_session,
           prompt,
