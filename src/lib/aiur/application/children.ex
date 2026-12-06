@@ -376,10 +376,9 @@ defmodule Aiur.Application.Children do
           Aiur.Gateway.PlacementCache
         ] ++
         List.wrap(ProjectChildren.local_merge_queue_child(github_tracker?)) ++
-        [Aiur.TicketLedger.Monitor]
+        [Aiur.TicketLedger.Monitor, Aiur.Gateway.SnapshotCache]
     )
     |> with_projects(projects, recording?)
-    |> Kernel.++([Aiur.Gateway.SnapshotCache])
   end
 
   # `projects:` empty leaves today's tree untouched. Otherwise the machine list drops
