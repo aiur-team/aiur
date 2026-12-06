@@ -73,14 +73,19 @@ defmodule Aiur.AgentAiurLauncher do
   defp worker_version(workspace) do
     path = Enum.join([AgentCommandInstaller.bin_dir(workspace, @relative_bin_dir), System.get_env("PATH", "")], ":")
 
-    task = Task.async(fn -> System.cmd("aiur", ["--version"], env: [{"PATH", path}], stderr_to_stdout: true) end)
+    task = Task.async(fn -> run_version(path) end)
 
     case Task.yield(task, 10_000) || Task.shutdown(task, :brutal_kill) do
+      {:ok, {:missing, reason}} -> {:error, reason}
       {:ok, {output, 0}} -> {:ok, output}
       {:ok, {output, status}} -> {:error, {:exit, status, output}}
       _timeout -> {:error, :timeout}
     end
+  end
+
+  defp run_version(path) do
+    System.cmd("aiur", ["--version"], env: [{"PATH", path}], stderr_to_stdout: true)
   rescue
-    error in ErlangError -> {:error, error.original}
+    error in ErlangError -> {:missing, error.original}
   end
 end
