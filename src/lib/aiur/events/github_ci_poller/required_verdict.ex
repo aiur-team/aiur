@@ -104,7 +104,7 @@ defmodule Aiur.Events.GithubCIPoller.RequiredVerdict do
   def finished_unpassed(required, runs, statuses) do
     for check <- required,
         not passed?(check, runs, statuses),
-        run <- [Enum.find(runs, &(Map.get(&1, "name") == check.name and Map.get(&1, "status") == "completed"))],
+        run <- [Enum.find(runs, &unpassed_run?(&1, check))],
         run != nil do
       %{
         id: run["id"],
@@ -116,6 +116,12 @@ defmodule Aiur.Events.GithubCIPoller.RequiredVerdict do
         excerpt: nil
       }
     end
+  end
+
+  defp unpassed_run?(run, %{name: name, app_id: app_id}) do
+    Map.get(run, "name") == name and Map.get(run, "status") == "completed" and
+      Map.get(run, "conclusion") not in ~w(success neutral) and
+      (app_id in [nil, -1] or get_in(run, ["app", "id"]) == app_id)
   end
 
   # With no required checks configured, every failure decides. A failed read
