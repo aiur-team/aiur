@@ -1,0 +1,24 @@
+{
+  "experiment_id": "2026-12-03-p1_simplify_and_stabilize___8614__vs_baseline",
+  "post_hoc": true,
+  "post_hoc_disclosure": "Registered after results were read (first_results_read_at 2026-12-06T02:28:08Z, report/contract.json). Not blind. Hypothesis, MDE and choices below were fixed from the spec and the before-window baseline only, but the author had access to the after window.",
+  "hypothesis": "After the P1 simplify-and-stabilize deploy (2026-12-03T14:12:07Z), delivery-speed/creation_to_final_merge decreases by at least 30% (ticket creation to final merge) versus the 14-day before window.",
+  "primary": [{"ref": "delivery-speed/creation_to_final_merge", "direction": "decrease"}],
+  "secondary": [
+    {"ref": "delivery-speed/no_progress_hours", "direction": "decrease"},
+    {"ref": "delivery-speed/hung_tickets", "direction": "decrease"}
+  ],
+  "guardrails": [],
+  "alpha": 0.05,
+  "secondary_correction": {"method": "bh", "q": 0.05},
+  "mde": {"metric": "delivery-speed/creation_to_final_merge", "relative": -0.30},
+  "power_target": 0.8,
+  "planned_n_per_cohort": 148,
+  "planned_n_source": "analytics/lib/analytics/stats/power.py estimate(), 137 completed before-window creation_to_final_merge values, mde 0.30, seed_from(experiment_id, 'creation_to_final_merge', 'power-plan'). Noether n = 148, simulated n = 148. At MDE 0.50 the plan gives n = 46.",
+  "projected_readiness": "about 2026-12-18 (148 at roughly 9.8 completed tickets per day in the before window, counted from the change time)",
+  "baseline_snapshot_sha256_prefix": "c2c8757756ab",
+  "strata": ["complexity"],
+  "exclusions": [],
+  "stopping_rule": "One confirmatory analysis at planned n per cohort; earlier reports are descriptive.",
+  "caveat": "Before-window coverage is partial (github_source_incomplete, 95 filtered); 70 of 207 before observations are censored. The power plan uses completed values only and ignores censoring."
+}
