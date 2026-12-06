@@ -9,7 +9,6 @@ defmodule Aiur.Orchestrator.OptimisticGuard do
     records
     |> Enum.reject(&(&1["status"] == "closed"))
     |> Enum.map(&drop_self_edges/1)
-    |> Enum.reject(&(&1["blockers"] == []))
     |> Enum.flat_map(&decide_record(&1, observations, now_ms, opts))
   end
 

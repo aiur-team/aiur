@@ -199,7 +199,9 @@ defmodule Aiur.Orchestrator.OptimisticGuardTest do
   test "a self-edge never parks the ticket as its own failed blocker (#8751)" do
     row = %{record() | "blockers" => [%{"id" => "11"}]}
     observation = Map.put(healthy(), :edges, %{"11" => MapSet.new()})
-    assert [] = OptimisticGuard.decide([row], %{"11" => observation}, @now, [])
+    actions = OptimisticGuard.decide([row], %{"11" => observation}, @now, [])
+    refute park?(actions)
+    refute Enum.any?(actions, &match?({:attention, _, _, _}, &1))
   end
 
   defp decide(row, observation, opts \\ []), do: OptimisticGuard.decide([row], %{"10" => observation}, @now, opts)
