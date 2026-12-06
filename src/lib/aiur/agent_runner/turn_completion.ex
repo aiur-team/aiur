@@ -11,6 +11,7 @@ defmodule Aiur.AgentRunner.TurnCompletion do
     DependencyHold,
     GitHubRefreshOutage,
     MergedNoop,
+    NoopFloor,
     NoopWait,
     ReworkFindings,
     ReworkHandoff,
@@ -170,16 +171,26 @@ defmodule Aiur.AgentRunner.TurnCompletion do
       {:handoff, result} ->
         result
 
-      :none when is_integer(cap) and (turn_limit? or progress.consecutive_noops >= cap) ->
-        stop_on_noop_bound(turn_context, issue, progress, witness, cap)
-
-      :none when turn_limit? ->
-        stop_on_turn_limit(turn_context, issue)
-
       :none ->
-        NoopWait.park(turn_context, app_session, message_handler, issue, progress)
+        if noop_bound_tripped?(turn_context, progress, cap, turn_limit?) do
+          stop_on_noop_bound(turn_context, issue, progress, witness, cap)
+        else
+          park_or_stop_on_turn_limit(turn_context, app_session, message_handler, issue, progress, turn_limit?)
+        end
     end
   end
+
+  defp noop_bound_tripped?(_context, _progress, cap, _turn_limit?) when not is_integer(cap), do: false
+  defp noop_bound_tripped?(_context, _progress, _cap, true), do: true
+
+  defp noop_bound_tripped?(context, progress, cap, false),
+    do: progress.consecutive_noops >= cap and NoopFloor.stalled?(progress, context)
+
+  defp park_or_stop_on_turn_limit(turn_context, _app_session, _message_handler, issue, _progress, true),
+    do: stop_on_turn_limit(turn_context, issue)
+
+  defp park_or_stop_on_turn_limit(turn_context, app_session, message_handler, issue, progress, false),
+    do: NoopWait.park(turn_context, app_session, message_handler, issue, progress)
 
   # The bound must leave a durable record, not a bare `Logger.info` (#2797): a
   # ticket-scoped needs-attention alert naming the ticket, the count, and the
