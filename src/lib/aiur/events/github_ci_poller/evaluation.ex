@@ -135,7 +135,7 @@ defmodule Aiur.Events.GithubCIPoller.Evaluation do
         if Enum.all?(required, &RequiredVerdict.passed?(&1, runs, statuses)) do
           result
         else
-          Map.merge(result, %{decision: :pending, pending_reason: :required_checks_incomplete})
+          settle_unpassed_required(result, required, runs, statuses)
         end
 
       {false, false, {:error, reason}} ->
@@ -148,6 +148,15 @@ defmodule Aiur.Events.GithubCIPoller.Evaluation do
   end
 
   defp enforce_passed(result, _runs, _statuses, _pr, _opts), do: result
+
+  # Every check run is complete here, so a required check that finished skipped
+  # (or otherwise unsuccessful) can never pass: it fails the head (#8749).
+  defp settle_unpassed_required(result, required, runs, statuses) do
+    case RequiredVerdict.finished_unpassed(required, runs, statuses) do
+      [] -> Map.merge(result, %{decision: :pending, pending_reason: :required_checks_incomplete})
+      failures -> Map.merge(result, %{decision: :failed, failures: failures})
+    end
+  end
 
   @doc """
   Decides a ready PR red once a required check has failed, without waiting for

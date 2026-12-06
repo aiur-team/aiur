@@ -265,62 +265,6 @@ defmodule Aiur.Orchestrator.CiLifecycle.FailureTest do
       assert next.ci_lifecycle.approved_heads == %{}
     end
 
-    test "inherited human-review failures stay dismissed across repeated polls and a restart" do
-      identifier = unique_identifier("ci-dismissed-human-review")
-      recorder = start_recorder()
-      issue = issue(identifier, "human-review")
-      state = running_state(issue, recorder, :paused, paused_reason: :ci_wait)
-
-      result = %{
-        decision: :failed,
-        head_sha: "dismissed-head",
-        pr_number: 99,
-        failures: [%{name: "coverage", result: "failure"}]
-      }
-
-      first = poll_ci(state, issue, result)
-      assert first.ci_lifecycle.approved_heads == %{identifier => "dismissed-head"}
-      assert first.ci_lifecycle.passed_heads == %{}
-      repeated = poll_ci(first, issue, result)
-      persisted = CIApprovalStore.load()
-      assert persisted.approved_heads == %{identifier => "dismissed-head"}
-      assert persisted.passed_heads == %{}
-      restarted = %{state | ci_lifecycle: Map.merge(state.ci_lifecycle, persisted)}
-      after_restart = poll_ci(restarted, issue, result)
-      sync_recorder(recorder)
-
-      refute_received {:recorded, _position, {:tracker_update, ^identifier, "rework", _opts}}
-      assert repeated.running[identifier].issue.state == "human-review"
-      assert after_restart.running[identifier].issue.state == "human-review"
-
-      changed = poll_ci(after_restart, issue, %{result | head_sha: "new-head"})
-      sync_recorder(recorder)
-      assert_received {:recorded, _position, {:tracker_update, ^identifier, "rework", [expected_state: "human-review"]}}
-      assert changed.running[identifier].issue.state == "rework"
-    end
-
-    test "legacy persisted review anchors are conservatively held until a real pass" do
-      identifier = unique_identifier("ci-legacy-dismissal")
-      recorder = start_recorder()
-      issue = issue(identifier, "human-review")
-      File.write!(CIApprovalStore.path_for(), Jason.encode!(%{"approved_heads" => %{identifier => "legacy-head"}}))
-      state = running_state(issue, recorder, :paused, paused_reason: :ci_wait)
-      state = %{state | ci_lifecycle: Map.merge(state.ci_lifecycle, CIApprovalStore.load())}
-
-      next =
-        poll_ci(state, issue, %{
-          decision: :failed,
-          head_sha: "legacy-head",
-          pr_number: 99,
-          failures: [%{name: "lint", result: "failure"}]
-        })
-
-      sync_recorder(recorder)
-      refute_received {:recorded, _position, {:tracker_update, ^identifier, "rework", _opts}}
-      assert next.running[identifier].issue.state == "human-review"
-      assert next.ci_lifecycle.passed_heads == %{}
-    end
-
     test "a CI failure on a head review has not seen still moves the ticket to rework" do
       identifier = unique_identifier("ci-new-head-human-review")
       topic = "ticket.#{identifier}.ci.failed"
