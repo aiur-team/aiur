@@ -23,7 +23,8 @@ defmodule Aiur.Gateway.SnapshotCacheTest do
 
          ^peer, "etag" ->
            send(parent, {:waiting_peer, self()})
-           Process.sleep(:infinity)
+           # Hang until the cache's deadline kills this fetch task.
+           receive do: (:never_sent -> :ok)
        end,
        clock: fn -> Agent.get(clock, & &1) end,
        interval: 60_000,
