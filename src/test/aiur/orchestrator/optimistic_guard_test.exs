@@ -195,6 +195,15 @@ defmodule Aiur.Orchestrator.OptimisticGuardTest do
   defp stringify(facts), do: Map.new(facts, fn {key, value} -> {to_string(key), value} end)
 
   defp attention?(actions), do: Enum.any?(actions, &match?({:attention, _, _, _}, &1))
+
+  test "a self-edge never parks the ticket as its own failed blocker (#8751)" do
+    row = %{record() | "blockers" => [%{"id" => "11"}]}
+    observation = Map.put(healthy(), :edges, %{"11" => MapSet.new()})
+    actions = OptimisticGuard.decide([row], %{"11" => observation}, @now, [])
+    refute park?(actions)
+    refute Enum.any?(actions, &match?({:attention, _, _, _}, &1))
+  end
+
   defp decide(row, observation, opts \\ []), do: OptimisticGuard.decide([row], %{"10" => observation}, @now, opts)
   defp record(facts \\ %{}), do: %{"ticket" => "11", "status" => "running", "blockers" => [Map.merge(%{"id" => "10"}, facts)], "counters" => %{"integrations_conflict" => 0}}
   defp healthy, do: %{confirmed?: true, observed_at_ms: @now, issue_open?: true, labels: [], edge_present?: true, pr_state: :open, any_open_pr?: true, pr_merged: false}
