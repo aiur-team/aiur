@@ -56,6 +56,23 @@ defmodule Aiur.AgentRunner.TurnLoopNoopFloorTest do
       assert_keeps_waiting(ctx, noop_floor_ms: 0, background_probe: fn _w, _h -> true end)
     end
 
+    test "a background process cannot hold a stalled worker past the ceiling", ctx do
+      use_memory_tracker!(self())
+      issue = %{ctx.issue | state: "in-progress", labels: ["agent:in-progress"]}
+
+      assert {:completed, %{state: "error"}} =
+               run_loop(%{ctx | issue: issue},
+                 run_turn: fn _s, _p, _i, _o -> {:ok, %{session_id: "noop-ceiling"}} end,
+                 max_turns: nil,
+                 workspace_probe: unchanging_probe(),
+                 max_consecutive_noop_turns: 2,
+                 background_probe: fn _workspace, _host -> true end,
+                 noop_ceiling_ms: 0,
+                 noop_backoff_ms: 0,
+                 open_pr_fetcher: fn _ -> {:ok, nil} end
+               )
+    end
+
     test "errors a genuine stall once cap and floor are met", ctx do
       use_memory_tracker!(self())
       issue = %{ctx.issue | state: "in-progress", labels: ["agent:in-progress"]}

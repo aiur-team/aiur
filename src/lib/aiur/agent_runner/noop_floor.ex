@@ -9,16 +9,27 @@ defmodule Aiur.AgentRunner.NoopFloor do
   """
 
   @floor_ms 20 * 60_000
+  @ceiling_ms 2 * 60 * 60_000
   @agent_comms ~w(claude codex node)
 
   @spec stalled?(map(), map()) :: boolean()
   def stalled?(progress, %{opts: opts} = context) do
-    not background_alive?(context) and floor_elapsed?(progress, opts)
+    floor_elapsed?(progress, opts) and (ceiling_elapsed?(progress, opts) or not background_alive?(context))
   end
+
+  # A leftover process must not hold a stuck worker open forever.
+  defp ceiling_elapsed?(progress, opts) do
+    case Map.get(progress, :noop_since) do
+      since when is_integer(since) -> now_ms(opts) - since >= Keyword.get(opts, :noop_ceiling_ms, @ceiling_ms)
+      _none -> false
+    end
+  end
+
+  defp now_ms(opts), do: Keyword.get_lazy(opts, :noop_now_ms, fn -> System.monotonic_time(:millisecond) end)
 
   defp floor_elapsed?(progress, opts) do
     floor = Keyword.get_lazy(opts, :noop_floor_ms, fn -> Application.get_env(:aiur, :noop_floor_ms, @floor_ms) end)
-    now = Keyword.get_lazy(opts, :noop_now_ms, fn -> System.monotonic_time(:millisecond) end)
+    now = now_ms(opts)
 
     case Map.get(progress, :noop_since) do
       since when is_integer(since) -> now - since >= floor
