@@ -13,7 +13,7 @@ defmodule Aiur.GitHub.IssueState do
   alias Aiur.GitHub.IssueState.{ClosedIssue, LabelAdd, LabelDelete, ObservedState}
   alias Aiur.GitHub.StateWriteCoordinator
 
-  alias Aiur.GitHub.{Access, HumanReviewGate, Issues, Labels, StateLabels, StatePolicy, WriteThrough}
+  alias Aiur.GitHub.{Access, HumanReviewGate, Issues, LabelNames, Labels, StateLabels, StatePolicy, WriteThrough}
   alias Aiur.Tracker.StateAdmission
 
   require Logger
@@ -241,7 +241,7 @@ defmodule Aiur.GitHub.IssueState do
         current_issue_body,
         context.prefix,
         exclude: [new_label],
-        force_remove: Keyword.get(context.opts, :clear_terminal_state_labels, []),
+        force_remove: Keyword.get(context.opts, :clear_terminal_state_labels, []) ++ LabelNames.retired_labels(context.prefix),
         forced_only: Keyword.get(context.opts, :closed_lifecycle_only, false),
         clear_terminal_state_overrides: Keyword.get(context.opts, :clear_terminal_state_overrides, false),
         on_labels: fn labels ->
