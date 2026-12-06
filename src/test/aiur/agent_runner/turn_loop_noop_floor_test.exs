@@ -77,11 +77,12 @@ defmodule Aiur.AgentRunner.TurnLoopNoopFloorTest do
     use_memory_tracker!(self())
     issue = %{ctx.issue | state: "in-progress", labels: ["agent:in-progress"]}
     {:ok, turns} = Agent.start_link(fn -> 0 end)
+    test_pid = self()
 
     opts =
       [
         run_turn: fn _s, _p, _i, _o ->
-          Agent.update(turns, &(&1 + 1))
+          send(test_pid, {:turn, Agent.get_and_update(turns, &{&1 + 1, &1 + 1})})
           {:ok, %{session_id: "noop-wait"}}
         end,
         max_turns: nil,
@@ -92,7 +93,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopFloorTest do
       ] ++ extra
 
     task = Task.async(fn -> run_loop(%{ctx | issue: issue}, opts) end)
-    assert Enum.any?(1..200, fn _ -> Process.sleep(25) && Agent.get(turns, & &1) >= 5 end)
+    assert_receive {:turn, 5}, 10_000
     assert Task.yield(task, 0) == nil
     Task.shutdown(task, :brutal_kill)
     identifier = issue.identifier
