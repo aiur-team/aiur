@@ -45,4 +45,25 @@ defmodule Aiur.Gateway.SnapshotCacheTest do
     assert Enum.any?(view.projects, &(&1.repo == "org/peer"))
     refute Process.alive?(peer_task)
   end
+
+  test "a failed local rebuild keeps the last good snapshot to serve peers, with one refresh timer" do
+    {:ok, builds} = Agent.start_link(fn -> 0 end)
+
+    start_supervised!(
+      {SnapshotCache,
+       name: __MODULE__,
+       entries: fn -> [] end,
+       local: fn ->
+         if Agent.get_and_update(builds, &{&1, &1 + 1}) == 0, do: %{gateway_id: "local-id", projects: []}, else: raise("build failed")
+       end,
+       interval: 60_000}
+    )
+
+    assert eventually(fn -> match?(%{connectivity: "online", snapshot: %{}}, SnapshotCache.local(__MODULE__)) end)
+    send(__MODULE__, :refresh)
+    send(__MODULE__, :refresh)
+    assert eventually(fn -> match?(%{connectivity: "unreachable", snapshot: %{"gateway_id" => "local-id"}, etag: "\"" <> _}, SnapshotCache.local(__MODULE__)) end)
+    assert %{timer: timer} = :sys.get_state(__MODULE__)
+    assert is_integer(Process.read_timer(timer))
+  end
 end

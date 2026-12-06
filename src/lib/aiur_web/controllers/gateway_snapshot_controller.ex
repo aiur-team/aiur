@@ -10,7 +10,9 @@ defmodule AiurWeb.GatewaySnapshotController do
   @spec local(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def local(conn, _params) do
     with true <- allowed?(conn.assigns[:gateway_reader], :local),
-         %{snapshot: snapshot, etag: etag, connectivity: "online"} when is_map(snapshot) <- SnapshotCache.local() do
+         # A failed rebuild keeps the last good snapshot; its observed_at tells
+         # peers its age, so only a never-built snapshot answers 503.
+         %{snapshot: snapshot, etag: etag} when is_map(snapshot) <- SnapshotCache.local() do
       conn = conn |> put_resp_header("cache-control", "private, no-cache") |> put_resp_header("etag", etag)
 
       if etag in get_req_header(conn, "if-none-match") do

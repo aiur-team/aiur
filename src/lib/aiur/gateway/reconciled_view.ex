@@ -3,6 +3,8 @@ defmodule Aiur.Gateway.ReconciledView do
 
   alias Aiur.Gateway.SnapshotCache
 
+  @policy_timeout 2_000
+
   @spec current(String.t()) :: map()
   def current(gateway \\ "all") do
     gateways = SnapshotCache.gateways()
@@ -95,6 +97,17 @@ defmodule Aiur.Gateway.ReconciledView do
   defp select_tickets([], _labels), do: []
 
   defp select_tickets(candidates, labels) do
+    task = Task.async(fn -> run_policy(candidates, labels) end)
+
+    case Task.yield(task, @policy_timeout) || Task.shutdown(task, :brutal_kill) do
+      {:ok, tickets} -> tickets
+      _timed_out -> nil
+    end
+  end
+
+  # Runs in a task so a hung policy binary cannot hold the caller. Any failure,
+  # including malformed output, degrades to no ticket list instead of a 500.
+  defp run_policy(candidates, labels) do
     rows = Enum.map_join(candidates, "\n", &candidate_line/1)
     path = Path.join(System.tmp_dir!(), "aiur-reconcile-" <> Base.url_encode64(:crypto.strong_rand_bytes(16), padding: false))
 
@@ -110,7 +123,7 @@ defmodule Aiur.Gateway.ReconciledView do
       File.rm(path)
     end
   rescue
-    ErlangError -> nil
+    _error -> nil
   end
 
   defp candidate_line({gateway, project, ticket}) do

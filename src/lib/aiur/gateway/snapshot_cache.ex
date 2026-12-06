@@ -37,6 +37,7 @@ defmodule Aiur.Gateway.SnapshotCache do
      %{
        table: table,
        jobs: %{},
+       timer: nil,
        entries: Keyword.get(opts, :entries, &entries/0),
        local: Keyword.get(opts, :local, &RepoSnapshot.build/0),
        fetch: Keyword.get(opts, :fetch, &SnapshotTransport.fetch/2),
@@ -74,7 +75,8 @@ defmodule Aiur.Gateway.SnapshotCache do
     targets = [{:local, nil} | state.entries.()]
     discard_removed(state.table, targets)
     :ets.insert(state.table, {:targets, targets})
-    Process.send_after(self(), :refresh, state.interval)
+    if state.timer, do: Process.cancel_timer(state.timer)
+    state = %{state | timer: Process.send_after(self(), :refresh, state.interval)}
     {:noreply, Enum.reduce(targets, state, &start_read/2)}
   end
 
