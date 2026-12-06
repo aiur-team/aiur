@@ -71,6 +71,7 @@ defmodule Aiur.AgentRunner.NoopFloor do
   defp parse_pid(_pid), do: nil
 
   @doc false
+  @spec leader_pid_for_test(map()) :: pos_integer() | nil
   def leader_pid_for_test(session), do: leader_pid(session)
 
   @doc """
