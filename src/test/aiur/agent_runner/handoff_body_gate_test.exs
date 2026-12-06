@@ -156,6 +156,29 @@ defmodule Aiur.AgentRunner.HandoffBodyGateTest do
     end
   end
 
+  test "a no-op bound with an open draft PR ends in rework with an explanatory comment (#8743)" do
+    identifier = "8743-#{System.unique_integer([:positive])}"
+    use_memory_tracker!(self())
+    issue = %Aiur.Issue{id: "gid-#{identifier}", identifier: identifier, state: "in-progress", labels: ["agent:in-progress"]}
+    Application.put_env(:aiur, :memory_tracker_issues, [issue])
+    pr = %{"number" => 8743, "draft" => true, "body" => body(@stale_head, "- `mix test` -> passed"), "head" => %{"sha" => @head}}
+
+    context = %{
+      workspace: nil,
+      worker_host: nil,
+      turn_number: 3,
+      max_turns: 12,
+      opts: [open_pr_fetcher: fn _ -> {:ok, pr} end, commit_ci_status_fetcher: fn @head -> {:ok, %{check_runs: [%{"status" => "completed"}], commit_status: %{}}} end]
+    }
+
+    assert {:completed, %Aiur.Issue{state: "rework"}} =
+             TurnCompletion.complete_noop_bound_without_handoff(context, issue, %{consecutive_noops: 3}, %{workspace: {:unavailable, :test}}, 3)
+
+    assert_received {:memory_tracker_state_update, ^identifier, "rework"}
+    assert_received {:memory_tracker_comment, _issue_id, comment}
+    assert comment =~ "mark the PR ready"
+  end
+
   defp use_memory_tracker!(recipient) do
     write_workflow_file!(Aiur.Workflow.workflow_file_path(),
       tracker_kind: "memory",
