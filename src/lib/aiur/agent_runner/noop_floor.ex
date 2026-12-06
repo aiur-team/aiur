@@ -53,7 +53,13 @@ defmodule Aiur.AgentRunner.NoopFloor do
     _error -> nil
   end
 
+  # Relay sessions carry a RelayPort pid, not a Port; the relay reports the
+  # provider's OS pid in its attach metadata.
+  defp leader_pid(%{metadata: %{provider_pid: pid}}) when is_integer(pid) and pid > 0, do: pid
   defp leader_pid(_session), do: nil
+
+  @doc false
+  def leader_pid_for_test(session), do: leader_pid(session)
 
   @doc """
   True when the app-server launched as `leader` has a real background job.
