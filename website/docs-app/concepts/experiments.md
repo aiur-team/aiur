@@ -236,6 +236,8 @@ Tickets carry `agent:todo`, `experiment-analysis`, complexity 2 (3 for confirmat
 
 Briefs expose the spec, metric definitions, baseline and counts; they exclude after-period values. Follow the analyst skill's baseline-planning availability checks before registering.
 
+Analysis workers get the daemon's own launcher as `aiur` on their `PATH` (a wrapper in `.aiur-runtime/bin` for a checkout-run daemon) and a read-only copy of the frozen inputs (spec, annotations, journal, snapshots, report contract) under `.aiur-runtime/experiment/<id>/`. When no launcher is available and the worker's `aiur` version differs from the daemon, Aiur raises `system.experiments.cli_version_mismatch`.
+
 A matching stored submission fulfills its request; interim results leave confirmatory requests open (CLI exits 1). Closed or done tickets without a matching submission become `failed` with attention; manual analyze opens a new request.
 
 Ticket and routing writes back off and alert after three failures. After backoff, uncertain creates reconcile by nonce in the creation-time window; only a complete lookup proving absence permits another POST with the same nonce. Closure requires a complete listing begun after ticket attachment.
