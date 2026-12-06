@@ -96,31 +96,37 @@ defmodule Aiur.Gateway.ReconciledView do
 
   defp select_tickets([], _labels), do: []
 
+  # The policy runs in a task so a hung binary cannot hold the caller. The caller
+  # owns the input file: a killed task never reaches its own cleanup.
   defp select_tickets(candidates, labels) do
-    task = Task.async(fn -> run_policy(candidates, labels) end)
-
-    case Task.yield(task, @policy_timeout) || Task.shutdown(task, :brutal_kill) do
-      {:ok, tickets} -> tickets
-      _timed_out -> nil
-    end
-  end
-
-  # Runs in a task so a hung policy binary cannot hold the caller. Any failure,
-  # including malformed output, degrades to no ticket list instead of a 500.
-  defp run_policy(candidates, labels) do
-    rows = Enum.map_join(candidates, "\n", &candidate_line/1)
+    {policy, timeout} = policy()
     path = Path.join(System.tmp_dir!(), "aiur-reconcile-" <> Base.url_encode64(:crypto.strong_rand_bytes(16), padding: false))
 
     try do
-      with :ok <- Aiur.Fs.atomic_write(path, rows, mode: 0o600),
-           {output, 0} <- System.cmd(Application.app_dir(:aiur, "priv/gateway-reconcile-policy"), [path]) do
-        candidates = List.to_tuple(candidates)
-        output |> String.split("\n", trim: true) |> Enum.map(&selected_ticket(&1, candidates, labels))
-      else
-        _ -> nil
+      task = Task.async(fn -> run_policy(policy, path, candidates, labels) end)
+
+      case Task.yield(task, timeout) || Task.shutdown(task, :brutal_kill) do
+        {:ok, tickets} -> tickets
+        _timed_out -> nil
       end
     after
       File.rm(path)
+    end
+  end
+
+  defp policy do
+    config = Application.get_env(:aiur, __MODULE__, [])
+    {config[:policy] || Application.app_dir(:aiur, "priv/gateway-reconcile-policy"), config[:policy_timeout] || @policy_timeout}
+  end
+
+  # Any failure, including malformed output, degrades to no ticket list instead of a 500.
+  defp run_policy(policy, path, candidates, labels) do
+    with :ok <- Aiur.Fs.atomic_write(path, Enum.map_join(candidates, "\n", &candidate_line/1), mode: 0o600),
+         {output, 0} <- System.cmd(policy, [path]) do
+      candidates = List.to_tuple(candidates)
+      output |> String.split("\n", trim: true) |> Enum.map(&selected_ticket(&1, candidates, labels))
+    else
+      _ -> nil
     end
   rescue
     _error -> nil

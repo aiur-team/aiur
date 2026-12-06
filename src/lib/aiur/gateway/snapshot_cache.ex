@@ -122,6 +122,9 @@ defmodule Aiur.Gateway.SnapshotCache do
 
   defp update(%{snapshot: snapshot} = cached, :not_modified, now) when is_map(snapshot), do: %{cached | connectivity: "online", observed_at: now}
   defp update(cached, :refused, _now), do: %{cached | snapshot: nil, etag: nil, observed_at: nil, connectivity: "refused"}
+  # A peer that gives no usable answer is "unreachable", as in Aiur.Gateway.Status. The
+  # local build has no transport, so its failure stays cause-neutral.
+  defp update(%{name: "local"} = cached, _failure, _now), do: %{cached | connectivity: "error"}
   defp update(cached, _failure, _now), do: %{cached | connectivity: "unreachable"}
 
   defp initial(:local, _entry) do

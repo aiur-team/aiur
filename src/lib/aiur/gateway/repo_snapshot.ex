@@ -53,11 +53,14 @@ defmodule Aiur.Gateway.RepoSnapshot do
   defp read_project(repo) do
     case SnapshotStore.read(Project.whereis(Aiur.Orchestrator), 1_500) do
       {freshness, snapshot, metadata} when freshness in [:current, :stale] ->
+        {tracked, tracked_freshness} = tracked_tickets(repo)
+
         %{
           repo: repo,
-          freshness: freshness,
+          # Idle tickets come from open-issue data; without it the list is partial, never current.
+          freshness: if(tracked_freshness == :unavailable, do: :stale, else: freshness),
           observed_at: metadata.observed_at,
-          tickets: ticket_rows(repo, snapshot),
+          tickets: ticket_rows(repo, snapshot, tracked),
           queue: Map.take(BuildQueue.show(), [:status, :queues, :order]),
           alerts: AlertFeed.list() |> Enum.take(-100) |> Enum.map(&Map.take(&1, ~w(timestamp issue name severity message needs_attention)))
         }
@@ -67,14 +70,14 @@ defmodule Aiur.Gateway.RepoSnapshot do
     end
   end
 
-  defp ticket_rows(repo, snapshot) do
+  defp ticket_rows(repo, snapshot, tracked) do
     runtime =
       for section <- [:running, :retrying, :idle],
           row <- Map.get(snapshot, section, []),
           is_binary(row[:identifier]),
           do: Map.put(row, :activity, section)
 
-    (runtime ++ tracked_tickets(repo))
+    (runtime ++ tracked)
     |> Enum.uniq_by(& &1.identifier)
     |> Enum.map(fn row ->
       row
@@ -88,9 +91,9 @@ defmodule Aiur.Gateway.RepoSnapshot do
   defp tracked_tickets(repo) do
     with [owner, name] <- String.split(repo, "/", parts: 2),
          {:ok, rows, _observed_at} <- OpenIssueSnapshot.fetch_issue_rows(owner, name, @open_issue_max_age_ms) do
-      for %{identifier: id} = row <- rows, is_binary(id), do: Map.put(row, :activity, :idle)
+      {for(%{identifier: id} = row <- rows, is_binary(id), do: Map.put(row, :activity, :idle)), :available}
     else
-      _ -> []
+      _ -> {[], :unavailable}
     end
   end
 
