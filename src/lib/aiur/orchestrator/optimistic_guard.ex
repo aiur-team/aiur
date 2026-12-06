@@ -8,7 +8,15 @@ defmodule Aiur.Orchestrator.OptimisticGuard do
   def decide(records, observations, now_ms, opts \\ []) do
     records
     |> Enum.reject(&(&1["status"] == "closed"))
+    |> Enum.map(&drop_self_edges/1)
+    |> Enum.reject(&(&1["blockers"] == []))
     |> Enum.flat_map(&decide_record(&1, observations, now_ms, opts))
+  end
+
+  # A ticket can never be its own failed blocker (#8751); a self-edge is a no-op.
+  defp drop_self_edges(record) do
+    ticket = to_string(record["ticket"])
+    Map.update!(record, "blockers", &Enum.reject(&1, fn blocker -> to_string(blocker["id"]) == ticket end))
   end
 
   defp decide_record(record, observations, now, opts) do
