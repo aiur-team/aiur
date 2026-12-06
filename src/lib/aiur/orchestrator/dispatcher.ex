@@ -29,6 +29,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
   alias Aiur.Orchestrator.FirehosePolling
   alias Aiur.Orchestrator.IssueSync
   alias Aiur.Orchestrator.IssueSync.AttentionSnapshot
+  alias Aiur.Orchestrator.IssueSync.StaleLabelRepair
   alias Aiur.Orchestrator.Lifecycle
   alias Aiur.Orchestrator.MergedTicketReconciler
   alias Aiur.Orchestrator.OverrideResume
@@ -347,6 +348,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
         # the dispatch guard no longer silently drops the pair, and this rewrite
         # makes GitHub stop carrying it so the ticket stays dispatchable.
         {state, issues} = IssueSync.reconcile_contradictory_state_labels(state, issues)
+        issues = StaleLabelRepair.repair(issues)
 
         # Reconciliation runs against the snapshot this poll just revalidated,
         # so a ticket relabelled since the previous poll is judged on its
