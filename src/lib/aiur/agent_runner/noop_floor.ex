@@ -8,9 +8,10 @@ defmodule Aiur.AgentRunner.NoopFloor do
   least `@floor_ms` has passed since the first no-op turn.
   """
 
+  alias Aiur.AgentResourceGuard.ProcStat
+
   @floor_ms 20 * 60_000
   @ceiling_ms 2 * 60 * 60_000
-  @agent_comms ~w(claude codex node)
 
   @spec stalled?(map(), map(), map() | nil) :: boolean()
   def stalled?(progress, %{opts: opts} = context, session \\ nil) do
@@ -75,25 +76,38 @@ defmodule Aiur.AgentRunner.NoopFloor do
   def leader_pid_for_test(session), do: leader_pid(session)
 
   @doc """
-  True when the app-server launched as `leader` has a real background job.
+  True when the provider launched as `leader` has a real background job.
 
-  The launch chain does not count: the leader (a `bash -c` wrapper), its direct
-  children (the provider) and any claude/codex/node process. Only the other
-  descendants do, such as a lint run the provider started.
+  Under relay the provider's own session holds only the provider and its MCP
+  servers; the relay kills everything else at turn end. A job counts only when
+  it descends from the leader and runs in a different session (`sid`), such as
+  a lint run the provider detached with `setsid`.
   """
   @spec descendant_jobs?(pos_integer() | nil) :: boolean()
   def descendant_jobs?(leader) when is_integer(leader) and leader > 0 do
-    parents = parent_map()
-    launch = [leader | for({pid, ^leader} <- parents, do: pid)]
+    case ProcStat.read("/proc", leader) do
+      %{sid: leader_sid} ->
+        parents = parent_map()
 
-    Enum.any?(parents, fn {pid, _ppid} ->
-      pid not in launch and not agent_process?(pid) and descends_from?(pid, leader, parents)
-    end)
+        Enum.any?(parents, fn {pid, _ppid} ->
+          pid != leader and descends_from?(pid, leader, parents) and other_session?(pid, leader_sid)
+        end)
+
+      _gone ->
+        false
+    end
   rescue
     _error -> false
   end
 
   def descendant_jobs?(_leader), do: false
+
+  defp other_session?(pid, leader_sid) do
+    case ProcStat.read("/proc", pid) do
+      %{sid: sid} -> sid != leader_sid
+      _gone -> false
+    end
+  end
 
   defp parent_map do
     for dir <- Path.wildcard("/proc/[0-9]*"),
@@ -114,13 +128,6 @@ defmodule Aiur.AgentRunner.NoopFloor do
       nil -> false
       0 -> false
       ppid -> descends_from?(ppid, leader, parents, depth + 1)
-    end
-  end
-
-  defp agent_process?(pid) do
-    case File.read("/proc/#{pid}/comm") do
-      {:ok, comm} -> String.trim(comm) in @agent_comms
-      _unreadable -> true
     end
   end
 end

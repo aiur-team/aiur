@@ -50,24 +50,42 @@ defmodule Aiur.AgentRunner.NoopFloorDescendantsTest do
     end
   end
 
-  test "a bash -c wrapper around the provider does not count" do
-    leader = spawn_tree("true; sleep 30; true")
+  test "a same-session child (provider, MCP server) does not count" do
+    leader = spawn_tree("true; sh -c 'sleep 30; true'; true")
+    # Give the grandchild time to appear, then confirm it never counts.
+    assert wait_until(fn -> File.read!("/proc/#{leader}/task/#{leader}/children") != "" end, 300)
     refute NoopFloor.descendant_jobs?(leader)
   end
 
-  test "a job started by the provider counts" do
-    leader = spawn_tree("true; sh -c 'sleep 30; true'; true")
+  test "a setsid child counts" do
+    leader = spawn_tree("true; setsid sleep 30; true")
     assert wait_until(fn -> NoopFloor.descendant_jobs?(leader) end, 300)
   end
 
   test "a relay-shaped session yields its provider pid as the leader" do
-    leader = spawn_tree("true; sh -c 'sleep 30; true'; true")
+    leader = spawn_tree("true; setsid sleep 30; true")
     session = %{port: self(), metadata: %{provider_pid: to_string(leader)}}
     assert pid = NoopFloor.leader_pid_for_test(session)
     assert pid == leader
     assert NoopFloor.leader_pid_for_test(%{port: self(), metadata: %{provider_pid: "abc"}}) == nil
     assert wait_until(fn -> NoopFloor.descendant_jobs?(pid) end, 300)
     assert NoopFloor.leader_pid_for_test(%{port: self(), metadata: %{}}) == nil
+  end
+
+  test "stalled?/3 with a relay-shaped session follows the sid filter" do
+    progress = %{noop_since: 0}
+    context = %{opts: [noop_floor_ms: 0, noop_now_ms: 1_000], workspace: "/nonexistent", worker_host: nil}
+
+    same = spawn_tree("true; sh -c 'sleep 30; true'; true")
+    assert wait_until(fn -> File.read!("/proc/#{same}/task/#{same}/children") != "" end, 300)
+    assert NoopFloor.stalled?(progress, context, %{port: self(), metadata: %{provider_pid: to_string(same)}})
+
+    detached = spawn_tree("true; setsid sleep 30; true")
+
+    assert wait_until(
+             fn -> not NoopFloor.stalled?(progress, context, %{port: self(), metadata: %{provider_pid: detached}}) end,
+             300
+           )
   end
 
   test "no leader means no background work" do
