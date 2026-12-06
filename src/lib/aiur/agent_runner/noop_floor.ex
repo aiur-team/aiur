@@ -17,7 +17,7 @@ defmodule Aiur.AgentRunner.NoopFloor do
   end
 
   defp floor_elapsed?(progress, opts) do
-    floor = Keyword.get(opts, :noop_floor_ms, @floor_ms)
+    floor = Keyword.get_lazy(opts, :noop_floor_ms, fn -> Application.get_env(:aiur, :noop_floor_ms, @floor_ms) end)
     now = Keyword.get_lazy(opts, :noop_now_ms, fn -> System.monotonic_time(:millisecond) end)
 
     case Map.get(progress, :noop_since) do

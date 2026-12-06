@@ -99,7 +99,6 @@ defmodule Aiur.AgentRunner.TurnLoopNoChangeTest do
           run_turn: run_turn,
           workspace_probe: fn _workspace, _worker_host -> {:ok, "changed"} end,
           max_consecutive_noop_turns: 3,
-          noop_floor_ms: 0,
           noop_backoff_ms: 0,
           open_pr_fetcher: fn _ -> {:ok, nil} end
         ],
