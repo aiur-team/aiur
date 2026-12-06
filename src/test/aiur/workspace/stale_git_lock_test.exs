@@ -84,25 +84,31 @@ defmodule Aiur.Workspace.StaleGitLockTest do
     lock = Path.join([workspace, ".git", "index.lock"])
     File.write!(lock, "active")
     set_stale_mtime!(lock)
-    shell = System.find_executable("sh")
+    sleep = System.find_executable("sleep")
 
     port =
-      Port.open({:spawn_executable, shell}, [
+      Port.open({:spawn_executable, sleep}, [
         :binary,
         :exit_status,
-        args: ["-c", "cd #{shell_quote(workspace)} && exec sleep 600"]
+        cd: workspace,
+        args: ["600"]
       ])
 
-    try do
-      {:os_pid, os_pid} = Port.info(port, :os_pid)
+    {:os_pid, os_pid} = Port.info(port, :os_pid)
 
-      assert {:error, {:git_metadata_lock_held, ^lock, age, 6, ^os_pid}} =
-               StaleGitLock.recover(workspace, nil)
+    on_exit(fn ->
+      pid = Integer.to_string(os_pid)
+      System.cmd("kill", ["-TERM", pid], stderr_to_stdout: true)
+      tail = System.find_executable("tail")
+      System.cmd(tail, ["--pid=#{pid}", "-f", "/dev/null"])
+      {_output, status} = System.cmd("kill", ["-0", pid], stderr_to_stdout: true)
+      assert status != 0
+    end)
 
-      assert age >= 120
-    after
-      Port.close(port)
-    end
+    assert {:error, {:git_metadata_lock_held, ^lock, age, 6, ^os_pid}} =
+             StaleGitLock.recover(workspace, nil)
+
+    assert age >= 120
   end
 
   defp init_repo!(workspace) do
@@ -115,6 +121,4 @@ defmodule Aiur.Workspace.StaleGitLockTest do
     timestamp = DateTime.to_unix(DateTime.add(DateTime.utc_now(), -180, :second))
     {_, 0} = System.cmd("touch", ["-d", "@#{timestamp}", path])
   end
-
-  defp shell_quote(value), do: "'" <> String.replace(value, "'", "'\"'\"'") <> "'"
 end

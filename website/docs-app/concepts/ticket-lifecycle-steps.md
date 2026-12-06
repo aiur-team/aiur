@@ -278,9 +278,9 @@ For a decided Command, the Executor may moot only an answer that an Executor rec
 
 ## Step 5 — PR opened, agent pauses
 
-The agent opens a `Closes #<issue>` **draft** PR. PRs run fast CI until approved. `ci:full`, a configured full-CI label, or an approved PR matching `full_ci_paths` selects the full suite. The merge queue always runs it. After self-review, the agent marks work ready; `agent:ci-wait` releases the turn and dispatch slot. Main has no `ci` push run.
+The agent opens a `Closes #<issue>` **draft** PR. PRs run fast CI until approved. `ci:full`, a configured full-CI label, or an approved PR matching `full_ci_paths` selects the full suite. The merge queue always runs it. After self-review, readiness lets `agent:ci-wait` release the turn and dispatch slot. Main has no `ci` push run.
 
-Aiur refuses `ci-wait` and `human-review` hand-offs for drafts; pending drafts already in human review stay there instead of moving to CI wait. When a run with a draft PR exhausts its retries, the ticket goes back to `rework`, not to CI wait.
+Aiur marks eligible [agent-reviewed drafts](/reference/merge-policy#agent-review) ready during handoff. Workers mark other PRs ready before CI wait. A draft with an outside blocker can stay in human review. Draft rework stays eligible for another turn when the worker hits the no-op limit or exhausts its retries.
 
 Aiur requires successful checks on the current head before returning the agent for `agent:human-review`. Draft, missing or skipped checks remain pending.
 
@@ -443,8 +443,8 @@ The agent never self-merges.
 - **No open PR because it already merged.** A merged PR on the ticket's branch,
   or one whose body says `Closes #N` or `Part of #N`, sends a stalled
   `agent:ci-wait` or no-op ticket to `agent:human-review` to verify and close.
-- **A draft PR left behind.** An approved, green draft never auto-merges — the
-  agent must mark it ready for review before handing off.
+- **A draft PR left behind.** Auto-merge requires a ready PR. Eligible
+  [agent-reviewed drafts](/reference/merge-policy#agent-review) become ready during handoff.
 - **A local GitHub budget hold that never clears.** Hold retries never use up
   the retry budget, so the ticket retries forever. After 30 minutes of
   consecutive holds Aiur raises one
@@ -452,10 +452,9 @@ The agent never self-merges.
   and `reset_at`. The next committed dispatch, a retry for any other reason, or
   a released claim resolves it.
 
-## Runtime reason labels
+## Workflow labels and waiting reasons
 
-One workflow state label accompanies runtime reason labels, which writers clear
-when their condition clears, teardown runs (except `blocked`), or CI transitions.
+GitHub holds one workflow state label per ticket, plus any applicable operator or queue markers.
 
 | Label | Meaning | Transition that sets it |
 | --- | --- | --- |
@@ -472,16 +471,21 @@ when their condition clears, teardown runs (except `blocked`), or CI transitions
 | `agent:paused` | Existing workflow state is suppressed from dispatch | Operator adds or removes the pause override |
 | `agent:parked` | Ticket is deliberately held outside normal dispatch | Operator parks the ticket |
 | `agent:queued` | Ticket is waiting in an explicit build queue | Build queue adds or removes the queue marker |
+
+The dashboard, `aiur status` and Stream Deck show waiting reasons from the ticket
+ledger, which restores local transition evidence after restart and uses held CI
+and dependency facts.
+
+| Display name | Meaning | Source |
+| --- | --- | --- |
 | `agent:rate-limit-fallback` | A provider fallback was selected for the ticket | Rate-limit fallback routing selects another provider |
 | `agent:merge-queued` | Approved PR is waiting in the merge queue | CI poll observes a merge queue entry; cleared on the next CI transition, including a pass |
 | `agent:ci-red` | Required checks failed or the PR conflicts | CI outcome is failing or conflicting |
 | `agent:paused-usage-limit` | Paused by provider usage limits | Worker pause reason is provider limited |
 | `agent:paused-decision` | Waiting for an operator decision | Worker waits for human input |
 | `agent:paused-agent` | Agent requested a cooperative pause | Worker pause reason is agent pause request |
-| `agent:retrying` | Waiting out a failure back-off | Retry engine schedules a retry after a failure; cleared when the retry fires (continuation retries are not labelled) |
-| `agent:blocked` | Waiting on a dependency | Issue sync observes an open `blocked_by` dependency; removed when the dependency clears |
+| `agent:retrying` | Waiting out a failure back-off | Retry engine schedules a retry after a failure; cleared when the retry fires (continuation retries have no failure back-off) |
+| `agent:blocked` | Waiting on a dependency | An open `blocked_by` dependency |
 | `agent:handed-off` | Another owner holds the workspace (another Aiur instance, or a runner still exiting) | Dispatch waits on another owner's workspace lease; cleared when the lease is released |
 
-There is exactly one workflow state label per ticket. Reason labels are
-orthogonal modifiers, so do not include them in workflow `active_states`
-lists.
+Use workflow states in `active_states`. The waiting reason names are for display.

@@ -9,6 +9,8 @@ defmodule Aiur.GitHub.Client do
 
   alias Aiur.GitHub.Access.OpenPullRequestListing
   alias Aiur.GitHub.CiReadiness
+  alias Aiur.GitHub.Issues.LabelPages
+  alias Aiur.GitHub.PullRequests.Create
 
   @spec preflight_auth(keyword()) :: :ok | {:error, term()}
   def preflight_auth(opts \\ []), do: Access.preflight_auth(opts)
@@ -135,12 +137,25 @@ defmodule Aiur.GitHub.Client do
     do: PullRequests.fetch_pull_request_changed_paths(pr_number, opts)
 
   @doc "Strictly fresh formal reviews of a PR."
-  @spec fetch_pull_request_reviews(String.t() | integer(), keyword()) :: {:ok, [map()], String.t() | nil} | {:not_modified, String.t() | nil} | {:error, term()}
-  def fetch_pull_request_reviews(pr_number, opts \\ []), do: PullRequests.fetch_pull_request_reviews_conditional(pr_number, opts)
+  @spec fetch_pull_request_reviews(String.t() | integer(), keyword()) ::
+          {:ok, [map()], String.t() | nil}
+          | {:not_modified, String.t() | nil}
+          | {:error, term()}
+  def fetch_pull_request_reviews(pr_number, opts \\ []),
+    do: PullRequests.fetch_pull_request_reviews_conditional(pr_number, opts)
 
   @doc "Arms auto-merge on a PR, pinned to `head`."
   @spec enable_auto_merge(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
   def enable_auto_merge(node_id, head, opts \\ []), do: LandingWithdrawal.enable_auto_merge(node_id, head, opts)
+
+  @spec create_pull_request(String.t(), String.t(), String.t(), String.t(), String.t(), keyword()) ::
+          {:ok, map()} | {:error, term()}
+  def create_pull_request(head_sha, head, base, title, body, opts \\ []),
+    do: Create.create(head_sha, head, base, title, body, opts)
+
+  @doc false
+  @spec mark_pull_request_ready(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
+  defdelegate mark_pull_request_ready(node_id, head, opts), to: LandingWithdrawal
 
   @spec fetch_pull_request_review_comments(String.t() | integer(), keyword()) ::
           {:ok, [map()]} | {:error, term()}
@@ -398,6 +413,9 @@ defmodule Aiur.GitHub.Client do
   def pull_request_mergeability(pr_number, opts \\ []),
     do: HumanReviewGate.pull_request_mergeability(pr_number, opts)
 
+  @spec publication_status(integer(), keyword()) :: {:ok, map()} | {:error, term()}
+  def publication_status(pr_number, opts \\ []), do: HumanReviewGate.publication_status(pr_number, opts)
+
   @spec pull_request_approved_at_head?(integer(), keyword()) :: {:ok, boolean()} | {:error, term()}
   def pull_request_approved_at_head?(pr_number, opts \\ []),
     do: HumanReviewGate.pull_request_approved_at_head?(pr_number, opts)
@@ -415,6 +433,21 @@ defmodule Aiur.GitHub.Client do
   def update_issue_state(issue_number, state_name, opts \\ [])
       when is_binary(issue_number) and is_binary(state_name),
       do: IssueState.update_issue_state(issue_number, state_name, opts)
+
+  @doc "Lists open tickets carrying any of the supplied labels for a one-time migration."
+  @spec list_open_issues_by_labels([String.t()], String.t()) :: {:ok, [Issue.t()]} | {:error, term()}
+  def list_open_issues_by_labels(labels, prefix) do
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token() do
+      read = fn -> LabelPages.fetch_issues_for_each_label(labels, &Access.default_request_fun/1, token, owner, repo, prefix) end
+      Access.with_transient_retry(read, wait_for_hold_reset: true) |> TestTicketScope.filter_result()
+    end
+  end
+
+  @doc "Removes a retired issue marker after any short or scheduled local budget hold clears."
+  @spec retire_issue_label(String.t(), String.t()) :: :ok | {:error, term()}
+  def retire_issue_label(identifier, label),
+    do: Access.with_transient_retry(fn -> remove_label(identifier, label) end, wait_for_hold_reset: true)
 
   @spec add_label(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
   def add_label(issue_number, label, opts \\ [])

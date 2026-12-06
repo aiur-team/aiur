@@ -20,7 +20,7 @@ defmodule Aiur.GitHub.Labels do
 
   @base_url "https://api.github.com"
 
-  alias Aiur.GitHub.LabelNames
+  alias Aiur.GitHub.{IssuePayload, LabelNames, LifecycleStatus, StatePolicy}
 
   # Agent lifecycle state suffixes the orchestrator manages. Test-reset cleanup
   # consumes `state_labels/1` directly so this remains the single source.
@@ -55,9 +55,8 @@ defmodule Aiur.GitHub.Labels do
   def label_set(prefix, backends) do
     ["flake"] ++
       state_labels(prefix) ++
-      reason_modifier_labels(prefix) ++
       required_rate_limit_fallback_labels(prefix) ++
-      (marker_labels(prefix) -- rate_limit_fallback_marker_labels(prefix)) ++
+      marker_labels(prefix) ++
       model_labels(backends) ++ alias_labels(backends) ++ effort_labels() ++ complexity_labels()
   end
 
@@ -67,6 +66,34 @@ defmodule Aiur.GitHub.Labels do
   @doc "The complete set of workflow state suffixes accepted by the GitHub tracker."
   @spec state_suffixes() :: [String.t()]
   def state_suffixes, do: @state_suffixes
+
+  @spec lifecycle_status([String.t()], String.t()) :: String.t() | nil
+  def lifecycle_status(labels, prefix) do
+    {status, _category} = IssuePayload.lifecycle_status(nil, labels, prefix)
+    status
+  end
+
+  @spec orphan_release_labels([String.t()], String.t(), String.t()) :: {[String.t()], String.t() | nil, String.t() | nil}
+  def orphan_release_labels(labels, prefix, target) do
+    slug = StatePolicy.normalize_state(target)
+    retained = Enum.reject(labels, &(IssuePayload.extract_state_labels([&1], prefix) != []))
+
+    retained =
+      case {lifecycle_status(labels, prefix), LifecycleStatus.read("open", [], [slug], prefix)} do
+        {"in_progress", {"open", _}} ->
+          Enum.map(retained, &ready_claim_status_label/1)
+
+        _ ->
+          retained
+      end
+
+    next = [StatePolicy.state_label(prefix, slug) | retained]
+    {status, category} = IssuePayload.lifecycle_status("open", next, prefix)
+    {next, status, category}
+  end
+
+  defp ready_claim_status_label(label), do: if(normalize_claim_label(label) == "status:in_progress", do: "status:open", else: label)
+  defp normalize_claim_label(label), do: label |> String.trim() |> String.downcase()
 
   @doc "Reason labels that may accompany one workflow state label."
   @spec reason_modifier_suffixes() :: [String.t()]
@@ -96,6 +123,22 @@ defmodule Aiur.GitHub.Labels do
   def runtime_labels(labels, causes, prefix) do
     inferred = causes |> Enum.map(&runtime_reason_modifier/1) |> Enum.reject(&is_nil/1) |> Enum.map(&"#{prefix}:#{&1}")
     present_runtime_labels(List.wrap(labels) ++ inferred, prefix)
+  end
+
+  @doc "Combines state and marker labels with the fleet's locally projected reasons for display."
+  @spec display_runtime_labels(map(), [term()], String.t()) :: [String.t()]
+  def display_runtime_labels(row, causes, prefix) do
+    labels = List.wrap(row[:labels])
+
+    case row[:reason_labels] do
+      reasons when is_list(reasons) ->
+        legacy = reason_modifier_labels(prefix) ++ rate_limit_fallback_marker_labels(prefix)
+        labels = Enum.reject(labels, &(String.downcase(to_string(&1)) in legacy))
+        present_runtime_labels(labels ++ reasons, prefix)
+
+      _ ->
+        runtime_labels(labels, causes, prefix)
+    end
   end
 
   @doc "`runtime_labels/3` without the workflow state label."
@@ -139,7 +182,7 @@ defmodule Aiur.GitHub.Labels do
   defdelegate premise_changed_suffix(), to: LabelNames
 
   @spec marker_labels(String.t()) :: [String.t()]
-  defdelegate marker_labels(prefix), to: LabelNames
+  def marker_labels(prefix), do: LabelNames.marker_labels(prefix) -- rate_limit_fallback_marker_labels(prefix)
 
   @doc "Labels required for the configured rate-limit fallback pair."
   @spec required_rate_limit_fallback_labels(String.t()) :: [String.t()]
@@ -154,12 +197,11 @@ defmodule Aiur.GitHub.Labels do
   @spec required_rate_limit_fallback_labels(String.t(), String.t(), String.t() | nil) :: [
           String.t()
         ]
-  def required_rate_limit_fallback_labels(prefix, _primary, fallback) do
-    rate_limit_fallback_marker_labels(prefix) ++
-      case fallback do
-        backend when is_binary(backend) and backend != "" -> ["model:" <> backend]
-        _ -> []
-      end
+  def required_rate_limit_fallback_labels(_prefix, _primary, fallback) do
+    case fallback do
+      backend when is_binary(backend) and backend != "" -> ["model:" <> backend]
+      _ -> []
+    end
   end
 
   @doc "Whether a prefixed-label suffix is a marker rather than a workflow state."

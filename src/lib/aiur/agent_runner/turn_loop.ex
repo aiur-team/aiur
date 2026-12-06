@@ -69,7 +69,7 @@ defmodule Aiur.AgentRunner.TurnLoop do
       workspace: workspace,
       issue: issue,
       codex_update_recipient: codex_update_recipient,
-      opts: opts,
+      opts: Keyword.put_new_lazy(opts, :handoff_command_retry, fn -> :atomics.new(2, []) end),
       issue_state_fetcher: issue_state_fetcher,
       orchestrator: orchestrator,
       worker_host: worker_host,
@@ -115,7 +115,7 @@ defmodule Aiur.AgentRunner.TurnLoop do
     # The prompt is a no-op witness: two consecutive
     # continuation prompts differ only in `#N`, so an unchanged prompt means the
     # agent was handed no new input for this turn.
-    turn_context = Map.put(turn_context, :prompt, prompt)
+    turn_context = turn_context |> Map.put(:prompt, prompt) |> TurnCompletion.capture_final_baseline()
     Process.put(:handoff_turn_context, turn_context)
 
     callbacks =
@@ -159,6 +159,8 @@ defmodule Aiur.AgentRunner.TurnLoop do
 
     result =
       try do
+        MessageHandler.send_worker_turn_attempted(codex_update_recipient, issue)
+
         coding_agent_run_turn(opts).(
           app_session,
           prompt,
@@ -171,11 +173,7 @@ defmodule Aiur.AgentRunner.TurnLoop do
           on_steer_claim: callbacks.on_steer_claim,
           on_operator_message: callbacks.on_operator_message,
           on_operator_response: callbacks.on_operator_response,
-          tool_executor:
-            ToolExecutor.build(issue, workspace, worker_host, app_session,
-              attempt_id: lifecycle_attempt_id,
-              rework_head_sha: Keyword.get(opts, :rework_head_sha)
-            )
+          tool_executor: ToolExecutor.build(issue, workspace, worker_host, app_session, Keyword.put(Keyword.take(opts, [:rework_head_sha, :handoff_command_retry]), :attempt_id, lifecycle_attempt_id))
         )
       catch
         :throw, {:repeated_identical_command, command, count} ->
@@ -458,9 +456,9 @@ defmodule Aiur.AgentRunner.TurnLoop do
       {:ok, [%Issue{} = refreshed_issue | _]} ->
         refreshed_issue = %{refreshed_issue | optimistic_start: issue.optimistic_start}
         # The paused override parks a ticket even when its underlying state is active.
-        # An open blocker ends the run; dispatch resumes the ticket once it closes.
+        # A declared wait ends the run; dispatch resumes when its gate clears.
         if active_issue_state?(refreshed_issue.state) and not Issue.paused?(refreshed_issue) and
-             not DependencyHold.held?(refreshed_issue, opts) do
+             not DependencyHold.waiting?(refreshed_issue, opts) do
           {:continue, refreshed_issue}
         else
           {:done, refreshed_issue}

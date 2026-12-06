@@ -1,6 +1,7 @@
 export type * from "./events.generated.js";
 export type * from "./outbound-events.generated.js";
 export type * from "./command.generated.js";
+export { dismissCommand, type CommandDismissRequest } from "./command-dismiss.js";
 export type * from "./generated.js";
 export type * from "./agents.generated.js";
 export type * from "./capacity.generated.js";

@@ -83,7 +83,7 @@ defmodule Aiur.Orchestrator.RetryEngine.HoldStreakTest do
       cancel(state, issue_id)
     end
 
-    test "a committed dispatch resolves a raised attention", %{hold: hold} do
+    test "a worker turn resolves a raised attention", %{hold: hold} do
       {issue_id, identifier} = {"issue-resolves", "repo#resolves"}
       topic = HoldStreak.topic(identifier)
       resolved_topic = "#{topic}.resolved"
@@ -94,7 +94,8 @@ defmodule Aiur.Orchestrator.RetryEngine.HoldStreakTest do
       assert_receive {:event, %{topic: ^topic}}, 1000
       cancel(state, issue_id)
 
-      assert {:noreply, dispatched} = Aiur.Orchestrator.handle_info({:dispatch_committed, issue_id}, state)
+      state = %{state | running: %{issue_id => %{pid: self()}}}
+      assert {:noreply, dispatched} = Aiur.Orchestrator.handle_info({:worker_turn_attempted, issue_id, self()}, state)
 
       assert_receive {:event, %{topic: ^resolved_topic}}, 1000
       refute Map.has_key?(dispatched.budget_hold_streaks, issue_id)

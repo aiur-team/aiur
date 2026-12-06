@@ -3,8 +3,9 @@ defmodule Aiur.GitHub.IssueCreation do
 
   require Logger
 
-  alias Aiur.GitHub.{Access, TicketIntake, WriteThrough}
-  alias Aiur.Tracker.QueueProvenance
+  alias Aiur.GitHub.{Access, Config, Issues, TicketIntake, WriteThrough}
+  alias Aiur.Signal
+  alias Aiur.Tracker.{QueueProvenance, StateTransitions}
 
   @spec create(map(), keyword()) :: {:ok, map()} | {:error, term()}
   def create(%{title: title, body: body, labels: labels}, opts) when is_binary(title) and is_binary(body) and is_list(labels) do
@@ -78,13 +79,42 @@ defmodule Aiur.GitHub.IssueCreation do
   defp request({owner, repo}, token, body, opts) do
     request = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
 
-    request.(%{
-      method: :post,
-      url: "#{Access.base_url()}/repos/#{owner}/#{repo}/issues",
-      token: token,
-      body: body,
-      caller: Keyword.fetch!(opts, :caller)
-    })
+    with :ok <- admit_initial_labels(body["labels"] || [], opts) do
+      request.(%{
+        method: :post,
+        url: "#{Access.base_url()}/repos/#{owner}/#{repo}/issues",
+        token: token,
+        body: body,
+        caller: Keyword.fetch!(opts, :caller)
+      })
+    end
+  end
+
+  defp admit_initial_labels(labels, opts) do
+    prefixes = Config.lifecycle_label_prefixes(opts[:intake_prefix] || Config.label_prefix())
+
+    states = for label <- labels, prefix <- prefixes, state <- Issues.extract_state_labels([label], prefix), do: state
+
+    case states do
+      [] -> :ok
+      [state] -> admit_initial_state(state)
+      states -> admit_initial_state(states)
+    end
+  end
+
+  defp admit_initial_state(state) do
+    if StateTransitions.allowed?(:none, state, :issue_creation) do
+      :ok
+    else
+      Signal.alert("system.initial_state_refused",
+        message: "Issue creation refused for lifecycle labels #{inspect(state)}.",
+        reason: "Initial state absent from the lifecycle table",
+        needs_attention: true,
+        severity: "warning"
+      )
+
+      {:error, {:illegal_ticket_transition, {:none, state, :issue_creation}}}
+    end
   end
 
   defp finish({:ok, %{status: 201, body: %{"number" => number, "html_url" => url} = issue}}) when is_integer(number) and number > 0 and is_binary(url) do

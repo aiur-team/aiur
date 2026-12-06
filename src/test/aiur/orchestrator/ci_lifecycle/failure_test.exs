@@ -13,6 +13,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.FailureTest do
   alias Aiur.Orchestrator
   alias Aiur.Orchestrator.CiLifecycle
   alias Aiur.Orchestrator.State
+  alias Aiur.TicketLedger.Reasons
 
   setup :ci_lifecycle_setup
 
@@ -204,7 +205,8 @@ defmodule Aiur.Orchestrator.CiLifecycle.FailureTest do
       assert state.running == %{}
       next = poll_ci(state, issue, %{decision: :failed, draft?: true, head_sha: "reviewed-head", pr_number: 3095, failures: [%{name: "lint", result: "failure"}]})
 
-      assert :ets.lookup(labels, :labels) == [{:labels, ["agent:rework", "agent:ci-red"]}]
+      assert :ets.lookup(labels, :labels) == [{:labels, ["agent:rework"]}]
+      assert Reasons.present(identifier) == ["ci-red"]
       assert next.ci_lifecycle.approved_heads == %{}
     end
 

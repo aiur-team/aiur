@@ -52,10 +52,11 @@ These checks leave `instance.ignored` and the ignored count untouched.
 If an operator hold refuses a reconciliation write, the ticket waits five
 minutes before the poller tries again.
 
-Every five minutes, the operator-hold sweep takes up to 20 tickets from
-the existing open-issue listing. It checks each label's application event
-in GitHub's conditional issue timeline. It reads comments when a notice
-is due, then rechecks the issue and label event before expiry removal.
+Every five minutes, the sweep selects up to 20 tickets with new holds or due
+actions from the open-issue listing. It uses GitHub label application events
+to establish the schedule and saves the next action time in the ticket ledger.
+It reads comments when a notice is due and rechecks the issue and label event
+before removal.
 
 Reads and writes use the `operator_hold_expiry` caller. An unavailable
 listing or timeline defers the action. On a PAT installation with no
@@ -159,11 +160,11 @@ If the base changed the PR's own files, that refresh routes to rework instead. O
 
 Agent pushes and `gh pr update-branch` check ticket labels via REST and refuse in `agent:ci-wait` or `agent:human-review`. Detached pushes use destination refs; `--repo` does not change the ticket. Rework is allowed. Current-branch pushes check queue status via GraphQL and refuse unless the PR conflicts or changes are requested. Failed lookups pass.
 
-Draft PRs remain pending even with green checks. Mark completed work ready before CI wait; `ci gate` requires fast checks on PRs and full checks in the merge queue, or on policy-forced PRs. Main has no `ci` push run.
+Draft PRs remain pending even with green checks. CI wait requires a ready PR. `ci gate` requires fast checks on PRs and full checks in the merge queue, or on policy-forced PRs. Main has no `ci` push run.
 
-`ci-wait` and `human-review` hand-offs check drafts against a conditional repo-wide open-PR listing shared per poll cycle. Pull-request webhooks retire it. Pending drafts stay in human review. `aiur status` shows `draft_pr`.
+`ci-wait` and `human-review` handoffs check drafts against a conditional repo-wide open-PR listing shared per poll cycle. Aiur marks eligible [agent-reviewed drafts](/reference/merge-policy#agent-review) ready at handoff. Pull-request webhooks retire the listing. Pending drafts stay in human review. `aiur status` shows `draft_pr`.
 
-After `agent.ci_wait_rewake_minutes`, a draft or a ticket with no open PR raises `ticket.<id>.pr.draft_ci_wait` and can move to `rework` after an hour. If Aiur finds a merged or closed PR, including through a `Refs #N` link from another branch, it uses the terminal PR handoff.
+After `agent.ci_wait_rewake_minutes`, a draft or a ticket with no open PR raises `ticket.<id>.pr.draft_ci_wait` and can move to `rework` after an hour. Aiur uses the terminal PR handoff for closed PRs. A merged `Refs #N` PR returns a waiting ticket to `todo` when no other open PR remains.
 
 A worker's own `ci-wait` hand-off requires an open PR whose head is its clean, committed local `HEAD`.
 
@@ -238,6 +239,35 @@ After a Command answer is queued for a parked ticket, Aiur reads the ticket's
 state and uses the guarded state-write path to move eligible tickets to
 `rework`. A successful transition requests a dispatch poll. See
 [Command durability](/concepts/commands#durability) for the delivery rules.
+
+## Open issue reason label retirement
+
+On startup, Aiur uses its open-ticket listing to remove retired waiting-reason
+labels for the configured prefix. If the listing was truncated, it queries
+only the retired labels. The pass checkpoints reasons before removal and paces
+brokered deletions 30 seconds apart. Each project records completion in its ledger.
+
+A failed pass retries after one minute. The primary instance can also retry
+when a fresh open-ticket listing arrives.
+If an old fallback marker accompanies several backend model labels, Aiur removes
+the marker and preserves the routes without claiming ownership of any of them.
+
+## Closed issue lifecycle labels
+
+Issue sync alerts when it observes stale or conflicting lifecycle labels on a
+closed issue and repairs them in the same pass. It keeps one terminal label,
+`done` or `cancelled`, and preserves unrelated labels. A webhook reporting
+residue on an already closed issue triggers targeted reconciliation.
+
+For historical residue, preview from an operator checkout with
+`node scripts/sweep-closed-issue-labels.mts --dry-run OWNER/REPO`. Use
+`--apply` to remove the listed labels. Pass the label prefix after the
+repository when it differs from `agent`.
+
+The sweep includes the retired
+`body-fix` marker on open issues. It uses [gh-access](/apis/gh-access),
+spaces label writes at least 30 seconds apart, and stops on a budget hold.
+Rerun after the hold clears to pick up the remaining removals.
 
 ## Poll cadence
 
@@ -371,7 +401,7 @@ A queued ticket held by an unreadable decision or spend-cap store can shorten th
 
 Dashboard state derives its staleness from the `dispatch` class (the cadence of the orchestrator snapshot it renders), and the Build Order catalog is event-sourced — its staleness and refresh bounds follow the `planning` class.
 
-ExecutorList promotion candidates reuse the dispatch gate’s bounded `blocked_by` read (15-minute freshness, with early refresh on stale blocker evidence); unavailable or cross-repository edges hold promotion.
+ExecutorList promotion uses the dispatch gate’s bounded `blocked_by` reader (15-minute freshness with early refresh on stale evidence). Unavailable or cross-repository edges hold promotion. Orphan recovery checks cached waits, then uses the same reader before releasing a claim. Confirmed waits and failed reads retain the claim.
 
 Executor-confirmed worker declarations hold dispatch independently of the native edge cache. The gate uses existing merge observations, cached issue state and complete open-issue listings with no additional GitHub requests. A PR merge or a listing can release the hold only when it is as recent as the confirmation.
 

@@ -8,6 +8,7 @@ defmodule Aiur.OrchestratorStatusCliAgentsTest do
   alias Aiur.DecisionStore
   alias Aiur.Events.SubscriptionStore
   alias Aiur.Issue
+  alias Aiur.TicketLedger.Reasons
 
   alias Aiur.Orchestrator.ControlCLI.TestFixture
 
@@ -20,18 +21,20 @@ defmodule Aiur.OrchestratorStatusCliAgentsTest do
   alias Aiur.Orchestrator.StatusCLI, as: AgentControlCLI
 
   describe "agents/0" do
-    test "prints persisted runtime reason labels exactly", %{orchestrator: pid} do
+    test "prints the CI reason held in the ledger", %{orchestrator: pid} do
+      assert :ok = Reasons.replace_ci("repo#ci", ["ci-red"])
+
       agent =
         "issue-ci"
         |> running_entry("repo#ci", :paused)
-        |> Map.put(:issue, %Issue{id: "issue-ci", identifier: "repo#ci", state: "ci-wait", labels: ["agent:ci-wait", "agent:ci-red"]})
+        |> Map.put(:issue, %Issue{id: "issue-ci", identifier: "repo#ci", state: "rework", labels: ["agent:rework"]})
 
       :sys.replace_state(pid, fn state -> %{state | running: %{"issue-ci" => agent}} end)
 
       output = capture_io(fn -> AgentControlCLI.agents() end)
 
       assert output =~ "repo#ci"
-      assert output =~ "agent:ci-wait,agent:ci-red"
+      assert output =~ "agent:rework,agent:ci-red"
     end
 
     test "prints the skills a worker loaded first and why", %{orchestrator: pid} do

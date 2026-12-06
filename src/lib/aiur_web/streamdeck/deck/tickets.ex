@@ -45,9 +45,9 @@ defmodule AiurWeb.Streamdeck.Deck.Tickets do
   defp matches?(_row, :all, _sections), do: true
   defp matches?(row, {:state, :queued}, _sections), do: field(row, :sec) == "plan"
   defp matches?(row, {:state, states}, sections) when is_list(states), do: Enum.any?(states, &matches?(row, {:state, &1}, sections))
-  defp matches?(row, {:state, :unknown}, _sections), do: field(row, :sec) == "now" and state(row) not in ~w(active native_question command error retrying ci_wait usage_limited parked paused)
+  defp matches?(row, {:state, :unknown}, _sections), do: field(row, :sec) == "now" and TicketStatus.category(state(row)) not in @order
   defp matches?(row, {:state, :live}, _sections), do: field(row, :sec) == "now"
-  defp matches?(row, {:state, state}, _sections), do: field(row, :sec) == "now" and state(row) == state
+  defp matches?(row, {:state, state}, _sections), do: field(row, :sec) == "now" and state in [state(row), TicketStatus.category(state(row))]
 
   defp matches?(row, {:feature, slug}, sections) do
     case field(sections, :features) do
@@ -67,6 +67,7 @@ defmodule AiurWeb.Streamdeck.Deck.Tickets do
     queued = field(row, :sec) == "plan"
     state = if queued, do: :queued, else: state(row)
     status = TicketStatus.encode(%{sec: field(row, :sec), agent: %{state: state}})
+    label = if queued, do: "Queued ##{field(row, :qpos) || "?"}", else: status.label
     face = if queued, do: :queued, else: face(state, status.tone)
     pct = if queued, do: nil, else: percent(field(row, :pct))
 
@@ -74,7 +75,7 @@ defmodule AiurWeb.Streamdeck.Deck.Tickets do
       id: field(row, :id) || to_string(field(row, :num)),
       title: field(row, :title),
       state: state,
-      label: if(queued, do: "Queued ##{field(row, :qpos) || "?"}", else: status.label),
+      label: TicketStatus.with_lifecycle(label, field(row, :lifecycle_status)),
       face: face,
       native_hold: field(field(row, :agent), :native_hold),
       pct: pct,

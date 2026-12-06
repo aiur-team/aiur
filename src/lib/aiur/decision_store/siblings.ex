@@ -62,7 +62,7 @@ defmodule Aiur.DecisionStore.Siblings do
 
   defp sibling?(candidate, rejected, group) do
     candidate.decision_id != rejected.decision_id and candidate.decision_status in [:open, :deferred] and
-      candidate.ticket.identifier == rejected.ticket.identifier and group in candidate.tags
+      DecisionTicketKey.from_ticket(candidate.ticket) == DecisionTicketKey.from_ticket(rejected.ticket) and group in candidate.tags
   end
 
   defp moot_rejected_sibling(state, sibling, rejected) do

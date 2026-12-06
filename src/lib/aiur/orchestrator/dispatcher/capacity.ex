@@ -11,6 +11,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Capacity do
   alias Aiur.Issue
   alias Aiur.Orchestrator.Dispatcher
   alias Aiur.Orchestrator.Dispatcher.CapacityConstraints
+  alias Aiur.Orchestrator.Dispatcher.Selection
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.EnvelopeResume
   alias Aiur.Orchestrator.PressureAdmission
@@ -126,12 +127,11 @@ defmodule Aiur.Orchestrator.Dispatcher.Capacity do
     effective = Slots.effective_concurrent_agent_limit(state)
     bypass_limit = min(Slots.max_concurrent_agent_limit(state), effective + @pressure_bypass_slots)
     bypass_policy_state = %{state | effective_concurrent_agents: bypass_limit}
-    urgent = Enum.find(issues, &(urgent_priority?(&1) and DispatchPolicy.dispatch_candidate?(&1, bypass_policy_state)))
+    urgent = Enum.filter(issues, &(urgent_priority?(&1) and DispatchPolicy.dispatch_candidate?(&1, bypass_policy_state) and has_priority_bypass_slot?(state, &1, bypass_limit)))
 
-    if urgent && has_priority_bypass_slot?(state, urgent, bypass_limit) do
-      dispatch_reserved_priority_issue(state, urgent, bypass_limit, choose_fun)
-    else
-      state
+    case Selection.first_ready_candidate(state, urgent) do
+      {state, nil} -> state
+      {state, issue} -> dispatch_reserved_priority_issue(state, issue, bypass_limit, choose_fun)
     end
   end
 

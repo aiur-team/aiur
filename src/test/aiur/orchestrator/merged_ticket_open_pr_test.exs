@@ -65,7 +65,7 @@ defmodule Aiur.Orchestrator.MergedTicketOpenPRTest do
     assert Tracker.labels("1570") == ["needs-triage"]
   end
 
-  test "a reference-only merge leaves ticket state unchanged" do
+  test "an operator park prevents requeuing a reference-only merge" do
     issue = %Issue{id: "issue-1570", identifier: "1570", state: "in-progress"}
     tracker = Tracker.start("1570", ["agent:in-progress"], true)
     on_exit(fn -> Tracker.stop("1570", tracker) end)
@@ -74,13 +74,14 @@ defmodule Aiur.Orchestrator.MergedTicketOpenPRTest do
       MergedTicketReconciler.reconcile(%State{}, [issue],
         recent_merges_fun: fn -> [%{merged_pr("Refs #1570") | ticket_id: "1570"}] end,
         now_fun: fn -> @now end,
+        open_pull_requests_fun: fn _ -> {:ok, []} end,
         tracker: Tracker,
         add_label_fun: fn _identifier, _label -> flunk("a parked ticket must not receive a merge marker") end,
         emit_alert_fun: fn _topic, _opts -> :ok end
       )
 
-    assert Tracker.result("1570") == nil
-    assert Tracker.labels("1570") == ["agent:in-progress"]
+    assert Tracker.result("1570") == {:error, {:operator_hold, "needs-triage"}}
+    assert Tracker.labels("1570") == ["needs-triage"]
   end
 
   test "a merged PR routes a ticket to rework when its remaining open PR has unresolved review threads" do

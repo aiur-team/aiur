@@ -43,6 +43,8 @@ defmodule Aiur.BuildQueue.CompetingWritersTest do
       end)
     end
 
+    def update_issue_state(id, "unlabelled", expected_state: "todo"), do: remove_label(id, "agent:todo")
+
     def add_label(id, label) do
       Agent.update(__MODULE__, &%{&1 | labels: Map.update!(&1.labels, id, fn labels -> Enum.uniq(labels ++ [label]) end)})
     end

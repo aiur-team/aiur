@@ -254,6 +254,8 @@ defmodule Aiur.Orchestrator.Slots do
       occupied: active + reserved_paused,
       configured: state.max_concurrent_agents || Config.max_concurrent_agents(),
       max: max,
+      # Resource mode clips max to the configured cap; report the operator's raw session value.
+      session_max: state.session_max_concurrent_agents || max,
       effective: effective_concurrent_agent_limit(state),
       available: available_slots(state),
       optimistic: OptimisticSlots.status(state),

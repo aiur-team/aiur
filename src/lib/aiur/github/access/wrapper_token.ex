@@ -3,6 +3,9 @@ defmodule Aiur.GitHub.Access.WrapperToken do
 
   @moduledoc """
   The credential file the agent `gh` guard reads for governed calls (#2356).
+
+  Written only under `tracker.github.publication: agent`. Under `daemon`
+  (#5701) the daemon publishes for the agent and startup deletes this file.
   """
 
   require Logger
@@ -120,7 +123,7 @@ defmodule Aiur.GitHub.Access.WrapperToken do
   # process environment.
   @doc false
   @spec resolve_credential(keyword()) :: String.t() | nil
-  def resolve_credential(opts) do
+  def resolve_credential(opts \\ []) do
     case Keyword.get(opts, :token) do
       :none ->
         nil

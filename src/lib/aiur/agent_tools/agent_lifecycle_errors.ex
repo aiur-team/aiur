@@ -28,7 +28,7 @@ defmodule Aiur.AgentTools.AgentLifecycleErrors do
     do: %{
       "error" => %{
         "message" =>
-          "Human-review refused: GitHub reports PR ##{detail.pr_number} conflicts with current origin/#{detail.base_branch}. " <>
+          "Human-review refused: GitHub reports PR ##{detail.pr_number} head `#{detail.head_sha || "unknown"}` conflicts with current origin/#{detail.base_branch}. " <>
             "Integrate the configured base, resolve the conflict, validate and push. " <>
             "Keep the PR ready before returning to ci-wait; wait for CI on the new head before requesting human-review. " <>
             "Never dequeue a pull request from the merge queue, or ask the Executor to, in order to update its branch.",

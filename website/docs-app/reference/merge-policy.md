@@ -19,6 +19,8 @@ The operator merge command enforces this policy, status and capabilities display
 | `merge_policy.premerge_checks` | array | `[]` | Commands to run on the merge result before merging. |
 | `merge_policy.review_policy` | map | unset | Repository review mode, basis, automatic approval classes, and ticket overrides; `reviewer` (`human` or `agent`), `agent_review_fix_up_to_priority` (default 2) and `always_human_paths` select agent review. |
 
+After a red main returns to green, the landing watcher re-arms auto-merge for open agent-reviewed PRs that lost it, for six hours and at most four per 15 minutes. A head that moved only by a merge of main keeps its review; a head with new commits gets a review request instead.
+
 When using the operator merge command, premerge commands execute PR-authored code as the operator's Unix user. Token environment variables are removed, but that user can still read the stored `gh` credential. The default command list is empty; configure only checks for code you trust to execute.
 
 ## Human review
@@ -132,7 +134,11 @@ merge_policy:
   block with `Reviewed head: <full-head-SHA>`.
 - `aiur_set_ticket_state` requires both review records to name the PR head.
   In the Aiur repository, it also requires a passing [`aiur pre-pr` result](/reference/cli-development)
-  with `PASS lint-guards` for that head. Aiur pins auto-merge to the checked head.
+  with `PASS lint-guards` for that head. Aiur marks eligible draft PRs ready
+  before changing the ticket state and pins auto-merge to the checked head.
+  If GitHub cannot confirm that the draft is ready on that head, the handoff
+  returns a retry message. A handoff to human review with an outside blocker
+  keeps the PR in draft.
   If Aiur cannot verify the PR head, changed paths, or reviews, the handoff
   returns a retry message before changing the ticket state. GitHub's required
   CI gate still runs lint on the merge group. If GitHub's shared budget holds
@@ -344,3 +350,24 @@ or `lanes` and move the publish-only step into `publish`.
 Install the launcher and advertise assets on their eligible hosts. Confirm a
 failing check holds a test PR and a passing check lands and publishes before
 retiring the old launch and batch jobs.
+
+## Required evidence at handoff
+
+A ticket with a configured label cannot enter `human-review` until each named
+item passes; the refusal says what is missing and where. A plain `name` is a
+report at `.aiur/evidence/<name>.json` with `"pass": true`. `check:<name>` is a
+PR check that concluded `success` at the PR head.
+
+Only an operator can waive an item, by labelling the ticket
+`evidence-waived:<item>`.
+
+```yaml
+gates:
+  handoff:
+    required_evidence:
+      role:design: ["parity-report", "check:design-parity"]
+```
+
+| Key | Type | Default | Controls | <!-- generated-reference:config-gates-00 -->
+| --- | --- | --- | --- |
+| `gates.handoff.required_evidence` | object | `{}` | Maps a ticket label to evidence items a ticket carrying it must show before human-review. `name` is a JSON report at `.aiur/evidence/<name>.json` in the workspace with `pass: true`; `check:<name>` is a PR check run that concluded `success` at the PR head. Only an `evidence-waived:<item>` label (applied by an operator) waives an item. |

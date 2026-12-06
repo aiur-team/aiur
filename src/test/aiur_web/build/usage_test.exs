@@ -3,7 +3,7 @@ defmodule AiurWeb.Build.UsageTest do
   alias Aiur.BuildOrder.SourceFreshness
   alias Aiur.ProviderMeterSnapshot
   alias Aiur.TestSupport.BuildHome.UsageInputs, as: I
-  alias AiurWeb.Build.{Payload, Read, Usage}
+  alias AiurWeb.Build.{Payload, Read, Usage, UsageAPIs}
 
   defp block(inputs) do
     usage = Usage.block({:ok, nil}, inputs, I.now())
@@ -15,6 +15,23 @@ defmodule AiurWeb.Build.UsageTest do
   defp provider(windows, overrides \\ %{}, family \\ :codex) do
     inputs = I.inputs(%{families: [family], meters: %{family => I.snapshot(family, windows, overrides)}})
     block(inputs).providers |> hd()
+  end
+
+  test "the APIs panel names observed provider rows and omits unconfigured sources" do
+    now = I.now()
+
+    observed =
+      UsageAPIs.provider_usage_snapshot(
+        now: now,
+        fal_usage: {:ok, %{balance: 24.5, currency: "USD"}},
+        netlify_usage: %{state: :ready, observed_at: now, fields: %{credits: %{estimated_remaining: 120}, account: %{plan_credits: 300}}}
+      )
+
+    assert [_, %{name: "fal.ai", lines: [%{usd: "$24.50"}]}, %{name: "Netlify", lines: [%{acc: [40]}]}] =
+             block(I.inputs(%{provider_usage: observed})).apis
+
+    absent = UsageAPIs.provider_usage_snapshot(now: now, fal_usage: {:error, :unconfigured}, netlify_usage: %{reason: :not_observed})
+    assert [%{name: "GitHub"}] = block(I.inputs(%{provider_usage: absent})).apis
   end
 
   test "U1 U2 U3 U13 windows classify by duration and keep unknown distinct from zero" do

@@ -40,7 +40,7 @@ defmodule Aiur.GitHub.RequestLog do
     one point marked `assumed` when the query did not ask, zero for `304`).
   * `token_key` — the one-way SHA-256 fingerprint of the credential (`Budget.token_key/1`).
     **Never the token.** This is what answers "which pool did this bill" — the
-    daemon's App installation token and the agent PAT bill different budgets,
+    daemon's App installation token and machine-user publication credential bill different budgets,
     and only the fingerprint distinguishes them without a live `/proc` sweep.
 
   ## Retention

@@ -17,7 +17,7 @@ defmodule Aiur.Orchestrator.PollDeadlineTest do
     assert completed.poll_cycles_completed == 1
     refute completed.candidate_snapshot_fresh?
     assert completed.snapshot_ready?
-    assert completed.tracker_tasks == %{}
+    assert [%{key: :human_wait_projection}] = Map.values(completed.tracker_tasks)
     assert is_reference(completed.tick_timer_ref)
   end
 
@@ -37,7 +37,7 @@ defmodule Aiur.Orchestrator.PollDeadlineTest do
     receive_barrier({^ref, {:ok, [], %{}}})
     assert {:noreply, completed} = Orchestrator.handle_info({ref, {:ok, [], %{}}}, resumed)
     assert completed.poll_cycles_completed == 1
-    assert completed.tracker_tasks == %{}
+    assert [%{key: :human_wait_projection}] = Map.values(completed.tracker_tasks)
   end
 
   defp start_cycle do

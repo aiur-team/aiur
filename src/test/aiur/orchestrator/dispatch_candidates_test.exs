@@ -429,13 +429,12 @@ defmodule Aiur.Orchestrator.DispatchCandidatesTest do
       Dispatcher.choose_issues(%State{snapshot_key: self(), max_concurrent_agents: slots, effective_concurrent_agents: slots}, issues, Keyword.merge(defaults, opts))
 
     final = drain(pending)
-
     wait_for_runners(final)
     final
   end
 
-  defp drain(%State{tracker_tasks: tasks} = state) when map_size(tasks) == 0, do: state
-  defp drain(state), do: state |> apply_result() |> drain()
+  defp drain(state) when map_size(state.tracker_tasks) == 0, do: state
+  defp drain(state), do: state |> receive_result(hd(Map.keys(state.tracker_tasks))) |> drain()
 
   test "a blocker closed in the current store stops lowering its dependent's priority" do
     held = candidate(1, 1)
@@ -484,15 +483,15 @@ defmodule Aiur.Orchestrator.DispatchCandidatesTest do
     for {_id, %{ref: ref, pid: pid}} <- state.running, do: receive_barrier({:DOWN, ^ref, :process, ^pid, _reason})
   end
 
-  defp apply_result(state, key) do
-    {ref, _job} = Enum.find(state.tracker_tasks, fn {_ref, job} -> job.key == key end)
-    receive_barrier({^ref, result})
-    {:handled, next} = TrackerTasks.result(state, ref, result)
-    next
+  defp apply_result(state, key \\ nil) do
+    [ref] = for {ref, %{key: {:dispatch, _} = job_key}} <- state.tracker_tasks, is_nil(key) or job_key == key, do: ref
+    next = receive_result(state, ref)
+
+    cleanups = for {cleanup, %{key: {:runtime_reason_labels, _}}} <- next.tracker_tasks, do: cleanup
+    Enum.reduce(cleanups, next, &receive_result(&2, &1))
   end
 
-  defp apply_result(state) do
-    [ref] = Map.keys(state.tracker_tasks)
+  defp receive_result(state, ref) do
     receive_barrier({^ref, result})
     {:handled, next} = TrackerTasks.result(state, ref, result)
     next

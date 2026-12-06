@@ -16,6 +16,7 @@ defmodule Aiur.Orchestrator.EventTopics do
     PushRouting,
     RestackScheduler,
     ReviewLandingWithdrawal,
+    StaleVerdictInput,
     State,
     TicketInput
   }
@@ -42,18 +43,26 @@ defmodule Aiur.Orchestrator.EventTopics do
   defp route_ticket_comment(state, identifier, event, opts) do
     # Keep one owner of the transition. CommentWake hands the parked-input case
     # back to TicketInput when its review gate finds no outstanding findings.
-    state
-    |> TicketInput.route(identifier, event, Keyword.put(opts, :ticket_input_delivery_only, true))
-    |> CommentWake.maybe_reactivate_on_comment(identifier, "issue comment", event)
+    if StaleVerdictInput.stale?(state.queue_store, identifier, event) do
+      state
+    else
+      state
+      |> TicketInput.route(identifier, event, Keyword.put(opts, :ticket_input_delivery_only, true))
+      |> CommentWake.maybe_reactivate_on_comment(identifier, "issue comment", event)
+    end
   end
 
   defp route_classified(state, :nomatch, _event, _opts), do: state
 
-  defp route_classified(state, {:pr_review_comment, identifier}, event, _opts),
-    do:
+  defp route_classified(state, {:pr_review_comment, identifier}, event, _opts) do
+    if StaleVerdictInput.stale?(state.queue_store, identifier, event) do
+      state
+    else
       state
       |> ReviewLandingWithdrawal.changes_requested(identifier, event)
       |> CommentWake.maybe_reactivate_on_comment(identifier, "PR review comment", event)
+    end
+  end
 
   defp route_classified(state, {:issue_commented, identifier}, event, _opts),
     do: CommentWake.maybe_reactivate_on_comment(state, identifier, "issue comment", event)
@@ -151,9 +160,11 @@ defmodule Aiur.Orchestrator.EventTopics do
     opts = [
       merged_by_login: get_in(pr, ["merged_by", "login"]),
       pr_body: Map.get(pr, "body"),
+      post_deploy_checks: Map.get(event, :post_deploy_checks),
       commit_messages: Map.get(pr, "commit_messages", []),
       pr_url: Map.get(pr, "html_url"),
       repository: Map.get(event, :repository) || get_in(pr, ["base", "repo", "full_name"]),
+      base_ref: get_in(pr, ["base", "ref"]),
       head_ref: get_in(pr, ["head", "ref"]),
       head_sha: get_in(pr, ["head", "sha"])
     ]

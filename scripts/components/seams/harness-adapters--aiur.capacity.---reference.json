@@ -3,7 +3,8 @@
   "to_module": "Aiur.Capacity.*",
   "kind": "reference",
   "only_paths": [
-    "src/lib/aiur/coding_agent/capacity_gate.ex"
+    "src/lib/aiur/coding_agent/capacity_gate.ex",
+    "src/lib/aiur/coding_agent/smart_dispatch.ex"
   ],
-  "reason": "#7889: the capacity gate applies the pure Capacity.Policy decision to the dispatch candidates; #7890: it also fronts the reservation ledger store for dispatch, teardown and handoff"
+  "reason": "#7889: the capacity gate applies the pure Capacity.Policy decision to the dispatch candidates; #7890: it also fronts the reservation ledger store for dispatch, teardown and handoff; #8684 smart dispatch projects each candidate to its reset with Capacity.Projection over the ledger store"
 }

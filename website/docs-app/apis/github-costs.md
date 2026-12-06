@@ -15,6 +15,8 @@ the page that initiated them. Daemon reconciliation has its own callers.
 
 There is a third path, and it is the cheapest one: a change Aiur makes.
 
+For a draft with current [agent review](/reference/merge-policy#agent-review), Aiur marks it ready at handoff. The GraphQL write is attributed to `agent_review_mark_ready`.
+
 For a no-open-PR no-op or stalled `ci-wait` ticket, recovery checks the branch, then `RecentMergeStore`, then uncached GitHub Search. Stalled CI-wait recovery also looks for closed-unmerged PRs. Search errors trigger bounded retries before generic missing-PR recovery.
 
 Terminal CI-wait handoff uses the shared open-PR listing to check for a replacement. When the worker account is configured, it reads issue comments to find the latest worker workpad. A stalled-ticket recovery caches the destination with its terminal PR evidence for retries.
@@ -79,7 +81,7 @@ The read costs one GraphQL point per handback attempt and never runs on a poll. 
 
 When handoff evidence is stale, the daemon may apply a validated workspace-staged PR body through `agent_handoff_body`, then re-reads the PR to confirm the stored body and head before allowing handoff.
 
-Orphan-claim recovery reads mergeability/reviews before guarded add-before-remove state writes. It posts a reason comment and wakes the Executor ([Operating Aiur](/concepts/operating-aiur#pause-and-capacity)). Successful writes retain GitHub's returned state.
+Orphan-claim recovery reads mergeability and reviews before revalidating the issue. One label-set write replaces the orphan phase and updates an explicit `status:in_progress` when returning the ticket to ready. Aiur verifies GitHub's returned labels before commenting or waking the Executor.
 
 Terminal cleanup uses the normal issue comment write to warn about large
 workspace outputs before retention. See [Closed workspace trash](/concepts/workspaces#closed-workspace-trash).

@@ -121,6 +121,8 @@ defmodule Aiur.Orchestrator.Dispatcher do
   @doc false
   defdelegate check_thrash_budget(state, issue_id, now_ms), to: Budgets
   @doc false
+  defdelegate record_worker_turn(state, issue_id, pid), to: Budgets
+  @doc false
   defdelegate record_dispatch_committed(state, issue_id), to: Budgets
   @doc false
   defdelegate reset_thrash_budget(state, issue_id), to: Budgets

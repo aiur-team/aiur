@@ -153,10 +153,10 @@ defmodule Aiur.Regression.ShutdownCleanupTest do
       assert stop =~ ~r/kill_beams_matching "-name \$\{AIUR_RELEASE_NODE\}".+reap_workspace_cwd_from_file "\$workspace_root_file"/s,
              "cmd_stop must run the cwd sweep after the BEAM node-name reap"
 
-      restart = cmd_restart_block()
+      restart = restart_stop_block()
 
       assert restart =~ ~r{cmd_stop \|\| stop_status=\$\?[\s\S]*?wait_for_node_name_release "\$\{AIUR_RELEASE_NODE\}"},
-             "restart must wait for epmd to release the node name before rebuilding"
+             "restart must wait for epmd to release the node name before booting"
     end
 
     test "watchdog receives the workspace root file and sweeps after BEAM death" do
@@ -169,7 +169,7 @@ defmodule Aiur.Regression.ShutdownCleanupTest do
              "watchdog must run the cwd sweep after pidfile agent reap"
 
       assert source =~
-               ~r/start_beam_death_watchdog \\\n\s+"-name \$\{AIUR_RELEASE_NODE\}" "\$socket" "\$AIUR_AGENT_TMPFILE" 1 1 \\\n\s+"\$AIUR_RELEASE_NODE" "\$\{AIUR_LOGS_ROOT:-\}" \\\n\s+"\$\(aiur_stop_sentinel_path\)" "\$\(aiur_crash_marker_path\)" "\$AIUR_WORKSPACE_ROOT_FILE" \\\n\s+"\$AIUR_ALERT_LEDGER_PATH_FILE" "\$crash_dump_baseline_file"/,
+               ~r/start_restart_aware_watchdog \\\n\s+"-name \$\{AIUR_RELEASE_NODE\}" "\$socket" "\$AIUR_AGENT_TMPFILE" 1 1 \\\n\s+"\$AIUR_RELEASE_NODE" "\$\{AIUR_LOGS_ROOT:-\}" \\\n\s+"\$\(aiur_stop_sentinel_path\)" "\$\(aiur_crash_marker_path\)" "\$AIUR_WORKSPACE_ROOT_FILE" \\\n\s+"\$AIUR_ALERT_LEDGER_PATH_FILE" "\$crash_dump_baseline_file"/,
              "background watchdog must receive AIUR_WORKSPACE_ROOT_FILE and the crash handoffs"
     end
   end
@@ -312,9 +312,9 @@ defmodule Aiur.Regression.ShutdownCleanupTest do
     block
   end
 
-  defp cmd_restart_block do
+  defp restart_stop_block do
     [_, block] =
-      Regex.run(~r/cmd_restart\(\) \{(.+?)\n\}\n/mus, Aiur.EngineSource.text(), capture: :all)
+      Regex.run(~r/restart_stop_for_boot\(\) \{(.+?)\n\}\n/mus, Aiur.EngineSource.text(), capture: :all)
 
     block
   end

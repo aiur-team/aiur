@@ -44,6 +44,7 @@ defmodule Aiur.BuildQueue.Sets do
       unfinished: unfinished,
       started: Enum.any?(states, &(&1.state in [:claimed, :completed, :cancelled, :removed])),
       active: Enum.any?(states, &(&1.state == :claimed)),
+      startable: Enum.any?(states, &(&1.state in [:promoted, :ready])),
       unknown: Enum.any?(states, &(&1.state == :unknown)),
       observed_at_ms: observed
     }

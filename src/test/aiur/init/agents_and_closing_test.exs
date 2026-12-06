@@ -422,7 +422,6 @@ defmodule Aiur.Init.AgentsAndClosingTest do
         ["flake"] ++
           Labels.state_labels("agent") ++
           Labels.queued_labels("agent") ++
-          Labels.reason_modifier_labels("agent") ++
           Labels.required_rate_limit_fallback_labels("agent") ++
           ~w(priority:1 priority:2 priority:3)
 

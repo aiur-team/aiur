@@ -145,22 +145,32 @@ defmodule Aiur.Project.StoreIsolationTest do
   end
 
   test "the snapshot store works for the project that started it", %{a: a, b: b} do
-    for p <- [a, b] do
+    for {p, backend} <- [{a, "claude"}, {b, "codex"}] do
+      File.mkdir_p!(Path.dirname(p.config_path))
+      :ok = WorkflowFiles.write_workflow_file!(p.config_path, tracker_kind: "memory", agent_kind: backend)
+
       as(p, fn ->
+        start(WorkflowStore, [])
         start(SnapshotCache, [])
         start(SnapshotStore, [])
       end)
     end
 
     Aiur.AgentPubSub.subscribe_fleet_invalidation()
+    issue = %Aiur.Issue{id: "project-row", identifier: "project-row", state: "Todo"}
+    input = %Aiur.Orchestrator.State{last_polled_issues: %{issue.id => issue}}
 
-    as(a, fn ->
-      generation = SnapshotStore.begin_generation(:orch)
-      SnapshotStore.publish_state(:orch, generation, %Aiur.Orchestrator.State{})
-    end)
+    for {p, backend} <- [{a, "claude"}, {b, "codex"}] do
+      assert as(p, fn -> SnapshotCache.get(:orch) end) == nil
 
-    await_snapshot(a)
-    assert as(b, fn -> SnapshotCache.get(:orch) end) == nil
+      as(p, fn ->
+        generation = SnapshotStore.begin_generation(:orch)
+        SnapshotStore.publish_state(:orch, generation, input)
+      end)
+
+      await_snapshot(p)
+      assert %{snapshot: %{idle: [%{identifier: "project-row", backend: ^backend}]}} = as(p, fn -> SnapshotCache.get(:orch) end)
+    end
   end
 
   test "snapshot publisher tables are per project", %{a: a, b: b} do

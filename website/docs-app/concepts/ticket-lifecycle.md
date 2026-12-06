@@ -8,7 +8,28 @@ issue. This page is the full end-to-end lifecycle: what the operator does at
 each step, what the agent is given, and where tickets get stuck. The label
 lifecycle drives everything.
 
+Aiur checks each state change against the current tracker state, the requested state,
+and the part of Aiur making the request. A refused transition raises an attention.
+GitHub state changes preserve unrelated labels. Withdrawing a queued ticket returns
+it to the backlog by removing its sole `todo` label.
+
 ## The label lifecycle
+
+`aiur status`, the Build ticket details, and the focused Stream Deck ticket
+show the ticket's Beads status when the tracker observation supplies it.
+The statuses are `open` (active), `in_progress` and `blocked` (work in
+progress), `deferred` (frozen), and `closed` (done).
+
+An open ticket can still have unresolved dependencies. The readiness flag uses
+the most recent bounded GitHub dependency observation.
+
+When a ticket is selected three times without starting, Aiur raises an attention
+with the last dispatch decline and lets other tickets proceed. It skips the
+ticket for the next three candidate passes. A changed workflow state or label
+set allows immediate reconsideration.
+
+The CI, review, and merge-queue phases retain their own names and timing.
+The following labels continue to drive dispatch and handoff.
 
 Aiur runs a label-based state machine on trackers that support labels. The
 **state label** is the single dispatch signal, and everything else — the
@@ -45,12 +66,12 @@ uses this state gate and runs a backend session without booting the daemon.
 
 ### Markers are not states
 
-**`agent:paused` is not a state label.** Six suffixes are **markers**,
+**`agent:paused` is not a state label.** These suffixes are **markers**,
 deliberately kept out of the state machine so the orchestrator never treats
 them as dispatch states (`src/lib/aiur/github/labels.ex`):
 
 ```text
-watch  paused  parked  queued  rate-limit-fallback  premise-changed
+watch  paused  parked  queued  premise-changed
 ```
 | Marker | Meaning |
 | --- | --- |
@@ -58,7 +79,6 @@ watch  paused  parked  queued  rate-limit-fallback  premise-changed
 | `agent:paused` | Per-issue pause override: suppress Aiur work while preserving the current state. |
 | `agent:parked` | Operator-held: no dispatch and no comment-driven rework. |
 | `agent:queued` | Build queue membership; does not authorize or trigger dispatch. Before downgrading to a release without this marker, run `aiur queue clear --remove-markers --yes` and wait for success. It keeps `agent:todo`; budget-held writes resume on retry. Older releases can misread the marker as a conflicting state. |
-| `agent:rate-limit-fallback` | Records automatic ownership of a usage-limit fallback. |
 | `agent:premise-changed` | A decision listed on the ticket's `Premises:` line was revised, superseded or mooted. Aiur sets it on open tickets and wakes the Executor with the old and new answer; the Executor removes it after reviewing the ticket. |
 
 **UI tickets wait for an approved design.** A `todo` ticket labelled `area:ui`
@@ -105,6 +125,28 @@ dispatch interval and preserves the ticket's current retry attempt.
 
 ## Stalled prerequisites
 
+Declare a native dependency when another ticket must finish first. When an
+external prerequisite needs confirmation before work can resume, raise a
+blocking Command that names the condition. Aiur ends the current run at the
+turn boundary and holds dispatch while the dependency or Command is open.
+
+Build and CLI status show a confirmed wait as `deferred`. The wait survives daemon
+restarts through its native dependency or Command record. Orphan recovery
+retains the claim while the wait is open and can requeue it once it clears.
+
+After 24 hours from the first observation of an open wait, Aiur raises a
+ticket attention naming the wait and its age. The age survives daemon restarts.
+Set `agent.declared_wait_alert_after_seconds` to change that threshold.
+Dispatch stays held until its wake condition is met.
+
+An explicit `Refs #N` merge queues the next round once. If the next worker finds
+no open PR and makes no progress, the merged PR is handed to human review for
+a verdict. For a final PR, use `Closes #N` and record deployment-only steps as
+`Post-deploy check:` lines for the follow-up Command.
+
+If the no-op bound is enabled, a no-op at the turn limit stops the run through
+the same handoff or error path as reaching the no-op count.
+
 Commands shows one recovery decision per stalled prerequisite, along with the
 number of tickets it holds. A confirmed error, triage park, lifetime dispatch
 latch, cross-repository prerequisite, or stalled draft handoff can raise a
@@ -117,11 +159,18 @@ Healthy prerequisites and manual holds do not trigger reminders. An unattended
 run shows the Command in Needs you. The sweep runs while dispatch is unpaused.
 Confirmed recovery withdraws the Command. A later stall opens a fresh Command.
 
-The lifetime dispatch latch parks the ticket for triage and uses the same
-recovery Command. Choose retry, re-plan, split, remove an edge, or close to
-record the plan. Apply it through the existing tracker or Aiur controls. To
-retry a latched ticket, first run `aiur reset-budget <ticket>`.
+The lifetime dispatch budget counts a dispatch when its worker first attempts a
+provider turn. Claim releases and startup failures before a turn leave the
+budget untouched. The lifetime latch raises an attention with the count and up
+to eight recent observed state transitions and parks the ticket for triage.
 
+The recovery Command records the plan to retry, re-plan, split, remove an edge,
+or close. Apply the plan through the tracker or Aiur controls. To retry a latched
+ticket, first run `aiur reset-budget <ticket>`.
+
+More than five observed flips between `todo` and `in-progress` in 30 minutes
+without a worker turn raise one attention and defer claim release and dispatch
+for 30 minutes. Aiur retries after the backoff.
 
 ## Review and outcome gates
 
@@ -129,6 +178,11 @@ Use `creator-facing` when a ticket needs creator review. When the store is
 readable, a `human-review` handoff requires an open Command routed to the
 creator. If outcome evidence stays unreadable for ten minutes, Aiur alerts
 and allows the next handoff attempt to continue through the remaining PR checks.
+
+For a handoff without an open PR, an open Command on the ticket is required.
+Blocking and non-blocking Commands both qualify as soon as the DecisionStore
+accepts them. If the store cannot be read, the handoff tool permits one retry
+after 30 seconds in that worker attempt, even if the worker starts another turn.
 
 New dispatch holds for up to ten minutes when the blocking Command store or
 spend-cap evidence is unreadable. The next dispatch check after the deadline
@@ -143,17 +197,20 @@ Use `engineering-only` for engineering review. With readable evidence, handoff
 requires an open Command with `audience: executor`. The same outage deadline
 applies.
 
-After merge, the ticket reaches `done` without a creator verdict. Its open
-Command remains available to creator and Executor; answers retain actor,
-reason, and time. Pending outcomes use no worker slots or turns and hold no
-dependents or queue work. “Needs changes” creates a separate epic follow-up;
-it never reopens the blocker.
+The final closing merge marks the ticket `done`, frees its worker slot, and
+cancels scheduled retries and resumes. A `Refs #N` merge returns a ticket
+awaiting that PR to `todo` when no other open PR remains. It keeps the review
+round unchanged.
 
-A pending PR `Post-deploy check:` remains recorded for completion on
-`/post-deploy`, but does not hold the merged ticket or its dependents open. For
-an epic, add `epic` and list `Children: #123, #124` plus optional
-`Follow-ups: #125` in its body. The epic itself stays open while any listed
-issue is open or has `needs-triage`.
+Aiur records a pending creator outcome and any post-deploy checks together in
+one non-blocking follow-up Command per final PR. Checks also remain available
+on `/post-deploy`. If outcome or checklist evidence is unreadable, Aiur alerts
+the Executor and still completes the ticket. “Needs changes” becomes follow-up
+work.
+
+For an epic, add `epic` and list `Children: #123, #124` plus optional
+`Follow-ups: #125` in its body. The epic stays open while any listed issue is
+open or has `needs-triage`.
 
 These labels and fields are the OGM contract. Opt in with `creator-facing`,
 `engineering-only`, `epic`, or a post-deploy record. Use Command APIs for cards
@@ -220,9 +277,9 @@ While an Executor message such as an `aiur rework --reason` is waiting for
 delivery, the state tool refuses writes to `ci-wait` and `human-review` and
 tells the worker to read and act on the message. Delivery releases that hold.
 
-A draft PR cannot enter `ci-wait` or `human-review`. The one exception is a
-draft blocked from outside the ticket, such as a stop rule or a gate the ticket
-cannot pass.
+Aiur marks eligible [agent-reviewed drafts](/reference/merge-policy#agent-review)
+ready during handoff to `ci-wait` or `human-review`. Other PRs require readiness
+before handoff, with an exception for a draft blocked from outside the ticket.
 
 The worker passes the cause as `outside_blocker`, the ticket goes to
 `human-review` with its PR still a draft, and the reviewer gets a

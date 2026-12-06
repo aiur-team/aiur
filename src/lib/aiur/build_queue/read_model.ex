@@ -366,7 +366,9 @@ defmodule Aiur.BuildQueue.ReadModel do
   defp waiting_state(state), do: state
 
   defp native_prerequisites(id, context) do
-    case Map.get(Map.get(context.state, :native_blockers, %{}), id) do
+    closed? = match?(%{open?: false}, Map.get(context.observations, id))
+
+    case if(closed?, do: nil, else: Map.get(Map.get(context.state, :native_blockers, %{}), id)) do
       {:ok, blockers} ->
         Enum.map(blockers, fn blocker ->
           %{

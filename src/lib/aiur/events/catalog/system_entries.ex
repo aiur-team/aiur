@@ -128,6 +128,7 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.experiment.*.*", "experiments"},
     # aiur/experiments/analyst.ex
     {"system.experiments.analyst_failed", "experiments"},
+    {"system.experiments.cli_version_mismatch", "experiments"},
     # aiur/experiments/capture.ex
     {"system.experiments.pack_invalid", "experiments"},
     # aiur/orchestrator/dispatcher/capacity.ex
@@ -154,6 +155,8 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.identity.uncreatable", "identity"},
     # aiur/identity/machine.ex
     {"system.identity.unreadable", "identity"},
+    # aiur/github/issue_creation.ex
+    {"system.initial_state_refused", "github"},
     # aiur/instance/lease_store.ex
     {"system.instance.ownership_unknown", "config"},
     # aiur/instance/lease_store.ex
