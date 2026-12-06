@@ -5,6 +5,19 @@ defmodule Aiur.Gateway.SnapshotCacheTest do
   alias Aiur.Gateway.{ReconciledView, SnapshotCache}
   import Aiur.TwoProjectsCase, only: [eventually: 1]
 
+  defmodule PeerStub do
+    @moduledoc false
+    import Plug.Conn
+
+    def init(opts), do: opts
+
+    def call(conn, opts) do
+      send(opts[:test], {:request, get_req_header(conn, "authorization"), get_req_header(conn, "if-none-match")})
+      body = Jason.encode!(%{contract: "aiur.gateway.snapshot", version: 1, gateway_id: "nook-id", projects: []})
+      conn |> put_resp_content_type("application/json") |> send_resp(200, body)
+    end
+  end
+
   test "a hanging peer leaves the local view available and retains its own data with age after timeout" do
     parent = self()
     {:ok, clock} = Agent.start_link(fn -> 1_000 end)
@@ -43,6 +56,29 @@ defmodule Aiur.Gateway.SnapshotCacheTest do
     assert %{connectivity: "unreachable", age_ms: 240_000, label: "NUC"} = Enum.find(view.gateways, &(&1.id == "nook-id"))
     assert Enum.any?(view.projects, &(&1.repo == "org/peer"))
     refute Process.alive?(peer_task)
+  end
+
+  test "a peer answering with a different gateway id is an error, not unreachable" do
+    {:ok, pid} = Bandit.start_link(plug: {PeerStub, test: self()}, port: 0, ip: :loopback, startup_log: false)
+    {:ok, {_ip, port}} = ThousandIsland.listener_info(pid)
+    path = Path.join(System.tmp_dir!(), "aiur-peer-read-#{Ecto.UUID.generate()}")
+    File.write!(path, "test-peer-token\n", [:exclusive])
+    File.chmod!(path, 0o600)
+    on_exit(fn -> File.rm(path) end)
+
+    # The stub answers as "nook-id"; the registry pinned another identity.
+    peer = %{"url" => "http://127.0.0.1:#{port}", "token_file" => path, "gateway_id" => "pinned-id"}
+
+    start_supervised!(
+      {SnapshotCache,
+       name: __MODULE__,
+       entries: fn -> [{"nook", peer}] end,
+       local: fn -> %{gateway_id: "local-id", projects: []} end,
+       interval: 60_000}
+    )
+
+    assert_receive {:request, ["Bearer test-peer-token"], []}, 2_000
+    assert eventually(fn -> Enum.any?(SnapshotCache.gateways(__MODULE__), &(&1.name == "nook" and &1.connectivity == "error")) end)
   end
 
   test "a failed local rebuild is marked error, keeps its last snapshot and keeps one refresh timer" do

@@ -44,7 +44,11 @@ Each ticket appears once per repository. Its owner comes from the cached GitHub 
 
 Each daemon pulls its registered peers' snapshots every ten seconds using conditional GETs with ETags. It gives each peer three seconds. Reads use the cache immediately and do not make GitHub requests. When a peer becomes unreachable, its most recent data remains visible with the time since its last answer. The cache lasts for the current daemon session.
 
+A peer is `unreachable` only when the connection fails or it misses its three seconds. A peer that answers with something unusable, such as a different gateway id, a TLS pin mismatch, or an invalid or oversized snapshot, shows `error`; an invalid URL or token file in its registry entry shows `error` too. A peer that refuses the credential shows `refused`.
+
 If this daemon's own snapshot build fails, the local gateway shows `error` and peers receive no snapshot until a build succeeds. A repository whose open-issue data is unavailable is reported `stale`, because its idle tickets may be missing.
+
+In text output, each repository lists a `Source` line per gateway with that gateway's freshness and data age. A ticket row whose source gateway is not `online`, or whose repository data is not `current`, ends with `STALE (<state>)`, for example `· Seen on nuc · STALE (unreachable)`.
 
 The authenticated `GET /api/v1/gateway/reconciled` endpoint serves the same view. Use `?gateway=<name-or-id>` to select a gateway. Peer-bound read credentials can fetch only this gateway's `GET /api/v1/gateway/snapshot`, subject to the receiving gateway's read grant.
 

@@ -37,4 +37,18 @@ defmodule Aiur.Gateway.SnapshotTransportTest do
     assert_receive {:request, ["Bearer test-peer-token"], [^etag]}, 500
     assert :error = SnapshotTransport.fetch(%{entry | "gateway_id" => "another-id"}, nil)
   end
+
+  test "only a failed connection is unreachable" do
+    {:ok, socket} = :gen_tcp.listen(0, ip: :loopback)
+    {:ok, port} = :inet.port(socket)
+    :gen_tcp.close(socket)
+    path = Path.join(System.tmp_dir!(), "aiur-peer-read-#{Ecto.UUID.generate()}")
+    File.write!(path, "test-peer-token\n", [:exclusive])
+    File.chmod!(path, 0o600)
+    on_exit(fn -> File.rm(path) end)
+
+    entry = %{"url" => "http://127.0.0.1:#{port}", "token_file" => path, "gateway_id" => "nook-id"}
+    assert :unreachable = SnapshotTransport.fetch(entry, nil)
+    assert :error = SnapshotTransport.fetch(%{entry | "token_file" => "/nonexistent/token"}, nil)
+  end
 end

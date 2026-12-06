@@ -66,7 +66,7 @@ defmodule Aiur.Gateway.SnapshotCache do
   def handle_info({:deadline, ref}, state) when is_map_key(state.jobs, ref) do
     Process.exit(state.jobs[ref].task.pid, :kill)
     Process.demonitor(ref, [:flush])
-    {:noreply, settle(state, ref, :error)}
+    {:noreply, settle(state, ref, :unreachable)}
   end
 
   def handle_info(_late, state), do: {:noreply, state}
@@ -116,10 +116,12 @@ defmodule Aiur.Gateway.SnapshotCache do
     %{state | jobs: jobs}
   end
 
-  # A peer that gives no usable answer is "unreachable", as in Aiur.Gateway.Status. The
-  # local build has no transport, so its failure stays cause-neutral. Keyed on :local,
-  # not the name, because a registry entry may itself be called "local".
-  defp update(:local, cached, :error, _now), do: %{cached | connectivity: "error"}
+  # Only a connect failure or a missed deadline is "unreachable", as in
+  # Aiur.Gateway.Status. A peer that answers with something unusable (wrong identity,
+  # bad payload, TLS pin mismatch) is a cause-neutral "error". The local build has no
+  # transport, so all its failures are "error". Keyed on :local, not the name, because
+  # a registry entry may itself be called "local".
+  defp update(:local, cached, failure, _now) when failure in [:error, :unreachable], do: %{cached | connectivity: "error"}
   defp update(_key, cached, result, now), do: update(cached, result, now)
 
   defp update(cached, {:ok, snapshot, etag}, now) do
@@ -128,7 +130,8 @@ defmodule Aiur.Gateway.SnapshotCache do
 
   defp update(%{snapshot: snapshot} = cached, :not_modified, now) when is_map(snapshot), do: %{cached | connectivity: "online", observed_at: now}
   defp update(cached, :refused, _now), do: %{cached | snapshot: nil, etag: nil, observed_at: nil, connectivity: "refused"}
-  defp update(cached, _failure, _now), do: %{cached | connectivity: "unreachable"}
+  defp update(cached, :unreachable, _now), do: %{cached | connectivity: "unreachable"}
+  defp update(cached, _failure, _now), do: %{cached | connectivity: "error"}
 
   defp initial(:local, _entry) do
     identity = Identity.current()

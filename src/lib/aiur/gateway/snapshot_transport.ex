@@ -10,7 +10,12 @@ defmodule Aiur.Gateway.SnapshotTransport do
   @path "/api/v1/gateway/snapshot"
   @max_bytes 8 * 1024 * 1024
 
-  @spec fetch(map(), String.t() | nil) :: {:ok, map(), String.t() | nil} | :not_modified | :refused | :error
+  # Connect and timeout failures mean the peer could not be reached. Anything else, such
+  # as a bad URL or token, a TLS pin mismatch, a different gateway id or an invalid or
+  # oversized payload, is `:error`: the peer may be reachable and needs a different fix.
+  @unreachable ~w(econnrefused timeout closed nxdomain ehostunreach enetunreach econnreset econnaborted ehostdown enetdown)a
+
+  @spec fetch(map(), String.t() | nil) :: {:ok, map(), String.t() | nil} | :not_modified | :refused | :unreachable | :error
   def fetch(entry, etag) do
     with {:ok, url} <- url(entry["url"]),
          true <- is_nil(entry["tls_pin_sha256"]) or String.starts_with?(url, "https://"),
@@ -19,6 +24,7 @@ defmodule Aiur.Gateway.SnapshotTransport do
          {:ok, response} <- Req.get(url <> @path, options) do
       decode(response, entry["gateway_id"])
     else
+      {:error, %{reason: reason}} when reason in @unreachable -> :unreachable
       _ -> :error
     end
   end

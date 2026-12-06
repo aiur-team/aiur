@@ -43,8 +43,14 @@ defmodule Aiur.Gateway.ReconciledView do
       contract: "aiur.gateway.reconciled",
       version: 1,
       gateways: Enum.map(gateways, &gateway_row(&1, now)),
-      projects: by_repo |> Enum.group_by(&elem(&1, 0), &elem(&1, 1)) |> Enum.sort() |> Enum.map(&project(&1, labels))
+      projects: by_repo |> Enum.group_by(&elem(&1, 0), &elem(&1, 1)) |> Enum.sort() |> parallel(&project(&1, labels, now))
     }
+  end
+
+  # Each project runs its own bounded policy call, so one slow project does not add
+  # its timeout to every other project.
+  defp parallel(groups, fun) do
+    groups |> Task.async_stream(fun, timeout: :infinity, ordered: true) |> Enum.map(fn {:ok, project} -> project end)
   end
 
   defp gateway_row(gateway, now) do
@@ -58,7 +64,7 @@ defmodule Aiur.Gateway.ReconciledView do
   defp age(nil, _now), do: nil
   defp age(at, now), do: max(now - at, 0)
 
-  defp project({repo, observations}, labels) do
+  defp project({repo, observations}, labels, now) do
     candidates =
       for {gateway, project} <- observations,
           %{"identifier" => id} = ticket <- project["tickets"] || [],
@@ -68,13 +74,14 @@ defmodule Aiur.Gateway.ReconciledView do
     %{
       repo: repo,
       tickets: if(Enum.any?(observations, fn {_gateway, project} -> is_list(project["tickets"]) end), do: select_tickets(candidates, labels)),
-      sources: Enum.map(observations, &project_source(&1, repo))
+      sources: Enum.map(observations, &project_source(&1, repo, now))
     }
   end
 
-  defp project_source({gateway, project}, repo) do
+  defp project_source({gateway, project}, repo, now) do
     project
     |> Map.take(~w(freshness observed_at queue alerts))
+    |> Map.put("age_ms", age(observed_ms(project), now))
     |> Map.put("gateway", gateway.name)
     |> Map.put("gateway_id", gateway.id)
     |> Map.put("commands", commands(gateway, repo))
@@ -133,16 +140,18 @@ defmodule Aiur.Gateway.ReconciledView do
   end
 
   defp candidate_line({gateway, project, ticket}) do
-    observed =
-      case DateTime.from_iso8601(project["observed_at"] || "") do
-        {:ok, time, _offset} -> DateTime.to_unix(time, :millisecond)
-        _ -> 0
-      end
-
+    observed = observed_ms(project) || 0
     ownership = ticket["ownership"] || %{}
     online = if gateway.connectivity == "online" and project["freshness"] == "current", do: 1, else: 0
     active = if ticket["activity"] == "running", do: 1, else: 0
     Enum.join([encode(ticket["identifier"]), encode(gateway.id), online, active, observed, ownership["epoch"], encode(ownership["gateway_id"])], "\t")
+  end
+
+  defp observed_ms(project) do
+    case DateTime.from_iso8601(project["observed_at"] || "") do
+      {:ok, time, _offset} -> DateTime.to_unix(time, :millisecond)
+      _ -> nil
+    end
   end
 
   defp selected_ticket(line, candidates, labels) do
