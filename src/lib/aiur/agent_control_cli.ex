@@ -72,6 +72,7 @@ defmodule Aiur.AgentControlCLI do
   defdelegate capabilities(opts \\ []), to: Aiur.ControlCLI.EntryPoints
   defdelegate github_usage(opts \\ []), to: Aiur.ControlCLI.EntryPoints
   defdelegate executor_emit(topic, payload_json), to: Aiur.ExecutorAttention.CLI
+  defdelegate executor_say(text, attachment_paths), to: Aiur.Executor.ThreadCLI, as: :say
   defdelegate notify(kind, text, ticket, url), to: Aiur.ExecutorAttention.CLI
   defdelegate executor_subscribe(topic), to: Aiur.ExecutorAttention.CLI
   defdelegate executor_unsubscribe(topic), to: Aiur.ExecutorAttention.CLI
@@ -125,6 +126,9 @@ defmodule Aiur.AgentControlCLI do
   defdelegate rework(issue, reason), to: Aiur.AgentControlCLI.Rework
   defdelegate rework(issue, reason, opts), to: Aiur.AgentControlCLI.Rework
   defdelegate park(targets), to: Aiur.ControlCLI.Park, as: :run
+
+  @spec clear_park([String.t()]) :: :ok
+  defdelegate clear_park(targets), to: Aiur.ControlCLI.Park, as: :clear
   defdelegate blocker(opts), to: Aiur.ControlCLI.Blocker, as: :run
   defdelegate take(targets, owner), to: Aiur.ControlCLI.ExecutorOwnership, as: :take
   defdelegate release(targets, owner), to: Aiur.ControlCLI.ExecutorOwnership, as: :release

@@ -8,7 +8,7 @@ defmodule VoiceConverse.Wire do
 
   @version 1
   @client_types ~w(start audio text playback_state confirm_draft discard_draft end)
-  @server_types ~w(state transcript agent_text agent_text_timing agent_audio interrupted draft delivery context_gap error ended)
+  @server_types ~w(state transcript agent_text agent_text_timing agent_audio interrupted draft delivery context_gap error ended usage)
   @types @client_types ++ @server_types
   @required %{
     "start" => ["target"],
@@ -28,7 +28,17 @@ defmodule VoiceConverse.Wire do
     "delivery" => ["draft_id", "status"],
     "context_gap" => ["source", "message"],
     "error" => ["code", "message"],
-    "ended" => ["reason"]
+    "ended" => ["reason"],
+    "usage" => [
+      "session_id",
+      "input_tokens",
+      "output_tokens",
+      "total_tokens",
+      "input_audio_seconds",
+      "output_audio_seconds",
+      "estimated_cost_usd",
+      "boundary"
+    ]
   }
 
   @type frame :: %{required(String.t()) => term()}
@@ -79,6 +89,19 @@ defmodule VoiceConverse.Wire do
   defp valid_fields?(%{"type" => "agent_text_timing"} = frame) do
     is_binary(frame["turn_id"]) and is_binary(frame["text"]) and is_boolean(frame["estimated"]) and
       is_integer(frame["audio_offset_ms"]) and frame["audio_offset_ms"] >= 0 and valid_chars?(Map.get(frame, "chars"))
+  end
+
+  defp valid_fields?(%{"type" => "usage"} = frame) do
+    is_binary(frame["session_id"]) and byte_size(frame["session_id"]) > 0 and
+      frame["boundary"] in ["turn_end", "session_end"] and
+      Enum.all?(["input_tokens", "output_tokens", "total_tokens"], fn key ->
+        is_nil(frame[key]) or (is_integer(frame[key]) and frame[key] >= 0)
+      end) and
+      Enum.all?(["input_audio_seconds", "output_audio_seconds"], fn key ->
+        is_number(frame[key]) and frame[key] >= 0
+      end) and
+      (is_nil(frame["estimated_cost_usd"]) or
+         (is_number(frame["estimated_cost_usd"]) and frame["estimated_cost_usd"] >= 0))
   end
 
   defp valid_fields?(_), do: true

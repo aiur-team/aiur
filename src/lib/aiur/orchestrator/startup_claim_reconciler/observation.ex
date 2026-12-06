@@ -1,19 +1,61 @@
 defmodule Aiur.Orchestrator.StartupClaimReconciler.Observation do
   @moduledoc false
 
-  alias Aiur.Issue
-  alias Aiur.Orchestrator.{CiLifecycle, DispatchPolicy, Slots, State}
+  alias Aiur.{Issue, Tracker}
+  alias Aiur.Orchestrator.{CiLifecycle, DispatchPolicy, State, TrackerTasks}
   alias Aiur.Workspace.Ownership
 
   @grace_ms 60_000
 
+  @doc "Projects durable waits without writing a second tracker label that could outlive them."
+  @spec project_declared_waits(State.t(), [Issue.t()], keyword()) :: {[Issue.t()], MapSet.t()}
+  def project_declared_waits(state, issues, opts) do
+    Enum.map_reduce(issues, MapSet.new(), fn issue, held ->
+      case declared_wait(state, issue, opts) do
+        %Issue{} = waiting ->
+          {%{waiting | lifecycle_status: "deferred", lifecycle_category: "frozen"}, MapSet.put(held, issue.id)}
+
+        nil ->
+          {issue, held}
+      end
+    end)
+  end
+
+  defp declared_wait(state, %Issue{} = issue, opts) do
+    if DispatchPolicy.state_slug(issue.state) in ~w(in-progress todo rework) do
+      if known_command_hold?(state, issue), do: issue, else: dependency_hold(issue, opts)
+    end
+  end
+
+  defp known_command_hold?(state, issue) do
+    match?(%MapSet{}, state.blocked_ticket_ids) and DispatchPolicy.blocked_on_decision?(issue, state.blocked_ticket_ids)
+  end
+
+  defp dependency_hold(issue, opts) do
+    terminal_states = DispatchPolicy.terminal_state_set()
+
+    if DispatchPolicy.issue_held_by_dependency?(issue, terminal_states) do
+      issue
+    else
+      read = Keyword.get(opts, :cached_blocked_by_fun, &Tracker.cached_blocked_by/1)
+
+      with {:ok, %Issue{} = hydrated} <- read.(issue),
+           true <- DispatchPolicy.issue_held_by_dependency?(hydrated, terminal_states) do
+        hydrated
+      else
+        _unconfirmed -> nil
+      end
+    end
+  end
+
   @spec observe(State.t(), [Issue.t()], keyword()) :: State.t()
   def observe(state, issues, opts) do
     now = Keyword.get(opts, :now_ms, System.monotonic_time(:millisecond))
+    held = Keyword.get(opts, :declared_wait_ids, MapSet.new())
 
     since =
       Map.new(
-        Enum.filter(issues, &orphan?(state, &1, opts)),
+        Enum.filter(issues, &(not MapSet.member?(held, &1.id) and orphan?(state, &1, opts))),
         &{&1.identifier, Map.get(state.orphaned_claim_since, &1.identifier, now)}
       )
 
@@ -51,8 +93,7 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler.Observation do
   defp orphan?(state, issue, opts) do
     DispatchPolicy.state_slug(issue.state) == "in-progress" and is_binary(issue.identifier) and
       not Issue.paused?(issue) and not Issue.held?(issue) and
-      not orchestrator_entry?(state, issue.identifier) and
-      not rework_waiting_for_capacity?(state, issue) and
+      not orchestrator_entry?(state, issue) and
       not tracked?(state, issue) and
       lease_free?(issue, opts)
   end
@@ -60,23 +101,20 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler.Observation do
   # A paused/deactivated entry can deliberately outlive its worker process.
   # Any current orchestrator entry is ownership evidence; only missing entries
   # are eligible for orphan recovery.
-  defp orchestrator_entry?(state, identifier) do
-    Enum.any?(state.running, fn
-      {_issue_id, %{identifier: current}} -> to_string(current) == identifier
-      _ -> false
-    end)
-  end
-
-  defp rework_waiting_for_capacity?(state, issue) do
-    DispatchPolicy.state_slug(issue.state) == "rework" and
-      Slots.available_slots(state) == 0
+  @spec orchestrator_entry?(State.t(), Issue.t()) :: boolean()
+  def orchestrator_entry?(state, issue) do
+    Map.has_key?(state.running, issue.id) or
+      Enum.any?(state.running, fn
+        {_issue_id, %{identifier: current}} -> to_string(current) == issue.identifier
+        _ -> false
+      end)
   end
 
   defp tracked?(state, issue) do
-    Enum.any?(state.running, fn {_id, entry} ->
-      entry[:identifier] == issue.identifier and
-        (is_nil(entry[:pid]) or State.alive?(entry[:pid]))
-    end) or Map.has_key?(state.retry_attempts, issue.id) or
+    Map.has_key?(state.retry_attempts, issue.id) or
+      TrackerTasks.running?(state, {:retry_poll, issue.id}) or
+      TrackerTasks.running?(state, {:dispatch, issue.id}) or
+      TrackerTasks.running?(state, {:dispatch_ownership, issue.id}) or
       Map.has_key?(state.auto_resume, issue.id) or
       Map.has_key?(state.dispatch_recovery.workspace_ownership.waits, issue.identifier) or
       Map.has_key?(state.dispatch_recovery.workspace_ownership.ready, issue.id)

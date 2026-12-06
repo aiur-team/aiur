@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, chmodSync, utimesSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, chmodSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -402,4 +402,98 @@ lock_restart_build
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+const readinessRestart = String.raw`
+source "$1"
+AIUR_RELEASE_DIR="$TMPDIR/release"
+AIUR_BG_STATE_DIR="$TMPDIR/state"
+AIUR_RESTART_START_ATTEMPTS=1
+AIUR_NODE_GRACE_TICKS=30
+[ "$TEST_MODE" != stalled ] || AIUR_NODE_GRACE_TICKS=10
+export TEST_RESTART_PID="$$"
+prepare_restart_handoff() { export AIUR_RESTART_HANDOFF_ID=handoff-test; }
+cmd_stop() {
+  printf 'stop:%s\n' "${"$"}{AIUR_RESTART_HANDOFF_ID:-plain}" >>"$TMPDIR/lifecycle"
+  rm -f "$TMPDIR/running"
+}
+tmux() { return 0; }
+dispatch_run() {
+  local release_bin="$TMPDIR/rpc"
+  if [ "$TEST_MODE" = failed-handoff-boot ] && [ "${"$"}{AIUR_RESTART_WITHOUT_HANDOFF:-0}" = 0 ]; then
+    return 1
+  fi
+  wait_for_session_startup tmux socket conf session /dev/null 1 || return
+  printf 'start:%s\n' "${"$"}{AIUR_RESTART_HANDOFF_ID:-plain}" >>"$TMPDIR/lifecycle"
+  printf '%s\n' "${"$"}{AIUR_RESTART_WITHOUT_HANDOFF:-0}" >"$TMPDIR/running"
+  printf '%s\n' "$TMPDIR/alerts" >"$AIUR_RESTART_ALERT_PATH_CAPTURE"
+}
+run_control_rpc() {
+  if [ "$TEST_MODE" = missing-report ]; then
+    echo 'handoff report timed out' >&2
+    return 124
+  fi
+  echo 'HANDOFF handoff-test adopted=1 fallback=0'
+}
+cmd_restart --keep-agents --no-build
+`;
+
+function restartWithReadiness(mode, releaseRpc) {
+  const root = mkdtempSync(path.join(tmpdir(), "aiur-restart-readiness-"));
+  try {
+    writeFileSync(path.join(root, "rpc"), "#!/bin/bash\n" + releaseRpc + "\n", { mode: 0o755 });
+    const bashArgs = ["bash", "-c", readinessRestart, "restart-test", engine];
+    const command = mode === "signal" ? ["setsid", ...bashArgs] : bashArgs;
+    const result = spawnSync(command[0], command.slice(1), {
+      encoding: "utf8",
+      env: { HOME: root, TMPDIR: root, PATH: process.env.PATH, TEST_MODE: mode, AIUR_CONTROL_RPC_TIMEOUT_SECONDS: "10" },
+      timeout: 8000,
+    });
+    const rpcScratch = readdirSync(root).filter((name) => name.startsWith("aiur-control-rpc-"));
+    const read = (file) => existsSync(file) ? readFileSync(file, "utf8").trim() : "";
+    return { ...result, rpcScratch, running: read(path.join(root, "running")), alerts: read(path.join(root, "alerts")), lifecycle: read(path.join(root, "lifecycle")).split("\n") };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("keep-agents restart returns after readiness even if an RPC descendant retains stdout", () => {
+  const result = restartWithReadiness("healthy", "sleep 5 &\necho __AIUR_CONTROL_READY__");
+  expect(result.error).toBeUndefined();
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout).toContain("HANDOFF handoff-test adopted=1");
+});
+
+test("keep-agents restart exits nonzero when the readiness RPC exceeds the boot budget", () => {
+  const result = restartWithReadiness("stalled", "exec sleep 5");
+  expect(result.error).toBeUndefined();
+  expect(result.status, result.stderr).toBe(1);
+  expect(result.stderr).toContain("control plane at unknown did not become ready within 1s");
+});
+
+test.each([
+  ["missing-report", ["stop:handoff-test", "start:handoff-test", "stop:plain", "start:plain"], "handoff_outcome_unavailable"],
+  ["failed-handoff-boot", ["stop:handoff-test", "stop:plain", "start:plain"], "handoff_startup_failed"],
+])("keep-agents restarts plainly after %s", (mode, lifecycle, reason) => {
+  const result = restartWithReadiness(mode, "echo __AIUR_CONTROL_READY__");
+  expect(result.error).toBeUndefined();
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.lifecycle).toEqual(lifecycle);
+  expect(result.running).toBe("1");
+  expect(result.stderr).toContain("falling back to a plain restart");
+  expect(result.alerts.split("\n").map((line) => JSON.parse(line))).toEqual([expect.objectContaining({ name: "system.restart.handoff_fallback", reason, needs_attention: true })]);
+});
+
+test.skipIf(process.platform !== "linux")("keep-agents restart finishes readiness after a deferred group signal", () => {
+  const result = restartWithReadiness("signal", String.raw`
+if [ ! -f "$TMPDIR/interrupted" ]; then
+  touch "$TMPDIR/interrupted"
+  kill -TERM -- "-$TEST_RESTART_PID"
+fi
+echo __AIUR_CONTROL_READY__
+`);
+  expect(result.error).toBeUndefined();
+  expect(result.status, result.stderr).toBe(143);
+  expect(result.stdout).toContain("HANDOFF handoff-test adopted=1");
+  expect(result.rpcScratch).toEqual([]);
 });

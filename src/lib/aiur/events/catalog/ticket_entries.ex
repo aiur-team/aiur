@@ -6,6 +6,8 @@ defmodule Aiur.Events.Catalog.TicketEntries do
   alias Aiur.Events.Catalog.Entry
 
   @alerts [
+    # aiur/orchestrator/ticket_transition.ex
+    {"ticket.*.state_transition_refused", "orchestration"},
     # aiur/orchestrator/rate_limit_fallback/redispatch.ex
     {"ticket.*.agent.account_handoff", "orchestration"},
     # aiur/orchestrator/push_routing/cleared_dependency.ex
@@ -45,6 +47,7 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     # aiur/orchestrator/operator_messages/calls.ex
     {"ticket.*.agent.provider_delivery_failed", "orchestration"},
     # aiur/orchestrator/rate_limit_fallback_transition.ex
+    {"ticket.*.agent.rate_limit_fallback_outcome_unknown", "orchestration"},
     {"ticket.*.agent.rate_limit_fallback_write_failed", "orchestration"},
     # aiur/orchestrator/retry_engine/scheduling.ex
     {"ticket.*.agent.retry_exhausted", "orchestration"},
@@ -140,6 +143,8 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     {"ticket.*.workspace.*", "workspace"},
     # aiur/workspace/dirty_guard.ex
     {"ticket.*.workspace.dirty_kept", "workspace"},
+    # aiur/workspace/hook_activity.ex
+    {"ticket.*.workspace.hook_slow", "workspace"},
     # aiur/agent_runner/workspace_guard.ex
     {"ticket.*.workspace.live_session", "agent-runner"},
     # aiur/agent_runner/workspace_guard.ex

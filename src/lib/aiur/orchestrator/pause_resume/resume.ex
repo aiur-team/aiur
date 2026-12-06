@@ -14,6 +14,7 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
   alias Aiur.Orchestrator.PauseResume.ControlRequest
   alias Aiur.Orchestrator.PauseResume.PauseRequest
   alias Aiur.Orchestrator.PauseResume.QueuedDispatch
+  alias Aiur.Orchestrator.PauseResume.QueuedResumes
   alias Aiur.Orchestrator.PauseResume.TrackerControl
   alias Aiur.Orchestrator.RemoteControlMode
   alias Aiur.Orchestrator.Slots
@@ -118,7 +119,7 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
         resume_pending_pause(state, running_entry)
 
       State.paused_running_entry?(running_entry) ->
-        state |> resume_paused_issue(running_entry) |> explain_fleet_refusal(running_entry)
+        state |> QueuedResumes.request(running_entry) |> explain_fleet_refusal(running_entry)
 
       true ->
         resume_unpaused_running_issue(state, running_entry)
@@ -208,6 +209,17 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
   @doc false
   @spec reactivate_issue(State.t(), map()) :: {{:ok, :reactivated} | {:error, term()}, State.t()}
   def reactivate_issue(%State{} = state, running_entry) do
+    # Reactivation dispatches directly, so it repeats the spend-cap admission normal dispatch applies.
+    case spend_cap_decision(Map.get(running_entry, :issue)) do
+      {:skip, reason} -> {{:error, reason}, state}
+      :dispatch -> reactivate_with_slot(state, running_entry)
+    end
+  end
+
+  defp spend_cap_decision(%Issue{} = issue), do: DispatchPolicy.SpendCap.decision(issue)
+  defp spend_cap_decision(_issue), do: :dispatch
+
+  defp reactivate_with_slot(state, running_entry) do
     if Slots.manual_active_slot_available?(state) do
       do_reactivate(state, running_entry)
     else
@@ -303,17 +315,14 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
       pending_input_pause?(state, running_entry) ->
         :ok
 
-      # A CI-wait pause releases its reservation; other pauses retain one.
-      # In both cases, resume must wait if active workers plus other reserved
-      # pauses already fill the cap (for example, after CI-wait capacity was
-      # filled by other work).
+      # If this pause released its reservation, resume needs a free fleet slot.
       not Slots.resume_fleet_slot_available?(state, running_entry) ->
         {:error, :max_concurrent_agents_reached}
 
       not DispatchPolicy.state_slots_available?(Map.get(running_entry, :issue), state) ->
         {:error, {:state_concurrency_limit_reached, DispatchPolicy.normalize_issue_state(get_in(running_entry, [:issue, Access.key(:state)]))}}
 
-      not Slots.resume_worker_slot_available?(state, Map.get(running_entry, :worker_host)) ->
+      not Slots.resume_worker_slot_available?(state, Map.get(running_entry, :worker_host), get_in(running_entry, [:issue, Access.key(:id)])) ->
         {:error, :no_worker_capacity}
 
       true ->

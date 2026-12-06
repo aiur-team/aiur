@@ -61,12 +61,17 @@ defmodule Aiur.BuildQueue.ReadModel do
       instance: System.get_env("AIUR_INSTANCE_KEY"),
       snapshot: %{captured_at: DateTime.from_unix!(now, :millisecond)},
       status: state.status,
-      build_queue: %{build_order_source: BuildOrder.available?(projection)},
+      build_queue: store_details(state, BuildOrder.available?(projection)),
       sources: Map.put(sources, "tracker_observation", context.tracker_source),
       queues: queues,
       order: order_summary(queues, state)
     }
   end
+
+  defp store_details(%{status: :store_unavailable, store_retry: %{reason: reason, at: at}}, available?),
+    do: %{build_order_source: available?, store_retry: %{last_error: inspect(reason), next_retry_at: at}}
+
+  defp store_details(_state, available?), do: %{build_order_source: available?}
 
   @doc "Returns startable focus members only while lower-ranked work holds a claim."
   @spec focus_starvation([map()]) :: {:starved, [pos_integer()]} | :clear
@@ -361,7 +366,9 @@ defmodule Aiur.BuildQueue.ReadModel do
   defp waiting_state(state), do: state
 
   defp native_prerequisites(id, context) do
-    case Map.get(Map.get(context.state, :native_blockers, %{}), id) do
+    closed? = match?(%{open?: false}, Map.get(context.observations, id))
+
+    case if(closed?, do: nil, else: Map.get(Map.get(context.state, :native_blockers, %{}), id)) do
       {:ok, blockers} ->
         Enum.map(blockers, fn blocker ->
           %{

@@ -7,9 +7,10 @@ defmodule Aiur.Orchestrator.Dispatcher.BudgetTrip do
   require Logger
 
   alias Aiur.{CodeHost, Config, Issue, Tracker}
-  alias Aiur.GitHub.{Issues, StatePolicy}
+  alias Aiur.GitHub.Issues
   alias Aiur.Orchestrator.Dispatcher.Budgets
   alias Aiur.Orchestrator.DispatchPolicy
+  alias Aiur.Orchestrator.IssueSync.TransitionAlerts
   alias Aiur.Orchestrator.StalledRootDecisions
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.TicketTransition
@@ -49,19 +50,7 @@ defmodule Aiur.Orchestrator.Dispatcher.BudgetTrip do
   end
 
   defp write_lifetime_latch_state(issue, identifier, target) do
-    result =
-      if Tracker.adapter() == Aiur.GitHub.Tracker do
-        prefix = Aiur.GitHub.Config.label_prefix()
-
-        with :ok <- TicketTransition.write_marker(identifier, :add, "needs-triage", writer: :dispatcher),
-             :ok <- TicketTransition.write_state(identifier, target, writer: :dispatcher, expected_state: issue.state) do
-          TicketTransition.write_marker(identifier, :remove, StatePolicy.state_label(prefix, target), writer: :dispatcher)
-        end
-      else
-        TicketTransition.write_state(identifier, target, writer: :dispatcher, expected_state: issue.state)
-      end
-
-    case result do
+    case TicketTransition.write_state(identifier, target, writer: :dispatcher, expected_state: issue.state) do
       {:error, {:stale_issue_state, _expected, _actual}} = error ->
         confirm_lifetime_latch_state(error, identifier, target)
 
@@ -111,6 +100,8 @@ defmodule Aiur.Orchestrator.Dispatcher.BudgetTrip do
 
     if entry[:tripped] == :lifetime and entry[:durable_latch_applied] != true and
          is_binary(issue.identifier) do
+      state = emit_lifetime_attention(state, issue, entry)
+
       TrackerTasks.run(
         state,
         {:lifetime_latch, issue.id},
@@ -119,6 +110,19 @@ defmodule Aiur.Orchestrator.Dispatcher.BudgetTrip do
           apply_current_lifetime_trip(current, issue, entry, result)
         end
       )
+    else
+      state
+    end
+  end
+
+  defp emit_lifetime_attention(state, _issue, %{latch_alert_emitted: true}), do: state
+
+  defp emit_lifetime_attention(state, issue, entry) do
+    topic = "ticket.#{issue.identifier}.agent.attention.error-lifetime_latch"
+    message = Budgets.lifetime_attention_message(state, issue)
+
+    if TransitionAlerts.active_attention?(state, topic) or Signal.agent_alert(topic, message, issue: issue.identifier, needs_attention: true, central: true) == :ok do
+      Budgets.put_thrash_budget(state, Map.put(Budgets.thrash_budget(state), issue.id, Map.put(entry, :latch_alert_emitted, true)))
     else
       state
     end
@@ -198,20 +202,6 @@ defmodule Aiur.Orchestrator.Dispatcher.BudgetTrip do
   defp apply_lifetime_trip_result(current, issue, latest, {:error, reason}), do: handle_lifetime_latch_write_failure(current, issue, latest, reason)
 
   defp apply_lifetime_latch_park_write(%State{} = state, %Issue{} = issue, entry) do
-    lifetime = Map.get(entry, :lifetime, 0)
-    maximum = Config.agent_max_dispatches_per_ticket()
-
-    Signal.agent_alert(
-      "ticket.#{issue.identifier}.agent.attention.error-lifetime_latch",
-      "Ticket was automatically parked as needs-triage after #{lifetime}/#{maximum} lifetime dispatches.",
-      issue: issue.identifier,
-      reason: "Ticket was automatically parked as needs-triage after #{lifetime}/#{maximum} lifetime dispatches.",
-      needs_attention: false,
-      severity: "info",
-      # Keep the once-per-latch informational event in the central feed.
-      central: true
-    )
-
     updated_entry = Map.put(entry, :durable_latch_applied, true)
     state = Budgets.put_thrash_budget(state, Map.put(Budgets.thrash_budget(state), issue.id, updated_entry))
     state = StalledRootDecisions.lifetime_latched(state, issue)
@@ -224,25 +214,9 @@ defmodule Aiur.Orchestrator.Dispatcher.BudgetTrip do
     }
   end
 
-  defp handle_lifetime_latch_write_failure(%State{} = state, %Issue{} = issue, entry, reason) do
+  defp handle_lifetime_latch_write_failure(%State{} = state, %Issue{} = issue, _entry, reason) do
     Logger.error("Unable to persist lifetime dispatch latch: issue_id=#{issue.id} issue_identifier=#{issue.identifier} reason=#{inspect(reason)}")
 
-    # The automatic triage park did not fully land, so leave the latch
-    # retryable and alert once rather than hiding a stranded ticket.
-    if entry[:latch_alert_emitted] do
-      state
-    else
-      Signal.agent_alert(
-        "ticket.#{issue.identifier}.agent.attention.lifetime_latch_write_failed",
-        "Lifetime dispatch latch could not park ticket in needs-triage (#{inspect(reason)}); it remains active for retry.",
-        issue: issue.identifier,
-        reason: "The lifetime-latch triage park failed (#{inspect(reason)}); the ticket remains active and may be re-dispatched.",
-        needs_attention: true,
-        severity: "warning",
-        central: true
-      )
-
-      Budgets.put_thrash_budget(state, Map.put(Budgets.thrash_budget(state), issue.id, Map.put(entry, :latch_alert_emitted, true)))
-    end
+    state
   end
 end

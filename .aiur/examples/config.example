@@ -28,16 +28,19 @@ tracker:
   terminal_states: [done, closed, cancelled, canceled]
   # terminal_fence_grace_seconds: 30   # how long a terminal tracker observation stays fenced for undelivered authoritative input before teardown; raise for longer provider turn-delivery latency
 {{TRACKER_PROVIDER}}
-  # provider block (filled above): github {repo, label_prefix, bot_account, identity_mode, github_app, trusted_accounts, human_mergers} | linear {api_key, project_slug, assignee}
+  # provider block (filled above): github {repo, label_prefix, bot_account, identity_mode, publication, github_app, trusted_accounts, human_mergers} | linear {api_key, project_slug, assignee}
   # GITHUB_TOKEN is the default daemon credential. A GitHub App installation token is
   # optional when agents are hitting rate limits; see docs/security/daemon-token-posture.md.
   # bot_account is an IDENTITY, not a credential: it names the login agents use to push,
   # open pull requests, and comment. Prefer a dedicated agent account when operators also
   # comment from a trusted CODEOWNER account. If agents and the operator share one login,
   # set identity_mode: single_account so Aiur uses in-body authorship markers.
+  # publication: agent (default) lets agents push and open PRs with the bot PAT; daemon
+  # keeps every GitHub credential away from agents and publishes through aiur_publish.
   # Under GitHub App auth, github_app.account names the daemon's distinct App bot login,
   # `<app-slug>[bot]`; keep bot_account set to the agents' publishing login.
   # Under tracker.github (not tracker):
+    # peer_prefixes: [nuc]    # default: []; recognize peer lifecycle prefixes for orphan alerts
     # Whole intake list; omit for .github/ALLOWED-CONTRIBUTORS fallback.
     # Explicit {} or null admits nobody. Ids are numeric; logins are API addresses only.
     # allowed_contributors:
@@ -81,6 +84,8 @@ instance:
 #   review_policy:                 # omit to keep legacy review behavior
 #     mode: required               # required | off
 #     basis: creative
+#     exempt_classes: []          # opt in to docs, tests or quarantine
+#     exempt_reviewer: review-bot # machine user holding AIUR_REVIEW_POLICY_TOKEN
 #     tickets:
 #       "42": {mode: off, basis: engineering, pull_request: 57}
 #   main_watch:
@@ -98,7 +103,7 @@ agent:
   # ci_recovery_max_per_head: 2           # automatic retry rounds on the same PR head
   # flake_repair_passes: 3                # consecutive test passes on the repair head
   # ci_recovery_max_per_hour: 20
-  # non_closing_merge_marker: needs-triage # label applied to an own-PR reference without closing keywords
+  # non_closing_merge_marker: needs-triage # accepted for older configs
   # relay: true                         # detached transport for local Codex / headless Claude
   # relay_orphan_timeout_seconds: 1800  # positive; stop provider after no controller
   # Ordered dispatch preference (replaces `kind` + `switch_model_on_ratelimit` +
@@ -126,6 +131,7 @@ agent:
   #                                      # releases earlier the moment the retained tree goes idle; 0 disables
   # Full emergency opt-out: set both build settings above to 0 and leave min_free_memory_mb omitted.
   max_turns: {{MAX_TURNS}}               # per-issue turn cap (cost guard); `none` = unlimited
+  # declared_wait_alert_after_seconds: 86400  # alert after a declared wait is observed for this long
   # max_turns_by_complexity: {1: 4, 2: 8, 3: 12, 4: 20, 5: 30}  # overrides max_turns for labeled tickets
   # max_repeated_identical_commands: 5  # steer after five identical read-only results; stop on the next repeat; 0 disables
   # local_gate_wait_steer_minutes: 20    # only after prolonged local gate polling with fresh green CI; lets ordinary builds finish
@@ -182,14 +188,14 @@ agent:
   # remote_control: false                # always attach Claude remote control to RC-capable agents
 
 # === Workspace & per-repo agent prompt ===
-# Optional retention; disabled and dry-run by default.
+# Recommended retention for long-running fleets (opt-in, dry-run by default).
 # retention:
 #   enabled: true
-#   mode: dry_run                 # change to apply to shared workspace trash
+#   mode: apply                   # move eligible data into shared workspace trash
 #   interval_hours: 24            # 0 disables scheduled runs
 #   log_days: 90
 #   prewarm_days: 14
-#   low_disk_percent: 0           # 0 disables the disk-pressure trigger
+#   low_disk_percent: 90          # 0 disables the disk-pressure trigger
 #   hook: ./.aiur/retention        # optional project-specific extension
 
 workspace:
@@ -466,3 +472,11 @@ alerts:
 #   windows: [0, 12]                  # one-hour UTC windows, at most two
 #   proof_timeout_seconds: 300         # wait for a new dispatch before rollback
 #   busy_hook: /path/to/check-busy      # optional, exit zero when safe to swap
+
+# Optional shared GitHub webhook ingress. The targets are registered gateway names.
+# webhooks:
+#   repos: [owner/repo]
+#   relay_allowed_hosts: []  # exact additional HTTPS hostnames or IP addresses
+#   relay_targets:
+#     owner/repo: [peer-gateway]
+#   secrets_file: ~/.aiur/webhook-secrets.json  # mode 0600, keys are lowercase owner/repo

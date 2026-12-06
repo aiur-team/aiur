@@ -19,7 +19,7 @@ defmodule AiurWeb.BuildOrderApiController do
 
   @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, params) do
-    opts = [contract: "build-order.v1", source: source(conn)] ++ root_opts(params)
+    opts = [contract: "build-order.v1", source: source(conn), cached_only: true] ++ root_opts(params)
 
     case BuildOrdersCLI.build(opts) do
       {:ok, document} -> respond(conn, 200, document)

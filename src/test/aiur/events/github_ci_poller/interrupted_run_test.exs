@@ -44,7 +44,7 @@ defmodule Aiur.Events.GithubCIPoller.InterruptedRunTest do
     %{opts: opts}
   end
 
-  test "a failed aggregate with cancelled inputs reruns once and keeps waiting, while a failed input still routes to rework", %{opts: opts} do
+  test "a failed aggregate with a timed-out input reruns once and keeps waiting, while a failed input still routes to rework", %{opts: opts} do
     opts = Keyword.put(opts, :request_fun, actions([run(99, "failure")]))
     gate = job(3, "required", "failure", 15, 16)
     changes = %{job(1, "changes", "cancelled", 1, 5) | "check_suite_id" => 1001}
@@ -111,6 +111,17 @@ defmodule Aiur.Events.GithubCIPoller.InterruptedRunTest do
     waiting = apply_verdict(still_waiting, issue, empty, opts)
     assert %{decision: :pending, recovery: "rerun_requested"} = waiting.ci_lifecycle.poll_cache[issue.identifier]
     assert_received {:post, "/actions/runs/100/rerun"}
+    refute_received {:post, _}
+  end
+
+  test "empty checks do not retry a manually cancelled workflow", %{opts: opts} do
+    opts = Keyword.put(opts, :request_fun, actions([run(99, "cancelled")], "head", "cancelled"))
+    {issue, state, _recorder} = waiting_ticket()
+    empty = poll([], opts)
+
+    waiting = apply_verdict(state, issue, empty, opts)
+    assert %{decision: :pending, recovery: "rerun_skipped"} = waiting.ci_lifecycle.poll_cache[issue.identifier]
+    assert_received {:attention, "ticket.3864.pr.ci_recovery.rerun_skipped", _}
     refute_received {:post, _}
   end
 
@@ -197,7 +208,7 @@ defmodule Aiur.Events.GithubCIPoller.InterruptedRunTest do
     verdict
   end
 
-  defp actions(runs, sha \\ "head") do
+  defp actions(runs, sha \\ "head", job_conclusion \\ "timed_out") do
     parent = self()
 
     fn request ->
@@ -212,6 +223,12 @@ defmodule Aiur.Events.GithubCIPoller.InterruptedRunTest do
           assert URI.decode_query(URI.parse(request.url).query)["head_sha"] == sha
           send(parent, {:discovery, :actions, sha})
           ok(%{"workflow_runs" => runs})
+
+        {:get, "/actions/runs/" <> remainder} when remainder in ["99/attempts/1/jobs", "100/attempts/1/jobs"] ->
+          ok(%{"jobs" => [%{"id" => 1, "conclusion" => job_conclusion}], "total_count" => 1})
+
+        {:get, "/check-runs/1/annotations"} ->
+          ok([%{"path" => ".github", "annotation_level" => "failure", "message" => "The operation was canceled."}])
 
         {:get, "/actions/runs/" <> id} ->
           ok(Enum.find(runs, &(Integer.to_string(&1["id"]) == id)))

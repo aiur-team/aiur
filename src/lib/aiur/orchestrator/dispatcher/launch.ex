@@ -1,7 +1,5 @@
 defmodule Aiur.Orchestrator.Dispatcher.Launch do
-  @moduledoc """
-  Dispatch commit: revalidation, worker selection, runner spawn and pending answers.
-  """
+  @moduledoc "Dispatch commit: revalidation, worker selection, runner spawn and pending answers."
 
   require Logger
 
@@ -11,6 +9,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
   alias Aiur.Commands
   alias Aiur.Issue
   alias Aiur.Orchestrator
+  alias Aiur.Orchestrator.AgentTeardown
   alias Aiur.Orchestrator.Dispatcher.AnsweredDecisions
   alias Aiur.Orchestrator.Dispatcher.Budgets
   alias Aiur.Orchestrator.Dispatcher.Candidates
@@ -55,10 +54,10 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
   end
 
   @doc false
-  @spec dispatch_prevalidated_issue(State.t(), Issue.t()) ::
-          {{:ok, :started} | {:error, term()}, State.t()}
-  def dispatch_prevalidated_issue(%State{} = state, %Issue{} = issue) do
-    next_state = do_dispatch_issue(state, issue, nil, nil, dependency_checked: true)
+  @spec dispatch_prevalidated_issue(State.t(), Issue.t(), keyword()) ::
+          {{:ok, :started | :pending} | {:error, term()}, State.t()}
+  def dispatch_prevalidated_issue(%State{} = state, %Issue{} = issue, opts) do
+    next_state = do_dispatch_issue(state, issue, nil, nil, Keyword.put(opts, :dependency_checked, true))
 
     result =
       cond do
@@ -81,7 +80,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
           {:error, :thrash_circuit_open}
 
         true ->
-          {:error, :dispatch_not_started}
+          if TrackerTasks.running?(next_state, {:dispatch_ownership, issue.id}), do: {:ok, :pending}, else: {:error, :dispatch_not_started}
       end
 
     {result, next_state}
@@ -98,8 +97,8 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
       {:ok, checked} ->
         SharedLeaseDispatch.dispatch(state, checked, attempt, preferred_worker_host, opts, &dispatch_to_worker/5)
 
-      {:error, :waiting_for_dependencies} ->
-        Candidates.maybe_emit_dispatch_decline(state, issue, :dependency)
+      {:held, hydrated} ->
+        Candidates.maybe_emit_dispatch_decline(state, hydrated, :dependency)
 
       {:error, {:dependency_hydration_failed, reason}} ->
         Logger.warning("Skipping dispatch; blocked-by read failed (fail-closed): #{State.issue_context(issue)}: #{inspect(reason)}")
@@ -291,6 +290,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
             agent_last_reported_total_tokens: 0,
             turn_count: 0,
             completed_turn_count: 0,
+            worker_turn_attempted?: false,
             control: default_running_control(issue, worker_generation),
             telemetry_attempt_id: lifecycle_attempt_id,
             retry_attempt: RetryEngine.normalize_retry_attempt(attempt),
@@ -306,16 +306,17 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
           |> inherit_reactivation_fence(Map.get(state.running, issue.id), opts[:reactivation])
           |> Map.merge(redispatch_safety_fields(opts))
 
-        running = Map.put(state.running, issue.id, running_entry)
         deliver_pending_answers(issue, opts)
 
         %{
           state
-          | running: running,
+          | running: Map.put(state.running, issue.id, running_entry),
             claimed: MapSet.put(state.claimed, issue.id),
             retry_attempts: Map.delete(state.retry_attempts, issue.id),
-            released_claims: Map.delete(state.released_claims, issue.id)
+            released_claims: Map.delete(state.released_claims, issue.id),
+            dispatch_declines: Map.delete(state.dispatch_declines, issue.id)
         }
+        |> AgentTeardown.clear_transient_reason_labels(issue.id)
         |> ListenerModes.on_session_execution(issue.id, nil)
 
       {:error, reason} ->

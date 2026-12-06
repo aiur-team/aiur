@@ -139,6 +139,33 @@ defmodule Aiur.Orchestrator.Dispatcher.PressurePriorityAdmissionTest do
     refute Enum.any?(result.tracker_tasks, fn {_ref, job} -> job.key == {:dispatch, p1.id} end)
   end
 
+  test "a cooling P1 gives another P1 the pressure bypass" do
+    stuck = %{issue("urgent-stuck") | priority: 1}
+    ready = %{issue("urgent-ready") | priority: 1}
+
+    choose = fn selected_state, [selected] ->
+      send(self(), {:bypassed, selected.id})
+
+      Dispatcher.choose_issues(selected_state, [selected],
+        issue_fetcher: fn _ids -> {:ok, []} end,
+        blocked_by_hydrator: fn value -> {:ok, value} end
+      )
+    end
+
+    opts = [admission_probes_fun: fn -> probes() end, now_ms: 1_001]
+
+    cooled =
+      Enum.reduce(1..3, state(7), fn _, current ->
+        next = Dispatcher.maybe_choose_under_load(current, [stuck, ready], choose, opts)
+        assert_received {:bypassed, "urgent-stuck"}
+        next
+      end)
+
+    Dispatcher.maybe_choose_under_load(cooled, [stuck, ready], choose, opts)
+    assert_received {:bypassed, "urgent-ready"}
+    refute_received {:bypassed, "urgent-stuck"}
+  end
+
   test "repeated P1 bypasses stay tied to the envelope and cannot leak slots to P3" do
     first = %{issue("urgent-first") | priority: 1}
     second = %{issue("urgent-second") | priority: 1}

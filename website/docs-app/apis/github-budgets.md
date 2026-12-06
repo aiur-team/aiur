@@ -95,6 +95,7 @@ they cannot replace the primary Core window used by Units and dispatch.
 The REST `/rate_limit` refresh updates Core from its `resources.core` value.
 Dispatch expedites one asynchronous probe when a Core hold uses a sample older
 than two minutes. Dispatch resumes when the resulting observation clears the hold.
+If the quota server takes more than 250 ms to answer an admission probe, Aiur defers new dispatch until a later poll.
 
 The GraphQL window comes from GraphQL response headers or `rateLimit` data; the
 REST response's `resources.graphql` value does not update it.
@@ -195,6 +196,9 @@ Agents hold the bot PAT; the daemon under App auth holds an installation token.
 Those credentials have separate GitHub windows. Agent calls from local instances
 sharing the bot PAT now share that credential's budget through the daemon broker;
 the daemon's App pool remains separate.
+
+Under `tracker.github.publication: daemon` agents hold no PAT. Their governed
+`gh` reads are anonymous and meter against GitHub's anonymous Core allowance.
 
 Caller rows prefixed with `agent-shell:gh` are worker commands. With App auth, their spend belongs to the bot PAT's window. The resource ranking groups observed callers across credentials, so read those rows alongside the credential windows.
 

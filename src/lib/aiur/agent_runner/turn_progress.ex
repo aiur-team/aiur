@@ -51,7 +51,7 @@ defmodule Aiur.AgentRunner.TurnProgress do
           issue: term()
         }
 
-  @type t :: %{consecutive_noops: non_neg_integer(), witness: witness() | nil}
+  @type t :: %{required(:consecutive_noops) => non_neg_integer(), required(:witness) => witness() | nil, optional(:noop_since) => integer()}
 
   @probe_timeout_ms 15_000
 
@@ -79,8 +79,8 @@ defmodule Aiur.AgentRunner.TurnProgress do
   @spec from_opts(keyword()) :: t()
   def from_opts(opts) when is_list(opts) do
     case Keyword.get(opts, :turn_progress) do
-      %{consecutive_noops: noops, witness: witness} when is_integer(noops) and noops >= 0 ->
-        %{consecutive_noops: noops, witness: witness}
+      %{consecutive_noops: noops, witness: _witness} = state when is_integer(noops) and noops >= 0 ->
+        Map.take(state, [:consecutive_noops, :witness, :noop_since])
 
       _absent_or_malformed ->
         empty()
@@ -113,9 +113,10 @@ defmodule Aiur.AgentRunner.TurnProgress do
   consecutive no-op turns ending at this one; a productive turn zeroes it.
   """
   @spec observe(t(), witness()) :: {:noop | :progress, t()}
-  def observe(%{consecutive_noops: noops, witness: previous}, witness) do
+  def observe(%{consecutive_noops: noops, witness: previous} = state, witness) do
     if not is_nil(previous) and previous == witness do
-      {:noop, %{consecutive_noops: noops + 1, witness: witness}}
+      since = Map.get(state, :noop_since) || System.monotonic_time(:millisecond)
+      {:noop, %{consecutive_noops: noops + 1, witness: witness, noop_since: since}}
     else
       {:progress, %{consecutive_noops: 0, witness: witness}}
     end

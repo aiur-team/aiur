@@ -2,7 +2,7 @@ defmodule Aiur.GitHub.IssuePayload do
   @moduledoc "Normalizes GitHub issue responses using explicit repository and lifecycle policy."
 
   alias Aiur.{Issue, TrackerIdentity}
-  alias Aiur.GitHub.{IssueExecutorOwner, LabelNames}
+  alias Aiur.GitHub.{IssueExecutorOwner, LabelNames, LifecycleStatus}
 
   # GitHub's issues collection includes pull requests in the shared number
   # space. Drop them while the raw discriminator is still available so they
@@ -30,6 +30,9 @@ defmodule Aiur.GitHub.IssuePayload do
     label_names = Enum.map(labels, &(&1["name"] || ""))
     state_labels = extract_state_labels(label_names, prefix)
 
+    {lifecycle_status, lifecycle_category} =
+      LifecycleStatus.read(gh_issue["state"], Enum.map(label_names, &normalize_label_name/1), state_labels, normalize_label_name(prefix))
+
     %Issue{
       id: to_string(number),
       identifier: to_string(number),
@@ -39,6 +42,8 @@ defmodule Aiur.GitHub.IssuePayload do
       priority: extract_priority(label_names),
       state: extract_state(gh_issue, state_labels, ctx.resolve_state_labels),
       state_labels: state_labels,
+      lifecycle_status: lifecycle_status,
+      lifecycle_category: lifecycle_category,
       branch_name: nil,
       url: gh_issue["html_url"],
       assignee_id: get_in(gh_issue, ["assignee", "login"]),
@@ -87,7 +92,10 @@ defmodule Aiur.GitHub.IssuePayload do
   # list (`degenerate_state_labels?/1`), not on atoms that never escape this
   # module (#2420). A multi-label (`[_, _ | _]`) ticket is itself resolved
   # deterministically by the clause below (#2384).
+  # Keep contradictory closed tickets eligible for lifecycle-label cleanup.
+  defp extract_state(%{"state" => "closed"}, ["cancelled"], _resolve), do: "cancelled"
   defp extract_state(%{"state" => "closed"}, _state_labels, _resolve), do: "Closed"
+
   defp extract_state(_gh_issue, [state], _resolve), do: state
 
   # A ticket carrying two `agent:*` state labels is a broken lifecycle state.
@@ -110,6 +118,12 @@ defmodule Aiur.GitHub.IssuePayload do
     |> Enum.reject(&is_nil/1)
     |> Enum.uniq()
     |> Enum.sort()
+  end
+
+  @doc "Reads lifecycle status for a previously observed GitHub issue."
+  @spec lifecycle_status(String.t() | nil, [String.t()], String.t()) :: {String.t() | nil, String.t() | nil}
+  def lifecycle_status(state, labels, prefix) do
+    LifecycleStatus.read(state, Enum.map(labels, &normalize_label_name/1), extract_state_labels(labels, prefix), normalize_label_name(prefix))
   end
 
   @spec extract_priority([String.t()]) :: integer() | nil
@@ -150,6 +164,8 @@ defmodule Aiur.GitHub.IssuePayload do
       |> state_suffix_unless_preserved()
     end
   end
+
+  defp state_suffix_unless_preserved("canceled"), do: "cancelled"
 
   defp state_suffix_unless_preserved(suffix),
     do: unless(LabelNames.marker_suffix?(suffix), do: suffix)

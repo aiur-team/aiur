@@ -13,6 +13,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
   alias Aiur.Orchestrator.CiLifecycle.Poll
   alias Aiur.Orchestrator.CiLifecycle.PrLessReview
   alias Aiur.Orchestrator.CiLifecycle.ResultProjection
+  alias Aiur.Orchestrator.CiLifecycle.ReviewBounce
   alias Aiur.Orchestrator.CiLifecycle.ReviewHandoff
   alias Aiur.Orchestrator.CiLifecycle.{TerminalEvent, TerminalPR, Transition}
   alias Aiur.Orchestrator.CiLifecycle.WaitRewake
@@ -24,6 +25,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.TicketTransition
   alias Aiur.StartTrigger.ProgressStore
+  alias Aiur.TicketLedger.Reasons
   require Logger
 
   @ci_wait_state "ci-wait"
@@ -180,23 +182,28 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
       Transition.log_fenced_ci_handoff(issue, "rework")
       state
     else
-      Poll.run_ci_effect(
-        state,
-        issue,
-        "transition_ci_failure",
-        fn -> write_ci_failure_state({issue, result}) end,
-        fn arg1, arg2 -> apply_ci_failure_transition(arg1, arg2, {issue, result}) end
-      )
+      state |> ReviewBounce.gate(issue, result) |> run_ci_failure(issue, result)
     end
   end
+
+  defp run_ci_failure({:ok, state}, issue, result) do
+    Poll.run_ci_effect(
+      state,
+      issue,
+      "transition_ci_failure",
+      fn -> write_ci_failure_state({issue, result}) end,
+      fn arg1, arg2 -> apply_ci_failure_transition(arg1, arg2, {issue, result}) end
+    )
+  end
+
+  defp run_ci_failure({:skip, state}, _issue, _result), do: state
 
   @doc false
   @spec recover_ci_poll_result(State.t(), term(), term(), term()) :: term()
   def recover_ci_poll_result(state, issue, result, opts) do
-    result = Map.put(result, :ci_recovery_opts, opts)
+    result = result |> Map.put(:ci_recovery_opts, opts) |> ApprovedHeadConflict.note_agent_recovery(opts)
     state = PrLessReview.reconcile(state, issue, result, opts)
 
-    # Changes-requested belongs to HeadVerdictRouter; approved conflicts belong to primary LandingWatch.
     if Transition.effective_ci_state(issue) in [@ci_wait_state, @human_review_state] and
          result[:mergeable] == "CONFLICTING" and result[:conflict_confirmed?] == true and
          not ApprovedHeadConflict.primary_owns?(result) do
@@ -245,10 +252,11 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
   end
 
   defp ci_failure_or_hold?(state, issue, result) do
-    CiLifecycle.ci_wait_state?(Transition.effective_ci_state(issue)) and
-      (result[:decision] == :failed or result[:pending_reason] in [:ci_cancelled, :ci_not_observed] or
-         (result[:decision] == :pending and
-            GithubCIPoller.attention_hold?(state.ci_lifecycle.poll_cache[CiLifecycle.ci_target_for_issue(issue)])))
+    (CiLifecycle.ci_wait_state?(Transition.effective_ci_state(issue)) and
+       (result[:decision] == :failed or result[:pending_reason] in [:ci_cancelled, :ci_not_observed] or
+          (result[:decision] == :pending and
+             GithubCIPoller.attention_hold?(state.ci_lifecycle.poll_cache[CiLifecycle.ci_target_for_issue(issue)])))) or
+      (HumanReview.human_review_state?(Transition.effective_ci_state(issue)) and result[:decision] == :failed and ApprovedHeadConflict.primary_owns?(result))
   end
 
   defp run_ci_recovery(state, issue, result, opts) do
@@ -297,35 +305,18 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
   end
 
   defp reconcile_ci_wait_reason(state, issue, result) do
-    merge_queued_label = "#{Aiur.GitHub.Config.label_prefix()}:merge-queued"
-    desired? = is_map(result[:merge_queue_entry])
-    current? = merge_queued_label in List.wrap(issue.labels)
-
-    if desired? == current? do
-      state
-    else
-      Transition.transition_ci_ticket(state, issue, @ci_wait_state, & &1, ci_wait_reason_modifiers(result))
+    case Reasons.replace_ci(issue.identifier, ci_wait_reason_modifiers(result)) do
+      :ok -> :ok
+      {:error, reason} -> Logger.warning("CI waiting reason could not be recorded: #{inspect(reason)}")
     end
+
+    state
   end
 
+  # A red required check on a waiting human-review head is never held (#8749).
   defp human_review_ci_replay?(%State{} = state, %Issue{} = issue, result) do
-    target = CiLifecycle.ci_target_for_issue(issue)
-    approved_head = Map.get(state.ci_lifecycle.approved_heads, target)
-    passed_head = state.ci_lifecycle |> Map.get(:passed_heads, %{}) |> Map.get(target)
-    observed_head = Map.get(result, :head_sha)
-
-    cond do
-      Map.get(result, :draft?) == true ->
-        false
-
-      HumanReview.human_review_state?(Transition.effective_ci_state(issue)) ->
-        is_nil(approved_head) or
-          (ci_head_approved?(state, issue, result) and
-             (is_nil(passed_head) or passed_head != observed_head))
-
-      true ->
-        ci_head_approved?(state, issue, result)
-    end
+    Map.get(result, :draft?) != true and not HumanReview.human_review_state?(Transition.effective_ci_state(issue)) and
+      ci_head_approved?(state, issue, result)
   end
 
   defp log_replayed_human_review_ci_failure(%Issue{} = issue, result) do
@@ -462,6 +453,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
 
         state
         |> clear_ci_test_failure_retry(issue)
+        |> ReviewBounce.record(issue, result)
         |> CiLifecycle.clear_ci_approved_head(issue)
         |> WaitRewake.cancel_ci_wait_rewake(issue.id)
         |> Reconciler.refresh_running_issue_state(rework_issue)

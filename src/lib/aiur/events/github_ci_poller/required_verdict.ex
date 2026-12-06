@@ -21,6 +21,7 @@ defmodule Aiur.Events.GithubCIPoller.RequiredVerdict do
 
   defp settle_known(%{decision: decision, failures: failures} = result, all_runs, _head_sha, opts) when decision in [:pending, :failed] do
     required = Enum.filter(failures, &required_failure?([&1], opts))
+    result = Map.put(result, :required_failures, required)
     runs = Map.get(result, :check_runs, all_runs)
     cancelled = cancelled_checks(all_runs, runs, required)
 
@@ -93,6 +94,34 @@ defmodule Aiur.Events.GithubCIPoller.RequiredVerdict do
            statuses,
            &(Map.get(&1, "context") == name and Map.get(&1, "state") == "success")
          ))
+  end
+
+  @doc """
+  Required checks that finished without passing (skipped and the like), as
+  failures. A required check with no run yet is not listed: it may still start.
+  """
+  @spec finished_unpassed([map()], [map()], [map()]) :: [map()]
+  def finished_unpassed(required, runs, statuses) do
+    for check <- required,
+        not passed?(check, runs, statuses),
+        run <- [Enum.find(runs, &unpassed_run?(&1, check))],
+        run != nil do
+      %{
+        id: run["id"],
+        name: check.name,
+        kind: "check_run",
+        result: run["conclusion"] || "unknown",
+        completed_at: run["completed_at"],
+        url: run["details_url"] || run["html_url"],
+        excerpt: nil
+      }
+    end
+  end
+
+  defp unpassed_run?(run, %{name: name, app_id: app_id}) do
+    Map.get(run, "name") == name and Map.get(run, "status") == "completed" and
+      Map.get(run, "conclusion") not in ~w(success neutral) and
+      (app_id in [nil, -1] or get_in(run, ["app", "id"]) == app_id)
   end
 
   # With no required checks configured, every failure decides. A failed read

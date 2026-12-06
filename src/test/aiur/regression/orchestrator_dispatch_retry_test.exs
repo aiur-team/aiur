@@ -9,9 +9,9 @@ defmodule Aiur.Regression.OrchestratorDispatchRetryTest do
   defmodule RetryPollFailingGitHubClient do
     def preflight_auth, do: :ok
 
-    def fetch_candidate_issues do
+    def fetch_issue_states_by_ids(_ids) do
       case Application.get_env(:aiur, :retry_poll_failure_test_pid) do
-        pid when is_pid(pid) -> send(pid, :retry_poll_fetch_candidate_issues)
+        pid when is_pid(pid) -> send(pid, :retry_poll_fetch_issue_states_by_ids)
         _ -> :ok
       end
 
@@ -323,6 +323,7 @@ defmodule Aiur.Regression.OrchestratorDispatchRetryTest do
 
       Application.put_env(:aiur, :memory_tracker_recipient, self())
       name = Module.concat(__MODULE__, :FailureExhausted)
+      Application.put_env(:aiur, :memory_tracker_issues, [issue("d12", "in-progress", identifier: "D12")])
       pid = start_orchestrator(name)
       ref = make_ref()
       entry = Map.merge(running_entry("d12", "D12", :working), %{ref: ref, retry_attempt: 3})

@@ -81,6 +81,18 @@ defmodule Aiur.TicketLedgerTest do
              )
   end
 
+  test "GitHub config parses peer prefixes and rejects wildcard or state labels" do
+    alias Aiur.Config.Schema.Github
+
+    changeset = Github.changeset(%Github{}, %{"peer_prefixes" => ["agent", "dev.nuc"]})
+    assert {:ok, %{peer_prefixes: ["agent", "dev.nuc"]}} = Ecto.Changeset.apply_action(changeset, :validate)
+
+    for invalid <- ["*", "agent:todo", nil] do
+      changeset = Github.changeset(%Github{}, %{"peer_prefixes" => [invalid]})
+      assert {:error, %{errors: [peer_prefixes: {_, _}]}} = Ecto.Changeset.apply_action(changeset, :validate)
+    end
+  end
+
   defp ticket(identifier, label, updated_at) do
     %{identifier: identifier, labels: [label], updated_at: updated_at, created_at: updated_at}
   end

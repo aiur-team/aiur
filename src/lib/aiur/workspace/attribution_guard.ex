@@ -8,7 +8,7 @@ defmodule Aiur.Workspace.AttributionGuard do
 
   require Logger
 
-  alias Aiur.Workspace.GitMetadata
+  alias Aiur.{Shell, Workspace.GitMetadata}
 
   @hook_marker "aiur-attribution-guard"
   @push_marker "aiur-attribution-pre-push"
@@ -93,6 +93,63 @@ defmodule Aiur.Workspace.AttributionGuard do
   end
 
   def install(_workspace), do: :ok
+
+  @doc "Builds a portable script that installs the attribution hooks on a worker host."
+  @spec remote_install_script(Path.t(), keyword()) :: String.t()
+  def remote_install_script(workspace, _opts \\ []) when is_binary(workspace) do
+    workspace_q = Shell.escape(workspace)
+
+    """
+    set -eu
+    workspace=#{workspace_q}
+    git_dir=$(git -C "$workspace" rev-parse --git-dir)
+    case "$git_dir" in /*) ;; *) git_dir="$workspace/$git_dir" ;; esac
+    workspace_real=$(cd "$workspace" && pwd -P)
+    git_dir_real=$(cd "$git_dir" && pwd -P)
+    case "$git_dir_real/" in
+      "$workspace_real"/*) ;;
+      *) echo "aiur: git metadata outside workspace: $git_dir_real" >&2; exit 31 ;;
+    esac
+    hooks="$git_dir_real/hooks"
+    if [ -L "$hooks" ]; then
+      echo "aiur: hook directory is a symlink: $hooks" >&2
+      exit 31
+    fi
+    mkdir -p "$hooks"
+    hooks_real=$(cd "$hooks" && pwd -P)
+    case "$hooks_real/" in
+      "$workspace_real"/*) ;;
+      *) echo "aiur: hooks outside workspace: $hooks_real" >&2; exit 31 ;;
+    esac
+    """ <> remote_hook_install("commit-msg", @hook_marker, @hook) <> remote_hook_install("pre-push", @push_marker, @pre_push_hook)
+  end
+
+  defp remote_hook_install(name, marker, contents) do
+    path = "\"$hooks/#{name}\""
+    backup = "\"$hooks/#{name}.aiur-original\""
+
+    prefix = """
+    path=#{path}
+    backup=#{backup}
+    if [ -L "$path" ]; then echo "aiur: refusing symlinked hook: $path" >&2; exit 31; fi
+    if [ -f "$path" ] && ! grep -q #{Shell.escape(marker)} "$path"; then
+      if [ -e "$backup" ]; then echo "aiur: existing hook backup present: $backup" >&2; exit 1; fi
+      mv "$path" "$backup"
+    fi
+    tmp=$(mktemp "$hooks/.aiur-attribution-hook.XXXXXX")
+    trap 'rm -f "$tmp"' EXIT HUP INT TERM
+    cat > "$tmp" <<'AIUR_HOOK_#{String.replace(name, "-", "_")}'
+    """
+
+    suffix = """
+    AIUR_HOOK_#{String.replace(name, "-", "_")}
+    chmod 755 "$tmp"
+    mv -f "$tmp" "$path"
+    trap - EXIT HUP INT TERM
+    """
+
+    prefix <> String.trim(contents) <> "\n" <> suffix
+  end
 
   defp install_hook(workspace) do
     path = Path.join(workspace, ".git/hooks/commit-msg")

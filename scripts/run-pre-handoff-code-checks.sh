@@ -5,6 +5,8 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 base="${1:?base SHA required}"
 pr_json="${2:-}"
 head="$(git -C "$repo_root" rev-parse HEAD)"
+base="$(git -C "$repo_root" rev-parse "${base}^{commit}")"
+merge_base="$(git -C "$repo_root" merge-base "$base" "$head")"
 scratch="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/pre-handoff-code-checks.XXXXXX")"
 evidence="$scratch/evidence"
 active_pid=
@@ -79,7 +81,7 @@ trap 'handoff_interrupted TERM' TERM
 trap 'handoff_interrupted HUP' HUP
 persist_evidence "INCOMPLETE (pid $$ still running or ended without a result)"
 
-git -C "$repo_root" diff --name-only "$base" "$head" -- > "$scratch/changed"
+git -C "$repo_root" diff --name-only "$merge_base" "$head" -- > "$scratch/changed"
 if [[ ! -s "$scratch/changed" ]]; then
   echo "run-pre-handoff-code-checks: no changed files"
   exit 0
@@ -243,7 +245,8 @@ if [[ "$partition_fallback" == true ]]; then
     active_command="MIX_TEST_ARGS='--max-cases 4' MIX_TEST_PARTITION=$partition TEST_PARTITIONS=4 nice -n 10 timeout --signal=TERM --kill-after=60s 60m mise exec -- make -C src coverage-partition"
     active_log="$scratch/partition-$partition.log"
     MIX_TEST_ARGS='--max-cases 4' MIX_TEST_PARTITION="$partition" TEST_PARTITIONS=4 \
-      nice -n 10 timeout --signal=TERM --kill-after=60s 60m mise exec -- make -C "$repo_root/src" coverage-partition \
+      nice -n 10 timeout --signal=TERM --kill-after=60s 60m mise exec -- make -C "$repo_root/src" \
+      TEST_ENV='bash ../scripts/with-test-environment.sh' coverage-partition \
       > "$active_log" 2>&1 &
     active_pid=$!
     if wait "$active_pid"; then

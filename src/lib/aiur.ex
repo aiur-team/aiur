@@ -36,7 +36,7 @@ defmodule Aiur.Application do
     # Before any child starts, so a runaway process is killed and named, not the whole BEAM (#7882).
     :ok = Aiur.MemoryWatchdog.cap_process_heap()
     # The gateway summary (identity layer) reads this; it cannot name Children, which sits above it.
-    Application.put_env(:aiur, :gateway_summary_metadata, &Children.heartbeat_metadata/0)
+    Application.put_env(:aiur, :gateway_summary_metadata, &Children.gateway_summary_metadata/0)
     # Absolute times render in the viewer's timezone via `DateTime.shift_zone!`,
     # which needs a timezone database installed. `:tz` ships one.
     :ok = Calendar.put_time_zone_database(Tz.TimeZoneDatabase)
@@ -65,11 +65,7 @@ defmodule Aiur.Application do
     install_signal_handlers()
     maybe_start_distribution()
     if Application.get_env(:aiur, :resolve_github_token_on_boot, true), do: resolve_github_token()
-    # #2356: keep the bot PAT out of every agent environment. The daemon writes
-    # it to the guard's credential file so a governed `gh` call can inject it
-    # for its own duration, while a bare `curl` or a dependency build script
-    # finds no token in the environment.
-    _ = AgentGitHubGuard.ensure_agent_token_file()
+    ensure_agent_token_file(Aiur.GitHub.Config.daemon_publication?())
     if Access.budget_enabled?(), do: AgentGitHubGuard.install_host()
     Access.warn_metering_unavailable()
     Aiur.RtkStartupCheck.run()
@@ -280,6 +276,13 @@ defmodule Aiur.Application do
   # GithubFirehose children that need GitHub auth start — preferring a valid
   # GITHUB_TOKEN env var but falling back to the gh keyring when the env token
   # is stale/invalid. Best-effort: a resolution error must not crash boot.
+  # #5701 `tracker.github.publication: daemon`: agents publish through the
+  # daemon, so the agent-readable credential file must not exist; failing to
+  # remove it stops boot. #2356 `agent` (default): keep the bot PAT out of
+  # every agent environment by writing it to the guard's credential file.
+  defp ensure_agent_token_file(true), do: :no_credential = AgentGitHubGuard.ensure_agent_token_file(token: :none)
+  defp ensure_agent_token_file(false), do: _ = AgentGitHubGuard.ensure_agent_token_file()
+
   defp resolve_github_token do
     Config.resolve_token()
     :ok

@@ -8,11 +8,16 @@ defmodule Aiur.PromptBuilder do
   alias Aiur.AgentRunner.{MergePolicyPrompt, OptimisticPrompt}
   alias Aiur.AgentSkills.Preload
   alias Aiur.{CodingAgent, Config, ExternalContent, MergePolicy, Workflow}
+  alias Aiur.GitHub.Config, as: GitHubConfig
 
   @render_opts [strict_filters: true, strict_variables: true]
   @shared_prompt_path Path.expand("../../prompts/shared-agent-instructions.md", __DIR__)
   @external_resource @shared_prompt_path
   @shared_prompt File.read!(@shared_prompt_path)
+  @section ~r/<!-- publication:(\d+) -->\n(.*?)<!-- \/publication -->\n/s
+  @daemon_prompt_path Path.expand("../../prompts/shared-agent-instructions-daemon.md", __DIR__)
+  @external_resource @daemon_prompt_path
+  @daemon_sections @section |> Regex.scan(File.read!(@daemon_prompt_path)) |> Map.new(fn [_all, id, body] -> {id, body} end)
 
   @spec build_prompt(Aiur.Issue.t(), keyword()) :: String.t()
   def build_prompt(issue, opts \\ []) do
@@ -30,6 +35,8 @@ defmodule Aiur.PromptBuilder do
   """
   @spec build_prompt_with_skills(Aiur.Issue.t(), keyword()) :: {String.t(), Aiur.AgentSkills.Preload.t() | nil}
   def build_prompt_with_skills(issue, opts \\ []) do
+    template_issue = solid_issue(issue)
+
     template =
       Workflow.current()
       |> prompt_template!()
@@ -40,7 +47,7 @@ defmodule Aiur.PromptBuilder do
       |> Solid.render!(
         %{
           "attempt" => Keyword.get(opts, :attempt),
-          "issue" => solid_issue(issue)
+          "issue" => template_issue
         },
         @render_opts
       )
@@ -54,7 +61,11 @@ defmodule Aiur.PromptBuilder do
         skills_block(preload) <>
         integration_branch_prompt(issue) <>
         OptimisticPrompt.render(issue.optimistic_start) <>
-        merge_policy_prompt() <> MergePolicyPrompt.review_instructions(issue.identifier) <> rendered_prompt <> complexity_suffix(issue)
+        merge_policy_prompt() <>
+        MergePolicyPrompt.review_instructions(issue.identifier) <>
+        missing_ticket_context(rendered_prompt, template_issue) <>
+        rendered_prompt <>
+        complexity_suffix(issue)
 
     {prompt, preload}
   end
@@ -127,6 +138,20 @@ defmodule Aiur.PromptBuilder do
     |> Map.update!(:title, &ExternalContent.wrap(&1, :issue_title, author))
     |> Map.update!(:description, &ExternalContent.wrap(&1, :issue_body, author))
     |> to_solid_map()
+  end
+
+  # An instructions-only template can render successfully without telling the worker what to do.
+  defp missing_ticket_context(prompt, issue) do
+    fields = [
+      {"Issue", issue["url"] || issue["identifier"]},
+      {"Title", issue["title"]},
+      {"Description", issue["description"]}
+    ]
+
+    case Enum.reject(fields, fn {_label, value} -> value in [nil, ""] or String.contains?(prompt, value) end) do
+      [] -> ""
+      missing -> "\n\n## Ticket context\n\n" <> Enum.map_join(missing, "\n\n", fn {label, value} -> "#{label}: #{value}" end) <> "\n\n"
+    end
   end
 
   defp integration_branch_prompt(issue) do
@@ -229,10 +254,22 @@ defmodule Aiur.PromptBuilder do
   end
 
   defp shared_prompt_prefix do
-    case String.trim(@shared_prompt) do
+    case @shared_prompt |> shared_prompt_for(GitHubConfig.daemon_publication?()) |> String.trim() do
       "" -> ""
       trimmed -> trimmed <> "\n\n"
     end
+  end
+
+  @doc """
+  Renders the numbered `<!-- publication:N -->` sections of the shared prompt
+  for the active `tracker.github.publication` mode (#5701): the agent-mode text
+  in place, or its replacement from `shared-agent-instructions-daemon.md`.
+  """
+  @spec shared_prompt_for(String.t(), boolean()) :: String.t()
+  def shared_prompt_for(prompt, daemon_publication?) do
+    Regex.replace(@section, prompt, fn _all, id, agent_text ->
+      if daemon_publication?, do: Map.fetch!(@daemon_sections, id), else: agent_text
+    end)
   end
 
   defp prompt_template!({:ok, %{prompt_template: prompt}}), do: default_prompt(prompt)

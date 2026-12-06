@@ -3,6 +3,43 @@ defmodule VoiceConverse.Provider.OpenAIRealtimeTest do
   alias VoiceConverse.Events
   alias VoiceConverse.Provider.OpenAIRealtime, as: Provider
   alias VoiceConverse.Provider.OpenAIRealtime.PCM
+  alias VoiceConverse.Provider.OpenAIRealtime.Protocol
+
+  test "completed realtime response exposes normalized model usage" do
+    assert %Events.ModelUsage{delta: %{input_tokens: 12, output_tokens: 8, total_tokens: 20}} =
+             Protocol.decode(%{
+               "type" => "response.done",
+               "response" => %{
+                 "status" => "completed",
+                 "usage" => %{"input_tokens" => 12, "output_tokens" => 8, "total_tokens" => 20}
+               }
+             })
+
+    assert %Events.ModelUsage{delta: %{}} =
+             Protocol.decode(%{"type" => "response.done", "response" => %{"status" => "completed", "usage" => %{}}})
+
+    assert %Events.ModelUsage{delta: %{}} =
+             Protocol.decode(%{"type" => "response.done", "response" => %{"status" => "completed"}})
+
+    assert %Events.Interruption{turn_id: "cancelled-response"} =
+             Protocol.decode(%{
+               "type" => "response.done",
+               "response" => %{"status" => "cancelled", "id" => "cancelled-response"}
+             })
+
+    assert %Events.Interruption{turn_id: "cancelled"} =
+             Protocol.decode(%{"type" => "response.done", "response" => %{"status" => "incomplete"}})
+
+    assert %Events.ModelUsage{delta: %{}} =
+             Protocol.decode(%{"type" => "response.done", "response" => %{"status" => "completed"}})
+
+    assert %Events.Interruption{turn_id: "cancelled-response"} =
+             Protocol.decode(%{
+               "type" => "response.done",
+               "response" => %{"status" => "cancelled", "id" => "cancelled-response"}
+             })
+  end
+
   require VoiceConverse.Testing.ProviderConformance
   VoiceConverse.Testing.ProviderConformance.conformance(Provider)
 
@@ -224,6 +261,11 @@ defmodule VoiceConverse.Provider.OpenAIRealtimeTest do
       })
 
       frame(pid, %{type: "response.done", response: %{status: status}})
+
+      if status == "cancelled" do
+        assert_receive {:voice_conversation, ^pid, %Events.Interruption{}}
+      end
+
       refute_received {:voice_conversation, ^pid, %Events.ToolCall{}}
       refute_received {:voice_conversation, ^pid, %Events.Error{}}
     end
@@ -254,6 +296,7 @@ defmodule VoiceConverse.Provider.OpenAIRealtimeTest do
     Provider.announce(pid, "The run is paused.", when: :now)
     assert_receive {:wire, %{"type" => "response.cancel"}}
     frame(pid, %{type: "response.done", response: %{status: "cancelled"}})
+    assert_receive {:voice_conversation, ^pid, %Events.Interruption{turn_id: "cancelled"}}
     assert_announcement("Say this to the user: The run is paused.")
     frame(pid, %{type: "response.done", response: %{status: "completed"}})
     assert_announcement("Say this to the user: The run is ready.")

@@ -1,0 +1,40 @@
+name: npm-consumables-dry-run
+
+on:
+  pull_request:
+    paths:
+      - 'packages/aiur-contracts/**'
+      - 'packages/aiur-conversation/**'
+      - 'packaging/scripts/release-npm/*.sh'
+      - 'packaging/scripts/release-npm/*.test.mjs'
+      - '.github/workflows/publish-packages.yml'
+      - '.github/workflows/npm-consumables-dry-run.yml'
+      - '.github/workflows/release-npm.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  dry-run:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '24'
+      - name: Test package publish eligibility
+        run: node --test packaging/scripts/release-npm/check-consumables.test.mjs
+      - name: Test package publish selection
+        run: node --test packaging/scripts/release-npm/publish-consumables.test.mjs
+      - name: Build, test, pack and smoke the published packages
+        env:
+          GITHUB_WORKSPACE: ${{ github.workspace }}
+        run: bash packaging/scripts/release-npm/pack-consumables.sh
+      - name: Dry-run publish the exact release tarballs
+        env:
+          GITHUB_WORKSPACE: ${{ github.workspace }}
+          DIST_TAG: dev
+          PUBLISH: 'false'
+          PUBLISH_CONTRACTS: 'true'
+          PUBLISH_CONVERSATION: 'true'
+        run: bash packaging/scripts/release-npm/publish-consumables.sh

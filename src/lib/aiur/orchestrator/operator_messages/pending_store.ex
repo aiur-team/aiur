@@ -134,10 +134,13 @@ defmodule Aiur.Orchestrator.OperatorMessages.PendingStore do
          sequence: seq,
          target_issue_identifier: target,
          status: status,
-         inserted_at: %DateTime{}
+         inserted_at: %DateTime{},
+         correlation: correlation,
+         action_id: action_id
        }) do
     is_integer(id) and id > 0 and is_integer(seq) and seq > 0 and is_binary(target) and
-      status in [:pending, :delivered, :consumed, :failed, :superseded]
+      status in [:pending, :delivered, :consumed, :failed, :superseded] and
+      (is_nil(correlation) or (is_map(correlation) and is_binary(action_id)))
   end
 
   defp valid_item?(_), do: false

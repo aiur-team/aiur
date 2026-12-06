@@ -93,6 +93,7 @@ defmodule Aiur.ControlCall.GateParityTest do
     {:agent, :pause, [1], ~w(pause)},
     {:agent, :resume, [1], ~w(resume)},
     {:agent, :park, [1], ~w(park)},
+    {:agent, :clear_park, [1], ~w(park)},
     {:agent, :blocker, [1], ~w(blocker)},
     {:agent, :take, [2], ~w(take)},
     {:agent, :release, [2], ~w(release)},
@@ -117,6 +118,8 @@ defmodule Aiur.ControlCall.GateParityTest do
     {:agent, :ownership_migrate, [1]},
     {:agent, :executor_attach, [1]},
     {:agent, :executor_detach, [1]},
+    # Sends a reply to the local Executor session; not offered over `--instance`.
+    {:agent, :executor_say, [2]},
     {:agent, :executor_listen, [0, 1]},
     {:agent, :executor_listen_validate, [1]},
     {:agent, :usage, [0, 1, 2]},

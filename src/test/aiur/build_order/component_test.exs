@@ -3,6 +3,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
 
   alias Aiur.Application.WorkflowRequest
   alias Aiur.BuildOrder.Component
+  alias Aiur.TicketLedger.ReasonLabelRetirement
 
   @config_keys [
     :build_history_backfill_enabled?,
@@ -84,7 +85,8 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.RunTelemetry.Supervisor,
     Aiur.Events.Publisher,
     Aiur.Capabilities.Monitor,
-    Aiur.Webhooks.ModeRegistry,
+    {Aiur.Webhooks.ModeRegistry, projects: []},
+    Aiur.Webhooks.Relay,
     Aiur.ProviderAccountGeneration,
     Aiur.ProviderMeters.Store,
     Aiur.ProviderMeters.HostObservations,
@@ -94,6 +96,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.UsageLedger,
     Aiur.UsageCompaction.Coordinator,
     Aiur.UsageAggregate.Store,
+    Aiur.Signal.StoreOutage,
     Aiur.DecisionStore.ReadModel,
     {Aiur.DecisionStore, [name: Aiur.DecisionStore, premise_notifier: &Aiur.Application.Children.premise_notifier/1]},
     {Aiur.DecisionMetrics.Writer, [path: @metrics_path]},
@@ -133,6 +136,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     {Aiur.BuildOrder.AdHocSource, [poll_on_start: true]},
     {Aiur.BuildOrder.PackStatus, [poll_on_start: true]},
     {Aiur.OpenTicketSource, [poll_on_start: true]},
+    :reason_label_retirement,
     {Aiur.GitHub.ViewStateSweep, [sources: [Aiur.BuildOrder.PackStatus]]},
     Aiur.Orchestrator.SpendCap.Store,
     Aiur.Intent.Hlc,
@@ -195,6 +199,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.MainLineBuild.Cache,
     {AiurWeb.OperatorControlCenter.Analytics.Prewarmer, prewarm_on_start: true},
     Aiur.BuildOrder.TicketTimelineCache,
+    {Aiur.Gateway.Liveness, source: :hello, hello_fun: &Aiur.Gateway.Discovery.fetch_hello/1},
     {DynamicSupervisor, [strategy: :one_for_one, name: Aiur.Instance.GlobalServices]},
     {Aiur.Instance.RepositoryLeader, [role: "primary", services: [Aiur.LandingWatch, Aiur.LandingWatch.QuarantineLifter], supervisor: Aiur.Instance.GlobalServices]},
     Aiur.Netlify.Usage,
@@ -250,11 +255,18 @@ defmodule Aiur.BuildOrder.ComponentTest do
           Aiur.Orchestrator.UnresponsiveWatchdog,
           Aiur.Executor.WakeHealth,
           {Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2},
+          Aiur.Orchestrator.OperatorHoldSweep,
           Aiur.Gateway.PlacementCache,
           Aiur.LocalMergeQueue,
           Aiur.TicketLedger.Monitor,
           Aiur.Gateway.SnapshotCache
         ]
+
+    expected =
+      Enum.map(expected, fn
+        :reason_label_retirement -> ReasonLabelRetirement.primary_child(&Aiur.OpenTicketSource.subscribe/0, &Aiur.OpenTicketSource.snapshot/0)
+        child -> child
+      end)
 
     assert Aiur.Application.child_specs(@opts) == expected
 
@@ -274,10 +286,6 @@ defmodule Aiur.BuildOrder.ComponentTest do
             {Aiur.HttpServer, dashboard_pages?: true}
           ])
       )
-      |> Enum.map(fn
-        {Aiur.OpenTicketSource, _} -> {Aiur.OpenTicketSource, poll_on_start: false}
-        spec -> spec
-      end)
 
     assert Aiur.Application.child_specs(Keyword.put(@opts, :dashboard?, false)) ==
              without_dashboard

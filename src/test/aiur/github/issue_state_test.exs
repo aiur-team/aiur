@@ -155,7 +155,7 @@ defmodule Aiur.GitHub.IssueStateTest do
         end
       end
 
-      assert :ok = TicketTransition.write_state("42", "rework", writer: :test_transition, request_fun: request_fun)
+      assert :ok = TicketTransition.write_state("42", "rework", writer: :comment_wake, request_fun: request_fun)
 
       # Assert the resulting call *set*, not the ordinals: the initial read,
       # active-label re-check, final delete verification, one removal of the old

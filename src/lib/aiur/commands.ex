@@ -38,6 +38,8 @@ defmodule Aiur.Commands do
   @spec needs_you?(map()) :: boolean()
   defdelegate needs_you?(decision), to: Aiur.Commands.Routing.Policy
   defdelegate validate_review_handoff(labels, identifier, decisions), to: Aiur.Commands.OutcomeGate, as: :validate_handoff
+  @spec handoff_commands(map(), GenServer.server()) :: [Aiur.Decision.t()] | :unavailable
+  defdelegate handoff_commands(ticket, server), to: Aiur.DecisionStore.Reads
   @spec matches_route?(map(), atom() | nil) :: boolean()
   defdelegate matches_route?(decision, route), to: Aiur.Commands.Routing.Policy
   defdelegate override_rows(decision), to: Aiur.Commands.OverridePresentation, as: :rows
@@ -191,10 +193,8 @@ defmodule Aiur.Commands do
 
   @spec history() :: [map()]
   defdelegate history(), to: Aiur.DecisionHistory, as: :list
-
   @spec history(keyword()) :: [map()]
   defdelegate history(opts), to: Aiur.DecisionHistory, as: :list
-
   @spec dispatch_decisions(GenServer.server(), timeout()) :: [Aiur.Decision.t()] | :unavailable
   defdelegate dispatch_decisions(server, timeout), to: Aiur.DecisionStore.Reads
   @spec list_decisions() :: [Aiur.Decision.t()]

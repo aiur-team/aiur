@@ -26,6 +26,8 @@ defmodule Aiur.Events.Catalog.GithubSystemEntries do
     {"system.github.budget_broker_retry", "github-access"},
     # aiur/github/credential_headroom.ex
     {"system.github.budget_meter_disagreement", "github-access"},
+    {"system.github.todo_listing_disagreement", "github-access"},
+    {"system.github.todo_listing_disagreement.resolved", "github-access"},
     # aiur/github/quota/windows.ex
     {"system.github.quota.*.*", "github-access"},
     # aiur/github/quota/windows.ex
@@ -50,6 +52,9 @@ defmodule Aiur.Events.Catalog.GithubSystemEntries do
     {"system.github_app_token.refresh_recovered", "github-access"},
     # aiur_web/github_webhook/auth.ex
     {"system.github_webhook.secret_missing", "github-listeners"},
+    # aiur/webhooks/relay.ex
+    {"system.github_webhook.relay_peer_refused.*", "github-listeners"},
+    {"system.github_webhook.replay_binary_missing", "github-listeners"},
     # aiur/main_watch.ex
     {"system.main.ci.canary", "github-listeners"},
     # aiur/events/github_ci_poller/repo_wide_failure.ex

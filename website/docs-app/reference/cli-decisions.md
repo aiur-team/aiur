@@ -5,10 +5,13 @@ pageClass: cli-reference
 
 ## Find, create, or update a ticket
 
-Run `aiur ticket find proposal.json` on the target project. The JSON request
-requires `title` and accepts `body`, `paths`, and `labels`. Omitted labels
-default to `needs-triage` and the instance's parked label. Pass `-` to read
-the JSON from standard input. The CLI accepts at most 45,000 bytes.
+Run `aiur ticket find proposal.json` on the target project. Requests require
+`title` and accept `body`, `paths`, and `labels`. Pass `-` to read up to 45,000
+bytes of JSON from standard input.
+
+Without an explicit disposition, proposals with acceptance criteria and a
+feature or epic link get the instance's `todo` label. Other proposals get
+`needs-triage` and the instance's parked label. See [native intake](/apis/github-agent-cache#agent-issue-intake) for link formats.
 
 On a multi-project gateway, use `--project owner/repo` to select the target
 repository for the proposal. Matching still searches across gateway projects.
@@ -190,6 +193,7 @@ A stopped daemon is reported separately with the command needed to start it; a l
 | `aiur executor-release` | Gives up this consumer's claim so a successor can take over immediately. | `aiur executor-release --as agent-a` |
 | `aiur executor-revoke <consumer-id>` | Operator-only revoke of the named live owner. Requires the owner's id, read from the roster first. | `aiur executor-revoke agent-a` |
 | `aiur executor-emit executor.note --payload '{"text":"ready"}'` | Publishes JSON on a nonempty `executor.` topic or the exact `system.newsletter.ready` topic. Empty segments and other topics are rejected. | `aiur executor-emit executor.note --payload '{"text":"ready"}'` |
+| `aiur executor say "The screenshot is ready" --attach ./screen.png` | Adds an explicit Executor reply to the operator↔Executor thread. The optional local image, audio or video file is copied into Aiur's safe media store; the durable thread entry carries an opaque media ID. | `aiur executor say "The screenshot is ready" --attach ./screen.png` |
 | `aiur notify <review_ready\|live\|stalled\|info> <text> [--ticket <N>] [--url <URL>]` | Publishes `operator.notify.<kind>` with `{title, body, ticket, url, created_at}` for a host app to push to the operator's devices. The text is the body; the title names the kind and ticket. With [`events.export.enabled`](/reference/configuration-daemon#events) it reaches events-feed subscribers and outbound webhooks. `POST /api/v1/operator/notify` with a write client token and `{kind, text, ticket?, url?}` does the same and answers 202 with the event id. Aiur sends `stalled` itself when a ticket's agent or the dispatch cycle starts stalling, once per stall. | `aiur notify review_ready "PR is green" --ticket 645 --url https://github.com/o/r/pull/1` |
 | `aiur executor-subscribe 'executor.#'` | Adds a persistent Executor event binding. Bindings accept `executor.*` and reviewed ticket/system patterns only; broader wildcards are rejected. | `aiur executor-subscribe 'executor.#'` |
 | `aiur executor-unsubscribe 'executor.#'` | Removes that exact persistent binding. | `aiur executor-unsubscribe 'executor.#'` |

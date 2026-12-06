@@ -4,6 +4,8 @@ defmodule Aiur.LandingWatch.Observer do
   alias Aiur.GitHub.{Access, Client}
   alias Aiur.LandingWatch.Classifier
 
+  @actions_app_id 15_368
+
   @spec observe(keyword()) :: {:ok, [map()]} | {:error, term()}
   def observe(opts \\ []) do
     with {:ok, {owner, repo}} <- Access.parse_repo(),
@@ -50,6 +52,26 @@ defmodule Aiur.LandingWatch.Observer do
   end
 
   def prs_ahead(_, _), do: {:error, :invalid_merge_queue_position}
+
+  @doc false
+  @spec current_queue_prs(keyword()) :: {:ok, [pos_integer()]} | {:error, term()}
+  def current_queue_prs(opts) do
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token(opts),
+         {:ok, %{"data" => %{"repository" => %{"mergeQueue" => %{"entries" => %{"nodes" => nodes, "pageInfo" => %{"hasNextPage" => false}}}}}}} <-
+           Access.github_graphql(
+             Keyword.get(opts, :request_fun, &Access.default_request_fun/1),
+             token,
+             "query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){mergeQueue{entries(first:100){nodes{position pullRequest{number}} pageInfo{hasNextPage}}}}}",
+             %{owner: owner, repo: repo},
+             caller: "landing_watch_conflict_queue_snapshot"
+           ) do
+      {:ok, nodes |> Enum.sort_by(& &1["position"]) |> Enum.map(&get_in(&1, ["pullRequest", "number"])) |> Enum.filter(&is_integer/1)}
+    else
+      {:error, _} = error -> error
+      _ -> {:error, :invalid_merge_queue_entries}
+    end
+  end
 
   @doc false
   @spec revalidate_approved_head(pos_integer(), String.t(), keyword()) :: :ok | {:hold, term()} | {:error, term()}
@@ -123,15 +145,18 @@ defmodule Aiur.LandingWatch.Observer do
   end
 
   defp normalize(rest, %{} = pr) do
+    commit = pr |> get_in(["commits", "nodes"]) |> List.wrap() |> List.last() || %{}
+
     %{
       node_id: Map.get(pr, "id"),
       number: Map.get(rest, "number"),
       rest: rest,
       raw: pr,
       head: Map.get(pr, "headRefOid"),
-      head_committed_at: get_in(pr, ["commits", "nodes"]) |> List.wrap() |> List.last() |> then(&get_in(&1 || %{}, ["commit", "committedDate"])),
-      head_parents: get_in(pr, ["commits", "nodes"]) |> List.wrap() |> List.last() |> then(&(get_in(&1 || %{}, ["commit", "parents", "nodes"]) || [])) |> Enum.map(& &1["oid"]),
+      head_committed_at: get_in(commit, ["commit", "committedDate"]),
+      head_parents: (get_in(commit, ["commit", "parents", "nodes"]) || []) |> Enum.map(& &1["oid"]),
       state: Map.get(pr, "state"),
+      ci_rollup: get_in(commit, ["commit", "statusCheckRollup", "state"]),
       base: Map.get(pr, "baseRefName"),
       base_oid: Map.get(pr, "baseRefOid"),
       draft?: Map.get(pr, "isDraft"),
@@ -151,10 +176,39 @@ defmodule Aiur.LandingWatch.Observer do
   defp queue_candidate?(%{raw: raw}), do: Classifier.approved_at_head?(raw)
   defp queue_candidate?(_), do: false
 
+  @doc false
+  @spec actions_check_suites(String.t(), keyword()) :: {:ok, [String.t()]} | {:error, term()}
+  def actions_check_suites(group, opts) do
+    parse_repo = Keyword.get(opts, :parse_repo_fun, &Access.parse_repo/0)
+
+    with true <- Regex.match?(~r/\A[0-9a-f]{40}\z/, group),
+         {:ok, {owner, repo}} <- parse_repo.(),
+         {:ok, token} <- Access.require_token(opts) do
+      request = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
+      url = "#{Keyword.get(opts, :base_url, Access.base_url())}/repos/#{owner}/#{repo}/commits/#{group}/check-suites?app_id=#{@actions_app_id}&per_page=100"
+      check_suite_response(request.(%{method: :get, url: url, token: token, caller: "landing_watch_queue_head_suites"}))
+    else
+      false -> {:error, :invalid_merge_group_sha}
+      {:error, _} = error -> error
+    end
+  end
+
+  defp check_suite_response({:ok, %{status: 200, body: %{"total_count" => count, "check_suites" => suites}}})
+       when is_list(suites) and count == length(suites) do
+    if Enum.all?(suites, &match?(%{"app" => %{"slug" => "github-actions"}, "status" => status} when is_binary(status), &1)) do
+      {:ok, suites |> Enum.map(& &1["status"]) |> Enum.uniq() |> Enum.sort()}
+    else
+      {:error, :invalid_actions_check_suites}
+    end
+  end
+
+  defp check_suite_response({:error, _} = error), do: error
+  defp check_suite_response(_), do: {:error, :unconfirmed_actions_check_suites}
+
   defp fields do
     "number id state headRefOid baseRefName baseRefOid isDraft reviewDecision mergeable " <>
-      "mergeStateStatus autoMergeRequest { enabledAt } mergeQueueEntry { id state position headCommit { oid committedDate } pullRequest { id number headRefOid } } " <>
+      "mergeStateStatus autoMergeRequest { enabledAt } mergeQueueEntry { id state position enqueuedAt headCommit { oid committedDate } pullRequest { id number headRefOid } } " <>
       "reviews(states: APPROVED, last: 1) { nodes { commit { oid } } } " <>
-      "commits(last: 1) { nodes { commit { committedDate parents(first: 2) { nodes { oid } } } } }"
+      "commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } parents(first: 2) { nodes { oid } } } } }"
   end
 end

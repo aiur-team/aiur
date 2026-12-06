@@ -19,6 +19,7 @@ defmodule Aiur.TestSupport.WorkflowYaml do
           # Left nil so the default fixture renders no `identity_mode` key at
           # all, exercising the schema default an existing install is on.
           tracker_identity_mode: nil,
+          tracker_publication: nil,
           tracker_github_app_account: nil,
           tracker_trusted_accounts: [],
           tracker_planning_root_limit: 100,
@@ -253,6 +254,7 @@ defmodule Aiur.TestSupport.WorkflowYaml do
     label_prefix = github_only(tracker_kind, config, :tracker_label_prefix)
     bot_account = github_only(tracker_kind, config, :tracker_bot_account)
     identity_mode = github_only(tracker_kind, config, :tracker_identity_mode)
+    publication = github_only(tracker_kind, config, :tracker_publication)
     trusted_accounts = if tracker_kind == "github", do: Keyword.get(config, :tracker_trusted_accounts, []), else: []
     root_limit = Keyword.fetch!(config, :tracker_planning_root_limit)
     page_budget = Keyword.fetch!(config, :tracker_planning_page_budget)
@@ -264,6 +266,7 @@ defmodule Aiur.TestSupport.WorkflowYaml do
       label_prefix && "    label_prefix: #{yaml_value(label_prefix)}",
       bot_account && "    bot_account: #{yaml_value(bot_account)}",
       identity_mode && "    identity_mode: #{yaml_value(identity_mode)}",
+      publication && "    publication: #{yaml_value(publication)}",
       tracker_github_app_yaml(tracker_kind, config),
       trusted_accounts != [] && "    trusted_accounts: #{yaml_value(trusted_accounts)}",
       "    planning_root_limit: #{yaml_value(root_limit)}",

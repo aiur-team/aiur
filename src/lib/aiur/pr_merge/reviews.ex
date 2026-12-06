@@ -36,14 +36,15 @@ defmodule Aiur.PrMerge.Reviews do
   @spec policy_evidence(map(), map()) :: map()
   def policy_evidence(reviews, github) do
     %{
-      standing: Enum.map(reviews.standing, &identity/1),
-      comments: Enum.map(reviews.comments, &Map.put(identity(&1), "body", first_line(&1["body"]))),
+      standing: Enum.map(reviews.standing, &with_body/1),
+      comments: Enum.map(reviews.comments, &with_body/1),
       humans: Enum.map(github.human_mergers, &normalize_login/1),
       worker: normalize_login(github.bot_account),
       excluded: [github.bot_account, github.github_app.account] |> Enum.reject(&is_nil/1) |> Enum.map(&normalize_login/1)
     }
   end
 
+  defp with_body(review), do: Map.put(identity(review), "body", first_line(review["body"]))
   defp identity(review), do: review |> Map.take(["state", "commit_id"]) |> Map.put("user", Map.take(review["user"], ["id", "login", "type"]))
   defp first_line(body) when is_binary(body), do: body |> String.slice(0, 512) |> String.split(["\r", "\n"], parts: 2) |> hd()
   defp first_line(_body), do: nil

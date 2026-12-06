@@ -2,7 +2,6 @@ defmodule Aiur.Events.GithubFirehose.PullRequest do
   @moduledoc false
 
   alias Aiur.Events.GithubKeys
-  alias Aiur.Events.PostDeployChecks
   alias Aiur.PrePrEvidence
   alias Aiur.RecentMerge
 
@@ -36,7 +35,7 @@ defmodule Aiur.Events.GithubFirehose.PullRequest do
         ]
 
         payload = %{action: action, pr: pr, timestamp: Map.get(event, "created_at"), repository: repo_name}
-        payload = if merged?, do: Map.put(payload, :post_deploy_checks, PostDeployChecks.from_pr_body(Map.get(pr, "body"))), else: payload
+        payload = if merged?, do: Map.put(payload, :post_deploy_checks, RecentMerge.post_deploy_checks(Map.get(pr, "body"))), else: payload
         {topic, payload, publish_opts}
 
       nil ->

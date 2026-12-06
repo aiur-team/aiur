@@ -10,12 +10,16 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
     {"ticket.*.agent.attention.orphaned_prefix", "orchestration"},
     # aiur/ticket_ledger/monitor.ex
     {"ticket.*.agent.attention.orphaned_prefix.resolved", "orchestration"},
+    # aiur/agent_runner/agent_review_handoff.ex
+    {"ticket.*.agent.attention.agent_review_unarmed", "agent-runner"},
     # aiur/landing_watch/held_approval.ex
     {"ticket.*.agent.attention.approved_pr_not_armed_for_merge", "orchestration"},
     # aiur/orchestrator/reconciler/reactivation.ex
     {"ticket.*.agent.attention.before_run_resume_exhausted", "orchestration"},
     # aiur/orchestrator/retry_engine/hold_streak.ex
     {"ticket.*.agent.attention.budget-hold-persistent", "orchestration"},
+    {"ticket.*.agent.attention.claim_churn", "orchestration"},
+    {"ticket.*.agent.attention.claim_churn.resolved", "orchestration"},
     # aiur/control_cli/pending_commands.ex
     {"ticket.*.agent.attention.command_dropped", "control-cli"},
     # aiur/orchestrator/operator_messages/command_wake.ex
@@ -44,6 +48,10 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
     {"ticket.*.agent.attention.dispatch-budget-reset.resolved", "orchestration"},
     # aiur/orchestrator/dispatcher/candidates.ex
     {"ticket.*.agent.attention.dispatch-declined", "orchestration"},
+    # aiur/orchestrator/dispatcher/selection.ex
+    {"ticket.*.agent.attention.dispatch-selection-stalled", "orchestration"},
+    # aiur/orchestrator/dispatcher/selection.ex
+    {"ticket.*.agent.attention.dispatch-selection-stalled.resolved", "orchestration"},
     # aiur/github/dispatch_authorization.ex
     {"ticket.*.agent.attention.dispatch_authorization.deferred", "github"},
     # aiur/decision_attention_resolution.ex
@@ -63,6 +71,10 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
     {"ticket.*.agent.attention.lifetime_latch_write_failed", "orchestration"},
     # aiur/orchestrator/comment_wake/merged_pr.ex
     {"ticket.*.agent.attention.merge_closing_evidence_missing", "orchestration"},
+    # aiur/orchestrator/comment_wake/merge_follow_up.ex
+    {"ticket.*.agent.attention.merge_follow_up_unavailable", "orchestration"},
+    # aiur/orchestrator/comment_wake/merge_completion.ex
+    {"ticket.*.agent.attention.merge_lease_release_failed", "orchestration"},
     # aiur/orchestrator/comment_wake/reference_merge_bookkeeping.ex
     {"ticket.*.agent.attention.merge_reference_bookkeeping_failed", "orchestration"},
     # aiur/orchestrator/comment_wake/merged_pr.ex
@@ -79,6 +91,10 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
     {"ticket.*.agent.attention.operator-decision", "executor-attention"},
     # aiur/orchestrator/startup_claim_reconciler/release.ex
     {"ticket.*.agent.attention.orphan_release_comment_failed", "orchestration"},
+    # aiur/orchestrator/startup_claim_reconciler/release.ex
+    {"ticket.*.agent.attention.orphan_release_provenance_failed", "orchestration"},
+    # aiur/orchestrator/parking.ex
+    {"ticket.*.agent.attention.park_clear_failed", "orchestration"},
     # aiur/orchestrator/parking.ex
     {"ticket.*.agent.attention.park_failed", "orchestration"},
     # aiur/orchestrator/duration_cap_release.ex

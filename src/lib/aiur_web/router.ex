@@ -111,6 +111,11 @@ defmodule AiurWeb.Router do
     plug(AiurWeb.GithubWebhook.Auth)
   end
 
+  pipeline :gateway_webhook_relay do
+    plug(AiurWeb.GithubWebhook.RelayAuth)
+    plug(AiurWeb.GithubWebhook.Auth)
+  end
+
   # Auth runs first, so a pages-off run answers a page exactly like an unknown path.
   pipeline :dashboard_pages do
     plug(AiurWeb.DashboardPagesGate)
@@ -277,6 +282,8 @@ defmodule AiurWeb.Router do
     pipe_through(:executor_thread_read)
     get("/api/v1/executor/thread", ExecutorThreadController, :show)
     get("/api/v1/executor/thread/messages", ExecutorThreadController, :index)
+    get("/api/v1/executor/thread/attachments/:attachment_id", ExecutorThreadController, :attachment)
+    match(:*, "/api/v1/executor/thread/attachments/:attachment_id", ExecutorThreadController, :method_not_allowed)
   end
 
   scope "/", AiurWeb do
@@ -286,6 +293,8 @@ defmodule AiurWeb.Router do
   scope "/", AiurWeb do
     pipe_through([:executor_thread_write, :require_writable])
     post("/api/v1/executor/thread/messages", ExecutorThreadController, :create)
+    post("/api/v1/executor/thread/uploads", ExecutorThreadController, :upload)
+    match(:*, "/api/v1/executor/thread/uploads", ExecutorThreadController, :method_not_allowed)
   end
 
   # Only the instance supervisor mints a host grant.

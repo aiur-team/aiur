@@ -177,6 +177,34 @@ defmodule Aiur.GitHub.IssueState.ExpectedStateTest do
       refute_received {:request, %{method: :delete}}
     end
 
+    test "closed precondition accepts a cancelled issue and removes residue without closing it again" do
+      for {number, extra} <- [{"42", []}, {"43", ["sym:epic"]}] do
+        preserved = ~w(sym:cancelled sym:watch) ++ extra
+        {:ok, labels} = Agent.start_link(fn -> ["Sym:queued" | preserved] end)
+
+        request_fun = fn
+          %{method: :get} ->
+            body = %{"state" => "closed", "labels" => Agent.get(labels, &Enum.map(&1, fn name -> %{"name" => name} end))}
+            {:ok, %{status: 200, body: body}}
+
+          %{method: :delete, url: url} ->
+            assert URI.decode(url) =~ "/labels/Sym:queued"
+            remaining = Agent.get_and_update(labels, fn names -> {names -- ["Sym:queued"], names -- ["Sym:queued"]} end)
+            {:ok, %{status: 200, body: Enum.map(remaining, &%{"name" => &1})}}
+        end
+
+        assert :ok =
+                 IssueState.update_issue_state(number, "cancelled",
+                   expected_state: "Closed",
+                   clear_terminal_state_labels: ["sym:queued"],
+                   closed_lifecycle_only: true,
+                   request_fun: request_fun
+                 )
+
+        assert Agent.get(labels, & &1) == preserved
+      end
+    end
+
     test "revalidates expected state after the human-review gate" do
       test_pid = self()
       issue_gets = :ets.new(:issue_gets, [:set, :public])

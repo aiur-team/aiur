@@ -16,7 +16,7 @@ defmodule Aiur.GitHub.PullRequests.BodyUpdater do
              url: url,
              token: token,
              body: %{"body" => body},
-             caller: "agent_handoff_body"
+             caller: Keyword.get(opts, :caller, "agent_handoff_body")
            }) do
         {:ok, %{status: status, body: response}} when status in 200..299 and is_map(response) ->
           WriteThrough.pull_request(response)

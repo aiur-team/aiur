@@ -17,7 +17,9 @@ The operator merge command enforces this policy, status and capabilities display
 | `merge_policy.main_watch.red_fallback_minutes` | integer | 0 | Optional full-CI wait after main stays red this many minutes; absent/`0` disables, `60` enables a one-hour threshold; the merge-policy consumer enforces the threshold using the watcher’s retained state. |
 | `merge_policy.main_watch.workflows` | array | `[]` | Workflow names to watch; empty means every workflow on the base branch. |
 | `merge_policy.premerge_checks` | array | `[]` | Commands to run on the merge result before merging. |
-| `merge_policy.review_policy` | map | unset | Repository review mode, basis, and per-ticket overrides keyed by issue number. |
+| `merge_policy.review_policy` | map | unset | Repository review mode, basis, automatic approval classes, and ticket overrides; `reviewer` (`human` or `agent`), `agent_review_fix_up_to_priority` (default 2) and `always_human_paths` select agent review. |
+
+After a red main returns to green, the landing watcher re-arms auto-merge for open agent-reviewed PRs that lost it, for six hours and at most four per 15 minutes. A head that moved only by a merge of main keeps its review; a head with new commits gets a review request instead.
 
 When using the operator merge command, premerge commands execute PR-authored code as the operator's Unix user. Token environment variables are removed, but that user can still read the stored `gh` credential. The default command list is empty; configure only checks for code you trust to execute.
 
@@ -66,8 +68,8 @@ gates pass. GitHub still enforces its own branch rules and merge-group checks.
 On a queued branch, `required` also needs a native GitHub approval rule with
 stale-review dismissal so GitHub can continue enforcing approval after enqueue.
 
-GitHub applies that approval rule to the whole branch. Use distinct target
-branches or a branch with direct merges for mixed required and approval-free work.
+GitHub applies that approval rule to the whole branch. The landing watcher
+can satisfy it with a named machine-user approval for configured change classes.
 
 Without a local queue, the operator merge command runs `premerge_checks` on the proposed tree.
 
@@ -75,6 +77,95 @@ An `off` policy can land without approval only where GitHub permits an
 approval-free merge. Reserve merge rights for trusted principals and leave
 native auto-merge disabled for managed repositories so external actions
 cannot land PRs before Aiur evaluates their policy.
+
+### Automatic approvals by change class
+
+`merge_policy.review_policy.exempt_classes` defaults to `[]`. Under repository
+`mode: required`, enable any of these classes:
+
+- `docs` covers Markdown under `docs/`, `src/docs/`, and `website/docs-app/`,
+  plus the root `README.md` and `CONTRIBUTING.md`. Agent instructions,
+  workflow templates, site configuration, and site scripts require review.
+  VitePress pages need a complete patch. Added script, style, or iframe tags,
+  include directives, front-matter `head` keys, and Vue interpolations require review.
+- `tests` covers `src/test/`, colocated `*.test.*` files, and fixtures under
+  `test/fixtures/` or `tests/fixtures/`. Application and workflow locations
+  require review. Quarantine lists use the quarantine class.
+- `quarantine` covers the ExUnit and browser quarantine lists and changes
+  consisting entirely of literal ExUnit `:quarantine` tags in test files.
+
+Every changed path must fit one enabled class and match a regular,
+non-executable file at the current head. Deletions and renames require review.
+Explicit required ticket overrides still need human review.
+
+Set `merge_policy.review_policy.exempt_reviewer` to the dedicated GitHub machine
+user's login. Give the daemon that user's `AIUR_REVIEW_POLICY_TOKEN` with
+Pull requests write permission. Use a machine user eligible to approve under
+the branch rules and distinct from both the agent and daemon PR authors.
+
+Automatic approval runs on a GitHub merge-queue branch with stale-review
+dismissal, at least one required check, success on every required check,
+and clear blocking Commands. The landing
+watcher leaves custom `premerge_checks` to the operator path. Any checks needed
+for unattended landing must run as required GitHub checks.
+
+The approval records the class and full head SHA. Every new head needs a new
+classification and approval, and GitHub runs the merge-group checks before landing.
+## Agent review
+
+`reviewer: agent` makes the worker the PR's reviewer. The default, `human`,
+keeps today's review. The agent-review keys need no `mode`. Without a `mode`,
+the legacy landing rules still apply.
+
+```yaml
+merge_policy:
+  review_policy:
+    reviewer: agent
+    agent_review_fix_up_to_priority: 2
+    always_human_paths: [".github/**", "docs/security/**", "src/priv/github_guard/**"]
+```
+
+- Before each `ci-wait` or `human-review` handoff, the worker runs
+  `ce-code-review` on its final head. It fixes real findings in the top
+  `agent_review_fix_up_to_priority` levels (default `2`, an integer of 1 or
+  more). It lists lower findings and nits without fixing them.
+- The worker posts the findings as a PR review comment whose first line is
+  `Agent review at <full-head-SHA>`. The PR body carries an `## Agent review`
+  block with `Reviewed head: <full-head-SHA>`.
+- `aiur_set_ticket_state` requires both review records to name the PR head.
+  In the Aiur repository, it also requires a passing [`aiur pre-pr` result](/reference/cli-development)
+  with `PASS lint-guards` for that head. Aiur marks eligible draft PRs ready
+  before changing the ticket state and pins auto-merge to the checked head.
+  If GitHub cannot confirm that the draft is ready on that head, the handoff
+  returns a retry message. A handoff to human review with an outside blocker
+  keeps the PR in draft.
+  If Aiur cannot verify the PR head, changed paths, or reviews, the handoff
+  returns a retry message before changing the ticket state. GitHub's required
+  CI gate still runs lint on the merge group. If GitHub's shared budget holds
+  a native auto-merge arm, Aiur schedules one retry for that head after the reset. The landing
+  watcher checks the current review and lint evidence again before retrying.
+- In the Aiur repository, pushing past the reviewed head disarms auto-merge.
+  Run `aiur pre-pr` and post a fresh agent review for the new head before
+  handing off again. Other repositories carry the review forward when the
+  contribution remains identical. An edit to `Reviewed head:` alone never
+  substitutes for a review comment. The landing watcher returns a waiting
+  ticket to rework and posts one delta-review request per pushed head when
+  it finds stale agent review evidence on a disarmed PR. It leaves queued
+  PRs and current human approvals alone. If GitHub leaves comment delivery
+  uncertain, the ticket stays in rework and the watcher avoids reposting.
+- Aiur does not arm a PR that changes a path matching `always_human_paths`.
+  It also does not arm a PR with a CHANGES_REQUESTED review at the current head.
+  A later CHANGES_REQUESTED review from a trusted account or a
+  `tracker.github.human_mergers` login dequeues the PR and disarms auto-merge.
+- The default `always_human_paths` list is `.github/**`, `.claude/**`,
+  `.codex/**`, `**/.env*`, `**/AGENTS.md`, `**/CLAUDE.md`, `**/skills/**`,
+  `scripts/*merge*`, `src/priv/github_guard/**`,
+  `src/lib/aiur/agent_runner/*prompt*` and `src/lib/aiur/prompt_builder*`.
+  Setting `always_human_paths` replaces the whole default list, so copy the
+  defaults you still want into it.
+- If Aiur cannot arm auto-merge, it raises the
+  `ticket.<id>.agent.attention.agent_review_unarmed` attention.
+- Builds older than this key reject it at config load. Deploy before you set it.
 
 `aiur status` lists the repository policy and each ticket override. The
 Commands and ticket views show the effective mode, source, and basis.
@@ -121,8 +212,9 @@ CI reads the current PR body and head; stale `Tested head` values fail. Editing
 the body reruns `pr body`, and `ci gate` requires its newest run, so a body fix
 needs no push.
 
-The worker handback gate also refuses stale evidence and reports both the SHA
-in the body and the live PR head. Rerun the touched tests at that head before
+The worker handback gate checks freshness and reports both SHAs when the
+observed `Tested head` differs from the live PR head. Other body lint failures
+are reported by CI. Rerun the touched tests at that head before
 updating the evidence and handing the ticket back.
 
 An older `Tested head` still passes when it is an ancestor of the head and the
@@ -258,3 +350,24 @@ or `lanes` and move the publish-only step into `publish`.
 Install the launcher and advertise assets on their eligible hosts. Confirm a
 failing check holds a test PR and a passing check lands and publishes before
 retiring the old launch and batch jobs.
+
+## Required evidence at handoff
+
+A ticket with a configured label cannot enter `human-review` until each named
+item passes; the refusal says what is missing and where. A plain `name` is a
+report at `.aiur/evidence/<name>.json` with `"pass": true`. `check:<name>` is a
+PR check that concluded `success` at the PR head.
+
+Only an operator can waive an item, by labelling the ticket
+`evidence-waived:<item>`.
+
+```yaml
+gates:
+  handoff:
+    required_evidence:
+      role:design: ["parity-report", "check:design-parity"]
+```
+
+| Key | Type | Default | Controls | <!-- generated-reference:config-gates-00 -->
+| --- | --- | --- | --- |
+| `gates.handoff.required_evidence` | object | `{}` | Maps a ticket label to evidence items a ticket carrying it must show before human-review. `name` is a JSON report at `.aiur/evidence/<name>.json` in the workspace with `pass: true`; `check:<name>` is a PR check run that concluded `success` at the PR head. Only an `evidence-waived:<item>` label (applied by an operator) waives an item. |

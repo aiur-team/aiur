@@ -3,9 +3,25 @@ defmodule Aiur.Orchestrator.Calls do
 
   require Logger
 
-  alias Aiur.Orchestrator.{BuildQueueClaimProbe, Cancellation, GlobalPause, Interrupts, Lifecycle, LifecycleFence, Parking, PauseResume, PriorityControl, Slots, SpendCap, StatusReport}
+  alias Aiur.Orchestrator.{
+    BuildQueueClaimProbe,
+    Cancellation,
+    GlobalPause,
+    Interrupts,
+    Lifecycle,
+    LifecycleFence,
+    LifecycleFenceExpiry,
+    Parking,
+    PauseResume,
+    PriorityControl,
+    Slots,
+    SnapshotProjection,
+    SpendCap,
+    StatusReport
+  }
+
   alias Aiur.Orchestrator.CommandOverrideContext
-  alias Aiur.Orchestrator.Dispatcher.Launch
+  alias Aiur.Orchestrator.Dispatcher.{Launch, QueuedTickets}
   alias Aiur.Orchestrator.RetryEngine.WorkspaceWait
   alias Aiur.Orchestrator.State
 
@@ -44,6 +60,12 @@ defmodule Aiur.Orchestrator.Calls do
   def handle_call({:workspace_running?, identifier}, _from, state),
     do: {:reply, not is_nil(State.find_running_by_identifier(state.running, identifier)), state}
 
+  def handle_call({:landing_worker_live, identifier}, _from, state) do
+    entry = State.find_running_by_identifier(state.running, identifier)
+    live? = not State.deactivated_running_entry?(entry) and State.live_worker?(entry)
+    {:reply, live? or Map.has_key?(state.dispatch_recovery.workspace_ownership.waits, identifier), state}
+  end
+
   def handle_call({:has_live_owner, identifier}, _from, state), do: StatusReport.has_live_owner(state, identifier)
 
   def handle_call({:spend_cap_exhausted, %Aiur.TrackerIdentity{} = identity}, _from, state),
@@ -55,20 +77,20 @@ defmodule Aiur.Orchestrator.Calls do
 
   def handle_call(:build_queue_next_set, _from, state), do: {:reply, BuildQueueClaimProbe.next_set(state), state}
 
-  def handle_call(:status, _from, state), do: StatusReport.status(state)
-
-  def handle_call(:status_with_capacity, _from, state), do: StatusReport.status_with_capacity(state)
-
-  def handle_call(:snapshot, _from, state), do: StatusReport.snapshot(state)
-
-  def handle_call(:fleet_view, _from, state), do: StatusReport.fleet_view_call(state)
+  def handle_call(:status, from, state), do: SnapshotProjection.reply_async(from, state, &StatusReport.status/1)
+  def handle_call(:status_with_capacity, from, state), do: SnapshotProjection.reply_async(from, state, &StatusReport.status_with_capacity/1)
+  def handle_call(:snapshot, from, state), do: SnapshotProjection.reply_async(from, state, &StatusReport.snapshot/1)
+  def handle_call(:fleet_view, from, state), do: SnapshotProjection.reply_async(from, state, &StatusReport.fleet_view_call/1)
 
   def handle_call(:request_refresh, _from, state) do
     state |> Lifecycle.request_refresh() |> publish_collapsed_poll()
   end
 
   def handle_call({:note_queued_demand, identifiers}, _from, state) when is_list(identifiers) do
-    state |> Lifecycle.note_queued_demand(identifiers) |> publish_collapsed_poll()
+    state = QueuedTickets.record(state, identifiers)
+    {:reply, result, state} = Lifecycle.note_queued_demand(state, identifiers)
+    StatusReport.notify_dashboard(state)
+    {:reply, result, state}
   end
 
   def handle_call({:send_operator_message, issue_identifier, payload}, _from, state),
@@ -100,6 +122,9 @@ defmodule Aiur.Orchestrator.Calls do
 
   def handle_call({:pause_agent, %Aiur.TrackerIdentity{} = identity}, _from, state),
     do: PauseResume.pause_agent_call(state, identity)
+
+  def handle_call({:clear_park, targets}, _from, state),
+    do: Parking.clear_park_call(state, targets)
 
   def handle_call({:pause_agent, _issue_identifier}, _from, state) do
     {:reply, {:error, :invalid_identifier}, state}
@@ -198,8 +223,8 @@ defmodule Aiur.Orchestrator.Calls do
   def handle_call({:pin_rework, identifier}, _from, state) when is_binary(identifier),
     do: {:reply, :ok, LifecycleFence.pin_rework(state, identifier)}
 
-  def handle_call({:handoff_blocked?, %Aiur.Issue{} = issue}, _from, state),
-    do: {:reply, LifecycleFence.handoff_blocked?(state, issue), state}
+  def handle_call({:check_handoff_input, %Aiur.Issue{} = issue}, _from, state),
+    do: LifecycleFenceExpiry.check_handoff(state, issue)
 
   def handle_call({:ensure_remote_control_trust, workspace}, from, state)
       when is_binary(workspace),

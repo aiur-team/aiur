@@ -8,13 +8,18 @@ defmodule Aiur.ClientTokens do
   @digest ~r/\A[0-9a-f]{64}\z/
 
   # Owned here so identity does not depend on the control-call allowlist, which derives its atoms from this list.
-  @categories ~w(read message executor agents tickets config)
+  @control_categories ~w(read message executor agents tickets config)
+  @categories @control_categories ++ ["relay"]
 
   @doc "Permission categories a token can be granted. `trust` is deliberately absent."
   @spec categories() :: [String.t()]
   def categories, do: @categories
 
-  # A token without "categories" is a legacy token: read keeps only `read`, write keeps every category.
+  @doc "Categories used by the remote control and dashboard APIs."
+  @spec control_categories() :: [String.t()]
+  def control_categories, do: @control_categories
+
+  # Legacy write tokens retain their dashboard and control permissions. Relay needs an explicit grant.
   @spec create(String.t(), String.t(), keyword()) :: {:ok, String.t()} | {:error, term()}
   def create(name, scope \\ "write", opts \\ []) do
     peer = opts[:peer]
@@ -117,7 +122,7 @@ defmodule Aiur.ClientTokens do
   defp expired?(_record, _now), do: false
 
   defp effective(record) do
-    categories = record["categories"] || if(record["scope"] == "read", do: ["read"], else: @categories)
+    categories = record["categories"] || if(record["scope"] == "read", do: ["read"], else: @control_categories)
     %{name: record["name"], scope: record["scope"], peer: record["peer"], categories: categories}
   end
 

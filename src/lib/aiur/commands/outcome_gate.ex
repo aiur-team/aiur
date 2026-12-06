@@ -16,6 +16,9 @@ defmodule Aiur.Commands.OutcomeGate do
   """
 
   alias Aiur.Commands.Routing.Policy
+  alias Aiur.DecisionStore.Reads
+  alias Aiur.Project.Context, as: ProjectContext
+  alias Aiur.Signal.StoreOutage
 
   @creator_label "creator-facing"
   @engineering_label "engineering-only"
@@ -26,7 +29,9 @@ defmodule Aiur.Commands.OutcomeGate do
   @type related_issue :: %{required(:state) => String.t(), optional(:triaged?) => boolean()}
 
   @doc "Validates the requested review audience against an actionable Command for this ticket."
-  @spec validate_handoff(Enumerable.t(), String.t() | nil, [map()]) :: :ok | {:error, atom()}
+  @spec validate_handoff(Enumerable.t(), String.t() | nil, [map()] | {:current, function() | nil, keyword()}) :: :ok | {:error, atom()}
+  def validate_handoff(labels, identifier, {:current, read, opts}), do: validate_current_handoff(labels, identifier, read, opts)
+
   def validate_handoff(labels, identifier, decisions)
       when is_list(labels) and is_list(decisions) do
     cond do
@@ -43,6 +48,24 @@ defmodule Aiur.Commands.OutcomeGate do
 
   def validate_handoff(_labels, _identifier, _decisions),
     do: {:error, :outcome_evidence_unavailable}
+
+  defp validate_current_handoff(labels, identifier, read, opts) do
+    ticket = Keyword.get(opts, :ticket, %{identifier: identifier})
+    read = read || fn -> Reads.handoff_commands(ticket, Keyword.get(opts, :decision_store, Aiur.DecisionStore)) end
+    result = validate_handoff(labels, identifier, read_current(read))
+    unavailable? = result == {:error, :outcome_evidence_unavailable}
+    key = {:outcome, ProjectContext.current_id()}
+
+    if Keyword.get(opts, :release_unavailable?, true) and StoreOutage.release?(key, unavailable?, opts), do: :ok, else: result
+  end
+
+  defp read_current(read) do
+    read.()
+  rescue
+    _error -> :unavailable
+  catch
+    :exit, _reason -> :unavailable
+  end
 
   @doc "Whether an opted-in creator ticket has a confirmed outcome with reason and authorized actor."
   @spec outcome_confirmed?(Enumerable.t(), String.t() | nil, [map()]) :: boolean()
@@ -91,9 +114,14 @@ defmodule Aiur.Commands.OutcomeGate do
 
   defp open_creator_command?(decisions, identifier) do
     Enum.any?(for_ticket(decisions, identifier), fn decision ->
-      open?(decision) and Policy.needs_you?(decision)
+      open?(decision) and (Policy.needs_you?(decision) or pending_creator_route?(decision))
     end)
   end
+
+  # The request can be accepted before routing records its first delivery state.
+  defp pending_creator_route?(%{route_state: nil, audience: :creator}), do: true
+  defp pending_creator_route?(%{route_state: nil, audience: nil, authority: :human_required}), do: true
+  defp pending_creator_route?(_decision), do: false
 
   defp open_executor_command?(decisions, identifier) do
     Enum.any?(for_ticket(decisions, identifier), fn decision ->

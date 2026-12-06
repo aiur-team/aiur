@@ -146,6 +146,9 @@ defmodule Aiur.GitHub.Tracker do
     end
   end
 
+  @impl Aiur.Tracker.IssueTracker
+  defdelegate operator_hold_reader(), to: Aiur.GitHub.OperatorHolds, as: :reader
+
   @spec unlabelled_open_issues(pos_integer()) :: Aiur.Tracker.unlabelled_open_issues_result()
   def unlabelled_open_issues(max_age_ms) do
     case Access.parse_repo() do
@@ -286,7 +289,7 @@ defmodule Aiur.GitHub.Tracker do
   @spec foreign_state_label?([String.t()]) :: boolean()
   def foreign_state_label?(labels) do
     active_states = Aiur.Config.active_states() |> MapSet.new()
-    StateLabels.foreign_candidate_state_label?(labels, Config.label_prefix(), active_states)
+    StateLabels.foreign_only_state_label?(labels, Config.label_prefix(), active_states)
   end
 
   @doc """
@@ -299,7 +302,7 @@ defmodule Aiur.GitHub.Tracker do
   @impl Aiur.Tracker.IssueTracker
   @spec hydrate_blocked_by(Issue.t()) :: {:ok, Issue.t()} | {:error, term()}
   def hydrate_blocked_by(%Issue{blocked_by: blockers} = issue) when is_list(blockers) and blockers != [],
-    do: client_module().hydrate_blocked_by(%{issue | blocked_by: []}, revalidate: :bounded)
+    do: client_module().hydrate_blocked_by(%{issue | blocked_by: [], is_blocked: nil}, revalidate: :bounded)
 
   def hydrate_blocked_by(%Issue{} = issue), do: client_module().hydrate_blocked_by(issue)
 

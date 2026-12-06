@@ -8,10 +8,12 @@ defmodule Mix.Tasks.Compile.NativePolicies do
     {"lib/aiur/gateway/placement_policy.rs", "gateway-placement-policy"},
     {"lib/aiur/gateway/reconcile_policy.rs", "gateway-reconcile-policy"},
     {"lib/aiur/retention/policy.rs", "retention-policy"},
+    {"native/experiment_availability.rs", "experiment-availability", ["native/experiment_availability/history.rs"]},
     {"native/executor_health.rs", "executor-health"},
     {"native/flake_policy.rs", "flake-policy"},
     {"native/local_merge_queue.rs", "local-merge-queue"},
-    {"native/local_merge_policy.rs", "local-merge-policy"}
+    {"native/local_merge_policy.rs", "local-merge-policy"},
+    {"native/webhook_replay.rs", "webhook-replay"}
   ]
 
   @impl Mix.Task.Compiler
@@ -20,10 +22,14 @@ defmodule Mix.Tasks.Compile.NativePolicies do
     if :ok in results, do: {:ok, []}, else: {:noop, []}
   end
 
-  defp compile_policy({relative_source, executable}) do
+  defp compile_policy({relative_source, executable}), do: compile_policy({relative_source, executable, []})
+
+  defp compile_policy({relative_source, executable, modules}) do
     target = Path.join([Mix.Project.app_path(), "priv", executable])
-    source = Path.expand(relative_source, Path.dirname(Mix.Project.project_file()))
-    digest = Base.encode16(:crypto.hash(:sha256, File.read!(source)))
+    root = Path.dirname(Mix.Project.project_file())
+    source = Path.expand(relative_source, root)
+    contents = [File.read!(source) | Enum.map(modules, &File.read!(Path.expand(&1, root)))]
+    digest = Base.encode16(:crypto.hash(:sha256, contents))
 
     if File.regular?(target) and File.read(target <> ".sha256") == {:ok, digest} do
       :noop

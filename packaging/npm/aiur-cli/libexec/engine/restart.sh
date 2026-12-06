@@ -1,4 +1,5 @@
 # Stage and verify dev builds before stopping, then swap and start again.
+# @cli-reference aiur restart --keep-agents --allow-plain-fallback|Lets a keep-agents restart fall back to a plain restart (agents killed) when the handoff preflight fails after its retries. Without it the restart refuses and leaves the daemon running.|aiur restart --keep-agents --allow-plain-fallback
 aiur_restart_daemon_state="untouched"
 aiur_restart_phase="idle"
 aiur_restart_reason=""
@@ -12,7 +13,7 @@ aiur_write_restart_diagnostic() {
   tmp="$(mktemp "${path}.XXXXXX" 2>/dev/null)" || return 0
   {
     printf 'timestamp=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)"
-    printf 'handoff_id=%s\n' "${AIUR_RESTART_HANDOFF_ID:-unknown}"
+    printf 'handoff_id=%s\n' "${AIUR_RESTART_HANDOFF_ID:-${aiur_restart_fallback_handoff_id:-unknown}}"
     printf 'phase=%s\n' "$aiur_restart_phase"
     printf 'reason=%s\n' "${aiur_restart_reason:-none}"
     printf 'daemon_state=%s\n' "$aiur_restart_daemon_state"
@@ -75,9 +76,10 @@ aiur_restart_report_state() {
 }
 
 cmd_restart() {
-  local skip_build=0 keep_agents=0 arg aiur_restart_preflight_output=""
+  local skip_build=0 keep_agents=0 allow_plain=0 arg aiur_restart_preflight_output="" fallback_reason=""
+  local AIUR_RESTART_WITHOUT_HANDOFF=""
   aiur_restart_prepare_seconds="" aiur_restart_stop_seconds="" aiur_restart_boot_seconds="" aiur_restart_report_line=""
-  AIUR_RESTART_HANDOFF_ID="" aiur_restart_start_attempted=0
+  AIUR_RESTART_HANDOFF_ID="" aiur_restart_start_attempted=0 aiur_restart_fallback_handoff_id=""
   local run_args=()
 
   # Refuse a stale config before stopping a healthy daemon. dispatch_run also
@@ -89,6 +91,7 @@ cmd_restart() {
     case "$arg" in
       --no-build) skip_build=1 ;;
       --keep-agents) keep_agents=1 ;;
+      --allow-plain-fallback) allow_plain=1 ;;
       *) run_args+=("$arg") ;;
     esac
   done
@@ -141,12 +144,17 @@ cmd_restart() {
     prepare_restart_handoff defer_diagnostic || prepare_status=$?
     aiur_restart_prepare_seconds=$((SECONDS - prepare_started))
     if [ "$prepare_status" -ne 0 ]; then
+      [ -z "$aiur_restart_preflight_output" ] || printf '%s\n' "$aiur_restart_preflight_output" >&2
+      [ "$aiur_release_keeper" -eq 0 ] || die "release upgrade aborted before stop: handoff preflight failed"
+      fallback_reason="$aiur_restart_reason"
+      [ "$allow_plain" -eq 1 ] || die "restart --keep-agents refused ($fallback_reason): the handoff could not be prepared; the running daemon and its agents are untouched. Retry, or pass --allow-plain-fallback to accept a plain restart"
+      restart_without_handoff "$fallback_reason"
+      keep_agents=0
+    else
+      aiur_restart_phase="preflight_complete"
+      aiur_restart_reason="handoff_prepared"
       aiur_write_restart_diagnostic
-      die "restart --keep-agents aborted before stop: handoff preflight failed${aiur_restart_preflight_output:+$'\n'$aiur_restart_preflight_output}"
     fi
-    aiur_restart_phase="preflight_complete"
-    aiur_restart_reason="handoff_prepared"
-    aiur_write_restart_diagnostic
   fi
 
   if [ "$aiur_release_keeper" -eq 1 ]; then
@@ -159,12 +167,133 @@ cmd_restart() {
   trap 'aiur_restart_defer_signal INT' INT
   trap 'aiur_restart_defer_signal TERM' TERM
   trap 'aiur_restart_defer_signal HUP' HUP
+  restart_stop_for_boot
+
+  AIUR_RELEASE_DIR="$canonical_release"
+  release_dir="$canonical_release"
+  if [ -n "$aiur_restart_candidate" ]; then
+    install_restart_build "$canonical_release"
+    previous_sha="$RESTART_PREVIOUS_SHA"
+    snapshot_dir="$aiur_restart_snapshot_dir"
+  fi
+  unset AIUR_RESTART_REPO_ROOT
+
+  # Always detached; --interactive opts into an attachable session, while a
+  # foreground restart remains `aiur stop && aiur run`.
+  aiur_restart_start_attempted=1
+  aiur_restart_phase="startup"
+  aiur_restart_reason="startup_started"
+  aiur_write_restart_diagnostic
+  aiur_restart_startup_capture_file="$(mktemp "${TMPDIR:-/tmp}/aiur-restart-startup.XXXXXX")" || die "restart aborted before start: could not preserve startup output"
+  aiur_restart_alert_path_capture_file="$(mktemp "${TMPDIR:-/tmp}/aiur-restart-alert-path.XXXXXX")" || die "restart aborted before start: could not preserve alert path"
+  AIUR_RESTART_STARTUP_CAPTURE="$aiur_restart_startup_capture_file"
+  AIUR_RESTART_ALERT_PATH_CAPTURE="$aiur_restart_alert_path_capture_file"
+  export AIUR_RESTART_STARTUP_CAPTURE AIUR_RESTART_ALERT_PATH_CAPTURE
+  local boot_status=0 start_status=0 report_status=0 failure_phase=startup
+  aiur_restart_start_with_retry || boot_status=$?
+  if [ "$aiur_release_keeper" -eq 1 ]; then
+    local proof_status=0
+    if [ "$boot_status" -eq 0 ]; then
+      keeper_verify_live_dispatch || proof_status=$?
+    fi
+    if [ "$proof_status" -eq 3 ]; then
+      aiur_restart_daemon_state="running"
+      aiur_restart_phase="validation_deferred"
+      aiur_restart_reason="dispatch_opportunity_unavailable"
+      report_restart_handoff || report_status=$?
+      if [ "$report_status" -ne 0 ]; then aiur_restart_reason="handoff_outcome_unavailable"; fi
+      aiur_write_restart_diagnostic
+      keeper_defer_validation || return 1
+      aiur_restart_snapshot_dir=""
+      aiur_restart_cleanup_artifacts
+      aiur_restart_exit_if_signalled
+      return "$report_status"
+    elif [ "$proof_status" -ne 0 ]; then
+      aiur_restart_daemon_state="running"
+      failure_phase="dispatch proof"
+      boot_status=78
+      echo "no live dispatch proved within ${aiur_keeper_timeout}s" >"$aiur_restart_startup_capture_file"
+      if ! keeper_stop_unverified_release; then
+        # Preserve the old release if the candidate could not be stopped.
+        die "could not stop unverified release; previous release retained at $snapshot_dir"
+      fi
+      aiur_restart_daemon_state="stopped"
+    fi
+    aiur_keeper_proof=""
+  fi
+  restart_after_start_attempt "$boot_status" "$aiur_restart_startup_capture_file" "$previous_sha" "$snapshot_dir" "$failure_phase" || start_status=$?
+  if [ "$start_status" -eq 0 ] && [ "$keep_agents" -eq 1 ]; then
+    report_restart_handoff || report_status=$?
+  fi
+  if [ "$keep_agents" -eq 1 ] && [ "$aiur_release_keeper" -eq 0 ]; then
+    if [ "$start_status" -ne 0 ]; then
+      fallback_reason="handoff_startup_failed"
+    elif [ "$report_status" -ne 0 ]; then
+      fallback_reason="handoff_outcome_unavailable"
+    fi
+    if [ -n "$fallback_reason" ]; then
+      restart_without_handoff "$fallback_reason"
+      retire_restart_watchdog || die "plain restart aborted before stop: the previous boot watchdog is still cleaning up"
+      restart_stop_for_boot
+      : >"$aiur_restart_startup_capture_file"
+      boot_status=0 start_status=0 report_status=0
+      aiur_restart_start_with_retry || boot_status=$?
+      restart_after_start_attempt "$boot_status" "$aiur_restart_startup_capture_file" "$previous_sha" "$aiur_restart_snapshot_dir" "plain restart startup" || start_status=$?
+    fi
+  fi
+  if [ -n "$fallback_reason" ]; then
+    record_restart_handoff_fallback_alert "$fallback_reason"
+  fi
+  if [ "$start_status" -ne 0 ]; then
+    aiur_restart_phase="startup_failed"
+    aiur_restart_reason="startup_failed_exit_${start_status}"
+    report_restart_handoff_failure
+    aiur_restart_report_state
+    trap - EXIT INT TERM
+    exit "$start_status"
+  fi
+
+  aiur_restart_daemon_state="running"
+  if [ -n "$fallback_reason" ]; then
+    aiur_restart_phase="plain_restart_complete"
+    aiur_restart_reason="$fallback_reason"
+  elif [ "$report_status" -ne 0 ]; then
+    aiur_restart_phase="handoff_unconfirmed"
+    aiur_restart_reason="handoff_outcome_unavailable"
+  elif [ "$boot_status" -ne 0 ]; then
+    aiur_restart_phase="rollback_complete"
+    aiur_restart_reason="new_release_failed_rolled_back"
+  else
+    aiur_restart_phase="complete"
+    aiur_restart_reason="restart_succeeded"
+  fi
+  aiur_write_restart_diagnostic
+  local keeper_result="$report_status"
+  if [ "$aiur_release_keeper" -eq 1 ] && [ "$boot_status" -ne 0 ]; then
+    keeper_result="$boot_status"
+    keeper_flush_decision || true
+  fi
+  aiur_restart_cleanup_artifacts
+  trap - EXIT
+  aiur_restart_cleanup_build
+  aiur_restart_exit_if_signalled
+  return "$keeper_result"
+}
+
+restart_without_handoff() {
+  echo "aiur: keep-agents handoff could not be confirmed ($1); falling back to a plain restart" >&2
+  aiur_restart_fallback_handoff_id="$AIUR_RESTART_HANDOFF_ID"
+  AIUR_RESTART_HANDOFF_ID=""
+  export AIUR_RESTART_WITHOUT_HANDOFF=1
+}
+
+restart_stop_for_boot() {
   # Restarting something that is already down is a start, not an error: the
   # operator asked for a running daemon on current code, and that is what they
   # get. Any other stop failure leaves the candidate uninstalled.
-  local stop_status=0 stop_started="$SECONDS"
+  local stop_status=0 stop_started="$SECONDS" previous_stop_seconds="${aiur_restart_stop_seconds:-0}"
   cmd_stop || stop_status=$?
-  aiur_restart_stop_seconds=$((SECONDS - stop_started))
+  aiur_restart_stop_seconds=$((previous_stop_seconds + SECONDS - stop_started))
   if [ "$stop_status" -ne 0 ]; then
     if [ "${AIUR_STOP_FOUND_NOTHING:-0}" -eq 1 ]; then
       echo "aiur: nothing was running; restart will start a fresh session" >&2
@@ -192,86 +321,7 @@ cmd_restart() {
     aiur_restart_reason="old_node_name_not_released"
     die "restart aborted: node name ${AIUR_RELEASE_NODE} is still registered; the staged release was not installed"
   fi
-  aiur_restart_stop_seconds=$((SECONDS - stop_started))
-
-  AIUR_RELEASE_DIR="$canonical_release"
-  release_dir="$canonical_release"
-  if [ -n "$aiur_restart_candidate" ]; then
-    install_restart_build "$canonical_release"
-    previous_sha="$RESTART_PREVIOUS_SHA"
-    snapshot_dir="$aiur_restart_snapshot_dir"
-  fi
-  unset AIUR_RESTART_REPO_ROOT
-
-  # Always detached; --interactive opts into an attachable session, while a
-  # foreground restart remains `aiur stop && aiur run`.
-  aiur_restart_start_attempted=1
-  aiur_restart_phase="startup"
-  aiur_restart_reason="startup_started"
-  aiur_write_restart_diagnostic
-  aiur_restart_startup_capture_file="$(mktemp "${TMPDIR:-/tmp}/aiur-restart-startup.XXXXXX")" || die "restart aborted before start: could not preserve startup output"
-  aiur_restart_alert_path_capture_file="$(mktemp "${TMPDIR:-/tmp}/aiur-restart-alert-path.XXXXXX")" || die "restart aborted before start: could not preserve alert path"
-  AIUR_RESTART_STARTUP_CAPTURE="$aiur_restart_startup_capture_file"
-  AIUR_RESTART_ALERT_PATH_CAPTURE="$aiur_restart_alert_path_capture_file"
-  export AIUR_RESTART_STARTUP_CAPTURE AIUR_RESTART_ALERT_PATH_CAPTURE
-  local boot_status=0 start_status=0 failure_phase=startup
-  aiur_restart_start_with_retry || boot_status=$?
-  if [ "$aiur_release_keeper" -eq 1 ]; then
-    local proof_status=0
-    if [ "$boot_status" -eq 0 ]; then
-      keeper_verify_live_dispatch || proof_status=$?
-    fi
-    if [ "$proof_status" -eq 3 ]; then
-      aiur_restart_daemon_state="running"
-      aiur_restart_phase="validation_deferred"
-      aiur_restart_reason="dispatch_opportunity_unavailable"
-      report_restart_handoff
-      aiur_write_restart_diagnostic
-      keeper_defer_validation || return 1
-      aiur_restart_snapshot_dir=""
-      aiur_restart_cleanup_artifacts
-      aiur_restart_exit_if_signalled
-      return 0
-    elif [ "$proof_status" -ne 0 ]; then
-      aiur_restart_daemon_state="running"
-      failure_phase="dispatch proof"
-      boot_status=78
-      echo "no live dispatch proved within ${aiur_keeper_timeout}s" >"$aiur_restart_startup_capture_file"
-      if ! keeper_stop_unverified_release; then
-        # Preserve the old release if the candidate could not be stopped.
-        die "could not stop unverified release; previous release retained at $snapshot_dir"
-      fi
-      aiur_restart_daemon_state="stopped"
-    fi
-    aiur_keeper_proof=""
-  fi
-  restart_after_start_attempt "$boot_status" "$aiur_restart_startup_capture_file" "$previous_sha" "$snapshot_dir" "$keep_agents" "$failure_phase" || start_status=$?
-  if [ "$start_status" -ne 0 ]; then
-    aiur_restart_phase="startup_failed"
-    aiur_restart_reason="startup_failed_exit_${start_status}"
-    report_restart_handoff_failure
-    aiur_restart_report_state
-    trap - EXIT INT TERM
-    exit "$start_status"
-  fi
-
-  aiur_restart_daemon_state="running"
-  if [ "$boot_status" -ne 0 ]; then
-    aiur_restart_phase="rollback_complete"
-    aiur_restart_reason="new_release_failed_rolled_back"
-  else
-    aiur_restart_phase="complete"
-    aiur_restart_reason="restart_succeeded"
-  fi
-  aiur_write_restart_diagnostic
-  local keeper_result=0
-  if [ "$aiur_release_keeper" -eq 1 ] && [ "$boot_status" -ne 0 ]; then
-    keeper_result="$boot_status"
-    keeper_flush_decision || true
-  fi
-  aiur_restart_cleanup_build
-  aiur_restart_exit_if_signalled
-  return "$keeper_result"
+  aiur_restart_stop_seconds=$((previous_stop_seconds + SECONDS - stop_started))
 }
 
 restart_daemon_confirmed_down() {

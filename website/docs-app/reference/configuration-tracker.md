@@ -32,9 +32,11 @@ The [analysis-ticket exception](/apis/github-auth#who-aiur-trusts) requires a ma
 | `tracker.github.label_prefix` | string | `agent` | Prefixes lifecycle labels. |
 | `tracker.github.max_inflight` | integer | 4 | Cap on concurrent tracker HTTP requests across all endpoints (1-100). |
 | `tracker.github.max_inflight_per_endpoint` | integer | 2 | Cap on concurrent requests to any single tracker endpoint (1-100). Must not exceed `tracker.github.max_inflight`. |
+| `tracker.github.peer_prefixes` | array of strings | `[]` | Lifecycle prefixes owned by peers. Suppresses orphan alerts for these prefixes. |
 | `tracker.github.planning_call_budget` | integer | 4 | Maximum GitHub planning calls fetched in one cycle. |
 | `tracker.github.planning_page_budget` | integer | 4 | Maximum GitHub planning pages fetched in one cycle. |
 | `tracker.github.planning_root_limit` | integer | 100 | Maximum Build Order planning roots fetched in one cycle. |
+| `tracker.github.publication` | string | `agent` | Who writes branches, pull requests, reviews and ticket comments. `agent` (default): agents push and run `gh` with the machine-user credential file the daemon writes. `daemon`: agents hold no GitHub credential; the daemon removes the credential file at startup and agents publish through the `aiur_publish` tool, which writes with the daemon-held machine-user `GITHUB_TOKEN`, pinned so credential pooling never swaps in the App installation token (a ruleset bypass actor); without that token publication refuses. Restart the daemon after changing it. Any other value is rejected at config load. |
 | `tracker.github.repo` | string | the checkout's `origin` remote | GitHub owner/name used by Aiur. Omitted or left blank, it auto-detects from the `origin` remote of the directory the daemon was launched from — both for the repository Aiur polls and for the repository tracker identities are qualified by, which is what lets several daemons for different repositories share one `~/.aiur/config`. A value that is present but not `owner/name` is rejected rather than auto-detected, so a typo cannot silently redirect a fleet at whatever checkout it happens to run from. Set it explicitly whenever the daemon should track a repository other than its own checkout. |
 | `tracker.github.requests_per_minute` | integer | 300 | Host-local requests per minute shared by consumers of one GitHub token (1-10000). Daemon reads with fresh quota headroom use the [GitHub API budget rules](/apis/github-budgets). |
 | `tracker.github.stagger_ms` | integer | 75 | Delay inserted between tracker requests, in milliseconds (0-5000), so a poll cycle does not burst. |
@@ -66,6 +68,10 @@ curl -sS -X POST http://127.0.0.1:PORT/api/v1/memory/issues \
 The next dispatch poll sees the issue and can run it through the configured
 provider. The endpoint returns `404` for any other tracker and `409` for a
 duplicate `id` or `identifier`.
+
+The daemon recognizes live heartbeat prefixes and `label_prefix` entries in the [remote instance registry](/reference/cli-options#remote-instances). Add otherwise unlisted peers to `tracker.github.peer_prefixes`, for example `[agent, nuc]`. Each entry uses letters, digits, dots, underscores or hyphens.
+
+After two minutes of startup grace, the daemon raises one orphan attention per unknown prefix and includes the number of affected open tickets it observed. The alert clears when a complete scan with available ownership data no longer finds orphaned tickets for that prefix.
 
 ## polling
 
@@ -122,7 +128,10 @@ Freshness thresholds follow this cadence. You do not set them separately.
 | Key | Type | Default | Controls | <!-- generated-reference:config-configuration-04 -->
 | --- | --- | --- | --- |
 | `webhooks.poll_widen_factor` | float | 2.0 | Multiplier applied to `polling.interval_seconds` for repos proven webhook-backed. Values below 1.0 are rejected. |
+| `webhooks.relay_allowed_hosts` | list of hostnames or IPs | `[]` | Exact additional HTTPS hosts allowed as webhook relay destinations. |
+| `webhooks.relay_targets` | map of owner/name to peer names | `%{}` | Registered gateway names serving each repo. Set only on the public ingress. |
 | `webhooks.repos` | list of `owner/name` | `[]` | Repos expected to deliver webhooks. A hint only. A listed repo keeps polling at full rate until it actually delivers. |
+| `webhooks.secrets_file` | string | nil | Mode-0600 JSON file mapping lowercase repository names to signing secrets. Unlisted repositories are refused. |
 | `webhooks.silence_threshold_seconds` | integer | 900 | How long a proven repo may go without a delivery before it degrades back to full polling and raises a needs-attention alert. |
 | `webhooks.sweep_interval_seconds` | integer | 60 | How often proven repos are checked for silence. |
 

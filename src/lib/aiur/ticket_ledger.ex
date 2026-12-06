@@ -6,6 +6,7 @@ defmodule Aiur.TicketLedger do
   the CLI, daemon and tests share one definition of a stalled ticket.
   """
 
+  alias Aiur.Gateway.Registry
   alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.Instance.Roster
   alias Aiur.OpenTicketSource.Snapshot
@@ -33,29 +34,29 @@ defmodule Aiur.TicketLedger do
 
   @spec owned_prefixes(keyword()) :: [String.t()]
   def owned_prefixes(opts \\ []) do
-    own = Keyword.get(opts, :own_prefix, GitHubConfig.label_prefix())
+    own = Keyword.get_lazy(opts, :own_prefix, &GitHubConfig.label_prefix/0)
+    peers = Keyword.get_lazy(opts, :peer_prefixes, &GitHubConfig.peer_prefixes/0)
 
-    case Keyword.get(opts, :roster_fun, &Roster.list/0).() do
-      {:ok, %{instances: instances}} ->
-        [
-          own
-          | for(
-              %{state: :live, tracker_label_prefix: prefix} <- instances,
-              is_binary(prefix),
-              do: prefix
-            )
-        ]
-        |> Enum.uniq()
+    with {:ok, %{instances: registered}} <- Keyword.get(opts, :registry_fun, &Registry.get/0).(),
+         {:ok, live} <- live_prefixes(Keyword.get(opts, :roster_fun, &Roster.list/0).()) do
+      registered_prefixes = for {_, %{"label_prefix" => prefix}} <- registered, do: prefix
 
-      :disabled ->
-        [own]
-
-      {:error, _reason} ->
-        ["*", own]
+      [own | peers ++ registered_prefixes ++ live]
+      |> Enum.map(&String.downcase/1)
+      |> Enum.uniq()
+    else
+      {:error, _reason} -> [String.downcase(own), "*"]
     end
   rescue
-    _ -> ["*", Keyword.get(opts, :own_prefix, "agent")]
+    _ -> [String.downcase(Keyword.get(opts, :own_prefix, "agent")), "*"]
   end
+
+  defp live_prefixes({:ok, %{instances: instances}}) do
+    {:ok, for(%{state: :live, tracker_label_prefix: prefix} <- instances, is_binary(prefix), do: prefix)}
+  end
+
+  defp live_prefixes(:disabled), do: {:ok, []}
+  defp live_prefixes({:error, _reason} = error), do: error
 
   @spec stalled(Snapshot.t(), keyword()) :: {:ok, [row()]} | {:error, term()}
   def stalled(snapshot, opts \\ [])
@@ -63,10 +64,29 @@ defmodule Aiur.TicketLedger do
   def stalled(%Snapshot{status: :available, tickets: tickets}, opts) do
     now = Keyword.get(opts, :now, DateTime.utc_now())
     limits = Keyword.get(opts, :limits, @default_limits_ms)
-    owned_prefixes = Keyword.get_lazy(opts, :owned_prefixes, fn -> owned_prefixes(opts) end)
+    owned_prefixes = classification_prefixes(opts)
 
     Engine.classify(%{tickets: tickets, now: now, limits: limits, owned_prefixes: owned_prefixes})
   end
 
   def stalled(%Snapshot{status: status}, _opts), do: {:error, {:snapshot_not_available, status}}
+
+  @doc false
+  @spec monitor_rows(Snapshot.t(), keyword()) :: {:ok, [row()], boolean()} | {:error, term()}
+  def monitor_rows(snapshot, opts) do
+    prefixes = classification_prefixes(opts)
+    local_label_start = "#{List.first(prefixes)}:"
+
+    with {:ok, rows} <- stalled(snapshot, Keyword.put(opts, :owned_prefixes, prefixes)) do
+      local = Enum.filter(rows, &(&1.reason == :orphaned_prefix or String.starts_with?(&1.state_label, local_label_start)))
+      {:ok, local, "*" not in prefixes}
+    end
+  end
+
+  defp classification_prefixes(opts) do
+    case Keyword.fetch(opts, :owned_prefixes) do
+      {:ok, prefixes} -> Enum.map(prefixes, &String.downcase/1)
+      :error -> owned_prefixes(opts)
+    end
+  end
 end

@@ -8,6 +8,7 @@ defmodule Aiur.Application.ProjectChildren do
   """
 
   alias Aiur.Application.WorkflowRequest
+  alias Aiur.TicketLedger.ReasonLabelRetirement
 
   @doc "Repository-scoped workers that projects mode starts in each project tree."
   @spec pollers() :: [module()]
@@ -16,10 +17,12 @@ defmodule Aiur.Application.ProjectChildren do
       Aiur.LocalMergeQueue,
       Aiur.WorkflowEngine,
       Aiur.GitHub.Listeners,
+      Aiur.Orchestrator.OperatorHoldSweep,
       Aiur.OverlapReviewer,
       Aiur.OverlapReviewer.Live,
       Aiur.Orchestrator,
       Aiur.AgentTriggers,
+      Aiur.Retention.Runner,
       Aiur.Workspace.Trash.Sweeper | List.wrap(Aiur.BuildQueue.child(true))
     ]
 
@@ -48,7 +51,7 @@ defmodule Aiur.Application.ProjectChildren do
 
   @doc "Called from the project root's `init/1`, so name helpers already see its context."
   @spec specs(Aiur.Project.t(), keyword()) :: [Supervisor.child_spec() | {module(), term()} | module()]
-  def specs(%Aiur.Project{id: id}, opts) do
+  def specs(%Aiur.Project{id: id} = project, opts) do
     [
       Aiur.WorkflowStore,
       Aiur.AgentPubSub.FleetRefresh,
@@ -58,6 +61,7 @@ defmodule Aiur.Application.ProjectChildren do
       Aiur.Events.project_children(),
       {Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2},
       Aiur.GitHub.OpenIssueSnapshot,
+      ReasonLabelRetirement.project_child(project),
       Aiur.BuildOrder.Features,
       Aiur.Orchestrator.OptimisticLedger,
       Aiur.Orchestrator.TrackedSet,
@@ -68,6 +72,7 @@ defmodule Aiur.Application.ProjectChildren do
       # Seed the fail-closed admission table before the Orchestrator's first dispatch.
       Aiur.Orchestrator.SpendCap.Store,
       Aiur.GitHub.Listeners,
+      Aiur.Orchestrator.OperatorHoldSweep,
       Aiur.OverlapReviewer,
       Aiur.OverlapReviewer.Live,
       {Aiur.Orchestrator, name: Aiur.Project.name(Aiur.Orchestrator, id), initial_poll?: Application.get_env(:aiur, :orchestrator_initial_poll?, true)},
@@ -76,7 +81,8 @@ defmodule Aiur.Application.ProjectChildren do
       agent_triggers_child(),
       Aiur.Workspace.Trash.Sweeper,
       # Keep index restarts from cascading through the rest of the project.
-      AiurWeb.Build.IndexSupervisor
+      AiurWeb.Build.IndexSupervisor,
+      Aiur.Retention.Runner
     ]
     |> List.flatten()
     |> Enum.reject(&is_nil/1)

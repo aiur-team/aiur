@@ -1,6 +1,11 @@
 defmodule Aiur.GitHub.IssueCreation do
   @moduledoc false
-  alias Aiur.GitHub.{Access, TicketIntake, WriteThrough}
+
+  require Logger
+
+  alias Aiur.GitHub.{Access, Config, Issues, TicketIntake, WriteThrough}
+  alias Aiur.Signal
+  alias Aiur.Tracker.{QueueProvenance, StateTransitions}
 
   @spec create(map(), keyword()) :: {:ok, map()} | {:error, term()}
   def create(%{title: title, body: body, labels: labels}, opts) when is_binary(title) and is_binary(body) and is_list(labels) do
@@ -24,7 +29,33 @@ defmodule Aiur.GitHub.IssueCreation do
       attrs = reviewed_body(%{"title" => proposal.title, "body" => body, "labels" => proposal.labels}, reason)
 
       opts = Keyword.put_new(opts, :caller, "ticket_intake_create")
-      {owner, repo} |> request(token, attrs, opts) |> finish()
+      response = request({owner, repo}, token, attrs, opts)
+      queue_evidence = record_intake_queue(response, opts)
+      finish_reviewed(response, queue_evidence)
+    end
+  end
+
+  defp record_intake_queue({:ok, %{status: 201, body: %{"number" => number, "labels" => labels}}}, opts)
+       when is_integer(number) and number > 0 and is_list(labels) do
+    record = Keyword.get(opts, :record_queue_write, &QueueProvenance.record/2)
+
+    case opts[:intake_queue_label] do
+      nil ->
+        :ok
+
+      label ->
+        if Enum.any?(labels, &match?(%{"name" => ^label}, &1)), do: record.(Integer.to_string(number), label), else: {:error, :todo_label_missing}
+    end
+  end
+
+  defp record_intake_queue(_response, opts), do: if(opts[:intake_queue_label], do: {:error, :queue_write_unverified}, else: :ok)
+
+  defp finish_reviewed(response, :ok), do: finish(response)
+
+  defp finish_reviewed(response, {:error, reason}) do
+    with {:ok, issue} <- finish(response) do
+      Logger.warning("Could not record ticket intake queue evidence for ##{issue["number"]}: #{inspect(reason)}")
+      {:ok, Map.put(issue, "warning", "Created issue but could not confirm its dispatch authorization")}
     end
   end
 
@@ -48,13 +79,42 @@ defmodule Aiur.GitHub.IssueCreation do
   defp request({owner, repo}, token, body, opts) do
     request = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
 
-    request.(%{
-      method: :post,
-      url: "#{Access.base_url()}/repos/#{owner}/#{repo}/issues",
-      token: token,
-      body: body,
-      caller: Keyword.fetch!(opts, :caller)
-    })
+    with :ok <- admit_initial_labels(body["labels"] || [], opts) do
+      request.(%{
+        method: :post,
+        url: "#{Access.base_url()}/repos/#{owner}/#{repo}/issues",
+        token: token,
+        body: body,
+        caller: Keyword.fetch!(opts, :caller)
+      })
+    end
+  end
+
+  defp admit_initial_labels(labels, opts) do
+    prefixes = Config.lifecycle_label_prefixes(opts[:intake_prefix] || Config.label_prefix())
+
+    states = for label <- labels, prefix <- prefixes, state <- Issues.extract_state_labels([label], prefix), do: state
+
+    case states do
+      [] -> :ok
+      [state] -> admit_initial_state(state)
+      states -> admit_initial_state(states)
+    end
+  end
+
+  defp admit_initial_state(state) do
+    if StateTransitions.allowed?(:none, state, :issue_creation) do
+      :ok
+    else
+      Signal.alert("system.initial_state_refused",
+        message: "Issue creation refused for lifecycle labels #{inspect(state)}.",
+        reason: "Initial state absent from the lifecycle table",
+        needs_attention: true,
+        severity: "warning"
+      )
+
+      {:error, {:illegal_ticket_transition, {:none, state, :issue_creation}}}
+    end
   end
 
   defp finish({:ok, %{status: 201, body: %{"number" => number, "html_url" => url} = issue}}) when is_integer(number) and number > 0 and is_binary(url) do

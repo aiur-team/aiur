@@ -15,7 +15,7 @@ const lookup = (map, key) => map && Object.hasOwn(map, key) ? map[key] : null;
 function agent(t) {
   if (!t.agent) return '';
   const m = modelInfo(t.agent.model), name = t.agent.name || m.name;
-  const live = t.sec === 'now' && ['active', 'paused'].includes(t.agent.state), paused = t.agent.state === 'paused';
+  const live = t.sec === 'now' && ['active', 'rate-limit-fallback', 'paused'].includes(t.agent.state), paused = t.agent.state === 'paused';
   return '<div class="bm-agent" title="' + esc(name + (t.agent.effort == null ? '' : ' · ' + t.agent.effort + ' effort')) + '">' +
     (m.logo ? '<img src="' + esc(m.logo.src) + '" alt="">' : '<span class="ax-mono" aria-hidden="true">' + esc(m.mono) + '</span>') +
     '<span>' + esc(name) + '</span>' +
@@ -43,7 +43,8 @@ export function headerHTML(t) {
     '<div class="bm-tt">' + title(t) + '<div class="bm-meta"><span class="bm-st ' + st.tone + '"' +
     (t.sec === 'plan' && t.num != null && !Number.isFinite(t.qpos) ? ' title="Queue position unknown"' : '') +
     (t.sec === 'now' && known ? ' style="--ph:' + Math.round(42 + t.pct * 1.03) + '"' : '') + '><i></i>' + (holdLinkHTML(t) || st.label) +
-    (t.sec === 'now' ? ' · <b id="bm-pct"' + (known ? ' title="Progress · ' + esc(ageLabel) + '"' : ' data-unknown="pct" title="Progress unknown · ' + esc(ageLabel) + '"') + '>' + (known ? t.pct + '%' : '—') + '</b>' : '') + '</span><span>' + esc(e?.label || 'Unsorted') + '</span>' +
+    (t.sec === 'now' ? ' · <b id="bm-pct"' + (known ? ' title="Progress · ' + esc(ageLabel) + '"' : ' data-unknown="pct" title="Progress unknown · ' + esc(ageLabel) + '"') + '>' + (known ? t.pct + '%' : '—') + '</b>' : '') + '</span>' +
+    (t.lifecycle_status ? '<span class="bm-lifecycle">' + esc(t.lifecycle_status) + '</span>' : '') + '<span>' + esc(e?.label || 'Unsorted') + '</span>' +
     (t.feature ? '<span' + (f ? ' title="' + esc(f.summary || f.label) + '"' : ' title="Feature not in the loaded catalog"') + '>' + (ctx.D?.icons?.[f?.icon] || f?.svg || '◆ ') + esc(f?.label || t.feature) + '</span>' : '') +
     '<span' + (Number.isFinite(t.pts) ? '' : ' data-unknown="pts" title="Points unknown"') + '>' + (Number.isFinite(t.pts) ? t.pts + ' pts' : '—') + '</span></div></div>' +
     '<div class="bm-act">' + agent(t) + links(t) + close() + '</div></div>';

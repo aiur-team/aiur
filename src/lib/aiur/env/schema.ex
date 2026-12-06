@@ -190,6 +190,7 @@ defmodule Aiur.Env.Schema do
     {"AIUR_SUPERVISOR_TOKEN",
      type: :secret, group: :decision_api, purpose: "Bearer-safe token (at least 32 bytes) for the Supervisor Decision API; generate one with `openssl rand -base64 32`; unset or empty disables it."},
     {"AIUR_CI_READINESS_TOKEN", type: :secret, group: :decision_api, purpose: "Operator token for startup CI readiness inspection and `aiur init`."},
+    {"AIUR_REVIEW_POLICY_TOKEN", type: :secret, group: :decision_api, purpose: "Daemon-only GitHub machine-user token for change-class approvals."},
 
     # --- Provider API keys ---
     {"DEEPSEEK_API_KEY", type: :secret, group: :provider_keys, purpose: "DeepSeek backend key; used when a backend config names this env var.", fetch: "platform.deepseek.com -> API Keys"},
@@ -236,6 +237,8 @@ defmodule Aiur.Env.Schema do
     {"AIUR_SESSION_TMPFILE", type: :path, validate: false, example: false, group: :runtime, purpose: "Session tempfile path; set by the launcher."},
     {"AIUR_WORKSPACE_ROOT_FILE", type: :path, validate: false, example: false, group: :runtime, purpose: "File the launcher reads the workspace root from."},
     {"AIUR_RELEASE_KEEPER_PROOF", type: :path, validate: false, example: false, group: :runtime, purpose: "Private dispatch receipt path for a release keeper candidate boot."},
+    {"AIUR_RESTART_WITHOUT_HANDOFF",
+     type: :boolean, validate: false, example: false, group: :runtime, purpose: "Launcher-only flag that resumes tickets without adopting the previous daemon handoff."},
     {"AIUR_ALERT_LEDGER_PATH_FILE", type: :path, validate: false, example: false, group: :runtime, purpose: "File the launcher reads the alert ledger path from."},
     {"AIUR_AGENT_BIN", type: :path, validate: false, example: false, group: :runtime, purpose: "Agent executable marker; operator merge commands refuse when present."},
     {"AIUR_PR_MERGE_ENGINE", type: :path, validate: false, example: false, group: :runtime, purpose: "Launcher engine used for credential-free PR merge outcome RPC."},

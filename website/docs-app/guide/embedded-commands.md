@@ -69,6 +69,7 @@ exactly like a missing one, so a guessed identifier reveals nothing.
 | `GET /api/v1/commands` | `{"commands": [...], "count": n, "pagination": {...}, "scope": {...}, "health": {...}}` |
 | `GET /api/v1/commands/:decision_id` | `{"command": {...}, "scope": {...}}` |
 | `POST /api/v1/commands/:decision_id/answer` | `{"command": {...}, "scope": {...}}` |
+| `POST /api/v1/commands/:decision_id/dismiss` | `{"command": {...}, "scope": {...}}` |
 | `POST /api/v1/commands/:decision_id/escalate` | `{"command": {...}, "scope": {...}}` |
 | `POST /api/v1/commands/:decision_id/reject` | `{"command": {...}, "scope": {...}}` |
 | `GET /api/v1/commands/:decision_id/media/:attachment_id` | the media file, or a redirect to its public URL |
@@ -118,6 +119,32 @@ or `dislike`; `reason` is optional, up to 500 characters. At most 20 entries.
 Anything else is a 422. The field is stored with the answer, returned in the
 component's `answer.feedback`, and shown to the agent as an "Option feedback"
 list. A text-only answer omits it.
+
+## Dismiss a Command
+
+Post `{"idempotency_key":"dismiss-1","expected_version":3}` to close a Command
+without recording an answer. Aiur attributes the dismissal to the grant's
+principal. The response carries `command.reason: "dismissed"`. The Command
+drops out of open lists and remains available by ID and through
+`GET /api/v1/commands?lifecycle=history`.
+
+In projects mode, pass the same `?project=owner/repo` when minting the grant
+and dismissing. Aiur checks the repository on the grant and the Command. The
+TypeScript helper accepts `{project: "owner/repo"}` as its last argument.
+
+Retry with the same principal, key, and version. A successful replay returns the
+same dismissal without a second audit event, including after a daemon restart.
+Missing or invalid request fields return 422. A stale version or a conflicting
+dismissal returns 409.
+
+Aiur makes one best-effort attempt to message the worker after recording the
+dismissal. A replay skips messaging. An unchanged re-raise leaves the Command dismissed.
+Materially changed evidence can reopen it at a new version.
+
+For a voice review, pass its linked Command's ID and version. The voice session
+and its transcript keep their own lifecycle. A voice session without a linked
+Command has no target for this endpoint. TypeScript hosts can call
+`dismissCommand` from `@aiur/contracts` using their existing scoped grant.
 
 ## Reject a Command
 

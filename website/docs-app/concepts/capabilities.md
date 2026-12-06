@@ -149,6 +149,17 @@ Each project in the gateway summary (`GET /api/v1/gateway/summary`) carries `age
 `pending_decisions`, each with `state`, `value`, `observed_at` and `age_ms`. A store that cannot be read gives
 `state: "unknown"` and a `null` value, never `0`. `next_queue` covers only the gateway's configured tracker repo.
 
+At the gateway level, `agents` contains running and paused agents with their ticket identifier, title and state.
+`local_queue` contains local queue groups in rank order, with the ticket number and state of each open item.
+
+Both fields use the same observation envelope. A known empty list is `[]`.
+Agent and queue ages follow their source snapshots, including carried reads.
+
+On a gateway with registered projects, both lists cover those projects regardless of the dashboard's project selection.
+Each agent and queue group includes its `repo`, and each list's age is measured from its oldest included snapshot.
+
+If a project's source is unreadable, the corresponding gateway-wide list is unknown. Projects without a configured queue contribute no queue groups.
+
 An unreadable or damaged identity is never silently replaced. To reset deliberately,
 stop all instances using this store, back up and remove its `identity.json`, then
 restart. This creates a new machine identity and invalidates existing pairings.
@@ -159,6 +170,6 @@ and Executor display identifiers are visible to authenticated clients.
 
 ## Client contracts
 
-The private [`@aiur/contracts` package](https://github.com/aiur-team/aiur/tree/main/packages/aiur-contracts) provides generated TypeScript types and JSON Schemas for capabilities, CLI and HTTP status, ticket usage, and ticket progress, plus known capability IDs, harness ID patterns, and reason constants.
+The public [`@aiur/contracts` npm package](https://www.npmjs.com/package/@aiur/contracts) provides generated TypeScript types and JSON Schemas for capabilities, CLI and HTTP status, ticket usage, and ticket progress, plus known capability IDs, harness ID patterns, and reason constants.
 
 Its [v1 JSON Schema](https://github.com/aiur-team/aiur/blob/main/packages/aiur-contracts/schemas/capabilities.v1.schema.json) validates the daemon's golden report.

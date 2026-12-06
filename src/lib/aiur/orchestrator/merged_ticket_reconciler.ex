@@ -64,7 +64,8 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
     recent_merges_fun = Keyword.get(opts, :recent_merges_fun, &RecentMergeStore.list/0)
     now_fun = Keyword.get(opts, :now_fun, &DateTime.utc_now/0)
     now = now_fun.()
-    {state, merges} = EvidenceRefresh.refresh(state, recent_merges_fun.(), issues, now, opts)
+    merges = Enum.filter(recent_merges_fun.(), &MergeClosingEvidence.integration_merge?(Map.get(&1, :base_ref)))
+    {state, merges} = EvidenceRefresh.refresh(state, merges, issues, now, opts)
     opts = Keyword.put(opts, :hold_retry_due_fun, &hold_retry_due?(state, &1, now))
 
     {state, retained} =
@@ -201,7 +202,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
   end
 
   defp reconcile_reference_only_ticket(state, issue, merge, opts, retained) do
-    case NonClosingMerge.write_target(issue, merge, issue.state, opts, fn _, _, _ -> :ok end) do
+    case NonClosingMerge.write_target(issue, merge, issue.state, opts, NonClosingMerge.update_issue_state_fun(opts)) do
       :ok -> {record_reference_triage(state, issue, merge, opts), retained}
       {:error, reason} -> {emit_failed_alert(state, issue, merge, reason, opts), [issue | retained]}
     end
@@ -210,12 +211,9 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
   defp record_reference_triage(state, issue, merge, opts),
     do: NonClosingMerge.record_triage(state, issue, merge, opts, &record_reconciled/3, &emit_failed_alert/5)
 
-  # Repair a physical close with a missing state label from its branch merge;
-  # other open PRs cannot make an already-closed issue dispatchable again.
   defp merged_ticket_target_for_issue(%Issue{} = issue, opts),
     do: OutcomeGateReconciler.target_for_issue(issue, opts, &closed_without_state_label?/1, &merged_ticket_target/2)
 
-  # The merge closed the ticket's last open PR: no other PR remains, so the
   defp reconcile_merged_ticket_to_done(state, %Issue{} = issue, merge, opts, retained) do
     update_issue_state_fun =
       Keyword.get(opts, :update_issue_state_fun, fn identifier, state_name, expected_state ->
@@ -231,6 +229,8 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
             state,
             issue.identifier,
             Keyword.merge(merged_ticket_opts(merge, opts),
+              completed_issue: issue,
+              recent_merge: merge,
               head_sha: merge.head_sha,
               pr_number: merge.number
             )
@@ -298,7 +298,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
       target_state: "done"
     ]
 
-    base = Keyword.merge(base, Keyword.take(opts, [:merger_allowed_fun]))
+    base = Keyword.merge(base, opts |> Keyword.drop([:update_issue_state_fun, :target_state]))
 
     if attributed_merger?(merged_by) do
       Keyword.put(base, :merged_by_login, merged_by)
@@ -317,16 +317,16 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
          opts
        )
        when is_binary(identifier) and is_list(merges) do
-    Enum.find(merges, fn
-      %RecentMerge{} = merge ->
-        not stale_merge?(merge, now) and
-          hold_retry_due?(state, identifier, now) and
-          (MergeClosingEvidence.closes?(merge, identifier) or NonClosingMerge.triage_due?(issue, merge, opts)) and
-          not already_reconciled?(state, issue, merge)
+    if hold_retry_due?(state, identifier, now) and not MergeStateWriter.foreign_issue?(issue) do
+      eligible =
+        Enum.filter(merges, fn
+          %RecentMerge{} = merge -> not stale_merge?(merge, now) and not already_reconciled?(state, issue, merge)
+          _ -> false
+        end)
 
-      _ ->
-        false
-    end)
+      Enum.find(eligible, &MergeClosingEvidence.closes?(&1, identifier)) ||
+        Enum.find(eligible, &NonClosingMerge.triage_due?(issue, &1, opts))
+    end
   end
 
   defp merged_pull_request_for(_state, _issue, _merges, _now, _opts), do: nil
@@ -485,7 +485,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
       state,
       {:merged_reference_comment, issue.id},
       fn ->
-        NonClosingMerge.write_target(issue, merge, issue.state, opts, fn _, _, _ -> :ok end)
+        NonClosingMerge.write_target(issue, merge, issue.state, opts, NonClosingMerge.update_issue_state_fun(opts))
       end,
       fn current, result ->
         case result do

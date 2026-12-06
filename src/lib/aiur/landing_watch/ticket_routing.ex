@@ -3,9 +3,12 @@ defmodule Aiur.LandingWatch.TicketRouting do
   require Logger
 
   alias Aiur.Alerts
-  alias Aiur.LandingWatch.{Classifier, HeldApproval, Journal, QueueAdmission, TicketLookup}
+  alias Aiur.GitHub.Client
+  alias Aiur.LandingWatch.{Classifier, ConflictRouting, HeldApproval, Journal, QueueAdmission, TicketLookup}
   alias Aiur.Orchestrator.TicketTransition
   alias Aiur.TicketBranch
+
+  @agent_review_request "agent-review-request"
 
   @spec rework(map(), [map()], keyword()) :: term()
   def rework(observation, failures, opts), do: route_rework(observation, failures, opts)
@@ -53,6 +56,92 @@ defmodule Aiur.LandingWatch.TicketRouting do
     marker = "person-cancelled-#{run["run_id"] || run["id"]}"
     topic = "ticket.#{issue}.pr.ci_recovery.rerun_skipped"
     Aiur.LandingWatch.emit_once(observation, marker, topic, message, "cancelled_run", true, opts)
+  end
+
+  @spec request_agent_review(map(), String.t(), keyword()) :: :ok | {:error, term()}
+  def request_agent_review(observation, issue, opts) do
+    with {:ok, ^issue, state, paused?, false} <- TicketLookup.fetch(observation, opts),
+         true <- agent_review_eligible?(state, opts) do
+      case Journal.claim_alert(observation.number, observation.head, @agent_review_request, opts) do
+        {:ok, :already_claimed} -> lift_agent_review_pause(observation, issue, paused?, opts)
+        {:ok, :new} -> send_agent_review_request(observation, issue, state, paused?, opts)
+        {:error, _} = error -> error
+      end
+    else
+      {:error, _} = error -> error
+      _ -> {:error, :agent_review_ticket_unavailable}
+    end
+  end
+
+  defp agent_review_eligible?(state, opts) do
+    if opts[:stale_review_head], do: state in ["human-review", "ci-wait", "merging", "rework"], else: state not in ["foreign", "other"]
+  end
+
+  defp send_agent_review_request(observation, issue, state, paused?, opts) do
+    with :ok <- revalidate_stale_review(observation, opts),
+         :ok <- request_agent_review_state(issue, state, opts) do
+      post_agent_review_request(observation, issue, paused?, opts)
+    else
+      :changed -> release_review_request(observation, opts, :ok)
+      {:error, _} = error -> release_review_request(observation, opts, error)
+    end
+  end
+
+  defp revalidate_stale_review(observation, opts) do
+    if opts[:stale_review_head] do
+      %{number: number, head: head, base: base, rest: rest} = observation
+      fetch = Keyword.get(opts, :review_pr_fun, &Client.fetch_open_pull_request/2)
+      body = rest["body"]
+
+      case fetch.(number, opts) do
+        {:ok, %{"head" => %{"sha" => ^head}, "base" => %{"ref" => ^base}, "body" => ^body, "draft" => false, "auto_merge" => nil}} -> :ok
+        {:ok, _} -> :changed
+        {:error, _} = error -> error
+      end
+    else
+      :ok
+    end
+  end
+
+  defp post_agent_review_request(observation, issue, paused?, opts) do
+    comment = Keyword.get(opts, :comment_fun, &Aiur.Tracker.create_comment/2)
+
+    case comment.(issue, agent_review_message(observation, opts[:stale_review_head])) do
+      :ok -> lift_agent_review_pause(observation, issue, paused?, opts)
+      # The ticket is already in rework. Keep the claim if GitHub may have received the comment.
+      {:error, {:github, kind, _}} = error when kind in [:timeout, :transport] -> error
+      {:error, {:github, :http, %{status: status}}} = error when status >= 500 -> error
+      {:error, _} = error -> release_review_request(observation, opts, error)
+    end
+  end
+
+  defp release_review_request(observation, opts, error) do
+    with :ok <- Journal.release_alert(observation.number, observation.head, @agent_review_request, opts), do: error
+  end
+
+  defp lift_agent_review_pause(observation, issue, paused?, opts) do
+    pause_opts = Keyword.merge(opts, conflict_ticket_paused?: paused?, paused_attention_fun: &held_agent_review/3)
+    ConflictRouting.lift_approval_pause(observation, issue, pause_opts)
+  end
+
+  defp agent_review_message(observation, nil) do
+    "Run a fresh agent review and hand off PR ##{observation.number} at head `#{observation.head}`. The automatic base update could not carry its previous review."
+  end
+
+  defp agent_review_message(observation, reviewed) do
+    "PR ##{observation.number} moved from reviewed head `#{reviewed}` to `#{observation.head}`. Run a delta review with `ce-code-review`, refresh the Local tests and Agent review evidence for this head, and hand off without pushing."
+  end
+
+  defp held_agent_review(observation, issue, opts) do
+    message = "PR ##{observation.number} needs a fresh agent review, but ticket ##{issue} is paused."
+    Aiur.LandingWatch.emit_once(observation, "held-agent-review", "system.pr.landing.conflict_update_unarmed", message, message, true, opts)
+  end
+
+  defp request_agent_review_state(_issue, "rework", _opts), do: :ok
+
+  defp request_agent_review_state(issue, state, opts) do
+    transition = Keyword.get(opts, :transition_fun, &TicketTransition.write_state/3)
+    transition.(issue, "rework", writer: :landing_watch, expected_state: state)
   end
 
   @spec eligibility(map(), keyword()) :: term()

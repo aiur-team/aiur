@@ -109,6 +109,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.OwnerlessApprovedPassTest do
       ci_status_fun: fn _, _ -> {:ok, %{check_runs: [@green], commit_status: %{"state" => "success", "statuses" => []}}} end,
       revalidate_fun: fn 17, _, _ -> :ok end,
       attribution_fun: fn _ -> {:ok, :clean} end,
+      queue_preflight_fun: fn _, _ -> {:ok, :clear} end,
       ticket_state_fun: fn @ticket, _ -> {:ok, ticket_state} end,
       alert_emitter: fn _topic, _details -> :ok end,
       enqueue_fun: fn pr ->

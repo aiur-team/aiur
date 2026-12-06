@@ -16,6 +16,8 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.executor.wakes_stalled.resolved", "executor-attention"},
     {"system.queue.stalled_list", "orchestration"},
     {"system.queue.stalled_list.resolved", "orchestration"},
+    {"system.ticket_ledger.orphaned_prefix.*", "orchestration"},
+    {"system.ticket_ledger.orphaned_prefix.*.resolved", "orchestration"},
     {"system.gateway.*.offline", "executor-attention"},
     {"system.gateway.*.offline.resolved", "executor-attention"},
     {"system.claude_account.*.usage_probe_failing", "executor-attention"},
@@ -90,16 +92,24 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.dispatch.capacity_starved", "orchestration"},
     # aiur/orchestrator/issue_sync/capacity_starvation.ex
     {"system.dispatch.capacity_starved.resolved", "orchestration"},
-    # aiur/orchestrator/paused_reservation_attention.ex
-    {"system.dispatch.paused_reservations", "orchestration"},
-    # aiur/orchestrator/paused_reservation_attention.ex
-    {"system.dispatch.paused_reservations.resolved", "orchestration"},
     # aiur/orchestrator/dispatch_cycle_liveness.ex
     {"system.dispatch.cycle_stalled", "orchestration"},
     # aiur/orchestrator/dispatch_cycle_liveness.ex
     {"system.dispatch.cycle_stalled.resolved", "orchestration"},
     # aiur/orchestrator/issue_sync/decision_store_outage.ex
     {"system.dispatch.decision_store_unavailable", "orchestration"},
+    {"system.dispatch.decision_store_timeout", "orchestration"},
+    {"system.dispatch.decision_store_timeout.resolved", "orchestration"},
+    {"system.dispatch.decision_store_timeout.*", "orchestration"},
+    {"system.dispatch.decision_store_timeout.*.resolved", "orchestration"},
+    {"system.dispatch.spend_cap_store_timeout", "orchestration"},
+    {"system.dispatch.spend_cap_store_timeout.resolved", "orchestration"},
+    {"system.dispatch.spend_cap_store_timeout.*", "orchestration"},
+    {"system.dispatch.spend_cap_store_timeout.*.resolved", "orchestration"},
+    {"system.dispatch.outcome_store_timeout", "orchestration"},
+    {"system.dispatch.outcome_store_timeout.resolved", "orchestration"},
+    {"system.dispatch.outcome_store_timeout.*", "orchestration"},
+    {"system.dispatch.outcome_store_timeout.*.resolved", "orchestration"},
     # aiur/orchestrator/issue_sync/decision_store_outage.ex
     {"system.dispatch.decision_store_unavailable.resolved", "orchestration"},
     # aiur/orchestrator/pr_anchored.ex
@@ -118,6 +128,7 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.experiment.*.*", "experiments"},
     # aiur/experiments/analyst.ex
     {"system.experiments.analyst_failed", "experiments"},
+    {"system.experiments.cli_version_mismatch", "experiments"},
     # aiur/experiments/capture.ex
     {"system.experiments.pack_invalid", "experiments"},
     # aiur/orchestrator/dispatcher/capacity.ex
@@ -144,6 +155,8 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.identity.uncreatable", "identity"},
     # aiur/identity/machine.ex
     {"system.identity.unreadable", "identity"},
+    # aiur/github/issue_creation.ex
+    {"system.initial_state_refused", "github"},
     # aiur/instance/lease_store.ex
     {"system.instance.ownership_unknown", "config"},
     # aiur/instance/lease_store.ex
@@ -178,6 +191,7 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.pr.ci_recovery.rerun_limit", "orchestration"},
     # aiur/landing_watch/conflict_update.ex
     {"system.pr.landing.conflict_update_unarmed", "orchestration"},
+    {"system.pr.landing.approved_stuck", "orchestration"},
     # aiur/landing_watch/flake_recorder.ex
     {"system.pr.landing.flake_recorded", "orchestration"},
     # aiur/landing_watch/merge_group_failure_processor.ex
@@ -277,7 +291,8 @@ defmodule Aiur.Events.Catalog.SystemEntries do
   ]
 
   @entries Enum.map(@alerts, fn {pattern, owner} -> Entry.alert(pattern, owner, export?: true) end) ++
-             Enum.map(@live, fn {pattern, owner} -> %Entry{pattern: pattern, class: :live, owner: owner} end)
+             Enum.map(@live, fn {pattern, owner} -> %Entry{pattern: pattern, class: :live, owner: owner} end) ++
+             [Entry.alert("system.executor.wakes_expired", "executor-attention", export?: false)]
 
   @spec entries() :: [Entry.t()]
   def entries, do: @entries

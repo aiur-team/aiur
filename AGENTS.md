@@ -1,6 +1,6 @@
 # Operating Notes
 
-Setup lives in [`src/README.md`](src/README.md).
+Setup lives in [`src/README.md`](src/README.md). Product decisions live in [`docs/research/product-decisions.md`](docs/research/product-decisions.md): read them before planning or reviewing, and record operator direction there in the same session.
 
 Engineering norms live in [`CONTRIBUTING.md`](CONTRIBUTING.md). New features use
 Rust or TypeScript. See the [language cutoff](CONTRIBUTING.md#language-cutoff).
@@ -236,15 +236,14 @@ environment so they cannot overwrite daemon evidence or inherit its dump
 policy.
 `AIUR_RESTART_HANDOFF_SLOW_SECONDS` sets the launcher's slow handoff attention threshold (default 90 seconds).
 
-Use `gh auth setup-git` for git pushes/PRs, and verify with `gh auth status` in
-the same shell that will run the agent.
+Use `gh auth setup-git` for git pushes/PRs, and verify with `gh auth status` in the same shell that will run the agent.
+`AIUR_REVIEW_POLICY_TOKEN` supplies the daemon-only machine-user credential for [change-class approvals](website/docs-app/reference/merge-policy.md#automatic-approvals-by-change-class).
 
-Agent processes do **not** inherit `GITHUB_TOKEN`/`GH_TOKEN`: the daemon
-scrubs them from every agent environment and the `gh` guard injects the
-credential from a file only for the duration of a governed call (#2356). A
-raw `curl` from an agent workspace is unauthenticated, so anything that
-speaks HTTP directly is metered by GitHub's anonymous limit, not by Aiur's
-guard — the ledger counts governed `gh`/`git` calls, and only those.
+Agent processes do **not** inherit `GITHUB_TOKEN`/`GH_TOKEN`. Under
+`tracker.github.publication: agent` (default) the `gh`/`git` guards inject the
+bot PAT from a daemon-written file per governed call (#2356). Under `daemon`
+(#5701) agents hold no credential and publish through `aiur_publish`, which
+writes with the daemon's `GITHUB_TOKEN`, never the App token. Raw HTTP is anonymous.
 
 **Before changing anything that talks to GitHub — polling, budgets, the read
 cache, webhooks, credentials — read the GitHub API docs index and topic pages

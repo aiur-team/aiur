@@ -5,6 +5,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
 
   alias Aiur.CodingAgent
   alias Aiur.CodingAgent.{CapacityGate, UsageFloorGate}
+  alias Aiur.Gateway.Capabilities
   alias Aiur.Handoff
   alias Aiur.Instance
   alias Aiur.Instance.DispatchClaim
@@ -15,21 +16,26 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   alias Aiur.Orchestrator.Dispatcher.Budgets
   alias Aiur.Orchestrator.Dispatcher.BudgetTrip
   alias Aiur.Orchestrator.Dispatcher.Candidates
-  alias Aiur.Orchestrator.HostedModeCheck
-  alias Aiur.Orchestrator.OptimisticDispatch
-  alias Aiur.Orchestrator.{Slots, State}
+  alias Aiur.Orchestrator.Dispatcher.ClaimChurn
+  alias Aiur.Orchestrator.Dispatcher.Selection
+  alias Aiur.Orchestrator.{DispatchPolicy, HostedModeCheck, OptimisticDispatch, PauseGuard, Reconciler, Slots, State, TrackerTasks}
   alias Aiur.Ownership.Fence
   alias Aiur.Signal
   alias Aiur.Toolchain
 
   @spec dispatch(State.t(), Issue.t(), term(), term(), keyword(), function()) :: State.t()
   def dispatch(state, issue, attempt, worker_host, opts, dispatch_to_worker) do
+    cond do
+      ClaimChurn.holding?(state, issue.id) -> Candidates.emit_dispatch_attempt_decline(state, issue, :claim_churn_backoff, false)
+      TrackerTasks.running?(state, {:dispatch_ownership, issue.id}) -> state
+      true -> prepare_admission(state, issue, {attempt, worker_host, opts, dispatch_to_worker})
+    end
+  end
+
+  defp prepare_admission(state, issue, {_attempt, _host, opts, _dispatch} = launch) do
     case prepare_for_dispatch(state, issue, opts) do
       {:ready, prepared_state, selected_issue} ->
-        next = ready_dispatch(state, issue, prepared_state, selected_issue, attempt, worker_host, opts, dispatch_to_worker)
-        # Every decline after the claim lands here without a running entry (#7890).
-        CapacityGate.started(selected_issue.id, Map.get(next.running, selected_issue.id), opts)
-        next
+        admit_dispatch(prepared_state, issue, selected_issue, launch)
 
       {:hold, held_state} ->
         held_state
@@ -39,75 +45,129 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
     end
   end
 
-  defp ready_dispatch(
-         state,
-         issue,
-         prepared_state,
-         selected_issue,
-         attempt,
-         worker_host,
-         opts,
-         dispatch_to_worker
-       ) do
-    dispatch = fn ->
-      dispatch_after_workspace_wait_or_thrash_check(
-        prepared_state,
-        selected_issue,
-        attempt,
-        worker_host,
-        opts,
-        dispatch_to_worker
-      )
-    end
+  @spec after_admission(State.t(), String.t(), (State.t() -> State.t())) :: State.t()
+  def after_admission(state, id, finish) do
+    key = {:dispatch_ownership, id}
+    if TrackerTasks.running?(state, key), do: TrackerTasks.retain_completion(state, key, fn current, _ -> after_admission(current, id, finish) end), else: finish.(state)
+  end
 
-    case ownership_eligibility(selected_issue, opts) do
-      {:eligible, live} ->
-        opts = Keyword.merge(opts, placement_live_instances: live, placement_slots: Slots.available_slots(prepared_state))
-        # Capacity asks first and has no side effects (Executor decision on #7639): a
-        # denied ticket makes no ownership reads or writes. MPG-402's
-        # GatewayDemand.admit/2 replaces this default seam when it lands.
-        admit = Keyword.get(opts, :capacity_admit_fun, fn _ -> :admit end)
+  defp admit_dispatch(state, issue, selected, {_attempt, _host, opts, _dispatch} = launch) do
+    opts = Keyword.put(opts, :placement_slots, Slots.available_slots(state))
+    fetch = fn -> fetch_admission(selected, opts) end
+    expected = Reconciler.issue_input(state, issue.id)
 
-        with :admit <- admit.(selected_issue),
-             owned when owned == :disabled or elem(owned, 0) == :ok <-
-               Aiur.Ownership.ensure_owned(selected_issue, opts) do
-          register_fence(selected_issue, owned)
-          dispatch_with_shared_lease(state, issue, selected_issue, dispatch, opts)
-        else
-          {:deny, reason} ->
-            Candidates.emit_dispatch_attempt_decline(state, issue, {:capacity_denied, reason}, false)
+    apply_result = fn current, result -> finish_current_admission(current, issue, selected, launch, expected, result) end
 
-          {:declined, :not_owner, _} ->
-            Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_not_owner, false)
-
-          {:declined, :ambiguous, _} ->
-            Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_ambiguous, false)
-
-          {:declined, :placement, why} ->
-            Candidates.emit_dispatch_attempt_decline(state, issue, {:placement, why}, false)
-
-          {:declined, :unknown, why} ->
-            Logger.warning("Ownership unknown (#{inspect(why)}) for #{State.issue_context(issue)}; holding dispatch")
-            Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_unknown, true)
-        end
-
-      {{:ineligible, _reason}, _live} ->
-        Candidates.emit_dispatch_attempt_decline(state, issue, :instance_not_owner, false)
-
-      {{:unavailable, reason}, _live} ->
-        Logger.warning("Instance ownership unavailable (#{reason}) for #{State.issue_context(issue)}; holding dispatch")
-
-        Candidates.emit_dispatch_attempt_decline(
-          state,
-          issue,
-          :instance_ownership_unavailable,
-          true
-        )
+    if async_admission?(state, opts) and external_admission?(selected, opts) do
+      TrackerTasks.start(state, {:dispatch_ownership, issue.id}, fetch, apply_result)
+    else
+      finish_admission(state, issue, selected, launch, fetch.())
     end
   end
 
-  defp register_fence(issue, {:ok, record}), do: Fence.register(issue, record)
-  defp register_fence(_issue, :disabled), do: :ok
+  defp external_admission?(issue, opts) do
+    ownership_on?(opts) or LeaseStore.configured?() or Keyword.has_key?(opts, :lease_claim_fun) or Capabilities.requirements(issue) != []
+  end
+
+  defp finish_current_admission(state, issue, selected, {_attempt, _host, opts, _dispatch} = launch, expected, {:admitted, owned, _, {:ok, _} = lease} = result) do
+    cond do
+      ClaimChurn.holding?(state, issue.id) ->
+        finish_admission(discard_admission(state, selected, opts, owned, lease), issue, selected, launch, {:declined, :claim_churn_backoff})
+
+      yields_to_priority?(state, issue, opts) ->
+        finish_admission(discard_admission(state, selected, opts, owned, lease), issue, selected, launch, {:declined, :higher_priority_pending})
+
+      admission_current?(state, selected, expected, opts) ->
+        finish_admission(state, issue, selected, launch, result)
+
+      true ->
+        finish_admission(discard_admission(state, selected, opts, owned, lease), issue, selected, launch, {:declined, :dispatch_input_changed})
+    end
+  end
+
+  defp finish_current_admission(state, issue, selected, launch, _expected, result),
+    do: finish_admission(state, issue, selected, launch, result)
+
+  defp yields_to_priority?(state, issue, opts) do
+    if opts[:automatic_recovery] == true,
+      do: Selection.recovery_yields?(state, issue),
+      else: is_map(opts[:dispatch_skips]) and Selection.higher_attempt_pending?(state, issue)
+  end
+
+  defp admission_current?(state, issue, expected, opts) do
+    Reconciler.issue_input(state, issue.id) == expected and
+      not PauseGuard.paused?(state) and not Handoff.dispatch_held?() and
+      not DispatchPolicy.blocked_on_decision?(issue, state.blocked_ticket_ids) and
+      slots_available?(state, issue, opts[:async_ownership?])
+  end
+
+  defp slots_available?(state, _issue, :manual_resume), do: Slots.manual_active_slot_available?(state)
+  defp slots_available?(state, issue, _mode), do: Slots.dispatch_slots_available?(issue, state)
+
+  defp async_admission?(state, opts), do: opts[:async_ownership?] in [true, :manual_resume] and TrackerTasks.owner?(state)
+
+  defp fetch_admission(issue, opts) do
+    case ownership_eligibility(issue, opts) do
+      {:eligible, live} ->
+        opts = Keyword.put(opts, :placement_live_instances, live)
+        # A denied ticket makes no ownership reads or writes (#7639).
+        admit = Keyword.get(opts, :capacity_admit_fun, fn _ -> :admit end)
+
+        with :admit <- admit.(issue),
+             owned when owned == :disabled or elem(owned, 0) == :ok <- Aiur.Ownership.ensure_owned(issue, opts) do
+          lease = acquire_lease(issue, opts)
+          register_fence(issue, owned, lease)
+          {:admitted, owned, opts, lease}
+        end
+
+      {{:ineligible, _reason}, _live} ->
+        {:declined, :instance_not_owner}
+
+      {{:unavailable, reason}, _live} ->
+        {:declined, :instance_ownership_unavailable, reason}
+    end
+  end
+
+  defp finish_admission(state, issue, selected, {_attempt, _host, opts, _dispatch} = launch, result) do
+    next = apply_admission(state, issue, selected, launch, result)
+    CapacityGate.started(selected.id, Map.get(next.running, selected.id), opts)
+    next
+  end
+
+  defp apply_admission(state, issue, selected, {attempt, host, _opts, dispatch}, {:admitted, owned, opts, {:ok, lease}}) do
+    next = dispatch_after_workspace_wait_or_thrash_check(state, selected, attempt, host, opts, dispatch)
+    if MapSet.member?(next.claimed, selected.id), do: next, else: discard_admission(next, selected, opts, owned, {:ok, lease})
+  rescue
+    error ->
+      state |> discard_admission(selected, opts, owned, {:ok, lease}) |> admission_unavailable(issue, :shared_lease_unavailable, error)
+  end
+
+  defp apply_admission(state, issue, _selected, _launch, {:admitted, _, _, {:error, :shared_lease_held}}),
+    do: Candidates.emit_dispatch_attempt_decline(state, issue, :shared_lease_held, false)
+
+  defp apply_admission(state, issue, _selected, _launch, {:admitted, _, _, {:error, {:shared_lease_unavailable, reason}}}),
+    do: admission_unavailable(state, issue, :shared_lease_unavailable, reason)
+
+  defp apply_admission(state, issue, _selected, _launch, result) do
+    case result do
+      {:deny, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, {:capacity_denied, reason}, false)
+      {:declined, :not_owner, _} -> Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_not_owner, false)
+      {:declined, :ambiguous, _} -> Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_ambiguous, false)
+      {:declined, :placement, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, {:placement, reason}, false)
+      {:declined, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, reason, false)
+      {:declined, :instance_ownership_unavailable, reason} -> admission_unavailable(state, issue, :instance_ownership_unavailable, reason)
+      {:declined, :unknown, reason} -> admission_unavailable(state, issue, :ownership_unknown, reason)
+      {:error, reason} -> admission_unavailable(state, issue, :ownership_unknown, reason)
+    end
+  end
+
+  defp admission_unavailable(state, issue, decline, reason) do
+    Logger.warning("Dispatch ownership unavailable (#{inspect(reason)}) for #{State.issue_context(issue)}; holding dispatch")
+    Candidates.emit_dispatch_attempt_decline(state, issue, decline, true)
+  end
+
+  defp register_fence(issue, {:ok, record}, {:ok, _lease}), do: Fence.register(issue, record)
+  defp register_fence(_issue, _ownership, _lease), do: :ok
 
   defp ownership_eligibility(issue, opts) do
     live_instances_fun = Keyword.get(opts, :ownership_live_instances_fun, &LeaseStore.list_live/0)
@@ -149,41 +209,34 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
 
   defp ownership_on?(opts), do: Keyword.get_lazy(opts, :ownership_enabled, &Aiur.Ownership.enabled?/0)
 
-  defp dispatch_with_shared_lease(state, issue, selected_issue, dispatch, opts) do
-    claim_fun = Keyword.get(opts, :lease_claim_fun, &LeaseStore.claim/1)
-
-    case DispatchClaim.call(selected_issue, dispatch,
-           claim_fun: claim_fun,
-           degrade_on_store_error: ownership_on?(opts)
-         ) do
-      {:ok, status, next_state} when status in [:disabled, :degraded] ->
-        next_state
-
-      {:ok, :acquired, next_state} ->
-        release_if_unstarted(next_state, selected_issue, opts)
-
-      {:error, :shared_lease_held} ->
-        Fence.unregister(selected_issue.identifier)
-        Candidates.emit_dispatch_attempt_decline(state, issue, :shared_lease_held, false)
-
-      {:error, {:shared_lease_unavailable, reason}} ->
-        Fence.unregister(selected_issue.identifier)
-        Logger.warning("Shared ticket lease unavailable for #{State.issue_context(issue)}: #{inspect(reason)}; holding dispatch")
-
-        Candidates.emit_dispatch_attempt_decline(state, issue, :shared_lease_unavailable, true)
-    end
+  defp acquire_lease(issue, opts) do
+    DispatchClaim.acquire(issue,
+      claim_fun: Keyword.get(opts, :lease_claim_fun, &LeaseStore.claim/1),
+      degrade_on_store_error: ownership_on?(opts)
+    )
   end
 
-  defp release_if_unstarted(state, issue, opts) do
-    if MapSet.member?(state.claimed, issue.id) do
+  defp discard_admission(state, issue, opts, owned, lease) do
+    if Map.has_key?(state.running, issue.id) or TrackerTasks.running?(state, {:rework_claim, issue.id}) do
       state
     else
-      Fence.unregister(issue.identifier)
-      release_fun = Keyword.get(opts, :lease_release_fun, &LeaseStore.release/1)
-      _ = release_fun.(issue)
+      if match?({:ok, _}, owned), do: Fence.unregister(issue.identifier)
+      discard_lease(state, issue, opts, lease)
+    end
+  end
+
+  defp discard_lease(state, issue, opts, {:ok, :acquired}) do
+    release = Keyword.get(opts, :lease_release_fun, &LeaseStore.release/1)
+
+    if async_admission?(state, opts) do
+      TrackerTasks.start(state, {:dispatch_ownership, issue.id}, fn -> release.(issue) end, fn current, _ -> current end)
+    else
+      _ = release.(issue)
       state
     end
   end
+
+  defp discard_lease(state, _issue, _opts, _lease), do: state
 
   # A hold at the usage floor is not an exhausted provider, and the operator
   # who set the floor needs the difference in the alert text (#7504).

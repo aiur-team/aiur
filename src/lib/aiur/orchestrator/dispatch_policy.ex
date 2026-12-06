@@ -3,9 +3,10 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
   Dispatch and load policy; dependency holds follow the effective start trigger.
   """
 
-  alias Aiur.{BuildQueue.Hints, Issue, MergePolicy, RunTelemetry, SystemCpu, SystemFileDescriptors}
+  alias Aiur.{BuildQueue.Hints, Config, Issue, MergePolicy, RunTelemetry, SystemCpu, SystemFileDescriptors}
+  alias Aiur.Orchestrator.Dispatcher.ClaimChurn
   alias Aiur.Orchestrator.DispatchPolicy.{Eligibility, Gates, IssueStates}
-  alias Aiur.Orchestrator.{OptimisticSlots, QueueSetSlots, Slots, State}
+  alias Aiur.Orchestrator.{OptimisticSlots, QueueSetSlots, Slots, State, TrackerTasks}
 
   @type admission_reason :: Gates.admission_reason()
 
@@ -25,7 +26,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
   defdelegate read_file_descriptors(), to: Gates
   @spec read_provider_backends() :: [String.t()]
   defdelegate read_provider_backends(), to: Gates
-  @spec read_github_quota() :: :available | {:hold, map()}
+  @spec read_github_quota() :: :available | :unavailable | {:hold, map()}
   defdelegate read_github_quota(), to: Gates
   @spec prewarm_gate(boolean(), atom() | {:error, term()}) :: :dispatch | :hold
   defdelegate prewarm_gate(eager?, phase), to: Gates
@@ -90,7 +91,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
   defdelegate optimistic_blockers(issue), to: Eligibility
   @spec describe_dependency_hold(term(), MapSet.t()) :: String.t()
   defdelegate describe_dependency_hold(issue, terminal_states), to: Eligibility
-  @spec blocked_on_decision?(Issue.t(), MapSet.t() | :unavailable | nil) :: boolean()
+  @spec blocked_on_decision?(Issue.t(), MapSet.t() | :unavailable | :unavailable_released | nil) :: boolean()
   defdelegate blocked_on_decision?(issue, blocked), to: Eligibility
 
   @spec terminal_issue_state?(term(), MapSet.t()) :: boolean()
@@ -108,9 +109,16 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
   @spec normalize_state_label(term()) :: String.t()
   defdelegate normalize_state_label(label), to: IssueStates
   @spec terminal_state_set() :: MapSet.t()
-  defdelegate terminal_state_set(), to: IssueStates
+  def terminal_state_set, do: state_set(Config.settings!().tracker.terminal_states)
   @spec active_state_set() :: MapSet.t()
-  defdelegate active_state_set(), to: IssueStates
+  def active_state_set, do: state_set(Config.settings!().tracker.active_states)
+
+  defp state_set(states) do
+    states
+    |> Enum.map(&normalize_issue_state/1)
+    |> Enum.reject(&(&1 == ""))
+    |> MapSet.new()
+  end
 
   @spec initial_load_envelope_limit(map()) :: pos_integer() | nil
   def initial_load_envelope_limit(%{target_load_average: nil, target_cpu_pressure: nil}), do: nil
@@ -189,6 +197,8 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
           | :already_running
           | :auto_resume_pending
           | :retry_backoff
+          | :claim_churn_backoff
+          | :dispatch_pending
           | :model_fallback_waiting
           | :workspace_ownership_waiting
           | :workspace_bootstrap_failure
@@ -230,6 +240,8 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     :already_running,
     :auto_resume_pending,
     :retry_backoff,
+    :claim_churn_backoff,
+    :dispatch_pending,
     :model_fallback_waiting,
     :workspace_ownership_waiting,
     :workspace_bootstrap_failure,
@@ -263,7 +275,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     dispatch_decision(issue, state, active_states, terminal_states, state.blocked_ticket_ids)
   end
 
-  @spec dispatch_decision(term(), State.t(), MapSet.t(), MapSet.t(), MapSet.t() | :unavailable | nil) ::
+  @spec dispatch_decision(term(), State.t(), MapSet.t(), MapSet.t(), MapSet.t() | :unavailable | :unavailable_released | nil) ::
           :dispatch | {:skip, dispatch_decline_reason()}
   def dispatch_decision(issue, %State{} = state, active_states, terminal_states, blocked_ticket_ids) do
     case dispatch_candidate_decision(issue, state, active_states, terminal_states, blocked_ticket_ids) do
@@ -323,7 +335,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     dispatch_candidate_decision(issue, state, active_states, terminal_states, state.blocked_ticket_ids) == :dispatch
   end
 
-  @spec dispatch_candidate?(Issue.t(), State.t(), MapSet.t(), MapSet.t(), MapSet.t() | :unavailable | nil) ::
+  @spec dispatch_candidate?(Issue.t(), State.t(), MapSet.t(), MapSet.t(), MapSet.t() | :unavailable | :unavailable_released | nil) ::
           boolean()
   def dispatch_candidate?(
         %Issue{} = issue,
@@ -367,17 +379,8 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
 
   defp issue_eligibility_decision(%Issue{} = issue, active_states, terminal_states) do
     case Eligibility.identity_decision(issue, active_states, terminal_states) do
-      :dispatch -> issue_state_decision(issue, active_states, terminal_states)
+      :dispatch -> IssueStates.dispatch_decision(issue.state, active_states, terminal_states)
       {:skip, _reason} = declined -> declined
-    end
-  end
-
-  defp issue_state_decision(%Issue{} = issue, active_states, terminal_states) do
-    cond do
-      terminal_issue_state?(issue.state, terminal_states) -> {:skip, :terminal_state}
-      no_agent_work_state?(issue.state) -> {:skip, :no_agent_work_state}
-      not active_issue_state?(issue.state, active_states) -> {:skip, :inactive_state}
-      true -> :dispatch
     end
   end
 
@@ -397,10 +400,21 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
       blocked_on_decision?(issue, blocked_ticket_ids) -> {:skip, :blocked_on_decision}
       issue_held_by_dependency?(issue, terminal_states) -> {:skip, :dependency}
       Map.has_key?(state.running, issue.id) -> {:skip, :already_running}
+      decline = in_flight_decline(state, issue.id) -> decline
       Map.has_key?(state.auto_resume, issue.id) -> {:skip, :auto_resume_pending}
       workspace_bootstrap_held?(state, issue) -> {:skip, :workspace_bootstrap_failure}
       MapSet.member?(state.claimed, issue.id) -> {:skip, claimed_decline_reason(state, issue.id)}
       true -> dispatch_capacity_decision(issue, state, terminal_states)
+    end
+  end
+
+  defp in_flight_decline(state, id) do
+    cond do
+      ClaimChurn.holding?(state, id) -> {:skip, :claim_churn_backoff}
+      TrackerTasks.running?(state, {:retry_poll, id}) -> {:skip, :dispatch_pending}
+      TrackerTasks.running?(state, {:startup_release, id}) -> {:skip, :dispatch_pending}
+      TrackerTasks.running?(state, {:dispatch_ownership, id}) -> {:skip, :dispatch_pending}
+      true -> nil
     end
   end
 

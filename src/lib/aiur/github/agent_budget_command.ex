@@ -1,15 +1,15 @@
 defmodule Aiur.GitHub.AgentBudgetCommand do
   @moduledoc false
 
-  alias Aiur.AgentGitHubGuard.AgentToken
   alias Aiur.GitHub.Access
+  alias Aiur.GitHub.Access.WrapperToken
 
   @spec execute([String.t()]) :: {:ok, String.t()} | {:error, term()}
   def execute(args), do: execute(args, [])
 
   @spec execute([String.t()], keyword()) :: {:ok, String.t()} | {:error, term()}
   def execute(args, opts) when is_list(args) do
-    with {:ok, token} <- agent_token(),
+    with {:ok, token} <- agent_token(opts),
          {:ok, request, budget_opts} <- request(args, token, opts) do
       dispatch(args, token, request, budget_opts)
     end
@@ -134,16 +134,10 @@ defmodule Aiur.GitHub.AgentBudgetCommand do
 
   defp request(_args, _token, _opts), do: {:error, :invalid_request}
 
-  defp agent_token do
-    case File.read(AgentToken.path()) do
-      {:ok, token} ->
-        case String.trim(token) do
-          value when value != "" -> {:ok, value}
-          _empty -> {:error, :credential_unavailable}
-        end
-
-      _missing ->
-        {:error, :credential_unavailable}
+  defp agent_token(opts) do
+    case WrapperToken.resolve_credential(opts) do
+      token when is_binary(token) and token != "" -> {:ok, token}
+      _missing -> {:error, :credential_unavailable}
     end
   end
 

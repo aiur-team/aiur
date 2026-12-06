@@ -25,7 +25,31 @@ defmodule Aiur.Orchestrator.SnapshotCache do
   @spec delete(GenServer.server()) :: :ok
   def delete(orchestrator) do
     :ets.delete(Table.ref(__MODULE__), orchestrator)
+    :ets.delete(Table.ref(__MODULE__), {:queue_checks, orchestrator})
     :ok
+  end
+
+  @doc false
+  @spec put_queue_checks(GenServer.server(), reference() | nil, [map()]) :: :ok
+  def put_queue_checks(orchestrator, generation, rows) do
+    key = {:queue_checks, orchestrator}
+
+    case Table.ref(__MODULE__) do
+      nil -> :ok
+      table when rows == [] -> :ets.delete(table, key)
+      table -> :ets.insert(table, {key, %{generation: generation, rows: rows}})
+    end
+
+    :ok
+  end
+
+  @doc false
+  @spec queue_checks(GenServer.server(), reference() | nil) :: [map()] | nil
+  def queue_checks(orchestrator, generation) do
+    case get({:queue_checks, orchestrator}) do
+      %{generation: ^generation, rows: rows} -> rows
+      _ -> nil
+    end
   end
 
   @impl true

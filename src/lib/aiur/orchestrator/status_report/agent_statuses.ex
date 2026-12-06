@@ -3,7 +3,6 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
   # Builds the `status`/`watch` rows for running, retrying and idle tickets.
 
   import Aiur.Orchestrator.StatusReport.RowFacts
-
   import Aiur.Orchestrator.PauseGuard, only: [effective_paused?: 1]
 
   alias Aiur.Config
@@ -19,7 +18,7 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
   alias Aiur.Orchestrator.StatusReport.UsagePauseBackends
   alias Aiur.Orchestrator.WaitingReason
   alias Aiur.RepoBase
-  alias Aiur.Workspace.Ownership.{HoldStatus, Retention}
+  alias Aiur.Workspace.{HookActivity, Ownership.HoldStatus, Ownership.Retention}
 
   @repo_base_status_timeout_ms 100
 
@@ -87,6 +86,7 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
         workspace_retained?: not is_nil(Retention.for_ticket(identifier)),
         pause_reason: pause_reason,
         work_state: work_state,
+        dispatch_decline_reason: state.dispatch_declines[issue_id],
         open_decision_count: open_decision_count,
         stale_for_seconds: stale_for_seconds,
         stall_timeout_seconds: stall_timeout_seconds()
@@ -98,6 +98,7 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
       tracker_identity: Issue.tracker_identity(issue),
       state: if(work_state == :paused, do: :paused, else: :running),
       work_state: work_state,
+      workspace_hook: HookActivity.public(entry),
       tracker_state: Map.get(issue, :state),
       labels: Map.get(issue, :labels, []),
       tracker_paused: Issue.paused?(issue),
@@ -166,7 +167,7 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
         retry_attempt: Map.get(retry, :attempt),
         last_failure_at: Map.get(retry, :last_failure_at),
         retry_reason: retry_reason,
-        waiting_reason: WaitingReason.for_retry(),
+        waiting_reason: WaitingReason.for_retry(retry),
         pause_reason: if(tracker_paused, do: tracker_pause_cause(state)),
         blocked_by: known_blocked_by(issue),
         reason:
@@ -378,7 +379,7 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
       waiting_reason:
         WaitingReason.for_idle(
           Map.get(issue, :state),
-          DispatchPolicy.issue_held_by_dependency?(issue, terminal_states),
+          state.dispatch_declines[Map.get(issue, :id)] == :dependency or DispatchPolicy.issue_held_by_dependency?(issue, terminal_states),
           open_decision_count,
           queue_set_order?: Map.get(state.dispatch_declines, Map.get(issue, :id)) == :queue_set_order,
           optimistic_share?: Map.get(state.dispatch_declines, Map.get(issue, :id)) == :optimistic_share,

@@ -26,14 +26,16 @@ defmodule Aiur.GitHub.IssueState.LabelCleanup do
       ) do
     excluded = Keyword.get(opts, :exclude, []) |> Enum.map(&String.downcase/1)
 
+    forced = Keyword.get(opts, :force_remove, []) |> Enum.map(&String.downcase/1)
+
     issue_body
-    |> labels(prefix)
+    |> labels_for_removal(prefix, forced, Keyword.get(opts, :forced_only, false))
     |> Enum.reject(fn label ->
       (Keyword.get(opts, :clear_terminal_state_overrides, false) and
-         StatePolicy.terminal_state_label?(label, prefix)) or
+         StatePolicy.terminal_state_label?(label, prefix) and String.downcase(label) not in forced) or
         String.downcase(label) in excluded or
         (preserved?(label, prefix) and not clear_override?(opts, label, prefix) and
-           String.downcase(label) not in (Keyword.get(opts, :force_remove, []) |> Enum.map(&String.downcase/1)))
+           String.downcase(label) not in forced)
     end)
     |> remove_labels(request_fun, token, owner, repo, issue_number, opts)
   end
@@ -72,12 +74,12 @@ defmodule Aiur.GitHub.IssueState.LabelCleanup do
     |> remove_labels(request_fun, token, owner, repo, issue_number, opts)
   end
 
-  defp labels(issue, prefix) do
-    issue
-    |> Map.get("labels", [])
-    |> Enum.map(&Map.get(&1, "name", ""))
-    |> Enum.filter(&String.starts_with?(&1, "#{prefix}:"))
-  end
+  defp labels_for_removal(issue, _prefix, forced, true), do: Enum.filter(label_names(issue), &(String.downcase(&1) in forced))
+  defp labels_for_removal(issue, prefix, _forced, false), do: labels(issue, prefix)
+
+  defp labels(issue, prefix), do: Enum.filter(label_names(issue), &String.starts_with?(&1, "#{prefix}:"))
+
+  defp label_names(issue), do: Enum.map(Map.get(issue, "labels", []), &Map.get(&1, "name", ""))
 
   defp preserved?(label, prefix), do: IssueState.preserved_prefixed_label?(label, prefix)
 

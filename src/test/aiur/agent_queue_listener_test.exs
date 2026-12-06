@@ -19,7 +19,8 @@ defmodule Aiur.AgentQueueListenerTest do
                action_id: nil,
                correlation: nil,
                causal_refs: [],
-               turn_id: nil
+               turn_id: nil,
+               persist_across_restart?: false
              }
     end
   end

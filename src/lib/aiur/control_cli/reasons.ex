@@ -102,8 +102,24 @@ defmodule Aiur.ControlCLI.Reasons do
   def format_reason({:dispatch_failed, reason}),
     do: "dispatch failed for #{inspect(reason)}, but the daemon could not determine what clears it; inspect `aiurdev alerts` and the daemon log before retrying"
 
+  def format_reason({:redispatch_deferred, {:max_concurrent_agents_reached, detail}}) when is_map(detail) do
+    sample_age =
+      case Map.get(detail, :measured_at) do
+        %DateTime{} = measured_at -> " sampled=#{max(DateTime.diff(DateTime.utc_now(), measured_at, :second), 0)}s ago"
+        _missing -> ""
+      end
+
+    "redispatch deferred at effective ceiling=#{detail.effective} (#{detail.occupied} occupied; configured max=#{detail.configured}; session max=#{detail.session_max})#{sample_age}; it clears when an agent slot is free"
+  end
+
   def format_reason({:redispatch_deferred, :max_concurrent_agents_reached}),
     do: "redispatch deferred by max concurrent agent capacity; it clears when an agent slot is free"
+
+  def format_reason({:redispatch_deferred, :machine_capacity_reached}),
+    do: "redispatch deferred because the machine-wide agent grant has no headroom; it clears when another project on this machine frees a slot"
+
+  def format_reason({:redispatch_deferred, {:state_concurrency_limit_reached, issue_state}}),
+    do: "redispatch deferred because ticket state #{issue_state} is at its concurrency limit; it clears when an agent in the same state finishes"
 
   def format_reason({:redispatch_deferred, :no_worker_capacity}),
     do: "redispatch deferred because no worker capacity is available; it clears when a worker slot is free"
@@ -179,6 +195,7 @@ defmodule Aiur.ControlCLI.Reasons do
         workspace_ownership_waiting: "ticket is waiting for workspace ownership recovery",
         no_worker_capacity: "no worker capacity",
         dispatch_retry_scheduled: "dispatch failed and a retry was scheduled",
+        claim_churn_backoff: "dispatch is backing off after repeated claim releases",
         all_model_backends_limited: "all configured model backends are usage-limited",
         thrash_circuit_open: "dispatch restart circuit is open",
         dispatch_not_started: "dispatch did not start; inspect the ticket attention feed",

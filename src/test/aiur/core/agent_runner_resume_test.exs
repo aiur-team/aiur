@@ -171,14 +171,13 @@ defmodule Aiur.Core.AgentRunnerResumeTest do
           |> Enum.map_join("\n", &Map.get(&1, "text", ""))
         end)
 
-      assert length(turn_texts) == 4
+      assert length(turn_texts) == 3
       assert Enum.at(turn_texts, 0) =~ "You are an agent for this repository."
       assert Enum.at(turn_texts, 1) == "abc"
-      assert Enum.at(turn_texts, 2) == "abc"
-      assert Enum.at(turn_texts, 3) == "def"
+      assert Enum.at(turn_texts, 2) == "def"
     after
       System.delete_env("SYMP_TEST_CODEX_TRACE")
-      File.rm_rf(test_root)
+      Aiur.TestCleanup.rm_rf!(test_root)
     end
   end
 
@@ -297,7 +296,7 @@ defmodule Aiur.Core.AgentRunnerResumeTest do
       assert length(Regex.scan(~r/"method":"turn\/start"/, trace)) == 2
     after
       System.delete_env("SYMP_TEST_CODEx_TRACE")
-      File.rm_rf(test_root)
+      Aiur.TestCleanup.rm_rf!(test_root)
     end
   end
 end

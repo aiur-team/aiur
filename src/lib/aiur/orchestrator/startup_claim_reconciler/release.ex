@@ -2,10 +2,11 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler.Release do
   @moduledoc false
 
   alias Aiur.AgentRunner.ReworkHandoffGuard
-  alias Aiur.{Config, Issue, Signal, Tracker}
-  alias Aiur.GitHub.Client
+  alias Aiur.{Commands, Config, Issue, Signal, Tracker}
+  alias Aiur.GitHub.{Client, Labels}
   alias Aiur.Orchestrator.{DispatchPolicy, ReworkGate, TicketTransition}
   alias Aiur.Orchestrator.StartupClaimReconciler.Observation
+  alias Aiur.Tracker.QueueProvenance
 
   @spec run(Issue.t(), keyword()) :: {:ok, String.t()} | {:error, term()} | {:defer, term()}
   def run(issue, opts) do
@@ -38,18 +39,38 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler.Release do
   defp budget_hold?(_reason), do: false
 
   defp release(issue, opts) do
-    case target(issue, opts) do
-      {:ok, slug} -> write_release(issue, lifecycle_state_name(body_gated_slug(issue, slug, opts), opts), opts)
+    with :ok <- check_declared_wait(issue, Keyword.get(opts, :writer, :startup_claim_reconciler), opts),
+         {:ok, slug} <- target(issue, opts) do
+      write_release(issue, lifecycle_state_name(body_gated_slug(issue, slug, opts), opts), opts)
+    else
       {:error, reason} -> {:defer, reason}
     end
   end
 
+  defp check_declared_wait(%Issue{tracker_identity: %{kind: :github}} = issue, :startup_claim_reconciler, opts) do
+    read_commands = Keyword.get(opts, :blocked_ticket_ids_fun, &Commands.blocked_ticket_ids/0)
+    hydrate = Keyword.get(opts, :blocked_by_hydrator, &Tracker.hydrate_blocked_by/1)
+
+    with {:ok, blocked} <- read_commands.(),
+         false <- DispatchPolicy.blocked_on_decision?(issue, blocked),
+         {:ok, current} <- hydrate.(issue),
+         false <- DispatchPolicy.issue_held_by_dependency?(current, DispatchPolicy.terminal_state_set()) do
+      :ok
+    else
+      true -> {:error, :declared_wait}
+      {:error, reason} -> {:error, {:declared_wait_unavailable, reason}}
+    end
+  end
+
+  defp check_declared_wait(_issue, _writer, _opts), do: :ok
+
   defp write_release(issue, target, opts) do
     writer = Keyword.get(opts, :writer, :startup_claim_reconciler)
-    update = Keyword.get(opts, :update_issue_state_fun, &guarded_update(&1, &2, &3, writer))
+    update = Keyword.get(opts, :update_issue_state_fun, &guarded_update(&1, &2, &3, writer, opts))
 
     with true <- Observation.lease_free?(issue, opts),
          :ok <- update.(issue.identifier, target, issue.state) do
+      preserve_queue_provenance(issue, target, writer, opts)
       comment(issue, target, Keyword.get(opts, :release_note, ""), opts)
       {:ok, target}
     else
@@ -67,6 +88,29 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler.Release do
 
       {:error, _reason} = error ->
         error
+    end
+  end
+
+  defp preserve_queue_provenance(
+         %Issue{tracker_identity: %{kind: :github}, dispatch_authorization: :authorized, dispatch_authorization_source: source} = issue,
+         "todo",
+         :startup_claim_reconciler,
+         opts
+       )
+       when is_binary(source) do
+    if source == "daemon_label_applier" or String.starts_with?(source, "prior_daemon_triage:"),
+      do: record_queue_provenance(issue, opts)
+  end
+
+  defp preserve_queue_provenance(_issue, _target, _writer, _opts), do: :ok
+
+  defp record_queue_provenance(issue, opts) do
+    prefix = Aiur.GitHub.Config.label_prefix()
+    record = Keyword.get(opts, :record_queue_write, &QueueProvenance.record/2)
+
+    case record.(issue.id, "#{prefix}:todo") do
+      :ok -> :ok
+      {:error, reason} -> alert_failed(issue, "orphan_release_provenance_failed", "Claim released, but dispatch authorization could not be recorded.", reason, opts)
     end
   end
 
@@ -143,8 +187,21 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler.Release do
   defp current_head_review_target(pr, opts),
     do: {:ok, ReworkGate.post_agent_handoff_target(pr, "human-review", opts)}
 
-  defp guarded_update(identifier, target, expected, writer),
-    do: TicketTransition.write_state(identifier, target, writer: writer, expected_state: expected)
+  defp guarded_update(identifier, target, expected, writer, opts) do
+    write_opts = [writer: writer, expected_state: expected]
+    # A later attempt must rebuild the replacement from a fresh issue body.
+    write_opts = if writer == :startup_claim_reconciler, do: write_opts ++ [replace_orphan_claim: true, local_hold_max_waits: 0], else: write_opts
+    TicketTransition.write_state(identifier, target, write_opts ++ Keyword.take(opts, [:request_fun]))
+  end
+
+  @spec released_issue(Issue.t(), String.t()) :: Issue.t()
+  def released_issue(%Issue{tracker_identity: %{kind: :github}} = issue, target) do
+    prefix = Aiur.GitHub.Config.label_prefix()
+    {labels, status, category} = Labels.orphan_release_labels(issue.labels, prefix, target)
+    %{issue | state: target, labels: Enum.map(labels, &String.downcase/1), state_labels: [target], lifecycle_status: status, lifecycle_category: category}
+  end
+
+  def released_issue(issue, target), do: %{issue | state: target, state_labels: [target]}
 
   defp lifecycle_state_name(slug, opts) do
     opts
@@ -158,19 +215,19 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler.Release do
 
     case post.(issue.identifier, body) do
       :ok -> :ok
-      {:error, reason} -> comment_failed(issue, reason, opts)
+      {:error, reason} -> alert_failed(issue, "orphan_release_comment_failed", "Orphaned claim released, but its recovery comment failed.", reason, opts)
     end
   end
 
   defp orphan_release_body(target),
     do: "Released orphaned in-progress claim to #{target}: no live worker or workspace lease owned this ticket throughout the recovery grace period."
 
-  defp comment_failed(issue, reason, opts) do
+  defp alert_failed(issue, suffix, message, reason, opts) do
     emit = Keyword.get(opts, :emit_alert_fun, &Signal.alert/2)
 
-    emit.("ticket.#{issue.identifier}.agent.attention.orphan_release_comment_failed",
+    emit.("ticket.#{issue.identifier}.agent.attention.#{suffix}",
       issue: issue,
-      message: "Orphaned claim released, but its recovery comment failed.",
+      message: message,
       reason: inspect(reason),
       needs_attention: true,
       central: true,

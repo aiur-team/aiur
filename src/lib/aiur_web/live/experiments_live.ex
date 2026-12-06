@@ -107,14 +107,14 @@ defmodule AiurWeb.ExperimentsLive do
               <table :if={@detail.metrics == [] and @detail.metric_specs != []} class="exp-table">
                 <caption>Registered metrics</caption>
                 <thead><tr><th scope="col">Metric</th><th scope="col">Unit</th><th scope="col">Expected direction</th><th scope="col">Evidence</th></tr></thead>
-                <tbody><tr :for={metric <- @detail.metric_specs}><td data-label="Metric">{metric["label"] || metric["ref"]}</td><td data-label="Unit">{metric["unit"] || "Unknown unit"}</td><td data-label="Expected direction">{metric["direction"]}</td><td data-label="Evidence">Unavailable</td></tr></tbody>
+                <tbody><tr :for={metric <- @detail.metric_specs}><td data-label="Metric">{metric["label"] || metric["ref"]}</td><td data-label="Unit">{metric["unit"] || "Unknown unit"}</td><td data-label="Expected direction">{metric["direction"]}</td><td data-label="Evidence"><div :for={line <- metric["frozen_evidence"] || ["Unavailable"]}>{line}</div></td></tr></tbody>
               </table>
               <table :if={@detail.metrics != []} class="exp-table">
                 <caption>Metric evidence</caption>
                 <thead><tr><th scope="col">Metric</th><th scope="col">Group summary and n</th><th scope="col">Change and samples</th><th scope="col">Contrast and interval</th><th scope="col">p-value and test</th><th scope="col">Effect</th></tr></thead>
                 <tbody><tr :for={metric <- @detail.metrics}>
                   <td data-label="Metric">{metric.label} ({metric.unit})<span :for={label <- metric.labels} class="exp-chip">{label}</span></td>
-                  <td data-label="Groups"><div :for={group <- metric.groups}>{group.name}: {group.center_label} {group.center}, IQR {group.spread}, n {group.n}</div></td>
+                  <td data-label="Groups"><div :for={group <- metric.groups}>{group.name}: {group.center_label} {group.center}, IQR {group.spread}, n {group.n}</div><div :for={line <- metric.frozen_evidence}>{line}</div></td>
                   <td data-label="Change">{metric.change} · {metric.direction} · {metric.sample}<span :if={metric.guarded?}>not enough data</span></td>
                   <td data-label="Contrast and interval">{metric.contrast} · {metric.interval}</td><td data-label="p-value and test">{metric.p} {metric.tests}</td><td data-label="Effect">{metric.effect}</td>
                 </tr></tbody>

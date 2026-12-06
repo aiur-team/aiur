@@ -1,33 +1,17 @@
 defmodule Aiur.LandingWatch.ConflictUpdate do
-  @moduledoc """
-  Merges the base into an approved conflicting PR with GitHub's update-branch before any rework turn (#6088).
+  @moduledoc "Requests a capped, exact-head base update for an approved pull request."
 
-  Only an approved, non-draft PR outside the merge queue is updated, and only
-  when its ticket is this instance's and sits in `human-review`, `ci-wait` or
-  `merging` without an Executor hold: the same states the rework path writes
-  for, so no branch with a live agent or another instance's ticket gets a push.
-  A queued PR cannot be updated, and a dequeue resets the merge groups. Each PR
-  head gets at most one call per base SHA, and every call takes a slot of the
-  shared automatic-requeue cap (four per 15 minutes) because each one starts a
-  CI run. An accepted update re-arms auto-merge so the PR re-enters the queue
-  after CI; an arm that fails is retried on the merge head on later polls. A
-  refused update names the conflicting files, computed with a local
-  `git merge-tree`, for the rebase-only rework comment.
-  """
-
-  alias Aiur.GitHub.{Access, CIRecovery}
-  alias Aiur.LandingWatch.{Classifier, Journal, PolicyLanding, TicketLookup}
+  alias Aiur.GitHub.{Access, CIRecovery, LandingWithdrawal}
+  alias Aiur.LandingWatch.{AgentReviewRecovery, Classifier, Journal, PolicyLanding, TicketLookup}
 
   @caller "landing_watch_conflict_update"
-  @auto_merge "mutation($id: ID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id}) { pullRequest { number } } }"
-  @owned_states ["human-review", "ci-wait", "merging"]
   @arm_attempts 5
 
   @type result :: :updated | :held | :skip | {:refused, [String.t()]} | {:error, term()}
 
   @spec attempt(map(), keyword()) :: result()
   def attempt(observation, opts) do
-    if eligible?(observation) and not PolicyLanding.managed?(observation, opts), do: attempt_unheld(observation, opts), else: :skip
+    if eligible?(observation, opts), do: attempt_unheld(observation, opts), else: :skip
   end
 
   defp attempt_unheld(%{number: number, head: head} = observation, opts) do
@@ -38,26 +22,51 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
     end
   end
 
-  # reviewDecision APPROVED at the head also rules out a request-changes review at the head.
-  defp eligible?(%{merge_queue_entry: nil, draft?: false, raw: raw, base_oid: base, number: number, head: head})
-       when is_binary(base) and base != "" and is_integer(number) and is_binary(head),
-       do: Classifier.approved_at_head?(raw)
+  defp eligible?(%{merge_queue_entry: nil, draft?: false, raw: raw, base_oid: base, number: number, head: head}, opts)
+       when is_binary(base) and base != "" and is_integer(number) and is_binary(head) do
+    raw["reviewDecision"] != "CHANGES_REQUESTED" and
+      (Classifier.approved_at_head?(raw) or opts[:recovery_review] == :verified)
+  end
 
-  defp eligible?(_observation), do: false
+  defp eligible?(_observation, _opts), do: false
 
   defp attempt_owned(observation, opts) do
-    case TicketLookup.fetch(observation, opts) do
-      {:ok, _issue, state, _paused?, false} when state in @owned_states -> attempt_eligible(observation, opts)
-      {:ok, _issue, _state, _paused?, _held?} -> :skip
-      {:error, :pull_request_not_linked_to_ticket_branch} -> :skip
-      {:error, _} = error -> error
+    case idle_ticket(observation, opts) do
+      {:ok, _issue} -> attempt_eligible(observation, opts)
+      other -> other
     end
   end
+
+  defp idle_ticket(observation, opts) do
+    if TicketLookup.same_repo?(observation), do: lookup_idle_ticket(observation, opts), else: :skip
+  end
+
+  defp lookup_idle_ticket(observation, opts) do
+    case TicketLookup.fetch(observation, opts) do
+      {:ok, issue, state, _paused?, false} when state not in ["foreign", "other"] ->
+        if worker_idle?(issue, opts), do: {:ok, issue}, else: :held
+
+      {:ok, _issue, state, _paused?, true} when state not in ["foreign", "other"] ->
+        :held
+
+      {:ok, _issue, _state, _paused?, _held?} ->
+        :skip
+
+      {:error, :pull_request_not_linked_to_ticket_branch} ->
+        :skip
+
+      {:error, _} = error ->
+        error
+    end
+  end
+
+  defp worker_idle?(issue, opts),
+    do: Keyword.get(opts, :worker_live_fun, &TicketLookup.live_worker?/1).(issue) == false
 
   defp attempt_eligible(observation, opts) do
     with {:ok, state} <- Journal.state(opts) do
       case get_in(state, [key(observation), "update_branch"]) do
-        %{"base" => base, "result" => "accepted"} when base == observation.base_oid -> :held
+        %{"base" => base, "result" => result} when base == observation.base_oid and result in ["accepted", "attempted"] -> :held
         %{"base" => base, "result" => "refused", "files" => files} when base == observation.base_oid -> {:refused, files}
         _ -> reserve_and_update(observation, opts)
       end
@@ -65,89 +74,185 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
   end
 
   defp reserve_and_update(observation, opts) do
-    case Journal.reserve_merge_group_requeue(Keyword.get(opts, :now_ms, System.system_time(:millisecond)), opts) do
-      :ok -> update(observation, opts)
+    with {:ok, review} <- review_mode(observation, opts),
+         :ok <- verify_live(observation, review, opts),
+         {:ok, issue} <- idle_ticket(observation, opts),
+         :ok <- Journal.reserve_merge_group_requeue(Keyword.get(opts, :now_ms, System.system_time(:millisecond)), opts),
+         :ok <- prepare_review_update(observation, review, opts),
+         true <- worker_idle?(issue, opts),
+         :ok <- record_stale_attempt(observation, review, opts) do
+      update(observation, review, opts)
+    else
       {:error, :merge_group_requeue_limit_reached} -> :held
+      false -> :held
       {:error, _} = error -> error
+      skipped -> skipped
     end
   end
 
-  defp update(observation, opts) do
-    github_opts = Keyword.put(opts, :caller, @caller)
+  defp verify_live(%{state: "OPEN", number: number, head: head, base: branch, base_oid: base}, review, opts) do
+    observe = Keyword.get(opts, :update_observe_fun, &CIRecovery.observe/2)
 
-    case Keyword.get(opts, :update_branch_fun, &CIRecovery.update_branch/3).(observation.number, observation.head, github_opts) do
+    case observe.(number, opts) do
+      {:ok, %{"state" => "OPEN", "headRefOid" => ^head, "baseRefName" => ^branch, "baseRefOid" => ^base, "isDraft" => false, "mergeQueueEntry" => nil, "reviewDecision" => decision}}
+      when decision == "APPROVED" or (review == :verified and decision in [nil, "", "REVIEW_REQUIRED"]) ->
+        :ok
+
       {:ok, _} ->
-        with :ok <- record(observation, %{"result" => "accepted"}, opts),
-             :ok <- put_arm(observation, opts),
-             :ok <- arm(observation, observation.head, github_opts),
-             do: :updated
-
-      {:error, {:github, :http, %{status: 422}}} ->
-        files =
-          case Keyword.get(opts, :conflict_files_fun, &conflict_files/2).(observation, opts) do
-            {:ok, files} when is_list(files) -> files
-            _ -> []
-          end
-
-        with :ok <- record(observation, %{"result" => "refused", "files" => files}, opts), do: {:refused, files}
+        :held
 
       {:error, _} = error ->
         error
     end
   end
 
-  @doc """
-  Retries a failed auto-merge arm once GitHub's merge commit is the PR head.
+  defp verify_live(_observation, _review, _opts), do: :ok
 
-  The merge head carries no approval, so the normal landing path skips it; the
-  arm row from the accepted update is what lets this poll finish the job. Only a
-  head whose parents include the updated head is armed, so a later push by
-  anyone else never inherits the approval.
-  """
+  defp prepare_review_update(_observation, :human, _opts), do: :ok
+
+  defp prepare_review_update(observation, review, opts) do
+    with :ok <- AgentReviewRecovery.preserve_authorization(observation, review, opts) do
+      AgentReviewRecovery.disarm(observation, opts)
+    end
+  end
+
+  defp review_mode(observation, opts) do
+    case Keyword.fetch(opts, :recovery_review) do
+      {:ok, mode} -> {:ok, mode}
+      :error -> AgentReviewRecovery.mode(observation, opts)
+    end
+  end
+
+  defp record_stale_attempt(observation, review, opts) do
+    if opts[:stale_base_update], do: record_update(observation, review, "attempted", opts), else: :ok
+  end
+
+  defp update(observation, review, opts) do
+    github_opts = Keyword.put(opts, :caller, @caller)
+
+    case Keyword.get(opts, :update_branch_fun, &CIRecovery.update_branch/3).(observation.number, observation.head, github_opts) do
+      {:ok, _} ->
+        with :ok <- record_update(observation, review, "accepted", opts), do: :updated
+
+      {:error, {:github, :http, %{status: 422}}} ->
+        refused(observation, opts)
+
+      {:error, _} = error ->
+        error
+    end
+  end
+
+  defp refused(observation, opts) do
+    files =
+      if opts[:stale_base_update] do
+        []
+      else
+        case Keyword.get(opts, :conflict_files_fun, &conflict_files/2).(observation, opts) do
+          {:ok, files} when is_list(files) -> files
+          _ -> []
+        end
+      end
+
+    with :ok <- record(observation, %{"result" => "refused", "files" => files}, opts),
+         :ok <- drop_arm(observation, opts),
+         do: {:refused, files}
+  end
+
+  @doc "Reconciles auto-merge only after the accepted base merge becomes the observed head."
   @spec retry_arm(map(), keyword()) :: :ok | {:error, term()}
   def retry_arm(%{number: number, head: head} = observation, opts) when is_integer(number) and is_binary(head) do
-    with false <- PolicyLanding.managed?(observation, opts),
-         {:ok, state} <- Journal.state(opts) do
+    with {:ok, state} <- Journal.state(opts) do
       case get_in(state, ["conflict_update_arms", to_string(number)]) do
         %{"from" => ^head} -> :ok
         %{} = row -> retry_arm_row(observation, row, opts)
         _ -> :ok
       end
-    else
-      true -> :ok
-      {:error, _} = error -> error
     end
   end
 
   def retry_arm(_observation, _opts), do: :ok
 
-  defp retry_arm_row(%{auto_merge_request: request} = observation, _row, opts) when is_map(request), do: drop_arm(observation, opts)
-
   defp retry_arm_row(observation, %{"from" => from} = row, opts) do
     cond do
-      from not in Map.get(observation, :head_parents, []) -> drop_arm(observation, opts)
+      not match?([^from, _], observation[:head_parents]) -> drop_arm(observation, opts)
+      observation[:draft?] != false or is_map(observation[:merge_queue_entry]) -> drop_arm(observation, opts)
+      observation[:review_decision] == "CHANGES_REQUESTED" -> drop_arm(observation, opts)
       Map.get(row, "attempts", 0) >= @arm_attempts -> :ok
-      true -> arm(observation, from, Keyword.put(opts, :caller, @caller))
+      true -> restore_if_idle(observation, Map.put_new(row, "agent_review", "human"), opts)
     end
   end
 
-  defp put_arm(observation, opts) do
+  defp retry_arm_row(observation, _row, opts), do: drop_arm(observation, opts)
+
+  defp restore_if_idle(observation, row, opts) do
+    case idle_ticket(observation, opts) do
+      {:ok, issue} -> restore_arm(observation, row, issue, opts)
+      :skip -> drop_arm(observation, opts)
+      :held -> :ok
+      {:error, _} = error -> error
+    end
+  end
+
+  defp restore_arm(observation, row, issue, opts) do
+    managed? = PolicyLanding.managed?(observation, opts)
+    base_verified? = not managed? and verify_merge_base(observation, row, opts)
+
+    result =
+      case row["agent_review"] do
+        "human" when base_verified? -> arm(observation, opts)
+        "human" -> :ok
+        _ when base_verified? -> AgentReviewRecovery.restore(observation, row, issue, opts, fn -> arm(observation, opts) end)
+        _ -> AgentReviewRecovery.request_review(observation, issue, opts)
+      end
+
+    case result do
+      :ok -> drop_arm(observation, opts)
+      {:error, reason} -> count_failed_arm(observation, row, reason, opts)
+    end
+  end
+
+  defp verify_merge_base(%{head_parents: [_, base]}, %{"base" => base}, _opts), do: true
+
+  defp verify_merge_base(%{head_parents: [_, base], base_oid: base}, row, opts) do
+    case row["base"] do
+      nil -> true
+      previous -> forward_base?(previous, base, opts)
+    end
+  end
+
+  defp verify_merge_base(_observation, _row, _opts), do: false
+
+  defp forward_base?(previous, base, opts) do
+    read = Keyword.get(opts, :update_compare_fun, &CIRecovery.read/2)
+
+    is_binary(previous) and is_binary(base) and String.match?(previous, ~r/\A[0-9a-f]{40}\z/) and String.match?(base, ~r/\A[0-9a-f]{40}\z/) and
+      match?({:ok, %{"status" => "ahead"}}, read.("/compare/#{previous}...#{base}?per_page=1", opts))
+  end
+
+  defp record_update(observation, review, result, opts) do
+    row = %{"from" => observation.head, "base" => observation.base_oid, "agent_review" => Atom.to_string(review), "attempts" => 0}
+
     Journal.update(opts, fn state ->
-      arms = Map.get(state, "conflict_update_arms", %{})
-      {:ok, Map.put(state, "conflict_update_arms", Map.put(arms, to_string(observation.number), %{"from" => observation.head, "attempts" => 0}))}
+      updated = put_result(state, observation, %{"result" => result})
+      arms = Map.get(updated, "conflict_update_arms", %{})
+      {:ok, Map.put(updated, "conflict_update_arms", Map.put(arms, to_string(observation.number), row))}
     end)
   end
 
-  defp arm(%{auto_merge_request: request} = observation, _from, opts) when is_map(request), do: drop_arm(observation, opts)
-
-  defp arm(%{node_id: id} = observation, from, opts) when is_binary(id) do
-    case Keyword.get(opts, :auto_merge_fun, &enable_auto_merge/2).(id, opts) do
-      :ok -> drop_arm(observation, opts)
-      {:error, reason} -> count_failed_arm(observation, from, reason, opts)
+  defp arm(observation, opts) do
+    cond do
+      is_map(observation[:auto_merge_request]) -> :ok
+      is_binary(observation[:node_id]) -> Keyword.get(opts, :auto_merge_fun, &LandingWithdrawal.enable_auto_merge/3).(observation.node_id, observation.head, opts)
+      true -> {:error, :missing_pull_request_node_id}
     end
   end
 
-  defp arm(observation, from, opts), do: count_failed_arm(observation, from, :missing_pull_request_node_id, opts)
+  defp save_arm(observation, row, opts) do
+    Journal.update(opts, fn state ->
+      arms = Map.get(state, "conflict_update_arms", %{})
+      {:ok, Map.put(state, "conflict_update_arms", Map.put(arms, to_string(observation.number), row))}
+    end)
+  end
 
   defp drop_arm(observation, opts) do
     Journal.update(opts, fn state ->
@@ -156,20 +261,11 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
     end)
   end
 
-  # A failed arm stays queued for the next poll; only the last allowed attempt asks the Executor.
-  defp count_failed_arm(observation, from, reason, opts) do
-    result =
-      Journal.update(opts, fn state ->
-        arms = Map.get(state, "conflict_update_arms", %{})
-        attempts = get_in(arms, [to_string(observation.number), "attempts"]) || 0
-        row = %{"from" => from, "attempts" => attempts + 1}
-        {:ok, Map.put(state, "conflict_update_arms", Map.put(arms, to_string(observation.number), row)), attempts + 1}
-      end)
+  defp count_failed_arm(observation, row, reason, opts) do
+    attempts = Map.get(row, "attempts", 0) + 1
 
-    case result do
-      {:ok, @arm_attempts} -> auto_merge_attention(observation, reason, opts)
-      {:ok, _attempts} -> :ok
-      {:error, _} = error -> error
+    with :ok <- save_arm(observation, Map.put(row, "attempts", attempts), opts) do
+      if attempts == @arm_attempts, do: auto_merge_attention(observation, reason, opts), else: :ok
     end
   end
 
@@ -180,21 +276,13 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
     :ok
   end
 
-  defp enable_auto_merge(id, opts) do
-    with {:ok, token} <- Access.require_token(opts) do
-      case Access.github_graphql(Keyword.get(opts, :request_fun, &Access.default_request_fun/1), token, @auto_merge, %{"id" => id}, caller: @caller) do
-        {:ok, %{"data" => %{"enablePullRequestAutoMerge" => %{}}}} -> :ok
-        {:ok, _} -> {:error, :auto_merge_unconfirmed}
-        {:error, _} = error -> error
-      end
-    end
+  defp record(observation, row, opts) do
+    Journal.update(opts, &{:ok, put_result(&1, observation, row)})
   end
 
-  defp record(observation, row, opts) do
-    Journal.update(opts, fn state ->
-      entry = Map.get(state, key(observation), %{})
-      {:ok, Map.put(state, key(observation), Map.put(entry, "update_branch", Map.put(row, "base", observation.base_oid)))}
-    end)
+  defp put_result(state, observation, row) do
+    entry = Map.get(state, key(observation), %{})
+    Map.put(state, key(observation), Map.put(entry, "update_branch", Map.put(row, "base", observation.base_oid)))
   end
 
   @doc "Files that conflict when the PR head merges its base, from a persistent local bare cache."
@@ -217,6 +305,90 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
   end
 
   def conflict_files(_observation, _opts), do: {:error, :invalid_conflict_observation}
+
+  @doc "Checks the candidate merge against the base and each queued PR currently ahead."
+  @spec conflicts_with_queue(map(), [pos_integer()], keyword()) :: {:ok, [pos_integer()]} | {:error, term()}
+  def conflicts_with_queue(%{number: number, base: base}, ahead, opts)
+      when is_integer(number) and is_binary(base) and is_list(ahead) do
+    with {:ok, {remote, env}} <- remote(opts) do
+      cache = Keyword.get_lazy(opts, :conflict_cache, &default_cache/0)
+      refs = "refs/aiur/conflict/#{number}"
+
+      git_env =
+        [
+          {"GIT_AUTHOR_NAME", "Aiur Queue Preflight"},
+          {"GIT_AUTHOR_EMAIL", "queue-preflight@aiur.invalid"},
+          {"GIT_COMMITTER_NAME", "Aiur Queue Preflight"},
+          {"GIT_COMMITTER_EMAIL", "queue-preflight@aiur.invalid"}
+        ] ++ env
+
+      git = fn args -> git(cache, args, git_env) end
+      refspecs = ["+refs/heads/#{base}:#{refs}/base", "+refs/pull/#{number}/head:#{refs}/candidate"] ++ Enum.map(ahead, &"+refs/pull/#{&1}/head:#{refs}/ahead/#{&1}")
+
+      with :ok <- File.mkdir_p(cache),
+           {_, 0} <- git.(["init", "--bare", "--quiet"]),
+           {_, 0} <- git.(["fetch", "--no-tags", "--quiet", remote | refspecs]) do
+        check_queue_merges(git, refs, ahead, opts)
+      else
+        _ -> {:error, :conflict_fetch_failed}
+      end
+    end
+  end
+
+  def conflicts_with_queue(_observation, _ahead, _opts), do: {:error, :invalid_conflict_observation}
+
+  defp check_queue_merges(git, refs, ahead, opts) do
+    candidate = "#{refs}/candidate"
+    base = "#{refs}/base"
+    merge = Keyword.get(opts, :merge_commit_fun, fn left, right -> merge_commit(git, left, right) end)
+
+    with {:ok, _base_candidate_merge} <- merge.(base, candidate) do
+      case test_candidate_after_each_ahead(ahead, base, candidate, refs, merge) do
+        {:conflict, prs} -> {:ok, prs}
+        result -> result
+      end
+    end
+  end
+
+  defp test_candidate_after_each_ahead(ahead, base, candidate, refs, merge) do
+    Enum.reduce_while(ahead, {:ok, base}, fn number, {:ok, queue_merge} ->
+      check_candidate_after_ahead(number, queue_merge, candidate, refs, merge)
+    end)
+    |> case do
+      {:ok, _queue_merge} -> {:ok, []}
+      other -> other
+    end
+  end
+
+  defp check_candidate_after_ahead(number, queue_merge, candidate, refs, merge) do
+    case merge.(queue_merge, "#{refs}/ahead/#{number}") do
+      {:ok, commit} ->
+        case merge.(commit, candidate) do
+          {:ok, _candidate_merge} -> {:cont, {:ok, commit}}
+          {:error, :merge_conflict} -> {:halt, {:conflict, [number]}}
+          {:error, reason} -> {:halt, {:error, reason}}
+        end
+
+      {:error, reason} ->
+        {:halt, {:error, reason}}
+    end
+  end
+
+  defp merge_commit(git, left, right) do
+    case git.(["merge-tree", "--write-tree", "--no-messages", left, right]) do
+      {tree, 0} ->
+        case git.(["commit-tree", String.trim(tree), "-p", left, "-p", right, "-m", "queue preflight"]) do
+          {commit, 0} -> {:ok, String.trim(commit)}
+          _ -> {:error, :merge_commit_failed}
+        end
+
+      {_output, 1} ->
+        {:error, :merge_conflict}
+
+      _ ->
+        {:error, :merge_tree_failed}
+    end
+  end
 
   # With -z the output is the tree OID, then each conflicted path, NUL-separated.
   defp merge_tree_files({_output, 0}), do: {:ok, []}

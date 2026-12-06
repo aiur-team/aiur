@@ -107,7 +107,7 @@ defmodule Aiur.Project.ConfigTest do
     refute Enum.any?(ProjectChildren.pollers(), &(&1 in children))
     refute Aiur.Workspace.Trash.Sweeper in children
     assert Enum.count(project_children, &(&1 == Aiur.Workspace.Trash.Sweeper)) == 1
-    assert Enum.take(project_children, -2) == [Aiur.Workspace.Trash.Sweeper, AiurWeb.Build.IndexSupervisor]
+    assert Enum.take(project_children, -3) == [Aiur.Workspace.Trash.Sweeper, AiurWeb.Build.IndexSupervisor, Aiur.Retention.Runner]
     assert Enum.take(children, -3) == [Supervisors, Watcher, Aiur.Project.Boot]
     # Machine-level stores stay ahead of the project trees.
     assert Enum.find_index(children, &(&1 == Aiur.WorkflowStore)) < Enum.find_index(children, &(&1 == Supervisors))

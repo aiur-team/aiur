@@ -3,10 +3,12 @@ defmodule Aiur.Orchestrator.StatusCLI.StatusTable do
   alias Aiur.Config
   alias Aiur.ControlCLI.DispatchAccount
   alias Aiur.GitHub.Config, as: GitHubConfig
+  alias Aiur.GitHub.Labels
   alias Aiur.Orchestrator.{AuthorizationDecline, StatusObservation}
   alias Aiur.Orchestrator.StatusReason
-  alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Orchestrator.WaitingReason
+  alias Aiur.Orchestrator.WaitingReason.Dispatch
+  alias Aiur.Workspace.HookActivity
   import Aiur.Orchestrator.ControlCLI.Output, only: [display_identifier: 1]
 
   @doc false
@@ -36,6 +38,8 @@ defmodule Aiur.Orchestrator.StatusCLI.StatusTable do
 
     details =
       [
+        lifecycle_detail(status),
+        Dispatch.render(Map.get(status, :dispatch_wait)),
         waiting_reason_detail(status),
         dispatch_decline_detail(status),
         AuthorizationDecline.status_detail(status),
@@ -51,12 +55,22 @@ defmodule Aiur.Orchestrator.StatusCLI.StatusTable do
     reason_suffix <> details_suffix <> WaitingReason.render_wait(status) <> StatusObservation.row_label(status) <> DispatchAccount.suffix(status)
   end
 
+  defp lifecycle_detail(%{lifecycle_status: status}) when is_binary(status), do: "status=#{status}"
+
+  defp lifecycle_detail(%{labels: labels}) when is_list(labels) do
+    status = Labels.lifecycle_status(labels, GitHubConfig.label_prefix())
+    if status, do: "status=#{status}"
+  end
+
+  defp lifecycle_detail(_row), do: nil
+
+  defp status_reason_detail(%{workspace_hook: %{name: _name} = hook}), do: HookActivity.text(hook)
   defp status_reason_detail(%{reason: reason}) when not is_nil(reason), do: StatusReason.render(reason)
   defp status_reason_detail(_status), do: nil
 
   defp status_state_label(status) do
     prefix = GitHubConfig.label_prefix()
-    labels = TicketTransition.runtime_labels(Map.get(status, :labels), [Map.get(status, :pause_reason), Map.get(status, :waiting_reason)], prefix)
+    labels = Labels.display_runtime_labels(status, [Map.get(status, :pause_reason), Map.get(status, :waiting_reason)], prefix)
 
     cond do
       labels != [] -> Enum.join(labels, ",")

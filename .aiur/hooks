@@ -116,6 +116,32 @@ before_run: |
         exit "$ticket_branch_status"
       fi
     fi
+    merge_marker="$(git -C "$workspace_root" rev-parse --path-format=absolute --git-path aiur-before-run-merge)"
+    current_branch="$(git -C "$workspace_root" branch --show-current)"
+    if git -C "$workspace_root" rev-parse --verify -q MERGE_HEAD >/dev/null &&
+       [ -f "$merge_marker" ] &&
+       [ "$(sed -n '1p' "$merge_marker")" = "origin/$base_branch" ] &&
+       [ "$(sed -n '2p' "$merge_marker")" = "$AIUR_TICKET_BRANCH" ] &&
+       [ "$current_branch" = "$AIUR_TICKET_BRANCH" ]; then
+      # A prior before_run may have been interrupted during its base refresh.
+      # The marker is written only while this hook merges the configured base.
+      # Abort before the dirty-worktree guard sees Git's conflict markers.
+      if ! git -C "$workspace_root" merge --abort; then
+        echo "Could not abort the interrupted workspace merge; refusing to start the agent." >&2
+        exit 1
+      fi
+      mkdir -p logs
+      {
+        echo "## Recovery record"
+        echo
+        echo "before_run found and aborted an interrupted Git merge ($(date -u '+%Y-%m-%dT%H:%M:%SZ'))."
+        echo "The workspace had no tracked changes before recovery; committed history was preserved."
+      } >> logs/agent.md
+      echo "Aborted an interrupted workspace merge; recorded recovery in logs/agent.md."
+      rm -f "$merge_marker"
+    elif [ ! -f "$merge_marker" ] || ! git -C "$workspace_root" rev-parse --verify -q MERGE_HEAD >/dev/null; then
+      rm -f "$merge_marker"
+    fi
     if ! git diff --quiet -- . ':(exclude)logs' ||
        ! git diff --cached --quiet -- . ':(exclude)logs'; then
       # Tracked changes are present. Signal the refusal with exit 65.
@@ -144,6 +170,7 @@ before_run: |
     fi
     git config user.name "${AIUR_GIT_NAME:?AIUR_GIT_NAME is required}"
     git config user.email "${AIUR_GIT_EMAIL:?AIUR_GIT_EMAIL is required}"
+    printf '%s\n%s\n' "origin/$base_branch" "$AIUR_TICKET_BRANCH" > "$merge_marker"
     if ! git merge --no-edit "origin/$base_branch"; then
       conflicted_files="$(git diff --name-only --diff-filter=U)"
       if [ -z "$conflicted_files" ]; then
@@ -154,6 +181,7 @@ before_run: |
         echo "Could not abort the conflicting merge with origin/$base_branch; refusing to start the agent." >&2
         exit 1
       fi
+      rm -f "$merge_marker"
       mkdir -p logs
       {
         echo "# Base branch merge conflict"
@@ -166,6 +194,7 @@ before_run: |
       echo "Base branch merge conflict with origin/$base_branch; merge it and resolve these files before continuing:" >&2
       printf '%s\n' "$conflicted_files" >&2
     fi
+    rm -f "$merge_marker"
   fi
   if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && [ -x scripts/install-attribution-hooks ]; then
     scripts/install-attribution-hooks .

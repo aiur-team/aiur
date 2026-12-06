@@ -398,6 +398,7 @@ defmodule Aiur.GitHub.HumanReviewGateMergeQueueTest do
     routes = [
       {"/compare/main...#{@head}", %{"status" => "diverged", "base_commit" => %{"sha" => "observed-base"}, "files" => @shared}},
       {"/compare/#{@head}...observed-base", %{"status" => "diverged", "files" => upstream_files}},
+      {"AiurHumanReviewHandoffMergeability", %{"data" => %{"repository" => %{"pullRequest" => %{"headRefOid" => @head, "mergeable" => Map.get(detail, "mergeable", "MERGEABLE")}}}}},
       {"AiurHumanReviewMergeability", %{"data" => %{"repository" => %{"pullRequest" => detail}}}},
       {"AiurViewerLogin", %{"data" => %{"viewer" => %{"login" => "aiur-bot"}}}},
       {"AiurUnaddressedReviewThreads", %{"data" => %{"repository" => %{"pullRequest" => threads}}}},

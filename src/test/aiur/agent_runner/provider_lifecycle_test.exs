@@ -64,8 +64,30 @@ defmodule Aiur.AgentRunner.ProviderLifecycleTest do
     paths = prepare_case("late-start", late_start_script())
     issue = issue("MT-LATE-START")
 
-    assert :ok = AgentRunner.run(issue, nil, two_turn_opts(issue))
+    assert :ok = AgentRunner.run(issue, self(), two_turn_opts(issue))
     assert_turn_starts(paths.trace, 2)
+    id = issue.id
+    runner = self()
+    assert_received {:worker_turn_attempted, ^id, ^runner}
+    assert_received {:worker_turn_attempted, ^id, ^runner}
+    refute_received {:worker_turn_attempted, ^id, ^runner}
+  end
+
+  test "a provisioned runner that cannot start a provider emits no turn attempt" do
+    prepare_case("provider-start-refused", late_start_script())
+    issue = issue("MT-START-REFUSED")
+    id = issue.id
+
+    opts = [
+      session_start_fun: fn _workspace, _opts ->
+        send(self(), :provider_start_called)
+        {:error, :bash_not_found}
+      end
+    ]
+
+    assert_raise RuntimeError, ~r/bash_not_found/, fn -> AgentRunner.run(issue, self(), opts) end
+    assert_received :provider_start_called
+    refute_received {:worker_turn_attempted, ^id, _pid}
   end
 
   test "duplicate anonymous completion cannot finish the next real runner turn" do

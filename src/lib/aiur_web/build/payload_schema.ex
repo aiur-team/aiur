@@ -35,7 +35,7 @@ defmodule AiurWeb.Build.PayloadSchema do
               "state" =>
                 nullable(
                   enum(
-                    ~w(native_question active error retrying retries command paused parked usage_limited ci_wait merge-queued ci-red body-fix paused-usage-limit paused-decision paused-agent blocked handed-off)
+                    ~w(native_question active error retrying retries command paused parked usage_limited ci_wait merge-queued ci-red paused-usage-limit paused-decision paused-agent blocked handed-off rate-limit-fallback)
                   )
                 ),
               "native_hold" => nullable(object(%{"decision_id" => :string, "since" => nullable(:integer)})),
@@ -57,12 +57,13 @@ defmodule AiurWeb.Build.PayloadSchema do
       "wave" => nullable(:integer),
       "qpos" => nullable(:nonnegative),
       "cue" => nullable(object(cue(), ["unknown", "capacity"])),
+      "dispatch_wait" => {:short_string, 400},
       "pr" => nullable(object(%{"num" => :positive, "state" => enum(~w(open merged closed)), "ci" => nullable(:string)}, ["ci"]))
     }
   end
 
   @spec row_optional() :: [String.t()]
-  def row_optional, do: ["progress_observed_at", "progress_freshness"]
+  def row_optional, do: ["progress_observed_at", "progress_freshness", "dispatch_wait"]
 
   @spec history() :: map()
   def history, do: %{"from" => nullable(:integer), "more" => :boolean, "total" => nullable(:nonnegative), "undated" => nullable(:nonnegative), "tz" => :string}
@@ -71,6 +72,7 @@ defmodule AiurWeb.Build.PayloadSchema do
   def blocks do
     %{
       "capacity" => object(%{"max" => nullable(:positive), "observed_at" => nullable(:integer), "stale" => nullable(:boolean)}),
+      "remaining_work" => object(%{"excluded" => list(:id), "deferred" => :nonnegative}),
       "writable" => :boolean,
       "repo" => nullable(object(%{"url" => :string})),
       "icons" => {:dictionary, :string},
@@ -166,7 +168,13 @@ defmodule AiurWeb.Build.PayloadSchema do
   def message("diff"), do: Map.merge(envelope(), %{"upsert" => list(:row), "remove" => list(:id), "set" => object(blocks(), Map.keys(blocks()))})
   def message("earlier"), do: Map.merge(Map.delete(envelope(), "now"), %{"rows" => list(:row), "history" => object(history())})
 
-  def message("ticket"), do: Map.merge(Map.put(Map.delete(envelope(), "now"), "row", :row), control_fields())
+  def message("ticket") do
+    envelope()
+    |> Map.delete("now")
+    |> Map.merge(%{"row" => :row, "lifecycle_status" => nullable(enum(~w(open in_progress blocked deferred closed)))})
+    |> Map.merge(control_fields())
+  end
+
   def message("control"), do: Map.merge(%{"v" => {:literal, 1}, "kind" => {:literal, "control"}, "id" => :id}, control_fields())
 
   def message("error"),
