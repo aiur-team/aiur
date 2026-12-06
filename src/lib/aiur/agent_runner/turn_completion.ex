@@ -172,7 +172,7 @@ defmodule Aiur.AgentRunner.TurnCompletion do
         result
 
       :none ->
-        if noop_bound_tripped?(turn_context, progress, cap, turn_limit?) do
+        if noop_bound_tripped?(turn_context, app_session, progress, cap, turn_limit?) do
           stop_on_noop_bound(turn_context, issue, progress, witness, cap)
         else
           park_or_stop_on_turn_limit(turn_context, app_session, message_handler, issue, progress, turn_limit?)
@@ -180,11 +180,11 @@ defmodule Aiur.AgentRunner.TurnCompletion do
     end
   end
 
-  defp noop_bound_tripped?(_context, _progress, cap, _turn_limit?) when not is_integer(cap), do: false
-  defp noop_bound_tripped?(_context, _progress, _cap, true), do: true
+  defp noop_bound_tripped?(_context, _session, _progress, cap, _turn_limit?) when not is_integer(cap), do: false
+  defp noop_bound_tripped?(_context, _session, _progress, _cap, true), do: true
 
-  defp noop_bound_tripped?(context, progress, cap, false),
-    do: progress.consecutive_noops >= cap and NoopFloor.stalled?(progress, context)
+  defp noop_bound_tripped?(context, session, progress, cap, false),
+    do: progress.consecutive_noops >= cap and NoopFloor.stalled?(progress, context, session)
 
   defp park_or_stop_on_turn_limit(turn_context, _app_session, _message_handler, issue, _progress, true),
     do: stop_on_turn_limit(turn_context, issue)
