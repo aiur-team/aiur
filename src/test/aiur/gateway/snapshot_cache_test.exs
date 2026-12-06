@@ -12,24 +12,22 @@ defmodule Aiur.Gateway.SnapshotCacheTest do
     edge = %Edge{prerequisite: "2", dependent: "3", source: :list}
     local = %{repo: "org/local", queue: %{queues: [%{edges: [edge], items: [%{rank: {1, 2}}]}]}}
 
-    start_supervised!(
-      {SnapshotCache,
-       name: __MODULE__,
-       entries: fn -> [{"nook", peer}] end,
-       local: fn -> %{gateway_id: "local-id", projects: [local]} end,
-       fetch: fn
-         ^peer, nil ->
-           {:ok, %{"gateway_id" => "nook-id", "projects" => [%{"repo" => "org/peer"}]}, "etag"}
+    start_supervised!({SnapshotCache,
+     name: __MODULE__,
+     entries: fn -> [{"nook", peer}] end,
+     local: fn -> %{gateway_id: "local-id", projects: [local]} end,
+     fetch: fn
+       ^peer, nil ->
+         {:ok, %{"gateway_id" => "nook-id", "projects" => [%{"repo" => "org/peer"}]}, "etag"}
 
-         ^peer, "etag" ->
-           send(parent, {:waiting_peer, self()})
-           # Hang until the cache's deadline kills this fetch task.
-           receive do: (:never_sent -> :ok)
-       end,
-       clock: fn -> Agent.get(clock, & &1) end,
-       interval: 60_000,
-       timeout: 1_000}
-    )
+       ^peer, "etag" ->
+         send(parent, {:waiting_peer, self()})
+         # Hang until the cache's deadline kills this fetch task.
+         receive do: (:never_sent -> :ok)
+     end,
+     clock: fn -> Agent.get(clock, & &1) end,
+     interval: 60_000,
+     timeout: 1_000})
 
     assert eventually(fn -> Enum.count(SnapshotCache.gateways(__MODULE__), &(&1.connectivity == "online")) == 2 end)
     Agent.update(clock, fn _ -> 241_000 end)
