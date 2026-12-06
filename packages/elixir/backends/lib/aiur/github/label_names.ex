@@ -54,6 +54,13 @@ defmodule Aiur.GitHub.LabelNames do
   @spec premise_changed_suffix() :: String.t()
   def premise_changed_suffix, do: @premise_changed_suffix
 
+  # Labels retired from the lifecycle. A state write drops them (#8754).
+  @retired_suffixes ["body-fix"]
+
+  @doc "Retired labels, given the prefix (e.g. `agent:body-fix`), dropped on every state write."
+  @spec retired_labels(String.t()) :: [String.t()]
+  def retired_labels(prefix), do: Enum.map(@retired_suffixes, &"#{prefix}:#{&1}")
+
   @spec marker_labels(String.t()) :: [String.t()]
   def marker_labels(prefix), do: Enum.map(@marker_suffixes, &"#{prefix}:#{&1}")
 
