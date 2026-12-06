@@ -10,14 +10,17 @@ defmodule Aiur.Orchestrator.IssueSync.StaleLabelRepair do
   require Logger
 
   alias Aiur.GitHub.Config
-  alias Aiur.{Issue, Tracker}
+  alias Aiur.Issue
+  alias Aiur.Orchestrator.TicketTransition
 
   @spec repair([Issue.t()], keyword()) :: [Issue.t()]
   def repair(issues, opts \\ []) when is_list(issues) do
     prefix = Keyword.get_lazy(opts, :prefix, &Config.label_prefix/0)
-    remove = Keyword.get(opts, :remove_label_fun, &Tracker.remove_label/2)
+    remove = Keyword.get(opts, :remove_label_fun, &remove_label/2)
     Enum.map(issues, &repair_issue(&1, prefix, remove))
   end
+
+  defp remove_label(identifier, label), do: TicketTransition.write_marker(identifier, :remove, label, writer: :stale_label_repair)
 
   defp repair_issue(%Issue{labels: labels} = issue, prefix, remove) when is_list(labels) do
     stale = stale_labels(issue, labels, prefix)
