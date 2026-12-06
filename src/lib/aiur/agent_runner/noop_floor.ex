@@ -8,8 +8,6 @@ defmodule Aiur.AgentRunner.NoopFloor do
   least `@floor_ms` has passed since the first no-op turn.
   """
 
-  alias Aiur.AppServer.Transport
-
   @floor_ms 20 * 60_000
   @ceiling_ms 2 * 60 * 60_000
   @agent_comms ~w(claude codex node)
@@ -46,8 +44,8 @@ defmodule Aiur.AgentRunner.NoopFloor do
     end
   end
 
-  defp leader_pid(%{port: port}) when is_port(port) or is_pid(port) do
-    case Transport.os_pid(port) do
+  defp leader_pid(%{port: port}) when is_port(port) do
+    case Port.info(port, :os_pid) do
       {:os_pid, pid} -> pid
       _none -> nil
     end
