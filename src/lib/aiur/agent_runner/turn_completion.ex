@@ -229,7 +229,27 @@ defmodule Aiur.AgentRunner.TurnCompletion do
     if DispatchPolicy.normalize_issue_state(issue.state) != "rework" and ci_pending_at_head?(issue, turn_context.opts) do
       wait_for_ci_at_noop_bound(turn_context, issue, progress, witness, cap)
     else
-      complete_noop_bound_without_ci_wait(turn_context, issue, progress, witness, cap)
+      if DispatchPolicy.normalize_issue_state(issue.state) != "rework" and draft_pr?(issue, turn_context.opts) do
+        rework_draft_at_noop_bound(turn_context, issue, progress, witness, cap)
+      else
+        complete_noop_bound_without_ci_wait(turn_context, issue, progress, witness, cap)
+      end
+    end
+  end
+
+  @draft_rework_message "Draft PRs do not run CI, so waiting for the gate never ends. Fix any failing checks you can see, mark the PR ready (`gh pr ready`), then wait for CI."
+
+  # #8743: a worker idling on a draft PR is not broken; tell it how to proceed.
+  defp rework_draft_at_noop_bound(turn_context, issue, progress, witness, cap) do
+    %{workspace: workspace, worker_host: worker_host, turn_number: turn_number} = turn_context
+
+    with :ok <- TicketTransition.write_comment(issue.identifier, @draft_rework_message, writer: :turn_loop),
+         :ok <- TicketTransition.write_state(issue.identifier, "rework", writer: :turn_loop) do
+      reworked = %{issue | state: "rework"}
+      emit_noop_bound_alert(reworked, workspace, worker_host, progress, witness, cap, turn_number)
+      TurnLoop.return_completed(turn_context, reworked)
+    else
+      {:error, reason} -> {:error, {:noop_bound_state_write_failed, reason}}
     end
   end
 
