@@ -258,7 +258,8 @@ defmodule Aiur.BuildOrder.ComponentTest do
           Aiur.Orchestrator.OperatorHoldSweep,
           Aiur.Gateway.PlacementCache,
           Aiur.LocalMergeQueue,
-          Aiur.TicketLedger.Monitor
+          Aiur.TicketLedger.Monitor,
+          Aiur.Gateway.SnapshotCache
         ]
 
     expected =

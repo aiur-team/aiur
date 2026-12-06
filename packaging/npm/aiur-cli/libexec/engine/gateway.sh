@@ -55,3 +55,26 @@ resolve_gateway() {
       ;;
   esac
 }
+
+gateway_reconciled_command() {
+  case "${1:-}" in status | agents | commands) ;; *) return 1 ;; esac
+  case "${AIUR_REMOTE_SELECTOR_FLAG:-}:${AIUR_REMOTE_INSTANCE:-}" in
+    --gateway:all) case "$#:${2:-}" in 1: | 2:--json) return 0 ;; esac ;;
+    :) case "${2:-}:${3:-}" in --gateway:all | --gateway=all:*) return 0 ;; esac ;;
+  esac
+  return 1
+}
+
+run_gateway_reconciled() {
+  local command="$1" json=false
+  shift
+  case "${1:-}" in --gateway) shift 2 ;; --gateway=all) shift ;; esac
+  case "$#:${1:-}" in
+    0:) ;;
+    1:--json) json=true ;;
+    *) echo "aiur: $command --gateway all accepts only --json" >&2; return 64 ;;
+  esac
+  [ -z "${AIUR_PROJECT:-}" ] || { echo "aiur: --project cannot be combined with --gateway all" >&2; return 64; }
+  local AIUR_REMOTE_INSTANCE=""
+  run_control_rpc "Aiur.Gateway.SnapshotCLI.print(:$command, $json)"
+}

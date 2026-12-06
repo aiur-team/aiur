@@ -1,0 +1,9 @@
+{
+  "from": "control-cli",
+  "to_module": "Aiur.Gateway.SnapshotCache",
+  "kind": "reference",
+  "only_paths": [
+    "src/lib/aiur/application/children.ex"
+  ],
+  "reason": "#8529: the daemon composition root starts the gateway reader independently from dispatch"
+}
