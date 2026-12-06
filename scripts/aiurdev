@@ -41,6 +41,7 @@ release_stamp="$release_dir/AIUR_BUILD_STAMP"
 final_release_dir="$release_dir"
 release_launcher="$elixir_dir/bin/aiur"
 build_lock_dir="$elixir_dir/_build/.aiurdev-build.lock"
+build_lock_stale_seconds=5
 engine="$repo_root/packaging/npm/aiur-cli/libexec/aiur-engine.sh"
 mise_bin="${AIUR_MISE_BIN:-$(command -v mise 2>/dev/null || true)}"
 
@@ -304,12 +305,42 @@ read_stamp_field() {
 # deleted out from under it.
 build_lock_held=0
 
+ownerless_lock_is_stale() {
+  local now modified
+
+  now="$(date +%s)"
+  modified="$(stat -c %Y "$build_lock_dir" 2>/dev/null || stat -f %m "$build_lock_dir" 2>/dev/null || printf '%s' "$now")"
+  [ "$((now - modified))" -ge "$build_lock_stale_seconds" ]
+}
+
+exit_on_build_lock_signal() {
+  local exit_code="$1"
+
+  release_build_lock
+  trap - EXIT
+  exit "$exit_code"
+}
+
 acquire_build_lock() {
-  local owner_pid waited=0
+  local owner_pid waited=0 owner_tmp
 
   build_lock_held=0
+  trap 'release_build_lock' EXIT
+  trap 'exit_on_build_lock_signal 130' INT
+  trap 'exit_on_build_lock_signal 143' TERM
   mkdir -p "$elixir_dir/_build"
-  until mkdir "$build_lock_dir" 2>/dev/null; do
+  owner_tmp="${build_lock_dir}.owner.$$"
+  printf '%s %s\n' "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$owner_tmp"
+  while :; do
+    if mkdir "$build_lock_dir" 2>/dev/null; then
+      build_lock_held=1
+      if ln "$owner_tmp" "$build_lock_dir/owner" 2>/dev/null; then
+        rm -f "$owner_tmp"
+        return 0
+      fi
+      rmdir "$build_lock_dir" 2>/dev/null || true
+    fi
+
     if [ "$waited" -eq 0 ]; then
       echo "⏳ waiting for aiurdev rebuild lock" >&2
       waited=1
@@ -321,13 +352,15 @@ acquire_build_lock() {
         rm -rf "$build_lock_dir"
         continue
       fi
+    else
+      if ownerless_lock_is_stale; then
+        rmdir "$build_lock_dir" 2>/dev/null || true
+        continue
+      fi
     fi
 
     sleep 0.2
   done
-
-  printf '%s %s\n' "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$build_lock_dir/owner" 2>/dev/null || true
-  build_lock_held=1
 }
 
 release_build_lock() {
@@ -402,7 +435,6 @@ ensure_built() {
   [ "${AIUR_SKIP_BUILD:-0}" = "1" ] && return 0
 
   acquire_build_lock
-  trap 'release_build_lock' EXIT INT TERM
   ensure_built_locked || status=$?
   release_build_lock
   trap - EXIT INT TERM
@@ -452,7 +484,6 @@ ensure_control_surface() {
   release_ready && return 0
 
   acquire_build_lock
-  trap 'release_build_lock' EXIT INT TERM
   if ! release_ready; then
     ensure_built_locked || status=$?
   fi
