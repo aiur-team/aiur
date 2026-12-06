@@ -6,6 +6,7 @@
   "paths": [
     "packages/elixir/agent_runner/**",
     "src/lib/aiur/agent_compaction/**",
+    "src/lib/aiur/agent_aiur_launcher.ex",
     "src/lib/aiur/agent_context_presentation.ex",
     "src/lib/aiur/agent_directory.ex",
     "src/lib/aiur/agent_event_log.ex",
