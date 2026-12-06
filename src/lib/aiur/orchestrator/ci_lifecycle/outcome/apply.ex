@@ -182,21 +182,21 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
       Transition.log_fenced_ci_handoff(issue, "rework")
       state
     else
-      case ReviewBounce.gate(state, issue, result) do
-        {:ok, state} ->
-          Poll.run_ci_effect(
-            state,
-            issue,
-            "transition_ci_failure",
-            fn -> write_ci_failure_state({issue, result}) end,
-            fn arg1, arg2 -> apply_ci_failure_transition(arg1, arg2, {issue, result}) end
-          )
-
-        {:skip, state} ->
-          state
-      end
+      state |> ReviewBounce.gate(issue, result) |> run_ci_failure(issue, result)
     end
   end
+
+  defp run_ci_failure({:ok, state}, issue, result) do
+    Poll.run_ci_effect(
+      state,
+      issue,
+      "transition_ci_failure",
+      fn -> write_ci_failure_state({issue, result}) end,
+      fn arg1, arg2 -> apply_ci_failure_transition(arg1, arg2, {issue, result}) end
+    )
+  end
+
+  defp run_ci_failure({:skip, state}, _issue, _result), do: state
 
   @doc false
   @spec recover_ci_poll_result(State.t(), term(), term(), term()) :: term()
