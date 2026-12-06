@@ -234,7 +234,7 @@ Tickets carry `agent:todo`, `experiment-analysis`, complexity 2 (3 for confirmat
 
 `--local` prints the same brief without filing a ticket; park any existing ticket before running one local analyst.
 
-Briefs expose the spec, metric definitions, baseline and counts; they exclude after-period values. Follow the analyst skill's baseline-planning availability checks before registering.
+Briefs expose the spec, metric definitions, baseline and counts; they exclude after-period values. Follow the analyst skill's baseline-planning availability checks before registering. Workers get the daemon's `aiur` and read-only inputs in `.aiur-runtime/experiment/<id>/`; a version mismatch raises `system.experiments.cli_version_mismatch`.
 
 A matching stored submission fulfills its request; interim results leave confirmatory requests open (CLI exits 1). Closed or done tickets without a matching submission become `failed` with attention; manual analyze opens a new request.
 

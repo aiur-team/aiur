@@ -9,7 +9,7 @@ defmodule Aiur.Workspace.Provisioner.AgentSupport do
   def support_modules(scope) do
     tail =
       if scope == :local,
-        do: [Aiur.AgentBuildGuard, Aiur.AgentScratch, Aiur.Workspace.AttributionGuard],
+        do: [Aiur.AgentBuildGuard, Aiur.AgentAiurLauncher, Aiur.Experiments.AnalysisWorkspace, Aiur.AgentScratch, Aiur.Workspace.AttributionGuard],
         else: [Aiur.AgentScratch, Aiur.Workspace.AttributionGuard]
 
     [Aiur.AgentSkills] ++ registered_modules() ++ tail
