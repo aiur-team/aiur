@@ -13,10 +13,15 @@ defmodule Aiur.Gateway.SnapshotCache do
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
 
   @spec local(atom()) :: map() | nil
-  def local(table \\ __MODULE__), do: lookup(table, :local)
+  def local(table \\ __MODULE__) do
+    demand(table)
+    lookup(table, :local)
+  end
 
   @spec gateways(atom()) :: [map()]
   def gateways(table \\ __MODULE__) do
+    demand(table)
+
     case lookup(table, :targets) do
       nil ->
         Enum.reject([local(table)], &is_nil/1)
@@ -38,6 +43,7 @@ defmodule Aiur.Gateway.SnapshotCache do
        table: table,
        jobs: %{},
        timer: nil,
+       demand: true,
        entries: Keyword.get(opts, :entries, &entries/0),
        local: Keyword.get(opts, :local, &RepoSnapshot.build/0),
        fetch: Keyword.get(opts, :fetch, &SnapshotTransport.fetch/2),
@@ -69,15 +75,36 @@ defmodule Aiur.Gateway.SnapshotCache do
     {:noreply, settle(state, ref, :unreachable)}
   end
 
+  # A read of a local snapshot older than one interval rebuilds it now; the reader
+  # sees the previous snapshot with its age, and the next read sees the new one.
+  def handle_info(:demand, state) do
+    cached = lookup(state.table, :local)
+    stale = is_nil(cached) or is_nil(cached.observed_at) or state.clock.() - cached.observed_at >= state.interval
+    state = %{state | demand: true}
+    {:noreply, if(stale, do: start_read({:local, nil}, state), else: state)}
+  end
+
   def handle_info(_late, state), do: {:noreply, state}
 
+  # The local snapshot is rebuilt on the timer only while a peer is registered or
+  # something read the cache since the last refresh. An idle daemon with no peers
+  # does not rebuild it (and scan alerts) every interval.
   defp refresh(state) do
-    targets = [{:local, nil} | state.entries.()]
+    peers = state.entries.()
+    targets = [{:local, nil} | peers]
     discard_removed(state.table, targets)
     :ets.insert(state.table, {:targets, targets})
     if state.timer, do: Process.cancel_timer(state.timer)
-    state = %{state | timer: Process.send_after(self(), :refresh, state.interval)}
-    {:noreply, Enum.reduce(targets, state, &start_read/2)}
+    reads = if peers != [] or state.demand, do: targets, else: peers
+    state = %{state | timer: Process.send_after(self(), :refresh, state.interval), demand: false}
+    {:noreply, Enum.reduce(reads, state, &start_read/2)}
+  end
+
+  defp demand(table) do
+    case Process.whereis(table) do
+      nil -> :ok
+      pid -> send(pid, :demand)
+    end
   end
 
   defp discard_removed(table, targets) do

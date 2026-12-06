@@ -75,6 +75,39 @@ defmodule Aiur.Gateway.SnapshotCacheTest do
     assert eventually(fn -> Enum.any?(SnapshotCache.gateways(__MODULE__), &(&1.name == "nook" and &1.connectivity == "error")) end)
   end
 
+  test "with no peers and no readers the local snapshot is not rebuilt on the timer" do
+    parent = self()
+    {:ok, clock} = Agent.start_link(fn -> 1_000 end)
+
+    start_supervised!(
+      {SnapshotCache,
+       name: __MODULE__,
+       entries: fn -> [] end,
+       local: fn ->
+         send(parent, :built)
+         %{gateway_id: "local-id", projects: []}
+       end,
+       clock: fn -> Agent.get(clock, & &1) end,
+       interval: 60_000}
+    )
+
+    assert_receive :built, 1_000
+    # Read the table directly: SnapshotCache.local/1 would itself count as demand.
+    assert eventually(fn -> match?([{:local, %{connectivity: "online"}}], :ets.lookup(__MODULE__, :local)) end)
+
+    # The startup refresh counts as demanded; the next idle refresh builds nothing.
+    send(__MODULE__, :refresh)
+    send(__MODULE__, :refresh)
+    assert %{jobs: jobs} = :sys.get_state(__MODULE__)
+    assert jobs == %{}
+    refute_received :built
+
+    # A read of a snapshot older than one interval rebuilds it at once.
+    Agent.update(clock, fn _ -> 61_000 end)
+    assert %{snapshot: %{"gateway_id" => "local-id"}} = SnapshotCache.local(__MODULE__)
+    assert_receive :built, 1_000
+  end
+
   test "a failed local rebuild is marked error, keeps its last snapshot and keeps one refresh timer" do
     {:ok, builds} = Agent.start_link(fn -> 0 end)
 

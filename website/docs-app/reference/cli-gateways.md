@@ -42,7 +42,7 @@ The hello answer contains `gateway_id`, `gateway_label`, `instance_key`, `build`
 
 Each ticket appears once per repository. Its owner comes from the cached GitHub ownership ref, and the row also names the gateway that supplied it. Queue entries, Commands, alerts, and budget observations retain their source gateway.
 
-Each daemon pulls its registered peers' snapshots every ten seconds using conditional GETs with ETags. It gives each peer three seconds. Reads use the cache immediately and do not make GitHub requests. When a peer becomes unreachable, its most recent data remains visible with the time since its last answer. The cache lasts for the current daemon session.
+Each daemon pulls its registered peers' snapshots every ten seconds using conditional GETs with ETags. It gives each peer three seconds. Reads use the cache immediately and do not make GitHub requests. When a peer becomes unreachable, its most recent data remains visible with the time since its last answer. The cache lasts for the current daemon session. With no registered peers, the daemon rebuilds its own snapshot only after something reads it, so an idle daemon does no periodic work for this view.
 
 A peer is `unreachable` only when the connection fails or it misses its three seconds. A peer that answers with something unusable, such as a different gateway id, a TLS pin mismatch, or an invalid or oversized snapshot, shows `error`; an invalid URL or token file in its registry entry shows `error` too. A peer that refuses the credential shows `refused`.
 
