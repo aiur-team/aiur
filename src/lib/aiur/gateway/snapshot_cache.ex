@@ -110,11 +110,17 @@ defmodule Aiur.Gateway.SnapshotCache do
     Process.cancel_timer(job.timer)
 
     if {job.key, job.entry} in lookup(state.table, :targets) do
-      :ets.insert(state.table, {job.key, update(job.cached, result, state.clock.())})
+      :ets.insert(state.table, {job.key, update(job.key, job.cached, result, state.clock.())})
     end
 
     %{state | jobs: jobs}
   end
+
+  # A peer that gives no usable answer is "unreachable", as in Aiur.Gateway.Status. The
+  # local build has no transport, so its failure stays cause-neutral. Keyed on :local,
+  # not the name, because a registry entry may itself be called "local".
+  defp update(:local, cached, :error, _now), do: %{cached | connectivity: "error"}
+  defp update(_key, cached, result, now), do: update(cached, result, now)
 
   defp update(cached, {:ok, snapshot, etag}, now) do
     %{cached | snapshot: snapshot, etag: etag, id: snapshot["gateway_id"], label: snapshot["gateway_label"] || cached.label, connectivity: "online", observed_at: now}
@@ -122,9 +128,6 @@ defmodule Aiur.Gateway.SnapshotCache do
 
   defp update(%{snapshot: snapshot} = cached, :not_modified, now) when is_map(snapshot), do: %{cached | connectivity: "online", observed_at: now}
   defp update(cached, :refused, _now), do: %{cached | snapshot: nil, etag: nil, observed_at: nil, connectivity: "refused"}
-  # A peer that gives no usable answer is "unreachable", as in Aiur.Gateway.Status. The
-  # local build has no transport, so its failure stays cause-neutral.
-  defp update(%{name: "local"} = cached, _failure, _now), do: %{cached | connectivity: "error"}
   defp update(cached, _failure, _now), do: %{cached | connectivity: "unreachable"}
 
   defp initial(:local, _entry) do
