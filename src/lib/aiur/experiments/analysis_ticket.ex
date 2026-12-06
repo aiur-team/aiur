@@ -26,6 +26,7 @@ defmodule Aiur.Experiments.AnalysisTicket do
     Skill: `.claude/skills/aiur-experiment/SKILL.md`.
 
     - Request revision: #{request["revision"]}. Before submitting refresh via `aiur experiments analyze #{id} --local --json`; follow its current mode and analysis type if superseded.
+    - Frozen inputs (spec, snapshots, report contract, events) are copied read-only to `.aiur-runtime/experiment/#{id}/` in your workspace; the `aiur` on your PATH is the daemon's own launcher.
     - Inputs: use the sanitized evidence in this brief and `aiur experiments events #{id} --json`.
     - In spec mode, use only baseline values and sample counts; never read post-period outcomes.
     - In report mode, use `aiur experiments show #{id} --json` and `aiur experiments stats #{id} --json` with its pinned snapshot.

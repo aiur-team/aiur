@@ -128,6 +128,7 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.experiment.*.*", "experiments"},
     # aiur/experiments/analyst.ex
     {"system.experiments.analyst_failed", "experiments"},
+    {"system.experiments.cli_version_mismatch", "experiments"},
     # aiur/experiments/capture.ex
     {"system.experiments.pack_invalid", "experiments"},
     # aiur/orchestrator/dispatcher/capacity.ex
