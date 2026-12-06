@@ -15,7 +15,7 @@ defmodule Aiur.AgentRunner.NoopFloorDescendantsTest do
   end
 
   test "a bash -c wrapper around the provider does not count" do
-    leader = spawn_tree("true; sleep 30")
+    leader = spawn_tree("true; sleep 30; true")
     refute NoopFloor.descendant_jobs?(leader)
   end
 
