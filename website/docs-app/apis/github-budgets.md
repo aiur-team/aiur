@@ -197,6 +197,9 @@ Those credentials have separate GitHub windows. Agent calls from local instances
 sharing the bot PAT now share that credential's budget through the daemon broker;
 the daemon's App pool remains separate.
 
+Under `tracker.github.publication: daemon` agents hold no PAT. Their governed
+`gh` reads are anonymous and meter against GitHub's anonymous Core allowance.
+
 Caller rows prefixed with `agent-shell:gh` are worker commands. With App auth, their spend belongs to the bot PAT's window. The resource ranking groups observed callers across credentials, so read those rows alongside the credential windows.
 
 GitHub's window is credential-wide, while daemon attribution covers only calls

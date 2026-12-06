@@ -1,24 +1,20 @@
 defmodule Aiur.Orchestrator.AgentTeardownTest do
   use Aiur.TestSupport
 
-  alias Aiur.GitHub.Labels
   alias Aiur.{Issue, Tracker, Workflow}
   alias Aiur.Orchestrator.{AgentTeardown, State}
+  alias Aiur.TicketLedger.Reasons
 
   test "teardown helpers tolerate absent process identifiers" do
     assert AgentTeardown.terminate_task(nil) == :ok
   end
 
-  test "terminal teardown clears transient reason labels and preserves blocked" do
-    write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "memory")
-    labels = Labels.reason_modifier_labels("agent")
-    Application.put_env(:aiur, :memory_tracker_issues, [%Issue{id: "7", identifier: "7", state: "done", labels: labels}])
-
-    state = %State{running: %{"7" => %{identifier: "7", issue: %Issue{id: "7", identifier: "7", labels: labels}}}}
+  test "terminal teardown clears worker-local wait evidence" do
+    assert :ok = Reasons.update("7", [], ["retrying", "paused-agent", "handed-off"])
+    state = %State{running: %{"7" => %{identifier: "7", issue: %Issue{id: "7", identifier: "7", labels: []}}}}
 
     assert %State{} = AgentTeardown.terminate_running_issue(state, "7", false)
-    assert {:ok, [%Issue{labels: labels}]} = Tracker.fetch_issue_states_by_ids(["7"])
-    assert Enum.sort(labels) == ["agent:blocked"]
+    assert Reasons.present("7") == []
   end
 
   test "teardown with no transient reason labels performs no label writes" do

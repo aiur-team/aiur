@@ -16,7 +16,7 @@ defmodule Aiur.Commands.OutcomeGate do
   """
 
   alias Aiur.Commands.Routing.Policy
-  alias Aiur.DecisionStore.ReadModel
+  alias Aiur.DecisionStore.Reads
   alias Aiur.Project.Context, as: ProjectContext
   alias Aiur.Signal.StoreOutage
 
@@ -50,7 +50,9 @@ defmodule Aiur.Commands.OutcomeGate do
     do: {:error, :outcome_evidence_unavailable}
 
   defp validate_current_handoff(labels, identifier, read, opts) do
-    result = validate_handoff(labels, identifier, read_current(read || (&ReadModel.current_decisions/0)))
+    ticket = Keyword.get(opts, :ticket, %{identifier: identifier})
+    read = read || fn -> Reads.handoff_commands(ticket, Keyword.get(opts, :decision_store, Aiur.DecisionStore)) end
+    result = validate_handoff(labels, identifier, read_current(read))
     unavailable? = result == {:error, :outcome_evidence_unavailable}
     key = {:outcome, ProjectContext.current_id()}
 
@@ -112,9 +114,14 @@ defmodule Aiur.Commands.OutcomeGate do
 
   defp open_creator_command?(decisions, identifier) do
     Enum.any?(for_ticket(decisions, identifier), fn decision ->
-      open?(decision) and Policy.needs_you?(decision)
+      open?(decision) and (Policy.needs_you?(decision) or pending_creator_route?(decision))
     end)
   end
+
+  # The request can be accepted before routing records its first delivery state.
+  defp pending_creator_route?(%{route_state: nil, audience: :creator}), do: true
+  defp pending_creator_route?(%{route_state: nil, audience: nil, authority: :human_required}), do: true
+  defp pending_creator_route?(_decision), do: false
 
   defp open_executor_command?(decisions, identifier) do
     Enum.any?(for_ticket(decisions, identifier), fn decision ->

@@ -36,6 +36,34 @@ defmodule Aiur.GitHub.HumanReviewGateTest do
   end
 
   describe "verify_human_review_ready/2" do
+    test "publication status returns current merge and review decisions from daemon-authenticated GraphQL" do
+      request_fun = fn request ->
+        assert request.method == :post
+        assert request.caller == "publication_agent_pr_status"
+        assert request.body["query"] =~ "headRefOid mergeable reviewDecision"
+        assert request.body["variables"] == %{"owner" => "owner", "name" => "repo", "number" => 42}
+
+        {:ok,
+         %{
+           status: 200,
+           body: %{
+             "data" => %{
+               "repository" => %{
+                 "pullRequest" => %{
+                   "headRefOid" => @tested_head,
+                   "mergeable" => "CONFLICTING",
+                   "reviewDecision" => "CHANGES_REQUESTED"
+                 }
+               }
+             }
+           }
+         }}
+      end
+
+      assert {:ok, %{head_sha: @tested_head, mergeable: "CONFLICTING", review_decision: "CHANGES_REQUESTED"}} =
+               HumanReviewGate.publication_status(42, token: "daemon-token", request_fun: request_fun)
+    end
+
     test "returns :ok when the canonical aiur/<issue> PR has zero unaddressed thread comments" do
       request_fun = fn req ->
         cond do

@@ -43,7 +43,9 @@ defmodule Aiur.AgentControlCapacityBindingTest do
     }
 
     output = capture_io(fn -> AgentControlCLI.status(fleet_view: {:ok, snapshot, %{status: :current}}) end)
-    assert output =~ "AGENTS 6/20 (binding: awaiting dispatch; ceiling: AIMD envelope 9)"
+
+    assert output =~
+             "AGENTS 6/9 (session max=20; configured max=16; binding: awaiting dispatch; ceiling: AIMD envelope 9)"
 
     telemetry_fixture = Path.expand("../../fixtures/run_telemetry", __DIR__)
     telemetry_root = Aiur.TestSupport.tmp_root!("capacity-binding-analytics")

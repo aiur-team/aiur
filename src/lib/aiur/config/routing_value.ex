@@ -85,6 +85,25 @@ defmodule Aiur.Config.RoutingValue do
   def routing_backend(value) when is_binary(value), do: value |> split_routing_value() |> elem(0)
   def routing_backend(_value), do: nil
 
+  @doc "The account an `agent.priority` entry pins (`claude@everdred`), or nil. It follows the model and precedes `+remote`."
+  @spec routing_account(String.t() | term()) :: String.t() | nil
+  def routing_account(value) when is_binary(value) do
+    case value |> String.replace_suffix("+remote", "") |> String.split("@", parts: 2) do
+      [_, account] when account != "" -> account
+      _ -> nil
+    end
+  end
+
+  def routing_account(_value), do: nil
+
+  @doc "The routing value without its `@account` segment; the `+remote` flag is kept."
+  @spec strip_account(String.t()) :: String.t()
+  def strip_account(value) do
+    remote = if routing_remote_flag?(value), do: "+remote", else: ""
+    value |> strip_remote_flag() |> Kernel.<>(remote)
+  end
+
+  # Drops `+remote` and any `@account`, leaving backend[:model[:effort]].
   @spec strip_remote_flag(String.t()) :: String.t()
-  def strip_remote_flag(value), do: String.replace_suffix(value, "+remote", "")
+  def strip_remote_flag(value), do: value |> String.replace_suffix("+remote", "") |> String.split("@", parts: 2) |> hd()
 end

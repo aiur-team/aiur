@@ -61,3 +61,17 @@ test('J12 a stale cap has a visible cue instead of claiming a live ETA', () => {
   D.capacity.stale = false
   assert.deepEqual(etaLabel(D), { text: '2 to go · ETA 4h', title: 'at 4 agents' })
 })
+test('remaining work and ETA exclude deferred and blocked tickets', () => {
+  const D = data([])
+  D.plan = [
+    { id: '1', est: 8 },
+    { id: '2', est: 100 },
+    { id: '3', est: 60 },
+    { src: { kind: 'pack' }, est: 40 }
+  ]
+  D.now = [{ id: '4' }, { id: '5' }]
+  D.remaining_work = { excluded: ['2', '3', '5'], deferred: 3 }
+  assert.deepEqual(etaLabel(D), { text: '2 to go · ETA ≥2h · 3 deferred', title: 'at 4 agents' })
+  D.sources.open_tickets = { truncated: true }
+  assert.equal(etaLabel(D).text, '2 to go · ETA ≥2h · ≥3 deferred')
+})

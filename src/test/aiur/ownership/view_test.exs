@@ -120,6 +120,8 @@ defmodule Aiur.Ownership.ViewTest do
       ownership_enabled: true,
       ownership_self: %{gateway_id: @gateway, daemon_key: "daemon"},
       grace_ms: 0,
+      blocked_ticket_ids_fun: fn -> {:ok, MapSet.new()} end,
+      blocked_by_hydrator: &{:ok, &1},
       open_pr_fetcher: fn _ -> {:ok, nil} end,
       create_comment_fun: fn _, _ -> :ok end,
       emit_alert_fun: fn _, _ -> :ok end,

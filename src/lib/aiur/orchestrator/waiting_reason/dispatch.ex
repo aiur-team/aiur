@@ -32,6 +32,7 @@ defmodule Aiur.Orchestrator.WaitingReason.Dispatch do
     already_running: {:bookkeeping, "Agent", "The current turn ends"},
     auto_resume_pending: {:bookkeeping, "Dispatcher", "The scheduled resume is processed"},
     retry_backoff: {:retry_backoff, "Dispatcher", "The scheduled retry is due"},
+    claim_churn_backoff: {:retry_backoff, "Dispatcher", "The claim churn backoff expires"},
     dispatch_pending: {:bookkeeping, "Dispatcher", "The pending dispatch task finishes"},
     model_fallback_waiting: {:bookkeeping, "Dispatcher", "Model fallback completes"},
     workspace_ownership_waiting: {:bookkeeping, "Dispatcher", "Workspace ownership is released"},
@@ -86,15 +87,25 @@ defmodule Aiur.Orchestrator.WaitingReason.Dispatch do
   def classify(reason), do: Map.fetch(@reasons, reason)
 
   @spec for_row(map(), State.t(), DateTime.t()) :: map() | nil
+  def for_row(%{lifecycle_status: "deferred", waiting_reason: waiting} = row, state, _now)
+      when waiting in [:waiting_for_dependency, :waiting_for_human] do
+    reason = decision_reason(fallback(waiting), state.blocked_ticket_ids)
+    wait(row, reason, nil)
+  end
+
   def for_row(%{tracker_state: tracker_state, issue_id: id} = row, state, now) do
     if DispatchPolicy.normalize_issue_state(tracker_state) == "todo" do
       {reason, since} = observed(row, state, id, now)
-      {kind, owner, release} = classification(reason)
-      %{kind: kind, owner: owner(row, reason, owner), since: since, release: release, reason: reason_code(reason), gate?: kind != :bookkeeping}
+      wait(row, reason, since)
     end
   end
 
   def for_row(_row, _state, _now), do: nil
+
+  defp wait(row, reason, since) do
+    {kind, owner, release} = classification(reason)
+    %{kind: kind, owner: owner(row, reason, owner), since: since, release: release, reason: reason_code(reason), gate?: kind != :bookkeeping}
+  end
 
   defp reason_code(reason) when is_tuple(reason) and tuple_size(reason) > 0, do: reason_code(elem(reason, 0))
   defp reason_code(reason) when is_atom(reason), do: reason

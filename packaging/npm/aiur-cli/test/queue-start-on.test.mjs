@@ -42,3 +42,11 @@ test("set enforces required arguments and remains guarded in agent workspaces", 
 test("start-on is restricted to add and set, default to set", () => {
   for (const args of [["remove", "12", "--start-on", "pr_opened"], ["show", "--start-on", "pr_opened"], ["add", "12", "--start-on", "default"]]) assert.equal(run(args).status, 64);
 });
+test("--help and -h print usage and exit 0 at top level and per subcommand, even in agent workspaces", () => {
+  for (const args of [["--help"], ["-h"], ["reorder", "--help"], ["add", "12", "-h"], ["clear", "--help"]]) {
+    const result = run(args, "/workspace");
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^aiur: queue expects show, add, set, remove, reorder/);
+    assert.equal(result.stderr, "");
+  }
+});

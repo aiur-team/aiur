@@ -72,6 +72,8 @@ defmodule Aiur.Orchestrator.DispatchCandidates do
     end
   end
 
+  defp open_blocker?(%Issue{is_blocked: false}, _terminal_states, _identity_issue), do: false
+
   defp open_blocker?(%Issue{state: state, blocked_by: blockers} = hydrated, terminal_states, identity_issue)
        when is_binary(state) and is_list(blockers) do
     hydrated = %{hydrated | identifier: identity_issue.identifier || hydrated.identifier, id: identity_issue.id || hydrated.id}

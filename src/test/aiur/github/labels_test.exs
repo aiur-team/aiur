@@ -28,7 +28,7 @@ defmodule Aiur.GitHub.LabelsTest do
       assert "agent:watch" in labels
       assert "agent:paused" in labels
       assert "agent:parked" in labels
-      assert "agent:rate-limit-fallback" in labels
+      refute "agent:rate-limit-fallback" in labels
       refute "agent:watch" in Labels.state_labels("agent")
       refute "agent:paused" in Labels.state_labels("agent")
       refute "agent:parked" in Labels.state_labels("agent")
@@ -44,7 +44,7 @@ defmodule Aiur.GitHub.LabelsTest do
                ~w(todo in-progress ci-wait human-review rework merging done error cancelled budget-exhausted)
 
       assert Labels.reason_modifier_labels("agent") == Enum.map(expected_modifiers, &("agent:" <> &1))
-      assert Enum.all?(expected_modifiers, &(("agent:" <> &1) in labels))
+      refute Enum.any?(expected_modifiers, &(("agent:" <> &1) in labels))
       assert Enum.all?(expected_modifiers, &Labels.reason_modifier_suffix?/1)
       assert Enum.all?(expected_modifiers, &Labels.marker_suffix?/1)
       assert Enum.all?(expected_modifiers, &(("agent:" <> &1) not in Labels.state_labels("agent")))
@@ -120,7 +120,7 @@ defmodule Aiur.GitHub.LabelsTest do
     test "fallback labels accept an explicitly configured registered pair" do
       labels = Labels.required_rate_limit_fallback_labels("aiur", "claude", "codex")
 
-      assert "aiur:rate-limit-fallback" in labels
+      refute "aiur:rate-limit-fallback" in labels
       assert "model:codex" in labels
       refute "model:claude-repl" in labels
     end

@@ -47,12 +47,49 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
       case coordination.ci_wait_pr_fetcher.(issue_id) do
         # #8102: ci-wait only wakes on CI events, which never come without a PR carrying the local work.
         {:ok, nil} when state_name == "ci-wait" -> unpublished("there is no open pull request for this ticket")
+        {:ok, nil} when state_name == "human-review" -> verify_command_raised(coordination, issue_id)
         {:ok, pr} -> verify_fetched_pr(coordination, issue_id, state_name, pr)
         _unavailable -> unreadable_pr(coordination, state_name)
       end
     else
       with :ok <- AgentReviewHandoff.verify_snapshot(Map.get(coordination, :agent_review_snapshot, :skip), nil), do: receipt(coordination, nil, %{})
     end
+  end
+
+  # #8691: with no PR, human-review is only for a real operator decision, which is a raised Command.
+  defp verify_command_raised(coordination, issue_id) do
+    identifier = Map.get(coordination, :outcome_gate_identifier, issue_id)
+
+    case handoff_commands(coordination, identifier) do
+      [_ | _] -> receipt(coordination, nil, %{})
+      [] -> no_pr_review()
+      :unavailable -> {:error, :handoff_commands_unavailable}
+    end
+  end
+
+  defp handoff_commands(%{open_commands_fun: read}, identifier) when is_function(read, 1) do
+    case read.([identifier]) do
+      {:ok, commands} -> commands
+      {:error, _reason} -> :unavailable
+    end
+  end
+
+  defp handoff_commands(coordination, identifier) do
+    opts = Map.get(coordination, :outcome_outage_opts, [])
+    ticket = Keyword.get(opts, :ticket, %{identifier: identifier})
+
+    case Commands.handoff_commands(ticket, Keyword.get(opts, :decision_store, Commands.default_store())) do
+      :unavailable -> :unavailable
+      commands -> Enum.filter(commands, &(&1.decision_status in [:open, :deferred]))
+    end
+  end
+
+  defp no_pr_review do
+    {:error,
+     {:no_pr_for_human_review,
+      "Cannot move this ticket to human-review: it has no open pull request and no open Command. " <>
+        "If a transient hold (such as a GitHub budget hold with a reset time) stopped you, retry after it ends. " <>
+        "Otherwise open the PR, or raise a Command if an operator decision is the real blocker."}}
   end
 
   defp unreadable_pr(coordination, state_name) do
@@ -99,13 +136,13 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
   # Only a local checkout root is inspected; a remote worker's path or an unreadable checkout fails open.
   defp verify_published(%{handoff_workspace: workspace}, pr) when is_binary(workspace) do
     with true <- File.exists?(Path.join(workspace, ".git")),
-         {status, 0} <- System.cmd("git", ["-C", workspace, "status", "--porcelain"], stderr_to_stdout: true),
+         {status, 0} <- System.cmd("git", ["-C", workspace, "status", "--porcelain", "-z", "--untracked-files=all"], stderr_to_stdout: true),
          {head, 0} <- System.cmd("git", ["-C", workspace, "rev-parse", "HEAD"], stderr_to_stdout: true) do
       head = String.trim(head)
       pr_head = ReworkGate.head_sha(pr)
 
       cond do
-        String.trim(status) != "" -> unpublished("the workspace has uncommitted or untracked changes")
+        unpublished_changes?(status) -> unpublished("the workspace has uncommitted or untracked changes")
         is_binary(pr_head) and String.downcase(pr_head) != String.downcase(head) -> unpublished("local HEAD #{head} is not the PR head #{pr_head}")
         true -> :ok
       end
@@ -115,6 +152,12 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
   end
 
   defp verify_published(_coordination, _pr), do: :ok
+
+  defp unpublished_changes?(status) do
+    status
+    |> :binary.split(<<0>>, [:global, :trim_all])
+    |> Enum.any?(&(not Regex.match?(~r|\A\?\? (?:[^/]+/)*core(?:\.[0-9]+)?\z|, &1)))
+  end
 
   defp unpublished(why) do
     {:error,

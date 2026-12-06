@@ -279,7 +279,7 @@ defmodule Aiur.Orchestrator.QueueSetsDispatchTest do
       [] ->
         state
 
-      [ref] ->
+      [ref | _] ->
         receive_barrier({^ref, result})
         {:handled, next} = TrackerTasks.result(state, ref, result)
         drain(next)

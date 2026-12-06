@@ -52,8 +52,8 @@ every blocker push is an integration signal.
    plus your own touched tests. In Aiur, use `mix aiur.affected_tests` with
    the old SHA as its base; include tests identified by the incoming diff and
    run the selected tests with
-   `--max-cases 4`. After a rewrite, verify the PR is still draft and push
-   your existing branch with `--force-with-lease`; otherwise push normally.
+   `--max-cases 4`. After a rewrite, verify the PR is still draft and hand the
+   resulting commit to the daemon with `aiur_publish` action `publish`.
    Publish only after tests pass and mark validation passed in the workpad.
    If tests fail, retain the new integrated SHA and record validation failed.
    If a merge or rebase conflict cannot be resolved while preserving both
@@ -69,7 +69,8 @@ every blocker push is an integration signal.
    conflict, not a dependency-readiness pause.
 4. **Keep the PR draft and stacked.** With one unmerged blocker, use its branch
    as the PR base; with several, use `$AIUR_BASE_BRANCH`, as the prompt block
-   directs. While any blocker PR is unmerged, never run `gh pr ready` or move
+   directs. While any blocker PR is unmerged, never call `aiur_publish` action
+   `ready` or move
    to `agent:ci-wait` or `agent:human-review`, even if your own work and
    draft checks are complete.
 5. **Own work done, blocker unmerged: park.** Leave the published PR draft,
@@ -91,7 +92,7 @@ every blocker push is an integration signal.
    using step 1 and reintegrate any missing heads: a plain rebase drops merge
    commits and can remove another blocker. Refresh the workpad boundaries before
    validation. Inspect the resulting diff to ensure your changes remain, rerun
-   affected tests and push the draft with `--force-with-lease`. If another blocker is
+   affected tests and publish the updated commit through `aiur_publish`. If another blocker is
    unmerged, keep the PR draft and follow steps 2–5; only after all blockers
    merge may you use the normal ready/CI handoff.
 
@@ -111,7 +112,7 @@ every blocker push is an integration signal.
 
 ## When the real implementation arrives
 
-The blocker must commit and push the dependency before emitting readiness. Its
+The blocker must commit and publish the dependency through `aiur_publish` before emitting readiness. Its
 final `unblocked` payload must carry the same validated `ref` and `sha` as that
 push. Aiur accepts it as readiness only after a matching validated branch-push
 event has been observed, so readiness and the exact code to consume agree.
@@ -126,7 +127,7 @@ cue; never infer readiness from the push alone. Then:
 3. **If the branch contains usable code, stack on it.** Commit your WIP if needed, then rebase or merge onto the fetched blocker ref instead of waiting for main. If the blocker PR is still open, open your PR against the blocker branch.
 4. **Replace the stub.** Delete your temporary stub and import/use the real function. Do not push a branch that replaces blocker-owned files with local placeholders.
 5. **Summarize what you adopted.** In your workpad or PR notes, say which blocker diff/export you found and which helper/API you integrated.
-6. **Run your tests, commit, and push.** They were green against the stub; verify they're still green against the real implementation, then publish the integrated commit before announcing readiness.
+6. **Run your tests, commit, and publish.** They were green against the stub; verify they're still green against the real implementation, then publish the integrated commit through `aiur_publish` before announcing readiness.
 7. **Required: emit `unblocked` again** without `temporary_stub`, carrying the
    exact ref and SHA you just pushed. This is also a
    single-attempt fire-and-forget call: enqueue it and continue without waiting,

@@ -183,6 +183,14 @@ defmodule Aiur.GitHub.Transport.OffProcess do
         Process.demonitor(monitor_ref, [:flush])
         result
 
+      {Transport, ^worker, {:raised, :error, {:case_clause, {tag, ref, _}}, _stacktrace}}
+      when tag in [:status, :headers, :data, :done] and is_reference(ref) ->
+        # Finch matched a response entry from a stale pooled connection against
+        # a new request. Re-raising crashes the tracker task and loses the poll;
+        # a named transport error lets it retry on the next poll.
+        Process.demonitor(monitor_ref, [:flush])
+        {:error, {:finch_stray_response, tag}}
+
       {Transport, ^worker, {:raised, kind, reason, stacktrace}} ->
         Process.demonitor(monitor_ref, [:flush])
         :erlang.raise(kind, reason, stacktrace)

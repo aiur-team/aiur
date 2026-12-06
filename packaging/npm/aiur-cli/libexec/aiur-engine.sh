@@ -86,7 +86,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur --bg [--no-dashboard] [--executor] [--debug]   start detached; dashboard on unless suppressed
        aiur ci-report FILE   submit local CI retry or flake repair evidence
        aiur stop             stop the running session
-       aiur restart [--keep-agents] [--no-build] [run flags]  prepare the build, stop, start again (detached)
+       aiur restart [--keep-agents [--allow-plain-fallback]] [--no-build] [run flags]  prepare the build, stop, start again (detached)
        aiur status [--handoff [--json]]  show agent status or last handoff
        aiur agents [--json]   show each agent's state + current activity
        aiur command [cancel <pending-id> | <decision-id> [--option id|--custom-response text [--relayed --quote words]]]  list, show, answer, or cancel a pending Command

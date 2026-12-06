@@ -116,7 +116,7 @@ defmodule Aiur.AgentRunner.HandoffBodyGateTest do
         open_pr_fetcher: fn _ -> {:ok, pr} end,
         reviews_fetcher: fn 7902 -> {:ok, []} end,
         pull_request_approval_fetcher: fn 7902 -> {:error, :not_found} end,
-        commit_ci_status_fetcher: fn @head -> {:ok, %{check_runs: [%{"status" => "queued"}], commit_status: %{}}} end
+        commit_ci_status_fetcher: fn @head -> {:ok, %{check_runs: [%{"status" => "completed"}], commit_status: %{}}} end
       ]
     }
 
@@ -127,6 +127,56 @@ defmodule Aiur.AgentRunner.HandoffBodyGateTest do
 
     assert_received {:memory_tracker_state_update, ^identifier, "error"}
     refute_received {:memory_tracker_state_update, ^identifier, "human-review"}
+  end
+
+  for {status, expected} <- [{"in_progress", "ci-wait"}, {"completed", "error"}] do
+    # Settled CI keeps the old stop: stale body evidence refuses the handoff.
+    test "a no-op bound with #{status} CI at the open PR head ends in #{expected} (#8740)" do
+      identifier = "8740-#{unquote(status)}-#{System.unique_integer([:positive])}"
+      use_memory_tracker!(self())
+      issue = %Aiur.Issue{id: "gid-#{identifier}", identifier: identifier, state: "in-progress", labels: ["agent:in-progress"]}
+      Application.put_env(:aiur, :memory_tracker_issues, [issue])
+      pr = %{"number" => 8740, "body" => body(@stale_head, "- `mix test` -> passed"), "head" => %{"sha" => @head}}
+      runs = [%{"status" => unquote(status)}]
+
+      context = %{
+        workspace: nil,
+        worker_host: nil,
+        turn_number: 3,
+        max_turns: 12,
+        opts: [open_pr_fetcher: fn _ -> {:ok, pr} end, commit_ci_status_fetcher: fn @head -> {:ok, %{check_runs: runs, commit_status: %{}}} end]
+      }
+
+      expected = unquote(expected)
+
+      assert {:completed, %Aiur.Issue{state: ^expected}} =
+               TurnCompletion.complete_noop_bound_without_handoff(context, issue, %{consecutive_noops: 3}, %{workspace: {:unavailable, :test}}, 3)
+
+      assert_received {:memory_tracker_state_update, ^identifier, ^expected}
+    end
+  end
+
+  test "a no-op bound with an open draft PR ends in rework with an explanatory comment (#8743)" do
+    identifier = "8743-#{System.unique_integer([:positive])}"
+    use_memory_tracker!(self())
+    issue = %Aiur.Issue{id: "gid-#{identifier}", identifier: identifier, state: "in-progress", labels: ["agent:in-progress"]}
+    Application.put_env(:aiur, :memory_tracker_issues, [issue])
+    pr = %{"number" => 8743, "draft" => true, "body" => body(@stale_head, "- `mix test` -> passed"), "head" => %{"sha" => @head}}
+
+    context = %{
+      workspace: nil,
+      worker_host: nil,
+      turn_number: 3,
+      max_turns: 12,
+      opts: [open_pr_fetcher: fn _ -> {:ok, pr} end, commit_ci_status_fetcher: fn @head -> {:ok, %{check_runs: [%{"status" => "completed"}], commit_status: %{}}} end]
+    }
+
+    assert {:completed, %Aiur.Issue{state: "rework"}} =
+             TurnCompletion.complete_noop_bound_without_handoff(context, issue, %{consecutive_noops: 3}, %{workspace: {:unavailable, :test}}, 3)
+
+    assert_received {:memory_tracker_state_update, ^identifier, "rework"}
+    assert_received {:memory_tracker_comment, _issue_id, comment}
+    assert comment =~ "mark the PR ready"
   end
 
   defp use_memory_tracker!(recipient) do

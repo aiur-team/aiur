@@ -5,7 +5,7 @@ defmodule Aiur.Config.Schema.AgentValidation do
 
   alias Aiur.Config.BackendCatalog
   alias Aiur.Config.RoutingValue
-  alias Aiur.Config.Schema.CommandSandbox
+  alias Aiur.Config.Schema.{CommandSandbox, PriorityAccounts}
   alias Aiur.Config.SkillsMapping
 
   @doc false
@@ -134,11 +134,15 @@ defmodule Aiur.Config.Schema.AgentValidation do
   """
   @spec validate_agent_priority(Ecto.Changeset.t(), atom()) :: Ecto.Changeset.t()
   def validate_agent_priority(changeset, field) do
+    account_context = {get_field(changeset, :accounts) || %{}, get_field(changeset, :account_selection)}
+
     validate_change(changeset, field, fn ^field, routes ->
       known = BackendCatalog.known_backends()
 
       if routes == Enum.uniq(routes) do
-        routes |> Enum.find_value(&priority_route_error(field, known, &1)) |> List.wrap()
+        routes
+        |> Enum.find_value(&(priority_route_error(field, known, &1) || PriorityAccounts.error(field, account_context, &1)))
+        |> List.wrap()
       else
         [{field, "must not contain duplicate routes"}]
       end
@@ -226,7 +230,15 @@ defmodule Aiur.Config.Schema.AgentValidation do
       else: [{field, "routing list for complexity #{inspect(level)} must not repeat a route: #{inspect(values)}"}]
   end
 
-  defp routing_errors(field, known, level, value) do
+  defp routing_errors(field, known, level, value) when is_binary(value) do
+    if String.contains?(value, "@"),
+      do: [{field, "#{inspect(value)} names an account; `backend@account` is valid only in agent.priority"}],
+      else: routing_value_errors(field, known, level, value)
+  end
+
+  defp routing_errors(field, known, level, value), do: routing_value_errors(field, known, level, value)
+
+  defp routing_value_errors(field, known, level, value) do
     cond do
       not is_integer(level) or level <= 0 ->
         [{field, "complexity levels must be positive integers"}]

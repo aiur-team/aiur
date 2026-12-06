@@ -104,11 +104,16 @@ defmodule Aiur.ReviewPolicy do
   defp missing_review(pr, head, reviews) do
     author = get_in(pr, ["user", "login"])
 
-    if not Enum.any?(reviews, &worker_review_at?(&1, head, author)), do: "no `Agent review at #{head}` PR review comment from the PR author"
+    daemon = Aiur.GitHub.Config.daemon_account()
+
+    if not Enum.any?(reviews, &worker_review_at?(&1, head, author, daemon)), do: "no current-head `Agent review at #{head}` from the PR author or configured daemon identity"
   end
 
-  defp worker_review_at?(review, head, author) do
-    is_binary(author) and review["state"] == "COMMENTED" and review["commit_id"] == head and get_in(review, ["user", "login"]) == author and
+  defp worker_review_at?(review, head, author, daemon) do
+    reviewer = review["user"] || %{}
+    trusted_actor = is_binary(reviewer["login"]) and reviewer["login"] in [author, daemon]
+
+    trusted_actor and review["state"] == "COMMENTED" and review["commit_id"] == head and
       review_body_at?(review["body"], head)
   end
 
@@ -121,7 +126,7 @@ defmodule Aiur.ReviewPolicy do
     |> Enum.reverse()
     |> Enum.find_value(fn review ->
       oid = review["commit_id"]
-      if is_binary(oid) and worker_review_at?(review, oid, author), do: oid
+      if is_binary(oid) and worker_review_at?(review, oid, author, Aiur.GitHub.Config.daemon_account()), do: oid
     end)
     |> case do
       ^head -> nil
