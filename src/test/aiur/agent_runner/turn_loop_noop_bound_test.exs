@@ -66,6 +66,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopBoundTest do
                  max_turns: nil,
                  workspace_probe: unchanging_probe(),
                  max_consecutive_noop_turns: 3,
+                 noop_floor_ms: 0,
                  noop_backoff_ms: 0,
                  open_pr_fetcher: fn _ -> {:ok, %{"head" => %{"sha" => "new-head"}}} end,
                  commit_ci_status_fetcher: fn _ -> {:ok, %{check_runs: [], commit_status: %{"state" => "success"}}} end
@@ -87,6 +88,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopBoundTest do
                  max_turns: nil,
                  workspace_probe: unchanging_probe(),
                  max_consecutive_noop_turns: 3,
+                 noop_floor_ms: 0,
                  noop_backoff_ms: 0,
                  rework_head_sha: "existing-head",
                  open_pr_fetcher: fn _ -> {:ok, %{"head" => %{"sha" => "existing-head"}}} end
@@ -110,6 +112,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopBoundTest do
                    max_turns: nil,
                    workspace_probe: unchanging_probe(),
                    max_consecutive_noop_turns: 3,
+                   noop_floor_ms: 0,
                    noop_backoff_ms: 0,
                    open_pr_fetcher: fn _ -> {:ok, %{"head" => %{"sha" => "new-head"}}} end,
                    commit_ci_status_fetcher: fn _ -> {:ok, %{check_runs: [%{"status" => status}], commit_status: %{}}} end
@@ -118,6 +121,31 @@ defmodule Aiur.AgentRunner.TurnLoopNoopBoundTest do
         identifier = issue.identifier
         assert_receive {:memory_tracker_state_update, ^identifier, "ci-wait"}, 1000
       end
+    end
+
+    test "no error while the wall-clock floor has not elapsed", ctx do
+      assert_keeps_waiting(ctx, noop_floor_ms: 3_600_000)
+    end
+
+    test "no error while a background process is live", ctx do
+      assert_keeps_waiting(ctx, noop_floor_ms: 0, background_probe: fn _w, _h -> true end)
+    end
+
+    test "errors a genuine stall once cap and floor are met", ctx do
+      use_memory_tracker!(self())
+      issue = %{ctx.issue | state: "in-progress", labels: ["agent:in-progress"]}
+
+      assert {:completed, %{state: "error"}} =
+               run_loop(%{ctx | issue: issue},
+                 run_turn: fn _s, _p, _i, _o -> {:ok, %{session_id: "noop-stall"}} end,
+                 max_turns: nil,
+                 workspace_probe: unchanging_probe(),
+                 max_consecutive_noop_turns: 2,
+                 noop_floor_ms: 0,
+                 background_probe: fn _workspace, _host -> false end,
+                 noop_backoff_ms: 0,
+                 open_pr_fetcher: fn _ -> {:ok, nil} end
+               )
     end
 
     test "keeps a no-PR active ticket out of human review and records the reason", ctx do
@@ -130,6 +158,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopBoundTest do
                  max_turns: nil,
                  workspace_probe: unchanging_probe(),
                  max_consecutive_noop_turns: 3,
+                 noop_floor_ms: 0,
                  noop_backoff_ms: 0,
                  open_pr_fetcher: fn _ -> {:ok, nil} end
                )
@@ -156,6 +185,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopBoundTest do
                  max_turns: nil,
                  workspace_probe: unchanging_probe(),
                  max_consecutive_noop_turns: 3,
+                 noop_floor_ms: 0,
                  noop_backoff_ms: 0,
                  rework_head_sha: "before-push",
                  open_pr_fetcher: fn _ -> {:ok, %{"head" => %{"sha" => "after-push"}}} end,
@@ -194,6 +224,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopBoundTest do
                  max_turns: nil,
                  workspace_probe: unchanging_probe(),
                  max_consecutive_noop_turns: 3,
+                 noop_floor_ms: 0,
                  noop_backoff_ms: 0,
                  rework_head_sha: dispatch_opts[:rework_head_sha],
                  open_pr_fetcher: fn _ -> {:ok, %{"head" => %{"sha" => "after-push"}}} end,
@@ -222,6 +253,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopBoundTest do
                  max_turns: nil,
                  workspace_probe: unchanging_probe(),
                  max_consecutive_noop_turns: 3,
+                 noop_floor_ms: 0,
                  noop_backoff_ms: 0,
                  rework_head_sha: "before-push",
                  open_pr_fetcher: fn _ -> {:ok, %{"head" => %{"sha" => "after-push"}}} end,
@@ -244,6 +276,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopBoundTest do
                  max_turns: nil,
                  workspace_probe: unchanging_probe(),
                  max_consecutive_noop_turns: 3,
+                 noop_floor_ms: 0,
                  noop_backoff_ms: 0,
                  rework_head_sha: "before-push",
                  open_pr_fetcher: fn _ -> {:error, :rate_limited} end
@@ -263,6 +296,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopBoundTest do
                  max_turns: nil,
                  workspace_probe: unchanging_probe(),
                  max_consecutive_noop_turns: 3,
+                 noop_floor_ms: 0,
                  noop_backoff_ms: 0,
                  rework_head_sha: "before-push",
                  open_pr_fetcher: fn _ -> {:ok, %{"head" => %{"sha" => "after-push"}}} end,
@@ -283,6 +317,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopBoundTest do
                  max_turns: nil,
                  workspace_probe: unchanging_probe(),
                  max_consecutive_noop_turns: 3,
+                 noop_floor_ms: 0,
                  noop_backoff_ms: 0,
                  rework_head_sha: :lookup_failed,
                  open_pr_fetcher: fn _ -> {:ok, %{"head" => %{"sha" => "same-head"}}} end,
@@ -309,6 +344,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopBoundTest do
                  max_turns: nil,
                  workspace_probe: unchanging_probe(),
                  max_consecutive_noop_turns: 3,
+                 noop_floor_ms: 0,
                  noop_backoff_ms: 0,
                  rework_head_sha: "same-head",
                  open_pr_fetcher: fn _ -> {:ok, %{"head" => %{"sha" => "same-head"}}} end
@@ -330,6 +366,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopBoundTest do
           max_turns: nil,
           workspace_probe: unchanging_probe(),
           max_consecutive_noop_turns: 3,
+          noop_floor_ms: 0,
           noop_backoff_ms: 0,
           rework_head_sha: head,
           open_pr_fetcher: fn _ -> {:ok, %{"number" => 42, "head" => %{"sha" => head}}} end,
@@ -387,6 +424,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopBoundTest do
                  max_turns: nil,
                  workspace_probe: unchanging_probe(),
                  max_consecutive_noop_turns: 3,
+                 noop_floor_ms: 0,
                  noop_backoff_ms: 0
                )
 
@@ -412,6 +450,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopBoundTest do
                  max_turns: nil,
                  workspace_probe: unchanging_probe(),
                  max_consecutive_noop_turns: 3,
+                 noop_floor_ms: 0,
                  noop_backoff_ms: 0,
                  open_pr_fetcher: fn _ -> {:ok, nil} end
                )
@@ -450,6 +489,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopBoundTest do
                  max_turns: 8,
                  workspace_probe: probe,
                  max_consecutive_noop_turns: 3,
+                 noop_floor_ms: 0,
                  noop_backoff_ms: 0
                )
 
@@ -459,6 +499,32 @@ defmodule Aiur.AgentRunner.TurnLoopNoopBoundTest do
       log = if File.exists?(log_path), do: File.read!(log_path), else: ""
       refute log =~ "noop_turns_bounded"
     end
+  end
+
+  defp assert_keeps_waiting(ctx, extra) do
+    use_memory_tracker!(self())
+    issue = %{ctx.issue | state: "in-progress", labels: ["agent:in-progress"]}
+    {:ok, turns} = Agent.start_link(fn -> 0 end)
+
+    opts =
+      [
+        run_turn: fn _s, _p, _i, _o ->
+          Agent.update(turns, &(&1 + 1))
+          {:ok, %{session_id: "noop-wait"}}
+        end,
+        max_turns: nil,
+        workspace_probe: unchanging_probe(),
+        max_consecutive_noop_turns: 2,
+        noop_backoff_ms: 0,
+        open_pr_fetcher: fn _ -> {:ok, nil} end
+      ] ++ extra
+
+    task = Task.async(fn -> run_loop(%{ctx | issue: issue}, opts) end)
+    assert Enum.any?(1..200, fn _ -> Process.sleep(25) && Agent.get(turns, & &1) >= 5 end)
+    assert Task.yield(task, 0) == nil
+    Task.shutdown(task, :brutal_kill)
+    identifier = issue.identifier
+    refute_received {:memory_tracker_state_update, ^identifier, "error"}
   end
 
   defp unchanging_probe, do: fn _workspace, _worker_host -> {:ok, "unchanged-workspace"} end

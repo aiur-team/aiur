@@ -121,6 +121,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopWaitTest do
             run_turn: fn _s, _p, _i, _o -> {:ok, %{session_id: "noop-park-rework"}} end,
             workspace_probe: fn _workspace, _worker_host -> {:ok, "unchanged-workspace"} end,
             max_consecutive_noop_turns: 3,
+            noop_floor_ms: 0,
             noop_park_timeout_ms: 0,
             rework_head_sha: "fixed-head",
             open_pr_fetcher: fn _ -> {:ok, %{"number" => 42, "head" => %{"sha" => "fixed-head"}}} end,
@@ -174,6 +175,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopWaitTest do
             run_turn: fn _s, _p, _i, _o -> {:ok, %{session_id: "open-findings-park"}} end,
             workspace_probe: fn _workspace, _worker_host -> {:ok, "unchanged"} end,
             max_consecutive_noop_turns: 3,
+            noop_floor_ms: 0,
             noop_park_timeout_ms: 0,
             rework_head_sha: "same-head",
             open_pr_fetcher: fn _ -> {:ok, %{"number" => 42, "head" => %{"sha" => "same-head"}}} end,
@@ -215,6 +217,7 @@ defmodule Aiur.AgentRunner.TurnLoopNoopWaitTest do
           end,
           workspace_probe: fn _workspace, _worker_host -> {:ok, "unchanged-workspace"} end,
           max_consecutive_noop_turns: 3,
+          noop_floor_ms: 0,
           noop_park_timeout_ms: Keyword.get(opts, :park_timeout_ms, 0),
           open_pr_fetcher: fn _ -> {:ok, nil} end
         ],

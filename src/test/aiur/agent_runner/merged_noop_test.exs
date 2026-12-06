@@ -164,6 +164,7 @@ defmodule Aiur.AgentRunner.MergedNoopTest do
                  run_turn: fn _session, _prompt, _issue, _opts -> {:ok, %{session_id: "short-noop-run"}} end,
                  max_turns: unquote(max_turns),
                  max_consecutive_noop_turns: 2,
+                 noop_floor_ms: 0,
                  merged_pr_fetcher: fn _branch -> {:ok, nil} end,
                  merged_pr_searcher: fn _number -> {:ok, []} end
                )
@@ -187,6 +188,7 @@ defmodule Aiur.AgentRunner.MergedNoopTest do
           run_turn: fn _s, _p, _i, _o -> {:ok, %{session_id: "noop-after-merge"}} end,
           workspace_probe: fn _workspace, _worker_host -> {:ok, "unchanged-workspace"} end,
           max_consecutive_noop_turns: 3,
+          noop_floor_ms: 0,
           noop_backoff_ms: 0,
           open_pr_fetcher: fn _ -> {:ok, nil} end,
           terminal_open_pr_fetcher: fn _ -> {:ok, []} end,
