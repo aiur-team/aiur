@@ -55,8 +55,20 @@ defmodule Aiur.AgentRunner.NoopFloor do
 
   # Relay sessions carry a RelayPort pid, not a Port; the relay reports the
   # provider's OS pid in its attach metadata.
-  defp leader_pid(%{metadata: %{provider_pid: pid}}) when is_integer(pid) and pid > 0, do: pid
+  # Session metadata stringifies the pid (`port_metadata/1`), so accept both.
+  defp leader_pid(%{metadata: %{provider_pid: pid}}), do: parse_pid(pid)
   defp leader_pid(_session), do: nil
+
+  defp parse_pid(pid) when is_integer(pid) and pid > 0, do: pid
+
+  defp parse_pid(pid) when is_binary(pid) do
+    case Integer.parse(pid) do
+      {n, ""} when n > 0 -> n
+      _other -> nil
+    end
+  end
+
+  defp parse_pid(_pid), do: nil
 
   @doc false
   def leader_pid_for_test(session), do: leader_pid(session)

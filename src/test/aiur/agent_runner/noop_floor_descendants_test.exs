@@ -62,8 +62,10 @@ defmodule Aiur.AgentRunner.NoopFloorDescendantsTest do
 
   test "a relay-shaped session yields its provider pid as the leader" do
     leader = spawn_tree("true; sh -c 'sleep 30; true'; true")
-    session = %{port: self(), metadata: %{provider_pid: leader}}
+    session = %{port: self(), metadata: %{provider_pid: to_string(leader)}}
     assert pid = NoopFloor.leader_pid_for_test(session)
+    assert pid == leader
+    assert NoopFloor.leader_pid_for_test(%{port: self(), metadata: %{provider_pid: "abc"}}) == nil
     assert wait_until(fn -> NoopFloor.descendant_jobs?(pid) end, 300)
     assert NoopFloor.leader_pid_for_test(%{port: self(), metadata: %{}}) == nil
   end
