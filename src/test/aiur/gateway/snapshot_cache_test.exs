@@ -69,13 +69,7 @@ defmodule Aiur.Gateway.SnapshotCacheTest do
     # The stub answers as "nook-id"; the registry pinned another identity.
     peer = %{"url" => "http://127.0.0.1:#{port}", "token_file" => path, "gateway_id" => "pinned-id"}
 
-    start_supervised!(
-      {SnapshotCache,
-       name: __MODULE__,
-       entries: fn -> [{"nook", peer}] end,
-       local: fn -> %{gateway_id: "local-id", projects: []} end,
-       interval: 60_000}
-    )
+    start_supervised!({SnapshotCache, name: __MODULE__, entries: fn -> [{"nook", peer}] end, local: fn -> %{gateway_id: "local-id", projects: []} end, interval: 60_000})
 
     assert_receive {:request, ["Bearer test-peer-token"], []}, 2_000
     assert eventually(fn -> Enum.any?(SnapshotCache.gateways(__MODULE__), &(&1.name == "nook" and &1.connectivity == "error")) end)

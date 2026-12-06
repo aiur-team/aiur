@@ -65,9 +65,7 @@ defmodule Aiur.Gateway.SnapshotCLI do
       activity = if ticket["activity_stage"], do: " · " <> text(ticket["activity_stage"]), else: ""
       seen = ticket["gateway"]
 
-      IO.puts(
-        "  ##{text(ticket["identifier"])} #{state}#{activity} · #{text(ticket["title"])} · Owner #{owner} · Seen on #{text(seen)}#{stale(connectivity[seen], freshness[seen])}"
-      )
+      IO.puts("  ##{text(ticket["identifier"])} #{state}#{activity} · #{text(ticket["title"])} · Owner #{owner} · Seen on #{text(seen)}#{stale(connectivity[seen], freshness[seen])}")
     end
   end
 
