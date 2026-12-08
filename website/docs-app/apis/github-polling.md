@@ -111,6 +111,10 @@ Any Actions suite or an unavailable suites response prevents the dequeue. If the
 
 Immediately before first enqueue, the watcher rechecks the approved head and requires GitHub to report `MERGEABLE` with a `CLEAN` or `UNSTABLE` merge state. A conflict is handled by the existing rebase-only rework path; an unavailable or unknown verdict holds for the next poll.
 
+Tickets still being worked are checked when the base moves. On a base branch push or an observed merge, Aiur dry-merges each running `in-progress` and `rework` worker's committed branch with `git merge-tree`.
+
+A conflicting worker gets one message per ticket and base commit, naming the files and asking it to rebase before handing back. A remote worker is checked at its last pushed ref.
+
 Before rework, the watcher tries GitHub's `update-branch` itself for a conflicting PR. This covers a conflict seen by the poll, by the pre-enqueue read, or after GitHub drops the PR from the queue for `merge_conflict`.
 
 It updates only an approved, non-draft PR outside the merge queue. The linked ticket must belong to this instance, have no live worker, and carry no Executor hold. Transitional ticket labels do not prevent recovery. Queued PRs keep the existing queue recovery path.
