@@ -33,55 +33,29 @@
         "$ref": "#/$defs/limit"
       }
     },
-    "selection": {
-      "$ref": "#/$defs/selection"
-    }
+    "selection": {"$ref": "#/$defs/selection"}
   },
-  "required": [
-    "contract",
-    "contract_version",
-    "observed_at",
-    "energy",
-    "sources",
-    "limits"
-  ],
+  "required": ["contract", "contract_version", "observed_at", "energy", "sources", "limits"],
   "$defs": {
     "freshness": {
       "description": "How current a figure is. unknown means no reading exists; such a figure is null.",
-      "enum": [
-        "fresh",
-        "partial",
-        "stale",
-        "unknown"
-      ]
+      "enum": ["fresh", "partial", "stale", "unknown"]
     },
     "observedAt": {
-      "type": [
-        "string",
-        "null"
-      ],
+      "type": ["string", "null"],
       "format": "date-time"
     },
     "ageMs": {
-      "type": [
-        "integer",
-        "null"
-      ],
+      "type": ["integer", "null"],
       "minimum": 0
     },
     "nullablePercent": {
-      "type": [
-        "number",
-        "null"
-      ],
+      "type": ["number", "null"],
       "minimum": 0,
       "maximum": 100
     },
     "nullableUsd": {
-      "type": [
-        "number",
-        "null"
-      ]
+      "type": ["number", "null"]
     },
     "unknownFigure": {
       "description": "A figure with no reading carries no time and no value.",
@@ -92,9 +66,7 @@
             "const": "unknown"
           }
         },
-        "required": [
-          "freshness"
-        ]
+        "required": ["freshness"]
       },
       "then": {
         "type": "object",
@@ -115,19 +87,11 @@
       "properties": {
         "state": {
           "description": "available: an allowed, non-last-resort source has known headroom. last_resort: only last-resort sources are allowed. exhausted: every source is known and none is allowed. unknown: no source has a known figure.",
-          "enum": [
-            "available",
-            "last_resort",
-            "exhausted",
-            "unknown"
-          ]
+          "enum": ["available", "last_resort", "exhausted", "unknown"]
         },
         "level": {
           "description": "Largest remaining fraction, 0 to 1, that any allowed, non-last-resort source has above its reserve or limit. null when no source has a known figure; a client must render null as unknown, never as full or empty.",
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": ["number", "null"],
           "minimum": 0,
           "maximum": 1
         },
