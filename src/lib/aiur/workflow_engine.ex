@@ -3,8 +3,8 @@ defmodule Aiur.WorkflowEngine do
 
   use GenServer
 
-  alias Aiur.{DecisionStore, Events, Project, Workflow}
-  alias Aiur.WorkflowEngine.{Expedite, Host, Runtime}
+  alias Aiur.{DecisionStore, Events, Project, Tracker, Workflow}
+  alias Aiur.WorkflowEngine.{Expedite, Host, RequestContext, Runtime}
 
   @interval 2_000
 
@@ -97,8 +97,8 @@ defmodule Aiur.WorkflowEngine do
       commands: opts[:commands] || DecisionStore,
       publish: opts[:publish] || (&Events.publish/3),
       request_time: opts[:request_time] || fn _id, _pos -> {:ok, nil} end,
-      comments: opts[:comments] || (&Aiur.Tracker.fetch_classified_issue_comments/1),
-      evidence: opts[:evidence] || (&Aiur.WorkflowEngine.RequestContext.required_evidence/2)
+      comments: opts[:comments] || (&Tracker.fetch_classified_issue_comments/1),
+      evidence: opts[:evidence] || (&RequestContext.required_evidence/2)
     }
 
     {:ok, %{settings: settings, host: host, port: nil, pending: %{}, fragments: []}, {:continue, :connect}}
