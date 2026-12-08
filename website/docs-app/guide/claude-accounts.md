@@ -107,7 +107,7 @@ Two profiles signed in as one login share one quota. Aiur keeps the one listed
 first in `agent.accounts.<harness>` (otherwise `default`, then by name) for
 polling and selection, and marks the others `duplicate_of`. `aiur login` warns
 when a profile uses a login that is already registered. A signed-out or failing
-profile is not matched, so it never hides a working one. An `agent.priority`
+Claude profile never hides a working one, and stays polled until it recovers. An `agent.priority`
 entry naming a duplicate has no effect.
 
 `aiur usage`, `aiur usage claude` and `aiur usage codex` print an `ACCOUNT`

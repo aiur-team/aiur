@@ -70,6 +70,8 @@ defmodule Aiur.AccountsCLIDuplicateTest do
 
     assert Accounts.configured_names() == ["second", "two"]
     assert Enum.map(HeadroomDispatch.expand("claude", "claude"), & &1.account) == ["two"]
+    # Selection never offers the signed-out profile as a second account.
+    assert Accounts.usable_names("claude", ["second", "two"]) == ["two"]
     refute Map.has_key?(rows()["two"], :duplicate_of)
   end
 

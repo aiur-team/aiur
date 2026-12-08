@@ -96,7 +96,7 @@ defmodule Aiur.Accounts do
   def usable_names(harness, names, list_fun \\ &list/1) do
     accounts = list_fun.(harness)
     registered = MapSet.new(accounts, & &1.name)
-    names |> Enum.filter(&MapSet.member?(registered, &1)) |> Identity.unique(accounts)
+    Identity.selectable(harness, Enum.filter(names, &MapSet.member?(registered, &1)), accounts)
   end
 
   @doc "`agent.accounts.<harness>` exactly as configured."
