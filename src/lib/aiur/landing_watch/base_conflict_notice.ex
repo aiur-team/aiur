@@ -32,7 +32,7 @@ defmodule Aiur.LandingWatch.BaseConflictNotice do
     base = Keyword.get_lazy(opts, :base, &Config.base_branch/0)
     exchange = Keyword.get_lazy(opts, :exchange, &Events.exchange_server/0)
     Enum.each(["system.#{base}.branch.push", "system.pr.merged", "ticket.*.pr.merged"], &Events.subscribe(&1, exchange))
-    {:ok, %{base: base, opts: opts, sent: MapSet.new(), task: nil, timer: nil, dirty?: false}}
+    {:ok, %{base: base, opts: opts, sent: %{}, task: nil, timer: nil, dirty?: false}}
   end
 
   @impl true
@@ -70,7 +70,7 @@ defmodule Aiur.LandingWatch.BaseConflictNotice do
 
   defp schedule(state), do: state
 
-  # Returns the (ticket, base commit) pairs already told, including this pass.
+  # Returns the last base commit each ticket was told about, including this pass.
   defp check(base, sent, opts) do
     case Keyword.get(opts, :status_fun, &Orchestrator.status/0).() do
       rows when is_list(rows) ->
@@ -109,9 +109,9 @@ defmodule Aiur.LandingWatch.BaseConflictNotice do
 
     with {:ok, head} <- head_source(row, opts),
          {:ok, base_sha, [_ | _] = files} <- ConflictUpdate.dry_merge(refs, base, head, opts),
-         false <- MapSet.member?(sent, {id, base_sha}),
+         false <- sent[id] == base_sha,
          {:ok, _request} <- send_notice(id, base, base_sha, files, opts) do
-      MapSet.put(sent, {id, base_sha})
+      Map.put(sent, id, base_sha)
     else
       {:error, reason} ->
         Logger.warning("base conflict check for #{id} failed: #{inspect(reason)}")

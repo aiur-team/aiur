@@ -5,11 +5,11 @@ defmodule Aiur.LandingWatch.BaseConflictNoticeTest do
   alias Aiur.LandingWatch.BaseConflictNotice
 
   setup do
-    root = Path.join(System.tmp_dir!(), "base-conflict-#{System.unique_integer([:positive])}")
+    root = Aiur.TestSupport.tmp_root!("base-conflict")
     origin = Path.join(root, "origin")
     workspace = Path.join(root, "workspace")
     File.mkdir_p!(origin)
-    on_exit(fn -> File.rm_rf!(root) end)
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
 
     git!(origin, ["init", "--quiet", "--initial-branch=main"])
     commit!(origin, "a.txt", "base\n")
