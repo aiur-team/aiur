@@ -176,8 +176,6 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
           :invalid_issue
           | :epic
           | :contradictory_state_labels
-          | :foreign_owner
-          | {:foreign_owner, String.t()}
           | :not_routable
           | :unauthorized
           | {:authorization_deferred, term()}
@@ -221,7 +219,6 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     :invalid_issue,
     :epic,
     :contradictory_state_labels,
-    :foreign_owner,
     :not_routable,
     :unauthorized,
     :authorization_deferred,

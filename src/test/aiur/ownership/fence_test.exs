@@ -2,6 +2,8 @@ defmodule Aiur.Ownership.FenceTest do
   use ExUnit.Case, async: true
 
   alias Aiur.Ownership.{Fence, FenceCommand, Record}
+  alias Aiur.Project
+  alias Aiur.Project.Context
 
   @mine %Record{
     schema: "aiur.ownership/v1",
@@ -106,6 +108,123 @@ defmodule Aiur.Ownership.FenceTest do
     assert {:ok, _} = check(fence, 0)
     Fence.unregister("42", fence)
     assert {:unknown, :no_registration} = check(fence, 1)
+  end
+
+  describe "lease (#8625)" do
+    @leased Map.merge(@mine, %{heartbeat_at: "2026-11-08T00:00:00Z", lease_expires_at: "2026-11-08T00:30:00Z"})
+
+    defp check_at(fence, now_ms, utc), do: Fence.check("42", server: fence, now_ms: now_ms, now: utc)
+
+    test "a run whose renewals keep failing stops two minutes before its lease expires" do
+      {:ok, ref} = Agent.start_link(fn -> @leased end)
+      {fence, _} = start_fence(ref)
+
+      assert {:ok, _} = check_at(fence, 0, ~U[2026-11-08 00:27:59Z])
+      assert {:moved, %{owner: "mine", epoch: 3, state: "lease_expiring"}} = check_at(fence, 1, ~U[2026-11-08 00:28:00Z])
+      assert_received {:ownership_moved, "42", 3}
+    end
+
+    test "a renewed lease registered by the heartbeat keeps the run" do
+      {:ok, ref} = Agent.start_link(fn -> @leased end)
+      {fence, _} = start_fence(ref)
+      assert {:ok, _} = check_at(fence, 0, ~U[2026-11-08 00:20:00Z])
+
+      renewed = %{@leased | heartbeat_at: "2026-11-08T00:20:00Z", lease_expires_at: "2026-11-08T00:50:00Z"}
+      Agent.update(ref, fn _ -> renewed end)
+      :ok = Fence.renewed(%{identifier: "42"}, renewed, fence)
+      assert {:ok, ^renewed} = Fence.registered("42", fence)
+      assert {:ok, _} = check_at(fence, 1, ~U[2026-11-08 00:29:00Z])
+    end
+
+    test "a heartbeat finishing after the run ended, or for another epoch, registers nothing" do
+      {:ok, ref} = Agent.start_link(fn -> @leased end)
+      {fence, _} = start_fence(ref)
+      :ok = Fence.register(%{identifier: "42"}, @leased, fence)
+      :ok = Fence.renewed(%{identifier: "42"}, %{@leased | epoch: 4}, fence)
+      assert {:ok, @leased} = Fence.registered("42", fence)
+
+      Fence.unregister("42", fence)
+      :ok = Fence.renewed(%{identifier: "42"}, @leased, fence)
+      assert Fence.registered("42", fence) == :error
+    end
+
+    test "a run redispatched at the same epoch is stopped again when its lease expires again" do
+      test_pid = self()
+      notify = fn id, epoch -> send(test_pid, {:ownership_moved, id, epoch}) end
+      clock = fn -> ~U[2026-11-08 00:29:00Z] end
+
+      {:ok, fence} =
+        Fence.start_link(name: nil, read_fun: fn _, _, _ -> {:unknown, :unreachable} end, notify: notify, clock: clock, renew_interval_ms: 10, renew_fun: fn _ -> :ok end)
+
+      :ok = Fence.register(%{identifier: "42"}, @leased, fence)
+      assert_receive {:ownership_moved, "42", 3}, 1_000
+      refute_receive {:ownership_moved, "42", 3}, 50
+
+      Fence.unregister("42", fence)
+      :ok = Fence.register(%{identifier: "42"}, @leased, fence)
+      assert_receive {:ownership_moved, "42", 3}, 1_000
+    end
+
+    test "the timer stops a run whose lease is expiring without any GitHub read or guard call" do
+      test_pid = self()
+      read = fn _, _, _ -> send(test_pid, :read) && {:unknown, :unreachable} end
+      notify = fn id, epoch, project -> send(test_pid, {:ownership_moved, id, epoch, project}) end
+      clock = fn -> ~U[2026-11-08 00:28:30Z] end
+
+      {:ok, fence} =
+        Fence.start_link(name: nil, read_fun: read, notify: notify, clock: clock, renew_interval_ms: 10, renew_fun: &send(test_pid, {:renew, &1}))
+
+      Context.put(%Project{id: "Acme/Games", repo: "acme/games", config_path: "/c", state_root: "/s"})
+      :ok = Fence.register(%{identifier: "42"}, @leased, fence)
+      :ok = Fence.register(%{identifier: "43"}, %{@leased | lease_expires_at: "2026-11-08T00:45:00Z"}, fence)
+      Context.delete()
+
+      assert_receive {:ownership_moved, "42", 3, "Acme/Games"}, 1_000
+      assert_receive {:renew, "43"}, 1_000
+      refute_receive {:ownership_moved, "42", _, _}, 50
+      refute_received {:renew, "42"}
+      refute_received :read
+    end
+
+    test "a pre-lease record never self-fences" do
+      {:ok, ref} = Agent.start_link(fn -> @mine end)
+      {fence, _} = start_fence(ref)
+      assert {:ok, _} = check_at(fence, 0, ~U[2027-01-01 00:00:00Z])
+    end
+
+    test "renews every registered run's lease on its own timer, without tracker polling" do
+      test_pid = self()
+      read = fn _, _, _ -> {:ok, %{record: @leased}} end
+      renew = fn id -> send(test_pid, {:renew, id}) end
+      {:ok, fence} = Fence.start_link(name: nil, read_fun: read, notify: fn _, _ -> :ok end, clock: fn -> ~U[2026-11-08 00:05:00Z] end, renew_interval_ms: 10, renew_fun: renew)
+      :ok = Fence.register(%{identifier: "42"}, @leased, fence)
+      :ok = Fence.register(%{identifier: "43"}, @leased, fence)
+
+      assert_receive {:renew, "42"}, 1_000
+      assert_receive {:renew, "43"}, 1_000
+      Fence.unregister("43", fence)
+      _ = :sys.get_state(fence)
+      # Renewal tasks started before the unregister may still report; wait them out, then sample.
+      _ = renewals_within(50)
+      sampled = renewals_within(100)
+      assert "42" in sampled
+      refute "43" in sampled
+    end
+  end
+
+  defp renewals_within(ms) do
+    deadline = System.monotonic_time(:millisecond) + ms
+    collect_renewals(deadline, [])
+  end
+
+  defp collect_renewals(deadline, acc) do
+    left = max(deadline - System.monotonic_time(:millisecond), 0)
+
+    receive do
+      {:renew, id} -> collect_renewals(deadline, [id | acc])
+    after
+      left -> acc
+    end
   end
 
   test "command output separates moved from unknown from a bad request" do

@@ -11,7 +11,6 @@ defmodule Aiur.Orchestrator.WaitingReason.Dispatch do
     invalid_issue: {:needs_person, "Planner", "Correct the ticket fields"},
     epic: {:needs_person, "Planner", "Queue an actionable child ticket"},
     contradictory_state_labels: {:needs_person, "Dispatcher", "Reconcile the tracker labels"},
-    foreign_owner: {:operator_hold, "Owning gateway", "The owning gateway releases the ticket"},
     not_routable: {:needs_person, "Planner", "Assign the ticket to a routable worker"},
     unauthorized: {:needs_person, "Operator", "A trusted actor applies the dispatch label"},
     authorization_deferred: {:retry_backoff, "Dispatcher", "Dispatch authorization is rechecked"},
@@ -120,7 +119,6 @@ defmodule Aiur.Orchestrator.WaitingReason.Dispatch do
   end
 
   defp owner(%{executor_owner: owner}, :executor_owned, _default) when is_binary(owner), do: owner
-  defp owner(_row, {:foreign_owner, label}, _default), do: label
   defp owner(_row, _reason, default), do: default
 
   defp observed(%{work_state: :retrying} = row, _state, _id, _now),

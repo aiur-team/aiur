@@ -185,14 +185,20 @@ defmodule Aiur.CiDispatchBoot do
   end
 
   defp assert_dispatch_outcomes(state, report_path) do
-    unless get_in(state.feature_supply, [:sample, :declines, "foreign_owner"]) == 1,
-      do: raise("daemon feature-supply observer did not record the foreign-owner decline: #{inspect(state.feature_supply)}")
+    supply_declines = get_in(state.feature_supply, [:sample, :declines])
+    unless is_map(supply_declines), do: raise("daemon feature-supply observer recorded no sample: #{inspect(state.feature_supply)}")
+    if Map.has_key?(supply_declines, "foreign_owner"),
+      do: raise("feature supply still declines another instance's label as foreign_owner: #{inspect(state.feature_supply)}")
 
-    required_declines = ["101", "103", "106", "107"]
+    unless inspect(Map.get(state.dispatch_declines, "104")) =~ "ownership_not_owner",
+      do: raise("another instance's active-label todo was not declined by ownership: #{inspect(Map.get(state.dispatch_declines, "104"))}")
+
+    required_declines = ["101", "103", "104", "106", "107"]
     missing_declines = Enum.reject(required_declines, &Map.has_key?(state.dispatch_declines, &1))
     if missing_declines != [], do: raise("dispatcher did not evaluate expected tickets: #{inspect(missing_declines)}; declines=#{inspect(state.dispatch_declines)} report=#{File.read!(report_path)}")
     selected = state.dispatch_selections |> Enum.map(& &1.chosen) |> MapSet.new()
     unless MapSet.subset?(MapSet.new(["fixture#102", "fixture#105"]), selected), do: raise("closed-blocker and runnable fixtures were not selected: #{inspect(selected)}")
+    if MapSet.member?(selected, "fixture#104"), do: raise("another instance's active-label todo was dispatched: #{inspect(selected)}")
     if state.poll_cycles_completed < 3, do: raise("fewer than three dispatch polls completed")
   end
 end
