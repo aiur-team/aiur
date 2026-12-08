@@ -23,6 +23,7 @@ defmodule Aiur.ProviderMeterProjection do
 
   use GenServer
 
+  alias Aiur.Accounts.UsageReadings
   alias Aiur.Instance.LeaseStore
   alias Aiur.ProviderMeterProjection.SharedRefresh
   alias Aiur.ProviderMeters.Events
@@ -270,7 +271,7 @@ defmodule Aiur.ProviderMeterProjection do
   # (for example after the second account is logged out).
   defp put_if_newer(observations, :codex, %{source: :usage_api} = previous, %{source: source} = snapshot, observed_at) when source != :usage_api do
     age = DateTime.diff(observed_at, previous.ingested_at || previous.observed_at)
-    if age > Aiur.Accounts.UsageReadings.max_reading_age_seconds(), do: Map.put(observations, :codex, snapshot), else: observations
+    if age > UsageReadings.max_reading_age_seconds(), do: Map.put(observations, :codex, snapshot), else: observations
   end
 
   defp put_if_newer(observations, provider, %{source: :usage_api} = previous, %{source: :usage_api} = snapshot, _observed_at) when provider in [:claude, :codex] do
