@@ -95,21 +95,21 @@ defmodule Aiur.Orchestrator.Dispatcher.ApprovedWork do
   # Fork branches are skipped: outsiders can push to them after an approval.
   defp candidate(%{"number" => number} = pull, repo, tickets) when is_integer(number) do
     head_repo = get_in(pull, ["head", "repo", "full_name"])
+    own_repo? = is_binary(head_repo) and String.downcase(head_repo) == String.downcase(repo)
+    named = if own_repo?, do: named_tickets(pull, repo), else: []
 
-    if is_binary(head_repo) and String.downcase(head_repo) == String.downcase(repo) do
-      branch_ticket = TicketBranch.ticket_id(get_in(pull, ["head", "ref"]))
-      named = [branch_ticket | RecentMerge.closing_issue_identifiers_in_body(pull["body"], repo)]
-
-      case Enum.find(tickets, fn ticket -> Enum.any?(named, &(to_string(&1) == ticket)) end) do
-        nil -> []
-        ticket -> [{ticket, number}]
-      end
-    else
-      []
+    case Enum.find(tickets, &(&1 in named)) do
+      nil -> []
+      ticket -> [{ticket, number}]
     end
   end
 
   defp candidate(_pull, _repo, _tickets), do: []
+
+  defp named_tickets(pull, repo) do
+    branch_ticket = TicketBranch.ticket_id(get_in(pull, ["head", "ref"]))
+    Enum.map([branch_ticket | RecentMerge.closing_issue_identifiers_in_body(pull["body"], repo)], &to_string/1)
+  end
 
   defp head_line({ticket, number}, approval) do
     case guarded(fn -> approval.(number) end) do
