@@ -19,6 +19,7 @@ defmodule Aiur.Ownership.Fence do
 
   alias Aiur.Ownership
   alias Aiur.Ownership.{GitHubRef, Lease, LeaseGate}
+  alias Aiur.Project.Context
 
   @max_age_ms 30_000
   @renew_interval_ms 60_000
@@ -38,7 +39,7 @@ defmodule Aiur.Ownership.Fence do
   """
   @spec register(Aiur.Issue.t(), Ownership.Record.t(), GenServer.server()) :: :ok
   def register(issue, record, server \\ __MODULE__) do
-    GenServer.call(server, {:register, to_string(issue.identifier), record, Aiur.Project.Context.current_id()})
+    GenServer.call(server, {:register, to_string(issue.identifier), record, Context.current_id()})
   catch
     :exit, _ -> :ok
   end
@@ -170,18 +171,19 @@ defmodule Aiur.Ownership.Fence do
   def handle_info(:renew_leases, state) do
     now = state.clock.()
 
-    state =
-      Enum.reduce(state.registered, state, fn {id, record}, acc ->
-        if Lease.expiring?(record, now) do
-          notify_moved(acc, id, record, {:moved, %{owner: record.gateway_label, epoch: record.epoch, state: "lease_expiring"}})
-        else
-          Task.start(fn -> acc.renew_fun.(id) end)
-          acc
-        end
-      end)
+    state = Enum.reduce(state.registered, state, fn {id, record}, acc -> renew_or_stop(acc, id, record, now) end)
 
     schedule_renewal(state.renew_interval_ms)
     {:noreply, state}
+  end
+
+  defp renew_or_stop(state, id, record, now) do
+    if Lease.expiring?(record, now) do
+      notify_moved(state, id, record, {:moved, %{owner: record.gateway_label, epoch: record.epoch, state: "lease_expiring"}})
+    else
+      Task.start(fn -> state.renew_fun.(id) end)
+      state
+    end
   end
 
   defp observe(state, id, record, now) do

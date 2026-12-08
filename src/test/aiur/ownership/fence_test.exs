@@ -2,6 +2,8 @@ defmodule Aiur.Ownership.FenceTest do
   use ExUnit.Case, async: true
 
   alias Aiur.Ownership.{Fence, FenceCommand, Record}
+  alias Aiur.Project
+  alias Aiur.Project.Context
 
   @mine %Record{
     schema: "aiur.ownership/v1",
@@ -172,10 +174,10 @@ defmodule Aiur.Ownership.FenceTest do
       {:ok, fence} =
         Fence.start_link(name: nil, read_fun: read, notify: notify, clock: clock, renew_interval_ms: 10, renew_fun: &send(test_pid, {:renew, &1}))
 
-      Aiur.Project.Context.put(%Aiur.Project{id: "Acme/Games", repo: "acme/games", config_path: "/c", state_root: "/s"})
+      Context.put(%Project{id: "Acme/Games", repo: "acme/games", config_path: "/c", state_root: "/s"})
       :ok = Fence.register(%{identifier: "42"}, @leased, fence)
       :ok = Fence.register(%{identifier: "43"}, %{@leased | lease_expires_at: "2026-11-08T00:45:00Z"}, fence)
-      Aiur.Project.Context.delete()
+      Context.delete()
 
       assert_receive {:ownership_moved, "42", 3, "Acme/Games"}, 1_000
       assert_receive {:renew, "43"}, 1_000

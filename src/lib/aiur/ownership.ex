@@ -8,7 +8,7 @@ defmodule Aiur.Ownership do
 
   alias Aiur.Gateway.Placement
   alias Aiur.GitHub.Config, as: GitHubConfig
-  alias Aiur.Ownership.{GitHubRef, Lease, LeaseGate, PeerState}
+  alias Aiur.Ownership.{Fence, GitHubRef, Lease, LeaseGate, PeerState}
   alias Aiur.Ownership.Projection
   alias Aiur.Ownership.Record
   alias Aiur.Ownership.View
@@ -87,7 +87,7 @@ defmodule Aiur.Ownership do
   def poll_reconcile(issue, opts \\ []) do
     with true <- Keyword.get_lazy(opts, :ownership_enabled, &enabled?/0),
          {:ok, self} <- self_identity(opts) do
-      registered = Keyword.get(opts, :lease_registered_fun, &Aiur.Ownership.Fence.registered/1)
+      registered = Keyword.get(opts, :lease_registered_fun, &Fence.registered/1)
 
       mine =
         case registered.(to_string(issue.identifier)) do
