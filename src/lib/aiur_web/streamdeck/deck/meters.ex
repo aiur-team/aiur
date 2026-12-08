@@ -57,8 +57,7 @@ defmodule AiurWeb.Streamdeck.Deck.Meters do
     {index, label} = closest(%{row | accounts: names})
     # Several logins and no reading from any of them is unknown, not an observed empty meter.
     unread? = row.accounts != nil and label == nil
-    # Cached readings can be old while the provider card is not marked stale.
-    row = %{row | stale: row.stale or Enum.at((row.session || %{})[:states] || [], index) == "stale"}
+    row = for_login(row, index, label)
     windows = if row.none or unread?, do: %{}, else: windows(row, index)
 
     %{
@@ -70,6 +69,10 @@ defmodule AiurWeb.Streamdeck.Deck.Meters do
       "windows" => windows
     }
   end
+
+  # Cached readings can be old while the provider card is not marked stale.
+  defp for_login(row, _index, nil), do: row
+  defp for_login(row, index, _label), do: %{row | stale: row.stale or Enum.at((row.session || %{})[:states] || [], index) == "stale"}
 
   defp unread_reason(row), do: Enum.find((row.session || %{})[:notes] || [], "Awaiting first observation", & &1)
 

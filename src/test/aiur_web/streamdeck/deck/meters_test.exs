@@ -3,6 +3,7 @@ defmodule AiurWeb.Streamdeck.Deck.MetersTest do
   alias Aiur.TestSupport.BuildHome.UsageInputs, as: I
   alias Aiur.TestSupport.EndpointStubs
   alias AiurWeb.OperatorControlCenter.RedactedMeterSource
+  alias AiurWeb.Streamdeck.Deck.MeterDetail
   alias AiurWeb.Streamdeck.Deck.Meters
 
   defp read(inputs) do
@@ -47,7 +48,7 @@ defmodule AiurWeb.Streamdeck.Deck.MetersTest do
     assert meter["windows"]["session"]["resets_at"] == DateTime.to_iso8601(DateTime.add(I.now(), 9000))
 
     detail =
-      AiurWeb.Streamdeck.Deck.MeterDetail.from_inputs(
+      MeterDetail.from_inputs(
         "codex",
         I.inputs(%{families: [:codex], meters: %{codex: I.snapshot(:codex, %{})}, codex_accounts: %{"personal" => I.account(5, 5), "work" => old}}),
         I.now()
