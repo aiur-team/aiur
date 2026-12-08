@@ -71,6 +71,12 @@ defmodule Aiur.AccountsCLIDuplicateTest do
     json = capture_io(fn -> UsageCLI.run("claude", true, opts) end) |> Jason.decode!()
     assert %{"duplicate_of" => "second", "fix" => _} = Enum.find(json["provider"]["fields"]["accounts"], &(&1["name"] == "two"))
     assert capture_io(fn -> UsageCLI.run("claude", false, opts) end) =~ "ACCOUNT claude/two duplicate"
+
+    # Plain `aiur usage` covers every provider.
+    all = Keyword.put(opts, :account_rows, fn harness -> if harness == "claude", do: Map.values(rows()), else: [] end)
+    json = capture_io(fn -> UsageCLI.run(nil, true, all) end) |> Jason.decode!()
+    assert Enum.any?(json["providers"]["claude"]["fields"]["accounts"], &(&1["duplicate_of"] == "second"))
+    assert capture_io(fn -> UsageCLI.run(nil, false, all) end) =~ "ACCOUNT claude/two duplicate"
   end
 
   test "login warns when the profile signs in as an identity another account uses" do
