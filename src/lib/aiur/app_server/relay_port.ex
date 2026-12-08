@@ -4,7 +4,7 @@ defmodule Aiur.AppServer.RelayPort do
   require Logger
 
   alias Aiur.{AgentEnvironment, Boot, Config, ProcessReaper, ProcessTree}
-  alias Aiur.AgentEnvironment.ProviderAuth
+  alias Aiur.AgentEnvironment.{ProviderAuth, WorkerPriority}
   alias Aiur.Config.Paths
 
   @spec start(Path.t(), String.t(), list(), keyword()) :: {:ok, pid()} | {:error, term()}
@@ -97,6 +97,18 @@ defmodule Aiur.AppServer.RelayPort do
   def init({:attach, owner, directory, generation, offset, actor_meta}),
     do: connect(owner, directory, generation, offset, actor_meta)
 
+  # `nice` execs bash in place, so the relay's provider pid stays the group leader.
+  defp relay_argv(command, opts) do
+    shell_command =
+      AgentEnvironment.scrub_shell_command(
+        ProviderAuth.shell_command(Keyword.get(opts, :provider_auth_file), command),
+        trusted_bash_env: true
+      )
+
+    {program, args} = WorkerPriority.wrap(System.find_executable("bash"), ["-c", shell_command])
+    [program | args]
+  end
+
   defp launch(root, workspace, command, env, opts) do
     nonce = :crypto.strong_rand_bytes(8) |> Base.encode16(case: :lower)
     id = "#{Paths.repo_name()}.#{Paths.sanitize(Path.basename(workspace))}.#{nonce}"
@@ -106,14 +118,7 @@ defmodule Aiur.AppServer.RelayPort do
     spec_path = Path.join(directory, "spawn.json")
 
     spec = %{
-      argv: [
-        System.find_executable("bash"),
-        "-c",
-        AgentEnvironment.scrub_shell_command(
-          ProviderAuth.shell_command(Keyword.get(opts, :provider_auth_file), command),
-          trusted_bash_env: true
-        )
-      ],
+      argv: relay_argv(command, opts),
       cwd: workspace,
       env: launch_env(env),
       backend: Keyword.get(opts, :backend, "app_server"),

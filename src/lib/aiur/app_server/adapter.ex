@@ -6,7 +6,7 @@ defmodule Aiur.AppServer.Adapter do
   require Logger
 
   alias Aiur.{AgentEnvironment, Config}
-  alias Aiur.AgentEnvironment.ProviderAuth
+  alias Aiur.AgentEnvironment.{ProviderAuth, WorkerPriority}
   alias Aiur.AgentTools.Dispatch
   alias Aiur.AppServer.{Messages, RelayPort, Transport, TurnLoop, TurnState}
   alias Aiur.AppServer.Rpc.StreamDiagnostics
@@ -251,24 +251,25 @@ defmodule Aiur.AppServer.Adapter do
       # exits, without ever selecting by workspace cwd. An explicit `setsid`
       # wrapper here would fork and leave os_pid a dead stub, orphaning the real
       # leader from both containment and the pgrep-anchored teardown walk.
+      # workspace_env/1 has already removed the operator's BASH_ENV or
+      # replaced it with Aiur's immutable build-admission hook.
+      shell_command =
+        AgentEnvironment.scrub_shell_command(
+          ProviderAuth.shell_command(Keyword.get(opts, :provider_auth_file), command),
+          trusted_bash_env: true
+        )
+
+      # `nice` execs bash in place, so the os_pid/pgid contract above holds.
+      {program, args} = WorkerPriority.wrap(executable, ["-c", shell_command])
+
       port =
         Port.open(
-          {:spawn_executable, String.to_charlist(executable)},
+          {:spawn_executable, String.to_charlist(program)},
           [
             :binary,
             :exit_status,
             :stderr_to_stdout,
-            args: [
-              ~c"-c",
-              # workspace_env/1 has already removed the operator's BASH_ENV or
-              # replaced it with Aiur's immutable build-admission hook.
-              String.to_charlist(
-                AgentEnvironment.scrub_shell_command(
-                  ProviderAuth.shell_command(Keyword.get(opts, :provider_auth_file), command),
-                  trusted_bash_env: true
-                )
-              )
-            ],
+            args: Enum.map(args, &String.to_charlist/1),
             cd: String.to_charlist(workspace),
             env: AgentEnvironment.workspace_env(workspace) ++ port_env(Keyword.get(opts, :env, [])),
             line: @port_line_bytes

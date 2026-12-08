@@ -61,6 +61,9 @@ defmodule Aiur.Config.Schema.Agent do
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
     # @config-reference config-configuration-agent-00 agent.build_nice | integer | 10 | CPU nice adjustment (0–19) applied once to admitted build commands and inherited by descendants; 0 preserves launch priority. Nested builds reuse the lease without another adjustment. Build processes under registered agent relays remain counted by soft load/run-queue admission; build capacity also counts them. |
     field(:build_nice, :integer, default: 10)
+    # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
+    # @config-reference config-configuration-agent-00 agent.nice | integer | 10 | CPU nice adjustment (0–19) for local agent processes, relative to the daemon, inherited by their tools and builds. Keeps the daemon ahead of its own workers for CPU when they share a cgroup; 0 starts agents at the daemon's priority. Applies to agents started after the change. |
+    field(:nice, :integer, default: 10)
     # Minimum spacing between local Mix compile/test starts when more than one
     # build may run concurrently. 0 disables start pacing.
     # @config-reference config-configuration-agent-00 agent.build_start_stagger_seconds | integer | 0 | Minimum spacing between local Mix build starts; 0 disables pacing. |
@@ -336,6 +339,7 @@ defmodule Aiur.Config.Schema.Agent do
         :run_queue_threshold,
         :max_concurrent_builds,
         :build_nice,
+        :nice,
         :build_start_stagger_seconds,
         :min_free_memory_mb,
         :cgroup_memory_threshold,
@@ -403,8 +407,9 @@ defmodule Aiur.Config.Schema.Agent do
     |> validate_change(:accounts, &validate_accounts/2)
     |> validate_number(:run_queue_threshold, greater_than: 0)
     |> validate_number(:max_concurrent_builds, greater_than_or_equal_to: 0)
-    |> validate_required([:build_nice, :declared_wait_alert_after_seconds])
+    |> validate_required([:build_nice, :nice, :declared_wait_alert_after_seconds])
     |> validate_number(:build_nice, greater_than_or_equal_to: 0, less_than_or_equal_to: 19)
+    |> validate_number(:nice, greater_than_or_equal_to: 0, less_than_or_equal_to: 19)
     |> validate_number(:build_start_stagger_seconds, greater_than_or_equal_to: 0)
     |> validate_number(:min_free_memory_mb, greater_than: 0)
     |> validate_number(:cgroup_memory_threshold, greater_than: 0, less_than_or_equal_to: 1)
