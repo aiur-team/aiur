@@ -114,6 +114,8 @@ defmodule Aiur.Application.Children do
       # missing, and so a later child's `:rest_for_one` restart cannot delete
       # it under live tasks (#4664).
       Aiur.Opencode.ActiveTurns,
+      # Owns the per-account usage table that probes write and dispatch reads. Its server has no calls, so it has nothing to crash on.
+      Aiur.Accounts.UsageReadings,
       # `Aiur.PubSub.Boot` wraps `{Phoenix.PubSub, name: Aiur.PubSub}` and waits for a previous incarnation's registry names to be released before starting.
       # Without that wait, a PubSub crash restarts into its own still-registered partitions, fails three times inside a millisecond,
       # and takes this whole supervisor down with it (#2557).

@@ -1,15 +1,30 @@
 defmodule Aiur.Accounts.UsageReadings do
+  use GenServer
   require Logger
 
-  @moduledoc "Small read model for per-account provider usage observations."
+  @moduledoc """
+  Small read model for per-account provider usage observations.
 
-  @key {__MODULE__, :readings}
-  @explored_key {__MODULE__, :headroom_explorations}
+  The process only owns the ETS table; callers read and write it directly. Each
+  account is its own row, so probes of different accounts or harnesses running
+  in parallel cannot drop each other's writes.
+  """
+
+  @table :aiur_account_usage_readings
   @default_max_reading_age_seconds 1800
   @headroom_exploration_window_seconds 120
   @failure_warning_threshold 3
   # Probe failures a fresh `aiur login` fixes, as opposed to a broken endpoint.
   @signed_out_reasons [:no_oauth_token, :token_expired, :unauthorized, :no_credentials]
+
+  @spec start_link(keyword()) :: GenServer.on_start()
+  def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+
+  @impl true
+  def init(_opts) do
+    :ets.new(@table, [:named_table, :public, read_concurrency: true])
+    {:ok, nil}
+  end
 
   @doc "Whether a probe failure means the profile is not signed in."
   @spec signed_out?(term()) :: boolean()
@@ -101,29 +116,39 @@ defmodule Aiur.Accounts.UsageReadings do
   end
 
   defp mark_alert(harness, name, open?) do
-    update(fn readings -> Map.update!(readings, {harness, name}, &Map.put(&1, :recovery_alert_open?, open?)) end)
-  end
-
-  # Claude and Codex are probed in parallel, so one write must not drop the other's.
-  defp update(fun) do
-    :global.trans({__MODULE__, self()}, fn -> :persistent_term.put(@key, fun.(snapshot())) end, [node()])
+    key = {:reading, {harness, name}}
+    :ets.insert(@table, {key, Map.put(lookup(key), :recovery_alert_open?, open?)})
     :ok
   end
 
   @spec snapshot() :: %{{String.t(), String.t()} => map()}
-  def snapshot, do: :persistent_term.get(@key, %{})
+  def snapshot do
+    case :ets.whereis(@table) do
+      :undefined -> %{}
+      table -> Map.new(:ets.match_object(table, {{:reading, :_}, :_}), fn {{:reading, key}, entry} -> {key, entry} end)
+    end
+  end
 
   @spec reset() :: :ok
   def reset do
-    :persistent_term.erase(@key)
-    :persistent_term.erase(@explored_key)
+    :ets.delete_all_objects(@table)
     :ok
+  end
+
+  # Reads answer "nothing observed" where no daemon owns the table.
+  defp lookup(key) do
+    with table when table != :undefined <- :ets.whereis(@table),
+         [{^key, value}] <- :ets.lookup(table, key) do
+      value
+    else
+      _missing -> nil
+    end
   end
 
   @doc "Whether an unknown or stale account was dispatched recently while awaiting a fresh usage observation."
   @spec recently_explored?(String.t(), String.t(), DateTime.t()) :: boolean()
   def recently_explored?(harness, name, now \\ DateTime.utc_now()) do
-    case Map.get(:persistent_term.get(@explored_key, %{}), {harness, name}) do
+    case lookup({:explored, {harness, name}}) do
       %DateTime{} = explored_at ->
         age = DateTime.diff(now, explored_at, :second)
         age >= 0 and age < @headroom_exploration_window_seconds
@@ -136,8 +161,7 @@ defmodule Aiur.Accounts.UsageReadings do
   @doc "Mark an account as explored so an unknown reading does not attract a dispatch burst."
   @spec mark_explored(String.t(), String.t(), DateTime.t()) :: :ok
   def mark_explored(harness, name, now \\ DateTime.utc_now()) do
-    explored = :persistent_term.get(@explored_key, %{})
-    :persistent_term.put(@explored_key, Map.put(explored, {harness, name}, now))
+    :ets.insert(@table, {{:explored, {harness, name}}, now})
     :ok
   end
 
@@ -146,9 +170,9 @@ defmodule Aiur.Accounts.UsageReadings do
     names
     |> Enum.uniq()
     |> Enum.reduce(%{}, fn name, acc ->
-      case Map.fetch(snapshot(), {harness, name}) do
-        {:ok, reading} -> Map.put(acc, name, reading)
-        :error -> acc
+      case lookup({:reading, {harness, name}}) do
+        nil -> acc
+        reading -> Map.put(acc, name, reading)
       end
     end)
   end
@@ -157,7 +181,7 @@ defmodule Aiur.Accounts.UsageReadings do
   @spec snapshot_for_accounts([String.t()]) :: %{String.t() => map()}
   def snapshot_for_accounts(keys) do
     # A bare key is a Claude account; `codex/<name>` is a Codex one (names cannot contain `/`).
-    for key <- keys, {harness, name} = account_key(key), entry = snapshot()[{harness, name}], into: %{} do
+    for key <- keys, {harness, name} = account_key(key), entry = lookup({:reading, {harness, name}}), into: %{} do
       {key, if(signed_out?(entry[:reason]), do: Map.put(entry, :fix, failure_text(name, entry.reason, harness)), else: entry)}
     end
   end
@@ -179,14 +203,13 @@ defmodule Aiur.Accounts.UsageReadings do
       clear_explored(harness, name)
     end
 
-    update(fn readings ->
-      Map.put(readings, {harness, name}, entry(result, observed_at, freshness, Map.get(readings, {harness, name}, %{})))
-    end)
+    key = {:reading, {harness, name}}
+    :ets.insert(@table, {key, entry(result, observed_at, freshness, lookup(key) || %{})})
+    :ok
   end
 
   defp clear_explored(harness, name) do
-    explored = :persistent_term.get(@explored_key, %{})
-    :persistent_term.put(@explored_key, Map.delete(explored, {harness, name}))
+    :ets.delete(@table, {:explored, {harness, name}})
   end
 
   # Only a fresh read is a new observation, so only it ends a failure streak.
