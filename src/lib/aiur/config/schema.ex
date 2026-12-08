@@ -13,10 +13,10 @@ defmodule Aiur.Config.Schema do
   alias Aiur.Config.CodexSandboxPolicy
 
   alias Aiur.Config.Schema.{
-    ApprovedWork,
     Agent,
     AgentTrigger,
     Alerts,
+    ApprovedWork,
     Attrs,
     BuildOrder,
     BuildQueue,

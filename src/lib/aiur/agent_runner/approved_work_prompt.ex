@@ -1,3 +1,4 @@
+# Cohesion: gathers the three kinds of approved work and renders them as one prompt section.
 defmodule Aiur.AgentRunner.ApprovedWorkPrompt do
   @moduledoc """
   Tells a worker which work on its ticket and related tickets is already approved.
