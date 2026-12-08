@@ -9,7 +9,11 @@ defmodule Aiur.ProviderMeterProbe.CodexAccounts do
 
   alias Aiur.{Accounts, CodexProber, Config}
 
-  @read_timeout_ms 25_000
+  require Logger
+
+  # Past the app-server's 30s cold-start wait so a stuck read cleans up itself,
+  # and inside the probe batch's 35s budget.
+  @read_timeout_ms 32_000
   @week_minutes 10_080
 
   @doc "The accounts to read one by one, or `[]` when the backend has only its `default` account."
@@ -22,7 +26,9 @@ defmodule Aiur.ProviderMeterProbe.CodexAccounts do
       configured -> per_account(configured, registered)
     end
   rescue
-    _error -> []
+    error ->
+      Logger.warning("Codex accounts could not be listed: #{Exception.message(error)}")
+      []
   end
 
   defp configured(opts), do: Keyword.get_lazy(opts, :codex_accounts, fn -> Accounts.configured_names("codex") end)
@@ -38,12 +44,13 @@ defmodule Aiur.ProviderMeterProbe.CodexAccounts do
   """
   @spec read([String.t()], DateTime.t(), keyword()) :: [{String.t(), {:ok, map()} | {:error, atom()}}]
   def read(names, observed_at, opts) do
-    reader = Keyword.get(opts, :codex_usage_reader, &read_account/1)
+    fetch = Keyword.get(opts, :codex_fetch_fun, &CodexProber.fetch_limits/2)
+    reader = Keyword.get(opts, :codex_usage_reader, &read_account(&1, fetch))
     timeout = Keyword.get(opts, :codex_read_timeout_ms, @read_timeout_ms)
 
     results =
       names
-      |> Task.async_stream(reader, timeout: timeout, on_timeout: :kill_task, max_concurrency: max(length(names), 1))
+      |> Task.async_stream(&guarded(reader, &1), timeout: timeout, on_timeout: :kill_task, max_concurrency: max(length(names), 1))
       |> Enum.zip(names)
       |> Enum.map(fn
         {{:ok, {:ok, limits}}, name} -> {name, limits, reading(limits)}
@@ -54,6 +61,15 @@ defmodule Aiur.ProviderMeterProbe.CodexAccounts do
     Enum.each(results, fn {name, _limits, result} -> Accounts.UsageReadings.record("codex", name, result, observed_at) end)
     update_ledger(results, observed_at, opts)
     Enum.map(results, fn {name, _limits, result} -> {name, result} end)
+  end
+
+  # A crash reading one account must not take the other readings with it.
+  defp guarded(reader, name) do
+    reader.(name)
+  catch
+    kind, reason ->
+      Logger.warning("Codex usage read for #{name} crashed: #{Exception.format_banner(kind, reason)}")
+      {:error, :probe_failed}
   end
 
   defp update_ledger(results, observed_at, opts) do
@@ -67,13 +83,13 @@ defmodule Aiur.ProviderMeterProbe.CodexAccounts do
     end
   end
 
-  defp read_account(name) do
+  defp read_account(name, fetch) do
     case Enum.find(Accounts.list("codex"), &(&1.name == name)) do
       nil ->
         {:error, :unknown_account}
 
       account ->
-        case CodexProber.fetch_limits("codex", env: profile_env(name)) do
+        case fetch.("codex", env: profile_env(name)) do
           {:ok, limits} -> {:ok, limits}
           {:error, reason} -> {:error, failure(account, reason)}
         end
@@ -87,11 +103,12 @@ defmodule Aiur.ProviderMeterProbe.CodexAccounts do
 
   defp profile_env(name), do: Accounts.profile_env("codex", name)
 
-  # A profile with no sign-in file is signed out; any other failure keeps its short name.
+  # A profile with no sign-in file is signed out, unless the app-server never ran.
   defp failure(account, reason) do
     dir = account[:profile_dir]
 
     cond do
+      reason in [:no_workspace_root, :bash_not_found] -> reason
       is_binary(dir) and not File.exists?(Path.join(dir, "auth.json")) -> :no_credentials
       is_atom(reason) -> reason
       true -> :probe_failed

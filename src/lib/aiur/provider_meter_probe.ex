@@ -8,8 +8,8 @@ defmodule Aiur.ProviderMeterProbe do
   **Codex** pushes `account/rateLimits/updated` on app-server connect, with a
   consumed percentage. So its probe opens a session, lets the existing
   notification handler ingest what arrives, and closes it — no turn, no tokens
-  spent. Nothing is ingested here directly, so there is no second ingest path
-  to keep correct.
+  spent. With more than the lone `default` account, `CodexAccounts` instead
+  reads each account's limits and publishes the worst of them.
 
   **Claude** is read over HTTP instead. Its `rate_limit_event` carries a
   standing and a reset time but never a consumed fraction, so no session — with

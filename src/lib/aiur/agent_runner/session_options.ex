@@ -243,6 +243,7 @@ defmodule Aiur.AgentRunner.SessionOptions do
   end
 
   defp account_selection_reason(%{"seven_day" => weekly_usage}) when is_number(weekly_usage), do: nil
+  defp account_selection_reason(%{"monthly" => monthly_usage}) when is_number(monthly_usage), do: nil
   defp account_selection_reason(_usage), do: "usage unavailable"
 
   defp selected_account_env("claude-repl", name), do: Accounts.profile_env("claude", name)
@@ -268,7 +269,7 @@ defmodule Aiur.AgentRunner.SessionOptions do
   defp usage_map(windows), do: Map.new(windows, fn window -> {window.window, window.used_percent} end)
 
   defp account_at_limit?(usage) when is_map(usage),
-    do: Enum.any?(["seven_day", "five_hour"], &(is_number(usage[&1]) and usage[&1] >= 100))
+    do: Enum.any?(["seven_day", "five_hour", "monthly"], &(is_number(usage[&1]) and usage[&1] >= 100))
 
   defp account_at_limit?(_usage), do: false
 

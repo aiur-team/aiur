@@ -26,7 +26,7 @@ At each dispatch Aiur:
    `agent.accounts.<backend>`. A backend with no listed accounts is one
    implicit account.
 4. Scores each candidate by the remaining fraction of its **binding window**:
-   the most-used of its 5-hour and weekly windows.
+   the most-used of its 5-hour, weekly and monthly windows.
 5. Uses the first backend in `agent.priority` that has a non-exhausted
    candidate. Within that backend, unknown usage gets one exploration, then
    known usage with more than 10% left ranks first, followed by recently

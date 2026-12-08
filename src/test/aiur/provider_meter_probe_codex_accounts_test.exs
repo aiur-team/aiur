@@ -120,6 +120,40 @@ defmodule Aiur.ProviderMeterProbeCodexAccountsTest do
     assert_received {:ledger, %{"secondary" => %{"usedPercent" => 100}}}
   end
 
+  test "a crashing read fails only its own account", ctx do
+    reader = fn
+      "default" -> {:ok, limits(10, 20)}
+      "gamebuilder" -> raise "boom"
+    end
+
+    assert [%{observed?: true}] = observe(ctx, reader)
+    assert %{reading: %{}} = UsageReadings.snapshot()[{"codex", "default"}]
+    assert %{reading: nil, reason: :probe_failed} = UsageReadings.snapshot()[{"codex", "gamebuilder"}]
+  end
+
+  test "each account is read under its own CODEX_HOME" do
+    test_pid = self()
+    home = Path.join(System.tmp_dir!(), "codex-accounts-home-#{System.unique_integer([:positive])}")
+    previous = System.get_env("HOME")
+    File.mkdir_p!(Path.join(home, ".aiur"))
+    File.write!(Path.join(home, ".aiur/machine"), "accounts:\n  gamebuilder:\n    harness: codex\n    profile_dir: #{home}/gamebuilder\n")
+    System.put_env("HOME", home)
+
+    on_exit(fn ->
+      if previous, do: System.put_env("HOME", previous), else: System.delete_env("HOME")
+      File.rm_rf!(home)
+    end)
+
+    fetch = fn "codex", env: env ->
+      send(test_pid, {:env, env})
+      {:error, :port_closed}
+    end
+
+    assert [{"gamebuilder", {:error, :no_credentials}}] = CodexAccounts.read(["gamebuilder"], DateTime.utc_now(), codex_fetch_fun: fetch, codex_accounts: ["gamebuilder"])
+    assert_received {:env, env}
+    assert Enum.any?(env, fn {key, value} -> to_string(key) == "CODEX_HOME" and to_string(value) == "#{home}/gamebuilder" end)
+  end
+
   test "only a lone default account is left to the session probe" do
     names = &CodexAccounts.names/1
 

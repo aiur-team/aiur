@@ -229,7 +229,7 @@ defmodule Aiur.Accounts do
   end
 
   defp has_usage?(reading) when is_map(reading),
-    do: is_number(Map.get(reading, "seven_day")) or is_number(Map.get(reading, "five_hour"))
+    do: Enum.any?(["seven_day", "five_hour", "monthly"], &is_number(reading[&1]))
 
   defp has_usage?(_unknown), do: false
 
@@ -248,10 +248,12 @@ defmodule Aiur.Accounts do
 
   defp rank(%{"seven_day" => week, "five_hour" => five}) when is_number(week) and is_number(five), do: {0, week, five}
   defp rank(%{"seven_day" => week}) when is_number(week), do: {0, week, 101}
+  defp rank(%{"monthly" => month} = reading) when is_number(month), do: {0, month, reading["five_hour"] || 101}
   defp rank(_unknown), do: {1, 101, 101}
 
   defp below_limit?(%{"seven_day" => week}) when is_number(week) and week >= 100, do: false
   defp below_limit?(%{"five_hour" => five}) when is_number(five) and five >= 100, do: false
+  defp below_limit?(%{"monthly" => month}) when is_number(month) and month >= 100, do: false
   defp below_limit?(_unknown), do: true
   defp at_limit?(reading), do: not below_limit?(reading)
 
