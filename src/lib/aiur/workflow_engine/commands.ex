@@ -4,8 +4,8 @@ defmodule Aiur.WorkflowEngine.Commands do
   alias Aiur.Commands.WorkflowGate
   alias Aiur.{Decision, DecisionAnswer, DecisionStore}
 
-  @spec request(map(), map(), map(), GenServer.server()) :: {:ok, String.t()} | {:error, term()}
-  def request(ticket, attempt, gate, store) do
+  @spec request(map(), map(), map(), [String.t()] | nil, GenServer.server()) :: {:ok, String.t()} | {:error, term()}
+  def request(ticket, attempt, gate, targets, store) do
     source_id = "workflow-gate:" <> attempt["id"]
     context = Map.take(gate, ["authority_basis"])
 
@@ -16,11 +16,7 @@ defmodule Aiur.WorkflowEngine.Commands do
       context: context,
       authority: gate["authority"],
       blocking: false,
-      options: [
-        %{id: "approve", label: "Approve"},
-        %{id: "request_changes", label: "Request changes"},
-        %{id: "reject", label: "Reject"}
-      ]
+      options: [%{id: "approve", label: "Approve"} | return_options(targets)]
     }
 
     case DecisionStore.request(payload, [ticket: ticket_context(ticket), workflow_gate?: true], store) do
@@ -36,7 +32,14 @@ defmodule Aiur.WorkflowEngine.Commands do
          %DecisionAnswer{} = answer <- Decision.active_answer(decision),
          outcome when is_binary(outcome) <- WorkflowGate.outcome(answer) do
       {:ok,
-       %{command_id: id, action_id: answer.action_id, accepted_at: answer.accepted_at, outcome: outcome, feedback: %{rationale: answer.rationale || answer.custom_response, entries: answer.feedback}}}
+       %{
+         command_id: id,
+         action_id: answer.action_id,
+         accepted_at: answer.accepted_at,
+         outcome: outcome,
+         return_to: WorkflowGate.return_to(answer),
+         feedback: %{rationale: answer.rationale || answer.custom_response, entries: answer.feedback}
+       }}
     else
       _ -> :pending
     end
@@ -56,6 +59,13 @@ defmodule Aiur.WorkflowEngine.Commands do
       _ ->
         :ok
     end
+  end
+
+  # A gate with several return stages lets the reviewer choose where the work goes back to.
+  defp return_options([_, _ | _] = targets), do: Enum.map(targets, &%{id: "return:" <> &1, label: "Send back to #{&1}"})
+
+  defp return_options(_targets) do
+    [%{id: "request_changes", label: "Request changes"}, %{id: "reject", label: "Reject"}]
   end
 
   defp ticket_context(ticket) do

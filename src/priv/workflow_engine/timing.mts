@@ -40,11 +40,17 @@ export function duration(from: string, to: string): number | null {
   return Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : null;
 }
 
+/** True once every stage that applies to this instance has a completed current attempt. */
+export function finished(instance: Instance): boolean {
+  const skipped = new Set(instance.skipped ?? []);
+  return instance.definition.stages.every(stage =>
+    skipped.has(stage.id) || instance.attempts.findLast(attempt => attempt.id === instance.current[stage.id])?.status === "completed");
+}
+
 export function timing(instance: Instance, now: string) {
   const gates = new Set(instance.definition.stages.filter(stage => stage.gate).map(stage => stage.id));
   const current = instance.attempts.filter(attempt => instance.current[attempt.stage] === attempt.id);
-  const finished_at = current.length === instance.definition.stages.length && current.every(attempt => attempt.status === "completed")
-    ? current.map(attempt => attempt.exited_at!).sort().at(-1)! : null;
+  const finished_at = finished(instance) ? current.map(attempt => attempt.exited_at!).sort().at(-1)! : null;
 
   return {
     instance_id: instance.ticket.id, workflow: instance.definition.id, revision: instance.revision,

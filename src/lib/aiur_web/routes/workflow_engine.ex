@@ -8,6 +8,7 @@ defmodule AiurWeb.Routes.WorkflowEngine do
       scope "/api/v1/workflows", AiurWeb do
         pipe_through(:client_token_read)
         get("/types", WorkflowEngineController, :types)
+        get("/instances", WorkflowEngineController, :instances)
         get("/instances/:ticket", WorkflowEngineController, :show)
         get("/instances/:ticket/timing", WorkflowEngineController, :timing)
       end

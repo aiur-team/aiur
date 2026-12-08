@@ -1,13 +1,17 @@
 import {createHash, randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
-import {downstream, Invalid, validate} from "./definition.mts";
+import {canReturnTo, downstream, Invalid, returnTargets, upstream, validate} from "./definition.mts";
 import type {FastLane} from "./expedite.mts";
 import type {Definition, Stage} from "./definition.mts";
-import {artifacts, duration} from "./timing.mts";
+import {artifacts, duration, finished} from "./timing.mts";
 import type {Artifact, RequestRef} from "./timing.mts";
+import {revise, skipSet, takeContext} from "./revision.mts";
+import type {ContextEntry, Plan} from "./revision.mts";
 
 export type Ticket = {id: string; identifier: string; title: string; url: string};
-type Feedback = {rationale?: string; entries?: unknown[]};
+export type Feedback = {rationale?: string; entries?: unknown[]};
+type Round = {attempt: string; round: number; status: string; output?: unknown; feedback?: Feedback};
+type ReturnSource = {stage: string; attempt: string; by: "command_gate" | "stage"; command_id?: string; action_id?: string};
 export type Attempt = {
   id: string;
   stage: string;
@@ -22,6 +26,9 @@ export type Attempt = {
   command_id?: string;
   action_id?: string;
   feedback?: Feedback;
+  returned_from?: ReturnSource;
+  earlier_rounds?: Round[];
+  plans?: Plan[];
   output?: unknown;
 };
 type EventKind = "entered" | "exited" | "wait.started" | "wait.ended" | "review.round" | "deploy" | "verify" | "artifacts.captured";
@@ -41,20 +48,38 @@ export type Instance = {
   request_ref?: RequestRef;
   request_at?: string;
   interpretation?: string | null;
+  skipped?: string[];
+  request_context?: ContextEntry[];
 };
-export type Answer = {command_id: string; action_id: string; outcome: "approve" | "return"; accepted_at: string; feedback?: Feedback};
+export type Answer = {
+  command_id: string; action_id: string; outcome: "approve" | "return"; accepted_at: string;
+  feedback?: Feedback; return_to?: string | null;
+};
 export type Operation =
   | {op: "claim"; attempt: string; token?: string}
   | {op: "complete"; attempt: string; token: string; output?: unknown; artifacts?: unknown}
+  | {op: "revise"; attempt: string; token: string; plan: unknown; context?: unknown}
+  | {op: "send_back"; attempt: string; token: string; to: unknown; reason: unknown}
+  | {op: "context"; attempt: string; token: string; entries: unknown[]}
   | {op: "bind"; attempt: string; command_id: string}
   | {op: "answer"; attempt: string; answer: Answer};
 
-export function start(ticket: Ticket, value: unknown, now: string): Instance {
+export function start(ticket: Ticket, value: unknown, now: string, skip: unknown = []): Instance {
   const definition = validate(value);
   const revision = createHash("sha256").update(JSON.stringify(definition)).digest("hex");
   const instance: Instance = {version: 1, ticket, definition, revision, attempts: [], current: {}, events: []};
+  const skipped = skipSet(definition, skip);
+  if (skipped.size) instance.skipped = definition.stages.filter(stage => skipped.has(stage.id)).map(stage => stage.id);
   schedule(instance, now);
   return instance;
+}
+
+export {finished};
+
+/** Gate targets that still apply to this instance. */
+export function liveTargets(instance: Instance, stage: Stage): string[] {
+  const skipped = new Set(instance.skipped ?? []);
+  return stage.gate ? returnTargets(stage.gate).filter(id => !skipped.has(id)) : [];
 }
 
 export function checkExpedite(instance: Instance, head: string | undefined, reason: string | undefined, now: string) {
@@ -73,23 +98,38 @@ function emit(instance: Instance, attempt: Attempt, kind: EventKind, at: string,
   instance.events.push({kind, attempt: id, stage, lane, round, status, at, ...details});
 }
 
-function enter(instance: Instance, stage: Stage, now: string, feedback?: Feedback) {
-  const round = (instance.attempts.findLast(item => item.stage === stage.id)?.round ?? 0) + 1;
+const earlierRoundLimit = 10;
+
+type Retry ={stage: string; feedback?: Feedback; from: ReturnSource};
+
+function enter(instance: Instance, stage: Stage, now: string, retry?: Retry) {
+  const earlier = instance.attempts.filter(item => item.stage === stage.id);
   const attempt: Attempt = {
-    id: randomUUID(), stage: stage.id, lane: stage.lane, round, entered_at: now,
-    status: stage.gate ? "waiting" : "ready", feedback,
+    id: randomUUID(), stage: stage.id, lane: stage.lane, round: (earlier.at(-1)?.round ?? 0) + 1, entered_at: now,
+    status: stage.gate ? "waiting" : "ready", feedback: retry?.feedback,
   };
+  if (retry) attempt.returned_from = retry.from;
+  // Each later round carries a compact record of the latest rounds before it, so the stage sees what was tried.
+  // Older rounds stay in `attempts`; the cap keeps repeated send-backs from growing the instance quadratically.
+  if (earlier.length) {
+    attempt.earlier_rounds = earlier.slice(-earlierRoundLimit).map(({id, round, status, output, feedback}) => ({attempt: id, round, status, output, feedback}));
+  }
   instance.current[stage.id] = attempt.id;
   instance.attempts.push(attempt);
   emit(instance, attempt, "entered", now);
   if (stage.gate) emit(instance, attempt, "wait.started", now, {cause: "command_gate"});
 }
 
-function schedule(instance: Instance, now: string, retry?: {stage: string; feedback?: Feedback}) {
+function schedule(instance: Instance, now: string, retry?: Retry) {
+  const skipped = new Set(instance.skipped ?? []);
+  const graph = new Map(instance.definition.stages.map(stage => [stage.id, stage]));
+  // A skipped stage passes its needs through, so a stage after it still waits for the work before it.
+  const satisfied = (id: string): boolean =>
+    skipped.has(id) ? graph.get(id)!.needs.every(satisfied) : current(instance, id)?.status === "completed";
   for (const stage of instance.definition.stages) {
-    if (current(instance, stage.id)) continue;
-    if (stage.needs.every(need => current(instance, need)?.status === "completed")) {
-      enter(instance, stage, now, retry?.stage === stage.id ? retry.feedback : undefined);
+    if (skipped.has(stage.id) || current(instance, stage.id)) continue;
+    if (stage.needs.every(satisfied)) {
+      enter(instance, stage, now, retry?.stage === stage.id ? retry : undefined);
     }
   }
 }
@@ -108,15 +148,14 @@ function exit(instance: Instance, attempt: Attempt, status: "completed" | "retur
   }
 }
 
-function returnTo(instance: Instance, gate: Attempt, answer: Answer, now: string) {
-  const target = instance.definition.stages.find(stage => stage.id === gate.stage)!.gate!.return_to;
-  exit(instance, gate, "returned", now);
+function returnTo(instance: Instance, from: Attempt, target: string, feedback: Feedback | undefined, source: ReturnSource, now: string) {
+  exit(instance, from, "returned", now);
   for (const id of [target, ...downstream(instance.definition, target)]) {
     const attempt = current(instance, id);
     if (attempt && !attempt.exited_at) exit(instance, attempt, "superseded", now);
     delete instance.current[id];
   }
-  schedule(instance, now, {stage: target, feedback: answer.feedback});
+  schedule(instance, now, {stage: target, feedback, from: source});
 }
 
 function applyAnswer(instance: Instance, attempt: Attempt, answer: Answer, now: string) {
@@ -126,8 +165,30 @@ function applyAnswer(instance: Instance, attempt: Attempt, answer: Answer, now: 
   attempt.action_id = answer.action_id;
   attempt.wait_ended_at = answer.accepted_at;
   if (answer.outcome === "approve") exit(instance, attempt, "completed", now);
-  else if (answer.outcome === "return") returnTo(instance, attempt, answer, now);
-  else throw new Invalid("unrecognized Command outcome");
+  else if (answer.outcome === "return") {
+    const targets = liveTargets(instance, instance.definition.stages.find(stage => stage.id === attempt.stage)!);
+    const target = answer.return_to ?? targets[0];
+    if (!targets.includes(target)) throw new Invalid("the verdict names a stage this gate cannot return to");
+    const source: ReturnSource = {stage: attempt.stage, attempt: attempt.id, by: "command_gate", command_id: answer.command_id, action_id: answer.action_id};
+    returnTo(instance, attempt, target, answer.feedback, source, now);
+  } else throw new Invalid("unrecognized Command outcome");
+}
+
+function sendBack(instance: Instance, attempt: Attempt, to: unknown, reason: unknown, now: string) {
+  const graph = new Map(instance.definition.stages.map(stage => [stage.id, stage]));
+  if (!canReturnTo(graph, attempt, to, upstream(instance.definition, attempt.stage)) || instance.skipped?.includes(to as string)) {
+    throw new Invalid("a stage can send work back only to an earlier work stage in its lane");
+  }
+  if (typeof reason !== "string" || !reason.trim() || Buffer.byteLength(reason) > 8_000) {
+    throw new Invalid("send_back needs a reason of at most 8 KB");
+  }
+  returnTo(instance, attempt, to as string, {rationale: reason.trim()}, {stage: attempt.stage, attempt: attempt.id, by: "stage"}, now);
+}
+
+function holdsLease(attempt: Attempt, token: string, now: string) {
+  if (attempt.status !== "running" || !attempt.lease || attempt.lease.token !== token || Date.parse(attempt.lease.expires_at) <= Date.parse(now)) {
+    throw new Invalid("attempt lease has expired or changed");
+  }
 }
 
 function claim(attempt: Attempt, token: string | undefined, now: string) {
@@ -152,9 +213,7 @@ export function change(instance: Instance, operation: Operation, now: string): I
         if (!isDeepStrictEqual(attempt.artifacts ?? [], captured)) throw new Invalid("completed attempt artifacts changed");
         return instance;
       }
-      if (attempt.status !== "running" || !attempt.lease || attempt.lease.token !== operation.token || Date.parse(attempt.lease.expires_at) <= Date.parse(now)) {
-        throw new Invalid("attempt lease has expired or changed");
-      }
+      holdsLease(attempt, operation.token, now);
       attempt.artifacts = captured;
       attempt.output = operation.output;
       exit(instance, attempt, "completed", now);
@@ -163,6 +222,18 @@ export function change(instance: Instance, operation: Operation, now: string): I
       if (milestone) emit(instance, attempt, milestone, now);
       break;
     }
+    case "revise":
+      holdsLease(attempt, operation.token, now);
+      revise(instance, attempt, operation.plan, operation.context, now);
+      break;
+    case "send_back":
+      holdsLease(attempt, operation.token, now);
+      sendBack(instance, attempt, operation.to, operation.reason, now);
+      break;
+    case "context":
+      holdsLease(attempt, operation.token, now);
+      takeContext(instance, operation.entries, now);
+      break;
     case "bind":
       if (attempt.status !== "waiting" || (attempt.command_id && attempt.command_id !== operation.command_id)) {
         throw new Invalid("Command does not match the pending stage");
