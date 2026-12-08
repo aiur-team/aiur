@@ -78,26 +78,28 @@ defmodule Aiur.Orchestrator.BeforeRunRetryTest do
     :ok = Exchange.subscribe(topic)
     payload = %{kind: :before_run_failure, failure: %{step: "before_run", exit_status: 7, output_tail: "ws-deps-fresh.sh failed"}}
 
-    entry =
-      Enum.reduce(1..6, %{identifier: issue.identifier}, fn failure, entry ->
-        entry = BeforeRunRetry.record(entry, :paused, payload, 0)
+    id = issue.id
+    state = state_for(issue, %{pid: self(), control: control(:working)})
 
-        assert entry.before_run_retry.retry_at_ms ==
-                 Enum.at([:timer.minutes(2), :timer.minutes(10), :timer.minutes(30)], failure - 1, :timer.hours(1))
+    # Six rounds of fail, wait out the backoff, resume: retries never stop.
+    Enum.reduce(1..6, state, fn failure, state ->
+      before_ms = System.monotonic_time(:millisecond)
+      {:noreply, state} = Orchestrator.handle_info({:worker_control_state, id, :paused, payload}, state)
 
-        if failure < 3, do: refute_received({:event, %{topic: ^topic}})
-        entry
-      end)
+      delay = Enum.at([:timer.minutes(2), :timer.minutes(10), :timer.minutes(30)], failure - 1, :timer.hours(1))
+      assert_in_delta state.running[id].before_run_retry.retry_at_ms - before_ms, delay, 5_000
+      if failure < 3, do: refute_received({:event, %{topic: ^topic}})
+
+      state = Reconciler.maybe_reactivate_or_refresh(make_due(state, id), issue)
+      assert_receive {:resume_agent, request_id, 1}, 1_000
+      {:noreply, state} = Orchestrator.handle_info({:worker_control_state, id, :working, %{request_id: request_id, generation: 1}}, state)
+      state
+    end)
 
     assert_receive {:event, %{"needs_attention" => true, topic: ^topic} = event}, 1_000
     assert event["message"] =~ "step before_run exit status 7"
     assert event["message"] =~ "ws-deps-fresh.sh failed"
     refute_receive {:event, %{topic: ^topic}}, 200
-
-    # Later failures still get a retry.
-    state = state_for(issue, Map.merge(entry, %{pid: self(), control: control(:paused), paused_reason: :before_run_failure}))
-    BeforeRunRetry.resume(state, state.running[issue.id], issue, :timer.hours(1))
-    assert_receive {:resume_agent, _request_id, 1}, 1_000
   end
 
   test "a due retry that cannot start for thirty minutes raises the attention" do
