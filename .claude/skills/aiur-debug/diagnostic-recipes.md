@@ -48,7 +48,7 @@ Read the detected config and tracker type, then fetch the issue's exact labels,
 state, native blockers/parents, and workpad. Compare configured label prefix and
 `tracker.active_states` **slugs** with the issue. Check `agent:paused`, base
 branch/config discovery, tracker connectivity/poll timestamps, prewarm status,
-slot capacity, per-state caps, CPU/load/memory/FD gates, and existing running or
+slot capacity, CPU/load/memory/FD gates, and existing running or
 queued entries through `scripts/aiurdev agents` or `watch --full`.
 
 **Evidence needed**
