@@ -257,7 +257,8 @@ defmodule Aiur.Capacity.View do
       state: best.state,
       reason: best.reason,
       detail: best.detail,
-      accounts: Enum.map(rows, & &1.account),
+      # Two routes of one backend reach the same accounts.
+      accounts: rows |> Enum.map(& &1.account) |> Enum.uniq_by(& &1.account),
       # ponytail: no USD balance reading reaches the policy yet; fill from the provider meter when one does.
       balance: nil,
       limits: limits(Map.get(source, :limits))

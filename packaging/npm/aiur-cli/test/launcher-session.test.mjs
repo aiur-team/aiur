@@ -43,6 +43,8 @@ test("Claude login prepares a profile and hands its exact path to the interactiv
   expect(result.status).toBe(0);
   expect(readFileSync(receivedEnv, "utf8")).toBe(profileDir);
   expect(readFileSync(captureFile, "utf8")).toContain(`__login_prepare\nclaude\nmax\n--dir\n${profileDir}`);
+  // Prepared again after sign-in, so a duplicate login is warned about.
+  expect(readFileSync(captureFile, "utf8").split("__login_prepare").length - 1).toBe(2);
 });
 
 test("API-key login registers through the local CLI without starting an interactive harness", () => {
