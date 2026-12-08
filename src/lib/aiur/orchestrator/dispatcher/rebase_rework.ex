@@ -6,31 +6,24 @@ defmodule Aiur.Orchestrator.Dispatcher.RebaseRework do
   review findings. A marked ticket sorts ahead of other ready work, and one at a
   time may start past the CPU admission gate and the concurrency limit. Starting
   a worker, later review feedback, or a rework for any other reason clears the
-  mark. The mark is kept in the ticket ledger so it survives a restart.
+  mark. `Marks` holds it in memory and keeps a ledger copy so it survives a restart.
   """
-
-  require Logger
 
   alias Aiur.Issue
   alias Aiur.Orchestrator.{CommentWake, DispatchPolicy, PauseGuard, Slots, State, TrackerTasks}
+  alias Aiur.Orchestrator.Dispatcher.RebaseRework.Marks
   alias Aiur.Orchestrator.Dispatcher.Selection
-  alias Aiur.TicketLedger.Reasons
 
   @label "rebase-only rework"
   @cpu_signals [:cpu_pressure, :load, :run_queue]
 
   @spec mark(String.t(), boolean()) :: :ok
-  def mark(identifier, rebase_only?) do
-    case Reasons.record_rebase_only(identifier, rebase_only?) do
-      :ok -> :ok
-      {:error, reason} -> Logger.warning("rebase-only mark not recorded: issue=#{identifier} reason=#{inspect(reason)}")
-    end
-  end
+  def mark(identifier, rebase_only?), do: Marks.put(identifier, rebase_only?)
 
   @doc "True for a ticket waiting in rework only to rebase."
   @spec waiting?(term()) :: boolean()
   def waiting?(%Issue{state: state, identifier: identifier}) when is_binary(state) and is_binary(identifier),
-    do: DispatchPolicy.normalize_issue_state(state) == "rework" and Reasons.rebase_only?(identifier)
+    do: DispatchPolicy.normalize_issue_state(state) == "rework" and Marks.member?(identifier)
 
   def waiting?(_issue), do: false
 
@@ -87,7 +80,7 @@ defmodule Aiur.Orchestrator.Dispatcher.RebaseRework do
   @doc "Uses up the mark when a worker starts, so the next dispatch has no priority."
   @spec started(State.t(), Issue.t()) :: State.t()
   def started(%State{} = state, %Issue{id: id, identifier: identifier}) when is_binary(identifier) do
-    if Reasons.rebase_only?(identifier) do
+    if Marks.member?(identifier) do
       mark(identifier, false)
       workers = Map.put(state.rebase_workers, id, Map.get(state.priority_dispatch_reservations, id) == :rebase)
       release(%{state | rebase_workers: workers}, id)

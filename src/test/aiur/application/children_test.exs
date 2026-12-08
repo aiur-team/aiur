@@ -42,6 +42,7 @@ defmodule Aiur.Application.ChildrenTest do
     ]
     @always [
       Aiur.Orchestrator.TrackedSet,
+      Aiur.Orchestrator.Dispatcher.RebaseRework.Marks,
       Aiur.Orchestrator,
       Aiur.ProcessReaper,
       Aiur.PauseContainment,

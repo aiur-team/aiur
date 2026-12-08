@@ -4,9 +4,9 @@ defmodule Aiur.Orchestrator.CiLifecycle.WaitingReworkTest do
   import Aiur.CiLifecycleTestSupport
 
   alias Aiur.CiLifecycleTestSupport.RecordingGitHubClient
+  alias Aiur.Orchestrator.Dispatcher.RebaseRework.Marks
   alias Aiur.Orchestrator.State
   alias Aiur.TestSupport.Isolation
-  alias Aiur.TicketLedger.Reasons
 
   setup :ci_lifecycle_setup
 
@@ -26,7 +26,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.WaitingReworkTest do
       assert body =~ "mergeable: CONFLICTING"
       assert body =~ "merge main"
       assert State.rework_attempt_count(next, identifier, "conflicting-head") == 1
-      assert Reasons.rebase_only?(identifier)
+      assert Marks.member?(identifier)
     end
 
     test "a #{label} conflict with requested changes gets no rebase-only priority" do
@@ -38,7 +38,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.WaitingReworkTest do
       _next = %State{} |> poll_ci(ticket, result) |> poll_ci(ticket, result)
 
       assert_received {:tracker_update, ^identifier, "rework", _opts}
-      refute Reasons.rebase_only?(identifier)
+      refute Marks.member?(identifier)
     end
 
     test "a delivered conflicting read does not count toward the streak for #{label}" do

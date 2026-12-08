@@ -271,7 +271,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
     case MachineGrant.acquire(id, MachineGrant.feature(issue), ordered_locally?) do
       :ok ->
         case start.() do
-          %{running: %{^id => _entry}} = next -> next |> RebaseRework.started(issue) |> record_start(issue, opts)
+          %{running: %{^id => entry}} = next -> next |> note_rebase_start(entry, issue) |> record_start(issue, opts)
           next -> next
         end
 
@@ -279,6 +279,10 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
         Candidates.emit_dispatch_attempt_decline(state, issue, {:machine_grant, reason}, false)
     end
   end
+
+  # A failed reactivation leaves its parked entry in `running` with no worker.
+  defp note_rebase_start(state, %{pid: pid}, issue) when is_pid(pid), do: RebaseRework.started(state, issue)
+  defp note_rebase_start(state, _entry, _issue), do: state
 
   defp record_start(state, chosen, opts) do
     {failure, failures} = Map.pop(state.dispatch_selection_failures, chosen.id)

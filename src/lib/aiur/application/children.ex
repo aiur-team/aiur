@@ -259,6 +259,7 @@ defmodule Aiur.Application.Children do
       Aiur.Orchestrator.OptimisticLedger,
       Aiur.Capacity.LedgerStore,
       Aiur.Orchestrator.TrackedSet,
+      Aiur.Orchestrator.Dispatcher.RebaseRework.Marks,
       Aiur.Orchestrator.SnapshotCache,
       Aiur.Orchestrator.SnapshotStore,
       Aiur.Orchestrator.SnapshotPublisher,
