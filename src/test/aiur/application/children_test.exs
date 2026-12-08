@@ -34,7 +34,6 @@ defmodule Aiur.Application.ChildrenTest do
       Aiur.LauncherWatchdog,
       Aiur.Opencode.PaneSupervisor
     ]
-
     @dashboard [
       AiurWeb.ControlCenterCache,
       AiurWeb.FinancialData.Supervisor,
