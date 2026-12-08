@@ -137,6 +137,7 @@ defmodule Aiur.ControlCall.Allowlist do
     {:ticket_estimate, 0, &__MODULE__.estimate_category/1, [], %{}},
     {:ticket_estimate, 1, &__MODULE__.estimate_category/1, [:keyword], %{id: :positive, hours: :quarter_hour, clear: :boolean, reason: :estimate_reason, by: :estimate_actor, json: :boolean}},
     {:ticket_reopen, 1, :tickets, [:keyword], %{id: :positive, state: {:enum, ["todo", "rework"]}, reason: :estimate_reason, by: :estimate_actor, json: :boolean}},
+    {:ticket_consolidate, 1, :tickets, [:keyword], %{id: :positive, other: :positive, into: :positive, reason: :estimate_reason, by: :estimate_actor, json: :boolean}},
     {:ticket_owner, 1, :read, [:keyword], %{ticket: {:regex, ~r/^(pr-)?[1-9][0-9]{0,9}$/}, json: :boolean}},
     {:ticket_assign, 1, &__MODULE__.ticket_assign_category/2, [:keyword],
      %{
