@@ -191,9 +191,11 @@ defmodule Aiur.BuildOrder.Index.Rows do
     end
   end
 
-  # A queue marker alone does not defer a ticket already in Live or Planned.
+  # A queue marker alone does not defer a ticket already in Live or Planned. The
+  # `status:*` label Aiur writes is derived from that marker (#8626), so it is
+  # dropped too and the workflow labels decide.
   defp work_lifecycle(section, labels, "deferred", prefix) when section in ["now", "plan"],
-    do: Labels.lifecycle_status(labels -- LabelNames.queued_labels(prefix), prefix)
+    do: Labels.lifecycle_status(Enum.reject(labels -- LabelNames.queued_labels(prefix), &String.starts_with?(&1, "status:")), prefix)
 
   defp work_lifecycle(_section, _labels, status, _prefix), do: status
 

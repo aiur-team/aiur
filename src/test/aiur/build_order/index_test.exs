@@ -186,7 +186,8 @@ defmodule Aiur.BuildOrder.IndexTest do
     assert rows["7"].lifecycle_status == "deferred"
 
     data = index |> Index.base() |> Index.window("Etc/UTC", now())
-    expected = %{"excluded" => ["10", "6", "8", "9"], "deferred" => 3}
+    # Row 9's `status:deferred` only mirrors its queue marker (#8626), so it counts like row 7.
+    expected = %{"excluded" => ["10", "6", "8"], "deferred" => 2}
     assert Payload.snapshot(data, "epoch", 1)["remaining_work"] == expected
 
     changes = Index.diff(Map.delete(index, :remaining_work), index)
