@@ -288,23 +288,52 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
   @doc "Files that conflict when the PR head merges its base, from a persistent local bare cache."
   @spec conflict_files(map(), keyword()) :: {:ok, [String.t()]} | {:error, term()}
   def conflict_files(%{number: number, base: base}, opts) when is_integer(number) and is_binary(base) do
+    # Per-PR refs: daemons sharing ~/.aiur must not overwrite each other's head between fetch and merge-tree.
+    with {:ok, _base_sha, files} <- dry_merge("refs/aiur/conflict/#{number}", base, {:remote, "refs/pull/#{number}/head"}, opts),
+         do: {:ok, files}
+  end
+
+  def conflict_files(_observation, _opts), do: {:error, :invalid_conflict_observation}
+
+  @doc """
+  Dry-merges a head into the current base in the local bare cache and returns the base
+  commit with the conflicting files. The head is a ref on the remote or a local checkout's HEAD.
+  """
+  @spec dry_merge(String.t(), String.t(), {:remote, String.t()} | {:checkout, Path.t()}, keyword()) ::
+          {:ok, String.t(), [String.t()]} | {:error, term()}
+  def dry_merge(refs, base, head, opts) do
     with {:ok, {remote, env}} <- remote(opts) do
       cache = Keyword.get_lazy(opts, :conflict_cache, &default_cache/0)
-      # Per-PR refs: daemons sharing ~/.aiur must not overwrite each other's head between fetch and merge-tree.
-      refs = "refs/aiur/conflict/#{number}"
       git = fn args -> git(cache, args, env) end
 
       with :ok <- File.mkdir_p(cache),
            {_, 0} <- git.(["init", "--bare", "--quiet"]),
-           {_, 0} <- git.(["fetch", "--no-tags", "--quiet", remote, "+refs/heads/#{base}:#{refs}/base", "+refs/pull/#{number}/head:#{refs}/head"]) do
-        merge_tree_files(git.(["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", "#{refs}/base", "#{refs}/head"]))
+           :ok <- fetch_merge_sides(cache, refs, {remote, env}, base, head),
+           {base_sha, 0} <- git.(["rev-parse", "#{refs}/base"]),
+           {:ok, files} <- merge_tree_files(git.(["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", "#{refs}/base", "#{refs}/head"])) do
+        {:ok, String.trim(base_sha), files}
       else
+        {:error, _} = error -> error
         _ -> {:error, :conflict_fetch_failed}
       end
     end
   end
 
-  def conflict_files(_observation, _opts), do: {:error, :invalid_conflict_observation}
+  defp fetch_merge_sides(cache, refs, {remote, env}, base, {:remote, head}),
+    do: fetch(cache, env, remote, ["+refs/heads/#{base}:#{refs}/base", "+#{head}:#{refs}/head"])
+
+  # The remote credential stays out of the fetch from the agent's checkout.
+  defp fetch_merge_sides(cache, refs, {remote, env}, base, {:checkout, path}) do
+    with :ok <- fetch(cache, env, remote, ["+refs/heads/#{base}:#{refs}/base"]),
+         do: fetch(cache, [], path, ["+HEAD:#{refs}/head"])
+  end
+
+  defp fetch(cache, env, source, refspecs) do
+    case git(cache, ["fetch", "--no-tags", "--quiet", source | refspecs], env) do
+      {_, 0} -> :ok
+      _ -> {:error, :conflict_fetch_failed}
+    end
+  end
 
   @doc "Checks the candidate merge against the base and each queued PR currently ahead."
   @spec conflicts_with_queue(map(), [pos_integer()], keyword()) :: {:ok, [pos_integer()]} | {:error, term()}
