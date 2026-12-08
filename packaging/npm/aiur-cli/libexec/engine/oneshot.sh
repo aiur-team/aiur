@@ -68,7 +68,9 @@ run_claude_login() {
     echo "aiur: profile is not signed in; run 'aiur login claude ${2:-default}' in an interactive terminal" >&2
     return 1
   fi
-  exec env "CLAUDE_CONFIG_DIR=$profile_dir" claude
+  env "CLAUDE_CONFIG_DIR=$profile_dir" claude || return $?
+  # Preparing again is idempotent and warns about a duplicate login.
+  "${release_cmd[@]}" >/dev/null || true
 }
 
 run_account_login() {
@@ -95,10 +97,12 @@ run_account_login() {
     return 1
   fi
   case "$harness" in
-    claude) exec env "CLAUDE_CONFIG_DIR=$profile_dir" claude ;;
-    codex) exec env "CODEX_HOME=$profile_dir" codex ;;
+    claude) env "CLAUDE_CONFIG_DIR=$profile_dir" claude || return $? ;;
+    codex) env "CODEX_HOME=$profile_dir" codex || return $? ;;
     *) echo "aiur: unsupported account harness: $harness" >&2; return 64 ;;
   esac
+  # Preparing again is idempotent and warns about a duplicate login.
+  "${release_cmd[@]}" >/dev/null || true
 }
 
 # --- one-shot: --todo (control RPC; requires a running daemon) ----------------

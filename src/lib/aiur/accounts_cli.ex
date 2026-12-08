@@ -2,6 +2,7 @@ defmodule Aiur.AccountsCLI do
   @moduledoc false
 
   alias Aiur.Accounts
+  alias Aiur.Accounts.Identity
   alias Aiur.Accounts.Shims.{Claude, Codex}
   alias Aiur.CodingAgent.HeadroomDispatch
 
@@ -55,12 +56,64 @@ defmodule Aiur.AccountsCLI do
         snapshot_fun
       end
 
-    per_harness = Enum.frequencies_by(accounts, & &1.harness)
+    declared = Map.new(accounts, &{&1.harness, Accounts.declared_names(&1.harness)})
+    duplicates = Identity.duplicates(accounts, &Map.get(declared, &1, []))
+    # A second profile of one login is the same quota, not a second account.
+    per_harness = accounts |> Enum.reject(&Map.has_key?(duplicates, {&1.harness, &1.name})) |> Enum.frequencies_by(& &1.harness)
 
     Enum.map(accounts, fn account ->
-      ledger? = daemon_available? and Aiur.CodingAgent.family_for(account.harness) != "claude" and Map.get(per_harness, account.harness) == 1
-      account |> account_row(snapshots, daemon_available?) |> with_ledger(ledger? && ledger_fun.(account.harness))
+      kept = duplicates[{account.harness, account.name}]
+      ledger? = daemon_available? and is_nil(kept) and Aiur.CodingAgent.family_for(account.harness) != "claude" and Map.get(per_harness, account.harness) == 1
+
+      account
+      |> account_row(snapshots, daemon_available?)
+      |> with_ledger(ledger? && ledger_fun.(account.harness))
+      |> flag(kept, daemon_available? and unconfigured?(account, declared[account.harness]))
     end)
+  end
+
+  # With no `agent.accounts.claude`, only `default` is polled.
+  defp unconfigured?(%{harness: "claude", name: name}, []), do: name != "default"
+  defp unconfigured?(_account, []), do: false
+  defp unconfigured?(%{name: name}, declared), do: name not in declared
+
+  @unread [nil, "usage_not_observed", "usage_not_polled", "stale"]
+  @figures [:weekly_percent, :five_hour_percent, :remaining_percent, :observed_at, :age_ms]
+
+  defp flag(row, kept, _unconfigured?) when is_binary(kept) do
+    row
+    |> Map.merge(Map.new(@figures, &{&1, nil}))
+    |> Map.merge(%{duplicate_of: kept, freshness: "duplicate", fix: duplicate_fix(row.harness, row.name, kept)})
+  end
+
+  defp flag(row, nil, true) do
+    if Map.get(row, :freshness) in @unread do
+      logout = if row.name == "default", do: "", else: ", or run `aiur logout #{row.harness} #{row.name}`"
+      Map.merge(row, %{freshness: "not_configured", fix: "add #{row.name} to agent.accounts.#{row.harness}#{logout}"})
+    else
+      row
+    end
+  end
+
+  defp flag(row, nil, false), do: row
+
+  # `default` is the harness's own profile and cannot be logged out.
+  defp duplicate_fix(harness, "default", kept), do: "same login as #{kept}; keep only one of them in agent.accounts.#{harness}"
+  defp duplicate_fix(harness, name, kept), do: "same login as #{kept}; run `aiur logout #{harness} #{name}`"
+
+  # A profile not yet signed in has no identity to compare.
+  defp warn_prepared_login(_harness, _name, true), do: :ok
+  defp warn_prepared_login(harness, name, false), do: warn_duplicate_login(harness, name)
+
+  defp warn_duplicate_login(harness, name) do
+    # The other entry is the one already there, so the new one is ranked last.
+    accounts = Accounts.list(harness)
+    others = accounts |> Enum.map(& &1.name) |> List.delete(name)
+
+    case Identity.duplicates(accounts, fn _harness -> others end)[{harness, name}] do
+      nil -> :ok
+      kept -> IO.puts(:stderr, "aiur: warning: #{harness}:#{name} is the #{duplicate_fix(harness, name, kept)}")
+    end
   end
 
   @spec login(String.t(), String.t() | nil) :: :ok | {:error, term()}
@@ -68,8 +121,9 @@ defmodule Aiur.AccountsCLI do
 
   @spec login(String.t(), String.t(), String.t() | nil) :: :ok | {:error, term()}
   def login(harness, name, dir) do
-    with :ok <- maybe_validate_and_register(harness, name, dir) do
-      login_registered_account(harness, name)
+    with :ok <- maybe_validate_and_register(harness, name, dir),
+         :ok <- login_registered_account(harness, name) do
+      warn_duplicate_login(harness, name)
     end
   end
 
@@ -191,6 +245,7 @@ defmodule Aiur.AccountsCLI do
       _ ->
         with {:ok, profile_dir} <- prepare_login(harness, name, dir),
              {:ok, _profile_dir, login_needed} <- login_decision(harness, name) do
+          warn_prepared_login(harness, name, login_needed)
           {:ok, profile_dir, login_needed}
         end
     end
@@ -369,7 +424,7 @@ defmodule Aiur.AccountsCLI do
         do: [:name, :harness, :usage, :remaining_percent],
         else:
           [:name, :harness, :email, :org, :seat_tier, :remaining_percent, :weekly_percent, :five_hour_percent, :freshness, :age_ms] ++
-            Enum.filter([:last_error, :last_error_at, :fix], &Map.has_key?(row, &1))
+            Enum.filter([:duplicate_of, :last_error, :last_error_at, :fix], &Map.has_key?(row, &1))
 
     IO.puts(Enum.map_join(fields, "  ", fn key -> "#{key}=#{inspect(Map.get(row, key))}" end))
   end

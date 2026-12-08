@@ -78,7 +78,7 @@ A running daemon serves the same rows over HTTP, behind dashboard basic auth:
 
 | Endpoint | Returns |
 | --- | --- |
-| `GET /api/v1/usage/accounts` | `{contract: "aiur.usage.accounts", contract_version: 1, observed_at, accounts: [...]}`. Per-account rows are limited to an allowlist: identity labels, `weekly_percent`, `five_hour_percent`, `remaining_percent`, `freshness`, `observed_at`, `age_ms` and, on Claude rows, `last_error`, `last_error_at` and `fix`. |
+| `GET /api/v1/usage/accounts` | `{contract: "aiur.usage.accounts", contract_version: 1, observed_at, accounts: [...]}`. Per-account rows are limited to an allowlist: identity labels, `weekly_percent`, `five_hour_percent`, `remaining_percent`, `freshness`, `observed_at`, `age_ms` and, on Claude rows, `last_error`, `last_error_at` and `fix`. Rows can also carry `duplicate_of`. |
 | `GET /api/v1/usage/accounts?harness=codex` | The same envelope, limited to one harness. |
 
 Every row has a `freshness` value:
@@ -92,12 +92,26 @@ Every row has a `freshness` value:
 | `usage_not_observed` | Claude account the daemon has not polled yet. |
 | `usage_not_polled` | Backend without a per-account meter or a usable ledger reading. |
 | `usage_unavailable` | API-key account; no per-key meter. |
+| `duplicate` | A later profile of a login another account already uses; `duplicate_of` names it. |
+| `not_configured` | Registered account missing from `agent.accounts.<harness>`, so it is not used or polled. With no Claude list, only `default` is configured. |
 | other | Reason the last poll failed, for example `no_oauth_token`. |
 
 A missing reading is `null`, never `0`. Each row carries only the listed
 fields, and `identity` carries only `email`, `organization`, `seatTier` and
 `account_id`. Responses are `Cache-Control: no-store` and never include
 credentials, API keys or profile paths.
+
+## Duplicate and unconfigured accounts
+
+Two profiles signed in as one login share one quota. Aiur keeps the one listed
+first in `agent.accounts.<harness>` (otherwise `default`, then by name) for
+polling and selection, and marks the others `duplicate_of`. `aiur login` warns
+when a profile uses a login that is already registered.
+
+`aiur usage`, `aiur usage claude` and `aiur usage codex` print an `ACCOUNT`
+line with the fix for each duplicate or unconfigured account. Their `--json`
+form lists `fields.accounts` for each of those two providers: `name`,
+`freshness`, `remaining_percent` and, when they apply, `duplicate_of` and `fix`.
 
 ## Enable accounts for dispatch
 
