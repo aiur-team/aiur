@@ -75,6 +75,10 @@ daemon, even when the owner has no active run. An unloaded or stale view
 defers ticket actions until ownership can be read. Unowned and released
 tickets remain subject to the `instance.ignore` rules.
 
+If GraphQL answers a server error, the owner record is read through REST. After
+five consecutive polls where both fail, dispatch raises one
+`ownership-unreadable` attention for the ticket and retries every 15 minutes.
+
 ## agent_triggers
 
 See [scheduled and event-driven agent conversations](/concepts/conversations#scheduled-and-event-driven-agent-conversations) for examples and timing.

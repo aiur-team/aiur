@@ -17,6 +17,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   alias Aiur.Orchestrator.Dispatcher.BudgetTrip
   alias Aiur.Orchestrator.Dispatcher.Candidates
   alias Aiur.Orchestrator.Dispatcher.ClaimChurn
+  alias Aiur.Orchestrator.Dispatcher.OwnershipReadBackoff
   alias Aiur.Orchestrator.Dispatcher.Selection
   alias Aiur.Orchestrator.{DispatchPolicy, HostedModeCheck, OptimisticDispatch, PauseGuard, Reconciler, Slots, State, TrackerTasks}
   alias Aiur.Ownership.Fence
@@ -28,6 +29,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   def dispatch(state, issue, attempt, worker_host, opts, dispatch_to_worker) do
     cond do
       ClaimChurn.holding?(state, issue.id) -> Candidates.emit_dispatch_attempt_decline(state, issue, :claim_churn_backoff, false)
+      OwnershipReadBackoff.holding?(ownership_reads(state), issue.id) -> Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_unknown, false)
       TrackerTasks.running?(state, {:dispatch_ownership, issue.id}) -> state
       true -> prepare_admission(state, issue, {attempt, worker_host, opts, dispatch_to_worker})
     end
@@ -130,7 +132,8 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   end
 
   defp finish_admission(state, issue, selected, {_attempt, _host, opts, _dispatch} = launch, result) do
-    next = apply_admission(state, issue, selected, launch, result)
+    reads = OwnershipReadBackoff.observe(ownership_reads(state), issue, result)
+    next = apply_admission(put_in(state.dispatch_recovery[:ownership_reads], reads), issue, selected, launch, result)
     CapacityGate.started(selected.id, Map.get(next.running, selected.id), opts)
     next
   end
@@ -157,14 +160,17 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
       {:declined, :placement, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, {:placement, reason}, false)
       {:declined, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, reason, false)
       {:declined, :instance_ownership_unavailable, reason} -> admission_unavailable(state, issue, :instance_ownership_unavailable, reason)
+      {:declined, :unknown, {:rest_fallback_failed, _, _} = reason} -> admission_unavailable(state, issue, :ownership_unknown, reason, false)
       {:declined, :unknown, reason} -> admission_unavailable(state, issue, :ownership_unknown, reason)
       {:error, reason} -> admission_unavailable(state, issue, :ownership_unknown, reason)
     end
   end
 
-  defp admission_unavailable(state, issue, decline, reason) do
+  defp ownership_reads(state), do: Map.get(state.dispatch_recovery, :ownership_reads, %{})
+
+  defp admission_unavailable(state, issue, decline, reason, attention? \\ true) do
     Logger.warning("Dispatch ownership unavailable (#{inspect(reason)}) for #{State.issue_context(issue)}; holding dispatch")
-    Candidates.emit_dispatch_attempt_decline(state, issue, decline, true, cause(decline, reason))
+    Candidates.emit_dispatch_attempt_decline(state, issue, decline, attention?, cause(decline, reason))
   end
 
   # The attention must say why a ticket is stuck, not only that its owner is unknown.
