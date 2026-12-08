@@ -7,6 +7,7 @@ import {definition, files, key, missing, read, ticketId, Unavailable, write} fro
 import {interpretation, requestRef, timing} from "./timing.mts";
 import {requestLadder} from "./ladder.mts";
 import {verificationReceipt} from "./verification.mts";
+import {contextKey} from "./revision.mts";
 
 const builtIns = [expedite, requestLadder];
 
@@ -143,13 +144,13 @@ export class WorkflowService {
         if (missing?.length) throw new Invalid(`verification evidence is missing: ${missing.join("; ")}`);
       }
     } else op = requested;
-    const known = new Set((current.request_context ?? []).map(entry => entry.id));
+    const known = new Set((current.request_context ?? []).map(contextKey));
     const instance = change(current, op, new Date().toISOString());
     this.active.add(instanceKey);
     await write(root, instanceKey, instance);
     const projected = publicInstance(instance);
     if (op.op === "claim") return {instance: projected, lease: instance.attempts.find(attempt => attempt.id === op.attempt)!.lease};
-    if (op.op === "context") return {instance: projected, context: (instance.request_context ?? []).filter(entry => !known.has(entry.id))};
+    if (op.op === "context") return {instance: projected, context: (instance.request_context ?? []).filter(entry => !known.has(contextKey(entry)))};
     return projected;
   }
 

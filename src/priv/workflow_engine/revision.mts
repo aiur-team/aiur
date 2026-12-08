@@ -58,15 +58,18 @@ function contextEntry(value: unknown, now: string): ContextEntry {
   };
 }
 
+/** An edited comment keeps its id but changes `at`, so the pair identifies one version of it. */
+export const contextKey = (entry: ContextEntry) => `${entry.id}@${entry.at ?? ""}`;
+
 /** Adds request context the instance has not seen yet and returns only the new entries. */
 export function takeContext(instance: Instance, values: unknown[], now: string): ContextEntry[] {
   const existing = instance.request_context ?? [];
-  const seen = new Set(existing.map(entry => entry.id));
+  const seen = new Set(existing.map(contextKey));
   const fresh: ContextEntry[] = [];
   for (const value of values) {
     const entry = contextEntry(value, now);
-    if (seen.has(entry.id)) continue;
-    seen.add(entry.id);
+    if (seen.has(contextKey(entry))) continue;
+    seen.add(contextKey(entry));
     fresh.push(entry);
   }
   // Keep the newest entries when a long-running request outgrows the cap.

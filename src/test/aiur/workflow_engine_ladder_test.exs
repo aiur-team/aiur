@@ -176,6 +176,32 @@ defmodule Aiur.WorkflowEngineLadderTest do
     assert ["802", "803"] = capture_instances() |> Enum.map(& &1["ticket"]["identifier"])
   end
 
+  test "an edited request comment comes back as fresh context", ctx do
+    assert {:ok, instance} = WorkflowEngine.start("request-ladder", "801", ctx.engine)
+    mock = current(instance, "mock")
+    token = claim(ctx.engine, mock)
+    add_comment(ctx.inputs, %{"id" => 2, "body" => "A blue title screen.", "user" => %{"login" => "creator"}, "updated_at" => "2026-12-08T00:00:00Z"})
+    assert {:ok, %{"context" => [%{"id" => "2", "body" => "A blue title screen."}]}} = op(ctx.engine, mock, token, "refresh")
+
+    edited = %{"id" => 2, "body" => "A dark title screen.", "user" => %{"login" => "creator"}, "updated_at" => "2026-12-08T01:00:00Z"}
+    Agent.update(ctx.inputs, &%{&1 | comments: [edited]})
+    assert {:ok, %{"context" => [%{"id" => "2", "body" => "A dark title screen."}]}} = op(ctx.engine, mock, token, "refresh")
+    assert {:ok, %{"context" => []}} = op(ctx.engine, mock, token, "refresh")
+    assert ["A blue title screen.", "A dark title screen."] = Enum.map(show(ctx.engine)["request_context"], & &1["body"])
+  end
+
+  test "a skipped middle stage still waits for the work before it", ctx do
+    assert {:ok, instance} = WorkflowEngine.start("request-ladder", "803", %{"skip" => ["prototype"]}, ctx.engine)
+    assert instance["skipped"] == ["prototype"]
+    assert Map.keys(instance["current"]) == ["mock"]
+
+    complete(ctx.engine, current(instance, "mock"), %{"artifact" => "m"}, "803")
+    answer_gate(ctx.store, gate(ctx, "mock_review", "803"), "approve", nil)
+    reconcile(ctx.engine)
+    assert option_ids(ctx.store, gate(ctx, "prototype_review", "803")) == ["approve", "request_changes", "reject"]
+    assert current(show(ctx.engine, "803"), "implementation") == nil
+  end
+
   defp receipt, do: %{"head" => @head, "tests" => @tests}
 
   defp add_comment(inputs, comment), do: Agent.update(inputs, &%{&1 | comments: &1.comments ++ [comment]})

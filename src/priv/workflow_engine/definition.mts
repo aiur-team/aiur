@@ -146,13 +146,18 @@ export function validate(value: unknown): Definition {
   for (const stage of parsed) {
     const prior = ancestors(stage.id, graph);
     for (const id of stage.gate ? returnTargets(stage.gate) : []) {
-      const target = graph.get(id);
-      if (!target?.work || target.lane !== stage.lane || !prior.has(target.id)) {
+      if (!canReturnTo(graph, stage, id, prior)) {
         throw new Invalid(`gate ${stage.id} must return to an earlier work stage in its lane`);
       }
     }
   }
   return {version: 1, id: identifier(id), stages: parsed};
+}
+
+/** True when `id` names a work stage in `from`'s lane that runs before it. */
+export function canReturnTo(graph: Map<string, Stage>, from: {lane: string}, id: unknown, prior: Set<string>): boolean {
+  const target = typeof id === "string" ? graph.get(id) : undefined;
+  return !!target?.work && target.lane === from.lane && prior.has(target.id);
 }
 
 export function downstream(definition: Definition, stage: string): Set<string> {

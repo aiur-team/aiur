@@ -1,5 +1,4 @@
 import {Invalid} from "./definition.mts";
-import {finished} from "./engine.mts";
 import type {Instance} from "./engine.mts";
 
 export type RequestRef = {conversation_id: string; pos: number};
@@ -39,6 +38,13 @@ export function artifacts(values: unknown, now: string): Artifact[] {
 export function duration(from: string, to: string): number | null {
   const elapsed = Date.parse(to) - Date.parse(from);
   return Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : null;
+}
+
+/** True once every stage that applies to this instance has a completed current attempt. */
+export function finished(instance: Instance): boolean {
+  const skipped = new Set(instance.skipped ?? []);
+  return instance.definition.stages.every(stage =>
+    skipped.has(stage.id) || instance.attempts.findLast(attempt => attempt.id === instance.current[stage.id])?.status === "completed");
 }
 
 export function timing(instance: Instance, now: string) {

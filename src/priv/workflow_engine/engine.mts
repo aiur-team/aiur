@@ -1,9 +1,9 @@
 import {createHash, randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
-import {downstream, Invalid, returnTargets, upstream, validate} from "./definition.mts";
+import {canReturnTo, downstream, Invalid, returnTargets, upstream, validate} from "./definition.mts";
 import type {FastLane} from "./expedite.mts";
 import type {Definition, Stage} from "./definition.mts";
-import {artifacts, duration} from "./timing.mts";
+import {artifacts, duration, finished} from "./timing.mts";
 import type {Artifact, RequestRef} from "./timing.mts";
 import {revise, skipSet, takeContext} from "./revision.mts";
 import type {ContextEntry, Plan} from "./revision.mts";
@@ -74,11 +74,7 @@ export function start(ticket: Ticket, value: unknown, now: string, skip: unknown
   return instance;
 }
 
-/** True once every stage that applies to this instance has a completed current attempt. */
-export function finished(instance: Instance): boolean {
-  const skipped = new Set(instance.skipped ?? []);
-  return instance.definition.stages.every(stage => skipped.has(stage.id) || current(instance, stage.id)?.status === "completed");
-}
+export {finished};
 
 /** Gate targets that still apply to this instance. */
 export function liveTargets(instance: Instance, stage: Stage): string[] {
@@ -102,7 +98,9 @@ function emit(instance: Instance, attempt: Attempt, kind: EventKind, at: string,
   instance.events.push({kind, attempt: id, stage, lane, round, status, at, ...details});
 }
 
-type Retry = {stage: string; feedback?: Feedback; from: ReturnSource};
+const earlierRoundLimit = 10;
+
+type Retry ={stage: string; feedback?: Feedback; from: ReturnSource};
 
 function enter(instance: Instance, stage: Stage, now: string, retry?: Retry) {
   const earlier = instance.attempts.filter(item => item.stage === stage.id);
@@ -111,9 +109,10 @@ function enter(instance: Instance, stage: Stage, now: string, retry?: Retry) {
     status: stage.gate ? "waiting" : "ready", feedback: retry?.feedback,
   };
   if (retry) attempt.returned_from = retry.from;
-  // Each later round carries a compact record of the rounds before it, so the stage sees what was tried.
+  // Each later round carries a compact record of the latest rounds before it, so the stage sees what was tried.
+  // Older rounds stay in `attempts`; the cap keeps repeated send-backs from growing the instance quadratically.
   if (earlier.length) {
-    attempt.earlier_rounds = earlier.map(({id, round, status, output, feedback}) => ({attempt: id, round, status, output, feedback}));
+    attempt.earlier_rounds = earlier.slice(-earlierRoundLimit).map(({id, round, status, output, feedback}) => ({attempt: id, round, status, output, feedback}));
   }
   instance.current[stage.id] = attempt.id;
   instance.attempts.push(attempt);
@@ -123,9 +122,13 @@ function enter(instance: Instance, stage: Stage, now: string, retry?: Retry) {
 
 function schedule(instance: Instance, now: string, retry?: Retry) {
   const skipped = new Set(instance.skipped ?? []);
+  const graph = new Map(instance.definition.stages.map(stage => [stage.id, stage]));
+  // A skipped stage passes its needs through, so a stage after it still waits for the work before it.
+  const satisfied = (id: string): boolean =>
+    skipped.has(id) ? graph.get(id)!.needs.every(satisfied) : current(instance, id)?.status === "completed";
   for (const stage of instance.definition.stages) {
     if (skipped.has(stage.id) || current(instance, stage.id)) continue;
-    if (stage.needs.every(need => skipped.has(need) || current(instance, need)?.status === "completed")) {
+    if (stage.needs.every(satisfied)) {
       enter(instance, stage, now, retry?.stage === stage.id ? retry : undefined);
     }
   }
@@ -172,15 +175,14 @@ function applyAnswer(instance: Instance, attempt: Attempt, answer: Answer, now: 
 }
 
 function sendBack(instance: Instance, attempt: Attempt, to: unknown, reason: unknown, now: string) {
-  const earlier = upstream(instance.definition, attempt.stage);
-  const target = instance.definition.stages.find(stage => stage.id === to);
-  if (!target?.work || target.lane !== attempt.lane || !earlier.has(target.id) || instance.skipped?.includes(target.id)) {
+  const graph = new Map(instance.definition.stages.map(stage => [stage.id, stage]));
+  if (!canReturnTo(graph, attempt, to, upstream(instance.definition, attempt.stage)) || instance.skipped?.includes(to as string)) {
     throw new Invalid("a stage can send work back only to an earlier work stage in its lane");
   }
   if (typeof reason !== "string" || !reason.trim() || Buffer.byteLength(reason) > 8_000) {
     throw new Invalid("send_back needs a reason of at most 8 KB");
   }
-  returnTo(instance, attempt, target.id, {rationale: reason.trim()}, {stage: attempt.stage, attempt: attempt.id, by: "stage"}, now);
+  returnTo(instance, attempt, to as string, {rationale: reason.trim()}, {stage: attempt.stage, attempt: attempt.id, by: "stage"}, now);
 }
 
 function holdsLease(attempt: Attempt, token: string, now: string) {

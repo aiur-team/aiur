@@ -76,7 +76,7 @@ Set `verification: true` on a work stage to make it a verification stage.
 Its completion output must include the verified `head` as a full 40-character SHA and
 `tests` with the `command` that ran and `passed: true`.
 
-Aiur also checks the
+The head must be the ticket's open pull request head. Aiur also checks the
 ticket's `gates.handoff.required_evidence` PR checks at that head. It refuses
 the completion and names any missing item. Evidence reports in the workspace
 are checked again at the worker's human-review handoff.
@@ -104,15 +104,16 @@ such as OGM read the same instance and apply their own presentation.
 
 A send-back starts a new round of the target stage. The round carries the
 reviewer's feedback, `returned_from` (the gate or stage and the Command
-action that sent it back), and `earlier_rounds` with each earlier round's
-output and feedback. Later stages run again with their own earlier rounds.
+action that sent it back), and `earlier_rounds` with the output and feedback
+of up to 10 earlier rounds. Older rounds stay in the instance's `attempts`. Later stages run again with their own earlier rounds.
 
 ## Take in new request context
 
 A stage holding a lease can refresh the request while it works. Send
 `{"op":"refresh","attempt":"<id>","token":"<lease-token>"}` to the work
 endpoint. Aiur reads the ticket's comments, skips the Agent Workpad, and
-adds comments the instance has not seen to `request_context`.
+adds comments the instance has not seen to `request_context`. An edited
+comment comes back as a new entry, and the earlier version stays.
 
 The
 response's `context` lists only the new entries. Each entry records the

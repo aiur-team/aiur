@@ -8,6 +8,7 @@ defmodule Aiur.WorkflowEngine.RequestContext do
 
   alias Aiur.AgentRunner.RequiredEvidence
   alias Aiur.{Issue, Tracker}
+  alias Aiur.Orchestrator.ReworkGate
 
   @spec comments(String.t(), (String.t() -> {:ok, [map()]} | {:error, term()})) :: {:ok, [map()]} | {:error, term()}
   def comments(identifier, fetch) do
@@ -29,12 +30,19 @@ defmodule Aiur.WorkflowEngine.RequestContext do
   end
 
   # A verification stage has no workspace on the daemon, so report evidence is checked again at the
-  # worker's human-review handoff. Required PR checks are checked here at the verified head.
-  @spec required_evidence(Issue.t(), String.t()) :: [String.t()]
-  def required_evidence(%Issue{labels: labels}, head) do
-    case RequiredEvidence.check(labels || [], nil, head, []) do
-      :ok -> []
+  # worker's human-review handoff. The verified head must be the ticket's open pull request head, so a
+  # stage cannot verify some other green commit. Required PR checks are checked at that head.
+  @spec required_evidence(Issue.t(), String.t(), keyword()) :: [String.t()]
+  def required_evidence(%Issue{identifier: identifier, labels: labels}, head, opts \\ []) do
+    with {:ok, pr} <- ReworkGate.open_pr(identifier, opts),
+         ^head <- ReworkGate.head_sha(pr),
+         :ok <- RequiredEvidence.check(labels || [], nil, head, opts) do
+      []
+    else
       {:missing, missing} -> missing
+      {:skip, :no_open_pr} -> ["an open pull request for the verified head"]
+      {:error, reason} -> ["the pull request head (lookup failed: #{inspect(reason)})"]
+      pr_head -> ["the verified head #{head} is not the pull request head #{inspect(pr_head)}"]
     end
   end
 
