@@ -23,9 +23,8 @@ defmodule Aiur.ProviderMeterProjection do
 
   use GenServer
 
-  alias Aiur.Accounts.UsageReadings
   alias Aiur.Instance.LeaseStore
-  alias Aiur.ProviderMeterProjection.SharedRefresh
+  alias Aiur.ProviderMeterProjection.{AccountSummary, SharedRefresh}
   alias Aiur.ProviderMeters.Events
   alias Aiur.ProviderMeters.HostObservations
   alias Aiur.ProviderMeterSnapshot
@@ -264,22 +263,10 @@ defmodule Aiur.ProviderMeterProjection do
   end
 
   # Session standings cannot change the subject of the account-wide usage summary.
-  # Only providers polled per account publish `:usage_api`; a lone Codex account never does.
-  defp put_if_newer(observations, :claude, %{source: :usage_api}, %{source: source}, _observed_at) when source != :usage_api, do: observations
-
-  # Codex sessions do report percentages, so they take over once the summary stops being polled
-  # (for example after the second account is logged out).
-  defp put_if_newer(observations, :codex, %{source: :usage_api} = previous, %{source: source} = snapshot, observed_at) when source != :usage_api do
-    age = DateTime.diff(observed_at, previous.ingested_at || previous.observed_at)
-    if age > UsageReadings.max_reading_age_seconds(), do: Map.put(observations, :codex, snapshot), else: observations
+  defp put_if_newer(observations, provider, previous, snapshot, _observed_at)
+       when provider in [:claude, :codex] and (previous.source == :usage_api or snapshot.source == :usage_api) do
+    if AccountSummary.replaces?(provider, previous, snapshot), do: Map.put(observations, provider, snapshot), else: observations
   end
-
-  defp put_if_newer(observations, provider, %{source: :usage_api} = previous, %{source: :usage_api} = snapshot, _observed_at) when provider in [:claude, :codex] do
-    if DateTime.compare(snapshot.ingested_at || snapshot.observed_at, previous.ingested_at || previous.observed_at) == :lt, do: observations, else: Map.put(observations, provider, snapshot)
-  end
-
-  defp put_if_newer(observations, provider, _previous, %{source: :usage_api} = snapshot, _observed_at) when provider in [:claude, :codex],
-    do: Map.put(observations, provider, snapshot)
 
   defp put_if_newer(observations, provider, previous, snapshot, observed_at) do
     case previous.observed_at do

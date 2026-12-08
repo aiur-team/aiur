@@ -7,7 +7,7 @@ defmodule Aiur.ProviderMeterProbe.CodexAccounts do
   session probe and the backend ledger already describe it.
   """
 
-  alias Aiur.{Accounts, CodexProber, Config, ModelAvailability}
+  alias Aiur.{Accounts, CodexProber, Config}
 
   @read_timeout_ms 25_000
   @week_minutes 10_080
@@ -59,7 +59,7 @@ defmodule Aiur.ProviderMeterProbe.CodexAccounts do
   defp update_ledger(results, observed_at, opts) do
     dispatchable = with [] <- configured(opts), do: ["default"]
     observed = for {name, limits, {:ok, reading}} <- results, name in dispatchable, do: {Enum.max(Enum.map(reading.windows, & &1.used_percent)), limits}
-    observe = Keyword.get(opts, :codex_ledger_fun, &ModelAvailability.observe("codex", &1, now: &2))
+    observe = Keyword.get(opts, :codex_ledger_fun, &CodexProber.observe_ledger/2)
 
     case Enum.min_by(observed, &elem(&1, 0), fn -> nil end) do
       {_used, limits} -> observe.(limits, observed_at)
