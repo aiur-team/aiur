@@ -1,7 +1,7 @@
-defmodule Aiur.AgentRunner.ApprovedWorkPromptTest do
+defmodule Aiur.Orchestrator.Dispatcher.ApprovedWorkTest do
   use Aiur.TestSupport
 
-  alias Aiur.AgentRunner.ApprovedWorkPrompt
+  alias Aiur.Orchestrator.Dispatcher.ApprovedWork
 
   @head String.duplicate("a", 40)
   @newer String.duplicate("b", 40)
@@ -27,11 +27,11 @@ defmodule Aiur.AgentRunner.ApprovedWorkPromptTest do
     )
   end
 
-  defp render(overrides), do: ApprovedWorkPrompt.render(issue(), approved_work_sources: sources(overrides))
+  defp render(overrides), do: ApprovedWork.render(issue(), approved_work_sources: sources(overrides))
 
   test "the first and continuation worker prompts include a related approved head" do
     for turn <- [1, 2] do
-      prompt = AgentRunner.build_turn_prompt_for_test(issue(), [approved_work_sources: sources()], turn, 5)
+      prompt = AgentRunner.build_turn_prompt_for_test(issue(), [approved_work_prompt: &ApprovedWork.render/2, approved_work_sources: sources()], turn, 5)
 
       assert prompt =~ "approved head `#{@head}`"
       assert prompt =~ "Build on it"

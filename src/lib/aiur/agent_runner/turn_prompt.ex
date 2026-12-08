@@ -2,7 +2,7 @@
 defmodule Aiur.AgentRunner.TurnPrompt do
   @moduledoc false
 
-  alias Aiur.AgentRunner.{ApprovedWorkPrompt, AsyncMessagePrompt, OptimisticPrompt, OverlapPrompt, ReworkFindings, StoppedSessionPrompt}
+  alias Aiur.AgentRunner.{AsyncMessagePrompt, OptimisticPrompt, OverlapPrompt, ReworkFindings, StoppedSessionPrompt}
   alias Aiur.AgentSkills.{Delivered, Preload}
   alias Aiur.{ExternalContent, Issue, PromptBuilder, TicketDetail.Workpad}
   alias Aiur.GitHub.Config, as: GitHubConfig
@@ -47,7 +47,7 @@ defmodule Aiur.AgentRunner.TurnPrompt do
       stopped_session_guidance(issue, prompt_opts, workspace) <>
       AsyncMessagePrompt.build(issue.identifier, opts) <>
       existing_workpad(issue, prompt_opts) <>
-      ApprovedWorkPrompt.render(issue, prompt_opts) <>
+      approved_work(issue, prompt_opts) <>
       OverlapPrompt.render(issue)
   end
 
@@ -74,8 +74,16 @@ defmodule Aiur.AgentRunner.TurnPrompt do
       prompt <>
       OptimisticPrompt.render(issue.optimistic_start) <>
       AsyncMessagePrompt.build(issue.identifier, opts) <>
-      ApprovedWorkPrompt.render(issue, opts) <>
+      approved_work(issue, opts) <>
       OverlapPrompt.render(issue)
+  end
+
+  # The dispatcher supplies this renderer: its sources sit above agent turns.
+  defp approved_work(issue, opts) do
+    case Keyword.get(opts, :approved_work_prompt) do
+      render when is_function(render, 2) -> render.(issue, opts)
+      nil -> ""
+    end
   end
 
   defp newly_mapped_skills(issue, opts) do

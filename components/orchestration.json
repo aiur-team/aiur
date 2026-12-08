@@ -104,6 +104,7 @@
   ],
   "owns": {
     "config": [
+      "approved_work",
       "agent_triggers",
       "held_conversation_ttl_seconds",
       "polling",
@@ -143,6 +144,7 @@
     "concepts/ticket-lifecycle.md"
   ],
   "config": [
+    "approved_work",
     "agent_triggers",
     "held_conversation_ttl_seconds",
     "polling",

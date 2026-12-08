@@ -1,5 +1,5 @@
 # Cohesion: gathers the three kinds of approved work and renders them as one prompt section.
-defmodule Aiur.AgentRunner.ApprovedWorkPrompt do
+defmodule Aiur.Orchestrator.Dispatcher.ApprovedWork do
   @moduledoc """
   Tells a worker which work on its ticket and related tickets is already approved.
 
@@ -10,7 +10,8 @@ defmodule Aiur.AgentRunner.ApprovedWorkPrompt do
   require Logger
 
   alias Aiur.{Commands, Config, Decision, ExternalContent, Issue, RecentMerge, TicketBranch}
-  alias Aiur.GitHub.{Access, Client, OpenIssueSnapshot}
+  alias Aiur.GitHub.{Client, OpenIssueSnapshot}
+  alias Aiur.GitHub.Config, as: GitHubConfig
 
   @related_limit 8
   @pull_limit 6
@@ -197,7 +198,7 @@ defmodule Aiur.AgentRunner.ApprovedWorkPrompt do
   end
 
   defp open_pulls do
-    with {:ok, {owner, name}} <- Access.parse_repo(),
+    with {:ok, {owner, name}} <- repo(),
          {:ok, pulls} <- Client.fetch_open_pull_request_listing_stored([], {:max_age_ms, 60_000}, "approved_work") do
       {:ok, "#{owner}/#{name}", pulls}
     end
@@ -206,9 +207,16 @@ defmodule Aiur.AgentRunner.ApprovedWorkPrompt do
   defp approval(number), do: Client.pull_request_approval(number, caller: "approved_work")
 
   defp open_issues do
-    with {:ok, {owner, name}} <- Access.parse_repo(),
+    with {:ok, {owner, name}} <- repo(),
          {:ok, rows, _at} <- OpenIssueSnapshot.fetch_issue_rows(owner, name, @snapshot_max_age_ms) do
       {:ok, rows}
+    end
+  end
+
+  defp repo do
+    case String.split(GitHubConfig.repo() || "", "/") do
+      [owner, name] -> {:ok, {owner, name}}
+      _unconfigured -> :unavailable
     end
   end
 
