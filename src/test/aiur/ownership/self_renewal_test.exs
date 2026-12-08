@@ -85,10 +85,15 @@ defmodule Aiur.Ownership.SelfRenewalTest do
     issue = %{identifier: "8041", labels: []}
     opts = [peer_fun: fn _ -> flunk("no owner, no peer lookup") end, write_fun: fn _, _, _ -> send(test, :wrote) end]
 
-    for ref <- [:unowned, {:unreadable, :timeout}] do
-      assert :ok = WaitingLabel.run(issue, "o/r", "8041", ref, @pc.gateway_id, opts)
-    end
+    # The pass rescues its own crash, so the log is the only evidence of one.
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        for ref <- [:unowned, {:unreadable, :timeout}] do
+          assert :ok = WaitingLabel.run(issue, "o/r", "8041", ref, @pc.gateway_id, opts)
+        end
+      end)
 
+    refute log =~ "waiting label pass failed for #8041"
     refute_received :wrote
   end
 end
