@@ -22,8 +22,8 @@ defmodule Aiur.Orchestrator.EventTopics do
   }
 
   alias Aiur.AlertFeed
-  alias Aiur.Orchestrator.Dispatcher.RebaseRework
   alias Aiur.Commands
+  alias Aiur.Orchestrator.Dispatcher.RebaseRework
   alias Aiur.Signal
 
   @spec route(State.t(), map(), keyword()) :: State.t()

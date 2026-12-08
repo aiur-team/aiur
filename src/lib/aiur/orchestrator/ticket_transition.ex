@@ -74,8 +74,7 @@ defmodule Aiur.Orchestrator.TicketTransition do
 
     record(issue_id, :state, to_state, writer, opts, result)
 
-    # Every rework write states why: only a conflict rework keeps dispatch priority (#8801).
-    if result == :ok and state_slug(to_state) == "rework", do: RebaseRework.mark(opts[:identifier] || issue_id, opts[:rebase_only] == true)
+    record_rework_kind(result, state_slug(to_state), issue_id, opts)
 
     if result == :ok and Keyword.has_key?(opts, :reason_modifiers) do
       case Reasons.replace_ci(opts[:identifier] || issue_id, opts[:reason_modifiers]) do
@@ -86,6 +85,10 @@ defmodule Aiur.Orchestrator.TicketTransition do
 
     result
   end
+
+  # Every rework write states why: only a conflict rework keeps dispatch priority (#8801).
+  defp record_rework_kind(:ok, "rework", issue_id, opts), do: RebaseRework.mark(opts[:identifier] || issue_id, opts[:rebase_only] == true)
+  defp record_rework_kind(_result, _state, _issue_id, _opts), do: :ok
 
   defp write_tracker_state(issue_id, state, writer, opts) do
     tracker = Keyword.get(opts, :tracker, Tracker)

@@ -17,10 +17,10 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
   alias Aiur.Orchestrator.CiLifecycle.ReviewHandoff
   alias Aiur.Orchestrator.CiLifecycle.{TerminalEvent, TerminalPR, Transition}
   alias Aiur.Orchestrator.CiLifecycle.WaitRewake
+  alias Aiur.Orchestrator.Dispatcher.RebaseRework
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.HumanReview
   alias Aiur.Orchestrator.LifecycleFence
-  alias Aiur.Orchestrator.Dispatcher.RebaseRework
   alias Aiur.Orchestrator.Reconciler
   alias Aiur.Orchestrator.ReworkGate
   alias Aiur.Orchestrator.State

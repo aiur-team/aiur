@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
   alias Aiur.Issue
   alias Aiur.ModelAvailability
   alias Aiur.Orchestrator.Dispatcher
+  alias Aiur.Orchestrator.Dispatcher.RebaseRework
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.Parking
   alias Aiur.Orchestrator.PauseResume
@@ -16,7 +17,6 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
   alias Aiur.Orchestrator.PauseResume.QueuedDispatch
   alias Aiur.Orchestrator.PauseResume.QueuedResumes
   alias Aiur.Orchestrator.PauseResume.TrackerControl
-  alias Aiur.Orchestrator.Dispatcher.RebaseRework
   alias Aiur.Orchestrator.RemoteControlMode
   alias Aiur.Orchestrator.Slots
   alias Aiur.Orchestrator.State

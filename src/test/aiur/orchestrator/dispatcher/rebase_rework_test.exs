@@ -2,8 +2,7 @@ defmodule Aiur.Orchestrator.Dispatcher.RebaseReworkTest do
   use Aiur.TestSupport
 
   alias Aiur.{Issue, Workflow}
-  alias Aiur.Orchestrator.{Dispatcher, DispatchCandidates, DispatchPolicy, State, TicketTransition}
-  alias Aiur.Orchestrator.Dispatcher.RebaseRework
+  alias Aiur.Orchestrator.{DispatchCandidates, Dispatcher, Dispatcher.RebaseRework, DispatchPolicy, State, TicketTransition}
   alias Aiur.Orchestrator.StatusReport.RowFacts
   alias Aiur.TicketLedger.Reasons
 
