@@ -4,6 +4,8 @@ defmodule Aiur.Usage.Headless.CatalogProductionTest do
 
   @catalog_path Path.expand("../../../../lib/aiur/usage/headless/catalog.ex", __DIR__)
 
+  @module_line "defmodule Aiur.Usage.Headless.Catalog do"
+
   test "the production catalog lists only adapters shipped in lib/" do
     catalog = compile_as_prod()
 
@@ -20,10 +22,10 @@ defmodule Aiur.Usage.Headless.CatalogProductionTest do
 
   # Compiles the real catalog source under another name, taking its non-test branches.
   defp compile_as_prod do
-    source =
-      @catalog_path
-      |> File.read!()
-      |> String.replace("defmodule Aiur.Usage.Headless.Catalog do", "defmodule Aiur.Usage.Headless.ProductionCatalogProbe do")
+    original = File.read!(@catalog_path)
+    # A missed rename would redefine the real catalog for the rest of the run.
+    assert original =~ @module_line
+    source = String.replace(original, @module_line, "defmodule Aiur.Usage.Headless.ProductionCatalogProbe do")
 
     previous = Mix.env()
 
