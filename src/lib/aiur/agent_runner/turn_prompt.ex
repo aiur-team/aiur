@@ -2,7 +2,7 @@
 defmodule Aiur.AgentRunner.TurnPrompt do
   @moduledoc false
 
-  alias Aiur.AgentRunner.{AsyncMessagePrompt, OptimisticPrompt, OverlapPrompt, ReworkFindings, StoppedSessionPrompt}
+  alias Aiur.AgentRunner.{ApprovedWorkPrompt, AsyncMessagePrompt, OptimisticPrompt, OverlapPrompt, ReworkFindings, StoppedSessionPrompt}
   alias Aiur.AgentSkills.{Delivered, Preload}
   alias Aiur.{ExternalContent, Issue, PromptBuilder, TicketDetail.Workpad}
   alias Aiur.GitHub.Config, as: GitHubConfig
@@ -47,6 +47,7 @@ defmodule Aiur.AgentRunner.TurnPrompt do
       stopped_session_guidance(issue, prompt_opts, workspace) <>
       AsyncMessagePrompt.build(issue.identifier, opts) <>
       existing_workpad(issue, prompt_opts) <>
+      ApprovedWorkPrompt.render(issue, prompt_opts) <>
       OverlapPrompt.render(issue)
   end
 
@@ -73,6 +74,7 @@ defmodule Aiur.AgentRunner.TurnPrompt do
       prompt <>
       OptimisticPrompt.render(issue.optimistic_start) <>
       AsyncMessagePrompt.build(issue.identifier, opts) <>
+      ApprovedWorkPrompt.render(issue, opts) <>
       OverlapPrompt.render(issue)
   end
 

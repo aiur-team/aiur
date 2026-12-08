@@ -1,0 +1,215 @@
+defmodule Aiur.AgentRunner.ApprovedWorkPrompt do
+  @moduledoc """
+  Tells a worker which work on its ticket and related tickets is already approved.
+
+  Related tickets are the ticket's blockers and the `#N` references in its body.
+  Off unless `approved_work.enabled` is set or the ticket is a trial ticket.
+  """
+
+  require Logger
+
+  alias Aiur.{Commands, Config, Decision, ExternalContent, Issue, RecentMerge, TicketBranch}
+  alias Aiur.GitHub.{Access, Client, OpenIssueSnapshot}
+
+  @related_limit 8
+  @pull_limit 6
+  @command_limit 12
+  @snapshot_max_age_ms 600_000
+  @answered [:decided, :acknowledged, :resolved]
+
+  @doc "Returns the approved-work section, or an empty string when there is none to show."
+  @spec render(Issue.t(), keyword()) :: String.t()
+  def render(%Issue{identifier: identifier} = issue, opts) when is_binary(identifier) do
+    sources = Keyword.get(opts, :approved_work_sources, [])
+
+    if enabled?(identifier, sources) do
+      tickets = [identifier | related(issue)]
+
+      [heads(tickets, sources), designs(issue, tickets, sources), commands(tickets, opts, sources)]
+      |> Enum.reject(&(&1 == ""))
+      |> section(identifier)
+    else
+      ""
+    end
+  end
+
+  def render(_issue, _opts), do: ""
+
+  defp enabled?(identifier, sources) do
+    case Keyword.get_lazy(sources, :settings, &settings/0) do
+      %{enabled: true} -> true
+      %{trial_tickets: tickets} -> identifier in tickets
+      _unavailable -> false
+    end
+  end
+
+  defp settings do
+    case Config.settings() do
+      {:ok, %{approved_work: settings}} -> settings
+      _unavailable -> nil
+    end
+  end
+
+  defp related(%Issue{} = issue) do
+    blockers = for %{identifier: id} <- List.wrap(issue.blocked_by), is_binary(id), do: id
+    mentions = ~r/(?<![\w\/&])#([1-9]\d*)\b/ |> Regex.scan(issue.description || "") |> Enum.map(&List.last/1)
+
+    (blockers ++ mentions) |> Enum.uniq() |> List.delete(issue.identifier) |> Enum.take(@related_limit)
+  end
+
+  defp section([], _identifier), do: ""
+
+  defp section(parts, identifier) do
+    Logger.info("Approved work added to the worker prompt for ticket #{identifier}")
+
+    """
+
+
+    ## Approved work
+
+    This work on your ticket and its related tickets is already approved. Build on it: start from an approved head, follow an approved design and apply an answered Command.
+    Do not rebuild it or ask the same question again. To re-open any of it, first write the explicit reason in the `## Agent Workpad`.
+
+    """ <> Enum.join(parts, "\n\n")
+  end
+
+  defp heads(tickets, sources) do
+    case guarded(fn -> Keyword.get(sources, :pulls, &open_pulls/0).() end) do
+      {:ok, repo, pulls} ->
+        approval = Keyword.get(sources, :approval, &approval/1)
+
+        pulls
+        |> Enum.flat_map(&candidate(&1, repo, tickets))
+        |> Enum.sort_by(fn {ticket, _number} -> Enum.find_index(tickets, &(&1 == ticket)) end)
+        |> Enum.take(@pull_limit)
+        |> Enum.map(&head_line(&1, approval))
+        |> Enum.reject(&is_nil/1)
+        |> block("### Approved PR heads")
+
+      _unavailable ->
+        "### Approved PR heads\n\nThe open pull requests could not be loaded. Check them for an approval before you start."
+    end
+  end
+
+  defp candidate(%{"number" => number} = pull, repo, tickets) when is_integer(number) do
+    head_repo = get_in(pull, ["head", "repo", "full_name"])
+    own_repo? = is_binary(head_repo) and String.downcase(head_repo) == String.downcase(repo)
+    branch_ticket = if own_repo?, do: TicketBranch.ticket_id(get_in(pull, ["head", "ref"]))
+    named = [branch_ticket | RecentMerge.closing_issue_identifiers_in_body(pull["body"], repo)]
+
+    case Enum.find(tickets, fn ticket -> Enum.any?(named, &(to_string(&1) == ticket)) end) do
+      nil -> []
+      ticket -> [{ticket, number}]
+    end
+  end
+
+  defp candidate(_pull, _repo, _tickets), do: []
+
+  defp head_line({ticket, number}, approval) do
+    case guarded(fn -> approval.(number) end) do
+      {:ok, {head, approved}} when is_binary(approved) ->
+        if sha?(head) and sha?(approved), do: approved_line(ticket, number, head, approved)
+
+      {:ok, {_head, nil}} ->
+        nil
+
+      _unavailable ->
+        "- Ticket ##{ticket}, PR ##{number}: its approval could not be read. Check it before you change that work."
+    end
+  end
+
+  defp approved_line(ticket, number, head, approved) do
+    moved = if head == approved, do: "", else: " The PR has since moved to `#{head}`; those later commits are not approved."
+
+    "- Ticket ##{ticket}, PR ##{number}, approved head `#{approved}`.#{moved} " <>
+      "Read it with `git -C \"$workspace\" fetch origin pull/#{number}/head` then " <>
+      "`git -C \"$workspace\" diff \"origin/$AIUR_BASE_BRANCH...#{approved}\"`."
+  end
+
+  defp designs(issue, [_own | related], sources) do
+    rows =
+      case guarded(fn -> Keyword.get(sources, :issues, &open_issues/0).() end) do
+        {:ok, rows} -> Enum.filter(rows, &(&1.identifier in related))
+        _unavailable -> []
+      end
+
+    [issue | rows]
+    |> Enum.filter(&("design:approved" in List.wrap(&1.labels)))
+    |> Enum.flat_map(fn row ->
+      ~r/^Design:[ \t]*`?([\w.\-\/]+)`?/m
+      |> Regex.scan(row.description || "")
+      |> Enum.map(fn [_line, path] -> "- Ticket ##{row.identifier}: `#{path}`" end)
+    end)
+    |> block("### Approved designs")
+  end
+
+  defp commands(tickets, opts, sources) do
+    # Undelivered answers are already in the first prompt's "Answered decisions".
+    shown = opts |> Keyword.get(:answered_decisions, []) |> shown_ids()
+
+    case guarded(fn -> Keyword.get(sources, :decisions, &decisions/0).() end) do
+      decisions when is_list(decisions) ->
+        decisions
+        |> Enum.filter(&(&1.decision_status in @answered and &1.active_action_id not in shown))
+        |> Enum.map(&{Commands.override_target_ticket(&1).identifier, &1, Decision.active_answer(&1)})
+        |> Enum.filter(fn {ticket, _decision, answer} -> ticket in tickets and not is_nil(answer) end)
+        |> Enum.sort_by(fn {_ticket, _decision, answer} -> answer.accepted_at end, {:desc, DateTime})
+        |> Enum.take(@command_limit)
+        |> Enum.map(&command_line/1)
+        |> wrap_commands()
+
+      _unavailable ->
+        "### Answered Commands\n\nAnswered Commands could not be loaded. Check the ticket before you ask a question."
+    end
+  end
+
+  defp shown_ids(entries) when is_list(entries), do: Enum.map(entries, & &1.action_id)
+  defp shown_ids(_unavailable), do: []
+
+  defp wrap_commands([]), do: ""
+  defp wrap_commands(lines), do: "### Answered Commands\n\n" <> ExternalContent.wrap(Enum.join(lines, "\n"), :comment_body, nil)
+
+  defp command_line({ticket, decision, answer}) do
+    option = Enum.find(decision.options, &(&1.id == answer.selected_option_id))
+    chosen = if option, do: option.label, else: answer.selected_option_id
+    reply = [chosen, answer.custom_response] |> Enum.reject(&is_nil/1) |> Enum.join("; ")
+
+    "- Ticket ##{ticket}: #{decision.question} Answer: #{reply}"
+  end
+
+  defp block([], _title), do: ""
+  defp block(lines, title), do: title <> "\n\n" <> Enum.join(lines, "\n")
+
+  defp sha?(value), do: is_binary(value) and Regex.match?(~r/\A[0-9a-f]{40}\z/, value)
+
+  # A failed source must never stop a worker from getting its prompt.
+  defp guarded(read) do
+    read.()
+  rescue
+    error ->
+      Logger.warning("Approved work source failed: #{Exception.message(error)}")
+      :unavailable
+  catch
+    :exit, reason ->
+      Logger.warning("Approved work source exited: #{inspect(reason)}")
+      :unavailable
+  end
+
+  defp open_pulls do
+    with {:ok, {owner, name}} <- Access.parse_repo(),
+         {:ok, pulls} <- Client.fetch_open_pull_request_listing_stored([], {:max_age_ms, 60_000}, "approved_work") do
+      {:ok, "#{owner}/#{name}", pulls}
+    end
+  end
+
+  defp approval(number), do: Client.pull_request_approval(number, caller: "approved_work")
+
+  defp open_issues do
+    with {:ok, {owner, name}} <- Access.parse_repo(),
+         {:ok, rows, _at} <- OpenIssueSnapshot.fetch_issue_rows(owner, name, @snapshot_max_age_ms) do
+      {:ok, rows}
+    end
+  end
+
+  defp decisions, do: Commands.dispatch_decisions(Commands.default_store(), 5_000)
+end

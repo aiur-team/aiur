@@ -465,3 +465,20 @@ agent:
     openrouter:
       model_discovery: false
 ```
+
+## Build on approved work
+
+A worker's prompt can list what is already approved for its ticket, its blockers and the tickets its body mentions.
+It is refreshed on every turn and tells the worker to build on that work.
+
+Trial it on chosen tickets first, then enable it for all of them:
+
+```yaml
+approved_work:
+  trial_tickets: ["101", "102", "103"]
+```
+
+| Key | Type | Default | Controls | <!-- generated-reference:config-configuration-agent-approved-work -->
+| --- | --- | --- | --- |
+| `approved_work.enabled` | boolean | `false` | Adds approved PR heads, approved designs and answered Commands to every worker's prompt. |
+| `approved_work.trial_tickets` | list of strings | `[]` | Ticket numbers that get the same prompt section while `approved_work.enabled` is `false`. |
