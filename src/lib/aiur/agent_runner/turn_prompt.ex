@@ -47,6 +47,7 @@ defmodule Aiur.AgentRunner.TurnPrompt do
       stopped_session_guidance(issue, prompt_opts, workspace) <>
       AsyncMessagePrompt.build(issue.identifier, opts) <>
       existing_workpad(issue, prompt_opts) <>
+      approved_work(issue, prompt_opts) <>
       OverlapPrompt.render(issue)
   end
 
@@ -73,7 +74,17 @@ defmodule Aiur.AgentRunner.TurnPrompt do
       prompt <>
       OptimisticPrompt.render(issue.optimistic_start) <>
       AsyncMessagePrompt.build(issue.identifier, opts) <>
+      approved_work(issue, opts) <>
       OverlapPrompt.render(issue)
+  end
+
+  # The dispatcher names the renderer, whose sources sit above agent turns. It also carries the
+  # dispatch-time blockers, which refreshed issues lack. Both survive a daemon handoff.
+  defp approved_work(issue, opts) do
+    case Keyword.get(opts, :approved_work_prompt) do
+      {renderer, blockers} -> renderer.render(%{issue | blocked_by: blockers}, opts)
+      nil -> ""
+    end
   end
 
   defp newly_mapped_skills(issue, opts) do

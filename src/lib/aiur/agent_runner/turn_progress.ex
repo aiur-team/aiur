@@ -144,6 +144,8 @@ defmodule Aiur.AgentRunner.TurnProgress do
     |> String.split("\n")
     |> Enum.reject(&Regex.match?(@self_referential_prompt_line, &1))
     |> Enum.join("\n")
+    # Related tickets move this section; that is not new input for this worker.
+    |> String.replace(~r/\n## Approved work\n.*?(?=\n## Overlapping work\n|\z)/s, "")
     |> String.replace(@turn_counter_pattern, "continuation turn #N")
     |> then(&:crypto.hash(:sha256, &1))
     |> Base.encode16(case: :lower)

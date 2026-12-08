@@ -10,7 +10,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
   alias Aiur.Issue
   alias Aiur.Orchestrator
   alias Aiur.Orchestrator.AgentTeardown
-  alias Aiur.Orchestrator.Dispatcher.AnsweredDecisions
+  alias Aiur.Orchestrator.Dispatcher.{AnsweredDecisions, ApprovedWork}
   alias Aiur.Orchestrator.Dispatcher.Budgets
   alias Aiur.Orchestrator.Dispatcher.Candidates
   alias Aiur.Orchestrator.Dispatcher.FastLane
@@ -21,8 +21,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
   alias Aiur.Orchestrator.HoldDecline
   alias Aiur.Orchestrator.ListenerModes
   alias Aiur.Orchestrator.OperatorMessages.Capabilities
-  alias Aiur.Orchestrator.OptimisticDispatch
-  alias Aiur.Orchestrator.OptimisticSlots
+  alias Aiur.Orchestrator.{OptimisticDispatch, OptimisticSlots}
   alias Aiur.Orchestrator.RetryEngine
   alias Aiur.Orchestrator.ReworkDispatchClaim
   alias Aiur.Orchestrator.ReworkGate
@@ -367,7 +366,8 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
         orchestrator: recipient,
         worker_generation: context.worker_generation,
         rework_head_sha: rework_head_sha,
-        answered_decisions: context.answered_decisions
+        answered_decisions: context.answered_decisions,
+        approved_work_prompt: {ApprovedWork, issue.blocked_by}
       )
     end)
   end

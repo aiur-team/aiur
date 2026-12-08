@@ -105,6 +105,7 @@
   "owns": {
     "config": [
       "agent_triggers",
+      "approved_work",
       "held_conversation_ttl_seconds",
       "polling",
       "pr_health",
@@ -144,6 +145,7 @@
   ],
   "config": [
     "agent_triggers",
+    "approved_work",
     "held_conversation_ttl_seconds",
     "polling",
     "pr_health",
