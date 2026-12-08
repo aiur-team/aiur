@@ -22,8 +22,8 @@ progress), `deferred` (frozen), and `closed` (done).
 
 On GitHub, Aiur writes the status of each open issue as one label:
 `status:open`, `status:in_progress`, `status:blocked` or `status:deferred`.
-Aiur corrects the label after each state or hold-marker write. A paced
-background pass labels open issues that no write has touched, such as older
+Aiur corrects the label after each state or hold-marker write. In
+single-project mode, a paced background pass also labels open issues that no write has touched, such as older
 issues and issues filed outside Aiur.
 
 Aiur leaves closed issues, and issues owned by another workflow prefix,

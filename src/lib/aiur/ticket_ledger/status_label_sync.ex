@@ -34,9 +34,26 @@ defmodule Aiur.TicketLedger.StatusLabelSync do
 
   defp loop(snapshot, prefix) do
     run(snapshot.(), prefix)
+    await_available()
+    Process.sleep(@interval_ms)
+    drain()
+    loop(snapshot, prefix)
+  end
 
+  # Each pass reads the latest snapshot, so updates that arrive during a pass or
+  # the pause after it collapse into one pass; stale and unavailable updates are dropped.
+  defp await_available do
     receive do
-      {:open_tickets_updated, %{status: :available}} -> loop(snapshot, prefix)
+      {:open_tickets_updated, %{status: :available}} -> :ok
+      {:open_tickets_updated, _update} -> await_available()
+    end
+  end
+
+  defp drain do
+    receive do
+      {:open_tickets_updated, _update} -> drain()
+    after
+      0 -> :ok
     end
   end
 
