@@ -448,7 +448,7 @@ defmodule Aiur.Application.Children do
   end
 
   defp reason_label_retirement_child(true, []),
-    do: ReasonLabelRetirement.primary_child(&Aiur.OpenTicketSource.subscribe/0, &Aiur.OpenTicketSource.snapshot/0)
+    do: for(module <- [ReasonLabelRetirement, Aiur.TicketLedger.StatusLabelSync], do: module.primary_child(&Aiur.OpenTicketSource.subscribe/0, &Aiur.OpenTicketSource.snapshot/0))
 
   defp reason_label_retirement_child(_github?, _projects), do: nil
 
