@@ -74,20 +74,20 @@ defmodule Aiur.Orchestrator.EffectsTest do
     next = Reconciler.reconcile_running_issue_states([first, second], state, MapSet.new(["in-progress"]), MapSet.new(["done"]))
     refute Map.has_key?(next.running, first.id)
     assert next.running[second.id].control.status == :working
-    assert next.running[second.id].before_run_resume_attempts == 1
+    assert is_integer(next.running[second.id].before_run_retry.retry_at_ms)
     assert_received {:resume_agent, request_id}
     assert is_integer(request_id) and request_id > 0
   end
 
-  test "future regression guard: a deferred resume neither burns an attempt nor messages the worker" do
+  test "future regression guard: a deferred resume records why and does not messages the worker" do
     {issue, entry, state} = running_issue("effect-deferred")
     {busy, busy_entry, _} = running_issue("effect-occupied")
-    entry = Map.merge(entry, %{pid: self(), control: %{status: :paused, can_interrupt: true}, paused_reason: :before_run_failure, before_run_resume_attempts: 0})
+    entry = Map.merge(entry, %{pid: self(), control: %{status: :paused, can_interrupt: true}, paused_reason: :before_run_failure})
     state = %{state | running: %{issue.id => entry, busy.id => busy_entry}, max_concurrent_agents: 1}
 
     next = Reconciler.maybe_reactivate_or_refresh(state, issue)
     assert next.running[issue.id].control.status == :paused
-    assert next.running[issue.id].before_run_resume_attempts == 0
+    assert next.running[issue.id].before_run_retry.blocked == :max_concurrent_agents_reached
     refute_received {:resume_agent, _}
   end
 
