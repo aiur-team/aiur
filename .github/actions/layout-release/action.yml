@@ -36,7 +36,7 @@ runs:
     - name: Install Chromium
       shell: bash
       working-directory: src/browser
-      run: npx playwright install --with-deps chromium
+      run: bash ../../scripts/retry-apt.sh npx playwright install --with-deps chromium
     - name: Build packaged production release
       shell: bash
       id: build
