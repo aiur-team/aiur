@@ -78,6 +78,10 @@ defmodule Aiur.Accounts do
     end
   end
 
+  @doc "`Aiur.Accounts.Identity.duplicates/2`, for callers outside this component."
+  @spec duplicates([map()], (String.t() -> [String.t()])) :: %{{String.t(), String.t()} => String.t()}
+  defdelegate duplicates(accounts, preferred), to: Identity
+
   @doc "`agent.accounts.<harness>` (Claude when nil), one name per login."
   @spec configured_names(String.t() | nil) :: [String.t()]
   def configured_names(harness \\ nil) do

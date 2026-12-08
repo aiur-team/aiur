@@ -2,7 +2,6 @@ defmodule Aiur.AccountsCLI do
   @moduledoc false
 
   alias Aiur.Accounts
-  alias Aiur.Accounts.Identity
   alias Aiur.Accounts.Shims.{Claude, Codex}
   alias Aiur.CodingAgent.HeadroomDispatch
 
@@ -57,7 +56,7 @@ defmodule Aiur.AccountsCLI do
       end
 
     declared = Map.new(accounts, &{&1.harness, Accounts.declared_names(&1.harness)})
-    duplicates = Identity.duplicates(accounts, &Map.get(declared, &1, []))
+    duplicates = Accounts.duplicates(accounts, &Map.get(declared, &1, []))
     # A second profile of one login is the same quota, not a second account.
     per_harness = accounts |> Enum.reject(&Map.has_key?(duplicates, {&1.harness, &1.name})) |> Enum.frequencies_by(& &1.harness)
 
@@ -110,7 +109,7 @@ defmodule Aiur.AccountsCLI do
     accounts = Accounts.list(harness)
     others = accounts |> Enum.map(& &1.name) |> List.delete(name)
 
-    case Identity.duplicates(accounts, fn _harness -> others end)[{harness, name}] do
+    case Accounts.duplicates(accounts, fn _harness -> others end)[{harness, name}] do
       nil -> :ok
       kept -> IO.puts(:stderr, "aiur: warning: #{harness}:#{name} is the #{duplicate_fix(harness, name, kept)}")
     end

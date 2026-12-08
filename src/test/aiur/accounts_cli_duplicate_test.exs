@@ -29,7 +29,13 @@ defmodule Aiur.AccountsCLIDuplicateTest do
     :ok
   end
 
-  defp configure(names), do: write_workflow_file!(Aiur.Workflow.workflow_file_path(), agent_accounts: %{"claude" => names})
+  defp configure(names) do
+    path = Aiur.Workflow.workflow_file_path()
+    write_workflow_file!(path)
+    File.write!(path, String.replace(File.read!(path), "\nagent:\n", "\nagent:\n  accounts: #{Jason.encode!(%{claude: names})}\n"))
+    :ok = Aiur.WorkflowStore.force_reload()
+  end
+
   defp rows, do: Map.new(AccountsCLI.rows("claude", fn _names -> %{} end), &{&1.name, &1})
 
   test "the later entry of one login is marked duplicate_of with a fix line" do
