@@ -109,7 +109,7 @@ defmodule Aiur.Orchestrator.Dispatcher.RebaseReworkTest do
     opts = [
       issue_fetcher: fn ids -> {:ok, Enum.filter(issues, &(&1.id in ids))} end,
       blocked_by_hydrator: &{:ok, &1},
-      start_runner_task_fun: fn _, _, _, _, _ -> {:ok, spawn(fn -> Process.sleep(:infinity) end)} end
+      start_runner_task_fun: fn _, _, _, _, _ -> {:ok, self()} end
     ]
 
     now = System.monotonic_time(:millisecond)
