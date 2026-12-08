@@ -42,6 +42,7 @@ defmodule Aiur.WorkflowEngine.Host do
 
   defp dispatch(%{"op" => "request", "ticket" => ticket, "attempt" => attempt, "gate" => gate} = request, host),
     do: Commands.request(ticket, attempt, gate, request["targets"], host.commands)
+
   defp dispatch(%{"op" => "outcome", "id" => id}, host), do: Commands.outcome(id, host.commands)
   defp dispatch(%{"op" => "retire", "id" => id}, host), do: Commands.retire(id, host.commands)
 
