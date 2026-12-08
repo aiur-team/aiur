@@ -105,6 +105,17 @@ defmodule Aiur.LandingWatch.AgentReviewRecovery do
     end
   end
 
+  @doc "Re-arms a human approval only while the contribution it approved is unchanged."
+  @spec restore_human(map(), map(), keyword(), (-> :ok | {:error, term()})) :: :ok | {:error, term()}
+  def restore_human(observation, row, opts, arm) do
+    classify = Keyword.get(opts, :approval_carry_classifier, &GithubCIPoller.classify_contribution/4)
+
+    case classify.(row["from"], observation.head, observation.number, opts) do
+      :identical -> arm.()
+      _changed -> :ok
+    end
+  end
+
   @spec request_review(map(), String.t(), keyword()) :: :ok | {:error, term()}
   def request_review(observation, issue, opts) do
     with :ok <- disarm(observation, opts) do

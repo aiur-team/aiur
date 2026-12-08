@@ -199,7 +199,7 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
 
     result =
       case row["agent_review"] do
-        "human" when base_verified? -> arm(observation, opts)
+        "human" when base_verified? -> AgentReviewRecovery.restore_human(observation, row, opts, fn -> arm(observation, opts) end)
         "human" -> :ok
         _ when base_verified? -> AgentReviewRecovery.restore(observation, row, issue, opts, fn -> arm(observation, opts) end)
         _ -> AgentReviewRecovery.request_review(observation, issue, opts)

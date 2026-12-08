@@ -8,6 +8,7 @@ defmodule Aiur.LandingWatch do
   alias Aiur.GitHub.{Access, CiReadiness, CIRecovery, Client, HumanReviewGate}
 
   alias Aiur.LandingWatch.{
+    ApprovalGuard,
     ApprovedRecovery,
     CancelledCI,
     Classifier,
@@ -205,7 +206,8 @@ defmodule Aiur.LandingWatch do
 
   @spec process(map(), keyword()) :: :ok | {:error, term()}
   def process(%{number: number, head: head} = observation, opts) when is_integer(number) and is_binary(head) do
-    with :ok <- Keyword.get(opts, :retry_arm_fun, &ConflictUpdate.retry_arm/2).(observation, opts),
+    with :continue <- ApprovalGuard.process(observation, opts),
+         :ok <- Keyword.get(opts, :retry_arm_fun, &ConflictUpdate.retry_arm/2).(observation, opts),
          :continue <- ApprovedRecovery.process(observation, opts) do
       case PolicyLanding.process(observation, opts) do
         :legacy -> recover_legacy(observation, opts)
