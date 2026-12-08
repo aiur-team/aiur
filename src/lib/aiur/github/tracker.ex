@@ -19,6 +19,7 @@ defmodule Aiur.GitHub.Tracker do
   alias Aiur.Issue
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.TestTicketScope
+  alias Aiur.TicketLedger.StatusLabelSync
 
   @impl Aiur.Tracker.IssueTracker
   def config_module, do: Aiur.GitHub.Config
@@ -462,14 +463,13 @@ defmodule Aiur.GitHub.Tracker do
     client_module().remove_label(issue_id, label) |> sync_status(issue_id, label)
   end
 
-  # Keeps the Beads `status:*` label in step with each lifecycle write (#8626).
-  # The write already succeeded, so a failed sync is logged and left to the next write or sync pass.
+  # Keeps the Beads `status:*` label in step with each lifecycle write (#8626)
+  # when `tracker.github.status_labels` is on. The sync runs in
+  # `StatusLabelSync`, so the orchestrator's transition path makes no extra
+  # GitHub call and a slow or failed sync cannot delay it.
   defp sync_status(result, issue_id, label \\ nil) do
-    client = client_module()
-    prefix = Config.label_prefix()
-
-    if result == :ok and (is_nil(label) or StatusLabels.relevant?(label, prefix)) and Code.ensure_loaded?(client) and function_exported?(client, :fetch_issue_raw_conditional, 2),
-      do: StatusLabels.sync(issue_id, prefix, client)
+    if result == :ok and Config.status_labels?() and (is_nil(label) or StatusLabels.relevant?(label, Config.label_prefix())),
+      do: StatusLabelSync.request(issue_id)
 
     result
   end

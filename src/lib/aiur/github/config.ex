@@ -160,6 +160,10 @@ defmodule Aiur.GitHub.Config do
   @spec label_prefix() :: String.t()
   def label_prefix, do: label_prefix(section_value("label_prefix"))
 
+  @doc "Whether Aiur writes Beads `status:*` labels (`tracker.github.status_labels`, off by default)."
+  @spec status_labels?() :: boolean()
+  def status_labels?, do: section_value("status_labels") == true
+
   @spec peer_prefixes() :: [String.t()]
   def peer_prefixes, do: section_value("peer_prefixes") || []
 

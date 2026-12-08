@@ -2,13 +2,23 @@ defmodule Aiur.TicketLedger.StatusLabelSync do
   @moduledoc """
   Gives every open issue its Beads `status:*` label (#8626).
 
-  Lifecycle writes keep the label current (`Aiur.GitHub.Tracker`). This pass
-  covers what no lifecycle write touches: open issues from before the label
-  existed and issues filed or relabelled outside Aiur. On each available
-  open-ticket listing it re-reads only the tickets whose listed labels disagree
-  with their derived status, one at a time and paced, so a stale listing costs a
-  read rather than a wrong write.
+  Runs only when `tracker.github.status_labels` is on. It owns every
+  `status:*` write, so no GitHub call lands on the orchestrator's transition
+  path:
+
+    * `request/1` (sent by `Aiur.GitHub.Tracker` after a relevant lifecycle
+      write) queues one issue. Requests for a queued issue coalesce.
+    * Each available open-ticket listing replaces the backfill queue with the
+      tickets whose listed labels disagree with their derived status. This
+      covers issues from before the label existed and issues relabelled
+      outside Aiur.
+
+  The queue drains one issue at a time: requested issues first, about a second
+  apart, then backfill issues ten seconds apart. Each sync re-reads the issue,
+  so a stale listing or request costs a read rather than a wrong write.
   """
+
+  use GenServer
 
   require Logger
 
@@ -19,62 +29,130 @@ defmodule Aiur.TicketLedger.StatusLabelSync do
   alias Aiur.TestRunState
 
   @interval_ms 10_000
+  @request_interval_ms 1_000
 
   @doc false
   @spec primary_child((-> :ok | {:error, term()}), (-> Snapshot.t())) :: Supervisor.child_spec()
   def primary_child(subscribe, snapshot) do
-    Supervisor.child_spec({Task, fn -> watch(subscribe, snapshot) end}, id: __MODULE__, restart: :temporary)
+    Supervisor.child_spec({__MODULE__, subscribe: subscribe, snapshot: snapshot}, id: __MODULE__, restart: :temporary)
   end
 
-  defp watch(subscribe, snapshot) do
-    if Application.get_env(:aiur, :open_ticket_poll?, true) and not TestRunState.active?() and subscribe.() == :ok do
-      loop(snapshot, GitHubConfig.label_prefix())
+  @doc false
+  def start_link(opts) do
+    case Keyword.get(opts, :name, __MODULE__) do
+      nil -> GenServer.start_link(__MODULE__, opts)
+      name -> GenServer.start_link(__MODULE__, opts, name: name)
     end
   end
 
-  defp loop(snapshot, prefix) do
-    run(snapshot.(), prefix)
-    await_available()
-    Process.sleep(@interval_ms)
-    drain()
-    loop(snapshot, prefix)
+  @doc "Queues `issue_id` for a status label sync. A no-op when the sync is not running."
+  @spec request(String.t(), GenServer.server()) :: :ok
+  def request(issue_id, server \\ __MODULE__) when is_binary(issue_id) do
+    GenServer.cast(server, {:request, issue_id})
   end
 
-  # Each pass reads the latest snapshot, so updates that arrive during a pass or
-  # the pause after it collapse into one pass; stale and unavailable updates are dropped.
-  defp await_available do
-    receive do
-      {:open_tickets_updated, %{status: :available}} -> :ok
-      {:open_tickets_updated, _update} -> await_available()
+  @impl true
+  def init(opts) do
+    subscribe = Keyword.fetch!(opts, :subscribe)
+    snapshot = Keyword.fetch!(opts, :snapshot)
+
+    cond do
+      Keyword.get(opts, :check_runtime?, true) and not runtime_enabled?() ->
+        :ignore
+
+      subscribe.() != :ok ->
+        :ignore
+
+      true ->
+        state = %{
+          prefix: Keyword.get_lazy(opts, :prefix, &GitHubConfig.label_prefix/0),
+          sync: Keyword.get(opts, :sync, &sync/2),
+          enabled?: Keyword.get(opts, :enabled?, &GitHubConfig.status_labels?/0),
+          interval_ms: Keyword.get(opts, :interval_ms, @interval_ms),
+          request_interval_ms: Keyword.get(opts, :request_interval_ms, @request_interval_ms),
+          requested: [],
+          backfill: [],
+          timer: nil
+        }
+
+        {:ok, enqueue_snapshot(state, snapshot.())}
     end
   end
 
-  defp drain do
-    receive do
-      {:open_tickets_updated, _update} -> drain()
-    after
-      0 -> :ok
+  @impl true
+  def handle_cast({:request, issue_id}, state) do
+    state =
+      if issue_id in state.requested,
+        do: state,
+        else: %{state | requested: state.requested ++ [issue_id], backfill: List.delete(state.backfill, issue_id)}
+
+    {:noreply, schedule(state, 0)}
+  end
+
+  @impl true
+  def handle_info({:open_tickets_updated, %{status: :available} = update}, state),
+    do: {:noreply, enqueue_snapshot(state, update)}
+
+  def handle_info({:open_tickets_updated, _update}, state), do: {:noreply, state}
+
+  def handle_info(:drain, state) do
+    state = %{state | timer: nil}
+
+    case next(state) do
+      nil ->
+        {:noreply, state}
+
+      {kind, issue_id, state} ->
+        if state.enabled?.(), do: safe_sync(state, issue_id)
+        {:noreply, schedule(state, if(kind == :requested, do: state.request_interval_ms, else: state.interval_ms))}
     end
   end
 
-  @doc "Syncs each listed ticket whose status label disagrees with its workflow labels."
-  @spec run(Snapshot.t(), String.t(), keyword()) :: :ok
-  def run(snapshot, prefix, opts \\ [])
+  @impl true
+  def terminate(reason, _state) when reason in [:normal, :shutdown], do: :ok
+  def terminate({:shutdown, _}, _state), do: :ok
 
-  def run(%Snapshot{status: :available, tickets: tickets}, prefix, opts) do
-    sync = Keyword.get(opts, :sync, &sync/2)
-    sleep = Keyword.get(opts, :sleep, &Process.sleep/1)
-
-    tickets
-    |> Enum.filter(&(StatusLabels.plan("open", &1.labels, prefix) != {[], []}))
-    |> Enum.with_index()
-    |> Enum.each(fn {ticket, index} ->
-      if index > 0, do: sleep.(@interval_ms)
-      sync.(ticket.identifier, prefix)
-    end)
+  def terminate(reason, _state) do
+    Logger.error("Status label sync stopped; status:* labels stay unsynced until the daemon restarts: #{inspect(reason)}")
   end
 
-  def run(_snapshot, _prefix, _opts), do: :ok
+  @doc "The open tickets whose listed status label disagrees with their workflow labels."
+  @spec mismatched(Snapshot.t() | map(), String.t()) :: [String.t()]
+  def mismatched(%{status: :available, tickets: tickets}, prefix) do
+    for ticket <- tickets, StatusLabels.plan("open", ticket.labels, prefix) != {[], []}, do: ticket.identifier
+  end
+
+  def mismatched(_snapshot, _prefix), do: []
+
+  defp enqueue_snapshot(state, snapshot) do
+    case snapshot do
+      %{status: :available} ->
+        backfill = Enum.reject(mismatched(snapshot, state.prefix), &(&1 in state.requested))
+        schedule(%{state | backfill: backfill}, 0)
+
+      _ ->
+        state
+    end
+  end
+
+  defp next(%{requested: [issue_id | rest]} = state), do: {:requested, issue_id, %{state | requested: rest}}
+  defp next(%{backfill: [issue_id | rest]} = state), do: {:backfill, issue_id, %{state | backfill: rest}}
+  defp next(_state), do: nil
+
+  # One timer at a time: a request never shortens the pause after a sync.
+  defp schedule(%{timer: nil, requested: [], backfill: []} = state, _delay), do: state
+  defp schedule(%{timer: nil} = state, delay), do: %{state | timer: Process.send_after(self(), :drain, delay)}
+  defp schedule(state, _delay), do: state
+
+  defp safe_sync(state, issue_id) do
+    state.sync.(issue_id, state.prefix)
+  rescue
+    error -> Logger.warning("Status label sync raised issue=#{issue_id}: #{Exception.message(error)}")
+  end
+
+  defp runtime_enabled? do
+    Application.get_env(:aiur, :open_ticket_poll?, true) and not TestRunState.active?() and GitHubConfig.status_labels?()
+  end
 
   defp sync(identifier, prefix) do
     TicketTransition.with_writer(:status_label_sync, fn -> StatusLabels.sync(identifier, prefix) end)

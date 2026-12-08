@@ -1,9 +1,10 @@
 defmodule Aiur.GitHub.StatusLabelsTest do
-  use ExUnit.Case, async: false
+  use Aiur.TestSupport
 
   alias Aiur.GitHub.{Labels, StatusLabels, Tracker}
   alias Aiur.OpenTicketSource.Snapshot
   alias Aiur.TicketLedger.StatusLabelSync
+  alias Aiur.Workflow
 
   # Records label writes in the test process and serves the issue from it.
   defmodule Client do
@@ -99,72 +100,161 @@ defmodule Aiur.GitHub.StatusLabelsTest do
     end
   end
 
-  describe "tracker writes" do
-    setup do
-      prior = Application.get_env(:aiur, :github_client_module)
-      Application.put_env(:aiur, :github_client_module, Client)
-      on_exit(fn -> if prior, do: Application.put_env(:aiur, :github_client_module, prior), else: Application.delete_env(:aiur, :github_client_module) end)
-    end
-
-    test "a state write leaves exactly the derived status label" do
+  describe "sync/3" do
+    test "a state write then a sync leaves exactly the derived status label" do
       Process.put(:issue, {"open", ["agent:todo", "status:open"]})
-      assert :ok = Tracker.update_issue_state("7", "in-progress", [])
+      assert :ok = Client.update_issue_state("7", "in-progress")
+      assert :ok = StatusLabels.sync("7", "agent", Client)
       assert_received {:add, "7", "status:in_progress"}
       assert_received {:remove, "7", "status:open"}
       assert {"open", labels} = Process.get(:issue)
       assert Enum.filter(labels, &StatusLabels.status_label?/1) == ["status:in_progress"]
 
-      assert :ok = Tracker.update_issue_state("7", "human-review")
+      assert :ok = Client.update_issue_state("7", "human-review")
+      assert :ok = StatusLabels.sync("7", "agent", Client)
       refute_received {:add, _, _}
     end
 
-    test "a hold marker defers and its removal restores the status; unrelated labels skip the sync" do
-      Process.put(:issue, {"open", ["agent:todo", "status:open"]})
-      assert :ok = Tracker.add_label("7", "agent:parked")
-      assert_received {:add, "7", "agent:parked"}
+    test "a hold marker defers and its removal restores the status" do
+      Process.put(:issue, {"open", ["agent:todo", "status:open", "agent:parked"]})
+      assert :ok = StatusLabels.sync("7", "agent", Client)
       assert_received {:add, "7", "status:deferred"}
       assert_received {:remove, "7", "status:open"}
 
-      assert :ok = Tracker.remove_label("7", "agent:parked")
+      assert :ok = Client.remove_label("7", "agent:parked")
+      assert :ok = StatusLabels.sync("7", "agent", Client)
       assert_received {:add, "7", "status:open"}
       assert_received {:remove, "7", "status:deferred"}
-
-      Process.put(:issue, {"open", ["agent:todo"]})
-      assert :ok = Tracker.add_label("7", "complexity:2")
-      refute_received {:add, "7", "status:open"}
     end
 
-    test "a failed sync does not fail the lifecycle write" do
+    test "a failed write is returned" do
       Process.put(:issue, {"open", ["agent:todo"]})
       Process.put(:add_result, {:error, :boom})
-      assert :ok = Tracker.update_issue_state("7", "rework", [])
-      assert_received {:add, "7", "status:open"}
+      assert {:error, :boom} = StatusLabels.sync("7", "agent", Client)
     end
   end
 
-  describe "StatusLabelSync.run/3" do
-    test "syncs only mismatched open tickets, paced" do
-      tickets = [
-        %{identifier: "1", labels: ["agent:todo", "status:open"]},
-        %{identifier: "2", labels: ["agent:in-progress", "status:open"]},
-        %{identifier: "3", labels: []},
-        %{identifier: "4", labels: ["nuc:todo"]}
+  describe "tracker.github.status_labels gate" do
+    setup do
+      prior = Application.get_env(:aiur, :github_client_module)
+      Application.put_env(:aiur, :github_client_module, Client)
+      Process.register(self(), StatusLabelSync)
+
+      on_exit(fn ->
+        if prior, do: Application.put_env(:aiur, :github_client_module, prior), else: Application.delete_env(:aiur, :github_client_module)
+      end)
+    end
+
+    test "off by default: lifecycle writes queue no sync and make no status write" do
+      write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "owner/repo")
+      refute Aiur.GitHub.Config.status_labels?()
+
+      Process.put(:issue, {"open", ["agent:todo", "status:open"]})
+      assert :ok = Tracker.update_issue_state("7", "in-progress", [])
+      assert :ok = Tracker.add_label("7", "agent:parked")
+      assert :ok = Tracker.remove_label("7", "agent:parked")
+
+      refute_received {:"$gen_cast", _}
+      refute_received {:add, _, "status:" <> _}
+      refute_received {:remove, _, "status:" <> _}
+      refute StatusLabelSync in child_modules()
+    end
+
+    test "on: relevant lifecycle writes queue a sync without writing on the caller's path" do
+      write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "owner/repo", tracker_status_labels: true)
+      assert Aiur.GitHub.Config.status_labels?()
+
+      Process.put(:issue, {"open", ["agent:todo", "status:open"]})
+      assert :ok = Tracker.update_issue_state("7", "in-progress", [])
+      assert_received {:"$gen_cast", {:request, "7"}}
+      assert :ok = Tracker.update_issue_state("7", "human-review")
+      assert_received {:"$gen_cast", {:request, "7"}}
+
+      assert :ok = Tracker.add_label("7", "agent:parked")
+      assert_received {:"$gen_cast", {:request, "7"}}
+      assert :ok = Tracker.add_label("7", "complexity:2")
+      refute_received {:"$gen_cast", _}
+
+      refute_received {:add, _, "status:" <> _}
+      refute_received {:remove, _, "status:" <> _}
+      assert StatusLabelSync in child_modules()
+    end
+
+    defp child_modules do
+      opts = [interactive_cli?: true, headless?: false, dashboard?: false, tailscale_funnel?: false, recording?: false, executor_mode?: false, ls_remote_ticker?: false, build_index?: false, repository_services?: true]
+
+      for spec <- Aiur.Application.child_specs(opts), match?(%{id: _}, spec), do: spec.id
+    end
+  end
+
+  describe "StatusLabelSync" do
+    defp start_sync(snapshot, opts \\ []) do
+      test = self()
+
+      defaults = [
+        name: nil,
+        check_runtime?: false,
+        subscribe: fn -> :ok end,
+        snapshot: fn -> snapshot end,
+        prefix: "agent",
+        sync: fn id, prefix -> send(test, {:sync, id, prefix}) end,
+        enabled?: fn -> true end,
+        interval_ms: 50,
+        request_interval_ms: 0
       ]
 
-      opts = [sync: &send(self(), {:sync, &1, &2}), sleep: &send(self(), {:pace, &1})]
-      assert :ok = StatusLabelSync.run(%Snapshot{status: :available, tickets: tickets}, "agent", opts)
-
-      events =
-        Enum.map(1..3, fn _ ->
-          assert_receive event, 0
-          event
-        end)
-
-      assert events == [{:sync, "2", "agent"}, {:pace, 10_000}, {:sync, "3", "agent"}]
-      refute_received _
-
-      assert :ok = StatusLabelSync.run(%Snapshot{status: :stale, tickets: tickets}, "agent", opts)
-      refute_received _
+      start_supervised!({StatusLabelSync, Keyword.merge(defaults, opts)})
     end
+
+    @tickets [
+      %{identifier: "1", labels: ["agent:todo", "status:open"]},
+      %{identifier: "2", labels: ["agent:in-progress", "status:open"]},
+      %{identifier: "3", labels: []},
+      %{identifier: "4", labels: ["nuc:todo"]}
+    ]
+
+    test "mismatched/2 picks only open tickets whose status label disagrees" do
+      assert StatusLabelSync.mismatched(%Snapshot{status: :available, tickets: @tickets}, "agent") == ["2", "3"]
+      assert StatusLabelSync.mismatched(%Snapshot{status: :stale, tickets: @tickets}, "agent") == []
+    end
+
+    test "backfills mismatched tickets one at a time and serves requests first" do
+      pid = start_sync(%Snapshot{status: :available, tickets: @tickets}, interval_ms: 200)
+      assert_receive {:sync, "2", "agent"}
+      StatusLabelSync.request("9", pid)
+      StatusLabelSync.request("9", pid)
+      assert_receive {:sync, "9", "agent"}, 1_000
+      assert_receive {:sync, "3", "agent"}, 1_000
+      refute_receive {:sync, _, _}, 300
+    end
+
+    test "a stale listing queues nothing; a later available one replaces the backfill" do
+      pid = start_sync(%Snapshot{status: :stale, tickets: @tickets})
+      refute_receive {:sync, _, _}, 100
+
+      send(pid, {:open_tickets_updated, %Snapshot{status: :available, tickets: [%{identifier: "5", labels: ["agent:error"]}]}})
+      assert_receive {:sync, "5", "agent"}
+      refute_receive {:sync, _, _}, 200
+    end
+
+    test "turning the flag off stops writes" do
+      pid = start_sync(%Snapshot{status: :available, tickets: @tickets}, enabled?: fn -> false end)
+      StatusLabelSync.request("9", pid)
+      refute_receive {:sync, _, _}, 300
+    end
+
+    test "a raising sync is logged and the queue keeps draining" do
+      test = self()
+      sync = fn
+        "2", _prefix -> raise "boom"
+        id, prefix -> send(test, {:sync, id, prefix})
+      end
+
+      ExUnit.CaptureLog.capture_log(fn ->
+        start_sync(%Snapshot{status: :available, tickets: @tickets}, sync: sync)
+        assert_receive {:sync, "3", "agent"}, 1_000
+      end)
+    end
+
   end
 end
