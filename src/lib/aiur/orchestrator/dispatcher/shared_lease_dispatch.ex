@@ -160,7 +160,6 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
       {:declined, :placement, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, {:placement, reason}, false)
       {:declined, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, reason, false)
       {:declined, :instance_ownership_unavailable, reason} -> admission_unavailable(state, issue, :instance_ownership_unavailable, reason)
-      {:declined, :unknown, {:rest_fallback_failed, _, _} = reason} -> admission_unavailable(state, issue, :ownership_unknown, reason, false)
       {:declined, :unknown, reason} -> admission_unavailable(state, issue, :ownership_unknown, reason)
       {:error, reason} -> admission_unavailable(state, issue, :ownership_unknown, reason)
     end
@@ -168,8 +167,10 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
 
   defp ownership_reads(state), do: Map.get(state.dispatch_recovery, :ownership_reads, %{})
 
-  defp admission_unavailable(state, issue, decline, reason, attention? \\ true) do
+  defp admission_unavailable(state, issue, decline, reason) do
     Logger.warning("Dispatch ownership unavailable (#{inspect(reason)}) for #{State.issue_context(issue)}; holding dispatch")
+    # A double read failure has its own attention, raised once by `OwnershipReadBackoff`.
+    attention? = not match?({:rest_fallback_failed, _, _}, reason)
     Candidates.emit_dispatch_attempt_decline(state, issue, decline, attention?, cause(decline, reason))
   end
 
