@@ -17,5 +17,6 @@ control_report_busy_change() {
 control_report_busy_connect() {
   local elapsed=$((SECONDS - ${AIUR_CONTROL_BUSY_STARTED:-$SECONDS}))
   case "$1" in *:noconnection*) ;; *) return 1 ;; esac
-  [ "$elapsed" -ge 5 ] && control_report_busy_change "$elapsed"
+  [ "$elapsed" -ge 5 ] && [ -n "${AIUR_CONTROL_BUSY_CHANGE:-}" ] || return 1
+  control_rpc_say "aiur: daemon busy, timed out after ${elapsed}s connecting; the change may not have been sent (${AIUR_CONTROL_BUSY_CHANGE}). Check with 'aiur status', then retry."
 }

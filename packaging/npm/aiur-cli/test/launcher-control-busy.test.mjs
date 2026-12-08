@@ -25,7 +25,7 @@ test("set max-agents reports a slow failed connection as a busy daemon", () => {
   const result = run("noconnection_slow", SET, {}, 12_000);
 
   expect(result.status).toBe(124);
-  expect(result.stderr).toMatch(BUSY("\\d+"));
+  expect(result.stderr).toMatch(/daemon busy, timed out after \d+s connecting; the change may not have been sent/);
   expect(result.stderr).not.toContain("node is running");
 }, 15_000);
 

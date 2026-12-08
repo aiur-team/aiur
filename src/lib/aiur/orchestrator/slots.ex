@@ -37,7 +37,7 @@ defmodule Aiur.Orchestrator.Slots do
     do: set_max_concurrent_agents(Aiur.Project.whereis(Aiur.Orchestrator), next)
 
   # `timeout_ms` bounds only the wait for confirmation: on `{:error, :timeout}`
-  # the request stays in the orchestrator's mailbox and still applies (#8818).
+  # the request stays in the orchestrator's mailbox and may still apply (#8818).
   @spec set_max_concurrent_agents(GenServer.server(), pos_integer(), timeout()) ::
           {:ok, map()} | {:error, term()}
   def set_max_concurrent_agents(server, next, timeout_ms \\ 5_000) when is_integer(next) and next > 0,
