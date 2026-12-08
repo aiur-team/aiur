@@ -18,6 +18,7 @@ defmodule Aiur.AgentRunner.ToolExecutor do
   alias Aiur.AgentRunner.ToolExecutor.TicketStateSetter
 
   alias Aiur.{Commands, CoordinationTasks, EventPublicationLog, Issue, Signal}
+  alias Aiur.Commands.SettledAnswers
 
   alias Aiur.AgentTools.Dispatch
   alias Aiur.BuildOrder.HistoryBackfill
@@ -83,6 +84,7 @@ defmodule Aiur.AgentRunner.ToolExecutor do
 
     event_handlers = %{
       decision_requester: Keyword.get(opts, :decision_requester, &Commands.request/2),
+      settled_finder: &SettledAnswers.find(&1, issue, workspace, worker_host, Keyword.get(opts, :settled_answer_opts, [])),
       decision_lifecycle_recorder: Keyword.get(opts, :decision_lifecycle_recorder, &Commands.agent_lifecycle/3),
       attention_enricher: Keyword.get(opts, :attention_enricher, &Commands.enrich_attention/2),
       attention_opener: Keyword.get(opts, :attention_opener, &Commands.open_attention_with_decision/6),
