@@ -141,7 +141,7 @@ defmodule Aiur.ProviderMeterProbeCodexAccountsTest do
 
     on_exit(fn ->
       if previous, do: System.put_env("HOME", previous), else: System.delete_env("HOME")
-      File.rm_rf!(home)
+      Aiur.TestCleanup.rm_rf!(home)
     end)
 
     fetch = fn "codex", env: env ->
