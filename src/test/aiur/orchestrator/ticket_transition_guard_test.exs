@@ -83,6 +83,8 @@ defmodule Aiur.Orchestrator.TicketTransitionGuardTest do
       "lib/aiur/github/tracker.ex",
       "lib/aiur/github/client.ex",
       "lib/aiur/github/issue_state.ex",
+      # Writes the derived status:* label for GitHub.Tracker or under TicketTransition.with_writer.
+      "lib/aiur/github/status_labels.ex",
       "lib/aiur/memory/tracker.ex",
       "lib/aiur/linear/tracker.ex",
       "lib/aiur/orchestrator/ticket_transition.ex"

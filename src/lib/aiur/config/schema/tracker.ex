@@ -36,6 +36,10 @@ defmodule Aiur.Config.Schema.Github do
     # @config-reference config-configuration-01 tracker.github.peer_prefixes
     # @config-detail tracker.github.peer_prefixes | array of strings | `[]` | Lifecycle prefixes owned by peers. Suppresses orphan alerts for these prefixes. |
     field(:peer_prefixes, {:array, :string}, default: [])
+    # @config-reference config-configuration-01 tracker.github.status_labels
+    # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
+    # @config-detail tracker.github.status_labels | boolean | false | Write the Beads `status:*` label (`status:open`, `status:in_progress`, `status:blocked`, `status:deferred`) on open issues, derived from the `agent:*` state and hold labels. On, each lifecycle write queues a sync and a paced background pass backfills open issues whose label disagrees. Turn it on only after every daemon that reads these issues runs a build that writes the labels too, or an older build reads a stale status. Turning it on takes effect at the next daemon start; turning it off stops writes at once but leaves the labels already written, which readers still prefer over the `agent:*` labels, so delete the four `status:*` labels from the repository when you turn it off. Single-project mode only: with `projects` configured the key has no effect. |
+    field(:status_labels, :boolean, default: false)
     # The login **agents** publish as: the account that pushes branches and
     # opens pull requests. Separate from the daemon's App identity below — see
     # `Aiur.Config.Schema.GithubApp`.
@@ -156,6 +160,7 @@ defmodule Aiur.Config.Schema.Github do
         :repo,
         :label_prefix,
         :peer_prefixes,
+        :status_labels,
         :bot_account,
         :identity_mode,
         :publication,
