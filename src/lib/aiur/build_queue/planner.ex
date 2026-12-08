@@ -14,7 +14,7 @@ defmodule Aiur.BuildQueue.Planner do
   The executor persists provenance, intents and latches before reconciling again.
   """
   alias Aiur.BuildQueue.Model.Observation
-  alias Aiur.BuildQueue.{Ordering, PlannerPolicy, Readiness}
+  alias Aiur.BuildQueue.{Ordering, PendingWrites, PlannerPolicy, Readiness}
 
   defmodule Input do
     @moduledoc "Immutable queue records and transient reconciliation evidence."
@@ -91,14 +91,14 @@ defmodule Aiur.BuildQueue.Planner do
   defp attention_actions(states, context) do
     desired = states |> Enum.flat_map(&(attention_keys(&1, context) ++ failed_keys(&1, context) ++ merged_keys(&1, context))) |> MapSet.new()
     existing = context.input.latches |> Enum.map(& &1.key) |> Enum.filter(&owned_latch?/1) |> MapSet.new()
-    desired = desired |> MapSet.union(retained_latches(existing, states, context)) |> MapSet.union(write_latches(context))
+    desired = desired |> MapSet.union(retained_latches(existing, states, context)) |> MapSet.union(write_latches(context)) |> MapSet.union(stuck_latches(context))
     pending = MapSet.new(context.input.latches |> Enum.filter(&(not &1.emitted? and owned_latch?(&1.key))), & &1.key)
     opens = desired |> MapSet.difference(MapSet.difference(existing, pending)) |> Enum.sort() |> Enum.map(&{:attention_open, &1})
     resolves = existing |> MapSet.difference(desired) |> Enum.sort() |> Enum.map(&{:attention_resolve, &1})
     resolves ++ opens
   end
 
-  defp owned_latch?({cause, _id}) when cause in [:promoted_unauthorized, :dependency_changed_after_start, :merged_issue_open, :write_failed], do: true
+  defp owned_latch?({cause, _id}) when cause in [:promoted_unauthorized, :dependency_changed_after_start, :merged_issue_open, :write_failed, :marker_write_stuck, :member_dequeued], do: true
   defp owned_latch?({{:prerequisite_failed, _cause}, _id}), do: true
   defp owned_latch?(_key), do: false
 
@@ -117,6 +117,13 @@ defmodule Aiur.BuildQueue.Planner do
       {:merged_issue_open, id} ->
         strict_prerequisite?(id, context) and not match?(%Observation{open?: false}, context.input.observations[id])
 
+      {:marker_write_stuck, id} ->
+        Enum.any?(Keyword.get(context.opts, :pending_writes, []), &(&1.issue_id == id))
+
+      # Open until the ticket is queued again.
+      {:member_dequeued, id} ->
+        not Enum.any?(context.input.items, &(&1.issue_id == id))
+
       _key ->
         false
     end)
@@ -128,6 +135,10 @@ defmodule Aiur.BuildQueue.Planner do
         not Enum.any?(context.input.intents, &(&1.issue_id == id and &1.outcome == :ok and &1.recorded_at_ms >= since)),
         into: MapSet.new(),
         do: key
+  end
+
+  defp stuck_latches(context) do
+    for write <- Keyword.get(context.opts, :pending_writes, []), PendingWrites.stuck?(write, context.input.now_ms), into: MapSet.new(), do: {:marker_write_stuck, write.issue_id}
   end
 
   # Latch a known decline after its planned promotion, so applied effects converge.

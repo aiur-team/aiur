@@ -78,7 +78,7 @@ defmodule Aiur.BuildQueue.Model do
   defmodule Intent do
     @moduledoc "A durable label write intent and its outcome."
     @enforce_keys [:id, :issue_id, :action, :target_labels, :recorded_at_ms, :outcome]
-    defstruct @enforce_keys ++ [preexisting_todo?: false]
+    defstruct @enforce_keys ++ [preexisting_todo?: false, completed_at_ms: nil]
 
     @type t :: %__MODULE__{
             id: String.t(),
@@ -87,6 +87,7 @@ defmodule Aiur.BuildQueue.Model do
             target_labels: [String.t()],
             recorded_at_ms: non_neg_integer(),
             preexisting_todo?: boolean(),
+            completed_at_ms: non_neg_integer() | nil,
             outcome: nil | :ok | {:error, term()}
           }
   end
