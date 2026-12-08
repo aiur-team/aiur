@@ -20,7 +20,7 @@ defmodule Aiur.Orchestrator.Dispatcher.ApprovedWorkTest do
         settings: %{enabled: true, trial_tickets: []},
         pulls: fn -> {:ok, "o/r", [pull(100, 7), pull(101, 999)]} end,
         approval: fn 100 -> {:ok, {@head, @head}} end,
-        issues: fn -> {:ok, []} end,
+        issues: fn ["7"] -> {:ok, []} end,
         decisions: fn -> [] end
       ],
       overrides
@@ -61,8 +61,8 @@ defmodule Aiur.Orchestrator.Dispatcher.ApprovedWorkTest do
   test "lists designs only from design-approved tickets" do
     related = %{identifier: "7", description: "Design: docs/design/x/mock.html", labels: ["design:approved"]}
 
-    assert render(issues: fn -> {:ok, [related]} end) =~ "Ticket #7: `docs/design/x/mock.html`"
-    refute render(issues: fn -> {:ok, [%{related | labels: []}]} end) =~ "mock.html"
+    assert render(issues: fn _ -> {:ok, [related]} end) =~ "Ticket #7: `docs/design/x/mock.html`"
+    refute render(issues: fn _ -> {:ok, [%{related | labels: []}]} end) =~ "mock.html"
   end
 
   test "lists answered Commands of related tickets and the trial key parses" do

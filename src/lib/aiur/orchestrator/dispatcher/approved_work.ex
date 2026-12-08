@@ -9,14 +9,13 @@ defmodule Aiur.Orchestrator.Dispatcher.ApprovedWork do
 
   require Logger
 
-  alias Aiur.{Commands, Config, Decision, ExternalContent, Issue, RecentMerge, TicketBranch}
-  alias Aiur.GitHub.{Client, OpenIssueSnapshot}
+  alias Aiur.{Commands, Config, Decision, Issue, RecentMerge, TicketBranch, Tracker}
+  alias Aiur.GitHub.Client
   alias Aiur.GitHub.Config, as: GitHubConfig
 
   @related_limit 8
   @pull_limit 6
   @command_limit 12
-  @snapshot_max_age_ms 600_000
   @answered [:decided, :acknowledged, :resolved]
 
   @doc "Returns the approved-work section, or an empty string when there is none to show."
@@ -130,7 +129,7 @@ defmodule Aiur.Orchestrator.Dispatcher.ApprovedWork do
 
   defp designs(issue, [_own | related], sources) do
     rows =
-      case guarded(fn -> Keyword.get(sources, :issues, &open_issues/0).() end) do
+      case guarded(fn -> related_issues(related, sources) end) do
         {:ok, rows} -> Enum.filter(rows, &(&1.identifier in related))
         _unavailable -> []
       end
@@ -169,7 +168,13 @@ defmodule Aiur.Orchestrator.Dispatcher.ApprovedWork do
   defp shown_ids(_unavailable), do: []
 
   defp wrap_commands([]), do: ""
-  defp wrap_commands(lines), do: "### Answered Commands\n\n" <> ExternalContent.wrap(Enum.join(lines, "\n"), :comment_body, nil)
+
+  defp wrap_commands(lines) do
+    "### Answered Commands\n\n" <>
+      ~s(<external-content source="aiur" author="recorded answers">\n) <> escape(Enum.join(lines, "\n")) <> "\n</external-content>"
+  end
+
+  defp escape(value), do: value |> String.replace("&", "&amp;") |> String.replace("<", "&lt;") |> String.replace(">", "&gt;")
 
   defp command_line({ticket, decision, answer}) do
     option = Enum.find(decision.options, &(&1.id == answer.selected_option_id))
@@ -206,12 +211,8 @@ defmodule Aiur.Orchestrator.Dispatcher.ApprovedWork do
 
   defp approval(number), do: Client.pull_request_approval(number, caller: "approved_work")
 
-  defp open_issues do
-    with {:ok, {owner, name}} <- repo(),
-         {:ok, rows, _at} <- OpenIssueSnapshot.fetch_issue_rows(owner, name, @snapshot_max_age_ms) do
-      {:ok, rows}
-    end
-  end
+  defp related_issues([], _sources), do: {:ok, []}
+  defp related_issues(ids, sources), do: Keyword.get(sources, :issues, &Tracker.fetch_issue_states_by_ids/1).(ids)
 
   defp repo do
     case String.split(GitHubConfig.repo() || "", "/") do
