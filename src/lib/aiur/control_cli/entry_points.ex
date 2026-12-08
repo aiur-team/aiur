@@ -135,6 +135,9 @@ defmodule Aiur.ControlCLI.EntryPoints do
   @spec ticket_reopen(keyword()) :: :ok
   def ticket_reopen(opts), do: guarded("ticket reopen", fn -> opts |> Keyword.put(:error_fun, &control_error/1) |> Aiur.TicketReopen.run() |> exit_marker() end)
 
+  @spec ticket_consolidate(keyword()) :: :ok
+  def ticket_consolidate(opts), do: guarded("ticket consolidate", fn -> opts |> Keyword.put(:error_fun, &control_error/1) |> Aiur.TicketConsolidation.run() |> exit_marker() end)
+
   @spec ticket_owner(keyword()) :: :ok
   def ticket_owner(opts), do: guarded("ticket owner", fn -> opts |> Keyword.put(:error_fun, &control_error/1) |> OwnershipCLI.owner() |> exit_marker() end)
 

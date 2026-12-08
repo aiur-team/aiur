@@ -8,10 +8,15 @@ defmodule Aiur.OverlapReviewer.Report do
     moment = if phase == :dispatch, do: "Before dispatch", else: "At review"
     decision = recommendation(review)
     message = "#{moment} for ##{ticket}: #{decision}. #{evidence(review.evidence)}"
-    message = if review.action == :fold, do: String.trim_trailing(message) <> " Continue the ticket if the target covers different work.", else: message
+    message = if review.action == :fold, do: String.trim_trailing(message) <> " Continue the ticket if the target covers different work." <> consolidate_hint(ticket, review), else: message
 
     %{kind: "work_overlap", finding_key: "work-#{phase}", priority: if(review.action == :build, do: 3, else: 2), ticket: ticket, action: decision, message: String.trim(message)}
   end
+
+  defp consolidate_hint(ticket, %{target: %{kind: :issue, number: number}}),
+    do: " If it is a true duplicate, the Executor can run `aiur ticket consolidate #{ticket} #{number} --reason <text>`."
+
+  defp consolidate_hint(_ticket, _review), do: ""
 
   @spec feature(map()) :: map()
   def feature(%{left: left, right: right, features: features, scope: scope, evidence: details}) do

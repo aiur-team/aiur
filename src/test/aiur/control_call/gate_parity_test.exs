@@ -54,6 +54,7 @@ defmodule Aiur.ControlCall.GateParityTest do
     {:agent, :ticket_owner, [1], ~w(ticket)},
     {:agent, :ticket_assign, [1], ~w(ticket)},
     {:agent, :ticket_reopen, [1], ~w(ticket)},
+    {:agent, :ticket_consolidate, [1], ~w(ticket)},
     {:ticket_intake, :rpc, [2], ~w(ticket)},
     {:agent, :operator_relay_answer, [1], ~w(operator-relay-answer)},
     {:agent, :executor_ack, [1], ~w(executor-ack)},
