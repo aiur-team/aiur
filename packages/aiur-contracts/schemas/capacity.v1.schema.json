@@ -32,6 +32,9 @@
       "items": {
         "$ref": "#/$defs/limit"
       }
+    },
+    "selection": {
+      "$ref": "#/$defs/selection"
     }
   },
   "required": [
@@ -377,6 +380,39 @@
           }
         }
       ]
+    },
+    "selection": {
+      "title": "CapacitySelection",
+      "description": "The account order dispatch uses now. Entries the capacity policy holds are not listed in effective_order.",
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "policy": {"enum": ["smart", "headroom"]},
+        "computed_at": {"type": "string", "format": "date-time"},
+        "static_order": {"type": "array", "items": {"type": "string"}},
+        "effective_order": {"type": "array", "items": {"$ref": "#/$defs/orderEntry"}}
+      },
+      "required": ["policy", "computed_at", "static_order", "effective_order"]
+    },
+    "orderEntry": {
+      "title": "CapacityOrderEntry",
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "entry": {"type": "string"},
+        "class": {"type": "string"},
+        "reason": {"type": ["string", "null"]},
+        "remaining_percent": {"$ref": "#/$defs/nullablePercent"},
+        "resets_at": {"$ref": "#/$defs/observedAt"},
+        "hours_to_reset": {"type": ["number", "null"], "minimum": 0},
+        "burn_percent_per_hour": {"type": ["number", "null"], "minimum": 0},
+        "projected_waste_percent": {"type": ["number", "null"], "minimum": 0},
+        "dry_in_hours": {"type": ["number", "null"], "minimum": 0},
+        "observed_at": {"$ref": "#/$defs/observedAt"},
+        "age_seconds": {"type": ["integer", "null"], "minimum": 0},
+        "freshness": {"$ref": "#/$defs/freshness"}
+      },
+      "required": ["entry", "class", "reason", "remaining_percent", "resets_at", "hours_to_reset", "burn_percent_per_hour", "projected_waste_percent", "dry_in_hours", "observed_at", "age_seconds", "freshness"]
     },
     "balance": {
       "title": "CapacityBalance",

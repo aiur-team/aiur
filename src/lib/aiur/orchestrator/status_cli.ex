@@ -1,6 +1,7 @@
 defmodule Aiur.Orchestrator.StatusCLI do
   @moduledoc false
   alias Aiur.Accounts.UsageReadings
+  alias Aiur.Capacity.View, as: CapacityView
   alias Aiur.CodingAgent.UsageFloorGate
   alias Aiur.Commands
   alias Aiur.Config
@@ -157,9 +158,11 @@ defmodule Aiur.Orchestrator.StatusCLI do
 
   # The fleet-level account order; a failure to build it must not break `aiur status`.
   defp print_dispatch_order do
-    IO.puts(Aiur.Capacity.View.order_line(Aiur.Capacity.View.build().selection))
+    IO.puts(CapacityView.order_line(CapacityView.build().selection))
   rescue
-    _ -> :ok
+    _ -> IO.puts("order: unavailable")
+  catch
+    :exit, _ -> IO.puts("order: unavailable")
   end
 
   defp print_stalled_lists(snapshot) do

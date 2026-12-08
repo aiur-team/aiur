@@ -17,7 +17,7 @@ defmodule Aiur.Capacity.View do
 
   alias Aiur.Accounts.{Headroom, UsageFloor}
   alias Aiur.Capacity.{LedgerStore, Policy, Projection}
-  alias Aiur.CodingAgent.{CapacityGate, HeadroomDispatch, SmartDispatch, UsageFloorGate}
+  alias Aiur.CodingAgent.{CapacityGate, DispatchOrder, HeadroomDispatch, UsageFloorGate}
   import Aiur.ControlCLI.Protocol, only: [exit_marker: 1, guarded: 2]
 
   # Best first: a source takes the state of its best account.
@@ -33,7 +33,7 @@ defmodule Aiur.Capacity.View do
     candidates = UsageFloorGate.candidates(Keyword.get_lazy(opts, :routes, &UsageFloorGate.configured_routes/0), opts)
     readings = account_readings(candidates, opts)
     holds = Keyword.get_lazy(opts, :capacity_holds, fn -> LedgerStore.policy_holds(candidates, readings, CapacityGate.store(opts)) end)
-    %{entries: entries, allowed: allowed} = CapacityGate.evaluate(candidates, readings, Keyword.merge(opts, capacity_policy: policy, capacity_holds: holds))
+    %{entries: entries} = CapacityGate.evaluate(candidates, readings, Keyword.merge(opts, capacity_policy: policy, capacity_holds: holds))
 
     ledger = ledger(opts)
     rows = Enum.map(entries, &row(&1, Map.get(readings, Headroom.key(&1.candidate)), holds, policy, now, ledger))
@@ -46,30 +46,34 @@ defmodule Aiur.Capacity.View do
       energy: energy(rows),
       sources: sources,
       limits: limits(Map.get(policy, :limits)),
-      selection: selection(candidates, allowed, readings, rows, now, opts)
+      selection: selection(rows, now, Keyword.merge(opts, capacity_policy: policy, capacity_holds: holds))
     }
   end
 
-  # The order dispatch uses now, ranked by dispatch's own functions. Smart shares dispatch's class cache.
-  defp selection(candidates, allowed, readings, rows, now, opts) do
-    smart? = HeadroomDispatch.selection_policy(opts) == "smart"
+  # The order dispatch uses now, over dispatch's own candidate list and ranking.
+  defp selection(rows, now, opts) do
+    policy = if HeadroomDispatch.selection_policy(opts) == "smart", do: "smart", else: "headroom"
+    candidates = DispatchOrder.candidates(Keyword.get_lazy(opts, :routes, &UsageFloorGate.configured_routes/0), opts)
+    readings = account_readings(candidates, opts)
+    %{allowed: allowed} = CapacityGate.evaluate(candidates, readings, opts)
     accounts = Map.new(rows, &{{&1.backend, &1.account.account}, &1.account})
 
     ranked =
-      if smart? do
-        {_status, _chosen, ranked} = SmartDispatch.select(allowed, readings, opts)
-        ranked
-      else
-        Headroom.rank(allowed, readings)
+      case DispatchOrder.select(policy, allowed, readings, opts) do
+        {:ok, _chosen, ranked} -> ranked
+        {:error, :all_exhausted, ranked} -> ranked
       end
 
     %{
-      policy: if(smart?, do: "smart", else: "headroom"),
-      computed_at: iso(now),
+      policy: policy,
+      computed_at: iso(computed_at(ranked, now)),
       static_order: Enum.map(candidates, &Headroom.name/1),
       effective_order: Enum.map(ranked, &order_entry(&1, accounts[{&1.candidate.backend, &1.candidate.account || "default"}] || %{}))
     }
   end
+
+  # Smart caches each class, so the order is as old as its oldest class.
+  defp computed_at(ranked, now), do: Enum.min([now | for(%{smart: %{computed_at: %DateTime{} = at}} <- ranked, do: at)], DateTime)
 
   defp order_entry(%{candidate: candidate} = scored, account) do
     {class, reason} =
@@ -99,18 +103,21 @@ defmodule Aiur.Capacity.View do
     "#{e.entry} #{e.class}#{if e.class == "exhausted", do: "", else: " [#{detail}]"}"
   end
 
+  # A metered source with no usage window has no figures to report.
+  defp order_text(%{class: "metered", remaining_percent: nil} = e), do: "#{e.entry} metered"
+
   defp order_text(e) do
     parts =
       [
-        e.remaining_percent && "#{round(e.remaining_percent)}% left",
-        e.hours_to_reset && "resets #{hours(e.hours_to_reset)}",
-        e.burn_percent_per_hour && "#{Float.round(e.burn_percent_per_hour * 1.0, 1)}%/h",
+        if(e.remaining_percent, do: "#{round(e.remaining_percent)}% left", else: "usage unknown"),
+        if(e.hours_to_reset, do: "resets #{hours(e.hours_to_reset)}", else: "reset unknown"),
+        if(e.burn_percent_per_hour, do: "#{Float.round(e.burn_percent_per_hour * 1.0, 1)}%/h", else: "burn unknown"),
         e.projected_waste_percent && "waste #{round(e.projected_waste_percent)}%",
         e.dry_in_hours && "dry in #{hours(e.dry_in_hours)}"
       ]
       |> Enum.filter(& &1)
 
-    if parts == [], do: "#{e.entry} #{e.class}", else: "#{e.entry} #{e.class} [#{Enum.join(parts, ", ")}]"
+    "#{e.entry} #{e.class} [#{Enum.join(parts, ", ")}]"
   end
 
   defp hours(value) when value >= 48, do: "#{round(value / 24)}d"

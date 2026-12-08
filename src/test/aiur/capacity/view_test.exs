@@ -226,8 +226,20 @@ defmodule Aiur.Capacity.ViewTest do
       line = View.order_line(%{policy: "smart", computed_at: "2026-10-10T06:00:00Z", static_order: ["b", "a"], effective_order: order}, @now)
 
       assert line ==
-               "order(smart, 0s ago): a expiring [41% left, resets 9h, 2.1%/h, waste 22%] > a healthy [63% left, resets 4d] > a metered > " <>
-                 "a at_risk [18% left, resets 5d, 4.0%/h, dry in 4.5h] > a unknown [stale 47m] > a exhausted [0% left]; static: b, a"
+               "order(smart, 0s ago): a expiring [41% left, resets 9h, 2.1%/h, waste 22%] > a healthy [63% left, resets 4d, burn unknown] > a metered > " <>
+                 "a at_risk [18% left, resets 5d, 4.0%/h, dry in 4.5h] > a unknown [stale 47m] > a exhausted [0% left, reset unknown, burn unknown]; static: b, a"
+    end
+
+    test "computed_at is when the cached smart class was computed" do
+      opts = smart_opts([])
+      View.build(opts)
+      later = View.build(Keyword.put(opts, :now, DateTime.add(@now, 120)))
+      assert later.selection.computed_at == "2026-10-10T06:00:00Z"
+    end
+
+    test "headroom keeps backend order rather than ranking every account together" do
+      view = View.build(opts(routes: ["codex", "claude"], priority: ["codex", "claude"], priority_backends: ["codex", "claude"]))
+      assert ["codex", "claude/default"] = Enum.map(view.selection.effective_order, & &1.entry)
     end
 
     test "headroom reports the same surface with policy headroom" do
