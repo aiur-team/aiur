@@ -99,6 +99,20 @@ defmodule Aiur.Commands.SettledAnswersTest do
     end
   end
 
+  test "a stored answer keeps its qualification and the kind's default authority", context do
+    options = [%{"id" => "a", "label" => "Ship"}, %{"id" => "b", "label" => "Hold"}]
+    payload = %{"question" => "Ship it?", "kind" => "rework_review", "blocking" => false, "options" => options}
+    emit(context, payload)
+    [%{decision_id: id}] = DecisionStore.list(context.store)
+    response = %{"idempotency_key" => "ship", "expected_version" => 1, "option_id" => "a", "custom_response" => "beta only"}
+    assert {:ok, %{action: action}} = answer(context.store, id, response)
+
+    comments = fn _id -> {:ok, [%{body: "<!-- aiur-decision-answer:#{action.action_id} -->"}]} end
+    opts = [fetch_comments: comments, decisions: fn -> DecisionStore.list(context.store) end]
+
+    assert %{answer: "Ship: beta only"} = find(context.workspace, payload, @issue, opts)
+  end
+
   test "a wildcard file name does not narrow the scope", %{workspace: workspace} do
     other = %Aiur.Issue{identifier: "980", title: "Unrelated", labels: []}
 

@@ -6,7 +6,7 @@ defmodule Aiur.Commands.SettledAnswers.Comments do
   """
 
   alias Aiur.Commands.SettledAnswers
-  alias Aiur.Decision
+  alias Aiur.{Decision, DecisionCommandType}
   alias Aiur.Protocol.MapAccess
 
   @marker ~r/<!-- aiur-decision-answer:([^\s>]+) -->/
@@ -45,8 +45,16 @@ defmodule Aiur.Commands.SettledAnswers.Comments do
   defp same_ask?(decision, %{question: question, payload: payload}) do
     decision.decision_status in [:decided, :acknowledged, :resolved] and
       SettledAnswers.normalize(decision.question) == question and
-      to_string(decision.authority) == to_string(MapAccess.get(payload, :authority) || "supervisor_allowed") and
+      to_string(decision.authority) == to_string(MapAccess.get(payload, :authority) || default_authority(payload)) and
       labels(decision.options) == labels(MapAccess.get(payload, :options))
+  end
+
+  # The store derives an omitted authority from the request's kind.
+  defp default_authority(payload) do
+    case DecisionCommandType.for_kind(MapAccess.get(payload, :kind)) do
+      %{authority: authority} -> authority
+      _ -> :supervisor_allowed
+    end
   end
 
   defp labels(options) when is_list(options),
@@ -61,7 +69,7 @@ defmodule Aiur.Commands.SettledAnswers.Comments do
 
     %{
       question: decision.question,
-      answer: (option && option.label) || answer.custom_response,
+      answer: Enum.join(Enum.reject([option && option.label, answer.custom_response], &is_nil/1), ": "),
       source: "/commands/" <> URI.encode_www_form(decision.decision_id),
       answered_at: DateTime.to_iso8601(answer.accepted_at)
     }
