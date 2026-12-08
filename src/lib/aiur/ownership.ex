@@ -8,13 +8,16 @@ defmodule Aiur.Ownership do
 
   alias Aiur.Gateway.Placement
   alias Aiur.GitHub.Config, as: GitHubConfig
-  alias Aiur.Ownership.{GitHubRef, PeerState}
+  alias Aiur.Ownership.{GitHubRef, Lease, LeaseGate, PeerState}
   alias Aiur.Ownership.Projection
   alias Aiur.Ownership.Record
   alias Aiur.Ownership.View
   alias Aiur.Ownership.WaitingLabel
 
   @type result :: {:ok, Record.t()} | :disabled | {:declined, :not_owner | :unknown | :ambiguous | :placement, term()}
+
+  # Compatibility alias for one release (#8625): another prefix's active state label, such as
+  # `nuc:in-progress`, holds a ticket that has no lease yet. Remove with the `nuc:*` family.
 
   @spec enabled?() :: boolean()
   def enabled? do
@@ -26,12 +29,15 @@ defmodule Aiur.Ownership do
     if Keyword.get_lazy(opts, :ownership_enabled, &enabled?/0) do
       gate(issue, opts)
     else
-      case Placement.check(issue, opts) do
-        :unchanged -> :disabled
-        {:hold, reason} -> {:declined, :placement, reason}
+      case {legacy_owner(issue, opts), Placement.check(issue, opts)} do
+        {label, _} when is_binary(label) -> {:declined, :not_owner, {:legacy_label, label}}
+        {nil, :unchanged} -> :disabled
+        {nil, {:hold, reason}} -> {:declined, :placement, reason}
       end
     end
   end
+
+  defp legacy_owner(issue, opts), do: Keyword.get(opts, :legacy_owner_fun, &LeaseGate.legacy_owner/1).(issue)
 
   @doc "Durable owner of the ticket from the GitHub ref, or `:unknown` when absent, released or unreadable."
   @spec owner(Aiur.Issue.t(), keyword()) :: {:owner, :self | :other} | :unknown
@@ -59,7 +65,10 @@ defmodule Aiur.Ownership do
       remember(repo, ticket, observed, started_at)
       if Keyword.get(opts, :waiting_pass, true), do: waiting_pass(issue, repo, ticket, observed, self, opts)
 
+      label = if ref_read(observed) == :unowned, do: legacy_owner(issue, opts)
+
       case Projection.reconcile(ref_read(observed), %{labels: issue.labels, self: self}) do
+        _decision when is_binary(label) -> {:declined, :not_owner, {:legacy_label, label}}
         {:ambiguous, reason} -> ambiguous(issue, reason, observed, opts)
         {:assignment_request, slugs} -> assignment_request(issue, slugs)
         {:hint_other, slug} -> {:declined, :not_owner, {:label_hint, slug}}
@@ -78,6 +87,8 @@ defmodule Aiur.Ownership do
   def poll_reconcile(issue, opts \\ []) do
     with true <- Keyword.get_lazy(opts, :ownership_enabled, &enabled?/0),
          {:ok, self} <- self_identity(opts) do
+      _ = LeaseGate.heartbeat(issue, opts)
+
       case Projection.reconcile({:owned, self}, %{labels: issue.labels, self: self}) do
         {:project, slug} -> Keyword.get(opts, :ownership_label_fun, &Projection.project/2).(issue, slug)
         {:ambiguous, reason} -> alert(issue, reason, opts)
@@ -142,8 +153,8 @@ defmodule Aiur.Ownership do
     result
   end
 
-  defp place_or_claim(%{record: %{state: "owned"} = record}, issue, {_claim, _repo, _ticket, self}, opts) do
-    with {:ok, _} = owned <- classify(record, self) do
+  defp place_or_claim(%{record: %{state: "owned"} = record} = observed, issue, {_claim, repo, ticket, self}, opts) do
+    with {:ok, _} = owned <- classify_or_reclaim(record, observed, issue, {repo, ticket, self}, opts) do
       case Placement.check(issue, opts) do
         :unchanged -> owned
         {:hold, reason} -> {:declined, :placement, reason}
@@ -202,6 +213,32 @@ defmodule Aiur.Ownership do
 
   defp remember(repo, ticket, {:ok, %{record: %Record{} = record}}, at), do: View.put("#{repo}##{ticket}", record, at)
   defp remember(_repo, _ticket, _observed, _at), do: :ok
+
+  # Another machine's expired lease is taken over (compare-and-set); a live one declines.
+  defp classify_or_reclaim(record, observed, issue, {repo, ticket, self}, opts) do
+    with {:declined, :not_owner, _} = declined <- classify(record, self) do
+      if Lease.expired?(record, Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)),
+        do: reclaim(issue, observed, {repo, ticket, self}, opts),
+        else: declined
+    end
+  end
+
+  defp reclaim(issue, observed, {repo, ticket, _self} = target, opts) do
+    started_at = DateTime.utc_now()
+
+    case LeaseGate.reclaim(issue, observed, target, opts) do
+      {:won, won} ->
+        remember(repo, ticket, {:ok, %{record: won}}, started_at)
+        {:ok, won}
+
+      {:lost, current} ->
+        remember(repo, ticket, {:ok, %{record: current}}, started_at)
+        {:declined, :not_owner, current}
+
+      {:unknown, why} ->
+        {:declined, :unknown, why}
+    end
+  end
 
   defp classify(%{gateway_id: id, daemon_key: key} = record, %{gateway_id: id, daemon_key: key}), do: {:ok, record}
   defp classify(record, _self), do: {:declined, :not_owner, record}

@@ -27,17 +27,18 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
     identity_decision(%{issue | state: winner, state_labels: [winner]}, active_states, terminal_states)
   end
 
-  def identity_decision(%Issue{} = issue, active_states, terminal_states) do
+  # Which machine works the ticket is decided by its ownership lease at admission
+  # (`Aiur.Ownership`), not by another prefix's labels here (#8625).
+  def identity_decision(%Issue{} = issue, _active_states, _terminal_states) do
     cond do
       not valid_issue_shape?(issue) -> {:skip, :invalid_issue}
       Epic.issue?(issue) -> {:skip, :epic}
-      true -> ordinary_identity_decision(issue, active_states, terminal_states)
+      true -> ordinary_identity_decision(issue)
     end
   end
 
-  defp ordinary_identity_decision(issue, active_states, terminal_states) do
+  defp ordinary_identity_decision(issue) do
     cond do
-      foreign_label = foreign_active_state_label(issue, active_states, terminal_states) -> {:skip, {:foreign_owner, foreign_label}}
       not issue_routable_to_worker?(issue) -> {:skip, :not_routable}
       decline = authorization_decline(issue, normalize_issue_state(issue.state)) -> {:skip, decline}
       not issue_not_paused?(issue) -> {:skip, :paused}
@@ -61,10 +62,6 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
   end
 
   defp valid_issue_shape?(_issue), do: false
-
-  defp foreign_active_state_label(%Issue{labels: labels}, active_states, terminal_states) do
-    IssueStates.foreign_active_state_label(labels, Aiur.GitHub.Config.label_prefix(), active_states, terminal_states)
-  end
 
   @spec state_slots_available?(term(), term()) :: boolean()
   def state_slots_available?(%Issue{id: id, state: issue_state}, %State{} = state) do

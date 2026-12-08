@@ -1,0 +1,122 @@
+defmodule Aiur.Ownership.LeaseGate do
+  @moduledoc """
+  Lease effects for `Aiur.Ownership`: reclaim an expired lease at dispatch, heartbeat the lease of
+  a running ticket, and the one-release `nuc:*` compatibility alias.
+
+  The heartbeat runs from `Aiur.Ownership.poll_reconcile/2`, which the reconciler starts in its
+  own task, so no GitHub call runs on the orchestrator process. It reads the ref only when the
+  registered claim is due for renewal (half the TTL left), then extends it with a
+  compare-and-set write at the same epoch.
+
+  Tests inject `:ownership_reclaim_fun`, `:ownership_heartbeat_fun`, `:ownership_read_fun`,
+  `:ownership_unlabel_fun`, `:lease_registered_fun`, `:lease_register_fun` and `:now`.
+  """
+
+  require Logger
+
+  alias Aiur.GitHub.Config, as: GitHubConfig
+  alias Aiur.Orchestrator.DispatchPolicy
+  alias Aiur.Orchestrator.DispatchPolicy.IssueStates
+  alias Aiur.Orchestrator.TicketTransition
+  alias Aiur.Ownership.{Fence, GitHubRef, Lease, Projection, Record}
+
+  @doc """
+  Compatibility alias, kept for one release after #8625: a ticket carrying another lifecycle
+  prefix's active state label (such as `nuc:in-progress`) and no lease is held by that machine.
+  Returns the label, or nil.
+  """
+  @spec legacy_owner(Aiur.Issue.t()) :: String.t() | nil
+  def legacy_owner(%{labels: [_ | _]} = issue) do
+    legacy_owner(issue, GitHubConfig.label_prefix(), DispatchPolicy.active_state_set(), DispatchPolicy.terminal_state_set())
+  rescue
+    # Unreadable settings must not open a ticket another machine may hold.
+    _ -> "unknown:unreadable-settings"
+  end
+
+  def legacy_owner(_issue), do: nil
+
+  @doc "`legacy_owner/1` with the local prefix and state sets supplied."
+  @spec legacy_owner(map(), String.t(), MapSet.t(), MapSet.t()) :: String.t() | nil
+  def legacy_owner(%{labels: labels}, prefix, active_states, terminal_states) when is_list(labels),
+    do: IssueStates.foreign_active_state_label(labels, prefix, active_states, terminal_states)
+
+  @doc """
+  Takes over `observed` (another machine's expired lease) for `self`. On a win the previous
+  owner's `gateway:` label is removed and ours added, best effort.
+  """
+  @spec reclaim(Aiur.Issue.t(), map(), {String.t(), String.t(), map()}, keyword()) :: {:won, Record.t()} | {:lost, Record.t()} | {:unknown, term()}
+  def reclaim(issue, observed, {repo, ticket, self}, opts) do
+    reclaim = Keyword.get(opts, :ownership_reclaim_fun, &GitHubRef.reclaim/5)
+    claimant = Map.merge(self, %{actor: %{kind: "daemon", id: self.daemon_key}})
+    previous = observed.record
+
+    case reclaim.(repo, ticket, observed, claimant, opts) do
+      {:won, record} = won ->
+        Logger.info("Reclaimed ##{ticket} in #{repo} from #{previous.gateway_label} (lease expired #{previous.lease_expires_at}); epoch #{record.epoch}")
+        relabel(issue, previous, self, opts)
+        won
+
+      other ->
+        other
+    end
+  end
+
+  defp relabel(issue, previous, self, opts) do
+    old = Projection.slug(previous.gateway_label, previous.gateway_id)
+    new = Projection.slug(self.gateway_label, self.gateway_id)
+    unlabel = Keyword.get(opts, :ownership_unlabel_fun, &TicketTransition.write_marker(&1, :remove, &2, writer: :ownership))
+    if old != new and ("gateway:" <> old) in Enum.map(issue.labels || [], &String.downcase/1), do: unlabel.(to_string(issue.identifier), "gateway:" <> old)
+    Keyword.get(opts, :ownership_label_fun, &Projection.project/2).(issue, new)
+  end
+
+  @doc """
+  Renews the lease of a running ticket when its registered claim is due. Never raises; a lost or
+  unknown write is left to the fence, which stops the run once the ref names another owner.
+  """
+  @spec heartbeat(Aiur.Issue.t(), keyword()) :: :ok | {:renewed, Record.t()} | {:skipped, term()}
+  def heartbeat(issue, opts \\ []) do
+    registered = Keyword.get(opts, :lease_registered_fun, &Fence.registered/1)
+    now = Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)
+
+    with {:ok, %Record{} = mine} <- registered.(to_string(issue.identifier)),
+         true <- Lease.renew_due?(mine, now) || {:skipped, :not_due},
+         {:ok, observed} <- current(mine, opts) do
+      renew(issue, mine, observed, opts)
+    else
+      {:skipped, _} = skipped -> skipped
+      other -> {:skipped, other}
+    end
+  rescue
+    error -> {:skipped, {:error, Exception.message(error)}}
+  end
+
+  defp current(mine, opts) do
+    read = Keyword.get(opts, :ownership_read_fun, &GitHubRef.read/3)
+
+    case read.(mine.repo, mine.ticket, []) do
+      {:ok, %{record: %Record{state: "owned", gateway_id: id, daemon_key: key, epoch: epoch}} = observed}
+      when id == mine.gateway_id and key == mine.daemon_key and epoch == mine.epoch ->
+        {:ok, observed}
+
+      {:ok, _moved} ->
+        {:skipped, :moved}
+
+      {:unknown, why} ->
+        {:skipped, {:unreadable, why}}
+    end
+  end
+
+  defp renew(issue, mine, observed, opts) do
+    heartbeat = Keyword.get(opts, :ownership_heartbeat_fun, &GitHubRef.heartbeat/4)
+
+    case heartbeat.(mine.repo, mine.ticket, observed, Keyword.take(opts, [:now])) do
+      {:won, record} ->
+        Keyword.get(opts, :lease_register_fun, &Fence.register/2).(issue, record)
+        {:renewed, record}
+
+      other ->
+        Logger.warning("Lease heartbeat for ##{mine.ticket} in #{mine.repo} not written: #{inspect(other)}")
+        {:skipped, other}
+    end
+  end
+end

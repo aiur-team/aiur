@@ -33,6 +33,14 @@ defmodule Aiur.Ownership.Fence do
     :exit, _ -> :ok
   end
 
+  @doc "The claim registered for `identifier` (kept current by lease heartbeats), or `:error`."
+  @spec registered(String.t(), GenServer.server()) :: {:ok, Ownership.Record.t()} | :error
+  def registered(identifier, server \\ __MODULE__) do
+    GenServer.call(server, {:registered, to_string(identifier)})
+  catch
+    :exit, _ -> :error
+  end
+
   @spec unregister(String.t(), GenServer.server()) :: :ok
   def unregister(identifier, server \\ __MODULE__), do: GenServer.cast(server, {:unregister, to_string(identifier)})
 
@@ -67,6 +75,8 @@ defmodule Aiur.Ownership.Fence do
   def handle_call({:register, id, record}, _from, state) do
     {:reply, :ok, %{state | registered: Map.put(state.registered, id, record), reads: Map.delete(state.reads, id)}}
   end
+
+  def handle_call({:registered, id}, _from, state), do: {:reply, Map.fetch(state.registered, id), state}
 
   def handle_call({:check, id, opts}, _from, state) do
     case Map.fetch(state.registered, id) do
