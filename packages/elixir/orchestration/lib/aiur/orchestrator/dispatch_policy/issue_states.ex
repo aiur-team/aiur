@@ -134,8 +134,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.IssueStates do
   end
 
   # Same nil-safety reasoning as `active_issue_state?/2` above.
-  # Direct callers (routable_todo_issues, state_slots_available?,
-  # effective_state_limit, running_issue_count_for_state) all feed
+  # Direct callers such as routable_todo_issues feed
   # `issue.state` here without a binary guard; without this clause
   # any unlabeled issue crashes the orchestrator.
   def normalize_issue_state(_state_name), do: ""

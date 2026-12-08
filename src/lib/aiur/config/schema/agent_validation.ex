@@ -1,5 +1,5 @@
 defmodule Aiur.Config.Schema.AgentValidation do
-  @moduledoc "Normalizers and changeset validators for the agent section's map fields (state limits, complexity routing, complexity prompts) and normalize_issue_state/1."
+  @moduledoc "Normalizers and changeset validators for the agent section's map fields (complexity routing, complexity prompts) and normalize_issue_state/1."
 
   import Ecto.Changeset, only: [add_error: 3, get_field: 2, validate_change: 3]
 
@@ -42,35 +42,6 @@ defmodule Aiur.Config.Schema.AgentValidation do
   @spec normalize_issue_state(String.t()) :: String.t()
   def normalize_issue_state(state_name) when is_binary(state_name) do
     String.downcase(state_name)
-  end
-
-  @doc false
-  @spec normalize_state_limits(nil | map()) :: map()
-  def normalize_state_limits(nil), do: %{}
-
-  def normalize_state_limits(limits) when is_map(limits) do
-    Enum.reduce(limits, %{}, fn {state_name, limit}, acc ->
-      Map.put(acc, normalize_issue_state(to_string(state_name)), limit)
-    end)
-  end
-
-  @doc false
-  @spec validate_state_limits(Ecto.Changeset.t(), atom()) :: Ecto.Changeset.t()
-  def validate_state_limits(changeset, field) do
-    validate_change(changeset, field, fn ^field, limits ->
-      Enum.flat_map(limits, fn {state_name, limit} ->
-        cond do
-          to_string(state_name) == "" ->
-            [{field, "state names must not be blank"}]
-
-          not is_integer(limit) or limit <= 0 ->
-            [{field, "limits must be positive integers"}]
-
-          true ->
-            []
-        end
-      end)
-    end)
   end
 
   @doc false

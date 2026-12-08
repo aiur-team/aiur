@@ -9,7 +9,6 @@ defmodule Aiur.Orchestrator.PauseResume.ControlRequest do
   alias Aiur.Orchestrator.ControlLifecycle
   alias Aiur.Orchestrator.ControlLifecycleStore
   alias Aiur.Orchestrator.Dispatcher
-  alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.OperatorMessages
   alias Aiur.Orchestrator.PauseResume
   alias Aiur.Orchestrator.PauseResume.Clocks
@@ -88,9 +87,6 @@ defmodule Aiur.Orchestrator.PauseResume.ControlRequest do
       cond do
         not Slots.resume_fleet_slot_available?(state, running_entry) ->
           {{:error, capacity_reason(state, running_entry, requester)}, state}
-
-        not DispatchPolicy.state_slots_available?(Map.get(running_entry, :issue), state) ->
-          {{:error, {:state_concurrency_limit_reached, DispatchPolicy.normalize_issue_state(get_in(running_entry, [:issue, Access.key(:state)]))}}, state}
 
         not Slots.resume_worker_slot_available?(state, Map.get(running_entry, :worker_host), get_in(running_entry, [:issue, Access.key(:id)])) ->
           {{:error, :no_worker_capacity}, state}

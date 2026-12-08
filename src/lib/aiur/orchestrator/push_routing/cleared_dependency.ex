@@ -388,9 +388,6 @@ defmodule Aiur.Orchestrator.PushRouting.ClearedDependency do
     "waiting for a dispatch slot: #{used}/#{limit} slots used (#{active} active, #{holds} held by paused entries; binding: #{binding})"
   end
 
-  defp deferred_resume_reason(_state, _entry, {:state_concurrency_limit_reached, issue_state}),
-    do: "waiting for the state concurrency gate for #{issue_state}"
-
   defp deferred_resume_reason(_state, _entry, :no_worker_capacity),
     do: "waiting for worker-host capacity"
 

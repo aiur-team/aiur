@@ -279,21 +279,6 @@ defmodule Aiur.Orchestrator.DispatchPolicy.CandidatesTest do
       assert DispatchPolicy.dispatch_decision(parked, state) == {:skip, :parked}
     end
 
-    test "ignores demand blocked by per-state capacity" do
-      write_workflow_file!(Workflow.workflow_file_path(),
-        max_concurrent_agents: 8,
-        max_concurrent_agents_by_state: %{"todo" => 1}
-      )
-
-      running = %{
-        "active" => %{issue: issue("active", state: "todo"), control: %{status: :working}}
-      }
-
-      state = %State{max_concurrent_agents: 8, running: running}
-
-      refute DispatchPolicy.queued_dispatch_demand?([issue("queued", [])], state)
-    end
-
     test "ignores demand blocked by worker-host capacity" do
       write_workflow_file!(Workflow.workflow_file_path(),
         max_concurrent_agents: 8,

@@ -299,11 +299,11 @@ PR.assert_match(attempt_after_bump, "manual start succeeds after max bump", fn
 end)
 
 # ============================================================================
-# Scenario 3 — bumping the session max past the workflow value must clear the
-# per-state cap so a 3rd manual start succeeds (regression for the “2/5 but
+# Scenario 3 — bumping the session max past the workflow value must allow
+# a 3rd manual start (regression for the “2/5 but
 # turning on a 3rd just flashes red” issue).
 # ============================================================================
-PR.banner("Scenario 3: per-state cap honors the session-bumped max")
+PR.banner("Scenario 3: dispatch honors the session-bumped max")
 
 worker_a = PR.spawn_worker_pid()
 worker_b = PR.spawn_worker_pid()

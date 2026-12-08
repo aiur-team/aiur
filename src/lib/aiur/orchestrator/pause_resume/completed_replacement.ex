@@ -89,9 +89,6 @@ defmodule Aiur.Orchestrator.PauseResume.CompletedReplacement do
 
       :machine_capacity ->
         {{:error, {:redispatch_deferred, :machine_capacity_reached}}, state}
-
-      :state_capacity ->
-        {{:error, {:redispatch_deferred, {:state_concurrency_limit_reached, DispatchPolicy.normalize_issue_state(issue.state)}}}, state}
     end
   end
 

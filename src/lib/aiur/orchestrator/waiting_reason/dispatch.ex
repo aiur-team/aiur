@@ -40,7 +40,6 @@ defmodule Aiur.Orchestrator.WaitingReason.Dispatch do
     claimed_without_runtime: {:bookkeeping, "Dispatcher", "The previous claim is reconciled"},
     queue_set_order: {:operator_hold, "Build queue", "The earlier queue set starts"},
     optimistic_share: {:fleet, "Dispatcher", "An optimistic slot frees"},
-    state_capacity: {:fleet, "Dispatcher", "A slot for this tracker state frees"},
     worker_capacity: {:fleet, "Dispatcher", "A worker slot frees"},
     fleet_capacity: {:fleet, "Dispatcher", "A fleet slot frees"},
     machine_capacity: {:fleet, "Dispatcher", "A machine slot frees"},

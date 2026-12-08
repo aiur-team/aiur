@@ -217,7 +217,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
   # because an answer was durably recorded, so this can never resume an agent
   # whose Decision was not answered; it fires only for an entry that is
   # currently paused; and it routes through `resume_paused_issue/2`, so the
-  # active-cap and per-state slot gates are the same ones the explicit operator
+  # active-cap and worker slot gates are the same ones the explicit operator
   # resume obeys. A refused wake is reported as a delivery failure rather than
   # a silent success, which puts it on `DecisionStore`'s bounded retry ladder.
   defp wake_target_for_replayed_message({reply, state}, issue_identifier, request) do

@@ -400,10 +400,12 @@ defmodule Aiur.Orchestrator.Slots do
     max(min(effective_concurrent_agent_limit(state) - used_slots(state), MachineGrant.headroom()), 0)
   end
 
+  # Resumes awaiting their worker's acknowledgement become active agents, so a
+  # manual start counts them too.
   @spec manual_active_slot_available?(State.t()) :: boolean()
   def manual_active_slot_available?(state) do
     limit = if ResourceEnvelope.enabled?(state), do: effective_concurrent_agent_limit(state), else: max_concurrent_agent_limit(state)
-    active_slots(state) < limit
+    active_slots(state) + pending_resume_count(state, nil, fn _entry -> true end) < limit
   end
 
   @spec resume_worker_slot_available?(State.t(), term(), term()) :: boolean()
@@ -418,8 +420,8 @@ defmodule Aiur.Orchestrator.Slots do
   def dispatch_slots_available?(%Issue{} = issue, %State{} = state), do: dispatch_slots_decline(issue, state) == nil
 
   # Names the counter that refused a slot, so a decline never reads
-  # `fleet_capacity` when the machine grant or a per-state cap refused (#8276).
-  @spec dispatch_slots_decline(Issue.t(), State.t()) :: nil | :machine_capacity | :fleet_capacity | :state_capacity
+  # `fleet_capacity` when the machine grant refused (#8276).
+  @spec dispatch_slots_decline(Issue.t(), State.t()) :: nil | :machine_capacity | :fleet_capacity
   def dispatch_slots_decline(%Issue{} = issue, %State{} = state) do
     reservation_limit = Map.get(state.priority_dispatch_reservations, issue.id)
     reserved? = is_integer(reservation_limit) and not ResourceEnvelope.enabled?(state)
@@ -429,7 +431,6 @@ defmodule Aiur.Orchestrator.Slots do
     cond do
       local_free <= waiters -> :fleet_capacity
       MachineGrant.headroom() <= waiters -> :machine_capacity
-      not DispatchPolicy.state_slots_available?(issue, state) -> :state_capacity
       true -> nil
     end
   end

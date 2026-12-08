@@ -70,7 +70,6 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedResumes do
   @spec ready?(State.t(), map()) :: boolean()
   def ready?(state, entry) do
     Map.has_key?(entry, :slot_resume) and eligible?(entry) and
-      DispatchPolicy.state_slots_available?(entry.issue, state) and
       Slots.resume_worker_slot_available?(state, Map.get(entry, :worker_host), entry.issue.id)
   end
 
@@ -112,7 +111,6 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedResumes do
 
   defp capacity_wait?({:error, reason}) when reason in [:max_concurrent_agents_reached, :no_worker_capacity], do: true
   defp capacity_wait?({:error, {:machine_grant, _}}), do: true
-  defp capacity_wait?({:error, {:state_concurrency_limit_reached, _}}), do: true
   defp capacity_wait?({:error, {:max_concurrent_agents_reached, _}}), do: true
   defp capacity_wait?(_reply), do: false
 

@@ -65,12 +65,6 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
   @spec admission_gate(map()) :: :dispatch | {:hold, admission_reason()}
   defdelegate admission_gate(probes), to: Gates
 
-  @spec state_slots_available?(term(), term()) :: boolean()
-  defdelegate state_slots_available?(issue, state), to: Eligibility
-  @spec effective_state_limit(term(), State.t()) :: pos_integer()
-  defdelegate effective_state_limit(issue_state, state), to: Eligibility
-  @spec running_issue_count_for_state(term(), term()) :: non_neg_integer()
-  defdelegate running_issue_count_for_state(running, issue_state), to: Eligibility
   @spec issue_not_paused?(Issue.t()) :: boolean()
   defdelegate issue_not_paused?(issue), to: Eligibility
   @spec issue_not_parked?(Issue.t()) :: boolean()
@@ -202,7 +196,6 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
           | :workspace_ownership_waiting
           | :workspace_bootstrap_failure
           | :claimed_without_runtime
-          | :state_capacity
           | :worker_capacity
           | :optimistic_share
           | :queue_set_order
@@ -245,7 +238,6 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     :workspace_ownership_waiting,
     :workspace_bootstrap_failure,
     :claimed_without_runtime,
-    :state_capacity,
     :worker_capacity,
     :optimistic_share,
     :queue_set_order,
@@ -435,7 +427,6 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     cond do
       QueueSetSlots.reason(issue.id, state) != nil -> {:skip, :queue_set_order}
       not OptimisticSlots.available?(issue, state, terminal_states) -> {:skip, :optimistic_share}
-      not state_slots_available?(issue, state) -> {:skip, :state_capacity}
       not Slots.worker_slots_available?(state) -> {:skip, :worker_capacity}
       true -> :dispatch
     end

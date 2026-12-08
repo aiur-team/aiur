@@ -49,12 +49,12 @@ defmodule Aiur.GitHub.MainFixerDispatchTest do
     state = %State{max_concurrent_agents: 1, running: %{"normal" => %{issue: normal, control: %{status: :working}}}}
     assert Slots.available_slots(state) == 0
     refute Slots.dispatch_slots_available?(fixer, state)
-    assert DispatchPolicy.dispatch_decision(fixer, state) == {:skip, :state_capacity}
+    assert DispatchPolicy.dispatch_decision(fixer, state) == {:skip, :fleet_capacity}
     assert DispatchPolicy.dispatch_decision(fixer, %{state | running: %{}}) == :dispatch
     refute Slots.dispatch_slots_available?(fixer, %{state | running: %{}, globally_paused: true})
   end
 
-  test "CI-wait releases ordinary capacity and explicit state caps remain authoritative" do
+  test "CI-wait releases ordinary capacity" do
     normal = %{issue("normal") | labels: []}
 
     state = %State{
@@ -66,9 +66,6 @@ defmodule Aiur.GitHub.MainFixerDispatchTest do
     }
 
     assert DispatchPolicy.dispatch_decision(issue("new"), state) == :dispatch
-    write_workflow_file!(Workflow.workflow_file_path(), max_concurrent_agents_by_state: %{todo: 1})
-    enable_fixer_policy()
-    assert DispatchPolicy.dispatch_decision(issue("new"), state) == {:skip, :state_capacity}
   end
 
   # Compatibility guard: host admission already applies before candidate selection.

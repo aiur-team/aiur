@@ -214,7 +214,6 @@ defmodule Aiur.Orchestrator.PauseResumeTest do
 
     for {decline, expected} <- [
           worker_capacity: :no_worker_capacity,
-          state_capacity: :state_capacity,
           fleet_capacity: :fleet_capacity,
           inactive_state: {:dispatch_declined, :inactive_state}
         ] do

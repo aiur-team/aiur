@@ -71,12 +71,6 @@ defmodule Aiur.Orchestrator.MergedTicketOutcomeGateTest do
                terminal,
                blocked_tickets
              )
-
-    outcome_pending_running = %{
-      "8129" => %{issue: %{merged | state: merged_state}, control_status: :working}
-    }
-
-    assert DispatchPolicy.running_issue_count_for_state(outcome_pending_running, "in-progress") == 0
   end
 
   test "epic merge remains open when a linked child is not closed or a follow-up is untriaged" do

@@ -309,7 +309,6 @@ defmodule Aiur.Config do
   defdelegate usage_floor_percent(), to: Aiur.Config.AgentSettings
   defdelegate usage_floor_percent(settings), to: Aiur.Config.AgentSettings
   defdelegate usage_floor_percent_for(backend), to: Aiur.Config.AgentSettings
-  defdelegate max_concurrent_agents_for_state(state_name), to: Aiur.Config.CapacitySettings
   defdelegate usage_ledger_durability_timeout(), to: Aiur.Config.CapacitySettings
   defdelegate max_concurrent_agents(), to: Aiur.Config.CapacitySettings
   defdelegate default_max_concurrent_agents(), to: Aiur.Config.CapacitySettings
