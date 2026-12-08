@@ -21,8 +21,7 @@ defmodule Aiur.Application.Children.Dashboard do
       )
     ) ++
       List.wrap(if(LeaseStore.configured?(), do: AgentBudgetSocket)) ++
-      Fence.child_specs() ++
-      fence_socket_child() ++
+      fence_children() ++
       BuildOrders.child_specs(:estimates, opts) ++
       List.wrap(if(dashboard?, do: AiurWeb.Build.IndexSupervisor))
   end
@@ -40,16 +39,15 @@ defmodule Aiur.Application.Children.Dashboard do
     ) ++ if(dashboard?, do: BuildOrders.child_specs(:timeline_cache, opts), else: [])
   end
 
-  defp fence_socket_child do
-    if Ownership.enabled?() do
-      [
-        Supervisor.child_spec(
-          {AgentBudgetSocket, name: Ownership.FenceSocket, socket_path: AgentBudgetSocket.fence_socket_path(), command_fun: &FenceCommand.execute/1},
-          id: Ownership.FenceSocket
-        )
-      ]
-    else
-      []
-    end
+  # Both run whatever `instance.ownership` says: it is hot-reloadable, and a fence started only
+  # under `github` left agents with no socket after a reload, refusing every push (#8794).
+  defp fence_children do
+    [
+      Fence,
+      Supervisor.child_spec(
+        {AgentBudgetSocket, name: Ownership.FenceSocket, socket_path: AgentBudgetSocket.fence_socket_path(), command_fun: &FenceCommand.serve/1},
+        id: Ownership.FenceSocket
+      )
+    ]
   end
 end

@@ -138,10 +138,16 @@ defmodule Aiur.Ownership.LeaseGateTest do
       assert {:ok, %Record{reason: "reclaim"}} = gate(issue(["agent:todo", "nuc:in-progress", "gateway:nuc"]), %{record: expired}, [])
     end
 
-    test "with ownership off, the alias still keeps a second machine away" do
+    test "the human:todo intake marker is not another machine's claim" do
+      assert {:ok, %Record{daemon_key: "pc"}} = gate(issue(["agent:rework", "Human:Todo", "priority:1"]), %{record: nil}, [])
+    end
+
+    test "with ownership off, no label ever declines as not_owner" do
       opts = [ownership_enabled: false, legacy_owner_fun: &LeaseGate.legacy_owner(&1, "agent", @active, @terminal)]
-      assert Ownership.ensure_owned(issue(["agent:todo", "nuc:in-progress"]), opts) == {:declined, :not_owner, {:legacy_label, "nuc:in-progress"}}
-      assert Ownership.ensure_owned(issue(["agent:todo"]), opts) == :disabled
+
+      for labels <- [["agent:todo", "nuc:in-progress"], ["agent:rework", "human:todo"], ["agent:todo", "gateway:nuc"], ["agent:todo"]] do
+        assert Ownership.ensure_owned(issue(labels), opts) == :disabled
+      end
     end
   end
 end

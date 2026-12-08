@@ -23,7 +23,7 @@ defmodule Aiur.Ownership.LeaseGate do
   @doc """
   Compatibility alias, kept for one release after #8625: a ticket carrying another lifecycle
   prefix's active state label (such as `nuc:in-progress`) and no lease is held by that machine.
-  Returns the label, or nil.
+  The `human:todo` intake marker is not a machine's prefix (#8794). Returns the label, or nil.
   """
   @spec legacy_owner(Aiur.Issue.t()) :: String.t() | nil
   def legacy_owner(%{labels: [_ | _]} = issue) do
@@ -37,8 +37,11 @@ defmodule Aiur.Ownership.LeaseGate do
 
   @doc "`legacy_owner/1` with the local prefix and state sets supplied."
   @spec legacy_owner(map(), String.t(), MapSet.t(), MapSet.t()) :: String.t() | nil
-  def legacy_owner(%{labels: labels}, prefix, active_states, terminal_states) when is_list(labels),
-    do: IssueStates.foreign_active_state_label(labels, prefix, active_states, terminal_states)
+  def legacy_owner(%{labels: labels}, prefix, active_states, terminal_states) when is_list(labels) do
+    labels
+    |> Enum.reject(&(&1 |> String.trim() |> String.downcase() |> String.starts_with?("human:")))
+    |> IssueStates.foreign_active_state_label(prefix, active_states, terminal_states)
+  end
 
   @doc """
   Takes over `observed` (another machine's expired lease) for `self`. On a win the previous

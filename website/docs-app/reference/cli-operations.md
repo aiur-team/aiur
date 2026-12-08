@@ -438,7 +438,7 @@ After a boot load failure, retries start at 1 second and double up to 60 seconds
 
 ## Ticket ownership
 
-`aiur ticket owner <n> [--json]` reads the ownership record uncached and prints the owner, `epoch`, actor, reason, placement or transfer note when present, the record's age and the owner's liveness: `online`, `offline` or `unknown`, with its source (`self`, `heartbeat`, `hello`). It needs only the `read` grant.
+`aiur ticket owner <n> [--json]` prints the uncached ownership record: owner, `epoch`, actor, reason, note, age and liveness (`online`, `offline` or `unknown`, from `self`, `heartbeat` or `hello`). Without a live record, `github` mode shows any label holding dispatch (`label_hold` in `--json`, or `unknown` if unreadable). It needs the `read` grant.
 
 A `lease:` line shows the lease status (`live`, `expired` or `none`), expiry and last heartbeat; `--json` adds `lease`, `heartbeat_at` and `lease_expires_at`. A failed read prints `ownership unknown` with no owner fields and exits 75; it never shows as unowned. `--json` is schema `aiur.ticket-owner/v1`.
 
