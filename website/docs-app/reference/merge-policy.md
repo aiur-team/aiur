@@ -144,14 +144,17 @@ merge_policy:
   CI gate still runs lint on the merge group. If GitHub's shared budget holds
   a native auto-merge arm, Aiur schedules one retry for that head after the reset. The landing
   watcher checks the current review and lint evidence again before retrying.
+- A push that changes the contribution of an armed or queued PR dequeues it,
+  disarms auto-merge, and moves a waiting ticket to rework with a delta-review
+  request.
 - In the Aiur repository, pushing past the reviewed head disarms auto-merge.
   Run `aiur pre-pr` and post a fresh agent review for the new head before
   handing off again. Other repositories carry the review forward when the
   contribution remains identical. An edit to `Reviewed head:` alone never
   substitutes for a review comment. The landing watcher returns a waiting
   ticket to rework and posts one delta-review request per pushed head when
-  it finds stale agent review evidence on a disarmed PR. It leaves queued
-  PRs and current human approvals alone. If GitHub leaves comment delivery
+  it finds stale agent review evidence on a disarmed PR. This evidence check
+  leaves queued PRs and current human approvals alone. If GitHub leaves comment delivery
   uncertain, the ticket stays in rework and the watcher avoids reposting.
 - Aiur does not arm a PR that changes a path matching `always_human_paths`.
   It also does not arm a PR with a CHANGES_REQUESTED review at the current head.

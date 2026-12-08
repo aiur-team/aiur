@@ -304,7 +304,7 @@ defmodule Aiur.LandingWatch.ConflictUpdateTest do
       if :atomics.add_get(arms, 1, 1) == 1, do: {:error, :not_ready}, else: :ok
     end
 
-    opts = cycle_opts(parent, conflicting(), {:ok, %{}}) |> Keyword.put(:auto_merge_fun, auto_merge)
+    opts = cycle_opts(parent, conflicting(), {:ok, %{}}) |> Keyword.merge(auto_merge_fun: auto_merge, approval_carry_classifier: fn _, _, _, _ -> :identical end)
     assert :ok = LandingWatch.poll(opts)
     assert_received {:update_branch, 17, "head-sha"}
     refute_received {:auto_merge, _, _}
