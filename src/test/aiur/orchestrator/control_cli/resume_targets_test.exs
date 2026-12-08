@@ -166,7 +166,7 @@ defmodule Aiur.Orchestrator.ControlCLI.ResumeTargetsTest do
       assert output =~ "__AIUR_CONTROL_EXIT__:1"
     end
 
-    test "a write against a busy orchestrator announces the wait and names what it waited for (#2137)", %{orchestrator: pid} do
+    test "a write against a slow orchestrator returns promptly, names the timeout and still applies (#8818)", %{orchestrator: pid} do
       previous = Application.get_env(:aiur, :agent_control_cli_busy_mailbox_threshold)
       Application.put_env(:aiur, :agent_control_cli_busy_mailbox_threshold, 0)
 
@@ -186,15 +186,19 @@ defmodule Aiur.Orchestrator.ControlCLI.ResumeTargetsTest do
       send(pid, :stand_in_for_poll_work)
 
       try do
-        output = capture_io(fn -> AgentControlCLI.set_max_agents(3) end)
+        {elapsed_us, output} = :timer.tc(fn -> capture_io(fn -> AgentControlCLI.set_max_agents(3) end) end)
 
+        assert elapsed_us < 4_000_000
         assert output =~ "aiur: waiting for the orchestrator to become available (it is busy; mailbox="
-        assert output =~ "aiur: failed to set max-agents (orchestrator timed out; The daemon is alive; the orchestrator did not answer in time. Orchestrator"
+        assert output =~ "aiur: daemon busy, timed out after 2s; the change may still apply (max-agents 3 is queued). Check with `aiur status`."
+        assert output =~ "The daemon is alive; the orchestrator did not answer in time. Orchestrator"
         assert output =~ "__AIUR_CONTROL_ERROR__:"
         assert output =~ "__AIUR_CONTROL_EXIT__:124"
       after
         :sys.resume(pid)
       end
+
+      assert %{max: 3, session_override?: true} = Orchestrator.max_concurrent_agents(pid)
     end
   end
 end

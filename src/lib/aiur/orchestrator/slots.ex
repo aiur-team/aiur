@@ -36,10 +36,12 @@ defmodule Aiur.Orchestrator.Slots do
   def set_max_concurrent_agents(next),
     do: set_max_concurrent_agents(Aiur.Project.whereis(Aiur.Orchestrator), next)
 
-  @spec set_max_concurrent_agents(GenServer.server(), pos_integer()) ::
+  # `timeout_ms` bounds only the wait for confirmation: on `{:error, :timeout}`
+  # the request stays in the orchestrator's mailbox and still applies (#8818).
+  @spec set_max_concurrent_agents(GenServer.server(), pos_integer(), timeout()) ::
           {:ok, map()} | {:error, term()}
-  def set_max_concurrent_agents(server, next) when is_integer(next) and next > 0,
-    do: control_api_call(server, {:set_max_concurrent_agents, next})
+  def set_max_concurrent_agents(server, next, timeout_ms \\ 5_000) when is_integer(next) and next > 0,
+    do: control_api_call(server, {:set_max_concurrent_agents, next}, timeout_ms)
 
   @spec max_concurrent_agents_call(State.t()) :: {:reply, map(), State.t()}
   def max_concurrent_agents_call(%State{} = state) do
@@ -96,9 +98,9 @@ defmodule Aiur.Orchestrator.Slots do
     end
   end
 
-  defp control_api_call(server, request) do
+  defp control_api_call(server, request, timeout_ms \\ 5_000) do
     if GenServer.whereis(server) do
-      GenServer.call(server, request, 5_000)
+      GenServer.call(server, request, timeout_ms)
     else
       {:error, :unavailable}
     end

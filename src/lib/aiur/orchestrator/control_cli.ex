@@ -3,11 +3,14 @@ defmodule Aiur.Orchestrator.ControlCLI do
   alias Aiur.{AgentChat, Orchestrator, PauseContainment}
   alias Aiur.ControlCLI.Reasons
   alias Aiur.Gateway
+  alias Aiur.Orchestrator.Slots
   alias Aiur.Project.Registry
   import Aiur.Orchestrator.ControlCLI.Resume, only: [resolve_queued_resumes: 1]
   import Aiur.ControlCLI.Protocol
   import Aiur.Orchestrator.ControlCLI.Output
   @status_timeout_ms 5_000
+  # Short, so the command returns while the launcher's RPC budget still has room on a loaded host (#8818).
+  @set_confirm_timeout_ms 2_000
   # A deep orchestrator mailbox means `set max-agents` queues behind real contention; say so up front (#2137).
   @orchestrator_busy_mailbox_threshold 20
   # Absolute set of the concurrent-agent cap on a live node — `aiur set
@@ -21,13 +24,23 @@ defmodule Aiur.Orchestrator.ControlCLI do
   defp set_max_agents_result(n) when is_integer(n) and n > 0 do
     announce_if_orchestrator_busy()
 
-    case Orchestrator.set_max_concurrent_agents(n) do
+    server = Aiur.Project.whereis(Aiur.Orchestrator)
+
+    case Slots.set_max_concurrent_agents(server, n, @set_confirm_timeout_ms) do
       {:ok, status} ->
         IO.puts("aiur: max-agents set to #{status.max} (#{max_agents_status_suffix(status)})")
         exit_marker(0)
 
+      {:error, :timeout} ->
+        control_error(
+          "aiur: daemon busy, timed out after #{div(@set_confirm_timeout_ms, 1_000)}s; the change may still apply " <>
+            "(max-agents #{n} is queued). Check with `aiur status`. #{orchestrator_liveness()}"
+        )
+
+        exit_marker(control_query_exit_code(:timeout))
+
       {:error, reason} ->
-        control_error("aiur: failed to set max-agents (#{Reasons.format_reason(reason)}#{set_max_agents_timeout_detail(reason)})")
+        control_error("aiur: failed to set max-agents (#{Reasons.format_reason(reason)})")
         exit_marker(control_query_exit_code(reason))
     end
   end
@@ -36,15 +49,6 @@ defmodule Aiur.Orchestrator.ControlCLI do
     control_error("aiur: max-agents must be a positive integer")
     exit_marker(1)
   end
-
-  # A write that times out waiting for the orchestrator must say what it was
-  # waiting on, not just that the deadline elapsed (#2137): after a restart the
-  # orchestrator is busy with its initial GitHub reconciliation poll, and a
-  # `set max-agents` in that window can exhaust the 5s control call before the
-  # poll drains. "orchestrator timed out" alone reads as host load; naming the
-  # process state makes the wait legible and the retry response rational.
-  defp set_max_agents_timeout_detail(:timeout), do: "; " <> orchestrator_liveness()
-  defp set_max_agents_timeout_detail(_reason), do: ""
 
   # Report progress instead of appearing hung when the write is likely to wait:
   # a deep Orchestrator mailbox means it is wedged in poll work, and the write's

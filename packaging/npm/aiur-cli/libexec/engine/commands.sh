@@ -428,7 +428,7 @@ EOF
         echo "aiur: set max-agents expects a positive integer (e.g. aiur set max-agents 5)" >&2
         exit 64
       fi
-      run_control_rpc "Aiur.AgentControlCLI.set_max_agents($n)"
+      set_max_agents_rpc "$n"
       ;;
     --list)
       if [ "$#" -eq 0 ]; then
