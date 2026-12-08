@@ -264,9 +264,9 @@ defmodule Aiur.BuildOrder.ComponentTest do
         ]
 
     expected =
-      Enum.map(expected, fn
-        :reason_label_retirement -> ReasonLabelRetirement.primary_child(&Aiur.OpenTicketSource.subscribe/0, &Aiur.OpenTicketSource.snapshot/0)
-        child -> child
+      Enum.flat_map(expected, fn
+        :reason_label_retirement -> for(module <- [ReasonLabelRetirement, Aiur.GitHub.StatusLabelSync], do: module.primary_child(&Aiur.OpenTicketSource.subscribe/0, &Aiur.OpenTicketSource.snapshot/0))
+        child -> [child]
       end)
 
     assert Aiur.Application.child_specs(@opts) == expected

@@ -1,0 +1,169 @@
+defmodule Aiur.GitHub.StatusLabelsTest do
+  use ExUnit.Case, async: false
+
+  alias Aiur.GitHub.{StatusLabels, StatusLabelSync, Tracker}
+  alias Aiur.OpenTicketSource.Snapshot
+
+  # Records label writes in the test process and serves the issue from it.
+  defmodule Client do
+    def fetch_issue_raw_conditional(_number, revalidate: true) do
+      case Process.get(:issue) do
+        nil -> {:error, :not_found}
+        {state, labels} -> {:ok, %{"state" => state, "labels" => Enum.map(labels, &%{"name" => &1})}, :fresh}
+      end
+    end
+
+    def update_issue_state(number, state), do: update_issue_state(number, state, [])
+
+    def update_issue_state(_number, state, _opts) do
+      {github_state, labels} = Process.get(:issue)
+      kept = Enum.reject(labels, &(String.starts_with?(&1, "agent:") and not String.ends_with?(&1, ~w(:parked :queued :paused))))
+      Process.put(:issue, {github_state, ["agent:" <> state | kept]})
+      :ok
+    end
+
+    def add_label(number, label) do
+      send(self(), {:add, number, label})
+      {state, labels} = Process.get(:issue)
+      Process.put(:issue, {state, labels ++ [label]})
+      Process.get(:add_result, :ok)
+    end
+
+    def remove_label(number, label) do
+      send(self(), {:remove, number, label})
+      {state, labels} = Process.get(:issue)
+      Process.put(:issue, {state, labels -- [label]})
+      :ok
+    end
+  end
+
+  describe "derive/3 maps every legacy label and marker" do
+    test "workflow states" do
+      expected = %{
+        "todo" => "open",
+        "rework" => "open",
+        "in-progress" => "in_progress",
+        "ci-wait" => "in_progress",
+        "human-review" => "in_progress",
+        "merging" => "in_progress",
+        "error" => "blocked",
+        "budget-exhausted" => "deferred",
+        "done" => nil,
+        "cancelled" => nil
+      }
+
+      assert Map.keys(expected) |> Enum.sort() == Enum.sort(Aiur.GitHub.Labels.state_suffixes())
+
+      for {state, status} <- expected do
+        assert StatusLabels.derive("open", ["agent:" <> state], "agent") == status, state
+      end
+    end
+
+    test "hold markers defer, other markers and reasons leave the state's status" do
+      for hold <- ~w(agent:parked agent:queued agent:paused needs-triage human:todo) do
+        assert StatusLabels.derive("open", ["agent:todo", hold], "agent") == "deferred", hold
+        assert StatusLabels.relevant?(hold, "agent")
+      end
+
+      for marker <- Aiur.GitHub.Labels.marker_labels("agent") ++ Aiur.GitHub.Labels.reason_modifier_labels("agent"),
+          marker not in ~w(agent:parked agent:queued agent:paused) do
+        assert StatusLabels.derive("open", ["agent:in-progress", marker], "agent") == "in_progress", marker
+        refute StatusLabels.relevant?(marker, "agent")
+      end
+
+      assert StatusLabels.relevant?("Agent:CI-Wait", "agent")
+      refute StatusLabels.relevant?("status:open", "agent")
+      refute StatusLabels.relevant?("complexity:3", "agent")
+    end
+
+    test "unlabelled, closed, foreign and contradictory issues" do
+      assert StatusLabels.derive("open", [], "agent") == "deferred"
+      assert StatusLabels.derive("closed", ["agent:todo"], "agent") == nil
+      assert StatusLabels.derive("open", ["nuc:todo"], "agent") == nil
+      assert StatusLabels.derive("open", ["agent:todo", "agent:rework"], "agent") == nil
+    end
+
+    test "an existing status label never feeds the derivation" do
+      assert StatusLabels.derive("open", ["status:deferred", "agent:in-progress"], "agent") == "in_progress"
+    end
+  end
+
+  describe "plan/3" do
+    test "adds the derived label and removes every other status label" do
+      assert StatusLabels.plan("open", ["agent:todo"], "agent") == {["status:open"], []}
+      assert StatusLabels.plan("open", ["agent:todo", "Status:Open"], "agent") == {[], []}
+      assert StatusLabels.plan("open", ["agent:ci-wait", "status:open", "status:closed"], "agent") == {["status:in_progress"], ["status:open", "status:closed"]}
+      assert StatusLabels.plan("closed", ["agent:done", "status:in_progress"], "agent") == {[], []}
+      assert StatusLabels.plan("open", ["nuc:todo", "status:in_progress"], "agent") == {[], []}
+    end
+  end
+
+  describe "tracker writes" do
+    setup do
+      prior = Application.get_env(:aiur, :github_client_module)
+      Application.put_env(:aiur, :github_client_module, Client)
+      on_exit(fn -> if prior, do: Application.put_env(:aiur, :github_client_module, prior), else: Application.delete_env(:aiur, :github_client_module) end)
+    end
+
+    test "a state write leaves exactly the derived status label" do
+      Process.put(:issue, {"open", ["agent:todo", "status:open"]})
+      assert :ok = Tracker.update_issue_state("7", "in-progress", [])
+      assert_received {:add, "7", "status:in_progress"}
+      assert_received {:remove, "7", "status:open"}
+      assert {"open", labels} = Process.get(:issue)
+      assert Enum.filter(labels, &StatusLabels.status_label?/1) == ["status:in_progress"]
+
+      assert :ok = Tracker.update_issue_state("7", "human-review")
+      refute_received {:add, _, _}
+    end
+
+    test "a hold marker defers and its removal restores the status; unrelated labels skip the sync" do
+      Process.put(:issue, {"open", ["agent:todo", "status:open"]})
+      assert :ok = Tracker.add_label("7", "agent:parked")
+      assert_received {:add, "7", "agent:parked"}
+      assert_received {:add, "7", "status:deferred"}
+      assert_received {:remove, "7", "status:open"}
+
+      assert :ok = Tracker.remove_label("7", "agent:parked")
+      assert_received {:add, "7", "status:open"}
+      assert_received {:remove, "7", "status:deferred"}
+
+      Process.put(:issue, {"open", ["agent:todo"]})
+      assert :ok = Tracker.add_label("7", "complexity:2")
+      refute_received {:add, "7", "status:open"}
+    end
+
+    test "a failed sync does not fail the lifecycle write" do
+      Process.put(:issue, {"open", ["agent:todo"]})
+      Process.put(:add_result, {:error, :boom})
+      assert :ok = Tracker.update_issue_state("7", "rework", [])
+      assert_received {:add, "7", "status:open"}
+    end
+  end
+
+  describe "StatusLabelSync.run/3" do
+    test "syncs only mismatched open tickets, paced" do
+      tickets = [
+        %{identifier: "1", labels: ["agent:todo", "status:open"]},
+        %{identifier: "2", labels: ["agent:in-progress", "status:open"]},
+        %{identifier: "3", labels: []},
+        %{identifier: "4", labels: ["nuc:todo"]}
+      ]
+
+      opts = [sync: &send(self(), {:sync, &1, &2}), sleep: &send(self(), {:pace, &1})]
+      assert :ok = StatusLabelSync.run(%Snapshot{status: :available, tickets: tickets}, "agent", opts)
+
+      events =
+        Enum.map(1..3, fn _ ->
+          assert_receive event, 0
+          event
+        end)
+
+      assert events == [{:sync, "2", "agent"}, {:pace, 10_000}, {:sync, "3", "agent"}]
+      refute_received _
+
+      assert :ok = StatusLabelSync.run(%Snapshot{status: :stale, tickets: tickets}, "agent", opts)
+      refute_received _
+    end
+  end
+end

@@ -14,6 +14,7 @@ defmodule Aiur.GitHub.Tracker do
   alias Aiur.GitHub.Labels
   alias Aiur.GitHub.OpenIssueSnapshot
   alias Aiur.GitHub.StateLabels
+  alias Aiur.GitHub.StatusLabels
   alias Aiur.GitHub.TicketPullRequest
   alias Aiur.Issue
   alias Aiur.Orchestrator.DispatchPolicy
@@ -402,7 +403,7 @@ defmodule Aiur.GitHub.Tracker do
   @spec update_issue_state(String.t(), String.t()) :: :ok | {:error, term()}
   def update_issue_state(issue_id, state_name)
       when is_binary(issue_id) and is_binary(state_name) do
-    note_in_progress(client_module().update_issue_state(issue_id, state_name), issue_id, state_name)
+    client_module().update_issue_state(issue_id, state_name) |> note_in_progress(issue_id, state_name) |> sync_status(issue_id)
   end
 
   @impl Aiur.Tracker.IssueTracker
@@ -423,7 +424,7 @@ defmodule Aiur.GitHub.Tracker do
           {:error, :expected_state_unsupported}
       end
 
-    note_in_progress(result, issue_id, state_name)
+    result |> note_in_progress(issue_id, state_name) |> sync_status(issue_id)
   end
 
   defp note_in_progress(result, issue_id, state_name) do
@@ -452,13 +453,25 @@ defmodule Aiur.GitHub.Tracker do
   @impl Aiur.Tracker.IssueTracker
   @spec add_label(String.t(), String.t()) :: :ok | {:error, term()}
   def add_label(issue_id, label) when is_binary(issue_id) and is_binary(label) do
-    client_module().add_label(issue_id, label)
+    client_module().add_label(issue_id, label) |> sync_status(issue_id, label)
   end
 
   @impl Aiur.Tracker.IssueTracker
   @spec remove_label(String.t(), String.t()) :: :ok | {:error, term()}
   def remove_label(issue_id, label) when is_binary(issue_id) and is_binary(label) do
-    client_module().remove_label(issue_id, label)
+    client_module().remove_label(issue_id, label) |> sync_status(issue_id, label)
+  end
+
+  # Keeps the Beads `status:*` label in step with each lifecycle write (#8626).
+  # The write already succeeded, so a failed sync is logged and left to the next write or sync pass.
+  defp sync_status(result, issue_id, label \\ nil) do
+    client = client_module()
+    prefix = Config.label_prefix()
+
+    if result == :ok and (is_nil(label) or StatusLabels.relevant?(label, prefix)) and Code.ensure_loaded?(client) and function_exported?(client, :fetch_issue_raw_conditional, 2),
+      do: StatusLabels.sync(issue_id, prefix, client)
+
+    result
   end
 
   defp client_module do

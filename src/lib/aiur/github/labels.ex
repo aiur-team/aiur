@@ -55,6 +55,7 @@ defmodule Aiur.GitHub.Labels do
   def label_set(prefix, backends) do
     ["flake"] ++
       state_labels(prefix) ++
+      Aiur.GitHub.StatusLabels.labels() ++
       required_rate_limit_fallback_labels(prefix) ++
       marker_labels(prefix) ++
       model_labels(backends) ++ alias_labels(backends) ++ effort_labels() ++ complexity_labels()
@@ -237,6 +238,7 @@ defmodule Aiur.GitHub.Labels do
   def describe("flake"), do: "known intermittent test failure"
   def describe("complexity:" <> n), do: "story-point complexity #{n}"
   def describe("priority:" <> n), do: "build priority #{n} (0 is highest)"
+  def describe("status:" <> status), do: "ticket status #{status}, kept in step with the workflow labels"
   def describe("gateway:" <> slug), do: "Owned by gateway #{slug}: mirrors the ownership ref, which is authoritative"
   def describe("model:remote"), do: "Supports claude remote-control"
 
