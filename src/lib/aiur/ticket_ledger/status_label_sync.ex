@@ -1,4 +1,4 @@
-defmodule Aiur.GitHub.StatusLabelSync do
+defmodule Aiur.TicketLedger.StatusLabelSync do
   @moduledoc """
   Gives every open issue its Beads `status:*` label (#8626).
 

@@ -20,7 +20,7 @@ defmodule Aiur.GitHub.Labels do
 
   @base_url "https://api.github.com"
 
-  alias Aiur.GitHub.{IssuePayload, LabelNames, LifecycleStatus, StatePolicy}
+  alias Aiur.GitHub.{IssuePayload, LabelNames, LifecycleStatus, StatePolicy, StatusLabels}
 
   # Agent lifecycle state suffixes the orchestrator manages. Test-reset cleanup
   # consumes `state_labels/1` directly so this remains the single source.
@@ -55,7 +55,7 @@ defmodule Aiur.GitHub.Labels do
   def label_set(prefix, backends) do
     ["flake"] ++
       state_labels(prefix) ++
-      Aiur.GitHub.StatusLabels.labels() ++
+      StatusLabels.labels() ++
       required_rate_limit_fallback_labels(prefix) ++
       marker_labels(prefix) ++
       model_labels(backends) ++ alias_labels(backends) ++ effort_labels() ++ complexity_labels()

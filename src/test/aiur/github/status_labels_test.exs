@@ -1,8 +1,9 @@
 defmodule Aiur.GitHub.StatusLabelsTest do
   use ExUnit.Case, async: false
 
-  alias Aiur.GitHub.{StatusLabels, StatusLabelSync, Tracker}
+  alias Aiur.GitHub.{Labels, StatusLabels, Tracker}
   alias Aiur.OpenTicketSource.Snapshot
+  alias Aiur.TicketLedger.StatusLabelSync
 
   # Records label writes in the test process and serves the issue from it.
   defmodule Client do
@@ -52,7 +53,7 @@ defmodule Aiur.GitHub.StatusLabelsTest do
         "cancelled" => nil
       }
 
-      assert Map.keys(expected) |> Enum.sort() == Enum.sort(Aiur.GitHub.Labels.state_suffixes())
+      assert Map.keys(expected) |> Enum.sort() == Enum.sort(Labels.state_suffixes())
 
       for {state, status} <- expected do
         assert StatusLabels.derive("open", ["agent:" <> state], "agent") == status, state
@@ -65,7 +66,7 @@ defmodule Aiur.GitHub.StatusLabelsTest do
         assert StatusLabels.relevant?(hold, "agent")
       end
 
-      for marker <- Aiur.GitHub.Labels.marker_labels("agent") ++ Aiur.GitHub.Labels.reason_modifier_labels("agent"),
+      for marker <- Labels.marker_labels("agent") ++ Labels.reason_modifier_labels("agent"),
           marker not in ~w(agent:parked agent:queued agent:paused) do
         assert StatusLabels.derive("open", ["agent:in-progress", marker], "agent") == "in_progress", marker
         refute StatusLabels.relevant?(marker, "agent")

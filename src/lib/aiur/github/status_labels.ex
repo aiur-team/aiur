@@ -88,7 +88,14 @@ defmodule Aiur.GitHub.StatusLabels do
     end
   end
 
-  defp each(labels, write), do: Enum.reduce_while(labels, :ok, fn label, :ok -> if (result = write.(label)) == :ok, do: {:cont, :ok}, else: {:halt, result} end)
+  defp each(labels, write) do
+    Enum.reduce_while(labels, :ok, fn label, :ok ->
+      case write.(label) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
 
   defp label_names(issue), do: for(%{"name" => name} <- Map.get(issue, "labels", []), do: name)
 
