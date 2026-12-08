@@ -6,17 +6,11 @@ defmodule Aiur.Ownership.RestRead do
   when there is no ref. The result has the shape of the GraphQL read, so one parser decides both.
   """
 
-  alias Aiur.GitHub.Access
+  @typedoc "GETs a path under the repository URL; `\"\"` is the repository itself."
+  @type get :: (String.t() -> {:ok, map()} | {:error, term()})
 
-  # The push fence reads inside its own process, so one GraphQL read plus these three requests
-  # must stay inside its 60 s check timeout.
-  @timeout_ms 5_000
-
-  @spec read(function(), String.t(), String.t(), String.t()) :: {:ok, map()} | {:error, term()}
-  def read(request_fun, token, repo_url, qualified_ref) do
-    bounded = &request_fun.(Map.put(&1, :timeout_ms, @timeout_ms))
-    get = &Access.fetch_json_map(bounded, token, repo_url <> &1, caller: "ownership_ref_read")
-
+  @spec read(get(), String.t()) :: {:ok, map()} | {:error, term()}
+  def read(get, qualified_ref) do
     # The repository read comes first: it proves a later 404 means "no such ref", not "no access".
     with {:ok, %{"node_id" => id}} when is_binary(id) <- get.(""),
          {:ok, head} <- head(get, qualified_ref) do

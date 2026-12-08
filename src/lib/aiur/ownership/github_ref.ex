@@ -64,9 +64,17 @@ defmodule Aiur.Ownership.GitHubRef do
   defp read_either(%{"owner" => owner, "name" => name, "qualified" => ref} = vars, token, opts) do
     with {:error, reason} <- read_head(vars, token, opts, 1),
          true <- server_error?(reason) || {:error, reason},
-         {:error, rest_reason} <- RestRead.read(request_fun(opts), token, "#{Access.base_url()}/repos/#{owner}/#{name}", ref) do
+         {:error, rest_reason} <- RestRead.read(rest_get(owner, name, token, opts), ref) do
       {:error, {:rest_fallback_failed, reason, rest_reason}}
     end
+  end
+
+  # The push fence reads inside its own process, so one GraphQL read plus the three REST requests
+  # must stay inside its 60 s check timeout.
+  defp rest_get(owner, name, token, opts) do
+    request_fun = request_fun(opts)
+    bounded = &request_fun.(Map.put(&1, :timeout_ms, 5_000))
+    &Access.fetch_json_map(bounded, token, "#{Access.base_url()}/repos/#{owner}/#{name}" <> &1, caller: "ownership_ref_read")
   end
 
   defp server_error?({:graphql, "Something went wrong" <> _}), do: true
