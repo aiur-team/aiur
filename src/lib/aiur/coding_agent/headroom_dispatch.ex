@@ -442,9 +442,9 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   @spec selection_policy(keyword()) :: String.t() | nil
   def selection_policy(opts \\ []), do: selection(opts)
 
-  @doc "`DispatchOrder.candidates/2`, for the capacity view."
+  @doc "`DispatchOrder.fleet_candidates/2`, for the capacity view."
   @spec dispatch_candidates([String.t()], keyword()) :: [map()]
-  defdelegate dispatch_candidates(routes, opts), to: DispatchOrder, as: :candidates
+  defdelegate dispatch_candidates(routes, opts), to: DispatchOrder, as: :fleet_candidates
 
   @doc "`DispatchOrder.select/4`, for the capacity view."
   @spec dispatch_order(String.t() | nil, [map()], map(), keyword()) :: {:ok, map(), [map()]} | {:error, :all_exhausted, [map()]}

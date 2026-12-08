@@ -5,7 +5,7 @@ defmodule Aiur.CodingAgent.DispatchOrder do
   """
 
   alias Aiur.Accounts.Headroom
-  alias Aiur.CodingAgent.{HeadroomDispatch, PriorityOrder, SmartDispatch}
+  alias Aiur.CodingAgent.{HeadroomDispatch, PriorityOrder, RouteCredentials, SmartDispatch}
   alias Aiur.Config
   alias Aiur.Config.RoutingValue
 
@@ -19,6 +19,10 @@ defmodule Aiur.CodingAgent.DispatchOrder do
     |> Enum.flat_map(&HeadroomDispatch.expand(&1, &1, opts))
     |> PriorityOrder.order(opts)
   end
+
+  @doc "`candidates/2` without the routes dispatch drops for a missing credential."
+  @spec fleet_candidates([String.t()], keyword()) :: [map()]
+  def fleet_candidates(routes, opts), do: routes |> Enum.filter(&RouteCredentials.usable?(&1, opts)) |> candidates(opts)
 
   @doc "Ranks the allowed candidates under `policy` and picks the first that is not exhausted."
   @spec select(String.t() | nil, [map()], map(), keyword()) :: {:ok, map(), [map()]} | {:error, :all_exhausted, [map()]}

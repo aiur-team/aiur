@@ -45,21 +45,28 @@ defmodule Aiur.Capacity.View do
       observed_at: iso(now),
       energy: energy(rows),
       sources: sources,
-      limits: limits(Map.get(policy, :limits)),
-      selection: selection(rows, now, Keyword.merge(opts, capacity_policy: policy, capacity_holds: holds))
+      limits: limits(Map.get(policy, :limits))
     }
+    |> selection(rows, now, Keyword.merge(opts, capacity_policy: policy, capacity_holds: holds))
   end
 
-  # The order dispatch uses now, over dispatch's own candidate list and ranking.
-  defp selection(rows, now, opts) do
-    policy = if HeadroomDispatch.selection_policy(opts) == "smart", do: "smart", else: "headroom"
+  # The order dispatch uses now. `balance` and `priority` do not rank accounts, so they report none.
+  defp selection(view, rows, now, opts) do
+    case HeadroomDispatch.selection_policy(opts) do
+      policy when policy in ["smart", "headroom"] -> Map.put(view, :selection, ranking(policy, rows, now, opts))
+      _unranked -> view
+    end
+  end
+
+  defp ranking(policy, rows, now, opts) do
     candidates = HeadroomDispatch.dispatch_candidates(Keyword.get_lazy(opts, :routes, &UsageFloorGate.configured_routes/0), opts)
-    readings = account_readings(candidates, opts)
+    # Rank on dispatch's own readings, and never write dispatch's class cache.
+    readings = HeadroomDispatch.readings(candidates, opts)
     %{allowed: allowed} = CapacityGate.evaluate(candidates, readings, opts)
     accounts = Map.new(rows, &{{&1.backend, &1.account.account}, &1.account})
 
     ranked =
-      case HeadroomDispatch.dispatch_order(policy, allowed, readings, opts) do
+      case HeadroomDispatch.dispatch_order(policy, allowed, readings, Keyword.put(opts, :persist, false)) do
         {:ok, _chosen, ranked} -> ranked
         {:error, :all_exhausted, ranked} -> ranked
       end
@@ -67,8 +74,8 @@ defmodule Aiur.Capacity.View do
     %{
       policy: policy,
       computed_at: iso(computed_at(ranked, now)),
-      static_order: Enum.map(candidates, &Headroom.name/1),
-      effective_order: Enum.map(ranked, &order_entry(&1, accounts[{&1.candidate.backend, &1.candidate.account || "default"}] || %{}))
+      static_order: candidates |> Enum.map(&Headroom.name/1) |> Enum.uniq(),
+      effective_order: ranked |> Enum.uniq_by(&Headroom.name(&1.candidate)) |> Enum.map(&order_entry(&1, accounts[{&1.candidate.backend, &1.candidate.account || "default"}] || %{}))
     }
   end
 
@@ -94,17 +101,18 @@ defmodule Aiur.Capacity.View do
   def order_line(%{policy: policy, computed_at: computed_at, static_order: static, effective_order: order}, now \\ DateTime.utc_now()) do
     {:ok, at, _} = DateTime.from_iso8601(computed_at)
     age = now |> DateTime.diff(at, :millisecond) |> max(0) |> ago() |> String.trim_leading(", ")
-    "order(#{policy}, #{age}): #{Enum.map_join(order, " > ", &order_text/1)}; static: #{Enum.join(static, ", ")}"
+    ranked = if order == [], do: "none", else: Enum.map_join(order, " > ", &order_text/1)
+    "order(#{policy}, #{age}): #{ranked}; static: #{Enum.join(static, ", ")}"
   end
+
+  # A metered source with no usage window has no figures to report.
+  defp order_text(%{class: "metered", remaining_percent: nil} = e), do: "#{e.entry} metered"
 
   # An unknown figure prints `unknown`, never a zero or a dash.
   defp order_text(%{freshness: freshness} = e) when freshness != "fresh" do
     detail = if freshness == "stale", do: "stale #{age_text(e.age_seconds)}", else: "unknown"
     "#{e.entry} #{e.class}#{if e.class == "exhausted", do: "", else: " [#{detail}]"}"
   end
-
-  # A metered source with no usage window has no figures to report.
-  defp order_text(%{class: "metered", remaining_percent: nil} = e), do: "#{e.entry} metered"
 
   defp order_text(e) do
     parts =

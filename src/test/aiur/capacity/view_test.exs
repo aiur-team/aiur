@@ -5,6 +5,7 @@ defmodule Aiur.Capacity.ViewTest do
 
   alias Aiur.Accounts.UsageReadings
   alias Aiur.Capacity.View
+  alias Aiur.CodingAgent.SmartDispatch
 
   @now ~U[2026-10-10 06:00:00Z]
   @backends ["codex", "claude", "openrouter"]
@@ -230,11 +231,26 @@ defmodule Aiur.Capacity.ViewTest do
                  "a at_risk [18% left, resets 5d, 4.0%/h, dry in 4.5h] > a unknown [stale 47m] > a exhausted [0% left, reset unknown, burn unknown]; static: b, a"
     end
 
-    test "computed_at is when the cached smart class was computed" do
+    test "computed_at is when dispatch cached the smart class" do
+      opts = smart_opts([])
+      SmartDispatch.select([%{backend: "claude", account: "default", route: "claude"}], %{}, opts)
+      later = View.build(Keyword.put(opts, :now, DateTime.add(@now, 120)))
+      assert later.selection.computed_at == "2026-10-10T06:00:00Z"
+    end
+
+    test "reading the view never writes dispatch's class cache" do
       opts = smart_opts([])
       View.build(opts)
       later = View.build(Keyword.put(opts, :now, DateTime.add(@now, 120)))
-      assert later.selection.computed_at == "2026-10-10T06:00:00Z"
+      assert later.selection.computed_at == "2026-10-10T06:02:00Z"
+    end
+
+    test "balance and priority report no ranked order" do
+      for policy <- ["balance", "priority"] do
+        view = [account_selection: policy] |> opts() |> View.build() |> valid!()
+        refute Map.has_key?(view, :selection)
+        refute View.render(view) =~ "order("
+      end
     end
 
     test "headroom keeps backend order rather than ranking every account together" do

@@ -255,7 +255,9 @@ example `smart: claude/default=41% expiring (resets in 9h with 23% unused)`.
 
 ### Reading the order line
 
-`aiur capacity` and `aiur status` print the fleet-level order:
+Under `smart` or `headroom`, `aiur capacity` and `aiur status` print the fleet-level order. `balance` and `priority` print no order line.
+
+The order covers `agent.priority` routes that have a credential. It does not apply per-level `agent.routing` lists or peak-pricing avoidance.
 
 ```text
 order(smart, 3m ago): claude/default expiring [41% left, resets 9h, 2.1%/h, waste 22%] > codex at_risk [18% left, resets 5d, 4.0%/h, dry in 4.5h] > deepseek unknown [stale 47m]; static: codex, claude/default, deepseek

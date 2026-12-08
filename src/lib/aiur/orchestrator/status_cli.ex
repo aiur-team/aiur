@@ -147,7 +147,6 @@ defmodule Aiur.Orchestrator.StatusCLI do
     Capacity.print_capacity_status(Map.get(snapshot, :capacity), Map.get(snapshot, :polling))
     PausedReservations.print(Map.get(snapshot, :paused_reservations))
     DispatchSelections.print(Map.get(snapshot, :capacity))
-    print_dispatch_order()
     Enum.each(UsageReadings.failure_lines(), &IO.puts/1)
     print_usage_floor_holds()
     print_github_budget_scope()
@@ -158,7 +157,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
 
   # The fleet-level account order; a failure to build it must not break `aiur status`.
   defp print_dispatch_order do
-    IO.puts(CapacityView.order_line(CapacityView.build().selection))
+    if selection = CapacityView.build()[:selection], do: IO.puts(CapacityView.order_line(selection))
   rescue
     _ -> IO.puts("order: unavailable")
   catch
@@ -264,6 +263,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
   defp footer_sections(opts) do
     [
       supervision: &Diagnostics.print_supervision_health/0,
+      dispatch_order: &print_dispatch_order/0,
       ci_readiness: &Diagnostics.print_ci_readiness/0,
       build_gate: &Diagnostics.print_build_gate_status/0,
       disk: fn -> IO.puts(Aiur.DiskWatchdog.status_line()) end,
