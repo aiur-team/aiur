@@ -107,9 +107,7 @@ defmodule Aiur.Capacity.LedgerStore do
         {:reply, :ok, state}
 
       {attrs, :learn_only} ->
-        state = drop(state, attrs.ticket)
-        state = %{state | ledger: Ledger.hold(state.ledger, attrs), learn_only: MapSet.put(state.learn_only, attrs.ticket)}
-        {:reply, :ok, watch(state, attrs.ticket, owner)}
+        {:reply, :ok, state |> drop(attrs.ticket) |> add(attrs, :learn_only, owner)}
 
       {attrs, reserve} ->
         state = drop(state, attrs.ticket)
@@ -148,8 +146,7 @@ defmodule Aiur.Capacity.LedgerStore do
 
         case {hold_attrs(acc.ledger, entry[:issue], started, policy), entry[:pid]} do
           {{attrs, reserve}, pid} when is_pid(pid) ->
-            learn_only = if reserve == :learn_only, do: MapSet.put(acc.learn_only, attrs.ticket), else: acc.learn_only
-            watch(%{acc | ledger: Ledger.hold(acc.ledger, attrs), learn_only: learn_only}, attrs.ticket, pid)
+            add(acc, attrs, reserve, pid)
 
           _no_hold ->
             acc
@@ -217,6 +214,12 @@ defmodule Aiur.Capacity.LedgerStore do
       %{used_percent: used, observed_at: at} -> %{remaining: 100 - used, observed_at: at}
       nil -> %{remaining: :unknown, observed_at: nil}
     end
+  end
+
+  # Records a hold without a reserve check.
+  defp add(state, attrs, reserve, pid) do
+    learn_only = if reserve == :learn_only, do: MapSet.put(state.learn_only, attrs.ticket), else: state.learn_only
+    watch(%{state | ledger: Ledger.hold(state.ledger, attrs), learn_only: learn_only}, attrs.ticket, pid)
   end
 
   defp watch(state, ticket, pid) do
