@@ -466,7 +466,7 @@ agent:
       model_discovery: false
 ```
 
-## Build on approved work
+## approved_work
 
 A worker's prompt can list what is already approved for its ticket, its blockers and the tickets its body mentions.
 It is refreshed on every turn and tells the worker to build on that work.
