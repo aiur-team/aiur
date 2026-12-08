@@ -72,6 +72,7 @@
     "Aiur.GitHub.ReferencingPullRequests",
     "Aiur.GitHub.ReviewThreads",
     "Aiur.GitHub.StatePolicy",
+    "Aiur.GitHub.StatusLabels",
     "Aiur.GitHub.TicketIntake",
     "Aiur.GitHub.TicketIntakeIssues",
     "Aiur.GitHub.TicketPullRequest",
