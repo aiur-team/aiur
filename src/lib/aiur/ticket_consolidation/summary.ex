@@ -48,11 +48,12 @@ defmodule Aiur.TicketConsolidation.Summary do
   end
 
   defp quoted(body) when is_binary(body) and body != "" do
-    cut = if String.length(body) > @requirements_limit, do: "\n(truncated; read the closed ticket for the rest)", else: ""
+    # Redact first: a cut through a secret would leave a prefix the redactor no longer matches.
+    text = safe(body)
+    cut = if String.length(text) > @requirements_limit, do: "\n(truncated; read the closed ticket for the rest)", else: ""
 
-    (String.slice(body, 0, @requirements_limit) <> cut)
-    |> safe()
-    |> String.split("\n")
+    (String.slice(text, 0, @requirements_limit) <> cut)
+    |> String.split(~r/\r\n|\r|\n/)
     |> Enum.map_join("\n", &"> #{&1}")
   end
 

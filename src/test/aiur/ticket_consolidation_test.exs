@@ -5,7 +5,7 @@ defmodule Aiur.TicketConsolidationTest do
   alias Aiur.OverlapReviewer.Report
 
   defmodule FakeTracker do
-    def issue_closure(id, _age), do: {:ok, %{open?: get(id).open?, state_reason: nil}}
+    def issue_closure(id, _age), do: {:ok, %{open?: get(id).open?, state_reason: get(id)[:state_reason]}}
     def fetch_issue_states_by_ids([id]), do: {:ok, [get(id).issue]}
     def fetch_classified_issue_comments(id), do: {:ok, get(id).comments}
     def blocked_by(id), do: {:ok, get(id).blocked_by}
@@ -119,6 +119,33 @@ defmodule Aiur.TicketConsolidationTest do
     assert {:ok, _} = TicketConsolidation.consolidate(opts(declare_fun: log.(:declare), unblock_fun: log.(:unblock)))
     assert_received {:edge, first_kind, first_dependent, first_blocker}
     assert {first_kind, first_dependent, first_blocker} == {:unblock, "11", "10"}
+  end
+
+  test "a rerun after a failed close repeats neither comment" do
+    failing = opts(close_fun: fn _ -> {:error, :boom} end)
+    assert {:error, {:close, :boom}} = TicketConsolidation.consolidate(failing)
+    assert {:ok, _} = TicketConsolidation.consolidate(opts([]))
+
+    assert length(FakeTracker.get("10").comments) == 1
+    assert length(FakeTracker.get("11").comments) == 2
+  end
+
+  test "refuses a ticket already closed as duplicate of something else" do
+    FakeTracker.put("11", :open?, false)
+    FakeTracker.put("11", :state_reason, "duplicate")
+
+    assert {:error, {:closed, "11"}} = TicketConsolidation.consolidate(opts([]))
+    assert FakeTracker.get("10").comments == []
+  end
+
+  test "copied requirements keep carriage returns inside the quote and no cut secret" do
+    secret = "ghp_" <> String.duplicate("a1B2", 9)
+    FakeTracker.put("11", :issue, %{FakeTracker.get("11").issue | description: "one\rtwo " <> String.duplicate("x", 5_980) <> " " <> secret})
+
+    assert {:ok, _} = TicketConsolidation.consolidate(opts([]))
+    assert [%{"body" => summary}] = FakeTracker.get("10").comments
+    assert summary =~ "> one\n> two"
+    refute summary =~ "ghp_"
   end
 
   test "refuses a closed ticket before writing" do

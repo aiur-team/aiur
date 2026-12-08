@@ -12,7 +12,7 @@ defmodule Aiur.TicketConsolidation do
 
   alias Aiur.CodeHost
   alias Aiur.DecisionStore
-  alias Aiur.GitHub.{Access, Client, IssueClose, IssueDependencies, ReferencingPullRequests}
+  alias Aiur.GitHub.{Access, Client, Config, IssueClose, IssueDependencies, ReferencingPullRequests}
   alias Aiur.Orchestrator.TicketTransition
   alias Aiur.TicketConsolidation.Summary
 
@@ -44,7 +44,7 @@ defmodule Aiur.TicketConsolidation do
          {:ok, survivor, duplicate} <- pick(first, second, opts[:into]),
          {:ok, decisions} <- step(:decisions, Keyword.get(opts, :decisions_fun, &decisions/1).(duplicate.id)),
          {:ok, blockers} <- step(:blocked_by, tracker.blocked_by(duplicate.id)),
-         {:ok, dependents} <- step(:blocking, Keyword.get(opts, :blocking_fun, &blocking/1).(duplicate.id)),
+         {:ok, dependents} <- step(:blocking, Keyword.get(opts, :blocking_fun, &blocking(&1, opts)).(duplicate.id)),
          :ok <- carry_context(tracker, survivor, duplicate, decisions, opts),
          :ok <- move_edges(survivor.id, duplicate.id, blockers, dependents, opts),
          :ok <- close(tracker, survivor, duplicate, opts) do
@@ -90,7 +90,7 @@ defmodule Aiur.TicketConsolidation do
     cond do
       not survivor.closure.open? -> {:error, {:closed, survivor.id}}
       # A rerun after the close succeeded still has to finish the state label.
-      not duplicate.closure.open? and duplicate.closure.state_reason != "duplicate" -> {:error, {:closed, duplicate.id}}
+      not duplicate.closure.open? and not closed_into?(survivor, duplicate) -> {:error, {:closed, duplicate.id}}
       true -> {:ok, survivor, duplicate}
     end
   end
@@ -104,10 +104,21 @@ defmodule Aiur.TicketConsolidation do
     end
   end
 
-  # Only a trusted author's marker counts, so an outside comment cannot suppress the summary.
-  defp summary?(holder, other) do
-    marker = Summary.marker(other.id)
-    Enum.any?(holder.comments, &(&1["author_association"] in @trusted and String.contains?(&1["body"] || "", marker)))
+  # A duplicate closed by someone else, or into another ticket, has no summary on this survivor.
+  defp closed_into?(survivor, duplicate), do: duplicate.closure.state_reason == "duplicate" and summary?(survivor, duplicate)
+
+  defp summary?(holder, other), do: posted?(holder, Summary.marker(other.id))
+
+  # Only a trusted author's comment counts, so an outside one cannot suppress a write.
+  # A GitHub App posts without a repository association, so the daemon's own login counts too.
+  defp posted?(ticket, text), do: Enum.any?(ticket.comments, &(trusted?(&1) and String.contains?(&1["body"] || "", text)))
+
+  defp trusted?(comment) do
+    login = get_in(comment, ["user", "login"])
+    daemon = Config.daemon_account()
+
+    comment["author_association"] in @trusted or
+      (is_binary(login) and is_binary(daemon) and String.downcase(login) == String.downcase(daemon))
   end
 
   defp open_pull?(ticket), do: Enum.any?(ticket.pulls, &(&1.state == :open))
@@ -148,8 +159,14 @@ defmodule Aiur.TicketConsolidation do
     end
   end
 
-  defp announce(tracker, survivor, %{closure: %{open?: true}} = duplicate),
-    do: step(:link, tracker.create_comment(duplicate.id, "Closed as duplicate of ##{survivor.id}. Its requirements and links were copied there."))
+  defp announce(tracker, survivor, %{closure: %{open?: true}} = duplicate) do
+    link = "Closed as duplicate of ##{survivor.id}."
+
+    # A rerun after a failed close must not repeat the link.
+    if posted?(duplicate, link),
+      do: :ok,
+      else: step(:link, tracker.create_comment(duplicate.id, link <> " Its requirements and links were copied there."))
+  end
 
   defp announce(_tracker, _survivor, _closed), do: :ok
 
@@ -170,13 +187,21 @@ defmodule Aiur.TicketConsolidation do
   end
 
   # Edges to other repositories share issue numbers with this one, so they are left out.
-  defp blocking(id) do
+  defp blocking(id, opts) do
     with {:ok, {owner, repo}} <- Access.parse_repo(),
          {:ok, issues} <- Client.fetch_blocking(id) do
       suffix = String.downcase("/#{owner}/#{repo}")
       local = Enum.filter(issues, &String.ends_with?(String.downcase(&1["repository_url"] || suffix), suffix))
+      warn_external(issues -- local, opts)
       {:ok, Enum.map(local, &to_string(&1["number"]))}
     end
+  end
+
+  defp warn_external([], _opts), do: :ok
+
+  defp warn_external(external, opts) do
+    urls = Enum.map_join(external, ", ", & &1["html_url"])
+    Keyword.get(opts, :error_fun, &IO.puts(:stderr, &1)).("aiur: dependents in other repositories were not moved: " <> urls)
   end
 
   defp step(_name, :ok), do: :ok
