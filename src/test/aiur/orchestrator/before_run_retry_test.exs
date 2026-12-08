@@ -1,6 +1,7 @@
 defmodule Aiur.Orchestrator.BeforeRunRetryTest do
   use Aiur.TestSupport
 
+  alias Aiur.AgentRunner.BeforeRun
   alias Aiur.Events.{Exchange, Publisher}
   alias Aiur.{Issue, TrackerIdentity}
   alias Aiur.Orchestrator
@@ -118,7 +119,7 @@ defmodule Aiur.Orchestrator.BeforeRunRetryTest do
   test "hook output that is not UTF-8 is made safe to encode" do
     issue = issue("BRF-BYTES")
     parent = self()
-    task = Task.async(fn -> Aiur.AgentRunner.BeforeRun.pause_for_failure(Aiur.TestSupport.tmp_root!("brf-bytes"), issue, parent, nil, 7, <<"bad ", 255>>, :hook) end)
+    task = Task.async(fn -> BeforeRun.pause_for_failure(Aiur.TestSupport.tmp_root!("brf-bytes"), issue, parent, nil, 7, <<"bad ", 255>>, :hook) end)
 
     assert_receive {:worker_control_state, _, :paused, %{failure: %{output_tail: tail}}}, 1_000
     assert String.valid?(tail)
