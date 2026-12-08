@@ -245,7 +245,9 @@ within their class.
 The burn rate is learned from two readings of an account around agents
 dispatched to it; `default_burn_percent_per_hour` stands in until then. Claude
 and Codex learn it with no `billing` declared; the holds that measure it do
-not count against a `reserve`. A declared `metered` or
+not count against a `reserve`.
+
+A declared `metered` or
 `prepaid` source learns none and stays `metered`. Learned burn is held in
 memory, so it starts again after a daemon restart.
 
