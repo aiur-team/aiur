@@ -12,7 +12,7 @@ defmodule Aiur.TestSupport.OwnershipGitStub do
 
   @zero String.duplicate("0", 40)
 
-  def start, do: Agent.start_link(fn -> %{refs: %{}, objects: %{}, log: [], inject: [], n: 0, fail_page: nil, batches: 0, barrier: nil, arrived: 0, waiting: []} end)
+  def start, do: Agent.start_link(fn -> %{refs: %{}, objects: %{}, log: [], inject: [], n: 0, fail_page: nil, batches: 0, etags: false, barrier: nil, arrived: 0, waiting: []} end)
 
   def fail_page(agent, n), do: Agent.update(agent, &%{&1 | fail_page: n})
 
@@ -38,13 +38,16 @@ defmodule Aiur.TestSupport.OwnershipGitStub do
     end)
   end
 
+  @doc "Makes the ref listing carry an ETag and answer 304. Use a repo name no other test lists."
+  def etags(agent), do: Agent.update(agent, &%{&1 | etags: true})
+
   def request_fun(agent), do: fn req -> handle(agent, req) end
 
   defp handle(agent, req) do
     Agent.update(agent, &%{&1 | log: [req | &1.log]})
 
     cond do
-      req.method == :get -> matching_refs(agent, req.url)
+      req.method == :get -> matching_refs(agent, req)
       String.ends_with?(req.url, "/git/blobs") -> object(agent, "b", %{content: req.body["content"]})
       String.ends_with?(req.url, "/git/trees") -> object(agent, "t", %{blob: hd(req.body["tree"])["sha"]})
       String.ends_with?(req.url, "/git/commits") -> object(agent, "c", %{tree: req.body["tree"], parents: req.body["parents"]})
@@ -63,15 +66,24 @@ defmodule Aiur.TestSupport.OwnershipGitStub do
     {:ok, %{status: 201, body: %{"sha" => sha}}}
   end
 
-  defp matching_refs(agent, url) do
-    [_, path] = String.split(url, "/git/matching-refs/")
+  defp matching_refs(agent, req) do
+    [_, path] = String.split(req.url, "/git/matching-refs/")
 
     refs =
       Agent.get(agent, fn s ->
         for {name, sha} <- Enum.sort(s.refs), String.starts_with?(name, "refs/" <> path), do: %{"ref" => name, "object" => %{"sha" => sha}}
       end)
 
-    {:ok, %{status: 200, body: refs}}
+    listing(Agent.get(agent, & &1.etags), refs, req[:etag])
+  end
+
+  defp listing(false, refs, _sent), do: {:ok, %{status: 200, body: refs}}
+
+  defp listing(true, refs, sent) do
+    case "W/#{:erlang.phash2(refs)}" do
+      ^sent -> {:ok, %{status: 304, headers: [{"etag", sent}], body: ""}}
+      etag -> {:ok, %{status: 200, headers: [{"etag", etag}], body: refs}}
+    end
   end
 
   defp query(agent, query, vars) do

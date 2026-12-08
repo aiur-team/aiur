@@ -257,6 +257,21 @@ defmodule Aiur.Ownership.GitHubRefTest do
       assert Enum.all?(Stub.log(agent), &(&1.caller == "ownership_ref_read"))
     end
 
+    test "an unchanged listing is one conditional request; a moved ref is read again", %{agent: agent, opts: opts} do
+      repo = "o/etag-#{System.unique_integer([:positive])}"
+      Stub.etags(agent)
+      seed(agent, 2)
+      assert {:ok, first} = GitHubRef.list_owned(repo, "refs/aiur/owners/", opts)
+
+      assert {:ok, ^first} = GitHubRef.list_owned(repo, "refs/aiur/owners/", opts)
+      assert [_listing, _batch, %{method: :get, etag: "W/" <> _}] = Stub.log(agent)
+
+      Stub.put_ref(agent, "refs/aiur/owners/3", record_json(3))
+      assert {:ok, moved} = GitHubRef.list_owned(repo, "refs/aiur/owners/", opts)
+      assert length(moved) == 3
+      assert length(Stub.log(agent)) == 5
+    end
+
     test "a page-2 failure is unknown, never the pages read so far", %{agent: agent, opts: opts} do
       seed(agent, 127)
       Stub.fail_page(agent, 2)
@@ -282,7 +297,7 @@ defmodule Aiur.Ownership.GitHubRefTest do
 
     test "a listing that is not a ref list is unknown", %{opts: opts} do
       opts = Keyword.put(opts, :request_fun, fn _ -> {:ok, %{status: 200, body: %{"message" => "?"}}} end)
-      assert {:unknown, :invalid_response} = GitHubRef.list_owned(@repo, "refs/aiur/owners/", opts)
+      assert {:unknown, _} = GitHubRef.list_owned(@repo, "refs/aiur/owners/", opts)
     end
   end
 

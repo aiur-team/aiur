@@ -62,34 +62,49 @@ defmodule Aiur.Ownership.GitHubRef do
   Lists every ownership ref under `prefix` (e.g. `"refs/aiur/owners/"`), keyed by ticket.
   A failed listing or batch, or more than `opts[:max_pages]` (default 10) batches of 100, is
   `{:unknown, _}`: a partial list is never `:ok`. A malformed record marks only its own key.
+
+  The ref listing is conditional. A 304 means every head oid is unchanged, so the held records
+  are returned with no further read. Only a fully decoded list is held.
   """
   @spec list_owned(String.t(), String.t(), keyword()) ::
           {:ok, [{String.t(), {:ok, observed()} | {:unknown, term()}}]} | {:unknown, term()}
   def list_owned(repo, prefix \\ @prefix, opts \\ []) do
-    cap = Keyword.get(opts, :max_pages, 10)
-
     with {:ok, owner, name} <- split_repo(repo),
-         {:ok, token} <- Access.require_token(opts),
-         {:ok, refs} <- matching_refs(token, owner, name, prefix, opts),
-         batches = Enum.chunk_every(refs, @batch),
-         :ok <- if(length(batches) > cap, do: {:error, {:too_many_pages, cap}}, else: :ok) do
-      read_batches(batches, %{"owner" => owner, "name" => name}, token, opts)
+         {:ok, token} <- Access.require_token(opts) do
+      "refs/" <> path = prefix
+      # `git/matching-refs` answers every match in one response.
+      url = "#{Access.base_url()}/repos/#{owner}/#{name}/git/matching-refs/#{path}"
+      key = {__MODULE__, :listing, repo, prefix}
+      {etag, held} = :persistent_term.get(key, {nil, nil})
+
+      case Access.fetch_json_list_conditional(request_fun(opts), token, url, etag, caller: "ownership_ref_read") do
+        {:not_modified, _etag} -> {:ok, held}
+        {:ok, refs, etag} -> refs |> read_listed(prefix, %{"owner" => owner, "name" => name}, token, opts) |> hold(key, etag)
+        {:error, reason} -> {:unknown, reason}
+      end
     else
       {:error, reason} -> {:unknown, reason}
     end
   end
 
-  # `git/matching-refs` answers every match in one unpaginated response.
-  defp matching_refs(token, owner, name, "refs/" <> path = prefix, opts) do
-    url = "#{Access.base_url()}/repos/#{owner}/#{name}/git/matching-refs/#{path}"
+  defp read_listed(refs, prefix, vars, token, opts) do
+    cap = Keyword.get(opts, :max_pages, 10)
 
-    case request_fun(opts).(%{method: :get, url: url, token: token, caller: "ownership_ref_read"}) do
-      {:ok, %{status: 200, body: refs}} when is_list(refs) -> parse_refs(refs, prefix)
-      {:ok, %{status: 200}} -> {:error, :invalid_response}
-      {:ok, %{status: _} = response} -> {:error, Access.github_status_error(response)}
-      {:error, _} = error -> error
+    with {:ok, parsed} <- parse_refs(refs, prefix),
+         batches = Enum.chunk_every(parsed, @batch),
+         :ok <- if(length(batches) > cap, do: {:error, {:too_many_pages, cap}}, else: :ok) do
+      read_batches(batches, vars, token, opts)
+    else
+      {:error, reason} -> {:unknown, reason}
     end
   end
+
+  defp hold({:ok, entries} = listed, key, etag) when is_binary(etag) do
+    if Enum.all?(entries, &match?({_, {:ok, _}}, &1)), do: :persistent_term.put(key, {etag, entries})
+    listed
+  end
+
+  defp hold(listed, _key, _etag), do: listed
 
   # The oid is interpolated into the batch query, so only a hex object id is accepted.
   defp parse_refs(refs, prefix) do
