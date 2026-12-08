@@ -242,7 +242,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
 
   defp clear_finished_priority_reservation(state, issue_id) do
     if Map.has_key?(state.priority_dispatch_reservations, issue_id) and
-         (Map.has_key?(state.running, issue_id) or not TrackerTasks.issue_pending?(state, issue_id)) do
+         ((Map.has_key?(state.running, issue_id) and state.priority_dispatch_reservations[issue_id] != :rebase) or not TrackerTasks.issue_pending?(state, issue_id)) do
       %{state | priority_dispatch_reservations: Map.delete(state.priority_dispatch_reservations, issue_id)}
     else
       state

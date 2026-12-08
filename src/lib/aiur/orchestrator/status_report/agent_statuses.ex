@@ -125,7 +125,7 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
       blocked_by: known_blocked_by(issue),
       open_decision_count: open_decision_count,
       open_decision_count_health: open_decision_count_health,
-      capacity_reason: capacity_choice(entry)
+      capacity_reason: capacity_choice(entry, state)
     }
     |> WaitingReason.attach(state, entry)
   end
@@ -307,7 +307,7 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
           end
         end),
       waiting_reason: waiting_reason,
-      capacity_reason: capacity_waiting(state, waiting_reason),
+      capacity_reason: capacity_waiting(state, waiting_reason, issue),
       dispatch_latch: idle_evidence.dispatch_latch,
       auto_resume_retry_in_ms: idle_evidence.auto_resume_retry_in_ms,
       dispatch_hold_reason: idle_evidence.dispatch_hold_reason,

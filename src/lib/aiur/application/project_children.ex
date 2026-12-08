@@ -71,6 +71,7 @@ defmodule Aiur.Application.ProjectChildren do
       Aiur.BuildOrder.Features,
       Aiur.Orchestrator.OptimisticLedger,
       Aiur.Orchestrator.TrackedSet,
+      Aiur.Orchestrator.Dispatcher.RebaseRework.Marks,
       Aiur.Orchestrator.SnapshotCache,
       Aiur.Orchestrator.SnapshotStore,
       Aiur.Orchestrator.SnapshotPublisher,

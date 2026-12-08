@@ -264,6 +264,12 @@ The landing watcher does not queue a PR whose ticket is in `agent:rework`, `agen
 
 When an approved PR conflicts with its base, the watcher dequeues it, routes the ticket to `agent:rework`, and comments rebase-only. It removes `agent:paused` only when provenance identifies the approval-pause writer; otherwise it preserves the hold and raises attention. Approval remains for diff review.
 
+### Rebase-only rework priority
+
+A conflict rework with no requested changes dispatches ahead of other ready tickets. One such ticket at a time may start past the CPU admission gate and the concurrency limit. Memory, disk, file-descriptor, quota and machine limits still apply.
+
+The priority ends when a worker starts, review feedback arrives, or the ticket enters rework for another reason. `aiur status` and `aiur agents` show `rebase-only rework` on the row.
+
 ## Local merge queue
 
 For a GitHub repository whose required builds and tests run locally, opt in
