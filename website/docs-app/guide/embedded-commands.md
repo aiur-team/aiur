@@ -180,6 +180,20 @@ rejected or dismissed, every other open or deferred sibling is mooted with
 Command. An answered sibling keeps its answer, and other groups and tickets are
 untouched.
 
+## Review cards
+
+Tag a ticket's review Command `review-round:<n>`, where `<n>` is a positive
+integer. A ticket keeps one card per round.
+
+- Raising an open or deferred round again updates that card and returns it.
+  Options, context, artifacts and media are added; an option with the same `id`
+  is updated. The card keeps its question, requester and tags, and moves to the
+  next `version`. A blocking or `human_required` re-raise tightens the card.
+- Raising an answered round returns the answered card as a duplicate.
+- A higher round moots earlier unanswered cards with `reason_class: superseded`.
+- A lower round than the latest is refused as `{:conflict,
+  {:stale_review_round, round, latest}}`, unless that round already has an open or answered card.
+
 ## Component states
 
 Every Command renders to one component map with a stable `state` that the

@@ -50,6 +50,9 @@ Payload, field rules and a before/after example:
 - A native multi-question ask records every answer in one submission; a partial answer leaves the Command open.
   [Native questions](https://aiur.team/docs/concepts/commands#native-questions).
 
+A review request for your ticket carries the tag `review-round:<n>`; reuse the number to add
+evidence to that round's card, and raise it only for a new round of review.
+
 ## Receive the answer (worker)
 
 An answer arrives as a message carrying `decision_id`, `action_id` and the answered version. Apply it once, emit

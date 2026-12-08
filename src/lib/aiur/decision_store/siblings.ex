@@ -75,7 +75,9 @@ defmodule Aiur.DecisionStore.Siblings do
     moot(state, sibling, data)
   end
 
-  defp moot(state, sibling, data) do
+  @doc false
+  @spec moot(map(), Decision.t(), map()) :: map()
+  def moot(state, sibling, data) do
     case Persistence.build_and_persist_event(:decision_mooted, sibling, data, DateTime.utc_now(), state) do
       {:ok, next_state, _updated} ->
         next_state
