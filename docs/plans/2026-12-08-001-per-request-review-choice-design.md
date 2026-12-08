@@ -17,7 +17,9 @@ Offer the choice. Make it one field set when the workflow instance starts:
 
 In `final` mode the gates stay in the graph and change owner. At start, each
 earlier `product` gate is pinned as `supervisor_allowed`. The Executor, who did
-not write the work, approves it or sends it back. Send-backs, earlier rounds,
+not write the work, approves it or sends it back. The delegated gate also needs
+`audience: executor`. Without it, Command routing hands the card to the
+requester when the Executor is offline, stalled or late. Send-backs, earlier rounds,
 recorded rationale and timing keep working as they do today. The Command stays
 the only verdict record.
 
@@ -25,7 +27,8 @@ Rules that hold in both modes:
 
 - The last gate stays `human_required`.
 - Gates with a `spend`, `security` or `external_publication` basis are never
-  delegated. Neither are Commands a worker raises on its own.
+  delegated. `review` does not change the authority or routing of Commands a
+  worker raises on its own.
 - The merge review policy, required checks and verification are unchanged.
   `final` does not turn off PR review.
 
@@ -52,7 +55,9 @@ exempt from expiry. Whether an Executor is reliably woken for one needs a test.
 ## Where the choice is made
 
 At request intake: `aiur workflows start <type> <ticket> --review final|stages`
-and `"review"` in the start request. OGM sends it from its composer.
+and `"review"` in the start request. OGM sends it from its composer. `start`
+returns an existing instance unchanged, so repeating it with a different
+`review` must be refused. Changing the mode is a separate operation.
 
 | Alternative | Why not for now |
 | --- | --- |
@@ -131,7 +136,9 @@ File after #8761 merges.
    ownership, per-gate reviewer on the instance, docs. Acceptance: a `final`
    fixture raises exactly one `human_required` Command; a `stages` fixture
    raises three; a `spend` gate stays `human_required` in both.
-2. **Delegated gate delivery.** Acceptance: a delegated gate wakes the Executor,
+2. **Delegated gate delivery.** Set the Executor audience, and attach stage
+   artifacts and earlier verdicts to the final gate Command, which today carries
+   only the question and options. Acceptance: a delegated gate wakes the Executor,
    which can approve or send back, and the final card shows those verdicts.
 3. **Change mode mid-flight.** Tightening first; loosening after question 5.
    A gate Command is keyed by its attempt ID, so raising it again needs a new
