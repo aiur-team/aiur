@@ -34,6 +34,7 @@ defmodule Aiur.LandingWatch.BaseConflictNoticeTest do
     assert opts[:message_id] == "base-conflict-17-#{base_sha}"
     assert opts[:delivery_mode] == :non_interrupting
     assert opts[:defer_parked_wake]
+    assert_receive {:checked, ^server}, 5_000
 
     push(context)
     assert_receive {:checked, ^server}, 5_000
