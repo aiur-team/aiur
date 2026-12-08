@@ -442,6 +442,14 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   @spec selection_policy(keyword()) :: String.t() | nil
   def selection_policy(opts \\ []), do: selection(opts)
 
+  @doc "`DispatchOrder.candidates/2`, for the capacity view."
+  @spec dispatch_candidates([String.t()], keyword()) :: [map()]
+  defdelegate dispatch_candidates(routes, opts), to: DispatchOrder, as: :candidates
+
+  @doc "`DispatchOrder.select/4`, for the capacity view."
+  @spec dispatch_order(String.t() | nil, [map()], map(), keyword()) :: {:ok, map(), [map()]} | {:error, :all_exhausted, [map()]}
+  defdelegate dispatch_order(policy, allowed, readings, opts), to: DispatchOrder, as: :select
+
   defp selection(opts), do: Keyword.get_lazy(opts, :account_selection, &configured_selection/0)
 
   defp configured_selection do

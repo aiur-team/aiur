@@ -17,7 +17,7 @@ defmodule Aiur.Capacity.View do
 
   alias Aiur.Accounts.{Headroom, UsageFloor}
   alias Aiur.Capacity.{LedgerStore, Policy, Projection}
-  alias Aiur.CodingAgent.{CapacityGate, DispatchOrder, HeadroomDispatch, UsageFloorGate}
+  alias Aiur.CodingAgent.{CapacityGate, HeadroomDispatch, UsageFloorGate}
   import Aiur.ControlCLI.Protocol, only: [exit_marker: 1, guarded: 2]
 
   # Best first: a source takes the state of its best account.
@@ -53,13 +53,13 @@ defmodule Aiur.Capacity.View do
   # The order dispatch uses now, over dispatch's own candidate list and ranking.
   defp selection(rows, now, opts) do
     policy = if HeadroomDispatch.selection_policy(opts) == "smart", do: "smart", else: "headroom"
-    candidates = DispatchOrder.candidates(Keyword.get_lazy(opts, :routes, &UsageFloorGate.configured_routes/0), opts)
+    candidates = HeadroomDispatch.dispatch_candidates(Keyword.get_lazy(opts, :routes, &UsageFloorGate.configured_routes/0), opts)
     readings = account_readings(candidates, opts)
     %{allowed: allowed} = CapacityGate.evaluate(candidates, readings, opts)
     accounts = Map.new(rows, &{{&1.backend, &1.account.account}, &1.account})
 
     ranked =
-      case DispatchOrder.select(policy, allowed, readings, opts) do
+      case HeadroomDispatch.dispatch_order(policy, allowed, readings, opts) do
         {:ok, _chosen, ranked} -> ranked
         {:error, :all_exhausted, ranked} -> ranked
       end
