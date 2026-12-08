@@ -3,6 +3,7 @@ defmodule Aiur.LandingWatch.ApprovalGuardTest do
 
   alias Aiur.LandingWatch
   alias Aiur.LandingWatch.{AgentReviewRecovery, Journal}
+  alias Aiur.Tracker.StateTransitions
 
   # The #8752 shape: approved at @approved, queued, then two commits (@first, @second).
   @approved "b88eb4960c55c7aa56370548539c10a262e34367"
@@ -28,6 +29,21 @@ defmodule Aiur.LandingWatch.ApprovalGuardTest do
       assert_received {:transition, "8751", "human-review", [writer: :landing_watch, expected_state: "merging"]}
       refute_received :continued
     end
+  end
+
+  test "the landing watcher may return a waiting ticket to human review" do
+    for state <- ["ci-wait", "merging"] do
+      assert StateTransitions.allowed?(state, "human-review", :landing_watch)
+    end
+  end
+
+  test "an interrupted check runs again on the next poll", %{journal: journal} do
+    opts = opts(journal, @first, :identical)
+    crash = Keyword.put(opts, :approval_enforce_fun, fn _ticket, _number, _opts -> raise "interrupted" end)
+
+    assert_raise RuntimeError, fn -> LandingWatch.process(observation(@first), crash) end
+    assert {:error, :stop} = LandingWatch.process(observation(@first), opts)
+    assert_received {:graphql, "AiurStaleApprovedHead"}
   end
 
   test "a queued agent-reviewed PR returns to rework with a review request", %{journal: journal} do

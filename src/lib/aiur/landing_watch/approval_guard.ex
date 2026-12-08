@@ -34,11 +34,12 @@ defmodule Aiur.LandingWatch.ApprovalGuard do
       (match?([_ | _], get_in(raw, ["reviews", "nodes"])) or ReviewPolicy.reviewed_head(get_in(observation, [:rest, "body"])) != nil)
   end
 
+  # The head is journalled only after the check passes, so an interrupted check runs again.
   defp check(ticket, number, head, opts) do
-    case Journal.claim_alert(number, head, @marker, opts) do
-      {:ok, :already_claimed} -> :continue
-      {:ok, :new} -> enforce(ticket, number, head, opts)
-      {:error, _} = error -> error
+    with {:ok, state} <- Journal.state(opts) do
+      if get_in(state, ["#{number}:#{head}", "alerts", @marker]),
+        do: :continue,
+        else: enforce(ticket, number, head, opts)
     end
   end
 
@@ -46,14 +47,14 @@ defmodule Aiur.LandingWatch.ApprovalGuard do
     enforce = Keyword.get(opts, :approval_enforce_fun, &StaleApprovedHead.enforce/3)
 
     case enforce.(ticket, number, Keyword.merge(opts, alert_read_failure?: false, push_event?: false)) do
-      :current -> :continue
+      :current -> record(number, head, opts)
       # An unreadable approval blocks nothing: the PR is already armed. Retry next poll.
-      :unverified -> release(number, head, opts, :continue)
-      :withdrawn -> release(number, head, opts, :ok)
+      :unverified -> :continue
+      :withdrawn -> :ok
     end
   end
 
-  defp release(number, head, opts, result) do
-    with :ok <- Journal.release_alert(number, head, @marker, opts), do: result
+  defp record(number, head, opts) do
+    with {:ok, _} <- Journal.claim_alert(number, head, @marker, opts), do: :continue
   end
 end
