@@ -8,8 +8,9 @@ defmodule Aiur.TicketLedger.StatusLabelSync do
 
     * `Aiur.GitHub.StatusLabels.request_sync/1` (sent by `Aiur.GitHub.Tracker`
       after a relevant lifecycle write) queues one issue. Requests for a queued issue coalesce.
-    * Each available open-ticket listing replaces the backfill queue with the
-      tickets whose listed labels disagree with their derived status. This
+    * Each available open-ticket update re-reads the listing and replaces the
+      backfill queue with the tickets whose listed labels disagree with their
+      derived status. The update itself carries only the generation and status. This
       covers issues from before the label existed and issues relabelled
       outside Aiur.
 
@@ -61,6 +62,7 @@ defmodule Aiur.TicketLedger.StatusLabelSync do
 
       true ->
         state = %{
+          snapshot: snapshot,
           prefix: Keyword.get_lazy(opts, :prefix, &GitHubConfig.label_prefix/0),
           sync: Keyword.get(opts, :sync, &sync/2),
           enabled?: Keyword.get(opts, :enabled?, &GitHubConfig.status_labels?/0),
@@ -86,8 +88,8 @@ defmodule Aiur.TicketLedger.StatusLabelSync do
   end
 
   @impl true
-  def handle_info({:open_tickets_updated, %{status: :available} = update}, state),
-    do: {:noreply, enqueue_snapshot(state, update)}
+  def handle_info({:open_tickets_updated, %{status: :available}}, state),
+    do: {:noreply, enqueue_snapshot(state, state.snapshot.())}
 
   def handle_info({:open_tickets_updated, _update}, state), do: {:noreply, state}
 
@@ -144,6 +146,8 @@ defmodule Aiur.TicketLedger.StatusLabelSync do
     state.sync.(issue_id, state.prefix)
   rescue
     error -> Logger.warning("Status label sync raised issue=#{issue_id}: #{Exception.message(error)}")
+  catch
+    kind, reason -> Logger.warning("Status label sync failed issue=#{issue_id}: #{inspect({kind, reason})}")
   end
 
   defp runtime_enabled? do

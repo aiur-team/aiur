@@ -240,11 +240,14 @@ defmodule Aiur.GitHub.StatusLabelsTest do
       refute_receive {:sync, _, _}, 300
     end
 
-    test "a stale listing queues nothing; a later available one replaces the backfill" do
-      pid = start_sync(%Snapshot{status: :stale, tickets: @tickets})
+    test "a stale listing queues nothing; a later update re-reads the listing and replaces the backfill" do
+      {:ok, listing} = Agent.start_link(fn -> %Snapshot{status: :stale, tickets: @tickets} end)
+      pid = start_sync(nil, snapshot: fn -> Agent.get(listing, & &1) end)
       refute_receive {:sync, _, _}, 100
 
-      send(pid, {:open_tickets_updated, %Snapshot{status: :available, tickets: [%{identifier: "5", labels: ["agent:error"]}]}})
+      Agent.update(listing, fn _ -> %Snapshot{status: :available, tickets: [%{identifier: "5", labels: ["agent:error"]}]} end)
+      # OpenTicketSource broadcasts only the generation and status, never the tickets.
+      send(pid, {:open_tickets_updated, %{generation: 2, status: :available}})
       assert_receive {:sync, "5", "agent"}, 1_000
       refute_receive {:sync, _, _}, 200
     end

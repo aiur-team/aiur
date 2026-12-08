@@ -30,6 +30,13 @@ Turn it on only after every daemon that reads these issues runs a build that
 writes the labels too. An older build reads the label first and would see a
 stale status.
 
+Status labels are written only in single-project mode. With `projects`
+configured, the key has no effect.
+
+Turning the key off stops writes but leaves the labels already written. Readers
+still prefer them over the `agent:*` labels, so delete the four `status:*`
+labels from the repository when you turn it off.
+
 When it is on, each state or hold-marker write queues a correction, and a
 background sync applies it shortly after, so the write itself makes no extra
 GitHub call. In single-project mode, the same paced sync also labels open
