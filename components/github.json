@@ -48,6 +48,7 @@
     "Aiur.GitHub.HoldPressure",
     "Aiur.GitHub.HumanReviewGate",
     "Aiur.GitHub.IssueCreation",
+    "Aiur.GitHub.IssueClose",
     "Aiur.GitHub.IssueDependencies",
     "Aiur.GitHub.IssuePayload",
     "Aiur.GitHub.IssueReader",

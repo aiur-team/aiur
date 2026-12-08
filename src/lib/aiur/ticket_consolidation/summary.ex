@@ -1,7 +1,6 @@
 defmodule Aiur.TicketConsolidation.Summary do
   @moduledoc false
 
-  alias Aiur.DecisionStore.CreatorOverlap
   alias Aiur.SecretRedactor
 
   @requirements_limit 6_000
@@ -37,7 +36,7 @@ defmodule Aiur.TicketConsolidation.Summary do
 
   defp decision(decision) do
     status = if decision.answer, do: "answered", else: to_string(decision.decision_status)
-    "[#{safe(String.slice(decision.question, 0, 160))}](#{CreatorOverlap.link(decision.decision_id)}) (#{status})"
+    "[#{safe(String.slice(decision.question, 0, 160))}](/commands/#{URI.encode_www_form(decision.decision_id)}) (#{status})"
   end
 
   defp list([]), do: "None."
