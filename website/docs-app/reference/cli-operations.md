@@ -410,10 +410,6 @@ Quick creation accepts `--hypothesis`, `--draft`, `--no-freeze` and `--json`. Ma
 ### aiur queue
 `aiur queue show` reads the running daemon without refreshing upstream data. Human output shows source ages and freshness, `start on <trigger>` (`(default)` follows config), and items in start order with needed/current stages or `optimistic`. Missing evidence renders as `unknown`; stale evidence carries its age. Ready items held by active-set limits, spill reserves, or unknown earlier readiness show `queue_set_order` with the waiting set and cause. See [Start trigger](/concepts/build-orders#start-trigger) for the ladder and review-read cost. `--queue NAME` selects a queue by name; an unknown name is an error.
 
-When the current tracker observation cannot be used, each item keeps its last known state and rank and shows `stale, observed <age> ago` (`stale` in `--json`). An item still waiting for its label shows `pending marker write since <age>`, the failed attempts and the last error (`pending_write` in `--json`).
-
-If `queue add` or `queue remove` times out, the reply says whether the queue store had saved the change. The command exits 124 either way.
-
 `aiur queue show` flags a list as stalled when it has had no starts for over an hour while dispatch slots are available.
 
 `--json` emits schema version 1 (`page: "build-queue"`): instance, snapshot capture time, server status, sources, and queues with progress and item prerequisites, rank, promotion time, and attention. It includes no ticket titles or bodies.

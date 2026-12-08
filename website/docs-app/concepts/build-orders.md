@@ -354,6 +354,10 @@ A command saves membership before it writes labels. A label write still running 
 
 A marker write never removes a member. Aiur dequeues a ticket for a missing `agent:queued` label only after two observations without it, both newer than the last successful marker write. The dequeue logs a warning and opens `member_dequeued`.
 
+In `queue show`, when the current tracker observation cannot be used, each item keeps its last known state and rank and shows `stale, observed <age> ago` (`stale` in `--json`). An item still waiting for its label shows `pending marker write since <age>`, the failed attempts and the last error (`pending_write` in `--json`).
+
+If `queue add` or `queue remove` times out, the reply says whether the queue store had saved the change. The command exits 124 either way.
+
 Queue label requests use the daemon ledger callers `build_queue_label_post` and `build_queue_label_delete`. Promotion guard GETs use `build_queue_write_observe`. Immediate dashboard queue actions appear under their page caller. Deferred retries keep the queue caller. Shared open-list reads remain shared cost, and cached reads make no request.
 
 The consolidated `aiur usage github` view reports quota windows. The deprecated `github-cost` alias keeps its caller rankings, budget selection and output formats.
