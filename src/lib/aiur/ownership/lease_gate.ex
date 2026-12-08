@@ -3,10 +3,10 @@ defmodule Aiur.Ownership.LeaseGate do
   Lease effects for `Aiur.Ownership`: reclaim an expired lease at dispatch, heartbeat the lease of
   a running ticket, and the one-release `nuc:*` compatibility alias.
 
-  The heartbeat runs from `Aiur.Ownership.poll_reconcile/2`, which the reconciler starts in its
-  own task, so no GitHub call runs on the orchestrator process. It reads the ref only when the
-  registered claim is due for renewal (half the TTL left), then extends it with a
-  compare-and-set write at the same epoch.
+  The heartbeat runs every minute from `Aiur.Ownership.Fence`, one task per registered run, so it
+  does not depend on tracker polling and no GitHub call runs on the orchestrator process. It reads
+  the ref only when the registered claim is due for renewal (half the TTL left), then extends it
+  with a compare-and-set write at the same epoch.
 
   Tests inject `:ownership_reclaim_fun`, `:ownership_heartbeat_fun`, `:ownership_read_fun`,
   `:ownership_unlabel_fun`, `:lease_registered_fun`, `:lease_register_fun`, `:lease_fence_fun` and `:now`.
@@ -53,7 +53,7 @@ defmodule Aiur.Ownership.LeaseGate do
     case reclaim.(repo, ticket, observed, claimant, opts) do
       {:won, record} = won ->
         Logger.info("Reclaimed ##{ticket} in #{repo} from #{previous.gateway_label} (lease expired #{previous.lease_expires_at}); epoch #{record.epoch}")
-        relabel(issue, previous, self, opts)
+        take_over_labels(issue, previous, self, opts)
         won
 
       other ->
@@ -61,19 +61,35 @@ defmodule Aiur.Ownership.LeaseGate do
     end
   end
 
-  defp relabel(issue, previous, self, opts) do
+  defp take_over_labels(issue, previous, self, opts) do
     old = Projection.slug(previous.gateway_label, previous.gateway_id)
     new = Projection.slug(self.gateway_label, self.gateway_id)
+    stale = if old != new and old in Projection.gateway_labels(issue.labels || []), do: [old], else: []
+    relabel(issue, new, stale, Keyword.put(opts, :force_project, true))
+  end
+
+  @doc """
+  Moves the `gateway:` labels of a ticket we reclaimed onto ours: removes each `stale` slug and
+  adds `mine` when missing. Best effort; a failed write is retried by the next poll or dispatch,
+  where `Aiur.Ownership.Projection` answers `{:relabel, mine, stale}` again for a reclaimed ref.
+  """
+  @spec relabel(map(), String.t(), [String.t()], keyword()) :: :ok
+  def relabel(issue, mine, stale, opts) do
     unlabel = Keyword.get(opts, :ownership_unlabel_fun, &TicketTransition.write_marker(&1, :remove, &2, writer: :ownership))
-    if old != new and ("gateway:" <> old) in Enum.map(issue.labels || [], &String.downcase/1), do: unlabel.(to_string(issue.identifier), "gateway:" <> old)
-    Keyword.get(opts, :ownership_label_fun, &Projection.project/2).(issue, new)
+    Enum.each(stale, &unlabel.(to_string(issue.identifier), "gateway:" <> &1))
+
+    if Keyword.get(opts, :force_project, false) or mine not in Projection.gateway_labels(issue.labels || []),
+      do: Keyword.get(opts, :ownership_label_fun, &Projection.project/2).(issue, mine)
+
+    :ok
   end
 
   @doc """
   Renews the lease of a running ticket when its registered claim is due. Never raises; a lost or
-  unknown write is left to the fence, which stops the run once the ref names another owner.
+  unknown write is left to the fence, which stops the run once the ref names another owner or our
+  own lease is about to expire. `issue` needs only its `identifier`.
   """
-  @spec heartbeat(Aiur.Issue.t(), keyword()) :: :ok | {:renewed, Record.t()} | {:skipped, term()}
+  @spec heartbeat(map(), keyword()) :: :ok | {:renewed, Record.t()} | {:skipped, term()}
   def heartbeat(issue, opts \\ []) do
     registered = Keyword.get(opts, :lease_registered_fun, &Fence.registered/1)
     now = Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)

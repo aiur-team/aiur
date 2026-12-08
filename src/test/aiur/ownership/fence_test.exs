@@ -108,6 +108,63 @@ defmodule Aiur.Ownership.FenceTest do
     assert {:unknown, :no_registration} = check(fence, 1)
   end
 
+  describe "lease (#8625)" do
+    @leased Map.merge(@mine, %{heartbeat_at: "2026-11-08T00:00:00Z", lease_expires_at: "2026-11-08T00:30:00Z"})
+
+    defp check_at(fence, now_ms, utc), do: Fence.check("42", server: fence, now_ms: now_ms, now: utc)
+
+    test "a run whose renewals keep failing stops two minutes before its lease expires" do
+      {:ok, ref} = Agent.start_link(fn -> @leased end)
+      {fence, _} = start_fence(ref)
+
+      assert {:ok, _} = check_at(fence, 0, ~U[2026-11-08 00:27:59Z])
+      assert {:moved, %{owner: "mine", epoch: 3, state: "lease_expiring"}} = check_at(fence, 1, ~U[2026-11-08 00:28:00Z])
+      assert_received {:ownership_moved, "42", 3}
+    end
+
+    test "a renewed lease registered by the heartbeat keeps the run" do
+      {:ok, ref} = Agent.start_link(fn -> @leased end)
+      {fence, _} = start_fence(ref)
+      assert {:ok, _} = check_at(fence, 0, ~U[2026-11-08 00:20:00Z])
+
+      renewed = %{@leased | heartbeat_at: "2026-11-08T00:20:00Z", lease_expires_at: "2026-11-08T00:50:00Z"}
+      Agent.update(ref, fn _ -> renewed end)
+      :ok = Fence.register(%{identifier: "42"}, renewed, fence)
+      assert {:ok, _} = check_at(fence, 1, ~U[2026-11-08 00:29:00Z])
+    end
+
+    test "a pre-lease record never self-fences" do
+      {:ok, ref} = Agent.start_link(fn -> @mine end)
+      {fence, _} = start_fence(ref)
+      assert {:ok, _} = check_at(fence, 0, ~U[2027-01-01 00:00:00Z])
+    end
+
+    test "renews every registered run's lease on its own timer, without tracker polling" do
+      test_pid = self()
+      read = fn _, _, _ -> {:ok, %{record: @leased}} end
+      renew = fn id -> send(test_pid, {:renew, id}) end
+      {:ok, fence} = Fence.start_link(name: nil, read_fun: read, notify: fn _, _ -> :ok end, renew_interval_ms: 10, renew_fun: renew)
+      :ok = Fence.register(%{identifier: "42"}, @leased, fence)
+      :ok = Fence.register(%{identifier: "43"}, @leased, fence)
+
+      assert_receive {:renew, "42"}, 1_000
+      assert_receive {:renew, "43"}, 1_000
+      Fence.unregister("43", fence)
+      _ = :sys.get_state(fence)
+      flush_renewals()
+      assert_receive {:renew, "42"}, 1_000
+      refute_receive {:renew, "43"}, 50
+    end
+  end
+
+  defp flush_renewals do
+    receive do
+      {:renew, _} -> flush_renewals()
+    after
+      30 -> :ok
+    end
+  end
+
   test "command output separates moved from unknown from a bad request" do
     {:ok, ref} = Agent.start_link(fn -> %{@mine | epoch: 4} end)
     {fence, _} = start_fence(ref)

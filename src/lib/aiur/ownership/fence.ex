@@ -8,13 +8,20 @@ defmodule Aiur.Ownership.Fence do
   is reused for 30 s and refreshed after that; a failed read is never cached and answers
   `{:unknown, _}`, so the guard fails closed. Checks run inside this process, which makes
   concurrent checks for one ticket share a single read.
+
+  The fence also keeps the leases of registered runs alive (#8625). Every minute it starts a
+  `Aiur.Ownership.LeaseGate.heartbeat/2` task per registration, independent of tracker polling;
+  the heartbeat writes only when renewal is due. If renewals keep failing, a check answers
+  `{:moved, _}` once our own lease is about to expire (`Aiur.Ownership.Lease.expiring?/3`), so
+  the run stops before another machine may reclaim the ticket.
   """
   use GenServer
 
   alias Aiur.Ownership
-  alias Aiur.Ownership.GitHubRef
+  alias Aiur.Ownership.{GitHubRef, Lease, LeaseGate}
 
   @max_age_ms 30_000
+  @renew_interval_ms 60_000
 
   @type verdict :: {:ok, map()} | {:moved, map()} | {:unknown, term()}
 
@@ -54,15 +61,26 @@ defmodule Aiur.Ownership.Fence do
 
   @impl true
   def init(opts) do
+    interval = Keyword.get(opts, :renew_interval_ms, @renew_interval_ms)
+    schedule_renewal(interval)
+
     {:ok,
      %{
        registered: %{},
        reads: %{},
        notified: MapSet.new(),
        read_fun: Keyword.get(opts, :read_fun, &GitHubRef.read/3),
-       notify: Keyword.get(opts, :notify, &notify_orchestrator/2)
+       notify: Keyword.get(opts, :notify, &notify_orchestrator/2),
+       renew_interval_ms: interval,
+       renew_fun: Keyword.get(opts, :renew_fun, &renew_lease/1)
      }}
   end
+
+  defp schedule_renewal(nil), do: :ok
+  defp schedule_renewal(interval), do: Process.send_after(self(), :renew_leases, interval)
+
+  # Runs in its own task: the heartbeat reads this fence and may write the ref.
+  defp renew_lease(id), do: LeaseGate.heartbeat(%{identifier: id, labels: []})
 
   defp notify_orchestrator(id, epoch) do
     case GenServer.whereis(Aiur.Project.whereis(Aiur.Orchestrator)) do
@@ -86,7 +104,7 @@ defmodule Aiur.Ownership.Fence do
       {:ok, record} ->
         now = Keyword.get_lazy(opts, :now_ms, fn -> System.monotonic_time(:millisecond) end)
         {observed, state} = observe(state, id, record, now)
-        verdict = verdict(observed, record)
+        verdict = verdict(observed, record, Keyword.get_lazy(opts, :now, &DateTime.utc_now/0))
         {:reply, verdict, notify_moved(state, id, record, verdict)}
     end
   end
@@ -110,6 +128,13 @@ defmodule Aiur.Ownership.Fence do
     {:noreply, %{state | registered: Map.delete(state.registered, id), reads: Map.delete(state.reads, id)}}
   end
 
+  @impl true
+  def handle_info(:renew_leases, state) do
+    Enum.each(Map.keys(state.registered), fn id -> Task.start(fn -> state.renew_fun.(id) end) end)
+    schedule_renewal(state.renew_interval_ms)
+    {:noreply, state}
+  end
+
   defp observe(state, id, record, now) do
     case state.reads do
       %{^id => {at, observed}} when now - at <= @max_age_ms ->
@@ -124,15 +149,19 @@ defmodule Aiur.Ownership.Fence do
     end
   end
 
-  defp verdict({:error, why}, _mine), do: {:unknown, {:read_failed, why}}
-  defp verdict({:ok, nil}, mine), do: {:moved, %{owner: "-", epoch: mine.epoch, state: "absent"}}
+  defp verdict({:error, why}, _mine, _now), do: {:unknown, {:read_failed, why}}
+  defp verdict({:ok, nil}, mine, _now), do: {:moved, %{owner: "-", epoch: mine.epoch, state: "absent"}}
 
-  defp verdict({:ok, current}, mine) do
-    if current.state == "owned" and current.gateway_id == mine.gateway_id and current.daemon_key == mine.daemon_key and
-         current.epoch == mine.epoch do
-      {:ok, %{epoch: mine.epoch}}
-    else
-      {:moved, %{owner: if(current.state == "owned", do: current.gateway_label, else: "-"), epoch: current.epoch, state: current.state}}
+  defp verdict({:ok, current}, mine, now) do
+    ours? =
+      current.state == "owned" and current.gateway_id == mine.gateway_id and current.daemon_key == mine.daemon_key and
+        current.epoch == mine.epoch
+
+    cond do
+      # The ref's lease only ever grows while we own it, so a cached read errs towards stopping.
+      ours? and Lease.expiring?(current, now) -> {:moved, %{owner: current.gateway_label, epoch: current.epoch, state: "lease_expiring"}}
+      ours? -> {:ok, %{epoch: mine.epoch}}
+      true -> {:moved, %{owner: if(current.state == "owned", do: current.gateway_label, else: "-"), epoch: current.epoch, state: current.state}}
     end
   end
 end

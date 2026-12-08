@@ -7,7 +7,9 @@ defmodule Aiur.Ownership.Lease do
   it, and any machine may reclaim a lease that has expired. All functions are pure and take the
   clock as an argument, so tests drive them with a fake clock.
 
-  The TTL is 30 minutes, renewed once half of it is left. Beads uses 5 minutes; here every renewal
+  The TTL is 30 minutes, renewed once half of it is left. A running owner whose renewals keep
+  failing stops itself two minutes before expiry (`expiring?/3`, checked by the fence), so a
+  reclaim never overlaps a live run. Beads uses 5 minutes; here every renewal
   is a GitHub ref write, so the API budget sets the cadence (deviation recorded in #8625).
 
   A record written before leases existed carries no `lease_expires_at`. It never expires; its
@@ -15,6 +17,7 @@ defmodule Aiur.Ownership.Lease do
   """
 
   @ttl_seconds 30 * 60
+  @fence_margin_seconds 2 * 60
 
   @type fields :: %{heartbeat_at: String.t(), lease_expires_at: String.t()}
   @type status :: :none | :live | :expired
@@ -44,6 +47,23 @@ defmodule Aiur.Ownership.Lease do
   @doc "True when another machine may reclaim the ticket: the lease expired."
   @spec expired?(map() | nil, DateTime.t()) :: boolean()
   def expired?(record, now), do: status(record, now) == :expired
+
+  @doc """
+  True when the owner must stop working the ticket: its lease has expired or has at most
+  `margin` seconds left. The margin makes the owner stop before any other machine may reclaim.
+  A released or pre-lease record is never expiring.
+  """
+  @spec expiring?(map() | nil, DateTime.t(), non_neg_integer()) :: boolean()
+  def expiring?(record, now, margin \\ @fence_margin_seconds)
+
+  def expiring?(%{state: "owned"} = record, %DateTime{} = now, margin) do
+    case remaining_seconds(record, now) do
+      nil -> false
+      left -> left <= margin
+    end
+  end
+
+  def expiring?(_record, _now, _margin), do: false
 
   @doc "True when the owner should heartbeat: no lease yet, or at most half the TTL is left."
   @spec renew_due?(map() | nil, DateTime.t(), pos_integer()) :: boolean()

@@ -16,9 +16,6 @@ defmodule Aiur.Ownership do
 
   @type result :: {:ok, Record.t()} | :disabled | {:declined, :not_owner | :unknown | :ambiguous | :placement, term()}
 
-  # Compatibility alias for one release (#8625): another prefix's active state label, such as
-  # `nuc:in-progress`, holds a ticket that has no lease yet. Remove with the `nuc:*` family.
-
   @spec enabled?() :: boolean()
   def enabled? do
     match?({:ok, %{instance: %{ownership: "github"}}}, Aiur.Config.settings())
@@ -37,6 +34,8 @@ defmodule Aiur.Ownership do
     end
   end
 
+  # Compatibility alias for one release (#8625): another prefix's active state label, such as
+  # `nuc:in-progress`, holds a ticket that has no lease yet. Remove with the `nuc:*` family.
   defp legacy_owner(issue, opts), do: Keyword.get(opts, :legacy_owner_fun, &LeaseGate.legacy_owner/1).(issue)
 
   @doc "Durable owner of the ticket from the GitHub ref, or `:unknown` when absent, released or unreadable."
@@ -81,16 +80,24 @@ defmodule Aiur.Ownership do
 
   @doc """
   Per-poll pass for a ticket this daemon is already running. The ref is not re-read: a running
-  ticket was owned at dispatch, so the polled labels are reconciled against our own identity.
+  ticket was owned at dispatch, so the polled labels are reconciled against the claim registered
+  with the fence (or our own identity). The lease heartbeat runs from `Aiur.Ownership.Fence`.
   """
   @spec poll_reconcile(Aiur.Issue.t(), keyword()) :: :ok
   def poll_reconcile(issue, opts \\ []) do
     with true <- Keyword.get_lazy(opts, :ownership_enabled, &enabled?/0),
          {:ok, self} <- self_identity(opts) do
-      _ = LeaseGate.heartbeat(issue, opts)
+      registered = Keyword.get(opts, :lease_registered_fun, &Aiur.Ownership.Fence.registered/1)
 
-      case Projection.reconcile({:owned, self}, %{labels: issue.labels, self: self}) do
+      mine =
+        case registered.(to_string(issue.identifier)) do
+          {:ok, %Record{} = record} -> record
+          _ -> self
+        end
+
+      case Projection.reconcile({:owned, mine}, %{labels: issue.labels, self: self}) do
         {:project, slug} -> Keyword.get(opts, :ownership_label_fun, &Projection.project/2).(issue, slug)
+        {:relabel, slug, stale} -> LeaseGate.relabel(issue, slug, stale, opts)
         {:ambiguous, reason} -> alert(issue, reason, opts)
         _ -> :ok
       end
@@ -145,9 +152,15 @@ defmodule Aiur.Ownership do
       end
 
     # Best effort: a failed label write never undoes a claim; the next poll retries.
-    with {:ok, _} <- result, true <- decision == :unlabelled or match?({:project, _}, decision) do
-      slug = Projection.slug(self.gateway_label, self.gateway_id)
-      Keyword.get(opts, :ownership_label_fun, &Projection.project/2).(issue, slug)
+    case {result, decision} do
+      {{:ok, _}, {:relabel, slug, stale}} ->
+        LeaseGate.relabel(issue, slug, stale, opts)
+
+      {{:ok, _}, decision} when decision == :unlabelled or (is_tuple(decision) and elem(decision, 0) == :project) ->
+        Keyword.get(opts, :ownership_label_fun, &Projection.project/2).(issue, Projection.slug(self.gateway_label, self.gateway_id))
+
+      _ ->
+        :ok
     end
 
     result
@@ -175,18 +188,13 @@ defmodule Aiur.Ownership do
     started_at = DateTime.utc_now()
     place = Keyword.get(opts, :ownership_place_fun, &GitHubRef.place/5)
 
-    case place.(repo, ticket, observed, target, []) do
-      {:won, record} ->
-        remember(repo, ticket, {:ok, %{record: record}}, started_at)
+    case outcome(place.(repo, ticket, observed, target, []), repo, ticket, started_at) do
+      {:ok, record} ->
         if record.reason == "transfer", do: remember_delegation(repo, ticket, record, opts)
         classify(record, self)
 
-      {:lost, record} ->
-        remember(repo, ticket, {:ok, %{record: record}}, started_at)
-        {:declined, :not_owner, record}
-
-      {:unknown, why} ->
-        {:declined, :unknown, why}
+      declined ->
+        declined
     end
   end
 
@@ -197,19 +205,8 @@ defmodule Aiur.Ownership do
 
   defp claim_it(claim, repo, ticket, self) do
     started_at = DateTime.utc_now()
-
-    case claim.(repo, ticket, Map.merge(self, %{actor: %{kind: "daemon", id: self.daemon_key}, reason: "dispatch"}), []) do
-      {:won, record} ->
-        remember(repo, ticket, {:ok, %{record: record}}, started_at)
-        {:ok, record}
-
-      {:lost, record} ->
-        remember(repo, ticket, {:ok, %{record: record}}, started_at)
-        {:declined, :not_owner, record}
-
-      {:unknown, why} ->
-        {:declined, :unknown, why}
-    end
+    claimant = Map.merge(self, %{actor: %{kind: "daemon", id: self.daemon_key}, reason: "dispatch"})
+    outcome(claim.(repo, ticket, claimant, []), repo, ticket, started_at)
   end
 
   defp remember(repo, ticket, {:ok, %{record: %Record{} = record}}, at), do: View.put("#{repo}##{ticket}", record, at)

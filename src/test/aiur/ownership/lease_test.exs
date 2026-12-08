@@ -126,16 +126,52 @@ defmodule Aiur.Ownership.LeaseTest do
     end
   end
 
-  describe "poll_reconcile" do
-    test "heartbeats a running ticket's lease" do
-      mine = record()
+  describe "expiring" do
+    test "the owner stops two minutes before expiry, before anyone may reclaim" do
+      refute Lease.expiring?(record(), at(@ttl - 121))
+      assert Lease.expiring?(record(), at(@ttl - 120))
+      assert Lease.expiring?(record(), at(@ttl + 1))
+      refute Lease.expired?(record(), at(@ttl - 120))
+    end
 
-      opts =
-        heartbeat_opts(mine, {:ok, %{oid: "c1", record: mine}}, at(@ttl - 60)) ++
-          [ownership_enabled: true, ownership_self: @pc, ownership_label_fun: fn _, _ -> :ok end]
+    test "a pre-lease or released record never expires" do
+      refute Lease.expiring?(record(%{heartbeat_at: nil, lease_expires_at: nil}), at(10 * @ttl))
+      refute Lease.expiring?(record(%{state: "released"}), at(10 * @ttl))
+    end
+  end
 
-      Aiur.Ownership.poll_reconcile(%{@issue | labels: ["gateway:pc"]}, opts)
-      assert_received {:heartbeat, "c1"}
+  describe "poll_reconcile after a reclaim" do
+    defp poll(labels, registered) do
+      parent = self()
+
+      Aiur.Ownership.poll_reconcile(%{@issue | labels: labels},
+        ownership_enabled: true,
+        ownership_self: @pc,
+        lease_registered_fun: fn _ -> registered end,
+        ownership_unlabel_fun: &send(parent, {:unlabel, &1, &2}),
+        ownership_label_fun: &send(parent, {:label, &1.identifier, &2}),
+        ownership_alert_fun: &send(parent, {:alert, &1.identifier, &2})
+      )
+    end
+
+    test "a previous owner's leftover gateway label is removed, not held as ambiguous" do
+      poll(["gateway:pc", "gateway:nook"], {:ok, record(%{reason: "reclaim"})})
+      assert_received {:unlabel, "12", "gateway:nook"}
+      refute_received {:label, _, _}
+      refute_received {:alert, _, _}
+
+      poll(["gateway:nook"], {:ok, record(%{reason: "reclaim"})})
+      assert_received {:unlabel, "12", "gateway:nook"}
+      assert_received {:label, "12", "pc"}
+    end
+
+    test "the same labels on a ticket we did not reclaim still alert" do
+      poll(["gateway:pc", "gateway:nook"], {:ok, record()})
+      assert_received {:alert, "12", :label_disagrees}
+      refute_received {:unlabel, _, _}
+
+      poll(["gateway:pc", "gateway:nook"], :error)
+      assert_received {:alert, "12", :label_disagrees}
     end
   end
 end
