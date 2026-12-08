@@ -3,6 +3,10 @@ defmodule Aiur.BuildOrder.ComponentTest do
 
   alias Aiur.Application.WorkflowRequest
   alias Aiur.BuildOrder.Component
+  alias Aiur.GitHub.AgentBudgetSocket
+  alias Aiur.Ownership.Fence
+  alias Aiur.Ownership.FenceCommand
+  alias Aiur.Ownership.FenceSocket
   alias Aiur.TicketLedger.ReasonLabelRetirement
 
   @config_keys [
@@ -265,14 +269,14 @@ defmodule Aiur.BuildOrder.ComponentTest do
 
     fence_socket =
       Supervisor.child_spec(
-        {Aiur.GitHub.AgentBudgetSocket, name: Aiur.Ownership.FenceSocket, socket_path: Aiur.GitHub.AgentBudgetSocket.fence_socket_path(), command_fun: &Aiur.Ownership.FenceCommand.serve/1},
-        id: Aiur.Ownership.FenceSocket
+        {AgentBudgetSocket, name: FenceSocket, socket_path: AgentBudgetSocket.fence_socket_path(), command_fun: &FenceCommand.serve/1},
+        id: FenceSocket
       )
 
     expected =
       Enum.flat_map(expected, fn
         :reason_label_retirement -> [ReasonLabelRetirement.primary_child(&Aiur.OpenTicketSource.subscribe/0, &Aiur.OpenTicketSource.snapshot/0)]
-        Aiur.BuildOrder.Estimates -> [Aiur.Ownership.Fence, fence_socket, Aiur.BuildOrder.Estimates]
+        Aiur.BuildOrder.Estimates -> [Fence, fence_socket, Aiur.BuildOrder.Estimates]
         child -> [child]
       end)
 
