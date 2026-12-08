@@ -2,7 +2,7 @@ defmodule Aiur.Orchestrator.Dispatcher.RebaseReworkTest do
   use Aiur.TestSupport
 
   alias Aiur.{Issue, Workflow}
-  alias Aiur.Orchestrator.{DispatchCandidates, Dispatcher, Dispatcher.RebaseRework, DispatchPolicy, State, TicketTransition}
+  alias Aiur.Orchestrator.{DispatchCandidates, Dispatcher, Dispatcher.RebaseRework, DispatchPolicy, EventTopics, State, TicketTransition}
   alias Aiur.Orchestrator.StatusReport.RowFacts
   alias Aiur.TicketLedger.Reasons
 
@@ -51,12 +51,33 @@ defmodule Aiur.Orchestrator.Dispatcher.RebaseReworkTest do
     assert Enum.count([rebase.id, second.id], &Map.has_key?(state.running, &1)) == 1
   end
 
+  test "a reservation keeps the slot taken while its claim is pending, even once running", %{rebase: rebase} do
+    pending = %{make_ref() => %{key: {:rework_claim, rebase.id}}}
+    state = %{RebaseRework.reserve(full_state(), rebase.id) | tracker_tasks: pending}
+    state = %{state | running: Map.put(state.running, rebase.id, %{control: %{status: :working}})}
+
+    refute RebaseRework.slot_free?(state)
+  end
+
+  test "the next poll drops a reservation whose start failed", %{rebase: rebase} do
+    state = RebaseRework.reserve(full_state(), rebase.id)
+
+    assert poll(state, [], 1.0).priority_dispatch_reservations == %{}
+  end
+
   test "gives a rework with review findings no priority", %{fresh: fresh, rebase: rebase} do
     RebaseRework.review_feedback(%State{}, rebase.identifier, %{comment: %{state: "CHANGES_REQUESTED", body: "Fix the race."}})
 
     assert [%{id: first} | _] = DispatchCandidates.order([fresh, rebase], DispatchPolicy.terminal_state_set())
     assert first == fresh.id
     refute Map.has_key?(poll(full_state(), [fresh, rebase], 95.0).running, rebase.id)
+  end
+
+  test "a routed PR review comment clears the priority", %{rebase: rebase} do
+    event = %{topic: "ticket.#{rebase.identifier}.pr.review_comment", comment: %{state: "CHANGES_REQUESTED", body: "Fix the race."}}
+    EventTopics.route(%State{}, event)
+
+    refute RebaseRework.waiting?(rebase)
   end
 
   test "an approval keeps the priority", %{rebase: rebase} do

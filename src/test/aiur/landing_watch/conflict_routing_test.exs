@@ -39,6 +39,14 @@ defmodule Aiur.LandingWatch.ConflictRoutingTest do
     refute_received {:enqueued, _}
   end
 
+  test "a conflicting PR with requested changes gets no rebase-only mark" do
+    observation = Map.put(conflicting(nil), :review_decision, "CHANGES_REQUESTED")
+
+    assert :ok = LandingWatch.poll(cycle_opts(self(), observation, "human-review"))
+
+    assert_received {:transition, "17", "rework", [writer: :landing_watch, expected_state: "human-review"]}
+  end
+
   test "a conflict found by the final pre-enqueue read routes immediately to rebase-only rework" do
     parent = self()
     observation = %{conflicting(nil) | mergeable: "MERGEABLE", merge_state_status: "CLEAN"}

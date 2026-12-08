@@ -311,7 +311,8 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
     next
   end
 
-  defp higher_priority?(issue, other), do: DispatchPolicy.priority_rank(issue.priority) < DispatchPolicy.priority_rank(other.priority)
+  defp higher_priority?(issue, other), do: attempt_rank(issue) < attempt_rank(other)
+  defp attempt_rank(issue), do: {RebaseRework.rank(issue), DispatchPolicy.priority_rank(issue.priority)}
 
   defp schedule_startup_todo_alert(state, issue, %{initial?: true} = batch) do
     if DispatchPolicy.normalize_issue_state(issue.state) == "todo" do

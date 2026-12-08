@@ -54,6 +54,8 @@ defmodule Aiur.Orchestrator.Dispatcher.RebaseRework do
   """
   @spec dispatch(State.t(), [Issue.t()], :dispatch | {:hold, map()}, (State.t(), [Issue.t()] -> State.t())) :: State.t()
   def dispatch(%State{} = state, issues, gate, choose_fun) do
+    state = prune(state)
+
     with true <- gated?(state, gate) and not PauseGuard.paused?(state) and slot_free?(state),
          {state, %Issue{} = issue} <- Selection.first_ready_candidate(state, Enum.filter(issues, &candidate?(&1, state))) do
       state |> reserve(issue.id) |> choose_fun.([issue]) |> settle(issue.id)
@@ -68,7 +70,7 @@ defmodule Aiur.Orchestrator.Dispatcher.RebaseRework do
   def slot_free?(%State{} = state) do
     not Enum.any?(state.rebase_workers, fn {id, holds_slot?} -> holds_slot? and active_worker?(state, id) end) and
       not Enum.any?(state.priority_dispatch_reservations, fn {id, kind} ->
-        kind == :rebase and not Map.has_key?(state.running, id) and TrackerTasks.issue_pending?(state, id)
+        kind == :rebase and TrackerTasks.issue_pending?(state, id)
       end)
   end
 
@@ -112,6 +114,12 @@ defmodule Aiur.Orchestrator.Dispatcher.RebaseRework do
       %{^id => entry} -> State.active_running_entry?(entry)
       _ -> false
     end
+  end
+
+  # A start that failed after its async claim leaves its reservation behind.
+  defp prune(state) do
+    reservations = Map.reject(state.priority_dispatch_reservations, fn {id, kind} -> kind == :rebase and not TrackerTasks.issue_pending?(state, id) end)
+    %{state | priority_dispatch_reservations: reservations}
   end
 
   defp release(state, id), do: %{state | priority_dispatch_reservations: Map.delete(state.priority_dispatch_reservations, id)}
