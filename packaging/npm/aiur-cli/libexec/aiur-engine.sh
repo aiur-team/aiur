@@ -135,7 +135,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur voice transcripts [<conversation_id>] [--target <ticket>|executor] [--limit N] [--json]
        aiur analytics [--range run|full] [--since <ISO-8601>] [--until <ISO-8601>] [--build-order <id>] [--json]
        aiur github-cost [--budget graphql|core|all] [--format auto|table|records] [--json]  deprecated; rank GitHub API spend by call site
-       aiur workflows list | start <type> <ticket-id> | show <ticket-id>
+       aiur workflows list | instances | start <type> <ticket-id> [--skip <stages>] | show <ticket-id>
        aiur experiments list [--status <status>] [--kind before_after|ab] [--json]
        aiur experiments abandon <id> --reason <text> --confirm [--json]
        aiur experiments show <id> [--json] | freeze <id> [--window before|after|observation] [--reason <text>] [--json]

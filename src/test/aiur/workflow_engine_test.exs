@@ -88,7 +88,7 @@ defmodule Aiur.WorkflowEngineTest do
 
   test "the real Command gate retains rejection feedback and dispatches the approved successor while its ticket is open", ctx do
     assert :ok = Exchange.subscribe("ticket.801.workflow.stage.#", ctx.exchange)
-    assert {:ok, [%{"id" => "expedite"}, %{"id" => "mock-review"}]} = WorkflowEngine.list_types(ctx.engine)
+    assert {:ok, [%{"id" => "expedite"}, %{"id" => "request-ladder"}, %{"id" => "mock-review"}]} = WorkflowEngine.list_types(ctx.engine)
     assert {:ok, original} = WorkflowEngine.start("mock-review", "801", ctx.engine)
     first_mock = complete(ctx.engine, current(original, "mock"), %{"artifact" => "mock-v1"})
     reconcile(ctx.engine)

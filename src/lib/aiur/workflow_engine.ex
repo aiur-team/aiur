@@ -19,8 +19,12 @@ defmodule Aiur.WorkflowEngine do
 
   @spec start(String.t(), String.t(), map(), GenServer.server()) :: {:ok, map()} | {:error, term()}
   def start(type, ticket, origin, server) do
-    call(server, Map.merge(Map.take(origin, ["request_ref", "interpretation"]), %{"op" => "start", "type" => type, "ticket" => ticket}))
+    call(server, Map.merge(Map.take(origin, ["request_ref", "interpretation", "skip"]), %{"op" => "start", "type" => type, "ticket" => ticket}))
   end
+
+  @doc "Lists every workflow instance with the stages it is currently in."
+  @spec instances(GenServer.server()) :: {:ok, [map()]} | {:error, term()}
+  def instances(server \\ Project.via(__MODULE__)), do: call(server, %{op: "instances"})
 
   @spec timing(String.t(), GenServer.server()) :: {:ok, map()} | {:error, term()}
   def timing(ticket, server \\ Project.via(__MODULE__)), do: call(server, %{op: "timing", ticket: ticket})
@@ -92,7 +96,9 @@ defmodule Aiur.WorkflowEngine do
     host = %{
       commands: opts[:commands] || DecisionStore,
       publish: opts[:publish] || (&Events.publish/3),
-      request_time: opts[:request_time] || fn _id, _pos -> {:ok, nil} end
+      request_time: opts[:request_time] || fn _id, _pos -> {:ok, nil} end,
+      comments: opts[:comments] || (&Aiur.Tracker.fetch_classified_issue_comments/1),
+      evidence: opts[:evidence] || (&Aiur.WorkflowEngine.RequestContext.required_evidence/2)
     }
 
     {:ok, %{settings: settings, host: host, port: nil, pending: %{}, fragments: []}, {:continue, :connect}}

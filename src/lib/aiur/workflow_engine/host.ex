@@ -4,7 +4,7 @@ defmodule Aiur.WorkflowEngine.Host do
   alias Aiur.Issue
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Tracker
-  alias Aiur.WorkflowEngine.Commands
+  alias Aiur.WorkflowEngine.{Commands, RequestContext}
   alias Aiur.Yaml
 
   @spec reply(map(), map()) :: map()
@@ -40,9 +40,13 @@ defmodule Aiur.WorkflowEngine.Host do
 
   defp dispatch(%{"op" => "request_time", "conversation_id" => id, "pos" => pos}, host), do: host.request_time.(id, pos)
 
-  defp dispatch(%{"op" => "request", "ticket" => ticket, "attempt" => attempt, "gate" => gate}, host), do: Commands.request(ticket, attempt, gate, host.commands)
+  defp dispatch(%{"op" => "request", "ticket" => ticket, "attempt" => attempt, "gate" => gate} = request, host),
+    do: Commands.request(ticket, attempt, gate, request["targets"], host.commands)
   defp dispatch(%{"op" => "outcome", "id" => id}, host), do: Commands.outcome(id, host.commands)
   defp dispatch(%{"op" => "retire", "id" => id}, host), do: Commands.retire(id, host.commands)
+
+  defp dispatch(%{"op" => "request_context", "ticket" => %{"identifier" => identifier}}, host), do: RequestContext.comments(identifier, host.comments)
+  defp dispatch(%{"op" => "verify_evidence", "ticket" => %{"id" => id}, "head" => head}, host), do: RequestContext.evidence(id, head, host.evidence)
 
   defp dispatch(%{"op" => "publish", "kind" => kind, "identifier" => ticket, "payload" => payload}, host) do
     payload = Map.put(payload, "project", Tracker.project_identity())

@@ -2,8 +2,10 @@ export type Gate = {
   question: string;
   authority: "human_required" | "supervisor_allowed";
   authority_basis?: "product" | "spend" | "external_publication" | "security";
-  return_to: string;
+  return_to: string | string[];
 };
+
+export type Route = {backend?: string; model?: string};
 
 export type Stage = {
   id: string;
@@ -12,6 +14,9 @@ export type Stage = {
   work?: string;
   milestone?: "deploy" | "verify";
   gate?: Gate;
+  optional?: true;
+  route?: Route;
+  verification?: true;
 };
 
 export type Definition = {version: 1; id: string; stages: Stage[]};
@@ -43,6 +48,31 @@ function description(value: unknown, limit: number): string {
   return value.trim();
 }
 
+function targetList(values: unknown[]): string[] {
+  const targets = values.map(identifier);
+  if (targets.length < 1 || targets.length > 8 || new Set(targets).size !== targets.length) {
+    throw new Invalid("return_to lists 1–8 distinct stages");
+  }
+  return targets;
+}
+
+/** Every stage a gate may send work back to. The first is the default. */
+export function returnTargets(gate: Gate): string[] {
+  return Array.isArray(gate.return_to) ? gate.return_to : [gate.return_to];
+}
+
+function parseRoute(value: unknown): Route {
+  const {backend, model} = record(value, ["backend", "model"]);
+  if (backend === undefined && model === undefined) throw new Invalid("route names a backend or a model");
+  if (model !== undefined && (typeof model !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$/.test(model))) {
+    throw new Invalid("invalid route model");
+  }
+  return {
+    ...(backend === undefined ? {} : {backend: identifier(backend)}),
+    ...(model === undefined ? {} : {model: model as string}),
+  };
+}
+
 function parseGate(value: unknown): Gate {
   const {question, authority, authority_basis, return_to} = record(
     value, ["question", "authority", "authority_basis", "return_to"],
@@ -60,22 +90,33 @@ function parseGate(value: unknown): Gate {
     question: description(question, 400),
     authority,
     authority_basis: authority_basis as Gate["authority_basis"],
-    return_to: identifier(return_to),
+    return_to: Array.isArray(return_to) ? targetList(return_to) : identifier(return_to),
   };
 }
 
 function parseStage(value: unknown): Stage {
-  const {id, lane, needs = [], work, gate, milestone} = record(value, ["id", "lane", "needs", "work", "gate", "milestone"]);
+  const {id, lane, needs = [], work, gate, milestone, optional, route, verification} = record(
+    value, ["id", "lane", "needs", "work", "gate", "milestone", "optional", "route", "verification"],
+  );
   if (!Array.isArray(needs)) throw new Invalid("stage needs must be a list");
   if ((work === undefined) === (gate === undefined)) throw new Invalid("stage requires exactly one of work or gate");
   if (milestone !== undefined && (work === undefined || (milestone !== "deploy" && milestone !== "verify"))) {
     throw new Invalid("milestone must be deploy or verify on a work stage");
   }
-  const stage = {id: identifier(id), lane: identifier(lane), needs: needs.map(identifier)};
+  if (optional !== undefined && optional !== true) throw new Invalid("optional must be true when present");
+  if (verification !== undefined && verification !== true) throw new Invalid("verification must be true when present");
+  if ((route !== undefined || verification !== undefined) && work === undefined) {
+    throw new Invalid("route and verification apply to work stages");
+  }
+  const stage: Stage = {id: identifier(id), lane: identifier(lane), needs: needs.map(identifier)};
   if (new Set(stage.needs).size !== stage.needs.length) throw new Invalid(`duplicate dependency on ${stage.id}`);
-  return work === undefined
-    ? {...stage, gate: parseGate(gate)}
-    : {...stage, work: description(work, 4000), milestone: milestone as Stage["milestone"]};
+  if (optional) stage.optional = true;
+  if (work === undefined) return {...stage, gate: parseGate(gate)};
+  return {
+    ...stage, work: description(work, 4000), milestone: milestone as Stage["milestone"],
+    ...(route === undefined ? {} : {route: parseRoute(route)}),
+    ...(verification ? {verification: true as const} : {}),
+  };
 }
 
 function ancestors(id: string, graph: Map<string, Stage>): Set<string> {
@@ -104,8 +145,8 @@ export function validate(value: unknown): Definition {
   if (graph.size !== parsed.length) throw new Invalid("duplicate stage id");
   for (const stage of parsed) {
     const prior = ancestors(stage.id, graph);
-    if (stage.gate) {
-      const target = graph.get(stage.gate.return_to);
+    for (const id of stage.gate ? returnTargets(stage.gate) : []) {
+      const target = graph.get(id);
       if (!target?.work || target.lane !== stage.lane || !prior.has(target.id)) {
         throw new Invalid(`gate ${stage.id} must return to an earlier work stage in its lane`);
       }
@@ -117,4 +158,8 @@ export function validate(value: unknown): Definition {
 export function downstream(definition: Definition, stage: string): Set<string> {
   const graph = new Map(definition.stages.map(item => [item.id, item]));
   return new Set(definition.stages.filter(item => ancestors(item.id, graph).has(stage)).map(item => item.id));
+}
+
+export function upstream(definition: Definition, stage: string): Set<string> {
+  return ancestors(stage, new Map(definition.stages.map(item => [item.id, item])));
 }

@@ -1,4 +1,5 @@
 import {Invalid} from "./definition.mts";
+import {finished} from "./engine.mts";
 import type {Instance} from "./engine.mts";
 
 export type RequestRef = {conversation_id: string; pos: number};
@@ -43,8 +44,7 @@ export function duration(from: string, to: string): number | null {
 export function timing(instance: Instance, now: string) {
   const gates = new Set(instance.definition.stages.filter(stage => stage.gate).map(stage => stage.id));
   const current = instance.attempts.filter(attempt => instance.current[attempt.stage] === attempt.id);
-  const finished_at = current.length === instance.definition.stages.length && current.every(attempt => attempt.status === "completed")
-    ? current.map(attempt => attempt.exited_at!).sort().at(-1)! : null;
+  const finished_at = finished(instance) ? current.map(attempt => attempt.exited_at!).sort().at(-1)! : null;
 
   return {
     instance_id: instance.ticket.id, workflow: instance.definition.id, revision: instance.revision,

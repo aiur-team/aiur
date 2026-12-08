@@ -1,10 +1,14 @@
 import {Invalid} from "./definition.mts";
-import {change, checkExpedite, start} from "./engine.mts";
+import {change, checkExpedite, finished, liveTargets, start} from "./engine.mts";
 import {expedite, ineligible, pullRequestRejection} from "./expedite.mts";
 import type {PullRequest} from "./expedite.mts";
 import type {Instance, Operation, Ticket, Answer} from "./engine.mts";
 import {definition, files, key, missing, read, ticketId, Unavailable, write} from "./store.mts";
 import {interpretation, requestRef, timing} from "./timing.mts";
+import {requestLadder} from "./ladder.mts";
+import {verificationReceipt} from "./verification.mts";
+
+const builtIns = [expedite, requestLadder];
 
 export type Settings = {root: string | null; definitions: string; interval: number | null};
 export type Host = (op: string, args: Record<string, unknown>) => Promise<unknown>;
@@ -18,17 +22,36 @@ function publicInstance({events: _events, attempts, ...instance}: Instance) {
   };
 }
 
-function operation(params: unknown): Operation {
-  if (!params || typeof params !== "object") throw new Invalid("expected claim or complete for an attempt");
-  const {op, attempt, token, output = null, artifacts} = params as Record<string, unknown>;
-  if ((op !== "claim" && op !== "complete") || typeof attempt !== "string" || Buffer.byteLength(attempt) !== 36) {
-    throw new Invalid("expected claim or complete for an attempt");
+type WorkOp = Operation | {op: "refresh"; attempt: string; token: string};
+const workOps = ["claim", "complete", "revise", "send_back", "refresh"];
+
+function operation(params: unknown): WorkOp {
+  const expected = "expected claim, complete, revise, send_back or refresh for an attempt";
+  if (!params || typeof params !== "object") throw new Invalid(expected);
+  const {op, attempt, token, output = null, artifacts, plan, context, to, reason} = params as Record<string, unknown>;
+  if (typeof op !== "string" || !workOps.includes(op) || typeof attempt !== "string" || Buffer.byteLength(attempt) !== 36) {
+    throw new Invalid(expected);
   }
   if (op === "claim" && token == null) return {op, attempt};
   if (typeof token !== "string" || Buffer.byteLength(token) !== 36) throw new Invalid("invalid stage lease token");
+  switch (op) {
+    case "claim": return {op, attempt, token};
+    case "revise": return {op, attempt, token, plan, context};
+    case "send_back": return {op, attempt, token, to, reason};
+    case "refresh": return {op, attempt, token};
+  }
   if (Buffer.byteLength(JSON.stringify(output)) > 64_000) throw new Invalid("stage output exceeds 64 KB");
   if (artifacts !== undefined && Buffer.byteLength(JSON.stringify(artifacts)) > 64_000) throw new Invalid("stage artifacts exceed 64 KB");
-  return op === "claim" ? {op, attempt, token} : {op, attempt, token, output, artifacts};
+  return {op: "complete", attempt, token, output, artifacts};
+}
+
+function summary(instance: Instance) {
+  const active = instance.attempts.filter(attempt => instance.current[attempt.stage] === attempt.id && !attempt.exited_at);
+  return {
+    ticket: instance.ticket, workflow: instance.definition.id, revision: instance.revision,
+    finished: finished(instance), skipped: instance.skipped ?? [],
+    current: active.map(({id, stage, lane, round, status}) => ({attempt: id, stage, lane, round, status})),
+  };
 }
 
 function errorName(error: unknown) {
@@ -50,14 +73,15 @@ export class WorkflowService {
     const {root, definitions} = this.settings;
     const parse = (source: string) => this.host("parse_yaml", {source});
     if (request.op === "types") {
-      const types = [expedite];
+      const types = [...builtIns];
       for (const name of await files(definitions, ".yaml")) {
-        if (name !== "expedite.yaml") types.push(await definition(definitions, name.slice(0, -5), parse));
+        if (!builtIns.some(item => item.id + ".yaml" === name)) types.push(await definition(definitions, name.slice(0, -5), parse));
       }
       return types;
     }
     if (request.op === "reconcile") return this.reconcile();
     if (!root) throw new Unavailable("workflow_state_unavailable");
+    if (request.op === "instances") return this.instances(root);
 
     const id = ticketId(request.ticket);
     const instanceKey = key(id);
@@ -75,7 +99,8 @@ export class WorkflowService {
           return publicInstance(existing);
         }
         if (request.type === expedite.id) throw new Invalid("expedite starts through the ticket dispatcher");
-        const instance = start(ticket, await definition(definitions, request.type, parse), new Date().toISOString());
+        const source = request.type === requestLadder.id ? requestLadder : await definition(definitions, request.type, parse);
+        const instance = start(ticket, source, new Date().toISOString(), request.skip ?? []);
         if (request.request_ref !== undefined) {
           const ref = requestRef(request.request_ref);
           const at = await this.host("request_time", ref) as string | null;
@@ -96,20 +121,47 @@ export class WorkflowService {
         await write(root, instanceKey, instance);
         return publicInstance(instance);
       }
-      case "work": {
-        const op = operation(request.params);
-        const current = await read(root, instanceKey);
-        if (current.fast_lane) throw new Invalid("expedite work is recorded by the ticket dispatcher");
-        const instance = change(current, op, new Date().toISOString());
-        this.active.add(instanceKey);
-        await write(root, instanceKey, instance);
-        const projected = publicInstance(instance);
-        return op.op === "claim"
-          ? {instance: projected, lease: instance.attempts.find(attempt => attempt.id === op.attempt)!.lease}
-          : projected;
-      }
+      case "work": return this.work(root, instanceKey, operation(request.params));
       default: throw new Invalid("unknown workflow request");
     }
+  }
+
+  private async work(root: string, instanceKey: string, requested: WorkOp) {
+    const current = await read(root, instanceKey);
+    if (current.fast_lane) throw new Invalid("expedite work is recorded by the ticket dispatcher");
+    let op: Operation;
+    if (requested.op === "refresh") {
+      const entries = await this.host("request_context", {ticket: current.ticket});
+      op = {op: "context", attempt: requested.attempt, token: requested.token, entries: Array.isArray(entries) ? entries : []};
+    } else if (requested.op === "complete") {
+      op = requested;
+      const attempt = current.attempts.find(item => item.id === requested.attempt);
+      const stage = current.definition.stages.find(item => item.id === attempt?.stage);
+      if (stage?.verification && attempt?.status === "running") {
+        const receipt = verificationReceipt(requested.output);
+        const missing = await this.host("verify_evidence", {ticket: current.ticket, head: receipt.head}) as string[] | null;
+        if (missing?.length) throw new Invalid(`verification evidence is missing: ${missing.join("; ")}`);
+      }
+    } else op = requested;
+    const known = new Set((current.request_context ?? []).map(entry => entry.id));
+    const instance = change(current, op, new Date().toISOString());
+    this.active.add(instanceKey);
+    await write(root, instanceKey, instance);
+    const projected = publicInstance(instance);
+    if (op.op === "claim") return {instance: projected, lease: instance.attempts.find(attempt => attempt.id === op.attempt)!.lease};
+    if (op.op === "context") return {instance: projected, context: (instance.request_context ?? []).filter(entry => !known.has(entry.id))};
+    return projected;
+  }
+
+  private async instances(root: string) {
+    const list = [];
+    for (const name of await files(root, ".json")) {
+      const instance = await read(root, name.slice(0, -5)).catch(error => {
+        if (!missing(error)) throw error;
+      });
+      if (instance) list.push(summary(instance));
+    }
+    return list.sort((a, b) => a.ticket.identifier.localeCompare(b.ticket.identifier, undefined, {numeric: true}));
   }
 
   private optionalInstance(root: string, instanceKey: string) {
@@ -179,8 +231,9 @@ export class WorkflowService {
           if (!answer) continue;
           op = {op: "answer", attempt: id, answer};
         } else {
-          const gate = instance.definition.stages.find(stage => stage.id === attempt.stage)!.gate;
-          const command_id = await this.host("request", {ticket: instance.ticket, attempt, gate}) as string;
+          const stage = instance.definition.stages.find(item => item.id === attempt.stage)!;
+          const request = {ticket: instance.ticket, attempt, gate: stage.gate, targets: liveTargets(instance, stage)};
+          const command_id = await this.host("request", request) as string;
           op = {op: "bind", attempt: id, command_id};
         }
         const updated = change(structuredClone(instance), op, new Date().toISOString());

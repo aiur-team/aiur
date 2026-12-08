@@ -216,6 +216,7 @@ defmodule AiurWeb.RouterTableTest do
     {:*, "/api/v1/executor/thread/uploads", AiurWeb.ExecutorThreadController, :method_not_allowed, [:executor_thread_write, :require_writable], :debug},
     {:post, "/api/v1/executor/thread/grants", AiurWeb.ExecutorThreadController, :mint_grant, [:supervisor_auth, :require_writable], :debug},
     {:get, "/api/v1/workflows/types", AiurWeb.WorkflowEngineController, :types, [:client_token_read], :debug},
+    {:get, "/api/v1/workflows/instances", AiurWeb.WorkflowEngineController, :instances, [:client_token_read], :debug},
     {:get, "/api/v1/workflows/instances/:ticket", AiurWeb.WorkflowEngineController, :show, [:client_token_read], :debug},
     {:get, "/api/v1/workflows/instances/:ticket/timing", AiurWeb.WorkflowEngineController, :timing, [:client_token_read], :debug},
     {:post, "/api/v1/workflows/instances", AiurWeb.WorkflowEngineController, :start, [:client_token_write, :api_write, :require_writable], :debug},
