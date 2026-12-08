@@ -32,12 +32,14 @@ Rules that hold in both modes:
 ## Why delegate instead of skip
 
 #8761 already lets a start skip an `optional` stage, and its two earlier gates
-are optional. So `--skip mock_review,prototype_review` would run every stage
-with no review between them, with no new code.
+are optional, so `--skip mock_review,prototype_review` is accepted. It is not a
+safe `final` mode. A skipped dependency counts as complete, and each of those
+stages depends only on the gate before it, so mock, prototype and
+implementation would all start together.
 
 | Option | Cost | What is lost |
 | --- | --- | --- |
-| Skip the gates | None | Nobody checks the mock before the prototype builds on it |
+| Skip the gates | Scheduler change to keep stage order | Nobody checks the mock before the prototype builds on it |
 | **Delegate the gates (recommended)** | Executor attention; the ticket waits while no Executor is running | Nothing |
 | Worker reviews itself | None | Independence |
 
@@ -132,6 +134,8 @@ File after #8761 merges.
 2. **Delegated gate delivery.** Acceptance: a delegated gate wakes the Executor,
    which can approve or send back, and the final card shows those verdicts.
 3. **Change mode mid-flight.** Tightening first; loosening after question 5.
+   A gate Command is keyed by its attempt ID, so raising it again needs a new
+   gate attempt.
 4. **Dashboard Build markers**, after a Claude Design pass.
 
 OGM's consumer work is already tracked in OGM #2159.
