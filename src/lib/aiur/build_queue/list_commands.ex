@@ -9,7 +9,7 @@ defmodule Aiur.BuildQueue.ListCommands do
 
     with {:ok, document, actions} <- edit(state.document, command, state.clock.()),
          {:ok, current_labels, missing} <- open_members(state, command) do
-      {actions, already_marked} = skip_existing_markers(actions, current_labels, state.settings)
+      {actions, already_marked} = skip_existing_markers(actions, current_labels, state)
       document = advance_generation(state, command, document, current_labels)
       document = record(state, document, actions, observations, current_labels)
       document = record_existing_markers(document, already_marked, current_labels, state)
@@ -30,14 +30,19 @@ defmodule Aiur.BuildQueue.ListCommands do
 
   defp advance_generation(_state, _command, document, _current_labels), do: document
 
-  defp skip_existing_markers(actions, labels, settings) do
-    marker = "#{settings.tracker.github.label_prefix}:queued"
+  defp skip_existing_markers(actions, labels, state) do
+    marker = "#{state.settings.tracker.github.label_prefix}:queued"
 
     Enum.split_with(actions, fn
-      {:mark, id} -> marker in (get_in(labels, [id, :labels]) || [])
+      {:mark, id} -> marker in (get_in(labels, [id, :labels]) || []) and not unmarked_last?(state.document, id)
       _ -> false
     end)
     |> then(fn {existing, remaining} -> {remaining, Enum.map(existing, &elem(&1, 1))} end)
+  end
+
+  # After an unmark, which may still be running, a listed marker proves nothing: write it again.
+  defp unmarked_last?(document, id) do
+    match?(%{action: :unmark}, document.intents |> Enum.reverse() |> Enum.find(&(&1.issue_id == id and &1.action in [:mark, :unmark])))
   end
 
   defp record_existing_markers(document, [], _current_labels, _state), do: document

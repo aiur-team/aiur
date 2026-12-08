@@ -12,6 +12,9 @@ defmodule Aiur.BuildQueue.Writes do
 
   @doc "Finishes the detached write with its task result."
   @spec complete(map(), term()) :: map()
+  # A broken store keeps its status and retry schedule; the intent is resolved from labels at recovery.
+  def complete(%{status: :store_unavailable} = state, _outcome), do: %{state | writer: %{state.writer | in_flight: nil}}
+
   def complete(state, outcome) do
     result = state |> context(state.observations) |> Writer.complete(state.writer, outcome) |> Clear.finish()
     apply_result(state, result, [])

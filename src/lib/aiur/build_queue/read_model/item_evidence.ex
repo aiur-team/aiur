@@ -18,6 +18,11 @@ defmodule Aiur.BuildQueue.ReadModel.ItemEvidence do
     end
   end
 
+  @doc "A carried item keeps its state for display, but nothing may treat it as startable."
+  @spec verdict(atom(), integer() | nil) :: atom()
+  def verdict(verdict, nil), do: verdict
+  def verdict(_verdict, _carried_at), do: :unknown
+
   @spec stale(integer() | nil, integer()) :: map() | nil
   def stale(nil, _now), do: nil
   def stale(observed_at_ms, now), do: %{observed_at: DateTime.from_unix!(observed_at_ms, :millisecond), age_ms: max(now - observed_at_ms, 0)}

@@ -291,7 +291,7 @@ defmodule Aiur.BuildQueue.MutationCLI do
 
   defp dispatch(:recover, opts), do: {:ok, [{"recover", call({:recover, Keyword.get(opts, :force, false)}, opts)}]}
   defp dispatch(:clear, opts), do: {:ok, [{"clear", call({:mutate, {:clear, Keyword.take(opts, [:remove_markers, :yes])}}, opts)}]}
-  defp dispatch(:remove, opts), do: {:ok, Enum.map(opts[:ids], &{"##{&1}", call({:mutate, {:remove, &1}}, opts)})}
+  defp dispatch(:remove, opts), do: {:ok, Enum.map(opts[:ids], &{"##{&1}", removal(call({:mutate, {:remove, &1}}, opts))})}
   defp dispatch(:reorder, opts), do: {:ok, [{"##{hd(opts[:ids])}", call({:mutate, {:reorder, hd(opts[:ids]), opts[:to]}}, opts)}]}
 
   defp dispatch(verb, opts) do
@@ -299,6 +299,9 @@ defmodule Aiur.BuildQueue.MutationCLI do
       {:ok, [{opts[:queue] || "##{target}", call({verb, target}, opts)}]}
     end
   end
+
+  defp removal({:ok, {:marker_deferred, ids}}), do: {:ok, {:removal_deferred, ids}}
+  defp removal(result), do: result
 
   defp dispatch_add_ids(opts) do
     {results, _} =
@@ -361,6 +364,7 @@ defmodule Aiur.BuildQueue.MutationCLI do
   defp successful?({_id, {:ok, {:not_observed, ids}}}) when is_list(ids), do: true
   defp successful?({_id, {:ok, unobserved}}) when is_list(unobserved), do: true
   defp successful?({_id, {:ok, {:marker_deferred, ids}}}) when is_list(ids), do: true
+  defp successful?({_id, {:ok, {:removal_deferred, ids}}}) when is_list(ids), do: true
   defp successful?({_id, {:ok, {:owned_elsewhere, _name}}}), do: true
   defp successful?({_id, {:ok, {:trigger_applied, _trigger, _source}}}), do: true
   defp successful?(_), do: false
@@ -416,6 +420,7 @@ defmodule Aiur.BuildQueue.MutationCLI do
   defp message({:ok, {:not_observed, ids}}), do: "not yet observed (retry after next poll) for ##{Enum.join(ids, ", #")}; queued pending"
   defp message({:ok, {:deferred, :paced}}), do: "queued; marker write deferred and will retry"
   defp message({:ok, {:marker_deferred, ids}}), do: "queued; marker write deferred and will retry for #{Enum.map_join(ids, ", ", &"##{&1}")}"
+  defp message({:ok, {:removal_deferred, _ids}}), do: "removed; marker removal deferred and will retry"
   defp message({:ok, unobserved}) when is_list(unobserved), do: "released; no observation for ##{Enum.join(unobserved, ", #")}"
   defp message({:error, {:marker_write_failed, failures}}), do: marker_failure_message(failures)
   defp message({:ok, {:owned_elsewhere, name}}) when is_binary(name), do: "owned by queue #{name}; stays there"

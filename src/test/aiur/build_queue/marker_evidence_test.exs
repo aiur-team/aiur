@@ -29,7 +29,10 @@ defmodule Aiur.BuildQueue.MarkerEvidenceTest do
       Agent.get_and_update(__MODULE__, &{&1.write_result, %{&1 | marked: &1.marked ++ [id]}})
     end
 
-    def remove_label(_id, _label), do: :ok
+    def remove_label(_id, _label) do
+      block(:block_writes)
+      :ok
+    end
 
     def get(key), do: Agent.get(__MODULE__, &Map.fetch!(&1, key))
 
@@ -176,6 +179,32 @@ defmodule Aiur.BuildQueue.MarkerEvidenceTest do
     write = %{issue_id: "1", action: :mark, since_ms: 1_000, attempts: 0, last_error: nil}
     refute PendingWrites.stuck?(write, 600_999)
     assert PendingWrites.stuck?(write, 601_000)
+  end
+
+  test "queuing a ticket again while its unmark runs writes the marker again", %{boundary: boundary} do
+    pid = server(20)
+    assert :ok = add("1")
+    tick(1_000, marked: ["1"])
+    reconcile(pid)
+    Agent.update(boundary, &%{&1 | block_writes: true})
+    assert {:ok, {:marker_deferred, ["1"]}} = GenServer.call(pid, {:mutate, {:remove, "1"}})
+
+    # The listing still shows the marker the running unmark is about to remove.
+    assert {:ok, {:marker_deferred, ["1"]}} = add("1")
+    assert Enum.map(PendingWrites.list(Boundary.get(:document)), &{&1.action, &1.issue_id}) == [{:mark, "1"}]
+    assert {:error, :write_in_flight} = GenServer.call(pid, {:recover, true})
+  end
+
+  test "a detached write leaves the current listing readable", %{boundary: boundary} do
+    pid = server(20)
+    reconcile(pid)
+    Agent.update(boundary, &%{&1 | block_writes: true})
+    assert {:ok, {:marker_deferred, ["1"]}} = add("1")
+    tick(0)
+    reconcile(pid)
+    state = :sys.get_state(pid)
+    assert state.freshness == :fresh
+    assert Map.has_key?(state.observations, "2")
   end
 
   test "a timed-out write says whether the store saved it" do

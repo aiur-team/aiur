@@ -199,7 +199,7 @@ defmodule Aiur.BuildQueue.Server do
         if state.status != :store_unavailable, do: BuildOrderCommands.release_after(state, verb, target, updates)
         state = if state.status != :store_unavailable, do: Map.merge(state, Map.drop(updates, [:refusals, :release_root])), else: state
         state = if verb in [:adopt, :adopt_feature, :adopt_epic], do: BuildOrderCommands.refresh_unavailable(state), else: state
-        reply = if reply == :ok, do: {:ok, updates.refusals}, else: reply
+        reply = if reply == :ok or (updates.refusals != [] and match?({:ok, {:marker_deferred, _}}, reply)), do: {:ok, updates.refusals}, else: reply
         {:reply, reply, request(state)}
 
       error ->
@@ -295,7 +295,10 @@ defmodule Aiur.BuildQueue.Server do
 
   def handle_info(message, state), do: NativeBlockerRefresh.handle_info(message, state, &request/1)
 
-  defp rebuild(_from, state, force \\ false) do
+  defp rebuild(from, state, force \\ false)
+  defp rebuild(_from, %{writer: %{in_flight: %{}}} = state, _force), do: {:reply, {:error, :write_in_flight}, state}
+
+  defp rebuild(_from, state, force) do
     case Recovery.rebuild(state, force) do
       {:ok, document} ->
         if state.status == :store_unavailable do
@@ -373,7 +376,8 @@ defmodule Aiur.BuildQueue.Server do
     {freshness, observations, observed_at_ms} = Reconcile.observed_snapshot(state)
     state = Recovery.resolve(Refresh.maybe_request(%{state | freshness: freshness, observed_at_ms: observed_at_ms}), observations)
     state = state |> sync_sources(observations) |> replay_list_markers(observations)
-    plan(state, Reconcile.observations(state))
+    {freshness, observations, observed_at_ms} = Reconcile.observed_snapshot(state)
+    plan(%{state | freshness: freshness, observed_at_ms: observed_at_ms}, observations)
   end
 
   defp sync_sources(%{phase: :ready, status: status} = state, observations) when status in [:running, :writes_paused] do

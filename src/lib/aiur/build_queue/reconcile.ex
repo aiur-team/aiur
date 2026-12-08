@@ -57,6 +57,10 @@ defmodule Aiur.BuildQueue.Reconcile do
     {projections, begins ++ actions, input.observations, cache, Keyword.fetch!(input.opts, :withdrawal_holds), published, input.edges}
   end
 
+  # The planner gates the item being written, so its write must not make the whole listing unreadable.
+  defp in_flight?(%{writer: %{in_flight: %{action: action, id: id}}}, %{action: action, issue_id: id}), do: true
+  defp in_flight?(_state, _intent), do: false
+
   defp in_flight_transition(%{writer: %{in_flight: %{action: action, id: id}}}) when action in [:promote, :withdraw], do: id
   defp in_flight_transition(_state), do: nil
 
@@ -147,7 +151,7 @@ defmodule Aiur.BuildQueue.Reconcile do
   def observed_snapshot(state) do
     now = state.clock.()
     max_age = Settings.observation_max_age_ms(state.settings)
-    pending = if state.document, do: Enum.filter(state.document.intents, &is_nil(&1.outcome)), else: []
+    pending = if state.document, do: Enum.filter(state.document.intents, &(is_nil(&1.outcome) and not in_flight?(state, &1))), else: []
     after_intent = pending |> Enum.map(& &1.recorded_at_ms) |> Enum.max(fn -> 0 end)
 
     case Map.get_lazy(state, :snapshot_read, fn -> state.tracker.open_issue_labels(max_age) end) do

@@ -388,7 +388,7 @@ Queue faults emit once per cause and subject, then emit `.resolved` when cleared
 | `promoted_unauthorized` | Dispatch declines authorization (requires a free slot) | Decline clears or ticket is claimed; an unavailable probe retains it |
 | `write_failed` | Five consecutive promotion or withdrawal write failures | Next successful write |
 | `marker_write_stuck` | A queue marker write fails five times or stays pending for ten minutes | The marker write succeeds |
-| `member_dequeued` | A member leaves its set because its marker was removed | The ticket is queued again |
+| `member_dequeued` | A member leaves its set: marker removed, or closed without completion | Queued again; a closed notice does not stay open |
 | `merged_issue_open` | An `issue_closed` prerequisite PR merged and its issue remains open past grace | Issue closes or no dependent requires `issue_closed` |
 | `inputs_unavailable` | Inputs remain unknown for twice the observation age | All inputs become current |
 | `store_unavailable` | Queue store cannot load or save | Store recovers |

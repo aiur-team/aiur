@@ -344,7 +344,7 @@ defmodule Aiur.BuildQueue.ReadModel do
       position: member.position,
       state: state,
       reason: reason,
-      verdict: verdict,
+      verdict: ItemEvidence.verdict(verdict, carried_at),
       prerequisites: prerequisites,
       downstream_open: if(projection.rank, do: -elem(projection.rank, 0)),
       rank: projection.rank,

@@ -304,6 +304,9 @@ defmodule Aiur.BuildQueue.Attention do
     "build_queue.marker_write_stuck: the queue marker write for ##{subject}#{queue} is still pending (last error: #{error}). Membership is kept and Aiur keeps retrying; check GitHub budget and auth."
   end
 
+  defp message(:member_dequeued, subject, %{cause: :not_planned}),
+    do: "##{subject} left its build queue: the issue closed without being completed."
+
   defp message(:member_dequeued, subject, payload) do
     queue = if name = payload[:queue], do: " #{name}", else: ""
     "##{subject} left build queue#{queue}: two observations showed it without the queue marker. Run aiur queue add again if that removal was not intended."
