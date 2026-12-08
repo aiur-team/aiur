@@ -143,7 +143,6 @@ defmodule Aiur.Orchestrator.BeforeRunRetryTest do
     state = %{state | running: Map.put(state.running, "busy", busy), max_concurrent_agents: 1}
 
     state = BeforeRunRetry.resume(state, state.running[issue.id], issue, 0)
-    assert state.running[issue.id].awaiting_fleet_slot
     refute_received {:event, %{topic: ^topic}}
     assert StatusReason.render(BeforeRunRetry.status_reason(state.running[issue.id], 0)) =~ "retry blocked: max concurrent agents reached"
 

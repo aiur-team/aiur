@@ -47,7 +47,7 @@ defmodule Aiur.Orchestrator.Reconciler.BeforeRunRetry do
 
   def record(%{before_run_retry: retry} = entry, :working, %{preflight: :passed}, _now_ms) do
     if retry.alerted?, do: resolve(entry)
-    Map.drop(entry, [:before_run_retry, :awaiting_fleet_slot])
+    Map.delete(entry, :before_run_retry)
   end
 
   # A later, unrelated pause would otherwise inherit this reason and be retried.
@@ -81,9 +81,7 @@ defmodule Aiur.Orchestrator.Reconciler.BeforeRunRetry do
   defp deliver(state, entry, issue, now_ms) do
     case TicketTransition.apply_effect(state, {:resume_paused, entry, false}) do
       {{:ok, :resumed}, next_state} ->
-        next_state
-        |> put_waiting(issue.id, false)
-        |> update_retry(issue.id, fn _entry, retry ->
+        update_retry(next_state, issue.id, fn _entry, retry ->
           # Holds off a resend until the runner reports back.
           retry
           |> Map.drop([:blocked, :blocked_since_ms])
@@ -93,20 +91,7 @@ defmodule Aiur.Orchestrator.Reconciler.BeforeRunRetry do
       {{:error, reason}, next_state} ->
         Logger.info("before_run_failure resume deferred: #{State.issue_context(issue)} reason=#{inspect(reason)}")
 
-        next_state
-        |> put_waiting(issue.id, true)
-        |> update_retry(issue.id, &defer(&1, &2, reason, now_ms))
-    end
-  end
-
-  defp put_waiting(state, issue_id, waiting?) do
-    case Map.get(state.running, issue_id) do
-      %{} = entry ->
-        entry = if waiting?, do: Map.put(entry, :awaiting_fleet_slot, true), else: Map.delete(entry, :awaiting_fleet_slot)
-        %{state | running: Map.put(state.running, issue_id, entry)}
-
-      nil ->
-        state
+        update_retry(next_state, issue.id, &defer(&1, &2, reason, now_ms))
     end
   end
 
