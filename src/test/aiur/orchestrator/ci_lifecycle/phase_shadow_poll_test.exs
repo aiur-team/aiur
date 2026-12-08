@@ -37,7 +37,19 @@ defmodule Aiur.Orchestrator.CiLifecycle.PhaseShadowPollTest do
 
   test "a ci-wait ticket whose pull request is in the merge queue reports a mismatch" do
     issue = %Issue{id: "8626", identifier: "8626", state: "ci-wait", title: "Queued"}
-    result = %{target: "8626", decision: :pending, head_sha: "h", pr_number: 8626, merge_queue_entry: %{"id" => "MQ", "state" => "QUEUED"}}
+
+    result = %{
+      target: "8626",
+      decision: :pending,
+      pending_reason: :merge_queue,
+      head_sha: "h",
+      pr_number: 8626,
+      draft?: false,
+      mergeable: "MERGEABLE",
+      review_decision: "APPROVED",
+      auto_merge_request: nil,
+      merge_queue_entry: %{"id" => "MQ", "state" => "QUEUED"}
+    }
 
     CiLifecycle.poll_github_ci(empty_orchestrator_state(),
       ci_issue_fetcher: fn _states -> {:ok, [issue]} end,

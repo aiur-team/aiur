@@ -23,10 +23,16 @@ defmodule Aiur.Orchestrator.CiLifecycle.PhaseShadow do
 
   @doc """
   The phase GitHub facts imply for a classified CI poll result, or `nil` when
-  the result does not describe a current pull-request head.
+  the result is not a full observation of the current pull-request head.
+
+  Only results built from the GraphQL batch carry the merge-queue observation
+  (`merge_queue_entry`, `auto_merge_request`, `review_decision`). The REST
+  fallback and results for a changed or missing head do not, so they derive
+  nothing rather than a guess. `pending_reason` is not a skip signal: every
+  pending result carries one (checks still running, merge queue, draft).
 
   Order matters: an entry in the merge queue (or armed auto-merge on an
-  approved, green head) is merging even if a check is still running; anything
+  approved head) is merging unless CI failed; anything
   that needs the author again (draft, conflict, changes requested, red CI) is
   rework; otherwise pending checks are ci-wait and green checks are
   human-review.
@@ -34,7 +40,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.PhaseShadow do
   @spec derive(map()) :: String.t() | nil
   def derive(%{decision: decision, head_sha: head} = result) when decision in [:passed, :failed, :pending] and is_binary(head) do
     cond do
-      Map.get(result, :pending_reason) != nil -> nil
+      not Map.has_key?(result, :merge_queue_entry) -> nil
       merging?(result) -> "merging"
       needs_author?(result) -> "rework"
       decision == :pending -> "ci-wait"
@@ -69,8 +75,11 @@ defmodule Aiur.Orchestrator.CiLifecycle.PhaseShadow do
     end
   end
 
+  # The poller reports an approved, queued head as `:pending` (`:merge_queue`)
+  # and a queue failure as `:failed`; a failure is rework, not merging.
+  defp merging?(%{decision: :failed}), do: false
   defp merging?(%{merge_queue_entry: %{}}), do: true
-  defp merging?(%{auto_merge_request: %{}, review_decision: "APPROVED", decision: :passed}), do: true
+  defp merging?(%{auto_merge_request: %{}, review_decision: "APPROVED"}), do: true
   defp merging?(_result), do: false
 
   defp needs_author?(result) do

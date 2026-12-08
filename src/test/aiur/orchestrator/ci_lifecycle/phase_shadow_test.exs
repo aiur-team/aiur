@@ -1,42 +1,67 @@
 defmodule Aiur.Orchestrator.CiLifecycle.PhaseShadowTest do
   use ExUnit.Case, async: true
 
+  alias Aiur.Events.GithubCIPoller.Evaluation
+  alias Aiur.GitHub.MergeQueue
   alias Aiur.Issue
   alias Aiur.Orchestrator.CiLifecycle.PhaseShadow
 
-  defp result(overrides) do
-    Map.merge(%{target: "42", head_sha: "abc123", decision: :passed, draft?: false, review_decision: nil, mergeable: "MERGEABLE"}, Map.new(overrides))
+  @enabled %{"enabledAt" => "2026-12-08T00:00:00Z"}
+  @queued %{"id" => "MQ1", "state" => "QUEUED"}
+
+  # A classified result as `current_head_result` builds it from the GraphQL
+  # batch: the merge-queue observation goes through the real normalization.
+  defp result(decision, pending_reason, node \\ %{}) do
+    node = Map.merge(%{"isDraft" => false, "reviewDecision" => nil, "mergeable" => "MERGEABLE", "mergeStateStatus" => "CLEAN", "autoMergeRequest" => nil, "mergeQueueEntry" => nil}, node)
+    observation = Evaluation.merge_queue_observation(%{"merge_queue" => MergeQueue.normalize_graphql_pull_request(node)})
+
+    %{target: "42", pr_number: 42, head_sha: "abc123", decision: decision, draft?: node["isDraft"], review_decision: node["reviewDecision"], mergeable: node["mergeable"]}
+    |> Map.merge(observation)
+    |> then(&if(pending_reason, do: Map.put(&1, :pending_reason, pending_reason), else: &1))
   end
 
   describe "derive/1" do
-    test "pending checks on a ready head are ci-wait" do
-      assert PhaseShadow.derive(result(decision: :pending)) == "ci-wait"
+    test "checks still running are ci-wait" do
+      assert PhaseShadow.derive(result(:pending, :check_runs_incomplete)) == "ci-wait"
+      assert PhaseShadow.derive(result(:pending, :required_checks_incomplete)) == "ci-wait"
     end
 
     test "green checks without approval are human-review" do
-      assert PhaseShadow.derive(result(decision: :passed, review_decision: "REVIEW_REQUIRED")) == "human-review"
+      assert PhaseShadow.derive(result(:passed, nil, %{"reviewDecision" => "REVIEW_REQUIRED"})) == "human-review"
     end
 
-    test "a merge queue entry is merging even while checks run" do
-      assert PhaseShadow.derive(result(decision: :pending, merge_queue_entry: %{"id" => "MQ1", "state" => "QUEUED"})) == "merging"
+    test "an approved head in the merge queue is merging" do
+      assert PhaseShadow.derive(result(:pending, :merge_queue, %{"reviewDecision" => "APPROVED", "mergeQueueEntry" => @queued})) == "merging"
     end
 
-    test "armed auto-merge on an approved green head is merging" do
-      assert PhaseShadow.derive(result(review_decision: "APPROVED", auto_merge_request: %{"enabledAt" => "2026-12-08T00:00:00Z"})) == "merging"
+    test "armed auto-merge on an approved head is merging" do
+      assert PhaseShadow.derive(result(:pending, :merge_queue, %{"reviewDecision" => "APPROVED", "autoMergeRequest" => @enabled})) == "merging"
     end
 
     test "armed auto-merge without approval is not merging" do
-      assert PhaseShadow.derive(result(auto_merge_request: %{"enabledAt" => "2026-12-08T00:00:00Z"})) == "human-review"
+      assert PhaseShadow.derive(result(:passed, nil, %{"autoMergeRequest" => @enabled})) == "human-review"
+    end
+
+    test "a failed merge-queue entry is rework" do
+      assert PhaseShadow.derive(result(:failed, :merge_queue_failed, %{"reviewDecision" => "APPROVED", "mergeQueueEntry" => %{"id" => "MQ1", "state" => "UNMERGEABLE"}})) == "rework"
     end
 
     test "anything that needs the author again is rework" do
-      for overrides <- [[draft?: true], [mergeable: "CONFLICTING"], [review_decision: "CHANGES_REQUESTED"], [decision: :failed]] do
-        assert PhaseShadow.derive(result(overrides)) == "rework", inspect(overrides)
-      end
+      cases = [
+        result(:pending, :draft_pull_request, %{"isDraft" => true}),
+        result(:passed, nil, %{"mergeable" => "CONFLICTING"}),
+        result(:passed, nil, %{"reviewDecision" => "CHANGES_REQUESTED"}),
+        result(:failed, nil)
+      ]
+
+      for case_result <- cases, do: assert(PhaseShadow.derive(case_result) == "rework", inspect(case_result))
     end
 
-    test "results that do not describe a current head derive nothing" do
-      assert PhaseShadow.derive(result(decision: :pending, pending_reason: :head_changed)) == nil
+    test "results without a full GraphQL observation derive nothing" do
+      rest_fallback = Map.drop(result(:passed, nil), [:merge_queue_entry, :auto_merge_request, :merge_state_status])
+
+      assert PhaseShadow.derive(rest_fallback) == nil
+      assert PhaseShadow.derive(%{target: "42", pr_number: 42, head_sha: "new", decision: :pending, pending_reason: :head_changed}) == nil
       assert PhaseShadow.derive(%{target: "42", decision: :pending, pending_reason: :open_pr_not_yet_visible}) == nil
       assert PhaseShadow.derive(%{target: "42", error: :timeout}) == nil
     end
@@ -59,7 +84,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.PhaseShadowTest do
         "2" => %Issue{id: "2", identifier: "2", state: "human-review"}
       }
 
-      results = [result(target: "1", decision: :pending), result(target: "2", decision: :failed)]
+      results = [%{result(:pending, :check_runs_incomplete) | target: "1"}, %{result(:failed, nil) | target: "2"}]
 
       assert PhaseShadow.observe(:state, results, issues) == :state
       assert_received {^ref, %{count: 1}, %{label: "ci-wait", derived: "ci-wait", match?: true}}
@@ -68,7 +93,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.PhaseShadowTest do
 
     test "skips issues outside the pull-request phases and results it cannot derive", %{ref: ref} do
       issues = %{"1" => %Issue{id: "1", state: "in-progress"}, "2" => %Issue{id: "2", state: "ci-wait"}}
-      results = [result(target: "1"), %{target: "2", error: :timeout}, result(target: "3")]
+      results = [%{result(:passed, nil) | target: "1"}, %{target: "2", error: :timeout}, %{result(:passed, nil) | target: "3"}, %{decision: :passed}]
 
       assert PhaseShadow.observe(:state, results, issues) == :state
       refute_received {^ref, _measurements, _metadata}
