@@ -51,15 +51,31 @@ rework by definition, so no extra label is needed.
 
 Each slice ships alone and is deployed on PC before the fleet.
 
-1. **C1: shadow phase.** A pure `LifecyclePhase.derive/2` (status plus PR
-   facts → phase). The CI poll computes it next to the label state and counts
-   mismatches (log plus telemetry). No behavior change. Exit: one week of
-   mismatch data on PC with `status_labels` on.
-2. **C2: poll by status.** The CI and comment pollers select open issues with
-   `status:in_progress` or `status:open` and a linked open PR, not by
-   `agent:ci-wait|human-review|merging`.
-3. **C3: read the derived phase.** `Issue.state` for the PR phases comes from
-   `LifecyclePhase`, behind a reader flag. `agent:*` labels are still written.
+1. **C1: shadow phase (shipped, #8815).** `CiLifecycle.PhaseShadow.derive/1`
+   maps a classified CI poll result to a phase. The CI poll compares it with
+   the label state and counts mismatches (log plus telemetry). No behavior
+   change. Exit: one week of mismatch data on PC with `status_labels` on.
+2. **C2: folded into C3.** The original C2 had the CI and comment pollers
+   select issues by `status:*` plus a linked open PR, before any reader used
+   the derived phase. It cannot ship alone, for two reasons:
+   - The CI poller writes as well as reads. For each target,
+     `GithubCIPoller` runs `BaseRepair.ensure_pull_request_base` (which can
+     retarget the PR base), plus approval carry and recovery. Widening the
+     poll set before C3 would run these writes on tickets whose `agent:*`
+     label still says `rework` or `in-progress`. That is a behavior change,
+     not a selection change.
+   - Selecting by `status:*` needs the labels to exist. While
+     `status_labels` is off, no issue carries one.
+
+   Poll selection therefore switches in C3, under the same reader flag as
+   the derived phase.
+3. **C3: read the derived phase and poll by status.** Behind one reader flag:
+   - `Issue.state` for the PR phases comes from the derived phase.
+   - The CI and comment pollers select open issues that have
+     `status:in_progress`, or `status:open` with an open ticket-branch pull
+     request from the open-PR listing.
+
+   `agent:*` labels are still written.
 4. **C4: stop writing phases.** `TicketTransition.write_state` writes the
    status label only. `aiur_set_ticket_state` keeps its argument names and
    maps them to statuses.
@@ -70,6 +86,10 @@ Each slice ships alone and is deployed on PC before the fleet.
 
 Prerequisite for C1's exit and everything after: `tracker.github.status_labels`
 enabled on PC (asked of the Executor, decision `dec_37cb48e7abfe5c61`).
+C1's shadow covers only `ci-wait` and `human-review` tickets, the two states
+the CI poll fetches today. `rework` and `merging` get no mismatch data until
+C3 widens the poll set. C3's own rollout (reader flag on PC first, then the
+fleet) is therefore the check for those two phases.
 
 ## Metrics
 
