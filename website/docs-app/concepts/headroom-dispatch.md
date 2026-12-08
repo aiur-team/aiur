@@ -56,11 +56,9 @@ A `model:` label still pins the backend; headroom then picks only the account.
 The pin waits when the capacity policy's hard limits or reserve hold every
 account on it.
 
-Usage comes from the daemon's per-account meters for Claude, and from the
-usage ledger (`model-usage.json`) for Codex. Codex writes the ledger when a
-session starts or reports its limits; the background probe runs only while
-every candidate is limited. So a backend that gets no work keeps an old
-reading.
+Usage comes from the daemon's per-account meters for Claude, and for Codex when
+it has more than one account. A lone Codex account is read from the usage ledger
+(`model-usage.json`), which its sessions and the background probe write.
 
 While this policy is on, the daemon refreshes the Claude meters whether or not
 a dashboard is open, so dispatch does not depend on someone watching.
@@ -77,6 +75,9 @@ its age too (`codex=40% (12m old)`).
 
 The ledger is per backend, so two or more accounts on one backend without a
 per-account meter read as unknown. Unknown is never shown as a number.
+
+A usage limit in the ledger holds every account on the backend. With two or more
+Codex accounts, an account read after that limit is judged by its own meter.
 
 Each dispatch records the chosen backend and account and every alternative's
 score: in the daemon log (`headroom_dispatch`), in the ticket's agent event

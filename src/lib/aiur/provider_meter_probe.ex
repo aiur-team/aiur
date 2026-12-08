@@ -31,6 +31,7 @@ defmodule Aiur.ProviderMeterProbe do
   alias Aiur.Accounts.Shims.Claude, as: ClaudeAccounts
   alias Aiur.Claude.UsageApi
   alias Aiur.{CodingAgent, Config}
+  alias Aiur.ProviderMeterProbe.CodexAccounts
   alias Aiur.ProviderMeterProjection
   alias Aiur.ProviderMeters.{Events, ProbeCrash}
   alias Aiur.ProviderMeterSnapshot
@@ -140,6 +141,20 @@ defmodule Aiur.ProviderMeterProbe do
   @doc false
   @spec probe_session(atom(), String.t(), keyword()) :: outcome()
   def probe_session(provider, backend, opts) do
+    case if(provider == :codex, do: CodexAccounts.names(opts), else: []) do
+      [] -> probe_one_session(provider, backend, opts)
+      names -> probe_codex_accounts(provider, names, opts)
+    end
+  end
+
+  defp probe_codex_accounts(provider, names, opts) do
+    observed_at = Keyword.get(opts, :observed_at, DateTime.utc_now())
+    results = CodexAccounts.read(names, observed_at, opts)
+    Enum.each(names, &alert_account("codex", &1, opts))
+    publish_worst_account(provider, "codex", results, observed_at, opts)
+  end
+
+  defp probe_one_session(provider, backend, opts) do
     before = observed_at(provider, opts)
 
     case open_probe_session(provider, backend, opts) do
@@ -235,16 +250,24 @@ defmodule Aiur.ProviderMeterProbe do
 
         {usage_result, account_observed_at, freshness} = result
         Accounts.UsageReadings.record("claude", name, usage_result, account_observed_at, freshness)
-        Accounts.UsageReadings.alert_if_failing(name, Keyword.get(opts, :alert_fun, &Aiur.Signal.agent_alert/3))
+        alert_account("claude", name, opts)
         {name, usage_result}
       end)
 
+    publish_worst_account(provider, "claude", results, observed_at, opts)
+  end
+
+  defp alert_account(harness, name, opts),
+    do: Accounts.UsageReadings.alert_if_failing(harness, name, Keyword.get(opts, :alert_fun, &Aiur.Signal.agent_alert/3))
+
+  # The provider summary is the most used account that answered.
+  defp publish_worst_account(provider, harness, results, observed_at, opts) do
     successful = Enum.filter(results, fn {_name, result} -> match?({:ok, _}, result) end)
 
     case Enum.max_by(successful, fn {_name, {:ok, reading}} -> account_used_percent(reading) end, fn -> nil end) do
       {name, {:ok, reading}} ->
-        label = if length(successful) == length(names), do: "worst of #{length(names)} accounts · #{name}", else: "#{name} · #{length(successful)}/#{length(names)} accounts observed"
-        entry = Accounts.UsageReadings.snapshot("claude", [name])[name]
+        label = if length(successful) == length(results), do: "worst of #{length(results)} accounts · #{name}", else: "#{name} · #{length(successful)}/#{length(results)} accounts observed"
+        entry = Accounts.UsageReadings.snapshot(harness, [name])[name]
         publish_usage_api_reading(provider, reading, Keyword.merge(opts, observed_at: entry.observed_at, ingested_at: observed_at, summary_label: label))
 
       nil ->

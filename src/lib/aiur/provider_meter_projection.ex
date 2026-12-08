@@ -263,13 +263,17 @@ defmodule Aiur.ProviderMeterProjection do
   end
 
   # Session standings cannot change the subject of the account-wide usage summary.
-  defp put_if_newer(observations, :claude, %{source: :usage_api}, %{source: source}, _observed_at) when source != :usage_api, do: observations
+  # Only providers polled per account publish `:usage_api`; a lone Codex account never does.
+  defp put_if_newer(observations, provider, %{source: :usage_api}, %{source: source}, _observed_at)
+       when provider in [:claude, :codex] and source != :usage_api,
+       do: observations
 
-  defp put_if_newer(observations, :claude, %{source: :usage_api} = previous, %{source: :usage_api} = snapshot, _observed_at) do
-    if DateTime.compare(snapshot.ingested_at || snapshot.observed_at, previous.ingested_at || previous.observed_at) == :lt, do: observations, else: Map.put(observations, :claude, snapshot)
+  defp put_if_newer(observations, provider, %{source: :usage_api} = previous, %{source: :usage_api} = snapshot, _observed_at) when provider in [:claude, :codex] do
+    if DateTime.compare(snapshot.ingested_at || snapshot.observed_at, previous.ingested_at || previous.observed_at) == :lt, do: observations, else: Map.put(observations, provider, snapshot)
   end
 
-  defp put_if_newer(observations, :claude, _previous, %{source: :usage_api} = snapshot, _observed_at), do: Map.put(observations, :claude, snapshot)
+  defp put_if_newer(observations, provider, _previous, %{source: :usage_api} = snapshot, _observed_at) when provider in [:claude, :codex],
+    do: Map.put(observations, provider, snapshot)
 
   defp put_if_newer(observations, provider, previous, snapshot, observed_at) do
     case previous.observed_at do

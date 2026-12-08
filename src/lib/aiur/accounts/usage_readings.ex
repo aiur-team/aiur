@@ -16,10 +16,10 @@ defmodule Aiur.Accounts.UsageReadings do
   def signed_out?(reason), do: reason in @signed_out_reasons
 
   @doc "Operator-facing description of a probe failure, naming the fix for a signed-out profile."
-  @spec failure_text(String.t(), term()) :: String.t()
-  def failure_text(name, reason) do
+  @spec failure_text(String.t(), term(), String.t()) :: String.t()
+  def failure_text(name, reason, harness \\ "claude") do
     cond do
-      signed_out?(reason) -> "not signed in; run `aiur login claude #{name}`"
+      signed_out?(reason) -> "not signed in; run `aiur login #{harness} #{name}`"
       is_atom(reason) -> Atom.to_string(reason)
       true -> inspect(reason)
     end
@@ -71,41 +71,42 @@ defmodule Aiur.Accounts.UsageReadings do
   @spec failure_lines() :: [String.t()]
   def failure_lines do
     for {{harness, name}, %{reading: nil, reason: reason} = entry} <- Enum.sort(snapshot()), not is_nil(reason) do
-      "ACCOUNT #{harness}/#{name} usage probe failing: #{failure_text(name, reason)} " <>
+      "ACCOUNT #{harness}/#{name} usage probe failing: #{failure_text(name, reason, harness)} " <>
         "(last failed #{DateTime.to_iso8601(entry.observed_at)}, #{Map.get(entry, :consecutive_failures, 1)} in a row)"
     end
   end
 
   @doc false
-  @spec alert_if_failing(String.t(), (String.t(), String.t(), keyword() -> term())) :: :ok | term()
-  def alert_if_failing(name, alert_fun) do
-    topic = "system.claude_account.#{name}.usage_probe_failing"
-    entry = snapshot("claude", [name])[name]
+  @spec alert_if_failing(String.t(), String.t(), (String.t(), String.t(), keyword() -> term())) :: :ok | term()
+  def alert_if_failing(harness, name, alert_fun) do
+    # Spelled out per harness: the event catalogue census reads these literals.
+    topic = if harness == "codex", do: "system.codex_account.#{name}.usage_probe_failing", else: "system.claude_account.#{name}.usage_probe_failing"
+    entry = snapshot(harness, [name])[name]
+    label = String.capitalize(harness)
 
     case entry do
       %{consecutive_failures: failures, previous_consecutive_failures: previous, reason: reason} = current
       when failures == @failure_warning_threshold and previous < @failure_warning_threshold ->
-        Logger.warning("claude usage probe failing account=#{name} failures=#{failures} reason=#{inspect(reason)} last_observed_at=#{inspect(current[:last_observed_at])}")
-        alert_fun.(topic, "Claude account #{name} usage probe failed #{failures} times in a row (#{failure_text(name, reason)}).", needs_attention: true, severity: "warning")
-        mark_alert_open(name)
+        Logger.warning("#{harness} usage probe failing account=#{name} failures=#{failures} reason=#{inspect(reason)} last_observed_at=#{inspect(current[:last_observed_at])}")
+        alert_fun.(topic, "#{label} account #{name} usage probe failed #{failures} times in a row (#{failure_text(name, reason, harness)}).", needs_attention: true, severity: "warning")
+        mark_alert(harness, name, true)
 
       %{consecutive_failures: 0, recovery_alert_open?: true} ->
-        alert_fun.(topic <> ".resolved", "Claude account #{name} usage probe recovered.", needs_attention: false, severity: "info")
-        mark_alert_closed(name)
+        alert_fun.(topic <> ".resolved", "#{label} account #{name} usage probe recovered.", needs_attention: false, severity: "info")
+        mark_alert(harness, name, false)
 
       _other ->
         :ok
     end
   end
 
-  defp mark_alert_open(name), do: update_alert_state(name, true)
-  defp mark_alert_closed(name), do: update_alert_state(name, false)
+  defp mark_alert(harness, name, open?) do
+    update(fn readings -> Map.update!(readings, {harness, name}, &Map.put(&1, :recovery_alert_open?, open?)) end)
+  end
 
-  defp update_alert_state(name, open?) do
-    readings = snapshot()
-    key = {"claude", name}
-    entry = Map.fetch!(readings, key)
-    :persistent_term.put(@key, Map.put(readings, key, Map.put(entry, :recovery_alert_open?, open?)))
+  # Claude and Codex are probed in parallel, so one write must not drop the other's.
+  defp update(fun) do
+    :global.trans({__MODULE__, self()}, fn -> :persistent_term.put(@key, fun.(snapshot())) end, [node()])
     :ok
   end
 
@@ -154,12 +155,15 @@ defmodule Aiur.Accounts.UsageReadings do
 
   @doc "Snapshot for account rows, carrying precomputed operator-facing fix text across the CLI component boundary."
   @spec snapshot_for_accounts([String.t()]) :: %{String.t() => map()}
-  def snapshot_for_accounts(names) do
-    Map.new(snapshot("claude", names), fn {name, entry} ->
-      fix = if signed_out?(entry[:reason]), do: failure_text(name, entry.reason), else: nil
-      {name, if(fix, do: Map.put(entry, :fix, fix), else: entry)}
-    end)
+  def snapshot_for_accounts(keys) do
+    # A bare key is a Claude account; `codex/<name>` is a Codex one (names cannot contain `/`).
+    for key <- keys, {harness, name} = account_key(key), entry = snapshot()[{harness, name}], into: %{} do
+      {key, if(signed_out?(entry[:reason]), do: Map.put(entry, :fix, failure_text(name, entry.reason, harness)), else: entry)}
+    end
   end
+
+  defp account_key("codex/" <> name), do: {"codex", name}
+  defp account_key(name), do: {"claude", name}
 
   @spec record(String.t(), term(), DateTime.t()) :: :ok
   def record(name, result, observed_at) do
@@ -171,16 +175,13 @@ defmodule Aiur.Accounts.UsageReadings do
 
   @spec record(String.t(), String.t(), term(), DateTime.t(), :fresh | :cached) :: :ok
   def record(harness, name, result, observed_at, freshness) do
-    readings = snapshot()
-    previous = Map.get(readings, {harness, name}, %{})
-    entry = entry(result, observed_at, freshness, previous)
-
     if match?({:ok, _reading}, result) and freshness == :fresh do
       clear_explored(harness, name)
     end
 
-    :persistent_term.put(@key, Map.put(readings, {harness, name}, entry))
-    :ok
+    update(fn readings ->
+      Map.put(readings, {harness, name}, entry(result, observed_at, freshness, Map.get(readings, {harness, name}, %{})))
+    end)
   end
 
   defp clear_explored(harness, name) do

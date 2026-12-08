@@ -160,10 +160,12 @@ defmodule Aiur.CodexProber do
 
   defp start_probe_port(workspace, opts) do
     env =
-      case Keyword.get(opts, :codex_home) do
-        home when is_binary(home) -> [{"CODEX_HOME", home}]
-        _ -> []
-      end
+      Keyword.get_lazy(opts, :env, fn ->
+        case Keyword.get(opts, :codex_home) do
+          home when is_binary(home) -> [{"CODEX_HOME", home}]
+          _ -> []
+        end
+      end)
 
     case Keyword.get(opts, :start_port_fun) do
       fun when is_function(fun, 4) -> fun.(workspace, nil, nil, nil)

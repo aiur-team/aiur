@@ -22,14 +22,15 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   ## Readings
 
   * A backend that the usage ledger (`model-usage.json`) marks as limited is
-    exhausted.
+    exhausted. With two or more Codex accounts, an account whose own meter was
+    read after that limit is judged by its meter instead (#8805).
   * A named account uses the daemon's polled per-account meter
-    (`Aiur.Accounts.UsageReadings`). Today the daemon polls Claude accounts.
+    (`Aiur.Accounts.UsageReadings`). The daemon polls Claude and Codex accounts.
   * A backend with one account uses the ledger's usage windows. Codex writes
     these from `account/rateLimits/read` at session start and from the
-    background probe, so Codex competes with real numbers. With two or more
-    accounts on one backend the ledger cannot tell them apart, so those
-    accounts read as unknown.
+    background probe, so a lone Codex account competes with real numbers. With
+    two or more accounts the ledger cannot tell them apart, so an account with
+    no meter reading is unknown.
   * Anything else is unknown. Unknown is never shown as a number.
   """
 
@@ -326,13 +327,32 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   end
 
   defp reading(%{backend: backend, account: account}, state, meters, per_backend, now, opts) do
+    meter = Map.get(meters, {account_backend(backend), account || "default"})
+    shared? = account != nil and shared_codex_ledger?(backend, opts)
+    available? = ModelAvailability.available?(backend, state: state, now: now, path: Keyword.get_lazy(opts, :path, &ModelAvailability.path/0))
+
     cond do
-      not ModelAvailability.available?(backend, state: state, now: now, path: Keyword.get_lazy(opts, :path, &ModelAvailability.path/0)) -> %{limited: true, source: "ledger"}
-      reading = Map.get(meters, {account_backend(backend), account || "default"}) -> reading
-      Map.get(per_backend, backend) == 1 -> backend_reading(backend, Keyword.merge(opts, state: state, now: now))
+      ledger_holds?(available?, shared?, meter, state) -> %{limited: true, source: "ledger"}
+      meter -> meter
+      not shared? and Map.get(per_backend, backend) == 1 -> backend_reading(backend, Keyword.merge(opts, state: state, now: now))
       true -> nil
     end
   end
+
+  defp ledger_holds?(available?, shared?, meter, state), do: not available? and not (shared? and newer_than_limit?(meter, state))
+
+  # The ledger is per backend: with two Codex accounts it describes neither one.
+  defp shared_codex_ledger?(backend, opts),
+    do: ModelAvailability.backend_key(backend) == "codex" and length(Keyword.get(opts, :account_list_fun, &Accounts.list/1).("codex")) > 1
+
+  defp newer_than_limit?(%{observed_at: %DateTime{} = observed_at} = meter, state) do
+    limited_at = parse_time(get_in(state, ["backends", "codex", "limited_observed_at"]))
+
+    not Map.get(meter, :stale, false) and not ModelAvailability.auth_rejected?("codex", state: state) and
+      limited_at != nil and DateTime.compare(observed_at, limited_at) == :gt
+  end
+
+  defp newer_than_limit?(_meter, _state), do: false
 
   defp account_meters(candidates, now, opts) do
     snapshot = Keyword.get(opts, :usage_snapshot, &UsageReadings.snapshot/2)
@@ -346,7 +366,7 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   end
 
   defp meter_reading(%{reading: %{windows: windows}} = entry, now, opts) when is_list(windows) do
-    used = for %{window: window, used_percent: percent} when window in ["five_hour", "seven_day"] and is_number(percent) <- windows, into: %{}, do: {window, percent}
+    used = for %{window: window, used_percent: percent} when window in ["five_hour", "seven_day", "monthly"] and is_number(percent) <- windows, into: %{}, do: {window, percent}
     resets = for %{window: window, resets_at: %DateTime{} = at} <- windows, Map.has_key?(used, window), into: %{}, do: {window, at}
     if used == %{}, do: nil, else: with_age(%{windows: used, resets: resets, source: "meter"}, parse_time(entry[:observed_at]), now, opts)
   end

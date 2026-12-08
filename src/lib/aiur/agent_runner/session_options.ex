@@ -174,9 +174,11 @@ defmodule Aiur.AgentRunner.SessionOptions do
     Enum.filter(names, &MapSet.member?(registered, &1))
   end
 
-  defp account_usages("claude", candidates, opts) do
-    polled = UsageReadings.snapshot("claude", candidates)
-    fetch_usage = Keyword.get(opts, :account_usage_fetcher, &account_usage/1)
+  defp account_usages(backend, candidates, opts) when backend in ["claude", "codex"] do
+    polled = UsageReadings.snapshot(backend, candidates)
+    # An unpolled Codex account stays unknown: reading it would start an app-server.
+    default_fetch = if backend == "claude", do: &account_usage/1, else: fn _name -> nil end
+    fetch_usage = Keyword.get(opts, :account_usage_fetcher, default_fetch)
 
     readings = Map.new(candidates, &{&1, account_usage_reading(&1, polled, fetch_usage)})
     usages = Map.new(readings, fn {name, {usage, _reset_at}} -> {name, usage} end)
@@ -247,7 +249,7 @@ defmodule Aiur.AgentRunner.SessionOptions do
   defp selected_account_env(backend, name) when backend in ["claude", "codex"], do: Accounts.profile_env(backend, name)
   defp selected_account_env(_backend, _name), do: []
 
-  defp put_account_selection_error(session_opts, "claude", :no_available_account, %DateTime{} = reset_at),
+  defp put_account_selection_error(session_opts, backend, :no_available_account, %DateTime{} = reset_at) when backend in ["claude", "codex"],
     do: Keyword.put(session_opts, :account_selection_wait, DateTime.to_iso8601(reset_at))
 
   defp put_account_selection_error(session_opts, _backend, reason, _reset_at),
