@@ -65,6 +65,31 @@ defmodule Aiur.Ownership.SelfRenewalTest do
     assert output =~ "lease: live, expires 2026-12-08T19:52:10Z (heartbeat 2026-12-08T19:22:10Z)"
   end
 
+  test "a read retries a transient GraphQL error and gives up after three", ctx do
+    test = self()
+    failing = :counters.new(1, [])
+
+    flaky = fn limit ->
+      fn request ->
+        :counters.add(failing, 1, 1)
+
+        if :counters.get(failing, 1) <= limit,
+          do: {:ok, %{status: 200, body: %{"errors" => [%{"message" => "Something went wrong"}]}}},
+          else: ctx.github[:request_fun].(request)
+      end
+    end
+
+    opts = &[request_fun: flaky.(&1), token: "t", sleep_fun: fn ms -> send(test, {:slept, ms}) end]
+
+    assert {:ok, %{record: %Record{epoch: 1}}} = GitHubRef.read("o/r", "8041", opts.(2))
+    assert_received {:slept, 250}
+    assert_received {:slept, 1000}
+
+    :counters.put(failing, 1, 0)
+    assert {:unknown, {:graphql, "Something went wrong"}} = GitHubRef.read("o/r", "8041", opts.(99))
+    assert :counters.get(failing, 1) == 3
+  end
+
   test "redispatching an owned ticket reuses the record instead of failing to create it", ctx do
     issue = %Aiur.Issue{id: "n", identifier: "8041", title: "t", state: "in-progress", labels: ["gateway:orangekid"]}
 

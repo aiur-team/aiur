@@ -51,12 +51,30 @@ defmodule Aiur.Ownership.GitHubRef do
          :ok <- validate_ticket(ticket),
          {:ok, token} <- Access.require_token(opts),
          vars = %{"owner" => owner, "name" => name, "qualified" => @prefix <> ticket},
-         {:ok, body} <- graphql(@read_query, vars, :ownership_ref_read, token, opts) do
+         {:ok, body} <- read_head(vars, token, opts, 1) do
       parse_read(body)
     else
       {:error, reason} -> {:unknown, reason}
     end
   end
+
+  # GitHub answers some reads with a transient GraphQL `errors` result (#8799). Nothing else is retried.
+  defp read_head(vars, token, opts, attempt) do
+    case graphql(@read_query, vars, :ownership_ref_read, token, opts) do
+      {:error, {:graphql, _}} = error ->
+        if attempt < Keyword.get(opts, :max_attempts, 3) do
+          _ = backoff(attempt, opts)
+          read_head(vars, token, opts, attempt + 1)
+        else
+          error
+        end
+
+      result ->
+        result
+    end
+  end
+
+  defp backoff(attempt, opts), do: Keyword.get(opts, :sleep_fun, &Process.sleep/1).(Enum.at([0, 250, 1000], attempt, 1000))
 
   @doc """
   Lists every ownership ref under `prefix` (e.g. `"refs/aiur/owners/"`), keyed by ticket.
@@ -305,9 +323,7 @@ defmodule Aiur.Ownership.GitHubRef do
   # that did not apply; transport, 5xx, auth and rate errors are never retried.
   defp retry_or_unknown(ctx, reason, attempt) do
     if retriable?(reason) and attempt < Keyword.get(ctx.opts, :max_attempts, 3) do
-      sleep = Keyword.get(ctx.opts, :sleep_fun, &Process.sleep/1)
-      delay = Enum.at([0, 250, 1000], attempt, 1000)
-      _ = sleep.(delay)
+      _ = backoff(attempt, ctx.opts)
       send_update(ctx, attempt + 1)
     else
       {:unknown, reason}
