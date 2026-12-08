@@ -185,8 +185,8 @@ defmodule Aiur.CiDispatchBoot do
   end
 
   defp assert_dispatch_outcomes(state, report_path) do
-    unless get_in(state.feature_supply, [:sample, :declines, "foreign_owner"]) == 1,
-      do: raise("daemon feature-supply observer did not record the foreign-owner decline: #{inspect(state.feature_supply)}")
+    if Map.has_key?(get_in(state.feature_supply, [:sample, :declines]) || %{}, "foreign_owner"),
+      do: raise("feature supply still declines another instance's label as foreign_owner: #{inspect(state.feature_supply)}")
 
     required_declines = ["101", "103", "106", "107"]
     missing_declines = Enum.reject(required_declines, &Map.has_key?(state.dispatch_declines, &1))
