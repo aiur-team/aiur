@@ -50,12 +50,10 @@ defmodule Aiur.Commands do
   @spec public_v2(Aiur.Decision.t()) :: map()
   defdelegate public_v2(decision), to: Aiur.Commands.Projection
 
-  @spec agent_lifecycle(:acknowledged | :resolved, map(), keyword()) ::
-          {:ok, map()} | {:error, term()}
+  @spec agent_lifecycle(:acknowledged | :resolved, map(), keyword()) :: {:ok, map()} | {:error, term()}
   defdelegate agent_lifecycle(type, payload, opts), to: Aiur.DecisionStore
 
-  @spec agent_lifecycle(:acknowledged | :resolved, map(), keyword(), GenServer.server()) ::
-          {:ok, map()} | {:error, term()}
+  @spec agent_lifecycle(:acknowledged | :resolved, map(), keyword(), GenServer.server()) :: {:ok, map()} | {:error, term()}
   defdelegate agent_lifecycle(type, payload, opts, server), to: Aiur.DecisionStore
   @spec all_asks(String.t()) :: {:ok, [Aiur.Asks.ask()]} | {:error, term()}
   defdelegate all_asks(repo), to: Aiur.Asks, as: :all
