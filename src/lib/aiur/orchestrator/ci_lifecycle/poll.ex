@@ -11,7 +11,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Poll do
   alias Aiur.Orchestrator.CiLifecycle.CancelledMergeGroup
   alias Aiur.Orchestrator.CiLifecycle.Outcome
   alias Aiur.Orchestrator.CiLifecycle.ParkedReadyAlert
-  alias Aiur.Orchestrator.CiLifecycle.{PollRetryEvidence, ResultProjection}
+  alias Aiur.Orchestrator.CiLifecycle.{PhaseShadow, PollRetryEvidence, ResultProjection}
   alias Aiur.Orchestrator.CiLifecycle.PrLessReview
   alias Aiur.Orchestrator.CiLifecycle.Transition
   alias Aiur.Orchestrator.DraftAlertLifecycle
@@ -137,6 +137,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Poll do
     |> note_ci_poll_connectivity(targets, errors)
     |> log_ci_poll_errors(errors)
     |> record_conflict_streaks(results, issues_by_target)
+    |> PhaseShadow.observe(results, issues_by_target)
     |> apply_ci_poll_results(results, issues_by_target, opts)
     |> RestackScheduler.reconcile(Map.values(issues_by_target))
     |> retry_ci_poll_on_errors(errors)
@@ -303,8 +304,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Poll do
     end
   end
 
-  defp ensure_ci_poll_timestamp(%{last_ci_poll_started_at_ms: nil} = state),
-    do: %{state | last_ci_poll_started_at_ms: System.monotonic_time(:millisecond)}
+  defp ensure_ci_poll_timestamp(%{last_ci_poll_started_at_ms: nil} = state), do: %{state | last_ci_poll_started_at_ms: System.monotonic_time(:millisecond)}
 
   defp ensure_ci_poll_timestamp(state), do: state
 

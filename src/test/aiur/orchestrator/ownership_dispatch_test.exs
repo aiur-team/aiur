@@ -191,6 +191,16 @@ defmodule Aiur.Orchestrator.OwnershipDispatchTest do
     assert MapSet.member?(state.claimed, "45")
   end
 
+  test "the unknown-ownership attention names the failure" do
+    issue = own_issue("50")
+    {_store, _read, claim} = stub()
+    :ok = AgentPubSub.subscribe_agent(issue.identifier)
+    run(issue, me(), fn _, _, _ -> {:unknown, {:graphql, "Something went wrong"}} end, claim)
+
+    assert_receive {:alert, %{name: "ticket.50.agent.attention.dispatch-declined", reason: reason}}, 2_000
+    assert reason =~ "ownership check failed" and reason =~ "Something went wrong"
+  end
+
   test "another owner declines quietly: reason recorded, no attention" do
     {store, read, claim} = stub()
     Agent.update(store, &Map.put(&1, "49", record("49", @other, "x")))

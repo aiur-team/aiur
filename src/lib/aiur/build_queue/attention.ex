@@ -16,7 +16,9 @@ defmodule Aiur.BuildQueue.Attention do
     :promoted_unauthorized,
     :write_failed,
     :merged_issue_open,
-    :optimistic_blocker_failed
+    :optimistic_blocker_failed,
+    :marker_write_stuck,
+    :member_dequeued
   ]
   @system_causes [:inputs_unavailable, :store_unavailable, :focus_starved]
   @fields [
@@ -34,7 +36,9 @@ defmodule Aiur.BuildQueue.Attention do
     :action,
     :started,
     :severity,
-    :members
+    :members,
+    :queue,
+    :last_error
   ]
 
   @spec open(atom() | tuple(), String.t() | nil, map()) :: :ok | {:error, term()}
@@ -214,6 +218,7 @@ defmodule Aiur.BuildQueue.Attention do
 
   defp valid_field?({:action, value}), do: value in [:paused_parked, :parked, :none]
   defp valid_field?({:severity, value}), do: value in ["info", "warning"]
+  defp valid_field?({key, value}) when key in [:queue, :last_error], do: is_binary(value)
   defp valid_field?(_), do: false
 
   defp message(:prerequisite_failed, subject, payload) do
@@ -292,6 +297,20 @@ defmodule Aiur.BuildQueue.Attention do
 
   defp message(:focus_starved, _, payload),
     do: "Focus queue has startable members #{Enum.map_join(Map.get(payload, :members, []), ", ", &"##{&1}")} while lower-ranked sets hold slots."
+
+  defp message(:marker_write_stuck, subject, payload) do
+    queue = if name = payload[:queue], do: " in queue #{name}", else: ""
+    error = payload[:last_error] || "none recorded"
+    "build_queue.marker_write_stuck: the queue marker write for ##{subject}#{queue} is still pending (last error: #{error}). Membership is kept and Aiur keeps retrying; check GitHub budget and auth."
+  end
+
+  defp message(:member_dequeued, subject, %{cause: :not_planned}),
+    do: "##{subject} left its build queue: the issue closed without being completed."
+
+  defp message(:member_dequeued, subject, payload) do
+    queue = if name = payload[:queue], do: " #{name}", else: ""
+    "##{subject} left build queue#{queue}: two observations showed it without the queue marker. Run aiur queue add again if that removal was not intended."
+  end
 
   defp message(:write_failed, subject, _),
     do: "Cannot write queue labels on ##{subject}. Check GitHub budget and auth; retry with aiur queue recover."

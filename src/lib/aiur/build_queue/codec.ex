@@ -37,6 +37,7 @@ defmodule Aiur.BuildQueue.Codec do
        target_labels: :strings,
        recorded_at_ms: :nonnegative,
        preexisting_todo?: {:default, :boolean, false},
+       completed_at_ms: {:omit_nil, :nonnegative},
        outcome: :outcome
      ]},
     {:latches, Latch, [key: :key, opened_at_ms: :nonnegative, emitted?: {:default, :boolean, true}]}
