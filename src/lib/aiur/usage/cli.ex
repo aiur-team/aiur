@@ -5,10 +5,10 @@ defmodule Aiur.Usage.CLI do
   alias Aiur.ProviderMeterRefresh
   import Aiur.ControlCLI.Protocol, only: [control_error: 1, exit_marker: 1, guarded: 2]
 
-  @spec rpc(binary() | nil, boolean()) :: :ok
-  def rpc(provider \\ nil, json \\ false) do
+  @spec rpc(binary() | nil, boolean(), boolean()) :: :ok
+  def rpc(provider \\ nil, json \\ false, summary \\ false) do
     guarded("usage", fn ->
-      result = run(provider, json)
+      result = run(provider, json, summary: summary)
       exit_marker(result)
     end)
   end
@@ -52,16 +52,54 @@ defmodule Aiur.Usage.CLI do
 
   def payload(provider, opts \\ [])
   @spec payload(binary() | nil, keyword()) :: {:ok, map()} | {:error, :unknown_provider}
-  def payload(nil, opts), do: {:ok, Aiur.Usage.json_snapshot(opts)}
+  def payload(nil, opts) do
+    %{"providers" => providers} = snapshot = Aiur.Usage.json_snapshot(opts)
+    accounts = accounts_by_harness(opts)
+    {:ok, %{snapshot | "providers" => Map.new(providers, fn {name, item} -> {name, with_accounts(item, accounts[name])} end)}}
+  end
 
   def payload(provider, opts) do
-    with {:ok, item} <- Aiur.Usage.provider(provider, opts), do: {:ok, Aiur.JSONSafe.normalize(%{contract: "aiur.usage", contract_version: 1, provider: item})}
+    with {:ok, item} <- Aiur.Usage.provider(provider, opts) do
+      item = with_accounts(item, accounts_by_harness(opts)[provider])
+      {:ok, Aiur.JSONSafe.normalize(%{contract: "aiur.usage", contract_version: 1, provider: item})}
+    end
   end
+
+  # One row per registered account, from the same rows `aiur accounts` prints (#8807).
+  # `--summary` drops them; a provider without accounts carries no key.
+  defp accounts_by_harness(opts) do
+    if opts[:summary], do: %{}, else: read_accounts(Keyword.get(opts, :account_rows_fun, &account_rows/0))
+  end
+
+  # A broken account registry must not take the provider table down with it.
+  defp read_accounts(rows_fun) do
+    rows_fun.() |> Enum.group_by(& &1.harness, &account/1)
+  rescue
+    _error -> %{}
+  end
+
+  defp account_rows, do: AccountsCLI.rows(nil, &UsageReadings.snapshot_for_accounts/1)
+
+  defp account(row) do
+    %{name: row.name, identity: row[:email], freshness: row[:freshness] || "unavailable", last_error: row[:last_error]}
+    |> Map.merge(Map.new([:remaining_percent, :weekly_percent, :five_hour_percent, :age_ms], &{&1, row[&1]}))
+    |> Map.merge(Map.take(row, [:fix, :duplicate_of]))
+    |> Aiur.JSONSafe.normalize()
+  end
+
+  defp with_accounts(item, nil), do: item
+  defp with_accounts(item, accounts), do: Map.put(item, "accounts", accounts)
 
   @spec render(map(), binary() | nil) :: String.t()
   def render(%{"providers" => snapshot}, nil) do
     header = ["PROVIDER  FRESHNESS  AGE       SOURCE"]
-    rows = Enum.map(Aiur.Usage.providers(), fn provider -> row(provider, Map.fetch!(snapshot, Atom.to_string(provider))) end)
+
+    rows =
+      Enum.flat_map(Aiur.Usage.providers(), fn provider ->
+        record = Map.fetch!(snapshot, Atom.to_string(provider))
+        [row(provider, record) | account_lines(record)]
+      end)
+
     Enum.join(header ++ rows ++ UsageReadings.failure_lines(), "\n")
   end
 
@@ -74,8 +112,36 @@ defmodule Aiur.Usage.CLI do
     details = Enum.join(details ++ github_caller_lines(callers), "\n")
     details = if provider == "netlify", do: netlify_summary(item["fields"]) <> if(details == "", do: "", else: "\n" <> details), else: details
     details = if provider == "openrouter", do: openrouter_summary(item["fields"]), else: details
-    if details == "", do: header, else: header <> "\n" <> details
+    Enum.join([header | account_lines(item)] ++ if(details == "", do: [], else: [details]), "\n")
   end
+
+  defp account_lines(item), do: Enum.map(Map.get(item, "accounts", []), &account_line/1)
+
+  defp account_line(account) do
+    [
+      "  " <> account["name"],
+      account["identity"] || "identity unknown",
+      percent(account["remaining_percent"], "left"),
+      "weekly " <> percent(account["weekly_percent"], "used"),
+      "5h " <> percent(account["five_hour_percent"], "used"),
+      account["freshness"],
+      "age " <> short_age(account["age_ms"]),
+      account["last_error"] && "last error " <> account["last_error"],
+      account["duplicate_of"] && "duplicate of " <> account["duplicate_of"],
+      account["fix"] && "fix: " <> account["fix"]
+    ]
+    |> Enum.filter(& &1)
+    |> Enum.join("  ")
+  end
+
+  # An account with no reading says so; it never prints as 0.
+  defp percent(value, suffix) when is_number(value), do: "#{round(value)}% #{suffix}"
+  defp percent(_value, suffix), do: "unknown #{suffix}"
+
+  defp short_age(ms) when is_integer(ms) and ms < 60_000, do: "#{div(ms, 1_000)}s"
+  defp short_age(ms) when is_integer(ms) and ms < 3_600_000, do: "#{div(ms, 60_000)}m"
+  defp short_age(ms) when is_integer(ms), do: "#{div(ms, 3_600_000)}h"
+  defp short_age(_ms), do: "unknown"
 
   defp github_caller_lines(callers) do
     Enum.map(callers, fn row ->

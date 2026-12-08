@@ -115,6 +115,10 @@ html .lr.completed :is(.c-id, .c-tt, .c-ep, .lr-mu, .c-ag) { color: var(--fg) !i
 .bd-card .bd-status > span:has(.bd-hold) { white-space: normal; overflow: visible; }
 .bd-hold { color: inherit; text-decoration: underline; }
 .ax-ln.acct { margin-top: 3px; }
+/* #8807: a login line carries its account, freshness and age under the bar. */
+.ax-ln.by { height: auto; row-gap: 2px; }
+.ax-acc { grid-column: 1 / -1; font: 500 .58rem/1.2 "JetBrains Mono", monospace; color: var(--muted); overflow-wrap: anywhere; }
+.ax-worst { font: 600 .62rem/1.4 "JetBrains Mono", monospace; color: var(--muted); }
 
 /* #7763 experiment: compact APIS / MODELS meters pinned under the desktop nav links. */
 .aiur-shell__rail { display: contents; }
@@ -138,3 +142,7 @@ html .lr.completed :is(.c-id, .c-tt, .c-ep, .lr-mu, .c-ag) { color: var(--fg) !i
 .ax-nl .ax-bar { height: 4px; border-radius: 2px; }
 .ax-np { font: .6rem "JetBrains Mono", monospace; color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ax-np.hi { color: var(--attn-ink); } .ax-np.max { color: var(--block-ink); }
+.ax-nl.by { height: auto; row-gap: 0; }
+.ax-nl .ax-acc { grid-column: 2 / -1; }
+.ax-nhd { display: flex; align-items: center; gap: .4rem; height: 18px; font: .6rem "JetBrains Mono", monospace; color: var(--muted); white-space: nowrap; }
+.ax-nhd b { color: var(--fg); }

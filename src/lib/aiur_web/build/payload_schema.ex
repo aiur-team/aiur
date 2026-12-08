@@ -240,8 +240,8 @@ defmodule AiurWeb.Build.PayloadSchema do
       "hue" => nullable(:number),
       "tag" => nullable(:string),
       "accounts" => nullable(list(:string)),
-      "session" => nullable(object(window(), ~w(resets notes))),
-      "weekly" => nullable(object(window(), ~w(resets notes))),
+      "session" => nullable(object(account_window(), ~w(resets notes seen states))),
+      "weekly" => nullable(object(account_window(), ~w(resets notes seen states))),
       "credits" => nullable(object(%{"pct" => nullable({:range, 0, 100}), "left" => :string, "tip" => list({:pair, :string})})),
       "none" => :boolean,
       "lines" => nullable(list(object(line(), ~w(resets notes usd)))),
@@ -255,6 +255,7 @@ defmodule AiurWeb.Build.PayloadSchema do
   end
 
   defp window, do: %{"acc" => list(nullable({:range, 0, 100})), "resets" => list(nullable(:integer)), "notes" => list(nullable(:string)), "reset_at" => nullable(:integer), "win" => nullable(:string)}
+  defp account_window, do: Map.merge(window(), %{"seen" => list(nullable(:integer)), "states" => list(:string)})
   defp line, do: Map.merge(window(), %{"tag" => :string, "tip" => list({:pair, :string}), "hold_until" => nullable(:integer), "usd" => nullable(:string)})
   defp envelope, do: %{"v" => {:literal, 1}, "kind" => enum(~w(snapshot diff earlier ticket)), "epoch" => :string, "generation" => :nonnegative, "now" => :integer}
 

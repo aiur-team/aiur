@@ -34,7 +34,7 @@ function wireUsagePop(host) {
 }
 function needsTick(u) {
   return u?.state === 'authorized' && [...u.apis, ...u.providers].some(p =>
-    (p.stale && p.observed_at != null) || [p.session, p.weekly, ...(p.lines ?? [])].some(w => w && (w.reset_at != null || w.hold_until != null)));
+    (p.stale && p.observed_at != null) || p.session?.seen?.some(at => at != null) ||[p.session, p.weekly, ...(p.lines ?? [])].some(w => w && (w.reset_at != null || w.hold_until != null)));
 }
 export function fitResets() {
   $$('.ax-uc', $('#bd-usage', ctx.root)).forEach(sec => {

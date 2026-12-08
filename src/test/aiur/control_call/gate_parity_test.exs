@@ -101,7 +101,7 @@ defmodule Aiur.ControlCall.GateParityTest do
     {:agent, :recover_workspace, [2], ~w(workspace-recover)},
     {:handoff, :agents, [0, 1], ~w(agents)},
     {:session, :rpc, [1], ~w(executor-session)},
-    {:usage, :rpc, [2], ~w(usage)},
+    {:usage, :rpc, [2, 3], ~w(usage)},
     {:usage, :refresh_codex, [0], ~w(usage)},
     {:capacity, :rpc, [1], ~w(capacity)},
     {:usage, :legacy_accounts, [2], ~w(accounts)},
