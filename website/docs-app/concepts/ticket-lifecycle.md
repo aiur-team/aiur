@@ -24,9 +24,11 @@ On GitHub, Aiur can write the status of each open issue as one label:
 `status:open`, `status:in_progress`, `status:blocked` or `status:deferred`.
 The writes are opt-in: set
 [`tracker.github.status_labels`](/reference/configuration-tracker) to `true`
-and restart the daemon. Turn it on only after every daemon that reads these
-issues runs a build that writes the labels too; an older build reads the label
-first and would see a stale status.
+and restart the daemon.
+
+Turn it on only after every daemon that reads these issues runs a build that
+writes the labels too. An older build reads the label first and would see a
+stale status.
 
 When it is on, each state or hold-marker write queues a correction, and a
 background sync applies it shortly after, so the write itself makes no extra

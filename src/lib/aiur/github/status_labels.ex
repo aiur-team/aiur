@@ -14,8 +14,22 @@ defmodule Aiur.GitHub.StatusLabels do
 
   alias Aiur.GitHub.{Client, IssuePayload, LabelNames}
 
+  @server :aiur_status_label_sync
   @written ~w(open in_progress blocked deferred)
   @known ["closed" | @written]
+
+  @doc "The registered name of the process that applies queued status label syncs."
+  @spec server() :: atom()
+  def server, do: @server
+
+  @doc """
+  Queues `issue_id` for a status label sync without any GitHub call.
+
+  `Aiur.TicketLedger.StatusLabelSync` registers as `server/0` while
+  `tracker.github.status_labels` is on; when it is not running this is a no-op.
+  """
+  @spec request_sync(String.t(), GenServer.server()) :: :ok
+  def request_sync(issue_id, server \\ @server) when is_binary(issue_id), do: GenServer.cast(server, {:request, issue_id})
 
   @doc "The status labels Aiur writes."
   @spec labels() :: [String.t()]

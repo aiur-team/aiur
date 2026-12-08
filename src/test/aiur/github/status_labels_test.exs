@@ -138,7 +138,7 @@ defmodule Aiur.GitHub.StatusLabelsTest do
     setup do
       prior = Application.get_env(:aiur, :github_client_module)
       Application.put_env(:aiur, :github_client_module, Client)
-      Process.register(self(), StatusLabelSync)
+      Process.register(self(), StatusLabels.server())
 
       on_exit(fn ->
         if prior, do: Application.put_env(:aiur, :github_client_module, prior), else: Application.delete_env(:aiur, :github_client_module)
@@ -181,7 +181,17 @@ defmodule Aiur.GitHub.StatusLabelsTest do
     end
 
     defp child_modules do
-      opts = [interactive_cli?: true, headless?: false, dashboard?: false, tailscale_funnel?: false, recording?: false, executor_mode?: false, ls_remote_ticker?: false, build_index?: false, repository_services?: true]
+      opts = [
+        interactive_cli?: true,
+        headless?: false,
+        dashboard?: false,
+        tailscale_funnel?: false,
+        recording?: false,
+        executor_mode?: false,
+        ls_remote_ticker?: false,
+        build_index?: false,
+        repository_services?: true
+      ]
 
       for spec <- Aiur.Application.child_specs(opts), match?(%{id: _}, spec), do: spec.id
     end
@@ -221,8 +231,8 @@ defmodule Aiur.GitHub.StatusLabelsTest do
     test "backfills mismatched tickets one at a time and serves requests first" do
       pid = start_sync(%Snapshot{status: :available, tickets: @tickets}, interval_ms: 200)
       assert_receive {:sync, "2", "agent"}
-      StatusLabelSync.request("9", pid)
-      StatusLabelSync.request("9", pid)
+      StatusLabels.request_sync("9", pid)
+      StatusLabels.request_sync("9", pid)
       assert_receive {:sync, "9", "agent"}, 1_000
       assert_receive {:sync, "3", "agent"}, 1_000
       refute_receive {:sync, _, _}, 300
@@ -239,12 +249,13 @@ defmodule Aiur.GitHub.StatusLabelsTest do
 
     test "turning the flag off stops writes" do
       pid = start_sync(%Snapshot{status: :available, tickets: @tickets}, enabled?: fn -> false end)
-      StatusLabelSync.request("9", pid)
+      StatusLabels.request_sync("9", pid)
       refute_receive {:sync, _, _}, 300
     end
 
     test "a raising sync is logged and the queue keeps draining" do
       test = self()
+
       sync = fn
         "2", _prefix -> raise "boom"
         id, prefix -> send(test, {:sync, id, prefix})
@@ -255,6 +266,5 @@ defmodule Aiur.GitHub.StatusLabelsTest do
         assert_receive {:sync, "3", "agent"}, 1_000
       end)
     end
-
   end
 end

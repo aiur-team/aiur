@@ -6,8 +6,8 @@ defmodule Aiur.TicketLedger.StatusLabelSync do
   `status:*` write, so no GitHub call lands on the orchestrator's transition
   path:
 
-    * `request/1` (sent by `Aiur.GitHub.Tracker` after a relevant lifecycle
-      write) queues one issue. Requests for a queued issue coalesce.
+    * `Aiur.GitHub.StatusLabels.request_sync/1` (sent by `Aiur.GitHub.Tracker`
+      after a relevant lifecycle write) queues one issue. Requests for a queued issue coalesce.
     * Each available open-ticket listing replaces the backfill queue with the
       tickets whose listed labels disagree with their derived status. This
       covers issues from before the label existed and issues relabelled
@@ -39,17 +39,12 @@ defmodule Aiur.TicketLedger.StatusLabelSync do
   end
 
   @doc false
+  @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts) do
-    case Keyword.get(opts, :name, __MODULE__) do
+    case Keyword.get(opts, :name, StatusLabels.server()) do
       nil -> GenServer.start_link(__MODULE__, opts)
       name -> GenServer.start_link(__MODULE__, opts, name: name)
     end
-  end
-
-  @doc "Queues `issue_id` for a status label sync. A no-op when the sync is not running."
-  @spec request(String.t(), GenServer.server()) :: :ok
-  def request(issue_id, server \\ __MODULE__) when is_binary(issue_id) do
-    GenServer.cast(server, {:request, issue_id})
   end
 
   @impl true

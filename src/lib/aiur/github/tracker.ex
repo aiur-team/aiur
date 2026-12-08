@@ -19,7 +19,6 @@ defmodule Aiur.GitHub.Tracker do
   alias Aiur.Issue
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.TestTicketScope
-  alias Aiur.TicketLedger.StatusLabelSync
 
   @impl Aiur.Tracker.IssueTracker
   def config_module, do: Aiur.GitHub.Config
@@ -465,11 +464,11 @@ defmodule Aiur.GitHub.Tracker do
 
   # Keeps the Beads `status:*` label in step with each lifecycle write (#8626)
   # when `tracker.github.status_labels` is on. The sync runs in
-  # `StatusLabelSync`, so the orchestrator's transition path makes no extra
+  # the ledger's status label sync, so the orchestrator's transition path makes no extra
   # GitHub call and a slow or failed sync cannot delay it.
   defp sync_status(result, issue_id, label \\ nil) do
     if result == :ok and Config.status_labels?() and (is_nil(label) or StatusLabels.relevant?(label, Config.label_prefix())),
-      do: StatusLabelSync.request(issue_id)
+      do: StatusLabels.request_sync(issue_id)
 
     result
   end
