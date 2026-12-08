@@ -242,6 +242,15 @@ and healthy the choice equals the static order. As under `headroom`, a recently
 explored unknown account and one with 10% or less left in any window go last
 within their class.
 
+The burn rate is learned from two readings of an account around agents
+dispatched to it; `default_burn_percent_per_hour` stands in until then. Claude
+and Codex learn it with no `billing` declared; the holds that measure it do
+not count against a `reserve`.
+
+A declared `metered` or
+`prepaid` source learns none and stays `metered`. Learned burn is held in
+memory, so it starts again after a daemon restart.
+
 A `model:` pin keeps its backend, and smart orders that backend's accounts. A
 turn handoff still picks the least-used account, as described above.
 
