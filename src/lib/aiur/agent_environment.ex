@@ -7,13 +7,14 @@ defmodule Aiur.AgentEnvironment do
   credential names in `Aiur.AgentEnvironment.Names`.
   """
 
-  alias Aiur.AgentEnvironment.{CredentialScrub, Names, ShellScrub, WorkspaceEnv}
+  alias Aiur.AgentEnvironment.{CredentialScrub, Names, ShellScrub, WorkerPriority, WorkspaceEnv}
 
   defdelegate erlang_distribution_env_name?(name), to: ShellScrub
   defdelegate scrub_shell_command(command, opts \\ []), to: ShellScrub
   defdelegate shell_startup_env, to: ShellScrub
   defdelegate shell_startup_env_name?(name), to: ShellScrub
   defdelegate system_shell_startup_env, to: ShellScrub
+  defdelegate worker_launch(executable, args, opts \\ []), to: WorkerPriority, as: :wrap
   defdelegate port_shell_startup_env, to: ShellScrub
   defdelegate shell_startup_prefix(opts \\ []), to: ShellScrub
   defdelegate scrub_shell_prefix(opts \\ []), to: ShellScrub

@@ -172,3 +172,4 @@ classification is by module role, not a line-by-line audit; the follow-up ticket
 | 156 | `Aiur.Signal.StoreOutage` | machine | Owns the daemon-wide outage timer table, with entries scoped by project and store. | #8620 |
 | 157 | `Aiur.Orchestrator.OperatorHoldSweep` | per-project | Reads and expires operator holds for one tracker repository. | #8621 |
 | 158 | `Aiur.Gateway.SnapshotCache` | machine | Refreshes peer snapshots and publishes them for every repository on the gateway. | #8529 |
+| 159 | `Aiur.FileSnapshotCache` | machine | Owns the daemon-wide ETS cache of parsed state files, keyed by absolute path. | #8713 |
