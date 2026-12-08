@@ -26,16 +26,16 @@ defmodule Aiur.Ownership do
     if Keyword.get_lazy(opts, :ownership_enabled, &enabled?/0) do
       gate(issue, opts)
     else
-      case {legacy_owner(issue, opts), Placement.check(issue, opts)} do
-        {label, _} when is_binary(label) -> {:declined, :not_owner, {:legacy_label, label}}
-        {nil, :unchanged} -> :disabled
-        {nil, {:hold, reason}} -> {:declined, :placement, reason}
+      # Off means no ownership hold of any kind, labels included (#8794).
+      case Placement.check(issue, opts) do
+        :unchanged -> :disabled
+        {:hold, reason} -> {:declined, :placement, reason}
       end
     end
   end
 
-  # Compatibility alias for one release (#8625): another prefix's active state label, such as
-  # `nuc:in-progress`, holds a ticket that has no lease yet. Remove with the `nuc:*` family.
+  # Compatibility alias for one release (#8625), `github` only: another prefix's active state label,
+  # such as `nuc:in-progress`, holds a ticket that has no lease yet. Remove with the `nuc:*` family.
   defp legacy_owner(issue, opts), do: Keyword.get(opts, :legacy_owner_fun, &LeaseGate.legacy_owner/1).(issue)
 
   @doc "Durable owner of the ticket from the GitHub ref, or `:unknown` when absent, released or unreadable."

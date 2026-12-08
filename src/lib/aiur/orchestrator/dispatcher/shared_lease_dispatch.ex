@@ -20,6 +20,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   alias Aiur.Orchestrator.Dispatcher.Selection
   alias Aiur.Orchestrator.{DispatchPolicy, HostedModeCheck, OptimisticDispatch, PauseGuard, Reconciler, Slots, State, TrackerTasks}
   alias Aiur.Ownership.Fence
+  alias Aiur.Ownership.LabelHold
   alias Aiur.Signal
   alias Aiur.Toolchain
 
@@ -151,7 +152,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   defp apply_admission(state, issue, _selected, _launch, result) do
     case result do
       {:deny, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, {:capacity_denied, reason}, false)
-      {:declined, :not_owner, _} -> Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_not_owner, false)
+      {:declined, :not_owner, holder} -> decline_not_owner(state, issue, holder)
       {:declined, :ambiguous, _} -> Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_ambiguous, false)
       {:declined, :placement, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, {:placement, reason}, false)
       {:declined, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, reason, false)
@@ -159,6 +160,14 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
       {:declined, :unknown, reason} -> admission_unavailable(state, issue, :ownership_unknown, reason)
       {:error, reason} -> admission_unavailable(state, issue, :ownership_unknown, reason)
     end
+  end
+
+  # Logged once per decline, not per poll: the reason atom alone cannot say who holds the ticket.
+  defp decline_not_owner(state, issue, holder) do
+    if state.dispatch_declines[issue.id] != :ownership_not_owner,
+      do: Logger.info("Dispatch held by #{LabelHold.describe(holder)} for #{State.issue_context(issue)}")
+
+    Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_not_owner, false)
   end
 
   defp admission_unavailable(state, issue, decline, reason) do
