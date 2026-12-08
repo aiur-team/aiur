@@ -282,6 +282,11 @@ The daemon needs Node.js 22.18 or later on its PATH.
 interrupted tracker write. `released` means queued for normal dispatch. Read the
 returned `ticket_status` URL for worker state and `thread` for the transcript.
 
+To settle a reservation when the worker goes idle, [settle the cap](/guide/dashboard-and-telemetry#settling-a-cap)
+instead of deleting it. A settled cap refuses messages with 409 `spend_cap_settled`
+and blocks reactivation from every client until a cap under a new
+`reservation_id` replaces it. An idle or status read alone is not a fence.
+
 A hold expires after
 [`held_conversation_ttl_seconds`](/reference/configuration-daemon#top-level)
 (default 3,600 seconds). Release and message calls for an expired hold return

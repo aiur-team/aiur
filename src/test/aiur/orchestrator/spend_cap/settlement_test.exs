@@ -54,11 +54,16 @@ defmodule Aiur.Orchestrator.SpendCap.SettlementTest do
     assert Store.settle(store, "5693", "res-0") == {:error, :reservation_mismatch}
     assert Store.settle(store, "5694", nil) == {:error, :spend_cap_not_found}
 
-    send(store, {:running_changed, [%{status: :running, identifier: "5693", tracker_identity: identity}]})
+    send(store, {:running_changed, [%{status: :running, work_state: :working, identifier: "5693", tracker_identity: identity}]})
     assert Store.settle(store, "5693", "res-1") == {:error, :agent_running}
 
-    send(store, {:running_changed, [%{status: :deactivated, identifier: "5693", tracker_identity: identity}]})
+    # An idle held conversation keeps its running entry with a deactivated work state.
+    idle = [%{status: :running, work_state: :deactivated, identifier: "5693", tracker_identity: identity}]
+    send(store, {:running_changed, idle})
     assert {:ok, %{"state" => "settled"}} = Store.settle(store, "5693", "res-1")
+    send(store, {:running_changed, idle})
+    assert {:ok, %{"state" => "settled"}} = Store.get(store, "5693")
+    refute_received {:stopped, _identity, _reason}
   end
 
   test "a turn that starts on a settled ticket is stopped", %{dir: dir} do
@@ -68,7 +73,7 @@ defmodule Aiur.Orchestrator.SpendCap.SettlementTest do
     assert {:ok, _settled} = Store.settle(store, "5693", "res-1")
     refute_received {:stopped, _identity, _reason}
 
-    send(store, {:running_changed, [%{status: :running, identifier: "5693", tracker_identity: identity}]})
+    send(store, {:running_changed, [%{status: :running, work_state: :working, identifier: "5693", tracker_identity: identity}]})
     assert_receive {:stopped, ^identity, :spend_cap_settled}, 1_000
   end
 

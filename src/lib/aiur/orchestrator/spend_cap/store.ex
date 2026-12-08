@@ -102,6 +102,7 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
       effect_retry_counts: %{},
       running_keys: MapSet.new(),
       running_identifiers: MapSet.new(),
+      active_turns: MapSet.new(),
       refresh_scheduled?: false,
       partial_alerted: MapSet.new(),
       usage_fun: Keyword.get(opts, :usage_fun, &Runtime.usage/1),
@@ -245,7 +246,7 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
 
   def handle_info({:running_changed, summaries}, state) when is_list(summaries) do
     {running_keys, running_identifiers} = Runtime.running_records(summaries)
-    state = Map.merge(state, %{running_keys: running_keys, running_identifiers: running_identifiers})
+    state = Map.merge(state, %{running_keys: running_keys, running_identifiers: running_identifiers, active_turns: Settlement.active_turns(summaries)})
     {:noreply, state |> Settlement.stop_settled_turns() |> schedule_refresh()}
   end
 
@@ -325,7 +326,7 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
 
   defp refreshable?(_state, _key, %Record{state: fenced}) when fenced in [:budget_exhausted, :settled], do: false
   defp refreshable?(_state, _key, %Record{state: :unavailable}), do: true
-  defp refreshable?(state, key, %Record{} = record), do: Settlement.running?(state, key, record)
+  defp refreshable?(state, key, %Record{} = record), do: MapSet.member?(state.running_keys, key) or MapSet.member?(state.running_identifiers, record.identity.identifier)
 
   defp refresh_one(state, _key, %Record{state: :budget_exhausted} = record), do: {record, state}
 

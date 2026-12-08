@@ -297,7 +297,7 @@ The deprecated `aiur ticket-usage <ticket> --json` command keeps its per-ticket 
 
 ### Per-ticket spend caps
 
-`PUT /api/v1/<ticket>/spend-cap` with `{"amount":"1.25","currency":"USD"}` sets an exact USD cap for one GitHub issue. `GET` reads it and `DELETE` clears it.
+`PUT /api/v1/<ticket>/spend-cap` with `{"amount":"1.25","currency":"USD"}` sets an exact USD cap for one GitHub issue. `GET` reads it and `DELETE` clears an active cap.
 
 Reads and writes use the repository-qualified tracker identity, so a same-numbered issue in another repository never shares the cap or spend. Writes require dashboard authentication, the normal same-origin `X-Aiur-Request: 1` protection, and a writable dashboard.
 
@@ -314,6 +314,18 @@ If the spend-cap store cannot load, persist or subscribe, the ten-minute limit a
 When known spend reaches the cap, Aiur persists `state` and `end_state` as `budget_exhausted` before stopping that ticket's agent. It then publishes `ticket.<id>.usage.spend_cap_reached` with contract `aiur.ticket_spend_cap_reached` version 1 and transitions the ticket to terminal state `agent:budget-exhausted`.
 
 The persisted exhaustion fence prevents redispatch while those effects complete or retry. An exhausted cap cannot be raised or cleared, so the fence stays after the terminal tracker transition succeeds. It also refuses [held conversation](/concepts/conversations#private-held-starts) messages and agent reactivation.
+
+#### Settling a cap
+
+A consumer that reserves money per turn can settle the cap so no later turn runs without a new reservation:
+
+1. Set the cap with an opaque `reservation_id` of 1–128 letters, digits, or `._:-`: `PUT` with `{"amount":"1.00","currency":"USD","reservation_id":"res-1"}`.
+2. When the ticket's agent is idle, `POST /api/v1/<ticket>/spend-cap/settle` with `{"reservation_id":"res-1"}`. The response has `state: "settled"`, `settled_at`, and the frozen `spent_amount` to settle against. A repeated settle returns the same record.
+3. To allow another turn, `PUT` a cap with a different `reservation_id`. Spend counts the whole ticket, so set `amount` to the settled spend plus the new budget.
+
+A settled cap fences every path: dispatch, agent reactivation (worker messages from any client, voice, the outbox), and [held conversation](/concepts/conversations#private-held-starts) messages and releases all wait or return 409 `spend_cap_settled`. `DELETE` returns 409 `spend_cap_settled`, and a `PUT` without a new `reservation_id` returns 409 `fresh_reservation_required`. If a turn admitted just before the settle starts, Aiur stops it.
+
+Settle returns 409 `agent_running` while a turn is running, 409 `reservation_mismatch` when `reservation_id` names a different reservation, and 503 while spend is unavailable. Retry after the turn ends or evidence recovers. An exhausted cap is already fenced, so settle returns it unchanged.
 
 The TypeScript types, JSON Schemas, and golden fixtures for both payloads live in `@aiur/contracts` as `TicketSpendCap` and `TicketSpendCapReached`.
 

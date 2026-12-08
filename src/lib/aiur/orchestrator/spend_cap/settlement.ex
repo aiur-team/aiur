@@ -11,6 +11,9 @@ defmodule Aiur.Orchestrator.SpendCap.Settlement do
   require Logger
 
   alias Aiur.Orchestrator.SpendCap.Record
+  alias Aiur.TrackerIdentity
+
+  @idle_work_states [:deactivated, :done]
 
   @type error :: :agent_running | :reservation_mismatch | :spend_cap_unavailable | :invalid_reservation_id
 
@@ -51,10 +54,25 @@ defmodule Aiur.Orchestrator.SpendCap.Settlement do
   def replace?(%Record{state: :settled, reservation_id: settled}, reservation_id), do: is_binary(reservation_id) and reservation_id != settled
   def replace?(_record, _reservation_id), do: true
 
-  @doc "Whether the store currently sees a running turn for this record."
+  @doc """
+  Record keys and identifiers with a live turn. A deactivated or finished agent
+  keeps a running entry while it idles, but it cannot spend until it is
+  reactivated, and reactivation goes through admission.
+  """
+  @spec active_turns([map()]) :: MapSet.t()
+  def active_turns(summaries) do
+    for %{status: :running} = summary <- summaries, Map.get(summary, :work_state) not in @idle_work_states, into: MapSet.new() do
+      case summary do
+        %{tracker_identity: %TrackerIdentity{} = identity} -> Record.key(identity)
+        %{identifier: identifier} -> identifier
+      end
+    end
+  end
+
+  @doc "Whether the store currently sees a live turn for this record."
   @spec running?(map(), tuple(), Record.t()) :: boolean()
   def running?(state, key, %Record{} = record) do
-    MapSet.member?(state.running_keys, key) or MapSet.member?(state.running_identifiers, record.identity.identifier)
+    MapSet.member?(state.active_turns, key) or MapSet.member?(state.active_turns, record.identity.identifier)
   end
 
   @doc """
