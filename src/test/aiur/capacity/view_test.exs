@@ -238,8 +238,8 @@ defmodule Aiur.Capacity.ViewTest do
     end
 
     test "headroom keeps backend order rather than ranking every account together" do
-      view = View.build(opts(routes: ["codex", "claude"], priority: ["codex", "claude"], priority_backends: ["codex", "claude"]))
-      assert ["codex", "claude/default"] = Enum.map(view.selection.effective_order, & &1.entry)
+      view = View.build(opts(routes: ["claude", "codex"], priority: ["claude", "codex"], priority_backends: ["claude", "codex"]))
+      assert ["claude/default", "codex"] = Enum.map(view.selection.effective_order, & &1.entry)
     end
 
     test "headroom reports the same surface with policy headroom" do
