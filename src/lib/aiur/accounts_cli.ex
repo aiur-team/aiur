@@ -64,8 +64,7 @@ defmodule Aiur.AccountsCLI do
     Enum.map(accounts, fn account ->
       kept = duplicates[{account.harness, account.name}]
       key = meter_key(account, registered)
-      # A polled meter outranks the backend ledger.
-      ledger? = daemon_available? and is_nil(kept) and is_nil(key) and Aiur.CodingAgent.family_for(account.harness) != "claude" and Map.get(per_harness, account.harness) == 1
+      ledger? = daemon_available? and is_nil(kept) and ledger_only?(account, key, per_harness)
 
       account
       |> account_row(key, snapshots, daemon_available?)
@@ -73,6 +72,10 @@ defmodule Aiur.AccountsCLI do
       |> flag(kept, daemon_available? and unconfigured?(account, declared[account.harness]))
     end)
   end
+
+  # A polled meter outranks the backend ledger.
+  defp ledger_only?(%{harness: harness}, nil, per_harness), do: Aiur.CodingAgent.family_for(harness) != "claude" and Map.get(per_harness, harness) == 1
+  defp ledger_only?(_account, _key, _per_harness), do: false
 
   # With no `agent.accounts.claude`, only `default` is polled.
   defp unconfigured?(%{harness: "claude", name: name}, []), do: name != "default"
