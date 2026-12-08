@@ -263,10 +263,17 @@ defmodule Aiur.BuildOrder.ComponentTest do
           Aiur.Gateway.SnapshotCache
         ]
 
+    fence_socket =
+      Supervisor.child_spec(
+        {Aiur.GitHub.AgentBudgetSocket, name: Aiur.Ownership.FenceSocket, socket_path: Aiur.GitHub.AgentBudgetSocket.fence_socket_path(), command_fun: &Aiur.Ownership.FenceCommand.serve/1},
+        id: Aiur.Ownership.FenceSocket
+      )
+
     expected =
-      Enum.map(expected, fn
-        :reason_label_retirement -> ReasonLabelRetirement.primary_child(&Aiur.OpenTicketSource.subscribe/0, &Aiur.OpenTicketSource.snapshot/0)
-        child -> child
+      Enum.flat_map(expected, fn
+        :reason_label_retirement -> [ReasonLabelRetirement.primary_child(&Aiur.OpenTicketSource.subscribe/0, &Aiur.OpenTicketSource.snapshot/0)]
+        Aiur.BuildOrder.Estimates -> [Aiur.Ownership.Fence, fence_socket, Aiur.BuildOrder.Estimates]
+        child -> [child]
       end)
 
     assert Aiur.Application.child_specs(@opts) == expected
