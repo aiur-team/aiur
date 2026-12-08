@@ -448,12 +448,9 @@ defmodule Aiur.Application.Children do
   end
 
   defp reason_label_retirement_child(true, []),
-    do: for(module <- [ReasonLabelRetirement | status_label_sync()], do: module.primary_child(&Aiur.OpenTicketSource.subscribe/0, &Aiur.OpenTicketSource.snapshot/0))
+    do: for(module <- [ReasonLabelRetirement, Aiur.TicketLedger.StatusLabelSync], do: module.primary_child(&Aiur.OpenTicketSource.subscribe/0, &Aiur.OpenTicketSource.snapshot/0))
 
   defp reason_label_retirement_child(_github?, _projects), do: nil
-
-  # Beads status:* label writes are opt-in (#8626).
-  defp status_label_sync, do: if(Aiur.GitHub.Config.status_labels?(), do: [Aiur.TicketLedger.StatusLabelSync], else: [])
 
   defp executor_sweep_children do
     if AiurConfig.tracker_kind() == "github", do: [Aiur.ExecutorSweep], else: []

@@ -31,10 +31,11 @@ defmodule Aiur.TicketLedger.StatusLabelSync do
   @interval_ms 10_000
   @request_interval_ms 1_000
 
-  @doc false
-  @spec primary_child((-> :ok | {:error, term()}), (-> Snapshot.t())) :: Supervisor.child_spec()
+  @doc "The child spec, or `nil` while `tracker.github.status_labels` is off so no sync runs."
+  @spec primary_child((-> :ok | {:error, term()}), (-> Snapshot.t())) :: Supervisor.child_spec() | nil
   def primary_child(subscribe, snapshot) do
-    Supervisor.child_spec({__MODULE__, subscribe: subscribe, snapshot: snapshot}, id: __MODULE__, restart: :temporary)
+    if GitHubConfig.status_labels?(),
+      do: Supervisor.child_spec({__MODULE__, subscribe: subscribe, snapshot: snapshot}, id: __MODULE__, restart: :temporary)
   end
 
   @doc false
