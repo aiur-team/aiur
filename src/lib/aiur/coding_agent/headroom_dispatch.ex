@@ -286,8 +286,7 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
 
     names =
       if configured != [] and multi_account?(harness, opts) do
-        registered = MapSet.new(list_accounts.(harness), & &1.name)
-        Availability.skip_unavailable(harness, Enum.filter(configured, &MapSet.member?(registered, &1)))
+        Availability.skip_unavailable(harness, Accounts.usable_names(harness, configured, list_accounts))
       else
         []
       end

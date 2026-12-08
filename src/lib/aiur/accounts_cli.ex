@@ -46,8 +46,8 @@ defmodule Aiur.AccountsCLI do
 
   defp build_rows(harness, snapshot_fun, daemon_available?, ledger_fun) do
     accounts = Accounts.list(harness)
-    per_harness = Enum.frequencies_by(accounts, & &1.harness)
-    keys = for account <- accounts, key = meter_key(account, per_harness), do: key
+    registered = Enum.frequencies_by(accounts, & &1.harness)
+    keys = for account <- accounts, key = meter_key(account, registered), do: key
 
     snapshots =
       if is_function(snapshot_fun, 1) do
@@ -56,24 +56,87 @@ defmodule Aiur.AccountsCLI do
         snapshot_fun
       end
 
+    declared = Map.new(accounts, &{&1.harness, Accounts.declared_names(&1.harness)})
+    duplicates = Accounts.duplicates(accounts, &Map.get(declared, &1, []))
+    # A second profile of one login is the same quota, not a second account.
+    per_harness = accounts |> Enum.reject(&Map.has_key?(duplicates, {&1.harness, &1.name})) |> Enum.frequencies_by(& &1.harness)
+
     Enum.map(accounts, fn account ->
-      ledger? = daemon_available? and Aiur.CodingAgent.family_for(account.harness) != "claude" and Map.get(per_harness, account.harness) == 1
-      account |> account_row(meter_key(account, per_harness), snapshots, daemon_available?) |> with_ledger(ledger? && ledger_fun.(account.harness))
+      kept = duplicates[{account.harness, account.name}]
+      key = meter_key(account, registered)
+      # A polled meter outranks the backend ledger.
+      ledger? = daemon_available? and is_nil(kept) and is_nil(key) and Aiur.CodingAgent.family_for(account.harness) != "claude" and Map.get(per_harness, account.harness) == 1
+
+      account
+      |> account_row(key, snapshots, daemon_available?)
+      |> with_ledger(ledger? && ledger_fun.(account.harness))
+      |> flag(kept, daemon_available? and unconfigured?(account, declared[account.harness]))
+    end)
+  end
+
+  # With no `agent.accounts.claude`, only `default` is polled.
+  defp unconfigured?(%{harness: "claude", name: name}, []), do: name != "default"
+  defp unconfigured?(_account, []), do: false
+  defp unconfigured?(%{name: name}, declared), do: name not in declared
+
+  @unread [nil, "usage_not_observed", "usage_not_polled", "stale"]
+  @figures [:weekly_percent, :five_hour_percent, :remaining_percent, :observed_at, :age_ms]
+
+  defp flag(row, kept, _unconfigured?) when is_binary(kept) do
+    row
+    |> Map.merge(Map.new(@figures, &{&1, nil}))
+    |> Map.merge(%{duplicate_of: kept, freshness: "duplicate", fix: duplicate_fix(row.harness, row.name, kept)})
+  end
+
+  defp flag(row, nil, true) do
+    if Map.get(row, :freshness) in @unread do
+      logout = if row.name == "default", do: "", else: ", or run `aiur logout #{row.harness} #{row.name}`"
+
+      row
+      |> Map.merge(Map.new(@figures, &{&1, nil}))
+      |> Map.merge(%{freshness: "not_configured", fix: "add #{row.name} to agent.accounts.#{row.harness}#{logout}"})
+    else
+      row
+    end
+  end
+
+  defp flag(row, nil, false), do: row
+
+  # `default` is the harness's own profile and cannot be logged out.
+  defp duplicate_fix(harness, "default", kept), do: "same login as #{kept}; keep only one of them in agent.accounts.#{harness}"
+  defp duplicate_fix(harness, name, kept), do: "same login as #{kept}; run `aiur logout #{harness} #{name}`"
+
+  # A profile not yet signed in has no identity to compare.
+  defp warn_prepared_login(_harness, _name, true), do: :ok
+  defp warn_prepared_login(harness, name, false), do: warn_duplicate_login(harness, name)
+
+  defp warn_duplicate_login(harness, name) do
+    # Configured entries are kept first; otherwise the entry already there wins.
+    accounts = Accounts.list(harness)
+    declared = Accounts.declared_names(harness)
+    preferred = declared ++ (Enum.map(accounts, & &1.name) -- [name | declared])
+
+    accounts
+    |> Accounts.duplicates(fn _harness -> preferred end)
+    |> Enum.filter(fn {{_harness, later}, kept} -> name in [later, kept] end)
+    |> Enum.each(fn {{_harness, later}, kept} ->
+      IO.puts(:stderr, "aiur: warning: #{harness}:#{later} is the #{duplicate_fix(harness, later, kept)}")
     end)
   end
 
   # The key of an account's polled meter, or `nil` when only the ledger describes it.
-  defp meter_key(%{harness: "claude", name: name}, _per_harness), do: name
+  defp meter_key(%{harness: "claude", name: name}, _registered), do: name
   defp meter_key(%{harness: "codex", name: name}, %{"codex" => count}) when count > 1, do: "codex/" <> name
-  defp meter_key(_account, _per_harness), do: nil
+  defp meter_key(_account, _registered), do: nil
 
   @spec login(String.t(), String.t() | nil) :: :ok | {:error, term()}
   def login(name, dir), do: login("claude", name, dir)
 
   @spec login(String.t(), String.t(), String.t() | nil) :: :ok | {:error, term()}
   def login(harness, name, dir) do
-    with :ok <- maybe_validate_and_register(harness, name, dir) do
-      login_registered_account(harness, name)
+    with :ok <- maybe_validate_and_register(harness, name, dir),
+         :ok <- login_registered_account(harness, name) do
+      warn_duplicate_login(harness, name)
     end
   end
 
@@ -195,6 +258,7 @@ defmodule Aiur.AccountsCLI do
       _ ->
         with {:ok, profile_dir} <- prepare_login(harness, name, dir),
              {:ok, _profile_dir, login_needed} <- login_decision(harness, name) do
+          warn_prepared_login(harness, name, login_needed)
           {:ok, profile_dir, login_needed}
         end
     end
@@ -370,10 +434,10 @@ defmodule Aiur.AccountsCLI do
   defp print_row(row) do
     fields =
       if Map.get(row, :identity) == nil,
-        do: [:name, :harness, :usage, :remaining_percent],
+        do: [:name, :harness, :usage, :remaining_percent] ++ Enum.filter([:freshness, :fix], &Map.has_key?(row, &1)),
         else:
           [:name, :harness, :email, :org, :seat_tier, :remaining_percent, :weekly_percent, :five_hour_percent, :freshness, :age_ms] ++
-            Enum.filter([:last_error, :last_error_at, :fix], &Map.has_key?(row, &1))
+            Enum.filter([:duplicate_of, :last_error, :last_error_at, :fix], &Map.has_key?(row, &1))
 
     IO.puts(Enum.map_join(fields, "  ", fn key -> "#{key}=#{inspect(Map.get(row, key))}" end))
   end

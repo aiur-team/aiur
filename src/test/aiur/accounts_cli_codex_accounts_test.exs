@@ -25,7 +25,7 @@ defmodule Aiur.AccountsCLICodexAccountsTest do
       Aiur.TestCleanup.rm_rf!(home)
     end)
 
-    :ok
+    %{home: home}
   end
 
   defp entry(used, observed_at \\ DateTime.utc_now()),
@@ -51,6 +51,20 @@ defmodule Aiur.AccountsCLICodexAccountsTest do
 
     assert %{"freshness" => "fresh", "remaining_percent" => 80} = rows["default"]
     assert %{"last_error" => "no_credentials", "fix" => "not signed in; run `aiur login codex gamebuilder`"} = rows["gamebuilder"]
+  end
+
+  test "two profiles of one Codex login keep the polled reading, not the ledger", %{home: home} do
+    token = "x." <> Base.url_encode64(Jason.encode!(%{email: "same@example.com"}), padding: false) <> ".x"
+
+    for dir <- [Path.join(home, ".codex"), Enum.find(Accounts.list("codex"), &(&1.name == "gamebuilder")).profile_dir] do
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "auth.json"), Jason.encode!(%{tokens: %{id_token: token, account_id: "acct"}}))
+    end
+
+    rows = rows(fn _keys -> %{"codex/default" => entry(20)} end)
+
+    assert %{"remaining_percent" => 80, "freshness" => "fresh"} = rows["default"]
+    assert %{"duplicate_of" => "default", "freshness" => "duplicate", "remaining_percent" => nil} = rows["gamebuilder"]
   end
 
   describe "dispatch and capacity readings" do

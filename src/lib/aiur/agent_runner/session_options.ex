@@ -170,8 +170,7 @@ defmodule Aiur.AgentRunner.SessionOptions do
   defp configured_account_candidates(config, backend, opts) do
     names = configured_account_names(config, backend)
     list_accounts = Keyword.get(opts, :account_list_fun, &Accounts.list/1)
-    registered = MapSet.new(list_accounts.(backend), & &1.name)
-    Enum.filter(names, &MapSet.member?(registered, &1))
+    Accounts.usable_names(backend, names, list_accounts)
   end
 
   defp account_usages(backend, candidates, opts) when backend in ["claude", "codex"] do
