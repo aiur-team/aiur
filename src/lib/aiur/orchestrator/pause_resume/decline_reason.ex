@@ -36,6 +36,7 @@ defmodule Aiur.Orchestrator.PauseResume.DeclineReason do
   def resume_decline_reason(:executor_owned, _issue, _state, _opts), do: :ticket_executor_owned
   def resume_decline_reason(:design_required, _issue, _state, _opts), do: :ticket_design_required
   def resume_decline_reason(:spend_cap_exhausted, _issue, _state, _opts), do: :ticket_spend_cap_exhausted
+  def resume_decline_reason(:spend_cap_settled, _issue, _state, _opts), do: :ticket_spend_cap_settled
   def resume_decline_reason(:spend_cap_unavailable, _issue, _state, _opts), do: :ticket_spend_cap_unavailable
   def resume_decline_reason({:foreign_owner, label}, _issue, _state, _opts), do: {:foreign_ticket_owned, label}
   def resume_decline_reason(:foreign_owner, _issue, _state, _opts), do: :foreign_ticket_owned

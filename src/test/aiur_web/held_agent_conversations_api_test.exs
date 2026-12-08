@@ -135,6 +135,11 @@ defmodule AiurWeb.HeldAgentConversationsApiTest do
     assert response.status == 409
     assert %{"error" => %{"code" => "spend_cap_exhausted"}} = Jason.decode!(response.resp_body)
 
+    Process.put(:cap, {:ok, %{"state" => "settled"}})
+    response = request(:post, held["messages"], token, %{"text" => "keep going"})
+    assert response.status == 409
+    assert %{"error" => %{"code" => "spend_cap_settled"}} = Jason.decode!(response.resp_body)
+
     Process.put(:cap, {:error, :spend_cap_not_found})
     assert request(:post, held["messages"], token, %{"text" => "keep going"}).status == 409
     refute_received {:worker_message, _, _}

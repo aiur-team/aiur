@@ -187,6 +187,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
           | :executor_owned
           | :design_required
           | :spend_cap_exhausted
+          | :spend_cap_settled
           | :spend_cap_unavailable
           | :inactive_state
           | :no_agent_work_state
@@ -230,6 +231,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     :executor_owned,
     :design_required,
     :spend_cap_exhausted,
+    :spend_cap_settled,
     :spend_cap_unavailable,
     :inactive_state,
     :no_agent_work_state,
