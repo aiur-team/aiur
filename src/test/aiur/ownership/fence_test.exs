@@ -146,6 +146,23 @@ defmodule Aiur.Ownership.FenceTest do
       assert Fence.registered("42", fence) == :error
     end
 
+    test "a run redispatched at the same epoch is stopped again when its lease expires again" do
+      test_pid = self()
+      notify = fn id, epoch -> send(test_pid, {:ownership_moved, id, epoch}) end
+      clock = fn -> ~U[2026-11-08 00:29:00Z] end
+
+      {:ok, fence} =
+        Fence.start_link(name: nil, read_fun: fn _, _, _ -> {:unknown, :unreachable} end, notify: notify, clock: clock, renew_interval_ms: 10, renew_fun: fn _ -> :ok end)
+
+      :ok = Fence.register(%{identifier: "42"}, @leased, fence)
+      assert_receive {:ownership_moved, "42", 3}, 1_000
+      refute_receive {:ownership_moved, "42", 3}, 50
+
+      Fence.unregister("42", fence)
+      :ok = Fence.register(%{identifier: "42"}, @leased, fence)
+      assert_receive {:ownership_moved, "42", 3}, 1_000
+    end
+
     test "the timer stops a run whose lease is expiring without any GitHub read or guard call" do
       test_pid = self()
       read = fn _, _, _ -> send(test_pid, :read) && {:unknown, :unreachable} end
@@ -185,17 +202,26 @@ defmodule Aiur.Ownership.FenceTest do
       assert_receive {:renew, "43"}, 1_000
       Fence.unregister("43", fence)
       _ = :sys.get_state(fence)
-      flush_renewals()
-      assert_receive {:renew, "42"}, 1_000
-      refute_receive {:renew, "43"}, 50
+      # Renewal tasks started before the unregister may still report; wait them out, then sample.
+      _ = renewals_within(50)
+      sampled = renewals_within(100)
+      assert "42" in sampled
+      refute "43" in sampled
     end
   end
 
-  defp flush_renewals do
+  defp renewals_within(ms) do
+    deadline = System.monotonic_time(:millisecond) + ms
+    collect_renewals(deadline, [])
+  end
+
+  defp collect_renewals(deadline, acc) do
+    left = max(deadline - System.monotonic_time(:millisecond), 0)
+
     receive do
-      {:renew, _} -> flush_renewals()
+      {:renew, id} -> collect_renewals(deadline, [id | acc])
     after
-      30 -> :ok
+      left -> acc
     end
   end
 

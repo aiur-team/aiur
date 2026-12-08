@@ -107,7 +107,9 @@ defmodule Aiur.Ownership.Fence do
 
   @impl true
   def handle_call({:register, id, record, project_id}, _from, state) do
-    {:reply, :ok, %{state | registered: Map.put(state.registered, id, record), projects: Map.put(state.projects, id, project_id), reads: Map.delete(state.reads, id)}}
+    # A new run starts unnotified, even at the same epoch as a run that was stopped.
+    state = forget(state, id)
+    {:reply, :ok, %{state | registered: Map.put(state.registered, id, record), projects: Map.put(state.projects, id, project_id)}}
   end
 
   def handle_call({:renewed, id, record}, _from, state) do
@@ -154,7 +156,12 @@ defmodule Aiur.Ownership.Fence do
 
   @impl true
   def handle_cast({:unregister, id}, state) do
-    {:noreply, %{state | registered: Map.delete(state.registered, id), projects: Map.delete(state.projects, id), reads: Map.delete(state.reads, id)}}
+    state = forget(state, id)
+    {:noreply, %{state | registered: Map.delete(state.registered, id), projects: Map.delete(state.projects, id)}}
+  end
+
+  defp forget(state, id) do
+    %{state | reads: Map.delete(state.reads, id), notified: MapSet.reject(state.notified, &match?({^id, _}, &1))}
   end
 
   # Expiry is enforced here from the registered lease alone, with no GitHub read, so a run whose
