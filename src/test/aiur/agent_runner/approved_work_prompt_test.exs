@@ -64,4 +64,22 @@ defmodule Aiur.AgentRunner.ApprovedWorkPromptTest do
     assert render(issues: fn -> {:ok, [related]} end) =~ "Ticket #7: `docs/design/x/mock.html`"
     refute render(issues: fn -> {:ok, [%{related | labels: []}]} end) =~ "mock.html"
   end
+
+  test "lists answered Commands of related tickets and the trial key parses" do
+    answer = struct(Aiur.DecisionAnswer, action_id: "a1", selected_option_id: "keep", accepted_at: DateTime.utc_now())
+
+    decision =
+      struct(Aiur.Decision,
+        question: "Keep the layout?",
+        options: [%{id: "keep", label: "Keep it"}],
+        ticket: %{identifier: "7"},
+        decision_status: :resolved,
+        active_action_id: "a1",
+        answer: answer
+      )
+
+    assert render(decisions: fn -> [decision] end) =~ "Ticket #7: Keep the layout? Answer: Keep it"
+    refute render(decisions: fn -> [%{decision | decision_status: :open}] end) =~ "Keep the layout?"
+    assert {:ok, %{approved_work: %{enabled: false, trial_tickets: ["42"]}}} = Aiur.Config.Schema.parse(%{"approved_work" => %{"trial_tickets" => ["42"]}})
+  end
 end
