@@ -6,6 +6,7 @@ defmodule Aiur.Orchestrator.OwnershipDispatchTest do
   alias Aiur.Gateway.PlacementCache
   alias Aiur.Orchestrator.{Dispatcher, State}
   alias Aiur.OrchestratorStatusSupport
+  alias Aiur.Ownership.LeaseGate
 
   @g String.duplicate("a", 26)
   @other String.duplicate("b", 26)
@@ -198,6 +199,8 @@ defmodule Aiur.Orchestrator.OwnershipDispatchTest do
     state = run(issue, me(), read, claim)
     refute MapSet.member?(state.claimed, "49")
     assert state.dispatch_declines["49"] == :ownership_not_owner
+    assert_receive {:alert, %{name: "dispatch.candidate_declined", reason: reason}}, 2_000
+    assert reason =~ "held by owner record" and reason =~ "daemon x"
     refute_receive {:alert, %{name: "ticket.49.agent.attention.dispatch-declined"}}, 300
   end
 
@@ -311,6 +314,24 @@ defmodule Aiur.Orchestrator.OwnershipDispatchTest do
     state = run(own_issue("pr-78", pr_head_ref: "feat/y"), me(), read, claim)
     refute_received {:started, "pr-78"}
     assert state.dispatch_declines["pr-78"] == :ownership_not_owner
+  end
+
+  test "a rework ticket with an open PR and no owner record is claimed and dispatched" do
+    # The rework claim writes the ticket state, so keep it off the network.
+    write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "memory")
+    {store, read, claim} = stub()
+    # #8041's shape (#8794): the human:todo intake marker next to agent:rework.
+    issue = own_issue("51", state: "rework", labels: ["agent:rework", "human:todo", "priority:1"])
+    legacy = &LeaseGate.legacy_owner(&1, "agent", MapSet.new(~w(todo in-progress rework)), MapSet.new(~w(done)))
+
+    Application.put_env(:aiur, :memory_tracker_issues, [issue])
+    on_exit(fn -> Application.delete_env(:aiur, :memory_tracker_issues) end)
+
+    state = run(issue, me(), read, claim, prior_work: true, legacy_owner_fun: legacy)
+
+    refute state.dispatch_declines["51"]
+    assert_received {:started, "51"}
+    assert %{daemon_key: _} = Agent.get(store, &Map.get(&1, "51"))
   end
 
   # Guard: every start path funnels through do_dispatch_issue/5 (covered above). A new

@@ -29,10 +29,6 @@ defmodule Aiur.Ownership.Fence do
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
 
-  @doc "The fence, only while `instance.ownership: github`. Its socket is started by `Aiur.Application.Children`."
-  @spec child_specs() :: [module()]
-  def child_specs, do: if(Ownership.enabled?(), do: [__MODULE__], else: [])
-
   @doc """
   Records the claim an agent starts under. `issue` supplies the identifier and repository. The
   caller's project is kept with it, so a stop notice reaches that project's orchestrator.
@@ -59,6 +55,14 @@ defmodule Aiur.Ownership.Fence do
   @spec registered(String.t(), GenServer.server()) :: {:ok, Ownership.Record.t()} | :error
   def registered(identifier, server \\ __MODULE__) do
     GenServer.call(server, {:registered, to_string(identifier)})
+  catch
+    :exit, _ -> :error
+  end
+
+  @doc "The project id the claim for `identifier` was registered under (nil in single-project mode), or `:error`."
+  @spec project(String.t(), GenServer.server()) :: {:ok, String.t() | nil} | :error
+  def project(identifier, server \\ __MODULE__) do
+    GenServer.call(server, {:project, to_string(identifier)})
   catch
     :exit, _ -> :error
   end
@@ -124,6 +128,8 @@ defmodule Aiur.Ownership.Fence do
   end
 
   def handle_call({:registered, id}, _from, state), do: {:reply, Map.fetch(state.registered, id), state}
+
+  def handle_call({:project, id}, _from, state), do: {:reply, Map.fetch(state.projects, id), state}
 
   def handle_call({:check, id, opts}, _from, state) do
     case Map.fetch(state.registered, id) do

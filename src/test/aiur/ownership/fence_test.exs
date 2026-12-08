@@ -1,6 +1,7 @@
 defmodule Aiur.Ownership.FenceTest do
   use ExUnit.Case, async: true
 
+  alias Aiur.Application.Children.Dashboard
   alias Aiur.Ownership.{Fence, FenceCommand, Record}
   alias Aiur.Project
   alias Aiur.Project.Context
@@ -234,5 +235,33 @@ defmodule Aiur.Ownership.FenceTest do
     assert {:ok, "moved owner=mine epoch=4 state=owned\n"} = FenceCommand.execute(args, server: fence)
     assert {:ok, "unknown no_registration\n"} = FenceCommand.execute(["fence", "--workspace", "/w/7", "--action", "push"], server: fence)
     assert {:error, :invalid_request} = FenceCommand.execute(["fence", "--workspace", "/w/42", "--action", "rm"], server: fence)
+  end
+
+  test "the fence and its socket start with ownership off, so a reload to github needs no restart" do
+    refute Aiur.Ownership.enabled?()
+    ids = false |> Dashboard.final_children([]) |> Enum.map(&Supervisor.child_spec(&1, []).id)
+
+    assert Fence in ids
+    assert Aiur.Ownership.FenceSocket in ids
+  end
+
+  @tag :tmp_dir
+  test "the socket refuses nothing while the claim's own project has ownership off", %{tmp_dir: dir} do
+    {:ok, ref} = Agent.start_link(fn -> %{@mine | epoch: 4} end)
+    {fence, _} = start_fence(ref)
+    args = ["fence", "--workspace", "/w/42", "--action", "push"]
+
+    assert {:ok, "ok off\n"} = FenceCommand.serve(args, server: fence)
+    assert {:ok, "unknown no_registration\n"} = FenceCommand.serve(["fence", "--workspace", "/w/7", "--action", "push"], server: fence)
+    assert {:error, :invalid_request} = FenceCommand.serve(["fence"], server: fence)
+
+    # A project on `github` stays fenced although the daemon's own config says `off`.
+    config = Path.join(dir, "config")
+    File.write!(config, "instance:\n  ownership: github\n")
+    project = %Project{id: "Acme/Games", repo: "acme/games", config_path: config, state_root: dir}
+    Context.with_project(project, fn -> :ok = Fence.register(%{identifier: "42"}, @mine, fence) end)
+
+    assert {:ok, "moved " <> _} = FenceCommand.serve(args, server: fence, project_fun: fn "Acme/Games" -> project end)
+    assert {:ok, "moved " <> _} = FenceCommand.serve(args, server: fence, project_fun: fn _ -> nil end)
   end
 end
