@@ -1,17 +1,17 @@
 defmodule Aiur.BuildQueue.Clear do
   @moduledoc false
-  alias Aiur.BuildQueue.{Events, ListCommands, Reconcile}
+  alias Aiur.BuildQueue.{Events, ListCommands, Offload, Reconcile}
 
   @empty %{queues: [], items: [], edges: [], intents: [], latches: []}
 
   @spec prepare(map(), keyword()) :: {:ok, map(), list(), map()} | {:error, term()}
   def prepare(state, opts) do
     with :ok <- confirm(opts),
-         {:fresh, observations} <- Reconcile.snapshot(state) do
+         {:fresh, observations} <- state |> Offload.with_snapshot() |> Reconcile.snapshot() do
       marker = "#{state.settings.tracker.github.label_prefix}:queued"
       member_ids = for item <- state.document.items, not Map.has_key?(observations, item.issue_id), do: item.issue_id
       marked_ids = for {id, row} <- observations, marker in row.labels, do: id
-      actions = Enum.map(Enum.uniq(member_ids ++ marked_ids) |> Enum.sort(), &{:unmark, &1})
+      actions = Enum.map(Enum.uniq(member_ids ++ marked_ids ++ marking(state)) |> Enum.sort(), &{:unmark, &1})
       document = ListCommands.record(state, @empty, actions, observations)
       {:ok, document, actions, observations}
     else
@@ -19,6 +19,10 @@ defmodule Aiur.BuildQueue.Clear do
       error -> error
     end
   end
+
+  # A marker still being written lands after this listing, so it needs removing too.
+  defp marking(%{writer: %{in_flight: %{action: :mark, id: id}}}), do: [id]
+  defp marking(_state), do: []
 
   defp confirm(opts) do
     cond do

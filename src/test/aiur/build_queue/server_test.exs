@@ -337,6 +337,11 @@ defmodule Aiur.BuildQueue.ServerTest do
     {^pid, message, 2_000} = scheduled()
     send(pid, message)
     GenServer.call(pid, :status)
+    snapshot(["1", "2", "3"], [])
+    assert :ok = Aiur.BuildQueue.reconcile_now()
+    {^pid, confirmed, 2_000} = scheduled()
+    send(pid, confirmed)
+    GenServer.call(pid, :status)
     assert :ets.tab2list(Hints.table_name()) == []
     stop_supervised!(Server)
     assert :ets.whereis(Hints.table_name()) == :undefined

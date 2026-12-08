@@ -1,7 +1,7 @@
 defmodule Aiur.BuildQueue.Reconcile do
   @moduledoc false
 
-  alias Aiur.BuildQueue.{ClaimProbe, Hints, Model.Observation, NativeObserver, Observer, Ordering, Planner, PRObserver, Sets, Settings, Withdrawal}
+  alias Aiur.BuildQueue.{ClaimProbe, Hints, Model.Observation, NativeObserver, Observer, Ordering, PendingWrites, Planner, PRObserver, Sets, Settings, Withdrawal}
 
   alias Aiur.StartTrigger.ProgressStore
 
@@ -25,6 +25,10 @@ defmodule Aiur.BuildQueue.Reconcile do
       |> Enum.uniq_by(& &1.issue_id)
       |> MapSet.new(& &1.id)
 
+    # The last successful mark dates the evidence a marker removal needs, so it outlives the recency window.
+    marks = input.intents |> Enum.reverse() |> Enum.filter(&(&1.action == :mark and &1.outcome == :ok)) |> Enum.uniq_by(& &1.issue_id)
+    latest_label_intents = MapSet.union(latest_label_intents, MapSet.new(marks, & &1.id))
+
     intents =
       Enum.filter(input.intents, fn intent ->
         recent? = state.reconciles - Map.get(state.intent_reconciles, intent.id, 0) < 2
@@ -39,6 +43,9 @@ defmodule Aiur.BuildQueue.Reconcile do
       withdrawal_holds: state.holds,
       optimistic_dependents: optimistic_dependents(state.claim_probe),
       source_verdicts: Map.get(state, :source_verdicts, %{}),
+      marker_misses: Map.get(state, :marker_misses, %{}),
+      pending_writes: PendingWrites.list(state.document),
+      write_in_flight: in_flight_transition(state),
       merged_open_grace_ms: state.settings.build_queue.merged_open_grace_seconds * 1000
     ]
 
@@ -49,6 +56,9 @@ defmodule Aiur.BuildQueue.Reconcile do
     {projections, actions} = Planner.plan(input)
     {projections, begins ++ actions, input.observations, cache, Keyword.fetch!(input.opts, :withdrawal_holds), published, input.edges}
   end
+
+  defp in_flight_transition(%{writer: %{in_flight: %{action: action, id: id}}}) when action in [:promote, :withdraw], do: id
+  defp in_flight_transition(_state), do: nil
 
   defp optimistic_dependents(probe) do
     case ClaimProbe.optimistic_records(probe) do
@@ -140,7 +150,7 @@ defmodule Aiur.BuildQueue.Reconcile do
     pending = if state.document, do: Enum.filter(state.document.intents, &is_nil(&1.outcome)), else: []
     after_intent = pending |> Enum.map(& &1.recorded_at_ms) |> Enum.max(fn -> 0 end)
 
-    case state.tracker.open_issue_labels(Settings.observation_max_age_ms(state.settings)) do
+    case Map.get_lazy(state, :snapshot_read, fn -> state.tracker.open_issue_labels(max_age) end) do
       {:ok, labels, observed_at_ms} when observed_at_ms >= after_intent and observed_at_ms <= now and now - observed_at_ms <= max_age ->
         observations =
           Map.new(labels, fn {id, row} ->

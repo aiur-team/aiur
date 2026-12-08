@@ -350,6 +350,10 @@ Transient label failures retry after 1, 4 and 16 seconds through scheduled recon
 
 Membership commands report the first marker failure immediately, retain the pending marker and retry it in the background.
 
+A command saves membership before it writes labels. A label write still running after 400 ms finishes in the background, and the command reports the marker as deferred. Only one such write runs at a time; a write over two minutes is stopped and retried.
+
+A marker write never removes a member. Aiur dequeues a ticket for a missing `agent:queued` label only after two observations without it, both newer than the last successful marker write. The dequeue logs a warning and opens `member_dequeued`.
+
 Queue label requests use the daemon ledger callers `build_queue_label_post` and `build_queue_label_delete`. Promotion guard GETs use `build_queue_write_observe`. Immediate dashboard queue actions appear under their page caller. Deferred retries keep the queue caller. Shared open-list reads remain shared cost, and cached reads make no request.
 
 The consolidated `aiur usage github` view reports quota windows. The deprecated `github-cost` alias keeps its caller rankings, budget selection and output formats.
@@ -378,7 +382,9 @@ Queue faults emit once per cause and subject, then emit `.resolved` when cleared
 | `dependency_changed_after_start` | A promoted, claimed non-optimistic ticket becomes unready | Readiness returns or the ticket completes |
 | `optimistic_blocker_failed` | An optimistic blocker fails terminally; persistent trouble or integration churn emits info only | Executor unparks/closes the dependent, its ledger record closes, or non-terminal trouble recovers |
 | `promoted_unauthorized` | Dispatch declines authorization (requires a free slot) | Decline clears or ticket is claimed; an unavailable probe retains it |
-| `write_failed` | Five consecutive queue-label write failures | Next successful write |
+| `write_failed` | Five consecutive promotion or withdrawal write failures | Next successful write |
+| `marker_write_stuck` | A queue marker write fails five times or stays pending for ten minutes | The marker write succeeds |
+| `member_dequeued` | A member leaves its set because its marker was removed | The ticket is queued again |
 | `merged_issue_open` | An `issue_closed` prerequisite PR merged and its issue remains open past grace | Issue closes or no dependent requires `issue_closed` |
 | `inputs_unavailable` | Inputs remain unknown for twice the observation age | All inputs become current |
 | `store_unavailable` | Queue store cannot load or save | Store recovers |
