@@ -49,7 +49,7 @@ Defaults persist, merged work gets a corrective ticket, and idle workers wake.
 
 Open blocking Commands count toward `waiting_for_human`. Expired unanswered blockers stay visible and answerable, and stop gating dispatch. A matching re-raise moots the stale record before opening its replacement. The Executor can moot or dismiss a blocker when its ticket closes or its question becomes moot.
 
-Aiur compares wording, context, and options to link eligible creator questions to an open Command on the same ticket or an answer from the last seven days. Answers on other tickets require shared context and a non-blocking request. Sensitive, irreversible, and native prompts retain their own answer paths.
+Aiur links repeated creator questions to an open Command on the same ticket or an answer from the last seven days; other tickets need shared context and a non-blocking request. Sensitive, irreversible, and native prompts keep their own answer paths. Workers are also checked against [settled answers](../reference/configuration-daemon#settled-answers) first.
 
 A new creator Command marks older open, unanswered creator Commands on the same ticket as moot and records the replacement's ID. Commands that share a `group:` tag stay open together. This applies to Commands addressed to the creator and to Commands marked `human_required`. A duplicate re-ask keeps the existing Command open.
 

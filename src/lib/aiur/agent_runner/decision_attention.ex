@@ -27,6 +27,7 @@ defmodule Aiur.AgentRunner.DecisionAttention do
           issue,
           identifier,
           request_payload,
+          payload,
           ticket,
           source,
           provenance,
@@ -35,15 +36,38 @@ defmodule Aiur.AgentRunner.DecisionAttention do
     end
   end
 
-  defp request_decision_by_correlation(issue, identifier, request_payload, ticket, source, provenance, handlers) do
+  defp raise_unless_settled(handlers, original, request_payload, identifier, opts) do
+    re_review? = MapAccess.get(request_payload, :re_review) in [true, "true"]
+    payload = Map.drop(request_payload, [:re_review, "re_review", :attention_slug, "attention_slug"])
+
+    case !re_review? && settled_answer(handlers, Map.merge(original, payload)) do
+      %{} = settled ->
+        {:ok, settled_result(settled)}
+
+      _not_settled ->
+        payload = Map.put(payload, "source_id", trusted_source_id(identifier, opts[:source].session_id, request_payload))
+        opts = if re_review?, do: Keyword.put(opts, :re_review, true), else: opts
+        request_and_format(handlers.decision_requester, payload, opts)
+    end
+  end
+
+  defp settled_answer(%{settled_finder: finder}, payload), do: finder.(payload)
+  defp settled_answer(_handlers, _payload), do: nil
+
+  defp settled_result(settled) do
+    %{
+      "status" => "settled",
+      "settled_answer" => Map.new(settled, fn {key, value} -> {Atom.to_string(key), value} end),
+      "next_step" => "No Command was raised. Use this answer. To ask again, send the request with re_review: true."
+    }
+  end
+
+  defp request_decision_by_correlation(issue, identifier, request_payload, original, ticket, source, provenance, handlers) do
     case MapAccess.get(request_payload, :attention_slug) do
       nil ->
-        payload =
-          request_payload
-          |> remove_attention_slug()
-          |> Map.put("source_id", trusted_source_id(identifier, source.session_id, request_payload))
-
-        request_and_format(handlers.decision_requester, payload, ticket: ticket, source: source, provenance: provenance)
+        # The agent's own payload still carries its proposed id, which a decision file may name.
+        opts = [ticket: ticket, source: source, provenance: provenance]
+        raise_unless_settled(handlers, original, request_payload, identifier, opts)
 
       slug when is_binary(slug) ->
         case Commands.attention_correlation(issue, slug) do

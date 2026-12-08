@@ -387,6 +387,7 @@ An exported value wins, followed by the global file and then the repository file
 | Key | Type | Default | Controls | <!-- generated-reference:config-configuration-17 -->
 | --- | --- | --- | --- |
 | `decisions.artifact_roots` | array | `[]` | Additional absolute directories for local Command artifacts and media. Use trusted directories below the filesystem root and keep their parent paths under operator control. |
+| `decisions.decision_files` | array | `[]` | Repository-relative decision files or globs, such as `docs/*/decisions.json`. A worker question already answered in one is not raised. See [settled answers](#settled-answers). |
 | `decisions.embed_hosts` | array | `[]` | Hosts allowed to serve `embed` Command media (playable builds, interactive previews). A host matches exactly; list each subdomain you want to allow. Empty turns embeds off. |
 | `decisions.escalation.enabled` | boolean | true | Enables escalation of Executor Commands to the operator. |
 | `decisions.escalation.executor_ack_ms` | integer | 300000 | Acknowledgement deadline in milliseconds; minimum 10000. |
@@ -398,6 +399,18 @@ An exported value wins, followed by the global file and then the repository file
 | `decisions.require_suggested_responses` | boolean | false | Require 2–3 options and the recommendation first for `decision.requested` Commands. Default accepts requests with an informational warning; enable only after reviewing warning counts. Native and attention Commands are exempt. |
 | `decisions.supervisor_allow_non_reversible` | boolean | false | Allows supervisor policy to cover partially reversible or irreversible decisions. |
 | `decisions.supervisor_allowed_kinds` | array | `[]` | Decision kinds an authenticated supervising Executor may answer. Empty means none. |
+
+### Settled answers
+
+Before a worker's `decision.requested` Command is raised, Aiur looks for an earlier answer in the registered decision files, then through the `## Answered decision` comments on the ticket and its open PR. A comment counts only when this Aiur holds that answer for the same question, authority and options.
+
+On a match no Command is raised; the worker gets the answer and its source. Sending `re_review: true` asks again.
+
+A decision file is a JSON array, or `{"decisions": [...]}`, of entries with `id`, `question`, `status`, `answer` and `answered_at`. An entry counts when it has an answer and its status is `answered` or absent.
+
+It matches when its `id` equals the request's `decision_id`, `source_id` or `topic`, or the question is the same apart from case, punctuation and polite openings.
+
+A file under a wildcard folder applies only when the ticket's labels or title, or the request, name that folder, such as the game. Files are read from the worker's local checkout, so remote workers get the comment check only. Irreversible, security, spend, publication and multi-question requests are always raised.
 
 Keep extra roots used by retained Commands configured. Journal replay checks
 the current roots and can put the store in read-only mode if a root is removed

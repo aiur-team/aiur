@@ -19,6 +19,7 @@ defmodule Aiur.Config.Schema.Decisions do
 
   @type t :: %__MODULE__{
           artifact_roots: [Path.t()],
+          decision_files: [String.t()],
           embed_hosts: [String.t()],
           escalation: Escalation.t(),
           native_capture: Aiur.Config.Schema.Decisions.NativeCapture.t(),
@@ -53,12 +54,16 @@ defmodule Aiur.Config.Schema.Decisions do
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
     # @config-detail decisions.artifact_roots | array | `[]` | Additional absolute directories for local Command artifacts and media. Use trusted directories below the filesystem root and keep their parent paths under operator control. |
     field(:artifact_roots, {:array, :string}, default: [])
+    # @config-reference config-configuration-17 decisions.decision_files
+    # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
+    # @config-detail decisions.decision_files | array | `[]` | Repository-relative decision files or globs, such as `docs/*/decisions.json`. A worker question already answered in one is not raised. See [settled answers](#settled-answers). |
+    field(:decision_files, {:array, :string}, default: [])
   end
 
   @spec changeset(t(), map()) :: Ecto.Changeset.t()
   def changeset(schema, attrs) do
     schema
-    |> cast(attrs, [:supervisor_allowed_kinds, :supervisor_allow_non_reversible, :require_suggested_responses, :require_option_media, :embed_hosts, :artifact_roots], empty_values: [])
+    |> cast(attrs, [:supervisor_allowed_kinds, :supervisor_allow_non_reversible, :require_suggested_responses, :require_option_media, :embed_hosts, :artifact_roots, :decision_files], empty_values: [])
     |> cast_embed(:escalation)
     |> cast_embed(:native_capture)
     |> validate_change(:supervisor_allowed_kinds, &validate_allowed_kinds/2)
@@ -66,6 +71,13 @@ defmodule Aiur.Config.Schema.Decisions do
     |> validate_change(:embed_hosts, &validate_embed_hosts/2)
     |> update_change(:embed_hosts, &normalize_allowed_kinds/1)
     |> validate_change(:artifact_roots, &validate_artifact_roots/2)
+    |> validate_change(:decision_files, &validate_decision_files/2)
+  end
+
+  defp validate_decision_files(field, patterns) do
+    if Enum.all?(patterns, &(&1 != "" and Path.type(&1) == :relative and ".." not in Path.split(&1))),
+      do: [],
+      else: [{field, "must contain repository-relative paths without .."}]
   end
 
   defp validate_artifact_roots(field, roots) do

@@ -4,6 +4,7 @@ defmodule Aiur.CommandsFacadeTest do
   alias Aiur.Commands
 
   @renamed %{
+    settled_answer: {Aiur.Commands.SettledAnswers, :find},
     validate_review_handoff: {Aiur.Commands.OutcomeGate, :validate_handoff},
     handoff_commands: {Aiur.DecisionStore.Reads, :handoff_commands},
     override_rows: {Aiur.Commands.OverridePresentation, :rows},
