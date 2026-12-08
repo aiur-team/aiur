@@ -8,8 +8,12 @@ defmodule Aiur.Ownership.GitHubRef do
   any failed write the ref is re-read once, and only that read decides
   (`:won` if it holds our commit, `:lost` if another record, else `:unknown`).
 
-  Reads use an ordinary GraphQL document no `ReadCache` shape matches, so they
-  are never cached. Callers are declared as `:ownership_ref_read` and
+  GitHub's GraphQL `ref` and `refs(refPrefix:)` fields do not resolve refs outside
+  the standard namespaces: they answer null and empty for `refs/aiur/owners/*`
+  (#8799). A read therefore resolves the ref name with `object(expression:)`, and
+  a listing uses REST `git/matching-refs` and then reads the commits by oid.
+
+  Reads match no `ReadCache` shape, so they are never cached. Callers are declared as `:ownership_ref_read` and
   `:ownership_ref_write`.
   """
 
@@ -19,26 +23,19 @@ defmodule Aiur.Ownership.GitHubRef do
   @zero_oid String.duplicate("0", 40)
   @prefix "refs/aiur/owners/"
 
+  # Head oid and record come from one resolved commit, so they can never disagree.
+  @record_fields ~s|... on Commit { oid file(path:"owner.json"){ object { ... on Blob { text } } } }|
+
   @read_query """
-  query($owner:String!,$name:String!,$qualified:String!,$expr:String!){
+  query($owner:String!,$name:String!,$qualified:String!){
     repository(owner:$owner,name:$name){
       id
-      ref(qualifiedName:$qualified){ target{ oid } }
-      object(expression:$expr){ ... on Blob { text } }
+      head: object(expression:$qualified){ #{@record_fields} }
     }
   }
   """
 
-  @list_query """
-  query($owner:String!,$name:String!,$prefix:String!,$after:String){
-    repository(owner:$owner,name:$name){
-      refs(refPrefix:$prefix, first:100, after:$after){
-        pageInfo{ hasNextPage endCursor }
-        nodes{ name target{ oid ... on Commit { tree { entries { name object { ... on Blob { text } } } } } } }
-      }
-    }
-  }
-  """
+  @batch 100
 
   @update_query """
   mutation($input:UpdateRefsInput!){ updateRefs(input:$input){ clientMutationId } }
@@ -53,8 +50,7 @@ defmodule Aiur.Ownership.GitHubRef do
     with {:ok, owner, name} <- split_repo(repo),
          :ok <- validate_ticket(ticket),
          {:ok, token} <- Access.require_token(opts),
-         ref = @prefix <> ticket,
-         vars = %{"owner" => owner, "name" => name, "qualified" => ref, "expr" => ref <> ":owner.json"},
+         vars = %{"owner" => owner, "name" => name, "qualified" => @prefix <> ticket},
          {:ok, body} <- graphql(@read_query, vars, :ownership_ref_read, token, opts) do
       parse_read(body)
     else
@@ -64,60 +60,76 @@ defmodule Aiur.Ownership.GitHubRef do
 
   @doc """
   Lists every ownership ref under `prefix` (e.g. `"refs/aiur/owners/"`), keyed by ticket.
-  Any failed page, a missing cursor, or more than `opts[:max_pages]` (default 10) pages is
+  A failed listing or batch, or more than `opts[:max_pages]` (default 10) batches of 100, is
   `{:unknown, _}`: a partial list is never `:ok`. A malformed record marks only its own key.
   """
   @spec list_owned(String.t(), String.t(), keyword()) ::
           {:ok, [{String.t(), {:ok, observed()} | {:unknown, term()}}]} | {:unknown, term()}
   def list_owned(repo, prefix \\ @prefix, opts \\ []) do
+    cap = Keyword.get(opts, :max_pages, 10)
+
     with {:ok, owner, name} <- split_repo(repo),
-         {:ok, token} <- Access.require_token(opts) do
-      vars = %{"owner" => owner, "name" => name, "prefix" => prefix}
-      list_pages(vars, token, opts, Keyword.get(opts, :max_pages, 10), 1, nil, [])
+         {:ok, token} <- Access.require_token(opts),
+         {:ok, refs} <- matching_refs(token, owner, name, prefix, opts),
+         batches = Enum.chunk_every(refs, @batch),
+         :ok <- if(length(batches) > cap, do: {:error, {:too_many_pages, cap}}, else: :ok) do
+      read_batches(batches, %{"owner" => owner, "name" => name}, token, opts)
     else
       {:error, reason} -> {:unknown, reason}
     end
   end
 
-  defp list_pages(_vars, _token, _opts, cap, n, _after, _acc) when n > cap, do: {:unknown, {:too_many_pages, cap}}
+  # `git/matching-refs` answers every match in one unpaginated response.
+  defp matching_refs(token, owner, name, "refs/" <> path = prefix, opts) do
+    url = "#{Access.base_url()}/repos/#{owner}/#{name}/git/matching-refs/#{path}"
 
-  defp list_pages(vars, token, opts, cap, n, cursor, acc) do
-    with {:ok, body} <- graphql(@list_query, Map.put(vars, "after", cursor), :ownership_ref_read, token, opts),
-         {:ok, nodes, next} <- parse_page(body) do
-      acc = acc ++ Enum.map(nodes, &parse_node/1)
-
-      case next do
-        :done -> {:ok, acc}
-        {:more, cursor} -> list_pages(vars, token, opts, cap, n + 1, cursor, acc)
-      end
-    else
-      {:error, reason} -> {:unknown, {:page, n, reason}}
-      {:unknown, reason} -> {:unknown, {:page, n, reason}}
+    case request_fun(opts).(%{method: :get, url: url, token: token, caller: "ownership_ref_read"}) do
+      {:ok, %{status: 200, body: refs}} when is_list(refs) -> parse_refs(refs, prefix)
+      {:ok, %{status: 200}} -> {:error, :invalid_response}
+      {:ok, %{status: _} = response} -> {:error, Access.github_status_error(response)}
+      {:error, _} = error -> error
     end
   end
 
-  defp parse_page(%{"data" => %{"repository" => %{"refs" => %{"nodes" => nodes, "pageInfo" => info}}}}) when is_list(nodes) do
-    case info do
-      %{"hasNextPage" => false} -> {:ok, nodes, :done}
-      %{"hasNextPage" => true, "endCursor" => c} when is_binary(c) -> {:ok, nodes, {:more, c}}
-      _ -> {:unknown, :missing_cursor}
-    end
+  # The oid is interpolated into the batch query, so only a hex object id is accepted.
+  defp parse_refs(refs, prefix) do
+    parsed =
+      Enum.map(refs, fn
+        %{"ref" => ref, "object" => %{"sha" => oid}} when is_binary(ref) and is_binary(oid) ->
+          if oid =~ ~r/\A[0-9a-f]+\z/, do: {String.replace_prefix(ref, prefix, ""), oid}
+
+        _ ->
+          nil
+      end)
+
+    if Enum.all?(parsed), do: {:ok, parsed}, else: {:error, :invalid_response}
   end
 
-  defp parse_page(_body), do: {:unknown, :invalid_response}
-
-  defp parse_node(node) do
-    ticket = node["name"]
-
-    entry = node |> get_in(["target", "tree", "entries"]) |> List.wrap() |> Enum.find(&(&1["name"] == "owner.json"))
-
-    result =
-      case {get_in(node, ["target", "oid"]), entry} do
-        {oid, %{"object" => %{"text" => text}}} when is_binary(oid) and is_binary(text) -> decode_head(oid, text, nil)
-        _ -> {:unknown, {:undecodable, :missing_blob}}
+  defp read_batches(batches, vars, token, opts) do
+    batches
+    |> Enum.with_index(1)
+    |> Enum.reduce_while({:ok, []}, fn {batch, n}, {:ok, acc} ->
+      case read_batch(batch, vars, token, opts) do
+        {:ok, entries} -> {:cont, {:ok, acc ++ entries}}
+        {:error, reason} -> {:halt, {:unknown, {:page, n, reason}}}
       end
+    end)
+  end
 
-    {ticket, result}
+  defp read_batch(batch, vars, token, opts) do
+    fields = Enum.map_join(Enum.with_index(batch), "\n", fn {{_ticket, oid}, i} -> ~s|o#{i}: object(oid:"#{oid}"){ #{@record_fields} }| end)
+    query = "query($owner:String!,$name:String!){ repository(owner:$owner,name:$name){\n#{fields}\n} }"
+
+    case graphql(query, vars, :ownership_ref_read, token, opts) do
+      {:ok, %{"data" => %{"repository" => %{} = repository}}} ->
+        {:ok, Enum.map(Enum.with_index(batch), fn {{ticket, _oid}, i} -> {ticket, decode_commit(repository["o#{i}"], nil)} end)}
+
+      {:ok, _body} ->
+        {:error, :invalid_response}
+
+      {:error, _} = error ->
+        error
+    end
   end
 
   @doc """
@@ -291,23 +303,18 @@ defmodule Aiur.Ownership.GitHubRef do
   defp retriable?({:http, 422, _}), do: true
   defp retriable?(_reason), do: false
 
-  defp parse_read(%{"data" => %{"repository" => %{"id" => id} = repository}}) when is_binary(id) do
-    case repository do
-      %{"ref" => nil} ->
-        {:ok, %{oid: nil, record: nil, repository_id: id}}
-
-      %{"ref" => %{"target" => %{"oid" => oid}}} when is_binary(oid) ->
-        case repository do
-          %{"object" => %{"text" => text}} when is_binary(text) -> decode_head(oid, text, id)
-          _ -> {:unknown, {:undecodable, :missing_blob}}
-        end
-
-      _ ->
-        {:unknown, :invalid_response}
-    end
+  defp parse_read(%{"data" => %{"repository" => %{"id" => id, "head" => head}}}) when is_binary(id) do
+    if is_nil(head),
+      do: {:ok, %{oid: nil, record: nil, repository_id: id}},
+      else: decode_commit(head, id)
   end
 
   defp parse_read(_body), do: {:unknown, :invalid_response}
+
+  defp decode_commit(%{"oid" => oid, "file" => %{"object" => %{"text" => text}}}, id) when is_binary(oid) and is_binary(text),
+    do: decode_head(oid, text, id)
+
+  defp decode_commit(_commit, _id), do: {:unknown, {:undecodable, :missing_blob}}
 
   # A corrupt record is never "absent": that would let a second gateway claim over it.
   defp decode_head(oid, text, id) do

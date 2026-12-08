@@ -1,0 +1,94 @@
+defmodule Aiur.Ownership.SelfRenewalTest do
+  @moduledoc "One owner, the real ref adapter and fence, across several renewals (#8799)."
+  use ExUnit.Case, async: true
+
+  alias Aiur.Ownership
+  alias Aiur.Ownership.{CLI, Fence, GitHubRef, LeaseGate, Record, WaitingLabel}
+  alias Aiur.TestSupport.OwnershipGitStub, as: Stub
+
+  @t0 ~U[2026-12-08 19:07:10Z]
+  @pc %{gateway_id: String.duplicate("a", 26), gateway_label: "orangekid", daemon_key: "pc"}
+
+  setup do
+    {:ok, agent} = Stub.start()
+    github = [request_fun: Stub.request_fun(agent), token: "t"]
+    read = fn repo, ticket, _ -> GitHubRef.read(repo, ticket, github) end
+    test = self()
+    {:ok, fence} = Fence.start_link(name: nil, renew_interval_ms: nil, read_fun: read, notify: fn id, epoch -> send(test, {:moved, id, epoch}) end)
+    claimant = Map.merge(@pc, %{actor: %{kind: "daemon", id: "pc"}, reason: "dispatch"})
+    {:won, record} = GitHubRef.claim("o/r", "8041", claimant, [now: @t0] ++ github)
+    issue = %{identifier: "8041", labels: []}
+    :ok = Fence.register(issue, record, fence)
+    {:ok, agent: agent, github: github, read: read, fence: fence, issue: issue}
+  end
+
+  defp heartbeat(ctx, now) do
+    LeaseGate.heartbeat(ctx.issue,
+      now: now,
+      lease_registered_fun: &Fence.registered(&1, ctx.fence),
+      lease_register_fun: &Fence.renewed(&1, &2, ctx.fence),
+      lease_fence_fun: &Fence.check(&1, server: ctx.fence, now: now),
+      ownership_read_fun: ctx.read,
+      ownership_heartbeat_fun: fn repo, ticket, observed, opts -> GitHubRef.heartbeat(repo, ticket, observed, opts ++ ctx.github) end
+    )
+  end
+
+  test "a single owner renewing across three half-lives keeps its epoch and its agent", ctx do
+    for {minutes, check_ms} <- [{15, 0}, {30, 60_000}, {45, 120_000}] do
+      now = DateTime.add(@t0, minutes, :minute)
+
+      assert {:renewed, %Record{epoch: 1} = renewed} = heartbeat(ctx, now)
+      assert renewed.lease_expires_at == now |> DateTime.add(30, :minute) |> DateTime.to_iso8601()
+      assert {:ok, %{epoch: 1}} = Fence.check("8041", server: ctx.fence, now: now, now_ms: check_ms)
+    end
+
+    refute_received {:moved, _, _}
+  end
+
+  test "`ticket owner` shows the lease the claim wrote and its latest heartbeat", ctx do
+    now = DateTime.add(@t0, 15, :minute)
+    {:renewed, _} = heartbeat(ctx, now)
+
+    output =
+      ExUnit.CaptureIO.capture_io(fn ->
+        assert 0 ==
+                 CLI.owner(
+                   ticket: "8041",
+                   repo: "o/r",
+                   now: now,
+                   read_fun: fn repo, ticket -> ctx.read.(repo, ticket, []) end,
+                   liveness_fun: fn _ -> %{status: :online, source: :self, age_ms: nil} end
+                 )
+      end)
+
+    assert output =~ "#8041 owned by orangekid"
+    assert output =~ "lease: live, expires 2026-12-08T19:52:10Z (heartbeat 2026-12-08T19:22:10Z)"
+  end
+
+  test "redispatching an owned ticket reuses the record instead of failing to create it", ctx do
+    issue = %Aiur.Issue{id: "n", identifier: "8041", title: "t", state: "in-progress", labels: ["gateway:orangekid"]}
+
+    assert {:ok, %Record{epoch: 1}} =
+             Ownership.ensure_owned(
+               %{issue | tracker_identity: %Aiur.TrackerIdentity{status: :joinable, kind: :github, owner: "o", repository: "r", provider_id: "n", identifier: "8041", reason: nil}},
+               ownership_enabled: true,
+               ownership_self: @pc,
+               ownership_read_fun: ctx.read,
+               now: @t0,
+               waiting_pass: false,
+               legacy_owner_fun: fn _ -> nil end
+             )
+  end
+
+  test "the waiting label pass handles a ticket with no owner or an unreadable ref" do
+    test = self()
+    issue = %{identifier: "8041", labels: []}
+    opts = [peer_fun: fn _ -> flunk("no owner, no peer lookup") end, write_fun: fn _, _, _ -> send(test, :wrote) end]
+
+    for ref <- [:unowned, {:unreadable, :timeout}] do
+      assert :ok = WaitingLabel.run(issue, "o/r", "8041", ref, @pc.gateway_id, opts)
+    end
+
+    refute_received :wrote
+  end
+end
