@@ -49,7 +49,8 @@ rework by definition, so no extra label is needed.
 
 ## Slices
 
-Each slice ships alone and is deployed on PC before the fleet.
+Each slice ships alone and is deployed on PC before the fleet. C2 turned out
+to need C3's reader, so it now ships inside C3.
 
 1. **C1: shadow phase (shipped, #8815).** `CiLifecycle.PhaseShadow.derive/1`
    maps a classified CI poll result to a phase. The CI poll compares it with
@@ -58,12 +59,13 @@ Each slice ships alone and is deployed on PC before the fleet.
 2. **C2: folded into C3.** The original C2 had the CI and comment pollers
    select issues by `status:*` plus a linked open PR, before any reader used
    the derived phase. It cannot ship alone, for two reasons:
-   - The CI poller writes as well as reads. For each target,
-     `GithubCIPoller` runs `BaseRepair.ensure_pull_request_base` (which can
-     retarget the PR base), plus approval carry and recovery. Widening the
-     poll set before C3 would run these writes on tickets whose `agent:*`
-     label still says `rework` or `in-progress`. That is a behavior change,
-     not a selection change.
+   - The CI poll path writes as well as reads. For each target,
+     `GithubCIPoller` runs `BaseRepair.ensure_pull_request_base`, which can
+     retarget the PR base. On the poll results, CI recovery
+     (`Outcome.Apply`) reruns Actions jobs. Widening the poll set before C3
+     would run these writes on tickets whose `agent:*` label still says
+     `rework` or `in-progress`. That is a behavior change, not a selection
+     change.
    - Selecting by `status:*` needs the labels to exist. While
      `status_labels` is off, no issue carries one.
 
