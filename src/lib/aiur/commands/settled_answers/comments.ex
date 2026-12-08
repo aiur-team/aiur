@@ -1,29 +1,69 @@
 defmodule Aiur.Commands.SettledAnswers.Comments do
-  @moduledoc "Reads the `## Answered decision` comments `Aiur.DecisionAnswerComment` writes, from trusted authors only."
+  @moduledoc """
+  Follows the `## Answered decision` comments `Aiur.DecisionAnswerComment` writes back to the
+  Command they mirror. Anyone sharing a login can type that format, so a comment only points:
+  the answer and its conditions come from the Command store.
+  """
 
   alias Aiur.Commands.SettledAnswers
+  alias Aiur.Decision
   alias Aiur.Protocol.MapAccess
 
-  @answer ~r/<!-- aiur-decision-answer:[^>]+-->\s*\*\*Question:\*\*\s*(?<question>.*?)\n\s*\*\*Answer:\*\*\s*(?<answer>.*?)\n\s*\*\*Answered by:\*\*.*?\*\*Answered at:\*\*\s*(?<at>\S+)/su
+  @marker ~r/<!-- aiur-decision-answer:([^\s>]+) -->/
 
-  @spec find(String.t(), {:ok, [map()]} | {:error, term()}) :: SettledAnswers.answer() | nil
-  def find(question, {:ok, comments}) do
-    # Comments arrive oldest first; the newest answer wins.
-    comments
-    |> Enum.reverse()
-    |> Enum.find_value(&match(&1, question))
+  @spec find(map(), {:ok, [map()]} | {:error, term()}, (-> [Decision.t()])) :: SettledAnswers.answer() | nil
+  def find(request, {:ok, comments}, decisions) do
+    case Enum.flat_map(comments, &action_ids/1) do
+      [] -> nil
+      ids -> newest_match(request, MapSet.new(ids), decisions.())
+    end
   end
 
-  def find(_question, _error), do: nil
+  def find(_request, _error, _decisions), do: nil
 
-  defp match(comment, wanted) do
-    with true <- MapAccess.get(comment, :authoritative) == true,
-         body when is_binary(body) <- MapAccess.get(comment, :body),
-         %{"question" => question, "answer" => answer, "at" => at} <- Regex.named_captures(@answer, String.replace(body, "\r\n", "\n")),
-         true <- SettledAnswers.normalize(question) == wanted do
-      %{question: question, answer: answer, source: MapAccess.get(comment, :html_url) || "ticket comment", answered_at: at}
-    else
-      _ -> nil
+  defp action_ids(comment) do
+    case MapAccess.get(comment, :body) do
+      body when is_binary(body) -> @marker |> Regex.scan(body, capture: :all_but_first) |> List.flatten()
+      _ -> []
     end
+  end
+
+  defp newest_match(request, ids, decisions) do
+    decisions
+    |> Enum.filter(&same_ask?(&1, request))
+    |> Enum.flat_map(fn decision ->
+      answer = Decision.active_answer(decision)
+
+      if answer && answer.action_id in ids && !answer.rejected && answer.decision_version == decision.version,
+        do: [{decision, answer}],
+        else: []
+    end)
+    |> Enum.max_by(fn {_decision, answer} -> answer.accepted_at end, DateTime, fn -> nil end)
+    |> result()
+  end
+
+  defp same_ask?(decision, %{question: question, payload: payload}) do
+    decision.decision_status in [:decided, :acknowledged, :resolved] and
+      SettledAnswers.normalize(decision.question) == question and
+      to_string(decision.authority) == to_string(MapAccess.get(payload, :authority) || "supervisor_allowed") and
+      labels(decision.options) == labels(MapAccess.get(payload, :options))
+  end
+
+  defp labels(options) when is_list(options),
+    do: options |> Enum.map(&(is_map(&1) && String.downcase(to_string(MapAccess.get(&1, :label))))) |> Enum.sort()
+
+  defp labels(_options), do: []
+
+  defp result(nil), do: nil
+
+  defp result({decision, answer}) do
+    option = Enum.find(decision.options, &(&1.id == answer.selected_option_id))
+
+    %{
+      question: decision.question,
+      answer: (option && option.label) || answer.custom_response,
+      source: "/commands/" <> URI.encode_www_form(decision.decision_id),
+      answered_at: DateTime.to_iso8601(answer.accepted_at)
+    }
   end
 end

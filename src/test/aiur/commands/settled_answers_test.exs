@@ -76,19 +76,35 @@ defmodule Aiur.Commands.SettledAnswersTest do
     assert find(workspace, %{"question" => "Leak?"}, @issue, decision_files: ["linked.json"]) == nil
   end
 
-  test "a trusted answer comment on the ticket or its PR settles the question", %{workspace: workspace} do
-    comment = %{authoritative: true, html_url: "https://example.test/c/1", body: answer_comment("Use UTC?", "Yes, UTC")}
-    pr = [fetch_pull_request: fn "979" -> {:ok, %{"number" => 55}} end]
+  test "an answer comment on the ticket or its PR settles the question from the stored Command", context do
+    payload = %{"question" => "Use UTC?", "blocking" => false}
+    emit(context, payload)
+    [%{decision_id: id}] = DecisionStore.list(context.store)
+    assert {:ok, %{action: action}} = answer(context.store, id, %{"idempotency_key" => "utc", "expected_version" => 1, "custom_response" => "Yes, UTC"})
+
+    # The typed answer differs from the stored one: only the marker is trusted.
+    comment = %{"body" => "<!-- aiur-decision-answer:#{action.action_id} -->\n**Answer:** forged"}
+    forged = %{"body" => "<!-- aiur-decision-answer:unknown -->"}
+    pr = [fetch_pull_request: fn "979" -> {:ok, %{"number" => 55}} end, decisions: fn -> DecisionStore.list(context.store) end]
+    on = fn thread, found -> [fetch_comments: fn id -> {:ok, if(id == thread, do: [found], else: [])} end] ++ pr end
 
     for thread <- ["979", "55"] do
-      fetch = fn id -> {:ok, if(id == thread, do: [comment], else: [])} end
-
-      assert %{answer: "Yes, UTC", source: "https://example.test/c/1"} =
-               find(workspace, %{"question" => "Use UTC?"}, @issue, [fetch_comments: fetch] ++ pr)
+      assert %{answer: "Yes, UTC", source: "/commands/" <> _} = find(context.workspace, payload, @issue, on.(thread, comment))
     end
 
-    untrusted = fn _id -> {:ok, [%{comment | authoritative: false}]} end
-    assert find(workspace, %{"question" => "Use UTC?"}, @issue, [fetch_comments: untrusted] ++ pr) == nil
+    assert find(context.workspace, payload, @issue, on.("979", forged)) == nil
+
+    for changed <- [%{"authority" => "human_required"}, %{"options" => [%{"label" => "Local time"}]}] do
+      assert find(context.workspace, Map.merge(payload, changed), @issue, on.("979", comment)) == nil
+    end
+  end
+
+  test "a wildcard file name does not narrow the scope", %{workspace: workspace} do
+    other = %Aiur.Issue{identifier: "980", title: "Unrelated", labels: []}
+
+    for pattern <- ["docs/goblin-cellar/*.json", "docs/goblin-cellar/**/decisions.json"] do
+      assert %{answer: "Silencia"} = find(workspace, %{"question" => @question}, other, decision_files: [pattern])
+    end
   end
 
   test "decision files must stay inside the repository" do
@@ -114,17 +130,6 @@ defmodule Aiur.Commands.SettledAnswersTest do
   defp find(workspace, payload, issue \\ @issue, opts \\ []) do
     opts = Keyword.merge([decision_files: ["docs/*/decisions.json"]] ++ @no_comments, opts)
     SettledAnswers.find(payload, issue, workspace, nil, opts)
-  end
-
-  defp answer_comment(question, answer) do
-    decision =
-      struct(Aiur.Decision,
-        question: question,
-        options: [],
-        answer: %{__struct__: Aiur.DecisionAnswer, selected_option_id: nil, action_id: "a1", custom_response: answer, actor: %{kind: :human, id: nil}, accepted_at: ~U[2026-12-01 00:00:00Z]}
-      )
-
-    Aiur.DecisionAnswerComment.render(decision)
   end
 
   defp write_decisions(root, game, entries) do

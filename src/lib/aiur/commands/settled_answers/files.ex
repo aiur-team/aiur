@@ -32,20 +32,23 @@ defmodule Aiur.Commands.SettledAnswers.Files do
     end
   end
 
-  # Returns each file with the path segments its pattern's wildcards matched.
+  # Returns each file with the folder names its pattern's wildcards matched.
   defp expand(root, pattern) do
-    parts = Path.split(pattern)
+    literal = pattern |> Path.dirname() |> Path.split() |> Enum.reject(&wildcard?/1)
 
     root
     |> Path.join(pattern)
     |> Path.wildcard()
     |> Enum.sort()
-    |> Enum.map(&{&1, wildcard_segments(Path.relative_to(&1, root), parts)})
+    |> Enum.map(&{&1, scope_folders(Path.relative_to(&1, root), literal)})
   end
 
-  defp wildcard_segments(relative, parts) do
-    for {segment, part} <- Enum.zip(Path.split(relative), parts), String.contains?(part, ["*", "?", "{"]), do: String.downcase(segment)
+  defp scope_folders(relative, literal) do
+    folders = relative |> Path.dirname() |> Path.split()
+    Enum.map((folders -- literal) -- ["."], &String.downcase/1)
   end
+
+  defp wildcard?(part), do: String.contains?(part, ["*", "?", "{"])
 
   # `docs/*/decisions.json` holds one list per game or feature, and their ids and
   # questions repeat. Such a file applies only when the request names its segment.

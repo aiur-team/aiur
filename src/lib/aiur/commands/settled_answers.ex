@@ -8,7 +8,7 @@ defmodule Aiur.Commands.SettledAnswers do
 
   require Logger
 
-  alias Aiur.{CodeHost, Config, Tracker}
+  alias Aiur.{CodeHost, Config, DecisionStore, Tracker}
   alias Aiur.Commands.SettledAnswers.{Comments, Files}
   alias Aiur.Protocol.MapAccess
 
@@ -28,6 +28,8 @@ defmodule Aiur.Commands.SettledAnswers do
     error ->
       Logger.warning("aiur_settled_answers phase=check_failed error=#{Exception.message(error)}")
       nil
+  catch
+    :exit, _reason -> nil
   end
 
   @doc "Case, spacing, markdown emphasis, polite prefixes and end punctuation do not change a question."
@@ -65,17 +67,20 @@ defmodule Aiur.Commands.SettledAnswers do
     fetch = Keyword.get(opts, :fetch_comments, &Tracker.fetch_classified_issue_comments/1)
     fetch_pr = Keyword.get(opts, :fetch_pull_request, &CodeHost.fetch_open_pull_request_for_branch/1)
 
-    Comments.find(request.question, fetch.(identifier)) || pull_request_comments(request, fetch, fetch_pr.(identifier))
+    decisions = Keyword.get(opts, :decisions, &DecisionStore.list/0)
+    find = &Comments.find(request, fetch.(&1), decisions)
+
+    find.(identifier) || pull_request_comments(find, fetch_pr.(identifier))
   end
 
   defp from_comments(_request, _opts), do: nil
 
-  defp pull_request_comments(request, fetch, {:ok, %{} = pull_request}) do
+  defp pull_request_comments(find, {:ok, %{} = pull_request}) do
     case MapAccess.get(pull_request, :number) do
       nil -> nil
-      number -> Comments.find(request.question, fetch.(to_string(number)))
+      number -> find.(to_string(number))
     end
   end
 
-  defp pull_request_comments(_request, _fetch, _result), do: nil
+  defp pull_request_comments(_find, _result), do: nil
 end
