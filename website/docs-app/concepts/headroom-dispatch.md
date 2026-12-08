@@ -183,7 +183,6 @@ The reserve compares *projected* remaining: the reading minus the holds made
 after it. Meters lag dispatch, so several claims in one poll interval would
 otherwise all pass a reserve.
 
-- A Claude or Codex source with no declared `billing` counts as `subscription` here.
 - Each dispatch to a `subscription` account holds one agent-hour of burn: the
   burn learned from that account's readings, else
   `default_burn_percent_per_hour`.
@@ -245,7 +244,8 @@ within their class.
 
 The burn rate is learned from two readings of an account around agents
 dispatched to it; `default_burn_percent_per_hour` stands in until then. Claude
-and Codex learn it with no `billing` declared. A declared `metered` or
+and Codex learn it with no `billing` declared; the holds that measure it do
+not count against a `reserve`. A declared `metered` or
 `prepaid` source learns none and stays `metered`. Learned burn is held in
 memory, so it starts again after a daemon restart.
 

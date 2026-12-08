@@ -99,6 +99,21 @@ defmodule Aiur.CodingAgent.SmartDispatchTest do
     assert order(ranked) == [{"default", :expiring}, {"codex", :healthy}, {"everdred", :at_risk}]
   end
 
+  test "undeclared billing holds only teach burn: a reserve never holds on them" do
+    server = :"learn_only_ledger_#{System.unique_integer([:positive])}"
+    start_supervised!({LedgerStore, name: server})
+    policy = %{sources: %{"claude" => %{billing: "unknown", reserve: %{percent: 30}}}}
+    static = [%{backend: "claude", account: "default", route: "claude"}]
+    issue = fn id -> %Issue{id: id, selected_backend: "claude", selected_account: "default"} end
+    opts = [server: server, now: DateTime.add(@now, -3600), capacity_policy: policy]
+
+    assert LedgerStore.claim(issue.("first"), opts) == :ok
+    assert LedgerStore.claim(issue.("second"), opts) == :ok
+    LedgerStore.rebuild([%{issue: issue.("adopted"), pid: self(), started_at: opts[:now]}], opts)
+    assert LedgerStore.policy_holds(static, %{}, server) == []
+    assert map_size(LedgerStore.ledger(server).holds) == 3
+  end
+
   test "every candidate exhausted is an error with the ranking" do
     readings = %{{"claude", "everdred"} => %{limited: true}}
     assert {:error, :all_exhausted, [_]} = SmartDispatch.select([hd(@static)], readings, opts())
