@@ -183,6 +183,7 @@ The reserve compares *projected* remaining: the reading minus the holds made
 after it. Meters lag dispatch, so several claims in one poll interval would
 otherwise all pass a reserve.
 
+- A Claude or Codex source with no declared `billing` counts as `subscription` here.
 - Each dispatch to a `subscription` account holds one agent-hour of burn: the
   burn learned from that account's readings, else
   `default_burn_percent_per_hour`.
@@ -241,6 +242,12 @@ Within a class the `agent.priority` order holds, so with every account fresh
 and healthy the choice equals the static order. As under `headroom`, a recently
 explored unknown account and one with 10% or less left in any window go last
 within their class.
+
+The burn rate is learned from two readings of an account around agents
+dispatched to it; `default_burn_percent_per_hour` stands in until then. Claude
+and Codex learn it with no `billing` declared. A declared `metered` or
+`prepaid` source learns none and stays `metered`. Learned burn is held in
+memory, so it starts again after a daemon restart.
 
 A `model:` pin keeps its backend, and smart orders that backend's accounts. A
 turn handoff still picks the least-used account, as described above.

@@ -15,8 +15,9 @@ defmodule Aiur.Capacity.LedgerStore do
   Handoff adoption rebuilds holds from the adopted workers, so nothing is
   written to disk.
 
-  Subscription accounts get `:window` holds, which the reserve reads. Metered
-  and prepaid sources get `:usd` holds (#7958): estimated as the median USD of
+  Subscription accounts get `:window` holds, which the reserve reads and burn
+  learning measures; a Claude or Codex source with no declared `billing` counts
+  as one (#8759). Metered and prepaid sources get `:usd` holds (#7958): estimated as the median USD of
   the backend's recent turns, reconciled by `turn_ended/3` against the
   ticket's recorded spend since the previous turn end (the claim's
   `:baseline_usd` for the first turn). Every call is a no-op when the store is
@@ -159,7 +160,7 @@ defmodule Aiur.Capacity.LedgerStore do
     account = Map.get(issue, :selected_account) || "default"
     source = get_in(policy, [:sources, backend]) || %{}
 
-    case to_string(Map.get(source, :billing)) do
+    case billing(backend, to_string(Map.get(source, :billing))) do
       "subscription" ->
         {estimate, rate} = Ledger.window_estimate(Ledger.learned_burn(ledger, backend, account), Map.get(policy, :default_burn_percent_per_hour), @expected_hours)
         {%{ticket: id, backend: backend, account: account, kind: :window, estimate: estimate, rate: rate, created_at: at}, reserve(source, account)}
@@ -175,6 +176,10 @@ defmodule Aiur.Capacity.LedgerStore do
   end
 
   defp hold_attrs(_ledger, _issue, _at, _policy), do: nil
+
+  # An undeclared Claude or Codex source is a subscription; without its holds no burn is learned.
+  defp billing(backend, undeclared) when backend in ["claude", "codex"] and undeclared in ["", "unknown"], do: "subscription"
+  defp billing(_backend, declared), do: declared
 
   # The ticket's spend at the claim, which its first turn end reconciles against.
   defp baseline(baselines, %{kind: :usd, ticket: ticket}, usd), do: Map.put(baselines, ticket, usd || :unknown)

@@ -1,8 +1,10 @@
 defmodule Aiur.CodingAgent.SmartDispatchTest do
   use ExUnit.Case, async: true
 
+  alias Aiur.Capacity.{Ledger, LedgerStore}
   alias Aiur.CodingAgent.SmartDispatch
   alias Aiur.Config.Schema
+  alias Aiur.Issue
 
   @now DateTime.utc_now()
   @policy %{sources: %{"openrouter" => %{billing: "metered"}}, default_burn_percent_per_hour: 1.0}
@@ -63,6 +65,38 @@ defmodule Aiur.CodingAgent.SmartDispatchTest do
     low = %{{"claude", "everdred"} => put_in(reading(0, 100).windows["five_hour"], 92), {"claude", "default"} => reading(0, 100)}
     assert {:ok, %{candidate: %{account: "default"}}, ranked} = SmartDispatch.select(claude, low, opts())
     assert order(ranked) == [{"default", :healthy}, {"everdred", :healthy}]
+  end
+
+  test "undeclared billing and no default burn: claims teach the burn smart ranks by" do
+    server = :"smart_ledger_#{System.unique_integer([:positive])}"
+    start_supervised!({LedgerStore, name: server})
+    an_hour_ago = DateTime.add(@now, -3600)
+
+    # {backend, account, used before, used an hour later, hours to reset}
+    accounts = [{"claude", "everdred", 49, 50, 140}, {"codex", nil, 9, 10, 80}, {"claude", "default", 49, 50, 30}]
+    static = for {backend, account, _, _, _} <- accounts, do: %{backend: backend, account: account, route: backend}
+
+    for {backend, account, _, _, _} <- accounts do
+      issue = %Issue{id: "#{backend}-#{account}", selected_backend: backend, selected_account: account}
+      assert LedgerStore.claim(issue, server: server, now: an_hour_ago, capacity_policy: %{}) == :ok
+    end
+
+    readings = fn at, pick ->
+      Map.new(accounts, fn {backend, account, before, later, hours} ->
+        {{backend, account}, Map.put(reading(pick.(before, later), hours), :observed_at, at)}
+      end)
+    end
+
+    latest = readings.(@now, fn _, later -> later end)
+    LedgerStore.policy_holds(static, readings.(an_hour_ago, fn before, _ -> before end), server)
+    LedgerStore.policy_holds(static, latest, server)
+
+    ledger = LedgerStore.ledger(server)
+    assert is_number(Ledger.learned_burn(ledger, "claude", "default"))
+
+    assert {:ok, chosen, ranked} = SmartDispatch.select(static, latest, opts(capacity_policy: %{}, capacity_ledger: ledger))
+    assert {chosen.candidate.account, chosen.smart.class} == {"default", :expiring}
+    assert order(ranked) == [{"default", :expiring}, {"codex", :healthy}, {"everdred", :at_risk}]
   end
 
   test "every candidate exhausted is an error with the ranking" do
