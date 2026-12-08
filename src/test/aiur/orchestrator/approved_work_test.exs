@@ -1,6 +1,7 @@
 defmodule Aiur.Orchestrator.Dispatcher.ApprovedWorkTest do
   use Aiur.TestSupport
 
+  alias Aiur.Config.Schema
   alias Aiur.Orchestrator.Dispatcher.ApprovedWork
 
   @head String.duplicate("a", 40)
@@ -80,6 +81,6 @@ defmodule Aiur.Orchestrator.Dispatcher.ApprovedWorkTest do
 
     assert render(decisions: fn -> [decision] end) =~ "Ticket #7: Keep the layout? Answer: Keep it"
     refute render(decisions: fn -> [%{decision | decision_status: :open}] end) =~ "Keep the layout?"
-    assert {:ok, %{approved_work: %{enabled: false, trial_tickets: ["42"]}}} = Aiur.Config.Schema.parse(%{"approved_work" => %{"trial_tickets" => ["42"]}})
+    assert {:ok, %{approved_work: %{enabled: false, trial_tickets: ["42"]}}} = Schema.parse(%{"approved_work" => %{"trial_tickets" => ["42"]}})
   end
 end
