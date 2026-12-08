@@ -428,15 +428,15 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   end
 
   @doc false
-  @spec emit_dispatch_attempt_decline(State.t(), Issue.t(), term(), boolean()) :: State.t()
-  def emit_dispatch_attempt_decline(%State{} = state, %Issue{} = issue, reason, attention?) do
+  @spec emit_dispatch_attempt_decline(State.t(), Issue.t(), term(), boolean(), String.t() | nil) :: State.t()
+  def emit_dispatch_attempt_decline(%State{} = state, %Issue{} = issue, reason, attention?, holder \\ nil) do
     decline = AuthorizationDecline.attach(reason, issue)
 
     record_dispatch_decline(
       state,
       issue,
       decline,
-      "Ticket #{issue.identifier} was selected but dispatch stopped: #{AuthorizationDecline.render(decline)}",
+      "Ticket #{issue.identifier} was selected but dispatch stopped: #{AuthorizationDecline.render(decline)}#{if holder, do: " (held by #{holder})"}",
       attention? and reason != HoldDecline.hold_reason()
     )
   end

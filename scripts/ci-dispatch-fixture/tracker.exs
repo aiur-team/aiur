@@ -137,6 +137,9 @@ defmodule Aiur.CiDispatchFixture do
   end
 
   defp authorize_single_account_case(issue) do
+    # Another prefix's active label must not hold a ticket while ownership is off (#8794).
+    issue = %{issue | labels: issue.labels ++ ["nuc:in-progress"]}
+
     DispatchAuthorization.authorize(issue, "aiur-team", "aiur", "agent",
       token: "fixture-token",
       daemon_account: Aiur.GitHub.Config.daemon_account(),

@@ -31,6 +31,8 @@ defmodule Aiur.Ownership.LabelHoldTest do
     assert LabelHold.fetch("pr-12", @pc, ownership_enabled: true, fetch_fun: unread) == {:ok, nil}
     assert fetch([], fetch_fun: fn _ -> {:error, :timeout} end) == {:unknown, :timeout}
     assert fetch([], fetch_fun: fn _ -> {:ok, []} end) == {:unknown, :ticket_not_found}
+    assert LabelHold.fetch("12", %{@pc | gateway_id: nil}, ownership_enabled: true, fetch_fun: unread) == {:unknown, :no_gateway_identity}
+    assert LabelHold.describe({:legacy_label, "unknown:unreadable-settings"}) == "unreadable settings (no owner record)"
   end
 
   describe "aiur ticket owner with no owner record" do

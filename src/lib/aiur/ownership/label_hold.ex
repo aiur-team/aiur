@@ -1,7 +1,7 @@
 defmodule Aiur.Ownership.LabelHold do
   @moduledoc """
   What the dispatch gate holds a ticket on when it has no owner record, so that
-  `aiur ticket owner` and the decline log can name it.
+  `aiur ticket owner` and the decline alert can name it.
 
   Reuses the gate's own rules: the `nuc:*` compatibility alias and the `gateway:` label decisions
   of `Aiur.Ownership.Projection`.
@@ -34,9 +34,12 @@ defmodule Aiur.Ownership.LabelHold do
   def fetch(ticket, self, opts \\ []) do
     enabled? = Keyword.get_lazy(opts, :ownership_enabled, &Ownership.enabled?/0)
 
-    if enabled? and not String.starts_with?(ticket, "pr-"),
-      do: read(ticket, self, opts),
-      else: {:ok, nil}
+    cond do
+      not enabled? or String.starts_with?(ticket, "pr-") -> {:ok, nil}
+      # The gate declines every ticket without an identity, so never report one as claimable.
+      is_nil(self.gateway_id) or is_nil(self.daemon_key) -> {:unknown, :no_gateway_identity}
+      true -> read(ticket, self, opts)
+    end
   end
 
   defp read(ticket, self, opts) do
@@ -49,6 +52,7 @@ defmodule Aiur.Ownership.LabelHold do
 
   @doc "One line naming the holder: an owner record, or the label that stands in for one."
   @spec describe(t() | map()) :: String.t()
+  def describe({:legacy_label, "unknown:unreadable-settings"}), do: "unreadable settings (no owner record)"
   def describe({:legacy_label, label}), do: "label #{label} (another lifecycle prefix; no owner record)"
   def describe({:label_hint, slug}), do: "label gateway:#{slug} (no owner record)"
   def describe({:assignment_request, slugs}), do: "gateway label(s) #{Enum.join(slugs, ", ")} without a state label (no owner record)"

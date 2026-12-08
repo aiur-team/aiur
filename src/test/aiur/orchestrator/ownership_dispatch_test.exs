@@ -199,6 +199,8 @@ defmodule Aiur.Orchestrator.OwnershipDispatchTest do
     state = run(issue, me(), read, claim)
     refute MapSet.member?(state.claimed, "49")
     assert state.dispatch_declines["49"] == :ownership_not_owner
+    assert_receive {:alert, %{name: "dispatch.candidate_declined", reason: reason}}, 2_000
+    assert reason =~ "held by owner record" and reason =~ "daemon x"
     refute_receive {:alert, %{name: "ticket.49.agent.attention.dispatch-declined"}}, 300
   end
 

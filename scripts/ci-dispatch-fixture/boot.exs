@@ -162,6 +162,7 @@ defmodule Aiur.CiDispatchBoot do
     issues = Map.new(Map.values(state.last_polled_issues), &{&1.identifier, &1})
     assert_required_issues(issues, state, report_path)
     assert_authorized_issue(issues["fixture#105"])
+    unless "nuc:in-progress" in issues["fixture#105"].labels, do: raise("runnable fixture must carry another prefix's active label")
     assert_blocker_shapes(issues)
     assert_dispatch_outcomes(state, report_path)
   end
@@ -199,7 +200,7 @@ defmodule Aiur.CiDispatchBoot do
     if missing_declines != [], do: raise("dispatcher did not evaluate expected tickets: #{inspect(missing_declines)}; declines=#{inspect(state.dispatch_declines)} report=#{File.read!(report_path)}")
     selected = state.dispatch_selections |> Enum.map(& &1.chosen) |> MapSet.new()
     unless MapSet.subset?(MapSet.new(["fixture#102", "fixture#105"]), selected), do: raise("closed-blocker and runnable fixtures were not selected: #{inspect(selected)}")
-    if MapSet.member?(selected, "fixture#104"), do: raise("another instance's active-label todo was dispatched: #{inspect(selected)}")
+    if MapSet.member?(selected, "fixture#104"), do: raise("a ticket with no tracker state was dispatched: #{inspect(selected)}")
     if state.poll_cycles_completed < 3, do: raise("fewer than three dispatch polls completed")
   end
 end
