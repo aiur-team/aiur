@@ -32,9 +32,6 @@ defmodule Aiur.ControlCLI.Reasons do
   def format_reason({:state_restore_failed, reason}),
     do: "tracker state restore failed: #{format_reason(reason)}"
 
-  def format_reason({:state_concurrency_limit_reached, state}),
-    do: "state concurrency limit reached for #{state}"
-
   def format_reason({:optimistic_share, %{running: running, cap: cap}}),
     do: "optimistic share full (#{running}/#{cap})"
 
@@ -71,9 +68,6 @@ defmodule Aiur.ControlCLI.Reasons do
 
   def format_reason({:dispatch_failed, :no_worker_capacity}),
     do: "dispatch failed because no worker capacity is available; retry after a worker slot is free"
-
-  def format_reason({:dispatch_failed, :state_capacity}),
-    do: "dispatch failed because this ticket state is at capacity; retry after an agent in the same state finishes"
 
   def format_reason({:dispatch_failed, :fleet_capacity}),
     do: "dispatch failed because the fleet is at max concurrent agent capacity; retry after an agent slot is free"
@@ -117,9 +111,6 @@ defmodule Aiur.ControlCLI.Reasons do
 
   def format_reason({:redispatch_deferred, :machine_capacity_reached}),
     do: "redispatch deferred because the machine-wide agent grant has no headroom; it clears when another project on this machine frees a slot"
-
-  def format_reason({:redispatch_deferred, {:state_concurrency_limit_reached, issue_state}}),
-    do: "redispatch deferred because ticket state #{issue_state} is at its concurrency limit; it clears when an agent in the same state finishes"
 
   def format_reason({:redispatch_deferred, :no_worker_capacity}),
     do: "redispatch deferred because no worker capacity is available; it clears when a worker slot is free"

@@ -45,7 +45,6 @@ defmodule Aiur.TestSupport.WorkflowYaml do
           max_turns: 20,
           max_dispatches_per_ticket: nil,
           max_retry_backoff_ms: 300_000,
-          max_concurrent_agents_by_state: %{},
           command: "codex app-server",
           codex_approval_policy: "untrusted",
           codex_thread_sandbox: "workspace-write",
@@ -100,7 +99,6 @@ defmodule Aiur.TestSupport.WorkflowYaml do
     max_turns = Keyword.get(config, :max_turns)
     max_dispatches_per_ticket = Keyword.get(config, :max_dispatches_per_ticket)
     max_retry_backoff_ms = Keyword.get(config, :max_retry_backoff_ms)
-    max_concurrent_agents_by_state = Keyword.get(config, :max_concurrent_agents_by_state)
     agent_turn_timeout_ms = Keyword.get(config, :agent_turn_timeout_ms)
     agent_read_timeout_ms = Keyword.get(config, :agent_read_timeout_ms)
     agent_stall_timeout_ms = Keyword.get(config, :agent_stall_timeout_ms)
@@ -167,7 +165,6 @@ defmodule Aiur.TestSupport.WorkflowYaml do
         max_dispatches_per_ticket &&
           "  max_dispatches_per_ticket: #{yaml_value(max_dispatches_per_ticket)}",
         "  max_retry_backoff_ms: #{yaml_value(max_retry_backoff_ms)}",
-        "  max_concurrent_agents_by_state: #{yaml_value(max_concurrent_agents_by_state)}",
         "  routing: #{yaml_value(agent_routing)}",
         "  turn_timeout_ms: #{yaml_value(Keyword.get(config, :agent_turn_timeout_ms))}",
         "  stall_timeout_ms: #{yaml_value(Keyword.get(config, :agent_stall_timeout_ms))}",

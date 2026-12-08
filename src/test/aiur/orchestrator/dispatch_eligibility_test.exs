@@ -127,14 +127,10 @@ defmodule Aiur.Orchestrator.DispatchEligibilityTest do
     refute DispatchPolicy.should_dispatch_issue?(queued, state)
   end
 
-  test "per-state slot cap honors the session-aware max, not just the workflow value" do
-    # Regression: bumping the global max via ←/→ updated session_max in
-    # the orchestrator state, but `state_slots_available?` was calling
-    # `Config.max_concurrent_agents_for_state/1`, which falls back to the
-    # *static* workflow value. With workflow max=2 and session bump to 5,
-    # the in-flight-state count of 2 was tripping the per-state cap of 2
-    # and dispatch was rejected — the UI flashed the cap red on every
-    # attempt despite the bump.
+  test "dispatch honors the session-aware max, not just the workflow value" do
+    # Regression: bumping the global max via ←/→ updated session_max in the
+    # orchestrator state; with workflow max=2 and a session bump to 5, two
+    # in-flight tickets must not reject the next dispatch.
     write_workflow_file!(Workflow.workflow_file_path(), max_concurrent_agents: 2)
 
     in_progress_entry = fn id ->
@@ -168,7 +164,7 @@ defmodule Aiur.Orchestrator.DispatchEligibilityTest do
            "manual start of a queued ticket must be eligible after a session-max bump"
 
     assert DispatchPolicy.should_dispatch_issue?(todo, state),
-           "polling must also see the bumped cap as the effective per-state limit"
+           "polling must also see the bumped cap"
   end
 
   test "manual start is eligible when paused holds the slot but active count is below max" do

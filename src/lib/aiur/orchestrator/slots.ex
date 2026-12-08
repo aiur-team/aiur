@@ -418,8 +418,8 @@ defmodule Aiur.Orchestrator.Slots do
   def dispatch_slots_available?(%Issue{} = issue, %State{} = state), do: dispatch_slots_decline(issue, state) == nil
 
   # Names the counter that refused a slot, so a decline never reads
-  # `fleet_capacity` when the machine grant or a per-state cap refused (#8276).
-  @spec dispatch_slots_decline(Issue.t(), State.t()) :: nil | :machine_capacity | :fleet_capacity | :state_capacity
+  # `fleet_capacity` when the machine grant refused (#8276).
+  @spec dispatch_slots_decline(Issue.t(), State.t()) :: nil | :machine_capacity | :fleet_capacity
   def dispatch_slots_decline(%Issue{} = issue, %State{} = state) do
     reservation_limit = Map.get(state.priority_dispatch_reservations, issue.id)
     reserved? = is_integer(reservation_limit) and not ResourceEnvelope.enabled?(state)
@@ -429,7 +429,6 @@ defmodule Aiur.Orchestrator.Slots do
     cond do
       local_free <= waiters -> :fleet_capacity
       MachineGrant.headroom() <= waiters -> :machine_capacity
-      not DispatchPolicy.state_slots_available?(issue, state) -> :state_capacity
       true -> nil
     end
   end

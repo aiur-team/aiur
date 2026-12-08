@@ -115,15 +115,8 @@ defmodule Aiur.Orchestrator.RetryEngine.Lookup do
 
   defp retry_capacity_available?(%State{} = state, metadata) when is_map(metadata) do
     Slots.available_slots(state) > 0 and
-      Slots.worker_slots_available?(state, metadata[:worker_host]) and
-      retry_state_capacity_available?(state, metadata[:issue_state])
+      Slots.worker_slots_available?(state, metadata[:worker_host])
   end
-
-  defp retry_state_capacity_available?(%State{} = state, issue_state) when is_binary(issue_state) do
-    DispatchPolicy.state_slots_available?(%Issue{state: issue_state}, state)
-  end
-
-  defp retry_state_capacity_available?(%State{}, _issue_state), do: true
 
   defp schedule_capacity_retry(state, issue_id, attempt, metadata) do
     Scheduling.schedule_issue_retry(

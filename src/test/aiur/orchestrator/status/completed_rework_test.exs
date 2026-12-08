@@ -194,27 +194,6 @@ defmodule Aiur.Orchestrator.Status.CompletedReworkTest do
     refute Reactivation.completed_replacement_deferred?(state, issue)
   end
 
-  test "tracker rework after completed CI wait honors the state cap" do
-    issue = completed_rework_issue("state-cap")
-
-    configure_completed_revalidation!([issue],
-      max_concurrent_agents: 3,
-      max_concurrent_agents_by_state: %{"rework" => 1}
-    )
-
-    {state, parked_entry, worker, item_ids} = tracker_completed_retention_fixture(issue)
-
-    other =
-      "other-state-cap"
-      |> running_entry("MT-OTHER-STATE-CAP", :working)
-      |> Map.put(:issue, completed_rework_issue("other-state-cap"))
-
-    state = %{state | running: Map.put(state.running, "other-state-cap", other)}
-    next = Reconciler.maybe_reactivate_or_refresh(state, issue)
-
-    assert_tracker_completed_preflight_retained(next, parked_entry, worker, item_ids)
-  end
-
   test "tracker rework after completed CI wait preserves the worker host gate" do
     issue = completed_rework_issue("host-cap")
 

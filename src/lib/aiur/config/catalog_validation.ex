@@ -16,8 +16,6 @@ defmodule Aiur.Config.CatalogValidation do
   defp validate_registered(changeset) do
     changeset
     |> AgentValidation.validate_backend_configs()
-    |> update_change(:max_concurrent_agents_by_state, &AgentValidation.normalize_state_limits/1)
-    |> AgentValidation.validate_state_limits(:max_concurrent_agents_by_state)
     |> update_change(:routing, &AgentValidation.normalize_agent_routing/1)
     |> AgentValidation.validate_agent_routing(:routing)
     |> AgentValidation.split_routing_candidates()
