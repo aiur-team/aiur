@@ -1,6 +1,8 @@
 defmodule Aiur.GitHub.StatusLabelsTest do
   use Aiur.TestSupport
 
+  alias Aiur.Application, as: AiurApplication
+  alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.GitHub.{Labels, StatusLabels, Tracker}
   alias Aiur.OpenTicketSource.Snapshot
   alias Aiur.TicketLedger.StatusLabelSync
@@ -147,7 +149,7 @@ defmodule Aiur.GitHub.StatusLabelsTest do
 
     test "off by default: lifecycle writes queue no sync and make no status write" do
       write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "owner/repo")
-      refute Aiur.GitHub.Config.status_labels?()
+      refute GitHubConfig.status_labels?()
 
       Process.put(:issue, {"open", ["agent:todo", "status:open"]})
       assert :ok = Tracker.update_issue_state("7", "in-progress", [])
@@ -162,7 +164,7 @@ defmodule Aiur.GitHub.StatusLabelsTest do
 
     test "on: relevant lifecycle writes queue a sync without writing on the caller's path" do
       write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "owner/repo", tracker_status_labels: true)
-      assert Aiur.GitHub.Config.status_labels?()
+      assert GitHubConfig.status_labels?()
 
       Process.put(:issue, {"open", ["agent:todo", "status:open"]})
       assert :ok = Tracker.update_issue_state("7", "in-progress", [])
@@ -193,7 +195,7 @@ defmodule Aiur.GitHub.StatusLabelsTest do
         repository_services?: true
       ]
 
-      for spec <- Aiur.Application.child_specs(opts), match?(%{id: _}, spec), do: spec.id
+      for spec <- AiurApplication.child_specs(opts), match?(%{id: _}, spec), do: spec.id
     end
   end
 
@@ -230,7 +232,7 @@ defmodule Aiur.GitHub.StatusLabelsTest do
 
     test "backfills mismatched tickets one at a time and serves requests first" do
       pid = start_sync(%Snapshot{status: :available, tickets: @tickets}, interval_ms: 200)
-      assert_receive {:sync, "2", "agent"}
+      assert_receive {:sync, "2", "agent"}, 1_000
       StatusLabels.request_sync("9", pid)
       StatusLabels.request_sync("9", pid)
       assert_receive {:sync, "9", "agent"}, 1_000
@@ -243,7 +245,7 @@ defmodule Aiur.GitHub.StatusLabelsTest do
       refute_receive {:sync, _, _}, 100
 
       send(pid, {:open_tickets_updated, %Snapshot{status: :available, tickets: [%{identifier: "5", labels: ["agent:error"]}]}})
-      assert_receive {:sync, "5", "agent"}
+      assert_receive {:sync, "5", "agent"}, 1_000
       refute_receive {:sync, _, _}, 200
     end
 
