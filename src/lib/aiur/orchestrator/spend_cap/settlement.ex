@@ -13,7 +13,8 @@ defmodule Aiur.Orchestrator.SpendCap.Settlement do
   alias Aiur.Orchestrator.SpendCap.Record
   alias Aiur.TrackerIdentity
 
-  @idle_work_states [:deactivated, :done]
+  # A completed runner's replacement passes dispatch admission, like reactivation.
+  @idle_work_states [:deactivated, :completed]
 
   @type error :: :agent_running | :reservation_mismatch | :spend_cap_unavailable | :invalid_reservation_id
 
@@ -33,6 +34,8 @@ defmodule Aiur.Orchestrator.SpendCap.Settlement do
 
   @doc "Settles a refreshed store record and persists it through `persist`, returning the reply and the new store state."
   @spec settle_in_store(map(), tuple(), Record.t(), term(), (map(), map() -> {:ok, map()} | {:error, atom(), map()})) :: {{:ok, map()} | {:error, atom()}, map()}
+  def settle_in_store(%{active_turns: nil} = state, _key, _record, _reservation_id, _persist), do: {{:error, :spend_cap_unavailable}, state}
+
   def settle_in_store(state, key, %Record{} = record, reservation_id, persist) do
     case settle(record, running?(state, key, record), reservation_id, state.now_fun.()) do
       {:ok, ^record} ->
@@ -69,8 +72,10 @@ defmodule Aiur.Orchestrator.SpendCap.Settlement do
     end
   end
 
-  @doc "Whether the store currently sees a live turn for this record."
+  @doc "Whether the store currently sees a live turn for this record. False before the first running snapshot."
   @spec running?(map(), tuple(), Record.t()) :: boolean()
+  def running?(%{active_turns: nil}, _key, _record), do: false
+
   def running?(state, key, %Record{} = record) do
     MapSet.member?(state.active_turns, key) or MapSet.member?(state.active_turns, record.identity.identifier)
   end

@@ -41,9 +41,22 @@ defmodule Aiur.Orchestrator.SpendCap.SettlementTest do
     assert {:ok, %{"state" => "settled"}} = Store.settle(first, "5693", nil)
     stop_supervised!(:first)
 
+    # Version 1 readers do not know the settled state, so they must refuse the file rather than quarantine it.
+    assert Jason.decode!(File.read!(Path.join(dir, "ticket-spend-caps.json")))["version"] == 2
+
     second = start_store(dir, identity, :second)
     assert {:ok, %{"state" => "settled", "reservation_id" => "res-1"}} = Store.get(second, "5693")
     assert Store.admission(second, identity) == {:skip, :spend_cap_settled}
+  end
+
+  test "settle waits for the first running snapshot after a store start", %{dir: dir} do
+    identity = GS.identity(5693)
+    store = start_store(dir, identity, Store, false)
+    assert {:ok, _cap} = Store.reserve(store, identity, "2.00", "res-1")
+    assert Store.settle(store, "5693", "res-1") == {:error, :spend_cap_unavailable}
+
+    send(store, {:running_changed, [%{status: :running, work_state: :completed, identifier: "5693", tracker_identity: identity}]})
+    assert {:ok, %{"state" => "settled"}} = Store.settle(store, "5693", "res-1")
   end
 
   test "settle refuses a running turn, a stale reservation, and a missing cap", %{dir: dir} do
@@ -98,29 +111,33 @@ defmodule Aiur.Orchestrator.SpendCap.SettlementTest do
     assert Record.new(GS.identity(5693), "2.00", ~U[2026-12-08 09:00:00Z], "bad id") == {:error, :invalid_reservation_id}
   end
 
-  defp start_store(dir, identity, id \\ Store) do
+  defp start_store(dir, identity, id \\ Store, snapshot? \\ true) do
     owner = self()
 
-    start_supervised!(
-      {Store,
-       name: nil,
-       table: nil,
-       state_dir: dir,
-       repository: "its-everdred/aiur",
-       subscribe_fun: fn -> :ok end,
-       running_subscribe_fun: fn -> :ok end,
-       filesystem_sync_fun: fn -> :ok end,
-       usage_fun: fn ^identity -> usage("0.75") end,
-       snapshot_fun: fn -> %{} end,
-       project_fun: fn _snapshot, ^identity -> usage("0.75") end,
-       now_fun: fn -> ~U[2026-12-08 10:00:00Z] end,
-       stop_fun: fn stopped, reason ->
-         send(owner, {:stopped, stopped, reason})
-         :ok
-       end,
-       task_start_fun: fn run -> Task.start_link(run) end},
-      id: id
-    )
+    store =
+      start_supervised!(
+        {Store,
+         name: nil,
+         table: nil,
+         state_dir: dir,
+         repository: "its-everdred/aiur",
+         subscribe_fun: fn -> :ok end,
+         running_subscribe_fun: fn -> :ok end,
+         filesystem_sync_fun: fn -> :ok end,
+         usage_fun: fn ^identity -> usage("0.75") end,
+         snapshot_fun: fn -> %{} end,
+         project_fun: fn _snapshot, ^identity -> usage("0.75") end,
+         now_fun: fn -> ~U[2026-12-08 10:00:00Z] end,
+         stop_fun: fn stopped, reason ->
+           send(owner, {:stopped, stopped, reason})
+           :ok
+         end,
+         task_start_fun: fn run -> Task.start_link(run) end},
+        id: id
+      )
+
+    if snapshot?, do: send(store, {:running_changed, []})
+    store
   end
 
   defp usage(amount) do

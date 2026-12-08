@@ -17,6 +17,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.SpendCapTest do
 
     assert :spend_cap_exhausted in DispatchPolicy.dispatch_decline_reasons()
     assert :spend_cap_unavailable in DispatchPolicy.dispatch_decline_reasons()
+    assert :spend_cap_settled in DispatchPolicy.dispatch_decline_reasons()
   end
 
   test "legacy issues without a joinable tracker identity preserve existing dispatch behavior" do

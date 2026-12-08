@@ -71,6 +71,9 @@ defmodule Aiur.Orchestrator.Calls do
   def handle_call({:spend_cap_exhausted, %Aiur.TrackerIdentity{} = identity}, _from, state),
     do: SpendCap.Stop.handle_call(state, identity)
 
+  def handle_call({:spend_cap_settled, %Aiur.TrackerIdentity{} = identity}, _from, state),
+    do: SpendCap.Stop.handle_settled_call(state, identity)
+
   def handle_call({:build_queue_claim_status, ids}, _from, state) when is_list(ids) do
     {:reply, Map.new(ids, &{&1, BuildQueueClaimProbe.classify(state, &1)}), state}
   end

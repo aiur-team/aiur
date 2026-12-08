@@ -102,7 +102,8 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
       effect_retry_counts: %{},
       running_keys: MapSet.new(),
       running_identifiers: MapSet.new(),
-      active_turns: MapSet.new(),
+      # Unknown until the first running snapshot arrives; settle waits for it.
+      active_turns: nil,
       refresh_scheduled?: false,
       partial_alerted: MapSet.new(),
       usage_fun: Keyword.get(opts, :usage_fun, &Runtime.usage/1),
@@ -113,7 +114,7 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
       running_subscribe_fun: Keyword.get(opts, :running_subscribe_fun, &AgentPubSub.subscribe_running/0),
       alert_fun: Keyword.get(opts, :alert_fun, &Signal.alert/2),
       reserve_event_id_fun: Keyword.get(opts, :reserve_event_id_fun, &Events.reserve_durable_id/0),
-      stop_fun: Keyword.get(opts, :stop_fun, fn identity, _end_state -> Stop.request(identity) end),
+      stop_fun: Keyword.get(opts, :stop_fun, &Stop.for_end_state/2),
       event_fun: Keyword.get(opts, :event_fun, &OutboundEvents.publish/4),
       transition_fun: Keyword.get(opts, :transition_fun, &transition_ticket/2),
       task_start_fun: Keyword.get(opts, :task_start_fun, &start_effect_task/1),

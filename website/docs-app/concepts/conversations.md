@@ -305,8 +305,12 @@ starts anyway, Aiur stops it.
 `reservation_id` returns 409 `fresh_reservation_required`.
 
 Settle returns 409 `agent_running` during a turn, 409 `reservation_mismatch` for
-another reservation's id, and 503 while spend is unavailable; retry later. An
-exhausted cap is already fenced and is returned unchanged.
+another reservation's id (the id is optional), and 503 while spend or the store
+is unavailable; retry later. An exhausted cap is already fenced and is returned unchanged.
+
+Like every cap, the fence follows the spend-cap store's ten-minute outage rule:
+if the store cannot load for ten minutes, Aiur alerts and dispatch proceeds
+until it recovers.
 
 A hold expires after
 [`held_conversation_ttl_seconds`](/reference/configuration-daemon#top-level)

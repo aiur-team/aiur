@@ -205,7 +205,7 @@ defmodule Aiur.Orchestrator.SpendCap.StoreTest do
 
   test "a future checkpoint version fails closed without discarding the file", %{dir: dir} do
     path = Path.join(dir, "ticket-spend-caps.json")
-    File.write!(path, Jason.encode!(%{"version" => 2, "repository" => "its-everdred/aiur", "records" => []}))
+    File.write!(path, Jason.encode!(%{"version" => 3, "repository" => "its-everdred/aiur", "records" => []}))
 
     {:ok, store} =
       start_supervised({Store, name: nil, table: nil, state_dir: dir, repository: "its-everdred/aiur", subscribe_fun: fn -> :ok end})
