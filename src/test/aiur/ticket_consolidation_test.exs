@@ -2,6 +2,7 @@ defmodule Aiur.TicketConsolidationTest do
   use ExUnit.Case, async: false
 
   alias Aiur.{Issue, OverlapReviewer, TicketConsolidation}
+  alias Aiur.OverlapReviewer.Report
 
   defmodule FakeTracker do
     def issue_closure(id, _age), do: {:ok, %{open?: get(id).open?, state_reason: nil}}
@@ -135,6 +136,6 @@ defmodule Aiur.TicketConsolidationTest do
   test "a fold into an open ticket names the consolidate command" do
     review = %{action: :fold, target: %{kind: :issue, number: 11}, evidence: %{}}
 
-    assert Aiur.OverlapReviewer.Report.verdict(10, :dispatch, review).message =~ "aiur ticket consolidate 10 11"
+    assert Report.verdict(10, :dispatch, review).message =~ "aiur ticket consolidate 10 11"
   end
 end
