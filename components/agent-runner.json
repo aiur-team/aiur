@@ -49,7 +49,9 @@
     "github"
   ],
   "owns": {
-    "config": [],
+    "config": [
+      "approved_work"
+    ],
     "env": [],
     "state": [
       "agent_compaction_state_dir"
@@ -68,7 +70,9 @@
   "docs": [
     "concepts/ticket-lifecycle.md"
   ],
-  "config": [],
+  "config": [
+    "approved_work"
+  ],
   "env": [],
   "capabilities": [],
   "goal": "run-agents"
