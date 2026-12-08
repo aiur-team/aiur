@@ -28,6 +28,8 @@ Without `--into`, the ticket with an open PR survives, then the one already bein
 
 The duplicate is then closed as a duplicate of the survivor and labelled cancelled; its PRs stay open for you to close or reuse. A failed step stops the run, so fix the cause and run it again.
 
+The validation, recovery and survivor rules above apply to the commands below.
+
 | Syntax | Default or important interaction | Runnable example |
 | --- | --- | --- |
 | `aiur ticket find <request.json or ->` | Preview matching tickets and obtain a receipt. | `aiur ticket find proposal.json` |
