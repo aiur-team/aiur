@@ -85,7 +85,7 @@ defmodule Aiur.ProviderMeterProbeCodexAccountsTest do
   test "a slow account reads as timed out", ctx do
     reader = fn
       "default" -> {:ok, limits(10, 20)}
-      "gamebuilder" -> Process.sleep(:infinity)
+      "gamebuilder" -> receive(do: (:never -> {:error, :never}))
     end
 
     assert [%{observed?: true}] = observe(ctx, reader, codex_read_timeout_ms: 50)
