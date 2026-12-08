@@ -190,19 +190,7 @@ Peer targets must be pinned and have reported their daemon key and the current r
    run `aiur resume` on both, then use a controlled ticket eligible under the local prefix with a foreign
    durable owner to confirm dispatch declines it with `ownership_not_owner`.
 
-Each claim is an expiring lease on the ownership ref: the owning daemon renews
-it every 15 minutes while the ticket runs, and it expires 30 minutes after the
-last renewal. Any gateway that dispatches a ticket whose lease has expired
-reclaims it at the next epoch. Only one of two racing gateways wins the
-compare-and-set. The old owner's fence then stops its agent and keeps the
-workspace. `aiur ticket owner <number>` shows the lease expiry.
-
-5. Retire the split prefixes. For one release, another prefix's active state
-   label on a ticket with no lease still holds that ticket, so unmigrated
-   tickets stay safe. After migration, move each open ticket's prefixed
-   state label to the shared prefix, for example `nuc:todo` to `agent:todo`.
-   Point both daemons' `tracker.github.label_prefix` at that prefix, delete the
-   old label family, and confirm that no open issue still carries it.
+5. Retire the split prefixes. A claim is a 30-minute lease that another gateway reclaims once it expires ([`instance.ownership`](/reference/configuration-daemon)). For one release, another prefix's active state label still holds an unleased ticket. Then move state labels to the shared prefix (`nuc:todo` to `agent:todo`) and delete the old family.
 
 To roll back, drain and pause dispatch, set `instance.ownership: off` on both
 daemons, and restore the previous roles and ignore entries. Restart both
