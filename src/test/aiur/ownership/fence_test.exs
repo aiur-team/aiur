@@ -1,6 +1,7 @@
 defmodule Aiur.Ownership.FenceTest do
   use ExUnit.Case, async: true
 
+  alias Aiur.Application.Children.Dashboard
   alias Aiur.Ownership.{Fence, FenceCommand, Record}
   alias Aiur.Project
   alias Aiur.Project.Context
@@ -238,7 +239,7 @@ defmodule Aiur.Ownership.FenceTest do
 
   test "the fence and its socket start with ownership off, so a reload to github needs no restart" do
     refute Aiur.Ownership.enabled?()
-    ids = false |> Aiur.Application.Children.Dashboard.final_children([]) |> Enum.map(&Supervisor.child_spec(&1, []).id)
+    ids = false |> Dashboard.final_children([]) |> Enum.map(&Supervisor.child_spec(&1, []).id)
 
     assert Fence in ids
     assert Aiur.Ownership.FenceSocket in ids
