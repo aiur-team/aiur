@@ -84,6 +84,23 @@ defmodule Aiur.BuildQueue.PlannerTest do
     assert {[%{state: :ready}], [{:promote, "1"}]} = input |> F.intent(:withdraw) |> Planner.plan()
   end
 
+  test "pausing a queue-promoted ticket is a parking hold, not a sticky external hold" do
+    promoted = F.input() |> F.promoted()
+    paused = promoted |> F.update_item(promoted_at: DateTime.from_unix!(9_000, :millisecond)) |> F.update_observation(labels: ~w(agent:queued agent:paused))
+    assert {[%{state: :held, reason: :parked_marker}], []} = Planner.plan(paused)
+
+    assert {[%{state: :promoted}], []} = Planner.plan(promoted)
+  end
+
+  test "restoring todo clears an external hold on a queue-promoted ticket" do
+    held = F.input() |> F.promoted() |> F.update_item(hold: :external)
+    actions = [{:clear_external_hold, "1"}]
+    assert {[%{state: :promoted}], ^actions} = Planner.plan(held)
+    assert {[%{state: :promoted}], []} = held |> F.apply_actions(actions) |> Planner.plan()
+
+    assert {[%{state: :held, reason: :operator}], []} = held |> F.update_item(hold: :operator) |> Planner.plan()
+  end
+
   test "withdrawal requires a hold, unclaimed proof and fresh evidence; unavailable retains hold" do
     input = F.input() |> F.waiting() |> F.promoted()
     assert {[%{state: :promoted}], [{:begin_withdraw, "1"}]} = Planner.plan(input)

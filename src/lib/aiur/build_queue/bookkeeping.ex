@@ -4,6 +4,7 @@ defmodule Aiur.BuildQueue.Bookkeeping do
   @spec apply(map(), {atom(), String.t()}) :: map()
   def apply(document, {:mark_override, id}), do: update_item(document, id, &%{&1 | override: :manual_promotion})
   def apply(document, {:mark_external_hold, id}), do: update_item(document, id, &%{&1 | hold: :external})
+  def apply(document, {:clear_external_hold, id}), do: update_item(document, id, &if(&1.hold == :external, do: %{&1 | hold: nil}, else: &1))
   def apply(document, {:withdraw_observed, id}), do: update_item(document, id, &%{&1 | promoted_at: nil})
 
   def apply(document, {:dequeue, id}) do

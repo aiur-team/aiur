@@ -78,9 +78,19 @@ defmodule Aiur.BuildQueue.PlannerPolicy do
       f.todo and not own_promotion?(f) -> manual_promotion(f)
       awaiting_promotion?(f) -> result(:unknown, :awaiting_promotion_observation)
       external_removal?(f) -> external_hold(f)
+      restored_todo?(f) -> clear_external_hold(f)
       held?(f) -> result(:held, f.item.hold || :queue_hold)
       true -> managed_labels(f)
     end
+  end
+
+  # `todo` is back on a queue-promoted ticket an external removal held: the removal
+  # was reversed, so the sticky hold no longer describes the ticket.
+  defp restored_todo?(f), do: f.todo and f.item.hold == :external
+
+  defp clear_external_hold(f) do
+    {state, reason, actions} = managed(%{f | item: %{f.item | hold: nil}})
+    {state, reason, [{:clear_external_hold, f.item.issue_id} | actions]}
   end
 
   defp manual_promotion(f) do
@@ -153,7 +163,8 @@ defmodule Aiur.BuildQueue.PlannerPolicy do
 
   defp awaiting_promotion?(_facts), do: false
 
-  defp external_removal?(f), do: not f.todo and f.item.promoted_at != nil and not intent?(f, :withdraw)
+  # A pause or parking marker is an operator hold the labels already carry, not a removal.
+  defp external_removal?(f), do: not f.todo and f.item.promoted_at != nil and not parked?(f) and not intent?(f, :withdraw)
   defp own_promotion?(f), do: f.item.promoted_at != nil or intent?(f, :promote)
 
   defp intent?(f, action) do
