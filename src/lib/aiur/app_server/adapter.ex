@@ -6,7 +6,7 @@ defmodule Aiur.AppServer.Adapter do
   require Logger
 
   alias Aiur.{AgentEnvironment, Config}
-  alias Aiur.AgentEnvironment.{ProviderAuth, WorkerPriority}
+  alias Aiur.AgentEnvironment.ProviderAuth
   alias Aiur.AgentTools.Dispatch
   alias Aiur.AppServer.{Messages, RelayPort, Transport, TurnLoop, TurnState}
   alias Aiur.AppServer.Rpc.StreamDiagnostics
@@ -260,7 +260,7 @@ defmodule Aiur.AppServer.Adapter do
         )
 
       # `nice` execs bash in place, so the os_pid/pgid contract above holds.
-      {program, args} = WorkerPriority.wrap(executable, ["-c", shell_command])
+      {program, args} = AgentEnvironment.worker_launch(executable, ["-c", shell_command])
 
       port =
         Port.open(

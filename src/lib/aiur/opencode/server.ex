@@ -5,7 +5,6 @@ defmodule Aiur.Opencode.Server do
   require Logger
 
   alias Aiur.AgentEnvironment
-  alias Aiur.AgentEnvironment.WorkerPriority
   alias Aiur.Opencode.{Config, Protocol}
 
   defstruct [:identifier, :workspace, :port, :host, :base_url, :port_ref, :stdout_buffer, :ready_waiters, :ready?]
@@ -35,7 +34,7 @@ defmodule Aiur.Opencode.Server do
 
     # Non-login `-c`: a login shell reloads /etc/profile and drops the mise PATH the BEAM inherited.
     # `nice` execs bash, which execs the serve, so the os_pid stays the serve's.
-    {program, args} = WorkerPriority.wrap(System.find_executable("bash") || "/bin/bash", ["-c", command])
+    {program, args} = AgentEnvironment.worker_launch(System.find_executable("bash") || "/bin/bash", ["-c", command])
     port_ref = Port.open({:spawn_executable, program}, List.keystore(port_opts(workspace, command), :args, 0, {:args, args}))
 
     os_pid =

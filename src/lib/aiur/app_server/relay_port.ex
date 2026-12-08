@@ -4,7 +4,7 @@ defmodule Aiur.AppServer.RelayPort do
   require Logger
 
   alias Aiur.{AgentEnvironment, Boot, Config, ProcessReaper, ProcessTree}
-  alias Aiur.AgentEnvironment.{ProviderAuth, WorkerPriority}
+  alias Aiur.AgentEnvironment.ProviderAuth
   alias Aiur.Config.Paths
 
   @spec start(Path.t(), String.t(), list(), keyword()) :: {:ok, pid()} | {:error, term()}
@@ -105,7 +105,7 @@ defmodule Aiur.AppServer.RelayPort do
         trusted_bash_env: true
       )
 
-    {program, args} = WorkerPriority.wrap(System.find_executable("bash"), ["-c", shell_command])
+    {program, args} = AgentEnvironment.worker_launch(System.find_executable("bash"), ["-c", shell_command])
     [program | args]
   end
 
