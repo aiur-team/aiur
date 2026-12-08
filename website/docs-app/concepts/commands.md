@@ -51,7 +51,7 @@ Open blocking Commands count toward `waiting_for_human`. Expired unanswered bloc
 
 Aiur compares wording, context, and options to link eligible creator questions to an open Command on the same ticket or an answer from the last seven days. Answers on other tickets require shared context and a non-blocking request. Sensitive, irreversible, and native prompts retain their own answer paths.
 
-A new creator Command marks older open, unanswered creator Commands on the same ticket as moot and records the replacement's ID. Commands that share a `group:` tag stay open together. This applies to Commands addressed to the creator and to Commands marked `human_required`. A duplicate re-ask keeps the existing Command open. Tickets keep one [review card](../guide/embedded-commands.md#review-cards) per round.
+A new creator Command marks older open, unanswered creator Commands on the same ticket as moot and records the replacement's ID. Commands sharing a `group:` tag stay open together. This covers creator-addressed and `human_required` Commands. A duplicate re-ask keeps the existing one open. See also [review cards](../guide/embedded-commands.md#review-cards).
 
 Agents classify the action, not the subsystem around it. Routine,
 reversible operational choices should use `supervisor_allowed`.

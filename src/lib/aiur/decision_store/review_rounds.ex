@@ -21,14 +21,16 @@ defmodule Aiur.DecisionStore.ReviewRounds do
   def evaluate(decision, opts, current) do
     with round when is_integer(round) <- Tags.review_round(opts[:tags]),
          true <- eligible?(decision) do
-      cards = cards(current, decision)
-
-      case Enum.find(cards, fn {card_round, card} -> card_round == round and live?(card) end) do
-        {_round, card} -> raise_again(card, decision, opts)
-        nil -> new_round(cards, round)
-      end
+      current |> cards(decision) |> evaluate_round(round, decision, opts)
     else
       _not_review -> :not_review
+    end
+  end
+
+  defp evaluate_round(cards, round, decision, opts) do
+    case Enum.find(cards, fn {card_round, card} -> card_round == round and live?(card) end) do
+      {_round, card} -> raise_again(card, decision, opts)
+      nil -> new_round(cards, round)
     end
   end
 
@@ -154,8 +156,10 @@ defmodule Aiur.DecisionStore.ReviewRounds do
     updates = Map.new(new, &{&1["id"], &1})
     known = MapSet.new(old, & &1["id"])
 
-    Enum.map(old, fn option ->
-      Map.merge(option, Map.get(updates, option["id"], %{}), fn _key, older, newer -> if newer in [nil, []], do: older, else: newer end)
-    end) ++ Enum.reject(new, &MapSet.member?(known, &1["id"]))
+    Enum.map(old, &update_option(&1, Map.get(updates, &1["id"], %{}))) ++ Enum.reject(new, &MapSet.member?(known, &1["id"]))
   end
+
+  defp update_option(option, update), do: Map.merge(option, update, &newer_value/3)
+
+  defp newer_value(_key, older, newer), do: if(newer in [nil, []], do: older, else: newer)
 end
