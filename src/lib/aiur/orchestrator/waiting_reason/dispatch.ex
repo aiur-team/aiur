@@ -21,6 +21,7 @@ defmodule Aiur.Orchestrator.WaitingReason.Dispatch do
     executor_owned: {:operator_hold, "Executor", "The Executor releases the ticket"},
     design_required: {:design_approval, "Operator", "Add an approved design and its link"},
     spend_cap_exhausted: {:spend_cap, "Operator", "The exhaustion transition moves the ticket out of todo"},
+    spend_cap_settled: {:spend_cap, "Operator", "A cap under a new reservation id replaces the settled cap"},
     spend_cap_unavailable: {:spend_cap, "Dispatcher", @store_release},
     inactive_state: {:needs_person, "Planner", "Move the ticket to a dispatchable state"},
     no_agent_work_state: {:needs_person, "Planner", "Move the ticket to a dispatchable state"},

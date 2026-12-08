@@ -184,6 +184,7 @@ defmodule AiurWeb.RouterTableTest do
     {:*, "/api/v1/capabilities", AiurWeb.CapabilitiesController, :method_not_allowed, [:client_token_read], :debug},
     {:put, "/api/v1/:issue_identifier/spend-cap", AiurWeb.Api.SpendCapController, :put, [:client_token_write, :api_write, :require_writable], :debug},
     {:delete, "/api/v1/:issue_identifier/spend-cap", AiurWeb.Api.SpendCapController, :delete, [:client_token_write, :api_write, :require_writable], :debug},
+    {:post, "/api/v1/:issue_identifier/spend-cap/settle", AiurWeb.Api.SpendCapController, :settle, [:client_token_write, :api_write, :require_writable], :debug},
     {:get, "/api/v1/:issue_identifier/usage", AiurWeb.Api.UsageController, :show, [:client_token_read], :debug},
     {:*, "/api/v1/:issue_identifier/usage", AiurWeb.Api.UsageController, :method_not_allowed, [:client_token_read], :debug},
     {:get, "/api/v1/:issue_identifier/spend-cap", AiurWeb.Api.SpendCapController, :show, [:client_token_read], :debug},

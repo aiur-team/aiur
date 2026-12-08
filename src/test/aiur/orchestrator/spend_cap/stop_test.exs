@@ -24,6 +24,23 @@ defmodule Aiur.Orchestrator.SpendCap.StopTest do
     assert Map.keys(next.running) == ["node-77"]
   end
 
+  test "a settled stop deactivates the live turn and keeps its entry and workspace" do
+    identity = GS.identity(5693)
+    running = %{"node-5693" => %{identifier: "5693", tracker_identity: identity}}
+
+    deactivate = fn state, issue_id ->
+      send(self(), {:deactivated, issue_id})
+      put_in(state.running[issue_id][:control], %{status: :deactivated})
+    end
+
+    assert {:reply, :ok, next} = Stop.handle_settled_call(%State{running: running}, identity, deactivate)
+    assert_receive {:deactivated, "node-5693"}, 1_000
+    assert next.running["node-5693"].control == %{status: :deactivated}
+
+    idle = fn _state, _issue_id -> flunk("nothing is running") end
+    assert {:reply, :ok, %State{}} = Stop.handle_settled_call(%State{}, identity, idle)
+  end
+
   test "a repeated stop after teardown remains an idempotent budget_exhausted result" do
     teardown = fn _state, _issue_id, _cleanup?, _reason -> flunk("nothing should be torn down") end
 
