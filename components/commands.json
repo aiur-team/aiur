@@ -39,7 +39,6 @@
     "Aiur.Commands.OptionalDefaults",
     "Aiur.Commands.OutcomeGate",
     "Aiur.Commands.RequestContent",
-    "Aiur.Commands.SettledAnswers",
     "Aiur.Commands.WorkflowGate",
     "Aiur.Decision",
     "Aiur.DecisionAnswer",
