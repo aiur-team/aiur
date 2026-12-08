@@ -49,7 +49,7 @@ defmodule Aiur.Orchestrator.MachineGrant do
 
       ready =
         issues
-        |> Enum.filter(&(DispatchPolicy.dispatch_candidate_decision(&1, state) == :dispatch and DispatchPolicy.state_slots_available?(&1, state)))
+        |> Enum.filter(&(DispatchPolicy.dispatch_candidate_decision(&1, state) == :dispatch))
         |> Enum.frequencies_by(&feature/1)
 
       Capacity.report_demand(id, cap(ready, local_free), feature_order())

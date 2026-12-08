@@ -328,10 +328,6 @@ defmodule AiurWeb.ObservabilityApiController do
     error_response(conn, 409, "control_conflict", inspect(reason))
   end
 
-  defp render_control_response({:error, {:state_concurrency_limit_reached, _state} = reason}, conn, _issue_identifier, _action) do
-    error_response(conn, 409, "control_conflict", inspect(reason))
-  end
-
   defp render_control_response({:error, {:blocked_on_decision, _detail} = reason}, conn, _issue_identifier, _action) do
     error_response(conn, 409, "control_conflict", inspect(reason))
   end

@@ -123,7 +123,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
     do: record_dispatch_decline(state, issue, reason, QueueSetSlots.waiting_reason(reason, issue.id, state), false)
 
   def maybe_emit_dispatch_decline(%State{} = state, %Issue{} = issue, reason)
-      when reason in [:state_capacity, :worker_capacity, :claimed_without_runtime, :blocked_on_decision, :unauthorized] or
+      when reason in [:worker_capacity, :claimed_without_runtime, :blocked_on_decision, :unauthorized] or
              elem(reason, 0) == :authorization_deferred do
     if Slots.available_slots(state) > 0 do
       decline = AuthorizationDecline.attach(reason, issue)
