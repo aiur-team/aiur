@@ -88,10 +88,11 @@ defmodule Aiur.TestSupport.OwnershipGitStub do
     if Agent.get(agent, & &1.fail_page) == n do
       {:ok, %{status: 502, headers: %{}, body: %{"message" => "bad gateway"}}}
     else
-      wanted = Regex.scan(~r/(o\d+): object\(oid:"([0-9a-f]+)"\)/, query)
-      data(Agent.get(agent, fn s -> Map.new(wanted, fn [_, name, oid] -> {name, commit_node(s, oid)} end) end))
+      data(commit_nodes(agent, Regex.scan(~r/(o\d+): object\(oid:"([0-9a-f]+)"\)/, query)))
     end
   end
+
+  defp commit_nodes(agent, wanted), do: Agent.get(agent, fn s -> Map.new(wanted, fn [_, name, oid] -> {name, commit_node(s, oid)} end) end)
 
   # `ref` stays null whatever was asked: it never resolves this namespace.
   defp read(agent, %{"qualified" => name}) do
