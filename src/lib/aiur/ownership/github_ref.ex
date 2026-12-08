@@ -13,8 +13,8 @@ defmodule Aiur.Ownership.GitHubRef do
   (#8799). A read therefore resolves the ref name with `object(expression:)`, and
   a listing uses REST `git/matching-refs` and then reads the commits by oid.
 
-  Reads match no `ReadCache` shape, so they are never cached. Callers are declared as `:ownership_ref_read` and
-  `:ownership_ref_write`.
+  Reads match no `ReadCache` shape, so they are never cached. Callers are declared
+  as `:ownership_ref_read` and `:ownership_ref_write`.
   """
 
   alias Aiur.GitHub.Access
