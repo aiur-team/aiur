@@ -49,6 +49,17 @@ defmodule Aiur.TicketLedger.Reasons do
     change(identifier, opts, &Map.put(&1, "fallback", backend))
   end
 
+  @doc "Whether the ticket's pending rework is only a rebase (#8801)."
+  @spec rebase_only?(String.t(), keyword()) :: boolean()
+  def rebase_only?(identifier, opts \\ []), do: match?({:ok, %{"rebase_only" => true}}, read(identifier, opts))
+
+  @spec record_rebase_only(String.t(), boolean(), keyword()) :: :ok | {:error, term()}
+  def record_rebase_only(identifier, rebase_only?, opts \\ []) do
+    change(identifier, opts, fn entry ->
+      if rebase_only?, do: Map.put(entry, "rebase_only", true), else: Map.delete(entry, "rebase_only")
+    end)
+  end
+
   @doc "A legacy marker identifies its route only when the tracker has a single backend label."
   @spec legacy_fallback([String.t()], [String.t()]) :: String.t() | :ambiguous | nil
   def legacy_fallback(labels, known_backends) do

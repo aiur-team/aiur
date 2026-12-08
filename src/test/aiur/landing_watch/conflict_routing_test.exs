@@ -29,7 +29,7 @@ defmodule Aiur.LandingWatch.ConflictRoutingTest do
     assert :ok = LandingWatch.poll(cycle_opts(parent, conflicting(nil), "human-review"))
 
     refute_received {:withdraw, _}
-    assert_received {:transition, "17", "rework", [writer: :landing_watch, expected_state: "human-review"]}
+    assert_received {:transition, "17", "rework", [writer: :landing_watch, expected_state: "human-review", rebase_only: true]}
     assert_received {:comment, "17", body}
     assert body =~ "Rebase only"
     assert body =~ "conflicts with `main`"

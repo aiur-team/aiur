@@ -25,6 +25,19 @@ defmodule Aiur.Orchestrator.CiLifecycle.WaitingReworkTest do
       assert body =~ "mergeable: CONFLICTING"
       assert body =~ "merge main"
       assert State.rework_attempt_count(next, identifier, "conflicting-head") == 1
+      assert Aiur.TicketLedger.Reasons.rebase_only?(identifier)
+    end
+
+    test "a #{label} conflict with requested changes gets no rebase-only priority" do
+      identifier = unique_identifier("conflict-with-findings")
+      RecordingGitHubClient.record_to(self())
+      ticket = issue(identifier, unquote(label))
+      result = %{decision: :pending, head_sha: "head", pr_number: 4394, mergeable: "CONFLICTING", review_decision: "CHANGES_REQUESTED"}
+
+      _next = %State{} |> poll_ci(ticket, result) |> poll_ci(ticket, result)
+
+      assert_received {:tracker_update, ^identifier, "rework", _opts}
+      refute Aiur.TicketLedger.Reasons.rebase_only?(identifier)
     end
 
     test "a delivered conflicting read does not count toward the streak for #{label}" do

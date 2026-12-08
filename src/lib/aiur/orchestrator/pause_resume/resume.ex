@@ -16,6 +16,7 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
   alias Aiur.Orchestrator.PauseResume.QueuedDispatch
   alias Aiur.Orchestrator.PauseResume.QueuedResumes
   alias Aiur.Orchestrator.PauseResume.TrackerControl
+  alias Aiur.Orchestrator.Dispatcher.RebaseRework
   alias Aiur.Orchestrator.RemoteControlMode
   alias Aiur.Orchestrator.Slots
   alias Aiur.Orchestrator.State
@@ -220,11 +221,18 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
   defp spend_cap_decision(_issue), do: :dispatch
 
   defp reactivate_with_slot(state, running_entry) do
-    if Slots.manual_active_slot_available?(state) do
-      do_reactivate(state, running_entry)
-    else
-      {{:error, :max_concurrent_agents_reached}, state}
+    issue = Map.get(running_entry, :issue)
+
+    cond do
+      Slots.manual_active_slot_available?(state) -> do_reactivate(state, running_entry)
+      RebaseRework.waiting?(issue) and RebaseRework.slot_free?(state) -> reactivate_in_rebase_slot(state, running_entry, issue.id)
+      true -> {{:error, :max_concurrent_agents_reached}, state}
     end
+  end
+
+  defp reactivate_in_rebase_slot(state, running_entry, id) do
+    {result, next} = state |> RebaseRework.reserve(id) |> do_reactivate(running_entry)
+    {result, RebaseRework.settle(next, id)}
   end
 
   defp do_reactivate(%State{} = state, running_entry) do

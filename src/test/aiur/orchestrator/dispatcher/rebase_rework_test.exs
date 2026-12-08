@@ -1,0 +1,141 @@
+defmodule Aiur.Orchestrator.Dispatcher.RebaseReworkTest do
+  use Aiur.TestSupport
+
+  alias Aiur.{Issue, Workflow}
+  alias Aiur.Orchestrator.{Dispatcher, DispatchCandidates, DispatchPolicy, State, TicketTransition}
+  alias Aiur.Orchestrator.Dispatcher.RebaseRework
+  alias Aiur.Orchestrator.StatusReport.RowFacts
+  alias Aiur.TicketLedger.Reasons
+
+  setup do
+    write_workflow_file!(Workflow.workflow_file_path(),
+      tracker_kind: "memory",
+      tracker_active_states: ["todo", "in-progress", "rework"],
+      max_concurrent_agents: 3,
+      max_cpu_pressure: 20.0,
+      target_cpu_pressure: 10.0
+    )
+
+    fresh = issue("fresh", "todo", priority: 0)
+    rebase = issue("rebase", "rework", priority: 3)
+    Application.put_env(:aiur, :memory_tracker_issues, [fresh, rebase])
+    :ok = RebaseRework.mark(rebase.identifier, true)
+    %{fresh: fresh, rebase: rebase}
+  end
+
+  test "sorts a marked rework ahead of fresh tickets", %{fresh: fresh, rebase: rebase} do
+    assert [%{id: first} | _] = DispatchCandidates.order([fresh, rebase], DispatchPolicy.terminal_state_set())
+    assert first == rebase.id
+  end
+
+  test "starts past a saturated CPU gate and a full fleet", %{fresh: fresh, rebase: rebase} do
+    state = poll(full_state(), [fresh, rebase], 95.0)
+
+    assert state.rebase_workers == %{rebase.id => true}
+    assert Map.has_key?(state.running, rebase.id)
+    refute Map.has_key?(state.running, fresh.id)
+    assert state.priority_dispatch_reservations == %{}
+    assert RowFacts.capacity_choice(state.running[rebase.id], state) =~ "rebase-only rework"
+  end
+
+  test "starts when no slot is free and the CPU gate is open", %{rebase: rebase} do
+    assert Map.has_key?(poll(full_state(), [rebase], 1.0).running, rebase.id)
+  end
+
+  test "holds a second rework while the reserved slot is taken", %{rebase: rebase} do
+    second = issue("rebase-2", "rework")
+    Application.put_env(:aiur, :memory_tracker_issues, [rebase, second])
+    :ok = RebaseRework.mark(second.identifier, true)
+
+    state = full_state() |> poll([rebase, second], 95.0) |> poll([rebase, second], 95.0)
+
+    assert Enum.count([rebase.id, second.id], &Map.has_key?(state.running, &1)) == 1
+  end
+
+  test "gives a rework with review findings no priority", %{fresh: fresh, rebase: rebase} do
+    RebaseRework.review_feedback(%State{}, rebase.identifier, %{comment: %{state: "CHANGES_REQUESTED", body: "Fix the race."}})
+
+    assert [%{id: first} | _] = DispatchCandidates.order([fresh, rebase], DispatchPolicy.terminal_state_set())
+    assert first == fresh.id
+    refute Map.has_key?(poll(full_state(), [fresh, rebase], 95.0).running, rebase.id)
+  end
+
+  test "an approval keeps the priority", %{rebase: rebase} do
+    RebaseRework.review_feedback(%State{}, rebase.identifier, %{"comment" => %{"state" => "APPROVED"}})
+
+    assert RebaseRework.waiting?(rebase)
+  end
+
+  test "a memory hold still applies", %{rebase: rebase} do
+    assert poll(full_state(), [rebase], 95.0, memory_mb: 1).running |> Map.has_key?(rebase.id) == false
+  end
+
+  test "loses the priority once a worker has started", %{rebase: rebase} do
+    poll(full_state(), [rebase], 95.0)
+
+    refute RebaseRework.waiting?(rebase)
+  end
+
+  test "each rework write decides the priority again" do
+    ticket = issue("written", "human-review")
+    Application.put_env(:aiur, :memory_tracker_issues, [ticket])
+    :ok = TicketTransition.write_state(ticket.identifier, "rework", writer: :landing_watch, rebase_only: true)
+    assert Reasons.rebase_only?(ticket.identifier)
+
+    Application.put_env(:aiur, :memory_tracker_issues, [ticket])
+    :ok = TicketTransition.write_state(ticket.identifier, "rework", writer: :landing_watch)
+    refute Reasons.rebase_only?(ticket.identifier)
+  end
+
+  test "status names the dispatch reason for a waiting ticket", %{fresh: fresh, rebase: rebase} do
+    assert RowFacts.capacity_waiting(%State{}, :awaiting_dispatch, rebase) == "rebase-only rework"
+    assert RowFacts.capacity_waiting(%State{}, :awaiting_dispatch, fresh) == nil
+  end
+
+  defp issue(name, state, fields \\ []) do
+    id = "#{name}-#{System.unique_integer([:positive])}"
+
+    struct!(
+      %Issue{id: id, identifier: id, title: name, state: state, state_labels: [state], selected_backend: "codex", labels: ["agent:#{state}"]},
+      fields
+    )
+  end
+
+  defp full_state do
+    running = Map.new(1..5, &{"busy-#{&1}", %{issue: %Issue{id: "busy-#{&1}", state: "in-progress"}, control: %{status: :working}, worker_host: nil}})
+    %State{max_concurrent_agents: 3, effective_concurrent_agents: 3, running: running}
+  end
+
+  defp poll(state, issues, pressure, overrides \\ []) do
+    opts = [
+      issue_fetcher: fn ids -> {:ok, Enum.filter(issues, &(&1.id in ids))} end,
+      blocked_by_hydrator: &{:ok, &1},
+      start_runner_task_fun: fn _, _, _, _, _ -> {:ok, spawn(fn -> Process.sleep(:infinity) end)} end
+    ]
+
+    now = System.monotonic_time(:millisecond)
+    probes = Map.merge(probes(pressure), Map.new([sampled_at_ms: now, sample_id: now] ++ overrides))
+
+    Dispatcher.maybe_choose_under_load(state, issues, &Dispatcher.maybe_choose(&1, &2, opts), now_ms: now, admission_probes_fun: fn -> probes end)
+  end
+
+  defp probes(pressure) do
+    %{
+      cpu_pressure: %{avg10: pressure, avg60: pressure},
+      pressure_threshold: 20.0,
+      pressure_target: 10.0,
+      memory_mb: 8192,
+      memory_threshold_mb: 4096,
+      fd_sample: :unavailable,
+      runnable: 1,
+      run_queue_threshold: nil,
+      schedulers: 16,
+      load: 1.0,
+      load_threshold: nil,
+      target: nil,
+      cpu_snapshot: :unavailable,
+      cpu_headroom: :unavailable,
+      provider_backends: []
+    }
+  end
+end

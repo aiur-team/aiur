@@ -10,7 +10,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
 
   alias Aiur.{Issue, Signal}
   alias Aiur.Orchestrator.{AuthorizationDecline, DependencyGate, DispatchBatch, DispatchCandidates, DispatchPolicy, MachineGrant, Slots, State, StatusReport, TrackerTasks}
-  alias Aiur.Orchestrator.Dispatcher.{Candidates, Launch}
+  alias Aiur.Orchestrator.Dispatcher.{Candidates, Launch, RebaseRework}
 
   @recent_selections 10
   @selection_failure_limit 3
@@ -271,7 +271,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
     case MachineGrant.acquire(id, MachineGrant.feature(issue), ordered_locally?) do
       :ok ->
         case start.() do
-          %{running: %{^id => _entry}} = next -> record_start(next, issue, opts)
+          %{running: %{^id => _entry}} = next -> next |> RebaseRework.started(issue) |> record_start(issue, opts)
           next -> next
         end
 

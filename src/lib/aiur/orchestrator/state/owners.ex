@@ -50,6 +50,7 @@ defmodule Aiur.Orchestrator.State.Owners do
     session_max_concurrent_agents: :dispatch,
     effective_concurrent_agents: :dispatch,
     priority_dispatch_reservations: :dispatch,
+    rebase_workers: :dispatch,
     load_envelope_state: :dispatch,
     capacity_hold: :dispatch,
     dispatch_hold: :dispatch,
