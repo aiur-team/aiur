@@ -62,8 +62,8 @@ defmodule Aiur.Orchestrator.CiLifecycle.PhaseShadowTest do
       results = [result(target: "1", decision: :pending), result(target: "2", decision: :failed)]
 
       assert PhaseShadow.observe(:state, results, issues) == :state
-      assert_receive {^ref, %{count: 1}, %{label: "ci-wait", derived: "ci-wait", match?: true}}
-      assert_receive {^ref, %{count: 1}, %{label: "human-review", derived: "rework", match?: false}}
+      assert_received {^ref, %{count: 1}, %{label: "ci-wait", derived: "ci-wait", match?: true}}
+      assert_received {^ref, %{count: 1}, %{label: "human-review", derived: "rework", match?: false}}
     end
 
     test "skips issues outside the pull-request phases and results it cannot derive", %{ref: ref} do
@@ -71,7 +71,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.PhaseShadowTest do
       results = [result(target: "1"), %{target: "2", error: :timeout}, result(target: "3")]
 
       assert PhaseShadow.observe(:state, results, issues) == :state
-      refute_receive {^ref, _measurements, _metadata}
+      refute_received {^ref, _measurements, _metadata}
     end
   end
 end
