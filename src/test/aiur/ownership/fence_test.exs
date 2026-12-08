@@ -235,4 +235,22 @@ defmodule Aiur.Ownership.FenceTest do
     assert {:ok, "unknown no_registration\n"} = FenceCommand.execute(["fence", "--workspace", "/w/7", "--action", "push"], server: fence)
     assert {:error, :invalid_request} = FenceCommand.execute(["fence", "--workspace", "/w/42", "--action", "rm"], server: fence)
   end
+
+  test "the fence and its socket start with ownership off, so a reload to github needs no restart" do
+    refute Aiur.Ownership.enabled?()
+    ids = false |> Aiur.Application.Children.Dashboard.final_children([]) |> Enum.map(&Supervisor.child_spec(&1, []).id)
+
+    assert Fence in ids
+    assert Aiur.Ownership.FenceSocket in ids
+  end
+
+  test "the socket refuses nothing while ownership is off, and fences under github" do
+    {:ok, ref} = Agent.start_link(fn -> %{@mine | epoch: 4} end)
+    {fence, _} = start_fence(ref)
+    args = ["fence", "--workspace", "/w/42", "--action", "push"]
+
+    assert {:ok, "ok off\n"} = FenceCommand.serve(args, server: fence)
+    assert {:ok, "moved " <> _} = FenceCommand.serve(args, server: fence, ownership_off?: false)
+    assert {:error, :invalid_request} = FenceCommand.serve(["fence"], server: fence)
+  end
 end

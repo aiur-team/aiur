@@ -8,6 +8,21 @@ defmodule Aiur.Ownership.FenceCommand do
 
   @actions ~w(push pr-create pr-ready pr-merge api-pr-write)
 
+  @doc """
+  What the daemon's socket runs. An agent started under `github` keeps its fence after a reload
+  to `off`, where ownership refuses nothing. Unreadable settings still go to the fence.
+  """
+  @spec serve([String.t()], keyword()) :: {:ok, String.t()} | {:error, :invalid_request}
+  def serve(args, opts \\ [])
+
+  def serve(["fence", "--workspace", _, "--action", action] = args, opts) when action in @actions do
+    if Keyword.get_lazy(opts, :ownership_off?, &off?/0), do: {:ok, "ok off\n"}, else: execute(args, opts)
+  end
+
+  def serve(args, opts), do: execute(args, opts)
+
+  defp off?, do: match?({:ok, %{instance: %{ownership: mode}}} when mode != "github", Aiur.Config.settings())
+
   @spec execute([String.t()], keyword()) :: {:ok, String.t()} | {:error, :invalid_request}
   def execute(args, opts \\ [])
 

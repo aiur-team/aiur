@@ -29,10 +29,6 @@ defmodule Aiur.Ownership.Fence do
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
 
-  @doc "The fence, only while `instance.ownership: github`. Its socket is started by `Aiur.Application.Children`."
-  @spec child_specs() :: [module()]
-  def child_specs, do: if(Ownership.enabled?(), do: [__MODULE__], else: [])
-
   @doc """
   Records the claim an agent starts under. `issue` supplies the identifier and repository. The
   caller's project is kept with it, so a stop notice reaches that project's orchestrator.
