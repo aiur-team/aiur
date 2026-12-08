@@ -1,6 +1,7 @@
 defmodule Aiur.Orchestrator.StatusCLI do
   @moduledoc false
   alias Aiur.Accounts.UsageReadings
+  alias Aiur.Capacity.View, as: CapacityView
   alias Aiur.CodingAgent.UsageFloorGate
   alias Aiur.Commands
   alias Aiur.Config
@@ -154,6 +155,15 @@ defmodule Aiur.Orchestrator.StatusCLI do
     exit_marker(status_exit_code(header_outcomes ++ footer_outcomes))
   end
 
+  # The fleet-level account order; a failure to build it must not break `aiur status`.
+  defp print_dispatch_order do
+    if selection = CapacityView.build()[:selection], do: IO.puts(CapacityView.order_line(selection))
+  rescue
+    _ -> IO.puts("order: unavailable")
+  catch
+    :exit, _ -> IO.puts("order: unavailable")
+  end
+
   defp print_stalled_lists(snapshot) do
     stalled = Map.get(snapshot, :stalled_lists, [])
     Enum.each(stalled, &IO.puts("QUEUE STALLED >1h with free slots: #{&1.name}"))
@@ -253,6 +263,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
   defp footer_sections(opts) do
     [
       supervision: &Diagnostics.print_supervision_health/0,
+      dispatch_order: &print_dispatch_order/0,
       ci_readiness: &Diagnostics.print_ci_readiness/0,
       build_gate: &Diagnostics.print_build_gate_status/0,
       disk: fn -> IO.puts(Aiur.DiskWatchdog.status_line()) end,
@@ -272,7 +283,9 @@ defmodule Aiur.Orchestrator.StatusCLI do
         _unread -> 1
       end
 
-    if Enum.any?(outcomes, &match?({_name, :unavailable}, &1)), do: max(supervision, 1), else: supervision
+    # The order line is advisory, so missing its deadline is not a failed read.
+    unread? = outcomes |> Keyword.delete(:dispatch_order) |> Enum.any?(&match?({_name, :unavailable}, &1))
+    if unread?, do: max(supervision, 1), else: supervision
   end
 
   defp print_polling_status(polling) do

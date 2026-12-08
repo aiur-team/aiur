@@ -32,53 +32,30 @@
       "items": {
         "$ref": "#/$defs/limit"
       }
-    }
+    },
+    "selection": {"$ref": "#/$defs/selection"}
   },
-  "required": [
-    "contract",
-    "contract_version",
-    "observed_at",
-    "energy",
-    "sources",
-    "limits"
-  ],
+  "required": ["contract", "contract_version", "observed_at", "energy", "sources", "limits"],
   "$defs": {
     "freshness": {
       "description": "How current a figure is. unknown means no reading exists; such a figure is null.",
-      "enum": [
-        "fresh",
-        "partial",
-        "stale",
-        "unknown"
-      ]
+      "enum": ["fresh", "partial", "stale", "unknown"]
     },
     "observedAt": {
-      "type": [
-        "string",
-        "null"
-      ],
+      "type": ["string", "null"],
       "format": "date-time"
     },
     "ageMs": {
-      "type": [
-        "integer",
-        "null"
-      ],
+      "type": ["integer", "null"],
       "minimum": 0
     },
     "nullablePercent": {
-      "type": [
-        "number",
-        "null"
-      ],
+      "type": ["number", "null"],
       "minimum": 0,
       "maximum": 100
     },
     "nullableUsd": {
-      "type": [
-        "number",
-        "null"
-      ]
+      "type": ["number", "null"]
     },
     "unknownFigure": {
       "description": "A figure with no reading carries no time and no value.",
@@ -89,9 +66,7 @@
             "const": "unknown"
           }
         },
-        "required": [
-          "freshness"
-        ]
+        "required": ["freshness"]
       },
       "then": {
         "type": "object",
@@ -112,19 +87,11 @@
       "properties": {
         "state": {
           "description": "available: an allowed, non-last-resort source has known headroom. last_resort: only last-resort sources are allowed. exhausted: every source is known and none is allowed. unknown: no source has a known figure.",
-          "enum": [
-            "available",
-            "last_resort",
-            "exhausted",
-            "unknown"
-          ]
+          "enum": ["available", "last_resort", "exhausted", "unknown"]
         },
         "level": {
           "description": "Largest remaining fraction, 0 to 1, that any allowed, non-last-resort source has above its reserve or limit. null when no source has a known figure; a client must render null as unknown, never as full or empty.",
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": ["number", "null"],
           "minimum": 0,
           "maximum": 1
         },
@@ -377,6 +344,39 @@
           }
         }
       ]
+    },
+    "selection": {
+      "title": "CapacitySelection",
+      "description": "The account order dispatch uses now. Entries the capacity policy holds are not listed in effective_order.",
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "policy": {"enum": ["smart", "headroom"]},
+        "computed_at": {"type": "string", "format": "date-time"},
+        "static_order": {"type": "array", "items": {"type": "string"}},
+        "effective_order": {"type": "array", "items": {"$ref": "#/$defs/orderEntry"}}
+      },
+      "required": ["policy", "computed_at", "static_order", "effective_order"]
+    },
+    "orderEntry": {
+      "title": "CapacityOrderEntry",
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "entry": {"type": "string"},
+        "class": {"type": "string"},
+        "reason": {"type": ["string", "null"]},
+        "remaining_percent": {"$ref": "#/$defs/nullablePercent"},
+        "resets_at": {"$ref": "#/$defs/observedAt"},
+        "hours_to_reset": {"type": ["number", "null"], "minimum": 0},
+        "burn_percent_per_hour": {"type": ["number", "null"], "minimum": 0},
+        "projected_waste_percent": {"type": ["number", "null"], "minimum": 0},
+        "dry_in_hours": {"type": ["number", "null"], "minimum": 0},
+        "observed_at": {"$ref": "#/$defs/observedAt"},
+        "age_seconds": {"type": ["integer", "null"], "minimum": 0},
+        "freshness": {"$ref": "#/$defs/freshness"}
+      },
+      "required": ["entry", "class", "reason", "remaining_percent", "resets_at", "hours_to_reset", "burn_percent_per_hour", "projected_waste_percent", "dry_in_hours", "observed_at", "age_seconds", "freshness"]
     },
     "balance": {
       "title": "CapacityBalance",

@@ -39,7 +39,7 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   alias Aiur.Accounts.Availability
   alias Aiur.Accounts.{Headroom, UsageReadings}
   alias Aiur.{CodexProber, CodingAgent, Config, Issue, ModelAvailability}
-  alias Aiur.CodingAgent.{CapacityGate, PriorityOrder, SmartDispatch, UsageFloorGate}
+  alias Aiur.CodingAgent.{CapacityGate, DispatchOrder, SmartDispatch, UsageFloorGate}
   alias Aiur.Config.RoutingValue
 
   @policies ~w(headroom smart)
@@ -160,20 +160,14 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
         routes -> routes
       end
 
-    candidates =
-      routes
-      |> Enum.map(&RoutingValue.strip_account/1)
-      |> Enum.uniq()
-      |> order_by_priority(opts)
-      |> Enum.flat_map(&expand(&1, &1, opts))
-      |> PriorityOrder.order(opts)
+    candidates = DispatchOrder.candidates(routes, opts)
 
     readings = readings(candidates, opts)
     # The capacity policy holds or defers a candidate; the rest keep their score (#7504, #7889).
     %{allowed: allowed, floor_held: held, entries: entries} = CapacityGate.evaluate(candidates, readings, opts)
     UsageFloorGate.record(held, Enum.map(candidates, &UsageFloorGate.label/1), opts)
 
-    case if(selection(opts) == "smart", do: SmartDispatch.select(allowed, readings, opts), else: select_by_backend(allowed, readings)) do
+    case DispatchOrder.select(selection(opts), allowed, readings, opts) do
       {:ok, chosen, ranked} ->
         {:ok, apply_choice(issue, chosen, ranked, false, opts, entries)}
 
@@ -211,21 +205,6 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
       {:error, :all_exhausted, ranked} ->
         log(issue, nil, ranked)
         {:ok, %{issue | selected_account: nil, dispatch_selection: selection(nil, ranked, true, entries)}}
-    end
-  end
-
-  # Backend order is the preference; headroom picks its account; exhausted backends fall through.
-  defp select_by_backend(candidates, readings) do
-    ranked =
-      candidates
-      |> Enum.chunk_by(&{&1.priority_index, &1.backend})
-      |> Enum.flat_map(&Headroom.rank(&1, readings))
-      |> Enum.with_index()
-      |> Enum.map(fn {candidate, index} -> %{candidate | index: index} end)
-
-    case Enum.find(ranked, &(&1.status != :exhausted)) do
-      nil -> {:error, :all_exhausted, ranked}
-      chosen -> {:ok, chosen, ranked}
     end
   end
 
@@ -297,13 +276,6 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   def expand(backend_or_route, route, opts \\ []) do
     backend = RoutingValue.routing_backend(backend_or_route)
     Enum.map(account_names(backend, opts), &%{backend: backend, account: &1, route: route})
-  end
-
-  # Ties keep `agent.priority` order. A level's route list is stable-sorted by
-  # its backend's priority position; backends the priority omits go last.
-  defp order_by_priority(routes, opts) do
-    priority = Keyword.get_lazy(opts, :priority_backends, &configured_priority_backends/0)
-    Enum.sort_by(routes, fn route -> Enum.find_index(priority, &(&1 == RoutingValue.routing_backend(route))) || length(priority) end)
   end
 
   defp account_names(backend, opts) do
@@ -466,6 +438,18 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   defp account_backend("claude-repl"), do: "claude"
   defp account_backend(backend), do: backend
 
+  @doc "The effective `agent.account_selection` (`:account_selection` overrides it)."
+  @spec selection_policy(keyword()) :: String.t() | nil
+  def selection_policy(opts \\ []), do: selection(opts)
+
+  @doc "`DispatchOrder.fleet_candidates/2`, for the capacity view."
+  @spec dispatch_candidates([String.t()], keyword()) :: [map()]
+  defdelegate dispatch_candidates(routes, opts), to: DispatchOrder, as: :fleet_candidates
+
+  @doc "`DispatchOrder.select/4`, for the capacity view."
+  @spec dispatch_order(String.t() | nil, [map()], map(), keyword()) :: {:ok, map(), [map()]} | {:error, :all_exhausted, [map()]}
+  defdelegate dispatch_order(policy, allowed, readings, opts), to: DispatchOrder, as: :select
+
   defp selection(opts), do: Keyword.get_lazy(opts, :account_selection, &configured_selection/0)
 
   defp configured_selection do
@@ -480,12 +464,6 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
     Config.settings!().agent.accounts || %{}
   rescue
     _ -> %{}
-  end
-
-  defp configured_priority_backends do
-    Config.agent_priority_backends()
-  rescue
-    _ -> []
   end
 
   defp configured_routing_candidates do

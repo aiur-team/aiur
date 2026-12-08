@@ -47,7 +47,92 @@ defmodule Aiur.Capacity.View do
       sources: sources,
       limits: limits(Map.get(policy, :limits))
     }
+    |> selection(rows, now, Keyword.merge(opts, capacity_policy: policy, capacity_holds: holds))
   end
+
+  # The order dispatch uses now. `balance` and `priority` do not rank accounts, so they report none.
+  defp selection(view, rows, now, opts) do
+    case HeadroomDispatch.selection_policy(opts) do
+      policy when policy in ["smart", "headroom"] -> Map.put(view, :selection, ranking(policy, rows, now, opts))
+      _unranked -> view
+    end
+  end
+
+  defp ranking(policy, rows, now, opts) do
+    candidates = HeadroomDispatch.dispatch_candidates(Keyword.get_lazy(opts, :routes, &UsageFloorGate.configured_routes/0), opts)
+    # Rank on dispatch's own readings, and never write dispatch's class cache.
+    readings = HeadroomDispatch.readings(candidates, opts)
+    %{allowed: allowed} = CapacityGate.evaluate(candidates, readings, opts)
+    accounts = Map.new(rows, &{{&1.backend, &1.account.account}, &1.account})
+
+    ranked =
+      case HeadroomDispatch.dispatch_order(policy, allowed, readings, Keyword.put(opts, :persist, false)) do
+        {:ok, _chosen, ranked} -> ranked
+        {:error, :all_exhausted, ranked} -> ranked
+      end
+
+    %{
+      policy: policy,
+      computed_at: iso(computed_at(ranked, now)),
+      static_order: candidates |> Enum.map(&Headroom.name/1) |> Enum.uniq(),
+      effective_order: ranked |> Enum.uniq_by(&Headroom.name(&1.candidate)) |> Enum.map(&order_entry(&1, accounts[{&1.candidate.backend, &1.candidate.account || "default"}] || %{}))
+    }
+  end
+
+  # Smart caches each class, so the order is as old as its oldest class.
+  defp computed_at(ranked, now), do: Enum.min([now | for(%{smart: %{computed_at: %DateTime{} = at}} <- ranked, do: at)], DateTime)
+
+  defp order_entry(%{candidate: candidate} = scored, account) do
+    {class, reason} =
+      case scored do
+        %{smart: %{class: class, reason: reason}} -> {to_string(class), reason}
+        _headroom -> {to_string(scored.status), nil}
+      end
+
+    figures = Map.take(account, [:remaining_percent, :resets_at, :hours_to_reset, :burn_percent_per_hour, :projected_waste_percent, :dry_in_hours, :observed_at, :freshness])
+
+    %{entry: Headroom.name(candidate), class: class, reason: reason, age_seconds: account[:age_ms] && div(account[:age_ms], 1000)}
+    |> Map.merge(Map.merge(Map.new(~w(remaining_percent resets_at hours_to_reset burn_percent_per_hour projected_waste_percent dry_in_hours observed_at)a, &{&1, nil}), figures))
+    |> Map.put_new(:freshness, "unknown")
+  end
+
+  @doc "The `order(...)` line for `aiur capacity` and `aiur status`."
+  @spec order_line(map(), DateTime.t()) :: String.t()
+  def order_line(%{policy: policy, computed_at: computed_at, static_order: static, effective_order: order}, now \\ DateTime.utc_now()) do
+    {:ok, at, _} = DateTime.from_iso8601(computed_at)
+    age = now |> DateTime.diff(at, :millisecond) |> max(0) |> ago() |> String.trim_leading(", ")
+    ranked = if order == [], do: "none", else: Enum.map_join(order, " > ", &order_text/1)
+    "order(#{policy}, #{age}): #{ranked}; static: #{Enum.join(static, ", ")}"
+  end
+
+  # A metered source with no usage window has no figures to report.
+  defp order_text(%{class: "metered", remaining_percent: nil} = e), do: "#{e.entry} metered"
+
+  # An unknown figure prints `unknown`, never a zero or a dash.
+  defp order_text(%{freshness: freshness} = e) when freshness != "fresh" do
+    detail = if freshness == "stale", do: "stale #{age_text(e.age_seconds)}", else: "unknown"
+    "#{e.entry} #{e.class}#{if e.class == "exhausted", do: "", else: " [#{detail}]"}"
+  end
+
+  defp order_text(e) do
+    parts =
+      [
+        if(e.remaining_percent, do: "#{round(e.remaining_percent)}% left", else: "usage unknown"),
+        if(e.hours_to_reset, do: "resets #{hours(e.hours_to_reset)}", else: "reset unknown"),
+        if(e.burn_percent_per_hour, do: "#{Float.round(e.burn_percent_per_hour * 1.0, 1)}%/h", else: "burn unknown"),
+        e.projected_waste_percent && "waste #{round(e.projected_waste_percent)}%",
+        e.dry_in_hours && "dry in #{hours(e.dry_in_hours)}"
+      ]
+      |> Enum.filter(& &1)
+
+    "#{e.entry} #{e.class} [#{Enum.join(parts, ", ")}]"
+  end
+
+  defp hours(value) when value >= 48, do: "#{round(value / 24)}d"
+  defp hours(value), do: "#{Float.round(value * 1.0, 1)}h" |> String.replace(".0h", "h")
+
+  defp age_text(nil), do: "unknown"
+  defp age_text(seconds), do: Headroom.age_text(seconds)
 
   defp account_readings(candidates, opts) do
     readings = HeadroomDispatch.readings(candidates, opts)
@@ -70,13 +155,14 @@ defmodule Aiur.Capacity.View do
 
   @doc "The human-readable view."
   @spec render(map()) :: String.t()
-  def render(%{energy: energy, sources: sources}) do
+  def render(%{energy: energy, sources: sources} = view) do
+    order = if view[:selection], do: [order_line(view.selection)], else: []
     level = if is_number(energy.level), do: " #{round(energy.level * 100)}%", else: ""
     binding = if energy.binding_source, do: " via #{energy.binding_source}", else: ""
     unknown = if energy.unknown_sources != [], do: "; unknown: " <> Enum.join(energy.unknown_sources, ", "), else: ""
     head = "Energy: #{energy.state}#{level}#{binding} (#{energy.freshness}#{ago(energy.age_ms)})#{unknown}"
 
-    Enum.join([head | Enum.flat_map(sources, &source_lines/1)], "\n")
+    Enum.join([head | Enum.flat_map(sources, &source_lines/1)] ++ order, "\n")
   end
 
   defp source_lines(source) do
