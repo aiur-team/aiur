@@ -264,9 +264,14 @@ defmodule Aiur.ProviderMeterProjection do
 
   # Session standings cannot change the subject of the account-wide usage summary.
   # Only providers polled per account publish `:usage_api`; a lone Codex account never does.
-  defp put_if_newer(observations, provider, %{source: :usage_api}, %{source: source}, _observed_at)
-       when provider in [:claude, :codex] and source != :usage_api,
-       do: observations
+  defp put_if_newer(observations, :claude, %{source: :usage_api}, %{source: source}, _observed_at) when source != :usage_api, do: observations
+
+  # Codex sessions do report percentages, so they take over once the summary stops being polled
+  # (for example after the second account is logged out).
+  defp put_if_newer(observations, :codex, %{source: :usage_api} = previous, %{source: source} = snapshot, observed_at) when source != :usage_api do
+    age = DateTime.diff(observed_at, previous.ingested_at || previous.observed_at)
+    if age > Aiur.Accounts.UsageReadings.max_reading_age_seconds(), do: Map.put(observations, :codex, snapshot), else: observations
+  end
 
   defp put_if_newer(observations, provider, %{source: :usage_api} = previous, %{source: :usage_api} = snapshot, _observed_at) when provider in [:claude, :codex] do
     if DateTime.compare(snapshot.ingested_at || snapshot.observed_at, previous.ingested_at || previous.observed_at) == :lt, do: observations, else: Map.put(observations, provider, snapshot)

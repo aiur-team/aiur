@@ -101,6 +101,23 @@ defmodule Aiur.ProviderMeterProbeCodexAccountsTest do
     send(ctx.projection, {:provider_meter_changed, %{polled | source: :codex_app_server, summary_label: nil, observed_at: later, ingested_at: later}})
 
     assert ProviderMeterProjection.provider_view(ctx.projection, :codex).summary_label =~ "worst of 2 accounts"
+
+    # Once the summary stops being polled, session readings take over again.
+    much_later = DateTime.add(polled.observed_at, 86_400)
+    send(ctx.projection, {:provider_meter_changed, %{polled | source: :codex_app_server, summary_label: nil, observed_at: much_later, ingested_at: much_later}})
+
+    assert ProviderMeterProjection.provider_view(ctx.projection, :codex).summary_label == nil
+  end
+
+  test "with no configured accounts the ledger describes only `default`, which dispatch runs on", ctx do
+    reader = fn
+      "default" -> {:ok, limits(10, 100)}
+      "gamebuilder" -> {:ok, limits(10, 20)}
+    end
+
+    observe(ctx, reader, codex_accounts: [])
+
+    assert_received {:ledger, %{"secondary" => %{"usedPercent" => 100}}}
   end
 
   test "only a lone default account is left to the session probe" do

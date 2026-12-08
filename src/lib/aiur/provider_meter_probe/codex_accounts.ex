@@ -17,7 +17,7 @@ defmodule Aiur.ProviderMeterProbe.CodexAccounts do
   def names(opts) do
     registered = Keyword.get_lazy(opts, :codex_registered, fn -> Enum.map(Accounts.list("codex"), & &1.name) end)
 
-    case Keyword.get_lazy(opts, :codex_accounts, fn -> Accounts.configured_names("codex") end) do
+    case configured(opts) do
       [] -> per_account(registered, registered)
       configured -> per_account(configured, registered)
     end
@@ -25,14 +25,16 @@ defmodule Aiur.ProviderMeterProbe.CodexAccounts do
     _error -> []
   end
 
+  defp configured(opts), do: Keyword.get_lazy(opts, :codex_accounts, fn -> Accounts.configured_names("codex") end)
+
   defp per_account(["default"], registered) when length(registered) <= 1, do: []
   defp per_account(names, _registered), do: names
 
   @doc """
   Reads and records every named account, returning `{name, {:ok, reading} | {:error, reason}}`.
 
-  The backend ledger gets the roomiest account's limits: the backend is
-  available while any account has usage left.
+  The backend ledger gets the limits of the roomiest account that dispatch can
+  use: those in `agent.accounts.codex`, or `default` when none are listed.
   """
   @spec read([String.t()], DateTime.t(), keyword()) :: [{String.t(), {:ok, map()} | {:error, atom()}}]
   def read(names, observed_at, opts) do
@@ -55,7 +57,8 @@ defmodule Aiur.ProviderMeterProbe.CodexAccounts do
   end
 
   defp update_ledger(results, observed_at, opts) do
-    observed = for {_name, limits, {:ok, reading}} <- results, do: {Enum.max(Enum.map(reading.windows, & &1.used_percent)), limits}
+    dispatchable = with [] <- configured(opts), do: ["default"]
+    observed = for {name, limits, {:ok, reading}} <- results, name in dispatchable, do: {Enum.max(Enum.map(reading.windows, & &1.used_percent)), limits}
     observe = Keyword.get(opts, :codex_ledger_fun, &ModelAvailability.observe("codex", &1, now: &2))
 
     case Enum.min_by(observed, &elem(&1, 0), fn -> nil end) do
