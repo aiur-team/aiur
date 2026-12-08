@@ -4,13 +4,16 @@ defmodule Aiur.Accounts.Identity do
   one login share one quota, so polling and selection use one of them.
   """
 
+  alias Aiur.Accounts.Availability
   alias Aiur.Accounts.Shims.{Claude, Codex}
 
   @doc """
   Maps `{harness, name}` of every later entry of a login to the name that is kept.
 
   `preferred` is the configured order. Names it omits come after it, `default`
-  first and then by name. An account with no readable identity never matches.
+  first and then by name. An account with no readable identity never matches,
+  nor does one that is signed out or failing: it must not hide a working profile
+  of the same login, and stays polled so its recovery is seen.
   """
   @spec duplicates([map()], (String.t() -> [String.t()])) :: %{{String.t(), String.t()} => String.t()}
   def duplicates(accounts, preferred) do
@@ -32,6 +35,7 @@ defmodule Aiur.Accounts.Identity do
 
   defp harness_duplicates(harness, accounts, preferred) do
     accounts
+    |> Enum.reject(&(is_binary(harness) and Availability.unavailable?(harness, &1.name)))
     |> Enum.sort_by(&{Enum.find_index(preferred, fn name -> name == &1.name end) || length(preferred), &1.name != "default", &1.name})
     |> Enum.map(&{&1.name, key(&1)})
     |> Enum.reject(fn {_name, key} -> is_nil(key) end)

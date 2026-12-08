@@ -68,9 +68,7 @@ run_claude_login() {
     echo "aiur: profile is not signed in; run 'aiur login claude ${2:-default}' in an interactive terminal" >&2
     return 1
   fi
-  env "CLAUDE_CONFIG_DIR=$profile_dir" claude || return $?
-  # Preparing again is idempotent and warns about a duplicate login.
-  "${release_cmd[@]}" >/dev/null || true
+  exec env "CLAUDE_CONFIG_DIR=$profile_dir" claude
 }
 
 run_account_login() {

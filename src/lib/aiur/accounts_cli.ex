@@ -88,7 +88,10 @@ defmodule Aiur.AccountsCLI do
   defp flag(row, nil, true) do
     if Map.get(row, :freshness) in @unread do
       logout = if row.name == "default", do: "", else: ", or run `aiur logout #{row.harness} #{row.name}`"
-      Map.merge(row, %{freshness: "not_configured", fix: "add #{row.name} to agent.accounts.#{row.harness}#{logout}"})
+
+      row
+      |> Map.merge(Map.new(@figures, &{&1, nil}))
+      |> Map.merge(%{freshness: "not_configured", fix: "add #{row.name} to agent.accounts.#{row.harness}#{logout}"})
     else
       row
     end
@@ -105,14 +108,17 @@ defmodule Aiur.AccountsCLI do
   defp warn_prepared_login(harness, name, false), do: warn_duplicate_login(harness, name)
 
   defp warn_duplicate_login(harness, name) do
-    # The other entry is the one already there, so the new one is ranked last.
+    # Configured entries are kept first; otherwise the entry already there wins.
     accounts = Accounts.list(harness)
-    others = accounts |> Enum.map(& &1.name) |> List.delete(name)
+    declared = Accounts.declared_names(harness)
+    preferred = declared ++ (Enum.map(accounts, & &1.name) -- [name | declared])
 
-    case Accounts.duplicates(accounts, fn _harness -> others end)[{harness, name}] do
-      nil -> :ok
-      kept -> IO.puts(:stderr, "aiur: warning: #{harness}:#{name} is the #{duplicate_fix(harness, name, kept)}")
-    end
+    accounts
+    |> Accounts.duplicates(fn _harness -> preferred end)
+    |> Enum.filter(fn {{_harness, later}, kept} -> name in [later, kept] end)
+    |> Enum.each(fn {{_harness, later}, kept} ->
+      IO.puts(:stderr, "aiur: warning: #{harness}:#{later} is the #{duplicate_fix(harness, later, kept)}")
+    end)
   end
 
   @spec login(String.t(), String.t() | nil) :: :ok | {:error, term()}
@@ -420,7 +426,7 @@ defmodule Aiur.AccountsCLI do
   defp print_row(row) do
     fields =
       if Map.get(row, :identity) == nil,
-        do: [:name, :harness, :usage, :remaining_percent],
+        do: [:name, :harness, :usage, :remaining_percent] ++ Enum.filter([:freshness, :fix], &Map.has_key?(row, &1)),
         else:
           [:name, :harness, :email, :org, :seat_tier, :remaining_percent, :weekly_percent, :five_hour_percent, :freshness, :age_ms] ++
             Enum.filter([:duplicate_of, :last_error, :last_error_at, :fix], &Map.has_key?(row, &1))

@@ -6,10 +6,13 @@ defmodule Aiur.AccountsCLIDuplicateTest do
   import ExUnit.CaptureIO
 
   alias Aiur.{Accounts, AccountsCLI}
+  alias Aiur.Accounts.UsageReadings
   alias Aiur.CodingAgent.HeadroomDispatch
   alias Aiur.Usage.CLI, as: UsageCLI
 
   setup do
+    UsageReadings.reset()
+    on_exit(&UsageReadings.reset/0)
     home = Aiur.TestSupport.tmp_root!("aiur-accounts-duplicate")
     previous = System.get_env("HOME")
     System.put_env("HOME", home)
@@ -61,6 +64,27 @@ defmodule Aiur.AccountsCLIDuplicateTest do
     assert Enum.map(HeadroomDispatch.expand("claude", "claude"), & &1.account) == ["second", "work"]
   end
 
+  test "a signed-out profile does not hide the working one, and stays polled" do
+    configure(["second", "two"])
+    UsageReadings.record("claude", "second", {:error, :no_oauth_token}, DateTime.utc_now())
+
+    assert Accounts.configured_names() == ["second", "two"]
+    assert Enum.map(HeadroomDispatch.expand("claude", "claude"), & &1.account) == ["two"]
+    refute Map.has_key?(rows()["two"], :duplicate_of)
+  end
+
+  test "codex profiles match on email and account id together" do
+    for {name, id} <- [{"a", "acct-1"}, {"b", "acct-1"}, {"c", "acct-2"}] do
+      dir = Path.join([System.get_env("HOME"), ".aiur", "accounts", "codex", name])
+      File.mkdir_p!(dir)
+      claims = Base.url_encode64(Jason.encode!(%{email: "same@example.com"}), padding: false)
+      File.write!(Path.join(dir, "auth.json"), Jason.encode!(%{tokens: %{account_id: id, id_token: "x.#{claims}.x"}}))
+      :ok = Accounts.register("codex", name, dir)
+    end
+
+    assert Accounts.usable_names("codex", ["a", "b", "c"]) == ["a", "c"]
+  end
+
   test "a registered account missing from agent.accounts is not_configured" do
     configure(["second"])
 
@@ -89,5 +113,9 @@ defmodule Aiur.AccountsCLIDuplicateTest do
     assert capture_io(:stderr, fn -> capture_io(fn -> AccountsCLI.login("claude", "two", nil) end) end) =~ "same login as second"
     assert capture_io(:stderr, fn -> AccountsCLI.prepare_login_result("claude", "two", nil) end) =~ "same login as second"
     refute capture_io(:stderr, fn -> AccountsCLI.prepare_login_result("claude", "work", nil) end) =~ "same login"
+
+    # Signing the configured profile in again advises removing the other one.
+    configure(["two"])
+    assert capture_io(:stderr, fn -> AccountsCLI.prepare_login_result("claude", "two", nil) end) =~ "aiur logout claude second"
   end
 end

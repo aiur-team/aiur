@@ -78,7 +78,7 @@ A running daemon serves the same rows over HTTP, behind dashboard basic auth:
 
 | Endpoint | Returns |
 | --- | --- |
-| `GET /api/v1/usage/accounts` | `{contract: "aiur.usage.accounts", contract_version: 1, observed_at, accounts: [...]}`. Per-account rows are limited to an allowlist: identity labels, `weekly_percent`, `five_hour_percent`, `remaining_percent`, `freshness`, `observed_at`, `age_ms` and, on Claude rows, `last_error`, `last_error_at` and `fix`. Rows can also carry `duplicate_of`. |
+| `GET /api/v1/usage/accounts` | `{contract: "aiur.usage.accounts", contract_version: 1, observed_at, accounts: [...]}`. Per-account rows are limited to an allowlist: identity labels, `weekly_percent`, `five_hour_percent`, `remaining_percent`, `freshness`, `observed_at`, `age_ms` and, on Claude rows, `last_error`, `last_error_at` and `fix`. Duplicate rows add `duplicate_of`, and duplicate or `not_configured` rows of any harness add `fix`. |
 | `GET /api/v1/usage/accounts?harness=codex` | The same envelope, limited to one harness. |
 
 Every row has a `freshness` value:
@@ -106,7 +106,9 @@ credentials, API keys or profile paths.
 Two profiles signed in as one login share one quota. Aiur keeps the one listed
 first in `agent.accounts.<harness>` (otherwise `default`, then by name) for
 polling and selection, and marks the others `duplicate_of`. `aiur login` warns
-when a profile uses a login that is already registered.
+when a profile uses a login that is already registered. A signed-out or failing
+profile is not matched, so it never hides a working one. An `agent.priority`
+entry naming a duplicate has no effect.
 
 `aiur usage`, `aiur usage claude` and `aiur usage codex` print an `ACCOUNT`
 line with the fix for each duplicate or unconfigured account. Their `--json`
