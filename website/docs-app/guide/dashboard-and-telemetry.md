@@ -315,17 +315,7 @@ When known spend reaches the cap, Aiur persists `state` and `end_state` as `budg
 
 The persisted exhaustion fence prevents redispatch while those effects complete or retry. An exhausted cap cannot be raised or cleared, so the fence stays after the terminal tracker transition succeeds. It also refuses [held conversation](/concepts/conversations#private-held-starts) messages and agent reactivation.
 
-#### Settling a cap
-
-A consumer that reserves money per turn can settle the cap so no later turn runs without a new reservation:
-
-1. Set the cap with an opaque `reservation_id` of 1–128 letters, digits, or `._:-`: `PUT` with `{"amount":"1.00","currency":"USD","reservation_id":"res-1"}`.
-2. When the ticket's agent is idle, `POST /api/v1/<ticket>/spend-cap/settle` with `{"reservation_id":"res-1"}`. The response has `state: "settled"`, `settled_at`, and the frozen `spent_amount` to settle against. A repeated settle returns the same record.
-3. To allow another turn, `PUT` a cap with a different `reservation_id`. Spend counts the whole ticket, so set `amount` to the settled spend plus the new budget.
-
-A settled cap fences every path: dispatch, agent reactivation (worker messages from any client, voice, the outbox), and [held conversation](/concepts/conversations#private-held-starts) messages and releases all wait or return 409 `spend_cap_settled`. `DELETE` returns 409 `spend_cap_settled`, and a `PUT` without a new `reservation_id` returns 409 `fresh_reservation_required`. If a turn admitted just before the settle starts, Aiur stops it.
-
-Settle returns 409 `agent_running` while a turn is running, 409 `reservation_mismatch` when `reservation_id` names a different reservation, and 503 while spend is unavailable. Retry after the turn ends or evidence recovers. An exhausted cap is already fenced, so settle returns it unchanged.
+A `PUT` may carry an opaque `reservation_id`. `POST /api/v1/<ticket>/spend-cap/settle` freezes the cap as `settled`, a fence like exhaustion that only a cap under a new `reservation_id` lifts; see [settling a reservation](/concepts/conversations#settling-a-reservation).
 
 The TypeScript types, JSON Schemas, and golden fixtures for both payloads live in `@aiur/contracts` as `TicketSpendCap` and `TicketSpendCapReached`.
 
