@@ -176,7 +176,9 @@ A single-account operator can submit a blocking `COMMENTED` review, and it route
 
 Closed issues disappear from the open-ticket poll. Terminal verification re-fetches them and replaces stale lifecycle labels with `agent:done`, or `agent:cancelled` when GitHub reports `not_planned` or `duplicate`.
 
-An approval covers only the head it was given at. On `pull_request:synchronize`, and on each landing-watcher poll, Aiur checks armed and queued PRs. A changed or unreadable contribution diff dequeues the PR, disarms auto-merge, and returns a waiting ticket to its reviewer: `human-review` with a `stale_approved_pr_head` alert, or `rework` with a delta-review request under agent review. An identical diff, such as a merge from the base, keeps the approval. See [agent review](/reference/merge-policy#agent-review) for the Aiur repository's current-head rule.
+An approval covers only the head it was given at. On `pull_request:synchronize` and on landing-watcher polls, Aiur checks armed and queued PRs. A changed or unreadable contribution diff dequeues the PR and disarms auto-merge. An identical diff, such as a merge from the base, keeps the approval.
+
+A waiting ticket returns to `human-review` with a `stale_approved_pr_head` alert, or to `rework` with a delta-review request under agent review. See [agent review](/reference/merge-policy#agent-review) for the Aiur repository's current-head rule.
 
 The landing watcher revalidates the PR before routing a stale agent review back to the worker. It also revalidates agent-reviewed PRs before a scheduled retry after a shared budget hold. See [agent review](/reference/merge-policy#agent-review) for the handoff and per-head notification rules.
 

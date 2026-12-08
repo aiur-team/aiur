@@ -2,6 +2,7 @@ defmodule Aiur.LandingWatch.ApprovalGuardTest do
   use Aiur.TestSupport
 
   alias Aiur.LandingWatch
+  alias Aiur.LandingWatch.AgentReviewRecovery
 
   # The #8752 shape: approved at @approved, queued, then two commits (@first, @second).
   @approved "b88eb4960c55c7aa56370548539c10a262e34367"
@@ -41,6 +42,9 @@ defmodule Aiur.LandingWatch.ApprovalGuardTest do
     assert_received {:transition, "8751", "rework", _}
     assert_received {:comment, "8751", message}
     assert message =~ @second
+
+    # The watcher's stale-review recovery shares the claim, so it does not ask twice.
+    assert {:ok, :already_claimed} = Aiur.LandingWatch.Journal.claim_alert(8752, @second, "agent-review-request", opts)
   end
 
   test "a merge from base keeps the approval, and the head is read once", %{journal: journal} do
@@ -62,7 +66,7 @@ defmodule Aiur.LandingWatch.ApprovalGuardTest do
 
     for {verdict, armed?} <- [{@code_change, false}, {:identical, true}] do
       opts = [approval_carry_classifier: fn @approved, @first, 8752, _ -> verdict end]
-      assert :ok = Aiur.LandingWatch.AgentReviewRecovery.restore_human(observation, %{"from" => @approved}, opts, arm)
+      assert :ok = AgentReviewRecovery.restore_human(observation, %{"from" => @approved}, opts, arm)
       if armed?, do: assert_received(:armed), else: refute_received(:armed)
     end
   end

@@ -9,10 +9,12 @@ defmodule Aiur.Orchestrator.StaleApprovedHead.ReviewReturn do
 
   require Logger
 
-  alias Aiur.LandingWatch.TicketLookup
+  alias Aiur.LandingWatch.{Journal, TicketLookup}
   alias Aiur.Orchestrator.TicketTransition
 
   @landing_states ["human-review", "ci-wait", "merging"]
+  # `LandingWatch.TicketRouting`'s claim: one review request per pushed head.
+  @request_claim "agent-review-request"
 
   @spec run(String.t(), integer(), map(), keyword()) :: :ok
   def run(ticket, pr_number, heads, opts) do
@@ -44,6 +46,21 @@ defmodule Aiur.Orchestrator.StaleApprovedHead.ReviewReturn do
       "PR ##{pr_number} moved from reviewed head `#{approved}` to `#{head}`, so it was withdrawn from landing. " <>
         "Run a delta review with `ce-code-review`, refresh the Local tests and Agent review evidence for this head, and hand off without pushing."
 
-    Keyword.get(opts, :comment_fun, &Aiur.Tracker.create_comment/2).(ticket, message)
+    case Journal.claim_alert(pr_number, head, @request_claim, opts) do
+      {:ok, :new} -> post(ticket, pr_number, head, message, opts)
+      {:ok, :already_claimed} -> :ok
+      {:error, _} = error -> error
+    end
+  end
+
+  defp post(ticket, pr_number, head, message, opts) do
+    case Keyword.get(opts, :comment_fun, &Aiur.Tracker.create_comment/2).(ticket, message) do
+      :ok ->
+        :ok
+
+      error ->
+        _ = Journal.release_alert(pr_number, head, @request_claim, opts)
+        error
+    end
   end
 end
