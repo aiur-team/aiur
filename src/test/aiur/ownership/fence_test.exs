@@ -25,7 +25,7 @@ defmodule Aiur.Ownership.FenceTest do
   defp start_fence(ref) do
     {:ok, counter} = Agent.start_link(fn -> 0 end)
 
-    read = fn "o/r", "42", [] ->
+    read = fn "o/r", "42", _opts ->
       Agent.update(counter, &(&1 + 1))
 
       case Agent.get(ref, & &1) do

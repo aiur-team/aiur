@@ -90,6 +90,35 @@ defmodule Aiur.Ownership.SelfRenewalTest do
     assert :counters.get(failing, 1) == 3
   end
 
+  test "a read does not retry a rate or permission error" do
+    test = self()
+
+    request = fn _ ->
+      send(test, :requested)
+      {:ok, %{status: 200, body: %{"errors" => [%{"type" => "FORBIDDEN", "message" => "Resource not accessible"}]}}}
+    end
+
+    assert {:unknown, _} = GitHubRef.read("o/r", "8041", request_fun: request, token: "t", sleep_fun: fn _ -> :ok end)
+    assert_received :requested
+    refute_received :requested
+  end
+
+  test "the fence reads once, so a retry never blocks other tickets' registrations", ctx do
+    test = self()
+
+    read = fn repo, ticket, opts ->
+      send(test, {:fence_read, opts})
+      ctx.read.(repo, ticket, opts)
+    end
+
+    {:ok, fence} = Fence.start_link(name: nil, renew_interval_ms: nil, read_fun: read)
+    {:ok, record} = Fence.registered("8041", ctx.fence)
+    :ok = Fence.register(ctx.issue, record, fence)
+
+    assert {:ok, _} = Fence.check("8041", server: fence, now: @t0)
+    assert_received {:fence_read, [max_attempts: 1]}
+  end
+
   test "redispatching an owned ticket reuses the record instead of failing to create it", ctx do
     issue = %Aiur.Issue{id: "n", identifier: "8041", title: "t", state: "in-progress", labels: ["gateway:orangekid"]}
 

@@ -58,10 +58,10 @@ defmodule Aiur.Ownership.GitHubRef do
     end
   end
 
-  # GitHub answers some reads with a transient GraphQL `errors` result (#8799). Nothing else is retried.
+  # GitHub answers some reads with a transient server error (#8799). Rate and permission errors are not retried.
   defp read_head(vars, token, opts, attempt) do
     case graphql(@read_query, vars, :ownership_ref_read, token, opts) do
-      {:error, {:graphql, _}} = error ->
+      {:error, {:graphql, "Something went wrong" <> _}} = error ->
         if attempt < Keyword.get(opts, :max_attempts, 3) do
           _ = backoff(attempt, opts)
           read_head(vars, token, opts, attempt + 1)
