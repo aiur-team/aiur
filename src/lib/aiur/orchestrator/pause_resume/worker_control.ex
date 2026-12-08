@@ -5,6 +5,7 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
 
   alias Aiur.{AlertFeed, Signal}
   alias Aiur.GitHub.Labels
+  alias Aiur.Orchestrator.BeforeRunRetry
   alias Aiur.Orchestrator.ControlLifecycle
   alias Aiur.Orchestrator.Dispatcher
   alias Aiur.Orchestrator.DurationCapRelease
@@ -82,6 +83,7 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
       |> put_control_status(status)
       |> State.apply_pause_runtime_clock(previous_status, status, DateTime.utc_now())
       |> maybe_put_worker_pause_reason(status, pause_reason)
+      |> BeforeRunRetry.record(status, pause_payload)
       |> put_usage_limit_reset(status, pause_reason, pause_payload)
       |> put_usage_limit_session(status, pause_reason, pause_payload)
       |> maybe_clear_control_owned_pause(request, status)

@@ -8,7 +8,7 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
   alias Aiur.Config
   alias Aiur.Issue
   alias Aiur.Orchestrator.AuthorizationDecline
-  alias Aiur.Orchestrator.AutoResume
+  alias Aiur.Orchestrator.{AutoResume, BeforeRunRetry}
   alias Aiur.Orchestrator.Dispatcher
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.OperatorMessages, as: OM
@@ -119,7 +119,7 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
       last_codex_event: Map.get(entry, :last_codex_event),
       # The skills this worker loaded first, from the session's preload report.
       skills: get_in(entry, [:session_execution, :skills]),
-      reason: if(work_state == :paused, do: UsagePauseBackends.pause_reason(pause_reason, backends)),
+      reason: if(work_state == :paused, do: BeforeRunRetry.status_reason(entry) || UsagePauseBackends.pause_reason(pause_reason, backends)),
       waiting_reason: waiting_reason,
       pause_reason: pause_reason,
       blocked_by: known_blocked_by(issue),

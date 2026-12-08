@@ -20,10 +20,8 @@ defmodule Aiur.AgentRunner.BeforeRun do
         {:before_run_retry, reason, timeout_ms}
 
       # The dirty workspace could not be saved, so it was not recreated (#2743).
-      # Hold the ticket on the existing before_run pause instead of letting a
-      # retry chain run; the workspace keeps the agent's work. That pause has
-      # no timeout: it lasts until an Executor resume (or an authorized
-      # discard, then a resume).
+      # Hold the ticket on the before_run pause; the workspace keeps the agent's
+      # work, and `Orchestrator.BeforeRunRetry` retries on its backoff.
       {:error, {:wip_preservation_failed, _workspace, detail} = reason} ->
         WorkspaceGuard.record_setup_end(issue, opts, :failed, reason)
         {:before_run_failed, :wip_preservation_failed, inspect(detail), reason}
@@ -39,22 +37,29 @@ defmodule Aiur.AgentRunner.BeforeRun do
     Logger.warning("Pausing agent for #{Aiur.AgentRunner.issue_context(issue)} after before_run hook failed status=#{inspect(status)} output=#{inspect(trim_hook_output(output))}")
 
     Aiur.AgentRunner.write_pause_log(workspace, worker_host, before_run_pause_message(status, output))
-    MessageHandler.send_control_state(codex_update_recipient, issue, :paused, %{kind: :before_run_failure})
+    MessageHandler.send_control_state(codex_update_recipient, issue, :paused, %{kind: :before_run_failure, failure: failure(status, output)})
     wait_for_before_run_resume(issue, codex_update_recipient, reason)
   end
 
   defp before_run_pause_message(:wip_preservation_failed, _output),
-    do: "wip_preservation_failed: uncommitted work could not be saved, so the dirty workspace was kept; agent held pending Executor resume."
+    do: "wip_preservation_failed: uncommitted work could not be saved, so the dirty workspace was kept; agent paused and retried automatically."
 
-  defp before_run_pause_message(:mandatory_skills, message), do: message <> " Agent paused pending Executor resume."
+  defp before_run_pause_message(:mandatory_skills, message), do: message <> " Agent paused and retried automatically."
 
   defp before_run_pause_message(:timeout, _output),
-    do: "before_run hook timed out; agent paused pending Executor resume."
+    do: "before_run hook timed out; agent paused and retried automatically."
 
   defp before_run_pause_message(_status, output) do
     tail = output |> to_string() |> String.trim() |> String.slice(-500, 500)
     suffix = if tail == "", do: "", else: " Hook output tail: #{tail}"
-    "before_run hook failed; agent paused pending Executor resume.#{suffix}"
+    "before_run hook failed; agent paused and retried automatically.#{suffix}"
+  end
+
+  # What the orchestrator records per failure. A non-integer status names a
+  # preflight step other than the hook itself (skills check, WIP preservation).
+  defp failure(status, output) do
+    {step, exit_status} = if is_integer(status), do: {"before_run", status}, else: {to_string(status), nil}
+    %{step: step, exit_status: exit_status, output_tail: output |> to_string() |> trim_hook_output()}
   end
 
   defp wait_for_before_run_resume(issue, codex_update_recipient, reason) do
