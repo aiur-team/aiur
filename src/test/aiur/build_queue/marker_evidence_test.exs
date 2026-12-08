@@ -195,6 +195,19 @@ defmodule Aiur.BuildQueue.MarkerEvidenceTest do
     assert {:error, :write_in_flight} = GenServer.call(pid, {:recover, true})
   end
 
+  test "queuing a ticket again right after clear writes the marker again" do
+    pid = server(20)
+    assert :ok = add("1")
+    tick(1_000, marked: ["1"])
+    reconcile(pid)
+    assert :ok = GenServer.call(pid, {:mutate, {:clear, [remove_markers: true, yes: true]}})
+    assert Boundary.get(:document).items == []
+
+    writes = length(Boundary.get(:marked))
+    assert :ok = add("1")
+    assert length(Boundary.get(:marked)) == writes + 1
+  end
+
   test "a detached write leaves the current listing readable", %{boundary: boundary} do
     pid = server(20)
     reconcile(pid)

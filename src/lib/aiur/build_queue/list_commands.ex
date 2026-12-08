@@ -34,15 +34,16 @@ defmodule Aiur.BuildQueue.ListCommands do
     marker = "#{state.settings.tracker.github.label_prefix}:queued"
 
     Enum.split_with(actions, fn
-      {:mark, id} -> marker in (get_in(labels, [id, :labels]) || []) and not unmarked_last?(state.document, id)
+      {:mark, id} -> marker in (get_in(labels, [id, :labels]) || []) and not unmarked_last?(state, id)
       _ -> false
     end)
     |> then(fn {existing, remaining} -> {remaining, Enum.map(existing, &elem(&1, 1))} end)
   end
 
   # After an unmark, which may still be running, a listed marker proves nothing: write it again.
-  defp unmarked_last?(document, id) do
-    match?(%{action: :unmark}, document.intents |> Enum.reverse() |> Enum.find(&(&1.issue_id == id and &1.action in [:mark, :unmark])))
+  defp unmarked_last?(state, id) do
+    latest = state.document.intents |> Enum.reverse() |> Enum.find(&(&1.issue_id == id and &1.action in [:mark, :unmark]))
+    match?(%{action: :unmark}, latest) or (is_nil(latest) and MapSet.member?(Map.get(state, :cleared, MapSet.new()), id))
   end
 
   defp record_existing_markers(document, [], _current_labels, _state), do: document

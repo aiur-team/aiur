@@ -53,7 +53,8 @@ defmodule Aiur.BuildQueue.Writes do
         write_results: result.write_results,
         status: status,
         actions: actions ++ result.write_attentions,
-        intent_reconciles: ages
+        intent_reconciles: ages,
+        cleared: Map.get(result, :cleared, state.cleared)
     })
   end
 end

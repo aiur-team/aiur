@@ -53,6 +53,7 @@ defmodule Aiur.BuildQueue.Server do
       write_results: [],
       marker_misses: %{},
       last_known: %{},
+      cleared: MapSet.new(),
       tracker: Keyword.get(opts, :tracker, Aiur.Tracker),
       store: Keyword.get(opts, :store, Store),
       claim_probe: Keyword.get(opts, :claim_probe, ClaimProbe),

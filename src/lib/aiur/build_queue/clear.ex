@@ -38,7 +38,8 @@ defmodule Aiur.BuildQueue.Clear do
       case state.store.save(@empty) do
         :ok ->
           Events.saved(state.document, @empty)
-          %{state | document: @empty}
+          # Until a newer listing, a re-added ticket still shows the marker just removed.
+          Map.merge(state, %{document: @empty, cleared: MapSet.new(state.document.intents, & &1.issue_id)})
 
         {:error, _} ->
           %{state | status: :store_unavailable}
