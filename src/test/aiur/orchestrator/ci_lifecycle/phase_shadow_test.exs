@@ -38,6 +38,16 @@ defmodule Aiur.Orchestrator.CiLifecycle.PhaseShadowTest do
       assert PhaseShadow.derive(result(:pending, :merge_queue, %{"reviewDecision" => "APPROVED", "autoMergeRequest" => @enabled})) == "merging"
     end
 
+    test "armed auto-merge on a conflicting head is rework" do
+      assert PhaseShadow.derive(result(:passed, nil, %{"reviewDecision" => "APPROVED", "autoMergeRequest" => @enabled, "mergeable" => "CONFLICTING"})) == "rework"
+    end
+
+    test "a failed or recovering CI lookup derives nothing" do
+      for reason <- [:required_checks_unavailable, :ci_cancelled, :ci_not_observed, :ci_recovery, :stale_ci_evidence] do
+        assert PhaseShadow.derive(result(:pending, reason)) == nil, inspect(reason)
+      end
+    end
+
     test "armed auto-merge without approval is not merging" do
       assert PhaseShadow.derive(result(:passed, nil, %{"autoMergeRequest" => @enabled})) == "human-review"
     end

@@ -16,6 +16,8 @@ defmodule Aiur.Orchestrator.CiLifecycle.PhaseShadow do
 
   @phases ~w(ci-wait human-review merging rework)
   @event [:aiur, :lifecycle_phase, :shadow]
+  # The CI lookup failed or is being recovered: the result says nothing about the phase.
+  @unsettled ~w(required_checks_unavailable ci_cancelled ci_not_observed ci_recovery stale_ci_evidence)a
 
   @doc "The telemetry event emitted once per compared ticket."
   @spec event() :: [atom()]
@@ -28,11 +30,12 @@ defmodule Aiur.Orchestrator.CiLifecycle.PhaseShadow do
   Only results built from the GraphQL batch carry the merge-queue observation
   (`merge_queue_entry`, `auto_merge_request`, `review_decision`). The REST
   fallback and results for a changed or missing head do not, so they derive
-  nothing rather than a guess. `pending_reason` is not a skip signal: every
-  pending result carries one (checks still running, merge queue, draft).
+  nothing rather than a guess. Every pending result carries a `pending_reason`
+  (checks still running, merge queue, draft); only the reasons that mean the
+  CI lookup failed or is being recovered skip the result.
 
   Order matters: an entry in the merge queue (or armed auto-merge on an
-  approved head) is merging unless CI failed; anything
+  approved head without a conflict) is merging unless CI failed; anything
   that needs the author again (draft, conflict, changes requested, red CI) is
   rework; otherwise pending checks are ci-wait and green checks are
   human-review.
@@ -41,6 +44,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.PhaseShadow do
   def derive(%{decision: decision, head_sha: head} = result) when decision in [:passed, :failed, :pending] and is_binary(head) do
     cond do
       not Map.has_key?(result, :merge_queue_entry) -> nil
+      Map.get(result, :pending_reason) in @unsettled -> nil
       merging?(result) -> "merging"
       needs_author?(result) -> "rework"
       decision == :pending -> "ci-wait"
@@ -79,7 +83,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.PhaseShadow do
   # and a queue failure as `:failed`; a failure is rework, not merging.
   defp merging?(%{decision: :failed}), do: false
   defp merging?(%{merge_queue_entry: %{}}), do: true
-  defp merging?(%{auto_merge_request: %{}, review_decision: "APPROVED"}), do: true
+  defp merging?(%{auto_merge_request: %{}, review_decision: "APPROVED", mergeable: mergeable}), do: mergeable != "CONFLICTING"
   defp merging?(_result), do: false
 
   defp needs_author?(result) do
