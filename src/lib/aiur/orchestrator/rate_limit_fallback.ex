@@ -191,8 +191,7 @@ defmodule Aiur.Orchestrator.RateLimitFallback do
   defp configured_claude_accounts(config, opts) do
     names = Map.get(config.accounts || %{}, "claude", [])
     list_accounts = Keyword.get(opts, :account_list_fun, &Aiur.Accounts.list/1)
-    registered = MapSet.new(list_accounts.("claude"), & &1.name)
-    Enum.filter(names, &MapSet.member?(registered, &1))
+    Aiur.Accounts.usable_names("claude", names, list_accounts)
   end
 
   defp account_usages(names, opts) do

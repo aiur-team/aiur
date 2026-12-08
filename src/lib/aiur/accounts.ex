@@ -1,7 +1,7 @@
 defmodule Aiur.Accounts do
   @moduledoc "Machine-local harness accounts and pure account selection."
 
-  alias Aiur.Accounts.{Availability, EnvKey, SessionMove}
+  alias Aiur.Accounts.{Availability, EnvKey, Identity, SessionMove}
   alias Aiur.Machine.Yaml, as: MachineYaml
 
   @registry "machine"
@@ -78,8 +78,30 @@ defmodule Aiur.Accounts do
     end
   end
 
+  @doc "`Aiur.Accounts.Identity.duplicates/2`, for callers outside this component."
+  @spec duplicates([map()], (String.t() -> [String.t()])) :: %{{String.t(), String.t()} => String.t()}
+  defdelegate duplicates(accounts, preferred), to: Identity
+
+  @doc "`agent.accounts.<harness>` (Claude when nil), one name per login."
   @spec configured_names(String.t() | nil) :: [String.t()]
   def configured_names(harness \\ nil) do
+    case declared_names(harness) do
+      [_, _ | _] = names -> Identity.unique(names, list(harness || "claude"))
+      names -> names
+    end
+  end
+
+  @doc "The registered `names` that polling and selection may use, one per login."
+  @spec usable_names(String.t(), [String.t()], (String.t() -> [map()])) :: [String.t()]
+  def usable_names(harness, names, list_fun \\ &list/1) do
+    accounts = list_fun.(harness)
+    registered = MapSet.new(accounts, & &1.name)
+    Identity.selectable(harness, Enum.filter(names, &MapSet.member?(registered, &1)), accounts)
+  end
+
+  @doc "`agent.accounts.<harness>` exactly as configured."
+  @spec declared_names(String.t() | nil) :: [String.t()]
+  def declared_names(harness) do
     case Aiur.Config.settings() do
       {:ok, %{agent: %{accounts: accounts}}} when is_map(accounts) ->
         if harness do

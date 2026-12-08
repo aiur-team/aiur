@@ -15,6 +15,7 @@ defmodule Aiur.TestSupport.WorkflowYaml do
           tracker_terminal_states: ["Closed", "Cancelled", "Canceled", "Duplicate", "Done"],
           tracker_repo: nil,
           tracker_label_prefix: nil,
+          tracker_status_labels: nil,
           tracker_bot_account: nil,
           # Left nil so the default fixture renders no `identity_mode` key at
           # all, exercising the schema default an existing install is on.
@@ -249,6 +250,7 @@ defmodule Aiur.TestSupport.WorkflowYaml do
   defp tracker_github_yaml(tracker_kind, config) do
     repo = github_only(tracker_kind, config, :tracker_repo)
     label_prefix = github_only(tracker_kind, config, :tracker_label_prefix)
+    status_labels = github_only(tracker_kind, config, :tracker_status_labels)
     bot_account = github_only(tracker_kind, config, :tracker_bot_account)
     identity_mode = github_only(tracker_kind, config, :tracker_identity_mode)
     publication = github_only(tracker_kind, config, :tracker_publication)
@@ -261,6 +263,7 @@ defmodule Aiur.TestSupport.WorkflowYaml do
       "  github:",
       repo && "    repo: #{yaml_value(repo)}",
       label_prefix && "    label_prefix: #{yaml_value(label_prefix)}",
+      is_boolean(status_labels) && "    status_labels: #{status_labels}",
       bot_account && "    bot_account: #{yaml_value(bot_account)}",
       identity_mode && "    identity_mode: #{yaml_value(identity_mode)}",
       publication && "    publication: #{yaml_value(publication)}",
