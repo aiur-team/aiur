@@ -20,6 +20,22 @@ show the ticket's Beads status when the tracker observation supplies it.
 The statuses are `open` (active), `in_progress` and `blocked` (work in
 progress), `deferred` (frozen), and `closed` (done).
 
+On GitHub, Aiur writes the status of each open issue as one label:
+`status:open`, `status:in_progress`, `status:blocked` or `status:deferred`.
+It derives the status from the issue's state and hold labels, using the
+mapping below, and corrects the label after each state or hold-marker write.
+A paced background pass labels open issues that no write has touched, such as
+older issues and issues filed outside Aiur. Aiur leaves closed issues, and
+issues owned by another workflow prefix, unchanged. The `agent:*` labels still
+drive dispatch.
+
+| Labels | Status |
+| --- | --- |
+| `todo`, `rework` | `open` |
+| `in-progress`, `ci-wait`, `human-review`, `merging` | `in_progress` |
+| `error` | `blocked` |
+| `budget-exhausted`; any state with `parked`, `queued`, `paused`, `needs-triage` or `human:todo`; no state label | `deferred` |
+
 An open ticket can still have unresolved dependencies. The readiness flag uses
 the most recent bounded GitHub dependency observation.
 
