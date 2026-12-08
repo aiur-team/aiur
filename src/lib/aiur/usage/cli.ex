@@ -41,7 +41,8 @@ defmodule Aiur.Usage.CLI do
   def run(provider \\ nil, json \\ false, opts \\ []) do
     case payload(provider, opts) do
       {:ok, payload} ->
-        IO.puts(if json, do: Jason.encode!(payload), else: render(payload, provider))
+        payload = with_accounts(payload, provider, opts)
+        IO.puts(if json, do: Jason.encode!(payload), else: Enum.join([render(payload, provider) | account_lines(payload, provider)], "\n"))
         0
 
       {:error, :unknown_provider} ->
@@ -58,6 +59,43 @@ defmodule Aiur.Usage.CLI do
     with {:ok, item} <- Aiur.Usage.provider(provider, opts), do: {:ok, Aiur.JSONSafe.normalize(%{contract: "aiur.usage", contract_version: 1, provider: item})}
   end
 
+  @account_providers ["claude", "codex"]
+
+  # Per-account rows without identity labels: which entries are duplicates or
+  # unconfigured, and the fix (#8806).
+  defp with_accounts(payload, provider, opts) do
+    rows = Keyword.get(opts, :account_rows, &account_rows/1)
+
+    case {payload, provider} do
+      {%{"providers" => providers}, nil} ->
+        %{payload | "providers" => Enum.reduce(@account_providers, providers, &put_accounts(&2, &1, rows))}
+
+      {%{"provider" => item}, provider} when provider in @account_providers ->
+        %{payload | "provider" => Map.fetch!(put_accounts(%{provider => item}, provider, rows), provider)}
+
+      _other ->
+        payload
+    end
+  end
+
+  defp put_accounts(providers, provider, rows) do
+    accounts = provider |> rows.() |> Enum.map(&Map.take(&1, [:name, :freshness, :remaining_percent, :duplicate_of, :fix]))
+    Map.update!(providers, provider, &put_in(&1, ["fields", "accounts"], Aiur.JSONSafe.normalize(accounts)))
+  end
+
+  defp account_rows(harness), do: AccountsCLI.rows(harness, &UsageReadings.snapshot_for_accounts/1)
+
+  defp account_lines(%{"providers" => providers}, nil), do: Enum.flat_map(@account_providers, &flagged_lines(&1, providers[&1]))
+  defp account_lines(%{"provider" => item}, provider), do: flagged_lines(provider, item)
+
+  defp flagged_lines(provider, %{"fields" => %{"accounts" => accounts}}) do
+    for %{"freshness" => freshness, "fix" => fix, "name" => name} <- accounts, freshness in ["duplicate", "not_configured"] do
+      "ACCOUNT #{provider}/#{name} #{String.replace(freshness, "_", " ")}: #{fix}"
+    end
+  end
+
+  defp flagged_lines(_provider, _item), do: []
+
   @spec render(map(), binary() | nil) :: String.t()
   def render(%{"providers" => snapshot}, nil) do
     header = ["PROVIDER  FRESHNESS  AGE       SOURCE"]
@@ -69,7 +107,7 @@ defmodule Aiur.Usage.CLI do
     item = payload["provider"]
     header = "#{provider}  #{item["freshness"] || "unknown"}  #{age(item["age_ms"])}  #{item["source"] || "unknown"}"
     fields = item["fields"]
-    {callers, display_fields} = if provider == "github", do: Map.pop(fields, "callers", []), else: {[], fields}
+    {callers, display_fields} = if provider == "github", do: Map.pop(fields, "callers", []), else: {[], Map.delete(fields, "accounts")}
     details = display_fields |> Enum.sort_by(&elem(&1, 0)) |> Enum.map(fn {key, value} -> "  #{key}: #{inspect(value)}" end)
     details = Enum.join(details ++ github_caller_lines(callers), "\n")
     details = if provider == "netlify", do: netlify_summary(item["fields"]) <> if(details == "", do: "", else: "\n" <> details), else: details

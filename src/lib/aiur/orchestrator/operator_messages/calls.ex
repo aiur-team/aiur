@@ -321,6 +321,12 @@ defmodule Aiur.Orchestrator.OperatorMessages.Calls do
     update_queue_store(state, &AgentQueueStore.restore_delivered(&1, issue_identifier), :restored)
   end
 
+  @spec restore_stalled_queue_items_call(State.t(), String.t()) :: {:reply, :ok, State.t()}
+  def restore_stalled_queue_items_call(%State{} = state, issue_identifier)
+      when is_binary(issue_identifier) do
+    update_queue_store(state, &AgentQueueStore.restore_delivered_after_stall(&1, issue_identifier), :restored)
+  end
+
   @spec fail_delivered_queue_items_call(State.t(), String.t(), term()) ::
           {:reply, :ok, State.t()}
   def fail_delivered_queue_items_call(%State{} = state, issue_identifier, reason)

@@ -17,9 +17,11 @@ defmodule Aiur.Accounts.Availability do
     end
   end
 
-  defp unavailable?(_harness, nil), do: false
+  @doc "Whether the latest usage probe says this account cannot be used now."
+  @spec unavailable?(String.t(), String.t() | nil) :: boolean()
+  def unavailable?(_harness, nil), do: false
 
-  defp unavailable?(harness, name) do
+  def unavailable?(harness, name) do
     case UsageReadings.snapshot(harness, [name]) do
       %{^name => %{reading: nil, reason: reason} = entry} when not is_nil(reason) ->
         UsageReadings.signed_out?(reason) or Map.get(entry, :consecutive_failures, 0) >= @unavailable_after_failures

@@ -105,6 +105,19 @@ defmodule Aiur.Capacity.ViewTest do
     assert %{state: "last_resort", reason: "last_resort"} = opts(capacity_policy: put_in(@policy.sources["openrouter"][:limits], nil)) |> View.build() |> valid!() |> source("openrouter")
   end
 
+  test "two routes on one backend list each account once" do
+    view =
+      opts(
+        routes: ["claude:opus", "claude:sonnet"],
+        accounts: %{"claude" => ["default", "work"]},
+        account_list_fun: fn _harness -> [%{name: "default"}, %{name: "work"}] end
+      )
+      |> View.build()
+      |> valid!()
+
+    assert ["default", "work"] = Enum.map(source(view, "claude").accounts, & &1.account)
+  end
+
   test "claude below its reserve shows reserved, as dispatch holds it" do
     view = opts(usage_snapshot: claude_meter(75)) |> View.build() |> valid!()
     assert %{state: "reserved", reason: "reserve"} = source(view, "claude")
