@@ -44,17 +44,14 @@ defmodule Aiur.Tracker.QueueProvenance do
   @spec load_index(Path.t()) :: {:ok, %{String.t() => [{String.t(), DateTime.t()}]}} | {:error, term()}
   def load_index(path) do
     with {:ok, contents} <- File.read(path) do
-      index =
-        contents
-        |> String.split("\n", trim: true)
-        |> Enum.reduce(%{}, fn line, index ->
-          case parse_record(line) do
-            {:ok, issue_id, write} -> Map.update(index, issue_id, [write], &[write | &1])
-            :skip -> index
-          end
-        end)
+      {:ok, contents |> String.split("\n", trim: true) |> Enum.reduce(%{}, &index_record/2)}
+    end
+  end
 
-      {:ok, index}
+  defp index_record(line, index) do
+    case parse_record(line) do
+      {:ok, issue_id, write} -> Map.update(index, issue_id, [write], &[write | &1])
+      :skip -> index
     end
   end
 

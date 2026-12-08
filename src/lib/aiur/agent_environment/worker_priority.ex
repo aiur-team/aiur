@@ -26,18 +26,19 @@ defmodule Aiur.AgentEnvironment.WorkerPriority do
   @spec wrap(String.t(), [String.t()], keyword()) :: {String.t(), [String.t()]}
   def wrap(executable, args, opts \\ []) when is_binary(executable) and is_list(args) do
     case adjustment(opts) do
-      0 ->
+      0 -> {executable, args}
+      adjustment -> prefix(executable, args, adjustment, opts)
+    end
+  end
+
+  defp prefix(executable, args, adjustment, opts) do
+    case Keyword.get_lazy(opts, :nice_executable, fn -> System.find_executable("nice") end) do
+      nice when is_binary(nice) ->
+        {nice, ["-n", Integer.to_string(adjustment), executable | args]}
+
+      _missing ->
+        Logger.warning("nice is unavailable; starting the agent at the daemon's CPU priority")
         {executable, args}
-
-      adjustment ->
-        case Keyword.get_lazy(opts, :nice_executable, fn -> System.find_executable("nice") end) do
-          nice when is_binary(nice) ->
-            {nice, ["-n", Integer.to_string(adjustment), executable | args]}
-
-          _missing ->
-            Logger.warning("nice is unavailable; starting the agent at the daemon's CPU priority")
-            {executable, args}
-        end
     end
   end
 
