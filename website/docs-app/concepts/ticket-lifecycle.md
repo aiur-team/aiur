@@ -22,26 +22,16 @@ progress), `deferred` (frozen), and `closed` (done).
 
 On GitHub, Aiur can write the status of each open issue as one label:
 `status:open`, `status:in_progress`, `status:blocked` or `status:deferred`.
-The writes are opt-in: set
+
+The writes are opt-in and work in single-project mode only: set
 [`tracker.github.status_labels`](/reference/configuration-tracker) to `true`
-and restart the daemon.
+and restart the daemon. Turn it on only after every daemon that reads these
+issues writes the labels too; an older build would read a stale status.
 
-Turn it on only after every daemon that reads these issues runs a build that
-writes the labels too. An older build reads the label first and would see a
-stale status.
-
-Status labels are written only in single-project mode. With `projects`
-configured, the key has no effect.
-
-Turning the key off stops writes but leaves the labels already written. Readers
-still prefer them over the `agent:*` labels, so delete the four `status:*`
-labels from the repository when you turn it off.
-
-When it is on, each state or hold-marker write queues a correction, and a
-background sync applies it shortly after, so the write itself makes no extra
-GitHub call. In single-project mode, the same paced sync also labels open
-issues that no write has touched, such as older issues and issues filed
-outside Aiur.
+Each state or hold-marker write then queues a correction for a paced
+background sync, which also labels older issues and issues filed outside Aiur.
+Turning the key off leaves the written labels, which readers still prefer, so
+delete the four `status:*` labels from the repository at the same time.
 
 Aiur leaves closed issues, and issues owned by another workflow prefix,
 unchanged. The `agent:*` labels still drive dispatch.
