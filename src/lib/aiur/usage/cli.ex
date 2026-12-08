@@ -3,6 +3,7 @@ defmodule Aiur.Usage.CLI do
   alias Aiur.Accounts.UsageReadings
   alias Aiur.AccountsCLI
   alias Aiur.ProviderMeterRefresh
+  require Logger
   import Aiur.ControlCLI.Protocol, only: [control_error: 1, exit_marker: 1, guarded: 2]
 
   @spec rpc(binary() | nil, boolean(), boolean()) :: :ok
@@ -75,7 +76,9 @@ defmodule Aiur.Usage.CLI do
   defp read_accounts(rows_fun) do
     rows_fun.() |> Enum.group_by(& &1.harness, &account/1)
   rescue
-    _error -> %{}
+    error ->
+      Logger.warning("usage account rows unavailable: #{Exception.message(error)}")
+      %{}
   end
 
   defp account_rows, do: AccountsCLI.rows(nil, &UsageReadings.snapshot_for_accounts/1)

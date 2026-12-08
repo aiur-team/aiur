@@ -28,6 +28,14 @@ defmodule AiurWeb.Streamdeck.Deck.MetersTest do
     assert meter["freshness"] == "fresh"
   end
 
+  test "several accounts with no reading are unknown, not an observed empty meter" do
+    unread = %{reading: nil, observed_at: nil}
+    meter = read(inputs(%{"personal" => unread, "work" => unread}))["claude"]
+    assert meter["state"] == "unknown"
+    assert meter["windows"] == %{}
+    assert meter["reason"] == "Awaiting first observation"
+  end
+
   test "a single Claude account keeps its name with the Build reading" do
     meter = read(inputs(%{"work" => I.account(50, 30)}))["claude"]
     assert meter["summary_label"] == "work · closest of 1"

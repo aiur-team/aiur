@@ -43,7 +43,8 @@ defmodule AiurWeb.Streamdeck.Deck.MeterDetail do
     end
   end
 
-  defp row_window(%{acc: [value | _], reset_at: reset}, freshness, now), do: window(value, reset, freshness, now)
+  # A row split by login carries one value per login; the single entry shows the worst known one.
+  defp row_window(%{acc: values, reset_at: reset}, freshness, now), do: window(values |> Enum.filter(&is_number/1) |> Enum.min(fn -> nil end), reset, freshness, now)
   defp row_window(_, freshness, now), do: window(nil, nil, freshness, now)
 
   defp window(value, reset, freshness, now) do

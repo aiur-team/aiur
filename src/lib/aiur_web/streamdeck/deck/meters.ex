@@ -55,17 +55,21 @@ defmodule AiurWeb.Streamdeck.Deck.Meters do
   defp meter(family, row, accounts) do
     names = row.accounts || if(family == :claude, do: Enum.sort(Map.keys(accounts)))
     {index, label} = closest(%{row | accounts: names})
-    windows = if row.none, do: %{}, else: windows(row, index)
+    # Several logins and no reading from any of them is unknown, not an observed empty meter.
+    unread? = row.accounts != nil and label == nil
+    windows = if row.none or unread?, do: %{}, else: windows(row, index)
 
     %{
       "provider" => Atom.to_string(family),
-      "state" => if(row.none or map_size(windows) == 0, do: "unknown", else: "observed"),
+      "state" => if(map_size(windows) == 0, do: "unknown", else: "observed"),
       "freshness" => if(row.stale, do: "stale", else: "fresh"),
       "summary_label" => label,
-      "reason" => row.note,
+      "reason" => if(unread?, do: unread_reason(row), else: row.note),
       "windows" => windows
     }
   end
+
+  defp unread_reason(row), do: Enum.find((row.session || %{})[:notes] || [], "Awaiting first observation", & &1)
 
   defp closest(%{accounts: names} = row) when is_list(names) and names != [] do
     observed =
