@@ -20,9 +20,6 @@ defmodule Aiur.BuildQueue.PlannerPolicy do
       completed?(f) ->
         completed(f)
 
-      write_in_flight?(f) ->
-        result(:unknown, :write_in_flight)
-
       source_or_pending?(f) ->
         source_or_pending(f)
 
@@ -51,10 +48,14 @@ defmodule Aiur.BuildQueue.PlannerPolicy do
   defp source_verdict?(f), do: Map.has_key?(Keyword.get(f.context.opts, :source_verdicts, %{}), f.item.issue_id)
 
   defp source_or_pending(f) do
-    if source_verdict?(f), do: result(:unknown, elem(f.verdict, 1)), else: result(:unknown, :marker_pending)
+    cond do
+      source_verdict?(f) -> result(:unknown, elem(f.verdict, 1))
+      write_in_flight?(f) -> result(:unknown, :write_in_flight)
+      true -> result(:unknown, :marker_pending)
+    end
   end
 
-  defp source_or_pending?(f), do: source_verdict?(f) or awaiting_marker?(f)
+  defp source_or_pending?(f), do: source_verdict?(f) or write_in_flight?(f) or awaiting_marker?(f)
 
   # A promotion or withdrawal still running makes this observation unreadable for the item.
   defp write_in_flight?(f), do: f.item.issue_id == Keyword.get(f.context.opts, :write_in_flight)
