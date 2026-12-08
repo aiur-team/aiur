@@ -32,6 +32,8 @@ defmodule Aiur.LandingWatch.BaseConflictNoticeTest do
     assert text =~ "- a.txt"
     assert text =~ base_sha
     assert opts[:message_id] == "base-conflict-17-#{base_sha}"
+    assert opts[:delivery_mode] == :non_interrupting
+    assert opts[:defer_parked_wake]
 
     push(context)
     assert_receive {:checked, ^server}, 5_000
@@ -48,7 +50,7 @@ defmodule Aiur.LandingWatch.BaseConflictNoticeTest do
   end
 
   test "tickets that are not being worked are left to the existing conflict paths", context do
-    server = start_notice(context, [%{row(context) | tracker_state: "ci-wait"}, %{row(context) | state: :paused}])
+    server = start_notice(context, [%{row(context) | tracker_state: "ci-wait"}, %{row(context) | state: :paused}, %{row(context) | work_state: :deactivated}])
     commit!(context.origin, "a.txt", "main\n")
 
     push(context)
@@ -60,6 +62,16 @@ defmodule Aiur.LandingWatch.BaseConflictNoticeTest do
     git!(context.origin, ["fetch", "--quiet", context.workspace, "HEAD:refs/heads/aiur/17"])
     remote_row = %{row(context) | worker_host: "builder", tracker_state: "rework"}
     start_notice(context, [remote_row], branch_ref_fun: fn "17" -> %{ref: "refs/heads/aiur/17", sha: "unused"} end)
+    commit!(context.origin, "a.txt", "main\n")
+
+    push(context)
+    assert_receive {:sent, "17", _text, _opts}, 5_000
+  end
+
+  test "a ticket whose check hangs does not stop the others", context do
+    stuck = %{row(context) | identifier: "16", worker_host: "builder"}
+    hang = fn "16" -> receive(do: (:never -> nil)) end
+    start_notice(context, [stuck, row(context)], branch_ref_fun: hang, ticket_timeout_ms: 1_000)
     commit!(context.origin, "a.txt", "main\n")
 
     push(context)
@@ -94,7 +106,7 @@ defmodule Aiur.LandingWatch.BaseConflictNoticeTest do
     server
   end
 
-  defp row(context), do: %{state: :running, identifier: "17", workspace_path: context.workspace, worker_host: nil, tracker_state: "in-progress"}
+  defp row(context), do: %{state: :running, work_state: :working, identifier: "17", workspace_path: context.workspace, worker_host: nil, tracker_state: "in-progress"}
 
   defp push(context), do: Exchange.publish("system.main.branch.push", %{}, context.exchange)
 

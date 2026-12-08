@@ -17,6 +17,9 @@ defmodule Aiur.LandingWatch.BaseConflictNotice do
   @states ["in-progress", "rework"]
   @debounce_ms 2_000
   @listed_files 20
+  @listed_path_chars 200
+  @ticket_timeout_ms 120_000
+  @held_work_states [:paused, :deactivated, :completed]
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
@@ -71,7 +74,7 @@ defmodule Aiur.LandingWatch.BaseConflictNotice do
   defp check(base, sent, opts) do
     case Keyword.get(opts, :status_fun, &Orchestrator.status/0).() do
       rows when is_list(rows) ->
-        rows |> Enum.filter(&live?/1) |> Enum.reduce(sent, &check_ticket(&1, base, &2, opts))
+        rows |> Enum.filter(&live?/1) |> Enum.reduce(sent, &check_within_deadline(&1, base, &2, opts))
 
       unavailable ->
         Logger.warning("base conflict check skipped: worker status #{inspect(unavailable)}")
@@ -79,11 +82,27 @@ defmodule Aiur.LandingWatch.BaseConflictNotice do
     end
   end
 
-  # Paused and retrying rows are left alone: a message must not wake a held worker.
+  # Held and retrying rows are left alone: a message must not wake a held worker.
+  defp live?(%{work_state: work_state}) when work_state in @held_work_states, do: false
+
   defp live?(%{state: :running, identifier: id, workspace_path: path, tracker_state: state}) when is_binary(id) and is_binary(path) and is_binary(state),
     do: DispatchPolicy.state_slug(state) in @states
 
   defp live?(_row), do: false
+
+  # One checkout whose git command hangs must not stop checks for the other tickets.
+  defp check_within_deadline(%{identifier: id} = row, base, sent, opts) do
+    task = Task.Supervisor.async_nolink(Aiur.TaskSupervisor, fn -> check_ticket(row, base, sent, opts) end)
+
+    case Task.yield(task, Keyword.get(opts, :ticket_timeout_ms, @ticket_timeout_ms)) || Task.shutdown(task, :brutal_kill) do
+      {:ok, sent} ->
+        sent
+
+      failure ->
+        Logger.warning("base conflict check for #{id} did not finish: #{inspect(failure)}")
+        sent
+    end
+  end
 
   defp check_ticket(%{identifier: id} = row, base, sent, opts) do
     refs = "refs/aiur/conflict/ticket/" <> Base.encode16(:crypto.hash(:sha256, row.workspace_path), case: :lower)
@@ -114,10 +133,21 @@ defmodule Aiur.LandingWatch.BaseConflictNotice do
 
   defp head_source(%{workspace_path: path}, _opts), do: {:ok, {:checkout, path}}
 
-  # The message id also deduplicates the pair in the durable queue across restarts.
+  # The message id stops a second queue item for the pair while the first is retained.
   defp send_notice(id, base, base_sha, files, opts) do
     send_fun = Keyword.get(opts, :send_fun, &AgentChat.send/3)
-    send_fun.(id, notice(base, base_sha, files), message_id: "base-conflict-#{id}-#{base_sha}")
+
+    send_fun.(id, notice(base, base_sha, files),
+      message_id: "base-conflict-#{id}-#{base_sha}",
+      delivery_mode: :non_interrupting,
+      defer_parked_wake: true
+    )
+  end
+
+  # Paths come from merged contributions: control characters must not add lines to the message.
+  defp path_label(path) do
+    label = if String.printable?(path) and not String.match?(path, ~r/[[:cntrl:]]/u), do: path, else: inspect(path)
+    String.slice(label, 0, @listed_path_chars)
   end
 
   defp notice(base, base_sha, files) do
@@ -125,7 +155,7 @@ defmodule Aiur.LandingWatch.BaseConflictNotice do
     more = if rest == [], do: "", else: "\n- and #{length(rest)} more"
 
     "`#{base}` moved to #{base_sha} and your branch now conflicts with it in:\n" <>
-      Enum.map_join(listed, "\n", &"- #{&1}") <>
+      Enum.map_join(listed, "\n", &"- #{path_label(&1)}") <>
       more <> "\nRebase onto `#{base}` (or merge it) and resolve these before you open or hand back a pull request."
   end
 end
