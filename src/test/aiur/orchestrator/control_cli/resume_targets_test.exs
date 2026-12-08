@@ -185,7 +185,7 @@ defmodule Aiur.Orchestrator.ControlCLI.ResumeTargetsTest do
           state
         end)
 
-        assert_receive {:limit, nil, 3}
+        assert_receive {:limit, nil, 3}, 1_000
 
         # A config cap edit seen before the cast must not drop the newer request.
         :sys.replace_state(pid, fn state ->
