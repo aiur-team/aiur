@@ -400,10 +400,12 @@ defmodule Aiur.Orchestrator.Slots do
     max(min(effective_concurrent_agent_limit(state) - used_slots(state), MachineGrant.headroom()), 0)
   end
 
+  # Resumes awaiting their worker's acknowledgement become active agents, so a
+  # manual start counts them too.
   @spec manual_active_slot_available?(State.t()) :: boolean()
   def manual_active_slot_available?(state) do
     limit = if ResourceEnvelope.enabled?(state), do: effective_concurrent_agent_limit(state), else: max_concurrent_agent_limit(state)
-    active_slots(state) < limit
+    active_slots(state) + pending_resume_count(state, nil, fn _entry -> true end) < limit
   end
 
   @spec resume_worker_slot_available?(State.t(), term(), term()) :: boolean()

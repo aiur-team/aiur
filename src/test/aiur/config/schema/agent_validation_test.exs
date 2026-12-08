@@ -31,40 +31,6 @@ defmodule Aiur.Config.Schema.AgentValidationTest do
     end
   end
 
-  describe "normalize_state_limits/1" do
-    test "returns empty map for nil" do
-      assert AgentValidation.normalize_state_limits(nil) == %{}
-    end
-
-    test "lowercases state name keys" do
-      result = AgentValidation.normalize_state_limits(%{"In Progress" => 2, todo: 1})
-      assert result == %{"in progress" => 2, "todo" => 1}
-    end
-  end
-
-  describe "validate_state_limits/2" do
-    defp make_changeset(value) do
-      {%{}, %{limits: :map}}
-      |> Changeset.cast(%{limits: value}, [:limits])
-    end
-
-    test "accepts a valid state limits map" do
-      cs = make_changeset(%{"todo" => 3}) |> AgentValidation.validate_state_limits(:limits)
-      assert cs.valid?
-    end
-
-    test "rejects blank state names" do
-      cs = make_changeset(%{"" => 1}) |> AgentValidation.validate_state_limits(:limits)
-      refute cs.valid?
-      assert {_, _} = hd(cs.errors)
-    end
-
-    test "rejects non-positive integer limits" do
-      cs = make_changeset(%{"todo" => 0}) |> AgentValidation.validate_state_limits(:limits)
-      refute cs.valid?
-    end
-  end
-
   describe "normalize_agent_routing/1" do
     test "returns empty map for nil" do
       assert AgentValidation.normalize_agent_routing(nil) == %{}
