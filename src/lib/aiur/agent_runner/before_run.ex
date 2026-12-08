@@ -21,7 +21,7 @@ defmodule Aiur.AgentRunner.BeforeRun do
 
       # The dirty workspace could not be saved, so it was not recreated (#2743).
       # Hold the ticket on the before_run pause; the workspace keeps the agent's
-      # work, and `Orchestrator.BeforeRunRetry` retries on its backoff.
+      # work, and `Orchestrator.Reconciler.BeforeRunRetry` retries on its backoff.
       {:error, {:wip_preservation_failed, _workspace, detail} = reason} ->
         WorkspaceGuard.record_setup_end(issue, opts, :failed, reason)
         {:before_run_failed, :wip_preservation_failed, inspect(detail), reason}

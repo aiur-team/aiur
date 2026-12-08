@@ -1,4 +1,4 @@
-defmodule Aiur.Orchestrator.BeforeRunRetry do
+defmodule Aiur.Orchestrator.Reconciler.BeforeRunRetry do
   @moduledoc """
   Retries a `before_run_failure` pause with backoff, without ever giving up.
 
@@ -44,6 +44,9 @@ defmodule Aiur.Orchestrator.BeforeRunRetry do
     retry = if failures >= @alert_after_failures, do: alert_once(entry, retry), else: retry
     Map.put(entry, :before_run_retry, retry)
   end
+
+  # A later, unrelated pause would otherwise inherit this reason and be retried.
+  def record(%{paused_reason: :before_run_failure} = entry, :working, _payload, _now_ms), do: Map.delete(entry, :paused_reason)
 
   def record(entry, _status, _payload, _now_ms), do: entry
 

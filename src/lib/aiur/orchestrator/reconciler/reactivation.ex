@@ -6,7 +6,8 @@ defmodule Aiur.Orchestrator.Reconciler.Reactivation do
   alias Aiur.Config
   alias Aiur.GitHub.Tracker, as: GitHubTracker
   alias Aiur.Issue
-  alias Aiur.Orchestrator.{BeforeRunRetry, CiLifecycle, DispatchCandidates, DispatchPolicy, Parking, PauseResume, State, TicketTransition}
+  alias Aiur.Orchestrator.Reconciler.BeforeRunRetry
+  alias Aiur.Orchestrator.{CiLifecycle, DispatchCandidates, DispatchPolicy, Parking, PauseResume, State, TicketTransition}
 
   @spec maybe_reactivate_or_refresh(State.t(), Issue.t()) :: State.t()
   def maybe_reactivate_or_refresh(%State{} = state, %Issue{} = issue) do

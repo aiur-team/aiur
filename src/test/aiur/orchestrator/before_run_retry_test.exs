@@ -4,7 +4,8 @@ defmodule Aiur.Orchestrator.BeforeRunRetryTest do
   alias Aiur.Events.{Exchange, Publisher}
   alias Aiur.{Issue, TrackerIdentity}
   alias Aiur.Orchestrator
-  alias Aiur.Orchestrator.{BeforeRunRetry, Reconciler, State, StatusReason}
+  alias Aiur.Orchestrator.{Reconciler, State, StatusReason}
+  alias Aiur.Orchestrator.Reconciler.BeforeRunRetry
   alias Aiur.Orchestrator.StatusReport.AgentStatuses
 
   setup do
@@ -93,6 +94,7 @@ defmodule Aiur.Orchestrator.BeforeRunRetryTest do
       state = Reconciler.maybe_reactivate_or_refresh(make_due(state, id), issue)
       assert_receive {:resume_agent, request_id, 1}, 1_000
       {:noreply, state} = Orchestrator.handle_info({:worker_control_state, id, :working, %{request_id: request_id, generation: 1}}, state)
+      refute Map.has_key?(state.running[id], :paused_reason)
       state
     end)
 

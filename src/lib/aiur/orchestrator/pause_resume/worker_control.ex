@@ -5,7 +5,7 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
 
   alias Aiur.{AlertFeed, Signal}
   alias Aiur.GitHub.Labels
-  alias Aiur.Orchestrator.BeforeRunRetry
+  alias Aiur.Orchestrator.Reconciler.BeforeRunRetry
   alias Aiur.Orchestrator.ControlLifecycle
   alias Aiur.Orchestrator.Dispatcher
   alias Aiur.Orchestrator.DurationCapRelease
