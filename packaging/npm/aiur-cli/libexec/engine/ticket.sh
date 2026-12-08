@@ -3,9 +3,10 @@ cmd_ticket() {
   case "${1:-}" in
     owner|assign) cmd_ticket_ownership "$@"; return ;;
     reopen) shift; cmd_ticket_reopen "$@"; return ;;
+    consolidate) shift; cmd_ticket_consolidate "$@"; return ;;
     find|create|update) cmd_ticket_intake "$@"; return ;;
     estimate) ;;
-    *) echo 'aiur: unknown ticket subcommand (expected find, create, update, estimate, reopen, owner or assign)' >&2; exit 64 ;;
+    *) echo 'aiur: unknown ticket subcommand (expected find, create, update, estimate, reopen, consolidate, owner or assign)' >&2; exit 64 ;;
   esac
   shift
   local id="${1:-}" hours="" reason="" by="cli:${USER:-unknown}" clear=0 json=0 arg opts
@@ -186,6 +187,34 @@ cmd_ticket_reopen() {
   opts="id: $id, state: \"$state\", reason: Base.decode64!(\"$(encode_control_value "$reason")\"), by: Base.decode64!(\"$(encode_control_value "$by")\")"
   [ "$json" -eq 0 ] || opts="$opts, json: true"
   run_control_rpc "Aiur.AgentControlCLI.ticket_reopen([$opts])"
+}
+
+# `consolidate <a> <b> --reason <text> [--into <n>] [--json]`: fold a confirmed true duplicate into one ticket.
+cmd_ticket_consolidate() {
+  local usage='usage: aiur ticket consolidate <id> <id> --reason <text> [--into <id>] [--json]'
+  local id="${1:-}" other="${2:-}" reason="" into="" json=0 by="cli:${USER:-unknown}" opts
+  [[ "$id" =~ ^[1-9][0-9]{0,9}$ && "$other" =~ ^[1-9][0-9]{0,9}$ ]] || { echo 'aiur: ticket consolidate expects two numeric ids' >&2; echo "$usage" >&2; exit 64; }
+  shift 2
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --json) json=1 ;;
+      --reason)
+        [ "$#" -gt 1 ] || { echo 'aiur: --reason requires a value' >&2; exit 64; }
+        reason="$2"; shift ;;
+      --into)
+        [ "$#" -gt 1 ] && [[ "$2" =~ ^[1-9][0-9]{0,9}$ ]] || { echo 'aiur: --into requires a numeric id' >&2; exit 64; }
+        into="$2"; shift ;;
+      *) echo "aiur: unknown ticket consolidate option: $1" >&2; exit 64 ;;
+    esac
+    shift
+  done
+  [[ "$reason" =~ [^[:space:]] ]] && ! [[ "$reason" =~ [[:cntrl:]] ]] && [ "${#reason}" -le 500 ] || {
+    echo 'aiur: ticket consolidate requires --reason with 1..500 characters without controls' >&2; echo "$usage" >&2; exit 64;
+  }
+  opts="id: $id, other: $other, reason: Base.decode64!(\"$(encode_control_value "$reason")\"), by: Base.decode64!(\"$(encode_control_value "$by")\")"
+  [ -z "$into" ] || opts="$opts, into: $into"
+  [ "$json" -eq 0 ] || opts="$opts, json: true"
+  run_control_rpc "Aiur.AgentControlCLI.ticket_consolidate([$opts])"
 }
 
 # `rework <n> --reason <text>`: move a ticket back to agent:rework, keep its PR as is, give the worker a turn.

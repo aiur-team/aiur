@@ -19,9 +19,17 @@ defmodule Aiur.WorkflowEngine.CLI do
   defp request(opts) do
     case opts[:verb] do
       :list -> WorkflowEngine.list_types()
-      :start -> WorkflowEngine.start(opts[:type], opts[:ticket])
+      :instances -> WorkflowEngine.instances()
+      :start -> WorkflowEngine.start(opts[:type], opts[:ticket], start_origin(opts), Aiur.Project.via(WorkflowEngine))
       :show -> WorkflowEngine.show(opts[:ticket])
       _ -> {:error, :invalid_workflow_command}
+    end
+  end
+
+  defp start_origin(opts) do
+    case opts[:skip] do
+      nil -> %{}
+      skip -> %{"skip" => skip |> String.split(",", trim: true) |> Enum.map(&String.trim/1)}
     end
   end
 end

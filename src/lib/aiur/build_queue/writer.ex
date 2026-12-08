@@ -8,7 +8,7 @@ defmodule Aiur.BuildQueue.Writer do
   @spec run(map(), list(), map()) :: map()
   def run(context, actions, runtime) do
     context = Map.merge(context, %{writer: runtime, status: if(runtime.paused?, do: :writes_paused, else: :running), promoted: [], write_attentions: [], write_results: []})
-    {bookkeeping, writes} = Enum.split_with(actions, fn {action, _} -> action in [:mark_override, :mark_external_hold, :dequeue] end)
+    {bookkeeping, writes} = Enum.split_with(actions, fn {action, _} -> action in [:mark_override, :mark_external_hold, :clear_external_hold, :dequeue] end)
     {attentions, writes} = Enum.split_with(writes, fn {action, _} -> action in [:attention_open, :attention_resolve] end)
     context = Enum.reduce_while(attentions ++ bookkeeping ++ writes, context, &execute/2)
     promoted = Enum.reverse(context.promoted)
@@ -45,7 +45,7 @@ defmodule Aiur.BuildQueue.Writer do
     if context.status == :store_unavailable, do: {:halt, context}, else: {:cont, context}
   end
 
-  defp execute({action, _id} = command, context) when action in [:mark_override, :mark_external_hold, :withdraw_observed, :dequeue] do
+  defp execute({action, _id} = command, context) when action in [:mark_override, :mark_external_hold, :clear_external_hold, :withdraw_observed, :dequeue] do
     document = Bookkeeping.apply(context.document, command)
 
     case context.store.save(document) do

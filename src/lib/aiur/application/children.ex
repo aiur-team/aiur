@@ -251,6 +251,7 @@ defmodule Aiur.Application.Children do
       # only source that still names it. Refresh is off in tests via
       # `:label_catalogue_refresh?`; the table is always there for tests to drive.
       Aiur.GitHub.LabelCatalogue,
+      Aiur.FileSnapshotCache,
       {Registry, keys: :unique, name: Aiur.Events.SubscriptionStoreRegistry},
       {Aiur.Events.SubscriptionStoreSupervisor, name: Aiur.Events.subscription_store_supervisor()},
       {Aiur.DecisionAttention, owner_lookup: &Aiur.Orchestrator.has_live_owner?/1},
@@ -376,7 +377,7 @@ defmodule Aiur.Application.Children do
           Aiur.Gateway.PlacementCache
         ] ++
         List.wrap(ProjectChildren.local_merge_queue_child(github_tracker?)) ++
-        [Aiur.TicketLedger.Monitor]
+        [Aiur.TicketLedger.Monitor, Aiur.Gateway.SnapshotCache]
     )
     |> with_projects(projects, recording?)
   end

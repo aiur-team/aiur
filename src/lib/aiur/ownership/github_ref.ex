@@ -14,7 +14,7 @@ defmodule Aiur.Ownership.GitHubRef do
   """
 
   alias Aiur.GitHub.Access
-  alias Aiur.Ownership.Record
+  alias Aiur.Ownership.{Lease, Record}
 
   @zero_oid String.duplicate("0", 40)
   @prefix "refs/aiur/owners/"
@@ -124,7 +124,8 @@ defmodule Aiur.Ownership.GitHubRef do
   Claims `ticket` for `claimant` (`gateway_id`, `gateway_label`, `daemon_key`,
   `actor`, `reason`). Absent or released tickets are written at `epoch + 1`; a
   ticket already owned by the same `gateway_id` and `daemon_key` is `:won` with
-  no write, one owned by anyone else is `:lost` with no write.
+  no write. One owned by anyone else is `:lost` with no write unless its lease
+  expired, which `reclaim/5` takes over.
   """
   @spec claim(String.t(), String.t(), map(), keyword()) :: outcome()
   def claim(repo, ticket, claimant, opts \\ []) do
@@ -136,8 +137,8 @@ defmodule Aiur.Ownership.GitHubRef do
       when id == claimant.gateway_id and key == claimant.daemon_key ->
         {:won, record}
 
-      {:ok, %{record: record}} ->
-        {:lost, record}
+      {:ok, observed} ->
+        reclaim(repo, ticket, observed, claimant, opts)
 
       {:unknown, _} = unknown ->
         unknown
@@ -155,6 +156,31 @@ defmodule Aiur.Ownership.GitHubRef do
     do: write(repo, ticket, observed, build(repo, ticket, target, "owned", epoch, opts), opts)
 
   def place(_repo, _ticket, %{record: %Record{} = record}, _target, _opts), do: {:lost, record}
+
+  @doc """
+  Takes over a ticket whose lease expired (as `observed` by the caller) for `claimant`, at
+  `epoch + 1` with reason `reclaim`. A live or pre-lease owner is `:lost` with no write; two
+  machines reclaiming at once race on the compare-and-set and exactly one wins.
+  """
+  @spec reclaim(String.t(), String.t(), observed(), map(), keyword()) :: outcome()
+  def reclaim(repo, ticket, %{record: record} = observed, claimant, opts \\ []) do
+    if Lease.expired?(record, now(opts)) do
+      advance(repo, ticket, observed, opts, fn epoch ->
+        build(repo, ticket, Map.put(claimant, :reason, "reclaim"), "owned", epoch, opts)
+      end)
+    else
+      {:lost, record}
+    end
+  end
+
+  @doc """
+  Extends the lease of an owned ticket (as `observed` by the caller). The epoch is unchanged, so
+  the fence keeps the running agent; a stale `observed` is `:lost`.
+  """
+  @spec heartbeat(String.t(), String.t(), observed(), keyword()) :: outcome()
+  def heartbeat(repo, ticket, %{record: %Record{state: "owned"} = record} = observed, opts \\ []) do
+    write(repo, ticket, observed, {:ok, Map.merge(record, Lease.grant(now(opts)))}, opts)
+  end
 
   @doc "Hands an owned ticket (as `observed` by the caller) to `new_owner`. A stale `observed` is `:lost`."
   @spec transfer(String.t(), String.t(), observed(), map(), keyword()) :: outcome()
@@ -180,9 +206,12 @@ defmodule Aiur.Ownership.GitHubRef do
   defp advance(_repo, _ticket, %{record: %Record{} = record}, _opts, _build_fun), do: {:lost, record}
 
   defp build(repo, ticket, owner, state, previous_epoch, opts) do
-    at = opts |> Keyword.get_lazy(:now, &DateTime.utc_now/0) |> DateTime.truncate(:second) |> DateTime.to_iso8601()
+    now = now(opts)
+    at = now |> DateTime.truncate(:second) |> DateTime.to_iso8601()
+    lease = if state == "owned", do: Lease.grant(now), else: %{}
 
-    Record.new(%{
+    lease
+    |> Map.merge(%{
       repo: repo,
       ticket: ticket,
       state: state,
@@ -196,7 +225,10 @@ defmodule Aiur.Ownership.GitHubRef do
       note: Map.get(owner, :note),
       at: at
     })
+    |> Record.new()
   end
+
+  defp now(opts), do: Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)
 
   defp write(_repo, _ticket, _observed, {:error, reason}, _opts), do: {:unknown, reason}
 

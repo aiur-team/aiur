@@ -96,6 +96,34 @@ defmodule Aiur.Events.GithubCIPoller.RequiredVerdict do
          ))
   end
 
+  @doc """
+  Required checks that finished without passing (skipped and the like), as
+  failures. A required check with no run yet is not listed: it may still start.
+  """
+  @spec finished_unpassed([map()], [map()], [map()]) :: [map()]
+  def finished_unpassed(required, runs, statuses) do
+    for check <- required,
+        not passed?(check, runs, statuses),
+        run <- [Enum.find(runs, &unpassed_run?(&1, check))],
+        run != nil do
+      %{
+        id: run["id"],
+        name: check.name,
+        kind: "check_run",
+        result: run["conclusion"] || "unknown",
+        completed_at: run["completed_at"],
+        url: run["details_url"] || run["html_url"],
+        excerpt: nil
+      }
+    end
+  end
+
+  defp unpassed_run?(run, %{name: name, app_id: app_id}) do
+    Map.get(run, "name") == name and Map.get(run, "status") == "completed" and
+      Map.get(run, "conclusion") not in ~w(success neutral) and
+      (app_id in [nil, -1] or get_in(run, ["app", "id"]) == app_id)
+  end
+
   # With no required checks configured, every failure decides. A failed read
   # is quarantined before this fallback can classify any failure.
   @doc false

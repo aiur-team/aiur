@@ -15,7 +15,7 @@ defmodule AiurEngineKeepAgentsTest do
         }
         cmd_stop() { echo "STOP:${AIUR_RESTART_HANDOFF_ID:-plain}"; }
         dispatch_run() { echo "START:${AIUR_RESTART_WITHOUT_HANDOFF:-0}"; }
-        cmd_restart --keep-agents --no-build
+        cmd_restart --keep-agents --no-build --allow-plain-fallback
         """,
         [{"ELIXIR", System.find_executable("elixir")}]
       )
@@ -38,7 +38,7 @@ defmodule AiurEngineKeepAgentsTest do
         }
         cmd_stop() { echo "STOP:$AIUR_RESTART_HANDOFF_ID"; }
         dispatch_run() { echo "START:$*"; }
-        cmd_restart --keep-agents --no-build
+        cmd_restart --keep-agents --no-build --allow-plain-fallback
         """,
         []
       )
@@ -173,7 +173,7 @@ defmodule AiurEngineKeepAgentsTest do
         run_control_rpc() { echo '__AIUR_HANDOFF__:attempted'; }
         cmd_stop() { echo STOP; }
         dispatch_run() { return 23; }
-        cmd_restart --keep-agents --no-build
+        cmd_restart --keep-agents --no-build --allow-plain-fallback
         """,
         []
       )

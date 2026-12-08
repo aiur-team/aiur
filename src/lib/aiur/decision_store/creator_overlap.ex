@@ -18,6 +18,8 @@ defmodule Aiur.DecisionStore.CreatorOverlap do
       |> Map.values()
       |> Enum.filter(&same_question?(&1, decision, question))
       |> Enum.flat_map(&available_match(&1, decision.created_at))
+      # A re-review asks again about a settled answer; an open twin is still reused.
+      |> Enum.reject(fn {_prior, status, _at} -> opts[:re_review] == true and status == :answered end)
       |> Enum.max_by(fn {prior, _status, at} -> {DateTime.to_unix(at, :microsecond), prior.decision_id} end, fn -> nil end)
       |> case do
         nil -> :distinct

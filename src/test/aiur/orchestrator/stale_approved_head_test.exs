@@ -21,7 +21,7 @@ defmodule Aiur.Orchestrator.StaleApprovedHeadTest do
     assert_received {:graphql, "AiurStaleApprovedHead", %{"number" => 77}}
     assert_received {:graphql, "AiurLandingWithdrawal", %{"number" => 77}}
     assert_received {:graphql, "AiurDisableAutoMerge", %{"id" => "PR_77"}}
-    refute_received {:graphql, "AiurDequeuePullRequest", _}
+    assert_received {:graphql, "AiurDequeuePullRequest", %{"id" => "PR_77"}}
     assert_received {:classifier_args, "approved-head", "new-head", 77}
 
     assert {:event, %{"needs_attention" => true, "reason" => reason, topic: ^topic}} =
@@ -222,6 +222,9 @@ defmodule Aiur.Orchestrator.StaleApprovedHeadTest do
           "AiurLandingWithdrawal" ->
             %{"repository" => %{"pullRequest" => %{"id" => "PR_77", "mergeQueueEntry" => %{"id" => "MQE_1"}, "autoMergeRequest" => %{"enabledAt" => "now"}}}}
 
+          "AiurDequeuePullRequest" ->
+            %{"dequeuePullRequest" => %{"mergeQueueEntry" => %{"id" => "MQE_1"}}}
+
           "AiurDisableAutoMerge" ->
             %{"disablePullRequestAutoMerge" => %{"pullRequest" => %{"id" => "PR_77"}}}
         end
@@ -232,6 +235,7 @@ defmodule Aiur.Orchestrator.StaleApprovedHeadTest do
     [
       request_fun: request_fun,
       token: "test-token",
+      ticket_state_fun: fn _issue, _opts -> {:ok, "in-progress"} end,
       contribution_classifier: fn approved, head, pr, _opts ->
         send(parent, {:classifier_args, approved, head, pr})
         verdict

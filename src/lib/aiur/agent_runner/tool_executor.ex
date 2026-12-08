@@ -69,9 +69,10 @@ defmodule Aiur.AgentRunner.ToolExecutor do
         ),
       outcome_gate_labels: Map.get(issue, :labels, []) || [],
       outcome_gate_identifier: issue.identifier,
+      handoff_command_retry: Keyword.get_lazy(opts, :handoff_command_retry, fn -> :atomics.new(2, []) end),
       outcome_decisions_fun: opts[:outcome_decisions_fun],
       open_commands_fun: opts[:open_commands_fun],
-      outcome_outage_opts: Keyword.get(opts, :outcome_outage_opts, []),
+      outcome_outage_opts: Keyword.merge([decision_store: Keyword.get(opts, :decision_store, Commands.default_store()), ticket: issue], opts[:outcome_outage_opts] || []),
       ci_wait_pr_fetcher:
         Keyword.get(
           opts,
@@ -82,6 +83,7 @@ defmodule Aiur.AgentRunner.ToolExecutor do
 
     event_handlers = %{
       decision_requester: Keyword.get(opts, :decision_requester, &Commands.request/2),
+      settled_finder: &Commands.settled_answer(&1, issue, workspace, worker_host, Keyword.get(opts, :settled_answer_opts, [])),
       decision_lifecycle_recorder: Keyword.get(opts, :decision_lifecycle_recorder, &Commands.agent_lifecycle/3),
       attention_enricher: Keyword.get(opts, :attention_enricher, &Commands.enrich_attention/2),
       attention_opener: Keyword.get(opts, :attention_opener, &Commands.open_attention_with_decision/6),
@@ -97,13 +99,6 @@ defmodule Aiur.AgentRunner.ToolExecutor do
       enqueue: coordination.enqueue,
       run: coordination.run,
       issue: issue,
-      ticket_state_writer:
-        Keyword.get(opts, :dependency_state_writer, fn issue_id, state_name ->
-          TicketTransition.write_state(issue_id, state_name,
-            writer: :agent_tool,
-            identifier: ToolCoordination.issue_identifier(issue)
-          )
-        end),
       publish: Keyword.get(opts, :event_bus_publisher, &Events.publish/3),
       publication_recorder:
         Keyword.get(opts, :event_publication_recorder, fn record ->

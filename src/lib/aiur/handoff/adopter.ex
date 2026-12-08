@@ -134,6 +134,8 @@ defmodule Aiur.Handoff.Adopter do
 
   defp running_entry(saved, agent, record, pid, session) do
     saved
+    # Older snapshots billed at session startup, before an adoptable session existed.
+    |> Map.put_new(:worker_turn_attempted?, true)
     |> Map.merge(%{pid: pid, ref: Process.monitor(pid), adopted_from: record["handoff_id"], workspace_path: agent["workspace"]})
     |> Map.put(:last_codex_timestamp, DateTime.utc_now())
     |> Map.put(:codex_app_server_pid, get_in(session, [:metadata, :codex_app_server_pid]) || (get_in(agent, ["transport", "provider_pid"]) || get_in(agent, ["transport", "os_pid"])))

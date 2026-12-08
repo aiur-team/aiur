@@ -23,6 +23,11 @@ progress), `deferred` (frozen), and `closed` (done).
 An open ticket can still have unresolved dependencies. The readiness flag uses
 the most recent bounded GitHub dependency observation.
 
+When a ticket is selected three times without starting, Aiur raises an attention
+with the last dispatch decline and lets other tickets proceed. It skips the
+ticket for the next three candidate passes. A changed workflow state or label
+set allows immediate reconsideration.
+
 The CI, review, and merge-queue phases retain their own names and timing.
 The following labels continue to drive dispatch and handoff.
 
@@ -120,6 +125,28 @@ dispatch interval and preserves the ticket's current retry attempt.
 
 ## Stalled prerequisites
 
+Declare a native dependency when another ticket must finish first. When an
+external prerequisite needs confirmation before work can resume, raise a
+blocking Command that names the condition. Aiur ends the current run at the
+turn boundary and holds dispatch while the dependency or Command is open.
+
+Build and CLI status show a confirmed wait as `deferred`. The wait survives daemon
+restarts through its native dependency or Command record. Orphan recovery
+retains the claim while the wait is open and can requeue it once it clears.
+
+After 24 hours from the first observation of an open wait, Aiur raises a
+ticket attention naming the wait and its age. The age survives daemon restarts.
+Set `agent.declared_wait_alert_after_seconds` to change that threshold.
+Dispatch stays held until its wake condition is met.
+
+An explicit `Refs #N` merge queues the next round once. If the next worker finds
+no open PR and makes no progress, the merged PR is handed to human review for
+a verdict. For a final PR, use `Closes #N` and record deployment-only steps as
+`Post-deploy check:` lines for the follow-up Command.
+
+If the no-op bound is enabled, a no-op at the turn limit stops the run through
+the same handoff or error path as reaching the no-op count.
+
 Commands shows one recovery decision per stalled prerequisite, along with the
 number of tickets it holds. A confirmed error, triage park, lifetime dispatch
 latch, cross-repository prerequisite, or stalled draft handoff can raise a
@@ -132,11 +159,18 @@ Healthy prerequisites and manual holds do not trigger reminders. An unattended
 run shows the Command in Needs you. The sweep runs while dispatch is unpaused.
 Confirmed recovery withdraws the Command. A later stall opens a fresh Command.
 
-The lifetime dispatch latch parks the ticket for triage and uses the same
-recovery Command. Choose retry, re-plan, split, remove an edge, or close to
-record the plan. Apply it through the existing tracker or Aiur controls. To
-retry a latched ticket, first run `aiur reset-budget <ticket>`.
+The lifetime dispatch budget counts a dispatch when its worker first attempts a
+provider turn. Claim releases and startup failures before a turn leave the
+budget untouched. The lifetime latch raises an attention with the count and up
+to eight recent observed state transitions and parks the ticket for triage.
 
+The recovery Command records the plan to retry, re-plan, split, remove an edge,
+or close. Apply the plan through the tracker or Aiur controls. To retry a latched
+ticket, first run `aiur reset-budget <ticket>`.
+
+More than five observed flips between `todo` and `in-progress` in 30 minutes
+without a worker turn raise one attention and defer claim release and dispatch
+for 30 minutes. Aiur retries after the backoff.
 
 ## Review and outcome gates
 
@@ -144,6 +178,11 @@ Use `creator-facing` when a ticket needs creator review. When the store is
 readable, a `human-review` handoff requires an open Command routed to the
 creator. If outcome evidence stays unreadable for ten minutes, Aiur alerts
 and allows the next handoff attempt to continue through the remaining PR checks.
+
+For a handoff without an open PR, an open Command on the ticket is required.
+Blocking and non-blocking Commands both qualify as soon as the DecisionStore
+accepts them. If the store cannot be read, the handoff tool permits one retry
+after 30 seconds in that worker attempt, even if the worker starts another turn.
 
 New dispatch holds for up to ten minutes when the blocking Command store or
 spend-cap evidence is unreadable. The next dispatch check after the deadline
@@ -374,8 +413,10 @@ Terminal optimistic blocker failure pauses running dependents, parks them and dr
 
 Manual `todo` sets an override. List adds record pre-existing `todo`; fresh unmet prerequisites
 withdraw it only after dispatch is held and unclaimed status is confirmed. A later manual `todo`
-overrides. Removing queue-owned `todo` creates a hold; `aiur queue release` clears holds
-and overrides. Removing `agent:queued` dequeues; writes re-observe races.
+overrides. Removing `agent:queued` dequeues; writes re-observe races.
+
+Removing queue-owned `todo` creates a hold, unless a pause or parking marker replaces it.
+Restoring `todo` clears that hold; `aiur queue release` clears holds and overrides.
 
 Unauthorized detection needs a free dispatch slot; until dispatch can check, the item remains `promoted`. An allowed human must apply the marker or `todo`, or hold the ticket. An unavailable claim probe preserves a recorded decline.
 

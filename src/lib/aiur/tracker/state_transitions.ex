@@ -41,6 +41,7 @@ defmodule Aiur.Tracker.StateTransitions do
     {:issue_sync, @open, @open},
     {:issue_sync, @terminal, @terminal},
     {:landing_watch, @waiting ++ ["error"], ["rework"]},
+    {:landing_watch, ~w(ci-wait merging), ["human-review"]},
     {:lifecycle_fence, @open, @worker_sources},
     {:merged_ticket_reconciler, @all, ["done"]},
     {:merged_ticket_reconciler, @open, ~w(todo rework ci-wait human-review)},
@@ -55,6 +56,7 @@ defmodule Aiur.Tracker.StateTransitions do
     {:spend_cap, ["budget-exhausted"], ~w(todo in-progress rework budget-exhausted)},
     {:startup_claim_reconciler, ["in-progress"], ~w(todo rework ci-wait human-review)},
     {:stranded_work, @all, ["in-progress"]},
+    {:ticket_consolidation, @all, ["cancelled"]},
     {:ticket_reopen, @all, ~w(todo rework)},
     {:usage_api_cancel, @open ++ ["cancelled"], ["cancelled"]}
   ]

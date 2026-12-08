@@ -323,7 +323,9 @@ defmodule Aiur.AgentRunner.ReworkFindingsTest do
         handoff.("human-review", outcome_decisions_fun: fn -> :unavailable end, outcome_outage_opts: [table: table, now_ms: now, alert: alert])
       end
 
-      refute unavailable.(0)["success"]
+      response = unavailable.(0)
+      refute response["success"]
+      assert %{"reason" => "handoff_commands_unavailable", "retry_after" => 30} = Jason.decode!(response["output"])["error"]
       refute_received {:state_write, _, _}
       assert unavailable.(600_000)["success"]
       assert_receive {:outage_alert, "system.dispatch.outcome_store_timeout"}, 100

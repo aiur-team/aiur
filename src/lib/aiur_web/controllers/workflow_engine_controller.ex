@@ -4,10 +4,13 @@ defmodule AiurWeb.WorkflowEngineController do
 
   alias Aiur.WorkflowEngine
 
-  plug(AiurWeb.ProjectScope, :required when action in [:types, :show, :timing, :start, :work, :edit_interpretation])
+  plug(AiurWeb.ProjectScope, :required when action in [:types, :instances, :show, :timing, :start, :work, :edit_interpretation])
 
   @spec types(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def types(conn, _params), do: respond(conn, WorkflowEngine.list_types())
+
+  @spec instances(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def instances(conn, _params), do: respond(conn, WorkflowEngine.instances())
 
   @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, %{"ticket" => ticket}), do: respond(conn, WorkflowEngine.show(ticket))

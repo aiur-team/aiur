@@ -1,9 +1,12 @@
+Code.require_file("../../support/build_home/queue_read_model_fixture.ex", __DIR__)
+
 defmodule Aiur.BuildOrder.IndexTest do
   use ExUnit.Case, async: true
   import Aiur.TestSupport.BuildHome.IndexParts
   alias Aiur.BuildOrder.{Epic, Index, Lifecycle, ProviderHealth}
   alias Aiur.Heroicons
-  alias AiurWeb.Build.Payload
+  alias Aiur.Test.BuildHome.QueueReadModelFixture, as: Queue
+  alias AiurWeb.Build.{Payload, PlannedRows}
 
   test "legacy feature epics without stored colors receive distinct palette hues" do
     row = row(7)
@@ -157,6 +160,39 @@ defmodule Aiur.BuildOrder.IndexTest do
     assert Payload.ticket(projected, "epoch", 1)["lifecycle_status"] == "in_progress"
     refute Map.has_key?(Payload.scrub(projected), "lifecycle_status")
     assert Map.fetch(unknown, :lifecycle_status) == {:ok, nil}
+  end
+
+  test "remaining work gives explicit holds precedence and includes ready queue members" do
+    open = %Lifecycle{state: :open}
+
+    p =
+      parts([
+        row(6, %{labels: ["status:open", "agent:parked"], lifecycle: open}),
+        row(7, %{labels: ["agent:queued"], lifecycle: open}),
+        row(8, %{labels: ["agent:queued"], lifecycle: open}),
+        row(9, %{labels: ["status:deferred", "agent:queued"], lifecycle: open}),
+        row(10, %{labels: ["agent:todo"], lifecycle: open, blocked_by: [%{owner: "acme", repository: "widgets", number: 6}]})
+      ])
+
+    queue = Queue.show([Queue.item(6), Queue.item(7, state: :ready, verdict: :ready), Queue.item(8), Queue.item(9, state: :ready, verdict: :ready)])
+
+    p =
+      p
+      |> Map.put(:planned, PlannedRows.build(queue, p.history, todo_label: "agent:todo"))
+      |> put_in([:open, Access.key(:tickets)], [open(11, ["agent:parked"])])
+
+    assert {:ok, %{all: rows} = index} = assemble(p)
+    assert rows["6"].lifecycle_status == "open"
+    assert rows["7"].lifecycle_status == "deferred"
+
+    data = index |> Index.base() |> Index.window("Etc/UTC", now())
+    expected = %{"excluded" => ["10", "6", "8", "9"], "deferred" => 3}
+    assert Payload.snapshot(data, "epoch", 1)["remaining_work"] == expected
+
+    changes = Index.diff(Map.delete(index, :remaining_work), index)
+    diff = Payload.diff(Map.put(changes, :now, now()), "epoch", 2, nil)
+    assert diff["set"]["remaining_work"] == expected
+    assert Payload.validate(diff) == :ok
   end
 
   test "history failure keeps other sections and unknown totals; incomplete history has no exact counts" do

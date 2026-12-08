@@ -54,7 +54,7 @@ See the [component directory](https://aiur.team/docs/reference/components) for
 status, installation and documentation for these components.
 
 - Run and configure — `agent-runner`, `agent-sandbox`, `config`, `control-cli`, `github`, `github-access`, `github-listeners`, `harness-adapters`, `init`, `kernel`, `launcher`, `linear`, `listener-modes`, `orchestration`, `pr-lifecycle`, `tracker`, `workspace`
-- Plan and coordinate — `aiur-build-order`, `aiur-commands`, `build-orders`, `build-queue`, `commands`, `event-bus`, `executor-attention`, `gateway-registry`, `gateway-trust`, `identity`, `intent`, `machine-gateway`, `projections`, `signal`, `ticket-context`, `workflow-engine`
+- Plan and coordinate — `aiur-build-order`, `aiur-commands`, `build-orders`, `build-queue`, `commands`, `event-bus`, `executor-attention`, `gateway-registry`, `gateway-state`, `gateway-trust`, `identity`, `intent`, `machine-gateway`, `projections`, `signal`, `ticket-context`, `workflow-engine`
 - Monitor and measure — `accounting`, `experiments`, `experiments-page`, `experiment-stats`, `newsletter`, `optimizer`, `telemetry`
 - Access and communicate — `aiur-contracts`, `aiur-conversation`, `aiur-style`, `aiur-ticket-detail`, `conversations`, `dashboard-ui`, `docs-site`, `mobile-app`, `push-relay`, `relay-service`, `skills`, `streamdeck-server`, `streamdeck-sidecar`, `tui`, `voice-conversation`, `voice-conversation-core`, `voice-stt`, `voice-transcribe-core`, `web-kit`, `web-shell`
 

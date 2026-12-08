@@ -92,6 +92,8 @@ defmodule Aiur.Orchestrator.WaitingReason do
   @doc false
   @spec attach(map(), map(), map()) :: map()
   def attach(row, state, entry \\ %{}) do
+    issue = state.last_polled_issues[row.issue_id]
+    row = if match?(%Issue{}, issue) and issue.state == row[:tracker_state], do: Map.put(row, :lifecycle_status, issue.lifecycle_status), else: row
     now = DateTime.utc_now()
     facts = Map.merge(entry, row) |> Map.merge(wait_facts(row, state, now))
     waiting = row.waiting_reason |> describe(facts) |> fence_wait(entry)
@@ -435,6 +437,7 @@ defmodule Aiur.Orchestrator.WaitingReason do
       # human (#2737). The rate-limit fallback resumes it.
       provider_limited?(attrs) -> :provider_limited
       agent_requested_human?(Map.get(attrs, :pause_reason)) -> :waiting_for_human
+      Map.get(attrs, :pause_reason) == :blocker_dependency -> :waiting_for_dependency
       Map.get(attrs, :pause_reason) == :global_pause -> :run_paused
       Map.get(attrs, :work_state) in [:paused, :sleeping] -> :paused
       true -> :active

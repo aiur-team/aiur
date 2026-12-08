@@ -15,7 +15,7 @@ defmodule Aiur.Ownership.CLI do
   alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.GitHub.LandingWithdrawal
   alias Aiur.Orchestrator.ReworkGate
-  alias Aiur.Ownership.{Delegation, GitHubRef, Liveness, PeerState}
+  alias Aiur.Ownership.{Delegation, GitHubRef, Lease, Liveness, PeerState}
 
   @ticket ~r/\A(pr-)?[1-9][0-9]{0,9}\z/
 
@@ -101,11 +101,17 @@ defmodule Aiur.Ownership.CLI do
       "##{ticket} owned by #{record.gateway_label} (#{record.gateway_id}) daemon #{record.daemon_key}\n" <>
         "epoch #{record.epoch} (previous #{record.previous_epoch}), #{record.reason} by #{record.actor.kind}:#{record.actor.id}, " <>
         "#{age_text(record, opts)} (#{record.at})\n" <>
-        "liveness: #{liveness_text(liveness)}"
+        "liveness: #{liveness_text(liveness)}\n" <>
+        lease_text(record, opts)
 
     text = if record.note, do: text <> "\nnote: " <> inspect(record.note), else: text
     print(opts, map, text)
   end
+
+  defp lease_text(%{lease_expires_at: nil}, _opts), do: "lease: none (claimed before leases; renewed on its next heartbeat)"
+
+  defp lease_text(record, opts),
+    do: "lease: #{Lease.status(record, now(opts))}, expires #{record.lease_expires_at} (heartbeat #{record.heartbeat_at})"
 
   # A failed read is never rendered as unowned or zero.
   defp unknown_read(ticket, reason, opts) do
@@ -126,7 +132,10 @@ defmodule Aiur.Ownership.CLI do
       note: record.note,
       actor: record.actor,
       at: record.at,
-      age_ms: age_ms(record, opts)
+      age_ms: age_ms(record, opts),
+      heartbeat_at: record.heartbeat_at,
+      lease_expires_at: record.lease_expires_at,
+      lease: Lease.status(record, now(opts))
     }
   end
 

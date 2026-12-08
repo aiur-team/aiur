@@ -199,7 +199,7 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
 
     result =
       case row["agent_review"] do
-        "human" when base_verified? -> arm(observation, opts)
+        "human" when base_verified? -> AgentReviewRecovery.restore_human(observation, row, opts, fn -> arm(observation, opts) end)
         "human" -> :ok
         _ when base_verified? -> AgentReviewRecovery.restore(observation, row, issue, opts, fn -> arm(observation, opts) end)
         _ -> AgentReviewRecovery.request_review(observation, issue, opts)
@@ -305,6 +305,90 @@ defmodule Aiur.LandingWatch.ConflictUpdate do
   end
 
   def conflict_files(_observation, _opts), do: {:error, :invalid_conflict_observation}
+
+  @doc "Checks the candidate merge against the base and each queued PR currently ahead."
+  @spec conflicts_with_queue(map(), [pos_integer()], keyword()) :: {:ok, [pos_integer()]} | {:error, term()}
+  def conflicts_with_queue(%{number: number, base: base}, ahead, opts)
+      when is_integer(number) and is_binary(base) and is_list(ahead) do
+    with {:ok, {remote, env}} <- remote(opts) do
+      cache = Keyword.get_lazy(opts, :conflict_cache, &default_cache/0)
+      refs = "refs/aiur/conflict/#{number}"
+
+      git_env =
+        [
+          {"GIT_AUTHOR_NAME", "Aiur Queue Preflight"},
+          {"GIT_AUTHOR_EMAIL", "queue-preflight@aiur.invalid"},
+          {"GIT_COMMITTER_NAME", "Aiur Queue Preflight"},
+          {"GIT_COMMITTER_EMAIL", "queue-preflight@aiur.invalid"}
+        ] ++ env
+
+      git = fn args -> git(cache, args, git_env) end
+      refspecs = ["+refs/heads/#{base}:#{refs}/base", "+refs/pull/#{number}/head:#{refs}/candidate"] ++ Enum.map(ahead, &"+refs/pull/#{&1}/head:#{refs}/ahead/#{&1}")
+
+      with :ok <- File.mkdir_p(cache),
+           {_, 0} <- git.(["init", "--bare", "--quiet"]),
+           {_, 0} <- git.(["fetch", "--no-tags", "--quiet", remote | refspecs]) do
+        check_queue_merges(git, refs, ahead, opts)
+      else
+        _ -> {:error, :conflict_fetch_failed}
+      end
+    end
+  end
+
+  def conflicts_with_queue(_observation, _ahead, _opts), do: {:error, :invalid_conflict_observation}
+
+  defp check_queue_merges(git, refs, ahead, opts) do
+    candidate = "#{refs}/candidate"
+    base = "#{refs}/base"
+    merge = Keyword.get(opts, :merge_commit_fun, fn left, right -> merge_commit(git, left, right) end)
+
+    with {:ok, _base_candidate_merge} <- merge.(base, candidate) do
+      case test_candidate_after_each_ahead(ahead, base, candidate, refs, merge) do
+        {:conflict, prs} -> {:ok, prs}
+        result -> result
+      end
+    end
+  end
+
+  defp test_candidate_after_each_ahead(ahead, base, candidate, refs, merge) do
+    Enum.reduce_while(ahead, {:ok, base}, fn number, {:ok, queue_merge} ->
+      check_candidate_after_ahead(number, queue_merge, candidate, refs, merge)
+    end)
+    |> case do
+      {:ok, _queue_merge} -> {:ok, []}
+      other -> other
+    end
+  end
+
+  defp check_candidate_after_ahead(number, queue_merge, candidate, refs, merge) do
+    case merge.(queue_merge, "#{refs}/ahead/#{number}") do
+      {:ok, commit} ->
+        case merge.(commit, candidate) do
+          {:ok, _candidate_merge} -> {:cont, {:ok, commit}}
+          {:error, :merge_conflict} -> {:halt, {:conflict, [number]}}
+          {:error, reason} -> {:halt, {:error, reason}}
+        end
+
+      {:error, reason} ->
+        {:halt, {:error, reason}}
+    end
+  end
+
+  defp merge_commit(git, left, right) do
+    case git.(["merge-tree", "--write-tree", "--no-messages", left, right]) do
+      {tree, 0} ->
+        case git.(["commit-tree", String.trim(tree), "-p", left, "-p", right, "-m", "queue preflight"]) do
+          {commit, 0} -> {:ok, String.trim(commit)}
+          _ -> {:error, :merge_commit_failed}
+        end
+
+      {_output, 1} ->
+        {:error, :merge_conflict}
+
+      _ ->
+        {:error, :merge_tree_failed}
+    end
+  end
 
   # With -z the output is the tree OID, then each conflicted path, NUL-separated.
   defp merge_tree_files({_output, 0}), do: {:ok, []}

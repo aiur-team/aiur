@@ -6,7 +6,7 @@ export const applyDiff = timed('applyDiff', applyDiffImpl);
 export const mergeEarlier = timed('mergeEarlier', mergeEarlierImpl);
 
 function commit(snap, clock = true) {
-  const D = { ...intake(snap), sources: snap.sources, capacity: snap.capacity, repo: snap.repo };
+  const D = { ...intake(snap), sources: snap.sources, capacity: snap.capacity, remaining_work: snap.remaining_work, repo: snap.repo };
   ctx.snap = snap; ctx.D = D;
   ctx.proto.epoch = snap.epoch; ctx.proto.generation = snap.generation;
   if (clock) setNow(snap.now);

@@ -27,7 +27,8 @@ defmodule Aiur.CodingAgent.SmartDispatch do
   `computed_at`).
 
   Options: `:now`, `:smart` (settings map, default `agent.smart`),
-  `:capacity_policy`, `:capacity_ledger` and `:smart_cache` (cache name).
+  `:capacity_policy`, `:capacity_ledger`, `:smart_cache` (cache name) and
+  `:persist` (`false` reads the cache without writing it).
   """
   @spec select([map()], map(), keyword()) :: {:ok, map(), [map()]} | {:error, :all_exhausted, [map()]}
   def select(candidates, readings, opts \\ []) do
@@ -81,7 +82,7 @@ defmodule Aiur.CodingAgent.SmartDispatch do
       end)
 
     cached = Map.merge(cached, fresh)
-    :persistent_term.put(cache_key(opts), cached)
+    if Keyword.get(opts, :persist, true), do: :persistent_term.put(cache_key(opts), cached)
     cached
   end
 

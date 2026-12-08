@@ -13,6 +13,7 @@ defmodule Aiur.DecisionStore.Calls do
   alias Aiur.DecisionStore.JournalRepair
   alias Aiur.DecisionStore.OverrideMerges
   alias Aiur.DecisionStore.Persistence
+  alias Aiur.DecisionStore.Reads
   alias Aiur.DecisionStore.Requests
   alias Aiur.DecisionStore.RetainedSnapshot
   alias Aiur.DecisionStore.Retry
@@ -296,6 +297,9 @@ defmodule Aiur.DecisionStore.Calls do
   def handle_call(:list, _from, state) do
     {:reply, Map.values(state.current), state}
   end
+
+  def handle_call({:handoff_commands, identifier, ticket_key}, _from, state),
+    do: {:reply, Reads.current_handoff_commands(state, identifier, ticket_key), state}
 
   def handle_call({:retained_lookup, decision_id}, _from, state) do
     {:reply, RetainedSnapshot.lookup(state.current, state.health, decision_id), state}

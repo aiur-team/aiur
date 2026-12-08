@@ -16,6 +16,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   alias Aiur.Orchestrator.Dispatcher.Budgets
   alias Aiur.Orchestrator.Dispatcher.BudgetTrip
   alias Aiur.Orchestrator.Dispatcher.Candidates
+  alias Aiur.Orchestrator.Dispatcher.ClaimChurn
   alias Aiur.Orchestrator.Dispatcher.Selection
   alias Aiur.Orchestrator.{DispatchPolicy, HostedModeCheck, OptimisticDispatch, PauseGuard, Reconciler, Slots, State, TrackerTasks}
   alias Aiur.Ownership.Fence
@@ -24,10 +25,10 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
 
   @spec dispatch(State.t(), Issue.t(), term(), term(), keyword(), function()) :: State.t()
   def dispatch(state, issue, attempt, worker_host, opts, dispatch_to_worker) do
-    if TrackerTasks.running?(state, {:dispatch_ownership, issue.id}) do
-      state
-    else
-      prepare_admission(state, issue, {attempt, worker_host, opts, dispatch_to_worker})
+    cond do
+      ClaimChurn.holding?(state, issue.id) -> Candidates.emit_dispatch_attempt_decline(state, issue, :claim_churn_backoff, false)
+      TrackerTasks.running?(state, {:dispatch_ownership, issue.id}) -> state
+      true -> prepare_admission(state, issue, {attempt, worker_host, opts, dispatch_to_worker})
     end
   end
 
@@ -70,6 +71,9 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
 
   defp finish_current_admission(state, issue, selected, {_attempt, _host, opts, _dispatch} = launch, expected, {:admitted, owned, _, {:ok, _} = lease} = result) do
     cond do
+      ClaimChurn.holding?(state, issue.id) ->
+        finish_admission(discard_admission(state, selected, opts, owned, lease), issue, selected, launch, {:declined, :claim_churn_backoff})
+
       yields_to_priority?(state, issue, opts) ->
         finish_admission(discard_admission(state, selected, opts, owned, lease), issue, selected, launch, {:declined, :higher_priority_pending})
 

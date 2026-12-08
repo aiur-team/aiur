@@ -69,7 +69,8 @@ Inspect and start [workflows](../concepts/workflows) on the running daemon using
 | Command | Behavior | Example |
 | --- | --- | --- |
 | `aiur workflows list` | List validated workflow types. | `aiur workflows list` |
-| `aiur workflows start <type> <ticket-id>` | Start a workflow on an existing ticket. | `aiur workflows start mock-review 123` |
+| `aiur workflows instances` | List workflow instances with their current stages. | `aiur workflows instances` |
+| `aiur workflows start <type> <ticket-id> [--skip <stages>]` | Start a workflow on an existing ticket, skipping optional stages listed with commas. | `aiur workflows start request-ladder 123 --skip mock` |
 | `aiur workflows show <ticket-id>` | Inspect the pinned definition and stage history. | `aiur workflows show 123` |
 
 ## Experiments

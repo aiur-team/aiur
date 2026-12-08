@@ -72,6 +72,7 @@ defmodule AiurWeb.Build.PayloadSchema do
   def blocks do
     %{
       "capacity" => object(%{"max" => nullable(:positive), "observed_at" => nullable(:integer), "stale" => nullable(:boolean)}),
+      "remaining_work" => object(%{"excluded" => list(:id), "deferred" => :nonnegative}),
       "writable" => :boolean,
       "repo" => nullable(object(%{"url" => :string})),
       "icons" => {:dictionary, :string},

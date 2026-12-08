@@ -440,6 +440,7 @@ defmodule Aiur.AgentTools.Errors do
              :agent_review_evidence_missing,
              :agent_review_mark_ready_failed,
              :missing_passing_pre_pr,
+             :required_evidence_missing,
              :pr_evidence_unavailable,
              :rework_findings_unaddressed,
              :pull_request_conflicting,

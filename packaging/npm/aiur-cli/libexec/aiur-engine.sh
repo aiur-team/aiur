@@ -86,7 +86,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur --bg [--no-dashboard] [--executor] [--debug]   start detached; dashboard on unless suppressed
        aiur ci-report FILE   submit local CI retry or flake repair evidence
        aiur stop             stop the running session
-       aiur restart [--keep-agents] [--no-build] [run flags]  prepare the build, stop, start again (detached)
+       aiur restart [--keep-agents [--allow-plain-fallback]] [--no-build] [run flags]  prepare the build, stop, start again (detached)
        aiur status [--handoff [--json]]  show agent status or last handoff
        aiur agents [--json]   show each agent's state + current activity
        aiur command [cancel <pending-id> | <decision-id> [--option id|--custom-response text [--relayed --quote words]]]  list, show, answer, or cancel a pending Command
@@ -135,7 +135,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur voice transcripts [<conversation_id>] [--target <ticket>|executor] [--limit N] [--json]
        aiur analytics [--range run|full] [--since <ISO-8601>] [--until <ISO-8601>] [--build-order <id>] [--json]
        aiur github-cost [--budget graphql|core|all] [--format auto|table|records] [--json]  deprecated; rank GitHub API spend by call site
-       aiur workflows list | start <type> <ticket-id> | show <ticket-id>
+       aiur workflows list | instances | start <type> <ticket-id> [--skip <stages>] | show <ticket-id>
        aiur experiments list [--status <status>] [--kind before_after|ab] [--json]
        aiur experiments abandon <id> --reason <text> --confirm [--json]
        aiur experiments show <id> [--json] | freeze <id> [--window before|after|observation] [--reason <text>] [--json]
@@ -223,9 +223,9 @@ aiur_engine_main() {
   aiur_parse_remote_flags "$@" || return $?
   aiur_project_args "$@" || return $? && set -- "${AIUR_ARGS[@]+"${AIUR_ARGS[@]}"}"
   local cmd="${1:-}"
-  # Names the running subcommand in control-RPC diagnostics so a failure says
-  # which command failed instead of a generic "control rpc" (#1684).
+  # Names the subcommand in control-RPC diagnostics, not a generic "control rpc" (#1684).
   AIUR_CONTROL_COMMAND="${cmd:-run}"
+  if gateway_reconciled_command "$@"; then run_gateway_reconciled "$@"; return $?; fi
   if [ -n "${AIUR_REMOTE_INSTANCE:-}" ]; then
     validate_remote_instance_name || return $?
     ensure_gateway_grants_local "$@" || return $?

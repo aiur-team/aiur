@@ -23,6 +23,11 @@ defmodule AiurWeb.Api.SpendCapController do
     end
   end
 
+  @spec settle(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def settle(conn, %{"issue_identifier" => identifier} = params) do
+    respond(conn, TicketSpendCap.settle(identifier, Map.get(params, "reservation_id"), opts()))
+  end
+
   @spec method_not_allowed(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def method_not_allowed(conn, _params) do
     conn
@@ -48,6 +53,11 @@ defmodule AiurWeb.Api.SpendCapController do
   defp error(conn, :spend_cap_not_found), do: error_response(conn, 404, "spend_cap_not_found", "Ticket has no spend cap")
   defp error(conn, :spend_cap_exhausted), do: error_response(conn, 409, "spend_cap_exhausted", "An exhausted cap cannot be changed")
   defp error(conn, :exhaustion_transition_pending), do: error_response(conn, 409, "exhaustion_transition_pending", "The budget-exhausted ticket transition is still pending")
+  defp error(conn, :spend_cap_settled), do: error_response(conn, 409, "spend_cap_settled", "A settled cap cannot be deleted; set a new reservation instead")
+  defp error(conn, :fresh_reservation_required), do: error_response(conn, 409, "fresh_reservation_required", "A settled cap is replaced only under a new reservation_id")
+  defp error(conn, :reservation_mismatch), do: error_response(conn, 409, "reservation_mismatch", "The reservation_id does not match the ticket's current cap")
+  defp error(conn, :agent_running), do: error_response(conn, 409, "agent_running", "Settle the cap after the agent's turn ends")
+  defp error(conn, :invalid_reservation_id), do: error_response(conn, 422, "invalid_reservation_id", "Use an opaque id of 1-128 letters, digits, . _ : or -")
   defp error(conn, _reason), do: error_response(conn, 503, "spend_cap_unavailable", "Ticket spend caps are unavailable")
 
   defp error_response(conn, status, code, message) do

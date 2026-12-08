@@ -11,7 +11,6 @@ defmodule Aiur.Orchestrator.WaitingReason.Dispatch do
     invalid_issue: {:needs_person, "Planner", "Correct the ticket fields"},
     epic: {:needs_person, "Planner", "Queue an actionable child ticket"},
     contradictory_state_labels: {:needs_person, "Dispatcher", "Reconcile the tracker labels"},
-    foreign_owner: {:operator_hold, "Owning gateway", "The owning gateway releases the ticket"},
     not_routable: {:needs_person, "Planner", "Assign the ticket to a routable worker"},
     unauthorized: {:needs_person, "Operator", "A trusted actor applies the dispatch label"},
     authorization_deferred: {:retry_backoff, "Dispatcher", "Dispatch authorization is rechecked"},
@@ -21,6 +20,7 @@ defmodule Aiur.Orchestrator.WaitingReason.Dispatch do
     executor_owned: {:operator_hold, "Executor", "The Executor releases the ticket"},
     design_required: {:design_approval, "Operator", "Add an approved design and its link"},
     spend_cap_exhausted: {:spend_cap, "Operator", "The exhaustion transition moves the ticket out of todo"},
+    spend_cap_settled: {:spend_cap, "Operator", "A cap under a new reservation id replaces the settled cap"},
     spend_cap_unavailable: {:spend_cap, "Dispatcher", @store_release},
     inactive_state: {:needs_person, "Planner", "Move the ticket to a dispatchable state"},
     no_agent_work_state: {:needs_person, "Planner", "Move the ticket to a dispatchable state"},
@@ -32,6 +32,7 @@ defmodule Aiur.Orchestrator.WaitingReason.Dispatch do
     already_running: {:bookkeeping, "Agent", "The current turn ends"},
     auto_resume_pending: {:bookkeeping, "Dispatcher", "The scheduled resume is processed"},
     retry_backoff: {:retry_backoff, "Dispatcher", "The scheduled retry is due"},
+    claim_churn_backoff: {:retry_backoff, "Dispatcher", "The claim churn backoff expires"},
     dispatch_pending: {:bookkeeping, "Dispatcher", "The pending dispatch task finishes"},
     model_fallback_waiting: {:bookkeeping, "Dispatcher", "Model fallback completes"},
     workspace_ownership_waiting: {:bookkeeping, "Dispatcher", "Workspace ownership is released"},
@@ -86,15 +87,25 @@ defmodule Aiur.Orchestrator.WaitingReason.Dispatch do
   def classify(reason), do: Map.fetch(@reasons, reason)
 
   @spec for_row(map(), State.t(), DateTime.t()) :: map() | nil
+  def for_row(%{lifecycle_status: "deferred", waiting_reason: waiting} = row, state, _now)
+      when waiting in [:waiting_for_dependency, :waiting_for_human] do
+    reason = decision_reason(fallback(waiting), state.blocked_ticket_ids)
+    wait(row, reason, nil)
+  end
+
   def for_row(%{tracker_state: tracker_state, issue_id: id} = row, state, now) do
     if DispatchPolicy.normalize_issue_state(tracker_state) == "todo" do
       {reason, since} = observed(row, state, id, now)
-      {kind, owner, release} = classification(reason)
-      %{kind: kind, owner: owner(row, reason, owner), since: since, release: release, reason: reason_code(reason), gate?: kind != :bookkeeping}
+      wait(row, reason, since)
     end
   end
 
   def for_row(_row, _state, _now), do: nil
+
+  defp wait(row, reason, since) do
+    {kind, owner, release} = classification(reason)
+    %{kind: kind, owner: owner(row, reason, owner), since: since, release: release, reason: reason_code(reason), gate?: kind != :bookkeeping}
+  end
 
   defp reason_code(reason) when is_tuple(reason) and tuple_size(reason) > 0, do: reason_code(elem(reason, 0))
   defp reason_code(reason) when is_atom(reason), do: reason
@@ -108,7 +119,6 @@ defmodule Aiur.Orchestrator.WaitingReason.Dispatch do
   end
 
   defp owner(%{executor_owner: owner}, :executor_owned, _default) when is_binary(owner), do: owner
-  defp owner(_row, {:foreign_owner, label}, _default), do: label
   defp owner(_row, _reason, default), do: default
 
   defp observed(%{work_state: :retrying} = row, _state, _id, _now),

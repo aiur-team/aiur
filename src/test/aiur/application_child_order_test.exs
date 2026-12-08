@@ -61,6 +61,7 @@ defmodule Aiur.ApplicationChildOrderTest do
     Aiur.Webhooks.DeliveryLog,
     Aiur.GitHub.CodeOwners,
     Aiur.GitHub.LabelCatalogue,
+    Aiur.FileSnapshotCache,
     Aiur.Events.SubscriptionStoreRegistry,
     Aiur.Events.SubscriptionStoreSupervisor,
     Aiur.DecisionAttention,

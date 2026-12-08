@@ -94,6 +94,7 @@ defmodule AiurWeb.HeldAgentConversations do
   defp require_live_cap(ticket, opts) do
     case require_spend_cap(ticket, opts) do
       {:ok, %{"state" => "budget_exhausted"}} -> {:error, :spend_cap_exhausted}
+      {:ok, %{"state" => "settled"}} -> {:error, :spend_cap_settled}
       {:ok, _cap} -> :ok
       error -> error
     end

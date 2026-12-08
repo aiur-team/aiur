@@ -95,7 +95,7 @@ defmodule Aiur.Claude.Repl.Launcher do
         ctx.rc_name,
         settings_path,
         resume_id,
-        Keyword.take(ctx.opts, [:base_branch, :provider_auth_file])
+        Keyword.take(ctx.opts, [:base_branch, :provider_auth_file, :nice, :nice_executable])
       )
 
     Aiur.Perf.event(:repl_agent_spawn,

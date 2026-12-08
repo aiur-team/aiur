@@ -239,6 +239,54 @@ defmodule Aiur.Ownership.GitHubRefTest do
     assert Stub.commit(agent, parent).parents != []
   end
 
+  describe "lease (fake clock)" do
+    @t0 ~U[2026-12-06 12:00:00Z]
+    defp clock(opts, seconds), do: Keyword.put(opts, :now, DateTime.add(@t0, seconds, :second))
+
+    test "a claim grants a lease and a heartbeat renews it at the same epoch", %{opts: opts} do
+      assert {:won, %Record{epoch: 1, lease_expires_at: "2026-12-06T12:30:00Z"}} = GitHubRef.claim(@repo, "12", @pc, clock(opts, 0))
+      {:ok, observed} = GitHubRef.read(@repo, "12", opts)
+
+      assert {:won, %Record{epoch: 1, previous_epoch: 0, heartbeat_at: "2026-12-06T12:20:00Z", lease_expires_at: "2026-12-06T12:50:00Z"}} =
+               GitHubRef.heartbeat(@repo, "12", observed, clock(opts, 1200))
+
+      assert {:ok, %{record: %Record{lease_expires_at: "2026-12-06T12:50:00Z"}}} = GitHubRef.read(@repo, "12", opts)
+    end
+
+    test "another machine cannot claim a live lease but reclaims an expired one", %{agent: agent, opts: opts} do
+      {:won, _} = GitHubRef.claim(@repo, "12", @pc, clock(opts, 0))
+      before = writes(agent)
+
+      assert {:lost, %Record{daemon_key: "pc"}} = GitHubRef.claim(@repo, "12", @nook, clock(opts, 1799))
+      assert writes(agent) == before
+
+      assert {:won, %Record{epoch: 2, previous_epoch: 1, reason: "reclaim", daemon_key: "nook", lease_expires_at: "2026-12-06T13:00:00Z"}} =
+               GitHubRef.claim(@repo, "12", @nook, clock(opts, 1800))
+    end
+
+    test "a stale heartbeat after a reclaim is lost and leaves the new owner", %{opts: opts} do
+      {:won, _} = GitHubRef.claim(@repo, "12", @pc, clock(opts, 0))
+      {:ok, stale} = GitHubRef.read(@repo, "12", opts)
+      {:won, _} = GitHubRef.claim(@repo, "12", @nook, clock(opts, 2000))
+
+      assert {:lost, %Record{daemon_key: "nook"}} = GitHubRef.heartbeat(@repo, "12", stale, clock(opts, 2001))
+    end
+
+    test "two machines reclaiming one expired lease at once give exactly one winner", %{agent: agent, opts: opts} do
+      {:won, _} = GitHubRef.claim(@repo, "12", %{@pc | daemon_key: "old"}, clock(opts, 0))
+      Stub.barrier(agent, 2)
+
+      results =
+        [@pc, @nook]
+        |> Enum.map(&Task.async(fn -> GitHubRef.claim(@repo, "12", &1, clock(opts, 3600)) end))
+        |> Task.await_many()
+
+      assert [{:lost, seen}, {:won, %Record{epoch: 2, reason: "reclaim"} = won}] = Enum.sort_by(results, &elem(&1, 0))
+      assert seen.daemon_key == won.daemon_key
+      assert {:ok, %{record: ^won}} = GitHubRef.read(@repo, "12", opts)
+    end
+  end
+
   test "a stale beforeOid is lost and leaves the ref alone", %{agent: agent, opts: opts} do
     {:won, _} = GitHubRef.claim(@repo, "12", @pc, opts)
     {:ok, stale} = GitHubRef.read(@repo, "12", opts)

@@ -1,9 +1,8 @@
 defmodule Aiur.DecisionStore.Reads do
   @moduledoc false
 
-  alias Aiur.Decision
-  alias Aiur.DecisionEvent
-  alias Aiur.DecisionStore.{Audit, ReadModel}
+  alias Aiur.{Decision, DecisionEvent, DecisionTicketKey}
+  alias Aiur.DecisionStore.{Audit, ReadModel, RetainedIndex, Withdrawals}
 
   @recent_decision_limit 50
 
@@ -70,6 +69,30 @@ defmodule Aiur.DecisionStore.Reads do
   @spec dispatch_decisions(GenServer.server(), timeout()) :: [Decision.t()] | :unavailable
   def dispatch_decisions(Aiur.DecisionStore, _timeout), do: ReadModel.current_decisions()
   def dispatch_decisions(server, timeout), do: Aiur.DecisionStore.list(server, timeout)
+
+  @doc "Reads the ticket's actionable Commands from the serialized store, independent of projection publication."
+  @spec handoff_commands(map(), GenServer.server()) :: [Decision.t()] | :unavailable
+  def handoff_commands(ticket, server \\ Aiur.DecisionStore) do
+    key = ticket |> Map.take([:identifier, :url, :tracker_identity]) |> DecisionTicketKey.from_ticket()
+    GenServer.call(server, {:handoff_commands, ticket.identifier, key}, 1_000)
+  catch
+    :exit, _reason -> :unavailable
+  end
+
+  @doc false
+  @spec current_handoff_commands(map(), String.t(), DecisionTicketKey.t()) :: [Decision.t()] | :unavailable
+  def current_handoff_commands(state, identifier, ticket_key) do
+    if Withdrawals.readable?(state.health) do
+      for {_, id} <- :gb_sets.to_list(RetainedIndex.ticket(state.retained_index, identifier)),
+          decision = Map.fetch!(state.current, id),
+          DecisionTicketKey.from_ticket(decision.ticket) == ticket_key,
+          RetainedIndex.open?(decision),
+          is_nil(decision.legacy_attention) or decision.options != [],
+          do: decision
+    else
+      :unavailable
+    end
+  end
 
   @doc "Returns the bounded dashboard window, prioritizing unresolved and blocking Decisions."
   @spec recent_decisions(non_neg_integer(), GenServer.server()) :: [Decision.t()]

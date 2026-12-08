@@ -80,24 +80,53 @@ defmodule Aiur.Orchestrator.PauseResume.CompletedReplacement do
 
     worker_host = Map.get(running_entry, :worker_host)
 
-    if Slots.dispatch_slots_available?(issue, state) do
-      dispatch_admitted_completed_replacement(state, running_entry, issue, worker_host, opts)
-    else
-      {{:error, {:redispatch_deferred, :max_concurrent_agents_reached}}, state}
+    case Slots.dispatch_slots_decline(issue, state) do
+      nil ->
+        dispatch_admitted_completed_replacement(state, running_entry, issue, worker_host, opts)
+
+      :fleet_capacity ->
+        {{:error, {:redispatch_deferred, {:max_concurrent_agents_reached, redispatch_capacity_detail(state)}}}, state}
+
+      :machine_capacity ->
+        {{:error, {:redispatch_deferred, :machine_capacity_reached}}, state}
+
+      :state_capacity ->
+        {{:error, {:redispatch_deferred, {:state_concurrency_limit_reached, DispatchPolicy.normalize_issue_state(issue.state)}}}, state}
     end
+  end
+
+  defp redispatch_capacity_detail(state) do
+    capacity = Slots.max_concurrent_agent_status(state)
+
+    %{
+      occupied: capacity.occupied,
+      effective: capacity.effective,
+      configured: capacity.configured,
+      session_max: capacity.session_max,
+      measured_at: get_in(state.dispatch_capacity_sample, [:observed_at])
+    }
   end
 
   defp dispatch_admitted_completed_replacement(state, running_entry, issue, worker_host, opts) do
     admit = Keyword.get(opts, :admit_fun, &Dispatcher.admit_redispatch/3)
     replace = Keyword.get(opts, :replace_fun, &replace_completed_entry/4)
 
-    case admit.(state, issue, worker_host) do
+    case admit_ready_replacement(state, issue, worker_host, admit, opts) do
       {:ok, admitted_state} ->
         classify_completed_replacement(replace.(admitted_state, running_entry, issue, worker_host), issue)
 
       {:error, reason, rejected_state} ->
         {{:error, {:redispatch_deferred, reason}}, rejected_state}
     end
+  end
+
+  defp admit_ready_replacement(state, issue, worker_host, admit, opts) do
+    store = Keyword.get_lazy(opts, :decision_store, &Aiur.Commands.default_store/0)
+    state = Dispatcher.refresh_blocked_ticket_ids(state, store)
+
+    if DispatchPolicy.blocked_on_decision?(issue, state.blocked_ticket_ids),
+      do: {:error, :blocked_on_decision, state},
+      else: admit.(state, issue, worker_host)
   end
 
   defp classify_completed_replacement({result, %State{} = state}, _issue), do: {result, state}

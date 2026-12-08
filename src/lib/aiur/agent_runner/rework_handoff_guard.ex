@@ -1,7 +1,7 @@
 defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   @moduledoc false
 
-  alias Aiur.AgentRunner.{AgentReviewHandoff, ApprovedHandoff, ReworkFindings}
+  alias Aiur.AgentRunner.{AgentReviewHandoff, ApprovedHandoff, RequiredEvidence, ReworkFindings}
   alias Aiur.{Alerts, Commands, Issue, LocalTestEvidence, PrBodyLint, PrePrEvidence, Tracker}
   alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.Orchestrator.{MergedPullRequestFinder, ReworkGate}
@@ -77,10 +77,27 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   @doc false
   @spec evidence_blockers(Issue.t(), String.t(), Path.t() | nil, keyword()) :: :allow | {:refused, atom(), String.t()}
   def evidence_blockers(issue, state, workspace, opts) when state in ["ci-wait", "human-review"] do
-    with :allow <- ReworkGate.flake_repair_handoff(issue, state, opts), do: pr_body_blockers(issue, state, workspace, opts)
+    with :allow <- ReworkGate.flake_repair_handoff(issue, state, opts),
+         :allow <- pr_body_blockers(issue, state, workspace, opts),
+         do: required_evidence_blockers(issue, state, workspace, opts)
   end
 
   def evidence_blockers(_issue, _state, _workspace, _opts), do: :allow
+
+  # Labels configured under gates.handoff.required_evidence need each item before human-review; checks have not run at ci-wait.
+  defp required_evidence_blockers(issue, "human-review", workspace, opts) do
+    with {:ok, pr} <- ReworkGate.open_pr(issue.identifier, opts),
+         head when is_binary(head) <- ReworkGate.head_sha(pr),
+         {:missing, missing} <- RequiredEvidence.check(issue.labels, workspace, head, opts) do
+      {:refused, :required_evidence_missing,
+       "Cannot hand ticket #{issue.identifier} to human-review: required evidence is missing or failing: #{Enum.join(missing, "; ")}. " <>
+         "Produce it and retry. Only an operator can waive an item, by labelling the ticket `evidence-waived:<item>`."}
+    else
+      _ -> :allow
+    end
+  end
+
+  defp required_evidence_blockers(_issue, _state, _workspace, _opts), do: :allow
 
   defp pr_body_blockers(issue, state, workspace, opts) do
     with {:ok, pr} <- ReworkGate.open_pr(issue.identifier, opts),
@@ -193,9 +210,15 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
       when state in ["ci-wait", "human-review"] and rework in ["rework", "agent:rework"] do
     fetched = ReworkFindings.fetch(issue.identifier, opts)
 
-    if fetched == {:error, :no_open_pr} and state == "human-review" and merged_creator_round?(issue, workspace, opts),
-      do: {:allow, []},
-      else: review_blockers(fetched, issue, state, workspace, opts)
+    if fetched == {:error, :no_open_pr} and state == "human-review" do
+      case merged_creator_round(issue, workspace, opts) do
+        true -> {:allow, []}
+        :unavailable -> {:refused, :handoff_commands_unavailable, "Aiur could not read the ticket's Commands."}
+        false -> review_blockers(fetched, issue, state, workspace, opts)
+      end
+    else
+      review_blockers(fetched, issue, state, workspace, opts)
+    end
   end
 
   # #5746: workers move a rework ticket to `in-progress` before handing back, so an open review with findings
@@ -209,14 +232,17 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
 
   def findings_blockers(_issue, _state, _workspace, _opts), do: {:allow, []}
 
-  defp merged_creator_round?(issue, workspace, opts) do
-    if creator_review_allowed?(issue, opts) do
-      branch = issue.pr_head_ref || issue.branch_name || if(is_binary(workspace), do: Checkout.current_branch(workspace))
+  defp merged_creator_round(issue, workspace, opts) do
+    case creator_review_evidence(issue, opts) do
+      :ok ->
+        branch = issue.pr_head_ref || issue.branch_name || if(is_binary(workspace), do: Checkout.current_branch(workspace))
+        MergedPullRequestFinder.latest_terminal(issue.identifier, branch, opts) |> merged_pr?()
 
-      MergedPullRequestFinder.latest_terminal(issue.identifier, branch, opts)
-      |> merged_pr?()
-    else
-      false
+      {:error, :outcome_evidence_unavailable} ->
+        if "creator-facing" in (issue.labels || []), do: :unavailable, else: false
+
+      {:error, _reason} ->
+        false
     end
   end
 
@@ -224,9 +250,14 @@ defmodule Aiur.AgentRunner.ReworkHandoffGuard do
   defp merged_pr?({:ok, %{"merged_at" => merged_at}}), do: is_binary(merged_at) and merged_at != ""
   defp merged_pr?(_result), do: false
 
-  defp creator_review_allowed?(issue, opts) do
-    outage_opts = Keyword.put(opts[:outcome_outage_opts] || [], :release_unavailable?, "creator-facing" in (issue.labels || []))
-    Commands.validate_review_handoff(["creator-facing"], issue.identifier, {:current, opts[:outcome_decisions_fun], outage_opts}) == :ok
+  defp creator_review_evidence(issue, opts) do
+    outage_opts =
+      (opts[:outcome_outage_opts] || [])
+      |> Keyword.put_new(:decision_store, Keyword.get(opts, :decision_store, Commands.default_store()))
+      |> Keyword.put(:ticket, issue)
+      |> Keyword.put(:release_unavailable?, "creator-facing" in (issue.labels || []))
+
+    Commands.validate_review_handoff(["creator-facing"], issue.identifier, {:current, opts[:outcome_decisions_fun], outage_opts})
   end
 
   defp review_blockers(fetched, issue, state, workspace, opts) do

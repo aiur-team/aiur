@@ -121,6 +121,7 @@ agent:
   #   avoid_peak_pricing: true             # skip peak-priced routes (DeepSeek) via agent.priority; false = follow the list exactly
   max_concurrent_agents: {{MAX_AGENTS}}  # global cap on simultaneously-running agents
   # build_nice: 10                      # CPU nice adjustment for admitted builds (0-19); 0 preserves priority
+  # nice: 10                            # CPU nice adjustment for local agent processes (0-19); 0 runs agents at the daemon priority
   # max_concurrent_builds: 4             # fleet cap for agent mix compile/test; 0 disables only this cap
   # Coordination errors fail the requested mix command with status 125.
   # build_start_stagger_seconds: 5       # minimum spacing between concurrent mix compile/test starts; 0 = disabled
@@ -131,6 +132,7 @@ agent:
   #                                      # releases earlier the moment the retained tree goes idle; 0 disables
   # Full emergency opt-out: set both build settings above to 0 and leave min_free_memory_mb omitted.
   max_turns: {{MAX_TURNS}}               # per-issue turn cap (cost guard); `none` = unlimited
+  # declared_wait_alert_after_seconds: 86400  # alert after a declared wait is observed for this long
   # max_turns_by_complexity: {1: 4, 2: 8, 3: 12, 4: 20, 5: 30}  # overrides max_turns for labeled tickets
   # max_repeated_identical_commands: 5  # steer after five identical read-only results; stop on the next repeat; 0 disables
   # local_gate_wait_steer_minutes: 20    # only after prolonged local gate polling with fresh green CI; lets ordinary builds finish

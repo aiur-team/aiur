@@ -242,6 +242,15 @@ and healthy the choice equals the static order. As under `headroom`, a recently
 explored unknown account and one with 10% or less left in any window go last
 within their class.
 
+The burn rate is learned from two readings of an account around agents
+dispatched to it; `default_burn_percent_per_hour` stands in until then. Claude
+and Codex learn it with no `billing` declared; the holds that measure it do
+not count against a `reserve`.
+
+A declared `metered` or
+`prepaid` source learns none and stays `metered`. Learned burn is held in
+memory, so it starts again after a daemon restart.
+
 A `model:` pin keeps its backend, and smart orders that backend's accounts. A
 turn handoff still picks the least-used account, as described above.
 
@@ -252,6 +261,20 @@ account whose reading shows it exhausted.
 
 The selection reason in `aiur agents` names each account's class and why, for
 example `smart: claude/default=41% expiring (resets in 9h with 23% unused)`.
+
+### Reading the order line
+
+Under `smart` or `headroom`, `aiur capacity` and `aiur status` print the fleet-level order. `balance` and `priority` print no order line.
+
+The order covers `agent.priority` routes that have a credential. It does not apply per-level `agent.routing` lists or peak-pricing avoidance.
+
+```text
+order(smart, 3m ago): claude/default expiring [41% left, resets 9h, 2.1%/h, waste 22%] > codex at_risk [18% left, resets 5d, 4.0%/h, dry in 4.5h] > deepseek unknown [stale 47m]; static: codex, claude/default, deepseek
+```
+
+The first word is the policy (`smart` or `headroom`) and the age is when the order was computed. Entries run best first with their class and the figures behind it; `static` is the `agent.priority` order. An account the capacity policy holds or defers is listed only under `static`.
+
+A figure that is not known prints `unknown`, never `0`. The same data is `selection` in `aiur capacity --json`.
 
 ## Machine capacity across projects
 

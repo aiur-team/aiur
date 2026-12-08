@@ -290,6 +290,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
             agent_last_reported_total_tokens: 0,
             turn_count: 0,
             completed_turn_count: 0,
+            worker_turn_attempted?: false,
             control: default_running_control(issue, worker_generation),
             telemetry_attempt_id: lifecycle_attempt_id,
             retry_attempt: RetryEngine.normalize_retry_attempt(attempt),
@@ -305,12 +306,11 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
           |> inherit_reactivation_fence(Map.get(state.running, issue.id), opts[:reactivation])
           |> Map.merge(redispatch_safety_fields(opts))
 
-        running = Map.put(state.running, issue.id, running_entry)
         deliver_pending_answers(issue, opts)
 
         %{
           state
-          | running: running,
+          | running: Map.put(state.running, issue.id, running_entry),
             claimed: MapSet.put(state.claimed, issue.id),
             retry_attempts: Map.delete(state.retry_attempts, issue.id),
             released_claims: Map.delete(state.released_claims, issue.id),

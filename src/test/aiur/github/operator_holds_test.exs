@@ -2,15 +2,17 @@ defmodule Aiur.Orchestrator.OperatorHoldsTest do
   use ExUnit.Case, async: true
 
   alias Aiur.{Issue, WorkflowEngine}
-  alias Aiur.Orchestrator.OperatorHolds
+  alias Aiur.Orchestrator.{OperatorHolds, OperatorHoldSweep}
 
+  @moduletag :tmp_dir
   @applied ~U[2026-10-12 12:00:00Z]
 
-  setup do
+  setup %{tmp_dir: directory} do
     {:ok, policy} = WorkflowEngine.start_policy_session()
 
     opts = [
       policy: &WorkflowEngine.operator_holds(&1, policy),
+      hold_directory: {:ok, directory},
       leader: fn -> true end,
       author: fn -> {:ok, "aiur[bot]"} end,
       bot_account: "aiur-worker",
@@ -19,6 +21,52 @@ defmodule Aiur.Orchestrator.OperatorHoldsTest do
     ]
 
     %{opts: opts}
+  end
+
+  test "the sweep reads the timeline only when it discovers a hold or a scheduled action is due", %{opts: opts} do
+    labels = ["agent:conversation"]
+    rows = %{"71" => %{labels: labels, updated_at: @applied}, "72" => %{labels: ["agent:parked"], updated_at: @applied}}
+    {:ok, tracker} = Agent.start_link(fn -> %{comments: [], removed: [], reads: 0} end)
+
+    opts =
+      opts
+      |> tracker_callbacks(tracker, [])
+      |> Keyword.put(:timeline, fn _ ->
+        Agent.update(tracker, &Map.update!(&1, :reads, fn reads -> reads + 1 end))
+        {:ok, [event("agent:conversation", 10, @applied)]}
+      end)
+
+    for {minutes, reads} <- [{0, 1}, {5, 1}, {23 * 60 - 1, 1}, {23 * 60, 2}, {23 * 60 + 5, 2}, {24 * 60, 4}] do
+      assert Enum.all?(sweep(rows, opts, minutes), &(&1 == :ok))
+      assert Agent.get(tracker, & &1.reads) == reads
+    end
+
+    assert Agent.get(tracker, & &1.removed) == labels
+  end
+
+  test "the sweep spaces out retries when label evidence is temporarily unusable", %{opts: opts} do
+    labels = ["agent:conversation"]
+    rows = %{"71" => %{labels: labels, updated_at: @applied}}
+    applied = DateTime.add(@applied, 61, :minute)
+    {:ok, tracker} = Agent.start_link(fn -> %{comments: [], removed: []} end)
+
+    opts =
+      opts
+      |> tracker_callbacks(tracker, [])
+      |> Keyword.put(:timeline, fn _ ->
+        if Agent.get(tracker, & &1.now) == @applied do
+          {:error, :timeline_page_limit_exceeded}
+        else
+          {:ok, [event("agent:conversation", 10, applied)]}
+        end
+      end)
+
+    assert sweep(rows, opts, 0) == [{:error, :timeline_page_limit_exceeded}]
+    assert sweep(rows, opts, 5) == []
+    assert sweep(rows, opts, 60) == [:ok]
+    assert sweep(rows, opts, 65) == []
+    assert sweep(rows, opts, 120) == [:ok]
+    assert sweep(rows, opts, 125) == []
   end
 
   test "warns once in the final hour and removes each operator hold at 24 hours with a comment", %{opts: opts} do
@@ -118,9 +166,22 @@ defmodule Aiur.Orchestrator.OperatorHoldsTest do
   end
 
   defp run(issue, opts, minutes) do
+    opts = advance(opts, minutes)
+    OperatorHolds.reconcile(issue, "agent", opts)
+  end
+
+  defp sweep(rows, opts, minutes) do
+    opts = advance(opts, minutes)
+
+    for issue <- OperatorHoldSweep.batch(rows, "agent", nil, opts) do
+      OperatorHolds.reconcile(issue, "agent", opts)
+    end
+  end
+
+  defp advance(opts, minutes) do
     now = DateTime.add(@applied, minutes, :minute)
     Agent.update(opts[:test_tracker], &Map.put(&1, :now, now))
-    OperatorHolds.reconcile(issue, "agent", Keyword.put(opts, :now, now))
+    Keyword.put(opts, :now, now)
   end
 
   defp event(label, id, time, login \\ "kevin") do

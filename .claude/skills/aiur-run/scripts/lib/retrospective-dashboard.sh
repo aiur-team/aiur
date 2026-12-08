@@ -181,7 +181,7 @@ EOF
 EOF
 }
 
-# Capture the four operator-facing reports and append their compact verdict to
+# Capture the dashboard reports and append their compact verdict to
 # the same durable narrative as the hourly retrospective. The browser work is
 # intentionally outside the retrospective lock: a Playwright startup must not
 # block a concurrent observation or a timer-state update. Only the append is
