@@ -67,7 +67,8 @@ in the workpad rather than falling back to raw label edits.
    `{percent: 0..100, step: "one concise line, at most 120 characters"}` so
    the ticket status and dashboard show the current task. Phase-band fallback
    progress is automatic when no worker report exists.
-6. Follow the issue instructions exactly.
+6. Follow the issue instructions exactly. At pickup, before planning, check
+   for [related work](#related-work-at-pickup).
 7. Use judgment based on feature size.
 8. Large feature asks should usually follow the full loop
    `ce-brainstorm` -> `ce-plan` -> `ce-work` -> `ce-code-review`.
@@ -105,6 +106,20 @@ in the workpad rather than falling back to raw label edits.
     close it out without human review.
 14. Before ending a turn while the issue remains active, update the handoff with
     current phase, key decisions, validation completed, and remaining next steps.
+
+## Related work at pickup
+
+Before planning or writing code:
+
+1. Read the `**Overlap review**` comment on your issue, if there is one. Its
+   verdict is build, extend existing #X, or fold into #X. It is advisory, so do
+   not read "build" or a missing comment as proof that nothing overlaps.
+2. Inspect related in-flight and recently completed work: open PRs
+   (`gh pr list --search "<terms>"`) and recent merges touching the same files
+   or symbols (after a fetch, `git log origin/<base> -- <paths>` and
+   `git log -S "<symbol>" origin/<base>`).
+3. If someone already addressed part of the ticket, update the workpad plan and
+   build on that work instead of redoing it.
 
 ## PR review feedback loop
 

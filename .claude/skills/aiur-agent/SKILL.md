@@ -54,6 +54,10 @@ shared [dictated-input note](dictated-input.md).
 - **Never write dependencies or labels on other tickets.** Use
   `aiur_declare_blocker` for your own; raise a decision to the Executor for
   anything else.
+- **At pickup, check for [related work](turn-workflow.md#related-work-at-pickup):**
+  the overlap-review verdict, open PRs, and recent merges.
+- **Search open and closed issues before filing one.** Unrelated fixes stay out
+  of your PR; see [Out-of-scope findings](conventions.md#out-of-scope-findings).
 - Right-size the CE loop to the work: large asks usually run
   `ce-brainstorm → ce-plan → ce-work → ce-code-review`; smaller asks may skip
   brainstorm, plan, or review, but err on the side of using them when in doubt.
