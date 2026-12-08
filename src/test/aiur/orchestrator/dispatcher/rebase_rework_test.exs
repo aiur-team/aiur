@@ -67,6 +67,17 @@ defmodule Aiur.Orchestrator.Dispatcher.RebaseReworkTest do
     refute Map.has_key?(poll(state, [second], 95.0).running, second.id)
   end
 
+  test "a reserved start holds the slot even if its mark is cleared while pending", %{rebase: rebase} do
+    state = RebaseRework.reserve(full_state(), rebase.id)
+    :ok = RebaseRework.mark(rebase.identifier, false)
+    state = %{state | running: Map.put(state.running, rebase.id, %{issue: rebase, pid: self(), control: %{status: :working}})}
+
+    state = RebaseRework.started(state, rebase)
+
+    assert state.rebase_workers == %{rebase.id => true}
+    refute RebaseRework.slot_free?(state)
+  end
+
   test "a failed reactivation start keeps the priority", %{rebase: rebase} do
     parked = %{issue: rebase, identifier: rebase.identifier, control: %{status: :deactivated}, worker_host: nil}
     state = %{full_state() | running: %{rebase.id => parked}, max_concurrent_agents: 3}

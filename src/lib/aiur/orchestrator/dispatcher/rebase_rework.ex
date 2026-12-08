@@ -80,10 +80,12 @@ defmodule Aiur.Orchestrator.Dispatcher.RebaseRework do
   @doc "Uses up the mark when a worker starts, so the next dispatch has no priority."
   @spec started(State.t(), Issue.t()) :: State.t()
   def started(%State{} = state, %Issue{id: id, identifier: identifier}) when is_binary(identifier) do
-    if Marks.member?(identifier) do
+    # Review feedback can clear the mark while a reserved start is pending; it still holds the slot.
+    reserved? = Map.get(state.priority_dispatch_reservations, id) == :rebase
+
+    if reserved? or Marks.member?(identifier) do
       mark(identifier, false)
-      workers = Map.put(state.rebase_workers, id, Map.get(state.priority_dispatch_reservations, id) == :rebase)
-      release(%{state | rebase_workers: workers}, id)
+      release(%{state | rebase_workers: Map.put(state.rebase_workers, id, reserved?)}, id)
     else
       %{state | rebase_workers: Map.delete(state.rebase_workers, id)}
     end
