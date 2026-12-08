@@ -109,9 +109,33 @@ defmodule Aiur.Ownership.LeaseTest do
 
     test "does not renew a ref that moved to another epoch" do
       moved = record(%{epoch: 4, previous_epoch: 3, reason: "reclaim", gateway_id: String.duplicate("b", 26)})
-      opts = heartbeat_opts(record(), {:ok, %{oid: "c2", record: moved}}, at(@ttl + 1))
+      parent = self()
+      opts = heartbeat_opts(record(), {:ok, %{oid: "c2", record: moved}}, at(@ttl + 1)) ++ [lease_fence_fun: &send(parent, {:fence, &1})]
       assert LeaseGate.heartbeat(@issue, opts) == {:skipped, :moved}
       refute_received {:heartbeat, _}
+      assert_received {:fence, "12"}
+    end
+
+    test "a lost or unreadable write is skipped without re-registering" do
+      lost = Keyword.put(heartbeat_opts(record(), {:ok, %{oid: "c1", record: record()}}, at(@ttl)), :ownership_heartbeat_fun, fn _, _, _, _ -> {:lost, record()} end)
+      assert {:skipped, {:lost, _}} = LeaseGate.heartbeat(@issue, lost)
+
+      unreadable = heartbeat_opts(record(), {:unknown, :rate_limited}, at(@ttl))
+      assert LeaseGate.heartbeat(@issue, unreadable) == {:skipped, {:unreadable, :rate_limited}}
+      refute_received {:registered, _}
+    end
+  end
+
+  describe "poll_reconcile" do
+    test "heartbeats a running ticket's lease" do
+      mine = record()
+
+      opts =
+        heartbeat_opts(mine, {:ok, %{oid: "c1", record: mine}}, at(@ttl - 60)) ++
+          [ownership_enabled: true, ownership_self: @pc, ownership_label_fun: fn _, _ -> :ok end]
+
+      Aiur.Ownership.poll_reconcile(%{@issue | labels: ["gateway:pc"]}, opts)
+      assert_received {:heartbeat, "c1"}
     end
   end
 end

@@ -154,11 +154,12 @@ defmodule Aiur.Ownership do
   end
 
   defp place_or_claim(%{record: %{state: "owned"} = record} = observed, issue, {_claim, repo, ticket, self}, opts) do
-    with {:ok, _} = owned <- classify_or_reclaim(record, observed, issue, {repo, ticket, self}, opts) do
-      case Placement.check(issue, opts) do
-        :unchanged -> owned
-        {:hold, reason} -> {:declined, :placement, reason}
-      end
+    now = Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)
+
+    case {classify(record, self), Lease.expired?(record, now)} do
+      {{:ok, _}, _} -> placed(issue, opts, fn -> renew_if_due(record, observed, {repo, ticket}, now, opts) end)
+      {declined, false} -> declined
+      {_foreign, true} -> placed(issue, opts, fn -> reclaim(issue, observed, {repo, ticket, self}, opts) end)
     end
   end
 
@@ -214,19 +215,33 @@ defmodule Aiur.Ownership do
   defp remember(repo, ticket, {:ok, %{record: %Record{} = record}}, at), do: View.put("#{repo}##{ticket}", record, at)
   defp remember(_repo, _ticket, _observed, _at), do: :ok
 
-  # Another machine's expired lease is taken over (compare-and-set); a live one declines.
-  defp classify_or_reclaim(record, observed, issue, {repo, ticket, self}, opts) do
-    with {:declined, :not_owner, _} = declined <- classify(record, self) do
-      if Lease.expired?(record, Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)),
-        do: reclaim(issue, observed, {repo, ticket, self}, opts),
-        else: declined
+  # Placement is checked before any lease write, so a machine never reclaims a ticket it cannot run.
+  defp placed(issue, opts, write) do
+    case Placement.check(issue, opts) do
+      :unchanged -> write.()
+      {:hold, reason} -> {:declined, :placement, reason}
     end
   end
 
-  defp reclaim(issue, observed, {repo, ticket, _self} = target, opts) do
-    started_at = DateTime.utc_now()
+  # Our own lease is renewed by compare-and-set before a run starts: if it expired and another
+  # machine reclaimed it after our read, the write loses and we decline instead of running twice.
+  # A pre-lease record never expires; the running ticket's heartbeat upgrades it.
+  defp renew_if_due(record, observed, {repo, ticket}, now, opts) do
+    if Lease.status(record, now) != :none and Lease.renew_due?(record, now) do
+      renew = Keyword.get(opts, :ownership_heartbeat_fun, &GitHubRef.heartbeat/4)
+      outcome(renew.(repo, ticket, observed, now: now), repo, ticket, DateTime.utc_now())
+    else
+      {:ok, record}
+    end
+  end
 
-    case LeaseGate.reclaim(issue, observed, target, opts) do
+  # Another machine's expired lease is taken over by compare-and-set.
+  defp reclaim(issue, observed, {repo, ticket, _self} = target, opts) do
+    outcome(LeaseGate.reclaim(issue, observed, target, opts), repo, ticket, DateTime.utc_now())
+  end
+
+  defp outcome(result, repo, ticket, started_at) do
+    case result do
       {:won, won} ->
         remember(repo, ticket, {:ok, %{record: won}}, started_at)
         {:ok, won}

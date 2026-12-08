@@ -9,7 +9,7 @@ defmodule Aiur.Ownership.LeaseGate do
   compare-and-set write at the same epoch.
 
   Tests inject `:ownership_reclaim_fun`, `:ownership_heartbeat_fun`, `:ownership_read_fun`,
-  `:ownership_unlabel_fun`, `:lease_registered_fun`, `:lease_register_fun` and `:now`.
+  `:ownership_unlabel_fun`, `:lease_registered_fun`, `:lease_register_fun`, `:lease_fence_fun` and `:now`.
   """
 
   require Logger
@@ -80,7 +80,7 @@ defmodule Aiur.Ownership.LeaseGate do
 
     with {:ok, %Record{} = mine} <- registered.(to_string(issue.identifier)),
          true <- Lease.renew_due?(mine, now) || {:skipped, :not_due},
-         {:ok, observed} <- current(mine, opts) do
+         {:ok, observed} <- current(issue, mine, opts) do
       renew(issue, mine, observed, opts)
     else
       {:skipped, _} = skipped -> skipped
@@ -90,7 +90,7 @@ defmodule Aiur.Ownership.LeaseGate do
     error -> {:skipped, {:error, Exception.message(error)}}
   end
 
-  defp current(mine, opts) do
+  defp current(issue, mine, opts) do
     read = Keyword.get(opts, :ownership_read_fun, &GitHubRef.read/3)
 
     case read.(mine.repo, mine.ticket, []) do
@@ -99,9 +99,12 @@ defmodule Aiur.Ownership.LeaseGate do
         {:ok, observed}
 
       {:ok, _moved} ->
+        # Ask the fence now, so the orchestrator stops a displaced run before its next write.
+        _ = Keyword.get(opts, :lease_fence_fun, &Fence.check/1).(to_string(issue.identifier))
         {:skipped, :moved}
 
       {:unknown, why} ->
+        Logger.warning("Lease heartbeat for ##{mine.ticket} in #{mine.repo} could not read the ref: #{inspect(why)}")
         {:skipped, {:unreadable, why}}
     end
   end

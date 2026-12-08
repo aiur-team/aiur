@@ -3,7 +3,7 @@ defmodule Aiur.Ownership.GatewayPlacementTest do
 
   alias Aiur.Issue
   alias Aiur.Ownership
-  alias Aiur.Ownership.Record
+  alias Aiur.Ownership.{Lease, Record}
 
   @moduletag :tmp_dir
   @cache :test_ownership_placement_cache
@@ -109,6 +109,20 @@ defmodule Aiur.Ownership.GatewayPlacementTest do
 
     assert {:declined, :placement, {:requirements_not_met, ["assets:games"]}} =
              ensure_owned(issue(), Keyword.put(options, :placement_capabilities, []))
+  end
+
+  test "never reclaims another machine's expired lease for a ticket this machine cannot run" do
+    expired_at = DateTime.add(DateTime.utc_now(), -2 * Lease.ttl_seconds(), :second)
+    attrs = Map.merge(@nook, %{repo: @repo, ticket: "12", state: "owned", epoch: 1, previous_epoch: 0, actor: %{kind: "daemon", id: "nook"}, reason: "dispatch", at: DateTime.to_iso8601(expired_at)})
+    {:ok, expired} = Record.new(Map.merge(attrs, Lease.grant(expired_at)))
+
+    options =
+      opts([],
+        ownership_read_fun: fn @repo, "12", [] -> {:ok, %{record: expired}} end,
+        ownership_reclaim_fun: fn _, _, _, _, _ -> flunk("reclaimed a ticket this machine cannot run") end
+      )
+
+    assert {:declined, :placement, {:requirements_not_met, ["assets:games"]}} = ensure_owned(issue(), options)
   end
 
   test "requires the asset even in the local-only dispatch path" do

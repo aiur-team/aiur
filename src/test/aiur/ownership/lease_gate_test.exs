@@ -59,7 +59,8 @@ defmodule Aiur.Ownership.LeaseGateTest do
         end,
         ownership_unlabel_fun: fn id, label -> send(parent, {:unlabel, id, label}) end,
         ownership_label_fun: fn _issue, slug -> send(parent, {:label, slug}) end
-      ] ++ extra
+      ]
+      |> Keyword.merge(extra)
     )
   end
 
@@ -77,6 +78,50 @@ defmodule Aiur.Ownership.LeaseGateTest do
 
     assert {:declined, :not_owner, %Record{daemon_key: "nuc"}} = gate(issue(["agent:todo", "gateway:nuc"]), %{record: live}, [])
     refute_received {:reclaim, _}
+  end
+
+  test "a lost or unreadable reclaim declines" do
+    expired = owned_by(@nuc, DateTime.add(@t0, -Lease.ttl_seconds(), :second))
+    winner = %{owned_by(@nuc, @t0) | epoch: 2}
+
+    assert {:declined, :not_owner, ^winner} =
+             gate(issue(["agent:todo", "gateway:nuc"]), %{record: expired}, ownership_reclaim_fun: fn _, _, _, _, _ -> {:lost, winner} end)
+
+    assert {:declined, :unknown, :rate_limited} =
+             gate(issue(["agent:todo", "gateway:nuc"]), %{record: expired}, ownership_reclaim_fun: fn _, _, _, _, _ -> {:unknown, :rate_limited} end)
+  end
+
+  describe "our own lease at dispatch" do
+    defp renew_fun(result) do
+      parent = self()
+
+      fn _, _, observed, opts ->
+        send(parent, {:renew, observed.oid, opts[:now]})
+        result
+      end
+    end
+
+    test "an expired lease is renewed by compare-and-set before the run starts" do
+      expired = owned_by(@pc, DateTime.add(@t0, -Lease.ttl_seconds(), :second))
+      renewed = Map.merge(expired, Lease.grant(@t0))
+
+      assert {:ok, ^renewed} = gate(issue(["agent:todo", "gateway:pc"]), %{record: expired}, ownership_heartbeat_fun: renew_fun({:won, renewed}))
+      assert_received {:renew, "c1", @t0}
+    end
+
+    test "another machine that reclaimed it first wins; we do not run" do
+      expired = owned_by(@pc, DateTime.add(@t0, -Lease.ttl_seconds(), :second))
+      reclaimed = %{owned_by(@nuc, @t0) | epoch: 2, reason: "reclaim"}
+
+      assert {:declined, :not_owner, ^reclaimed} =
+               gate(issue(["agent:todo", "gateway:pc"]), %{record: expired}, ownership_heartbeat_fun: renew_fun({:lost, reclaimed}))
+    end
+
+    test "a live lease with more than half its TTL left needs no write" do
+      live = owned_by(@pc, DateTime.add(@t0, -60, :second))
+      assert {:ok, ^live} = gate(issue(["agent:todo", "gateway:pc"]), %{record: live}, ownership_heartbeat_fun: renew_fun({:unknown, :unused}))
+      refute_received {:renew, _, _}
+    end
   end
 
   describe "nuc:* compatibility alias (one release)" do
