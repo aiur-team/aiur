@@ -56,8 +56,11 @@ defmodule Aiur.LandingWatch.BaseConflictNotice do
 
   def handle_info(_message, state), do: {:noreply, state}
 
-  defp finish(%{dirty?: true} = state), do: schedule(%{state | task: nil, dirty?: false})
-  defp finish(state), do: %{state | task: nil}
+  defp finish(state) do
+    :telemetry.execute([:aiur, :base_conflict_notice, :check, :stop], %{}, %{server: self()})
+    state = %{state | task: nil}
+    if state.dirty?, do: schedule(%{state | dirty?: false}), else: state
+  end
 
   defp schedule(%{timer: nil} = state),
     do: %{state | timer: Process.send_after(self(), :check, Keyword.get(state.opts, :debounce_ms, @debounce_ms))}

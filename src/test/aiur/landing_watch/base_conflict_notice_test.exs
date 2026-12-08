@@ -34,7 +34,7 @@ defmodule Aiur.LandingWatch.BaseConflictNoticeTest do
     assert opts[:message_id] == "base-conflict-17-#{base_sha}"
 
     push(context)
-    settle(server)
+    assert_receive {:checked, ^server}, 5_000
     refute_received {:sent, _, _, _}
   end
 
@@ -43,7 +43,7 @@ defmodule Aiur.LandingWatch.BaseConflictNoticeTest do
     commit!(context.origin, "other.txt", "main\n")
 
     push(context)
-    settle(server)
+    assert_receive {:checked, ^server}, 5_000
     refute_received {:sent, _, _, _}
   end
 
@@ -52,7 +52,7 @@ defmodule Aiur.LandingWatch.BaseConflictNoticeTest do
     commit!(context.origin, "a.txt", "main\n")
 
     push(context)
-    settle(server)
+    assert_receive {:checked, ^server}, 5_000
     refute_received {:sent, _, _, _}
   end
 
@@ -65,6 +65,9 @@ defmodule Aiur.LandingWatch.BaseConflictNoticeTest do
     push(context)
     assert_receive {:sent, "17", _text, _opts}, 5_000
   end
+
+  def checked(_event, _measurements, %{server: server}, {server, parent}), do: send(parent, {:checked, server})
+  def checked(_event, _measurements, _metadata, _config), do: :ok
 
   defp start_notice(context, rows, extra \\ []) do
     parent = self()
@@ -84,24 +87,16 @@ defmodule Aiur.LandingWatch.BaseConflictNoticeTest do
         conflict_cache: Path.join(context.root, "cache.git")
       ] ++ extra
 
-    start_supervised!({BaseConflictNotice, opts})
+    server = start_supervised!({BaseConflictNotice, opts})
+    handler = "base-conflict-#{System.unique_integer([:positive])}"
+    :ok = :telemetry.attach(handler, [:aiur, :base_conflict_notice, :check, :stop], &__MODULE__.checked/4, {server, parent})
+    on_exit(fn -> :telemetry.detach(handler) end)
+    server
   end
 
   defp row(context), do: %{state: :running, identifier: "17", workspace_path: context.workspace, worker_host: nil, tracker_state: "in-progress"}
 
   defp push(context), do: Exchange.publish("system.main.branch.push", %{}, context.exchange)
-
-  # The publish is already in the server's mailbox, so this waits for its check to finish.
-  defp settle(server, attempts \\ 500) do
-    case :sys.get_state(server) do
-      %{task: nil, timer: nil} ->
-        :ok
-
-      _busy when attempts > 0 ->
-        Process.sleep(10)
-        settle(server, attempts - 1)
-    end
-  end
 
   defp commit!(repo, file, content) do
     File.write!(Path.join(repo, file), content)
