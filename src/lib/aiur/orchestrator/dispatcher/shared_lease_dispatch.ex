@@ -152,7 +152,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   defp apply_admission(state, issue, _selected, _launch, result) do
     case result do
       {:deny, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, {:capacity_denied, reason}, false)
-      {:declined, :not_owner, holder} -> Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_not_owner, false, LabelHold.describe(holder))
+      {:declined, :not_owner, holder} -> Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_not_owner, false, "held by " <> LabelHold.describe(holder))
       {:declined, :ambiguous, _} -> Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_ambiguous, false)
       {:declined, :placement, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, {:placement, reason}, false)
       {:declined, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, reason, false)
@@ -164,8 +164,12 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
 
   defp admission_unavailable(state, issue, decline, reason) do
     Logger.warning("Dispatch ownership unavailable (#{inspect(reason)}) for #{State.issue_context(issue)}; holding dispatch")
-    Candidates.emit_dispatch_attempt_decline(state, issue, decline, true)
+    Candidates.emit_dispatch_attempt_decline(state, issue, decline, true, cause(decline, reason))
   end
+
+  # The attention must say why a ticket is stuck, not only that its owner is unknown.
+  defp cause(:ownership_unknown, reason), do: "ownership check failed: " <> String.slice(inspect(reason), 0, 200)
+  defp cause(_decline, _reason), do: nil
 
   defp register_fence(issue, {:ok, record}, {:ok, _lease}), do: Fence.register(issue, record)
   defp register_fence(_issue, _ownership, _lease), do: :ok

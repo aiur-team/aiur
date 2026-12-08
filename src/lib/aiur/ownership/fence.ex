@@ -198,7 +198,8 @@ defmodule Aiur.Ownership.Fence do
         {observed, state}
 
       _ ->
-        case state.read_fun.(record.repo, record.ticket, []) do
+        # One attempt: a retry's sleep here would time out `register/3` for other tickets (#8799).
+        case state.read_fun.(record.repo, record.ticket, max_attempts: 1) do
           {:ok, %{record: current}} -> {{:ok, current}, %{state | reads: Map.put(state.reads, id, {now, {:ok, current}})}}
           {:ok, _no_record} -> {{:ok, nil}, %{state | reads: Map.put(state.reads, id, {now, {:ok, nil}})}}
           {:unknown, why} -> {{:error, why}, state}
