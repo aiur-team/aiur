@@ -389,6 +389,15 @@ defmodule Aiur.AgentQueueStore do
 
   defp restore_if_unacknowledged(item), do: item
 
+  # A stall kill ends a session that never acted on what it was handed, so even
+  # provider-acknowledged items go back for the retry instead of staying stranded.
+  @spec restore_delivered_after_stall(t(), String.t()) :: {t(), [AgentQueueItem.t()]}
+  def restore_delivered_after_stall(%__MODULE__{} = store, target_issue_identifier) when is_binary(target_issue_identifier) do
+    TargetIndex.update_delivered_items(store, target_issue_identifier, fn item ->
+      restore_if_unacknowledged(%{item | provider_delivered_at: nil, provider_turn_id: nil})
+    end)
+  end
+
   @spec fail_delivered(t(), String.t(), term()) :: {t(), [AgentQueueItem.t()]}
   def fail_delivered(%__MODULE__{} = store, target_issue_identifier, reason) when is_binary(target_issue_identifier) do
     TargetIndex.update_delivered_items(store, target_issue_identifier, fn item ->

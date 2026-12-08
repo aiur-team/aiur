@@ -424,7 +424,7 @@ defmodule Aiur.Orchestrator.RuntimeWatchdog do
   # The stall kill skips the runner's queue settlement, so messages handed to the
   # hung session would stay delivered and never reach the retry (#644's rework notes).
   defp restore_delivered_items(state, identifier) do
-    {:reply, _reply, next_state} = OperatorMessages.restore_delivered_queue_items_call(state, to_string(identifier))
+    {:reply, _reply, next_state} = OperatorMessages.restore_stalled_queue_items_call(state, to_string(identifier))
     next_state
   end
 
