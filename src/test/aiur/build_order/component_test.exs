@@ -112,6 +112,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.Webhooks.DeliveryLog,
     Aiur.GitHub.CodeOwners,
     Aiur.GitHub.LabelCatalogue,
+    Aiur.FileSnapshotCache,
     {Registry, [keys: :unique, name: Aiur.Events.SubscriptionStoreRegistry]},
     {Aiur.Events.SubscriptionStoreSupervisor, [name: Aiur.Events.subscription_store_supervisor()]},
     {Aiur.DecisionAttention, owner_lookup: &Aiur.Orchestrator.has_live_owner?/1},
