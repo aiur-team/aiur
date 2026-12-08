@@ -148,6 +148,39 @@ defmodule Aiur.Orchestrator.OwnershipRestFallbackTest do
     assert attentions() == []
   end
 
+  test "another failure breaks a streak, and a failed re-read counts as a double failure" do
+    issue = ticket("8629")
+    :ok = AgentPubSub.subscribe_agent(issue.identifier)
+    failed = {:declined, :unknown, {:rest_fallback_failed, :graphql, :rest}}
+    observe = fn result, reads -> OwnershipReadBackoff.observe(reads, issue, result, 0) end
+
+    reads = Enum.reduce(List.duplicate(failed, 4), %{}, observe)
+    reads = observe.({:declined, :unknown, :timeout}, reads)
+    assert reads == %{}
+
+    reread = {:declined, :unknown, {:reread, {:rest_fallback_failed, :graphql, :rest}}}
+    reads = Enum.reduce(List.duplicate(reread, 5), reads, observe)
+    assert OwnershipReadBackoff.holding?(reads, issue.id, 0)
+    assert observe.({:declined, :unknown, :timeout}, reads) == reads
+    assert attentions() == ["ticket.8629.agent.attention.ownership-unreadable"]
+  end
+
+  test "each REST fallback request carries a short timeout" do
+    test = self()
+
+    request_fun = fn request ->
+      if request.url == Transport.graphql_url() do
+        @server_error
+      else
+        send(test, {:timeout_ms, request[:timeout_ms]})
+        healthy_rest("9").(request.url |> String.split("/repos/Acme/Widgets") |> List.last())
+      end
+    end
+
+    assert {:ok, _} = read(request_fun).("Acme/Widgets", "9", [])
+    for _ <- 1..3, do: assert_received({:timeout_ms, 5_000})
+  end
+
   test "REST reports a missing ref as unowned only when the repository is readable" do
     absent = fn
       "" -> {:ok, %{status: 200, body: %{"node_id" => "R_1"}}}

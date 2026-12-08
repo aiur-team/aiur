@@ -8,9 +8,14 @@ defmodule Aiur.Ownership.RestRead do
 
   alias Aiur.GitHub.Access
 
+  # The push fence reads inside its own process, so one GraphQL read plus these three requests
+  # must stay inside its 60 s check timeout.
+  @timeout_ms 5_000
+
   @spec read(function(), String.t(), String.t(), String.t()) :: {:ok, map()} | {:error, term()}
   def read(request_fun, token, repo_url, qualified_ref) do
-    get = &Access.fetch_json_map(request_fun, token, repo_url <> &1, caller: "ownership_ref_read")
+    bounded = &request_fun.(Map.put(&1, :timeout_ms, @timeout_ms))
+    get = &Access.fetch_json_map(bounded, token, repo_url <> &1, caller: "ownership_ref_read")
 
     # The repository read comes first: it proves a later 404 means "no such ref", not "no access".
     with {:ok, %{"node_id" => id}} when is_binary(id) <- get.(""),

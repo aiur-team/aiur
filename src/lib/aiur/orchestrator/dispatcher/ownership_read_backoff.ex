@@ -14,6 +14,13 @@ defmodule Aiur.Orchestrator.Dispatcher.OwnershipReadBackoff do
 
   @type reads :: %{optional(String.t()) => %{failures: pos_integer(), until: integer() | nil}}
 
+  @doc "The `{graphql, rest}` causes when `reason` says neither could read the ref, else nil."
+  @spec double_failure(term()) :: {term(), term()} | nil
+  def double_failure({:rest_fallback_failed, graphql, rest}), do: {graphql, rest}
+  # A failed write whose confirming re-read failed both ways.
+  def double_failure({:reread, reason}), do: double_failure(reason)
+  def double_failure(_reason), do: nil
+
   @spec holding?(reads(), String.t(), integer()) :: boolean()
   def holding?(reads, id, now \\ System.monotonic_time(:millisecond)) do
     case reads do
@@ -26,7 +33,26 @@ defmodule Aiur.Orchestrator.Dispatcher.OwnershipReadBackoff do
   @spec observe(reads(), Issue.t(), term(), integer()) :: reads()
   def observe(reads, issue, result, now \\ System.monotonic_time(:millisecond))
 
-  def observe(reads, issue, {:declined, :unknown, {:rest_fallback_failed, graphql, rest}}, now) do
+  def observe(reads, issue, {:declined, :unknown, reason}, now) do
+    case double_failure(reason) do
+      {graphql, rest} -> failed(reads, issue, graphql, rest, now)
+      nil -> end_streak(reads, issue.id)
+    end
+  end
+
+  def observe(reads, issue, {:admitted, _, _, _}, _now), do: recovered(reads, issue)
+  def observe(reads, issue, {:declined, kind, _}, _now) when kind in [:not_owner, :ambiguous, :placement], do: recovered(reads, issue)
+  def observe(reads, _issue, _result, _now), do: reads
+
+  # Another kind of failure breaks a streak still being counted; a raised attention stays open.
+  defp end_streak(reads, id) do
+    case reads do
+      %{^id => %{failures: failures}} when failures < @limit -> Map.delete(reads, id)
+      _ -> reads
+    end
+  end
+
+  defp failed(reads, issue, graphql, rest, now) do
     failures = Map.get(reads, issue.id, %{failures: 0}).failures + 1
 
     if failures == @limit, do: raise_attention(issue, graphql, rest)
@@ -34,10 +60,6 @@ defmodule Aiur.Orchestrator.Dispatcher.OwnershipReadBackoff do
     until = if failures >= @limit, do: now + @backoff_ms
     Map.put(reads, issue.id, %{failures: failures, until: until})
   end
-
-  def observe(reads, issue, {:admitted, _, _, _}, _now), do: recovered(reads, issue)
-  def observe(reads, issue, {:declined, kind, _}, _now) when kind in [:not_owner, :ambiguous, :placement], do: recovered(reads, issue)
-  def observe(reads, _issue, _result, _now), do: reads
 
   defp recovered(reads, issue) do
     {entry, rest} = Map.pop(reads, issue.id)

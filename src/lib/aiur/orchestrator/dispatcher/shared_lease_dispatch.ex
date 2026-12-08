@@ -170,7 +170,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   defp admission_unavailable(state, issue, decline, reason) do
     Logger.warning("Dispatch ownership unavailable (#{inspect(reason)}) for #{State.issue_context(issue)}; holding dispatch")
     # A double read failure has its own attention, raised once by `OwnershipReadBackoff`.
-    attention? = not match?({:rest_fallback_failed, _, _}, reason)
+    attention? = is_nil(OwnershipReadBackoff.double_failure(reason))
     Candidates.emit_dispatch_attempt_decline(state, issue, decline, attention?, cause(decline, reason))
   end
 
