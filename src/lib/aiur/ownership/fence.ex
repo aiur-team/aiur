@@ -59,6 +59,14 @@ defmodule Aiur.Ownership.Fence do
     :exit, _ -> :error
   end
 
+  @doc "The project id the claim for `identifier` was registered under (nil in single-project mode), or `:error`."
+  @spec project(String.t(), GenServer.server()) :: {:ok, String.t() | nil} | :error
+  def project(identifier, server \\ __MODULE__) do
+    GenServer.call(server, {:project, to_string(identifier)})
+  catch
+    :exit, _ -> :error
+  end
+
   @spec unregister(String.t(), GenServer.server()) :: :ok
   def unregister(identifier, server \\ __MODULE__), do: GenServer.cast(server, {:unregister, to_string(identifier)})
 
@@ -120,6 +128,8 @@ defmodule Aiur.Ownership.Fence do
   end
 
   def handle_call({:registered, id}, _from, state), do: {:reply, Map.fetch(state.registered, id), state}
+
+  def handle_call({:project, id}, _from, state), do: {:reply, Map.fetch(state.projects, id), state}
 
   def handle_call({:check, id, opts}, _from, state) do
     case Map.fetch(state.registered, id) do

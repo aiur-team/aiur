@@ -245,13 +245,23 @@ defmodule Aiur.Ownership.FenceTest do
     assert Aiur.Ownership.FenceSocket in ids
   end
 
-  test "the socket refuses nothing while ownership is off, and fences under github" do
+  @tag :tmp_dir
+  test "the socket refuses nothing while the claim's own project has ownership off", %{tmp_dir: dir} do
     {:ok, ref} = Agent.start_link(fn -> %{@mine | epoch: 4} end)
     {fence, _} = start_fence(ref)
     args = ["fence", "--workspace", "/w/42", "--action", "push"]
 
     assert {:ok, "ok off\n"} = FenceCommand.serve(args, server: fence)
-    assert {:ok, "moved " <> _} = FenceCommand.serve(args, server: fence, ownership_off?: false)
+    assert {:ok, "unknown no_registration\n"} = FenceCommand.serve(["fence", "--workspace", "/w/7", "--action", "push"], server: fence)
     assert {:error, :invalid_request} = FenceCommand.serve(["fence"], server: fence)
+
+    # A project on `github` stays fenced although the daemon's own config says `off`.
+    config = Path.join(dir, "config")
+    File.write!(config, "instance:\n  ownership: github\n")
+    project = %Project{id: "Acme/Games", repo: "acme/games", config_path: config, state_root: dir}
+    Context.with_project(project, fn -> :ok = Fence.register(%{identifier: "42"}, @mine, fence) end)
+
+    assert {:ok, "moved " <> _} = FenceCommand.serve(args, server: fence, project_fun: fn "Acme/Games" -> project end)
+    assert {:ok, "moved " <> _} = FenceCommand.serve(args, server: fence, project_fun: fn _ -> nil end)
   end
 end
