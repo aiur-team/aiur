@@ -70,6 +70,7 @@ defmodule Aiur.Orchestrator.BeforeRunRetryTest do
 
     Reconciler.maybe_reactivate_or_refresh(make_due(state, id), issue)
     assert_receive {:codex_worker_update, ^id, %{event: :session_started}}, 10_000
+    assert_received {:worker_control_state, ^id, :working, %{preflight: :passed}}
     assert {:ok, :ok} = Task.yield(task, 10_000)
   end
 
@@ -77,31 +78,60 @@ defmodule Aiur.Orchestrator.BeforeRunRetryTest do
     issue = issue("BRF-ALERT")
     topic = "ticket.BRF-ALERT.agent.attention.before_run_resume_exhausted"
     :ok = Exchange.subscribe(topic)
+    :ok = Exchange.subscribe(topic <> ".resolved")
+    :ok = Exchange.subscribe("ticket.BRF-ALERT.agent.attention.paused-before_run_failure")
     payload = %{kind: :before_run_failure, failure: %{step: "before_run", exit_status: 7, output_tail: "ws-deps-fresh.sh failed"}}
 
     id = issue.id
     state = state_for(issue, %{pid: self(), control: control(:working)})
 
     # Six rounds of fail, wait out the backoff, resume: retries never stop.
-    Enum.reduce(1..6, state, fn failure, state ->
-      before_ms = System.monotonic_time(:millisecond)
-      {:noreply, state} = Orchestrator.handle_info({:worker_control_state, id, :paused, payload}, state)
+    state =
+      Enum.reduce(1..6, state, fn failure, state ->
+        before_ms = System.monotonic_time(:millisecond)
+        {:noreply, state} = Orchestrator.handle_info({:worker_control_state, id, :paused, payload}, state)
 
-      delay = Enum.at([:timer.minutes(2), :timer.minutes(10), :timer.minutes(30)], failure - 1, :timer.hours(1))
-      assert_in_delta state.running[id].before_run_retry.retry_at_ms - before_ms, delay, 5_000
-      if failure < 3, do: refute_received({:event, %{topic: ^topic}})
+        delay = Enum.at([:timer.minutes(2), :timer.minutes(10), :timer.minutes(30)], failure - 1, :timer.hours(1))
+        assert_in_delta state.running[id].before_run_retry.retry_at_ms - before_ms, delay, 5_000
+        if failure < 3, do: refute_received({:event, %{topic: ^topic}})
 
-      state = Reconciler.maybe_reactivate_or_refresh(make_due(state, id), issue)
-      assert_receive {:resume_agent, request_id, 1}, 1_000
-      {:noreply, state} = Orchestrator.handle_info({:worker_control_state, id, :working, %{request_id: request_id, generation: 1}}, state)
-      refute Map.has_key?(state.running[id], :paused_reason)
-      state
-    end)
+        state = Reconciler.maybe_reactivate_or_refresh(make_due(state, id), issue)
+        assert_receive {:resume_agent, request_id, 1}, 1_000
+        {:noreply, state} = Orchestrator.handle_info({:worker_control_state, id, :working, %{request_id: request_id, generation: 1}}, state)
+        refute Map.has_key?(state.running[id], :paused_reason)
+        state
+      end)
 
     assert_receive {:event, %{"needs_attention" => true, topic: ^topic} = event}, 1_000
     assert event["message"] =~ "step before_run exit status 7"
     assert event["message"] =~ "ws-deps-fresh.sh failed"
     refute_receive {:event, %{topic: ^topic}}, 200
+    assert_received {:event, %{"needs_attention" => false, topic: "ticket.BRF-ALERT.agent.attention.paused-before_run_failure"}}
+    refute_received {:event, %{"needs_attention" => true}}
+
+    {:noreply, state} = Orchestrator.handle_info({:worker_control_state, id, :working, %{preflight: :passed}}, state)
+    refute Map.has_key?(state.running[id], :before_run_retry)
+    resolved = topic <> ".resolved"
+    assert_receive {:event, %{topic: ^resolved}}, 1_000
+  end
+
+  test "hook output that is not UTF-8 is made safe to encode" do
+    issue = issue("BRF-BYTES")
+    parent = self()
+    task = Task.async(fn -> Aiur.AgentRunner.BeforeRun.pause_for_failure(Aiur.TestSupport.tmp_root!("brf-bytes"), issue, parent, nil, 7, <<"bad ", 255>>, :hook) end)
+
+    assert_receive {:worker_control_state, _, :paused, %{failure: %{output_tail: tail}}}, 1_000
+    assert String.valid?(tail)
+    send(task.pid, {:resume_agent, 1})
+    Task.await(task)
+  end
+
+  test "a run-wide pause holds a due retry" do
+    issue = issue("BRF-HELD")
+    state = state_for(issue, %{pid: self(), control: control(:paused), paused_reason: :before_run_failure})
+
+    BeforeRunRetry.resume(%{state | globally_paused: true}, state.running[issue.id], issue, 0)
+    refute_receive {:resume_agent, _, _}, 100
   end
 
   test "a due retry that cannot start for thirty minutes raises the attention" do
@@ -113,6 +143,7 @@ defmodule Aiur.Orchestrator.BeforeRunRetryTest do
     state = %{state | running: Map.put(state.running, "busy", busy), max_concurrent_agents: 1}
 
     state = BeforeRunRetry.resume(state, state.running[issue.id], issue, 0)
+    assert state.running[issue.id].awaiting_fleet_slot
     refute_received {:event, %{topic: ^topic}}
     assert StatusReason.render(BeforeRunRetry.status_reason(state.running[issue.id], 0)) =~ "retry blocked: max concurrent agents reached"
 

@@ -247,7 +247,7 @@ It does not lift an operator, label, or global pause, or an automatic hold such 
 
 A `before_run_failure` pause is retried after 2, 10 and 30 minutes, then hourly. `aiur agents` and `aiur status` show the failing step, exit status and next retry.
 
-The third failure, or a due retry blocked for 30 minutes, raises one attention with the step and output tail. Retries continue.
+The third failure, or a due retry blocked for 30 minutes, raises one attention with the step and output tail. Retries continue, wait while the run is paused, and resolve the attention once preflight passes.
 
 ### Operator workflow
 

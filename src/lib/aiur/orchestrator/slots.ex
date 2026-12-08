@@ -447,7 +447,8 @@ defmodule Aiur.Orchestrator.Slots do
 
   defp usage_limit_waiter?(entry) do
     Map.get(entry, :awaiting_fleet_slot) == true and State.paused_running_entry?(entry) and
-      Map.get(entry, :paused_reason) == :usage_limit_exhausted
+      Map.get(entry, :paused_reason) in [:usage_limit_exhausted, :before_run_failure] and
+      not match?(%{issue: %{paused: true}}, entry)
   end
 
   # Names the counter that refused a resume, for the operator-facing reason.

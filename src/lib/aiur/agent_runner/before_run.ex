@@ -55,11 +55,19 @@ defmodule Aiur.AgentRunner.BeforeRun do
     "before_run hook failed; agent paused and retried automatically.#{suffix}"
   end
 
+  @doc "Tells the orchestrator a retried preflight passed."
+  @spec report_recovery(pid() | nil, Aiur.Issue.t(), keyword()) :: :ok
+  def report_recovery(recipient, issue, opts) do
+    if opts[:preflight_retry],
+      do: MessageHandler.send_control_state(recipient, issue, :working, %{preflight: :passed}),
+      else: :ok
+  end
+
   # What the orchestrator records per failure. A non-integer status names a
   # preflight step other than the hook itself (skills check, WIP preservation).
   defp failure(status, output) do
     {step, exit_status} = if is_integer(status), do: {"before_run", status}, else: {to_string(status), nil}
-    %{step: step, exit_status: exit_status, output_tail: output |> to_string() |> trim_hook_output()}
+    %{step: step, exit_status: exit_status, output_tail: output |> to_string() |> String.replace_invalid() |> trim_hook_output()}
   end
 
   defp wait_for_before_run_resume(issue, codex_update_recipient, reason) do

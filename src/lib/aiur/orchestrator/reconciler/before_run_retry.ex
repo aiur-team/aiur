@@ -10,7 +10,7 @@ defmodule Aiur.Orchestrator.Reconciler.BeforeRunRetry do
   require Logger
 
   alias Aiur.{Issue, Signal}
-  alias Aiur.Orchestrator.{State, StatusReason, TicketTransition}
+  alias Aiur.Orchestrator.{PauseGuard, State, StatusReason, TicketTransition}
 
   @delays_ms [:timer.minutes(2), :timer.minutes(10), :timer.minutes(30)]
   @slow_delay_ms :timer.hours(1)
@@ -45,6 +45,11 @@ defmodule Aiur.Orchestrator.Reconciler.BeforeRunRetry do
     Map.put(entry, :before_run_retry, retry)
   end
 
+  def record(%{before_run_retry: retry} = entry, :working, %{preflight: :passed}, _now_ms) do
+    if retry.alerted?, do: resolve(entry)
+    Map.drop(entry, [:before_run_retry, :awaiting_fleet_slot])
+  end
+
   # A later, unrelated pause would otherwise inherit this reason and be retried.
   def record(%{paused_reason: :before_run_failure} = entry, :working, _payload, _now_ms), do: Map.delete(entry, :paused_reason)
 
@@ -56,7 +61,9 @@ defmodule Aiur.Orchestrator.Reconciler.BeforeRunRetry do
     entry = Map.put(running_entry, :issue, issue)
     state = %{state | running: Map.put(state.running, issue.id, entry)}
 
-    if now_ms >= Map.get(Map.get(entry, :before_run_retry, %{}), :retry_at_ms, now_ms),
+    due? = now_ms >= Map.get(Map.get(entry, :before_run_retry, %{}), :retry_at_ms, now_ms)
+
+    if due? and not PauseGuard.paused?(state),
       do: deliver(state, entry, issue, now_ms),
       else: state
   end
@@ -74,7 +81,9 @@ defmodule Aiur.Orchestrator.Reconciler.BeforeRunRetry do
   defp deliver(state, entry, issue, now_ms) do
     case TicketTransition.apply_effect(state, {:resume_paused, entry, false}) do
       {{:ok, :resumed}, next_state} ->
-        update_retry(next_state, issue.id, fn _entry, retry ->
+        next_state
+        |> put_waiting(issue.id, false)
+        |> update_retry(issue.id, fn _entry, retry ->
           # Holds off a resend until the runner reports back.
           retry
           |> Map.drop([:blocked, :blocked_since_ms])
@@ -83,7 +92,21 @@ defmodule Aiur.Orchestrator.Reconciler.BeforeRunRetry do
 
       {{:error, reason}, next_state} ->
         Logger.info("before_run_failure resume deferred: #{State.issue_context(issue)} reason=#{inspect(reason)}")
-        update_retry(next_state, issue.id, &defer(&1, &2, reason, now_ms))
+
+        next_state
+        |> put_waiting(issue.id, true)
+        |> update_retry(issue.id, &defer(&1, &2, reason, now_ms))
+    end
+  end
+
+  defp put_waiting(state, issue_id, waiting?) do
+    case Map.get(state.running, issue_id) do
+      %{} = entry ->
+        entry = if waiting?, do: Map.put(entry, :awaiting_fleet_slot, true), else: Map.delete(entry, :awaiting_fleet_slot)
+        %{state | running: Map.put(state.running, issue_id, entry)}
+
+      nil ->
+        state
     end
   end
 
@@ -129,6 +152,20 @@ defmodule Aiur.Orchestrator.Reconciler.BeforeRunRetry do
     )
 
     %{retry | alerted?: true}
+  end
+
+  defp resolve(entry) do
+    identifier = Map.get(entry, :identifier)
+
+    Signal.agent_alert("ticket.#{identifier}.agent.attention.before_run_resume_exhausted.resolved", "Preflight (before_run) passed for #{identifier}.",
+      issue: identifier,
+      workspace: Map.get(entry, :workspace_path),
+      worker_host: Map.get(entry, :worker_host),
+      reason: "Preflight passed on retry.",
+      needs_attention: false,
+      severity: "info",
+      central: true
+    )
   end
 
   defp delay_ms(failures), do: Enum.at(@delays_ms, failures - 1, @slow_delay_ms)
