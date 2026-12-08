@@ -57,6 +57,8 @@ defmodule AiurWeb.Streamdeck.Deck.Meters do
     {index, label} = closest(%{row | accounts: names})
     # Several logins and no reading from any of them is unknown, not an observed empty meter.
     unread? = row.accounts != nil and label == nil
+    # Cached readings can be old while the provider card is not marked stale.
+    row = %{row | stale: row.stale or Enum.at((row.session || %{})[:states] || [], index) == "stale"}
     windows = if row.none or unread?, do: %{}, else: windows(row, index)
 
     %{
@@ -101,8 +103,10 @@ defmodule AiurWeb.Streamdeck.Deck.Meters do
     Map.new(
       for slot <- [:session, :weekly], window = row[slot], window != nil do
         value = remaining(window, index)
+        # A split row shows the chosen login's own reset, never the earliest of all logins.
+        reset_at = Enum.at(Map.get(window, :resets, [window.reset_at]), index)
 
-        {Atom.to_string(slot), window(value, reset(window.reset_at), row.stale)}
+        {Atom.to_string(slot), window(value, reset(reset_at), row.stale)}
       end
     )
   end

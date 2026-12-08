@@ -36,6 +36,27 @@ defmodule AiurWeb.Streamdeck.Deck.MetersTest do
     assert meter["reason"] == "Awaiting first observation"
   end
 
+  test "the closest of several accounts keeps its own reset and age" do
+    old = %{I.account(90, 10) | observed_at: DateTime.add(I.now(), -86_400)}
+    old = update_in(old.reading.windows, fn windows -> Enum.map(windows, &%{&1 | resets_at: DateTime.add(I.now(), 9000)}) end)
+    inputs = inputs(%{"personal" => I.account(5, 5), "work" => old})
+
+    meter = read(inputs)["claude"]
+    assert meter["freshness"] == "stale"
+    assert meter["windows"]["session"]["freshness"] == "stale"
+    assert meter["windows"]["session"]["resets_at"] == DateTime.to_iso8601(DateTime.add(I.now(), 9000))
+
+    detail =
+      AiurWeb.Streamdeck.Deck.MeterDetail.from_inputs(
+        "codex",
+        I.inputs(%{families: [:codex], meters: %{codex: I.snapshot(:codex, %{})}, codex_accounts: %{"personal" => I.account(5, 5), "work" => old}}),
+        I.now()
+      )
+
+    assert [%{session: %{remaining_percent: 10, freshness: "stale", reset_at: reset}}] = detail.accounts
+    assert reset == DateTime.to_unix(DateTime.add(I.now(), 9000), :millisecond)
+  end
+
   test "a single Claude account keeps its name with the Build reading" do
     meter = read(inputs(%{"work" => I.account(50, 30)}))["claude"]
     assert meter["summary_label"] == "work · closest of 1"
