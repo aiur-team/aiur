@@ -283,7 +283,9 @@ defmodule Aiur.Orchestrator.StatusCLI do
         _unread -> 1
       end
 
-    if Enum.any?(outcomes, &match?({_name, :unavailable}, &1)), do: max(supervision, 1), else: supervision
+    # The order line is advisory, so missing its deadline is not a failed read.
+    unread? = outcomes |> Keyword.delete(:dispatch_order) |> Enum.any?(&match?({_name, :unavailable}, &1))
+    if unread?, do: max(supervision, 1), else: supervision
   end
 
   defp print_polling_status(polling) do

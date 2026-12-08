@@ -253,6 +253,11 @@ defmodule Aiur.Capacity.ViewTest do
       end
     end
 
+    test "with no configured route the order ranks agent.kind, as dispatch does" do
+      view = View.build(opts(routes: [], default_backend: "claude"))
+      assert ["claude/default"] = Enum.map(view.selection.effective_order, & &1.entry)
+    end
+
     test "headroom keeps backend order rather than ranking every account together" do
       view = View.build(opts(routes: ["claude", "codex"], priority: ["claude", "codex"], priority_backends: ["claude", "codex"]))
       assert ["claude/default", "codex"] = Enum.map(view.selection.effective_order, & &1.entry)

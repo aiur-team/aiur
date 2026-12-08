@@ -20,9 +20,14 @@ defmodule Aiur.CodingAgent.DispatchOrder do
     |> PriorityOrder.order(opts)
   end
 
-  @doc "`candidates/2` without the routes dispatch drops for a missing credential."
+  @doc "`candidates/2` without routes that lack a credential; like dispatch, falls back to `agent.kind` when none remain."
   @spec fleet_candidates([String.t()], keyword()) :: [map()]
-  def fleet_candidates(routes, opts), do: routes |> Enum.filter(&RouteCredentials.usable?(&1, opts)) |> candidates(opts)
+  def fleet_candidates(routes, opts) do
+    case Enum.filter(routes, &RouteCredentials.usable?(&1, opts)) do
+      [] -> candidates([Keyword.get_lazy(opts, :default_backend, &Config.agent_kind/0)], opts)
+      usable -> candidates(usable, opts)
+    end
+  end
 
   @doc "Ranks the allowed candidates under `policy` and picks the first that is not exhausted."
   @spec select(String.t() | nil, [map()], map(), keyword()) :: {:ok, map(), [map()]} | {:error, :all_exhausted, [map()]}
