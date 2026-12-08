@@ -1,6 +1,7 @@
 defmodule Aiur.Orchestrator.Dispatcher.ApprovedWorkTest do
   use Aiur.TestSupport
 
+  alias Aiur.AgentRunner.TurnProgress
   alias Aiur.Config.Schema
   alias Aiur.Orchestrator.Dispatcher.ApprovedWork
 
@@ -32,7 +33,7 @@ defmodule Aiur.Orchestrator.Dispatcher.ApprovedWorkTest do
 
   test "the first and continuation worker prompts include a related approved head" do
     for turn <- [1, 2] do
-      prompt = AgentRunner.build_turn_prompt_for_test(issue(), [approved_work_prompt: &ApprovedWork.render/2, approved_work_sources: sources()], turn, 5)
+      prompt = AgentRunner.build_turn_prompt_for_test(issue(), [approved_work_prompt: {ApprovedWork, []}, approved_work_sources: sources()], turn, 5)
 
       assert prompt =~ "approved head `#{@head}`"
       assert prompt =~ "Build on it"
@@ -82,5 +83,14 @@ defmodule Aiur.Orchestrator.Dispatcher.ApprovedWorkTest do
     assert render(decisions: fn -> [decision] end) =~ "Ticket #7: Keep the layout? Answer: Keep it"
     refute render(decisions: fn -> [%{decision | decision_status: :open}] end) =~ "Keep the layout?"
     assert {:ok, %{approved_work: %{enabled: false, trial_tickets: ["42"]}}} = Schema.parse(%{"approved_work" => %{"trial_tickets" => ["42"]}})
+  end
+
+  test "keeps dispatch-time blockers on later turns and ignores them in the no-op digest" do
+    opts = [approved_work_prompt: {ApprovedWork, [%{identifier: "7"}]}, approved_work_sources: sources()]
+    prompt = AgentRunner.build_turn_prompt_for_test(%{issue() | description: ""}, opts, 2, 5)
+    moved = String.replace(prompt, @head, @newer)
+
+    assert prompt =~ "approved head `#{@head}`"
+    assert TurnProgress.prompt_digest(prompt) == TurnProgress.prompt_digest(moved)
   end
 end

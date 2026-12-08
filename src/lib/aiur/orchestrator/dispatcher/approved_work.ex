@@ -26,7 +26,7 @@ defmodule Aiur.Orchestrator.Dispatcher.ApprovedWork do
     if enabled?(identifier, sources) do
       tickets = [identifier | related(issue)]
 
-      [heads(tickets, sources), designs(issue, tickets, sources), commands(tickets, opts, sources)]
+      [heads(tickets, sources), designs(issue, tickets, sources), commands(tickets, sources)]
       |> Enum.reject(&(&1 == ""))
       |> section(identifier)
     else
@@ -52,7 +52,7 @@ defmodule Aiur.Orchestrator.Dispatcher.ApprovedWork do
   end
 
   defp related(%Issue{} = issue) do
-    blockers = for %{identifier: id} <- List.wrap(issue.blocked_by), is_binary(id), do: id
+    blockers = for %{identifier: id} = blocker <- List.wrap(issue.blocked_by), is_binary(id), blocker[:cross_repo?] != true, do: id
     mentions = ~r/(?<![\w\/&])#([1-9]\d*)\b/ |> Regex.scan(issue.description || "") |> Enum.map(&List.last/1)
 
     (blockers ++ mentions) |> Enum.uniq() |> List.delete(issue.identifier) |> Enum.take(@related_limit)
@@ -92,15 +92,20 @@ defmodule Aiur.Orchestrator.Dispatcher.ApprovedWork do
     end
   end
 
+  # Fork branches are skipped: outsiders can push to them after an approval.
   defp candidate(%{"number" => number} = pull, repo, tickets) when is_integer(number) do
     head_repo = get_in(pull, ["head", "repo", "full_name"])
-    own_repo? = is_binary(head_repo) and String.downcase(head_repo) == String.downcase(repo)
-    branch_ticket = if own_repo?, do: TicketBranch.ticket_id(get_in(pull, ["head", "ref"]))
-    named = [branch_ticket | RecentMerge.closing_issue_identifiers_in_body(pull["body"], repo)]
 
-    case Enum.find(tickets, fn ticket -> Enum.any?(named, &(to_string(&1) == ticket)) end) do
-      nil -> []
-      ticket -> [{ticket, number}]
+    if is_binary(head_repo) and String.downcase(head_repo) == String.downcase(repo) do
+      branch_ticket = TicketBranch.ticket_id(get_in(pull, ["head", "ref"]))
+      named = [branch_ticket | RecentMerge.closing_issue_identifiers_in_body(pull["body"], repo)]
+
+      case Enum.find(tickets, fn ticket -> Enum.any?(named, &(to_string(&1) == ticket)) end) do
+        nil -> []
+        ticket -> [{ticket, number}]
+      end
+    else
+      []
     end
   end
 
@@ -128,26 +133,24 @@ defmodule Aiur.Orchestrator.Dispatcher.ApprovedWork do
   end
 
   defp designs(issue, [_own | related], sources) do
-    rows =
+    {rows, note} =
       case guarded(fn -> related_issues(related, sources) end) do
-        {:ok, rows} -> Enum.filter(rows, &(&1.identifier in related))
-        _unavailable -> []
+        {:ok, rows} -> {Enum.filter(rows, &(&1.identifier in related)), []}
+        _unavailable -> {[], ["- Related tickets could not be read. Check them for an approved design."]}
       end
 
     [issue | rows]
     |> Enum.filter(&("design:approved" in List.wrap(&1.labels)))
     |> Enum.flat_map(fn row ->
-      ~r/^Design:[ \t]*`?([\w.\-\/]+)`?/m
+      ~r/^Design:[ \t]*`?([\w.\-\/]+)`?(?=\s|$)/m
       |> Regex.scan(row.description || "")
       |> Enum.map(fn [_line, path] -> "- Ticket ##{row.identifier}: `#{path}`" end)
     end)
+    |> Kernel.++(note)
     |> block("### Approved designs")
   end
 
-  defp commands(tickets, opts, sources) do
-    # Undelivered answers are already in the first prompt's "Answered decisions".
-    shown = opts |> Keyword.get(:answered_decisions, []) |> shown_ids()
-
+  defp commands(tickets, sources) do
     case guarded(fn -> Keyword.get(sources, :decisions, &decisions/0).() end) do
       decisions when is_list(decisions) ->
         decisions
@@ -164,9 +167,6 @@ defmodule Aiur.Orchestrator.Dispatcher.ApprovedWork do
     end
   end
 
-  defp shown_ids(entries) when is_list(entries), do: Enum.map(entries, & &1.action_id)
-  defp shown_ids(_unavailable), do: []
-
   defp wrap_commands([]), do: ""
 
   defp wrap_commands(lines) do
@@ -181,8 +181,11 @@ defmodule Aiur.Orchestrator.Dispatcher.ApprovedWork do
     chosen = if option, do: option.label, else: answer.selected_option_id
     reply = [chosen, answer.custom_response] |> Enum.reject(&is_nil/1) |> Enum.join("; ")
 
-    "- Ticket ##{ticket}: #{decision.question} Answer: #{reply}"
+    "- Ticket ##{ticket}: #{one_line(decision.question)} Answer: #{one_line(reply)}"
   end
+
+  # One bounded line each, so recorded text cannot forge further rows.
+  defp one_line(text), do: text |> to_string() |> String.replace(~r/\s+/u, " ") |> String.slice(0, 300)
 
   defp block([], _title), do: ""
   defp block(lines, title), do: title <> "\n\n" <> Enum.join(lines, "\n")

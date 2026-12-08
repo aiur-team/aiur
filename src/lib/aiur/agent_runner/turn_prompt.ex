@@ -78,10 +78,11 @@ defmodule Aiur.AgentRunner.TurnPrompt do
       OverlapPrompt.render(issue)
   end
 
-  # The dispatcher supplies this renderer: its sources sit above agent turns.
+  # The dispatcher names the renderer, whose sources sit above agent turns. It also carries the
+  # dispatch-time blockers, which refreshed issues lack. Both survive a daemon handoff.
   defp approved_work(issue, opts) do
     case Keyword.get(opts, :approved_work_prompt) do
-      render when is_function(render, 2) -> render.(issue, opts)
+      {renderer, blockers} -> renderer.render(%{issue | blocked_by: blockers}, opts)
       nil -> ""
     end
   end
