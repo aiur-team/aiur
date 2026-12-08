@@ -154,7 +154,7 @@ defmodule Aiur.Orchestrator.Dispatcher.ApprovedWork do
     case guarded(fn -> Keyword.get(sources, :decisions, &decisions/0).() end) do
       decisions when is_list(decisions) ->
         decisions
-        |> Enum.filter(&(&1.decision_status in @answered and &1.active_action_id not in shown))
+        |> Enum.filter(&(&1.decision_status in @answered))
         |> Enum.map(&{Commands.override_target_ticket(&1).identifier, &1, Decision.active_answer(&1)})
         |> Enum.filter(fn {ticket, _decision, answer} -> ticket in tickets and not is_nil(answer) end)
         |> Enum.sort_by(fn {_ticket, _decision, answer} -> answer.accepted_at end, {:desc, DateTime})
