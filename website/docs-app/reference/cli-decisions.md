@@ -24,7 +24,7 @@ Use the same proposal and receipt for a write.
 
 `aiur ticket consolidate <id> <id> --reason <text> [--into <id>] [--json]` folds a confirmed true duplicate into one surviving ticket (daemon required). Running it is the confirmation: overlap review never closes a ticket itself, and partial overlap ("extend #X") should not be consolidated.
 
-Without `--into`, the ticket with an open PR survives, then the one already being worked, then the lower number. The survivor gets a comment with the duplicate's requirements and links to its comments, Commands and PRs, and takes over its `blocked_by` edges in both directions.
+Without `--into`, the ticket with an open PR survives, then the one already being worked, then the lower number. The survivor gets a comment with the duplicate's requirements, links to its comments and PRs, and the IDs of its Commands, and takes over its `blocked_by` edges in both directions.
 
 The duplicate is then closed as a duplicate of the survivor and labelled cancelled; its PRs stay open for you to close or reuse. A failed step stops the run, so fix the cause and run it again.
 

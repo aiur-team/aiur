@@ -10,8 +10,8 @@ defmodule Aiur.TicketConsolidation.Summary do
   def marker(duplicate), do: "<!-- aiur-consolidated:#{duplicate} -->"
 
   @doc "The survivor's note. Comments are linked, not copied, so their authorship is not lost."
-  @spec build(map(), [map()], [map()], keyword()) :: String.t()
-  def build(duplicate, comments, decisions, opts) do
+  @spec build(map(), [map()], keyword()) :: String.t()
+  def build(duplicate, decisions, opts) do
     """
     #{marker(duplicate.id)}
     **Consolidated duplicate ##{duplicate.id}**: #{safe(duplicate.issue.title)}
@@ -22,7 +22,7 @@ defmodule Aiur.TicketConsolidation.Summary do
     #{quoted(duplicate.issue.description)}
 
     ### Comments
-    #{list(Enum.map(comments, &comment/1))}
+    #{list(Enum.map(duplicate.comments, &comment/1))}
 
     ### Decisions
     #{list(Enum.map(decisions, &decision/1))}
@@ -36,7 +36,7 @@ defmodule Aiur.TicketConsolidation.Summary do
 
   defp decision(decision) do
     status = if decision.answer, do: "answered", else: to_string(decision.decision_status)
-    "[#{safe(String.slice(decision.question, 0, 160))}](/commands/#{URI.encode_www_form(decision.decision_id)}) (#{status})"
+    "#{safe(String.slice(decision.question, 0, 160))} (#{status}; `aiur command #{decision.decision_id}`)"
   end
 
   defp list([]), do: "None."

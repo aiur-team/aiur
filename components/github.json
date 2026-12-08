@@ -50,6 +50,7 @@
     "Aiur.GitHub.IssueClose",
     "Aiur.GitHub.IssueCreation",
     "Aiur.GitHub.IssueDependencies",
+    "Aiur.GitHub.ReferencingPullRequests",
     "Aiur.GitHub.IssuePayload",
     "Aiur.GitHub.IssueReader",
     "Aiur.GitHub.IssueRelationships",

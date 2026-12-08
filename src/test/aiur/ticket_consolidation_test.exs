@@ -9,7 +9,7 @@ defmodule Aiur.TicketConsolidationTest do
     def fetch_issue_states_by_ids([id]), do: {:ok, [get(id).issue]}
     def fetch_classified_issue_comments(id), do: {:ok, get(id).comments}
     def blocked_by(id), do: {:ok, get(id).blocked_by}
-    def create_comment(id, body), do: put(id, :comments, get(id).comments ++ [%{"body" => body}])
+    def create_comment(id, body), do: put(id, :comments, get(id).comments ++ [%{"body" => body, "author_association" => "OWNER"}])
     def update_issue_state(id, state, _opts), do: put(id, :issue, %{get(id).issue | state: state})
 
     def get(id), do: Process.get({:ticket, id})
@@ -71,7 +71,7 @@ defmodule Aiur.TicketConsolidationTest do
     refute summary =~ "@kim"
     refute summary =~ "<!-- hidden"
     assert summary =~ "https://github.test/c/1 by `kim`"
-    assert summary =~ "[Which store?](/commands/dec_1) (answered)"
+    assert summary =~ "Which store? (answered; `aiur command dec_1`)"
     assert summary =~ "#90 (closed)"
 
     assert FakeTracker.get("10").blocked_by == ["7"]
@@ -94,6 +94,31 @@ defmodule Aiur.TicketConsolidationTest do
 
     assert {:error, {:decisions, {:picked, "10"}}} = TicketConsolidation.consolidate(opts(pulls_fun: pulls, decisions_fun: stop))
     assert {:error, {:decisions, {:picked, "11"}}} = TicketConsolidation.consolidate(opts(pulls_fun: pulls, into: 10, decisions_fun: stop))
+  end
+
+  test "a rerun keeps the survivor that already holds the summary" do
+    failing = opts(into: 11, blocking_fun: fn "10" -> {:ok, ["12"]} end, decisions_fun: fn "10" -> {:ok, []} end, declare_fun: fn _, _ -> {:error, :boom} end)
+    FakeTracker.put("10", :blocked_by, ["7"])
+    assert {:error, {:dependencies, :boom}} = TicketConsolidation.consolidate(failing)
+
+    rerun = opts(blocking_fun: fn "10" -> {:ok, []} end, decisions_fun: fn "10" -> {:ok, []} end)
+    assert {:ok, %{survivor: "11", duplicate: "10"}} = TicketConsolidation.consolidate(rerun)
+  end
+
+  test "drops the duplicate's edge to the survivor before declaring others" do
+    FakeTracker.put("11", :blocked_by, ["10"])
+    test = self()
+
+    log = fn kind ->
+      fn dependent, blocker ->
+        send(test, {:edge, kind, dependent, blocker})
+        {:ok, kind}
+      end
+    end
+
+    assert {:ok, _} = TicketConsolidation.consolidate(opts(declare_fun: log.(:declare), unblock_fun: log.(:unblock)))
+    assert_received {:edge, first_kind, first_dependent, first_blocker}
+    assert {first_kind, first_dependent, first_blocker} == {:unblock, "11", "10"}
   end
 
   test "refuses a closed ticket before writing" do

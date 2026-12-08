@@ -12,12 +12,13 @@ defmodule Aiur.TicketConsolidation do
 
   alias Aiur.CodeHost
   alias Aiur.DecisionStore
-  alias Aiur.GitHub.{Access, Client, IssueClose, IssueDependencies}
+  alias Aiur.GitHub.{Access, Client, IssueClose, IssueDependencies, ReferencingPullRequests}
   alias Aiur.Orchestrator.TicketTransition
   alias Aiur.TicketConsolidation.Summary
 
   @options [:id, :other, :into, :reason, :by, :json, :error_fun, :tracker, :pulls_fun, :decisions_fun, :blocking_fun, :declare_fun, :unblock_fun, :close_fun]
   @active_states ~w(in-progress ci-wait human-review rework merging)
+  @trusted ~w(OWNER MEMBER COLLABORATOR)
 
   @spec run(keyword()) :: 0 | 1
   def run(opts) do
@@ -41,11 +42,10 @@ defmodule Aiur.TicketConsolidation do
          {:ok, first} <- ticket(tracker, opts[:id], opts),
          {:ok, second} <- ticket(tracker, opts[:other], opts),
          {:ok, survivor, duplicate} <- pick(first, second, opts[:into]),
-         {:ok, comments} <- step(:comments, tracker.fetch_classified_issue_comments(duplicate.id)),
          {:ok, decisions} <- step(:decisions, Keyword.get(opts, :decisions_fun, &decisions/1).(duplicate.id)),
          {:ok, blockers} <- step(:blocked_by, tracker.blocked_by(duplicate.id)),
          {:ok, dependents} <- step(:blocking, Keyword.get(opts, :blocking_fun, &blocking/1).(duplicate.id)),
-         :ok <- carry_context(tracker, survivor, duplicate, comments, decisions, opts),
+         :ok <- carry_context(tracker, survivor, duplicate, decisions, opts),
          :ok <- move_edges(survivor.id, duplicate.id, blockers, dependents, opts),
          :ok <- close(tracker, survivor, duplicate, opts) do
       {:ok, %{survivor: survivor.id, duplicate: duplicate.id, blocked_by: blockers -- [survivor.id], dependents: dependents -- [survivor.id]}}
@@ -70,8 +70,9 @@ defmodule Aiur.TicketConsolidation do
 
     with {:ok, closure} <- step(:read, tracker.issue_closure(id, 1)),
          {:ok, [issue | _]} <- step(:read, tracker.fetch_issue_states_by_ids([id])),
-         {:ok, pulls} <- step(:pull_requests, Keyword.get(opts, :pulls_fun, &pulls/1).(id)) do
-      {:ok, %{id: id, number: number, issue: issue, pulls: pulls, closure: closure}}
+         {:ok, pulls} <- step(:pull_requests, Keyword.get(opts, :pulls_fun, &pulls/1).(id)),
+         {:ok, comments} <- step(:comments, tracker.fetch_classified_issue_comments(id)) do
+      {:ok, %{id: id, number: number, issue: issue, pulls: pulls, closure: closure, comments: comments}}
     else
       {:ok, []} -> {:error, {:not_found, id}}
       error -> error
@@ -81,7 +82,7 @@ defmodule Aiur.TicketConsolidation do
   # The ticket with an open PR keeps the most work, then the one already being worked, then the older one.
   defp pick(first, second, into) do
     [survivor, duplicate] =
-      case into do
+      case into || summarized(first, second) do
         nil -> Enum.sort_by([first, second], &{!open_pull?(&1), &1.issue.state not in @active_states, &1.number})
         number -> Enum.sort_by([first, second], &(&1.number != number))
       end
@@ -94,29 +95,41 @@ defmodule Aiur.TicketConsolidation do
     end
   end
 
-  defp open_pull?(ticket), do: Enum.any?(ticket.pulls, &(&1.state == :open))
-
-  defp carry_context(tracker, survivor, duplicate, comments, decisions, opts) do
-    marker = Summary.marker(duplicate.id)
-
-    with {:ok, existing} <- step(:comments, tracker.fetch_classified_issue_comments(survivor.id)) do
-      if Enum.any?(existing, &String.contains?(&1["body"] || "", marker)),
-        do: :ok,
-        else: step(:summary, tracker.create_comment(survivor.id, Summary.build(duplicate, comments, decisions, opts)))
+  # An earlier partial run already chose: keep the ticket that holds the other's summary.
+  defp summarized(first, second) do
+    cond do
+      summary?(first, second) -> first.number
+      summary?(second, first) -> second.number
+      true -> nil
     end
   end
 
-  # The survivor's own edge to the duplicate goes first so it cannot read as a cycle.
+  # Only a trusted author's marker counts, so an outside comment cannot suppress the summary.
+  defp summary?(holder, other) do
+    marker = Summary.marker(other.id)
+    Enum.any?(holder.comments, &(&1["author_association"] in @trusted and String.contains?(&1["body"] || "", marker)))
+  end
+
+  defp open_pull?(ticket), do: Enum.any?(ticket.pulls, &(&1.state == :open))
+
+  defp carry_context(tracker, survivor, duplicate, decisions, opts) do
+    if summary?(survivor, duplicate),
+      do: :ok,
+      else: step(:summary, tracker.create_comment(survivor.id, Summary.build(duplicate, decisions, opts)))
+  end
+
+  # Edges between the two tickets go first so they cannot read as a cycle.
   # Elsewhere the new edge is written before the old one is removed, so no dependent is left unheld.
   defp move_edges(survivor, duplicate, blockers, dependents, opts) do
     declare = Keyword.get(opts, :declare_fun, &IssueDependencies.declare/2)
     unblock = Keyword.get(opts, :unblock_fun, &IssueDependencies.unblock/2)
 
     own = for ^survivor <- dependents, do: {unblock, survivor, duplicate}
+    reverse = for ^survivor <- blockers, do: {unblock, duplicate, survivor}
     inherited = for blocker <- blockers, blocker != survivor, do: {declare, survivor, blocker}
     moved = Enum.flat_map(dependents -- [survivor], &[{declare, &1, survivor}, {unblock, &1, duplicate}])
 
-    Enum.reduce_while(own ++ inherited ++ moved, :ok, &write_edge/2)
+    Enum.reduce_while(own ++ reverse ++ inherited ++ moved, :ok, &write_edge/2)
   end
 
   defp write_edge({write, dependent, blocker}, :ok) do
@@ -142,15 +155,13 @@ defmodule Aiur.TicketConsolidation do
 
   defp pulls(id) do
     with {:ok, open} <- CodeHost.fetch_open_pull_requests_for_branch(id),
-         {:ok, latest} <- Aiur.Tracker.ticket_pull_request(id) do
-      open = Enum.map(open, &%{number: &1["number"] || &1[:number], state: :open})
-      {:ok, Enum.uniq_by(open ++ delivered(latest), & &1.number)}
+         {:ok, referencing} <- ReferencingPullRequests.list(id) do
+      own = Enum.map(open, &%{number: &1["number"], state: :open})
+      # Only the ticket's own branch counts as its open work; another open PR may just mention it.
+      mentioned = Enum.map(referencing, &if(&1.state == :open, do: %{&1 | state: :referenced}, else: &1))
+      {:ok, Enum.uniq_by(own ++ mentioned, & &1.number)}
     end
   end
-
-  defp delivered(%{number: number, merged?: true}), do: [%{number: number, state: :merged}]
-  defp delivered(%{number: number, state: state}), do: [%{number: number, state: state}]
-  defp delivered(_none), do: []
 
   defp decisions(id) do
     {:ok, Enum.filter(DecisionStore.list(), &(to_string(&1.ticket[:identifier]) == id))}
@@ -185,6 +196,7 @@ defmodule Aiur.TicketConsolidation do
   defp error(:invalid_reason), do: "--reason requires 1..500 characters"
   defp error({:closed, id}), do: "ticket ##{id} is closed; consolidation needs both tickets open"
   defp error({:not_found, id}), do: "ticket ##{id} was not found"
+  defp error({:blocked_by, :external_edge}), do: "the duplicate has a blocker in another repository; move it to the other ticket and remove it by hand, then run this again"
   defp error({step, reason}), do: "consolidation stopped at #{step}: #{inspect(reason)}; fix the cause and run it again"
   defp error(reason), do: inspect(reason)
 end
