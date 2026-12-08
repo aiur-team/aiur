@@ -261,7 +261,9 @@ example `smart: claude/default=41% expiring (resets in 9h with 23% unused)`.
 order(smart, 3m ago): claude/default expiring [41% left, resets 9h, 2.1%/h, waste 22%] > codex at_risk [18% left, resets 5d, 4.0%/h, dry in 4.5h] > deepseek unknown [stale 47m]; static: codex, claude/default, deepseek
 ```
 
-The first word is the policy (`smart` or `headroom`) and the age is when the order was computed. Entries run best first with their class and the figures behind it; `static` is the `agent.priority` order. An account the capacity policy holds or defers is listed only under `static`. A figure that is not known prints `unknown`, never `0`. The same data is `selection` in `aiur capacity --json`.
+The first word is the policy (`smart` or `headroom`) and the age is when the order was computed. Entries run best first with their class and the figures behind it; `static` is the `agent.priority` order. An account the capacity policy holds or defers is listed only under `static`.
+
+A figure that is not known prints `unknown`, never `0`. The same data is `selection` in `aiur capacity --json`.
 
 ## Machine capacity across projects
 
