@@ -40,16 +40,11 @@ defmodule Aiur.Commands.SettledAnswers.Files do
     |> Path.join(pattern)
     |> Path.wildcard()
     |> Enum.sort()
-    |> Enum.map(fn path ->
-      scope =
-        path
-        |> Path.relative_to(root)
-        |> Path.split()
-        |> Enum.zip(parts)
-        |> Enum.flat_map(fn {segment, part} -> if String.contains?(part, ["*", "?", "{"]), do: [String.downcase(segment)], else: [] end)
+    |> Enum.map(&{&1, wildcard_segments(Path.relative_to(&1, root), parts)})
+  end
 
-      {path, scope}
-    end)
+  defp wildcard_segments(relative, parts) do
+    for {segment, part} <- Enum.zip(Path.split(relative), parts), String.contains?(part, ["*", "?", "{"]), do: String.downcase(segment)
   end
 
   # `docs/*/decisions.json` holds one list per game or feature, and their ids and
