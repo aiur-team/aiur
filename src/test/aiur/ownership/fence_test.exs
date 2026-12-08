@@ -129,8 +129,42 @@ defmodule Aiur.Ownership.FenceTest do
 
       renewed = %{@leased | heartbeat_at: "2026-11-08T00:20:00Z", lease_expires_at: "2026-11-08T00:50:00Z"}
       Agent.update(ref, fn _ -> renewed end)
-      :ok = Fence.register(%{identifier: "42"}, renewed, fence)
+      :ok = Fence.renewed(%{identifier: "42"}, renewed, fence)
+      assert {:ok, ^renewed} = Fence.registered("42", fence)
       assert {:ok, _} = check_at(fence, 1, ~U[2026-11-08 00:29:00Z])
+    end
+
+    test "a heartbeat finishing after the run ended, or for another epoch, registers nothing" do
+      {:ok, ref} = Agent.start_link(fn -> @leased end)
+      {fence, _} = start_fence(ref)
+      :ok = Fence.register(%{identifier: "42"}, @leased, fence)
+      :ok = Fence.renewed(%{identifier: "42"}, %{@leased | epoch: 4}, fence)
+      assert {:ok, @leased} = Fence.registered("42", fence)
+
+      Fence.unregister("42", fence)
+      :ok = Fence.renewed(%{identifier: "42"}, @leased, fence)
+      assert Fence.registered("42", fence) == :error
+    end
+
+    test "the timer stops a run whose lease is expiring without any GitHub read or guard call" do
+      test_pid = self()
+      read = fn _, _, _ -> send(test_pid, :read) && {:unknown, :unreachable} end
+      notify = fn id, epoch, project -> send(test_pid, {:ownership_moved, id, epoch, project}) end
+      clock = fn -> ~U[2026-11-08 00:28:30Z] end
+
+      {:ok, fence} =
+        Fence.start_link(name: nil, read_fun: read, notify: notify, clock: clock, renew_interval_ms: 10, renew_fun: &send(test_pid, {:renew, &1}))
+
+      Aiur.Project.Context.put(%Aiur.Project{id: "Acme/Games", repo: "acme/games", config_path: "/c", state_root: "/s"})
+      :ok = Fence.register(%{identifier: "42"}, @leased, fence)
+      :ok = Fence.register(%{identifier: "43"}, %{@leased | lease_expires_at: "2026-11-08T00:45:00Z"}, fence)
+      Aiur.Project.Context.delete()
+
+      assert_receive {:ownership_moved, "42", 3, "Acme/Games"}, 1_000
+      assert_receive {:renew, "43"}, 1_000
+      refute_receive {:ownership_moved, "42", _, _}, 50
+      refute_received {:renew, "42"}
+      refute_received :read
     end
 
     test "a pre-lease record never self-fences" do
@@ -143,7 +177,7 @@ defmodule Aiur.Ownership.FenceTest do
       test_pid = self()
       read = fn _, _, _ -> {:ok, %{record: @leased}} end
       renew = fn id -> send(test_pid, {:renew, id}) end
-      {:ok, fence} = Fence.start_link(name: nil, read_fun: read, notify: fn _, _ -> :ok end, renew_interval_ms: 10, renew_fun: renew)
+      {:ok, fence} = Fence.start_link(name: nil, read_fun: read, notify: fn _, _ -> :ok end, clock: fn -> ~U[2026-11-08 00:05:00Z] end, renew_interval_ms: 10, renew_fun: renew)
       :ok = Fence.register(%{identifier: "42"}, @leased, fence)
       :ok = Fence.register(%{identifier: "43"}, @leased, fence)
 

@@ -32,10 +32,24 @@ defmodule Aiur.Ownership.Fence do
   @spec child_specs() :: [module()]
   def child_specs, do: if(Ownership.enabled?(), do: [__MODULE__], else: [])
 
-  @doc "Records the claim an agent starts under. `issue` supplies the identifier and repository."
+  @doc """
+  Records the claim an agent starts under. `issue` supplies the identifier and repository. The
+  caller's project is kept with it, so a stop notice reaches that project's orchestrator.
+  """
   @spec register(Aiur.Issue.t(), Ownership.Record.t(), GenServer.server()) :: :ok
   def register(issue, record, server \\ __MODULE__) do
-    GenServer.call(server, {:register, to_string(issue.identifier), record})
+    GenServer.call(server, {:register, to_string(issue.identifier), record, Aiur.Project.Context.current_id()})
+  catch
+    :exit, _ -> :ok
+  end
+
+  @doc """
+  Replaces the registered claim with its renewed lease, only while the same run (same epoch) is
+  still registered: a heartbeat that finishes after the run ended registers nothing.
+  """
+  @spec renewed(map(), Ownership.Record.t(), GenServer.server()) :: :ok
+  def renewed(issue, record, server \\ __MODULE__) do
+    GenServer.call(server, {:renewed, to_string(issue.identifier), record})
   catch
     :exit, _ -> :ok
   end
@@ -67,12 +81,14 @@ defmodule Aiur.Ownership.Fence do
     {:ok,
      %{
        registered: %{},
+       projects: %{},
        reads: %{},
        notified: MapSet.new(),
        read_fun: Keyword.get(opts, :read_fun, &GitHubRef.read/3),
-       notify: Keyword.get(opts, :notify, &notify_orchestrator/2),
+       notify: Keyword.get(opts, :notify, &notify_orchestrator/3),
        renew_interval_ms: interval,
-       renew_fun: Keyword.get(opts, :renew_fun, &renew_lease/1)
+       renew_fun: Keyword.get(opts, :renew_fun, &renew_lease/1),
+       clock: Keyword.get(opts, :clock, &DateTime.utc_now/0)
      }}
   end
 
@@ -82,16 +98,26 @@ defmodule Aiur.Ownership.Fence do
   # Runs in its own task: the heartbeat reads this fence and may write the ref.
   defp renew_lease(id), do: LeaseGate.heartbeat(%{identifier: id, labels: []})
 
-  defp notify_orchestrator(id, epoch) do
-    case GenServer.whereis(Aiur.Project.whereis(Aiur.Orchestrator)) do
+  defp notify_orchestrator(id, epoch, project_id) do
+    case GenServer.whereis(Aiur.Project.whereis(Aiur.Orchestrator, project_id)) do
       nil -> :ok
       pid -> send(pid, {:ownership_moved, id, epoch})
     end
   end
 
   @impl true
-  def handle_call({:register, id, record}, _from, state) do
-    {:reply, :ok, %{state | registered: Map.put(state.registered, id, record), reads: Map.delete(state.reads, id)}}
+  def handle_call({:register, id, record, project_id}, _from, state) do
+    {:reply, :ok, %{state | registered: Map.put(state.registered, id, record), projects: Map.put(state.projects, id, project_id), reads: Map.delete(state.reads, id)}}
+  end
+
+  def handle_call({:renewed, id, record}, _from, state) do
+    case Map.fetch(state.registered, id) do
+      {:ok, %{epoch: epoch}} when epoch == record.epoch ->
+        {:reply, :ok, %{state | registered: Map.put(state.registered, id, record), reads: Map.delete(state.reads, id)}}
+
+      _ended_or_moved ->
+        {:reply, :ok, state}
+    end
   end
 
   def handle_call({:registered, id}, _from, state), do: {:reply, Map.fetch(state.registered, id), state}
@@ -116,21 +142,37 @@ defmodule Aiur.Ownership.Fence do
     if MapSet.member?(state.notified, key) do
       state
     else
-      state.notify.(id, record.epoch)
+      notify(state, id, record.epoch)
       %{state | notified: MapSet.put(state.notified, key)}
     end
   end
 
   defp notify_moved(state, _id, _record, _verdict), do: state
 
-  @impl true
-  def handle_cast({:unregister, id}, state) do
-    {:noreply, %{state | registered: Map.delete(state.registered, id), reads: Map.delete(state.reads, id)}}
-  end
+  defp notify(%{notify: fun}, id, epoch) when is_function(fun, 2), do: fun.(id, epoch)
+  defp notify(%{notify: fun, projects: projects}, id, epoch), do: fun.(id, epoch, Map.get(projects, id))
 
   @impl true
+  def handle_cast({:unregister, id}, state) do
+    {:noreply, %{state | registered: Map.delete(state.registered, id), projects: Map.delete(state.projects, id), reads: Map.delete(state.reads, id)}}
+  end
+
+  # Expiry is enforced here from the registered lease alone, with no GitHub read, so a run whose
+  # renewals fail (GitHub unreachable from this machine) stops even if its agent never hits a guard.
+  @impl true
   def handle_info(:renew_leases, state) do
-    Enum.each(Map.keys(state.registered), fn id -> Task.start(fn -> state.renew_fun.(id) end) end)
+    now = state.clock.()
+
+    state =
+      Enum.reduce(state.registered, state, fn {id, record}, acc ->
+        if Lease.expiring?(record, now) do
+          notify_moved(acc, id, record, {:moved, %{owner: record.gateway_label, epoch: record.epoch, state: "lease_expiring"}})
+        else
+          Task.start(fn -> acc.renew_fun.(id) end)
+          acc
+        end
+      end)
+
     schedule_renewal(state.renew_interval_ms)
     {:noreply, state}
   end

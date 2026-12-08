@@ -130,7 +130,7 @@ defmodule Aiur.Ownership.LeaseGate do
 
     case heartbeat.(mine.repo, mine.ticket, observed, Keyword.take(opts, [:now])) do
       {:won, record} ->
-        Keyword.get(opts, :lease_register_fun, &Fence.register/2).(issue, record)
+        Keyword.get(opts, :lease_register_fun, &Fence.renewed/2).(issue, record)
         {:renewed, record}
 
       other ->
