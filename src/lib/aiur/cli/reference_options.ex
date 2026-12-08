@@ -67,7 +67,8 @@ defmodule Aiur.CLI.ReferenceOptions do
      "Queues the named IDs and asks GitHub to remove `agent:todo` from other pending tickets. " <>
        "It is GitHub-only, is bounded to 50 cleanup targets, and stops after three consecutive " <>
        "rate-limit failures. Removing `agent:todo` from a promoted queue member creates an external " <>
-       "hold, cleared with `aiur queue release`. Cleanup is skipped if a requested ID fails, so the " <>
+       "hold, cleared by restoring `agent:todo` or with `aiur queue release`. Pausing or parking the " <>
+       "member does not create one. Cleanup is skipped if a requested ID fails, so the " <>
        "operation does not silently dequeue work after a bad request.", "aiur --todo 142 --only"},
     {@acknowledgement_switch, "aiur --i-understand-that-this-will-be-running-without-the-usual-guardrails", "Required by the release parser; the launcher inserts it for normal run commands.",
      "aiur run --i-understand-that-this-will-be-running-without-the-usual-guardrails"},
