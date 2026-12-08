@@ -9,6 +9,7 @@ defmodule Aiur.AgentRunner.StoppedSessionPromptTest do
     File.mkdir_p!(workspace)
     {_, 0} = System.cmd("git", ["-C", workspace, "init", "--quiet"])
     {_, 0} = System.cmd("git", ["-C", workspace, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "initial", "--quiet"])
+    File.write!(Path.join([workspace, ".git", "info", "exclude"]), "logs/\n")
     Enum.each(1..1_000, fn number -> File.write!(Path.join(workspace, "untracked-#{number}.txt"), "") end)
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(workspace) end)
 

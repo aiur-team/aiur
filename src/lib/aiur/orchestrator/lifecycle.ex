@@ -37,6 +37,7 @@ defmodule Aiur.Orchestrator.Lifecycle do
     WorkspaceCleanup
   }
 
+  alias Aiur.Orchestrator.StatusReport.HumanWait
   alias Aiur.Project.Context
 
   @poll_transition_render_delay_ms 20
@@ -279,7 +280,7 @@ defmodule Aiur.Orchestrator.Lifecycle do
         tick_token: nil
     }
 
-    state = StatusReport.sync_waiting_for_human_episodes(state, DateTime.utc_now())
+    state = HumanWait.schedule(state, DateTime.utc_now())
     StatusReport.notify_dashboard(state)
     :ok = schedule_poll_cycle_start()
     {:noreply, state}

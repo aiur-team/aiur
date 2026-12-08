@@ -1,7 +1,6 @@
 defmodule AiurWeb.Build.IndexReader do
   @moduledoc false
   alias Aiur.BuildOrder.{Index, Metadata}
-  alias Aiur.Orchestrator.WaitingReason.Dispatch
   alias AiurWeb.Build.{Freshness, NowRows, PackRead, PlannedRows, ProgressPRFacts}
   alias AiurWeb.BuildOrder.PlanningSource.PackLoader
   alias AiurWeb.OperatorControlCenter.PayloadLoader
@@ -24,7 +23,6 @@ defmodule AiurWeb.Build.IndexReader do
     now =
       read_part(:now, dirty, parts, fn -> read_now(repo, todo_ids, opts) end)
 
-    now = attach_now_waits(now)
     parts = Map.put(parts, :now, now)
     active = MapSet.new(producer_rows(now), & &1.num)
     context = Index.planning_context(parts, active)
@@ -32,10 +30,9 @@ defmodule AiurWeb.Build.IndexReader do
     planned =
       read_part(:planned, dirty, parts, fn ->
         PlannedRows.build(parts[:queue], context.history_snapshot, active: active, todo_label: context.todo_label, capacity: capacity_reasons(now))
-        |> attach_dispatch_waits(now)
       end)
 
-    nq = read_part(:not_queued, dirty, parts, fn -> attach_dispatch_waits(context.not_queued, now) end)
+    nq = read_part(:not_queued, dirty, parts, fn -> context.not_queued end)
     parts = parts |> Map.put(:planned, planned) |> Map.put(:not_queued, nq)
     Map.put(parts, :packs, fn index -> PackRead.read(index, opts) end)
   end
@@ -109,8 +106,9 @@ defmodule AiurWeb.Build.IndexReader do
 
   defp merge_dispatch_waits(units, statuses, {owner, repo}) do
     Enum.reduce(statuses, units, fn
-      %{tracker_identity: %{owner: ^owner, repository: ^repo, identifier: id}, dispatch_wait: wait}, rows ->
-        Map.update(rows, id, %{dispatch_wait: wait}, &Map.put(&1, :dispatch_wait, wait))
+      %{tracker_identity: %{owner: ^owner, repository: ^repo, identifier: id}} = status, rows ->
+        facts = Map.take(status, [:dispatch_wait, :lifecycle_status])
+        Map.update(rows, id, facts, &Map.merge(&1, facts))
 
       _status, rows ->
         rows
@@ -136,27 +134,6 @@ defmodule AiurWeb.Build.IndexReader do
 
   defp capacity_reasons(_now), do: %{}
 
-  defp attach_now_waits(%{rows: rows, unit_rows: unit_rows} = now) do
-    %{now | rows: Map.new(rows, fn {id, row} -> {id, put_dispatch_wait(row, unit_rows)} end)}
-  end
-
-  defp attach_now_waits(now), do: now
-
-  defp attach_dispatch_waits(%{rows: rows} = part, %{unit_rows: unit_rows}) do
-    %{part | rows: Enum.map(rows, &put_dispatch_wait(&1, unit_rows))}
-  end
-
-  defp attach_dispatch_waits(part, _now), do: part
-
-  defp put_dispatch_wait(row, unit_rows) do
-    with %{dispatch_wait: %{} = wait} <- unit_rows[to_string(row.num)],
-         text when is_binary(text) <- Dispatch.render(wait) do
-      Map.put(row, :dispatch_wait, String.slice(text, 0, 400))
-    else
-      _ -> row
-    end
-  end
-
   defp producer_rows(%{rows: rows}) when is_map(rows), do: Map.values(rows)
   defp producer_rows(_), do: []
 
@@ -177,6 +154,7 @@ defmodule AiurWeb.Build.IndexReader do
     %{
       identity: identity,
       labels: Map.get(summary, :labels, []),
+      reason_labels: Map.get(summary, :reason_labels),
       runtime: %{
         bucket: bucket,
         work_state: Map.get(summary, :work_state, :working),

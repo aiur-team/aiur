@@ -8,6 +8,7 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
   alias Aiur.Events.GithubKeys
   alias Aiur.GitHub.Access
   alias Aiur.Issue
+  alias Aiur.Orchestrator.Dispatcher.Budgets
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.IssueSync.AttentionSnapshot
   alias Aiur.Orchestrator.State
@@ -181,12 +182,12 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
     if MapSet.member?(state.observed_error_alerts, issue.id) or active_attention?(state, topic) do
       mark_observed_error_alert(state, issue.id, cause)
     else
-      message = observed_error_alert_message(cause)
+      message = observed_error_alert_message(state, issue, cause)
 
       case Signal.alert(topic,
              issue: issue,
              worker_host: State.WorkerHost.running_worker_host(state, issue.id),
-             reason: message,
+             message: message,
              needs_attention: true,
              severity: "warning",
              central: true
@@ -213,7 +214,7 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
         case Signal.alert("#{topic}.resolved",
                issue: issue,
                worker_host: State.WorkerHost.running_worker_host(state, issue.id),
-               reason: "Tracker moved the ticket out of agent:error; the observed error condition is resolved.",
+               message: "The observed ticket error condition has resolved.",
                needs_attention: false,
                severity: "info",
                central: true
@@ -289,10 +290,9 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
 
   defp persisted_latch_status(_maximum, _issue_id), do: :inactive
 
-  defp observed_error_alert_message(:lifetime_latch),
-    do: "Agent remains in error because its lifetime dispatch latch is still active; Executor action is required."
+  defp observed_error_alert_message(state, issue, :lifetime_latch), do: Budgets.lifetime_attention_message(state, issue)
 
-  defp observed_error_alert_message(_cause),
+  defp observed_error_alert_message(_state, _issue, _cause),
     do:
       "Tracker observed agent:error without a specialized local cause; the ticket needs Executor review. " <>
         "This condition will not clear on its own until the ticket is moved out of error."

@@ -149,6 +149,8 @@ if System.get_env("AIUR_BUILD_ORDER_DEMO") in ~w(1 true) do
 end
 
 if config_env() == :test do
+  # #8746: tests drive the no-change cap without waiting out the wall-clock floor.
+  config :aiur, :noop_floor_ms, 0
   config :aiur, :dashboard_secret_root, Path.join(System.tmp_dir!(), "aiur-dashboard-secret-tests-#{System.unique_integer([:positive])}")
 
   config :aiur, AiurWeb.Endpoint,

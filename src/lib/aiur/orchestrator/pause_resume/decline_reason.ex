@@ -56,6 +56,7 @@ defmodule Aiur.Orchestrator.PauseResume.DeclineReason do
   def resume_decline_reason(:already_running, _issue, _state, _opts), do: :already_claimed
   def resume_decline_reason(:auto_resume_pending, _issue, _state, _opts), do: :auto_resume_pending
   def resume_decline_reason(:retry_backoff, _issue, _state, _opts), do: :dispatch_retry_scheduled
+  def resume_decline_reason(:claim_churn_backoff, _issue, _state, _opts), do: :claim_churn_backoff
   def resume_decline_reason(:dispatch_pending, _issue, _state, _opts), do: :already_claimed
   def resume_decline_reason(:model_fallback_waiting, _issue, _state, _opts), do: :all_model_backends_limited
   def resume_decline_reason(:workspace_ownership_waiting, _issue, _state, _opts), do: :workspace_ownership_waiting

@@ -64,6 +64,7 @@
     "Aiur.GitHub.OpenIssueListing",
     "Aiur.GitHub.OpenIssueSnapshot",
     "Aiur.GitHub.PollSnapshots",
+    "Aiur.GitHub.Publication",
     "Aiur.GitHub.PullRequestHeadUpdate",
     "Aiur.GitHub.PullRequests",
     "Aiur.GitHub.PullRequests.CommitCiStatus",

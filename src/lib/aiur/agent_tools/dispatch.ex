@@ -9,13 +9,14 @@ defmodule Aiur.AgentTools.Dispatch do
   alias Aiur.AgentTools.{Feature, HistoryExport, Lane}
   alias Aiur.AgentTools.LinearGraphQL
   alias Aiur.AgentTools.NoChange
+  alias Aiur.AgentTools.Publish
   alias Aiur.AgentTools.ReadMessages
   alias Aiur.AgentTools.Response
   alias Aiur.AgentTools.ReviewThreads
   alias Aiur.AgentTools.Subscriptions
   alias Aiur.AgentTools.{TicketFollowUp, TicketState}
 
-  @handlers [LinearGraphQL, ReviewThreads, EmitAlert, EmitEvent, Subscriptions, Blockers, TicketState, NoChange, Lane, Feature, ReadMessages, HistoryExport, TicketFollowUp]
+  @handlers [LinearGraphQL, ReviewThreads, EmitAlert, EmitEvent, Subscriptions, Blockers, TicketState, NoChange, Publish, Lane, Feature, ReadMessages, HistoryExport, TicketFollowUp]
 
   @spec execute(String.t() | nil, term(), keyword()) :: map()
   def execute(tool, arguments, opts \\ []) do

@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.OperatorHoldSweep do
   alias Aiur.Instance.LeaderFence
   alias Aiur.{Issue, Project, TestTicketScope, Tracker}
   alias Aiur.Orchestrator.OperatorHolds
+  alias Aiur.TicketLedger.HoldSchedule
 
   @interval_ms :timer.minutes(5)
   @max_snapshot_age_ms :timer.minutes(20)
@@ -37,8 +38,8 @@ defmodule Aiur.Orchestrator.OperatorHoldSweep do
     with {:ok, %{prefix: prefix} = reader} <- Tracker.operator_hold_reader(),
          true <- LeaderFence.allowed?(),
          {:ok, rows, _observed_at} <- Tracker.open_issue_labels(@max_snapshot_age_ms) do
-      opts = Map.to_list(reader)
-      batch = batch(rows, prefix, cursor)
+      opts = reader |> Map.to_list() |> Keyword.put(:now, DateTime.utc_now())
+      batch = batch(rows, prefix, cursor, opts)
       Enum.each(batch, &reconcile(&1, prefix, opts))
       List.last(batch, %{id: nil}).id
     else
@@ -46,12 +47,19 @@ defmodule Aiur.Orchestrator.OperatorHoldSweep do
     end
   end
 
-  defp batch(rows, prefix, cursor) do
+  @doc false
+  @spec batch(Tracker.open_issue_label_map(), String.t(), String.t() | nil, keyword()) :: [Issue.t()]
+  def batch(rows, prefix, cursor, opts) do
+    now = Keyword.fetch!(opts, :now)
+
     issues =
-      for {id, %{labels: labels}} <- rows,
-          OperatorHolds.labels(labels, prefix) != [],
+      for {id, %{labels: labels} = row} <- rows,
+          markers = OperatorHolds.labels(labels, prefix),
+          markers != [],
           TestTicketScope.allowed_identifier?(id),
-          do: %Issue{id: id, identifier: id, labels: labels}
+          issue = %Issue{id: id, identifier: id, labels: labels, updated_at: row[:updated_at]},
+          HoldSchedule.due?(issue, markers, now, opts),
+          do: issue
 
     eligible = Enum.sort_by(issues, & &1.id)
     {processed, pending} = Enum.split_while(eligible, &(cursor != nil and &1.id <= cursor))

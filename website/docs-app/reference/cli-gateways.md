@@ -36,6 +36,61 @@ Workload is `active` (running agents), `idle`, or `unknown` unless the gateway i
 
 The hello answer contains `gateway_id`, `gateway_label`, `instance_key`, `build`, `tls_fingerprint_sha256` and `enrollment`. When configured, it also contains `capabilities`, a public list of names. [`server.gateway_hello`](./configuration-daemon) turns the endpoint off.
 
+## Reconciled repository state
+
+`aiur --gateway all status`, `aiur --gateway all agents`, and `aiur --gateway all commands` read a single view from the local daemon. Add `--json` to any of them for the same versioned envelope with gateway observations and repository rows.
+
+Each ticket appears once per repository. Its owner comes from the cached GitHub ownership ref, and the row also names the gateway that supplied it. Queue entries, Commands, alerts, and budget observations retain their source gateway.
+
+Each daemon pulls its registered peers' snapshots every ten seconds using conditional GETs with ETags. It gives each peer three seconds. Reads use the cache immediately and do not make GitHub requests. When a peer becomes unreachable, its most recent data remains visible with the time since its last answer. The cache lasts for the current daemon session.
+
+With no registered peers, the daemon rebuilds its own snapshot only after something reads it, so an idle daemon does no periodic work for this view.
+
+A peer is `unreachable` only when the connection fails or it misses its three seconds. A peer that answers with something unusable, such as a different gateway id, a TLS pin mismatch, or an invalid or oversized snapshot, shows `error`; an invalid URL or token file in its registry entry shows `error` too. A peer that refuses the credential shows `refused`.
+
+If this daemon's own snapshot build fails, the local gateway shows `error` and peers receive no snapshot until a build succeeds. A repository whose open-issue data is unavailable is reported `stale`, because its idle tickets may be missing.
+
+In text output, each repository lists a `Source` line per gateway with that gateway's freshness and data age. A ticket row whose source gateway is not `online`, or whose repository data is not `current`, ends with `STALE (<state>)`, for example `· Seen on nuc · STALE (unreachable)`.
+
+The authenticated `GET /api/v1/gateway/reconciled` endpoint serves the same view. Use `?gateway=<name-or-id>` to select a gateway. Peer-bound read credentials can fetch only this gateway's `GET /api/v1/gateway/snapshot`, subject to the receiving gateway's read grant.
+
+## Scripted gateway proofs
+
+| Syntax | What it checks | Runnable example |
+| --- | --- | --- |
+| `aiur gateway prove SUITE [--capture FILE] [--peer NAME]` | Runs proof probes and evaluates remaining observations. Use `--peer` for live gateway checks. | `aiur gateway prove gateways --capture gateways.json --peer nook` |
+| `aiur gateway prove gateways --peer NAME --grant-step STEP --instance LOCAL-KEY` | Requests native G4 or G10 confirmation from the explicitly selected local daemon. The reserved daemon is refused. | `aiur gateway prove gateways --peer pc --grant-step G4 --instance a1b2c3d4e5` |
+
+Use `ownership`, `gateways`, or `mvp` for `SUITE`. Bun must be on `PATH`.
+Run from within the Git checkout where you want the report. By default the
+runner reads `gateway-proof-<suite>.json` at the root of that checkout.
+
+The ownership suite can export transcripts directly from two workspace roots
+and read matching origin refs in a temporary Git repository. With `--peer`,
+the gateway and MVP suites run status, list, selector and wrong-pin checks.
+The unreachable pause uses a synthetic credential and a loopback address.
+
+The runner leaves live registry files and daemon processes unchanged.
+
+See the [capture format and runbooks](https://github.com/aiur-team/aiur/blob/main/docs/research/multi-gateway/proof-captures.md)
+for inputs for the soak, fault, and recovery phases.
+
+Each invocation writes a new file under `docs/research/multi-gateway/evidence/`
+at the repository root and prints its path. Exit 0 means every reported check
+passed. Exit 1 means a check failed, evidence was missing, a human step is
+pending, or the report could not be written.
+
+The runner completes without waiting for an Executor turn or a Command
+answer. Raw captures and CLI output stay out of the report.
+
+A grant-only invocation takes the local daemon's instance key, including its
+`gw-` prefix in projects mode, after `prove`. G10 requires an existing `read` grant. Confirm the Command
+while signed in to the selected daemon's dashboard.
+
+The MVP suite opens one nonblocking Command per missing browser step, using
+the capture's `runId` to deduplicate requests. Add the observations after the
+operator performs the step and rerun the suite.
+
 ## Scripted gateway proofs
 
 | Syntax | What it checks | Runnable example |

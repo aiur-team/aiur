@@ -15,7 +15,7 @@ defmodule Aiur.Handoff.Adopter do
   def adopt(state, opts \\ []) do
     case Record.read_raw(opts) do
       {:ok, record} ->
-        consume(state, record, opts)
+        consume(state, record, Keyword.put(opts, :plain_restart, System.get_env("AIUR_RESTART_WITHOUT_HANDOFF") == "1"))
 
       :none ->
         state
@@ -28,7 +28,7 @@ defmodule Aiur.Handoff.Adopter do
 
   defp consume(state, record, opts) do
     started = Timings.now()
-    validation = Record.validate(record, opts)
+    validation = if opts[:plain_restart], do: {:error, :plain_restart}, else: Record.validate(record, opts)
     opts = Keyword.put_new_lazy(opts, :generation, fn -> generation(opts) end)
 
     agents =
@@ -38,7 +38,7 @@ defmodule Aiur.Handoff.Adopter do
       end
 
     {next, outcomes} = Enum.reduce(agents, {state, []}, &time_adoption(&1, &2, record, validation, opts))
-    if match?({:error, _}, validation), do: alert(elem(validation, 1), opts)
+    if match?({:error, _}, validation) and !opts[:plain_restart], do: alert(elem(validation, 1), opts)
     finish_consumption(state, next, agents, record, outcomes, Keyword.put(opts, :adoption_ms, Timings.now() - started))
   end
 
@@ -51,7 +51,7 @@ defmodule Aiur.Handoff.Adopter do
         CapacityGate.rebuild_holds(Map.values(next.running), opts)
         for {_id, entry} <- next.running, entry[:adopted_from] == record["handoff_id"], do: send(entry.pid, :handoff_continue)
         Timings.arm_cold_poll(record["handoff_id"], opts)
-        Report.notify(opts)
+        unless opts[:plain_restart], do: Report.notify(opts)
         next
 
       {:error, reason} ->
@@ -134,6 +134,8 @@ defmodule Aiur.Handoff.Adopter do
 
   defp running_entry(saved, agent, record, pid, session) do
     saved
+    # Older snapshots billed at session startup, before an adoptable session existed.
+    |> Map.put_new(:worker_turn_attempted?, true)
     |> Map.merge(%{pid: pid, ref: Process.monitor(pid), adopted_from: record["handoff_id"], workspace_path: agent["workspace"]})
     |> Map.put(:last_codex_timestamp, DateTime.utc_now())
     |> Map.put(:codex_app_server_pid, get_in(session, [:metadata, :codex_app_server_pid]) || (get_in(agent, ["transport", "provider_pid"]) || get_in(agent, ["transport", "os_pid"])))

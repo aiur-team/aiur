@@ -4,6 +4,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
   """
 
   alias Aiur.{BuildQueue.Hints, Config, Issue, MergePolicy, RunTelemetry, SystemCpu, SystemFileDescriptors}
+  alias Aiur.Orchestrator.Dispatcher.ClaimChurn
   alias Aiur.Orchestrator.DispatchPolicy.{Eligibility, Gates, IssueStates}
   alias Aiur.Orchestrator.{OptimisticSlots, QueueSetSlots, Slots, State, TrackerTasks}
 
@@ -196,6 +197,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
           | :already_running
           | :auto_resume_pending
           | :retry_backoff
+          | :claim_churn_backoff
           | :dispatch_pending
           | :model_fallback_waiting
           | :workspace_ownership_waiting
@@ -238,6 +240,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     :already_running,
     :auto_resume_pending,
     :retry_backoff,
+    :claim_churn_backoff,
     :dispatch_pending,
     :model_fallback_waiting,
     :workspace_ownership_waiting,
@@ -407,6 +410,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
 
   defp in_flight_decline(state, id) do
     cond do
+      ClaimChurn.holding?(state, id) -> {:skip, :claim_churn_backoff}
       TrackerTasks.running?(state, {:retry_poll, id}) -> {:skip, :dispatch_pending}
       TrackerTasks.running?(state, {:startup_release, id}) -> {:skip, :dispatch_pending}
       TrackerTasks.running?(state, {:dispatch_ownership, id}) -> {:skip, :dispatch_pending}

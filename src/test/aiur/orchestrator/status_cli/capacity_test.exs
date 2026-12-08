@@ -78,7 +78,7 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
     end)
 
     config_output = capture_io(fn -> AgentControlCLI.status() end)
-    assert config_output =~ "AGENTS 2/2 (binding: config max_concurrent_agents)"
+    assert config_output =~ "AGENTS 2/2 (session max=2; configured max=2; binding: config max_concurrent_agents)"
 
     :sys.replace_state(pid, fn state ->
       %{
@@ -91,8 +91,21 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
     end)
 
     envelope_output = capture_io(fn -> AgentControlCLI.status() end)
-    assert envelope_output =~ "AGENTS 1/2 (binding: AIMD envelope, effective cap=1)"
+    assert envelope_output =~ "AGENTS 1/1 (session max=2; configured max=2; binding: AIMD envelope, effective cap=1)"
     assert envelope_output =~ "AIMD envelope=1 last_change=unknown reason=unchanged holding=waiting for first fresh pressure sample"
+  end
+
+  test "status separates effective, session and configured agent ceilings" do
+    snapshot = %{
+      statuses: [],
+      global_pause: %{globally_paused: false, paused_at: nil, source: nil},
+      capacity: unconstrained_capacity(%{occupied: 4, max: 8, effective: 4, configured: 8, available: 0}),
+      polling: %{}
+    }
+
+    output = capture_io(fn -> AgentControlCLI.status(fleet_view: {:ok, snapshot, %{status: :current, reason: nil, age_seconds: 0}}) end)
+
+    assert output =~ "AGENTS 4/4 (session max=8; configured max=8; binding: AIMD envelope, effective cap=4)"
   end
 
   test "status shows provider freshness detail for a provider capacity hold" do
@@ -121,7 +134,7 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
       end)
 
     assert output =~
-             ~r/AGENTS 0\/2 \(binding: provider, backends=codex=stale observed_at=2026-10-06T10:00:00Z next_probe=unknown sampled=[1-9]\d*s ago\)/
+             ~r/AGENTS 0\/2 \(session max=2; configured max=2; binding: provider, backends=codex=stale observed_at=2026-10-06T10:00:00Z next_probe=unknown sampled=[1-9]\d*s ago\)/
   end
 
   @tag :tmp_dir
@@ -212,8 +225,8 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
     # Every admission measurement carries the age of the sample it came from, so
     # a figure minutes older than the `LOAD` line beside it cannot read as
     # current (#2527).
-    assert output =~ "AGENTS 0/10 (binding: load, load=#{local_load} threshold=#{threshold} sampled="
-    assert output =~ ~r/AGENTS 0\/10 \(binding: load, .* sampled=\d+s ago\)/
+    assert output =~ "AGENTS 0/10 (session max=10; configured max=10; binding: load, load=#{local_load} threshold=#{threshold} sampled="
+    assert output =~ ~r/AGENTS 0\/10 \(session max=10; configured max=10; binding: load, .* sampled=\d+s ago\)/
 
     assert output =~
              "LOAD (local fallback diagnostic) #{local_load} threshold=#{threshold} schedulers=#{local_schedulers} " <>
@@ -233,7 +246,7 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
     corroborated_output = capture_io(fn -> AgentControlCLI.status() end)
 
     assert corroborated_output =~
-             "AGENTS 0/10 (binding: load+cpu contention, load=#{local_load} threshold=#{threshold} " <>
+             "AGENTS 0/10 (session max=10; configured max=10; binding: load+cpu contention, load=#{local_load} threshold=#{threshold} " <>
                "reclaimable_cpu=5.0% threshold=60.0% sampled="
 
     # The daemon still holds. A quiet LOCAL sample must not clear the daemon's
@@ -244,7 +257,7 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
     persisted_hold_output = capture_io(fn -> AgentControlCLI.status() end)
 
     assert persisted_hold_output =~
-             "AGENTS 0/10 (binding: load+cpu contention, load=#{local_load} threshold=#{threshold} " <>
+             "AGENTS 0/10 (session max=10; configured max=10; binding: load+cpu contention, load=#{local_load} threshold=#{threshold} " <>
                "reclaimable_cpu=5.0% threshold=60.0% sampled="
 
     assert persisted_hold_output =~ "LOAD (local fallback diagnostic) 0.0 threshold=#{threshold} schedulers=#{local_schedulers} (local host sample)"
@@ -265,7 +278,7 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
     run_queue_output = capture_io(fn -> AgentControlCLI.status() end)
 
     assert run_queue_output =~
-             "AGENTS 0/10 (binding: run_queue+cpu contention, runnable=74 threshold=24.0 " <>
+             "AGENTS 0/10 (session max=10; configured max=10; binding: run_queue+cpu contention, runnable=74 threshold=24.0 " <>
                "reclaimable_cpu=5.0% threshold=60.0% sampled="
 
     # A sample the daemon has not refreshed for several poll cycles was taken on
@@ -277,7 +290,7 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
 
     stale_output = capture_io(fn -> AgentControlCLI.status() end)
 
-    assert stale_output =~ ~r/AGENTS 0\/10 \(binding: run_queue\+cpu contention, .* sampled=600s ago STALE\)/
+    assert stale_output =~ ~r/AGENTS 0\/10 \(session max=10; configured max=10; binding: run_queue\+cpu contention, .* sampled=600s ago STALE\)/
 
     # The inverse, and the actual regression guard: the daemon is NOT holding,
     # but the CLI's own host is over the CLI's own threshold. A locally
@@ -291,8 +304,8 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
 
     fallback_output = capture_io(fn -> AgentControlCLI.status() end)
 
-    assert fallback_output =~ "AGENTS 0/10 (binding: awaiting dispatch; ceiling: config max_concurrent_agents)"
-    refute fallback_output =~ "AGENTS 0/10 (binding: load"
+    assert fallback_output =~ "AGENTS 0/10 (session max=10; configured max=10; binding: awaiting dispatch; ceiling: config max_concurrent_agents)"
+    refute fallback_output =~ "AGENTS 0/10 (session max=10; configured max=10; binding: load"
 
     assert fallback_output =~
              "LOAD (local fallback diagnostic) #{local_load} threshold=#{threshold} schedulers=#{local_schedulers} " <>
@@ -321,7 +334,7 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
     output = capture_io(fn -> AgentControlCLI.status() end)
 
     assert output =~
-             "AGENTS 0/16 (binding: github_quota, resource=graphql remaining=143/5000 measured_at=#{DateTime.to_iso8601(observed_at)})"
+             "AGENTS 0/16 (session max=16; configured max=16; binding: github_quota, resource=graphql remaining=143/5000 measured_at=#{DateTime.to_iso8601(observed_at)})"
 
     :sys.replace_state(pid, fn state ->
       put_in(state.capacity_hold.measured.observed_at, DateTime.add(observed_at, -121, :second))
@@ -330,6 +343,6 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
     stale_output = capture_io(fn -> AgentControlCLI.status() end)
 
     assert stale_output =~
-             "AGENTS 0/16 (binding: github_quota stale, last_resource=graphql last_remaining=143/5000 last_measured_at="
+             "AGENTS 0/16 (session max=16; configured max=16; binding: github_quota stale, last_resource=graphql last_remaining=143/5000 last_measured_at="
   end
 end

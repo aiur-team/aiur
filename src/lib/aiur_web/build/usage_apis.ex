@@ -19,7 +19,7 @@ defmodule AiurWeb.Build.UsageAPIs do
 
   @doc false
   @spec provider_usage_snapshot(keyword()) :: map()
-  def provider_usage_snapshot(opts), do: ProviderUsage.snapshot(opts)
+  def provider_usage_snapshot(opts), do: ProviderUsage.provider_records([:fal, :netlify], opts)
 
   @spec rows(term(), map(), integer()) :: [map()]
   @spec rows(term(), map(), integer(), integer() | nil) :: [map()]
@@ -28,17 +28,18 @@ defmodule AiurWeb.Build.UsageAPIs do
   @doc false
   @spec provider_rows(map(), integer()) :: [map()]
   def provider_rows(records, now) do
-    records
-    |> Enum.filter(fn {provider, record} ->
-      fields = Map.get(record, :fields) || %{}
-
-      (provider == :fal and fields[:state] != :unconfigured) or
-        (provider == :netlify and fields[:reason] != :not_observed and fields[:reason] != "not_observed")
+    Enum.flat_map([:fal, :netlify], fn provider ->
+      case {provider, records[provider]} do
+        {:fal, %{fields: %{state: :unconfigured}}} -> []
+        {:fal, %{fields: fields} = record} when is_map(fields) -> [fal_row(record, now)]
+        {:netlify, %{fields: %{reason: :not_observed}}} -> []
+        {:netlify, %{fields: fields} = record} when is_map(fields) -> [netlify_row(record, now)]
+        _ -> []
+      end
     end)
-    |> Enum.map(fn {_provider, record} -> provider_row(record, now) end)
   end
 
-  defp provider_row(%{provider: :fal, fields: fields} = record, now) do
+  defp fal_row(%{fields: fields} = record, now) do
     balance = fields[:balance]
     remaining = if is_number(fields[:limit]) and fields[:limit] > 0 and is_number(balance), do: Usage.percent(balance / fields[:limit] * 100)
 
@@ -62,7 +63,8 @@ defmodule AiurWeb.Build.UsageAPIs do
     )
   end
 
-  defp provider_row(%{provider: :netlify, fields: fields} = record, now) do
+  defp netlify_row(%{fields: envelope} = record, now) do
+    fields = envelope[:fields] || %{}
     credits = get_in(fields, [:credits]) || %{}
     remaining = credits[:estimated_remaining]
     limit = get_in(fields, [:account, :plan_credits])
@@ -73,26 +75,6 @@ defmodule AiurWeb.Build.UsageAPIs do
       ["Actual balance", amount(credits[:anchor_balance], "credits")],
       ["Estimate", credits[:estimate] || "unknown"]
     ])
-  end
-
-  defp provider_row(record, now) do
-    fields = Map.get(record, :fields) || %{}
-    used = fields[:actual]
-    limit = fields[:limit]
-    percent = if is_number(used) and is_number(limit) and limit > 0, do: Usage.percent((limit - used) / limit * 100)
-
-    single_row(
-      Atom.to_string(Map.get(record, :provider)),
-      nil,
-      percent,
-      %{reset_at: fields[:reset_at], period: fields[:period], observed_at: SourceFreshness.ms(Map.get(record, :observed_at)), freshness: Map.get(record, :freshness)},
-      now,
-      [
-        ["Actual", number_text(used)],
-        ["Estimate", number_text(fields[:estimate])],
-        ["Status", fields[:reason] || "unknown"]
-      ]
-    )
   end
 
   defp single_row(name, mono, percent, meter, now, details) do

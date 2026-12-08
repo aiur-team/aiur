@@ -85,15 +85,14 @@ defmodule Aiur.AgentRunner.TurnLoopNoopWaitTest do
   end
 
   test "a park with no wake times out and the no-op bound still ends the run", ctx do
-    # The cap posts a human-review reason comment; keep that write off the network.
     write_workflow_file!(Aiur.Workflow.workflow_file_path(), tracker_kind: "memory")
     Aiur.WorkflowStore.force_reload()
+    Application.put_env(:aiur, :memory_tracker_issues, [ctx.issue])
     task = start_loop(ctx, park_timeout_ms: 50)
 
     # No wake is ever sent: only the timer resumes the worker, and the
     # surviving no-op count must still end the run at the cap.
-    assert {:ok, result} = Task.yield(task, 5000) || Task.shutdown(task, :brutal_kill)
-    refute match?({:error, _}, result)
+    assert {:ok, {:completed, %{state: "error"}}} = Task.yield(task, 5000) || Task.shutdown(task, :brutal_kill)
     turns = Agent.get(ctx.turns, & &1)
     assert turns >= 4
     Process.sleep(200)

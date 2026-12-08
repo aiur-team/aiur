@@ -2,28 +2,8 @@ defmodule AiurEngineKeepAgentsTest do
   use ExUnit.Case, async: true
   import Aiur.TestSupport.EngineCase
 
-  test "unsupported preflight leaves stop and start untouched" do
-    {output, status} =
-      run_sourced_engine(
-        """
-        run_control_rpc() { echo 'handoff RPC unavailable'; return 1; }
-        cmd_stop() { echo STOP; }
-        dispatch_run() { echo START; }
-        cmd_restart --keep-agents
-        """,
-        [{"AIUR_RESTART_BUILD_CMD", nil}]
-      )
-
-    assert status != 0
-    assert output =~ "handoff RPC unavailable"
-    refute output =~ "STOP"
-    refute output =~ "BUILD"
-    refute output =~ "START"
-  end
-
-  test "a daemon without the handoff module gets one clear line and nothing stops" do
-    # A bare `elixir` node has no Aiur modules, like a build that predates #4529.
-    {output, status} =
+  test "a daemon without the handoff module falls back without an undefined function error" do
+    {output, 0} =
       run_sourced_engine(
         """
         resolve_release() { :; }
@@ -33,19 +13,17 @@ defmodule AiurEngineKeepAgentsTest do
           AIUR_CONTROL_RPC_TIMED_OUT=0
           AIUR_CONTROL_RPC_OUTPUT="$("$ELIXIR" -e "$1" 2>&1)"
         }
-        cmd_stop() { echo STOP; }
-        dispatch_run() { echo START; }
-        cmd_restart --keep-agents --no-build
+        cmd_stop() { echo "STOP:${AIUR_RESTART_HANDOFF_ID:-plain}"; }
+        dispatch_run() { echo "START:${AIUR_RESTART_WITHOUT_HANDOFF:-0}"; }
+        cmd_restart --keep-agents --no-build --allow-plain-fallback
         """,
         [{"ELIXIR", System.find_executable("elixir")}]
       )
 
-    assert status != 0
-    assert output =~ "predates keep-agents (#4529); use a plain restart once, then keep-agents works"
-    assert output =~ "restart --keep-agents aborted before stop"
+    assert output =~ "predates keep-agents (#4529)"
+    assert output =~ "STOP:plain"
+    assert output =~ "START:1"
     refute output =~ "UndefinedFunctionError"
-    refute output =~ "STOP"
-    refute output =~ "START"
   end
 
   test "restart preflights and prints the matching report" do
@@ -60,7 +38,7 @@ defmodule AiurEngineKeepAgentsTest do
         }
         cmd_stop() { echo "STOP:$AIUR_RESTART_HANDOFF_ID"; }
         dispatch_run() { echo "START:$*"; }
-        cmd_restart --keep-agents --no-build
+        cmd_restart --keep-agents --no-build --allow-plain-fallback
         """,
         []
       )
@@ -188,20 +166,21 @@ defmodule AiurEngineKeepAgentsTest do
     assert File.read!(Path.join(state, "agents.handoff")) == "handoff=keep-test\n"
   end
 
-  test "failed successor startup reports unknown survival rather than promised retention" do
+  test "failed handoff boot and failed plain boot still exit with the startup failure" do
     {output, status} =
       run_sourced_engine(
         """
         run_control_rpc() { echo '__AIUR_HANDOFF__:attempted'; }
         cmd_stop() { echo STOP; }
         dispatch_run() { return 23; }
-        cmd_restart --keep-agents --no-build
+        cmd_restart --keep-agents --no-build --allow-plain-fallback
         """,
         []
       )
 
     assert status == 23
-    assert output =~ "handoff attempted; startup was attempted, so provider survival is unknown"
+    assert output =~ "handoff_startup_failed"
+    assert output =~ "the daemon is STOPPED and was NOT restarted"
     refute output =~ "providers retained until"
   end
 end

@@ -10,11 +10,10 @@ defmodule Aiur.GitHub.IssueState do
   """
 
   alias Aiur.GitHub.Config
-
   alias Aiur.GitHub.IssueState.{ClosedIssue, LabelAdd, LabelDelete, ObservedState}
   alias Aiur.GitHub.StateWriteCoordinator
 
-  alias Aiur.GitHub.{Access, HumanReviewGate, Issues, Labels, StateLabels, StatePolicy, WriteThrough}
+  alias Aiur.GitHub.{Access, HumanReviewGate, Issues, LabelNames, Labels, StateLabels, StatePolicy, WriteThrough}
   alias Aiur.Tracker.StateAdmission
 
   require Logger
@@ -162,11 +161,16 @@ defmodule Aiur.GitHub.IssueState do
   end
 
   defp write_admitted_state(context, issue, from, state_name, new_label) do
-    if StatePolicy.active_target_state?(state_name) do
-      swap_and_maybe_close_issue(context, issue, state_name, new_label)
-    else
-      with :ok <- StateAdmission.check(from, state_name),
-           do: swap_and_maybe_close_issue(context, issue, state_name, new_label)
+    cond do
+      context.opts[:replace_orphan_claim] == true ->
+        with :ok <- check_active_write(context, issue, from, StatePolicy.normalize_state(state_name)),
+             do: LabelAdd.replace_claim(context, issue, state_name)
+
+      StatePolicy.active_target_state?(state_name) ->
+        swap_and_maybe_close_issue(context, issue, state_name, new_label)
+
+      true ->
+        with :ok <- StateAdmission.check(from, state_name), do: swap_and_maybe_close_issue(context, issue, state_name, new_label)
     end
   end
 
@@ -237,7 +241,7 @@ defmodule Aiur.GitHub.IssueState do
         current_issue_body,
         context.prefix,
         exclude: [new_label],
-        force_remove: Keyword.get(context.opts, :clear_terminal_state_labels, []),
+        force_remove: Keyword.get(context.opts, :clear_terminal_state_labels, []) ++ LabelNames.retired_labels(context.prefix),
         forced_only: Keyword.get(context.opts, :closed_lifecycle_only, false),
         clear_terminal_state_overrides: Keyword.get(context.opts, :clear_terminal_state_overrides, false),
         on_labels: fn labels ->

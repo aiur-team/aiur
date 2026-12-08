@@ -129,12 +129,15 @@ The Now band shows active agents between history and the plan, using the same
 card style as the other tickets. It scrolls with the board and pins to the top
 or bottom edge instead of leaving view.
 
+The header counts eligible live and planned tickets toward the remaining total.
+The ETA uses eligible planned tickets. Deferred tickets appear in a separate count.
+
 **Live** scrolls to its place. Minimize keeps state counts
 visible (`live=min`), and a state preset expands it. The clock shows cached
 observation time when stale and `—` when unknown.
 
-Agents in failure back-off carry `agent:retrying` and are counted separately
-from running agents. Labels such as `agent:ci-red` and
+Agents in failure back-off show `agent:retrying` and are counted separately
+from running agents. Waiting reasons such as `agent:ci-red` and
 `agent:paused-usage-limit` appear on cards and in agent-state filters. Tickets
 with spent retry latches have no live agent and are left out of Now.
 

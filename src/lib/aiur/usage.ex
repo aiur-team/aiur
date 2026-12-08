@@ -26,6 +26,12 @@ defmodule Aiur.Usage do
     |> Map.new()
   end
 
+  @doc "Read selected providers as native records for in-process consumers."
+  @spec provider_records([atom()], keyword()) :: %{atom() => struct()}
+  def provider_records(providers, opts) do
+    Map.new(Map.take(@providers, providers), fn {provider, module} -> {provider, module.read(opts)} end)
+  end
+
   @doc "Read one registered provider, returning `{:error, :unknown_provider}` otherwise."
   @spec provider(binary(), keyword()) :: {:ok, map()} | {:error, :unknown_provider}
   def provider(name, opts \\ [])

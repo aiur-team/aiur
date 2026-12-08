@@ -87,13 +87,12 @@ defmodule Aiur.MainWatch.Fixer do
   end
 
   defp create(observation, body, watch, opts) do
-    app? = Keyword.get_lazy(opts, :fixer_app?, &MainFixer.app_mode?/0)
-    state_label = if app?, do: StatePolicy.state_label(Config.label_prefix(), "todo"), else: "needs-triage"
+    # Always dispatchable: a red main fails every PR's check, so parking the fixer for triage is merge-queue downtime (#8705).
+    state_label = StatePolicy.state_label(Config.label_prefix(), "todo")
     issue = %{"title" => "#{Aiur.Config.base_branch()} red at #{String.slice(observation.sha, 0, 12)}", "body" => body, "labels" => [state_label, "priority:1", "complexity:1", watch.fixer_label]}
 
-    with {:ok, created} <- call(opts, :fixer_create, [issue, opts], &FixerGitHub.create/2) do
-      if app?, do: refresh(opts), else: alert("system.main.fixer.needs_triage", %{issue: created["number"], reason: "PAT/shared identity cannot authorize daemon-filed work"}, opts)
-      :ok
+    with {:ok, _created} <- call(opts, :fixer_create, [issue, opts], &FixerGitHub.create/2) do
+      refresh(opts)
     end
   end
 

@@ -98,6 +98,7 @@ defmodule Aiur.LandingWatch.ForeignTicketTest do
       ci_status_fun: fn _, _ -> {:ok, %{check_runs: [@green], commit_status: %{"state" => "success", "statuses" => []}}} end,
       revalidate_fun: fn 17, _, _ -> :ok end,
       attribution_fun: fn _ -> {:ok, :clean} end,
+      queue_preflight_fun: fn _, _ -> {:ok, :clear} end,
       ticket_state_fun: fn "17", _ -> send(parent, {:ticket_state_read, "17"}) && {:ok, "ci-wait"} end,
       alert_emitter: fn _topic, _details -> :ok end,
       enqueue_fun: fn pr ->
