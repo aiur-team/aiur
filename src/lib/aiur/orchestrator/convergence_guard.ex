@@ -57,10 +57,13 @@ defmodule Aiur.Orchestrator.ConvergenceGuard do
       pr_fun: Keyword.get(opts, :pr_fun, &fetch_pr/1),
       send_fun: Keyword.get(opts, :send_fun, &send_directive/2),
       advisory_fun: Keyword.get(opts, :advisory_fun, &raise_advisory/2),
+      comments_fun: Keyword.get(opts, :comments_fun, &Client.fetch_issue_comments_conditional/2),
       sent: MapSet.new(),
       nudged_at: %{},
       last_seen: %{},
-      turns: %{}
+      turns: %{},
+      # identifier => {etag, workpad_updated_at}: the conditional comments read costs a 304 when unchanged.
+      comments: %{}
     }
 
     unless Keyword.get(opts, :start_paused?, false), do: schedule(state.interval_ms)
@@ -125,6 +128,7 @@ defmodule Aiur.Orchestrator.ConvergenceGuard do
       | sent: state.sent |> Enum.filter(fn {id, _kind, _key} -> keep.(id) end) |> MapSet.new(),
         nudged_at: Map.filter(state.nudged_at, fn {{id, _pr}, _at} -> keep.(id) end),
         turns: Map.filter(state.turns, fn {id, _} -> keep.(id) end),
+        comments: Map.filter(state.comments, fn {id, _} -> keep.(id) end),
         last_seen: Map.filter(state.last_seen, fn {id, _} -> keep.(id) end)
     }
   end
@@ -154,12 +158,45 @@ defmodule Aiur.Orchestrator.ConvergenceGuard do
 
     if needs_pr_evidence?(settings, entry) do
       case safe_pr(state, entry) do
-        %{} = pr -> state |> stale_draft(entry, pr, settings, now) |> ci_cancel(entry, pr, settings)
-        _none -> state
+        %{} = pr ->
+          {state, pr} = with_workpad(state, entry, pr, settings)
+          state |> stale_draft(entry, pr, settings, now) |> ci_cancel(entry, pr, settings)
+
+        _none ->
+          state
       end
     else
       state
     end
+  end
+
+  # The workpad read only matters for a draft under a stale-draft threshold.
+  defp with_workpad(state, %{identifier: id} = entry, %{draft?: true} = pr, settings) do
+    if Map.has_key?(pr, :workpad_updated_at) or stale_minutes(settings, entry) == nil do
+      {state, pr}
+    else
+      {etag, cached} = Map.get(state.comments, id, {nil, nil})
+      opts = if etag, do: [etag: etag], else: []
+
+      {cache, value} =
+        case safe_comments(state, id, opts) do
+          {:ok, _comments, new_etag} = ok -> {{new_etag, workpad_updated_at(ok)}, workpad_updated_at(ok)}
+          {:not_modified, new_etag} -> {{new_etag || etag, cached}, cached}
+          _error -> {{etag, cached}, nil}
+        end
+
+      {%{state | comments: Map.put(state.comments, id, cache)}, Map.put(pr, :workpad_updated_at, value)}
+    end
+  end
+
+  defp with_workpad(state, _entry, pr, _settings), do: {state, pr}
+
+  defp safe_comments(state, id, opts) do
+    state.comments_fun.(id, opts)
+  rescue
+    _ -> :error
+  catch
+    _, _ -> :error
   end
 
   defp needs_pr_evidence?(settings, entry),
@@ -320,33 +357,10 @@ defmodule Aiur.Orchestrator.ConvergenceGuard do
        %{
          number: number,
          draft?: Map.get(detail, "draft") == true,
-         workpad_updated_at: cached_workpad_updated_at(identifier),
-         cancelled_runs: Client.fetch_cancelled_run_count(branch, since: since, actor: get_in(detail, ["user", "login"]))
+         cancelled_runs: Client.fetch_cancelled_run_count(branch, since: since)
        }}
     else
       _ -> {:ok, nil}
-    end
-  end
-
-  # Conditional read: the etag and last answer live in the guard process
-  # (fetch_pr runs inside it), so an unchanged list costs a 304.
-  defp cached_workpad_updated_at(identifier) do
-    key = {__MODULE__, :comments, identifier}
-    {etag, cached} = Process.get(key, {nil, nil})
-    opts = if etag, do: [etag: etag], else: []
-
-    case Client.fetch_issue_comments_conditional(identifier, opts) do
-      {:ok, _comments, new_etag} = ok ->
-        value = workpad_updated_at(ok)
-        Process.put(key, {new_etag, value})
-        value
-
-      {:not_modified, new_etag} ->
-        Process.put(key, {new_etag || etag, cached})
-        cached
-
-      other ->
-        workpad_updated_at(other)
     end
   end
 

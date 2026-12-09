@@ -9,21 +9,23 @@ defmodule Aiur.Orchestrator.ConvergenceGuardTest do
   defp mins(n), do: DateTime.add(@t0, n * 60, :second)
 
   # Starts a guard whose clock, running snapshot and PR evidence are Agent-held.
-  defp start_guard(entry, pr) do
+  defp start_guard(entry, pr, opts \\ []) do
     test = self()
     {:ok, world} = Agent.start_link(fn -> %{now: @t0, entry: entry, pr: pr} end)
     get = fn key -> Agent.get(world, &Map.fetch!(&1, key)) end
 
     {:ok, guard} =
       ConvergenceGuard.start_link(
-        name: :"guard_#{System.unique_integer([:positive])}",
-        start_paused?: true,
-        now_fun: fn -> get.(:now) end,
-        settings_fun: fn -> @settings end,
-        running_fun: fn -> [get.(:entry)] end,
-        pr_fun: fn _entry -> {:ok, get.(:pr)} end,
-        send_fun: fn id, text -> send(test, {:sent, id, text}) end,
-        advisory_fun: fn id, text -> send(test, {:advisory, id, text}) end
+        [
+          name: :"guard_#{System.unique_integer([:positive])}",
+          start_paused?: true,
+          now_fun: fn -> get.(:now) end,
+          settings_fun: fn -> @settings end,
+          running_fun: fn -> [get.(:entry)] end,
+          pr_fun: fn _entry -> {:ok, get.(:pr)} end,
+          send_fun: fn id, text -> send(test, {:sent, id, text}) end,
+          advisory_fun: fn id, text -> send(test, {:advisory, id, text}) end
+        ] ++ opts
       )
 
     set = fn key, value -> Agent.update(world, &Map.put(&1, key, value)) end
@@ -183,5 +185,38 @@ defmodule Aiur.Orchestrator.ConvergenceGuardTest do
 
   test "default turn cap is 90 minutes" do
     assert %Aiur.Config.Schema{}.turn_wall_time_cap_minutes == 90
+  end
+
+  test "workpad read sends the cached etag and reuses the answer on 304; pruned after absence" do
+    test = self()
+    workpad = %{"body" => "## Agent Workpad", "updated_at" => DateTime.to_iso8601(@t0)}
+
+    comments_fun = fn id, opts ->
+      send(test, {:comments, id, opts})
+      if opts[:etag] == "e1", do: {:not_modified, "e1"}, else: {:ok, [workpad], "e1"}
+    end
+
+    pr = Map.delete(pr(), :workpad_updated_at)
+    {guard, set} = start_guard(entry(), pr, comments_fun: comments_fun)
+
+    ConvergenceGuard.tick(guard)
+    assert_received {:comments, "1", []}
+
+    # Only the 304 path can supply the workpad time now; the nudge proves the cached answer was used.
+    set.(:now, mins(45))
+    ConvergenceGuard.tick(guard)
+    assert_received {:comments, "1", [etag: "e1"]}
+    assert_received {:sent, "1", _}
+
+    # Gone longer than the state TTL: the etag cache is pruned with the rest of the ticket state.
+    set.(:entry, entry(%{identifier: "2", priority: nil}))
+    set.(:now, mins(46))
+    ConvergenceGuard.tick(guard)
+    set.(:now, mins(46 + 6 * 60 + 1))
+    ConvergenceGuard.tick(guard)
+
+    set.(:entry, entry())
+    ConvergenceGuard.tick(guard)
+    assert_received {:comments, "1", []}
   end
 end
