@@ -22,7 +22,7 @@ defmodule Aiur.Orchestrator do
 
   alias Aiur.Orchestrator.{Calls, Dispatcher, DispatchPolicy, EventTopics, HumanReview, Interrupts}
   alias Aiur.Orchestrator.{Lifecycle, PauseResume, PushRouting, RetryEngine}
-  alias Aiur.Orchestrator.{ReadyForReviewTransitions, RuntimeWatchdog, Slots, StaleOwner, State, StatusReport}
+  alias Aiur.Orchestrator.{ReadyForReviewTransitions, RuntimeWatchdog, Slots, StaleOwner, State, StateLabelGate, StatusReport}
   alias Aiur.Orchestrator.{TokenAccounting, TrackedSet, TrackerHealth, TrackerTasks, WorkspaceCleanup}
 
   @spec request_closed_issue_reconcile(map(), map(), GenServer.server() | nil) :: :ok
@@ -117,6 +117,9 @@ defmodule Aiur.Orchestrator do
     StatusReport.notify_dashboard(state)
     {:noreply, state}
   end
+
+  def handle_info({:state_label_preflight_result, token, result}, state) when is_reference(token),
+    do: {:noreply, StateLabelGate.handle_result(state, token, result)}
 
   def handle_info({:ci_readiness_timeout, token}, state) when is_reference(token) do
     state = Dispatcher.handle_ci_readiness_timeout(state, token)
