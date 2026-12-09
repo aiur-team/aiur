@@ -302,7 +302,6 @@ defmodule Aiur.Application.Children do
       Aiur.ProgressCheckin.Worker,
       Aiur.Executor.TakeoverAlert.Store,
       Aiur.Executor.TakeoverAlert.Monitor,
-      Aiur.Orchestrator.ConvergenceGuard,
       Aiur.DaemonHeartbeatWriter,
       Aiur.Logs.Retention,
       # The daemon-resident Executor recording path is armed on EVERY run, with
@@ -378,7 +377,9 @@ defmodule Aiur.Application.Children do
           Aiur.Gateway.PlacementCache
         ] ++
         List.wrap(ProjectChildren.local_merge_queue_child(github_tracker?)) ++
-        [Aiur.TicketLedger.Monitor, Aiur.Gateway.SnapshotCache] ++ ProjectChildren.base_conflict_notice_children(github_tracker?)
+        [Aiur.TicketLedger.Monitor, Aiur.Gateway.SnapshotCache] ++
+        ProjectChildren.base_conflict_notice_children(github_tracker?) ++
+        [Aiur.Orchestrator.ConvergenceGuard]
     )
     |> with_projects(projects, recording?)
   end
