@@ -140,7 +140,7 @@ defmodule Aiur.BuildQueueCLI do
     IO.puts("  pos  ticket  state  waiting on  rank")
 
     Enum.each(queue["items"], fn item ->
-      IO.puts("  #{item["position"] || "—"}  ##{item["number"]}  #{item["state"]}  #{item_waiting(item)}  #{rank(item)}#{attention(item)}")
+      IO.puts("  #{item["position"] || "—"}  ##{item["number"]}  #{item_state(item)}  #{item_waiting(item)}  #{rank(item)}#{attention(item)}#{pending_write(item)}")
     end)
 
     Enum.each(queue["elsewhere"] || [], fn [number, owner] ->
@@ -195,6 +195,19 @@ defmodule Aiur.BuildQueueCLI do
       do: "#{rendered} (completed #{progress["completed"] || "unknown"}/#{progress["total"] || "unknown"})",
       else: rendered
   end
+
+  defp item_state(%{"stale" => %{"age_ms" => age_ms}, "state" => state}), do: "#{state} (stale, observed #{age(age_ms)} ago)"
+  defp item_state(%{"state" => "unknown", "reason" => reason}) when is_binary(reason), do: "unknown (#{reason})"
+  defp item_state(%{"state" => "unknown"}), do: "unknown (not yet observed)"
+  defp item_state(item), do: item["state"]
+
+  defp pending_write(%{"pending_write" => %{"age_ms" => age_ms} = write}) do
+    kind = if write["action"] == "unmark", do: "marker removal", else: "marker write"
+    error = if write["last_error"], do: ", last error #{write["last_error"]}", else: ""
+    "  pending #{kind} since #{age(age_ms)} (#{write["attempts"]} failed attempts#{error})"
+  end
+
+  defp pending_write(_item), do: ""
 
   defp item_waiting(%{"reason" => "queue_set_order:" <> _ = reason}), do: reason
   defp item_waiting(item), do: waiting(item["prerequisites"])

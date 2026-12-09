@@ -172,6 +172,9 @@ defmodule Aiur.BuildQueue.CompetingWritersTest do
     reconcile(pid)
     labels("1", ["agent:todo"])
     reconcile(pid)
+    assert Enum.map(document().items, & &1.issue_id) == ["1", "2"]
+    Agent.update(Boundary, &%{&1 | now: &1.now + 1_000})
+    reconcile(pid)
     assert Enum.map(document().items, & &1.issue_id) == ["2"]
     assert document().edges == []
     token = :sys.get_state(pid).pending

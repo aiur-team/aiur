@@ -31,7 +31,8 @@ defmodule Aiur.Orchestrator.State do
           max_concurrent_agents: integer() | nil,
           session_max_concurrent_agents: integer() | nil,
           effective_concurrent_agents: integer() | nil,
-          priority_dispatch_reservations: %{optional(String.t()) => pos_integer()},
+          priority_dispatch_reservations: %{optional(String.t()) => pos_integer() | :rebase},
+          rebase_workers: %{optional(String.t()) => boolean()},
           load_envelope_state: map(),
           capacity_hold:
             %{
@@ -391,7 +392,8 @@ defmodule Aiur.Orchestrator.State do
     control_lifecycle: %ControlLifecycle{},
     prewarm_hold_ticks: 0,
     prewarm_hold_since_ms: nil,
-    priority_dispatch_reservations: %{}
+    priority_dispatch_reservations: %{},
+    rebase_workers: %{}
   ]
 
   @spec handle_worker_runtime_info(t(), String.t(), map()) :: {:noreply, t()}

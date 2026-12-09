@@ -13,6 +13,8 @@ defmodule Aiur.BuildQueue.Progress do
   end
 
   defp counts(items) do
+    # A carried-forward state is not current evidence, so it counts as unknown.
+    items = Enum.map(items, &if(Map.get(&1, :stale), do: %{&1 | state: :unknown}, else: &1))
     active = Enum.reject(items, &(&1.state == :removed))
     total = length(active)
     completed = Enum.count(active, &(&1.state == :completed))

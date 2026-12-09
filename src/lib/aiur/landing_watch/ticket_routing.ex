@@ -252,7 +252,7 @@ defmodule Aiur.LandingWatch.TicketRouting do
             TicketTransition.write_state(identifier, target, options)
           end)
 
-        case transition.(issue, "rework", writer: :landing_watch, expected_state: state) do
+        case transition.(issue, "rework", [writer: :landing_watch, expected_state: state] ++ rebase_opts(observation, opts)) do
           :ok ->
             opts = Keyword.put(opts, :conflict_ticket_paused?, paused?)
             emit_rework_alert(observation, failures, issue, opts)
@@ -277,6 +277,13 @@ defmodule Aiur.LandingWatch.TicketRouting do
       {:error, reason} ->
         {:error, reason}
     end
+  end
+
+  # An open request for changes makes the rework more than a rebase (#8801).
+  defp rebase_opts(observation, opts) do
+    if Keyword.has_key?(opts, :conflict_rework_claim) and Map.get(observation, :review_decision) != "CHANGES_REQUESTED",
+      do: [rebase_only: true],
+      else: []
   end
 
   # A conflict route that moved nothing must release its claim (#4729).

@@ -173,3 +173,4 @@ classification is by module role, not a line-by-line audit; the follow-up ticket
 | 157 | `Aiur.Orchestrator.OperatorHoldSweep` | per-project | Reads and expires operator holds for one tracker repository. | #8621 |
 | 158 | `Aiur.Gateway.SnapshotCache` | machine | Refreshes peer snapshots and publishes them for every repository on the gateway. | #8529 |
 | 159 | `Aiur.FileSnapshotCache` | machine | Owns the daemon-wide ETS cache of parsed state files, keyed by absolute path. | #8713 |
+| 160 | `Aiur.Orchestrator.Dispatcher.RebaseRework.Marks` | per-project | Holds the rebase-only rework marks for one repository’s tickets. | #8801 |
