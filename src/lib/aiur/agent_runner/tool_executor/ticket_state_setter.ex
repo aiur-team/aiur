@@ -1,8 +1,7 @@
 defmodule Aiur.AgentRunner.ToolExecutor.TicketStateSetter do
   @moduledoc false
 
-  alias Aiur.AgentRunner.{CiWaitTransition, HandoffCommandRetry, OverrideHandoff, ReworkHandoffGuard, TurnAlerts}
-  alias Aiur.Orchestrator.Dispatcher.EmptyDispatch
+  alias Aiur.AgentRunner.{CiWaitTransition, HandoffCommandRetry, LastHandoffError, OverrideHandoff, ReworkHandoffGuard, TurnAlerts}
   alias Aiur.Orchestrator.{ReworkGate, TicketTransition}
 
   @spec write(
@@ -50,7 +49,7 @@ defmodule Aiur.AgentRunner.ToolExecutor.TicketStateSetter do
     end
   end
 
-  defp note_refused_handoff({:error, reason}, identifier), do: EmptyDispatch.note_handoff_error(identifier, reason)
+  defp note_refused_handoff({:error, reason}, identifier), do: LastHandoffError.note(identifier, reason)
   defp note_refused_handoff(_result, _identifier), do: :ok
 
   defp record_handoff(id, identifier, target, pr, workspace, worker_host, opts, recorder) do

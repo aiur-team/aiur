@@ -22,7 +22,7 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.EmptyDispatchTest do
     issue = %Issue{id: "issue-empty", identifier: "88311", title: "Empty loop", state: "todo", dispatch_authorized?: true}
     topic = "ticket.88311.agent.attention.empty_dispatch"
     assert :ok = Exchange.subscribe(topic)
-    EmptyDispatch.note_handoff_error("88311", {:no_pr_for_human_review, "Cannot move this ticket to human-review: it has no open pull request"})
+    Aiur.AgentRunner.LastHandoffError.note("88311", {:no_pr_for_human_review, "Cannot move this ticket to human-review: it has no open pull request"})
     parent = self()
     launch = fn state, _issue, _attempt, _host, _opts -> send(parent, :launched) && state end
 

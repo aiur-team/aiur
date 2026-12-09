@@ -8,19 +8,13 @@ defmodule Aiur.Orchestrator.Dispatcher.EmptyDispatch do
   `blocked`, and dispatch skips it for one more window.
   """
 
+  alias Aiur.AgentRunner.LastHandoffError
   alias Aiur.{Commands, Issue, Signal}
   alias Aiur.Orchestrator.Dispatcher.Budgets
   alias Aiur.Orchestrator.{State, TicketTransition, TrackerTasks}
 
   @limit 5
   @window_ms :timer.minutes(60)
-  @error_key :aiur_last_handoff_error
-
-  @doc "Remembers the latest refused handoff for `identifier` so the trip can name it."
-  @spec note_handoff_error(String.t(), term()) :: :ok
-  def note_handoff_error(identifier, reason) when is_binary(identifier) do
-    :persistent_term.put({@error_key, identifier}, describe(reason))
-  end
 
   @doc "Counts a dispatch. `{:trip, state}` means the ticket must not be dispatched."
   @spec record(State.t(), Issue.t(), integer(), keyword()) :: {:ok, State.t()} | {:trip, State.t(), pos_integer()}
@@ -53,7 +47,7 @@ defmodule Aiur.Orchestrator.Dispatcher.EmptyDispatch do
   @doc "Raises the one attention and writes the `blocked` tracker state."
   @spec trip(State.t(), Issue.t(), pos_integer()) :: State.t()
   def trip(%State{} = state, %Issue{identifier: identifier} = issue, count) do
-    reason = "Dispatched #{count} times in 60 minutes with no new commit and no new Command. Last handoff error: #{last_error(identifier)}"
+    reason = "Dispatched #{count} times in 60 minutes with no new commit and no new Command. Last handoff error: #{LastHandoffError.fetch(identifier)}"
 
     Signal.agent_alert("ticket.#{identifier}.agent.attention.empty_dispatch", "Ticket #{identifier} is held. #{reason}",
       issue: identifier,
@@ -87,11 +81,6 @@ defmodule Aiur.Orchestrator.Dispatcher.EmptyDispatch do
   catch
     _kind, _reason -> :unavailable
   end
-
-  defp last_error(identifier), do: :persistent_term.get({@error_key, identifier}, "none recorded")
-
-  defp describe({_reason, message}) when is_binary(message), do: message
-  defp describe(reason), do: inspect(reason)
 
   defp history(state), do: Map.get(state.dispatch_recovery, :empty_dispatch, %{})
   defp put(state, id, entry), do: put_in(state.dispatch_recovery[:empty_dispatch], Map.put(history(state), id, entry))
