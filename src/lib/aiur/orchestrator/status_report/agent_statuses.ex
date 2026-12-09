@@ -13,8 +13,7 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
   alias Aiur.Orchestrator.OperatorMessages, as: OM
   alias Aiur.Orchestrator.Reconciler.BeforeRunRetry
   alias Aiur.Orchestrator.ReservedSlots
-  alias Aiur.Orchestrator.State
-  alias Aiur.Orchestrator.StatusReason
+  alias Aiur.Orchestrator.{State, StatusReason}
   alias Aiur.Orchestrator.StatusReport.UsagePauseBackends
   alias Aiur.Orchestrator.WaitingReason
   alias Aiur.RepoBase

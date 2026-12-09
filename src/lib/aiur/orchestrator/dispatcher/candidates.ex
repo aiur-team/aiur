@@ -17,8 +17,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.{HoldDecline, OptimisticSlots}
   alias Aiur.Orchestrator.PauseGuard
-  alias Aiur.Orchestrator.QueueSetSlots
-  alias Aiur.Orchestrator.ReservedSlots
+  alias Aiur.Orchestrator.{QueueSetSlots, ReservedSlots}
   alias Aiur.Orchestrator.Slots
   alias Aiur.Orchestrator.{State, TrackerHealth, TrackerTasks}
   alias Aiur.Project.Context, as: ProjectContext
