@@ -279,6 +279,17 @@ defmodule Aiur.Orchestrator.SlotsTest do
       assert Slots.dispatch_slots_available?(%Issue{id: "996", state: "todo", priority: 2}, state)
     end
 
+    test "a wait that re-arms every dispatch interval holds nothing" do
+      for delay_type <- [:dependency_wait, :model_limit_wait, :local_budget_hold, :github_outage] do
+        state = %State{max_concurrent_agents: 1, retry_attempts: %{"4" => Map.put(retry(1, 10_000), :delay_type, delay_type)}}
+
+        assert Slots.dispatch_slots_available?(%Issue{id: "996", state: "todo", priority: 2}, state), inspect(delay_type)
+      end
+
+      continuation = %State{max_concurrent_agents: 1, retry_attempts: %{"4" => Map.put(retry(1, 1_000), :delay_type, :continuation)}}
+      refute Slots.dispatch_slots_available?(%Issue{id: "996", state: "todo", priority: 2}, continuation)
+    end
+
     test "only the slots the retries need are held" do
       state = %State{max_concurrent_agents: 2, retry_attempts: %{"4" => retry(1, 10_000)}}
 

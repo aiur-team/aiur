@@ -28,13 +28,24 @@ defmodule Aiur.Orchestrator.ParkingPausePendingTest do
       if :counters.get(replies, 1) < 3, do: {:error, :pause_pending}, else: {:ok, :pending}
     end
 
-    assert Park.park("4", 30, call) == {:ok, :pending}
+    assert Park.park("4", now_ms() + 30_000, call) == {:ok, :pending}
     assert :counters.get(replies, 1) == 3
   end
 
-  test "the CLI gives up after its attempts with the pending reason" do
-    assert Park.park("4", 1, fn "4" -> {:error, :pause_pending} end) == {:error, :pause_pending}
+  test "the CLI gives up at its deadline with the pending reason" do
+    assert Park.park("4", now_ms(), fn "4" -> {:error, :pause_pending} end) == {:error, :pause_pending}
   end
+
+  # The control RPC has one timeout for the whole park, so N targets must not wait N times.
+  test "all targets share one wait budget" do
+    started = now_ms()
+    results = Park.park_all(["4", "5"], started + 1_500, fn _id -> {:error, :pause_pending} end)
+
+    assert results == [{"4", {:error, :pause_pending}}, {"5", {:error, :pause_pending}}]
+    assert now_ms() - started < 1_800
+  end
+
+  defp now_ms, do: System.monotonic_time(:millisecond)
 
   defp state(pending_pause: pending?) do
     issue = %Issue{id: "4", identifier: "4", state: "in-progress"}

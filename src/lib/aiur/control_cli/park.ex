@@ -4,8 +4,9 @@ defmodule Aiur.ControlCLI.Park do
   alias Aiur.ControlCLI.Reasons
   import Aiur.ControlCLI.Protocol, only: [control_error: 1, exit_marker: 1, guarded: 2]
 
-  # A pause run just before reaches the worker within seconds; park waits for it.
-  @pause_wait_attempts 30
+  # A pause run just before reaches the worker within seconds; park waits for it. The
+  # wait is one budget for all targets, inside the park RPC timeout in commands.sh.
+  @pause_wait_ms 20_000
 
   @spec clear([String.t()]) :: :ok
   def clear(targets) do
@@ -25,7 +26,7 @@ defmodule Aiur.ControlCLI.Park do
   @spec run([String.t()]) :: :ok
   def run(targets) do
     guarded("park", fn ->
-      results = Enum.map(targets, fn id -> {id, park(to_string(id), @pause_wait_attempts)} end)
+      results = park_all(targets, System.monotonic_time(:millisecond) + @pause_wait_ms)
 
       Enum.each(results, fn
         {id, {:ok, :pending}} -> IO.puts("parking ##{id}; tracker marker write pending")
@@ -38,12 +39,20 @@ defmodule Aiur.ControlCLI.Park do
   end
 
   @doc false
-  @spec park(String.t(), non_neg_integer(), (String.t() -> term())) :: term()
-  def park(id, attempts, call \\ &call/1) do
+  @spec park_all([term()], integer(), (String.t() -> term())) :: [{term(), term()}]
+  def park_all(targets, deadline_ms, call \\ &call/1), do: Enum.map(targets, fn id -> {id, park(to_string(id), deadline_ms, call)} end)
+
+  @doc false
+  @spec park(String.t(), integer(), (String.t() -> term())) :: term()
+  def park(id, deadline_ms, call \\ &call/1) do
     case call.(id) do
-      {:error, :pause_pending} when attempts > 1 ->
-        Process.sleep(1_000)
-        park(id, attempts - 1, call)
+      {:error, :pause_pending} = pending ->
+        if System.monotonic_time(:millisecond) + 1_000 <= deadline_ms do
+          Process.sleep(1_000)
+          park(id, deadline_ms, call)
+        else
+          pending
+        end
 
       result ->
         result

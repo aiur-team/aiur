@@ -434,16 +434,19 @@ defmodule Aiur.Orchestrator.Slots do
   # A higher-priority ticket whose agent just failed is retried after a short backoff.
   # Its freed slot went to the next fresh candidate in that gap, and the retry then
   # waited for capacity behind lower-priority work (open-games #4 behind #996,
-  # 2026-11-24). Retries due within this window keep a slot from lower-priority
-  # candidates; longer waits (budget holds, dependencies) hold nothing.
+  # 2026-11-24). Only failure-backoff and continuation retries due within this window
+  # keep a slot from lower-priority candidates. Waits that re-arm every dispatch
+  # interval (dependency, model limit, budget hold, GitHub outage) hold nothing, or a
+  # blocked high-priority ticket would withhold a slot most of the time.
   @retry_hold_window_ms 60_000
+  @slot_holding_retries [nil, :continuation]
 
   defp retry_holds(state, %Issue{id: issue_id, priority: priority}) do
     rank = DispatchPolicy.priority_rank(priority)
     due_by = System.monotonic_time(:millisecond) + @retry_hold_window_ms
 
     Enum.count(state.retry_attempts, fn {id, retry} ->
-      id != issue_id and not Map.has_key?(state.running, id) and
+      id != issue_id and not Map.has_key?(state.running, id) and Map.get(retry, :delay_type) in @slot_holding_retries and
         DispatchPolicy.priority_rank(Map.get(retry, :priority)) < rank and
         is_integer(Map.get(retry, :due_at_ms)) and retry.due_at_ms <= due_by
     end)
