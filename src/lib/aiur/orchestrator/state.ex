@@ -174,12 +174,7 @@ defmodule Aiur.Orchestrator.State do
           },
           completed: MapSet.t(),
           claimed: MapSet.t(),
-          dispatch_recovery: %{
-            workspace_ownership: %{waits: map(), ready: map()},
-            codex_thrash_budget: map(),
-            claim_churn: map(),
-            ownership_reads: map()
-          },
+          dispatch_recovery: %{workspace_ownership: %{waits: map(), ready: map()}, codex_thrash_budget: map(), claim_churn: map(), ownership_reads: map()},
           retry_attempts: map(),
           comment_rework_retries: %{
             {String.t(), String.t()} => {reference(), String.t() | integer(), String.t() | atom()}
