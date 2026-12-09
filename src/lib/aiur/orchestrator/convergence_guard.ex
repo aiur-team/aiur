@@ -22,7 +22,7 @@ defmodule Aiur.Orchestrator.ConvergenceGuard do
   require Logger
 
   alias Aiur.{Config, Issue, Signal}
-  alias Aiur.GitHub.CIRecovery
+  alias Aiur.GitHub.Access
   alias Aiur.GitHub.Client
   alias Aiur.Orchestrator.OperatorMessages
   alias Aiur.Tracker.AgentWorkpad
@@ -273,15 +273,15 @@ defmodule Aiur.Orchestrator.ConvergenceGuard do
        %{
          number: number,
          draft?: Map.get(detail, "draft") == true,
-         workpad_updated_at: workpad_updated_at(CIRecovery.read("/issues/#{identifier}/comments?per_page=100", [])),
-         cancelled_runs: cancelled_runs(CIRecovery.read("/actions/runs?branch=#{branch}&status=cancelled&per_page=100", []))
+         workpad_updated_at: workpad_updated_at(Client.fetch_issue_comments_conditional(identifier)),
+         cancelled_runs: cancelled_runs(branch)
        }}
     else
       _ -> {:ok, nil}
     end
   end
 
-  defp workpad_updated_at({:ok, comments}) when is_list(comments) do
+  defp workpad_updated_at({:ok, comments, _etag}) when is_list(comments) do
     comments
     |> Enum.filter(&AgentWorkpad.workpad?(Map.get(&1, "body") || ""))
     |> Enum.map(&parse(Map.get(&1, "updated_at")))
@@ -291,8 +291,19 @@ defmodule Aiur.Orchestrator.ConvergenceGuard do
 
   defp workpad_updated_at(_other), do: nil
 
-  defp cancelled_runs({:ok, %{"workflow_runs" => runs}}) when is_list(runs), do: length(runs)
-  defp cancelled_runs(_other), do: 0
+  defp cancelled_runs(branch) when is_binary(branch) do
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token([]),
+         url = "#{Access.base_url()}/repos/#{owner}/#{repo}/actions/runs?branch=#{URI.encode_www_form(branch)}&status=cancelled&per_page=100",
+         {:ok, %{status: 200, body: %{"workflow_runs" => runs}}} when is_list(runs) <-
+           Access.default_request_fun(%{method: :get, url: url, token: token}) do
+      length(runs)
+    else
+      _ -> 0
+    end
+  end
+
+  defp cancelled_runs(_branch), do: 0
 
   defp parse(value) when is_binary(value) do
     case DateTime.from_iso8601(value) do
