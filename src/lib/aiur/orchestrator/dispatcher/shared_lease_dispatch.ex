@@ -268,7 +268,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
          {:ok, prepared} <- OptimisticDispatch.prepare_for_dispatch(issue, opts),
          :ok <- HostedModeCheck.validate_configured_dispatch(prepared, opts),
          {:ok, selected_issue} <-
-           Toolchain.select_for_dispatch(force_backend(StageRoute.pin(prepared), Keyword.get(opts, :forced_backend))),
+           Toolchain.select_for_dispatch(force_backend(prepared, Keyword.get(opts, :forced_backend))),
          # Check and hold in one call, before the next claim reads the reserve (#7890).
          :ok <- CapacityGate.claim(selected_issue, opts) do
       state = %{
@@ -304,7 +304,8 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
     end
   end
 
-  defp force_backend(issue, nil), do: issue
+  # A workflow stage route applies only when no backend is forced, so a forced backend never meets its label.
+  defp force_backend(issue, nil), do: StageRoute.pin(issue)
 
   defp force_backend(issue, backend) when is_binary(backend) do
     labels =
