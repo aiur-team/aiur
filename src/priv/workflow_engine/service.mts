@@ -51,7 +51,10 @@ function summary(instance: Instance) {
   return {
     ticket: instance.ticket, workflow: instance.definition.id, revision: instance.revision,
     finished: finished(instance), skipped: instance.skipped ?? [],
-    current: active.map(({id, stage, lane, round, status}) => ({attempt: id, stage, lane, round, status})),
+    current: active.map(({id, stage, lane, round, status}) => {
+      const route = instance.definition.stages.find(item => item.id === stage)?.route;
+      return {attempt: id, stage, lane, round, status, ...(route ? {route} : {})};
+    }),
   };
 }
 

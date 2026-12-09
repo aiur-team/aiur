@@ -24,6 +24,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   alias Aiur.Ownership.LabelHold
   alias Aiur.Signal
   alias Aiur.Toolchain
+  alias Aiur.WorkflowEngine.StageRoute
 
   @spec dispatch(State.t(), Issue.t(), term(), term(), keyword(), function()) :: State.t()
   def dispatch(state, issue, attempt, worker_host, opts, dispatch_to_worker) do
@@ -267,7 +268,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
          {:ok, prepared} <- OptimisticDispatch.prepare_for_dispatch(issue, opts),
          :ok <- HostedModeCheck.validate_configured_dispatch(prepared, opts),
          {:ok, selected_issue} <-
-           Toolchain.select_for_dispatch(force_backend(prepared, Keyword.get(opts, :forced_backend))),
+           Toolchain.select_for_dispatch(force_backend(StageRoute.pin(prepared), Keyword.get(opts, :forced_backend))),
          # Check and hold in one call, before the next claim reads the reserve (#7890).
          :ok <- CapacityGate.claim(selected_issue, opts) do
       state = %{
