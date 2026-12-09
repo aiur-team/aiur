@@ -45,7 +45,6 @@ fi
 # `aiurdev build` force-rebuilds; otherwise rebuild only when stale.
 if [ "${1:-}" = "build" ]; then
   acquire_build_lock
-  trap 'release_build_lock' EXIT INT TERM
   build_status=0
   if [ "${2:-}" = "--deps" ]; then
     echo "🔨 clean force-rebuild incl. deps (wiping _build/dev)" >&2
@@ -333,7 +332,6 @@ if [ "${#passthrough[@]}" -gt 0 ]; then
       rm -f "$control_retry_signal"
       echo "⏳ dev release changed during control command; waiting for rebuild and retrying" >&2
       acquire_build_lock
-      trap 'release_build_lock' EXIT INT TERM
       if ! release_ready; then
         ensure_built_locked
       fi
