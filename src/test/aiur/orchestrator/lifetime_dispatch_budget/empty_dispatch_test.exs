@@ -3,6 +3,7 @@ Code.require_file("fixture.ex", __DIR__)
 defmodule Aiur.Orchestrator.LifetimeDispatchBudget.EmptyDispatchTest do
   use Aiur.LifetimeDispatchBudgetCase, async: false
 
+  alias Aiur.AgentRunner.LastHandoffError
   alias Aiur.Events.Exchange
   alias Aiur.Issue
   alias Aiur.Orchestrator.Dispatcher.{EmptyDispatch, SharedLeaseDispatch}
@@ -22,7 +23,7 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.EmptyDispatchTest do
     issue = %Issue{id: "issue-empty", identifier: "88311", title: "Empty loop", state: "todo", dispatch_authorized?: true}
     topic = "ticket.88311.agent.attention.empty_dispatch"
     assert :ok = Exchange.subscribe(topic)
-    Aiur.AgentRunner.LastHandoffError.note("88311", {:no_pr_for_human_review, "Cannot move this ticket to human-review: it has no open pull request"})
+    LastHandoffError.note("88311", {:no_pr_for_human_review, "Cannot move this ticket to human-review: it has no open pull request"})
     parent = self()
     launch = fn state, _issue, _attempt, _host, _opts -> send(parent, :launched) && state end
 
