@@ -112,8 +112,9 @@ of up to 10 earlier rounds. Older rounds stay in the instance's `attempts`. Late
 Pass `--review final` or `--review stages` to `aiur workflows start`, or
 `"review":"final"` in the start request. The default is `stages`: the
 requester answers every gate. In `final` mode the requester answers only the
-last gate. Each earlier gate with the `product` basis is raised as a
-`supervisor_allowed` Command, so the Executor approves it or sends it back.
+last gate. Each `product` gate that a later `human_required` gate follows is
+raised as a `supervisor_allowed` Command, so the Executor approves it or sends
+it back. A requester always answers at least one gate.
 Gates with a `spend`, `security` or `external_publication` basis stay
 `human_required`. The stages still run in order; use `--skip` to choose which
 stages run.

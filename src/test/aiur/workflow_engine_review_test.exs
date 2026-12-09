@@ -30,9 +30,26 @@ defmodule Aiur.WorkflowEngineReviewTest do
       gate: {question: Ship it?, authority: human_required, authority_basis: product, return_to: build}
   """
 
+  @qa_flow """
+  version: 1
+  id: qa-flow
+  stages:
+    - {id: draft, lane: main, work: Draft the change.}
+    - id: review
+      lane: main
+      needs: [draft]
+      gate: {question: Is the draft right?, authority: human_required, authority_basis: product, return_to: draft}
+    - {id: build, lane: main, needs: [review], work: Build it.}
+    - id: qa
+      lane: main
+      needs: [build]
+      gate: {question: Does QA pass?, authority: supervisor_allowed, return_to: build}
+  """
+
   setup %{dir: dir} do
     File.mkdir_p!(Path.join(dir, "workflows"))
     File.write!(Path.join([dir, "workflows", "spend-flow.yaml"]), @spend_flow)
+    File.write!(Path.join([dir, "workflows", "qa-flow.yaml"]), @qa_flow)
     config = Path.join(dir, "config")
     Aiur.TestSupport.write_workflow_file!(config, tracker_kind: "memory", tracker_active_states: ["todo", "in-progress"])
     old_config = Application.get_env(:aiur, :workflow_file_path)
@@ -106,6 +123,13 @@ defmodule Aiur.WorkflowEngineReviewTest do
       answer_gate(ctx, ticket, "draft_review")
       assert {:human_required, _} = gate_authority(ctx, ticket, "budget")
     end
+  end
+
+  test "final review keeps a product gate with the requester when only Executor-answerable gates follow it", ctx do
+    assert {:ok, final} = WorkflowEngine.start("qa-flow", "903", %{"review" => "final"}, ctx.engine)
+    assert final["reviewers"] == %{"review" => "requester", "qa" => "agent"}
+    complete(ctx.engine, current(show(ctx.engine, "903"), "draft"), "903")
+    assert {:human_required, _} = gate_authority(ctx, "903", "review")
   end
 
   # Runs every stage of the ladder, approving each gate, and returns the authority of each gate Command in order.

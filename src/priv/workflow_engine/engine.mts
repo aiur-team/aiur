@@ -82,7 +82,7 @@ export function start(ticket: Ticket, value: unknown, now: string, skip: unknown
 }
 
 /**
- * Pins who judges each gate. In `final` mode a `product` gate with a later gate after it goes to the Executor.
+ * Pins who judges each gate. In `final` mode a `product` gate with a later human-required gate goes to the Executor.
  * The last gate, and every gate with a spend, security or publication basis, stays with the requester.
  */
 function reviewers(definition: Definition, skipped: Set<string>, review: Review): Record<string, Reviewer> {
@@ -90,7 +90,9 @@ function reviewers(definition: Definition, skipped: Set<string>, review: Review)
   const pinned: Record<string, Reviewer> = {};
   for (const stage of gates) {
     const later = downstream(definition, stage.id);
-    const delegated = review === "final" && stage.gate!.authority_basis === "product" && gates.some(other => later.has(other.id));
+    // Delegate only when a human-required gate still follows, so final mode always ends with the requester.
+    const humanLater = gates.some(other => later.has(other.id) && other.gate!.authority === "human_required");
+    const delegated = review === "final" && stage.gate!.authority_basis === "product" && humanLater;
     pinned[stage.id] = stage.gate!.authority === "supervisor_allowed" || delegated ? "agent" : "requester";
   }
   return pinned;
