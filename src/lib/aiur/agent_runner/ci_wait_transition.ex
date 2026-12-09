@@ -1,7 +1,7 @@
 defmodule Aiur.AgentRunner.CiWaitTransition do
   @moduledoc false
 
-  alias Aiur.AgentRunner.{AgentReviewHandoff, OverrideHandoff, ReworkHandoffGuard}
+  alias Aiur.AgentRunner.{AgentReviewHandoff, MergedHandoff, OverrideHandoff, ReworkHandoffGuard}
   alias Aiur.{Commands, Orchestrator.ReworkGate, PrePrEvidence, ReviewPolicy, Tracker}
 
   @spec write(map(), String.t(), String.t()) :: {:ok, map()} | {:error, term()}
@@ -62,8 +62,16 @@ defmodule Aiur.AgentRunner.CiWaitTransition do
 
     case handoff_commands(coordination, identifier) do
       [_ | _] -> receipt(coordination, nil, %{})
-      [] -> no_pr_review()
+      [] -> merged_or_no_pr(coordination, identifier)
       :unavailable -> {:error, :handoff_commands_unavailable}
+    end
+  end
+
+  # #8831: a merged linked PR is a PR; only a ticket with neither merged nor open work is "no PR".
+  defp merged_or_no_pr(coordination, identifier) do
+    case MergedHandoff.find(coordination, identifier) do
+      {:ok, %{"number" => _}} -> receipt(coordination, nil, %{})
+      _none_or_unreadable -> no_pr_review()
     end
   end
 

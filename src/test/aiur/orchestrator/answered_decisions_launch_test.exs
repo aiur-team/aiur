@@ -105,6 +105,14 @@ defmodule Aiur.Orchestrator.AnsweredDecisionsLaunchTest do
     assert state.running[issue.id].pending_answered_decisions == :unavailable
   end
 
+  test "dispatch names the workflow engine so the worker can run its ticket's stages" do
+    issue = %Issue{id: "5491", identifier: "5491", title: "Carry decisions", state: "todo", selected_backend: "codex"}
+    _state = dispatch(issue, self(), :unregistered_decision_store)
+
+    assert_receive {:runner_options, opts}, 1_000
+    assert opts[:workflow_stages] == Aiur.WorkflowEngine
+  end
+
   test "candidate validation launches a worker while the default DecisionStore is suspended" do
     store = Process.whereis(DecisionStore)
     issue = %Issue{id: "5491", identifier: "5491", title: "Carry decisions", state: "todo", selected_backend: "codex"}

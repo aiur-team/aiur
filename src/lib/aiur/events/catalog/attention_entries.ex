@@ -21,6 +21,8 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
     {"ticket.*.agent.attention.budget-hold-persistent", "orchestration"},
     {"ticket.*.agent.attention.claim_churn", "orchestration"},
     {"ticket.*.agent.attention.claim_churn.resolved", "orchestration"},
+    # aiur/orchestrator/dispatcher/empty_dispatch.ex
+    {"ticket.*.agent.attention.empty_dispatch", "orchestration"},
     # aiur/control_cli/pending_commands.ex
     {"ticket.*.agent.attention.command_dropped", "control-cli"},
     # aiur/orchestrator/operator_messages/command_wake.ex

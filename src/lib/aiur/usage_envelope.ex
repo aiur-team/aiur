@@ -54,6 +54,7 @@ defmodule Aiur.UsageEnvelope do
     :query_source,
     :upstream_provider,
     :effort,
+    :service_tier,
     :requested_model,
     :resolved_model,
     :context_tier,
@@ -111,6 +112,7 @@ defmodule Aiur.UsageEnvelope do
     :query_source,
     :upstream_provider,
     :effort,
+    :service_tier,
     :requested_model,
     :resolved_model,
     :context_tier,
@@ -172,6 +174,7 @@ defmodule Aiur.UsageEnvelope do
          {:ok, upstream_provider} <-
            optional_ledger_identifier(value_of(attributes, :upstream_provider)),
          {:ok, effort} <- optional_opaque_result(value_of(attributes, :effort), :invalid_effort),
+         {:ok, service_tier} <- optional_opaque_result(value_of(attributes, :service_tier), :invalid_service_tier),
          {:ok, requested_model} <-
            optional_opaque_result(value_of(attributes, :requested_model), :invalid_requested_model),
          {:ok, resolved_model} <-
@@ -221,6 +224,7 @@ defmodule Aiur.UsageEnvelope do
          query_source: query_source,
          upstream_provider: upstream_provider,
          effort: effort,
+         service_tier: service_tier,
          requested_model: requested_model,
          resolved_model: resolved_model,
          context_tier: context_tier,
@@ -322,6 +326,7 @@ defmodule Aiur.UsageEnvelope do
       "query_source" => envelope.query_source,
       "upstream_provider" => envelope.upstream_provider,
       "effort" => envelope.effort,
+      "service_tier" => envelope.service_tier,
       "requested_model" => envelope.requested_model,
       "resolved_model" => envelope.resolved_model,
       "context_tier" => optional_atom(envelope.context_tier),

@@ -236,7 +236,9 @@ defmodule Aiur.Orchestrator.Dispatcher.Budgets do
   # Last pull request head the CI poller observed for this ticket. `poll_cache`
   # is refreshed on every CI poll of an active ticket and survives the agent's
   # turn ending, which is what makes it a usable before/after marker here.
-  defp observed_head_sha(%State{} = state, issue_id) do
+  @doc false
+  @spec observed_head_sha(State.t(), String.t()) :: String.t() | nil
+  def observed_head_sha(%State{} = state, issue_id) do
     with %Issue{} = issue <- Map.get(state.last_polled_issues, issue_id),
          target when is_binary(target) <- CiLifecycle.ci_target_for_issue(issue),
          %{head_sha: head_sha} <- state.ci_lifecycle |> Map.get(:poll_cache, %{}) |> Map.get(target) do

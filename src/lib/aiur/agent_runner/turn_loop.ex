@@ -138,6 +138,7 @@ defmodule Aiur.AgentRunner.TurnLoop do
 
     lifecycle_attempt_id = Keyword.get(opts, :telemetry_attempt_id)
     operation_id = "turn:#{turn_number}"
+    tool_opts = Keyword.put(Keyword.take(opts, [:rework_head_sha, :handoff_command_retry, :workflow_stages]), :attempt_id, lifecycle_attempt_id)
 
     Signal.lifecycle(issue.identifier, lifecycle_attempt_id, :implement, :start, %{
       operation_id: operation_id,
@@ -173,7 +174,7 @@ defmodule Aiur.AgentRunner.TurnLoop do
           on_steer_claim: callbacks.on_steer_claim,
           on_operator_message: callbacks.on_operator_message,
           on_operator_response: callbacks.on_operator_response,
-          tool_executor: ToolExecutor.build(issue, workspace, worker_host, app_session, Keyword.put(Keyword.take(opts, [:rework_head_sha, :handoff_command_retry]), :attempt_id, lifecycle_attempt_id))
+          tool_executor: ToolExecutor.build(issue, workspace, worker_host, app_session, tool_opts)
         )
       catch
         :throw, {:repeated_identical_command, command, count} ->
