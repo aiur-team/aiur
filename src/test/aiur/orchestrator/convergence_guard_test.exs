@@ -1,0 +1,119 @@
+defmodule Aiur.Orchestrator.ConvergenceGuardTest do
+  use ExUnit.Case, async: true
+
+  alias Aiur.Orchestrator.ConvergenceGuard
+
+  @t0 ~U[2026-01-01 00:00:00Z]
+  @settings %{turn_cap_minutes: 90, stale_minutes: %{"1" => 45}, cancel_threshold: 3}
+
+  defp mins(n), do: DateTime.add(@t0, n * 60, :second)
+
+  # Starts a guard whose clock, running snapshot and PR evidence are Agent-held.
+  defp start_guard(entry, pr) do
+    test = self()
+    {:ok, world} = Agent.start_link(fn -> %{now: @t0, entry: entry, pr: pr} end)
+    get = fn key -> Agent.get(world, &Map.fetch!(&1, key)) end
+
+    {:ok, guard} =
+      ConvergenceGuard.start_link(
+        name: :"guard_#{System.unique_integer([:positive])}",
+        start_paused?: true,
+        now_fun: fn -> get.(:now) end,
+        settings_fun: fn -> @settings end,
+        running_fun: fn -> [get.(:entry)] end,
+        pr_fun: fn _entry -> {:ok, get.(:pr)} end,
+        send_fun: fn id, text -> send(test, {:sent, id, text}) end,
+        advisory_fun: fn id, text -> send(test, {:advisory, id, text}) end
+      )
+
+    set = fn key, value -> Agent.update(world, &Map.put(&1, key, value)) end
+    {guard, set}
+  end
+
+  defp entry(extra \\ %{}), do: Map.merge(%{identifier: "1", priority: 1, started_at: mins(100_000)}, extra)
+  defp pr(extra \\ %{}), do: Map.merge(%{number: 7, draft?: true, workpad_updated_at: @t0, cancelled_runs: 0}, extra)
+
+  test "turn cap sends the converge directive once at 90 minutes" do
+    {guard, set} = start_guard(entry(%{started_at: @t0}), nil)
+
+    set.(:now, mins(89))
+    ConvergenceGuard.tick(guard)
+    refute_received {:sent, _, _}
+
+    set.(:now, mins(90))
+    ConvergenceGuard.tick(guard)
+    assert_received {:sent, "1", text}
+    assert text =~ "gh pr ready"
+
+    set.(:now, mins(120))
+    ConvergenceGuard.tick(guard)
+    refute_received {:sent, _, _}
+  end
+
+  test "stale workpad on a P1 draft nudges once, then raises the advisory once" do
+    {guard, set} = start_guard(entry(), pr())
+
+    set.(:now, mins(44))
+    ConvergenceGuard.tick(guard)
+    refute_received {:sent, _, _}
+
+    set.(:now, mins(45))
+    ConvergenceGuard.tick(guard)
+    assert_received {:sent, "1", text}
+    assert text =~ "gh pr ready"
+    refute_received {:advisory, _, _}
+
+    set.(:now, mins(60))
+    ConvergenceGuard.tick(guard)
+    refute_received {:sent, _, _}
+    refute_received {:advisory, _, _}
+
+    set.(:now, mins(90))
+    ConvergenceGuard.tick(guard)
+    assert_received {:advisory, "1", _}
+    refute_received {:sent, _, _}
+
+    set.(:now, mins(120))
+    ConvergenceGuard.tick(guard)
+    refute_received {:advisory, _, _}
+  end
+
+  test "a workpad update after the nudge suppresses the advisory" do
+    {guard, set} = start_guard(entry(), pr())
+    set.(:now, mins(45))
+    ConvergenceGuard.tick(guard)
+    assert_received {:sent, "1", _}
+
+    set.(:pr, pr(%{workpad_updated_at: mins(50)}))
+    set.(:now, mins(95))
+    ConvergenceGuard.tick(guard)
+    refute_received {:advisory, _, _}
+  end
+
+  test "stale-draft nudge does not apply to priorities without a threshold or ready PRs" do
+    {guard, set} = start_guard(entry(%{priority: 3}), pr())
+    set.(:now, mins(60))
+    ConvergenceGuard.tick(guard)
+    refute_received {:sent, _, _}
+
+    {guard2, set2} = start_guard(entry(), pr(%{draft?: false}))
+    set2.(:now, mins(60))
+    ConvergenceGuard.tick(guard2)
+    refute_received {:sent, _, _}
+  end
+
+  test "third cancelled CI run tells the worker to stop pushing once" do
+    {guard, set} = start_guard(entry(), pr(%{cancelled_runs: 2, workpad_updated_at: @t0}))
+    ConvergenceGuard.tick(guard)
+    refute_received {:sent, _, _}
+
+    set.(:pr, pr(%{cancelled_runs: 3}))
+    ConvergenceGuard.tick(guard)
+    assert_received {:sent, "1", text}
+    assert text =~ "Stop pushing"
+
+    set.(:pr, pr(%{cancelled_runs: 4}))
+    ConvergenceGuard.tick(guard)
+    refute_received {:sent, _, _}
+  end
+end

@@ -45,6 +45,7 @@ Environment variables are declared once in the env schema (`Aiur.Env.Schema`), w
 | `agent_triggers.prompt` | string | required | Worker request, up to 20,000 bytes. |
 | `agent_triggers.schedule` | string | nil | UTC cadence: hourly, daily, or weekly. Set exactly one of schedule or event. |
 | `agent_triggers.skill` | string | required | Bundled skill to preload in the worker. |
+| `ci_cancel_guard_threshold` | integer | 3 | CI runs cancelled on one PR before the worker is told to stop pushing until CI finishes; `0` disables. |
 | `debug` | boolean | false | Enables debug-level file logging without the CLI debug flag; background runs already retain normal-level logs. |
 | `executor_takeover_continuous_alert_hours` | integer | 1 | Repeated takeover advisory cadence in hours after the first; `0` disables repeats. |
 | `executor_takeover_first_alert_hours` | integer | 8 | First Executor takeover advisory threshold in hours; `0` disables. |
@@ -65,6 +66,8 @@ Environment variables are declared once in the env schema (`Aiur.Env.Schema`), w
 | `max_vertical_panes` | integer | 3 | Caps visible agent chat panes. |
 | `pre_warmed_sessions` | integer | 3 | Number of opencode sessions booted early; 0 disables pre-warm. |
 | `prompt_file` | string | nil | Per-repository Liquid prompt template. |
+| `stale_draft_nudge_minutes` | map | `{"1": 45}` | Minutes without a workpad update on an open draft PR before the one-time nudge, keyed by priority; the second miss raises the takeover advisory. Unlisted priorities are not checked. |
+| `turn_wall_time_cap_minutes` | integer | 90 | Minutes one agent turn may run before Aiur sends one directive to push, mark the PR ready and list open items; `0` disables. |
 
 Aiur adds the ticket URL or identifier, title, and description when those fields
 are available and the rendered `prompt_file` template omits them.
@@ -493,3 +496,11 @@ Build queue configuration for GitHub workflows (Linear is unsupported); the daem
 ## Further sections
 - [`agent`, host-pressure admission, `agent.claude`, `agent.codex`, model discovery](/reference/configuration-agent)
 - [`build_order` and resolution notes](/reference/configuration-build-order)
+
+### Convergence guard
+
+A running agent gets one directive per trigger; none repeats.
+
+- `turn_wall_time_cap_minutes` (default `90`) — at the cap Aiur tells the worker to push, mark the PR ready, and list open items in the PR body.
+- `stale_draft_nudge_minutes` (default `{"1": 45}`) — an open draft PR whose Agent Workpad has not changed for this long, keyed by ticket priority, gets the same directive once. If the workpad is still untouched one threshold later, the takeover advisory is raised. Priorities not listed are not checked.
+- `ci_cancel_guard_threshold` (default `3`) — once this many CI runs on one PR are cancelled, the worker is told to stop pushing until CI finishes.

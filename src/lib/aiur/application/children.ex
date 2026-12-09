@@ -302,6 +302,7 @@ defmodule Aiur.Application.Children do
       Aiur.ProgressCheckin.Worker,
       Aiur.Executor.TakeoverAlert.Store,
       Aiur.Executor.TakeoverAlert.Monitor,
+      Aiur.Orchestrator.ConvergenceGuard,
       Aiur.DaemonHeartbeatWriter,
       Aiur.Logs.Retention,
       # The daemon-resident Executor recording path is armed on EVERY run, with
