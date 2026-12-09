@@ -113,7 +113,8 @@ When Aiur dispatches a worker on a ticket with a workflow instance, the
 first-turn prompt lists the instance's current stages with their status,
 round, attempt ID and work text. The worker runs them with the
 `aiur_workflow_stage` agent tool. The tool acts only on the worker's own
-ticket.
+ticket. If the engine does not answer within 2 seconds, the prompt says the
+stages are unavailable and tells the worker to call `show`.
 
 | `operation` | Effect |
 | --- | --- |

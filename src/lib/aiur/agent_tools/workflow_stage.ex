@@ -39,6 +39,12 @@ defmodule Aiur.AgentTools.WorkflowStage do
   end
 
   @impl true
+  def execute("aiur_workflow_stage", arguments, _opts) when not is_map(arguments),
+    do: Response.failure(%{error: "invalid_arguments", message: "arguments must be an object"})
+
+  def execute("aiur_workflow_stage", %{"output" => output}, _opts) when not is_map(output),
+    do: Response.failure(%{error: "invalid_arguments", message: "output must be an object"})
+
   def execute("aiur_workflow_stage", arguments, opts) do
     with run when is_function(run, 1) <- opts[:workflow_stage],
          %{"operation" => operation} when operation in @operations <- arguments,

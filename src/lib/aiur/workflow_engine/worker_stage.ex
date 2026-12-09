@@ -9,14 +9,25 @@ defmodule Aiur.WorkflowEngine.WorkerStage do
   def run(ticket, %{"op" => "show"}, server), do: WorkflowEngine.show(ticket, server)
   def run(ticket, params, server), do: WorkflowEngine.work(ticket, params, server)
 
+  # The first turn waits on this read, so a hung engine must not delay every dispatch by the call's 20 s.
+  @prompt_timeout 2_000
+
   @doc "First-turn guidance naming the ticket's current workflow stages, or an empty string without an instance."
-  @spec prompt(String.t(), GenServer.server()) :: String.t()
-  def prompt(ticket, server \\ Aiur.Project.via(WorkflowEngine)) do
-    case WorkflowEngine.show(ticket, server) do
+  @spec prompt(String.t(), GenServer.server(), timeout()) :: String.t()
+  def prompt(ticket, server \\ Aiur.Project.via(WorkflowEngine), timeout \\ @prompt_timeout) do
+    case show(ticket, server, timeout) do
       {:ok, %{"fast_lane" => _}} -> ""
       {:ok, %{"definition" => %{"id" => id, "stages" => stages}} = instance} -> render(id, stages, instance)
+      {:error, :timeout} -> "\nThis ticket's workflow stages are unavailable: the workflow engine did not answer. Call `aiur_workflow_stage` with `show` before you work on a workflow stage.\n"
       _ -> ""
     end
+  end
+
+  defp show(ticket, server, timeout) do
+    GenServer.call(server, %{op: "show", ticket: ticket}, timeout)
+  catch
+    :exit, {:timeout, _} -> {:error, :timeout}
+    :exit, _reason -> {:error, :workflow_engine_unavailable}
   end
 
   defp render(id, stages, %{"attempts" => attempts, "current" => current}) do
