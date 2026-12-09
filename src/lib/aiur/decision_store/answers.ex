@@ -1,29 +1,63 @@
 defmodule Aiur.DecisionStore.Answers do
   @moduledoc false
 
+  alias Aiur.DecisionCommandType
+
   require Logger
 
   alias Aiur.Commands.ActorSource
-  alias Aiur.Commands.NativeAnswer
+  alias Aiur.Commands.Media
+  alias Aiur.Commands.{NativeAnswer, WorkflowGate}
   alias Aiur.Commands.Overrides
   alias Aiur.Commands.Requester
   alias Aiur.Commands.Routing.Policy
   alias Aiur.Decision
   alias Aiur.DecisionAnswer
   alias Aiur.DecisionAuthority
+  alias Aiur.DecisionStore.Claims
   alias Aiur.DecisionStore.Dedup
   alias Aiur.DecisionStore.Dispatch
   alias Aiur.DecisionStore.Persistence
+  alias Aiur.DecisionStore.Siblings
   alias Aiur.DecisionStore.Withdrawals
 
   @spec handle_answer(term(), term(), term(), term()) :: term()
   def handle_answer(decision_id, payload, opts, state) do
     with {:ok, decision} <- fetch_decision(state, decision_id),
+         :ok <- require_answerable_for_existing_answer(decision, state),
          {:ok, actor} <- fetch_actor(opts),
-         :ok <- require_relay_enabled(actor, state) do
+         :ok <- require_relay_enabled(actor, state),
+         :ok <- Claims.check_actor(decision, actor, DateTime.utc_now()) do
       accept_or_replay_answer(decision, payload, actor, opts, state)
     else
       {:error, reason} -> {:reply, {:error, reason}, Persistence.journal_failure_state(state, reason)}
+    end
+  end
+
+  # Once the current same-ticket Command is answered, its answer remains
+  # actionable even if a newer Command mooted the request. The creator's
+  # verdict belongs to the originating round and is still delivered with its
+  # original decision/action correlation.
+  defp require_answerable_for_existing_answer(%Decision{answer: %DecisionAnswer{}}, _state), do: :ok
+
+  defp require_answerable_for_existing_answer(decision, state), do: require_answerable(decision, state)
+
+  defp require_answerable(%Decision{decision_status: :moot, decision_id: decision_id}, %{audit_history: history}) do
+    if superseded_creator_command?(Map.get(history, decision_id, [])), do: :ok, else: {:error, {:conflict, :moot}}
+  end
+
+  defp require_answerable(decision, _state), do: require_answerable(decision)
+
+  defp superseded_creator_command?(events) do
+    events
+    |> Enum.reverse()
+    |> Enum.find(&(&1.type in [:decision_mooted, :stalled_root_recovered]))
+    |> case do
+      %{type: :decision_mooted, data: %{reason_class: "superseded", actor: %{id: actor_id}}} when is_binary(actor_id) ->
+        String.starts_with?(actor_id, "superseded-by:")
+
+      _event ->
+        false
     end
   end
 
@@ -75,7 +109,7 @@ defmodule Aiur.DecisionStore.Answers do
   end
 
   defp accept_or_replay_answer(%Decision{answer: nil} = decision, payload, actor, opts, state) do
-    case require_answerable(decision) do
+    case require_answerable(decision, state) do
       :ok -> accept_answer(decision, payload, actor, opts, state)
       {:error, reason} -> {:reply, {:error, reason}, Persistence.journal_failure_state(state, reason)}
     end
@@ -96,6 +130,7 @@ defmodule Aiur.DecisionStore.Answers do
   @spec require_answerable(term()) :: term()
   # An expired unanswered blocking Command remains actionable: the agent may
   # still be waiting on its answer, so expiry must not remove that path.
+  def require_answerable(%Decision{decision_status: :expired, answer: nil, blocking: false}), do: :ok
   def require_answerable(%Decision{decision_status: :expired, blocking: true, answer: nil}), do: :ok
 
   def require_answerable(%Decision{decision_status: status}) when status in [:expired, :moot, :resolved, :dismissed],
@@ -146,12 +181,14 @@ defmodule Aiur.DecisionStore.Answers do
              decision_id: request.decision_id,
              decision_version: decision_version,
              options: options,
+             command_media: Media.index(request.media, options),
              actor: actor,
              supervisor_basis: Keyword.get(opts, :supervisor_basis),
-             ticket_comment_pending?: true,
+             ticket_comment_pending?: not DecisionCommandType.stalled_root?(request),
              now: Keyword.get(opts, :now, DateTime.utc_now())
            ),
          :ok <- NativeAnswer.validate(request, answer),
+         :ok <- WorkflowGate.validate_answer(request, answer),
          :ok <- validate_requester_actor(actor, request),
          :ok <- validate_answer_policy_context(answer, request, opts) do
       {:ok, answer}
@@ -215,12 +252,11 @@ defmodule Aiur.DecisionStore.Answers do
 
   @doc false
   @spec validate_requester_actor(map(), Decision.t()) :: :ok | {:error, term()}
+  def validate_requester_actor(%{kind: kind}, %{kind: "optimizer_recommendation"}) when kind != :operator,
+    do: {:error, {:answer_invalid, {:actor, :operator_required}}}
+
   def validate_requester_actor(%{kind: :executor}, request) do
     if Requester.executor?(request), do: {:error, {:answer_invalid, {:executor_scope, :executor_originated}}}, else: :ok
-  end
-
-  def validate_requester_actor(%{kind: :operator_relayed}, request) do
-    if Requester.executor?(request), do: {:error, {:answer_invalid, :relay_on_executor_command}}, else: :ok
   end
 
   def validate_requester_actor(_actor, _request), do: :ok
@@ -249,12 +285,13 @@ defmodule Aiur.DecisionStore.Answers do
   defp restore_request_attributes(request, nil), do: request
 
   defp restore_request_attributes(request, current),
-    do: Map.merge(request, Map.take(current, [:native, :questions, :requester, :origin, :short_label]))
+    do: Map.merge(request, Map.take(current, [:native, :questions, :requester, :origin, :short_label, :tags]))
 
   defp evaluate_answer_replay(decision, accepted, replayed, state) do
     cond do
       replayed.action_id == accepted.action_id and replayed.content_hash == accepted.content_hash ->
         next_state = Dispatch.maybe_schedule_after_answer(state, decision, false)
+
         schedule_ticket_comment(decision, state.answer_comment_publisher)
 
         {:reply,
@@ -282,8 +319,10 @@ defmodule Aiur.DecisionStore.Answers do
 
         next_state =
           next_state
+          |> maybe_schedule_late_answer_corrective(updated, answer)
           |> Dispatch.maybe_schedule_after_answer(updated, false)
           |> Dedup.supersede_duplicates(updated)
+          |> Siblings.moot_if_rejected(updated, answer)
 
         {:reply,
          {:ok,
@@ -291,7 +330,7 @@ defmodule Aiur.DecisionStore.Answers do
             status: :accepted,
             decision: updated,
             action: answer,
-            dispatch_status: :dispatch_pending
+            dispatch_status: Withdrawals.dispatch_status(updated)
           }}, next_state}
 
       {:error, reason} ->
@@ -299,12 +338,26 @@ defmodule Aiur.DecisionStore.Answers do
     end
   end
 
+  defp maybe_schedule_late_answer_corrective(state, %Decision{blocking: false, default_applied: %{option_id: default}}, %DecisionAnswer{selected_option_id: selected} = answer)
+       when is_binary(selected) and selected != default do
+    send(self(), {:reconcile_late_answer_corrective, answer.action_id})
+    state
+  end
+
+  defp maybe_schedule_late_answer_corrective(state, %Decision{blocking: false, default_applied: %{option_id: _default}}, %DecisionAnswer{selected_option_id: nil, custom_response: response} = answer)
+       when is_binary(response) and response != "" do
+    send(self(), {:reconcile_late_answer_corrective, answer.action_id})
+    state
+  end
+
+  defp maybe_schedule_late_answer_corrective(state, _decision, _answer), do: state
+
   @doc false
   @spec schedule_ticket_comment(Decision.t(), (Decision.t() -> term()) | nil) :: :ok
   def schedule_ticket_comment(_decision, nil), do: :ok
 
   def schedule_ticket_comment(decision, publisher) do
-    start_ticket_comment_task(decision, publisher, self())
+    unless DecisionCommandType.stalled_root?(decision), do: start_ticket_comment_task(decision, publisher, self())
     :ok
   end
 

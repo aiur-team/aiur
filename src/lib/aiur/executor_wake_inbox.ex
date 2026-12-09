@@ -5,7 +5,7 @@ defmodule Aiur.ExecutorWakeInbox do
 
   alias Aiur.Executor.Claims
   alias Aiur.Executor.StatePaths
-  alias Aiur.ExecutorWakeInbox.{Recovery, StaleHumanReview, Storage, VoiceReceipt}
+  alias Aiur.ExecutorWakeInbox.{Expiry, FastForward, HostAlerts, Recovery, Spool, StaleHumanReview, Storage, VoiceReceipt}
   alias Aiur.Journal
 
   @default_debounce_ms 2_000
@@ -16,8 +16,40 @@ defmodule Aiur.ExecutorWakeInbox do
     GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
   end
 
+  @doc """
+  Writes the wake to the inbox's spool, then asks the inbox to take it, so a
+  slow or restarting inbox delays the wake instead of losing it (#8248). Falls
+  back to a synchronous call when the spool is unknown or cannot be written.
+  """
   @spec enqueue(map(), GenServer.server()) :: :ok
-  def enqueue(record, server \\ __MODULE__) when is_map(record), do: GenServer.call(server, {:enqueue, record})
+  def enqueue(record, server \\ __MODULE__) when is_map(record) do
+    with dir when is_binary(dir) <- Spool.lookup(server), :ok <- Spool.write(dir, record) do
+      GenServer.cast(server, :drain_spool)
+    else
+      _ -> GenServer.call(server, {:enqueue, record})
+    end
+  end
+
+  @doc """
+  Projects an attention event to a wake record and enqueues it, keeping the
+  event's extra string fields. `"answer"` and `"previous"` may carry a premise
+  change's `DecisionAnswer`s; they are rendered in the answered-wake shape. A
+  stopped inbox drops the wake. `feature_lookup` fills `feature`/`epic` as in
+  `ExecutorWakeProjection.with_premise_answers/4`.
+  """
+  @spec enqueue_attention(map(), GenServer.server(), (pos_integer() -> {:ok, map()} | :unknown) | nil) :: :ok
+  def enqueue_attention(event, server \\ __MODULE__, feature_lookup \\ nil) do
+    {answer, event} = Map.pop(event, "answer")
+    {previous, event} = Map.pop(event, "previous")
+
+    with {:ok, record} <- Aiur.ExecutorWakeProjection.project(event), pid when pid != nil <- GenServer.whereis(server) do
+      event |> Map.merge(record) |> Aiur.ExecutorWakeProjection.with_premise_answers(answer, previous, feature_lookup) |> enqueue(pid)
+    end
+
+    :ok
+  catch
+    :exit, _reason -> :ok
+  end
 
   @spec wait(non_neg_integer(), GenServer.server()) :: {:ok, [map()]} | :timeout | {:error, term()}
   def wait(timeout_ms, server \\ __MODULE__) when is_integer(timeout_ms) and timeout_ms >= 0 do
@@ -117,6 +149,10 @@ defmodule Aiur.ExecutorWakeInbox do
         debounce_ms: debounce_ms,
         max_records: max_records,
         pending: pending,
+        spool_dir: Spool.dir(pending_path),
+        spooled: MapSet.new(),
+        host_alert_dir: Keyword.get_lazy(opts, :host_alert_dir, fn -> if not Keyword.has_key?(opts, :path), do: HostAlerts.directory() end),
+        host_alert_paths: %{},
         next_wake_id: summary.next_wake_id,
         cursor: summary.cursor,
         pending_count: summary.pending_count,
@@ -124,6 +160,7 @@ defmodule Aiur.ExecutorWakeInbox do
         journal_signature: summary.journal_signature,
         replay_fun: Keyword.get(opts, :replay_fun, &Journal.replay/2),
         human_review_state_reader: Keyword.get(opts, :human_review_state_reader, &StaleHumanReview.current_state/1),
+        stale_wake_ids: MapSet.new(),
         timer: nil,
         waiters: %{},
         alert_fun: alert_fun,
@@ -132,6 +169,10 @@ defmodule Aiur.ExecutorWakeInbox do
       }
 
       if map_size(state.pending) > 0, do: send(self(), :flush)
+      :ok = Spool.register(Keyword.get(opts, :name, __MODULE__), state.spool_dir)
+      GenServer.cast(self(), :drain_spool)
+      if state.host_alert_dir, do: send(self(), :host_alerts)
+      send(self(), :expire_wakes)
       {:ok, state}
     else
       {:error, reason} -> {:stop, reason}
@@ -140,21 +181,9 @@ defmodule Aiur.ExecutorWakeInbox do
 
   @impl true
   def handle_call({:enqueue, record}, _from, state) do
-    key = Storage.pending_key(record)
-
-    {pending, next_wake_id} =
-      case Map.fetch(state.pending, key) do
-        {:ok, previous} ->
-          {Map.put(state.pending, key, merge_record(previous, record)), state.next_wake_id}
-
-        :error ->
-          assigned = Map.put(record, "wake_id", state.next_wake_id)
-          {Map.put(state.pending, key, assigned), state.next_wake_id + 1}
-      end
-
-    :ok = Storage.persist_pending(state.pending_path, pending)
-    state = %{state | pending: pending, next_wake_id: next_wake_id} |> ensure_flush_timer()
-    {:reply, :ok, state}
+    state = Storage.put_pending(state, record)
+    :ok = Storage.persist_pending(state.pending_path, state.pending)
+    {:reply, :ok, ensure_flush_timer(state)}
   end
 
   def handle_call({:wait, timeout_ms, consumer_id, defer_ack?}, from, state) do
@@ -187,7 +216,7 @@ defmodule Aiur.ExecutorWakeInbox do
 
   def handle_call({:fast_forward_as, consumer_id, wake_id}, _from, state) do
     state = flush_now(state)
-    {result, state} = fast_forward(state, consumer_id, wake_id)
+    {result, state} = FastForward.run(state, consumer_id, wake_id, &acknowledge_records_as/4)
     {:reply, result, state}
   end
 
@@ -227,7 +256,35 @@ defmodule Aiur.ExecutorWakeInbox do
     end
   end
 
+  # A spooled wake stays on disk until the flush that journals it, so it is not
+  # copied into the pending store here.
   @impl true
+  def handle_cast(:drain_spool, state) do
+    case Spool.read(state.spool_dir, state.spooled) do
+      [] -> {:noreply, state}
+      entries -> {:noreply, entries |> Enum.reduce(state, &take_spooled/2) |> ensure_flush_timer()}
+    end
+  end
+
+  @impl true
+  def handle_info(:host_alerts, state) do
+    :ok = HostAlerts.schedule(state.host_alert_dir)
+    state = Enum.reduce(HostAlerts.read(state.host_alert_dir), state, &take_host_alert/2)
+    {:noreply, if(map_size(state.host_alert_paths) > 0, do: ensure_flush_timer(state), else: state)}
+  end
+
+  def handle_info(:expire_wakes, state) do
+    Expiry.schedule()
+    state = flush_now(state)
+
+    # An unflushed lower wake id must not fall behind the cursor.
+    if map_size(state.pending) == 0 do
+      {:noreply, state |> Expiry.run(DateTime.utc_now()) |> serve_waiters()}
+    else
+      {:noreply, state}
+    end
+  end
+
   def handle_info(:flush, state), do: {:noreply, flush_pending(%{state | timer: nil})}
 
   def handle_info({:flush, token}, %{timer: {_timer, token}} = state),
@@ -292,7 +349,9 @@ defmodule Aiur.ExecutorWakeInbox do
     case Storage.append_records(state, records) do
       {:ok, state} ->
         :ok = Storage.persist_pending(state.pending_path, %{})
-        state |> Map.merge(%{pending: %{}, flush_failures: 0}) |> Storage.trim_consumed() |> serve_waiters()
+        :ok = Spool.delete(state.spooled)
+        Enum.each(state.host_alert_paths, fn {_key, path} -> HostAlerts.archive(path) end)
+        state |> Map.merge(%{pending: %{}, spooled: MapSet.new(), host_alert_paths: %{}, flush_failures: 0}) |> Storage.trim_consumed() |> serve_waiters()
 
       {:error, reason} ->
         state |> Recovery.flush_failed(reason) |> ensure_flush_timer()
@@ -355,18 +414,32 @@ defmodule Aiur.ExecutorWakeInbox do
     end
   end
 
-  defp merge_record(previous, latest) do
-    latest
-    |> Map.put("wake_id", previous["wake_id"])
-    |> Map.put("count", (previous["count"] || 1) + 1)
-    |> Map.put("first_seen_at", previous["first_seen_at"])
+  defp take_spooled({path, record}, state), do: %{Storage.put_pending(state, record) | spooled: MapSet.put(state.spooled, path)}
+
+  defp take_host_alert({path, %{"host_alert_key" => key} = record}, state) do
+    cond do
+      Map.has_key?(state.host_alert_paths, key) ->
+        state
+
+      Enum.any?(state.records, &(&1["host_alert_key"] == key)) ->
+        :ok = HostAlerts.archive(path)
+        state
+
+      true ->
+        %{Storage.put_pending(state, record) | host_alert_paths: Map.put(state.host_alert_paths, key, path)}
+    end
   end
 
   defp deliverable_records(state) do
     case Storage.unread_records(state) do
       {:ok, records, state} ->
-        {deliverable, stale} = StaleHumanReview.filter(records, state.human_review_state_reader)
-        stale_prefix = Enum.take_while(records, &(&1 in stale))
+        # A stale wake behind a live one cannot be passed by the cursor yet.
+        # Remember it so later reads skip it instead of checking and logging it
+        # again on every call (#8051).
+        unchecked = Enum.reject(records, &MapSet.member?(state.stale_wake_ids, &1["wake_id"]))
+        {deliverable, stale} = StaleHumanReview.filter(unchecked, state.human_review_state_reader)
+        stale_ids = MapSet.union(state.stale_wake_ids, MapSet.new(stale, & &1["wake_id"]))
+        stale_prefix = Enum.take_while(records, &MapSet.member?(stale_ids, &1["wake_id"]))
 
         state =
           if stale_prefix == [] do
@@ -377,72 +450,10 @@ defmodule Aiur.ExecutorWakeInbox do
             |> Storage.trim_consumed()
           end
 
-        {:ok, deliverable, state}
+        {:ok, deliverable, %{state | stale_wake_ids: MapSet.reject(stale_ids, &(&1 <= state.cursor))}}
 
       {:error, reason} ->
         {:error, reason}
-    end
-  end
-
-  defp fast_forward(state, consumer_id, wake_id) do
-    state = Storage.refresh_cursor(state)
-
-    case Storage.durable_records(state) do
-      {:ok, durable} -> fast_forward_durable(state, consumer_id, wake_id, durable)
-      {:error, _reason} = error -> {error, state}
-    end
-  end
-
-  defp fast_forward_durable(state, consumer_id, wake_id, durable) do
-    records = Enum.filter(durable, &(&1["wake_id"] > state.cursor))
-    latest_wake_id = durable |> Enum.map(& &1["wake_id"]) |> Enum.max(fn -> state.cursor end)
-
-    cond do
-      wake_id <= state.cursor ->
-        fast_forward_already_seen(state, consumer_id, wake_id, length(records))
-
-      wake_id > latest_wake_id ->
-        {{:error, :journal_reset}, state}
-
-      not Enum.any?(durable, &(&1["wake_id"] == wake_id)) ->
-        {{:error, {:wake_not_found, wake_id}}, state}
-
-      true ->
-        fast_forward_existing_prefix(state, consumer_id, records, wake_id)
-    end
-  end
-
-  defp fast_forward_already_seen(state, consumer_id, wake_id, pending_count) do
-    case acknowledge_records_as(state, consumer_id, [], state.cursor) do
-      {:ok, updated_state} ->
-        result = {:ok, %{from: state.cursor, through: max(wake_id, state.cursor), acknowledged_count: 0, pending_count: pending_count}}
-        {result, updated_state}
-
-      {:error, _reason} = error ->
-        {error, state}
-    end
-  end
-
-  # `fast_forward_durable/4` has already proven that `wake_id` is present in the
-  # durable log and sits above the cursor, so the split below always covers it.
-  defp fast_forward_existing_prefix(state, consumer_id, records, wake_id) do
-    {covered, remaining} = Enum.split_while(records, &(&1["wake_id"] <= wake_id))
-
-    case acknowledge_records_as(state, consumer_id, covered, wake_id) do
-      {:ok, updated_state} ->
-        result =
-          {:ok,
-           %{
-             from: state.cursor,
-             through: wake_id,
-             acknowledged_count: length(covered),
-             pending_count: length(remaining)
-           }}
-
-        {result, updated_state}
-
-      {:error, _reason} = error ->
-        {error, state}
     end
   end
 

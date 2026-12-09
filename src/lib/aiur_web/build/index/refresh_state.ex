@@ -20,6 +20,42 @@ defmodule AiurWeb.Build.Index.RefreshState do
     {failures, retry_dirty}
   end
 
+  @doc false
+  @spec retain_unavailable_agents(map(), map()) :: {map(), boolean()}
+  def retain_unavailable_agents(parts, previous) do
+    case {parts[:now], previous[:now]} do
+      {current, %{rows: rows, source: source}}
+      when is_map(rows) and is_map(source) ->
+        retry? = needs_agent_retry?(current)
+
+        if not retry? or not usable_agents?(previous[:now]) do
+          {parts, retry?}
+        else
+          reason = current_agent_reason(current)
+          retained = %{rows: rows, source: %{source | state: "stale", reason: reason}}
+          {Map.put(parts, :now, retained), retry?}
+        end
+
+      _ ->
+        {parts, needs_agent_retry?(parts[:now])}
+    end
+  end
+
+  @spec usable_agents?(term()) :: boolean()
+  def usable_agents?(%{source: %{state: state, observed_at: observed_at}}),
+    do: state in ["ok", "stale"] and is_integer(observed_at)
+
+  def usable_agents?(_), do: false
+
+  @spec needs_agent_retry?(term()) :: boolean()
+  def needs_agent_retry?({:error, _reason}), do: true
+  def needs_agent_retry?(%{source: %{state: state}}), do: state in ["unavailable", "unknown"]
+  def needs_agent_retry?(_), do: true
+
+  defp current_agent_reason({:error, reason}), do: Atom.to_string(reason)
+  defp current_agent_reason(%{source: %{reason: reason}}) when is_binary(reason), do: reason
+  defp current_agent_reason(_), do: "unavailable"
+
   @spec expire_settings_loading(map(), map(), term(), integer()) :: {map(), term(), integer() | nil}
   def expire_settings_loading(state, parts, {:error, :settings_loading} = next, now) do
     started_at = state.settings_loading_since_ms || now
@@ -52,6 +88,24 @@ defmodule AiurWeb.Build.Index.RefreshState do
       %{upsert: [], remove: [], set: set} when map_size(set) == 0 -> nil
       diff -> Map.put(diff, :resync, false)
     end
+  end
+
+  @doc """
+  Parts to reread after a read task died with `part` hung, and whether to back off.
+
+  A hung part with a last good value stays stale until its own signal. One with no
+  value yet is retried with backoff, so a slow first read never leaves it unread (#8247).
+  An unlocated failure rereads every part and backs off rather than loop on a reader
+  that always crashes.
+  """
+  @spec hung_retry(MapSet.t(), atom() | nil, map()) :: {MapSet.t(), boolean()}
+  def hung_retry(dirty, part, _previous) when part in [nil, :unknown], do: {dirty, true}
+
+  def hung_retry(dirty, part, previous) do
+    # `retry_after_finish/4` already retries and backs off an unread `now`.
+    if previous[part] == nil or match?({:error, _}, previous[part]),
+      do: {dirty, part != :now},
+      else: {MapSet.delete(dirty, part), false}
   end
 
   @spec record_read_staleness(map(), MapSet.t(), term()) :: map()

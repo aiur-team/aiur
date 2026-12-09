@@ -17,5 +17,11 @@ defmodule VoiceConverse.Providers.OpenAIRealtime do
   @impl true
   defdelegate tool_result(ref, id, result), to: VoiceConverse.Provider.OpenAIRealtime
   @impl true
+  defdelegate preflight(spec), to: VoiceConverse.Provider.OpenAIRealtime
+  @impl true
+  defdelegate announce(ref, text, opts), to: VoiceConverse.Provider.OpenAIRealtime
+  @impl true
+  defdelegate truncate(ref, id, audio_end_ms), to: VoiceConverse.Provider.OpenAIRealtime
+  @impl true
   defdelegate close(ref), to: VoiceConverse.Provider.OpenAIRealtime
 end

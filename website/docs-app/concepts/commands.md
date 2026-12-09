@@ -44,15 +44,14 @@ A rejected correction keeps your draft and shows the existing revision error.
 
 ## Authority and attention signals
 
-A structured agent question with `blocking: false` remains visible for an answer
-while the worker keeps working; it must not trigger a self-pause. Bare coordination
-pauses and explicit operator-decision pauses (including legacy attentions) remain
-valid.
+A structured agent question with `blocking: false` stays visible while the worker keeps working. Bare coordination pauses and explicit operator-decision pauses, including legacy attentions, remain valid.
+Defaults persist, merged work gets a corrective ticket, and idle workers wake.
 
-Open blocking Commands count toward `waiting_for_human`. Expired unanswered
-blockers remain visible and answerable, but stop gating dispatch. A matching
-re-raise moots the stale record before opening its replacement. The Executor
-can also moot or dismiss a blocker whose ticket is closed or question is moot.
+Open blocking Commands count toward `waiting_for_human`. Expired unanswered blockers stay visible and answerable, and stop gating dispatch. A matching re-raise moots the stale record before opening its replacement. The Executor can moot or dismiss a blocker when its ticket closes or its question becomes moot.
+
+Aiur links repeated creator questions to an open Command on the same ticket or an answer from the last seven days; other tickets need shared context and a non-blocking request. Sensitive, irreversible, and native prompts keep their own answer paths. Workers are also checked against [settled answers](../reference/configuration-daemon#settled-answers) first.
+
+A new creator Command marks older open, unanswered creator Commands on the same ticket as moot and records the replacement's ID. Commands sharing a `group:` tag stay open together. This covers creator-addressed and `human_required` Commands. A duplicate re-ask keeps the existing one open. See also [review cards](../guide/embedded-commands.md#review-cards).
 
 Agents classify the action, not the subsystem around it. Routine,
 reversible operational choices should use `supervisor_allowed`.
@@ -71,12 +70,9 @@ omits `authority`/`reversibility` is treated as `supervisor_allowed` +
 `reversible`, so reversible engineering calls reach the Executor instead of
 parking an agent until an operator appears.
 
-Known Command types carry an explicit policy
-(`src/lib/aiur/decision_command_type.ex`): a **re-review request**
-(`kind: "rework_review"`) classifies `supervisor_preferred` + `reversible`, a
-**PR/ticket sequencing** question (`kind: "sequencing"`) classifies
-`supervisor_allowed` + `reversible`, and pre-OCC `legacy_attention` projections
-stay `human_required`.
+Known Command types explicitly classify re-review as
+`supervisor_preferred` + `reversible` and sequencing as `supervisor_allowed` +
+`reversible`. Attention origin does not change engineering defaults.
 
 Because omission defaults to the Executor floor, a Command that is genuinely
 irreversible, involves spend or external publication, or changes product
@@ -96,10 +92,14 @@ Reclassification records the Executor's rationale and increments the Command
 version. A separate `aiur executor-answer` must use the new version.
 
 Aiur warns when reversible human-required Commands offer only low-risk options
-and when an Executor-unanswerable nonblocking Command expires. Expired blockers
-remain answerable until answered or mooted. A matching agent re-raise replaces
-an expired Command with a new open Command; the old record is mooted so it no
-longer inflates the open or awaiting counts.
+and when an Executor-unanswerable nonblocking Command expires. A Command routed
+to you (Needs you, or Needs you and Executor) never expires on age or agent
+stop. An Executor-only nonblocking Command expires once its agent stops and it
+is five minutes old.
+
+Expired blockers remain answerable until answered or mooted. A matching agent
+re-raise replaces an expired Command with a new open Command; the old record is
+mooted so it no longer inflates the open or awaiting counts.
 
 A blocking Command never waits in silence. When it is created, the Executor gets
 one `ticket.<N>.agent.attention.operator-decision` wake with the decision id,
@@ -110,45 +110,48 @@ alerts the operator at 45 minutes, then every hour. A Command that gates 10 or
 more open tickets alerts the operator at 15 minutes. Answering the Command
 resolves the alert and stops the ladder.
 
-The ladder is computed from the
-Command's age, so a restart continues it. `aiur status` prints
-`DECISIONS open N (E expired) ids=[…] oldest <age> (#ticket, gates M)`;
-the sorted IDs identify the exact Commands included in the count.
+The ladder is computed from the Command's age, so a restart continues it. `aiur
+status` prints `DECISIONS open N (E expired) ids=[…] oldest <age> (#ticket,
+gates M)`; the sorted IDs identify the exact Commands included in the count.
 
-That line counts the same Commands as `aiur command --filter open`, including
-unanswered expired blocking Commands. It is marked `ATTENTION` when the oldest
-is older than 15 minutes.
+That line counts the same Commands as `aiur command --filter open`, including unanswered
+expired blocking Commands. It is marked `ATTENTION` when the oldest is older than 15 minutes.
 
-Deferred Commands remain visible in the Open and Blocking dashboard counts until they are answered or retired. Their cards show both the deferred lifecycle and the age of the outstanding Command.
+Deferred Commands stay on the dashboard and in its Blocking count until they are answered or retired. Their cards show the age of the outstanding Command; **Details** shows the deferred lifecycle.
 
 <span id="routing-and-escalation"></span>
 
 ## Who is asked
 
-With `decisions.escalation.enabled` (default `true`), Commands use the live
-Executor roster to choose the first responder (a live Executor is active or idle).
+With `decisions.escalation.enabled` (default `true`), Commands use the live Executor roster to choose the first responder (a live Executor is active or idle).
 
-| Command and roster | First responder | Dashboard chip |
+| Command and roster | First responder | Dashboard routing label (card **Details**) |
 | --- | --- | --- |
 | Worker question the live Executor may answer | Executor | With Executor |
+| Worker question with `audience: executor`, any roster | Executor only; never a creator inbox | With Executor |
+| Worker question with `audience: creator`, live Executor | You and the Executor | Needs you and Executor |
 | Human-required worker question, live Executor | You and the Executor; only you may answer | Needs you and Executor |
 | Worker question, Executor offline or stalled | You | Needs you |
 | Worker question outside the live Executor's answer authority | You | Needs you |
 | Executor's own question | You | From Executor |
 
-**Needs you** filters outstanding Commands routed to you, including those shared
-with the Executor. Cards retain the time they first needed you. **With Executor**
-and **From Executor** distinguish delegated questions from the Executor's own asks.
+**Needs you** filters outstanding Commands routed to you, including those shared with the
+Executor. Cards retain the time they first needed you. **With Executor** and **From
+Executor** distinguish delegated questions from the Executor's own asks. Workers set
+`audience` on `decision.requested`; omitted, routing follows authority.
 
 ## When a Command becomes yours
 
-An Executor-only Command moves to you when the Executor explicitly escalates it,
-goes offline, stalls, or misses a deadline.
+A worker's `audience: executor` Command never moves: it stays out of creator inboxes (host app,
+phone, watch), and with no live Executor it waits and raises one `system.commands.executor_only_waiting` alert.
+
+An Executor-only Command moves to you when the Executor explicitly escalates it, goes offline, stalls, or misses a deadline.
 
 | Recorded cause | Meaning |
 | --- | --- |
 | `executor_originated` | The Executor asked you. |
 | `authority_human_required` | Only a human may answer. |
+| `audience_creator` | The worker addressed the creator. |
 | `executor_not_answerable` | The Executor's authority does not cover this question. |
 | `executor_offline` | No live or stalled Executor remains in the roster. |
 | `executor_stalled` | The roster has no active or idle Executor, or its lookup failed. |
@@ -156,17 +159,14 @@ goes offline, stalls, or misses a deadline.
 | `executor_ack_timeout` | The Executor did not acknowledge in time. |
 | `executor_answer_timeout` | The Executor did not answer in time. |
 
-By default, acknowledgement is due five minutes after routing and an answer is
-due fifteen minutes after routing. Acknowledging stops only the first deadline;
-it does not restart the answer clock. High- or critical-urgency blocking Commands
-halve both deadlines (2½ and 7½ minutes).
+By default, acknowledgement is due five minutes after routing and an answer fifteen minutes
+after routing. Acknowledging stops only the first deadline; it does not restart the answer
+clock. High- or critical-urgency blocking Commands halve both deadlines (2½ and 7½ minutes).
 
-Offline or stalled Executors trigger
-escalation at the next sweep, within 30 seconds.
+Offline or stalled Executors trigger escalation at the next sweep, within 30 seconds.
 
-Configure `decisions.escalation.executor_ack_ms`,
-`decisions.escalation.executor_answer_ms` and `decisions.escalation.urgent_factor`
-in the [decisions configuration](/reference/configuration-daemon#decisions).
+Configure `decisions.escalation.executor_ack_ms`, `decisions.escalation.executor_answer_ms` and
+`decisions.escalation.urgent_factor` in the [decisions configuration](/reference/configuration-daemon#decisions).
 Disabling `decisions.escalation.enabled` stops routing writes.
 
 Deadlines and first human visibility survive restarts. Routing never re-asks:
@@ -193,6 +193,10 @@ without another `human_needed` notification.
 
 See [Message Bus decisions](/concepts/message-bus#commands-and-decisions) for the event path.
 
+Aiur queues answers directly for the worker. Non-blocking answers arrive at the next safe checkpoint.
+An answer moves `ci-wait`, `human-review`, and workerless `in-progress` tickets to `rework`, subject to operator holds and capacity.
+A refused wake keeps the answer queued and records the reason.
+
 The Decision journal remains authoritative if `decisions.json` cannot be rewritten.
 Accepted events remain readable and new journal writes continue.
 
@@ -210,15 +214,45 @@ A crash during sending can repeat an event ID; consumers must
 deduplicate it. Existing projections without these fields are upgraded without
 replaying historical notifications. Journal corruption still makes writes read-only.
 
+### Repairing a read-only journal
+
+A record fails verification when its content hash no longer matches. Aiur also
+accepts a record whose stored hash matches its data exactly as written, so an
+upgrade or rollback that changes how Commands are encoded leaves the journal valid.
+
+A verification failure makes the store read-only. Lists and counts remain
+partial and include Commands recovered from verifiable journal records.
+
+Run `aiur commands repair` to move unverifiable records and their dependents
+byte for byte to `decisions.quarantine-<UTC>.ndjson`, then reload valid records.
+
+Commands stay readable during repair, and concurrent retries return `already_running`. If a live read fails, Aiur shows the last readable snapshot marked stale.
+The Supervisor Decision API marks a stale list with `partial_reason: "retained_store_stale"` and returns `503 decision_service_unavailable` when no snapshot is readable.
+
+After repair, answer open Commands or retire closed-ticket Commands with
+[`aiur executor-moot`](/reference/cli-decisions). Quarantined requests remain in the quarantine file.
+
 ## Operator answers relayed in conversation
 
-When you answer a Command in conversation with an attended Executor, it can record that answer with [operator-relay-answer](/reference/cli) if you enabled `executor.relay_operator_answers`. This accepts human-only Commands without granting the Executor decision authority.
+When you answer a Command in conversation with an attended Executor, it can record that answer with [operator-relay-answer](/reference/cli), on by default (`executor.relay_operator_answers: false` opts out). This accepts human-only Commands without granting the Executor decision authority. Relays from agent workspaces are refused and logged to control-audit.
 
-Command detail, history and `aiur commands <decision-id>` distinguish it as **answered by operator, relayed by `<executor-id>`** and retain your verbatim quote and the recording timestamp.
+Command detail, history and `aiur commands <decision-id>` distinguish it as **answered by operator, relayed by `<executor-id>`** and retain your verbatim quote and the recording timestamp. The ticket's answer comment, the worker's answer message and a later worker's prompt quote it too.
 
-Enabling the relay gate raises an info alert. Every relay also raises an info alert naming the Command, quote and relayer. Use the dashboard's existing revision or moot actions to correct or withdraw an answer; withdrawal delivery guards still apply.
+Enabling the relay gate on a running daemon raises an info alert. Every relay also raises an info alert naming the Command, quote and relayer. Use the dashboard's existing revision or moot actions to correct or withdraw an answer; withdrawal delivery guards still apply.
 
 <span id="who-can-replace-an-answer"></span>
+
+## Rejecting a Command
+
+A host can reject a Command with a free-text reason (`POST
+/api/v1/commands/:id/reject`, see [embedded Commands](../guide/embedded-commands.md)).
+Unlike dismissal, which delivers nothing and is refused for a blocking Command,
+a rejection is recorded as the answer.
+
+The reason is stored verbatim, the agent receives a message naming the
+rejection and the reason, and a blocking Command unblocks. The component state is `rejected`.
+A rejected or dismissed Command also moots its open
+[`group:` siblings](../guide/embedded-commands.md#tags-and-sibling-commands).
 
 ## Overriding an answer
 
@@ -248,10 +282,9 @@ PR and corrective ticket when known. Text chips distinguish queued (including
 slot and resume waits), delivered, implemented and superseded states. Delivery
 alone does not establish implementation.
 
-A worker-attested push reads “Implemented
-in PR #N (awaiting merge)”; the durable state remains delivered until merge
-evidence confirms it. Inbox badges remain until implementation
-or supersession.
+A worker-attested push reads “Implemented in PR #N (awaiting merge)”; the
+durable state remains delivered until merge evidence confirms it. Inbox badges
+remain until implementation or supersession.
 
 The Build header shows a collapsed override count badge. Open it for ticket
 numbers and Command links; close it with the badge, Escape or an outside click. `aiur commands` includes the same state and links in its override
@@ -280,11 +313,10 @@ merged PR head must contain a worker-attested commit made after delivery.
 The worker attests its pushed checkout head at handoff; repository push notifications alone do not attest work.
 An update-branch, main merge or rebase without that worker receipt cannot mark it implemented.
 
-If the PR merges first,
-Aiur automatically routes the override to a corrective ticket and records
-“PR merged before the change; corrective ticket #M”. A late worker push cannot
-reverse this outcome. Overrides delivered while a PR is queued for merge follow
-the same rule; Aiur does not dequeue the PR.
+If the PR merges first, Aiur automatically routes the override to a corrective
+ticket and records “PR merged before the change; corrective ticket #M”. A late
+worker push cannot reverse this outcome. Overrides delivered while a PR is
+queued for merge follow the same rule; Aiur does not dequeue the PR.
 
 Push evidence needs a verified PR head-update timestamp later than
 delivery; unknown or same-second chronology stays unproven. Queue acceptance alone does not mean implementation.
@@ -307,11 +339,10 @@ delivery, the override state becomes `failed`; confirmed delivery remains
 visible. Retries back off from one minute to one hour. Permanent failures
 alert immediately; other failures alert after three attempts.
 
-The corrective
-ticket enters normal dispatch and capacity limits; merged history is preserved.
-A later override targets this corrective ticket while its PR remains unmerged.
-It keeps the observed active-worker, resume or capacity-wait route.
-For corrective work, `implemented` requires the corrective PR to merge.
+The corrective ticket enters normal dispatch and capacity limits; merged history
+is preserved. A later override targets this corrective ticket while its PR
+remains unmerged. It keeps the observed active-worker, resume or capacity-wait
+route. For corrective work, `implemented` requires the corrective PR to merge.
 
 For a confirmed unmerged ticket, `resume_pending` and `capacity_wait` overrides form a
 journal-backed resume queue. Resumable workers continue on the same ticket,
@@ -347,10 +378,9 @@ successor for normal dispatch.
 An operator pause added during retirement keeps
 the successor parked until the operator resumes the work.
 
-Failure keeps the override queued and opens an
-Executor Command. The override records its recovery path and reason.
-Overrides never rewrite merged work. Direct legacy supersede calls retain their pre-delivery
-guard.
+Failure keeps the override queued and opens an Executor Command. The override
+records its recovery path and reason. Overrides never rewrite merged work.
+Direct legacy supersede calls retain their pre-delivery guard.
 
 Answer attribution records `actor_source`, the entry point that accepted it,
 such as `executor_cli` or `supervisor_api`.
@@ -380,7 +410,7 @@ Codex native capture is on by default; set `decisions.native_capture.codex` to
 using the same routing and authority rules.
 
 Claude capture is on by default; set `decisions.native_capture.claude` to `false`
-to opt out. It requires aiur-claude 1.3.0 or newer. Questions are deferred
+to opt out. It requires aiur-claude 1.1.1 or newer. Questions are deferred
 until answered. Questions the sibling cannot defer are recorded and released
 immediately; their answers arrive as messages.
 See the [configuration reference](/reference/configuration-daemon#decisions).
@@ -407,6 +437,56 @@ release open deferred Commands from the previous thread before starting work.
 Cleanup failures are logged without preventing the worker from starting.
 Answered Commands are unchanged. Releasing a hold leaves the Command open and
 answerable.
+
+## Media on a Command
+
+A Command's prompt, each of its options, and a submitted answer can carry typed
+media: `image`, `animated_image`, `video`, `audio` or `embed`. Each prompt and each
+option can carry up to 128 items when every item is audio. All other media lists
+and all submitted answers are capped at 8 items.
+
+Each item names its kind and MIME type, a locator, and alt text or a caption:
+
+| Field | Meaning |
+| --- | --- |
+| Kind | `image`, `animated_image`, `video`, `audio`, or `embed` (an interactive page such as a playable build). |
+| MIME type | Allowlisted for the kind, for example `image/png` or `video/mp4`. |
+| Locator | An allowlisted HTTPS URL, or a local file under a configured root. An `embed` takes only an HTTPS URL on the [`decisions.embed_hosts`](../reference/configuration-daemon.md#decisions) list, empty by default, plus optional `params` appended to its query. |
+| Alt text and caption | Accessible name and visible description. Alt text is required for still and animated images and for embeds. |
+| Size, dimensions, duration | Optional bounds checked against the kind's limit; an embed's `duration_hint` is in seconds. |
+| Poster | A still frame for video or audio. |
+
+A worker sends media in the `decision.requested` payload that already carries
+its question and options. The Executor attaches media from the shell with
+`aiur command request --media <file|https-url>[,alt=…,caption=…,option=<id>]`,
+which goes through the same validation and storage.
+
+Every worker harness, including the OpenAI-compatible (OpenRouter, DeepSeek)
+one, sends media through its `emit_event` tool. A worker cannot run
+`aiur command request`, because its sandbox has no daemon control access.
+
+Local attachments hide filesystem paths from readers. Aiur resolves symlinks at
+ingestion and serving, then checks the workspace, log and
+[`decisions.artifact_roots`](../reference/configuration-daemon.md#decisions)
+directories. Expiring signed URLs and unapproved hosts are refused.
+
+Readers fetch a local attachment through the Command's own media route. A
+bearer-token client uses
+`GET /api/v1/decisions/{decision_id}/media/{attachment_id}`; the dashboard uses
+`GET /commands/{decision_id}/media/{attachment_id}` with the credential the page
+was loaded with.
+
+The route re-checks containment against a configured root at read time and only
+resolves media the Command actually carries, so an attachment id belonging to
+another Command answers 404.
+
+The dashboard renders each kind with native controls, alt text and captions, and
+an unavailable panel when the media cannot be resolved.
+
+An embedding host renders the same presentation through the `@aiur/commands`
+package. It reads a local attachment from the ticket-scoped route
+`GET /api/v1/commands/{decision_id}/media/{attachment_id}`, using the Command
+grant it already holds.
 
 ## The Executor asks you
 

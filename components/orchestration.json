@@ -4,31 +4,74 @@
   "layer": 3,
   "kind": "in-app",
   "paths": [
+    ".github/workflows/run-consumer.yml",
+    "packages/elixir/orchestration/**",
+    "packages/elixir/run_consumer/**",
+    "scripts/check-run-consumer.sh",
+    "scripts/test-ticket-ledger.sh",
+    "scripts/ticket-ledger/**",
     "src/lib/aiur/agent_chat.ex",
     "src/lib/aiur/agent_queue.ex",
     "src/lib/aiur/agent_queue_item.ex",
     "src/lib/aiur/agent_queue_store.ex",
     "src/lib/aiur/agent_queue_store/**",
+    "src/lib/aiur/agent_triggers.ex",
+    "src/lib/aiur/agent_triggers/**",
+    "src/lib/aiur/ci/flake_repair_handoff.ex",
+    "src/lib/aiur/ci/local_flake_report.ex",
     "src/lib/aiur/current_run_membership.ex",
     "src/lib/aiur/current_run_membership/**",
+    "src/lib/aiur/disk_watchdog.ex",
     "src/lib/aiur/dispatch_budget_store.ex",
+    "src/lib/aiur/gateway/allocation.ex",
+    "src/lib/aiur/gateway/capacity.ex",
+    "src/lib/aiur/gateway/pause.ex",
+    "src/lib/aiur/gateway/placement.ex",
+    "src/lib/aiur/gateway/placement_cache.ex",
+    "src/lib/aiur/gateway/placement_facts.ex",
+    "src/lib/aiur/gateway/placement_policy.rs",
     "src/lib/aiur/handoff.ex",
     "src/lib/aiur/handoff/adopter.ex",
     "src/lib/aiur/handoff/compatibility.ex",
     "src/lib/aiur/handoff/fallback.ex",
     "src/lib/aiur/handoff/report.ex",
+    "src/lib/aiur/handoff/timings.ex",
     "src/lib/aiur/landing_watch.ex",
     "src/lib/aiur/landing_watch/**",
+    "src/lib/aiur/local_merge_queue.ex",
+    "src/lib/aiur/local_merge_queue/**",
+    "src/lib/aiur/main_line_build.ex",
+    "src/lib/aiur/main_line_build/**",
     "src/lib/aiur/orchestrator.ex",
     "src/lib/aiur/orchestrator/**",
     "src/lib/aiur/orchestrator/comment_polling_state.ex",
+    "src/lib/aiur/ownership.ex",
+    "src/lib/aiur/ownership/**",
+    "src/lib/aiur/ownership/cli.ex",
+    "src/lib/aiur/post_deploy_checklist.ex",
+    "src/lib/aiur/pr_merge/checks.ex",
+    "src/lib/aiur/pr_merge/client.ex",
+    "src/lib/aiur/pr_merge/facts.ex",
+    "src/lib/aiur/pr_merge/gate.ex",
+    "src/lib/aiur/pr_merge/reviews.ex",
+    "src/lib/aiur/pr_merge/rules.ex",
     "src/lib/aiur/pr_ready_ledger_store.ex",
     "src/lib/aiur/recent_merge.ex",
     "src/lib/aiur/recent_merge/**",
     "src/lib/aiur/recent_merge_store.ex",
+    "src/lib/aiur/retention.ex",
+    "src/lib/aiur/retention/**",
+    "src/lib/aiur/review_policy_runtime.ex",
     "src/lib/aiur/test_quarantine.ex",
     "src/lib/aiur/test_quarantine/**",
-    "src/lib/aiur/ticket_markers.ex"
+    "src/lib/aiur/ticket_ledger.ex",
+    "src/lib/aiur/ticket_ledger/**",
+    "src/lib/aiur/ticket_markers.ex",
+    "src/lib/aiur/toolchain.ex",
+    "src/lib/aiur/toolchain/**",
+    "src/priv/agent_triggers/**",
+    "src/priv/held_agent_conversations/**",
+    "src/priv/ticket-ledger/**"
   ],
   "facades": [
     "*"
@@ -40,6 +83,7 @@
     "commands",
     "config",
     "event-bus",
+    "gateway-registry",
     "github",
     "harness-adapters",
     "identity",
@@ -47,6 +91,7 @@
     "listener-modes",
     "signal",
     "tracker",
+    "workflow-engine",
     "workspace"
   ],
   "optional": [
@@ -55,18 +100,26 @@
     "conversations",
     "executor-attention",
     "github",
-    "github-access",
     "github-listeners"
   ],
   "owns": {
     "config": [
+      "agent_triggers",
+      "approved_work",
+      "ci_cancel_guard_threshold",
+      "held_conversation_ttl_seconds",
       "polling",
       "pr_health",
       "pr_watch",
+      "retention",
+      "stale_draft_nudge_minutes",
+      "toolchain",
+      "turn_wall_time_cap_minutes",
       "worker"
     ],
     "env": [
-      "AIUR_LEASE_DATABASE_URL"
+      "AIUR_LEASE_DATABASE_URL",
+      "AIUR_REVIEW_POLICY_TOKEN"
     ],
     "state": [
       "current_run_membership_state_dir"
@@ -90,16 +143,26 @@
     "type": "included"
   },
   "docs": [
+    "concepts/conversations.md",
     "concepts/ticket-lifecycle.md"
   ],
   "config": [
+    "agent_triggers",
+    "approved_work",
+    "ci_cancel_guard_threshold",
+    "held_conversation_ttl_seconds",
     "polling",
     "pr_health",
     "pr_watch",
+    "retention",
+    "stale_draft_nudge_minutes",
+    "toolchain",
+    "turn_wall_time_cap_minutes",
     "worker"
   ],
   "env": [
-    "AIUR_LEASE_DATABASE_URL"
+    "AIUR_LEASE_DATABASE_URL",
+    "AIUR_REVIEW_POLICY_TOKEN"
   ],
   "capabilities": [],
   "forbid": [

@@ -1,10 +1,10 @@
 defmodule Aiur.Experiments.Packs.DeliverySpeed.TelemetrySource do
   @moduledoc "The pack's only reader of live telemetry, retained boots and usage accounting."
   alias Aiur.Claude.Telemetry.UsageAdapter.Relationship
-  alias Aiur.Experiments.Packs.DeliverySpeed.Tokens
+  alias Aiur.Experiments.{Evaluation, TelemetryHistory, TelemetryReader}
+  alias Aiur.Experiments.Packs.DeliverySpeed.{TicketFlow, Tokens}
   alias Aiur.Experiments.Paths
   alias Aiur.Experiments.Sources.Common
-  alias Aiur.Experiments.{TelemetryHistory, TelemetryReader}
   alias Aiur.LandingWatch.Journal
   alias Aiur.RunTelemetry
   alias Aiur.RunTelemetry.Dataset
@@ -16,7 +16,7 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed.TelemetrySource do
   @attributes %{
     "run_context" => ~w(aiur_vsn config_hash capture_tags),
     "lifecycle" =>
-      ~w(event boundary ticket attempt_id complexity backend model effort feature epic work_kind tags blockers start_mode source source_timestamp author_trusted review_thread_id event_key source_id operation_id segment_continuation)
+      ~w(event boundary ticket attempt_id complexity backend model effort feature epic work_kind tags blockers start_mode start_trigger queue_id source source_timestamp author_trusted review_thread_id event_key source_id operation_id segment_continuation)
   }
 
   @spec load(map(), map()) :: {:ok, map()} | {:error, term()}
@@ -31,6 +31,7 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed.TelemetrySource do
   defp load_enabled(window, ctx) do
     boot = Map.get_lazy(ctx, :boot_id, &RunTelemetry.boot_id/0)
     {prior, unreadable?} = prior_projection(boot, window, ctx)
+    Evaluation.report_progress(ctx, %{stage: :reading_live_telemetry})
     sources = Map.get_lazy(ctx, :telemetry_path, &RunTelemetry.telemetry_file/0) |> List.wrap() |> Source.discover_files() |> Enum.map(&%{path: &1, format: :ndjson})
 
     live =
@@ -62,6 +63,7 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed.TelemetrySource do
     tickets = Map.new(tickets, fn {id, ticket} -> {id, ticket_record(ticket, Map.get(by_ticket, id, []), contexts)} end)
     capacity = (prior.samples ++ live.samples) |> Enum.uniq_by(& &1.record_id) |> capacity(window)
     github = if Map.get(ctx, :include_github, github_needed?(ctx)), do: github_window(window, ctx), else: nil
+    Evaluation.report_progress(ctx, %{stage: :evaluating_metrics})
     required_workflows = Map.get(github || %{}, "required_workflows", Map.get(ctx, :required_workflows, configured_workflows()))
     run_rows = Map.get(github || %{}, "ci_runs", Map.get(github || %{}, "runs"))
     ci_runs = if is_list(run_rows) and required_workflows != [], do: Enum.filter(run_rows, &(&1["name"] in required_workflows)), else: nil
@@ -167,7 +169,10 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed.TelemetrySource do
     :exit, _reason -> nil
   end
 
-  defp github_window(window, ctx) do
+  @spec github_window(map(), map()) :: map() | nil
+  def github_window(window, ctx) do
+    Evaluation.report_progress(ctx, %{stage: :loading_github_evidence})
+
     case Map.fetch(ctx, :github_window) do
       {:ok, %{} = data} ->
         data
@@ -197,11 +202,13 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed.TelemetrySource do
 
     ci? = Enum.any?(ids, &(&1 in ~w(ci_run_failure_rate ci_rerun_rate merge_group_failure_rate pr_ci_wall_time ci_queue_wait flaky_failure_rate)))
     jobs? = Enum.any?(ids, &(&1 in ["ci_queue_wait", "flaky_failure_rate"]))
-    pulls? = Enum.any?(ids, &(&1 in ["feature_merge_share", "innocent_dequeues"]))
+    history? = Enum.any?(ids, &TicketFlow.metric?/1)
+    pulls? = history? or Enum.any?(ids, &(&1 in ["feature_merge_share", "innocent_dequeues"]))
     incidents? = "flake_issues_filed" in ids
 
     include =
       []
+      |> maybe_include(history?, "ticket_history")
       |> maybe_include(pulls?, "pulls")
       |> maybe_include(ci?, "ci_runs")
       |> maybe_include(jobs?, "jobs")
@@ -209,7 +216,7 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed.TelemetrySource do
       |> maybe_include(incidents?, "flake_issues")
 
     %{
-      "base_branch" => Aiur.Config.base_branch(),
+      "base_branch" => Map.get_lazy(ctx, :base_branch, &Aiur.Config.base_branch/0),
       "required_workflows" => configured_workflows(),
       "incident_labels" => [],
       "flake_issue_labels" => if(incidents?, do: ["flake", Aiur.Config.base_branch() <> "-fix"], else: []),
@@ -254,7 +261,7 @@ defmodule Aiur.Experiments.Packs.DeliverySpeed.TelemetrySource do
   end
 
   defp cohort(dispatch, context) do
-    attrs = dispatch |> Map.take([:backend, :model, :effort, :feature, :epic, :start_mode]) |> Map.new(fn {key, value} -> {Atom.to_string(key), value} end)
+    attrs = dispatch |> Map.take([:backend, :model, :effort, :feature, :epic, :start_mode, :start_trigger, :queue_id]) |> Map.new(fn {key, value} -> {Atom.to_string(key), value} end)
 
     Map.merge(attrs, %{
       "complexity" => dispatch.complexity,

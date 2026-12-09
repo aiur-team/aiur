@@ -10,8 +10,10 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler do
 
   alias Aiur.{Issue, Signal}
   alias Aiur.Orchestrator.{CiLifecycle, DispatchPolicy, Lifecycle, Reconciler, State, TrackerTasks}
+  alias Aiur.Orchestrator.Dispatcher.ClaimChurn
   alias Aiur.Orchestrator.IssueSync.TransitionAlerts
   alias Aiur.Orchestrator.StartupClaimReconciler.{BootMarker, Observation, Release}
+  alias Aiur.Ownership
 
   @max_release_attempts 3
   @ancestry_backoff_ms 30_000
@@ -85,7 +87,9 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler do
   end
 
   defp do_run_pass(%State{} = state, issues, opts) do
-    state = Observation.observe(state, issues, opts)
+    state = ClaimChurn.advance_clock(state, now_ms(opts))
+    {issues, held} = Observation.project_declared_waits(state, issues, opts)
+    state = Observation.observe(state, issues, Keyword.put(opts, :declared_wait_ids, held))
     live_identifiers = live_runtime_identifiers(state.running)
 
     {issues, {state, unsettled?}} =
@@ -106,7 +110,20 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler do
   # Another instance's claim is not an orphan of this daemon (#5803).
   defp reconcile_issue(%State{} = state, %Issue{identifier: identifier} = issue, live_identifiers, opts)
        when is_binary(identifier) do
-    if Aiur.Instance.skip?(identifier, issue.labels, :orphan_claim), do: {:ok, state, issue}, else: reconcile_owned(state, issue, live_identifiers, opts)
+    case Ownership.view_status(issue, opts) do
+      :unknown ->
+        {:retry, state, issue}
+
+      :foreign ->
+        {:ok, state, issue}
+
+      :allowed ->
+        if Aiur.Instance.skip?(identifier, issue.labels, :orphan_claim) do
+          {:ok, state, issue}
+        else
+          state |> ClaimChurn.observe(issue, now_ms(opts)) |> reconcile_owned(issue, live_identifiers, opts)
+        end
+    end
   end
 
   defp reconcile_issue(state, issue, _live_identifiers, _opts), do: {:ok, state, issue}
@@ -114,7 +131,7 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler do
   defp reconcile_owned(state, %Issue{identifier: identifier} = issue, live_identifiers, opts) do
     cond do
       approved_armed_orphan?(state, issue, identifier, live_identifiers, opts) ->
-        release_orphaned_claim(state, issue, Keyword.put(opts, :forced_target, "ci-wait"))
+        release_orphaned_claim(state, issue, Keyword.merge(opts, forced_target: "ci-wait", body_gate: :skip))
 
       not recoverable_claim?(state, issue, identifier) ->
         {:ok, resolve_release_failure(state, issue, opts), issue}
@@ -192,12 +209,17 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler do
   defp release_orphaned_claim_sync(%State{} = state, %Issue{} = issue, opts) do
     case Release.run(issue, opts) do
       {:ok, target} ->
-        Logger.warning("Released orphaned startup claim to #{target}; no live runtime owns it #{State.issue_context(issue)}")
+        Logger.warning("Orphan sweep released claim to #{target}; no orchestrator entry owns it #{State.issue_context(issue)}")
         if release_changes_state?(issue, target), do: emit_released_alert(issue, target, opts)
         if DispatchPolicy.state_slug(target) == "human-review", do: TransitionAlerts.publish_human_review_handoff(issue, opts)
         state = resolve_release_failure(state, issue, opts)
         state = %{state | claimed: MapSet.delete(state.claimed, issue.id), orphaned_claim_since: Map.delete(state.orphaned_claim_since, issue.identifier)}
-        {:ok, state, %{issue | state: target, state_labels: [target]}}
+        refreshed = Release.released_issue(issue, target)
+        {:ok, ClaimChurn.observe(state, refreshed, now_ms(opts)), refreshed}
+
+      {:defer, :declared_wait} ->
+        issue = %{issue | lifecycle_status: "deferred", lifecycle_category: "frozen"}
+        {:ok, resolve_release_failure(state, issue, opts), issue}
 
       {:defer, reason} ->
         entry = Map.get(state.startup_claim_reconciliation_failures, issue.identifier, %{})
@@ -289,11 +311,11 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler do
     emit_alert_fun = Keyword.get(opts, :emit_alert_fun, &Signal.alert/2)
 
     emit_alert_fun.(
-      "ticket.#{issue.identifier}.agent.attention.startup_orphan_claim_released",
+      "ticket.#{issue.identifier}.agent.attention.orphan_claim_released",
       issue: issue,
-      message: "Startup reconciliation released ticket #{issue.identifier} from in-progress to #{target}.",
+      message: "Orphan sweep released ticket #{issue.identifier} from in-progress to #{target}.",
       reason:
-        "Ticket #{issue.identifier} carried an in-progress claim but no live runtime in the current orchestrator " <>
+        "Ticket #{issue.identifier} carried an in-progress claim but no entry in the current orchestrator " <>
           "registry owned it, so the claim was released by a guarded update.",
       needs_attention: false,
       severity: "warning",
@@ -404,11 +426,10 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler do
     end
   end
 
-  defp backing_off?(%State{} = state, %Issue{identifier: identifier}, opts) do
-    case Map.get(state.startup_claim_reconciliation_failures, identifier) do
-      %{retry_at: retry_at} -> now_ms(opts) < retry_at
-      _other -> false
-    end
+  defp backing_off?(%State{} = state, %Issue{id: id, identifier: identifier}, opts) do
+    now = now_ms(opts)
+    retry_at = get_in(state.startup_claim_reconciliation_failures, [identifier, :retry_at])
+    ClaimChurn.holding?(state, id, now) or (is_integer(retry_at) and now < retry_at)
   end
 
   defp now_ms(opts), do: Keyword.get(opts, :now_ms, System.monotonic_time(:millisecond))
@@ -445,7 +466,7 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler do
     latest = Map.get(current.last_polled_issues, issue.id, issue)
 
     if Reconciler.issue_input(current, issue.id) |> Tuple.delete_at(1) == input and latest.state == issue.state and
-         not MapSet.member?(live_runtime_identifiers(current.running), issue.identifier) do
+         not Observation.orchestrator_entry?(current, issue) do
       {status, current, refreshed} =
         release_orphaned_claim_sync(
           current,

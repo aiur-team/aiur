@@ -36,7 +36,7 @@ runs:
     - name: Install Chromium
       shell: bash
       working-directory: src/browser
-      run: npx playwright install --with-deps chromium
+      run: bash ../../scripts/retry-apt.sh npx playwright install --with-deps chromium
     - name: Build packaged production release
       shell: bash
       id: build
@@ -56,6 +56,8 @@ runs:
     - name: Verify package integrity and offline worker
       shell: bash
       run: |
+        bash scripts/check-release-adapters.sh "${{ steps.assemble.outputs.out }}/release"
         node packaging/scripts/check-layout-assets-release.mjs --release "${{ steps.build.outputs.release_dir }}"
         node packaging/scripts/check-layout-assets-release.mjs --release "${{ steps.assemble.outputs.out }}/release"
         node src/browser/scripts/check-packaged-layout-worker.mjs --release "${{ steps.assemble.outputs.out }}/release"
+        bash packaging/scripts/check-voice-converse-native-release.sh "${{ steps.assemble.outputs.out }}/release"

@@ -40,7 +40,6 @@ defmodule Aiur.TestRunOverridesTest do
     {:ok, %{agent: agent}} = TestRunOverrides.apply(parsed())
 
     assert agent.max_concurrent_agents == 1
-    assert agent.max_concurrent_agents_by_state == %{}
 
     assert [nil, nil, nil, nil, nil] == [
              agent.max_cpu_pressure,

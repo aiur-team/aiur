@@ -3,6 +3,45 @@ defmodule VoiceConverse.Provider.OpenAIRealtimeTest do
   alias VoiceConverse.Events
   alias VoiceConverse.Provider.OpenAIRealtime, as: Provider
   alias VoiceConverse.Provider.OpenAIRealtime.PCM
+  alias VoiceConverse.Provider.OpenAIRealtime.Protocol
+
+  test "completed realtime response exposes normalized model usage" do
+    assert %Events.ModelUsage{delta: %{input_tokens: 12, output_tokens: 8, total_tokens: 20}} =
+             Protocol.decode(%{
+               "type" => "response.done",
+               "response" => %{
+                 "status" => "completed",
+                 "usage" => %{"input_tokens" => 12, "output_tokens" => 8, "total_tokens" => 20}
+               }
+             })
+
+    assert %Events.ModelUsage{delta: %{}} =
+             Protocol.decode(%{"type" => "response.done", "response" => %{"status" => "completed", "usage" => %{}}})
+
+    assert %Events.ModelUsage{delta: %{}} =
+             Protocol.decode(%{"type" => "response.done", "response" => %{"status" => "completed"}})
+
+    assert %Events.Interruption{turn_id: "cancelled-response"} =
+             Protocol.decode(%{
+               "type" => "response.done",
+               "response" => %{"status" => "cancelled", "id" => "cancelled-response"}
+             })
+
+    assert %Events.Interruption{turn_id: "cancelled"} =
+             Protocol.decode(%{"type" => "response.done", "response" => %{"status" => "incomplete"}})
+
+    assert %Events.ModelUsage{delta: %{}} =
+             Protocol.decode(%{"type" => "response.done", "response" => %{"status" => "completed"}})
+
+    assert %Events.Interruption{turn_id: "cancelled-response"} =
+             Protocol.decode(%{
+               "type" => "response.done",
+               "response" => %{"status" => "cancelled", "id" => "cancelled-response"}
+             })
+  end
+
+  require VoiceConverse.Testing.ProviderConformance
+  VoiceConverse.Testing.ProviderConformance.conformance(Provider)
 
   defmodule Credentials do
     def fetch(:openai, :probe), do: {:ok, :present}
@@ -89,6 +128,8 @@ defmodule VoiceConverse.Provider.OpenAIRealtimeTest do
     assert session["type"] == "realtime"
     assert session["instructions"] == "read only\n\ncurrent facts"
     assert session["audio"]["input"]["format"] == %{"type" => "audio/pcm", "rate" => 24_000}
+    assert session["audio"]["input"]["turn_detection"]["type"] == "semantic_vad"
+    refute Map.has_key?(session, "store")
     assert session["audio"]["input"]["transcription"] == %{"model" => "gpt-4o-mini-transcribe"}
     assert session["audio"]["output"]["voice"] == "marin"
 
@@ -106,7 +147,7 @@ defmodule VoiceConverse.Provider.OpenAIRealtimeTest do
     assert_receive :closed
   end
 
-  test "streams 16 kHz mic input only after setup acknowledgement and emits 24 kHz output" do
+  test "conformance: input is buffered until ready and output is converted to the requested rate" do
     {pid, _} = start()
     audio = Base.encode64(<<0::little-signed-16, 300::little-signed-16, 600::little-signed-16>>)
     Provider.push_audio(pid, audio)
@@ -118,7 +159,9 @@ defmodule VoiceConverse.Provider.OpenAIRealtimeTest do
     frame(pid, %{type: "response.output_audio.delta", item_id: "turn", delta: audio})
 
     assert_receive {:voice_conversation, ^pid,
-                    %Events.AgentAudio{turn_id: "turn", format: :pcm_24000, data_b64: ^audio}}
+                    %Events.AgentAudio{turn_id: "turn", format: :pcm_16000, data_b64: output}}
+
+    assert Base.decode64!(output) == <<0::little-signed-16, 450::little-signed-16>>
 
     Provider.close(pid)
   end
@@ -141,25 +184,33 @@ defmodule VoiceConverse.Provider.OpenAIRealtimeTest do
     assert PCM.convert(Base.encode64(<<1>>), <<>>) == {:error, :invalid_audio}
   end
 
-  test "normalizes final transcripts and session identity; cuts playback and model context on barge-in" do
+  test "conformance: interruption stops playback and truncates at the played offset" do
     {pid, _} = start()
     ready(pid)
     frame(pid, %{type: "session.created", session: %{id: "sess"}})
     frame(pid, %{type: "conversation.item.input_audio_transcription.completed", transcript: "status?"})
+    frame(pid, %{type: "response.output_audio_transcript.delta", item_id: "turn", delta: "running"})
     frame(pid, %{type: "response.output_audio_transcript.done", item_id: "turn", transcript: "running"})
     frame(pid, %{type: "response.output_audio.delta", item_id: "turn", delta: "AAA="})
     frame(pid, %{type: "input_audio_buffer.speech_started"})
     assert_receive {:voice_conversation, ^pid, %Events.ProviderConversationId{id: "sess"}}
     assert_receive {:voice_conversation, ^pid, %Events.UserTranscript{text: "status?", final?: true}}
+
+    assert_receive {:voice_conversation, ^pid,
+                    %Events.AgentTextTiming{text: "running", turn_id: "turn", estimated: true}}
+
     assert_receive {:voice_conversation, ^pid, %Events.AgentText{text: "running", final?: true, turn_id: "turn"}}
     assert_receive {:voice_conversation, ^pid, %Events.Interruption{turn_id: "turn"}}
+    refute_received {:wire, %{"type" => "conversation.item.truncate"}}
+    assert Provider.capabilities().manual_truncation
+    Provider.truncate(pid, "turn", 137)
 
     assert_receive {:wire,
                     %{
                       "type" => "conversation.item.truncate",
                       "item_id" => "turn",
                       "content_index" => 0,
-                      "audio_end_ms" => 0
+                      "audio_end_ms" => 137
                     }}
 
     Provider.close(pid)
@@ -210,6 +261,11 @@ defmodule VoiceConverse.Provider.OpenAIRealtimeTest do
       })
 
       frame(pid, %{type: "response.done", response: %{status: status}})
+
+      if status == "cancelled" do
+        assert_receive {:voice_conversation, ^pid, %Events.Interruption{}}
+      end
+
       refute_received {:voice_conversation, ^pid, %Events.ToolCall{}}
       refute_received {:voice_conversation, ^pid, %Events.Error{}}
     end
@@ -227,6 +283,29 @@ defmodule VoiceConverse.Provider.OpenAIRealtimeTest do
     assert_receive {:wire, %{"item" => %{"role" => "user", "content" => [%{"text" => "status?"}]}}}
     assert_receive {:wire, %{"type" => "response.create"}}
     Provider.close(pid)
+  end
+
+  test "announce waits for the current response or cancels it when asked to speak now" do
+    {pid, _} = start()
+    ready(pid)
+    frame(pid, %{type: "response.created"})
+    Provider.announce(pid, "The run is ready.", when: :idle)
+    :sys.get_state(pid)
+    refute_received {:wire, _}
+
+    Provider.announce(pid, "The run is paused.", when: :now)
+    assert_receive {:wire, %{"type" => "response.cancel"}}
+    frame(pid, %{type: "response.done", response: %{status: "cancelled"}})
+    assert_receive {:voice_conversation, ^pid, %Events.Interruption{turn_id: "cancelled"}}
+    assert_announcement("Say this to the user: The run is paused.")
+    frame(pid, %{type: "response.done", response: %{status: "completed"}})
+    assert_announcement("Say this to the user: The run is ready.")
+    Provider.close(pid)
+  end
+
+  defp assert_announcement(text) do
+    assert_receive {:wire, %{"type" => "conversation.item.create", "item" => %{"content" => [%{"text" => ^text}]}}}
+    assert_receive {:wire, %{"type" => "response.create"}}
   end
 
   test "upstream errors never expose raw payload and close the socket" do
@@ -279,7 +358,7 @@ defmodule VoiceConverse.Provider.OpenAIRealtimeTest do
 
     assert {:ok, %{id: :openai_realtime, status: :ready}, skipped: []} = VoiceConverse.Providers.resolve(config)
 
-    assert {:error, %Events.Error{code: :unconfigured}} =
+    assert {:error, %Events.Error{code: :provider_auth}} =
              Provider.open(%{spec() | credentials: {Credentials, :missing}})
 
     refute_received {:connect, _, _}

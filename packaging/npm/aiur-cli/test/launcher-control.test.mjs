@@ -7,6 +7,11 @@ import { runControl, setupControlRpc } from "./launcher-control-support.mjs";
 
 useTempRoot();
 
+function projectCall(capture) {
+  const encoded = capture.match(/RPC_EXPR:Aiur\.ControlCall\.Project\.run_local\(Base\.decode64!\("([^"]+)"\)\)/)?.[1];
+  return Buffer.from(encoded, "base64").toString();
+}
+
 test("commands rejects limits outside 1 through 100 before RPC", () => {
   const { launcher, releaseDir } = setupControlRpc();
   const env = { AIUR_FAKE_RPC_MODE: "ok", AIUR_FAKE_EPMD_REGISTERED: "1" };
@@ -38,7 +43,7 @@ test("bare pause/resume flip the global switch; targeted forms stay per-agent", 
   expect(capture).toContain("Aiur.AgentControlCLI.pause_global()");
   expect(capture).toContain("Aiur.AgentControlCLI.resume_global()");
   expect(capture).toContain("Aiur.AgentControlCLI.pause(:all)");
-  expect(capture).toContain('Aiur.AgentControlCLI.resume(["44"])');
+  expect(projectCall(capture)).toMatch(/^Aiur\.AgentControlCLI\.resume\(\["44"\][,)]/);
 });
 
 test("workspace-recover safely encodes the ticket and validates its generation", () => {
@@ -71,8 +76,8 @@ test("message gives the daemon enough time to enqueue and reconcile a loaded sen
   const result = runControl(launcher, releaseDir, env, ["message", "44", "binding decision"]);
 
   expect(result.status).toBe(0);
-  expect(readFileSync(captureFile, "utf8")).toContain(
-    'RPC_EXPR:Aiur.AgentControlCLI.message("44", Base.decode64!("YmluZGluZyBkZWNpc2lvbg=="))',
+  expect(projectCall(readFileSync(captureFile, "utf8"))).toContain(
+    'Aiur.AgentControlCLI.message("44", Base.decode64!("YmluZGluZyBkZWNpc2lvbg==")',
   );
   expect(readFileSync(captureFile, "utf8")).toContain("RPC_TIMEOUT:70");
 });
@@ -84,7 +89,7 @@ test("message status accepts a positive request id", () => {
   const result = runControl(launcher, releaseDir, env, ["message", "--status", "17"]);
 
   expect(result.status).toBe(0);
-  expect(readFileSync(captureFile, "utf8")).toContain("Aiur.AgentControlCLI.message_status(17)");
+  expect(projectCall(readFileSync(captureFile, "utf8"))).toMatch(/^Aiur\.AgentControlCLI\.message_status\(17[,)]/);
   expect(runControl(launcher, releaseDir, env, ["message", "--status", "0"]).status).toBe(64);
 });
 

@@ -18,6 +18,8 @@ defmodule Aiur.Opencode.ChatCompletions do
     TurnMarkers
   }
 
+  alias Aiur.Project.Context, as: ProjectContext
+
   @stream_marker_prefix "__aiur_stream__:"
   @stream_marker_regex ~r/\A__aiur_stream__:(msg_[A-Z0-9]+)\z/
   # Nudge markers ("__aiur_stream__:nudge:<N>") are sent by Slot workers
@@ -57,7 +59,9 @@ defmodule Aiur.Opencode.ChatCompletions do
     with {:ok, conn} <- Caller.authorize(conn, identifier),
          {:ok, body} <- InputIdentity.unwrap(body, conn),
          {:ok, text} <- TurnRequest.last_user_text(body) do
-      handle_identified_text(body, conn, identifier, text)
+      ProjectContext.with_project(conn.private.aiur_bridge_project, fn ->
+        handle_identified_text(body, conn, identifier, text)
+      end)
     else
       {:error, :forbidden} -> Sse.json(conn, 403, Caller.forbidden_body())
       {:error, :unauthorized} -> Sse.json(conn, 401, Caller.auth_failed_body())

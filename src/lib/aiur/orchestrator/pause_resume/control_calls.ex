@@ -3,10 +3,15 @@ defmodule Aiur.Orchestrator.PauseResume.ControlCalls do
   Orchestrator call handlers for per-ticket pause, control requests, and control expiry.
   """
 
+  import Aiur.Orchestrator.PauseGuard, only: [effective_paused?: 1]
+
+  alias Aiur.Orchestrator
   alias Aiur.Orchestrator.ControlLifecycle
   alias Aiur.Orchestrator.PauseResume
   alias Aiur.Orchestrator.PauseResume.ControlRequest
   alias Aiur.Orchestrator.PauseResume.PauseRequest
+  alias Aiur.Orchestrator.PauseResume.QueuedResumes
+  alias Aiur.Orchestrator.RemoteControlMode
   alias Aiur.Orchestrator.State
   alias Aiur.Signal
   alias Aiur.TrackerIdentity
@@ -17,6 +22,19 @@ defmodule Aiur.Orchestrator.PauseResume.ControlCalls do
     guard_control_call(state, :pause, issue_identifier, fn ->
       {reply, state} = PauseRequest.pause_agent_reply(state, issue_identifier)
       {:reply, reply, state}
+    end)
+  end
+
+  @doc false
+  @spec redispatch_call(State.t(), String.t(), String.t() | nil) :: {:reply, term(), State.t()}
+  def redispatch_call(%State{} = state, identifier, backend) do
+    guard_control_call(state, :redispatch, identifier, fn ->
+      if Orchestrator.TrackerTasks.running?(state, {:redispatch, identifier}) do
+        {:reply, {:error, :redispatch_in_progress}, state}
+      else
+        {reply, next} = RemoteControlMode.redispatch_call_unchecked(state, identifier, backend)
+        {:reply, reply, next}
+      end
     end)
   end
 
@@ -93,8 +111,8 @@ defmodule Aiur.Orchestrator.PauseResume.ControlCalls do
           {:reply, {:ok, pos_integer()} | {:error, term()}, State.t()}
   # Global pause blocks individual resumes, but operators can still pause a
   # running worker as an explicit containment action.
-  def request_control_call(%State{globally_paused: true} = state, issue_identifier, :resume, request_id)
-      when is_binary(issue_identifier) and is_integer(request_id) and request_id > 0 do
+  def request_control_call(%State{} = state, issue_identifier, :resume, request_id)
+      when effective_paused?(state) and is_binary(issue_identifier) and is_integer(request_id) and request_id > 0 do
     {:reply, {:error, :globally_paused}, state}
   end
 
@@ -108,16 +126,27 @@ defmodule Aiur.Orchestrator.PauseResume.ControlCalls do
   defp request_running_control(state, issue_identifier, action, request_id) do
     case State.find_running_by_identifier(state.running, issue_identifier) do
       running_entry when is_map(running_entry) ->
-        {reply, state} =
-          case action do
-            :pause -> ControlRequest.submit_control_request(state, running_entry, issue_identifier, :pause, :operator, request_id)
-            :resume -> ControlRequest.submit_resume_control_request(state, running_entry, :operator, request_id)
-          end
-
+        {reply, state} = submit_running_control(state, running_entry, issue_identifier, action, request_id)
         {:reply, reply, state}
 
       nil ->
         {:reply, {:error, :no_running_agent}, state}
+    end
+  end
+
+  defp submit_running_control(state, entry, identifier, action, request_id) do
+    cond do
+      ControlLifecycle.get(state.control_lifecycle, request_id) ->
+        ControlRequest.submit_control_request(state, entry, identifier, action, :operator, request_id)
+
+      QueuedResumes.id_conflicts?(state, entry, action, request_id) ->
+        {{:error, :control_request_conflict}, state}
+
+      action == :pause ->
+        state |> QueuedResumes.clear(entry) |> ControlRequest.submit_control_request(entry, identifier, :pause, :operator, request_id)
+
+      action == :resume ->
+        QueuedResumes.request(state, entry, request_id)
     end
   end
 

@@ -97,6 +97,18 @@ defmodule Aiur.AppServer.RelayPort do
   def init({:attach, owner, directory, generation, offset, actor_meta}),
     do: connect(owner, directory, generation, offset, actor_meta)
 
+  # `nice` execs bash in place, so the relay's provider pid stays the group leader.
+  defp relay_argv(command, opts) do
+    shell_command =
+      AgentEnvironment.scrub_shell_command(
+        ProviderAuth.shell_command(Keyword.get(opts, :provider_auth_file), command),
+        trusted_bash_env: true
+      )
+
+    {program, args} = AgentEnvironment.worker_launch(System.find_executable("bash"), ["-c", shell_command])
+    [program | args]
+  end
+
   defp launch(root, workspace, command, env, opts) do
     nonce = :crypto.strong_rand_bytes(8) |> Base.encode16(case: :lower)
     id = "#{Paths.repo_name()}.#{Paths.sanitize(Path.basename(workspace))}.#{nonce}"
@@ -106,14 +118,7 @@ defmodule Aiur.AppServer.RelayPort do
     spec_path = Path.join(directory, "spawn.json")
 
     spec = %{
-      argv: [
-        System.find_executable("bash"),
-        "-c",
-        AgentEnvironment.scrub_shell_command(
-          ProviderAuth.shell_command(Keyword.get(opts, :provider_auth_file), command),
-          trusted_bash_env: true
-        )
-      ],
+      argv: relay_argv(command, opts),
       cwd: workspace,
       env: launch_env(env),
       backend: Keyword.get(opts, :backend, "app_server"),
@@ -351,20 +356,21 @@ defmodule Aiur.AppServer.RelayPort do
   end
 
   @impl true
-  def handle_info({:tcp, socket, line}, %{socket: socket} = state) do
-    state = consume(state.pending <> line, %{state | pending: ""})
-
-    case acknowledge_incoming(state) do
-      {:ok, state} ->
+  # A chunk with no newline cannot complete a frame: append it without
+  # rescanning `pending`. Rescanning every chunk is quadratic, and a resume
+  # reply of 15 MB then drains slower than the relay's one-second limit.
+  def handle_info({:tcp, socket, chunk}, %{socket: socket, pending_offset: nil} = state) do
+    case :binary.match(chunk, "\n") do
+      :nomatch ->
         rearm_socket(state, socket)
-        {:noreply, state}
+        {:noreply, %{state | pending: state.pending <> chunk}}
 
-      {:error, reason, state} ->
-        Logger.warning("relay acknowledgement failed: #{inspect({:relay_send_failed, :ack, reason})}")
-
-        {:stop, {:shutdown, {:relay_send_failed, :ack, reason}}, state}
+      _newline ->
+        receive_chunk(socket, chunk, state)
     end
   end
+
+  def handle_info({:tcp, socket, chunk}, %{socket: socket} = state), do: receive_chunk(socket, chunk, state)
 
   def handle_info({:tcp_closed, _socket}, state) do
     unless state.exited, do: send(state.owner, {self(), {:exit_status, 1}})
@@ -389,6 +395,21 @@ defmodule Aiur.AppServer.RelayPort do
     ProcessTree.graceful_kill_tree(state.metadata.relay_pid)
     GenServer.reply(state.closing, true)
     {:stop, :normal, state}
+  end
+
+  defp receive_chunk(socket, chunk, state) do
+    state = consume(state.pending <> chunk, %{state | pending: ""})
+
+    case acknowledge_incoming(state) do
+      {:ok, state} ->
+        rearm_socket(state, socket)
+        {:noreply, state}
+
+      {:error, reason, state} ->
+        Logger.warning("relay acknowledgement failed: #{inspect({:relay_send_failed, :ack, reason})}")
+
+        {:stop, {:shutdown, {:relay_send_failed, :ack, reason}}, state}
+    end
   end
 
   defp consume(data, state) do

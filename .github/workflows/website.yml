@@ -12,6 +12,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, closed]
     paths:
       - "website/**"
+      - ".claude/skills/aiur-about/**"
+      - ".claude/skills/aiur-init/**"
       - "packages/aiur-style/**"
       - "components.json"
       - "components/**"
@@ -29,6 +31,8 @@ on:
       - main
     paths:
       - "website/**"
+      - ".claude/skills/aiur-about/**"
+      - ".claude/skills/aiur-init/**"
       - "packages/aiur-style/**"
       - "components.json"
       - "components/**"
@@ -93,6 +97,12 @@ jobs:
         run: node scripts/test-published-docs.mjs
       - name: Build
         run: npm run build
+      - name: Verify public skills match their sources
+        run: |
+          for skill in aiur-about aiur-init; do
+            cmp "../.claude/skills/$skill/SKILL.md" "dist/skills/$skill/SKILL.md" || exit 1
+            grep -Fq "https://aiur.team/skills/$skill/SKILL.md" dist/llms.txt || exit 1
+          done
       - name: Install docs deps
         working-directory: website/docs-app
         run: bun install --frozen-lockfile

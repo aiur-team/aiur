@@ -1,5 +1,16 @@
 # Review and merge
 
+Read `aiur status` for the configured repository and ticket review policy.
+`aiur pr merge --dry-run` evaluates the policy for a specific pull request.
+Workers own implementation code review and should finish it at the pushed
+head while CI runs. For `off`, the worker's exact-head self-review and
+required checks release the PR to the landing watcher. For `required`, an
+allowlisted human approves the exact head before the watcher can land it.
+Use the queue-review workflow below for repositories on legacy rules or when
+the effective policy requires your human review. Continue creative review
+and functional QA through their own gates, using a blocking Command when a
+decision must precede landing.
+
 ### Review the queue in parallel, with background agents
 
 **Review is the Executor's own throughput ceiling, and reviewing serially is the
@@ -164,6 +175,17 @@ remove the old one.
 and is not atomic, so do not combine them.
 
 ## Pull-request review loop
+
+After any PR review, send the findings to the owning worker with
+`aiur message <ticket> "<findings>"`. This is required even when the ticket
+still shows `agent:in-progress`: review comments are not a reliable mid-turn
+message channel. For a comment-only review, start blocking requests with an
+explicit `Blocking:` line so Aiur can route it to rework.
+
+Trusted review submissions, including `COMMENTED` reviews, are relayed to a
+running in-progress worker unless the review is a benign approval or “looks
+good” pass. A plain PR conversation comment is relayed only when its body has
+an explicit blocking line.
 
 Branch freshness is an owning-worker responsibility. A pull request reaches
 review-ready state only when all of these are true:

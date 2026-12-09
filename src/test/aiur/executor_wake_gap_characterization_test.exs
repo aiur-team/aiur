@@ -27,14 +27,14 @@ defmodule Aiur.ExecutorWakeGapCharacterizationTest do
   # A Bucket 2 fix must flip the wake-gap test and say so in its PR.
   test "an allowlisted ticket wake published while the listener is down is not replayed (characterization)" do
     id = System.unique_integer([:positive])
-    ticket = "wake-gap-#{id}"
-    pattern = "ticket.#{ticket}.pr.*"
+    ticket = Integer.to_string(id)
+    pattern = "ticket.#{ticket}.agent.attention.*"
     listener = start_listener(patterns: [pattern])
     assert pattern in Exchange.bindings_for(listener)
     stop_supervised!(ExecutorListener)
     refute Process.alive?(listener)
 
-    topic = "ticket.#{ticket}.pr.merged"
+    topic = "ticket.#{ticket}.agent.attention.operator-decision"
 
     Exchange.publish(topic, %{
       id: id,
@@ -45,7 +45,7 @@ defmodule Aiur.ExecutorWakeGapCharacterizationTest do
     restarted = start_listener(patterns: [pattern])
     assert pattern in Exchange.bindings_for(restarted)
     # An unrelated live wake must not invalidate the missing-event witness.
-    other_topic = "ticket.#{ticket}.pr.opened"
+    other_topic = "ticket.#{ticket}.agent.attention.waiting_for_human"
     Exchange.publish(other_topic, %{id: System.unique_integer([:positive]), topic: other_topic})
     :sys.get_state(restarted)
     send(@inbox_name, :flush)

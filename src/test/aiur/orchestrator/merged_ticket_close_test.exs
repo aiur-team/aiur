@@ -44,7 +44,33 @@ defmodule Aiur.Orchestrator.MergedTicketCloseTest do
     assert state.running == %{}
   end
 
-  test "comments on a different ticket referenced by this PR without changing its state" do
+  test "a merged ticket with stale lifecycle labels ends with only done" do
+    issue = %Issue{
+      id: "issue-7386",
+      identifier: "7386",
+      state: "rework",
+      labels: ["agent:rework", "agent:ci-wait", "agent:human-review"]
+    }
+
+    parent = self()
+
+    {state, issues} =
+      MergedTicketReconciler.reconcile(%State{}, [issue],
+        recent_merges_fun: fn -> [merged_pr("Closes #7386")] end,
+        now_fun: fn -> @now end,
+        update_issue_state_fun: fn identifier, state_name, expected_state ->
+          send(parent, {:transition, identifier, state_name, expected_state})
+          :ok
+        end,
+        open_pull_requests_fun: fn _identifier -> {:ok, []} end
+      )
+
+    assert_receive {:transition, "7386", "done", "rework"}, 1000
+    assert issues == []
+    assert state.merged_ticket_reconciliations == MapSet.new([{"7386", "owner/repo#1600"}])
+  end
+
+  test "requeues a review ticket referenced from another branch" do
     issue = %Issue{id: "issue-5162", identifier: "5162", state: "human-review"}
     parent = self()
     merge = %{merged_pr("Refs #5162") | ticket_id: "5254"}
@@ -55,6 +81,7 @@ defmodule Aiur.Orchestrator.MergedTicketCloseTest do
         reference_merge_reconciled_fun: fn _merge_id, _ticket_id -> false end,
         mark_reference_merge_reconciled_fun: fn _merge_id, _ticket_id -> :ok end,
         now_fun: fn -> @now end,
+        open_pull_requests_fun: fn _ -> {:ok, []} end,
         update_issue_state_fun: fn id, target, _expected ->
           send(parent, {:transition, id, target})
           :ok
@@ -70,13 +97,13 @@ defmodule Aiur.Orchestrator.MergedTicketCloseTest do
       )
 
     assert MapSet.member?(state.merged_ticket_reconciliations, {"5162", merge.id})
-    refute_receive {:transition, _, _}, 100
+    assert_received {:transition, "5162", "todo"}
     refute_receive {:label, _, _}, 100
     assert_receive {:comment, "5162", body}, 1000
     assert body =~ "PR 1600 referencing this ticket merged"
   end
 
-  test "a Refs comment does not change state" do
+  test "an own-branch Refs merge requeues the ticket" do
     issue = %Issue{id: "issue-1570", identifier: "1570", state: "in-progress"}
     parent = self()
 
@@ -86,6 +113,7 @@ defmodule Aiur.Orchestrator.MergedTicketCloseTest do
         reference_merge_reconciled_fun: fn _merge_id, _ticket_id -> false end,
         mark_reference_merge_reconciled_fun: fn _merge_id, _ticket_id -> :ok end,
         now_fun: fn -> @now end,
+        open_pull_requests_fun: fn _ -> {:ok, []} end,
         update_issue_state_fun: fn id, target, _expected ->
           send(parent, {:transition, id, target})
           :ok
@@ -103,7 +131,7 @@ defmodule Aiur.Orchestrator.MergedTicketCloseTest do
     assert_receive {:comment, "1570", body}, 1000
     assert body =~ "PR 1600 referencing this ticket merged"
     refute_receive {:label, _, _}, 100
-    refute_receive {:transition, _, _}, 100
+    assert_received {:transition, "1570", "todo"}
     assert MapSet.member?(state.merged_ticket_reconciliations, {"1570", "owner/repo#1600"})
   end
 
@@ -217,9 +245,9 @@ defmodule Aiur.Orchestrator.MergedTicketCloseTest do
     refute opts[:reason] =~ "atomic"
   end
 
-  test "repairs a closed zero-label ticket from its merged branch identity" do
+  test "repairs a closed zero-label branch ticket with a closing PR body" do
     issue = %Issue{id: "1570", identifier: "1570", state: "Closed", state_labels: []}
-    merge = %{merged_pr(nil) | ticket_id: "1570"}
+    merge = %{merged_pr("Closes #1570") | ticket_id: "1570"}
     parent = self()
 
     {state, []} =
@@ -243,7 +271,7 @@ defmodule Aiur.Orchestrator.MergedTicketCloseTest do
   end
 
   test "repairs a closed branch ticket absent from the open candidate list" do
-    merge = %{merged_pr(nil) | ticket_id: "1571", merged_by: "its-everdred"}
+    merge = %{merged_pr("Closes #1571") | ticket_id: "1571", merged_by: "its-everdred"}
     parent = self()
 
     {state, []} =

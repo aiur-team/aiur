@@ -2,6 +2,7 @@ defmodule Aiur.Claude.RemoteControlTest do
   use ExUnit.Case, async: true
 
   alias Aiur.Claude.RemoteControl
+  alias Aiur.DecisionAttentionResolution
 
   @captured_url_line "Continue coding in the Claude mobile app or https://claude.ai/code/session_01RY7wJRVZgf4RUenZYtSDUz"
 
@@ -398,7 +399,8 @@ defmodule Aiur.Claude.RemoteControlTest do
     end
 
     defp os_pid_alive?(os_pid) do
-      match?({_, 0}, System.cmd("kill", ["-0", to_string(os_pid)], stderr_to_stdout: true))
+      # A build-gate subreaper or namespace init can still own a killed zombie.
+      DecisionAttentionResolution.pid_alive?(os_pid)
     end
 
     defp os_pid_dead?(os_pid), do: wait_dead(os_pid, 50)

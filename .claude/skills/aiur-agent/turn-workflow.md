@@ -1,14 +1,23 @@
 # Running a turn
 
 In every repository, mark completed, self-reviewed work ready **before**
-entering `agent:ci-wait`. Drafts never permit handoff, even with green checks.
+entering `agent:ci-wait`. Drafts never permit handoff, even with green checks,
+except a draft blocked from outside the ticket, which may go to
+`agent:human-review` with an `outside_blocker` reason (SKILL.md, "Never idle").
 All required checks passing on the current head SHA permit
-`agent:human-review`. A green or skipped `gh pr checks` aggregate is not proof.
+`agent:human-review`. The daemon reads the full required-check set and rejects
+an early handoff; worker `gh pr checks` output is not the gate.
 Aiur PRs run fast checks; the full suite runs in the merge queue or on forced-full PRs.
+A green or skipped `gh pr checks` aggregate alone is not a full pass; the
+daemon's full required-check-set observation controls the handoff.
 
 ## Label lifecycle
 
 GitHub issue state is label-based:
+
+The CLI, Build ticket details, and focused Stream Deck ticket can display the
+Beads status `open`, `in_progress`, `blocked`, `deferred`, or `closed`.
+Use the workflow phase below for state-tool calls and handoff evidence.
 
 - `agent:todo`
 - `agent:in-progress`
@@ -53,27 +62,36 @@ in the workpad rather than falling back to raw label edits.
 3. Find or create one persistent issue comment titled `## Agent Workpad`.
 4. Keep all progress, plan, validation, PR URL, blockers, final notes, and the
    current handoff in that single workpad comment.
-5. Follow the issue instructions exactly.
-6. Use judgment based on feature size.
-7. Large feature asks should usually follow the full loop
+5. Keep the workpad checklist current as work completes. At meaningful
+   milestones, call `emit_event` with `name: "report_progress"` and payload
+   `{percent: 0..100, step: "one concise line, at most 120 characters"}` so
+   the ticket status and dashboard show the current task. Phase-band fallback
+   progress is automatic when no worker report exists.
+6. Follow the issue instructions exactly. At pickup, before planning, check
+   for [related work](#related-work-at-pickup).
+7. Use judgment based on feature size.
+8. Large feature asks should usually follow the full loop
    `ce-brainstorm` -> `ce-plan` -> `ce-work` -> `ce-code-review`.
-8. Smaller asks may skip brainstorm, plan, or review when the extra step would
+9. Smaller asks may skip brainstorm, plan, or review when the extra step would
    be overhead, but err on the side of using these skills when in doubt.
-9. Before CI or review handoff, assess the exact PR head against the configured
+10. Before CI or review handoff, assess the exact PR head against the configured
    base using `dev-loop.md`'s integration checklist. During `human-review` or
    `ci-wait`, integrate only when GitHub reports the exact PR head as
    `CONFLICTING` or a newer base commit fixes a failing required check, naming
    the commit and check. A reviewer request alone does not authorize a merge.
    File overlap and base movement alone do not require a push. Record required conflict resolution in the workpad;
    unavailable assessments block handoff rather than imply safety.
-10. When implementation and draft-PR self-review are complete and only CI
-    remains, mark the PR ready (`gh pr ready`) and verify it is no longer a
-    draft, then move the issue to `agent:ci-wait` (`aiur_set_ticket_state`) and
-    end the turn. The daemon owns continuous CI polling. Do not loop on `gh pr checks` in a live agent turn.
+11. When implementation and draft-PR self-review are complete and only CI
+    remains, mark the PR ready through `aiur_publish` action `ready`, supplying
+    the PR number, published head, ticket branch, tested base SHA, and complete
+    refreshed PR body. Verify the tool reports the PR is no longer a draft,
+    then move the issue to `agent:ci-wait` (`aiur_set_ticket_state`) and end the
+    turn. The daemon owns continuous CI polling. Do not loop on `gh pr checks`
+    in a live agent turn.
     A stub standing where an acceptance criterion should be means the work is
     not complete — declare the missing dependency with `aiur_declare_blocker`
     instead of advancing the label.
-11. On a delivered required-check pass for the current head SHA, verify
+12. On a delivered required-check pass for the current head SHA, verify
     the PR is ready and assess current-base integration safety. Any head that
     is not `CONFLICTING` permits `agent:human-review` even if stale or overlapping.
     If GitHub reports `CONFLICTING` or a newer base commit fixes a failing
@@ -84,10 +102,24 @@ in the workpad rather than falling back to raw label edits.
     move: the daemon's CI-pass handoff has
     already relabelled the ticket `agent:in-progress`, so a hand-written
     `--remove-label agent:ci-wait` removes nothing and strands the pair.
-12. Move the issue to `Done` only when the issue explicitly says the agent should
+13. Move the issue to `Done` only when the issue explicitly says the agent should
     close it out without human review.
-13. Before ending a turn while the issue remains active, update the handoff with
+14. Before ending a turn while the issue remains active, update the handoff with
     current phase, key decisions, validation completed, and remaining next steps.
+
+## Related work at pickup
+
+Before planning or writing code:
+
+1. Read the `**Overlap review**` comment on your issue, if there is one. Its
+   verdict is build, extend existing #X, or fold into #X. It is advisory, so do
+   not read "build" or a missing comment as proof that nothing overlaps.
+2. Inspect related in-flight and recently completed work: open PRs
+   (`gh pr list --search "<terms>"`) and recent merges touching the same files
+   or symbols (after a fetch, `git log origin/<base> -- <paths>` and
+   `git log -S "<symbol>" origin/<base>`).
+3. If someone already addressed part of the ticket, update the workpad plan and
+   build on that work instead of redoing it.
 
 ## PR review feedback loop
 
@@ -195,6 +227,13 @@ actually enter or leave the phase, not retroactively:
 - `phase.plan.start` / `phase.plan.end` when using `ce-plan`
 - `phase.work.start` / `phase.work.end` when using `ce-work`
 - `phase.review.start` / `phase.review.end` when using `ce-review`
+
+For every implementation turn, emit `phase.work.start` when implementation
+begins and `phase.work.end` when implementation is complete (tests may still be
+pending). Keep progress reports current as work advances and at Executor
+check-ins; use the shared `progress` / `progress.checkin` protocol for the
+10-point estimate. These persisted milestones drive the ticket conversation's
+stage dividers, so do not substitute a guessed stage or label.
 
 Aiur automatically scopes every agent-emitted name under
 `ticket.<your-issue>.agent.`, so you pass the bare phase name and the event bus

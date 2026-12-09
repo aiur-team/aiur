@@ -1,14 +1,30 @@
 defmodule Aiur.Orchestrator.SlotsTest do
   use Aiur.TestSupport
 
+  import ExUnit.CaptureIO
+
+  alias Aiur.Orchestrator.ResourceEnvelope
   alias Aiur.Orchestrator.Slots
   alias Aiur.Orchestrator.State
+  alias Aiur.Orchestrator.StatusCLI.Capacity
 
   describe "max_concurrent_agent_limit/1" do
     test "prefers session override over state field" do
       state = %State{session_max_concurrent_agents: 3, max_concurrent_agents: 7}
 
       assert Slots.max_concurrent_agent_limit(state) == 3
+    end
+
+    test "status reports the raw session maximum when resource mode clips it" do
+      state =
+        %State{max_concurrent_agents: 16, session_max_concurrent_agents: 20}
+        |> ResourceEnvelope.configure(%{resource_concurrency: true})
+
+      capacity = Slots.max_concurrent_agent_status(state)
+      assert %{max: 16, session_max: 20, configured: 16} = capacity
+
+      output = capture_io(fn -> Capacity.print_capacity_status(capacity, %{}) end)
+      assert output =~ "(session max=20; configured max=16;"
     end
 
     test "uses state field when session override is absent" do
@@ -127,6 +143,50 @@ defmodule Aiur.Orchestrator.SlotsTest do
   end
 
   describe "max_concurrent_agent_status/1" do
+    test "a fenced entry without a live worker does not occupy a slot" do
+      issue = %Issue{id: "fenced", identifier: "repo#fenced", state: "todo"}
+
+      entry =
+        running_entry(:working)
+        |> Map.merge(%{pid: nil, redispatch_safety: nil})
+        |> Map.put(:issue, issue)
+        |> Map.put(:lifecycle_fence, %{pending_item_ids: MapSet.new([1, 2]), opened_at: DateTime.utc_now()})
+
+      state = %State{max_concurrent_agents: 1, running: %{issue.id => entry}}
+
+      assert %{active: 0, occupied: 0, available: 1} = Slots.max_concurrent_agent_status(state)
+      assert Slots.used_slots(state) == 0
+    end
+
+    test "a staged replacement without a pid still occupies its slot" do
+      entry =
+        running_entry(:working) |> Map.merge(%{pid: nil, redispatch_safety: nil, staged_at: DateTime.utc_now(), lifecycle_fence: %{pending_item_ids: MapSet.new([1]), opened_at: DateTime.utc_now()}})
+
+      state = %State{max_concurrent_agents: 1, running: %{"staged" => entry}}
+
+      assert %{active: 1, occupied: 1, available: 0} = Slots.max_concurrent_agent_status(state)
+      assert Slots.used_slots(state) == 1
+    end
+
+    test "a staged replacement that never starts within the bound releases its slot" do
+      entry =
+        running_entry(:working)
+        |> Map.merge(%{pid: nil, staged_at: DateTime.add(DateTime.utc_now(), -121, :second), lifecycle_fence: %{pending_item_ids: MapSet.new([1]), opened_at: DateTime.utc_now()}})
+
+      state = %State{max_concurrent_agents: 1, running: %{"staged" => entry}}
+
+      assert Slots.used_slots(state) == 0
+    end
+
+    # Future regression guard: reserved slot accounting already includes this
+    # entry shape on the integration base; the age renderer must keep it unknown.
+    test "counts reserved paused entries and reports missing paused_at as unknown age" do
+      entry = running_entry(:paused)
+      state = %State{max_concurrent_agents: 2, running: %{"paused" => entry}}
+
+      assert %{paused: 1, reserved_paused: 1, occupied: 1} = Slots.max_concurrent_agent_status(state)
+    end
+
     test "reports draining when active is above max" do
       state = %State{
         session_max_concurrent_agents: 1,
@@ -199,6 +259,7 @@ defmodule Aiur.Orchestrator.SlotsTest do
   defp running_entry(status, worker_host \\ nil, paused_reason \\ nil) do
     entry = %{
       control: %{status: status},
+      pid: self(),
       worker_host: worker_host,
       issue: %Issue{id: "issue-#{status}", identifier: "repo##{status}", state: "todo"}
     }

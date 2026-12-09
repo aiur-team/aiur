@@ -178,7 +178,7 @@ defmodule Aiur.Commands.NativeCapture.ReleaseTest do
 
   test "idle-only completion releases a held question", c do
     state = %{c.state | turn_started?: true}
-    payload = %{"method" => "thread/status/changed", "params" => %{"status" => %{"type" => "idle"}}}
+    payload = %{"method" => "thread/status/changed", "params" => %{"threadId" => "thread-1", "status" => %{"type" => "idle"}}}
     assert {:ok, :turn_completed} = Aiur.Codex.TurnLoop.handle_method(c.session, state, payload, Jason.encode!(payload), payload["method"])
     assert_received {:frame, %{"id" => 7}}
     assert_released(c, :turn_ended)

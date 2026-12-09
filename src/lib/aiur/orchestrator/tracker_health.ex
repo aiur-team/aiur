@@ -6,14 +6,18 @@ defmodule Aiur.Orchestrator.TrackerHealth do
 
   require Logger
 
-  alias Aiur.{Config, Signal}
+  alias Aiur.{Commands, Config, Issue, Signal}
   alias Aiur.GitHub.{Access, Listeners}
   alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.GitHub.Tracker, as: GitHubTracker
   alias Aiur.Orchestrator.DispatchPolicy
+  alias Aiur.Orchestrator.PauseGuard
+  alias Aiur.Orchestrator.SpendCap.Record
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.ToolchainPreflight
   alias Aiur.PollCadence
+  alias Aiur.Project.Context, as: ProjectContext
+  alias Aiur.Signal.StoreOutage
   alias Aiur.Webhooks
   alias Aiur.Webhooks.IntervalPolicy
 
@@ -140,7 +144,8 @@ defmodule Aiur.Orchestrator.TrackerHealth do
     webhook_ms = webhook_adjusted_interval_ms(state, opts)
     idle_factor = idle_widen_factor(opts)
     idle_backoff? = idle_fleet?(state) and idle_factor > 1.0
-    base_ms = if idle_backoff?, do: IntervalPolicy.widen(webhook_ms, idle_factor), else: webhook_ms
+    interval_ms = if idle_backoff?, do: IntervalPolicy.widen(webhook_ms, idle_factor), else: webhook_ms
+    base_ms = store_outage_poll_limit(state, interval_ms, opts)
 
     delay_ms =
       case github_next_poll_delay_ms(state) do
@@ -149,8 +154,39 @@ defmodule Aiur.Orchestrator.TrackerHealth do
         _none -> base_ms
       end
 
-    %{delay_ms: delay_ms, idle_backoff?: idle_backoff?, idle_widen_factor: idle_factor}
+    %{delay_ms: delay_ms, idle_backoff?: idle_backoff? and base_ms == interval_ms, idle_widen_factor: idle_factor}
   end
+
+  defp store_outage_poll_limit(state, interval_ms, opts) when is_integer(interval_ms) do
+    if PauseGuard.paused?(state) do
+      interval_ms
+    else
+      project = ProjectContext.current_id()
+      keys = Enum.flat_map(state.dispatch_declines, &outage_keys(&1, state, project))
+      now = Keyword.get_lazy(opts, :now_ms, fn -> System.monotonic_time(:millisecond) end)
+      remaining = StoreOutage.dispatch_retry_in_ms(keys, now)
+      if is_integer(remaining), do: min(interval_ms, max(1_000, remaining)), else: interval_ms
+    end
+  end
+
+  defp store_outage_poll_limit(_state, interval_ms, _opts), do: interval_ms
+
+  defp outage_keys({_id, :blocked_on_decision}, %{blocked_ticket_ids: :unavailable}, project),
+    do: [{:decision, {project, Commands.default_store()}}]
+
+  defp outage_keys({id, :spend_cap_unavailable}, state, project) do
+    case state.last_polled_issues[id] do
+      %Issue{} = issue -> spend_outage_keys(Issue.tracker_identity(issue), project)
+      nil -> []
+    end
+  end
+
+  defp outage_keys(_decline, _state, _project), do: []
+
+  defp spend_outage_keys(%Aiur.TrackerIdentity{} = identity, project),
+    do: [{:spend_cap, {project, :store}}, {:spend_cap, {project, Record.key(identity)}}]
+
+  defp spend_outage_keys(_identity, _project), do: []
 
   @doc false
   @spec publish_poll_cadence(State.t(), map()) :: :ok
@@ -251,7 +287,7 @@ defmodule Aiur.Orchestrator.TrackerHealth do
     State.active_running_count(state.running) == 0 and
       state.poll_cycles_completed > 0 and
       state.candidate_snapshot_fresh? == true and
-      (state.globally_paused == true or not queued_dispatch_demand?(state))
+      (PauseGuard.paused?(state) or not queued_dispatch_demand?(state))
   end
 
   # Reuses the same dispatch-eligibility scan as the capacity snapshot so the

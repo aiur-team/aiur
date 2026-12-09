@@ -5,7 +5,7 @@ defmodule Aiur.Workspace.Provisioner.Bootstrap do
   # same filesystem safety decisions and reconstruction lock.
   alias Aiur.{Config, RepoBase}
   alias Aiur.Signal
-  alias Aiur.Workspace.{Checkout, Materialize, Reconstruction, Remote}
+  alias Aiur.Workspace.{Checkout, Materialize, Reconstruction, Remote, Trash}
 
   @remote_workspace_marker "__AIUR_WORKSPACE__"
   @workspace_ready_marker ".claude/.aiur-workspace-ready"
@@ -63,10 +63,11 @@ defmodule Aiur.Workspace.Provisioner.Bootstrap do
   end
 
   defp replace_workspace(workspace, branch_name, pr_head_ref) do
-    File.rm_rf!(workspace)
-
-    case create_or_materialize(workspace, branch_name, pr_head_ref) do
-      {:ok, _workspace, _created?} -> :ok
+    with {:ok, _files} <- File.rm_rf(workspace),
+         {:ok, _workspace, _created?} <- create_or_materialize(workspace, branch_name, pr_head_ref) do
+      :ok
+    else
+      {:error, reason, path} -> {:error, {:workspace_remove_failed, path, reason}}
       {:error, _reason} = error -> error
     end
   end
@@ -126,23 +127,38 @@ defmodule Aiur.Workspace.Provisioner.Bootstrap do
         {:ok, workspace, true}
 
       File.exists?(workspace) ->
-        File.rm_rf!(workspace)
-        create_or_materialize(workspace, branch_name, pr_head_ref, lifecycle, start_point)
+        # A busy or racing path must not crash the provisioning Task (#8455).
+        with :ok <- set_aside(workspace) do
+          create_or_materialize(workspace, branch_name, pr_head_ref, lifecycle, start_point)
+        end
 
       true ->
         create_or_materialize(workspace, branch_name, pr_head_ref, lifecycle, start_point)
     end
   end
 
-  # A worker lost mid-provisioning can leave only `.aiur-runtime/` scratch
-  # (#4970). Nothing there is work, so move it aside (never delete) and let the
-  # caller bootstrap a missing path; any other content stays ambiguous.
+  # Runtime scratch has its own recovery path (#4970). Other ambiguous
+  # non-Git directories enter expiring Trash before the caller bootstraps.
   @doc false
-  @spec set_aside_runtime_scratch(Path.t()) :: :ok | {:error, term()}
-  def set_aside_runtime_scratch(workspace) when is_binary(workspace) do
+  @spec clear_bootstrap_leftovers(Path.t()) :: :ok | {:error, term()}
+  def clear_bootstrap_leftovers(workspace) when is_binary(workspace) do
     Reconstruction.with_log_lock(workspace, fn ->
-      if runtime_scratch_only?(workspace), do: set_aside(workspace), else: :ok
+      cond do
+        runtime_scratch_only?(workspace) -> set_aside(workspace)
+        unproven_non_git?(workspace) -> quarantine(workspace)
+        true -> :ok
+      end
     end)
+  end
+
+  defp unproven_non_git?(workspace),
+    do: match?({:error, {:workspace_ambiguous, _, :unproven_contents}}, workspace_readiness(workspace))
+
+  defp quarantine(workspace) do
+    case Trash.quarantine(workspace) do
+      :ok -> :ok
+      {:error, reason} -> {:error, {:workspace_quarantine_failed, workspace, reason}}
+    end
   end
 
   defp set_aside(workspace) do
@@ -165,7 +181,7 @@ defmodule Aiur.Workspace.Provisioner.Bootstrap do
   end
 
   @spec git_metadata_present?(Path.t()) :: boolean()
-  def git_metadata_present?(workspace), do: File.exists?(Path.join(workspace, ".git"))
+  def git_metadata_present?(workspace), do: File.lstat(Path.join(workspace, ".git")) != {:error, :enoent}
 
   defp empty_or_logs_only_workspace(workspace) do
     case File.ls(workspace) do

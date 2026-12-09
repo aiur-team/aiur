@@ -287,12 +287,15 @@ defmodule Aiur.Orchestrator.RetryEngine.ExhaustionTest do
   end
 
   describe "retry exhaustion terminal state (#2427)" do
-    defp memory_tracker_for_retry do
+    defp memory_tracker_for_retry(issues \\ [], state \\ "rework") do
       write_workflow_file!(Aiur.Workflow.workflow_file_path(),
         tracker_kind: "memory",
         opencode_command: System.find_executable("true")
       )
 
+      previous_issues = Application.get_env(:aiur, :memory_tracker_issues)
+      on_exit(fn -> restore_application_env(:memory_tracker_issues, previous_issues) end)
+      Application.put_env(:aiur, :memory_tracker_issues, Enum.map(issues, &%Aiur.Issue{id: &1, identifier: &1, state: state}))
       Application.put_env(:aiur, :memory_tracker_recipient, self())
     end
 
@@ -337,7 +340,7 @@ defmodule Aiur.Orchestrator.RetryEngine.ExhaustionTest do
     test "a permanent exhaustion reason still stamps agent:error" do
       issue_id = "issue-permanent-2427"
       identifier = "MT-PERMANENT"
-      memory_tracker_for_retry()
+      memory_tracker_for_retry([identifier], "in-progress")
 
       RetryEngine.schedule_issue_retry(%State{}, issue_id, Config.max_retry_attempts() + 1, %{
         identifier: identifier,
@@ -351,8 +354,8 @@ defmodule Aiur.Orchestrator.RetryEngine.ExhaustionTest do
     end
 
     test "an advanced open PR head hands exhaustion to human review" do
-      memory_tracker_for_retry()
       identifier = "MT-REWORK-EXHAUSTED"
+      memory_tracker_for_retry([identifier])
 
       RetryEngine.schedule_issue_retry(%State{}, "issue-rework-exhausted", Config.max_retry_attempts() + 1, %{
         identifier: identifier,
@@ -370,8 +373,8 @@ defmodule Aiur.Orchestrator.RetryEngine.ExhaustionTest do
     end
 
     test "an advanced PR with pending checks hands exhaustion to ci-wait" do
-      memory_tracker_for_retry()
       identifier = "MT-REWORK-CI-WAIT"
+      memory_tracker_for_retry([identifier])
 
       RetryEngine.schedule_issue_retry(%State{}, "issue-rework-ci-wait", Config.max_retry_attempts() + 1, %{
         identifier: identifier,
@@ -389,8 +392,8 @@ defmodule Aiur.Orchestrator.RetryEngine.ExhaustionTest do
     end
 
     test "a failed PR head lookup hands exhaustion to human review" do
-      memory_tracker_for_retry()
       identifier = "MT-REWORK-PR-READ-FAILED"
+      memory_tracker_for_retry([identifier])
 
       RetryEngine.schedule_issue_retry(%State{}, "issue-rework-pr-read-failed", Config.max_retry_attempts() + 1, %{
         identifier: identifier,
@@ -405,8 +408,8 @@ defmodule Aiur.Orchestrator.RetryEngine.ExhaustionTest do
     end
 
     test "unknown CI status keeps exhausted pushed work in ci-wait" do
-      memory_tracker_for_retry()
       identifier = "MT-REWORK-CI-READ-FAILED"
+      memory_tracker_for_retry([identifier])
 
       RetryEngine.schedule_issue_retry(%State{}, "issue-rework-ci-read-failed", Config.max_retry_attempts() + 1, %{
         identifier: identifier,
@@ -422,8 +425,8 @@ defmodule Aiur.Orchestrator.RetryEngine.ExhaustionTest do
     end
 
     test "an unknown initial baseline conservatively hands exhausted rework to review" do
-      memory_tracker_for_retry()
       identifier = "MT-REWORK-BASELINE-UNKNOWN"
+      memory_tracker_for_retry([identifier])
 
       RetryEngine.schedule_issue_retry(%State{}, "issue-rework-baseline-unknown", Config.max_retry_attempts() + 1, %{
         identifier: identifier,
@@ -441,8 +444,8 @@ defmodule Aiur.Orchestrator.RetryEngine.ExhaustionTest do
     end
 
     test "a nil baseline with an open PR on retry exhaustion hands off to CI wait" do
-      memory_tracker_for_retry()
       identifier = "MT-REWORK-NIL-BASELINE"
+      memory_tracker_for_retry([identifier])
 
       RetryEngine.schedule_issue_retry(%State{}, "issue-rework-nil-baseline", Config.max_retry_attempts() + 1, %{
         identifier: identifier,
@@ -458,7 +461,7 @@ defmodule Aiur.Orchestrator.RetryEngine.ExhaustionTest do
     end
 
     test "an unchanged or missing PR head keeps exhaustion in error" do
-      memory_tracker_for_retry()
+      memory_tracker_for_retry(["MT-REWORK-UNCHANGED", "MT-REWORK-MISSING"])
 
       for {identifier, fetcher} <- [
             {"MT-REWORK-UNCHANGED", fn _ -> {:ok, %{"head" => %{"sha" => "same-head"}}} end},

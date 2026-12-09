@@ -1,6 +1,7 @@
 defmodule Aiur.Executor.RecordingTest do
   use Aiur.TestSupport
 
+  alias Aiur.BuildOrder.Component
   alias Aiur.Events.{Exchange, Publisher}
   alias Aiur.Executor.{Claims, StatePaths}
   alias Aiur.{ExecutorListener, ExecutorWakeInbox}
@@ -43,11 +44,11 @@ defmodule Aiur.Executor.RecordingTest do
       )
 
     assert Aiur.ExecutorWakeInbox in specs
-    assert Aiur.ExecutorListener in specs
+    assert {Aiur.ExecutorListener, feature_lookup: &Component.feature_and_epic/1} in specs
     assert Aiur.Executor.Claims in specs
   end
 
-  test "a run without --executor records PR-lifecycle, CI and attention wakes", %{ticket: ticket} do
+  test "a run without --executor records judgment wakes", %{ticket: ticket} do
     Application.put_env(:aiur, :executor_mode, false)
     on_exit(fn -> Application.delete_env(:aiur, :executor_mode) end)
 
@@ -56,14 +57,8 @@ defmodule Aiur.Executor.RecordingTest do
 
     publish_operational_events(ticket)
 
-    records = eventually_pending(3)
-
-    # Assert by count, and by which classes actually landed.
-    assert length(records) == 3
-    assert Enum.all?(records, &(&1["ticket"] == ticket))
-
-    assert Enum.sort(Enum.map(records, & &1["topic_class"])) ==
-             ["ticket.agent.attention.review", "ticket.ci.failed", "ticket.pr.opened"]
+    records = eventually_pending(1)
+    assert [%{"ticket" => ^ticket, "topic_class" => "ticket.agent.attention.review"}] = records
 
     # The trust boundary is unchanged: identifier-only projections, no free text.
     Enum.each(records, fn record ->
@@ -78,7 +73,7 @@ defmodule Aiur.Executor.RecordingTest do
     start_supervised!({ExecutorListener, name: @listener_name, inbox: @inbox_name, patterns: ["ticket.#{ticket}.#"], reconcile?: false, resubscribe_interval_ms: :infinity})
 
     publish_operational_events(ticket)
-    _recorded = eventually_pending(3)
+    assert [%{"ticket" => ^ticket}] = recorded = eventually_pending(1)
 
     # The "late" agent starts only now, and still sees every record written
     # before it existed, because the inbox is durable rather than in-memory.
@@ -88,8 +83,7 @@ defmodule Aiur.Executor.RecordingTest do
     assert is_pid(late)
 
     late_records = ExecutorWakeInbox.pending(@late_inbox_name)
-    assert length(late_records) == 3
-    assert Enum.all?(late_records, &(&1["ticket"] == ticket))
+    assert late_records == recorded
   end
 
   test "records survive a restart: appends land in one durable ledger across boots" do
@@ -177,7 +171,10 @@ defmodule Aiur.Executor.RecordingTest do
       Process.sleep(1)
     end
 
-    _settled = eventually(fn -> length(ExecutorWakeInbox.pending(@inbox_name)) <= max end)
+    # Enqueue drains an async spool (#8248), so the pending bound already holds while
+    # the tail is in flight. `pending` is served between flushes, never mid-flush, so
+    # seeing the last wake there means every append and trim has landed on disk.
+    _settled = eventually(fn -> List.last(ExecutorWakeInbox.pending(@inbox_name), %{})["wake_id"] == max * 4 end)
 
     # The bound is real, not an average, and it holds with no consumer at all.
     ledger = read_ledger(StatePaths.wakes_path())

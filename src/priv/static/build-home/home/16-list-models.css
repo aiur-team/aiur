@@ -81,11 +81,8 @@
 }
 
 /* C:837 */ .api .ax-r2 {
+  grid-template-columns: 112px minmax(0, 1fr);
   gap: .55rem;
-}
-
-/* C:838 */ .api .ax-who b {
-  display: none;
 }
 
 /* C:841 */ .lay-cols:not(.n2) .mdl .ax-x {
@@ -289,8 +286,4 @@
 /* C:895 */ .ax-who img, .ax-mono {
   width: 20px;
   height: 20px;
-}
-
-/* C:896 */ .api .ax-r2 {
-  grid-template-columns: 24px minmax(0, 1fr);
 }

@@ -5,6 +5,7 @@ defmodule Aiur.DecisionStore.Boot do
 
   alias Aiur.CodeHost
   alias Aiur.Commands.CorrectiveProvenance
+  alias Aiur.Commands.CorrectiveTicketBody
   alias Aiur.Config
   alias Aiur.DecisionAnswerComment
   alias Aiur.DecisionDispatch
@@ -16,11 +17,15 @@ defmodule Aiur.DecisionStore.Boot do
   alias Aiur.DecisionStore.Answers
   alias Aiur.DecisionStore.Audit
   alias Aiur.DecisionStore.CorrectiveOverrides
+  alias Aiur.DecisionStore.CorruptionAttention
   alias Aiur.DecisionStore.Dispatch
   alias Aiur.DecisionStore.FailureAttention
   alias Aiur.DecisionStore.Index
+  alias Aiur.DecisionStore.JournalRepair
   alias Aiur.DecisionStore.OverridePushes
+  alias Aiur.DecisionStore.Persistence
   alias Aiur.DecisionStore.ProjectionRecovery
+  alias Aiur.DecisionStore.ReadModel
   alias Aiur.DecisionStore.Requests
   alias Aiur.DecisionStore.RetainedSnapshot
   alias Aiur.Events
@@ -39,6 +44,23 @@ defmodule Aiur.DecisionStore.Boot do
   # (for example, the daemon stopped mid-send). A withdrawal is still refused,
   # but the operator is told, because only they can check the agent (#2711).
   @handoff_unknown_after_ms 60_000
+
+  @spec initialize(keyword()) :: map()
+  def initialize(opts) do
+    state =
+      case state_dir(opts) do
+        {:ok, dir} ->
+          boot(dir, Keyword.get(opts, :filesystem_sync_fun, &Aiur.Fs.sync_filesystem/0))
+
+        {:error, reason} ->
+          unavailable_state(nil, {:path_unresolved, reason})
+      end
+      |> Map.put(:legacy_question_version_limit, Index.legacy_question_version_limit(opts))
+      |> configure_dispatch(opts)
+      |> Persistence.repair_projection()
+
+    ReadModel.initialize(state, opts[:name])
+  end
 
   @spec validate_start_options(term()) :: term()
   def validate_start_options(opts) do
@@ -88,6 +110,9 @@ defmodule Aiur.DecisionStore.Boot do
         held_journal_work: [],
         dispatcher: Keyword.get(opts, :dispatcher, &DecisionDispatch.dispatch/2),
         answer_comment_publisher: Keyword.get(opts, :answer_comment_publisher, Application.get_env(:aiur, :decision_answer_comment_publisher, &DecisionAnswerComment.ensure/1)),
+        late_answer_corrective_reconciler: Keyword.get(opts, :late_answer_corrective_reconciler, &CorrectiveTicketBody.create_late_answer/4),
+        late_answer_corrective_find: Keyword.get(opts, :late_answer_corrective_find, &CorrectiveTicketBody.find_late_answer/2),
+        late_answer_corrective_jobs: %{},
         decision_dispatch_tasks: Keyword.get(opts, :decision_dispatch_tasks, DecisionDispatchTasks),
         decision_dispatch_monitor_pid: nil,
         decision_dispatch_monitor_ref: nil,
@@ -96,9 +121,12 @@ defmodule Aiur.DecisionStore.Boot do
         dispatch_delay_ms: Keyword.get(opts, :dispatch_delay_ms, @default_dispatch_delay_ms),
         reconcile_delay_ms: Keyword.get(opts, :reconcile_delay_ms, @default_reconcile_delay_ms),
         retry_delays_ms: Keyword.get(opts, :retry_delays_ms, @default_retry_delays_ms),
+        delivery_retry_interval_ms: Keyword.get(opts, :delivery_retry_interval_ms, 60_000),
+        delivery_retry_alert_after_ms: Keyword.get(opts, :delivery_retry_alert_after_ms, 300_000),
         handoff_unknown_after_ms: Keyword.get(opts, :handoff_unknown_after_ms, @handoff_unknown_after_ms),
         terminal_ticket_resolver: Keyword.get(opts, :terminal_ticket_resolver, &FailureAttention.default_terminal_ticket_resolver/1),
         dispatch_scheduler: Keyword.get(opts, :dispatch_scheduler, &Process.send_after/3),
+        corruption_attention: nil,
         revision_follow_up_projector: revision_projector,
         revision_follow_up_resolver: revision_resolver,
         event_id_reserver: Keyword.get(opts, :event_id_reserver, &Events.reserve_durable_id/0),
@@ -108,9 +136,11 @@ defmodule Aiur.DecisionStore.Boot do
         executor_attention_opener: Keyword.get(opts, :executor_attention_opener, &ExecutorCommandAttention.open/3),
         executor_request_boot_reconciler: Keyword.get(opts, :executor_request_boot_reconciler, &ExecutorEvents.reconcile_requested/1),
         executor_request_publisher: Keyword.get(opts, :executor_request_publisher, &ExecutorEvents.publish_requested/1),
+        premise_notifier: Keyword.get(opts, :premise_notifier, fn _change -> :ok end),
         executor_request_reconciler: Keyword.get(opts, :executor_request_reconciler, &ExecutorEvents.ensure_requested/1),
         dispatching: %{},
         retry_counts: %{},
+        delivery_retry_alerted: MapSet.new(),
         projecting_revision_follow_ups: MapSet.new(),
         resolving_revision_follow_ups: MapSet.new(),
         append_retry_counts: %{},
@@ -124,6 +154,8 @@ defmodule Aiur.DecisionStore.Boot do
 
   @spec handle_continue(term(), term()) :: term()
   def handle_continue(:schedule_reconciliation, state) do
+    state = CorruptionAttention.reconcile(state)
+
     state =
       if state.writable? and state.health == :writable do
         Requests.reconcile_requested_executor_notifications(state)
@@ -211,37 +243,50 @@ defmodule Aiur.DecisionStore.Boot do
   defp replay_and_project(ndjson_path, projection_path) do
     case Journal.replay(ndjson_path, &DecisionProjection.decode_record/1) do
       {:ok, records, corruption} ->
-        {%{current: current, history: history, audit_history: audit_history}, transition_corruption} =
-          DecisionProjection.reduce_checked(records)
-
-        %{
-          ndjson_path: ndjson_path,
-          projection_path: projection_path,
-          current: current,
-          decision_index: Index.build_decision_index(current),
-          retained_index: RetainedSnapshot.build_index(current, history),
-          # The store keeps histories newest-first so every accepted append is
-          # O(1). The public history call reverses them back to audit order.
-          history: Index.reverse_histories(history),
-          audit_history: audit_history,
-          # Unrecognized records are retained on disk and in `records`, but
-          # they are not shown: this binary cannot render an event whose shape
-          # it does not know, and guessing would be worse than omitting.
-          recent_audit:
-            records
-            |> Enum.reject(&match?(%Unrecognized{}, &1))
-            |> Enum.reverse()
-            |> Enum.take(Audit.recent_limit()),
-          writable?: true,
-          health: :writable
-        }
-        |> ProjectionRecovery.initialize(records)
-        |> report_unrecognized_records(records, ndjson_path)
-        |> apply_corruption(transition_corruption || corruption)
+        {projection, transition_corruption} = DecisionProjection.reduce_checked(records)
+        corruption = transition_corruption || corruption
+        {records, projection} = readable_records(ndjson_path, records, projection, corruption)
+        project(ndjson_path, projection_path, records, projection, corruption)
 
       {:error, reason} ->
         unavailable_state(ndjson_path, {:replay_failed, reason})
     end
+  end
+
+  defp readable_records(_path, records, projection, nil), do: {records, projection}
+
+  defp readable_records(path, records, projection, corruption) do
+    case JournalRepair.salvage(path) do
+      {:ok, survivors, salvaged} -> {survivors, salvaged}
+      {:error, _reason} -> {Enum.take(records, elem(corruption, 1) - 1), projection}
+    end
+  end
+
+  defp project(ndjson_path, projection_path, records, %{current: current, history: history, audit_history: audit_history}, corruption) do
+    %{
+      ndjson_path: ndjson_path,
+      projection_path: projection_path,
+      current: current,
+      decision_index: Index.build_decision_index(current),
+      retained_index: RetainedSnapshot.build_index(current, history),
+      # The store keeps histories newest-first so every accepted append is
+      # O(1). The public history call reverses them back to audit order.
+      history: Index.reverse_histories(history),
+      audit_history: audit_history,
+      # Unrecognized records are retained on disk and in `records`, but
+      # they are not shown: this binary cannot render an event whose shape
+      # it does not know, and guessing would be worse than omitting.
+      recent_audit:
+        records
+        |> Enum.reject(&match?(%Unrecognized{}, &1))
+        |> Enum.reverse()
+        |> Enum.take(Audit.recent_limit()),
+      writable?: true,
+      health: :writable
+    }
+    |> ProjectionRecovery.initialize(records)
+    |> report_unrecognized_records(records, ndjson_path)
+    |> apply_corruption(corruption)
   end
 
   # A newer binary wrote event types this one cannot interpret. That is version
@@ -288,14 +333,6 @@ defmodule Aiur.DecisionStore.Boot do
     path = state.ndjson_path
 
     Logger.error("aiur_decision_store phase=corruption path=#{path} line=#{line} reason=#{inspected_reason}")
-
-    _ =
-      Signal.agent_alert(
-        "decision_store.corrupted",
-        "DecisionStore audit log corrupt at #{path} line #{line} " <>
-          "(#{inspected_reason}); store is read-only.",
-        needs_attention: true
-      )
 
     %{state | writable?: false, health: {:corrupt, line, reason}}
   end

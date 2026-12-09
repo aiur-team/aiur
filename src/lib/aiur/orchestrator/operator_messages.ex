@@ -15,7 +15,7 @@ defmodule Aiur.Orchestrator.OperatorMessages do
   @spec send_operator_message(String.t() | TrackerIdentity.t(), map()) ::
           {:ok, integer()} | {:error, term()}
   def send_operator_message(issue_identifier, payload),
-    do: send_operator_message(Aiur.Orchestrator, issue_identifier, payload)
+    do: send_operator_message(Aiur.Project.whereis(Aiur.Orchestrator), issue_identifier, payload)
 
   @spec send_operator_message(GenServer.server(), String.t() | TrackerIdentity.t(), map()) ::
           {:ok, integer()} | {:error, term()}
@@ -45,7 +45,7 @@ defmodule Aiur.Orchestrator.OperatorMessages do
           {:ok, %{status: :accepted | :duplicate | :retried, item: Aiur.AgentQueueItem.t()}}
           | {:error, term()}
   def send_correlated_operator_message(issue_identifier, payload),
-    do: send_correlated_operator_message(Aiur.Orchestrator, issue_identifier, payload)
+    do: send_correlated_operator_message(Aiur.Project.whereis(Aiur.Orchestrator), issue_identifier, payload)
 
   @spec send_correlated_operator_message(GenServer.server(), String.t(), map()) ::
           {:ok, %{status: :accepted | :duplicate | :retried, item: Aiur.AgentQueueItem.t()}}
@@ -112,7 +112,7 @@ defmodule Aiur.Orchestrator.OperatorMessages do
 
   @spec control_capabilities(String.t()) :: {:ok, map()} | {:error, term()}
   def control_capabilities(issue_identifier),
-    do: control_capabilities(Aiur.Orchestrator, issue_identifier)
+    do: control_capabilities(Aiur.Project.whereis(Aiur.Orchestrator), issue_identifier)
 
   @spec control_capabilities(GenServer.server(), String.t()) ::
           {:ok, map()} | {:error, term()}
@@ -286,6 +286,9 @@ defmodule Aiur.Orchestrator.OperatorMessages do
   defdelegate consume_delivered_queue_items_call(state, issue_identifier), to: Calls
   @spec restore_delivered_queue_items_call(State.t(), String.t()) :: {:reply, :ok, State.t()}
   defdelegate restore_delivered_queue_items_call(state, issue_identifier), to: Calls
+
+  @spec restore_stalled_queue_items_call(State.t(), String.t()) :: {:reply, :ok, State.t()}
+  defdelegate restore_stalled_queue_items_call(state, issue_identifier), to: Calls
   @spec fail_delivered_queue_items_call(State.t(), String.t(), term()) :: {:reply, :ok, State.t()}
   defdelegate fail_delivered_queue_items_call(state, issue_identifier, reason), to: Calls
   @spec coalesce_for_test(AgentQueueStore.t(), String.t()) :: {AgentQueueStore.t(), map() | nil}

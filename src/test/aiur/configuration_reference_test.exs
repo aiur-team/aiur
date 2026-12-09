@@ -54,6 +54,7 @@ defmodule Aiur.ConfigurationReferenceTest do
     alerts.alerts_file
     server.host
     server.allowed_hosts
+    server.gateway_hello
     build_queue.observation_max_age_seconds
     build_order.ticket_detail_freshness_ms
     build_order.graph_catalog_refresh_ms
@@ -151,7 +152,7 @@ defmodule Aiur.ConfigurationReferenceTest do
       Regex.match?(~r/^-?\d+\.\d+$/, value) ->
         String.to_float(value)
 
-      String.starts_with?(value, "`[") and String.ends_with?(value, "]`") ->
+      Regex.match?(~r/^`(\[.*\]|\{.*\})`$/, value) ->
         value |> String.trim("`") |> Jason.decode!()
 
       String.starts_with?(value, "`") and String.ends_with?(value, "`") ->

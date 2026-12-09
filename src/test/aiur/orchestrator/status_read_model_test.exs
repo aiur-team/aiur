@@ -4,6 +4,7 @@ defmodule Aiur.Orchestrator.StatusReadModelTest do
   import ExUnit.CaptureIO
 
   alias Aiur.{AgentControlCLI, Boot, Issue}
+  alias Aiur.BuildQueue.Hints
   alias Aiur.Orchestrator.{Dispatcher, IssueSync, SnapshotStore, State, StatusObservation, StatusReport}
   alias AiurWeb.Presenter
 
@@ -30,6 +31,55 @@ defmodule Aiur.Orchestrator.StatusReadModelTest do
 
     assert StatusReport.snapshot_payload(input).orphaned_agent_reap_count == 17
     assert StatusReport.snapshot_payload(input).capacity.load == 7.0
+  end
+
+  test "status snapshot flags an hour-old list while a slot is free" do
+    created_at_ms = System.system_time(:millisecond) - 3_600_001
+
+    Hints.publish_sets(%{
+      sets: [
+        %{
+          id: "launch-list",
+          name: "Monday launch list",
+          kind: :list,
+          created_at_ms: created_at_ms,
+          unfinished: true,
+          started: false,
+          active: false
+        }
+      ]
+    })
+
+    snapshot = StatusReport.snapshot_payload(%State{effective_concurrent_agents: 1})
+
+    assert [%{id: "launch-list", name: "Monday launch list"}] = snapshot.stalled_lists
+  end
+
+  test "status snapshot counts only paused entries that still reserve capacity" do
+    now = DateTime.utc_now()
+    recent = DateTime.add(now, -60, :second)
+
+    state = %State{
+      running: %{
+        "decision" => %{
+          identifier: "decision",
+          issue: %Issue{id: "decision", identifier: "decision", state: "in-progress"},
+          paused_at: now,
+          paused_reason: :input_required,
+          control: %{status: :paused}
+        },
+        "operator" => %{
+          identifier: "operator",
+          issue: %Issue{id: "operator", identifier: "operator", state: "in-progress"},
+          paused_at: recent,
+          paused_reason: :operator_pause,
+          control: %{status: :paused}
+        }
+      }
+    }
+
+    assert %{count: 1, oldest_age_seconds: age} = StatusReport.snapshot_payload(state).paused_reservations
+    assert age in 60..120
   end
 
   test "snapshot retains same-head rework attempt counts for the Executor sweep" do

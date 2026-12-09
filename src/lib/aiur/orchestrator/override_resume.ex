@@ -12,7 +12,9 @@ defmodule Aiur.Orchestrator.OverrideResume do
     IssueSync,
     OverrideRecovery,
     OverrideRecoveryRead,
+    OverrideStore,
     OverrideSuccessor,
+    PauseGuard,
     Slots,
     State,
     TrackerTasks
@@ -21,15 +23,20 @@ defmodule Aiur.Orchestrator.OverrideResume do
   alias Aiur.Orchestrator.Dispatcher.Capacity
   alias Aiur.Orchestrator.PauseResume.{QueuedDispatch, Resume}
 
+  @store_timeout 1_000
+
   @spec schedule(State.t(), [Issue.t()]) :: State.t()
   def schedule(state, _issues) do
-    case waiting(Commands.list_decisions(Commands.default_store())) do
-      [] ->
-        state
+    TrackerTasks.run(state, :override_resumes, &load_waiting/0, &apply_loaded/2)
+  end
 
-      requests ->
-        TrackerTasks.run(state, :override_resumes, fn -> load(requests) end, &apply_loaded/2)
-    end
+  defp load_waiting do
+    Commands.default_store()
+    |> Commands.list_decisions(@store_timeout)
+    |> waiting()
+    |> load()
+  catch
+    :exit, reason -> {:error, {:override_resume_read_failed, reason}}
   end
 
   @doc false
@@ -79,7 +86,7 @@ defmodule Aiur.Orchestrator.OverrideResume do
   defp apply_one(state, snapshot, issue, pr, opts) do
     store = Keyword.get(opts, :decision_store, Commands.default_store())
 
-    with {:ok, %{decision: decision}} <- Commands.get(snapshot.decision_id, store: store),
+    with {:ok, decision} <- OverrideStore.lookup(snapshot.decision_id, store),
          true <- decision.active_action_id == snapshot.active_action_id,
          true <- Commands.override_target_ticket(decision).identifier == issue.identifier,
          %{state: :queued} <- Commands.pending_resume_override(decision) do
@@ -125,7 +132,7 @@ defmodule Aiur.Orchestrator.OverrideResume do
       not eligible_issue?(issue) ->
         current
 
-      current.globally_paused ->
+      PauseGuard.paused?(current) ->
         current
 
       active?(entry) ->
@@ -203,10 +210,8 @@ defmodule Aiur.Orchestrator.OverrideResume do
       )
 
     with :ok <- OverrideRecovery.persist(decision, :replacement, reason, attempts, opts),
-         {:ok, %{decision: decision}} <-
-           Commands.get(decision.decision_id,
-             store: Keyword.get(opts, :decision_store, Commands.default_store())
-           ) do
+         {:ok, decision} <-
+           OverrideStore.lookup(decision.decision_id, Keyword.get(opts, :decision_store, Commands.default_store())) do
       recover_or_read(state, decision, issue, entry, pr, reason, attempts, opts)
     else
       {:error, _} -> state
@@ -274,7 +279,7 @@ defmodule Aiur.Orchestrator.OverrideResume do
   end
 
   defp ask_recovery(decision, opts) do
-    Commands.request(
+    OverrideStore.request(
       %{
         question: "Recover override for ##{Commands.override_target_ticket(decision).identifier}?",
         blocking: false,
@@ -384,18 +389,8 @@ defmodule Aiur.Orchestrator.OverrideResume do
     record = Commands.pending_override(decision)
 
     if record.route != route or Map.get(record, :resume_reason) != reason do
-      case Commands.record_command_fact(
-             decision.decision_id,
-             :override_resume_state,
-             %{
-               action_id: decision.active_action_id,
-               route: route,
-               reason: reason,
-               attempts: Map.get(record, :resume_attempts, 0)
-             },
-             server: store
-           ) do
-        {:ok, _} ->
+      case OverrideRecovery.persist(decision, route, reason, Map.get(record, :resume_attempts, 0), decision_store: store) do
+        :ok ->
           :ok
 
         {:error, error} ->
@@ -411,7 +406,7 @@ defmodule Aiur.Orchestrator.OverrideResume do
     identifier = Commands.override_target_ticket(decision).identifier
     source_id = "override-resume-#{identifier}"
 
-    Commands.request(
+    OverrideStore.request(
       %{
         question: "Resume ##{identifier} to apply the override?",
         options: [

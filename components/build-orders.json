@@ -9,9 +9,14 @@
     "src/lib/aiur/build_orders_cli.ex",
     "src/lib/aiur/build_progress.ex",
     "src/lib/aiur/epic_cli.ex",
+    "src/lib/aiur/epic_cli/**",
     "src/lib/aiur/epic_confirmation_cli.ex",
     "src/lib/aiur/feature_cli.ex",
     "src/lib/aiur/feature_cli/**",
+    "src/lib/aiur/lane_cli.ex",
+    "src/lib/aiur/ticket_consolidation.ex",
+    "src/lib/aiur/ticket_consolidation/**",
+    "src/lib/aiur/ticket_reopen.ex",
     "src/lib/aiur_web/build_order*.ex",
     "src/lib/aiur_web/build_order/**",
     "src/lib/aiur_web/build_order_presenter/**"
@@ -33,6 +38,7 @@
     "Aiur.BuildOrder.History.Timing",
     "Aiur.BuildOrder.HistoryBackfill",
     "Aiur.BuildOrder.Index",
+    "Aiur.BuildOrder.Index.Parts",
     "Aiur.BuildOrder.Metadata",
     "Aiur.BuildOrder.ProgressRenderer",
     "Aiur.BuildOrder.ProviderHealth",
@@ -44,8 +50,11 @@
     "Aiur.BuildOrdersCLI",
     "Aiur.EpicCLI",
     "Aiur.FeatureCLI",
+    "Aiur.TicketConsolidation",
+    "Aiur.TicketReopen",
     "AiurWeb.BuildOrder.DataSource",
-    "AiurWeb.BuildOrder.Runtime"
+    "AiurWeb.BuildOrder.Runtime",
+    "AiurWeb.BuildOrderHostApi"
   ],
   "facade_pending": null,
   "requires": [

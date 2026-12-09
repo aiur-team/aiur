@@ -28,6 +28,33 @@ defmodule VoiceConverse.SessionTest do
     assert {:error, :cloud_disclosure_accepted} = VoiceConverse.start_session(name, %{id: "target"}, [])
   end
 
+  test "session status is sent after provider startup and each assistant turn", %{root: root, name: name} do
+    start_instance(config!(root, name))
+    {:ok, id} = start!(name)
+    assert_receive {:voice_conversation_state, ^id, :connecting}
+    assert_receive {:voice_conversation_state, ^id, :listening}
+    assert_receive {:voice_conversation, ^id, {:session_info, initial}}
+    assert initial.option_id == "fake"
+    assert initial.label == "Fake"
+    assert initial.interruption_supported
+    assert is_integer(initial.session_seconds_left)
+    assert initial.minutes_left_today == 60
+
+    {:ok, session} = VoiceConverse.SessionRegistry.lookup(name, id)
+
+    :ok =
+      FakeProvider.emit(:sys.get_state(session).provider_ref, %Events.AgentText{
+        turn_id: "turn-1",
+        text: "hello",
+        final?: true
+      })
+
+    assert_receive {:voice_conversation, ^id, %Events.AgentText{final?: true}}
+    assert_receive {:voice_conversation, ^id, {:session_info, after_turn}}
+    assert after_turn.option_id == initial.option_id
+    assert after_turn.label == initial.label
+  end
+
   test "a final user turn is durable before a subscriber receives it", %{root: root, name: name} do
     config = config!(root, name)
     start_instance(config)
@@ -57,6 +84,42 @@ defmodule VoiceConverse.SessionTest do
     assert Enum.any?(records, &(&1["type"] == "user_turn" and &1["text"] == "hello"))
     send(session, :release_final_turn_broadcast)
     assert_receive {:voice_conversation, ^id, %Events.UserTranscript{final?: true}}
+  end
+
+  test "broadcasts cumulative usage at completed turns and before the terminal event", %{root: root, name: name} do
+    config = config!(root, name)
+    start_instance(config)
+    {:ok, id} = start!(name)
+    assert_receive {:voice_conversation_state, ^id, :connecting}
+    assert_receive {:voice_conversation_state, ^id, :listening}
+    {:ok, session} = VoiceConverse.SessionRegistry.lookup(name, id)
+    provider = :sys.get_state(session).provider_ref
+
+    :ok = VoiceConverse.push_audio(name, id, Base.encode64(:binary.copy(<<0, 0>>, 16_000)))
+
+    :ok =
+      FakeProvider.emit(provider, %Events.AgentAudio{
+        turn_id: "turn-1",
+        format: :pcm_16000,
+        data_b64: Base.encode64(:binary.copy(<<0, 0>>, 8_000))
+      })
+
+    assert_receive {:voice_conversation, ^id, %Events.AgentAudio{turn_id: "turn-1", format: :pcm_16000}}
+
+    :ok = FakeProvider.emit(provider, %Events.ModelUsage{delta: %{input_tokens: 9, output_tokens: 3, total_tokens: 12}})
+    :ok = FakeProvider.emit(provider, %Events.AgentText{turn_id: "turn-1", text: "done", final?: true})
+
+    assert_receive {:voice_conversation, ^id, %Events.Usage{snapshot: turn_usage, boundary: :turn_end}}, 1_000
+    assert turn_usage["session_id"] == id
+    assert turn_usage["input_audio_seconds"] == 1.0
+    assert turn_usage["output_audio_seconds"] == 0.5
+    assert turn_usage["input_tokens"] == 9
+    assert turn_usage["output_tokens"] == 3
+    assert turn_usage["total_tokens"] == 12
+    :ok = VoiceConverse.end_session(name, id)
+    assert_receive {:voice_conversation, ^id, %Events.Usage{snapshot: session_usage, boundary: :session_end}}, 1_000
+    assert session_usage == turn_usage
+    assert_receive {:voice_conversation, ^id, {:ended, :user_end}}, 1_000
   end
 
   test "no-transcript session enqueues and deletes its provider conversation", %{root: root, name: name} do
@@ -224,8 +287,12 @@ defmodule VoiceConverse.SessionTest do
     {:ok, id} = start!(name, event_broadcast: event_broadcast)
     assert_receive {:voice_conversation_state, ^id, :connecting}
     assert_receive {:voice_conversation_state, ^id, :listening}
+    {:ok, session} = VoiceConverse.SessionRegistry.lookup(name, id)
+    monitor = Process.monitor(session)
     assert :ok = VoiceConverse.end_session(name, id)
-    assert_receive {:end_ready_to_broadcast, ^id}
+    # The session sends end_ready_to_broadcast before it exits, so after DOWN the message is already here.
+    assert_receive {:DOWN, ^monitor, :process, ^session, :normal}, 1_000
+    assert_received {:end_ready_to_broadcast, ^id}
     assert_end_and_cleanup(root, id, "user_end")
   end
 
@@ -275,10 +342,12 @@ defmodule VoiceConverse.SessionTest do
     provider = :sys.get_state(session).provider_ref
     :ok = FakeProvider.emit(provider, %Events.UserTranscript{text: "question", final?: true})
     assert_receive {:voice_conversation_state, ^id, :thinking}
-    :ok = FakeProvider.emit(provider, %Events.AgentAudio{turn_id: "a", format: :pcm_16000, data_b64: "AA=="})
+    :ok = FakeProvider.emit(provider, %Events.AgentAudio{turn_id: "a", format: :pcm_16000, data_b64: "not-base64"})
     assert_receive {:voice_conversation_state, ^id, :speaking}
+    refute :sys.get_state(session).finishing?
     :ok = FakeProvider.emit(provider, %Events.Interruption{turn_id: "a"})
     assert_receive {:voice_conversation_state, ^id, :listening}
+    assert_receive {:voice_conversation, ^id, %Events.Usage{boundary: :turn_end}}
   end
 
   test "an unexpected close closes the old provider and cleans up both provider conversations", %{
@@ -315,6 +384,21 @@ defmodule VoiceConverse.SessionTest do
     assert_end_and_cleanup(root, id, "user_end", ["first-provider", "second-provider"])
   end
 
+  test "provider expiry ends the session as max duration without reconnecting", %{root: root, name: name} do
+    start_instance(config!(root, name))
+    {:ok, id} = start!(name, provider: {FakeProvider, [open_observer: self()]})
+    assert_receive {:fake_provider, :open_spec, _}
+    {:ok, session} = VoiceConverse.SessionRegistry.lookup(name, id)
+    ref = :sys.get_state(session).provider_ref
+
+    :ok = FakeProvider.emit(ref, %Events.ProviderConversationId{id: "expires"})
+    assert_receive {:voice_conversation_state, ^id, :listening}
+    :ok = FakeProvider.emit(ref, %Events.Closed{reason: :provider_session_limit})
+    assert_receive {:voice_conversation, ^id, {:ended, :max_duration}}, 1_000
+    refute_received {:voice_conversation_state, ^id, :reconnecting}
+    refute_received {:fake_provider, :open_spec, _}
+  end
+
   test "a target reported as gone cannot start a session", %{root: root, name: name} do
     config = config!(root, name)
     start_instance(config)
@@ -338,7 +422,10 @@ defmodule VoiceConverse.SessionTest do
     assert_eventually(fn -> :sys.get_state(session).provider_ref != nil end)
     Process.exit(client, :kill)
     assert_eventually(fn -> :sys.get_state(session).transport_token != nil end)
+    monitor = Process.monitor(session)
     send(session, {:transport_grace, :sys.get_state(session).transport_token})
+    # No client is left to receive {:ended, _}; exit is the barrier that cleanup_enqueued follows session_ended.
+    assert_receive {:DOWN, ^monitor, :process, ^session, :normal}, 1_000
     assert_end_and_cleanup(root, id, "transport_lost")
     assert_eventually(fn -> VoiceConverse.SessionRegistry.lookup(name, id) == :error end)
 

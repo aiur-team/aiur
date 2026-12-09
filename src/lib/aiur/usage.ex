@@ -9,7 +9,10 @@ defmodule Aiur.Usage do
     github: Aiur.Usage.Provider.GitHub,
     broker: Aiur.Usage.Provider.Broker,
     ticket: Aiur.Usage.Provider.Ticket,
-    netlify: Aiur.Usage.Provider.Netlify
+    netlify: Aiur.Usage.Provider.Netlify,
+    openrouter: Aiur.Usage.Provider.OpenRouter,
+    elevenlabs: Aiur.Usage.Provider.ElevenLabs,
+    fal: Aiur.Usage.Provider.Fal
   }
 
   @doc "Provider names served by this release. Add a provider adapter here."
@@ -21,6 +24,12 @@ defmodule Aiur.Usage do
   def snapshot(opts \\ []) do
     Enum.map(@providers, fn {provider, module} -> {provider, normalize(module.read(opts))} end)
     |> Map.new()
+  end
+
+  @doc "Read selected providers as native records for in-process consumers."
+  @spec provider_records([atom()], keyword()) :: %{atom() => struct()}
+  def provider_records(providers, opts) do
+    Map.new(Map.take(@providers, providers), fn {provider, module} -> {provider, module.read(opts)} end)
   end
 
   @doc "Read one registered provider, returning `{:error, :unknown_provider}` otherwise."

@@ -5,13 +5,13 @@ defmodule AiurWeb.OperatorControlCenter.DecisionInbox do
 
   alias AiurWeb.OperatorControlCenter.{DecisionCard, DecisionPath}
 
+  # Five filters at most. `open` and `resolved` stay reachable by URL: Open shows
+  # the same cards as All, and Resolved Commands live in the history table below.
   @filter_specs [
     {:needs_you, "Needs you"},
     {:with_executor, "With Executor"},
     {:from_executor, "From Executor"},
-    {:open, "Open"},
     {:blocking, "Blocking"},
-    {:resolved, "Resolved"},
     {:all, "All"}
   ]
 
@@ -55,22 +55,17 @@ defmodule AiurWeb.OperatorControlCenter.DecisionInbox do
           active={@filter == filter}
           blocking={filter == :blocking}
         />
-        <.link
-          patch={DecisionPath.inbox(@filter, if(@query[:requester] == "executor", do: Map.drop(@query, [:requester, :cursor]), else: Map.put(Map.delete(@query, :cursor), :requester, "executor")))}
-          class={["filter-chip", @query[:requester] == "executor" && "is-active"]}
-          aria-current={@query[:requester] == "executor" && "page"}
-        >From Executor</.link>
       </div>
 
       <p :if={@query[:requester] == "executor"} class="empty-state compact" role="status" data-requester-count>
         {requester_count_label(@page)}
       </p>
       <div class="decision-list">
-        <div :if={@provider_health != :ok or @page_health == :unavailable} class="empty-state">
+        <div :if={@page_health == :unavailable or (@provider_health != :ok and @page[:partial_reason] != :retained_store_stale)} class="empty-state">
           Commands are unavailable right now. Unit state is still live.
         </div>
         <div :if={@page_health == :partial} class="empty-state compact" role="status">
-          Showing a partial list of Commands.
+          {if @page[:partial_reason] == :retained_store_stale, do: @page.health.label, else: "Showing a partial list of Commands."}
         </div>
         <div :if={@provider_health == :ok and @page_health not in [:unavailable, :partial] and @visible_decisions == []} class="empty-state">
           {if @query[:requester] == "executor", do: "No Commands from the Executor on this retained page.", else: empty_message(@filter)}

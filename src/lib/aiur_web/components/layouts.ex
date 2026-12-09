@@ -45,6 +45,9 @@ defmodule AiurWeb.Layouts do
         <script defer src="/streamdeck-emulator-knob.js"></script>
         <script defer src="/streamdeck-emulator-hook.js"></script>
         <script defer src="/sortable-table-hook.js"></script>
+        <script defer src="/projects-home-hook.js"></script>
+        <script defer src="/gateway-state.js"></script>
+        <script defer src="/gateway-view-hook.js"></script>
         <script defer src="/decision-questions-validation.js"></script>
         <script defer src="/build-home/loader.js"></script>
         <script>
@@ -53,15 +56,59 @@ defmodule AiurWeb.Layouts do
               .querySelector("meta[name='csrf-token']")
               ?.getAttribute("content");
 
+            // The loading shell is server-rendered before LiveView joins. Keep
+            // Settings interactive during that gap instead of waiting for its hook.
+            var axMenuOpen = false;
+            var setAxMenuOpen = (open) => {
+              axMenuOpen = open;
+              var settings = document.getElementById("ax-set");
+              var cog = settings?.querySelector("#ax-cog");
+              var menu = settings?.querySelector("#ax-menu");
+              if (!settings || !cog || !menu) return;
+              settings.classList.toggle("open", open);
+              cog.setAttribute("aria-expanded", String(open));
+              menu.inert = !open;
+            };
+            document.addEventListener("click", (e) => {
+              var settings = document.getElementById("ax-set");
+              var cog = settings?.querySelector("#ax-cog");
+              if (!settings || !cog) return;
+              if (cog.contains(e.target)) setAxMenuOpen(!axMenuOpen);
+              else if (!settings.contains(e.target)) setAxMenuOpen(false);
+            });
+            document.addEventListener("keydown", (e) => {
+              var settings = document.getElementById("ax-set");
+              var cog = settings?.querySelector("#ax-cog");
+              var menu = settings?.querySelector("#ax-menu");
+              if (!settings || !cog || !menu || !settings.contains(e.target)) return;
+              var items = Array.from(menu.querySelectorAll("button:not(:disabled)"));
+              var index = items.indexOf(document.activeElement);
+              var onCog = cog.contains(e.target);
+              if (e.key === "Escape") { e.preventDefault(); setAxMenuOpen(false); cog.focus(); return; }
+              if (e.key === "Tab") { setAxMenuOpen(false); return; }
+              if (onCog && ["Enter", " ", "ArrowDown", "ArrowUp"].includes(e.key)) {
+                e.preventDefault(); setAxMenuOpen(true);
+                items[e.key === "ArrowUp" ? items.length - 1 : 0]?.focus();
+              } else if (!onCog && ["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) {
+                e.preventDefault();
+                var next = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 :
+                  (index + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+                items[next]?.focus();
+              }
+            });
+
             if (!window.Phoenix || !window.LiveView) return;
 
             var Hooks = {ConversationScroll: window.AiurConversationScrollHook};
 
             Hooks.NavToggle = window.AiurNavToggleHook;
+            Hooks.ProjectsHome = window.AiurProjectsHomeHook;
+            Hooks.GatewayView = window.AiurGatewayViewHook;
             Hooks.AxMenu = {
               mounted: function () {
                 this.cog = this.el.querySelector("#ax-cog");
                 this.menu = this.el.querySelector("#ax-menu");
+                this.open = axMenuOpen || this.el.classList.contains("open");
                 this.fitMenu = () => {
                   if (window.innerWidth <= 480) {
                     var available = Math.max(0, window.innerWidth - 32), minimum = Math.min(210, available);
@@ -78,38 +125,17 @@ defmodule AiurWeb.Layouts do
                 window.addEventListener("resize", this.onResize);
                 this.brandObserver = new ResizeObserver(this.fitMenu);
                 this.brandObserver.observe(this.el.closest(".ax-brand"));
-                this.onClick = (e) => {
-                  if (this.cog.contains(e.target)) this.setOpen(!this.el.classList.contains("open"));
-                  else if (!this.el.contains(e.target)) this.setOpen(false);
-                };
-                this.onKey = (e) => {
-                  if (!this.el.contains(e.target)) return;
-                  var items = Array.from(this.menu.querySelectorAll("button:not(:disabled)"));
-                  var index = items.indexOf(document.activeElement);
-                  var onCog = this.cog.contains(e.target);
-                  if (e.key === "Escape") { e.preventDefault(); this.setOpen(false); this.cog.focus(); return; }
-                  if (e.key === "Tab") { this.setOpen(false); return; }
-                  if (onCog && ["Enter", " ", "ArrowDown", "ArrowUp"].includes(e.key)) {
-                    e.preventDefault(); this.setOpen(true);
-                    items[e.key === "ArrowUp" ? items.length - 1 : 0]?.focus();
-                  } else if (!onCog && ["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) {
-                    e.preventDefault();
-                    var next = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 :
-                      (index + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
-                    items[next]?.focus();
-                  }
-                };
-                document.addEventListener("click", this.onClick);
-                document.addEventListener("keydown", this.onKey);
+                this.setOpen(this.open);
               },
+              updated: function () { this.setOpen(axMenuOpen); },
               setOpen: function (open) {
+                this.open = open;
+                setAxMenuOpen(open);
                 this.el.classList.toggle("open", open);
                 this.cog.setAttribute("aria-expanded", String(open));
                 this.menu.inert = !open;
               },
               destroyed: function () {
-                document.removeEventListener("click", this.onClick);
-                document.removeEventListener("keydown", this.onKey);
                 window.removeEventListener("resize", this.onResize);
                 this.brandObserver.disconnect();
               }
@@ -173,6 +199,32 @@ defmodule AiurWeb.Layouts do
                 var state = this.el.getAttribute("role") === "menuitemcheckbox" ? "aria-checked" : "aria-pressed";
                 this.el.setAttribute(state, String(document.documentElement.dataset.palette === "gruvbox"));
               }
+            };
+
+            // Open/closed is per viewer: localStorage, or #executor from the retired /executor page (a fragment survives Build's query canonicalization).
+            Hooks.ExecutorFooter = {
+              mounted: function () {
+                this.toggle = this.el.querySelector("[data-executor-footer-toggle]");
+                this.panel = this.el.querySelector("#executor-footer-panel");
+                var stored = null;
+                try { stored = window.localStorage.getItem("aiur-executor-footer"); } catch (_error) {}
+                var linked = window.location.hash === "#executor";
+                if (linked) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+                this.setOpen(linked || stored === "open", false);
+                this.onClick = () => this.setOpen(!this.open, true);
+                this.onKey = (e) => { if (e.key === "Escape" && this.open) { this.setOpen(false, true); this.toggle.focus(); } };
+                this.toggle.addEventListener("click", this.onClick);
+                document.addEventListener("keydown", this.onKey);
+              },
+              setOpen: function (open, remember) {
+                this.open = open;
+                this.el.dataset.open = String(open);
+                this.toggle.setAttribute("aria-expanded", String(open));
+                this.toggle.setAttribute("aria-label", open ? "Collapse Executor panel" : "Expand Executor panel");
+                this.panel.hidden = !open;
+                if (remember) { try { window.localStorage.setItem("aiur-executor-footer", open ? "open" : "closed"); } catch (_error) {} }
+              },
+              destroyed: function () { document.removeEventListener("keydown", this.onKey); }
             };
 
             Hooks.CopyToClipboard = {
@@ -305,6 +357,21 @@ defmodule AiurWeb.Layouts do
             var markSocketDown = () => socketStatus.classList.remove("live-socket-connected");
             socket.onClose(markSocketDown);
             socket.onError(markSocketDown);
+            var recovery = document.querySelector("[data-dashboard-recovery]");
+            recovery?.querySelector("[data-recovery-reload]")?.addEventListener("click", () => window.location.reload());
+            var syncRecovery = () => {
+              var main = document.querySelector("[data-phx-main]");
+              var standalone = window.matchMedia("(display-mode: standalone)").matches;
+              var failed = main && (main.classList.contains("phx-error") || !liveSocket.isConnected());
+              if (recovery) recovery.hidden = !standalone && !failed;
+            };
+            new MutationObserver(syncRecovery).observe(document.documentElement, {subtree: true, attributes: true, attributeFilter: ["class"]});
+            socket.onOpen(syncRecovery);
+            socket.onClose(syncRecovery);
+            socket.onError(syncRecovery);
+            window.addEventListener("error", syncRecovery);
+            window.addEventListener("unhandledrejection", syncRecovery);
+            syncRecovery();
             liveSocket.connect();
             window.liveSocket = liveSocket;
           });
@@ -329,6 +396,7 @@ defmodule AiurWeb.Layouts do
     <main class="app-shell">
       {@inner_content}
     </main>
+    {if @socket.view != AiurWeb.ConversationLive, do: live_render(@socket, AiurWeb.ExecutorLive, id: "executor-footer-live", sticky: true)}
     """
   end
 

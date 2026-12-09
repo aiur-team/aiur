@@ -16,6 +16,7 @@ defmodule VoiceConverse.Session.Start do
          {:ok, descriptor} <- describe_target(config, target),
          {:ok, role} <- select_role(config, descriptor, opts),
          {:ok, provider, provider_opts} <- provider(config, opts),
+         :ok <- Config.check_agent_id(config, provider),
          :ok <- preflight(provider, Runtime.preflight_spec(config, target, provider, provider_opts)),
          :ok <- SessionLimits.under_daily_cap?(config),
          {:ok, store} <- open_transcript(config, descriptor, id, provider, role),
@@ -32,14 +33,17 @@ defmodule VoiceConverse.Session.Start do
          consult: nil,
          consult_confirmed?: false,
          replay_disclosed?: false,
+         fork_mode: nil,
          last_user_at: started_at,
          pending_consult_context: [],
          provider: provider,
          provider_opts: provider_opts,
          context: context.text,
+         initial_briefing: context.initial_briefing,
          role: role,
          provider_ref: nil,
          provider_ids: MapSet.new(),
+         usage: elem(VoiceConverse.Usage.new(id), 1),
          store: store,
          state: :connecting,
          subscribers: %{},
@@ -59,6 +63,10 @@ defmodule VoiceConverse.Session.Start do
          finished?: false,
          end_tool_call_id: nil,
          deferred_events: [],
+         assistant_turns: %{},
+         broadcast_streams: %{},
+         interrupted_turn: nil,
+         timing_deferred: [],
          audio_queue: :queue.new(),
          audio_task?: false,
          started_at: started_at
@@ -153,14 +161,15 @@ defmodule VoiceConverse.Session.Start do
   end
 
   defp build_context(config, target, store, now) do
-    context = ContextBuilder.build(config, target, now: now)
+    briefing = VoiceConverse.Ports.call_port(config.briefing_source, :brief, [target], :brief)
+    context = ContextBuilder.build(config, target, now: now, briefing: briefing)
 
     case Enum.reduce_while(context.blocks, :ok, fn block, :ok ->
            record = Map.merge(block, %{type: "context"})
            if TranscriptStore.append(store, record) == :ok, do: {:cont, :ok}, else: {:halt, :error}
          end) do
       :ok ->
-        {:ok, context}
+        {:ok, Map.put(context, :initial_briefing, briefing)}
 
       :error ->
         _ = TranscriptStore.close(store)

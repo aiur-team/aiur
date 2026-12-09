@@ -5,7 +5,7 @@ defmodule Aiur.Orchestrator.StartupClaimReconcilerTest do
 
   alias Aiur.GitHub.ResourceStore
   alias Aiur.Issue
-  alias Aiur.Orchestrator.{StartupClaimReconciler, StartupClaimReconciler.Observation, State}
+  alias Aiur.Orchestrator.{StartupClaimReconciler, State}
 
   test "releases an orphaned in-progress claim to todo with a guarded update" do
     issue = issue("2076", "in-progress")
@@ -26,12 +26,12 @@ defmodule Aiur.Orchestrator.StartupClaimReconcilerTest do
       end)
 
     assert_receive {:transition, "2076", "todo", "in-progress"}, 1000
-    assert_receive {:alert, "ticket.2076.agent.attention.startup_orphan_claim_released", alert_opts}, 1000
+    assert_receive {:alert, "ticket.2076.agent.attention.orphan_claim_released", alert_opts}, 1000
     refute alert_opts[:needs_attention]
 
     assert_receive {:result, {state, [%Issue{state: "todo"}]}}, 1000
     assert state.startup_claim_reconciliation_complete?
-    assert log =~ "Released orphaned startup claim to todo"
+    assert log =~ "Orphan sweep released claim to todo"
     assert log =~ "issue_id=issue-2076 issue_identifier=2076"
   end
 
@@ -99,6 +99,20 @@ defmodule Aiur.Orchestrator.StartupClaimReconcilerTest do
     assert result.startup_claim_reconciliation_complete?
   end
 
+  test "a duration-capped paused registry entry is not an orphan claim" do
+    issue = issue("2076", "in-progress")
+    entry = %{identifier: issue.identifier, issue: issue, pid: dead_pid(), control: %{status: :paused}, paused_reason: :max_agent_duration}
+
+    {result, [retained]} =
+      reconcile(%State{running: %{"runtime-key" => entry}}, [issue],
+        update_issue_state_fun: fn _, _, _ -> flunk("paused ownership must retain the claim") end,
+        emit_alert_fun: fn _, _ -> flunk("paused ownership must not alert") end
+      )
+
+    assert retained == issue
+    assert result.orphaned_claim_since == %{}
+  end
+
   test "regression guard: parked in-progress claims stay out of startup orphan recovery" do
     issue = %{issue("2952", "in-progress") | parked: true, labels: ["agent:parked", "agent:in-progress"]}
 
@@ -138,23 +152,30 @@ defmodule Aiur.Orchestrator.StartupClaimReconcilerTest do
     assert result.startup_claim_reconciliation_complete?
   end
 
-  test "releases a claim whose matching registry entry is no longer alive" do
+  test "releases a claim with no orchestrator entry" do
     issue = issue("2076", "in-progress")
-    {dead_pid, monitor} = spawn_monitor(fn -> :ok end)
-    assert_receive {:DOWN, ^monitor, :process, ^dead_pid, :normal}, 1000
-
-    state = %State{
-      running: %{
-        "runtime-key" => %{identifier: issue.identifier, issue: issue, pid: dead_pid}
-      }
-    }
 
     {result, [%Issue{state: "todo"}]} =
-      reconcile(state, [issue],
+      reconcile(%State{}, [issue],
         update_issue_state_fun: fn "2076", "todo", "in-progress" -> :ok end,
         emit_alert_fun: fn _topic, _opts -> :ok end
       )
 
+    assert result.startup_claim_reconciliation_complete?
+  end
+
+  test "a non-paused registry entry with a dead pid keeps its claim" do
+    issue = issue("2076", "in-progress")
+    pid = dead_pid()
+    refute State.alive?(pid)
+
+    {result, [retained]} =
+      reconcile(%State{running: %{"runtime-key" => %{identifier: issue.identifier, issue: issue, pid: pid}}}, [issue],
+        update_issue_state_fun: fn _, _, _ -> flunk("an orchestrator entry owns the claim even when its pid is dead") end,
+        emit_alert_fun: fn _, _ -> flunk("an owned claim must not alert") end
+      )
+
+    assert retained == issue
     assert result.startup_claim_reconciliation_complete?
   end
 
@@ -350,14 +371,16 @@ defmodule Aiur.Orchestrator.StartupClaimReconcilerTest do
 
     assert deferred_state.startup_claim_reconciliation_failures["2076"].attempts == 2
 
-    # The third failure reaches the per-ticket cap: the claim is latched and
-    # the pass completes instead of reaping forever.
+    # The third failure latches the claim and completes the pass.
+    now_ms = System.monotonic_time(:millisecond)
+
     final_log =
       capture_log(fn ->
         send(
           parent,
           {:final_result,
            reconcile(deferred_state, [issue],
+             now_ms: now_ms,
              update_issue_state_fun: fn _identifier, _state_name, _expected_state ->
                {:error, :tracker_unavailable}
              end,
@@ -380,11 +403,12 @@ defmodule Aiur.Orchestrator.StartupClaimReconcilerTest do
     assert {^final_state, [^issue]} =
              final_state
              |> Map.put(:startup_claim_reconciliation_complete?, false)
-             |> reconcile_latched(issue)
+             |> reconcile_latched(issue, now_ms)
   end
 
-  defp reconcile_latched(state, issue) do
+  defp reconcile_latched(state, issue, now_ms) do
     reconcile(state, [issue],
+      now_ms: now_ms,
       read_boot_marker_fun: fn -> {:ok, Aiur.Boot.run_id()} end,
       mark_boot_marker_fun: fn _id -> :ok end,
       update_issue_state_fun: fn _identifier, _state_name, _expected_state ->
@@ -417,7 +441,7 @@ defmodule Aiur.Orchestrator.StartupClaimReconcilerTest do
     assert recovered_state.startup_claim_reconciliation_complete?
     assert recovered_state.startup_claim_reconciliation_failures == %{}
 
-    assert_receive {:alert, "ticket.2076.agent.attention.startup_orphan_claim_released", _opts}, 1000
+    assert_receive {:alert, "ticket.2076.agent.attention.orphan_claim_released", _opts}, 1000
 
     assert_receive {:alert, "ticket.2076.agent.attention.startup_claim_reconciliation_failed.resolved", resolved_opts}, 1000
     refute resolved_opts[:needs_attention]
@@ -457,6 +481,12 @@ defmodule Aiur.Orchestrator.StartupClaimReconcilerTest do
   defp reconcile(state, issues, opts \\ []) do
     defaults = [grace_ms: 0, open_pr_fetcher: fn _ -> {:ok, nil} end, create_comment_fun: fn _, _ -> :ok end, emit_alert_fun: fn _, _ -> :ok end]
     StartupClaimReconciler.reconcile(state, issues, Keyword.merge(defaults, opts))
+  end
+
+  defp dead_pid do
+    {pid, monitor} = spawn_monitor(fn -> :ok end)
+    assert_receive {:DOWN, ^monitor, :process, ^pid, :normal}, 1000
+    pid
   end
 
   defp issue(identifier, state) do

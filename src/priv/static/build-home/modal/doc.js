@@ -15,7 +15,7 @@ const reasons = {
   auth: 'authentication required', permission: 'permission denied', rate_limited: 'rate limited',
   timeout: 'timed out', transport: 'connection failed', not_found: 'issue not found',
   schema: 'could not be read', validation: 'could not be read', not_fresh: 'not refreshed',
-  evicted: 'no longer cached', configuration: 'configuration unavailable', capacity: 'reader at capacity',
+  evicted: 'no longer cached', cache_miss: 'waiting for the shared GitHub snapshot', configuration: 'configuration unavailable', capacity: 'reader at capacity',
   provider_identity_mismatch: 'identity mismatch', nonfetchable_repository: 'repository unavailable',
 };
 const reasonText = reason => Object.hasOwn(reasons, reason) ? reasons[reason] : 'unknown';
@@ -57,12 +57,11 @@ export function timelineHTML(timeline) {
     return duration >= 30 * 60_000 ? [{ from: previous.at, to: item.at, duration }] : [];
   });
   return '<section class="bm-timeline" aria-label="Ticket timeline">' +
-    (timeline.status === 'unavailable' ? cue('History refresh failed · showing the last cached events', I.warn, true) : '') +
+    (timeline.status === 'unavailable' ? cue('History refresh failed · showing the last cached events', I.warn) : '') +
     (timeline.truncated ? cue('Earlier timeline events are unavailable in the retained event history', I.warn) : '') +
     '<div class="bm-timerange"><time>' + esc(fmtMoment(start)) + '</time><time>' + esc(fmtMoment(end)) + '</time></div>' +
-    '<div class="bm-timebar" aria-label="Real-time ticket progress">' + (timeline.phases || []).map(phase => '<i class="bm-timephase" style="left:' + ((phase.start - start) / span * 100) + '%;width:' + (phase.finish ? ((phase.finish - phase.start) / span * 100) : ((end - phase.start) / span * 100)) + '%" title="' + esc(phase.label) + '"></i>').join('') + gaps.map(g => '<i class="bm-timegap" style="left:' + ((g.from - start) / span * 100) + '%;width:' + ((g.to - g.from) / span * 100) + '%" title="No recorded activity · ' + esc(Math.round(g.duration / 60_000) + ' min') + '"></i>').join('') +
+    '<div class="bm-timebar" aria-label="Real-time ticket progress">' + (timeline.phases || []).map(phase => '<i class="bm-timephase" style="left:' + ((phase.start - start) / span * 100) + '%;width:' + (phase.finish ? ((phase.finish - phase.start) / span * 100) : ((end - phase.start) / span * 100)) + '%" title="' + esc(phase.label) + '"></i>').join('') + gaps.map(g => '<i class="bm-timegap" style="left:' + ((g.from - start) / span * 100) + '%;width:' + ((g.to - g.from) / span * 100) + '%" title="Quiet period · ' + esc(Math.round(g.duration / 60_000) + ' min') + '"></i>').join('') +
     items.map(item => '<i class="bm-timepin kind-' + esc(item.kind) + '" style="left:' + ((item.at - start) / span * 100) + '%" title="' + esc(item.label) + '"></i>').join('') + '</div>' +
-    (gaps.length ? '<ul class="bm-timegaps" aria-label="Quiet periods">' + gaps.map(g => '<li>No recorded activity · ' + esc(Math.round(g.duration / 60_000) + ' min') + ' (' + esc(fmtMoment(g.from)) + '–' + esc(fmtMoment(g.to)) + ')</li>').join('') + '</ul>' : '') +
     '<div class="bm-timelanes">' + actors.map(actor => '<section class="bm-timelane"><h3>' + esc(actor) + '</h3><ol class="bm-timeitems">' + items.filter(item => item.actor === actor).map(item => '<li class="bm-timeitem kind-' + esc(item.kind) + ' status-' + esc(item.status || 'normal') + '"><time datetime="' + new Date(item.at).toISOString() + '">' + esc(fmtMoment(item.at)) + '</time><span><small>' + esc(timelineKinds[item.kind] || 'Note') + (item.status ? ' · ' + esc(item.status.replaceAll('_', ' ')) : '') + '</small><b>' + esc(item.label) + '</b>' + (item.run_url && timelineLink(item.run_url) ? '<a href="' + timelineLink(item.run_url) + '" target="_blank" rel="noopener noreferrer">Open CI run</a>' : '') + (item.topic ? '<code>' + esc(item.topic) + '</code>' : '') + '</span></li>').join('') + '</ol></section>').join('') + '</div>' +
     '<ol class="bm-timeprogress" aria-label="Reported progress">' + (timeline.progress || []).map(item => '<li><time>' + esc(fmtMoment(item.at)) + '</time><b>' + esc(item.percent == null ? 'Unknown' : item.percent + '%') + '</b></li>').join('') + '</ol></section>';
 }
@@ -78,7 +77,7 @@ function cues(t) {
 function dependencies(ids, D) {
   return ids.map(id => {
     const t = Object.hasOwn(D.byId, id) ? D.byId[id] : null;
-    const e = t && D.epics?.[t.epic || 'unsorted'];
+    const e = t && D.lanes?.[t.epic || 'unsorted'];
     return '<button type="button" class="bm-dep" data-goto="' + esc(id) + '">' +
       (Number.isFinite(e?.hue) ? '<span style="--h:' + e.hue + '"></span>' : '') +
       esc(t ? refText(t) : /^[0-9]+$/.test(id) ? '#' + id : '—') + '<em>' + esc(t?.title ?? 'not loaded') + '</em></button>';

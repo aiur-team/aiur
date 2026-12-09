@@ -47,6 +47,22 @@ capacity lease through that grace period. After grace expires it ends with
 `transport_lost`; authentication changes end it with `auth_changed`.
 The core retains its configured duration, idle and daily limits.
 
+### Request a worker briefing
+
+Ask the assistant for a fresh update to send **Refresh** to the worker. Converse
+also requests a refresh when it opens with a status note older than five minutes.
+The conversation continues from the current note while the worker receives the
+request at its next checkpoint.
+
+A paused worker receives the request after resuming. An async worker must read
+its queued messages. When a fresh note arrives, the assistant announces it at
+the next pause in the conversation.
+
+Ask for **Pause and brief me** to create a draft. Select **Confirm** to request
+a final briefing and pause the worker when it replies. If five minutes pass
+without a reply, Converse requests the pause and reports that no briefing
+arrived. Use the worker's separate **Resume agent** control to continue its work.
+
 ## Voice prototype
 
 On `/voice`, choose **ElevenLabs** or **OpenAI**, enter its model,
@@ -100,6 +116,25 @@ Use HTTPS or localhost for microphone access. See
 [Executor voice setup](/reference/configuration-voice#executor-voice-prototype-setup)
 for provider configuration, credentials and ElevenLabs client-tool setup.
 
+## Live conversation context
+
+The reusable voice session receives worker notes, Commands and phase/PR
+milestones. Routine updates enter context silently and coalesce over five seconds.
+The worker briefing shows phase, progress, note age, CI, listener state, open
+Commands and recent milestones. Unavailable values say "not reported".
+
+The Executor briefing shows active agents, open Commands, blocked tickets
+and Build Order progress, including partial completion. The assistant can
+retrieve the retained transcript on demand through `get_details`.
+
+Each event is redacted and saved before delivery. When a Command resolves elsewhere,
+unconfirmed instruction drafts become stale so you can review them against the new
+context. A missing live subscription is reported as a gap; tool calls still refresh
+the briefing.
+
+Live Executor context reads presence after capability notifications and reports the number
+of tickets affected by a failed queue prerequisite, plus when that prerequisite clears.
+
 ### Read-only side questions
 
 Hosts that advertise a fork can answer `ask_agent` history or reasoning questions from
@@ -110,7 +145,67 @@ A fork has a 60-second deadline and only one
 question can wait per voice session; failure falls back to checkpoint delivery when available.
 
 Replay answers are identified as coming from a summary once per session.
+The native Codex runner disables plugins and connected apps. It refuses a fork
+when the workspace's effective Codex configuration has an enabled MCP server.
 
 The voice transcript
 records `side_query` with the fork mode, child session ID and cost when supplied by the host;
 missing identity or cost remains unknown. Host support determines whether this path is available.
+
+### Standalone example for package consumers
+
+`packages/elixir/voice_converse/examples/local_host` is an independent Bandit
+application with a browser page at `http://127.0.0.1:4100/`. It requires no Aiur
+application or agent CLI. Run `mix deps.get` and `mix run --no-halt` from that
+directory, then click **Converse**.
+
+From the repository root, run
+`npm --prefix packages/elixir run prepare:voice-converse-style` to stage the shared
+styles and fonts for `/talk`.
+
+Open `/talk` and press **Start** for voice capture. Text-only mode gives the
+transcript, draft cards and composer the conversation space. Optional browser
+speech recognition shows live dictation and interrupts assistant playback.
+
+Confirm, edit or discard draft cards before delivery. The page uses the same
+build-free client as host integrations and displays only the session details
+the host provides.
+
+The default fake provider is silent and
+uses no credentials; the example README documents real-provider setup.
+
+The host reads `briefing.md` and `notes.md`, writes confirmed instructions and
+queued questions to `outbox.ndjson`, reads replies from `inbox.ndjson`, and
+stores transcripts under `transcripts/`. It supplies credentials and expiring
+transport tokens through the core ports.
+
+Its own `config/runtime.exs` reads
+`VOICE_HOST_ROOT`, `VOICE_HOST_PORT`, `VOICE_HOST_PROVIDER`, `VOICE_HOST_MODEL`,
+`VOICE_HOST_CLOUD_ACCEPTED`, and `VOICE_HOST_ELEVENLABS_AGENT_ID`.
+
+Provider keys
+use `OPENAI_API_KEY`, `ELEVENLABS_API_KEY`, `GEMINI_API_KEY`, and
+`ANTHROPIC_API_KEY`; only OpenAI and ElevenLabs transports are selectable in
+this example.
+
+Cloud sessions require explicit acceptance. Forks are optional;
+CommandSource is absent and stated as unavailable in context.
+
+# Consuming the voice conversation core
+
+Hosts can depend on `voice_converse` directly from the Aiur repository. Pin a
+release tag so upgrades are deliberate:
+
+```elixir
+{:voice_converse, git: "https://github.com/aiur-team/aiur", sparse: "packages/elixir/voice_converse", tag: "voice_converse-v0.1.0"}
+```
+
+The package has no Aiur app dependency. For unreleased work, replace `tag` with
+a commit `ref`. Install wire types from `@aiur/contracts` and the TypeScript
+client from `@aiur/conversation`, both published through the npm release flow.
+Building the Mix package requires Elixir `~> 1.19` and a Rust compiler on `PATH`
+(or an explicit `RUSTC` path).
+
+```sh
+npm install @aiur/contracts @aiur/conversation
+```

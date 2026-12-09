@@ -19,7 +19,8 @@ defmodule Aiur.VoiceConversation.HostTest do
 
     assert {:ok, config} = VoiceConversation.build_config(settings, "/tmp/voice-transcripts")
     assert config.name == Aiur.VoiceConversation.Instance
-    assert config.provider == {Aiur.VoiceConversation.Provider, [agent_id: "agent_demo"]}
+    assert config.provider == {Aiur.VoiceConversation.Provider, []}
+    assert config.agent_id == "agent_demo"
     assert config.credentials == Aiur.VoiceConverse.Host.Credentials
     assert config.agent_channel == Aiur.VoiceConverse.Host.AgentChannel
     assert config.briefing_source == Aiur.VoiceConverse.Host.BriefingSource
@@ -39,7 +40,7 @@ defmodule Aiur.VoiceConversation.HostTest do
     specs = VoiceConverse.Tools.specs(config, :executor)
     assert Enum.map(specs, & &1.name) == ["get_status", "get_details", "record_summary", "end_conversation"]
     details = Enum.find(specs, &(&1.name == "get_details"))
-    assert details.parameters["properties"]["section"]["enum"] == ["transcript", "agents", "decisions"]
+    assert details.parameters["properties"]["section"]["enum"] == ["transcript", "agents", "decisions", "build_order", "blockers", "commands"]
   end
 
   test "selects OpenAI without an Agent id and keeps the shared read-only tools" do

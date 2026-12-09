@@ -6,14 +6,14 @@ defmodule Aiur.VoiceConverse.Host.AgentChannel do
   """
   @behaviour VoiceConverse.Ports.AgentChannel
   alias Aiur.Listener.CapabilityProvider
-  alias Aiur.VoiceConverse.Host.{DeliveryObserver, Worker}
+  alias Aiur.VoiceConverse.Host.{BriefingDelivery, DeliveryObserver, Worker}
 
   @impl true
   def capabilities(%Worker{}) do
-    if available?(), do: %{fork: :none, ask: true, instruct: true}, else: %{fork: :none}
+    if available?(), do: %{fork: :none, ask: true, instruct: true, briefing: true}, else: %{fork: :none, briefing: false}
   end
 
-  def capabilities(_target), do: %{fork: :none}
+  def capabilities(_target), do: %{fork: :none, briefing: false}
 
   @impl true
   def subscribe(%Worker{} = target, pid) when is_pid(pid) do
@@ -31,6 +31,7 @@ defmodule Aiur.VoiceConverse.Host.AgentChannel do
     end
   end
 
+  def subscribe(:executor, _pid), do: :not_applicable
   def subscribe(_target, _pid), do: :unsupported
 
   @impl true
@@ -41,6 +42,20 @@ defmodule Aiur.VoiceConverse.Host.AgentChannel do
 
   @impl true
   def fork_query(_target, _text, _opts), do: {:error, :unsupported}
+
+  @impl true
+  def request_briefing(%Worker{live_source: nil}, :pause), do: {:error, :unsupported}
+
+  def request_briefing(%Worker{} = target, mode) when mode in [:refresh, :pause] do
+    key = "briefing-" <> Base.url_encode64(:crypto.strong_rand_bytes(16), padding: false)
+    kind = if mode == :refresh, do: :briefing_refresh, else: :briefing_pause
+
+    with {:ok, text} <- BriefingDelivery.request(mode, key) do
+      enqueue(target, text, key, kind, [])
+    end
+  end
+
+  def request_briefing(_target, _mode), do: {:error, :unsupported}
 
   defp enqueue(%Worker{} = target, text, key, kind, _opts) do
     if available?() do
@@ -64,7 +79,7 @@ defmodule Aiur.VoiceConverse.Host.AgentChannel do
     end
   end
 
-  defp delivery_observer(target, :ask) do
+  defp delivery_observer(target, kind) when kind in [:ask, :briefing_refresh, :briefing_pause] do
     case Registry.lookup(__MODULE__.Registry, target) do
       [{pid, _}] -> {:ok, pid}
       [] -> {:error, :unsupported}

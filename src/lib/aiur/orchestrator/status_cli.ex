@@ -1,5 +1,8 @@
 defmodule Aiur.Orchestrator.StatusCLI do
   @moduledoc false
+  alias Aiur.Accounts.UsageReadings
+  alias Aiur.Capacity.View, as: CapacityView
+  alias Aiur.CodingAgent.UsageFloorGate
   alias Aiur.Commands
   alias Aiur.Config
   alias Aiur.ControlCLI.CiWait
@@ -10,13 +13,18 @@ defmodule Aiur.Orchestrator.StatusCLI do
   alias Aiur.Instance.Roster.Presentation
   alias Aiur.Orchestrator
   alias Aiur.Orchestrator.CapacityBinding
+  alias Aiur.Orchestrator.IssueSync.AttentionSnapshot
   alias Aiur.Orchestrator.StatusObservation
   alias Aiur.SystemLoad
+  alias Aiur.TicketLedger.StatusLine
+  alias Aiur.Webhooks
   alias Aiur.WorkflowStore.ReloadRejection
-  import Aiur.ControlCLI.Protocol, only: [control_query_timeout: 3, exit_marker: 1, guarded: 2, report_control_query_failure: 3]
+  import Aiur.ControlCLI.Protocol, only: [control_query_timeout: 3, exit_marker: 1, guarded: 2, print_wake_hint: 1, print_wake_hint: 2, report_control_query_failure: 3]
   alias Aiur.Orchestrator.StatusCLI.AgentsTable
   alias Aiur.Orchestrator.StatusCLI.Capacity
   alias Aiur.Orchestrator.StatusCLI.Diagnostics
+  alias Aiur.Orchestrator.StatusCLI.DispatchSelections
+  alias Aiur.Orchestrator.StatusCLI.PausedReservations
   alias Aiur.Orchestrator.StatusCLI.Sections
   alias Aiur.Orchestrator.StatusCLI.StatusTable
   alias Aiur.Orchestrator.StatusCLI.Watch
@@ -26,6 +34,10 @@ defmodule Aiur.Orchestrator.StatusCLI do
   @agents_timeout_ms 6_000
   # One shared bound for the daemon-read sections, so `status` stays under 3s.
   @section_timeout_ms 1_500
+
+  @doc false
+  @spec print_status_wake_hint(keyword()) :: :ok
+  def print_status_wake_hint(opts), do: print_wake_hint(opts, true)
 
   @spec status(keyword()) :: :ok
   def status(opts \\ []) do
@@ -77,7 +89,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
   # (#1837). They read the snapshot read model instead, so a fetch in flight
   # cannot delay them.
   defp fleet_view(opts, timeout_ms, view_opts \\ []) do
-    Keyword.get_lazy(opts, :fleet_view, fn -> Orchestrator.fleet_view(Orchestrator, timeout_ms, view_opts) end)
+    Keyword.get_lazy(opts, :fleet_view, fn -> Orchestrator.fleet_view(Aiur.Project.whereis(Aiur.Orchestrator), timeout_ms, view_opts) end)
   end
 
   # A view with no rows in it is reported as unavailable, never rendered as an
@@ -102,6 +114,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
   end
 
   defp print_status_report(statuses, snapshot, opts) do
+    IO.puts(Aiur.MainLineBuild.status_line(Aiur.MainLineBuild.current()))
     bound_ms = control_query_timeout(opts, :section_timeout_ms, @section_timeout_ms)
     deadline_ms = System.monotonic_time(:millisecond) + bound_ms
     # Start every daemon read now so they overlap the table rendering (#5817).
@@ -109,6 +122,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
     footer = Sections.start(footer_sections(opts))
     header_outcomes = Sections.await(header, deadline_ms, bound_ms)
     IO.puts(Aiur.Instance.status_line())
+    StatusLine.print()
     print_instance_roster(opts)
     tracker_states = StatusTable.tracker_state_sets()
     # Count printed rows so hidden releases cannot inflate the headline (#1475).
@@ -120,6 +134,8 @@ defmodule Aiur.Orchestrator.StatusCLI do
       Enum.count(visible_statuses, &match?(%{reason: {:claim_released, _, retry_in_ms}} when is_integer(retry_in_ms), &1))
 
     StatusTable.print_status_table(visible_statuses)
+    Enum.each(Map.get(snapshot, :queued_ticket_checks, []), fn row -> IO.puts("QUEUE ##{row.identifier} #{terminal_text(row.reason)}") end)
+    print_stalled_lists(snapshot)
     CiWait.print(snapshot)
 
     if released_claims > 0 do
@@ -129,10 +145,46 @@ defmodule Aiur.Orchestrator.StatusCLI do
 
     SystemLoad.print_dispatch_sample(Map.get(snapshot, :capacity))
     Capacity.print_capacity_status(Map.get(snapshot, :capacity), Map.get(snapshot, :polling))
+    PausedReservations.print(Map.get(snapshot, :paused_reservations))
+    DispatchSelections.print(Map.get(snapshot, :capacity))
+    Enum.each(UsageReadings.failure_lines(), &IO.puts/1)
+    print_usage_floor_holds()
     print_github_budget_scope()
     print_polling_status(Map.get(snapshot, :polling))
     footer_outcomes = Sections.await(footer, deadline_ms, bound_ms)
     exit_marker(status_exit_code(header_outcomes ++ footer_outcomes))
+  end
+
+  # The fleet-level account order; a failure to build it must not break `aiur status`.
+  defp print_dispatch_order do
+    if selection = CapacityView.build()[:selection], do: IO.puts(CapacityView.order_line(selection))
+  rescue
+    _ -> IO.puts("order: unavailable")
+  catch
+    :exit, _ -> IO.puts("order: unavailable")
+  end
+
+  defp print_stalled_lists(snapshot) do
+    stalled = Map.get(snapshot, :stalled_lists, [])
+    Enum.each(stalled, &IO.puts("QUEUE STALLED >1h with free slots: #{&1.name}"))
+    update_stalled_attention(stalled)
+  end
+
+  defp update_stalled_attention(stalled) do
+    topic = "system.queue.stalled_list"
+    active? = AttentionSnapshot.active_system_attention?(topic)
+
+    cond do
+      stalled != [] and not active? ->
+        names = Enum.map_join(stalled, ", ", & &1.name)
+        Aiur.Signal.alert(topic, reason: "Queue lists stalled over one hour with free slots: #{names}", needs_attention: true, severity: "warning")
+
+      stalled == [] and active? ->
+        Aiur.Signal.alert("#{topic}.resolved", reason: "No queue lists remain stalled with free slots", needs_attention: false, severity: "info")
+
+      true ->
+        :ok
+    end
   end
 
   defp print_instance_roster(opts) do
@@ -160,7 +212,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
 
     Enum.each(instances, fn row ->
       IO.puts(
-        "  #{terminal_text(row.instance_id)} #{state_label(row.state)} #{terminal_text(row.version)} heartbeat_age_ms=#{row.age_ms} host=#{terminal_text(Map.get(row, :host_kind) || "unknown")} public_url=#{terminal_text(Map.get(row, :public_url) || "unavailable")} leader=#{Presentation.leader_label(Map.get(row, :leader?))} agents=#{Presentation.count(Map.get(row, :agent_count))}/#{Presentation.count(Map.get(row, :agent_capacity))} held_tickets=#{terminal_text(held_tickets(Map.get(row, :held_tickets)))}"
+        "  #{terminal_text(row.instance_id)} #{state_label(row.state)} #{terminal_text(row.version)} heartbeat_age_ms=#{row.age_ms} host=#{terminal_text(Map.get(row, :host_kind) || "unknown")} public_url=#{terminal_text(Map.get(row, :public_url) || "unavailable")} leader=#{Presentation.leader_label(Map.get(row, :leader?))} agents=#{Presentation.count(Map.get(row, :agent_count))}/#{Presentation.count(Map.get(row, :agent_capacity))} held_tickets=#{terminal_text(held_tickets(Map.get(row, :held_tickets)))} executor=#{Presentation.executor(Map.get(row, :executor_present))} projects=#{terminal_text(Presentation.projects(Map.get(row, :projects)))}"
       )
 
       Enum.each(Map.get(row, :agents) || [], fn agent ->
@@ -182,6 +234,15 @@ defmodule Aiur.Orchestrator.StatusCLI do
 
   defp terminal_text(value), do: value |> inspect(limit: 5, printable_limit: 120) |> terminal_text()
 
+  # Every route dispatch is currently skipping for being at or below
+  # `agent.usage_floor_percent` (#7504). Read live from the same readings
+  # dispatch consults, so a route that has since reset stops appearing here.
+  defp print_usage_floor_holds do
+    Enum.each(UsageFloorGate.held_lines(), &IO.puts("USAGE FLOOR " <> &1))
+  rescue
+    _error -> IO.puts("USAGE FLOOR unavailable (usage readings could not be read)")
+  end
+
   defp print_github_budget_scope do
     IO.puts(Access.fleet_budget_status_line(LeaseStore.configured?()))
   end
@@ -194,6 +255,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
       comment_trust: &Diagnostics.print_codeowners_trust/0,
       reload: &ReloadRejection.print_status/0,
       handoff: &Aiur.Handoff.CLI.print_latest/0,
+      webhooks: &Webhooks.print_status/0,
       merge_policy: fn -> Aiur.MergePolicyCLI.print(Keyword.get(opts, :landing_watch_server, Aiur.LandingWatch)) end
     ]
   end
@@ -201,10 +263,13 @@ defmodule Aiur.Orchestrator.StatusCLI do
   defp footer_sections(opts) do
     [
       supervision: &Diagnostics.print_supervision_health/0,
+      dispatch_order: &print_dispatch_order/0,
       ci_readiness: &Diagnostics.print_ci_readiness/0,
       build_gate: &Diagnostics.print_build_gate_status/0,
+      disk: fn -> IO.puts(Aiur.DiskWatchdog.status_line()) end,
       hold_pressure: fn -> if Config.tracker_kind() == "github", do: HoldPressure.print_status() end,
       prewarm: &Diagnostics.print_prewarm_status/0,
+      toolchain: &Aiur.Toolchain.print_status/0,
       operator_asks: fn -> Watch.print_blocking_asks(opts) end
     ]
   end
@@ -218,7 +283,9 @@ defmodule Aiur.Orchestrator.StatusCLI do
         _unread -> 1
       end
 
-    if Enum.any?(outcomes, &match?({_name, :unavailable}, &1)), do: max(supervision, 1), else: supervision
+    # The order line is advisory, so missing its deadline is not a failed read.
+    unread? = outcomes |> Keyword.delete(:dispatch_order) |> Enum.any?(&match?({_name, :unavailable}, &1))
+    if unread?, do: max(supervision, 1), else: supervision
   end
 
   defp print_polling_status(polling) do
@@ -272,6 +339,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
   @spec agents(keyword()) :: :ok
   def agents(opts \\ []) do
     guarded("agents", fn ->
+      print_status_wake_hint(opts)
       timeout_ms = control_query_timeout(opts, :snapshot_timeout_ms, @agents_timeout_ms)
 
       case fleet_view(opts, timeout_ms) do
@@ -280,8 +348,10 @@ defmodule Aiur.Orchestrator.StatusCLI do
           retrying = Map.get(snapshot, :retrying, [])
           idle = Map.get(snapshot, :idle, [])
           visible_idle = AgentsTable.visible_idle_rows(idle, Keyword.get(opts, :all, false))
+          Capacity.print_resource_ceiling(Map.get(snapshot, :capacity))
           AgentsTable.print_agents_table(running ++ retrying ++ visible_idle)
           AgentsTable.print_idle_count(length(idle) - length(visible_idle))
+          DispatchSelections.print(Map.get(snapshot, :capacity))
           exit_marker(0)
 
         {:ok, _snapshot, _freshness} ->
@@ -303,6 +373,7 @@ defmodule Aiur.Orchestrator.StatusCLI do
   @spec watch(keyword()) :: :ok
   def watch(opts \\ []) do
     guarded("watch", fn ->
+      print_wake_hint(opts)
       timeout_ms = control_query_timeout(opts, :status_timeout_ms, @status_timeout_ms)
 
       with_fleet_view("watch", opts, timeout_ms, fn _snapshot, statuses ->

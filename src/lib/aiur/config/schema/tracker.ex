@@ -33,6 +33,13 @@ defmodule Aiur.Config.Schema.Github do
     # @config-reference config-configuration-01 tracker.github.label_prefix
     # @config-detail tracker.github.label_prefix | string | `agent` | Prefixes lifecycle labels. |
     field(:label_prefix, :string, default: "agent")
+    # @config-reference config-configuration-01 tracker.github.peer_prefixes
+    # @config-detail tracker.github.peer_prefixes | array of strings | `[]` | Lifecycle prefixes owned by peers. Suppresses orphan alerts for these prefixes. |
+    field(:peer_prefixes, {:array, :string}, default: [])
+    # @config-reference config-configuration-01 tracker.github.status_labels
+    # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
+    # @config-detail tracker.github.status_labels | boolean | false | Write the Beads `status:*` label (`status:open`, `status:in_progress`, `status:blocked`, `status:deferred`) on open issues, derived from the `agent:*` state and hold labels. On, each lifecycle write queues a sync and a paced background pass backfills open issues whose label disagrees. Turn it on only after every daemon that reads these issues runs a build that writes the labels too, or an older build reads a stale status. Turning it on takes effect at the next daemon start; turning it off stops writes at once but leaves the labels already written, which readers still prefer over the `agent:*` labels, so delete the four `status:*` labels from the repository when you turn it off. Single-project mode only: with `projects` configured the key has no effect. |
+    field(:status_labels, :boolean, default: false)
     # The login **agents** publish as: the account that pushes branches and
     # opens pull requests. Separate from the daemon's App identity below — see
     # `Aiur.Config.Schema.GithubApp`.
@@ -55,8 +62,15 @@ defmodule Aiur.Config.Schema.Github do
     # direction silently changes which comments wake an agent.
     # @config-reference config-configuration-01 tracker.github.identity_mode
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
-    # @config-detail tracker.github.identity_mode | string | `separate_account` | Whether the agents post as a login no human uses (`separate_account`) or share the operator's own login (`single_account`). Stated, never inferred: nothing compares `bot_account` against the token's viewer login to guess, because that guess is wrong in both directions and silently changes which comments wake an agent. Under `separate_account` the author login proves authorship and nothing else is needed. Under `single_account` it proves nothing, so Aiur appends an invisible HTML-comment marker to comments it writes and suppresses only comments carrying it — anything unmarked, including every comment posted before this existed, reads as human and wakes the agent. Any other value is rejected at config load. |
+    # @config-detail tracker.github.identity_mode | string | `separate_account` | Whether agents post as a separate login (`separate_account`) or share the operator's login (`single_account`). Stated, never inferred. With legacy review rules under `separate_account`, PR merging requires an APPROVED review from a different identity. Under `single_account`, agents and the operator share GitHub permissions, so this mode provides no separate reviewer identity; `aiur pr merge` accepts the operator's `--reviewed-sha` as a self-review attestation because GitHub cannot accept self-approval. Every merge or enqueue posts a COMMENT review at the reviewed head, using the supplied body or a generated attestation naming the SHA; the ledger records the attestation too. A configured `merge_policy.review_policy` takes precedence. Single-account comments written by Aiur carry an invisible marker so they are not mistaken for human wake-ups. Any other value is rejected at config load. |
     field(:identity_mode, :string, default: "separate_account")
+    # #5701 rollout switch. `agent` keeps the credential-file path agents have
+    # always published through; `daemon` moves push, PR, review and comment
+    # writes behind `aiur_publish` and removes the agent credential file.
+    # @config-reference config-configuration-01 tracker.github.publication
+    # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
+    # @config-detail tracker.github.publication | string | `agent` | Who writes branches, pull requests, reviews and ticket comments. `agent` (default): agents push and run `gh` with the machine-user credential file the daemon writes. `daemon`: agents hold no GitHub credential; the daemon removes the credential file at startup and agents publish through the `aiur_publish` tool, which writes with the daemon-held machine-user `GITHUB_TOKEN`, pinned so credential pooling never swaps in the App installation token (a ruleset bypass actor); without that token publication refuses. Restart the daemon after changing it. Any other value is rejected at config load. |
+    field(:publication, :string, default: "agent")
     # @config-reference config-configuration-01 tracker.github.trusted_accounts
     # @config-detail tracker.github.trusted_accounts | array | `[]` | Usernames allowed to direct agents. |
     field(:trusted_accounts, {:array, :string}, default: [])
@@ -69,7 +83,7 @@ defmodule Aiur.Config.Schema.Github do
     field(:allowed_contributors, :map)
     # @config-reference config-configuration-01 tracker.github.human_mergers
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
-    # @config-detail tracker.github.human_mergers | array | `[]` | Explicit human-only allowlist for post-merge attribution, current-head CHANGES_REQUESTED review routing and the planned `aiur pr merge` command. Reviews from these logins can route tickets to rework independently of `trusted_accounts`. Never inherits CODEOWNERS, bot accounts or dispatch users. |
+    # @config-detail tracker.github.human_mergers | array | `[]` | Explicit human-only allowlist for post-merge attribution, current-head CHANGES_REQUESTED review routing and `aiur pr merge`. Also supplies approvers for `merge_policy.review_policy` when human review is required. Reviews from these logins can route tickets to rework independently of `trusted_accounts`. Never inherits CODEOWNERS, bot accounts or dispatch users. |
     field(:human_mergers, {:array, :string}, default: [])
     # @config-reference config-configuration-01 tracker.github.planning_root_limit
     # @config-detail tracker.github.planning_root_limit | integer | 100 | Maximum Build Order planning roots fetched in one cycle. |
@@ -87,7 +101,7 @@ defmodule Aiur.Config.Schema.Github do
     # @config-detail tracker.github.max_inflight_per_endpoint | integer | 2 | Cap on concurrent requests to any single tracker endpoint (1-100). Must not exceed `tracker.github.max_inflight`. |
     field(:max_inflight_per_endpoint, :integer, default: @default_max_inflight_per_endpoint)
     # @config-reference config-configuration-01 tracker.github.requests_per_minute
-    # @config-detail tracker.github.requests_per_minute | integer | 300 | Requests per minute shared by every consumer of one GitHub token (1-10000). Keep it above the hourly ceiling divided by 60 so sustained pacing never binds before the hourly ceiling; bursts above it still hold; lower it when GitHub answers with secondary rate limits. |
+    # @config-detail tracker.github.requests_per_minute | integer | 300 | Host-local requests per minute shared by consumers of one GitHub token (1-10000). Daemon reads with fresh quota headroom use the [GitHub API budget rules](/apis/github-budgets). |
     field(:requests_per_minute, :integer, default: @default_requests_per_minute)
     # @config-reference config-configuration-01 tracker.github.stagger_ms
     # @config-detail tracker.github.stagger_ms | integer | 75 | Delay inserted between tracker requests, in milliseconds (0-5000), so a poll cycle does not burst. |
@@ -145,8 +159,11 @@ defmodule Aiur.Config.Schema.Github do
       [
         :repo,
         :label_prefix,
+        :peer_prefixes,
+        :status_labels,
         :bot_account,
         :identity_mode,
+        :publication,
         :trusted_accounts,
         :allowed_users,
         :allowed_contributors,
@@ -167,6 +184,11 @@ defmodule Aiur.Config.Schema.Github do
       ],
       empty_values: []
     )
+    |> validate_change(:peer_prefixes, fn key, prefixes ->
+      if Enum.all?(prefixes, &(is_binary(&1) and Regex.match?(~r/\A[A-Za-z0-9._-]+\z/, &1))),
+        do: [],
+        else: [{key, "must contain lifecycle prefixes made of letters, digits, dots, underscores or hyphens"}]
+    end)
     |> validate_required([
       :planning_root_limit,
       :planning_page_budget,
@@ -186,6 +208,7 @@ defmodule Aiur.Config.Schema.Github do
     |> cast_embed(:github_app, with: &GithubApp.changeset/2)
     |> validate_unique_credential_ids()
     |> validate_inclusion(:identity_mode, ["separate_account", "single_account"], message: "must be \"separate_account\" or \"single_account\"")
+    |> validate_inclusion(:publication, ["agent", "daemon"], message: "must be \"agent\" or \"daemon\"")
     |> validate_allowed_contributors()
     |> validate_login_list(:allowed_users)
     |> validate_login_list(:human_mergers)

@@ -1,55 +1,15 @@
 defmodule AiurWeb.ConversationLive do
   @moduledoc "Paged durable conversation with a bounded live chronology and listener-mode composer."
   use Phoenix.LiveView, layout: {AiurWeb.Layouts, :app}
-  alias Aiur.Conversation.Ref
   alias AiurWeb.Components.ConversePanel
-  alias AiurWeb.Conversation.{CommandCards, Commands, Components, Composer, ComposerEvents, EventComponents, Navigation, Paging, Presenter}
-  alias AiurWeb.DashboardLive.Voice
+  alias AiurWeb.Conversation.{CommandCards, Commands, Components, Composer, ComposerEvents, EventComponents, Navigation, Paging, Session}
   alias AiurWeb.VoiceConversationEvents
 
   @decision_events AiurWeb.OperatorControlCenter.DecisionEvents.events()
 
   @impl true
   def mount(%{"conversation_id" => id}, session, socket) do
-    principal = AiurWeb.Conversation.Access.principal(session, socket)
-
-    socket =
-      socket
-      |> assign(
-        id: id,
-        executor?: id == Ref.conversation_id(Ref.executor()),
-        principal: principal,
-        can_reveal: AiurWeb.Conversation.Access.can_reveal?(principal),
-        state: :loading,
-        page: nil,
-        positions: [],
-        revealed_positions: MapSet.new(),
-        live_head: 0,
-        sessions: [],
-        last_entry: nil,
-        read_error: nil,
-        degraded: false,
-        at_bottom: true,
-        new_below: 0,
-        reason: nil,
-        mode: :tail,
-        highlight_pos: nil,
-        age: Presenter.age(nil, DateTime.utc_now())
-      )
-      |> stream_configure(:entries, dom_id: &"entry-#{&1.pos}")
-      |> stream(:entries, [])
-      |> ComposerEvents.init()
-      |> VoiceConversationEvents.close()
-      |> Voice.assign_voice()
-      |> Navigation.init()
-      |> Commands.init()
-
-    if connected?(socket) do
-      Process.send_after(self(), :age_tick, 30_000)
-      {:ok, socket |> Paging.subscribe() |> Navigation.load() |> Commands.subscribe()}
-    else
-      {:ok, socket}
-    end
+    Session.mount(id, session, socket)
   end
 
   @impl true

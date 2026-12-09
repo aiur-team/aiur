@@ -5,6 +5,8 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 base="${1:?base SHA required}"
 pr_json="${2:-}"
 head="$(git -C "$repo_root" rev-parse HEAD)"
+base="$(git -C "$repo_root" rev-parse "${base}^{commit}")"
+merge_base="$(git -C "$repo_root" merge-base "$base" "$head")"
 scratch="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/pre-handoff-code-checks.XXXXXX")"
 evidence="$scratch/evidence"
 active_pid=
@@ -79,7 +81,7 @@ trap 'handoff_interrupted TERM' TERM
 trap 'handoff_interrupted HUP' HUP
 persist_evidence "INCOMPLETE (pid $$ still running or ended without a result)"
 
-git -C "$repo_root" diff --name-only "$base" "$head" -- > "$scratch/changed"
+git -C "$repo_root" diff --name-only "$merge_base" "$head" -- > "$scratch/changed"
 if [[ ! -s "$scratch/changed" ]]; then
   echo "run-pre-handoff-code-checks: no changed files"
   exit 0
@@ -174,13 +176,14 @@ PY
 while IFS= read -r line; do
   case "$line" in
     "cd src && mise exec -- mix test --max-cases 4 "*)
-      python3 - "${line#cd src && mise exec -- }" >> "$tests_file" <<'PY'
+      # stdin, not argv: a wide selection exceeds the kernel's 128 KiB single-argument limit.
+      printf '%s' "${line#cd src && mise exec -- }" | python3 -c '
 import shlex, sys
-command = shlex.split(sys.argv[1])
+command = shlex.split(sys.stdin.read())
 if command[:4] != ["mix", "test", "--max-cases", "4"]:
     raise SystemExit("unexpected affected-test command")
 print("\n".join(command[4:]))
-PY
+' >> "$tests_file"
       ;;
     "cd src && mise exec -- make ci"*)
       reason="$(sed -n 's/^# full suite recommended: //p' "$scratch/selection" | head -n 1)"
@@ -242,7 +245,8 @@ if [[ "$partition_fallback" == true ]]; then
     active_command="MIX_TEST_ARGS='--max-cases 4' MIX_TEST_PARTITION=$partition TEST_PARTITIONS=4 nice -n 10 timeout --signal=TERM --kill-after=60s 60m mise exec -- make -C src coverage-partition"
     active_log="$scratch/partition-$partition.log"
     MIX_TEST_ARGS='--max-cases 4' MIX_TEST_PARTITION="$partition" TEST_PARTITIONS=4 \
-      nice -n 10 timeout --signal=TERM --kill-after=60s 60m mise exec -- make -C "$repo_root/src" coverage-partition \
+      nice -n 10 timeout --signal=TERM --kill-after=60s 60m mise exec -- make -C "$repo_root/src" \
+      TEST_ENV='bash ../scripts/with-test-environment.sh' coverage-partition \
       > "$active_log" 2>&1 &
     active_pid=$!
     if wait "$active_pid"; then
@@ -262,7 +266,7 @@ if [[ "$partition_fallback" == true ]]; then
   done
   if [[ "$partition_failed" == true ]]; then print_evidence; exit 1; fi
 elif [[ -s "$tests_file" ]]; then
-  test_args=(mix test --max-cases 4 "${tests[@]}")
+  test_args=(bash ../scripts/with-test-environment.sh mix test --max-cases 4 "${tests[@]}")
   command="$(selected_command nice -n 10 timeout --signal=TERM --kill-after=60s 60m mise exec -- "${test_args[@]}")"
   echo "run-pre-handoff-code-checks: running selected tests (${#tests[@]} files)"
   run_check "$command" nice -n 10 timeout --signal=TERM --kill-after=60s 60m mise exec -- "${test_args[@]}"

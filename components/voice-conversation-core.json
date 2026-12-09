@@ -5,6 +5,8 @@
   "kind": "package",
   "paths": [
     ".github/workflows/voice-converse-standalone.yml",
+    "packages/elixir/package-lock.json",
+    "packages/elixir/package.json",
     "packages/elixir/voice_converse/**",
     "scripts/check-voice-converse-isolation.sh"
   ],
@@ -12,7 +14,9 @@
     "*"
   ],
   "facade_pending": "MP-R1-C1-T02",
-  "requires": [],
+  "requires": [
+    "harness-adapters"
+  ],
   "optional": [],
   "owns": {
     "config": [],

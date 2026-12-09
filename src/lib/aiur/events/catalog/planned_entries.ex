@@ -6,7 +6,7 @@ defmodule Aiur.Events.Catalog.PlannedEntries do
   alias Aiur.Events.Catalog.Entry
 
   @queue_causes ~w(prerequisite_failed dependency_changed_after_start promoted_unauthorized write_failed merged_issue_open optimistic_blocker_failed
-    inputs_unavailable store_unavailable focus_starved agent_error pr_closed_unmerged not_planned duplicate edge_removed paused parked todo churn merged)
+    inputs_unavailable store_unavailable focus_starved marker_write_stuck member_dequeued agent_error pr_closed_unmerged not_planned duplicate edge_removed paused parked todo churn merged)
   @listener_reasons ~w(no_turn_boundary steer_not_wired no_interrupt pull_tool_unavailable not_running harness_unknown pending_session_start)
 
   # contracts/command-request-and-resolution.md §8 (MP-E2): text remains sealed.
@@ -21,7 +21,8 @@ defmodule Aiur.Events.Catalog.PlannedEntries do
                    blocking: :boolean,
                    urgency: {:enum, ~w(low normal high critical)},
                    cause:
-                     {:enum, ~w(executor_originated executor_offline executor_stalled authority_human_required executor_not_answerable executor_ack_timeout executor_answer_timeout executor_escalated)}
+                     {:enum,
+                      ~w(executor_originated executor_offline executor_stalled authority_human_required audience_creator executor_not_answerable executor_ack_timeout executor_answer_timeout executor_escalated)}
                  ],
                  owner: "commands"
                }
@@ -53,6 +54,7 @@ defmodule Aiur.Events.Catalog.PlannedEntries do
       owner: "build-orders"
     },
     %Entry{pattern: "system.queue.attention.#", class: :ledgered, export?: true, attrs: [cause: {:enum, @queue_causes}], owner: "build-queue"},
+    %Entry{pattern: "system.queue.attention.outcomes_quarantined", class: :ledgered, export?: true, attrs: [cause: {:enum, @queue_causes}], owner: "build-queue"},
     %Entry{
       pattern: "system.build_order.*.progress",
       class: :ledgered,
@@ -76,6 +78,11 @@ defmodule Aiur.Events.Catalog.PlannedEntries do
     }
   ]
 
+  # #8082: identifier-only; host apps re-read GET /api/v1/:issue_identifier/thread after head_pos.
+  @thread [
+    %Entry{pattern: "ticket.*.agent.thread.changed", class: :live, export?: true, attrs: [head_pos: :integer, kind: {:enum, ~w(message operator_message)}], owner: "conversations"}
+  ]
+
   # contracts/identity-and-capabilities.md §5 (MP-R1): clients re-read capabilities.
   @capabilities [
     %Entry{pattern: "system.capabilities.changed", class: :live, export?: true, attrs: [revision: :integer], owner: "identity"}
@@ -86,7 +93,7 @@ defmodule Aiur.Events.Catalog.PlannedEntries do
     %Entry{pattern: "executor.conversation.#", class: :journaled, reserved: true, owner: "conversations"}
   ]
 
-  @entries @decision ++ @queue_events ++ @queue ++ @listener ++ @capabilities ++ @reserved
+  @entries @decision ++ @queue_events ++ @queue ++ @listener ++ @thread ++ @capabilities ++ @reserved
 
   @spec entries() :: [Entry.t()]
   def entries, do: @entries

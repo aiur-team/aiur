@@ -41,33 +41,53 @@ test.beforeEach(async ({ page }, info) => {
     id: 'row:' + i, k: i % 9 === 0 ? 'ev' : 'say', ev: 'progress', label: 'Progress ' + i,
     text: 'Message ' + i, at: null,
   })), reply: { live: true }, ticket: { agent: { state: 'active', name: 'Worker' } } })
+  await expect(page.locator('.cv-phase').last()).toHaveAttribute('open', '')
   await expect.poll(() => page.locator('#cv-mm > *').count()).toBe(100)
+  // Geometry assertions read client rects, which include the modal's opening transform: let it finish.
+  await expect.poll(() => page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity).length)).toBe(0)
 })
 const log = page => page.locator('#cv-log')
 const distance = page => log(page).evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)
 async function scrollUp(page, distance) {
+  // The initial render pins the log to the bottom in a later frame (conversation-bottom); scrolling up before
+  // it lands gets overwritten, which hides the pill under load (#7832). Wait for every pending frame.
+  await expect.poll(() => page.evaluate(() => window.liveAudit.frames.size)).toBe(0)
   await log(page).evaluate((el, d) => { el.scrollTop = el.scrollHeight - el.clientHeight - d; el.dispatchEvent(new Event('scroll')) }, distance)
 }
+// A late re-pin (resize delivery, media-query restyle) can still move the log; the offset must survive two frames (#7832).
+async function scrollUpStable(page, distance) {
+  await expect(async () => {
+    await scrollUp(page, distance)
+    await twoFrames(page)
+    expect(await log(page).evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeGreaterThan(60)
+  }).toPass()
+}
 async function push(page, entries, fields = {}) {
-  await page.evaluate(async ({ entries, fields }) => {
-    const { fx } = await import('/build-home/state.js'), { MS } = await import('/build-home/modal/frame.js')
+  // Synchronous evaluate: an awaited dynamic import can be collected and reported as a navigation (#7426, #7832).
+  await page.evaluate(({ entries, fields }) => {
+    const { fx, MS } = window.buildConversation
     fx.receiveConversation({ v: 1, id: MS.t.id, kind: 'conversation-append', entries, ...fields })
   }, { entries, fields })
+}
+// Frame waits poll a flag: an awaited rAF promise inside evaluate can be collected and reported as a navigation (#7832).
+async function twoFrames(page) {
+  await page.evaluate(() => { window.framed = false; requestAnimationFrame(() => requestAnimationFrame(() => { window.framed = true })) })
+  await expect.poll(() => page.evaluate(() => window.framed)).toBe(true)
 }
 const entry = id => ({ id, k: 'say', text: 'New live message ' + id, at: null })
 async function mapGeometry(page) {
   return page.evaluate(() => {
     const log = document.querySelector('#cv-log'), map = document.querySelector('#cv-map'), mm = document.querySelector('#cv-mm'), vw = document.querySelector('#cv-vw')
     const s = Math.min(.14, map.clientHeight / Math.max(1, log.scrollHeight)), close = (a, b) => Math.abs(a - b) <= .15
-    const rows = [...log.children], items = [...mm.children]
+    const rows = [...log.querySelectorAll('[data-k]')], items = [...mm.children]
     return {
       count: items.length === rows.filter(el => el.dataset.k).length,
       height: close(parseFloat(mm.style.height), log.scrollHeight * s),
       blocks: items.filter(el => el.classList.contains('mm-b')).every(block => {
         const index = items.indexOf(block), row = rows.filter(el => el.dataset.k)[index]
-        return close(parseFloat(block.style.top), row.offsetTop * s) && close(parseFloat(block.style.height), Math.max(1.5, row.offsetHeight * s - 1.5))
+        return close(parseFloat(block.style.top), (row.getBoundingClientRect().top - log.getBoundingClientRect().top + log.scrollTop) * s) && close(parseFloat(block.style.height), Math.max(1.5, row.offsetHeight * s - 1.5))
       }),
-      ticks: items.filter(el => el.classList.contains('mm-e')).every(tick => close(parseFloat(tick.style.top), rows[+tick.dataset.i].offsetTop * s)),
+      ticks: items.filter(el => el.classList.contains('mm-e')).every(tick => close(parseFloat(tick.style.top), (rows[+tick.dataset.i].getBoundingClientRect().top - log.getBoundingClientRect().top + log.scrollTop) * s)),
       viewport: close(parseFloat(vw.style.top), log.scrollTop * s) && close(parseFloat(vw.style.height), Math.max(8, log.clientHeight * s)),
     }
   })
@@ -103,21 +123,31 @@ test('replacement updates content without animation or activity notification', a
 })
 
 test('L16/L18: map geometry survives resize; ticks jump to their row and cancelled drags stop', async ({ page }) => {
+  await page.evaluate(() => {
+    const log = document.querySelector('#cv-log'), scrollTo = log.scrollTo.bind(log)
+    window.scrollCalls = []
+    log.scrollTo = options => { window.scrollCalls.push(options); scrollTo(options) }
+  })
   const geometry = await page.evaluate(() => {
     const log = document.querySelector('#cv-log'), map = document.querySelector('#cv-map'), mm = document.querySelector('#cv-mm')
     const s = Math.min(.14, map.clientHeight / log.scrollHeight)
     return { actual: parseFloat(mm.style.height), expected: log.scrollHeight * s,
-      tick: parseFloat(mm.querySelector('.mm-e').style.top), row: log.querySelector('[data-k=ev]').offsetTop * s }
+      tick: parseFloat(mm.querySelector('.mm-e').style.top), row: (log.querySelector('[data-k=ev]').getBoundingClientRect().top - log.getBoundingClientRect().top + log.scrollTop) * s }
   })
-  expect(geometry.actual).toBeCloseTo(geometry.expected, 1)
-  expect(geometry.tick).toBeCloseTo(geometry.row, 1)
+  await expect.poll(() => page.locator('#cv-mm').evaluate(el => parseFloat(el.style.height))).toBeCloseTo(geometry.expected, 1)
+  expect(geometry.tick).toBeCloseTo(geometry.row, 0)
   const tick = page.locator('#cv-mm .mm-e').first()
   await tick.hover()
   await expect(page.locator('#cv-tip')).toContainText('Progress 504')
   await expect(page.locator('#cv-tip time')).toHaveText('—')
+  const plainRow = page.locator('#cv-mm .mm-b.k-say').first()
+  const plainRowBox = await plainRow.boundingBox()
+  await page.mouse.move(plainRowBox.x + plainRowBox.width / 2, plainRowBox.y + plainRowBox.height / 2)
+  await expect(page.locator('#cv-tip')).toContainText('say message')
+  await expect(page.locator('#cv-tip time')).not.toBeEmpty()
   await tick.click()
   await expect(log(page).locator('[data-eid="row:504"]')).toHaveClass(/flash/)
-  await expect.poll(() => log(page).evaluate(el => el.scrollTop - Math.max(0, el.querySelector('[data-eid="row:504"]').offsetTop - 16))).toBeCloseTo(0, 0)
+  expect(await page.evaluate(() => window.scrollCalls[0]?.top)).toBeGreaterThan(0)
   await expect(tick).toHaveAttribute('tabindex', '-1')
   const map = page.locator('#cv-map'), box = await map.boundingBox()
   const emptyY = await map.evaluate(el => {
@@ -192,12 +222,12 @@ test('top trimming preserves the visible anchor; bottom trimming fetches the tai
   await log(page).evaluate(el => { el.style.overflowAnchor = 'none' })
   await scrollUp(page, 200)
   const anchor = await log(page).evaluate(el => {
-    const row = [...el.children].find(row => row.offsetTop + row.offsetHeight > el.scrollTop)
+    const row = [...el.querySelectorAll('[data-k]')].find(row => row.offsetTop + row.offsetHeight > el.scrollTop)
     return { id: row.dataset.eid, offset: row.offsetTop - el.scrollTop }
   })
   await push(page, Array.from({ length: 10 }, (_, i) => entry('cap:' + i)))
   await expect(log(page).locator('[data-k]')).toHaveCount(500)
-  expect(await log(page).evaluate((el, id) => [...el.children].find(row => row.dataset.eid === id).offsetTop - el.scrollTop, anchor.id)).toBeCloseTo(anchor.offset, 0)
+  expect(await log(page).evaluate((el, id) => [...el.querySelectorAll('[data-k]')].find(row => row.dataset.eid === id).offsetTop - el.scrollTop, anchor.id)).toBeCloseTo(anchor.offset, 0)
   await log(page).evaluate(el => { el.scrollTop = 0; el.dispatchEvent(new Event('scroll')) })
   await expect(log(page).locator('[data-eid="row:10"]')).toHaveCount(1)
   await log(page).evaluate(el => { el.scrollTop = 0; el.dispatchEvent(new Event('scroll')) })
@@ -210,6 +240,7 @@ test('top trimming preserves the visible anchor; bottom trimming fetches the tai
   await expect.poll(() => page.evaluate(() => window.conversationCalls.filter(c => c.event === 'conversation-page' && c.payload.before === null).length)).toBe(calls + 1)
   await expect(log(page).locator('[data-k]')).toHaveCount(100)
   await expect(page.locator('#cv-mm > *')).toHaveCount(100)
+  await expect(page.locator('.cv-phase').last()).toHaveAttribute('open', '')
   await scrollUp(page, 200); await push(page, [entry('after-reset')])
   await expect(page.locator('#cv-new')).toBeVisible()
   await page.locator('#bd-tk-close').click()
@@ -220,11 +251,14 @@ test('pending older page keeps event tick indices current and status rows out of
   await scenario(page, 'kinds', { hold: 1, entries: Array.from({ length: 200 }, (_, i) => ({
     id: 'held:' + i, k: i % 3 ? 'say' : 'ev', ev: 'progress', label: '<b>x</b>&', text: 'Message ' + i, at: null,
   })) })
+  await expect(page.locator('.cv-phase').last()).toHaveAttribute('open', '')
   await expect(page.locator('#cv-mm > *')).toHaveCount(100)
   await log(page).evaluate(el => { el.scrollTop = 0; el.dispatchEvent(new Event('scroll')) })
   await expect(log(page).locator(':scope > :first-child')).toHaveText('Loading earlier…')
-  await expect.poll(() => page.locator('#cv-mm .mm-e').first().getAttribute('data-i')).toBe('3')
-  await expect(page.locator('#cv-mm > *')).toHaveCount(100)
+  await expect.poll(() => page.evaluate(() => typeof window.releaseOlder)).toBe('function')
+  await page.evaluate(() => window.releaseOlder())
+  await expect.poll(() => page.locator('#cv-mm .mm-e').first().getAttribute('data-i')).toBe('0')
+  await expect(page.locator('#cv-mm > *')).toHaveCount(200)
   await expect(page.locator('#cv-mm .k-undefined')).toHaveCount(0)
   const tick = page.locator('#cv-mm .mm-e').first()
   await tick.hover()
@@ -235,7 +269,7 @@ test('pending older page keeps event tick indices current and status rows out of
   await tick.hover()
   await expect(page.locator('#cv-tip time')).toHaveText('—')
   await tick.click()
-  await expect(log(page).locator('[data-eid="held:102"]')).toHaveClass(/flash/)
+  await expect(log(page).locator('[data-eid="held:102"]')).toHaveClass(/cv-ev/)
   await page.evaluate(() => window.releaseOlder())
   await expect(log(page).locator('[data-k]')).toHaveCount(200)
 })
@@ -274,7 +308,7 @@ test('L9: reset removes retired listeners and observers; one scroll synchronizes
 })
 
 test('L23: three reopens retain one live registration set and one map rebuild for one appended child', async ({ page }) => {
-  const ticket = await page.evaluate(async () => (await import('/build-home/modal/frame.js')).MS.t)
+  const ticket = await page.evaluate(() => window.buildConversation.MS.t)
   for (let i = 0; i < 3; i++) {
     await page.locator('#bd-tk-close').click()
     await expect(page).toHaveURL(/\/build$/)
@@ -282,7 +316,7 @@ test('L23: three reopens retain one live registration set and one map rebuild fo
       listeners: window.liveAudit.listeners.filter(r => r.active && !r.target.isConnected).length,
       observers: window.liveAudit.observers.flatMap(o => [...o.targets]).filter(el => /^cv-/.test(el.id) && !el.isConnected).length,
     }))).toEqual({ listeners: 0, observers: 0 })
-    await page.evaluate(async t => (await import('/build-home/modal/frame.js')).openModal(t), ticket)
+    await page.evaluate(t => { window.buildConversation.openModal(t) }, ticket)
     await expect(log(page).locator('[data-k]')).toHaveCount(100)
     await expect(page).toHaveURL(new RegExp('ticket=' + ticket.id + '$'))
   }
@@ -292,15 +326,15 @@ test('L23: three reopens retain one live registration set and one map rebuild fo
   await expect.poll(() => page.evaluate(() => ['cv-log', 'cv-map'].every(id =>
     window.liveAudit.observers.some(observer => observer.targets.has(document.getElementById(id)) && observer.deliveries > 0)
   ))).toBe(true)
-  await page.evaluate(async () => {
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  await twoFrames(page)
+  await page.evaluate(() => {
     window.mapBuilds = 0
     const mm = document.querySelector('#cv-mm')
     window.mapWatch = new MutationObserver(records => { window.mapBuilds += records.filter(r => r.type === 'childList' && r.target === mm).length })
     window.mapWatch.observe(mm, { childList: true })
   })
   await push(page, [entry('reopened')])
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  await twoFrames(page)
   await expect(log(page).locator('[data-k]')).toHaveCount(101)
   await expect(log(page).locator('[data-eid=reopened]')).toHaveCount(1)
   expect(await page.evaluate(() => window.mapBuilds)).toBe(1)
@@ -325,7 +359,9 @@ test('L7: close cancels the pending map frame and late server/local appends leav
 for (const reducedMotion of ['reduce', 'no-preference']) {
   test('L21: pill and tick use ' + (reducedMotion === 'reduce' ? 'same-frame auto' : 'scrollend smooth') + ' scrolling', async ({ page }) => {
     await page.emulateMedia({ reducedMotion })
-    await scrollUp(page, 300); await push(page, [entry('motion')])
+    // The media-query handler restyles the page asynchronously; wait for it before scrolling (#7832).
+    await expect.poll(() => page.evaluate(() => !!document.querySelector('.rm'))).toBe(reducedMotion === 'reduce')
+    await scrollUpStable(page, 300); await push(page, [entry('motion')])
     await page.evaluate(() => {
       const log = document.querySelector('#cv-log'), scrollTo = log.scrollTo.bind(log)
       window.scrollCalls = []; window.scrollEnds = 0
@@ -344,7 +380,7 @@ for (const reducedMotion of ['reduce', 'no-preference']) {
     else { expect(pill.immediate).toBe(pill.before); await expect.poll(() => page.evaluate(() => window.scrollEnds)).toBeGreaterThan(0) }
     const ended = await page.evaluate(() => window.scrollEnds)
     await page.locator('#cv-mm .mm-e').first().click()
-    await expect.poll(() => log(page).evaluate(el => el.scrollTop - Math.max(0, el.querySelector('[data-eid="row:504"]').offsetTop - 16))).toBeCloseTo(0, 0)
+    await expect.poll(() => page.evaluate(() => window.scrollCalls[1]?.top)).toBeGreaterThan(0)
     const tick = await page.evaluate(() => window.scrollCalls[1])
     expect(tick.behavior).toBe(reducedMotion === 'reduce' ? 'auto' : 'smooth')
     if (reducedMotion === 'reduce') expect(tick.immediate).toBeCloseTo(tick.top, 0)

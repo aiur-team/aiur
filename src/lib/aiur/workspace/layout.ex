@@ -23,14 +23,15 @@ defmodule Aiur.Workspace.Layout do
   end
 
   @spec issue_workspace_path(Path.t(), String.t()) :: Path.t()
+  @spec issue_workspace_path(Path.t(), String.t(), String.t() | nil) :: Path.t()
   # Namespace per-issue workspaces by repo so two repos sharing a root never
   # collide on issue number: <root>/<owner>/<repo>/<issue>. The append is
   # idempotent — if the configured root already ends with the repo segment
   # (e.g. `aiur init` baked owner/name into it), it is not doubled. Trackers
   # without a repo segment (memory, or a misconfigured provider) fall back to
   # <root>/<issue>.
-  def issue_workspace_path(root, safe_id) do
-    case repo_segment() do
+  def issue_workspace_path(root, safe_id, configured_segment \\ repo_segment()) do
+    case configured_segment do
       nil ->
         Path.join(root, safe_id)
 
@@ -98,6 +99,15 @@ defmodule Aiur.Workspace.Layout do
   # ethereum-optimism/actions). Linear uses project_slug (no owner). Each path
   # component is sanitized and traversal parts (".", "..", "") are dropped so the
   # segment can never escape the workspace root.
+  @doc false
+  @spec trash_repo_parts() :: [String.t()]
+  def trash_repo_parts do
+    case repo_segment() do
+      nil -> ["unscoped"]
+      segment -> String.split(segment, "/")
+    end
+  end
+
   defp repo_segment do
     case Tracker.workspace_repo_segment() do
       value when is_binary(value) and value != "" -> safe_repo_segment(value)

@@ -65,46 +65,15 @@ defmodule Aiur.CodingAgentCheckpointTest do
     end)
   end
 
-  test "Codex adapter treats idle thread status as turn completion" do
-    test_root = Aiur.TestSupport.tmp_root!("aiur-codex-idle-status")
+  test "Codex waits for the main command after a helper thread goes idle" do
+    with_checkpoint_workspace("MT-CODEX-IDLE", :codex, codex_idle_status_script(), fn session, issue, _trace_file ->
+      test_pid = self()
+      on_message = fn message -> send(test_pid, {:provider_event, message}) end
 
-    try do
-      workspace = Path.join(Config.workspace_root(), "MT-CODEX-IDLE")
-      trace_file = Path.join(test_root, "codex.trace")
-      binary = Path.join(test_root, "fake-codex")
+      assert {:ok, _turn_session} = CodexAgent.run_turn(session, "initial prompt", issue, on_message: on_message)
 
-      File.mkdir_p!(workspace)
-      File.mkdir_p!(test_root)
-      File.write!(binary, String.replace(codex_idle_status_script(), "__TRACE_FILE__", trace_file))
-      File.chmod!(binary, 0o755)
-
-      write_workflow_file!(Workflow.workflow_file_path(),
-        agent_kind: "codex",
-        command: "#{binary} app-server",
-        agent_turn_timeout_ms: 80
-      )
-
-      issue = %Issue{
-        id: "issue-codex-idle",
-        identifier: "MT-CODEX-IDLE",
-        title: "Idle status completion",
-        description: "complete when Codex reports the thread idle",
-        state: "In Progress",
-        url: "https://example.org/issues/MT-CODEX-IDLE",
-        labels: []
-      }
-
-      assert {:ok, session} = CodexAgent.start_session(workspace)
-
-      try do
-        assert {:ok, _turn_session} = CodexAgent.run_turn(session, "initial prompt", issue)
-        assert_stable_turn_texts(trace_file, ["initial prompt"])
-      after
-        CodexAgent.stop_session(session)
-      end
-    after
-      File.rm_rf(test_root)
-    end
+      assert_received {:provider_event, %{payload: %{"method" => "item/completed", "params" => %{"item" => %{"exitCode" => 0}}}}}
+    end)
   end
 
   test "Codex adapter ignores idle thread status before a turn starts" do
@@ -154,7 +123,7 @@ defmodule Aiur.CodingAgentCheckpointTest do
         CodexAgent.stop_session(session)
       end
     after
-      File.rm_rf(test_root)
+      Aiur.TestCleanup.rm_rf!(test_root)
     end
   end
 
@@ -204,7 +173,7 @@ defmodule Aiur.CodingAgentCheckpointTest do
         agent.stop_session(session)
       end
     after
-      File.rm_rf(test_root)
+      Aiur.TestCleanup.rm_rf!(test_root)
     end
   end
 
@@ -379,7 +348,7 @@ defmodule Aiur.CodingAgentCheckpointTest do
         *'"method":"turn/interrupt"'*)
           request_id=$(printf '%s' "$line" | sed -n 's/.*"id":\\([0-9][0-9]*\\).*/\\1/p')
           printf '{"id":%s,"result":{}}\\n' "$request_id"
-          printf '%s\\n' '{"method":"thread/status/changed","params":{"status":{"type":"idle"}}}'
+          printf '%s\\n' '{"method":"thread/status/changed","params":{"threadId":"thread-interrupt","status":{"type":"idle"}}}'
           ;;
         *'"method":"turn/start"'*)
           request_id=$(printf '%s' "$line" | sed -n 's/.*"id":\\([0-9][0-9]*\\).*/\\1/p')
@@ -442,8 +411,12 @@ defmodule Aiur.CodingAgentCheckpointTest do
           request_id=$(printf '%s' "$line" | sed -n 's/.*"id":\\([0-9][0-9]*\\).*/\\1/p')
           printf '{"id":%s,"result":{"turn":{"id":"turn-idle-status"}}}\\n' "$request_id"
           printf '%s\\n' '{"method":"turn/started","params":{"turn":{"id":"turn-idle-status"}}}'
-          printf '%s\\n' '{"method":"item/completed","params":{"item":{"status":"completed"}}}'
-          printf '%s\\n' '{"method":"thread/status/changed","params":{"status":{"type":"idle"}}}'
+          sleep 0.1 &
+          command_pid=$!
+          printf '%s\\n' '{"method":"thread/status/changed","params":{"threadId":"helper-thread","status":{"type":"idle"}}}'
+          wait "$command_pid"
+          printf '{"method":"item/completed","params":{"item":{"type":"commandExecution","exitCode":%s}}}\\n' "$?"
+          printf '%s\\n' '{"method":"thread/status/changed","params":{"threadId":"thread-idle-status","status":{"type":"idle"}}}'
           ;;
       esac
     done
@@ -470,11 +443,11 @@ defmodule Aiur.CodingAgentCheckpointTest do
         *'"method":"turn/start"'*)
           request_id=$(printf '%s' "$line" | sed -n 's/.*"id":\\([0-9][0-9]*\\).*/\\1/p')
           printf '{"id":%s,"result":{"turn":{"id":"turn-prestart-idle-status"}}}\\n' "$request_id"
-          printf '%s\\n' '{"method":"thread/status/changed","params":{"status":{"type":"idle"}}}'
+          printf '%s\\n' '{"method":"thread/status/changed","params":{"threadId":"thread-prestart-idle-status","status":{"type":"idle"}}}'
           sleep 0.1
           printf '%s\\n' '{"method":"turn/started","params":{"turn":{"id":"turn-prestart-idle-status"}}}'
           printf '%s\\n' '{"method":"item/completed","params":{"item":{"status":"completed"}}}'
-          printf '%s\\n' '{"method":"thread/status/changed","params":{"status":{"type":"idle"}}}'
+          printf '%s\\n' '{"method":"thread/status/changed","params":{"threadId":"thread-prestart-idle-status","status":{"type":"idle"}}}'
           ;;
       esac
     done

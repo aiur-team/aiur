@@ -20,6 +20,36 @@ defmodule Aiur.MainWatch.GitHubRecoveryWindowTest do
     assert observation.started_at == DateTime.to_unix(~U[2026-10-14 10:00:00Z], :millisecond)
   end
 
+  test "recovers the landed CI observation when the first merge-group page is too recent" do
+    landed = run(14, "landed", "ci", "success", "2026-10-14T10:00:00Z")
+    landed = %{landed | "event" => "merge_group", "head_branch" => "gh-readonly-queue/main/pr-12-merge"}
+    newer = %{landed | "id" => 15, "head_sha" => "recent", "check_suite_id" => 3, "created_at" => "2026-10-14T10:30:00Z"}
+    commits = Enum.map([newer, landed], &%{"sha" => &1["head_sha"], "commit" => %{"committer" => %{"date" => &1["created_at"]}}})
+
+    request = fn %{url: url} ->
+      cond do
+        String.contains?(url, "/commits?") ->
+          ok(commits)
+
+        String.contains?(url, "event=merge_group") and String.ends_with?(url, "&page=2") ->
+          ok(%{"workflow_runs" => [landed]})
+
+        String.contains?(url, "event=merge_group") ->
+          {:ok, %{status: 200, body: %{"workflow_runs" => [newer]}, headers: [{"link", ~s(<#{url}&page=2>; rel="next")}]}}
+
+        true ->
+          request(url, [], [check(2, 2, "success"), check(3, 3, "success")])
+      end
+    end
+
+    assert {:ok, %{observations: observations}} = GitHub.poll("main", ["ci"], token: "test-gh-token", request_fun: request, actions_write: false)
+
+    assert [
+             %{sha: "landed", event: "merge_group", checks: [%{conclusion: "success"}]},
+             %{sha: "recent", event: "merge_group", checks: [%{conclusion: "success"}]}
+           ] = observations
+  end
+
   defp evidence_request(runs, checks) do
     fn %{url: url} ->
       request(url, runs, checks)

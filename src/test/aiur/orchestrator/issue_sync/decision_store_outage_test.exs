@@ -47,7 +47,7 @@ defmodule Aiur.Orchestrator.IssueSync.DecisionStoreOutageTest do
       assert_received {:event, %{topic: "system.dispatch.decision_store_unavailable"} = event}
       assert event["needs_attention"] == true
       assert event["reason"] =~ "DecisionStore could not be read"
-      assert event["reason"] =~ "capacity-starvation alerting is suppressed"
+      assert event["reason"] =~ "then proceeds without blocking Command evidence"
 
       # Held across further polls without re-publishing.
       repeated = IssueSync.sync_decision_store_unavailable_alert(alerted, [ready], 122_000)
@@ -55,7 +55,7 @@ defmodule Aiur.Orchestrator.IssueSync.DecisionStoreOutageTest do
       mailbox_barrier()
       refute_received {:event, %{topic: "system.dispatch.decision_store_unavailable"}}
 
-      # The fail-closed dispatch behaviour is untouched by this ticket.
+      # The initial unavailable observation still holds dispatch.
       assert DispatchPolicy.blocked_on_decision?(ready, :unavailable)
     end
 

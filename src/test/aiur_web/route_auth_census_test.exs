@@ -14,6 +14,7 @@ defmodule AiurWeb.RouteAuthCensusTest do
     :dashboard_auth_required,
     :client_token_read,
     :client_token_write,
+    :commands_scope_auth,
     :control_token,
     :browser_dashboard_auth,
     :auth_session,
@@ -21,9 +22,16 @@ defmodule AiurWeb.RouteAuthCensusTest do
     :supervisor_auth,
     :executor_hook_auth,
     :executor_hook_delivery_auth,
-    :github_webhook
+    :executor_thread_read,
+    :executor_thread_write,
+    :github_webhook,
+    :gateway_webhook_relay,
+    :gateway_summary,
+    :gateway_write,
+    :ticket_detail_auth,
+    :ticket_detail_media_auth
   ]
-  @intentionally_public [{:get, "/healthz"}, {:get, "/readyz"}]
+  @intentionally_public [{:get, "/healthz"}, {:get, "/readyz"}, {:get, "/api/v1/gateway/hello"}, {:*, "/api/v1/gateway/hello"}, {:post, "/api/v1/gateway/enroll"}]
   @audited_sockets %{
     "/events" => AiurWeb.EventsSocket,
     "/live" => Phoenix.LiveView.Socket,

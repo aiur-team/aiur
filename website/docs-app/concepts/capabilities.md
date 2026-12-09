@@ -31,7 +31,7 @@ minimum versions; an empty map imposes no minimum. Clients below a listed minimu
 must block writes and request an update.
 
 Cache by `(instance_id, boot_id, revision)`. `boot_id` changes on daemon restart;
-`revision` increases within that boot when capabilities change and is not persisted.
+`revision` increases within that boot when capabilities or Executor presence change and is not persisted.
 Refetch on reconnect, a new boot, `system.capabilities.changed`, and before a write.
 
 `observed_at` records computation time. `age_ms` is computed at read time using the
@@ -88,6 +88,12 @@ presence does not promise that its feature is installed or enabled.
 
 `listener_modes` is available with a valid v1 specification; its `version` is the selected spec major (1).
 
+`executor.background_agents` reports `degraded/unknown` with `detail: "fields_unverified"`
+for a Codex binding until its local hook fields are verified. When the current
+harness does not expose background-agent hooks, it reports `unavailable/unknown`
+with `detail: "unsupported"`; a supported harness with no observed agents is
+available with an empty roster.
+
 Missing specifications report
 `unavailable/not_installed`, failed validation reports `unavailable/spec_invalid`,
 and unexpected status or read failures report `unknown/unknown`. Conversation sends
@@ -134,6 +140,26 @@ The directory is private (0700) and the file is private (0600). `machine_id` is
 `instance_id` combines it with the launcher's instance key; moving the project root
 changes that key. The default machine label is the first DNS label of the hostname.
 
+Control results, instance heartbeats and the instance summary also carry `gateway_id` (the
+machine id alone, shared by every instance on the machine) and `gateway_label`. When the
+identity is unreadable both are `null` and `gateway_identity` is `"unavailable"`; an id is
+never invented. `instance_id` is unchanged.
+
+Each project in the gateway summary (`GET /api/v1/gateway/summary`) carries `agents`, `next_queue` and
+`pending_decisions`, each with `state`, `value`, `observed_at` and `age_ms`. A store that cannot be read gives
+`state: "unknown"` and a `null` value, never `0`. `next_queue` covers only the gateway's configured tracker repo.
+
+At the gateway level, `agents` contains running and paused agents with their ticket identifier, title and state.
+`local_queue` contains local queue groups in rank order, with the ticket number and state of each open item.
+
+Both fields use the same observation envelope. A known empty list is `[]`.
+Agent and queue ages follow their source snapshots, including carried reads.
+
+On a gateway with registered projects, both lists cover those projects regardless of the dashboard's project selection.
+Each agent and queue group includes its `repo`, and each list's age is measured from its oldest included snapshot.
+
+If a project's source is unreadable, the corresponding gateway-wide list is unknown. Projects without a configured queue contribute no queue groups.
+
 An unreadable or damaged identity is never silently replaced. To reset deliberately,
 stop all instances using this store, back up and remove its `identity.json`, then
 restart. This creates a new machine identity and invalidates existing pairings.
@@ -144,6 +170,6 @@ and Executor display identifiers are visible to authenticated clients.
 
 ## Client contracts
 
-The private [`@aiur/contracts` package](https://github.com/aiur-team/aiur/tree/main/packages/aiur-contracts) provides generated TypeScript types and JSON Schemas for capabilities, CLI and HTTP status, ticket usage, and ticket progress, plus known capability IDs, harness ID patterns, and reason constants.
+The public [`@aiur/contracts` npm package](https://www.npmjs.com/package/@aiur/contracts) provides generated TypeScript types and JSON Schemas for capabilities, CLI and HTTP status, ticket usage, and ticket progress, plus known capability IDs, harness ID patterns, and reason constants.
 
 Its [v1 JSON Schema](https://github.com/aiur-team/aiur/blob/main/packages/aiur-contracts/schemas/capabilities.v1.schema.json) validates the daemon's golden report.

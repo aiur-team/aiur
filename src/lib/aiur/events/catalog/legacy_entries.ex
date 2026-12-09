@@ -10,6 +10,8 @@ defmodule Aiur.Events.Catalog.LegacyEntries do
     {"compaction.*", "agent-runner"},
     # aiur/config/overrides.ex
     {"config.override_rejected", "config"},
+    # aiur/agent_runner/skill_gate.ex
+    {"config.skills.over_budget", "config"},
     # aiur/decision_store/persistence.ex
     {"decision_store.append_ambiguous", "commands"},
     # aiur/decision_store/boot.ex

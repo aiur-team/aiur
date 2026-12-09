@@ -13,7 +13,8 @@ defmodule Aiur.GitHub.StateWriteCoordinator do
           :ok | {:error, term()}
   def verify_state_labels(context, intended_label, labels, restore_label)
       when is_list(labels) and is_function(restore_label, 1) do
-    states = Enum.filter(labels, &(String.downcase(&1) in state_labels(context.prefix)))
+    recognized = if intended_label == "needs-triage", do: [intended_label | state_labels(context.prefix)], else: state_labels(context.prefix)
+    states = Enum.filter(labels, &(String.downcase(&1) in recognized))
 
     case states do
       [label] ->

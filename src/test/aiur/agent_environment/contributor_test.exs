@@ -11,7 +11,7 @@ defmodule Aiur.AgentEnvironment.ContributorTest do
                   GITHUB_TOKEN GH_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN MISE_GITHUB_TOKEN
                   GITHUB_APP_ID GITHUB_APP_INSTALLATION_ID GITHUB_APP_PRIVATE_KEY GITHUB_APP_PRIVATE_KEY_PATH
                   GITHUB_APP_NEW_SECRET AIUR_TOKEN_NUC AIUR_GITHUB_BUDGET_KEY AIUR_LEASE_DATABASE_URL
-                  NETLIFY_AUTH_TOKEN
+                  FAL_KEY NETLIFY_AUTH_TOKEN AIUR_RELEASE_KEEPER_PROOF
                 )
   @fixture Path.expand("../../fixtures/agent_environment_contributor.json", __DIR__)
 
@@ -235,6 +235,7 @@ defmodule Aiur.AgentEnvironment.ContributorTest do
 
       {name, value} ->
         normalized = normalize_value(value, replacements)
+        normalized = if name == "AIUR_MCP_SOCKET_DIR", do: "<mcp-socket>", else: normalized
         # Main may publish the same build hook into its trusted, content-addressed directory.
         normalized = Regex.replace(~r"<root>/build-gate\.hooks/[a-f0-9]{64}/build_gate\.bash", normalized, "<priv>/build_gate.bash")
         {name, Regex.replace(~r"<root>/build-gate/\.agent-shell-hooks/[a-f0-9]{64}/agent_shell_environment\.bash", normalized, "<priv>/agent_shell_environment.bash")}

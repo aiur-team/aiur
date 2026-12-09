@@ -5,14 +5,12 @@ defmodule Aiur.AgentGitHubGuard.RemoteInstall do
 
   alias Aiur.{AgentCommandInstaller, AgentGitHubGuard}
   alias Aiur.AgentGitHubGuard.AgentToken
+  alias Aiur.GitHub.Config, as: GitHubConfig
 
   @doc "The shell script that installs `scripts` and the agent support directories into `workspace`."
   @spec script(Path.t(), Path.t(), [{String.t(), String.t()}], keyword()) :: String.t()
   def script(workspace, relative_bin_dir, scripts, opts) when is_binary(workspace) do
-    scripts =
-      Enum.map_join(scripts, "\n", fn {name, script} ->
-        AgentCommandInstaller.remote_install_script(workspace, relative_bin_dir, [name], script)
-      end)
+    install_script = AgentCommandInstaller.remote_install_script(workspace, relative_bin_dir, scripts)
 
     # Remote workers get the same empty agent-private `GH_CONFIG_DIR`; without
     # it an SSH-launched agent still reaches the remote host's `~/.config/gh`.
@@ -24,7 +22,7 @@ defmodule Aiur.AgentGitHubGuard.RemoteInstall do
     quota_dir = Aiur.Shell.escape(AgentGitHubGuard.quota_dir(workspace))
     token_file = remote_agent_token_script(opts)
 
-    scripts <>
+    install_script <>
       "\nif [ -L #{config_dir} ] || { [ -e #{config_dir} ] && [ ! -d #{config_dir} ]; }; then\n" <>
       "  echo 'unsafe agent gh config dir' >&2\n  exit 73\nfi\n" <>
       "mkdir -p #{config_dir} || { echo 'agent gh config dir is unavailable' >&2; exit 73; }\n" <>
@@ -56,10 +54,18 @@ defmodule Aiur.AgentGitHubGuard.RemoteInstall do
   # `:remote_host` leaves the destructive branch unreachable from callers that
   # generate or execute this script locally.
   defp remote_agent_token_script(opts) do
-    if sandbox_scope?() do
-      "# test sandbox remote agents have no GitHub credential\n"
-    else
-      ordinary_agent_token_script(opts)
+    cond do
+      # #5701: under daemon publication the remote host keeps no agent credential.
+      GitHubConfig.daemon_publication?() ->
+        if remote_install?(opts),
+          do: "rm -f \"$HOME/.aiur/github-budget/agent-token\" 2>/dev/null || { echo 'legacy agent GitHub credential could not be removed' >&2; exit 73; }\n",
+          else: ""
+
+      sandbox_scope?() ->
+        "# test sandbox remote agents have no GitHub credential\n"
+
+      true ->
+        ordinary_agent_token_script(opts)
     end
   end
 

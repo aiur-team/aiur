@@ -32,15 +32,12 @@ defmodule Aiur.ControlCLI.Reasons do
   def format_reason({:state_restore_failed, reason}),
     do: "tracker state restore failed: #{format_reason(reason)}"
 
-  def format_reason({:state_concurrency_limit_reached, state}),
-    do: "state concurrency limit reached for #{state}"
-
   def format_reason({:optimistic_share, %{running: running, cap: cap}}),
     do: "optimistic share full (#{running}/#{cap})"
 
   def format_reason({:max_concurrent_agents_reached, %{used: used, active: active, paused_holds: holds, limit: limit, max: max}}) do
-    envelope = if limit < max, do: "; load envelope limit #{limit} is below max-agents #{max}", else: ""
-    "max concurrent agents reached: #{used} of #{limit} slots used (#{active} active, #{holds} held by paused entries)#{envelope}"
+    binding = if limit < max, do: "AIMD envelope=#{limit} (configured cap=#{max})", else: "configured cap=#{max}"
+    "max concurrent agents reached: #{used} of #{limit} slots used (#{active} active, #{holds} held by paused entries; binding: #{binding})"
   end
 
   def format_reason({:blocked_on_decision, %{decision_ids: [_ | _] = ids}}),
@@ -72,17 +69,20 @@ defmodule Aiur.ControlCLI.Reasons do
   def format_reason({:dispatch_failed, :no_worker_capacity}),
     do: "dispatch failed because no worker capacity is available; retry after a worker slot is free"
 
-  def format_reason({:dispatch_failed, :state_capacity}),
-    do: "dispatch failed because this ticket state is at capacity; retry after an agent in the same state finishes"
-
   def format_reason({:dispatch_failed, :fleet_capacity}),
     do: "dispatch failed because the fleet is at max concurrent agent capacity; retry after an agent slot is free"
+
+  def format_reason({:dispatch_failed, :machine_capacity}),
+    do: "dispatch failed because the machine-wide agent grant has no headroom; retry after another project on this machine frees a slot"
 
   def format_reason({:dispatch_failed, :all_backends_usage_limited}),
     do: "dispatch failed because every configured backend is usage-limited; retry after a provider limit resets"
 
   def format_reason({:dispatch_failed, :thrash_circuit_open}),
     do: "dispatch failed because the restart circuit is open; retry after the restart window resets or run `aiurdev reset-budget <id>`"
+
+  def format_reason({:dispatch_failed, {:dispatch_declined, :epic}}),
+    do: "epics cannot be dispatched"
 
   def format_reason({:dispatch_failed, {:dispatch_declined, reason}}),
     do: "dispatch was declined (#{inspect(reason)}); retry after the ticket state, labels, or tracker visibility becomes dispatchable"
@@ -96,8 +96,21 @@ defmodule Aiur.ControlCLI.Reasons do
   def format_reason({:dispatch_failed, reason}),
     do: "dispatch failed for #{inspect(reason)}, but the daemon could not determine what clears it; inspect `aiurdev alerts` and the daemon log before retrying"
 
+  def format_reason({:redispatch_deferred, {:max_concurrent_agents_reached, detail}}) when is_map(detail) do
+    sample_age =
+      case Map.get(detail, :measured_at) do
+        %DateTime{} = measured_at -> " sampled=#{max(DateTime.diff(DateTime.utc_now(), measured_at, :second), 0)}s ago"
+        _missing -> ""
+      end
+
+    "redispatch deferred at effective ceiling=#{detail.effective} (#{detail.occupied} occupied; configured max=#{detail.configured}; session max=#{detail.session_max})#{sample_age}; it clears when an agent slot is free"
+  end
+
   def format_reason({:redispatch_deferred, :max_concurrent_agents_reached}),
     do: "redispatch deferred by max concurrent agent capacity; it clears when an agent slot is free"
+
+  def format_reason({:redispatch_deferred, :machine_capacity_reached}),
+    do: "redispatch deferred because the machine-wide agent grant has no headroom; it clears when another project on this machine frees a slot"
 
   def format_reason({:redispatch_deferred, :no_worker_capacity}),
     do: "redispatch deferred because no worker capacity is available; it clears when a worker slot is free"
@@ -138,6 +151,7 @@ defmodule Aiur.ControlCLI.Reasons do
         no_running_agent: "no running agent",
         agent_finished: "agent finished",
         max_concurrent_agents_reached: "max concurrent agents reached",
+        machine_capacity_reached: "machine-wide agent grant has no headroom",
         below_active_count: "below active agent count",
         not_resumable: "not resumable",
         empty_message: "message is empty",
@@ -154,14 +168,16 @@ defmodule Aiur.ControlCLI.Reasons do
         contradictory_tracker_state_labels: "tracker returned contradictory state labels",
         not_routable_to_worker: "ticket is not routable to a worker",
         dispatch_not_authorized: "tracker label provenance does not authorize dispatch",
+        authorization_deferred: "tracker label provenance is temporarily unavailable",
         pause_override_still_present: "tracker pause override is still present",
         ticket_parked: "ticket is parked from fleet dispatch; resume it explicitly to clear the park marker",
+        ticket_design_required: "UI ticket needs a Design: export link and the design:approved label before implementation",
         ticket_executor_owned: "ticket is held by the Executor; release its owner marker before fleet dispatch",
         park_pending: "park marker write is still pending; wait for it before resume",
         park_marker_clear_failed: "park marker could not be cleared",
         agent_not_paused: "agent is not paused; pause it first",
         resume_pending: "a resume is pending for this agent",
-        reservation_not_held: "its pause (CI wait, dependency, duration or usage limit) does not hold a slot",
+        reservation_not_held: "this operation requires an active fleet reservation",
         worker_not_running: "the agent is registered as working but its worker process is gone; the next poll reconciles it, then resume",
         worker_not_started: "the agent's replacement worker is still starting; retry once it is running",
         waiting_for_dependencies: "ticket is waiting for dependencies",
@@ -170,6 +186,7 @@ defmodule Aiur.ControlCLI.Reasons do
         workspace_ownership_waiting: "ticket is waiting for workspace ownership recovery",
         no_worker_capacity: "no worker capacity",
         dispatch_retry_scheduled: "dispatch failed and a retry was scheduled",
+        claim_churn_backoff: "dispatch is backing off after repeated claim releases",
         all_model_backends_limited: "all configured model backends are usage-limited",
         thrash_circuit_open: "dispatch restart circuit is open",
         dispatch_not_started: "dispatch did not start; inspect the ticket attention feed",

@@ -2,8 +2,9 @@ defmodule Aiur.Handoff.AdopterTest do
   use ExUnit.Case, async: false
 
   alias Aiur.AgentRunner.Handoff, as: Runner
+  alias Aiur.Capacity.LedgerStore
   alias Aiur.Handoff.{Adopter, Compatibility, Record, Report}
-  alias Aiur.Orchestrator.{OrphanedWorkers, StartupClaimReconciler, State, StatusReport}
+  alias Aiur.Orchestrator.{Dispatcher, OrphanedWorkers, StartupClaimReconciler, State, StatusReport}
 
   setup do
     dir = Path.join(System.tmp_dir!(), "adopter-#{System.unique_integer([:positive])}")
@@ -30,12 +31,17 @@ defmodule Aiur.Handoff.AdopterTest do
       end
     end
 
-    state = Adopter.adopt(%State{max_concurrent_agents: 0}, options(dir, runner: runner))
+    ledger = start_supervised!({LedgerStore, name: :adopter_test_ledger})
+    policy = %{sources: %{"codex" => %{billing: "subscription"}}}
+    state = Adopter.adopt(%State{max_concurrent_agents: 0}, options(dir, runner: runner, ledger_store: ledger, capacity_policy: policy))
     assert_receive {:continued, pid}, 1000
     on_exit(fn -> send(pid, :stop) end)
     assert state.running["one"].pid == pid
+    # Adoption rebuilds the reservation hold of the adopted agent (#7890).
+    assert Map.keys(LedgerStore.ledger(ledger).holds) == ["one"]
     assert state.running["one"].adopted_from == "restart"
-    assert {:ok, %{adopted: [outcome], fallback: []}} = Report.latest(dir: dir)
+    assert {:ok, %{adopted: [outcome], fallback: [], adoption_ms: adoption_ms}} = Report.latest(dir: dir)
+    assert outcome["elapsed_ms"] in 0..adoption_ms
     assert outcome["provider_pid_before"] == "123"
     assert outcome["provider_pid_after"] == "123"
     assert outcome["session_id_before"] == "session-one"
@@ -43,7 +49,7 @@ defmodule Aiur.Handoff.AdopterTest do
     assert state.running["one"].agent_total_tokens == 27
     assert State.effective_runtime_seconds(state.running["one"], DateTime.utc_now()) >= 119
     assert state.claimed == MapSet.new(["one"])
-    assert state.dispatch_recovery.codex_thrash_budget["one"] == %{attempts: 3}
+    assert state.dispatch_recovery.codex_thrash_budget["one"] == %{lifetime: 3}
     assert OrphanedWorkers.stop_untracked_runners(state).running == state.running
 
     {retained, [issue]} =
@@ -60,6 +66,54 @@ defmodule Aiur.Handoff.AdopterTest do
     assert [%{adopted_from: "restart"}] = StatusReport.snapshot_payload(state).running
     assert :none = Record.read(dir: dir)
     assert Adopter.adopt(state, options(dir)).running == state.running
+  end
+
+  # The saved window start is a reading of the previous VM's monotonic clock,
+  # which means nothing in this one. Kept as-is it can sit ahead of this VM's
+  # clock, so the window never lapses: #740 stayed held by a 60-second circuit
+  # until an operator ran `reset-budget`. Lifetime spend is real and survives.
+  test "adoption keeps lifetime spend but not the previous VM's restart window", %{dir: dir} do
+    now = System.monotonic_time(:millisecond)
+    saved = %{count: 6, lifetime: 5, tripped: :window, alert_emitted: true, window_start_ms: now + 3_600_000}
+    agent = Map.put(agent(dir, "one"), "dispatch_attempts", Runner.encode(saved))
+    assert :ok = Record.write(record([agent]), dir: dir)
+
+    runner = fn _agent, 2, recipient, _opts ->
+      send(recipient, {:handoff_adopted, self(), {:ok, %{metadata: %{}}}})
+
+      receive do
+        :stop -> :ok
+      end
+    end
+
+    state = Adopter.adopt(%State{max_concurrent_agents: 1}, options(dir, runner: runner))
+    on_exit(fn -> send(state.running["one"].pid, :stop) end)
+
+    assert state.dispatch_recovery.codex_thrash_budget["one"] == %{lifetime: 5}
+    assert {:ok, admitted} = Dispatcher.check_thrash_budget(state, "one", now)
+    assert %{count: 1, lifetime: 5} = admitted.dispatch_recovery.codex_thrash_budget["one"]
+  end
+
+  test "plain restart consumes the leftover handoff and falls back without adopting", %{dir: dir} do
+    System.put_env("AIUR_RESTART_WITHOUT_HANDOFF", "1")
+    on_exit(fn -> System.delete_env("AIUR_RESTART_WITHOUT_HANDOFF") end)
+    assert :ok = Record.write(record([agent(dir, "one")]), dir: dir)
+    parent = self()
+
+    opts =
+      options(dir,
+        stop_agent: fn agent -> send(parent, {:stopped, agent["identifier"]}) end,
+        issue_state_fetcher: fn ["one"] -> {:ok, [%Aiur.Issue{id: "one", identifier: "one", title: "existing", state: "in-progress"}]} end,
+        emit_alert: fn topic, _ -> send(parent, {:alert, topic}) end
+      )
+
+    state = Adopter.adopt(%State{}, opts)
+    assert state.running == %{}
+    assert Map.has_key?(state.retry_attempts, "one")
+    assert_received {:stopped, "one"}
+    refute_received {:alert, _}
+    assert :none = Record.read(dir: dir)
+    assert {:ok, %{adopted: [], fallback: [%{"identifier" => "one", "reason" => ":plain_restart"}]}} = Report.latest(dir: dir)
   end
 
   test "unknown schema stops every listed agent and consumes one fallback outcome each", %{dir: dir} do
@@ -275,6 +329,36 @@ defmodule Aiur.Handoff.AdopterTest do
     refute_receive :resumed_before_consume, 20
   end
 
+  test "an in-daemon record with no model anywhere falls back naming :missing_model", %{dir: dir} do
+    workspace = Path.join(Aiur.Config.workspace_root(), "adopter-in-daemon-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(workspace)
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(workspace) end)
+
+    assert :ok = Record.write(record([in_daemon_agent(workspace, "one")]), dir: dir)
+
+    state =
+      Adopter.adopt(
+        %State{},
+        options(dir,
+          runner: fn agent, generation, recipient, opts ->
+            send(recipient, {:handoff_adopted, self(), Runner.attach(agent, generation, opts)})
+          end,
+          api_key_fetcher: fn _env -> "test-key" end,
+          backend_config: %{},
+          issue_state_fetcher: fn ["one"] ->
+            {:ok, [%Aiur.Issue{id: "one", identifier: "one", title: "existing", state: "done"}]}
+          end
+        )
+      )
+
+    assert state.running == %{}
+
+    # The cause still reaches the operator-facing report: this record carries no
+    # model and the backend config names none.
+    assert {:ok, %{adopted: [], fallback: [outcome]}} = Report.latest(dir: dir)
+    assert outcome["reason"] == ":missing_model"
+  end
+
   test "compatibility checks protocol, identity and loss before mutable configuration", %{dir: dir} do
     agent = agent(dir, "one")
     opts = options(dir)
@@ -304,7 +388,7 @@ defmodule Aiur.Handoff.AdopterTest do
   defp hello, do: %{"protocol" => 1, "spawn_nonce" => "nonce", "provider_pid" => 123, "relay_id" => "relay", "lossy" => false}
 
   defp agent(dir, id) do
-    issue = %Aiur.Issue{id: id, identifier: id, title: "existing", state: "in-progress"}
+    issue = %Aiur.Issue{id: id, identifier: id, title: "existing", state: "in-progress", selected_backend: "codex"}
     entry = %{identifier: id, session_id: "session-#{id}", issue: issue, started_at: DateTime.add(DateTime.utc_now(), -120), agent_total_tokens: 27, worker_host: nil, turn_count: 2}
 
     %{
@@ -314,7 +398,20 @@ defmodule Aiur.Handoff.AdopterTest do
       "backend" => "codex",
       "running_entry" => Runner.encode(entry),
       "transport" => Map.merge(hello(), %{"kind" => "relay", "directory" => dir}),
-      "dispatch_attempts" => Runner.encode(%{attempts: 3})
+      "dispatch_attempts" => Runner.encode(%{lifetime: 3, count: 2, window_start_ms: 0})
+    }
+  end
+
+  defp in_daemon_agent(workspace, id) do
+    provider_state = %{"thread_id" => "thread-#{id}", "turn_index" => 0, "next_request_id" => 1, "messages" => [], "interrupted" => false}
+
+    %{
+      "issue_id" => id,
+      "identifier" => id,
+      "workspace" => workspace,
+      "backend" => "openrouter",
+      "running_entry" => Runner.encode(%{identifier: id, session_id: "session-#{id}", worker_host: nil}),
+      "transport" => %{"kind" => "in_daemon", "provider_state" => Runner.encode(provider_state)}
     }
   end
 

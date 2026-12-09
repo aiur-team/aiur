@@ -2,6 +2,8 @@ defmodule Aiur.Experiments do
   @moduledoc "Versioned experiment specs and their durable audit trail."
 
   alias Aiur.Experiments.{AnalysisRequests, Analyst}
+  alias Aiur.Experiments.FreezeJobs
+
   alias Aiur.Experiments.{Arms, Capture, Catalog, ChartData, ChartEvidence, Checkpointer, Evaluator, Journal, Paths, Reader, ReportMarkdown, ReportReads, SampleStatus, Schema, Store, WindowEvents}
 
   @spec metric_catalog() :: map()
@@ -65,6 +67,55 @@ defmodule Aiur.Experiments do
 
   @spec fetch(String.t()) :: {:ok, map()} | {:error, term()}
   def fetch(id), do: ReportReads.detail(id, Reader.fetch(id))
+
+  @doc false
+  @spec freeze_detail(String.t()) :: {:ok, map()} | {:error, term()}
+  def freeze_detail(id) do
+    with {:ok, jobs} <- freeze_statuses(id), do: freeze_detail_result(id, jobs, attach_freeze_statuses(id, jobs))
+  end
+
+  # The writer may be between publishing the snapshot file and appending its journal entry.
+  defp freeze_detail_result(id, jobs, {:error, :tampered} = error) do
+    if job_status?(jobs, :pending), do: recheck_freeze_detail(id), else: unresolved_freeze(id, jobs, error)
+  end
+
+  defp freeze_detail_result(_id, _jobs, result), do: result
+
+  defp recheck_freeze_detail(id) do
+    with {:ok, jobs} <- freeze_statuses(id) do
+      unresolved_freeze(id, jobs, attach_freeze_statuses(id, jobs))
+    end
+  end
+
+  defp unresolved_freeze(id, jobs, {:error, :tampered} = error) do
+    if job_status?(jobs, :failed) and File.regular?(Paths.file(id, "snapshot-pending.json")) do
+      {:ok, %{freeze_jobs: jobs, snapshots: [], snapshot_error: :tampered}}
+    else
+      error
+    end
+  end
+
+  defp unresolved_freeze(_id, _jobs, result), do: result
+
+  defp job_status?(jobs, status),
+    do: Enum.any?(jobs, fn {_window, job} -> job.status == status end)
+
+  defp freeze_statuses(id) do
+    case mutate({:freeze_statuses, id}) do
+      jobs when is_map(jobs) -> {:ok, jobs}
+      {:error, :outcome_unknown} = error -> error
+      {:error, _store_unavailable} -> {:ok, %{}}
+    end
+  end
+
+  defp attach_freeze_statuses(id, jobs) do
+    with {:ok, detail} <- fetch(id),
+         do: {:ok, Map.put(detail, :freeze_jobs, FreezeJobs.with_snapshots(jobs, detail.snapshots))}
+  end
+
+  @doc "Reads a stored statistical result without recording an analysis access."
+  @spec read_result(String.t()) :: {:ok, map() | nil} | {:error, term()}
+  defdelegate read_result(id), to: Reader
 
   @spec chart_detail(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
   def chart_detail(id, opts \\ []) do
@@ -143,6 +194,18 @@ defmodule Aiur.Experiments do
     if Paths.valid_id?(id), do: ReportReads.snapshot(id, mutate({:freeze, id, window, opts})), else: {:error, :not_found}
   end
 
+  @spec enqueue_freeze(String.t(), String.t() | nil, String.t() | nil) ::
+          {:ok, map()} | {:error, term()}
+  def enqueue_freeze(id, window, reason) do
+    if Paths.valid_id?(id),
+      do: mutate({:enqueue_freeze, id, window, reason}),
+      else: {:error, :not_found}
+  end
+
+  @doc "Imports a validated summary-only external baseline while preserving and pinning its source bytes."
+  @spec import_baseline(String.t(), binary(), String.t(), keyword()) :: {:ok, map()} | {:error, term()}
+  def import_baseline(id, bytes, sha256, opts \\ []), do: mutate({:import_baseline, id, bytes, sha256, opts})
+
   @spec arms(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
   def arms(id, opts \\ []), do: ReportReads.arms(id, Arms.read(id, opts))
 
@@ -168,6 +231,12 @@ defmodule Aiur.Experiments do
 
   @spec amend(String.t(), map(), term()) :: {:ok, Aiur.Experiments.Spec.t()} | {:error, term()}
   def amend(id, changes, actor), do: mutate({:amend, id, changes, actor, "amended"})
+
+  @spec amend_change_at(String.t(), String.t()) ::
+          {:ok, Aiur.Experiments.Spec.t()} | {:error, term()}
+  def amend_change_at(id, at) do
+    if Paths.valid_id?(id), do: mutate({:amend_change_at, id, at}), else: {:error, :not_found}
+  end
 
   @spec set_status(String.t(), atom() | String.t(), String.t(), term()) :: {:ok, Aiur.Experiments.Spec.t()} | {:error, term()}
   def set_status(id, status, reason, actor), do: mutate({:amend, id, %{status: to_string(status)}, actor, {"status", reason}})

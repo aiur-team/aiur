@@ -171,6 +171,43 @@ defmodule Aiur.Claude.UsageApiTest do
     end
 
     @tag :tmp_dir
+    test "probe refresh via the CLI turns an expired token into an available one", %{tmp_dir: dir} do
+      path = write_credentials(dir, oauth_json(%{"accessToken" => "sk-old", "refreshToken" => "rt-1", "expiresAt" => 1_000}))
+
+      # Stands in for the Claude CLI, which rewrites the file under its own lock.
+      cli = fn profile_dir ->
+        assert profile_dir == dir
+        File.write!(path, oauth_json(%{"accessToken" => "sk-new", "refreshToken" => "rt-2", "expiresAt" => 99_000}))
+        :ok
+      end
+
+      assert {:ok, "sk-new"} = UsageApi.access_token(credentials_path: path, now_ms: 2_000, refresh: true, refresh_fun: cli)
+    end
+
+    @tag :tmp_dir
+    test "without the probe flag an expired token is never refreshed", %{tmp_dir: dir} do
+      path = write_credentials(dir, oauth_json(%{"accessToken" => "sk-old", "refreshToken" => "rt-1", "expiresAt" => 1_000}))
+      boom = fn _dir -> flunk("orchestrator path must not refresh") end
+      assert {:error, :token_expired} = UsageApi.access_token(credentials_path: path, now_ms: 2_000, refresh_fun: boom)
+    end
+
+    @tag :tmp_dir
+    test "an expired token without a refresh token reads signed out", %{tmp_dir: dir} do
+      path = write_credentials(dir, oauth_json(%{"accessToken" => "sk-old", "expiresAt" => 1_000}))
+      boom = fn _dir -> flunk("nothing to refresh") end
+      assert {:error, :token_expired} = UsageApi.access_token(credentials_path: path, now_ms: 2_000, refresh: true, refresh_fun: boom)
+    end
+
+    @tag :tmp_dir
+    test "a failed CLI refresh that leaves the token expired reads signed out", %{tmp_dir: dir} do
+      path = write_credentials(dir, oauth_json(%{"accessToken" => "sk-old", "refreshToken" => "rt-1", "expiresAt" => 1_000}))
+      opts = [credentials_path: path, now_ms: 2_000, refresh: true]
+
+      assert {:error, :token_expired} = UsageApi.access_token([refresh_fun: fn _ -> :ok end] ++ opts)
+      assert {:error, :token_expired} = UsageApi.access_token([refresh_fun: fn _ -> :error end] ++ opts)
+    end
+
+    @tag :tmp_dir
     test "an unexpired token with a future expiry is accepted", %{tmp_dir: dir} do
       path =
         write_credentials(

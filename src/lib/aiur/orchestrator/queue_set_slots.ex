@@ -65,7 +65,7 @@ defmodule Aiur.Orchestrator.QueueSetSlots do
   defp active_limit?(nil, _active, _id), do: false
   defp active_limit?(limit, active, id), do: length(active) >= limit and not Enum.any?(active, &(&1.id == id))
 
-  defp reserve_limit?(reserve, earliest, state), do: reserve > 0 and earliest != nil and Slots.available_slots(state) <= reserve
+  defp reserve_limit?(reserve, earliest, state), do: reserve > 0 and earliest != nil and (Map.get(earliest, :startable, true) or earliest.active) and Slots.available_slots(state) <= reserve
 
   defp occupied?(set_id, members, occupied), do: Enum.any?(occupied, &(members[&1] && members[&1].set_id == set_id))
 

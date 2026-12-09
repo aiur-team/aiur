@@ -1,7 +1,9 @@
 # Fragment of the assembled `gh` guard (Aiur.AgentGitHubGuard.Script); not a standalone script.
       fi
 
-      if [ -z "$budget_token" ]; then
+      if [ -z "$budget_token" ] && [ -n "$budget_identity_key" ]; then
+        budget_key=$budget_identity_key
+      elif [ -z "$budget_token" ]; then
         budget_unavailable_reason='GitHub credential is unavailable'
       else
         budget_key=$(fingerprint_value "$budget_token") || budget_key=

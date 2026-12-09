@@ -35,6 +35,29 @@ defmodule Aiur.GitHub.ResourceFetch.WritesTest do
       assert count(calls) == 1
     end
 
+    test "a refused response never refreshes the old body and retries after its cooldown" do
+      key = key(21)
+      old = %{"id" => 21}
+      oversized = %{"body" => String.duplicate("x", 270_000)}
+      opts = [freshness: :strict, refusal_ttl_ms: 60_000]
+
+      :ok = ResourceStore.put_resource(key, old, etag: "old")
+      assert {:ok, original} = ResourceStore.fetch(key)
+
+      {recorder, calls} = recorder({:ok, oversized, "oversized"})
+      assert {:ok, ^oversized, %{etag: nil}} = ResourceFetch.need(key, recorder, opts)
+      assert {:error, :resource_refused} = ResourceFetch.need(key, recorder, opts)
+      assert count(calls) == 1
+      assert {:ok, ^original} = ResourceStore.fetch(key)
+
+      # Expire the real refusal record without waiting a minute.
+      [{^key, entry}] = :ets.lookup(ResourceStore.Table, key)
+      :ets.insert(ResourceStore.Table, {key, Map.update!(entry, :refused_until_ms, &(&1 - 60_001))})
+
+      assert {:ok, %{"id" => 22}, %{etag: "new"}} =
+               ResourceFetch.need(key, fn [etag: "old"] -> {:ok, %{"id" => 22}, "new"} end, opts)
+    end
+
     test "an edited resource is not suppressed: a changed updated_at is a new version" do
       key = key(13)
       ResourceStore.subscribe(key)

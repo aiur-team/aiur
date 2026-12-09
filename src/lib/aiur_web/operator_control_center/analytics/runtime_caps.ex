@@ -3,6 +3,7 @@ defmodule AiurWeb.OperatorControlCenter.Analytics.RuntimeCaps do
 
   alias Aiur.Orchestrator
   alias Aiur.Orchestrator.CapacityBinding
+  alias Aiur.Orchestrator.ResourceEnvelope
   alias AiurWeb.OperatorControlCenter.Analytics.LiveConcurrency
 
   @default_buckets 180
@@ -124,7 +125,7 @@ defmodule AiurWeb.OperatorControlCenter.Analytics.RuntimeCaps do
       # the page cannot blame "ticket supply" in a state where `aiur status`
       # says "idle backoff" or "has not polled yet" (#2138, #2640). Two
       # surfaces, one classifier, one answer.
-      cap_binding: CapacityBinding.short_label(CapacityBinding.binding(capacity, polling)),
+      cap_binding: ResourceEnvelope.label(capacity) || CapacityBinding.short_label(CapacityBinding.binding(capacity, polling)),
       cap_staleness: staleness
     ]
   end
@@ -145,7 +146,7 @@ defmodule AiurWeb.OperatorControlCenter.Analytics.RuntimeCaps do
   # with it and is never discarded. Dropping `freshness` here is what turned an
   # hours-old cap into an unmarked current one.
   defp capacity_reading(opts) do
-    orchestrator = Keyword.get(opts, :orchestrator, Orchestrator)
+    orchestrator = Keyword.get(opts, :orchestrator, Aiur.Project.whereis(Orchestrator))
     timeout = Keyword.get(opts, :snapshot_timeout_ms, 15_000)
     snapshot_fun = Keyword.get(opts, :dashboard_snapshot_fun, &Orchestrator.dashboard_snapshot/2)
     snapshot_fun.(orchestrator, timeout)

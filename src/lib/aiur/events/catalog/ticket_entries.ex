@@ -6,6 +6,8 @@ defmodule Aiur.Events.Catalog.TicketEntries do
   alias Aiur.Events.Catalog.Entry
 
   @alerts [
+    # aiur/orchestrator/ticket_transition.ex
+    {"ticket.*.state_transition_refused", "orchestration"},
     # aiur/orchestrator/rate_limit_fallback/redispatch.ex
     {"ticket.*.agent.account_handoff", "orchestration"},
     # aiur/orchestrator/push_routing/cleared_dependency.ex
@@ -18,6 +20,8 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     {"ticket.*.agent.error.tokens_exhausted", "agent-runner"},
     # aiur/executor_sweep/wake.ex
     {"ticket.*.agent.executor-sweep.finding", "executor-attention"},
+    # aiur/orchestrator/retry_engine/agent_down.ex
+    {"ticket.*.agent.launch_failed", "orchestration"},
     # aiur/orchestrator/issue_sync/transition_alerts.ex
     {"ticket.*.agent.handoff.human_review", "orchestration"},
     # aiur/orchestrator/lifecycle_fence_expiry.ex
@@ -36,9 +40,14 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     {"ticket.*.agent.paused", "orchestration"},
     # aiur/orchestrator/issue_sync/transition_alerts.ex
     {"ticket.*.agent.paused.resolved", "orchestration"},
+    # aiur/agent_runner/turn_alerts.ex
+    {"ticket.*.agent.draft_handoff", "agent-runner"},
+    # aiur/agent_runner/github_outage.ex
+    {"ticket.*.agent.github_outage", "agent-runner"},
     # aiur/orchestrator/operator_messages/calls.ex
     {"ticket.*.agent.provider_delivery_failed", "orchestration"},
     # aiur/orchestrator/rate_limit_fallback_transition.ex
+    {"ticket.*.agent.rate_limit_fallback_outcome_unknown", "orchestration"},
     {"ticket.*.agent.rate_limit_fallback_write_failed", "orchestration"},
     # aiur/orchestrator/retry_engine/scheduling.ex
     {"ticket.*.agent.retry_exhausted", "orchestration"},
@@ -62,6 +71,8 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     {"ticket.*.agent.usage_limit_exhausted", "agent-runner"},
     # aiur/orchestrator/operator_messages/control_alerts.ex
     {"ticket.*.ci.wait", "orchestration"},
+    # aiur/agent_runner/declared_blockers.ex
+    {"ticket.*.dependency.declared_blocker", "orchestration"},
     # aiur/orchestrator/merged_ticket_reconciler.ex
     {"ticket.*.dependency.merged_blocker_reconciled", "orchestration"},
     # aiur/orchestrator/merged_ticket_reconciler.ex
@@ -88,10 +99,14 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     {"ticket.*.pr.approval_carried", "orchestration"},
     # aiur/events/github_ci_poller/recovery.ex
     {"ticket.*.pr.ci_recovery.*", "github-listeners"},
+    # aiur/events/github_ci_poller/recovery_safety.ex
+    {"ticket.*.pr.ci_recovery.rerun", "github-listeners"},
     # aiur/landing_watch/pr_rerun.ex
     {"ticket.*.pr.ci_recovery.rerun_limit", "orchestration"},
     # aiur/landing_watch.ex
     {"ticket.*.pr.ci_recovery.rerun_skipped", "orchestration"},
+    # aiur/events/github_ci_poller/interrupted_run.ex
+    {"ticket.*.pr.ci_recovery.workflow_run_missing", "github-listeners"},
     # aiur/orchestrator/draft_alert_lifecycle.ex
     {"ticket.*.pr.draft_approved_green", "orchestration"},
     # aiur/orchestrator/draft_alert_lifecycle.ex
@@ -100,6 +115,8 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     {"ticket.*.pr.draft_ci_wait", "orchestration"},
     # aiur/orchestrator/draft_alert_lifecycle.ex
     {"ticket.*.pr.draft_ci_wait.resolved", "orchestration"},
+    # aiur/orchestrator/ci_lifecycle/terminal_pr.ex
+    {"ticket.*.pr.terminal_ci_wait", "orchestration"},
     # aiur/orchestrator/ci_lifecycle/pr_less_review.ex
     {"ticket.*.pr.human_review_without_pr", "orchestration"},
     # aiur/orchestrator/ci_lifecycle/pr_less_review.ex
@@ -112,6 +129,10 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     {"ticket.*.pr.tested_head_stale", "orchestration"},
     # aiur/orchestrator/push_routing/pr_body_evidence.ex
     {"ticket.*.pr.tested_head_stale.resolved", "orchestration"},
+    # aiur/agent_runner/skill_gate.ex
+    {"ticket.*.skills.blocked", "agent-runner"},
+    # aiur/agent_runner/skill_gate.ex
+    {"ticket.*.skills.warning", "agent-runner"},
     # aiur/orchestrator/membership_lifecycle.ex
     {"ticket.*.terminal_verification_abandoned", "orchestration"},
     # aiur/orchestrator/spend_cap/runtime.ex
@@ -122,6 +143,8 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     {"ticket.*.workspace.*", "workspace"},
     # aiur/workspace/dirty_guard.ex
     {"ticket.*.workspace.dirty_kept", "workspace"},
+    # aiur/workspace/hook_activity.ex
+    {"ticket.*.workspace.hook_slow", "workspace"},
     # aiur/agent_runner/workspace_guard.ex
     {"ticket.*.workspace.live_session", "agent-runner"},
     # aiur/agent_runner/workspace_guard.ex
@@ -130,6 +153,8 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     {"ticket.*.workspace.wip_discarded", "workspace"},
     # aiur/workspace/wip_preservation.ex
     {"ticket.*.workspace.wip_preservation_failed", "workspace"},
+    # aiur/workspace/refresh.ex
+    {"ticket.*.workspace.wip_preservation_skipped", "workspace"},
     # aiur/workspace/wip_preservation/artifact.ex
     {"ticket.*.workspace.wip_preservation_incomplete", "workspace"},
     # aiur/workspace/wip_preservation/artifact.ex
@@ -152,7 +177,16 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     # aiur/events/github_firehose/pull_request.ex
     {"ticket.*.pr.reopened", "github-listeners"},
     # aiur/orchestrator/restack_scheduler.ex
-    {"ticket.*.restack.conflict", "orchestration"}
+    {"ticket.*.restack.conflict", "orchestration"},
+    # aiur/workflow_engine/host.ex
+    {"ticket.*.workflow.stage.entered", "workflow-engine"},
+    {"ticket.*.workflow.stage.exited", "workflow-engine"},
+    {"ticket.*.workflow.wait.started", "workflow-engine"},
+    {"ticket.*.workflow.wait.ended", "workflow-engine"},
+    {"ticket.*.workflow.review.round", "workflow-engine"},
+    {"ticket.*.workflow.deploy", "workflow-engine"},
+    {"ticket.*.workflow.verify", "workflow-engine"},
+    {"ticket.*.workflow.artifacts.captured", "workflow-engine"}
   ]
 
   @logged [
@@ -165,6 +199,22 @@ defmodule Aiur.Events.Catalog.TicketEntries do
   ]
 
   @outbound [
+    %Entry{
+      pattern: "ticket.*.stalled",
+      class: :ledgered,
+      export?: false,
+      refs: [:ticket],
+      attrs: [reason: :text, age_ms: :integer, limit_ms: :integer, state: :text, url: :text, blockers: {:list, :id}, orphaned_label: :text, suggested_label: :text],
+      owner: "orchestration"
+    },
+    %Entry{
+      pattern: "ticket.*.stalled.resolved",
+      class: :live,
+      export?: false,
+      refs: [:ticket],
+      attrs: [reason: :text, age_ms: :integer, limit_ms: :integer, state: :text, url: :text, blockers: {:list, :id}, orphaned_label: :text, suggested_label: :text],
+      owner: "orchestration"
+    },
     %Entry{
       pattern: "ticket.*.lifecycle.changed",
       class: :live,

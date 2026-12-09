@@ -90,6 +90,7 @@ defmodule Aiur.Events.GithubWebhook.Deposit.CacheRetirement do
     case String.split(repo, "/") do
       [owner, name] when owner != "" and name != "" ->
         Access.clear(:branch_pull_request_listing_all, owner, name)
+        Access.clear(:poll_branch_pull_request, owner, name)
 
       _invalid_repo ->
         :ok

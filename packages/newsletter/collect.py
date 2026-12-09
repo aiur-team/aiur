@@ -30,6 +30,15 @@ def ticket(node):
             "created_at": node["createdAt"], "closed_at": node.get("closedAt"), "lifecycle": None}
 
 
+def backlog_to_accept(gh, captured):
+    module = Path(__file__).with_name("backlog.mts")
+    inputs = json.dumps({"issues": gh.open_issues(), "capturedAt": captured})
+    result = subprocess.run(["node", str(module)], input=inputs, capture_output=True, text=True, timeout=30)
+    if result.returncode:
+        raise RuntimeError("Backlog report could not classify the open issue listing")
+    return json.loads(result.stdout)
+
+
 def collect(repo, state_dir, now, github=None, run=command, instances=(), telemetry_root=None, aiur="aiur"):
     gh = github or GitHub(repo, run)
     start = now - timedelta(hours=24)
@@ -139,6 +148,7 @@ def collect(repo, state_dir, now, github=None, run=command, instances=(), teleme
     sources["agent_hours"] = source("unavailable", reason="daemon CLI does not provide per-ticket active intervals covering this window")
     meta = read("meta", lambda: read_meta(state_dir, start, now))
     actions = read("executor_actions", lambda: read_actions(state_dir, start, now))
+    backlog = read("github_backlog", lambda: backlog_to_accept(gh, captured))
     return {"schema_version": 1, "repo": repo, "captured_at": captured,
             "window_start": iso(start), "window_end": captured, "sources": sources,
             "program": {"definition": {"phase_labels": labels, "membership": "any phase:* label; open and closed"},
@@ -146,7 +156,7 @@ def collect(repo, state_dir, now, github=None, run=command, instances=(), teleme
             "merges": merges, "running_build": builds,
             "allocation": {"units": counts, "agent_hours": None, "agent_hours_reason": sources["agent_hours"]["reason"]},
             "allocation_evidence": evidence,
-            "meta": meta, "executor_actions": actions,
+            "meta": meta, "executor_actions": actions, "backlog_to_accept": backlog,
             "github_cost": {"graphql_points": gh.cost if gh.cost_complete else None,
                             "reported_points": gh.cost, "requests": gh.calls,
                             "reason": None if gh.cost_complete else "one or more request costs unavailable",

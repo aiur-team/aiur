@@ -40,6 +40,7 @@ defmodule Aiur.PrePrFixture do
       File.write!(Path.join(repo, "scripts/#{script}"), "")
     end
 
+    File.write!(Path.join(repo, "scripts/lint-guards.sh"), "exit 0\n")
     File.write!(Path.join(repo, "collision.txt"), "base\n")
     git!(repo, ["add", "."])
     git!(repo, ["commit", "-m", "base"])
@@ -109,6 +110,8 @@ defmodule Aiur.PrePrFixture do
     env = [
       {"AIUR_ENGINE", @engine},
       {"AIUR_AGENT_WORKSPACE", repo},
+      # Empty unless a case opts into agent publication (#5701).
+      {"AIUR_GITHUB_CREDENTIAL_FILE", Keyword.get(opts, :credential_file, "")},
       {"AIUR_BASE_BRANCH", "main"},
       {"HOME", Path.join(fixture, "home")},
       {"TMPDIR", fixture},

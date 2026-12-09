@@ -2,14 +2,14 @@ defmodule Aiur.AgentRunner.ReworkFindings do
   @moduledoc """
   The review findings a rework turn must answer (#4654).
 
-  Findings come from the numbered items in the latest blocking review body, the
+  Findings come from the numbered items in blocking review bodies, the
   shape Executor reviews use. Each finding keeps the number the reviewer gave it,
   so the worker answers `1`, `2`, ... exactly as the review reads. An item that
   names no `file:line` (a body or test ask) is still a finding (#5746); numbered
   lines inside code fences are not.
   """
 
-  alias Aiur.{Orchestrator.ReworkGate, Tracker}
+  alias Aiur.{Orchestrator.ReworkGate, PRLifecycle.ReviewFindings, Tracker}
 
   @type finding :: %{id: String.t(), file: String.t() | nil, line: String.t() | nil, ask: String.t()}
 
@@ -56,7 +56,7 @@ defmodule Aiur.AgentRunner.ReworkFindings do
     end
   end
 
-  @doc "Returns the PR number and head, the latest blocking review's commit and time, and that review's parsed findings."
+  @doc "Returns all authoritative blocking review findings, anchored at the first blocking review round."
   @spec fetch(String.t(), keyword()) ::
           {:ok, %{number: term(), head: String.t() | nil, review_head: String.t() | nil, review_at: String.t() | nil, findings: [finding()]}}
           | {:error, term()}
@@ -65,11 +65,74 @@ defmodule Aiur.AgentRunner.ReworkFindings do
 
     with {:ok, pr} <- ReworkGate.open_pr(identifier, opts),
          {:ok, reviews} <- fetch_reviews.(pr["number"]) do
-      review = reviews |> ReworkGate.blocking_reviews() |> Enum.max_by(&{&1["submitted_at"], &1["id"]}, fn -> %{} end)
-      {:ok, %{number: pr["number"], head: ReworkGate.head_sha(pr), review_head: review["commit_id"], review_at: review["submitted_at"], findings: parse(review["body"])}}
+      rounds = blocking_review_rounds(reviews)
+      review = Enum.min_by(rounds, &{&1["submitted_at"], &1["id"]}, fn -> %{} end)
+      findings = all_blocking_findings(rounds)
+
+      {:ok,
+       %{
+         number: pr["number"],
+         head: ReworkGate.head_sha(pr),
+         review_head: review["commit_id"],
+         review_at: review["submitted_at"],
+         findings: findings
+       }}
     else
       {:skip, reason} -> {:error, reason}
       {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp blocking_review_rounds(reviews) do
+    reviews
+    |> Enum.group_by(&get_in(&1, ["user", "login"]))
+    |> Enum.flat_map(fn {_reviewer, submissions} ->
+      authoritative = Enum.filter(submissions, &(&1[:authoritative] == true))
+      latest = Enum.max_by(authoritative, &{&1["submitted_at"], &1["id"]}, fn -> %{} end)
+
+      if latest != %{} and blocking_review?(latest) do
+        active_review_rounds(authoritative)
+      else
+        []
+      end
+    end)
+    |> Enum.sort_by(&{&1["submitted_at"], &1["id"]})
+  end
+
+  defp active_review_rounds(reviews) do
+    latest_clear =
+      reviews
+      |> Enum.filter(fn review ->
+        review[:authoritative] == true and
+          (review["state"] in ["APPROVED", "DISMISSED"] or
+             (review["state"] == "COMMENTED" and not ReviewFindings.blocking_body?(review["body"])))
+      end)
+      |> Enum.map(&{&1["submitted_at"], &1["id"]})
+      |> Enum.max(fn -> nil end)
+
+    reviews
+    |> Enum.filter(fn review ->
+      review[:authoritative] == true and
+        blocking_review?(review) and
+        (is_nil(latest_clear) or {review["submitted_at"], review["id"]} > latest_clear)
+    end)
+  end
+
+  defp blocking_review?(review) do
+    review["state"] == "CHANGES_REQUESTED" or
+      (review["state"] == "COMMENTED" and ReviewFindings.blocking_body?(review["body"]))
+  end
+
+  defp all_blocking_findings(reviews) do
+    case reviews do
+      [review] ->
+        parse(review["body"])
+
+      rounds ->
+        Enum.flat_map(rounds, fn review ->
+          review_id = to_string(review["id"] || review["submitted_at"] || "unknown")
+          Enum.map(parse(review["body"]), &%{&1 | id: "#{review_id}-#{&1.id}"})
+        end)
     end
   end
 
@@ -287,7 +350,7 @@ defmodule Aiur.AgentRunner.ReworkFindings do
         "- [x] #{finding.id}. #{location(finding)}#{finding.ask}\n  **#{field(answer, "status")}**: #{detail}"
       end)
 
-    "## Rework checklist\n\nThe worker's answers to the latest review's findings, verified before this handback.\n\n" <> rows <> "\n"
+    "## Rework checklist\n\nThe worker's answers to all outstanding blocking review rounds, verified before this handback.\n\n" <> rows <> "\n"
   end
 
   # Reviews name a file by basename or without `src/`; the branch lists repo-relative paths.

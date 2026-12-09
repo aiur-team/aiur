@@ -15,6 +15,7 @@ defmodule Aiur.ExecutorListener do
   alias Aiur.Executor.StatePaths
   alias Aiur.ExecutorAttention.DecisionEscalation
   alias Aiur.{ExecutorBindings, ExecutorEvents, ExecutorWakeInbox, ExecutorWakeProjection, JsonStore}
+  alias Aiur.Gateway.Identity
   alias Aiur.Signal
 
   @command_topics ~w(executor.decision.requested executor.decision.deferred)
@@ -73,6 +74,7 @@ defmodule Aiur.ExecutorListener do
       health: current_health,
       inbox: Keyword.get(opts, :inbox, ExecutorWakeInbox),
       decision_store: Keyword.get(opts, :decision_store, Aiur.Commands.default_store()),
+      feature_lookup: Keyword.get(opts, :feature_lookup),
       escalation_interval_ms: Keyword.get(opts, :escalation_interval_ms, @escalation_interval_ms),
       escalation_opts: escalation_opts(Keyword.get(opts, :escalation, []), Keyword.get(opts, :inbox, ExecutorWakeInbox)),
       escalations: %{}
@@ -188,7 +190,7 @@ defmodule Aiur.ExecutorListener do
   defp process_event(event, state) do
     if matching_fresh_event?(event, state) do
       try do
-        :ok = deliver(event, state.inbox, state.decision_store)
+        :ok = deliver(event, state)
 
         if journaled_topic?(event) do
           :ok = advance_watermark(event_id(event))
@@ -221,44 +223,53 @@ defmodule Aiur.ExecutorListener do
     end
   end
 
-  defp deliver(event, inbox, store) do
+  defp deliver(event, %{inbox: inbox} = state) do
     cond do
       journaled_topic?(event) and Aiur.Instance.skip?(value(event, :issue_identifier), nil, :executor_event) ->
         :ok
 
       journaled_topic?(event) ->
-        deliver_executor_event(event, inbox, store)
+        deliver_executor_event(event, inbox, state)
 
-      true ->
+      ExecutorBindings.judgment_wake?(event_topic(event), value(event, :needs_attention)) ->
         case ExecutorWakeProjection.project(event) do
           {:ok, record} -> enqueue_wake(record, inbox)
           :ignore -> :ok
         end
+
+      true ->
+        :ok
     end
   end
 
-  defp deliver_executor_event(%{topic: "executor.decision.answered"} = event, inbox, store),
-    do: deliver_answer(event, inbox, store)
+  defp deliver_executor_event(%{topic: "executor.decision.answered"} = event, inbox, state),
+    do: deliver_answer(event, inbox, state)
 
-  defp deliver_executor_event(%{"topic" => "executor.decision.answered"} = event, inbox, store),
-    do: deliver_answer(event, inbox, store)
+  defp deliver_executor_event(%{"topic" => "executor.decision.answered"} = event, inbox, state),
+    do: deliver_answer(event, inbox, state)
 
-  defp deliver_executor_event(%{topic: "executor.voice.session_ended"} = event, inbox, _store),
+  defp deliver_executor_event(%{topic: "executor.voice.session_ended"} = event, inbox, _state),
     do: deliver_projection(event, inbox)
 
-  defp deliver_executor_event(%{"topic" => "executor.voice.session_ended"} = event, inbox, _store),
+  defp deliver_executor_event(%{"topic" => "executor.voice.session_ended"} = event, inbox, _state),
     do: deliver_projection(event, inbox)
 
-  defp deliver_executor_event(%{topic: "system.newsletter.ready"} = event, inbox, _store), do: deliver_projection(event, inbox)
-  defp deliver_executor_event(%{"topic" => "system.newsletter.ready"} = event, inbox, _store), do: deliver_projection(event, inbox)
+  defp deliver_executor_event(%{topic: "executor.agent_conversation.started"} = event, inbox, _state),
+    do: deliver_projection(event, inbox)
 
-  defp deliver_executor_event(%{topic: "executor.newsletter.failed"} = event, inbox, _store), do: deliver_projection(event, inbox)
-  defp deliver_executor_event(%{"topic" => "executor.newsletter.failed"} = event, inbox, _store), do: deliver_projection(event, inbox)
+  defp deliver_executor_event(%{"topic" => "executor.agent_conversation.started"} = event, inbox, _state),
+    do: deliver_projection(event, inbox)
 
-  defp deliver_executor_event(event, inbox, _store) do
+  defp deliver_executor_event(%{topic: "system.newsletter.ready"} = event, inbox, _state), do: deliver_projection(event, inbox)
+  defp deliver_executor_event(%{"topic" => "system.newsletter.ready"} = event, inbox, _state), do: deliver_projection(event, inbox)
+
+  defp deliver_executor_event(%{topic: "executor.newsletter.failed"} = event, inbox, _state), do: deliver_projection(event, inbox)
+  defp deliver_executor_event(%{"topic" => "executor.newsletter.failed"} = event, inbox, _state), do: deliver_projection(event, inbox)
+
+  defp deliver_executor_event(event, inbox, _state) do
     scrubbed = ExecutorEvents.scrub_untrusted_output(event)
     if command_topic?(scrubbed) and command_alerting_enabled?(), do: emit_command_alert(scrubbed)
-    wake_blocking_decision(event, inbox)
+    wake_requested_decision(event, inbox)
   end
 
   defp deliver_projection(event, inbox) do
@@ -266,11 +277,11 @@ defmodule Aiur.ExecutorListener do
     enqueue_wake(record, inbox)
   end
 
-  defp deliver_answer(event, inbox, store) do
+  defp deliver_answer(event, inbox, %{decision_store: store} = state) do
     result =
       with {:ok, record} <- ExecutorWakeProjection.project(event),
            {:ok, %{decision: decision}} <- Aiur.Commands.get(record["decision_id"], store: store) do
-        deliver_current_answer(record, decision, inbox, store)
+        deliver_current_answer(record, decision, inbox, state)
       end
 
     case result do
@@ -281,7 +292,7 @@ defmodule Aiur.ExecutorListener do
     end
   end
 
-  defp deliver_current_answer(record, decision, inbox, store) do
+  defp deliver_current_answer(record, decision, inbox, state) do
     cond do
       not match?(%{kind: :executor}, decision.requester) ->
         skip_answer(record, :requester_notification_mismatch)
@@ -290,7 +301,9 @@ defmodule Aiur.ExecutorListener do
         :ok
 
       true ->
-        enqueue_answer(record, decision.active_action_id, inbox, store)
+        record
+        |> ExecutorWakeProjection.with_answer(decision, state.feature_lookup)
+        |> enqueue_answer(decision.active_action_id, inbox, state.decision_store)
     end
   end
 
@@ -299,8 +312,10 @@ defmodule Aiur.ExecutorListener do
     :ok
   end
 
+  # The answer goes to the Executor that asked, on this instance, even when its
+  # ticket belongs to another instance: skipping would mark it notified unseen.
   defp enqueue_answer(record, action_id, inbox, store) do
-    with :ok <- enqueue_wake(record, inbox),
+    with :ok <- ExecutorWakeInbox.enqueue(stamp_gateway(record), inbox),
          {:ok, _result} <- Aiur.Commands.requester_notified(record["decision_id"], action_id, server: store) do
       :ok
     end
@@ -308,21 +323,36 @@ defmodule Aiur.ExecutorListener do
 
   # Another instance's ticket wakes that instance's Executor, not this one (#5803).
   defp enqueue_wake(record, inbox) do
-    if Aiur.Instance.skip?(record["ticket"], nil, :executor_wake), do: :ok, else: ExecutorWakeInbox.enqueue(record, inbox)
+    if Aiur.Instance.skip?(record["ticket"], nil, :executor_wake), do: :ok, else: ExecutorWakeInbox.enqueue(stamp_gateway(record), inbox)
   end
 
-  # A structured Decision reaches the Executor only as `executor.decision.requested`,
-  # and that topic used to stop at the journal: no wake was written and the
-  # Command alert above is off outside Executor mode. A blocking Decision on
-  # #3141 therefore waited 6.2 hours unseen (#4567). Every blocking request now
-  # wakes the Executor the way an agent's `operator_decision` pause does.
-  defp wake_blocking_decision(event, inbox) do
+  # Every wake names the gateway whose daemon observed it; nil when the identity is unavailable (MPG-502).
+  defp stamp_gateway(record) do
+    %{gateway_id: id, gateway_label: label} = Identity.current()
+    Map.merge(record, %{"gateway_id" => id, "gateway_label" => label})
+  end
+
+  defp wake_requested_decision(event, inbox) do
     issue = value(event, :issue_identifier)
 
-    if event_topic(event) == "executor.decision.requested" and value(event, :blocking) == true and is_binary(issue) do
-      record =
-        DecisionEscalation.wake_record(issue, value(event, :decision_id), value(event, :title), value(event, :recommendation), event_id: event_id(event))
+    case {event_topic(event), value(event, :blocking)} do
+      {"executor.decision.requested", true} when is_binary(issue) ->
+        record = DecisionEscalation.wake_record(issue, value(event, :decision_id), value(event, :title), value(event, :recommendation), event_id: event_id(event))
+        enqueue_wake(record, inbox)
 
+      {"executor.decision.requested", false} when is_binary(issue) ->
+        wake_nonblocking_decision(event, issue, inbox)
+
+      _other ->
+        :ok
+    end
+  end
+
+  defp wake_nonblocking_decision(event, ticket, inbox) do
+    id = value(event, :decision_id)
+
+    if value(event, :requester_kind) in [:worker, "worker"] and is_binary(id) do
+      {:ok, record} = ExecutorWakeProjection.command_request(ticket, id, event_id(event))
       enqueue_wake(record, inbox)
     else
       :ok
@@ -426,16 +456,12 @@ defmodule Aiur.ExecutorListener do
   defp event_id(event), do: value(event, :id)
   defp journaled_topic?(event), do: is_binary(event_topic(event)) and ExecutorEvents.journaled_topic?(event_topic(event))
   defp command_topic?(event), do: event_topic(event) in @command_topics
-  defp value(map, key), do: Map.get(map, key) || Map.get(map, Atom.to_string(key))
+  defp value(map, key), do: Map.get(map, key, Map.get(map, Atom.to_string(key)))
 
   defp alerting_enabled?, do: Application.get_env(:aiur, :executor_listener_alerting?, true)
 
-  # Recording is unconditional; raising a needs-attention Command alert is not.
-  # A Command alert asks a *human* to answer something, and a stale one cannot
-  # yet be retired (#2099) — nine already sit open on this daemon. Firing one on
-  # every unattended run would industrialise that false signal, so the alert
-  # stays bound to an Executor-owned run while the underlying record is written
-  # either way and remains replayable by a late arrival.
+  # Keep Command alerts tied to Executor-owned runs to avoid stale human
+  # alerts from unattended runs (#2099). Journal delivery runs in either mode.
   defp command_alerting_enabled? do
     alerting_enabled?() and
       Application.get_env(:aiur, :executor_command_alerts?, Application.get_env(:aiur, :executor_mode, false))

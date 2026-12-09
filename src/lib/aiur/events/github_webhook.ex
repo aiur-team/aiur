@@ -92,9 +92,7 @@ defmodule Aiur.Events.GithubWebhook do
 
     * `:publish_fun` — 3-arity override for `Events.publish/3` (test seam)
     * `:reconcile_fun` — 1-arity override for the reconcile nudge
-    * `:orchestrator` — process name or pid to nudge for a targeted
-      `{:github_webhook_reconcile, hint}` review-thread wake; defaults to
-      `Aiur.Orchestrator`
+    * `:orchestrator` — target for review-thread and closed-issue reconciliation; defaults to `Aiur.Orchestrator`
     * `:delivery_id` — admitted delivery id used as the reconcile generation
       when a review-thread delivery omits the transition timestamp
     * `:request_refresh_fun` — 0-arity override for the dispatcher wake
@@ -123,7 +121,7 @@ defmodule Aiur.Events.GithubWebhook do
       {:reconcile, hint} ->
         if actionable_reconcile?(hint, payload, opts) do
           hint = with_reconcile_generation(hint, opts)
-          request_reconcile(hint, opts)
+          request_reconcile(hint, payload, opts)
           %{status: :reconciled, hint: hint}
         else
           %{status: :dropped, reason: uninteresting_action_reason(hint)}
@@ -263,10 +261,14 @@ defmodule Aiur.Events.GithubWebhook do
   # rather than waiting out the remaining poll interval. A delivery burst
   # (a merge fires several events in one second) must not produce its own
   # cycle per delivery, so wakes are coalesced into one per debounce window.
-  defp request_reconcile(hint, opts) do
+  defp request_reconcile(hint, payload, opts) do
     case Keyword.get(opts, :reconcile_fun) do
-      fun when is_function(fun, 1) -> fun.(hint)
-      _other -> nudge_orchestrator(hint, opts)
+      fun when is_function(fun, 1) ->
+        fun.(hint)
+
+      _other ->
+        Orchestrator.request_closed_issue_reconcile(hint, payload, Keyword.get(opts, :orchestrator, Aiur.Project.whereis(Orchestrator)))
+        nudge_orchestrator(hint, opts)
     end
   end
 
@@ -279,7 +281,7 @@ defmodule Aiur.Events.GithubWebhook do
 
   defp nudge_orchestrator(%{kind: :ci, action: "synchronize", ticket: ticket, pr_number: pr_number}, opts)
        when is_binary(ticket) and is_integer(pr_number) do
-    case resolve_orchestrator(Keyword.get(opts, :orchestrator, Aiur.Orchestrator)) do
+    case resolve_orchestrator(Keyword.get(opts, :orchestrator, Aiur.Project.whereis(Aiur.Orchestrator))) do
       pid when is_pid(pid) -> send(pid, {:github_pr_synchronize, ticket, pr_number})
       nil -> :ok
     end
@@ -288,7 +290,7 @@ defmodule Aiur.Events.GithubWebhook do
   end
 
   defp nudge_orchestrator(%{kind: :review_thread} = hint, opts) do
-    case resolve_orchestrator(Keyword.get(opts, :orchestrator, Aiur.Orchestrator)) do
+    case resolve_orchestrator(Keyword.get(opts, :orchestrator, Aiur.Project.whereis(Aiur.Orchestrator))) do
       pid when is_pid(pid) -> send(pid, {:github_webhook_reconcile, hint})
       nil -> :ok
     end

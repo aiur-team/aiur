@@ -223,6 +223,22 @@ defmodule Aiur.LandingWatch.Journal do
     end)
   end
 
+  @spec record_suspected_flake(String.t(), String.t(), String.t(), pos_integer(), keyword()) :: :ok | {:error, term()}
+  def record_suspected_flake(identity, key, head, issue, opts) do
+    update(opts, fn state ->
+      flakes = Map.get(state, "suspected_flakes", %{})
+      row = Map.get(flakes, identity, %{"count" => 0, "seen" => %{}})
+      row = row |> Map.put("issue", issue) |> Map.update!("count", &(&1 + 1)) |> put_in(["seen", key], head)
+      {:ok, Map.put(state, "suspected_flakes", Map.put(flakes, identity, row))}
+    end)
+  end
+
+  @spec record_flake_repair(pos_integer(), pos_integer(), String.t(), map(), pos_integer(), keyword()) :: :ok | {:error, term()}
+  def record_flake_repair(issue, pr, identity, latest, count, opts) do
+    row = Map.take(latest, ~w(head inputs run attempt)) |> Map.merge(%{"count" => count, "pr" => pr})
+    update(opts, &{:ok, put_in(&1, [Access.key("flake_repairs", %{}), Access.key(to_string(issue), %{}), identity], row)})
+  end
+
   @spec record_failure_observation(map(), keyword()) :: :ok | {:error, term()}
   def record_failure_observation(row, opts \\ []) when is_map(row) do
     update(opts, fn state ->
@@ -369,23 +385,18 @@ defmodule Aiur.LandingWatch.Journal do
 
   defp retain_current_head_entries(state, retained) do
     holds = Map.get(state, "merge_group_head_holds", %{})
+    recently_written = System.system_time(:second) - 300
 
     state =
-      Map.filter(state, fn {entry_key, _} ->
-        entry_key in [
-          "flakes",
-          "flake_tickets",
-          "failure_observations",
-          "quarantine_retries",
-          "merge_group_runs",
-          "merge_group_run_failures",
-          "quarantine_merge_group_runs",
-          "merge_group_requeues",
-          "merge_group_failure_attempts",
-          "ci_merges",
-          "conflict_update_arms"
-        ] or
-          MapSet.member?(retained, entry_key)
+      Map.filter(state, fn {entry_key, row} ->
+        entry_key in ~w(
+          flakes flake_tickets failure_observations quarantine_retries
+          merge_group_runs merge_group_run_failures quarantine_merge_group_runs
+          merge_group_requeues merge_queue_head merge_group_failure_attempts ci_merges conflict_update_arms main_red_rearm
+        ) or
+          MapSet.member?(retained, entry_key) or
+          match?(%{"agent_review_arm_retry" => at} when is_integer(at) and at >= recently_written * 1_000, row) or
+          match?(%{"worker_review_handoff" => %{"written_at" => at}} when is_integer(at) and at >= recently_written, row)
       end)
 
     state = retain_failure_attempts(state, retained)

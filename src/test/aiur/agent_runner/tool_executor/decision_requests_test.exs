@@ -310,8 +310,10 @@ defmodule Aiur.AgentRunner.ToolExecutor.DecisionRequestsTest do
 
       {:ok, history} = DecisionStore.history(legacy_decision.decision_id)
       assert Enum.map(history, & &1.version) == [1, 2]
-      assert hd(history).authority == :human_required
-      assert hd(history).reversibility == :irreversible
+      # The attention projection is addressed to the Executor (#8022).
+      assert hd(history).audience == :executor
+      assert hd(history).authority == :supervisor_allowed
+      assert hd(history).reversibility == :reversible
       assert List.last(history).authority == :supervisor_allowed
       assert List.last(history).reversibility == :reversible
 
@@ -395,6 +397,27 @@ defmodule Aiur.AgentRunner.ToolExecutor.DecisionRequestsTest do
       assert error["message"] == "Decision request was rejected by the durable DecisionStore."
       assert error["reason"] =~ "blocking"
       refute_receive {:event, _}, 200
+    end
+
+    test "only an oversized media list gets guidance for fitting the Command limits" do
+      executor = ToolExecutor.build(%Issue{identifier: "TE-media-limit-#{System.unique_integer([:positive])}"}, nil, nil)
+      clip = %{"kind" => "audio", "mime_type" => "audio/mpeg", "locator" => "https://github.com/a/b/clip.mp3"}
+
+      for {media, reason} <- [{List.duplicate(clip, 129), :too_many}, {[%{clip | "mime_type" => "image/png"}], :mime_type_not_allowed}] do
+        response = executor.("emit_event", %{"name" => "decision.requested", "message" => "Review?", "payload" => %{"question" => "Review?", "blocking" => false, "media" => media}})
+        assert response["success"] == false
+        error = Jason.decode!(response["output"])["error"]
+        assert error["reason"] =~ inspect({:media, reason})
+
+        if reason == :too_many do
+          assert %{"hint" => hint} = error
+          assert hint =~ ~r/\b128 audio-only items or 8\b/
+          assert hint =~ "Split clips across options"
+          assert hint =~ "single `embed` item on a host allowed by `decisions.embed_hosts`"
+        else
+          refute Map.has_key?(error, "hint")
+        end
+      end
     end
 
     test "an issue with no identifier fails closed" do

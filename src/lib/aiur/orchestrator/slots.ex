@@ -3,16 +3,19 @@ defmodule Aiur.Orchestrator.Slots do
   Computes global dispatch capacity and issue-specific worker-host eligibility.
   """
 
+  import Aiur.Orchestrator.PauseGuard, only: [effective_paused?: 1]
+
   alias Aiur.{CodingAgent, Config, Issue}
-  alias Aiur.Orchestrator.{ControlLifecycle, ControlLifecycleStore, DispatchPolicy, EnvelopeResume, Lifecycle, OptimisticSlots, PressureAdmission, State, StatusReport}
+  alias Aiur.Orchestrator.{ControlLifecycle, ControlLifecycleStore, DispatchPolicy, EnvelopeResume, MachineGrant, OptimisticSlots, PressureAdmission, ResourceEnvelope, SessionCap, State}
+  alias Aiur.Orchestrator.PauseResume.QueuedResumes
 
   @spec max_concurrent_agents() :: map() | :unavailable
-  def max_concurrent_agents, do: max_concurrent_agents(Aiur.Orchestrator)
+  def max_concurrent_agents, do: max_concurrent_agents(Aiur.Project.whereis(Aiur.Orchestrator))
 
-  @spec max_concurrent_agents(GenServer.server()) :: map() | :unavailable
-  def max_concurrent_agents(server) do
+  @spec max_concurrent_agents(GenServer.server(), timeout()) :: map() | :unavailable
+  def max_concurrent_agents(server, timeout_ms \\ 5_000) do
     if GenServer.whereis(server) do
-      GenServer.call(server, :max_concurrent_agents, 5_000)
+      GenServer.call(server, :max_concurrent_agents, timeout_ms)
     else
       :unavailable
     end
@@ -22,7 +25,7 @@ defmodule Aiur.Orchestrator.Slots do
 
   @spec adjust_max_concurrent_agents(integer()) :: {:ok, map()} | {:error, term()}
   def adjust_max_concurrent_agents(delta),
-    do: adjust_max_concurrent_agents(Aiur.Orchestrator, delta)
+    do: adjust_max_concurrent_agents(Aiur.Project.whereis(Aiur.Orchestrator), delta)
 
   @spec adjust_max_concurrent_agents(GenServer.server(), integer()) ::
           {:ok, map()} | {:error, term()}
@@ -31,7 +34,7 @@ defmodule Aiur.Orchestrator.Slots do
 
   @spec set_max_concurrent_agents(pos_integer()) :: {:ok, map()} | {:error, term()}
   def set_max_concurrent_agents(next),
-    do: set_max_concurrent_agents(Aiur.Orchestrator, next)
+    do: set_max_concurrent_agents(Aiur.Project.whereis(Aiur.Orchestrator), next)
 
   @spec set_max_concurrent_agents(GenServer.server(), pos_integer()) ::
           {:ok, map()} | {:error, term()}
@@ -46,43 +49,35 @@ defmodule Aiur.Orchestrator.Slots do
   @spec adjust_max_concurrent_agents_call(State.t(), integer()) ::
           {:reply, {:ok, map()}, State.t()}
   def adjust_max_concurrent_agents_call(%State{} = state, delta) when is_integer(delta) do
-    next = max(max_concurrent_agent_limit(state) + delta, 1)
-    apply_session_max_concurrent_agents(state, next)
+    SessionCap.serialized(state, &apply_session_max_concurrent_agents(&1, max(max_concurrent_agent_limit(&1) + delta, 1)))
   end
 
   @spec set_max_concurrent_agents_call(State.t(), pos_integer()) ::
           {:reply, {:ok, map()}, State.t()}
   def set_max_concurrent_agents_call(%State{} = state, next)
       when is_integer(next) and next > 0 do
-    apply_session_max_concurrent_agents(state, next)
+    SessionCap.serialized(state, &apply_session_max_concurrent_agents(&1, next))
   end
 
   @spec apply_session_max_concurrent_agents(State.t(), pos_integer()) ::
-          {:reply, {:ok, map()}, State.t()}
+          {:reply, {:ok, map()} | {:error, term()}, State.t()}
   def apply_session_max_concurrent_agents(%State{session_max_concurrent_agents: next} = state, next) when is_integer(next) do
     {:reply, {:ok, max_concurrent_agent_status(state)}, state}
   end
 
   def apply_session_max_concurrent_agents(%State{} = state, next) when is_integer(next) do
-    previous = max_concurrent_agent_limit(state)
-
     case ControlLifecycleStore.update_checked(&%{&1 | max_agents: next}) do
       :ok ->
-        state = Map.put(state, :session_max_concurrent_agents, next)
-        apply_session_max_concurrent_agents_after_persist(state, previous, next)
+        state = SessionCap.adopt(state, next)
+        {:reply, {:ok, max_concurrent_agent_status(state)}, state}
 
       {:error, reason} ->
         {:reply, {:error, {:persistence_failed, reason}}, state}
     end
   end
 
-  defp apply_session_max_concurrent_agents_after_persist(state, previous, next) do
-    # Reschedule only; never run the tracker poll inline in this control call (#2137).
-    state = if next > previous, do: Lifecycle.wake_tick(state), else: state
-
-    StatusReport.notify_dashboard(state)
-    {:reply, {:ok, max_concurrent_agent_status(state)}, state}
-  end
+  @spec clear_session_override(State.t(), term()) :: {:ok, State.t()} | {:error, term()}
+  defdelegate clear_session_override(state, configured), to: SessionCap, as: :clear
 
   defp control_api_call(server, request) do
     if GenServer.whereis(server) do
@@ -148,7 +143,7 @@ defmodule Aiur.Orchestrator.Slots do
     hosts
     |> Enum.with_index()
     |> Enum.min_by(fn {host, index} ->
-      {running_worker_host_count(state.running, host), index}
+      {worker_host_load(state, host, nil), index}
     end)
     |> elem(0)
   end
@@ -157,7 +152,7 @@ defmodule Aiur.Orchestrator.Slots do
   def running_worker_host_count(running, worker_host)
       when is_map(running) and is_binary(worker_host) do
     Enum.count(running, fn
-      {_issue_id, %{worker_host: ^worker_host} = entry} -> State.active_running_entry?(entry)
+      {_issue_id, %{worker_host: ^worker_host} = entry} -> State.live_active_running_entry?(entry)
       _ -> false
     end)
   end
@@ -172,15 +167,17 @@ defmodule Aiur.Orchestrator.Slots do
     select_worker_host(state, preferred_worker_host) != :no_worker_capacity
   end
 
-  @spec worker_host_slots_available?(State.t(), String.t()) :: boolean()
-  def worker_host_slots_available?(%State{} = state, worker_host) when is_binary(worker_host) do
+  @spec worker_host_slots_available?(State.t(), String.t(), term()) :: boolean()
+  def worker_host_slots_available?(%State{} = state, worker_host, except_id \\ nil) when is_binary(worker_host) do
     case Config.settings!().worker.max_concurrent_agents_per_host do
-      limit when is_integer(limit) and limit > 0 ->
-        running_worker_host_count(state.running, worker_host) < limit
-
-      _ ->
-        true
+      limit when is_integer(limit) and limit > 0 -> worker_host_load(state, worker_host, except_id) < limit
+      _ -> true
     end
+  end
+
+  defp worker_host_load(state, host, except_id) do
+    running_worker_host_count(state.running, host) +
+      pending_resume_count(state, except_id, &(Map.get(&1, :worker_host) == host))
   end
 
   # `--max-agents N` at launch lands in `:max_concurrent_agents_override`
@@ -203,17 +200,17 @@ defmodule Aiur.Orchestrator.Slots do
 
   @spec max_concurrent_agent_limit(State.t()) :: pos_integer()
   def max_concurrent_agent_limit(%State{} = state) do
-    cond do
-      is_integer(state.session_max_concurrent_agents) and state.session_max_concurrent_agents > 0 ->
-        state.session_max_concurrent_agents
+    case SessionCap.value(state) do
+      session when is_integer(session) and session > 0 ->
+        if ResourceEnvelope.enabled?(state), do: min(configured_limit(state), session), else: session
 
-      is_integer(state.max_concurrent_agents) and state.max_concurrent_agents > 0 ->
-        state.max_concurrent_agents
-
-      true ->
-        Config.max_concurrent_agents()
+      _unset ->
+        configured_limit(state)
     end
   end
+
+  defp configured_limit(%{max_concurrent_agents: n}) when is_integer(n) and n > 0, do: n
+  defp configured_limit(_state), do: Config.max_concurrent_agents()
 
   @spec effective_concurrent_agent_limit(State.t()) :: pos_integer()
   def effective_concurrent_agent_limit(%State{} = state) do
@@ -235,10 +232,13 @@ defmodule Aiur.Orchestrator.Slots do
     Map.merge(PressureAdmission.status_sample(sample), %{
       active: active,
       paused: State.paused_running_count(state.running),
+      paused_reservations: paused_reservations(state.running),
       reserved_paused: reserved_paused,
       occupied: active + reserved_paused,
       configured: state.max_concurrent_agents || Config.max_concurrent_agents(),
       max: max,
+      # Resource mode clips max to the configured cap; report the operator's raw session value.
+      session_max: SessionCap.value(state) || max,
       effective: effective_concurrent_agent_limit(state),
       available: available_slots(state),
       optimistic: OptimisticSlots.status(state),
@@ -248,6 +248,7 @@ defmodule Aiur.Orchestrator.Slots do
       dispatch_cycle_stage: state.dispatch_cycle_stage,
       dispatch_hold: dispatch_hold_status(state, System.monotonic_time(:millisecond)),
       dispatch_selection_hold: state.dispatch_selection_hold,
+      dispatch_selections: state.dispatch_selections,
       load_discount_reason: Map.get(sample, :load_discount_reason, :unavailable),
       load_daemon_nice: Map.get(sample, :load_daemon_nice, :unavailable),
       gate_signal: Map.get(sample, :gate_signal, :unavailable),
@@ -256,10 +257,34 @@ defmodule Aiur.Orchestrator.Slots do
       load_threshold: Map.get(sample, :load_threshold),
       schedulers: Map.get(sample, :schedulers),
       queued_demand?: queued_dispatch_demand?(state),
-      session_override?: is_integer(state.session_max_concurrent_agents),
+      session_override?: session_limit_binding?(state, max),
       draining?: active > max
     })
-    |> Map.merge(EnvelopeResume.status(state.load_envelope_state, effective_concurrent_agent_limit(state), max))
+    |> Map.merge(envelope_status(state, max))
+  end
+
+  defp paused_reservations(running) do
+    Enum.flat_map(running, fn {_id, entry} ->
+      if State.paused_running_entry?(entry) and State.reserved_paused_running_count(%{"entry" => entry}) > 0 do
+        paused_reservation_time(entry)
+      else
+        []
+      end
+    end)
+  end
+
+  defp paused_reservation_time(%{paused_at: %DateTime{} = paused_at}), do: [paused_at]
+  defp paused_reservation_time(_entry), do: []
+
+  defp session_limit_binding?(state, limit) do
+    is_integer(SessionCap.value(state)) and (not ResourceEnvelope.enabled?(state) or limit < configured_limit(state))
+  end
+
+  defp envelope_status(state, max) do
+    case state.load_envelope_state[:resources] do
+      %{binding: binding} -> %{resource_binding: binding}
+      _legacy -> EnvelopeResume.status(state.load_envelope_state, effective_concurrent_agent_limit(state), max)
+    end
   end
 
   @spec dispatch_hold_status(State.t(), integer()) :: map()
@@ -284,16 +309,13 @@ defmodule Aiur.Orchestrator.Slots do
     DispatchPolicy.queued_dispatch_demand?(Map.values(state.last_polled_issues), state)
   end
 
-  # Deliberate/Executor pauses keep their slot reserved so the polling loop
-  # cannot auto-claim replacement work. CI-wait, dependency-blocked, and
-  # duration-capped pauses are the exception: the daemon owns those waits (or
-  # the agent has simply hit its time cap and is parked for review), so the
-  # parked runner releases normal dispatch capacity (#2329).
+  # Previously reserved slots become available after 30 minutes. A submitted
+  # resume retains its new admission slot until the worker acknowledges it.
   @spec used_slots(State.t()) :: non_neg_integer()
   def used_slots(%State{} = state), do: used_slots(state, state.running)
 
   defp used_slots(state, running) do
-    State.active_running_count(running) + pending_rework_claims(state) + State.reserved_paused_running_count(running) + pending_resume_slots(state, running)
+    State.live_active_running_count(running) + pending_rework_claims(state) + State.reserved_paused_running_count(running) + pending_resume_slots(state, running)
   end
 
   # Active agents plus rework claims whose tracker write is still in flight.
@@ -301,17 +323,26 @@ defmodule Aiur.Orchestrator.Slots do
   # check, so it must hold its slot from the moment it is claimed (#4683).
   @spec active_slots(State.t()) :: non_neg_integer()
   def active_slots(%State{} = state) do
-    State.active_running_count(state.running) + pending_rework_claims(state)
+    State.live_active_running_count(state.running) + pending_rework_claims(state)
   end
 
   # Correlated resumes can be accepted before the worker confirms :working.
   # Reserve admission capacity without counting the still-paused worker as active.
   defp pending_resume_slots(state, running) do
     Enum.count(running, fn {id, entry} ->
-      State.paused_running_entry?(entry) and
-        match?(%{action: :resume}, ControlLifecycle.current_pending(state.control_lifecycle, id)) and
+      pending_resume?(state, id, entry) and
         State.reserved_paused_running_count(%{id => entry}) == 0
     end)
+  end
+
+  @spec pending_resume_count(State.t(), term(), (map() -> boolean())) :: non_neg_integer()
+  def pending_resume_count(state, except_id, predicate) do
+    Enum.count(state.running, fn {id, entry} -> id != except_id and pending_resume?(state, id, entry) and predicate.(entry) end)
+  end
+
+  defp pending_resume?(state, id, entry) do
+    State.paused_running_entry?(entry) and
+      match?(%{action: :resume}, ControlLifecycle.current_pending(state.control_lifecycle, id))
   end
 
   defp pending_rework_claims(%State{tracker_tasks: tasks}) when is_map(tasks),
@@ -322,7 +353,7 @@ defmodule Aiur.Orchestrator.Slots do
   # A worker that replaces the issue's own entry (backend or account swap)
   # inherits whatever slot that entry holds and needs a free one otherwise.
   @spec replacement_slot_available?(State.t(), term()) :: boolean()
-  def replacement_slot_available?(%State{globally_paused: true}, _issue_id), do: false
+  def replacement_slot_available?(%State{} = s, _issue_id) when effective_paused?(s), do: false
 
   def replacement_slot_available?(%State{} = state, issue_id),
     do: effective_concurrent_agent_limit(state) > used_slots(state, Map.delete(state.running, issue_id))
@@ -331,43 +362,85 @@ defmodule Aiur.Orchestrator.Slots do
   # workers plus every *other* paused entry still reserving a slot (#4694).
   @spec resume_fleet_slot_available?(State.t(), map()) :: boolean()
   def resume_fleet_slot_available?(%State{} = state, running_entry) do
-    others = Map.delete(state.running, get_in(running_entry, [:issue, Access.key(:id)]))
-    used_slots(state, others) < effective_concurrent_agent_limit(state)
+    if holds_paused_reservation?(running_entry) do
+      active_slots(state) < effective_concurrent_agent_limit(state)
+    else
+      others = Map.delete(state.running, get_in(running_entry, [:issue, Access.key(:id)]))
+      used_slots(state, others) < effective_concurrent_agent_limit(state)
+    end
   end
+
+  defp holds_paused_reservation?(%{issue: %{id: issue_id}} = running_entry) do
+    State.reserved_paused_running_count(%{issue_id => running_entry}) > 0
+  end
+
+  defp holds_paused_reservation?(_running_entry), do: false
 
   @spec available_slots(State.t()) :: non_neg_integer()
-  def available_slots(%State{globally_paused: true}), do: 0
+  def available_slots(%State{} = s) when effective_paused?(s), do: 0
 
   def available_slots(%State{} = state) do
-    max(effective_concurrent_agent_limit(state) - used_slots(state), 0)
+    max(min(effective_concurrent_agent_limit(state) - used_slots(state), MachineGrant.headroom()), 0)
   end
 
-  @spec resume_worker_slot_available?(State.t(), term()) :: boolean()
-  def resume_worker_slot_available?(%State{} = state, worker_host) when is_binary(worker_host) do
-    worker_host_slots_available?(state, worker_host)
+  # Resumes awaiting their worker's acknowledgement become active agents, so a
+  # manual start counts them too.
+  @spec manual_active_slot_available?(State.t()) :: boolean()
+  def manual_active_slot_available?(state) do
+    limit = if ResourceEnvelope.enabled?(state), do: effective_concurrent_agent_limit(state), else: max_concurrent_agent_limit(state)
+    active_slots(state) + pending_resume_count(state, nil, fn _entry -> true end) < limit
   end
 
-  def resume_worker_slot_available?(%State{}, _worker_host), do: true
+  @spec resume_worker_slot_available?(State.t(), term(), term()) :: boolean()
+  def resume_worker_slot_available?(state, worker_host, except_id \\ nil)
+
+  def resume_worker_slot_available?(%State{} = state, worker_host, except_id) when is_binary(worker_host),
+    do: worker_host_slots_available?(state, worker_host, except_id)
+
+  def resume_worker_slot_available?(%State{}, _worker_host, _except_id), do: true
 
   @spec dispatch_slots_available?(Issue.t(), State.t()) :: boolean()
-  def dispatch_slots_available?(%Issue{} = issue, %State{} = state) do
-    reservation_limit = Map.get(state.priority_dispatch_reservations, issue.id)
+  def dispatch_slots_available?(%Issue{} = issue, %State{} = state), do: dispatch_slots_decline(issue, state) == nil
 
-    fleet_slot_available? =
-      if is_integer(reservation_limit),
-        do: used_slots(state) < min(reservation_limit, max_concurrent_agent_limit(state)),
-        else: available_slots(state) > slot_waiters(state, issue.id)
-
-    fleet_slot_available? and DispatchPolicy.state_slots_available?(issue, state)
+  # Names the counter that refused a slot, so a decline never reads
+  # `fleet_capacity` when the machine grant refused (#8276).
+  @spec dispatch_slots_decline(Issue.t(), State.t()) :: nil | :machine_capacity | :fleet_capacity
+  def dispatch_slots_decline(%Issue{} = issue, %State{} = state) do
+    case Map.get(state.priority_dispatch_reservations, issue.id) do
+      # The reserved rebase slot sits outside the fleet limit (#8801).
+      :rebase -> rebase_slot_decline(state)
+      reservation_limit -> limited_slots_decline(issue, state, reservation_limit)
+    end
   end
 
-  # A usage-limit pause releases its slot, but once it is ready to reroute or
-  # resume it gets the next free one ahead of new work (#5788).
+  defp rebase_slot_decline(%State{} = s) when effective_paused?(s), do: :fleet_capacity
+  defp rebase_slot_decline(_state), do: if(MachineGrant.headroom() <= 0, do: :machine_capacity)
+
+  defp limited_slots_decline(issue, state, reservation_limit) do
+    reserved? = is_integer(reservation_limit) and not ResourceEnvelope.enabled?(state)
+    local_free = if reserved?, do: min(reservation_limit, max_concurrent_agent_limit(state)) - used_slots(state), else: local_available_slots(state)
+    waiters = if reserved?, do: 0, else: slot_waiters(state, issue.id)
+
+    cond do
+      local_free <= waiters -> :fleet_capacity
+      MachineGrant.headroom() <= waiters -> :machine_capacity
+      true -> nil
+    end
+  end
+
+  defp local_available_slots(%State{} = s) when effective_paused?(s), do: 0
+  defp local_available_slots(%State{} = state), do: effective_concurrent_agent_limit(state) - used_slots(state)
+
+  # Ready resumes get the next free slots ahead of normal dispatch (#5788).
   defp slot_waiters(state, issue_id) do
     Enum.count(state.running, fn {id, entry} ->
-      id != issue_id and Map.get(entry, :awaiting_fleet_slot) == true and State.paused_running_entry?(entry) and
-        Map.get(entry, :paused_reason) == :usage_limit_exhausted
+      id != issue_id and (usage_limit_waiter?(entry) or QueuedResumes.ready?(state, entry))
     end)
+  end
+
+  defp usage_limit_waiter?(entry) do
+    Map.get(entry, :awaiting_fleet_slot) == true and State.paused_running_entry?(entry) and
+      Map.get(entry, :paused_reason) == :usage_limit_exhausted
   end
 
   # Names the counter that refused a resume, for the operator-facing reason.

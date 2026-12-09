@@ -6,21 +6,34 @@ defmodule AiurWeb.Streamdeck.Deck.Meters do
   alias AiurWeb.OperatorControlCenter.RedactedMeterSource
   alias AiurWeb.Streamdeck.Deck.MeterDetail
 
+  @doc "Provider-keyed readings, excluding the separate API rows."
+  @spec providers(map()) :: map()
+  def providers(usage), do: Map.drop(usage, [:apis, "apis"])
+
   @spec read(keyword()) :: map()
   def read(opts \\ []) do
     load = EndpointConfig.get(:streamdeck_usage_load_fun) || (&Usage.load/2)
     inputs = load.(:streamdeck, Keyword.put(opts, :meter_source, RedactedMeterSource))
-    block = Usage.block({:ok, :streamdeck}, inputs, Keyword.get(opts, :now, DateTime.utc_now()))
+    now = Keyword.get(opts, :now, DateTime.utc_now())
+    # The deck keys meters by family position, so every family keeps its row here.
+    block = Usage.block({:ok, :streamdeck}, Map.put(inputs, :configured, inputs.families), now)
 
     inputs.families
     |> Usage.order_families()
     |> Enum.zip(block.providers)
     |> Map.new(fn {family, row} -> {Atom.to_string(family), meter(family, row, inputs.accounts)} end)
+    |> Map.put("apis", for(row <- block.apis, row.lines != nil, do: api(row, DateTime.to_unix(now, :millisecond))))
   end
 
-  @doc "Provider readings, excluding the separate API-credit summary."
-  @spec providers(map()) :: map()
-  def providers(usage), do: Map.delete(usage, "apis")
+  defp api(row, now_ms) do
+    lines =
+      Enum.map(row.lines, fn line ->
+        %{tag: line.tag, remaining_percent: remaining(line, 0), reset_at: line.reset_at, hold_until: line.hold_until, tip: Enum.map_join(line.tip, " · ", &Enum.join(&1, ": "))}
+      end)
+
+    age = if is_integer(row.observed_at), do: max(div(now_ms - row.observed_at, 1000), 0)
+    %{name: row.name, lines: lines, stale: row.stale, observed_at: row.observed_at, age_seconds: age}
+  end
 
   @spec detail(String.t(), keyword()) :: map()
   def detail(provider, opts \\ []) do
@@ -42,17 +55,26 @@ defmodule AiurWeb.Streamdeck.Deck.Meters do
   defp meter(family, row, accounts) do
     names = row.accounts || if(family == :claude, do: Enum.sort(Map.keys(accounts)))
     {index, label} = closest(%{row | accounts: names})
-    windows = if row.none, do: %{}, else: windows(row, index)
+    # Several logins and no reading from any of them is unknown, not an observed empty meter.
+    unread? = row.accounts != nil and label == nil
+    row = for_login(row, index, label)
+    windows = if row.none or unread?, do: %{}, else: windows(row, index)
 
     %{
       "provider" => Atom.to_string(family),
-      "state" => if(row.none or map_size(windows) == 0, do: "unknown", else: "observed"),
+      "state" => if(map_size(windows) == 0, do: "unknown", else: "observed"),
       "freshness" => if(row.stale, do: "stale", else: "fresh"),
       "summary_label" => label,
-      "reason" => row.note,
+      "reason" => if(unread?, do: unread_reason(row), else: row.note),
       "windows" => windows
     }
   end
+
+  # Cached readings can be old while the provider card is not marked stale.
+  defp for_login(row, _index, nil), do: row
+  defp for_login(row, index, _label), do: %{row | stale: row.stale or Enum.at((row.session || %{})[:states] || [], index) == "stale"}
+
+  defp unread_reason(row), do: Enum.find((row.session || %{})[:notes] || [], "Awaiting first observation", & &1)
 
   defp closest(%{accounts: names} = row) when is_list(names) and names != [] do
     observed =
@@ -84,8 +106,10 @@ defmodule AiurWeb.Streamdeck.Deck.Meters do
     Map.new(
       for slot <- [:session, :weekly], window = row[slot], window != nil do
         value = remaining(window, index)
+        # A split row shows the chosen login's own reset, never the earliest of all logins.
+        reset_at = Enum.at(Map.get(window, :resets, [window.reset_at]), index)
 
-        {Atom.to_string(slot), window(value, reset(window.reset_at), row.stale)}
+        {Atom.to_string(slot), window(value, reset(reset_at), row.stale)}
       end
     )
   end

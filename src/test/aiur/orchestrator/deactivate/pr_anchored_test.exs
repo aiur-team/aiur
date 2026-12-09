@@ -247,10 +247,11 @@ defmodule Aiur.Orchestrator.Deactivate.PrAnchoredTest do
         {:DOWN, ^ref, :process, ^agent_pid, :killed} -> :ok
       end
 
-      # The pr-<pr#> workspace is gone — no orphan left behind. The save and
-      # delete run in a task (#2743).
-      assert_receive {:workspace_cleanup_finished, "pr-77", :ok}, 10_000
-      refute File.exists?(pr_workspace)
+      # Even though this PR is closed, cleanup also needs a successful check
+      # that no other open PR uses the ticket branch. This test has no GitHub
+      # credentials, so the guard must fail closed and preserve the workspace.
+      assert_receive {:workspace_cleanup_finished, "pr-77", {:skipped, :pull_request_state_unavailable}}, 10_000
+      assert File.dir?(pr_workspace)
     end
 
     test "a PR-anchored agent whose PR closed clears its persisted resume handle",

@@ -8,9 +8,10 @@ defmodule Aiur.Events.Export.WiringTest do
       opts = [interactive_cli?: interactive?, headless?: not interactive?, dashboard?: dashboard?]
       disabled = Aiur.Application.child_specs(opts ++ [export_enabled?: false])
       enabled = Aiur.Application.child_specs(opts ++ [export_enabled?: true])
-      assert [{Exporter, callbacks}, Aiur.BuildOrder.History.LabelBackfill] = Enum.take(enabled, -2)
+      export_children = Enum.drop_while(enabled, &(!match?({Exporter, _}, &1)))
+      assert [{Exporter, callbacks}, Aiur.BuildOrder.History.LabelBackfill, Aiur.Orchestrator.UnresponsiveWatchdog | _] = export_children
       assert is_function(callbacks[:on_unavailable], 1)
-      assert is_function(callbacks[:on_appended], 2)
+      assert is_function(callbacks[:on_appended], 3)
       assert Enum.reject(enabled, &match?({Exporter, _}, &1)) == disabled
       refute Enum.any?(disabled, &match?({Exporter, _}, &1))
     end

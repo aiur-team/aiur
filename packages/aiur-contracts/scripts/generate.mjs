@@ -20,16 +20,34 @@ const outputs = [
     refs: ['capabilities.v1.schema.json', 'capability-error.v1.schema.json'],
   },
   {
-    name: 'StatusContract',
+    name: 'AgentsContract',
+    target: new URL('../src/agents.generated.ts', import.meta.url),
+    refs: ['agents.v1.schema.json'],
+  },
+  {
+    name: 'CapacityContract',
+    target: new URL('../src/capacity.generated.ts', import.meta.url),
+    refs: ['capacity.v1.schema.json'],
+  },
+  {
+    name: 'UsageAccountingContract',
+    target: new URL('../src/usage-accounting.generated.ts', import.meta.url),
+    refs: ['usage-accounting.v1.schema.json'],
+  },
+  {
+    name: 'StatusResponseContract',
     target: new URL('../src/status.generated.ts', import.meta.url),
     refs: [
-      'agents.v1.schema.json',
       'status.v1.schema.json',
       'ticket.v1.schema.json',
       'ticket-cancel.v1.schema.json',
       'ticket-usage.v1.schema.json',
-      'ticket-progress.v1.schema.json',
     ],
+  },
+  {
+    name: 'TicketProgressContract',
+    target: new URL('../src/ticket-progress.generated.ts', import.meta.url),
+    refs: ['ticket-progress.v1.schema.json'],
   },
   {
     name: 'OutboundEvent',
@@ -43,6 +61,11 @@ const outputs = [
       'ticket-decision-event.v1.schema.json',
     ],
     ignoreMinAndMaxItems: true,
+  },
+  {
+    name: 'BuildOrderContract',
+    target: new URL('../src/build-order.generated.ts', import.meta.url),
+    refs: ['build-order.v1.schema.json'],
   },
   {
     name: 'TicketSpendCapContract',

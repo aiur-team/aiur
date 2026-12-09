@@ -1,5 +1,7 @@
 # Tracker and polling configuration
 
+Elixir consumers can read GitHub and Linear issues with explicit settings through the [standalone tracker backend](https://github.com/aiur-team/aiur/tree/main/packages/elixir/backends).
+
 ## tracker
 
 The [analysis-ticket exception](/apis/github-auth#who-aiur-trusts) requires a matching open local request and nonce; daemon authorship alone grants no trust.
@@ -25,17 +27,20 @@ The [analysis-ticket exception](/apis/github-auth#who-aiur-trusts) requires a ma
 | `tracker.github.daemon_graphql_limit_per_hour` | integer | 4500 | Hourly billable GraphQL response ceiling for the daemon actor. `0` disables. Raised from 2000 because the guard now books the high-level GraphQL-on-the-wire reads (`gh pr view/list/status/checks`, `gh issue view/list/status`, `gh search issues/prs`, `gh api graphql`) to the GraphQL window, and the App-token daemon alone measures ~3,400-4,300 such requests per hour. |
 | `tracker.github.daemon_search_limit_per_hour` | integer | 600 | Hourly billable ceiling for GitHub's separate `search` pool (`gh search repos/code/commits/users` hit REST `/search/*`, metered at roughly 30 requests per minute rather than 5,000/hour). `0` disables. |
 | `tracker.github.github_app.account` | string | nil | Optional. The GitHub App bot login (`<app-slug>[bot]`) the **daemon** writes as when App credentials are configured (see [GitHub](/apis/github-auth#github-app-authentication)). Set it only when the daemon's identity differs from the agents': an App installation token can never write as `tracker.github.bot_account`, so one key naming both would make every agent-authorship check demand a login no agent holds. Leave it unset for a single-identity install — self-loop suppression, PR command handling and the CODEOWNERS self-include then fall back to `tracker.github.bot_account` exactly as before. Only the login lives here; the App credentials stay in `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID` and `GITHUB_APP_PRIVATE_KEY_PATH`. |
-| `tracker.github.human_mergers` | array | `[]` | Explicit human-only allowlist for post-merge attribution, current-head CHANGES_REQUESTED review routing and the planned `aiur pr merge` command. Reviews from these logins can route tickets to rework independently of `trusted_accounts`. Never inherits CODEOWNERS, bot accounts or dispatch users. |
-| `tracker.github.identity_mode` | string | `separate_account` | Whether the agents post as a login no human uses (`separate_account`) or share the operator's own login (`single_account`). Stated, never inferred: nothing compares `bot_account` against the token's viewer login to guess, because that guess is wrong in both directions and silently changes which comments wake an agent. Under `separate_account` the author login proves authorship and nothing else is needed. Under `single_account` it proves nothing, so Aiur appends an invisible HTML-comment marker to comments it writes and suppresses only comments carrying it — anything unmarked, including every comment posted before this existed, reads as human and wakes the agent. Any other value is rejected at config load. |
+| `tracker.github.human_mergers` | array | `[]` | Explicit human-only allowlist for post-merge attribution, current-head CHANGES_REQUESTED review routing and `aiur pr merge`. Also supplies approvers for `merge_policy.review_policy` when human review is required. Reviews from these logins can route tickets to rework independently of `trusted_accounts`. Never inherits CODEOWNERS, bot accounts or dispatch users. |
+| `tracker.github.identity_mode` | string | `separate_account` | Whether agents post as a separate login (`separate_account`) or share the operator's login (`single_account`). Stated, never inferred. With legacy review rules under `separate_account`, PR merging requires an APPROVED review from a different identity. Under `single_account`, agents and the operator share GitHub permissions, so this mode provides no separate reviewer identity; `aiur pr merge` accepts the operator's `--reviewed-sha` as a self-review attestation because GitHub cannot accept self-approval. Every merge or enqueue posts a COMMENT review at the reviewed head, using the supplied body or a generated attestation naming the SHA; the ledger records the attestation too. A configured `merge_policy.review_policy` takes precedence. Single-account comments written by Aiur carry an invisible marker so they are not mistaken for human wake-ups. Any other value is rejected at config load. |
 | `tracker.github.label_prefix` | string | `agent` | Prefixes lifecycle labels. |
 | `tracker.github.max_inflight` | integer | 4 | Cap on concurrent tracker HTTP requests across all endpoints (1-100). |
 | `tracker.github.max_inflight_per_endpoint` | integer | 2 | Cap on concurrent requests to any single tracker endpoint (1-100). Must not exceed `tracker.github.max_inflight`. |
+| `tracker.github.peer_prefixes` | array of strings | `[]` | Lifecycle prefixes owned by peers. Suppresses orphan alerts for these prefixes. |
 | `tracker.github.planning_call_budget` | integer | 4 | Maximum GitHub planning calls fetched in one cycle. |
 | `tracker.github.planning_page_budget` | integer | 4 | Maximum GitHub planning pages fetched in one cycle. |
 | `tracker.github.planning_root_limit` | integer | 100 | Maximum Build Order planning roots fetched in one cycle. |
+| `tracker.github.publication` | string | `agent` | Who writes branches, pull requests, reviews and ticket comments. `agent` (default): agents push and run `gh` with the machine-user credential file the daemon writes. `daemon`: agents hold no GitHub credential; the daemon removes the credential file at startup and agents publish through the `aiur_publish` tool, which writes with the daemon-held machine-user `GITHUB_TOKEN`, pinned so credential pooling never swaps in the App installation token (a ruleset bypass actor); without that token publication refuses. Restart the daemon after changing it. Any other value is rejected at config load. |
 | `tracker.github.repo` | string | the checkout's `origin` remote | GitHub owner/name used by Aiur. Omitted or left blank, it auto-detects from the `origin` remote of the directory the daemon was launched from — both for the repository Aiur polls and for the repository tracker identities are qualified by, which is what lets several daemons for different repositories share one `~/.aiur/config`. A value that is present but not `owner/name` is rejected rather than auto-detected, so a typo cannot silently redirect a fleet at whatever checkout it happens to run from. Set it explicitly whenever the daemon should track a repository other than its own checkout. |
-| `tracker.github.requests_per_minute` | integer | 300 | Requests per minute shared by every consumer of one GitHub token (1-10000). Keep it above the hourly ceiling divided by 60 so sustained pacing never binds before the hourly ceiling; bursts above it still hold; lower it when GitHub answers with secondary rate limits. |
+| `tracker.github.requests_per_minute` | integer | 300 | Host-local requests per minute shared by consumers of one GitHub token (1-10000). Daemon reads with fresh quota headroom use the [GitHub API budget rules](/apis/github-budgets). |
 | `tracker.github.stagger_ms` | integer | 75 | Delay inserted between tracker requests, in milliseconds (0-5000), so a poll cycle does not burst. |
+| `tracker.github.status_labels` | boolean | false | Write the Beads `status:*` label (`status:open`, `status:in_progress`, `status:blocked`, `status:deferred`) on open issues, derived from the `agent:*` state and hold labels. On, each lifecycle write queues a sync and a paced background pass backfills open issues whose label disagrees. Turn it on only after every daemon that reads these issues runs a build that writes the labels too, or an older build reads a stale status. Turning it on takes effect at the next daemon start; turning it off stops writes at once but leaves the labels already written, which readers still prefer over the `agent:*` labels, so delete the four `status:*` labels from the repository when you turn it off. Single-project mode only: with `projects` configured the key has no effect. |
 | `tracker.github.trusted_accounts` | array | `[]` | Usernames allowed to direct agents. |
 | `tracker.kind` | string | required | Selects `linear`, `github`, or `memory`. |
 | `tracker.linear.api_key` | string | env fallback | Linear API key; `$VAR` resolves from the environment. |
@@ -64,6 +69,10 @@ curl -sS -X POST http://127.0.0.1:PORT/api/v1/memory/issues \
 The next dispatch poll sees the issue and can run it through the configured
 provider. The endpoint returns `404` for any other tracker and `409` for a
 duplicate `id` or `identifier`.
+
+The daemon recognizes live heartbeat prefixes and `label_prefix` entries in the [remote instance registry](/reference/cli-options#remote-instances). Add otherwise unlisted peers to `tracker.github.peer_prefixes`, for example `[agent, nuc]`. Each entry uses letters, digits, dots, underscores or hyphens.
+
+After two minutes of startup grace, the daemon raises one orphan attention per unknown prefix and includes the number of affected open tickets it observed. The alert clears when a complete scan with available ownership data no longer finds orphaned tickets for that prefix.
 
 ## polling
 
@@ -120,7 +129,10 @@ Freshness thresholds follow this cadence. You do not set them separately.
 | Key | Type | Default | Controls | <!-- generated-reference:config-configuration-04 -->
 | --- | --- | --- | --- |
 | `webhooks.poll_widen_factor` | float | 2.0 | Multiplier applied to `polling.interval_seconds` for repos proven webhook-backed. Values below 1.0 are rejected. |
+| `webhooks.relay_allowed_hosts` | list of hostnames or IPs | `[]` | Exact additional HTTPS hosts allowed as webhook relay destinations. |
+| `webhooks.relay_targets` | map of owner/name to peer names | `%{}` | Registered gateway names serving each repo. Set only on the public ingress. |
 | `webhooks.repos` | list of `owner/name` | `[]` | Repos expected to deliver webhooks. A hint only. A listed repo keeps polling at full rate until it actually delivers. |
+| `webhooks.secrets_file` | string | nil | Mode-0600 JSON file mapping lowercase repository names to signing secrets. Unlisted repositories are refused. |
 | `webhooks.silence_threshold_seconds` | integer | 900 | How long a proven repo may go without a delivery before it degrades back to full polling and raises a needs-attention alert. |
 | `webhooks.sweep_interval_seconds` | integer | 60 | How often proven repos are checked for silence. |
 

@@ -4,6 +4,13 @@ defmodule VoiceConverse.AgentFork.OsProcess do
   # process group, so its OS pid is the group id and killing the group also kills grandchildren.
 
   @max_line 4_194_304
+  @on_load :resolve_kill
+  @kill_key {__MODULE__, :kill_executable}
+
+  defp resolve_kill do
+    executable = System.find_executable("kill") || Enum.find(["/bin/kill", "/usr/bin/kill"], &File.regular?/1)
+    :persistent_term.put(@kill_key, if(executable, do: Path.expand(executable)))
+  end
 
   @spec open(Path.t(), [String.t()], list(), Path.t()) :: {port(), pos_integer() | nil}
   def open(exe, args, env, cwd) do
@@ -37,9 +44,14 @@ defmodule VoiceConverse.AgentFork.OsProcess do
   @spec collect(port(), map(), acc, (map(), acc -> {:cont, acc} | {:halt, term()})) :: term() when acc: term()
   def collect(port, ctx, acc, handler), do: collect(port, ctx, acc, handler, "")
 
-  defp collect(port, %{deadline: deadline, watch: watch} = ctx, acc, handler, buffer) do
-    remaining = max(deadline - System.monotonic_time(:millisecond), 0)
+  defp collect(port, ctx, acc, handler, buffer) do
+    case ctx.deadline - System.monotonic_time(:millisecond) do
+      remaining when remaining > 0 -> collect_message(port, ctx, acc, handler, buffer, remaining)
+      _ -> {:error, :timeout}
+    end
+  end
 
+  defp collect_message(port, %{watch: watch} = ctx, acc, handler, buffer, remaining) do
     receive do
       {^port, {:data, {:noeol, chunk}}} ->
         collect(port, ctx, acc, handler, buffer <> chunk)
@@ -83,17 +95,24 @@ defmodule VoiceConverse.AgentFork.OsProcess do
   end
 
   defp read_all(port, deadline, acc) do
+    case deadline - System.monotonic_time(:millisecond) do
+      remaining when remaining > 0 -> read_output(port, deadline, acc, remaining)
+      _ -> {:error, :timeout}
+    end
+  end
+
+  defp read_output(port, deadline, acc, remaining) do
     receive do
       {^port, {:data, {:eol, chunk}}} -> read_all(port, deadline, [acc, chunk, ?\n])
       {^port, {:data, {:noeol, chunk}}} -> read_all(port, deadline, [acc, chunk])
       {^port, {:exit_status, status}} -> {:ok, IO.iodata_to_binary(acc), status}
     after
-      max(deadline - System.monotonic_time(:millisecond), 0) -> {:error, :timeout}
+      remaining -> {:error, :timeout}
     end
   end
 
   @doc """
-  Kills the child's whole process group and closes the port. The kill is sent even after the
+  Attempts to kill the child's whole process group and closes the port. The kill is sent even after the
   child exited: its grandchildren (a stray tool or hook process) may still be in the group, and
   the group id is not reused while any of them lives. Only after the group is empty could a new
   group leader get the same id; the kill follows the exit at once, so that window is accepted.
@@ -115,7 +134,13 @@ defmodule VoiceConverse.AgentFork.OsProcess do
   def kill_group(nil), do: :ok
 
   def kill_group(os_pid) do
-    System.cmd("kill", ["-s", "KILL", "--", "-#{os_pid}"], stderr_to_stdout: true)
+    if executable = :persistent_term.get(@kill_key) do
+      System.cmd(executable, ["-s", "KILL", "--", "-#{os_pid}"], stderr_to_stdout: true)
+    end
+
     :ok
+  rescue
+    error in ErlangError ->
+      if error.original in [:enoent, :eacces], do: :ok, else: reraise(error, __STACKTRACE__)
   end
 end

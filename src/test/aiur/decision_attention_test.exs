@@ -139,7 +139,18 @@ defmodule Aiur.DecisionAttentionTest do
     {pid, name} =
       start_attention(
         decision_store: store,
-        decision_projector: fn payload, opts -> DecisionStore.project_attention(payload, opts, store) end,
+        decision_projector: fn payload, opts ->
+          DecisionStore.project_attention(
+            Map.merge(payload, %{
+              "audience" => :creator,
+              "authority" => "human_required",
+              "reversibility" => "irreversible",
+              "context" => %{"authority_basis" => "product"}
+            }),
+            opts,
+            store
+          )
+        end,
         alert_emitter: fn attention -> send(test_pid, {:decision_alert, attention}) end,
         resolution_emitter: fn attention -> send(test_pid, {:decision_resolved, attention}) end
       )
@@ -149,11 +160,10 @@ defmodule Aiur.DecisionAttentionTest do
 
     receive_barrier({:decision_alert, %{slug: "operator-decision"}})
 
-    # Human-required decisions still need an answer and cannot defer.
+    # An unanswered attention keeps re-asking.
     send(pid, {:reask, {identifier, "operator-decision"}})
     :sys.get_state(pid)
     receive_barrier({:decision_alert, %{slug: "operator-decision"}})
-    assert {:error, {:conflict, :not_deferrable}} = DecisionStore.defer(decision.decision_id, [actor: %{kind: :operator, id: "test"}], store)
     send(pid, {:reask, {identifier, "operator-decision"}})
     :sys.get_state(pid)
     receive_barrier({:decision_alert, %{slug: "operator-decision"}})

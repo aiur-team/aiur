@@ -89,31 +89,29 @@ defmodule Aiur.Commands.ExecutorAnswerGuardsTest do
     assert File.read!(ctx.journal) == before
   end
 
-  test "relay cannot answer an Executor Command and the CLI names direct human surfaces", ctx do
+  test "the Executor can record the operator's quoted answer to its own Command", ctx do
     decision = request(ctx.store, :executor)
     before = File.read!(ctx.journal)
 
-    assert {:error, {:answer_invalid, :relay_on_executor_command}} =
-             DecisionStore.answer(decision.decision_id, relay_payload("relay-answer"), actor(:operator_relayed), ctx.store)
+    assert {:error, {:answer_invalid, {:operator_quote, :missing}}} =
+             DecisionStore.answer(decision.decision_id, Map.put(payload("missing-quote"), :relayed_by, "executor"), actor(:operator_relayed), ctx.store)
 
-    error =
-      capture_io(:stderr, fn ->
-        assert OperatorRelayCLI.answer(
-                 [
-                   decision_id: decision.decision_id,
-                   expected_version: 1,
-                   option_id: "yes",
-                   quote: "Ship",
-                   relayed_by: "executor",
-                   idempotency_key: "relay-cli"
-                 ],
-                 decision_store: ctx.store
-               ) == 1
-      end)
-
-    assert error =~ "this Command was raised by the Executor"
-    assert error =~ "dashboard, Stream Deck or phone"
     assert File.read!(ctx.journal) == before
+
+    quote = "  Ship it.\n"
+
+    capture_io(fn ->
+      assert OperatorRelayCLI.answer(
+               [decision_id: decision.decision_id, auto_current: true, option_id: "yes", quote: quote, relayed_by: "executor"],
+               decision_store: ctx.store
+             ) == 0
+    end)
+
+    assert {:ok, %{answer: answer}} = DecisionStore.get(decision.decision_id, ctx.store)
+    assert answer.selected_option_id == "yes"
+    assert %{kind: :operator_relayed, id: "executor"} = answer.actor
+    assert answer.relayed_by == "executor"
+    assert answer.operator_quote == quote
   end
 
   for operation <- [:revise, :supersede], kind <- [:executor, :operator_relayed] do
@@ -131,9 +129,12 @@ defmodule Aiur.Commands.ExecutorAnswerGuardsTest do
       before = File.read!(ctx.journal)
       revision = relay_payload("relay-revision") |> Map.merge(%{expected_action_id: accepted.action_id, expected_revision_sequence: 0})
 
-      expected = if unquote(kind) == :executor, do: {:executor_scope, :executor_originated}, else: :relay_on_executor_command
+      expected =
+        if unquote(kind) == :executor,
+          do: {:answer_invalid, {:executor_scope, :executor_originated}},
+          else: {:conflict, {:direct_operator_answer, accepted.action_id}}
 
-      assert {:error, {:answer_invalid, ^expected}} =
+      assert {:error, ^expected} =
                apply(DecisionStore, unquote(operation), [decision.decision_id, revision, actor(unquote(kind)), ctx.store])
 
       assert {:ok, current} = DecisionStore.get(decision.decision_id, ctx.store)

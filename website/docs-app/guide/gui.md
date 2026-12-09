@@ -30,9 +30,9 @@ Use the browser when you need interactive detail; use the paired command when te
 | --- | --- | --- |
 | **Build** | `/` is the continuous build timeline; `/build` is a live alias. [Continuous build history](/concepts/build-history) describes its sections, views, ticket modal and usage strip. Old Build Order links redirect here: `/build-orders/<root>` opens the home focused on the root's imported feature `bo-<root>`. | none; `aiur agents`, `aiur queue show` and `aiur feature show` cover its parts |
 | **Units** | CLI fleet inspection; legacy /units URLs redirect to Build. | `aiur units` |
-| **Talk to Executor** | `/voice`, from Home’s Settings menu; provider comparison, delivery receipts and worker conversation voice. | Converse Start and End |
-| **Commands** | `/commands` is the durable decision inbox and each decision's detail. **From Executor** filters inbox rows (`?requester=executor`); Executor requests carry a badge. | `aiur commands` |
-| **Analytics** | `/analytics` shows latest-run telemetry, with restart fallback and optional Build Order scope. It loads while background analysis runs; concurrent cold loads share one retained-summary scan. The source line identifies live or retained data and its age. A notice marks periods without analytics capture. | `aiur analytics` |
+| **Talk to Executor** | `/voice`, from Home’s Settings menu; provider comparison, delivery receipts and worker conversation voice. | none |
+| **Commands** | `/commands` is the durable decision inbox and each decision's detail. Executor requests read **From Executor**; `?requester=executor` limits the inbox to them. | `aiur commands` |
+| **Analytics** | `/analytics` shows latest-run telemetry, with restart fallback and optional Build Order scope from the daemon’s retained graph. It loads while background analysis runs; concurrent cold loads share one retained-summary scan. The source line identifies live or retained data and its age. A notice marks periods without analytics capture. | `aiur analytics` |
 | **Streamdeck** | `/streamdeck` is the browser emulator for the physical Stream Deck + sidecar. | none |
 
 | Route change | Behavior |
@@ -47,20 +47,24 @@ Use the browser when you need interactive detail; use the paired command when te
 
 The operator-facing UI and CLI call these records **Commands**.
 
-The Commands inbox keeps all open Commands visible. Routing chips read **With Executor**,
-**Needs you**, **Needs you and Executor**, or **From Executor**. Older Commands without
-routing facts show **Routing…**. Cards show when they were asked and, after human
-routing, how long they have needed you.
+The Commands inbox keeps all open Commands visible, one compact card each: the ticket
+and title, the question, a **Blocking** pill when it blocks work, and when it was asked.
+Options are radio cards with one primary action.
 
-Use **Needs you**, **With Executor**, **From Executor**, or **Resolved** to filter;
-links preserve `route=needs_you|with_executor|from_executor|resolved`. Open and All
-include unrouted Commands. Resolved Commands appear in the history table.
+**Details** opens the rest: context, the recommendation and its rationale, lifecycle
+status, routing, how long it has needed you, the agent and model, and the version.
+Routing reads **With Executor**, **Needs you**, **Needs you and Executor**, **From
+Executor**, or **Routing…** for older Commands.
+
+Filter with **Needs you**, **With Executor**, **From Executor**, **Blocking** or **All**;
+links keep the filter in the URL. All includes unrouted Commands. Resolved Commands
+appear in the history table.
 
 Only Commands routed to you (including those shared with the Executor) count in the
 banner and navigation badge. Unknown counts display an
 unavailable notice or `—`; partial retained data is labelled partial.
 
-The Executor filter applies to each retained inbox page. Its count is labelled as page-scoped, never a total; partial or unavailable data shows an unknown count. Use **Next retained page** to continue, even when the current page has no matches. Status filter counts and Command history retain their existing scope.
+`?requester=executor` applies to each retained inbox page. Its count is labelled as page-scoped, never a total; partial or unavailable data shows an unknown count. Use **Next retained page** to continue, even when the current page has no matches. Status filter counts and Command history retain their existing scope.
 
 New worker journals recover conversation from the workspace transcript
 when it can be replayed, otherwise from this launch's IssueLog. Recovered
@@ -72,6 +76,10 @@ On `/voice`, the worker conversation drawer offers **Steer · interrupts**,
 **Sync · next turn**, **Async · pings only**, or **Mute · silent**. A different effective mode is
 shown with its reason. Unread counts include the oldest message's age; the
 observation age shows how recently the mode was read.
+
+The worker list includes conversations that are running or have stored history;
+unavailable tickets are omitted, with a count of how many were hidden. Use
+**Previous** and **Next** to page through large lists.
 
 The selector is disabled on read-only dashboards. Conversation input defaults to
 Sync and waits for turn end; Steer delivers mid-turn when supported. Changes wait for confirmation; a concurrent change shows the winning
@@ -122,15 +130,38 @@ List (`?view=list`) shows Live, Planned, Not queued and newest-first History as 
 Ticket rows support keyboard focus. Use **Load earlier day** to fetch more history.
 Unknown values stay explicit, and degraded section headings show their source state and read age.
 
-The Now band shows active agents between history and the plan. It settles at
-the nearest viewport edge; **Live** returns to it. Minimize keeps state counts
+Build order (`?view=build-order`) renders the published `build-order.v1` document — the review and the
+dependency graph — through the `aiur-build-order` package. A `bo-<root>` feature focuses one root;
+otherwise the view shows the whole catalog. Stale and unknown sources render the document's own banner.
+
+Build home intentionally renders two surfaces: Build order is a static review of the published plan,
+while Timeline, Gantt and List stay on the interactive board (scrolling, the Now band, dependency
+chains and time range), which the package does not provide.
+
+The Now band shows active agents between history and the plan, using the same
+card style as the other tickets. It scrolls with the board and pins to the top
+or bottom edge instead of leaving view.
+
+The header counts eligible live and planned tickets toward the remaining total.
+The ETA uses eligible planned tickets. Deferred tickets appear in a separate count.
+
+**Live** scrolls to its place. Minimize keeps state counts
 visible (`live=min`), and a state preset expands it. The clock shows cached
 observation time when stale and `—` when unknown.
 
-Agents in failure back-off carry `agent:retrying` and are counted separately
-from running agents. Labels such as `agent:ci-red` and
+Agents in failure back-off show `agent:retrying` and are counted separately
+from running agents. Waiting reasons such as `agent:ci-red` and
 `agent:paused-usage-limit` appear on cards and in agent-state filters. Tickets
 with spent retry latches have no live agent and are left out of Now.
+
+In List view, a Now row's agent cell ends with the capacity policy's reason for
+its source, the same text `aiur agents` prints, for example
+`codex/default (preferred; 62% left at dispatch, reading 40s old)`. The
+reading is the one taken when the ticket was dispatched.
+
+When the capacity policy allows no source, each queued ticket's card shows a
+`no authorized source` cue; hover it for one clause per held source. In List
+view the same text fills the queued row's agent cell.
 
 The toolbar selects Timeline, Gantt or List and retains the view in the URL.
 
@@ -162,12 +193,13 @@ Each page renders a durable concept whose detail lives in Concepts.
 | --- | --- |
 | Build | [Sections, views, the ticket modal, usage, and unknown states](/concepts/build-history). |
 | Units | CLI fleet inspection; /units redirects to /. |
+| Executor | A footer on every dashboard page: the Executor's state, latest events and conversation. `/executor` opens it. |
 | Commands | [Issues agents flag for the Executor](/concepts/commands). |
 | Build Order | [Planning packs, phases, lanes, and dependencies](/concepts/build-orders). |
 | Analytics | Lifecycle time, CPU, memory, whole-host fleet/build pressure, concurrency, and cost; missing telemetry stays explicit. |
 | Experiments | A separate experiment index and specification detail at `/experiments`; shown when the experiments capability is available. |
 
-A worker holding a native question raises a Command; open Commands to answer it.
+A worker holding a native question reads **Waiting for your answer** on its Build card, ticket header, Stream Deck key and `aiur units` output. The hold age appears alongside it; open the linked Command to answer. On the Stream Deck, focus the ticket and use **Open Command**. The waiting state clears when the answer is delivered or the hold is released.
 
 ### Read fleet and build pressure
 
@@ -187,6 +219,52 @@ build gate limits verification; they do not automatically change the agent cap.
 
 The build-gate scan runs on a reduced cadence and carries the last observation
 forward, so measuring the gate never perturbs a real build acquisition.
+
+### Executor
+
+Every dashboard page ends in an **Executor** footer. Once attached, the footer
+shows harness activity, such as **Working**, **Waiting for input**, or **Idle**,
+and how long ago Aiur last saw it. When the observation expires, the footer
+shows **Status unknown** with the last-seen age. The footer sits above the
+bottom navigation on phones.
+
+The circle button on the right expands the footer into a panel of about 38% of the
+viewport (at most 360px; half the screen on a phone). Press the button again or
+Esc to collapse it. Each browser remembers whether the panel was open.
+
+The expanded status header shows the harness and CLI version, transcript read
+capability and its reason, the wake cursor and pending count, and the Executor
+roster count and current owner.
+
+The header refreshes on Executor hooks and every five seconds. Unavailable
+fields are labeled individually. If the entire status read fails, **Retry**
+refreshes it while history remains available.
+
+**Blockers** lists Executor Commands, open asks, and fleet blockers. Answer
+Commands in the panel on a writable dashboard. Asks show the CLI command to
+resolve them. If one source is unavailable, the others still appear.
+
+**Background agents** lists agents observed for the current attachment, with
+their type, state, age, and latest message when available. The panel reports
+when the harness cannot provide a roster.
+
+The footer also shows recent events and the conversation. **Open full history**
+opens the complete conversation page, with paging and event filters.
+
+Attach with `aiur executor-attach --harness claude` or
+`aiur executor-attach --harness codex`; until then the panel shows that command.
+Before the first hook arrives, it shows **Waiting for the Executor session** and an
+`aiur executor-attach --check` hint for diagnosing attachment and hook failures.
+
+The old `/executor` address opens the footer expanded on Build;
+`/executor?pos=N` opens the full conversation at that recorded position.
+
+Loading, unavailable history, an unreadable transcript and unsupported capture
+stay explicit. Ended or detached sessions keep their recorded history.
+
+A read-only dashboard shows history without a message form. Reasoning stays hidden
+and tool output starts collapsed. See [Conversations](/concepts/conversations)
+for retention and masking.
 
 ## Conversations
 
@@ -324,6 +402,12 @@ Google and passkey sessions also require `AIUR_DASHBOARD_USERNAME` and `AIUR_DAS
 
 After confirming Google and passkey sign-in, set `dashboard_auth.browser_basic_auth: false` and restart Aiur; this setting is read at startup. Machine API clients can use individually revocable bearer tokens created with `aiur token create`; browser routes continue to use sign-in sessions.
 
+### iPhone Home Screen
+
+Use an HTTPS dashboard URL, sign in with Google or a registered passkey, then in Safari choose **Share → Add to Home Screen**. Open Aiur from its icon. The HttpOnly, SameSite=Lax session cookie survives relaunches until sign-out or expiry; its default lifetime is 30 days, controlled by `dashboard_auth.session_max_age_days`.
+
+For standalone use, disable the browser Basic Auth prompt with `dashboard_auth.browser_basic_auth: false` after confirming cookie sign-in. Basic Auth remains available to CLI and API clients. Home and Reload controls stay visible in standalone mode and appear after a LiveView disconnect.
+
 Put remote access behind a private network or trusted reverse proxy and use TLS there; Basic Auth does not encrypt transport.
 
 The supervisor Decision API has a separate bearer credential, `AIUR_SUPERVISOR_TOKEN`. Generate one with `openssl rand -base64 32`, then put `AIUR_SUPERVISOR_TOKEN=<generated-token>` in `~/.aiur/.env` for all projects or the repository `.env` for one project.
@@ -338,7 +422,11 @@ Retained Analytics charts use at most 180 evenly spaced resource observations pe
 
 Full log combines newest runs that fit its bounded projection with current telemetry. Latest-run fallback and Full log decode at most 45 MiB per cold load. The source line reports included runs and omissions, and names skipped newer runs in Latest-run. Analytics is unavailable if none fit; without materialized history, raw files over 1 MiB are unavailable.
 
-The Build page usage strip shows API budgets and provider windows or credits. Bars and labels show what remains: full is 100% left, empty is unusable until reset, with warning colours near empty. Hover or focus a usage line for account details, observation age, GitHub snapshot age, and budget holds.
+The Build page usage strip shows API budgets and provider windows or credits. Bars and labels show what remains: full is 100% left, empty is unusable until reset, with warning colours near empty.
+
+Several logins of one provider are listed [each on its own bar](/concepts/build-history#usage-strip). Hover or focus a usage line for account details, observation age, GitHub snapshot age, and budget holds.
+
+On desktop, while the navigation is expanded, an experimental compact copy of the same APIS and MODELS lines sits at the bottom of the left navigation; hover a row for its reset and details.
 
 Build cards keep agent pause causes distinct: provider usage limits read `Paused · usage limit` with a reset time when the runtime reports one, CI handoffs read `Waiting for CI`, and `Parked` identifies other non-reserving pauses.
 
@@ -346,11 +434,7 @@ Unknown readings stay marked as unobserved; expired windows and stale readings a
 
 ### Read an experiment
 
-Open **Experiments** below Analytics and select an experiment. The shareable
-`/experiments/:id` URL shows its design, windows, hypothesis and registered
-metrics. On a phone, **All experiments** returns to the index. Existing
-experiments remain visible when capture is off; unavailable evidence and store
-errors are shown explicitly.
+Open **Experiments** below Analytics and select an experiment. The shareable `/experiments/:id` URL shows its design, windows, hypothesis and registered metrics. On a phone, **All experiments** returns to the index. Existing experiments remain visible when capture is off; unavailable evidence and store errors are shown explicitly.
 
 Frozen baseline details include the revision, capture time, Aiur version and
 SHA-256 hash. A warning identifies metric packs that changed since the freeze.
@@ -385,82 +469,4 @@ Sample points come from
 frozen snapshots; if none exist, the page says so and shows only stored group
 summaries. Rolling medians appear only when supplied in the stored analysis.
 
-## Open a full conversation
-
-Select **Open in conversation** from a Command with a known conversation position,
-or navigate to `/conversations/:conversation_id`. The worker conversation drawer remains available from `/voice`; the legacy Units board has retired.
-
-A conversation without recorded messages shows **No messages yet**. Until its
-journal exists, it also says **Conversation not found**; storage failures show
-**Conversation unavailable** instead. The first recorded message appears without
-reloading the page.
-
-The event navigation lists progress, pushes, PRs and Commands. Select an event
-to jump to and highlight its transcript position. Filter chips include CI and
-reviews when needed. **Approximate position** means the event was observed near
-that entry; it does not claim an exact causal match.
-
-On phones the event list
-sits above the transcript and scrolls independently.
-
-`/conversations/:conversation_id` opens the durable conversation page. Read-only
-dashboards keep the transcript and event navigation available; sending requires
-writable access and an available listener.
-
-It starts with the latest 50 entries. **Load older**, **Jump to start**,
-and **Load newer** browse earlier history; **Latest entries** returns to the
-live tail.
-
-Agent prose uses Markdown. Executor reasoning rows are hidden; worker reasoning
-and command or tool output start collapsed. Select a summary to expand it.
-
-File edits show diffs. Operator bubbles, session dividers and gap rows keep the
-source and continuity visible. See
-[Reading entries](/concepts/conversations#reading-entries) for masking and
-truncation details.
-
-The page keeps up to 500 entries on screen. When you scroll up,
-new entries show a counter that returns you to the latest page.
-
-The status distinguishes live, idle, ended, continuity unknown and unavailable
-history. Journal failures keep the last readable content with a stale marker
-and observation age. Imported history shows **Earlier history is not available**.
-
-## Read a conversation over HTTP
-
-These read-only routes use dashboard authentication or a read client token,
-including when
-`dashboard_writable` is false. Responses set `Cache-Control: no-store`:
-
-- `GET /api/v1/conversations/resolve?subject=executor`
-- `GET /api/v1/conversations/resolve?subject=worker&owner=OWNER&repository=REPO&identifier=NUMBER`
-- `GET /api/v1/conversations/ID/entries`
-- `GET /api/v1/conversations/ID/sessions`
-- `GET /api/v1/conversations/ID/anchors`
-
-Resolve returns `conversation_id` and `subject`. Worker lookup uses the full
-repository and stored provider identity; multiple conversations matching a
-transferred issue return `409 ambiguous_subject` with `conversation_ids`.
-No matching subject returns `404 subject_not_found`.
-
-Entries default to the last 50 positions in ascending order. Choose one of
-`tail=true`, `from_start=true`, `before=POS`, `after=POS`, or `around=POS`,
-with `limit=1..200` and optional comma-separated `kinds`. Follow `prev_cursor`
-with `before` or `next_cursor` with `after`; null means that direction is
-complete.
-
-Pages include sessions, `head_pos`, `complete_from_start`, and
-`observed_at`. An existing empty conversation returns an empty page with
-`head_pos: 0`; an unknown ID returns `404 conversation_not_found`. Unreadable
-storage returns `503 conversation_unavailable`; invalid cursors or limits
-return 422.
-
-Anchors accept `kinds`, `pos_from` and `pos_to` (inclusive).
-Sessions contain no local source paths.
-
-Conversation text can contain secrets. Body and output are masked by default;
-`reveal=true` is honored only for an authenticated operator connecting from
-loopback. Device principals and client tokens always remain masked. Basic Auth is refused
-on public binds. Treat revealed content as sensitive.
-
-Write verbs return 405; sends continue through the listener path.
+Conversation pages and their read-only HTTP routes are in [GUI conversations](/guide/gui-conversations).

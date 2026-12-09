@@ -14,12 +14,14 @@
     "cap_amount": { "$ref": "#/$defs/amount" },
     "spent_amount": { "oneOf": [{ "$ref": "#/$defs/amount" }, { "type": "null" }] },
     "remaining_amount": { "oneOf": [{ "$ref": "#/$defs/amount" }, { "type": "null" }] },
-    "state": { "enum": ["active", "unavailable", "budget_exhausted"] },
+    "state": { "enum": ["active", "unavailable", "budget_exhausted", "settled"] },
     "end_state": { "enum": [null, "budget_exhausted"] },
     "coverage": { "$ref": "#/$defs/coverage" },
     "authority": { "type": "object", "additionalProperties": true },
     "configured_at": { "type": "string" },
     "reached_at": { "type": ["string", "null"] },
+    "reservation_id": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9._:-]{1,128}$" },
+    "settled_at": { "type": ["string", "null"] },
     "effects": { "$ref": "#/$defs/effects" }
   },
   "required": [

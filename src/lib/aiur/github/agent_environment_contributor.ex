@@ -40,12 +40,12 @@ defmodule Aiur.GitHub.AgentEnvironmentContributor do
       # other repository must not have its answers filed under this one.
       {~c"AIUR_GITHUB_REPO", configured_repo_slug()},
       budget_socket_env(),
+      fence_socket_env(),
       {~c"AIUR_GITHUB_BUDGET_ROOT", Access.budget_state_dir() |> String.to_charlist()},
-      # #2356: the path to the token file the daemon wrote for the `gh` guard.
-      # This is a PATH, not a credential — the raw token lives on disk and the
-      # wrapper injects it only into a governed call's real `gh` child, so the
-      # agent environment itself never carries `GITHUB_TOKEN`/`GH_TOKEN`.
-      {~c"AIUR_GITHUB_CREDENTIAL_FILE", AgentGitHubGuard.agent_token_path() |> String.to_charlist()},
+      # #2356: under agent publication, the path to the token file the daemon
+      # wrote for the `gh` guard — a PATH, not a credential. Under daemon
+      # publication (#5701) agents get no credential path at all.
+      credential_file_env(),
       {~c"AIUR_GITHUB_BUDGET_BROKER", workspace |> AgentGitHubGuard.budget_broker_path() |> String.to_charlist()},
       {~c"AIUR_GITHUB_BUDGET_CONSUMER", "workspace:#{workspace}" |> String.to_charlist()},
       {~c"AIUR_GITHUB_BUDGET_IDENTITY_KEY", publication_credential_key(opts) |> String.to_charlist()},
@@ -89,7 +89,13 @@ defmodule Aiur.GitHub.AgentEnvironmentContributor do
   end
 
   @impl true
-  def hosted_credential_boundary, do: :agent
+  def hosted_credential_boundary, do: if(GitHubConfig.daemon_publication?(), do: :daemon, else: :agent)
+
+  defp credential_file_env do
+    if GitHubConfig.daemon_publication?(),
+      do: {~c"AIUR_GITHUB_CREDENTIAL_FILE", false},
+      else: {~c"AIUR_GITHUB_CREDENTIAL_FILE", AgentGitHubGuard.agent_token_path() |> String.to_charlist()}
+  end
 
   @impl true
   def repo_slug do
@@ -169,11 +175,18 @@ defmodule Aiur.GitHub.AgentEnvironmentContributor do
     end
   end
 
+  defp fence_socket_env do
+    # Same condition as Aiur.Ownership.enabled?/0, restated because this layer cannot depend on orchestration.
+    if match?({:ok, %{instance: %{ownership: "github"}}}, Aiur.Config.settings()),
+      do: {~c"AIUR_OWNERSHIP_FENCE_SOCKET", AgentBudgetSocket.fence_socket_path() |> String.to_charlist()},
+      else: {~c"AIUR_OWNERSHIP_FENCE_SOCKET", false}
+  end
+
   defp budget_socket_export(opts) do
     if Keyword.get(opts, :local_claude_repl, false) and LeaseStore.configured?() do
       "export AIUR_GITHUB_BUDGET_SOCKET=#{Aiur.Shell.escape(AgentBudgetSocket.socket_path())}\n"
     else
       "unset AIUR_GITHUB_BUDGET_SOCKET\n"
-    end
+    end <> "unset AIUR_OWNERSHIP_FENCE_SOCKET\n"
   end
 end

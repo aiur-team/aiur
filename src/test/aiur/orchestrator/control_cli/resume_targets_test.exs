@@ -9,6 +9,7 @@ defmodule Aiur.Orchestrator.ControlCLI.ResumeTargetsTest do
 
   alias Aiur.Orchestrator.ControlCLI, as: AgentControlCLI
   alias Aiur.Orchestrator.ControlCLI.TestFixture
+  alias Aiur.Orchestrator.{ControlLifecycleStore, SessionCap, Slots}
 
   import TestFixture, except: [setup: 1]
 
@@ -124,7 +125,7 @@ defmodule Aiur.Orchestrator.ControlCLI.ResumeTargetsTest do
       end)
 
     assert pause_stderr =~ "aiur: failed to pause #45 (agent finished)"
-    assert resume_stderr =~ "aiur: failed to resume #46 (max concurrent agents reached: 2 of 1 slots used (1 active, 1 held by paused entries))"
+    assert resume_stderr =~ "aiur: failed to resume #46 (max concurrent agents reached: 2 of 1 slots used (1 active, 1 held by paused entries; binding: configured cap=1))"
   end
 
   # The message is accepted into the queue and the agent never claims it inside
@@ -166,35 +167,57 @@ defmodule Aiur.Orchestrator.ControlCLI.ResumeTargetsTest do
       assert output =~ "__AIUR_CONTROL_EXIT__:1"
     end
 
-    test "a write against a busy orchestrator announces the wait and names what it waited for (#2137)", %{orchestrator: pid} do
-      previous = Application.get_env(:aiur, :agent_control_cli_busy_mailbox_threshold)
-      Application.put_env(:aiur, :agent_control_cli_busy_mailbox_threshold, 0)
-
-      on_exit(fn ->
-        if is_nil(previous),
-          do: Application.delete_env(:aiur, :agent_control_cli_busy_mailbox_threshold),
-          else: Application.put_env(:aiur, :agent_control_cli_busy_mailbox_threshold, previous)
-      end)
-
-      # Suspend the orchestrator to stand in for the post-restart initial
-      # GitHub reconciliation poll that can wedge its mailbox past the 5s
-      # control-call budget, and drop a message into its mailbox so the busy
-      # heuristic fires. The CLI must report progress instead of appearing hung,
-      # and the failure must say what the write was waiting on, not just
-      # "orchestrator timed out" (#2137).
+    test "a slow orchestrator gets the cap before it reaches its mailbox (#8818)", %{orchestrator: pid} do
+      test_pid = self()
       :sys.suspend(pid)
-      send(pid, :stand_in_for_poll_work)
 
       try do
-        output = capture_io(fn -> AgentControlCLI.set_max_agents(3) end)
+        {elapsed_us, output} = :timer.tc(fn -> capture_io(fn -> AgentControlCLI.set_max_agents(3) end) end)
 
-        assert output =~ "aiur: waiting for the orchestrator to become available (it is busy; mailbox="
-        assert output =~ "aiur: failed to set max-agents (orchestrator timed out; Orchestrator"
-        assert output =~ "__AIUR_CONTROL_ERROR__:"
-        assert output =~ "__AIUR_CONTROL_EXIT__:124"
+        assert elapsed_us < 4_000_000
+        assert output =~ "aiur: max-agents set to 3. The daemon is busy and has not confirmed it within 2s"
+        assert output =~ "__AIUR_CONTROL_EXIT__:0"
+        assert ControlLifecycleStore.load().max_agents == 3
+
+        # Runs inside the orchestrator while its cast is still queued.
+        :sys.replace_state(pid, fn state ->
+          send(test_pid, {:limit, state.session_max_concurrent_agents, Slots.max_concurrent_agent_limit(state)})
+          state
+        end)
+
+        assert_receive {:limit, nil, 3}, 1_000
+
+        # A reload of the cap the request already saw must not drop it.
+        configured = Aiur.Config.settings!().agent.max_concurrent_agents
+
+        :sys.replace_state(pid, fn state ->
+          {:ok, state} = Slots.clear_session_override(state, configured)
+          state
+        end)
       after
         :sys.resume(pid)
       end
+
+      assert %{max: 3, session_override?: true} = Orchestrator.max_concurrent_agents(pid)
+      assert :sys.get_state(pid).session_max_concurrent_agents == 3
+    end
+
+    test "a config cap edit made after a pending request clears it (#8818)", %{orchestrator: pid} do
+      :sys.suspend(pid)
+
+      try do
+        assert :ok = SessionCap.submit(pid, 3)
+
+        :sys.replace_state(pid, fn state ->
+          {:ok, state} = Slots.clear_session_override(state, :edited_cap)
+          state
+        end)
+      after
+        :sys.resume(pid)
+      end
+
+      assert :sys.get_state(pid).session_max_concurrent_agents == nil
+      assert ControlLifecycleStore.load().max_agents == nil
     end
   end
 end

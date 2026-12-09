@@ -28,7 +28,7 @@ defmodule Aiur.AgentTools.AgentLifecycleErrors do
     do: %{
       "error" => %{
         "message" =>
-          "Human-review refused: GitHub reports PR ##{detail.pr_number} conflicts with current origin/#{detail.base_branch}. " <>
+          "Human-review refused: GitHub reports PR ##{detail.pr_number} head `#{detail.head_sha || "unknown"}` conflicts with current origin/#{detail.base_branch}. " <>
             "Integrate the configured base, resolve the conflict, validate and push. " <>
             "Keep the PR ready before returning to ci-wait; wait for CI on the new head before requesting human-review. " <>
             "Never dequeue a pull request from the merge queue, or ask the Executor to, in order to update its branch.",
@@ -50,7 +50,7 @@ defmodule Aiur.AgentTools.AgentLifecycleErrors do
         "reason" => "draft_pr_cannot_enter_state",
         "state" => state,
         "pull_request" => number,
-        "message" => "Mark the draft pull request ready before moving this ticket to #{state}."
+        "message" => "Mark the draft pull request ready before moving this ticket to #{state}." <> draft_escape(state)
       }
     }
 
@@ -70,4 +70,9 @@ defmodule Aiur.AgentTools.AgentLifecycleErrors do
         "state" => state
       }
     }
+
+  defp draft_escape("human-review"),
+    do: " If a stop rule or gate outside this ticket keeps it a draft, pass `outside_blocker` with that reason instead."
+
+  defp draft_escape(_state), do: ""
 end

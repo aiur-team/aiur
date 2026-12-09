@@ -1,6 +1,6 @@
 defmodule Aiur.CodingAgent.HeadroomDispatch do
   @moduledoc """
-  Claim-time selection for `agent.account_selection: headroom` (#3960).
+  Claim-time selection for `agent.account_selection: headroom` (#3960) and `smart` (#8684).
 
   `Aiur.CodingAgent.select_for_dispatch/2` calls `select/3` when the policy is
   on. This module builds the candidate set, gathers one usage reading per
@@ -22,30 +22,33 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   ## Readings
 
   * A backend that the usage ledger (`model-usage.json`) marks as limited is
-    exhausted.
+    exhausted. With two or more Codex accounts, an account whose own meter was
+    read after that limit is judged by its meter instead (#8805).
   * A named account uses the daemon's polled per-account meter
-    (`Aiur.Accounts.UsageReadings`). Today the daemon polls Claude accounts.
+    (`Aiur.Accounts.UsageReadings`). The daemon polls Claude and Codex accounts.
   * A backend with one account uses the ledger's usage windows. Codex writes
     these from `account/rateLimits/read` at session start and from the
-    background probe, so Codex competes with real numbers. With two or more
-    accounts on one backend the ledger cannot tell them apart, so those
-    accounts read as unknown.
+    background probe, so a lone Codex account competes with real numbers. With
+    two or more accounts the ledger cannot tell them apart, so an account with
+    no meter reading is unknown.
   * Anything else is unknown. Unknown is never shown as a number.
   """
 
   require Logger
 
   alias Aiur.Accounts
+  alias Aiur.Accounts.Availability
   alias Aiur.Accounts.{Headroom, UsageReadings}
   alias Aiur.{CodexProber, CodingAgent, Config, Issue, ModelAvailability}
+  alias Aiur.CodingAgent.{CapacityGate, DispatchOrder, SmartDispatch, UsageFloorGate}
   alias Aiur.Config.RoutingValue
 
-  @policy "headroom"
+  @policies ~w(headroom smart)
   @ledger_windows [{"hourly", "short"}, {"weekly", "weekly"}, {"monthly", "monthly"}]
 
-  @doc "Whether `agent.account_selection` is `headroom`. Pass `account_selection:` to override."
+  @doc "Whether `agent.account_selection` is `headroom` or `smart`. Pass `account_selection:` to override."
   @spec enabled?(keyword()) :: boolean()
-  def enabled?(opts \\ []), do: Keyword.get_lazy(opts, :account_selection, &configured_selection/0) == @policy
+  def enabled?(opts \\ []), do: selection(opts) in @policies
 
   @doc """
   Chooses the backend, route and account for one claim.
@@ -53,7 +56,7 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   `eligible` applies the caller's route gates to a list of routes. Returns the
   issue with `selected_backend`, `selected_model`, `selected_account` and
   `dispatch_selection` set, or `{:all_limited, routes}` when every candidate
-  is exhausted. A pinned backend is never refused here.
+  is exhausted or held. A pin waits only when the capacity policy holds every account.
   """
   @spec select(Issue.t(), ([String.t()] -> [String.t()]), keyword()) :: {:ok, Issue.t()} | {:all_limited, [String.t()]}
   def select(%Issue{} = issue, eligible, opts \\ []) when is_function(eligible, 1) do
@@ -129,7 +132,10 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
     windows =
       for {key, label} <- @ledger_windows, used = window_used(Map.get(entry, key), now), into: %{}, do: {label, used}
 
-    if windows == %{}, do: nil, else: with_age(%{windows: windows, source: "ledger"}, parse_time(entry["observed_at"]), now, opts)
+    resets =
+      for {key, label} <- @ledger_windows, Map.has_key?(windows, label), reset = ledger_reset(Map.get(entry, key)), into: %{}, do: {label, reset}
+
+    if windows == %{}, do: nil, else: with_age(%{windows: windows, resets: resets, source: "ledger"}, parse_time(entry["observed_at"]), now, opts)
   end
 
   @doc "Readings older than this many seconds score as unknown. Pass `max_reading_age_seconds:` to override."
@@ -155,30 +161,51 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
         routes -> routes
       end
 
-    candidates = routes |> order_by_priority(opts) |> Enum.flat_map(&expand(&1, &1, opts))
+    candidates = DispatchOrder.candidates(routes, opts)
 
-    case Headroom.select(candidates, readings(candidates, opts)) do
+    readings = readings(candidates, opts)
+    # The capacity policy holds or defers a candidate; the rest keep their score (#7504, #7889).
+    %{allowed: allowed, floor_held: held, entries: entries} = CapacityGate.evaluate(candidates, readings, opts)
+    UsageFloorGate.record(held, Enum.map(candidates, &UsageFloorGate.label/1), opts)
+
+    case DispatchOrder.select(selection(opts), allowed, readings, opts) do
       {:ok, chosen, ranked} ->
-        {:ok, apply_choice(issue, chosen, ranked, false)}
+        {:ok, apply_choice(issue, chosen, ranked, false, opts, entries)}
 
       {:error, :all_exhausted, ranked} ->
         log(issue, nil, ranked)
-        {:all_limited, ranked |> Enum.map(& &1.candidate.route) |> Enum.uniq()}
+        {:all_limited, limited_routes(ranked, Enum.reject(entries, &(&1.verdict == :allow)), routes)}
     end
   end
 
-  # A pin keeps its backend and model. Headroom only picks the account, and a
-  # pin whose accounts are all exhausted still dispatches, as a pin did before.
+  # A claim parks on every route considered, exhausted and held together; when
+  # nothing was ranked or held, the route list itself.
+  defp limited_routes(ranked, held, routes) do
+    combined = Enum.map(held, & &1.candidate.route) ++ Enum.map(ranked, & &1.candidate.route)
+
+    case Enum.uniq(combined) do
+      [] -> routes
+      considered -> considered
+    end
+  end
+
+  # A pin keeps its backend and model; headroom picks the account. It waits when hard
+  # limits or the reserve hold every account, but dispatches when only exhausted (#7889).
   defp select_pinned_account(issue, backend, opts) do
     candidates = expand(backend, nil, opts)
+    readings = readings(candidates, opts)
+    %{allowed: allowed, entries: entries} = CapacityGate.evaluate(candidates, readings, Keyword.put(opts, :pinned, true))
 
-    case Headroom.select(candidates, readings(candidates, opts)) do
+    case if(selection(opts) == "smart", do: SmartDispatch.select(allowed, readings, opts), else: Headroom.select(allowed, readings)) do
+      _held when allowed == [] ->
+        {:all_limited, [backend]}
+
       {:ok, chosen, ranked} ->
-        {:ok, apply_choice(issue, chosen, ranked, true)}
+        {:ok, apply_choice(issue, chosen, ranked, true, opts, entries)}
 
       {:error, :all_exhausted, ranked} ->
         log(issue, nil, ranked)
-        {:ok, %{issue | selected_account: nil, dispatch_selection: selection(nil, ranked, true)}}
+        {:ok, %{issue | selected_account: nil, dispatch_selection: selection(nil, ranked, true, entries)}}
     end
   end
 
@@ -190,26 +217,34 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
 
   defp pinned_backend(issue, opts), do: CodingAgent.override_backend(issue, opts)
 
-  defp apply_choice(issue, %{candidate: candidate} = chosen, ranked, pinned?) do
+  defp apply_choice(issue, %{candidate: candidate} = chosen, ranked, pinned?, opts, entries) do
     log(issue, chosen, ranked)
-    issue = %{issue | selected_account: candidate.account, dispatch_selection: selection(chosen, ranked, pinned?)}
+
+    if chosen.status == :unknown do
+      UsageReadings.mark_explored(account_backend(candidate.backend), candidate.account || "default", Keyword.get(opts, :now, DateTime.utc_now()))
+    end
+
+    issue = %{issue | selected_account: candidate.account, dispatch_selection: selection(chosen, ranked, pinned?, entries)}
 
     if pinned?,
       do: issue,
       else: %{issue | selected_backend: candidate.backend, selected_model: RoutingValue.routing_model(candidate.route)}
   end
 
-  defp selection(chosen, ranked, pinned?) do
+  # Held and deferred candidates follow the ranking with their reason (#7504, #7889).
+  defp selection(chosen, ranked, pinned?, entries) do
     candidate = if chosen, do: chosen.candidate, else: %{}
+    {floor, other} = CapacityGate.unchosen(entries)
 
     %{
-      policy: @policy,
+      policy: "capacity/v1",
       pinned: pinned?,
       backend: candidate[:backend],
       account: candidate[:account],
       route: candidate[:route],
-      summary: Headroom.summary(chosen, ranked),
-      candidates: Enum.map(ranked, &candidate_view/1)
+      chosen: chosen && %{route: candidate.route, account: candidate.account, reason: CapacityGate.chosen_reason(candidate, entries, pinned?)},
+      summary: Headroom.summary(chosen, ranked) <> UsageFloorGate.held_summary(floor) <> CapacityGate.summary(other),
+      candidates: Enum.map(ranked, &CapacityGate.with_verdict(candidate_view(&1), &1.candidate, entries)) ++ CapacityGate.views(floor, other)
     }
   end
 
@@ -232,16 +267,16 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
     Logger.info("headroom_dispatch issue_identifier=#{issue.identifier} " <> Headroom.summary(chosen, ranked))
   end
 
-  defp expand(backend_or_route, route, opts) do
+  @doc """
+  Every account a route can reach, as `%{backend:, account:, route:}` candidates.
+
+  `backend_or_route` names the backend to expand; `route` is carried through
+  untouched so a selected candidate keeps the route string that produced it.
+  """
+  @spec expand(String.t(), String.t() | nil, keyword()) :: [map()]
+  def expand(backend_or_route, route, opts \\ []) do
     backend = RoutingValue.routing_backend(backend_or_route)
     Enum.map(account_names(backend, opts), &%{backend: backend, account: &1, route: route})
-  end
-
-  # Ties keep `agent.priority` order. A level's route list is stable-sorted by
-  # its backend's priority position; backends the priority omits go last.
-  defp order_by_priority(routes, opts) do
-    priority = Keyword.get_lazy(opts, :priority_backends, &configured_priority_backends/0)
-    Enum.sort_by(routes, fn route -> Enum.find_index(priority, &(&1 == RoutingValue.routing_backend(route))) || length(priority) end)
   end
 
   defp account_names(backend, opts) do
@@ -251,8 +286,7 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
 
     names =
       if configured != [] and multi_account?(harness, opts) do
-        registered = MapSet.new(list_accounts.(harness), & &1.name)
-        Enum.filter(configured, &MapSet.member?(registered, &1))
+        Availability.skip_unavailable(harness, Accounts.usable_names(harness, configured, list_accounts))
       else
         []
       end
@@ -267,7 +301,15 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
     end
   end
 
-  defp readings(candidates, opts) do
+  @doc """
+  One reading per candidate, keyed by `candidate_key/1`.
+
+  Sources are the availability ledger, the daemon's polled per-account meters,
+  and the ledger's usage windows for a backend with one account. Unknown
+  candidates keep a `nil` reading.
+  """
+  @spec readings([map()], keyword()) :: %{optional({String.t(), String.t() | nil}) => Headroom.reading()}
+  def readings(candidates, opts) when is_list(candidates) do
     now = Keyword.get(opts, :now, DateTime.utc_now())
     state = ledger_state(opts)
     opts = Keyword.put(opts, :max_reading_age_seconds, max_reading_age_seconds(opts))
@@ -276,18 +318,40 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
     per_backend = candidates |> Enum.uniq_by(&{&1.backend, &1.account}) |> Enum.frequencies_by(& &1.backend)
 
     Map.new(candidates, fn candidate ->
-      {Headroom.key(candidate), reading(candidate, state, meters, per_backend, now, opts)}
+      reading = reading(candidate, state, meters, per_backend, now, opts)
+      explored = UsageReadings.recently_explored?(account_backend(candidate.backend), candidate.account || "default", now)
+      reading = if explored, do: Map.put(reading || %{}, :explored, true), else: reading
+      {Headroom.key(candidate), reading}
     end)
   end
 
   defp reading(%{backend: backend, account: account}, state, meters, per_backend, now, opts) do
+    meter = Map.get(meters, {account_backend(backend), account || "default"})
+    shared? = account != nil and shared_codex_ledger?(backend, opts)
+    available? = ModelAvailability.available?(backend, state: state, now: now, path: Keyword.get_lazy(opts, :path, &ModelAvailability.path/0))
+
     cond do
-      not ModelAvailability.available?(backend, state: state, now: now, path: Keyword.get_lazy(opts, :path, &ModelAvailability.path/0)) -> %{limited: true, source: "ledger"}
-      reading = Map.get(meters, {account_backend(backend), account || "default"}) -> reading
-      Map.get(per_backend, backend) == 1 -> backend_reading(backend, Keyword.merge(opts, state: state, now: now))
+      ledger_holds?(available?, shared?, meter, state) -> %{limited: true, source: "ledger"}
+      meter -> meter
+      not shared? and Map.get(per_backend, backend) == 1 -> backend_reading(backend, Keyword.merge(opts, state: state, now: now))
       true -> nil
     end
   end
+
+  defp ledger_holds?(available?, shared?, meter, state), do: not available? and not (shared? and newer_than_limit?(meter, state))
+
+  # The ledger is per backend: with two Codex accounts it describes neither one.
+  defp shared_codex_ledger?(backend, opts),
+    do: ModelAvailability.backend_key(backend) == "codex" and length(Keyword.get(opts, :account_list_fun, &Accounts.list/1).("codex")) > 1
+
+  defp newer_than_limit?(%{observed_at: %DateTime{} = observed_at} = meter, state) do
+    limited_at = parse_time(get_in(state, ["backends", "codex", "limited_observed_at"]))
+
+    not Map.get(meter, :stale, false) and not ModelAvailability.auth_rejected?("codex", state: state) and
+      limited_at != nil and DateTime.compare(observed_at, limited_at) == :gt
+  end
+
+  defp newer_than_limit?(_meter, _state), do: false
 
   defp account_meters(candidates, now, opts) do
     snapshot = Keyword.get(opts, :usage_snapshot, &UsageReadings.snapshot/2)
@@ -301,8 +365,9 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   end
 
   defp meter_reading(%{reading: %{windows: windows}} = entry, now, opts) when is_list(windows) do
-    used = for %{window: window, used_percent: percent} when window in ["five_hour", "seven_day"] and is_number(percent) <- windows, into: %{}, do: {window, percent}
-    if used == %{}, do: nil, else: with_age(%{windows: used, source: "meter"}, parse_time(entry[:observed_at]), now, opts)
+    used = for %{window: window, used_percent: percent} when window in ["five_hour", "seven_day", "monthly"] and is_number(percent) <- windows, into: %{}, do: {window, percent}
+    resets = for %{window: window, resets_at: %DateTime{} = at} <- windows, Map.has_key?(used, window), into: %{}, do: {window, at}
+    if used == %{}, do: nil, else: with_age(%{windows: used, resets: resets, source: "meter"}, parse_time(entry[:observed_at]), now, opts)
   end
 
   defp meter_reading(_entry, _now, _opts), do: nil
@@ -312,7 +377,7 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
 
   defp with_age(reading, %DateTime{} = observed_at, now, opts) do
     age = max(DateTime.diff(now, observed_at, :second), 0)
-    reading = Map.put(reading, :age_seconds, age)
+    reading = Map.merge(reading, %{age_seconds: age, observed_at: observed_at})
     if age > max_reading_age_seconds(opts), do: Map.put(reading, :stale, true), else: reading
   end
 
@@ -367,6 +432,10 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
 
   defp window_used(_window, _now), do: nil
 
+  defp ledger_reset(%{"reset_at" => value}) when is_integer(value), do: DateTime.from_unix!(value)
+  defp ledger_reset(%{"reset_at" => value}), do: parse_time(value)
+  defp ledger_reset(_window), do: nil
+
   defp reset_passed?(nil, _now), do: false
   defp reset_passed?(value, now) when is_integer(value), do: value <= DateTime.to_unix(now)
 
@@ -388,6 +457,20 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   defp account_backend("claude-repl"), do: "claude"
   defp account_backend(backend), do: backend
 
+  @doc "The effective `agent.account_selection` (`:account_selection` overrides it)."
+  @spec selection_policy(keyword()) :: String.t() | nil
+  def selection_policy(opts \\ []), do: selection(opts)
+
+  @doc "`DispatchOrder.fleet_candidates/2`, for the capacity view."
+  @spec dispatch_candidates([String.t()], keyword()) :: [map()]
+  defdelegate dispatch_candidates(routes, opts), to: DispatchOrder, as: :fleet_candidates
+
+  @doc "`DispatchOrder.select/4`, for the capacity view."
+  @spec dispatch_order(String.t() | nil, [map()], map(), keyword()) :: {:ok, map(), [map()]} | {:error, :all_exhausted, [map()]}
+  defdelegate dispatch_order(policy, allowed, readings, opts), to: DispatchOrder, as: :select
+
+  defp selection(opts), do: Keyword.get_lazy(opts, :account_selection, &configured_selection/0)
+
   defp configured_selection do
     Config.settings!().agent.account_selection
   rescue
@@ -400,12 +483,6 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
     Config.settings!().agent.accounts || %{}
   rescue
     _ -> %{}
-  end
-
-  defp configured_priority_backends do
-    Config.agent_priority_backends()
-  rescue
-    _ -> []
   end
 
   defp configured_routing_candidates do
