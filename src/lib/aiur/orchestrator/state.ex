@@ -3,7 +3,7 @@ defmodule Aiur.Orchestrator.State do
   alias Aiur.{AgentQueueStore, Issue, TrackerIdentity}
   alias Aiur.Orchestrator.ControlLifecycle
 
-  @default_dispatch_recovery %{workspace_ownership: %{waits: %{}, ready: %{}}, codex_thrash_budget: %{}, claim_churn: %{}}
+  @default_dispatch_recovery %{workspace_ownership: %{waits: %{}, ready: %{}}, codex_thrash_budget: %{}, claim_churn: %{}, ownership_reads: %{}}
 
   @type t :: %__MODULE__{
           poll_interval_ms: integer() | nil,
@@ -174,11 +174,7 @@ defmodule Aiur.Orchestrator.State do
           },
           completed: MapSet.t(),
           claimed: MapSet.t(),
-          dispatch_recovery: %{
-            workspace_ownership: %{waits: map(), ready: map()},
-            codex_thrash_budget: map(),
-            claim_churn: map()
-          },
+          dispatch_recovery: %{workspace_ownership: %{waits: map(), ready: map()}, codex_thrash_budget: map(), claim_churn: map(), ownership_reads: map()},
           retry_attempts: map(),
           comment_rework_retries: %{
             {String.t(), String.t()} => {reference(), String.t() | integer(), String.t() | atom()}

@@ -13,12 +13,14 @@ defmodule Aiur.Ownership.GitHubRef do
   (#8799). A read therefore resolves the ref name with `object(expression:)`, and
   a listing uses REST `git/matching-refs` and then reads the commits by oid.
 
+  A single-ref read that keeps hitting a server error falls back to `Aiur.Ownership.RestRead`.
+
   Reads match no `ReadCache` shape, so they are never cached. Callers are declared
   as `:ownership_ref_read` and `:ownership_ref_write`.
   """
 
   alias Aiur.GitHub.Access
-  alias Aiur.Ownership.{Lease, Record}
+  alias Aiur.Ownership.{Lease, Record, RestRead}
 
   @zero_oid String.duplicate("0", 40)
   @prefix "refs/aiur/owners/"
@@ -51,12 +53,34 @@ defmodule Aiur.Ownership.GitHubRef do
          :ok <- validate_ticket(ticket),
          {:ok, token} <- Access.require_token(opts),
          vars = %{"owner" => owner, "name" => name, "qualified" => @prefix <> ticket},
-         {:ok, body} <- read_head(vars, token, opts, 1) do
+         {:ok, body} <- read_either(vars, token, opts) do
       parse_read(body)
     else
       {:error, reason} -> {:unknown, reason}
     end
   end
+
+  # A server error that outlasts the retries is answered through REST instead (#8822).
+  defp read_either(%{"owner" => owner, "name" => name, "qualified" => ref} = vars, token, opts) do
+    with {:error, reason} <- read_head(vars, token, opts, 1),
+         true <- server_error?(reason) || {:error, reason},
+         {:error, rest_reason} <- RestRead.read(rest_get(owner, name, token, opts), ref) do
+      {:error, {:rest_fallback_failed, reason, rest_reason}}
+    end
+  end
+
+  # The push fence reads inside its own process, so one GraphQL read plus the three REST requests
+  # must stay inside its 60 s check timeout.
+  defp rest_get(owner, name, token, opts) do
+    request_fun = request_fun(opts)
+    bounded = &request_fun.(Map.put(&1, :timeout_ms, 5_000))
+    &Access.fetch_json_map(bounded, token, "#{Access.base_url()}/repos/#{owner}/#{name}" <> &1, caller: "ownership_ref_read")
+  end
+
+  defp server_error?({:graphql, "Something went wrong" <> _}), do: true
+  defp server_error?({:http, status, _}), do: status >= 500
+  defp server_error?({:github, :http, %{status: status}}), do: status >= 500
+  defp server_error?(_reason), do: false
 
   # GitHub answers some reads with a transient server error (#8799). Rate and permission errors are not retried.
   defp read_head(vars, token, opts, attempt) do

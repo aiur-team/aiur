@@ -86,8 +86,9 @@ defmodule Aiur.Ownership.SelfRenewalTest do
     assert_received {:slept, 1000}
 
     :counters.put(failing, 1, 0)
-    assert {:unknown, {:graphql, "Something went wrong"}} = GitHubRef.read("o/r", "8041", opts.(99))
-    assert :counters.get(failing, 1) == 3
+    assert {:unknown, {:rest_fallback_failed, {:graphql, "Something went wrong"}, _}} = GitHubRef.read("o/r", "8041", opts.(99))
+    # Three GraphQL attempts, then the REST fallback stops at its first failed request (#8822).
+    assert :counters.get(failing, 1) == 4
   end
 
   test "a read does not retry a rate or permission error" do
