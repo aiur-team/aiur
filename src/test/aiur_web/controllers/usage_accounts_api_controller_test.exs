@@ -116,7 +116,7 @@ defmodule AiurWeb.UsageAccountsApiControllerTest do
   test "rows and identities carry exactly the allowlisted fields" do
     UsageReadings.record("claude", "default", {:ok, %{windows: [%{window: "seven_day", used_percent: 10}]}}, DateTime.utc_now())
     # Claude rows also say why the probe last failed (#5747); `nil` when it has not.
-    metered = ~w(name harness email org seat_tier identity weekly_percent five_hour_percent remaining_percent freshness observed_at age_ms last_error)
+    metered = ~w(name harness email org seat_tier identity weekly_percent five_hour_percent weekly_resets_at five_hour_resets_at remaining_percent freshness observed_at age_ms last_error)
 
     claude = account(get_json(@path <> "?harness=claude"), "claude", "default")
     assert Enum.sort(Map.keys(claude)) == Enum.sort(metered)

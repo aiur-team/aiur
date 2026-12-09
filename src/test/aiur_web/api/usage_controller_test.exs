@@ -82,7 +82,7 @@ defmodule AiurWeb.Api.UsageControllerTest do
     summary = request(:get, "/api/v1/usage")
     assert summary.status == 200
     summary_body = Jason.decode!(summary.resp_body)
-    assert summary_body == Aiur.Usage.json_snapshot(opts)
+    assert summary_body == elem(CLI.payload(nil, opts), 1)
     assert summary_body["providers"]["elevenlabs"]["fields"]["actual"] == 15
     assert summary_body["providers"]["elevenlabs"]["fields"]["period"] == "character quota"
     assert summary_body["providers"]["elevenlabs"]["fields"]["reset_at"] == DateTime.to_iso8601(reset)

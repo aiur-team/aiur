@@ -30,42 +30,56 @@ function whoH(p) {
   return `<div class="ax-who" title="${esc(p.name)}">${image}<b>${esc(p.name)}</b>${p.accounts ? `<span class="ax-x">×${p.accounts.length}</span>` : ''}</div>`;
 }
 const winTip = (w, label, n) => [[`${label} window${w.win == null ? '' : ' ' + w.win}`, n == null ? 'not observed' : `${n}% left`]];
-// One full-width line per login, stacked; the login name lives in the tooltip and aria-label.
+// #8807: every login line names its account, freshness and age; `who` carries that login's own facts.
+const whoOf = (p, w, i, win) => ({ name: p.accounts[i], win, state: w.states?.[i] ?? null, seen: w.seen?.[i] });
+function caption(who, now) {
+  const age = who.seen === undefined ? null : who.seen === null || now === null ? 'age unknown' : `${fmtAge(now - who.seen)} ago`;
+  return [who.name, who.win, who.state, age].filter(Boolean).join(' · ');
+}
+const worstLeft = p => {
+  const known = [p.session, p.weekly].flatMap(w => w?.acc ?? []).filter(Number.isInteger);
+  return known.length ? `worst ${Math.min(...known)}% left` : 'worst unknown';
+};
+// `null <= 10` is true: an unread login must not take the critical tone.
+const toneOf = o => o.who && o.pct == null ? '' : remainingTone(o.pct);
+const leftText = o => o.pct != null ? `${o.pct}% left` : o.who ? 'unknown' : '';
+// One full-width line per login, stacked.
 // #8252: an account with no reading in any window renders once, as unreadable, after the read accounts.
 const unread = (p, i) => [p.session, p.weekly].every(w => (w?.acc[i] ?? null) === null);
 const accountLines = (p, w, label) => p.accounts.flatMap((name, i) => {
   if (unread(p, i)) return [];
   const n = w.acc[i] ?? null;
-  return [{ ...w, acc: [n], pct: n, reset_at: w.resets?.[i] ?? w.reset_at, bar: bar([n]), head: `${p.name} ${name}`, rows: winTip(w, label, n) }];
+  return [{ ...w, acc: [n], pct: n, reset_at: w.resets?.[i] ?? w.reset_at, bar: bar([n]), head: `${p.name} ${name}`, rows: winTip(w, label, n), who: whoOf(p, w, i, w.win) }];
 }).map((o, i) => ({ ...o, cls: i ? ' acct' : '' }));
 const unreadLines = p => p.accounts.flatMap((name, i) => {
   if (!unread(p, i)) return [];
   const note = (p.session ?? p.weekly).notes?.[i] ?? null;
   return [{ pct: null, bar: '<span class="ax-bar none"></span>', right: no(note ? 'usage not readable' : 'not observed'), head: `${p.name} ${name}`,
-    rows: [note ? ['Reason', note] : ['Limits', 'not observed']], none: true }];
+    rows: [note ? ['Reason', note] : ['Limits', 'not observed']], none: true, who: whoOf(p, p.session ?? p.weekly, i, null) }];
 });
 function tip(p, o, now) {
   const ended = o.reset_at != null && now !== null && o.reset_at <= now;
   const reset = o.reset_at != null && now !== null && !ended ? fmtLeft(o.reset_at - now) : null;
-  const stale = Boolean(p.stale || ended), rows = [...o.rows];
+  // A login line is stale on its own reading, not because another login's is.
+  const stale = Boolean((o.who?.state ? o.who.state === 'stale' : p.stale) || ended), rows = [...o.rows];
+  const observed = o.who?.seen === undefined ? p.observed_at : o.who.seen;
   let head = o.head + (reset ? ` · ${o.renew ? 'renews' : 'resets'} in ${reset}` : '');
-  if (stale) { head += ' · stale'; rows.push(['Observed', p.observed_at == null || now === null ? 'never' : fmtLeft(now - p.observed_at) + ' ago']); }
+  if (stale) { head += ' · stale'; rows.push(['Observed', observed == null || now === null ? 'never' : fmtLeft(now - observed) + ' ago']); }
   if (p.snapshot_observed_at != null && now !== null) rows.push(['Snapshot age', fmtAge(now - p.snapshot_observed_at) + ' ago']);
   if (now !== null && o.hold_until > now) rows.push(['Held for', fmtLeft(o.hold_until - now)]);
   if (p.note != null && !o.none) rows.push(['Status', p.note]);
-  return { ended, reset, head, rows };
+  return { ended, stale, reset, head, rows };
 }
 function lineHTML(p, o, key, now) {
-  const { ended, reset, head, rows } = tip(p, o, now);
+  const { ended, stale, reset, head, rows } = tip(p, o, now);
   // A line carrying `usd` is a prepaid balance with no reset: its right slot is the balance, or empty when the API exposes none.
   const right = o.right ?? (reset ? `<span>${reset}${o.win == null ? '' : `<em>/${esc(o.win)}</em>`}</span>${I.cycle}` :
     'usd' in o ? (o.usd == null ? '' : `<b class="ax-usd">${esc(o.usd)}</b>`) : no(ended ? 'window ended' : 'reset unknown'));
   const aria = head + '. ' + rows.map(r => r.join(' ')).join('. ') + '.';
-  const isApi = key.startsWith('api:');
-  const tone = remainingTone;
-  const percent = o.pct == null ? '' : `${o.pct}% left`;
-  return `<div class="ax-ln${o.tag ? ' t' : ''}${o.cls ?? ''}${ended ? ' stale' : ''}" data-k="${key}" data-tip="${esc(JSON.stringify([head, rows]))}" tabindex="0" role="img" aria-label="${esc(aria)}">` +
-    (o.tag ? `<span class="ax-tg">${esc(o.tag)}</span>` : '') + `<span class="ax-pc${tone(o.pct)}">${percent}</span>${o.bar}<span class="ax-rs">${right}</span></div>`;
+  const dim = ended || (o.who?.state && stale);
+  return `<div class="ax-ln${o.tag ? ' t' : ''}${o.who ? ' by' : ''}${o.cls ?? ''}${dim ? ' stale' : ''}" data-k="${key}" data-tip="${esc(JSON.stringify([head, rows]))}" tabindex="0" role="img" aria-label="${esc(aria)}">` +
+    (o.tag ? `<span class="ax-tg">${esc(o.tag)}</span>` : '') + `<span class="ax-pc${toneOf(o)}">${leftText(o)}</span>${o.bar}<span class="ax-rs">${right}</span>` +
+    (o.who ? `<span class="ax-acc">${esc(caption(o.who, now))}</span>` : '') + '</div>';
 }
 function linesOf(p) {
   let lines;
@@ -81,8 +95,9 @@ function linesOf(p) {
   return lines;
 }
 function rowHTML(p, key, now) {
-  const lines = linesOf(p);
-  return `<div class="ax-r2${p.stale ? ' stale' : ''}">${whoH(p)}<div class="ax-lns">${lines.map((o, i) => lineHTML(p, o, `${key}:${i}`, now)).join('')}</div></div>`;
+  const lines = linesOf(p), split = lines.some(o => o.who?.state);
+  return `<div class="ax-r2${p.stale && !split ? ' stale' : ''}">${whoH(p)}<div class="ax-lns">` +
+    (p.accounts ? `<span class="ax-worst">${worstLeft(p)}</span>` : '') + `${lines.map((o, i) => lineHTML(p, o, `${key}:${i}`, now)).join('')}</div></div>`;
 }
 function card(rows, type, title, now) {
   const noun = type === 'api' ? 'API' : 'model', count = `${rows.length} ${noun}${rows.length === 1 ? '' : 's'}`;
@@ -102,16 +117,19 @@ export function stripHTML(u, now) {
 }
 // #7763: compact sidebar copy of the same line projection; keys and values match the header lines.
 function navLine(p, o, i, key, now) {
-  const { ended, head, rows } = tip(p, o, now);
-  const value = o.pct != null ? `${o.pct}% left` : o.usd ? o.usd : p.credits && p.credits.left !== 'unknown' ? p.credits.left : '';
+  const { stale, head, rows } = tip(p, o, now);
+  const value = o.pct != null || o.who ? leftText(o) : o.usd ? o.usd : p.credits && p.credits.left !== 'unknown' ? p.credits.left : '';
   const title = [head, ...rows.map(r => r.join(': '))].join('\n');
-  return `<div class="ax-nl${ended || p.stale ? ' stale' : ''}" data-k="${key}" title="${esc(title)}" role="img" aria-label="${esc(title.replaceAll('\n', '. '))}">` +
-    `<span class="ax-nw">${i ? '' : whoH(p)}</span>${o.bar}<span class="ax-np${remainingTone(o.pct)}">${esc(value)}</span></div>`;
+  return `<div class="ax-nl${o.who ? ' by' : ''}${stale ? ' stale' : ''}" data-k="${key}" title="${esc(title)}" role="img" aria-label="${esc(title.replaceAll('\n', '. '))}">` +
+    `<span class="ax-nw">${i || o.who ? '' : whoH(p)}</span>${o.bar}<span class="ax-np${toneOf(o)}">${esc(value)}</span>` +
+    (o.who ? `<span class="ax-acc">${esc(caption(o.who, now))}</span>` : '') + '</div>';
 }
+// With several logins the provider is a heading carrying the worst-of value, and each login line sits under it.
+const navHead = p => p.accounts ? `<div class="ax-nhd"><span class="ax-nw">${whoH(p)}</span><b>${esc(p.name)}</b><span>${worstLeft(p)}</span></div>` : '';
 function navCard(rows, type, title, now) {
   if (!rows.length) return '';
   return `<section class="ax-nc" data-type="${type}"><div class="ax-nh">${title}</div>` +
-    rows.map((p, r) => linesOf(p).map((o, i) => navLine(p, o, i, `${type}:${r}:${i}`, now)).join('')).join('') + '</section>';
+    rows.map((p, r) => navHead(p) + linesOf(p).map((o, i) => navLine(p, o, i, `${type}:${r}:${i}`, now)).join('')).join('') + '</section>';
 }
 export function navHTML(u, now) {
   return u.state === 'authorized' ? navCard(u.apis, 'api', 'APIS', now) + navCard(u.providers, 'mdl', 'MODELS', now) : '';

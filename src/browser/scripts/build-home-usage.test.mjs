@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { fmtLeft, avgKnown, stripHTML } from '../../priv/static/build-home/usage-render.js'
+import { fmtLeft, avgKnown, stripHTML, navHTML } from '../../priv/static/build-home/usage-render.js'
 const now=1791408000000
 const fixture = name => JSON.parse(readFileSync(new URL(`../../test/fixtures/build_home/usage/${name}.json`,import.meta.url)))
 const html = name => stripHTML(fixture(name),now)
@@ -23,6 +23,8 @@ test('unknown model is dashed, partial model retains its remaining percentage an
   assert.match(s,/<i class="" style="width:40%"/)
   assert.match(tip(s), /Claude Max · work",\[\["Limits","not observed"/)
   assert.match(s,/×2/)
+  assert.match(s,/<span class="ax-pc">unknown<\/span>/)
+  assert.match(navHTML(u,now),/<span class="ax-np">unknown<\/span>/)
   const unknown=fixture('unknown');unknown.apis=[]
   assert.doesNotMatch(stripHTML(unknown,now),/0%|class="z"|null%/)
   unknown.providers[0].session.acc=[]
@@ -35,7 +37,7 @@ test('#7757 each login draws its own full-width bar per window, stacked, with it
   const bars=s.match(/<span class="ax-bar">.*?<span class="ax-rs">/g)
   assert.equal(bars.length,4)
   for (const b of bars) assert.equal(b.match(/class="ax-seg/g).length,1)
-  assert.equal((s.match(/class="ax-ln acct"/g)??[]).length,2)
+  assert.equal((s.match(/class="ax-ln by acct"/g)??[]).length,2)
   for (const pc of ['70% left','40% left','90% left','20% left']) assert.ok(s.includes(`<span class="ax-pc">${pc}`) || s.includes(`<span class="ax-pc hi">${pc}`), pc)
   assert.match(s,/<span>1h 00m<em>\/5h<\/em>/); assert.match(s,/<span>2h 00m<em>\/5h<\/em>/)
   assert.match(s,/aria-label="Claude Pro · personal · resets in 2h 00m/)
@@ -71,7 +73,7 @@ test('reset unknown and ended never claim a countdown or window length', () => {
   assert.match(s,/<span class="ax-pc max"><\/span><span class="ax-bar"><span class="ax-seg none"><\/span><\/span>/)
   const e=fixture('ended');e.apis=[];e.providers[0].session.win=null
   const ended=stripHTML(e,now)
-  assert.match(ended,/window ended/);assert.match(ended,/class="ax-ln stale"/)
+  assert.match(ended,/window ended/);assert.match(ended,/class="ax-ln(?: by)? stale"/)
   assert.doesNotMatch(ended,/<em>|resets in/)
 })
 test('stale observation ages, never observed, holds and provider notes appear in tips', () => {
@@ -93,7 +95,7 @@ test('credits distinguish unknown amounts, missing windows keep a visible row', 
   assert.match(s,/<span class="ax-no">unknown/)
   assert.doesNotMatch(s,/<b class="ax-usd">unknown/)
   assert.match(s,/ElevenLabs · renews in 1h 00m/)
-  assert.equal((html('onewin').match(/class="ax-ln"/g)??[]).length,2)
+  assert.equal((html('onewin').match(/class="ax-ln(?: by)?"/g)??[]).length,2)
   assert.match(html('onewin'),/<span class="ax-no">not observed<\/span>/)
 })
 test('#8252 a prepaid balance line shows percent and USD where a reset would be, never reset unknown', () => {

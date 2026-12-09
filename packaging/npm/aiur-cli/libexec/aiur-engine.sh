@@ -78,7 +78,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur init [--force]   scaffold .aiur/config (interactive setup wizard)
        aiur skills install  link skills for Claude and Codex
        aiur token create <name> [--scope read|write] | list | revoke <name>  manage machine credentials
-       aiur usage [<provider>] [--json]  show usage (or use 'usage codex --refresh')
+       aiur usage [<provider>] [--json] [--summary]  per-account usage (or 'usage codex --refresh')
        aiur capacity report --since <date> [--json]  capacity policy metrics since a date
        aiur login <harness> <name> [--dir <path>]  sign in to a supported backend account
        aiur accounts [<harness>] [--json]  list registered accounts

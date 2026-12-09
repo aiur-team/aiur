@@ -83,7 +83,7 @@ defmodule Aiur.AccountsCLI do
   defp unconfigured?(%{name: name}, declared), do: name not in declared
 
   @unread [nil, "usage_not_observed", "usage_not_polled", "stale"]
-  @figures [:weekly_percent, :five_hour_percent, :remaining_percent, :observed_at, :age_ms]
+  @figures [:weekly_percent, :five_hour_percent, :remaining_percent, :weekly_resets_at, :five_hour_resets_at, :observed_at, :age_ms]
 
   defp flag(row, kept, _unconfigured?) when is_binary(kept) do
     row
@@ -316,6 +316,8 @@ defmodule Aiur.AccountsCLI do
       weekly_percent: percent(reading.windows, "seven_day"),
       five_hour_percent: percent(reading.windows, "five_hour"),
       remaining_percent: HeadroomDispatch.remaining_percent(%{windows: Map.new(~w(five_hour seven_day monthly), &{&1, percent(reading.windows, &1)})}),
+      weekly_resets_at: resets_at(reading.windows, "seven_day"),
+      five_hour_resets_at: resets_at(reading.windows, "five_hour"),
       observed_at: DateTime.to_iso8601(observed_at),
       age_ms: age_ms_since(observed_at)
     })
@@ -405,6 +407,8 @@ defmodule Aiur.AccountsCLI do
       weekly_percent: round_percent(windows["weekly"]),
       five_hour_percent: round_percent(windows["short"]),
       remaining_percent: HeadroomDispatch.remaining_percent(reading),
+      weekly_resets_at: upcoming(reading[:resets]["weekly"]),
+      five_hour_resets_at: upcoming(reading[:resets]["short"]),
       freshness: "ledger",
       age_ms: age_ms(reading)
     })
@@ -433,6 +437,17 @@ defmodule Aiur.AccountsCLI do
       _missing -> nil
     end
   end
+
+  # A reset that is missing or already past is unknown, never "now" (#8807).
+  defp resets_at(windows, id) do
+    case Enum.find(windows, &(&1.window == id)) do
+      %{resets_at: at} -> upcoming(at)
+      _missing -> nil
+    end
+  end
+
+  defp upcoming(%DateTime{} = at), do: if(DateTime.compare(at, DateTime.utc_now()) == :gt, do: DateTime.to_iso8601(at))
+  defp upcoming(_unknown), do: nil
 
   defp print_row(row) do
     fields =

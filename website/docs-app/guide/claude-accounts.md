@@ -86,7 +86,8 @@ A running daemon serves the same rows over HTTP, behind dashboard basic auth:
 
 | Endpoint | Returns |
 | --- | --- |
-| `GET /api/v1/usage/accounts` | `{contract: "aiur.usage.accounts", contract_version: 1, observed_at, accounts: [...]}`. Per-account rows are limited to an allowlist: identity labels, `weekly_percent`, `five_hour_percent`, `remaining_percent`, `freshness`, `observed_at`, `age_ms` and, on per-account meter rows, `last_error`, `last_error_at` and `fix`. Duplicate rows add `duplicate_of`, and duplicate or `not_configured` rows of any harness add `fix`. |
+| `GET /api/v1/usage` and `GET /api/v1/usage/<provider>` | The provider snapshot with one row per registered account. Each row includes the account email in `identity`, so any read-scoped token can see account emails. |
+| `GET /api/v1/usage/accounts` | `{contract: "aiur.usage.accounts", contract_version: 1, observed_at, accounts: [...]}`. Per-account rows are limited to an allowlist: identity labels, `weekly_percent`, `five_hour_percent`, `remaining_percent`, `weekly_resets_at` and `five_hour_resets_at` (on rows with a reading), `freshness`, `observed_at`, `age_ms` and, on per-account meter rows, `last_error`, `last_error_at` and `fix`. Duplicate rows add `duplicate_of`, and duplicate or `not_configured` rows of any harness add `fix`. |
 | `GET /api/v1/usage/accounts?harness=codex` | The same envelope, limited to one harness. |
 
 Every row has a `freshness` value:
