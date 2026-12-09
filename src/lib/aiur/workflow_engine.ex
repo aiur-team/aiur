@@ -8,6 +8,8 @@ defmodule Aiur.WorkflowEngine do
 
   @interval 2_000
 
+  alias Aiur.WorkflowEngine.StageRelease
+
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, Project.carry(opts), name: Keyword.get(opts, :name, Project.via(__MODULE__)))
 
@@ -25,6 +27,10 @@ defmodule Aiur.WorkflowEngine do
   @doc "Lists every workflow instance with the stages it is currently in."
   @spec instances(GenServer.server()) :: {:ok, [map()]} | {:error, term()}
   def instances(server \\ Project.via(__MODULE__)), do: call(server, %{op: "instances"})
+
+  @doc "Re-reads which tickets have a ready or running work stage (see `Aiur.WorkflowEngine.StageRelease`)."
+  @spec refresh_stage_release(GenServer.server()) :: :ok | {:error, term()}
+  def refresh_stage_release(server \\ Project.via(__MODULE__)), do: call(server, :refresh_stage_release)
 
   @spec timing(String.t(), GenServer.server()) :: {:ok, map()} | {:error, term()}
   def timing(ticket, server \\ Project.via(__MODULE__)), do: call(server, %{op: "timing", ticket: ticket})
@@ -109,6 +115,9 @@ defmodule Aiur.WorkflowEngine do
       evidence: opts[:evidence] || (&RequestContext.required_evidence/2)
     }
 
+    StageRelease.create_table()
+    if settings.interval, do: Process.send_after(self(), :refresh_stage_release, settings.interval)
+
     {:ok, %{settings: settings, host: host, port: nil, pending: %{}, fragments: []}, {:continue, :connect}}
   end
 
@@ -119,6 +128,8 @@ defmodule Aiur.WorkflowEngine do
   @impl true
   @spec handle_call(map(), GenServer.from(), map()) :: {:reply, {:error, term()}, map()} | {:noreply, map()}
   def handle_call(_request, _from, %{port: nil} = state), do: {:reply, {:error, :workflow_engine_unavailable}, state}
+
+  def handle_call(:refresh_stage_release, from, state), do: {:noreply, request_stage_release(state, from)}
 
   def handle_call(request, from, state) do
     id = System.unique_integer([:positive]) |> Integer.to_string()
@@ -140,12 +151,20 @@ defmodule Aiur.WorkflowEngine do
   end
 
   def handle_info({port, {:exit_status, _status}}, %{port: port} = state) do
-    Enum.each(state.pending, fn {_id, from} -> GenServer.reply(from, {:error, :workflow_engine_unavailable}) end)
+    Enum.each(state.pending, fn {_id, from} -> deliver(from, {:error, :workflow_engine_unavailable}) end)
+    # Without the engine, no stage may keep releasing its ticket from a parent hold.
+    StageRelease.publish({:error, :workflow_engine_unavailable})
     retry_connect()
     {:noreply, %{state | port: nil, pending: %{}, fragments: []}}
   end
 
   def handle_info(:connect, %{port: nil} = state), do: {:noreply, connect(state)}
+
+  def handle_info(:refresh_stage_release, state) do
+    Process.send_after(self(), :refresh_stage_release, state.settings.interval)
+    {:noreply, if(state.port, do: request_stage_release(state, nil), else: state)}
+  end
+
   def handle_info(_message, state), do: {:noreply, state}
 
   defp receive_frame(%{"host" => request}, state) do
@@ -158,9 +177,28 @@ defmodule Aiur.WorkflowEngine do
 
   defp receive_frame(%{"id" => id} = message, state) do
     {from, pending} = Map.pop(state.pending, id)
-    if from, do: GenServer.reply(from, Runtime.result(message))
+    deliver(from, Runtime.result(message))
     %{state | pending: pending}
   end
+
+  defp request_stage_release(state, from) do
+    id = System.unique_integer([:positive]) |> Integer.to_string()
+
+    if state.port && Runtime.send_frame(state.port, %{id: id, request: %{op: "instances"}}) do
+      put_in(state.pending[id], {:stage_release, from})
+    else
+      deliver({:stage_release, from}, {:error, :workflow_engine_unavailable})
+      state
+    end
+  end
+
+  defp deliver({:stage_release, from}, result) do
+    StageRelease.publish(result)
+    if from, do: GenServer.reply(from, with({:ok, _} <- result, do: :ok))
+  end
+
+  defp deliver(nil, _result), do: :ok
+  defp deliver(from, result), do: GenServer.reply(from, result)
 
   defp connect(state) do
     case Runtime.open(state.settings) do

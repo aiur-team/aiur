@@ -54,6 +54,19 @@ tracker labels and ticket closure.
 Run `aiur workflows instances` to list every instance with its current
 stages, rounds and statuses.
 
+### Stages and open parent tickets
+
+An open `blocked_by` parent normally holds a ticket. A ticket whose instance
+has a ready or running work stage can dispatch while its parent is open,
+because the stage's own `needs` are complete. When the only current stages
+are waiting gates, or the ticket has no instance, the parent holds the ticket
+as usual.
+
+The dispatch log line and the dispatch lifecycle record name the released
+stages and the open parents (`workflow_stage_release`). Aiur reads the
+instances every two seconds. A release older than six seconds, or one from an
+engine that is unavailable, does not apply.
+
 ### Optional stages, send-back targets and routing
 
 A gate's `return_to` can list several earlier work stages, such as
