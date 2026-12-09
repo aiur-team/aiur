@@ -152,6 +152,97 @@ defmodule Aiur.Orchestrator.BeforeRunRetryTest do
     refute_received {:resume_agent, _, _}
   end
 
+  describe "a deterministic preflight failure (#8828)" do
+    setup do
+      test_pid = self()
+      Application.put_env(:aiur, :preflight_block_sync, true)
+
+      Application.put_env(:aiur, :preflight_block_effects, %{
+        request: fn payload, _opts ->
+          send(test_pid, {:command, payload})
+          {:ok, %{status: :accepted, decision: %{decision_id: "dec-1"}}}
+        end,
+        comment: fn id, body -> send(test_pid, {:comment, id, body}) && :ok end,
+        label: fn id, label -> send(test_pid, {:label, id, label}) && :ok end,
+        unlabel: fn id, label -> send(test_pid, {:unlabel, id, label}) && :ok end,
+        decision_status: fn _id -> Process.get(:decision_status, :open) end
+      })
+
+      on_exit(fn ->
+        Application.delete_env(:aiur, :preflight_block_sync)
+        Application.delete_env(:aiur, :preflight_block_effects)
+      end)
+    end
+
+    defp skill_gate_payload,
+      do: %{kind: :before_run_failure, failure: %{step: "mandatory_skills", exit_status: nil, output_tail: "not installed: ce-work", deterministic: true}}
+
+    test "skips the retry ladder, raises one Command and one comment, and marks the ticket" do
+      issue = issue("PB-1")
+      id = issue.id
+      state = state_for(issue, %{pid: self(), control: control(:working)})
+
+      {:noreply, state} = Orchestrator.handle_info({:worker_control_state, id, :paused, skill_gate_payload()}, state)
+
+      assert %{deterministic: true, retry_at_ms: nil, command_id: "dec-1"} = state.running[id].before_run_retry
+      assert_received {:command, %{blocking: false, question: question, context: %{long_context_markdown: hint}}}
+      assert question =~ "mandatory_skills"
+      assert hint =~ "agent.skills"
+      assert_received {:label, "PB-1", "blocked"}
+      assert_received {:comment, "PB-1", comment}
+      assert comment =~ "not installed: ce-work"
+
+      assert [%{reason: reason}] = AgentStatuses.agent_statuses(state, fn _ -> {:unavailable, nil} end)
+      assert StatusReason.render(reason) == "blocked: preflight mandatory_skills: not installed: ce-work"
+
+      # Unchanged inputs: no resume, however many polls pass.
+      state = Reconciler.maybe_reactivate_or_refresh(state, issue)
+      state = Reconciler.maybe_reactivate_or_refresh(state, issue)
+      refute_received {:resume_agent, _, _}
+
+      # A second failure does not announce again.
+      {:noreply, state} = Orchestrator.handle_info({:worker_control_state, id, :working, %{}}, state)
+      {:noreply, state} = Orchestrator.handle_info({:worker_control_state, id, :paused, skill_gate_payload()}, state)
+      refute_received {:command, _}
+      refute_received {:comment, _, _}
+
+      # A label edit changes the inputs, so the ticket retries.
+      Reconciler.maybe_reactivate_or_refresh(state, %{issue | labels: ["agent:in-progress", "complexity:2"]})
+      assert_received {:resume_agent, _, 1}
+
+      {:noreply, state} = Orchestrator.handle_info({:worker_control_state, id, :working, %{preflight: :passed}}, state)
+      assert_received {:unlabel, "PB-1", "blocked"}
+      refute Map.has_key?(state.running[id], :before_run_retry)
+    end
+
+    test "answering the Command retries the ticket" do
+      issue = issue("PB-2")
+      id = issue.id
+      state = state_for(issue, %{pid: self(), control: control(:working)})
+      {:noreply, state} = Orchestrator.handle_info({:worker_control_state, id, :paused, skill_gate_payload()}, state)
+
+      state = Reconciler.maybe_reactivate_or_refresh(state, issue)
+      refute_received {:resume_agent, _, _}
+
+      Process.put(:decision_status, :decided)
+      Reconciler.maybe_reactivate_or_refresh(state, issue)
+      assert_received {:resume_agent, _, 1}
+    end
+
+    test "a transient hook failure keeps the backoff ladder" do
+      issue = issue("PB-3")
+      id = issue.id
+      state = state_for(issue, %{pid: self(), control: control(:working)})
+      payload = %{kind: :before_run_failure, failure: %{step: "before_run", exit_status: 7, output_tail: "x", deterministic: false}}
+      {:noreply, state} = Orchestrator.handle_info({:worker_control_state, id, :paused, payload}, state)
+
+      assert %{failures: 1, retry_at_ms: at} = state.running[id].before_run_retry
+      assert is_integer(at)
+      refute_received {:command, _}
+      refute_received {:label, _, _}
+    end
+  end
+
   defp make_due(state, id), do: put_in(state.running[id].before_run_retry.retry_at_ms, System.monotonic_time(:millisecond))
 
   defp state_for(issue, entry) do
