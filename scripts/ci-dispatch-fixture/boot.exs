@@ -139,6 +139,8 @@ defmodule Aiur.CiDispatchBoot do
     end
   end
 
+  # Before the REST fallback records the hold the blocker is still the bare atom; afterwards it carries the hold text.
+  defp fixture_blocker_held?({:unknown, :blockers_not_observed}), do: true
   defp fixture_blocker_held?({:unknown, reason}) when is_binary(reason), do: String.contains?(reason, "local_hold")
   defp fixture_blocker_held?(_other), do: false
 
