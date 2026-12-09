@@ -3,7 +3,7 @@ defmodule Aiur.Orchestrator.State do
   alias Aiur.{AgentQueueStore, Issue, TrackerIdentity}
   alias Aiur.Orchestrator.ControlLifecycle
 
-  @default_dispatch_recovery %{workspace_ownership: %{waits: %{}, ready: %{}}, codex_thrash_budget: %{}, claim_churn: %{}}
+  @default_dispatch_recovery %{workspace_ownership: %{waits: %{}, ready: %{}}, codex_thrash_budget: %{}, claim_churn: %{}, ownership_reads: %{}}
 
   @type t :: %__MODULE__{
           poll_interval_ms: integer() | nil,
@@ -31,7 +31,8 @@ defmodule Aiur.Orchestrator.State do
           max_concurrent_agents: integer() | nil,
           session_max_concurrent_agents: integer() | nil,
           effective_concurrent_agents: integer() | nil,
-          priority_dispatch_reservations: %{optional(String.t()) => pos_integer()},
+          priority_dispatch_reservations: %{optional(String.t()) => pos_integer() | :rebase},
+          rebase_workers: %{optional(String.t()) => boolean()},
           load_envelope_state: map(),
           capacity_hold:
             %{
@@ -173,11 +174,7 @@ defmodule Aiur.Orchestrator.State do
           },
           completed: MapSet.t(),
           claimed: MapSet.t(),
-          dispatch_recovery: %{
-            workspace_ownership: %{waits: map(), ready: map()},
-            codex_thrash_budget: map(),
-            claim_churn: map()
-          },
+          dispatch_recovery: %{workspace_ownership: %{waits: map(), ready: map()}, codex_thrash_budget: map(), claim_churn: map(), ownership_reads: map()},
           retry_attempts: map(),
           comment_rework_retries: %{
             {String.t(), String.t()} => {reference(), String.t() | integer(), String.t() | atom()}
@@ -390,7 +387,8 @@ defmodule Aiur.Orchestrator.State do
     control_lifecycle: %ControlLifecycle{},
     prewarm_hold_ticks: 0,
     prewarm_hold_since_ms: nil,
-    priority_dispatch_reservations: %{}
+    priority_dispatch_reservations: %{},
+    rebase_workers: %{}
   ]
 
   @spec handle_worker_runtime_info(t(), String.t(), map()) :: {:noreply, t()}

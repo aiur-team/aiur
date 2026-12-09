@@ -36,6 +36,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.Webhooks.ModeTable,
     Aiur.Capabilities.Table,
     Aiur.Opencode.ActiveTurns,
+    Aiur.Accounts.UsageReadings,
     {Aiur.PubSub.Boot, [name: Aiur.PubSub]},
     Aiur.AgentPubSub.FleetRefresh,
     {Registry, [keys: :unique, name: Aiur.IssueLog.Registry]},
@@ -124,6 +125,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.Orchestrator.OptimisticLedger,
     Aiur.Capacity.LedgerStore,
     Aiur.Orchestrator.TrackedSet,
+    Aiur.Orchestrator.Dispatcher.RebaseRework.Marks,
     Aiur.Orchestrator.SnapshotCache,
     Aiur.Orchestrator.SnapshotStore,
     Aiur.Orchestrator.SnapshotPublisher,
@@ -264,7 +266,9 @@ defmodule Aiur.BuildOrder.ComponentTest do
           Aiur.Gateway.PlacementCache,
           Aiur.LocalMergeQueue,
           Aiur.TicketLedger.Monitor,
-          Aiur.Gateway.SnapshotCache
+          Aiur.Gateway.SnapshotCache,
+          Aiur.LandingWatch.BaseConflictNotice,
+          Aiur.Orchestrator.ConvergenceGuard
         ]
 
     fence_socket =

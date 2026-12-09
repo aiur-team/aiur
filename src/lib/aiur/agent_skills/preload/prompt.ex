@@ -19,6 +19,7 @@ defmodule Aiur.AgentSkills.Preload.Prompt do
       [
         heading(),
         mapped_section(preload),
+        overflow_section(preload),
         recommended_section(preload),
         index_section(preload),
         missing_section(preload)
@@ -52,7 +53,7 @@ defmodule Aiur.AgentSkills.Preload.Prompt do
   def newly_mapped_block(%Preload{} = preload) do
     "## Newly mapped skills for this ticket\n\n" <>
       "These skills were mapped after your session started. Their instructions are inlined once below.\n\n" <>
-      Enum.map_join(preload.mapped, "\n\n", &mapped_entry/1) <> "\n\n"
+      Enum.map_join(Preload.inlined(preload), "\n\n", &mapped_entry/1) <> "\n\n" <> overflow_note(preload)
   end
 
   defp heading do
@@ -68,9 +69,29 @@ defmodule Aiur.AgentSkills.Preload.Prompt do
 
   defp mapped_section(%Preload{mapped: []}), do: ""
 
-  defp mapped_section(%Preload{mapped: mapped}) do
-    entries = Enum.map_join(mapped, "\n\n", &mapped_entry/1)
-    "### Mapped skills (load first)\n\n" <> entries
+  defp mapped_section(%Preload{} = preload) do
+    case Preload.inlined(preload) do
+      [] -> ""
+      inlined -> "### Mapped skills (load first)\n\n" <> Enum.map_join(inlined, "\n\n", &mapped_entry/1)
+    end
+  end
+
+  defp overflow_section(%Preload{overflow: []}), do: ""
+
+  defp overflow_section(%Preload{overflow: overflow}) do
+    "### Mapped skills over the inline budget (read these first, on demand)\n\n" <>
+      "These are mapped to this ticket but did not fit `agent.skills.preload_max_bytes`. " <>
+      "Read each `SKILL.md` at the path shown before the work that needs it.\n\n" <>
+      overflow_entries(overflow)
+  end
+
+  defp overflow_note(%Preload{overflow: []}), do: ""
+  defp overflow_note(%Preload{overflow: overflow}), do: "Also mapped, not inlined (read on demand):\n" <> overflow_entries(overflow) <> "\n\n"
+
+  defp overflow_entries(overflow) do
+    Enum.map_join(overflow, "\n", fn skill ->
+      "- `#{skill.name}` (#{skill.reason}, #{skill.bytes} bytes) — #{skill.description || Registry.index_description(nil)}\n  Load: `#{skill.path}`"
+    end)
   end
 
   defp mapped_entry(%Skill{} = skill) do

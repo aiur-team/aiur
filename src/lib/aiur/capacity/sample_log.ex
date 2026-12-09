@@ -159,9 +159,9 @@ defmodule Aiur.Capacity.SampleLog do
     }
   end
 
-  # The binding window is the most used of the two windows headroom dispatch scores.
+  # The binding window is the most used of the windows headroom dispatch scores.
   defp remaining(%{windows: windows}) when is_list(windows) do
-    case for(%{window: window, used_percent: used} when window in ["five_hour", "seven_day"] and is_number(used) <- windows, do: used) do
+    case for(%{window: window, used_percent: used} when window in ["five_hour", "seven_day", "monthly"] and is_number(used) <- windows, do: used) do
       [] -> nil
       used -> max(round(100 - Enum.max(used)), 0)
     end

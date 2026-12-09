@@ -75,9 +75,9 @@ Sections of the [configuration reference](/reference/configuration) covering `ag
 | `agent.skills.by_feature` | map | `%{}` | Owning feature slug to skill names. |
 | `agent.skills.by_label` | map | `%{}` | Ticket label to skill names. A `skills:<name>` label selects the same entry, or names one skill directly. |
 | `agent.skills.by_lane` | map | `%{}` | Lane slug to skill names. A lane comes from the `lane:`, `area:` and `build-lane:` label suffixes and from a configured lane's label matchers. |
-| `agent.skills.preload_max_bytes` | integer | `32768` | Byte budget for skill instructions inlined into the cold prompt. Mapped skills are never truncated: a mapped set past it is still inlined and raises a warning alert, or blocks the dispatch under `agent.skills.strict`. |
+| `agent.skills.preload_max_bytes` | integer | `32768` | Byte budget for skill instructions inlined into the cold prompt. A mapped set past it never blocks dispatch: skills are inlined in mapped order while they fit and the rest are listed in the prompt with their paths to read on demand; one attention is raised per distinct over-budget set. |
 | `agent.skills.recommended` | map | `%{}` | The same five `by_*` maps, for skills that fit the ticket but are not inlined: the worker sees each one's name, description and path, and loads it on demand. Never counts against `preload_max_bytes`. See [recommended skills](/skills#recommended-skills). |
-| `agent.skills.strict` | boolean | `false` | Makes mapped skills a dispatch requirement. When `true`, a mapped skill with no `SKILL.md` in the workspace, or a mapped set over `preload_max_bytes`, starts no worker: the ticket pauses as a preflight failure and an attention alert names the ticket, the skills and their mapping reasons. When `false`, the same cases dispatch and raise a warning alert. |
+| `agent.skills.strict` | boolean | `false` | Makes mapped skills a dispatch requirement. When `true`, a mapped skill with no `SKILL.md` in the workspace starts no worker: the ticket pauses as a preflight failure and an attention alert names the ticket, the skills and their mapping reasons. When `false`, the same case dispatches and raise a warning alert. |
 | `agent.smart.at_risk_before_metered` | boolean | false | Under `account_selection: smart`, rank `at_risk` subscription accounts ahead of pay-per-token (`metered`) sources instead of after them. |
 | `agent.smart.promote_waste_percent` | number | 15 | Under `account_selection: smart`, the projected unused percent at reset that promotes an account inside `promote_within_hours`. It stays promoted until the projection falls below half this value. |
 | `agent.smart.promote_within_hours` | number | 48 | Under `account_selection: smart`, an account whose reset is this many hours away or fewer can be promoted ahead of the static order as `expiring`. See [Smart selection](/concepts/headroom-dispatch#smart-selection). |
@@ -347,6 +347,8 @@ Daemon releases default to `+sbwt none +sbwtdcpu none +sbwtdio none` to lower id
 | Alert feed | Debounced `system.fleet.capacity.backoff` |
 
 Holds limit only new admissions. Running agents and agent-spawned sub-agents continue.
+
+One [rebase-only rework](/reference/merge-policy#rebase-only-rework-priority) at a time starts despite a CPU hold or a full fleet.
 
 ### Resource-based dispatch ceiling
 

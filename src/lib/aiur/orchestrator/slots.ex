@@ -6,16 +6,16 @@ defmodule Aiur.Orchestrator.Slots do
   import Aiur.Orchestrator.PauseGuard, only: [effective_paused?: 1]
 
   alias Aiur.{CodingAgent, Config, Issue}
-  alias Aiur.Orchestrator.{ControlLifecycle, ControlLifecycleStore, DispatchPolicy, EnvelopeResume, Lifecycle, MachineGrant, OptimisticSlots, PressureAdmission, ResourceEnvelope, State, StatusReport}
+  alias Aiur.Orchestrator.{ControlLifecycle, ControlLifecycleStore, DispatchPolicy, EnvelopeResume, MachineGrant, OptimisticSlots, PressureAdmission, ResourceEnvelope, SessionCap, State}
   alias Aiur.Orchestrator.PauseResume.QueuedResumes
 
   @spec max_concurrent_agents() :: map() | :unavailable
   def max_concurrent_agents, do: max_concurrent_agents(Aiur.Project.whereis(Aiur.Orchestrator))
 
-  @spec max_concurrent_agents(GenServer.server()) :: map() | :unavailable
-  def max_concurrent_agents(server) do
+  @spec max_concurrent_agents(GenServer.server(), timeout()) :: map() | :unavailable
+  def max_concurrent_agents(server, timeout_ms \\ 5_000) do
     if GenServer.whereis(server) do
-      GenServer.call(server, :max_concurrent_agents, 5_000)
+      GenServer.call(server, :max_concurrent_agents, timeout_ms)
     else
       :unavailable
     end
@@ -49,52 +49,35 @@ defmodule Aiur.Orchestrator.Slots do
   @spec adjust_max_concurrent_agents_call(State.t(), integer()) ::
           {:reply, {:ok, map()}, State.t()}
   def adjust_max_concurrent_agents_call(%State{} = state, delta) when is_integer(delta) do
-    next = max(max_concurrent_agent_limit(state) + delta, 1)
-    apply_session_max_concurrent_agents(state, next)
+    SessionCap.serialized(state, &apply_session_max_concurrent_agents(&1, max(max_concurrent_agent_limit(&1) + delta, 1)))
   end
 
   @spec set_max_concurrent_agents_call(State.t(), pos_integer()) ::
           {:reply, {:ok, map()}, State.t()}
   def set_max_concurrent_agents_call(%State{} = state, next)
       when is_integer(next) and next > 0 do
-    apply_session_max_concurrent_agents(state, next)
+    SessionCap.serialized(state, &apply_session_max_concurrent_agents(&1, next))
   end
 
   @spec apply_session_max_concurrent_agents(State.t(), pos_integer()) ::
-          {:reply, {:ok, map()}, State.t()}
+          {:reply, {:ok, map()} | {:error, term()}, State.t()}
   def apply_session_max_concurrent_agents(%State{session_max_concurrent_agents: next} = state, next) when is_integer(next) do
     {:reply, {:ok, max_concurrent_agent_status(state)}, state}
   end
 
   def apply_session_max_concurrent_agents(%State{} = state, next) when is_integer(next) do
-    previous = max_concurrent_agent_limit(state)
-
     case ControlLifecycleStore.update_checked(&%{&1 | max_agents: next}) do
       :ok ->
-        state = state |> Map.put(:session_max_concurrent_agents, next) |> ResourceEnvelope.enforce_limit()
-        apply_session_max_concurrent_agents_after_persist(state, previous, next)
+        state = SessionCap.adopt(state, next)
+        {:reply, {:ok, max_concurrent_agent_status(state)}, state}
 
       {:error, reason} ->
         {:reply, {:error, {:persistence_failed, reason}}, state}
     end
   end
 
-  defp apply_session_max_concurrent_agents_after_persist(state, previous, next) do
-    # Reschedule only; never run the tracker poll inline in this control call (#2137).
-    state = if next > previous, do: Lifecycle.wake_tick(state), else: state
-
-    StatusReport.notify_dashboard(state)
-    {:reply, {:ok, max_concurrent_agent_status(state)}, state}
-  end
-
-  @spec clear_session_override(State.t()) :: {:ok, State.t()} | {:error, term()}
-  def clear_session_override(%State{session_max_concurrent_agents: nil} = state), do: {:ok, state}
-
-  def clear_session_override(%State{} = state) do
-    with :ok <- ControlLifecycleStore.update_checked(&%{&1 | max_agents: nil}) do
-      {:ok, %{state | session_max_concurrent_agents: nil}}
-    end
-  end
+  @spec clear_session_override(State.t(), term()) :: {:ok, State.t()} | {:error, term()}
+  defdelegate clear_session_override(state, configured), to: SessionCap, as: :clear
 
   defp control_api_call(server, request) do
     if GenServer.whereis(server) do
@@ -217,7 +200,7 @@ defmodule Aiur.Orchestrator.Slots do
 
   @spec max_concurrent_agent_limit(State.t()) :: pos_integer()
   def max_concurrent_agent_limit(%State{} = state) do
-    case state.session_max_concurrent_agents do
+    case SessionCap.value(state) do
       session when is_integer(session) and session > 0 ->
         if ResourceEnvelope.enabled?(state), do: min(configured_limit(state), session), else: session
 
@@ -255,7 +238,7 @@ defmodule Aiur.Orchestrator.Slots do
       configured: state.max_concurrent_agents || Config.max_concurrent_agents(),
       max: max,
       # Resource mode clips max to the configured cap; report the operator's raw session value.
-      session_max: state.session_max_concurrent_agents || max,
+      session_max: SessionCap.value(state) || max,
       effective: effective_concurrent_agent_limit(state),
       available: available_slots(state),
       optimistic: OptimisticSlots.status(state),
@@ -294,7 +277,7 @@ defmodule Aiur.Orchestrator.Slots do
   defp paused_reservation_time(_entry), do: []
 
   defp session_limit_binding?(state, limit) do
-    is_integer(state.session_max_concurrent_agents) and (not ResourceEnvelope.enabled?(state) or limit < configured_limit(state))
+    is_integer(SessionCap.value(state)) and (not ResourceEnvelope.enabled?(state) or limit < configured_limit(state))
   end
 
   defp envelope_status(state, max) do
@@ -423,7 +406,17 @@ defmodule Aiur.Orchestrator.Slots do
   # `fleet_capacity` when the machine grant refused (#8276).
   @spec dispatch_slots_decline(Issue.t(), State.t()) :: nil | :machine_capacity | :fleet_capacity
   def dispatch_slots_decline(%Issue{} = issue, %State{} = state) do
-    reservation_limit = Map.get(state.priority_dispatch_reservations, issue.id)
+    case Map.get(state.priority_dispatch_reservations, issue.id) do
+      # The reserved rebase slot sits outside the fleet limit (#8801).
+      :rebase -> rebase_slot_decline(state)
+      reservation_limit -> limited_slots_decline(issue, state, reservation_limit)
+    end
+  end
+
+  defp rebase_slot_decline(%State{} = s) when effective_paused?(s), do: :fleet_capacity
+  defp rebase_slot_decline(_state), do: if(MachineGrant.headroom() <= 0, do: :machine_capacity)
+
+  defp limited_slots_decline(issue, state, reservation_limit) do
     reserved? = is_integer(reservation_limit) and not ResourceEnvelope.enabled?(state)
     local_free = if reserved?, do: min(reservation_limit, max_concurrent_agent_limit(state)) - used_slots(state), else: local_available_slots(state)
     waiters = if reserved?, do: 0, else: slot_waiters(state, issue.id)

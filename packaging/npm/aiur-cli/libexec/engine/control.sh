@@ -387,7 +387,7 @@ run_control_rpc_dispatch() {
 
     if [ "${AIUR_CONTROL_RPC_TIMED_OUT:-0}" -eq 1 ]; then
       [ -n "$output" ] && partial_suffix="; partial output was discarded"
-      control_rpc_say "aiur: $(control_command_label) to ${RELEASE_NODE} timed out after $(control_rpc_timeout_seconds)s; outcome is unknown${partial_suffix}.$(control_attempt_sentence) Commonly one blocked process inside the daemon, not host load."
+      control_report_busy_change "$(control_rpc_timeout_seconds)" || control_rpc_say "aiur: $(control_command_label) to ${RELEASE_NODE} timed out after $(control_rpc_timeout_seconds)s; outcome is unknown${partial_suffix}.$(control_attempt_sentence) Commonly one blocked process inside the daemon, not host load."
       return 124
     fi
 
@@ -412,6 +412,7 @@ run_control_rpc_dispatch() {
         ;;
       up)
         control_rpc_echo_output "$output"
+        ! control_report_busy_connect "$output" || return 124
         if [ -n "$output" ]; then
           control_rpc_say "aiur: $(control_command_label) failed against ${RELEASE_NODE} (node is running); see the error above"
         elif [ -n "${AIUR_CONTROL_ATTEMPT_CONTEXT:-}" ]; then

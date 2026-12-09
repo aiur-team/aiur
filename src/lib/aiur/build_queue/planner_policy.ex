@@ -48,13 +48,38 @@ defmodule Aiur.BuildQueue.PlannerPolicy do
   defp source_verdict?(f), do: Map.has_key?(Keyword.get(f.context.opts, :source_verdicts, %{}), f.item.issue_id)
 
   defp source_or_pending(f) do
-    if source_verdict?(f), do: result(:unknown, elem(f.verdict, 1)), else: result(:unknown, :marker_pending)
+    cond do
+      source_verdict?(f) -> result(:unknown, elem(f.verdict, 1))
+      write_in_flight?(f) -> result(:unknown, :write_in_flight)
+      true -> result(:unknown, :marker_pending)
+    end
   end
 
-  defp source_or_pending?(f), do: source_verdict?(f) or awaiting_marker?(f)
+  defp source_or_pending?(f), do: source_verdict?(f) or write_in_flight?(f) or awaiting_marker?(f)
+
+  # A promotion or withdrawal still running makes this observation unreadable for the item.
+  defp write_in_flight?(f), do: f.item.issue_id == Keyword.get(f.context.opts, :write_in_flight)
 
   defp closed_or_removed(f) do
-    if "#{f.prefix}:queued" in f.labels, do: closed(f.observation), else: result(:removed, nil, {:dequeue, f.item.issue_id})
+    if "#{f.prefix}:queued" in f.labels, do: closed(f.observation), else: unmarked_member(f)
+  end
+
+  # A missing marker reads as an operator removal only from two observations, both taken after the last successful mark.
+  defp unmarked_member(f) do
+    first_miss = f.context.opts |> Keyword.get(:marker_misses, %{}) |> Map.get(f.item.issue_id)
+
+    cond do
+      f.observation.observed_at_ms <= marked_at(f) -> result(:unknown, :marker_pending)
+      is_integer(first_miss) and f.observation.observed_at_ms > first_miss -> result(:removed, nil, {:dequeue, f.item.issue_id})
+      true -> result(:unknown, :marker_missing)
+    end
+  end
+
+  defp marked_at(f) do
+    f.context.input.intents
+    |> Enum.filter(&(&1.issue_id == f.item.issue_id and &1.action == :mark and &1.outcome == :ok))
+    |> Enum.map(&(&1.completed_at_ms || &1.recorded_at_ms))
+    |> Enum.max(fn -> -1 end)
   end
 
   defp unmarked?(f) do
@@ -105,7 +130,7 @@ defmodule Aiur.BuildQueue.PlannerPolicy do
   defp unobserved_withdrawal?(f) do
     Enum.any?(f.context.input.intents, fn intent ->
       intent.issue_id == f.item.issue_id and intent.action == :withdraw and intent.outcome in [nil, :ok] and
-        "#{f.prefix}:todo" not in intent.target_labels and intent.recorded_at_ms > f.observation.observed_at_ms
+        "#{f.prefix}:todo" not in intent.target_labels and (intent.completed_at_ms || intent.recorded_at_ms) > f.observation.observed_at_ms
     end)
   end
 

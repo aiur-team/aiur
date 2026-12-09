@@ -22,6 +22,8 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.gateway.*.offline.resolved", "executor-attention"},
     {"system.claude_account.*.usage_probe_failing", "executor-attention"},
     {"system.claude_account.*.usage_probe_failing.resolved", "executor-attention"},
+    {"system.codex_account.*.usage_probe_failing", "executor-attention"},
+    {"system.codex_account.*.usage_probe_failing.resolved", "executor-attention"},
     # aiur/intent/sync.ex
     {"system.intent.clock_skew", "config"},
     # aiur/agent_resource_guard.ex

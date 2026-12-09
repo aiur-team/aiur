@@ -242,7 +242,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
 
   defp clear_finished_priority_reservation(state, issue_id) do
     if Map.has_key?(state.priority_dispatch_reservations, issue_id) and
-         (Map.has_key?(state.running, issue_id) or not TrackerTasks.issue_pending?(state, issue_id)) do
+         ((Map.has_key?(state.running, issue_id) and state.priority_dispatch_reservations[issue_id] != :rebase) or not TrackerTasks.issue_pending?(state, issue_id)) do
       %{state | priority_dispatch_reservations: Map.delete(state.priority_dispatch_reservations, issue_id)}
     else
       state
@@ -429,14 +429,14 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
 
   @doc false
   @spec emit_dispatch_attempt_decline(State.t(), Issue.t(), term(), boolean(), String.t() | nil) :: State.t()
-  def emit_dispatch_attempt_decline(%State{} = state, %Issue{} = issue, reason, attention?, holder \\ nil) do
+  def emit_dispatch_attempt_decline(%State{} = state, %Issue{} = issue, reason, attention?, detail \\ nil) do
     decline = AuthorizationDecline.attach(reason, issue)
 
     record_dispatch_decline(
       state,
       issue,
       decline,
-      "Ticket #{issue.identifier} was selected but dispatch stopped: #{AuthorizationDecline.render(decline)}#{if holder, do: " (held by #{holder})"}",
+      "Ticket #{issue.identifier} was selected but dispatch stopped: #{AuthorizationDecline.render(decline)}#{if detail, do: " (#{detail})"}",
       attention? and reason != HoldDecline.hold_reason()
     )
   end

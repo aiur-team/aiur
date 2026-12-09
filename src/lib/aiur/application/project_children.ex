@@ -15,6 +15,7 @@ defmodule Aiur.Application.ProjectChildren do
   def pollers,
     do: [
       Aiur.LocalMergeQueue,
+      Aiur.LandingWatch.BaseConflictNotice,
       Aiur.WorkflowEngine,
       Aiur.GitHub.Listeners,
       Aiur.Orchestrator.OperatorHoldSweep,
@@ -30,6 +31,16 @@ defmodule Aiur.Application.ProjectChildren do
   @spec local_merge_queue_child(boolean()) :: module() | nil
   def local_merge_queue_child(true), do: Aiur.LocalMergeQueue
   def local_merge_queue_child(false), do: nil
+
+  @doc false
+  @spec base_conflict_notice_children(boolean()) :: [module()]
+  def base_conflict_notice_children(true), do: [Aiur.LandingWatch.BaseConflictNotice]
+  def base_conflict_notice_children(false), do: []
+
+  # Last children of the always-on list; new children append here to keep startup order.
+  @doc false
+  @spec trailing_children(boolean()) :: [module()]
+  def trailing_children(github_tracker?), do: base_conflict_notice_children(github_tracker?) ++ [Aiur.Orchestrator.ConvergenceGuard]
 
   @doc false
   @spec agent_triggers_child() :: {module(), keyword()} | nil
@@ -65,6 +76,7 @@ defmodule Aiur.Application.ProjectChildren do
       Aiur.BuildOrder.Features,
       Aiur.Orchestrator.OptimisticLedger,
       Aiur.Orchestrator.TrackedSet,
+      Aiur.Orchestrator.Dispatcher.RebaseRework.Marks,
       Aiur.Orchestrator.SnapshotCache,
       Aiur.Orchestrator.SnapshotStore,
       Aiur.Orchestrator.SnapshotPublisher,
@@ -79,6 +91,7 @@ defmodule Aiur.Application.ProjectChildren do
       Aiur.LocalMergeQueue,
       Aiur.BuildQueue.child(Keyword.get(opts, :recording?, true)),
       agent_triggers_child(),
+      Aiur.LandingWatch.BaseConflictNotice,
       Aiur.Workspace.Trash.Sweeper,
       # Keep index restarts from cascading through the rest of the project.
       AiurWeb.Build.IndexSupervisor,

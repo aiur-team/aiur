@@ -62,7 +62,7 @@ die() {
 engine_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 engine_source="${BASH_SOURCE[0]}"
 # Missing siblings fail here by path, not later as "command not found".
-AIUR_ENGINE_MODULES="identity oneshot webhook_doctor dotenv run crash-evidence container processes reap instance session remote remote_request_id remote_all project fleet_pause gateway gateway_enroll node_name control control_reply_bounds workflows commands command_request question_answers executor_commands executor_thread notify report_commands test-private-state lifecycle restart restart_build restart_rollback release_keeper handoff upgrade pre_pr history ticket usage capacity voice"
+AIUR_ENGINE_MODULES="identity oneshot webhook_doctor dotenv run crash-evidence container processes reap instance session remote remote_request_id remote_all project fleet_pause gateway gateway_enroll node_name control busy control_reply_bounds workflows commands command_request question_answers executor_commands executor_thread notify report_commands test-private-state lifecycle restart restart_build restart_rollback release_keeper handoff upgrade pre_pr history ticket usage capacity voice"
 for __aiur_engine_module in $AIUR_ENGINE_MODULES; do
   [ -f "$engine_dir/engine/$__aiur_engine_module.sh" ] ||
     die "missing engine module: $engine_dir/engine/$__aiur_engine_module.sh"
@@ -78,7 +78,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur init [--force]   scaffold .aiur/config (interactive setup wizard)
        aiur skills install  link skills for Claude and Codex
        aiur token create <name> [--scope read|write] | list | revoke <name>  manage machine credentials
-       aiur usage [<provider>] [--json]  show usage (or use 'usage codex --refresh')
+       aiur usage [<provider>] [--json] [--summary]  per-account usage (or 'usage codex --refresh')
        aiur capacity report --since <date> [--json]  capacity policy metrics since a date
        aiur login <harness> <name> [--dir <path>]  sign in to a supported backend account
        aiur accounts [<harness>] [--json]  list registered accounts

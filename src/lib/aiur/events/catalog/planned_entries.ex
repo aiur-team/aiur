@@ -6,7 +6,7 @@ defmodule Aiur.Events.Catalog.PlannedEntries do
   alias Aiur.Events.Catalog.Entry
 
   @queue_causes ~w(prerequisite_failed dependency_changed_after_start promoted_unauthorized write_failed merged_issue_open optimistic_blocker_failed
-    inputs_unavailable store_unavailable focus_starved agent_error pr_closed_unmerged not_planned duplicate edge_removed paused parked todo churn merged)
+    inputs_unavailable store_unavailable focus_starved marker_write_stuck member_dequeued agent_error pr_closed_unmerged not_planned duplicate edge_removed paused parked todo churn merged)
   @listener_reasons ~w(no_turn_boundary steer_not_wired no_interrupt pull_tool_unavailable not_running harness_unknown pending_session_start)
 
   # contracts/command-request-and-resolution.md §8 (MP-E2): text remains sealed.

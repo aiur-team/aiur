@@ -122,7 +122,10 @@ defmodule Aiur.Ownership do
   # An unreadable ref already holds dispatch; the alert is added only when a gateway label shows
   # someone expects this ticket to be owned.
   defp ambiguous(issue, :ref_unreadable, {:unknown, why}, opts) do
-    if Projection.gateway_labels(issue.labels) != [], do: alert(issue, :ref_unreadable, opts)
+    # With REST failing too, the dispatcher raises the ticket's one attention after repeated polls.
+    if Projection.gateway_labels(issue.labels) != [] and not match?({:rest_fallback_failed, _, _}, why),
+      do: alert(issue, :ref_unreadable, opts)
+
     {:declined, :unknown, why}
   end
 

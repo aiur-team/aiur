@@ -4,7 +4,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.AlertsTest do
   alias Aiur.Events.{Exchange, Publisher}
   alias Aiur.Orchestrator.OperatorMessages
 
-  @pause_causes [:operator_pause, :global_pause, :max_agent_duration, :before_run_failure]
+  @pause_causes [:operator_pause, :global_pause, :max_agent_duration]
 
   test "opens and resolves a distinct attention for each local pause cause" do
     Publisher.set_tracked_fn(fn _ -> true end)

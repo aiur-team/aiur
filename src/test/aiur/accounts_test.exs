@@ -472,4 +472,13 @@ defmodule Aiur.AccountsTest do
       assert message =~ "interactive terminal"
     end)
   end
+
+  test "a spent monthly window blocks a Codex account" do
+    usage = %{"spent" => %{"five_hour" => 10, "monthly" => 100}, "room" => %{"monthly" => 40}}
+
+    for mode <- ["balance", "priority"] do
+      assert {:ok, "room"} = Accounts.select("codex", ["spent", "room"], mode, usage)
+      assert {:error, :no_available_account} = Accounts.select("codex", ["spent"], mode, usage)
+    end
+  end
 end
