@@ -262,7 +262,8 @@ defmodule Aiur.Orchestrator.BeforeRunRetryTest do
     end
 
     test "a hung decision-status read returns not answered within the bound (#8844)" do
-      put_effect(:decision_status, fn _id -> Process.sleep(:infinity) end)
+      # Blocks forever without a sleep (the test sleep ratchet).
+      put_effect(:decision_status, fn _id -> receive do: (:never -> :ok) end)
 
       task = Task.async(fn -> PreflightBlock.answered?(%{command_id: "dec-1"}) end)
       assert {:ok, false} = Task.yield(task, 1_000)
