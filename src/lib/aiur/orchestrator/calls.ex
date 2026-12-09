@@ -80,6 +80,7 @@ defmodule Aiur.Orchestrator.Calls do
   end
 
   def handle_call(:build_queue_next_set, _from, state), do: {:reply, BuildQueueClaimProbe.next_set(state), state}
+  def handle_call({:build_queue_declines, ids}, _from, state), do: {:reply, BuildQueueClaimProbe.declines(state, ids), state}
 
   def handle_call(:status, from, state), do: SnapshotProjection.reply_async(from, state, &StatusReport.status/1)
   def handle_call(:status_with_capacity, from, state), do: SnapshotProjection.reply_async(from, state, &StatusReport.status_with_capacity/1)
